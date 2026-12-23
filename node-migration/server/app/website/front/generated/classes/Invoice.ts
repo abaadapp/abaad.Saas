@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Invoice extends R.Model {
   static fqcn = "App\\Models\\Invoice"
-  static meta = {"table":"invoices","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","issued_at":"date","amount":"decimal:3","paper":"array","share_expires_at":"datetime","share_revoked_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Invoice","foreign":"invoice_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"invoices","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","issued_at":"date","amount":"decimal:3","paper":"array","share_expires_at":"datetime","share_revoked_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Invoice","foreign":"invoice_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

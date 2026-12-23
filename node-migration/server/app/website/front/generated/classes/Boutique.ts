@@ -8,7 +8,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Boutique extends R.Model {
   static fqcn = "App\\Models\\Boutique"
-  static meta = {"table":"boutiques","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","commission_rate":"decimal:2","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Boutique","foreign":"boutique_id","fillable":[],"with":[],"appends":[],"events":true}
+  static meta = {"table":"boutiques","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","commission_rate":"decimal:2","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Boutique","foreign":"boutique_id","fillable":[],"with":[],"appends":[],"events":true}
   static get CLASSIFICATION_FIELDS(): any { return R.once(this, 'CLASSIFICATION_FIELDS', () => R.l("contract_ref", "accrual_q1", "accrual_q2", "accrual_q3", "accrual_q4", "accrual_q5", "accrual_q6", "accrual_q7", "accrual_q8", "tax_registration_no", "tax_registered_on", "accrual_signoff_ref")) }
   static get CLASS_UNCLASSIFIED(): any { return R.once(this, 'CLASS_UNCLASSIFIED', () => "unclassified") }
   static get CLASS_AGENT(): any { return R.once(this, 'CLASS_AGENT', () => "agent") }

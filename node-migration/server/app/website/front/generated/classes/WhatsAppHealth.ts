@@ -3,6 +3,8 @@
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppEvent } from './WhatsAppEvent.js'
+import { WhatsAppChatMessage } from './WhatsAppChatMessage.js'
+import { WhatsAppInbox } from './WhatsAppInbox.js'
 import { R, F, Str, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppHealth {
@@ -64,6 +66,17 @@ return (($code != null) && F.in_array(F.trim($code), WhatsAppHealth.OURS, true))
 let $d: any; if ($phone != null) $phone = R.s($phone); 
 $d = WhatsAppHealth.digits($phone);
 return ((F.strlen($d) < 7) ? "•••" : ((F.substr($d, 0, 3) + R.s(F.str_repeat("•", (F.strlen($d) - 6)))) + F.substr($d, (-3))));
+  }
+
+  static async replies($businessId: any): Promise<any> {
+let $rows: any; $businessId = R.int($businessId); 
+$rows = (await R.call(R.call(R.call(WhatsAppChatMessage.query().where("business_id", $businessId), "where", ["direction", WhatsAppChatMessage.OUT]), "where", ["created_at", ">=", R.call(F.now(), "subHours", [WhatsAppHealth.WINDOW_HOURS])]), "pluck", ["status"]));
+return R.m(["attempts", (await R.call($rows, "count", []))], ["delivered", (await R.call(R.call($rows, "filter", [(($s: any): any => F.in_array($s, WhatsAppHealth.ARRIVED, true))]), "count", []))], ["failed", (await R.call(R.call($rows, "filter", [(($s: any): any => R.same($s, WhatsAppStatus.FAILED))]), "count", []))]);
+  }
+
+  static async view($businessId: any, $user: any): Promise<any> {
+$businessId = R.int($businessId); 
+return R.add((await WhatsAppHealth.delivery($businessId)), R.m(["replies", (R.t((await WhatsAppInbox.canView($user))) ? (await WhatsAppHealth.replies($businessId)) : null)], ["log_url", (R.t((await R.call($user, "allows", ["marketing"], true))) ? F.route("admin.marketing.whatsapp.log", R.m(["filter", "failed"])) : null)]));
   }
 }
 R.register(WhatsAppHealth)

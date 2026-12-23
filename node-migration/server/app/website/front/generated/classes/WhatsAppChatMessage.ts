@@ -4,7 +4,7 @@ import { R, F, LogicException } from '../../runtime/index.js'
 
 export class WhatsAppChatMessage extends R.Model {
   static fqcn = "App\\Models\\WhatsAppChatMessage"
-  static meta = {"table":"whatsapp_chat_messages","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","received_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime","failed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppChatMessage","foreign":"whats_app_chat_message_id","fillable":[],"with":[],"appends":[],"events":true}
+  static meta = {"table":"whatsapp_chat_messages","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","received_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime","failed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppChatMessage","foreign":"whats_app_chat_message_id","fillable":[],"with":[],"appends":[],"events":true}
   static get OUT(): any { return R.once(this, 'OUT', () => "out") }
   static get SEALED(): any { return R.once(this, 'SEALED', () => R.l("business_id", "chat_id", "direction", "body", "media_type", "whatsapp_connection_id", "phone_number_id", "sender_user_id", "sender_name")) }
 

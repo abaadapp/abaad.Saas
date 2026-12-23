@@ -6,7 +6,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class ActivityLog extends R.Model {
   static fqcn = "App\\Models\\ActivityLog"
-  static meta = {"table":"activity_logs","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\ActivityLog","foreign":"activity_log_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"activity_logs","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\ActivityLog","foreign":"activity_log_id","fillable":[],"with":[],"appends":[],"events":false}
   static globalScopes: Record<string, any> | null = { "till_review_owner_only": (($query: any): any => { let $user: any; $user = R.call(F.auth(), "user", []);
 if (((($user == null) || R.t(R.call($user, "isSuperAdmin", []))) || R.t(Permissions.isOwner($user)))) {
 return null;

@@ -7,7 +7,7 @@ import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppConnections {
   static fqcn = "App\\Support\\WhatsAppConnections"
@@ -40,9 +40,31 @@ return (await R.call(R.call(R.call(R.call(WhatsAppConnection.query(), "forBusine
 return (await R.call(R.call(R.call(R.call((await R.call(WhatsAppConnection.query(), "platform", [])), "where", ["purpose", WhatsAppMode.PURPOSE_NOTIFICATIONS]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));
   }
 
+  static async publicView($c: any, $withIds: any = false): Promise<any> {
+let $out: any; $withIds = R.t($withIds); 
+if (!R.t($c)) {
+return null;
+}
+$out = R.m(["kind", R.call($c, "kind", [])], ["kind_label", (R.t(R.prop($c, "coexistence")) ? F.__("رقم تطبيق واتساب للأعمال") : F.__("رقم API"))], ["status", R.prop($c, "status")], ["usable", (await R.call($c, "isUsable", []))], ["display_phone_number", R.prop($c, "display_phone_number")], ["connected_at", R.call(F.optional(R.prop($c, "connected_at")), "format", ["Y-m-d H:i"])], ["disconnected_at", R.call(F.optional(R.prop($c, "disconnected_at")), "format", ["Y-m-d H:i"])], ["expires_at", R.call(F.optional(R.prop($c, "token_expires_at")), "format", ["Y-m-d"])]);
+if (R.t($withIds)) {
+$out = R.put($out, ["waba_id"], R.cp(R.prop($c, "waba_id")));
+$out = R.put($out, ["phone_number_id"], R.cp(R.prop($c, "phone_number_id")));
+$out = R.put($out, ["supports_inbox"], R.t(R.prop($c, "supports_inbox")));
+}
+return $out;
+  }
+
   static async resolve($business: any): Promise<any> {
 let $connection: any; 
 $connection = (R.same((await WhatsAppFeature.effectiveMode($business)), WhatsAppMode.BUSINESS_OWN) ? (await WhatsAppConnections.forBusiness(R.prop($business, "id"))) : (await WhatsAppConnections.platform()));
+return (await WhatsAppConnections.validated($business, $connection));
+  }
+
+  static async resolveConnection($business: any, $connection: any): Promise<any> {
+
+if (!R.same((await WhatsAppFeature.effectiveMode($business)), WhatsAppMode.BUSINESS_OWN)) {
+return null;
+}
 return (await WhatsAppConnections.validated($business, $connection));
   }
 

@@ -51,12 +51,14 @@ const heard = (sql: string) => {
   if (w) ctx().wrote?.add(w[1].toLowerCase())
 }
 export async function query(text: string, vals: any[] = []): Promise<any[]> {
-  heard(text)
-  return (await ctx().db.query({ text, values: vals.map(bind), types } as any)).rows
+  const r = await ctx().db.query({ text, values: vals.map(bind), types } as any)
+  heard(text) // بعد نجاحها: ما ردّته القاعدةُ لا يُسمع
+  return r.rows
 }
 export async function exec(text: string, vals: any[] = []): Promise<number> {
+  const r = await ctx().db.query({ text, values: vals.map(bind), types } as any)
   heard(text)
-  return (await ctx().db.query({ text, values: vals.map(bind), types } as any)).rowCount ?? 0
+  return r.rowCount ?? 0
 }
 const numLit = (x: any) => {
   if (!NUMERIC.test(s(x))) throw new PhpError('InvalidArgumentException', 'Non-numeric value passed to increment method.')
@@ -977,7 +979,7 @@ export class Builder {
   }
   async update(a: any): Promise<number> {
     const k = [...arr(a)]
-    if (this.model?.meta.timestamps && !arr(a).has('updated_at'))
+    if (this.model?.meta.timestamps && this.model.meta.stamps[1] && !arr(a).has('updated_at'))
       k.push(['updated_at', Carbon.now().toDateTimeString()])
     const w = this.join(this.scoped())
     const sets = k.map(([c, v]) =>
@@ -1593,7 +1595,7 @@ export class Model {
     if (this.exists) {
       if (Object.keys(this.dirty()).length) {
         if (!(await fire(this, 'updating'))) return false
-        if (M.timestamps && !('updated_at' in this.dirty())) this.attributes.updated_at = stamp
+        if (M.timestamps && M.stamps[1] && !('updated_at' in this.dirty())) this.attributes.updated_at = stamp
         const d = this.dirty()
         const k = Object.keys(d)
         if (k.length) {
@@ -1608,8 +1610,8 @@ export class Model {
     } else {
       if (!(await fire(this, 'creating'))) return false
       if (M.timestamps) {
-        this.attributes.updated_at ??= stamp
-        this.attributes.created_at ??= stamp
+        if (M.stamps[1]) this.attributes.updated_at ??= stamp
+        if (M.stamps[0]) this.attributes.created_at ??= stamp
       }
       const k = Object.keys(this.attributes)
       const r = await query(

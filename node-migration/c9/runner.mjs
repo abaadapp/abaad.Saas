@@ -11,15 +11,17 @@ const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثو
 const APP_KEY = Buffer.from(readFileSync(resolve(import.meta.dirname, '../laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
 const unseal = (v) => { try { const p = JSON.parse(Buffer.from(v, 'base64')); const d = createDecipheriv('aes-256-cbc', APP_KEY, Buffer.from(p.iv, 'base64')); return p.mac === createHmac('sha256', APP_KEY).update(p.iv + p.value).digest('hex') ? `«enc:${Buffer.concat([d.update(Buffer.from(p.value, 'base64')), d.final()])}»` : '«bad mac»' } catch { return v } }
 const sealed = unseal
+/** حمولةُ المهمّة: معرّفُها ووقتُها عشوائيّان، والمشفَّرةُ (بريدُ الزائر) تُفكّ */
+const job = (v) => { try { const p = JSON.parse(v); if (!p.data?.command) return v; p.uuid = '«uuid»'; p.createdAt = '«at»'; const c = unseal(p.data.command); p.data.command = c; return JSON.stringify(p) } catch { return v } }
 /** نصُّ عطب الشبكة نصُّ مكتبتها: cURL هناك وfetch هنا */
-const SECRET = { error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
+const SECRET = { payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
 /** وقتٌ قريبٌ من الآن (يومان) يُقارَن ببعده عنه مقرَّبًا إلى نصف دقيقة: النظامان لا يعملان في ثانيةٍ واحدة */
 const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) return v; const s = (Date.parse(v + '+04:00') - now) / 1000; return Math.abs(s) > 172800 ? v : `«now${Math.round(s / 30) * 30 || ''}»` }
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
-const stateless = (r) => { if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
+const stateless = (r) => { if (r?.text) r.text = r.text.replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.retry_after > 57) r[k].retry_after = 60; for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
 /** وقتٌ بصيغة ISO داخل نصٍّ أو JSON */
 const deep = (v, now) => (typeof v === 'string' ? v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00)/g, (x) => near(x, now)) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? deep(v, now) : k === 'value' && row.key === 'google_api_key' ? unseal(v) : SECRET[k] ? SECRET[k](v) : deep(near(v, now), now)]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'number' && Math.abs(v * 1000 - now) < 172800e3 ? `«now${Math.round((v - now / 1000) / 30) * 30 || ''}»` : typeof v !== 'string' ? deep(v, now) : k === 'value' && row.key === 'google_api_key' ? unseal(v) : SECRET[k] ? SECRET[k](v) : deep(near(v, now), now)]))
 async function delta() {
   const now = Date.now(), out = {}
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort((a, b) => a.id - b.id).map((r) => stable(r, now)), updated: d.updated.sort((a, b) => a.after.id - b.after.id).map((u) => ({ before: stable(u.before, now), after: stable(u.after, now) })), deleted: d.deleted.sort((a, b) => a.id - b.id) }
@@ -68,7 +70,7 @@ const alike = (a, b) => {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort().map((x) => JSON.parse(x))]))]))
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -86,6 +88,9 @@ export async function run(def) {
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  // سيناريو يُراد به كتابةٌ ولم تقع في Laravel لا يثبت شيئًا
+  if (def.must && !l.rows[def.must]) diffs.push({ what: `لم يُكتب ${def.must} في Laravel`, laravel: JSON.stringify(Object.values(l.sessions)[0]?.errors ?? l.replies[0]?.json ?? null), node: '' })
+  l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })
   eq('LiveStamp', l.live, n.live)
   eq('probe', l.probe, n.probe)
   if (!parallel) eq('النداءات الخارجيّة', l.calls, n.calls)

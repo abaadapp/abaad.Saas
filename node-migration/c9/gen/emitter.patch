@@ -126,16 +126,21 @@
  
      public function useConst(string $c, string $name): void
      {
-@@ -250,6 +250,8 @@
+@@ -250,7 +250,13 @@
          $l = $this->localName($c, ''); $em = new Emitter($this); $em->class = $c; $em->parentClass = get_parent_class($c) ?: null;
          $r = new ReflectionClass($c); $body = '';
          $ext = $this->isModel($c) ? (get_parent_class($c) !== Illuminate\Database\Eloquent\Model::class && $this->isApp(get_parent_class($c)) ? $em->cls(get_parent_class($c)) : 'R.Model') : (($p = get_parent_class($c)) && $this->isApp($p) ? $em->cls($p) : ($p && isset($this->cfg['externals'][$p]) ? $em->cls($p) : ''));
 +        $queued = is_subclass_of($c, Illuminate\Contracts\Queue\ShouldQueue::class);
 +        if ($queued) { $ext = $ext ?: 'R.Job'; $body .= '  static own = '.json_encode(array_values(array_map(fn ($p) => $p->getName(), array_filter($r->getProperties(), fn ($p) => ! $p->isStatic() && ! $p->hasDefaultValue() && $p->getDeclaringClass()->getName() === $c && ! in_array($p->getName(), ['connection', 'queue', 'delay', 'afterCommit', 'middleware', 'job'], true) && (new ReflectionClass($c))->getConstructor() && in_array($p->getName(), array_map(fn ($x) => $x->getName(), array_filter((new ReflectionClass($c))->getConstructor()->getParameters(), fn ($x) => $x->isPromoted())), true)))))."\n"; }
          $body .= '  static fqcn = '.Emitter::js($c)."\n";
++        if (str_ends_with($c, 'Controller')) { // وسائطُ كلّ فعلٍ كما يحقنها Laravel: الطلبُ بنوعه، وما سواه من معاملات المسار بترتيبها
++            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : $p->getName(), $m->getParameters()); } }
++            $body .= '  static sig: Record<string, string[]> = '.json_encode((object) $sig)."\n";
++        }
          if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
          if (enum_exists($c)) { foreach ($c::cases() as $k) { $body .= "  static get {$k->name}() { return R.enumCase(this, '{$k->name}', ".json_encode($k->value ?? null, JSON_UNESCAPED_UNICODE).") }\n"; } $body .= "  static cases() { return R.l(".implode(', ', array_map(fn ($k) => "this.{$k->name}", $c::cases())).") }\n  name: any; value: any\n"; }
-@@ -261,6 +263,7 @@
+         foreach ($this->consts[$c] ?? [] as $n => $_) {
+@@ -261,6 +267,7 @@
          if (! $this->isModel($c) && ! enum_exists($c)) {
              foreach ($r->getProperties() as $p) { if (! $p->isStatic() && $p->getDeclaringClass()->getName() === $c) { $em->s = new Scope; $em->where = "$c->{$p->getName()}"; $v = $this->part($c, 'p', $p->getName()); $body .= "  {$this->propName($c, $p->getName())}: any".($v && $v[0] ? ' = '.$em->e($v[0]) : '')."\n"; } }
          }
@@ -143,7 +148,7 @@
          $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
          foreach ($ms as $k) {
              $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
-@@ -279,6 +282,24 @@
+@@ -279,6 +286,24 @@
          return $this->head($em->imports, $c, '../../', "$body $ext R.")."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n"."R.register($l)\n";
      }
  
@@ -168,3 +173,11 @@
      /** ‎static::addGlobalScope('x', fn)‎ في booted ← ‎static globalScopes‎ */
      private function scopes(string $c, Emitter $em): string
      {
+@@ -293,6 +318,6 @@
+     private function meta(string $c): string
+     {
+         $o = new $c; $s = in_array(Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($c), true);
+-        return json_encode(['table' => $o->getTable(), 'key' => $o->getKeyName(), 'incrementing' => $o->getIncrementing(), 'timestamps' => $o->usesTimestamps(), 'casts' => (object) array_map('strval', $o->getCasts()), 'defaults' => (object) $o->getAttributes(), 'softDeletes' => $s, 'morph' => $o->getMorphClass(), 'foreign' => $o->getForeignKey(), 'fillable' => $o->getFillable(), 'with' => (new ReflectionProperty($o, 'with'))->getValue($o), 'appends' => $o->getAppends(), 'events' => ($b = $this->part($c, 'm', 'booted')) && array_filter((new PhpParser\NodeFinder)->findInstanceOf($b->stmts, Node\Expr\StaticCall::class), fn ($x) => in_array($x->name->toString(), ['creating', 'created', 'saving', 'saved', 'updating', 'updated', 'observe'], true))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++        return json_encode(['table' => $o->getTable(), 'key' => $o->getKeyName(), 'incrementing' => $o->getIncrementing(), 'timestamps' => $o->usesTimestamps(), 'stamps' => [$o->getCreatedAtColumn(), $o->getUpdatedAtColumn()], 'casts' => (object) array_map('strval', $o->getCasts()), 'defaults' => (object) $o->getAttributes(), 'softDeletes' => $s, 'morph' => $o->getMorphClass(), 'foreign' => $o->getForeignKey(), 'fillable' => $o->getFillable(), 'with' => (new ReflectionProperty($o, 'with'))->getValue($o), 'appends' => $o->getAppends(), 'events' => ($b = $this->part($c, 'm', 'booted')) && array_filter((new PhpParser\NodeFinder)->findInstanceOf($b->stmts, Node\Expr\StaticCall::class), fn ($x) => in_array($x->name->toString(), ['creating', 'created', 'saving', 'saved', 'updating', 'updated', 'observe'], true))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+     }
+ }

@@ -5,7 +5,7 @@ import { R } from '../../runtime/index.js'
 
 export class Setting extends R.Model {
   static fqcn = "App\\Models\\Setting"
-  static meta = {"table":"settings","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Setting","foreign":"setting_id","fillable":[],"with":[],"appends":[],"events":true}
+  static meta = {"table":"settings","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Setting","foreign":"setting_id","fillable":[],"with":[],"appends":[],"events":true}
 
   static boot$() {
 let $forget: any; 

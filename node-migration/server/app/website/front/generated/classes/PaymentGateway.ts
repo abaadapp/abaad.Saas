@@ -4,9 +4,11 @@ import { R, F } from '../../runtime/index.js'
 
 export class PaymentGateway extends R.Model {
   static fqcn = "App\\Models\\PaymentGateway"
-  static meta = {"table":"payment_gateways","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","secret_key":"encrypted","hmac_secret":"encrypted","api_key":"encrypted","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PaymentGateway","foreign":"payment_gateway_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"payment_gateways","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","secret_key":"encrypted","hmac_secret":"encrypted","api_key":"encrypted","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PaymentGateway","foreign":"payment_gateway_id","fillable":[],"with":[],"appends":[],"events":false}
   static get PAYMOB(): any { return R.once(this, 'PAYMOB', () => "paymob") }
   static get LIVE(): any { return R.once(this, 'LIVE', () => "live") }
+  static get MODES(): any { return R.once(this, 'MODES', () => R.l(PaymentGateway.TEST, PaymentGateway.LIVE)) }
+  static get TEST(): any { return R.once(this, 'TEST', () => "test") }
 
   business(): any {
 
@@ -16,6 +18,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   isLive(): any {
 
 return R.same(R.prop(this, "mode"), PaymentGateway.LIVE);
+  }
+
+  linksReady(): any {
+
+return ((R.t(R.call(this, "ready", [])) && F.filled(R.prop(this, "api_key"))) && F.in_array(R.prop(this, "mode"), PaymentGateway.MODES, true));
   }
 
   paymentMethodIds(): any {

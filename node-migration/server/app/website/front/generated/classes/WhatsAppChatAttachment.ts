@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class WhatsAppChatAttachment extends R.Model {
   static fqcn = "App\\Models\\WhatsAppChatAttachment"
-  static meta = {"table":"whatsapp_chat_attachments","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppChatAttachment","foreign":"whats_app_chat_attachment_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"whatsapp_chat_attachments","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppChatAttachment","foreign":"whats_app_chat_attachment_id","fillable":[],"with":[],"appends":[],"events":false}
 
   message(): any {
 

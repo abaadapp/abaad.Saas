@@ -4,7 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class BankAccount extends R.Model {
   static fqcn = "App\\Models\\BankAccount"
-  static meta = {"table":"bank_accounts","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","opening_balance":"decimal:3","opening_date":"date","active":"boolean","is_primary":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BankAccount","foreign":"bank_account_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"bank_accounts","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","opening_balance":"decimal:3","opening_date":"date","active":"boolean","is_primary":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BankAccount","foreign":"bank_account_id","fillable":[],"with":[],"appends":[],"events":false}
 
   account(): any {
 

@@ -6,7 +6,7 @@ import { R, F, DB } from '../../runtime/index.js'
 
 export class BranchStock extends R.Model {
   static fqcn = "App\\Models\\BranchStock"
-  static meta = {"table":"branch_stocks","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BranchStock","foreign":"branch_stock_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"branch_stocks","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BranchStock","foreign":"branch_stock_id","fillable":[],"with":[],"appends":[],"events":false}
 
   static async adjust($businessId: any, $branchId: any, $productId: any, $delta: any): Promise<any> {
 let $apply: any, $created: any; $businessId = R.int($businessId); if ($branchId != null) $branchId = R.int($branchId); $productId = R.int($productId); $delta = R.int($delta); 

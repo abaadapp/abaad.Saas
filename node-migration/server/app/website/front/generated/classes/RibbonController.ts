@@ -61,6 +61,7 @@ import { R, F, Str, Storage } from '../../runtime/index.js'
 
 export class RibbonController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Store\\RibbonController"
+  static sig: Record<string, string[]> = {"page":["business","path","base"],"legal":["business","kind","base"],"quote":["business","*request"],"place":["business","*request","base"],"giftCard":["business","*request"],"portalChrome":["business","lang"]}
   static get PATHS(): any { return R.once(this, 'PATHS', () => R.l("shop", "about", "contact", "cart", "checkout", "p", "done", "paying", "receipt", StoreCustomPages.PATH)) }
   static get TAKES_ID(): any { return R.once(this, 'TAKES_ID', () => R.l("p", "done", "paying", "receipt", StoreCustomPages.PATH)) }
   static get TINTS(): any { return R.once(this, 'TINTS', () => R.l("#f2d6dc", "#e8c4c8", "#e6dcc8", "#d9e3e0", "#e3d5e4", "#f5e1d7", "#ece8dc", "#dcd3c6")) }

@@ -12,6 +12,20 @@ const DEEP = { '/admin/marketing/loyalty': PERIODS, '/admin/marketing/coupons': 
   '/admin/integrations/google-business': ['?stars=5', '?stars=9&branch=abc', '?unanswered=1', '?branch={{b1}}&page=2', '?branch={{bother}}', '?branch={{b2}}&unanswered=0&stars[]=1', '?page=77'] }
 const PAGES = () => ['/admin/marketing', '/admin/marketing/website', '/admin/marketing/loyalty', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', ...['', '/editor', `/editor/${id.page_about}`, '/editor?panel=design', '/editor/999999', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products', '/products?q=ورد', '/products?q=100%25'].map((p) => '/admin/website' + encodeURI(p).replace('%2525', '%25'))].filter((p) => only.test(p))
 const canon = (r, who) => (who === 'super' && r.page?.props && (r.page.props.csrf = null), r)
+/** ترتيبٌ بعمودٍ تتكرّر قيمُه بلا كاسر (LARAVEL-DIFFERENCES › C9 أ): ترتيبُ القيم صارم، والمتعادلون مجموعةٌ بصفوفهم كاملة؛ والمجموعةُ المقطوعة على حدّ الصفحة بمفتاحها وعددها، وما اجتمع منها في الجانبين صفًّا صفًّا */
+const rid = (r) => r.id ?? r.value, byId = (x, y) => rid(x) - rid(y)
+function ties(rows, key, other, { head, tail }) {
+  const g = []; for (const r of rows) { const k = key(r); g.length && g.at(-1).key === k ? g.at(-1).rows.push(r) : g.push({ key: k, rows: [r] }) }
+  const there = new Set(other.map(rid))
+  return g.map((x, i) => ({ key: x.key, n: x.rows.length, rows: ((i === 0 && head) || (i === g.length - 1 && tail) ? x.rows.filter((r) => there.has(rid(r))) : x.rows).sort(byId) }))
+}
+const SORTED = { author: (r) => r.author, rating: (r) => r.rating, status: (r) => r.status }
+function untie(path, a, b) {
+  const p = a.page?.props, r = b.page?.props; if (!path.startsWith('/admin/marketing/reviews') || !p?.reviews || !r?.reviews) return
+  const cut = { head: p.pagination.current_page > 1, tail: p.pagination.current_page < p.pagination.last_page }, key = SORTED[p.filters.sort], before = [p.reviews, r.reviews]
+  if (key) { p.reviews = ties(before[0], key, before[1], cut); r.reviews = ties(before[1], key, before[0], cut) }
+  for (const k of ['products', 'customers']) { const was = [p[k], r[k]]; p[k] = ties(was[0], (o) => o.label ?? o.name, was[1], { tail: true }); r[k] = ties(was[1], (o) => o.label ?? o.name, was[0], { tail: true }) }
+}
 let n = 0; const bad = [], gp = gaps()
 await world([...ACTORS, 'node:super'], async () => {
   await stub(GOOGLE)
@@ -25,7 +39,7 @@ await world([...ACTORS, 'node:super'], async () => {
       const paths = PAGES().flatMap((p) => [p, ...(['admin_a', 'c9_bound'].includes(who) ? (DEEP[p] ?? []).map((s) => p + encodeURI(s.replace(/\{\{(\w+)\}\}/g, (_, k) => id[k])).replace(/%25(\d\d)/g, '%$1')) : [])])
       for (const path of paths) for (const xhr of [false, true]) {
         if (!FULL && xhr !== (locale === 'en')) continue
-        const a = canon(await fetchPage(L, jar, path, { xhr }), who), b = canon(await fetchPage(N, node, path, { xhr }), who), diffs = compareResponses(a, b, gp).diffs.filter((d) => !(a.status === 422 && !a.page && /^(body-html|header\.content-type|ctype)$/.test(d.path))) // صفحةُ 422 في المرجع صفحةُ التصحيح (APP_DEBUG)
+        const a = canon(await fetchPage(L, jar, path, { xhr }), who), b = canon(await fetchPage(N, node, path, { xhr }), who); untie(path, a, b); const diffs = compareResponses(a, b, gp).diffs.filter((d) => !(a.status === 422 && !a.page && /^(body-html|header\.content-type|ctype)$/.test(d.path))) // صفحةُ 422 في المرجع صفحةُ التصحيح (APP_DEBUG)
         n++
         if (diffs.length) bad.push({ who, locale, path, xhr, diffs: diffs.slice(0, 5) })
       }

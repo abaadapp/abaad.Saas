@@ -8,6 +8,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class LegalPagesController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\Website\\LegalPagesController"
+  static sig: Record<string, string[]> = {"index":[],"saveFacts":["*request"],"saveDraft":["*request","kind"],"publish":["*request","kind"],"restore":["kind"],"preview":["*request","kind"]}
 
   bid(): any {
 let $bid: any; 

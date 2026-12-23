@@ -1,4 +1,5 @@
 // C9 — سيناريوهاتُ الكتابة. كلُّها على Laravel ثمّ Node من لقطةٍ واحدة (c9/runner.mjs).
+import admin from './scenarios_admin.mjs'
 import checkout from './scenarios_checkout.mjs'
 import { GOOGLE, HTML, PLACE } from './google_stub.mjs'
 import builder from './scenarios_site.mjs'
@@ -50,13 +51,13 @@ export default (id) => {
   add('products/بلا معرّفات', 'admin_a', post(`${M}/store/products`, { published: true }))
   add('products/مدخلٌ فاسد', 'admin_a', post(`${M}/store/products`, { ids: 'x', published: 'maybe' }))
   const site = [{ url: 'site.example.test/robots.txt', text: 'User-agent: *', type: 'text/plain' }, { url: 'site.example.test/sitemap.xml', status: 404 }]
-  const withSite = [`insert into settings (business_id, key, value) values (1, 'site_domain', 'site.example.test'), (1, 'ga_measurement_id', 'G-ABC123')`]
+  const NO_SLUG = ['update businesses set site_slug = null where id = 1', 'delete from website_domains where business_id = 1'], withSite = [...NO_SLUG, `insert into settings (business_id, key, value) values (1, 'site_domain', 'site.example.test'), (1, 'ga_measurement_id', 'G-ABC123')`]
   add('seo/حفظ المعرّف', 'admin_a', post(`${M}/seo`, { ga_measurement_id: ' g-ab12cd ' }))
   add('seo/معرّف خاطئ', 'admin_a', post(`${M}/seo`, { ga_measurement_id: 'UA-1' }))
   add('seo/فكُّه', 'admin_a', post(`${M}/seo`, { ga_measurement_id: '' }), { before: withSite })
   add('seo/طويل', 'admin_a', post(`${M}/seo`, { ga_measurement_id: 'G'.repeat(61) }))
-  add('seo/فحصٌ بلا نطاق', 'admin_a', [post(`${M}/seo/refresh`), get(`${M}/seo`)])
-  add('seo/موقعٌ مطفأ', 'admin_a', [post(`${M}/seo/refresh`), get(`${M}/seo`)], { before: `insert into settings (business_id, key, value) values (1, 'site_on', '0')` })
+  add('seo/فحصٌ بلا نطاق', 'admin_a', [post(`${M}/seo/refresh`), get(`${M}/seo`)], { before: NO_SLUG })
+  add('seo/موقعٌ مطفأ', 'admin_a', [post(`${M}/seo/refresh`), get(`${M}/seo`)], { before: [...NO_SLUG, `insert into settings (business_id, key, value) values (1, 'site_on', '0')`] })
   const AR = 'زهور التجربة في مسقط وتوصيل', LONG = 'وصف '.repeat(45)
   const page = (name, text, more = {}) => add(`seo/فحص: ${name}`, 'admin_a', [post(`${M}/seo/refresh`), get(`${M}/seo`), get(`${M}/seo`)], { before: withSite, stub: [...site, { url: 'site.example.test', text, ...more }] })
   page('سليم', HTML(AR, 'وصف '.repeat(20), 'G-ABC123'))
@@ -171,6 +172,6 @@ export default (id) => {
   for (const g of ['g3', 'g4', 'g5']) add(`gbp/ردّ ${g}`, 'admin_a', post(`${B}/reviews/${id[g]}/reply`, { comment: 'x' }), { stub: GOOGLE })
   add('gbp/ردٌّ فارغ', 'admin_a', post(`${B}/reviews/${id.g1}/reply`, { comment: '' }))
   add('gbp/التنبيهات', 'admin_a', [post(`${B}/alerts`, { gbp_alerts_enabled: false, gbp_low_rating: 3 }), post(`${B}/alerts`, { gbp_low_rating: 4 })])
-  return [...out, ...store(id), ...builder(id), ...checkout(id)]
+  return [...out, ...store(id), ...builder(id), ...checkout(id), ...admin(id)]
 }
 export const actorsOf = (list) => [...new Set(list.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

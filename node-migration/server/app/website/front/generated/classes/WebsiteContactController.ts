@@ -8,6 +8,7 @@ import { R, F, RateLimiter, Rule, Validator } from '../../runtime/index.js'
 
 export class WebsiteContactController extends Controller {
   static fqcn = "App\\Http\\Controllers\\WebsiteContactController"
+  static sig: Record<string, string[]> = {"store":["*request"]}
   static get MAX_BYTES(): any { return R.once(this, 'MAX_BYTES', () => (16 * 1024)) }
   static get IP_LIMITS(): any { return R.once(this, 'IP_LIMITS', () => R.l(R.l("minute", 5, 60), R.l("day", 30, 86400))) }
   static get PHONE_LIMIT(): any { return R.once(this, 'PHONE_LIMIT', () => 5) }

@@ -4,7 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Coupon extends R.Model {
   static fqcn = "App\\Models\\Coupon"
-  static meta = {"table":"coupons","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","value":"decimal:3","min_order":"decimal:3","expires_at":"datetime","active":"boolean","per_customer_since":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Coupon","foreign":"coupon_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"coupons","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","value":"decimal:3","min_order":"decimal:3","expires_at":"datetime","active":"boolean","per_customer_since":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Coupon","foreign":"coupon_id","fillable":[],"with":[],"appends":[],"events":false}
 
   discountFor($subtotal: any): any {
 let $d: any; $subtotal = R.num($subtotal); 

@@ -110,6 +110,9 @@ export class Collection {
   isEmpty() {
     return this.a.size === 0
   }
+  whenNotEmpty(f: any, g: any = null): any {
+    return this.isNotEmpty() ? (f(this) ?? this) : g ? (g(this) ?? this) : this
+  }
   isNotEmpty() {
     return this.a.size > 0
   }

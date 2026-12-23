@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class PlanPolicyPrice extends R.Model {
   static fqcn = "App\\Models\\PlanPolicyPrice"
-  static meta = {"table":"plan_policy_prices","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","monthly_price":"decimal:3","yearly_price":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PlanPolicyPrice","foreign":"plan_policy_price_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"plan_policy_prices","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","monthly_price":"decimal:3","yearly_price":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PlanPolicyPrice","foreign":"plan_policy_price_id","fillable":[],"with":[],"appends":[],"events":false}
 
   plan(): any {
 

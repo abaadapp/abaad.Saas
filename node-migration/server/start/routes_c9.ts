@@ -1,4 +1,5 @@
 /** C9 — مساراتُ الموقع والتسويق وربطِ Google. الطريقةُ والمسارُ وقيودُه من المانيفست. يلزمه في start/routes.ts سطرُ الاستيراد (PROGRESS-C9 §8). */
+import router from '@adonisjs/core/services/router'
 import server from '@adonisjs/core/services/server'
 import config from '@adonisjs/core/services/config'
 import { MIDDLEWARE_EQUIVALENT, registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
@@ -89,6 +90,20 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.integrations.googleBusiness.reply': [C, 'gbpReply'],
   'admin.integrations.googleBusiness.alerts': [C, 'gbpAlerts'],
 
+  'admin.marketing.whatsapp': [C, 'whatsapp'],
+  'admin.marketing.whatsapp.log': [C, 'whatsappLog'],
+  'admin.marketing.whatsapp.campaigns': [C, 'campaigns'],
+  'admin.marketing.whatsapp.campaigns.preview': [C, 'campaignPreview'],
+  'admin.marketing.whatsapp.campaigns.store': [C, 'campaignStore'],
+  'admin.marketing.whatsapp.campaigns.pause': [C, 'campaignPause'],
+  'admin.marketing.whatsapp.campaigns.resume': [C, 'campaignResume'],
+  'admin.marketing.whatsapp.campaigns.cancel': [C, 'campaignCancel'],
+  'admin.marketing.whatsapp.campaigns.templates.store': [C, 'campaignTemplate'],
+  'admin.marketing.whatsapp.campaigns.templates.sync': [C, 'campaignSync'],
+  'admin.marketing.whatsapp.campaigns.templates.destroy': [C, 'campaignTemplateDrop'],
+  'admin.marketing.whatsapp.campaigns.optouts.store': [C, 'campaignOptOut'],
+  'admin.website.legal.preview': [C, 'legalPreview'],
+
   'store.show': [C, 'front'],
   'store.show.page': [C, 'front'],
   'store.show.quote': [C, 'front'],
@@ -106,6 +121,9 @@ MIDDLEWARE_EQUIVALENT.Closure ??= 'guard'
 // ينفّذه front/door.ts › moved()
 MIDDLEWARE_EQUIVALENT['App\\Http\\Middleware\\StoreLivesOnItsSubdomain'] ??= 'guard'
 registerFromManifest(ROUTES)
+// اسمٌ واحد لطريقتين في Laravel (Route::match)، وAdonis لا يقبل اسمًا مكرّرًا: الثانيةُ باسمها ولاحقة
+registerFromManifest({ 'admin.store.preview': [C, 'storePreview'] }, { onlyMethods: ['GET'] })
+router.post('/admin/store/preview', [C, 'storePreviewDraft']).as('admin.store.preview.draft')
 // المتجرُ بنطاقه: وسيطُ خادمٍ يسبق جدول المسارات (front/door.ts)
 server.use([() => import('../app/website/front/door.js')])
 

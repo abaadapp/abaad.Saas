@@ -47,3 +47,8 @@ GOOGLE_BUSINESS_CLIENT_ID=c9-client.apps.test
 GOOGLE_BUSINESS_CLIENT_SECRET=c9-local-only
 GOOGLE_BUSINESS_REDIRECT=http://127.0.0.1:8000/admin/integrations/google-business/callback
 """)
+# الطابورُ في القاعدة كما في الإنتاج: يُقارَن صفُّ jobs الذي يكتبه النظامان، ولا يُعالَج شيء
+s = e.read_text()
+if 'QUEUE_CONNECTION=database' not in s:
+    import re
+    e.write_text(re.sub(r'^QUEUE_CONNECTION=.*$', 'QUEUE_CONNECTION=database', s, flags=re.M))

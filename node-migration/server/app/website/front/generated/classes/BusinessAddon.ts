@@ -4,7 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class BusinessAddon extends R.Model {
   static fqcn = "App\\Models\\BusinessAddon"
-  static meta = {"table":"business_addons","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","starts_at":"date","ends_at":"date","cancelled_at":"datetime","unit_price":"decimal:3","renews":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BusinessAddon","foreign":"business_addon_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"business_addons","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","starts_at":"date","ends_at":"date","cancelled_at":"datetime","unit_price":"decimal:3","renews":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BusinessAddon","foreign":"business_addon_id","fillable":[],"with":[],"appends":[],"events":false}
 
   addon(): any {
 

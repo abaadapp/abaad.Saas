@@ -7,8 +7,8 @@ import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppNumberChoice {
   static fqcn = "App\\Support\\WhatsAppNumberChoice"
-  static get CAMPAIGNS(): any { return R.once(this, 'CAMPAIGNS', () => "campaigns") }
   static get NOTIFICATIONS(): any { return R.once(this, 'NOTIFICATIONS', () => "notifications") }
+  static get CAMPAIGNS(): any { return R.once(this, 'CAMPAIGNS', () => "campaigns") }
   static get PURPOSES(): any { return R.once(this, 'PURPOSES', () => R.l(WhatsAppNumberChoice.NOTIFICATIONS, WhatsAppNumberChoice.CAMPAIGNS)) }
   static get KINDS(): any { return R.once(this, 'KINDS', () => R.l(WhatsAppConnection.KIND_API, WhatsAppConnection.KIND_BUSINESS_APP)) }
 

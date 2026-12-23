@@ -8,7 +8,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Website extends R.Model {
   static fqcn = "App\\Models\\Website"
-  static meta = {"table":"websites","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","theme":"array","layout":"array","seo":"array","maintenance":"boolean","published_at":"datetime","draft_saved_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Website","foreign":"website_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"websites","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","theme":"array","layout":"array","seo":"array","maintenance":"boolean","published_at":"datetime","draft_saved_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Website","foreign":"website_id","fillable":[],"with":[],"appends":[],"events":false}
   static get MAINTENANCE(): any { return R.once(this, 'MAINTENANCE', () => "maintenance") }
   static get DRAFT(): any { return R.once(this, 'DRAFT', () => "draft") }
   static get CHANGED(): any { return R.once(this, 'CHANGED', () => "changed") }

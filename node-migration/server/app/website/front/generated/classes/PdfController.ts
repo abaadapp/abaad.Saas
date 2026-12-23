@@ -16,6 +16,7 @@ import { Pdf } from '../../native/pdf.js'
 
 export class PdfController extends Controller {
   static fqcn = "App\\Http\\Controllers\\PdfController"
+  static sig: Record<string, string[]> = {"salesReport":[],"orderReceipt":["number"],"orderThermal":["number"],"financeReport":[],"platformReport":[],"customerStatement":["id"],"ordersReport":[],"productsReport":[],"inventoryReport":[],"expensesReport":[],"businessesReport":[],"invoicesReport":[],"taxInvoice":["number"],"customerInvoice":["id"],"customerAccountStatement":["*request","customer"],"platformInvoice":["number"]}
 
   static async saleHtml($bid: any, $order: any, $thermal: any = false): Promise<any> {
 let $values: any, $paper: any, $width: any, $extra: any; $bid = R.int($bid); $thermal = R.t($thermal); 

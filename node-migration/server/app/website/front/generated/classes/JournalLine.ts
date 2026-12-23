@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class JournalLine extends R.Model {
   static fqcn = "App\\Models\\JournalLine"
-  static meta = {"table":"journal_lines","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","debit":"decimal:3","credit":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\JournalLine","foreign":"journal_line_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"journal_lines","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","debit":"decimal:3","credit":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\JournalLine","foreign":"journal_line_id","fillable":[],"with":[],"appends":[],"events":false}
 
   account(): any {
 

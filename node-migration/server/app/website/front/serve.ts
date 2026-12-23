@@ -50,6 +50,12 @@ export async function reqOf(ctx: HttpContext, all: LaravelRequest, route: string
   r.body_ = fromC1(all.all)
   return r
 }
+/** وسائطُ الفعل كما يحقنها Laravel (`sig` المولَّدة من توقيعه): الطلبُ بنوعه، ومعاملاتُ المسار بترتيبها */
+export function injected(cls: string, method: string, r: Req, params: any[]): any[] {
+  const left = params.filter((x) => x !== undefined)
+  const sig = classOf(cls).sig[method] as string[]
+  return sig.map((n) => (n === '*request' ? r : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
+}
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
 export const context = (ctx: HttpContext, req: Req, o: { locale: string; user?: any; session: Record<string, any> }): Ctx => ({
   db, locale: o.locale, request: req, baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],

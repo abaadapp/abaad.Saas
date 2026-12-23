@@ -5,7 +5,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class CustomOrderField extends R.Model {
   static fqcn = "App\\Models\\CustomOrderField"
-  static meta = {"table":"custom_order_fields","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","required":"boolean","internal":"boolean","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomOrderField","foreign":"custom_order_field_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"custom_order_fields","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","required":"boolean","internal":"boolean","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomOrderField","foreign":"custom_order_field_id","fillable":[],"with":[],"appends":[],"events":false}
   static get SELECT(): any { return R.once(this, 'SELECT', () => "select") }
   static get CHECKBOX(): any { return R.once(this, 'CHECKBOX', () => "checkbox") }
   static get NUMBER(): any { return R.once(this, 'NUMBER', () => "number") }

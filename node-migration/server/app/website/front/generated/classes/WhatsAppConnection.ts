@@ -6,12 +6,16 @@ import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppConnection extends R.Model {
   static fqcn = "App\\Models\\WhatsAppConnection"
-  static meta = {"table":"whatsapp_connections","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","access_token":"encrypted","app_secret":"encrypted","webhook_verify_token":"encrypted","webhook_verified_at":"datetime","billing_checked_at":"datetime","billing_evidence":"array","token_expires_at":"datetime","connected_at":"datetime","disconnected_at":"datetime","last_webhook_at":"datetime","last_error_at":"datetime","token_verified_at":"datetime","webhook_checked_at":"datetime","last_status_at":"datetime","last_inbound_at":"datetime","last_inbound_saved_at":"datetime","inbound_problem_at":"datetime","coexistence":"boolean","billing_exempt":"boolean","metadata":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppConnection","foreign":"whats_app_connection_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"whatsapp_connections","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","access_token":"encrypted","app_secret":"encrypted","webhook_verify_token":"encrypted","webhook_verified_at":"datetime","billing_checked_at":"datetime","billing_evidence":"array","token_expires_at":"datetime","connected_at":"datetime","disconnected_at":"datetime","last_webhook_at":"datetime","last_error_at":"datetime","token_verified_at":"datetime","webhook_checked_at":"datetime","last_status_at":"datetime","last_inbound_at":"datetime","last_inbound_saved_at":"datetime","inbound_problem_at":"datetime","coexistence":"boolean","billing_exempt":"boolean","metadata":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppConnection","foreign":"whats_app_connection_id","fillable":[],"with":[],"appends":[],"events":false}
   static get KIND_API(): any { return R.once(this, 'KIND_API', () => "api") }
   static get INACTIVE(): any { return R.once(this, 'INACTIVE', () => "inactive") }
-  static get KIND_BUSINESS_APP(): any { return R.once(this, 'KIND_BUSINESS_APP', () => "business_app") }
   static get ACTIVE(): any { return R.once(this, 'ACTIVE', () => "active") }
+  static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
+  static get REVOKED(): any { return R.once(this, 'REVOKED', () => "revoked") }
+  static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
+  static get ERROR(): any { return R.once(this, 'ERROR', () => "error") }
   static get REAUTH(): any { return R.once(this, 'REAUTH', () => "reauthorization_required") }
+  static get KIND_BUSINESS_APP(): any { return R.once(this, 'KIND_BUSINESS_APP', () => "business_app") }
 
   billings(): any {
 
@@ -21,6 +25,11 @@ return R.call(this, "hasMany", ["App\\Models\\WhatsAppBilling", "business_id", "
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
+  }
+
+  connectedBy(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\User", "connected_by_user_id"]);
   }
 
   isConnected(): any {

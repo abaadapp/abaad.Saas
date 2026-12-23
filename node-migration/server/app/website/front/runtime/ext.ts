@@ -191,7 +191,7 @@ class Pending {
   }
   async post(u: any, d: any = null) { return this.send('POST', s(u), json_encode(d ?? l())) }
   async put(u: any, d: any = null) { return this.send('PUT', s(u), json_encode(d ?? l())) }
-  async delete(u: any, d: any = null) { return this.send('DELETE', s(u), json_encode(d ?? l())) }
+  async delete(u: any, d: any = null) { return this.send('DELETE', s(u), arr(d).size ? json_encode(d) : undefined) }
 }
 export const Http: any = {
   withHeaders: (h: any) => new Pending(h),

@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Category extends R.Model {
   static fqcn = "App\\Models\\Category"
-  static meta = {"table":"categories","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","card_hidden":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Category","foreign":"category_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"categories","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","card_hidden":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Category","foreign":"category_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

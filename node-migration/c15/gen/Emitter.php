@@ -176,11 +176,11 @@ final class Emitter
             case $e instanceof Expr\Isset_:
                 return '('.implode(' && ', array_map(fn ($x) => $this->e($x).' != null', $e->vars)).')';
             case $e instanceof Expr\Empty_: return '!'.$this->T($e->expr);
-            case $e instanceof Expr\Assign: return '('.$this->assign($e->var, $e->expr).')';
+            case $e instanceof Expr\Assign: return $this->valued($e->var) ? '('.$this->assign($e->var, $e->expr).')' : $this->assigned1($e->var, $this->copy($e->expr, true));
             case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
                 if (! $e->var instanceof Expr\Variable || ! $e->expr instanceof Expr\ArrayDimFetch || ! $e->expr->var instanceof Expr\Variable || $e->expr->dim === null) { $this->fail('assign by ref', $e); }
                 $this->declare($e->var->name); return '('.$this->v($e->var->name).' = R.ref('.$this->v($e->expr->var->name).', '.$this->e($e->expr->dim).'))';
-            case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e).')';
+            case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e, true).')';
             case $e instanceof Expr\PreInc: case $e instanceof Expr\PostInc: case $e instanceof Expr\PreDec: case $e instanceof Expr\PostDec:
                 $d = $e instanceof Expr\PreInc || $e instanceof Expr\PostInc ? 1 : -1;
                 if ($e->var instanceof Expr\Variable) { $x = $this->v($e->var->name); return $e instanceof Expr\PreInc || $e instanceof Expr\PreDec ? "($x = R.num($x) + $d)" : "(($x = R.num($x) + $d) - $d)"; }
@@ -293,6 +293,10 @@ final class Emitter
         return $this->write($var, $this->copy($rhs, $this->isMutated($rhs) || $this->isMutated($var) || ($var instanceof Expr\ArrayDimFetch)));
     }
 
+    /** أتساوي كتابةُ الهدف في JS قيمةَ ما كُتب؟ ‎`return $a[$k] = $v`‎ قيمتُه ‎$v‎، وR.put يعيد المصفوفةَ كلَّها */
+    private function valued(Expr $var): bool { return ! ($var instanceof Expr\ArrayDimFetch || $var instanceof Expr\PropertyFetch); }
+    private function assigned1(Expr $var, string $x): string { $t = $this->tmp(); return "($t = $x, ".$this->write($var, $t).", $t)"; }
+
     private function destructure(Expr $list, string $from): array
     {
         $out = []; $i = 0;
@@ -322,7 +326,7 @@ final class Emitter
         $this->fail('write '.get_class($var), $var);
     }
 
-    private function assignOp(Expr\AssignOp $e): string
+    private function assignOp(Expr\AssignOp $e, bool $used = false): string
     {
         $cur = $this->e($e->var);
         if ($e instanceof Expr\AssignOp\Coalesce) {
@@ -341,7 +345,7 @@ final class Emitter
             $e instanceof Expr\AssignOp\BitwiseOr => "R.int($cur) | R.int(".$this->e($e->expr).')',
             default => $this->fail(get_class($e), $e),
         };
-        return $this->write($e->var, $op);
+        return $used && ! $this->valued($e->var) ? $this->assigned1($e->var, $op) : $this->write($e->var, $op);
     }
 
     // ── الخصائص والدوالّ

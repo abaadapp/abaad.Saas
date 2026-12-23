@@ -91,10 +91,12 @@ async function activeCoupons(c: Ctx) {
   )
   return rows.map((k) => ({ code: k.code, min_order: fl(k.min_order), display: k.type === 'نسبة' ? numberFormat(fl(k.value), 2).replaceAll(',', '').replace(/0+$/, '').replace(/\.$/, '') + '%' : say(fl(k.value)) }))
 }
-/** أيطلب المتصفّحُ خاصّيّةً `optional` بعينها؟ */
+/** أيطلب المتصفّحُ خاصّيّةً `optional` بعينها؟ (PropsResolver: لا `only` ⇒ كلُّ الخصائص، و`except` يستثني) */
 const asked = (c: Ctx, prop: string): boolean => {
-  const h = (n: string) => c.http.request.header(n)
-  return h('x-inertia') !== undefined && h('x-inertia-partial-component') === 'Pos/Index' && (h('x-inertia-partial-data') ?? '').split(',').includes(prop)
+  const list = (n: string) => (c.http.request.header(n) ?? '').split(',').filter((v) => v !== '' && v !== '0')
+  if (c.http.request.header('x-inertia-partial-component') !== 'Pos/Index') return false
+  const only = list('x-inertia-partial-data')
+  return (!only.length || only.some((v) => v === prop || v.startsWith(prop + '.'))) && !list('x-inertia-partial-except').includes(prop)
 }
 
 export async function index(c: Ctx): Promise<Reply> {

@@ -51,8 +51,14 @@ export async function side(url, def) {
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) {
-    const s = typeof step === 'function' ? await step(replies) : step
-    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else replies.push(s.parallel ? await together(url, s.parallel, def.as, replies) : await hit(url, s, def.as))
+    const s = typeof step === 'function' ? await step(replies) : step.lazy ? { ...(await step.lazy(replies)), as: step.as } : step
+    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else if (s.parallel) replies.push(await together(url, s.parallel, def.as, replies))
+    else {
+      const r = await hit(url, s, def.as), who = s.as === undefined ? def.as : s.as
+      // ما قيل للمستخدم بعد كلّ خطوة: الخطوةُ التالية تمحوه من الجلسة
+      const p = who && def.steps.length > 1 ? await payload((await actor(who)).sid) : null
+      replies.push({ ...r, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
+    }
   }
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
@@ -88,6 +94,7 @@ export function judge(def, l, n) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort(), b.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort())
     for (const d of compare(soften(a), soften(b), gp)) if (!(d.path.startsWith('header.content') && a.status >= 300 && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.headers['content-type'] === 'application/pdf') eq(`ورقة ${i}`, soften(a).text, soften(b).text)
+    eq(`ما قيل ${i}`, canon(a.said ?? null), canon(b.said ?? null))
     eq(`كعكاتُ الجهاز ${i}`, devices(a, def.cookies), devices(b, def.cookies))
   })
   // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة

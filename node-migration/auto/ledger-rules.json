@@ -1,0 +1,11 @@
+{
+  "_doc": "قواعد الدفتر العامّة لـscenario.mjs. تُضاف قاعدة لكلّ نوعِ مستندٍ يُنقل (sourceable_type → جدول المستند والعمود الذي يجب أن يساوي مجموع مدين القيد). لا تُحذف قاعدة.",
+  "docRules": [
+    { "sourceable": "App\\Models\\Expense", "table": "expenses", "amountCol": "amount", "why": "قيد المصروف: مجموع المدين = مبلغ المصروف (T2)" }
+  ],
+  "stock": {
+    "stockTable": "branch_stocks", "stockKey": ["branch_id", "product_id"], "qtyCol": "quantity",
+    "movementTable": "inventory_movements", "movementKey": ["branch_id", "product_id"], "movementQtyCol": "quantity", "movementTypeCol": "type",
+    "why": "تغيّر كمّيّة الفرع/المنتج = مجموع الحركات الجديدة (يتجاهل الحركات التي لا يمكن تحليل كمّيّتها رقميًّا ويبلغ عنها)"
+  }
+}

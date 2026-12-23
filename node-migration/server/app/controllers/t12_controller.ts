@@ -5,7 +5,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { renderShell } from './t4_controller.js'
-import { platformGuard, type Kind } from '../t12/guard.js'
+import { abortPage, platformGuard, type Kind } from '../t12/guard.js'
 import { C12, featureMapNoBusiness, paginateBag, pinNormalizedUrl, platformCurrency, queryBag } from '../t12/shared.js'
 import { leavesOf, phpValue, scalarOf } from '../t12/query.js'
 import { localeFor } from './t4_controller.js'
@@ -15,13 +15,15 @@ import { rawurlencode } from '../t5/php.js'
 import { roundN } from '../t5/round.js'
 import { NotPortedData, platformShared } from '../t12/panel_props.js'
 import * as dash from '../t12/dashboard.js'
+import * as biz from '../t12/businesses.js'
 import { phpJson } from '../t5/php.js'
 
-async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any>>) {
+async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any> | null>) {
   const g = await platformGuard(ctx, route, kind)
   if ('stop' in g) return g.stop
   if (!pinNormalizedUrl(ctx)) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('unbalanced brackets in a query key (parse_str)')).send('T12: not ported')
   const props = await build(g as any)
+  if (props === null) return ctx.response // الردّ أُرسل (abort)
   let shared: Record<string, any>
   try { shared = await platformShared(ctx, g.user, await localeFor(g.user, g.session)) } catch (e) {
     if (e instanceof NotPortedData) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('T12: not ported')
@@ -67,6 +69,33 @@ export default class T12Controller {
     return ctx.response.status(200).header('content-type', 'application/json').send(phpJson(body))
   }
 
+  /** BusinessController::index */
+  async businessesIndex(ctx: HttpContext) {
+    return page(ctx, 'super-admin.businesses.index', 'super', 'Platform/Businesses/Index', async () => {
+      const bag = queryBag(ctx)!
+      const params: any[] = []
+      const { where, order } = biz.listWhere(bag, params)
+      const sortP = biz.sortParams(bag)
+      const total = await biz.totalOf(where, params)
+      const perPage = 10
+      const pg = scalarOf(bag, 'page')
+      const pageNo = resolvePage(pg === 'array' || pg === null ? undefined : pg)
+      const businesses = await biz.indexRows(where, order, params, perPage, (pageNo - 1) * perPage)
+      const filters: Record<string, any> = {}
+      for (const k of ['q', 'type', 'plan', 'status']) { const e = bag.find((x) => x[0] === k); if (e) filters[k] = phpValue(e[1]) }
+      // Inertia::render مباشرةً (لا page() فلا currency)
+      return ({
+        businesses,
+        pagination: paginateBag(total, perPage, pageNo, businesses.length, ctx.request.completeUrl(false), bag),
+        filters: { ...filters, sort: sortP.sort, dir: sortP.dir },
+        sorts: Object.keys(biz.SORTS),
+        options: await biz.filterOptions(),
+        purge: biz.purgeEnabled(),
+        selfSignups: { stats: await biz.selfSignupStats(), recent: await biz.selfSignupRecent(5) },
+      })
+    })
+  }
+
   /** SectorController::index */
   async sectorsIndex(ctx: HttpContext) {
     return page(ctx, 'super-admin.sectors.index', 'super', 'Platform/Sectors/Index', async () => {
@@ -100,7 +129,7 @@ export default class T12Controller {
       const truthy = (v: string | null) => v !== null && v !== '' && v !== '0'
       const id = Number(ctx.params.id)
       const sec = (await db.query('select * from sectors where id = $1', [id])).rows[0]
-      if (!sec) return ctx.response.abort('Not Found', 404)
+      if (!sec) { abortPage(ctx, 404); return null }
       const counts = (await db.query(
         `select (select count(*) from plans p where p.sector_id = $1) as plans_count,
                 (select count(*) from businesses b where b.sector_id = $1 and b.is_demo = false) as businesses_count,

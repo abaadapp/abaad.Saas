@@ -15,6 +15,10 @@ import { platformShared } from './panel_props.js'
 import { tr } from '../t5/lang.js'
 import { phpJson } from '../t5/php.js'
 import { featureMapNoBusiness } from './shared.js'
+import { laravelErrorPage } from './error_page.js'
+
+/** abort($code, $message) كما تعرضه Laravel: صفحة الخطأ الافتراضيّة */
+export const abortPage = (ctx: HttpContext, code: number, message?: string, title?: string) => (ctx.response.removeHeader('x-inertia'), ctx.response).status(code).header('Content-Type', 'text/html; charset=utf-8').send(laravelErrorPage(code, message, title))
 
 const OWNER = process.env.T4_SESSION_OWNER === 'shared' ? 'shared' : 'laravel'
 const uri = (name: string) => '/' + String((ziggy.routes ?? ziggy)[name].uri).replace(/^\/+/, '')
@@ -63,11 +67,11 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     // أبواب CRM وحدها: طلب Inertia يُفتح من الخادم فتحًا كاملًا (409 + X-Inertia-Location) بدل نافذة 403 فوق الصفحة القديمة
     if (kind === 'sales' && ctx.request.header('x-inertia')) {
       ctx.response.header('X-Inertia-Location', ctx.request.method() === 'GET' ? ctx.request.completeUrl(true) : (ctx.request.header('referer') ?? laravelBase + '/'))
-      return { stop: ctx.response.status(409).send('') }
+      return { stop: ctx.response.status(409).header('Content-Type', 'text/html; charset=utf-8').send('') }
     }
     // abort(403) لمن يتوقّع JSON: HttpException يُعرض JSON {message}
-    if (expectsJson(ctx)) return { stop: ctx.response.status(403).header('Content-Type', 'application/json').send(phpJson({ message: FORBIDDEN })) }
-    return { stop: ctx.response.abort(FORBIDDEN, 403) }
+    if (expectsJson(ctx)) return { stop: ctx.response.status(403).header('Content-Type', 'application/json').send(phpJson({ message: tr(await localeFor(user, session), FORBIDDEN) })) }
+    return { stop: abortPage(ctx, 403, tr(await localeFor(user, session), FORBIDDEN), 'Forbidden') }
   }
 
   // مجموعة super-admin صار فيها وسيط tenant أيضًا (PR #470)؛ ومجموعة CRM فيها منذ الأصل

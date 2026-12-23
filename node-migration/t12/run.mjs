@@ -80,7 +80,7 @@ try {
     }
     // الخصائص تتبع البيانات: قطاعٌ بأيقونة خارج القائمة، وغير نشط، ونظامٌ غير معروف، ومتجرٌ تجريبيّ لا يُعدّ (real) — البذرة تضعها كلّها
     const sec = await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })
-    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 19 && sec.page.props.sectors[1].businesses_count === 5, { s: sec.page?.props.sectors })
+    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 19 && sec.page.props.sectors[1].businesses_count === 16, { s: sec.page?.props.sectors })
     const crm = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })
     check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (16 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 16 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
   }
@@ -213,6 +213,8 @@ try {
 
   // ───── B: الجرس والشارات (الخصائص المشتركة لمن بلا متجر) — كلّ حال لملفّ النسخ الاحتياطيّ، ولغتان، ومدير ومبيعات ─────
   if (on('B')) {
+    // ومضةٌ باقيةٌ من مجموعة F (تفعيل الحساب) تُستهلك بأوّل طلبٍ فتُفسد المقارنة: يُستهلك قبل البدء
+    await get(L, await jarOf('super'), '/super-admin/sectors'); await get(L, await jarOf('psales'), '/super-admin/crm')
     const file = resolve(POC, 'laravel-ref/storage/app/backup-status.txt')
     const ts = (h, m = 0) => new Date(Date.now() - (h * 60 + m) * 60000).toISOString().replace('T', ' ').slice(0, 19)
     const STATES = {
@@ -312,6 +314,31 @@ try {
     await both('E-roles', 'guest dashboard', null, '/super-admin/dashboard')
     await both('E-roles', 'guest stats json', null, '/super-admin/dashboard/stats', { json: true, modes: [false], headers: { Accept: 'application/json' } })
     await both('E-roles', 'guest stats html', null, '/super-admin/dashboard/stats', { json: true, modes: [false] })
+  }
+
+  // ───── I: قائمة الشركات businesses (BusinessesList + selfSignups + options) ─────
+  if (on('I')) {
+    const QS = [
+      '', '?page=2', '?page=0', '?page=abc', '?page=99', '?q=T12', '?q=%25', '?q=t12-co3', '?q=t12dash', '?q=t12dash8', '?q=%D9%85%D8%A7%D9%84%D9%83', '?q=%20%20', '?q[]=a',
+      '?type=%D9%85%D8%B7%D8%B9%D9%85', '?type=%D9%85%D8%AD%D9%84%20%D9%88%D8%B1%D8%AF', '?type=0', '?type[]=x', '?type[a]=x&type[b]=y', '?type[a][b]=x',
+      '?plan=%D8%A8%D8%A7%D9%82%D8%A9%20T12%20%D8%A8', '?plan[]=x', '?plan=zzz', '?status=%D9%86%D8%B4%D8%B7', '?status=%D9%85%D8%B9%D8%B7%D9%84', '?status[]=x', '?status=zzz',
+      '?sector=1', '?sector=2', '?sector=abc', '?sector=0', '?sector[]=1', '?sector=1e1', '?sector=%205',
+      ...['name', 'type', 'owner', 'status', 'registered', 'expires', 'branches', 'bogus'].flatMap((x) => [`?sort=${x}`, `?sort=${x}&dir=asc`, `?sort=${x}&dir=desc&page=2`, `?sort=${x}&dir=zzz`]),
+      '?sort[]=name', '?dir=asc', '?q=T12&type=%D9%85%D8%B7%D8%B9%D9%85&sort=name&dir=asc&page=1', '?x[y=1', '?q[r=2&page=2',
+    ]
+    for (const qs of QS) await both('I-businesses', `super businesses${qs}`, await jarOf('super'), '/super-admin/businesses' + qs, { may501: true, fuzzSeconds: true })
+    for (const loc of ['en', 'ar']) {
+      await setLocale('super@poc.test', loc)
+      try { for (const qs of ['', '?sort=registered&dir=asc']) await both('I-businesses-locale', `super ${loc} businesses${qs}`, await jarOf('super'), '/super-admin/businesses' + qs) } finally { await setLocale('super@poc.test', 'ar') }
+    }
+    {
+      const r = await get(L, await jarOf('super'), '/super-admin/businesses?sort=name&dir=asc', { xhr: true }), pr = r.page.props
+      const rows = [...pr.businesses, ...(await get(L, await jarOf('super'), '/super-admin/businesses?page=2', { xhr: true })).page.props.businesses, ...(await get(L, await jarOf('super'), '/super-admin/businesses?page=3', { xhr: true })).page.props.businesses]
+      check('I-content', 'صفوف بآخر بيعة وأيّام صمت (موجبة وسالبة) ومالك أوّل وشعار وفئة', rows.some((x) => x.lastSale && x.silentDays > 0) && rows.some((x) => x.silentDays < 0) && rows.some((x) => x.email) && rows.some((x) => x.logo) && rows.some((x) => x.tier), { n: rows.length })
+      check('I-content', 'التسجيلات الذاتيّة: عدّادات وخمسة أحدث بمنتجات وحجم فريق', pr.selfSignups.stats.total >= 5 && pr.selfSignups.recent.length === 5 && pr.selfSignups.recent.some((x) => x.teamSize && x.products > 0 && x.lastLogin && x.setupConfirmedAt) && pr.selfSignups.recent.some((x) => x.state), { s: pr.selfSignups.stats })
+    }
+    for (const u of ['psales', 'admin_a']) await both('I-businesses-roles', `${u} businesses`, await jarOf(u), '/super-admin/businesses')
+    await both('I-businesses-roles', 'guest businesses', null, '/super-admin/businesses')
   }
 
   // ───── M: الصيانة — صفحة Auth/Maintenance بـ503 (HTML وXHR) وJSON 503، ومدير المنصّة لا تحجبه ─────

@@ -1,0 +1,41 @@
+/**
+ * C10 — أبوابُ الدخول والاستعادة والتسجيل وصفحاتُ اللوحة المشتركة. الطريقةُ والمسارُ وقيودُه من المانيفست.
+ * يلزمه في start/routes.ts سطرُ الاستيراد (PROGRESS-C10 §8؛ c10/hooks.py يطبّقه في نسخة الاختبار).
+ */
+import router from '@adonisjs/core/services/router'
+import config from '@adonisjs/core/services/config'
+import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
+
+const C = () => import('../app/shell/controller.js')
+const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'login': [C, 'showLogin'],
+  'login.form': [C, 'showLogin'],
+  'login.attempt': [C, 'attempt'],
+  'demo.login': [C, 'demo'],
+  'device.forget': [C, 'forgetDevice'],
+  'language.guest': [C, 'guestLanguage'],
+  'subscription.expired': [C, 'subscriptionExpired'],
+  'impersonate.stop': [C, 'stopImpersonating'],
+  'health': [C, 'health'],
+  'register': [C, 'register'],
+  'register.store': [C, 'registerStore'],
+  'password.request': [C, 'forgotPassword'],
+  'password.email': [C, 'sendLink'],
+  'password.reset': [C, 'resetPassword'],
+  'password.update': [C, 'resetStore'],
+  'recovery.start': [C, 'recoveryStart'],
+  'recovery.verify': [C, 'recoveryVerify'],
+  'recovery.check': [C, 'recoveryCheck'],
+  'recovery.resend': [C, 'recoveryResend'],
+  'recovery.password': [C, 'recoveryPassword'],
+  'recovery.password.store': [C, 'recoveryStore'],
+}
+registerFromManifest(ROUTES)
+registerFromManifest({ logout: [C, 'logout'] }, { onlyMethods: ['GET'] })
+// اسمٌ واحدٌ للطريقتين عند Laravel، والموجِّهُ هنا يرفض تكرارَه
+router.post('/logout', [C, 'logout'] as any).as('logout.post')
+
+// جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP
+const manual = config.get<string[]>('bodyparser.multipart.processManually')
+for (const { pattern, method, name } of registeredFromManifest())
+  if (method !== 'GET' && name in ROUTES) manual.push(pattern)

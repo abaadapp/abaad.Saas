@@ -284,7 +284,9 @@ if (want('P')) {
     const fp = createHmac('sha256', key).update(`${who.id}|${who.remember_token ?? ''}`).digest('hex')
     const sess = []
     for (let i = 0; i < 2; i++) {
+      if (i) await sleep(1100) // sidOf يحدّد الجلسة بأحدث last_activity (بالثانية): دخولان في الثانية نفسها يعيدان الجلسة الأولى فتُحقَن مرّتين وتبقى الثانية بلا انتحال
       const S = await login('admin_a')
+      if (sess.some((x) => x.sid === S.sid)) throw new Error('t5b: two support-case logins resolved to one session id')
       await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${Number(who.id)}, 'impersonator_fp', '${fp}'))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
       sess.push(S)
     }
@@ -333,8 +335,10 @@ if (want('C')) {
     const b0 = await snapshot()
     // ثمانية تلفٍ متزامنٍ على رفّ فيه خمسة: يمرّ خمسةٌ بالضبط ويُرفض ثلاثة، والرفّ صفر لا سالب
     await seedShelf(P1.NORMAL, 5)
+    const n0 = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c)
     const rs = await Promise.all(Array.from({ length: 8 }, () => send(A, 'POST', REF.adjust, base({ quantity_delta: -1, product_id: P1.NORMAL }), {})(base0)))
-    const ok = rs.filter((r) => !r.flash?.errorKeys?.length).length
+    // عدد الناجحة من صفوف stock_adjustments لا من وميض الاستجابات: الطلبات الثمانية تتشارك جلسةً واحدة فيضيع وميضُ بعضها (قياسٌ لا سلوك)
+    const ok = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c) - n0
     const shelf = (await q('select quantity from branch_stocks where product_id = $1 and branch_id = $2', [P1.NORMAL, b1]))[0].quantity
     const prod = (await q('select quantity from products where id = $1', [P1.NORMAL]))[0].quantity
     check('C', `${label}: eight parallel losses on a shelf of five — exactly five pass`, ok === 5 && Number(shelf) === 0 && Number(prod) === 0, { ok, shelf, prod, statuses: rs.map((r) => r.status) })
@@ -384,6 +388,74 @@ if (want('G')) {
       const l = await raw(L, path, h), n = await raw(N, path, h)
       check('G', `guest ${path} [${k}] — same status, redirect target, content type and body`, JSON.stringify(l) === JSON.stringify(n), { laravel: l, node: n })
     }
+  }
+}
+
+if (want('LO')) {
+  // ترتيب الأقفال حتميًّا (لا بحظّ التوقيت): نمسك قفل صفّ المتجر من اتصالٍ خارجيّ، ونُطلق الطلب، وننتظر حتى يقف على قفلٍ، ثمّ نجرّب قفل صفّ الصنف بـNOWAIT:
+  // الترتيب الصحيح (الرفوف ثمّ المتجر) يعني أنّ الطلب يمسك الرفّ فعلًا وهو واقفٌ على المتجر ⇒ NOWAIT يفشل (55P03)؛ والمعكوس يقف على المتجر قبل أن يمسك الرفّ ⇒ NOWAIT ينجح
+  const hold = async (label, fire, productId) => {
+    const holder = await db.connect()
+    let probeErr = 'no-probe', p
+    try {
+      await holder.query('begin')
+      await holder.query('select id from businesses where id = 1 for update')
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = fire()
+      let waiting = 0
+      for (let i = 0; i < 100 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      const probe = await db.connect()
+      try { await probe.query('begin'); await probe.query('select id from products where id = $1 for update nowait', [productId]); probeErr = 'acquired' } catch (e) { probeErr = e.code } finally { await probe.query('rollback').catch(() => {}); probe.release() }
+      check('LO', `${label}: the request is waiting on the shop lock while holding the product shelf lock`, waiting > 0 && probeErr === '55P03', { waiting, probe: probeErr })
+    } finally { await holder.query('rollback').catch(() => {}); holder.release() }
+    const r = await p
+    check('LO', `${label}: completes after the shop lock is released`, r && r.status === 302, { status: r?.status })
+  }
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    await hold(`${label} adjustment`, () => adj(A, base({ quantity_delta: -1 }))(base0), P1.NORMAL)
+    await hold(`${label} stocktake`, () => count(A, { branch_id: b1, counts: { [P1.NORMAL]: 7 } })(base0), P1.NORMAL)
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
+if (want('CR')) {
+  // ف١ (أُصلح في Laravel #473): التكلفة والكمّيّة تُقرآن بعد قفل الرفّ لا قبله. حتميًّا: نمسك قفل رفّ الصنف من اتصالٍ خارجيّ، نُطلق التعديل، وننتظر حتى يقف على القفل
+  // (يكون قد قرأ البطاقة بتكلفتها القديمة)، ثمّ نغيّر التكلفة كما يفعل اعتماد استلام ونُودِع، فيُمضي الطلب. الصحيح: cost_at_time وقيمة قيد الفاقد بالتكلفة الجديدة على النظامين.
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    const oldCost = Number((await q(`select cost from products where id = $1`, [P1.NORMAL]))[0].cost)
+    const newCost = oldCost + 1.25
+    const holder = await db.connect()
+    let p, waiting = 0
+    try {
+      await holder.query('begin')
+      await holder.query('select id from products where id = $1 for update', [P1.NORMAL])
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = adj(A, base({ quantity_delta: -2 }))(base0)
+      for (let i = 0; i < 200 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      await holder.query('update products set cost = $2 where id = $1', [P1.NORMAL, String(newCost)])
+      await holder.query('commit')
+    } catch (e) { await holder.query('rollback').catch(() => {}); throw e } finally { holder.release() }
+    const r = await p
+    check('CR', `${label}: the adjustment was waiting on the shelf lock when the cost changed`, waiting > 0 && r?.status === 302, { waiting, status: r?.status })
+    const row = (await q(`select cost_at_time, quantity_delta from stock_adjustments where product_id = $1 order by id desc limit 1`, [P1.NORMAL]))[0]
+    check('CR', `${label}: cost_at_time is the cost read after the lock (${newCost})`, Number(row?.cost_at_time) === newCost, { row, newCost })
+    const loss = Number((await q(`select coalesce(sum(debit),0) d from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.sourceable_type like '%StockAdjustment%' and e.sourceable_id = (select id from stock_adjustments where product_id = $1 order by id desc limit 1)`, [P1.NORMAL]))[0].d)
+    check('CR', `${label}: the loss entry equals 2 × the new cost (${2 * newCost})`, Math.abs(loss - 2 * newCost) < 0.0005, { loss, expected: 2 * newCost })
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
+if (want('EP')) {
+  // صفحة الخطأ كما يعرضها Laravel (errors::minimal) — بايتًا ببايت على النظامين لكلّ نوع عميل: 404 (مسار غير موجود وقيد معرّف)، 419، 403 (رسالة الصلاحية)
+  const DEL = await login('delivery_a'), AA = await login('admin_a')
+  const raw = async (base, method, path, jar, headers = {}) => { const r = await fetch(base + path, { method, redirect: 'manual', headers: { ...(jar ? { cookie: jar.ck() } : {}), ...headers } }); return { status: r.status, ct: (r.headers.get('content-type') ?? '').split(';').join(';'), body: await r.text() } }
+  const kinds = { html: { accept: 'text/html' }, xhr_html: { accept: 'text/html', 'x-requested-with': 'XMLHttpRequest' } }
+  const cases = [['404 unregistered route', 'GET', '/no/such/page', null], ['404 non-numeric id (guest)', 'GET', '/admin/products/abc', null], ['404 non-numeric id (admin)', 'GET', '/admin/products/abc/edit', AA], ['419 POST without a CSRF token', 'POST', '/admin/inventory/adjustments', AA], ['403 section not allowed', 'GET', '/admin/products', DEL]]
+  for (const [name, method, path, jar] of cases) for (const [k, h] of Object.entries(kinds)) {
+    const l = await raw(L, method, path, jar, h), n = await raw(N, method, path, jar, h)
+    check('EP', `${name} [${k}] — same status, content type and page bytes`, l.status === n.status && l.ct === n.ct && l.body === n.body, { laravel: { status: l.status, ct: l.ct, len: l.body.length, head: l.body.slice(0, 120) }, node: { status: n.status, ct: n.ct, len: n.body.length, head: n.body.slice(0, 120) } })
   }
 }
 

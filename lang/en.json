@@ -14064,5 +14064,9 @@
     "هذا الاستيراد أُلغي من قبل.": "This import was already undone.",
     "هذا الاستيراد أقدم من تسجيل قيوده، فلا يمكن تحديد المبالغ التي قُيّدت يومها بيقين. تراجع عنه يدويًّا بتسوية مخزونٍ مراجَعة، أو راجع الدعم.": "This import predates the recording of its ledger entries, so the amounts booked at the time cannot be determined with certainty. Reverse it manually with a reviewed stock adjustment, or contact support.",
     "«:name» ما زال له رصيدٌ في المخزون — لا يُمحى نهائيًّا. استعدْه واشطب رصيده من «تسويات المخزون» (يُقيَّد فاقدُه ومصروفُه)، ثمّ احذفه ومُحَه.": "“:name” still has stock — it cannot be permanently erased. Restore it and write its stock off from “Stock adjustments” (the loss is booked with its entry and expense), then delete and erase it.",
-    "«:name» له سجلُّ تسويات مخزونٍ بقيودها ومصروفاتها — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.": "“:name” has a stock-adjustment history with its entries and expenses — it is not permanently erased and stays in Deleted items with its record."
+    "«:name» له سجلُّ تسويات مخزونٍ بقيودها ومصروفاتها — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.": "“:name” has a stock-adjustment history with its entries and expenses — it is not permanently erased and stays in Deleted items with its record.",
+    "لم يعد هذا المنتج في المحذوفات — استُعيد قبل لحظة.": "This product is no longer in the trash — it was restored a moment ago.",
+    "لم يعد هذا العميل في المحذوفات — استُعيد قبل لحظة.": "This customer is no longer in the trash — they were restored a moment ago.",
+    "«:name» له فواتير أو تحصيلات أو روابط دفع — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.": "“:name” has invoices, receipts or payment links — it cannot be erased for good and stays in the trash with its record.",
+    "«:name» مكوّنٌ في وصفة منتجٍ آخر — لا يُمحى نهائيًّا. استعدْه وارفعه من الوصفة أولًا، ثمّ احذفه ومُحَه.": "“:name” is a component in another product’s recipe — it cannot be erased for good. Restore it and remove it from the recipe first, then delete and erase it."
 }

@@ -1,0 +1,174 @@
+/** C4 — قوالبُ الأوراق وهويّتها: Admin\TemplateController (عدا المعاينة ورفع الغلاف) وDocumentTemplates وBranding */
+import type { LaravelRequest } from '../core/validation/index.js'
+import * as rules from '../core/validation/generated/admin_template_controller.js'
+import { trim } from '../core/validation/php.js'
+import { NotPorted } from '../t3/sale.js'
+import { db, laravelBase } from '../t4/env.js'
+import { logActivity } from './activity.js'
+import { C } from './constants.js'
+import { Abort, back, type Ctx, type Reply } from './http.js'
+import { all, scalar, transaction } from './rows.js'
+import { readSetting, writeSetting } from './settings.js'
+
+type Value = string | boolean
+type Spec = {
+  label: string
+  desc: string
+  section: string
+  legacy?: boolean
+  paper?: boolean
+  strip?: boolean
+  localized?: boolean
+  fields: Record<string, boolean>
+}
+const TYPES = C.TEMPLATES.TYPES as unknown as Record<string, Spec>
+const FIELDS = C.TEMPLATES.FIELDS as Record<string, { label: string; hint?: string }>
+const DEFAULTS = C.TEMPLATES.DEFAULTS as unknown as Record<string, Record<string, Value>>
+const { FONTS, PAPERS, STRIPS } = C.TEMPLATES
+/** ما يُقبل من قائمةٍ مغلقة وحدها */
+const CHOICES: Record<string, string[]> = { font: FONTS, paper: PAPERS, strip: STRIPS }
+
+const typeOf = (c: Ctx): string => {
+  const type = String(c.http.params.type)
+  if (!Object.hasOwn(TYPES, type)) throw new Abort(404)
+  return type
+}
+/** مفتاحُ الإعداد: قالبُ البيع يحمل مفاتيحه القديمة */
+export const settingKey = (type: string, field: string): string => {
+  const legacy = TYPES[type]?.legacy === true
+  if (legacy && field === 'paper') return 'paper'
+  return legacy ? `tpl_${field}` : `tpl_${type}_${field}`
+}
+export const templateRules = (type: string): Record<string, string[]> =>
+  Object.fromEntries(
+    Object.keys(DEFAULTS[type]).map((field) => [
+      field,
+      field.startsWith('show_')
+        ? ['sometimes', 'boolean']
+        : CHOICES[field]
+          ? ['sometimes', `in:${CHOICES[field].join(',')}`]
+          : ['sometimes', 'nullable', 'string', field.startsWith('header') ? 'max:120' : 'max:500'],
+    ])
+  )
+function cast(field: string, raw: string | null, dflt: Value): Value {
+  if (field.startsWith('show_')) return raw === null ? dflt : raw === '1'
+  const value = raw ?? dflt
+  return CHOICES[field] && !CHOICES[field].includes(value as string) ? dflt : value
+}
+export function templateValues(
+  type: string,
+  saved: Map<string, string | null>
+): Record<string, Value> {
+  const defaults = DEFAULTS[type]
+  const strip = settingKey(type, 'strip')
+  // قبل أن يُفصل الشريطُ عن الورقة كان مقاسُه يُحفظ في مفتاحها
+  const legacy = saved.get(settingKey(type, 'paper')) ?? ''
+  if ('strip' in defaults && !saved.has(strip) && STRIPS.includes(legacy)) saved.set(strip, legacy)
+  return Object.fromEntries(
+    Object.entries(defaults).map(([field, dflt]) => [
+      field,
+      cast(field, saved.get(settingKey(type, field)) ?? null, dflt),
+    ])
+  )
+}
+export const templateList = (c: Ctx) =>
+  Object.entries(TYPES).map(([key, { label, desc, section }]) => ({
+    key,
+    label: c.t(label),
+    desc: c.t(desc),
+    section: c.t(section),
+  }))
+async function describe(c: Ctx, type: string) {
+  const spec = TYPES[type]
+  const rows = await all(
+    'select key, value from settings where business_id = $1 and key = any($2) order by id',
+    [c.bid, Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))]
+  )
+  return {
+    key: type,
+    label: c.t(spec.label),
+    desc: c.t(spec.desc),
+    section: c.t(spec.section),
+    hasPaper: spec.paper === true,
+    hasStrip: spec.strip === true,
+    hasEnglish: spec.localized === true,
+    fields: Object.keys(spec.fields).map((key) => ({
+      key,
+      label: c.t(FIELDS[key].label),
+      hint: FIELDS[key].hint ? c.t(FIELDS[key].hint) : null,
+    })),
+    fonts: FONTS,
+    papers: PAPERS,
+    strips: STRIPS,
+    values: templateValues(type, new Map(rows.map((r) => [r.key, r.value]))),
+  }
+}
+
+// ───── الهويّة ─────
+/** ‎Color::normalize‎: ‎#abc أو ‎#aabbcc، وإلّا البديل */
+export function normalizeColor(raw: string | null | undefined, fallback: string): string {
+  const hex = trim(raw ?? '').toLowerCase()
+  if (/^#[0-9a-f]{3}$/.test(hex)) return '#' + [...hex.slice(1)].map((x) => x + x).join('')
+  return /^#[0-9a-f]{6}$/.test(hex) ? hex : fallback
+}
+const { PRIMARY, ACCENT, COVER, DEFAULTS: BASE } = C.BRAND
+const brand = async (bid: number) => ({
+  primary: normalizeColor(await readSetting(bid, PRIMARY), BASE.primary),
+  accent: normalizeColor(await readSetting(bid, ACCENT), ''),
+})
+const fileUrl = (raw: unknown): string | null => {
+  const path = typeof raw === 'string' ? raw.trim() : ''
+  // قرصُ public يحمل عنوان التطبيق كاملًا
+  return path === '' ? null : /^(http|data:)/.test(path) ? path : `${laravelBase}/storage/${path}`
+}
+
+export async function edit(c: Ctx): Promise<Reply> {
+  const type = typeOf(c)
+  const logo = await scalar('select logo from businesses where id = $1', [c.bid])
+  const identity = {
+    ...(await brand(c.bid)),
+    logo: fileUrl(logo),
+    cover: fileUrl(await readSetting(c.bid, COVER)),
+  }
+  return {
+    page: 'Admin/Settings/TemplateEditor',
+    props: { template: await describe(c, type), templates: templateList(c), brand: identity },
+  }
+}
+export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  const type = typeOf(c)
+  const data = await request.validate(templateRules(type))
+  await transaction(async (tx) => {
+    for (const [field, value] of Object.entries(data)) {
+      const text = field.startsWith('show_')
+        ? request.boolean(field)
+          ? '1'
+          : '0'
+        : String(value ?? '')
+      await writeSetting(tx, c.bid, settingKey(type, field), text)
+    }
+    await logActivity(tx, c, 'updated', 'عدّل قالب: ' + TYPES[type].label)
+  })
+  return back({ msg: c.t('حُفظ القالب'), type: 'success' })
+}
+export async function saveBrand(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  const data = await request.validateSet(rules.brand())
+  const now = await brand(c.bid)
+  await transaction(async (tx) => {
+    // لونٌ لا يُقرأ: الأساسيّ يبقى كما كان، والثانويّ يُمحى
+    if ('primary' in data)
+      await writeSetting(tx, c.bid, PRIMARY, normalizeColor(data.primary, now.primary))
+    if ('accent' in data) await writeSetting(tx, c.bid, ACCENT, normalizeColor(data.accent, ''))
+    await logActivity(tx, c, 'settings', 'عدّل هوية الأوراق')
+  })
+  return back({ msg: c.t('حُفظت الهوية'), type: 'success' })
+}
+export async function cover(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  await request.validateSet(rules.cover())
+  if (request.file('cover')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
+  if (!request.boolean('remove')) return back()
+  if (fileUrl(await readSetting(c.bid, COVER))) throw new NotPorted('حذفُ ملفّ الغلاف من قرص Laravel')
+  await transaction((tx) => writeSetting(tx, c.bid, COVER, ''))
+  await logActivity(db, c, 'settings', 'حذف غلاف الأوراق')
+  return back({ msg: c.t('حُذف الغلاف'), type: 'success' })
+}

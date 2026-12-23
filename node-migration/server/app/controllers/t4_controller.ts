@@ -12,7 +12,9 @@ import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
 import { T } from '../t3c/consts.js'
-import { translations } from '../t5/lang.js'
+import { translations, tr } from '../t5/lang.js'
+import { featureMap } from '../t5/plan.js'
+import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
 
 const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
@@ -37,7 +39,7 @@ export async function localeFor(user: LaravelUser | null, session: Record<string
  */
 const OWNER = process.env.T4_SESSION_OWNER === 'shared' ? 'shared' : 'laravel'
 
-function resume(ctx: HttpContext, session: Record<string, any>) {
+export function resume(ctx: HttpContext, session: Record<string, any>) {
   // عاد للتوّ من /session/resume وما زال AdonisJS يريد التحويل: حكم النظامين مختلف — يتوقّف ولا يدور
   if (session._resumed || ctx.request.method() !== 'GET') return ctx.response.status(409).send('T4C: session state mismatch')
   return ctx.response.redirect().toPath(laravelBase + '/session/resume?to=' + encodeURIComponent(ctx.request.url(true)))
@@ -111,16 +113,16 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
       if (sid) await flash(sid, { toast: { msg: (T.MESSAGES[await localeFor(user, session)] ?? T.MESSAGES.ar).super_toast, type: 'info' } })
       return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('super-admin.dashboard')) }
     }
-    return { stop: ctx.response.abort('حسابك غير مرتبط بأي متجر.', 403) }
+    return { stop: ctx.response.abort(tr(await localeFor(user, session), 'حسابك غير مرتبط بأي متجر.'), 403) }
   }
   // مجموعة pos في Laravel بلا وسيط panel — T3 يمرّر panel=false
-  if (panel && !P.entersPanel(user)) return { stop: ctx.response.abort('ليس لديك صلاحية الوصول إلى هذه الصفحة.', 403) }
+  if (panel && !P.entersPanel(user)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'), 403) }
   if (!P.isShell(routeName)) {
     const action = P.routeAction(routeName)
     if (action !== null) {
-      if (!P.may(user, action)) return { stop: ctx.response.abort('ليس لديك صلاحية لهذا الإجراء.', 403) }
+      if (!P.may(user, action)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية لهذا الإجراء.'), 403) }
     } else {
-      if (routeName.startsWith('admin.') && !P.entersBySections(user)) return { stop: ctx.response.abort('ليس لديك صلاحية الوصول إلى هذه الصفحة.', 403) }
+      if (routeName.startsWith('admin.') && !P.entersBySections(user)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'), 403) }
       const section = P.sectionFromRoute(routeName)
       if (!P.allows(user, section)) {
         const m = ((T5C as any).ACCESS[await localeFor(user, session)] ?? (T5C as any).ACCESS.ar).section as string
@@ -188,7 +190,12 @@ export default class T4Controller {
       [user.business_id, K.ORDER_CANCELLED]
     )
     const branches = rows.rows.map((b) => ({ id: Number(b.id), name: b.name, phone: b.phone, address: b.address, orders: Number(b.orders), devices: Number(b.devices) }))
-    return renderShell(ctx, user, session, 'Admin/Branches/Index', { branches }, passthroughFor(ctx, user, 'branches'))
+    let planFeatures: Record<string, boolean>
+    try { planFeatures = await featureMap(user.business) } catch (err: any) {
+      if (err instanceof NotPorted) return ctx.response.status(501).send('T4: not ported — ' + err.message)
+      throw err
+    }
+    return renderShell(ctx, user, session, 'Admin/Branches/Index', { branches }, passthroughFor(ctx, user, 'branches'), planFeatures)
   }
 
   /**
@@ -272,8 +279,16 @@ export default class T4Controller {
     return ctx.response.redirect().status(303).toPath(back)
   }
 
-  routeGroup(ctx: HttpContext) {
-    return { group: ctx.params.group, routes: routesFor(ctx.params.group) }
+  /** RouteGroupController: مجموعةٌ مجهولة 404 (abort_unless COVERS)؛ غير الضيف يلزمه دخول 401؛ «all» لمدير المنصّة أو جلسة الدعم وحدهما 403 */
+  async routeGroup(ctx: HttpContext) {
+    const group = String(ctx.params.group)
+    if (!['all', 'merchant', 'pos', 'guest'].includes(group)) return ctx.response.status(404).send('Not Found')
+    if (group !== 'guest') {
+      const a = await resolveLaravelAuth(ctx.request.header('cookie'))
+      if (!a.user) return ctx.response.status(401).send('Unauthorized')
+      if (group === 'all' && a.user.role !== 'super_admin' && !Object.hasOwn(a.session ?? {}, 'impersonator_id')) return ctx.response.status(403).send('')
+    }
+    return { group, routes: routesFor(group) }
   }
 
   /** قرارات AdonisJS لكل مستخدم — تُقارَن بملفّ الحَكَم (oracle-users.json) */

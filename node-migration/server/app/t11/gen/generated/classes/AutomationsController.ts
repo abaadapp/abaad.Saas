@@ -14,7 +14,7 @@ import { R, F, Inertia, Rule } from '../../runtime/index.js'
 
 export class AutomationsController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\AutomationsController"
-  static sig: Record<string, string[]> = {"index":[],"store":["*request"],"update":["*request","automation"],"status":["*request","automation"],"destroy":["automation"]}
+  static sig: Record<string, string[]> = {"index":[],"store":["*request"],"update":["*request","#automation"],"status":["*request","#automation"],"destroy":["#automation"]}
 
   async business(): Promise<any> {
 let $business: any; 

@@ -14,7 +14,7 @@ import { R, F, Inertia } from '../../runtime/index.js'
 
 export class IntegrationsController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\IntegrationsController"
-  static sig: Record<string, string[]> = {"index":[],"connect":["*request"],"google":[],"searchPlaces":["*request"],"linkBranch":["*request","branch"],"unlinkBranch":["branch"],"refreshBranch":["branch"],"saveGoogleKey":["*request"],"setGoogleEnabled":["*request"],"testGoogleKey":["*request"],"forgetGoogleKey":[],"refreshGoogle":[],"saveGoogle":["*request"],"whatsapp":[],"paymob":[],"savePaymob":["*request"]}
+  static sig: Record<string, string[]> = {"index":[],"connect":["*request"],"google":[],"searchPlaces":["*request"],"linkBranch":["*request","#branch"],"unlinkBranch":["#branch"],"refreshBranch":["#branch"],"saveGoogleKey":["*request"],"setGoogleEnabled":["*request"],"testGoogleKey":["*request"],"forgetGoogleKey":[],"refreshGoogle":[],"saveGoogle":["*request"],"whatsapp":[],"paymob":[],"savePaymob":["*request"]}
 
   async bid(): Promise<any> {
 

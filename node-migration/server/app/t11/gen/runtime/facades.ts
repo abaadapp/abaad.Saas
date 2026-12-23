@@ -9,6 +9,7 @@ import * as F from './lib.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
 import { snake, studly, query } from './eloquent.js'
+import { sniffMime } from '../../../core/validation/mime.js'
 import { conf } from '../conf.js'
 
 export class HtmlString {
@@ -269,6 +270,12 @@ const MIME: [RegExp, string][] = [
   [/^%PDF/, 'application/pdf'],
   [/^(\s*<\?xml[^>]*>)?\s*(<!--.*?-->\s*)*<svg/s, 'image/svg+xml'],
 ]
+/** ‎Flysystem‎: ما لا تدلّ عليه البايتات (نصٌّ أو مجهول) يُؤخذ من امتداده، وما لا يُعرف امتدادُه بلا نوع (false ⇒ ترويسةٌ فارغة) */
+const BY_EXTENSION: Record<string, string> = { jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', bin: 'application/octet-stream', mp4: 'video/mp4', mp3: 'audio/mpeg', ogg: 'audio/ogg', aac: 'audio/x-aac', amr: 'audio/amr', m4a: 'audio/mp4', '3gp': 'video/3gpp' }
+const declared = (b: Buffer, path: string): string => {
+  const seen = sniffMime(b)
+  return seen && !['application/x-empty', 'text/plain', 'application/octet-stream', 'inode/x-empty'].includes(seen) ? seen : (BY_EXTENSION[path.split('.').at(-1)!.toLowerCase()] ?? '')
+}
 /** القرصُ العامّ والمحلّيّ — القراءةُ من نظام الملفّات كما في Laravel */
 const disk = (name: string) => {
   const name_ = name
@@ -297,7 +304,7 @@ const disk = (name: string) => {
       const plain = s(F.preg_replace('/[^\\x20-\\x7e]/', '', file.normalize('NFC')))
       const r = new Response(readFileSync(p(x)), 200, h)
       r.stream = { file, plain }
-      if (!r.headers.has('content-type')) r.headers.set('Content-Type', disk(name_).mimeType(x))
+      if (!r.headers.has('content-type')) r.headers.set('Content-Type', declared(readFileSync(p(x)), s(x)))
       if (!r.headers.has('content-length')) r.headers.set('Content-Length', statSync(p(x)).size)
       return r
     },

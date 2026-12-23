@@ -1,5 +1,14 @@
 --- a/Program.php
 +++ b/Program.php
+@@ -254,7 +254,7 @@
+         if ($queued) { $ext = $ext ?: 'R.Job'; $body .= '  static own = '.json_encode(array_values(array_map(fn ($p) => $p->getName(), array_filter($r->getProperties(), fn ($p) => ! $p->isStatic() && ! $p->hasDefaultValue() && $p->getDeclaringClass()->getName() === $c && ! in_array($p->getName(), ['connection', 'queue', 'delay', 'afterCommit', 'middleware', 'job'], true) && (new ReflectionClass($c))->getConstructor() && in_array($p->getName(), array_map(fn ($x) => $x->getName(), array_filter((new ReflectionClass($c))->getConstructor()->getParameters(), fn ($x) => $x->isPromoted())), true)))))."\n"; }
+         $body .= '  static fqcn = '.Emitter::js($c)."\n";
+         if (str_ends_with($c, 'Controller')) { // وسائطُ كلّ فعلٍ كما يحقنها Laravel: الطلبُ بنوعه، وما سواه من معاملات المسار بترتيبها
+-            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : $p->getName(), $m->getParameters()); } }
++            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : ($p->getType() instanceof ReflectionNamedType && $p->getType()->getName() === 'int' ? '#' : '').$p->getName(), $m->getParameters()); } }
+             $body .= '  static sig: Record<string, string[]> = '.json_encode((object) $sig)."\n";
+         }
+         if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
 @@ -278,6 +278,7 @@
              $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
              } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }

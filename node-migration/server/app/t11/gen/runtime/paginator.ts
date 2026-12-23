@@ -1,5 +1,6 @@
 /** C9 — LengthAwarePaginator: الصفحةُ من ‎?page‎، والروابطُ بجذر الطلب ومساره */
-import { arr, int, l, m, s } from './core.js'
+import { filterInt } from '../../../core/validation/php.js'
+import { arr, int, l, m, PArr, s } from './core.js'
 import { Collection } from './collection.js'
 import { ctx } from './ctx.js'
 import { http_build_query } from './lib.js'
@@ -8,8 +9,10 @@ export class Paginator {
   q: any = null
   private constructor(public c: any, public n: number, public per: number, public page: number) {}
   static async of(b: any, per: number): Promise<Paginator> {
-    const raw = s(ctx().request?.query('page') ?? '')
-    const page = /^[+]?\d+$/.test(raw) && int(raw) >= 1 ? int(raw) : 1
+    // ‎Paginator::resolveCurrentPage‎: ‎FILTER_VALIDATE_INT‎ من 1 فما فوق، والمصفوفةُ وغيرُها الأولى
+    const raw = ctx().request?.query('page') ?? ''
+    const int1 = raw instanceof PArr ? false : filterInt(s(raw))
+    const page = int1 !== false && int1 >= 1n ? Number(int1) : 1
     const o = b.clone()
     o.o = []
     const n = int(await o.count())

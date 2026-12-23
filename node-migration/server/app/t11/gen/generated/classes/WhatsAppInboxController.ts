@@ -13,7 +13,7 @@ import { R, F, Storage, Inertia } from '../../runtime/index.js'
 
 export class WhatsAppInboxController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppInboxController"
-  static sig: Record<string, string[]> = {"index":["*request"],"poll":["*request"],"older":["*request","chat"],"reply":["*request","chat"],"open":["*request","message"],"followUp":["*request","chat"],"takeOverOrder":["*request","chat"],"closeOrder":["*request","chat"],"resendOrderLink":["*request","chat"],"resendOrderPaid":["*request","chat"],"attachment":["*request","attachment"]}
+  static sig: Record<string, string[]> = {"index":["*request"],"poll":["*request"],"older":["*request","#chat"],"reply":["*request","#chat"],"open":["*request","#message"],"followUp":["*request","#chat"],"takeOverOrder":["*request","#chat"],"closeOrder":["*request","#chat"],"resendOrderLink":["*request","#chat"],"resendOrderPaid":["*request","#chat"],"attachment":["*request","#attachment"]}
 
   async attachment($request: any, $attachment: any): Promise<any> {
 let $file: any, $mime: any, $headers: any; $attachment = R.int($attachment); 

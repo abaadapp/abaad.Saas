@@ -4,6 +4,7 @@
  */
 import './runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import type { HttpContext } from '@adonisjs/core/http'
+import { Readable } from 'node:stream'
 import { expectsJson, LaravelRequest } from '../../core/validation/http.js'
 import { parseStr, requestAll } from '../../core/validation/normalise.js'
 import { localeFor } from '../../controllers/t4_controller.js'
@@ -60,8 +61,10 @@ export function injected(cls: string, method: string, r: Req, params: any[]): an
   let k = classOf(cls)
   while (!k.sig?.[method]) k = Object.getPrototypeOf(k) // فعلٌ موروث: توقيعُه على صنفه (AutomationsController)
   const sig = k.sig[method] as string[]
-  return sig.map((n) => (n === '*request' ? r : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
+  return sig.map((n) => (n === '*request' ? r : n.startsWith('#') ? typed(left.shift()) : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
 }
+/** معاملٌ معلَنٌ ‎int‎: نصٌّ لا يسعه int يرميه PHP ‎TypeError‎ ⇒ 500 (و‎#‎ في التوقيع من c16.patch) */
+const typed = (x: any) => { if (typeof x === 'string' && (!/^\s*[+-]?\d+\s*$/.test(x) || BigInt.asIntN(64, BigInt(x.trim().replace(/^\+/, ''))) !== BigInt(x.trim().replace(/^\+/, '')))) throw new Error('TypeError: must be of type int, string given'); return x }
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
 export const context = (ctx: HttpContext, req: Req, o: { locale: string; user?: any; session: Record<string, any> }): Ctx => ({
   db, locale: o.locale, request: req, put: new Set(), baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],
@@ -128,6 +131,7 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
   const links = preloaded.get(ctx)
   if (links) ctx.response.header('link', links.join(', '))
   if (r.stream) ctx.response.header('content-disposition', disposition(r.stream.file))
+  if (r.headers.get('content-type') === '') { ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
   return ctx.response.status(r.status).send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
 }
 /** جسمُ الإشعار كما يقرؤه ‎$request->input‎ من البايتات نفسها التي وُقّعت */

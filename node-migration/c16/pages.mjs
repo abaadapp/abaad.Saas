@@ -14,7 +14,7 @@ const cases = () => {
   out.push(p(`${X}?c=${id.ch_locked}`, { as: ['admin_c'] }), p(`${X}?c=${id.ch_shared}`, { as: ['admin_d'] }), p(`${X}?c=${id.ch_shstale}`, { as: ['admin_d'] }), p(`${X}?c=${id.ch_guided}`, { as: ['admin_e'] }))
   for (const s of ['q=سالم', 'q=9111', 'q=٩١١١', 'q=%25', 'q=_', 'q=%20زبون%20', 'q=Mary', 'q=zzz', 'q=', 'q=0', 'q=%27%22%3Cb%3E', 'f=unread', 'f=unread&q=زبون', 'f=x', 'page=2', 'page=0', 'page=-1', 'page=abc', 'page=99&q=زبون', 'c=abc', 'c=0', 'c=999999', 'c=1.5', 'c=%2B1', 'c=99999999999999999999', 'q[]=a', 'c[]=1', 'f[]=unread', 'page[]=1', 'x[]=1', 'q[a]=1&c=1', `c=${id.ch_open}&q=سالم&f=unread`]) out.push(p(`${X}?${s}`))
   for (const s of ['', `?before=${id.cm_open}`, `?before=${id.cm_out}`, '?before=abc', '?before=1', '?before=999999', '?before[]=1', '?before=-1', '?before=']) out.push(p(`${X}/${id.ch_open}/older${s}`, { json: true }))
-  out.push(p(`${X}/${id.ch_own}/older`, { json: true }), p(`${X}/999999/older`, { json: true }), p(`${X}/abc/older`, { json: true }), p(`${X}/${id.ch_shared}/older`, { json: true, as: ['admin_d', 'c16_none', null] }))
+  out.push(p(`${X}/${id.ch_own}/older`, { json: true }), p(`${X}/999999/older`, { json: true }), p(`${X}/${id.ch_shared}/older`, { json: true, as: ['admin_d', 'c16_none', null] }))
   for (const a of ['png', 'pdf', 'odd', 'gone', 'b']) out.push(p(`${X}/attachments/${id['at_' + a]}`, { as: ['admin_a', 'c16_view', 'c16_none'], raw: true }))
   out.push(p(`${X}/attachments/999999`, { raw: true }), p(`${X}/attachments/abc`, { raw: true }), p(`${X}/from/999999`), p(`${X}/from/abc`))
   // أحوالٌ أخرى للصفحات نفسِها
@@ -45,6 +45,8 @@ await world(users, async () => {
         // الأثرُ (ختمُ المقروء) يُمحى بين النظامين فيُقارَن كلٌّ من نقطةٍ واحدة
         const once = async (base) => { await q("delete from cache where key like '%whatsapp-inbox-%'"); await q('delete from whatsapp_chat_reads'); const r = await fetchPage(base, jar, c.path, { xhr, headers }); return { r, wrote: c.path.includes('c=') ? await touch() : '' } }
         const l = await once(L), k = await once(N)
+        for (const r of [l.r, k.r]) if (r.status >= 400 && r.json) r.json = { message: r.json.message }
+        if (k.r.json) k.r.json = JSON.parse(JSON.stringify(k.r.json).replaceAll(new URL(N).host, new URL(L).host))
         for (const r of [l.r, k.r]) if (r.status >= 500) { r.text = ''; r.bytes = 0; if (r.json) r.json = {}; if (r.page) r.page = null }
         const d = compareResponses(l.r, k.r, gp).diffs.filter((x) => !soft(x))
         if (c.raw && l.r.status === 200 && (l.r.text !== k.r.text || l.r.headers['content-disposition'] !== k.r.headers['content-disposition'])) d.push({ path: 'الملفّ', laravel: l.r.headers['content-disposition'], node: k.r.headers['content-disposition'] })

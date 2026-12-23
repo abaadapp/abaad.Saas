@@ -195,6 +195,7 @@ export function num(x: any): number {
 }
 export const int = (x: any): number => {
   const n = Math.trunc(num(x))
+  if (Math.abs(n) >= 2 ** 63 && typeof x === 'string') return n > 0 ? Number.MAX_SAFE_INTEGER : -Number.MAX_SAFE_INTEGER // ‎(int) '99999999999999999999'‎ = PHP_INT_MAX
   return Number.isFinite(n) ? n + 0 : 0
 }
 export function t(x: any): boolean {

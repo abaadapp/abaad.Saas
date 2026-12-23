@@ -43,6 +43,14 @@ function resume(ctx: HttpContext, session: Record<string, any>) {
   return ctx.response.redirect().toPath(laravelBase + '/session/resume?to=' + encodeURIComponent(ctx.request.url(true)))
 }
 
+/** Request::expectsJson — ن١: ضيفٌ بعميل JSON يأخذ 401 لا تحويلًا (مسار auth في Laravel) */
+export function expectsJson(ctx: HttpContext): boolean {
+  const accept = (ctx.request.header('accept') ?? '').split(',')[0].split(';')[0].trim().toLowerCase()
+  const ajax = ctx.request.header('x-requested-with')?.toLowerCase() === 'xmlhttprequest'
+  const any = accept === '' || accept === '*/*' || accept === '*'
+  return /[\/+]json$/.test(accept) || (ajax && !ctx.request.header('x-pjax') && any)
+}
+
 /** سلسلة حرّاس مجموعة admin: auth → tenant → business → panel → ability (export.tenant و plan لا يمسّان هذا المسار) */
 export async function guard(ctx: HttpContext, routeName: string, write = false, panel = true) {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
@@ -67,7 +75,11 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }
-  if (!user) return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }
+  if (!user) {
+    // ن١: Laravel (auth) يردّ 401 {"message":"Unauthenticated."} لعميل JSON؛ ن٢: وتحويله لا يحمل استعلام الطلب (forwardQueryString في config/app.ts يُلحقه) فيُمسح
+    if (expectsJson(ctx)) return { stop: ctx.response.status(401).header('content-type', 'application/json').send('{"message":"Unauthenticated."}') }
+    return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
+  }
   user.business = await loadBusiness(user)
 
   if (Object.hasOwn(session, 'impersonator_id')) {
@@ -77,7 +89,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
       ctx.response.header('X-T4-Block', why)
       if (OWNER === 'laravel') return { stop: resume(ctx, session) }
       await ejectUser(sid, user)
-      return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }
+      return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
     }
   } else {
     if (user.role !== 'super_admin' && (await maintenance())) {
@@ -90,14 +102,14 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
       // Laravel: Auth::logout() + invalidate() عند المنع الصلب — وAdonisJS يفعل مثله منذ T4B
       if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُخرجه ويكتب رسالة السبب
       if (isHard(reason)) await ejectUser(sid, user)
-      return { stop: ctx.response.redirect().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }
+      return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }
     }
   }
   if (!user.business_id) {
     if (user.role === 'super_admin') {
       // RequiresBusiness: يعود إلى لوحته ومعه رسالة (وميضٌ للطلب التالي)
       if (sid) await flash(sid, { toast: { msg: (T.MESSAGES[await localeFor(user, session)] ?? T.MESSAGES.ar).super_toast, type: 'info' } })
-      return { stop: ctx.response.redirect().toPath(laravelBase + uri('super-admin.dashboard')) }
+      return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('super-admin.dashboard')) }
     }
     return { stop: ctx.response.abort('حسابك غير مرتبط بأي متجر.', 403) }
   }

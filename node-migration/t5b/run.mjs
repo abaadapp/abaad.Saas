@@ -375,6 +375,18 @@ if (want('C')) {
 }
 
 // ══════════ K) #466: تكلفة البيع تُقرأ بعد قفل الرفّ (سباق: التكلفة تتغيّر بعد قراءة البيع وقبل قفله) ══════════
+if (want('G')) {
+  // ن١/ن٢ (حارس T4 المشترك): ضيفٌ على مسارات التاجر — عميل JSON ⇒ 401 {"message":"Unauthenticated."}؛ والتحويل لا يحمل استعلام الطلب
+  const raw = async (base, path, headers) => { const r = await fetch(base + path, { redirect: 'manual', headers }); return { status: r.status, loc: (r.headers.get('location') ?? '').replace(/^https?:\/\/127\.0\.0\.1:\d+/, '') || '/', ct: r.status === 401 ? (r.headers.get('content-type') ?? '').split(';')[0] : '', body: r.status === 401 ? await r.text() : '' } }
+  const hs = { html: { accept: 'text/html' }, json: { accept: 'application/json' }, plusjson: { accept: 'application/vnd.api+json' }, xhr: { 'x-requested-with': 'XMLHttpRequest' }, 'xhr+html': { 'x-requested-with': 'XMLHttpRequest', accept: 'text/html, application/xhtml+xml' }, any: {} }
+  for (const path of ['/admin/products', '/admin/products?x=1&page=2', '/admin/inventory/adjustments?sort=reason', '/admin/branches?q=1', '/admin/inventory']) {
+    for (const [k, h] of Object.entries(hs)) {
+      const l = await raw(L, path, h), n = await raw(N, path, h)
+      check('G', `guest ${path} [${k}] — same status, redirect target, content type and body`, JSON.stringify(l) === JSON.stringify(n), { laravel: l, node: n })
+    }
+  }
+}
+
 if (want('K')) {
   const CASH2 = await login('cashier_a')
   await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)

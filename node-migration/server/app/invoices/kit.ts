@@ -51,18 +51,19 @@ class Heard extends Books {
   }
 }
 type Action = (a: Api) => Promise<Reply>
-/** يفتح للطلب اتّصالًا واحدًا، ويترجم ما يُرمى خارج try المتحكّم */
+/** يفتح للطلب اتّصالًا واحدًا، ويترجم ما يُرمى خارج try المتحكّم. لا يُنادى في داخله قارئٌ يأخذ من المجمّع (C2/C8)؛ يثبته التشغيلُ بـABAAD_DB_POOL=1 */
 export const action =
   (work: Action): Handler =>
   async (c, request) => {
     const client = await db.connect()
+    // قواعدُ exists/unique تسأل من هذا الاتّصال نفسِه: طلبٌ يحجز اتّصالًا وينتظر آخر من المجمّع (سعتُه 4) يعلّق الخادمَ عند أربعة طلباتٍ معًا
+    const { opt } = request, pool = opt.db
+    opt.db = client
     try {
       const log: Api['log'] = (what, text, subjectId, subjectType) => logActivity(client, c, what, text, { subjectId, subjectType })
       return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
-      // فترةٌ أو تاريخٌ لا يُقرأ: حالةُ Laravel ورسالتُه، بلا صفحة إطاره
-      if (e instanceof Abort && ![403, 404, 419].includes(e.status)) return { json: { message: e.message }, status: e.status }
       if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)
       // ‎ClosedPeriod::render‎
       if (e instanceof ClosedPeriod) {
@@ -71,6 +72,7 @@ export const action =
       }
       throw e
     } finally {
+      opt.db = pool
       client.release()
     }
   }
@@ -94,7 +96,7 @@ export async function guarded(field: string, work: () => Promise<Reply>): Promis
 /** ‎(string) $request->query($key)‎ — والمصفوفةُ لا نصَّ لها (Laravel يسقط بخطأ خادم) */
 export function text(r: LaravelRequest, k: string): string {
   const v = r.input(k)
-  if (isArr(v)) throw new Abort(500, 'Array to string conversion')
+  if (isArr(v)) throw new Error('Array to string conversion')
   return v === null || v === false ? '' : v === true ? '1' : String(v)
 }
 /** ‎$request->only(...)‎ — الغائبُ يسقط والفارغُ null؛ ولا شيءَ منها مصفوفةٌ فارغة */

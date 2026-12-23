@@ -1,7 +1,6 @@
 /** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
-import type { HttpContext } from '@adonisjs/core/http'
 import { NotPorted } from '../t3/sale.js'
-import { merchant, type Handler } from '../settings/http.js'
+import { behind } from '../orders/gate.js'
 import { cancel } from './cancel.js'
 import { convert } from './convert.js'
 import * as corrections from './corrections.js'
@@ -13,11 +12,11 @@ import { customerLink, invoiceLink } from './links.js'
 import * as list from './list.js'
 import * as payments from './payments.js'
 import * as paymob from './paymob_settings.js'
+import * as sales from './sales_register.js'
 import { webhook } from './paymob_webhook.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
 
-const behind = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler)
 /** ورقةُ PDF: بديلُ mPDF قرارُ المالك (docs/PDF-REPLACEMENT-STUDY.md) — لا سجلَّ يُكتب ولا ورقةَ تُدّعى */
 const pdf = (what: string) => behind(async () => { throw new NotPorted('PDF: ' + what) })
 
@@ -68,4 +67,10 @@ export default class InvoicesController {
 
   paymobShow = behind(paymob.show)
   paymobSave = behind(paymob.save)
+
+  salesIndex = behind(sales.index)
+  salesPos = behind(sales.pos)
+  salesWebsite = behind(sales.website)
+  salesCsv = behind(sales.csv, { export: true })
+  salesXlsx = behind(sales.xlsx, { export: true })
 }

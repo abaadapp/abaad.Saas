@@ -28,10 +28,10 @@ $text = ((((R.s(R.at(R.at(ShopClock.DAYS, $lang), R.prop($at, "dayOfWeek"))) + "
 return (!R.same(R.prop($at, "year"), R.prop(ShopClock.now(), "year")) ? ((R.s($text) + " ") + R.s(R.prop($at, "year"))) : $text);
   }
 
-  static hm($hhmm: any, $lang: any): any {
+  static async hm($hhmm: any, $lang: any): Promise<any> {
 let _t1: any, $h: any, $m: any; $hhmm = R.s($hhmm); $lang = R.s($lang); 
 (_t1 = F.array_map("intval", R.add(F.explode(":", $hhmm), R.l(0, 0))), $h = R.at(_t1, 0), $m = R.at(_t1, 1), _t1);
-return ShopClock.clock($h, $m, $lang);
+return (await ShopClock.clock($h, $m, $lang));
   }
 
   static lang($lang: any): any {
@@ -44,9 +44,9 @@ return (($lang === "en") ? "en" : "ar");
 return CarbonImmutable.now(ShopClock.zone());
   }
 
-  static range($from: any, $to: any, $lang: any): any {
+  static async range($from: any, $to: any, $lang: any): Promise<any> {
 $from = R.s($from); $to = R.s($to); $lang = R.s($lang); 
-return ((R.s(ShopClock.hm($from, $lang)) + " – ") + R.s(ShopClock.hm($to, $lang)));
+return ((R.s((await ShopClock.hm($from, $lang))) + " – ") + R.s((await ShopClock.hm($to, $lang))));
   }
 
   static time($at: any, $lang: any): any {

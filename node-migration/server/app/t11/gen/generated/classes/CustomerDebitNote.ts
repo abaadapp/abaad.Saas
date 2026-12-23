@@ -16,5 +16,10 @@ R.on(this, 'deleting', ((): any => { R.raise(new LogicException("الإشعار 
 
 return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invoice_id"]);
   }
+
+  revision(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoiceRevision", "revision_id"]);
+  }
 }
 R.register(CustomerDebitNote)

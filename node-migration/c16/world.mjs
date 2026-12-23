@@ -51,7 +51,7 @@ export async function world(actors, work) {
   await original.createBaseline()
   try {
     const p = spawnSync('php', [resolve(POC, 'c16/seed.php')], { encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } })
-    if (p.status !== 0) throw new Error(`seed: ${p.stdout.slice(0, 1500)}${p.stderr.slice(0, 1500)}`)
+    if (p.status !== 0 || !p.stdout.trim().endsWith('}')) throw new Error(`seed: ${p.stdout.slice(0, 1500)}${p.stderr.slice(0, 1500)}`)
     Object.assign(id, JSON.parse(p.stdout.trim().split('\n').at(-1)))
     await stub([])
     for (const a of actors) await actor(a)

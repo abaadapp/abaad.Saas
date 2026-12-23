@@ -25,6 +25,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Business"]);
 return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
   }
 
+  customerInvoices(): any {
+
+return R.call(this, "belongsToMany", ["App\\Models\\CustomerInvoice", "customer_invoice_orders"]);
+  }
+
   items(): any {
 
 return R.call(R.call(this, "hasMany", ["App\\Models\\OrderItem"]), "orderBy", ["id"]);

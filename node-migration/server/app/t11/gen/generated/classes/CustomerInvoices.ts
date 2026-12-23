@@ -26,6 +26,8 @@ import { R, F, RuntimeException, Carbon, BigInteger, ValidationException, DB } f
 
 export class CustomerInvoices {
   static fqcn = "App\\Support\\CustomerInvoices"
+  static get NOTE_ORDER_CANCELLED(): any { return R.once(this, 'NOTE_ORDER_CANCELLED', () => "إلغاء طلب") }
+  static get NOTE_MANUAL(): any { return R.once(this, 'NOTE_MANUAL', () => "يدوي") }
   static get SOURCE(): any { return R.once(this, 'SOURCE', () => "فاتورة عميل") }
 
   static async addonsFromCatalog($businessId: any, $lines: any, $strict: any = true): Promise<any> {

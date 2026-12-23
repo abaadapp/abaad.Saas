@@ -1,9 +1,9 @@
 // C16 — الطلبُ الآليّ في واتساب (متجر 5) من أوّل كلمةٍ إلى رابط الدفع وتأكيده، وأفعالُ الموظّف عليه؛ والمهامُّ الأربع بعاملَي النظامين.
 const X = '/admin/whatsapp-inbox', E5 = 'admin_e'
-const say = (x, o = {}) => ({ say: x, ...o }), press = (x, o = {}) => ({ press: x, ...o }), job = { job: true }, sql = (x) => ({ sql: x })
+export const say = (x, o = {}) => ({ say: x, ...o }), press = (x, o = {}) => ({ press: x, ...o }), job = { job: true }, sql = (x) => ({ sql: x })
 export const PAY = [{ url: '/api/auth/tokens', json: { token: 'tok' } }, { url: '/api/ecommerce/payment-links', json: { id: 580001, shorten_url: 'https://paymob.link/pay1', expires_at: '2027-12-17T23:59:00', state: 'created', order: 616000001 } }]
-const err = (code, message = 'x', status = 400) => ({ status, json: { error: { code, message } } })
-const cart = [say('طلب'), press('ورد C16'), press('باقة ورد'), press('2'), press('شوكولاتة'), press('تم'), press('إتمام')]
+export const err = (code, message = 'x', status = 400) => ({ status, json: { error: { code, message } } })
+export const cart = [say('طلب'), press('ورد C16'), press('باقة ورد'), press('2'), press('شوكولاتة'), press('تم'), press('إتمام')]
 export const deliver = [...cart, press('توصيل'), say('مريم علي'), say('Mariam Ali'), press('أنا'), press('Qurum'), say('Way 1234, House 5'), press(1), press(0)]
 const o = (name, steps, x = {}) => ({ name, as: null, other: PAY, must: 'whatsapp_order_sessions', ...x, steps })
 export default (id) => {

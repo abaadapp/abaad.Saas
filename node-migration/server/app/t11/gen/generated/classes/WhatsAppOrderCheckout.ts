@@ -245,7 +245,7 @@ $slot = R.s((R.at($d, "slot") ?? ""));
 if (((($date !== "") && ($slot !== "")) && R.t((await DeliverySchedule.on($bid))))) {
 $snapshot = (await DeliverySchedule.lookup($bid, $fulfil, $date, $slot));
 if (($snapshot != null)) {
-return R.l(Carbon.instance(R.call(R.at(DeliverySchedule.bounds($snapshot), 0), "toDateTime", [])), DeliverySchedule.label($snapshot, "ar"));
+return R.l(Carbon.instance(R.call(R.at(DeliverySchedule.bounds($snapshot), 0), "toDateTime", [])), (await DeliverySchedule.label($snapshot, "ar")));
 }
 }
 if (($date !== "")) {
@@ -256,7 +256,7 @@ $h = R.int(R.at($m, 1));
 if ((F.in_array(F.mb_strtolower((R.at($m, 2) ?? "")), R.l("pm", "م"), true) && (R.cmp($h, 12) < 0))) {
 $h = R.add($h, 12);
 }
-return R.l(R.call($day, "setTime", [F.min(23, R.cp($h)), 0]), (($label !== "") ? $label : null));
+return R.l(R.call($day, "setTime", [(await F.min(23, R.cp($h))), 0]), (($label !== "") ? $label : null));
 }
 return R.l(R.call($day, "setTime", [9, 0]), (($label !== "") ? $label : null));
 }
@@ -276,7 +276,7 @@ return $day;
 }
 if (R.t((await DeliverySchedule.on($bid)))) {
 $snapshot = (await DeliverySchedule.lookup($bid, $fulfil, $date, $slot));
-return (R.t($snapshot) ? ((R.s($day) + " — ") + R.s(DeliverySchedule.label($snapshot, $lang))) : $day);
+return (R.t($snapshot) ? ((R.s($day) + " — ") + R.s((await DeliverySchedule.label($snapshot, $lang)))) : $day);
 }
 $label = R.s((R.at(R.at((await WebCheckout.settings($bid)), "slots"), R.int($slot)) ?? ""));
 return (($label !== "") ? ((R.s($day) + " — ") + R.s($label)) : $day);

@@ -16,7 +16,7 @@ const any = new Proxy({}, { get: (_, k) => (k === 'jobs' ? new Proxy({}, { get: 
 const rows = JSON.parse(read('manifest/routes.json')).routes.filter((r) => r.method && !r.ref_patch && (inScope(r.uri) || r.uri === '/admin/integrations'))
 const rx = (u) => new RegExp('^' + u.replace(/[.]/g, '\\.').replace(/\{[^}]+\}/g, '[^/]+') + '$'), count = new Map(rows.map((r) => [r.key, { scenarios: new Set(), races: 0, pages: 0 }]))
 const find = (method, path) => { const p = path.split('?')[0]; const hit = rows.filter((r) => r.method === method && rx(r.uri).test(p)); return hit.sort((a, b) => a.uri.split('{').length - b.uri.split('{').length)[0]?.key }
-for (const d of scenarios(any)) for (const s of d.steps.flatMap((x) => x.parallel?.map((y) => ({ ...y, race: true })) ?? [x])) { const hook = s.hook || s.say !== undefined || s.press !== undefined; if (s.sql || s.job) continue; const k = find(s.method ?? 'POST', s.path ?? (hook ? '/webhooks/whatsapp' : '')); if (k) { count.get(k).scenarios.add(d.name); if (s.race) count.get(k).races++ } }
+for (const d of scenarios(any)) for (const s of d.steps.flatMap((x) => x.parallel?.map((y) => ({ ...y, race: true })) ?? [x])) { const hook = s.hook || s.say !== undefined || s.press !== undefined; if (s.sql || s.job || s.call) continue; const k = find(s.method ?? 'POST', s.path ?? (hook ? '/webhooks/whatsapp' : '')); if (k) { count.get(k).scenarios.add(d.name); if (s.race) count.get(k).races++ } }
 for (const c of cases()) { const k = find('GET', c.path); if (k) count.get(k).pages += c.as.length * (c.raw || c.json ? 1 : 2) * (c.langs ?? ['ar', 'en']).length }
 const out = [], status = {}, sum = {}, blank = []
 for (const r of rows.sort((a, b) => (a.uri + a.method < b.uri + b.method ? -1 : 1))) {

@@ -5,10 +5,14 @@ import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
 import { Addon } from './Addon.js'
 import { ProductAddons } from './ProductAddons.js'
+import { ProductName } from './ProductName.js'
+import { DocumentPaper } from './DocumentPaper.js'
 import { R, F, RuntimeException } from '../../runtime/index.js'
 
 export class InvoiceLineDetails {
   static fqcn = "App\\Support\\InvoiceLineDetails"
+  static get CUSTOMER(): any { return R.once(this, 'CUSTOMER', () => "customer") }
+  static get STAFF(): any { return R.once(this, 'STAFF', () => "staff") }
   static get MAX_OPTIONS(): any { return R.once(this, 'MAX_OPTIONS', () => 10) }
 
   static english($name: any, $nameEn: any, $variant: any, $variantEn: any): any {
@@ -122,11 +126,95 @@ $out = R.put($out, [R.NEXT], R.m(["label", (($label !== "") ? $label : F.__("خ�
 return F.array_slice(R.cp($out), 0, InvoiceLineDetails.MAX_OPTIONS);
   }
 
+  static async parents($list: any): Promise<any> {
+let $byId: any, $byGroup: any, $firstOfOrderItem: any, $i: any, $line: any, $parents: any, $p: any, $first: any; 
+$byId = R.l();
+$byGroup = R.l();
+$firstOfOrderItem = R.l();
+L4: for (const [k4, v4] of R.each($list)) {
+$i = k4;
+$line = v4;
+if (R.t(R.prop($line, "id"))) {
+$byId = R.put($byId, [R.int(R.prop($line, "id"))], R.cp($i));
+}
+if (F.filled(R.call($line, "getAttribute", ["group"]))) {
+$byGroup = R.put($byGroup, [R.s(R.call($line, "getAttribute", ["group"]))], R.cp($i));
+}
+}
+$parents = R.l();
+L5: for (const [k5, v5] of R.each($list)) {
+$i = k5;
+$line = v5;
+$p = null;
+if ((R.t(R.prop($line, "parent_item_id")) && (R.at($byId, R.int(R.prop($line, "parent_item_id"))) != null))) {
+$p = R.at($byId, R.int(R.prop($line, "parent_item_id")));
+} else if ((F.filled((await R.call($line, "getAttribute", ["parent"]))) && (R.at($byGroup, R.s((await R.call($line, "getAttribute", ["parent"])))) != null))) {
+$p = R.at($byGroup, R.s((await R.call($line, "getAttribute", ["parent"]))));
+} else if ((R.t(R.prop($line, "order_item_id")) && (R.prop($line, "parent_item_id") == null))) {
+$first = (R.at($firstOfOrderItem, R.int(R.prop($line, "order_item_id"))) ?? null);
+if (($first == null)) {
+$firstOfOrderItem = R.put($firstOfOrderItem, [R.int(R.prop($line, "order_item_id"))], R.cp($i));
+} else if ((R.prop($line, "product_id") == null)) {
+$p = $first;
+}
+}
+if (((($p != null) && !R.same($p, $i)) && !(R.at($parents, $p) != null))) {
+$parents = R.put($parents, [$i], R.cp($p));
+}
+}
+return $parents;
+  }
+
   static refuse($strict: any, $message: any): any {
 $strict = R.t($strict); $message = R.s($message); 
 if (R.t($strict)) {
 R.raise(new RuntimeException($message));
 }
+  }
+
+  static row($line: any, $child: any, $audience: any): any {
+let $details: any, $locale: any, $subs: any, $o: any, $internal: any; $child = R.t($child); $audience = R.s($audience); 
+$details = R.arr((R.prop($line, "details") ?? R.l()));
+$locale = R.call(F.app(), "getLocale", []);
+$subs = R.l();
+if (F.filled((R.at($details, "note") ?? null))) {
+$subs = R.put($subs, [R.NEXT], R.m(["label", F.__("ملاحظة المنتج")], ["text", R.s(R.at($details, "note"))], ["internal", false]));
+}
+L6: for (const [, v6] of R.each(R.arr((R.at($details, "options") ?? R.l())))) {
+$o = v6;
+$internal = R.t((R.at($o, "internal") ?? false));
+if ((R.t($internal) && !R.same($audience, InvoiceLineDetails.STAFF))) {
+continue L6;
+}
+$subs = R.put($subs, [R.NEXT], R.m(["label", R.s(R.at($o, "label"))], ["text", R.s(R.at($o, "value"))], ["internal", $internal]));
+}
+return R.m(["item", $line], ["child", $child], ["label", ProductName.display(R.s(R.prop($line, "description")), (R.at($details, "label_en") ?? null), $locale)], ["subs", R.cp($subs)], ["included", F.array_map((($a: any): any => R.m(["name", ProductName.display((R.at($a, "name") ?? ""), (R.at($a, "name_en") ?? null), $locale)], ["qty", DocumentPaper.qty((R.at($a, "quantity") ?? 1))])), R.arr((R.at($details, "included") ?? R.l())))]);
+  }
+
+  static async rows($items: any, $audience: any = InvoiceLineDetails.CUSTOMER): Promise<any> {
+let $list: any, $parents: any, $kids: any, $child: any, $parent: any, $rows: any, $i: any, $line: any, $j: any; $audience = R.s($audience); 
+$list = R.call(F.collect($items), "values", []);
+$parents = (await InvoiceLineDetails.parents($list));
+$kids = R.l();
+L7: for (const [k7, v7] of R.each($parents)) {
+$child = k7;
+$parent = v7;
+$kids = R.put($kids, [$parent, R.NEXT], R.cp($child));
+}
+$rows = R.l();
+L8: for (const [k8, v8] of R.each($list)) {
+$i = k8;
+$line = v8;
+if ((R.at($parents, $i) != null)) {
+continue L8;
+}
+$rows = R.put($rows, [R.NEXT], R.cp(InvoiceLineDetails.row($line, false, $audience)));
+L9: for (const [, v9] of R.each((R.at($kids, $i) ?? R.l()))) {
+$j = v9;
+$rows = R.put($rows, [R.NEXT], R.cp(InvoiceLineDetails.row(R.at($list, $j), true, $audience)));
+}
+}
+return $rows;
   }
 }
 R.register(InvoiceLineDetails)

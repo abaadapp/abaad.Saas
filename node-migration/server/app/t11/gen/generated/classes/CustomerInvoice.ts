@@ -57,6 +57,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
 return R.call(this, "hasMany", ["App\\Models\\CustomerDebitNote"]);
   }
 
+  static debitedSql(): any {
+
+return ("(SELECT COALESCE(SUM(d.amount), 0) FROM customer_debit_notes d" + " WHERE d.customer_invoice_id = customer_invoices.id)");
+  }
+
   async debitedTotal(): Promise<any> {
 
 return F.round(R.num((await R.call(R.call(this, "debitNotes", []), "sum", ["amount"]))), 3);
@@ -85,9 +90,24 @@ return 0;
 return F.round(F.max(0, (R.num((await R.call(this, "effectiveTotal", []))) - R.num((await R.call(this, "paidTotal", []))))), 3);
   }
 
+  static outstandingSql(): any {
+
+return (((((("(customer_invoices.total + " + R.s(CustomerInvoice.debitedSql())) + " - ") + R.s(CustomerInvoice.paidSql())) + " - ") + R.s(CustomerInvoice.creditedSql())) + ")");
+  }
+
+  static paidSql(): any {
+
+return ((("(SELECT COALESCE(SUM(a.amount), 0) FROM customer_payment_allocations a" + " JOIN customer_payments p ON p.id = a.customer_payment_id") + " WHERE a.customer_invoice_id = customer_invoices.id AND p.cancelled_at IS NULL") + " AND (p.cheque_status IS NULL OR p.cheque_status <> 'مرتجع'))");
+  }
+
   async paidTotal(): Promise<any> {
 
 return F.round(R.num((await R.call(R.call(R.call(R.call(R.call(DB.table("customer_payment_allocations as a"), "join", ["customer_payments as p", "p.id", "=", "a.customer_payment_id"]), "where", ["a.customer_invoice_id", R.prop(this, "id")]), "whereNull", ["p.cancelled_at"]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["p.cheque_status"]), "orWhere", ["p.cheque_status", "<>", Cheques.BOUNCED]))]), "sum", ["a.amount"]))), 3);
+  }
+
+  scopeLive($query: any): any {
+
+return R.call($query, "where", ["status", CustomerInvoice.ISSUED]);
   }
 }
 R.register(CustomerInvoice)

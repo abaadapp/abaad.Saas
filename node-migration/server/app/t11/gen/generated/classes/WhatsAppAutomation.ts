@@ -8,10 +8,10 @@ import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { SendWhatsAppMessage } from './SendWhatsAppMessage.js'
+import { WhatsAppPhone } from './WhatsAppPhone.js'
 import { CustomerInvoicePreparation } from './CustomerInvoicePreparation.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { WhatsAppOrderSession } from './WhatsAppOrderSession.js'
-import { WhatsAppPhone } from './WhatsAppPhone.js'
 import { MarketingSettings } from './MarketingSettings.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { Contention } from './Contention.js'
@@ -54,6 +54,31 @@ return null;
 }
 (await R.dispatch(new SendWhatsAppMessage(R.prop($message, "id")), [["onQueue", [R.s(F.config("whatsapp.queue", "whatsapp"))]]]));
 return $message;
+  }
+
+  static async decideInvoice($invoice: any, $event: any, $dedupe: any = null, $metadata: any = R.l()): Promise<any> {
+let $manual: any, $business: any, $mode: any, $customer: any, _t1: any, $phone: any, $connection: any, $template: any, $base: any; $event = R.s($event); if ($dedupe != null) $dedupe = R.s($dedupe); 
+if (!F.in_array($event, R.l(WhatsAppEvent.INVOICE_DUE_SOON, WhatsAppEvent.INVOICE_OVERDUE, WhatsAppEvent.INVOICE_PAID, WhatsAppEvent.INVOICE_SEND), true)) {
+return null;
+}
+$manual = F.in_array($event, WhatsAppEvent.MANUAL, true);
+$business = (await Business.query().find(R.prop($invoice, "business_id")));
+if ((!R.t($business) || ((await WhatsAppFeature.blockReason($business)) != null))) {
+return null;
+}
+if ((!R.t($manual) && !R.t(WhatsAppEvent.allowedForBusiness(R.int(R.prop($business, "id")), $event)))) {
+return null;
+}
+if ((!R.t($manual) && !R.t((await WhatsAppAutomation.eventEnabled(R.prop($business, "id"), $event))))) {
+return null;
+}
+$mode = (await WhatsAppFeature.effectiveMode($business));
+$customer = (await R.prop($invoice, "customer"));
+$phone = WhatsAppPhone.normalize((R.t(_t1 = R.prop($customer, "contact_phone")) ? _t1 : R.prop($customer, "phone")));
+$connection = (await WhatsAppConnections.resolve($business));
+$template = (await WhatsAppTemplates.resolve($business, $event, $mode));
+$base = R.add(R.m(["business_id", R.prop($business, "id")], ["order_id", null], ["customer_invoice_id", R.prop($invoice, "id")], ["customer_id", R.prop($invoice, "customer_id")], ["whatsapp_connection_id", R.prop($connection, "id")], ["sender_phone_number_id", R.prop($connection, "phone_number_id")], ["source_mode", $mode], ["event_type", $event], ["direction", "outbound"], ["recipient_phone", $phone], ["template_name", R.prop($template, "template_name")], ["language_code", R.call($template, "languageFor", [R.prop($customer, "language")], true)], ["dedupe_key", ($dedupe ?? ((((("inv:" + R.s(R.prop($business, "id"))) + ":") + R.s(R.prop($invoice, "id"))) + ":") + R.s($event)))]), (R.same($metadata, R.l()) ? R.l() : R.m(["metadata", $metadata])));
+return (await WhatsAppAutomation.enqueue($base, $phone, $connection, $template));
   }
 
   static async decidePreparation($businessId: any, $preparationId: any, $from: any, $to: any): Promise<any> {
@@ -117,6 +142,36 @@ return ((R.at((await MarketingSettings.group($businessId, "whatsapp")), $key) ??
 let $e: any; $event = R.s($event); 
 try {
 return (await WhatsAppAutomation.decide($order, $event));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+return null;
+}
+}
+  }
+
+  static async handleInvoice($invoice: any, $event: any): Promise<any> {
+let $e: any; $event = R.s($event); 
+try {
+return (await WhatsAppAutomation.decideInvoice($invoice, $event));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+return null;
+}
+}
+  }
+
+  static async handlePaidLink($link: any): Promise<any> {
+let $invoice: any, $e: any; 
+try {
+$invoice = ((R.prop($link, "customer_invoice_id") == null) ? null : (await R.call(CustomerInvoice.query().where("business_id", R.prop($link, "business_id")), "find", [R.prop($link, "customer_invoice_id")])));
+if (($invoice == null)) {
+return null;
+}
+return (await WhatsAppAutomation.decideInvoice($invoice, WhatsAppEvent.INVOICE_PAID, ((((("link:" + R.s(R.prop($link, "business_id"))) + ":") + R.s(R.prop($link, "id"))) + ":") + R.s(WhatsAppEvent.INVOICE_PAID)), R.m(["payment_link_id", R.int(R.prop($link, "id"))], ["amount", R.num(R.prop($link, "amount"))])));
 } catch (err: any) {
 {
 $e = err;

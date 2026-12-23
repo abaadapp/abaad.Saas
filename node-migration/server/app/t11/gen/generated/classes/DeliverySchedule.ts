@@ -29,7 +29,7 @@ return R.l(R.call($day, "setTimeFromTimeString", [R.at($snapshot, "from")]), R.c
 
   static async config($bid: any): Promise<any> {
 $bid = R.int($bid); 
-return DeliverySchedule.fromJson(R.s((R.at((await MarketingSettings.group($bid, "website")), DeliverySchedule.KEY) ?? "")));
+return (await DeliverySchedule.fromJson(R.s((R.at((await MarketingSettings.group($bid, "website")), DeliverySchedule.KEY) ?? ""))));
   }
 
   static cutoffAt($cutoff: any, $day: any): any {
@@ -80,12 +80,12 @@ let $out: any, $fulfil: any; $bid = R.int($bid); $lang = R.s($lang);
 $out = R.l();
 L4: for (const [, v4] of R.each($fulfilments)) {
 $fulfil = v4;
-$out = R.put($out, [$fulfil], R.cp(F.array_map((($day: any): any => R.m(["date", R.at($day, "date")], ["label", ShopClock.day(ShopClock.date(R.at($day, "date")), $lang)], ["slots", F.array_map((($s: any): any => R.m(["id", R.at($s, "id")], ["label", DeliverySchedule.label($s, $lang)])), R.at($day, "slots"))])), (await DeliverySchedule.days($bid, $fulfil)))));
+$out = R.put($out, [$fulfil], R.cp((await F.array_map((async ($day: any) => R.m(["date", R.at($day, "date")], ["label", ShopClock.day(ShopClock.date(R.at($day, "date")), $lang)], ["slots", (await F.array_map((async ($s: any) => R.m(["id", R.at($s, "id")], ["label", (await DeliverySchedule.label($s, $lang))])), R.at($day, "slots")))])), (await DeliverySchedule.days($bid, $fulfil))))));
 }
 return $out;
   }
 
-  static fromJson($raw: any): any {
+  static async fromJson($raw: any): Promise<any> {
 let $empty: any, $data: any; $raw = R.s($raw); 
 $empty = R.m(["delivery", F.array_fill(0, 7, R.l())], ["pickup", null], ["closed", R.l()], ["lead", 0]);
 $data = F.json_decode($raw, true);
@@ -93,7 +93,7 @@ if (!F.is_array($data)) {
 return $empty;
 }
 try {
-return DeliverySchedule.normalize($data, false);
+return (await DeliverySchedule.normalize($data, false));
 } catch (err: any) {
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 return $empty;
@@ -101,9 +101,9 @@ return $empty;
 }
   }
 
-  static label($slot: any, $lang: any): any {
+  static async label($slot: any, $lang: any): Promise<any> {
 let $range: any, $name: any; $lang = R.s($lang); 
-$range = ShopClock.range(R.s(R.at($slot, "from")), R.s(R.at($slot, "to")), $lang);
+$range = (await ShopClock.range(R.s(R.at($slot, "from")), R.s(R.at($slot, "to")), $lang));
 $name = F.trim(R.s((R.at($slot, (($lang === "en") ? "en" : "ar")) ?? "")));
 return (($name === "") ? $range : (((R.s($name) + " (") + R.s($range)) + ")"));
   }
@@ -127,10 +127,10 @@ return DeliverySchedule.snapshot($s, $date);
 return null;
   }
 
-  static normalize($data: any, $assignIds: any): any {
+  static async normalize($data: any, $assignIds: any): Promise<any> {
 let $fail: any, $readCutoff: any, $week: any, $delivery: any, $pickup: any, $date: any, $ranges: any, $closed: any, $r: any, $from: any, $to: any, $lead: any; $assignIds = R.t($assignIds); 
 $fail = (($msg: any): any => { $msg = R.s($msg); return R.raise(ValidationException.withMessages(R.m([DeliverySchedule.KEY, $msg]))) });
-$readCutoff = (($raw: any, $from: any, $to: any): any => { let $time: any, $day: any, $lang: any; $from = R.s($from); $to = R.s($to); if (((($raw == null) || ($raw === "")) || (F.is_array($raw) && ((R.at($raw, "time") ?? "") === "")))) {
+$readCutoff = (async ($raw: any, $from: any, $to: any) => { let $time: any, $day: any, $lang: any; $from = R.s($from); $to = R.s($to); if (((($raw == null) || ($raw === "")) || (F.is_array($raw) && ((R.at($raw, "time") ?? "") === "")))) {
 return null;
 }
 $time = (F.is_array($raw) ? R.s((R.at($raw, "time") ?? "")) : "");
@@ -143,10 +143,10 @@ $fail(F.__("آخر وقت للحجز في يوم الفترة نفسه أو في
 }
 if ((R.same($day, DeliverySchedule.SAME_DAY) && (R.cmp($time, $from) > 0))) {
 $lang = ((R.call(F.app(), "getLocale", []) === "en") ? "en" : "ar");
-$fail(F.__("آخر حجز لفترة :range بعد بدايتها — اجعله :from أو قبلها، أو في اليوم السابق.", R.m(["range", ShopClock.range($from, $to, $lang)], ["from", ShopClock.hm($from, $lang)])));
+$fail(F.__("آخر حجز لفترة :range بعد بدايتها — اجعله :from أو قبلها، أو في اليوم السابق.", R.m(["range", (await ShopClock.range($from, $to, $lang))], ["from", (await ShopClock.hm($from, $lang))])));
 }
 return R.m(["time", $time], ["day", $day]); });
-$week = (($raw: any): any => { let $out: any, $d: any, $seen: any, $slots: any, $clean: any, $s: any, $from: any, $to: any, $ar: any, $en: any, $id: any, $row: any, $cutoff: any; $out = R.l();
+$week = (async ($raw: any) => { let $out: any, $d: any, $seen: any, $slots: any, $clean: any, $s: any, $from: any, $to: any, $ar: any, $en: any, $id: any, $row: any, $cutoff: any; $out = R.l();
 L7: for (($d = 0); (R.cmp($d, 7) < 0); (($d = R.num($d) + 1) - 1)) {
 $seen = R.l();
 $slots = (F.is_array($raw) ? (R.at($raw, $d) ?? R.l()) : R.l());
@@ -181,7 +181,7 @@ $id = ("s" + R.s(F.bin2hex(F.random_bytes(3))));
 }
 $seen = R.put($seen, [$id], true);
 $row = R.m(["id", $id], ["from", $from], ["to", $to], ["ar", $ar], ["en", $en]);
-$cutoff = $readCutoff((R.at($s, "cutoff") ?? null), $from, $to);
+$cutoff = (await $readCutoff((R.at($s, "cutoff") ?? null), $from, $to));
 if (($cutoff != null)) {
 $row = R.put($row, ["cutoff"], R.cp($cutoff));
 }
@@ -191,8 +191,8 @@ F.usort($clean, (($a: any, $b: any): any => F.strcmp(R.at($a, "from"), R.at($b, 
 $out = R.put($out, [R.NEXT], R.cp($clean));
 }
 return $out; });
-$delivery = $week((R.at($data, "delivery") ?? R.l()));
-$pickup = ((F.array_key_exists("pickup", $data) && (R.at($data, "pickup") != null)) ? $week(R.at($data, "pickup")) : null);
+$delivery = (await $week((R.at($data, "delivery") ?? R.l())));
+$pickup = ((F.array_key_exists("pickup", $data) && (R.at($data, "pickup") != null)) ? (await $week(R.at($data, "pickup"))) : null);
 $date = (($v: any): any => { let $parsed: any; if ((($v == null) || ($v === ""))) {
 return null;
 }

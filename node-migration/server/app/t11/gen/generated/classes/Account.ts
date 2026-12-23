@@ -25,5 +25,10 @@ return (R.t(R.prop(this, "active")) && !R.t((await R.call(R.call(this, "children
 
 return R.call(this, "hasMany", ["App\\Models\\JournalLine"]);
   }
+
+  parent(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Account", "parent_id"]);
+  }
 }
 R.register(Account)

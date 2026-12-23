@@ -35,6 +35,16 @@ return R.call(this, "hasMany", ["App\\Models\\Order"]);
 return R.call(this, "belongsTo", ["App\\Models\\Plan"]);
   }
 
+  scopeLive($query: any): any {
+
+return R.call(R.call(R.call($query, "real", []), "whereNotIn", ["status", R.l("معطل", "معطّل")]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["ends_at"]), "orWhere", ["ends_at", ">=", R.call(F.now(), "startOfDay", [])]))]);
+  }
+
+  scopeReal($query: any): any {
+
+return R.call($query, "where", ["is_demo", false]);
+  }
+
   storefrontTheme(): any {
 
 return (F.in_array(R.prop(this, "storefront_theme"), Business.THEMES, true) ? R.prop(this, "storefront_theme") : null);

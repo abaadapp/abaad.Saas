@@ -17,11 +17,19 @@ import { stamp } from './serve.js'
 async function run(name: string, job: Parsed, act: (j: any) => Promise<any>): Promise<any> {
   const C = classOf(name)
   const j = new C(job.command.get((C.own as string[])[0]))
-  const wrote = new Set<string>()
-  await withCtx({ db, locale: process.env.APP_LOCALE ?? 'en', user: null, request: new Req(), console: true, baseUrl: laravelBase.replace(/\/+$/, ''), wrote, after: [], session: new Map() }, () => act(j))
-  await stamp(wrote, 0)
+  await background(() => act(j))
   return j
 }
+/** سياقُ أمرٍ أو مهمّة: ما أُجّل إلى ما بعد التثبيت يُنفَّذ، ثمّ يُختم التغيّر */
+async function background<T>(act: () => Promise<T>): Promise<T> {
+  const wrote = new Set<string>()
+  const r = await withCtx({ db, locale: process.env.APP_LOCALE ?? 'en', user: null, request: new Req(), console: true, baseUrl: laravelBase.replace(/\/+$/, ''), wrote, after: [], session: new Map() }, act)
+  await stamp(wrote, 0)
+  return r
+}
+/** دالّةُ خدمةٍ مولَّدة (‎WhatsAppAutomation::handle‎ وأخواتُها) من خارج القسم: ‎{model, id}‎ صفٌّ يُقرأ */
+export const call = (cls: string, method: string, args: any[]): Promise<any> =>
+  background(async () => (classOf(cls) as any)[method](...(await Promise.all(args.map((a) => (a !== null && typeof a === 'object' && a.model ? (classOf('App\\Models\\' + a.model) as any).query().findOrFail(a.id) : a))))))
 /** ‎InteractsWithQueue::release‎: صفٌّ جديدٌ بالحمولة والمحاولات نفسِها ومهلته، والأوّلُ يحذفه العامل */
 const handler = (name: string): Handler => ({
   async handle(x, job) {

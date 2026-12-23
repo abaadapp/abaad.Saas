@@ -16,5 +16,10 @@ return Sections.label(R.prop(this, "type"));
 
 return R.call(this, "belongsTo", ["App\\Models\\WebsitePage", "page_id"]);
   }
+
+  source(): any {
+
+return Sections.source(R.prop(this, "type"));
+  }
 }
 R.register(WebsiteSection)

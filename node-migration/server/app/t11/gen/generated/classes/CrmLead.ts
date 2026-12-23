@@ -22,6 +22,11 @@ return R.s((R.t(_t1 = (R.t(_t2 = R.prop(this, "name")) ? _t2 : R.prop(this, "bus
 return R.call(this, "hasMany", ["App\\Models\\CrmMessage", "lead_id"]);
   }
 
+  notes(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CrmNote", "lead_id"]);
+  }
+
   plan(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Plan", "interested_plan_id"]);

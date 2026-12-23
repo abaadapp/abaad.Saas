@@ -15,5 +15,10 @@ return R.call(this, "belongsTo", ["App\\Models\\Addon"]);
 
 return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invoice_id"]);
   }
+
+  parent(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoiceItem", "parent_item_id"]);
+  }
 }
 R.register(CustomerInvoiceItem)

@@ -5,14 +5,30 @@ import { R, F } from '../../runtime/index.js'
 
 export class Theme {
   static fqcn = "App\\Support\\Document\\Theme"
-  static get DEFAULTS(): any { return R.once(this, 'DEFAULTS', () => R.m(["primary", "#111827"], ["accent", ""])) }
+  static get HAIRLINE(): any { return R.once(this, 'HAIRLINE', () => 0.74) }
   static get GEOMETRY(): any { return R.once(this, 'GEOMETRY', () => R.m(["spacing", 6], ["field_line", 14.6], ["field_gap", 21.6], ["section_gap", 15], ["radius", 3], ["radius_lg", 6], ["cover_height", 108], ["logo_height", 40], ["text_xs", 10], ["text_sm", 11], ["text_base", 12], ["text_md", 13], ["text_lg", 18], ["text_xl", 24], ["text_currency", 14], ["text_display", 28.8])) }
+  static get DEFAULTS(): any { return R.once(this, 'DEFAULTS', () => R.m(["primary", "#111827"], ["accent", ""])) }
   static get PRINT_CONTRAST(): any { return R.once(this, 'PRINT_CONTRAST', () => 6) }
+
+  static css($tokens: any): any {
+let $lines: any, $key: any, $value: any, $name: any; 
+$lines = R.l();
+L1: for (const [k1, v1] of R.each($tokens)) {
+$key = k1;
+$value = v1;
+if (($key === "scale")) {
+continue L1;
+}
+$name = F.str_replace("_", "-", $key);
+$lines = R.put($lines, [R.NEXT], R.cp(((R.t(F.is_float($value)) || R.t(F.is_int($value))) ? ("" + "        --document-" + R.s($name) + ": " + R.s($value) + "pt;") : ("" + "        --document-" + R.s($name) + ": " + R.s($value) + ";"))));
+}
+return F.implode("\n", R.cp($lines));
+  }
 
   static async ink($color: any, $on: any = "#ffffff"): Promise<any> {
 let $out: any, $i: any; $color = R.s($color); $on = R.s($on); 
 $out = $color;
-L1: for (($i = 0); ((R.cmp($i, 20) < 0) && (R.cmp((await Color.contrast($out, $on)), Theme.PRINT_CONTRAST) < 0)); (($i = R.num($i) + 1) - 1)) {
+L2: for (($i = 0); ((R.cmp($i, 20) < 0) && (R.cmp((await Color.contrast($out, $on)), Theme.PRINT_CONTRAST) < 0)); (($i = R.num($i) + 1) - 1)) {
 $out = (await Color.darken($out, 0.08));
 }
 return $out;

@@ -13,5 +13,10 @@ export class Sections {
 $type = R.s($type); 
 return F.__((R.at(R.at(Sections.CATALOGUE, $type), "label") ?? "قسم"));
   }
+
+  static source($type: any): any {
+$type = R.s($type); 
+return (R.at(R.at(Sections.CATALOGUE, $type), "source") ?? null);
+  }
 }
 R.register(Sections)

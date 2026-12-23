@@ -15,5 +15,10 @@ return R.call(this, "belongsTo", ["App\\Models\\Business"]);
 
 return R.call(this, "hasMany", ["App\\Models\\SupportMessage", "conversation_id"]);
   }
+
+  scopeLive($q: any): any {
+
+return R.call($q, "whereNotIn", ["status", R.l("resolved", "closed")]);
+  }
 }
 R.register(SupportConversation)

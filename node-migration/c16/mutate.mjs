@@ -41,7 +41,7 @@ const once = async (c, m) => {
 const first = (a, b, p = '') => { if (alike(a, b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') for (const x of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[x], b[x], `${p}.${x}`); if (d) return d } return `${p}: ${JSON.stringify(a)?.slice(0, 160)} ≠ ${JSON.stringify(b)?.slice(0, 160)}` }
 const t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0)
 await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
-  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job).length })), ...pages().flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
+  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job || s.call).length })), ...pages().flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
   if (process.env.C16_CASES) all.splice(0, all.length, ...all.filter((c) => new RegExp(process.env.C16_CASES).test(c.name)))
   const base = [], hit = new Map(), size = []
   for (let i = 0; i < all.length; i++) { base[i] = await once(all[i], -1); const h = await reached(); size[i] = h.size; for (const m of h) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }

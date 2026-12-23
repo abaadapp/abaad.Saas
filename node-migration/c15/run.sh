@@ -12,8 +12,11 @@ grep -q "routes_c15" server/start/routes.ts || { echo "FAIL  c15: السطر imp
 [ -n "${C15_KEEP:-}" ] || bash c15/db.sh seed > $O/seed.log 2>&1 || { tail -20 $O/seed.log; echo "FAIL  c15: البذور"; exit 1; }
 bash c15/generate.sh --check > $O/generate.log 2>&1 || { tail -5 $O/generate.log; bad 'المولَّد يخالف مصدره'; }
 node --no-warnings c15/lint.mjs || bad 'دالّةٌ مجهولة'
+node --no-warnings c15/lang.mjs || bad 'المولّدُ أمام PHP'
 node --no-warnings c15/parity.mjs > $O/parity.log 2>&1 || { grep -A3 '✗' $O/parity.log | head -30 | cut -c1-500; bad 'HTML'; }; tail -1 $O/parity.log
+bash c15/envs.sh > $O/envs.log 2>&1 || { grep -A3 '✗' $O/envs.log | head -20 | cut -c1-400; bad 'بيئةٌ غيرُ بيئة التوليد'; }; tail -1 $O/envs.log
 node --no-warnings c15/qr.mjs || bad 'QR'
+node --no-warnings c15/offline.mjs > $O/offline.log 2>&1 || { cat $O/offline.log | head -10; bad 'الرسمُ بلا طلب'; }; tail -1 $O/offline.log
 node --no-warnings c15/engine.mjs > $O/engine.log 2>&1 || { grep '✗' $O/engine.log; bad 'صلابةُ المحرّك'; }; tail -1 $O/engine.log
 # الطبقة B: mPDF على أربع عمليّات، ثمّ المحرّك، ثمّ المقارنة
 rm -f $O/pdf/*; node --no-warnings c15/jobs.mjs || bad 'المهمّات'

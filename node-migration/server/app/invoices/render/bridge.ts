@@ -32,9 +32,16 @@ Object.assign(theirs, views)
 // ‎cast: encrypted‎ — مكتبةُ C15 تسأل السجلَّ عن كلّ صبٍّ لا تعرفه
 register({ fqcn: 'encrypted', from: (v: any) => decrypt(String(v)) })
 const extra = JSON.parse(readFileSync(resolve(import.meta.dirname, '../generated/config.json'), 'utf8')), config = conf.config
-// مفتاحُ التشغيل من البيئة وقتَ الطلب لا وقتَ التوليد
-const switches: Record<string, string> = { 'whatsapp.invoice_send_enabled': 'WHATSAPP_INVOICE_SEND_ENABLED' }
-conf.config = (k) => (Object.hasOwn(switches, k) ? !['', '0', 'false', '(false)', 'empty', '(empty)'].includes((env(switches[k]) ?? '').toLowerCase()) : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
+// قيمُ البيئة تُقرأ وقتَ الطلب لا وقتَ التوليد (c6/transpile.php ‏$live)
+const on = (key: string, fallback: string) => !['', '0', 'false', '(false)', 'empty', '(empty)', 'null', '(null)'].includes((env(key, fallback) ?? '').toLowerCase())
+const live: Record<string, () => unknown> = {
+  'whatsapp.api_version': () => env('META_WHATSAPP_API_VERSION') || env('META_GRAPH_API_VERSION', 'v26.0'),
+  'whatsapp.messaging_account_param': () => on('WHATSAPP_MESSAGING_ACCOUNT_PARAM', 'true'),
+  'whatsapp.invoice_send_enabled': () => on('WHATSAPP_INVOICE_SEND_ENABLED', 'false'),
+  'whatsapp.queue': () => env('META_WHATSAPP_QUEUE', 'whatsapp'),
+  'whatsapp.invoice_task_notices_businesses': () => fromJs((env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(',')),
+}
+conf.config = (k) => (Object.hasOwn(live, k) ? live[k]() : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
 
 /** ‎PaymentLinks::forInvoice‎ من نقل links.ts، ورفضُه ‎RuntimeException‎ */
 wires.link = async (invoice) => {

@@ -563,23 +563,26 @@ export class BoutiqueInvoicePieces {
       )
     )) {
       $l = v5
-      $add = ($d: any, $times: any, $key: any, $itemId: any): any => {
-        $times = R.num($times)
-        $key = R.s($key)
-        $itemId = R.int($itemId)
-        $out = R.put(
-          $out,
-          [R.NEXT],
-          R.m(
-            ['item_id', $itemId],
-            ['line', R.at($l, 'item_id')],
-            ['parent', R.at($l, 'description')],
-            ['key', $key],
-            ['due', $d],
-            ['quantity', BoutiqueInvoicePieces.whole($d, $times)]
+      $add = (
+        ($l: any): any =>
+        ($d: any, $times: any, $key: any, $itemId: any): any => {
+          $times = R.num($times)
+          $key = R.s($key)
+          $itemId = R.int($itemId)
+          $out = R.put(
+            $out,
+            [R.NEXT],
+            R.m(
+              ['item_id', $itemId],
+              ['line', R.at($l, 'item_id')],
+              ['parent', R.at($l, 'description')],
+              ['key', $key],
+              ['due', $d],
+              ['quantity', BoutiqueInvoicePieces.whole($d, $times)]
+            )
           )
-        )
-      }
+        }
+      )($l)
       L6: for (const [, v6] of R.each(R.at($l, 'boutique_dues') ?? R.l())) {
         $d = v6
         $add(

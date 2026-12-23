@@ -79,7 +79,11 @@ export class ReportDownloadController extends Controller {
     return R.l(
       R.cp($filters),
       await ReportData.uncapped(
-        async () => await ReportData[$report](await Demo.bid(), R.cp($filters))
+        (
+          ($filters: any): any =>
+          async () =>
+            await ReportData[$report](await Demo.bid(), R.cp($filters))
+        )(R.cp($filters))
       )
     )
   }
@@ -168,7 +172,14 @@ export class ReportDownloadController extends Controller {
           ['headings', F.array_column(ReportColumns.sectionColumns($report, $section), 'label')],
           [
             'rows',
-            F.array_map(($l: any): any => ReportColumns.sectionCells($report, $section, $l), $rows),
+            F.array_map(
+              (
+                ($section: any): any =>
+                ($l: any): any =>
+                  ReportColumns.sectionCells($report, $section, $l)
+              )($section),
+              $rows
+            ),
           ]
         )
       )

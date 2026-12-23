@@ -3,7 +3,8 @@ import { execSync, spawn } from 'node:child_process'
 import { openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from './lib.mjs'
-const PORT = process.env.ABAAD_NODE_PORT ?? 3333
+import { N } from './world.mjs'
+const { port: PORT } = new URL(N) // منفذُ المشغّل نفسُه، ولو لم يُصدَّر env.sh
 const mine = () => execSync('pgrep -f "ace serve|bin/server.ts" || true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(POC + '/') } catch { return false } })
 const up = async () => (await fetch(`http://127.0.0.1:${PORT}/admin/projects`, { method: 'POST' }).catch(() => null))?.status === 419
 export async function restart() {

@@ -100,8 +100,11 @@ export class BoutiqueAmountCap {
         $orderItem = v1
         $orders = R.put($orders, [R.NEXT], R.int(R.prop($orderItem, 'order_id')))
         $billed = R.call($lineItems, 'filter', [
-          ($i: any): any =>
-            R.same(R.int(R.prop($i, 'order_item_id')), R.int(R.prop($orderItem, 'id'))),
+          (
+            ($orderItem: any): any =>
+            ($i: any): any =>
+              R.same(R.int(R.prop($i, 'order_item_id')), R.int(R.prop($orderItem, 'id')))
+          )($orderItem),
         ])
         if (R.t(R.call($billed, 'isEmpty', []))) {
           $part = F.round(

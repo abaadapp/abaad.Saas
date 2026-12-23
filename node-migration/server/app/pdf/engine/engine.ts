@@ -200,7 +200,8 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   await js('document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))).then(()=>1)')
   await js(LAYOUT)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
-  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
+  // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
+  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
   if (job.kind === 'strip') {
     const px = await js('document.getElementById("abaad-strip").getBoundingClientRect().height')
     // ‎max(60, round(المحتوى + 4, 1))‎ كما في MpdfDriver::stripHeight

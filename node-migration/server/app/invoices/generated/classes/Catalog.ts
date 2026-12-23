@@ -29,11 +29,11 @@ export class Catalog {
       )
     )
   }
-  static get GIFT_ORDERS(): any {
-    return R.once(this, 'GIFT_ORDERS', () => 'gift_orders')
-  }
   static get OWN_NUMBER(): any {
     return R.once(this, 'OWN_NUMBER', () => 'whatsapp_own_number')
+  }
+  static get GIFT_ORDERS(): any {
+    return R.once(this, 'GIFT_ORDERS', () => 'gift_orders')
   }
   static get BRANCHES(): any {
     return R.once(this, 'BRANCHES', () => 'branches')

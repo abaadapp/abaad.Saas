@@ -20,7 +20,7 @@ async function giveBack() {
 export let ids = {}
 export async function world(work, seeds = ['seed.php']) {
   if ((await q("select 1 from information_schema.schemata where schema_name = $1", [SCHEMA])).length) { await giveBack(); console.log('# استُعيدت القاعدة من تشغيلٍ لم يكتمل') }
-  await keep(); const server = await sink(Number(process.env.MAIL_PORT ?? 2599))
+  await keep(); const server = await sink(Number(process.env.MAIL_PORT ?? Number(process.env.ABAAD_NODE_PORT) - 734))
   try {
     for (const s of seeds) { const out = execFileSync('php', [`${POC}/c10/${s}`], { encoding: 'utf8', maxBuffer: 1e8 }); ids = { ...ids, ...JSON.parse(out.trim().split('\n').at(-1)) } }
     await state.createBaseline(); return await work(ids)

@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import '../slot.mjs'
 const POC = resolve(import.meta.dirname, '..'), PORT = process.env.ABAAD_NODE_PORT ?? 3333
 const list = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants.json'), 'utf8')), only = process.argv.find((a) => a.startsWith('--only='))?.slice(7)
-const env = { ...process.env, MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? '2599', MAIL_USERNAME: '', MAIL_PASSWORD: '', PGOPTIONS: '-c enable_indexscan=off' }
+const env = { ...process.env, MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? String(PORT - 734), MAIL_USERNAME: '', MAIL_PASSWORD: '', PGOPTIONS: '-c enable_indexscan=off' }
 let node = null
 const up = async () => { for (let i = 0; i < 240; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/health`)).status === 200) return true } catch {} await new Promise((r) => setTimeout(r, 100)) } return false }
 const stop = async () => { if (!node) return; const gone = new Promise((r) => node.once('exit', r)); process.kill(-node.pid, 'SIGTERM'); await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]); node = null; await new Promise((r) => setTimeout(r, 300)) }

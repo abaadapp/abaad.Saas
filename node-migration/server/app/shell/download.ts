@@ -31,9 +31,27 @@ export function writeDisk(path: string, bytes: Buffer): void {
   mkdirSync(dirname(full), { recursive: true })
   writeFileSync(full, bytes)
 }
+/** Flysystem: ما لا تدلّ عليه البايتات يُؤخذ نوعُه من امتداده */
+const BY_EXTENSION: Record<string, string> = {
+  jpeg: 'image/jpeg',
+  jpg: 'image/jpeg',
+  json: 'application/json',
+  pdf: 'application/pdf',
+  png: 'image/png',
+  txt: 'text/plain',
+  webp: 'image/webp',
+  zip: 'application/zip',
+}
+const VAGUE = ['application/x-empty', 'text/plain', 'application/octet-stream', 'inode/x-empty']
+function mimeOf(path: string, bytes: Buffer): string {
+  const sniffed = sniffMime(bytes)
+  if (sniffed && !VAGUE.includes(sniffed)) return sniffed
+  const extension = path.split('.').at(-1)!.toLowerCase()
+  return BY_EXTENSION[extension] ?? sniffed ?? 'application/octet-stream'
+}
 export function diskDownload(path: string, name: string): Reply {
   const bytes = readDisk(path)
-  return attachment(bytes, sniffMime(bytes) ?? 'application/octet-stream', name)
+  return attachment(bytes, mimeOf(path, bytes), name)
 }
 /** ‎$file->store($dir, 'local')‎ — اسمٌ عشوائيٌّ وامتدادٌ من البايتات */
 export function storeUpload(file: UploadedFile, dir: string): string {

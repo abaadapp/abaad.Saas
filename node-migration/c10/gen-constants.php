@@ -31,6 +31,9 @@ $out['VAT_OFF_FROM'] = App\Support\Vat::DEFAULT_OFF_FROM;
 $support = App\Support\Support::class;
 $out['SUPPORT'] = ['CATEGORIES' => $support::CATEGORIES, 'EXTENSIONS' => $support::EXTENSIONS, 'MAX_KB' => $support::MAX_KB, 'MAX_FILES' => $support::MAX_FILES,
     'STATUS' => collect($support::STATUSES)->mapWithKeys(fn ($s) => [$s => $support::statusLabel($s)])->all(), 'CHANNEL' => collect($support::CHANNELS)->mapWithKeys(fn ($s) => [$s => $support::channelLabel($s)])->all()];
+$arc = App\Models\BusinessArchive::class;
+$out['ARCHIVE'] = ['STATUS' => ['PENDING' => $arc::PENDING, 'READY' => $arc::READY, 'FAILED' => $arc::FAILED], 'MODEL' => $arc, 'VERSION' => App\Support\Archive\Builder::VERSION,
+    'GATED' => App\Support\Archive\Sheets::GATED, 'FILES' => App\Support\Archive\Sheets::FILES];
 $ascii = []; // Str::ascii حرفًا حرفًا: أسماءُ الملفّات في ترويسة التنزيل
 foreach ([[0x80, 0x24F], [0x384, 0x3FF], [0x400, 0x45F], [0x5D0, 0x5EA], [0x600, 0x6FF], [0x2000, 0x206F], [0x20A0, 0x20BF], [0xFB50, 0xFDFF], [0xFE70, 0xFEFF]] as [$from, $to])
     for ($c = $from; $c <= $to; $c++) { $a = Illuminate\Support\Str::ascii(mb_chr($c)); if ($a !== '') $ascii[mb_chr($c)] = $a; }

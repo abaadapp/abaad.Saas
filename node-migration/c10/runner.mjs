@@ -52,8 +52,10 @@ function namer() {
   const name = (kind, v) => { if (!seen.has(v)) { counts[kind] = (counts[kind] ?? 0) + 1; seen.set(v, `«${kind}#${counts[kind]}»`) } return seen.get(v) }
   const now = Date.now()
   return (s) => hostUnify(s.replaceAll('127.0.0.1:' + new URL(N).port, '127.0.0.1:' + new URL(L).port))
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, (v) => name('uuid', v)).replace(/"owner": "[\w-]{16}"/g, '"owner": "«owner»"')
     .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
-    .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))
+    .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || /^(.)\1+$/.test(v) || // ما كتبه السيناريو بيده يبقى كما هو: يُرى أبقي أم تبدّل
+       v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))
     .replace(/(?<=letter-spacing:10px[^>]*>)\d{6}/g, '«otp»')
     .replace(/\b1[789]\d{17}\b/g, (v) => name('stamp', v))
     .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?/g, (v) => { const d = Math.round((Date.parse(v.replace(' ', 'T') + '+04:00') - now) / 60000); return Math.abs(d) < 60 * 24 * 3 ? `«now${d >= 0 ? '+' : ''}${Math.round(d / 2) * 2}m»` : v })

@@ -617,6 +617,32 @@ export const S = {
             "facebook": "فيسبوك"
         }
     },
+    "ARCHIVE": {
+        "STATUS": {
+            "PENDING": "بانتظار",
+            "READY": "جاهز",
+            "FAILED": "فشل"
+        },
+        "MODEL": "App\\Models\\BusinessArchive",
+        "VERSION": 1,
+        "GATED": {
+            "Payroll": "payroll.view"
+        },
+        "FILES": {
+            "Sales": "المبيعات",
+            "Customer-Invoices": "فواتير العملاء",
+            "Purchase-Orders": "أوامر الشراء",
+            "Supplier-Invoices": "سندات الموردين",
+            "Expenses": "المصروفات",
+            "Inventory": "الجرد",
+            "Stock-Movements": "حركات المخزون",
+            "Customers": "العملاء",
+            "Suppliers": "الموردون",
+            "Employees": "الموظفون",
+            "Payroll": "الرواتب",
+            "Finance": "ميزان المراجعة"
+        }
+    },
     "ASCII": {
         " ": " ",
         "¢": "c",
@@ -1256,7 +1282,7 @@ export const S = {
         }
     },
     "STALE_EXPORT": {
-        "ar": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>حدّث الصفحة</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>حدّث الصفحة</h1>\n        <p>تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.</p>\n        <a href=\"http://127.0.0.1:8000/admin/dashboard\">العودة إلى اللوحة</a>\n    </main>\n</body>\n</html>\n",
-        "en": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>Refresh the page</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>Refresh the page</h1>\n        <p>Your business session changed since this page was opened. Refresh the page, then export again.</p>\n        <a href=\"http://127.0.0.1:8000/admin/dashboard\">Back to the dashboard</a>\n    </main>\n</body>\n</html>\n"
+        "ar": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>حدّث الصفحة</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>حدّث الصفحة</h1>\n        <p>تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.</p>\n        <a href=\"http://127.0.0.1:8011/admin/dashboard\">العودة إلى اللوحة</a>\n    </main>\n</body>\n</html>\n",
+        "en": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>Refresh the page</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>Refresh the page</h1>\n        <p>Your business session changed since this page was opened. Refresh the page, then export again.</p>\n        <a href=\"http://127.0.0.1:8011/admin/dashboard\">Back to the dashboard</a>\n    </main>\n</body>\n</html>\n"
     }
 }

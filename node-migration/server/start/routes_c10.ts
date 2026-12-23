@@ -37,6 +37,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.live.stamp': [C, 'live'],
   'admin.dashboard.phoneReview.dismiss': [C, 'dismissPhoneReview'],
   'admin.search': [C, 'search'],
+  'admin.archives.store': [C, 'archiveStore'],
+  'admin.archives.download': [C, 'archiveDownload'],
   'admin.help.index': [C, 'help'],
   'admin.help.show': [C, 'helpShow'],
   'admin.help.store': [C, 'helpStore'],

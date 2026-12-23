@@ -1,4 +1,5 @@
 /** C10 — ما تُسجَّل به المسارات (start/routes_c10.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف وسائطها */
+import * as archives from './archives.js'
 import * as auth from './auth.js'
 import { health } from './health.js'
 import * as help from './help.js'
@@ -46,4 +47,7 @@ export default class ShellController {
   helpStore = web(help.store)
   helpReply = web(help.reply)
   helpFile = web(help.file)
+
+  archiveStore = web(archives.store)
+  archiveDownload = web(archives.download)
 }

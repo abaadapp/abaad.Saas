@@ -26,5 +26,12 @@ DB::table('support_attachments')->insert(['message_id' => $m->id, 'disk' => 'loc
 $foreign = Support::open($other, 'محادثة متجر آخر', Support::CATEGORIES[0], 'نصّ');
 Customer::create(['business_id' => 1, 'name' => 'زبون البحث 100%', 'phone' => '91112223']);
 Customer::create(['business_id' => 2, 'name' => 'زبون البحث الجار', 'phone' => '91112224']);
+// أرشيفاتٌ بأحوالها، وملفّاتُها على القرص: بلا رواتب، وبرواتب، وتالف، وضائع
+$zip = function (string $name, ?array $sections) { $path = "archives/1/$name"; Storage::disk('local')->makeDirectory('archives/1'); $z = new ZipArchive; $z->open(Storage::disk('local')->path($path), ZipArchive::CREATE | ZipArchive::OVERWRITE); $z->addFromString('Sales.xlsx', str_repeat('s', 3000)); if ($sections !== null) $z->addFromString('manifest.json', json_encode(['sections' => $sections])); $z->close(); return $path; };
+Storage::disk('local')->put('archives/1/broken.zip', 'not a zip at all');
+$arch = [];
+foreach ([['monthly', '2026-10-01', '2026-10-31', 'READY', $zip('sales.zip', ['Sales' => 3]), null], ['monthly', '2026-09-01', '2026-09-30', 'READY', $zip('wages.zip', ['Sales' => 3, 'Payroll' => 2]), null], ['monthly', '2026-08-01', '2026-08-31', 'READY', 'archives/1/broken.zip', null],
+    ['monthly', '2026-07-01', '2026-07-31', 'READY', 'archives/1/none.zip', null], ['monthly', '2026-06-01', '2026-06-30', 'READY', $zip('old.zip', null), now()->subMinute()], ['monthly', '2026-05-01', '2026-05-31', 'FAILED', null, null], ['monthly', '2026-04-01', '2026-04-30', 'PENDING', null, null], ['weekly', '2026-12-07', '2026-12-13', 'READY', $zip('week.zip', []), now()->addDay()]] as [$type, $from, $to, $st, $path, $exp])
+    $arch[] = App\Models\BusinessArchive::create(['business_id' => 1, 'archive_type' => $type, 'period_start' => $from, 'period_end' => $to, 'status' => constant("App\\Models\\BusinessArchive::$st"), 'storage_disk' => 'local', 'storage_path' => $path, 'archive_version' => 1, 'completed_at' => now()->subDay(), 'expires_at' => $exp, 'failure_reason' => $st === 'FAILED' ? 'سبب' : null])->id;
 $files = DB::table('support_attachments')->orderBy('id')->pluck('id')->all();
-echo json_encode(['conv' => $ids, 'foreign' => $foreign->id, 'files' => $files]), "\n";
+echo json_encode(['conv' => $ids, 'foreign' => $foreign->id, 'files' => $files, 'arch' => $arch]), "\n";

@@ -277,6 +277,11 @@ try {
       for (const r of v.rows) { const got = trend(r.curr, r.prev); if (got.trend !== r.want.trend || got.up !== r.want.up) { bad++; check('E-trend', `${r.curr} / ${r.prev}`, false, { got, want: r.want }) } }
       check('E-trend', `كلّ المتّجهات (${v.rows.length}) تطابق Demo::trend`, bad === 0, {})
     }
+    // سجلّات الدخول الحديثة (من جلسات الاختبار) تسبق صفوف البذرة في «أحدث الأنشطة»: تُنسخ صفوف البذرة بمعرّفاتٍ أحدث وتُحذف عند الانتهاء
+    for (const u of ['super', 'psales', 'admin_a']) await jarOf(u)
+    const seedMax = Number((await q("select coalesce(max(id),0) m from activity_logs where description like 'T12 %'"))[0].m)
+    await q("insert into activity_logs (business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name) select business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name from activity_logs where description like 'T12 %' and id <= " + seedMax + ' order by id')
+    try {
     for (const loc of ['ar', 'en']) {
       await setLocale('super@poc.test', loc)
       try {
@@ -298,6 +303,7 @@ try {
       check('E-content', 'الأنشطة 8 وفيها «عبر الدعم» وبلا فعل المدير', pr.activities.length === 8 && pr.activities.every((a) => !a.text.includes('المدير (مستثنى)')), { a: pr.activities.map((x) => x.text) })
       check('E-content', 'أحدث 6 متاجر و5 اشتراكات', pr.latestBusinesses.length === 6 && pr.expiringSubscriptions.length === 5, {})
     }
+    } finally { await q("delete from activity_logs where description like 'T12 %' and id > " + seedMax) }
     await both('E-roles', 'guest dashboard', null, '/super-admin/dashboard')
     await both('E-roles', 'guest stats json', null, '/super-admin/dashboard/stats', { json: true, modes: [false], headers: { Accept: 'application/json' } })
     await both('E-roles', 'guest stats html', null, '/super-admin/dashboard/stats', { json: true, modes: [false] })

@@ -25,6 +25,9 @@ $clean = function () use ($emails) {
     DB::table('crm_notes')->whereIn('lead_id', $t12Leads)->delete();
     DB::table('subscriptions')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('invoices')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
+    DB::table('orders')->where('number', 'like', 'T12-ORD-%')->delete();
+    DB::table('settings')->where('key', 'team_size')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
+    DB::table('products')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('activity_logs')->where('user_name', 'like', 'T12 %')->orWhere('description', 'like', 'T12 %')->delete();
     DB::table('users')->where('email', 'like', 't12dash%@poc.test')->delete();
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
@@ -211,6 +214,8 @@ $subRow($d4->id, 'نشط', now()->addDays(5)->toDateString(), now()->addDays(35)
 $subRow($d5->id, 'منتهي', now()->subYear()->toDateString(), now()->subDays(3)->toDateString(), 300);
 $subRow($d6->id, 'نشط', $lastMonth->toDateString(), $monthStart->copy()->subDay()->toDateString(), 17.25);
 $subRow($d8->id, 'نشط', now()->subDays(45)->toDateString(), now()->subDays(15)->addDays(1)->toDateString(), 15, 'معلّق');
+$subRow($d1->id, 'نشط', now()->subDays(5)->toDateString(), now()->addDays(45)->toDateString(), 80); // 50 يومًا: 1.67 شهرًا يُقرَّب إلى 2
+$paidInv($d1->id, $monthStart->toDateString(), 3.3); // فاتورة يوم أوّل الشهر بالضبط (حدّ التجربة سابقًا)
 $subRow($d9->id, 'نشط', $monthStart->toDateString(), null, 2.5, 'معلّق');
 $subRow($d2->id, 'نشط', now()->toDateString(), now()->toDateString(), 6); // يوم واحد: max(1, round(0))
 $subRow($d3->id, 'نشط', now()->toDateString(), now()->subDays(40)->toDateString(), 8); // نهاية قبل البداية: لا تُقسَم على صفر ولا سالب
@@ -227,4 +232,25 @@ $act($u1, 'T12 موظّف ١', 'T12 تسوية بوتيك بمبلغ 55.000 ري
 $act($u1, 'T12 موظّف ١', 'T12 قديم', '40 days');
 $act($u1, 'T12 موظّف ١', 'T12 أقدم', '14 months');
 foreach (range(1, 9) as $i) { $act($u1, 'T12 موظّف ١', "T12 نشاط {$i}", "{$i} hours 7 minutes"); }
+
+// ───── قائمة الشركات والتسجيلات الذاتيّة والمستخدمون: طلبات (آخر بيعة)، مالك أوّل، فرق الأيّام ─────
+$ord = fn (int $biz, string $n, ?string $ago, string $status = 'مكتمل', bool $held = false) => DB::table('orders')->insert(['business_id' => $biz, 'number' => 'T12-ORD-'.$n, 'status' => $status, 'is_held' => $held, 'ordered_at' => $ago ? DB::raw("(now() - interval '{$ago}')") : null, 'created_at' => now(), 'updated_at' => now()]);
+$ord($d1->id, 'A1', '3 days'); $ord($d1->id, 'A2', '40 days'); $ord($d1->id, 'A3', '1 hour', 'ملغي'); $ord($d1->id, 'A4', '2 minutes', 'مكتمل', true);
+$ord($d2->id, 'B1', '10 days 3 hours'); $ord($d3->id, 'C1', null); $ord($extraBiz[0], 'D1', '2 days'); $ord($extraBiz[0], 'D2', '3 hours'); $ord($extraBiz[3], 'E1', '20 days');
+DB::table('orders')->where('number', 'T12-ORD-A1')->update(['ordered_at' => DB::raw("(now() + interval '2 days')")]); // بيعة مستقبليّة: silentDays سالب
+// مالكان لمتجر: الأوّل بالمعرّف هو الظاهر، والمحذوف لا يُحسب
+$first = (int) DB::table('users')->where('email', 't12dash1@poc.test')->value('id');
+DB::table('users')->insert(['name' => 'T12 مالك ثانٍ', 'email' => 't12dash5@poc.test', 'password' => Hash::make('x'), 'role' => 'admin', 'business_id' => $d1->id, 'status' => 'نشط', 'last_login_at' => now()->subDays(2), 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 مالك محذوف', 'email' => 't12dash8@poc.test', 'password' => Hash::make('x'), 'role' => 'admin', 'business_id' => $d3->id, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now(), 'deleted_at' => now()]);
+DB::table('users')->where('id', $first)->update(['last_login_at' => now()->subHours(5)]);
+foreach ([[$extraBiz[0], 't12dash6'], [$extraBiz[1], 't12dash7']] as [$bid, $em]) {
+    DB::table('users')->insert(['name' => 'T12 مالك '.$em, 'email' => $em.'@poc.test', 'password' => Hash::make('x'), 'role' => 'admin', 'business_id' => $bid, 'status' => 'نشط', 'last_login_at' => now()->subDays(9), 'created_at' => now(), 'updated_at' => now()]);
+}
+DB::table('settings')->insert([['business_id' => $extraBiz[0], 'key' => 'team_size', 'value' => '2–5 موظفين', 'created_at' => now(), 'updated_at' => now()], ['business_id' => $extraBiz[1], 'key' => 'team_size', 'value' => 'أنا فقط', 'created_at' => now(), 'updated_at' => now()]]);
+DB::table('businesses')->where('id', $extraBiz[0])->update(['address' => 'شارع T12', 'identity_confirmed_at' => now()->subDay()]);
+DB::table('businesses')->where('id', $extraBiz[2])->update(['tier' => 'gold', 'logo' => 'logos/g.png', 'phone' => '96895555555']);
+// منتجات لعدّ products_count (المحذوف لا يُعدّ)
+foreach ([[$extraBiz[0], 'T12 منتج 1', null], [$extraBiz[0], 'T12 منتج 2', null], [$extraBiz[0], 'T12 منتج محذوف', now()], [$extraBiz[1], 'T12 منتج 3', null]] as [$bid, $nm, $del]) {
+    DB::table('products')->insert(['business_id' => $bid, 'name' => $nm, 'price' => 1, 'created_at' => now(), 'updated_at' => now(), 'deleted_at' => $del]);
+}
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

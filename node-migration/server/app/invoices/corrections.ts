@@ -52,11 +52,12 @@ async function fingerprint(x: Books, i: Row): Promise<string> {
   })
 }
 const json = (v: any): any => (typeof v === 'string' ? JSON.parse(v) : v)
-const person = async (row: Row): Promise<User> => { const shop = await loadShop(row.business_id); return userOf({ ...row, permissions: json(row.permissions), business: shop?.business ?? null }, shop) }
+/** المتجرُ يُقرأ من اتّصال الطلب لا من المجمّع */
+const person = async (x: Books, row: Row): Promise<User> => { const shop = await loadShop(row.business_id, { query: async (text: string, values: any[]) => ({ rows: await x.q(text, values) }) } as never); return userOf({ ...row, permissions: json(row.permissions), business: shop?.business ?? null }, shop) }
 /** أيملك الاعتمادَ نشطٌ غيرُ مقدّم الطلب؟ */
 async function assertSomeoneApproves({ x, bid, c }: Api): Promise<void> {
   for (const row of await x.q("select * from users where business_id = $1 and deleted_at is null and role <> 'super_admin' and (status is null or status <> $2) and id <> $3", [bid, DISABLED, c.user.id]))
-    if (may(await person(row), APPROVE)) return
+    if (may(await person(x, row), APPROVE)) return
   throw new Refused(x.__('الاعتماد الثنائي مفعّل، ولا يملك «اعتماد تصحيح مالي» موظفٌ نشطٌ غيرك — فلا يُرسل طلبٌ لا يعتمده أحد. امنح الصلاحية لموظف آخر من ملفه، أو يطفئ صاحب النشاط الاعتماد الثنائي من الإعدادات.'))
 }
 export const noteToken = (token: string): string => {
@@ -117,7 +118,7 @@ const approveRow = (a: Api, id: number, said: string | null): Promise<boolean> =
     const payload = json(row.payload)
     const need = row.kind === INVOICE_CANCEL ? 'customerInvoice.cancel' : row.kind === CREDIT_NOTE ? 'customerCreditNote.create' : null
     if (need === null) throw new NotPorted('CustomerInvoiceEdits (طلبُ تعديلٍ أو استبدال، خلف سياسةٍ غير متاحة)')
-    const requester = await person(who)
+    const requester = await person(x, who)
     if (!may(requester, need)) throw new Forbidden(x.__('مقدّم الطلب لم يعد يملك هذا التعديل — :why', { why: actionLabels(a.c.locale)[need] ?? need }))
     let what = 'إلغاء فاتورة عميل ' + invoice.number, credit: Row | null = null
     if (row.kind === INVOICE_CANCEL) await cancelInvoice(a, invoice.id, payload.reason, { userId: requester.id, approved: true })

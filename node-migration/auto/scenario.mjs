@@ -121,6 +121,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
     res[side] = await runSide(side, def, vars, jar, mutate)
     if (side === 'node' && afterNode) await q(afterNode)
+    // C13: ختمُ LiveStamp وحده يُقارَن من جدول cache المستثنى (بقيّةُ الجدول حدودُ معدّلٍ وأقفال): أيُّ متجرٍ تبدّل ختمُه في هذا السيناريو على كلّ جانب
+    ;(states.live ??= {})[side] = (await q("select string_agg(substring(c.key from 'live-stamp:.*$'), ',' order by c.key) s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp:%' and b.value is distinct from c.value"))[0].s
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
   }
   await restoreBaseline()
@@ -135,6 +137,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }) }
     if (a.flash && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })
+  if (states.live.laravel !== states.live.node) respDiffs.push({ path: 'live-stamp(cache)', laravel: states.live.laravel, node: states.live.node })
   const led = { laravel: ledgerNew(baseDump, states.laravel), node: ledgerNew(baseDump, states.node) }
   const stk = { laravel: stockNew(baseDump, states.laravel), node: stockNew(baseDump, states.node) }
   const expectFail = def.expect?.status != null ? res.laravel.filter((s) => !s.parallel && s.r.status !== def.expect.status).length : 0

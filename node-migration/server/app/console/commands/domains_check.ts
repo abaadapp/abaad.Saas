@@ -4,16 +4,16 @@ import { type Ctx, type Row, env } from '../ctx.js'
 import { stamp } from '../clock.js'
 import { chunk } from '../support/eloquent.js'
 
-/** سجلّاتُ CNAME وA لمضيف: [] = لا سجلَّ بعد، وnull = تعذّر السؤال (dns_get_record تعيد false) */
-export type Lookup = (host: string) => Promise<string[] | null>
-const system: Lookup = async (host) => {
+/** سؤالُ DNS بنوعيه. للاختبار بديلٌ محلّيّ (setResolver) */
+export type Resolver = (host: string, type: 'A' | 'CNAME') => Promise<string[]>
+let resolver: Resolver = (host, type) => (type === 'A' ? dns.resolve4(host) : dns.resolveCname(host))
+export const setResolver = (f: Resolver) => { resolver = f }
+/** [] = لا سجلَّ بعد، وnull = تعذّر السؤال (dns_get_record تعيد false) */
+async function lookup(host: string): Promise<string[] | null> {
   const out: string[] = []
-  for (const ask of [dns.resolve4, dns.resolveCname]) try { out.push(...(await ask(host))) } catch (e: any) { if (!['ENOTFOUND', 'ENODATA'].includes(e.code)) return null }
+  for (const type of ['A', 'CNAME'] as const) try { out.push(...(await resolver(host, type))) } catch (e: any) { if (e.code === undefined) throw e; if (!['ENOTFOUND', 'ENODATA'].includes(e.code)) return null }
   return out
 }
-let lookup: Lookup = system
-/** للاختبار وحده */
-export const setLookup = (f: Lookup) => { lookup = f }
 
 const on = (key: string) => { const v = env(key); return v !== null && !['', '0', 'false', '(false)', 'empty', '(empty)'].includes(v.toLowerCase()) }
 const trimDots = (s: string) => s.replace(/^\.+|\.+$/g, '').toLowerCase()

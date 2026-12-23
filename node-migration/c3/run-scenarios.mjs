@@ -21,6 +21,7 @@ const cloneName = (i) => `${process.env.ABAAD_POC_DB}_w${i}`
 if (SHARD !== null) db.options.database = cloneName(SHARD)
 if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ الطفرات: نسخةٌ له وحده
 const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
+const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
 const CACHE = process.env.C3_LARAVEL_CACHE ?? null // نتيجةُ Laravel لا تتبدّل بين طفرةٍ وأخرى: تُقرأ إن وُجدت (للطفرات وحدها، لا لتشغيل الإثبات)
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 // ما لا يمكن أن يتطابق: قيمةُ ختم التغيّر (microtime + رقمٌ عشوائيّ) وUUID. وما عداه حرفيّ.
@@ -34,7 +35,8 @@ const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) 
 
 function exec(side, step, def) {
   const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
-  const env = { ...process.env, ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
+  const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
+  if (INPROC && side === 'node' && !args.artisan) { INPROC.enter(env); return INPROC.run(args) }
   // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
   const php = side === 'laravel' || args.artisan
   const script = args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
@@ -92,18 +94,20 @@ function diff(a, b, unordered) {
 async function restore() { const { restored } = await restoreBaseline(); if (restored.length) await q('vacuum full ' + restored.map((t) => `"${t}"`).join(', ')) }
 export async function runOne(def) {
   const t0 = Date.now(); const s = {}
-  await restore(); await def.setup?.(helpers); const base = await dumpState(['migrations'])
   const cached = CACHE && resolve(CACHE, def.name.replace(/[^\w-]/g, '_') + '.json')
+  let base
+  if (cached && existsSync(cached)) ({ base, laravel: s.laravel } = JSON.parse(readFileSync(cached, 'utf8')))
   for (const side of ['laravel', 'node']) {
-    if (side === 'laravel' && cached && existsSync(cached)) { s.laravel = JSON.parse(readFileSync(cached, 'utf8')); continue }
-    if (side === 'node') { await restore(); await def.setup?.(helpers) }
+    if (s[side]) continue
+    if (side === 'laravel' && def.nodeOnly) { s.laravel = { outs: [], mail: [], http: [], st: null, d: {} }; continue } // دَينٌ لا يُشغَّل عليه Laravel (كان سيخاطب Meta)
+    await restore(); await def.setup?.(helpers); base ??= await dumpState(['migrations'])
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
     s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
-    if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify(s.laravel))
+    if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
   // دَينٌ معلَن: ما يرفضه Node عمدًا لأنّ تابعَه لم يُنقل. لا يُقارَن، ويُفحص أنّ Node رفض بلا أثر، ويُطبع DEBT لا PASS
-  if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
+  if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs, s.node.mail); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
   const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
   if (JSON.stringify(s.laravel.probe) !== JSON.stringify(s.node.probe)) bad.push(`probe (files): laravel=${short(s.laravel.probe)} node=${short(s.node.probe)}`)
   if (JSON.stringify(s.laravel.http ?? []) !== JSON.stringify(s.node.http)) bad.push(`http calls: laravel=${short(s.laravel.http)} node=${short(s.node.http)}`)
@@ -136,7 +140,7 @@ if (process.argv[1] === import.meta.filename) {
   const all = []
   if (SHARD === null && JOBS > 1 && sel.length > 1) {
     const n = Math.min(JOBS, sel.length)
-    for (let i = 0; i < n; i++) { await q(`drop database if exists "${cloneName(i)}"`); await q(`create database "${cloneName(i)}" template "${template}"`) }
+    for (let i = 0; i < n; i++) { await q(`drop database if exists "${cloneName(i)}" with (force)`); await q(`create database "${cloneName(i)}" template "${template}"`) }
     await db.end()
     await Promise.all([...Array(n).keys()].map((i) => new Promise((ok) => { const p = spawn(process.execPath, [import.meta.filename, ...A], { env: { ...process.env, C3_SHARD: String(i), C3_SHARDS: String(n) }, stdio: 'inherit' }); p.on('close', ok) })))
     for (let i = 0; i < n; i++) all.push(...JSON.parse(readFileSync(resolve(out, `c3-scenarios-${i}.json`), 'utf8')))
@@ -152,7 +156,7 @@ if (process.argv[1] === import.meta.filename) {
         if (!quiet || !r.ok || r.debt) console.log(`${r.ok ? (r.debt ? 'DEBT' : 'PASS') : 'FAIL'}  [c3] ${r.name}${r.debt ? ' — ' + r.debt : ''} — rows=${r.rows} ${r.tables.join(',')} (${r.ms} ms)` + r.bad.slice(0, 12).map((b) => '\n   ✗ ' + b).join('') + (A.includes('--show') ? '\n' + r.out?.join('\n---\n') : ''))
       }
     } finally { await restoreBaseline(); await dropBaseline() }
-    if (SHARD !== null) { writeFileSync(resolve(out, `c3-scenarios-${SHARD}.json`), JSON.stringify(all)); process.exit(0) }
+    await INPROC?.close(); if (SHARD !== null) { writeFileSync(resolve(out, `c3-scenarios-${SHARD}.json`), JSON.stringify(all)); process.exit(0) }
   }
   if (!process.env.C3_DB) writeFileSync(resolve(out, 'c3-scenarios.json'), JSON.stringify(all, null, 1))
   const failed = all.filter((r) => !r.ok).length

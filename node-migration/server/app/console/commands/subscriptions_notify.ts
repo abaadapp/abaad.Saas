@@ -32,7 +32,7 @@ export function phone(raw: string | null): string | null {
   let d = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/\D+/g, '')
   if (d === '') return null
   if (d.startsWith('00')) d = d.slice(2)
-  if (d.length <= 9) d = (env('META_WHATSAPP_COUNTRY_CODE', '968') || '968') + d.replace(/^0+/, '')
+  if (d.length <= 9) d = (env('META_WHATSAPP_COUNTRY_CODE', '968') ?? '') + d.replace(/^0+/, '')
   return d.length >= 8 && d.length <= 15 ? d : null
 }
 

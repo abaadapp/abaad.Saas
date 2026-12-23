@@ -33,11 +33,12 @@ for (const f of files) {
 }
 if (A.includes('--list')) { for (const m of mutants) console.log(m.id, m.file + ':' + m.line, JSON.stringify(m.from), '→', JSON.stringify(m.to)); console.log(mutants.length); process.exit(0) }
 const equivPath = resolve(import.meta.dirname, 'mutants-equivalent.json'); const EQ = existsSync(equivPath) ? JSON.parse(readFileSync(equivPath, 'utf8')) : {}
-const cache = resolve(POC, 'results/c3-laravel-cache'); rmSync(cache, { recursive: true, force: true }); mkdirSync(cache, { recursive: true })
+const cache = resolve(POC, 'results/c3-laravel-cache'); if (!A.includes('--keep-cache')) rmSync(cache, { recursive: true, force: true }); mkdirSync(cache, { recursive: true })
 const jobs = Math.min(Number(opt('--jobs', 4)), mutants.length)
-for (let i = 0; i < jobs; i++) { await q(`drop database if exists "${process.env.ABAAD_POC_DB}_m${i}"`); await q(`create database "${process.env.ABAAD_POC_DB}_m${i}" template "${process.env.ABAAD_POC_DB}_tpl"`) }
+for (let i = 0; i < jobs; i++) { await q(`drop database if exists "${process.env.ABAAD_POC_DB}_m${i}" with (force)`); await q(`create database "${process.env.ABAAD_POC_DB}_m${i}" template "${process.env.ABAAD_POC_DB}_tpl"`) }
 await db.end()
-const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, [resolve(SNAP, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console_base' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('close', (code) => ok({ code, out })) })
+const TS = resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js')
+const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, ['--import', TS, resolve(SNAP, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, ABAAD_POC_DB: process.env.ABAAD_POC_DB, C3_INPROC: '1', C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console_base' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); const t = setTimeout(() => { out += 'KILLED by timeout: '; p.kill('SIGKILL') }, dir === 'console_base' ? 600000 : 90000); p.on('close', (code) => { clearTimeout(t); ok({ code, out }) }) })
 // خطُّ الأساس: بلا طفرةٍ كلُّ شيءٍ أخضر — وإلّا فلا معنى لسقوطه بعدها. ويملأ ذاكرةَ نتائج Laravel
 const groups = [...new Set(mutants.flatMap((m) => m.only.split(',')))]
 await Promise.all([...Array(jobs).keys()].map(async (i) => { for (;;) { const g = groups.shift(); if (!g) return; const r = await run(i, g, 'console_base'); if (r.code !== 0) { console.log('baseline is red for ' + g + '\n' + r.out.slice(0, 1500)); process.exit(2) } } }))
@@ -50,7 +51,7 @@ await Promise.all([...Array(jobs).keys()].map(async (i) => {
     const p = resolve(APP, dir, m.file); const src = readFileSync(p, 'utf8'); writeFileSync(p, src.slice(0, m.at) + m.to + src.slice(m.at + m.from.length))
     const r = await run(i, m.only, dir, ['--bail']); const by = /KILLED by (.*)/.exec(r.out)?.[1]
     // سقوطٌ لا يُحسب إلّا إن نجح السيناريو نفسُه بالكود السليم على القاعدة نفسها في اللحظة نفسها
-    if (by) { const again = await run(i, by.split(': ')[0], 'console_base'); if (again.code !== 0) { m.status = 'error'; m.by = 'flaky scenario: ' + by; done.push(m); console.log(`error  ${m.id} ${m.by.slice(0, 200)}`); continue } }
+    if (by && !by.startsWith('timeout')) { const again = await run(i, by.split(': ')[0], 'console_base'); if (again.code !== 0) { m.status = 'error'; m.by = 'flaky scenario: ' + by; done.push(m); console.log(`error  ${m.id} ${m.by.slice(0, 200)}`); continue } }
     m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
     done.push(m)
     if (m.status === 'SURVIVED' || m.status === 'error') console.log(`${m.status}  ${m.id} ${m.file}:${m.line} ${JSON.stringify(m.from)} → ${JSON.stringify(m.to)}   ${m.code}${m.status === 'error' ? '\n' + m.by : ''}`)

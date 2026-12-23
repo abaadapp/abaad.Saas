@@ -10,7 +10,7 @@ add(['admin_a', 'admin_b'], ...banks.map((b) => `/admin/finance/statement/${b}`)
 const J = '/admin/finance/journal'
 add(cheap, `${J}?page=2`, `${J}?page=0`, `${J}?page=abc`, `${J}?page=99`, `${J}?per_page=5&page=3`, `${J}?per_page=0`, `${J}?per_page=1e1`, `${J}?per_page=500`, `${J}?per_page=x`, `${J}?q=${encodeURIComponent('تسوية')}`,
   `${J}?q=JV-00001&sort=number&dir=asc`, `${J}?q=%25`, `${J}?q=0`, `${J}?q=${encodeURIComponent('100%')}`, `${J}?q=_`, `${J}?source=${encodeURIComponent('رواتب')}`, `${J}?source=0`, `${J}?from=2026-11-01&to=2026-11-30`, `${J}?from=٢٠٢٦-١١-٠١`,
-  `${J}?sort=number&dir=asc&per_page=7`, `${J}?sort=date&dir=asc&per_page=100`, `${J}?sort=description&per_page=100`, `${J}?sort=source&dir=desc&per_page=100`, `${J}?sort=evil&dir=asc`, `${J}?sort=&q=&source=`, `${J}?x=1&page=2&q=${encodeURIComponent('قيد')}`)
+  `${J}?sort=number&dir=asc&per_page=7`, `${J}?sort=date&dir=asc&per_page=100&from=2026-10-01&to=2026-11-30`, `${J}?sort=description&per_page=100&from=2026-10-01&to=2026-11-30`, `${J}?sort=source&dir=desc&per_page=100&from=2026-10-01&to=2026-11-30`, `${J}?sort=evil&dir=asc`, `${J}?sort=&q=&source=`, `${J}?x=1&page=2&q=${encodeURIComponent('قيد')}`)
 add(some, J)
 add(none, J, '/admin/finance', '/admin/finance/chart', '/admin/finance/assets')
 const F = '/admin/finance/assets'
@@ -35,7 +35,7 @@ add(['admin_a', 'accountant_a', 'admin_b'], '/admin/finance/payment-links', '/ad
 add(['admin_a', 'admin_b'], '/admin/finance/paymob-settlements/candidates', '/admin/finance/paymob-settlements/candidates?after=' + encodeURIComponent('2026-12-12 11:00:00|intent|3'), '/admin/finance/paymob-settlements/candidates?after=x', '/admin/finance/payment-links/invoices', `/admin/finance/payment-links/invoices?customer_id=${customers[0]}`, `/admin/finance/payment-links/invoices?customer_id=${customers[1]}`)
 add(['admin_a', 'accountant_a', 'manager_a'], '/admin/finance/dues', '/admin/finance/receivables', '/admin/finance/uncollected')
 
-// فرزٌ بعمودٍ يتكرّر بلا كاسر تعادل: ترتيبُ المتعادلين عند Laravel بحسب خطّة القاعدة (LARAVEL-DIFFERENCES ج٧)، فتُقارَن مجموعاتُهم والصفحةُ تسع الكلّ
+// فرزٌ بعمودٍ يتكرّر بلا كاسر تعادل: ترتيبُ المتعادلين عند Laravel بحسب خطّة القاعدة (LARAVEL-DIFFERENCES ج٧)، فتُقارَن مجموعاتُهم والصفحةُ تسع الكلّ (شهرا البذور وحدهما: ما كتبته خطواتٌ سابقةٌ بيومه)
 const TIES = /\/journal\?sort=(date|description|source)&.*per_page=100/
 function settle(r, u) {
   // ‎distinct()->pluck()‎ بلا ORDER BY (LARAVEL-DIFFERENCES C2-2): خياراتُ الترشيح مجموعةٌ لا ترتيب

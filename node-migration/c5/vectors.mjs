@@ -7,8 +7,11 @@ import { pathToFileURL } from 'node:url'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c5/results'); mkdirSync(OUT, { recursive: true })
 await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@poppinss/ts-exec')).href)
+// وحداتٌ تقرأ ملفّاتِ التطبيق عند تحميلها: يكفيها مسارُه، ولا خادمَ يُقلَع
+const core = createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core/services/app')
+const { setApp } = await import(pathToFileURL(core).href); setApp({ makePath: (...p) => resolve(POC, 'server', ...p), booted: () => {}, container: { make: async () => ({}) } })
 const M = (f) => import(pathToFileURL(resolve(POC, 'server/app', f)).href)
-const [Receipts, Loyalty, Stock, Flags, Coupons, Custom, Lines, Money, Round, Quote, Php] = await Promise.all(['pos/support/receipts.js', 'pos/support/loyalty.js', 'pos/support/till_stock.js', 'pos/support/flags.js', 'pos/support/coupons.js', 'pos/support/custom.js', 'pos/support/lines.js', 't3/money.js', 't5/round.js', 't3/loyalty.js', 'reports/php.js'].map(M))
+const [Receipts, Loyalty, Stock, Flags, Coupons, Custom, Lines, Money, Round, Quote, Php, Ret] = await Promise.all(['pos/support/receipts.js', 'pos/support/loyalty.js', 'pos/support/till_stock.js', 'pos/support/flags.js', 'pos/support/coupons.js', 'pos/support/custom.js', 'pos/support/lines.js', 't3/money.js', 't5/round.js', 't3/loyalty.js', 'reports/php.js', 't3d/ret.js'].map(M))
 const rng = mulberry32(5), pick = (a) => a[Math.floor(rng() * a.length)], chance = (p) => rng() < p, int = (a, b) => a + Math.floor(rng() * (b - a + 1))
 const money = (max = 200) => (chance(0.1) ? 0 : chance(0.3) ? int(0, max) : Math.round(rng() * max * 1000) / 1000)
 const times = (n, fn) => Array.from({ length: n }, fn)
@@ -45,6 +48,7 @@ const S = {
   customerHash: [() => times(600, () => [times(int(0, 6), (_, i) => row(i + 1))]), Flags.bucketHash],
   discountFor: [() => times(3000, () => [{ type: pick(['نسبة', 'مبلغ', 'x']), value: money(60), min_order: pick([0, 0, 10.5, 100]) }, money()]), Coupons.discountFor],
   identity: [() => times(2000, () => [chance(0.2) ? null : { id: int(1, 9), phone: phone() }, phone()]), Coupons.identity],
+  kept: [() => times(6000, () => { const points = int(1, 900), gross_baisa = pick([0, int(1, 90000)]); return [{ points, discount_baisa: pick([0, int(1, 9000)]), gross_baisa }, int(0, 90000), pick([0, int(0, 9000)]), int(0, points)] }), Ret.kept],
   document: [() => times(5000, () => [lines(), pick([0, int(0, 200000)]), chance(0.5)]), Money.documentTax],
   baisa: [() => times(3000, () => [pick([money(), rng() * 100, 1.0005, 0.0005, 2.0015, -3, 1e-7, 123456.7895])]), Money.baisa],
   effective: [() => times(3000, () => [money(20), pick([0, 5, 12.5, 33.33, 100, 7.777])]), (q, w) => Lines.effective({ quantity: q, wastage_percent: w })],

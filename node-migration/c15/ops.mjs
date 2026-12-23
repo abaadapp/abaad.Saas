@@ -11,6 +11,9 @@ const WATCH = ['activity_logs', 'document_links', 'platform_attachments', 'platf
 const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
 const snap = async () => { const o = {}; for (const t of WATCH) o[t] = new Map((await ctx().db.query(`select to_jsonb(t)::text as j, id from ${t} t${t === 'activity_logs' ? ' order by id desc limit 3' : ' order by id'}`)).rows.map((r) => [Number(r.id), r.j])); return o }
 const HS = ['content-type', 'content-disposition', 'cache-control', 'x-robots-tag', 'location', 'content-security-policy', 'x-content-type-options']
+const { execFileSync } = await import('node:child_process'), { writeFileSync, unlinkSync } = await import('node:fs')
+/** بقارئٍ مستقلّ (unzip) لا بكاتبه نفسِه */
+function unzipped(b) { const f = `/tmp/c15-${process.pid}.zip`; writeFileSync(f, b); try { return 'zip:' + execFileSync('unzip', ['-Z1', f]).toString().trim().split('\n').map((n) => `\n== ${n}\n${execFileSync('unzip', ['-p', f, n.replace(/[[\]*?]/g, '\\$&')], { maxBuffer: 1e8 })}`).join('') } finally { unlinkSync(f) } }
 async function act(v) {
   const was = await snap(), r = ctx().request, name = v.c.split('\\').pop()
   Object.assign(r.cookies, v.cookies ?? {}); Object.assign(r.params, v.params ?? {})
@@ -20,7 +23,7 @@ async function act(v) {
   const h = Object.fromEntries(HS.map((k) => [k, res.headers?.get(k) ?? null]).filter(([, x]) => x)), now = await snap(), db = []
   for (const t of WATCH) for (const [id, j] of now[t]) { const old = was[t].get(id); if (old === j) continue; const a = JSON.parse(j); if (old === undefined) { if (t === 'activity_logs' && was[t].size && id < Math.max(...was[t].keys())) continue; delete a.id; db.push([t, 'new', Object.fromEntries(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)))]) } else { const b = JSON.parse(old); db.push([t, id, Object.fromEntries(Object.entries(a).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(b[k])))]) } }
   const body = res.getContent()
-  const raw = body?.render ? await body.render() : body, text = Buffer.isBuffer(raw) && !raw.equals(Buffer.from(raw.toString())) ? 'bin:' + raw.length : R.s(raw).toString()
+  const raw = body?.render ? await body.render() : body, text = Buffer.isBuffer(raw) && raw.subarray(0, 4).toString('latin1') === 'PK\x03\x04' ? unzipped(raw) : Buffer.isBuffer(raw) && !raw.equals(Buffer.from(raw.toString())) ? 'bin:' + raw.length : R.s(raw).toString()
   return { status: res.getStatusCode(), headers: h, body: text, jobs: (r.drawn ?? []).map((j) => (j.kind === 'sheet' ? { kind: 'sheet', html: j.html, w: j.preset.width, h: j.preset.height, top: j.preset.top, side: j.preset.side, landscape: j.landscape, header: j.header, context: j.context, locale: j.locale } : { kind: 'strip', html: j.html, widthMm: j.widthMm, locale: j.locale })), db }
 }
 const { setEngine } = await import('../server/app/pdf/native/pdf.ts')

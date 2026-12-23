@@ -32,7 +32,7 @@ export async function cases(db) {
   for (const n of await ids('select number from invoices order by id desc limit 12')) act(P, 'platformInvoice', [n], sup)
   for (const id of await ids('select id from platform_documents order by id')) act(S('DocumentController'), 'pdf', [id], sup)
   for (const id of await ids('select id from platform_document_templates order by id')) act(S('DocumentTemplateController'), 'previewPdf', [id], sup)
-  act(S('DocumentTemplateController'), 'termsBook', [REQ], sup)
+  for (const query of [{}, { format: 'docx' }, { format: 'doc' }, { format: 'x' }]) act(S('DocumentTemplateController'), 'termsBook', [REQ], { ...sup, query })
   for (const r of await rows('select id, signup_request_id from signup_request_documents order by id')) for (const q of [{}, { download: '1' }]) act(S('SignupRequestController'), 'pdf', [REQ, Number(r.signup_request_id), Number(r.id)], { ...sup, query: q })
   for (const id of await ids('select distinct business_id from invoices where business_id is not null')) act(S('SubscriptionFileController'), 'invoice', [REQ, id], sup)
   // رمزٌ وكوكي يُكتبان في الصفّ داخل المعاملة نفسها على الطرفين

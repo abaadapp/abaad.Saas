@@ -28,7 +28,7 @@ $act = function (array $v) use ($rec, $snap) {
     $h = $res instanceof Symfony\Component\HttpFoundation\Response ? array_filter(array_map(fn ($k) => $res->headers->get($k), array_combine($hs = ['content-type', 'content-disposition', 'cache-control', 'x-robots-tag', 'location', 'content-security-policy', 'x-content-type-options'], $hs))) : [];
     $now = $snap(); $db = [];
     foreach ($now as $t => $rows) { foreach ($rows as $id => $j) { $old = $was[$t][$id] ?? null; if ($old === $j) { continue; } $a = json_decode($j, true); if ($old === null) { if ($t === 'activity_logs' && $was[$t] && $id < max(array_keys($was[$t]))) { continue; } unset($a['id']); ksort($a); $db[] = [$t, 'new', $a]; } else { $b = json_decode($old, true); $db[] = [$t, $id, array_filter($a, fn ($x, $k) => $x !== $b[$k], ARRAY_FILTER_USE_BOTH)]; } } }
-    return ['status' => $res instanceof Symfony\Component\HttpFoundation\Response ? $res->getStatusCode() : 200, 'headers' => $h, 'body' => mb_check_encoding((string) $body, 'UTF-8') ? $body : 'bin:'.strlen($body), 'jobs' => $rec->jobs, 'db' => $db];
+    return ['status' => $res instanceof Symfony\Component\HttpFoundation\Response ? $res->getStatusCode() : 200, 'headers' => $h, 'body' => str_starts_with((string) $body, "PK\x03\x04") ? unzipped($body) : (mb_check_encoding((string) $body, 'UTF-8') ? $body : 'bin:'.strlen($body)), 'jobs' => $rec->jobs, 'db' => $db];
 };
 
 return [
@@ -48,3 +48,12 @@ return [
     'quotation' => $doc('quotation', Quotation::class, 'forQuotation'),
     'delivery_strip' => fn ($v) => DocumentRenderer::deliveryStrip($v['bid'], Order::findOrFail($v['id']), $v['width'] ?? 80),
 ];
+/** ملفٌّ مضغوط: أجزاؤه بترتيبها ونصوصِها (الضغطُ نفسُه لا يُقارن) */
+function unzipped(string $b): string
+{
+    $f = tempnam(sys_get_temp_dir(), 'c15'); file_put_contents($f, $b); $z = new ZipArchive; $z->open($f); $o = 'zip:';
+    for ($i = 0; $i < $z->numFiles; $i++) { $o .= "\n== ".$z->getNameIndex($i)."\n".$z->getFromIndex($i); }
+    $z->close(); unlink($f);
+
+    return $o;
+}

@@ -209,5 +209,11 @@
   "file": "report_data.ts",
   "ctx": "loyalty_points",
   "reason": "Laravel لا يُصدر فاتورةً بلا مبلغ (جُرِّب: «لا تُصدَر فاتورةٌ بلا مبلغ»)، فما إجماليّه صفرٌ دُفع بالنقاط حتمًا"
+ },
+ {
+  "op": "tenant",
+  "file": "dashboard_page.ts",
+  "ctx": "where customers\\.business_id",
+  "reason": "حارسٌ مزدوج كما في Laravel: العملاءُ يُضمّون بمعرّفاتٍ من طلبات المتجر نفسه"
  }
 ]

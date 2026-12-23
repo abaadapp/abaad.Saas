@@ -164,6 +164,11 @@ $sell = function (User $u, Branch $b, string $when, array $lines, string $method
     if ($res->getStatusCode() === 422 && preg_match('/والصحيح ([\d,.]+)/u', (string) (json_decode($res->getContent(), true)['message'] ?? ''), $m)) { $res = $call($u, 'POST', '/pos/checkout', ['expected_total' => (float) str_replace(',', '', rtrim($m[1], '.'))] + $body, $must, ['current_branch' => $b->id]); }
     return $res->getStatusCode() < 400 ? Order::where('business_id', $u->business_id)->where('is_held', false)->latest('id')->first() : null;
 };
+// موظّفٌ ترك العمل وله بيع، وهدفٌ شهريّ، وعميلٌ حُذف كان راكدًا ورقمُه ناقص، والعميلُ النقديّ العامّ بلا رقم، ومهلةُ ركودٍ لمتجر أ وحده
+$leaver = User::create(['business_id' => 1, 'name' => 'موظّف غادر', 'email' => 'c2-left@poc.test', 'password' => 'x', 'role' => 'cashier', 'status' => 'نشط']);
+DB::table('users')->whereIn('id', [$owner->id, $cashier->id])->update(['monthly_target' => 333.333]);
+$C['stale'] = $cust(1, 'عميل راكد حُذف', '9211'); $cust(1, 'عميل نقدي', null); $set(1, ['dormant_customer_days' => '10']);
+$sell($leaver, $main, '2025-03-10 11:00:00', [[$P['ROSE'], 40]], 'نقدي', ['customer_id' => $C['stale']->id], false); $sell($leaver, $main, $now0->copy()->startOfMonth()->addHours(11)->toDateTimeString(), [[$P['ROSE'], 60]], 'نقدي', [], false);
 $sellers = [$cashier, $sales, $owner]; $branches = [$main, $second, $third]; $methods = ['نقدي', 'بطاقة', 'تحويل بنكي', 'نقدي'];
 $skus = ['ROSE', 'BAISA', 'CANDLE', 'DISC', 'TEN', 'EXEMPT', 'SERVICE', 'NOCOST', 'STEM', 'TIE1', 'TIE2', 'BAG', 'SCARF'];
 $people = [null, $C['salem'], $C['sara'], null, $C['renamed']];
@@ -353,6 +358,8 @@ foreach (['2026-01', '2026-02', $now0->copy()->subMonth()->format('Y-m')] as $pe
 foreach (['2025-02-03', '2026-01-01', $now0->toDateString()] as $day) { $at(Carbon::parse($day.' 10:10:00')->min($now0)); $call($owner, 'POST', '/admin/finance/transactions', ['kind' => 'cash_to_bank', 'amount' => 50.25], false); $call($owner, 'POST', '/admin/finance/transactions', ['kind' => 'bank_to_cash', 'amount' => 20], false); }
 foreach ([['2025-01-31', 'إيداع', 'R1', '150.125', BankStatementLine::MATCHED], ['2025-02-01', 'رسوم', null, '-2.500', BankStatementLine::UNMATCHED], ['2026-01-01', 'تحويل', 'R3', '99.999', BankStatementLine::UNMATCHED], [$now0->toDateString(), 'إيداع اليوم', 'R4', '10', BankStatementLine::MATCHED], [$now0->copy()->startOfMonth()->toDateString(), 'إيداع', 'R5', '20.005', BankStatementLine::UNMATCHED]] as [$d, $t, $r, $a, $s]) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => $d, 'description' => $t, 'reference' => $r, 'amount' => $a, 'match_status' => $s]); }
 
+// الفواتيرُ التالية تأخذ أرقامَ طلباتٍ قائمة: ساعةُ الطلب لا تُنسب إلى فاتورةٍ برقمه (الوصلُ بالنوع لا بالرقم وحده)
+$same = DB::table('orders')->where('business_id', 1)->where('id', '>', DB::table('customer_invoices')->max('id'))->whereRaw('extract(hour from ordered_at) > 0')->min('id'); if ($same) { DB::statement("select setval(pg_get_serial_sequence('customer_invoices', 'id'), ?, false)", [$same]); }
 // متساوون في التاريخ: يفصلهم المعرّف
 foreach ([1, 2] as $k) { $sell($owner, $main, $now0->copy()->subMinutes(30)->toDateTimeString(), [[$P['ROSE'], $k]], 'نقدي', ['customer_id' => $C['sara']->id], false); $invoice($C['ministry'], $main, $now0->copy()->subDays(1)->toDateString(), [['توريد متساوٍ '.$k, $k, 11.5]]); }
 foreach ([1, 2] as $k) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => '2025-02-01', 'description' => 'سطر متساوٍ '.$k, 'amount' => $k, 'match_status' => BankStatementLine::UNMATCHED]); $season(['name' => 'موسم متساوٍ '.$k, 'starts_at' => '2025-06-01', 'ends_at' => '2025-06-0'.(3 + $k)]);
@@ -377,7 +384,7 @@ $sell($owner, $main, '2024-06-10 12:00:00', [[$free, 2]], 'نقدي', [], false)
 $sell($owner, $main, '2024-05-05 12:00:00', [[$P['NOCOST'], 10]], 'نقدي', [], false); $at('2024-05-06 11:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $main->id, 'product_id' => $P['STEM']->id, 'quantity_delta' => -3, 'reason' => 'تلف', 'adjusted_at' => '2024-05-06'], false); $at('2024-05-06 12:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $main->id, 'product_id' => $W[1]->id, 'quantity_delta' => -3, 'reason' => 'تلف', 'adjusted_at' => '2024-05-06'], false);
 // ───── آخر اللمسات: عميلٌ حُذف، وآخر أُعيدت تسميته، وفرعٌ له تاريخ ثمّ حُذف، وفترةٌ مقفلة ─────
 $at($now0);
-$C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete();
+$C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete(); $C['stale']->delete(); $leaver->delete();
 // محذوفاتٌ ناعمة: لا تُقرأ في القوائم ويبقى تاريخُها — مصروفٌ مدفوع (من بابه)، وحركةٌ ماليّة، وصنفٌ، وفرع، وموظّفٌ باع
 $gone = $expense($owner, $now0->toDateString(), ['type' => 'إيجار', 'amount' => 777.777, 'method' => 'نقدي', 'branch_id' => $main->id]); $at($now0); if ($gone) { $call($owner, 'DELETE', '/admin/expenses/'.$gone->id, [], false); }
 $loose = $expense($owner, '2024-11-15', ['type' => 'نوعٌ حُذف', 'amount' => 55.5, 'method' => 'نقدي', 'status' => 'غير مدفوع']); $at($now0); if ($loose) { $loose->delete(); }

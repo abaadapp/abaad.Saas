@@ -5,7 +5,9 @@ import { expectsJson, guard, localeFor, renderShell } from '../controllers/t4_co
 import { resolveLaravelAuth, type LaravelUser } from '../t4/session.js'
 import { NotPorted } from '../t3/sale.js'
 import { featureMap } from '../t5/plan.js'
-import { normalizeQueryString, phpJson } from '../t5/php.js'
+import { phpJson, rawurlencode } from '../t5/php.js'
+import { parseStr, requestAll, urldecode } from '../core/validation/normalise.js'
+import { isArr, type PhpValue } from '../core/validation/php.js'
 import { C } from './constants.js'
 import { appNow, type Ctx } from './context.js'
 import { Abort, t, type Locale } from './php.js'
@@ -19,16 +21,46 @@ export type Entered = {
   features: () => Promise<Record<string, boolean>>
 }
 
-/** TrimStrings ثمّ ConvertEmptyStringsToNull؛ والمصفوفةُ (`k[]=`) تُحمل مصفوفةً فلا تُقرأ نصًّا */
+const rawQuery = (ctx: HttpContext) => {
+  const url = ctx.request.request.url ?? ''
+  return url.includes('?') ? url.slice(url.indexOf('?') + 1) : ''
+}
+/** الاستعلامُ كما يراه المتحكّم بعد وسائط Laravel (محرّك C1): تفسيرُ الأقواس، والتشذيب، والفارغُ null، والأرقامُ العربيّة لاتينيّة */
 export function queryOf(ctx: HttpContext): Query {
-  const out: Query = {}
-  for (const [k, v] of new URL(ctx.request.completeUrl(true)).searchParams) {
-    const at = k.indexOf('[')
-    const key = (at > 0 ? k.slice(0, at) : k).replace(/[. ]/g, '_')
-    const s = v.replace(/^[\s\uFEFF\u200B\u200E]+|[\s\uFEFF\u200B\u200E]+$/gu, '')
-    out[key] = at > 0 ? [s] : s === '' ? null : s
-  }
-  return out
+  const seen = requestAll({ method: 'GET', query: parseStr(rawQuery(ctx)) })
+  return Object.fromEntries(
+    [...seen.entries()].map(([k, v]) => [String(k), isArr(v) ? v.values() : v])
+  )
+}
+/** http_build_query(…, PHP_QUERY_RFC3986) */
+function buildQuery(value: PhpValue, name: string): string[] {
+  if (value === null || value === undefined) return []
+  if (!isArr(value)) return [`${rawurlencode(name)}=${rawurlencode(String(value))}`]
+  return [...value.entries()].flatMap(([k, v]) => buildQuery(v, `${name}[${k}]`))
+}
+/** Symfony Request::normalizeQueryString: مفاتيحُ مرتّبة، والنقطةُ والمسافةُ في الاسم تبقيان (الاسمُ يُمرَّر بالسداسيّ عبر parse_str) */
+export function normalizedQuery(raw: string): string {
+  const hexed = raw
+    .split('&')
+    .filter((part) => part !== '')
+    .map((part) => {
+      const eq = part.indexOf('=')
+      const key = urldecode(eq < 0 ? part : part.slice(0, eq))
+      const bracket = key.indexOf('[')
+      const base = bracket < 0 ? key : key.slice(0, bracket)
+      const rest = bracket < 0 ? '' : rawurlencode(key.slice(bracket))
+      return Buffer.from(base).toString('hex') + rest + (eq < 0 ? '' : part.slice(eq))
+    })
+  return [...parseStr(hexed.join('&')).entries()]
+    .map(([k, v]) => {
+      // قوسٌ لم يُغلق: يعيده PHP شرطةً سفليّة فيردّها Symfony قوسًا
+      const [base, ...open] = String(k).split('_')
+      const name = Buffer.from(base, 'hex').toString()
+      return [open.length ? `${name}[${open.join('_')}` : name, v] as [string, PhpValue]
+    })
+    .sort((a, b) => Buffer.compare(Buffer.from(a[0]), Buffer.from(b[0])))
+    .flatMap(([k, v]) => buildQuery(v, k))
+    .join('&')
 }
 export const json = (ctx: HttpContext, status: number, body: unknown) => {
   ctx.response.removeHeader('location')
@@ -184,9 +216,7 @@ export async function page(
   props: Record<string, any>
 ) {
   // Inertia\Response::getUrl: الاستعلامُ مطبَّعٌ (مفاتيح مرتّبة) لا كما كُتب
-  const full = ctx.request.url(true)
-  const qs = full.includes('?') ? normalizeQueryString(full.slice(full.indexOf('?'))) : ''
-  if (qs === null) return notPorted(ctx, 'bracketed query keys (parse_str arrays)')
+  const qs = normalizedQuery(rawQuery(ctx))
   const path = ctx.request.url(false)
   ;(ctx.request as any).url = (withQs?: boolean) => (withQs && qs ? path + '?' + qs : path)
   return renderShell(ctx, e.user, e.session, component, props, null, await e.features())

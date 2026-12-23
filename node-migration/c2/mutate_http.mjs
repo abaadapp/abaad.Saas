@@ -12,7 +12,7 @@ const M = [
   ['سطر السجلّ لا يُكتب', K, 'await logActivity(ctx, e, \'report\', `صدّر', 'void (`صدّر', 'C'], ['صاحبُ السطر', A, 'e.user.name,', "'x',", 'C'], ['كعكة التنزيل', K, "ctx.response.plainCookie('download_token', token", "ctx.response.plainCookie('download_tokem', token", 'C,CK'],
   ['الحساب من متجرٍ آخر يُقبل', K, 'from accounts where business_id = ${e.c.bid}', 'from accounts where business_id is not null', 'Q'], ['الفهرس يعرض ما لا يُفتح (صلاحيّة)', K, 'P.allows(e.user, r.section) &&', 'true &&', 'R'], ['الفهرس يعرض ما لا يُفتح (باقة)', K, '(!FEATURE[r.key] || on[FEATURE[r.key]])', 'true', 'R'],
   ['الملخّص يتجاهل الفرع المختار', K, 'await Sales.tillOf(e.c, e.session.current_branch)', 'await Sales.tillOf(e.c, null)', 'B'], ['عملة العرض تُتجاهل', K, 'e.session.display_currency ?? null', 'null', 'B'], ['سقف الشاشة يبقى على الملفّ', K, 'const c = { ...e.c, cap: null }', 'const c = { ...e.c, cap: 100 }', 'C'],
-  ['النصّ لا يُشذَّب', H, "const s = v.replace(/^[\\s\\uFEFF\\u200B\\u200E]+|[\\s\\uFEFF\\u200B\\u200E]+$/gu, '')", 'const s = v', 'Q'], ['الرفضُ بلا JSON', H, 'return expectsJson(ctx)\n    ? json(ctx, status, { message })', 'return false\n    ? json(ctx, status, { message })', 'J'],
+  ['الأقواسُ والأرقامُ العربيّة لا تُعالج كما في Laravel', H, 'const seen = requestAll({ method: \'GET\', query: parseStr(rawQuery(ctx)) })', 'const seen = parseStr(rawQuery(ctx))', 'N'], ['الرفضُ بلا JSON', H, 'return expectsJson(ctx)\n    ? json(ctx, status, { message })', 'return false\n    ? json(ctx, status, { message })', 'J'],
 ]
 const only = process.argv.includes('--check'), res = []
 const sh = (c, args, env = {}) => spawnSync(c, args, { cwd: POC, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 400000 })

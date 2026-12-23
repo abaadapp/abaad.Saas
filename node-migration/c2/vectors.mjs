@@ -91,6 +91,8 @@ export async function salesVectors(scale = 1) {
     const bq = [undefined, undefined, 'own', '', 'x', '0', '999', ...await col('select id from boutiques where business_id = $1 order by id', [bid]), ...await col('select id from boutiques where business_id <> $1 order by id limit 1', [bid]), '99999999999999999999'], ch = [undefined, undefined, 'pos', 'website', 'unknown', 'x']
     const push = (query, x = {}) => out.push({ op: 'sales', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
     for (const p of periods(scale)) { push(p); push({ ...p, channel: pickOf(ch), boutique: pickOf(bq) }, { branch: pickOf([...br, other]) }) }
+    // يومُ فاتورةٍ برقمٍ يساوي رقمَ طلب: ساعةُ الطلب لا تُنسب إلى الفاتورة
+    for (const d of await col('select distinct i.issued_at::text from customer_invoices i join orders o on o.id = i.id and o.business_id = i.business_id where i.business_id = $1 order by 1 limit 6', [bid])) push({ period: 'custom', from: d.slice(0, 10), to: d.slice(0, 10) })
     push({ period: 'custom', from: '2024-06-10', to: '2024-06-10' }) // يومٌ كلُّ بيعه بلا ثمن
     for (const boutique of bq) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range, boutique }, { branch: pickOf(br) })
     for (const boutique of bq) for (const [from, to] of [['2025-01-01', '2026-12-31'], ['2026-03-12', '2026-03-12'], ['2026-03-01', '2026-03-31'], ['2025-11-02', '2025-11-08'], ['2026-05-04', '2026-05-06'], ['2026-06-01', '2026-06-30']]) push({ period: 'custom', from, to, boutique })
@@ -156,6 +158,8 @@ export async function dashboardPageVectors(scale = 1) {
     const push = (query, x = {}) => out.push({ op: 'dashboard_page', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
     for (const p of periods(scale)) push(p, { branch: pickOf([null, null, ...br]), display: pickOf([null, 'USD']), dismissed: rng() > 0.7 })
     for (const now of [...NOWS.slice(1), ...await col("select distinct (ordered_at::date + time '15:00')::text from orders where business_id = $1 order by 1 desc limit 6", [bid])]) push({}, { now })
+    // آخرُ شراءٍ عمرُه مهلةُ الركود بالضبط (10 أيّام لمتجر أ و60 لغيره)
+    for (const now of await col(`select (max(ordered_at) + interval '${bid === 1 ? 10 : 60} days')::text from orders where business_id = $1 and customer_id is not null group by customer_id order by 1 limit 6`, [bid])) push({}, { now })
     for (const branch of br) push({ range: 'all' }, { branch }); push({ range: 'all' }, { money: false })
     if (bid === 1) for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test', 'inventory_a@poc.test', 'manual_a@poc.test', 'bound_a@poc.test']) for (const range of ['month', 'all']) push({ range }, { email: who })
   }

@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:
 import { dirname, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 const TP = 'trash:purge', NOW = '2026-06-01 02:30:00', OLD = '2026-03-03 02:29:59', EDGE = '2026-03-03 02:30:00'
-const APP = resolve(import.meta.dirname, '../../laravel-ref/storage/app'); const PUB = resolve(APP, 'public'), LOC = resolve(APP, 'private')
-const DIR = 'c3t' + (process.env.C3_SHARD ?? process.env.C3_DB ?? '') // لكلّ عاملٍ مجلّدُه
+const APP = resolve(process.env.C3_STORAGE ?? '.', 'app'); const PUB = resolve(APP, 'public'), LOC = resolve(APP, 'private')
+const DIR = 'c3t' // وstorage كلُّه لهذا العامل وحده
 const put = (root, p, body = 'x') => { const f = resolve(root, p); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body); return p }
 const ls = (root) => { const d = resolve(root, `products/${DIR}`); return existsSync(d) ? readdirSync(d).sort() : [] }
 const wipe = () => { for (const r of [PUB, LOC]) { rmSync(resolve(r, `products/${DIR}`), { recursive: true, force: true }); rmSync(resolve(r, `att/${DIR}`), { recursive: true, force: true }) } }

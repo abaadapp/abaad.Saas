@@ -2,14 +2,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const M = 'archive:monthly', W = 'archive:weekly'
-const LOC = resolve(import.meta.dirname, '../../laravel-ref/storage/app/private'); const TAG = 'c3a' + (process.env.C3_SHARD ?? process.env.C3_DB ?? '')
+const LOC = resolve(process.env.C3_STORAGE ?? '.', 'app/private'); const TAG = 'c3a'
 const FILES = resolve(LOC, TAG), WS = resolve(LOC, 'archive-workspace')
-const clean = () => { rmSync(FILES, { recursive: true, force: true }); if (existsSync(WS)) for (const f of readdirSync(WS)) if (f.includes(TAG)) rmSync(resolve(WS, f), { recursive: true, force: true }) }
+const clean = () => { rmSync(FILES, { recursive: true, force: true }); if (existsSync(WS)) for (const f of readdirSync(WS)) rmSync(resolve(WS, f), { recursive: true, force: true }) }
 const mask = [{ table: 'cache_locks', column: 'owner', regex: '.*', replace: '«owner»' }]
-// مجلّدُ مساحات العمل واحدٌ لكلّ العمّال على القرص: عددُ ما كُنس يتبدّل بينهم، ويُفحص بأسماء الملفّات في probe وبالعدد في سيناريو واحد
-const noSweep = (s) => s.replace(/^ {2}(Cleaned|نُظّفت).*\n/gm, '')
 const row = (h, o = {}) => h.ins('business_archives', { business_id: 1, archive_type: 'monthly', period_start: '2026-02-01', period_end: '2026-02-28', status: 'جاهز', ...o })
-const t = (cmd, name, setup, extra = {}) => ({ name: `${cmd}/${name}`, now: '2026-03-01 03:00:00', env: { QUEUE_CONNECTION: 'database' }, mask, maskOut: noSweep, run: [[cmd], [cmd]], setup: async (h) => { clean(); await setup(h) }, probe: () => { const named = (l) => l.map((f) => f.replace(TAG, 'c3a')).sort(); const r = [existsSync(FILES) ? named(readdirSync(FILES)) : [], existsSync(WS) ? named(readdirSync(WS).filter((f) => f.includes(TAG))) : []]; return r }, ...extra })
+const t = (cmd, name, setup, extra = {}) => ({ name: `${cmd}/${name}`, now: '2026-03-01 03:00:00', env: { QUEUE_CONNECTION: 'database' }, mask, run: [[cmd], [cmd]], setup: async (h) => { clean(); await setup(h) }, probe: () => { const r = [existsSync(FILES) ? readdirSync(FILES).sort() : [], existsSync(WS) ? readdirSync(WS).sort() : []]; return r }, ...extra })
 const asked = (n) => (d) => ((d.jobs?.inserted.length ?? 0) === n ? null : `expected ${n} jobs, got ${d.jobs?.inserted.length ?? 0}`)
 export default [
   t(M, 'typical', async () => {}, { expect: asked(5) }), t(M, 'arabic', async () => {}, { locale: 'ar', expect: asked(5) }),

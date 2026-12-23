@@ -5,7 +5,7 @@
 // فتُقارَن الأوقاتُ حرفيًّا — لا مطبِّعَ «الآن».
 // تعريف السيناريو: { name, now, setup?: async (h) => {}, after?: (كذلك، لإزالة ما لا تعيده اللقطة كمشغّلٍ في القاعدة), run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, POC, db } from '../t2/lib.mjs'
 import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf } from '../auto/state.mjs'
@@ -21,15 +21,20 @@ const template = `${process.env.ABAAD_POC_DB}_tpl`
 const cloneName = (i) => `${process.env.ABAAD_POC_DB}_w${i}`
 if (SHARD !== null) db.options.database = cloneName(SHARD)
 if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ الطفرات: نسخةٌ له وحده
+// لكلّ عاملٍ مجلّدُ storage وحدَه (storage_path في Laravel، وABAAD_LARAVEL_STORAGE في Node): مجلّدُ مساحات عمل الأرشيف يكنسه كلُّ تشغيلٍ بساعته المجمَّدة، فلا يلتقي فيه عاملان
+const STORE = process.env.C3_STORAGE = resolve(POC, 'results/c3-storage', db.options.database)
+if (SHARD !== null || process.env.C3_DB || JOBS === 1) {
+  rmSync(STORE, { recursive: true, force: true }); for (const d of ['app/public', 'app/private', 'logs']) mkdirSync(resolve(STORE, d), { recursive: true })
+  symlinkSync(resolve(POC, 'laravel-ref/storage/framework'), resolve(STORE, 'framework')) // القوالبُ المترجَمة وحدَها مشتركة
+}
 const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
 const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
 const CACHE = process.env.C3_LARAVEL_CACHE ?? null // نتيجةُ Laravel لا تتبدّل بين طفرةٍ وأخرى: تُقرأ إن وُجدت (للطفرات وحدها، لا لتشغيل الإثبات)
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 // ما لا يمكن أن يتطابق: قيمةُ ختم التغيّر (microtime + رقمٌ عشوائيّ) وUUID. وما عداه حرفيّ.
-// ومجلّدُ العامل على القرص (كلٌّ وله مجلّدُه: c3tN وc3aN)
 const norm = (t, r, def) => Object.fromEntries(Object.entries(r).map(([c, v]) => {
   if (typeof v === 'number' && (def.mask ?? []).some((m) => m.table === t && m.column === c)) v = String(v)
-  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»').replace(/\bc3([ta])[a-z0-9_]*\//g, 'c3$1/'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
+  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
     for (const m of def.mask ?? []) if (m.table === t && m.column === c) v = v.replace(new RegExp(m.regex, 'g'), m.replace) }
   return [c, v]
 }))
@@ -37,7 +42,7 @@ const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) 
 
 function exec(side, step, def) {
   const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
-  const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
+  const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, LARAVEL_STORAGE_PATH: STORE, ABAAD_LARAVEL_STORAGE: resolve(STORE, 'app'), C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
   if (INPROC && side === 'node' && !args.artisan) { INPROC.enter(env); return INPROC.run(args) }
   // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {call:[…]}: دالّةُ خدمةٍ مباشرةً. {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
   const php = side === 'laravel' || args.artisan
@@ -107,8 +112,7 @@ function diff(a, b, unordered) {
 }
 /** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل بترتيب مفتاحه: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
 let pkeys = null
-// مجلّدُ العامل على القرص (c3tN وc3aN) يدخل أعمدةَ المسارات: يُوحَّد قبل المقارنة كي تُقارَن نتيجةُ عاملٍ بنتيجة غيره
-const dump = async () => JSON.parse(JSON.stringify(await dumpState(['migrations'])).replace(/\bc3([ta])[a-z0-9_]*\//g, 'c3$1/'))
+const dump = () => dumpState(['migrations'])
 async function restore() {
   pkeys ??= Object.fromEntries((await q(`select c.relname t, i.relname k from pg_index x join pg_class c on c.oid = x.indrelid join pg_class i on i.oid = x.indexrelid where x.indisprimary and c.relnamespace = 'public'::regnamespace`)).map((r) => [r.t, r.k]))
   for (const t of (await restoreBaseline()).restored) await q(pkeys[t] ? `cluster "${t}" using "${pkeys[t]}"` : `vacuum full "${t}"`)

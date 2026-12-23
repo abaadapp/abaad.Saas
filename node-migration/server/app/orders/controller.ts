@@ -3,6 +3,7 @@ import * as coupons from './coupons.js'
 import * as templates from './custom_templates.js'
 import * as customers from './customers.js'
 import * as customerPages from './customer_pages.js'
+import * as orderDetail from './order_detail.js'
 import * as orderPages from './order_pages.js'
 import { behind } from './gate.js'
 
@@ -36,4 +37,10 @@ export default class OrdersController {
 
   ordersIndex = behind(orderPages.index)
   ordersCollection = behind(orderPages.collection)
+  ordersSend = behind(orderDetail.send)
+  ordersContactRecipient = behind(orderDetail.contactRecipient)
+  ordersReviewRequest = behind(orderDetail.reviewRequest)
+  ordersReviewInvite = behind(orderDetail.reviewInvite)
+  ordersStatusNotice = behind(orderDetail.statusNotice)
+  ordersDetails = behind(orderDetail.updateDetails)
 }

@@ -1,6 +1,6 @@
 # C8 — جدولُ المسارات (مولَّد: node c8/routes.mjs)
 
-94 مسارًا؛ المسجَّل في Node من هذا الفرع: 24. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
+94 مسارًا؛ المسجَّل في Node من هذا الفرع: 30. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
 
 | المسار | الاسم | الوسائط | المتحكّم | الخدمات | النوع | الحال |
 |---|---|---|---|---|---|---|
@@ -51,10 +51,10 @@
 | POST /admin/orders/{number}/boutique-returns | admin.orders.boutique-returns | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueReturns | BoutiqueReturns، Permissions | كتابة · مال/مخزون | — |
 | GET /admin/orders/{number}/cancel-question | admin.orders.cancelQuestion | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@cancelQuestion | BoutiqueReturns، Permissions | قراءة | — |
 | POST /admin/orders/{number}/collect-on-delivery | admin.orders.collectOnDelivery | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CollectOnDeliveryController@store | CollectOnDelivery، CustomerPayments، Permissions | كتابة · مال/مخزون | — |
-| POST /admin/orders/{number}/contact-recipient | admin.orders.contactRecipient | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@contactRecipient | Activity، Demo | كتابة | — |
+| POST /admin/orders/{number}/contact-recipient | admin.orders.contactRecipient | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@contactRecipient | Activity، Demo | كتابة | مسجَّل في Node |
 | GET /admin/orders/{number}/delivery-note | admin.orders.deliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\DocumentPrintController@delivery | DeliveryPaper | قراءة | — |
 | GET /admin/orders/{number}/delivery-note/thermal | admin.orders.deliveryNoteThermal | auth → export.tenant → tenant → business → panel → ability → plan | Admin\DocumentPrintController@deliveryThermal | DeliveryPaper | قراءة · PDF | — |
-| PUT /admin/orders/{number}/details | admin.orders.details.update | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@update | FlowerOrder | كتابة | — |
+| PUT /admin/orders/{number}/details | admin.orders.details.update | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@update | FlowerOrder | كتابة | مسجَّل في Node |
 | POST /admin/orders/{number}/items | admin.orders.items.store | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@store | OrderCorrection | كتابة · مال/مخزون | — |
 | PUT /admin/orders/{number}/items/{item} | admin.orders.items.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@update | OrderCorrection | كتابة · مال/مخزون | — |
 | PUT /admin/orders/{number}/items/{item}/addons/{addon} | admin.orders.items.addons.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@addon | OrderCorrection | كتابة · مال/مخزون | — |
@@ -63,11 +63,11 @@
 | PUT /admin/orders/{number}/payment | admin.orders.payment.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@payment | OrderCorrection | كتابة · مال/مخزون | — |
 | GET /admin/orders/{number}/pdf | admin.orders.pdf | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@orderReceipt | TenantExportGuard | قراءة | — |
 | GET /admin/orders/{number}/receipt | admin.orders.receipt | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@orderThermal | TenantExportGuard | قراءة | — |
-| POST /admin/orders/{number}/review-invite | admin.orders.reviewInvite | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewInvite | Activity، Demo، OrderNotice، ReviewInvite | كتابة | — |
-| POST /admin/orders/{number}/review-request | admin.orders.reviewRequest | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewRequest | Activity، BranchGoogle، Demo، OrderNotice، OrderStatus | كتابة | — |
-| POST /admin/orders/{number}/send | admin.orders.send | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@send | Activity، Demo، OrderNotice | كتابة | — |
+| POST /admin/orders/{number}/review-invite | admin.orders.reviewInvite | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewInvite | Activity، Demo، OrderNotice، ReviewInvite | كتابة | مسجَّل في Node |
+| POST /admin/orders/{number}/review-request | admin.orders.reviewRequest | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewRequest | Activity، BranchGoogle، Demo، OrderNotice، OrderStatus | كتابة | مسجَّل في Node |
+| POST /admin/orders/{number}/send | admin.orders.send | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@send | Activity، Demo، OrderNotice | كتابة | مسجَّل في Node |
 | POST /admin/orders/{number}/status | admin.orders.status | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@status | Activity، OrderStatus، OrderTransition، Permissions، WebsiteConfirmPrint | كتابة · مال/مخزون | — |
-| POST /admin/orders/{number}/status-notice | admin.orders.statusNotice | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@statusNotice | Activity، OrderNotice | كتابة | — |
+| POST /admin/orders/{number}/status-notice | admin.orders.statusNotice | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@statusNotice | Activity، OrderNotice | كتابة | مسجَّل في Node |
 | GET /admin/orders/{number}/tax-invoice | admin.orders.taxInvoice | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@taxInvoice | Activity، Demo، DocumentRenderer، DocumentTemplates، EInvoice، Pdf، PublicDocument، ShopIdentity، TenantExportGuard | قراءة · PDF | — |
 | GET /admin/preparation | admin.preparation.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@index | CollectOnDelivery، CustomerInvoicePreparations، DeliveryPaper، FlowerOrder، OrderPaymentState، Permissions، PrepChecklist | قراءة | — |
 | GET /admin/preparation/customer-invoices/{id}/delivery-note/thermal | admin.preparation.invoiceDeliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@invoiceDeliveryNote | CustomerInvoicePreparations | قراءة · PDF | — |

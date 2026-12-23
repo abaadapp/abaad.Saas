@@ -6,6 +6,10 @@ const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
+/** رمزُ رأي الزبون عشوائيّ (Str::random 22): يُقارَن شكلُه، والثابتُ في البذور يبقى حرفيًّا */
+const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
+SECRET.review_token = (v) => (v === FIXED_TOKEN ? v : /^[A-Za-z0-9]{22}$/.test(v) ? '«review»' : v)
+const maskReview = (s) => s.replace(/(%2F)([A-Za-z0-9]{22})(?![A-Za-z0-9%])/g, (m, a, t) => (t === FIXED_TOKEN ? m : a + '«review»'))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
 const byId = (a, b) => (a.id ?? 0) - (b.id ?? 0)
 async function delta() {
@@ -20,7 +24,7 @@ const kept = async (jar) => {
   const { _previous, _token, ...rest } = p
   if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
-  return JSON.parse(canon(rest)) // ترتيبُ مفاتيح الجلسة لا معنى له
+  return JSON.parse(maskReview(canon(rest))) // ترتيبُ مفاتيح الجلسة لا معنى له
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {

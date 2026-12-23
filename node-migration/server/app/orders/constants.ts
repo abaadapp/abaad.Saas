@@ -111,6 +111,42 @@ export const C = {
     "ERRORS": {
         "422": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"robots\" content=\"noindex,nofollow,noarchive\" />\n    <title>An Error Occurred: Unprocessable Content</title>\n    <link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>❌</text></svg>\" />\n    <style>body { background-color: #fff; color: #222; font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; margin: 0; }\n.container { margin: 30px; max-width: 600px; }\nh1 { color: #dc3545; font-size: 24px; }\nh2 { font-size: 18px; }</style>\n</head>\n<body>\n<div class=\"container\">\n    <h1>Oops! An Error Occurred</h1>\n    <h2>The server returned a \"422 Unprocessable Content\".</h2>\n\n    <p>\n        Something is broken. Please let us know what you were doing when this error occurred.\n        We will fix it as soon as possible. Sorry for any inconvenience caused.\n    </p>\n</div>\n</body>\n</html>"
     },
+    "NOTICE": {
+        "EVENTS": {
+            "مؤكّد": "order_confirmed",
+            "جاهز": "order_ready",
+            "خرج للتوصيل": "order_out_for_delivery",
+            "تم التسليم": "order_delivered"
+        },
+        "LINES": {
+            "order_confirmed": "استلمنا طلبك رقم :number، وجارٍ تجهيزه.",
+            "order_ready": "طلبك رقم :number جاهز. 🌷",
+            "order_out_for_delivery": "طلبك رقم :number في الطريق إليك. 🚗",
+            "order_delivered": "تم تسليم طلبك رقم :number. شكرًا لاختيارك لنا. 🌷"
+        },
+        "KEYS": {
+            "order_confirmed": "wa_on_order",
+            "order_ready": "wa_on_ready",
+            "order_out_for_delivery": "wa_on_out_for_delivery",
+            "order_delivered": "wa_on_delivered"
+        },
+        "LABELS": {
+            "order_confirmed": "تأكيد الطلب",
+            "order_ready": "جاهزية الطلب",
+            "order_out_for_delivery": "خروج الطلب للتوصيل",
+            "order_delivered": "تسليم الطلب"
+        },
+        "DEFAULTS": {
+            "wa_on_received": "1",
+            "wa_on_order": "1",
+            "wa_on_ready": "1",
+            "wa_on_out_for_delivery": "1",
+            "wa_on_delivered": "0",
+            "wa_on_invoice_due_soon": "0",
+            "wa_on_invoice_overdue": "0",
+            "wa_on_invoice_paid": "1"
+        }
+    },
     "EVERYTHING": {
         "presets": [
             "today",

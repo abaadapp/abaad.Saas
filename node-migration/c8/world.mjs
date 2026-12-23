@@ -3,7 +3,7 @@ import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from '../c4/lib.mjs'
-import { actor, id, q, state, world as c4World } from '../c4/world.mjs'
+import { actor, id, patch, q, state, world as c4World } from '../c4/world.mjs'
 export * from '../c4/world.mjs'
 export { POC } from '../c4/lib.mjs'
 
@@ -12,6 +12,8 @@ const KEY = readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_K
 const PEOPLE = [
   ['c8_cust', 'cashier', { permissions: ['customers', 'dashboard'], permissions_known: '2027-01' }],
   ['c8_custset', 'cashier', { permissions: ['customers', 'settings', 'customerPoints.adjust', 'customer.block_override'], permissions_known: '2027-01' }],
+  ['c8_orders', 'cashier', { permissions: ['orders', 'dashboard'], permissions_known: '2027-01' }],
+  ['c8_branch', 'admin', { permissions_known: '2027-01' }], // جلستُه على الفرع الأوّل وحده
   ['c8_mkt', 'cashier', { permissions: ['marketing', 'dashboard'], permissions_known: '2027-01' }],
 ]
 export const put = async (table, row) => {
@@ -61,6 +63,7 @@ async function seed() {
   await q("update users set password = $1 where email like 'c2-%@poc.test'", [me.password])
   await links()
   await portal()
+  await orders()
   // قائمةُ الأرقام المحفوظة في ذاكرة Laravel: محوُها أثرٌ يُقارَن
   await q("insert into cache (key, value, expiration) values ('abad-pos-cache-customer-phone-review-ids:1', 'a:0:{}', 4000000000), ('abad-pos-cache-customer-phone-review-ids:2', 'a:0:{}', 4000000000) on conflict (key) do update set value = excluded.value, expiration = excluded.expiration")
 }
@@ -98,9 +101,42 @@ async function portal() {
   await link('moved', 'بدّل هاتفه', '96890000000', { last_used_at: at }); await device('c', 'بدّل هاتفه', 'moved')
   await link('lifted', 'مرفوع', '96895550006', { revoked_at: at, revoked_why: 'staff_lifted' })
 }
+/** طلباتٌ لأفعال الصفحة التي لا تمسّ مالًا: صفوفُها وبنودُها بلا قيودٍ ولا حركات */
+async function orders() {
+  const order = (key, row = {}) => put('orders', { business_id: 1, number: `C8-${key}`, customer_id: id['u_كامل'], customer_name: 'عميل كامل', status: 'جديد', branch_id: id.b1, total: '1234.500', subtotal: '1234.500', ordered_at: at, ...stamps, ...row }).then((n) => (id[`d_${key}`] = n))
+  const product = async (bid) => (await q('select id from products where business_id = $1 and deleted_at is null order by id limit 1', [bid]))[0].id
+  const item = (key, who, row = {}) => put('order_items', { order_id: id[`d_${who}`], name: key, price: 1, quantity: 1, total: 1, ...stamps, ...row }).then((n) => (id[`i_${key}`] = n))
+  const review = (row) => put('reviews', { business_id: 1, rating: 5, ...stamps, ...row })
+  for (const [k, status] of Object.entries({ new: 'جديد', confirmed: 'مؤكّد', prep: 'قيد التجهيز', ready: 'جاهز', out: 'خرج للتوصيل', delivered: 'تم التسليم', picked: 'تم الاستلام', done: 'مكتمل', cancelled: 'ملغي' })) await order(k, { status })
+  await order('b2', { branch_id: id.b2, status: 'جاهز' })
+  await order('held', { is_held: true })
+  await order('nobranch', { branch_id: null, status: 'تم التسليم' })
+  await order('nophone', { customer_id: null, customer_name: 'زائر', status: 'تم التسليم' })
+  await order('recipient', { customer_id: null, recipient_phone: '٩٣٣٣ ٤٤٤٤', status: 'جاهز' })
+  await order('gift', { customer_id: null, is_gift: true, recipient_phone: '93334444', fulfillment_type: 'delivery', recipient_location_mode: 'contact_recipient', recipient_name: 'هند', scheduled_for: '2027-01-05 10:00:00' })
+  await order('giftknown', { is_gift: true, recipient_phone: '93334444', fulfillment_type: 'delivery', recipient_location_mode: 'provided', delivery_address: 'الخوير' })
+  await order('notgift', { recipient_phone: '93334444', fulfillment_type: 'delivery', recipient_location_mode: 'contact_recipient' })
+  await order('giftnomode', { is_gift: true, recipient_phone: '93334444', fulfillment_type: 'delivery', recipient_location_mode: 'provided' })
+  await order('giftnophone', { is_gift: true, recipient_phone: '12', fulfillment_type: 'delivery', recipient_location_mode: 'contact_recipient' })
+  await order('gonecustomer', { customer_id: id['u_محذوف'], status: 'جاهز' })
+  await order('noticed', { status: 'جاهز', status_notice_event: 'order_ready', status_notice_at: at })
+  await order('token', { status: 'تم التسليم', review_token: 'AbCdEfGhIjKlMnOpQrStUv' })
+  await order('written', { status: 'مكتمل' }); await review({ order_id: id.d_written, type: 'order' })
+  await order('halfwritten', { status: 'مكتمل' }); await order('allwritten', { status: 'مكتمل' }); await order('foreignitem', { status: 'مكتمل' })
+  const mine = await product(1), theirs = await product(2)
+  await item('h1', 'halfwritten', { product_id: mine }); await item('h2', 'halfwritten', { product_id: mine }); await item('w1', 'allwritten', { product_id: mine }); await item('f1', 'foreignitem', { product_id: theirs })
+  for (const k of ['h1', 'w1']) await review({ order_item_id: id[`i_${k}`], type: 'product', product_id: mine })
+  await review({ order_item_id: id.i_h2, type: 'order', product_id: mine }) // نوعٌ آخر لا يُحسب
+  await order('delivery', { status: 'مؤكّد', fulfillment_type: 'delivery', recipient_name: 'علي', recipient_phone: '91112222', delivery_address: 'مسقط', scheduled_for: '2027-01-02 09:30:00', scheduled_until: '2027-01-02 11:30:00', delivery_slot: '09:30-11:30', occasion_type: 'birthday' })
+  await order('neighbour', { business_id: 2, customer_id: id['u_جار'], branch_id: id.bother })
+  await q(`insert into branch_google_places (branch_id, place_id, place_name, unlinked_at) values ($1, 'ChIJ-c8-0123456789abcdef', 'مكان', null), ($2, 'x', 'مكان', $3)`, [id.b1, id.b2, at])
+  await put('settings', { business_id: 1, key: 'custom_occasions', value: JSON.stringify(['يوم "المعلم"', ' ', 'عيد']) })
+  await put('settings', { business_id: 1, key: 'wa_on_out_for_delivery', value: '0' })
+}
 export const world = (actors, work) => c4World([], async () => {
   await seed()
   for (const a of actors) await actor(a)
+  if (actors.includes('c8_branch')) await patch((await actor('c8_branch')).sid, { current_branch: id.b1 })
   await state.createBaseline()
   return work()
 })

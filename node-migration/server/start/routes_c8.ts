@@ -31,6 +31,12 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
 
   'admin.orders.index': [C, 'ordersIndex'],
   'admin.orders.collection': [C, 'ordersCollection'],
+  'admin.orders.send': [C, 'ordersSend'],
+  'admin.orders.contactRecipient': [C, 'ordersContactRecipient'],
+  'admin.orders.reviewRequest': [C, 'ordersReviewRequest'],
+  'admin.orders.reviewInvite': [C, 'ordersReviewInvite'],
+  'admin.orders.statusNotice': [C, 'ordersStatusNotice'],
+  'admin.orders.details.update': [C, 'ordersDetails'],
 }
 registerFromManifest(ROUTES)
 

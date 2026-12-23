@@ -11,6 +11,13 @@ $out = [
     'STATUS' => ['ALL' => OrderStatus::ALL, 'CLOSED' => OrderStatus::CLOSED, 'LEFT_SHOP' => OrderStatus::LEFT_SHOP, 'FULFILLED' => OrderStatus::FULFILLED, 'NEXT' => $private(OrderStatus::class, 'NEXT')],
     'REGISTER' => ['STAGES' => SalesRegister::PREP_STAGES, 'PAID' => SalesRegister::PAID, 'PARTIAL' => SalesRegister::PARTIAL, 'UNPAID' => SalesRegister::UNPAID, 'VOID' => SalesRegister::VOID, 'AWAITING' => SalesRegister::AWAITING_PAYMENT, 'CANCELLED' => $private(SalesRegister::class, 'CANCELLED')],
     'ERRORS' => [422 => (new Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer(false))->render(new Symfony\Component\HttpKernel\Exception\HttpException(422))->getAsString()],
+    'NOTICE' => [
+        'EVENTS' => App\Support\WhatsAppEvent::statusMap(),
+        'LINES' => $private(App\Support\OrderNotice::class, 'LINES'),
+        'KEYS' => array_intersect_key(App\Support\WhatsAppEvent::SETTING_KEYS, $private(App\Support\OrderNotice::class, 'LINES')),
+        'LABELS' => array_intersect_key(App\Support\WhatsAppEvent::LABELS, $private(App\Support\OrderNotice::class, 'LINES')),
+        'DEFAULTS' => App\Support\MarketingSettings::GROUPS['whatsapp'],
+    ],
     'EVERYTHING' => App\Support\ReportingPeriod::EVERYTHING,
     'OCCASIONS' => FlowerOrder::OCCASION_LABELS,
     'PORTAL' => [

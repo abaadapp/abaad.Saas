@@ -16,6 +16,7 @@ const EXT: Record<string, string> = {
   'application/vnd.ms-excel': 'xls',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/zip': 'zip',
   'image/heif': 'heif',
   'image/avif': 'avif',
   'image/tiff': 'tif',
@@ -130,7 +131,8 @@ export function sniffMime(b: Buffer): string | null {
       ? 'image/bmp'
       : null
   }
-  if (at(b, 0, '\0\0\x01\0') && b[9] === 0 && b.readUInt16LE(4) > 0) return 'image/vnd.microsoft.icon'
+  if (at(b, 0, '\0\0\x01\0') && b[9] === 0 && b.readUInt16LE(4) > 0)
+    return 'image/vnd.microsoft.icon'
   if (at(b, 0, '<svg') || (at(b, 0, '<?xml version=') && search(b, 0, 4096, '<svg') >= 0))
     return 'image/svg+xml'
   // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ بلا بايتات تحكّم (والأصفار في آخره تُقصّ) وفي أوّل 1024 موضعًا منه توقيع PDF
@@ -162,5 +164,5 @@ function zip(b: Buffer): string | null {
       p = search(b, p + 56, 6000, 'PK\x03\x04')
     }
   }
-  return null
+  return at(b, 30, 'mimetypeapplication/') ? null : 'application/zip'
 }

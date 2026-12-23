@@ -55,9 +55,9 @@ cases.forEach(([n, b], i) => {
   // وما يسمّيه المحرّك خارج الأنواع المدعومة (tiff، svg…) يُسمّيه finfo كذلك
   const a = KNOWN.includes(ext) ? ext : 'other', c = KNOWN.includes(mine) ? mine : m && m !== mime ? m : 'other'
   by[a] = (by[a] ?? 0) + 1
-  if (a !== c) { bad++; diffs.push(i); const k = `${mime} ≠ ${m}`; by._ ??= {}; (by._[k] ??= []).push(i < names.length ? n : `${n}~ ${b.subarray(0, 24).toString('hex')}`) }
+  if (a !== c) { bad++; diffs.push(i); const k = `${mime} ≠ ${m}`; by._ ??= {}; (by._[k] ??= []).push(i < names.length ? n : `${n}~ ${b.subarray(0, 40).toString('hex')}`) }
 })
-for (const [k, l] of Object.entries(by._ ?? {}).sort((a, b) => b[1].length - a[1].length).slice(0, 15)) console.log(`DIFF ×${l.length} finfo ${k}: ${l.slice(0, 2).join(' | ')}`)
+for (const [k, l] of Object.entries(by._ ?? {}).sort((a, b) => b[1].length - a[1].length).slice(0, 15)) console.log(`DIFF ×${l.length} finfo ${k}: ${l.slice(0, Number(process.env.C1_SHOW ?? 2)).join(' | ')}`)
 delete by._
 console.log(`mime: ${cases.length} ملفًّا (${Object.entries(by).map(([k, v]) => `${k}=${v}`).join(' ')})، ${bad} فرق`)
 const pristine = names.filter((n, i) => { const [, ext] = out[i].split(' '), m = sniffMime(FILES[n]), mine = m && guessExtension(m); return (KNOWN.includes(ext) ? ext : 'other') !== (KNOWN.includes(mine) ? mine : 'other') })

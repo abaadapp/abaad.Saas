@@ -24,7 +24,7 @@ export async function call(v) {
       case 'suspicious': return { out: await Waste.suspiciousRows(c) }
       case 'category': return { out: X.categoryName(c.locale, v.name, v.name_en ?? null) }
       case 'season': { v.season = { ...v.season, cycle_overrides: v.season.cycle_overrides && typeof v.season.cycle_overrides === 'object' ? JSON.stringify(v.season.cycle_overrides) : v.season.cycle_overrides }; const w = Seasons.current(v.season, PHP.startOfDay(c.now)); return { out: { status: Seasons.statusOf(c, v.season), from: PHP.ymd(w.from), to: PHP.ymd(w.to) } } }
-      case 'dashboard': { if (v.money === false) c.user = { ...c.user, role: 'manager', dashboard_money: false }; return { out: await Dashboard.snapshot(c, q, (await Sales.tillOf(c, v.branch ?? null)).branch, v.display ?? null) } }
+      case 'dashboard': { if (v.money === 'owner') c.user = { ...c.user, dashboard_money: false }; if (v.money === false) c.user = { ...c.user, role: 'manager', dashboard_money: false }; return { out: await Dashboard.snapshot(c, q, (await Sales.tillOf(c, v.branch ?? null)).branch, v.display ?? null) } }
       case 'list': return { out: await list(c, v) }
       case 'derive': return { out: Ledger.derive(...v.args) }
       case 'number': return { out: PHP.numberFormat(v.x, v.n) }

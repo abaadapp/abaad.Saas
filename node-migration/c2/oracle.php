@@ -36,6 +36,7 @@ while (($line = fgets($in)) !== false) {
     Carbon::setTestNow($v['now'] ?? null); app()->setLocale($v['locale'] ?? 'ar'); Demo::flushCurrency();
     $email = $v['email'] ?? null; $u = $email ? ($users[$email] ??= User::where('email', $email)->firstOrFail()) : null;
     if ($u && ($v['money'] ?? true) === false) { $u = clone $u; $u->dashboard_money = false; $u->role = 'manager'; }
+    if ($u && ($v['money'] ?? true) === 'owner') { $u = clone $u; $u->dashboard_money = false; }
     $u ? auth()->setUser($u) : auth()->guard()->forgetUser();
     session()->forget(['current_branch', 'display_currency']); if (isset($v['branch'])) { session()->put('current_branch', $v['branch']); } if (isset($v['display'])) { session()->put('display_currency', $v['display']); }
     try {

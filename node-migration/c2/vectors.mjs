@@ -48,7 +48,7 @@ export async function reportVectors(key, scale = 1) {
     if (bid === 1) {
       for (const p of REFUSED) push(p)
       // من يقرأ: صاحبُ النشاط، مديرُ فرع، محاسب، مقيَّدٌ بفرع، بلا مستخدم
-      for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'bound_a@poc.test', null]) for (const f of fs.slice(0, 5)) push({ ...f, range: 'all' }, { email: who })
+      for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'bound_a@poc.test', 'sales_a@poc.test', null]) for (const f of fs.slice(0, 5)) push({ ...f, range: 'all' }, { email: who })
     }
   }
   return out
@@ -69,10 +69,13 @@ export function smallVectors() {
 export async function serviceVectors() {
   const out = []
   for (const key of ['sales', 'costs', 'waste', 'suppliers']) for (const [bid, email] of SHOPS) for (const now of NOWS) for (const query of [...periods(2), ...(bid === 1 ? REFUSED : [])]) out.push({ op: 'period', key, bid, email, locale: out.length % 2 ? 'en' : 'ar', now, query })
+  // حدودُ السنة المقبولة، ومتجرٌ بلا بيانات (لا سنوات)
+  for (const [bid, email] of [[1, 'admin_a@poc.test'], [4, 'admin_d@poc.test']]) for (const query of [{ period: 'year', year: '1970' }, { period: 'year', year: '2999' }, { period: 'year', year: '1969' }, { period: 'custom', from: '1970-01-01', to: '1970-01-02' }, { period: 'custom', from: '2999-12-30', to: '2999-12-31' }, { period: 'custom', from: '1969-12-31', to: '1970-01-02' }, { range: 'all' }]) out.push({ op: 'period', key: 'sales', bid, email, locale: 'ar', query })
   for (const [bid, email] of SHOPS) {
     const F = await filtersOf(bid), accts = await col("select id from accounts where business_id = $1 and type = 'مصروف' order by id", [bid])
     for (const f of F.costs) for (const p of [{ range: 'year' }, { period: 'custom', from: '2024-12-01', to: '2026-12-31' }]) for (const page of [1, 2, 99, 0]) out.push({ op: 'drill', bid, email, locale: out.length % 2 ? 'en' : 'ar', query: { ...p, ...f }, page, account_id: page === 1 ? null : Number(pickOf(accts)) })
     for (const f of F.waste) for (const p of periods(1)) out.push({ op: 'insights', bid, email, locale: out.length % 2 ? 'en' : 'ar', query: { ...p, ...f } })
+    if (bid === 1) for (const locale of ['ar', 'en']) out.push({ op: 'insights', bid, email, locale, query: { period: 'month', month: '2024-05' } }) // هالكٌ = 10% من الاستهلاك بالضبط
     // عتباتُ الرؤى (5 و25% و40%) في أشهر 2024
     if (bid === 1) for (const month of ['2024-07', '2024-08', '2024-09', '2024-10', '2024-11']) for (const locale of ['ar', 'en']) out.push({ op: 'insights', bid, email, locale, query: { period: 'month', month } })
     for (const locale of ['ar', 'en']) out.push({ op: 'suspicious', bid, email, locale })
@@ -86,6 +89,7 @@ export async function salesVectors(scale = 1) {
     const bq = [undefined, undefined, 'own', '', 'x', '0', '999', ...await col('select id from boutiques where business_id = $1 order by id', [bid]), ...await col('select id from boutiques where business_id <> $1 order by id limit 1', [bid]), '99999999999999999999'], ch = [undefined, undefined, 'pos', 'website', 'unknown', 'x']
     const push = (query, x = {}) => out.push({ op: 'sales', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
     for (const p of periods(scale)) { push(p); push({ ...p, channel: pickOf(ch), boutique: pickOf(bq) }, { branch: pickOf([...br, other]) }) }
+    push({ period: 'custom', from: '2024-06-10', to: '2024-06-10' }) // يومٌ كلُّ بيعه بلا ثمن
     for (const boutique of bq) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range, boutique }, { branch: pickOf(br) })
     for (const boutique of bq) for (const [from, to] of [['2025-01-01', '2026-12-31'], ['2026-03-12', '2026-03-12'], ['2026-03-01', '2026-03-31'], ['2025-11-02', '2025-11-08'], ['2026-05-04', '2026-05-06'], ['2026-06-01', '2026-06-30']]) push({ period: 'custom', from, to, boutique })
     for (const now of NOWS.slice(1)) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range, channel: pickOf(ch) }, { now, branch: pickOf(br) })
@@ -138,7 +142,7 @@ export async function dashboardVectors(scale = 1) {
     for (const branch of [null, ...br, other, 999999]) for (const range of ['today', 'month', 'year', 'all']) push({ range }, { branch })
     for (const now of NOWS.slice(1)) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range }, { now, branch: pickOf([null, null, ...br]) })
     for (const p of periods(scale)) push(p, { money: false, branch: pickOf([null, ...br]) })
-    if (bid === 1) { for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test']) for (const range of ['month', 'year']) push({ range }, { email: who }) }
+    if (bid === 1) { for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test']) for (const range of ['month', 'year']) push({ range }, { email: who }); push({}, { money: 'owner' }) }
   }
   return out
 }

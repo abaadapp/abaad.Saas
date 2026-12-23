@@ -191,5 +191,23 @@
   "file": "dashboard.ts",
   "ctx": "",
   "reason": "السطرُ الفارغ والصفرُ كلاهما يُسقطه joined، و`last?.` على الصفر كما على null"
+ },
+ {
+  "op": "gt0",
+  "file": "sales.ts",
+  "ctx": "const id = intOf",
+  "reason": "لا فرعَ معرّفُه 0"
+ },
+ {
+  "op": "minus2",
+  "file": "report_data.ts",
+  "ctx": "tax_payable",
+  "reason": "السندُ المعتمد لا يُقيَّد له دائنٌ في حساب الضريبة إلّا بعكسٍ، والمعكوسُ ملغًى لا يُقرأ هنا"
+ },
+ {
+  "op": "gt0",
+  "file": "report_data.ts",
+  "ctx": "loyalty_points",
+  "reason": "Laravel لا يُصدر فاتورةً بلا مبلغ (جُرِّب: «لا تُصدَر فاتورةٌ بلا مبلغ»)، فما إجماليّه صفرٌ دُفع بالنقاط حتمًا"
  }
 ]

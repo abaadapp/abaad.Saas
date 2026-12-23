@@ -15,7 +15,7 @@ const original = await import(copy)
 /** الفاعلون المزادون: [المفتاح، الدور، أعمدة] في المتجر 1 ما لم يُذكر */
 const PEOPLE = [
   ['c4_hr', 'cashier', { permissions: ['employees', 'dashboard', 'pos'], job_title: 'كاشير' }],
-  ['c4_hrpay', 'cashier', { permissions: ['employees', 'payroll.view', 'pos', 'settings'], permissions_known: '2027-01', job_title: 'كاشير' }],
+  ['c4_hrpay', 'cashier', { permissions: ['employees', 'payroll.view', 'pos', 'settings', 'dashboard'], permissions_known: '2027-01', job_title: 'كاشير' }],
   ['c4_hrold', 'sales', { permissions: ['employees', 'settings', 'finance', 'inventory'], permissions_known: null }],
   ['c4_settings', 'delivery', { permissions: ['settings'], permissions_known: '2027-01' }],
   ['c4_books', 'accountant', { permissions: ['settings', 'finance', 'books.close'], permissions_known: '2027-01' }],
@@ -27,6 +27,7 @@ const PEOPLE = [
   ['c4_sales', 'sales', { job_title: 'موظف مبيعات', permissions_known: '2027-01', branch: 'فرع الثاني — متجر أ (تجريبي)', dashboard_money: false, monthly_target: '100' }],
   ['c4_off', 'cashier', { job_title: 'كاشير', status: 'معطل', permissions_known: '2027-01' }],
   ['c4_nobiz', 'cashier', { business_id: null }],
+  ['c4_portal', 'cashier', { business_id: 5, permissions: ['settings', 'pos'], permissions_known: '2027-01', job_title: 'كاشير' }],
   ['c4_boutique', 'cashier', { permissions: ['settings', 'products', 'boutique.dues'], permissions_known: '2027-01' }],
 ]
 export const id = {}
@@ -53,7 +54,9 @@ async function seed() {
   id.till = await put('pos_devices', { business_id: 1, branch_id: id.b3, name: 'صندوق', status: 'نشط', token_hash: 'x'.repeat(64), created_at: created, updated_at: created })
   const product = (await q('select id from products where business_id = 1 order by id limit 1'))[0]
   if (product) await q('insert into branch_stocks (business_id, branch_id, product_id, quantity) values (1, $1, $2, 3) on conflict do nothing', [id.b2, product.id]).catch(() => {})
-  await q("insert into pos_till_tickets (business_id, user_id, cashier_id, nonce, issued_at, expires_at) values (1, $1, $1, 'c4-1', now(), now() + interval '1 day'), (1, $2, $1, 'c4-2', now(), now() + interval '1 day'), (1, $2, $2, 'c4-3', now(), now() + interval '1 day')", [id.c4_sales, id.c4_off])
+  await q("insert into pos_till_tickets (business_id, user_id, cashier_id, nonce, issued_at, expires_at) values (1, $1, $1, 'c4-1', now(), now() + interval '1 day'), (1, $2, $1, 'c4-2', now(), now() + interval '1 day'), (1, $2, $2, 'c4-3', now(), now() + interval '1 day'), (1, $3, $3, 'c4-4', now(), now() + interval '1 day')", [id.c4_sales, id.c4_off, id.admin_a])
+  // جلستان لموظّفٍ لا يدخل في الاختبار: يُسأل أبقيتا بعد تعطيله
+  await q("insert into sessions (id, user_id, payload, last_activity) values ('c4a', $1, 'e30=', 1), ('c4b', $1, 'e30=', 2)", [id.c4_sales])
   // طلباتٌ باسم الموظّف في أشهرٍ مختلفة، ومعلَّقٌ وملغى لا يُحسبان
   for (const [n, at, total, held, status] of [[1, "now()", '12.345', false, 'مكتمل'], [2, "now() - interval '40 days'", '5.5', false, 'مكتمل'], [3, 'now()', '99', true, 'مكتمل'], [4, 'now()', '77', false, 'ملغي'], [5, "now() - interval '2 years'", '1.005', false, 'مكتمل']])
     await q(`insert into orders (business_id, user_id, number, total, subtotal, status, is_held, ordered_at, created_at, updated_at) values (1, $1, $2, $3, $3, $4, $5, (${at}) at time zone 'Asia/Muscat', now(), now())`, [id.c4_sales, `C4-${n}`, total, (await cancelled()) && status === 'ملغي' ? await cancelled() : status, held])

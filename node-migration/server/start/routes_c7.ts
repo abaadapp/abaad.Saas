@@ -46,6 +46,21 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.cheques.bounce': [C, 'chequesBounce'],
   'admin.finance.uncollected': [C, 'uncollected'],
 
+  // روابطُ الدفع نفسُها (الشاشة والإنشاء والإلغاء) تنتظر PaymentLinks من C6
+  'admin.finance.paymentLinks.invoices': [C, 'customerInvoices'],
+  'admin.finance.paymobSettlements.candidates': [C, 'settlementCandidates'],
+  'admin.finance.paymobSettlements.store': [C, 'settlementStore'],
+  'admin.finance.paymobSettlements.retry': [C, 'settlementRetry'],
+  'admin.finance.paymobSettlements.cancel': [C, 'settlementCancel'],
+  'admin.finance.paymobSettlements.drafts.store': [C, 'settlementOpenDraft'],
+  'admin.finance.paymobSettlements.items.store': [C, 'settlementAdd'],
+  'admin.finance.paymobSettlements.waiting': [C, 'settlementAddWaiting'],
+  'admin.finance.paymobSettlements.items.remove': [C, 'settlementRemove'],
+  'admin.finance.paymobSettlements.dropUnsure': [C, 'settlementDropUnsure'],
+  'admin.finance.paymobSettlements.post': [C, 'settlementPost'],
+  'admin.finance.paymobSettlements.attribute': [C, 'settlementAttribute'],
+  'admin.finance.paymobSettlementItems.remove': [C, 'settlementUnattribute'],
+
   'admin.payroll.index': [C, 'payrollIndex'],
   'admin.payroll.store': [C, 'payrollStore'],
   'admin.payroll.lines.update': [C, 'payrollUpdateLine'],

@@ -1,5 +1,6 @@
 // C7 — متّجهاتُ الدوالّ الصرفة من PHP: آلافُ الحالات ببذرةٍ ثابتة، وحدودُها.   node c7/vectors.mjs [--only <دالّة>]
 import { spawnSync } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import '../slot.mjs'
@@ -64,9 +65,16 @@ const TS = {
   due: (a, th) => A.dueThrough({ ...a, cost: Number(a.cost), salvage_value: Number(a.salvage_value), accumulated: Number(a.accumulated) }, th), monthly: (a) => A.monthlyDepreciation(Number(a.cost), Number(a.salvage_value), a.life_months),
   detect: Lines.detectColumns, amount: Lines.rowAmount, date: Lines.parseDate, print: Lines.fingerprint, csv: (b) => Sheet.readSheet(Buffer.from(b, 'base64')),
 }
-const p = spawnSync('php', [resolve(import.meta.dirname, 'oracle.php')], { input: V.map(([f, a]) => JSON.stringify({ f, a })).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 })
-if (p.status !== 0) { console.log('FAIL oracle: ' + (p.stderr + p.stdout).slice(-600)); process.exit(1) }
-const out = p.stdout.trimEnd().split('\n').map((l) => JSON.parse(l)), sum = {}
+const { C7_RECORD, C7_REPLAY } = process.env // يحفظ أجوبة PHP، أو يعيدها بلا PHP لطفرات TypeScript
+let stdout
+if (C7_REPLAY) stdout = readFileSync(C7_REPLAY, 'utf8')
+else {
+  const p = spawnSync('php', [resolve(import.meta.dirname, 'oracle.php')], { input: V.map(([f, a]) => JSON.stringify({ f, a })).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 })
+  if (p.status !== 0) { console.log('FAIL oracle: ' + (p.stderr + p.stdout).slice(-600)); process.exit(1) }
+  stdout = p.stdout
+}
+if (C7_RECORD) writeFileSync(C7_RECORD, stdout)
+const out = stdout.trimEnd().split('\n').map((l) => JSON.parse(l)), sum = {}
 if (out.length !== V.length) { console.log(`FAIL oracle: ${out.length} جوابًا لـ${V.length} متّجهًا`); process.exit(1) }
 V.forEach(([f, a], i) => {
   const s = (sum[f] ??= { n: 0, bad: 0, named: 0 }); s.n++
@@ -76,6 +84,9 @@ V.forEach(([f, a], i) => {
   if (threw?.constructor?.name === 'NotPorted') { s.named++; return }
   if (out[i].t !== undefined ? threw === undefined : threw !== undefined || !same(want, got)) { if (s.bad++ < 4) console.log(`   ✗ ${f}(${f === 'csv' ? JSON.stringify(Buffer.from(a[0], 'base64').toString()) : JSON.stringify(a).slice(0, 300)})\n      php ${out[i].t ?? JSON.stringify(want)?.slice(0, 400)}\n      ts  ${threw ? String(threw).slice(0, 200) : JSON.stringify(got)?.slice(0, 400)}`) }
 })
-let bad = 0; for (const [f, s] of Object.entries(sum)) { bad += s.bad; console.log(`${s.bad ? 'FAIL' : 'PASS'} ${f}: ${s.n} متّجهًا، ${s.bad} فروق${s.named ? `، ${s.named} مرفوضٌ بالاسم (501)` : ''}`) }
+// المعلَنُ رفضُه وحدَه يُرفض: عددُه ثابتٌ ببذرته
+const NAMED = {}
+let bad = 0; for (const [f, s] of Object.entries(sum)) if (s.named !== (NAMED[f] ?? 0)) s.bad += Math.abs(s.named - (NAMED[f] ?? 0))
+for (const [f, s] of Object.entries(sum)) { bad += s.bad; console.log(`${s.bad ? 'FAIL' : 'PASS'} ${f}: ${s.n} متّجهًا، ${s.bad} فروق${s.named ? `، ${s.named} مرفوضٌ بالاسم (501)` : ''}`) }
 console.log(`${bad ? 'FAIL' : 'ok'} vectors: ${V.length} متّجهًا في ${Object.keys(sum).length} دالّة، ${bad} فروق`)
 process.exit(bad ? 1 : 0)

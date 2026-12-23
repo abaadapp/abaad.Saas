@@ -11,6 +11,7 @@ import * as overview from './overview.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
+import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
 
 export default class FinanceController {
@@ -54,6 +55,20 @@ export default class FinanceController {
   chequesClear = fin(cheques.clear)
   chequesBounce = fin(cheques.bounce)
   uncollected = fin(uncollected.index, 'receivables.uncollected.view')
+
+  settlementCandidates = fin(settlements.candidates)
+  customerInvoices = fin(settlements.invoices)
+  settlementStore = fin(settlements.store, 'paymob.settle')
+  settlementRetry = fin(settlements.retry, 'paymob.settle')
+  settlementCancel = fin(settlements.cancel, 'paymob.settle')
+  settlementOpenDraft = fin(settlements.openDraft, 'paymob.settle')
+  settlementAdd = fin(settlements.addToDraft, 'paymob.settle')
+  settlementAddWaiting = fin(settlements.addWaiting, 'paymob.settle')
+  settlementRemove = fin(settlements.removeFromDraft, 'paymob.settle')
+  settlementDropUnsure = fin(settlements.dropUnsure, 'paymob.settle')
+  settlementPost = fin(settlements.postDraft, 'paymob.settle')
+  settlementAttribute = fin(settlements.attribute, 'paymob.settle')
+  settlementUnattribute = fin(settlements.unattribute, 'paymob.settle')
 
   payrollIndex = fin(payroll.index)
   payrollStore = fin(payroll.store)

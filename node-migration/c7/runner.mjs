@@ -1,0 +1,47 @@
+// C7 — مشغّلُ السيناريوهات: نسخةٌ من أداتَي ط0 (auto/scenario.mjs وstate.mjs) بتعديلاتٍ مسمّاة (مطلوبةٌ من L-FND في PROGRESS §7). إن تبدّل الأصلُ توقّف التشغيل بوضوح.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta.dirname, 'results'); mkdirSync(copy, { recursive: true })
+function patched(name, edits) {
+  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
+  for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
+  writeFileSync(resolve(copy, name), s); return import(resolve(copy, name))
+}
+export const { createBaseline, dropBaseline, dumpState, restoreBaseline } = await patched('state.mjs', [
+  // صفوفُ الفرق تُرتَّب بمعرّفها لا بموضعها في ملفّ الجدول
+  ['if (d.inserted.length ||', "const by = (f) => (a, b) => (f(a) < f(b) ? -1 : 1), num = (r) => (typeof r.id === 'number' ? r.id : keyOf(r)); d.inserted.sort(by(num)); d.deleted.sort(by(num)); d.updated.sort(by((u) => num(u.after)))\n    if (d.inserted.length ||"],
+  // استعلاماتٌ في Laravel بلا ORDER BY ترتيبُها موضعُ الصفّ في الملفّ؛ والاستعادةُ تترك صفوفًا ميتةً يُعاد استعمالُ مكانها متى شاءت القاعدة ⇒ يُرصّ الجدول فيبدأ النظامان من الموضع نفسه
+  ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
+])
+const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
+export const { runScenario } = await patched('scenario.mjs', [
+  // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)
+  ['{ mutate, afterNode, baseDump } = {}', '{ mutate, afterNode, baseDump, record, replay, jarFor } = {}'],
+  ['const jar = await jarOf(def.actor)', 'const jar = jarFor ? jarFor(def.actor) : await jarOf(def.actor)'],
+  ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
+  // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
+  ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
+  ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
+  ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
+  ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
+  // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
+  ['if (a.flash && JSON', 'if (a.flash && !a.parallel && JSON'],
+  ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
+  ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
+])
+export const FILES = ['ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
+/** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
+export function verdict(d, r) {
+  // وضعُ التصحيح في المرجع يضيف إلى ردّ JSON المرفوض أثرَه (LARAVEL-DIFFERENCES، T5A و): ليس في الإنتاج
+  const debug = r.respDiffs.filter((x) => ['$.exception', '$.file', '$.line', '$.trace', '$.previous'].includes(x.path) && x.node === '«absent»')
+  if (debug.length) { r.respDiffs = r.respDiffs.filter((x) => !debug.includes(x)); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
+  if (d.crash) { r.respDiffs = r.respDiffs.filter((x) => x.path !== 'body-html'); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
+  return r.ok && r.nodeStatuses.flat().every((s) => s !== 501 && (s !== 500 || d.crash))
+}
+export const CLOSED = '2026-11-30'
+/** الدفاترُ المقفلة لملفّ closed: صفُّ الإعداد في اللقطة نفسها */
+export async function books(q, through) {
+  await q(`delete from settings where business_id = 1 and key = 'books_closed_through'`)
+  if (through) await q(`insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', $1, now(), now())`, [through])
+}

@@ -2,6 +2,7 @@
 import { registerFromManifest } from '../app/manifest/register.js'
 const Plans = () => import('../app/platform_accounts/controllers/plans.js')
 const Addons = () => import('../app/platform_accounts/controllers/addons.js')
+const Files = () => import('../app/platform_accounts/controllers/files.js')
 
 registerFromManifest({
   'super-admin.plans.store': [Plans, 'storePlan'],
@@ -26,4 +27,20 @@ registerFromManifest({
   'super-admin.businessAddons.renew': [Addons, 'renew'],
   'super-admin.businessAddons.renews': [Addons, 'renews'],
   'super-admin.businessAddons.end': [Addons, 'end'],
+  'super-admin.businesses.agreement.preview': [Files, 'previewAgreement'],
+  'super-admin.businesses.agreement.update': [Files, 'updateAgreement'],
+  'super-admin.businesses.send-documents.state': [Files, 'sendState'],
+  'super-admin.businesses.send-documents': [Files, 'send'],
+  'super-admin.businesses.invoice-link.revoke': [Files, 'revokeLink'],
+  'super-admin.businesses.invoice-link.reissue': [Files, 'reissueLink'],
+  'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
+  'super-admin.businesses.addendum': [Files, 'addendum'],
+  'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.signup-requests.agreement.issue': [Files, 'issueAgreement'],
+  'super-admin.signup-requests.agreement.link': [Files, 'agreementLink'],
+  'super-admin.businesses.attachments.store': [Files, 'attachToBusiness'],
+  'super-admin.platform-attachments.show': [Files, 'attachment'],
+  'super-admin.platform-attachments.destroy': [Files, 'deleteAttachment'],
+  'super-admin.platform-invoice-design.show': [Files, 'design'],
+  'super-admin.platform-invoice-design.save': [Files, 'saveDesign'],
 })

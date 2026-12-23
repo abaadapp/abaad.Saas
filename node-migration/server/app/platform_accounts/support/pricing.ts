@@ -119,7 +119,12 @@ export async function assertPlanFits(x: P, sectorId: any, planId: any, field = '
 }
 
 // ───── PlanLimits / Entitlements ─────
-export const shopOf = (x: P, businessId: any): Promise<Shop | null> => loadShop(businessId === null ? null : Number(businessId), x.plain)
+/** متجرُ C4 ومعه ترتيبُ مفاتيح الاتفاق كما كُتب (to_jsonb يعيد ترتيبها، وهو يُكتب ثانيةً عند الحفظ) */
+export async function shopOf(x: P, businessId: any): Promise<Shop | null> {
+  const s = await loadShop(businessId === null ? null : Number(businessId), x.plain)
+  if (s?.agreement) { const raw = (await x.one('select features, limits, terms from subscription_agreements where id = $1', [s.agreement.id]))!; for (const k of ['features', 'limits', 'terms']) s.agreement[k] = json(raw[k]) }
+  return s
+}
 export const extraBranches = (s: Shop | null): number => (s ? s.addons.filter((a) => a.capability === C.BRANCHES).reduce((n, a) => n + a.quantity, 0) : 0)
 /** PlanLimits::exceededBy — ما يتجاوزه المتجر من سقوف باقةٍ مقصودة */
 export async function exceededBy(x: P, business: Row, plan: Row): Promise<string[]> {

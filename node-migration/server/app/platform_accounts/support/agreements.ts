@@ -1,6 +1,6 @@
 /** C12 — app/Support/Agreements/UnifiedAgreement.php: تركيبُ الاتفاقية والملاحق وإصدارُها وحراسةُ السداد بالتوقيع */
 import { K } from '../constants.js'
-import { attempt, DomainException, filled, invalid, J, JU, json, num, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
+import { attempt, DomainException, filled, invalid, iso, J, JU, json, num, routeUrl, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
 import { paperLanguage, provider } from './design.js'
 import * as Docs from './documents.js'
 import { plain3 } from './money.js'
@@ -237,7 +237,7 @@ export async function addendum(x: P, business: Row, orders: Row[], by: By): Prom
     if (!(await x.lock('businesses', business.id))) throw new Error('No query results')
     const same = (await liveAddenda(x, business.id)).find((d) => sameIds(intIds(d.order_ids), ids))
     if (same && !(await cancelIfSuperseded(x, same))) return same as Issued
-    const fresh = await x.q('select * from addon_orders where id = any($1)', [ids])
+    const fresh = await x.q('select * from addon_orders where id = any($1) order by id', [ids])
     const stop = await addendumBlockers(x, business, fresh)
     if (stop.length) throw invalid(x, { agreement: stop })
     return issueAddendum(x, business, fresh, by)
@@ -391,4 +391,15 @@ async function issuePlanChange(x: P, invoice: Row, business: Row, by: By): Promi
   out.plainToken = token
   await linkInvoice(x, invoice, doc)
   return out
+}
+/** ما تعرضه شاشةُ طلب التسجيل من اتفاقيته — بلا رابط توقيعٍ قديم */
+export async function forRequest(x: P, request: Row): Promise<Record<string, any>> {
+  const doc = await x.one('select * from platform_documents where signup_request_id = $1 and kind = $2 and status <> $3 order by id desc limit 1', [request.id, DOC.KIND_AGREEMENT, DOC.CANCELLED]), current = await currentDocument(x, request.id), need = await required(x)
+  if (!doc) return { exists: false, required: need, source_matches: false, sign_url: null, id: null, number: null, status: 'none', signed_at: null, signer_name: null, signer_role: null, intact: null, pdf_url: null, show_url: null }
+  const signed = doc.status === DOC.SIGNED
+  return {
+    exists: true, required: need, id: doc.id, number: doc.number, status: Docs.stateOf(doc), signed_at: iso(doc.signed_at), signer_name: signed ? (json(doc.client)?.name ?? null) : null, signer_role: signed ? doc.signer_role : null,
+    intact: signed ? Docs.intact(doc) : null, source_matches: current !== null && doc.source_hash !== null && doc.source_hash === str(current.snapshot_hash), sign_url: null,
+    pdf_url: routeUrl('super-admin.documents.pdf', { id: doc.id }), show_url: routeUrl('super-admin.documents.show', { id: doc.id }), expires_at: iso(doc.expires_at),
+  }
 }

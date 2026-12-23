@@ -49,7 +49,7 @@ export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 
       return send(ctx, request, reply, { user, session, sid, locale })
     })
   } catch (e) {
-    if (e instanceof NotFound) { const id = Object.values(ctx.params)[0] ?? ''; return wantsJson ? sendError(ctx, locale, 404, `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
+    if (e instanceof NotFound) { const id = Object.values(ctx.params)[0] ?? ''; return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
     if (e instanceof NotPortedData) return notPorted(ctx, e.message)
     throw e

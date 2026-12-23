@@ -189,3 +189,5 @@ export async function retry<T>(x: P, write: () => Promise<T>, times = 5): Promis
   for (let i = 1; ; i++) try { return await x.tx(write) } catch (e) { if (!isUnique(e) || i === times) throw e }
 }
 export { PhpArray }
+/** Carbon::toIso8601String */
+export const iso = (v: string | null): string | null => (v === null ? null : parse(v).toFormat("yyyy-MM-dd'T'HH:mm:ssZZ"))

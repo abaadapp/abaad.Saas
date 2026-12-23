@@ -7,3 +7,10 @@ s = routes.read_text()
 if 'routes_c12' not in s:
     s += "\nawait import('./routes_c12.js')\n"
 routes.write_text(s)
+# الملفّات المرفوعة يقرؤها محرّك C1 (أقواس PHP وأخطاء الرفع)
+body = root / 'config/bodyparser.ts'
+b = body.read_text()
+for pattern in ['/super-admin/businesses/:id/attachments', '/super-admin/signup-requests/:id/attachments', '/super-admin/businesses', '/super-admin/businesses/:id']:
+    if f"'{pattern}'" not in b:
+        b = b.replace('processManually: [', f"processManually: ['{pattern}', ", 1)
+body.write_text(b)

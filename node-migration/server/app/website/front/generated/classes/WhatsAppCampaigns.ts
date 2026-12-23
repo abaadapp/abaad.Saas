@@ -104,7 +104,7 @@ return null;
 $campaign = (await WhatsAppCampaign.query().create(R.m(["business_id", R.prop($business, "id")], ["template_id", R.prop($template, "id")], ["whatsapp_connection_id", R.prop($connection, "id")], ["name", F.mb_substr(F.trim(R.s(R.at($data, "name"))), 0, 80)], ["message", R.m(["meta_name", R.prop($template, "meta_name")], ["language", R.prop($template, "language")], ["body", R.prop($template, "body")], ["variables", R.arr(R.prop($template, "variables"))], ["button", R.prop($template, "button")])], ["audience", $filter], ["status", (($at != null) ? WhatsAppCampaign.SCHEDULED : WhatsAppCampaign.SENDING)], ["total", $count], ["scheduled_at", $at], ["started_at", (($at == null) ? F.now() : null)], ["created_by", R.prop($user, "id")], ["consent_at", F.now()])));
 L1: for (const [, v1] of R.each(F.array_chunk($people, 500))) {
 $chunk = v1;
-(await WhatsAppCampaignRecipient.query().insert(F.array_map((($p: any): any => R.m(["business_id", R.prop($business, "id")], ["campaign_id", R.prop($campaign, "id")], ["customer_id", R.at($p, "customer_id")], ["phone", R.at($p, "phone")], ["name", R.at($p, "name")], ["status", WhatsAppCampaignRecipient.PENDING], ["created_at", F.now()], ["updated_at", F.now()])), $chunk)));
+(await WhatsAppCampaignRecipient.query().insert(F.array_map((($campaign: any): any => (($p: any): any => R.m(["business_id", R.prop($business, "id")], ["campaign_id", R.prop($campaign, "id")], ["customer_id", R.at($p, "customer_id")], ["phone", R.at($p, "phone")], ["name", R.at($p, "name")], ["status", WhatsAppCampaignRecipient.PENDING], ["created_at", F.now()], ["updated_at", F.now()])))($campaign), $chunk)));
 }
 return $campaign; })));
 if (($campaign == null)) {

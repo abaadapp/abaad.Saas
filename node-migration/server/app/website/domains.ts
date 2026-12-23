@@ -5,7 +5,6 @@ import { domainToASCII } from 'node:url'
 import { lower, mbStrlen, trim } from '../core/validation/php.js'
 import type { Ctx } from '../settings/http.js'
 import type { Queryable } from '../settings/business.js'
-import { laravelBase } from '../t4/env.js'
 import { config, exec, insert, nowText, NOW, row, rows, save, saveGroup, transaction, value, type Row } from './base.js'
 import { K } from './constants.js'
 import { cfg, fallbackUrl, slug as cleanSlug } from './storefront.js'
@@ -26,17 +25,6 @@ export function normalize(raw: string | null | undefined): string | null {
   if (mbStrlen(host) > 253) return null
   return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(host) ? host : null
 }
-/** صاحبُ المضيف: نطاقُه الخاصّ، ثمّ عنوانُه عند أبعاد */
-export async function resolve(raw: string): Promise<number | null> {
-  const host = normalize(raw)
-  if (host === null) return null
-  const id = await value('select business_id from website_domains where normalized_hostname = $1 limit 1', [host])
-  if (id !== null) return id
-  const suffix = `.${lower(cfg.domain())}`
-  if (!host.endsWith(suffix)) return null
-  const label = host.slice(0, -suffix.length)
-  return label === '' || label.includes('.') ? null : value('select id from businesses where lower(site_slug) = $1 limit 1', [label])
-}
 
 // ───── المتاجرُ المثبَّتةُ على نطاقها الفرعيّ (config) ─────
 function moved(): Map<number, string> {
@@ -54,8 +42,6 @@ async function pinHolds(bid: number, label: string): Promise<boolean> {
 export async function pinnedLabel(bid: number): Promise<string | null> { const l = moved().get(bid); return l !== undefined && (await pinHolds(bid, l)) ? l : null }
 export function reservedFor(s: string | null): number | null { const l = cleanSlug(s); return l === null ? null : ([...moved()].find(([, v]) => v === l)?.[0] ?? null) }
 export async function pinnedBusiness(s: string | null): Promise<number | null> { const id = reservedFor(s); return id !== null && (await pinHolds(id, moved().get(id)!)) ? id : null }
-export const movedToSubdomain = async (bid: number) => (await pinnedLabel(bid)) !== null
-export const subdomainServed = async (bid: number) => cfg.subdomains() || (await movedToSubdomain(bid))
 
 export async function canonical(bid: number, s: string | null = null): Promise<string | null> {
   const mine = await custom(bid)
@@ -64,15 +50,6 @@ export async function canonical(bid: number, s: string | null = null): Promise<s
   if (pinned !== null) return `https://${platformHost(pinned)}`
   const v = trim((s ?? (await value('select site_slug from businesses where id = $1', [bid]))) ?? '')
   return v === '' ? null : cfg.subdomains() ? `https://${platformHost(v)}` : fallbackUrl(v)
-}
-function origin(u: string): string | null {
-  const m = /^([a-z][a-z0-9+.-]*):\/\/(?:[^/?#@]*@)?([^/?#:]+)(?::(\d+))?/i.exec(u)
-  return m ? `${m[1].toLowerCase()}://${m[2].toLowerCase()}${m[3] ? `:${m[3]}` : ''}` : null
-}
-export async function oldCartBridge(bid: number) {
-  if (!(await movedToSubdomain(bid))) return null
-  const to = origin((await canonical(bid)) ?? ''), from = origin(laravelBase)
-  return to === null || from === null || to === from || !to.startsWith('https://') ? null : { from, to, url: `${from}/storefront/cart-bridge/${bid}` }
 }
 
 // ───── الربط ─────

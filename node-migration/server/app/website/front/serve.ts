@@ -4,6 +4,7 @@
  */
 import './runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import type { HttpContext } from '@adonisjs/core/http'
+import app from '@adonisjs/core/services/app'
 import { expectsJson, LaravelRequest } from '../../core/validation/http.js'
 import { parseStr, requestAll } from '../../core/validation/normalise.js'
 import { localeFor } from '../../controllers/t4_controller.js'
@@ -13,6 +14,7 @@ import { amendSession } from '../../settings/session.js'
 import { parseStr as normalQuery } from '../../settings/php.js'
 import { db } from '../../t4/env.js'
 import { csrfOk } from '../../t4/session_write.js'
+import { laravelErrorPage } from '../../t12/error_page.js'
 import { K } from '../constants.js'
 import { limitIn, throttle, tooMany } from '../throttle.js'
 import { arr, PArr, s, toJs } from './runtime/core.js'
@@ -151,8 +153,14 @@ export async function refused(ctx: HttpContext, v: Visit | null, e: any, locale:
     r.withErrors(e.errors())
     return answer(ctx, v, r)
   }
-  if (!expectsJson((n) => ctx.request.header(n))) throw e
+  return crashed(ctx, e)
+}
+/** 500 كما يردّها Laravel في الإنتاج. ولا يُترك لمعالج الإطار: صفحتُه من Inertia، ووسيطُ المضيف يسبقها، فيسقط هو ويُخفي العطبَ عن السجلّ ويعرض رسالتَه للزبون */
+export function crashed(ctx: HttpContext, e: unknown): unknown {
+  const json = expectsJson((n) => ctx.request.header(n))
+  if (!json && !app.inProduction) throw e
   ctx.logger.error({ err: e }, 'c9 front')
-  return ctx.response.status(500).header('content-type', 'application/json').send('{"message":"Server Error"}')
+  ctx.response.header('cache-control', 'no-cache, private').header('X-Frame-Options', 'SAMEORIGIN')
+  return json ? ctx.response.status(500).header('content-type', 'application/json').send('{"message":"Server Error"}') : ctx.response.status(500).header('content-type', 'text/html; charset=utf-8').send(laravelErrorPage(500))
 }
 const arrOf = (e: ValidationException) => { const a = new PArr(); a.set('message', e.message); a.set('errors', e.errors()); return a }

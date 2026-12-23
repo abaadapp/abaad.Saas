@@ -18,5 +18,6 @@ step variants node c9/front.mjs --variants
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step images node c9/images.mjs
 step matrix node c9/matrix.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-hand node c9/mutate_hand.mjs; fi
+step build node c9/build.mjs
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-vectors node c9/services.mjs --mutants; for o in 'marketing|reviews|google|seo\.ts|domains|outbound' 'site_|legal|store_seo' 'store_[^s]|catalog|schedule|storefront|base|throttle|controller|html'; do step "mutants-hand-${o:0:5}" node c9/mutate_hand.mjs --tries 3 --only "$o"; done; fi
 exit $fail

@@ -22,13 +22,13 @@ $subs = v2;
 if (!F.is_array((R.at($data, $key) ?? null))) {
 continue L2;
 }
-$data = R.put($data, [$key], R.cp(F.array_map((($row: any): any => { let $sub: any; $row = R.cp($row); L3: for (const [, v3] of R.each($subs)) {
+$data = R.put($data, [$key], R.cp(F.array_map((($subs: any): any => (($row: any): any => { let $sub: any; $row = R.cp($row); L3: for (const [, v3] of R.each($subs)) {
 $sub = v3;
 if ((F.is_array(R.cp($row)) && (R.at($row, $sub) != null))) {
 $row = R.put($row, [$sub], R.cp((Media.url(Media.lighter(R.s(R.at($row, $sub)))) ?? "")));
 }
 }
-return $row; }), R.at($data, $key))));
+return $row; }))($subs), R.at($data, $key))));
 }
 return $data;
   }

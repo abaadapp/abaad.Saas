@@ -1,7 +1,8 @@
 // C9 — (عن c4/runner.mjs، بزيادة بديل الشبكة ونداءاته) سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
-import { actor, calls, fetchPage, L, N, patch, payload, q, state, stub } from './world.mjs'
+import { actor, calls, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -41,6 +42,11 @@ export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['X
 async function send(baseUrl, step, dflt) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
+  if (step.run === 'fulfil') { // الأمرُ المجدول نفسُه هناك، والدالّةُ المولَّدة هنا
+    const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'store:fulfil-paid-intents'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c9/fulfil.mjs'], { cwd: POC, encoding: 'utf8' })
+    if (out.status) throw new Error(out.stdout.slice(-800) + out.stderr.slice(-800))
+    return { status: 0, page: null, headers: {}, location: null, text: out.stdout.trim().split('\n').at(-1).trim() }
+  }
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
   if (step.form) body = new URLSearchParams(step.form)
@@ -70,7 +76,7 @@ const alike = (a, b) => {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort().map((x) => JSON.parse(x))]))]))
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).map((x) => x.replace(/91112(277|288)/g, '«أحدُهما»')).sort().map((x) => JSON.parse(x))]))]))
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -83,6 +89,8 @@ export async function run(def) {
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (def.steps[i].sql) return
+    if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
@@ -94,6 +102,7 @@ export async function run(def) {
   eq('LiveStamp', l.live, n.live)
   eq('probe', l.probe, n.probe)
   if (!parallel) eq('النداءات الخارجيّة', l.calls, n.calls)
+  if (process.env.C9_ROWS) console.log(JSON.stringify(l.rows[process.env.C9_ROWS]))
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')

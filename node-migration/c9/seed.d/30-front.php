@@ -19,3 +19,6 @@ PG6::create(['business_id' => 5, 'provider' => 'paymob', 'public_key' => 'pk_syn
 App\Support\MarketingSettings::save(5, 'website', ['store_legal_name' => 'مؤسسة Ribbon', 'store_legal_email' => 'legal@example.test']);
 foreach (['privacy', 'deletion', 'terms'] as $k) if ($k !== 'terms') SL6::publish(5, SL6::KINDS[$k === 'privacy' ? 0 : 1], "# عنوان\nفقرةٌ عن **{اسم}** <b>\n- بند\n- بند 2\n\n[رابط](https://example.test)", "# Title\nBody **{name}**\n- a\n- b", $owner5->id);
 $id['s2_svc'] = P6::create(['business_id' => 2, 'name' => 'خدمةُ تغليف', 'price' => 4, 'cost' => 1, 'quantity' => 0, 'active' => true, 'published' => true, 'tracks_stock' => false])->id;
+// جداولُ بالشكل الذي يحفظه المتجر: يستعملها سيناريو الدفع
+$w7 = fn ($d) => array_fill(0, 7, $d);
+$id['sched'] = App\Support\Store\DeliverySchedule::validated(json_encode(['delivery' => $w7([['from' => '09:00', 'to' => '12:00', 'id' => 'slot1', 'ar' => 'صباحًا', 'en' => 'Morning'], ['from' => '13:00', 'to' => '18:00', 'id' => 'slot2']]), 'pickup' => $w7([['from' => '12:00', 'to' => '23:00', 'id' => 'slot3', 'ar' => 'مساءً']]), 'lead' => 60]));

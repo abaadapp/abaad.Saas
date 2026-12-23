@@ -60,7 +60,7 @@ return (await StorePaymentIntent.query().create(R.m(["business_id", $bid], ["ref
   }
 
   static async refund($intent: any, $why: any): Promise<any> {
-let $transaction: any, $gateway: any, $claimed: any, $cents: any, $response: any, $e: any, _t1: any, _t2: any, _t3: any; void _t1; void _t2; $why = R.s($why); 
+let $transaction: any, $gateway: any, $claimed: any, $cents: any, $response: any, $e: any, _t1: any; $why = R.s($why); 
 $transaction = F.trim(R.s(R.prop($intent, "provider_transaction_id")));
 if (($transaction === "")) {
 return false;
@@ -92,7 +92,7 @@ if (!R.t(R.call($response, "successful", []))) {
 (await R.call(R.call($intent, "forceFill", [R.m(["refund_status", StorePaymentIntent.REFUND_FAILED], ["refund_error", Str.limit(((R.s($why) + " — ردّت البوّابة: ") + R.s(R.call($response, "body", []))), 500)])]), "save", []));
 return false;
 }
-(await R.call(R.call($intent, "forceFill", [R.m(["refund_status", StorePaymentIntent.REFUND_SENT], ["provider_refund_id", (R.t(_t3 = R.s((R.call($response, "json", ["id"]) ?? ""))) ? _t3 : null)], ["refunded_at", F.now()], ["refund_error", $why])]), "save", []));
+(await R.call(R.call($intent, "forceFill", [R.m(["refund_status", StorePaymentIntent.REFUND_SENT], ["provider_refund_id", (R.t(_t1 = R.s((R.call($response, "json", ["id"]) ?? ""))) ? _t1 : null)], ["refunded_at", F.now()], ["refund_error", $why])]), "save", []));
 return true;
   }
 

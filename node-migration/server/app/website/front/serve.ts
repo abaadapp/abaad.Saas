@@ -26,7 +26,13 @@ import { preloaded } from './vite.js'
 import { classOf, observe } from './runtime/eloquent.js'
 import './generated/models.js'
 
-observe(classOf('App\\Models\\Order'), classOf('App\\Observers\\OrderObserver'))
+let booted = false
+/** ‎AppServiceProvider::boot‎: المراقبون. تُنادى قبل أوّل استعمالٍ خارج HTTP أيضًا */
+export function boot(): void {
+  if (!booted) observe(classOf('App\\Models\\Order'), classOf('App\\Observers\\OrderObserver'))
+  booted = true
+}
+boot()
 const QUIET = new Set(K.LiveStamp.QUIET as string[])
 const LOUD = new Set(K.LiveStamp.GLOBAL_LOUD as string[])
 

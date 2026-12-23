@@ -3,7 +3,7 @@ const J = JSON.stringify, week = (d) => Array.from({ length: 7 }, () => d)
 const set = (k, v) => `delete from settings where business_id = 5 and key = '${k}'; insert into settings (business_id, key, value) values (5, '${k}', '${v}')`
 export default (id) => {
   const T = (type, value = '') => ({ type, value }), cols = [{ slug: 'roses', title_ar: 'ورود', title_en: 'Roses', desc_ar: 'وصفٌ & نصّ', image: '', visible: true, in_row: true, products: [id.s_p1, id.s_p0, id.s_p2] }, { slug: 'gifts', title_ar: 'هدايا "خاصة"', products: [id.s_p2] }, { slug: 'hid', title_ar: 'مخفيّة', visible: false, products: [id.s_p0] }]
-  const blocks = [{ type: 'heading', text_ar: 'عنوان <b>', text_en: 'Head' }, { type: 'text', body_ar: 'فقرة\nسطر', body_en: 'Para' }, { type: 'image', image: 'https://picsum.photos/900', alt_ar: 'صورة' }, { type: 'collection', slug: 'roses' }, { type: 'products', products: [id.s_p0, id.s_p3] }, { type: 'button', label_ar: 'تسوّق', label_en: 'Shop', target: T('page', 'story') }, { type: 'button', label_ar: 'خارج', target: T('url', 'https://example.test/?a=1&b=2') }]
+  const blocks = [{ type: 'heading', text_ar: 'عنوان <b>', text_en: 'Head' }, { type: 'text', body_ar: 'فقرة\nسطر', body_en: 'Para' }, { type: 'image', image: '/storage/website/5/a.jpg', alt_ar: 'صورة' }, { type: 'collection', slug: 'roses' }, { type: 'products', products: [id.s_p0, id.s_p3] }, { type: 'button', label_ar: 'تسوّق', label_en: 'Shop', target: T('page', 'story') }, { type: 'button', label_ar: 'خارج', target: T('url', 'https://example.test/?a=1&b=2') }]
   return [
     { name: 'كما بُذر' },
     { name: 'بوّابةُ دفع', sql: 'update payment_gateways set active = true where business_id = 5' },

@@ -474,9 +474,9 @@ if ((R.t($hasText) && R.t($hasFile))) {
 R.call(R.call($v, "errors", []), "add", ["card", F.__("اختر طريقةً واحدة للكرت: رسالةً تكتبها أو ملفًّا ترفعه.")]);
 }
 if (R.same(WebCheckout.text((R.at($payload, "fulfil") ?? null)), FlowerOrder.DELIVERY)) {
-L11: for (const [k11, v11] of R.each(R.m(["address", F.__("اكتب العنوان بالتفصيل.")], ["area", F.__("اختر المنطقة.")]))) {
-$f = k11;
-$msg = v11;
+L9: for (const [k9, v9] of R.each(R.m(["address", F.__("اكتب العنوان بالتفصيل.")], ["area", F.__("اختر المنطقة.")]))) {
+$f = k9;
+$msg = v9;
 if ((R.t((await CheckoutFields.requires($bid, $f))) && (WebCheckout.text((R.at($payload, $f) ?? "")) === ""))) {
 R.call(R.call($v, "errors", []), "add", [$f, $msg]);
 }
@@ -484,11 +484,11 @@ R.call(R.call($v, "errors", []), "add", [$f, $msg]);
 }
 (await GiftOrders.after($v, $bid, $payload));
 $scheduled = (await DeliverySchedule.on($bid));
-L12: for (const [k12, v12] of R.each(R.m(["area", R.l("areas", F.__("اختر المنطقة."))], ["slot", R.l("slots", F.__("اختر وقت التسليم."))]))) {
-$f = k12;
-$list = R.at(v12, 0); $msg = R.at(v12, 1);
+L10: for (const [k10, v10] of R.each(R.m(["area", R.l("areas", F.__("اختر المنطقة."))], ["slot", R.l("slots", F.__("اختر وقت التسليم."))]))) {
+$f = k10;
+$list = R.at(v10, 0); $msg = R.at(v10, 1);
 if ((($settling != null) || (($f === "slot") && R.t($scheduled)))) {
-continue L12;
+continue L10;
 }
 if ((((!R.same(R.at($settings, $list), R.l()) && R.t((await CheckoutFields.shows($bid, $f)))) && F.filled((R.at($payload, $f) ?? null))) && !F.in_array(F.trim(R.s(R.at($payload, $f))), R.at($settings, $list), true))) {
 R.call(R.call($v, "errors", []), "add", [$f, $msg]);

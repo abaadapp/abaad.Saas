@@ -44,13 +44,14 @@
          // قالبُ Blade المترجَم: ‎$__env->make('x', …)->render()‎
          if ($this->s->view && $e->var instanceof Expr\Variable && $e->var->name === '__env') { return $this->env($m, $e); }
          if ($m === 'render' && $e->var instanceof Expr\MethodCall && $e->var->var instanceof Expr\Variable && $e->var->var->name === '__env') { return $this->await('env.render('.$this->envArgs($e->var).')'); }
-@@ -429,11 +437,27 @@
+@@ -429,11 +437,28 @@
          return "env.$m(".implode(', ', array_map(fn ($a) => $this->e($a->value), $e->args)).')';
      }
  
 +    /** ‎Job::dispatch(…)->onQueue(…)->delay(…)‎: يُدرَج حين تنتهي السلسلة */
 +    private function dispatched(Expr $e): ?string
 +    {
++        for ($b = $e; $b instanceof Expr\MethodCall; $b = $b->var) {} if (! $b instanceof Expr\StaticCall || ! $b->name instanceof Node\Identifier || $b->name->toString() !== 'dispatch') { return null; } // قبل ترجمة الوسائط: ما يُترجَم مرّتين يُرقَّم شرطُه مرّتين
 +        $chain = []; while ($e instanceof Expr\MethodCall && $e->name instanceof Node\Identifier) { array_unshift($chain, '['.self::js($e->name->toString()).', ['.$this->args($e->args).']]'); $e = $e->var; }
 +        if (! $e instanceof Expr\StaticCall || ! $e->class instanceof Node\Name || ! $e->name instanceof Node\Identifier || $e->name->toString() !== 'dispatch') { return null; }
 +        $c = $this->fqcn($e->class); if (! is_subclass_of($c, Illuminate\Contracts\Queue\ShouldQueue::class)) { return null; }
@@ -72,7 +73,7 @@
          $async = false;
          if (strtolower($e->class->toString()) === 'parent') { return "super.$m(".$this->args($e->args, null, $async).')'; }
          $kind = $this->p->useStatic($c, $m, $this->where.':'.$e->getStartLine());
-@@ -521,6 +545,8 @@
+@@ -521,6 +546,8 @@
          $decl = self::decls($s).self::unread($s, $body);
          $this->s = $outer;
          $a = $s->await ? 'async ' : '';
@@ -81,7 +82,7 @@
          $js = $e instanceof Expr\ArrowFunction && $decl === '' && $pre === '' ? "($a($ps)".($s->await ? '' : ': any').' => '.substr($body, 7).')' : "($a($ps)".($s->await ? '' : ': any').' => { '.$decl.$pre.$body.' })';
          if ($e->params && $e->params[0]->byRef) { if (count($e->params) !== 1) { $this->fail('by-ref closure', $e); } $js = 'R.byref('.preg_replace('/ \}\)$/', '; return $'.$e->params[0]->var->name.' })', $js).')'; }
          if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.': any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
-@@ -618,9 +644,9 @@
+@@ -618,9 +645,9 @@
          $src = $this->e($s->expr); $l = $this->enter(false); $id = $this->label;
          $k = $s->keyVar ? $this->write($s->keyVar, "k$id").";\n" : '';
          if ($s->byRef) {
@@ -94,7 +95,7 @@
              array_pop($this->loop); return $r;
          }
          $v = $s->valueVar;
-@@ -639,7 +665,7 @@
+@@ -639,7 +666,7 @@
                  $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
                  $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
                  $o .= ($first ? '' : ' else ').($any ? ($first ? '{' : '{') : 'if ('.implode(' || ', array_map(fn ($n) => 'R.isA(err, '.self::js($n).')', $names)).') {')."\n";
@@ -103,7 +104,7 @@
                  $o .= $this->stmts($c->stmts)."\n}"; $first = false;
              }
              $o .= ($all ? '' : ' else throw err')."\n}";
-@@ -660,9 +686,10 @@
+@@ -660,9 +687,10 @@
                  $n instanceof Stmt\Unset_ => $n->vars[0], default => null,
              };
              if ($target instanceof Expr\ArrayDimFetch) { while ($target instanceof Expr\ArrayDimFetch) { $target = $target->var; } if ($target instanceof Expr\Variable && is_string($target->name)) { $out[$target->name] = true; } }

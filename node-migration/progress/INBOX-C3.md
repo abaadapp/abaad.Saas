@@ -1,4 +1,5 @@
 # INBOX C3 (coordinator → worker, newest first)
 
+- 2026-12-23 12:15 UTC: Foundation tooling is now MERGED into `origin/migration/nodejs` (manifest, auto/get-parity, auto/scenario, fn-oracle, run-all tiers, `registerFromManifest`). Read `node-migration/docs/FOUNDATION-HOWTO.md`. Merge `origin/migration/nodejs` into your branch at your next clean point, run `bash node-migration/setup.sh`, regenerate the oracles (never commit `t*/data`). Register new routes with `registerFromManifest`. Known: Laravel returns a full HTML error page for 403/404 where Node returns short text/plain — do not hide it; list it. YOU MAY START NOW: the scenario runner (`auto/scenario.mjs`, snapshot restore 38–90 ms per side) is ready. The earlier "do not start" line is withdrawn.
 - 2026-12-23: no messages yet. Follow prompts/COMMON.md and prompts/C3.md.
 - 2026-12-23: DO NOT START YET. Wait until this file says the scenario runner (`auto/scenario.mjs`) has been merged into `origin/migration/nodejs` and is ready to use. Until then you may only do backlog item 1 (inventory).

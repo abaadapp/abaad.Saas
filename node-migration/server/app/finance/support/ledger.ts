@@ -1,63 +1,11 @@
-/** C7 — ما لم يُنقل من App\Support\Ledger: العكسُ والأرصدة وميزانُ المراجعة. الترحيلُ نفسه من C3 (console/support/ledger.ts) */
+/** C7 — ما لم يُنقل من App\Support\Ledger: الأرصدةُ وميزانُ المراجعة. الترحيلُ والعكسُ من console/support */
 import { num, type Row } from '../../console/ctx.js'
-import { addDays, now, parse, stamp, type DateTime } from '../../console/clock.js'
-import { ensureSystemAccounts, post, account, type Line, type Source } from '../../console/support/ledger.js'
+import { addDays, parse, type DateTime } from '../../console/clock.js'
+import { ensureSystemAccounts, post, account } from '../../console/support/ledger.js'
 import { round3 } from '../../t3/money.js'
-import { MODELS } from '../constants.js'
 import type { X } from '../core.js'
 
 export const cut = (s: string, n: number) => [...s].slice(0, Math.max(0, n)).join('')
-const len = (s: string) => [...s].length
-
-/** ‎$entry->sourceable‎: المستندُ كما تجده morphTo — المحذوفُ حذفًا ليّنًا لا يُوجد */
-export async function sourceOf(x: X, type: string | null, id: number | null): Promise<Source | null> {
-  if (type === null || id === null) return null
-  const m = MODELS[type]
-  if (!m) throw new Error(`Class "${type}" not found`)
-  const row = await x.one(
-    `select ${m.owned ? '"business_id"' : 'null as business_id'} from "${m.table}" where "id" = $1${m.soft ? ' and "deleted_at" is null' : ''}`,
-    [id]
-  )
-  return row && { type, id: Number(id), business_id: row.business_id === null ? null : Number(row.business_id) }
-}
-
-async function linesOf(x: X, entryId: number): Promise<Row[]> {
-  return x.q(
-    `select l.debit as l_debit, l.credit as l_credit, l.memo as l_memo, a.* from journal_lines l join accounts a on a.id = l.account_id where l.journal_entry_id = $1 order by l.id`,
-    [entryId]
-  )
-}
-async function lockLive(x: X, id: number): Promise<Row | null> {
-  const original = await x.one('select * from journal_entries where id = $1 limit 1 for update', [id])
-  return original && original.reversed_at === null ? original : null
-}
-async function postReversal(x: X, original: Row, lines: Line[], date: DateTime, userId: number | null, reason: string | null): Promise<Row> {
-  const tail = reason !== null && reason !== '' && reason !== '0' ? ' — ' + reason : ''
-  const reversal = await post(x, {
-    bid: Number(original.business_id),
-    description: cut(cut(x.__('عكس: ') + original.description, 255 - len(tail)) + tail, 255),
-    lines,
-    date,
-    source: cut(x.__('عكس ') + original.source, 30),
-    branchId: original.branch_id,
-    userId,
-    from: await sourceOf(x, original.sourceable_type, original.sourceable_id),
-    unwinding: true,
-  })
-  await x.q('update journal_entries set reverses_id = $2, updated_at = $3 where id = $1', [reversal.id, original.id, stamp()])
-  await x.q('update journal_entries set reversed_at = $2, updated_at = $2 where id = $1', [original.id, stamp()])
-  return reversal
-}
-/** Ledger::reverse — قيدٌ يقلب الأطراف، أو null لما عُكس أصلًا */
-export function reverse(x: X, entryId: number, date: DateTime | null, userId: number | null, reason: string | null): Promise<Row | null> {
-  return x.tx(async () => {
-    const original = await lockLive(x, entryId)
-    if (!original) return null
-    const lines = (await linesOf(x, entryId)).map((l) => ({ account: l, debit: num(l.l_credit), credit: num(l.l_debit), memo: l.l_memo }))
-    if (lines.length < 2) return null
-    return postReversal(x, original, lines, date ?? now(), userId, reason)
-  })
-}
 /** Books::liveEntriesFor */
 export const liveEntriesFor = (x: X, type: string, id: number): Promise<Row[]> =>
   x.q(
@@ -125,6 +73,7 @@ export async function trialBalance(x: X, bid: number, through: DateTime | null =
   })
   return { accounts, total_debit: round3(d), total_credit: round3(c), balanced: Math.abs(d - c) < 0.0005 }
 }
+export { reverse } from '../../console/support/ledger_reverse.js'
 export { account, ensureSystemAccounts, parse, post }
 /** أوّلُ رمزٍ حرّ: ‎1210 ثمّ 1210-1‎ */
 export async function freeCode(x: X, bid: number, wanted: string): Promise<string> {

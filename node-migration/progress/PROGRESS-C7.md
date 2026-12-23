@@ -41,11 +41,16 @@
    - `server/start/routes.ts`: أضف `import './routes_c7.js'`.
    - `run-all.sh`: خطوة `c7` ← `bash c7/run.sh`.
 
-9. **Ported services** (`server/app/finance/support/`):
+9. **إعلان (بطلب المنسّق، INBOX ‏20:10):** `Ledger::reverse` صار نسخةً واحدة في **`server/app/console/support/ledger_reverse.ts`** بجوار `post`: ‏`reverse(x: Ctx, entryId, date | null, userId | null, reason | null)`، تعيد قيدَ العكس أو null لما عُكس أو لا سطرَين له، وتعمل داخل معاملة المنادي. ومعها `ledger_sources.ts` (مولَّد من نماذج Laravel) لمستندات القيود كلّها. **C6 وC11 وC14: استوردوها واحذفوا نسخكم.** المسارُ ملفّان جديدان لا يمسّان ملفّات C3؛ إن أراد C3 غيرَه نقلتُه.
+
+   **جوابُ المنسّق:** (أ) نسخُ القاعدة في `policies` أُصلح: تُنهى اتّصالاتُ قاعدة الفتحة قبل النسخ. (ب) «القرارُ الواحد من 1,300» ليس قرارًا مختلفًا: القراراتُ كلُّها متطابقة، والفرقُ المعدود مقارنةُ الملفّ المودَع؛ كان مولَّدًا قبل مسارات Paymob، وعمودا الصلاحيات اليدويّة فيه يُرتَّبان بمن ردّ أوّلًا. ثُبّت الترتيب، وصار الفحصُ يسمّي الخليّة. (ج) الطفراتُ الكاملة تعمل الآن.
+
+10. **Ported services** (`server/app/finance/support/`):
 
    | PHP | TypeScript | الإثبات |
    |---|---|---|
-   | `Ledger::reverse/balance/trialBalance`، `Account::balancesFor/balance`، `Books::liveEntriesFor` | `ledger.ts` | سيناريوهات |
+   | `Ledger::reverse` | `server/app/console/support/ledger_reverse.ts` (مشترك) | سيناريوهات |
+   | `Ledger::balance/trialBalance`، `Account::balancesFor/balance`، `Books::liveEntriesFor` | `ledger.ts` | سيناريوهات |
    | `Bank::total/syncOpening/transactions/statement/isDeposit`، `BankAccount::displayName`، `Demo::bankLines/reconciliationSummary` | `bank.ts` | سيناريوهات وصفحات |
    | `Receivables::*`، `CustomerInvoice::outstanding/paidTotal/daysOverdue/paymentState` | `receivables.ts` | صفحات + متّجهات |
    | `UncollectedList::*`، `Cheques::*`، `CollectionRows::record`، `Settlements::*` | `../uncollected.ts`، `../cheques.ts`، `../overview.ts` | سيناريوهات وصفحات |

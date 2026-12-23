@@ -1,8 +1,9 @@
 // C7 — بذورُ القسم: كلُّ مستندٍ وقيدٍ يكتبه Laravel نفسه عبر مساراته (لا صفَّ دفترٍ مُدرَجًا باليد). آمنُ الإعادة.
 //   node c7/seed.mjs
 import { L, q, db, jarOf, fetchPage } from '../auto/lib.mjs'
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 
-if ((await q(`select 1 from bank_accounts where label = 'بنك مسقط — جارٍ'`)).length) { console.log('ok seed: موجودة'); process.exit(0) }
 async function to(actor, method, path, body, { files, referer = '/admin/finance' } = {}) {
   const jar = await jarOf(actor)
   const headers = { 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']), Referer: L + referer }
@@ -18,7 +19,10 @@ async function to(actor, method, path, body, { files, referer = '/admin/finance'
 }
 const id = async (sql, p = []) => Number(Object.values((await q(sql, p))[0])[0])
 const A = 'admin_a', B = 'admin_b'
-
+if (!(await q(`select 1 from bank_accounts where label = 'بنك مسقط — جارٍ'`)).length) await ledger()
+console.log(execFileSync('php', [resolve(import.meta.dirname, 'seed.php')], { encoding: 'utf8' }).trim())
+if (!(await q(`select 1 from expenses where description = 'إيجار متأخّر'`)).length) await unpaid()
+async function ledger() {
 // موظّفون برواتب (جدول المستخدمين ليس دفترًا)
 await q(`update users set basic_salary = 350.500, allowances = 40.250 where email = 'accountant_a@poc.test'`)
 await q(`update users set basic_salary = 280, allowances = 0 where email = 'sales_a@poc.test'`)
@@ -94,6 +98,9 @@ await rate({ branch_code: 'Injury', rate_percent: '1', wage_basis: 'basic', effe
 // كشفُ بنكٍ مستورد
 const csv = 'التاريخ,البيان,المرجع,المبلغ\n2026-10-06,إيداع المالك,R1,650.500\n2026-11-04,إيجار,R2,-120.000\n2026-11-12,تعويض,R3,33.335\n2026-11-17,تحويل,,400\n2026-12-02,سحب,,-150.005\n2026-12-03,رسوم,F9,-2.500\n'
 await to(A, 'POST', '/admin/bank/import', { bank_account_id: String(await id(`select id from bank_accounts where label = 'بنك مسقط — جارٍ'`)) }, { files: { statement: { name: 'statement.csv', data: csv } }, referer: '/admin/finance/statement' })
-const n = (await q(`select (select count(*) from journal_entries) as entries, (select count(*) from journal_lines) as lines, (select count(*) from payroll_lines) as payroll, (select count(*) from fixed_assets) as assets, (select count(*) from bank_statement_lines) as statement`))[0]
-console.log('ok seed:', JSON.stringify(n))
-await db.end()
+}
+/** مصروفاتٌ مستحقّةٌ لم تُدفع: متأخّرٌ، واليوم، وقريبٌ، وبلا أجل */
+async function unpaid() {
+  for (const [description, amount, due] of [['إيجار متأخّر', '210.500', '2026-12-10'], ['كهرباء اليوم', '18.005', '2026-12-23'], ['ماء', '6', '2026-12-29'], ['بلا أجل', '12', null], ['بعيد', '40', '2027-02-01']])
+    await to(A, 'POST', '/admin/expenses', { type: 'إيجار', description, amount, spent_at: '2026-12-05', status: 'غير مدفوع', due_date: due, method: 'نقدي' }, { referer: '/admin/expenses' })
+}

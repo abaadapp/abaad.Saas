@@ -1012,6 +1012,40 @@ export const MOVEMENTS = {
         "credit": "bank"
     }
 } as const
+export const AUTOMATIC = {
+    "sale": "مبيعات نقطة البيع",
+    "web_sale": "مبيعات الموقع الإلكتروني",
+    "order_balance": "تحصيل متبقّي فاتورة",
+    "customer_collection": "تحصيل فاتورة عميل",
+    "supplier_payment": "سداد سند مورّد",
+    "order_refund": "ردّ فرق فاتورة",
+    "boutique_sheet": "سداد ورقة بوتيك",
+    "boutique_pieces": "سداد قطع بوتيك",
+    "boutique_refund": "استرداد رصيد من بوتيك",
+    "boutique_claim": "تحصيل مطالبة من بوتيك",
+    "boutique_held": "سداد معلّق لبوتيك"
+} as const
+export const UNCOLLECTED = {
+    "STATUSES": {
+        "unpaid": "غير مدفوع",
+        "partial": "مدفوع جزئيًا",
+        "cheque_pending": "شيك تحت التحصيل",
+        "cod_awaiting": "الدفع عند الاستلام — بانتظار التحصيل"
+    },
+    "SOURCES": {
+        "pos_credit": "بيع آجل من نقطة البيع",
+        "website_cod": "طلب الموقع — الدفع عند الاستلام",
+        "website": "طلب من الموقع",
+        "order_balance": "متبقٍّ على فاتورة مدفوعة بعد تعديلها",
+        "order": "طلب مبيعات",
+        "manual_invoice": "فاتورة عميل يدوية",
+        "whatsapp_order": "طلب واتساب",
+        "invoice_from_orders": "فاتورة من طلبات"
+    },
+    "CREDIT_NOTE": "customerCreditNote.create",
+    "INVOICE_CANCEL": "customerInvoice.cancel",
+    "PREPARATION_CANCEL": "preparation.cancel"
+} as const
 export const PAYMENT_CREATE = "customerPayment.create" as const
 export const PAYMENT_CANCEL = "customerPayment.cancel" as const
 export const INVOICE_ISSUE = "customerInvoice.issue" as const

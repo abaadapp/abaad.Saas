@@ -1,12 +1,16 @@
 /** C7 — متحكّمُ الماليّة والرواتب: كلُّ مسارٍ خلف `merchant` ثمّ فعلِه */
 import * as assets from './assets.js'
 import * as banks from './banks.js'
+import * as cheques from './cheques.js'
 import * as chart from './chart.js'
 import { fin } from './core.js'
 import * as journal from './journal.js'
+import * as movements from './movements.js'
 import * as overview from './overview.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
+import * as receivables from './receivables.js'
+import * as uncollected from './uncollected.js'
 
 export default class FinanceController {
   banksIndex = fin(banks.index)
@@ -34,6 +38,18 @@ export default class FinanceController {
   assetsDestroy = fin(assets.destroy)
 
   balanceSheet = fin(overview.balanceSheet)
+  summary = fin(overview.summary)
+  dues = fin(overview.dues)
+
+  movementsIndex = fin(movements.index)
+  movementsStore = fin(movements.store)
+  receivablesIndex = fin(receivables.index)
+  customerStatement = fin(receivables.statement)
+  customerCredit = fin(receivables.credit)
+  chequesIndex = fin(cheques.index)
+  chequesClear = fin(cheques.clear)
+  chequesBounce = fin(cheques.bounce)
+  uncollected = fin(uncollected.index, 'receivables.uncollected.view')
 
   payrollIndex = fin(payroll.index)
   payrollStore = fin(payroll.store)

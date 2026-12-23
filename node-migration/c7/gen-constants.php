@@ -22,6 +22,12 @@ $out = [
     'ACCOUNT_TYPES' => App\Models\Account::TYPES,
     'ASSET_CATEGORIES' => App\Support\AssetCategories::SUGGESTED,
     'MOVEMENTS' => App\Support\Books::MOVEMENTS,
+    'AUTOMATIC' => App\Support\Books::AUTOMATIC,
+    'UNCOLLECTED' => [
+        'STATUSES' => App\Support\UncollectedList::STATUSES, 'SOURCES' => App\Support\UncollectedList::SOURCES,
+        'CREDIT_NOTE' => App\Support\Permissions::CUSTOMER_CREDIT_NOTE, 'INVOICE_CANCEL' => App\Support\Permissions::CUSTOMER_INVOICE_CANCEL,
+        'PREPARATION_CANCEL' => App\Support\Permissions::PREPARATION_CANCEL,
+    ],
     'PAYMENT_CREATE' => App\Support\Permissions::CUSTOMER_PAYMENT_CREATE,
     'PAYMENT_CANCEL' => App\Support\Permissions::CUSTOMER_PAYMENT_CANCEL,
     'INVOICE_ISSUE' => App\Support\Permissions::CUSTOMER_INVOICE_ISSUE,

@@ -55,7 +55,8 @@ for (const loc of ['ar', 'en']) {
     for (let j; (j = jobs.shift());) {
       const [u, a, xhr] = j, jar = await jarOf(a)
       const l = await fetchPage(L, jar, u, { xhr }), n = await fetchPage(N, jar, u, { xhr }); checks++
-      const { diffs } = compareResponses(settle(l, u), settle(n, u), gp)
+      // عطبُ 500 في Laravel نفسه (معرّفٌ غيرُ رقميّ يصل القاعدة — ج٧): تُقارَن الحالةُ لا صفحةُ الخطأ
+      const diffs = l.status === 500 && n.status === 500 ? [] : compareResponses(settle(l, u), settle(n, u), gp).diffs
       if (diffs.length) { bad++; console.log(`FAIL ${a} ${loc} ${xhr ? 'xhr' : 'html'} ${decodeURIComponent(u)} L=${l.status} N=${n.status}${n.notPorted ? ' 501 ' + decodeURIComponent(n.notPorted) : ''} ${JSON.stringify(diffs.slice(0, 3)).slice(0, 500)}`) }
     }
   }))

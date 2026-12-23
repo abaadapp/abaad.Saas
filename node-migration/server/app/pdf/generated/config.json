@@ -1,0 +1,16 @@
+{
+  "app.env": "local",
+  "app.timezone": "Asia/Muscat",
+  "app.url": "http://127.0.0.1:8000",
+  "filesystems.disks.public.url": "http://127.0.0.1:8000/storage",
+  "storefront.custom_domains": false,
+  "storefront.domain": "abaadapp.om",
+  "storefront.saud_purchases_expense_link_businesses": [5],
+  "storefront.subdomain_businesses": {
+    "5": "ribbon"
+  },
+  "storefront.subdomains": false,
+  "storefront.supplier_bill_modes_enabled": true,
+  "storefront.website_sold_out_businesses": [5],
+  "whatsapp.default_country_code": "968"
+}

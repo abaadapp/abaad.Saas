@@ -284,7 +284,9 @@ if (want('P')) {
     const fp = createHmac('sha256', key).update(`${who.id}|${who.remember_token ?? ''}`).digest('hex')
     const sess = []
     for (let i = 0; i < 2; i++) {
+      if (i) await sleep(1100) // sidOf يحدّد الجلسة بأحدث last_activity (بالثانية): دخولان في الثانية نفسها يعيدان الجلسة الأولى فتُحقَن مرّتين وتبقى الثانية بلا انتحال
       const S = await login('admin_a')
+      if (sess.some((x) => x.sid === S.sid)) throw new Error('t5b: two support-case logins resolved to one session id')
       await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${Number(who.id)}, 'impersonator_fp', '${fp}'))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
       sess.push(S)
     }

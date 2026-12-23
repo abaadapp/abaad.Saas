@@ -362,4 +362,5 @@ export default [
   ["support/line_stock.ts", "where business_id = $1 and id = $2 and deleted_at is null ${lock}", "where business_id = $1 and id = $2 ${lock}", "cancel/والصنفُ محذوف"],
   ["support/line_stock.ts", "        note: s.number,\n", "", "cancel/حذفُ s-rich"],
   ["support/line_stock.ts", "type: CORRECTION, correction: true", "type: CORRECTION", "cancel/بلا فرع"],
+  [G, "if (reply.stream && c.http.request.header('x-inertia')) return { back: true }", '', 'export/بطلب,file/الطلب بطلب'],
 ]

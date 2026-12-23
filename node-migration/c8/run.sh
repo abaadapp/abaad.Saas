@@ -15,5 +15,5 @@ step services node c8/services.mjs
 step matrix node c8/matrix.mjs
 step pages node c8/pages.mjs
 step writes node c8/writes.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-pages node c8/mutate_pages.mjs; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-auto node c8/mutate_http.mjs --auto; step mutants-pages node c8/mutate_pages.mjs; fi
 exit $fail

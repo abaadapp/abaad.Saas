@@ -102,8 +102,12 @@ $sell('s-box', 'مكتمل', [[$box, 3]], ['coupon_code' => 'C8CUT']); $far = $m
 $sell('s-rich', 'مؤكّد', [[$mixed, 3, $toy], [$rich, 2, ['variant_id' => $big]], [$rich, 1, ['variant_id' => $middle]], [$box, 1, $toy]]);
 $sell('s-toy', 'مكتمل', [[null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']]]); $sell('s-fixed', 'مؤكّد', [$fixed(2), [$box, 2]]);
 $sell('s-after', 'مكتمل', [[$box, 2]]); $sell('s-back', 'مكتمل', [[$box, 4]]); $sell('s-gone', 'مكتمل', [[$box, 1], [$P['loose'], 1]]);
-$edit = fn (string $k, int $q, array $more) => $call($owner, 'PUT', '/admin/orders/'.$made[$k]->number.'/items/'.$made[$k]->items()->value('id'), ['quantity' => $q, 'reason' => 'زاد واحدة'] + $more, $b1);
+$edit = function (string $k, int $q, array $more) use (&$made, $call, $owner, $b1) { $call($owner, 'PUT', '/admin/orders/'.$made[$k]->number.'/items/'.$made[$k]->items()->value('id'), ['quantity' => $q, 'reason' => 'زاد واحدة'] + $more, $b1); };
 $edit('s-after', 3, ['settle' => 'due']); $call($owner, 'POST', '/admin/orders/'.$made['s-after']->number.'/balance', ['payment_method' => 'نقدي', 'reason' => 'دفع الباقي'], $b1); $edit('s-back', 2, ['settle' => 'refunded', 'payment_method' => 'نقدي']);
+// ما تعرضه اللوحةُ من أحوال الدفع: باقٍ عليه، ومردودٌ بعضُه، وشيكٌ لم يُحصَّل
+foreach (['q-due', 'q-part'] as $k) { $sell($k, 'مؤكّد', [[$box, 3]]); } $edit('q-due', 4, ['settle' => 'due']); $edit('q-part', 1, ['settle' => 'refunded', 'payment_method' => 'نقدي']);
+$sell('q-cheque', 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $held = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made['q-cheque']->id))->firstOrFail();
+$call($owner, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $full->id, 'customer_invoice_id' => $held->id, 'amount' => (float) $held->total, 'method' => 'شيك', 'cheque_number' => '77', 'cheque_due_at' => now()->addDays(20)->toDateString()], $b1);
 foreach (range(1, 14) as $i) { $bill($owner, $full, 10 + $i, $b1); }
 
 // ───── النقاط: من باب تصحيحها، إلى رصيدٍ معلوم ─────

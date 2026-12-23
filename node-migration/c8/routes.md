@@ -1,6 +1,6 @@
 # C8 — جدولُ المسارات (مولَّد: node c8/routes.mjs)
 
-94 مسارًا؛ المسجَّل في Node من هذا الفرع: 43. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
+94 مسارًا؛ المسجَّل في Node من هذا الفرع: 56. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
 
 | المسار | الاسم | الوسائط | المتحكّم | الخدمات | النوع | الحال |
 |---|---|---|---|---|---|---|
@@ -15,11 +15,11 @@
 | GET /admin/customers | admin.customers.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@index | CustomerPhone، CustomersList، Demo، Pagination، Portal، ReportingPeriod، Sort | قراءة | مسجَّل في Node |
 | POST /admin/customers | admin.customers.store | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@store | Activity، Customers | كتابة | مسجَّل في Node |
 | GET /admin/customers/export/pdf | admin.customers.export.pdf | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@exportPdf | Activity، Demo، Pdf | قراءة · PDF | — |
-| GET /admin/customers/export/xlsx | admin.customers.export.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@exportXlsx | Activity | قراءة | — |
-| POST /admin/customers/import | admin.customers.import.upload | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@upload | CustomerFlags، CustomerPhone، ImportSession، Sheet | كتابة | — |
-| POST /admin/customers/import/cancel | admin.customers.import.cancel | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@cancel |  | كتابة | — |
-| POST /admin/customers/import/confirm | admin.customers.import.confirm | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@confirm | Activity، ImportSession | كتابة | — |
-| GET /admin/customers/import/preview | admin.customers.import.preview | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@preview | ImportSession | قراءة | — |
+| GET /admin/customers/export/xlsx | admin.customers.export.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@exportXlsx | Activity | قراءة | مسجَّل في Node |
+| POST /admin/customers/import | admin.customers.import.upload | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@upload | CustomerFlags، CustomerPhone، ImportSession، Sheet | كتابة | مسجَّل في Node |
+| POST /admin/customers/import/cancel | admin.customers.import.cancel | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@cancel |  | كتابة | مسجَّل في Node |
+| POST /admin/customers/import/confirm | admin.customers.import.confirm | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@confirm | Activity، ImportSession | كتابة | مسجَّل في Node |
+| GET /admin/customers/import/preview | admin.customers.import.preview | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@preview | ImportSession | قراءة | مسجَّل في Node |
 | GET /admin/customers/portal/poster | admin.customers.portal.poster | auth → export.tenant → tenant → business → panel → ability → plan | Admin\RibbonPortalController@poster | Demo، InvoiceBranding، Portal، Qr | قراءة | مسجَّل في Node |
 | GET /admin/customers/xlsx | admin.customers.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\ReportExportController@customersXlsx | Activity، CustomersList | قراءة | C2 (منقول) |
 | DELETE /admin/customers/{id} | admin.customers.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@destroy | Activity | كتابة · مال/مخزون | مسجَّل في Node |
@@ -31,7 +31,7 @@
 | POST /admin/customers/{id}/internal | admin.customers.internal | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@internal | Activity، CustomerFlags | كتابة | مسجَّل في Node |
 | POST /admin/customers/{id}/language | admin.customers.language | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@language | Activity، Customers | كتابة | مسجَّل في Node |
 | POST /admin/customers/{id}/note | admin.customers.note | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@saveNote | Activity | كتابة | مسجَّل في Node |
-| POST /admin/customers/{id}/payment-link | admin.customers.paymentLink | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PaymentRequestController@forCustomer | PaymentLinks | كتابة · مال/مخزون | روابط الدفع ⇐ C6 |
+| POST /admin/customers/{id}/payment-link | admin.customers.paymentLink | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PaymentRequestController@forCustomer | PaymentLinks | كتابة · مال/مخزون | C6 (قرار المنسّق) |
 | POST /admin/customers/{id}/points-adjust | admin.customers.points.adjust | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@adjustPoints | Activity، Permissions، PlanFeatures | كتابة · مال/مخزون | مسجَّل في Node |
 | DELETE /admin/customers/{id}/portal | admin.customers.portal.stop | auth → export.tenant → tenant → business → panel → ability → plan → throttle:30,1,ribbon-portal-stop | Admin\RibbonPortalController@stop | Access | كتابة | مسجَّل في Node |
 | POST /admin/customers/{id}/portal | admin.customers.portal.allow | auth → export.tenant → tenant → business → panel → ability → plan → throttle:30,1,ribbon-portal-stop | Admin\RibbonPortalController@allow | Access | كتابة | مسجَّل في Node |
@@ -43,7 +43,7 @@
 | GET /admin/orders/export-pdf | admin.orders.exportPdf | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@ordersReport | Activity، AllSalesList، Demo، OrderStatus، OrdersList، PaidLinksList، TenantExportGuard | قراءة · PDF | — |
 | GET /admin/orders/export-xlsx | admin.orders.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\ReportExportController@ordersXlsx | Activity، AllSalesList، OrdersList، PaidLinksList | قراءة | C2 (منقول) |
 | GET /admin/orders/{id}/gift-card | admin.orders.giftcard | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderAttachmentController@giftCard | PreparationScope | قراءة | مسجَّل في Node |
-| DELETE /admin/orders/{number} | admin.orders.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@destroy | OrderCorrection، OrderTransition | كتابة · مال/مخزون | — |
+| DELETE /admin/orders/{number} | admin.orders.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@destroy | OrderCorrection، OrderTransition | كتابة · مال/مخزون | مسجَّل في Node |
 | GET /admin/orders/{number} | admin.orders.show | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PageController@ordersShow | BoutiqueAccess، CollectOnDelivery، DeliveryPaper، Demo، NotesAndEdits، OrderNotice، ShopIdentity | قراءة · PDF | — |
 | POST /admin/orders/{number}/balance | admin.orders.balance.collect | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@collect | OrderCorrection | كتابة · مال/مخزون | — |
 | POST /admin/orders/{number}/boutique-checks | admin.orders.boutique-checks | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueChecks | BoutiqueReturns، Permissions | كتابة | — |
@@ -66,7 +66,7 @@
 | POST /admin/orders/{number}/review-invite | admin.orders.reviewInvite | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewInvite | Activity، Demo، OrderNotice، ReviewInvite | كتابة | مسجَّل في Node |
 | POST /admin/orders/{number}/review-request | admin.orders.reviewRequest | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewRequest | Activity، BranchGoogle، Demo، OrderNotice، OrderStatus | كتابة | مسجَّل في Node |
 | POST /admin/orders/{number}/send | admin.orders.send | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@send | Activity، Demo، OrderNotice | كتابة | مسجَّل في Node |
-| POST /admin/orders/{number}/status | admin.orders.status | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@status | Activity، OrderStatus، OrderTransition، Permissions، WebsiteConfirmPrint | كتابة · مال/مخزون | — |
+| POST /admin/orders/{number}/status | admin.orders.status | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@status | Activity، OrderStatus، OrderTransition، Permissions، WebsiteConfirmPrint | كتابة · مال/مخزون | مسجَّل في Node |
 | POST /admin/orders/{number}/status-notice | admin.orders.statusNotice | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@statusNotice | Activity، OrderNotice | كتابة | مسجَّل في Node |
 | GET /admin/orders/{number}/tax-invoice | admin.orders.taxInvoice | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@taxInvoice | Activity، Demo، DocumentRenderer، DocumentTemplates، EInvoice، Pdf، PublicDocument، ShopIdentity، TenantExportGuard | قراءة · PDF | — |
 | GET /admin/preparation | admin.preparation.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@index | CollectOnDelivery، CustomerInvoicePreparations، DeliveryPaper، FlowerOrder، OrderPaymentState، Permissions، PrepChecklist | قراءة | مسجَّل في Node |
@@ -83,18 +83,18 @@
 | POST /admin/preparation/{number}/check | admin.preparation.check | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@check | PrepChecklist | كتابة | مسجَّل في Node |
 | GET /admin/preparation/{number}/delivery-note | admin.preparation.deliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@deliveryNote | DeliveryPaper | قراءة | — |
 | GET /admin/preparation/{number}/delivery-note/thermal | admin.preparation.deliveryNoteThermal | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@deliveryNoteThermal | DeliveryPaper | قراءة · PDF | — |
-| POST /admin/preparation/{number}/move | admin.preparation.move | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@move | Activity، OrderStatus، OrderTransition، WebsiteConfirmPrint | كتابة · مال/مخزون | — |
+| POST /admin/preparation/{number}/move | admin.preparation.move | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@move | Activity، OrderStatus، OrderTransition، WebsiteConfirmPrint | كتابة · مال/مخزون | مسجَّل في Node |
 | GET /admin/preparation/{number}/receipt | admin.preparation.receipt | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@receipt |  | قراءة · PDF | — |
 | GET /admin/preparation/{number}/sheet | admin.preparation.sheet | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@sheet | PrepChecklist، PrepSheet | قراءة · PDF | — |
 | GET /admin/preparation/{number}/timeline | admin.preparation.timeline | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@timeline |  | قراءة | مسجَّل في Node |
-| POST /gift-card | store.custom.giftcard | throttle:20,1 | Store\StorefrontController@giftCardByHost |  | كتابة | واجهةُ المتجر ⇐ C9 |
-| POST /gift-card | store.giftcard | throttle:20,1 | Store\StorefrontController@giftCard |  | كتابة | واجهةُ المتجر ⇐ C9 (المتحكّم StorefrontController) |
+| POST /gift-card | store.custom.giftcard | throttle:20,1 | Store\StorefrontController@giftCardByHost |  | كتابة | C9 (قرار المنسّق) |
+| POST /gift-card | store.giftcard | throttle:20,1 | Store\StorefrontController@giftCard |  | كتابة | C9 (قرار المنسّق) |
 | GET /my | my.index | RibbonPortalGate → throttle:120,1,ribbon-portal-page | Store\RibbonPortalController@index | Access، Texts | قراءة | — |
-| GET /my/data | my.data | RibbonPortalGate → throttle:240,1,ribbon-portal-data | Store\RibbonPortalController@data | Account، Search | قراءة | — |
-| GET /my/logo | my.logo | RibbonPortalGate → throttle:120,1,ribbon-portal-logo | Store\RibbonPortalController@logo |  | قراءة | — |
-| POST /my/logout | my.logout | RibbonPortalGate → throttle:20,1,ribbon-portal-logout | Store\RibbonPortalController@logout | Access | كتابة | — |
+| GET /my/data | my.data | RibbonPortalGate → throttle:240,1,ribbon-portal-data | Store\RibbonPortalController@data | Account، Search | قراءة | مسجَّل في Node |
+| GET /my/logo | my.logo | RibbonPortalGate → throttle:120,1,ribbon-portal-logo | Store\RibbonPortalController@logo |  | قراءة | مسجَّل في Node |
+| POST /my/logout | my.logout | RibbonPortalGate → throttle:20,1,ribbon-portal-logout | Store\RibbonPortalController@logout | Access | كتابة | مسجَّل في Node |
 | GET /my/paper/{kind}/{id} | my.paper | RibbonPortalGate → throttle:120,1,ribbon-portal-paper | Store\RibbonPortalController@paper | Paper، Texts | قراءة | — |
 | GET /my/paper/{kind}/{id}/pdf | my.paper.pdf | RibbonPortalGate → throttle:120,1,ribbon-portal-paper | Store\RibbonPortalController@pdf | Paper | قراءة · PDF | — |
 | GET /my/paper/{kind}/{id}/sheet | my.paper.sheet | RibbonPortalGate → throttle:120,1,ribbon-portal-paper | Store\RibbonPortalController@sheet | Paper | قراءة · PDF | — |
-| GET /my/points | my.points | RibbonPortalGate → throttle:120,1,ribbon-portal-points | Store\RibbonPortalController@points |  | قراءة | — |
-| POST /my/session | my.login | RibbonPortalGate → throttle:10,1,ribbon-portal-login | Store\RibbonPortalController@login | Access، InvoiceBranding، Texts | كتابة | — |
+| GET /my/points | my.points | RibbonPortalGate → throttle:120,1,ribbon-portal-points | Store\RibbonPortalController@points |  | قراءة | مسجَّل في Node |
+| POST /my/session | my.login | RibbonPortalGate → throttle:10,1,ribbon-portal-login | Store\RibbonPortalController@login | Access، InvoiceBranding، Texts | كتابة | مسجَّل في Node |

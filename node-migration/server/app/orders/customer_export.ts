@@ -55,6 +55,7 @@ export async function xlsx(c: Ctx, request: LaravelRequest): Promise<Raw> {
   signal(c, q.download_token)
   return {
     raw: body,
+    stream: true,
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     headers: { 'content-disposition': `attachment; filename=customers-import-${today()}.xlsx` },
   }

@@ -21,6 +21,13 @@ const link = async (h, o = {}, inv = {}, pay = {}, alloc = '10.000') => {
 const loy = (name, setup, extra = {}) => ({ name: `${LOY}/${name}`, now: '2026-03-11 10:10:00', run: [[LOY], [LOY]], setup, ...extra })
 const points = (n) => (d) => { const got = (d.point_transactions?.inserted ?? []).reduce((s, r) => s + r.points, 0); return got === n ? null : `expected ${n} points, got ${got}` }
 
+const FEATURES = ['reports_advanced', 'custom_permissions', 'loyalty', 'whatsapp', 'website', 'marketing_tools', 'integrations', 'enterprise_transfers', 'enterprise_replenishment', 'enterprise_branch_analytics', 'enterprise_weekly_report', 'enterprise_alerts', 'pos']
+const plan = async (h, capabilities, biz = {}, code = 'p1') => { const p = await h.ins('plans', { name: 'باقة', capabilities, code }); await h.q('update businesses set plan_id=$1, pricing_policy=$2 where id=1', [p.id, biz.pricing_policy ?? 'legacy']); return p }
+const addon = async (h, key) => (await h.q('select id from subscription_addons where capability=$1 limit 1', [key]))[0] ?? h.ins('subscription_addons', { code: key, name: key, capability: key })
+const include = async (h, p, key, mode = 'included') => h.ins('subscription_addon_plans', { subscription_addon_id: (await addon(h, key)).id, plan_id: p.id, mode })
+const buy = async (h, key, o = {}) => h.ins('business_addons', { business_id: 1, subscription_addon_id: (await addon(h, key)).id, source: 'grant', starts_at: '2026-01-01', quantity: 1, ...o })
+const agree = async (h, features, sources = null, ref = null) => h.ins('subscription_agreements', { business_id: 1, features, terms: sources && { sources }, reference_plan_id: ref === 'older' ? (await h.ins('plans', { name: 'قديمة', capabilities: [], code: 'old' })).id : ref?.id ?? null })
+
 export default [
   acc('nothing', async () => {}, { writes: false }),
   acc('two-shops', async (h) => { await user(h); await user(h, { allowances: 0, basic_salary: '210.125' }); await user(h, { business_id: 2 }) }, { expect: made(3) }),
@@ -43,6 +50,11 @@ export default [
   acc('month-end-by-local-clock', async (h) => { await user(h) }, { now: '2026-04-01 00:30:00' }),
   acc('leap-february', async (h) => { await user(h) }, { now: '2028-02-29 06:20:00' }),
   acc('proration', async (h) => { await policy(h, 'payroll_proration'); await user(h, { hired_on: '2026-03-11' }); await user(h, { left_on: '2026-03-10', status: 'معطل' }); await user(h, { hired_on: '2026-03-31' }); await user(h, { hired_on: '2026-04-01' }); await user(h, { left_on: '2026-02-28' }); await user(h, { hired_on: '2026-03-05', left_on: '2026-03-05', basic_salary: '333.333' }); await user(h, { hired_on: '2020-01-01', left_on: '2026-03-31' }) }, PRO),
+  acc('proration-edges-of-the-month', async (h) => { await policy(h, 'payroll_proration'); await user(h, { left_on: '2026-03-01', status: 'معطل' }); await user(h, { left_on: '2026-03-01' }); await user(h, { hired_on: '2026-03-20', left_on: '2026-03-10' }); await user(h, { hired_on: '2026-03-01', left_on: '2026-03-31' }) }, { ...PRO, expect: made(3) }),
+  acc('proration-every-day-awkward-money', async (h) => { await policy(h, 'payroll_proration'); for (let d = 2; d <= 31; d++) await user(h, { hired_on: `2026-03-${String(d).padStart(2, '0')}`, basic_salary: (100.001 + d * 0.107).toFixed(3), allowances: (50.002 + d * 0.031).toFixed(3) }) }, { ...PRO, run: [[ACC]], expect: made(30) }),
+  acc('left-with-a-zero-paid-row', async (h) => { const b = await user(h, { status: 'معطل' }); await h.ins('expenses', { business_id: 1, type: 'رواتب', amount: '350.000', payroll_key: `1:${b.id}:2026-03`, payroll_user_id: b.id, payroll_period: '2026-03-01', payroll_paid: 0, status: 'غير مدفوع', spent_at: '2026-03-01' }) }, { expect: (d) => (d.expenses.deleted.length === 1 ? null : 'erased') }),
+  acc('unpaid-line-with-a-bank-method', async (h) => { const r = await run(h), u = await user(h); await line(h, r, u, { payment_method: 'تحويل بنكي' }) }),
+  acc('references-do-not-repeat-when-two-run', async (h) => { for (let i = 0; i < 8; i++) await user(h) }, { run: [{ parallel: [[ACC], [ACC], [ACC]] }], maskOut: () => '', race: (d) => [d.expenses.inserted.map((e) => e.reference).sort(), d.expense_types.inserted.length] }),
   acc('proration-policy-killed-or-malformed', async (h) => { await h.setting(1, 'accounting_policy.payroll_proration', '2026-02-30T00:00:00+04:00'); await policy(h, 'payroll_proration', 2); await h.setting(null, 'accounting_policy_kill.payroll_proration', '0'); await user(h, { hired_on: '2026-03-11' }); await user(h, { business_id: 2, hired_on: '2026-03-11' }) }, PRO),
   acc('one-shop-fails-rest-continue', async (h) => { await user(h, { name: 'ن'.repeat(250) }); await user(h, { business_id: 2 }) }),
   acc('two-at-once', async (h) => { for (let i = 0; i < 6; i++) await user(h) }, { run: [{ parallel: [[ACC], [ACC]] }], unordered: true, maskOut: () => '', expect: made(6) }),
@@ -69,6 +81,13 @@ export default [
     const a = await link(h); const r = await h.ins('orders', { business_id: 1, number: 'O9', status: 'مكتمل', points_earned: 50, total: '10.000' }); await h.ins('customer_invoice_orders', { customer_invoice_id: a.i.id, order_id: r.id })
     await h.setting(2, 'loyalty_enabled', '0'); await link(h, { business_id: 2 }); await h.setting(5, 'loyalty_earn_rate', '0'); await link(h, { business_id: 5 })
   }, { expect: points(0) }),
+  loy('order-points-written-only-as-a-movement', async (h) => { const a = await link(h, {}, { total: '20.000' }, {}, '20.000'); for (const [n, type] of [['O1', 'earn'], ['O2', 'redeem']]) { const r = await h.ins('orders', { business_id: 1, number: n, status: 'مكتمل', points_earned: 0, total: '6.000' }); await h.ins('customer_invoice_orders', { customer_invoice_id: a.i.id, order_id: r.id }); await h.ins('point_transactions', { business_id: 1, customer_id: a.c.id, order_id: r.id, type, points: 1, balance_after: 1 }) } }, { expect: points(70) }),
+  // أيُّ تحصيلٍ سابقٍ يُحسب «اكتسب»: رابطٌ حيٌّ على الفاتورة نفسها وحدَه
+  ...Object.entries({ earned: [3, {}, {}], 'not-a-link': [4, { source_key: 'order:1' }, {}], spent: [5, { type: 'redeem' }, {}], cancelled: [4.5, {}, { cancelled_at: '2026-03-01' }], 'on-another-invoice': [4, { other: true }, {}] }).map(([n, [amount, pt, pay]]) => loy('earlier-payment-' + n, async (h) => {
+    await h.setting(1, 'loyalty_earn_rate', '0.3'); const a = await link(h, {}, { total: '40.000' }, {}, '5.000'); const { other, ...o } = pt
+    const one = async (k, sum, tx, more = {}) => { const p = await h.ins('customer_payments', { business_id: 1, customer_id: a.c.id, number: 'P' + k, amount: sum, method: 'x', occurred_at: '2026-01-01', ...more }); await h.ins('customer_payment_allocations', { customer_payment_id: p.id, customer_invoice_id: a.i.id, amount: sum }); await h.ins('point_transactions', { business_id: 1, customer_id: a.c.id, customer_invoice_id: a.i.id, customer_payment_id: p.id, type: 'earn', points: 1, balance_after: 1, source_key: 'link:9' + k, ...tx }) }
+    await one(1, 3, {}); if (n !== 'earned') await one(2, amount, { ...o, ...(other ? { customer_invoice_id: (await h.ins('customer_invoices', { business_id: 1, customer_id: a.c.id })).id } : {}) }, pay)
+  }, { expect: points(2) })),
   loy('meta-keeps-its-shape', async (h) => { const a = await link(h); await h.q(`update customer_payment_links set meta = '{"a":1.50,"b":2.0,"loyalty_error":"قديم","loyalty":"pending","n":null,"l":[1,{"x":[]}]}' where id=$1`, [a.l.id]) }),
   loy('customer-in-trash', async (h) => { const a = await link(h); await h.q(`update customers set deleted_at='2026-03-11' where id=$1`, [a.c.id]) }, { expect: points(50) }),
   loy('customer-of-another-shop-is-remembered', async (h) => { const c = await h.customer(2); await link(h, { customer_id: c.id }); await link(h) }, { expect: points(50) }),
@@ -84,4 +103,18 @@ export default [
   }).map(([n, s]) => loy('feature-' + n, async (h) => { await s(h); await link(h) })),
   loy('over-a-hundred', async (h) => { for (let i = 0; i < 104; i++) await link(h) }, { expect: points(5200) }),
   loy('two-at-once', async (h) => { for (let i = 0; i < 6; i++) await link(h) }, { run: [{ parallel: [[LOY], [LOY]] }], unordered: true, maskOut: () => '', expect: points(300) }),
+
+  // كلُّ قدرةٍ في كلّ حالِ اشتراك (PlanFeatures::map) — نداءٌ مباشر: الأوامرُ تسأل عن اثنتين منها
+  ...Object.entries({
+    'no-plan': async () => {}, 'open-plan': (h) => plan(h, null), 'narrow-plan': (h) => plan(h, ['loyalty', 'enterprise_alerts', 'reports_advanced']), 'addons-policy': (h) => plan(h, ['loyalty', 'whatsapp'], { pricing_policy: 'addons_v1' }),
+    'addons-policy-with-included-and-bought': async (h) => { const p = await plan(h, [], { pricing_policy: 'addons_v1' }), other = await h.ins('plans', { name: 'غيرها', capabilities: [], code: 'zz' }); await include(h, p, 'pos'); await include(h, other, 'website'); await include(h, p, 'marketing_tools', 'eligible'); await buy(h, 'loyalty'); await buy(h, 'whatsapp', { cancelled_at: '2026-01-01' }) },
+    'bought-over-a-narrow-plan': async (h) => { await plan(h, []); await buy(h, 'website'); await buy(h, 'loyalty', { starts_at: '2026-03-12' }); await buy(h, 'whatsapp', { business_id: 2 }) },
+    'agreement-mixed': async (h) => { await plan(h, ['website']); await agree(h, { website: false, loyalty: true, custom_permissions: 'yes', pos: false, enterprise_alerts: true }); await buy(h, 'website') },
+    'agreement-by-an-older-plan': async (h) => { await plan(h, ['loyalty', 'enterprise_alerts'], {}, 'basic'); await agree(h, Object.fromEntries(FEATURES.map((k) => [k, k === 'whatsapp'])), Object.fromEntries(FEATURES.map((k) => [k, 'plan'])), 'older') },
+    'agreement-by-an-older-plan-addons': async (h) => { const p = await plan(h, ['integrations'], { pricing_policy: 'addons_v1' }, 'pro'); await include(h, p, 'loyalty'); await include(h, p, 'pos'); await agree(h, Object.fromEntries(FEATURES.map((k) => [k, false])), Object.fromEntries(FEATURES.map((k) => [k, 'plan'])), 'older') },
+    'agreement-by-an-older-plan-legacy-pos': async (h) => { await plan(h, null, {}, 'pro'); await agree(h, { pos: false, loyalty: false }, { pos: 'plan', loyalty: 'custom' }, 'older') },
+    'agreement-by-the-same-plan': async (h) => { const p = await plan(h, ['loyalty'], {}, 'pro'); await agree(h, { pos: false, loyalty: false }, { pos: 'plan', loyalty: 'plan' }, p) },
+    'agreement-and-no-plan': async (h) => { await agree(h, { pos: true, loyalty: false, whatsapp: false }, { pos: 'plan', loyalty: 'plan' }, 'older') },
+    'agreement-without-features': async (h) => { await plan(h, ['loyalty']); await h.ins('subscription_agreements', { business_id: 1, features: null }) },
+  }).map(([n, setup]) => ({ name: 'features:map/' + n, now: '2026-03-11 10:10:00', writes: false, run: [{ call: ['features', 1] }], setup })),
 ]

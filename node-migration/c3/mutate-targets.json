@@ -40,7 +40,8 @@
   "customer-invoices:reconcile-loyalty"
  ],
  "support/features.ts": [
-  "customer-invoices:reconcile-loyalty"
+  "features:",
+  "customer-invoices:reconcile-loyalty/feature"
  ],
  "support/payroll.ts": [
   "payroll:accrue-expenses",

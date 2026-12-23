@@ -6,6 +6,7 @@ require dirname(__DIR__).'/t4/boot.php';
 try {
     match ($fn) {
         'record-sale' => App\Support\Books::recordSale(App\Models\Order::findOrFail($id)),
+        'features' => print(json_encode(App\Support\PlanFeatures::map(App\Models\Business::find($id)))),
         'sync-month' => print(App\Support\PayrollAccruals::syncMonth($id, now())."\n"),
     };
 } catch (Throwable $e) { echo $e->getMessage(), "\n"; $code = 1; }

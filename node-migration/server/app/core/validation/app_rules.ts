@@ -5,6 +5,7 @@ import { UploadedFile } from './files.js'
 import { pregMatch } from './pcre.js'
 import { fromJs, isArr, isObj, str, toInt, trim, type PhpValue } from './php.js'
 import { RuleObject, type ClosureRule, type Fail } from './rule.js'
+import type { Id } from './rule_set.js'
 import type { Validator } from './validator.js'
 import { __ } from './translator.js'
 
@@ -31,15 +32,15 @@ export class PlatformEmailDomain extends RuleObject {
 }
 
 /** Vat::enabled: الإعداد إن كُتب، وإلّا «مفعّلة» لمتجرٍ أُنشئ قبل أن يصير الغياب مطفأة */
-async function vatEnabled(v: Validator, bid: number): Promise<boolean> {
+async function vatEnabled(v: Validator, bid: Id): Promise<boolean> {
   const s = await one(v, `select value from settings where business_id = $1 and key = 'vat_enabled' limit 1`, [bid])
   if (s && s.value !== null) return String(s.value) === '1'
   return (await one(v, `select 1 from businesses where id = $1 and created_at < '2026-10-25 00:00:00'`, [bid])) !== null
 }
 /** App\Support\Boutiques::refuseNewLink — صنفُ البوتيك لا يُربط بإضافةٍ ولا وصفةٍ إلّا لمتجرٍ فُتح له السجلّ */
-export const refuseNewLink = (businessId: number, kept: number | null = null): ClosureRule => async (_a, raw, fail, v) => {
+export const refuseNewLink = (businessId: Id, kept: Id | null = null): ClosureRule => async (_a, raw, fail, v) => {
   const value = fromJs(raw)
-  if (value === null || value === '' || (kept !== null && toInt(value) === kept)) return
+  if (value === null || value === '' || (kept !== null && String(toInt(value)) === String(kept))) return
   const p = await one(v, `select name, price, (select count(*) from product_variants where product_variants.product_id = products.id and product_variants.deleted_at is null) as variants from products where business_id = $1 and id = $2 and boutique_id is not null and deleted_at is null limit 1`, [businessId, toInt(value)])
   if (!p) return
   const open = await one(v, 'select 1 from businesses where id = $1 and boutiques_enabled = true and boutique_components_enabled = true', [businessId])
@@ -48,14 +49,14 @@ export const refuseNewLink = (businessId: number, kept: number | null = null): C
   else if (Number(p.price) <= 0) fail(__(v.locale, '«:name» بلا سعر — لا يُعرف مستحقُّه.', { name: p.name }))
 }
 /** ProductController::boutiqueRule ⇐ BoutiqueHistory::newLinkRefusal — بوتيكٌ مؤرشَف لا تُربط به أصنافٌ جديدة */
-export const archivedBoutique = (businessId: number, keep: number | null = null): ClosureRule => async (_a, raw, fail, v) => {
+export const archivedBoutique = (businessId: Id, keep: Id | null = null): ClosureRule => async (_a, raw, fail, v) => {
   const value = fromJs(raw)
-  if (value === null || value === '' || toInt(value) === keep) return
+  if (value === null || value === '' || String(toInt(value)) === String(keep)) return
   const b = await one(v, 'select name from boutiques where business_id = $1 and id = $2 and active = false limit 1', [businessId, toInt(value)])
   if (b) fail(__(v.locale, '«:name» موقوف — لا تُربط به أصنافٌ جديدة، وما رُبط به قبلُ يبقى. فعِّله من «تعديل» إن أردت ربطه.', { name: b.name }))
 }
 /** App\Support\Customers::phoneRule — القاعدة كلّها: الشكل، ثمّ ألّا يكون الرقم (مطبَّعًا) لعميلٍ آخر في المتجر ولو محذوفًا */
-export const customerPhone = (businessId: number, exceptId: number | null = null): ClosureRule => async (_a, raw, fail, v) => {
+export const customerPhone = (businessId: Id, exceptId: Id | null = null): ClosureRule => async (_a, raw, fail, v) => {
   const value = fromJs(raw)
   if (value === null || (typeof value === 'string' && trim(value) === '') || (isArr(value) && !value.size)) return
   const s = str(value)

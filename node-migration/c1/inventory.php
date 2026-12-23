@@ -11,6 +11,7 @@
 ini_set('memory_limit', '2G'); // شجرات الصياغة لكلّ app/ معًا
 require __DIR__.'/lib/sites.php';
 
+C1\Sites::$env = (int) (getenv('C1_ENV') ?: 1);
 $sites = C1\Sites::scan();
 $out = ['generated_by' => 'c1/inventory.php', 'laravel_commit' => trim((string) @file_get_contents(base_path('.source-commit'))), 'sites' => []];
 $fail = [];
@@ -45,7 +46,7 @@ arsort($counts);
 $out['rule_counts'] = $counts;
 $out['custom_rule_classes'] = array_values(array_map(fn ($f) => 'App\\Rules\\'.basename($f, '.php'), glob(app_path('Rules/*.php'))));
 $out['validator_extend_uses'] = C1\Sites::$extends;
-file_put_contents(__DIR__.'/rules.json', json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR)."\n");
+file_put_contents(C1\Sites::$env === 1 ? __DIR__.'/rules.json' : __DIR__.'/results/rules-env2.json', json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR)."\n");
 $ok = count(array_filter($out['sites'], fn ($s) => array_filter($s['sets'], fn ($x) => ! isset($x['error']))));
 printf("sites=%d evaluated=%d distinct_rules=%d\n", count($sites), $ok, count($counts));
 foreach ($counts as $k => $v) {

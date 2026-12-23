@@ -20,8 +20,14 @@ final class Sites
 {
     public static array $extends = [];
 
+    /** 1: متجر 1 وصفوفه 990001؛ 2: متجر 2 وصفوفه 990003 — مقارنتُهما تُظهر ما يتبدّل بالمتجر والصفّ (c1/generate.mjs) */
+    public static int $env = 1;
+
     /** «الآن» مجمَّد كي يثبت الناتج: today/after:today تُقرأ منه على الجانبين */
     public const NOW = '2026-12-23 12:00:00';
+
+    /** وقتُ البيئة الثانية: ما يُحسب من اليوم في نصّ القاعدة يظهر اختلافًا */
+    public const LATER = '2028-03-04 12:00:00';
 
     /** نتيجة الحساب الأخير: القواعد الحيّة (كائنات PHP) — يستعملها الأوراكل */
     public static function scan(): array
@@ -194,6 +200,7 @@ final class Sites
     public static function contexts(string $id): array
     {
         static $all;
+        $GLOBALS['c1_env'] = self::$env;
         $all ??= require dirname(__DIR__).'/contexts.php';
 
         return $all[$id] ?? ['default' => []];
@@ -253,11 +260,11 @@ final class Sites
         $printer = new Standard;
         app()->setLocale($loc);
         \Carbon\Carbon::setLocale($loc);
-        \Illuminate\Support\Facades\Date::setTestNow(self::NOW);
+        \Illuminate\Support\Facades\Date::setTestNow(self::$env === 1 ? self::NOW : self::LATER);
         $super = str_contains((string) $site['class'], 'SuperAdmin');
         $super = $super || ($ctx['as'] ?? null) === 'platform';
         $user = $super ? \App\Models\User::where('role', \App\Support\Roles::PLATFORM[0])->orderBy('id')->firstOrFail()
-            : \App\Models\User::where('business_id', 1)->where('role', 'admin')->orderBy('id')->firstOrFail();
+            : \App\Models\User::where('business_id', self::$env)->where('role', 'admin')->orderBy('id')->firstOrFail();
         auth()->setUser($user);
         $request = \Illuminate\Http\Request::create('/x', 'POST', $ctx['input'] ?? []);
         $request->setUserResolver(fn () => $user);
@@ -276,7 +283,7 @@ final class Sites
             $vars[$name] = match (true) {
                 str_ends_with($t, 'Request') => $request,
                 in_array($name, ['bid', 'businessId'], true) => $user->business_id ?? 1,
-                $t === 'int', $t === '', str_contains($t, '|') => 990001, // معرّف الصفّ المزروع (c1/seed.php)
+                $t === 'int', $t === '', str_contains($t, '|') => self::$env === 1 ? 990001 : 990003, // معرّف الصفّ المزروع (c1/seed.php)
                 $t === 'string' => '',
                 $t === 'array' => [],
                 $t === 'bool' => false,

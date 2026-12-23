@@ -58,6 +58,6 @@ export class UploadedFile {
     }
     return null
   }
-  phpString() { return this.src.path ?? '' }
+  phpString() { return this.src.path ?? (this.src.bytes ? '/tmp/phpC1file' : '') }
   toCodec() { return { $file: { name: this.name } } }
 }

@@ -260,7 +260,9 @@ export function tzOffset(id: string, sse: number): number {
   if (id === 'UTC') return 0
   // مسقط: تبديلٌ واحد (1920). وICU تصلها بدبيّ فيختلف توقيتُ ما قبله 13 دقيقة عن قاعدة PHP
   if (/^asia\/muscat$/i.test(id)) return sse < -1577937264 ? 14064 : 14400
-  const t = Math.min(Math.max(sse, -5364662400), 253402300799)
+  // ما بعد سنة 9999: دورةُ التقويم 400 سنة، فقواعد التوقيت الصيفيّ نفسها بعد طرحها
+  const t = sse > 253402300799 ? 240779520000 + ((sse - 240779520000) % 12622780800) : Math.max(sse, -5364662400)
+  if (!Number.isFinite(t)) return 0
   const p: Record<string, string> = {}
   for (const x of tzFmt(id)!.formatToParts(t * 1000)) p[x.type] = x.value
   const local = Date.UTC(p.era === 'BC' ? 1 - Number(p.year) : Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) / 1000

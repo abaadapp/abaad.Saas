@@ -2,6 +2,7 @@
  * C1 — ما يمرّ به المدخل في Laravel قبل المتحكّم، بترتيبه: تفسير PHP للأقواس، ثمّ TrimStrings، ثمّ ConvertEmptyStringsToNull (وسيطان عامّان)،
  * ثمّ NormalizeNumbers (وسيط web لأبعاد: أرقامٌ عربيّة ⇒ لاتينيّة في كلّ حقل، وفواصل الآلاف في حقول المال وحدها).
  */
+import { dataSet } from './arr.js'
 import { PhpArray, fromBytes, isArr, trim, validUtf8, type PhpValue } from './php.js'
 
 /* ───── تفسير PHP لأسماء الحقول (php_register_variable_ex) ───── */
@@ -133,13 +134,21 @@ export function replaceRecursive(a: PhpArray, b: PhpArray): PhpArray {
   for (const [k, v] of b.entries()) { const cur = out.get(k); out.set(k, isArr(v) && isArr(cur) ? replaceRecursive(cur, v) : v) }
   return out
 }
-export type RawInput = { method: string; query?: PhpArray; body?: PhpArray; files?: PhpArray }
+export type RawInput = { method: string; json?: boolean; query?: PhpArray; body?: PhpArray; files?: PhpArray }
+/** Request::filterFiles: ما لم يُرفع فيه شيء يُحذف مفتاحُه، والباقي بمفاتيحه */
+function filterFiles(files: PhpArray): PhpArray {
+  const out = new PhpArray()
+  for (const [k, v] of files.entries()) { const f = isArr(v) ? filterFiles(v) : v; if (f !== null && !(isArr(f) && f.size === 0)) out.set(k, f) }
+  return out
+}
 /**
  * ‎$request->all()‎ كما يراه المتحكّم: جسمُ الطلب (أو الاستعلام في GET/HEAD) منظَّفًا، ومعه مفاتيح الاستعلام التي لم ترد فيه، وفوقهما الملفّات، ثمّ الأرقام.
+ * والوسيط يعيد الناتج بـ‎`$request->merge()`‎ التي تكتب بـdata_set: مفتاحُ JSON فيه نقطة («a.b») يبقى كما هو ويُكتب معه ‎a: {b: …}‎.
  */
-export function requestAll({ method, query = new PhpArray(), body = new PhpArray(), files = new PhpArray() }: RawInput): PhpArray {
-  const q = cleanBag(query)
-  const all = /^(GET|HEAD)$/i.test(method) && body.size === 0 ? q.clone() : cleanBag(body)
-  for (const [k, v] of q.entries()) if (!all.has(k)) all.set(k, v)
-  return normalizeNumbers(replaceRecursive(all, files))
+export function requestAll({ method, json = false, query = new PhpArray(), body = new PhpArray(), files = new PhpArray() }: RawInput): PhpArray {
+  const q = cleanBag(query), uploads = filterFiles(files)
+  let source: PhpValue = !json && /^(GET|HEAD)$/i.test(method) ? q.clone() : cleanBag(body)
+  const all = (): PhpArray => { const o = (source as PhpArray).clone(); for (const [k, v] of q.entries()) if (!o.has(k)) o.set(k, v); return replaceRecursive(o, uploads) }
+  for (const [k, v] of normalizeNumbers(all()).entries()) source = dataSet(source, String(k).split('.'), v)
+  return all()
 }

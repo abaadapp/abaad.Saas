@@ -24,12 +24,25 @@ $user = App\Models\User::find(3);
 $user->password = Illuminate\Support\Facades\Hash::driver('bcrypt')->make('c1-Current-9', ['rounds' => 4]);
 auth()->setUser($user);
 
+// أسطرُ لغةٍ لا يحملها ملفّ النظام كي تُختبر أسبقيّتها: validation.custom وvalidation.values (نظيرها في parity.mjs)
+if (str_starts_with($first, '{"r"')) {
+    foreach (['ar', 'en'] as $l) {
+        app('translator')->get('validation.required', [], $l);
+        app('translator')->addLines(['validation.custom' => ['cust' => ['required' => 'C req :attribute', 'max' => ['numeric' => 'C num :max', 'string' => 'C str']], 'cw.*.x' => ['required' => 'C wild :attribute']], 'validation.values' => ['st' => ['a' => 'قيمة أ']]], $l);
+    }
+}
+/** قواعد كائنيّة في مجموعةٍ مكتوبة: ‎@closure:رسالة‎ و‎@safelink‎ و‎@password:n‎ */
+$rule = fn ($r) => ! is_string($r) || ! str_starts_with($r, '@') ? $r : match (true) {
+    str_starts_with($r, '@closure:') => function ($a, $v, $fail) use ($r) { foreach (explode('+', substr($r, 9)) as $m) { $fail($m); } },
+    $r === '@safelink' => new App\Rules\SafeLink,
+    default => Illuminate\Validation\Rules\Password::min((int) substr($r, 10))->letters()->numbers()->mixedCase()->symbols()->max(12),
+};
 $in = fopen($argv[1], 'r');
 $out = fopen($argv[2], 'w');
 while (($line = fgets($in)) !== false) {
     $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
     app()->setLocale($v['l']);
-    [$rules, $messages, $attributes] = isset($v['s']) ? $live[$v['s']][$v['c']][$v['l']] : [array_combine(array_map('strval', array_column($v['r'], 0)), array_column($v['r'], 1)), Codec::dec($v['m']), Codec::dec($v['a'])];
+    [$rules, $messages, $attributes] = isset($v['s']) ? $live[$v['s']][$v['c']][$v['l']] : [array_combine(array_map('strval', array_column($v['r'], 0)), array_map(fn ($x) => is_array($x) ? array_map($rule, $x) : $x, array_column($v['r'], 1))), Codec::dec($v['m']), Codec::dec($v['a'])];
     $data = Codec::dec($v['d'], $file);
     try {
         $x = validator($data, $rules, $messages, $attributes);

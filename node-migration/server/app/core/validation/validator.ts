@@ -190,7 +190,7 @@ export class Validator {
   }
   async fails() { return !(await this.passes()) }
   /** يردّ البيانات المصادَق عليها أو يُطلق ValidationException */
-  async validate(): Promise<Record<string, any>> { return toJs(await this.validatePhp()) }
+  async validate(): Promise<Record<string, any>> { const v = await this.validatePhp(); return v.size ? toJs(v) : {} }
   async validatePhp(): Promise<PhpArray> {
     if (await this.fails()) throw new ValidationException(this.messages!, this.locale)
     return this.validated()
@@ -200,7 +200,7 @@ export class Validator {
     const keys = [...this.rules.keys()]
     for (const [key, rules] of this.rules) {
       const value = Arr.dataGet(this.data, key.split('.'), MISSING)
-      if (value !== null && (rules.includes('array') || rules.includes('list')) && keys.some((k) => k.length > key.length + 1 && k.startsWith(`${key}.`))) continue
+      if (value !== null && (rules.includes('array') || rules.includes('list')) && keys.some((k) => k.startsWith(`${key}.`))) continue
       if (value !== MISSING) Arr.set(out, key, isArr(value) ? value.clone() : value)
     }
     return this.restoreData(out)

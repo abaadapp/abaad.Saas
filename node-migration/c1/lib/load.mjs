@@ -8,6 +8,10 @@ const CLOSURES = {
   'App\\Http\\Controllers\\Admin\\ProductController::boutiqueRule': (v) => A.archivedBoutique(1, v.keep),
 }
 export function toRule(node, attr) {
+  if (typeof node === 'string' && node.startsWith('@')) {
+    if (node.startsWith('@closure:')) return (a, v, fail) => { for (const m of node.slice(9).split('+')) fail(m) }
+    return node === '@safelink' ? new A.SafeLink() : Password.min(Number(node.slice(10))).letters().numbers().mixedCase().symbols().max(12)
+  }
   if (node === null || typeof node === 'string') return node
   if (Array.isArray(node)) return node.map((n) => toRule(n, attr))
   if (node.db) return DbRule.raw(node.db, node.using)

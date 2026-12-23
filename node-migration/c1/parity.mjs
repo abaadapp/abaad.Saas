@@ -61,6 +61,7 @@ if (cached) {
   php = outs.flat()
   console.log(`oracle: ${rows.length} vectors in ${((Date.now() - t0) / 1000).toFixed(1)}s`)
 }
+if (handmade) { const { LINES } = await V('lang_data.ts'); for (const l of ['ar', 'en']) Object.assign(LINES[l], { custom: { cust: { required: 'C req :attribute', max: { numeric: 'C num :max', string: 'C str' } }, 'cw.*.x': { required: 'C wild :attribute' } }, values: { st: { a: 'قيمة أ' } } }) }
 const env = readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8'), E = (k) => new RegExp(`^${k}=(.*)$`, 'm').exec(env)[1].trim().replace(/^"|"$/g, '')
 const db = new pg.Pool({ host: E('DB_HOST'), port: Number(E('DB_PORT')), database: E('DB_DATABASE'), user: E('DB_USERNAME'), password: E('DB_PASSWORD'), max: 8 })
 const file = (f) => new UploadedFile({ path: f.error ? '' : resolve(DIR, f.path), name: f.name, error: f.error })
@@ -69,9 +70,15 @@ const pairs = (p) => new Map((p instanceof PhpArray ? [...p.entries()].map(([k, 
 const plain = (s) => s.replace(/__(dot|asterisk)__\w+/g, '__$1__')
 const canon = (v) => typeof v === 'string' ? plain(v) : (v && typeof v === 'object' ? (Array.isArray(v) ? v.map(canon) : v.$f !== undefined ? { $f: String(Number(v.$f)) } : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, canon(x)]))) : v)
 const loaded = new Map()
-async function ts({ set, l, d }) {
+const GEN = process.argv.includes('--generated') ? (await V('generated/index.ts')).SITES : null
+const pairsOf = (m) => m && { ar: Object.entries(m.ar), en: Object.entries(m.en) }
+async function ts({ set, l, d, s }) {
   let rules = loaded.get(set)
-  if (!rules) loaded.set(set, (rules = toRules(set.rules)))
+  if (!rules) {
+    // ‎--generated‎: من الإعلانات المولَّدة لا من الجرد
+    if (GEN && s) { const [load, name] = GEN[s], g = (await load())[name]({ context: set.context, bid: 1, id: 990001, userId: 3, today: '2026-12-23' }); set.messages = pairsOf(g.messages); set.attributes = pairsOf(g.attributes); rules = g.rules } else rules = toRules(set.rules)
+    loaded.set(set, rules)
+  }
   const v = new Validator(dec(d, file), rules, pairs(set.messages?.[l]), pairs(set.attributes?.[l]), { locale: l, db, now: NOW, currentPassword: (p) => p === 'c1-Current-9' })
   try { return { ok: enc(await v.validatePhp()) } } catch (e) {
     if (e instanceof ValidationException) return { e: Object.entries(e.errors).map(([k, m]) => [enc(k), m.map(enc)]), m: enc(e.message) }

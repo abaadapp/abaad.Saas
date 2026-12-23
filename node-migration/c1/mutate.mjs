@@ -9,10 +9,10 @@ import { POC, V } from './lib/codec.mjs'
 const tsc = createRequire(resolve(POC, 'server/package.json'))('typescript')
 const { RULES, REPLACERS } = await V('validator.ts')
 const SRC = resolve(POC, 'server/app/core/validation'), OUT = resolve(POC, 'c1/results/mutants')
-const FILES = { 'validator.ts': 'sets parity', 'arr.ts': 'sets parity', 'database.ts': 'sets parity', 'app_rules.ts': 'parity sets', 'password.ts': 'parity', 'rule.ts': 'howto', 'custom_rules.ts': 'prims parity', 'normalise.ts': 'prims http', 'strings.ts': 'prims', 'pcre.ts': 'prims', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'sets parity http', 'files.ts': 'sets parity', 'http.ts': 'http', 'mime.ts': 'mime' }
+const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api', 'multipart.ts': 'http', 'custom_rules.ts': 'prims parity', 'normalise.ts': 'prims http', 'strings.ts': 'prims', 'pcre.ts': 'prims', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api sets parity http', 'http.ts': 'http', 'mime.ts': 'mime' }
 const want = process.argv.slice(2), on = (k) => !want.length || want.includes(k)
 const RUN = {
-  sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http_unit.mjs'], howto: ['c1/rule_unit.mjs'],
+  sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'],
 }
 const known = existsSync(resolve(POC, 'c1/equivalent-mutants.json')) ? JSON.parse(readFileSync(resolve(POC, 'c1/equivalent-mutants.json'), 'utf8')) : {}
 const list = []

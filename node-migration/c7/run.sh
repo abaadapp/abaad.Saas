@@ -10,6 +10,7 @@ step() { local n=$1; shift; if "$@" > "c7/results/$n.log" 2>&1; then tail -1 "c7
 step constants php c7/gen-constants.php --check
 step routes node c7/routes.mjs --check
 step seed node c7/seed.mjs
+[ $fail = 0 ] || { echo "FAIL c7: البذورُ أو الثوابتُ لم تكتمل، فلا معنى لما بعدها"; exit 1; }
 step vectors node c7/vectors.mjs
 step matrix node c7/matrix.mjs --check
 step pages node c7/pages.mjs

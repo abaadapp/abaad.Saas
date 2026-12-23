@@ -39,6 +39,19 @@
 | POST /admin/finance/cheques/{id}/clear | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
 | POST /admin/finance/cheques/{id}/bounce | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/uncollected | 302 / | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 403 | 403 | 200 |
+| GET /admin/finance/payment-links/invoices | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 403 | 200 | 200 |
+| GET /admin/finance/paymob-settlements/candidates | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 403 | 200 | 200 |
+| POST /admin/finance/paymob-settlements | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/retry | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/cancel | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/drafts | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/items | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/waiting | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/items/remove | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/drop-unsure | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/post | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlements/{id}/attribute | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/paymob-settlement-items/{id}/remove | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/payroll | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 403 |
 | POST /admin/payroll | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 302 | 403 | 403 |
 | PUT /admin/payroll/lines/{id} | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 303 /subscription-expired | 303 / | 404 | 303 | 403 | 404 | 403 | 403 |

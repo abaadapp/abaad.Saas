@@ -274,14 +274,18 @@ if (want('P')) {
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
   // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
-  // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers): Laravel بعد #470 يُنهي أيّ جلسة دعمٍ بلا impersonator_fp
-  // فلا يجوز أن تُفسد جلسة A المشتركة. معروف: ينتظر نقل حارس #470 من T12 (الحالة تُقاس على AdonisJS وحده بسلوكه الحاليّ: 501 بلا كتابة)
+  // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers). منذ #470 يُنهي Laravel أيّ جلسة دعمٍ بلا بصمةٍ صحيحة
+  // (impersonator_fp = HMAC-SHA256(app.key، "<id>|<remember_token>") — UserSessions::supportFingerprint) فتُحقَن بصمةٌ صحيحة؛ التوقّع يبقى ما يفعله Laravel
   {
-    const who = Number((await q('select id from users order by id limit 1'))[0].id)
+    const { createHmac } = await import('node:crypto')
+    const { readFileSync } = await import('node:fs')
+    const key = readFileSync(new URL('../laravel-ref/.env', import.meta.url), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim()
+    const who = (await q('select id, remember_token from users order by id limit 1'))[0]
+    const fp = createHmac('sha256', key).update(`${who.id}|${who.remember_token ?? ''}`).digest('hex')
     const sess = []
     for (let i = 0; i < 2; i++) {
       const S = await login('admin_a')
-      await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${who}))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
+      await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${Number(who.id)}, 'impersonator_fp', '${fp}'))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
       sess.push(S)
     }
     let n = 0

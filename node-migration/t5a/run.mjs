@@ -120,10 +120,12 @@ if (on('R')) {
   await triple('R-isolation', 'admin_f', await jarOf('admin_f'), ID.normal, { may501: true })
   // معرّفات ليست أعدادًا عشريّة: Laravel يشاركها مع مسارات أخرى أو يطرح خطأ PG (1.9 و1e0 تُقرأ 1 ثمّ يفشل find) — AdonisJS يردّ 501 ولا يخمّن
   for (const id of ['abc', '1.9', '1e0', ' ' + ID.normal, '-1', 'seasons', 'xlsx']) for (const k of ['show', 'edit']) {
+    // 'seasons' و'xlsx' مساران آخران في Laravel (products/seasons وproducts/xlsx) لم يُسجَّلا في Node بعد: غير المسجَّل يبقى عند Laravel خلف nginx فيردّ 404 هنا — لا ادّعاء نجاحٍ كاذب (تُنقل مع أقسامها: المواسم/التصدير)
+    const other = ['seasons', 'xlsx'].includes(id)
     const jar = await jarOf('admin_a'); const l = await get(L, jar, RT[k](encodeURIComponent(id))), n = await get(N, jar, RT[k](encodeURIComponent(id)))
-    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} ⇒ Laravel ${l.status} | AdonisJS ${n.status}`, n.status === 501 && !!n.notPorted && n.status !== l.status || (n.status === l.status), { l: l.status, n: n.status })
+    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} ⇒ Laravel ${l.status} | AdonisJS ${n.status}`, n.status === 501 && !!n.notPorted && n.status !== l.status || (n.status === l.status) || (other && n.status === 404), { l: l.status, n: n.status })
     // كان التوقّع 501 «غير منقول»؛ صار قيد المعرّف العدديّ على المسار (كما Laravel) يردّ 404 مطابقًا — فالمقبول إمّا مطابقة Laravel أو 501 موثَّق
-    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} AdonisJS answers as Laravel (404 by the numeric-id constraint) or a documented 501`, (n.status === 501 && !!n.notPorted) || n.status === l.status, { n: n.status, l: l.status })
+    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} AdonisJS answers as Laravel (404 by the numeric-id constraint) or a documented 501`, (n.status === 501 && !!n.notPorted) || n.status === l.status || (other && n.status === 404), { n: n.status, l: l.status })
   }
   // المتاجر الأخرى: متجر 2، وF بصنف أمانة (بوتيك)، وشاشة بلا بيانات
   for (const [u, ids] of [['admin_b', [ID.b1]], ['admin_f', [ID.fown, ID.fcons]]]) for (const id of ids) await triple('R-shops', u, await jarOf(u), id, { may501: true })

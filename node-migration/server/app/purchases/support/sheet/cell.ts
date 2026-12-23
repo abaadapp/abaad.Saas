@@ -31,7 +31,7 @@ export function bind(v: string): string | number {
     const digits = v.replace(/^[+-]+/, '')
     if (digits.length > 1 && digits[0] === '0' && digits[1] !== '.') return v
     if (!/[eE.]/.test(v) && Math.abs(Number(v)) > 999_999_999_999_999) return v
-    return Number.isFinite(Number(v)) ? (/[eE.]/.test(v) ? (real(Number(v)) as string | number) : Number(v)) : v
+    return Number.isFinite(Number(v)) ? (real(Number(v)) as string | number) : v
   }
   return string(v)
 }

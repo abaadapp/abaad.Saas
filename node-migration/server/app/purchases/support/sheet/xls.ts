@@ -110,7 +110,7 @@ function double(b: Buffer): number {
   const exp = ((high & 0x7ff00000) >>> 20) - 1023
   let v = (0x100000 | (high & 0x000fffff)) / 2 ** (20 - exp)
   if (low >= 0x80000000) v += 1 / 2 ** (21 - exp)
-  if (low & 0x7fffffff) v += (low & 0x7fffffff) / 2 ** (52 - exp)
+  v += (low & 0x7fffffff) / 2 ** (52 - exp)
   return high >= 0x80000000 ? -v : v
 }
 const ERROR: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
@@ -124,7 +124,7 @@ function decoder(page: number): (b: Buffer) => string {
       if (b.length % 2) throw new Unreadable('half a character')
       return b.toString('utf16le')
     }
-  const name = page === 10000 ? 'macintosh' : page === 932 ? 'shift_jis' : page === 936 ? 'gbk' : page === 949 ? 'euc-kr' : page === 950 ? 'big5' : page === 65001 ? 'utf-8' : `windows-${page}`
+  const name = page === 10000 ? 'macintosh' : page === 932 ? 'shift_jis' : page === 936 ? 'gbk' : page === 950 ? 'big5' : page === 65001 ? 'utf-8' : `windows-${page}`
   try {
     const d = new TextDecoder(name)
     return (b) => d.decode(b)

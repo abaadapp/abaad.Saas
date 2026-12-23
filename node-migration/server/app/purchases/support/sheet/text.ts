@@ -1,5 +1,5 @@
 /** C11 — قارئا PhpSpreadsheet لنصٍّ موسوم: SYLK ‏(.slk) وHTML (وهو ما تصدّره أنظمةٌ كثيرة باسم ‎.xls‎) */
-import { bind, errorCode, Formula, Grid, isNumeric, real, string, typed, Unreadable, whole, type Cell } from './cell.js'
+import { bind, errorCode, Formula, Grid, isNumeric, string, typed, Unreadable, whole, type Cell } from './cell.js'
 import { shift } from './formula.js'
 import { HTML_ENTITIES, SYLK } from './tables.js'
 
@@ -18,7 +18,7 @@ export function readSylk(b: Buffer): Cell[][] {
   let fonts = 0
   for (const line of b.toString('utf8').match(/[^\n]*\n|[^\n]+$/g) ?? []) {
     let text = line
-    if (text.includes('\x1b')) for (const [k, v] of SYLK) text = text.replaceAll(k, v)
+    for (const [k, v] of SYLK) text = text.replaceAll(k, v)
     const [type, ...fields] = text.replace(/[ \t\n\r\0\x0B]+$/, '').replaceAll(';;', '¤').replaceAll(';', '\t').replaceAll('¤', ';').split('\t')
     if (type === 'P') {
       if (fields.includes('')) throw new Unreadable('empty field')
@@ -45,31 +45,26 @@ export function readSylk(b: Buffer): Cell[][] {
         else if (f[0] === 'C') shared = { ...shared, column: php(v) }
         else if (f[0] === 'R') shared = { ...shared, row: php(v) }
         else if (f[0] === 'S') shared = { ...shared, on: true }
-      } else if (type === 'F' ? 'CX'.includes(f[0]) : f[0] === 'X' || f[0] === 'C') column = v
-      else if (type === 'F' ? 'RY'.includes(f[0]) : f[0] === 'Y' || f[0] === 'R') row = v
+      } else if ('CX'.includes(f[0])) column = v
+      else if ('RY'.includes(f[0])) row = v
     }
     const [y, x] = [php(row) - 1, php(column) - 1]
     if (type === 'F' && row !== '' && column !== '') {
       const format = fields.findLast((f) => f[0] === 'P')
       const style = fields.filter((f) => f[0] === 'S').join('')
       const font = Number(/M([1-9]\d*)/.exec(style)?.[1] ?? 0)
-      if ((format && /^P\d+$/.test(format) && php(format.slice(1)) < formats) || /[DIBLRTS]/.test(style.replace(/^S/, '')) || (font > 0 && font <= fonts)) {
-        if (y < 0 || x < 0) throw new Unreadable('coordinate')
-        grid.mark(y, x)
-      }
+      if ((format && /^P\d+$/.test(format) && php(format.slice(1)) < formats) || /[DIBLRTS]/.test(style.replace(/^S/, '')) || (font > 0 && font <= fonts)) grid.mark(y, x)
     }
     if (type !== 'C') continue
     if (x < 0 || row === '') throw new Unreadable('coordinate')
     if (y < 0) continue // الصفُّ صفر لا يظهر في الجدول
-    const numeric = isNumeric(data)
     const plain = data.length > 1 && data.startsWith('"') && data.endsWith('"') ? data.slice(1, -1) : data === '"' ? '' : data
-    const saved: Cell = numeric ? Number(plain) : plain
     if (shared.on && shared.row >= 0 && shared.column >= 0) {
       const from = grid.get(shared.row - 1, shared.column - 1)
       const source = from instanceof Formula ? from.text : from
       if (typeof source !== 'string') throw new Unreadable('shared formula')
-      grid.set(y, x, typed(shift(source, y + 1 - shared.row, x + 1 - shared.column), saved))
-    } else grid.set(y, x, formula !== null ? typed(formula, saved) : typed(plain))
+      grid.set(y, x, typed(shift(source, y + 1 - shared.row, x + 1 - shared.column), plain))
+    } else grid.set(y, x, formula !== null ? typed(formula, plain) : typed(plain))
   }
   return grid.toArray()
 }
@@ -137,15 +132,10 @@ function dom(source: string): El {
   }
   const implied = (name: string) => {
     if (name === 'html') return
-    if (at === doc && !open().length) {
-      const html = doc.children.find((c): c is El => typeof c !== 'string' && c.name === 'html')
-      if (html) at = html
-      else push('html')
-    }
-    if (name === 'body' || name === 'frameset' || name === 'head') return
-    if (open().length <= 1 && ['script', 'style', 'meta', 'link', 'title', 'base'].includes(name)) {
-      if (!(at.children as (El | string)[]).some((c) => typeof c !== 'string' && c.name === 'head')) push('head')
-    } else if (!['noframes', 'frame', 'frameset'].includes(name) && !open().some((n) => n === 'body' || n === 'head')) push('body')
+    if (at === doc) push('html') // ولا يُغلق html بعد فتحه
+    if (name === 'body' || name === 'head') return
+    if (open().length <= 1 && ['script', 'style', 'meta', 'link', 'title', 'base'].includes(name)) return // مكانُها head، ولا خليّةَ فيها
+    if (!['noframes', 'frame', 'frameset'].includes(name) && !open().some((n) => n === 'body' || n === 'head')) push('body')
   }
   const text = (s: string) => {
     if (s.trim() === '' && ['#document', 'html', 'head'].includes(at.name)) return
@@ -216,15 +206,11 @@ export function readHtml(text: string): Cell[][] {
   const trimmed = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
   const flush = (attrs: Record<string, string>) => {
     if (trimmed(content) !== '') {
-      if (row < 1) throw new Unreadable('row 0')
       grid.set(row - 1, column, cell(attrs, content))
     }
     content = ''
   }
-  const mark = () => {
-    if (row < 1) throw new Unreadable('row 0')
-    grid.mark(row - 1, column)
-  }
+  const mark = () => grid.mark(row - 1, column)
   const inner = (el: El) => {
     for (const c of el.children) {
       if (typeof c === 'string') {
@@ -242,7 +228,6 @@ export function readHtml(text: string): Cell[][] {
       level = 0
       inner(el)
     } else if (name === 'title') {
-      inner(el)
       content = ''
     } else if (SPAN.includes(name)) {
       if (attrs.class !== 'comment') inner(el)
@@ -285,14 +270,13 @@ export function readHtml(text: string): Cell[][] {
         content += content !== '' && content !== '0' ? '\n' : ''
         inner(el)
       } else {
-        if (content > '') flush(attrs)
+        flush(attrs)
         row++
         inner(el)
         flush(attrs)
         column = 0
       }
-    } else if (name === 'img') return
-    else if (name === 'table') {
+    } else if (name === 'table') {
       flush(attrs)
       if (level === 0) column = 0
       starts[++level] = column
@@ -312,7 +296,7 @@ export function readHtml(text: string): Cell[][] {
       inner(el)
       flush(attrs)
       const down = attrs.rowspan === undefined ? 1 : php(attrs.rowspan)
-      const across = attrs.colspan === undefined ? 1 : Math.max(1, php(attrs.colspan))
+      const across = Math.max(1, php(attrs.colspan ?? '1'))
       if (down < 1) throw new Unreadable('rowspan')
       if (attrs.rowspan !== undefined) for (let r = 0; r < Math.min(down, 5000); r++) for (let c = 0; c < across; c++) taken.add(`${row + r},${column + c}`)
       if ((attrs.rowspan !== undefined || attrs.colspan !== undefined) && grid.get(row - 1, column) === undefined) grid.set(row - 1, column, null)
@@ -336,7 +320,7 @@ function cell(attrs: Record<string, string>, content: string): Cell | Formula {
     case 'null':
       return null
     case 'n':
-      return isNumeric(value) ? (/^\s*[+-]?\d+\s*$/.test(value) ? whole(value) : real(Number(value))) : typed(content)
+      return isNumeric(value) ? whole(value) : typed(content)
     case 'b': {
       const word = content.toUpperCase()
       const known = content === '☑' || content === '1' || word === 'TRUE' ? true : content === '☐' || content === '0' || word === 'FALSE' ? false : null

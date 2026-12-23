@@ -113,7 +113,6 @@ function record(lines: string[], start: number, delimiter: string): [string[], n
   let i = start
   let s = lines[i++]
   const end = () => s.length - (/\r?\n$|\r$/.exec(s)?.[0].length ?? 0)
-  if (end() === 0) return [[''], i]
   const out: string[] = []
   let p = 0
   for (;;) {
@@ -202,7 +201,7 @@ function xlsx(zip: Map<string, () => Buffer>): Cell[][] {
   const main = target(read('_rels/.rels'), (a) => a.Type.endsWith('/officeDocument'), '')
   const book = main && read(main)
   if (!main || !book) throw new Unreadable('not a workbook')
-  const dir = main.includes('/') ? main.slice(0, main.lastIndexOf('/') + 1) : ''
+  const dir = main.slice(0, main.lastIndexOf('/') + 1)
   const rels = read(`${dir}_rels/${main.slice(dir.length)}.rels`)
   const shared = elements(read(target(rels, (a) => a.Type.endsWith('/sharedStrings'), dir) ?? '') ?? '', 'si').map((s) => richText(s.body))
   const sheet = elements(book, 'sheet')[0] // القارئُ بـreadDataOnly لا ينظر إلى activeTab

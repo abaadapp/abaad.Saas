@@ -172,11 +172,10 @@ function literal(s: string): Expr {
   if (Math.abs(n) < 1e15 || (float && !Number.isInteger(n))) return { k: 'value', v: n, float }
   if (float) return { k: 'value', v: float14(n), float }
   const [i, max] = [BigInt(s.replace('+', '')), 2n ** 63n - 1n]
-  return { k: 'value', v: String(i > max ? max : i < -max ? -max : i) }
+  return { k: 'value', v: String(i > max ? max : i) }
 }
 /** ‎'2'‎ عددٌ بعينه، و‎'1+'‎ فأكثر، و‎'1-3'‎ مدًى، و‎'2,4'‎ أحدُهما، و‎'*'‎ أيُّ عدد */
 function accepts(rule: string, n: number): boolean {
-  if (rule === '*') return true
   if (/^\d+$/.test(rule)) return n === Number(rule)
   if (/^-\d+$/.test(rule)) return n <= Number(rule.slice(1))
   const m = /(\d*)([-+,])(\d*)/.exec(rule)
@@ -201,7 +200,6 @@ const text = (v: Scalar): string => (v === null ? '' : v === true ? 'TRUE' : v =
 function decimal(v: number): string {
   if (!Number.isFinite(v)) throw new Unsupported('infinite')
   const s = float14(v)
-  if (Number.isInteger(v) || /[^-+0-9.]/.test(s)) return s
   const frac = float14(Math.abs(v) - Math.floor(Math.abs(v)))
   return frac.startsWith('0.') ? `${v < 0 ? '-' : ''}${Math.floor(Math.abs(v))}.${frac.slice(2)}` : s
 }
@@ -296,7 +294,6 @@ const slice = (s: string, from: number, n?: number) => [...s].slice(from, n === 
 const find = (needle: string, hay: string, from: number): number => {
   const [n, h] = [[...needle], [...hay]]
   if (h.length < from) throw new Failed('#VALUE!')
-  if (!n.length) return from
   for (let i = from - 1; i + n.length <= h.length; i++) if (n.every((c, k) => c === h[i + k])) return i + 1
   throw new Failed('#VALUE!')
 }
@@ -306,9 +303,8 @@ const SCALAR: Record<string, (...a: Scalar[]) => Scalar> = {
   LEFT: (s, n) => slice(str(s), 0, n === undefined ? 1 : int(n, 0)),
   RIGHT: (s, n) => {
     const v = [...str(s)]
-    const k = n === undefined ? 1 : int(n, 0)
-    // ‎mb_substr‎ ببدايةٍ سالبة تعدّ من آخر النصّ: طلبُ أكثر من طوله يعيد أقلَّ منه
-    return v.slice(k > v.length ? Math.max(0, v.length * 2 - k) : v.length - k).join('')
+    // وما زاد على طوله تعدّه ‎mb_substr‎ من آخره كما تعدّه slice
+    return v.slice(v.length - (n === undefined ? 1 : int(n, 0))).join('')
   },
   MID: (s, a, n) => {
     const v = str(s)
@@ -358,11 +354,8 @@ const SCALAR: Record<string, (...a: Scalar[]) => Scalar> = {
   },
   VALUE: (v) => {
     if (v === null) return 0
-    if (typeof v === 'boolean') return '#VALUE!'
-    if (isNumeric(v)) return Number(v)
     if (isError(v)) return v
     const bare = String(v).replace(/^[ \t\n\r\0\x0B$]+|[ \t\n\r\0\x0B$]+$/g, '').replaceAll(',', '')
-    if (bare === '') return '#VALUE!'
     if (NUMERIC.test(bare)) return Number(bare)
     if (/\d/.test(bare)) throw new Unsupported('date text')
     return '#VALUE!'
@@ -401,14 +394,12 @@ const SCALAR: Record<string, (...a: Scalar[]) => Scalar> = {
   },
 }
 function round(n: number, digits: number): number {
-  if (digits >= 0) return digits > 14 ? n : roundN(n, digits)
-  const unit = 10 ** -digits
-  return roundN(n / unit, 0) * unit
+  return roundN(n, digits)
 }
 /** وسائطُ دوالّ القوائم: قيمةٌ وهل جاءت من خليّة */
 const items = (args: Value[]): { v: Scalar; cell: boolean }[] => args.flatMap((a): { v: Scalar; cell: boolean }[] => (a instanceof Matrix ? a.flat.map((v) => ({ v, cell: a.cells })) : [{ v: a, cell: false }]))
 /** ‎(string) $float‎ بخاناته الأربع عشرة، حيث لا يمرّ العددُ بـconvertToString */
-const short = (v: Scalar): string => (typeof v === 'number' ? (Number.isFinite(v) ? float14(v) : text(v)) : text(v))
+const short = (v: Scalar): string => (Number.isFinite(v) ? float14(v as number) : text(v))
 const join = (args: Scalar[], write = text): Scalar => {
   let out = ''
   for (const a of args) {
@@ -511,13 +502,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
   const source = body(formula)
   if (trim(formula)[0] !== '=') return trim(formula)
   if (source === '') return source
-  let tree: Expr
-  try {
-    tree = parse(source)
-  } catch (e) {
-    if (e instanceof Unsupported) throw e
-    throw new Refused((e as Error).message)
-  }
+  const tree = parse(source)
   /** التقاطعُ الضمنيّ: من عمودٍ يُعطى حيث تُنتظر قيمة، الخليّةُ التي تقابل الصيغة */
   const single = (v: Value): Scalar => {
     if (!(v instanceof Matrix) || v.single) return one(v)
@@ -577,7 +562,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
   const call = (name: string, args: Expr[]): Value => {
     if (FUNCTIONS[name] === undefined) return '#NAME?'
     if (name === 'IF') {
-      const test = args[0] ? run(args[0]) : null
+      const test = run(args[0])
       const c = test instanceof Matrix ? test.flat[0] : test
       if (isError(c)) return c
       // شرطٌ نصُّه فارغ: PhpSpreadsheet يخطئ في تقليم الفرع ويعيد نصًّا من داخله

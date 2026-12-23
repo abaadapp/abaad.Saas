@@ -66,9 +66,8 @@ export function scan(bytes: Buffer, forbidden = '<!DOCTYPE'): string {
   const bare = bytes.toString('latin1').replace(/\0/g, '')
   if (bare.includes(forbidden)) throw new Unreadable('XXE')
   const bom = bytes.toString('hex', 0, 4)
-  let charset = bom.startsWith('efbbbf') ? 'utf-8' : bom.startsWith('feff') ? 'utf-16be' : bom.startsWith('fffe') ? 'utf-16le' : null
+  let charset = bom.startsWith('feff') ? 'utf-16be' : bom.startsWith('fffe') ? 'utf-16le' : null
   charset ??= (/encoding\s*=\s*(["'])(.+?)\1/s.exec(bare)?.[2] ?? 'utf-8').toLowerCase()
-  if (charset === 'utf-7') throw new Unreadable('UTF-7')
   let text: string
   try {
     text = new TextDecoder(charset).decode(bytes)
@@ -240,7 +239,7 @@ export function readXml2003(text: string, unentity: (s: string) => string): Cell
       if (attr(c, SS, 'Index') !== null) column = phpInt(attr(c, SS, 'Index'))
       else if (column === before) column++
       before = column
-      if (attr(c, SS, 'MergeAcross') !== null) merged += phpInt(attr(c, SS, 'MergeAcross'))
+      merged += phpInt(attr(c, SS, 'MergeAcross'))
       const data = named(c, SS, 'Data')[0]
       if (data) {
         const formula = attr(c, SS, 'Formula')
@@ -257,7 +256,7 @@ export function readXml2003(text: string, unentity: (s: string) => string): Cell
 function xmlValue(data: Node): Cell {
   const type = attr(data, SS, 'Type')
   const text = own(data)
-  if (type === 'String') return string(kids(data).length ? everything(data) : text)
+  if (type === 'String') return string(everything(data))
   if (type === 'Number') return integral(phpFloat(text))
   if (type === 'Boolean') return isNumeric(text) ? Number(text) !== 0 : true
   if (type === 'DateTime') return real(serial(text))
@@ -299,9 +298,9 @@ export function readGnumeric(text: string): Cell[][] {
         if (type === 's') return string(body)
         if (type === 'n') {
           if (!isNumeric(body)) throw new Unreadable('numeric cell')
-          return /^\s*[+-]?\d+\s*$/.test(body) ? whole(body) : real(Number(body))
+          return whole(body)
         }
-        return body[0] === '=' ? new Formula(body) : body
+        return new Formula(body) // وما ليس صيغةً يعود نصُّه
       }
       grid.set(row, column, value())
     }

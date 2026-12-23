@@ -7,7 +7,7 @@
 | Unit | How verified | Counts |
 |---|---|---|
 | Route table `c8/routes.md` | generated from the manifest | 94 rows, **58 registered in Node** |
-| Coupons 4, templates 4, customers 19 (list, profile, writes, restore/purge, portal, import 4, Excel export), orders 13, board 13, customer portal `/my` 5 | `c8/writes.mjs`: Laravel then Node from one snapshot; reply (JSON bodies included), session, every table and column, LiveStamp | 825 scenarios, 0 differences. 4 of them assert a named 501 with nothing written, not equality |
+| Coupons 4, templates 4, customers 19 (list, profile, writes, restore/purge, portal, import 4, Excel export), orders 13, board 13, customer portal `/my` 5 | `c8/writes.mjs`: Laravel then Node from one snapshot; reply (JSON bodies included), session, every table and column, LiveStamp | 825 scenarios on the clean slot, 0 differences (one more added since, also equal). 4 of them assert a named 501 with nothing written, not equality |
 | Screens and files | `c8/pages.mjs`: 24 actors × 2 languages × HTML/XHR | 1,614 comparisons, 0 differences |
 | Access | `c8/ACCESS-MATRIX.md` | 1,325 decisions, 0 different |
 | Pure functions | `c8/services.mjs`, vectors from PHP | 31,561 vectors, 0 differences |
@@ -33,7 +33,7 @@
      - `preparation.invoiceMove`: the same for the shops named in `whatsapp.invoice_task_notices_businesses`.
      - `customers.export.xlsx`: a cell starting with `=` (security finding below).
      - `customers.import.upload`: file kinds C14's reader names as not ported (ODS, HTML, SYLK, Gnumeric, formulas).
-   - `admin.orders.destroy` replaces T3C's partial route. **The T3C suite has not been run against mine.**
+   - `admin.orders.destroy` replaces T3C's partial route. T3C's suite run against mine: 1,750 of 1,752. The 2 failures (group N, «cancel with piece answers») expect T3C's old 501; mine performs the cancel as Laravel does (scenario `cancel/حذفٌ بإجاباتٍ لا قطعَ لها`). I did not edit that expectation: **its owner should update it when the hook is wired.**
    - `run-all.sh` has **not** been run in full on this branch.
    - 422 for an invalid period: status compared, body is a generated constant.
    - Shared props in `auto/known-gaps.json` stay excluded.

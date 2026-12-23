@@ -1,5 +1,6 @@
 import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
+import { laravelErrorPage } from '../t12/error_page.js'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
@@ -30,6 +31,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
    * response to the client
    */
   async handle(error: unknown, ctx: HttpContext) {
+    // مسارٌ لا يطابق (أو قيد where): صفحة 404 الافتراضيّة في Laravel حرفًا بحرف (ط12)
+    if ((error as any)?.code === 'E_ROUTE_NOT_FOUND') return ctx.response.status(404).header('Content-Type', 'text/html; charset=utf-8').send(laravelErrorPage(404))
     return super.handle(error, ctx)
   }
 

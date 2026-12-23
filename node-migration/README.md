@@ -64,6 +64,8 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T5A قراءة المنتجات والمخزون والإضافات (9 مسارات: الستّة + `create` و`{id}` و`{id}/edit`) + ترتيب collator + حدود الرفع | `laravel` | انظر `reports/T5-0-T5A-report.md` |
 | T11 واتساب: صندوق المحادثات (11 مسارًا) + إشعارات واتساب/إنستقرام (9) — انظر `reports/T11-routes.md` (الحالات: partial501/501/deferred، لا «مكتمل» ما دام 501 قابلًا للوصول) · `bash t11/run.sh` (خادمان بمتغيّرات META_* اصطناعيّة ثمّ بفارغة) · `node t11/mutate.mjs` | `laravel` | `docs/T11-QUEUE-SCHEDULER-DESIGN.md` (الطابور والمجدول: Laravel يملكهما) |
 
+| T12 لوحة المنصّة `super-admin/*` (قراءة): flower-shops والقطاعات ولوحة/مهامّ/مسار/تقارير CRM + حرّاس `super`/`sales` (الأدوار، CSRF، الإيقاف أثناء الجلسة، 409 لـInertia) — الجدول الكامل `reports/T12-platform-routes.md` | `laravel` | `t12/run.mjs`: 586 فحصًا؛ طفرات `t12/mutate.mjs` |
+
 ## الأساس المولَّد (ط0) — كيف يستعمله كلّ مسار
 
 سلسلة العمل لأيّ قسم: **مانيفست ← أوراكل الدوالّ ← سيناريوهات ← حالة**. التفصيل العمليّ في [`docs/FOUNDATION-HOWTO.md`](docs/FOUNDATION-HOWTO.md).

@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 try {
   // ── 1) نسخة نظيفة بتخطيط المستودع ──
-  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'node-migration/server', 'lang/en.json'], { cwd: REPO, maxBuffer: 1 << 28 }).toString().split('\0').filter(Boolean)
+  const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'node-migration/server', 'node-migration/manifest/routes.json', 'lang/en.json'], { cwd: REPO, maxBuffer: 1 << 28 }).toString().split('\0').filter(Boolean)
   for (const f of files) { if (!existsSync(join(REPO, f))) continue; mkdirSync(dirname(join(tmp, f)), { recursive: true }); execFileSync('cp', ['-RL', join(REPO, f), join(tmp, f)]) }
   const S = join(tmp, 'node-migration/server')
   for (const x of ['lang', 'build']) check(`النسخة النظيفة بلا server/${x}`, !existsSync(join(S, x)))

@@ -29,6 +29,7 @@ case "$ID" in
   c8) python3 c8/hooks.py; restart bash servers.sh start; seed_c2; own ;;
   c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
+  c6) export ABAAD_PAYMOB_BASE=http://127.0.0.1:$((ABAAD_NODE_PORT + 1000)); restart bash servers.sh start; own ;;   # c6/run.sh asks for it: the local stub of Paymob
   c10) export MAIL_PORT=$((ABAAD_NODE_PORT - 734)); restart bash c10/servers.sh start
        run vectors node c10/vectors.mjs; for s in auth panel money backup matrix; do run "$s" node c10/$s.mjs; done ;;
   c5) run pages node c5/pages.mjs; run writes node c5/writes.mjs --quiet ;;

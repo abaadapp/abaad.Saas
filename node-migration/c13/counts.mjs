@@ -15,13 +15,20 @@ for (const f of from) {
   for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }
 }
 const man = loadRoutes(); st.routes = compute(man, st)
-/** routes whose LiveStamp key differs or is not written (c13/scenarios/stamp.mjs), measured on the merged tree */
+/** older write routes whose LiveStamp key was measured missing on the merged tree (c13/scenarios/stamp.mjs) */
 const NO_STAMP = new Set(JSON.parse(readFileSync(new URL('./no-stamp.json', import.meta.url))))
-/** owners whose PROGRESS reports a finished mutation run on routes: file pattern of the registration */
-const MUTANTS = JSON.parse(readFileSync(new URL('./mutants.json', import.meta.url)))
-const mutated = (r) => MUTANTS.some((m) => new RegExp(m.uri).test(r.uri) && (!m.method || m.method === r.method))
+/** routes files whose owner's PROGRESS (or report) gives the result of a FINISHED mutation run over services and route guards */
+const MUTATED = JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).files
+const names = new Set(MUTATED.flatMap((f) => { const src = readFileSync(new URL('../server/start/' + f, import.meta.url), 'utf8'); return [...src.matchAll(/['"]([a-z][\w.-]+)['"]\s*:\s*(?:\[|at\()/gi)].map((m) => m[1]) }))
+for (const n of JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).names) names.add(n)
+const mutated = (r) => names.has(r.name)
+const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props
+/** a merchant page whose shared props are still cut out of every comparison */
+const cut = (r) => r.method === 'GET' && r.inertia_components?.length && gaps.some((g) => !g.except_url || !new RegExp(g.except_url).test(r.uri))
 const ST = ['complete', 'partial501', 'registered-untested', 'not-ported']
-const strict = (r) => { const e = st.routes[rkey(r)]; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : 'complete' }
+/** a 501 measured on the merged tree by a C13 run that is not one of the ingested steps */
+const SEEN_501 = JSON.parse(readFileSync(new URL('./seen-501.json', import.meta.url)))
+const strict = (r) => { const e = st.routes[rkey(r)]; if (e.status === 'complete' && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
 const rows = man.routes.filter((r) => r.method && !r.ref_patch)
 const count = (list, f) => { const c = {}; for (const r of list) { const s = f(r); c[s] = (c[s] ?? 0) + 1 } return c }
 const tool = (r) => st.routes[rkey(r)].status
@@ -30,8 +37,9 @@ const section = (r) => { const p = r.uri.split('/').filter(Boolean); return '`/'
 if (opt('--base')) { const b = JSON.parse(execFileSync('git', ['show', `${opt('--base')}:node-migration/manifest/status.json`], { encoding: 'utf8', maxBuffer: 1e9 })); console.log('base  ', JSON.stringify(count(rows, (r) => b.routes[rkey(r)]?.status ?? 'not-ported'))) }
 console.log('tool  ', JSON.stringify(count(rows, tool))); console.log('strict', JSON.stringify(count(rows, strict)), 'rows', rows.length)
 console.log('failed steps:', Object.entries(st.steps).filter(([, s]) => !s.passed).map(([n]) => n).join(', ') || 'none')
-const S2 = ['complete', 'reached, not proven', ...ST.slice(1)]
+const S2 = ['complete', 'complete but shared props excluded', 'reached, not proven', ...ST.slice(1)]
 table('method', (r) => r.method, strict, S2); table('section', section, strict, S2)
 console.log('\nstrictly complete:'); for (const r of rows) if (strict(r) === 'complete') console.log(`  ${r.method} ${r.uri}`)
+console.log('\npartial501:'); for (const r of rows) if (tool(r) === 'partial501') console.log(`  ${r.method} ${r.uri} — ${st.routes[rkey(r)].reasons501.map((x) => x.slice(0, 110)).join(' | ')}`)
 console.log('\nregistered, untested because its step failed:', rows.filter((r) => tool(r) === 'registered-untested' && st.routes[rkey(r)].failing_steps).length, ' never reached by any step:', rows.filter((r) => tool(r) === 'registered-untested' && !st.routes[rkey(r)].evidence.length).map((r) => `${r.method} ${r.uri}`).join(', '))
 if (A.includes('--save')) save(st)

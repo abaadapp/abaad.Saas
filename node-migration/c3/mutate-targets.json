@@ -27,10 +27,12 @@
   "finance:post-missing-sales"
  ],
  "support/ledger.ts": [
+  "books:",
   "finance:post-missing-sales",
   "expenses:release-prepaid"
  ],
  "support/books.ts": [
+  "books:",
   "finance:post-missing-sales",
   "expenses:release-prepaid"
  ],

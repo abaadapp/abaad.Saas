@@ -37,11 +37,11 @@ function exec(side, step, def) {
   const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
   const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
   if (INPROC && side === 'node' && !args.artisan) { INPROC.enter(env); return INPROC.run(args) }
-  // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
+  // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {call:[…]}: دالّةُ خدمةٍ مباشرةً. {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
   const php = side === 'laravel' || args.artisan
-  const script = args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
-  const list = args.push ? [JSON.stringify(args.push)] : args.artisan ?? args.work ?? args.list
-  const [cmd, argv, cwd] = php ? ['php', [resolve(POC, script), ...list, ...(args.push ? [] : ['--no-ansi'])], resolve(POC, 'laravel-ref')]
+  const script = args.call ? (php ? 'c3/call.php' : `server/app/${CONSOLE}/test_call.ts`) : args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
+  const list = args.call ? [JSON.stringify(args.call)] : args.push ? [JSON.stringify(args.push)] : args.artisan ?? args.work ?? args.list
+  const [cmd, argv, cwd] = php ? ['php', [resolve(POC, script), ...list, ...(args.push || args.call ? [] : ['--no-ansi'])], resolve(POC, 'laravel-ref')]
     : ['node', ['--import', resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), resolve(POC, script), ...list], resolve(POC, 'server')]
   return new Promise((ok) => { const p = spawn(cmd, argv, { env, cwd }); let out = '', err = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); const t = setTimeout(() => { err += ' [timeout]'; p.kill('SIGKILL') }, Number(process.env.C3_TIMEOUT ?? 120) * 1000); p.on('close', (code) => { clearTimeout(t); ok({ code, out, err }) }) })
 }

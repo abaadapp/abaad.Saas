@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 export const BASE = { ...process.env }; process.env.ABAAD_POC_DB = process.env.C3_DB
 const dir = resolve(import.meta.dirname, '../server/app', process.env.C3_CONSOLE)
 const load = (f) => import(resolve(dir, f + '.js'))
-const [{ COMMANDS }, { withCtx, db }, { freeze }, P, { setTransport }, { setHttp }, { setResolver }, { processNext }, { HANDLERS }, Q, { dnsStub, httpStub }] = await Promise.all(['registry', 'ctx', 'clock', 'support/policies', 'mail', 'http', 'commands/domains_check', 'queue_worker', 'job_handlers', 'laravel_queue', 'test_stubs'].map(load))
+const [{ COMMANDS }, { withCtx, db }, { freeze }, P, { setTransport }, { setHttp }, { setResolver }, { processNext }, { HANDLERS }, Q, { dnsStub, httpStub }, { call }] = await Promise.all(['registry', 'ctx', 'clock', 'support/policies', 'mail', 'http', 'commands/domains_check', 'queue_worker', 'job_handlers', 'laravel_queue', 'test_stubs', 'test_call'].map(load))
 const POLICIES = structuredClone(P.POLICIES)
 function parse(def, argv) {
   const flags = {}, rest = []
@@ -25,6 +25,7 @@ export async function run(args) {
   let out = '', code = 0, err = ''; const say = (s) => { out += s }; const mute = process.stderr.write; process.stderr.write = (s) => { err += s; return true }
   try {
     if (args.push) for (const s of args.push) { const j = s.kind === 'archive' ? Q.buildBusinessArchive(s.id, s.o) : s.kind === 'purge' ? Q.purgeBusiness(s.id, s.o) : s.kind === 'order-mail' ? Q.newOrderMail(s.to, s.id, s.o) : Q.websiteLeadMail(s.to, s.id, s.inquiry, s.o); await Q.push(db, j) }
+    else if (args.call) code = await withCtx((x) => call(x, args.call), say)
     else if (args.work) { const t = process.env.C3_THROW ? { [process.env.C3_THROW]: { handle: async () => { throw new Error('boom') } } } : {}; await withCtx((x) => processNext(x, { ...HANDLERS, ...t }, { queues: ['whatsapp', 'default'], tries: 3 }).then(() => 0), say) }
     else { const def = COMMANDS.find((c) => c.name === args.list[0]); code = await withCtx((x) => def.run(x, parse(def, args.list.slice(1))), say) }
   } catch (e) { code = 1; err += e.stack } finally { process.stderr.write = mute }

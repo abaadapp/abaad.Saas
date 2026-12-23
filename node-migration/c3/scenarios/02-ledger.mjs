@@ -24,6 +24,10 @@ const prepaid = async (h, o = {}, months = ['2026-01-01', '2026-02-01', '2026-03
 }
 const rel = (name, setup, extra = {}) => ({ name: `${REL}/${name}`, now: '2026-03-01 05:30:00', run: [[REL], [REL]], setup, allow: [/doc≠entry expenses/], ...extra })
 
+const V = '2026-03-10 15:00:00', WEB = { channel: 'website', payment_method: 'بطاقة' }
+const sold = async (h, o, key, e = {}) => { const n = (await h.q('select count(*)::int n from journal_entries'))[0].n; const j = await h.ins('journal_entries', { business_id: 1, number: 'JV-' + String(300 + n).padStart(6, '0'), entry_date: '2026-03-10', description: 'x', source: 'مبيعات', sourceable_type: ORDER, sourceable_id: o.id, posted: true, ...e }); const b = e.business_id ?? 1; await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, b, 'sales'), debit: 0, credit: '10.000' }); await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, b, key), debit: '10.000', credit: 0 }); return j }
+const intent = async (h, o, i = {}) => h.ins('store_payment_intents', { business_id: 1, reference: 'I' + (await h.q('select count(*)::int n from store_payment_intents'))[0].n, order_id: o.id, status: 'paid', payload: {}, ...i })
+const sale = (name, setup, o = {}, extra = {}) => ({ name: 'books:record-sale/' + name, now: '2026-03-11 01:30:00', run: [{ call: ['record-sale', 900] }], setup: async (h) => { await clean(h); await setup(h, await order(h, { id: 900, ...o })) }, allow: [/unbalanced|doc≠entry|غير موجود/], ...extra })
 export default [
   { name: POST + '/nothing', now: '2026-03-11 01:30:00', writes: false, setup: clean, run: [[POST]] },
   post('cash', async (h) => { await order(h, {}) }, { expect: entries(2) }),
@@ -52,6 +56,8 @@ export default [
   post('books-closed-refuses-old', async (h) => { await h.setting(1, 'books_closed_through', '2026-02-28'); await order(h, { ordered_at: '2026-02-28 23:59:59' }); await order(h, { ordered_at: '2026-03-01 00:00:00' }); await order(h, { ordered_at: '2026-01-01 00:00:00' }) }, { expect: entries(2) }),
   post('vat-filed-refuses', async (h) => { await h.setting(1, 'vat_filed_through', '2026-03-31'); await h.setting(1, 'books_closed_through', '2026-01-31'); await order(h, {}) }, { writes: false }),
   post('books-later-than-vat', async (h) => { await h.setting(1, 'vat_filed_through', '2026-01-31'); await h.setting(1, 'books_closed_through', '2026-02-28'); await order(h, { ordered_at: '2026-02-10 10:00:00' }); await order(h, { ordered_at: '2026-01-10 10:00:00' }) }, { writes: false }),
+  post('vat-and-books-closed-on-the-same-day', async (h) => { await h.setting(1, 'vat_filed_through', '2026-03-31'); await h.setting(1, 'books_closed_through', '2026-03-31'); await order(h, {}) }, { writes: false }),
+  post('two-banks-none-primary', async (h) => { await bank(h, 1); await bank(h, 1); await order(h, { payment_method: 'بطاقة' }) }),
   post('vat-filed-refuses-ar', async (h) => { await h.setting(1, 'vat_filed_through', '2026-03-31'); await order(h, {}) }, { writes: false, locale: 'ar' }),
   post('arabic-descriptions', async (h) => { await order(h, {}) }, { locale: 'ar' }),
   post('closed-account-refused-others-continue', async (h) => { await h.q(`update accounts set active=false where business_id=1 and system_key='sales'`); await order(h, {}); await order(h, { channel: 'website' }); await order(h, { business_id: 2 }) }, { expect: entries(4) }),
@@ -69,6 +75,22 @@ export default [
     // Laravel يفحص «أله قيد؟» قبل القفل: تشغيلان معًا يرحّلان البيعةَ مرّتين (LARAVEL-DIFFERENCES — C3). يحرسه withoutOverlapping وحدَه، فلا يُقارَن العدد بل أنّ كلّ بيعةٍ رُحّلت بقيديها
     race: (d) => [...new Set(d.journal_entries.inserted.map((e) => e.sourceable_id + e.source))].sort() }),
 
+  // ما لا يبلغه الأمر (بيعةٌ لها قيودٌ سابقة لا يختارها): Books::recordSale مباشرةً
+  sale('again-does-nothing', async (h, o) => { await sold(h, o, 'cash') }, {}, { writes: false }),
+  sale('after-a-reversal', async (h, o) => { await sold(h, o, 'cash', { reversed_at: V }) }),
+  sale('only-a-boutique-share-is-live', async (h, o) => { await sold(h, o, 'cash', { source: 'حصة بوتيك يوم البيع' }) }),
+  sale('reversing-entry-is-not-a-live-one', async (h, o) => { const e = await sold(h, o, 'cash', { reversed_at: V }); await sold(h, o, 'cash', { reverses_id: e.id }) }),
+  sale('website-card-was-in-clearing', async (h, o) => { await intent(h, o); await sold(h, o, 'paymob_clearing', { reversed_at: V }) }, WEB),
+  sale('website-card-was-in-a-bank', async (h, o) => { await intent(h, o); await sold(h, o, 'bank', { reversed_at: V }) }, WEB),
+  sale('website-card-first-entry-decides', async (h, o) => { await intent(h, o); await sold(h, o, 'cash', { reversed_at: V }); await sold(h, o, 'bank', { reversed_at: V }) }, WEB),
+  sale('website-card-other-entries-are-not-it', async (h, o) => { await intent(h, o); const x = await order(h, {}); await sold(h, x, 'cash', { reversed_at: V }); await sold(h, o, 'cash', { reversed_at: V, source: 'تكلفة مبيعات' }); await sold(h, o, 'cash', { reversed_at: V, sourceable_type: 'App\\Models\\Other' }); await sold(h, o, 'cash', { reversed_at: V, business_id: 2 }); const e = await sold(h, x, 'cash', { reversed_at: V }); await sold(h, o, 'cash', { reversed_at: V, reverses_id: e.id }) }, WEB),
+  sale('website-card-on-credit-first', async (h, o) => { await intent(h, o); await sold(h, o, 'receivable', { reversed_at: V }) }, WEB),
+  sale('website-card-its-account-closed-since', async (h, o) => { await intent(h, o); await bank(h, 1, { is_primary: true }); await sold(h, o, 'cash', { reversed_at: V }); await h.q(`update accounts set active=false where business_id=1 and system_key='cash'`) }, WEB),
+  sale('website-card-closed-and-no-bank', async (h, o) => { await intent(h, o); await sold(h, o, 'cash', { reversed_at: V }); await h.q(`update accounts set active=false where business_id=1 and system_key='cash'`) }, WEB),
+  sale('website-card-paid-by-hand', async (h, o) => { await bank(h, 1, { is_primary: true }); await sold(h, o, 'cash', { reversed_at: V }); await intent(h, o, { status: 'pending' }); await intent(h, await order(h, {})); await intent(h, o, { business_id: 2 }) }, WEB),
+  sale('website-card-paid-by-hand-no-bank', async (h, o) => { await sold(h, o, 'cash', { reversed_at: V }) }, WEB),
+  sale('addon-of-another-line', async (h, o) => { await h.q('delete from order_items'); const a = await h.ins('order_items', { order_id: o.id, name: 'أ', quantity: 1, cost: '1.000' }), b = await h.ins('order_items', { order_id: o.id, name: 'ب', quantity: 1, cost: '2.000', product_id: null }); await h.ins('order_item_addons', { order_item_id: a.id, name: 'إ', unit_price: 1, total: 1, quantity: 2, cost: '0.700' }) }),
+
   rel('nothing', async () => {}, { writes: false, run: [[REL]] }),
   rel('three-due-one-waits', async (h) => { await prepaid(h) }, { expect: entries(3) }),
   rel('only-this-month', async (h) => { await prepaid(h, {}, ['2026-03-01']); await prepaid(h, {}, ['2026-04-01']) }, { expect: entries(1) }),
@@ -76,6 +98,9 @@ export default [
   rel('leap-february', async (h) => { await prepaid(h, {}, ['2028-01-01', '2028-02-01', '2028-03-01']) }, { now: '2028-02-29 05:30:00', expect: entries(2) }),
   rel('dry', async (h) => { await prepaid(h); await prepaid(h, { business_id: 2 }) }, { run: [[REL, '--dry']], writes: false }),
   rel('closed-month-moves-to-today', async (h) => { await h.setting(1, 'books_closed_through', '2026-02-28'); await prepaid(h) }),
+  rel('mid-month-run-keeps-open-months-on-their-day', async (h) => { await h.setting(1, 'books_closed_through', '2026-01-31'); await prepaid(h) }, { now: '2026-03-15 05:30:00' }),
+  // قفلُ المتجر في الترحيل: أمران يرقّمان قيودَ متجرٍ واحد معًا — بلا القفل يتكرّر رقمُ القيد فيسقط أحدُهما
+  { ...rel('numbering-together-with-another-poster', async (h) => { await clean(h); for (let i = 0; i < 15; i++) { await order(h, {}); if (i < 8) await prepaid(h) } }), run: [{ parallel: [[POST], [REL]] }], maskOut: (s) => (/تعذّر [1-9]|duplicate|JV-/.test(s) ? 'a refusal' : ''), race: (d) => d.journal_entries.inserted.map((e) => e.sourceable_type + e.sourceable_id + e.source).sort(), expect: entries(54) },
   rel('vat-later-than-books', async (h) => { await h.setting(1, 'books_closed_through', '2026-01-31'); await h.setting(1, 'vat_filed_through', '2026-02-28'); await prepaid(h) }),
   rel('today-closed-too-fails', async (h) => { await h.setting(1, 'books_closed_through', '2026-03-31'); await prepaid(h); await prepaid(h, { business_id: 2 }) }, { expect: (d, o) => (o[0].code === 1 ? null : 'exit 1') }),
   rel('expense-deleted-drops-shares', async (h) => { await prepaid(h, { deleted_at: '2026-02-01 00:00:00' }) }, { expect: (d) => (d.expense_prepaid_releases.deleted.length === 4 ? null : 'four') }),

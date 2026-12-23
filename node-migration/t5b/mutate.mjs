@@ -25,6 +25,10 @@ const MUTANTS = [
   M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
   M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
   M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
+  // ── حارس T4 المشترك: ضيف ن١/ن٢ ──
+  M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
+  M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
+  M('g03', 'controllers/t4_controller.ts', "return /[\\/+]json$/.test(accept) || (ajax && !ctx.request.header('x-pjax') && any)", "return /[\\/+]json$/.test(accept)", ['G'], 'a bare XHR (Accept */*) is not treated as a JSON client'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),

@@ -46,13 +46,14 @@ function exec(side, step, def) {
 // البريد: من وإلى والموضوعُ حرفيًّا، والمتنُ بعد ضمّ المسافات حول الوسوم (Blade يترك مسافاتِ سطوره)
 const tidy = (h) => h.replace(/\s+/g, ' ').replace(/> /g, '>').replace(/ </g, '<').trim()
 async function runSide(side, def) {
-  const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box } }
+  const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box, C3_HTTP_LOG: box + '.http' } }; rmSync(box + '.http', { force: true })
   for (const step of def.run) {
     if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(side, a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
     else if (typeof step === 'function') await step(helpers)
     else outs.push(await exec(side, step, def))
   }
   outs.mail = existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((l) => { const m = JSON.parse(l); return { ...m, html: tidy(m.html) } }) : []; rmSync(box, { force: true })
+  outs.http = existsSync(box + '.http') ? readFileSync(box + '.http', 'utf8').trim().split('\n') : []; rmSync(box + '.http', { force: true })
   return outs
 }
 
@@ -95,7 +96,7 @@ export async function runOne(def) {
     if (side === 'laravel' && cached && existsSync(cached)) { s.laravel = JSON.parse(readFileSync(cached, 'utf8')); continue }
     if (side === 'node') { await restoreBaseline(); await def.setup?.(helpers) }
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
-    s[side] = { outs, mail: outs.mail, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
+    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify(s.laravel))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
@@ -103,6 +104,8 @@ export async function runOne(def) {
   if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
   const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
   if (JSON.stringify(s.laravel.probe) !== JSON.stringify(s.node.probe)) bad.push(`probe (files): laravel=${short(s.laravel.probe)} node=${short(s.node.probe)}`)
+  if (JSON.stringify(s.laravel.http ?? []) !== JSON.stringify(s.node.http)) bad.push(`http calls: laravel=${short(s.laravel.http)} node=${short(s.node.http)}`)
+  if (def.calls !== undefined && s.laravel.http.length !== def.calls) bad.push(`expected ${def.calls} http calls from Laravel, got ${s.laravel.http.length}`)
   if (s.laravel.mail.length !== s.node.mail.length) bad.push(`mails: laravel=${s.laravel.mail.length} node=${s.node.mail.length}`)
   else s.laravel.mail.forEach((m, i) => { for (const k of ['to', 'subject', 'from', 'html']) { const a = JSON.stringify(m[k]), b = JSON.stringify(s.node.mail[i][k]); if (a !== b) { let j = 0; while (a[j] === b[j]) j++; bad.push(`mail[${i}].${k} at ${j}: laravel=…${a.slice(Math.max(0, j - 40), j + 80)}… node=…${b.slice(Math.max(0, j - 40), j + 80)}…`) } } })
   if (def.mails !== undefined && s.laravel.mail.length !== def.mails) bad.push(`expected ${def.mails} mails from Laravel, got ${s.laravel.mail.length}`)

@@ -101,5 +101,8 @@
  ],
  "support/day_figures.ts": [
   "report:daily"
+ ],
+ "commands/google_sync_reviews.ts": [
+  "google:"
  ]
 }

@@ -13,10 +13,11 @@ import { alertsLowStock, alertsSmart, reportDailySummary, reportsEmail } from '.
 import subscriptionsNotify from './commands/subscriptions_notify.js'
 import { backfillCollections, backfillSales, postMissingGoodsReceipts, postMissingStockLosses, repairBalance, repairOrderIncome } from './commands/manual_finance.js'
 import domainsCheck from './commands/domains_check.js'
+import googleSyncReviews from './commands/google_sync_reviews.js'
 import cachePruneExpired from './commands/cache_prune_expired.js'
 import queuePruneFailed from './commands/queue_prune_failed.js'
 
 /** ما نُقل من أوامر Laravel. ما ليس هنا يبقى عند Laravel — انظر c3/inventory.md */
-export const COMMANDS: Def[] = [subscriptionsExpire, paymentLinksExpire, invoicesReconcilePreparations, invoicesReconcileLoyalty, payrollOpenDrafts, payrollAccrueExpenses, expensesReleasePrepaid, financePostMissingSales, archiveMonthly, archiveWeekly, trashPurge, alertsLowStock, alertsSmart, reportsEmail, reportDailySummary, subscriptionsNotify, domainsCheck, cachePruneExpired, queuePruneFailed,
+export const COMMANDS: Def[] = [subscriptionsExpire, paymentLinksExpire, invoicesReconcilePreparations, invoicesReconcileLoyalty, payrollOpenDrafts, payrollAccrueExpenses, expensesReleasePrepaid, financePostMissingSales, archiveMonthly, archiveWeekly, trashPurge, alertsLowStock, alertsSmart, reportsEmail, reportDailySummary, subscriptionsNotify, domainsCheck, googleSyncReviews, cachePruneExpired, queuePruneFailed,
   // بيدٍ لا في الجدول
   backfillSales, repairOrderIncome, backfillCollections, postMissingStockLosses, postMissingGoodsReceipts, repairBalance]

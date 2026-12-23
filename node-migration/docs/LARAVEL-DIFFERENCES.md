@@ -181,12 +181,14 @@
 | C3-5 | `payroll:open-drafts`، وحصصُ `payroll_proration` و`expense_prepaid` | سياساتُها `available=false` في `AccountingPolicies::REGISTRY`، فلا يفتح الأمرُ مسودّةً في الإنتاج اليوم مهما كان الإعداد. بُرهن مسارُها بفتح السجلّ في الجانبين للاختبار وحده | `policy-not-available` و`c3/constants-check.mjs` | — |
 | C3-6 | `reports:email --month=YYYY-MM` | `createFromFormat('Y-m')` يُكمل اليومَ من يوم التشغيل: في 31 من الشهر يُقرأ `2026-02` «3 مارس» فيُرسل تقريرُ مارس باسم مارس. المجدولُ لا يمرّر الخيار فلا يصيبه | `named-month-asked-on-the-31st` | التشغيلُ اليدويّ وحده |
 | C3-7 | `subscriptions:notify` ← `Tenancy::graceLeft` | بمهلةٍ 7 أيّام (الافتراضيّ) لا يقع إنذارُ المهلة الأوّل (`GRACE = [7, 1]`) أبدًا: أوّلُ يومٍ بعد الانتهاء يُحسب «بقي 6» لأنّ الفرق يُقطع (6.99 ← 6)، ويومُ الانتهاء نفسُه مرحلتُه `today`. فالتاجر لا يصله شيءٌ بين يوم الانتهاء وآخر يوم | `today-and-grace` (2 لا 3)، و`grace-of-eight-does-say-seven` (بمهلة 8 يقع) | إنذارٌ ناقص قبل توقّف النظام — يستحقّ قرارًا |
+| C3-8 | `google:sync-reviews` ← `GoogleBusiness::time` | Google تعطي الوقتَ بـUTC (`…T22:30:00Z`) فيحفظه Eloquent كما هو بلا تحويلٍ إلى Asia/Muscat: `reviewed_at` و`updated_google_at` و`replied_at` متأخّرةٌ أربعَ ساعات، ومراجعةُ أوّل الليل تظهر بتاريخ أمس | `first-pull` | تاريخُ التقييم المعروض، وما يُرتَّب أو يُصفّى به |
 
 ### فروقٌ معلَنة في نقل Node
 
 - **السجلّ:** ما يكتبه Laravel في ملفّ السجلّ (`report()`، `Log::error`) يكتبه Node سطرَ JSON على stderr. لا يُقارَن نصُّه.
 - **نصُّ أخطاء قاعدة البيانات:** سطرُ Laravel فيه `SQLSTATE[…] (Connection: …, SQL: …)`، وسطرُ Node نصُّ PostgreSQL وحده. لا أثرَ له في القاعدة إلّا في `failed_jobs.exception`.
 - **البريد:** يُبنى المتنُ والموضوعُ والمرسِل ويُقارَن بما يلتقطه Laravel قبل الخروج. لا ناقلَ SMTP في Node بعد؛ بلا ناقلٍ يسقط الأمرُ بصوت.
+- **HTTP وDNS:** كلُّ نداءٍ في الاختبار بديلٌ محلّيّ في الجانبين، وتُقارَن النداءاتُ نفسُها (العنوان والتخويل والجسم). لم يُجرَّب نداءٌ حقيقيّ.
 - **شريطُ التقدّم** في `finance:post-missing-sales` لا يُكتب.
 - **ختمُ `live-stamp:0`** يُكتب كما يكتبه Laravel (المفتاحُ والمدّة)، وقيمتُه زمنٌ ورقمٌ عشوائيّ بطبيعتها.
 - **`BoutiqueSaleAccrual::accrue`** لم يُنقل: سياستُه غيرُ متاحة في الكود. لو فُتحت يومًا يرمي `recordSale` بدل أن يسكت، و`constants-check` يسقط.

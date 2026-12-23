@@ -9,7 +9,7 @@ php t11/oracle.php > /dev/null; php t11/seed.php > /dev/null && php t3/seed.php 
 if [ -z "$T11W_NO_RESTART" ]; then
   ( source "$POC/t11/env.sh"; T4_SESSION_OWNER=laravel bash servers.sh stop-keep-db > /dev/null; T4_SESSION_OWNER=laravel bash servers.sh start > /dev/null )
 fi
-( source "$POC/t11/env.sh"; trap 'php t11/seed.php --clean >/dev/null 2>&1' EXIT; T11W_OUT="${NAME}.json" caffeinate -i node t11/runw.mjs > "results/${NAME}.log" 2>&1 ); E=$?
+( source "$POC/t11/env.sh"; trap 'php t11/seed.php --clean >/dev/null 2>&1' EXIT; T11W_OUT="${NAME}.json" $(command -v caffeinate >/dev/null && echo 'caffeinate -i') node t11/runw.mjs > "results/${NAME}.log" 2>&1 ); E=$?
 python3 - "$POC/results/${NAME}.json" <<'PYEOF'
 import json, sys
 d = json.load(open(sys.argv[1])); s = d['summary']

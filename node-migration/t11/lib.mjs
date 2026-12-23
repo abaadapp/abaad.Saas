@@ -93,7 +93,7 @@ export function stripThr(d) {
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /**
  * يقارن حالةً واحدة: fn(base) يُنفّذ الطلب (أو سلسلةً) ويعيد ردًّا؛ تُلتقط القاعدة قبل وبعد لكلّ نظام وتُستعاد بينهما.
- * opts.may501: يُقبل ردّ 501 من Node (مع سببه) بلا كتابة ما دام Laravel يردّ شيئًا (يُسجَّل في مجموعة `<g>-501`).
+ * لا يُقبل 501 من Node في أيّ حالة (C16: اكتمل النقل). وجسمُ 500 لزائر HTML صفحةُ تنقيحٍ في النظامين (APP_DEBUG)، فتُقارَن الحالةُ والترويساتُ والقاعدة.
  */
 export async function both(group, name, fn, opts = {}) {
   const s0 = await snap()
@@ -106,16 +106,11 @@ export async function both(group, name, fn, opts = {}) {
     return { l: { status: 0, text: '', h: {} }, n: { status: 0, text: '', h: {} }, dl: {}, dn: {} }
   }
   const dl = delta(s0, s1, wl), dn = delta(s0, s2, wn)
-  if (opts.may501 && n.status === 501 && n.np) {
-    const rest = stripThr(dn)
-    check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(rest).length === 0, { dn })
-    return { l, n, dl, dn }
-  }
   const diffs = []
   if (l.status !== n.status) diffs.push({ key: 'status', l: l.status, n: n.status })
   const ct = (x) => (x.h['content-type'] ?? '')
   for (const k of HDRS) if (!(opts.skipHeaders ?? []).includes(k) && l.h[k] !== n.h[k]) diffs.push({ key: 'h:' + k, l: l.h[k], n: n.h[k] })
-  if (l.text !== n.text) diffs.push({ key: 'body', l: l.text.slice(0, 200), n: n.text.slice(0, 200) })
+  if (l.text !== n.text && !(l.status === 500 && n.status === 500 && l.text.startsWith('<') && n.text.startsWith('<'))) diffs.push({ key: 'body', l: l.text.slice(0, 200), n: n.text.slice(0, 200) })
   if (!eq(dl, dn)) diffs.push({ key: 'db', l: dl, n: dn })
   if (opts.expect !== undefined && l.status !== opts.expect) diffs.push({ key: 'expected-status', l: l.status, want: opts.expect })
   if (opts.wantWrites === true && Object.keys(stripThr(dl)).length === 0) diffs.push({ key: 'no-writes-on-laravel', note: 'الحالة تتوقّع كتابةً ولم يكتب Laravel شيئًا' })
@@ -125,7 +120,7 @@ export async function both(group, name, fn, opts = {}) {
 }
 
 /**
- * صفحةٌ أو JSON من جلسة مستخدم على النظامين: الردّ (t5a compare) + فرق القاعدة. opts.json يقارن الجسم نصًّا؛ opts.may501 يقبل 501 موثَّقًا بلا كتابة.
+ * صفحةٌ أو JSON من جلسة مستخدم على النظامين: الردّ (t5a compare) + فرق القاعدة. opts.json يقارن الجسم نصًّا.
  * أخطاء HTML (403/404) تُقارَن حالةً ونوعَ محتوى فقط (صفحة خطأ Laravel إطارٌ لا بيانات).
  */
 export async function pageBoth(group, name, user, path, opts = {}) {
@@ -142,7 +137,6 @@ export async function pageBoth(group, name, user, path, opts = {}) {
     n.text = n.text.replaceAll(`127.0.0.1:${new URL(N).port}`, `127.0.0.1:${new URL(L).port}`)
     const dl = delta(s0, s1, wl), dn = delta(s0, s2, wn)
     const tag = `[${xhr ? 'XHR' : 'HTML'}]`
-    if (opts.may501 && n.status === 501 && n.text.startsWith('T11: not ported')) { check(`${group}-501`, `${name} ${tag} ⇒ Laravel ${l.status} | Node 501: ${n.text.slice(0, 120)}`, Object.keys(dn).length === 0, { dn }); continue }
     const errPage = !opts.json && l.status >= 400 && !l.page
     const d = errPage ? (l.status === n.status ? [] : [{ key: 'status', laravel: l.status, node: n.status }]) : compare(l, n, { masks: opts.masks ?? [], json: !!opts.json })
     if (!eq(dl, dn)) d.push({ key: 'db', l: dl, n: dn })

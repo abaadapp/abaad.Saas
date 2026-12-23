@@ -1,370 +1,282 @@
 {
  "POST admin/customer-invoices/{id}/whatsapp-send": [
-  "501",
-  "في النطاق بقرار المالك 12-22؛ يرسل عبر الطابور (SendWhatsAppMessage) فيلزم إثبات تطابق صفّ jobs وعامل Laravel — لم يُبدأ"
+  "deferred",
+  "سجّله C6، وحكمُه في PROGRESS-C6.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/employees/whatsapp-inbox": [
-  "complete",
-  "منقول ومقارَن صفًّا بصفّ (T11W/E، 185 فحصًا بما فيها طفرات الصلاحيّة/الخطّة/المستأجر)."
- ],
- "GET admin/integrations": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C4، وحكمُه في PROGRESS-C4.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/integrations/connect/{tool}": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "GET admin/integrations/google": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "GET admin/integrations/google-business": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "DELETE admin/integrations/google-business": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google-business/alerts": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google-business/branches/{branch}": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google-business/branches/{branch}/sync": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "GET admin/integrations/google-business/callback": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "GET admin/integrations/google-business/connect": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google-business/locations": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google-business/reviews/{review}/reply": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/branches/{branch}": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "DELETE admin/integrations/google/branches/{branch}": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/branches/{branch}/refresh": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/enabled": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/key": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "DELETE admin/integrations/google/key": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/key/test": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/refresh": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "POST admin/integrations/google/search": [
-  "deferred",
-  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
- ],
- "GET admin/integrations/instagram": [
-  "501",
-  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "GET admin/integrations/instagram/automations": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/integrations/instagram/automations": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "4 سيناريو"
  ],
  "GET admin/integrations/instagram/automations/posts": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "PUT admin/integrations/instagram/automations/{automation}": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "DELETE admin/integrations/instagram/automations/{automation}": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "5 سيناريو"
  ],
  "POST admin/integrations/instagram/automations/{automation}/status": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "1 سيناريو"
+ ],
+ "DELETE admin/integrations/instagram/automations/{automation}": [
+  "complete",
+  "1 سيناريو"
+ ],
+ "PUT admin/integrations/instagram/automations/{automation}": [
+  "complete",
+  "1 سيناريو"
+ ],
+ "GET admin/integrations/instagram/automations": [
+  "complete",
+  "76 طلب صفحة"
+ ],
+ "POST admin/integrations/instagram/automations": [
+  "complete",
+  "8 سيناريو"
  ],
  "GET admin/integrations/instagram/callback": [
-  "501",
-  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "13 سيناريو"
  ],
  "POST admin/integrations/instagram/connect": [
-  "501",
-  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "4 سيناريو"
  ],
  "POST admin/integrations/instagram/disconnect": [
-  "501",
-  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "4 سيناريو"
  ],
- "GET admin/integrations/paymob": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/integrations/paymob": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "GET admin/integrations/whatsapp": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+ "GET admin/integrations/instagram": [
+  "complete",
+  "76 طلب صفحة"
  ],
  "GET admin/integrations/whatsapp-business": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "148 طلب صفحة"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
   "complete",
-  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
- ],
- "GET admin/integrations/whatsapp/automations": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/integrations/whatsapp/automations": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "PUT admin/integrations/whatsapp/automations/{automation}": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "DELETE admin/integrations/whatsapp/automations/{automation}": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "6 سيناريو"
  ],
  "POST admin/integrations/whatsapp/automations/{automation}/status": [
-  "501",
-  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "6 سيناريو"
+ ],
+ "DELETE admin/integrations/whatsapp/automations/{automation}": [
+  "complete",
+  "4 سيناريو"
+ ],
+ "PUT admin/integrations/whatsapp/automations/{automation}": [
+  "complete",
+  "5 سيناريو"
+ ],
+ "GET admin/integrations/whatsapp/automations": [
+  "complete",
+  "56 طلب صفحة"
+ ],
+ "POST admin/integrations/whatsapp/automations": [
+  "complete",
+  "17 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/billing/request": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "6 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/billing/retry": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/integrations/whatsapp/connect": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "3 سيناريو"
  ],
  "DELETE admin/integrations/whatsapp/connect": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "4 سيناريو"
+ ],
+ "POST admin/integrations/whatsapp/connect": [
+  "complete",
+  "35 سيناريو"
  ],
  "POST admin/integrations/whatsapp/embedded-signup/callback": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "17 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/guided-orders": [
   "complete",
-  "منقول ومقارَن صفًّا بصفّ (T11W/I + T11W/G (فرع المتجر المأذون، شروط الجاهزيّة الكاملة)): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
+  "4 سيناريو"
  ],
  "POST admin/integrations/whatsapp/mode": [
   "complete",
-  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
+  "11 سيناريو"
  ],
  "POST admin/integrations/whatsapp/numbers": [
   "complete",
-  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
+  "6 سيناريو"
  ],
  "POST admin/integrations/whatsapp/packs": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "3 سيناريو"
  ],
  "POST admin/integrations/whatsapp/register": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "5 سيناريو"
  ],
  "POST admin/integrations/whatsapp/test": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "7 سيناريو"
  ],
- "GET admin/marketing/whatsapp": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+ "GET admin/integrations/whatsapp": [
+  "complete",
+  "148 طلب صفحة"
  ],
- "POST admin/marketing/whatsapp": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "GET admin/marketing/whatsapp/campaigns": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/marketing/whatsapp/campaigns": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+ "GET admin/integrations": [
+  "complete",
+  "148 طلب صفحة"
  ],
  "POST admin/marketing/whatsapp/campaigns/optouts": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/marketing/whatsapp/campaigns/preview": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST admin/marketing/whatsapp/campaigns/templates": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/marketing/whatsapp/campaigns/templates/sync": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "DELETE admin/marketing/whatsapp/campaigns/templates/{template}": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/templates": [
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/cancel": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/pause": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/resume": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
+ ],
+ "GET admin/marketing/whatsapp/campaigns": [
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
+ ],
+ "POST admin/marketing/whatsapp/campaigns": [
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "GET admin/marketing/whatsapp/log": [
-  "501",
-  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
- "GET admin/whatsapp-inbox": [
-  "partial501",
-  "منقول ومقارَن (خصائص Inertia، chat_reads، صحّة التسليم WhatsAppHealth::delivery بعشر حالات، إشعارات الطلب/الفاتورة/الفاشلة) بلا إزاحة زمنيّة. 501 المتبقّي: وصلة own_app، وصلة API غير معفاة من قفل الفوترة، تعدّد وصلات المتجر بلا اختيار، طلبٌ آليّ لمتجرٍ مأذون، جلسة دعم، سياسة تسعير addons_v1 أو اتفاقيّة/إضافات مشتراة (plan.ts لا ينقل featureMap لها)"
+ "GET admin/marketing/whatsapp": [
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
+ ],
+ "POST admin/marketing/whatsapp": [
+  "deferred",
+  "سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه"
  ],
  "GET admin/whatsapp-inbox/attachments/{attachment}": [
-  "partial501",
-  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+  "complete",
+  "34 طلب صفحة"
  ],
  "GET admin/whatsapp-inbox/from/{message}": [
-  "partial501",
-  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+  "complete",
+  "5 سيناريو · 8 طلب صفحة"
  ],
  "GET admin/whatsapp-inbox/poll": [
-  "partial501",
-  "منقول ومقارَن (JSON + عدّاد الخنق المشترك)؛ 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)؛ جسم صفحة 429 لعميل HTML غير مطابق"
+  "complete",
+  "56 طلب صفحة"
  ],
  "POST admin/whatsapp-inbox/{chat}/follow-up": [
-  "501",
-  "الحرّاس منقولة. الإرسال لم يُتتبَّع بعد: قالب خارج النافذة عبر WhatsAppInbox (يُرجَّح Graph متزامن كالردّ) — لم يُنقل"
+  "complete",
+  "10 سيناريو"
  ],
  "GET admin/whatsapp-inbox/{chat}/older": [
-  "partial501",
-  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+  "complete",
+  "28 طلب صفحة"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/close": [
-  "partial501",
-  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+  "complete",
+  "5 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-link": [
   "partial501",
-  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+  "مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7)"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-paid": [
-  "partial501",
-  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+  "complete",
+  "4 سيناريو"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/take-over": [
-  "partial501",
-  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+  "complete",
+  "6 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/reply": [
-  "501",
-  "الحرّاس منقولة ومقارَنة. الإرسال في WhatsAppInbox::reply **متزامن** (نداء Graph داخل الطلب عبر WhatsAppMedia::deliver → MetaWhatsAppClient::sendText) لا طابور، فلا صفّ jobs يُقارَن؛ المتبقّي: نقل MetaWhatsAppClient/WhatsAppOwnApp/BillingTrials/BillingLock وstub محلّيّ لـMETA_GRAPH_URL (قابل للتحويل بمتغيّر بيئة) + وميض الجلسة والتحقّق"
+  "complete",
+  "43 سيناريو · منها تزامن"
  ],
- "GET connect/whatsapp": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
- ],
- "POST connect/whatsapp": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+ "GET admin/whatsapp-inbox": [
+  "complete",
+  "6 سيناريو · 310 طلب صفحة"
  ],
  "POST connect/whatsapp/register": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "2 سيناريو"
  ],
  "GET connect/whatsapp/{token}": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "11 سيناريو"
+ ],
+ "GET connect/whatsapp": [
+  "complete",
+  "7 سيناريو"
+ ],
+ "POST connect/whatsapp": [
+  "complete",
+  "7 سيناريو · منها تزامن"
  ],
  "GET instagram/deletion/{code}": [
   "complete",
-  "صفحة Blade تُرسَم في Node بايتًا ببايت (عربيّ/إنجليزيّ، G-status 8/8)."
- ],
- "GET webhooks/instagram": [
-  "partial501",
-  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
- ],
- "POST webhooks/instagram": [
-  "partial501",
-  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+  "3 سيناريو"
  ],
  "POST webhooks/instagram/deauthorize": [
-  "partial501",
-  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+  "complete",
+  "14 سيناريو"
  ],
  "POST webhooks/instagram/deletion": [
-  "partial501",
-  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+  "complete",
+  "14 سيناريو"
  ],
- "GET webhooks/whatsapp": [
-  "partial501",
-  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ "GET webhooks/instagram": [
+  "complete",
+  "5 سيناريو"
  ],
- "POST webhooks/whatsapp": [
-  "partial501",
-  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ "POST webhooks/instagram": [
+  "complete",
+  "13 سيناريو · منها تزامن"
  ],
  "GET webhooks/whatsapp/m/{key}": [
-  "partial501",
-  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+  "complete",
+  "5 سيناريو"
  ],
  "POST webhooks/whatsapp/m/{key}": [
-  "partial501",
-  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+  "complete",
+  "8 سيناريو"
+ ],
+ "GET webhooks/whatsapp": [
+  "complete",
+  "5 سيناريو"
+ ],
+ "POST webhooks/whatsapp": [
+  "complete",
+  "253 سيناريو · منها تزامن"
  ]
 }

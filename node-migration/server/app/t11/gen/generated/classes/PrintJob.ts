@@ -1,0 +1,16 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { R } from '../../runtime/index.js'
+
+export class PrintJob extends R.Model {
+  static fqcn = "App\\Models\\PrintJob"
+  static meta = {"table":"print_jobs","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","claimed_at":"datetime","claim_expires_at":"datetime","printed_at":"datetime","requested_at":"datetime","confirmed_at":"datetime","failed_at":"datetime","cancelled_at":"datetime","attempts":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PrintJob","foreign":"print_job_id","fillable":[],"with":[],"appends":[],"events":false}
+  static get PRINTED(): any { return R.once(this, 'PRINTED', () => "printed") }
+  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "requested") }
+  static get CLAIMED(): any { return R.once(this, 'CLAIMED', () => "claimed") }
+  static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
+  static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "cancelled") }
+  static get KIND_INVOICE_INTERNAL(): any { return R.once(this, 'KIND_INVOICE_INTERNAL', () => "customer_invoice_internal") }
+}
+R.register(PrintJob)

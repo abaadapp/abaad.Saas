@@ -116,6 +116,7 @@ return [
         'pickup-only' => ['vars' => $web, 'setup' => $setting(['store_fulfil' => 'pickup', 'store_max_days' => '7', 'store_pay_transfer' => '1', 'store_field_area' => 'required']), 'params' => $checkout('9123')],
         'no-payment' => ['vars' => $web, 'setup' => $setting(['store_pay_cod' => '0', App\Support\Store\DeliverySchedule::ON => '1', 'store_field_date' => 'off']), 'params' => $checkout('9123')],
         'gifts-notes' => ['vars' => $web, 'setup' => $flags(['gift_orders_enabled' => true, 'order_notes_and_edits_enabled' => true]), 'params' => $checkout('9123')],
+        'card-identity' => ['vars' => $web, 'setup' => $flags(['gift_orders_enabled' => true, 'thermal_delivery_note_enabled' => true]), 'params' => $checkout('9123')],
         'gifts-off-recipient' => ['vars' => $web, 'setup' => $both($fields('off'), $flags(['gift_orders_enabled' => true])), 'params' => $checkout('9123')],
         'settling' => ['vars' => ['settling' => fn () => new App\Models\StorePaymentIntent] + $web, 'params' => $checkout('9123', true)],
     ],

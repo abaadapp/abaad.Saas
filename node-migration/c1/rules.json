@@ -36244,6 +36244,343 @@
                     }
                 },
                 {
+                    "context": "card-identity",
+                    "reads": {
+                        "db": [
+                            "businesses",
+                            "settings"
+                        ],
+                        "config": [
+                            "storefront.ribbon_english_checkout_businesses",
+                            "whatsapp.default_country_code"
+                        ]
+                    },
+                    "params": {
+                        "fields": {
+                            "kind": "raw",
+                            "v": {
+                                "date": "required",
+                                "slot": "optional",
+                                "area": "optional",
+                                "address": "required",
+                                "recipient": "optional"
+                            }
+                        },
+                        "fulfilments": {
+                            "kind": "raw",
+                            "v": [
+                                "pickup",
+                                "delivery"
+                            ]
+                        },
+                        "maxDays": {
+                            "kind": "raw",
+                            "v": 60
+                        },
+                        "payments": {
+                            "kind": "raw",
+                            "v": [
+                                "cod"
+                            ]
+                        },
+                        "english": {
+                            "kind": "raw",
+                            "v": true
+                        },
+                        "gifts": {
+                            "kind": "raw",
+                            "v": true
+                        },
+                        "cardIdentity": {
+                            "kind": "raw",
+                            "v": true
+                        },
+                        "notes": {
+                            "kind": "raw",
+                            "v": false
+                        },
+                        "settling": {
+                            "kind": "raw",
+                            "v": false
+                        },
+                        "phone": {
+                            "kind": "raw",
+                            "v": "9123"
+                        }
+                    },
+                    "rules": [
+                        [
+                            "name",
+                            [
+                                "required",
+                                "string",
+                                "max:120",
+                                "regex:/^[A-Za-z .'’\\-]+$/u"
+                            ]
+                        ],
+                        [
+                            "phone",
+                            [
+                                "required",
+                                "string",
+                                "max:32",
+                                "regex:/^[0-9+()\\-\\s]{8,}$/"
+                            ]
+                        ],
+                        [
+                            "fulfil",
+                            [
+                                "required",
+                                "in:pickup,delivery"
+                            ]
+                        ],
+                        [
+                            "area",
+                            [
+                                "nullable",
+                                "string",
+                                "max:120"
+                            ]
+                        ],
+                        [
+                            "address",
+                            [
+                                "nullable",
+                                "string",
+                                "max:500",
+                                "regex:/^[A-Za-z0-9 ,.'’\\-\\/#()]+$/u"
+                            ]
+                        ],
+                        [
+                            "date",
+                            [
+                                "required",
+                                "date",
+                                "after_or_equal:today",
+                                "before_or_equal:2027-02-21"
+                            ]
+                        ],
+                        [
+                            "slot",
+                            [
+                                "nullable",
+                                "string",
+                                "max:60"
+                            ]
+                        ],
+                        [
+                            "card",
+                            [
+                                "nullable",
+                                "string",
+                                "max:500"
+                            ]
+                        ],
+                        [
+                            "pay",
+                            [
+                                "required",
+                                "in:cod"
+                            ]
+                        ],
+                        [
+                            "pickup_branch",
+                            [
+                                "nullable",
+                                "integer",
+                                "min:1"
+                            ]
+                        ],
+                        [
+                            "recipient_name",
+                            [
+                                "nullable",
+                                "string",
+                                "max:120",
+                                "regex:/^[A-Za-z .'’\\-]+$/u"
+                            ]
+                        ],
+                        [
+                            "recipient_phone",
+                            [
+                                "nullable",
+                                "string",
+                                "max:32",
+                                "regex:/^[0-9+()\\-\\s]{8,}$/"
+                            ]
+                        ],
+                        [
+                            "agreed_total",
+                            [
+                                "nullable",
+                                "numeric",
+                                "min:0"
+                            ]
+                        ],
+                        [
+                            "gift_card",
+                            [
+                                "nullable",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "card_align",
+                            [
+                                "nullable",
+                                "in:right,center,left"
+                            ]
+                        ],
+                        [
+                            "card_file",
+                            [
+                                "nullable",
+                                "string",
+                                "max:64"
+                            ]
+                        ],
+                        [
+                            "card_file_name",
+                            [
+                                "nullable",
+                                "string",
+                                "max:160"
+                            ]
+                        ],
+                        [
+                            "is_gift",
+                            [
+                                "nullable",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "occasion",
+                            [
+                                "nullable",
+                                "in:\"birthday\",\"anniversary\",\"graduation\",\"wedding\",\"newborn\",\"congratulations\",\"apology\",\"thank_you\",\"love\",\"other\""
+                            ]
+                        ],
+                        [
+                            "occasion_text",
+                            [
+                                "nullable",
+                                "string",
+                                "max:40"
+                            ]
+                        ],
+                        [
+                            "hide_sender",
+                            [
+                                "nullable",
+                                "boolean"
+                            ]
+                        ],
+                        [
+                            "card_identity_ack",
+                            [
+                                "nullable",
+                                "string",
+                                "max:64"
+                            ]
+                        ]
+                    ],
+                    "messages": {
+                        "ar": [
+                            [
+                                "name.required",
+                                "اكتب اسمك."
+                            ],
+                            [
+                                "phone.required",
+                                "اكتب رقم هاتفك."
+                            ],
+                            [
+                                "phone.regex",
+                                "رقم الهاتف العُماني يجب أن يتكون من 8 أرقام."
+                            ],
+                            [
+                                "date.required",
+                                "اختر موعد التسليم."
+                            ],
+                            [
+                                "date.after_or_equal",
+                                "الموعد لا يكون في الماضي."
+                            ],
+                            [
+                                "pay.in",
+                                "اختر وسيلة الدفع."
+                            ],
+                            [
+                                "name.regex",
+                                "اكتب الاسم بالإنجليزية فقط."
+                            ],
+                            [
+                                "recipient_name.regex",
+                                "اكتب اسم المستلم بالإنجليزية فقط."
+                            ],
+                            [
+                                "address.regex",
+                                "اكتب العنوان بالإنجليزية فقط."
+                            ],
+                            [
+                                "notes.not_regex",
+                                "يرجى كتابة الملاحظة باللغة الإنجليزية فقط."
+                            ],
+                            [
+                                "notes.max",
+                                "ملاحظات الطلب أطول من 1000 حرفًا."
+                            ]
+                        ],
+                        "en": [
+                            [
+                                "name.required",
+                                "Enter your name."
+                            ],
+                            [
+                                "phone.required",
+                                "Enter your phone number."
+                            ],
+                            [
+                                "phone.regex",
+                                "Omani phone numbers must contain exactly 8 digits."
+                            ],
+                            [
+                                "date.required",
+                                "Choose a delivery date."
+                            ],
+                            [
+                                "date.after_or_equal",
+                                "The date cannot be in the past."
+                            ],
+                            [
+                                "pay.in",
+                                "Choose a payment method."
+                            ],
+                            [
+                                "name.regex",
+                                "Write the name in English only."
+                            ],
+                            [
+                                "recipient_name.regex",
+                                "Write the recipient's name in English only."
+                            ],
+                            [
+                                "address.regex",
+                                "Write the address in English only."
+                            ],
+                            [
+                                "notes.not_regex",
+                                "Please enter your note in English only."
+                            ],
+                            [
+                                "notes.max",
+                                "The order notes are longer than 1000 characters."
+                            ]
+                        ]
+                    }
+                },
+                {
                     "context": "gifts-off-recipient",
                     "reads": {
                         "db": [
@@ -37110,9 +37447,9 @@
         }
     ],
     "rule_counts": {
-        "nullable": 1320,
-        "max": 1064,
-        "string": 865,
+        "nullable": 1321,
+        "max": 1065,
+        "string": 866,
         "required": 633,
         "min": 369,
         "integer": 327,

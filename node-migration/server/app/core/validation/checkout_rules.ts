@@ -88,8 +88,7 @@ export function webCheckoutRules(p: CheckoutParams): RuleSet {
   if (p.cardIdentity) rules.card_identity_ack = optional('string', 'max:64')
   if (p.notes) rules.notes = optional('string', 'max:1000', NOTES)
 
-  const why =
-    !p.settling && p.phone !== null ? customerPhoneRefusal(p.phone) : null
+  const why = !p.settling && p.phone !== null ? customerPhoneRefusal(p.phone) : null
   const lines = (locale: string) => ({
     'name.required': trans(locale, 'اكتب اسمك.'),
     'phone.required': trans(locale, 'اكتب رقم هاتفك.'),

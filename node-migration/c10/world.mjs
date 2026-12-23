@@ -22,12 +22,13 @@ async function restore() {
     await c.query(`drop schema ${SCHEMA} cascade`); await c.query('commit')
   } catch (e) { await c.query('rollback'); throw e } finally { c.release() }
 }
+// ‎INERTIA_DEVTOOLS_ENABLED=false‎ كما في servers.sh: فهرسُ DevTools يكبر مع كلّ بذرٍ حتى يستنفد ذاكرة PHP فيسقط البذر
 export let ids = {}
 export async function world(work, seeds = ['seed.php']) {
   if ((await q("select 1 from information_schema.schemata where schema_name = $1", [SCHEMA])).length) { await giveBack(); console.log('# استُعيدت القاعدة من تشغيلٍ لم يكتمل') }
   await keep(); const server = await sink(Number(process.env.MAIL_PORT ?? Number(process.env.ABAAD_NODE_PORT) - 734))
   try {
-    for (const s of seeds) { const out = execFileSync('php', [`${POC}/c10/${s}`], { encoding: 'utf8', maxBuffer: 1e8 }); const last = out.trim().split('\n').at(-1) ?? ''; if (last.startsWith('{')) ids = { ...ids, ...JSON.parse(last) } }
+    for (const s of seeds) { const out = execFileSync('php', [`${POC}/c10/${s}`], { encoding: 'utf8', maxBuffer: 1e8, env: { ...process.env, INERTIA_DEVTOOLS_ENABLED: 'false' } }); const last = out.trim().split('\n').at(-1) ?? ''; if (last.startsWith('{')) ids = { ...ids, ...JSON.parse(last) } }
     await state.createBaseline(); return await work(ids)
   } finally { await giveBack(); await state.dropBaseline(); server.close(); await db.end() }
 }

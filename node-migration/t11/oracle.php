@@ -29,6 +29,13 @@ foreach (array_keys($codes) as $c) {
 }
 $o['LOCK_SAYS'] = $says;
 $o['OWNAPP_SAY'] = array_combine(array_keys($codes), array_map(fn ($c) => \App\Support\WhatsAppOwnApp::say($c), array_keys($codes)));
+$val = [];
+foreach (['ar', 'en'] as $loc) {
+    $val[$loc] = ['required' => trans('validation.required', [], $loc), 'string' => trans('validation.string', [], $loc), 'in' => trans('validation.in', [], $loc), 'array' => trans('validation.array', [], $loc),
+        'max.array' => trans('validation.max.array', [], $loc), 'max.string' => trans('validation.max.string', [], $loc), 'boolean' => trans('validation.boolean', [], $loc), 'integer' => trans('validation.integer', [], $loc),
+        'min.numeric' => trans('validation.min.numeric', [], $loc), 'numeric' => trans('validation.numeric', [], $loc), 'attributes' => trans('validation.attributes', [], $loc)];
+}
+$o['VALIDATION'] = $val;
 $o['LOCK_DEFAULT'] = \App\Support\WhatsAppBillingLock::says('__none__');
 @mkdir(__DIR__.'/data', 0700, true);
 file_put_contents(__DIR__.'/data/constants.json', json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));

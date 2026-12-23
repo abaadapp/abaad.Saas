@@ -20,14 +20,14 @@ import * as I from '../t11/inbox.js'
 import { NotPorted, numeralsToAscii, laravelTrim } from '../t11/php.js'
 import { throttle } from '../t11/throttle.js'
 
-const notPorted = (ctx: HttpContext, why: string) => ctx.response.status(501).header('X-T11-Not-Ported', encodeURIComponent(why)).send('T11: not ported — ' + why)
-const jsonOut = (ctx: HttpContext, status: number, body: unknown, headers: Record<string, string | number> = {}) => {
+export const notPorted = (ctx: HttpContext, why: string) => ctx.response.status(501).header('X-T11-Not-Ported', encodeURIComponent(why)).send('T11: not ported — ' + why)
+export const jsonOut = (ctx: HttpContext, status: number, body: unknown, headers: Record<string, string | number> = {}) => {
   ctx.response.removeHeader('location')
   for (const [k, v] of Object.entries(headers)) ctx.response.header(k, String(v))
   return ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 }
 /** Request::expectsJson */
-function expectsJson(ctx: HttpContext): boolean {
+export function expectsJson(ctx: HttpContext): boolean {
   const accept = (ctx.request.header('accept') ?? '').split(',')[0].split(';')[0].trim().toLowerCase()
   const ajax = ctx.request.header('x-requested-with')?.toLowerCase() === 'xmlhttprequest'
   const any = accept === '' || accept === '*/*' || accept === '*'
@@ -117,7 +117,7 @@ function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }) {
   return ctx.response.status(429).header('content-type', 'text/html; charset=utf-8').send('Too Many Attempts.')
 }
 
-const notFound = (ctx: HttpContext, json: boolean) => (json ? jsonOut(ctx, 404, { message: '' }) : ctx.response.abort('', 404))
+export const notFound = (ctx: HttpContext, json: boolean) => (json ? jsonOut(ctx, 404, { message: '' }) : ctx.response.abort('', 404))
 /** WhatsAppInboxController::business() — الصندوق مفتوحٌ لهذا المتجر وإلّا 404 */
 async function openBusiness(ctx: HttpContext, e: Entered, json: boolean): Promise<{ stop: any } | { b: any }> {
   try { if (!(await I.available(e.business))) return { stop: notFound(ctx, json) } } catch (err) { if (err instanceof PlanNotPorted) return { stop: notPorted(ctx, err.message) }; throw err }

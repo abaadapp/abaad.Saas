@@ -9,8 +9,8 @@ export class WhatsAppMedia {
   static get MAX_FILES(): any { return R.once(this, 'MAX_FILES', () => 3) }
   static get MAX_KB(): any { return R.once(this, 'MAX_KB', () => 10240) }
   static get EXTENSIONS(): any { return R.once(this, 'EXTENSIONS', () => R.l("jpg", "jpeg", "png", "webp", "pdf")) }
-  static get KINDS(): any { return R.once(this, 'KINDS', () => R.m(["image/jpeg", "image"], ["image/png", "image"], ["image/webp", "image"], ["application/pdf", "document"])) }
   static get IMAGE_MAX_KB(): any { return R.once(this, 'IMAGE_MAX_KB', () => 5120) }
+  static get KINDS(): any { return R.once(this, 'KINDS', () => R.m(["image/jpeg", "image"], ["image/png", "image"], ["image/webp", "image"], ["application/pdf", "document"])) }
   static get SUFFIXES(): any { return R.once(this, 'SUFFIXES', () => R.m(["image/jpeg", "jpg"], ["image/png", "png"], ["image/webp", "webp"], ["application/pdf", "pdf"])) }
   static get INBOUND_SUFFIXES(): any { return R.once(this, 'INBOUND_SUFFIXES', () => R.m(["audio/ogg", "ogg"], ["audio/mpeg", "mp3"], ["audio/aac", "aac"], ["audio/mp4", "m4a"], ["audio/amr", "amr"], ["video/mp4", "mp4"], ["video/3gpp", "3gp"])) }
   static get AV_MAX_KB(): any { return R.once(this, 'AV_MAX_KB', () => 16384) }

@@ -21,6 +21,7 @@ $id['admin_a'] = $user('admin_a')->id; $id['admin_b'] = $user('admin_b')->id;
 foreach (['whatsapp_enabled' => '1', 'whatsapp_campaigns' => 'all', 'channel_automations' => 'all', 'instagram_link' => 'all', 'instagram_config_id' => '123456789'] as $k => $v) $set(null, $k, $v);
 Business::whereIn('id', [1, 2, 3, 5])->update(['whatsapp_enabled' => true, 'whatsapp_mode' => 'business_own', 'whatsapp_own_allowed' => true]);
 Business::whereKey(4)->update(['whatsapp_enabled' => true, 'whatsapp_mode' => 'abaad_shared', 'whatsapp_shared_allowed' => true, 'name_en' => 'Shop D']);
+Business::whereIn('id', [3, 4, 5])->update(['status' => 'نشط', 'ends_at' => '2027-12-23']); // المحجوبُ منها في بذرة t4 لا يبلغ المتحكّم
 Business::whereKey(1)->update(['name_en' => 'Shop A & Co']);
 
 // ── الوصلات: رقمُ المنصّة، ورقمُ المبيعات، وAPI معفاة، ورقمُ تطبيق الأعمال، وتطبيقُ التاجر، ومقفلةُ الفوترة
@@ -117,7 +118,8 @@ $fl = $cat('ورد C16', 'Flowers C16', 1); $gf = $cat('هدايا C16', 'Gifts 
 foreach ([['باقة ورد', 'Rose bouquet', $fl, 20, 50], ['باقة صغيرة', 'Small bouquet', $fl, 12.5, 4], ['كوب', 'Mug', $gf, 5, 10]] as $i => [$n, $e, $ca, $pr, $q]) $id["prod$i"] = Product::create(['business_id' => 5, 'category_id' => $ca->id, 'name' => $n, 'name_en' => $e, 'price' => $pr, 'cost' => 2, 'quantity' => $q, 'alert_qty' => 1, 'active' => true, 'published' => true])->id;
 App\Models\Addon::create(['business_id' => 5, 'name' => 'شوكولاتة', 'name_en' => 'Chocolate', 'price' => 3, 'active' => true, 'pos_enabled' => true, 'web_enabled' => true, 'scope' => App\Models\Addon::SCOPE_ALL]);
 // ── روابطُ ربط العميل
-foreach ([['live', now()->addDays(2), []], ['dead', now()->subDay(), []], ['off', now()->addDays(2), ['revoked_at' => now()->subHour(), 'revoked_by_name' => 'x']]] as [$k, $e, $x]) $id['link_'.$k] = WhatsAppClientLink::create(['business_id' => 3, 'token_hash' => hash('sha256', 'c16-'.$k.str_repeat('t', 40)), 'created_by' => 1, 'created_by_name' => 'مدير', 'expires_at' => $e] + $x)->id;
+foreach ([['live', now()->addDays(2), []], ['dead', now()->subDay(), []], ['off', now()->addDays(2), ['revoked_at' => now()->subHour(), 'revoked_by_name' => 'x']]] as [$k, $e, $x]) $id['link_'.$k] = WhatsAppClientLink::create(['business_id' => 3, 'token_hash' => hash('sha256', substr($k.str_repeat('t', 40), 0, 40)), 'created_by' => 1, 'created_by_name' => 'مدير', 'expires_at' => $e] + $x)->id;
 DB::commit();
 $id['ig_verify'] = App\Support\InstagramPlatform::verifyToken();
+$id['cache_prefix'] = config('cache.prefix');
 echo json_encode($id, JSON_UNESCAPED_UNICODE)."\n";

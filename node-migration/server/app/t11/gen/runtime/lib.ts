@@ -34,8 +34,7 @@ import {
   t,
   type Key,
   NUMERIC,
-  prop,
-} from './core.js'
+  prop, call as callOn } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
 import { classOf } from './eloquent.js'
@@ -1089,7 +1088,16 @@ export const collect = (x: any = null): Collection =>
   new Collection(x instanceof Collection ? x.a.copy() : arr(x).copy())
 export const optional = (x: any = null): any => (x instanceof Optional ? x : new Optional(x))
 export const value = (x: any, ...a: any[]): any => (typeof x === 'function' ? x(...a) : x)
+/** ‎tap($x)->update(…)‎: يُنادى الفعلُ ويعود الكائنُ نفسُه (HigherOrderTapProxy) */
+class TapProxy {
+  constructor(private x: any) {}
+  async __call(n: string, a: any[]): Promise<any> {
+    await callOn(this.x, n, a)
+    return this.x
+  }
+}
 export const tap = (x: any, f: any = null): any =>
+  f === null ? new TapProxy(x) :
   run(
     (function* (): any {
       if (f) yield fn(f)(x)
@@ -1203,4 +1211,11 @@ export const mb_strimwidth = (x: any, from: any, width: any, mark: any = ''): st
   let o = '', n = 0
   for (const c of v) { const k = mb_strwidth(c); if (n + k > room) break; n += k; o += c }
   return o + s(mark)
+}
+
+/** ‎basename‎ بمحدِّد Unix وحده */
+export const basename = (x: any, suffix: any = ''): string => {
+  const v = s(x).replace(/\/+$/, '').split('/').pop() ?? ''
+  const e = s(suffix)
+  return e !== '' && v !== e && v.endsWith(e) ? v.slice(0, -e.length) : v
 }

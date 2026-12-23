@@ -4,8 +4,9 @@ import { R, F } from '../../runtime/index.js'
 
 export class KeywordMatch {
   static fqcn = "App\\Support\\KeywordMatch"
-  static get CONTAINS(): any { return R.once(this, 'CONTAINS', () => "contains") }
+  static get MODES(): any { return R.once(this, 'MODES', () => R.l(KeywordMatch.CONTAINS, KeywordMatch.EXACT)) }
   static get ANY(): any { return R.once(this, 'ANY', () => "any") }
+  static get CONTAINS(): any { return R.once(this, 'CONTAINS', () => "contains") }
   static get EXACT(): any { return R.once(this, 'EXACT', () => "exact") }
   static get ATTACHED(): any { return R.once(this, 'ATTACHED', () => "[وف]?[بلكعه]?(?:ال|ل)?") }
 

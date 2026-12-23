@@ -2,7 +2,10 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { merchant } from '../../settings/http.js'
+import { Abort, merchant, routeUrl, type Handler } from '../../settings/http.js'
+import * as P from '../../settings/permissions.js'
+import { resolveLaravelAuth } from '../../t4/session.js'
+import { touchAndAge } from '../../t4/session_write.js'
 import { pocRoot } from '../../t4/env.js'
 import { planned } from '../../website/base.js'
 import { throttled } from '../../website/throttle.js'
@@ -13,11 +16,47 @@ type Entry = { method: string; name: string; action: string; middleware_resolved
 const byName = new Map((JSON.parse(readFileSync(resolve(pocRoot, 'manifest/routes.json'), 'utf8')).routes as Entry[]).filter((e) => e.name).map((e) => [e.name, e]))
 const of = (ctx: HttpContext) => { const e = byName.get(ctx.route!.name!)!; const [cls, method] = e.action.split('@'); return { e, cls, method, params: e.parameters.map((p) => p.name) } }
 
+/**
+ * ‎CheckAbility‎ لمسارات الصندوق: صلاحيّتُها فعلٌ (‎Permissions::routeAction‎) لا قسم، و‎refusal()‎ في C4 لا تعرف إلّا القسم.
+ * فتُطلب السلسلةُ حتى ‎auth‎ ويُستكمل ما بعدها هنا بترتيب Laravel: business ← panel ← ability.
+ */
+const entering = (handler: Handler): Handler => async (c, request) => {
+  if (!c.user.business_id) {
+    if (c.user.role !== 'super_admin') throw new Abort(403, c.t('حسابك غير مرتبط بأي متجر.'))
+    return { to: routeUrl('super-admin.dashboard'), flash: { toast: { msg: c.t('لوحة النشاط تخصّ متجرًا بعينه — ادخل إليه من صفحة الشركات.'), type: 'info' } } }
+  }
+  if (!P.entersPanel(c.user)) throw new Abort(403, c.t('ليس لديك صلاحية الوصول إلى هذه الصفحة.'))
+  if (!P.may(c.user, P.routeAction(c.http.route!.name!)!)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
+  return handler(c, request)
+}
+/** كلُّ ‎may:‎ على المسار بترتيبها (`planned` تفحص الأولى وحدها) */
+const allowed = (actions: string[], handler: Handler): Handler => async (c, request) => {
+  for (const a of actions) if (!P.may(c.user, a)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
+  return handler(c, request)
+}
+/** 429 تمرّ بـStartSession: يتعمّر الوميضُ وتُحفظ ‎_previous‎ كما في أيّ ردّ */
+async function limited(ctx: HttpContext): Promise<void> {
+  if (ctx.response.getStatus() !== 429) return
+  const { user, session, sid } = await resolveLaravelAuth(ctx.request.header('cookie'))
+  if (!sid || !user) return
+  const f = session._flash ?? {}
+  const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
+  await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null)
+}
+
 export default class C16Controller {
   /** مسارُ تاجر: throttle ← السلسلة ← الباقة و`may:` ← المتحكّم */
   async panel(ctx: HttpContext) {
-    const { cls, method, params } = of(ctx)
-    return throttled(ctx, () => merchant(ctx, planned(generated(cls, method, params))).catch((err) => { if (!(err instanceof Sent)) throw err }))
+    const { e, cls, method, params } = of(ctx)
+    const mays = e.middleware_resolved.filter((m) => m.startsWith('may:')).map((m) => m.slice(4))
+    const go = planned(allowed(mays, generated(cls, method, params)))
+    let ran = false
+    const out = await throttled(ctx, () => {
+      ran = true
+      return (P.routeAction(e.name) === null ? merchant(ctx, go) : merchant(ctx, entering(go), 'auth')).catch((err) => { if (!(err instanceof Sent)) throw err })
+    })
+    if (!ran) await limited(ctx)
+    return out
   }
   /** بابٌ عامّ: إشعاراتُ Meta وصفحاتُ الزائر */
   async open(ctx: HttpContext) {

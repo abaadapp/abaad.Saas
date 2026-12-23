@@ -19,11 +19,11 @@ import { parseMultipart } from '../../core/validation/multipart.js'
 import { jsonDecode, isArr, PhpArray } from '../../core/validation/php.js'
 import { RAW } from '#middleware/t11_raw_body_middleware'
 import { showPage } from './admin.js'
+import { ValidationException as Invalid } from '../../core/validation/index.js'
 import { arr, PArr, s, toJs } from './runtime/core.js'
 import { withCtx, type Ctx } from './runtime/ctx.js'
 import { fromC1, Page, Redirect, ValidationException } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
-import { json_encode } from './runtime/lib.js'
 import { disposition } from './ascii.js'
 import { Req } from './runtime/request.js'
 import { cookie, close, open, type Visit } from '../../website/front/session.js'
@@ -57,12 +57,14 @@ export async function reqOf(ctx: HttpContext, all: LaravelRequest, route: string
 /** وسائطُ الفعل كما يحقنها Laravel (`sig` المولَّدة من توقيعه): الطلبُ بنوعه، ومعاملاتُ المسار بترتيبها */
 export function injected(cls: string, method: string, r: Req, params: any[]): any[] {
   const left = params.filter((x) => x !== undefined)
-  const sig = classOf(cls).sig[method] as string[]
+  let k = classOf(cls)
+  while (!k.sig?.[method]) k = Object.getPrototypeOf(k) // فعلٌ موروث: توقيعُه على صنفه (AutomationsController)
+  const sig = k.sig[method] as string[]
   return sig.map((n) => (n === '*request' ? r : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
 }
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
 export const context = (ctx: HttpContext, req: Req, o: { locale: string; user?: any; session: Record<string, any> }): Ctx => ({
-  db, locale: o.locale, request: req, baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],
+  db, locale: o.locale, request: req, put: new Set(), baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],
   session: new Map([...Object.entries(o.session), ['_previous.url', o.session._previous?.url]]),
 })
 /** ‎LiveStamp::flush‎: ختمُ متجر الداخل، وما لا يُعرف متجرُه لا يحرّك العامَّ إلّا بجدولٍ في GLOBAL_LOUD */
@@ -84,11 +86,13 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
     ctx.response.header('X-RateLimit-Limit', String(h.limit)).header('X-RateLimit-Remaining', String(h.remaining))
   }
   const locale = await localeFor(v.user, v.session)
-  const opt = { locale, db, session: { sid: v.sid, data: v.session } }
+  const opt = { locale, db, base: rootOf(ctx), session: { sid: v.sid, data: v.session } }
   const all = raw ? (new (LaravelRequest as any)(ctx, rawInput(ctx, raw), opt) as LaravelRequest) : await LaravelRequest.from(ctx, opt)
   const req = await reqOf(ctx, all, call.route)
   if (raw) { req.content = raw.body; req.headers_('content-type', raw.contentType) }
   const c = context(ctx, req, { locale, user: v.user, session: v.session })
+  // الجلسةُ القائمة تُعمَّر قبل المتحكّم (كما في سلسلة C4): فما يومضه لا يُمحى بتعمير ما قبله. والجديدةُ تُكتب بعده بما وضعه فيها
+  if (!v.fresh) await done()
   try {
     return await withCtx(c, async () => {
       try {
@@ -98,8 +102,8 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
         // ‎session()->put‎ في المتحكّم: مع الصفّ الجديد، أو على صفّ الجلسة القائمة
         if (c.put?.size) { const put = Object.fromEntries([...c.put].map((k) => [k, toJs(c.session!.get(k) ?? null)])); if (v.fresh) Object.assign(v.session, put); else await amendSession(v.sid, { put }) }
         await answer(ctx, v, out)
-      } catch (e) { await refused(ctx, v, e, c.locale) }
-      await done()
+      } catch (e) { await refused(ctx, e, c.locale, all) }
+      if (v.fresh) await done()
     })
   } finally { await stamp(c.wrote!, Number(v.user?.business_id ?? 0)) }
 }
@@ -157,19 +161,12 @@ const redirectPage = (to: string) => `<!DOCTYPE html>
         Redirecting to <a href="${esc(to)}">${esc(to)}</a>.
     </body>
 </html>`
-export async function refused(ctx: HttpContext, v: Visit | null, e: any, locale: string): Promise<unknown> {
+export async function refused(ctx: HttpContext, e: any, locale: string, all: LaravelRequest): Promise<unknown> {
   ctx.response.header('cache-control', 'no-cache, private').header('X-Frame-Options', 'SAMEORIGIN')
   if (e instanceof HttpException) return sendError(ctx, locale, e.status as 404, e.message)
   if (e?.kind === 'Illuminate\\Database\\Eloquent\\ModelNotFoundException') return sendError(ctx, locale, 404, expectsJson((n) => ctx.request.header(n)) ? e.message : 'Not Found')
-  if (e instanceof ValidationException) {
-    if (expectsJson((n) => ctx.request.header(n))) return ctx.response.status(422).header('content-type', 'application/json').send(json_encode(arrOf(e)))
-    const r = new Redirect('', 302)
-    r.headers.set('Location', v?.session._previous?.url ?? rootOf(ctx))
-    r.withErrors(e.errors())
-    return answer(ctx, v, r)
-  }
+  if (e instanceof ValidationException) return all.invalid(new Invalid(e.bag.b, locale))
   if (!expectsJson((n) => ctx.request.header(n))) throw e
   ctx.logger.error({ err: e }, 'c16')
   return ctx.response.status(500).header('content-type', 'application/json').send('{"message":"Server Error"}')
 }
-const arrOf = (e: ValidationException) => { const a = new PArr(); a.set('message', e.message); a.set('errors', e.errors()); return a }

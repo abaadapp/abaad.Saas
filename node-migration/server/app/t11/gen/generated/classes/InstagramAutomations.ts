@@ -16,10 +16,10 @@ import { R, F, Log } from '../../runtime/index.js'
 
 export class InstagramAutomations {
   static fqcn = "App\\Support\\InstagramAutomations"
-  static get TAKEN(): any { return R.once(this, 'TAKEN', () => "taken") }
-  static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
   static get COMMENT(): any { return R.once(this, 'COMMENT', () => "comment") }
   static get MESSAGE(): any { return R.once(this, 'MESSAGE', () => "message") }
+  static get TAKEN(): any { return R.once(this, 'TAKEN', () => "taken") }
+  static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
   static get ANSWERED(): any { return R.once(this, 'ANSWERED', () => R.l("comments", "messages", "messaging_postbacks")) }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
   static get IGNORED(): any { return R.once(this, 'IGNORED', () => "ignored") }

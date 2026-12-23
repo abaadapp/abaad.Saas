@@ -16,7 +16,7 @@ import { ctx } from './ctx.js'
 import { appKey } from '../../../t4/env.js'
 import { conf } from '../conf.js'
 import { exec, query } from './eloquent.js'
-import { Headers, HtmlString, Response, route_, Storage, View } from './facades.js'
+import { Headers, HtmlString, Response, route_, Storage, Str, View } from './facades.js'
 import { http_build_query, json_decode, json_encode, value } from './lib.js'
 import { Carbon } from './carbon.js'
 
@@ -323,6 +323,11 @@ export class UploadedFile {
   getRealPath(): any { return this }
   getSize() { return this.f.size() }
   get() { return this.f.bytes() }
+  /** ‎store‎: اسمٌ عشوائيٌّ وامتدادٌ من البايتات */
+  store(dir: any = '', disk: any = 'local') {
+    const e = this.f.guessExtension()
+    return this.storeAs(dir, Str.random(40) + (e ? '.' + e : ''), disk)
+  }
   storeAs(dir: any, name: any, disk: any = 'local') {
     const p = `${s(dir).replace(/^\/+|\/+$/g, '')}/${s(name)}`
     return Storage.disk(disk).put(p, this.f.bytes()) ? p : false

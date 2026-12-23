@@ -1,7 +1,9 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { InstagramAutomations } from './InstagramAutomations.js'
 import { WhatsAppAutoReply } from './WhatsAppAutoReply.js'
 import { ChannelAutomationsSwitch } from './ChannelAutomationsSwitch.js'
+import { Activity } from './Activity.js'
 import { WhatsAppOrderReplies } from './WhatsAppOrderReplies.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { ChannelAutomationRun } from './ChannelAutomationRun.js'
@@ -13,6 +15,7 @@ import { ChannelAutomation } from './ChannelAutomation.js'
 import { KeywordMatch } from './KeywordMatch.js'
 import { Product } from './Product.js'
 import { Storefront } from './Storefront.js'
+import { InstagramMessenger } from './InstagramMessenger.js'
 import { WhatsAppCoexistence } from './WhatsAppCoexistence.js'
 import { WhatsAppChatMessage } from './WhatsAppChatMessage.js'
 import { WhatsAppChat } from './WhatsAppChat.js'
@@ -20,31 +23,35 @@ import { Business } from './Business.js'
 import { Contention } from './Contention.js'
 import { Sitemap } from './Sitemap.js'
 import { WhatsAppOrders } from './WhatsAppOrders.js'
-import { InstagramAutomations } from './InstagramAutomations.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { ChannelAutomationTemplates } from './ChannelAutomationTemplates.js'
-import { InstagramMessenger } from './InstagramMessenger.js'
-import { R, F, DB, Log, Carbon } from '../../runtime/index.js'
+import { R, F, DB, Storage, Log, Carbon } from '../../runtime/index.js'
 
 export class ChannelAutomations {
   static fqcn = "App\\Support\\ChannelAutomations"
   static get INSTAGRAM(): any { return R.once(this, 'INSTAGRAM', () => "instagram") }
   static get WHATSAPP(): any { return R.once(this, 'WHATSAPP', () => "whatsapp") }
-  static get PICKER_PRODUCTS(): any { return R.once(this, 'PICKER_PRODUCTS', () => 300) }
-  static get VARIABLES(): any { return R.once(this, 'VARIABLES', () => R.m(["name", R.l("{الاسم}", "{name}")], ["store", R.l("{المتجر}", "{store}")], ["store_link", R.l("{رابط_المتجر}", "{store_link}")], ["product", R.l("{المنتج}", "{product}")], ["price", R.l("{السعر}", "{price}")], ["product_link", R.l("{رابط_المنتج}", "{product_link}")], ["last_order", R.l("{آخر_طلب}", "{last_order}")])) }
-  static get MAX_AUTOMATIONS(): any { return R.once(this, 'MAX_AUTOMATIONS', () => 50) }
+  static get MAX_NAME(): any { return R.once(this, 'MAX_NAME', () => 80) }
+  static get TRIGGERS(): any { return R.once(this, 'TRIGGERS', () => R.m([ChannelAutomations.WHATSAPP, R.l(ChannelAutomations.TRIGGER_KEYWORD)], [ChannelAutomations.INSTAGRAM, R.l(InstagramAutomations.COMMENT, InstagramAutomations.MESSAGE)])) }
+  static get MAX_POSTS(): any { return R.once(this, 'MAX_POSTS', () => 20) }
+  static get POST_ID(): any { return R.once(this, 'POST_ID', () => "/^[0-9]{5,40}$/") }
+  static get MAX_PUBLIC(): any { return R.once(this, 'MAX_PUBLIC', () => 5) }
   static get MAX_KEYWORDS(): any { return R.once(this, 'MAX_KEYWORDS', () => 20) }
   static get MAX_KEYWORD(): any { return R.once(this, 'MAX_KEYWORD', () => 40) }
-  static get MAX_NAME(): any { return R.once(this, 'MAX_NAME', () => 80) }
   static get MAX_TEXT(): any { return R.once(this, 'MAX_TEXT', () => WhatsAppAutoReply.MAX_TEXT) }
-  static get BUTTON_TITLE_MAX(): any { return R.once(this, 'BUTTON_TITLE_MAX', () => 20) }
-  static get COOLDOWN_MAX(): any { return R.once(this, 'COOLDOWN_MAX', () => 10080) }
-  static get MAX_POSTS(): any { return R.once(this, 'MAX_POSTS', () => 20) }
-  static get MAX_PUBLIC(): any { return R.once(this, 'MAX_PUBLIC', () => 5) }
-  static get BUTTON_LINK(): any { return R.once(this, 'BUTTON_LINK', () => "link") }
   static get BUTTON_REPLY(): any { return R.once(this, 'BUTTON_REPLY', () => "reply") }
+  static get BUTTON_LINK(): any { return R.once(this, 'BUTTON_LINK', () => "link") }
+  static get BUTTON_TITLE_MAX(): any { return R.once(this, 'BUTTON_TITLE_MAX', () => 20) }
+  static get VARIABLES(): any { return R.once(this, 'VARIABLES', () => R.m(["name", R.l("{الاسم}", "{name}")], ["store", R.l("{المتجر}", "{store}")], ["store_link", R.l("{رابط_المتجر}", "{store_link}")], ["product", R.l("{المنتج}", "{product}")], ["price", R.l("{السعر}", "{price}")], ["product_link", R.l("{رابط_المنتج}", "{product_link}")], ["last_order", R.l("{آخر_طلب}", "{last_order}")])) }
+  static get COOLDOWN_MAX(): any { return R.once(this, 'COOLDOWN_MAX', () => 10080) }
+  static get TRIGGER_KEYWORD(): any { return R.once(this, 'TRIGGER_KEYWORD', () => "keyword") }
   static get MAX_LIST_ROWS(): any { return R.once(this, 'MAX_LIST_ROWS', () => 10) }
   static get MAX_BUTTONS(): any { return R.once(this, 'MAX_BUTTONS', () => 3) }
+  static get MAX_AUTOMATIONS(): any { return R.once(this, 'MAX_AUTOMATIONS', () => 50) }
+  static get DEFAULT_COOLDOWN(): any { return R.once(this, 'DEFAULT_COOLDOWN', () => 60) }
+  static get FILES_DIR(): any { return R.once(this, 'FILES_DIR', () => "channel-automations") }
+  static get PICKER_PRODUCTS(): any { return R.once(this, 'PICKER_PRODUCTS', () => 300) }
+  static get PLACEHOLDER(): any { return R.once(this, 'PLACEHOLDER', () => "/\\[[^\\]\\n]{1,80}\\]/u") }
   static get SKIP_COOLDOWN(): any { return R.once(this, 'SKIP_COOLDOWN', () => "cooldown") }
   static get SENDING(): any { return R.once(this, 'SENDING', () => "sending") }
   static get SKIP_EMPTY(): any { return R.once(this, 'SKIP_EMPTY', () => "empty_text") }
@@ -58,6 +65,23 @@ export class ChannelAutomations {
 return (($business != null) && R.t((await ChannelAutomationsSwitch.allows(R.int(R.prop($business, "id"))))));
   }
 
+  static buttons($buttons: any, $max: any = ChannelAutomations.MAX_BUTTONS): any {
+let $clean: any, $b: any, $title: any; $max = R.int($max); 
+$clean = R.l();
+L1: for (const [, v1] of R.each($buttons)) {
+$b = v1;
+$title = F.mb_substr(F.trim(R.s((R.at($b, "title") ?? ""))), 0, ChannelAutomations.BUTTON_TITLE_MAX);
+if (($title === "")) {
+continue L1;
+}
+if (R.same((R.at($b, "type") ?? null), ChannelAutomations.BUTTON_LINK)) {
+return R.l(R.m(["type", ChannelAutomations.BUTTON_LINK], ["title", $title], ["url", F.mb_substr(F.trim(R.s((R.at($b, "url") ?? ""))), 0, 500)]));
+}
+$clean = R.put($clean, [R.NEXT], R.m(["type", ChannelAutomations.BUTTON_REPLY], ["title", $title]));
+}
+return F.array_slice(R.cp($clean), 0, $max);
+  }
+
   static async claim($business: any, $automation: any, $row: any): Promise<any> {
 
 return (await DB.transaction((async () => { let $run: any; $run = (await ChannelAutomations.reserve($business, $automation, ChannelAutomations.WHATSAPP, ChannelAutomations.sourceKey($row), R.s(R.prop($row, "from_phone"))));
@@ -65,6 +89,19 @@ if (($run != null)) {
 (await R.call(R.call($row, "forceFill", [R.m(["replied_at", F.now()])]), "save", []));
 }
 return $run; })));
+  }
+
+  static async delete($automation: any): Promise<any> {
+let $name: any, $id: any, $channel: any, $file: any; 
+$name = R.prop($automation, "name");
+$id = R.prop($automation, "id");
+$channel = ChannelAutomations.label(R.s(R.prop($automation, "channel")));
+$file = R.prop($automation, "attachment_path");
+(await R.call($automation, "delete", []));
+if (F.filled($file)) {
+(await R.call(Storage.disk("local"), "delete", [$file]));
+}
+(await Activity.log("settings", (((R.s($channel) + " — حُذفت أتمتة «") + R.s($name)) + "»"), R.m(["subject_type", "App\\Models\\ChannelAutomation"], ["subject_id", $id])));
   }
 
   static async deliver($business: any, $connection: any, $automation: any, $row: any, $run: any, $chat: any, $body: any, $lang: any): Promise<any> {
@@ -84,6 +121,11 @@ $code = (R.t($ok) ? null : R.s((R.t(_t2 = R.at($result, "code")) ? _t2 : "provid
 if (!R.t($ok)) {
 Log.warning("whatsapp.automation_failed", R.m(["business_id", R.prop($business, "id")], ["automation_id", R.prop($automation, "id")], ["meta_code", $code]));
 }
+  }
+
+  static label($channel: any): any {
+$channel = R.s($channel); 
+return (R.same($channel, ChannelAutomations.INSTAGRAM) ? "إنستقرام" : "واتساب");
   }
 
   static async lastOrder($business: any, $phone: any, $chat: any, $lang: any): Promise<any> {
@@ -135,21 +177,21 @@ let $best: any, $score: any, $rows: any, $automation: any, $chosen: any, $hit: a
 $best = null;
 $score = null;
 $rows = (await R.call(R.call(R.call(R.call(R.call(ChannelAutomation.query().where("business_id", $businessId), "where", ["channel", $channel]), "where", ["status", ChannelAutomation.PUBLISHED]), "orderBy", ["id"]), "limit", [ChannelAutomations.MAX_AUTOMATIONS]), "get", []));
-L1: for (const [, v1] of R.each($rows)) {
-$automation = v1;
+L2: for (const [, v2] of R.each($rows)) {
+$automation = v2;
 if ((($trigger != null) && !R.same(R.prop($automation, "trigger"), $trigger))) {
-continue L1;
+continue L2;
 }
 $chosen = ChannelAutomations.postIds($automation);
 if ((!R.same($chosen, R.l()) && R.same(F.array_intersect($chosen, $posts), R.l()))) {
-continue L1;
+continue L2;
 }
 if ((F.filled(R.prop($automation, "excluded")) && (KeywordMatch.first($text, R.arr(R.prop($automation, "excluded"))) != null))) {
-continue L1;
+continue L2;
 }
 $hit = ((R.same(R.prop($automation, "match"), KeywordMatch.ANY) && !R.same($chosen, R.l())) ? "" : KeywordMatch.first($text, R.arr(R.prop($automation, "keywords")), R.s(R.prop($automation, "match"))));
 if (($hit == null)) {
-continue L1;
+continue L2;
 }
 $mine = R.l((!R.same($chosen, R.l()) ? 1 : 0), (R.same(R.prop($automation, "match"), KeywordMatch.EXACT) ? 1 : 0), F.mb_strlen(KeywordMatch.normalize($hit)));
 if ((($score == null) || (R.cmp($mine, $score) > 0))) {
@@ -162,6 +204,19 @@ return $best;
   static postIds($automation: any): any {
 
 return F.array_values(F.array_filter(F.array_map((($p: any): any => R.s((F.is_array($p) ? (R.at($p, "id") ?? "") : $p))), R.arr((R.prop($automation, "posts") ?? R.l())))));
+  }
+
+  static posts($posts: any): any {
+let $out: any, $p: any, $id: any; 
+$out = R.l();
+L3: for (const [, v3] of R.each($posts)) {
+$p = v3;
+$id = F.trim(R.s((F.is_array($p) ? (R.at($p, "id") ?? "") : $p)));
+if ((R.t(F.preg_match(ChannelAutomations.POST_ID, $id)) && !F.array_key_exists($id, R.cp($out)))) {
+$out = R.put($out, [$id], R.m(["id", $id], ["caption", F.mb_substr(F.trim(R.s((F.is_array($p) ? (R.at($p, "caption") ?? "") : ""))), 0, 120)]));
+}
+}
+return F.array_slice(F.array_values(R.cp($out)), 0, ChannelAutomations.MAX_POSTS);
   }
 
   static async product($automation: any): Promise<any> {
@@ -180,6 +235,12 @@ return $root;
 }
 $shown = (R.t(R.prop($product, "active")) && R.t(R.prop($product, "published")));
 return ((R.same((await Storefront.serves($business)), Storefront.SERVES_THEME) && R.t($shown)) ? ((R.s($root) + "/p/") + R.s(R.prop($product, "id"))) : $root);
+  }
+
+  static publicReplies($replies: any): any {
+let $clean: any; 
+$clean = F.array_map((($r: any): any => F.mb_substr(F.trim(R.s($r)), 0, InstagramMessenger.COMMENT_TEXT)), $replies);
+return F.array_slice(F.array_values(F.array_unique(F.array_filter($clean, (($r: any): any => ($r !== ""))))), 0, ChannelAutomations.MAX_PUBLIC);
   }
 
   static async quiet($businessId: any, $from: any, $automation: any): Promise<any> {
@@ -213,11 +274,11 @@ return "";
 }
 $product = (await ChannelAutomations.product($automation));
 $values = R.l();
-L2: for (const [k2, v2] of R.each(ChannelAutomations.VARIABLES)) {
-$key = k2;
-$tokens = v2;
+L4: for (const [k4, v4] of R.each(ChannelAutomations.VARIABLES)) {
+$key = k4;
+$tokens = v4;
 if (!R.t(ChannelAutomations.uses($text, $tokens))) {
-continue L2;
+continue L4;
 }
 $values = R.put($values, [$key], R.cp((R.at($known, $key) ?? (_t3 = $key, (_t3 === "name") ? (await ChannelAutomations.name($business, $phone, $chat)) : (_t3 === "store") ? F.trim(R.s((($lang === "en") ? (R.t(_t4 = R.prop($business, "name_en")) ? _t4 : R.prop($business, "name")) : R.prop($business, "name")))) : (_t3 === "store_link") ? R.s((await ChannelAutomations.storeLink($business))) : (_t3 === "product") ? (($product == null) ? "" : F.trim(R.s(((($lang === "en") && F.filled((R.prop($product, "name_en") ?? null))) ? R.prop($product, "name_en") : R.prop($product, "name"))))) : (_t3 === "price") ? (($product == null) ? "" : Storefront.amount(R.num(R.prop($product, "price")), (await Storefront.currency($business)))) : (_t3 === "product_link") ? R.s((await ChannelAutomations.productLink($business, $product))) : (_t3 === "last_order") ? (await ChannelAutomations.lastOrder($business, $phone, $chat, $lang)) : R.unmatched()))));
 $text = F.str_replace($tokens, R.at($values, $key), $text);
@@ -229,9 +290,9 @@ return F.trim($text);
 
   static renderPublic($text: any, $name: any): any {
 let $key: any, $tokens: any; $text = R.s($text); if ($name != null) $name = R.s($name); 
-L3: for (const [k3, v3] of R.each(ChannelAutomations.VARIABLES)) {
-$key = k3;
-$tokens = v3;
+L5: for (const [k5, v5] of R.each(ChannelAutomations.VARIABLES)) {
+$key = k5;
+$tokens = v5;
 $text = F.str_replace($tokens, (($key === "name") ? R.s($name) : ""), $text);
 }
 return F.trim((F.preg_replace("/[ \\t]{2,}/u", " ", $text) ?? $text));
@@ -246,6 +307,68 @@ return null;
 }
 $run = (await Contention.attempt((async () => (await ChannelAutomationRun.query().create(R.m(["business_id", R.prop($business, "id")], ["automation_id", R.prop($automation, "id")], ["channel", $channel], ["source_key", $sourceKey], ["recipient", $recipient], ["status", ChannelAutomations.SENDING], ["created_at", F.now()]))))));
 return (R.isA($run, "App\\Models\\ChannelAutomationRun") ? $run : null); })));
+  }
+
+  static async save($business: any, $data: any, $automation: any, $user: any, $channel: any = ChannelAutomations.WHATSAPP): Promise<any> {
+let $triggers: any, $trigger: any, $onComment: any, $posts: any, $public: any, $match: any, $keywords: any, $excluded: any, $buttons: any, $status: any, $file: any, $keeps: any, $ar: any, $en: any, $draft: any, $problem: any, $productId: any, $values: any, $old: any; $channel = R.s($channel); 
+$channel = (R.prop($automation, "channel") ?? $channel);
+$triggers = R.at(ChannelAutomations.TRIGGERS, $channel);
+$trigger = (F.in_array((R.at($data, "trigger") ?? null), $triggers, true) ? R.at($data, "trigger") : (R.prop($automation, "trigger") ?? R.at($triggers, 0)));
+$onComment = R.same($trigger, InstagramAutomations.COMMENT);
+$posts = (R.t($onComment) ? ChannelAutomations.posts(R.arr((R.at($data, "posts") ?? R.l()))) : R.l());
+$public = (R.t($onComment) ? ChannelAutomations.publicReplies(R.arr((R.at($data, "public_replies") ?? R.l()))) : R.l());
+$match = (F.in_array((R.at($data, "match") ?? null), (R.t($onComment) ? R.m(R.spread(KeywordMatch.MODES), [R.NEXT, KeywordMatch.ANY]) : KeywordMatch.MODES), true) ? R.at($data, "match") : KeywordMatch.CONTAINS);
+$keywords = ChannelAutomations.words(R.arr((R.at($data, "keywords") ?? R.l())));
+$excluded = ChannelAutomations.words(R.arr((R.at($data, "excluded") ?? R.l())));
+$buttons = (R.t($onComment) ? R.l() : ChannelAutomations.buttons(R.arr((R.at($data, "buttons") ?? R.l())), ChannelAutomations.maxButtons($channel)));
+$status = (R.same((R.at($data, "status") ?? null), ChannelAutomation.PUBLISHED) ? ChannelAutomation.PUBLISHED : ChannelAutomation.DRAFT);
+$file = ((R.same($channel, ChannelAutomations.WHATSAPP) && R.isA((R.at($data, "attachment") ?? null), "Illuminate\\Http\\UploadedFile")) ? R.at($data, "attachment") : null);
+$keeps = ((($file == null) && !R.t((R.at($data, "remove_attachment") ?? false))) && F.filled(R.prop($automation, "attachment_path")));
+if ((($file != null) || R.t($keeps))) {
+$buttons = R.l();
+}
+$ar = F.trim(R.s((R.at($data, "reply_ar") ?? "")));
+$en = F.trim(R.s((R.at($data, "reply_en") ?? "")));
+$draft = new ChannelAutomation(R.m(["channel", $channel], ["trigger", $trigger], ["match", $match], ["keywords", $keywords], ["reply_ar", $ar], ["reply_en", $en], ["buttons", $buttons], ["posts", $posts], ["public_replies", $public]));
+if ((R.same($status, ChannelAutomation.PUBLISHED) && (($problem = (await ChannelAutomations.unpublishable($draft))) != null))) {
+return R.m(["ok", false], ["automation", null], ["message", $problem]);
+}
+if ((($automation == null) && (R.cmp((await R.call(R.call(ChannelAutomation.query().where("business_id", R.prop($business, "id")), "where", ["channel", $channel]), "count", [])), ChannelAutomations.MAX_AUTOMATIONS) >= 0))) {
+return R.m(["ok", false], ["automation", null], ["message", F.__("وصلت إلى :max أتمتة — احذف واحدة قبل أن تضيف غيرها.", R.m(["max", ChannelAutomations.MAX_AUTOMATIONS]))]);
+}
+$productId = ((F.filled((R.at($data, "product_id") ?? null)) && R.t((await R.call(R.call(Product.query().where("business_id", R.prop($business, "id")), "whereKey", [R.at($data, "product_id")]), "exists", [])))) ? R.int(R.at($data, "product_id")) : null);
+$values = R.m(["name", F.mb_substr(F.trim(R.s(R.at($data, "name"))), 0, ChannelAutomations.MAX_NAME)], ["template", (F.filled((R.at($data, "template") ?? null)) ? F.mb_substr(R.s(R.at($data, "template")), 0, 40) : (await R.prop($automation, "template")))], ["trigger", $trigger], ["match", $match], ["keywords", $keywords], ["excluded", (R.same($excluded, R.l()) ? null : $excluded)], ["reply_ar", F.mb_substr($ar, 0, ChannelAutomations.MAX_TEXT)], ["reply_en", F.mb_substr($en, 0, ChannelAutomations.MAX_TEXT)], ["buttons", (R.same($buttons, R.l()) ? null : $buttons)], ["posts", (R.same($posts, R.l()) ? null : $posts)], ["public_replies", (R.same($public, R.l()) ? null : $public)], ["product_id", $productId], ["status", $status], ["cooldown_minutes", F.min(ChannelAutomations.COOLDOWN_MAX, F.max(1, R.int((R.at($data, "cooldown_minutes") ?? ChannelAutomations.DEFAULT_COOLDOWN))))], ["published_at", (R.same($status, ChannelAutomation.PUBLISHED) ? (R.prop($automation, "published_at") ?? F.now()) : R.prop($automation, "published_at"))]);
+$old = R.prop($automation, "attachment_path");
+if (($file != null)) {
+$values = R.put($values, ["attachment_path"], R.cp((await R.call($file, "store", [((R.s(ChannelAutomations.FILES_DIR) + "/") + R.s(R.prop($business, "id"))), "local"]))));
+$values = R.put($values, ["attachment_name"], R.cp(F.mb_substr(F.basename(R.s(R.call($file, "getClientOriginalName", []))), 0, 120)));
+$values = R.put($values, ["attachment_mime"], R.cp(F.mb_substr(R.s(R.call($file, "getMimeType", [])), 0, 60)));
+} else if (!R.t($keeps)) {
+$values = R.add($values, R.m(["attachment_path", null], ["attachment_name", null], ["attachment_mime", null]));
+}
+if (($automation == null)) {
+$automation = (await ChannelAutomation.query().create(R.add($values, R.m(["business_id", R.prop($business, "id")], ["channel", $channel], ["created_by", R.prop($user, "id")]))));
+} else {
+(await R.call(R.call($automation, "forceFill", [R.cp($values)]), "save", []));
+}
+if ((F.filled($old) && !R.same($old, R.prop($automation, "attachment_path")))) {
+(await R.call(Storage.disk("local"), "delete", [$old]));
+}
+(await Activity.log("settings", ((((R.s(ChannelAutomations.label($channel)) + " — أتمتة «") + R.s(R.prop($automation, "name"))) + "»: ") + R.s((R.same($status, ChannelAutomation.PUBLISHED) ? "نُشرت" : "حُفظت مسوّدة"))), R.m(["subject_type", "App\\Models\\ChannelAutomation"], ["subject_id", R.prop($automation, "id")])));
+return R.m(["ok", true], ["automation", $automation], ["message", null]);
+  }
+
+  static async setStatus($automation: any, $status: any): Promise<any> {
+let $problem: any; $status = R.s($status); 
+if (!F.in_array($status, R.l(ChannelAutomation.PUBLISHED, ChannelAutomation.PAUSED), true)) {
+return R.m(["ok", false], ["message", F.__("حال غير معروفة.")]);
+}
+if ((R.same($status, ChannelAutomation.PUBLISHED) && (($problem = (await ChannelAutomations.unpublishable($automation))) != null))) {
+return R.m(["ok", false], ["message", $problem]);
+}
+(await R.call(R.call($automation, "forceFill", [R.m(["status", $status], ["published_at", (R.same($status, ChannelAutomation.PUBLISHED) ? (R.prop($automation, "published_at") ?? F.now()) : R.prop($automation, "published_at"))])]), "save", []));
+(await Activity.log("settings", ((((R.s(ChannelAutomations.label(R.s(R.prop($automation, "channel")))) + " — أتمتة «") + R.s(R.prop($automation, "name"))) + "»: ") + R.s((R.same($status, ChannelAutomation.PUBLISHED) ? "شُغّلت" : "أُوقفت"))), R.m(["subject_type", "App\\Models\\ChannelAutomation"], ["subject_id", R.prop($automation, "id")])));
+return R.m(["ok", true], ["message", null]);
   }
 
   static async skip($business: any, $automation: any, $row: any, $reason: any): Promise<any> {
@@ -300,6 +423,40 @@ return true;
 return true;
   }
 
+  static async unpublishable($a: any): Promise<any> {
+let $instagram: any, $ar: any, $en: any, $texts: any, $link: any, $text: any; 
+$instagram = R.same(R.prop($a, "channel"), ChannelAutomations.INSTAGRAM);
+$ar = F.trim(R.s(R.prop($a, "reply_ar")));
+$en = F.trim(R.s(R.prop($a, "reply_en")));
+$texts = R.m([R.NEXT, $ar], [R.NEXT, $en], R.spread(F.array_map("strval", R.arr((R.prop($a, "public_replies") ?? R.l())))));
+if (R.same(R.prop($a, "match"), KeywordMatch.ANY)) {
+if (R.same((await ChannelAutomations.postIds($a)), R.l())) {
+return F.__("«أي تعليق» يعمل على منشورات تختارها — اختر منشورًا واحدًا على الأقل.");
+}
+} else if (R.same(R.arr(R.prop($a, "keywords")), R.l())) {
+return F.__("اكتب كلمة واحدة على الأقل يكتبها الزبون.");
+}
+if ((($ar === "") && ($en === ""))) {
+return F.__("اكتب نص الرد قبل النشر.");
+}
+if (R.t(F.preg_match(ChannelAutomations.PLACEHOLDER, F.implode(" ", $texts)))) {
+return F.__("أكمل ما بين القوسين [ ] في نص الرد قبل النشر.");
+}
+if ((R.t($instagram) && R.t(ChannelAutomations.uses(F.implode(" ", $texts), R.at(ChannelAutomations.VARIABLES, "last_order"))))) {
+return F.__("«حالة آخر طلب» لا تعمل على إنستقرام — لا رقم للزبون هناك.");
+}
+if (R.t($instagram)) {
+$link = R.call(F.collect(R.arr((R.prop($a, "buttons") ?? R.l()))), "contains", [(($b: any): any => (F.is_array($b) && R.same((R.at($b, "type") ?? null), ChannelAutomations.BUTTON_LINK)))]);
+L6: for (const [, v6] of R.each(R.l($ar, $en))) {
+$text = v6;
+if (((R.cmp(F.strlen($text), InstagramMessenger.TEXT_BYTES) > 0) || (R.t($link) && (R.cmp(F.mb_strlen($text), InstagramMessenger.BUTTON_TEXT) > 0)))) {
+return F.__("النص أطول مما يقبله إنستقرام (نحو 500 حرف عربي) — قصّره.");
+}
+}
+}
+return null;
+  }
+
   static async url($url: any, $automation: any, $business: any): Promise<any> {
 $url = R.s($url); 
 $url = F.trim($url);
@@ -314,8 +471,8 @@ return (R.t(F.preg_match("~^https://[^\\s]+$~i", $url)) ? $url : null);
 
   static uses($text: any, $tokens: any): any {
 let $t: any; $text = R.s($text); 
-L4: for (const [, v4] of R.each($tokens)) {
-$t = v4;
+L7: for (const [, v7] of R.each($tokens)) {
+$t = v7;
 if (F.str_contains($text, $t)) {
 return true;
 }
@@ -334,6 +491,20 @@ $counts = R.call((await R.call(R.call(R.call(R.call(ChannelAutomationRun.query()
 return R.m(["available", (R.t($instagram) ? (await InstagramAutomations.available($business)) : (await ChannelAutomations.available($business)))], ["may_manage", $mayManage], ["automations", R.call(R.call((await R.call($rows, "map", [(async ($a: any) => { let $mine: any, $last: any; $mine = (await R.call($counts, "get", [R.prop($a, "id"), F.collect()]));
 $last = (await R.call($mine, "max", ["last_at"]));
 return R.m(["id", R.prop($a, "id")], ["name", R.prop($a, "name")], ["template", (await R.prop($a, "template"))], ["trigger", R.prop($a, "trigger")], ["posts", F.array_values(R.arr((R.prop($a, "posts") ?? R.l())))], ["public_replies", F.array_values(R.arr((R.prop($a, "public_replies") ?? R.l())))], ["match", R.prop($a, "match")], ["keywords", F.array_values(R.arr(R.prop($a, "keywords")))], ["excluded", F.array_values(R.arr((R.prop($a, "excluded") ?? R.l())))], ["reply_ar", R.s(R.prop($a, "reply_ar"))], ["reply_en", R.s(R.prop($a, "reply_en"))], ["buttons", F.array_values(R.arr((R.prop($a, "buttons") ?? R.l())))], ["attachment_name", R.prop($a, "attachment_name")], ["product_id", R.prop($a, "product_id")], ["status", R.prop($a, "status")], ["cooldown_minutes", R.int(R.prop($a, "cooldown_minutes"))], ["counts", R.m(["matched", R.int((await R.call($mine, "sum", ["n"])))], ["sent", R.int((R.prop(R.call($mine, "firstWhere", ["status", ChannelAutomationRun.SENT]), "n") ?? 0))], ["failed", R.int((R.prop(R.call($mine, "firstWhere", ["status", ChannelAutomationRun.FAILED]), "n") ?? 0))])], ["last_run_at", (R.t($last) ? R.call(Carbon.parse($last), "toIso8601String", []) : null)]); })])), "values", []), "all", [])], ["welcome", ((!R.t($instagram) && R.t((await WhatsAppFeature.canUseOwnNumber($business)))) ? R.m(["enabled", R.at((await WhatsAppAutoReply.settings(R.int(R.prop($business, "id")))), "enabled")], ["state", (await WhatsAppAutoReply.state($business))]) : null)], ["templates", (R.t($instagram) ? ChannelAutomationTemplates.instagram() : ChannelAutomationTemplates.all())], ["products", R.call(R.call(R.call((await R.call(R.call(R.call(R.call(Product.query().where("business_id", R.prop($business, "id")), "where", ["active", true]), "orderBy", ["name"]), "limit", [ChannelAutomations.PICKER_PRODUCTS]), "get", [R.l("id", "name", "price", "active", "published")])), "map", [(($p: any): any => R.m(["id", R.prop($p, "id")], ["name", R.s(R.prop($p, "name"))], ["price", Storefront.amount(R.num(R.prop($p, "price")), $currency)], ["link", (((($root != null) && R.t($theme)) && R.t(R.prop($p, "published"))) ? ((R.s($root) + "/p/") + R.s(R.prop($p, "id"))) : $root)]))]), "values", []), "all", [])], ["context", R.m(["store", R.s(R.prop($business, "name"))], ["store_link", $root])], ["variables", F.array_map((($t: any): any => R.at($t, 0)), (R.t($instagram) ? F.array_diff_key(ChannelAutomations.VARIABLES, R.m(["last_order", true])) : ChannelAutomations.VARIABLES))], ["limits", R.m(["automations", ChannelAutomations.MAX_AUTOMATIONS], ["keywords", ChannelAutomations.MAX_KEYWORDS], ["keyword", ChannelAutomations.MAX_KEYWORD], ["name", ChannelAutomations.MAX_NAME], ["text", ChannelAutomations.MAX_TEXT], ["buttons", ChannelAutomations.maxButtons($channel)], ["button_title", ChannelAutomations.BUTTON_TITLE_MAX], ["cooldown_max", ChannelAutomations.COOLDOWN_MAX], ["posts", ChannelAutomations.MAX_POSTS], ["public_replies", ChannelAutomations.MAX_PUBLIC], ["public_reply", InstagramMessenger.COMMENT_TEXT], ["bytes", (R.t($instagram) ? InstagramMessenger.TEXT_BYTES : null)])]);
+  }
+
+  static words($words: any): any {
+let $out: any, $w: any, $key: any; 
+$out = R.l();
+L8: for (const [, v8] of R.each($words)) {
+$w = v8;
+$w = F.mb_substr(F.trim(R.s($w)), 0, ChannelAutomations.MAX_KEYWORD);
+$key = KeywordMatch.normalize($w);
+if ((($key !== "") && !F.array_key_exists($key, R.cp($out)))) {
+$out = R.put($out, [$key], R.cp($w));
+}
+}
+return F.array_slice(F.array_values(R.cp($out)), 0, ChannelAutomations.MAX_KEYWORDS);
   }
 }
 R.register(ChannelAutomations)

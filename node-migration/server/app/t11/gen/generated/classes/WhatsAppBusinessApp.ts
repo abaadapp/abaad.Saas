@@ -21,6 +21,13 @@ export class WhatsAppBusinessApp {
 return (((R.t((await WhatsAppFeature.businessAppPurchased($business))) && R.t((await WhatsAppEmbeddedSignup.configured()))) && R.t((await WhatsAppOnboarding.coexistenceOpen()))) && !R.t((await WhatsAppMerchantLink.ownAppFor(R.int(R.prop($business, "id"))))));
   }
 
+  static async home($business: any): Promise<any> {
+let $api: any, $hasApi: any; 
+$api = (await WhatsAppConnections.forBusinessKind(R.int(R.prop($business, "id")), WhatsAppConnection.KIND_API));
+$hasApi = (($api != null) && !R.same(R.prop($api, "status"), WhatsAppConnection.INACTIVE));
+return ((!R.t($hasApi) && R.t((await WhatsAppBusinessApp.visible($business)))) ? "business" : "api");
+  }
+
   static async line($business: any): Promise<any> {
 
 return (await WhatsAppConnections.forBusinessKind(R.int(R.prop($business, "id")), WhatsAppConnection.KIND_BUSINESS_APP));

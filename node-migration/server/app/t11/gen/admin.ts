@@ -35,7 +35,7 @@ export const generated = (cls: string, method: string, params: string[] = []): H
       if (r instanceof Redirect) {
         const flash = Object.fromEntries([...r.flash].map(([k, v]) => [k, toJs(v)]))
         const errors = r.errors ? Object.fromEntries([...r.errors].map(([k, v]) => [String(k), [toJs(v)].flat()])) : undefined
-        return r.isBack ? { back: true, flash, ...(errors ? { errors, ...(r.input ? {} : { input: false as const }) } : {}) } : { to: r.getTargetUrl(), flash }
+        return r.isBack ? { back: true, flash, ...(errors ? { errors, ...(r.input ? {} : { input: false as const }) } : {}) } : { to: r.getTargetUrl(), flash: { ...flash, ...(errors ? { errors: { default: { format: ':message', messages: errors } } } : {}) } }
       }
       if (r instanceof Response && !(r.body instanceof View) && !r.stream && /json/.test(String(r.headers.get('content-type')))) return { json: JSON.parse(String(r.body)), status: r.status }
       await answer(http, null, r)
@@ -82,5 +82,6 @@ export async function showPage(ctx: HttpContext, v: Visit | null, r: Page): Prom
   }
   for (const [k, x] of r.headers.h) ctx.response.header(k, String(x))
   ctx.response.header('X-Frame-Options', 'SAMEORIGIN')
-  return ctx.inertia.render(r.page as any, { ...(user ? {} : GUEST), ...JSON.parse(json_encode(r.props)) } as any, { locale, csrfToken: session._token ?? '', routeGroup: group, ziggyJson: JSON.stringify(tableFor(group, base)), ziggyFn })
+  const out = await ctx.inertia.render(r.page as any, { ...(user ? {} : GUEST), ...JSON.parse(json_encode(r.props)) } as any, { locale, csrfToken: session._token ?? '', routeGroup: group, ziggyJson: JSON.stringify(tableFor(group, base)), ziggyFn })
+  return ctx.response.send(out as any)
 }

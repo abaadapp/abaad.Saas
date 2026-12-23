@@ -25,7 +25,7 @@ export type PhpValue = null | boolean | number | bigint | PhpFloat | string | Ph
 const INT_KEY = /^(0|-?[1-9]\d*)$/
 /** مفتاح مصفوفة PHP: «12» تصير 12، و«012» و«1.5» تبقى نصًّا */
 export const phpKey = (k: PhpKey): PhpKey =>
-  typeof k === 'string' && k.length < 17 && INT_KEY.test(k) && Number.isSafeInteger(Number(k))
+  typeof k === 'string' && k.length < 18 && INT_KEY.test(k) && Number.isSafeInteger(Number(k))
     ? Number(k)
     : k
 
@@ -254,8 +254,8 @@ export function strReplace(pairs: Array<[string, string]>, subject: string): str
 /** Str::is بنمطٍ واحد */
 export function strIs(pattern: string, value: string): boolean {
   if (pattern === '*' || pattern === value) return true
-  if (!pattern.includes('*')) return false
-  if (!validUtf8(value) || !validUtf8(pattern)) return false
+  if (!validUtf8(pattern)) throw new PhpError('ErrorException', 'preg_match(): Compilation failed')
+  if (!validUtf8(value)) return false
   return new RegExp('^' + pattern.split('*').map(reEsc).join('.*') + '$', 'su').test(value)
 }
 
@@ -394,7 +394,6 @@ export function identical(a: PhpValue, b: PhpValue): boolean {
   }
   if (a instanceof PhpFloat || b instanceof PhpFloat)
     return isFloat(a) && isFloat(b) && numEq(a as any, b as any)
-  if (typeof a === 'bigint' && typeof b === 'bigint') return a === b
   return a === b
 }
 /** filter_var(…, FILTER_VALIDATE_INT) !== false — والقيمة عددًا */
@@ -407,28 +406,25 @@ export function filterInt(v: PhpValue): bigint | false {
   return b >= I64_MIN && b <= I64_MAX ? b : false
 }
 
-/** ‎(int) $v‎ — number، أو bigint فوق 2^53؛ والنصُّ الطويل يُشبَع عند حدّ 64 بتًّا */
+const narrow = (b: bigint): number | bigint => (Number.isSafeInteger(Number(b)) ? Number(b) : b)
+/** ‎(int) $v‎ — number، أو bigint فوق 2^53. ما جاوز 64 بتًّا: النصُّ يقف عند الحدّ، والعائم يُلتفّ */
 export function toInt(v: PhpValue): number | bigint {
-  if (v === null) return 0
-  if (typeof v === 'boolean') return v ? 1 : 0
-  if (isArr(v)) return v.size ? 1 : 0
+  if (v === null || typeof v === 'boolean') return Number(v)
   if (typeof v === 'bigint') return v
-  const of = (d: number) =>
-    Number.isFinite(d) && Math.abs(d) < 9.2e18
-      ? Number.isSafeInteger(Math.trunc(d))
-        ? Math.trunc(d)
-        : BigInt(Math.trunc(d))
-      : 0
-  if (v instanceof PhpFloat) return of(v.value)
-  if (typeof v === 'number') return of(v)
+  if (isArr(v)) return v.size ? 1 : 0
+  if (typeof v === 'number' || v instanceof PhpFloat) {
+    const d = v instanceof PhpFloat ? v.value : v
+    return Number.isFinite(d) ? narrow(BigInt.asIntN(64, BigInt(Math.trunc(d)))) : 0
+  }
   if (typeof v !== 'string')
     throw new PhpError('ErrorException', 'Object could not be converted to int')
-  const m = /^[ \t\n\r\v\f]*([+-]?)(\d+(?!\d*[.eE]\d)|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)/.exec(v)
+  const m = /^[ \t\n\r\v\f]*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)/.exec(v)
   if (!m) return 0
-  if (!/^\d+$/.test(m[2])) return of(Number(m[1] + m[2]))
-  let b = BigInt(m[1] === '-' ? `-${m[2]}` : m[2])
-  b = b > I64_MAX ? I64_MAX : b < I64_MIN ? I64_MIN : b
-  return Number.isSafeInteger(Number(b)) ? Number(b) : b
+  const digits = m[1].replace(/^\+/, '')
+  const d = Math.trunc(Number(digits))
+  if (!Number.isFinite(d)) return 0
+  const b = BigInt(/^-?\d+$/.test(digits) ? digits : d)
+  return narrow(b > I64_MAX ? I64_MAX : b < I64_MIN ? I64_MIN : b)
 }
 
 /* ───── كسورٌ عشريّة دقيقة (Brick\Math\BigNumber) ───── */

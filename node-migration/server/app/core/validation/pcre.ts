@@ -122,19 +122,11 @@ function compile(pattern: string): Compiled {
         if (src[i] === '[' && src[i + 1] === ':') throw new Error('PCRE: POSIX class')
         if (src[i] === '\\') body += esc(true)
         else {
-          // شرطةٌ حرفيّة في آخر الصنف أو أوّله أو بعد صنفٍ مختصر
           const ch = String.fromCodePoint(src.codePointAt(i)!)
-          const literalDash =
-            ch === '-' &&
-            (body.length <= 1 ||
-              body.endsWith('[^') ||
-              src[i + 1] === ']' ||
-              /(?:\\p\{\w+\}|0-9|\\r|_)$/.test(body))
-          body += literalDash
-            ? '\\-'
-            : /[[\]{}()/|^$.*+?&~!#%,:;<=>@`]/.test(ch) && ch !== '-' && /[[\]{}()/|^]/.test(ch)
-              ? '\\' + ch
-              : ch
+          // شرطةٌ بعد صنفٍ مختصر حرفيّة عند PCRE، ومرفوضة في JS ما لم تُهرَّب
+          const literal =
+            /[[\]{}()/|^]/.test(ch) || (ch === '-' && /(?:\\p\{\w+\}|0-9|\\r|_)$/.test(body))
+          body += literal ? '\\' + ch : ch
           i += ch.length
         }
       }
@@ -197,10 +189,6 @@ function compile(pattern: string): Compiled {
         out = `${out.slice(0, last)}(?:(?=(${at}${q}))\\${atoms})`
       } else {
         out += q
-        if (src[i] === '?') {
-          out += '?'
-          i++
-        }
       }
       continue
     }

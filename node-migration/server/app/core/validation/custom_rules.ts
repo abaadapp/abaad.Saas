@@ -64,7 +64,6 @@ function ipv6Head(s: string): [number, number] | null {
       return null
     str = v4[1] + '0:0'
   }
-  if (!/^[0-9a-fA-F:]+$/.test(str) || /:::/.test(str)) return null
   const halves = str.split('::')
   if (halves.length > 2) return null
   const groups = (h: string) => (h === '' ? [] : h.split(':'))
@@ -110,7 +109,7 @@ export const platformEmail = (email: string | null) =>
 const COUNTRY = process.env.META_WHATSAPP_COUNTRY_CODE || '968'
 /** App\Support\Digits::western — الأرقام وحدها، بلا الفاصلتين */
 const western = (s: string) => s.replace(/[٠-٩۰-۹]/g, toAscii)
-const blank = (s: string | null | undefined) => s === null || s === undefined || trim(s) === ''
+const blank = (s: string | null) => s === null || trim(s) === ''
 /** App\Support\WhatsAppPhone::normalize */
 export function whatsappPhone(raw: string | null): string | null {
   if (blank(raw)) return null

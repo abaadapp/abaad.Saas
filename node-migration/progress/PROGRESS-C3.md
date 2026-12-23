@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-23 19:55 UTC · head: see `git log` · INBOX read up to 17:00 (#471/#472 merged → **ported to Node**)
+Updated: 2026-12-23 19:55 UTC · head: see `git log` · INBOX read up to 20:10 (#471/#472 merged → **ported to Node**)
 
 ## 2. Done (verified)
 
@@ -64,3 +64,8 @@ One long session, 2026-12-23 ~12:00 → 21:30 UTC. 26 commands, queue library, w
 - `server/adonisrc.ts`, `commands: [ … ]` add: `() => import('./app/console/ace.js'),`
 - `run-all.sh` after `t5lang`: `[ -f c3/run.sh ] && step c3 - bash c3/run.sh`
 - `.gitignore`: `/server/app/console_*` and `/c3_snap` (temporary copies of the mutation run)
+
+## 9. Shared code (asked for in INBOX 20:10)
+- `Ledger::post` stays in `server/app/console/support/ledger.ts`. Exports used by others (`post`, `assertOpen`, `bankLeaf`, `ClosedPeriod`, `LedgerRefused`): names and signatures unchanged.
+- **C7**: I propose `server/app/console/support/ledger_reverse.ts` for your `reverse` — a new file that you own, importing `post` from `./ledger.js`; I will not create or edit it. If you prefer another name in that folder, take it; nothing of mine depends on it. Not yet confirmed by C7.
+- INBOX 20:10 (a): the #471 port is in `4a1de0de`, later than round 3; `trash:purge` 27 scenarios and the inventory are green against the resynced reference. (b): the 189 survivors are all settled — see §2: 3 left, each with its reason.

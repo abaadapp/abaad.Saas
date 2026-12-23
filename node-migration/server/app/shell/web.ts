@@ -543,7 +543,8 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
 }
 function errorPage(w: Web, { status, message }: Abort): void {
   const page = (S.ERROR_PAGES as Record<string, Record<string, string>>)[w.locale][status]
-  if (page === undefined || w.wantsJson) return void sendError(w.http, w.locale, status as 403, message)
+  if (page === undefined || w.wantsJson)
+    return void sendError(w.http, w.locale, status as 403, message)
   const { response } = w.http
   response.status(status).header('content-type', 'text/html; charset=utf-8').send(page)
 }
@@ -643,11 +644,16 @@ export const web =
       try {
         out = await respond(w, await chain())
       } catch (e) {
-        if (!(e instanceof NotPorted)) throw e
-        ctx.response
-          .status(501)
-          .header('X-T5-Not-Ported', encodeURIComponent(e.message))
-          .send('C10: not ported — ' + e.message)
+        if (e instanceof NotPorted)
+          ctx.response
+            .status(501)
+            .header('X-T5-Not-Ported', encodeURIComponent(e.message))
+            .send('C10: not ported — ' + e.message)
+        else {
+          // خطأٌ لم يُتوقَّع: يُسجَّل، ويُردّ 500 بصفحة الإطار، والجلسةُ تُحفظ كما يحفظها Laravel
+          ctx.logger.error({ err: e }, 'shell')
+          errorPage(w, new Abort(500, 'Server Error'))
+        }
       }
     }
     await w.close()

@@ -1,8 +1,9 @@
 // C10 — سيناريو على مستوى الكعكة: زائرٌ بلا جلسة يمرّ بخطواته على Laravel ثمّ على Node من لقطةٍ واحدة، ويُقارَن بايتًا ببايت بعد تسمية ما لا يثبت
 // (المعرّفات والرموز تُسمّى بترتيب ظهورها: «r40#1»…): الردّ، وكلُّ كعكةٍ بخصائصها وقيمتها بعد الفكّ، وصفُّ الجلسة نصًّا، وكلُّ جدول، والكاش، والبريد.
 import { createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { compareResponses, fetchPage, gaps, hostUnify, L, N, POC, q } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { mails } from './sink.mjs'
@@ -52,7 +53,7 @@ function namer() {
   const name = (kind, v) => { if (!seen.has(v)) { counts[kind] = (counts[kind] ?? 0) + 1; seen.set(v, `«${kind}#${counts[kind]}»`) } return seen.get(v) }
   const now = Date.now()
   return (s) => hostUnify(s.replaceAll('127.0.0.1:' + new URL(N).port, '127.0.0.1:' + new URL(L).port))
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, (v) => name('uuid', v)).replace(/"owner": "[\w-]{16}"/g, '"owner": "«owner»"')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, (v) => name('uuid', v)).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/"owner": "[\w-]{16}"/g, '"owner": "«owner»"')
     .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
     .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || /^(.)\1+$/.test(v) || // ما كتبه السيناريو بيده يبقى كما هو: يُرى أبقي أم تبدّل
        v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))
@@ -81,7 +82,15 @@ async function delta(base) {
 const openRows = (t, rows) => rows.map((r) => (t === 'sessions' && r.payload ? { ...r, payload: Buffer.from(r.payload, 'base64').toString('utf8') } : r))
 /** ‎--mix=0|1‎: جهةُ Node تصير تناوبًا بين النظامين (الزوجيُّ من الطلبات على Laravel والفرديُّ على Node، أو العكس) على الكعكات والصفوف نفسها */
 const MIX = process.argv.find((a) => a.startsWith('--mix='))?.slice(6)
+const DISK = resolve(POC, 'laravel-ref/storage/app/private/backups')
+/** ما على قرص النسخ: اسمُه بلا وقته، ومحتواه بعد فكّ ضغطه */
+const onDisk = () => (existsSync(DISK) ? readdirSync(DISK, { recursive: true }).filter((f) => /\.(json|gz)$/.test(f)).sort().map((f) => { const b = readFileSync(resolve(DISK, f)); return { name: f, size: b.length, text: (f.endsWith('.gz') ? gunzipSync(b) : b).toString('utf8') } }) : [])
+/** نسختا المتجر من النظامين حرفًا بحرف، بعد طيّ لحظة التصدير */
+const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => (Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 5 * 3600000 ? '«now»' : v))
+const plainBackup = (t) => recent(t).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/("exported_at": ?")[^"]+/, '$1«now»')
+function firstGap(a, b) { [a, b] = [plainBackup(a), plainBackup(b)]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
 async function side(base, def) {
+  if (def.disk) rmSync(DISK, { recursive: true, force: true })
   await state.restoreBaseline(); mails.length = 0
   const client = new Client(), others = {}, replies = [], cookies = []
   const at = base === L ? 'laravel' : 'node'
@@ -107,12 +116,13 @@ async function side(base, def) {
   }
   await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
   const broken = def.invariant ? await def.invariant({ q, replies }) : null
+  const files = def.disk ? onDisk() : []
   const d = await delta(before)
   for (const t of Object.keys(d)) { d[t].inserted = openRows(t, d[t].inserted); d[t].updated = openRows(t, d[t].updated) }
   const sent = mails.map((m) => ({ ...m }))
   const name = namer()
   const record = live(name(JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)))
-  return { broken, replies, record, raw: { d, sent, client } }
+  return { files, broken, replies, record, raw: { d, sent, client } }
 }
 let warm = false
 export async function run(def) {
@@ -121,11 +131,22 @@ export async function run(def) {
   l.replies.forEach((r, i) => {
     const norm = (x) => { const f = namer(); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && plain(JSON.parse(f(JSON.stringify(x.json)))), text: f(x.text) } }
     const c = compareResponses(norm(r), norm(n.replies[i]), gp, { noGaps: def.guest !== false && !r.page?.props?.auth?.user })
-    for (const d of c.diffs) diffs.push({ step: i, ...d })
+    // صفحةُ 500 عند المرجع صفحةُ تتبّع (APP_DEBUG=true): تُقارَن الحالةُ والآثار لا نصُّها
+    const crashed = r.status === 500 && n.replies[i].status === 500
+    for (const d of c.diffs) if (!(crashed && /body-html|^\$/.test(d.path))) diffs.push({ step: i, ...d })
   })
   if (l.record !== n.record) {
     const a = l.record.split('\n'), b = n.record.split('\n'); let shown = 0
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
+  }
+  if (def.disk) {
+    const names = (x) => [...new Set(x.files.map((f) => plainBackup(f.name)))].join(' ')
+    if (names(l) !== names(n)) diffs.push({ path: 'disk', laravel: names(l), node: names(n) })
+    else if (l.files.length === n.files.length) l.files.forEach((f, i) => { const g = firstGap(f.text, n.files[i].text); if (g) diffs.push({ path: `disk:${plainBackup(f.name)}`, laravel: g[0], node: g[1] }) })
+    // جسمُ ‎.gz‎ هو ملفُّ القرص نفسُه؛ وبايتاتُ الضغط تختلف بين مكتبتَي zlib فلا تُقارَن
+    for (const x of [l, n]) x.replies.forEach((r, i) => { if (r.ctype === 'application/gzip' && !x.files.some((f) => f.size === r.bytes)) diffs.push({ step: i, path: 'gz-bytes', laravel: x === l ? 'L' : '', node: x === n ? 'N' : '' }) })
+    for (let i = diffs.length - 1; i >= 0; i--) if (diffs[i].path === 'body-html' && l.replies[diffs[i].step].ctype === 'application/gzip') diffs.splice(i, 1)
+    l.replies.forEach((r, i) => { if (/attachment/.test(r.headers['content-disposition'] ?? '') && r.ctype === 'application/json') { const g = firstGap(r.text, n.replies[i].text); if (g) diffs.push({ step: i, path: 'text', laravel: g[0], node: g[1] }) } })
   }
   // سباقٌ لا يُحسم ترتيبُه: لا تُقارَن الحالتان، بل يُسأل كلُّ نظامٍ عن الثابت نفسِه
   if (def.invariant) diffs.splice(0, diffs.length, ...[['laravel', l], ['node', n]].filter(([, x]) => x.broken).map(([k, x]) => ({ path: 'invariant', laravel: k, node: x.broken })))

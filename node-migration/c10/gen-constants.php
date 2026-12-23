@@ -31,6 +31,9 @@ $out['VAT_OFF_FROM'] = App\Support\Vat::DEFAULT_OFF_FROM;
 $support = App\Support\Support::class;
 $out['SUPPORT'] = ['CATEGORIES' => $support::CATEGORIES, 'EXTENSIONS' => $support::EXTENSIONS, 'MAX_KB' => $support::MAX_KB, 'MAX_FILES' => $support::MAX_FILES,
     'STATUS' => collect($support::STATUSES)->mapWithKeys(fn ($s) => [$s => $support::statusLabel($s)])->all(), 'CHANNEL' => collect($support::CHANNELS)->mapWithKeys(fn ($s) => [$s => $support::channelLabel($s)])->all()];
+$tt = App\Support\TenantTables::class; $iso = App\Support\RestoreIsolation::class; $bk = App\Support\BackupService::class;
+$out['TENANT'] = ['ORDER' => $tt::ORDER, 'DEFERRED' => $tt::DEFERRED, 'THROUGH' => $tt::THROUGH, 'SECRETS' => $tt::SECRETS, 'UNDECLARED' => $iso::UNDECLARED, 'FILES' => $iso::FILES, 'FILE_SETTINGS' => $iso::FILE_SETTINGS, 'USER_FIELDS' => $iso::USER_FIELDS, 'PLATFORM_ROLE' => $iso::PLATFORM_ROLE];
+$out['BACKUP'] = ['VERSION' => $bk::VERSION, 'MAX_JSON_BYTES' => $bk::MAX_JSON_BYTES, 'FREQUENCY' => $bk::FREQUENCY, 'FIELDS' => App\Models\Business::BACKUP_FIELDS];
 $looks = file_get_contents((new ReflectionClass(App\Support\AlertMetrics::class))->getFileName()); // أيقوناتُ البطاقات وألوانُها محلّيّةٌ في الدالّة
 preg_match_all("/'(\w+)' => '([\w-]+)'/", explode('return collect', explode('function catalog', $looks)[1])[0], $m, PREG_SET_ORDER);
 foreach ($m as [, $k, $v]) $out['METRIC_LOOKS'][$k][isset($out['METRIC_LOOKS'][$k]['icon']) ? 'color' : 'icon'] = $v;
@@ -52,6 +55,7 @@ foreach (['ar', 'en'] as $loc) {
     app()->setLocale($loc);
     $out['PAGINATION'][$loc] = ['previous' => __('pagination.previous'), 'next' => __('pagination.next')];
     $out['ERROR_PAGES'][$loc][429] = view('errors::429', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(429, 'Too Many Attempts.')])->render();
+    $out['ERROR_PAGES'][$loc][500] = view('errors::500', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(500, 'Server Error')])->render();
     $out['STALE_EXPORT'][$loc] = view('stale-export', ['message' => __('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), 'reason' => '@reason@', 'home' => route('admin.dashboard')])->render();
 }
 app()->setLocale('ar');

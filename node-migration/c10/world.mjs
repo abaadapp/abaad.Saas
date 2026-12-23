@@ -36,5 +36,5 @@ export async function main(title, list, run) {
     console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  [${title}] ${def.name} → ${r.status.join(',')}`)
     for (const d of r.diffs.slice(0, verbose ? 40 : 4)) console.log(`   ✗ ${d.step !== undefined ? `#${d.step} ` : ''}${d.path}\n      L ${d.laravel}\n      N ${d.node}`)
   }
-  console.log(`${title}: ${ran - bad}/${ran}`); return bad
+  console.log(`${title}: ${ran - bad}/${ran}`); return bad || !ran
 }

@@ -14,9 +14,15 @@ const start = async () => { node = spawn('node', ['ace', 'serve'], { cwd: resolv
 execFileSync('bash', ['-c', `for p in $(pgrep -f "ace serve|bin/server.ts"); do case "$(readlink /proc/$p/cwd)" in "${POC}"/*) kill $p;; esac; done; sleep 1; true`])
 const rows = []; let survived = 0
 const check = ([tool, pattern]) => spawnSync('node', [resolve(import.meta.dirname, `${tool}.mjs`), ...(pattern ? [`--only=${pattern}`] : [])], { env, encoding: 'utf8', timeout: 240000 })
+// السيناريو يمرّ على الشيفرة السليمة أوّلًا: ساقطٌ بلا طفرةٍ يعدّ كلَّ طفرةٍ مقتولة
+const chosen = list.filter((x) => !only || new RegExp(only).test(x.id)), sound = new Map()
+await start()
+for (const by of new Map(chosen.map((m) => [JSON.stringify(m.by), m.by])).values()) { const r = check(by); sound.set(JSON.stringify(by), r.status === 0 && !/: 0\/0/.test(r.stdout)); if (!sound.get(JSON.stringify(by))) console.log(`UNSOUND ${by.join(' ')} — ${(r.stdout + r.stderr).slice(-200)}`) }
+await stop()
 for (const m of list.filter((x) => !only || new RegExp(only).test(x.id))) {
   const file = resolve(POC, 'server/app/shell', m.file), src = readFileSync(file, 'utf8')
   if (src.split(m.from).length !== 2) { console.log(`INVALID ${m.id}: «${m.from.slice(0, 60)}» ${src.split(m.from).length - 1} مرّة`); survived++; continue }
+  if (!sound.get(JSON.stringify(m.by))) { console.log(`UNSOUND ${m.id}`); survived++; continue }
   writeFileSync(file, src.replace(m.from, () => m.to))
   let killed = false, why = ''
   try {

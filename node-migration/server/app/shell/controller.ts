@@ -3,6 +3,7 @@ import * as addons from './addons.js'
 import * as archives from './archives.js'
 import * as auth from './auth.js'
 import { health } from './health.js'
+import * as backup from './backup.js'
 import { dashboard } from './dashboard.js'
 import * as help from './help.js'
 import * as pages from './pages.js'
@@ -59,4 +60,11 @@ export default class ShellController {
   addons = web(addons.index)
   addonRequest = web(addons.request)
   addonRenews = web(addons.renews)
+
+  backupDownload = web(backup.download)
+  backupFrequency = web(backup.frequency)
+  backupCreate = web(backup.create)
+  backupLatest = web(backup.downloadLatest)
+  backupRestoreLatest = web(backup.restoreLatest)
+  backupRestore = web(backup.restore)
 }

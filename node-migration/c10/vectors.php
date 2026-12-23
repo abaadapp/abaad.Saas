@@ -24,6 +24,8 @@ $fns = [
     'decrypts' => fn ($name, $raw) => Illuminate\Cookie\CookieValuePrefix::validate($name, Crypt::decrypt(rawurldecode($raw), false), [Crypt::getKey()]),
     'checks' => fn ($plain, $hash) => Hash::check($plain, $hash) && ! Hash::needsRehash($hash),
     'encrypts' => fn ($name, $value) => rawurlencode(Crypt::encrypt(Illuminate\Cookie\CookieValuePrefix::create($name, Crypt::getKey()).$value, false)),
+    'bkOpens' => fn ($b) => base64_encode(App\Support\BackupCipher::decrypt(base64_decode($b))),
+    'bkSeals' => fn ($b) => base64_encode(App\Support\BackupCipher::encrypt(base64_decode($b))),
     'hashes' => fn ($plain) => Hash::make($plain),
 ];
 while (($line = fgets(STDIN)) !== false) {

@@ -1,0 +1,21 @@
+{
+ "doc": "فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← عدد الحالات. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.",
+ "diffs": {
+  "/admin/dashboard | ": {
+   "n": 32,
+   "cause": "node-501-or-no-page: Node لا يعيد صفحة Inertia (غير منقولة 501 أو مسار مختلف)"
+  },
+  "/admin/dashboard | header.content-type": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/dashboard | header.x-inertia": {
+   "n": 16,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/dashboard | status": {
+   "n": 32,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  }
+ }
+}

@@ -24,6 +24,7 @@ server.errorHandler(() => import('#exceptions/handler'))
  */
 server.use([
   () => import('#middleware/container_bindings_middleware'),
+  () => import('#middleware/error_page_middleware'),
   () => import('@adonisjs/static/static_middleware'),
   () => import('@adonisjs/cors/cors_middleware'),
   () => import('@adonisjs/vite/vite_middleware'),
@@ -36,6 +37,7 @@ server.use([
  * requests with a registered route.
  */
 router.use([
+  () => import('#middleware/evidence_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
 ])
 

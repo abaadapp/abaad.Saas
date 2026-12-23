@@ -67,14 +67,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const both = async (path, jar, opt = {}) => { const n = await call(N, path, jar, opt); const l = await call(L, path, jar, opt); return { l, n } }
 
 // الخصائص المنقولة التي تُقارَن حرفيًّا
-const PORTED = ['errors', 'csrf', 'locale', 'dir', 'flash']
+const PORTED = ['errors', 'csrf', 'locale', 'dir', 'flash', 'translations']
 function comparePage(l, n) {
   const out = []
   for (const k of ['component', 'url', 'encryptHistory']) if (!same(l.page?.[k], n.page?.[k])) out.push({ key: k, laravel: l.page?.[k], adonis: n.page?.[k] })
   const lp = l.page?.props ?? {}; const np = n.page?.props ?? {}
   for (const k of PORTED) if (!same(lp[k] ?? null, np[k] ?? null)) out.push({ key: 'props.' + k, laravel: lp[k], adonis: np[k] })
   if (!same(lp.branches, np.branches)) out.push({ key: 'props.branches', laravel: lp.branches, adonis: np.branches })
-  const la = { ...(lp.auth ?? {}) }; delete la.planFeatures
+  const la = { ...(lp.auth ?? {}) } // planFeatures وtranslations صارتا منقولتين في /admin/branches (T5B) فتُقارَنان
   for (const k of new Set([...Object.keys(la), ...Object.keys(np.auth ?? {})])) if (!same(la[k], np.auth?.[k])) out.push({ key: 'props.auth.' + k, laravel: la[k], adonis: np.auth?.[k] })
   return out
 }

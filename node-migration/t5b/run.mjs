@@ -274,12 +274,26 @@ if (want('P')) {
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
   // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
-  await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => {
-    const who = Number((await q('select id from users order by id limit 1'))[0].id)
-    const set = (on) => q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) ${on ? `|| jsonb_build_object('impersonator_id', ${who})` : "- 'impersonator_id'"})::text, 'UTF8'), 'base64') where id = $1`, [A.sid])
-    await set(true)
-    try { return await adj(A, base())(b0) } finally { await set(false) }
-  }, np)
+  // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers). منذ #470 يُنهي Laravel أيّ جلسة دعمٍ بلا بصمةٍ صحيحة
+  // (impersonator_fp = HMAC-SHA256(app.key، "<id>|<remember_token>") — UserSessions::supportFingerprint) فتُحقَن بصمةٌ صحيحة؛ التوقّع يبقى ما يفعله Laravel
+  {
+    const { createHmac } = await import('node:crypto')
+    const { readFileSync } = await import('node:fs')
+    const key = readFileSync(new URL('../laravel-ref/.env', import.meta.url), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim()
+    const who = (await q('select id, remember_token from users order by id limit 1'))[0]
+    const fp = createHmac('sha256', key).update(`${who.id}|${who.remember_token ?? ''}`).digest('hex')
+    const sess = []
+    for (let i = 0; i < 2; i++) {
+      if (i) await sleep(1100) // sidOf يحدّد الجلسة بأحدث last_activity (بالثانية): دخولان في الثانية نفسها يعيدان الجلسة الأولى فتُحقَن مرّتين وتبقى الثانية بلا انتحال
+      const S = await login('admin_a')
+      if (sess.some((x) => x.sid === S.sid)) throw new Error('t5b: two support-case logins resolved to one session id')
+      await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${Number(who.id)}, 'impersonator_fp', '${fp}'))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
+      sess.push(S)
+    }
+    let n = 0
+    await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => adj(sess[n++], base())(b0), np)
+  }
+
   await both('P', 'valid session without a CSRF token', adj(A, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'valid session without a CSRF token') })
   await both('P', 'wrong CSRF token', adj(A, base(), { headers: { 'X-XSRF-TOKEN': 'bad' }, noCsrf: true }), { ...keep, expect: nothingN('P', 'wrong CSRF token') })
   // العزل بين المتاجر: متجر ب لا يمسّ صنف متجر أ ولا فرعه، ولا العكس
@@ -321,8 +335,10 @@ if (want('C')) {
     const b0 = await snapshot()
     // ثمانية تلفٍ متزامنٍ على رفّ فيه خمسة: يمرّ خمسةٌ بالضبط ويُرفض ثلاثة، والرفّ صفر لا سالب
     await seedShelf(P1.NORMAL, 5)
+    const n0 = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c)
     const rs = await Promise.all(Array.from({ length: 8 }, () => send(A, 'POST', REF.adjust, base({ quantity_delta: -1, product_id: P1.NORMAL }), {})(base0)))
-    const ok = rs.filter((r) => !r.flash?.errorKeys?.length).length
+    // عدد الناجحة من صفوف stock_adjustments لا من وميض الاستجابات: الطلبات الثمانية تتشارك جلسةً واحدة فيضيع وميضُ بعضها (قياسٌ لا سلوك)
+    const ok = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c) - n0
     const shelf = (await q('select quantity from branch_stocks where product_id = $1 and branch_id = $2', [P1.NORMAL, b1]))[0].quantity
     const prod = (await q('select quantity from products where id = $1', [P1.NORMAL]))[0].quantity
     check('C', `${label}: eight parallel losses on a shelf of five — exactly five pass`, ok === 5 && Number(shelf) === 0 && Number(prod) === 0, { ok, shelf, prod, statuses: rs.map((r) => r.status) })
@@ -363,6 +379,58 @@ if (want('C')) {
 }
 
 // ══════════ K) #466: تكلفة البيع تُقرأ بعد قفل الرفّ (سباق: التكلفة تتغيّر بعد قراءة البيع وقبل قفله) ══════════
+if (want('G')) {
+  // ن١/ن٢ (حارس T4 المشترك): ضيفٌ على مسارات التاجر — عميل JSON ⇒ 401 {"message":"Unauthenticated."}؛ والتحويل لا يحمل استعلام الطلب
+  const raw = async (base, path, headers) => { const r = await fetch(base + path, { redirect: 'manual', headers }); return { status: r.status, loc: (r.headers.get('location') ?? '').replace(/^https?:\/\/127\.0\.0\.1:\d+/, '') || '/', ct: r.status === 401 ? (r.headers.get('content-type') ?? '').split(';')[0] : '', body: r.status === 401 ? await r.text() : '' } }
+  const hs = { html: { accept: 'text/html' }, json: { accept: 'application/json' }, plusjson: { accept: 'application/vnd.api+json' }, xhr: { 'x-requested-with': 'XMLHttpRequest' }, 'xhr+html': { 'x-requested-with': 'XMLHttpRequest', accept: 'text/html, application/xhtml+xml' }, any: {} }
+  for (const path of ['/admin/products', '/admin/products?x=1&page=2', '/admin/inventory/adjustments?sort=reason', '/admin/branches?q=1', '/admin/inventory']) {
+    for (const [k, h] of Object.entries(hs)) {
+      const l = await raw(L, path, h), n = await raw(N, path, h)
+      check('G', `guest ${path} [${k}] — same status, redirect target, content type and body`, JSON.stringify(l) === JSON.stringify(n), { laravel: l, node: n })
+    }
+  }
+}
+
+if (want('LO')) {
+  // ترتيب الأقفال حتميًّا (لا بحظّ التوقيت): نمسك قفل صفّ المتجر من اتصالٍ خارجيّ، ونُطلق الطلب، وننتظر حتى يقف على قفلٍ، ثمّ نجرّب قفل صفّ الصنف بـNOWAIT:
+  // الترتيب الصحيح (الرفوف ثمّ المتجر) يعني أنّ الطلب يمسك الرفّ فعلًا وهو واقفٌ على المتجر ⇒ NOWAIT يفشل (55P03)؛ والمعكوس يقف على المتجر قبل أن يمسك الرفّ ⇒ NOWAIT ينجح
+  const hold = async (label, fire, productId) => {
+    const holder = await db.connect()
+    let probeErr = 'no-probe', p
+    try {
+      await holder.query('begin')
+      await holder.query('select id from businesses where id = 1 for update')
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = fire()
+      let waiting = 0
+      for (let i = 0; i < 100 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      const probe = await db.connect()
+      try { await probe.query('begin'); await probe.query('select id from products where id = $1 for update nowait', [productId]); probeErr = 'acquired' } catch (e) { probeErr = e.code } finally { await probe.query('rollback').catch(() => {}); probe.release() }
+      check('LO', `${label}: the request is waiting on the shop lock while holding the product shelf lock`, waiting > 0 && probeErr === '55P03', { waiting, probe: probeErr })
+    } finally { await holder.query('rollback').catch(() => {}); holder.release() }
+    const r = await p
+    check('LO', `${label}: completes after the shop lock is released`, r && r.status === 302, { status: r?.status })
+  }
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    await hold(`${label} adjustment`, () => adj(A, base({ quantity_delta: -1 }))(base0), P1.NORMAL)
+    await hold(`${label} stocktake`, () => count(A, { branch_id: b1, counts: { [P1.NORMAL]: 7 } })(base0), P1.NORMAL)
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
+if (want('EP')) {
+  // صفحة الخطأ كما يعرضها Laravel (errors::minimal) — بايتًا ببايت على النظامين لكلّ نوع عميل: 404 (مسار غير موجود وقيد معرّف)، 419، 403 (رسالة الصلاحية)
+  const DEL = await login('delivery_a'), AA = await login('admin_a')
+  const raw = async (base, method, path, jar, headers = {}) => { const r = await fetch(base + path, { method, redirect: 'manual', headers: { ...(jar ? { cookie: jar.ck() } : {}), ...headers } }); return { status: r.status, ct: (r.headers.get('content-type') ?? '').split(';').join(';'), body: await r.text() } }
+  const kinds = { html: { accept: 'text/html' }, xhr_html: { accept: 'text/html', 'x-requested-with': 'XMLHttpRequest' } }
+  const cases = [['404 unregistered route', 'GET', '/no/such/page', null], ['404 non-numeric id (guest)', 'GET', '/admin/products/abc', null], ['404 non-numeric id (admin)', 'GET', '/admin/products/abc/edit', AA], ['419 POST without a CSRF token', 'POST', '/admin/inventory/adjustments', AA], ['403 section not allowed', 'GET', '/admin/products', DEL]]
+  for (const [name, method, path, jar] of cases) for (const [k, h] of Object.entries(kinds)) {
+    const l = await raw(L, method, path, jar, h), n = await raw(N, method, path, jar, h)
+    check('EP', `${name} [${k}] — same status, content type and page bytes`, l.status === n.status && l.ct === n.ct && l.body === n.body, { laravel: { status: l.status, ct: l.ct, len: l.body.length, head: l.body.slice(0, 120) }, node: { status: n.status, ct: n.ct, len: n.body.length, head: n.body.slice(0, 120) } })
+  }
+}
+
 if (want('K')) {
   const CASH2 = await login('cashier_a')
   await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)

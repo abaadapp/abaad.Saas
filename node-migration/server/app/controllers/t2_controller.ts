@@ -9,6 +9,16 @@ const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 export default class T2Controller {
   /** POST /admin/expenses — المسار المنقول من ExpenseController::store */
   async expenseStore(ctx: HttpContext) {
+    const r: any = await this.run(ctx)
+    // الإعادة (#464): الوميض يُكتب بعد تحرير اتصال المعاملة — وإلا استنفد ستّة طلباتٍ متزامنة بالمفتاح نفسه حوض الاتصالات (4) فتعلّق كلّها
+    if (r && r.__replay) {
+      if (r.sid) await flash(r.sid, { toast: { msg: (r.__replay.deleted ? r.M.replayed_deleted : r.M.replayed).replace(':n', r.__replay.reference), type: 'info' } })
+      return ctx.response.redirect().toPath(laravelBase + '/admin/expenses')
+    }
+    return r
+  }
+
+  private async run(ctx: HttpContext) {
     const g = await guard(ctx, 'admin.expenses.store', true)
     if ('stop' in g) return g.stop
     const { user, session, sid } = g
@@ -34,10 +44,7 @@ export default class T2Controller {
     try {
       const input = await readInput(client, user, body, locale)
       if ('invalid' in input) return await fail(input.invalid)
-      const replay = async (r: { reference: string; deleted: boolean }) => {
-        if (sid) await flash(sid, { toast: { msg: (r.deleted ? M.replayed_deleted : M.replayed).replace(':n', r.reference), type: 'info' } })
-        return ctx.response.redirect().toPath(laravelBase + '/admin/expenses')
-      }
+      const replay = async (r: { reference: string; deleted: boolean }) => ({ __replay: r, sid, M })
       // #464: مفتاحٌ سُجّل من قبل يُعاد سجلّه قبل أيّ تنبيه تداخل أو كتابة
       if (input.request_key !== null) {
         const earlier = await written(client, user.business_id as number, input.request_key, input.fingerprint)

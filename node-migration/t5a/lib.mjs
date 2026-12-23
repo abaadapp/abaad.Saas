@@ -55,12 +55,32 @@ export function mask(v, path) {
 }
 
 /** يطبّع الصفحة للمقارنة: يُسقط من Laravel غير المنقول، ويقنّع المبرَّر، ويتجاهل version */
+/**
+ * خيارات القوائم المرتَّبة بـ orderBy name بلا كاسر تعادل (Laravel وAdonisJS كلاهما): الأسماء المتساوية يقرّر المخطِّط ترتيبها، وتختلف بين استعلامين
+ * بأعمدة مختلفة على القاعدة نفسها (ظهر بعد إعادة بناء القاعدة؛ LARAVEL-DIFFERENCES ف٧). تُوحَّد الأشواط المتتالية ذات الاسم المتساوي فقط
+ * (قبل « — » في التسمية) بترتيب value؛ الترتيب بين الأسماء المختلفة يبقى صارمًا.
+ */
+function canonTies(o) {
+  if (Array.isArray(o)) {
+    const a = o.map(canonTies)
+    if (a.length > 1 && a.every((x) => x && typeof x === 'object' && typeof x.label === 'string' && 'value' in x)) {
+      const nm = (x) => x.label.split(' — ')[0]
+      const out = []
+      for (let i = 0; i < a.length;) { let j = i; while (j < a.length && nm(a[j]) === nm(a[i])) j++; out.push(...a.slice(i, j).sort((x, y) => String(x.value).localeCompare(String(y.value), 'en', { numeric: true }))); i = j }
+      return out
+    }
+    return a
+  }
+  if (o && typeof o === 'object') return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, canonTies(v)]))
+  return o
+}
 export function norm(page, { side, masks = [] }) {
   if (!page) return page
   // غلاف الصفحة: يُقارَن component وurl وencryptHistory وprops فقط. باقي المفاتيح (version, sharedProps, clearHistory, deferredProps, mergeProps…) فروق محوِّل Inertia نفسه لا بيانات
   const p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: { ...page.props } }
   if (side === 'laravel') for (const k of UNPORTED) delete p.props[k]
   for (const m of masks) p.props = mask(p.props, m)
+  p.props = canonTies(p.props)
   // الروابط المطلقة (الترقيم) تحمل مضيف الطلب نفسه: 127.0.0.1:8000 عند Laravel و:3333 عند AdonisJS — يُوحَّد
   return JSON.parse(JSON.stringify(p).replaceAll(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`))
 }

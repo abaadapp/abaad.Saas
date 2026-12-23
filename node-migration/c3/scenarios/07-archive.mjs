@@ -2,14 +2,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const M = 'archive:monthly', W = 'archive:weekly'
-const LOC = resolve(import.meta.dirname, '../../laravel-ref/storage/app/private'); const TAG = 'c3a' + (process.env.C3_SHARD ?? process.env.C3_DB ?? '')
+const LOC = resolve(process.env.C3_STORAGE ?? '.', 'app/private'); const TAG = 'c3a'
 const FILES = resolve(LOC, TAG), WS = resolve(LOC, 'archive-workspace')
-const clean = () => { rmSync(FILES, { recursive: true, force: true }); if (existsSync(WS)) for (const f of readdirSync(WS)) if (f.includes(TAG)) rmSync(resolve(WS, f), { recursive: true, force: true }) }
+const clean = () => { rmSync(FILES, { recursive: true, force: true }); if (existsSync(WS)) for (const f of readdirSync(WS)) rmSync(resolve(WS, f), { recursive: true, force: true }) }
 const mask = [{ table: 'cache_locks', column: 'owner', regex: '.*', replace: '«owner»' }]
-// مجلّدُ مساحات العمل واحدٌ لكلّ العمّال على القرص: عددُ ما كُنس يتبدّل بينهم، ويُفحص بأسماء الملفّات في probe وبالعدد في سيناريو واحد
-const noSweep = (s) => s.replace(/^ {2}(Cleaned|نُظّفت).*\n/gm, '')
 const row = (h, o = {}) => h.ins('business_archives', { business_id: 1, archive_type: 'monthly', period_start: '2026-02-01', period_end: '2026-02-28', status: 'جاهز', ...o })
-const t = (cmd, name, setup, extra = {}) => ({ name: `${cmd}/${name}`, now: '2026-03-01 03:00:00', env: { QUEUE_CONNECTION: 'database' }, mask, maskOut: noSweep, run: [[cmd], [cmd]], setup: async (h) => { clean(); await setup(h) }, probe: () => { const named = (l) => l.map((f) => f.replace(TAG, 'c3a')).sort(); const r = [existsSync(FILES) ? named(readdirSync(FILES)) : [], existsSync(WS) ? named(readdirSync(WS).filter((f) => f.includes(TAG))) : []]; return r }, ...extra })
+const t = (cmd, name, setup, extra = {}) => ({ name: `${cmd}/${name}`, now: '2026-03-01 03:00:00', env: { QUEUE_CONNECTION: 'database' }, mask, run: [[cmd], [cmd]], setup: async (h) => { clean(); await setup(h) }, probe: () => { const r = [existsSync(FILES) ? readdirSync(FILES).sort() : [], existsSync(WS) ? readdirSync(WS).sort() : []]; return r }, ...extra })
 const asked = (n) => (d) => ((d.jobs?.inserted.length ?? 0) === n ? null : `expected ${n} jobs, got ${d.jobs?.inserted.length ?? 0}`)
 export default [
   t(M, 'typical', async () => {}, { expect: asked(5) }), t(M, 'arabic', async () => {}, { locale: 'ar', expect: asked(5) }),
@@ -19,6 +17,10 @@ export default [
   t(M, 'one-shop', async () => {}, { run: [[M, '--business=2']], expect: asked(1) }), t(M, 'unknown-shop', async () => {}, { run: [[M, '--business=999']], writes: false }),
   t(M, 'bad-months', async () => {}, { run: ['2026-13', '2026-00', '26-01', 'x', '2026-1-1', '2026-03', '2026-04'].map((m) => [M, '--month=' + m]), writes: false, expect: (d, o) => (o.every((r) => r.code === 1) ? null : 'all fail') }),
   t(M, 'named-months', async () => {}, { run: ['2026-02', '2026-1', ' 2025-12 '].map((m) => [M, '--business=1', '--month=' + m]), expect: asked(3) }),
+  t(M, 'the-month-that-ended-this-instant', async () => {}, { now: '2026-03-01 00:00:00', run: [[M, '--business=1', '--month=2026-02']], expect: asked(1) }),
+  t(M, 'december-by-its-own-name', async () => {}, { run: [[M, '--business=1', '--month=2025-12']], expect: asked(1) }),
+  t(W, 'the-last-day-of-the-year', async () => {}, { run: [[W, '--business=1', '--week=2025-12-31']], expect: asked(1) }),
+  t(M, 'expired-file-that-cannot-be-deleted', async (h) => { await row(h, { period_start: '2025-01-01', period_end: '2025-01-31', storage_disk: 'local', expires_at: '2026-01-01', storage_path: '../../../c3-outside.zip', file_size: 5, checksum: 'c' }) }, { run: [[M, '--business=1']], expect: (d) => (d.business_archives.updated.length ? 'must stay ready' : null) }),
   t(W, 'named-weeks', async () => {}, { run: ['2026-02-22', '2026-02-16', '2026-02-30', '2026-02-00', '2026-00-10', '2026-13-01', '2026-02-32', '2026-2-1'].map((m) => [W, '--business=1', '--week=' + m]) }),
   t(M, 'switched-off', async (h) => { await h.setting(null, 'archive_enabled', '0') }, { writes: false }), t(W, 'monthly-switch-stops-weekly', async (h) => { await h.setting(null, 'archive_enabled', 'no') }, { writes: false }),
   t(W, 'weekly-off', async (h) => { await h.setting(null, 'archive_weekly_enabled', 'false') }, { writes: false }), t(M, 'weekly-off-leaves-monthly', async (h) => { await h.setting(null, 'archive_weekly_enabled', '0'); await h.setting(null, 'archive_enabled', '') }, { expect: asked(5) }),

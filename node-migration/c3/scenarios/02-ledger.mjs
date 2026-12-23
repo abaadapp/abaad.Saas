@@ -13,6 +13,9 @@ const acc = async (h, bid, key) => (await h.q('select id from accounts where bus
 const bank = async (h, bid, o = {}, a = {}) => { const leaf = await h.ins('accounts', { business_id: bid, parent_id: await acc(h, bid, 'bank'), code: '1200-' + Math.trunc((await h.q('select count(*) n from accounts'))[0].n), name: 'بنك مسقط', type: 'أصل', normal_side: 'debit', active: true, ...a }); return h.ins('bank_accounts', { business_id: bid, account_id: leaf.id, opening_balance: 0, active: true, is_primary: false, ...o }) }
 const bar = (s) => s.replace(/^.*\[[=>-]*\].*$/gm, '').replace(/\n{2,}/g, '\n')
 const post = (name, setup, extra = {}) => ({ name: `${POST}/${name}`, now: '2026-03-11 01:30:00', maskOut: bar, run: [[POST], [POST]], setup: async (h) => { await clean(h); await setup(h) }, ...extra })
+/** قيدٌ متوازنٌ لبيعةٍ تكتبه جلسةٌ أخرى */
+const byOther = (id) => [`insert into journal_entries (id, business_id, number, entry_date, description, source, sourceable_type, sourceable_id, posted, created_at, updated_at) values (90000, 1, 'JV-000500', '2026-03-10', 'x', 'مبيعات', 'App\\Models\\Order', ${id}, true, '2026-01-01', '2026-01-01')`,
+  ...[['cash', 10, 0], ['sales', 0, 10]].map(([key, d, c]) => `insert into journal_lines (journal_entry_id, account_id, debit, credit, created_at, updated_at) select 90000, id, ${d}, ${c}, '2026-01-01', '2026-01-01' from accounts where business_id = 1 and system_key = '${key}'`)]
 const entries = (n) => (d) => ((d.journal_entries?.inserted.length ?? 0) === n ? null : `expected ${n} entries, got ${d.journal_entries?.inserted.length ?? 0}`)
 
 const prepaid = async (h, o = {}, months = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01'], amt = '25.000', live = true) => {
@@ -73,10 +76,17 @@ export default [
   post('utc-day-differs', async (h) => { await order(h, { ordered_at: '2026-03-01 01:00:00' }) }),
   post('branch-and-seller', async (h) => { const b = (await h.q('select id from branches where business_id=1 limit 1'))[0]; const u = (await h.q('select id from users where business_id=1 limit 1'))[0]; await order(h, { branch_id: b?.id ?? null, user_id: u.id }) }),
   post('many', async (h) => { for (let i = 0; i < 25; i++) await order(h, { subtotal: (i * 1.111 + 0.5).toFixed(3), total: (i * 1.111 + 0.5).toFixed(3), payment_method: i % 2 ? 'نقدي' : 'بطاقة' }, [{ cost: (i * 0.337).toFixed(3), quantity: (i % 4) + 1 }]) }, { expect: entries(50 - 1) }),
-  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { defect: '#472', run: [{ parallel: [[POST], [POST]] }], maskOut: () => '', expect: (d) => (d.journal_entries.inserted.length >= 24 ? null : 'at least 24'),
-    // Laravel يفحص «أله قيد؟» قبل القفل: تشغيلان معًا يرحّلان البيعةَ مرّتين (LARAVEL-DIFFERENCES — C3). يحرسه withoutOverlapping وحدَه، فلا يُقارَن العدد بل أنّ كلّ بيعةٍ رُحّلت بقيديها
-    race: (d) => [...new Set(d.journal_entries.inserted.map((e) => e.sourceable_id + e.source))].sort() }),
+  // #472: «أله قيد؟» تحت قفل المتجر، والطلبُ يُقرأ ثانيةً تحته — بيعةٌ واحدةٌ في الدفتر ولو رحّلتها أيدٍ معًا
+  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { run: [{ parallel: [[POST], [POST]] }], unordered: true, maskOut: () => '', expect: (d) => { const s = d.journal_entries.inserted.map((e) => e.sourceable_id + e.source); return s.length === 24 && new Set(s).size === 24 ? null : 'each sale once, got ' + s.length } }),
+  ...Object.entries({
+    'posted-by-another-hand': [byOther(900), 1],
+    'cancelled': [["update orders set status = 'ملغي' where id = 900"], 2],
+    'put-on-hold': [['update orders set is_held = true where id = 900'], 2],
+    'corrected': [["update orders set subtotal = 7, total = 7 where id = 900"], 4],
+  }).map(([n, [sql, want]]) => post('while-we-wait-' + n, async (h) => { await order(h, { id: 900 }); await order(h, { id: 901 }) }, { allow: [/unbalanced|empty|no lines/], run: [{ held: ['select id from businesses where id = 1 for update', ...sql], run: [POST] }], expect: (d, o) => (d.journal_entries.inserted.length === (n === 'posted-by-another-hand' ? 3 : want) ? null : 'entries: ' + d.journal_entries.inserted.length + o[0].out) })),
 
+  // والبابُ نفسُه بلا الأمر: قيدٌ كتبته يدٌ أخرى ونحن ننتظر القفل
+  { ...sale('posted-while-we-wait', async () => {}), run: [{ held: ['select id from businesses where id = 1 for update', ...byOther(900)], run: { call: ['record-sale', 900] } }], expect: entries(1) },
   // ما لا يبلغه الأمر (بيعةٌ لها قيودٌ سابقة لا يختارها): Books::recordSale مباشرةً
   sale('again-does-nothing', async (h, o) => { await sold(h, o, 'cash') }, {}, { writes: false }),
   sale('after-a-reversal', async (h, o) => { await sold(h, o, 'cash', { reversed_at: V }) }),

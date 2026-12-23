@@ -971,7 +971,7 @@
         "finance:post-missing-sales": {
             "class": "App\\Console\\Commands\\PostMissingSales",
             "file": "app/Console/Commands/PostMissingSales.php",
-            "lines": 136,
+            "lines": 161,
             "scheduled": true,
             "arguments": [],
             "options": [
@@ -1539,7 +1539,7 @@
         "trash:purge": {
             "class": "App\\Console\\Commands\\TrashPurge",
             "file": "app/Console/Commands/TrashPurge.php",
-            "lines": 180,
+            "lines": 222,
             "scheduled": true,
             "arguments": [],
             "options": [
@@ -1554,7 +1554,9 @@
                 "Support\\Demo",
                 "Support\\Notifications"
             ],
-            "touches": [],
+            "touches": [
+                "log"
+            ],
             "class_c3": "pure-db",
             "data": "كلُّ جدولٍ في TrashController::PURGEABLE، dismissed_notifications، notification_states ← حذفٌ نهائيّ",
             "external": "ملفّات صور ما يُمحى (التخزين العامّ)",

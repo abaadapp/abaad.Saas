@@ -5,7 +5,7 @@
 //         --no-gaps (يعطّل known-gaps.props ليُظهر ما تخفيه) · --out <اسم> · --baseline (يكتب auto/baseline/get-survey.json)
 import { L, N, q, USERS, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, RES, sha, POC } from './lib.mjs'
 import { variants } from './params.mjs'
-import { createBaseline, restoreBaseline } from './state.mjs'
+import { createBaseline, restoreBaseline, dropBaseline } from './state.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { shape, loadRoutes } from '../manifest/lib.mjs'
@@ -96,7 +96,7 @@ try {
   await setLocale('ar'); await createBaseline(); await runPass('ar')
   await setLocale('en'); await createBaseline(); await runPass('en')
   await setLocale('ar'); await runSuspended()
-} finally { for (const u of orig) await q('update users set locale=$2 where email=$1', [u.email, u.locale]); /* عودة آمنة */ }
+} finally { for (const u of orig) await q('update users set locale=$2 where email=$1', [u.email, u.locale]); /* عودة آمنة */ await dropBaseline().catch(() => {}) }
 
 // ── التلخيص ──
 const failedRows = rows.filter((r) => r.diffs?.length && !r.laravelNondeterministic)
@@ -112,14 +112,15 @@ if (SURVEY && flag('--baseline')) {
   writeFileSync(resolve(import.meta.dirname, 'baseline/get-survey.json'), JSON.stringify({ doc: 'خطّ أساس Laravel (GET): [actor, locale, mode, variant, status, location, component, shapeSha, ctype]', actors: out.actors, routes: base }))
 }
 const KD = resolve(import.meta.dirname, 'baseline/get-parity-known-diffs.json')
+const causeOf = (route, p) => /^header\.(content-type|content-disposition)$|^body-html$/.test(p) ? 'error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)' : /^(status|location|header\.x-inertia)$/.test(p) ? 'guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)' : p === '' || p === '$' ? 'node-501-or-no-page: Node لا يعيد صفحة Inertia (غير منقولة 501 أو مسار مختلف)' : /planFeatures|translations/.test(p) ? 'shared-prop-missing: خاصيّة مشتركة غير منقولة في هذا المسار' : 'props: فرق خصائص صفحة'
 const sig = {}; for (const r of failedRows) for (const d of r.diffs) { const k = `${r.route} | ${d.path.replace(/\[\d+\]/g, '[]')}`; sig[k] = (sig[k] ?? 0) + 1 }
-if (!SURVEY && flag('--update-baseline')) { mkdirSync(resolve(import.meta.dirname, 'baseline'), { recursive: true }); writeFileSync(KD, JSON.stringify({ doc: 'فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← عدد الحالات. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.', diffs: Object.fromEntries(Object.entries(sig).sort()) }, null, 1)) }
+if (!SURVEY && flag('--update-baseline')) { mkdirSync(resolve(import.meta.dirname, 'baseline'), { recursive: true }); writeFileSync(KD, JSON.stringify({ doc: 'فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← عدد الحالات. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.', diffs: Object.fromEntries(Object.entries(sig).sort().map(([k, n]) => [k, { n, cause: causeOf(k.split(' | ')[0], k.split(' | ').slice(1).join(' | ')) }])) }, null, 1)) }
 let known = {}; try { known = JSON.parse(readFileSync(KD, 'utf8')).diffs } catch {}
-const regress = Object.entries(sig).filter(([k, n]) => n > (known[k] ?? 0)), fixed = Object.entries(known).filter(([k, n]) => (sig[k] ?? 0) < n && routes.some((r) => k.startsWith(r.uri + ' |')))
+const regress = Object.entries(sig).filter(([k, n]) => n > (known[k]?.n ?? 0)), fixed = Object.entries(known).filter(([k, n]) => (sig[k] ?? 0) < (n?.n ?? 0) && routes.some((r) => k.startsWith(r.uri + ' |')))
 if (!SURVEY) {
   // سطور PASS/FAIL لكلّ مسار (تجمعها run-all)
   for (const r of routes) { const o = byRoute[r.uri]; if (!o) continue; const reg = regress.filter(([k]) => k.startsWith(r.uri + ' |')).length; console.log(`${reg ? 'FAIL' : 'PASS'}  [auto-get] ${r.uri} — ${o.checks} فحصًا، ${o.diffs} فروق${reg ? '، ' + reg + ' جديدة/متزايدة' : o.diffs ? ' (كلّها معروفة في الأساس)' : ''}`) }
-  for (const [k, n] of regress.slice(0, 20)) console.log('  ✗ جديد/متزايد:', k, n, 'مقابل', known[k] ?? 0)
+  for (const [k, n] of regress.slice(0, 20)) console.log('  ✗ جديد/متزايد:', k, n, 'مقابل', known[k]?.n ?? 0)
   for (const [k, n] of fixed.slice(0, 20)) console.log('  ✓ أُصلح/نقص (حدّث الأساس):', k, n, '→', sig[k] ?? 0)
 }
 console.log(`\nAUTO-GET ${out.mode}: routes=${routes.length} skipped=${skipped.length} requests=${reqs} rows=${rows.length} diffs=${failedRows.length} node501=${status501} getWrites=${findings.getWrites.length} laravelNondet=${findings.laravelNondeterministic.length} keyOrder=${findings.keyOrder.length} seconds=${out.seconds} → ${file}`)

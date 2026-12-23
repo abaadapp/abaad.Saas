@@ -1,39 +1,145 @@
 {
- "doc": "فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← عدد الحالات. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.",
+ "doc": "فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← {n: عدد الحالات, cause}. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.",
  "diffs": {
-  "/admin/addons | body-html": 6,
-  "/admin/addons | header.content-type": 6,
-  "/admin/branches | .props.auth.planFeatures": 20,
-  "/admin/branches | .props.translations": 20,
-  "/admin/branches | body-html": 8,
-  "/admin/branches | header.content-type": 8,
-  "/admin/dashboard | ": 32,
-  "/admin/dashboard | body-html": 5,
-  "/admin/dashboard | header.content-type": 37,
-  "/admin/dashboard | header.x-inertia": 16,
-  "/admin/dashboard | status": 32,
-  "/admin/inventory | body-html": 8,
-  "/admin/inventory | header.content-type": 8,
-  "/admin/inventory/adjustments | body-html": 8,
-  "/admin/inventory/adjustments | header.content-type": 8,
-  "/admin/inventory/stocktake | body-html": 8,
-  "/admin/inventory/stocktake | header.content-type": 8,
-  "/admin/products | body-html": 6,
-  "/admin/products | header.content-type": 6,
-  "/admin/products/create | body-html": 6,
-  "/admin/products/create | header.content-type": 6,
-  "/admin/products/stock-feed | body-html": 6,
-  "/admin/products/stock-feed | header.content-type": 6,
-  "/admin/products/{id} | body-html": 43,
-  "/admin/products/{id} | header.content-type": 43,
-  "/admin/products/{id} | location": 4,
-  "/admin/products/{id} | status": 17,
-  "/admin/products/{id}/edit | body-html": 48,
-  "/admin/products/{id}/edit | header.content-type": 48,
-  "/admin/products/{id}/edit | location": 4,
-  "/admin/products/{id}/edit | status": 17,
-  "/route-groups/{group} | $": 36,
-  "/route-groups/{group} | header.content-type": 36,
-  "/route-groups/{group} | status": 36
+  "/admin/addons | body-html": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/addons | header.content-type": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/branches | .props.auth.planFeatures": {
+   "n": 20,
+   "cause": "shared-prop-missing: خاصيّة مشتركة غير منقولة في هذا المسار"
+  },
+  "/admin/branches | .props.translations": {
+   "n": 20,
+   "cause": "shared-prop-missing: خاصيّة مشتركة غير منقولة في هذا المسار"
+  },
+  "/admin/branches | body-html": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/branches | header.content-type": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/dashboard | ": {
+   "n": 32,
+   "cause": "node-501-or-no-page: Node لا يعيد صفحة Inertia (غير منقولة 501 أو مسار مختلف)"
+  },
+  "/admin/dashboard | body-html": {
+   "n": 20,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/dashboard | header.content-type": {
+   "n": 52,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/dashboard | header.x-inertia": {
+   "n": 16,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/dashboard | status": {
+   "n": 32,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/inventory | body-html": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/inventory | header.content-type": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/inventory/adjustments | body-html": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/inventory/adjustments | header.content-type": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/inventory/stocktake | body-html": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/inventory/stocktake | header.content-type": {
+   "n": 32,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products | body-html": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products | header.content-type": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/create | body-html": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/create | header.content-type": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/stock-feed | body-html": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/stock-feed | header.content-type": {
+   "n": 24,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/{id} | body-html": {
+   "n": 182,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/{id} | header.content-type": {
+   "n": 182,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/{id} | location": {
+   "n": 16,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/products/{id} | status": {
+   "n": 68,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/products/{id}/edit | body-html": {
+   "n": 192,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/{id}/edit | header.content-type": {
+   "n": 192,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/admin/products/{id}/edit | location": {
+   "n": 16,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/admin/products/{id}/edit | status": {
+   "n": 68,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  },
+  "/route-groups/{group} | $": {
+   "n": 70,
+   "cause": "node-501-or-no-page: Node لا يعيد صفحة Inertia (غير منقولة 501 أو مسار مختلف)"
+  },
+  "/route-groups/{group} | ": {
+   "n": 68,
+   "cause": "node-501-or-no-page: Node لا يعيد صفحة Inertia (غير منقولة 501 أو مسار مختلف)"
+  },
+  "/route-groups/{group} | header.content-type": {
+   "n": 138,
+   "cause": "error-page-format: Laravel يردّ صفحة خطأ HTML كاملة وNode نصًّا مجرّدًا (403/404)"
+  },
+  "/route-groups/{group} | status": {
+   "n": 138,
+   "cause": "guard/status: اختلاف حالة أو تحويل (حارس، قيد where ناقص، أو 501 غير منقول)"
+  }
  }
 }

@@ -4,6 +4,9 @@ import { registerVariable } from './normalise.js'
 import { PhpArray, fromBytes } from './php.js'
 
 export type Limits = { maxFile: number; maxFiles: number }
+/** ‎isspace()‎ على البايتات: فراغاتُ يونيكود ليست منها */
+const SPACE = /[ \t\n\r\v\f]/
+const skip = (s: string) => s.replace(/^[ \t\n\r\v\f]+/, '')
 /** ‎php_ap_getword‎: ما قبل الفاصل خارج الاقتباس، والباقي بعد الفواصل المتتابعة */
 function word(text: string, stop: string): [string, string] {
   let i = 0
@@ -20,11 +23,11 @@ function word(text: string, stop: string): [string, string] {
 }
 /** ‎php_ap_getword_conf‎: قيمةٌ مقتبَسة (‎" أو '‎) أو حتى أوّل فراغ */
 function conf(text: string): string {
-  const value = text.trimStart()
+  const value = skip(text)
   const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
   let out = ''
   for (let i = quote ? 1 : 0; i < value.length; i++) {
-    if (quote ? value[i] === quote : /\s/.test(value[i])) break
+    if (quote ? value[i] === quote : SPACE.test(value[i])) break
     if (value[i] === '\\' && (value[i + 1] === '\\' || (quote && value[i + 1] === quote))) i++
     out += value[i]
   }
@@ -33,9 +36,9 @@ function conf(text: string): string {
 /** معاملات ‎Content-Disposition‎، والمكرَّر آخرُه */
 function parameters(head: string): Map<string, string> {
   const out = new Map<string, string>()
-  for (let rest = head.trimStart(); rest;) {
+  for (let rest = skip(head); rest;) {
     const [pair, after] = word(rest, ';')
-    rest = after.trimStart()
+    rest = skip(after)
     if (!pair.includes('=')) continue
     const [key, value] = word(pair, '=')
     out.set(key.toLowerCase(), conf(value))
@@ -99,8 +102,8 @@ export function parseMultipart(
   const headers = (): Map<string, string> => {
     const list: Array<[string, string]> = []
     for (let l = line(); l; l = line()) {
-      const colon = /^\s/.test(l) ? -1 : l.indexOf(':')
-      if (colon >= 0) list.push([l.slice(0, colon).toLowerCase(), l.slice(colon + 1).trimStart()])
+      const colon = SPACE.test(l[0]) ? -1 : l.indexOf(':')
+      if (colon >= 0) list.push([l.slice(0, colon).toLowerCase(), skip(l.slice(colon + 1))])
       else if (list.length) list[list.length - 1][1] += l
     }
     return new Map(list.reverse()) // والمكرَّر أوّلُه
@@ -130,7 +133,7 @@ export function parseMultipart(
     // اسمٌ مختلّ الأقواس، أو بلوغ العدد الأقصى، يُسقط ملفَّه وكلَّ ملفٍّ بعده
     skipFiles ||= uploads >= maxFiles || !balanced(name)
     if (skipFiles) continue
-    const field = name.replace(/\[\s+/g, '[')
+    const field = name.replace(/\[[ \t\n\r\v\f]+/g, '[')
     // حقلُ ملفٍّ لم يُختر له شيء: UPLOAD_ERR_NO_FILE ⇐ FileBag تجعله null
     if (filename === '') {
       registerVariable(files, field, null)

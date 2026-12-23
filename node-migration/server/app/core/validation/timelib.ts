@@ -1230,8 +1230,8 @@ function local(sse: number, us: number, tz: string): Time {
   t.sse = sse
   return t
 }
-function fillHoles(t: Time, now: Time, overrideTime: boolean) {
-  if (!overrideTime && t.haveDate && !t.haveTime) t.h = t.i = t.s = t.us = 0
+function fillHoles(t: Time, now: Time) {
+  if (t.haveDate && !t.haveTime) t.h = t.i = t.s = t.us = 0
   if (t.us === UNSET)
     t.us =
       t.y !== UNSET ||
@@ -1257,7 +1257,7 @@ export function strtotime(s: string, now: Now = systemNow(), tz = APP_TZ): numbe
   if (s === '') return false
   const t = parseTime(s)
   if (!t) return false
-  fillHoles(t, local(now.sse, 0, tz), false)
+  fillHoles(t, local(now.sse, 0, tz))
   updateTs(t, tz)
   return Math.abs(t.sse) > FITS ? false : t.sse
 }
@@ -1266,7 +1266,7 @@ export function dateTime(s: string, now: Now = systemNow(), tz = APP_TZ): Now | 
   if (s === '' || s === 'now') return now
   const t = parseTime(s)
   if (!t) return null
-  fillHoles(t, local(now.sse, now.us, t.tz ?? tz), false)
+  fillHoles(t, local(now.sse, now.us, t.tz ?? tz))
   updateTs(t, tz)
   return { sse: t.sse, us: t.us }
 }
@@ -1343,7 +1343,7 @@ export function carbonParse(input: string, now: Now = systemNow(), tz = APP_TZ):
         }) as Record<string, string>
       )[x]
   )
-  const m = /^(next|previous|last)\s+(\d{1,2}(h|am|pm|:\d{1,2}(:\d{1,2})?))$/i.exec(s)
+  const m = /^(next|previous|last)[ \t\n\r\v\f]+(\d{1,2}(h|am|pm|:\d{1,2}(:\d{1,2})?))$/i.exec(s)
   if (m) {
     const at = m[2].replaceAll('h', ':00')
     const test = modify(now, at, tz)
@@ -1570,7 +1570,7 @@ export function createFromFormat(
   if (t.h !== UNSET || t.i !== UNSET || t.s !== UNSET || t.us !== UNSET)
     for (const k of ['h', 'i', 's', 'us'] as const) if (t[k] === UNSET) t[k] = 0
   const zone = t.zone === 1 || t.zone === 2 ? null : (t.tz ?? tz)
-  fillHoles(t, local(now.sse, now.us, tz), true)
+  fillHoles(t, local(now.sse, now.us, tz))
   updateTs(t, tz)
   return { sse: t.sse, us: t.us, t, tz: zone ?? 'UTC' }
 }
@@ -1689,11 +1689,10 @@ export function formatTime(d: Now, format: string, tz = APP_TZ): string {
         out += t.sse
         break
       case '\\':
-        if (i + 1 < format.length) out += format[++i]
+        out += format[++i] ?? '\0' // شرطةٌ في الآخر: PHP يكتب بايت الختام
         break
       default:
-        if (/[A-Za-z]/.test(c) && 'eIOPpTZcrBoWXx'.includes(c))
-          throw new Error(`formatTime: الحرف ${c} غير منقول`)
+        if ('eIOPpTZcrBoWXx'.includes(c)) throw new Error(`formatTime: الحرف ${c} غير منقول`)
         out += c
     }
   }

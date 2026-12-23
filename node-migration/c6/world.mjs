@@ -15,7 +15,7 @@ const original = await import(copy)
 /** فاعلون بصلاحيّةٍ واحدةٍ أو بلا الفعل المطلوب — المتجر 1 ما لم يُذكر */
 const PEOPLE = [
   ['c6_view', { permissions: ['orders'], permissions_known: '2027-01' }],
-  ['c6_issue', { permissions: ['orders', 'customer_invoice.issue', 'customer_payment.create'], permissions_known: '2027-01' }],
+  ['c6_issue', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerPayment.create'], permissions_known: '2027-01' }],
   ['c6_none', { permissions: ['customers', 'inventory', 'dashboard'], permissions_known: '2027-01' }],
   ['c6_finance', { permissions: ['finance'], permissions_known: '2027-01' }],
   ['c6_nobiz', { business_id: null }],

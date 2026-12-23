@@ -3,18 +3,19 @@ export default function scenarios(id) {
   const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more })
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
   const get = (path) => ({ method: 'GET', path })
+  const inclusive = ["delete from settings where key = 'tax_mode'", "insert into settings (business_id, key, value) values (1, 'tax_mode', 'inclusive')"]
   const en = "update users set locale = 'en'"
   const P = '/admin/projects', Q = '/admin/quotations', D = '/admin/delivery-notes', I = '/admin/customer-invoices'
   const { project, quote, customer, product, invoice, note, late, fresh } = id
 
   // ── القراءة: ما تحتاجه الطفرات (تفصيلُها في auto/get-parity) ──
-  add('read/المشاريع', 'admin_a', ['', '?status=معلّق', '?status=لا أعرفه&q=', '?q=١٠٠%', '?q=أعمال_', '?q=PRJ مشروع', '?q=zz'].map((x) => get(P + x)))
+  add('read/المشاريع', 'admin_a', ['', '?status=معلّق', '?status=لا أعرفه&q=', '?q=١٠٠%', '?q=أعمال_', '?q=أعمال_ص', '?q=ت_ريد', '?q=!', '?q=PRJ مشروع', '?q=zz'].map((x) => get(P + x)))
   add('read/مشروع مفرد', 'admin_a', [...Object.values(project), 999999, '99999999999999999999'].map((x) => get(`${P}/${x}`)))
   add('read/العروض', 'admin_a', ['', '?state=منتهي', '?state=مسودة', '?state=مُرسل', '?state=مقبول', '?state=مُفوتر', '?state=zz', '?per_page=50', '?per_page=7&page=2', '?page=2&q=تكرار&state=', '?page=99', '?page=-1', `?customer_id=${customer.hotel}`, `?project_id=${project.empty}&page=1`, '?customer_id=0', '?q=QT-00000 الواحه', '?q=ساده'].map((x) => get(Q + x)))
   add('read/عرض مفرد', 'admin_a', [...Object.values(quote), 999999].flatMap((x) => [get(`${Q}/${x}`), get(`${Q}/${x}/edit`)]))
   add('read/عرض مفرد بالإنجليزيّة', 'admin_a', Object.values(quote).flatMap((x) => [get(`${Q}/${x}`), get(`${Q}/${x}/edit`)]), { before: en })
   add('read/عرض جديد', 'admin_a', ['', `?customer_id=${customer.hotel}&project_id=${project.big}`, '?customer_id=x&project_id='].map((x) => get(`${Q}/create${x}`)))
-  add('read/عرض جديد بسعر شامل ونسبة المنصّة', 'admin_a', get(`${Q}/create`), { before: ["delete from settings where business_id = 1 and key in ('vat_rate', 'tax_mode')", "insert into settings (business_id, key, value) values (null, 'vat_rate', '7.5'), (null, 'tax_mode', 'inclusive') on conflict do nothing"] })
+  add('read/عرض جديد بسعر شامل ونسبة المنصّة', 'admin_a', get(`${Q}/create`), { before: ["delete from settings where business_id = 1 and key in ('vat_rate', 'tax_mode')", "delete from settings where business_id is null and key in ('vat_rate', 'tax_mode')", "insert into settings (business_id, key, value) values (null, 'vat_rate', '7.5'), (null, 'tax_mode', 'inclusive')"] })
   add('read/المذكّرات', 'admin_a', ['', '?q=DN-000001', '?q=الواحه', '?q=CINV zz', '?page=2'].map((x) => get(D + x)))
   for (const who of ['c6_view', 'c6_none', 'c6_nobiz', 'admin_b']) add(`read/الحارس ${who}`, who, [get(P), get(Q), get(D), get(`${P}/${project.big}`), get(`${Q}/${quote.draft}`), get(`${Q}/create`)])
 
@@ -34,7 +35,7 @@ export default function scenarios(id) {
   add('project/بلا صلاحيّة', 'c6_none', [post(P, { name: 'س' }), put(`${P}/${project.big}`, { name: 'س' }), del(`${P}/${project.empty}`), post(`${P}/${project.big}/invoices`, { invoice_id: invoice.fresh })])
   add('project/تعديل', 'admin_a', put(`${P}/${project.big}`, { ...full, starts_at: 'tomorrow', ends_at: '' }))
   add('project/تعديل بلا تغيير', 'admin_a', put(`${P}/${project.free}`, { name: 'مشروع بلا عميل', status: 'معلّق', budget: 0 }))
-  add('project/حفظُ الميزانية نفسها', 'admin_a', put(`${P}/${project.done}`, { name: 'مشروع مكتمل', customer_id: customer.hotel, status: 'مكتمل', budget: '33.333' }))
+  add('project/حفظُ الميزانية نفسها', 'admin_a', put(`${P}/${project.big}`, { name: 'توريد 100% للفندق', customer_id: customer.hotel, kind: 'توريد', status: 'قيد التنفيذ', budget: 1000, starts_at: id.bigDates?.[0], ends_at: id.bigDates?.[1], location: 'مسقط', notes: 'ملاحظة' }))
   add('project/مشروع الجار', 'admin_a', [put(`${P}/${project.other}`, { name: 'اختراق' }), del(`${P}/${project.other}`), post(`${P}/${project.other}/invoices`, { invoice_id: invoice.fresh })])
   add('project/غائبٌ بالإنجليزيّة', 'admin_a', [put(`${P}/999999`, { name: 'x' }), del(`${P}/999999`)], { before: en })
   add('project/حذفُ الخالي', 'admin_a', del(`${P}/${project.void}`))
@@ -54,12 +55,14 @@ export default function scenarios(id) {
   const base = { customer_id: customer.hotel, items }
   add('quote/إضافة', 'admin_a', post(Q, { ...base, project_id: project.big, issued_at: '2026-11-30', subject: 'عنوان', notes: 'م', terms: 'ش', attention_to: 'فلان' }))
   add('quote/إضافةٌ بأقلّ ما يلزم', 'c6_view', post(Q, { customer_id: customer.plain, items: [line('بند', 1, 0)] }))
-  add('quote/إضافةٌ بسعرٍ شامل', 'admin_a', post(Q, { ...base, valid_until: '+3 days' }), { before: "insert into settings (business_id, key, value) values (1, 'tax_mode', 'inclusive')" })
+  add('quote/إضافةٌ بسعرٍ شامل', 'admin_a', post(Q, { ...base, issued_at: '2027-02-01', valid_until: '2027-03-01 10:00' }), { before: inclusive })
   add('quote/إضافةٌ والضريبة مطفأة', 'admin_a', post(Q, base), { before: "update settings set value = '0' where business_id = 1 and key = 'vat_enabled'" })
   add('quote/الضريبةُ بلا مفتاحٍ في متجرٍ قديم وجديد', 'admin_b', [post(Q, { customer_id: customer.other, items: [line('ب', 1, 10)] })], { before: ["delete from settings where business_id = 2 and key like 'vat%'", "update businesses set created_at = '2026-10-24 23:59:59' where id = 2"] })
   add('quote/الضريبةُ بلا مفتاحٍ في متجرٍ جديد', 'admin_b', [post(Q, { customer_id: customer.other, items: [line('ب', 1, 10)] })], { before: ["delete from settings where business_id = 2 and key like 'vat%'", "update businesses set created_at = '2026-10-25 00:00:00' where id = 2"] })
   add('quote/ضريبةُ صنفٍ خارج الحدّين', 'admin_a', post(Q, base), { before: [`update products set tax = 150 where id = ${product.TEN}`, `update products set tax = -3 where id = ${product.ROSE}`] })
   add('quote/بنودٌ تسقط بالتقريب', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5), line('يبقى', 1, 5, { unit: 'كغ' })] }))
+  // مبلغٌ يفيض عن العمود: خطأُ القاعدة تحت الحقل (ج٦-١؛ نصُّه وحده يختلف) ولا شيء كُتب
+  add('quote/مبلغٌ يفيض عن العمود', 'admin_a', post(Q, { ...base, items: [line('س', 9999999, 99999999)] }), { textOnly: true, expect: 302 })
   add('quote/كلُّ البنود تسقط', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5)] }))
   add('quote/صنفُ الجار', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.OTHER })] }))
   add('quote/صنفٌ محذوف', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.DEAD })] }), { before: en })
@@ -81,7 +84,7 @@ export default function scenarios(id) {
   add('quote/تحويل المسودّة', 'admin_a', convert('draft'))
   add('quote/تحويل المقبول', 'admin_a', [convert('accepted'), convert('accepted')])
   add('quote/تحويل بلا مشروع بالإنجليزيّة', 'admin_a', [convert('sent'), convert('made'), convert('rejected')], { before: en })
-  add('quote/تحويلٌ بسعرٍ شامل', 'admin_a', convert('draft'), { before: "insert into settings (business_id, key, value) values (1, 'tax_mode', 'inclusive')" })
+  add('quote/تحويلٌ بسعرٍ شامل', 'admin_a', convert('draft'), { before: inclusive })
   add('quote/تحويلٌ لعميلٍ محذوف', 'admin_a', convert('gone'))
   add('quote/تحويلُ عرضٍ صنفُه حُذف', 'admin_a', convert('draft'), { before: `update products set deleted_at = now() where id = ${product.ROSE}` })
   add('quote/تحويلُ عرض الجار', 'admin_a', convert('other'))
@@ -95,6 +98,12 @@ export default function scenarios(id) {
   const near = "update businesses set status = status where id = 1"
   add('note/تسليم', 'admin_a', deliver('late', { [late[0]]: 2, [late[1]]: '', [late[2]]: 0, [late[3]]: 4, [late[5]]: 1.25 }, { recipient: 'فلان', driver: 'سائق', address: 'عنوان', notes: 'م', delivered_at: '2026-12-01' }))
   add('note/تسليمٌ بأقلّ ما يلزم', 'c6_view', deliver('fresh', { [fresh[0]]: '١' }))
+  add('note/بعد مذكّرةٍ ملغاة، من فرع الفاتورة', 'admin_a', deliver('late', { [late[1]]: 1 }), { before: `update customer_invoices set branch_id = ${id.b2} where id = ${invoice.late}` })
+  add('note/خدمةٌ بكسر', 'admin_a', deliver('fresh', { [fresh[2]]: 1.5 }))
+  const shut = "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2099-01-31')"
+  add('note/إلغاءٌ واليومُ مقفل', 'admin_a', [post(`${D}/${note.one}/cancel`, {}), post(`${D}/${note.one}/cancel`, {}, { headers: { Accept: 'application/json' } })], { before: shut })
+  add('note/إلغاءٌ واليومُ مقفلٌ بالإنجليزيّة', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: [en, shut] })
+  add('note/إلغاءٌ وصنفُه لم يعد يُعدّ', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: `update products set tracks_stock = false where id = ${product.ROSE}` })
   add('note/ما لا يُعدّ في المخزون', 'admin_a', deliver('late', { [late[2]]: 0 , [late[5]]: 2.5 }))
   add('note/فوق الباقي', 'admin_a', [deliver('late', { [late[0]]: 6 }), deliver('late', { [late[0]]: 5.0004 }), deliver('late', { [late[5]]: 2.501 })])
   add('note/كسرٌ لصنفٍ يُعدّ', 'admin_a', deliver('late', { [late[0]]: 1.5 }))
@@ -115,15 +124,77 @@ export default function scenarios(id) {
   add('note/إلغاءُ مذكّرةِ شراءٍ أو طلب', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: `update delivery_notes set customer_invoice_id = null where id = ${note.one}` })
   add('note/إلغاءٌ سبقته إعادة', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: `insert into inventory_movements (business_id, product_id, product_name, type, quantity, source_type, source_id, source_event) values (1, ${product.ROSE}, 'x', 'تسليم فاتورة', '+3', 'delivery_note', ${note.one}, 'cancel')` })
   add('note/إلغاءٌ وقيدُه معكوس', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: `update journal_entries set reversed_at = now() where sourceable_type = 'App\\Models\\DeliveryNote' and sourceable_id = ${note.one}` })
+  add('note/إلغاءان بلا أصناف', 'admin_a', { parallel: [post(`${D}/${note.one}/cancel`, {}), post(`${D}/${note.one}/cancel`, {}, { as: 'c6_view' })] }, { before: `update delivery_note_items set product_id = null where delivery_note_id = ${note.one}` })
+  add('note/إلغاءٌ وصنفُه حُذف', 'admin_a', post(`${D}/${note.one}/cancel`, {}), { before: `update products set deleted_at = now() where id = ${product.ROSE}` })
   add('note/بلا صلاحيّة', 'c6_none', [deliver('late', { [late[0]]: 1 }), post(`${D}/${note.one}/cancel`, {})])
   add('note/تسليمان معًا لا يفوقان الباقي', 'admin_a', { parallel: [deliver('late', { [late[0]]: 4 }), deliver('late', { [late[0]]: 4 }, {}, { as: 'c6_view' })] }, { before: near })
   add('note/إلغاءان معًا يعيدان مرّةً', 'admin_a', { parallel: [post(`${D}/${note.one}/cancel`, {}), post(`${D}/${note.one}/cancel`, {}, { as: 'c6_view' })] })
+
+  // ── التحصيل ──
+  let n = 0
+  const uuid = () => `c6-key-${++n}`
+  const collect = (k, amount, more = {}, step = {}) => post('/admin/customer-payments', { request_key: uuid(), customer_id: customer.hotel, amount, method: 'نقدي', ...(k ? { customer_invoice_id: invoice[k] } : {}), ...more }, step)
+  const cash = 'نقدي', wire = 'تحويل', card = 'بطاقة', cheque = 'شيك', noBank = 'delete from bank_accounts where business_id = 1'
+  add('pay/نقدٌ على فاتورة', 'admin_a', collect('today', '٥٠٫٥', { notes: 'م', external_reference: 'REF/١' }))
+  add('pay/كلُّ الباقي', 'c6_issue', collect('today', 210))
+  add('pay/بطاقةٌ على البنك الرئيسيّ', 'admin_a', collect('today', 10, { method: card }))
+  add('pay/تحويلٌ إلى حسابٍ مسمّى بتاريخٍ سابق', 'admin_a', collect('late', 10.125, { method: wire, bank_account_id: id.bank, occurred_at: '2026-12-01' }))
+  add('pay/بلا حساب بنك', 'admin_a', collect('today', 10, { method: wire }), { before: noBank })
+  add('pay/بنكٌ متوقّف وغيرُ رئيسيّ', 'admin_a', [collect('today', 10, { method: wire })], { before: 'update bank_accounts set active = false where business_id = 1' })
+  add('pay/شيك', 'admin_a', [collect('today', 10, { method: cheque, cheque_due_at: '2027-01-05' }), collect('today', 11, { method: cheque })])
+  add('pay/بالإنجليزيّة', 'admin_a', [collect('today', 9, { external_reference: 'x' }), collect(null, 3)], { before: en })
+  add('pay/على حساب العميل: الأقدمُ أوّلًا', 'admin_a', collect(null, 500))
+  add('pay/على حساب العميل: يفيض رصيدًا', 'admin_a', collect(null, 5000))
+  add('pay/على حساب عميلٍ بلا فواتير', 'admin_a', collect(null, 12.3456, { customer_id: customer.idle }))
+  add('pay/فوق الباقي ومدفوعةٌ', 'admin_a', [collect('today', 210.001), collect('today', 210.0004), collect('paid', 1)])
+  add('pay/يترك الزائد رصيدًا', 'admin_a', [collect('today', 300, { leave_excess: true }), collect('paid', 1, { leave_excess: '1' })])
+  add('pay/مسودّةٌ وملغاةٌ وللجار وغائبة', 'admin_a', ['draft', 'dead', 'other'].map((k) => collect(k, 1)).concat(collect(null, 1, { customer_invoice_id: 999999 })))
+  add('pay/فاتورةُ عميلٍ آخر', 'admin_a', collect('fresh', 1))
+  add('pay/عميلُ الجار والمحذوف', 'admin_a', [collect(null, 1, { customer_id: customer.other }), collect(null, 1, { customer_id: customer.gone })])
+  add('pay/خاطئ', 'admin_a', [collect('today', 0), collect('today', 'x', { method: 'Paymob', bank_account_id: 9999, occurred_at: 'x', cheque_due_at: 'y', external_reference: 'x'.repeat(81) }), post('/admin/customer-payments', {})])
+  add('pay/خاطئ بالإنجليزيّة وJSON', 'admin_a', [post('/admin/customer-payments', {}), collect('today', 999, {}, { headers: { Accept: 'application/json' } })], { before: en })
+  add('pay/يتقلّص إلى صفر', 'admin_a', collect('today', 0.0004))
+  add('pay/المطابقُ يُسأل عنه', 'admin_a', [collect('today', 20), collect('today', 20), collect('today', 20, { confirm_new: true }), collect('today', 20, { method: card }), collect('today', 21), collect('today', 20, {}, { as: 'accountant_a', headers: { Accept: 'application/json' } })])
+  add('pay/المطابقُ بعد عشر دقائق', 'admin_a', [collect('today', 20), { sql: "update customer_payments set created_at = created_at - interval '601 seconds'" }, collect('today', 20), { sql: "update customer_payments set created_at = '2026-01-01'" }])
+  add('pay/المطابقُ قبل عشر دقائق', 'admin_a', [collect('today', 20), { sql: "update customer_payments set created_at = created_at - interval '590 seconds'" }, collect('today', 20), { sql: "update customer_payments set created_at = '2026-01-01'" }])
+  add('pay/المطابقُ أُلغي', 'admin_a', [collect('part', 50)], { before: `update customer_payments set created_at = date_trunc('second', now() at time zone 'Asia/Muscat') where business_id = 1` })
+  add('pay/المطابقُ ارتدّ', 'admin_a', [collect('today', 20), { sql: "update customer_payments set cheque_status = 'مرتجع'" }, collect('today', 20)])
+  const onBranch = `update customer_invoices set branch_id = ${id.b2} where id = ${invoice.late}` // لا بابَ في الشاشة يكتب فرعًا على فاتورةٍ يدويّة
+  const same = uuid()
+  add('pay/الإرسالُ نفسُه مرّتين', 'admin_a', [collect('today', 5, { request_key: same }), collect('today', 5, { request_key: same }), collect('today', 6, { request_key: same }), collect('today', 5, { request_key: same }, { as: 'c6_issue' }), collect('today', 5, { request_key: ` ${same} `, notes: 'غيّر' })])
+  add('pay/الإرسالُ نفسُه معًا', 'admin_a', { parallel: [collect('today', 5, { request_key: 'twin', confirm_new: 1 }), collect('today', 5, { request_key: 'twin', confirm_new: 1 })] })
+  add('pay/تحصيلان معًا لا يفوقان الباقي', 'admin_a', { parallel: [collect('today', 200), collect('today', 200, {}, { as: 'c6_issue' })] })
+  add('pay/فترةٌ مقفلة', 'admin_a', collect('late', 1, { occurred_at: '2026-01-10' }), { before: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2026-01-31')" })
+  add('pay/قسمٌ بلا فعل', 'c6_finance', [collect('today', 1), post(`/admin/customer-payments/${id.payment?.part}/cancel`, { reason: 'س' })])
+  add('unpay/واليومُ مقفل', 'admin_a', post(`/admin/customer-payments/${id.payment?.part}/cancel`, { reason: 'س' }), { before: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2099-01-31')" })
+  add('pay/بلا صلاحيّة', 'c6_view', [collect('today', 1), post(`/admin/customer-payments/${id.payment?.part}/cancel`, { reason: 'س' })])
+  add('pay/موظّفُ فرعٍ آخر', 'c6_issue', [collect('late', 1), collect('today', 2)], { before: [`insert into branch_user (user_id, branch_id) values (${id.user?.c6_issue}, ${id.b1})`, onBranch] })
+  add('pay/موظّفُ الفرع نفسه', 'c6_issue', collect('late', 1), { before: [`insert into branch_user (user_id, branch_id) values (${id.user?.c6_issue}, ${id.b2})`, onBranch] })
+  add('pay/موظّفُ فرعٍ حُذف', 'c6_issue', collect('late', 1), { before: [`insert into branch_user (user_id, branch_id) values (${id.user?.c6_issue}, ${id.b2})`, `update branches set deleted_at = now() where id = ${id.b2}`, onBranch] })
+  // فاتورةٌ من طلب: مالُها دخل «الحركات» مع الطلب فلا يدخلها التحصيلُ ثانيةً
+  add('pay/فاتورةُ طلب', 'admin_a', [collect('today', 10), collect(null, 400)], { before: [`insert into orders (business_id, number, total, subtotal, status, ordered_at) values (1, 'C6-1', 5, 5, 'مكتمل', now())`, `insert into customer_invoice_orders (customer_invoice_id, order_id) select ${invoice.today}, max(id) from orders`] })
+  const prepared = [`update businesses set customer_invoice_preparation_enabled = true where id = 1`, `insert into customer_invoice_preparations (business_id, customer_invoice_id, branch_id, fulfillment_type, scheduled_for, created_at) values (1, ${invoice.today}, ${id.b1}, 'استلام', '2026-12-20', '2026-12-01')`]
+  add('pay/يُرسل المدفوعةَ إلى لوحة التجهيز', 'admin_a', [collect('today', 200), collect('today', 10)], { before: prepared })
+  add('pay/التجهيزُ والميزةُ مطفأة', 'admin_a', collect('today', 210), { before: [prepared[1]] })
+  add('pay/التجهيزُ وورقتُه كُتبت', 'admin_a', collect('today', 210), { before: [...prepared, `insert into print_jobs (business_id, kind, subject_type, subject_id, dedupe_key, status) select 1, 'customer_invoice_internal', 'customer_invoice_preparation', max(id), 'customer-invoice-internal:' || max(id), 'pending' from customer_invoice_preparations`] })
+  add('pay/التجهيزُ وفُتحت الميزةُ بعده', 'admin_a', collect('today', 210), { before: [...prepared, "update businesses set customer_invoice_preparation_enabled_at = '2027-06-01' where id = 1"] })
+  const undo = (k, reason = 'سُجّل خطأً') => post(`/admin/customer-payments/${id.payment?.[k]}/cancel`, { reason })
+  add('unpay/إلغاء', 'admin_a', [undo('part'), undo('part'), undo('void')])
+  add('unpay/إلغاءُ نقدٍ بالإنجليزيّة', 'admin_a', undo('paid'), { before: en })
+  add('unpay/بلا سببٍ وللجار وغائب', 'admin_a', [undo('part', ''), undo('part', 'x'.repeat(201)), post('/admin/customer-payments/999999/cancel', { reason: 'س' })])
+  add('unpay/تحصيلُ الجار', 'admin_b', undo('part'))
+  add('unpay/إلغاءان معًا', 'admin_a', { parallel: [undo('part'), undo('part')] })
+  const earned = (points, pointsLeft) => [`insert into point_transactions (business_id, customer_id, customer_invoice_id, customer_payment_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.part}, ${id.payment?.part}, 'earn', ${points}, ${points}, 'link:77')`, `update customers set points = ${pointsLeft} where id = ${customer.hotel}`]
+  add('unpay/يسحب نقاطَ رابطه', 'admin_a', undo('part'), { before: earned(500, 700) })
+  add('unpay/والرصيدُ أقلّ', 'admin_a', undo('part'), { before: earned(500, 3) })
+  add('unpay/والولاءُ متوقّف', 'admin_a', undo('part'), { before: [...earned(500, 700), "insert into settings (business_id, key, value) values (1, 'loyalty_enabled', '0') on conflict do nothing"] })
+  add('unpay/وسُحبت من قبل', 'admin_a', undo('part'), { before: [...earned(500, 700), `insert into point_transactions (business_id, customer_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, 'redeem', -5, 5, 'link:77:reverse')`] })
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */
 const any = () => new Proxy({}, { get: (_, k) => (k === Symbol.iterator ? undefined : 0) })
 export const actorsOf = (chosen) => {
-  const names = ['project', 'quote', 'customer', 'product', 'invoice', 'note']
+  const names = ['project', 'quote', 'customer', 'product', 'invoice', 'note', 'payment']
   const defs = scenarios({ ...Object.fromEntries(names.map((n) => [n, any()])), late: [1, 2, 3, 4, 5, 6], fresh: [1], draftItem: [1], user: any() }).filter(chosen)
   return [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((x) => x.parallel ?? [x]).map((x) => x.as)]).filter(Boolean))]
 }

@@ -30,6 +30,10 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.deliveryNotes.store': [C, 'deliveriesStore'],
   'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
   'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
+
+  'admin.customerPayments.store': [C, 'paymentsStore'],
+  'admin.customerPayments.cancel': [C, 'paymentsCancel'],
+  'admin.customerPayments.pdf': [C, 'paymentsPdf'],
 }
 registerFromManifest(ROUTES)
 

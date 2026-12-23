@@ -4,6 +4,8 @@ import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent / 'server'
 routes = root / 'start/routes.ts'
 s = routes.read_text()
+# نسخةُ T3C من تسجيل التحصيل جزئيّة (501 مع حساب بنك أو فاتورةٍ بلا طلب أو إشعارٍ مدين أو تجهيز)؛ نسخةُ C6 تغطّيها
+s = s.replace("router.post('/admin/customer-payments', [T3cController, 'pay'])\n", '')
 if 'routes_c6' not in s:
     s += "\nimport './routes_c6.js'\n"
 routes.write_text(s)

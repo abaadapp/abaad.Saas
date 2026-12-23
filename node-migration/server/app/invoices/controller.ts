@@ -4,6 +4,7 @@ import { NotPorted } from '../t3/sale.js'
 import { merchant, type Handler } from '../settings/http.js'
 import { convert } from './convert.js'
 import * as deliveries from './deliveries.js'
+import * as payments from './payments.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
 
@@ -34,4 +35,8 @@ export default class InvoicesController {
   deliveriesStore = behind(deliveries.store)
   deliveriesCancel = behind(deliveries.cancel)
   deliveriesPdf = pdf('مذكّرة التسليم')
+
+  paymentsStore = behind(payments.pay)
+  paymentsCancel = behind(payments.cancelPayment)
+  paymentsPdf = pdf('سند القبض')
 }

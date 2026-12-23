@@ -4,6 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Cheques {
   static fqcn = "App\\Support\\Cheques"
+  static get PENDING(): any { return R.once(this, 'PENDING', () => "تحت التحصيل") }
   static get BOUNCED(): any { return R.once(this, 'BOUNCED', () => "مرتجع") }
 }
 R.register(Cheques)

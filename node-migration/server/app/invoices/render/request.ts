@@ -14,11 +14,11 @@ export function php(v: any): any {
     return out
   }
   if (v instanceof UploadedFile) return new Upload(v)
-  return v instanceof PhpFloat ? Number(v) : v
+  return v instanceof PhpFloat ? v.value : v
 }
 const rule = (r: any): any =>
   typeof r === 'function'
-    ? (attribute: string, value: any, fail: any) => r(attribute, php(value), (message: any) => void fail(s(message)))
+    ? (attribute: string, value: any, fail: any) => r(attribute, value, (message: any) => void fail(s(message)))
     : r
 const rules = (given: any): any => Object.fromEntries([...(given as PArr)].map(([field, r]) => [String(field), r instanceof PArr ? vals(r).map(rule) : rule(r)]))
 export class Input extends Req {

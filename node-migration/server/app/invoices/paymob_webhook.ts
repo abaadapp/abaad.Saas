@@ -1,10 +1,10 @@
 /**
  * C6 — إشعارُ Paymob: ‎Store\PaymobController::callback‎ لروابط الدفع (‎PaymentLinks::callback/settle‎ و‎PaymobRefunds::record‎).
  * الإشعارُ مرّتين أو اثنان معًا يُسجَّلان تحصيلًا واحدًا: قفلُ صفّ الرابط، ثمّ الفهرسُ الفريدُ على رقم العمليّة.
- * لا اتّصالَ يخرج من هنا. وإشعارُ دفع طلبِ متجرٍ إلكترونيّ (StorePaymentIntent) لـC9: يُردّ 501 قبل أيّ كتابة.
+ * لا اتّصالَ يخرج من هنا. وإشعارُ دفع طلبِ متجرٍ إلكترونيّ (StorePaymentIntent) في store_intents.ts.
  */
 import type { HttpContext } from '@adonisjs/core/http'
-import { createDecipheriv, createHmac, timingSafeEqual } from 'node:crypto'
+import { createDecipheriv, createHmac } from 'node:crypto'
 import { expectsJson, LaravelRequest } from '../core/validation/index.js'
 import { toJs } from '../core/validation/php.js'
 import { day, now, parse, stamp } from '../console/clock.js'
@@ -20,29 +20,15 @@ import { outstanding, SUMS } from './figures.js'
 import { Books, num, Refused, round3, roundTo, type Api, type Row } from './kit.js'
 import { ClosedPeriod, post } from './ledger.js'
 import { incomeRow, MODEL, receiptNumber, SOURCE } from './payments.js'
+import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 import { afterLinkPaid, assertPortable } from './preparation.js'
+import { storeNotice } from './store_intents.js'
 
-const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending',
-  'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 const THREE = ['OMR', 'KWD', 'BHD', 'JOD', 'TND', 'LYD', 'IQD'], ZERO = ['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'XAF', 'XOF']
 const decimals = (c: string) => (THREE.includes(c.trim().toUpperCase()) ? 3 : ZERO.includes(c.trim().toUpperCase()) ? 0 : 2)
 export const toMinor = (v: number, c: string): number => Math.round(roundTo(v, decimals(c)) * 10 ** decimals(c))
 const fromMinor = (v: number, c: string): number => roundTo(v / 10 ** decimals(c), decimals(c))
 
-type Obj = Record<string, any>
-const get = (o: Obj, path: string): any => path.split('.').reduce<any>((v, k) => (v !== null && typeof v === 'object' ? (v[k] ?? null) : null), o)
-const text = (o: Obj, path: string): string => { const v = get(o, path); return v === null || typeof v === 'object' ? '' : String(v).trim() }
-/** ‎filter_var(…, FILTER_VALIDATE_BOOL)‎ */
-const flag = (o: Obj, path: string): boolean => /^(1|true|on|yes)$/i.test(text(o, path))
-
-/** ‎Paymob::signature‎ — الحقولُ بترتيبٍ تفرضه البوّابة */
-export const signature = (o: Obj, secret: string): string =>
-  createHmac('sha512', secret).update(FIELDS.map((f) => { const v = get(o, f); return v === null || typeof v === 'object' ? '' : String(v) }).join('')).digest('hex')
-function verified(o: Obj, given: unknown, secret: string): boolean {
-  if (secret === '' || typeof given !== 'string' || given === '') return false
-  const a = Buffer.from(signature(o, secret)), b = Buffer.from(given.toLowerCase())
-  return a.length === b.length && timingSafeEqual(a, b)
-}
 /** عمودٌ ‎encrypted‎: ‎Crypt::decryptString‎ */
 export function decrypt(raw: string | null): string {
   if (!raw) return ''
@@ -165,22 +151,33 @@ async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<void
   await award(x, l.id).catch((e) => x.report(e))
 }
 
+/** وسيطُ T11 يقرأ جسمَ كلّ ‎POST /webhooks/*‎ خامًا ويحجبه عن محلّل Adonis: يُعاد هنا إلى مكانه، وإلّا أُجيب Paymob بـ200 والمالُ لم يُسجَّل */
+const RAW = Symbol.for('abaad.t11.raw')
+function unveil(ctx: HttpContext): void {
+  const held = (ctx as unknown as Record<symbol, { body: Buffer; contentType: string } | undefined>)[RAW]
+  if (!held) return
+  ctx.request.request.headers['content-type'] = held.contentType
+  ctx.request.updateRawBody(held.body.toString('utf8'))
+}
 export async function webhook(ctx: HttpContext): Promise<unknown> {
+  unveil(ctx)
+  const request = await LaravelRequest.from(ctx, { locale: 'ar', db })
+  const input = toJs(request.all) as Obj, o: Obj = input.obj !== null && typeof input.obj === 'object' ? input.obj : {}
+  const hmac = new URL(ctx.request.url(true), 'http://x').searchParams.get('hmac'), ok = () => ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send('ok')
+  // قبل حجز اتّصال: النيّةُ تأخذ اتّصالَها من المجمّع
+  if (await storeNotice(ctx, request, o, hmac)) return ok()
   const client = await db.connect()
   const x = new Books(client, 'ar', () => {})
   try {
-    const request = await LaravelRequest.from(ctx, { locale: 'ar', db })
-    const input = toJs(request.all) as Obj, o: Obj = input.obj !== null && typeof input.obj === 'object' ? input.obj : {}
     const order = text(o, 'order.id'), merchant = text(o, 'order.merchant_order_id')
-    if (merchant !== '' && (await x.one('select 1 from store_payment_intents where reference = $1', [merchant]))) throw new NotPorted('PaidIntents::fulfil (دفعُ طلب المتجر الإلكترونيّ — C9)')
     const l = (order === '' ? null : await x.one('select * from customer_payment_links where provider_order_id = $1 limit 1', [order])) ?? (merchant.startsWith('pay-') ? await x.one('select * from customer_payment_links where reference = $1 limit 1', [merchant]) : null)
     if (l) {
       // لا مستخدمَ داخلًا: الفاعلُ «زائر» كما يكتبه Laravel
       const c = { http: ctx, user: { id: null, name: 'زائر', business_id: l.business_id }, impersonator: null, locale: 'ar', wrote: false } as any
       const a: Api = { c, x, bid: l.business_id, request, t: (k, r) => x.__(k, r as any), log: (what, said, subjectId, subjectType) => logActivity(client, c, what, said, { subjectId, subjectType }) }
-      await linkCallback(a, l, o, new URL(ctx.request.url(true), 'http://x').searchParams.get('hmac'))
+      await linkCallback(a, l, o, hmac)
     }
-    return ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send('ok')
+    return ok()
   } catch (e) {
     // ‎ClosedPeriod::render‎: لا يُسجَّل المالُ واليومُ مقفل، ويعيد Paymob إشعارَه (ج٦-٨)
     if (e instanceof ClosedPeriod)

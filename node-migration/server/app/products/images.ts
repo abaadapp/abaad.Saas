@@ -13,11 +13,11 @@ import { galleryLimits } from '../t5/product_view.js'
 import { readFileSync } from 'node:fs'
 import { basename, extname } from 'node:path'
 import {
-  create, exists, findOrFail, first, idOf, ids, intParam, NOW, phpInt, pool, productOf, refuse, run, save, transaction, value, type Q, type Row,
+  create, exists, findOrFail, first, rawIdOf, ids, NOW, phpInt, phpStr, pool, productOf, refuse, run, save, transaction, value, type Q, type Row,
 } from './support/db.js'
 import * as Store from './support/image_store.js'
 import { blank, imagesOf, isFile, isRemote } from './support/images.js'
-import { isArrLike, UploadedFile, type RuleSet } from './support/validation.js'
+import { isArrLike, UploadedFile } from './support/validation.js'
 
 export const MAX = 5
 export const uploadLimits = galleryLimits
@@ -96,14 +96,11 @@ async function assertRoom(c: Ctx, q: Queryable, product: Row, adding: number): P
   const have = (blank(product.image) ? 0 : 1) + Number(await value(q, 'select count(*) from product_images where product_id = $1', [product.id]))
   if (have + adding > MAX) throw refuse(c, { images: c.t('لا يحمل المنتج أكثر من :max صور — عنده :have الآن.', { max: MAX, have }) })
 }
-/** قاعدةُ الحجم بحدّ الرفع الذي يقرؤه الخادم وقتها */
-export function sized(set: RuleSet, c: Ctx, field: string, perFile: number): RuleSet {
-  const said = { [`${field}.max`]: c.t('حجم الصورة يتجاوز :n ميغابايت.', { n: roundN(perFile / 1024, 1) }) }
-  return { ...set, rules: { ...set.rules, [field]: ['image', `max:${perFile}`] }, messages: { ar: { ...set.messages?.ar, ...said }, en: { ...set.messages?.en, ...said } } }
-}
+/** حدُّ الصورة الواحدة الذي يقرؤه الخادم وقتها، كما تذكره القاعدةُ ورسالتُها */
+export const sizes = () => { const maxKb = uploadLimits().perFile; return { maxKb, maxMb: phpStr(roundN(maxKb / 1024, 1)) } }
 export const storeImages: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
-  await request.validateSet(sized(V.store(), c, 'images.*', uploadLimits().perFile))
+  const product = await productOf(c, rawIdOf(c), pool(c))
+  await request.validateSet(V.store(sizes()))
   const many = request.input('images'), files = (isArrLike(many) ? many.values() : []).filter((f): f is UploadedFile => f instanceof UploadedFile)
   await assertRoom(c, pool(c), product, files.length)
   const originals = request.input('originals')
@@ -158,7 +155,7 @@ export async function filesOf(q: Queryable, product: Row): Promise<string[]> {
 }
 
 const imageOf = (c: Ctx, product: Row) => {
-  const id = intParam(c.http.params.imageId)
+  const id = rawIdOf(c, 'imageId')
   return findOrFail(pool(c), 'ProductImage', 'select * from product_images where business_id = $1 and product_id = $2 and id = $3', [c.bid, product.id, id], id)
 }
 const said = (c: Ctx, product: Row, text: string) =>
@@ -166,7 +163,7 @@ const said = (c: Ctx, product: Row, text: string) =>
 const drop = (tx: Q, id: unknown) => run(tx, 'delete from product_images where id = $1', [id])
 
 export const order: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const data = await request.validateSet(V.order())
   const sent = (Object.values(data.ids) as unknown[]).map(phpInt)
   await transaction(c, async (tx) => {
@@ -181,7 +178,7 @@ export const order: Handler = async (c, request) => {
   return back({ msg: c.t('حُفظ ترتيب الصور'), type: 'success' })
 }
 export const promote: Handler = async (c) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const image = await imageOf(c, product)
   await transaction(c, async (tx) => {
     await save(tx, 'products', product, { image: image.path })
@@ -192,7 +189,7 @@ export const promote: Handler = async (c) => {
   return back({ msg: c.t('صارت هذه هي الصورة الرئيسية'), type: 'success' })
 }
 export const destroy: Handler = async (c) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const image = await imageOf(c, product)
   await transaction(c, async (tx) => {
     await drop(tx, image.id)
@@ -202,7 +199,7 @@ export const destroy: Handler = async (c) => {
   return back({ msg: c.t('حُذفت الصورة'), type: 'warning' })
 }
 export const destroyMain: Handler = async (c) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const heir = await transaction(c, async (tx) => {
     const next = await first(tx, 'select * from product_images where product_id = $1 order by sort_order, id limit 1', [product.id])
     await save(tx, 'products', product, { image: next?.path ?? null })

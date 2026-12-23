@@ -10,12 +10,16 @@ const xsrf = (jar) => decodeURIComponent(jar?.c['XSRF-TOKEN'] ?? '')
 const PAGES = () => {
   const all = (o) => [...Object.values(o), 999999]
   return ['/admin/projects', '/admin/projects?status=معلّق&q=مشروع', '/admin/quotations', '/admin/quotations?page=2&state=مُرسل', '/admin/quotations?q=تكرار&per_page=50', '/admin/quotations/create', '/admin/delivery-notes', '/admin/delivery-notes?q=x', '/admin/customer-invoices/corrections', '/admin/integrations/paymob', '/admin/customer-invoices', '/admin/customer-invoices?state=متأخرة&q=9100', '/admin/customer-invoices?range=month&per_page=50',
+    '/admin/customer-invoices/create', '/admin/customer-invoices/sales', '/admin/customer-invoices/pos-sales', '/admin/customer-invoices/website-orders', '/admin/customer-payments/1', '/admin/customer-invoices/credit-notes/1', '/admin/customer-invoices/debit-notes/1', '/admin/customer-invoices/1/attachments/1',
+    ...[id.invoice.part, id.invoice.other, 999999].flatMap((x) => [`/admin/customer-invoices/${x}`, `/admin/customer-invoices/${x}/edit`]),
     ...all(id.project).map((x) => `/admin/projects/${x}`), ...all(id.quote).flatMap((x) => [`/admin/quotations/${x}`, `/admin/quotations/${x}/edit`])]
 }
 /** كتاباتٌ لا تكتب (معرّفٌ غائب أو جسمٌ فارغ): قرارُ الباب وحده */
 const DOORS = [['POST', '/admin/projects'], ['PUT', '/admin/projects/999999'], ['DELETE', '/admin/projects/999999'], ['POST', '/admin/projects/999999/invoices'], ['POST', '/admin/quotations'], ['PUT', '/admin/quotations/999999'], ['DELETE', '/admin/quotations/999999'],
   ['POST', '/admin/quotations/999999/status'], ['POST', '/admin/quotations/999999/convert'], ['POST', '/admin/customer-invoices/999999/delivery-notes'], ['POST', '/admin/delivery-notes/999999/cancel'], ['POST', '/admin/customer-payments'], ['POST', '/admin/customer-payments/999999/cancel'],
   ['POST', '/admin/customer-invoices/999999/issue'], ['POST', '/admin/customer-invoices/999999/cancel'], ['POST', '/admin/customer-invoices/999999/credit-note'], ['POST', '/admin/customer-invoices/customers'], ['POST', '/admin/customer-invoices/default-customer'], ['POST', '/admin/customer-invoices/credit-notes/999999/order'],
+  ['POST', '/admin/customer-invoices'], ['POST', '/admin/customer-invoices/preview'], ['POST', '/admin/customer-invoices/branding'], ['PUT', '/admin/customer-invoices/999999'], ['POST', '/admin/customer-invoices/999999/edit/preview'], ['POST', '/admin/customer-invoices/999999/replace'], ['POST', '/admin/customer-invoices/999999/attachments'], ['DELETE', '/admin/customer-invoices/999999/attachments/999999'],
+  ['POST', '/admin/customer-invoices/999999/boutique-pieces'], ['POST', '/admin/customer-invoices/999999/remind'], ['POST', '/admin/customer-invoices/999999/whatsapp-send'], ['POST', '/admin/customer-invoices/999999/preparation'], ['DELETE', '/admin/customer-invoices/999999/preparation'], ['POST', '/admin/customer-invoices/999999/preparation/activate'], ['POST', '/admin/customer-invoices/999999/payment-link'], ['POST', '/admin/customers/999999/payment-link'],
   ...['approve', 'reject', 'withdraw'].map((x) => ['POST', `/admin/customer-invoices/corrections/999999/${x}`])]
 let n = 0
 const bad = [], gp = gaps(), matrix = {}
@@ -28,6 +32,7 @@ await world([...ACTORS, 'node:super'], async () => {
       const jar = who === 'guest' ? null : await actor(who), node = who === 'super' ? await actor('node:super') : jar // وميضُ المنع يُستهلك في الطلب التالي: جلسةٌ لكلّ نظام
       const check = async (key, path, options) => {
         const l = await fetchPage(L, jar, path, options(jar)), m = await fetchPage(N, node, path, options(node))
+        for (const x of [l, m]) for (const k of ['form_token', 'edit_token']) if (/^[0-9a-f-]{36}$/.test(x.page?.props?.[k] ?? '')) x.page.props[k] = '«uuid»'
         if (who === 'super' && l.page?.props && m.page?.props) l.page.props.csrf = m.page.props.csrf = null
         n++
         const { diffs } = compareResponses(l, m, gp)

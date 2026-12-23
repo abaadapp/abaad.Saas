@@ -2,7 +2,7 @@
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from './lib.mjs'
 import { reset, stub } from './stub.mjs'
@@ -34,16 +34,21 @@ const recent = (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + ':00+04:00') - 
 const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
-  if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0) }
+  if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
-  if (step.form) body = new URLSearchParams(step.form)
+  if (step.raw) { body = step.raw; headers['Content-Type'] = 'application/json' }
+  else if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
+/** ملفّاتُ مجلّدٍ في قرص Laravel: ما زاد وما زال، بلا أسمائها العشوائيّة. الصورةُ المصغَّرة بنوعها لا بحجمها (GD وlibvips) */
+const files = (dir) => { const at = resolve(POC, 'laravel-ref/storage/app', dir); return new Map(!existsSync(at) ? [] : readdirSync(at).map((f) => [f, f.split('.').at(-1) + (/public/.test(dir) ? '' : ':' + statSync(resolve(at, f)).size)])) }
+const moved = (was, is) => ({ added: [...is].filter(([f]) => !was.has(f)).map(([, x]) => x).sort(), removed: [...was].filter(([f]) => !is.has(f)).map(([, x]) => x).sort() })
 async function side(baseUrl, def) {
+  const disk = def.disk && files(def.disk)
   reset(def.stub)
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
@@ -68,7 +73,7 @@ async function side(baseUrl, def) {
   }
   const sessions = after
   for (const r of replies.flat()) { r.json = clock(r.json); r.page = clock(r.page) }
-  return { replies, sessions: clock(sessions), rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
+  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -100,6 +105,7 @@ export async function run(def, { cached = false } = {}) {
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)
+  eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)
   eq('ما طُلب من Paymob', l.asked, n.asked)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)

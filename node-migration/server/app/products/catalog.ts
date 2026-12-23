@@ -6,7 +6,7 @@ import { isOwner } from '../settings/permissions.js'
 import { json } from './http.js'
 import { addonPayload, fillEnglish, SCOPE_ALL, SCOPE_SELECTED, scopeName } from './support/catalog.js'
 import { putWebsite } from './support/image_store.js'
-import { refuseNewLink, ruleOf, type RuleSet } from './support/validation.js'
+import { type RuleSet } from './support/validation.js'
 import {
   create, exists, findOrFail, first, forbid, idOf, ids, intParam, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
   productOf, refuse, run, save, transaction, value, type Row,
@@ -84,25 +84,9 @@ export const orderCategories: Handler = async (c, request) => {
 }
 
 // ───────── الإضافات ─────────
-/** قواعدُ التعديل: المولَّدةُ لإضافة المتجر؛ والخاصّةُ بمنتجها لا يُغيَّر نطاقُها واسمُها فريدٌ فيه */
-function addonRules(c: Ctx, model: Row): RuleSet {
-  const set = V.updateAddon({ bid: c.bid, id: Number(model.id) })
-  const kept = model.inventory_product_id === null ? null : Number(model.inventory_product_id)
-  const link = ruleOf(set, 'inventory_product_id').slice(0, 2)
-  const rules: any = { ...set.rules, inventory_product_id: [...link, refuseNewLink(c.bid, kept)] }
-  if (model.product_id === null) return { ...set, rules }
-  const { product_id: own, scope: _s, product_ids: _p, name: _n, ...others } = rules
-  return {
-    ...set,
-    rules: {
-      product_id: own,
-      scope: ['prohibited'],
-      product_ids: ['prohibited'],
-      name: ['required', 'string', 'max:100', `unique:addons,name,"${model.id}",id,business_id,"${c.bid}",product_id,"${model.product_id}"`],
-      ...others,
-    },
-  }
-}
+/** قواعدُ التعديل: إضافةُ المتجر، أو الخاصّةُ بمنتجها لا يُغيَّر نطاقُها واسمُها فريدٌ فيه */
+const addonRules = (c: Ctx, m: Row): RuleSet =>
+  V.updateAddon({ context: m.product_id === null ? 'shared' : 'owned', bid: c.bid, id: Number(m.id), linkedProductId: m.inventory_product_id === null ? null : Number(m.inventory_product_id), ownerProductId: Number(m.product_id ?? 0) })
 const given = (data: Row, key: string) => Object.hasOwn(data, key) && data[key] !== null
 /** ما يُكتب من المدخل: المنفذان والمخزون والنطاق */
 function addonColumns(data: Row, current: Row | null): Row {

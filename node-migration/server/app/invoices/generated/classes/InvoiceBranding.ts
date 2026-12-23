@@ -215,7 +215,7 @@ export class InvoiceBranding {
     $remove = R.t($remove)
     $old = R.call($business, 'getRawOriginal', ['logo'])
     if ($file != null) {
-      R.setProp($business, 'logo', StoreImageUpload.storeShrunk($file, 'logos', 1024))
+      R.setProp($business, 'logo', await StoreImageUpload.storeShrunk($file, 'logos', 1024))
     } else if (R.t($remove)) {
       R.setProp($business, 'logo', null)
     } else {

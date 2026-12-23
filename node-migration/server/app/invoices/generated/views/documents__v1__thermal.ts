@@ -231,7 +231,7 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('                </td>\n                <td class="c ')
     env.w(F.e(v.joined))
     env.w('"><span dir="ltr">')
-    env.w(F.e(await v.money(R.prop(v.it, 'price'))))
+    env.w(F.e(v.money(R.prop(v.it, 'price'))))
     env.w('</span></td>\n                <td class="c ')
     env.w(F.e(v.joined))
     env.w('" dir="ltr">')
@@ -239,7 +239,7 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('</td>\n                <td class="l ')
     env.w(F.e(v.joined))
     env.w('"><span dir="ltr">')
-    env.w(F.e(await v.money(R.prop(v.it, 'total'))))
+    env.w(F.e(v.money(R.prop(v.it, 'total'))))
     env.w('</span></td>\n            </tr>\n            ')
     if (R.at(v.extras, 'mode') === 'priced') {
       env.w('                ')
@@ -262,7 +262,7 @@ export default async function (env: any, v: any): Promise<void> {
         env.w('</span></td>\n                        <td class="c ')
         env.w(F.e(v.edge))
         env.w('"><span dir="ltr">')
-        env.w(F.e(await v.money(R.at(v.addon, 'unit'))))
+        env.w(F.e(v.money(R.at(v.addon, 'unit'))))
         env.w('</span></td>\n                        <td class="c ')
         env.w(F.e(v.edge))
         env.w('" dir="ltr">')
@@ -270,7 +270,7 @@ export default async function (env: any, v: any): Promise<void> {
         env.w('</td>\n                        <td class="l ')
         env.w(F.e(v.edge))
         env.w('"><span dir="ltr">')
-        env.w(F.e(await v.money(R.at(v.addon, 'total'))))
+        env.w(F.e(v.money(R.at(v.addon, 'total'))))
         env.w('</span></td>\n                    </tr>\n                ')
       }
       env.popLoop()
@@ -288,7 +288,7 @@ export default async function (env: any, v: any): Promise<void> {
       env.w(
         '</span></td>\n                    <td class="addon addon-last"></td>\n                    <td class="addon addon-last"></td>\n                    <td class="l addon addon-last"><span dir="ltr">'
       )
-      env.w(F.e(await v.money(R.at(v.extras, 'total'))))
+      env.w(F.e(v.money(R.at(v.extras, 'total'))))
       env.w('</span></td>\n                </tr>\n            ')
     }
     env.w('        ')
@@ -318,7 +318,7 @@ export default async function (env: any, v: any): Promise<void> {
   env.w('\n<div class="rule"></div>\n\n<table class="tot">\n    <tr><td class="k">')
   env.w(F.e(F.__('المجموع الفرعي')))
   env.w('</td><td class="l"><span dir="ltr">')
-  env.w(F.e(await v.money(R.prop(v.order, 'subtotal'))))
+  env.w(F.e(v.money(R.prop(v.order, 'subtotal'))))
   env.w('</span></td></tr>\n    \n    ')
   v.loyaltyOff = R.call(v.order, 'loyaltyDiscount', [])
   env.w('    ')
@@ -326,7 +326,7 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('        <tr><td class="k">')
     env.w(F.e(F.__('الخصم')))
     env.w('</td><td class="l"><span dir="ltr">')
-    env.w(F.e(await v.money(R.num(R.prop(v.order, 'discount')) - R.num(v.loyaltyOff))))
+    env.w(F.e(v.money(R.num(R.prop(v.order, 'discount')) - R.num(v.loyaltyOff))))
     env.w('</span></td></tr>\n    ')
   }
   env.w('    ')
@@ -338,7 +338,7 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('</span> ')
     env.w(F.e(F.__('نقطة')))
     env.w(')</td><td class="l"><span dir="ltr">')
-    env.w(F.e(await v.money(v.loyaltyOff)))
+    env.w(F.e(v.money(v.loyaltyOff)))
     env.w('</span></td></tr>\n    ')
   }
   env.w('    ')
@@ -346,7 +346,7 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('        <tr><td class="k">')
     env.w(F.e(F.__('الضريبة')))
     env.w('</td><td class="l"><span dir="ltr">')
-    env.w(F.e(await v.money(R.prop(v.order, 'tax'))))
+    env.w(F.e(v.money(R.prop(v.order, 'tax'))))
     env.w('</span></td></tr>\n    ')
   }
   env.w('    ')
@@ -354,13 +354,13 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('        <tr><td class="k">')
     env.w(F.e(F.__('رسوم التوصيل')))
     env.w('</td><td class="l"><span dir="ltr">')
-    env.w(F.e(await v.money(R.prop(v.order, 'delivery_fee'))))
+    env.w(F.e(v.money(R.prop(v.order, 'delivery_fee'))))
     env.w('</span></td></tr>\n    ')
   }
   env.w('    <tr class="grand"><td>')
   env.w(F.e(F.__('الإجمالي')))
   env.w('</td><td class="l"><span dir="ltr">')
-  env.w(F.e(await v.money(R.prop(v.order, 'total'))))
+  env.w(F.e(v.money(R.prop(v.order, 'total'))))
   env.w('</span></td></tr>\n    \n    <tr><td class="k">')
   env.w(F.e(F.__('وسيلة الدفع')))
   env.w('</td><td class="l">')

@@ -11,7 +11,7 @@ export class StoreImageUpload {
   static storeShrunk($file: any, $folder: any, $side: any): any {
     $folder = R.s($folder)
     $side = R.int($side)
-    return F.store_image($file, $folder)
+    return F.store_image($file, $folder, $side)
   }
 }
 R.register(StoreImageUpload)

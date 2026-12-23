@@ -196,17 +196,13 @@ export class PlatformPaper {
     $totals = R.put(
       $totals,
       [R.NEXT],
-      R.m(['label', 'الإجمالي'], ['value', await $money($total)], ['grand', true])
+      R.m(['label', 'الإجمالي'], ['value', $money($total)], ['grand', true])
     )
     $totals = R.put($totals, [R.NEXT], R.m(['label', 'المسدَّد'], ['value', $amount($paid)]))
     $totals = R.put(
       $totals,
       [R.NEXT],
-      R.m(
-        ['label', 'الباقي'],
-        ['value', await $money($remaining)],
-        ['due', R.cmp($remaining, 0) > 0]
-      )
+      R.m(['label', 'الباقي'], ['value', $money($remaining)], ['due', R.cmp($remaining, 0) > 0])
     )
     $statusLabel =
       $status === 'waived' || R.cmp($total, 0) <= 0
@@ -335,9 +331,7 @@ export class PlatformPaper {
       )
     }
     if (R.t($rb)) {
-      $renewRows = R.l(
-        R.m(['label', F.__('تجديد الباقة')], ['value', await $money(R.at($rb, 'plan'))])
-      )
+      $renewRows = R.l(R.m(['label', F.__('تجديد الباقة')], ['value', $money(R.at($rb, 'plan'))]))
       L2: for (const [, v2] of R.each(R.at($rb, 'addons'))) {
         $a = v2
         $renewRows = R.put(
@@ -351,7 +345,7 @@ export class PlatformPaper {
                 R.s(R.at($a, 'name')) +
                 R.s(R.int(R.at($a, 'quantity') ?? 1) > 1 ? ' × ' + R.s(R.at($a, 'quantity')) : ''),
             ],
-            ['value', await $money(R.at($a, 'amount'))]
+            ['value', $money(R.at($a, 'amount'))]
           )
         )
       }
@@ -370,14 +364,14 @@ export class PlatformPaper {
                   R.int(R.at($cl, 'quantity') ?? 1) > 1 ? ' × ' + R.s(R.at($cl, 'quantity')) : ''
                 ),
             ],
-            ['value', await $money(R.at($cl, 'amount'))]
+            ['value', $money(R.at($cl, 'amount'))]
           )
         )
       }
       $renewRows = R.put(
         $renewRows,
         [R.NEXT],
-        R.m(['label', F.__('مبلغ التجديد')], ['value', await $money(R.at($rb, 'total'))])
+        R.m(['label', F.__('مبلغ التجديد')], ['value', $money(R.at($rb, 'total'))])
       )
       $panels = R.put($panels, [R.NEXT], R.m(['cap', 'التجديد القادم'], ['rows', R.cp($renewRows)]))
     }
@@ -393,7 +387,7 @@ export class PlatformPaper {
             '«' +
               R.s(R.at($u, 'name')) +
               '»: ' +
-              R.s(await $money(R.at($u, 'rate'))) +
+              R.s($money(R.at($u, 'rate'))) +
               R.s(R.t(R.at($u, 'per')) ? ' / ' + R.s(R.at($u, 'per')) : '') +
               ' — ' +
               R.s(F.__('تُحتسب بما يُستعمل فعلًا وليست ضمن هذا الإجمالي')),
@@ -501,8 +495,8 @@ export class PlatformPaper {
       [
         'figureValue',
         R.t($final) && R.cmp($remaining, 0) <= 0
-          ? await $money($total)
-          : await $money(R.cmp($remaining, 0) > 0 ? $remaining : $total),
+          ? $money($total)
+          : $money(R.cmp($remaining, 0) > 0 ? $remaining : $total),
       ],
       ['statusLabel', $statusLabel],
       ['amount', $amount],

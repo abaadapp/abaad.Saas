@@ -17,7 +17,8 @@ step writes node c6/writes.mjs
 step register node c6/register.mjs
 step papers node c6/papers.mjs
 step public node c6/public.mjs
+step store-intents node c6/store_intents.mjs   # يحتاج خطّافات C9 وبديلَه (c9/run.sh)
 lint() { (cd server && node --import=@poppinss/ts-exec ../c6/lint.mjs); }; step lint lint
 step generated bash c6/generate.sh --check
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; step register-mutants node c6/register.mjs --mutants; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; step register-mutants node c6/register.mjs --mutants; step public-mutants node c6/public.mjs --mutants; step store-mutants node c6/store_intents.mjs --mutants; for from in 0 1 2; do step "generated-mutants-$from" node c6/mutate_generated.mjs --from=$from; done; fi
 exit $fail

@@ -3,7 +3,7 @@
 //   node c5/mutate.mjs build                      يكتب النسخةَ المفخَّخة فوق server/app/pos في نسخة الاختبار وحدها، وقائمتَها في c5/results/mutants.json
 //   node c5/mutate.mjs cover [--shard 1/3]        أيُّ سيناريو يمرّ بأيّ طفرة (وكلُّها بلا طفرةٍ مطابقة)
 //   node c5/mutate.mjs report [--left]           الحصيلةُ من كلّ الأجزاء والمتّجهات
-//   node c5/mutate.mjs kill  [--shard 1/3] [--tries 12] [--files a,b] [--ids 1,2]
+//   node c5/mutate.mjs kill  [--shard 1/3] [--group 24] [--files a,b] [--ids 1,2]
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -51,15 +51,15 @@ function build() {
       }
       return kids(n)
     }
-    writeFileSync(path, text.slice(0, src.getStart(src)) + kids(src) + `\nfunction $m(n: number): boolean { const g = ((globalThis as any).__mut ??= { on: 0, hit: new Set() }); g.hit.add(n); return g.on === n }\n`)
+    writeFileSync(path, text.slice(0, src.getStart(src)) + kids(src) + `\nfunction $m(n: number): boolean { const g = ((globalThis as any).__mut ??= { set: new Set(), hit: new Set() }); g.hit.add(n); return g.set.has(n) }\n`)
   }
   const routes = resolve(POC, 'server/start/routes_c5.ts'), r = readFileSync(routes, 'utf8')
-  if (!r.includes('__mut')) writeFileSync(routes, r + `\nimport mutRouter from '@adonisjs/core/services/router'\nmutRouter.get('/__mut/:n', ({ params }: any) => { const g = ((globalThis as any).__mut ??= { on: 0, hit: new Set() }); const hit = [...g.hit]; g.hit.clear(); g.on = Number(params.n); return hit })\n`)
+  if (!r.includes('__mut')) writeFileSync(routes, r + `\nimport mutRouter from '@adonisjs/core/services/router'\nmutRouter.get('/__mut/:n', ({ params }: any) => { const g = ((globalThis as any).__mut ??= { set: new Set(), hit: new Set() }); const hit = [...g.hit]; g.hit.clear(); g.set = new Set(String(params.n).split(',').map(Number)); return hit })\n`)
   writeFileSync(LIST, JSON.stringify(list)); const by = {}; for (const m of list) by[m.file] = (by[m.file] ?? 0) + 1
   console.log(`${list.length} طفرة`, JSON.stringify(by))
 }
 
-const set = async (n) => (await fetch(`${N}/__mut/${n}`, { signal: AbortSignal.timeout(5000) })).json()
+const set = async (n) => (await fetch(`${N}/__mut/${[n].flat().join(',')}`, { signal: AbortSignal.timeout(5000) })).json()
 const restart = () => { const r = spawnSync('bash', [resolve(POC, 'c5/node-up.sh')], { cwd: POC, encoding: 'utf8' }); if (r.stdout.includes('node 000')) throw new Error(r.stdout) }
 async function defs() {
   const all = (await import('./scenarios/index.mjs')).default(id), pages = (await import('./scenarios/pages.mjs')).default(id)
@@ -96,12 +96,12 @@ async function main() {
   const { judge, side } = await import('./runner.mjs'), { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
   limit.node = 9000
   if (mode === 'cover') return world(actorsOf(await defs()), async () => {
-    const out = {}, bad = [], mine = (await defs()).filter((_, i) => i % of === part - 1)
+    const out = {}, bad = [], mine = (await defs()).filter((d) => !opt('--only') || opt('--only').split(',').some((w) => d.name.startsWith(w))).filter((_, i) => i % of === part - 1)
     for (const d of mine) { const l = await side(L, d); await set(0); const r = judge(d, l, await side(N, d)); out[d.name] = await set(0); if (!r.ok) bad.push(d.name) }
     writeFileSync(resolve(OUT, `cover.${part}.json`), JSON.stringify(out)); console.log(`[c5] التغطية: ${mine.length} سيناريو، مختلفٌ بلا طفرة: ${bad.join('، ') || 'لا شيء'}`)
   })
   const list = JSON.parse(readFileSync(LIST, 'utf8')), cover = Object.assign({}, ...readdirSync(OUT).filter((f) => /^cover\.\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(resolve(OUT, f), 'utf8'))))
-  const files = opt('--files')?.split(','), ids = opt('--ids')?.split(',').map(Number), tries = Number(opt('--tries', 12)), until = Date.now() + Number(opt('--seconds', 3000)) * 1000
+  const files = opt('--files')?.split(','), ids = opt('--ids')?.split(',').map(Number), until = Date.now() + Number(opt('--seconds', 3000)) * 1000
   const names = Object.keys(cover).sort((a, b) => cover[a].length - cover[b].length), by = new Map(list.map((m) => [m.id, []]))
   for (const n of names) for (const m of cover[n]) by.get(m)?.push(n)
   const store = resolve(OUT, `killed.${part}.json`), done = existsSync(store) && !process.argv.includes('--fresh') ? JSON.parse(readFileSync(store, 'utf8')) : {}
@@ -110,8 +110,7 @@ async function main() {
   const want = list.filter((m) => (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id] && !before[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
   for (const m of want) {
     const c = by.get(m.id); if (!c.length) { done[m.id] = 'غير مغطّاة'; continue }
-    const near = c.slice(0, Math.ceil(tries * 0.6)), rest = c.slice(near.length), far = Array.from({ length: Math.min(tries - near.length, rest.length) }, (_, i) => rest[Math.floor((i + 0.5) * rest.length / Math.min(tries - near.length, rest.length))])
-    for (const n of [...near, ...far]) plan.set(n, [...(plan.get(n) ?? []), m.id])
+    for (const n of c) plan.set(n, [...(plan.get(n) ?? []), m.id])
   }
   const order = names.filter((n) => plan.has(n)), killed = new Map()
   await world(actorsOf(await defs()), async () => {
@@ -119,13 +118,30 @@ async function main() {
     for (const name of order) {
       if (Date.now() > until) break
       const alive = plan.get(name).filter((m) => !killed.has(m)); if (!alive.length) continue
-      const d = real.get(name); let l = await side(L, d), at = Date.now(); const found = []
-      for (const m of alive) {
-        if (Date.now() > until) break
-        if (Date.now() - at > 40000) { l = await side(L, d); at = Date.now() }
-        try { await set(m); const r = judge(d, l, await side(N, d)); if (!r.ok) found.push([m, `${name}: ${r.diffs[0].what}`.slice(0, 160)]) }
-        catch (e) { found.push([m, `${name}: انقطع ${String(e.message).slice(0, 60)}`]); if (/timeout|fetch|aborted/i.test(String(e))) restart() }
+      const d = real.get(name); if (!d) continue
+      let l = await side(L, d), at = Date.now(); const found = []
+      /** فرقٌ مع هذه المجموعة؟ نصُّه أو null. وما فيه تزامنٌ يُطلب منه الفرقُ مرّتين: مآلُه يتبدّل وحدَه */
+      const probe = async (group) => {
+        for (let k = d.steps.some((s) => s.parallel) ? 2 : 1; k; k--) {
+          if (Date.now() - at > 40000) { l = await side(L, d); at = Date.now() }
+          try { await set(group); const r = judge(d, l, await side(N, d)); if (r.ok) return null; if (k === 1) return r.diffs[0].what }
+          catch (e) { if (/timeout|fetch|aborted/i.test(String(e))) restart(); return 'انقطع ' + String(e.message).slice(0, 60) }
+        }
       }
+      // المجموعةُ التي تمرّ كلُّها لا يقتلها هذا السيناريو؛ وما يفرّق يُشطر حتى تنفرد القاتلة. (طفرةٌ تحجب أخرى تُبقيها حيّةً لا مقتولة)
+      const hunt = async (group) => {
+        if (Date.now() > until || !group.length) return
+        const why = await probe(group)
+        if (why === null) return
+        if (group.length === 1) return void found.push([group[0], `${name}: ${why}`.slice(0, 160)])
+        const half = Math.ceil(group.length / 2)
+        await hunt(group.slice(0, half)); await hunt(group.slice(half))
+      }
+      // الموضعُ الواحد لا يُفسَد بوجهين معًا: المتجاورةُ أرقامُها تتوزّع على المجموعات
+      const size = Number(opt('--group', 24)), groups = Array.from({ length: Math.max(Math.ceil(alive.length / size), Math.min(4, alive.length)) }, () => [])
+      alive.sort((a, b) => a - b).forEach((m, i) => groups[i % groups.length].push(m))
+      for (const g of groups) await hunt(g)
+      if (!found.length) continue
       await set(0); const clean = judge(d, await side(L, d), await side(N, d)) // قتلٌ لا يُحسب إن كان السيناريو نفسُه لا يمرّ بلا طفرة
       if (clean.ok) { for (const [m, why] of found) { killed.set(m, why); done[m] = why } writeFileSync(store, JSON.stringify(done, null, 1)) } else console.log('! أُهمل: ' + name)
     }

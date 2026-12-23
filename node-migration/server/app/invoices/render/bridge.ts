@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { LaravelRequest } from '../../core/validation/index.js'
+import { env } from '../../console/ctx.js'
 import type { Raw } from '../../orders/gate.js'
 import { queryOf } from '../../orders/support/ctx.js'
 import { conf } from '../../pdf/conf.js'
@@ -31,7 +32,9 @@ Object.assign(theirs, views)
 // ‎cast: encrypted‎ — مكتبةُ C15 تسأل السجلَّ عن كلّ صبٍّ لا تعرفه
 register({ fqcn: 'encrypted', from: (v: any) => decrypt(String(v)) })
 const extra = JSON.parse(readFileSync(resolve(import.meta.dirname, '../generated/config.json'), 'utf8')), config = conf.config
-conf.config = (k) => (Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
+// مفتاحُ التشغيل من البيئة وقتَ الطلب لا وقتَ التوليد
+const switches: Record<string, string> = { 'whatsapp.invoice_send_enabled': 'WHATSAPP_INVOICE_SEND_ENABLED' }
+conf.config = (k) => (Object.hasOwn(switches, k) ? !['', '0', 'false', '(false)', 'empty', '(empty)'].includes((env(switches[k]) ?? '').toLowerCase()) : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
 
 /** ‎PaymentLinks::forInvoice‎ من نقل links.ts، ورفضُه ‎RuntimeException‎ */
 wires.link = async (invoice) => {

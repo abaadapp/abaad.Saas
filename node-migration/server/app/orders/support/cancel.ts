@@ -7,6 +7,7 @@ import { Ctx as Books } from '../../console/ctx.js'
 import { LedgerRefused } from '../../console/support/ledger.js'
 import { reverse } from '../../invoices/ledger.js'
 import { logActivity, NOW } from '../../settings/activity.js'
+import type { Queryable } from '../../settings/business.js'
 import type { Ctx } from '../../settings/http.js'
 import { all, exists, first, insertRow } from '../../settings/rows.js'
 import { float14 } from '../../t3/money.js'
@@ -15,7 +16,7 @@ import { assertUnderLock, billedRefusal, issueCancelNote } from '../../t3d/bille
 import { filedCovering } from '../../t3d/period.js'
 import { lockShelves } from '../../t5/stock.js'
 import { C } from '../constants.js'
-import { giveBack, linesOf, shelvesOf, type Lines, type Shelf } from './line_stock.js'
+import { giveBack, linesOf, shelvesOf, type Shelf } from './line_stock.js'
 
 type Row = Record<string, any>
 const CANCELLED = C.STATUS.CANCELLED
@@ -25,14 +26,18 @@ const ACCRUAL = 'حصة بوتيك يوم البيع'
 /** RuntimeException — رسالةٌ يعرضها المتحكّم */
 export class Refused extends Error {}
 
-async function portable(tx: PoolClient, order: Row, l: Lines): Promise<void> {
-  const has = (sql: string) => exists(`${sql} limit 1`, [order.id], tx)
-  const boutique = l.items.some((i) =>
-    ['boutique_id', 'boutique_policy', 'boutique_accrued', 'boutique_settlement_id', 'boutique_accrual_entry_id'].some(
-      (k) => i[k] !== null
-    )
+/** قطعةُ بوتيك في الطلب أو مستحقٌّ لصاحبها */
+export const withBoutique = (on: Queryable, orderId: number): Promise<boolean> =>
+  exists(
+    `select 1 where exists (select 1 from boutique_component_dues where order_id = $1) or exists (
+      select 1 from order_items where order_id = $1 and (boutique_id is not null or boutique_policy is not null or boutique_accrued is not null
+        or boutique_settlement_id is not null or boutique_accrual_entry_id is not null))`,
+    [orderId],
+    on
   )
-  if (boutique || (await has('select 1 from boutique_component_dues where order_id = $1')))
+async function portable(tx: PoolClient, order: Row): Promise<void> {
+  const has = (sql: string) => exists(`${sql} limit 1`, [order.id], tx)
+  if (await withBoutique(tx, order.id))
     throw new NotPorted('OrderCorrection::cancel with boutique pieces (BoutiqueDues, BoutiqueReturns)')
   if (await has("select 1 from point_transactions where order_id = $1 and source_key is not null and source_key not like 'till-return:%'"))
     throw new NotPorted('EarnedPointsOnReturn::dueOf')
@@ -117,7 +122,7 @@ export async function cancelOrder(tx: PoolClient, c: Ctx, orderId: number, reaso
   if (!(await mayCancel(tx, c, order))) return
   if (c.session[S.CASHIER_KEY]) throw new NotPorted('PosCashier: chosen cashier')
   const lines = await linesOf(tx, orderId)
-  await portable(tx, order, lines)
+  await portable(tx, order)
   const x = new Books(tx, c.locale, () => {})
   ;(x as unknown as { depth: number }).depth = 1 // المعاملةُ مفتوحةٌ من المستدعي
   const userId = Number(c.user.id)

@@ -6,6 +6,7 @@ import { ValidationException as Failed } from '../../core/validation/index.js'
 import { Rule as Rules } from '../../core/validation/rule.js'
 import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
+import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
 import { noticesOn } from '../notices.js'
 export * from '../../pdf/runtime/index.js'
@@ -227,6 +228,12 @@ export const F = {
   /** ‎session()->flash()‎ يُحمل مع الردّ */
   session: (key: any = null, fallback: any = null): any =>
     key === null ? { ...base.F.session(), flash: (name: any, value: any) => void ((ctx().request.flashed ??= {})[R.s(name)] = value) } : base.F.session(key, fallback),
+  /** معاملٌ بالمرجع: المصفوفةُ التي مرّرها المنادي تُملأ هي نفسُها */
+  refill: (given: any) => (...entries: [any, any][]) => {
+    if (!(given instanceof R.PArr)) return R.m(...entries)
+    for (const [k, v] of entries) given.set(k, v)
+    return given
+  },
   back: () => new Redirect(),
   redirect: (to: any = null) => new Redirect(to === null ? null : R.s(to)),
   cookie: (name: any, value: any, minutes: any, path: any, _domain: any, secure: any, ..._more: any[]): Cookie => ({ name: R.s(name), value: R.s(value), minutes: Number(minutes), path: R.s(path), secure: R.t(secure) }),
@@ -249,11 +256,8 @@ export const F = {
     if (width < 50 || height < 20 || width > 4000 || height > 2000) refuse(why)
     return png
   },
-  /** ‎StoreImageUpload::storeShrunk‎: ما تعيد GD كتابتَه (JPEG وPNG وWebP) لم يُنقل، وما سواه يُحفظ كما رُفع */
-  store_image(file: Upload, folder: any): string {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.file.mimeType() ?? '')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
-    return file.store(folder, 'public')
-  },
+  /** ‎StoreImageUpload::storeShrunk‎ من نقل C4 */
+  store_image: (file: Upload, folder: any, side: any): Promise<string> => storeShrunk(file.file, R.s(folder), R.int(side)),
   payment_link: (invoice: any) => wires.link(invoice),
   /** لا يُبلغ: ‎Cache.lock‎ يسبقه */
   whatsapp_dispatch: (_id: any): any => {
@@ -285,21 +289,7 @@ Object.assign(base.Collection.prototype, {
     return new base.Collection(out)
   },
 })
-/** ‎Model::increment‎: زيادةٌ في القاعدة لا كتابةُ قيمةٍ قُرئت؛ ولا يُطلق ‎saved‎ */
-async function add(model: any, column: string, amount: any): Promise<number> {
-  const { table, key, timestamps } = model.constructor.meta, stamp = base.Carbon.now().toDateTimeString()
-  const { rowCount } = await ctx().db.query(`update "${table}" set "${column}" = "${column}" + $1${timestamps ? ', "updated_at" = $3' : ''} where "${key}" = $2`, [amount, model.getKey(), ...(timestamps ? [stamp] : [])])
-  const now = Number(model.getAttribute(column) ?? 0) + Number(amount)
-  model.attributes[column] = model.original[column] = now
-  return rowCount ?? 0
-}
 Object.assign(base.Model.prototype, {
-  increment(this: any, column: any, amount: any = 1) {
-    return add(this, R.s(column), amount)
-  },
-  decrement(this: any, column: any, amount: any = 1) {
-    return add(this, R.s(column), -amount)
-  },
   /** لا نطاقَ عامًّا على مصادر القيود */
   newQueryWithoutScopes(this: any) {
     return this.newQuery()

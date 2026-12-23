@@ -50,6 +50,15 @@ const report = (name, total, bad) => { for (const b of bad.slice(0, 8)) console.
   report('[c14] صور GD', n, bad)
 }
 {
+  // ‏xxh128: كلُّ طولٍ قصير وحدودُ الكتل، مقابل hash('xxh128') في PHP
+  const { xxh128 } = await load('support/xxh128.js'), { createHash } = await import('node:crypto'), lengths = [...Array(400).keys()].map((i) => i + 17).concat([511, 512, 513, 1023, 1024, 1025, 1088, 1089, 2047, 2048, 2049, 65536, 100003, 1048577, 5000000])
+  const file = resolve(OUT, 'xxh.bin'); let seed = Buffer.from('c14'), parts = []
+  for (let i = 0; i < 156251; i++) parts.push((seed = createHash('sha256').update(seed).digest()))
+  const all = Buffer.concat(parts); (await import('node:fs')).writeFileSync(file, all)
+  const p = spawnSync('php', ['-r', '$b = file_get_contents($argv[1]); foreach (json_decode($argv[2]) as $n) echo hash("xxh128", substr($b, 0, $n)), "\\n";', file, JSON.stringify(lengths)], { encoding: 'utf8' }), want = p.stdout.trim().split('\n')
+  report('[c14] xxh128', lengths.length, lengths.map((n, i) => ({ n, want: want[i], got: xxh128(all.subarray(0, n)) })).filter((r) => r.want !== r.got))
+}
+{
   const { SHOPS, POLICIES_AVAILABLE } = await load('support/constants.js')
   const want = JSON.parse(php('constants_oracle.php', ...Object.keys(POLICIES_AVAILABLE))), got = { SHOPS, POLICIES: POLICIES_AVAILABLE }
   report('[c14] الثوابتُ والسياسات', 1, JSON.stringify(want) === JSON.stringify(got) ? [] : [{ want, got }])

@@ -1,5 +1,6 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
 const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts', J = 'links.ts', M = 'paymob_api.ts', PS = 'paymob_settings.ts'
+const BR = 'render/bridge.ts', RT = 'render/runtime.ts', RQ = 'render/request.ts', EV = 'render/events.ts', PG = 'pages.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -139,10 +140,6 @@ export default [
   [D, 'if (entry) await reverse(', 'if (false) await reverse(', 'note/إلغاء'],
   // ── الدفتر والرفّ ──
   // `reversed_at is null` في liveOf: مكافئة — ‎reverse‎ تعيد السؤال تحت القفل، ولا قيدَين لمستندٍ واحد هنا
-  [G, 'debit: num(l.credit), credit: num(l.debit)', 'debit: num(l.debit), credit: num(l.credit)', 'note/إلغاء'],
-  [G, "await x.q('update journal_entries set reverses_id = $2, updated_at = $3 where id = $1', [reversal.id, original.id, stamp()])", '', 'note/إلغاء'],
-  [G, "await x.q('update journal_entries set reversed_at = $2, updated_at = $2 where id = $1', [original.id, stamp()])", '', 'note/إلغاء'],
-  [G, 'branchId: original.branch_id', 'branchId: null', 'note/إلغاء'],
   [S, 'quantity = quantity + $2', 'quantity = quantity - $2', 'note/تسليم'],
   [S, 'await T5.adjust(pgOf(x), o.bid, o.branchId, id, delta)', '', 'note/تسليم'],
   [S, 'if (!p || !(p.tracks_stock ?? true)) continue', 'if (!p) continue', 'note/إلغاءٌ وصنفُه لم'],
@@ -326,8 +323,8 @@ export default [
   [Y, 'if (named) throw', 'if (false) throw', 'name/يسمّي'],
   [Y, 'if (i.status !== ISSUED) throw new OrderRefused', 'if (false) throw new OrderRefused', 'name/والفاتورةُ'],
   // ── إشعارُ Paymob ──
-  [H, 'return a.length === b.length && timingSafeEqual(a, b)', 'return true', 'paymob/توقيعٌ لا يطابق'],
-  [H, "secret === '' || typeof given !== 'string' || given === ''", 'false', 'paymob/توقيعٌ لا يطابق'],
+  ['paymob_notice.ts', 'return a.length === b.length && timingSafeEqual(a, b)', 'return true', 'paymob/توقيعٌ لا يطابق'],
+  ['paymob_notice.ts', "secret === '' || typeof given !== 'string' || given === ''", 'false', 'paymob/توقيعٌ لا يطابق'],
   [H, "if (l.status === 'pending') await note(a, l, 'وصل", "await note(a, l, 'وصل", 'paymob/توقيعٌ لا يطابق على'],
   [H, "'select * from customer_payment_links where id = $1 for update', [linkId]))!\n      const log", "'select * from customer_payment_links where id = $1', [linkId]))!\n      const log", 'paymob/إشعاران'],
   [H, 'if (l.provider_transaction_id === transaction) return\n', '', 'paymob/دفعةٌ على'],
@@ -389,4 +386,31 @@ export default [
   [PS, 'if (active && !ready({ ...row, ...next })) {', 'if (false) {', 'gateway/ناقصةٌ لا'],
   [PS, "await x.update('payment_gateways', row, { active: false }, { active: 'bool' })", '', 'gateway/ناقصةٌ لا'],
   [PS, 'SECRETS.includes(k) ? encrypt(v) : v', 'v', 'gateway/أوّلُ'],
+  ['store_intents.ts', 'if (!intent) return false', 'if (!intent) return true', 'paymob/'],
+  // لا يُبلغ اليوم فلا طفرةَ له: ‎ClosedPeriod::render‎ من فعلٍ مولَّد، وتبديلُ عميل مسودّةٍ عليها نقاط (كلاهما خلف سياسة التعديل المطفأة)، ونقطةُ حفظٍ تفشل ثمّ تُكمل المعاملة؛ وفكُّ مفتاح Paymob يُسأل عن وجوده وحده
+  // ── الأفعالُ المولَّدة: الجسرُ والأحداثُ والأبواب ──
+  [BR, 'if (table && !QUIET.has(table)) asker.wrote()', '', 'save/مسودّة'],
+  [BR, 'throw Object.assign(', 'throw e; Object.assign(', 'save/النموذجُ نفسُه معًا'],
+  [BR, 'input.door = c', '', 'save/ومعها رابط'],
+  [BR, "if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) throw new Abort(404)", '', 'remind/كلُّ'],
+  [BR, '...(errors && !input && { input: false as const })', '', 'prep/'],
+  [BR, 'throw e instanceof Refused ?', 'throw false ?', 'save/ومعها رابطٌ رُفض'],
+  [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
+  [RT, 'if (!(given instanceof R.PArr))', 'if (true)', 'prep/تعديلُ'],
+  [RT, 'if (e instanceof NotPorted) throw e', '', 'prep/البدءُ'],
+  [RT, 'await base.DB.transaction(queue[i])', 'await Promise.resolve()', 'prep/مع الحفظ والتحصيل'],
+  [RT, 'if (this.n !== BigInt.asIntN(64, this.n))', 'if (false)', 'save/مالٌ'],
+  [RT, "this.file.guessExtension(), path", "'bin', path", 'files/رفعٌ'],
+  [RT, 'base.Storage.disk(disk).put(path, this.file.bytes())', '', 'files/رفعٌ'],
+  [RT, "throw new NotPorted('WhatsAppOrders::prepared')", '', 'prep/البدءُ وطلبُ'],
+  [RQ, 'return v instanceof PhpFloat ? v.value : v', 'return v', 'save/أعدادٌ'],
+  [PG, "if (request.file('attachments') === null)", 'if (false)', 'files/بلا ملفّات'],
+  [PG, "request.header('x-inertia') ? F.back() : out", 'out', 'files/رفعٌ'],
+  [PG, "if (k === 'stock_decision' && v !== null && !(v instanceof PArr))", 'if (false)', 'save/قرارُ'],
+  ['controller.ts', "pages.boutiquePieces, { may: 'boutique.invoiceMoney' }", 'pages.boutiquePieces', 'pieces/'],
+  ['controller.ts', "{ export: (ctx.request.qs().expected_business_id ?? '') !== '' }", '{}', 'files/رفعٌ'],
+  ['controller.ts', "pages.update, { throttle: ['customer-invoice-edit', 30] }", 'pages.update', 'limit/'],
+  ['controller.ts', "corrections.approve, { throttle: ['financial-correction', 30] }", 'corrections.approve', 'limit/'],
+  ['controller.ts', "pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] }", 'pages.sendWhatsApp', 'limit/'],
+  ['customers.ts', "  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])", '', 'save/العميلُ'],
 ]

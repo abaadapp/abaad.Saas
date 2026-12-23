@@ -1,10 +1,10 @@
 /** C6 — ما يُشغَّل مولَّدًا من متحكّمات Laravel (generated/): صفحةُ الفاتورة ونموذجُها وحفظُها وتعديلُها، والمرفقات، والتجهيز، والهويّة، والتذكير */
 import { PArr } from '../pdf/runtime/core.js'
-import { NotPorted } from '../t3/sale.js'
+import { shrink } from '../settings/images.js'
 import { CustomerInvoiceController } from './generated/classes/CustomerInvoiceController.js'
 import { FinancialAttachmentController } from './generated/classes/FinancialAttachmentController.js'
 import { does } from './render/bridge.js'
-import { F, Upload } from './render/runtime.js'
+import { F } from './render/runtime.js'
 
 type Verb = 'show' | 'creditNoteShow' | 'debitNoteShow' | 'paymentShow' | 'edit' | 'update' | 'editPreview' | 'replace' | 'attach' | 'boutiquePieces' | 'remind' | 'sendWhatsApp' | 'savePreparation' | 'removePreparation' | 'activatePreparation'
 /** فعلٌ بمعرّفٍ من المسار، و`asks` لما يأخذ ‎$request‎ قبله */
@@ -25,12 +25,9 @@ export const store = does((request) => {
 })
 export const preview = does((request) => new CustomerInvoiceController().preview(request))
 export const edit = by('edit'), update = asks('update'), editPreview = asks('editPreview'), replace = asks('replace')
-/** ما تعيد GD كتابتَه */
-const SHRUNK = ['image/jpeg', 'image/png', 'image/webp']
-export const branding = does((request) => {
-  // قبل أوّل كتابة: الشعارُ يُصغَّر بـGD بعد حفظ الإعدادات، فلا يُحفظ نصفُها
-  const logo = request.file('logo')
-  if (logo instanceof Upload && SHRUNK.includes(logo.file.mimeType() ?? '')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الشعار)')
+export const branding = does(async (request) => {
+  // قبل أوّل كتابة: الشعارُ يُصغَّر بعد حفظ الإعدادات بلا معاملة، فإن غابت حزمةُ الصور (501) لم يُحفظ نصفُها
+  if (request.file('logo')) await shrink(new Uint8Array(), 1)
   return new CustomerInvoiceController().branding(request)
 })
 export const attach = does(async (request, c) => {

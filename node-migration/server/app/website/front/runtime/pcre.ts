@@ -21,6 +21,7 @@ export function re(p: string, global = true): RegExp {
   const W = u ? '\\p{L}\\p{N}\\p{M}\\p{Pc}' : 'A-Za-z0-9_'
   let out = ''
   let cls = false
+  let from = 0 // موضعُ بداية الفئة في الناتج: «]» أوّلَها حرفٌ لا إغلاق
   for (let i = 0; i < src.length; i++) {
     const c = src[i]
     if (c === '\\') {
@@ -56,12 +57,13 @@ export function re(p: string, global = true): RegExp {
       continue
     }
     if (cls) {
-      if (c === ']' && !/\[\^?$/.test(out)) cls = false
-      out += c === '[' ? '\\[' : c
+      if (c === ']' && !/^\[\^?$/.test(out.slice(from))) cls = false
+      out += c === '[' || (c === ']' && cls) ? '\\' + c : c
       continue
     }
     if (c === '[') {
       cls = true
+      from = out.length
       out += c
     } else if (x && /\s/.test(c)) continue
     else if (x && c === '#') while (i < src.length && src[i] !== '\n') i++

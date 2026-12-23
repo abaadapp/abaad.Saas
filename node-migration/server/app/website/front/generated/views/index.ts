@@ -1,4 +1,5 @@
 // مولَّد — لا يُحرَّر بيد.
+import documents__v1__thermal from './documents__v1__thermal.js'
 import store__cart_bridge from './store__cart-bridge.js'
 import store__legal from './store__legal.js'
 import store__show from './store__show.js'
@@ -26,8 +27,12 @@ import store__ribbon__sections__picks from './store__ribbon__sections__picks.js'
 import store__ribbon__sections__reviews from './store__ribbon__sections__reviews.js'
 import site__maintenance from './site__maintenance.js'
 import site__show from './site__show.js'
+import documents__v1__partials__thermal_tokens from './documents__v1__partials__thermal-tokens.js'
+import documents__v1__partials__qr from './documents__v1__partials__qr.js'
+import documents__v1__partials__webfont from './documents__v1__partials__webfont.js'
 
 export const views: Record<string, (env: any, v: any) => Promise<void>> = {
+  "documents.v1.thermal": documents__v1__thermal,
   "store.cart-bridge": store__cart_bridge,
   "store.legal": store__legal,
   "store.show": store__show,
@@ -55,4 +60,7 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "store.ribbon.sections.reviews": store__ribbon__sections__reviews,
   "site.maintenance": site__maintenance,
   "site.show": site__show,
+  "documents.v1.partials.thermal-tokens": documents__v1__partials__thermal_tokens,
+  "documents.v1.partials.qr": documents__v1__partials__qr,
+  "documents.v1.partials.webfont": documents__v1__partials__webfont,
 }

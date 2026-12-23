@@ -1,0 +1,127 @@
+// ط0 — مكتبة المقارنة العامّة المشتركة بين get-parity وscenario وfn-parity. تعيد استعمال t2/lib (الدخول، القاعدة، العناوين) ولا تكرّرها.
+import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+export { login, q, db, L, N, POC, USERS, sleep }
+export const HERE = import.meta.dirname
+export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
+export const gaps = () => JSON.parse(readFileSync(resolve(HERE, 'known-gaps.json'), 'utf8'))
+export const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16)
+
+// ── الدخول (مخبوءٌ لكلّ مستخدم) ──
+const jars = new Map()
+export async function jarOf(key) { if (!jars.has(key)) jars.set(key, await login(key)); return jars.get(key) }
+export const dropJar = (k) => jars.delete(k)
+let ver = null
+async function inertiaVersion() { if (!ver) { const t = await (await fetch(L + '/login')).text(); ver = JSON.parse(t.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version } return ver }
+
+const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language']
+/** طلب GET بصيغة html أو XHR (Inertia). الجار اختياريّ (زائر). */
+export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
+  const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
+  if (jar) h.Cookie = jar.ck()
+  if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await inertiaVersion() : '1' }
+  const t0 = performance.now()
+  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(120000), headers: h })
+  const buf = Buffer.from(await r.arrayBuffer()); const ms = Math.round(performance.now() - t0)
+  const text = buf.toString('utf8')
+  let page = null, json = null
+  const ct = (r.headers.get('content-type') ?? '').split(';')[0]
+  if (xhr || ct === 'text/html') {
+    if (xhr && ct === 'application/json') { try { page = JSON.parse(text) } catch {} }
+    else if (ct === 'text/html') {
+      const m = text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s) ?? text.match(/data-page="([^"]*)"/s)
+      if (m) { try { page = JSON.parse(m[0].startsWith('<script') ? m[1] : m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')) } catch {} }
+    }
+  }
+  if (!page && ct === 'application/json') { try { json = JSON.parse(text) } catch {} }
+  const loc = r.headers.get('location')
+  const hdr = {}; for (const k of KEEP_HEADERS) { const v = r.headers.get(k); if (v != null) hdr[k] = v }
+  return { status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
+}
+const unify = (s) => s
+export const hostUnify = (s) => s.replaceAll(`127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`)
+
+// ── مقارنة عميقة ──
+/** يحذف مسارًا نقطيًّا (يدعم * للمصفوفات) من نسخة؛ يعيد النسخة */
+export function dropPath(v, path) {
+  const [h, ...rest] = path.split('.')
+  if (v === null || typeof v !== 'object') return v
+  if (Array.isArray(v)) return v.map((x) => (h === '*' ? (rest.length ? dropPath(x, rest.join('.')) : undefined) : dropPath(x, path)))
+  const o = { ...v }
+  if (rest.length === 0) delete o[h]; else if (h in o) o[h] = dropPath(o[h], rest.join('.'))
+  return o
+}
+const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v
+export const canon = (v) => JSON.stringify(sortKeys(v))
+/** فروق عميقة بمسارات: [{path, laravel, node}] — المصفوفات مرتّبةٌ دائمًا؛ مفاتيح الكائنات تُقارَن بلا ترتيب (والترتيب يُفحَص منفصلًا: orderOnly) */
+export function deepDiff(a, b, path = '', out = [], limit = 40) {
+  if (out.length >= limit) return out
+  if (a === b) return out
+  const ta = Array.isArray(a) ? 'array' : a === null ? 'null' : typeof a, tb = Array.isArray(b) ? 'array' : b === null ? 'null' : typeof b
+  if (ta !== tb) { out.push({ path, laravel: short(a), node: short(b) }); return out }
+  if (ta === 'array') {
+    if (a.length !== b.length) out.push({ path: path + '.length', laravel: a.length, node: b.length })
+    for (let i = 0; i < Math.min(a.length, b.length); i++) deepDiff(a[i], b[i], `${path}[${i}]`, out, limit)
+    return out
+  }
+  if (ta === 'object') {
+    const ks = new Set([...Object.keys(a), ...Object.keys(b)])
+    for (const k of [...ks].sort()) { if (!(k in a)) out.push({ path: `${path}.${k}`, laravel: '«absent»', node: short(b[k]) }); else if (!(k in b)) out.push({ path: `${path}.${k}`, laravel: short(a[k]), node: '«absent»' }); else deepDiff(a[k], b[k], `${path}.${k}`, out, limit) }
+    return out
+  }
+  if (a !== b) out.push({ path, laravel: short(a), node: short(b) })
+  return out
+}
+const short = (x) => { const s = JSON.stringify(x); return s && s.length > 200 ? s.slice(0, 200) + '…' : s }
+/** هل ترتيب مفاتيح الكائنات (لا قيمها) مختلف بين a وb؟ — يُبلَّغ كنتيجة لا كفشل */
+export function keyOrderDiffers(a, b) { return JSON.stringify(a) !== JSON.stringify(b) && canon(a) === canon(b) }
+
+export function pageForCompare(page, gp) {
+  if (!page) return page
+  let p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: page.props }
+  for (const g of gp.props) p = { ...p, props: dropPath(p.props, g.path) }
+  return JSON.parse(hostUnify(JSON.stringify(p)))
+}
+/** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
+export function compareResponses(l, n, gp, { noGaps = false } = {}) {
+  const g = noGaps ? { props: [] } : gp
+  const diffs = []
+  if (l.status !== n.status) diffs.push({ path: 'status', laravel: l.status, node: n.status })
+  if ((l.location ?? null) !== (n.location ?? null) && (l.status !== n.status || true)) { if (hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) diffs.push({ path: 'location', laravel: l.location, node: n.location }) }
+  const ign = new Set(gp.headers_ignored.map((x) => x.name))
+  for (const k of new Set([...Object.keys(l.headers), ...Object.keys(n.headers)])) {
+    if (ign.has(k) || k === 'vary' || k === 'cache-control') continue
+    const a = (l.headers[k] ?? '').split(';')[0].trim(), b = (n.headers[k] ?? '').split(';')[0].trim()
+    if (a !== b && (l.status < 300 || l.status >= 400)) diffs.push({ path: `header.${k}`, laravel: l.headers[k], node: n.headers[k] })
+  }
+  let orderOnly = []
+  if (l.page || n.page) {
+    const a = pageForCompare(l.page, g), b = pageForCompare(n.page, g)
+    deepDiff(a, b, '', diffs)
+    if (!diffs.length && a && b && keyOrderDiffers(a, b)) orderOnly.push('page-key-order')
+  } else if (l.json || n.json) {
+    deepDiff(l.json, n.json, '$', diffs)
+    if (!diffs.length && keyOrderDiffers(l.json, n.json)) orderOnly.push('json-key-order')
+  } else if (l.status < 300 || l.status >= 400) {
+    const norm = (t) => t.replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
+    if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
+  }
+  return { diffs, orderOnly }
+}
+
+// ── لقطة القاعدة كلّها (كلّ الجداول) — استعلامٌ واحد ──
+let tablesCache = null
+export async function allTables() {
+  if (!tablesCache) tablesCache = (await q(`select table_name t from information_schema.tables where table_schema='public' and table_type='BASE TABLE' order by 1`)).map((r) => r.t)
+  return tablesCache
+}
+/** تجزئة محتوى كلّ جدول (الصفوف مرتّبة نصًّا): {table: md5}. exclude: جداول الضجيج المسمّاة في known-gaps.db_noise */
+export async function dbSnapshot(exclude = []) {
+  const ts = (await allTables()).filter((t) => !exclude.includes(t))
+  const sql = ts.map((t) => `select '${t}'::text t, count(*)::int n, md5(coalesce(string_agg(x::text, '|' order by x::text), '')) h from "${t}" x`).join(' union all ')
+  const out = {}; for (const r of await q(sql)) out[r.t] = `${r.n}:${r.h}`
+  return out
+}
+export const snapDiff = (a, b) => Object.keys(a).filter((t) => a[t] !== b[t])

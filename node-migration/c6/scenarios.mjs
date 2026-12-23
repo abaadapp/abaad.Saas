@@ -1,4 +1,13 @@
 // C6 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `parallel` طلباتٌ معًا؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول.
+import { createHmac } from 'node:crypto'
+const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
+/** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
+function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
+  const obj = { id: 7001, amount_cents: link?.cents, currency: 'OMR', created_at: '2026-12-23T10:00:00.000000', error_occured: false, has_parent_transaction: false, integration_id: 1, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false,
+    is_live: true, owner: 5, pending: false, success: true, order: { id: Number(link?.order ?? 0), merchant_order_id: link?.reference }, source_data: { pan: '2346', sub_type: 'MasterCard', type: 'card' }, data: { message: 'Approved' }, ...more }
+  const flat = FIELDS.map((f) => f.split('.').reduce((v, k) => v?.[k], obj)).map((v) => (v === undefined || v === null ? '' : String(v))).join('')
+  return { as: null, csrf: false, path: '/webhooks/paymob?hmac=' + (sign ? createHmac('sha512', secret).update(flat).digest('hex') : 'bad'), body: { type: 'TRANSACTION', obj }, headers: { Accept: 'application/json' } }
+}
 export default function scenarios(id) {
   const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more })
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
@@ -304,7 +313,7 @@ export default function scenarios(id) {
   add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
 
   // ── القائمة ──
-  add('list/المرشّحات', 'admin_a', ['', '?q=CINV-00000', '?q=الواحة', '?q=0', '?q=zz', '?q=91000001', '?q=%2B968 9100-0002', '?q=٩١٠٠٠٠٠٢', '?q=12', `?customer_id=${customer.hotel}`, '?customer_id=x', '?status=مسودة', '?status=zz', '?overdue=1', '?due_from=2026-12-01&due_to=2027-01-05', '?per_page=50', '?per_page=3&page=2', '?page=9'].map((x) => get(I + x)))
+  add('list/المرشّحات', 'admin_a', ['', '?q=CINV-00000', '?q=الواحة', '?q=0', '?q=zz', '?q=91000001', '?q=%2B968 9100-0002', '?q=٩١٠٠٠٠٠٢', '?q=12', '?q=91', `?customer_id=${customer.hotel}`, '?customer_id=x', '?status=مسودة', '?status=zz', '?overdue=1', '?due_from=2026-12-01&due_to=2027-01-05', '?per_page=50', '?per_page=3&page=2', '?page=9'].map((x) => get(I + x)))
   add('list/رقمٌ دوليّ وهاتفُ جهة الاتّصال', 'admin_a', ['?q=00968 91000001', '?q=95551234', '?q=968'].map((x) => get(I + x)), { before: `update customers set contact_phone = '+968 9555 1234' where id = ${customer.plain}` })
   add('list/يومُ الاستحقاق', 'admin_a', [`?due_from=${id.today}`, `?due_to=${id.today}`, `?due_from=${id.today}&due_to=${id.today}`].map((x) => get(I + x)))
   add('list/الأحوال', 'admin_a', ['مسودة', 'ملغاة', 'مدفوعة', 'متأخرة', 'مدفوعة جزئيًا', 'غير مدفوعة', 'zz'].map((x) => get(`${I}?state=${x}`)))
@@ -329,12 +338,40 @@ export default function scenarios(id) {
   add('name/إشعارٌ صدر بإلغاء طلبه', 'admin_a', name(id.nextOrder, 'س'), { before: [...onPart(), `update customer_credit_notes set source = 'إلغاء طلب' where id = ${id.credit}`] })
   add('name/والفاتورةُ أُلغيت', 'admin_a', name(id.nextOrder, 'س'), { before: [...onPart(), `update customer_invoices set status = 'ملغاة' where id = ${invoice.part}`] })
   add('name/تسميتان معًا', 'admin_a', { parallel: [name(id.nextOrder, 'أ', asJson), name(id.nextOrder, 'أ', asJson)] }, { before: onPart() })
+
+  // ── إشعارُ Paymob ──
+  const pl = id.link ?? {}, prep = (k) => ['update businesses set customer_invoice_preparation_enabled = true where id = 1', `insert into customer_invoice_preparations (business_id, customer_invoice_id, branch_id, fulfillment_type, scheduled_for, created_at) values (1, ${invoice[k]}, ${id.b1}, 'استلام', '2026-12-20', '2026-12-01')`]
+  add('paymob/دفعةٌ على فاتورة ثمّ الإشعارُ نفسُه', null, [notice(pl.part), notice(pl.part), notice(pl.part, { id: 7002 })])
+  add('paymob/إشعاران معًا يُسجَّلان مرّةً', null, { parallel: [notice(pl.part), notice(pl.part)] })
+  add('paymob/ثلاثةٌ معًا ودفعتان مختلفتان', null, { parallel: [notice(pl.free), notice(pl.free), notice(pl.free, { id: 7002 })] }, { race: true, probe: "select (select count(*) from customer_payments where method = 'Paymob') as payments, (select count(*) from journal_entries where source = 'تحصيل عميل') as entries, (select status from customer_payment_links where reference = 'pay-c6-free') as status" })
+  add('paymob/يزيد على الباقي', null, notice(pl.over))
+  add('paymob/بلا فاتورة', null, notice(pl.free))
+  add('paymob/رابطٌ تجريبيّ', null, notice(pl.test, { is_live: false }))
+  add('paymob/رابطٌ انتهت مدّته ودُفع', null, notice(pl.late), { before: prep('today') })
+  add('paymob/فاتورتُه لم تعد صادرة', null, notice(pl.draft))
+  add('paymob/متجرُ الجار', null, notice(pl.other))
+  add('paymob/توقيعٌ لا يطابق', null, [notice(pl.part, {}, { sign: false }), notice(pl.part, {}, { secret: 'c6-hmac-2' }), notice(pl.other, {}, { secret: 'c6-hmac-1' }), { ...notice(pl.part), path: '/webhooks/paymob' }])
+  add('paymob/توقيعٌ لا يطابق على مدفوع', null, [notice(pl.part), notice(pl.part, { id: 9 }, { sign: false })])
+  add('paymob/رُدّت الدفعة', null, [notice(pl.part, { success: false, data: { message: 'x'.repeat(490) } }), notice(pl.part, { success: false, data: null }), notice(pl.part, { is_voided: true }), notice(pl.part, { is_refunded: 'true' }), notice(pl.part, { pending: true }), notice(pl.part, { pending: true, success: false })])
+  // ‎Str::limit(…, 500)‎ يضيف «...» فيفيض عن العمود: 500 عند Laravel (ج٦-٧)
+  add('paymob/سببُ ردٍّ طويل', null, notice(pl.part, { success: false, data: { message: 'x'.repeat(600) } }), { statusOnly: true, expect: 500 })
+  add('paymob/لا تطابق الرابط', null, [notice(pl.part, { amount_cents: 99999 }), notice(pl.part, { currency: 'USD' }), notice(pl.part, { is_live: false }), notice(pl.part, { id: '' }), notice(pl.part, { currency: ' omr ', is_live: undefined, amount_cents: '100000' })])
+  add('paymob/دفعةٌ معلَّقة', null, notice(pl.part, { pending: true }))
+  for (const [why, more] of [['مبلغٌ لا يطابق', { amount_cents: 99999 }], ['عملةٌ لا تطابق', { currency: 'USD' }], ['بيئةٌ لا تطابق', { is_live: false }], ['بلا رقم عمليّة', { id: '' }]]) add(`paymob/${why}`, null, notice(pl.part, more))
+  add('paymob/استُرجعت بعد الدفع', null, [notice(pl.part), notice(pl.part, { id: 7100, has_parent_transaction: true, amount_cents: 40000 }), notice(pl.part, { id: 7100, has_parent_transaction: true, amount_cents: 40000 }), notice(pl.part, { id: 7101, has_parent_transaction: true, amount_cents: 1500 }), notice(pl.part, { id: 7102, has_parent_transaction: true, amount_cents: 5, currency: 'USD' }), notice(pl.part, { id: 7103, has_parent_transaction: true, success: false }), notice(pl.part, { is_refunded: true }), notice(pl.part, { is_voided: true })])
+  add('paymob/التقاطُ دفعةٍ محجوزة', null, [notice(pl.part), notice(pl.part, { id: 7200, has_parent_transaction: true, is_capture: true })])
+  add('paymob/رقمُ العمليّة على رابطٍ آخر', null, [notice(pl.part), notice(pl.free)])
+  add('paymob/بالمرجع بلا رقم طلب', null, notice(pl.part, { order: { merchant_order_id: pl.part?.reference } }))
+  add('paymob/ما لا نعرفه', null, [notice(pl.part, { order: { id: 1, merchant_order_id: 'pay-zz' } }), notice(pl.part, { order: { id: 1, merchant_order_id: 'zz' } }), { as: null, csrf: false, path: '/webhooks/paymob', body: {} }, { as: null, csrf: false, path: '/webhooks/paymob', body: { obj: 'x' } }].map((s) => ({ ...s, headers: { Accept: 'application/json' } })))
+  add('paymob/يُرسل المدفوعةَ إلى التجهيز ويكسب نقاطًا', null, notice(pl.late), { before: [...prep('today'), "update customer_payment_links set status = 'pending', expires_at = now() + interval '5 days' where reference = 'pay-c6-late'", ...set('loyalty_enabled', '1'), 'update plans set capabilities = \'["loyalty"]\''] })
+  add('paymob/عميلُه حُذف', null, notice(pl.part), { before: `update customers set deleted_at = '2026-12-20' where id = ${customer.hotel}` })
+  add('paymob/اليومُ مقفل', null, notice(pl.part), { statusOnly: true, before: set('books_closed_through', '2099-01-31') })
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */
 const any = () => new Proxy({}, { get: (_, k) => (k === Symbol.iterator ? undefined : 0) })
 export const actorsOf = (chosen) => {
-  const names = ['project', 'quote', 'customer', 'product', 'invoice', 'note', 'payment']
+  const names = ['link', 'project', 'quote', 'customer', 'product', 'invoice', 'note', 'payment']
   const defs = scenarios({ ...Object.fromEntries(names.map((n) => [n, any()])), late: [1, 2, 3, 4, 5, 6], fresh: [1], draftItem: [1], user: any() }).filter(chosen)
   return [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((x) => x.parallel ?? [x]).map((x) => x.as)]).filter(Boolean))]
 }

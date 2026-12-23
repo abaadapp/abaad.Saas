@@ -12,7 +12,7 @@ import { bankLeaf, post, reverse } from './ledger.js'
 import { reversePayment } from './loyalty.js'
 import { afterPayment, assertPortable } from './preparation.js'
 
-const MODEL = 'App\\Models\\CustomerPayment', SOURCE = 'تحصيل عميل'
+export const MODEL = 'App\\Models\\CustomerPayment', SOURCE = 'تحصيل عميل'
 const CASH = 'نقدي', CHEQUE = 'شيك', TRANSFER = 'تحويل', PENDING = 'تحت التحصيل', BOUNCED = 'مرتجع'
 const NEAR = 0.0005, REPEAT_WINDOW = 600
 
@@ -32,7 +32,7 @@ function prints(a: Api, customer: Row, amount: number, data: Row, invoiceId: num
 }
 
 /** ‎nextNumber‎ — بعد آخر صفٍّ لا أكبر رقم، تحت قفل المتجر */
-async function receiptNumber({ x, bid }: Api): Promise<string> {
+export async function receiptNumber({ x, bid }: Api): Promise<string> {
   await x.q('select id from businesses where id = $1 for update', [bid])
   const last = (await x.one("select number from customer_payments where business_id = $1 and number like 'RCPT-%' order by id desc limit 1", [bid]))?.number
   return 'RCPT-' + String((last ? Math.trunc(num(last.slice(5))) : 0) + 1).padStart(6, '0')
@@ -65,7 +65,7 @@ async function allocate({ x, bid }: Api, payment: Row, amount: number, invoiceId
   return paid
 }
 /** ‎CollectionRows::record‎ — دخلٌ في «الحركات» لما ليس بيعَ طلبٍ سبق أن دخل؛ والشيكُ يدخل يومَ يُحصَّل */
-async function incomeRow(a: Api, payment: Row, entryId: number): Promise<void> {
+export async function incomeRow(a: Api, payment: Row, entryId: number): Promise<void> {
   const { x, bid } = a
   if (payment.method === CHEQUE) return
   const direct = await x.q(
@@ -78,7 +78,7 @@ async function incomeRow(a: Api, payment: Row, entryId: number): Promise<void> {
   const description = `${a.t('تحصيل فاتورة')} ${[...new Set(direct.map((r) => r.number).filter(Boolean))].join('، ')}${name ? ' — ' + name : ''}${empty(reference) ? '' : ` — ${a.t('مرجع')} ${reference}`}`
   await x.insert('transactions', {
     business_id: bid, customer_payment_id: payment.id, reference: payment.number, description: [...description].slice(0, 255).join(''), kind: 'customer_collection', type: 'دخل',
-    method: payment.method === TRANSFER ? 'تحويل بنكي' : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: a.c.user.name,
+    method: payment.method === TRANSFER ? 'تحويل بنكي' : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: a.c.user.id === null ? null : a.c.user.name,
     // يومُ اليوم يأخذ ساعتَه، وما قبله منتصفُ ليله
     occurred_at: payment.occurred_at === day(now()) ? stamp() : payment.occurred_at, journal_entry_id: entryId,
   })

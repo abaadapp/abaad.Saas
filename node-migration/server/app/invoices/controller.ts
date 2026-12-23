@@ -11,6 +11,7 @@ import * as deliveries from './deliveries.js'
 import { issueInvoice } from './issue.js'
 import * as list from './list.js'
 import * as payments from './payments.js'
+import { webhook } from './paymob_webhook.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
 
@@ -58,4 +59,6 @@ export default class InvoicesController {
   correctionsApprove = behind(corrections.approve)
   correctionsReject = behind(corrections.reject)
   correctionsWithdraw = behind(corrections.withdraw)
+
+  paymobWebhook = webhook
 }

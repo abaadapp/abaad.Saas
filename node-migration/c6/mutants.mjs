@@ -1,5 +1,5 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
-const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts'
+const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -325,4 +325,35 @@ export default [
   [Y, "if (n.source !== 'يدوي') throw", 'if (false) throw', 'name/إشعارٌ'],
   [Y, 'if (named) throw', 'if (false) throw', 'name/يسمّي'],
   [Y, 'if (i.status !== ISSUED) throw new OrderRefused', 'if (false) throw new OrderRefused', 'name/والفاتورةُ'],
+  // ── إشعارُ Paymob ──
+  [H, 'return a.length === b.length && timingSafeEqual(a, b)', 'return true', 'paymob/توقيعٌ لا يطابق'],
+  [H, "secret === '' || typeof given !== 'string' || given === ''", 'false', 'paymob/توقيعٌ لا يطابق'],
+  [H, "if (l.status === 'pending') await note(a, l, 'وصل", "await note(a, l, 'وصل", 'paymob/توقيعٌ لا يطابق على'],
+  [H, "'select * from customer_payment_links where id = $1 for update', [linkId]))!\n      const log", "'select * from customer_payment_links where id = $1', [linkId]))!\n      const log", 'paymob/إشعاران'],
+  [H, 'if (l.provider_transaction_id === transaction) return\n', '', 'paymob/دفعةٌ على'],
+  [H, 'if (l.provider_transaction_id !== null) {', 'if (false) {', 'paymob/دفعةٌ على'],
+  [H, 'if (!l.is_live) {', 'if (false) {', 'paymob/رابطٌ تجريبيّ'],
+  [H, 'round3(Math.min(amount, outstanding(i)))', 'amount', 'paymob/يزيد'],
+  [H, 'if (i && i.status === ISSUED) {', 'if (i) {', 'paymob/فاتورتُه'],
+  [H, "{ account: 'paymob_clearing', debit: amount }", "{ account: 'bank', debit: amount }", 'paymob/بلا فاتورة'],
+  [H, 'await incomeRow(a, payment, entry.id)', '', 'paymob/دفعةٌ على'],
+  [H, 'excess: l.customer_invoice_id === null ? 0 : left', 'excess: left', 'paymob/بلا فاتورة'],
+  [H, "{ loyalty: 'pending', ...metaOf(l) }", 'metaOf(l)', 'paymob/دفعةٌ على'],
+  [H, "e?.code !== '23505' || !(await", "true || !(await", 'paymob/رقمُ'],
+  [H, 'Object.hasOwn(before, id)) return', 'false) return', 'paymob/استُرجعت'],
+  [H, "(currency !== '' && currency !== l.currency.toUpperCase()) ||", '', 'paymob/استُرجعت'],
+  [H, "if (!flag(o, 'success') || flag(o, 'pending') || id === '' || cents <= 0) return", '', 'paymob/استُرجعت'],
+  [H, "!flag(o, 'is_capture') &&", '', 'paymob/التقاطُ'],
+  [H, "if (!flag(o, 'success') || flag(o, 'pending') || voided || back) {", "if (!flag(o, 'success') || flag(o, 'pending')) {", 'paymob/رُدّت'],
+  [H, "if (flag(o, 'pending') && flag(o, 'success')) return", '', 'paymob/دفعةٌ معلَّقة'],
+  [H, 'if (paid && (back || voided)) {', 'if (false) {', 'paymob/استُرجعت'],
+  [H, "Math.trunc(num(get(o, 'amount_cents'))) !== toMinor(num(l.amount), l.currency) ||", '', 'paymob/مبلغٌ لا يطابق'],
+  [H, "|| text(o, 'currency').toUpperCase() !== l.currency.toUpperCase())", ')', 'paymob/عملةٌ لا تطابق'],
+  [H, "if (get(o, 'is_live') !== null && flag(o, 'is_live') !== l.is_live)", 'if (false)', 'paymob/بيئةٌ لا تطابق'],
+  [H, "if (id === '') return void", 'if (false) return void', 'paymob/بلا رقم عمليّة'],
+  [H, 'await afterLinkPaid(a, l.id)', '', 'paymob/يُرسل'],
+  [H, 'await award(x, l.id).catch((e) => x.report(e))', '', 'paymob/دفعةٌ على'],
+  [H, "merchant.startsWith('pay-') ?", 'false ?', 'paymob/بالمرجع'],
+  [H, 'await x.flush()', '', 'paymob/دفعةٌ على'],
+  [E, 'l.expires_at !== null && l.paid_at > l.expires_at', 'false', 'paymob/رابطٌ انتهت'],
 ]

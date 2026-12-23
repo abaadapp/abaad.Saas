@@ -18,5 +18,6 @@ step variants node c9/front.mjs --variants
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step images node c9/images.mjs
 step matrix node c9/matrix.mjs
+step build node c9/build.mjs
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-hand node c9/mutate_hand.mjs; fi
 exit $fail

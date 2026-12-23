@@ -3,10 +3,12 @@
 import http from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { actor, db, id, L, N, OUT, payload, q, world } from './world.mjs'
+import { actor, db, id, L, N as SLOT, OUT, payload, q, world } from './world.mjs'
 import { PAGES, PATHS } from './front_paths.mjs'
 import variants from './front_variants.mjs'
 import { state } from './world.mjs'
+/** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
+const N = process.env.C9_NODE_BASE ?? SLOT
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }
 const VAR = process.argv.includes('--variants') ? arg('variants', '.').replace(/^--.*/, '.') : null, only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
 export function raw(base, { path, host, method = 'GET', headers = {}, body }) {

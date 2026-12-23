@@ -4,8 +4,8 @@
   "في النطاق بقرار المالك 12-22؛ يرسل عبر الطابور (SendWhatsAppMessage) فيلزم إثبات تطابق صفّ jobs وعامل Laravel — لم يُبدأ"
  ],
  "POST admin/employees/whatsapp-inbox": [
-  "501",
-  "لم يُنقل. EmployeeController::inboxAccess لا يحوي Http/dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "منقول ومقارَن صفًّا بصفّ (T11W/E، 185 فحصًا بما فيها طفرات الصلاحيّة/الخطّة/المستأجر)."
  ],
  "GET admin/integrations": [
   "501",
@@ -16,84 +16,84 @@
   "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/google": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "GET admin/integrations/google-business": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "DELETE admin/integrations/google-business": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google-business/alerts": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google-business/branches/{branch}": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google-business/branches/{branch}/sync": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "GET admin/integrations/google-business/callback": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "GET admin/integrations/google-business/connect": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google-business/locations": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google-business/reviews/{review}/reply": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/branches/{branch}": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "DELETE admin/integrations/google/branches/{branch}": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/branches/{branch}/refresh": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/enabled": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/key": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "DELETE admin/integrations/google/key": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/key/test": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/refresh": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "POST admin/integrations/google/search": [
-  "501",
-  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "deferred",
+  "مؤجَّل بقرار النطاق: تكامل Google ليس واتساب/إنستغرام ويحتاج مقلّد Google (Http::asForm/withToken وCache::lock)؛ لا يُحتسب ضمن مسارات T11."
  ],
  "GET admin/integrations/instagram": [
   "501",
@@ -152,8 +152,8 @@
   "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
  ],
  "GET admin/integrations/whatsapp/automations": [
   "501",
@@ -196,16 +196,16 @@
   "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/guided-orders": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "منقول ومقارَن صفًّا بصفّ (T11W/I + T11W/G (فرع المتجر المأذون، شروط الجاهزيّة الكاملة)): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
  ],
  "POST admin/integrations/whatsapp/mode": [
-  "501",
-  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
  ],
  "POST admin/integrations/whatsapp/numbers": [
-  "501",
-  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
+  "complete",
+  "منقول ومقارَن صفًّا بصفّ (T11W/I): CSRF والتحقّق والـflash وactivity_logs والخطّة والمستأجر."
  ],
  "POST admin/integrations/whatsapp/packs": [
   "501",
@@ -332,8 +332,8 @@
   "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET instagram/deletion/{code}": [
-  "partial501",
-  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+  "complete",
+  "صفحة Blade تُرسَم في Node بايتًا ببايت (عربيّ/إنجليزيّ، G-status 8/8)."
  ],
  "GET webhooks/instagram": [
   "partial501",

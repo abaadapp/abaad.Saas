@@ -21,12 +21,11 @@ finish() { bash servers.sh stop-keep-db > /dev/null; kick; sql "drop database \"
   bash servers.sh start > /dev/null; }
 trap finish EXIT
 bash servers.sh start > /dev/null
-seed_c2() { run seed-c2 php c2/seed.php --big; php t4/oracle.php > /dev/null; }   # shops 2–7 of C2, read by c8 (and written nowhere else)
 hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/ManualDnsProvider.php; do f=$(basename $p); [ -f "$OUT/$f" ] || cp "laravel-ref/app/$p" "$OUT/$f"; echo "laravel-ref/app/$p" > "$OUT/$f.path"; done
   python3 c9/hooks.py; restart bash servers.sh start; }
 own() { run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
-  c8) python3 c8/hooks.py; restart bash servers.sh start; seed_c2; own ;;
+  c8) python3 c8/hooks.py; restart bash servers.sh start; own ;;
   c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
   c6) export ABAAD_PAYMOB_BASE=http://127.0.0.1:$((ABAAD_NODE_PORT + 1000)); restart bash servers.sh start; own ;;   # c6/run.sh asks for it: the local stub of Paymob

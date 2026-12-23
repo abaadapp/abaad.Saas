@@ -392,7 +392,7 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
       const caps0 = (await q('select capabilities from plans where id = 1'))[0].capabilities
       const capsSql = (v) => v === null ? null : typeof v === 'string' ? v : JSON.stringify(v)
       const mkAddon = async (code, cap) => (await q(`insert into subscription_addons (code, name, capability, pricing, unit, created_at, updated_at) values ($1, $1, $2, 'paid', 'store', now(), now()) returning id`, [code, cap]))[0].id
-      const runAll = async (label, o = {}) => { for (const [n, path] of R) await pageBoth('PL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment', ...o }) }
+      const runAll = async (label, o = {}) => { await q("delete from cache where key like '%whatsapp-inbox-poll%'"); for (const [n, path] of R) await pageBoth('PL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment', ...o }) }
       let P2 = null
       const cleanup = async () => {
         await q('delete from business_addons where business_id = 1'); await q('delete from subscription_agreements where business_id = 1')

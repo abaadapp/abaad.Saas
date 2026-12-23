@@ -5,9 +5,9 @@ import { registerFromManifest } from '../app/manifest/register.js'
 
 // ملفّ الترجمة الإنجليزيّة جزءٌ من البناء (scripts/prepare-lang.mjs): غيابه يُسقط الإقلاع بدل 500 عند أوّل صفحة إنجليزيّة
 assertLang()
+// C13: ‎/admin/dashboard‎ من C10 (ولـC2 نسخةٌ ثانية في routes_c2_dashboard.ts لم تُربط)، ‎/pos/checkout‎ من C5، ‎/admin/customer-payments‎ من C6 — بدل T4/T3/T3C
 const T4Controller = () => import('#controllers/t4_controller')
 
-router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
 router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
 router.get('/__t4/decisions', [T4Controller, 'decisions'])
 router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
@@ -16,13 +16,9 @@ router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
 const T2Controller = () => import('#controllers/t2_controller')
 router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 
-// T3 — بيعة الصندوق منقولةً
-const T3Controller = () => import('#controllers/t3_controller')
-router.post('/pos/checkout', [T3Controller, 'checkout'])
 
 // T3C — تحصيلٌ لاحق على فاتورة عميل (شاشة الذمم) وإلغاء بيعةٍ نقديّة بردّ نقاطها
 const T3cController = () => import('#controllers/t3c_controller')
-router.post('/admin/customer-payments', [T3cController, 'pay'])
 router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])
 
 // T3D — المرتجع الجزئيّ لبند (إنقاص الكمّيّة أو حذفه) من شاشة المبيعات؛ بابُ الصندوق نفسُه يبقى 501

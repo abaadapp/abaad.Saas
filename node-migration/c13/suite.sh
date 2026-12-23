@@ -1,6 +1,6 @@
 #!/bin/bash
-# C13 — runs one worker's own checks (those that ship no <id>/run.sh) exactly as the worker's headers describe them; adds no check, removes none.
-#   bash c13/suite.sh c5|c6|c7|c8|c9|c10|c11|c12|c15      exits 1 when any command exits non-zero
+# C13 — runs one worker's own checks inside a copy of the slot database: <id>/run.sh when it ships one, otherwise the commands its headers describe. Adds no check, removes none.
+#   bash c13/suite.sh c5|c6|…|c15      exits 1 when any command exits non-zero
 # The slot database is copied before (CREATE DATABASE … TEMPLATE) and swapped back after, so a suite that dies cannot leak rows into the next one.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; ID="$1"; OUT="results/c13/$ID"; mkdir -p "$OUT"; fail=0; DB="$ABAAD_POC_DB"; KEEP="${DB}_c13keep"
@@ -21,20 +21,18 @@ finish() { bash servers.sh stop-keep-db > /dev/null; kick; sql "drop database \"
   bash servers.sh start > /dev/null; }
 trap finish EXIT
 bash servers.sh start > /dev/null
+seed_c2() { run seed-c2 php c2/seed.php --big; php t4/oracle.php > /dev/null; }   # shops 2–7 of C2, read by c8 (and written nowhere else)
+hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/ManualDnsProvider.php; do f=$(basename $p); [ -f "$OUT/$f" ] || cp "laravel-ref/app/$p" "$OUT/$f"; echo "laravel-ref/app/$p" > "$OUT/$f.path"; done
+  python3 c9/hooks.py; restart bash servers.sh start; }
+own() { run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
+  c8) seed_c2; own ;;
+  c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
+  c10) export MAIL_PORT=$((ABAAD_NODE_PORT - 734)); restart bash c10/servers.sh start
+       run vectors node c10/vectors.mjs; for s in auth panel money backup matrix; do run "$s" node c10/$s.mjs; done ;;
   c5) run pages node c5/pages.mjs; run writes node c5/writes.mjs --quiet ;;
-  c6) run map node c6/map.mjs --check; run vectors node c6/vectors.mjs; run writes node c6/writes.mjs --quiet ;;
-  c7) run seed node c7/seed.mjs; run pages node c7/pages.mjs; for s in ledger payroll receivables; do run "$s" node c7/run-scenarios.mjs $s; done
-      run closed node c7/run-scenarios.mjs closed --closed "${C13_CLOSED:-2026-11-30}" ;;
-  c8) run seed-c2 php c2/seed.php --big; php t4/oracle.php > /dev/null   # c8/world.mjs reads shop 7 and the c2-* users, which only C2's seed writes
-      run routes node c8/routes.mjs --check; run pages node c8/pages.mjs; run writes node c8/writes.mjs --quiet ;;
-  c9) for p in Providers/AppServiceProvider.php Support/Website/Domain/ManualDnsProvider.php; do f=$(basename $p); [ -f "$OUT/$f" ] || cp "laravel-ref/app/$p" "$OUT/$f"; echo "laravel-ref/app/$p" > "$OUT/$f.path"; done
-      python3 c9/hooks.py; restart bash servers.sh start; node c9/stub.mjs > "$OUT/stub.log" 2>&1 & STUB=$!; sleep 1
-      run pages node c9/pages.mjs; run writes node c9/writes.mjs --quiet; kill $STUB ;;
-  c10) restart bash c10/servers.sh start; run auth node c10/auth.mjs ;;
-  c11) run pages node c11/pages.mjs; run writes node c11/writes.mjs --quiet ;;
-  c12) run writes node c12/writes.mjs --quiet ;;
-  c15) run parity node c15/parity.mjs ;;
-  *) echo "unknown suite $ID"; exit 2 ;;
+  c12) run routes node c12/routes.mjs --check; run writes node c12/writes.mjs --quiet ;;
+  c15) run lint node c15/lint.mjs; run qr node c15/qr.mjs; run seed bash c15/db.sh seed; run parity node c15/parity.mjs; bash c15/db.sh restore > /dev/null ;;
+  *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

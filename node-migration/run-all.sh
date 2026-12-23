@@ -65,9 +65,7 @@ step c1 - bash c1/run.sh
 step c2 - bash c2/run.sh
 step c3 - bash c3/run.sh
 step c4 - bash c4/run.sh
-for w in c5 c6 c7 c8 c9 c10 c11 c12; do step $w - bash c13/suite.sh $w; done
-step c14 - bash c14/run.sh
-step c15 - bash c13/suite.sh c15
+for w in c5 c6 c7 c8 c9 c10 c11 c12 c14 c15; do step $w - bash c13/suite.sh $w; done
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
 KA=""; command -v caffeinate >/dev/null 2>&1 && KA="caffeinate -i"   # سكون الجهاز أوقف auto-get في التشغيل الأوّل
 step auto-fn  - node auto/fn-parity.mjs

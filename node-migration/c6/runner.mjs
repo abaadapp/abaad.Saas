@@ -43,7 +43,13 @@ async function side(baseUrl, def) {
   const after = []
   for (const step of def.steps) {
     if (step.sql) { await q(step.sql); continue }
-    if (step.parallel) { replies.push(await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as)))); continue }
+    if (step.parallel) {
+      replies.push(await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))))
+      // بماذا أُجيب كلُّ فاعل، بلا ترتيب: «قُبل» أو الحقلُ المرفوض (لفاعلَين مختلفَين؛ الجلسةُ الواحدة يغلب فيها آخرُ وميض)
+      const actors = [...new Set(step.parallel.map((s) => s.as ?? def.as))]
+      if (actors.length === step.parallel.length) after.push((await Promise.all(actors.map(async (w) => { const p = await kept(await actor(w)); return p?.errors ? 'errors: ' + Object.keys(p.errors.default?.messages ?? {}) : 'toast: ' + p?.toast?.type }))).sort())
+      continue
+    }
     replies.push(await send(baseUrl, step, def.as))
     const who = step.as === undefined ? def.as : step.as
     if (who) after.push(await kept(await actor(who)))
@@ -71,12 +77,13 @@ export async function run(def, { cached = false } = {}) {
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   // نصُّ خطأ القاعدة وحده يختلف (ج٦-١)
   if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' && /^SQLSTATE\[|numeric field overflow/.test(v) ? '«خطأ القاعدة»' : v))
-  if (!parallel) eq('الجلسة', l.sessions, n.sessions)
+  if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)
   eq('probe', l.probe, n.probe)

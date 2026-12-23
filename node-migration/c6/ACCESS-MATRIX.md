@@ -6,6 +6,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `DELETE /admin/projects/{id}` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
 | `DELETE /admin/quotations/{id}` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
+| `GET /admin/customer-invoices` | → / | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
 | `GET /admin/customer-invoices/corrections` | → / | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
 | `GET /admin/delivery-notes` | → / | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
 | `GET /admin/projects` | → / | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
@@ -17,6 +18,9 @@
 | `POST /admin/customer-invoices/corrections/{id}/approve` | 419 | → /super-admin/dashboard | 403 | مرّ (404) | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ (404) | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ (404) |
 | `POST /admin/customer-invoices/corrections/{id}/reject` | 419 | → /super-admin/dashboard | 403 | مرّ (404) | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ (404) | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ (404) |
 | `POST /admin/customer-invoices/corrections/{id}/withdraw` | 419 | → /super-admin/dashboard | 403 | مرّ (404) | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ (404) | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ (404) |
+| `POST /admin/customer-invoices/credit-notes/{id}/order` | 419 | → /super-admin/dashboard | 403 | مرّ | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ |
+| `POST /admin/customer-invoices/customers` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | مرّ | مرّ | 403 | 403 | 403 | مرّ | → /subscription-expired | مرّ | مرّ | 403 | 403 | 403 | مرّ |
+| `POST /admin/customer-invoices/default-customer` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ |
 | `POST /admin/customer-invoices/{id}/cancel` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | 403 | 403 | 403 | 403 | 403 | 403 | 403 | مرّ | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ |
 | `POST /admin/customer-invoices/{id}/credit-note` | 419 | → /super-admin/dashboard | 403 | مرّ | مرّ | مرّ | 403 | 403 | 403 | 403 | 403 | 403 | مرّ | → /subscription-expired | 403 | 403 | 403 | 403 | 403 | مرّ |
 | `POST /admin/customer-invoices/{id}/delivery-notes` | 419 | → /super-admin/dashboard | 403 | مرّ (404) | مرّ (404) | مرّ (404) | 403 | مرّ (404) | مرّ (404) | 403 | 403 | 403 | مرّ (404) | → /subscription-expired | مرّ (404) | مرّ (404) | 403 | 403 | 403 | مرّ (404) |

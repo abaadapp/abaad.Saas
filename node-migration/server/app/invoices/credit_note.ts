@@ -3,7 +3,7 @@
  * الإرجاعُ بالبنود (`lines`) خلف سياسة `loyalty_return_rules` غيرِ المتاحة: يُردّ برسالتها كما في Laravel. وقطعُ البوتيك خلف سياساتها (boutique.ts).
  */
 import { createHash } from 'node:crypto'
-import { creditNote as rules } from '../core/validation/generated/admin_customer_invoice_controller.js'
+import { creditNoteOrder as linkRules, creditNote as rules } from '../core/validation/generated/admin_customer_invoice_controller.js'
 import { day, now } from '../console/clock.js'
 import { amount3 } from '../t3/money.js'
 import { phpJson } from '../t5/php.js'
@@ -15,7 +15,7 @@ import { CREDIT_NOTE, guard, NeedsApproval, noteToken, open } from './correction
 import { ISSUED, lockInvoice } from './figures.js'
 import { assertCreditNote } from './guards.js'
 import { find } from './issue.js'
-import { action, Invalid, key, nextNumber, num, Refused, refusal, round3, type Api, type Books, type Row } from './kit.js'
+import { action, done, guarded, Invalid, key, Missing, nextNumber, num, Refused, refusal, round3, type Api, type Books, type Row } from './kit.js'
 import { post } from './ledger.js'
 import { returnPointsByAmount } from './points.js'
 
@@ -62,6 +62,7 @@ async function noteItems(x: Books, i: Row, pieces: Row): Promise<Row[]> {
 export async function orderFor(x: Books, i: Row, orderId: number, amount: number, tax: number): Promise<Row> {
   const o = await x.one('select o.* from orders o join customer_invoice_orders c on c.order_id = o.id where o.business_id = $1 and o.id = $2 and c.customer_invoice_id = $3', [i.business_id, orderId, i.id])
   if (!o) throw new OrderRefused(x.__('الطلب المختار ليس في الفاتورة :invoice.', { invoice: i.number }))
+  if (i.status !== ISSUED) throw new OrderRefused(x.__('الفاتورة :invoice ليست صادرة — لا يُسمّى عليها طلب.', { invoice: i.number }))
   if (o.status === CANCELLED_ORDER) throw new OrderRefused(x.__('الطلب :order ملغى — أُرجع بإلغائه، ولا يُسمّى عنه إشعار.', { order: o.number }))
   const named = (await x.one('select sum(amount) as amount, sum(tax_amount) as tax from customer_credit_note_orders where business_id = $1 and order_id = $2', [i.business_id, orderId]))!
   const room = Math.max(0, round3(num(o.total) - num(named.amount))), roomTax = Math.max(0, round3(num(o.tax) - num(named.tax)))
@@ -89,10 +90,8 @@ export const issueCreditNote = (a: Api, invoiceId: number, ask: Ask, by: By): Pr
     if (ask.orderId !== null) await x.q('select id from orders where business_id = $1 and id = $2 for update', [bid, ask.orderId])
     const i = await lockInvoice(x, bid, invoiceId)
     const held = await x.one('select * from customer_credit_notes where business_id = $1 and request_key = $2', [bid, by.requestKey])
-    if (held) {
-      if (held.request_fingerprint !== by.fingerprint) throw new Refused(x.__('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.'))
-      return held
-    }
+    // توأمٌ سبقه وهو ينتظر القفل: يأخذ جوابَه ولو اختلف المبلغ — كما يجيب مخزنُ Laravel المؤقّت (ج٦-٦)
+    if (held) return held
     if (i.status !== ISSUED) throw new Refused(x.__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'))
     await assertNoBoutique(x, [i.id])
     if (!by.approved) await guard(x, i, CREDIT_NOTE)
@@ -172,3 +171,28 @@ async function refuseLines(a: Api, i: Row): Promise<never> {
   await guard(a.x, i, CREDIT_NOTE)
   throw new Invalid('lines', a.t('الإرجاع بالبنود وأثره في النقاط مطفأ لهذا المتجر — سياسة محاسبية تنتظر اعتماد المحاسب. أصدر الإشعار بمبلغه كما كان.'))
 }
+
+/** ‎CreditNoteOrders::link‎ — تسميةُ طلبِ إشعارٍ صدر من قبل، مرّةً واحدة وبسبب. لا يمسّ مالًا */
+export const linkOrder = action(async (a) => {
+  const { x, bid, c, t } = a
+  if (!may(c.user, 'customerCreditNote.link')) throw new Abort(403)
+  const data = await a.request.validateSet(linkRules())
+  const id = key(c.http.params.note), orderId = key(data.order_id)
+  if (!(await x.one('select 1 from customer_credit_notes where business_id = $1 and id = $2', [bid, id]))) throw new Missing('CustomerCreditNote')
+  return guarded('order_id', async () => {
+    const { number, order } = await x.tx(async () => {
+      await x.q('select id from orders where business_id = $1 and id = $2 for update', [bid, orderId])
+      await x.q('select id from businesses where id = $1 for update', [bid])
+      const n = (await x.one('select * from customer_credit_notes where business_id = $1 and id = $2', [bid, id]))!
+      const i = (await x.one('select * from customer_invoices where business_id = $1 and id = $2', [bid, n.customer_invoice_id]))!
+      if (n.source !== 'يدوي') throw new OrderRefused(x.__('الإشعار :note صدر بإلغاء طلبه — طلبه معروف.', { note: n.number }))
+      const named = await x.one('select o.number from customer_credit_note_orders l left join orders o on o.id = l.order_id where l.customer_credit_note_id = $1', [id])
+      if (named) throw new OrderRefused(x.__('الإشعار :note سُمّي عن الطلب :order من قبل — لا يُسمّى مرّتين.', { note: n.number, order: named.number }))
+      const o = await orderFor(x, i, orderId, round3(num(n.amount)), round3(num(n.tax_amount)))
+      await nameOrder(x, n, o, 'later', data.reason, c.user.id)
+      await a.log('updated', `سمّى طلب الإشعار الدائن ${n.number}: ${o.number} على ${i.number} — ${data.reason}`, id, 'customer_credit_note')
+      return { number: n.number, order: o.number }
+    })
+    return done(t('سُمّي الإشعار :note عن الطلب :order', { note: number, order }))
+  })
+})

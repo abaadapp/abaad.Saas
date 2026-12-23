@@ -45,6 +45,42 @@ router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.
 router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')
 router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')
 
+// T11 — إشعارات واتساب (الحارس والتوقيع وحالات التسليم؛ الرسائل الواردة 501 — انظر reports/T11-routes.md)
+const T11Controller = () => import('#controllers/t11_controller')
+router.get('/webhooks/whatsapp', [T11Controller, 'verify'])
+router.post('/webhooks/whatsapp', [T11Controller, 'handle'])
+router.get('/webhooks/whatsapp/m/:key', [T11Controller, 'verifyOwn']).where('key', /^[A-Za-z0-9]{32,64}$/)
+router.post('/webhooks/whatsapp/m/:key', [T11Controller, 'handleOwn']).where('key', /^[A-Za-z0-9]{32,64}$/)
+
+// T11: admin/whatsapp-inbox/* — الثابتة قبل :chat
+const T11Employee = () => import('#controllers/t11_employee_controller')
+const T11Integrations = () => import('#controllers/t11_integrations_controller')
+const T11Inbox = () => import('#controllers/t11_inbox_controller')
+router.post('/admin/employees/whatsapp-inbox', [T11Employee, 'inboxAccess']).as('admin.employees.inboxAccess')
+router.post('/admin/integrations/whatsapp/numbers', [T11Integrations, 'numbers']).as('admin.integrations.whatsapp.numbers')
+router.post('/admin/integrations/whatsapp/mode', [T11Integrations, 'mode']).as('admin.integrations.whatsapp.mode')
+router.post('/admin/integrations/whatsapp/auto-reply', [T11Integrations, 'autoReply']).as('admin.integrations.whatsapp.autoReply')
+router.post('/admin/integrations/whatsapp/guided-orders', [T11Integrations, 'guidedOrders']).as('admin.integrations.whatsapp.guidedOrders')
+router.get('/admin/whatsapp-inbox', [T11Inbox, 'index']).as('admin.whatsappInbox.index')
+router.get('/admin/whatsapp-inbox/poll', [T11Inbox, 'poll']).as('admin.whatsappInbox.poll')
+router.get('/admin/whatsapp-inbox/from/:message', [T11Inbox, 'open']).as('admin.whatsappInbox.open')
+router.get('/admin/whatsapp-inbox/attachments/:attachment', [T11Inbox, 'attachment']).as('admin.whatsappInbox.attachment')
+router.get('/admin/whatsapp-inbox/:chat/older', [T11Inbox, 'older']).as('admin.whatsappInbox.older')
+router.post('/admin/whatsapp-inbox/:chat/reply', [T11Inbox, 'send']).as('admin.whatsappInbox.reply')
+router.post('/admin/whatsapp-inbox/:chat/follow-up', [T11Inbox, 'send']).as('admin.whatsappInbox.followUp')
+router.post('/admin/whatsapp-inbox/:chat/order/close', [T11Inbox, 'send']).as('admin.whatsappInbox.order.close')
+router.post('/admin/whatsapp-inbox/:chat/order/resend-link', [T11Inbox, 'send']).as('admin.whatsappInbox.order.resendLink')
+router.post('/admin/whatsapp-inbox/:chat/order/resend-paid', [T11Inbox, 'send']).as('admin.whatsappInbox.order.resendPaid')
+router.post('/admin/whatsapp-inbox/:chat/order/take-over', [T11Inbox, 'send']).as('admin.whatsappInbox.order.takeOver')
+
+// T11: إنستقرام — إشعارات Meta
+const T11Ig = () => import('#controllers/t11_instagram_controller')
+router.get('/webhooks/instagram', [T11Ig, 'verify'])
+router.post('/webhooks/instagram', [T11Ig, 'handle'])
+router.post('/webhooks/instagram/deauthorize', [T11Ig, 'deauthorize'])
+router.post('/webhooks/instagram/deletion', [T11Ig, 'deletion'])
+router.get('/instagram/deletion/:code', [T11Ig, 'status']).where('code', /^[A-Z0-9]{12}$/)
+
 // T5B — كتابة المخزون الفوريّة (تعديلات، جرد، حركة يدويّة) والمنتج بلا صور/وصفات/مقاسات
 const T5bController = () => import('#controllers/t5b_controller')
 router.post('/admin/inventory/adjustments', [T5bController, 'adjustmentStore'])

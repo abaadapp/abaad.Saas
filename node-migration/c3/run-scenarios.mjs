@@ -93,6 +93,8 @@ function diff(a, b, unordered) {
 }
 /** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل بترتيب مفتاحه: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
 let pkeys = null
+// مجلّدُ العامل على القرص (c3tN وc3aN) يدخل أعمدةَ المسارات: يُوحَّد قبل المقارنة كي تُقارَن نتيجةُ عاملٍ بنتيجة غيره
+const dump = async () => JSON.parse(JSON.stringify(await dumpState(['migrations'])).replace(/\bc3([ta])[a-z0-9_]*\//g, 'c3$1/'))
 async function restore() {
   pkeys ??= Object.fromEntries((await q(`select c.relname t, i.relname k from pg_index x join pg_class c on c.oid = x.indrelid join pg_class i on i.oid = x.indexrelid where x.indisprimary and c.relnamespace = 'public'::regnamespace`)).map((r) => [r.t, r.k]))
   for (const t of (await restoreBaseline()).restored) await q(pkeys[t] ? `cluster "${t}" using "${pkeys[t]}"` : `vacuum full "${t}"`)
@@ -105,8 +107,8 @@ export async function runOne(def) {
   for (const side of ['laravel', 'node']) {
     if (s[side]) continue
     if (side === 'laravel' && def.nodeOnly) { s.laravel = { outs: [], mail: [], http: [], st: null, d: {} }; continue } // دَينٌ لا يُشغَّل عليه Laravel (كان سيخاطب Meta)
-    await restore(); await def.setup?.(helpers); base ??= await dumpState(['migrations'])
-    const outs = await runSide(side, def); const st = await dumpState(['migrations'])
+    await restore(); await def.setup?.(helpers); base ??= await dump()
+    const outs = await runSide(side, def); const st = await dump()
     await def.after?.(helpers)
     s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))

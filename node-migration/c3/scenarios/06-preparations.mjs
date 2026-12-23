@@ -14,6 +14,7 @@ const inv = async (h, { bid = 1, i = {}, prep = {}, pay = {}, link = null, amoun
 const t = (name, setup, extra = {}) => ({ name: `${RP}/${name}`, now: NOW, run: [[RP], [RP]], setup, ...extra })
 const up = (n) => (d) => { const got = (d.customer_invoice_preparations?.updated ?? []).filter((u) => u.after.activated_at).length; return got === n ? null : `expected ${n} activated, got ${got}` }
 const NO_TRIGGER = 'drop trigger if exists c3_refuse on print_jobs; drop function if exists c3_refuse()'
+const NO_CHANGE = 'drop trigger if exists c3_change on customer_invoice_preparations; drop function if exists c3_change()'
 export default [
   t('nothing', async (h) => { await inv(h) }, { writes: false }),
   t('cash-payment-fresh', async (h) => { await open(h); await inv(h) }, { expect: (d) => up(1)(d) ?? (d.print_jobs?.inserted.length === 1 ? null : 'one paper') }),
@@ -48,6 +49,14 @@ export default [
   t('link-and-cash-in-the-same-second', async (h) => { await open(h); const a = await inv(h, { amount: '5.000', link: { paid_at: FRESH } }); const p = await h.ins('customer_payments', { business_id: 1, customer_id: a.c.id, number: 'RQ', amount: 5, method: 'Paymob', occurred_at: '2026-06-10', created_at: FRESH }); await h.ins('customer_payment_allocations', { customer_payment_id: p.id, customer_invoice_id: a.r.id, amount: 5 }); await h.q('update customer_payment_links set customer_payment_id=$1', [p.id]) }, { expect: up(1) }),
   // عطبٌ في وسط التفعيل (مشغّلٌ في القاعدة يرفض ورقةَ المهمّة الأولى): يُلغى ما كُتب، ويُكتب «ستُعاد المحاولة» عليها وحدَها، والبقيّةُ تمضي
   ...['en', 'ar'].map((locale) => t('failure-is-remembered-' + locale, async (h) => { await h.q(NO_TRIGGER); await open(h); const a = await inv(h); await inv(h); await inv(h, { prep: { activated_at: OLD, status: 'مؤكّد' } }); await inv(h, { amount: '1.000' }); await h.q(`create function c3_refuse() returns trigger language plpgsql as $$ begin if new.subject_id = ${a.x.id} then raise exception 'refused'; end if; return new; end $$; create trigger c3_refuse before insert on print_jobs for each row execute function c3_refuse()`) }, { locale, after: (h) => h.q(NO_TRIGGER), expect: (d) => up(1)(d) ?? (d.customer_invoice_preparations.updated.filter((u) => u.after.activation_error).length === 1 ? null : 'one remembered') })),
+  // ما يتبدّل بين قراءة القائمة ودور الفاتورة: مشغّلٌ في القاعدة يبدّل البقيّةَ لحظةَ تفعيل الأولى — والسؤالُ الثاني تحت القفل يردّها كلَّها
+  ...Object.entries({
+    'the-invoice': (r) => `update customer_invoices set status = 'ملغاة' where id = ${r[1].r.id}; delete from customer_payment_allocations where customer_invoice_id = ${r[2].r.id}; insert into customer_invoice_orders (customer_invoice_id, order_id) values (${r[3].r.id}, (select min(id) from orders)); update customer_invoices set business_id = 2 where id = ${r[4].r.id};`,
+    'the-shop-switch': () => 'update businesses set customer_invoice_preparation_enabled = false where id = 1;',
+  }).map(([n, sql]) => t('changed-after-the-list-was-read-' + n, async (h) => {
+    await h.q(NO_CHANGE); await open(h); await h.ins('orders', { business_id: 1, number: 'O1', status: 'مكتمل' }); const r = []; for (let i = 0; i < 5; i++) r.push(await inv(h))
+    await h.q(`create function c3_change() returns trigger language plpgsql as $$ begin if new.id = ${r[0].x.id} and new.activated_at is not null then ${sql(r)} end if; return null; end $$; create trigger c3_change after update on customer_invoice_preparations for each row execute function c3_change()`)
+  }, { run: [[RP]], after: (h) => h.q(NO_CHANGE), expect: up(1) })),
   t('two-at-once', async (h) => { await open(h); for (let i = 0; i < 5; i++) await inv(h) }, { run: [{ parallel: [[RP], [RP]] }], unordered: true, maskOut: () => '', expect: up(5) }),
   t('over-a-hundred', async (h) => { await open(h); for (let i = 0; i < 103; i++) await inv(h, { pay: { created_at: OLD }, prep: { scheduled_for: '2026-07-01' } }) }, { expect: up(103) }),
   t('shop-with-whatsapp-task-notices', async (h) => { await open(h, 5); await inv(h, { bid: 5 }) }, { debt: { why: 'the shop has invoice-task WhatsApp notices (WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES): WhatsAppAutomation::handlePreparation belongs to T11 — left untouched for Laravel', node: (d) => (d.customer_invoice_preparations || d.print_jobs ? 'must be left untouched' : null) } }),

@@ -18,6 +18,7 @@ const t = (name, http, setup, extra = {}) => ({ name: `${GS}/${name}`, now: NOW,
 const err = (status, message, details) => ({ url: R, status, json: { error: { message, details } } })
 export default [
   t('not-configured', [], (h) => account(h), { writes: false, calls: 0, env: { GOOGLE_BUSINESS_CLIENT_SECRET: '' } }),
+  t('access-token-missing-though-not-expired', [page([])], async (h) => { await account(h, { access_token: null }); await branch(h) }, { calls: 0 }),
   t('no-branches', [], (h) => account(h), { writes: false, calls: 0 }),
   t('first-pull', [page([rv('a'), rv('b', { starRating: 'ONE', comment: '', reviewReply: { comment: 'شكرًا', updateTime: '2026-03-10T01:00:00+04:00' } }), rv('c', { starRating: 'STAR_RATING_UNSPECIFIED', reviewer: {}, createTime: 'garbage', updateTime: null })])], async (h) => { await account(h); await branch(h) }, { calls: 1, expect: (d) => (d.google_business_reviews.inserted.length === 3 ? null : 'three') }),
   t('later-pull-updates-and-marks-gone', [page([rv('a', { comment: 'تبدّل' }), rv('n'), { starRating: 'TWO' }, { name: 'by-name', starRating: 'TWO' }])], async (h) => { await account(h); const b = await branch(h, { gbp_synced_at: '2026-03-01', gbp_sync_error: 'قديم' }); for (const id of ['a', 'gone', 'gone-before']) await h.ins('google_business_reviews', { branch_id: b.id, review_id: id, rating: 5, gone_at: id === 'gone-before' ? '2026-01-01' : null }) }, { calls: 1 }),

@@ -21,12 +21,13 @@ export function enter(env) {
   if (env.C3_DNS) setResolver(dnsStub(JSON.parse(env.C3_DNS)))
   if (env.C3_HTTP) setHttp(httpStub(JSON.parse(env.C3_HTTP), (l) => appendFileSync(env.C3_HTTP_LOG, l)))
 }
+const opt = (list, n) => { const a = list.find((v) => v.startsWith(`--${n}=`)); return a === undefined ? undefined : Number(a.split('=')[1]) }
 export async function run(args) {
   let out = '', code = 0, err = ''; const say = (s) => { out += s }; const mute = process.stderr.write; process.stderr.write = (s) => { err += s; return true }
   try {
     if (args.push) for (const s of args.push) { const j = s.kind === 'archive' ? Q.buildBusinessArchive(s.id, s.o) : s.kind === 'purge' ? Q.purgeBusiness(s.id, s.o) : s.kind === 'order-mail' ? Q.newOrderMail(s.to, s.id, s.o) : Q.websiteLeadMail(s.to, s.id, s.inquiry, s.o); await Q.push(db, j) }
     else if (args.call) code = await withCtx((x) => call(x, args.call), say)
-    else if (args.work) { const t = process.env.C3_THROW ? { [process.env.C3_THROW]: { handle: async () => { throw new Error('boom') } } } : {}; await withCtx((x) => processNext(x, { ...HANDLERS, ...t }, { queues: ['whatsapp', 'default'], tries: 3 }).then(() => 0), say) }
+    else if (args.work) { const t = process.env.C3_THROW ? { [process.env.C3_THROW]: { handle: async () => { throw new Error('boom') } } } : {}; await withCtx((x) => processNext(x, { ...HANDLERS, ...t }, { queues: ['whatsapp', 'default'], tries: opt(args.work, 'tries') ?? 3, backoff: opt(args.work, 'backoff') }).then(() => 0), say) }
     else { const def = COMMANDS.find((c) => c.name === args.list[0]); code = await withCtx((x) => def.run(x, parse(def, args.list.slice(1))), say) }
   } catch (e) { code = 1; err += e.stack } finally { process.stderr.write = mute }
   return { code, out, err }

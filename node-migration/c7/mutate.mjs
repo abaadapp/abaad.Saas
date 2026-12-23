@@ -122,7 +122,7 @@ async function restart() {
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }
-const group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
+const kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
 /** يعيد اسمَ أوّل فحصٍ سقط، أو null */
 async function judge(m) {
   const t = TESTS[m.file]
@@ -135,12 +135,14 @@ async function judge(m) {
     if (hit) { await q(`update users set locale = null where email like '%@poc.test'`); return hit }
   }
   await q(`update users set locale = null where email like '%@poc.test'`)
-  if (t[1]) for (const f of FILES) {
-    const defs = group[f].filter((d) => t[1].test(d.name)); if (!defs.length) continue
+  // ما قتل من قبلُ يُسأل أوّلًا: الترتيبُ لا يبدّل الحكم (كلُّ سيناريو من لقطةٍ مستعادة) ويوفّر أكثر الوقت
+  const picked = (f) => group[f].filter((d) => t[1].test(d.name)).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
+  if (t[1]) for (const f of [...FILES].sort((a, b) => top(b) - top(a))) {
+    const defs = picked(f); if (!defs.length) continue
     if (f === 'closed') await R.books(q, R.CLOSED)
     try {
       await R.createBaseline(); const baseDump = await R.dumpState(gp.db_noise.map((x) => x.table))
-      for (const d of defs) { const r = await R.runScenario(d, { baseDump, replay: cache.scenarios[d.name], jarFor }).catch((e) => ({ threw: e })); if (r.threw || !R.verdict(d, r)) { await R.restoreBaseline(); return `${d.name} ${JSON.stringify(r.threw ? String(r.threw) : (r.respDiffs[0] ?? r.rowDiffs[0] ?? r.ledger ?? null))?.slice(0, 400)}` } }
+      for (const d of defs) { const r = await R.runScenario(d, { baseDump, replay: cache.scenarios[d.name], jarFor }).catch((e) => ({ threw: e })); if (r.threw || !R.verdict(d, r)) { kills[d.name] = (kills[d.name] ?? 0) + 1; await R.restoreBaseline(); return `${d.name} ${JSON.stringify(r.threw ? String(r.threw) : (r.respDiffs[0] ?? r.rowDiffs[0] ?? r.ledger ?? null))?.slice(0, 400)}` } }
     } finally { if (f === 'closed') await R.books(q, null) }
   }
   return null
@@ -151,8 +153,10 @@ try {
   for (const m of list) {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))
-    let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 45000))]) } finally { writeFileSync(path, code) }
-    console.log(JSON.stringify({ id: m.id, by })); if (by?.startsWith('مهلة')) await restart(); if (!by) console.log(`  نجت: ${m.id}`)
+    let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 300000))]) } finally { writeFileSync(path, code) }
+    console.log(JSON.stringify({ id: m.id, by })); if (!by) console.log(`  نجت: ${m.id}`)
+    // ما تجاوز المهلة لم يُحكم عليه: يتوقّف العاملُ بوضوح ولا يُعدّ قتلًا
+    if (by === 'مهلة') throw new Error('خطأ: تجاوزت المهلة: ' + m.id)
   }
 } finally { server?.kill('SIGKILL') }
 await db.end().catch(() => {}); process.exit(0)

@@ -7,6 +7,7 @@ import * as devices from './devices.js'
 import * as employees from './employees.js'
 import { merchant, type Handler } from './http.js'
 import * as titles from './job_titles.js'
+import * as policies from './policies.js'
 import * as portal from './portal.js'
 import * as profile from './profile.js'
 import * as settings from './settings.js'
@@ -53,6 +54,7 @@ export default class SettingsController {
   templateEdit = behind(templates.edit)
   templateUpdate = behind(templates.update)
   documentsBrand = behind(templates.saveBrand)
+  policiesUpdate = behind(policies.update)
   settingsLogo = behind(templates.logo)
   documentsCover = behind(templates.cover)
   alertsStore = behind(alerts.store)

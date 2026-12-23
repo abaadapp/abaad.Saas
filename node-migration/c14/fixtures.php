@@ -45,6 +45,11 @@ $tiff = 'II'.pack('v', 42).pack('V', 8).pack('v', 1).pack('vvVvv', 0x0112, 3, 1,
 $exif = "Exif\0\0".$tiff;
 file_put_contents("$dir/turned.jpg", "\xFF\xD8\xFF\xE1".pack('n', strlen($exif) + 2).$exif.substr($raw, 2));
 
+// بكسلاتٌ واحدة في ملفّين مختلفين
+$twin = $draw(260, 180, 29);
+imagepng($twin, "$dir/twin.png", 9);
+imagepng($twin, "$dir/twin2.png", 1);
+
 file_put_contents("$dir/broken.jpg", substr($raw, 0, 900));
 file_put_contents("$dir/not-image.txt", str_repeat("ليست صورة\n", 20));
 file_put_contents("$dir/done", 'ok');

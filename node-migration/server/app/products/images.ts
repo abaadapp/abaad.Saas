@@ -1,43 +1,135 @@
 /**
  * C14 — ProductImages وProductImageController: الصورةُ الرئيسيّة في عمود المنتج وبقيّتُها في product_images.
- * ما يُحذف من القرص هو ما لم يعد يشير إليه شيء (`release`)، بقفل ملفّه (console/support/files.ts). والرفعُ ما زال قيد النقل.
+ * ما يُحذف من القرص هو ما لم يعد يشير إليه شيء (`release`)، بقفل ملفّه (console/support/files.ts). ومحتواها من support/gd.ts وsupport/image_store.ts.
  */
 import * as V from '../core/validation/generated/admin_product_image_controller.js'
-import { forgetImage } from '../console/support/files.js'
-import { logActivity } from '../settings/activity.js'
+import { diskPath, forgetImage } from '../console/support/files.js'
+import { roundN } from '../t5/round.js'
+import { logActivity, randomToken } from '../settings/activity.js'
 import type { Queryable } from '../settings/business.js'
 import { back, type Ctx, type Handler } from '../settings/http.js'
-import { NotPorted } from '../t3/sale.js'
+import { tr } from '../t5/lang.js'
 import { galleryLimits } from '../t5/product_view.js'
-import { basename } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { basename, extname } from 'node:path'
 import {
-  exists, findOrFail, first, idOf, ids, intParam, NOW, phpInt, pool, productOf, refuse, run, save, transaction, type Q, type Row,
+  create, exists, findOrFail, first, idOf, ids, intParam, NOW, phpInt, pool, productOf, refuse, run, save, transaction, value, type Q, type Row,
 } from './support/db.js'
+import * as Store from './support/image_store.js'
 import { blank, imagesOf, isFile, isRemote } from './support/images.js'
+import { isArrLike, UploadedFile, type RuleSet } from './support/validation.js'
 
 export const MAX = 5
 export const uploadLimits = galleryLimits
 export type Found = { at: number; name: string; kind: string; path: string }
 
-export async function putAll(_c: Ctx, files: unknown[], _originals: unknown[]): Promise<{ paths: string[]; found: Found[] }> {
-  if (files.length) throw new NotPorted('product image upload')
-  return { paths: [], found: [] }
+/** ProductImages::putAll — تُحفظ كلُّها أو لا شيء، والمكرَّرةُ في الدفعة نفسها تُحفظ مرّة */
+export async function putAll(c: Ctx, files: UploadedFile[], originals: unknown[]): Promise<{ paths: string[]; found: Found[] }> {
+  const paths: string[] = [], fresh: string[] = [], found: Found[] = [], batch = new Map<string, string>()
+  for (const [at, file] of files.entries()) {
+    const print = Store.printOf(file.bytes(), originals[at] ?? null), twin = batch.get(print.sha!)
+    let saved: { path: string; kind: string | null }
+    try {
+      saved = twin === undefined ? await Store.putProduct(c.bid, file, print) : { path: twin, kind: 'exact' }
+    } catch (e) {
+      Store.report('images.upload', e)
+      await forgetFiles(c, fresh)
+      await settle(found.map((f) => f.path))
+      throw refuse(c, { images: c.t('تعذّر حفظ الصورة «:name» — لم يُحفظ شيء، فحاول مرّةً أخرى.', { name: file.name }) })
+    }
+    if (saved.kind !== null) found.push({ at, name: file.name, kind: saved.kind, path: saved.path })
+    else fresh.push(saved.path)
+    if (twin === undefined) batch.set(print.sha!, saved.path)
+    paths.push(saved.path)
+  }
+  for (const path of fresh) await Store.makeVariants(path)
+  return { paths, found }
 }
-export async function attach(_c: Ctx, _tx: Q, product: Row, paths: string[]): Promise<Row> {
-  if (paths.length) throw new NotPorted('product image upload')
-  return product
+/** ProductImages::attach — الأولى رئيسيّةٌ إن لم تكن للمنتج رئيسيّة */
+export async function attach(c: Ctx, tx: Q, product: Row, paths: string[]): Promise<Row> {
+  let next = phpInt(await value(tx, 'select max(sort_order) from product_images where product_id = $1', [product.id])), row = product
+  for (const path of paths)
+    if (blank(row.image)) row = await save(tx, 'products', row, { image: path })
+    else await create(tx, 'product_images', { business_id: c.bid, product_id: product.id, path, sort_order: ++next })
+  return row
 }
-export async function forgetFiles(_c: Ctx, _paths: string[]): Promise<void> {}
-export async function settle(_paths: string[]): Promise<void> {}
-export async function foundNotice(_c: Ctx, _found: Found[], _id: number): Promise<string | null> {
-  return null
+export async function forgetFiles(c: Ctx, paths: string[]): Promise<void> {
+  for (const path of new Set(paths))
+    try {
+      await release(pool(c), path)
+    } catch (e) {
+      Store.report('images.forget', e)
+    }
 }
-/** ProductImages::copyMainFile — الرابطُ الخارجيّ يُحمل، والملفُّ الغائب لا يُنسخ */
+export const settle = Store.settle
+/** ProductImages::foundNotice — يقول إنّ الصورة رُفعت من قبل، وإلى أيّ صنف */
+export async function foundNotice(c: Ctx, found: Found[], id: number): Promise<string | null> {
+  if (!found.length) return null
+  const [{ path, kind, name }] = found
+  const owners = (await Store.productOwners(pool(c), c.bid, path)).sort((a, b) => Number(a === id) - Number(b === id))
+  const product = owners.length ? await value(pool(c), 'select name from products where business_id = $1 and id = $2', [c.bid, owners[0]]) : null
+  const line =
+    product === null
+      ? c.t('صورةٌ اخترتَها رُفعت إلى متجرك من قبل — استُعملت نسختُها المحفوظة ولم تُحفظ نسخةٌ ثانية.')
+      : c.t(
+          kind === 'pixels'
+            ? 'الصورة «:name» هي صورةُ «:product» نفسُها بصيغةٍ أخرى — استُعملت نسختُها المحفوظة ولم تُحفظ نسخةٌ ثانية.'
+            : 'الصورة «:name» رُفعت من قبل إلى «:product» — استُعملت نسختُها المحفوظة ولم تُحفظ نسخةٌ ثانية.',
+          { name, product }
+        )
+  return found.length > 1 ? `${line} ${c.t('ومعها :n صور أخرى موجودة.', { n: found.length - 1 })}` : line
+}
+/** ProductImages::copyMainFile — الرابطُ الخارجيّ يُحمل، والملفُّ الغائب لا يُنسخ، والنسخةُ ملفٌّ مستقلّ */
 export async function copyMainFile(_c: Ctx, source: Row): Promise<string | null> {
   if (blank(source.image)) return null
   if (isRemote(source.image)) return source.image
   if (!isFile(source.image)) return null
-  throw new NotPorted('copying a product image')
+  const ext = extname(`x${basename(source.image)}`).slice(1), copy = `products/${randomToken(40)}${ext && ext !== '0' ? `.${ext}` : ''}`
+  if (!Store.putPublic(copy, readFileSync(diskPath('public', source.image)))) return null
+  await Store.makeVariants(copy)
+  return copy
+}
+/** ProductImages::pathsOf */
+const pathsOf = async (q: Queryable, product: Row): Promise<string[]> =>
+  [product.image, ...(await imagesOf(q, product.id)).map((r) => r.path)].filter((p) => !blank(p) && !isRemote(p))
+async function assertRoom(c: Ctx, q: Queryable, product: Row, adding: number): Promise<void> {
+  const have = (blank(product.image) ? 0 : 1) + Number(await value(q, 'select count(*) from product_images where product_id = $1', [product.id]))
+  if (have + adding > MAX) throw refuse(c, { images: c.t('لا يحمل المنتج أكثر من :max صور — عنده :have الآن.', { max: MAX, have }) })
+}
+/** قاعدةُ الحجم بحدّ الرفع الذي يقرؤه الخادم وقتها */
+export function sized(set: RuleSet, c: Ctx, field: string, perFile: number): RuleSet {
+  const said = { [`${field}.max`]: c.t('حجم الصورة يتجاوز :n ميغابايت.', { n: roundN(perFile / 1024, 1) }) }
+  return { ...set, rules: { ...set.rules, [field]: ['image', `max:${perFile}`] }, messages: { ar: { ...set.messages?.ar, ...said }, en: { ...set.messages?.en, ...said } } }
+}
+export const storeImages: Handler = async (c, request) => {
+  const product = await productOf(c, idOf(c), pool(c))
+  await request.validateSet(sized(V.store(), c, 'images.*', uploadLimits().perFile))
+  const many = request.input('images'), files = (isArrLike(many) ? many.values() : []).filter((f): f is UploadedFile => f instanceof UploadedFile)
+  await assertRoom(c, pool(c), product, files.length)
+  const originals = request.input('originals')
+  const { paths: saved, found } = await putAll(c, files, isArrLike(originals) ? originals.values() : originals === null || originals === undefined ? [] : [originals])
+  let paths = [...new Set(saved)], already = 0
+  try {
+    await transaction(c, async (tx) => {
+      const row = await productOf(c, product.id, tx, true), mine = new Set(await pathsOf(tx, row))
+      already = paths.filter((p) => mine.has(p)).length
+      paths = paths.filter((p) => !mine.has(p))
+      await assertRoom(c, tx, row, paths.length)
+      await attach(c, tx, row, paths)
+    })
+  } catch (e) {
+    await forgetFiles(c, saved)
+    throw e
+  } finally {
+    await settle(found.map((f) => f.path))
+  }
+  if (!paths.length) return back({ msg: c.t('هذه الصورة موجودة في هذا المنتج من قبل — لم تُضف ثانيةً.'), type: 'success' })
+  await said(c, product, 'أضاف صورًا للمنتج: ')
+  const notice = await foundNotice(c, found.filter((f) => paths.includes(f.path)), Number(product.id))
+  // trans_choice: لا سطرَ لها في ar.json فتأخذ لغةَ الاحتياط — تخرج بالإنجليزيّة في الواجهتين (LARAVEL-DIFFERENCES ج١٤-٥)
+  const [one, more] = tr('en', '{1}أُضيفت صورة|[2,*]أُضيفت :count صور').replace(':count', String(paths.length)).split('|')
+  const msg = [(paths.length === 1 ? one : more).replace(/^[{[][^}\]]*[}\]]/, ''), notice, already > 0 ? c.t('وما كان في هذا المنتج من قبل لم يُضف ثانيةً.') : null]
+  return back({ msg: msg.filter(Boolean).join(' '), type: 'success' })
 }
 
 /** ProductImages::inUse — منتجٌ أو معرضٌ أو بطاقةُ قسمٍ أو إعدادٌ يشير إلى الملفّ، في أيّ متجر */
@@ -55,7 +147,7 @@ export async function release(q: Queryable, path: string | null): Promise<void> 
 }
 /** ProductImages::files — ملفّاتُ المنتج التي لا يشاركه فيها صنفٌ آخر من متجره */
 export async function filesOf(q: Queryable, product: Row): Promise<string[]> {
-  const mine = [product.image, ...(await imagesOf(q, product.id)).map((r) => r.path)].filter((p) => !blank(p) && !isRemote(p))
+  const mine = await pathsOf(q, product)
   const { rows } = await q.query(
     `select image as path from products where business_id = $1 and id <> $2 and image = any($3)
      union select path from product_images where business_id = $1 and product_id <> $2 and path = any($3)`,

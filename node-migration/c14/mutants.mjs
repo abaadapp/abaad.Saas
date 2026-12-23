@@ -1,5 +1,5 @@
 // C14 — طفراتُ القسم: [الملفّ، النصّ (مرّةً واحدة فيه)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه]
-const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
+const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', W = 'support/image_store.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
 export default [
   // ── الباب والصفوف ──
   [H, 'e instanceof ConsoleClosedPeriod', 'false', 'store/دفاتر'],
@@ -31,8 +31,8 @@ export default [
   [C, 'phpInt(last) + 1)', 'phpInt(last))', 'addon/ربط'],
   [C, 'await linkAddon(pool(c), c.bid, product.id, addon.id, phpInt(last) + 1)', '', 'addon/ربط'],
   [C, "'delete from product_addons where product_id = $1 and addon_id = $2'", "'delete from product_addons where $1::bigint > 0 and addon_id = $2'", 'addon/فكّ'],
-  [G, 'a.inventory_quantity === null ? 1 :', 'a.inventory_quantity === null ? 0 :', 'addon/ما على قطعة'],
-  [G, 'Number(a.ip_price) * addonEach(a)', 'Number(a.ip_price)', 'addon/ما على قطعة'],
+  [G, 'a.inventory_quantity === null ? 1 :', 'a.inventory_quantity === null ? 0 :', 'addon/مخزونٌ بلا'],
+  [G, 'Number(a.ip_price) * addonEach(a)', 'Number(a.ip_price)', 'addon/قطعة بوتيك'],
   // ── التركيب ──
   [O, 'phpInt(last) + 1, ...fillEnglish(data)', 'phpInt(last), ...fillEnglish(data)', 'variant/إضافة'],
   [O, "where business_id = $1 and product_id = $2 and id = $3 and deleted_at is null'", "where business_id = $1 and $2::bigint > 0 and id = $3 and deleted_at is null'", 'variant/مقاس منتجٍ,variant/حذف مقاس'],
@@ -59,7 +59,7 @@ export default [
   [S, 'if (!boutique?.shop_bears_loss) return true', '', 'update/فقدُ,quick/قطعة,import/قطعة'],
   [S, '(net * Math.abs(delta)) / 1000', 'net / 1000', 'update/فقدُ'],
   [S, "  await expense(c, e, owed, CONSIGNED_LOSS)\n", '', 'update/فقدُ'],
-  [S, 'if (delta === 0 || !(product.tracks_stock ?? true)) return null', 'if (delta === 0) return null', 'import/كمّيّةٌ لما لا يُعدّ,update/فكّ'],
+  [S, 'if (delta === 0 || !(product.tracks_stock ?? true)) return null', 'if (delta === 0) return null', 'undo/صار خدمةً بعده'],
   [B, '(x + 5000n) / 10000n', 'x / 10000n', 'update/فقدُ,quick/قطعة'],
   [B, 'net: base - cut', 'net: base', 'update/فقدُ'],
   // ── المنتج ──
@@ -144,7 +144,7 @@ export default [
   [Q, '  allow(c, Access.terms(c.user))\n', '', 'boutique/إضافة بلا صلاحيّة الشروط'],
   [Q, 'allow(c, !changesTerms(request, before))', '', 'boutique/نسبةٌ أخرى'],
   [Q, "['returns_terms', 'returns_terms_ref'].some(", "['returns_terms'].some(", 'boutique/مرجعٌ آخر'],
-  [Q, 'for (const k of TERMS) delete data[k]', '', 'boutique/الشروطُ كما,boutique/تعديلٌ بلا'],
+  [Q, 'for (const k of TERMS) delete data[k]', '', 'boutique/الشروطُ كما', 'changesTerms رفض كلَّ ما يخالف المخزَّن قبلها'],
   [Q, 'if (!Access.read(c.user)) delete data.notes', '', 'boutique/تعديلٌ بلا الشروط'],
   [Q, 'if (b.active !== locked.active)', 'if (false)', 'boutique/أرشفةٌ'],
   [Q, 'if (b.accrual_class !== locked.accrual_class) await', 'if (false) await', 'boutique/تصنيفُ وكيل'],
@@ -165,4 +165,30 @@ export default [
   [L, 'and boutique_settlement_id is null and order_id', 'and order_id', 'boutique/حذفٌ يمنعه بندٌ حملته'],
   [L, 'p.cancelled_at is null and', '', 'boutique/بندٌ حُصِّل ثمّ'],
   [L, ' and l.quantity > l.returned_quantity', '', 'boutique/بندٌ رُدّ'],
+  // ── رفعُ الصور ──
+  [I, 'if (have + adding > MAX) throw', 'if (false) throw', 'upload/فوق الخمس'],
+  [I, '      await assertRoom(c, tx, row, paths.length)\n', '', 'upload/رفعان متزامنان'],
+  [I, 'paths = paths.filter((p) => !mine.has(p))', '', 'upload/الصورةُ مرّتين في طلبين'],
+  [I, '    await forgetFiles(c, saved)\n    throw e', '    throw e', 'upload/رفعان متزامنان'],
+  [I, 'if (blank(row.image)) row = await save', 'if (false) row = await save', 'upload/photo'],
+  [I, 'const [{ path, kind, name }] = found', 'const { path, kind, name } = found.at(-1)!', 'upload/صورٌ رُفعت'],
+  [I, 'for (const path of fresh) await Store.makeVariants(path)', '', 'upload/large'],
+  [I, '  await Store.makeVariants(copy)\n', '', 'duplicate/بصورته'],
+  [I, "Number(a === id) - Number(b === id)", '0', 'upload/لها صاحبان'],
+  [P, '    await Images.forgetFiles(c, paths)\n', '', 'store/صورُ ما سقط'],
+  [W, 'await claim(taken.path)', 'true', 'upload/رُفعت إلى صنفٍ آخر', 'الادّعاءُ يحرس من حذفٍ متزامن، وملفُّه يُزال قبل الردّ'],
+  [W, 'if (kind === null || !path.startsWith(prefix)) continue', 'if (kind === null) continue', 'upload/صورةُ الموقع'],
+  [W, 'and p.deleted_at is null and i.path = $2', 'and i.path = $2', 'upload/في معرض'],
+  [W, "if (!(await usable(bid, folder, path))) { gone.push(path); continue }", '', 'upload/ملفُّها حُذف'],
+  [W, 'converted.length < bytes.length', 'true', 'upload/art,upload/ready'],
+  [W, "small ? 'converted' : 'as_uploaded'", "'converted'", 'upload/ready,upload/pic'],
+  [W, 'if (out.length >= above * 0.9)', 'if (false)', 'upload/'],
+  [W, 'if (why !== null) return await wait(path!, why)', '', 'upload/الخادمُ مشغول'],
+  [W, "if (halt && /^s:[1-9]\\d*:/.test(halt.value)) return 'halted'", '', 'upload/الخادمُ مشغول'],
+  [W, 'const saved = salvage(raw!)', 'const saved: Row = {}', 'upload/قائمةٌ منتظرة'],
+  [W, "await miss(null, 'backlog_corrupt'", "void (null, 'backlog_corrupt'", 'upload/قائمةٌ منتظرة'],
+  [W, "copyFileSync(full, `${full}.corrupt-${md5(raw)}`)", '', 'upload/فهرسٌ تالف'],
+  [W, "if (info.type === 'jpeg') image = Gd.oriented(image, Gd.orientation(bytes))", '', 'upload/turned'],
+  [W, "if (await usable(bid, folder, path)) return { path, kind: 'exact' }", '', 'upload/رُفعت كما هي'],
+  [W, 'print.px = px\n          const twin', 'const twin', 'upload/photo'],
 ]

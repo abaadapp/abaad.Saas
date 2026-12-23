@@ -2,11 +2,17 @@
 import { createHmac } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { q, db, jarOf, fetchPage, L, N } from '../auto/lib.mjs'
+import { q, db, jarOf, fetchPage as fetchRaw, L, N } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { OUT, POC } from './lib.mjs'
 import { id, seed } from './seed.mjs'
-export { id, q, db, jarOf, fetchPage, L, N, state }
+export { id, q, db, jarOf, L, N, state }
+/** ردُّ JSON عاديّ لطلب XHR يعدّه auto/lib صفحةَ Inertia بلا خصائص فلا يقارن منه شيئًا: هنا يُقارَن كلُّه */
+export async function fetchPage(...args) {
+  const r = await fetchRaw(...args)
+  if (r.page && r.page.component === undefined) { r.json = r.page; r.page = null }
+  return r
+}
 
 // النسخةُ الأصليّة: وحدةُ auto/state.mjs نفسها على مخطّطٍ آخر
 const copy = resolve(OUT, 'original.mjs')

@@ -31,7 +31,26 @@ const report = (name, total, bad) => { for (const b of bad.slice(0, 8)) console.
   report('[c14] قارئ الجداول', n, bad)
 }
 {
-  const { SHOPS } = await load('support/constants.js'), { POLICIES_AVAILABLE } = await load('support/boutique_access.js')
+  const dir = resolve(OUT, 'gd'), G = await load('support/gd.js'), { createHash } = await import('node:crypto'), sha1 = (b) => createHash('sha1').update(b).digest('hex')
+  if (!process.argv.includes('--replay') || !existsSync(resolve(dir, 'expected.jsonl'))) php('gd_oracle.php', dir)
+  const hash = (im) => `${im.w}x${im.h} ${sha1(Buffer.from(im.px.buffer))}`, bad = []; let n = 0
+  for (const line of readFileSync(resolve(dir, 'expected.jsonl'), 'utf8').trimEnd().split('\n')) {
+    const { file, info, ...want } = JSON.parse(line), bytes = readFileSync(resolve(dir, file)); n++
+    let im = await G.read(bytes, { jpg: 'jpeg', png: 'png', webp: 'webp' }[file.split('.')[1]])
+    const got = { orientation: G.orientation(bytes), read: im !== null }
+    if (im) {
+      if (file.endsWith('.jpg')) im = G.oriented(im, got.orientation)
+      got.px = im.w * im.h > 4e6 ? null : await G.fingerprint(im)
+      im = await G.fitted(im, 1600); got.fitted = hash(im); got.webp = sha1(await G.webp(im, 80)); if (file.endsWith('.jpg')) got.jpeg = sha1(await G.jpeg(im, 88)); got.png = hash(await G.read(await G.png7(im), 'png'))
+      const small = await G.fitted(im, 640); got.small = hash(small); got.thumb = sha1(await G.webp(small, 75))
+    }
+    const off = Object.keys({ ...want, ...got }).filter((k) => want[k] !== got[k])
+    if (off.length) bad.push({ file, info, off, want: want[off[0]], got: got[off[0]] })
+  }
+  report('[c14] صور GD', n, bad)
+}
+{
+  const { SHOPS, POLICIES_AVAILABLE } = await load('support/constants.js')
   const want = JSON.parse(php('constants_oracle.php', ...Object.keys(POLICIES_AVAILABLE))), got = { SHOPS, POLICIES: POLICIES_AVAILABLE }
   report('[c14] الثوابتُ والسياسات', 1, JSON.stringify(want) === JSON.stringify(got) ? [] : [{ want, got }])
 }

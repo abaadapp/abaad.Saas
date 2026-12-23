@@ -392,7 +392,7 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
       const caps0 = (await q('select capabilities from plans where id = 1'))[0].capabilities
       const capsSql = (v) => v === null ? null : typeof v === 'string' ? v : JSON.stringify(v)
       const mkAddon = async (code, cap) => (await q(`insert into subscription_addons (code, name, capability, pricing, unit, created_at, updated_at) values ($1, $1, $2, 'paid', 'store', now(), now()) returning id`, [code, cap]))[0].id
-      const runAll = async (label, o = {}) => { for (const [n, path] of R) await pageBoth('PL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment', ...o }) }
+      const runAll = async (label, o = {}) => { await q("delete from cache where key like '%whatsapp-inbox-poll%'"); for (const [n, path] of R) await pageBoth('PL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment', ...o }) }
       let P2 = null
       const cleanup = async () => {
         await q('delete from business_addons where business_id = 1'); await q('delete from subscription_agreements where business_id = 1')
@@ -410,6 +410,8 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
         await runAll('addons_v1 + مشمولة في الباقة')
         await q('delete from subscription_addon_plans where subscription_addon_id = $1', [wa])
         await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'eligible', now(), now())", [wa, biz0.plan_id]); await runAll('addons_v1 + eligible فقط', { expect: 403 })
+        await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'included', now(), now())", [wa, P2]); await runAll('addons_v1 + مشمولة في باقةٍ أخرى فقط', { expect: 403 })
+        await q('delete from subscription_addon_plans where subscription_addon_id = $1 and plan_id = $2', [wa, P2])
         // إضافةٌ مشتراة سارية / ملغاة / منقضية / لم تبدأ
         const ins = (cap, sets) => q(`insert into business_addons (business_id, subscription_addon_id, quantity, source, unit_price, starts_at, ends_at, cancelled_at, created_at, updated_at) values (1, $1, 1, 'platform', 0, ${sets}, now(), now())`, [cap])
         await ins(wa, "current_date - 5, null, null"); await runAll('addons_v1 + إضافةٌ سارية')

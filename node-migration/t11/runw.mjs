@@ -42,6 +42,16 @@ if (want('E')) {
     await both('E-mgr', 'مدير يمنح محاسبًا (أقسامٌ يملكها المحاسب فوق المدير؟)', post(manager, P, lv({ [ids.acct]: 'view' })))
     await both('E-mgr', 'مدير يمنح نفسه', post(manager, P, lv({ [ids.manager]: 'view' })))
     await both('E-mgr', 'مدير يمنح المالك', post(manager, P, lv({ [ids.admin]: 'view' })))
+    // beyond: مدير بأقسامٍ محدودة يمنح موظّفًا يملك قسمًا لا يملكه المدير؛ وبلا قسم الموظّفين
+    const perms0 = Object.fromEntries((await q("select email, permissions from users where email in ('manager_a@poc.test','sales_a@poc.test')")).map((r) => [r.email, r.permissions]))
+    const setPerm = (key, list) => q('update users set permissions = $2 where email = $1', [`${key}@poc.test`, list === null ? null : JSON.stringify(list)])
+    try {
+      await setPerm('manager_a', ['employees', 'orders']); await setPerm('sales_a', ['orders', 'finance'])
+      await both('E-beyond', 'مدير يمنح موظّفًا يملك قسم finance فوق المدير ⇒ رفض', post(manager, P, lv({ [ids.sales]: 'view' })))
+      await setPerm('sales_a', ['orders']); await both('E-beyond', 'موظّفٌ بأقسامٍ ضمن أقسام المدير ⇒ يُمنح', post(manager, P, lv({ [ids.sales]: 'view' })))
+      await setPerm('manager_a', ['orders']); await both('E-beyond', 'مدير بلا قسم الموظّفين ⇒ 403', post(manager, P, lv({ [ids.sales]: 'reply' })))
+    } finally { for (const [em, v] of Object.entries(perms0)) await q('update users set permissions = $2 where email = $1', [em, v]) }
+    await level('manager_a', 'reply')
     await level('manager_a', 'view')
     await both('E-gate', 'مدير بمشاهدة فقط ⇒ 403', post(manager, P, lv({ [ids.sales]: 'view' })))
     await level('manager_a', null)
@@ -98,6 +108,7 @@ if (want('I')) {
     await setC("billing_exempt = true"); await both('I-mode', 'رقم معفى جاهز بلا اعتماد', p(admin, '/mode', { mode: 'business_own' }))
     await q("insert into whatsapp_sender_adoptions (business_id, whatsapp_connection_id, phone_number_id, via, state, created_at, updated_at) values (1, $1, 'T11A0001', 'link', 'adopted', now(), now())", [api])
     await both('I-mode', 'رقم معفى معتمَد ⇒ يُحوَّل', p(admin, '/mode', { mode: 'business_own' }))
+    await setC('access_token = null'); await both('I-mode', 'رقم معفى معتمَد لكنّ رمزه مفقود ⇒ لا يُحوَّل', p(admin, '/mode', { mode: 'business_own' })); await setC('access_token = $1', [c0.access_token])
     await q('delete from whatsapp_sender_adoptions')
     await setC("billing_exempt = false"); await both('I-mode', 'قفل الفوترة: غير مثبت', p(admin, '/mode', { mode: 'business_own' }))
     await q("insert into whatsapp_billings (business_id, waba_id, state, created_at, updated_at) values (1, 'T11WABAA', 'proven', now(), now())")

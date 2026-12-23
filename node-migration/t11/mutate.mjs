@@ -30,7 +30,7 @@ const MUTANTS = [
   M('h02', C, "mode !== 'subscribe') return Promise.resolve(empty(ctx, 403))", "false) return Promise.resolve(empty(ctx, 403))", ['H', 'O'], 'the hub.mode is not checked'),
   M('i01', IC, 'if (!P.may(user, K.INBOX_VIEW)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.view check inside enter() is dropped', 'equivalent: guard() (shared, t4_controller) already enforces it via the ability map admin.whatsappInbox.* => whatsapp.inbox.view before enter() reaches that line; the line is defence in depth'),
   M('i02', IC, 'if (o.reply && !P.may(user, K.INBOX_REPLY)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.reply is not enforced'),
-  M('i03', IC, 'allowed = (await featureMap(business)).whatsapp === true', 'allowed = true', ['A'], 'the plan gate (whatsapp feature) is not enforced'),
+  M('i03', IC, "allowed = await ENT.allows(business, 'whatsapp')", 'allowed = true', ['A'], 'the plan gate (whatsapp feature) is not enforced'),
   M('i04', IC, 'if (!(await I.available(e.business))) return', 'if (false) return', ['A'], 'the inbox opens for a shop whose WhatsApp is switched off'),
   M('i05', IN, "from whatsapp_chats where business_id = $1 and id = $2', [bid, id])", "from whatsapp_chats where $1::int > 0 and id = $2', [bid, id])", ['I', 'A'], "a chat of another shop opens (tenant isolation)"),
   M('i06', IN, "from whatsapp_chat_attachments where business_id = $1 and id = $2'", "from whatsapp_chat_attachments where $1::int > 0 and id = $2'", ['I'], 'an attachment of another shop is served'),

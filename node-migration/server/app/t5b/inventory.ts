@@ -9,6 +9,7 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import { db } from '../t4/env.js'
+import { stampLive } from '../settings/activity.js'
 import * as T5 from '../t5/stock.js'
 import { STAMP } from '../t3/sale.js'
 import { round3, float14 } from '../t3/money.js'
@@ -16,6 +17,8 @@ import { Bad, bookOf, ClosedPeriod, C, enter, fill, NotPorted, nowStamp, one, no
 
 const f = (v: any): number => { const n = Number.parseFloat(String(v ?? 0)); return Number.isNaN(n) ? 0 : n }
 const toInt = (v: any) => Math.trunc(Number(String(v).trim()))
+/** (int) "abc" في PHP: البادئة الرقميّة أو 0 — مفتاح عدّ غير رقميّ لا يجد صنفًا (Laravel يردّ 302 لا 500) */
+const phpKey = (k: string) => { const m = /^\s*[+-]?\d+/.exec(k); return m ? Number(m[0]) : 0 }
 
 /** Waste::normalizeDelta — «تلف» و«فقد» ينقصان دائمًا */
 const WASTE = ['تلف', 'فقد']
@@ -85,6 +88,7 @@ export async function adjustmentStore(ctx: HttpContext) {
     if (refused) return await e.fail(one('quantity_delta', refused))
 
     await e.log('created', 'عدّل مخزون ' + product.name + ' بمقدار ' + delta + ' — ' + body.reason, Number(product.id))
+    await stampLive(db, bid) // LiveStamp::flush: كتابة المخزون وسجلّ النشاط تحرّكان ختم المتجر
     await e.toast(M.adj_saved, 'success')
     return e.back()
   } catch (err) {
@@ -119,11 +123,11 @@ export async function stocktakeApply(ctx: HttpContext) {
 
     // قبل أيّ كتابة: قطع البوتيك لا تُنقل (consigned)
     const entries = Object.entries(counts as Record<string, any>).filter(([, v]) => v !== null && v !== '')
-    const ids = entries.map(([k]) => toInt(k)).filter((x) => Number.isFinite(x))
+    const ids = entries.map(([k]) => phpKey(k))
     if (ids.length && (await db.query('select 1 from products where business_id = $1 and id = any($2) and deleted_at is null and boutique_id is not null limit 1', [bid, ids])).rowCount) throw new NotPorted('boutique product (StockLosses::consigned)')
 
     const done = await tx(e.locale, async (c) => {
-      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))
+      await T5.lockShelves(c, bid, entries.map(([k]) => phpKey(k)))
       await c.query('select id from businesses where id = $1 for update', [bid])
       const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number
       let serial = last ? (Number.parseInt(String(last).slice(3), 10) || 0) + 1 : 1
@@ -132,7 +136,7 @@ export async function stocktakeApply(ctx: HttpContext) {
       let adjusted = 0; let shortage = 0; let surplus = 0
       const rows: any[] = []
       for (const [k, raw] of entries) {
-        const product = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null', [bid, toInt(k)])).rows[0]
+        const product = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null', [bid, phpKey(k)])).rows[0]
         if (!product) continue
         const counted = toInt(raw)
         const book = Number(books[Number(product.id)]?.[Number(branch.id)] ?? 0)
@@ -165,6 +169,7 @@ export async function stocktakeApply(ctx: HttpContext) {
     if (done instanceof Refused) throw done
 
     await e.log('updated', (loss ? 'كمية معدومة: خصم ' : 'جرد فعلي: سوّى ') + done + ' صنفًا — فرع: ' + branch.name)
+    await stampLive(db, bid) // LiveStamp::flush: كتابة المخزون وسجلّ النشاط تحرّكان ختم المتجر
     await e.toast(fill(loss ? M.loss_toast : M.count_toast, { n: done as number }), 'success')
     return e.to('/admin/inventory/stocktake')
   } catch (err) {
@@ -212,6 +217,7 @@ export async function movementStore(ctx: HttpContext) {
     if ('over' in outcome) return await e.fail(one('quantity', outcome.over as string))
     // Activity::log بعد المعاملة؛ الكمّيّة الجديدة في الوصف لا تظهر
     await e.log('updated', 'حركة مخزون (' + body.type + ') على: ' + outcome.product.name + ' — فرع: ' + branch.name, Number(outcome.product.id))
+    await stampLive(db, bid) // LiveStamp::flush: كتابة المخزون وسجلّ النشاط تحرّكان ختم المتجر
     await e.toast(M.move_saved, 'success')
     return e.to('/admin/inventory')
   } catch (err) {

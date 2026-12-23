@@ -22,3 +22,6 @@
 
 # فتحة هذا المجلّد (قاعدة ومنفذان) — يكتبها setup.sh
 /.slot
+
+# نسخة بناءٍ من manifest/routes.json (scripts/prepare-manifest.mjs)
+/server/manifest/

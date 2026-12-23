@@ -35,6 +35,7 @@ server.use([
  * requests with a registered route.
  */
 router.use([
+  () => import('#middleware/evidence_middleware'),
   () => import('@adonisjs/core/bodyparser_middleware'),
 ])
 

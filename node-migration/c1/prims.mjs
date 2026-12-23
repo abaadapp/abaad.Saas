@@ -20,7 +20,9 @@ const only = process.argv.slice(2).filter((x) => !x.startsWith('--'))
 const tag = process.env.META_WHATSAPP_COUNTRY_CODE ? 'prims-country' : 'prims'
 const dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
 const list = (a) => P.PhpArray.list(a)
+const wide = (n) => (Math.abs(n) > 2 ** 53 ? 'فوق 2^53' : n) // مواضعُ لا يميّزها number، ولا يبلغها تاريخٌ حقيقيّ
 const TS = {
+  dates2: (s) => list([wide(T.strtotime(s, NOW)), wide(T.carbonParse(s, NOW)?.sse ?? null), T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s)]), cff2: (f, s) => TS.cff(f, s),
   strtotime: (s) => T.strtotime(s, NOW), carbon: (s) => T.carbonParse(s, NOW)?.sse ?? null, date: (s) => T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s),
   cff: (f, s) => { const d = T.createFromFormat('!' + f, s, NOW, 'UTC'); return d ? list([d.sse, T.formatTime(d, f, 'UTC')]) : false },
   csv: (s) => list(P.strGetcsv(s)), snake: P.snake, studly: P.studly, ucfirst: P.ucfirst, upper: P.upper, lower: P.lower, is: P.strIs, trim: P.trim, mblen: P.mbStrlen, strlen: P.strlen,
@@ -59,6 +61,8 @@ lines.forEach((l, k) => {
   if (JSON.stringify(p) !== JSON.stringify(r)) { if (process.env.C1_BY) (globalThis.by ??= {})[a[0]] = (globalThis.by[a[0]] ?? "") || `${l.slice(0, 120)} php=${out[k].slice(0, 60)} ts=${JSON.stringify(r).slice(0, 160)}`; if (first) { console.log(`KILLED ${f} ${l.slice(0, 200)}`); process.exit(1) } stat[f].bad++; bad++; if (stat[f].bad <= Number(process.env.C1_SHOW ?? 12)) console.log(`DIFF ${f} ${JSON.stringify(a)}\n   php=${JSON.stringify(p)}\n   ts =${JSON.stringify(r)}`) }
 })
 if (globalThis.by) console.log(Object.values(globalThis.by).join("\n"))
+for (const c of 'eIOPpTZcrBoWXx') try { T.formatTime({ sse: 0, us: 0 }, c, 'UTC'); REFUSED.push(`date:${c}`) } catch (e) { if (!/غير منقول/.test(e.message)) REFUSED.push(`date:${c}`) }
+for (const [v, ok] of [['@9223372036854775807', true], ['@9223372036854775808', false], ['@-9223372036854775808 -9999 sec', false]]) if ((T.strtotime(v, NOW) !== false) !== ok) REFUSED.push(v)
 if (REFUSED.length) { console.log(`تعابير غير منقولة قُبلت بلا خطأ: ${REFUSED.join('  ')}`); bad++; if (first) process.exit(1) }
 console.log(Object.entries(stat).map(([k, v]) => `${k}=${v.n}${v.bad ? `(${v.bad} فرق)` : ''}`).join(' '))
 console.log(`prims: ${lines.length} متّجهًا، ${bad} فرق`)

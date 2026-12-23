@@ -389,7 +389,8 @@ const RELTEXT: Record<string, [number, number]> = {
 }
 const UNITS: Record<string, [string, number]> = {}
 const unit = (names: string, u: string, k: number) => {
-  for (const n of names.split(' ')) UNITS[Buffer.from(n, 'utf8').toString('latin1')] = [u, k]
+  for (const n of names.split(' '))
+    UNITS[Buffer.from(n, 'utf8').toString('latin1').toLowerCase()] = [u, k]
 }
 unit('ms msec msecs millisecond milliseconds', 'us', 1000)
 unit('µs usec usecs µsec µsecs microsecond microseconds', 'us', 1)
@@ -1249,7 +1250,7 @@ export const systemNow = (): Now => {
   const ms = Date.now()
   return { sse: Math.floor(ms / 1000), us: (ms % 1000) * 1000 }
 }
-const FITS = 9.2e18
+const FITS = 2 ** 63
 
 /** strtotime($s) — false أو الثواني */
 export function strtotime(s: string, now: Now = systemNow(), tz = APP_TZ): number | false {
@@ -1291,6 +1292,9 @@ function modify(base: Now, s: string, tz: string): Now | null {
   }
   if (m.us !== UNSET) t.us = m.us
   t.haveZone = 0
+  // ‎«@ثوانٍ»‎ تنقل اللحظة إلى UTC أوّلًا؛ والمحلّل يكتبها 1970-01-01 بإزاحة صفر
+  const epoch = m.y === 1970 && m.m === 1 && m.d === 1 && !m.h && !m.i && !m.s
+  if (epoch && m.haveZone && m.zone === 1 && m.z === 0 && m.dst === 0) t.tz = 'UTC'
   updateTs(t, tz)
   return { sse: t.sse, us: t.us }
 }
@@ -1315,7 +1319,13 @@ export function carbonParse(input: string, now: Now = systemNow(), tz = APP_TZ):
     sse += delta
     us -= delta * 1e6
     // العدد float هنا؛ فما طال عن 14 خانة يُكتب «1.7E+14» ولا يقبله createFromFormat('U u') فيمضي إلى مسار الاستثناء أدناه
-    if (Math.abs(sse) < 1e14) return { sse, us }
+    if (Math.abs(sse) < 1e14) {
+      if (sse >= -62167219200 && sse <= 253402300799) return { sse, us }
+      // المُنشئ يعيد قراءة اللحظة نصًّا، وسنةٌ خارج أربع خانات تُقرأ غير ما كُتبت
+      const text = formatTime({ sse, us }, 'Y-m-d\\TH:i:s.u', 'UTC')
+      const again = dateTime(`${text}+00:00`, now, tz)
+      if (again) return again
+    }
   } else {
     const direct = dateTime(input, now, tz)
     if (direct) return direct

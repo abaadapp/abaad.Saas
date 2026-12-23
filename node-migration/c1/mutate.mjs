@@ -57,6 +57,11 @@ const exec = (args, env) => new Promise((ok) => {
   const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL') } catch { /* انتهى */ } ok('timeout') }, 60000)
   p.on('exit', (c) => { clearTimeout(t); ok(c) })
 })
+// المحرّك السليم ينجح في كلّ فحصٍ قبل الطفرات وبعدها، وإلّا كان «القتل» من البيئة لا من الطفرة
+const baseline = async (when) => {
+  for (const s of new Set(list.flatMap((m) => m.suites))) if ((await exec(RUN[s], { C1_DIR: 'validation', ...(s === 'country' ? { META_WHATSAPP_COUNTRY_CODE: '971' } : {}) })) !== 0) { console.log(`الفحص ${s} يفشل بلا طفرة (${when}) — النتيجة باطلة`); process.exit(2) }
+}
+await baseline('قبل')
 const survived = [], equivalent = []
 let next = 0, killed = 0
 const t0 = Date.now(), jobs = Number(process.env.C1_JOBS ?? 4)
@@ -75,6 +80,7 @@ await Promise.all(Array.from({ length: jobs }, async (_, w) => {
   }
   rmSync(dir, { recursive: true })
 }))
+await baseline('بعد')
 console.log(`mutants: ${list.length} — killed ${killed}, equivalent ${equivalent.length}, survived ${survived.length} (${((Date.now() - t0) / 1000).toFixed(0)}s)`)
 // حصيلةٌ لكلّ ملفّ، يُحدَّث منها ما شُغّل
 const names = (l) => new Set(l.map((m) => m.id)), [alive, same] = [names(survived), names(equivalent)]

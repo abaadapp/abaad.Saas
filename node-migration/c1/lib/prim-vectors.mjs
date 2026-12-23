@@ -37,6 +37,28 @@ function* dates(r) {
     yield s
   }
 }
+// مقاطعُ لكلّ فعلٍ في الماسح: فراغاتٌ بأنواعها، كسور، أيّام عمل، مناطق بتوقيتٍ صيفيّ عند انتقالاتها، وفيضُ الأعداد
+const FRAG = {
+  date: ['2026-12-21', '2026-12-26', '2026-12-27', '2024-02-29', '2026-03-08', '2026-11-01', '2026-03-29', '2026-10-25', '1919-12-31', '1920-01-01', '1900-02-28', '2000-02-29', '1.2.2026', '31.12.99', '01.02.70', '01.02.69', '5/6', '5/6/7', '2026/5/6', '20261223', '2026357', '2026.357', '2026-357', '2026W51', '2026-W51', '2026W515', '2026-W53-7', '2027W010', 'Dec 5th, 2026', 'Dec 5', '5 Dec', '5dec26', 'dec-05-2026', '05-dec-2026', '2026-dec-05', 'dec 2026', '2026 dec', 'IX 5 2026', '1st jan 70', '2nd feb', '3rd mar 69', '26-12-23', '1/1/32768', '32767-01-01', '-0044-03-15', '+2026-12-23', '10/Oct/2000:13:55:36 -0700', '10/Oct/2000:13:55:36', '2008:08:07 18:11:31', '2008-07-01T22:35:17.02', '20080701T22:38:07', '20080701t223807', '2008-07-01T9:3:37', 'May 18th 5:05pm UTC', '2026-12', '12', '1970', '2460', '1530'],
+  time: ['00:00', '02:30', '01:30', '01:59:59', '03:00', '24:00', '24:00:01', '23:59:60', '4.30', 't4:30', 'T0430', 't043015', '4:08:39.12313', '04.08.37.81412', '19:19:19.532453', '4 am', '4a.m.', '12 p.m.', '12:30 a.m', '4:30:15 pm', '4:30:15.5am', '4:08:37:81412', '0:00.1', 'noon', 'midnight', 'back of 7pm', 'front of 5am', 'back of 19', 'front of 0', '1:2', '11:59:59.9999999', 'T4.5'],
+  rel: ['+1 weekday', '-1 weekday', '+5 weekdays', '-5 weekdays', '+6 weekdays', '-7 weekdays', '10 weekdays ago', '+0 weekdays', '+11 weekdays', '-12 weekdays', 'monday', 'last sat', 'next sunday', 'this fri', '+2 monday', '-2 tuesday', '3 sundays ago', 'first monday of', 'last fri of next month', 'second sat of dec 2026', 'first day of', 'last day of feb 2024', 'monday this week', 'sunday next week', 'sat last week', 'first day', 'eighth month', '-1.5 days', '+1 day ago', '--1 day', '+-+2 hours', '99999999999 days', '9223372036854775807 sec', '9223372036854775808 sec', '-9223372036854775808 sec', '-9223372036854775809 sec', '+1 usec', '+1500 ms', '-1 µs', '2 microseconds', '6 mos', '1 fortnight', 'sennight', '+1', '+', '- day', 'next', '3\u00a0days', '3\u202fdays', '3\u2003days', '+ 3\u00a0 days', '3-days', '3/days', 'next\tweek', 'tomorrow noon', 'yesterday 04:00', 'now', 'today'],
+  zone: ['Europe/Berlin', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'America/St_Johns', 'Asia/Muscat', 'Asia/Kolkata', 'Africa/Casablanca', 'Pacific/Apia', 'CET', 'CEST', 'EST', 'EDT', 'BST', '(CET)', '((EST))', '(EST', 'EST)', '+01', '-1', '+0100', '-01:30', '+1:3', '+010203', '+01:02:03', '+99', '+100', '-24:00', '+1401', '+12345', '+1234567', 'UTC+3', 'GMT-0530', 'utc', 'z', 'Zz', 'M', 'gmt', 'Etc/GMT+5', 'america/new_york', 'NoSuch/Zone', 'europe', 'cdt', 'nzst', 'TZ', '_'],
+  stamp: ['@0', '@-1', '@1.5', '@-1.5', '@1.123456', '@1.0000019', '@-0.5', '@9223372036854775808', '@9999999999999', '@99999999999', '@253402300799', '@253402300800', '@-62167219200', '@-62167219201', '@-99999999999', '@1766476800000', '1766476800000', '1766476800', '253402300800.5', '-99999999999', '99999999999999', '100000000000000', '1e12', '@1700000000 +1 day', '@1700000000 EST', '@1e3', '@', '@ 5', '@5 5'],
+}
+function* fragments(r) {
+  for (const list of Object.values(FRAG)) yield * list
+  const { date, time, rel, zone } = FRAG
+  for (const d of date) for (const z of rel) yield `${d} ${z}`
+  for (const t of time) for (const z of zone) yield `2026-03-29 ${t} ${z}`
+  for (const z of zone) for (const w of ['2026-03-08 02:30', '2026-11-01 01:30', '2026-10-25 02:30', '2026-03-29 02:30', '2026-07-01', '2026-10-04 02:15', '2026-04-05 01:45', '@1774746000']) for (const x of ['', ' +1 hour', ' -1 hour', ' +1 day', ' -1 day', ' +90 min']) yield `${w} ${z}${x}`
+  for (let k = 1; k < 32; k++) for (const w of [1, 2, 4, 5, 6, 9, 10, 11]) for (const s of ['+', '-']) yield `2026-08-${String(k).padStart(2, '0')} ${s}${w} weekdays`
+  for (let i = 0; i < N(6000); i++) yield Array.from({ length: int(r, 2, 4) }, () => pick(r, pick(r, [date, time, rel, zone]))).join(pick(r, [' ', ' ', '', ', ', '\t', '\u00a0', '.', '-', 'T']))
+}
+const CFF = ['Y-m-d', 'd/m/Y H:i', 'H:i:s', 'H:i:s.u', 'H:i:s.v', 'g:i a', 'h:i A', 'D, d M Y', 'l jS F Y', 'y-n-j', 'z Y', 'Y z', 'U.u', 'U', 'Y-m-d\\TH:i:s', 'Y-m-d|', 'Y-m-d+', '!d', 'd ?', 'd *', 'd#m#Y', 'Y-m-d;H', 'S', 'G', 'i', 's', 'M', 'Ymd', 'YmdHis', 'H\\h', ' Y', 'Y  m']
+function* formats(r) {
+  const V = ['2026-12-23', '23/12/2026 14:05', '14:05:09', '14:05:09.123456', '14:05:09.12', '14:05:09.123', '2:05 pm', '12:05 am', '12:05 PM', '13:05 pm', '0:05 am', 'Wed, 23 Dec 2026', 'Wednesday 23rd December 2026', 'Mon, 23 Dec 2026', '26-1-2', '70-1-2', '69-1-2', '356 2026', '2026 356', '2026 366', '1700000000.5', '1700000000', '-5', 'Europe/Berlin', '2026-12-23 EST', '2026-12-23 +04:00', '2026-12-23 14:05 +0400', '2026-12-23T14:05:09+04:00', '2026-12-23 trailing', '23', '23 x', '23 abc', '23.12.2026', '2026-12-23;5', '+12026-12-23', 'th', '5', '60', '61', '24', '20261223', '20261223140509', '14h', ' 2026', '2026 12', '2026-02-30', '2026-13-01', '2026-00-00', '', 'x', '99999-01-01', '2026-12-23T14:05:09Z', '2026-1-2', '026-1-2']
+  for (const f of CFF) for (const v of V) yield [f, v]
+}
 const D = (f) => function* (r) { for (const s of dates(r)) yield f ? f(s, r) : [s] }
 const decStr = (r) => pick(r, ['', '-', '+']) + pick(r, [String(int(r, 0, 2000)), `${int(r, 0, 99)}.${int(r, 0, 9999)}`, `.${int(r, 0, 99)}`, `${int(r, 0, 99)}.`, `${int(r, 0, 9)}e${int(r, -5, 25)}`, `0${int(r, 0, 99)}`, '9007199254740993', '9223372036854775807', '9223372036854775808', `${int(r, 1, 9)}${'0'.repeat(int(r, 0, 20))}`])
 const flt = (r) => new PhpFloat(pick(r, [0, -0, 1, 100, 1e14, 1e15, 1e16, 1e22, -5, 123456789012345680, 2 ** 53]))
@@ -49,6 +71,7 @@ const each = (list) => function* () { for (const s of list) yield [s] }
 export const GEN = {
   now: () => [],
   strtotime: D(), carbon: D(), date: D(),
+  dates2: (r) => [...fragments(r)].map((s) => [s]), cff2: formats,
   cff: D((s, r) => [pick(r, ['Y-m-d', 'Y-m-d', 'H:i', 'Y-m-d H:i:s', 'd/m/Y', 'Y-m', 'Y-m-d\\TH:i', 'G:i A', 'j M Y', 'U']), s]),
   * csv(r) { for (const s of STR) yield [s]; for (let i = 0; i < N(12000); i++) yield [chars(r, ['a', 'b', '"', '"', ',', ',', '\\', ' ', '\t', '\n', '\r', 'ب', '=', '1'], int(r, 0, 12))] },
   * snake(r) { for (const s of UTF()) yield [s]; for (let i = 0; i < N(2000); i++) yield [chars(r, ['a', 'b', 'C', 'D', '_', '-', ' ', '.', '0', '1', 'ع', 'É', 'é', '\t', '*'], int(r, 0, 10))] },

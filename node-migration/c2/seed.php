@@ -97,6 +97,8 @@ foreach ([
         foreach ([[$main, intdiv($qty, 2)], [$second, intdiv($qty, 4)], [$third, $qty - intdiv($qty, 2) - intdiv($qty, 4)]] as [$b, $q]) { BranchStock::create(['business_id' => 1, 'branch_id' => $b->id, 'product_id' => $P[$sku]->id, 'quantity' => $q]); }
     }
 }
+// وصفة: كلّ مزهريّة تستهلك ثلاث سيقان وباقةٌ تستهلك شمعة — «الهالك مقابل الاستهلاك» يقرؤها
+foreach ([['NOCOST', 'STEM', 3], ['TIE1', 'CANDLE', 1]] as [$own, $comp, $q]) { DB::table('recipe_items')->insert(['business_id' => 1, 'product_id' => $P[$own]->id, 'component_product_id' => $P[$comp]->id, 'quantity' => $q, 'created_at' => now(), 'updated_at' => now()]); }
 $PB = [];
 foreach ([['B1', 'ورد متجر ب', '10.000', '4.000', 900], ['B2', 'شمعة ب', '2.250', '1.125', 900]] as [$sku, $name, $price, $cost, $qty]) {
     $PB[$sku] = Product::create(['business_id' => 2, 'sku' => 'C2-'.$sku, 'name' => $name, 'price' => $price, 'cost' => $cost, 'quantity' => $qty, 'alert_qty' => 3, 'category_id' => $catB->id, 'active' => true, 'published' => true, 'pos_enabled' => true]);
@@ -262,7 +264,7 @@ foreach (['2025-01-31', '2025-02-28', '2025-06-20', '2025-08-01', '2025-12-31', 
 
 // ───── مخزون: تلف وفقد وتصحيح وجرد، ونقلٌ بين الفروع بكلّ حالاته، وطلب تزويد ─────
 foreach (['2025-01-15', '2025-03-31', '2025-10-31', '2026-01-01', '2026-08-08', $now0->copy()->startOfMonth()->toDateString(), $now0->copy()->subDays(3)->toDateString(), $now0->toDateString()] as $k => $day) {
-    foreach ([['ROSE', -(2 + $k), 'تلف'], ['CANDLE', -1 - $k % 3, 'فقد'], ['STEM', 4, 'تصحيح'], ['EXEMPT', -5, 'إهداء'], ['TIE1', -2, 'تلف'], ['TIE2', -2, 'تلف']] as [$sku, $q, $why]) {
+    foreach ([['ROSE', -(2 + $k), 'تلف'], ['CANDLE', -1 - $k % 3, 'فقد'], ['STEM', $k % 2 ? 4 : -(6 + $k), $k % 2 ? 'تصحيح' : 'تلف'], ['EXEMPT', -5, 'إهداء'], ['TIE1', -2, 'تلف'], ['TIE2', -2, 'تلف']] as [$sku, $q, $why]) {
         $at(Carbon::parse($day.' 16:00:00')->min($now0)); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $branches[$k % 3]->id, 'product_id' => $P[$sku]->id, 'quantity_delta' => $q, 'reason' => $why, 'adjusted_at' => $day], false);
     }
     $b = $branches[$k % 2]; $book = fn (string $s) => (int) BranchStock::where('branch_id', $b->id)->where('product_id', $P[$s]->id)->value('quantity');

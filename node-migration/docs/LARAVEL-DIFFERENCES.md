@@ -179,4 +179,14 @@
 - **C2-5 — قسمُ متجرٍ آخر في `products`/`inventory`/`waste`** (`category_id` من متجرٍ آخر) يعطي تقريرًا فارغًا لا 404. لا بياناتَ تتسرّب (الاستعلامُ مقيَّدٌ بالمتجر).
 - **C2-6 — ترتيبُ الفحص يختلف بين الشاشة والملفّ في سجلّ النقل:** الشاشةُ تسأل «يشاهد جميع التحويلات» قبل صلاحيّة قسم المخزون، والملفُّ بعدها. الحالةُ واحدة (403) والرسالةُ تختلف.
 - **C2-7 — اسمُ ملفّ التقرير الأسبوعيّ** يأخذ `range` من الرابط كما كُتب بلا تحقّق (تُزال منه الرموز)، ويكون `all` متى غاب، ولا يحمل الأسبوعَ المصدَّر.
-- **C2-8 — ميزانُ المراجعة يجمع القيودَ غير المرحَّلة.** `Ledger::trialBalance` يجمع سطورَ الدفتر بلا شرط `posted = true`، بينما التقاريرُ كلُّها تشترطه. قيدٌ غير مرحَّلٍ بطرفٍ واحد (جُرِّب في البذور) يجعل الميزانَ «غير متوازن» والتقاريرُ لا تراه. لا يظهر اليوم لأنّ خدمات Laravel ترحّل كلَّ ما تكتبه.
+- **C2-8 — ميزانُ المراجعة يجمع القيودَ غير المرحَّلة.** `app/Support/Ledger.php:923` (`trialBalance`، الاستعلام في 925–938): يربط `journal_lines` بالحسابات بلا شرط `journal_entries.posted = true`؛ وبلا `$through` لا يربط `journal_entries` أصلًا. والتقاريرُ وقراءاتُ الدفتر الأخرى تشترطه. يقرؤه: `OverviewController:440`، و`ChartController:54` و`:73`، و`Archive/Sheets.php:536`، وأمرا `PostMissingSales` و`PostMissingGoodsReceipts`. والعمودُ افتراضيُّه `false` (`2026_08_14_100000_accounting_core.php:63`).
+  أقلُّ إعادة إنتاج (على قاعدةٍ معزولة، وتُلغى المعاملة):
+  ```php
+  DB::beginTransaction();
+  $before = Ledger::trialBalance(1)['balanced'];                                   // true
+  $e = JournalEntry::create(['business_id' => 1, 'number' => 'X-1', 'entry_date' => now(), 'description' => 'مسودّة', 'source' => 'يدوي', 'posted' => false]);
+  JournalLine::create(['journal_entry_id' => $e->id, 'account_id' => Ledger::account(1, 'cash')->id, 'debit' => 9.9, 'credit' => 0]);
+  $after = Ledger::trialBalance(1)['balanced'];                                    // false — وما من تقريرٍ يرى القيد
+  DB::rollBack();
+  ```
+  لا يظهر ما دامت خدماتُ Laravel ترحّل كلَّ ما تكتبه؛ يظهر مع أوّل قيدٍ يُترك مسودّة. مطابَقٌ كما هو، والقرارُ للمالك.

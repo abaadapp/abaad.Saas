@@ -61,6 +61,8 @@ export function smallVectors() {
     const y = 2024 + Math.floor(rng() * 4), now = new Date(Date.UTC(y, Math.floor(rng() * 12), 1 + Math.floor(rng() * 31)))
     out.push({ op: 'season', now: iso(now) + pickOf([' 00:00:00', ' 23:59:59']), season: { active: rng() > 0.05, starts_at: iso(a), ends_at: iso(b), repeats: rng() > 0.2, calendar: pickOf(['gregorian', 'hijri']), cycle_overrides: rng() > 0.85 ? { [String(y)]: { starts_at: iso(now), ends_at: iso(b > now ? b : now) } } : null } })
   }
+  const bits = ['+', '00', '968', '+968', '971', '290', '676', '9', '92', '12345678', '1234567', '٩٢', '۹۹', ' ', '-', '(', ')', '.', '\u00A0', '\u200F', '\u2028', '\u3000', 'x', '\t', '0', '5012345']
+  for (let i = 0; i < 1500; i++) out.push({ op: 'phone', raw: i % 50 ? Array.from({ length: 1 + Math.floor(rng() * 6) }, () => pickOf(bits)).join('') : pickOf([null, '', '  ', '92110001', '+96892110001', '0096892110001', '+971501234567']) })
   for (let i = 0; i < 1500; i++) out.push({ op: 'number', x: pickOf([1, 10, 1000, 1e6]) * (rng() - 0.3) * (i % 7 ? 1 : 0.5), n: i % 4 })
   for (let i = 0; i < 1500; i++) { const r = () => Math.round(rng() * 1e6) / pickOf([1000, 1000, 7, 3000]) * (rng() > 0.8 ? -1 : 1); out.push({ op: 'derive', args: [i % 50 ? r() : 0, r() / 20, r() / 2, r() / 3, i % 3 ? 0 : pickOf([0.0005, 0.0004, -0.0005, r() / 9])] }) }
   for (const [bid, email] of SHOPS) for (let i = 0; i < 300; i++) out.push({ op: 'money', bid, email, display: pickOf([null, 'USD', 'OMR', 'XXX']), locale: i % 2 ? 'en' : 'ar', x: Math.round((rng() - 0.3) * 1e7) / 1000 })
@@ -110,7 +112,7 @@ export async function listVectors(only, scale = 1) {
       suppliers: { sort: ['name', 'orders_count', 'x'] },
       transactions: { kind: [...await vals('transactions', 'kind'), 'nope'], sort: ['reference', 'date', 'description', 'amount', 'x'], dated: true },
       products: { category: [...await vals('categories', 'name'), 'nope'], status: ['active', 'inactive', 'x'], stock: stocks, boutique: boutiques, sort: ['name', 'price', 'cost', 'qty', 'active', 'x'] },
-      customers: { missing: ['language', 'x'], sort: ['name', 'orders', 'total_spent', 'points', 'last_order', 'x'] },
+      customers: { missing: ['language', 'phone', 'x'], sort: ['name', 'orders', 'total_spent', 'points', 'last_order', 'x'] },
       orders: { status: [...await vals('orders', 'status'), 'nope'], payment: [...await vals('orders', 'payment_method'), '0'], channel: ['pos', 'website', 'unknown', 'x'], when: ['today', 'tomorrow', 'upcoming', 'overdue', 'x'], sort: ['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled', 'x'], dated: true },
       expenses: { type: [...await vals('expenses', 'type'), 'nope'], status: [...await vals('expenses', 'status'), 'nope'], sort: ['reference', 'due_date', 'type', 'amount', 'status', 'x'], dated: true },
     }
@@ -143,6 +145,19 @@ export async function dashboardVectors(scale = 1) {
     for (const now of NOWS.slice(1)) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range }, { now, branch: pickOf([null, null, ...br]) })
     for (const p of periods(scale)) push(p, { money: false, branch: pickOf([null, ...br]) })
     if (bid === 1) { for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test']) for (const range of ['month', 'year']) push({ range }, { email: who }); push({}, { money: 'owner' }) }
+  }
+  return out
+}
+/** صفحةُ اللوحة كاملةً */
+export async function dashboardPageVectors(scale = 1) {
+  const out = []
+  for (const [bid, email] of [...SHOPS, [8, 'c2-one@poc.test']]) {
+    const br = (await col('select id from branches where business_id = $1 order by id', [bid])).map(Number)
+    const push = (query, x = {}) => out.push({ op: 'dashboard_page', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
+    for (const p of periods(scale)) push(p, { branch: pickOf([null, null, ...br]), display: pickOf([null, 'USD']), dismissed: rng() > 0.7 })
+    for (const now of [...NOWS.slice(1), ...await col("select distinct (ordered_at::date + time '15:00')::text from orders where business_id = $1 order by 1 desc limit 6", [bid])]) push({}, { now })
+    for (const branch of br) push({ range: 'all' }, { branch }); push({ range: 'all' }, { money: false })
+    if (bid === 1) for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test', 'inventory_a@poc.test', 'manual_a@poc.test', 'bound_a@poc.test']) for (const range of ['month', 'all']) push({ range }, { email: who })
   }
   return out
 }

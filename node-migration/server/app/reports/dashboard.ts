@@ -12,7 +12,7 @@ import { Period, type Query } from './period.js'
 import { capabilities } from './reports.js'
 import { paymentLinksReady } from './sale_lists.js'
 import { paymentDistribution, salesTrend } from './sales.js'
-import { list, raw, sql, when, type Frag } from './sql.js'
+import { type Frag, list, pluck, raw, sql, when } from './sql.js'
 
 const { DASHBOARD, STR, CLASS } = C
 const EPOCH = at(1970, 1, 1)
@@ -46,8 +46,8 @@ const invoiceLines = (c: Ctx, { from, to }: Range, branch: number | null): Frag 
     () => sql` and je.branch_id = ${branch}`
   )}`
 const NET_CREDIT = raw('sum(journal_lines.credit - journal_lines.debit)')
-const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
-  r3(fl((await one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`)).v))
+export const invoiceSales = async (c: Ctx, range: Range, branch: number | null) =>
+  r3(fl(await pluck(one(c, sql`select ${NET_CREDIT} as v${invoiceLines(c, range, branch)}`), 'v')))
 
 const soldOrders = (c: Ctx, branch: number | null): Frag => sql`
   from orders
@@ -66,13 +66,11 @@ async function salesYear(c: Ctx, branch: number | null) {
   const sold = new Map(rows.map((r) => [r.bucket, r]))
   const range = { from: start, to: addMonths(thisMonth, 1) }
   const invoiced = new Map(
-    (
-      await q(
-        c,
-        sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
+    await q(
+      c,
+      sql`select ${bucketSql('je.entry_date', 'month')} as bucket, ${NET_CREDIT} as v${invoiceLines(c, range, branch)}
     group by bucket`
-      )
-    ).map((r) => [r.bucket, r3(fl(r.v))])
+    ).then((found) => found.map((r) => [r.bucket, r3(fl(r.v))]))
   )
   const months = Array.from({ length: 12 }, (_, i) => addMonths(start, i))
   const upTo = <A>(value: (key: string) => A) =>
@@ -151,7 +149,7 @@ async function receipts(c: Ctx, from: T, to: T, branch: number | null) {
   const total = r3(fl(row.total))
   const attributed =
     branch === null
-      ? fl((await one(c, sql`select sum(${share(raw('is not null'))}) as v${lines}`)).v)
+      ? fl(await pluck(one(c, sql`select sum(${share(raw('is not null'))}) as v${lines}`), 'v'))
       : total
   return {
     total,
@@ -199,12 +197,13 @@ async function customerCredit(c: Ctx): Promise<number> {
 const unattributedOwed = async (c: Ctx) =>
   r3(
     fl(
-      (
-        await one(
+      await pluck(
+        one(
           c,
           sql`select sum(${OWED}) as v${issued(c, sql` and branch_id is null and ${OWED} > 0.0005`)}`
-        )
-      ).v
+        ),
+        'v'
+      )
     )
   )
 /** روابطُ الدفع واستردادُ Paymob لم تُنقل قراءتُها: متجرٌ عنده منها شيء يبقى عند Laravel */
@@ -284,12 +283,13 @@ const joined = (parts: (string | null)[], otherwise = '') =>
 async function customersCard(c: Ctx, p: Period, sayNew: boolean): Promise<Card> {
   const l = c.locale
   const count = async (extra: Frag) =>
-    (
-      await one(
+    (await pluck(
+      one(
         c,
         sql`select count(*) as n from customers where business_id = ${c.bid}${extra} and deleted_at is null`
-      )
-    ).n as number
+      ),
+      'n'
+    )) as number
   const card = {
     label: t(l, 'عدد العملاء'),
     value: String(await count(sql``)),
@@ -339,7 +339,9 @@ async function moneyCards(
   const said = (v: number, key: string) => (v > 0.0005 ? t(l, key, { a: isolated(v) }) : null)
   const previous = p.previous()
   const now = await receipts(c, p.start ?? EPOCH, p.end ?? addMonths(c.now, 1200), branch)
-  const before = previous ? (await receipts(c, previous[0], previous[1], branch)).total : null
+  const before = previous
+    ? await pluck(receipts(c, previous[0], previous[1], branch), 'total')
+    : null
   const branches = await one(
     c,
     sql`select count(*) as n from branches where business_id = ${c.bid} and branches.deleted_at is null`

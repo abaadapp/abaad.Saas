@@ -9,6 +9,8 @@ const ROOT = resolve(
     : resolve(pocRoot, 'laravel-ref'),
   'storage/app/public'
 )
+/** موضعُ ملفٍّ يسمّيه النظام نفسه */
+export const publicPath = (path: string): string => resolve(ROOT, path)
 /** ‎Storage::disk('public')->delete()‎: الغائبُ ليس خطأ، والفشلُ لا يُسقط الحفظ */
 export async function forgetFile(path: string): Promise<void> {
   const file = resolve(ROOT, path)

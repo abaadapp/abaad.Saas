@@ -296,6 +296,10 @@ export default function (id) {
   add('logo/إزالة', 'admin_a', post(`${G}/logo`, { remove: 1 }), { before: "update businesses set logo = 'logos/c4.png' where id = 1" })
   add('logo/إزالةٌ وليس ثمّة شعار', 'c4_settings', post(`${G}/logo`, { remove: 1 }))
   add('logo/ليس صورة', 'admin_a', { path: `${G}/logo`, multipart: { logo: { bytes: 'x', type: 'image/png', name: 'a.png' } } }, { before: en })
+  // الاسمُ عشوائيّ والبايتاتُ من مكتبتين (images.mjs)؛ هنا الصفُّ والسجلُّ والملفُّ القديم
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), png = { bytes: PNG, type: 'image/png', name: 'a.png' }
+  add('upload/شعار', 'admin_a', { path: `${G}/logo`, multipart: { logo: png } }, { before: "update businesses set logo = 'logos/c4.png' where id = 1" })
+  add('upload/غلاف', 'admin_a', { path: `${G}/documents/cover`, multipart: { cover: png, remove: '1' } }, { before: kv({ document_cover: 'covers/c4.jpg' }) })
   add('cover/ليس صورة', 'admin_a', { path: `${G}/documents/cover`, multipart: { cover: { bytes: 'text', type: 'image/png', name: 'a.png' } } })
 
   // ── التنبيهات المخصّصة ──

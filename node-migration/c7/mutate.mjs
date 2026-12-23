@@ -15,10 +15,10 @@ mkdirSync(OUT, { recursive: true })
 const TESTS = {
   'chart.ts': [/finance\/chart/, /ledger\/chart|edges\/(شجرة|بلا)/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)|edges\/(?!بنك)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)|edges\/(بنك|شجرة|بلا)/],
   'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان/],
-  'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
+  'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob/],
   'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/بنك/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
-  'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
+  '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
 }
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
@@ -54,7 +54,7 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
-const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
@@ -122,21 +122,21 @@ async function restart() {
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }
-const kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
+const killers = new Set(), kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
 /** يعيد اسمَ أوّل فحصٍ سقط، أو null */
-async function judge(m) {
-  const t = TESTS[m.file]
+async function judge(m, named = null) {
+  const t = named ? [/./, /./] : TESTS[m.file]
   if (t === 'vectors') return spawnSync('node', ['c7/vectors.mjs'], { cwd: POC, stdio: 'ignore', timeout: 60000, env: { ...process.env, C7_REPLAY: resolve(MAIN, 'vectors.php.jsonl') } }).status === 0 ? null : 'vectors'
   if (!(await restart())) return 'لا يُقلع'
   if (t[0]) for (const loc of ['ar', 'en']) {
     await q(`update users set locale = $1 where email like '%@poc.test'`, [loc])
-    const pages = cache.pages.filter((p) => p.loc === loc && t[0].test(p.u.replace(/\?.*/, ''))); let hit = null, why = null
-    await Promise.all([0, 1, 2, 3].map(async () => { for (let p; !hit && (p = pages.shift());) { const n = settle0(await fetchPage(N, jarFor(p.a), p.u, { xhr: p.xhr }), p.u); if (!(p.l.status === 500 && n?.status === 500) && (!n || (why = compareResponses(p.l, n, gp).diffs).length)) hit = `${p.u} ${p.a} ${loc} ${JSON.stringify(why?.[0] ?? null)?.slice(0, 200)}` } }))
+    const pages = cache.pages.filter((p) => p.loc === loc && (named ? named.has(`${p.u} ${p.a} ${loc}`) : t[0].test(p.u.replace(/\?.*/, '')))); let hit = null, why = null
+    await Promise.all([0, 1, 2, 3].map(async () => { for (let p; !hit && (p = pages.shift());) { const n = settle0(await fetchPage(N, jarFor(p.a), p.u, { xhr: p.xhr }).catch(() => null), p.u); if (!(p.l.status === 500 && n?.status === 500) && (!n || (why = compareResponses(p.l, n, gp).diffs).length)) hit = `${p.u} ${p.a} ${loc} ${JSON.stringify(why?.[0] ?? null)?.slice(0, 200)}` } }))
     if (hit) { await q(`update users set locale = null where email like '%@poc.test'`); return hit }
   }
   await q(`update users set locale = null where email like '%@poc.test'`)
   // ما قتل من قبلُ يُسأل أوّلًا: الترتيبُ لا يبدّل الحكم (كلُّ سيناريو من لقطةٍ مستعادة) ويوفّر أكثر الوقت
-  const picked = (f) => group[f].filter((d) => t[1].test(d.name)).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
+  const picked = (f) => group[f].filter((d) => (named ? named.has(d.name) : t[1].test(d.name))).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
   if (t[1]) for (const f of [...FILES].sort((a, b) => top(b) - top(a))) {
     const defs = picked(f); if (!defs.length) continue
     if (f === 'closed') await R.books(q, R.CLOSED)
@@ -154,9 +154,12 @@ try {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))
     let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 300000))]) } finally { writeFileSync(path, code) }
+    if (by) killers.add(/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
     console.log(JSON.stringify({ id: m.id, by })); if (!by) console.log(`  نجت: ${m.id}`)
     // ما تجاوز المهلة لم يُحكم عليه: يتوقّف العاملُ بوضوح ولا يُعدّ قتلًا
     if (by === 'مهلة') throw new Error('خطأ: تجاوزت المهلة: ' + m.id)
   }
+  // قد يتبدّل في القاعدة ما لا تراه المقارنةُ في أوّل الدورة: كلُّ فحصٍ قَتل يُعاد على النسخة السليمة، فإن سقط عليها بطلت أحكامُه
+  const by = await judge({ file: 'journal.ts' }, killers); if (by) throw new Error(`خطأ: فحصٌ قاتلٌ يسقط على النسخة السليمة في العامل ${w}: ${by}`)
 } finally { server?.kill('SIGKILL') }
 await db.end().catch(() => {}); process.exit(0)

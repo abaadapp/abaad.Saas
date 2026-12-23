@@ -1,5 +1,5 @@
 <?php
-// C7 — ثوابتُ القسم من شيفرة Laravel: server/app/finance/constants.ts.  php c7/gen-constants.php [--check]
+// C7 — ثوابتُ القسم من شيفرة Laravel: server/app/finance/constants.ts، وجداولُ النماذج التي قد يُنسب إليها قيد: server/app/console/support/ledger_sources.ts.  php c7/gen-constants.php [--check]
 $ref = __DIR__.'/../laravel-ref';
 require $ref.'/vendor/autoload.php';
 $app = require $ref.'/bootstrap/app.php';
@@ -38,13 +38,15 @@ $out = [
     'BUCKETS' => App\Support\Receivables::BUCKETS,
 ];
 $json = fn ($v) => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-$ts = "/* مولَّد من c7/gen-constants.php — لا يُحرَّر باليد */\nexport const MODELS: Record<string, { table: string; soft: boolean; owned: boolean }> = ".$json($models)."\n";
+$head = "/* مولَّد من c7/gen-constants.php — لا يُحرَّر باليد */\n";
+$ts = $head."export { MODELS } from '../console/support/ledger_sources.js'\n";
 foreach ($out as $k => $v) $ts .= "export const {$k} = ".$json($v)." as const\n";
-$file = __DIR__.'/../server/app/finance/constants.ts';
-if (in_array('--check', $argv, true)) {
-    $same = is_file($file) && file_get_contents($file) === $ts;
-    echo $same ? "ok constants\n" : "FAIL constants: شغّل php c7/gen-constants.php\n";
-    exit($same ? 0 : 1);
+$files = ['finance/constants.ts' => $ts, 'console/support/ledger_sources.ts' => $head."export const MODELS: Record<string, { table: string; soft: boolean; owned: boolean }> = ".$json($models)."\n"];
+$same = true;
+foreach ($files as $name => $text) {
+    $file = __DIR__.'/../server/app/'.$name;
+    if (! in_array('--check', $argv, true)) file_put_contents($file, $text);
+    elseif (! is_file($file) || file_get_contents($file) !== $text) $same = false;
 }
-file_put_contents($file, $ts);
-echo count($models)." models\n";
+echo $same ? "ok constants\n" : "FAIL constants: شغّل php c7/gen-constants.php\n";
+exit($same ? 0 : 1);

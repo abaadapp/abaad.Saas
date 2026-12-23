@@ -18,7 +18,7 @@ const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta
 function patched(name, edits) {
   let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
-  writeFileSync(resolve(copy, name), s); return import(resolve(copy, name))
+  writeFileSync(resolve(copy, name), `import { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
 }
 export const { createBaseline, dropBaseline, dumpState, restoreBaseline } = await patched('state.mjs', [
   // صفوفُ الفرق تُرتَّب بمعرّفها لا بموضعها في ملفّ الجدول
@@ -37,18 +37,20 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
   ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
-  // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق
+  // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق (بمضيفٍ واحد)
   // نصوصُ الأخطاء لا مفاتيحُها وحدها — إلّا خطأَ القاعدة: نصُّه في Laravel يحمل الاستعلامَ كلَّه (ج٧-٢)
-  ['return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
+  ['return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
+  // قوائمُ بلا ORDER BY في Laravel: مجموعةٌ لا ترتيب (unordered.mjs)
+  ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p);"],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
-  ['if (a.flash && JSON', 'if (a.flash && !a.parallel && JSON'],
+  ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
 export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
-export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {

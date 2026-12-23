@@ -2,17 +2,21 @@
 import * as assets from './assets.js'
 import * as lines from './bank_lines.js'
 import * as banks from './banks.js'
+import { bill } from './billing.js'
 import * as cheques from './cheques.js'
 import * as chart from './chart.js'
 import { fin } from './core.js'
 import * as journal from './journal.js'
 import * as movements from './movements.js'
 import * as overview from './overview.js'
+import { paper } from './paper.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
 import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
+import { merchant } from '../settings/http.js'
+import type { HttpContext } from '@adonisjs/core/http'
 
 export default class FinanceController {
   banksIndex = fin(banks.index)
@@ -47,9 +51,11 @@ export default class FinanceController {
   dues = fin(overview.dues)
 
   movementsIndex = fin(movements.index)
+  transactionPaper = fin(paper)
   movementsStore = fin(movements.store)
   receivablesIndex = fin(receivables.index)
   customerStatement = fin(receivables.statement)
+  customerBill = (http: HttpContext) => merchant(http, bill)
   customerCredit = fin(receivables.credit)
   chequesIndex = fin(cheques.index)
   chequesClear = fin(cheques.clear)

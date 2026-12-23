@@ -42,7 +42,8 @@ const accountOf = async (f: F, key: string): Promise<Row> => {
   return a
 }
 
-export const paused = () => ['true', '(true)', '1', 'yes', 'on'].includes((env('PAYMOB_SETTLEMENTS_PAUSED') ?? '').toLowerCase())
+/** ‎(bool) env(…)‎: كلُّ قيمةٍ صدقٌ إلّا ما تقرؤه Laravel كذبًا أو فراغًا */
+export const paused = () => !['', '0', 'false', '(false)', 'null', '(null)', 'empty', '(empty)'].includes((env('PAYMOB_SETTLEMENTS_PAUSED') ?? '').toLowerCase())
 const refuseWhilePaused = (f: F) => {
   if (paused()) throw refuse(f.t('تسجيلُ تسويات Paymob موقوفٌ مؤقّتًا من المنصّة — لم يُكتب شيء.'))
 }

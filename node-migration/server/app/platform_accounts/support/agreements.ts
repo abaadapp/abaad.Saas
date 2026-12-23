@@ -117,6 +117,8 @@ async function termsBlockers(x: P, codes: string[], lang: string): Promise<strin
   return out
 }
 /** SignupDocuments::languageOf */
+/** compose(SignupRequestDocument) */
+export const composeFor = (x: P, doc: Row): Promise<Section[]> => compose(x, json(doc.snapshot) ?? {}, languageOf(doc))
 export function languageOf(document: Row | null): string {
   const snap = document ? (json(document.snapshot) ?? {}) : {}
   if (['ar', 'en'].includes(snap.language)) return snap.language

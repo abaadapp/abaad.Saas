@@ -60,14 +60,17 @@ const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
 /** رموزُ الروابط والمعرّفاتُ العشوائيّة ووقتُ «الآن» في ردود JSON: يُقارَن موضعُها وطولُها لا قيمتُها */
 function settle(r) {
-  if (!r?.json) return
+  if (r?.page?.props?.notifications?.items) for (const i of r.page.props.notifications.items) i.time = String(i.time).replace(/^(منذ|قبل)[^·]*|^[^·]* ago/, '«منذ»') // وقتُ الجرس النسبيّ يبرهنه T12، وثوانيه لا تتطابق بين تشغيلين
+  for (const k of ['json', 'page']) if (r?.[k]) r[k] = settled(r[k])
+}
+function settled(v) {
   const now = Date.now()
-  r.json = JSON.parse(JSON.stringify(r.json).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (Math.abs(Date.parse(JSON.parse(v)) - now) < 60000 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»'))
+  return JSON.parse(JSON.stringify(v).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (Math.abs(Date.parse(JSON.parse(v)) - now) < 60000 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
 }
 /** `mask`: مفاتيحُ تُحجب قيمُها في الصفوف والردود معًا — استثناءٌ مصرَّحٌ به بسببه في السيناريو */
 const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)
 export function compare(def, l, n) {
-  if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) if (r.json) r.json = masked(r.json, def.mask) }
+  if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) { if (r.json) r.json = masked(r.json, def.mask); if (r.page) r.page = masked(r.page, def.mask) } }
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }

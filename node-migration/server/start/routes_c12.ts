@@ -6,6 +6,7 @@ const Addons = () => import('../app/platform_accounts/controllers/addons.js')
 const Files = () => import('../app/platform_accounts/controllers/files.js')
 const Businesses = () => import('../app/platform_accounts/controllers/businesses.js')
 const Documents = () => import('../app/platform_accounts/controllers/documents.js')
+const Pages = () => import('../app/platform_accounts/controllers/pages.js')
 const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
@@ -51,6 +52,22 @@ registerFromManifest({
   'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.businesses.create': [Pages, 'createBusiness'],
+  'super-admin.businesses.edit': [Pages, 'editBusiness'],
+  'super-admin.businesses.purges': [Pages, 'purges'],
+  'super-admin.businesses.self-signups.index': [Pages, 'selfSignups'],
+  'super-admin.subscriptions.index': [Pages, 'subscriptions'],
+  'super-admin.subscriptions.plans': [Pages, 'plans'],
+  'super-admin.subscriptions.invoices': [Pages, 'invoices'],
+  'super-admin.subscriptions.addons': [Pages, 'addons'],
+  'super-admin.signup-requests.index': [Pages, 'signupRequests'],
+  'super-admin.signup-requests.new': [Pages, 'wizard'],
+  'super-admin.signup-requests.edit': [Pages, 'wizard'],
+  'super-admin.signup-requests.agreement': [Pages, 'agreement'],
+  'super-admin.documents.index': [Pages, 'documents'],
+  'super-admin.documents.show': [Pages, 'document'],
+  'super-admin.documents.templates': [Pages, 'templates'],
+  'super-admin.service-terms.preview': [Pages, 'termsPreview'],
   'super-admin.documents.store': [Documents, 'store'],
   'super-admin.documents.shared': [Documents, 'shared'],
   'super-admin.documents.cancel': [Documents, 'cancel'],

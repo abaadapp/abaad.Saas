@@ -11,7 +11,7 @@ import { assertPlanFits, planPriceFor } from './pricing.js'
 const B = K.Billing
 export const SUB: Casts = { starts_at: 'date', ends_at: 'date', amount: 'dec3' }
 export const BUSINESS: Casts = { starts_at: 'date', ends_at: 'date', is_demo: 'bool' }
-const GRANTED = `status not in ('${B.SUB_PENDING}', '${B.SUB_CANCELLED}') and ends_at is not null`
+export const GRANTED = `status not in ('${B.SUB_PENDING}', '${B.SUB_CANCELLED}') and ends_at is not null`
 /** أحدثُ دورةٍ مُنحت فعلًا */
 export const latestGranted = (x: P, businessId: any) => x.one(`select * from subscriptions where business_id = $1 and ${GRANTED} order by ends_at desc limit 1`, [businessId])
 

@@ -65,6 +65,88 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/مبيعاتُه بلا قراءة المال', 'p_boutique', ask(''), { before: [...many, grant('p_boutique', ['products', 'boutique.view'])] })
   add('boutique/مبيعاتُه بلا صلاحيّة', 'p_noadjust', ask(''), { before: many })
   add('boutique/مبيعاتُ متجرٍ آخر', 'admin_b', ask('', `&boutique=${id.bq1}`), { before: [...many, 'update businesses set boutiques_enabled = true'] })
+  // ── الملخّصُ وتفصيلُ الطلب ──
+  const note = (n, status, amount, more = {}) => { const m = { order_item_id: 7302, source: "'edit'", ...more }; return `insert into boutique_returns (id, business_id, boutique_id, boutique_settlement_id, order_id, name, rate, unit_price, quantity, gross, amount, returned_at, condition, condition_at, status, ${Object.keys(m).join(', ')}) values (${n}, 1, ${id.bq1}, 7721, 7201, 'x', 12.5, 4, 1, ${amount}, ${amount}, ${day(9)}, 'sellable', ${day(9)}, '${status}', ${Object.values(m).join(', ')})` }
+  const recovery = (n, kind, amount) => `insert into boutique_return_recoveries (business_id, boutique_id, boutique_return_id, kind, amount, boutique_settlement_id) values (1, ${id.bq1}, ${n}, '${kind}', ${amount}, ${kind === 'offset' ? 7721 : 'null'})`
+  const hold = (amount, more) => { const m = { decided_base: 0, reduced_base: 0, paid_before: false, ...more }; return `insert into boutique_sheet_holds (business_id, boutique_id, boutique_settlement_id, amount, why, opened_at, withheld_at, withheld_amount, ${Object.keys(m).join(', ')}) values (1, ${id.bq1}, 7721, ${amount}, 'x', ${day(9)}, ${day(9)}, ${amount}, ${Object.values(m).join(', ')})` }
+  const full = [...many, 'update expenses set amount = 7.5 where id = 7811',
+    'update boutique_settlements set lines_count = 2, components_net = 1.25, net = 7.123 where id in (7721, 7722)',
+    note(7851, 'reduced', 1.5), note(7852, 'claim', 3), note(7853, 'review', 1), note(7854, 'awaiting', 1), note(7855, 'shop', 2.5, { source: "'quantity'" }), recovery(7852, 'offset', 1.25), recovery(7852, 'cash', 0.5),
+    hold(2, { order_item_id: 7302, reduced_base: 0.5 }), hold(0.4, { order_item_id: 7302 }), hold(1, { boutique_component_due_id: 7403 }),
+    'insert into boutique_credit_offsets (business_id, boutique_id, credit_id, boutique_settlement_id, amount) values (1, ' + id.bq1 + ', 7404, 7722, 1.25)',
+    'update orders set tax = 0.5, coupon_discount = 0.25, redeemed_points = 10, discount = 0.75, total = 41 where id = 7204',
+    `insert into boutique_price_agreements (id, business_id, boutique_id, product_id, price, starts_on, ends_on, reference) values (7791, 1, ${id.bq2}, ${id.piece}, 6.5, '2026-01-01', '2026-12-31', 'ع-٩')`, 'update order_items set boutique_price_agreement_id = 7791, addons_total = 1.5 where id = 7307',
+    `insert into customer_invoices (id, business_id, customer_id, number, status, total, subtotal, issued_at) values (7742, 1, 7731, 'INV-U', 'صادرة', 8, 8, '2026-03-31')`, `insert into customer_invoice_items (id, customer_invoice_id, product_id, description, quantity, unit_price, line_total) values (7752, 7742, ${id.piece}, 'x', 2, 4, 8)`,
+  ]
+  const byLine = "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_line_rounding', '2026-01-01T00:00:00+04:00')"
+  const sums = (...list) => list.map((x) => get(`${S}/summary?period=2026-03${x}`, undefined, json)), three = sums('', `&boutique=${id.bq1}`, `&boutique=${id.bq2}`)
+  add('boutique/ملخّص', 'admin_a', [...three, get(`${S}/summary`, undefined, json)], { before: full })
+  add('boutique/ملخّصٌ بتقريب كلّ بند', 'admin_a', three, { before: [...full, byLine] })
+  add('boutique/ملخّصٌ أُوقفت سياستُه', 'admin_a', three, { before: [...full, byLine, "insert into settings (business_id, key, value) values (null, 'accounting_policy_kill.boutique_line_rounding', '0')"] })
+  add('boutique/ملخّصٌ بتاريخ سياسةٍ فاسد', 'admin_a', three, { before: [...full, byLine.replace('01-01T', '02-30T')] })
+  add('boutique/ملخّصٌ والقطعُ محسوبة', 'admin_a', three, { before: [...full, 'update businesses set boutique_components_enabled = true where id = 1', "delete from settings where business_id = 1 and key = 'vat_enabled'", "insert into settings (business_id, key, value) values (1, 'vat_enabled', '0')"] })
+  add('boutique/ملخّصُ متجرٍ آخر', 'admin_b', three, { before: [...full, 'update businesses set boutiques_enabled = true'] })
+  add('boutique/ملخّصٌ بلا قراءة المال', 'p_boutique', three, { before: [...full, grant('p_boutique', ['products', 'boutique.view'])] })
+  const details = [7201, 7202, 7203, 7204, 7205, 7206, 999999].map((n) => get(`${S}/orders/${n}`, undefined, json))
+  add('boutique/تفصيلُ طلب', 'admin_a', details, { before: full })
+  add('boutique/تفصيلُ طلبٍ لمن لا يفتح الطلبات', 'p_boutique', details, { before: [...full, en] })
+  add('boutique/تفصيلُ طلبٍ بضريبةٍ مضافة', 'admin_a', [details[3], details[0]], { before: [...full, 'update orders set tax = 1.25, delivery_fee = 2, discount = 0, total = 52.527 where id = 7204'] })
+  add('boutique/تفصيلُ طلب متجرٍ آخر', 'admin_b', details[0], { before: [...full, 'update businesses set boutiques_enabled = true'] })
+  // ── الصفحة والتسوية والسداد والمرتجعات ──
+  const shows = (...list) => list.map((x) => get(`${B}/${x}`))
+  add('boutique/صفحتُه', 'admin_a', shows(`${id.bq1}?period=2026-03`, `${id.bq2}?period=2026-03&q=وردة`, `${id.bqoff}`, `${id.bq1}?period=2026-04&q=%25`, 999999), { before: full.filter((x) => !x.includes('boutique_sheet_holds')) })
+  add('boutique/صفحتُه بتقريب كلّ بند', 'admin_a', shows(`${id.bq1}?period=2026-03`, `${id.bq2}?period=2026-03`), { before: [...full.filter((x) => !x.includes('boutique_sheet_holds')), byLine, en] })
+  add('boutique/صفحتُه بلا المال', 'p_boutique', shows(`${id.bq1}?period=2026-03`), { before: [...many, grant('p_boutique', ['products', 'boutique.view'])] })
+  add('boutique/صفحةُ بوتيك الجار', 'admin_b', shows(id.bq1), { before: [...many, 'update businesses set boutiques_enabled = true'] })
+  const calm = full.filter((x) => !x.includes('boutique_sheet_holds')), act = (b, path, body, more) => post(`${B}/${b}/${path}`, body, more), month = { period: '2026-03' }
+  const branched = [...calm, `update orders set branch_id = ${id.b1} where id < 7203`, `update orders set branch_id = ${id.b2} where id >= 7203`], closed = "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2026-06-30')"
+  add('boutique/تسوية', 'admin_a', [act(id.bq1, 'settle', month), act(id.bq1, 'settle', month)], { before: calm })
+  add('boutique/تسويةٌ على فرعين', 'admin_a', act(id.bq1, 'settle', month), { before: [...branched, en] })
+  const split = [...branched, 'delete from boutique_invoice_returns', 'delete from boutique_invoice_lines', `update order_items set boutique_id = ${id.bq1} where id = 7306`, `update orders set payment_status = 'مدفوع' where id = 7203`]
+  add('boutique/تسويةٌ موزَّعة على فرعين', 'admin_a', act(id.bq1, 'settle', month), { before: split })
+  add('boutique/تسويةٌ موزَّعة بتقريب كلّ بند', 'admin_a', act(id.bq1, 'settle', month), { before: [...split, byLine] })
+  add('boutique/تسويةٌ على فرعٍ واحد', 'admin_a', act(id.bq2, 'settle', month), { before: branched })
+  add('boutique/تسويةٌ بتقريب كلّ بند', 'admin_a', act(id.bq1, 'settle', month), { before: [...branched, byLine] })
+  add('boutique/تسويةٌ ودفاترُه مقفلة', 'admin_a', act(id.bq1, 'settle', month), { before: [...calm, closed] })
+  add('boutique/تسويةُ شهرٍ لم يكتمل', 'admin_a', act(id.bq1, 'settle', {}), { before: [...calm, 'update orders set ordered_at = date_trunc(\'month\', now()) where id = 7201'] })
+  add('boutique/تسويةُ قطعٍ وحدها', 'admin_a', act(id.bq1, 'settle', month), { before: [...calm, 'delete from boutique_return_nettings', 'delete from boutique_returns', 'delete from order_items where id <> 7310', 'delete from boutique_invoice_lines'] })
+  add('boutique/تسويةٌ بلا بيع', 'admin_a', [act(id.bqoff, 'settle', month), act(id.bq1, 'settle', { period: '2020-01' })], { before: calm })
+  add('boutique/تسويتان متزامنتان', 'admin_a', { parallel: [act(id.bq1, 'settle', month), act(id.bq1, 'settle', month)] }, { before: calm, anyOrder: true, ignore: ['number', 'reference', 'description', 'memo'] })
+  add('boutique/تسويةٌ بلا صلاحيّة', 'p_boutique', act(id.bq1, 'settle', month, json), { before: [...calm, en] })
+  add('boutique/تسويةُ بوتيك الجار', 'admin_b', act(id.bq1, 'settle', month, json), { before: [...calm, 'update businesses set boutiques_enabled = true'] })
+  const paySheet = (n, method = 'نقدي', more) => act(id.bq1, `settlements/${n}/pay`, { method }, more)
+  add('boutique/سدادُ القطع', 'admin_a', [paySheet(7722), paySheet(7722)], { before: [...calm, 'update boutique_settlements set components_credit = 1.25, components_net = 4.75 where id = 7722'] })
+  add('boutique/سدادُ القطع بنكًا', 'admin_a', paySheet(7722, 'تحويل'), { before: [...calm, en, 'update boutique_settlements set components_credit = 0, components_net = 6 where id = 7722', 'update boutique_component_dues set waits = true where id = 7403'] })
+  add('boutique/سدادُ القطع بخطأ', 'admin_a', [paySheet(7722, 'ذهب', json), paySheet(999, 'نقدي', json), paySheet(7721)], { before: calm })
+  add('boutique/سدادُ القطع ولا قطع', 'admin_a', act(id.bq2, 'settlements/7722/pay', { method: 'نقدي' }, json), { before: calm })
+  add('boutique/سدادُ القطع بلا صلاحيّة', 'p_boutique', paySheet(7722, 'نقدي', json), { before: calm })
+  const back = (body, more) => act(id.bq1, 'refund', body, more), credit2 = piece(7406, 7201, 'credit', 'addon', -2.5)
+  add('boutique/استردادُ الرصيد كلِّه', 'admin_a', [back({ method: 'نقدي' }), back({ method: 'نقدي' })], { before: [...calm, credit2] })
+  add('boutique/استردادُ بعضه', 'admin_a', [back({ method: 'بطاقة', amount: '2.125' }), back({ method: 'شيك', amount: 1 })], { before: [...calm, credit2, en] })
+  add('boutique/استردادُ أكثر منه', 'admin_a', [back({ method: 'نقدي', amount: 50 }), back({ method: 'x', amount: 0 }, json)], { before: calm })
+  add('boutique/استردادان متزامنان', 'admin_a', { parallel: [back({ method: 'نقدي' }), back({ method: 'نقدي' })] }, { before: calm, anyOrder: true })
+  const judge = (n, bearer, more) => act(id.bq1, 'returns/review', { note: n, bearer, why: 'سببٌ مكتوب' }, more)
+  const journal = (sheetId, exp) => [`insert into journal_entries (id, business_id, number, entry_date, description, source, sourceable_type, sourceable_id, posted) values (7901, 1, 'JV-900001', '2026-03-31', 'x', 'استحقاق بوتيك', 'App\\Models\\BoutiqueSettlement', ${sheetId}, true)`, `insert into journal_lines (journal_entry_id, account_id, debit, credit) select 7901, id, case when system_key = 'marketing' then 7.5 else 0 end, case when system_key = 'marketing' then 0 else 7.5 end from accounts where business_id = 1 and system_key in ('marketing', 'boutique_payable')`, `update expenses set status = '${exp}', amount = 7.5, branch_id = ${id.b1} where id in (7811, 7812)`]
+  const TO = (n) => `update boutique_returns set boutique_settlement_id = ${n}`
+  add('boutique/المرتجعُ على البوتيك من ورقةٍ لم تُسدَّد', 'admin_a', [judge(7853, 'boutique'), judge(7853, 'boutique')], { before: [...calm, TO(7722), ...journal(7722, 'غير مدفوع'), `update boutiques set returns_terms_ref = 'بند ٤'`] })
+  add('boutique/المرتجعُ على البوتيك وورقتُه مسدَّدة', 'admin_a', judge(7853, 'boutique'), { before: [...calm, TO(7721), ...journal(7721, 'مدفوع')] })
+  add('boutique/المرتجعُ على البوتيك بلا قيدٍ سابق', 'admin_a', judge(7853, 'boutique'), { before: [...calm, TO(7722)] })
+  add('boutique/المرتجعُ وورقتُه مسدَّدةٌ بلا قيد', 'admin_a', judge(7853, 'boutique'), { before: [...calm, TO(7721), closed, en] })
+  add('boutique/المرتجعُ على ورقةٍ بلا مصروف', 'admin_a', judge(7853, 'boutique'), { before: [...calm, TO(7723)] })
+  add('boutique/المرتجعُ أكبرُ من باقي الورقة', 'admin_a', judge(7853, 'boutique'), { before: [...calm, TO(7722), ...journal(7722, 'غير مدفوع'), 'update boutique_returns set amount = 9 where id = 7853'] })
+  add('boutique/المرتجعُ على المتجر', 'admin_a', judge(7853, 'shop'), { before: [...calm, `update boutique_returns set product_id = ${id.piece}`, `update orders set branch_id = ${id.b1}`] })
+  add('boutique/المرتجعُ على المتجر تالفًا', 'admin_a', judge(7853, 'shop'), { before: [...calm, `update boutique_returns set product_id = ${id.piece}, condition = 'damaged'`] })
+  add('boutique/المرتجعُ بخطأ', 'admin_a', [judge(7851, 'shop'), judge(99, 'shop', json), judge('x', 'y', json)], { before: calm })
+  add('boutique/المرتجعُ بلا صلاحيّة', 'p_boutique', judge(7853, 'shop', json), { before: calm })
+  const claims = [...calm, note(7856, 'claim', 2.25), TO(7722), ...journal(7722, 'غير مدفوع')], got = (amount, method = 'نقدي') => act(id.bq1, 'returns/receipt', { amount, method, reference: 'سند ٧' })
+  add('boutique/استلامُ مطالبة', 'admin_a', [got('2.5'), got('9'), got('1', 'تحويل')], { before: claims })
+  add('boutique/استلامُ مطالبةٍ أكثر منها', 'admin_a', [got('1000.5'), act(id.bq1, 'returns/receipt', {}, json)], { before: [...claims, en] })
+  add('boutique/استلامان متزامنان', 'admin_a', { parallel: [got('3.5'), got('3.5')] }, { before: claims, anyOrder: true })
+  const less = (n, more) => act(id.bq1, 'returns/offset', { settlement: n }, more)
+  add('boutique/خصمُ مطالبةٍ من ورقة', 'admin_a', [less(7722), less(7722)], { before: claims })
+  add('boutique/خصمُ مطالبةٍ على متّسعٍ ضيّق', 'admin_a', [less(7722), less(7722)], { before: [...claims, 'update expenses set amount = 4 where id = 7812', "update boutique_return_recoveries set boutique_settlement_id = 7722 where kind = 'offset'", en] })
+  add('boutique/خصمُ مطالبةٍ من ورقةٍ مسدَّدة', 'admin_a', [less(7721), less(7723), less(99, json), less('x', json)], { before: claims })
+  add('boutique/خصمُ مطالبةٍ بلا صلاحيّة', 'p_boutique', less(7722, json), { before: claims })
   // ── الإنشاء ──
   add('boutique/إضافة', 'admin_a', post(B, { name: 'بوتيك جديد', commission_rate: '17.5' }), { before: on })
   add('boutique/إضافة بكلّ حقولها', 'p_boutique', post(B, { name: ' بوتيك كامل ', name_en: 'Full', phone: '90000000', contact_person: 'س', commission_rate: 12.345, active: '0', notes: 'ملاحظة', returns_terms: 'boutique', returns_terms_ref: 'بند ٤', contract_ref: 'ع-١', accrual_q1: 'yes', sold_in_name: 'boutique', tax_registration_no: 'OM1', classification_reason: 'س' }), { before: on })

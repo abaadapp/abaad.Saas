@@ -10,6 +10,9 @@ export const Access = {
   terms: (u: User) => may(u, 'boutique.view') && may(u, 'boutique.terms'),
   products: (u: User) => may(u, 'boutique.products'),
   read: (u: User) => may(u, 'boutique.dues'),
+  issue: (u: User) => may(u, 'boutique.dues') && may(u, 'boutique.settle'),
+  pay: (u: User) => may(u, 'boutique.dues') && may(u, 'boutique.pay'),
+  decide: (u: User) => may(u, 'boutique.dues') && may(u, 'boutique.returns'),
 }
 
 /** BoutiqueController::shop — لا وجودَ للشاشة لمن لا بوتيكَ عنده */

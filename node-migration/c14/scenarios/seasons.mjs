@@ -15,7 +15,7 @@ export const seasons = (id) => [
   `insert into season_reminders (id, business_id, season_id, type, days_before, remind_at, message, active, acknowledged_for, created_at, updated_at) values
      (8101, 1, 8007, 'relative', 14, null, 'جهّز الورد', true, null, '2026-02-03', '2026-02-03'),
      (8102, 1, 8007, 'relative', 2, null, 'قبل يومين', true, null, '2026-02-03', '2026-02-03'),
-     (8103, 1, 8007, 'fixed', null, now() - interval '3 days', 'تاريخٌ مضى', true, current_date + 5, '2026-02-03', '2026-02-03'),
+     (8103, 1, 8007, 'fixed', null, date_trunc('day', now()) - interval '3 days', 'تاريخٌ مضى', true, current_date + 5, '2026-02-03', '2026-02-03'),
      (8104, 1, 8008, 'fixed', null, '2026-02-04 10:20:30', 'ثابت', true, null, '2026-02-03', '2026-02-03'),
      (8105, 1, 8008, 'relative', 30, null, 'مطفأ', false, null, '2026-02-03', '2026-02-03'),
      (8106, 1, 8003, 'relative', 60, null, 'سنويّ', true, '2024-12-20', '2026-02-03', '2026-02-03'),

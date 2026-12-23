@@ -8,12 +8,19 @@ import { str, type PhpValue } from '../core/validation/php.js'
 import { addMonths, fY, r3, startOfMonth, ym, ymd } from '../reports/php.js'
 import { logActivity } from '../settings/activity.js'
 import type { Queryable } from '../settings/business.js'
-import { back, type Ctx, type Handler, type Reply } from '../settings/http.js'
+import { back, routeUrl, type Ctx, type Handler, type Reply } from '../settings/http.js'
 import { lockShelves } from '../t5/stock.js'
-import { Access, allow, boutiqueOf, enforceShop } from './support/boutique_access.js'
+import { Access, allow, allowMoney, boutiqueOf, enforceShop } from './support/boutique_access.js'
 import { openInvoiceDues, ORDER_COLLECTED, READY, refusal } from './support/boutique_history.js'
 import { SOLD_SQL } from './support/constants.js'
-import { all, create, declareCasts, exists, first, forbid, NOW, phpFloat, phpInt, phpStr, pool, refuse, run, save, transaction, value, type Row } from './support/db.js'
+import { all, create, declareCasts, exists, findOrFail, first, forbid, idOf, NOW, phpFloat, phpInt, phpStr, pool, refuse, run, save, transaction, value, type Row } from './support/db.js'
+import { allows, may } from '../settings/permissions.js'
+import * as Report from './support/boutique_report.js'
+import * as Sheets from './support/boutique_sheets.js'
+import { queryText } from './support/list.js'
+import { duesActive } from '../t5/product_view.js'
+import { statusFor } from '../t5/round.js'
+import { NotPorted } from '../t3/sale.js'
 import * as Sales from './support/boutique_sales.js'
 import { json } from './http.js'
 import { clock } from './support/season_cycle.js'
@@ -85,6 +92,16 @@ async function salesShop(c: Ctx): Promise<void> {
 export const sales: Handler = async (c, request) => {
   await salesShop(c)
   return json(await Sales.rows(c, await Sales.filters(c, request)))
+}
+export const salesSummary: Handler = async (c, request) => {
+  await salesShop(c)
+  return json(await Report.summary(c, await Sales.filters(c, request)))
+}
+export const salesOrder: Handler = async (c) => {
+  await salesShop(c)
+  const open = allows(c.user, 'orders'), data = await Report.order(c, idOf(c, 'order'), open)
+  if (data === null) throw forbid(404)
+  return json({ ...data, can_open: open, url: open ? routeUrl('admin.orders.show', { number: data.order.number }) : null })
 }
 
 // ───────── التعريف ─────────
@@ -200,4 +217,144 @@ export const attach: Handler = async (c, request) => {
 export const unavailable: Handler = async (c) => {
   await enforceShop(c)
   throw forbid(404)
+}
+
+// ───────── صفحةُ البوتيك ─────────
+const PICK = 50
+/** حالُ ورقةٍ: سدادُ البيع وسدادُ القطع بابان */
+const partsOf = (s: Row) => ({
+  kind: s.kind ?? 'settlement', components_due: Number(s.components_due), components_credit: Number(s.components_credit), components_net: Number(s.components_net),
+  components_paid: s.components_paid_at !== null || Number(s.components_due) <= 0, standalone_paid: Number(s.lines_count) === 0 || s.e_status === 'مدفوع',
+})
+const paidOf = (s: Row) => partsOf(s).components_paid && partsOf(s).standalone_paid
+const SHEETS = `select s.*, to_char(s.issued_at, 'YYYY-MM-DD HH24:MI') as issued, e.status as e_status, e.reference as e_reference, e.amount as e_amount, e.id as e_id
+  from boutique_settlements s left join expenses e on e.id = s.expense_id and e.deleted_at is null where s.business_id = $1 and s.boutique_id = $2`
+export const show: Handler = async (c, request) => {
+  await enforceShop(c)
+  allow(c, Access.view(c.user))
+  const b = await boutiqueOf(c), q = pool(c), period = Sales.periodOf(request.input('period')), sees = Access.read(c.user), id = Number(b.id)
+  if (await exists(q, 'select 1 from boutique_sheet_holds where business_id = $1 limit 1', [c.bid])) throw new NotPorted('boutique sheet holds')
+  const statement = sees ? Sheets.shown(await Sheets.statement(q, c.bid, id, period, await Report.lineRounding(q, c.bid))) : null
+  const sheet = sees ? await first(q, `${SHEETS} and s.period = $3 order by s.id desc limit 1`, [c.bid, id, period]) : null
+  const history = sees ? await all(q, `${SHEETS} order by s.period desc limit 24`, [c.bid, id]) : []
+  const term = queryText(request, 'q').replaceAll('%', '').replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
+  const picks = await all(q, `select p.id, p.name, p.sku, p.boutique_id, b.name as boutique_name from products p left join boutiques b on b.id = p.boutique_id and b.business_id = $1
+    where p.business_id = $1 and p.deleted_at is null ${term === '' ? '' : 'and (p.name ilike $2 or p.name_en ilike $2 or p.sku ilike $2)'} order by p.name limit ${PICK + 1}`, [c.bid, ...(term === '' ? [] : [`%${term}%`])])
+  const mine = await all(q, 'select id, name, sku, active, quantity, alert_qty, tracks_stock from products where business_id = $1 and boutique_id = $2 and deleted_at is null order by name', [c.bid, id])
+  const dues = sees && ((await duesActive(c.bid)) || (await exists(q, 'select 1 from boutique_component_dues where business_id = $1 and boutique_id = $2 limit 1', [c.bid, id])))
+  return {
+    page: 'Admin/Boutiques/Show',
+    props: {
+      boutique: {
+        id, name: b.name, name_en: b.name_en, phone: b.phone, contact_person: b.contact_person, rate: sees ? Number(b.commission_rate) : null, active: b.active, notes: sees ? b.notes : null,
+        returns_terms: sees ? b.returns_terms : null, returns_terms_ref: sees ? b.returns_terms_ref : null,
+      },
+      canSeeMoney: sees, canIssue: Access.issue(c.user), canPay: Access.pay(c.user), canAttach: Access.products(c.user), statement, canSeeSales: sees,
+      boutiqueOptions: sees ? (await all(q, 'select id, name from boutiques where business_id = $1 order by name, id', [c.bid])).map((x) => ({ value: Number(x.id), label: x.name })) : [],
+      ...((await exists(q, 'select 1 from boutique_invoice_lines where business_id = $1 limit 1', [c.bid])) ? { invoice_dues: may(c.user, 'boutique.invoiceMoney') } : {}),
+      returns: sees ? await returnsOf(c, id) : null, period, periods: periods(c),
+      products: mine.map((p) => ({
+        id: Number(p.id), name: p.name, sku: p.sku, active: p.active, quantity: p.tracks_stock ?? true ? Number(p.quantity) : null, stock: p.tracks_stock ?? true ? statusFor(Number(p.quantity), Number(p.alert_qty)) : null,
+      })),
+      catalog: { rows: picks.slice(0, PICK).map((p) => ({ id: Number(p.id), name: p.name, sku: p.sku, boutique_id: p.boutique_id === null ? null : Number(p.boutique_id), boutique_name: p.boutique_name })), more: picks.length > PICK },
+      q: term,
+      settlement: sheet ? { id: Number(sheet.id), number: sheet.number, net: Number(sheet.net), gross: Number(sheet.gross), commission: Number(sheet.commission), issued_at: sheet.issued, paid: paidOf(sheet), expense_reference: sheet.e_reference, ...partsOf(sheet) } : null,
+      ledger: dues ? await ledgerOf(c, id) : null,
+      history: history.map((s) => ({ id: Number(s.id), number: s.number, period: s.period, gross: Number(s.gross), commission: Number(s.commission), net: Number(s.net), paid: paidOf(s), ...partsOf(s) })),
+    },
+  }
+}
+const D = (column: string) => `to_char(${column}, 'YYYY-MM-DD')`
+/** BoutiqueController::returnsOf — إشعاراتُ المرتجع، والمطالَبُ به، والأوراقُ التي يُخصم منها */
+async function returnsOf(c: Ctx, id: number) {
+  const q = pool(c)
+  const notes = await all(q, `select n.*, ${D('n.sold_at')} as sold, ${D('n.returned_at')} as returned, ${D('n.booked_at')} as booked, o.number as order_number, s.number as sheet_number from boutique_returns n
+    left join orders o on o.id = n.order_id left join boutique_settlements s on s.id = n.boutique_settlement_id where n.business_id = $1 and n.boutique_id = $2 order by n.id desc limit 100`, [c.bid, id])
+  const targets = []
+  for (const s of await all(q, `${SHEETS} and s.kind = 'settlement' and s.expense_id is not null order by s.id desc limit 24`, [c.bid, id]))
+    if (s.e_id !== null && s.e_status !== null && s.e_status !== 'مدفوع' && (await Sheets.accrued(q, c.bid, s))) targets.push({ id: Number(s.id), number: s.number, payable: await Sheets.payable(q, { amount: s.e_amount }, s) })
+  const out = []
+  for (const n of notes)
+    out.push({
+      id: Number(n.id), order: n.order_number, sheet: n.sheet_number, name: n.name, quantity: phpInt(n.quantity), amount: Number(n.amount), condition: n.condition, status: n.status, basis: n.basis, terms_ref: n.terms_ref, decision_note: n.decision_note,
+      sold_at: n.sold, returned_at: n.returned, booked_at: n.booked, remaining: n.status === 'claim' ? await Sheets.remaining(q, n) : 0,
+    })
+  return { notes: out, open: await Sheets.openClaims(q, c.bid, id), review: notes.filter((n) => n.status === 'review').length, targets, can_decide: Access.decide(c.user), can_receive: Access.pay(c.user) }
+}
+/** BoutiqueDues::ledgerFor */
+async function ledgerOf(c: Ctx, id: number) {
+  const q = pool(c), P = [c.bid, id], M = (column: string) => `to_char(${column}, 'YYYY-MM-DD HH24:MI') as at`
+  const unsettled = r3(Number((await value(q, "select sum(amount) from boutique_component_dues where business_id = $1 and boutique_id = $2 and boutique_settlement_id is null and kind in ('due', 'reversal')", P)) ?? 0))
+  const issued = await all(q, `${SHEETS} and s.kind = 'settlement'`, P), total = (list: Row[], k: string) => r3(list.reduce((x, s) => x + Number(s[k]), 0)), owed = total(issued.filter((s) => s.components_paid_at === null), 'components_due')
+  const moves = await all(q, `select d.*, ${M('d.occurred_at')}, o.number as order_number from boutique_component_dues d left join orders o on o.id = d.order_id where d.business_id = $1 and d.boutique_id = $2 and (d.kind in ('reversal', 'credit') or d.kept_state is not null) order by d.id desc limit 30`, P)
+  const offsets = await all(q, `select o.amount, ${M('o.created_at')}, s.number, s.kind from boutique_credit_offsets o left join boutique_settlements s on s.id = o.boutique_settlement_id where o.business_id = $1 and o.boutique_id = $2 order by o.id desc limit 30`, P)
+  const movements = [
+    ...moves.map((r) => ({ at: r.at, type: r.kept_state !== null && r.kind === 'due' ? 'kept' : r.kind, state: r.kept_state, product: r.product_name, quantity: Number(r.quantity) as number | null, amount: Number(r.amount), order: r.order_number, reason: r.reason ?? r.kept_reason })),
+    ...offsets.map((o) => ({ at: o.at, type: o.kind === 'refund' ? 'refund' : 'offset', state: null, product: null, quantity: null, amount: Number(o.amount), order: o.number, reason: null })),
+  ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
+  return {
+    owed_unsettled: unsettled, owed_issued: owed, owed: r3(unsettled + owed), standalone_unpaid: total(issued.filter((s) => Number(s.lines_count) > 0 && s.e_status !== 'مدفوع'), 'net'),
+    credit: r3((await Sheets.credits(q, c.bid, id, null)).reduce((x, [, left]) => x + left, 0)), movements,
+  }
+}
+
+// ───────── مالُه: التسوية والسداد والمرتجعات ─────────
+/** رفضُ التسوية يعود خطأً على حقله بلا أثر */
+async function orRefused(field: string, work: () => Promise<Reply>): Promise<Reply> {
+  try {
+    return await work()
+  } catch (e) {
+    if (e instanceof Sheets.Refused) return refused({ [field]: e.message })
+    throw e
+  }
+}
+/** بابُ مال البوتيك: صلاحيّةُ الفعل ثمّ المتجرُ ثمّ البوتيك */
+async function moneyOf(c: Ctx, act: 'issue' | 'pay' | 'decide'): Promise<Row> {
+  allowMoney(c, Access[act](c.user))
+  await enforceShop(c)
+  return boutiqueOf(c)
+}
+/** BoutiqueDues::reachable */
+async function piecesReachable(c: Ctx, b: Row): Promise<void> {
+  if (!(await duesActive(c.bid)) && !(await exists(pool(c), 'select 1 from boutique_component_dues where business_id = $1 and boutique_id = $2 limit 1', [c.bid, b.id]))) throw forbid(404)
+}
+const sheetOf = (c: Ctx, b: Row, id: unknown, extra = '') =>
+  findOrFail(pool(c), 'BoutiqueSettlement', `select * from boutique_settlements where business_id = $1 and boutique_id = $2 and id = $3 ${extra}`, [c.bid, b.id, id], id)
+export const settle: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'issue'), period = Sales.periodOf(request.input('period'))
+  return orRefused('settlement', async () => back({ msg: c.t('صدرت التسوية :number — ودخلت المبالغ المستحقة', { number: (await Sheets.settle(c, pool(c), b, period)).number }), type: 'success' }))
+}
+export const payComponents: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'pay')
+  await piecesReachable(c, b)
+  const { method } = await request.validateSet(V.payComponents()), sheet = await sheetOf(c, b, idOf(c, 'settlement'), "and kind = 'settlement'")
+  return orRefused('components', async () => {
+    await Sheets.payPieces(c, sheet.id, method)
+    return back({ msg: c.t('سُجّل سدادُ مستحقّات المكوّنات في :number', { number: sheet.number }), type: 'success' })
+  })
+}
+export const refund: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'pay')
+  await piecesReachable(c, b)
+  const data = await request.validateSet(V.refund())
+  return orRefused('refund', async () => back({ msg: c.t('سُجّل الاسترداد :number', { number: (await Sheets.refund(c, b, data.method, (data.amount ?? null) === null ? null : phpFloat(data.amount))).number }), type: 'success' }))
+}
+export const reviewReturn: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'decide'), data = await request.validateSet(V.reviewReturn())
+  const note = await findOrFail(pool(c), 'BoutiqueReturn', 'select id from boutique_returns where business_id = $1 and boutique_id = $2 and id = $3', [c.bid, b.id, data.note], data.note)
+  return orRefused('returns', async () => {
+    await Sheets.review(c, note.id, data.bearer, data.why)
+    return back({ msg: c.t('حُسم المرتجع'), type: 'success' })
+  })
+}
+export const returnReceipt: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'pay'), data = await request.validateSet(V.returnReceipt())
+  return orRefused('returns', async () => {
+    await Sheets.receipt(c, b, phpFloat(data.amount), data.method, data.reference)
+    return back({ msg: c.t('سُجّل الاستلام من البوتيك'), type: 'success' })
+  })
+}
+export const returnOffset: Handler = async (c, request) => {
+  const b = await moneyOf(c, 'pay'), data = await request.validateSet(V.returnOffset()), sheet = await sheetOf(c, b, data.settlement)
+  return orRefused('returns', async () => back({ msg: c.t('خُصم :amount من الورقة :number', { amount: Sheets.amount3(await Sheets.offset(c, b, sheet)), number: sheet.number }), type: 'success' }))
 }

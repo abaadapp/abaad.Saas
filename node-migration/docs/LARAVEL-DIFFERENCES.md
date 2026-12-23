@@ -448,3 +448,17 @@
 - **د) رقمُ مسارٍ لا يسعه int** (`/admin/whatsapp-inbox/99999999999999999999/…`) يردّ 500 (`TypeError`) لا 404 حيث المعاملُ معلَنٌ `int`.
 - **هـ) نصُّ عطب الشبكة** (`error_message` في الرسالة الفاشلة) نصُّ cURL؛ يكتبه Node بالصيغة نفسها، ويختلف زمنُ المحاولة بالملّي ثانية.
 - **و) رقمُ الصفّ في سباق `instagram_events`:** الخاسرُ يستهلك رقمًا من التسلسل، فقد يكون المعرّفُ 1 أو 2 في أيٍّ من النظامين.
+
+- **C2-8 — ميزانُ المراجعة يجمع القيودَ غير المرحَّلة.** `app/Support/Ledger.php:923` (`trialBalance`، الاستعلام في 925–938): يربط `journal_lines` بالحسابات بلا شرط `journal_entries.posted = true`؛ وبلا `$through` لا يربط `journal_entries` أصلًا. والتقاريرُ وقراءاتُ الدفتر الأخرى تشترطه. يقرؤه: `OverviewController:440`، و`ChartController:54` و`:73`، و`Archive/Sheets.php:536`، وأمرا `PostMissingSales` و`PostMissingGoodsReceipts`. والعمودُ افتراضيُّه `false` (`2026_08_14_100000_accounting_core.php:63`).
+  أقلُّ إعادة إنتاج (على قاعدةٍ معزولة، وتُلغى المعاملة):
+  ```php
+  DB::beginTransaction();
+  $before = Ledger::trialBalance(1)['balanced'];                                   // true
+  $e = JournalEntry::create(['business_id' => 1, 'number' => 'X-1', 'entry_date' => now(), 'description' => 'مسودّة', 'source' => 'يدوي', 'posted' => false]);
+  JournalLine::create(['journal_entry_id' => $e->id, 'account_id' => Ledger::account(1, 'cash')->id, 'debit' => 9.9, 'credit' => 0]);
+  $after = Ledger::trialBalance(1)['balanced'];                                    // false — وما من تقريرٍ يرى القيد
+  DB::rollBack();
+  ```
+  لا يظهر ما دامت خدماتُ Laravel ترحّل كلَّ ما تكتبه؛ يظهر مع أوّل قيدٍ يُترك مسودّة. مطابَقٌ كما هو، والقرارُ للمالك.
+- **C2-9 — مرشِّحٌ على شكل مصفوفة في ملفّات القوائم** (`/admin/export/orders?status[]=x`؛ لا تصنعه شاشة): Laravel يردّ 500 (`Array to string conversion`) في كلّ الحقول إلّا `type` (المصروفات) و`category` (المنتجات) فيأخذ أوّلَ عنصر في CSV. مطابَق.
+- **C2-10 — فرقٌ مقصود بقرار المالك (2026-12-23): رابطُ ترتيبٍ غير صالح يُرفض برسالة ولا ينزّل ملفًّا ناقصًا.** `sort[]=…` في CSV الطلبات والمصروفات والمعاملات (`admin.export.orders`، `admin.export.expenses`، `admin.export.transactions`): Laravel يرسل 200 ورأسَ الملفّ ثمّ يقع الخطأُ بعد إرسال الرأس (`app/Support/Exports/Exports.php` ‏`csv` داخل `streamDownload`؛ والسبب `(string) $request->query('sort')` في `app/Support/Sort.php`)، فينزل ملفٌّ بلا صفوفٍ وبلا تنبيه. Node يردّ **422** برسالةٍ بلغة المستخدم (JSON لمن طلبه)، كرفضه الفترةَ غير الصالحة في الملفّات نفسها، ولا يكتب شيئًا. الرسالةُ وترجمتُها في `c2_controller.ts` (`SORT_REFUSED`) لا في `lang/en.json`: ذاك ملفُّ Laravel. الإثبات: `c2/http.mjs`، «رفضُ sort[]». والقيمةُ النصّيّة المجهولة (`sort=zz`) تبقى كما في Laravel: الترتيبُ الافتراضيّ.

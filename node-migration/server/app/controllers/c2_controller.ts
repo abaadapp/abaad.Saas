@@ -143,6 +143,14 @@ function exportReport(
   })
 }
 
+/** ملفّاتٌ يرسلها Laravel صفًّا صفًّا: ما يقع بعد الرأس لا يُرى */
+const STREAMED: string[] = ['orders', 'expenses', 'transactions']
+/** نصٌّ ليس في Laravel فلا مفتاحَ له في lang/en.json (ملفُّ Laravel لا يُعدَّل من هنا) — ترجمتُه معه */
+const SORT_REFUSED = {
+  ar: 'ترتيب القائمة في الرابط غير صالح، فلم يُصدَّر الملف. ارجع إلى القائمة واختر الترتيب منها ثم أعد التصدير.',
+  en: 'The sort order in this link is not valid, so the file was not exported. Go back to the list, choose the sort order there, then export again.',
+}
+const LINKS_LOG = 'صدّر تحصيلات روابط الدفع (Excel)'
 const LIST_FILTERS: Record<keyof typeof LISTS, string[]> = {
   inventory: ['stock'],
   suppliers: [],
@@ -162,6 +170,9 @@ async function plainFilters(e: Entered, name: keyof typeof LISTS, excel: boolean
     const shown = await Sales.boutiqueOptions(e.c)
     if (!shown.length) query.boutique = null
   }
+  // قرارُ المالك 2026-12-23 (C2-10): Laravel ينزّل هنا ملفًّا ناقصًا بلا تنبيه؛ Node يرفض برسالة كرفضه الفترةَ غير الصالحة
+  if (!excel && STREAMED.includes(name) && Array.isArray(query.sort))
+    throw new Abort(422, SORT_REFUSED[e.c.locale])
   if (['q', 'sort', ...LIST_FILTERS[name]].some((k) => Array.isArray(query[k])))
     throw new Abort(500)
   const first = { expenses: 'type', products: 'category' }[name as string]
@@ -381,7 +392,9 @@ export default class C2Controller {
       open(ctx, route, { export: true }, async (e) => {
         const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
         const record = async () => {
-          if (log !== null) await logActivity(ctx, e, 'report', log + month)
+          if (log === null) return
+          const links = name === 'orders' && e.query.channel === C.SALE.LINK_SOURCE
+          await logActivity(ctx, e, 'report', links ? LINKS_LOG : log + month)
         }
         let data: Lists.Dataset
         try {

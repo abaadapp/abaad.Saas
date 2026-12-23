@@ -10,9 +10,11 @@ here = pathlib.Path(__file__).resolve().parent
 server = here.parent / 'server'
 routes = server / 'start/routes.ts'
 s = routes.read_text()
-# صفحةُ اللوحة: مسارُ الشريط الجانبيّ التشخيصيّ (T4) تحلّ محلَّه routes_c2_dashboard (والترويسةُ x-t4-passthrough تبقى)
-s = s.replace("router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')\n", '')
-wanted = ['routes_c2', 'routes_c2_dashboard']
+wanted = ['routes_c2']
+# صفحةُ اللوحة ملكُ C10 (CLAIMS)، والأرقامُ من server/app/reports/dashboard_page.ts. نسختي تُربط حيث لا C10 وحده — تسجيلُ الاسم مرّتين يُسقط الإقلاع
+if not (server / 'app/shell/dashboard.ts').exists():
+    s = s.replace("router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')\n", '')
+    wanted.append('routes_c2_dashboard')
 if (server / 'app/pdf/generated/classes/AllSalesList.ts').exists():
     shutil.copy(here / 'wiring/paid_links.ts', server / 'start/links_c2.ts')
     wanted.append('links_c2')

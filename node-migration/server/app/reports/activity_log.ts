@@ -1,5 +1,6 @@
 /** Activity::log لتصدير الملفّات — الكتابةُ الوحيدة في مسار C2 (سجلّ النشاط، لا دفتر ولا مخزون). */
 import type { HttpContext } from '@adonisjs/core/http'
+import { stampLive } from '../settings/activity.js'
 import { db, K } from '../t4/env.js'
 import type { Entered } from './http.js'
 
@@ -33,4 +34,6 @@ export async function logActivity(
       helper?.name ?? null,
     ]
   )
+  // سجلُّ النشاط ليس من الجداول الهادئة (LiveStamp::QUIET): كتابتُه تحرّك ختمَ المتجر
+  await stampLive(db, e.c.bid)
 }

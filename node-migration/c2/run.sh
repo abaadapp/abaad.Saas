@@ -5,7 +5,8 @@
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; fail=0; mkdir -p results/c2
-grep -q "routes_c2" server/start/routes.ts || { echo "FAIL  c2: السطر import './routes_c2.js' غائبٌ من server/start/routes.ts"; exit 1; }
+grep -q "routes_c2" server/start/routes.ts || { echo "FAIL  c2: أسطرُ PROGRESS-C2 §8 غائبةٌ من server/start/routes.ts — طبّق c15/hooks.py ثمّ c2/hooks.py على نسخة الاختبار"; exit 1; }
+[ -f server/start/links_c2.ts ] || echo "تنبيه  c2: صفوفُ روابط الدفع غير موصولة (C15 غائبٌ من الشجرة) — ستسقط فحوصُ ملفّ الطلبات لمتجر أ"
 [ -n "${C2_KEEP:-}" ] || { bash c2/db.sh seed > results/c2/seed.log 2>&1 || { tail -20 results/c2/seed.log; echo "FAIL  c2: البذور"; bash c2/db.sh restore; exit 1; }; }
 # ترتيبُ ما لا ORDER BY له يتبع خطّة PostgreSQL؛ مرجعُ Laravel مثبَّتٌ عليها في servers.sh فتُثبَّت هنا لـNode مثله (LARAVEL-DIFFERENCES، C2-2)
 PGOPTIONS="-c enable_indexscan=off" bash servers.sh restart-node > /dev/null

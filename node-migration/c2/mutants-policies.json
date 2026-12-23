@@ -1,0 +1,38 @@
+[
+ {
+  "file": "ledger.ts",
+  "ctx": "consigned_cogs.*where journal_entries|BQ_PIECE_ACCRUAL",
+  "policy": "boutique_invoice_pieces",
+  "why": "قيودُ «تكلفة قطع فاتورة بوتيك» لا يكتبها إلّا هي"
+ },
+ {
+  "file": "ledger.ts",
+  "ctx": "from boutique_returns",
+  "policy": "boutique_partial_returns",
+  "why": "مرتجعاتُ البوتيك المحسومة لا تُكتب إلّا بها"
+ },
+ {
+  "file": "ledger.ts",
+  "ctx": "atSale|BQ_INVOICE_ACCRUAL",
+  "policy": "boutique_invoice_dues",
+  "why": "استحقاقُ فاتورة البوتيك لا يُكتب إلّا بها"
+ },
+ {
+  "file": "ledger.ts",
+  "ctx": "SCOPED = raw",
+  "policy": "boutique_sale_accrual",
+  "why": "يُقرأ لورقةٍ عليها حصّةٌ استُحقّت يومَ البيع"
+ },
+ {
+  "file": "ledger.ts",
+  "ctx": "BQ_ACCRUAL",
+  "policy": "boutique_sale_accrual",
+  "why": "استحقاقُ الورقة يُرحَّل لحظةَ كتابته في كلّ الأحوال؛ وما قبله لا يُقرأ إلّا بها"
+ },
+ {
+  "file": "sales.ts",
+  "ctx": "LINE_ROUNDING",
+  "policy": "boutique_line_rounding",
+  "why": "المفتاحُ نفسُه هو السياسة"
+ }
+]

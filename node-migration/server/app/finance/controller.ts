@@ -1,0 +1,71 @@
+/** C7 — متحكّمُ الماليّة والرواتب: كلُّ مسارٍ خلف `merchant` ثمّ فعلِه */
+import * as assets from './assets.js'
+import * as banks from './banks.js'
+import * as cheques from './cheques.js'
+import * as chart from './chart.js'
+import { fin } from './core.js'
+import * as journal from './journal.js'
+import * as movements from './movements.js'
+import * as overview from './overview.js'
+import * as payroll from './payroll.js'
+import * as payments from './payroll_payments.js'
+import * as receivables from './receivables.js'
+import * as uncollected from './uncollected.js'
+
+export default class FinanceController {
+  banksIndex = fin(banks.index)
+  banksStore = fin(banks.store)
+  banksUpdate = fin(banks.update)
+  banksPrimary = fin(banks.primary)
+  banksDestroy = fin(banks.destroy)
+  statement = fin(banks.statement)
+
+  chartIndex = fin(chart.index)
+  chartStore = fin(chart.store)
+  chartUpdate = fin(chart.update)
+  chartToggle = fin(chart.toggle)
+  chartDestroy = fin(chart.destroy)
+
+  journalIndex = fin(journal.index)
+  journalStore = fin(journal.store)
+  journalReverse = fin(journal.reverse, 'journal.reverse')
+
+  assetsIndex = fin(assets.index)
+  assetsStore = fin(assets.store)
+  assetsHideCategory = fin(assets.hideCategory)
+  assetsDepreciate = fin(assets.depreciate)
+  assetsDispose = fin(assets.dispose)
+  assetsDestroy = fin(assets.destroy)
+
+  balanceSheet = fin(overview.balanceSheet)
+  summary = fin(overview.summary)
+  dues = fin(overview.dues)
+
+  movementsIndex = fin(movements.index)
+  movementsStore = fin(movements.store)
+  receivablesIndex = fin(receivables.index)
+  customerStatement = fin(receivables.statement)
+  customerCredit = fin(receivables.credit)
+  chequesIndex = fin(cheques.index)
+  chequesClear = fin(cheques.clear)
+  chequesBounce = fin(cheques.bounce)
+  uncollected = fin(uncollected.index, 'receivables.uncollected.view')
+
+  payrollIndex = fin(payroll.index)
+  payrollStore = fin(payroll.store)
+  payrollUpdateLine = fin(payroll.updateLine)
+  payrollAddLine = fin(payroll.addLine)
+  payrollDestroyLine = fin(payroll.destroyLine)
+  payrollApprove = fin(payroll.approve)
+  payrollDestroy = fin(payroll.destroy)
+  payrollPayments = fin(payments.payments)
+  payrollPay = fin(payments.pay)
+  advances = fin(payments.advances)
+  advancesStore = fin(payments.grantAdvance)
+  endOfService = fin(payments.endOfService)
+  endOfServiceSettle = fin(payments.settle)
+  rates = fin(payments.rates)
+  ratesStore = fin(payments.storeRate)
+  ratesUpdate = fin(payments.updateRate)
+  ratesDestroy = fin(payments.destroyRate)
+}

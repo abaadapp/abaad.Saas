@@ -70,6 +70,7 @@ export default [
 
   rel('nothing', async () => {}, { writes: false, run: [[REL]] }),
   rel('three-due-one-waits', async (h) => { await prepaid(h) }, { expect: entries(3) }),
+  rel('only-this-month', async (h) => { await prepaid(h, {}, ['2026-03-01']); await prepaid(h, {}, ['2026-04-01']) }, { expect: entries(1) }),
   rel('last-day-of-previous-month', async (h) => { await prepaid(h) }, { now: '2026-02-28 23:59:59', expect: entries(2) }),
   rel('leap-february', async (h) => { await prepaid(h, {}, ['2028-01-01', '2028-02-01', '2028-03-01']) }, { now: '2028-02-29 05:30:00', expect: entries(2) }),
   rel('dry', async (h) => { await prepaid(h); await prepaid(h, { business_id: 2 }) }, { run: [[REL, '--dry']], writes: false }),

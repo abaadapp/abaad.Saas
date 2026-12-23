@@ -1,0 +1,69 @@
+{
+ "commands/subscriptions_expire.ts": [
+  "subscriptions:expire"
+ ],
+ "commands/payment_links_expire.ts": [
+  "payment-links:expire"
+ ],
+ "commands/cache_prune_expired.ts": [
+  "cache:prune-expired"
+ ],
+ "commands/queue_prune_failed.ts": [
+  "queue:prune-failed"
+ ],
+ "commands/invoices_reconcile_loyalty.ts": [
+  "customer-invoices:reconcile-loyalty"
+ ],
+ "commands/payroll_accrue_expenses.ts": [
+  "payroll:accrue-expenses"
+ ],
+ "commands/payroll_open_drafts.ts": [
+  "payroll:open-drafts"
+ ],
+ "commands/expenses_release_prepaid.ts": [
+  "expenses:release-prepaid"
+ ],
+ "commands/finance_post_missing_sales.ts": [
+  "finance:post-missing-sales"
+ ],
+ "support/ledger.ts": [
+  "finance:post-missing-sales",
+  "expenses:release-prepaid"
+ ],
+ "support/books.ts": [
+  "finance:post-missing-sales",
+  "expenses:release-prepaid"
+ ],
+ "support/loyalty.ts": [
+  "customer-invoices:reconcile-loyalty"
+ ],
+ "support/features.ts": [
+  "customer-invoices:reconcile-loyalty"
+ ],
+ "support/payroll.ts": [
+  "payroll:accrue-expenses",
+  "payroll:open-drafts"
+ ],
+ "support/policies.ts": [
+  "payroll:accrue-expenses",
+  "payroll:open-drafts"
+ ],
+ "support/activity.ts": [
+  "subscriptions:expire"
+ ],
+ "support/eloquent.ts": [
+  "subscriptions:expire"
+ ],
+ "commands/trash_purge.ts": [
+  "trash:purge"
+ ],
+ "support/files.ts": [
+  "trash:purge"
+ ],
+ "queue_worker.ts": [
+  "queue/node-worker"
+ ],
+ "job_handlers.ts": [
+  "queue/node-worker"
+ ]
+}

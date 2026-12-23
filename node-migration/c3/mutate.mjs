@@ -1,0 +1,60 @@
+// C3 — اختبار الطفرات: كلُّ حارسٍ وفرعٍ وشرطِ SQL في app/console يُفسَد وحدَه (عاملٌ مقلوب، حدٌّ مُزاح، شرطٌ محذوف) ثمّ تُعاد سيناريوهاتُ أوامره؛ يجب أن يسقط أحدُها.
+//   node c3/mutate.mjs [--files a.ts,b.ts] [--jobs 4] [--list]       النتيجة: c3/mutants.json (والباقون الأحياءُ بسببهم في c3/mutants-equivalent.json)
+// لا يمسّ app/console: كلُّ عاملٍ على نسخةٍ (app/console_mN) وعلى قاعدةٍ مستنسخةٍ له. ونتيجةُ Laravel تُحسب مرّةً لكلّ سيناريو.
+import { spawn, spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
+import { q, db, POC } from '../t2/lib.mjs'
+const A = process.argv.slice(2); const opt = (f, d) => { const i = A.indexOf(f); return i >= 0 ? A[i + 1] : d }
+const APP = resolve(POC, 'server/app')
+// الملفّ ← بادئاتُ السيناريوهات التي تمرّ به
+const TARGETS = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutate-targets.json'), 'utf8'))
+const OPS = [
+  [/ < /g, ' <= '], [/ <= /g, ' < '], [/ > /g, ' >= '], [/ >= /g, ' > '], [/ === /g, ' !== '], [/ !== /g, ' === '], [/ && /g, ' || '], [/ \|\| /g, ' && '],
+  [/ and /g, ' or '], [/ or /g, ' and '], [/ is null/g, ' is not null'], [/ is not null/g, ' is null'], [/ = (?=\$\d|'|true|false)/g, ' <> '], [/ <> /g, ' = '],
+  [/ asc\b/g, ' desc'], [/ desc\b/g, ' asc'], [/ for update/g, ''], [/round3\(/g, '('], [/\.startOf\('month'\)/g, ''], [/\.endOf\('(day|month)'\)/g, ''], [/\bcontinue\b/g, 'void 0'], [/\bbreak\b/g, 'void 0'],
+  [/\bFAILED\b(?!,| })/g, 'OK'], [/not exists/g, 'exists'], [/if \(!/g, 'if ('], [/ \?\? /g, ' && '],
+]
+/** مواضعُ الكود وحدَها: لا تعليقَ ولا سطرَ استيراد */
+function sites(src) {
+  const skip = [...src.matchAll(/\/\*[\s\S]*?\*\/|^import .*$|^export type .*$|(?<=[\s;{])\/\/ .*$/gm)].map((m) => [m.index, m.index + m[0].length])
+  const out = []
+  for (const [re, to] of OPS) for (const m of src.matchAll(re)) if (!skip.some(([a, b]) => m.index >= a && m.index < b)) out.push({ at: m.index, from: m[0], to, line: src.slice(0, m.index).split('\n').length })
+  return out.sort((a, b) => a.at - b.at)
+}
+const files = opt('--files') ? opt('--files').split(',') : Object.keys(TARGETS); const mutants = []
+for (const f of files) {
+  if (!TARGETS[f]) throw new Error('no scenarios declared for ' + f)
+  const src = readFileSync(resolve(APP, 'console', f), 'utf8')
+  for (const s of sites(src)) { const code = src.split('\n')[s.line - 1].trim(); const col = s.at - src.lastIndexOf('\n', s.at - 1); mutants.push({ id: createHash('sha1').update(f + code + s.from + s.to + src.split('\n')[s.line - 1].slice(0, col)).digest('hex').slice(0, 8), file: f, ...s, code: code.length > 150 ? '…' + code.slice(Math.max(0, col - 70), col + 70) + '…' : code, only: TARGETS[f].join(',') }) }
+}
+if (A.includes('--list')) { for (const m of mutants) console.log(m.id, m.file + ':' + m.line, JSON.stringify(m.from), '→', JSON.stringify(m.to)); console.log(mutants.length); process.exit(0) }
+const equivPath = resolve(import.meta.dirname, 'mutants-equivalent.json'); const EQ = existsSync(equivPath) ? JSON.parse(readFileSync(equivPath, 'utf8')) : {}
+const cache = resolve(POC, 'results/c3-laravel-cache'); rmSync(cache, { recursive: true, force: true }); mkdirSync(cache, { recursive: true })
+const jobs = Math.min(Number(opt('--jobs', 4)), mutants.length)
+for (let i = 0; i < jobs; i++) { await q(`drop database if exists "${process.env.ABAAD_POC_DB}_m${i}"`); await q(`create database "${process.env.ABAAD_POC_DB}_m${i}" template "${process.env.ABAAD_POC_DB}_tpl"`) }
+await db.end()
+const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, [resolve(import.meta.dirname, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('close', (code) => ok({ code, out })) })
+// خطُّ الأساس: بلا طفرةٍ كلُّ شيءٍ أخضر — وإلّا فلا معنى لسقوطه بعدها. ويملأ ذاكرةَ نتائج Laravel
+const groups = [...new Set(mutants.flatMap((m) => m.only.split(',')))]
+await Promise.all([...Array(jobs).keys()].map(async (i) => { for (;;) { const g = groups.shift(); if (!g) return; const r = await run(i, g, 'console'); if (r.code !== 0) { console.log('baseline is red for ' + g + '\n' + r.out.slice(0, 1500)); process.exit(2) } } }))
+const queue = [...mutants]; const done = []; const t0 = Date.now(); setInterval(() => console.log(`… ${done.length}/${mutants.length} after ${Math.round((Date.now() - t0) / 1000)} s`), 120000).unref()
+await Promise.all([...Array(jobs).keys()].map(async (i) => {
+  const dir = `console_m${i}`
+  for (;;) {
+    const m = queue.shift(); if (!m) break
+    rmSync(resolve(APP, dir), { recursive: true, force: true }); cpSync(resolve(APP, 'console'), resolve(APP, dir), { recursive: true })
+    const p = resolve(APP, dir, m.file); const src = readFileSync(p, 'utf8'); writeFileSync(p, src.slice(0, m.at) + m.to + src.slice(m.at + m.from.length))
+    const r = await run(i, m.only, dir, ['--bail']); const by = /KILLED by (.*)/.exec(r.out)?.[1]
+    m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
+    done.push(m)
+    if (m.status === 'SURVIVED' || m.status === 'error') console.log(`${m.status}  ${m.id} ${m.file}:${m.line} ${JSON.stringify(m.from)} → ${JSON.stringify(m.to)}   ${m.code}${m.status === 'error' ? '\n' + m.by : ''}`)
+  }
+  rmSync(resolve(APP, dir), { recursive: true, force: true })
+}))
+const n = (s) => done.filter((m) => m.status === s).length
+const path = resolve(import.meta.dirname, 'mutants.json'); const prev = opt('--files') && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).filter((m) => !files.includes(m.file)) : []
+writeFileSync(path, JSON.stringify([...prev, ...done.map(({ only, at, by, ...m }) => ({ ...m, by: m.status === 'killed' ? by.split(':').slice(0, 2).join(':').slice(0, 90) : undefined }))].sort((a, b) => (a.file + String(a.line).padStart(5, '0') + a.id < b.file + String(b.line).padStart(5, '0') + b.id ? -1 : 1)), null, 0).replaceAll('},{', '},\n{') + '\n')
+console.log(`C3 mutants: ${done.length} — killed ${n('killed')}, equivalent ${n('equivalent')}, survived ${n('SURVIVED')}, error ${n('error')}`)
+process.exit(n('SURVIVED') || n('error') || done.length !== mutants.length ? 1 : 0)

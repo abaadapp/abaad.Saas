@@ -167,3 +167,23 @@
 - **ن١ (أُصلح في حارس T4 المشترك، T5B 12-23 — مجموعة G + طفرات g01–g03):** الضيف (أو من حُذفت جلسته) الذي يطلب مسارًا من مسارات التاجر بترويسة `Accept: application/json` يأخذ في Laravel **401 `{"message":"Unauthenticated."}`** وفي حارس T4 المشترك **302 إلى `/`**. حارس T12 صحّح هذا لمسارات `super-admin/*`؛ مسارات التاجر تحتاج الإصلاح نفسه في `server/app/controllers/t4_controller.ts` (يملكه وكيل T5B).
 - **ن٢ (أُصلح: `.clearQs()` على تحويلات الحارس غير resume — مجموعة G، الطفرة g02):** `forwardQueryString: true` في `config/app.ts` يجعل التحويل `redirect().toPath()` يُلحق استعلام الطلب بينما لا يفعل Laravel. حارس T12 يستعمل `.clearQs()`؛ حارس T4 للضيف ما زال يُلحقه.
 - **PR #470 (منقول):** `blockReason` لمدير المنصّة (حذف ⇒ user_removed، إيقاف ⇒ user_suspended)، وجلسة الدعم تُفحص في كل طلب (المدير المنتحِل موجود، blockReason، بصمة HMAC بمفتاح `app.key` الخام)، والإنهاء الصلب يقوم به Laravel عبر `/session/resume` (اتفاقيّة T4C). حذف جلسات الدعم عند الإيقاف (`UserSessions::endSupportSessions`) يقوم به Laravel وقت الكتابة؛ مسار الإيقاف نفسه (POST toggle) غير منقول إلى Node بعد (يُنقل مع الكتابات).
+
+## C3 — الأوامر المجدولة والطابور
+
+### ملاحظاتٌ في Laravel نفسه (طوبق سلوكُها كما هو؛ لم يُعدَّل كود التطبيق)
+
+| # | الموضع | ما يقع | البرهان | الأثر |
+|---|---|---|---|---|
+| C3-1 | `trash:purge` ← `TrashController::eraseRow` | عميلٌ في السلّة تجاوز 90 يومًا وله فاتورةُ عميلٍ أو تحصيلٌ أو رابطُ دفع (مفتاحٌ أجنبيّ `RESTRICT`)، أو صنفٌ محذوفٌ هو مكوّنٌ في وصفةٍ قائمة: `QueryException` لا يلتقطها الأمر (يلتقط `DomainException` وحدها) فيسقط برمز 1. ويتكرّر **كلَّ ليلة** عند الصفّ نفسه، فلا يُكنس ما بعده: بقيّةُ العملاء، و`dismissed_notifications`، و`notification_states`، لكلّ المتاجر | `c3/scenarios/05-trash.mjs`: `customer-with-an-invoice-stops-the-command` و`product-inside-a-recipe-stops-the-command` | لا محوَ خاطئ؛ لكنّ الكنس الليليّ يتوقّف بصمت |
+| C3-2 | `finance:post-missing-sales` ← `Books::recordSale` | «أله قيد؟» يُسأل قبل قفل المتجر. تشغيلان متزامنان (المجدولُ ومشغّلٌ بيده) يرحّلان البيعةَ نفسَها مرّتين. `withoutOverlapping` يحرس المجدولَ من نفسه فقط | `c3/scenarios/02-ledger.mjs`: `two-at-once` (46 قيدًا بدل 24 في تشغيلٍ مقيس) | ازدواجُ إيرادٍ وتكلفة إن شُغّل الأمرُ بيدٍ وقتَ عمله المجدول |
+| C3-3 | `trash:purge` ← `purgeRow('product')` | القراءةُ الثانية تحت القفل `withTrashed()` لا `onlyTrashed()` (المصروفُ يفحصها): صنفٌ استُعيد بين قراءة القائمة ودوره يُمحى نهائيًّا وهو قائم | قراءةُ الكود (لم يُصنع سباقٌ له) | نافذةٌ قصيرة جدًّا |
+| C3-4 | `PasswordResetMail` | يستورد `ShouldQueue` ولا يطبّقه: يُرسل داخل الطلب. وثيقةُ T11 تعدّه مصطفًّا — المصطفُّ بريدان لا ثلاثة | `c3/inventory.md` | توثيقٌ فقط |
+| C3-5 | `payroll:open-drafts`، وحصصُ `payroll_proration` و`expense_prepaid` | سياساتُها `available=false` في `AccountingPolicies::REGISTRY`، فلا يفتح الأمرُ مسودّةً في الإنتاج اليوم مهما كان الإعداد. بُرهن مسارُها بفتح السجلّ في الجانبين للاختبار وحده | `policy-not-available` و`c3/constants-check.mjs` | — |
+
+### فروقٌ معلَنة في نقل Node
+
+- **السجلّ:** ما يكتبه Laravel في ملفّ السجلّ (`report()`، `Log::error`) يكتبه Node سطرَ JSON على stderr. لا يُقارَن نصُّه.
+- **نصُّ أخطاء قاعدة البيانات:** سطرُ Laravel فيه `SQLSTATE[…] (Connection: …, SQL: …)`، وسطرُ Node نصُّ PostgreSQL وحده. لا أثرَ له في القاعدة إلّا في `failed_jobs.exception`.
+- **شريطُ التقدّم** في `finance:post-missing-sales` لا يُكتب.
+- **ختمُ `live-stamp:0`** يُكتب كما يكتبه Laravel (المفتاحُ والمدّة)، وقيمتُه زمنٌ ورقمٌ عشوائيّ بطبيعتها.
+- **`BoutiqueSaleAccrual::accrue`** لم يُنقل: سياستُه غيرُ متاحة في الكود. لو فُتحت يومًا يرمي `recordSale` بدل أن يسكت، و`constants-check` يسقط.

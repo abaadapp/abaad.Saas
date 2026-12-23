@@ -4,7 +4,7 @@
 // فتُقارَن الأوقاتُ حرفيًّا — لا مطبِّعَ «الآن».
 // تعريف السيناريو: { name, now, setup?: async (h) => {}, run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
 import { spawn } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, POC, db } from '../t2/lib.mjs'
 import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf } from '../auto/state.mjs'
@@ -15,22 +15,33 @@ const quiet = A.includes('--quiet')
 // العمّال: كلُّ شريحةٍ على نسخةٍ من القاعدة (CREATE DATABASE … TEMPLATE) لها وحدها، فلا يلتقي سيناريوان. حارسُ الفتحة (.slot) يبقى على القاعدة الأمّ.
 const SHARD = process.env.C3_SHARD ? Number(process.env.C3_SHARD) : null
 const JOBS = Number(opt('--jobs') ?? 4)
+/** القالبُ الذي تُستنسخ منه: نسخةٌ من قاعدة الفتحة لا يتّصل بها أحد — bash c3/run.sh --template */
+const template = `${process.env.ABAAD_POC_DB}_tpl`
 const cloneName = (i) => `${process.env.ABAAD_POC_DB}_w${i}`
 if (SHARD !== null) db.options.database = cloneName(SHARD)
+if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ الطفرات: نسخةٌ له وحده
+const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
+const CACHE = process.env.C3_LARAVEL_CACHE ?? null // نتيجةُ Laravel لا تتبدّل بين طفرةٍ وأخرى: تُقرأ إن وُجدت (للطفرات وحدها، لا لتشغيل الإثبات)
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 // ما لا يمكن أن يتطابق: قيمةُ ختم التغيّر (microtime + رقمٌ عشوائيّ) وUUID. وما عداه حرفيّ.
 const norm = (t, r, def) => Object.fromEntries(Object.entries(r).map(([c, v]) => {
+  if (typeof v === 'number' && (def.mask ?? []).some((m) => m.table === t && m.column === c)) v = String(v)
   if (typeof v === 'string') { v = v.replace(UUID, '«uuid»'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
     for (const m of def.mask ?? []) if (m.table === t && m.column === c) v = v.replace(new RegExp(m.regex, 'g'), m.replace) }
   return [c, v]
 }))
 const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) => [t, { inserted: x.inserted.map((r) => norm(t, r, def)), updated: x.updated.map((u) => ({ key: u.key, before: norm(t, u.before, def), after: norm(t, u.after, def) })), deleted: x.deleted.map((r) => norm(t, r, def)) }]))
 
-function exec(side, args, def) {
-  const env = { ...process.env, ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
-  const [cmd, argv, cwd] = side === 'laravel' ? ['php', [resolve(POC, 'c3/artisan.php'), ...args, '--no-ansi'], resolve(POC, 'laravel-ref')]
-    : ['node', ['--import', resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), resolve(POC, 'server/app/console/test_entry.ts'), ...args], resolve(POC, 'server')]
-  return new Promise((ok) => { const p = spawn(cmd, argv, { env, cwd }); let out = '', err = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); p.on('close', (code) => ok({ code, out, err })) })
+function exec(side, step, def) {
+  const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
+  const env = { ...process.env, ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
+  // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
+  const php = side === 'laravel' || args.artisan
+  const script = args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
+  const list = args.push ? [JSON.stringify(args.push)] : args.artisan ?? args.work ?? args.list
+  const [cmd, argv, cwd] = php ? ['php', [resolve(POC, script), ...list, ...(args.push ? [] : ['--no-ansi'])], resolve(POC, 'laravel-ref')]
+    : ['node', ['--import', resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), resolve(POC, script), ...list], resolve(POC, 'server')]
+  return new Promise((ok) => { const p = spawn(cmd, argv, { env, cwd }); let out = '', err = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); const t = setTimeout(() => { err += ' [timeout]'; p.kill('SIGKILL') }, Number(process.env.C3_TIMEOUT ?? 120) * 1000); p.on('close', (code) => { clearTimeout(t); ok({ code, out, err }) }) })
 }
 async function runSide(side, def) {
   const outs = []
@@ -76,13 +87,19 @@ function diff(a, b, unordered) {
 export async function runOne(def) {
   const t0 = Date.now(); const s = {}
   await restoreBaseline(); await def.setup?.(helpers); const base = await dumpState(['migrations'])
+  const cached = CACHE && resolve(CACHE, def.name.replace(/[^\w-]/g, '_') + '.json')
   for (const side of ['laravel', 'node']) {
+    if (side === 'laravel' && cached && existsSync(cached)) { s.laravel = JSON.parse(readFileSync(cached, 'utf8')); continue }
     if (side === 'node') { await restoreBaseline(); await def.setup?.(helpers) }
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
-    s[side] = { outs, st, d: normDelta(await deltaOf(base, st), def) }
+    s[side] = { outs, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
+    if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify(s.laravel))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
+  // دَينٌ معلَن: ما يرفضه Node عمدًا لأنّ تابعَه لم يُنقل. لا يُقارَن، ويُفحص أنّ Node رفض بلا أثر، ويُطبع DEBT لا PASS
+  if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
   const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
+  if (JSON.stringify(s.laravel.probe) !== JSON.stringify(s.node.probe)) bad.push(`probe (files): laravel=${short(s.laravel.probe)} node=${short(s.node.probe)}`)
   s.laravel.outs.forEach((o, i) => {
     const n = s.node.outs[i]; const cut = def.maskOut ?? ((x) => x)
     if (o.code !== n.code) bad.push(`exit[${i}]: laravel=${o.code} node=${n.code} ${short(n.err.slice(-300))} ${short(o.err.slice(0, 200))}`)
@@ -102,13 +119,13 @@ if (process.argv[1] === import.meta.filename) {
   const dir = resolve(import.meta.dirname, 'scenarios'); const files = opt('--file') ? opt('--file').split(',').map((f) => resolve(dir, f)) : readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort().map((f) => resolve(dir, f))
   const defs = []; for (const f of files) defs.push(...(await import(f)).default)
   const names = new Set(); for (const d of defs) { if (names.has(d.name)) throw new Error('duplicate scenario ' + d.name); names.add(d.name) }
-  const sel = defs.filter((d) => !opt('--only') || d.name.startsWith(opt('--only')))
+  const sel = defs.filter((d) => !opt('--only') || opt('--only').split(',').some((o) => d.name.startsWith(o)))
   if (!sel.length) { console.log('no scenario matches'); process.exit(1) }
   const out = resolve(POC, 'results'); mkdirSync(out, { recursive: true })
   const all = []
   if (SHARD === null && JOBS > 1 && sel.length > 1) {
     const n = Math.min(JOBS, sel.length)
-    for (let i = 0; i < n; i++) { await q(`drop database if exists "${cloneName(i)}"`); await q(`create database "${cloneName(i)}" template "${process.env.ABAAD_POC_DB}"`).catch((e) => { throw new Error('cannot clone the database (stop the servers first: servers.sh stop-keep-db): ' + e.message) }) }
+    for (let i = 0; i < n; i++) { await q(`drop database if exists "${cloneName(i)}"`); await q(`create database "${cloneName(i)}" template "${template}"`) }
     await db.end()
     await Promise.all([...Array(n).keys()].map((i) => new Promise((ok) => { const p = spawn(process.execPath, [import.meta.filename, ...A], { env: { ...process.env, C3_SHARD: String(i), C3_SHARDS: String(n) }, stdio: 'inherit' }); p.on('close', ok) })))
     for (let i = 0; i < n; i++) all.push(...JSON.parse(readFileSync(resolve(out, `c3-scenarios-${i}.json`), 'utf8')))
@@ -120,13 +137,14 @@ if (process.argv[1] === import.meta.filename) {
       for (const d of mine) {
         let r; try { r = await runOne(d) } catch (e) { r = { name: d.name, ok: false, bad: ['runner: ' + e.message], rows: 0, tables: [], ms: 0 } }
         all.push(r)
-        if (!quiet || !r.ok) console.log(`${r.ok ? 'PASS' : 'FAIL'}  [c3] ${r.name} — rows=${r.rows} ${r.tables.join(',')} (${r.ms} ms)` + r.bad.slice(0, 12).map((b) => '\n   ✗ ' + b).join('') + (A.includes('--show') ? '\n' + r.out?.join('\n---\n') : ''))
+        if (!r.ok && A.includes('--bail')) { console.log(`KILLED by ${r.name}: ${r.bad[0].slice(0, 200)}`); break }
+        if (!quiet || !r.ok || r.debt) console.log(`${r.ok ? (r.debt ? 'DEBT' : 'PASS') : 'FAIL'}  [c3] ${r.name}${r.debt ? ' — ' + r.debt : ''} — rows=${r.rows} ${r.tables.join(',')} (${r.ms} ms)` + r.bad.slice(0, 12).map((b) => '\n   ✗ ' + b).join('') + (A.includes('--show') ? '\n' + r.out?.join('\n---\n') : ''))
       }
     } finally { await restoreBaseline(); await dropBaseline() }
     if (SHARD !== null) { writeFileSync(resolve(out, `c3-scenarios-${SHARD}.json`), JSON.stringify(all)); process.exit(0) }
   }
-  writeFileSync(resolve(out, 'c3-scenarios.json'), JSON.stringify(all, null, 1))
+  if (!process.env.C3_DB) writeFileSync(resolve(out, 'c3-scenarios.json'), JSON.stringify(all, null, 1))
   const failed = all.filter((r) => !r.ok).length
-  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
+  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed, ${all.filter((r) => r.debt).length} of them declared debt${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
   process.exit(failed || all.length !== sel.length ? 1 : 0)
 }

@@ -7,10 +7,7 @@ import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), OUT = `${POC}/results/c15`; mkdirSync(OUT, { recursive: true })
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : (process.argv[i + 1] ?? true) }
 const { db, laravelBase } = await import('../server/app/t4/env.ts')
-const { withCtx } = await import('../server/app/pdf/runtime/ctx.ts')
-const { Carbon } = await import('../server/app/pdf/runtime/carbon.ts')
-const { Req } = await import('../server/app/pdf/runtime/index.ts')
-const { ops, R, F } = await import('./ops.mjs')
+const { R } = await import('./ops.mjs')
 const { cases } = await import('./cases.mjs')
 const { spawn } = await import('node:child_process')
 // أربعُ عمليّاتٍ معًا: كلٌّ تأخذ شريحتها (أوراكلها وNode)، والجمعُ هنا
@@ -35,20 +32,7 @@ const want = (await Promise.all(Array.from({ length: JOBS }, async (_, i) => {
   return readFileSync(f + '.out', 'utf8').trim().split('\n').map((l) => JSON.parse(l))
 }))).flat()
 const t1 = Date.now(); let bad = 0, bytes = 0, throws = 0; const kinds = {}, by = {}, seen = new Map()
-const { setRandom } = await import('../server/app/pdf/runtime/facades.ts')
-export async function draw(c) {
-  let rnd = 0; F.setRandomBytes((n) => Buffer.alloc(n, 7)); setRandom((n) => `R${++rnd}`.padEnd(n, 'x'))
-  const client = await db.connect()
-  try {
-    await client.query('begin'); for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch { await client.query('rollback to savepoint q') } }
-    return await withCtx({ db: client, tx: true, locale: c.locale ?? 'ar', now: c.now ? Carbon.constructor && nowOf(c.now) : null, baseUrl: laravelBase, console: true, request: new Req(R.fromJs(c.query ?? {}) ), session: new Map(Object.entries(c.session ?? {})) }, async () => {
-      const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
-      if (c.user) ctx().user = await (await import('../server/app/pdf/generated/classes/User.ts')).User.query().find(c.user)
-      return { out: await ops[c.op](c) }
-    })
-  } catch (e) { return { throws: e.kind ?? e.name, status: e.status, message: String(e.message), stack: String(e.stack).split('\n').slice(0, 9).join('\n').replace(/file:\/\/\S*node-migration/g, '') } } finally { await client.query('rollback'); client.release() }
-}
-const nowOf = (s) => { const m = s.match(/\d+/g).map(Number); return Date.UTC(m[0], m[1] - 1, m[2], m[3] ?? 0, m[4] ?? 0, m[5] ?? 0) }
+const { draw } = await import('./draw.mjs')
 /** أوّلُ فرقٍ بمساره في الشكل، وبموضعه في النصّ */
 const spot = (x, y, at = '') => {
   if (x === y) return null

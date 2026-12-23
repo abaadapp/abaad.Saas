@@ -419,6 +419,18 @@ if (want('LO')) {
   }
 }
 
+if (want('EP')) {
+  // صفحة الخطأ كما يعرضها Laravel (errors::minimal) — بايتًا ببايت على النظامين لكلّ نوع عميل: 404 (مسار غير موجود وقيد معرّف)، 419، 403 (رسالة الصلاحية)
+  const DEL = await login('delivery_a'), AA = await login('admin_a')
+  const raw = async (base, method, path, jar, headers = {}) => { const r = await fetch(base + path, { method, redirect: 'manual', headers: { ...(jar ? { cookie: jar.ck() } : {}), ...headers } }); return { status: r.status, ct: (r.headers.get('content-type') ?? '').split(';').join(';'), body: await r.text() } }
+  const kinds = { html: { accept: 'text/html' }, xhr_html: { accept: 'text/html', 'x-requested-with': 'XMLHttpRequest' } }
+  const cases = [['404 unregistered route', 'GET', '/no/such/page', null], ['404 non-numeric id (guest)', 'GET', '/admin/products/abc', null], ['404 non-numeric id (admin)', 'GET', '/admin/products/abc/edit', AA], ['419 POST without a CSRF token', 'POST', '/admin/inventory/adjustments', AA], ['403 section not allowed', 'GET', '/admin/products', DEL]]
+  for (const [name, method, path, jar] of cases) for (const [k, h] of Object.entries(kinds)) {
+    const l = await raw(L, method, path, jar, h), n = await raw(N, method, path, jar, h)
+    check('EP', `${name} [${k}] — same status, content type and page bytes`, l.status === n.status && l.ct === n.ct && l.body === n.body, { laravel: { status: l.status, ct: l.ct, len: l.body.length, head: l.body.slice(0, 120) }, node: { status: n.status, ct: n.ct, len: n.body.length, head: n.body.slice(0, 120) } })
+  }
+}
+
 if (want('K')) {
   const CASH2 = await login('cashier_a')
   await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)

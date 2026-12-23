@@ -40,10 +40,12 @@ const { runScenario: run } = await patched('scenario.mjs', [
   // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق
   // نصوصُ الأخطاء لا مفاتيحُها وحدها — إلّا خطأَ القاعدة: نصُّه في Laravel يحمل الاستعلامَ كلَّه (ج٧-٢)
   ['return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
+  // خياراتٌ من ‎distinct‎ بلا ORDER BY: مجموعةٌ لا ترتيب (كما في page-list.mjs)
+  ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) for (const k of ['sources', 'kinds']) if (Array.isArray(r?.page?.props?.[k])) r.page.props[k].sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1))\n    if (a.parallel) { // ترتيب"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p);"],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
-  ['if (a.flash && JSON', 'if (a.flash && !a.parallel && JSON'],
+  ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])

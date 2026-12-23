@@ -1,0 +1,9 @@
+{
+ "banks.ts «!(e instanceof ClosedPeriod)»⇒«false» @if (!(e instanceof ClosedPeriod)) throw e": "لا يرمي ربطُ الورقة ولا القيدُ الافتتاحيّ رفضًا غيرَ إقفال الفترة: الطرفان من الشجرة ومتوازنان، والورقةُ المغلقة تُتخطّى قبل الترحيل",
+ "banks.ts «await x.q('delete from bank_statement_lines where bank_accou»⇒«;» @await x.q('delete from bank_statement_lines where bank_account_id = $1', [a.id])": "المفتاحُ الأجنبيّ ON DELETE CASCADE يحذف السطور مع الحساب",
+ "movements.ts «await ensureSystemAccounts(x, bid)»⇒«;» @await ensureSystemAccounts(x, bid)": "الترحيلُ نفسُه (Ledger::post) يبني الشجرة إن غابت",
+ "movements.ts «||»⇒«&&» @if ((e as any)?.code !== '23505' || m.fingerprint === null) throw e": "فرعُ إعادة الرمي بعده (!existing) يردّ الخطأ نفسه",
+ "movements.ts «<»⇒«<=» @if (amount < 0.001) throw new LedgerRefused(f.t('المبلغ يجب أن يكون أكبر من صفر'))": "قاعدةُ التحقّق min:0.001 تردّ ما دونها قبل الوصول",
+ "movements.ts «(e as any)?.code !== '23505' || m.fingerprint === null»⇒«false» @if ((e as any)?.code !== '23505' || m.fingerprint === null) throw e": "فرعُ إعادة الرمي بعده (!existing) يردّ الخطأ نفسه",
+ "movements.ts «amount < 0.001»⇒«false» @if (amount < 0.001) throw new LedgerRefused(f.t('المبلغ يجب أن يكون أكبر من صفر'))": "قاعدةُ التحقّق min:0.001 تردّ ما دونها قبل الوصول"
+}

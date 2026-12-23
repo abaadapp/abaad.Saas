@@ -14,7 +14,7 @@ foreach (['en', 'ar'] as $loc) {
 // ملصقُ البوّابة: قالبُ Laravel نفسُه وفيه مواضعُ ما يتبدّل
 $poster = preg_replace('/ibm-plex-arabic\.css(\?v=\w+)?/', '@@FONT@@', view('portal.ribbon.poster', ['shop' => '@@SHOP@@', 'logo' => '@@LOGO@@', 'url' => Portal::url(), 'qr' => Qr::svg(Portal::url(), 320)])->render());
 $out = [
-    'STATUS' => ['ALL' => OrderStatus::ALL, 'CLOSED' => OrderStatus::CLOSED, 'LEFT_SHOP' => OrderStatus::LEFT_SHOP, 'FULFILLED' => OrderStatus::FULFILLED, 'NEXT' => $private(OrderStatus::class, 'NEXT')],
+    'STATUS' => ['CANCELLED' => OrderStatus::CANCELLED, 'ALL' => OrderStatus::ALL, 'CLOSED' => OrderStatus::CLOSED, 'LEFT_SHOP' => OrderStatus::LEFT_SHOP, 'FULFILLED' => OrderStatus::FULFILLED, 'NEXT' => $private(OrderStatus::class, 'NEXT'), 'SETTLEMENT_KINDS' => App\Models\Transaction::SETTLEMENT_KINDS, 'RIBBON' => array_values(array_map('intval', (array) config('whatsapp.ribbon_businesses', [])))],
     'REGISTER' => ['STAGES' => SalesRegister::PREP_STAGES, 'PAID' => SalesRegister::PAID, 'PARTIAL' => SalesRegister::PARTIAL, 'UNPAID' => SalesRegister::UNPAID, 'VOID' => SalesRegister::VOID, 'AWAITING' => SalesRegister::AWAITING_PAYMENT, 'CANCELLED' => $private(SalesRegister::class, 'CANCELLED')],
     'ERRORS' => [422 => (new Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer(false))->render(new Symfony\Component\HttpKernel\Exception\HttpException(422))->getAsString()],
     'BOARD' => [

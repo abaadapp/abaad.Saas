@@ -1,6 +1,6 @@
 # C8 — مصفوفة الصلاحيات (مولَّدة: node c8/matrix.mjs)
 
-43 مسارًا × 25 فاعلًا = 1075 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
+51 مسارًا × 25 فاعلًا = 1275 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
 403 مُنع عند الباب · 404 دخل ولم يجد المعرّف 999999 · 302/303 دخل ورُفض مدخلُه الفارغ (أو حُوِّل إلى الموضع المكتوب) · `c4_sales` موقوفٌ بجلسةٍ حيّة (حكمُ Node وحده).
 
 | المسار | guest | admin_a | manager_a | accountant_a | inventory_a | sales_a | delivery_a | cashier_a | manual_a | manualempty_a | admin_b | admin_c | admin_e | super | psales | c8_cust | c8_custset | c8_mkt | c8_orders | c8_prep | c8_prepb1 | c4_nobiz | support:admin_a | support:admin_c | c4_sales |
@@ -31,6 +31,11 @@
 | POST /admin/customers/{id}/portal | 419 | 404 | 404 | 404 | 403 | 404 | 403 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 404 | 302 | 409 |
 | GET /admin/customers/portal/poster | 302 / | 404 | 404 | 404 | 403 | 404 | 403 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 200 | 302 | 403 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /session/resume |
 | GET /admin/orders | 302 / | 200 | 200 | 200 | 403 | 200 | 200 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 200 | 302 | 403 | 403 | 403 | 403 | 200 | 403 | 403 | 403 | 200 | 200 | 302 /session/resume |
+| GET /admin/customers/export/xlsx | 302 / | 302 /login | 302 /login | 302 /login | 403 | 302 /login | 403 | 403 | 403 | 403 | 302 /login | 302 /subscription-expired | 302 /login | 409 | 409 | 302 /login | 302 /login | 403 | 403 | 403 | 403 | 409 | 302 /login | 302 /login | 302 /session/resume |
+| POST /admin/customers/import | 419 | 302 | 302 | 302 | 403 | 302 | 403 | 403 | 403 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 409 |
+| GET /admin/customers/import/preview | 302 / | 302 /admin/customers | 302 /admin/customers | 302 /admin/customers | 403 | 302 /admin/customers | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 /subscription-expired | 302 /admin/customers | 302 | 403 | 302 /admin/customers | 302 /admin/customers | 403 | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 /admin/customers | 302 /session/resume |
+| POST /admin/customers/import/confirm | 419 | 302 /admin/customers | 302 /admin/customers | 302 /admin/customers | 403 | 302 /admin/customers | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 /subscription-expired | 302 /admin/customers | 302 | 403 | 302 /admin/customers | 302 /admin/customers | 403 | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 | 409 |
+| POST /admin/customers/import/cancel | 419 | 302 /admin/customers | 302 /admin/customers | 302 /admin/customers | 403 | 302 /admin/customers | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 /subscription-expired | 302 /admin/customers | 302 | 403 | 302 /admin/customers | 302 /admin/customers | 403 | 403 | 403 | 403 | 403 | 302 /admin/customers | 302 | 409 |
 | GET /admin/orders/collections/{id} | 302 / | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 404 | 302 /session/resume |
 | POST /admin/orders/{number}/send | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
 | POST /admin/orders/{number}/contact-recipient | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
@@ -38,8 +43,11 @@
 | POST /admin/orders/{number}/review-invite | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
 | POST /admin/orders/{number}/status-notice | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
 | PUT /admin/orders/{number}/details | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 303 /subscription-expired | 404 | 303 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 303 | 409 |
+| POST /admin/orders/{number}/status | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
+| DELETE /admin/orders/{number} | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 303 /subscription-expired | 404 | 303 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 303 | 409 |
 | GET /admin/orders/{id}/gift-card | 302 / | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 404 | 302 /session/resume |
 | GET /admin/preparation | 302 / | 200 | 200 | 403 | 200 | 200 | 200 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 200 | 302 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | 200 | 200 | 302 /session/resume |
+| POST /admin/preparation/{number}/move | 419 | 302 | 302 | 403 | 302 | 302 | 302 | 403 | 403 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | POST /admin/preparation/{number}/check | 419 | 302 | 302 | 403 | 302 | 302 | 302 | 403 | 403 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | GET /admin/preparation/{number}/timeline | 302 / | 404 | 404 | 403 | 404 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 403 | 404 | 404 | 302 /session/resume |
 | GET /admin/preparation/customer-invoices/{id}/timeline | 302 / | 404 | 404 | 403 | 404 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 403 | 404 | 404 | 302 /session/resume |

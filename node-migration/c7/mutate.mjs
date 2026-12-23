@@ -54,7 +54,7 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
-const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {

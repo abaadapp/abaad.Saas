@@ -1,5 +1,5 @@
 /** C1 — ‎DatabasePresenceVerifier‎: استعلاما exists/unique كما يبنيهما Laravel على PostgreSQL، بارتباطات نصّيّة كما يرسلها PDO */
-import { PhpError, isArr, isObj, str, type PhpValue } from './php.js'
+import { PhpError, isArr, str, type PhpValue } from './php.js'
 import type { Where } from './rule.js'
 
 /** pg.Pool أو PoolClient (داخل معاملة المتحكّم) */

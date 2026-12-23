@@ -1,4 +1,5 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
 /** SuperAdmin\SectorController@store#1 — app/Http/Controllers/SuperAdmin/SectorController.php:92
@@ -44,7 +45,7 @@ export const store = (): RuleSet => ({
 
 /** SuperAdmin\SectorController@update#1 — app/Http/Controllers/SuperAdmin/SectorController.php:121
  * في المصدر: self::rules، $sector->code، $sector->id، self::messages، self::attributes */
-export const update = (p: { id: Id }): RuleSet => ({
+export const update = (p: { code: string; id: Id }): RuleSet => ({
   rules: {
     name_en: ['nullable', 'string', 'max:100'],
     icon: [
@@ -53,7 +54,7 @@ export const update = (p: { id: Id }): RuleSet => ({
     ],
     sort: ['nullable', 'integer', 'min:0', 'max:999'],
     active: ['nullable', 'boolean'],
-    code: ['nullable', 'string', /* DYNAMIC: in:"C1CODE990003" في متجر 2 */ 'in:"C1CODE990001"'],
+    code: ['nullable', 'string', Rule.in([p.code])],
     name: ['required', 'string', 'max:100', `unique:sectors,name,"${p.id}",id`],
   },
   messages: {

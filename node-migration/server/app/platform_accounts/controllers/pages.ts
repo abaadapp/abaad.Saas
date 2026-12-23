@@ -8,16 +8,20 @@ import { paginateBag, queryBag } from '../../t12/shared.js'
 import { scalarOf, type Ent } from '../../t12/query.js'
 import { K } from '../constants.js'
 import { platform, type Handler, type Reply } from '../http.js'
+import { mailConfigured } from './businesses.js'
+import { limitCap, limitUsed, type LimitKey } from '../../settings/business.js'
+import { googleView, whatsappView } from '../support/connections.js'
+import { round3 } from '../support/money.js'
 import * as Agreements from '../support/agreements.js'
 import { trialDays, ownerOf } from '../support/companies.js'
 import { json, NotFound, num, parse, routeUrl, stamp, str, truthy, type P, type Row } from '../support/ctx.js'
 import { provider } from '../support/design.js'
 import * as Docs from '../support/documents.js'
-import { customizable } from '../support/editor.js'
+import * as Editor from '../support/editor.js'
 import * as Forms from '../support/forms.js'
 import * as Html from '../support/html.js'
-import { capabilityOptions, counted, forNewMerchant, unitPrice } from '../support/pricing.js'
-import { pendingRenewal } from '../support/billing.js'
+import { capabilityOptions, counted, forNewMerchant, planPriceFor, shopOf, unitPrice } from '../support/pricing.js'
+import { pendingRenewal, price } from '../support/billing.js'
 import * as Signup from '../support/signup.js'
 import * as Templates from '../support/templates.js'
 import * as V from '../support/views.js'
@@ -50,6 +54,34 @@ export default class PagesController {
   // ───── الشركات ─────
   createBusiness(ctx: HttpContext) {
     return page(ctx, 'Platform/Businesses/Create', async (x, bag) => { const options = await businessOptions(x); return { options, sectorId: sectorAsked(options, bag) ?? (options.sectors.length === 1 ? options.sectors[0].id : null) } })
+  }
+  showBusiness(ctx: HttpContext) {
+    return page(ctx, 'Platform/Businesses/Show', async (x) => {
+      const found = await V.businessCard(x, ctx.params.id)
+      if (!found) throw new NotFound('')
+      const { row: b, card } = found, id = Number(b.id), owner = await ownerOf(x, id), money = await V.money(x), shop = (await shopOf(x, id))!, count = async (sql: string) => Number(await x.value(`select count(*) from ${sql}`, [id])), SOLD = `orders where business_id = $1 and is_held = false and status <> 'ملغي'`, STAFF = `users where business_id = $1 and role <> 'super_admin' and deleted_at is null`
+      const orders = await count(SOLD), sales = num(await x.value(`select sum(total) from ${SOLD}`, [id])), staff = new Map((await x.q(`select branch, count(*) c from ${STAFF} and branch is not null group by branch`, [id])).map((r) => [r.branch, Number(r.c)])), purge = purgeEnabled()
+      const pending = await pendingRenewal(x, id), invoice = pending ? await x.find('invoices', pending.invoice_id) : null, upgrades = [], usage = [], current = (cycle: string) => V.quiet(() => price(x, b, cycle))
+      for (const p of await x.q('select * from plans where id <> $1 and sector_id is not distinct from $2 order by monthly_price asc', [Number(b.plan_id ?? 0), b.sector_id])) upgrades.push({ id: p.id, name: p.name, prices: await V.quiet(() => V.cyclePrices((c) => planPriceFor(x, b, p, c))) })
+      for (const [key, meta] of Object.entries(K.PlanLimits.LIMITS as Record<string, Row>)) usage.push({ key, label: x.__(meta.label), used: await limitUsed(x.plain, id, key as LimitKey), cap: limitCap(shop, key as LimitKey) })
+      return {
+        business: { ...card, tier: b.tier, owner_email: owner?.email ?? null }, subscription: (await subscriptions()).find((s) => s.business_id === id && ![B.SUB_PENDING, B.SUB_CANCELLED].includes(s.status)) ?? null,
+        purge, purgeRun: purge ? await x.one('select status, stage, error from purge_runs where business_id = $1 limit 1', [id]) : null,
+        stats: [stat(x, 'الفروع', str(b.branches_count), 'git-branch', 'primary'), stat(x, 'الموظفون', String(await count(STAFF)), 'users', 'info'), stat(x, 'المنتجات', String(await count('products where business_id = $1 and deleted_at is null')), 'package', 'secondary'), stat(x, 'الطلبات', String(orders), 'shopping-bag', 'success')],
+        overview: { sales: money(sales), orders, average: money(orders > 0 ? round3(sales / orders) : 0) },
+        branches: (await x.q('select * from branches where business_id = $1 and deleted_at is null order by id asc', [id])).map((r) => ({ id: r.id, name: r.name, phone: r.phone, address: r.address, employees: staff.get(r.name) ?? 0 })),
+        orders: (await x.q(`select o.*, (select count(*) from order_items i where i.order_id = o.id) as items_count from ${SOLD.replace('orders where', 'orders o where')} order by o.ordered_at desc limit 8`, [id])).map((o) => ({
+          id: o.number, customer: str(o.customer_name) === '' || o.customer_name === 'عميل نقدي' ? x.__('عميل نقدي') : o.customer_name, items_count: Number(o.items_count), total: num(o.total), payment: o.payment_method, status: o.status, date: V.minute(o.ordered_at) ?? '—' })),
+        usage, addons: await V.addonsOf(x, b),
+        renewal: {
+          monthly: await current('monthly'), semiannual: await current('semiannual'), yearly: await current('yearly'), endsAt: V.day(b.ends_at), status: b.status, upgrades,
+          pending: pending ? { invoice_id: pending.invoice_id, number: invoice?.number ?? null, cycle: pending.cycle, upgrade_to: truthy(pending.from_plan_id) ? ((await x.find('plans', pending.plan_id))?.name ?? null) : null, amount: num(pending.amount), issued: V.day(invoice?.issued_at) } : null,
+          unpaid: (await x.q('select * from invoices where business_id = $1 and status = $2 order by id desc', [id, B.UNPAID])).map((i) => ({ id: i.id, number: i.number, amount: num(i.amount), date: V.day(i.issued_at), kind: i.kind })),
+        },
+        whatsapp: await whatsappView(x, b), recovery: { has_owner: owner !== null, email: owner?.recovery_email ?? null, verified: (owner?.recovery_email_verified_at ?? null) !== null, verified_at: V.minute(owner?.recovery_email_verified_at), mail_ready: mailConfigured() },
+        google: await googleView(x, b), documents: await V.documentsOf(x, id), agreement: await Editor.state(x, b), file: await V.signupFile(x, b),
+      }
+    })
   }
   editBusiness(ctx: HttpContext) {
     return page(ctx, 'Platform/Businesses/Edit', async (x) => {
@@ -136,7 +168,7 @@ export default class PagesController {
       const signup = truthy(ctx.params.id) ? await x.findOrFail('signup_requests', ctx.params.id) : null, options = await businessOptions(x), links = await x.q('select subscription_addon_id a, plan_id p, mode from subscription_addon_plans order by plan_id asc')
       const linked = (a: Row, mode: string) => links.filter((l) => Number(l.a) === Number(a.id) && l.mode === mode).map((l) => l.p), LIMITS: Record<string, string> = { branches: 'الفروع', employees: 'المستخدمون', products: 'المنتجات' }
       const catalog = {
-        features: customizable.map((key) => ({ key, label: x.__(PF.CAPABILITIES[key]?.label ?? C.CAPABILITIES[key] ?? key), hint: PF.CAPABILITIES[key] ? x.__(PF.CAPABILITIES[key].hint) : null, enterprise: PF.ENTERPRISE.includes(key) })),
+        features: Editor.customizable.map((key) => ({ key, label: x.__(PF.CAPABILITIES[key]?.label ?? C.CAPABILITIES[key] ?? key), hint: PF.CAPABILITIES[key] ? x.__(PF.CAPABILITIES[key].hint) : null, enterprise: PF.ENTERPRISE.includes(key) })),
         limits: K.Agreement.LIMIT_KEYS.map((key: string) => ({ key, label: x.__(LIMITS[key]) })),
         addons: (await x.q('select * from subscription_addons where for_sale = true or pricing = $1 order by sort asc', [C.QUOTE])).map((a) => ({
           id: a.id, name: a.name, capability: a.capability, pricing: a.pricing, for_sale: Boolean(a.for_sale), needs_price: !a.for_sale || a.pricing === C.QUOTE, plan_ids: linked(a, C.ELIGIBLE), included_plan_ids: linked(a, C.INCLUDED), counted: counted(a.unit),

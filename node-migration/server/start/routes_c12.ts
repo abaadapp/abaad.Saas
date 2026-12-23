@@ -53,6 +53,7 @@ registerFromManifest({
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
   'super-admin.businesses.create': [Pages, 'createBusiness'],
+  'super-admin.businesses.show': [Pages, 'showBusiness'],
   'super-admin.businesses.edit': [Pages, 'editBusiness'],
   'super-admin.businesses.purges': [Pages, 'purges'],
   'super-admin.businesses.self-signups.index': [Pages, 'selfSignups'],

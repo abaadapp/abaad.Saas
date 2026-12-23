@@ -18,12 +18,14 @@ async function one(name) {
   if (!REUSE) writeFileSync(`${DIR}/${name}.in.jsonl`, vs.map((v) => JSON.stringify(v)).join('\n') + '\n')
   if (!REUSE) await oracle(name)
   const want = readFileSync(`${DIR}/${name}.out.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l))
-  let bad = 0, refused = 0, order = 0, rows = 0; const ex = []
+  const dropped = new Set(); let bad = 0, refused = 0, order = 0, rows = 0; const ex = []
   for (let i = 0; i < vs.length; i++) {
     const got = await call(vs[i]), d = same(want[i], got)
     if (want[i].abort || want[i].throws) refused++; else { if (!keyOrder(want[i], got)) order++; rows += want[i].out?.rows?.length ?? want[i].out?.fills?.length ?? 0 }
-    if (d.length) { if (BAIL) { console.log('KILLED', name, JSON.stringify(vs[i]).slice(0, 200), JSON.stringify(d[0]).slice(0, 160)); process.exit(1) } bad++; if (ex.length < show) ex.push({ v: vs[i], d: d.slice(0, 4) }) }
+    if (d.length) { if (BAIL) { console.log('KILLED', name, JSON.stringify(vs[i]).slice(0, 200), JSON.stringify(d[0]).slice(0, 160)); process.exit(1) } bad++; dropped.add(i); if (ex.length < show) ex.push({ v: vs[i], d: d.slice(0, 4) }) }
   }
+  // --prune (القاعدةُ العدائيّة وحدها): ما اختلف قبل أيّ طفرةٍ يُحذف من المتّجهات فلا يُحسب قتلًا؛ وعددُه يُطبع
+  if (A.includes('--prune') && dropped.size) for (const [file, rowsOf] of [['in', vs], ['out', want]]) writeFileSync(`${DIR}/${name}.${file}.jsonl`, rowsOf.filter((_, i) => !dropped.has(i)).map((x) => JSON.stringify(x)).join('\n') + '\n')
   res.push({ name, vectors: vs.length, bad, refused, order, rows, ms: Date.now() - t0 })
   console.log(`${bad ? 'FAIL' : 'PASS'}  [c2-fn] ${name} — ${vs.length} متّجهًا، ${bad} فروق، ${refused} رفضًا مشتركًا، ${rows} صفًّا${order ? `، ترتيب مفاتيح مختلف ${order}` : ''} (${Date.now() - t0} ms)`)
   for (const e of ex) console.log('   ✗', JSON.stringify(e.v).slice(0, 260), '\n      ', e.d.map((x) => JSON.stringify(x).slice(0, 300)).join('\n       '))

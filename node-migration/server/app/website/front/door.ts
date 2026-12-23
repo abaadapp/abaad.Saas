@@ -49,19 +49,24 @@ export async function door(ctx: HttpContext): Promise<unknown> {
 // ── بالمضيف
 /** ومعها مسارا /s/ اللذان لا يكتبهما جدولُ Adonis: قيدٌ عربيّ (u) بمقطعين، ومعاملٌ داخل المقطع */
 const INLINE = ['store.show.page', 'store.show.sitemap.part']
-const compiled = all.filter((e) => (e.domain ? /^(\{slug\}|\{host\})/.test(e.domain) : INLINE.includes(e.name))).map((e) => {
+const compile = (e: Entry) => {
   const where = (n: string) => e.parameters.find((p) => p.name === n)?.where ?? '[^/]+'
   const re = (t: string) => t.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? `(?<${x.slice(1, -1)}>${where(x.slice(1, -1))})` : x.replace(/[.\\+*?^${}()|[\]]/g, '\\$&'))).join('')
   // قيودُ المانيفست بصيغة PCRE: الشرطةُ المهرَّبة خارج الأقواس لا يقبلها علَمُ u
   const js = (x: string) => x.replace(/super\\-admin/g, 'super-admin').replace(/\\p\{Arabic\}/g, '\\p{Script=Arabic}')
   return { e, host: e.domain ? new RegExp(`^${js(re(e.domain))}$`, 'iu') : null, path: new RegExp(`^${js(re(e.uri))}$`, 'u') }
-})
+}
+const open = (e: Entry) => /^(\{slug\}|\{host\})/.test(e.domain ?? '')
+const compiled = all.filter((e) => (e.domain ? open(e) : INLINE.includes(e.name))).map(compile)
+/** ما قُيِّد بمضيفٍ بعينه (بوّابة عملاء RIBBON: /my على نطاقها) سُجِّل في Laravel قبل {slug} فيسبقه: يُترك لصاحبه */
+const named = all.filter((e) => e.domain && !open(e)).map(compile)
 const decode = (p: string) => { try { return decodeURIComponent(p) } catch { return p } }
 export default class Host {
   async handle(ctx: HttpContext, next: () => Promise<void>) {
     const host = String(ctx.request.header('host') ?? '').toLowerCase().replace(/:\d+$/, '')
     const method = ctx.request.method() === 'HEAD' ? 'GET' : ctx.request.method()
     const path = decode(ctx.request.url())
+    if (named.some((c) => c.e.method === method && c.host!.test(host) && c.path.test(path))) return next()
     for (const c of compiled) {
       if (c.e.method !== method) continue
       const h = c.host ? c.host.exec(host) : null

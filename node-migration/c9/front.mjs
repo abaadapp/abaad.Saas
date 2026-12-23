@@ -40,7 +40,7 @@ if (process.argv[1] === import.meta.filename) {
     const one = async (x) => {
       if (x.as) x.headers = { ...x.headers, Cookie: Object.entries((await actor(x.as)).c).map(([k, v]) => `${k}=${v}`).join('; ') }
       const [a, b] = await Promise.all([raw(L, x), raw(N, x)]); n++; bytes += a.body.length; status[a.status] = (status[a.status] ?? 0) + 1
-      const d = differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
+      /* صفحةُ عاملٍ آخر على مضيفنا: يُقاس أنّ الباب تركها له (الحالةُ والجسم)، وترويساتُها في فحصه */ const d = x.theirs ? (a.status === b.status && a.body.equals(b.body) ? [] : [`${a.status} ≠ ${b.status}`]) : differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
     }
     const go = async (xs) => { for (let i = 0; i < xs.length; i += 6) await Promise.all(xs.slice(i, i + 6).map(one)) }
     await go(list)

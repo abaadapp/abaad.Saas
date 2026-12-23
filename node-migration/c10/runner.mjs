@@ -1,0 +1,117 @@
+// C10 — سيناريو على مستوى الكعكة: زائرٌ بلا جلسة يمرّ بخطواته على Laravel ثمّ على Node من لقطةٍ واحدة، ويُقارَن بايتًا ببايت بعد تسمية ما لا يثبت
+// (المعرّفات والرموز تُسمّى بترتيب ظهورها: «r40#1»…): الردّ، وكلُّ كعكةٍ بخصائصها وقيمتها بعد الفكّ، وصفُّ الجلسة نصًّا، وكلُّ جدول، والكاش، والبريد.
+import { createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { compareResponses, fetchPage, gaps, hostUnify, L, N, POC, q } from '../auto/lib.mjs'
+import * as state from '../auto/state.mjs'
+import { mails } from './sink.mjs'
+const { decryptLaravelCookie, encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts')
+export const ENV = Object.fromEntries(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').split('\n').map((l) => /^([A-Z_0-9]+)=(.*)$/.exec(l)).filter(Boolean).map((m) => [m[1], m[2].replace(/^"(.*)"$/, '$1')]))
+const KEY = Buffer.from(ENV.APP_KEY.replace('base64:', ''), 'base64')
+export const K = JSON.parse(readFileSync(resolve(POC, 't4/data/constants.json'), 'utf8'))
+export const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
+export const SID = K.SESSION_COOKIE, REMEMBER = K.REMEMBER_COOKIE
+export const encrypt = (name, value) => encryptLaravelCookie(name, value, KEY)
+export const supportFingerprint = (id, token) => createHmac('sha256', ENV.APP_KEY).update(`${id}|${token ?? ''}`).digest('hex')
+
+export class Client {
+  c = {}; set = []
+  ck = () => Object.entries(this.c).map(([k, v]) => `${k}=${v}`).join('; ')
+  open = (name) => (this.c[name] ? decryptLaravelCookie(name, this.c[name], KEY) : null)
+  take(res) {
+    this.set = []
+    for (const line of res.setCookie ?? []) {
+      const [pair, ...attrs] = line.split('; '); const i = pair.indexOf('='); const name = pair.slice(0, i), raw = pair.slice(i + 1)
+      const life = Number(/Max-Age=(-?\d+)/i.exec(line)?.[1] ?? NaN)
+      this.set.push({ name, value: decryptLaravelCookie(name, raw, KEY), attrs: attrs.map((a) => (/^expires=/i.test(a) ? 'expires' : /^max-age/i.test(a) ? `max-age≈${Math.round(life / 60) * 60}` : a.toLowerCase())) })
+      if (life <= 0) delete this.c[name]; else this.c[name] = raw
+    }
+  }
+}
+async function send(base, client, step) {
+  const headers = { 'User-Agent': 'c10-runner/1.0 تجربة', Referer: step.referer === null ? undefined : L + (step.referer ?? '/login'), ...step.headers }
+  const write = (step.method ?? 'GET') !== 'GET'
+  if (write && step.csrf !== false && client.c['XSRF-TOKEN']) headers['X-XSRF-TOKEN'] = decodeURIComponent(client.c['XSRF-TOKEN'])
+  let body
+  if (step.form) { body = new URLSearchParams(step.form).toString(); headers['Content-Type'] = 'application/x-www-form-urlencoded' }
+  else if (step.json) { body = JSON.stringify(step.json); headers['Content-Type'] = 'application/json' }
+  for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
+  headers['User-Agent'] = Buffer.from(headers['User-Agent']).toString('latin1')
+  const real = globalThis.fetch; let setCookie = []
+  globalThis.fetch = async (u, o) => { const r = await real(u, o); if (String(u).startsWith(base + step.path)) setCookie = r.headers.getSetCookie(); return r }
+  try {
+    const r = await fetchPage(base, Object.keys(client.c).length ? client : null, step.path, { xhr: step.xhr ?? false, method: step.method ?? 'GET', body, headers })
+    return { ...r, setCookie }
+  } finally { globalThis.fetch = real }
+}
+/** يُسمّي ما يتبدّل بين تشغيلين، بترتيب ظهوره */
+function namer() {
+  const seen = new Map(), counts = {}
+  const name = (kind, v) => { if (!seen.has(v)) { counts[kind] = (counts[kind] ?? 0) + 1; seen.set(v, `«${kind}#${counts[kind]}»`) } return seen.get(v) }
+  const now = Date.now()
+  return (s) => hostUnify(s.replaceAll('127.0.0.1:' + new URL(N).port, '127.0.0.1:' + new URL(L).port))
+    .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
+    .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))
+    .replace(/(?<=letter-spacing:10px[^>]*>)\d{6}/g, '«otp»')
+    .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?/g, (v) => { const d = Math.round((Date.parse(v.replace(' ', 'T') + '+04:00') - now) / 60000); return Math.abs(d) < 60 * 24 * 3 ? `«now${d >= 0 ? '+' : ''}${Math.round(d / 2) * 2}m»` : v })
+    .replace(/\b1[789]\d{8}\b/g, (v) => { const d = Number(v) - now / 1000; return Math.abs(d) < 4e8 ? `«unix${d >= 0 ? '+' : ''}${Math.round(d / 60)}m»` : v })
+    .replace(/\b2[01]\d{8}\b/g, '«forever»')
+    .replace(/(بعد |after |in |انتظر |Wait )\d+( ثانية| ثوانٍ| second)/gi, '$1«n»$2')
+    .replace(/((?:\\+u062f|after|in) )\d+( (?:\\+u062b|second))/g, '$1«n»$2')
+}
+const live = (v) => v.replace(/s:19:\\?"\d{19}\\?"/g, '«stamp»')
+async function delta(base) {
+  const d = await state.deltaOf(base, await state.dumpState(['migrations']))
+  const out = {}
+  // ذاكرةُ الجرس (bell-feed) يكتبها رسمُ `notifications` المشتركة: لم تُنقل (known-gaps: notifications، لمسار L-T12)
+  const masked = (r) => JSON.stringify({ ...r, id: 0, payload: r.payload && Buffer.from(r.payload, 'base64').toString('utf8').replace(/[A-Za-z0-9]{40}/g, '') })
+  const order = (t, rows) => rows.sort((a, b) => (typeof a.id === 'number' ? a.id - b.id : masked(a) < masked(b) ? -1 : 1))
+  const mine = (t, rows) => (t === 'cache' ? rows.filter((r) => !/bell-feed:/.test(r.key)).sort((a, b) => (a.key < b.key ? -1 : 1)) : order(t, rows))
+  for (const t of Object.keys(d).sort()) out[t] = { inserted: mine(t, d[t].inserted), updated: d[t].updated.map((u) => Object.fromEntries(Object.keys(u.after).filter((k) => JSON.stringify(u.after[k]) !== JSON.stringify(u.before[k])).map((k) => [k, u.after[k]]).concat([['·key', u.key]]))).sort((a, b) => (String(a['·key']) < String(b['·key']) ? -1 : 1)), deleted: d[t].deleted.map((r) => r.id ?? r.key ?? r) }
+  for (const t of Object.keys(out)) if (!Object.values(out[t]).some((x) => x.length)) delete out[t]
+  return out
+}
+const openRows = (t, rows) => rows.map((r) => (t === 'sessions' && r.payload ? { ...r, payload: Buffer.from(r.payload, 'base64').toString('utf8') } : r))
+async function side(base, def) {
+  await state.restoreBaseline(); mails.length = 0
+  const client = new Client(), others = {}, replies = [], cookies = []
+  const at = base === L ? 'laravel' : 'node'
+  const ctx = { client, base, at, q, others }
+  for (const sql of [def.before ?? []].flat()) await q(sql)
+  const before = await state.dumpState(['migrations'])
+  for (const raw of def.steps) {
+    const step = typeof raw === 'function' ? await raw(ctx) : raw
+    if (!step) continue
+    if (step.sql) { await q(step.sql, step.params ?? []); continue }
+    if (step.cookies) { for (const [k, v] of Object.entries(step.cookies)) v === null ? delete client.c[k] : (client.c[k] = v); continue }
+    const who = step.client ? (others[step.client] ??= new Client()) : client
+    const res = await send(step.on ? { laravel: L, node: N }[step.on] : base, who, step)
+    who.take(res); cookies.push(who.set); replies.push(res)
+    if (step.keep) ctx[step.keep] = res
+  }
+  await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
+  const d = await delta(before)
+  for (const t of Object.keys(d)) { d[t].inserted = openRows(t, d[t].inserted); d[t].updated = openRows(t, d[t].updated) }
+  const sent = mails.map((m) => ({ ...m }))
+  const name = namer()
+  const record = live(name(JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)))
+  return { replies, record, raw: { d, sent, client } }
+}
+let warm = false
+export async function run(def) {
+  if (!warm) { warm = true; await fetchPage(L, null, '/login', { xhr: true }) } // إصدارُ الأصول يُقرأ مرّةً قبل اللقطة
+  const l = await side(L, def), n = await side(N, def), gp = gaps(), diffs = []
+  l.replies.forEach((r, i) => {
+    const norm = (x) => { const f = namer(); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && JSON.parse(f(JSON.stringify(x.json))), text: f(x.text) } }
+    const c = compareResponses(norm(r), norm(n.replies[i]), gp, { noGaps: def.guest !== false && !r.page?.props?.auth?.user })
+    for (const d of c.diffs) diffs.push({ step: i, ...d })
+  })
+  if (l.record !== n.record) {
+    const a = l.record.split('\n'), b = n.record.split('\n'); let shown = 0
+    for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
+  }
+  const expect = def.expect?.({ laravel: l, node: n }) ?? null
+  if (expect) diffs.push({ path: 'expect', laravel: expect, node: '' })
+  return { name: def.name, diffs, status: l.replies.map((r) => r.status), l, n }
+}

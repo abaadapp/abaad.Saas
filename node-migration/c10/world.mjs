@@ -1,0 +1,40 @@
+// C10 — اللقطةُ الأصليّة ← بذورُ القسم بأدوات Laravel ← لقطةُ العمل، ثمّ تعود القاعدةُ كما كانت مهما حدث
+import { execFileSync } from 'node:child_process'
+import { db, POC, q } from '../auto/lib.mjs'
+import * as state from '../auto/state.mjs'
+import { sink } from './sink.mjs'
+const SCHEMA = 'c10_orig'
+const tables = async () => (await q("select table_name t from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")).map((r) => r.t)
+async function keep() { await q(`create schema ${SCHEMA}`); await q((await tables()).map((t) => `create table ${SCHEMA}."${t}" as table public."${t}"`).join(';')); await q(`create table ${SCHEMA}._seq as select sequencename n, last_value v, start_value s from pg_sequences where schemaname='public'`) }
+async function giveBack() {
+  const c = await db.connect()
+  try {
+    await c.query('begin'); await c.query('set local session_replication_role = replica')
+    const ts = await tables()
+    for (const t of ts) await c.query(`delete from public."${t}"`)
+    for (const t of ts) await c.query(`insert into public."${t}" overriding system value select * from ${SCHEMA}."${t}"`)
+    for (const s of (await c.query(`select n, v, s from ${SCHEMA}._seq`)).rows) await c.query(`select setval('public."${s.n}"', $1, $2)`, [s.v ?? s.s, s.v !== null])
+    await c.query(`drop schema ${SCHEMA} cascade`); await c.query('commit')
+  } catch (e) { await c.query('rollback'); throw e } finally { c.release() }
+}
+export let ids = {}
+export async function world(work, seeds = ['seed.php']) {
+  if ((await q("select 1 from information_schema.schemata where schema_name = $1", [SCHEMA])).length) { await giveBack(); console.log('# استُعيدت القاعدة من تشغيلٍ لم يكتمل') }
+  await keep(); const server = await sink(Number(process.env.MAIL_PORT ?? 2599))
+  try {
+    for (const s of seeds) { const out = execFileSync('php', [`${POC}/c10/${s}`], { encoding: 'utf8', maxBuffer: 1e8 }); ids = { ...ids, ...JSON.parse(out.trim().split('\n').at(-1)) } }
+    await state.createBaseline(); return await work(ids)
+  } finally { await giveBack(); await state.dropBaseline(); server.close(); await db.end() }
+}
+/** يشغّل القائمة ويطبع سطرًا لكلّ حالة، ويخرج بـ1 عند أيّ فرق */
+export async function main(title, list, run) {
+  const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7), verbose = process.argv.includes('--verbose'); let bad = 0, ran = 0
+  for (const def of list) {
+    if (only && !new RegExp(only).test(def.name)) continue
+    let r; try { r = await run(def) } catch (e) { r = { diffs: [{ path: 'runner', laravel: String(e.stack).slice(0, 600), node: '' }], status: [] } }
+    ran++; if (r.diffs.length) bad++
+    console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  [${title}] ${def.name} → ${r.status.join(',')}`)
+    for (const d of r.diffs.slice(0, verbose ? 40 : 4)) console.log(`   ✗ ${d.step !== undefined ? `#${d.step} ` : ''}${d.path}\n      L ${d.laravel}\n      N ${d.node}`)
+  }
+  console.log(`${title}: ${ran - bad}/${ran}`); return bad
+}

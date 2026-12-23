@@ -277,6 +277,9 @@ export class Lexicon {
       $tail: any,
       $piece: any,
       _t1: any,
+      _t2: any,
+      _t3: any,
+      _t4: any,
       $words: any,
       $i: any,
       $noun: any
@@ -287,10 +290,12 @@ export class Lexicon {
       $piece = v2
       ;((_t1 = R.at($piece, 'kind')),
         _t1 === 'adj'
-          ? ($adjectives = R.put($adjectives, [R.NEXT], R.cp(R.at($piece, 'head'))))
+          ? ((_t2 = R.cp(R.at($piece, 'head'))),
+            ($adjectives = R.put($adjectives, [R.NEXT], _t2)),
+            _t2)
           : _t1 === 'tail'
-            ? ($tail = R.put($tail, [R.NEXT], R.cp(R.at($piece, 'head'))))
-            : ($nouns = R.put($nouns, [R.NEXT], R.cp($piece))))
+            ? ((_t3 = R.cp(R.at($piece, 'head'))), ($tail = R.put($tail, [R.NEXT], _t3)), _t3)
+            : ((_t4 = R.cp($piece)), ($nouns = R.put($nouns, [R.NEXT], _t4)), _t4))
     }
     $adjectives = R.cp(F.array_reverse(R.cp($adjectives)))
     $nouns = R.cp(F.array_reverse(R.cp($nouns)))

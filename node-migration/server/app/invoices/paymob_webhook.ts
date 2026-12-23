@@ -7,7 +7,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { createDecipheriv, createHmac } from 'node:crypto'
 import { expectsJson, LaravelRequest } from '../core/validation/index.js'
 import { toJs } from '../core/validation/php.js'
-import { day, now, parse, stamp } from '../console/clock.js'
+import { stamp } from '../console/clock.js'
 import { award } from '../console/support/loyalty.js'
 import { strLimit } from '../console/support/str.js'
 import { logActivity } from '../settings/activity.js'
@@ -16,10 +16,9 @@ import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
 import { appKey, db, laravelBase } from '../t4/env.js'
 import { assertNoBoutique } from './boutique.js'
-import { outstanding, SUMS } from './figures.js'
-import { Books, num, Refused, round3, roundTo, type Api, type Row } from './kit.js'
-import { ClosedPeriod, post } from './ledger.js'
-import { incomeRow, MODEL, receiptNumber, SOURCE } from './payments.js'
+import { Books, num, round3, roundTo, type Api, type Row } from './kit.js'
+import { ClosedPeriod } from './ledger.js'
+import { collect, PAYMOB } from './payments.js'
 import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 import { afterLinkPaid, assertPortable } from './preparation.js'
 import { paidLink } from './render/announce.js'
@@ -65,7 +64,7 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
         await assertNoBoutique(x, [l.customer_invoice_id])
         await assertPortable(x, bid, [l.customer_invoice_id])
       }
-      const { payment, excess } = await collect(a, l, amount, transaction)
+      const { payment, excess } = await received(a, l, amount, transaction)
       const meta: Row | null = l.customer_invoice_id === null ? (l.meta === null ? null : metaOf(l)) : { loyalty: 'pending', ...metaOf(l) }
       await x.update('customer_payment_links', l, { ...paid, customer_payment_id: payment.id, meta: excess > 0.0005 ? phpJson({ ...meta, excess }) : meta && phpJson(meta) }, CASTS)
       if (excess > 0.0005) await log('warning', `دفعة Paymob على الرابط ${l.reference} زادت على باقي الفاتورة بـ${amount3(excess)} — بقيت رصيدًا للعميل في التحصيل ${payment.number} وتحتاج مراجعة`)
@@ -78,32 +77,14 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
     if (e?.code !== '23505' || !(await x.one('select 1 from customer_payment_links where provider_transaction_id = $1', [transaction]))) throw e
   }
 }
-/** ‎CustomerPayments::record‎ بوسيلة Paymob: يُخصَّص للفاتورة ما بقي عليها، والزائدُ رصيدٌ للعميل */
-async function collect(a: Api, l: Row, amount: number, transaction: string): Promise<{ payment: Row; excess: number }> {
-  const { x, bid } = a
-  const customer = (await x.one('select * from customers where business_id = $1 and id = $2', [bid, l.customer_id]))!
-  const payment = await x.insert('customer_payments', {
-    business_id: bid, customer_id: customer.id, number: await receiptNumber(a), amount, method: 'Paymob', bank_account_id: null, occurred_at: day(now()), external_reference: strLimit(transaction, 80, ''),
-    notes: strLimit(`${x.__('رابط دفع')} ${l.reference}`, 500, ''), created_by: null,
+/** تحصيلُ الرابط: يُخصَّص للفاتورة ما بقي عليها، والزائدُ رصيدٌ للعميل. والتجهيزُ بعده ‎afterLinkPaid‎ لا ‎afterPayment‎ (الذي يتخطّى Paymob) */
+async function received(a: Api, l: Row, amount: number, transaction: string): Promise<{ payment: Row; excess: number }> {
+  const customer = (await a.x.one('select * from customers where business_id = $1 and id = $2', [a.bid, l.customer_id]))!, invoice = l.customer_invoice_id as number | null
+  const payment = await collect(a, {
+    customer, amount, method: PAYMOB, reference: strLimit(transaction, 80, ''), notes: strLimit(`${a.x.__('رابط دفع')} ${l.reference}`, 500, ''), auto: false, shares: invoice === null ? [] : [[invoice, amount]], userId: null,
   })
-  let left = amount
-  if (l.customer_invoice_id !== null) {
-    await x.q('select id from customer_invoices where business_id = $1 and id = $2 for update', [bid, l.customer_invoice_id])
-    const i = await x.one(`select i.*, ${SUMS} from customer_invoices i where i.business_id = $1 and i.id = $2`, [bid, l.customer_invoice_id])
-    if (i) {
-      if (i.customer_id !== customer.id) throw new Refused(x.__('الفاتورة :n ليست على هذا العميل.', { n: i.number }))
-      const share = round3(Math.min(amount, outstanding(i)))
-      if (share > 0) await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: i.id, amount: share })
-      left = round3(amount - share)
-    }
-  }
-  const entry = await post(x, {
-    bid, description: x.__('تحصيل ') + payment.number, lines: [{ account: 'paymob_clearing', debit: amount }, { account: 'receivable', credit: amount }], date: parse(payment.occurred_at), source: SOURCE, userId: null,
-    from: { type: MODEL, id: payment.id, business_id: bid },
-  })
-  await incomeRow(a, payment, entry.id)
-  await a.log('created', `سجّل تحصيلًا ${payment.number} من ${customer.name} بمبلغ ${amount}`, payment.id, 'customer_payment')
-  return { payment, excess: l.customer_invoice_id === null ? 0 : left }
+  const taken = invoice === null ? amount : num((await a.x.one('select coalesce(sum(amount), 0) as s from customer_payment_allocations where customer_payment_id = $1', [payment.id]))!.s)
+  return { payment, excess: round3(amount - taken) }
 }
 /** ‎PaymobRefunds::record‎ — ردٌّ من دفعة رابطٍ مدفوع: يُكتب على الرابط مرّةً لكلّ عمليّة، والتحصيلُ باقٍ حتّى يُسوّى بيده */
 async function refunded(a: Api, linkId: number, o: Obj): Promise<void> {

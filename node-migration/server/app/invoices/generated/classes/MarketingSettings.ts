@@ -168,7 +168,7 @@ export class MarketingSettings {
   }
 
   static async group($businessId: any, $group: any): Promise<any> {
-    let $defaults: any, $saved: any, $out: any, $key: any, $default: any
+    let $defaults: any, $saved: any, $out: any, $key: any, $default: any, _t1: any
     $businessId = R.int($businessId)
     $group = R.s($group)
     if (R.at(MarketingSettings._memo, R.s($businessId) + ':' + R.s($group)) != null) {
@@ -207,12 +207,15 @@ export class MarketingSettings {
         R.at(MarketingSettings._overlay, R.s($businessId) + ':' + R.s($group)) ?? R.l()
       )
     )
-    MarketingSettings._memo = R.put(
-      MarketingSettings._memo,
-      [R.s($businessId) + ':' + R.s($group)],
-      R.cp($out)
+    return (
+      (_t1 = R.cp($out)),
+      (MarketingSettings._memo = R.put(
+        MarketingSettings._memo,
+        [R.s($businessId) + ':' + R.s($group)],
+        _t1
+      )),
+      _t1
     )
-    return $out
   }
 }
 R.register(MarketingSettings)

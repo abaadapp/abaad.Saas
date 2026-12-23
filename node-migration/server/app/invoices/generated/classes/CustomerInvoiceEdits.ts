@@ -697,7 +697,13 @@ export class CustomerInvoiceEdits {
       if (
         $rate == null ||
         !R.t(
-          R.call($rates, 'contains', [($r: any): any => F.abs(R.num($r) - R.num($rate)) < 0.0005])
+          R.call($rates, 'contains', [
+            (
+              ($rate: any): any =>
+              ($r: any): any =>
+                F.abs(R.num($r) - R.num($rate)) < 0.0005
+            )($rate),
+          ])
         )
       ) {
         $blockers = R.put(
@@ -766,7 +772,13 @@ export class CustomerInvoiceEdits {
     }
     $removed = R.call(
       R.call(
-        R.call(R.call($current, 'keys', []), 'reject', [($k: any): any => R.at($seen, $k) != null]),
+        R.call(R.call($current, 'keys', []), 'reject', [
+          (
+            ($seen: any): any =>
+            ($k: any): any =>
+              R.at($seen, $k) != null
+          )(R.cp($seen)),
+        ]),
         'values',
         []
       ),
@@ -1170,7 +1182,11 @@ export class CustomerInvoiceEdits {
       R.call(
         R.call(
           R.call(R.call($existing, 'keys', []), 'reject', [
-            ($id: any): any => R.at($seen, R.int($id)) != null,
+            (
+              ($seen: any): any =>
+              ($id: any): any =>
+                R.at($seen, R.int($id)) != null
+            )(R.cp($seen)),
           ]),
           'map',
           [($id: any): any => R.int($id)]

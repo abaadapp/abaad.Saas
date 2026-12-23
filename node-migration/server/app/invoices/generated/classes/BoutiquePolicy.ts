@@ -69,16 +69,19 @@ export class BoutiquePolicy {
         $next = await R.call(
           R.call(
             R.call($rows, 'filter', [
-              ($o: any): any =>
-                R.prop($o, 'ends_on') == null &&
-                R.same(
-                  R.prop($o, 'variant_id') == null ? null : R.int(R.prop($o, 'variant_id')),
-                  R.prop($r, 'variant_id') == null ? null : R.int(R.prop($r, 'variant_id'))
-                ) &&
-                R.cmp(
-                  R.call(R.prop($o, 'starts_on'), 'toDateString', []),
-                  R.call(R.prop($r, 'starts_on'), 'toDateString', [])
-                ) > 0,
+              (
+                ($r: any): any =>
+                ($o: any): any =>
+                  R.prop($o, 'ends_on') == null &&
+                  R.same(
+                    R.prop($o, 'variant_id') == null ? null : R.int(R.prop($o, 'variant_id')),
+                    R.prop($r, 'variant_id') == null ? null : R.int(R.prop($r, 'variant_id'))
+                  ) &&
+                  R.cmp(
+                    R.call(R.prop($o, 'starts_on'), 'toDateString', []),
+                    R.call(R.prop($r, 'starts_on'), 'toDateString', [])
+                  ) > 0
+              )($r),
             ]),
             'map',
             [($o: any): any => R.call(R.prop($o, 'starts_on'), 'toDateString', [])]

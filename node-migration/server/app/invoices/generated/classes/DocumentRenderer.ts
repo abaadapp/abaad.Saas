@@ -195,10 +195,13 @@ export class DocumentRenderer {
           F.collect(R.l('name', 'type', 'city', 'phone', 'email', 'address')),
           'mapWithKeys',
           [
-            async ($k: any) => {
-              $k = R.s($k)
-              return R.m([$k, (await R.propd($business, $k)) ?? ''])
-            },
+            (
+              ($business: any): any =>
+              async ($k: any) => {
+                $k = R.s($k)
+                return R.m([$k, (await R.propd($business, $k)) ?? ''])
+              }
+            )($business),
           ]
         ),
         'all',

@@ -11,7 +11,8 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 $gen = dirname(__DIR__).'/c15/gen';
 // علاقةٌ على مقبضٍ لا يُعرف صنفُه (‎trashed()‎) تُسقط مولّدَ C15 بـTypeError: يُصلَح هنا حتّى يصل منه
 eval('?>'.strtr(file_get_contents("$gen/Program.php"), ['private function looksRelation(string $o, string $n): bool' => 'private function looksRelation(?string $o, string $n): bool', "\$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }" => "if (\$o === null) { return false; } \$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }"]));
-require "$gen/Emitter.php";
+// ‎array &$effect‎ وحده يعود أثرُه إلى المنادي (‎F.refill‎ أدناه)؛ وما سواه يُسقطه المولّد
+eval('?>'.strtr(file_get_contents("$gen/Emitter.php"), ['if ($p->byRef && ! $closure) {' => 'if ($p->byRef && ! $closure && $p->var->name !== "effect") {']));
 $out = getopt('', ['out:'])['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';
 $config = require "$gen/config.php";
 // render/runtime.ts
@@ -51,9 +52,6 @@ $put = function (string $file, string $ts) use ($out, $p) {
     $ts = preg_replace('/^(\s*\$\w+ = err)$/m', '$1;', $ts);
     // معاملٌ لا تقرؤه الدالّةُ في PHP ولا يعفيه المولّد
     $ts = preg_replace('/(static async (?:remember\(\$invoiceId: any, (\$e): any|orderOf\((\$invoice): any, \$items: any)\): Promise<any> \{)/', '$1 void $2$3;', $ts);
-    // ‎`return self::$memo[$k] = $v`‎ يردّ القيمةَ لا المصفوفةَ كلَّها
-    $ts = preg_replace('/return \((\S+ = R\.put\(.+, R\.cp\((\$\w+)\)\))\)(;?)$/m', '$1; return $2$3', $ts);
-    if (preg_match('/return \(\S+ = R\.put\(/', $ts)) { $p->missing['assignment returned'][] = $file; }
     if (str_contains($ts, 'R.named([')) { $p->missing['named argument'][] = $file; }
     file_put_contents("$out/$file", strtr($ts, ["'../../runtime/index.js'" => "'../../render/runtime.js'", "'../../native/" => "'../../../pdf/native/", 'php c15/transpile.php' => 'php c6/transpile.php']));
 };
@@ -67,7 +65,13 @@ foreach ($r['views'] as $v => $ts) { $put("views/{$name($v)}.ts", $ts); $id = $n
 $put('views/index.ts', "$index\nexport const views: Record<string, (env: any, v: any) => Promise<void>> = {\n$map}\n");
 // ما يزيد على إعداد C15 وحده
 $theirs = json_decode(file_get_contents(dirname(__DIR__).'/server/app/pdf/generated/config.json'), true); $extra = [];
-foreach (array_keys($p->configKeys) as $k) { if (! array_key_exists($k, $theirs) && ! preg_match('/key|secret|password|token/i', $k)) { $extra[$k] = config($k); } }
+// قيمُ البيئة لا تُجمَّد في المولَّد: تُقرأ وقتَ الطلب (`live` في render/bridge.ts، وconf.ts لعنوان التطبيق)؛ وما لم يُذكر منها يُسقط التوليد
+$live = ['app.url', 'filesystems.disks.public.url', 'whatsapp.api_version', 'whatsapp.messaging_account_param', 'whatsapp.invoice_send_enabled', 'whatsapp.queue', 'whatsapp.invoice_task_notices_businesses'];
+foreach (array_keys($p->configKeys) as $k) {
+    if (array_key_exists($k, $theirs) || in_array($k, $live, true) || preg_match('/key|secret|password|token/i', $k)) { continue; }
+    $extra[$k] = config($k); $path = explode('.', $k); $source = file_get_contents(config_path($path[0].'.php'));
+    if (preg_match('/^\s*[\'"]'.preg_quote(end($path), '/').'[\'"]\s*=>[^,]*\benv\(/m', $source)) { $p->missing["config $k"][] = 'قيمةُ بيئة'; }
+}
 // ومعاملٌ بالمرجع (‎array &$effect‎) لا يعود أثرُه إلى المنادي في JS: ما عولج أعلاه باسمه، وما سواه يُسقط التوليد
 $byReference = ['App\\Support\\CustomerInvoicePreparations::save'];
 foreach (array_keys($p->methods) as $m) {

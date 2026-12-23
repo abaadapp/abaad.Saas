@@ -11,7 +11,9 @@ function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` 
   return { as: null, csrf: false, path: '/webhooks/paymob?hmac=' + (sign ? createHmac('sha512', secret).update(flat).digest('hex') : 'bad'), body: { type: 'TRANSACTION', obj }, headers: { Accept: 'application/json' } }
 }
 export default function scenarios(id) {
-  const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more })
+  // روابطُ البذر تمنع إلغاء فواتيرها («عليها رابط دفع لم يُدفع») فتحجب ما بعدها من حرّاس: تُطوى حيث لا يكون الرابطُ هو المسؤول عنه، وما يضيفه السيناريو بعدها باقٍ
+  const folded = "update customer_payment_links set status = 'cancelled', meta = '{}'"
+  const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more, ...(/^(void|issue|credit|fix)\//.test(name) ? { before: [folded, ...[more.before ?? []].flat()] } : {}) })
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
   const get = (path) => ({ method: 'GET', path })
   const inclusive = ["delete from settings where key = 'tax_mode'", "insert into settings (business_id, key, value) values (1, 'tax_mode', 'inclusive')"]
@@ -316,7 +318,7 @@ export default function scenarios(id) {
   add('credit/وضريبةُ طلبه أقلّ', 'admin_a', credit('today', 49, 2.3, { basis: 'return', order_id: id.nextOrder }), { before: [...ordered(), "update orders set tax = 1 where number = 'C6-1'"] })
   add('credit/طلبٌ من فاتورةٍ أخرى', 'admin_a', credit('fresh', 5, 0.2, { basis: 'return', order_id: id.nextOrder }), { before: ordered() })
   add('issue/سدّدتها النقاطُ واليومُ مقفل', 'admin_a', issue('draft'), { before: [...withPoints(1000, 10, 5000), ...set('loyalty_redeem_max_pct', '100'), ...set('books_closed_through', '2099-01-31'), `update customer_invoice_items set unit_price = 10 where customer_invoice_id = ${invoice.draft}`, `update customer_invoices set subtotal = 10, tax_total = 0, total = 0 where id = ${invoice.draft}`] })
-  add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
+  add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { probe: "select status from customer_invoices where id = " + invoice.draft, before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
 
   // ── القائمة ──
   add('list/المرشّحات', 'admin_a', ['', '?q=CINV-00000', '?q=الواحة', '?q=0', '?q=zz', '?q=91000001', '?q=%2B968 9100-0002', '?q=٩١٠٠٠٠٠٢', '?q=12', '?q=91', `?customer_id=${customer.hotel}`, '?customer_id=x', '?status=مسودة', '?status=zz', '?overdue=1', '?due_from=2026-12-01&due_to=2027-01-05', '?per_page=50', '?per_page=3&page=2', '?page=9'].map((x) => get(I + x)))

@@ -47,7 +47,11 @@ export class BilledOrderCancel {
       $key = k1
       $amount = v1
       $line = await R.call($lines, 'first', [
-        async ($l: any) => R.same(R.prop(await R.prop($l, 'account'), 'system_key'), $key),
+        (
+          ($key: any): any =>
+          async ($l: any) =>
+            R.same(R.prop(await R.prop($l, 'account'), 'system_key'), $key)
+        )($key),
       ])
       $own =
         $line == null

@@ -1,5 +1,5 @@
 // C6 — الطفرات: كلُّ حارسٍ وسطرِ مالٍ يُنزع في نسخة الخادم الجارية ثمّ تُشغَّل سيناريوهاتُه (أو متّجهاتُه)؛ ما لم يختلف شيءٌ فقد نجا.
-//   node c6/mutate.mjs [جزء من الاسم] [--part=1/2]  (القسمُ لنسختَي اختبارٍ معًا)      يعيد تشغيل خادم Node لكلّ طفرة ويعيد الملفّ كما كان دائمًا. جانبُ Laravel يُحسب مرّةً لكلّ سيناريو.
+//   node c6/mutate.mjs [جزء من الاسم] [--part=1/2] [--from=100]  (القسمُ لنسختَي اختبارٍ معًا، والبدءُ من حيث وقف)      يعيد تشغيل خادم Node لكلّ طفرة ويعيد الملفّ كما كان دائمًا. جانبُ Laravel يُحسب مرّةً لكلّ سيناريو.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -10,7 +10,7 @@ import { run } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { id, world } from './world.mjs'
 const DIR = resolve(POC, 'server/app/invoices'), args = process.argv.slice(2), want = args.find((a) => !a.startsWith('--')) ?? '', [part, parts] = (args.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number)
-const list = MUTANTS.filter((m) => m.join(' ').includes(want)).filter((_, i) => i % parts === part - 1), original = {}, survived = [], t0 = Date.now()
+const list = MUTANTS.filter((m) => m.join(' ').includes(want)).filter((_, i) => i % parts === part - 1).slice(Number(args.find((a) => a.startsWith('--from='))?.slice(7) ?? 0)), original = {}, survived = [], t0 = Date.now()
 if (!existsSync(resolve(OUT, 'vectors.out.jsonl'))) spawnSync('node', ['c6/vectors.mjs'], { cwd: POC })
 async function killer(all, names) {
   if (names === 'vectors') return spawnSync('node', ['c6/vectors.mjs', '--replay'], { cwd: POC }).status !== 0 && 'المتّجهات'

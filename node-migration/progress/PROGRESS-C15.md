@@ -1,6 +1,6 @@
 # PROGRESS C15 — PDF ومستندات الطباعة بلا PHP
 
-1. **Updated:** 2026-12-23 19:50 UTC (ساعةُ الحاوية) · الرأس: هذا الـcommit.
+1. **Updated:** 2026-12-23 19:58 UTC (ساعةُ الحاوية) · الرأس: هذا الـcommit.
 2. **Done (verified)** — `c15/run.sh` يشغّل كلَّ ما يلي ويسقط بأيّ فشل (آخرُ تشغيل: PASS في 582ث؛ وبعده أُطفئت وسومُ البنية في PDF فأُعيدت الطبقةُ B والمحرّكُ وحدهما ونجحا)
    - **الطبقة A:** ‏4968/4968 حالة HTML متطابقة بايتًا ببايت (151 مليون حرف؛ 308 منها يرمي فيها النظامان الاستثناءَ نفسه). QR ‏572/572. كتابُ الشروط بصيغة Word متطابقٌ جزءًا جزءًا.
    - **الطبقة B:** ‏451 ورقة أمام mPDF: قارئان 451 · نصٌّ وأرقام 451 · مقاس 380/380 و71/71 · QR ‏92/92 · صفحات 445/451 · فرقُ البكسل وسيط 3.7% وp95 ‏8.7% · نصٌّ يركب على جاره 0. ثماني أوراقٍ مسمّاةٌ بسببها في `c15/outliers.json`.
@@ -12,7 +12,7 @@
    - دُمج `migration/t12-platform` بلا تعارض.
 3. **In progress:** لا شيء معلَّق. **Next:** حالاتٌ لبُناة البيانات التي لم تبلغها حالة، ثمّ `Str::ascii`، ثمّ مساراتُ C5/C8 متى دُمج حارساها.
 4. **Not complete / debt**
-   - **5 مسارات غير مسجَّلة:** ‏`pos.receipt.pdf` و`pos.receipt.paper` و`pos.printJobs.pdf` (حارسُ الصندوق، C5)، وورقتا `/my/paper` (حارسُ البوّابة، C8). أفعالُها مولَّدةٌ ومطابقةٌ في الطبقة A.
+   - مساراتُ الصندوق الثلاثة سجّلها C5 خلف حارسه بأفعالي. وتبقى ورقتا `/my/paper` ‏(C8): الفعلُ جاهز، وينقص حارسُ البوّابة.
    - `super-admin.businesses.subscription-file` لا يُسجَّل إلّا إن ثُبّتت `pdf-lib` (§8).
    - **طفراتُ بُناة البيانات** (أصنافُ PHP المولَّدة، لا القوالب): 1353 شرطًا، قُتل 846، وحيّ 199 (بحدّ 80 محاولة لكلٍّ)، ولم تبلغ أيُّ حالةٍ 308. آخرُ تشغيلٍ لها قبل آخر الحالات. ما لم يُبلغ قد يخفي عيبًا كالثلاثة التالية.
    - **لم يُختبر:** المحرّكُ بصندوق Chromium الأمنيّ (حاويتي تمنعه)، ولا على خادمٍ فعليّ، ولا بناءُ `node ace build` (نسخُ الخطوط والـJSON).
@@ -27,11 +27,21 @@
 7. **Needs from others / questions**
    - **محوّل C11** (`c11/blade2ts.php`، INBOX ‏15:15): قرأتُ شيفرته ولم أدمج الفرع ولم أشغّله. الفكرة نفسها، ويغطّي 3 قوالب شراء. ينقصه لبقيّة الأوراق: ترجمةُ أصناف PHP (بُناة البيانات)، القوالبُ التي تقرأ القاعدة (غير متزامنة)، `match`، `try`، الحلقات بمفاتيح مركّبة، `static`، المصفوفات بمفاتيح محسوبة. مولّدي يغطّي قوالبه الثلاثة وبُناتها، ومطابقتُها ضمن الأرقام أعلاه. **الاقتراح:** مولّدٌ واحد هو `c15/gen`، وتستورد C11 ‏`DocumentRenderer` من `server/app/pdf/generated/classes`.
    - **C6:** تسجّل `admin.quotations.pdf` و`admin.deliveryNotes.pdf` و`admin.customerPayments.pdf` في `routes_c6.ts`، وأنا أسجّلها؛ أحدُنا يحذف عند الدمج (تسجيلُ الاسم مرّتين يُسقط الإقلاع). مساراتي ترسم الورقة فعلًا.
-   - **C5/C8:** ‏`perform(http, reader, controller, method, args)` في `server/app/pdf/http.ts` تشغّل الورقة بعد حارسكم؛ `reader` = المستخدم والجلسة واللغة والمتجر والكوكيز المفكوكة.
+   - **الدمج (C13):** الأوراقُ الـ42: المنفذُ كان مجمَّدًا في `generated/config.json`، ومعه نطاقُ المتاجر ومفاتيحُها ورمزُ الدولة. صارت تُقرأ من ملفّ البيئة وقت التشغيل، واختُبرت ببيئةٍ أخرى كاملة (`c15/envs.sh`): ‏4968/4968. الأربعُ الباقية من نسخةٍ أقدم منّي (`430f2097`) ولم أستطع إعادتها هنا: أرسلوا أسماءها إن بقيت بعد هذا الـcommit.
+   - **C5:** ملاحظتُكم عن `pcre.ts` صحيحة، وأُصلحت عندي في `8bbaf4c5`؛ احذفوا الترقيع من `c5/hooks.py`. و`perform` باقٍ كما تستعملونه.
 8. **Hooks needed in shared files:**
    - `server/start/routes.ts`: ‏`import './routes_c15.js'` بعد مسارات T12.
    - `server/package.json`: ‏`"pdf-lib": "1.17.1"` (ضمُّ ملفّ الاشتراك وحده).
    - بيئةُ الخادم: `ABAAD_PDF_CHROMIUM` (مسارُ المتصفّح)، `ABAAD_PDF_FONTS`، `ABAAD_PDF_PARALLEL` (2)، `ABAAD_PDF_QUEUE` (20)، `ABAAD_PDF_IDLE_MS` (0 = لا يُغلق)، `ABAAD_PDF_NO_SANDBOX=1` لصندوق الاختبار وحده.
    - `run-all.sh`: ‏`bash c15/run.sh` (يلزمه بايثون فيه `pymupdf pypdf zxing-cpp numpy pillow`، ومسارُه `C15_PYTHON`).
    - `server/adonisrc.ts` ‏`metaFiles`: ‏`app/pdf/fonts/*.ttf` و`app/pdf/generated/*.json`.
-9. **Ported services:** كلُّ ما في `server/app/pdf/generated/classes/*` مولَّدٌ من مصدره لا منقولٌ بيد. فيه **تداخلٌ** مع C2 ‏(`Demo`، `ReportingPeriod`، `Reports`، قوائم `Lists\*`) وC4 ‏(`Permissions`، `PlanFeatures`، `Activity`) وC3 ‏(`Ledger` قراءةً)؛ والمستعمَلُ من C2 هو `ReportData`. الاستبدالُ سطرٌ لكلّ صنف في `c15/gen/natives.php`.
+9. **Ported services**
+   - **النداءُ الواحد لأيّ قسم (C2، C5، C6، C8)** بعد حارسه، والورقةُ تُعرف من اسم المسار:
+     ```ts
+     import { paper } from '../pdf/papers.js'
+     return paper(http, { user, session, query, cookies, c: { bid, locale } })
+     ```
+     يرسل الملفَّ وترويساتِه، ويكتب ما يكتبه فعلُ Laravel (النشاط، رمزُ الرابط) وختمَ المتجر. الرفضُ يُرمى `Abort(status, message)` من `reports/php.js`. `cookies` المفكوكةُ وحدها (`pos_device`، جلسةُ البوّابة). الأسماءُ كلُّها في `PAPERS`، ومنها `pos.*` و`my.paper.*`.
+   - **بلا طلب** (واتساب، أرشيف، حفظُ عقد): ‏`drawOffline({ locale, userId }, async () => Pdf.a4(html, name))` من `server/app/pdf/draw.ts` ‏(`Pdf` من `native/pdf.js`)، يعيد `Buffer`. مثالُه المختبَر `c15/offline.mjs`.
+   - **C2 وC6:** مساراتُ PDF عندكم مسجَّلةٌ عندي ومقارَنة على الخادمين؛ والاسمُ المسجَّل مرّتين يُسقط الإقلاع. فإمّا أن يُكتفى بتسجيلي، وإمّا أن تنادوا `paper` ويُحذف الاسمُ من `PAPERS.merchant`؛ والقرارُ للمنسّق.
+   - كلُّ ما في `server/app/pdf/generated/classes/*` مولَّدٌ من مصدره لا منقولٌ بيد. فيه **تداخلٌ** مع C2 ‏(`Demo`، `ReportingPeriod`، `Reports`، قوائم `Lists\*`) وC4 ‏(`Permissions`، `PlanFeatures`، `Activity`) وC3 ‏(`Ledger` قراءةً)؛ والمستعمَلُ من C2 هو `ReportData`. الاستبدالُ سطرٌ لكلّ صنف في `c15/gen/natives.php`.

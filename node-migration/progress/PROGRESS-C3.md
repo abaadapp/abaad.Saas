@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-23 19:55 UTC · head: see `git log` · INBOX read up to 20:10 (#471/#472 merged → **ported to Node**)
+Updated: 2026-12-23 21:15 UTC · head: see `git log` · INBOX read up to 20:10
 
 ## 2. Done (verified)
 
@@ -27,7 +27,12 @@ Also: queue worker semantics and `failed()` hooks, `docs/QUEUE-COMPAT-HOWTO.md`,
 Nothing is switched on: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
-- `run-all.sh` (all steps) is running now; so far t4, t4b, t4c, t2, t3, t3b pass. Result follows.
+- **`run-all.sh`, all steps, once** (20 h UTC, base before `d6a67039`): exit 1. 13 steps passed (t4, t4b, t4c, t2, t3, t3b, t3d, t5-0, t5b, t5lang, auto-fn, auto-scn, auto-get) plus the manifest check; 3 failed, none in C3 code:
+  - `t3c` 2 of 1752: the run crossed midnight in Muscat (20:00 UTC), Laravel wrote 23 December and Node the 24th. Re-run alone: 1752 of 1752.
+  - `t5a` 4 of 1209: two routes not registered in Node (`products/seasons`, `xlsx`); the check was corrected by its owner in `d6a67039`. After merging it: 1209 of 1209.
+  - `t12`: refuses any slot but its own; now a declared SKIP. **Not run here.**
+  My own step is not in this branch's `run-all.sh` (hook in §8); `c3/run.sh` was run by itself.
+- Nothing in progress. Idle until the INBOX says otherwise.
 - Backlog items 1–6 are done except what §4 lists as blocked.
 
 ## 4. Not complete / debt
@@ -43,7 +48,7 @@ Nothing is switched on: no scheduler, no worker, no mail transport.
 - Not compared: log text (Laravel log file vs stderr JSON), database error message text, progress bar.
 
 ## 5. Measured speed
-One long session, 2026-12-23 ~12:00 → 21:30 UTC. 26 commands, queue library, worker, schedule. More than half of the time went to the mutation runs and the scenarios they called for. Full `c3/run.sh`: ~14 minutes (4 cores); scenarios alone ~4.
+One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, worker, schedule. More than half of the time went to the mutation runs and the scenarios they called for. Full `c3/run.sh`: ~14 minutes (4 cores); scenarios alone ~4.
 
 ## 6. Findings in Laravel
 `docs/LARAVEL-DIFFERENCES.md` § C3. Fixed in Laravel and ported: C3-1, C3-2, C3-3. Open:

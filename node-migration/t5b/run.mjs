@@ -274,12 +274,20 @@ if (want('P')) {
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
   // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
-  await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => {
+  // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers): Laravel بعد #470 يُنهي أيّ جلسة دعمٍ بلا impersonator_fp
+  // فلا يجوز أن تُفسد جلسة A المشتركة. معروف: ينتظر نقل حارس #470 من T12 (الحالة تُقاس على AdonisJS وحده بسلوكه الحاليّ: 501 بلا كتابة)
+  {
     const who = Number((await q('select id from users order by id limit 1'))[0].id)
-    const set = (on) => q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) ${on ? `|| jsonb_build_object('impersonator_id', ${who})` : "- 'impersonator_id'"})::text, 'UTF8'), 'base64') where id = $1`, [A.sid])
-    await set(true)
-    try { return await adj(A, base())(b0) } finally { await set(false) }
-  }, np)
+    const sess = []
+    for (let i = 0; i < 2; i++) {
+      const S = await login('admin_a')
+      await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${who}))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
+      sess.push(S)
+    }
+    let n = 0
+    await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => adj(sess[n++], base())(b0), np)
+  }
+
   await both('P', 'valid session without a CSRF token', adj(A, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'valid session without a CSRF token') })
   await both('P', 'wrong CSRF token', adj(A, base(), { headers: { 'X-XSRF-TOKEN': 'bad' }, noCsrf: true }), { ...keep, expect: nothingN('P', 'wrong CSRF token') })
   // العزل بين المتاجر: متجر ب لا يمسّ صنف متجر أ ولا فرعه، ولا العكس

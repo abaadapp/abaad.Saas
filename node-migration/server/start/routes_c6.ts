@@ -30,6 +30,19 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.deliveryNotes.store': [C, 'deliveriesStore'],
   'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
   'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
+
+  'admin.customerPayments.store': [C, 'paymentsStore'],
+  'admin.customerPayments.cancel': [C, 'paymentsCancel'],
+  'admin.customerPayments.pdf': [C, 'paymentsPdf'],
+
+  // «corrections» قبل «{id}»
+  'admin.customerInvoices.corrections.index': [C, 'correctionsIndex'],
+  'admin.customerInvoices.corrections.approve': [C, 'correctionsApprove'],
+  'admin.customerInvoices.corrections.reject': [C, 'correctionsReject'],
+  'admin.customerInvoices.corrections.withdraw': [C, 'correctionsWithdraw'],
+  'admin.customerInvoices.issue': [C, 'invoicesIssue'],
+  'admin.customerInvoices.cancel': [C, 'invoicesCancel'],
+  'admin.customerInvoices.creditNote': [C, 'invoicesCreditNote'],
 }
 registerFromManifest(ROUTES)
 

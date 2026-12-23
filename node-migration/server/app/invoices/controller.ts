@@ -2,8 +2,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { NotPorted } from '../t3/sale.js'
 import { merchant, type Handler } from '../settings/http.js'
+import { cancel } from './cancel.js'
 import { convert } from './convert.js'
+import * as corrections from './corrections.js'
+import { creditNote } from './credit_note.js'
 import * as deliveries from './deliveries.js'
+import { issueInvoice } from './issue.js'
+import * as payments from './payments.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
 
@@ -34,4 +39,17 @@ export default class InvoicesController {
   deliveriesStore = behind(deliveries.store)
   deliveriesCancel = behind(deliveries.cancel)
   deliveriesPdf = pdf('مذكّرة التسليم')
+
+  paymentsStore = behind(payments.pay)
+  paymentsCancel = behind(payments.cancelPayment)
+  paymentsPdf = pdf('سند القبض')
+
+  invoicesIssue = behind(issueInvoice)
+  invoicesCancel = behind(cancel)
+  invoicesCreditNote = behind(creditNote)
+
+  correctionsIndex = behind(corrections.index)
+  correctionsApprove = behind(corrections.approve)
+  correctionsReject = behind(corrections.reject)
+  correctionsWithdraw = behind(corrections.withdraw)
 }

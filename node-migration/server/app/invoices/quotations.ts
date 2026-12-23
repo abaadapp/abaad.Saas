@@ -93,8 +93,6 @@ export const edit = action(async (a) => {
 async function save(a: Api, quotation: Row | null, customer: Row, data: Row, given: Line[]): Promise<Row> {
   const { x, bid, log } = a
   if (quotation !== null && !isOpen(quotation)) throw new Refused(x.__('لا يُعدَّل عرض سعرٍ بُتّ فيه.'))
-  if (!blank(data.project_id) && !(await x.one('select 1 from projects where business_id = $1 and id = $2', [bid, key(data.project_id)])))
-    throw new Refused(x.__('هذا المشروع ليس من مشاريع متجرك.'))
   // العرضُ لا يحمل إضافةً ولا بندَ طلب، وما كمّيّتُه صفرٌ بعد التقريب يسقط
   const lines = given.map(({ addon_id: _addon, order_item_id: _item, tax_rate: _rate, ...line }): Line => line).filter((l) => round3(num(l.quantity ?? 0)) > 0)
   if (!lines.length) throw new Refused(x.__('أضف بندًا واحدًا على الأقل.'))

@@ -1,5 +1,5 @@
 /** C6 — ‎App\Support\Vat‎: نسبةُ المتجر، وهل السعرُ شاملٌ لها، وهل هي مفعّلة */
-import { num, type Books, type Row } from './kit.js'
+import { dateOf, empty, num, type Books, type Row } from './kit.js'
 
 const OFF_FROM = '2026-10-25 00:00:00'
 const setting = async (x: Books, bid: number | null, key: string): Promise<string | null> =>
@@ -21,4 +21,9 @@ export async function rateForEach(x: Books, bid: number): Promise<(product: Row 
   if (!(await enabled(x, bid))) return () => 0
   const dflt = await rate(x, bid)
   return (product) => (product === null || product.tax === null ? dflt : Math.max(0, Math.min(100, num(product.tax))))
+}
+/** ‎Vat::filedThrough‎ — يومُ آخر إقرارٍ قُدّم */
+export async function filedThroughDay(x: Books, bid: number): Promise<string | null> {
+  const value = await setting(x, bid, 'vat_filed_through')
+  return empty(value) ? null : dateOf(value)
 }

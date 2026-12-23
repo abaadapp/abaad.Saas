@@ -86,7 +86,7 @@ $q = [
     'sent' => $quote($owner, $c['plain'], $ago(2), [$line('خدمة', 2, 10)], ['valid_until' => $ago(-40)], 'مُرسل'),
     'today' => $quote($owner, $c['plain'], $ago(5), [$line('خدمة تنتهي اليوم', 1, 9)], ['valid_until' => $ago(0)]),
     'expired' => $quote($owner, $c['hotel'], $ago(90), [$line('قديم', 1, 77.777)], ['valid_until' => $ago(1)], 'مُرسل'),
-    'accepted' => $quote($owner, $c['hotel'], $ago(20), [$line('مقبول', 4, 25.25, ['product_id' => $p['ZERO']->id])], ['project_id' => $pr['big']->id], 'مقبول'),
+    'accepted' => $quote($owner, $c['hotel'], $ago(20), [$line('مقبول بالحبة', 4, 25.25, ['product_id' => $p['ZERO']->id, 'unit' => 'حبة'])], ['project_id' => $pr['big']->id], 'مقبول'),
     'rejected' => $quote($owner, $c['hotel'], $ago(21), [$line('مرفوض', 1, 500)], ['project_id' => $pr['big']->id], 'مرفوض'),
     'gone' => $quote($owner, $c['gone'], $ago(22), [$line('لعميلٍ سيُحذف', 1, 5)]),
     'made' => $quote($owner, $c['hotel'], $ago(23), [$line('سيُفوتر (حبة)', 2, 15.5, ['unit' => 'حبة']), $line('بوحدة', 3, 1.115, ['unit' => 'كغ', 'discount' => 0.5])], ['project_id' => $pr['big']->id]),
@@ -118,11 +118,22 @@ $i = [
 ];
 foreach (['late', 'today', 'paid', 'part', 'draft', 'dead'] as $k) { $attach($pr['big'], $i[$k]); }
 $attach($pr['done'], $i['gone']);
-$pay($i['paid'], 105, $ago(38)); $pay($i['part'], 100.1, $ago(8), ['method' => 'تحويل', 'bank_account_id' => $bank->id]); $void = $pay($i['part'], 50, $ago(7));
+// ملغاةٌ على العميل بلا مشروع: لا تُعرض للربط
+$loose = $invoice($owner, $c['hotel'], $ago(9), [$line('ملغاةٌ خارج المشاريع', 1, 3)]); $call($owner, 'POST', '/admin/customer-invoices/'.$loose->id.'/cancel', ['reason' => 'خطأ']);
+$paid = $pay($i['paid'], 105, $ago(38)); $part = $pay($i['part'], 100.1, $ago(8), ['method' => 'تحويل', 'bank_account_id' => $bank->id]); $void = $pay($i['part'], 50, $ago(7));
 $at($ago(6).' 09:00:00'); $call($owner, 'POST', '/admin/customer-payments/'.$void->id.'/cancel', ['reason' => 'سُجّل خطأً']);
 $pay($i['late'], 20.555, $ago(5));
 $at($ago(5).' 15:00:00'); $call($owner, 'POST', '/admin/customer-invoices/'.$i['part']->id.'/credit-note', ['amount' => 10.5, 'tax_amount' => 0.5, 'reason' => 'تصحيح', 'basis' => App\Models\CustomerCreditNote::ERROR, 'token' => 'c6-cn-1']);
 $call($owner, 'POST', '/admin/customer-invoices/'.$i['dead']->id.'/cancel', ['reason' => 'خطأ']);
+
+// ── طلباتُ تصحيحٍ بانتظار الاعتماد ثمّ يُطفأ الاعتمادُ الثنائيّ (يشغّله كلُّ سيناريو يحتاجه) ──
+$approver = User::create(['business_id' => 1, 'name' => 'معتمِدٌ مبذور', 'email' => 'c6_seed_approver@poc.test', 'role' => 'cashier', 'status' => 'نشط', 'password' => 'x', 'permissions' => ['orders', 'financialCorrection.approve'], 'permissions_known' => '2027-01']);
+$set(1, ['dual_approval_corrections' => '1']); $at($ago(4).' 09:30:00');
+$forCancel = $invoice($owner, $c['hotel'], $ago(4), [$line('إلغاؤها ينتظر', 1, 40)]); $forNote = $invoice($owner, $c['plain'], $ago(4), [$line('إشعارُها ينتظر', 2, 25)]);
+$call($owner, 'POST', '/admin/customer-invoices/'.$forCancel->id.'/cancel', ['reason' => 'طلبٌ للاعتماد']);
+$call($books, 'POST', '/admin/customer-invoices/'.$forNote->id.'/credit-note', ['amount' => 10.5, 'tax_amount' => 0.5, 'reason' => 'خصمٌ ينتظر', 'basis' => 'discount', 'token' => 'c6-wait']);
+$set(1, ['dual_approval_corrections' => '0']);
+$i += ['asked' => $forCancel, 'noted' => $forNote]; $fix = App\Models\FinancialCorrection::where('business_id', 1)->orderBy('id')->pluck('id')->all();
 
 // ── مذكّرات تسليم: جزئيّة، وثانيةٌ بعدها، وملغاة، وفي متجر الجار ──
 $itemsOf = fn (CustomerInvoice $v) => $v->items()->pluck('id')->all();
@@ -139,4 +150,4 @@ $c['gone']->delete(); $p['DEAD']->delete();
 Carbon::setTestNow();
 
 echo json_encode(['b1' => $b1->id, 'b2' => $b2->id, 'addon' => $addon->id, 'bank' => $bank->id, 'product' => array_map(fn ($x) => $x->id, $p), 'customer' => array_map(fn ($x) => $x->id, $c), 'project' => array_map(fn ($x) => $x->id, $pr),
-    'quote' => array_map(fn ($x) => $x->id, $q), 'invoice' => array_map(fn ($x) => $x->id, $i), 'note' => array_map(fn ($x) => $x->id, $n), 'late' => $li, 'fresh' => $fi, 'draftItem' => $itemsOf($i['draft']), 'converted' => CustomerInvoice::where('business_id', 1)->where('external_reference', Quotation::find($q['made']->id)->number)->value('id')]), "\n";
+    'quote' => array_map(fn ($x) => $x->id, $q), 'invoice' => array_map(fn ($x) => $x->id, $i), 'note' => array_map(fn ($x) => $x->id, $n), 'fix' => ['cancel' => $fix[0], 'note' => $fix[1]], 'payment' => ['paid' => $paid->id, 'part' => $part->id, 'void' => $void->id], 'bigDates' => [$ago(180), $ago(-60)], 'late' => $li, 'fresh' => $fi, 'draftItem' => $itemsOf($i['draft']), 'converted' => CustomerInvoice::where('business_id', 1)->where('external_reference', Quotation::find($q['made']->id)->number)->value('id')]), "\n";

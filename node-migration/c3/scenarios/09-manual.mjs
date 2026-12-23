@@ -25,6 +25,9 @@ const branch = async (h, bid = 1, o = {}) => h.ins('branches', { business_id: bi
 const item = async (h, quantity, shelves, o = {}) => { const p = await h.ins('products', { business_id: 1, name: 'ورد جوري', sku: 'S1', price: 1, cost: 1, quantity, ...o }); for (const [b, q] of shelves) await h.ins('branch_stocks', { business_id: p.business_id, branch_id: b.id, product_id: p.id, quantity: q }); return p }
 const bare = (h) => h.q(`update branches set deleted_at='2026-01-01'`)
 const NO_TRIGGER = 'drop trigger if exists c3_refuse on transactions; drop function if exists c3_refuse()'
+/** قيدٌ على المخزون تكتبه جلسةٌ أخرى ولم تلتزم */
+const byOther = (type, id, side) => ['select id from businesses where id = 1 for update', `insert into journal_entries (id, business_id, number, entry_date, description, source, sourceable_type, sourceable_id, posted, created_at, updated_at) values (90000, 1, 'JV-000500', '2026-02-20', 'x', 'x', 'App\\Models\\${type}', ${id}, true, '2026-01-01', '2026-01-01')`,
+  ...[['inventory', side], ['cash', side === 'debit' ? 'credit' : 'debit']].map(([key, s]) => `insert into journal_lines (journal_entry_id, account_id, debit, credit, created_at, updated_at) select 90000, id, ${s === 'debit' ? 5 : 0}, ${s === 'debit' ? 0 : 5}, '2026-01-01', '2026-01-01' from accounts where business_id = 1 and system_key = '${key}'`)]
 export default [
   t(BS, 'nothing', clear, { writes: false }), t(BS, 'typical', orders, { expect: (d) => n(d, 'transactions', 4) }), t(BS, 'one-shop', orders, { run: [[BS, '--business=2']], expect: (d) => n(d, 'transactions', 1) }),
   t(BS, 'pages', async (h) => { await clear(h); for (let i = 0; i < 205; i++) await order(h) }, { run: [[BS]], expect: (d) => n(d, 'transactions', 205) }),
@@ -50,6 +53,9 @@ export default [
   t(SL, 'dry', async (h) => { await loss(h); await loss(h, { amount: '1000.000' }) }, { run: [[SL, '--dry-run']], writes: false }), t(SL, 'one-shop', async (h) => { await loss(h); await loss(h, { business_id: 2 }) }, { run: [[SL, '--business=2']], expect: (d) => n(d, 'journal_entries', 1) }),
   t(SL, 'closed-books-stop-it', async (h) => { await h.setting(1, 'books_closed_through', '2026-02-25'); await loss(h, { spent_at: '2026-02-26' }); await loss(h); await loss(h, { business_id: 2 }) }, { maskOut: () => '', expect: (d, o) => (o[0].code === 1 ? n(d, 'journal_entries', 1) : 'exit 1') }),
   ...['0.005', '0.004'].map((debit) => t(SL, 'ledger-out-by-' + debit, async (h) => { await loss(h); const j = await h.ins('journal_entries', { business_id: 2, number: 'JV-9', entry_date: OLD, description: 'x' }); await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, 'cash'), debit, credit: 0 }) }, { allow: [/unbalanced|doc≠entry/] })),
+  // C3-9: «أله قيد؟» يُسأل قبل القفل في هذين الأمرين كذلك — يدٌ أخرى رحّلت الصفَّ ونحن ننتظر، فيُرحَّل ثانيةً. يُطابَق كما هو
+  t(SL, 'posted-while-we-wait-is-posted-twice', async (h) => { await loss(h, { id: 9001, amount: '5.000' }) }, { defect: 'C3-9, no PR yet', run: [{ held: byOther('Expense', 9001, 'credit'), run: [SL] }], expect: (d) => n(d, 'journal_entries', 2) }),
+  t(GR, 'posted-while-we-wait-is-posted-twice', async (h) => { await po(h, { id: 9001 }) }, { defect: 'C3-9, no PR yet', run: [{ held: byOther('PurchaseOrder', 9001, 'debit'), run: [GR] }], expect: (d) => n(d, 'journal_entries', 2) }),
   t(SL, 'unbalanced-ledger-is-said', async (h) => { await loss(h); const j = await h.ins('journal_entries', { business_id: 2, number: 'JV-9', entry_date: OLD, description: 'x' }); await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, 'cash'), debit: '1.500', credit: 0 }) }, { allow: [/unbalanced|doc≠entry/] }),
 
   t(GR, 'nothing', async (h) => { await po(h, {}, [{ received_quantity: 0 }]) }, { writes: false }),

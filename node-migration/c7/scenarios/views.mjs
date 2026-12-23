@@ -57,7 +57,7 @@ const dues = [
   ...ins('boutique_settlements', { business_id: 1, period: '2026-11', ...at }, ...[1, 2, 3, 4].map((i) => ({ id: 900 + i, boutique_id: 900 + i, number: `V-S${i}`, expense_id: 911 + i }))),
   ...ins('boutique_returns', { business_id: 1, boutique_id: 901, order_id: 1, source: 'x', name: 'ص', rate: 10, unit_price: 5, quantity: 1, gross: 5, returned_at: '2026-12-02 10:00:00', condition: 'سليم', ...at }, { id: 901, boutique_settlement_id: 901, amount: 4.125, status: 'reduced' }, { id: 902, boutique_settlement_id: 901, amount: 9, status: 'pending' }, { id: 903, boutique_settlement_id: 902, amount: 2, status: 'reduced' }),
   ...ins('boutique_return_recoveries', { business_id: 1, boutique_id: 901, boutique_return_id: 901, ...at }, { kind: 'offset', amount: 1.5, boutique_settlement_id: 901 }, { kind: 'cash', amount: 9, boutique_settlement_id: 902 }),
-  `update payroll_runs set status = 'معتمدة' where business_id = 1 and period = '2026-12-01'`,
+  `update payroll_runs set status = 'معتمدة' where business_id = 1`, // أكتوبر مدفوعةٌ سطورُها كلُّها: صفرٌ لا يُعرض
 ]
 const entry = { business_id: 1, entry_date: '2026-12-10', description: 'ق', posted: true, source: 'x', reversed_at: null, reverses_id: null, sourceable_type: null, sourceable_id: null, ...at }, BILL = 'App\\Models\\SupplierInvoice', PAYMENT = 'App\\Models\\CustomerPayment'
 const acc = (key) => `@(select id from accounts where business_id = 1 and system_key = '${key}')`

@@ -12,6 +12,7 @@ export default [
   ...PAGES.map((p) => E('شجرةٌ-ناقصة' + p, missing, get(p))),
   ...['/admin/finance', '/admin/finance/chart'].map((p) => as('admin_e', E('بلا-شجرة' + p, bare, get(p)))),
   as('admin_e', E('بلا-شجرة/حركة', bare, step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '5', side: 'cash', occurred_at: '2026-12-10' }))),
+  as('admin_e', E('بلا-شجرة/مصروف', bare, step('POST', '/admin/finance/transactions', { kind: 'expense', expense_type: 'إيجار', amount: '5', side: 'cash', occurred_at: '2026-12-10' }))),
   E('بنكٌ-من-قبل-الشجرة/يُربط', old('12.5', `'2026-12-01'`), get('/admin/finance'), get('/admin/finance')), E('بنكٌ-من-قبل-الشجرة/بلا-تاريخ', old('-3', 'null'), get('/admin/finance')),
   E('بنكٌ-من-قبل-الشجرة/في-فترةٍ-مقفلة', [...old('12.5', `'2026-11-01'`), `insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', '2026-11-30', now(), now())`], get('/admin/finance')),
   E('بنكٌ-من-قبل-الشجرة/يُعدَّل', old('12.5', `'2026-12-01'`), step('PUT', '/admin/finance/banks/{{bank}}', { label: 'مُعدَّل', opening_balance: '13', opening_date: '2026-12-01' })),
@@ -28,5 +29,7 @@ export default [
   as('admin_e', E('بنكٌ-لا-وجودَ-له/كشفُه', [], get('/admin/finance/statement'), get('/admin/finance/statement/1'), get('/admin/finance'))),
   // تصنيفاتُ الأصول المحفوظة بأشكالها
   ...['null', '"أثاث"', '5', '{"a":" أثاث ","b":"","c":"0"}', '[]', 'تالف'].map((value, i) => E(`شجرةٌ-تامّة/تصنيفٌ-محفوظ-${i + 1}`, [...hiddenAs(value), ...assets], get('/admin/finance/assets'), step('DELETE', '/admin/finance/assets/categories', { category: 'معدات' }), get('/admin/finance/assets'))),
+  E('شجرةٌ-تامّة/تصنيفٌ-يُرفع-أوّلَ-مرّة', [hiddenAs('')[0]], step('DELETE', '/admin/finance/assets/categories', { category: 'معدات' }), get('/admin/finance/assets')),
+  E('بنكٌ-بتاريخٍ-لا-تقرؤه-القاعدة', [], step('POST', '/admin/finance/banks', { label: 'ب', opening_balance: '3', opening_date: 'last day of november 2026' }), step('PUT', '/admin/finance/banks/{{bank}}', { label: 'ب', opening_balance: '3', opening_date: 'first day of december 2026' })),
   E('شجرةٌ-تامّة/استبعادُ-ما-ليس-موجودًا', [], step('POST', '/admin/finance/assets/999999/dispose', {})),
 ]

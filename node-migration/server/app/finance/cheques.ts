@@ -139,7 +139,7 @@ export async function recordCollection(f: F, p: Row, entryId: number, at: DateTi
   const income = round3(Math.max(0, Math.min(num(await x.value(`select sum(a.amount) ${from} and i.business_id = $2`, [p.id, bid])), num(p.amount))))
   if (income <= 0) return
   const midnight = day(at) === day(now()) && at.toFormat('HH:mm:ss') === '00:00:00'
-  const numbers = [...new Set((await x.q(`select i.number ${from} order by i.id asc`, [p.id])).map((r) => r.number).filter((n) => n && n !== '0'))]
+  const numbers = [...new Set((await x.q(`select i.number ${from} order by i.id asc`, [p.id])).map((r) => r.number).filter(Boolean))]
   const customer = await x.value('select name from customers where business_id = $1 and id = $2 and deleted_at is null limit 1', [bid, p.customer_id])
   const text = `${f.t('تحصيل فاتورة')} ${numbers.join('، ')}${customer ? ' — ' + customer : ''}${p.external_reference ? ` — ${f.t('مرجع')} ${p.external_reference}` : ''}`
   await x.insert('transactions', {

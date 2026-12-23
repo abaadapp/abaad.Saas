@@ -7,6 +7,7 @@ use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Support\Books;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -20,7 +21,8 @@ use Illuminate\Support\Str;
  * ويستدرك كذلك ما أخفق ترحيله لحظةَ البيع: الترحيل لا يُسقط بيعةً وقعت،
  * فإخفاقُه يُقيَّد في السجلّ ويُعالَج هنا.
  *
- * ولا يُضاعف: `Books::recordSale` تفحص وجود القيد قبل أن تكتب.
+ * ولا يُضاعف: `Books::recordSale` تفحص وجود القيد تحت قفل المتجر قبل أن تكتب،
+ * والطلبُ يُقرأ ثانيةً تحت القفل نفسِه قبل ترحيله.
  */
 class PostMissingSales extends Command
 {
@@ -39,15 +41,7 @@ class PostMissingSales extends Command
         $totalPosted = 0;
 
         foreach ($businesses as $business) {
-            $orders = Order::where('business_id', $business->id)
-                ->where('is_held', false)
-                ->where('status', '!=', \App\Support\OrderStatus::CANCELLED)
-                ->whereNotExists(function ($q) {
-                    $q->selectRaw('1')->from('journal_entries')
-                        ->whereColumn('journal_entries.sourceable_id', 'orders.id')
-                        ->where('journal_entries.sourceable_type', Order::class);
-                })
-                ->orderBy('id')->get();
+            $orders = self::missing((int) $business->id)->orderBy('id')->get();
 
             if ($orders->isEmpty()) {
                 continue;
@@ -81,8 +75,26 @@ class PostMissingSales extends Command
 
             foreach ($orders as $order) {
                 try {
-                    Books::recordSale($order);
-                    $totalPosted++;
+                    /*
+                     * ═══ والطلبُ يُقرأ ثانيةً تحت قفل المتجر — لا من القائمة ═══
+                     *
+                     * القائمةُ قُرئت قبل دقائق. وبينها وبين دور الطلب قد يُلغى (فلا قيدَ يُعكس —
+                     * لم يكن له قيد) أو يُرحَّل بتصحيحٍ أو بتشغيلٍ آخر لهذا الأمر. فيُسأل بشرط
+                     * القائمة نفسِه تحت القفل الذي يأخذه كلُّ قيد، ويُرحَّل الطلبُ كما هو الآن.
+                     */
+                    $posted = DB::transaction(function () use ($business, $order) {
+                        Business::whereKey($business->id)->lockForUpdate()->first();
+                        $fresh = self::missing((int) $business->id)->whereKey($order->id)->first();
+                        if (! $fresh) {
+                            return false;
+                        }
+                        Books::recordSale($fresh);
+
+                        return true;
+                    });
+                    if ($posted) {
+                        $totalPosted++;
+                    }
                 } catch (\Throwable $e) {
                     $this->newLine();
                     $this->warn("  {$order->number}: {$e->getMessage()}");
@@ -131,5 +143,18 @@ class PostMissingSales extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** ما لا قيدَ له قطّ من بيعات المتجر — شرطٌ واحد للقائمة ولإعادة السؤال تحت القفل */
+    private static function missing(int $businessId)
+    {
+        return Order::where('business_id', $businessId)
+            ->where('is_held', false)
+            ->where('status', '!=', \App\Support\OrderStatus::CANCELLED)
+            ->whereNotExists(function ($q) {
+                $q->selectRaw('1')->from('journal_entries')
+                    ->whereColumn('journal_entries.sourceable_id', 'orders.id')
+                    ->where('journal_entries.sourceable_type', Order::class);
+            });
     }
 }

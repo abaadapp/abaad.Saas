@@ -1404,7 +1404,6 @@ export function createFromFormat(
         case 'd':
         case 'j':
           t.d = nr(2)
-          t.haveDate = true
           break
         case 'S':
           q.daySuffix()
@@ -1412,7 +1411,6 @@ export function createFromFormat(
         case 'z': {
           const n = nr(3)
           if (t.y === UNSET) fail('day of year before year')
-          t.haveDate = true
           t.m = 1
           t.d = n + 1
           const k = { ...t, h: 0, i: 0, s: 0, us: 0 }
@@ -1425,29 +1423,24 @@ export function createFromFormat(
         case 'm':
         case 'n':
           t.m = nr(2)
-          t.haveDate = true
           break
         case 'M':
         case 'F':
           t.m = q.monthWord()
           if (!t.m) fail('A textual month could not be found')
-          t.haveDate = true
           break
         case 'y': {
           const y = nr(2)
           t.y = year(y, q.nrLen)
-          t.haveDate = true
           break
         }
         case 'Y':
           t.y = nr(4)
-          t.haveDate = true
           break
         case 'X':
         case 'x':
           if (!/[+\-0-9]/.test(q.c)) fail('Unexpected data found.')
           t.y = q.signed(19)
-          t.haveDate = true
           break
         case 'g':
         case 'h':

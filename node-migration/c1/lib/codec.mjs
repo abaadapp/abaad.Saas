@@ -31,6 +31,6 @@ export const mulberry32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t
 
 /** php بوقتٍ مجمَّد (libfaketime، C1_FAKETIME_LIB من c1/run.sh) — كي تتطابق «now/today» على الجانبين بلا محاكاة Carbon */
 export const FROZEN = '2026-12-23 12:00:00' // Asia/Muscat
-export const php = (args, opts = {}) => execFileSync('php', ['-d', 'memory_limit=2G', ...args], { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e9, ...opts, env: { ...process.env, TZ: 'UTC', LD_PRELOAD: process.env.C1_FAKETIME_LIB, FAKETIME: '2026-12-23 08:00:00' } })
-export const NOW = { sse: Number(php(['-r', 'echo time();']).toString()), us: 0 }
+export const php = (args, opts = {}) => execFileSync('php', ['-d', 'memory_limit=2G', ...args], { stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1e9, ...opts, env: { ...process.env, TZ: 'UTC', LD_PRELOAD: process.env.C1_FAKETIME_LIB, FAKETIME: '2026-12-23 08:00:00.250000' } })
+export const NOW = { sse: Number(php(['-r', 'echo time();']).toString()), us: 250000 }
 if (NOW.sse !== Date.UTC(2026, 11, 23, 8) / 1000) { console.error('الوقت غير مجمَّد: اضبط C1_FAKETIME_LIB (انظر c1/run.sh)'); process.exit(2) }

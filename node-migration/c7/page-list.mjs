@@ -16,7 +16,7 @@ add(none, J, '/admin/finance', '/admin/finance/chart', '/admin/finance/assets')
 const F = '/admin/finance/assets'
 add(cheap, F, `${F}?month=2026-10`, `${F}?month=2026-11`, `${F}?month=2027-06`, `${F}?month=2026-07`, `${F}?month=2026-13`, `${F}?month=2026-00`, `${F}?month=bad`, `${F}?month=2025-02`)
 const B = '/admin/finance/balance-sheet'
-add(cheap, B, `${B}?as_of=2026-10-31`, `${B}?as_of=2026-11-02`, `${B}?as_of=2026-02-30`, `${B}?as_of=2025-01-01`, `${B}?as_of=x`, `${B}?as_of=2030-01-01`)
+add(cheap, B, `${B}?as_of=2026-10-31`, `${B}?as_of=2026-11-02`, `${B}?as_of=2026-02-30`, `${B}?as_of=2025-01-01`, `${B}?as_of=x`, `${B}?as_of=2026/10/31`, `${B}?as_of=2030-01-01`)
 const P = '/admin/payroll'
 add(some, ...runs.map((r) => `${P}?run=${r}`), ...runs.map((r) => `${P}/payments?run=${r}`), `${P}?run=0`, `${P}?run=abc`)
 add(cheap, `${P}?period=month&month=2026-11`, `${P}?period=year&year=2026`, `${P}?period=year&year=2025`, `${P}?period=all`, `${P}?range=month`, `${P}?range=today`, `${P}?range=year`, `${P}?period=month_range&month_from=2026-10&month_to=2026-11`,

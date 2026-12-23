@@ -1,4 +1,5 @@
 // C7 — الحركاتُ الماليّة والشيكاتُ والائتمان
+const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' }) // يومُ التشغيل لا يومُ الكتابة
 const chq = (ref) => `select id from customer_payments where external_reference = 'CH-${ref}'`
 const v = {
   c60: chq('60'), c50: chq('50'), c105: chq('10.500'), c7: chq('7'), cleared: chq('11'), bounced: chq('30'), notCheque: `select id from customer_payments where method = 'نقدي' order by id limit 1`,
@@ -39,7 +40,7 @@ export default [
 
   S('شيك/تحصيل', clear('c60', { cleared_on: '2026-12-20' })),
   S('شيك/تحصيل-اليوم-وبنكٍ-مسمّى', clear('c50', { bank_account_id: '{{b2}}' })),
-  S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: '2026-12-23' })),
+  S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: TODAY })),
   S('شيك/تحصيل-بلا-فاتورة', clear('c7')),
   S('شيك/تحصيل-بنك-متجر-آخر', clear('c50', { bank_account_id: '{{bx}}' })),
   S('شيك/تحصيل-محصَّل', clear('cleared')),

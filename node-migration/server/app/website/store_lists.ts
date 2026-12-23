@@ -6,7 +6,6 @@ import { count, rows, type Settings } from './base.js'
 import { K } from './constants.js'
 import { at, decode, encode, idOf, intval, isArr, isInt, isList, isNumeric, refuse, str, tokens, trim, uniq, type PhpValue, type Shop, type Site } from './json.js'
 import { cfg } from './storefront.js'
-import type { Texts } from './ribbon_texts.js'
 
 const P = K.StorePage, ID = /^[1-9]\d{0,18}$/
 /** ‎StorePage::ids‎ — ما كان عددًا موجبًا، بلا تكرار، حتى السقف */
@@ -69,14 +68,6 @@ export function shelfFrom(raw: string): Order {
   if (isArr(cats)) for (const [id, list] of cats.entries()) { const n = isNumeric(id) ? Math.trunc(Number(id)) : 0, clean = readIds(list); if (n > 0 && clean.length) categories[n] = clean }
   return { all: readIds(at(data, SH.ALL)), categories }
 }
-export function sortShelf<X extends { id: number }>({ bid, site }: Site, products: X[], category: number): X[] {
-  if (!shelfAllowed(bid)) return products
-  const order = shelfFrom(site[SH.KEY]), list = category > 0 ? (order.categories[category] ?? []) : order.all
-  if (!list.length) return products
-  const rank = new Map(list.map((id, i) => [id, i]))
-  const key = (p: X) => rank.get(p.id) ?? list.length + p.id
-  return [...products].sort((a, b) => key(a) - key(b))
-}
 export async function shelfValidated(c: Shop, raw: PhpValue): Promise<string> {
   gate(SHELF, c.bid)
   if (raw === null || raw === '') return ''
@@ -97,14 +88,11 @@ export async function shelfValidated(c: Shop, raw: PhpValue): Promise<string> {
 // ───── اختيارات RIBBON و«أضف مع طلبك» ─────
 const PICKS = 'ribbon_picks_businesses'
 export const picksAllowed = (bid: number) => cfg.has(PICKS, bid)
-export const picks = <X extends { id: number }>({ bid, site }: Site, shown: X[]): X[] => (picksAllowed(bid) ? pick(shown, ids(site.store_picks, K.RibbonPicks.MAX)) : [])
-export const picksTitle = ({ site }: Site, lang: string, t: Texts): string => { const s = trim(site[lang === 'en' ? 'store_picks_title_en' : 'store_picks_title']); return s !== '' ? s : t.picksTitle }
 export async function picksValidated(c: Shop, request: LaravelRequest): Promise<Settings> {
   gate(PICKS, c.bid)
   return request.all.has('store_picks') ? { store_picks: await chosen(c, 'store_picks', request.input('store_picks'), K.RibbonPicks.MAX, 'اختيارات RIBBON') } : {}
 }
 export function upsellSettings(bid: number): { category: string; limit: number } | null { const r = (K.storefront.ribbon_product_upsells as any)[bid]; return r && r.category && r.limit > 0 ? r : null }
-export const upsellIds = ({ bid, site }: Site): number[] => { const s = upsellSettings(bid); return s ? ids(site[K.RibbonUpsells.KEY], s.limit) : [] }
 export async function upsellsValidated(c: Shop, request: LaravelRequest): Promise<string> {
   const s = upsellSettings(c.bid), key = K.RibbonUpsells.KEY as string
   if (!s) throw new Abort(403)
@@ -131,17 +119,6 @@ export function draftLayout(bid: number, raw: string): LayoutItem[] {
 export const layoutTokens = (layout: LayoutItem[]) => layout.map((s) => (s.on ? '' : P.HIDDEN) + s.key)
 const said = (s: string | undefined): string | null => { const v = trim(s ?? ''); return v === '' ? null : v }
 const sfx = (lang: string) => (lang === 'en' ? '_en' : '')
-export const heroTitle = ({ site }: Site, lang: string, t: Texts) => (lang === 'en' ? said(site.store_hero_title_en) : (said(site.store_hero_title) ?? said(site.store_headline))) ?? t.heroTitle
-export const heroSub = ({ site }: Site, lang: string, t: Texts) => said(site[`store_hero_sub${sfx(lang)}`]) ?? t.heroSub
 export const about = ({ site }: Site, lang = 'ar') => trim(site[`store_about${sfx(lang)}`])
 export const heroImage = ({ site }: Site) => said(site.store_hero_image)
-export const bannerImage = ({ site }: Site) => said(site.store_banner_image)
-export const tagline = ({ site }: Site, lang = 'ar') => said(site[`store_tagline${sfx(lang)}`])
 export const hours = ({ site }: Site, lang = 'ar') => trim(site[`store_hours${sfx(lang)}`])
-export function block({ site }: Site, lang = 'ar') {
-  const s = sfx(lang), title = said(site[`store_block_title${s}`]), body = said(site[`store_block_text${s}`])
-  if (site.store_block_on !== '1' || title === null || body === null) return null
-  const cta = said(site[`store_block_cta${s}`]), href = said(site.store_block_href), both = cta !== null && href !== null
-  return { title, text: body, image: said(site.store_block_image), cta: both ? cta : null, href: both ? href : null }
-}
-export const featured = ({ site }: Site) => ids(site.store_featured, P.MAX_FEATURED)

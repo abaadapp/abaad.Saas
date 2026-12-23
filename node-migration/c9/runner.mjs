@@ -77,7 +77,13 @@ export const alike = (a, b) => {
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).map((x) => x.replace(/91112(277|288)/g, '«أحدُهما»')).sort().map((x) => JSON.parse(x))]))]))
+/** المتزامنُ له أكثرُ من مآلٍ صحيح (أيُّ الطلبين كتب آخرًا): يُعاد حتّى خمسًا، ويُشترط أن يبلغ النظامان المآلَ نفسَه كاملًا في مرّةٍ منها */
 export async function run(def) {
+  let r
+  for (let i = 0; i < (def.steps.some((s) => s.parallel) ? 5 : 1); i++) if ((r = await once(def)).ok) break
+  return r
+}
+async function once(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {

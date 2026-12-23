@@ -5,8 +5,7 @@ import { addDays, at as stampAt, D, DAY, dow, M, startOfDay, Y, ymd, type T } fr
 import { appNow } from '../reports/context.js'
 import type { Settings } from './base.js'
 import { K } from './constants.js'
-import { at, decode, encode, isArr, isNumeric, refuse, str, text, trim, uniq, type PhpValue, type Shop } from './json.js'
-import { texts } from './ribbon_texts.js'
+import { at, decode, encode, isArr, isNumeric, refuse, str, trim, uniq, type PhpValue, type Shop } from './json.js'
 import { ValidationException } from '../core/validation/index.js'
 
 const W = K.OrderWindow, S = K.DeliverySchedule, C = K.ShopClock
@@ -112,22 +111,6 @@ export function status(site: Settings, t: T = now()): Status {
   if (site[W.MANUAL] !== '1') return { open: false, why: 'manual', next: null }
   return site[W.ON] !== '1' ? { open: true, why: null, next: null } : evaluate(windowFrom(site[W.KEY]), t)
 }
-export function fill(s: string, next: T | null, l: Lang): string | null {
-  const out: string[] = []
-  for (let line of trim(s.replaceAll('\r\n', '\n')).split(/\r\n|[\n\v\f\r\x85\u2028\u2029]/)) {
-    if (line.includes('{next_open_date}') || line.includes('{next_open_time}')) {
-      if (next === null) continue
-      line = line.replaceAll('{next_open_date}', dayText(next, l)).replaceAll('{next_open_time}', timeText(next, l))
-    }
-    out.push(line.replace(/[ \t\n\r\0\x0B]+$/, ''))
-  }
-  const r = trim(out.join('\n'))
-  return r === '' ? null : r
-}
-export function closedMessage(site: Settings, l: Lang, s: Status = status(site)): string {
-  const fallback = texts(l).closed as string
-  return site[W.MESSAGE_ON] !== '1' ? fallback : (fill(site[l === 'en' ? W.MESSAGE_EN : W.MESSAGE], s.next, l) ?? fallback)
-}
 
 // ───── DeliverySchedule: أيّامُ التسليم وفتراتُه ─────
 export type Cutoff = { time: string; day: string }
@@ -204,34 +187,13 @@ export function daysFor(cfg: Delivery, fulfil: string, maxDays: number, t: T = n
   }
   return out
 }
-export const scheduleOn = (site: Settings) => site[S.ON] === '1'
 export const deliveryOf = (site: Settings) => deliveryFrom(site[S.KEY])
 /** ‎CheckoutFields::maxDays‎ */
 export const maxDays = (site: Settings): number => { const raw = trim(site.store_max_days); return raw === '' || !isNumeric(raw) ? K.CheckoutFields.DEFAULT_MAX_DAYS : Math.max(0, Math.min(365, Math.trunc(Number(raw)))) }
 export const days = (site: Settings, fulfil: string, t?: T) => daysFor(deliveryOf(site), fulfil, maxDays(site), t)
-export const unavailableSays = (site: Settings, l: Lang): string | null => { const s = trim(site[l === 'en' ? S.UNAVAILABLE_EN : S.UNAVAILABLE]); return s === '' ? null : s }
 export const snapshot = (s: Slot, date: string): Snapshot => ({ id: s.id, date, from: s.from, to: s.to, ar: s.ar, en: s.en })
 export function pick(site: Settings, fulfil: string, date: string | null, slotId: string | null, t?: T): Snapshot | null {
   if (!date?.trim() || !slotId?.trim()) return null
   const s = days(site, fulfil, t).find((d) => d.date === date)?.slots.find((x) => x.id === slotId)
   return s ? snapshot(s, date) : null
 }
-/** فترةٌ حُجزت سلفًا تُقرأ ولو أُغلقت بعدها: يومُها أوّلًا ثمّ أيُّ يوم */
-export function lookup(site: Settings, fulfil: string, date: PhpValue, slotId: PhpValue): Snapshot | null {
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) || slotId === null || text(slotId) === '') return null
-  const week = weekFor(deliveryOf(site), fulfil)
-  const s = [week[dow(dateOf(date))], ...week].flat().find((x) => x.id === str(slotId))
-  return s ? snapshot(s, date) : null
-}
-export function fromSnapshot(raw: PhpValue): Snapshot | null {
-  if (!isArr(raw)) return null
-  const v = (k: string) => str(at(raw, k)), s = { id: v('id'), date: v('date'), from: v('from'), to: v('to'), ar: v('ar'), en: v('en') }
-  return /^\d{4}-\d{2}-\d{2}$/.test(s.date) && TIME.test(s.from) && TIME.test(s.to) ? s : null
-}
-export const snapshotBounds = (s: Snapshot): [T, T] => [at24(dateOf(s.date), s.from), at24(dateOf(s.date), s.to)]
-export function slotLabel(s: Pick<Slot, 'from' | 'to' | 'ar' | 'en'>, l: Lang): string {
-  const r = range(s.from, s.to, l), name = trim(s[l === 'en' ? 'en' : 'ar'])
-  return name === '' ? r : `${name} (${r})`
-}
-export const deliveryForPage = (site: Settings, fulfilments: string[], l: Lang) =>
-  Object.fromEntries(fulfilments.map((f) => [f, days(site, f).map((d) => ({ date: d.date, label: dayText(dateOf(d.date), l), slots: d.slots.map((s) => ({ id: s.id, label: slotLabel(s, l) })) }))]))

@@ -23,12 +23,14 @@ for (const f of files) {
 writeFileSync(ROUTES, `const G = globalThis as any\nG.__c9hits = new Set(); G.__c9id = -1\nG.__c9 = (i: number, x: any) => { G.__c9hits.add(i); return i === G.__c9id ? !x : x }\n` + keep.get(ROUTES).replace("registerFromManifest(ROUTES)\n", "registerFromManifest(ROUTES)\nrouter.get('/__c9mut/:id', ({ params }: any) => { const h = [...G.__c9hits]; G.__c9hits.clear(); G.__c9id = Number(params.id); return h })\n"))
 const restart = () => spawnSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, encoding: 'utf8' })
 const set = async (i) => (await fetch(`${N}/__c9mut/${i}`)).json()
+/** ‎--again‎: ناجو المرّة السابقة وحدهم، بكلّ حالةٍ تبلغهم لا بعيّنة */
+const RESULT = resolve(OUT, `mutants_hand${arg('only', '').replace(/\W+/g, '_')}.json`), AGAIN = process.argv.includes('--again') ? new Set(JSON.parse(readFileSync(RESULT, 'utf8')).alive.map((x) => x.replace(/ \(\d+\)$/, ''))) : null
 let code = 1
 process.on('SIGTERM', () => { for (const [f, x] of keep) writeFileSync(f, x); process.exit(1) })
 try {
   restart(); await set(-1)
   const all = (i) => scenarios(i).filter((d) => !/^(checkout|wa|pre|contact)\//.test(d.name) && !d.steps.some((s) => s.parallel) && d.name.startsWith(arg('scenarios', '')))
-  const PAGES = ['/admin/marketing', '/admin/marketing/loyalty', '/admin/marketing/loyalty?period=year&year=2024', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/reviews?q=a&status=x&rating=5&sort=rating&dir=asc&page=2', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', '/admin/integrations/google-business?stars=5&unanswered=1', ...['', '/editor', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products'].map((p) => '/admin/website' + p)], WHO = ['admin_a', 'admin_b', 'admin_e', 'c9_web', 'c9_bound']
+  const PAGES = ['/admin/marketing', '/admin/marketing/loyalty', '/admin/marketing/loyalty?period=year&year=2024', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/reviews?q=a&status=x&rating=5&sort=rating&dir=asc&page=2', '/admin/marketing/reviews?status[]=x&rating[]=5', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', '/admin/integrations/google-business?stars=5&unanswered=1', ...['', '/editor', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products'].map((p) => '/admin/website' + p)], WHO = ['admin_a', 'admin_b', 'admin_e', 'c9_web', 'c9_bound']
   let hit = 0, killed = 0, cases = 0, wobbly = 0; const alive = [], reached = new Set()
   await world([...new Set([...actorsOf(all({})), ...WHO])], async () => {
     const page = async (p, who) => { const r = await fetchPage(N, await actor(who), p, { xhr: true }); return { page: r } }, gp = gaps()
@@ -43,17 +45,17 @@ try {
     await state.restoreBaseline(); await stub(GOOGLE)
     const same = (a, b) => (a.page && b.page ? !compareResponses({ ...a.page, text: '' }, { ...b.page, text: '' }, gp).diffs.length : alike(a, b))
     const shaky = new Set(); for (const [i, r] of runs.entries()) if (r.get && !same(strip(await r.go()), base[i])) shaky.add(i)
-    const order = [...by].sort((a, b) => a[0] - b[0])
+    const order = [...by].filter(([m]) => !AGAIN || AGAIN.has(LIST[m])).sort((a, b) => a[0] - b[0])
     for (const [m, xs] of order) {
       reached.add(m); hit++
-      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)).slice(0, TRIES * 3), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
-      for (let j = 0; j < use.length && !dead; j += step) { await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (same(again, base[use[j]])) dead = true; else wobbly++ } } }
+      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)).slice(0, AGAIN ? 99 : TRIES * 3), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = AGAIN ? 1 : Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
+      for (let j = 0; j < use.length && !dead; j += step) { await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (!same(got, again)) dead = true; else { wobbly++; base[use[j]] = again } } /* الأساسُ يبتعد زمنُه («قبل كذا دقيقة»): يُقاس بجوارها */ } }
       if (hit % 25 === 0) writeFileSync(resolve(OUT, 'mutants_hand.progress'), `${hit}/${order.length} قُتل ${killed} · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
       if (dead) killed++; else alive.push(LIST[m] + ` (${xs.length})`)
     }
   })
   const missed = LIST.filter((_, i) => !reached.has(i))
-  writeFileSync(resolve(OUT, `mutants_hand${arg('only', '').replace(/\W+/g, '_')}.json`), JSON.stringify({ alive, missed }, null, 1))
+  writeFileSync(RESULT, JSON.stringify({ alive, missed }, null, 1))
   console.log(`PASS  [c9] طفراتُ المكتوب بيد — ${killed}/${hit} قُتلت · ${alive.length} نجت · ${missed.length} من ${LIST.length} لم تبلغه حالة · ${cases} حالة (${wobbly} مرّةً تذبذبت) · ${((Date.now() - t0) / 1000).toFixed(0)}ث`); code = 0
 } catch (e) { console.log(e) } finally { for (const [f, x] of keep) writeFileSync(f, x); restart() }
 process.exit(code)

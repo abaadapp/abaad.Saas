@@ -189,4 +189,3 @@ export function normalizeSlug(raw: string): string {
   const s = trim(lower(raw)).replace(/[^\p{Script_Extensions=Arabic}a-z0-9\-/]+/gu, '-').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '')
   return s === '' ? '/' : `/${s}`
 }
-export const textFields = (type: string): [string, boolean][] => Object.entries((CAT[type]?.fields ?? {}) as Record<string, Row>).map(([k, f]) => [k, f.type === 'text' || f.type === 'textarea'])

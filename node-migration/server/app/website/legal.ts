@@ -3,10 +3,9 @@ import { mbStrlen, trim } from '../core/validation/php.js'
 import { Abort, type Ctx } from '../settings/http.js'
 import type { Queryable } from '../settings/business.js'
 import { ValidationException } from '../core/validation/index.js'
-import { exec, falsy, group, insert, row, rows, save, saveGroup, transaction, type Row } from './base.js'
+import { exec, falsy, group, insert, row, save, saveGroup, transaction, type Row } from './base.js'
 import { K } from './constants.js'
 import { canonical } from './domains.js'
-import { e } from './html.js'
 import { cardEnabled, takesCheckout } from './site_state.js'
 import { identity } from './merchant_data.js'
 import { tagFor } from './seo.js'
@@ -18,7 +17,6 @@ const L = K.StoreLegal, DRAFT = K.StoreLegalVersion.DRAFT as number
 export const KINDS: string[] = L.KINDS, PATHS: Record<string, string> = L.PATHS
 const TITLES: Record<string, [string, string]> = { [L.PRIVACY]: ['سياسة الخصوصية', 'Privacy Policy'], [L.DELETION]: ['تعليمات حذف البيانات', 'Data Deletion Instructions'], [L.TERMS]: ['شروط الاستخدام', 'Terms of Service'] }
 export const title = (kind: string, lang: string) => TITLES[kind][lang === 'en' ? 1 : 0]
-export const kindAt = (path: string): string | null => Object.entries(PATHS).find(([, p]) => p === path.replace(/^\/+|\/+$/g, ''))?.[0] ?? null
 export type Facts = { store_name: string; legal_name: string; email: string; phone: string; whatsapp: string; website: string }
 export async function facts(bid: number): Promise<Facts> {
   const i = await identity(bid), site = await group(bid, 'website'), mail = trim(site[L.LEGAL_EMAIL])
@@ -45,24 +43,6 @@ export function resolve(text: string, f: Facts, lang: string): string {
   }
   return text.replace(/\{\{[ \t\n\r\v\f]*([a-z_]+)[ \t\n\r\v\f]*\}\}/g, (all, k) => (Object.hasOwn(values, k) ? values[k] : all))
 }
-export type Block = { type: 'h' | 'p'; text: string } | { type: 'ul'; items: string[] }
-export function blocks(text: string): Block[] {
-  const out: Block[] = []
-  let para: string[] = [], list: string[] = []
-  const endPara = () => { if (para.length) out.push({ type: 'p', text: para.join('\n') }); para = [] }, endList = () => { if (list.length) out.push({ type: 'ul', items: list }); list = [] }
-  for (const raw of clean(text).split('\n')) {
-    const line = trim(raw)
-    if (line === '') { endPara(); endList() }
-    else if (line.startsWith('## ')) { endPara(); endList(); out.push({ type: 'h', text: trim(line.slice(3)) }) }
-    else if (line.startsWith('- ')) { endPara(); list.push(trim(line.slice(2))) }
-    else { endList(); para.push(line) }
-  }
-  endPara(); endList()
-  return out
-}
-/** نصٌّ مهرَّب وفيه الروابطُ والبريدُ يُفتحان */
-export const inline = (text: string): string =>
-  e(text).replace(/https?:\/\/[^\s<]+[^\s<.,،)]/gu, (u) => `<a href="${u}" rel="noopener">${u}</a>`).replace(/(?<![\w./@-])([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '<a href="mailto:$1">$1</a>').replace(/\r\n|\n\r|\n|\r/g, (n) => `<br>${n}`)
 
 export type Published = { ar: string; en: string; version: number; at: string | null }
 const latest = (bid: number, kind: string, on?: Queryable) => row('select * from store_legal_versions where business_id = $1 and kind = $2 and version > $3 order by version desc limit 1', [bid, kind, DRAFT], on)
@@ -74,12 +54,6 @@ export async function published(bid: number, kind: string): Promise<Published | 
   if ((await group(bid, 'website'))[L.TERMS_PUBLIC] !== '1') return null
   const v = (await currentTerms(bid)) as Row | null
   return written(v) ? shape(v!) : null
-}
-export function bodyFor(p: Published, lang: string) { const [mine, other] = lang === 'en' ? [p.en, p.ar] : [p.ar, p.en]; return trim(mine) !== '' ? mine : other }
-export async function links(bid: number, base: string, lang: string) {
-  const kinds = new Set((await rows('select distinct kind from store_legal_versions where business_id = $1 and version > $2', [bid, DRAFT])).map((r) => r.kind))
-  if ((await published(bid, L.TERMS)) !== null) kinds.add(L.TERMS)
-  return KINDS.filter((k) => kinds.has(k)).map((key) => ({ key, href: `${base.replace(/\/+$/, '')}/${PATHS[key]}`, label: title(key, lang) }))
 }
 export async function source(bid: number, kind: string): Promise<{ ar: string; en: string; from: string }> {
   const d = await draftRow(bid, kind)

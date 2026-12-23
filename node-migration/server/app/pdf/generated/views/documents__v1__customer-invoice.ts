@@ -68,7 +68,11 @@ export default async function (env: any, v: any): Promise<void> {
   v.totals = R.put(
     v.totals,
     [R.NEXT],
-    R.m(['label', 'الإجمالي'], ['value', v.money(R.prop(v.invoice, 'total'))], ['grand', true])
+    R.m(
+      ['label', 'الإجمالي'],
+      ['value', await v.money(R.prop(v.invoice, 'total'))],
+      ['grand', true]
+    )
   )
   v.after = R.same(R.prop(v.invoice, 'status'), CustomerInvoice.DRAFT)
     ? null
@@ -96,7 +100,7 @@ export default async function (env: any, v: any): Promise<void> {
       [R.NEXT],
       R.m(
         ['label', 'صافي الفاتورة بعد الإشعارات'],
-        ['value', v.money(R.at(v.after, 'net'))],
+        ['value', await v.money(R.at(v.after, 'net'))],
         ['grand', true]
       )
     )
@@ -115,7 +119,7 @@ export default async function (env: any, v: any): Promise<void> {
       [R.NEXT],
       R.m(
         ['label', 'الباقي على العميل'],
-        ['value', v.money(R.at(v.after, 'outstanding'))],
+        ['value', await v.money(R.at(v.after, 'outstanding'))],
         ['due', R.cmp(R.at(v.after, 'outstanding'), 0) > 0]
       )
     )
@@ -125,7 +129,7 @@ export default async function (env: any, v: any): Promise<void> {
         [R.NEXT],
         R.m(
           ['label', 'رصيد دائن نشأ عن هذه الفاتورة'],
-          ['value', v.money(R.at(v.after, 'customer_credit'))],
+          ['value', await v.money(R.at(v.after, 'customer_credit'))],
           ['due', true]
         )
       )
@@ -138,7 +142,7 @@ export default async function (env: any, v: any): Promise<void> {
           ['label', 'رصيد العميل الدائن الكلّي'],
           ['hint', F.__('حتى تاريخ الطباعة')],
           ['hint_date', R.at(v.after, 'as_of')],
-          ['value', v.money(R.at(v.after, 'customer_credit_total'))]
+          ['value', await v.money(R.at(v.after, 'customer_credit_total'))]
         )
       )
     }
@@ -150,7 +154,7 @@ export default async function (env: any, v: any): Promise<void> {
           ['label', 'المستحق على العميل في غير هذه الفاتورة'],
           ['hint', F.__('حتى تاريخ الطباعة')],
           ['hint_date', R.at(v.after, 'as_of')],
-          ['value', v.money(R.at(v.after, 'owed_elsewhere'))]
+          ['value', await v.money(R.at(v.after, 'owed_elsewhere'))]
         )
       )
     }
@@ -196,7 +200,7 @@ export default async function (env: any, v: any): Promise<void> {
     v.totals = R.put(
       v.totals,
       [R.NEXT],
-      R.m(['label', 'الباقي'], ['value', v.money(v.outstanding)], ['due', true])
+      R.m(['label', 'الباقي'], ['value', await v.money(v.outstanding)], ['due', true])
     )
   }
   v.doc = R.m(
@@ -299,10 +303,10 @@ export default async function (env: any, v: any): Promise<void> {
           [
             'value',
             v.after != null
-              ? v.money(R.prop(v.invoice, 'total'))
+              ? await v.money(R.prop(v.invoice, 'total'))
               : R.num(v.outstanding) > 0
-                ? v.money(v.outstanding)
-                : v.money(R.prop(v.invoice, 'total')),
+                ? await v.money(v.outstanding)
+                : await v.money(R.prop(v.invoice, 'total')),
           ],
           ['status', R.at(v.doc, 'status')]
         ),
@@ -337,7 +341,7 @@ export default async function (env: any, v: any): Promise<void> {
   env.w(R.s(v.h('المبلغ')))
   env.w('</th>\n            </tr>\n        </thead>\n        <tbody>\n            \n            ')
   v.__empty_1 = true
-  v.__currentLoopData = InvoiceLineDetails.rows(await R.prop(v.invoice, 'items'))
+  v.__currentLoopData = await InvoiceLineDetails.rows(await R.prop(v.invoice, 'items'))
   env.addLoop(v.__currentLoopData)
   L1: for (const [, v1] of R.each(v.__currentLoopData)) {
     v.row = v1
@@ -450,8 +454,8 @@ export default async function (env: any, v: any): Promise<void> {
           [
             'panels',
             R.l(
-              R.t(R.prop(v.invoice, 'notes')) && R.t(v.showNotes ?? true)
-                ? R.m(['cap', 'ملاحظات'], ['text', R.prop(v.invoice, 'notes')])
+              R.t(await R.prop(v.invoice, 'notes')) && R.t(v.showNotes ?? true)
+                ? R.m(['cap', 'ملاحظات'], ['text', await R.prop(v.invoice, 'notes')])
                 : R.l(),
               R.t(v.bank)
                 ? R.m(

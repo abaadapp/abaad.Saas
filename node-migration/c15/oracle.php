@@ -9,6 +9,7 @@ require dirname(__DIR__).'/t4/boot.php';
 use App\Support\Demo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+eval('namespace App\Support\Platform; function random_bytes($n) { return str_repeat(chr(7), $n); }'); // الاسمُ العشوائيّ للملفّ المحفوظ يُثبَّت في الطرفين
 error_reporting(E_ALL & ~E_DEPRECATED);
 $o = getopt('', ['in:', 'out:']);
 config(['cache.default' => 'array', 'session.driver' => 'array']);
@@ -27,7 +28,7 @@ while (($line = fgets($in)) !== false) {
     try {
         foreach ($v['sql'] ?? [] as $s) { DB::statement($s); }
         $res = ['out' => $ops[$v['op']]($v)];
-    } catch (Throwable $e) { $res = ['throws' => get_class($e), 'message' => mb_substr($e->getMessage(), 0, 400), 'at' => basename($e->getFile()).':'.$e->getLine()]; }
+    } catch (Throwable $e) { $res = ['throws' => get_class($e), 'status' => $e instanceof Symfony\Component\HttpKernel\Exception\HttpExceptionInterface ? $e->getStatusCode() : null, 'message' => mb_substr($e->getMessage(), 0, 400), 'at' => basename($e->getFile()).':'.$e->getLine()]; }
     DB::rollBack();
     fwrite($out, json_encode($res, $FLAGS)."\n");
 }

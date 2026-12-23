@@ -91,3 +91,4 @@ export class Snapshot {
     return F.trim(R.s(R.at($snapshot, 'vat') ?? ''))
   }
 }
+R.register(Snapshot)

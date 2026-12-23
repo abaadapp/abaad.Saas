@@ -96,3 +96,4 @@ export class Color {
     )
   }
 }
+R.register(Color)

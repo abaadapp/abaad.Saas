@@ -79,6 +79,22 @@ export class OrderPaymentState {
     )
   }
 
+  static async forInvoices($states: any): Promise<any> {
+    let $cheques: any, $out: any, $id: any, $state: any, $label: any
+    $cheques = await OrderPaymentState.chequesPending(F.array_map('intval', F.array_keys($states)))
+    $out = R.l()
+    L1: for (const [k1, v1] of R.each($states)) {
+      $id = k1
+      $state = v1
+      $label =
+        R.same($state, OrderPaymentState.PAID) && R.cmp(R.at($cheques, R.int($id)) ?? 0, 0.0005) > 0
+          ? OrderPaymentState.CHEQUE_PENDING
+          : $state
+      $out = R.put($out, [R.int($id)], R.m(['state', $state], ['label', $label]))
+    }
+    return $out
+  }
+
   static async forOrders($businessId: any, $orderIds: any): Promise<any> {
     let $rows: any, $refunds: any, $cheques: any, $out: any, $r: any, $state: any, $label: any
     $businessId = R.int($businessId)
@@ -150,8 +166,8 @@ export class OrderPaymentState {
       )
     )
     $out = R.l()
-    L1: for (const [, v1] of R.each($rows)) {
-      $r = v1
+    L2: for (const [, v2] of R.each($rows)) {
+      $r = v2
       $state = R.s(R.prop($r, 'pay_state'))
       $label = $state
       if (R.same($state, OrderPaymentState.PAID)) {
@@ -251,3 +267,4 @@ export class OrderPaymentState {
     )
   }
 }
+R.register(OrderPaymentState)

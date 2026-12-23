@@ -101,6 +101,8 @@ export const classOf = (n: any): any => {
   if (!c) throw new Error('C15: نموذجٌ خارج النطاق ' + n)
   return c
 }
+/** ‎$model::where(…)‎ والصنفُ في متغيّر */
+export const dyn = async (n: any, f: string, a: any[]): Promise<any> => { const c = classOf(s(n)); return typeof c[f] === 'function' ? c[f](...a) : c.query()[f](...a) }
 type W = { b: 'and' | 'or'; s: () => Sql }
 /** ‎$col => fn‎ أو ‎'a.b:id,name'‎ */
 const eagerList = (x: any[]): [string, any][] =>
@@ -136,11 +138,12 @@ export class Builder {
   lockSql = ''
   eager = new Map<string, any>()
   trashed: 'no' | 'with' | 'only' = 'no'
-  fromSub: Sql | null = null
+  subFrom: Sql | null = null
+  unions: Builder[] = []
   noScopes = new Set<string>()
   static table(x: any) {
     const b = new Builder()
-    if (x instanceof Raw) b.fromSub = q(x.sql, ...x.vals)
+    if (x instanceof Raw) b.subFrom = q(x.sql, ...x.vals)
     else b.tbl = s(x)
     return b
   }
@@ -161,7 +164,7 @@ export class Builder {
   }
   clone(): this {
     const b = Object.assign(Object.create(Object.getPrototypeOf(this)), this)
-    for (const k of ['w', 'j', 'o', 'g', 'h'] as const) b[k] = [...this[k]]
+    for (const k of ['w', 'j', 'o', 'g', 'h', 'unions'] as const) b[k] = [...this[k]]
     b.c = this.c && [...this.c]
     b.eager = new Map(this.eager)
     b.noScopes = new Set(this.noScopes)
@@ -401,6 +404,9 @@ export class Builder {
   whereExists(f: any): this {
     return this.ex('and', f, false)
   }
+  orWhereNotExists(f: any): this {
+    return this.ex('or', f, true)
+  }
   whereNotExists(f: any): this {
     return this.ex('and', f, true)
   }
@@ -515,7 +521,7 @@ export class Builder {
   }
   // ── الشكل
   from(x: any): this {
-    if (x instanceof Raw) this.fromSub = q(x.sql, ...x.vals)
+    if (x instanceof Raw) this.subFrom = q(x.sql, ...x.vals)
     else this.tbl = s(x)
     return this
   }
@@ -524,7 +530,7 @@ export class Builder {
     return this.addSelect(...c)
   }
   addSelect(...c: any[]): this {
-    this.c ??= []
+    if (!this.c) this.c = c[0] instanceof PArr && [...c[0]].some(([k, x]: any) => typeof k === 'string' && typeof x !== 'string') ? [q(`${wrap(this.alias())}.*`)] : []
     for (const [k, x] of c[0] instanceof PArr
       ? c.flatMap((y) => [...y])
       : c.map((y, i) => [i, y])) {
@@ -546,6 +552,7 @@ export class Builder {
     return this
   }
   selectSub(f: any, as: any): this {
+    this.c ??= []
     return this.addSelect(m([s(as), f]))
   }
   distinct(): this {
@@ -703,9 +710,23 @@ export class Builder {
       : ws
   }
   sql(): Sql {
+    if (this.unions.length) {
+      // (أ) union all (ب) ثمّ ترتيبُ الكلّ وحدّه — كما يكتبها PostgresGrammar
+      const a = this.clone()
+      a.unions = []
+      const [o, lim, off] = [a.o, a.lim, a.off]
+      a.o = []
+      a.lim = a.off = null
+      const parts = [a, ...this.unions].map((b) => { const y = b.sql(); return q(`(${y.t})`, ...y.v) })
+      const all = jn(parts, ' union all ')
+      if (o.length) { const z = jn(o, ', '); all.t += ' order by ' + z.t; all.v.push(...z.v) }
+      if (lim !== null) all.t += ` limit ${lim}`
+      if (off !== null) all.t += ` offset ${off}`
+      return all
+    }
     const p: Sql[] = [jn(this.c ?? [q('*')], ', ')]
     p[0].t = `select ${this.dist ? 'distinct ' : ''}${p[0].t} from `
-    p.push(this.fromSub ?? q(wrap(this.tbl)))
+    p.push(this.subFrom ?? q(wrap(this.tbl)))
     for (const x of this.j) p.push(q(' ' + x.t, ...x.v))
     const w = this.join(this.scoped())
     if (w.t) p.push(q(' where ' + w.t, ...w.v))
@@ -725,6 +746,25 @@ export class Builder {
   }
   toSql() {
     return this.sql().t
+  }
+  getBindings() {
+    return m(...this.sql().v.map((x) => [NEXT, x]))
+  }
+  getConnection() {
+    return DB
+  }
+  getGrammar() {
+    return { wrap: (x: any) => wrap(x), wrapTable: (x: any) => wrap(x) }
+  }
+  fromSub(x: any, as: any): this {
+    const y = x.sql()
+    this.subFrom = q(`(${y.t}) as ${id(s(as))}`, ...y.v)
+    this.tbl = s(as)
+    return this
+  }
+  unionAll(x: any): this {
+    this.unions.push(x)
+    return this
   }
   protected async rows(): Promise<any[]> {
     const x = this.sql()
@@ -805,21 +845,13 @@ export class Builder {
     return new Collection(o)
   }
   private async one(e0: string): Promise<any> {
-    if (this.g.length || this.dist || this.lim !== null || this.h.length) {
-      const y = this.clone()
-      y.o = this.lim === null ? [] : y.o
-      const x = y.sql()
-      return (
-        (
-          await query(
-            numbered(q(`select ${e0} as aggregate from (${x.t}) as "temp_table"`, ...x.v)),
-            x.v
-          )
-        )[0]?.aggregate ?? null
-      )
+    if (this.h.length || this.unions.length) {
+      const x = this.sql()
+      return (await query(numbered(q(`select ${e0} as aggregate from (${x.t}) as "temp_table"`, ...x.v)), x.v))[0]?.aggregate ?? null
     }
     const b = this.clone()
     b.c = [q(`${e0} as aggregate`)]
+    b.dist = false
     b.o = []
     return (await b.rows())[0]?.aggregate ?? null
   }
@@ -1380,6 +1412,9 @@ export class Model {
   getKey() {
     return this.getAttribute((this.constructor as any).meta.key)
   }
+  getConnection() {
+    return DB
+  }
   getKeyName() {
     return (this.constructor as any).meta.key
   }
@@ -1675,7 +1710,9 @@ export const DB = {
     }
   },
   getDriverName: () => 'pgsql',
-  connection: () => DB,
+  getName: () => 'pgsql',
+  getDatabaseName: () => '',
+  connection: (_: any = null): any => DB,
 }
 let sp = 0
 export { run, cp }

@@ -169,6 +169,11 @@ export class PaperSize {
     return F.implode('\n', R.cp($lines))
   }
 
+  static isStrip($key: any): any {
+    if ($key != null) $key = R.s($key)
+    return R.at(PaperSize.of($key), 'kind') === 'strip'
+  }
+
   static of($key: any): any {
     if ($key != null) $key = R.s($key)
     return R.at(PaperSize.PRESETS, $key ?? '') ?? R.at(PaperSize.PRESETS, PaperSize.DEFAULT)
@@ -190,3 +195,4 @@ export class PaperSize {
     )
   }
 }
+R.register(PaperSize)

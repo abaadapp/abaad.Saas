@@ -15,3 +15,4 @@ export class ProductName {
     return R.s($name)
   }
 }
+R.register(ProductName)

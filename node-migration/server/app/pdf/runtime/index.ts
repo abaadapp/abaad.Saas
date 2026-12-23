@@ -1,7 +1,7 @@
 import * as core from './core.js'
 import * as F from './lib.js'
 import { ctx } from './ctx.js'
-import { Model, noteMethod, register as reg } from './eloquent.js'
+import { classOf, dyn, Model, noteMethod, register as reg } from './eloquent.js'
 /** نداءُ دالّةٍ على كائن: يسجّل اسمها أوّلًا (Laravel يستنبط مفتاح belongsTo من اسم الدالّة) */
 const call = (x: any, n: string, a: any[] = [], ns = false) => {
   noteMethod(x instanceof core.Optional ? x.v : x, n)
@@ -19,7 +19,7 @@ const sget = (c: any, k: string, init: () => any) => {
   return k in f ? f[k] : (f[k] = init())
 }
 const sset = (c: any, k: string, v: any) => void (fields(c)[k] = v)
-export const R = { ...core, bag, sget, sset, call, Model, register: reg }
+export const R = { ...core, dyn, classOf, bag, sget, sset, call, Model, register: reg }
 export { F }
 export { Builder, DB, EloquentCollection, Model } from './eloquent.js'
 export { Collection } from './collection.js'
@@ -28,7 +28,7 @@ export {
   Arr,
   Attribute,
   Auth,
-  BigInteger,
+  BigInteger, Collator, DomainException, HttpException, MessageSelector, PDO, ZipArchive,
   Cache,
   Crypt,
   Exception,

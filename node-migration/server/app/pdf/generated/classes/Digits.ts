@@ -68,3 +68,4 @@ export class Digits {
     return $value == null ? null : F.str_replace(Digits.EASTERN, Digits.WESTERN, $value)
   }
 }
+R.register(Digits)

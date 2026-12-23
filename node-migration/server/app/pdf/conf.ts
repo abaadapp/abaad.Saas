@@ -7,6 +7,8 @@ let cfg: Record<string, any> | null = null
 export const conf = {
   routes: (): Record<string, { uri: string }> => ziggy.routes,
   appUrl: () => laravelBase.replace(/\/+$/, ''),
+  /** filesystems.disks.public.url */
+  publicUrl: (): string => conf.config('filesystems.disks.public.url').replace(/\/+$/, ''),
   config: (k: string): any => {
     if (k === 'app.url') return laravelBase
     cfg ??= JSON.parse(readFileSync(resolve(import.meta.dirname, 'generated/config.json'), 'utf8'))

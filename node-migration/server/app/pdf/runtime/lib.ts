@@ -1,5 +1,8 @@
 /** C15 — دوالُّ PHP وLaravel العامّة التي تستعملها الأوراق، باسمها. اسمٌ محجوزٌ في JS يُذيَّل بـ_ */
-import { createHash, createHmac, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as pjoin } from 'node:path'
 import { roundN } from '../../t5/round.js'
 import { numberFormat, t as trans_ } from '../../reports/php.js'
 import {
@@ -35,9 +38,10 @@ import {
 } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
+import { classOf } from './eloquent.js'
 import { clock, ctx } from './ctx.js'
 import { re } from './pcre.js'
-import { Auth, config_, HtmlString, HttpException, route_, Str, url_, View } from './facades.js'
+import { Auth, config_, Response, responses, HtmlString, HttpException, route_, Str, url_, View } from './facades.js'
 
 // ── الترجمة والهروب
 export const __ = (k: any = null, vars: any = null, loc: any = null): any => {
@@ -79,7 +83,7 @@ export const htmlspecialchars_decode = (x: any): string =>
     /&(amp|lt|gt|quot|#0*39|#[xX]0*27|apos);/g,
     (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: '&apos;' })[n as string] ?? "'"
   )
-export const html_entity_decode = (x: any): string =>
+export const html_entity_decode = (x: any, _f: any = null): string =>
   s(x).replace(/&(#(\d+)|#[xX]([\da-fA-F]+)|\w+);/g, (z, n, d, h) =>
     d
       ? String.fromCodePoint(+d)
@@ -169,6 +173,7 @@ function tagStrip(src: string, ok: Set<string>): string {
 const chars = (x: any) => [...s(x)]
 /** بايتٌ مفردٌ فوق 127 من chr() يُحمل بديلًا منفردًا (U+DC80–DCFF) ويُردّ بايتًا هنا */
 const bytes = (x: any): Buffer => {
+  if (Buffer.isBuffer(x)) return x
   const v = s(x)
   return /[\udc80-\udcff]/.test(v) && !v.isWellFormed()
     ? Buffer.concat(
@@ -423,7 +428,7 @@ export const chr = (n: any): any => {
 }
 export const ord = (x: any): number => bytes(x)[0] ?? 0
 export const mb_ord = (x: any, _enc: any = null): number => s(x).codePointAt(0)!
-export const mb_chr = (n: any): string => String.fromCodePoint(int(n))
+export const mb_chr = (n: any, _enc: any = null): string => String.fromCodePoint(int(n))
 export const hexdec = (x: any): number => parseInt(s(x).replace(/[^\da-fA-F]/g, '') || '0', 16)
 export const dechex = (x: any): string => int(x).toString(16)
 export const bin2hex = (x: any): string => bytes(x).toString('hex')
@@ -473,10 +478,27 @@ export const crc32 = (x: any): number => {
   return ~c >>> 0
 }
 export const hash = (a: any, x: any): string => createHash(s(a)).update(bytes(x)).digest('hex')
-export const hash_hmac = (a: any, x: any, k: any): string =>
-  createHmac(s(a), s(k)).update(bytes(x)).digest('hex')
+export const hash_hmac = (a: any, x: any, k: any, raw: any = false): any => {
+  const h = createHmac(s(a), s(k)).update(bytes(x))
+  return t(raw) ? h.digest() : h.digest('hex')
+}
 export const hash_equals = (a: any, b: any): boolean =>
   bytes(a).length === bytes(b).length && timingSafeEqual(bytes(a), bytes(b))
+let rnd: ((n: number) => Buffer) | null = null
+/** للمقارنة وحدها */
+export const setRandomBytes = (f: typeof rnd) => (rnd = f)
+export const random_bytes = (n: any): any => (rnd ? rnd(int(n)) : randomBytes(int(n)))
+export const strncmp = (a: any, b: any, n: any): number => Math.sign(Buffer.compare(bytes(a).subarray(0, int(n)), bytes(b).subarray(0, int(n))))
+/** القطعةُ الأولى وحدها (لا أحدَ في الأوراق يتابع strtok) */
+export const strtok = (x: any, d: any): any => s(x).split(new RegExp(`[${s(d).replace(/[\]\\^-]/g, '\\$&')}]`)).find((p) => p !== '') ?? false
+export const ctype_alnum = (x: any): boolean => typeof x === 'string' && /^[A-Za-z0-9]+$/.test(x)
+export const is_file = (x: any): boolean => existsSync(s(x)) && statSync(s(x)).isFile()
+export const file_get_contents = (x: any): any => readFileSync(s(x))
+export const unlink = (x: any): boolean => { unlinkSync(s(x)); return true }
+export const sys_get_temp_dir = (): string => tmpdir()
+export const tempnam = (d: any, p: any): string => pjoin(mkdtempSync(pjoin(s(d), s(p))), 'f')
+export const class_exists = (_: any): boolean => true
+export const pathinfo = (x: any, w: any = null): any => { const b = s(x).split('/').pop()!; const i = b.lastIndexOf('.'); if (int(w) === 8) return i < 0 ? b : b.slice(0, i); if (int(w) === 4) return i < 0 ? '' : b.slice(i + 1); throw new Error('pathinfo') }
 export const nullish = (x: any) => x ?? null
 
 // ── الأنماط
@@ -677,6 +699,20 @@ export function array_walk(a: any, f: any): any {
       return true
     })()
   )
+}
+/** النداءُ بمرجعٍ (‎function (&$v)‎) يعيد القيمةَ الجديدة — يسمه المولِّد بـR.byref */
+export function array_walk_recursive(a: any, f: any): boolean {
+  for (const [k, v] of [...a] as [Key, any][]) {
+    if (v instanceof PArr) {
+      const c = v.copy()
+      array_walk_recursive(c, f)
+      a.set(k, c)
+    } else {
+      const r = f(v, k)
+      if (f.ref) a.set(k, r)
+    }
+  }
+  return true
 }
 export const array_values = (a: any): PArr => list(vs(a))
 export const array_keys = (a: any, needle?: any): PArr =>
@@ -954,8 +990,9 @@ export const ctype_digit = (x: any): boolean => typeof x === 'string' && /^\d+$/
 export const method_exists = (x: any, n: any): boolean =>
   typeof x?.[s(n)] === 'function' || typeof x?.prototype?.[s(n)] === 'function'
 export const property_exists = (x: any, n: any): boolean => s(n) in x
-export const filter_var = (x: any, f: any = 516): any => {
+export const filter_var = (x: any, f: any = 516, o: any = null): any => {
   const v = s(x).trim()
+  if (f === 258) return ['1', 'true', 'on', 'yes'].includes(v.toLowerCase()) ? true : ['0', 'false', 'off', 'no', ''].includes(v.toLowerCase()) ? false : int(o instanceof PArr ? o.get('flags') : o) & 134217728 ? null : false
   if (f === 257) return /^[+-]?(0|[1-9]\d*)$/.test(v) ? Number(v) : false
   if (f === 273) return /^[a-zA-Z][\w+.-]*:\/\/[^\s/?#]+[^\s]*$/.test(v) && isAscii(v) ? v : false
   if (f === 274) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : false
@@ -1076,14 +1113,11 @@ export const checkdate = (mo: any, d: any, y: any): boolean => {
   const x = new Date(Date.UTC(int(y), int(mo) - 1, int(d)))
   return x.getUTCMonth() === int(mo) - 1 && x.getUTCDate() === int(d)
 }
-export const app = (x: any = null): any =>
-  x === null
-    ? AppShim
-    : x === 'translator'
-      ? { getLocale: () => ctx().locale }
-      : (() => {
-          throw new Error('app(' + s(x) + ')')
-        })()
+export const app = (x: any = null, _p: any = null): any => {
+  if (x === null) return AppShim
+  if (x === 'translator') return { getLocale: () => ctx().locale }
+  return new (classOf(s(x)))()
+}
 const AppShim = {
   getLocale: () => ctx().locale,
   setLocale: (v: any) => {
@@ -1092,6 +1126,7 @@ const AppShim = {
   isLocale: (v: any) => ctx().locale === s(v),
   runningInConsole: () => ctx().console === true,
   runningUnitTests: () => false,
+  isProduction: () => config('app.env') === 'production',
   environment: () => 'local',
   bound: () => false,
 }
@@ -1134,11 +1169,7 @@ export const throw_unless = (c: any, err: any): void => {
 export const class_basename = (x: any): string =>
   (typeof x === 'string' ? x : (x.constructor.fqcn ?? '')).split('\\').pop()!
 export const str = (x: any): any => Str.of(x)
-export const response = (body: any = '', status: any = 200, headers: any = null): any => ({
-  body: s(body),
-  status: int(status),
-  headers: headers ?? new PArr(),
-})
+export const response = (body: any = undefined, status: any = 200, headers: any = null): any => (body === undefined ? responses : new Response(body instanceof View ? body : Buffer.isBuffer(body) ? body : s(body), status, headers))
 export const spl_object_id = (x: any): number => {
   let i = IDS.get(x)
   if (!i) IDS.set(x, (i = ++ids))
@@ -1152,3 +1183,4 @@ export const set_time_limit = (): void => {}
 export const at_ = at
 export const js_ = fromJs
 export const numStr_ = numStr
+export { strcmp_ as strcmp, with_ as with }

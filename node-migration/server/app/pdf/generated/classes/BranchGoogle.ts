@@ -54,3 +54,4 @@ export class BranchGoogle {
       : null
   }
 }
+R.register(BranchGoogle)

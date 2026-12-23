@@ -52,3 +52,4 @@ export class PlanFeatures {
     )
   }
 }
+R.register(PlanFeatures)

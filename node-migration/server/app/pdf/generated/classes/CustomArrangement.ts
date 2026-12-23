@@ -135,3 +135,4 @@ export class CustomArrangement {
     )
   }
 }
+R.register(CustomArrangement)

@@ -27,5 +27,9 @@ export class Customer extends R.Model {
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
   }
+
+  orders(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Order'])
+  }
 }
 R.register(Customer)

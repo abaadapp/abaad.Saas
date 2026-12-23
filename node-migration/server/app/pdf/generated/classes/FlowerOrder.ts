@@ -38,6 +38,25 @@ export class FlowerOrder {
     )
   }
 
+  static fulfillmentLabel($value: any): any {
+    let $option: any
+    if ($value != null) $value = R.s($value)
+    L1: for (const [, v1] of R.each(FlowerOrder.fulfillmentOptions())) {
+      $option = v1
+      if (R.same(R.at($option, 'value'), $value)) {
+        return R.at($option, 'label')
+      }
+    }
+    return null
+  }
+
+  static fulfillmentOptions(): any {
+    return R.l(
+      R.m(['value', FlowerOrder.PICKUP], ['label', F.__('استلام من المحل')]),
+      R.m(['value', FlowerOrder.DELIVERY], ['label', F.__('توصيل')])
+    )
+  }
+
   static occasionLabel($value: any): any {
     if ($value != null) $value = R.s($value)
     if (F.blank($value)) {
@@ -48,3 +67,4 @@ export class FlowerOrder {
       : $value
   }
 }
+R.register(FlowerOrder)

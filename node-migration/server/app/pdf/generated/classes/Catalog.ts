@@ -15,4 +15,14 @@ export class Catalog {
   static get INCLUDED(): any {
     return R.once(this, 'INCLUDED', () => 'included')
   }
+
+  static cycleLabel($cycle: any): any {
+    let _t1: any
+    if ($cycle != null) $cycle = R.s($cycle)
+    return (
+      (_t1 = $cycle),
+      _t1 === 'yearly' ? 'سنويًّا' : _t1 === 'semiannual' ? 'نصف سنويًّا' : 'شهريًّا'
+    )
+  }
 }
+R.register(Catalog)

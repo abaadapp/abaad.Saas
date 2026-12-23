@@ -160,3 +160,4 @@ export class Paper {
     )
   }
 }
+R.register(Paper)

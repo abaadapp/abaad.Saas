@@ -9,7 +9,7 @@ export default async function (env: any, v: any): Promise<void> {
   v.money = F.trim(R.s(v.value ?? ''))
   F.preg_match('/[\\d][\\d.,]*/u', v.money, (m: any) => (v.hit = m))
   v.number = R.at(v.hit, 0) ?? v.money
-  v.currency = F.trim(F.str_replace(v.number, '', v.money))
+  v.currency = F.trim(await F.str_replace(v.number, '', v.money))
   ;((_t1 = Paper.pair(v.label ?? 'الإجمالي')),
     (v.first = R.at(_t1, 0)),
     (v.second = R.at(_t1, 1)),

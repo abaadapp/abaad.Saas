@@ -1,5 +1,5 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
-import { clock } from './ctx.js'
+import { clock, ctx } from './ctx.js'
 import { m, num, PhpError } from './core.js'
 const DAY = 86400000
 const OFF = 4 * 3600 * 1000
@@ -41,12 +41,19 @@ export const mk = (y: number, mo: number, d: number, h = 0, i = 0, s = 0, ms = 0
   return x.getTime()
 }
 const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDate()
-let carbonLocale: () => string = () => 'ar'
-export const setCarbonLocale = (f: () => string) => (carbonLocale = f)
+/** Carbon يتبع لغةَ التطبيق (LocaleUpdated) */
+const carbonLocale = () => ctx().locale
 
 export class Carbon {
   static phpName = 'Carbon'
   static fqcn = 'Illuminate\\Support\\Carbon'
+  static SUNDAY = 0
+  static MONDAY = 1
+  static TUESDAY = 2
+  static WEDNESDAY = 3
+  static THURSDAY = 4
+  static FRIDAY = 5
+  static SATURDAY = 6
   constructor(
     public t: number,
     public offset = OFF
@@ -107,7 +114,10 @@ export class Carbon {
     if (words[str]) return words[str]()
     throw new PhpError('Carbon\\Exceptions\\InvalidFormatException', `Could not parse '${str}'`)
   }
-  static createFromFormat(f: string, x: any): Carbon | null {
+  static instance(x: any): any {
+    return this.parse(x)
+  }
+  static createFromFormat(f: string, x: any, _tz: any = null): Carbon | null {
     const names: string[] = []
     const tok: Record<string, string> = {
       Y: '(\\d{4})',
@@ -355,6 +365,19 @@ export class Carbon {
   endOfDay(): this {
     return this.with(Math.floor(this.t / DAY) * DAY + DAY - 1)
   }
+  /** بلا وسيط: أسبوعُ لغة Carbon — العربيّةُ (ar) تبدأ السبت */
+  startOfWeek(d: any = null): this { const w = d === null ? (carbonLocale() === 'ar' ? 6 : 1) : num(d); return this.startOfDay().subDays((this.u.getUTCDay() - w + 7) % 7) }
+  endOfWeek(d: any = null): this { const w = d === null ? (carbonLocale() === 'ar' ? 5 : 0) : num(d); return this.endOfDay().addDays((w - this.u.getUTCDay() + 7) % 7) }
+  private part(f: (p: number[]) => void): this {
+    const u = this.u
+    const p = [u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate()]
+    f(p)
+    return this.with(mk(p[0], p[1], p[2]) + (this.t - Math.floor(this.t / DAY) * DAY))
+  }
+  setMonth(n: any): this { return this.part((p) => { p[1] = num(n) }) }
+  setYear(n: any): this { return this.part((p) => { p[0] = num(n) }) }
+  setDay(n: any): this { return this.part((p) => { p[2] = num(n) }) }
+  setDate(y: any, mo: any, d: any): this { return this.part((p) => { p[0] = num(y); p[1] = num(mo); p[2] = num(d) }) }
   startOfMonth(): this {
     const u = this.u
     return this.with(mk(u.getUTCFullYear(), u.getUTCMonth() + 1, 1))
@@ -520,6 +543,24 @@ export class Carbon {
     const d = (Carbon.parse(o).valueOf() - this.valueOf()) / DAY
     return abs ? Math.abs(d) : d
   }
+  diffInMonths(o: any = null, abs: any = false): number {
+    const b = Carbon.parse(o)
+    const sg = b.valueOf() < this.valueOf() ? -1 : 1
+    let n = 0
+    const at = (k: number) => (this.copy() as Carbon).toMutable().addMonths(sg * k).valueOf()
+    while (sg > 0 ? at(n + 1) <= b.valueOf() : at(n + 1) >= b.valueOf()) n++
+    const v = sg * (n + (b.valueOf() - at(n)) / (at(n + 1) - at(n)))
+    return abs ? Math.abs(v) : v
+  }
+  addHour(): this { return this.addHours(1) }
+  subHour(): this { return this.addHours(-1) }
+  addMinute(): this { return this.addMinutes(1) }
+  subMinute(): this { return this.addMinutes(-1) }
+  addSecond(): this { return this.addSeconds(1) }
+  subSecond(): this { return this.addSeconds(-1) }
+  addWeek(): this { return this.addWeeks(1) }
+  subWeek(): this { return this.addWeeks(-1) }
+  isStartOfDay() { return this.t % DAY === 0 }
   diffInSeconds(o: any = null, abs: any = false) {
     return this.diffInDays(o, abs) * 86400
   }

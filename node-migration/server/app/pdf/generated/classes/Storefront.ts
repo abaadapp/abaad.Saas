@@ -74,3 +74,4 @@ export class Storefront {
     return F.in_array($value, Storefront.RESERVED, true) ? null : $value
   }
 }
+R.register(Storefront)

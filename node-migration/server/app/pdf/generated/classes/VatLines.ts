@@ -22,3 +22,4 @@ export class VatLines {
     return R.call(Baisa.halfUp($num, $den), 'toInt', [])
   }
 }
+R.register(VatLines)

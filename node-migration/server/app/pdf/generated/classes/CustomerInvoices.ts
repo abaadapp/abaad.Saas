@@ -212,7 +212,7 @@ export class CustomerInvoices {
       )
       if (R.cmp(R.at($quote, 'points'), 0) > 0) {
         $loyalty = $quote
-        $lines = CustomerInvoices.withLoyalty($lines, R.at($quote, 'discount'))
+        $lines = await CustomerInvoices.withLoyalty($lines, R.at($quote, 'discount'))
       }
     }
     $totals = await CustomerInvoices.compute($businessId, $lines)
@@ -279,7 +279,7 @@ export class CustomerInvoices {
     )
   }
 
-  static withLoyalty($lines: any, $discount: any): any {
+  static async withLoyalty($lines: any, $discount: any): Promise<any> {
     let $nets: any,
       $i: any,
       $line: any,
@@ -330,7 +330,7 @@ export class CustomerInvoices {
         )
       )
     }
-    $shares = Baisa.spread($d, $cents)
+    $shares = await Baisa.spread($d, $cents)
     L4: for (const [k4, v4] of R.each($shares)) {
       $i = k4
       $share = v4
@@ -344,3 +344,4 @@ export class CustomerInvoices {
     return $lines
   }
 }
+R.register(CustomerInvoices)

@@ -76,3 +76,4 @@ export class Vat {
     return F.max(0, R.num($value ?? 5))
   }
 }
+R.register(Vat)

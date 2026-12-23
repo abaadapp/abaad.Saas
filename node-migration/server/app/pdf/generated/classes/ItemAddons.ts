@@ -66,3 +66,4 @@ export class ItemAddons {
     )
   }
 }
+R.register(ItemAddons)

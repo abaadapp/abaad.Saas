@@ -142,3 +142,4 @@ export class InvoiceAfterDocuments {
     )
   }
 }
+R.register(InvoiceAfterDocuments)

@@ -298,3 +298,4 @@ export class DocumentTemplates {
     return PaperSize.strips()
   }
 }
+R.register(DocumentTemplates)

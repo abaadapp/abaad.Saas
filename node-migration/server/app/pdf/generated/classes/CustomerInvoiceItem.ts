@@ -27,5 +27,13 @@ export class CustomerInvoiceItem extends R.Model {
   invoice(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])
   }
+
+  parent(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoiceItem', 'parent_item_id'])
+  }
+
+  product(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Product'])
+  }
 }
 R.register(CustomerInvoiceItem)

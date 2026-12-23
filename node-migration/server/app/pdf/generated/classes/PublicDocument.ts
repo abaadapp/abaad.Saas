@@ -60,3 +60,4 @@ export class PublicDocument {
     return $token == null ? null : F.route('paper.show', $token)
   }
 }
+R.register(PublicDocument)

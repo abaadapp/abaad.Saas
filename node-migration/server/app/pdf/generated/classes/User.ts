@@ -1,6 +1,8 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { Permissions } from './Permissions.js'
+import { BoutiqueAccess } from './BoutiqueAccess.js'
+import { R, F } from '../../runtime/index.js'
 
 export class User extends R.Model {
   static fqcn = 'App\\Models\\User'
@@ -33,8 +35,64 @@ export class User extends R.Model {
     events: false,
   }
 
+  async allows($section: any): Promise<any> {
+    let $manual: any, $allowed: any
+    $section = R.s($section)
+    if (R.t(R.call(this, 'isSuperAdmin', []))) {
+      return true
+    }
+    $manual = R.prop(this, 'permissions')
+    $allowed = F.is_array($manual)
+      ? F.in_array($section, $manual, true)
+      : Permissions.allows(R.prop(this, 'role'), $section)
+    if (
+      R.t($allowed) &&
+      $section === 'dashboard' &&
+      R.t(await BoutiqueAccess.hidesSales(this, await R.prop(this, 'business')))
+    ) {
+      return false
+    }
+    return $allowed
+  }
+
+  branches(): any {
+    return R.call(this, 'belongsToMany', ['App\\Models\\Branch'])
+  }
+
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
+  }
+
+  hasManualPermissions(): any {
+    return F.is_array(R.prop(this, 'permissions'))
+  }
+
+  isPlatformSales(): any {
+    return R.prop(this, 'role') === 'platform_sales'
+  }
+
+  isSuperAdmin(): any {
+    return R.prop(this, 'role') === 'super_admin'
+  }
+
+  async may($action: any): Promise<any> {
+    let $manual: any, $granted: any
+    $action = R.s($action)
+    if (R.t(R.call(this, 'isSuperAdmin', []))) {
+      return true
+    }
+    if (F.in_array($action, Permissions.INBOX_ACTIONS, true)) {
+      return Permissions.inboxMay(this, $action)
+    }
+    $manual = R.prop(this, 'permissions')
+    $granted = F.is_array($manual)
+      ? F.in_array($action, $manual, true)
+      : Permissions.allowsAction(R.prop(this, 'role'), $action)
+    return R.t($granted) || R.t(await Permissions.inheritsFromSections(this, $action))
+  }
+
+  usesCrm(): any {
+    return R.t(R.call(this, 'isSuperAdmin', [])) || R.t(R.call(this, 'isPlatformSales', []))
   }
 }
 R.register(User)

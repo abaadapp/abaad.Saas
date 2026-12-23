@@ -23,5 +23,9 @@ export class GoodsReceiptNoteItem extends R.Model {
   note(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\GoodsReceiptNote', 'goods_receipt_note_id'])
   }
+
+  product(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Product'])
+  }
 }
 R.register(GoodsReceiptNoteItem)

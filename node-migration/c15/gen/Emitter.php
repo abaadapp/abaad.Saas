@@ -177,7 +177,9 @@ final class Emitter
                 return '('.implode(' && ', array_map(fn ($x) => $this->e($x).' != null', $e->vars)).')';
             case $e instanceof Expr\Empty_: return '!'.$this->T($e->expr);
             case $e instanceof Expr\Assign: return '('.$this->assign($e->var, $e->expr).')';
-            case $e instanceof Expr\AssignRef: $this->fail('assign by ref', $e);
+            case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
+                if (! $e->var instanceof Expr\Variable || ! $e->expr instanceof Expr\ArrayDimFetch || ! $e->expr->var instanceof Expr\Variable || $e->expr->dim === null) { $this->fail('assign by ref', $e); }
+                $this->declare($e->var->name); return '('.$this->v($e->var->name).' = R.ref('.$this->v($e->expr->var->name).', '.$this->e($e->expr->dim).'))';
             case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e).')';
             case $e instanceof Expr\PreInc: case $e instanceof Expr\PostInc: case $e instanceof Expr\PreDec: case $e instanceof Expr\PostDec:
                 $d = $e instanceof Expr\PreInc || $e instanceof Expr\PostInc ? 1 : -1;
@@ -206,7 +208,7 @@ final class Emitter
     private function classConst(Expr\ClassConstFetch $e): string
     {
         $name = $e->name->toString();
-        if ($name === 'class') { if ($e->class instanceof Node\Name && $this->p->isApp($f = $this->fqcn($e->class)) && class_exists($f) && $this->p->isModel($f)) { $this->p->localName($f, $this->where); } return $e->class instanceof Node\Name ? self::js($this->fqcn($e->class)) : 'R.cls('.$this->e($e->class).')'; }
+        if ($name === 'class') { if ($e->class instanceof Node\Name && $this->p->isApp($f = $this->fqcn($e->class)) && class_exists($f) && ($this->p->isModel($f) || str_contains($f, 'Controller'))) { $this->p->instantiated[$f] = true; $this->p->localName($f, $this->where); } return $e->class instanceof Node\Name ? self::js($this->fqcn($e->class)) : 'R.cls('.$this->e($e->class).')'; }
         if (! $e->class instanceof Node\Name) { $this->fail('dynamic class const', $e); }
         $this->p->useConst($this->fqcn($e->class), $name);
         return $this->cls($e->class).'.'.$name;
@@ -347,10 +349,23 @@ final class Emitter
     {
         if (! $e->name instanceof Node\Identifier) { return $this->await('R.propd('.$this->e($e->var).', '.$this->e($e->name).')'); }
         $n = $e->name->toString();
-        if ($e->var instanceof Expr\Variable && $e->var->name === 'this' && ! $this->s->view && $this->p->declaredProp($this->class, $n)) { return 'this.'.$n; }
+        if ($e->var instanceof Expr\Variable && $e->var->name === 'this' && ! $this->s->view && $this->p->declaredProp($this->class, $n)) { return 'this.'.$this->p->propName($this->class, $n); }
         $this->p->useName($n);
         $x = 'R.prop('.$this->e($e->var).', '.self::js($n).')';
         return $this->p->asyncProp($n) ? $this->await($x) : $x;
+    }
+
+    /** أسماءُ العلاقات في ‎with('a.b')‎ وأخواتها تُدخل دوالَّها */
+    private const REL = ['with', 'load', 'loadMissing', 'whereHas', 'orWhereHas', 'whereDoesntHave', 'withCount', 'withSum', 'has', 'doesntHave', 'loadCount', 'relationLoaded', 'withMax'];
+
+    private function relNames(string $m, array $args): void
+    {
+        if (! in_array($m, self::REL, true)) { return; }
+        $take = function ($v) use (&$take) {
+            if ($v instanceof Scalar\String_) { foreach (explode('.', preg_replace('/(:| as ).*/', '', $v->value)) as $p) { if ($p !== '') { $this->p->useName($p); } } }
+            if ($v instanceof Expr\Array_) { foreach ($v->items as $i) { $take($i->key ?? $i->value); } }
+        };
+        foreach ($args as $a) { if ($a instanceof Node\Arg) { $take($a->value); } }
     }
 
     /** وسائطُ النداء: المسمّاةُ تُرتَّب على توقيع الدالّة */
@@ -380,14 +395,22 @@ final class Emitter
         // قالبُ Blade المترجَم: ‎$__env->make('x', …)->render()‎
         if ($this->s->view && $e->var instanceof Expr\Variable && $e->var->name === '__env') { return $this->env($m, $e); }
         if ($m === 'render' && $e->var instanceof Expr\MethodCall && $e->var->var instanceof Expr\Variable && $e->var->var->name === '__env') { return $this->await('env.render('.$this->envArgs($e->var).')'); }
-        $async = false; $this->p->useName($m);
+        // ‎->map->count()‎: الدالّةُ على كلّ عنصر
+        if ($e->var instanceof Expr\PropertyFetch && $e->var->name instanceof Node\Identifier && in_array($h = $e->var->name->toString(), ['map', 'each', 'sum', 'filter', 'reject', 'every', 'contains', 'sortBy', 'groupBy', 'keyBy'], true) && ! ($e->var->var instanceof Expr\Variable && $e->var->var->name === 'this')) {
+            $it = new Expr\ArrowFunction(['params' => [new Node\Param(new Expr\Variable('it'))], 'expr' => new Expr\MethodCall(new Expr\Variable('it'), $m, $e->args)]);
+            return $this->method(new Expr\MethodCall($e->var->var, $h, [new Node\Arg($it)], $e->getAttributes()));
+        }
+        $async = false; $this->p->useName($m); $this->relNames($m, $e->args);
+        if ($e->var instanceof Expr\Variable && $e->var->name === 'this' && ! $this->s->view && ! $this->p->isModel($this->class)) { $this->p->useStatic($this->class, $m, $this->where); }
         $sig = $this->p->methodSig($e->var instanceof Expr\Variable && $e->var->name === 'this' ? $this->class : null, $m);
         $args = $this->args($e->args, $sig, $async);
         if ($e->var instanceof Expr\Variable && $e->var->name === 'this' && ! $this->s->view) {
             $x = 'this.'.$m."($args)";
             if ($this->p->isModel($this->class)) { $x = "R.call(this, ".self::js($m).", [$args])"; }
         } else { $x = 'R.call('.$this->e($e->var).', '.self::js($m).", [$args]".($ns ? ', true' : '').')'; }
-        return $async || $this->p->asyncMethod($m) ? $this->await($x) : $x;
+        $lit = $m === 'getAttribute' && ($e->args[0]->value ?? null) instanceof Scalar\String_ ? $e->args[0]->value->value : null;
+        if ($lit !== null) { $this->p->useName($lit); }
+        return $async || $this->p->asyncMethod($m) || ($lit !== null && $this->p->asyncProp($lit)) ? $this->await($x) : $x;
     }
 
     private function envArgs(Expr\MethodCall $e): string
@@ -408,9 +431,9 @@ final class Emitter
 
     private function staticCall(Expr\StaticCall $e): string
     {
-        if (! $e->class instanceof Node\Name) { $this->fail('dynamic static', $e); }
+        if ($e->class instanceof Expr && $e->name instanceof Node\Identifier) { $this->p->useName($e->name->toString()); return $this->await('R.dyn('.$this->e($e->class).', '.self::js($e->name->toString()).', ['.$this->args($e->args).'])'); }
         if (! $e->name instanceof Node\Identifier) { return $this->await($this->cls($e->class).'['.$this->e($e->name).']('.$this->args($e->args).')'); }
-        $c = $this->fqcn($e->class); $m = $e->name->toString();
+        $c = $this->fqcn($e->class); $m = $e->name->toString(); $this->relNames($m, $e->args);
         $async = false;
         if (strtolower($e->class->toString()) === 'parent') { return "super.$m(".$this->args($e->args, null, $async).')'; }
         $kind = $this->p->useStatic($c, $m, $this->where.':'.$e->getStartLine());
@@ -422,7 +445,7 @@ final class Emitter
         return $async || $this->p->asyncStatic($c, $m) ? $this->await($x) : $x;
     }
 
-    private const BYREF = ['sort', 'rsort', 'usort', 'uasort', 'uksort', 'ksort', 'krsort', 'asort', 'arsort', 'array_shift', 'array_unshift', 'array_push', 'array_pop', 'array_splice', 'array_walk', 'shuffle'];
+    private const BYREF = ['sort', 'rsort', 'usort', 'uasort', 'uksort', 'ksort', 'krsort', 'asort', 'arsort', 'array_shift', 'array_unshift', 'array_push', 'array_pop', 'array_splice', 'array_walk', 'array_walk_recursive', 'shuffle'];
 
     private function func(Expr\FuncCall $e): string
     {
@@ -454,6 +477,7 @@ final class Emitter
             $x = "F.$n($b".($r !== '' ? ", $r" : '').')';
             return $async ? $this->await($x) : $x;
         }
+        if ($n === 'view' && ($e->args[0]->value ?? null) instanceof Scalar\String_) { $this->p->views[$e->args[0]->value->value] = true; }
         if ($n === 'config' && ($e->args[0]->value ?? null) instanceof Scalar\String_) { $this->p->configKeys[$e->args[0]->value->value] = true; }
         $kind = $this->p->useFunction($n, $this->where.':'.$e->getStartLine());
         $args = $this->args($e->args, $this->p->funcSig($n), $async);
@@ -469,7 +493,10 @@ final class Emitter
 
     private function newObj(Expr\New_ $e): string
     {
-        if ($e->class instanceof Stmt\Class_) { $this->fail('anonymous class', $e); }
+        if ($e->class instanceof Stmt\Class_) { // موضوعٌ في الذاكرة لا يُحفظ: صنفٌ مجهولٌ لا يغيّر غيرَ save()
+            $ms = $e->class->getMethods(); if (count($ms) !== 1 || $ms[0]->name->toString() !== 'save' || ! $e->class->extends || count($e->class->stmts) !== 1) { $this->fail('anonymous class', $e); }
+            $this->p->useNew($this->fqcn($e->class->extends), $this->where); return 'R.unsavable(new '.$this->cls($e->class->extends).'())';
+        }
         if (! $e->class instanceof Node\Name) { $this->fail('dynamic new', $e); }
         $c = $this->fqcn($e->class);
         $this->p->useNew($c, $this->where.':'.$e->getStartLine());
@@ -495,6 +522,7 @@ final class Emitter
         $this->s = $outer;
         $a = $s->await ? 'async ' : '';
         $js = $e instanceof Expr\ArrowFunction && $decl === '' && $pre === '' ? "($a($ps)".($s->await ? '' : ': any').' => '.substr($body, 7).')' : "($a($ps)".($s->await ? '' : ': any').' => { '.$decl.$pre.$body.' })';
+        if ($e->params && $e->params[0]->byRef) { if (count($e->params) !== 1) { $this->fail('by-ref closure', $e); } $js = 'R.byref('.preg_replace('/ \}\)$/', '; return $'.$e->params[0]->var->name.' })', $js).')'; }
         if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.': any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
         return [$js, $s->await];
     }
@@ -588,7 +616,7 @@ final class Emitter
     private function foreach_(Stmt\Foreach_ $s): string
     {
         $src = $this->e($s->expr); $l = $this->enter(false); $id = $this->label;
-        $k = $s->keyVar ? $this->write($s->keyVar, "k$id")."\n" : '';
+        $k = $s->keyVar ? $this->write($s->keyVar, "k$id").";\n" : '';
         if ($s->byRef) {
             $w = $this->write(new Expr\ArrayDimFetch($s->expr, new Expr\Variable("\0k")), $this->v($s->valueVar->name));
             $this->declare($s->valueVar->name); $val = $this->v($s->valueVar->name); $base = $this->v($s->expr->name);
@@ -597,7 +625,7 @@ final class Emitter
         }
         $v = $s->valueVar;
         $set = $v instanceof Expr\List_ || $v instanceof Expr\Array_ ? implode('; ', $this->destructure($v, "v$id")) : $this->write($v, $this->isMutated($v) ? "R.cp(v$id)" : "v$id");
-        $r = "$l: for (const [".($k === '' ? '' : "k$id").", v$id] of R.each($src)) {\n$k$set\n".$this->stmts($s->stmts)."\n}";
+        $r = "$l: for (const [".($k === '' ? '' : "k$id").", v$id] of R.each($src)) {\n$k$set;\n".$this->stmts($s->stmts)."\n}";
         array_pop($this->loop);
         return $r;
     }
@@ -633,7 +661,7 @@ final class Mutations
             };
             if ($target instanceof Expr\ArrayDimFetch) { while ($target instanceof Expr\ArrayDimFetch) { $target = $target->var; } if ($target instanceof Expr\Variable && is_string($target->name)) { $out[$target->name] = true; } }
             if ($n instanceof Expr\AssignOp\Plus && $n->var instanceof Expr\Variable) { $out[$n->var->name] = true; }
-            if ($n instanceof Expr\FuncCall && $n->name instanceof Node\Name && in_array(strtolower($n->name->getLast()), ['sort', 'rsort', 'usort', 'uasort', 'uksort', 'ksort', 'krsort', 'asort', 'arsort', 'array_shift', 'array_unshift', 'array_push', 'array_pop', 'array_splice', 'shuffle'], true) && $n->args[0]->value instanceof Expr\Variable) { $out[$n->args[0]->value->name] = true; }
+            if ($n instanceof Expr\FuncCall && $n->name instanceof Node\Name && in_array(strtolower($n->name->getLast()), ['sort', 'rsort', 'usort', 'uasort', 'uksort', 'ksort', 'krsort', 'asort', 'arsort', 'array_shift', 'array_unshift', 'array_push', 'array_pop', 'array_splice', 'array_walk_recursive', 'shuffle'], true) && $n->args[0]->value instanceof Expr\Variable) { $out[$n->args[0]->value->name] = true; }
             if ($n instanceof Stmt\Foreach_ && $n->byRef) { $out[$n->expr->name] = true; $out[$n->valueVar->name] = true; }
         });
         return $out;

@@ -3,14 +3,26 @@
 import { FlowerOrder } from './FlowerOrder.js'
 import { DocumentPaper } from './DocumentPaper.js'
 import { GiftOrders } from './GiftOrders.js'
+import { DocumentRenderer } from './DocumentRenderer.js'
 import { Digits } from './Digits.js'
+import { SalesChannel } from './SalesChannel.js'
+import { Activity } from './Activity.js'
 import { CustomArrangement } from './CustomArrangement.js'
 import { ItemAddons } from './ItemAddons.js'
 import { GiftCardProduct } from './GiftCardProduct.js'
+import { PdfController } from './PdfController.js'
+import { Business } from './Business.js'
 import { R, F } from '../../runtime/index.js'
+import { Pdf } from '../../native/pdf.js'
 
 export class DeliveryPaper {
   static fqcn = 'App\\Support\\DeliveryPaper'
+  static get THERMAL(): any {
+    return R.once(this, 'THERMAL', () => 'thermal')
+  }
+  static get A4(): any {
+    return R.once(this, 'A4', () => 'a4')
+  }
   static get HIDDEN(): any {
     return R.once(this, 'HIDDEN', () => '***')
   }
@@ -169,6 +181,17 @@ export class DeliveryPaper {
     return R.same(F.array_filter($gift), R.l()) ? null : $gift
   }
 
+  static async html($businessId: any, $order: any): Promise<any> {
+    $businessId = R.int($businessId)
+    return await DocumentRenderer.generic(
+      $businessId,
+      'delivery',
+      await DocumentPaper.forDelivery($order),
+      null,
+      $order
+    )
+  }
+
   static isBuyerPhone($run: any, $keys: any): any {
     let $digits: any, $key: any
     $run = R.s($run)
@@ -187,6 +210,37 @@ export class DeliveryPaper {
       R.t(R.prop($order, 'is_gift')) ||
       F.filled(R.prop($order, 'occasion_type')) ||
       F.filled(R.prop($order, 'card_message'))
+    )
+  }
+
+  static async paperFor($order: any, $shopOn: any = null): Promise<any> {
+    if ($shopOn != null) $shopOn = R.t($shopOn)
+    if ($order == null || !R.same(R.prop($order, 'channel'), SalesChannel.WEBSITE)) {
+      return DeliveryPaper.A4
+    }
+    return R.t($shopOn ?? (await DeliveryPaper.thermalOn(R.int(R.prop($order, 'business_id')))))
+      ? DeliveryPaper.THERMAL
+      : DeliveryPaper.A4
+  }
+
+  static async pdf($businessId: any, $order: any): Promise<any> {
+    $businessId = R.int($businessId)
+    F.abort_if(
+      R.same(
+        await DeliveryPaper.paperFor($order, await DeliveryPaper.thermalOn($businessId)),
+        DeliveryPaper.THERMAL
+      ),
+      404
+    )
+    await Activity.log(
+      'report',
+      'طبع سند تسليم للطلب: ' + R.s(R.prop($order, 'number')),
+      R.m(['subject_id', R.prop($order, 'id')])
+    )
+    return await DocumentRenderer.pdf(
+      await DeliveryPaper.html($businessId, $order),
+      'delivery-' + R.s(R.prop($order, 'number')),
+      R.s(F.__('سند تسليم')) + ' ' + R.s(R.prop($order, 'number'))
     )
   }
 
@@ -324,4 +378,37 @@ export class DeliveryPaper {
       []
     )
   }
+
+  static async stripPdf($businessId: any, $order: any): Promise<any> {
+    let $width: any
+    $businessId = R.int($businessId)
+    F.abort_unless(
+      R.same(
+        await DeliveryPaper.paperFor($order, await DeliveryPaper.thermalOn($businessId)),
+        DeliveryPaper.THERMAL
+      ),
+      404
+    )
+    $width = await PdfController.receiptWidth($businessId)
+    await Activity.log(
+      'report',
+      'طبع سند تسليم حراري للطلب: ' + R.s(R.prop($order, 'number')),
+      R.m(['subject_id', R.prop($order, 'id')])
+    )
+    return await Pdf.strip(
+      await DocumentRenderer.deliveryStrip($businessId, $order, $width),
+      'delivery-' + R.s(R.prop($order, 'number')),
+      $width
+    )
+  }
+
+  static async thermalOn($businessId: any): Promise<any> {
+    $businessId = R.int($businessId)
+    return R.t(
+      await R.call(Business.query().whereKey($businessId), 'value', [
+        'thermal_delivery_note_enabled',
+      ])
+    )
+  }
 }
+R.register(DeliveryPaper)

@@ -11,7 +11,7 @@ export class PosTerminal {
 
   static async current(): Promise<any> {
     let $raw: any, _t1: any, $id: any, $token: any, $device: any
-    if (R.t(PosTerminal.supporting())) {
+    if (R.t(await PosTerminal.supporting())) {
       return null
     }
     $raw = R.s(RequestFacade.cookie(PosTerminal.COOKIE))
@@ -28,12 +28,13 @@ export class PosTerminal {
       : null
   }
 
-  static supporting(): any {
+  static async supporting(): Promise<any> {
     let $request: any
     $request = F.request()
     return (
       R.t(R.call($request, 'hasSession', [])) &&
-      R.t(R.call(R.call($request, 'session', []), 'has', ['impersonator_id']))
+      R.t(R.call(await R.call($request, 'session', []), 'has', ['impersonator_id']))
     )
   }
 }
+R.register(PosTerminal)

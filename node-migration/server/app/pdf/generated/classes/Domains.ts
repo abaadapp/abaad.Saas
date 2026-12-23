@@ -13,6 +13,12 @@ export class Domains {
   static get ACTIVE(): any {
     return R.once(this, 'ACTIVE', () => 'active')
   }
+  static get VERIFYING(): any {
+    return R.once(this, 'VERIFYING', () => 'verifying')
+  }
+  static get FAILED(): any {
+    return R.once(this, 'FAILED', () => 'failed')
+  }
 
   static async canonical($businessId: any, $slug: any = null): Promise<any> {
     let $custom: any, $pinned: any
@@ -103,3 +109,4 @@ export class Domains {
     return $slug !== '' ? R.s($slug) + '.' + R.s(Storefront.domain()) : null
   }
 }
+R.register(Domains)

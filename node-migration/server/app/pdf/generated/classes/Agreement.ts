@@ -106,3 +106,4 @@ export class Agreement {
       : Agreement.CUSTOM
   }
 }
+R.register(Agreement)

@@ -39,6 +39,10 @@ export class PosDevice extends R.Model {
     return R.same(R.prop(this, 'status'), PosDevice.ACTIVE)
   }
 
+  orders(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Order'])
+  }
+
   peripherals(): any {
     return R.call(this, 'hasMany', ['App\\Models\\PosPeripheral'])
   }

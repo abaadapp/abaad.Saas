@@ -11,3 +11,4 @@ export class Cheques {
     return R.once(this, 'PENDING', () => 'تحت التحصيل')
   }
 }
+R.register(Cheques)

@@ -433,3 +433,4 @@ export class AccountingPolicies {
     return $out
   }
 }
+R.register(AccountingPolicies)

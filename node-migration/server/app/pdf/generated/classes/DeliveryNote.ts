@@ -40,6 +40,10 @@ export class DeliveryNote extends R.Model {
     return R.call(R.call(this, 'hasMany', ['App\\Models\\DeliveryNoteItem']), 'orderBy', ['id'])
   }
 
+  order(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Order'])
+  }
+
   project(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Project'])
   }

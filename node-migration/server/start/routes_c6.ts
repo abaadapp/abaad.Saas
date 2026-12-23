@@ -1,0 +1,39 @@
+/**
+ * C6 — مساراتُ الفواتير والعروض والمشاريع ومذكّرات التسليم. الطريقةُ والمسارُ وقيودُه من المانيفست.
+ * يلزمه في start/routes.ts سطرُ الاستيراد (PROGRESS-C6 §8؛ c6/hooks.py يطبّقه في نسخة الاختبار).
+ */
+import config from '@adonisjs/core/services/config'
+import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
+
+const C = () => import('../app/invoices/controller.js')
+const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'admin.projects.index': [C, 'projectsIndex'],
+  'admin.projects.store': [C, 'projectsStore'],
+  'admin.projects.show': [C, 'projectsShow'],
+  'admin.projects.update': [C, 'projectsUpdate'],
+  'admin.projects.destroy': [C, 'projectsDestroy'],
+  'admin.projects.invoices': [C, 'projectsInvoices'],
+
+  // «create» قبل «{id}»
+  'admin.quotations.index': [C, 'quotationsIndex'],
+  'admin.quotations.create': [C, 'quotationsCreate'],
+  'admin.quotations.store': [C, 'quotationsStore'],
+  'admin.quotations.show': [C, 'quotationsShow'],
+  'admin.quotations.edit': [C, 'quotationsEdit'],
+  'admin.quotations.update': [C, 'quotationsUpdate'],
+  'admin.quotations.destroy': [C, 'quotationsDestroy'],
+  'admin.quotations.status': [C, 'quotationsStatus'],
+  'admin.quotations.convert': [C, 'quotationsConvert'],
+  'admin.quotations.pdf': [C, 'quotationsPdf'],
+
+  'admin.deliveryNotes.index': [C, 'deliveriesIndex'],
+  'admin.deliveryNotes.store': [C, 'deliveriesStore'],
+  'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
+  'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
+}
+registerFromManifest(ROUTES)
+
+// جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP (القائمةُ أنماطٌ حرفيّة)
+const manual = config.get<string[]>('bodyparser.multipart.processManually')
+for (const { pattern, method, name } of registeredFromManifest())
+  if (method !== 'GET' && name in ROUTES) manual.push(pattern)

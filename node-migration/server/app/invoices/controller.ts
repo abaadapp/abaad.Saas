@@ -1,0 +1,37 @@
+/** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
+import type { HttpContext } from '@adonisjs/core/http'
+import { NotPorted } from '../t3/sale.js'
+import { merchant, type Handler } from '../settings/http.js'
+import { convert } from './convert.js'
+import * as deliveries from './deliveries.js'
+import * as projects from './projects.js'
+import * as quotations from './quotations.js'
+
+const behind = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler)
+/** ورقةُ PDF: بديلُ mPDF قرارُ المالك (docs/PDF-REPLACEMENT-STUDY.md) — لا سجلَّ يُكتب ولا ورقةَ تُدّعى */
+const pdf = (what: string) => behind(async () => { throw new NotPorted('PDF: ' + what) })
+
+export default class InvoicesController {
+  projectsIndex = behind(projects.index)
+  projectsStore = behind(projects.store)
+  projectsShow = behind(projects.show)
+  projectsUpdate = behind(projects.update)
+  projectsDestroy = behind(projects.destroy)
+  projectsInvoices = behind(projects.attachInvoice)
+
+  quotationsIndex = behind(quotations.index)
+  quotationsCreate = behind(quotations.create)
+  quotationsStore = behind(quotations.store)
+  quotationsShow = behind(quotations.show)
+  quotationsEdit = behind(quotations.edit)
+  quotationsUpdate = behind(quotations.update)
+  quotationsDestroy = behind(quotations.destroy)
+  quotationsStatus = behind(quotations.status)
+  quotationsConvert = behind(convert)
+  quotationsPdf = pdf('عرض السعر')
+
+  deliveriesIndex = behind(deliveries.index)
+  deliveriesStore = behind(deliveries.store)
+  deliveriesCancel = behind(deliveries.cancel)
+  deliveriesPdf = pdf('مذكّرة التسليم')
+}

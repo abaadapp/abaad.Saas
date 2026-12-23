@@ -32,7 +32,7 @@ import { customOccasions } from './support/flower.js'
 import { json } from './support/json.js'
 import * as L from './support/lines.js'
 import * as Loyalty from './support/loyalty.js'
-import { assertAllowed, collect, invoiceFor } from './support/on_account.js'
+import { afterCollected, assertAllowed, collect, invoiceFor } from './support/on_account.js'
 import * as Shop from './support/shop.js'
 import * as Ticket from './support/ticket.js'
 import { working, type Row, type Work } from './support/work.js'
@@ -200,7 +200,8 @@ async function noWhatsApp(c: Ctx, status: string) {
 
 type Done = { order: Row; loyalty: { earned: number; redeemed: number; balance: number | null } }
 async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: Cashier.Attribution): Promise<Done> {
-  return x.tx(async () => {
+  let collected: number | null = null
+  const done = await x.tx(async () => {
     const branch = await branchOf(x, c)
     const resumed = L.truthy(d.resume_id) ? String(intOf(d.resume_id)) : null
     if (resumed && !(await x.one('select id from orders where business_id = $1 and is_held = true and id = $2 for update', [c.bid, resumed])))
@@ -291,10 +292,12 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     }
     if (isCredit) {
       const invoice = customer!.monthly_billing ? null : await invoiceFor(x, c, order, customer!, d.due_at ?? null, cashierId, snapshot)
-      if (paidNow > 0) await collect(x, c, customer!, paidNow, method, invoice, cashierId)
+      if (paidNow > 0) collected = await collect(x, c, customer!, paidNow, method, invoice, cashierId)
     }
     return { order, loyalty: points }
   })
+  if (collected !== null) await afterCollected(x, c, collected)
+  return done
 }
 /** CustomerFlags::assertSellable */
 async function assertSellable(x: Work, c: Ctx, customer: Row | null, reason: string | null): Promise<void> {

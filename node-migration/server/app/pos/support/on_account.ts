@@ -6,12 +6,12 @@ import { ValidationException } from '../../core/validation/index.js'
 import { day, now, parse, stamp } from '../../console/clock.js'
 import { bankLeaf, post } from '../../console/support/ledger.js'
 import { create } from '../../invoices/create.js'
-import { nextNumber } from '../../invoices/kit.js'
+import { nextNumber, type Api } from '../../invoices/kit.js'
+import { afterPayment, assertPortable } from '../../invoices/preparation.js'
 import { OUTSTANDING_SQL } from '../../orders/support/invoice_sql.js'
 import { filled, fl, r3 } from '../../reports/php.js'
 import * as P from '../../settings/permissions.js'
 import { float14 } from '../../t3/money.js'
-import { NotPorted } from '../../t3/sale.js'
 import { phpTrim } from '../../t5/php.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
@@ -72,6 +72,10 @@ function invoiceLines(c: Ctx, it: Row, addons: Row[]): Row[] {
     return [main, ...addons.map((a) => ({ product_id: null, addon_id: a.addon_id, order_item_id: it.id, description: a.name, quantity: fl(a.quantity), unit_price: fl(a.unit_price), details: filled(a.name_en) ? { label_en: a.name_en } : null, parent }))]
   return [{ ...main, description: limit(`${name} (تشمل: ${names})`, 255) }]
 }
+/** سياقُ C6 فوق معاملة الصندوق */
+const api = (x: Work, c: Ctx): Api => ({ c, x, bid: c.bid, t: c.t, request: null, log: (action: string, d: string, id: number, type: string) => x.log(action, d, { subjectId: id, subjectType: type }) }) as unknown as Api
+/** بعد تثبيت البيعة: فاتورةٌ سُدّدت بها وعليها تجهيزٌ تصل إلى لوحته */
+export const afterCollected = (x: Work, c: Ctx, paymentId: number): Promise<void> => afterPayment(api(x, c), paymentId)
 /** عميلٌ له ورقةٌ عن كلّ بيعة: تُكتب مسودّةً من الطلب بأرقامه ثمّ تُصدر */
 export async function invoiceFor(x: Work, c: Ctx, order: Row, customer: Row, dueAt: string | null, userId: number | null, snapshot: Row): Promise<number> {
   const items = await x.q('select * from order_items where order_id = $1 order by id', [order.id])
@@ -82,8 +86,7 @@ export async function invoiceFor(x: Work, c: Ctx, order: Row, customer: Row, due
   const gross = r3(lines.reduce((s, l) => s + l.unit_price * l.quantity, 0))
   const cut = r3(fl(order.discount))
   const shared = lines.map((l) => ({ ...l, discount: r3(cut * (gross > 0 ? r3(l.unit_price * l.quantity) / gross : 0)) }))
-  const api = { c: { ...c, user: { ...c.user, id: userId } }, x, bid: c.bid, t: c.t, request: null, log: (action: string, d: string, id: number, type: string) => x.log(action, d, { subjectId: id, subjectType: type }) }
-  const invoice = await create(api as any, customer, { due_at: dueAt, branch_id: order.branch_id, issued_at: order.ordered_at }, shared)
+  const invoice = await create(api(x, { ...c, user: { ...c.user, id: userId as number } }), customer, { due_at: dueAt, branch_id: order.branch_id, issued_at: order.ordered_at }, shared)
   await x.q('insert into customer_invoice_orders (customer_invoice_id, order_id) values ($1, $2)', [invoice.id, order.id])
   const casts = { subtotal: 'dec3', discount_total: 'dec3', tax_total: 'dec3', total: 'dec3' } as const
   await x.update('customer_invoices', invoice, { subtotal: r3(fl(order.subtotal) + fl(order.delivery_fee)), discount_total: cut, tax_total: r3(fl(order.tax)), total: r3(fl(order.total)) }, casts)
@@ -96,7 +99,7 @@ export async function invoiceFor(x: Work, c: Ctx, order: Row, customer: Row, due
 }
 
 /** CustomerPayments::record لما قُبض مع البيعة الآجلة: على فاتورتها، أو رصيدًا غيرَ مخصَّصٍ لمن يُفوتَر شهريًّا */
-export async function collect(x: Work, c: Ctx, customer: Row, amount: number, asked: string, invoiceId: number | null, userId: number | null): Promise<void> {
+export async function collect(x: Work, c: Ctx, customer: Row, amount: number, asked: string, invoiceId: number | null, userId: number | null): Promise<number> {
   const method = asked === C.PAY.TRANSFER ? 'تحويل' : ['نقدي', 'بطاقة', 'تحويل', 'شيك'].includes(asked) ? asked : 'نقدي'
   const side = method === 'نقدي' ? 'cash' : 'bank'
   const bank = side === 'bank' ? ((await x.one('select id from bank_accounts where business_id = $1 and active = true and is_primary = true limit 1', [c.bid]))?.id ?? null) : null
@@ -118,15 +121,14 @@ export async function collect(x: Work, c: Ctx, customer: Row, amount: number, as
     await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: id, amount: share })
     left = r3(left - share)
   }
-  // تجهيزُ ما بعد السداد (CustomerInvoicePreparations) لا يبلغه إلّا من يُفوتَر شهريًّا وله فاتورةٌ مفتوحةٌ عليها تجهيز
-  if (invoiceId === null && (await x.one('select 1 from customer_payment_allocations a join customer_invoice_preparations p on p.customer_invoice_id = a.customer_invoice_id where a.customer_payment_id = $1 limit 1', [payment.id])))
-    throw new NotPorted('CustomerInvoicePreparations: دفعةٌ مع بيعةٍ آجلة وُزّعت على فاتورةٍ عليها تجهيز')
+  await assertPortable(x, c.bid, ids) // رسالتا واتساب عن تجهيزٍ سُدّد: لـT11
   const entry = await post(x, {
     bid: c.bid, description: c.t('تحصيل ') + payment.number, lines: [{ account: side === 'bank' ? ((await bankLeaf(x, c.bid, bank)) ?? 'bank') : 'cash', debit: amount }, { account: 'receivable', credit: amount }],
     date: parse(payment.occurred_at), source: C.COLLECTION_SOURCE, branchId: null, userId, from: { type: 'App\\Models\\CustomerPayment', id: payment.id, business_id: c.bid },
   })
   await incomeRow(x, c, payment, customer, Number(entry.id))
   await x.log('created', `سجّل تحصيلًا ${payment.number} من ${customer.name} بمبلغ ${float14(amount)}`, { subjectId: payment.id, subjectType: 'customer_payment' })
+  return payment.id
 }
 /** CollectionRows::record — دخلٌ في «الحركات» لما سُدّد من فواتيرَ لم تُولد من طلب (وما وُلد منه دخل ببيعته). نظيرُ incomeRow في invoices/payments.ts (C6) */
 async function incomeRow(x: Work, c: Ctx, payment: Row, customer: Row, entryId: number): Promise<void> {

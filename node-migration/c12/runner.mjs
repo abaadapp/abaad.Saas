@@ -6,9 +6,14 @@ let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
 const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
-/** «الآن» و«الآن + ن يومًا» لا تتطابق ثوانيها بين التشغيلين */
-const moment = (v, now) => { const d = Date.parse(v + '+04:00') - now, days = Math.round(d / DAY); return Math.abs(d - days * DAY) < 60000 ? (days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»') : v }
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v, now) : v]))
+/**
+ * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
+ * و«الآن + ن يومًا» كذلك بعد طرح الأيّام.
+ */
+let began = 0
+const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
+const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
+const stable = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v]))
 let jsonCols = null
 /** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
 async function texts(delta) {
@@ -18,9 +23,9 @@ async function texts(delta) {
   return out
 }
 async function delta() {
-  const now = Date.now(), raw = await state.deltaOf(base, await state.dumpState(NOISE)), out = {}
+  const raw = await state.deltaOf(base, await state.dumpState(NOISE)), out = {}
   const by = (f) => (a, b) => (f(a).id ?? 0) - (f(b).id ?? 0) // ترتيبُ الصفوف في الكومة لا معنى له
-  for (const [t, d] of Object.entries(raw)) d.inserted.sort(by((r) => r)), d.updated.sort(by((u) => u.after)), d.deleted.sort(by((r) => r)), out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }
+  for (const [t, d] of Object.entries(raw)) d.inserted.sort(by((r) => r)), d.updated.sort(by((u) => u.after)), d.deleted.sort(by((r) => r)), out[t] = { inserted: d.inserted.map((r) => stable(r)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after) })), deleted: d.deleted }
   return { rows: out, texts: await texts(raw) }
 }
 const kept = async (jar) => clean(jar?.sid ? await payload(jar.sid) : null)
@@ -46,6 +51,7 @@ export async function side(baseUrl, def) {
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
+  began = Math.floor(Date.now() / 1000) * 1000 // أعمدةُ Laravel بدقّة الثانية
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
@@ -64,11 +70,12 @@ function settle(r) {
   for (const k of ['json', 'page']) if (r?.[k]) r[k] = settled(r[k])
 }
 function settled(v) {
-  const now = Date.now()
-  return JSON.parse(JSON.stringify(v).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (Math.abs(Date.parse(JSON.parse(v)) - now) < 60000 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
+  return JSON.parse(JSON.stringify(v).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (fresh(Date.parse(JSON.parse(v))) === 0 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
 }
 /** `mask`: مفاتيحُ تُحجب قيمُها في الصفوف والردود معًا — استثناءٌ مصرَّحٌ به بسببه في السيناريو */
 const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)
+/** C12-1 وC12-6: سطرا سجلٍّ يكتبهما Laravel أو لا يكتبهما بحسب سباق الأرشفة — يُحذفان من الجانبين في السيناريو الذي يصرّح بـ`archiveRace` وحده */
+const ARCHIVE_RACE = /^أصلُ الفاتورة .* المحفوظ ضاع|^تعذّرت أرشفة ملفّ الوثيقة/
 export function compare(def, l, n) {
   if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) { if (r.json) r.json = masked(r.json, def.mask); if (r.page) r.page = masked(r.page, def.mask) } }
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
@@ -77,7 +84,7 @@ export function compare(def, l, n) {
   // APP_DEBUG=true في المرجع المحلّيّ وحده يزيد أثرَ الاستثناء على ردّ JSON؛ الإنتاج يردّ الرسالة وحدها
   for (const a of l.replies.flat()) if (a.json?.trace && a.json.exception) for (const k of ['exception', 'file', 'line', 'trace']) delete a.json[k]
   // سباقٌ في أرشفة PDF بعد السداد المتزامن (LARAVEL-DIFFERENCES، C12-1): أثرُه سطرُ سجلٍّ زائدٌ غيرُ حتميّ عند Laravel وحده
-  if (def.archiveRace && l.rows.activity_logs) l.rows.activity_logs.inserted = l.rows.activity_logs.inserted.filter((r) => !/^أصلُ الفاتورة .* المحفوظ ضاع/.test(r.description))
+  if (def.archiveRace) for (const s of [l, n]) if (s.rows.activity_logs) s.rows.activity_logs.inserted = s.rows.activity_logs.inserted.filter((r) => !ARCHIVE_RACE.test(r.description))
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())

@@ -17,15 +17,16 @@ mkdir -p c1/results; fail=0
 step() { local n=$1; shift; if "$@" > "c1/results/$n.log" 2>&1; then echo "PASS c1/$n — $(tail -1 "c1/results/$n.log")"; else echo "FAIL c1/$n"; tail -40 "c1/results/$n.log" | cut -c1-600; fail=1; fi; }
 php c1/seed.php > /dev/null || exit 1
 trap 'php c1/seed.php --clean > /dev/null' EXIT
+# البيئة الثانية: متجرٌ وصفٌّ ومستخدمٌ وإعداداتٌ ويومٌ آخر
+LD_PRELOAD=$C1_FAKETIME_LIB FAKETIME='2028-03-04 08:00:00' C1_ENV=2 php c1/inventory.php > c1/results/inventory2.log || { echo 'FAIL c1/inventory2'; fail=1; }
 if [[ " $* " == *" --regen "* ]]; then
   step inventory php c1/inventory.php; php c1/gen-lang.php
-  LD_PRELOAD=$C1_FAKETIME_LIB FAKETIME='2028-03-04 08:00:00' C1_ENV=2 php c1/inventory.php > c1/results/inventory2.log || { echo 'FAIL c1/inventory2'; fail=1; }
   step generate node c1/generate.mjs
 fi
 # مستقلّة بعضها عن بعض فتجري معًا؛ وكلٌّ يطبع في ملفّه ثمّ تُعرض بالترتيب
 G=(prims units sites sets http)
 g_prims() { C1_SCALE=$Q step prims node c1/prims.mjs; META_WHATSAPP_COUNTRY_CODE=971 C1_SCALE=$Q step prims-country node c1/prims.mjs waphone custphone; }
-g_units() { step multipart node c1/multipart.mjs; step rules node c1/rule_unit.mjs; step api node c1/api_unit.mjs; step mime node c1/mime.mjs; }
+g_units() { step multipart node c1/multipart.mjs; step rules node c1/rule_unit.mjs; step api node c1/api_unit.mjs; step generated-env2 node c1/generated_env2.mjs; step mime node c1/mime.mjs; }
 g_sites() { step sites node c1/parity.mjs --scale $Q; step generated node c1/parity.mjs --cached --generated; }
 g_sets() { step sets node c1/parity.mjs --sets --scale $Q; }
 g_http() { step http node c1/http.mjs $([ $Q = 1 ] && echo 300 || echo 60); step http-unit node c1/http_unit.mjs; }

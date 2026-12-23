@@ -3,7 +3,7 @@
 import './slot.mjs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-import { check, both, get, jarOf, dropJar, L, N, POC, q, finish, results } from './lib.mjs'
+import { check, both, get, send, jarOf, dropJar, L, N, POC, q, finish, results } from './lib.mjs'
 const t0 = Date.now()
 const ONLY = (process.env.T12_GROUPS ?? '').split(',').filter(Boolean)
 const on = (g) => ONLY.length === 0 || ONLY.includes(g)
@@ -29,12 +29,13 @@ const setLocale = (email, loc) => q('update users set locale = $2 where email = 
 execFileSync('php', [resolve(POC, 't12/seed.php')], { stdio: 'inherit', env: process.env })
 // الدخول يكتب سجلّ نشاط (login) — تُجهَّز الكعكات كلّها قبل لقطة «قبل» فلا يُحسب ذلك كتابةً من القراءة
 for (const u of ROLES) await jarOf(u)
-const before = await dbDigest()
+let before = await dbDigest()
 try {
   // ───── G: الحرّاس والأدوار — كلّ دور × كلّ مسار منقول × (HTML, XHR) ─────
   if (on('G')) {
     for (const path of [...SUPER, ...SALES]) {
       await both('G-guest', `ضيف ${path}`, null, path)
+      { const l = await get(L, null, path, { headers: { Accept: 'application/json' } }), n = await get(N, null, path, { headers: { Accept: 'application/json' } }); check('G-guest', `ضيف JSON ${path} ⇒ 401`, l.status === 401 && n.status === 401 && l.text === n.text, { l: [l.status, l.text], n: [n.status, n.text] }) }
       for (const u of ROLES) await both('G-roles', `${u} ${path}`, await jarOf(u), path)
     }
     // توقّع صريح: ما يقوله Laravel نفسه (لا يكفي التطابق وحده — يجب أن تكون الحالة المقصودة)
@@ -122,6 +123,80 @@ try {
       }
       check('S-super-suspended', `مدير منصّة موقوف أثناء الجلسة ${path}: تطابق (Laravel نفسه هو المرجع)`, JSON.stringify(r.laravel) === JSON.stringify(r.node), r)
     }
+  }
+
+
+  // ───── F: جلسات مدير المنصّة الموقوف (PR #470) — Laravel المعدَّل هو المرجع؛ AdonisJS يطابقه ─────
+  if (on('F')) {
+    const fresh = async (key) => { dropJar(key); return jarOf(key) }
+    const sus = (st) => q("update users set status = $1 where email = 'super2@poc.test'", [st])
+    const PATHS = [...SUPER, ...SALES]
+    const refusal = (x) => x.status === 302 && x.location === '/' // مسار login هو «/»
+    // (1) موقوف بجلسة قائمة: كلّ مسار منقول يُرفض كما يرفضه Laravel (HTML وInertia وJSON، عربيّ وإنجليزيّ)
+    for (const loc of ['ar', 'en']) {
+      await q("update users set locale = $1 where email = 'super2@poc.test'", [loc])
+      try {
+        for (const path of PATHS) for (const mode of ['html', 'xhr', 'json']) {
+          const r = {}
+          for (const [sys, base] of [['laravel', L], ['node', N]]) {
+            const jar = await fresh('super2'); await get(base, jar, '/super-admin/sectors')
+            await sus('موقوف')
+            try {
+              const x = await get(base, jar, path, { follow: true, xhr: mode === 'xhr', headers: mode === 'json' ? { Accept: 'application/json' } : {} })
+              // الرسالة تظهر في وميض الجلسة بعد التحويل (HTML) أو في جسم JSON — تُقارَن عبر الصفحة التالية
+              let msg = x.status === 403 ? x.text : null
+              if (refusal(x)) { const nxt = await get(L, jar, '/'); msg = JSON.stringify(nxt.page?.props?.errors ?? null) }
+              r[sys] = { status: x.status, location: x.location, msg }
+            } finally { await sus('نشط') }
+          }
+          const ok = JSON.stringify(r.laravel) === JSON.stringify(r.node) && (r.laravel.status === 403 ? /user_suspended/.test(r.laravel.msg ?? '') : r.laravel.status === 302 && r.laravel.location === '/' && /email/.test(r.laravel.msg ?? ''))
+          check('F-suspended', `${loc} ${mode} ${path}`, ok, r)
+        }
+      } finally { await q("update users set locale = 'ar' where email = 'super2@poc.test'") }
+    }
+    // (2) غيره لا يتأثّر أثناء إيقافه: مدير آخر ومبيعات المنصّة وموظّف تاجر
+    await sus('موقوف')
+    try {
+      for (const u of ['super', 'psales', 'admin_a']) for (const path of ['/super-admin/sectors', '/super-admin/crm']) await both('F-others', `${u} ${path} (super2 موقوف)`, await jarOf(u), path)
+    } finally { await sus('نشط') }
+    // (3) الدعم: مدير يبدأ انتحالًا ثمّ يُوقَف / يتغيّر رمزه / تُحذف بصمته / يُحذف — الحكم نفسه في النظامين
+    const targetOf = async (email) => (await q('select id from users where email = $1', [email]))[0].id
+    const adminId = (await q("select id from users where email = 'super2@poc.test'"))[0].id
+    const startSupport = async (email) => {
+      const jar = await fresh('super2')
+      const imp = await send(L, 'POST', `/super-admin/users/${await targetOf(email)}/impersonate`, jar, {})
+      return { jar, imp }
+    }
+    // الانتحال لا يبدأ إلا بمستخدمي التجّار (قيس: startUser يرفض موظّفي المنصّة)، فجلسة الدعم لا تصل مجموعة CRM عمليًّا (role:platform_sales يردّها 403) — يُفحص حارس T4 المشترك وحده
+    const SUP = [['admin_b@poc.test', '/admin/branches']]
+    const scenarios = [
+      ['سليم', async () => {}, async () => {}],
+      ['أُوقف', async () => sus('موقوف'), async () => sus('نشط')],
+      ['أُوقف ثمّ أُعيد تفعيله بالنموذج نفسه (الرمز لم يتغيّر): الجلسة قائمة', async () => { await sus('موقوف'); await sus('نشط') }, async () => {}, 'alive'],
+      ['أوقفه مدير آخر بزرّ الإيقاف ثمّ أُعيد تفعيله: تُحذف جلساته وتدور بصمته', async () => { const j = await jarOf('super'); await send(L, 'POST', `/super-admin/users/${adminId}/toggle`, j, {}) }, async () => { const j = await jarOf('super'); await send(L, 'POST', `/super-admin/users/${adminId}/toggle`, j, {}); await q("update users set status = 'نشط' where email = 'super2@poc.test'") }],
+      ['تغيّر رمز التذكّر', async () => q("update users set remember_token = 'rotated-t12' where email = 'super2@poc.test'"), async () => q("update users set remember_token = null where email = 'super2@poc.test'")],
+      ['حُذفت البصمة من الجلسة', async () => execFileSync('php', [resolve(POC, 't12/sess.php'), 'strip-fp', String(adminId)], { env: process.env }), async () => {}],
+      ['حُذف المدير (soft delete)', async () => q("update users set deleted_at = now() where email = 'super2@poc.test'"), async () => q("update users set deleted_at = null where email = 'super2@poc.test'")],
+      ['لم يعد مدير منصّة (blockReason لغير المدير بلا متجر = null)', async () => q("update users set role = 'platform_sales' where email = 'super2@poc.test'"), async () => q("update users set role = 'super_admin' where email = 'super2@poc.test'"), 'alive'],
+    ]
+    for (const [label, mutate, restore, expectAlive] of scenarios) for (const [email, path] of SUP) for (const mode of ['html', 'json']) {
+      // ضيفٌ بطلب JSON على مسارات التاجر (حارس T4 المشترك): Laravel 401 وNode 302 — فرقٌ قائمٌ في T4 قبل #470 (موثَّق في LARAVEL-DIFFERENCES)؛ جلسات الدعم المحذوفة تنتهي ضيفًا
+      if (mode === 'json' && label.startsWith('أوقفه مدير آخر') && !path.startsWith('/super-admin')) continue
+      const r = {}
+      for (const [sys, base] of [['laravel', L], ['node', N]]) {
+        const { jar, imp } = await startSupport(email)
+        if (imp.status >= 400 && label === 'سليم' && sys === 'laravel') check('F-support', 'بدء الانتحال نجح', false, { status: imp.status })
+        await mutate()
+        try {
+          const x = await get(base, jar, path, { follow: true, headers: mode === 'json' ? { Accept: 'application/json' } : {} })
+          r[sys] = { status: x.status, location: x.location, blocked: mode === 'json' ? (() => { try { return JSON.parse(x.text).blocked ?? null } catch { return null } })() : null }
+        } finally { await restore() }
+      }
+      const same = JSON.stringify(r.laravel) === JSON.stringify(r.node)
+      const alive = label === 'سليم' || expectAlive === 'alive'
+      check('F-support', `${label} ${mode} ${path}`, same && (alive ? r.laravel.status === 200 : (mode === 'json' ? r.laravel.status === 403 && /^user_(suspended|removed)$/.test(r.laravel.blocked ?? '') : refusal(r.laravel))), r)
+    }
+    before = await dbDigest() // الانتحال يكتب (سجلّ نشاط/ذاكرة مؤقّتة) — يُعاد خطّ الأساس بعد F ليبقى فحص القراءة فقط لما سواها
   }
 
   // ───── M: الصيانة — صفحة Auth/Maintenance بـ503 (HTML وXHR) وJSON 503، ومدير المنصّة لا تحجبه ─────

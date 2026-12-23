@@ -70,6 +70,14 @@ const MUTANTS = [
   M('m52', 'controllers/t12_controller.ts', "ctx.response.redirect().clearQs().status(302).toPath(`${base}/create`)", "ctx.response.redirect().status(302).toPath(`${base}/create`)", ['Q'], 'flower-shops redirects forward the query string'),
   M('m53', 't12/guard.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason)", "return { stop: ctx.response.redirect().toPath(laravelBase + uri(isHard(reason)", ['Q'], 'blocked-user redirects forward the query string'),
   M('m51', 't12/query.ts', "path[0] = phpBag ? `${path[0]}_${rest.slice(1)}` : `${path[0]}[${rest.slice(1)}`", "path[0] = `${path[0]}[${rest.slice(1)}`", ['Q'], 'the bag keeps an unmatched bracket instead of an underscore'),
+  M('m54', 't4/tenancy.ts', "BLOCKED_USER.includes(String(u.status))) ? 'user_suspended' : null", "false) ? 'user_suspended' : null", ['F'], 'PR470: a suspended super_admin is no longer refused'),
+  M('m55', 't4/tenancy.ts', "if (typeof fp !== 'string') return 'user_suspended'", "if (typeof fp !== 'string') return null", ['F'], 'PR470: a support session without impersonator_fp is accepted'),
+  M('m56', 't4/tenancy.ts', "return want.length === got.length && timingSafeEqual(want, got) ? null : 'user_suspended'", "return null", ['F'], 'PR470: the support fingerprint is never compared'),
+  M('m57', 't4/tenancy.ts', "`${id}|${rememberToken ?? ''}`", "`${id}|`", ['F'], 'PR470: the remember_token is left out of the fingerprint'),
+  M('m58', 't4/tenancy.ts', "if (reason !== null) return reason\n  const fp", "const fp", ['F'], 'PR470: the impersonating admin suspension is not checked'),
+  M('m59', 't4/tenancy.ts', "if (!admin) return 'user_removed'", "if (!admin) return null", ['F'], 'PR470: a missing impersonating admin does not end the support session'),
+  M('m60', 'controllers/t4_controller.ts', "const why = await supportRefusal(session)", "const why = null as string | null", ['F'], 'PR470: the T4 guard no longer checks support sessions'),
+  M('m61', 't12/guard.ts', "if (!user && expectsJson(ctx))", "if (false as boolean)", ['G'], 'a guest asking for JSON on super-admin gets a redirect instead of 401'),
 ]
 
 const originals = new Map()

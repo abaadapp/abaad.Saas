@@ -9,7 +9,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { laravelBase, ziggy } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
-import { blockReason, isHard, loadBusiness, maintenance } from '../t4/tenancy.js'
+import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { localeFor, renderShell, resume } from '../controllers/t4_controller.js'
 import { tr } from '../t5/lang.js'
 import { phpJson } from '../t5/php.js'
@@ -52,6 +52,8 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }
+  // الوسيط auth: من يتوقّع JSON يأخذ 401 لا تحويلًا
+  if (!user && expectsJson(ctx)) return { stop: ctx.response.status(401).header('Content-Type', 'application/json').send(phpJson({ message: 'Unauthenticated.' })) }
   if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
 
   // CheckRole: super_admin يمرّ دائمًا؛ وإلّا الدور المذكور فقط
@@ -65,10 +67,18 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     return { stop: ctx.response.abort(FORBIDDEN, 403) }
   }
 
-  if (kind === 'sales') {
+  // مجموعة super-admin صار فيها وسيط tenant أيضًا (PR #470)؛ ومجموعة CRM فيها منذ الأصل
+  {
     user.business = await loadBusiness(user)
     // CheckTenantStatus
     if (Object.hasOwn(session, 'impersonator_id')) {
+      const why = await supportRefusal(session)
+      if (why) {
+        ctx.response.header('X-T4-Block', why)
+        if (OWNER === 'laravel') return { stop: resume(ctx, session) }
+        await ejectUser(sid, user)
+        return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
+      }
       if (ctx.request.method() !== 'GET') return { stop: ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('support session writes (CheckTenantStatus::support)')).send('T12: not ported') }
     } else {
       if (user.role !== 'super_admin' && (await maintenance())) {

@@ -2,6 +2,8 @@ import './slot.mjs' // أوّلًا: يرفض التشغيل خارج فتحة t
 // T12 — عدّة المقارنة للوحة المنصّة: تبني على t5a/lib.mjs وتضيف قراءة ترويسة X-Inertia-Location وتتبّع /session/resume.
 import { readFileSync } from 'node:fs'
 import { check, compare, get as get5, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon, tieGroups } from '../t5a/lib.mjs'
+import { send } from '../t2/lib.mjs'
+export { send }
 export { check, compare, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon, tieGroups }
 
 const ver = { v: null }

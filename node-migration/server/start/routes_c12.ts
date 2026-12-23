@@ -1,14 +1,28 @@
 /** C12 — حساباتُ المنصّة: الشركات وطلبات التسجيل والاشتراكات والباقات والإضافات والفواتير والمستندات. يُستورد بسطرٍ واحد من routes.ts بعد routes_t12. ما لا يُسجَّل يبقى عند Laravel. */
+import router from '@adonisjs/core/services/router'
 import { registerFromManifest } from '../app/manifest/register.js'
 const Plans = () => import('../app/platform_accounts/controllers/plans.js')
 const Addons = () => import('../app/platform_accounts/controllers/addons.js')
 const Files = () => import('../app/platform_accounts/controllers/files.js')
+const Businesses = () => import('../app/platform_accounts/controllers/businesses.js')
+const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
   'super-admin.plans.store': [Plans, 'storePlan'],
   'super-admin.plans.update': [Plans, 'updatePlan'],
   'super-admin.subscriptions.update': [Plans, 'updateSubscription'],
   'super-admin.subscriptions.destroy': [Plans, 'destroySubscription'],
+  'super-admin.businesses.store': [Businesses, 'store'],
+  'super-admin.businesses.update': [Businesses, 'update'],
+  'super-admin.businesses.destroy': [Businesses, 'destroy'],
+  'super-admin.businesses.activate': [Businesses, 'activate'],
+  'super-admin.businesses.account': [Businesses, 'account'],
+  'super-admin.businesses.purge': [Businesses, 'purge'],
+  'super-admin.businesses.purgeStatus': [Businesses, 'purgeStatus'],
+  'super-admin.businesses.recovery.set': [Businesses, 'setRecovery'],
+  'super-admin.businesses.recovery.resend': [Businesses, 'resendRecovery'],
+  'super-admin.businesses.recovery.clear': [Businesses, 'clearRecovery'],
+  'super-admin.businesses.impersonate': [Businesses, 'impersonate'],
   'super-admin.businesses.renew': [Plans, 'renew'],
   'super-admin.businesses.upgrade': [Plans, 'upgrade'],
   'super-admin.invoices.pay': [Plans, 'pay'],
@@ -36,6 +50,18 @@ registerFromManifest({
   'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.signup-requests.store': [Signup, 'save'],
+  'super-admin.signup-requests.update': [Signup, 'save'],
+  'super-admin.signup-requests.quote': [Signup, 'quote'],
+  'super-admin.signup-requests.issue': [Signup, 'issue'],
+  'super-admin.signup-requests.approve': [Signup, 'approve'],
+  'super-admin.signup-requests.payment': [Signup, 'payment'],
+  'super-admin.signup-requests.cancel': [Signup, 'cancel'],
+  'super-admin.signup-requests.settle': [Signup, 'settle'],
+  'super-admin.signup-requests.send': [Signup, 'send'],
+  'super-admin.signup-requests.link': [Signup, 'link'],
+  'super-admin.signup-requests.account': [Signup, 'createAccount'],
+  'super-admin.signup-requests.attach': [Signup, 'attach'],
   'super-admin.signup-requests.agreement.issue': [Files, 'issueAgreement'],
   'super-admin.signup-requests.agreement.link': [Files, 'agreementLink'],
   'super-admin.businesses.attachments.store': [Files, 'attachToBusiness'],
@@ -44,3 +70,5 @@ registerFromManifest({
   'super-admin.platform-invoice-design.show': [Files, 'design'],
   'super-admin.platform-invoice-design.save': [Files, 'saveDesign'],
 })
+// نموذجُ الشركة يُرسل POST ومعه ‎_method=put‎ ليرفع الشعار (Laravel يقرأ ‎_method‎ من الجسم)
+router.post('/super-admin/businesses/:id', [Businesses, 'spoofed']).as('super-admin.businesses.update.spoofed')

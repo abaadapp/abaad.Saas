@@ -113,7 +113,7 @@ export default class FilesController {
   relink(ctx: HttpContext) {
     return platform(ctx, async (x) => {
       const doc = await x.findOrFail('platform_documents', ctx.params.id)
-      if (doc.kind === null) throw new NotFound('platform_documents')
+      if (doc.kind === null) throw new NotFound('platform_documents', doc.id)
       if (doc.status !== DOC.SENT || (await Agreements.cancelIfSuperseded(x, doc))) throw invalid(x, { agreement: x.__('لا اتفاقيةَ قائمةً بانتظار التوقيع — أصدر اتفاقيةً جديدة.') })
       return { back: true, flash: { agreement_link: await Agreements.reissueLink(x, doc) }, toast: { msg: x.__('جُدِّد الرابط — الرابط السابق لم يعد يعمل'), type: 'success' } }
     })

@@ -658,6 +658,65 @@ export const K: any = {
             "read"
         ]
     },
+    "Crm": {
+        "NEW": "new",
+        "CONTACTED": "contacted",
+        "INTERESTED": "interested",
+        "QUALIFIED": "qualified",
+        "TRIAL": "trial",
+        "QUOTATION": "quotation",
+        "DECISION": "decision",
+        "WON": "won",
+        "LOST": "lost",
+        "STAGES": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision",
+            "won",
+            "lost"
+        ],
+        "ACTIVE": "active",
+        "CONVERTED": "converted",
+        "LOST_STATUS": "lost",
+        "STATUSES": [
+            "active",
+            "converted",
+            "lost"
+        ],
+        "SOURCE_WHATSAPP": "whatsapp",
+        "SOURCE_MANUAL": "manual",
+        "SOURCE_WEBSITE": "website",
+        "SOURCES": [
+            "whatsapp",
+            "phone",
+            "manual",
+            "website",
+            "referral",
+            "instagram"
+        ],
+        "LOST_REASONS": [
+            "price",
+            "competitor",
+            "missing_feature",
+            "not_ready",
+            "no_response",
+            "other"
+        ],
+        "TASK_STATUSES": [
+            "open",
+            "done",
+            "cancelled"
+        ],
+        "TASK_PRIORITIES": [
+            "low",
+            "normal",
+            "high"
+        ]
+    },
     "MerchantAccount": {
         "DOMAIN": "@abaadapp.om"
     },
@@ -1247,5 +1306,8 @@ export const K: any = {
         "كبير": 1.14
     },
     "WA_COUNTRY": "968",
+    "TRIAL_DAYS": 14,
+    "VAT_DEFAULT_OFF_FROM": "2026-10-25 00:00:00",
+    "WHATSAPP_MODE_DEFAULT": "business_own",
     "APP_TZ": "Asia/Muscat"
 }

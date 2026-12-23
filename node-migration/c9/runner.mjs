@@ -39,7 +39,7 @@ const kept = async (jar) => {
   return JSON.parse(canon(rest)) // ترتيبُ مفاتيح الجلسة لا معنى له
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
-async function send(baseUrl, step, dflt) {
+async function send(baseUrl, step, dflt, prev = []) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.run === 'fulfil') { // الأمرُ المجدول نفسُه هناك، والدالّةُ المولَّدة هنا
@@ -48,7 +48,7 @@ async function send(baseUrl, step, dflt) {
     return { status: 0, page: null, headers: {}, location: null, text: out.stdout.trim().split('\n').at(-1).trim() }
   }
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
-  let body = step.body
+  let body = typeof step.body === 'function' ? step.body(prev) : step.body
   if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
@@ -62,7 +62,7 @@ async function side(baseUrl, def) {
   base = await state.dumpState(NOISE)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as, replies))
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: (await calls()).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }

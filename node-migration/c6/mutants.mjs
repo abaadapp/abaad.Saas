@@ -1,5 +1,5 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
-const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts'
+const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts', J = 'links.ts', M = 'paymob_api.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -334,7 +334,6 @@ export default [
   [H, 'if (l.provider_transaction_id !== null) {', 'if (false) {', 'paymob/دفعةٌ على'],
   [H, 'if (!l.is_live) {', 'if (false) {', 'paymob/رابطٌ تجريبيّ'],
   [H, 'round3(Math.min(amount, outstanding(i)))', 'amount', 'paymob/يزيد'],
-  [H, 'if (i && i.status === ISSUED) {', 'if (i) {', 'paymob/فاتورتُه'],
   [H, "{ account: 'paymob_clearing', debit: amount }", "{ account: 'bank', debit: amount }", 'paymob/بلا فاتورة'],
   [H, 'await incomeRow(a, payment, entry.id)', '', 'paymob/دفعةٌ على'],
   [H, 'excess: l.customer_invoice_id === null ? 0 : left', 'excess: left', 'paymob/بلا فاتورة'],
@@ -356,4 +355,27 @@ export default [
   [H, "merchant.startsWith('pay-') ?", 'false ?', 'paymob/بالمرجع'],
   [H, 'await x.flush()', '', 'paymob/دفعةٌ على'],
   [E, 'l.expires_at !== null && l.paid_at > l.expires_at', 'false', 'paymob/رابطٌ انتهت'],
+  // ── إنشاءُ روابط الدفع ──
+  [J, "if (!may(a.c.user, 'paymentLink.create')) throw new Abort(403)", '', 'link/بلا صلاحيّة'],
+  [J, 'if (invoice.status !== ISSUED) throw', 'if (false) throw', 'link/ما لا يصحّ'],
+  [J, 'if (left <= 0) throw', 'if (false) throw', 'link/ما لا يصحّ'],
+  [J, 'if (round3(asked) > left) throw', 'if (false) throw', 'link/ما لا يصحّ'],
+  [J, 'if (amount <= 0) throw', 'if (false) throw', 'link/ما لا يصحّ'],
+  [J, '!g.active ||', '', 'link/والبوّابةُ متوقّفةٌ'],
+  [J, "|| !['test', 'live'].includes(g.mode)", '', 'link/والبوّابةُ متوقّفةٌ'],
+  [J, '.some(blank)) return null', '.some(() => false)) return null', 'link/والبوّابةُ ناقصة'],
+  [J, '.filter((id) => live || !apple || id !== apple)', '', 'link/رقمٌ أجنبيّ'],
+  [J, 'plus({ days: DAYS })', 'plus({ days: DAYS + 1 })', 'link/لعميلٍ'],
+  [J, 'if (same) return { link: same, reused: true }', '', 'link/لباقي'],
+  [J, 'if (open.length) throw', 'if (false) throw', 'link/لباقي'],
+  [J, 'if (doubt && !anyway) throw', 'if (false) throw', 'link/محاولةٌ'],
+  [J, 'if (doubt) {', 'if (false) {', 'link/محاولةٌ'],
+  [J, "await x.q(\"update customer_payment_links set status = 'expired'", "await x.q(\"select $1::bigint, $2::text\", [bid, stamp()]) || void (\"update customer_payment_links set status = 'expired'", 'link/والقائمُ'],
+  [J, 'if (!got.count) throw new Refused(busy)', '', 'link/طلبان'],
+  [J, 'meta: e.uncertain ? phpJson({ uncertain: true }) : null', 'meta: null', 'link/جوابُ Paymob down'],
+  [J, "'select 1 from customer_invoices where business_id = $1 and id = $2'", "'select 1 from customer_invoices where $1::bigint > 0 and id = $2'", 'link/ما لا يصحّ'],
+  [M, "status === 401 || status === 403 || kind.auth", 'status === 401', 'link/جوابُ Paymob denied'],
+  [M, 'creates && status >= 500', 'creates', 'link/جوابُ Paymob denied'],
+  [M, "if (id === '' || !URL.canParse(url))", 'if (false)', 'link/جوابُ Paymob nourl'],
+  [M, 'if (!readable) throw', 'if (false) throw', 'link/جوابُ Paymob text'],
 ]

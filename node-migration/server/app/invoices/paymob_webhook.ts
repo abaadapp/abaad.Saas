@@ -16,7 +16,7 @@ import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
 import { appKey, db, laravelBase } from '../t4/env.js'
 import { assertNoBoutique } from './boutique.js'
-import { ISSUED, outstanding, SUMS } from './figures.js'
+import { outstanding, SUMS } from './figures.js'
 import { Books, num, Refused, round3, roundTo, type Api, type Row } from './kit.js'
 import { ClosedPeriod, post } from './ledger.js'
 import { incomeRow, MODEL, receiptNumber, SOURCE } from './payments.js'
@@ -44,7 +44,7 @@ function verified(o: Obj, given: unknown, secret: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b)
 }
 /** عمودٌ ‎encrypted‎: ‎Crypt::decryptString‎ */
-function decrypt(raw: string | null): string {
+export function decrypt(raw: string | null): string {
   if (!raw) return ''
   const p = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'))
   if (createHmac('sha256', appKey).update(p.iv + p.value).digest('hex') !== p.mac) throw new Error('The MAC is invalid.')
@@ -108,7 +108,7 @@ async function collect(a: Api, l: Row, amount: number, transaction: string): Pro
   if (l.customer_invoice_id !== null) {
     await x.q('select id from customer_invoices where business_id = $1 and id = $2 for update', [bid, l.customer_invoice_id])
     const i = await x.one(`select i.*, ${SUMS} from customer_invoices i where i.business_id = $1 and i.id = $2`, [bid, l.customer_invoice_id])
-    if (i && i.status === ISSUED) {
+    if (i) {
       if (i.customer_id !== customer.id) throw new Refused(x.__('الفاتورة :n ليست على هذا العميل.', { n: i.number }))
       const share = round3(Math.min(amount, outstanding(i)))
       if (share > 0) await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: i.id, amount: share })

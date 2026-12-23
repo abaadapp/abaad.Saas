@@ -9,6 +9,7 @@ import { creditNote, linkOrder } from './credit_note.js'
 import { defaultCustomer, storeCustomer } from './customers.js'
 import * as deliveries from './deliveries.js'
 import { issueInvoice } from './issue.js'
+import { customerLink, invoiceLink } from './links.js'
 import * as list from './list.js'
 import * as payments from './payments.js'
 import { webhook } from './paymob_webhook.js'
@@ -61,4 +62,6 @@ export default class InvoicesController {
   correctionsWithdraw = behind(corrections.withdraw)
 
   paymobWebhook = webhook
+  invoicesPaymentLink = behind(invoiceLink)
+  customersPaymentLink = behind(customerLink)
 }

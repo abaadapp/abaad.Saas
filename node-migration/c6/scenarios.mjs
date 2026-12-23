@@ -366,6 +366,23 @@ export default function scenarios(id) {
   add('paymob/يُرسل المدفوعةَ إلى التجهيز ويكسب نقاطًا', null, notice(pl.late), { before: [...prep('today'), "update customer_payment_links set status = 'pending', expires_at = now() + interval '5 days' where reference = 'pay-c6-late'", ...set('loyalty_enabled', '1'), 'update plans set capabilities = \'["loyalty"]\''] })
   add('paymob/عميلُه حُذف', null, notice(pl.part), { before: `update customers set deleted_at = '2026-12-20' where id = ${customer.hotel}` })
   add('paymob/اليومُ مقفل', null, notice(pl.part), { statusOnly: true, before: set('books_closed_through', '2099-01-31') })
+
+  // ── إنشاءُ روابط الدفع (Paymob وهميّ على 127.0.0.1) ──
+  const ask = (k, body = {}, step) => post(`${I}/${invoice[k]}/payment-link`, body, step), askOf = (who, body, step) => post(`/admin/customers/${customer[who]}/payment-link`, body, step), none = 'delete from customer_payment_links'
+  add('link/لباقي الفاتورة ثمّ يُعاد القائم', 'admin_a', [ask('today'), ask('today'), ask('today', { amount: 50 })], { before: none })
+  add('link/بمبلغٍ ووصفٍ بالإنجليزيّة', 'accountant_a', ask('part', { amount: '10.125', description: ' وصفٌ ' }), { before: [none, en, `update customers set email = 'shop@x.test', phone = '+968 9100 0001' where id = ${customer.hotel}`] })
+  add('link/لعميلٍ بلا فاتورة', 'admin_a', [askOf('plain', { amount: 5 }), askOf('plain', { amount: 5, description: 'x'.repeat(251) }), askOf('plain', {}), askOf('other', { amount: 5 }), askOf('gone', { amount: 5 })], { before: none })
+  add('link/بلا هاتفٍ ولا بريد', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = null, email = 'x' where id = ${customer.plain}`] })
+  add('link/رقمٌ أجنبيّ وتجربةٌ بلا Apple Pay', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = '0097150123456' where id = ${customer.plain}`, "update payment_gateways set mode = 'test', omannet_integration_id = '2', apple_pay_integration_id = '3'"] })
+  add('link/بكلّ الوسائل', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, "update payment_gateways set omannet_integration_id = '2', apple_pay_integration_id = '3'"] })
+  add('link/ما لا يصحّ', 'admin_a', [ask('draft'), ask('dead'), ask('paid'), ask('today', { amount: 211 }), ask('today', { amount: 0 }), ask('today', { amount: 0.0001 }), ask('other'), post(`${I}/999999/payment-link`, {})], { before: none })
+  add('link/بلا صلاحيّة', 'c6_view', [ask('today'), askOf('plain', { amount: 5 })])
+  add('link/والبوّابةُ ناقصة', 'admin_a', ask('today'), { before: [none, "update payment_gateways set api_key = null"] })
+  add('link/والبوّابةُ متوقّفةٌ أو بلا بيئة', 'admin_a', [ask('today'), { sql: 'update payment_gateways set active = true, mode = null' }, ask('today')], { before: [none, 'update payment_gateways set active = false'] })
+  for (const mode of ['bare', 'nourl', 'noid', 'text', 'down', 'missing', 'detail', 'fields', 'silent', 'denied', 'badkey', 'notoken', 'cut']) add(`link/جوابُ Paymob ${mode}`, 'admin_a', [ask('today')], { stub: mode, before: none })
+  add('link/محاولةٌ لم تُعرف ثمّ طلبٌ جديد', 'admin_a', [ask('today'), ask('today', { replace_uncertain: '0' }), ask('today', { replace_uncertain: true })], { before: [none, link('today', 'failed', `null, '{"uncertain":true}'`)] })
+  add('link/والقائمُ انتهت مدّته', 'admin_a', ask('today'), { before: [none, link('today', 'pending', "'2026-01-01', '{}'")] })
+  add('link/طلبان معًا يُنشئان رابطًا واحدًا', 'admin_a', { parallel: [ask('today'), ask('today', {}, { as: 'accountant_a' })] }, { race: true, before: none, probe: "select count(*) from customer_payment_links where status = 'pending'" })
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */

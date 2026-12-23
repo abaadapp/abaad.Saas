@@ -228,13 +228,15 @@ export class Builder {
     const x = this.newQuery()
     x.tbl = this.tbl
     const r = f(x)
-    if (r instanceof Promise) throw new Error('C15: شرطٌ غير متزامن')
-    return x.w.length
-      ? this.add(b, () => {
-          const y = x.join(x.w)
-          return q(`${not ? 'not ' : ''}(${y.t})`, ...y.v)
-        })
-      : this
+    const done = () =>
+      x.w.length
+        ? this.add(b, () => {
+            const y = x.join(x.w)
+            return q(`${not ? 'not ' : ''}(${y.t})`, ...y.v)
+          })
+        : this
+    // شرطٌ في جسمه انتظار: المولَّد ينتظر where نفسَها قبل ما يليها، فالترتيبُ محفوظ
+    return r instanceof Promise ? (r.then(done) as any) : done()
   }
   private cond(b: 'and' | 'or', a: any[], not = false): this {
     let [c, op, v] = a
@@ -806,7 +808,7 @@ export class Builder {
     return (this.model ? this.clone().whereKey(k) : this.clone().where('id', '=', k)).first(...c)
   }
   async findOrFail(k: any): Promise<any> {
-    return (await this.find(k)) ?? notFound(this.model)
+    return (await this.find(k)) ?? notFound(this.model, k)
   }
   async value(c: any): Promise<any> {
     const r = await this.first(c)
@@ -979,10 +981,10 @@ class JoinClause extends Builder {
     return new JoinClause()
   }
 }
-const notFound = (M: any): never => {
+const notFound = (M: any, ...ids: any[]): never => {
   throw new PhpError(
     'Illuminate\\Database\\Eloquent\\ModelNotFoundException',
-    `No query results for model [${M?.fqcn}].`
+    `No query results for model [${M?.fqcn}]${ids.length ? ' ' + ids.map(s).join(', ') : '.'}`
   )
 }
 

@@ -383,6 +383,24 @@ export default function scenarios(id) {
   add('link/محاولةٌ لم تُعرف ثمّ طلبٌ جديد', 'admin_a', [ask('today'), ask('today', { replace_uncertain: '0' }), ask('today', { replace_uncertain: true })], { before: [none, link('today', 'failed', `null, '{"uncertain":true}'`)] })
   add('link/والقائمُ انتهت مدّته', 'admin_a', ask('today'), { before: [none, link('today', 'pending', "'2026-01-01', '{}'")] })
   add('link/طلبان معًا يُنشئان رابطًا واحدًا', 'admin_a', { parallel: [ask('today'), ask('today', {}, { as: 'accountant_a' })] }, { race: true, before: none, probe: "select count(*) from customer_payment_links where status = 'pending'" })
+
+  // ── ربطُ Paymob ──
+  const G = '/admin/integrations/paymob', keys = { public_key: ' pk ', card_integration_id: '١٢٣', secret_key: 'sk', hmac_secret: 'hm', api_key: 'ak', mode: 'test', active: true }, bare = 'delete from payment_gateways'
+  add('gateway/الشاشة', 'admin_a', get(G))
+  add('gateway/بالإنجليزيّة ولمتجرٍ له قالب', 'admin_a', get(G), { before: [en, "update businesses set storefront_theme = 'ribbon' where id = 1", "update payment_gateways set mode = 'zz', apple_pay_integration_id = '3', omannet_integration_id = '2'"] })
+  add('gateway/بلا صفٍّ ومتوقّفةٌ وفارغة', 'admin_a', [get(G), { sql: "insert into payment_gateways (business_id, provider, public_key, card_integration_id, active) values (1, 'paymob', '', '', false)" }, get(G), { sql: "update payment_gateways set mode = 'live', public_key = 'x'" }, get(G)], { before: bare })
+  add('gateway/أوّلُ حفظ', 'admin_a', [post(G, keys), get(G)], { before: bare })
+  add('gateway/يبقى السرُّ المتروك فارغًا', 'admin_a', [post(G, { public_key: 'pk_fake', card_integration_id: '1', active: true }), post(G, { public_key: 'pk2', card_integration_id: '1', omannet_integration_id: '2', apple_pay_integration_id: '3', secret_key: 'sk_fake', api_key: 'جديد', active: true })])
+  add('gateway/ناقصةٌ لا تُشغَّل', 'admin_a', post(G, { ...keys, secret_key: '' }), { before: bare })
+  add('gateway/ناقصةٌ كانت تعمل', 'admin_a', post(G, { active: 1, public_key: '' }))
+  add('gateway/إطفاء', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1' }))
+  add('gateway/خاطئ', 'admin_a', [post(G, { ...keys, card_integration_id: 'x', omannet_integration_id: '0', mode: 'zz' }), post(G, { ...keys, card_integration_id: '5', omannet_integration_id: '5', apple_pay_integration_id: '5', api_key: 'x'.repeat(2001), active: 'x' })])
+  add('gateway/خاطئ بالإنجليزيّة', 'admin_a', post(G, { ...keys, card_integration_id: 'x', omannet_integration_id: '0', apple_pay_integration_id: 'x' }), { before: en })
+  add('gateway/ناقصةٌ كانت بلا بطاقة', 'admin_a', post(G, { public_key: 'pk_fake', active: 1 }))
+  add('gateway/كاملةٌ ومتوقّفة', 'admin_a', get(G), { before: 'update payment_gateways set active = false' })
+  add('gateway/قالبٌ لا نعرفه', 'admin_a', get(G), { before: "update businesses set storefront_theme = 'zz' where id = 1" })
+  add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
+  add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */

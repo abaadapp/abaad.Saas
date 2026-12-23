@@ -1,0 +1,25 @@
+// C15 — صلابةُ المحرّك: مهلة، سقوطٌ أثناء الرسم، طابورٌ ممتلئ، إعادةُ إقلاع، تنظيفُ القرص، ولا شبكةَ ولا قرصَ ولا جافاسكربت من الورقة.   node c15/engine.mjs
+import './ts.mjs'
+import { createServer } from 'node:http'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+const { PdfEngine, EngineBusy, EngineTimeout } = await import('../server/app/pdf/engine/engine.ts'), eng = await import('../server/app/pdf/engine/engine.ts')
+const args = process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : [], mk = (o = {}) => new PdfEngine({ args, ...o })
+const A4 = { width: 210, height: 297, top: 14, side: 13, bottom: 20, footer: 6 }, job = (body, x = {}) => ({ kind: 'sheet', html: `<!doctype html><html dir="rtl"><head><style>body{font-size:10pt}</style></head><body>${body}</body></html>`, preset: A4, landscape: false, header: null, context: null, locale: 'ar', ...x })
+let bad = 0; const ok = (n, c, x = '') => { if (!c) bad++; console.log(`${c ? '✓' : '✗'} ${n}${x ? ' — ' + x : ''}`) }, isPdf = (b) => b.subarray(0, 5).toString() === '%PDF-', err = (p) => p.then(() => null, (e) => e)
+const dirs = () => readdirSync(tmpdir()).filter((d) => d.startsWith('abaad-pdf-')).length, was = dirs()
+{ // لا شبكة: خادمٌ محلّيّ يعدّ ما يصله، وملفٌّ على القرص بنصٍّ معلوم
+  let hits = 0; const srv = createServer((q, r) => { hits++; r.end('x') }); await new Promise((r) => srv.listen(0, '127.0.0.1', r)); const u = `http://127.0.0.1:${srv.address().port}`, f = mkdtempSync(tmpdir() + '/c15-secret-') + '/s.html'; writeFileSync(f, 'SECRETONDISK')
+  const e = mk(); eng.probe.expr = 'document.body.innerText+"|"+[...document.querySelectorAll("iframe,object,embed")].map(x=>{try{return x.contentDocument?.body?.innerText}catch(e){return "منع"}}).join(",")+"|"+[...document.images].map(i=>i.naturalWidth).join(",")'; let seen = ''; eng.probe.text = (t) => (seen = t)
+  const pdf = await e.render(job(`<p>نصّ</p><img src="${u}/a.png"><img src="file://${f}"><link rel="stylesheet" href="${u}/b.css"><style>@import url(${u}/c.css);@font-face{font-family:x;src:url(${u}/d.ttf)}p{font-family:x;background:url(${u}/e.png)}</style><iframe src="${u}/f"></iframe><iframe src="file://${f}"></iframe><object data="${u}/g"></object><script>document.body.innerHTML='HACKED';fetch('${u}/h')</script><img src=x onerror="document.body.innerHTML='HACKED2'"><meta http-equiv="refresh" content="0;url=${u}/i">`))
+  eng.probe.text = null; eng.probe.expr = undefined
+  ok('الورقةُ لا تبلغ شبكة', hits === 0 && isPdf(pdf), `${hits} طلب`); ok('ولا تقرأ القرص', !seen.includes('SECRETONDISK')); ok('ولا تعمل فيها جافاسكربت', seen.includes('نصّ') && !seen.includes('HACKED'), JSON.stringify(seen).slice(0, 200)); srv.close(); await e.stop()
+}
+{ const e = mk({ timeoutMs: 700 }); await e.render(job('أ')); const pid = e.pid, t = performance.now(), x = await err(e.render(job('<table>' + '<tr><td>سطرٌ طويل</td><td>1.000</td></tr>'.repeat(60000) + '</table>'))), ms = Math.round(performance.now() - t); ok('المهلةُ تقطع', x instanceof EngineTimeout && ms < 2500, `${ms}ms ${x?.constructor?.name}`); let alive = true; try { process.kill(pid, 0) } catch { alive = false } ok('والعمليّةُ العالقة تُقتل', !alive); const y = await e.render(job('ب')); ok('والورقةُ التالية تخرج بعمليّةٍ جديدة', isPdf(y) && e.pid !== pid); await e.stop() }
+{ const e = mk({ parallel: 2 }); await e.render(job('أ')); const pid = e.pid, many = Array.from({ length: 6 }, (_, i) => e.render(job('ورقة ' + i + '<p>س</p>'.repeat(3000)))); setTimeout(() => process.kill(pid, 'SIGKILL'), 60); const r = await Promise.allSettled(many); ok('سقوطُ المتصفّح أثناء ستّ أوراق: كلُّها تخرج', r.every((x) => x.status === 'fulfilled' && isPdf(x.value)), `إعادة ${e.stats.restarts} · إقلاع ${e.stats.launches}`); await e.stop() }
+{ const e = mk({ parallel: 1, queue: 2 }), r = await Promise.allSettled(Array.from({ length: 6 }, (_, i) => e.render(job('x' + i)))), n = r.filter((x) => x.status === 'fulfilled').length, b = r.filter((x) => x.reason instanceof EngineBusy).length; ok('الطابورُ محدود: ما زاد يُردّ فورًا', n === 3 && b === 3, `${n} خرجت، ${b} رُدّت`); ok('ثمّ يعود كما كان', isPdf(await e.render(job('ثانيةً')))); await e.stop() }
+{ const e = mk({ recycle: 3 }); const p = new Set(); for (let i = 0; i < 7; i++) { await e.render(job('r' + i)); p.add(e.pid) } ok('تُبدَّل العمليّةُ بعد عددٍ من الأوراق', e.stats.launches >= 2 && e.stats.failed === 0, `${e.stats.launches} إقلاع في 7 أوراق`); await e.stop() }
+{ const e = mk({ idleMs: 200 }); await e.render(job('i')); const pid = e.pid; await new Promise((r) => setTimeout(r, 900)); let alive = true; try { process.kill(pid, 0) } catch { alive = false } ok('الخاملةُ تُغلق إن طُلب', !alive); ok('وتعود عند الحاجة', isPdf(await e.render(job('ii')))); await e.stop() }
+{ const e = mk({ bin: '/nonexistent/chrome' }), x = await err(e.render(job('n'))); ok('متصفّحٌ مفقود: خطأٌ لا تعليق', x instanceof Error, x?.constructor?.name); await e.stop() }
+ok('لا مجلّداتِ مؤقّتةٌ باقية', dirs() === was, `${was} ← ${dirs()}`)
+console.log(`C15-ENGINE ${bad ? 'FAIL ' + bad : 'PASS'}`); process.exit(bad ? 1 : 0)

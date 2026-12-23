@@ -22,7 +22,7 @@ const minute = (v: string | null) => (v === null ? null : v.slice(0, 16))
 const json = (v: string | null): any => (v === null ? null : JSON.parse(v))
 
 /** GiftCardProduct::cardLine — بندُ بطاقة الإهداء، أو نصُّها كما كان يُكتب ملاحظةً */
-function cardLine(item: Row, product: Row | undefined, order: Row): boolean {
+export function cardLine(item: Row, product: Row | undefined, order: Row): boolean {
   if (product?.is_gift_card) return true
   const note = phpTrim(String(item.note ?? ''))
   return note !== '' && legacyCard(note, product, order)
@@ -35,7 +35,7 @@ function legacyCard(note: string, product: Row | undefined, order: Row): boolean
 }
 
 /** BoutiqueReturns::asksOnDecrease — قطعةُ بوتيكٍ خرجت من المحلّ: أين هي؟ */
-async function asksOnDecrease(x: Work, order: Row, item: Row): Promise<boolean> {
+export async function asksOnDecrease(x: Work, order: Row, item: Row): Promise<boolean> {
   if (item.boutique_id === null || item.boutique_settlement_id !== null) return false
   if (!(C.STATUS.LEFT_SHOP as string[]).includes(order.status) && order.left_shop_at === null) return false
   if (!item.product_id || Custom.isCustom(item)) return false

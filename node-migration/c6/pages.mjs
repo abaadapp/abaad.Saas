@@ -9,7 +9,7 @@ const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'inve
 const xsrf = (jar) => decodeURIComponent(jar?.c['XSRF-TOKEN'] ?? '')
 const PAGES = () => {
   const all = (o) => [...Object.values(o), 999999]
-  return ['/admin/projects', '/admin/projects?status=معلّق&q=مشروع', '/admin/quotations', '/admin/quotations?page=2&state=مُرسل', '/admin/quotations?q=تكرار&per_page=50', '/admin/quotations/create', '/admin/delivery-notes', '/admin/delivery-notes?q=x', '/admin/customer-invoices/corrections', '/admin/customer-invoices', '/admin/customer-invoices?state=متأخرة&q=9100', '/admin/customer-invoices?range=month&per_page=50',
+  return ['/admin/projects', '/admin/projects?status=معلّق&q=مشروع', '/admin/quotations', '/admin/quotations?page=2&state=مُرسل', '/admin/quotations?q=تكرار&per_page=50', '/admin/quotations/create', '/admin/delivery-notes', '/admin/delivery-notes?q=x', '/admin/customer-invoices/corrections', '/admin/integrations/paymob', '/admin/customer-invoices', '/admin/customer-invoices?state=متأخرة&q=9100', '/admin/customer-invoices?range=month&per_page=50',
     ...all(id.project).map((x) => `/admin/projects/${x}`), ...all(id.quote).flatMap((x) => [`/admin/quotations/${x}`, `/admin/quotations/${x}/edit`])]
 }
 /** كتاباتٌ لا تكتب (معرّفٌ غائب أو جسمٌ فارغ): قرارُ الباب وحده */

@@ -49,6 +49,9 @@ export class CheckPlanFeature {
       )
     )
   }
+  static get OPEN_EXPORTS(): any {
+    return R.once(this, 'OPEN_EXPORTS', () => R.l('vat'))
+  }
 
   static featureFor($route: any): any {
     let $pattern: any, $key: any
@@ -64,6 +67,16 @@ export class CheckPlanFeature {
       }
     }
     return null
+  }
+
+  static isOpenExport($route: any, $report: any): any {
+    $route = R.s($route)
+    if ($report != null) $report = R.s($report)
+    return (
+      F.str_starts_with($route, 'admin.reports.export.') &&
+      $report != null &&
+      F.in_array($report, CheckPlanFeature.OPEN_EXPORTS, true)
+    )
   }
 }
 R.register(CheckPlanFeature)

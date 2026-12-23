@@ -51,9 +51,12 @@ $actions = [
 ];
 $expand = fn (string $r) => str_ends_with($r, '::*') ? array_map(fn ($m) => substr($r, 0, -1).$m->getName(), array_filter((new ReflectionClass(substr($r, 0, -3)))->getMethods(ReflectionMethod::IS_PUBLIC), fn ($m) => $m->getDeclaringClass()->getName() === substr($r, 0, -3))) : [$r];
 $views = fn (string $dir) => array_map(fn ($f) => str_replace('/', '.', $dir).'.'.basename($f, '.blade.php'), glob(resource_path("views/$dir/*.blade.php")));
+// قوالبُ لا يرسمها مسارٌ ولا خدمة في Laravel (اختباراتُه وحدها تسمّيها) — لا تُولَّد. انظر docs/PDF-CUTOVER.md
+$dead = ['pdf.invoice', 'pdf.receipt', 'pdf.tax-invoice', 'pdf.customer-invoice', 'pdf.document'];
 
 return [
-    'methods' => array_merge(['App\Http\Controllers\PdfController::customerInvoiceHtml', 'App\Http\Controllers\PdfController::saleHtml', 'App\Support\DocumentRenderer::generic', 'App\Support\DocumentRenderer::customerInvoiceStrip', 'App\Support\DocumentRenderer::prepSheetStrip', 'App\Support\DocumentRenderer::deliveryStrip', 'App\Support\DocumentRenderer::preview', 'App\Support\DocumentPaper::forDebitNote', 'App\Support\DocumentPaper::forQuotation', 'App\Support\RibbonPortal\Paper::html', 'App\Support\RibbonPortal\Paper::pdf', 'App\Support\Document\Pdf\MpdfDriver::filename', 'App\Support\Document\Pdf\MpdfDriver::original'], ...array_map($expand, $actions)),
+    'methods' => array_merge(['App\Http\Controllers\PdfController::customerInvoiceHtml', 'App\Http\Controllers\PdfController::saleHtml', 'App\Support\DocumentRenderer::generic', 'App\Support\DocumentRenderer::customerInvoiceStrip', 'App\Support\DocumentRenderer::prepSheetStrip', 'App\Support\DocumentRenderer::deliveryStrip', 'App\Support\DocumentRenderer::preview', 'App\Support\DocumentPaper::forDebitNote', 'App\Support\DocumentPaper::forQuotation', 'App\Support\RibbonPortal\Paper::html', 'App\Support\RibbonPortal\Paper::pdf', 'App\Support\Document\Pdf\MpdfDriver::filename', 'App\Support\Document\Pdf\MpdfDriver::original', 'App\Http\Middleware\CheckPlanFeature::featureFor', 'App\Http\Middleware\CheckPlanFeature::isOpenExport', 'App\Support\TenantExportGuard::policyFor', 'App\Support\LiveStamp::writtenTable'], ...array_map($expand, $actions)),
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['User', 'Order', 'CustomerInvoice', 'PurchaseOrder', 'GoodsReceiptNote', 'SupplierInvoice', 'CustomerCreditNote', 'CustomerDebitNote', 'CustomerPayment', 'Quotation', 'DeliveryNote']),
-    'views' => array_merge($views('documents/v1'), $views('pdf')),
+    'views' => array_values(array_diff(array_merge($views('documents/v1'), $views('pdf')), $dead)),
+    'consts' => [['App\Support\LiveStamp', 'QUIET'], ['App\Support\LiveStamp', 'GLOBAL_LOUD']],
 ];

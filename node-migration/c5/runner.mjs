@@ -2,14 +2,16 @@
 import { canon, gaps } from '../auto/lib.mjs'
 import { actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
-const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v }
+const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
+  // نصُّ JSON كما كُتب (الترميزُ يُقارَن)، ولحظاتُه وحدها بُعدًا عن الآن
+  snapshot: (v, now) => v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => moment(t, now)) }
 const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
 /** لحظةٌ من هذا التشغيل: تُكتب بُعدًا عن الآن بالدقائق (الثواني بين تشغيل النظامين تختلف) */
 const moment = (v, now) => { const d = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')) - now, m = Math.round(d / 60000); return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
 const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 /** حمولةُ مهمّةٍ في الطابور: معرّفُها ولحظتُها وحدهما يختلفان */
 const job = (v, now) => { try { const p = JSON.parse(v); return p.uuid ? { ...p, uuid: '«uuid»', createdAt: Math.abs(p.createdAt * 1000 - now) < 60000 ? '«now»' : p.createdAt } : v } catch { return v } }
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, SECRET[k] && typeof v === 'string' ? SECRET[k](v) : k === 'payload' ? job(v, now) : /^(available|created)_at$/.test(k) && Number.isInteger(v) ? Math.abs(v * 1000 - now) < 60000 ? '«now»' : v : deep(v, now)]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, SECRET[k] && typeof v === 'string' ? SECRET[k](v, now) : k === 'payload' ? job(v, now) : /^(available|created)_at$/.test(k) && Number.isInteger(v) ? Math.abs(v * 1000 - now) < 60000 ? '«now»' : v : deep(v, now)]))
 let base = null
 /** بترتيب المعرّف: ترتيبُ الفرق من الأداة يتبع نصَّ الصفّ وفيه وقتُه */
 const byId = (k) => (a, b) => (Number(k(a).id ?? 0) - Number(k(b).id ?? 0)) || (JSON.stringify(k(a)) < JSON.stringify(k(b)) ? -1 : 1)
@@ -35,7 +37,12 @@ async function rewind() {
   const moved = now.filter((r) => sequences.get(r.s) !== r.v)
   if (moved.length) await q(moved.map((r) => { const v = sequences.get(r.s) ?? null; return `select setval('public."${r.s}"', ${v ?? 1}, ${v !== null})` }).join(' union all '))
 }
-async function side(url, def) {
+/** المتزامنة: ما يُسأل عنه (lazy) يُحسب قبل انطلاقها كلِّها معًا */
+async function together(url, list, as, replies) {
+  const ready = await Promise.all(list.map(async (x) => (x.lazy ? { ...(await x.lazy(replies)), as: x.as } : x)))
+  return Promise.all(ready.map((x) => hit(url, x, as)))
+}
+export async function side(url, def) {
   await state.restoreBaseline(); await rewind()
   await q("delete from cache where key like '%cache-pos-%'")
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
@@ -45,7 +52,7 @@ async function side(url, def) {
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) {
     const s = typeof step === 'function' ? await step(replies) : step
-    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else replies.push(s.parallel ? await Promise.all(s.parallel.map((x) => hit(url, x, def.as))) : await hit(url, s, def.as))
+    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else replies.push(s.parallel ? await together(url, s.parallel, def.as, replies) : await hit(url, s, def.as))
   }
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
@@ -56,14 +63,22 @@ const VOLATILE = /^(id|.*_id)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** سباقٌ فائزُه واحد: أيُّهما سبق صدفة، فيُكتب «الفائز» مكان معرّفه — إن كان هو نفسُه في الطلب وكلِّ صفٍّ كُتب معه، وإلّا بقي الرقمُ فظهر الفرق */
 const winner = (rows) => {
-  const o = rows.orders?.inserted ?? [], who = new Set(Object.values(rows).flatMap((d) => d.inserted).map((r) => r.created_by).filter((v) => v != null))
-  if (o.length !== 1 || who.size !== 1 || ![...who].every((v) => v === o[0].user_id)) return rows
+  const o = rows.orders?.inserted.length ? rows.orders.inserted : (rows.order_edits?.inserted ?? []), who = new Set(Object.values(rows).flatMap((d) => d.inserted).map((r) => r.created_by).filter((v) => v != null))
+  if (!o.length || who.size !== 1 || !o.every((r) => who.has(r.user_id))) return rows
   return Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, { ...d, inserted: d.inserted.map((r) => (r.created_by != null ? { ...r, created_by: '«الفائز»' } : r)) }]))
 }
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
-const soften = (r) => ({ ...r, json: r.json ? deep(r.json, Date.now()) : r.json })
+const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.exec(t); return JSON.stringify({ pdf: true, pages: (t.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, mm: b && Math.round(((b[2] - b[1]) * 25.4) / 72) }) }
+const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
 export async function run(def) {
-  const l = await side(L, def), n = await side(N, def), diffs = []
+  const l = await side(L, def), n = await side(N, def)
+  let r = judge(def, l, n)
+  // سباقٌ له في Laravel أكثرُ من مآلٍ صحيح (‎outcomes‎، والسببُ عند السيناريو): مآلُ Node يجب أن يكون واحدًا ممّا يصل إليه Laravel نفسُه
+  for (let i = 0; i < (def.outcomes ?? 0) && !r.ok; i++) r = judge(def, await side(L, def), n)
+  return r
+}
+export function judge(def, l, n) {
+  const diffs = []
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   // جلسةٌ يهدمها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) { const ok = node.every((x) => x === def.node) && !Object.keys(n.rows).length; return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node }], statuses, node, wrote: '' } }
@@ -72,17 +87,20 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort(), b.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort())
     for (const d of compare(soften(a), soften(b), gp)) if (!(d.path.startsWith('header.content') && a.status >= 300 && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
-    eq(`كعكاتُ الجهاز ${i}`, devices(a), devices(b))
+    if (a.headers['content-type'] === 'application/pdf') eq(`ورقة ${i}`, soften(a).text, soften(b).text)
+    eq(`كعكاتُ الجهاز ${i}`, devices(a, def.cookies), devices(b, def.cookies))
   })
-  eq('الجلسة', l.sessions, n.sessions)
+  // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة
+  const heard = (s) => (def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
+  eq('الجلسة', heard(l.sessions), heard(n.sessions))
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
-  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, laravel: l, nodeReplies: n.replies }
 }
-const devices = (r) => (r.cookies ?? []).filter((c) => /^pos_/.test(c)).map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').toLowerCase().split(/; ?/).sort().join('; '))
+const devices = (r, which = /^pos_/) => (r.cookies ?? []).filter((c) => which.test(c)).sort().map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').toLowerCase().split(/; ?/).sort().join('; '))
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
   const l = JSON.stringify(a) ?? '', n = JSON.stringify(b) ?? ''

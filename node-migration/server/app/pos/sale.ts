@@ -26,12 +26,13 @@ import type { Ctx, Reply } from './http.js'
 import { C } from './constants.js'
 import * as Cashier from './support/cashier.js'
 import * as Coupons from './support/coupons.js'
+import * as Dues from './support/dues.js'
 import * as Flags from './support/flags.js'
 import { customOccasions } from './support/flower.js'
 import { json } from './support/json.js'
 import * as L from './support/lines.js'
 import * as Loyalty from './support/loyalty.js'
-import { assertAllowed, collect, invoiceFor } from './support/on_account.js'
+import { afterCollected, assertAllowed, collect, invoiceFor } from './support/on_account.js'
 import * as Shop from './support/shop.js'
 import * as Ticket from './support/ticket.js'
 import { working, type Row, type Work } from './support/work.js'
@@ -199,7 +200,8 @@ async function noWhatsApp(c: Ctx, status: string) {
 
 type Done = { order: Row; loyalty: { earned: number; redeemed: number; balance: number | null } }
 async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: Cashier.Attribution): Promise<Done> {
-  return x.tx(async () => {
+  let collected: number | null = null
+  const done = await x.tx(async () => {
     const branch = await branchOf(x, c)
     const resumed = L.truthy(d.resume_id) ? String(intOf(d.resume_id)) : null
     if (resumed && !(await x.one('select id from orders where business_id = $1 and is_held = true and id = $2 for update', [c.bid, resumed])))
@@ -233,6 +235,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     const loyalty = Shop.loyaltyRules(s, c.shop)
     const redeem = await resolveRedemption(x, c, loyalty, customer, base, couponDiscount, d)
     const discount = r3(Math.min(couponDiscount + redeem.discount, base))
+    await Dues.assertCovered(c, lines, base, discount)
     const delivery = r3(fl(d.delivery_fee))
     const vat = await Shop.vatOf(c.bid, s)
     const tax = L.taxFor(lines, vat, base, discount)
@@ -268,7 +271,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
         `insert into coupon_redemptions (business_id, coupon_id, order_id, store_payment_intent_id, customer_id, customer_key, reserved_until, redeemed_at, created_at, updated_at) values ($1, $2, $3, null, $4, $5, null, ${NOW}, ${NOW}, ${NOW}) on conflict do nothing`,
         [coupon.business_id, coupon.id, order.id, customer?.id ?? null, couponKey ?? 'customer:' + customer!.id]
       )
-    await L.writeItems(x, c, order.id, lines)
+    await L.writeItems(x, c, order.id, lines, order)
     const used = L.usage(lines)
     await takeOff(x, c, branch.id, used.sale, C.STOCK_TYPES.SALE, cashier, null)
     await takeOff(x, c, branch.id, whole(used.recipe), C.STOCK_TYPES.RECIPE, cashier, order.number)
@@ -289,10 +292,12 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     }
     if (isCredit) {
       const invoice = customer!.monthly_billing ? null : await invoiceFor(x, c, order, customer!, d.due_at ?? null, cashierId, snapshot)
-      if (paidNow > 0) await collect(x, c, customer!, paidNow, method, invoice, cashierId)
+      if (paidNow > 0) collected = await collect(x, c, customer!, paidNow, method, invoice, cashierId)
     }
     return { order, loyalty: points }
   })
+  if (collected !== null) await afterCollected(x, c, collected)
+  return done
 }
 /** CustomerFlags::assertSellable */
 async function assertSellable(x: Work, c: Ctx, customer: Row | null, reason: string | null): Promise<void> {

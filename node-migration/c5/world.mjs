@@ -24,14 +24,17 @@ function chunkAt(text, at) {
   for (; depth; i++) { const ch = text.charCodeAt(i); if (inside) { if (ch === 92) i++; else if (ch === 34) inside = false } else if (ch === 34) inside = true; else if (ch === 123) depth++; else if (ch === 125) depth-- }
   return text.slice(at, i)
 }
+// لكلّ نظامٍ وصيغةٍ نصُّها: القاموسُ في HTML يُهرَّب غيرَ تهريبه في JSON
 function lighten(base, text) {
   const at = text.indexOf(MARK)
   if (at < 0) return text
+  if (text[0] === '<') base += ' html'
   dict[base] ??= chunkAt(text, at)
   return text.startsWith(dict[base], at) ? text.slice(0, at) + '"translations":"«dict»"' + text.slice(at + dict[base].length) : text
 }
-export const dictDiffs = () => (dict[L] && dict[N] ? deepDiff(JSON.parse(`{${dict[L]}}`), JSON.parse(`{${dict[N]}}`)) : [])
+export const dictDiffs = () => ['', ' html'].flatMap((k) => (dict[L + k] && dict[N + k] ? deepDiff(JSON.parse(`{${dict[L + k]}}`), JSON.parse(`{${dict[N + k]}}`)) : []))
 let version = null
+export const limit = { node: 60000 }
 /** كـfetchPage في auto/lib بالشكل نفسه، بقاموسٍ مخفَّف */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...(jar ? { Cookie: jar.ck() } : {}), ...headers }
@@ -39,7 +42,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
     if (base === L) version ??= JSON.parse((await (await fetch(L + '/login')).text()).match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version
     Object.assign(h, { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': base === L ? version : '1' })
   }
-  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(60000), headers: h })
+  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(base === N ? limit.node : 60000), headers: h })
   const text = lighten(base, await r.text()), ct = (r.headers.get('content-type') ?? '').split(';')[0]
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const page = xhr && ct === 'application/json' ? parse(text) : ct === 'text/html' ? parse(text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'x') : null
@@ -136,7 +139,7 @@ export async function world(actors, work) {
     lap('seed')
     await history()
     // آخرُ ظهورٍ يُكتب مرّةً في الدقيقة: يُزاح عن الحدّ كي لا يعبُره الاختبارُ بين النظامين (ولمن ظهر لتوّه: till/seen-now)
-    await q(`update pos_devices set last_seen_at = now() at time zone 'Asia/Muscat' - interval '10 minutes' where last_seen_at > now() at time zone 'Asia/Muscat' - interval '5 minutes'`)
+    await q(`update pos_devices set last_seen_at = now() at time zone 'Asia/Muscat' - interval '150 minutes' where last_seen_at > now() at time zone 'Asia/Muscat' - interval '5 minutes'`)
     lap('history')
     const byUser = new Map(); for (const a of actors) { const w = a.replace(/^support:/, '').split(/[@#]/)[0]; byUser.set(w, [...(byUser.get(w) ?? []), a]) }
     const groups = [...byUser.values()]

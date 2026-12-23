@@ -18,6 +18,7 @@ const PORTED = {
   'GET super-admin/flower-shops/create': ['complete', ''],
   'GET super-admin/flower-shops/{id}': ['complete', 'معامل id رقميّ وإلّا 404'],
   'GET super-admin/flower-shops/{id}/edit': ['complete', ''],
+  'GET super-admin/sectors/{id}': ['complete', 'تكافؤ كامل: مرشّحات وفرز وترقيم ومصفوفات واللغتان (مجموعة D)'],
   'GET super-admin/sectors': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
   'GET super-admin/crm': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
   'GET super-admin/crm/tasks': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],

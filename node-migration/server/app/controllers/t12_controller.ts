@@ -7,7 +7,7 @@ import { db, K } from '../t4/env.js'
 import { renderShell } from './t4_controller.js'
 import { platformGuard, type Kind } from '../t12/guard.js'
 import { C12, featureMapNoBusiness, paginateBag, pinNormalizedUrl, platformCurrency, queryBag } from '../t12/shared.js'
-import { scalarOf } from '../t12/query.js'
+import { leavesOf, phpValue, scalarOf } from '../t12/query.js'
 import { localeFor } from './t4_controller.js'
 import { tr } from '../t5/lang.js'
 import { resolvePage } from '../t5/php.js'
@@ -56,6 +56,87 @@ export default class T12Controller {
           plans_count: Number(s.plans_count), businesses_count: Number(s.businesses_count),
         })),
         icons: C12.sectorIcons,
+      })
+    })
+  }
+
+
+  /** SectorController::show */
+  async sectorsShow(ctx: HttpContext) {
+    return page(ctx, 'super-admin.sectors.show', 'super', 'Platform/Sectors/Show', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const bag = queryBag(ctx)!
+      const str = (k: string): string | null => { const v = scalarOf(bag, k); if (v === 'array') throw new Error('Array to string conversion'); return v }
+      const truthy = (v: string | null) => v !== null && v !== '' && v !== '0'
+      const id = Number(ctx.params.id)
+      const sec = (await db.query('select * from sectors where id = $1', [id])).rows[0]
+      if (!sec) return ctx.response.abort('Not Found', 404)
+      const counts = (await db.query(
+        `select (select count(*) from plans p where p.sector_id = $1) as plans_count,
+                (select count(*) from businesses b where b.sector_id = $1 and b.is_demo = false) as businesses_count,
+                (select count(*) from businesses b where b.sector_id = $1 and b.is_demo = false and b.status not in ('معطل','معطّل')
+                    and (b.ends_at is null or b.ends_at >= (${nowLocal})::date)) as live`, [id])).rows[0]
+      const plans = (await db.query('select * from plans where sector_id = $1 order by monthly_price, id', [id])).rows
+      // BusinessesList::query: مرشّحات بالترتيب نفسه (q ثمّ type ثمّ plan ثمّ status)
+      const where: string[] = ['b.is_demo = false', 'b.sector_id = $1']
+      const params: any[] = [id]
+      const q = str('q')
+      const term = (q ?? '').replaceAll('%', '').trim()
+      if (term) { params.push(`%${term}%`); const n = params.length; where.push(`(b.name ilike $${n} or b.owner_name ilike $${n} or b.email ilike $${n} or exists (select 1 from users u where u.business_id = b.id and u.deleted_at is null and u.role = 'admin' and u.email ilike $${n}))`) }
+      for (const [k, col] of [['type', 'b.type'], ['status', 'b.status']] as const) {
+        const sc = scalarOf(bag, k)
+        // مصفوفة: where('type', [..]) يسطّح الارتباطات — ورقةٌ واحدة تصير «= قيمة»، وغيرها عدم تطابق ارتباطات (500)
+        let raw: string | null = sc === 'array' ? null : sc
+        if (sc === 'array') { const lv = leavesOf(bag, k); raw = lv[0] ?? null; params.push(raw); where.push(`${col} = $${params.length}`); continue }
+        if (truthy(raw)) { params.push(raw); where.push(`${col} = $${params.length}`) }
+      }
+      const planQ = scalarOf(bag, 'plan')
+      if (planQ === 'array') { const lv = leavesOf(bag, 'plan'); params.push(lv[0] ?? null); where.push(`exists (select 1 from plans pl where pl.id = b.plan_id and pl.name = $${params.length})`) } else
+      if (truthy(planQ)) { params.push(planQ); where.push(`exists (select 1 from plans pl where pl.id = b.plan_id and pl.name = $${params.length})`) }
+      const paid = `exists (select 1 from invoices i where i.business_id = b.id and i.status = 'مدفوعة')`
+      const notDisabled = `b.status not in ('معطل','معطّل','${C12.awaitingPayment}')`
+      const running = `(b.ends_at is null or b.ends_at >= (${nowLocal})::date)`
+      const state = str('state') ?? ''
+      const STATE_SQL: Record<string, string> = {
+        disabled: `b.status in ('معطل','معطّل')`, awaiting: `b.status = '${C12.awaitingPayment}'`,
+        expired: `${notDisabled} and b.ends_at < (${nowLocal})::date`,
+        subscribed: `${notDisabled} and ${running} and ${paid}`, trial: `${notDisabled} and ${running} and not ${paid}`,
+      }
+      if (Object.hasOwn(STATE_SQL, state)) where.push(`(${STATE_SQL[state]})`)
+      const SORTS: Record<string, string> = { name: 'name', type: 'type', owner: 'owner_name', status: 'status', registered: 'starts_at', expires: 'ends_at', branches: 'branches_count' }
+      const sortKey = str('sort') ?? ''
+      const order = Object.hasOwn(SORTS, sortKey) ? `b.${SORTS[sortKey]} ${scalarOf(bag, 'dir') === 'asc' ? 'asc' : 'desc'}, b.id desc` : 'b.id desc, b.id desc'
+      const W = where.join(' and ')
+      const total = Number((await db.query(`select count(*) c from businesses b where ${W}`, params)).rows[0].c)
+      const perPage = 15
+      const pg = scalarOf(bag, 'page')
+      const pageNo = resolvePage(pg === 'array' || pg === null ? undefined : pg)
+      const rows = (await db.query(
+        `select b.*, pl.name as plan_name, ${paid} as has_paid, to_char(b.ends_at, 'YYYY-MM-DD') as ends_fmt,
+                (b.ends_at - (${nowLocal})::date) as days_left
+           from businesses b left join plans pl on pl.id = b.plan_id where ${W} order by ${order} limit ${perPage} offset ${(pageNo - 1) * perPage}`, params)).rows
+      const stateOf = (b: any) => ['معطل', 'معطّل'].includes(String(b.status)) ? 'disabled' : b.status === C12.awaitingPayment ? 'awaiting' : b.ends_at !== null && Number(b.days_left) < 0 ? 'expired' : b.has_paid ? 'subscribed' : 'trial'
+      const tabQ = scalarOf(bag, 'tab')
+      const filters: Record<string, any> = {}
+      for (const k of ['q', 'state', 'plan']) { const e = bag.find((x) => x[0] === k); if (e) filters[k] = phpValue(e[1]) }
+      const sysName = (C12.sectorSystems[sec.system]?.name) ?? sec.system
+      return withCurrency({
+        sector: {
+          id: Number(sec.id), code: sec.code, name: sec.name, name_en: sec.name_en, icon: C12.sectorIcons.includes(sec.icon) ? sec.icon : 'store',
+          sort: Number(sec.sort ?? 0), active: Boolean(sec.active), system: sysName, plans_count: Number(counts.plans_count), businesses_count: Number(counts.businesses_count),
+        },
+        icons: C12.sectorIcons,
+        tab: tabQ === 'plans' || tabQ === 'businesses' || tabQ === 'system' ? tabQ : 'plans',
+        plans: plans.map((p: any) => ({
+          id: Number(p.id), name: p.name, name_en: p.name_en, monthly: Number(p.monthly_price), yearly: Number(p.yearly_price), color: p.color, popular: Boolean(p.is_popular),
+          features: p.features ?? [], max_branches: p.max_branches, max_employees: p.max_employees, max_products: p.max_products, capabilities: p.capabilities ?? null, sector_id: p.sector_id === null ? null : Number(p.sector_id),
+        })),
+        capabilityOptions: C12.planOptions.map((o) => ({ key: o.key, label: tr(locale, o.label), hint: tr(locale, o.hint) })),
+        businesses: rows.map((b: any) => ({ id: Number(b.id), name: b.name, type: b.type, plan: b.plan_name ?? null, state: stateOf(b), expires: b.ends_at === null ? null : b.ends_fmt, daysLeft: b.ends_at === null ? null : Number(b.days_left) })),
+        pagination: paginateBag(total, perPage, pageNo, rows.length, ctx.request.completeUrl(false), bag),
+        filters: Object.keys(filters).length ? filters : [],
+        planNames: plans.map((p: any) => p.name),
+        system: { code: sec.system, name: sysName, name_en: C12.sectorSystems[sec.system]?.name_en ?? sec.system, running: Boolean(sec.active), live: Number(counts.live) },
       })
     })
   }

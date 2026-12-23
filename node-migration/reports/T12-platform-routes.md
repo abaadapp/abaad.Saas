@@ -5,13 +5,13 @@
 
 ## الملخّص
 
-- not-started/read: 37
+- not-started/read: 36
 - not-started/write-money: 57
 - not-started/write-nonfin: 53
 - deferred-T9: 24
 - deferred-external: 33
 - deferred-T5C: 7
-- complete: 9
+- complete: 10
 الحالة: `complete` (تكافؤ كامل بلا 501 قابل للوصول) · `ported-501` (منقول مع 501 موثّق) · `deferred-*` (مؤجَّل لمرحلة/سبب) · `not-started`. القرار الحاكم: 501 قابل للوصول ⇒ ليس مكتملًا.
 
 | # | الطريقة | المسار | الاسم | الإجراء | الوسيط | التصنيف | الحالة | ملاحظة |
@@ -165,7 +165,7 @@
 | 147 | GET | `super-admin/search` | super-admin.search | SearchController@super | role:super_admin tenant | read | not-started |  |
 | 148 | GET | `super-admin/sectors` | super-admin.sectors.index | SuperAdmin\SectorController@index | role:super_admin tenant | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
 | 149 | POST | `super-admin/sectors` | super-admin.sectors.store | SuperAdmin\SectorController@store | role:super_admin tenant | write-nonfin | not-started |  |
-| 150 | GET | `super-admin/sectors/{id}` | super-admin.sectors.show | SuperAdmin\SectorController@show | role:super_admin tenant | read | not-started |  |
+| 150 | GET | `super-admin/sectors/{id}` | super-admin.sectors.show | SuperAdmin\SectorController@show | role:super_admin tenant | read | complete | تكافؤ كامل: مرشّحات وفرز وترقيم ومصفوفات واللغتان (مجموعة D) |
 | 151 | PUT | `super-admin/sectors/{id}` | super-admin.sectors.update | SuperAdmin\SectorController@update | role:super_admin tenant | write-nonfin | not-started |  |
 | 152 | GET | `super-admin/service-terms/book` | super-admin.service-terms.book | SuperAdmin\DocumentTemplateController@termsBook | role:super_admin tenant | deferred-T9 | deferred-T9 |  |
 | 153 | PUT | `super-admin/service-terms/{id}` | super-admin.service-terms.update | SuperAdmin\DocumentTemplateController@termsUpdate | role:super_admin tenant | write-nonfin | not-started |  |

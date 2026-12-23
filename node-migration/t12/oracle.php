@@ -4,8 +4,11 @@ if (getenv('ABAAD_POC_DB') !== 'abaad_t12') { fwrite(STDERR, "REFUSED: هذا ا
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\Sector;
 use App\Support\Crm;
+use App\Support\PlanFeatures;
 $out = ['sectorIcons' => Sector::ICONS, 'sectorSystems' => Sector::SYSTEMS, 'crmStages' => ['new' => Crm::NEW, 'interested' => Crm::INTERESTED, 'qualified' => Crm::QUALIFIED, 'trial' => Crm::TRIAL, 'quotation' => Crm::QUOTATION, 'won' => Crm::WON, 'lost' => Crm::LOST], 'crmActive' => Crm::ACTIVE];
 app()->setLocale("ar"); // الأصل العربيّ: المفاتيح نفسها، والإنجليزيّة تأتي من tr() لاحقًا
+$out['awaitingPayment'] = \App\Models\Business::AWAITING_PAYMENT;
+$out['planOptions'] = PlanFeatures::options();
 $map = fn (array $keys, callable $f) => array_combine($keys, array_map($f, $keys));
 $out['crm'] = [
     'stages' => Crm::STAGES, 'boardStages' => Crm::boardStages(), 'sources' => Crm::SOURCES, 'statuses' => Crm::STATUSES, 'lostReasons' => Crm::LOST_REASONS, 'taskPriorities' => Crm::TASK_PRIORITIES, 'taskStatuses' => ['open', 'done', 'cancelled'],

@@ -199,6 +199,30 @@ try {
     before = await dbDigest() // الانتحال يكتب (سجلّ نشاط/ذاكرة مؤقّتة) — يُعاد خطّ الأساس بعد F ليبقى فحص القراءة فقط لما سواها
   }
 
+
+  // ───── D: صفحات التفصيل المنقولة في الجولة 3 — sectors/{id} ─────
+  if (on('D')) {
+    const extraId = (await q("select id from sectors where code = 't12_extra'"))[0].id
+    const SHOW = [
+      '', '?tab=businesses', '?tab=system', '?tab=zzz', '?tab[]=x', '?tab=businesses&page=2', '?tab=businesses&page=0', '?tab=businesses&page=abc', '?tab=businesses&page=99',
+      '?tab=businesses&state=subscribed', '?tab=businesses&state=trial', '?tab=businesses&state=awaiting', '?tab=businesses&state=expired', '?tab=businesses&state=disabled', '?tab=businesses&state=bogus', '?tab=businesses&state[]=x',
+      '?tab=businesses&q=T12', '?tab=businesses&q=%25', '?tab=businesses&q=t12-co3', '?tab=businesses&q=%D9%85%D8%A7%D9%84%D9%83', '?tab=businesses&q=%20%20', '?tab=businesses&q[]=a',
+      '?tab=businesses&type=%D9%85%D8%B7%D8%B9%D9%85', '?tab=businesses&type=0', '?tab=businesses&type[]=x', '?tab=businesses&type[]=', '?tab=businesses&type[a]=x&type[b]=y', '?tab=businesses&type[a][b]=x', '?tab=businesses&status[]=%D9%86%D8%B4%D8%B7', '?tab=businesses&status=%D9%86%D8%B4%D8%B7', '?tab=businesses&plan=%D8%A8%D8%A7%D9%82%D8%A9%20T12', '?tab=businesses&plan[]=x', '?tab=businesses&plan[k]=%D8%A8%D8%A7%D9%82%D8%A9%20T12', '?tab=businesses&plan[]=x&plan[]=y',
+      ...['name', 'type', 'owner', 'status', 'registered', 'expires', 'branches', 'bogus'].flatMap((s) => [`?tab=businesses&sort=${s}`, `?tab=businesses&sort=${s}&dir=asc`, `?tab=businesses&sort=${s}&dir=desc&page=2`]),
+      '?tab=businesses&sort[]=name', '?tab=businesses&state=subscribed&q=T12&sort=name&dir=asc&page=1', '?x[y=1&tab=businesses',
+    ]
+    for (const sid of [extraId, 1, 999999]) for (const qs of SHOW) {
+      await both('D-sector-show', `super sectors/${sid}${qs}`, await jarOf('super'), `/super-admin/sectors/${sid}` + qs)
+    }
+    for (const loc of ['en', 'ar']) {
+      await setLocale('super@poc.test', loc)
+      try { for (const qs of ['', '?tab=businesses', '?tab=system']) await both('D-sector-show-locale', `super ${loc} sectors/${extraId}${qs}`, await jarOf('super'), `/super-admin/sectors/${extraId}` + qs) } finally { await setLocale('super@poc.test', 'ar') }
+    }
+    for (const u of ['psales', 'admin_a']) await both('D-sector-show-roles', `${u} sectors/${extraId}`, await jarOf(u), `/super-admin/sectors/${extraId}`)
+    await both('D-sector-show-roles', 'guest sectors/1', null, '/super-admin/sectors/1')
+    await both('D-sector-show-roles', 'super sectors/abc', await jarOf('super'), '/super-admin/sectors/abc')
+  }
+
   // ───── M: الصيانة — صفحة Auth/Maintenance بـ503 (HTML وXHR) وJSON 503، ومدير المنصّة لا تحجبه ─────
   if (on('M')) {
     await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'maintenance_mode', '1', now(), now())")

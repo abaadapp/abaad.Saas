@@ -12,8 +12,9 @@ $emails = ['psales2@poc.test', 'psales_sus@poc.test', 'super2@poc.test'];
 $clean = function () use ($emails) {
     DB::table('crm_tasks')->whereIn('lead_id', DB::table('crm_leads')->where('phone', 'like', '9689900%')->pluck('id'))->delete();
     DB::table('crm_leads')->where('phone', 'like', '9689900%')->delete(); // أحداث المراحل تُحذف بالتتالي
+    DB::table('invoices')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
-    DB::table('plans')->where('code', 't12_plan')->delete();
+    DB::table('plans')->where('code', 'like', 't12_plan%')->delete();
     DB::table('sectors')->where('code', 't12_extra')->delete();
     DB::table('sessions')->whereIn('user_id', DB::table('users')->whereIn('email', $emails)->pluck('id'))->delete();
     DB::table('users')->whereIn('email', $emails)->delete();
@@ -39,10 +40,26 @@ $plan = Plan::first();
 Sector::create(['code' => 't12_extra', 'name' => 'قطاع T12 الإضافيّ', 'name_en' => null, 'icon' => 'not-an-icon', 'sort' => 0, 'active' => false, 'system' => 'legacy']);
 $extra = Sector::where('code', 't12_extra')->value('id');
 $xplan = Plan::create(['name' => 'باقة T12', 'code' => 't12_plan', 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => 1, 'max_employees' => 1, 'max_products' => 1, 'features' => [], 'capabilities' => null, 'color' => 'primary', 'is_popular' => false, 'sector_id' => $extra]);
+$xplan2 = Plan::create(['name' => 'باقة T12 ب', 'name_en' => 'T12 B plan', 'code' => 't12_plan2', 'monthly_price' => 12.5, 'yearly_price' => 120, 'max_branches' => 3, 'max_employees' => null, 'max_products' => 50, 'features' => ['x', 'y'], 'capabilities' => ['pos', 'inventory'], 'color' => 'info', 'is_popular' => true, 'sector_id' => $extra]);
 $mkb = fn (string $n, int $sid, bool $demo) => Business::create(['name' => $n, 'owner_name' => 'مالك T12', 'plan_id' => $sid === $extra ? $xplan->id : $plan->id, 'status' => 'نشط', 'starts_at' => now()->subMonth()->toDateString(), 'ends_at' => now()->addYear()->toDateString(), 'city' => 'مسقط', 'sector_id' => $sid, 'is_demo' => $demo]);
 $mkb('T12 متجر تجريبيّ في القطاع 1', 1, true);
 $mkb('T12 متجر حقيقيّ في القطاع الإضافيّ', $extra, false);
 $mkb('T12 متجر تجريبيّ في القطاع الإضافيّ', $extra, true);
+// شركات متنوّعة في القطاع الإضافيّ: كلّ حال اشتراك، أنواع وباقات ومالكون مختلفون (للفرز والبحث والترقيم)
+$states = ['subscribed', 'trial', 'awaiting', 'expired', 'disabled'];
+foreach (range(1, 18) as $i) {
+    $st = $states[$i % 5];
+    $b = Business::create([
+        'name' => 'T12 شركة '.str_pad((string) (($i * 7) % 18), 2, '0', STR_PAD_LEFT), 'owner_name' => 'مالك '.chr(0x0627 + ($i * 3) % 10), 'email' => "t12-co{$i}@poc.test",
+        'type' => $i === 9 ? '0' : ($i % 3 ? 'محل ورد' : 'مطعم'), 'plan_id' => $i % 4 ? $xplan->id : $xplan2->id, 'sector_id' => $extra, 'is_demo' => false, 'city' => 'مسقط', 'branches_count' => ($i % 4) + 1,
+        'status' => $st === 'disabled' ? 'معطل' : ($st === 'awaiting' ? Business::AWAITING_PAYMENT : 'نشط'),
+        'starts_at' => now()->subDays(40 - $i)->toDateString(), 'ends_at' => $st === 'expired' ? now()->subDays($i)->toDateString() : ($i === 5 ? null : ($i === 6 ? now()->toDateString() : now()->addDays(10 + $i)->toDateString())),
+    ]);
+    if ($st === 'subscribed' || $i === 4) {
+        DB::table('invoices')->insert(['number' => 'T12-INV-'.$i, 'business_id' => $b->id, 'amount' => 10, 'status' => 'مدفوعة', 'kind' => 'اشتراك', 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
+
 
 $now = now();
 $leads = [

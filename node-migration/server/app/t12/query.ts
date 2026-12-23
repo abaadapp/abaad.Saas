@@ -110,3 +110,20 @@ export function scalarOf(list: Ent[], key: string): string | null | 'array' {
   if (!e) return null
   return Array.isArray(e[1]) ? 'array' : e[1]
 }
+
+/** أوراق قيمة مفتاحٍ (مصفوفةً كانت أو لا) بالترتيب — كما يسطّحها Laravel في ارتباطات الاستعلام (Arr::flatten) */
+export function leavesOf(list: Ent[], key: string): (string | null)[] {
+  const e = list.find((x) => x[0] === key)
+  if (!e) return []
+  const out: (string | null)[] = []
+  const walk = (v: string | null | Ent[]) => { if (Array.isArray(v)) v.forEach((x) => walk(x[1])); else out.push(v) }
+  walk(e[1])
+  return out
+}
+
+/** قيمة PHP للمدخل: مصفوفة مفاتيحها 0..n-1 بالترتيب ⇒ قائمة (JSON []) وإلّا كائن */
+export function phpValue(v: string | null | Ent[]): any {
+  if (!Array.isArray(v)) return v
+  if (v.every(([k], i) => k === String(i))) return v.map(([, x]) => phpValue(x))
+  return Object.fromEntries(v.map(([k, x]) => [k, phpValue(x)]))
+}

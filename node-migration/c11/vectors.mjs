@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import { samples } from './samples.mjs'
+import { formats, formulas } from './samples_formats.mjs'
 process.env.APP_KEY ??= 'c11'.padEnd(32, '0')
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c11/results/vectors'); mkdirSync(OUT, { recursive: true })
 const SRC = process.env.C11_SRC ?? resolve(POC, 'server/app/purchases'), REPLAY = process.argv.includes('--replay')
@@ -23,14 +24,18 @@ const money = (max = 200) => { const k = int(6); return k === 0 ? int(max) : k =
 const dec = (v) => Number(v).toFixed(3)
 const maybe = (v, p = 0.3) => (r() < p ? null : v)
 const day = () => `2026-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
-const orderItem = (id) => { const q = 1 + int(60), cost = money(50); return { id, product_id: maybe(1 + int(9), 0.2), cost: dec(cost), quantity: q, received_quantity: int(q + 1), discount: r() < 0.4 ? dec(Math.min(cost * q, money(20))) : null } }
+const orderItem = (id) => { const q = r() < 0.04 ? 0 : 1 + int(60), cost = money(50); return { id, product_id: maybe(1 + int(9), 0.2), cost: dec(cost), quantity: q, received_quantity: int(q + 1), discount: r() < 0.4 ? dec(r() < 0.1 ? 0 : Math.min(cost * q, money(20))) : null } }
 const noteLine = (id, items) => { const it = r() < 0.85 ? pick(items) : null; return { id, product_id: maybe(1 + int(9), 0.15), purchase_order_item_id: it?.id ?? null, quantity: dec(int(12)), cost: it ? dec(totals.netUnitCost(Number(it.cost), it.quantity, it.discount === null ? null : Number(it.discount))) : dec(money(50)) } }
 const map = (items) => new Map(items.map((i) => [i.id, i]))
-const bill = (i) => { const total = money(300); return { id: i + 1, total: dec(total), paid: dec(r() < 0.5 ? 0 : r() < 0.3 ? total : money(total || 1)), due_at: maybe(day()), issued_at: day(), approval_status: 'معتمد' } }
-const words = ['Ahmed', 'al-khalid', 'Abdul', 'abd', 'Rahman', 'AlRashid', 'elhassan', 'abdulaziz', 'Omar', 'bin', 'X', '', '-', "O'mar", 'شركة', 'Farms', 'El', 'al', 'nour', 'Al-', 'aziz.', 'abdelkarim', 'ali3', 'سالم Ali']
+const bill = (i) => { const total = money(300); return { id: i + 1, total: dec(total), paid: dec(r() < 0.5 ? 0 : r() < 0.3 ? total : money(total || 1)), due_at: r() < 0.2 ? '2026-06-01' : maybe(day()), issued_at: r() < 0.3 ? '2026-05-01' : day(), approval_status: 'معتمد' } }
+const words = ['Saadi', 'alsaadi', 'Balushi', 'Ahmed', 'al-khalid', 'Abdul', 'abd', 'Rahman', 'AlRashid', 'elhassan', 'abdulaziz', 'Omar', 'bin', 'X', '', '-', "O'mar", 'شركة', 'Farms', 'El', 'al', 'nour', 'Al-', 'aziz.', 'abdelkarim', 'ali3', 'سالم Ali']
 const colors = ['#fff', '#000000', '#E91E63', ' #0f766e ', '#ffeb3b', 'red', '', null, '#12345', '#ABCDEF']
 const HEAD = ['الاسم', 'اسم المورد', 'Phone', 'رقم الجوال', 'البريد الإلكتروني', 'E-MAIL', 'مسؤول التواصل', 'ملاحظات', 'notes', 'شيء', '', null, 12, 1.5, true, 'Supplier Name', 'المورّد']
 const DATES = ['2026-12-20', '2026-1-5', '2026-12-20 10:20', '2026-12-20 10:20:30', '2026-12-20T22:30:00Z', '2026-12-20T01:00:00+09:00', '20-12-2026', '12/20/2026', 'tomorrow', 'yesterday noon', '3 December 2026', '@1790000000', '2026-12-20 10:00 PM', 'last monday', '2026-12-20T10:00:00.123456Z', '2026-12-20 EST', '2026-12-20 05:00 Europe/London', '1st January 2027', 'now']
+/** صيغةٌ يعرفها PhpSpreadsheet ولا تُحسب في Node: تُعدّ وحدها ولا تُخفى */
+const UNPORTED = '«غير محسوبة»', skipped = {}
+/** صفوفُ ملفٍّ بنصوصها كما يقرؤها الاستيراد */
+const texts = (b) => { try { return sheet.rows(b).map((r) => r.map((v) => (v === null || typeof v === 'boolean' ? v : imports.text(v)))) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' + (process.env.C11_WHY ? ': ' + e.message : '') : 'threw ' + e.message } }
 /** النوع: [الحالات، الدالّة، ما يُستثنى سببُه مكتوب] */
 const KINDS = {
   compute: [() => times(4000, () => [times(int(6), () => ({ cost: money(), quantity: r() < 0.9 ? int(80) : money(5), ...(r() < 0.3 ? { discount: money(30) } : {}) })), r() < 0.3 ? 0 : money(60) - 5, r() < 0.3 ? 0 : money(30) - 3, pick([0, 5, 15, 7.5, 12.5, 33.333, -2, 0.005])]), (c) => totals.compute(...c)],
@@ -41,7 +46,7 @@ const KINDS = {
   lineValue: [() => times(1500, () => { const items = times(1 + int(4), (i) => orderItem(i + 1)); return [items, times(1 + int(4), (i) => noteLine(i + 1, items))] }), (c) => c[1].map((l) => receipts.lineValue(l, map(c[0])))],
   received: [() => times(1500, () => times(int(6), (i) => orderItem(i + 1))), (c) => receipts.receivedValueBefore(c)],
   taxShares: [() => times(3000, () => { const items = times(1 + int(4), (i) => orderItem(i + 1)); return [dec(r() < 0.1 ? 0 : money(40)), items, times(1 + int(5), (i) => noteLine(i + 1, items)), r() < 0.08] }), (c) => Object.fromEntries(receipts.taxShares(Number(c[0]), c[3], map(c[1]), c[2]))],
-  allocate: [() => times(2500, () => { const m = times(int(7), bill); return [m, r() < 0.2 ? money(2000) : money(200)] }), (c) => { const a = settlements.allocate(c[0], c[1]); return a.left > 0.0005 ? trans('ar', 'المستحقّ القابل للسداد في هذه التسوية :v فقط', { v: amount3(round3(c[1] - a.left)) }) : Object.fromEntries(a.parts) }],
+  allocate: [() => times(2500, () => { const m = times(int(7), bill).sort(() => r() - 0.5); return [m, r() < 0.2 ? money(2000) : money(200)] }), (c) => { const a = settlements.allocate(c[0], c[1]); return a.left > 0.0005 ? trans('ar', 'المستحقّ القابل للسداد في هذه التسوية :v فقط', { v: amount3(round3(c[1] - a.left)) }) : Object.fromEntries(a.parts) }],
   lineKey: [() => times(200, () => [pick(['k', 'م', 'ab-'])
     .repeat(int(50)), int(999)]), (c) => settlements.lineKey(...c)],
   fingerprint: [() => times(1500, () => [int(99), int(9999), money(5000), pick(DATES.slice(0, 7)), pick(['cash', 'bank']), pick([null, 3, '7', ''])]), (c) => payments.fingerprint(c[0], c[1], c[2], ctx.parseDate(c[3]), c[4], c[5])],
@@ -55,7 +60,9 @@ const KINDS = {
   tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],
   quantity: [() => times(500, () => pick([int(99), money(), dec(money()), null, '5.000'])), (c) => documents.quantity(c)],
   detect: [() => times(2500, () => times(1 + int(6), () => pick(HEAD))), (c) => imports.detectColumns(c)],
-  sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
+  sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
+  formats: [() => formats(mulberry32(7)).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
   columnDate: [() => [...DATES.filter((d) => !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
   parseDate: [() => DATES.filter((d) => !/now|monday|tomorrow|yesterday/.test(d)), (c) => { const d = ctx.parseDate(c); return [d.toFormat('yyyy-MM-dd'), d.toFormat('HH:mm:ss'), Math.floor(d.toSeconds())] }],
 }
@@ -74,19 +81,23 @@ if (!REPLAY) { // ستّةٌ معًا: كلُّ نوعٍ عمليّةُ PHP
 const load = ([k, cases, fn]) => {
   if (!existsSync(resolve(OUT, k + '.out'))) throw new Error('لا نواتجَ لـ' + k)
   const out = readFileSync(resolve(OUT, k + '.out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), want = out.map((o) => JSON.stringify(canon(o)))
+  let known = null // أيُّ الحالات غيرُ محسوبةٍ أصلًا: طفرةٌ تبدّلها تُكشف
   return (most = Infinity) => {
-    const bad = []
+    const bad = [], unported = new Set()
     for (let i = 0; i < cases.length && bad.length < most; i++) {
       const c = cases[i], en = c && typeof c === 'object' && '__en' in c, arg = en ? c.__en : c
       let got; try { got = fn(arg, en ? 'en' : 'ar') } catch (e) { got = 'threw ' + e.message }
+      if (got === UNPORTED) { unported.add(i); if (known && !known.has(i)) bad.push({ args: arg, php: out[i], ts: got }); continue }
+      if (known?.has(i)) { bad.push({ args: arg, php: out[i], ts: got }); continue }
       if (JSON.stringify(canon(JSON.parse(JSON.stringify(got ?? null)))) !== want[i]) bad.push({ args: arg, php: out[i], ts: got })
     }
+    if (!known) { known = unported; if (unported.size) skipped[k] = unported.size }
     return bad
   }
 }
 // طورُ الطفرات (mutate_vectors.mjs): أرقامُها على المدخل، ولكلٍّ سطرٌ: «> رقم» قبلها، ثمّ حكمُها
 if (process.argv.includes('--mutants')) {
-  const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run(1).length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
+  const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run().length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
   for (const m of JSON.parse(readFileSync(0, 'utf8'))) {
     writeSync(1, `> ${m}\n`)
     const on = checks.filter(([, , hits]) => hits.has(m)); g.ON = m
@@ -99,8 +110,8 @@ let failed = 0, n = 0
 for (const [k, cases, fn] of built) {
   const bad = load([k, cases, fn])()
   n += cases.length; if (bad.length) failed++
-  for (const b of bad.slice(0, 4)) console.log('   ✗', JSON.stringify(b.args).slice(0, 400), '\n     PHP', JSON.stringify(b.php)?.slice(0, 400), '\n     TS ', JSON.stringify(b.ts)?.slice(0, 400))
-  console.log(`${bad.length ? 'FAIL' : 'PASS'}  [c11] ${k} — ${cases.length} متّجهًا، ${bad.length} فرق`)
+  for (const b of bad.slice(0, Number(process.env.C11_SHOW ?? 4))) console.log('   ✗', JSON.stringify(b.args).slice(0, 400), '\n     PHP', JSON.stringify(b.php)?.slice(0, 400), '\n     TS ', JSON.stringify(b.ts)?.slice(0, 400))
+  console.log(`${bad.length ? 'FAIL' : 'PASS'}  [c11] ${k} — ${cases.length} متّجهًا، ${bad.length} فرق${skipped[k] ? `، ${skipped[k]} صيغةٌ غير محسوبة` : ''}`)
 }
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c11] المتّجهات — ${n} في ${built.length} دالّة، ${failed} مختلفة`)
 process.exit(failed ? 1 : 0)

@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), ts = createRequire(resolve(POC, 'server/package.json'))('typescript')
-const SKIP = /(^|\/)(constants|views|plain_sheet_parts|stale_export)\.ts$/
+const SKIP = /(^|\/)(constants|views|plain_sheet_parts|stale_export|tables)\.ts$/
 const WRITERS = /^(x\.insert|x\.update|Invoices\.update|update)$/
 const S = ts.SyntaxKind
 const FLIP = { [S.PlusToken]: '-', [S.MinusToken]: '+', [S.AsteriskToken]: '/', [S.SlashToken]: '*', [S.LessThanToken]: '<=', [S.GreaterThanToken]: '>=', [S.LessThanEqualsToken]: '<', [S.GreaterThanEqualsToken]: '>', [S.EqualsEqualsEqualsToken]: '!==', [S.ExclamationEqualsEqualsToken]: '===', [S.AmpersandAmpersandToken]: '||', [S.BarBarToken]: '&&' }

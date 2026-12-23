@@ -40,6 +40,7 @@ export function samples(r) {
     out.push(r() < 0.12 ? cp1256(text.replace(/[٠-٩]/g, '1')) : Buffer.from((r() < 0.15 ? '\ufeff' : '') + text))
   }
   for (const t of ['', '\n\n', 'a', 'a\rb\rc\r', 'name,phone\r\n"unclosed,1\r\nx,2', '"a"b,"c" ,d', 'a,b\n\n\nc,d\n', '""', ',,,\n']) out.push(Buffer.from(t))
+  for (const t of ['\\"a,b\n1,2\n', 'x\\"a,b\n', 'xy\\"a,b\n', '\ufeff\\"a\n', '"a\\"",b\n']) out.push(Buffer.from(t))
   const rich = { raw: '<c r="@" t="inlineStr"><is><r><t>أ</t></r><r><t xml:space="preserve"> ب</t></r></is></c>' }
   for (let i = 0; i < 60; i++) out.push(xlsx(Array.from({ length: 1 + int(5) }, () => (r() < 0.1 ? null : Array.from({ length: 1 + int(5) }, () => pick([null, pick(FIELDS.filter(Boolean)), int(99999), 1.25, 91234567, true, false, rich, '<r><t>غنيّ</t></r><r><rPr/><t> نصّ</t></r>', 'a_x000D_b', { raw: '<c r="@" t="str"><f>"x"</f><v>x</v></c>' }, { raw: '<c r="@"/>' }])))), { active: r() < 0.1 ? 1 : 0, store: r() < 0.2 }))
   out.push(zip([['x.txt', 'لا شيء']]), Buffer.from('%PDF-1.4\n%âãÏÓ\n'), Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]))

@@ -137,9 +137,21 @@ export function meta(x: Tx, request: LaravelRequest, total: number, per: number,
 }
 
 // ───── القرص المحلّيّ (storage/app/private) ─────
+/**
+ * نوعُ ما لا يعرفه sniffMime كما تسمّيه libmagic: نصٌّ أو مجهول. والمرفقُ يُقبل بامتداده لا بمحتواه، فيبلغ هنا أيُّ ملفّ.
+ * وما قد يكون صفحةً حيّة (وسمٌ في أوّله) لا يُسمّى باسمه ولا يُعرض: Laravel يعرضه text/html في نطاق اللوحة (LARAVEL-DIFFERENCES، C11-9).
+ */
+export function kindOf(bytes: Buffer): { mime: string | null; ext: string | null } {
+  const known = sniffMime(bytes)
+  if (known && !/html|xml|svg/.test(known)) return { mime: known, ext: null }
+  if (!bytes.length) return { mime: null, ext: null }
+  const text = !bytes.some((b) => (b < 32 && !(b >= 7 && b <= 13) && b !== 27) || b === 127)
+  if (known || (text && /^\s*(\xef\xbb\xbf)?\s*</.test(bytes.toString('latin1', 0, 1024)))) return { mime: 'application/octet-stream', ext: null }
+  return text ? { mime: 'text/plain', ext: 'txt' } : { mime: 'application/octet-stream', ext: 'bin' }
+}
 /** ‎$file->store($dir, 'local')‎ */
 export function storeFile(file: UploadedFile, dir: string): string {
-  const ext = file.guessExtension()
+  const ext = file.guessExtension() ?? kindOf(file.bytes()).ext
   const path = `${dir}/${randomToken(40)}${ext ? '.' + ext : ''}`
   const full = diskPath('private', path)
   mkdirSync(dirname(full), { recursive: true })
@@ -161,10 +173,10 @@ export function streamFile(x: Tx, path: string | null): Reply {
   // وسيطُ Inertia: ردٌّ يُبثّ لا محتوى له عنده ⇒ onEmptyResponse يعيد إلى الخلف
   if (x.http.http.request.header('x-inertia')) return { back: true }
   const bytes = readFileSync(full)
-  const mime = sniffMime(bytes) ?? 'application/octet-stream'
+  const { mime } = kindOf(bytes)
   x.http.http.response
     .status(200)
-    .header('content-type', mime.startsWith('text/') ? `${mime}; charset=utf-8` : mime)
+    .header('content-type', mime === 'text/plain' ? `${mime}; charset=utf-8` : (mime ?? ''))
     .header('content-disposition', 'inline')
     .send(bytes)
   throw new Sent()

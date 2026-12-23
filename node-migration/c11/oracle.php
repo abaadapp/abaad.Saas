@@ -36,15 +36,20 @@ $run = [
     'packing' => fn ($c) => $private(DocumentPaper::class, 'packing')($c[0], $c[1]),
     'detect' => fn ($c) => $private(SupplierExportController::class, 'detectColumns')($c),
     'sheet' => function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return Sheet::rows($f); } catch (Throwable) { return 'unreadable'; } finally { unlink($f); } },
-    'columnDate' => function ($c) { Illuminate\Support\Carbon::setTestNow('2026-12-23 10:11:12'); $m = (new PurchaseOrder)->forceFill([]); $m->ordered_at = $c; return $m->getAttributes()['ordered_at']; },
-    'parseDate' => function ($c) { Illuminate\Support\Carbon::setTestNow('2026-12-23 10:11:12'); $d = Illuminate\Support\Carbon::parse($c); return [$d->toDateString(), $d->format('H:i:s'), $d->getTimestamp()]; },
+    // قيمُ الجدول بنصّها كما يقرؤها الاستيراد
+    'formats' => $text = function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return array_map(fn ($r) => array_map(fn ($v) => $v === null || is_bool($v) ? $v : (str_starts_with($pruned = (string) $v, 'Pruned branch') ? throw new Exception('خللٌ في المكتبة: نصُّ الفرع المقلَّم') : $pruned), $r), Sheet::rows($f)); } catch (Throwable $e) { return getenv('C11_WHY') ? 'unreadable: '.$e->getMessage() : 'unreadable'; } finally { unlink($f); } },
+    'formulas' => fn ($c) => $text(base64_encode($c)),
+    'columnDate' => function ($c) { Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->setTime(10, 11, 12)); $m = (new PurchaseOrder)->forceFill([]); $m->ordered_at = $c; return $m->getAttributes()['ordered_at']; },
+    'parseDate' => function ($c) { Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->setTime(10, 11, 12)); $d = Illuminate\Support\Carbon::parse($c); return [$d->toDateString(), $d->format('H:i:s'), $d->getTimestamp()]; },
 ];
 if ($kind === 'taxShares') { // متجران لا وجودَ لهما في القاعدة: أحدُهما مسجَّلٌ في الضريبة بإعداده — في معاملةٍ لا تُلتزم
     DB::beginTransaction(); DB::statement('set local session_replication_role = replica');
     foreach ([900001 => '1', 900002 => '0'] as $b => $v) { DB::table('settings')->insert(['business_id' => $b, 'key' => 'vat_enabled', 'value' => $v]); }
 }
+ini_set('memory_limit', '1G'); // آلافُ الملفّات في عمليّةٍ واحدة
 $fn = $run[$kind]; $fh = fopen($out, 'w');
-foreach (file($in, FILE_IGNORE_NEW_LINES) as $l) {
+foreach (file($in, FILE_IGNORE_NEW_LINES) as $n => $l) {
+    if ($n % 50 === 0) gc_collect_cycles();
     $c = json_decode($l, true);
     if (is_array($c) && array_key_exists('__en', $c)) { app()->setLocale('en'); $c = $c['__en']; } else { app()->setLocale('ar'); }
     fwrite($fh, json_encode($fn($c), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)."\n");

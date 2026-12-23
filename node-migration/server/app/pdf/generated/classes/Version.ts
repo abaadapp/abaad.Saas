@@ -16,3 +16,4 @@ export class Version {
     return R.at(Version.KNOWN, $version ?? '') ?? R.at(Version.KNOWN, Version.CURRENT)
   }
 }
+R.register(Version)

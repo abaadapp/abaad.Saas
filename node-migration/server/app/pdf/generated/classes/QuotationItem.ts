@@ -19,5 +19,9 @@ export class QuotationItem extends R.Model {
     appends: [],
     events: false,
   }
+
+  product(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Product'])
+  }
 }
 R.register(QuotationItem)

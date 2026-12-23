@@ -135,6 +135,12 @@ export function put(b: any, keys: any[], v: any): any {
   }
   return b
 }
+/** ‎&$b[$k]‎ — المصفوفةُ الداخليّةُ نفسُها، منسوخةً عن غيرها أوّلًا */
+export function ref(b: PArr, k: any): PArr {
+  const v = cp(b.get(k)) ?? new PArr()
+  b.set(k, v)
+  return v
+}
 export function unset(b: any, keys: any[]): void {
   if (b == null) return
   if (keys.length === 1) return b instanceof PArr ? b.del(keys[0]) : b.offsetUnset(keys[0])
@@ -169,6 +175,7 @@ export function s(x: any): string {
   if (x === true) return '1'
   if (typeof x === 'number') return numStr(x)
   guard(x)
+  if (Buffer.isBuffer(x)) return x as any // نصٌّ ثنائيّ (ملفّ PDF) يبقى بايتاته
   if (x instanceof PArr) return 'Array'
   if (typeof x.__toString === 'function') return x.__toString()
   throw new Error(`Object of class ${cls(x)} could not be converted to string`)
@@ -349,6 +356,7 @@ export function prop(x: any, k: string): any {
   if (x instanceof StdClass) return x.f.get(k) ?? null
   if (x instanceof PArr || typeof x === 'string' || typeof x === 'number' || typeof x === 'boolean')
     return null
+  if ('p$' + k in x) return x['p$' + k] ?? null
   if (k in x) return x[k] ?? null
   if (typeof x.__get === 'function') return x.__get(k) ?? null
   return null
@@ -358,7 +366,7 @@ export const propd = async (x: any, k: any): Promise<any> => prop(x, s(k))
 export function setProp(x: any, k: string, v: any): any {
   if (typeof x.setAttribute === 'function') x.setAttribute(k, v)
   else if (x instanceof StdClass) x.f.set(k, v ?? null)
-  else x[k] = v
+  else x['p$' + k in x ? 'p$' + k : k] = v
   return v
 }
 export function call(x: any, name: string, args: any[] = [], nullsafe = false): any {
@@ -370,6 +378,7 @@ export function call(x: any, name: string, args: any[] = [], nullsafe = false): 
   if (x instanceof Optional) return x.v == null ? null : call(x.v, name, args)
   if (typeof x[name] === 'function') return x[name](...args)
   if (typeof x.__call === 'function') return x.__call(name, args)
+  if (x instanceof Error && name === 'getMessage') return x.message
   throw new PhpError('Error', `Call to undefined method ${cls(x)}::${name}()`)
 }
 export const calld = async (x: any, name: any, args: any[]) => call(x, s(name), args)
@@ -433,6 +442,11 @@ export function once(owner: any, k: string, f: () => any): any {
   if (!o) ONCE.set(owner, (o = new Map()))
   if (!o.has(k)) o.set(k, f())
   return cp(o.get(k))
+}
+export const byref = (f: any): any => Object.assign(f, { ref: true })
+export const unsavable = (x: any): any => {
+  x.save = () => { throw new PhpError('LogicException', 'موضوعُ سند التسليم في الذاكرة لا يُحفظ — ليس بيعًا.') }
+  return x
 }
 export const enumCase = (c: any, name: string, value: any): any => {
   let o = ONCE.get(c)

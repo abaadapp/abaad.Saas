@@ -2,9 +2,23 @@
 import { arr, m, num, PArr, s, t } from './core.js'
 import { Carbon } from './carbon.js'
 import { ctx } from './ctx.js'
+/** ‎$request->attributes‎ — ما ختمه وسيطٌ على الطلب */
+export class Bag {
+  h = new Map<string, any>()
+  get(k: any, d: any = null) {
+    return this.h.get(s(k)) ?? d
+  }
+  set(k: any, v: any) {
+    this.h.set(s(k), v)
+  }
+  has(k: any) {
+    return this.h.has(s(k))
+  }
+}
 export class Req {
   static phpName = 'Request'
   static fqcn = 'Illuminate\\Http\\Request'
+  attributes = new Bag()
   constructor(
     public q: PArr = new PArr(),
     public cookies: Record<string, string> = {},
@@ -109,6 +123,9 @@ export class Req {
   }
   userAgent() {
     return this.header('user-agent')
+  }
+  isSecure() {
+    return ctx().baseUrl.startsWith('https:')
   }
   root() {
     return ctx().baseUrl

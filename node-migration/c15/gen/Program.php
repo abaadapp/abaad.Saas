@@ -19,7 +19,7 @@ final class Program
     public array $statics = [];
     public array $functions = [];
     public array $missing = [];
-    public array $configKeys = [];
+    public array $configKeys = ['app.env' => true, 'filesystems.disks.public.url' => true];
     public int $mutants = 0;
     public bool $mutate = false;
     public array $mutantList = [];
@@ -43,7 +43,8 @@ final class Program
 
     // ── المصادر
     public function native(string $c): ?string { return $this->cfg['natives'][$c] ?? null; }
-    public function isApp(string $c): bool { return str_starts_with($c, 'App\\') && ! $this->native($c); }
+    private static function ours(string $c): bool { return str_starts_with($c, 'App\\'); }
+    public function isApp(string $c): bool { return self::ours($c) && ! $this->native($c); }
     public function isModel(string $c): bool { return is_subclass_of($c, Illuminate\Database\Eloquent\Model::class); }
 
     public function parse(string $code): array
@@ -72,7 +73,7 @@ final class Program
 
     private function part(string $c, string $kind, string $name): mixed
     {
-        foreach ([$c, ...array_values(class_uses($c) ?: [])] as $x) {
+        foreach ([$c, ...array_filter(array_values(class_uses($c) ?: []), self::ours(...))] as $x) {
             $f = (new ReflectionClass($x))->getFileName(); $a = $f ? ($this->file($f)[$x][$kind] ?? []) : [];
             $k = $kind === 'm' ? strtolower($name) : $name;
             if (array_key_exists($k, $a)) { return $a[$k] ?? false; }
@@ -83,7 +84,7 @@ final class Program
     /** الصنفُ الذي يعرّف الدالّة فعلًا (هو أو سلفٌ من App) */
     private function owner(string $c, string $m): ?string
     {
-        for ($x = $c; $x && str_starts_with($x, 'App\\'); $x = get_parent_class($x)) { if ($this->part($x, 'm', $m)) { return $x; } }
+        for ($x = $c; $x && self::ours($x); $x = get_parent_class($x)) { if ($this->part($x, 'm', $m)) { return $x; } }
         return null;
     }
 
@@ -91,10 +92,11 @@ final class Program
     public function localName(string $fqcn, string $where): string
     {
         if (isset($this->local[$fqcn])) { return $this->local[$fqcn]; }
-        if (! str_starts_with($fqcn, 'App\\') && ! isset($this->cfg['externals'][$fqcn]) && ! $this->native($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
-        if (str_starts_with($fqcn, 'App\\') && ! class_exists($fqcn) && ! enum_exists($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
+        if (! self::ours($fqcn) && ! isset($this->cfg['externals'][$fqcn]) && ! $this->native($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
+        if (self::ours($fqcn) && ! class_exists($fqcn) && ! enum_exists($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
         $n = $this->cfg['externals'][$fqcn] ?? class_basename($fqcn);
-        if (! isset($this->cfg['externals'][$fqcn]) && in_array($n, $this->local, true)) { $n = str_replace('\\', '_', preg_replace('/^App\\\\(Support\\\\)?/', '', $fqcn)); }
+$shadow = fn (string $ns) => $fqcn !== "$ns\\$n" && class_exists("$ns\\$n");
+        if (! isset($this->cfg['externals'][$fqcn]) && ($shadow('App\\Support') || $shadow('App\\Models') || in_array($n, $this->local, true))) { $n = str_replace('\\', '_', preg_replace('/^App\\\\(Support\\\\|Http\\\\Controllers\\\\)?/', '', $fqcn)); }
         if ($this->isApp($fqcn)) { $this->classes[$fqcn] = true; for ($p = get_parent_class($fqcn); $p && $this->isApp($p); $p = get_parent_class($p)) { $this->localName($p, $where); } }
         return $this->local[$fqcn] = $n;
     }
@@ -115,6 +117,8 @@ final class Program
     }
 
     public function declaredProp(string $c, string $n): bool { return ! $this->isModel($c) && property_exists($c, $n); }
+    /** خاصّيّةٌ ودالّةٌ باسمٍ واحد جائزةٌ في PHP لا في JS */
+    public function propName(string $c, string $n): string { return method_exists($c, $n) ? 'p$'.$n : $n; }
     public function useName(string $n): void { $this->names[$n] = true; }
     public function asyncProp(string $n): bool { return isset($this->asyncProps[$n]); }
     public function asyncMethod(string $n): bool { return isset($this->asyncNames[$n]); }
@@ -134,7 +138,7 @@ final class Program
     /** static · instance · query (نداءٌ ساكنٌ على نموذجٍ يصير استعلامًا) */
     public function useStatic(string $c, string $m, string $where): string
     {
-        if (! str_starts_with($c, 'App\\') || $this->native($c)) { return 'static'; }
+        if (! self::ours($c) || $this->native($c)) { return 'static'; }
         if (! class_exists($c) && ! enum_exists($c)) { $this->missing["class $c"][] = $where; return 'static'; }
         if ($o = $this->owner($c, $m)) {
             if (isset($this->cfg['natives']["$o::$m"])) { return 'static'; }
@@ -164,7 +168,7 @@ final class Program
     public function run(array $roots, array $views, array $classes = []): array
     {
         foreach ($classes as $c) { $this->localName($c, 'root'); }
-        foreach ($roots as $r) { [$c, $m] = explode('::', $r); $this->localName($c, 'root'); $this->useStatic($c, $m, 'root'); }
+        foreach ($roots as $r) { [$c, $m] = explode('::', $r); $this->localName($c, 'root'); $this->useStatic($c, $m, 'root'); $this->instantiated[$c] = true; }
         foreach ($views as $v) { $this->views[$v] = true; }
         for ($i = 0, $was = ''; $i < 40; $i++) {
             $this->missing = []; $this->mutants = 0; $this->mutantList = [];
@@ -185,10 +189,10 @@ final class Program
     {
         foreach (array_keys($this->classes) as $c) {
             if (! $this->isApp($c)) { continue; }
-            $model = $this->isModel($c); if (! $model && ! isset($this->instantiated[$c]) && ! enum_exists($c)) { continue; }
+            $model = $this->isModel($c); if (str_ends_with($c, 'Controller') || (! $model && ! isset($this->instantiated[$c]) && ! enum_exists($c))) { continue; } // أفعالُ المتحكّم تُطلب بأسمائها لا بتشابه الأسماء
             $r = new ReflectionClass($c);
             foreach ($r->getMethods() as $m) {
-                if (! str_starts_with($m->getDeclaringClass()->getName(), 'App\\')) { continue; }
+                if (! self::ours($m->getDeclaringClass()->getName())) { continue; }
                 $n = $m->getName();
                 if (in_array($n, ['booted', 'boot', 'casts'], true) || in_array($n, $this->cfg['skipMethods'], true)) { continue; }
                 $acc = preg_match('/^get(.+)Attribute$/', $n, $x) ? Illuminate\Support\Str::snake($x[1]) : null;
@@ -256,7 +260,7 @@ final class Program
         }
         foreach ($this->statics[$c] ?? [] as $n => $_) { $em->s = new Scope; $em->where = "$c::\$$n"; $v = $this->part($c, 'p', $n); $body .= "  static get _$n(): any { return R.sget(this, '$n', () => ".($v[0] ? $em->e($v[0]) : 'null').") }\n  static set _$n(v: any) { R.sset(this, '$n', v) }\n"; }
         if (! $this->isModel($c) && ! enum_exists($c)) {
-            foreach ($r->getProperties() as $p) { if (! $p->isStatic() && $p->getDeclaringClass()->getName() === $c) { $em->s = new Scope; $em->where = "$c->{$p->getName()}"; $v = $this->part($c, 'p', $p->getName()); $body .= "  {$p->getName()}: any".($v && $v[0] ? ' = '.$em->e($v[0]) : '')."\n"; } }
+            foreach ($r->getProperties() as $p) { if (! $p->isStatic() && $p->getDeclaringClass()->getName() === $c) { $em->s = new Scope; $em->where = "$c->{$p->getName()}"; $v = $this->part($c, 'p', $p->getName()); $body .= "  {$this->propName($c, $p->getName())}: any".($v && $v[0] ? ' = '.$em->e($v[0]) : '')."\n"; } }
         }
         $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
         foreach ($ms as $k) {
@@ -264,8 +268,8 @@ final class Program
             $em->where = $k; $em->s = new Scope; $em->s->mutated = Mutations::of($m->stmts ?? []); $em->loop = [];
             try {
             [$ps, $pre] = $em->params($m->params);
-            if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$p->var->name} = \${$p->var->name}; "; } } }
-            $b = $em->stmts($m->stmts ?? []);
+            if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$this->propName($c, $p->var->name)} = \${$p->var->name}; "; } } }
+            $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
             } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
             $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
             if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
@@ -273,7 +277,7 @@ final class Program
             $name = $n === '__construct' ? 'constructor' : ($m->isStatic() ? 'static ' : '').($async ? 'async ' : '').$n;
             $body .= "\n  $name($ps)".($n === '__construct' ? '' : ': '.($async ? 'Promise<any>' : 'any'))." {\n".($n === '__construct' && $ext ? "super()\n" : '')."$decl$pre\n$b\n  }\n";
         }
-        return $this->head($em->imports, $c, '../../', $body.$ext.($this->isModel($c) ? 'R.' : ''))."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n".($this->isModel($c) ? "R.register($l)\n" : '');
+        return $this->head($em->imports, $c, '../../', "$body $ext R.")."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n"."R.register($l)\n";
     }
 
     /** ‎static::addGlobalScope('x', fn)‎ في booted ← ‎static globalScopes‎ */

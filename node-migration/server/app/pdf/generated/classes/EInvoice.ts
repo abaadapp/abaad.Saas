@@ -45,3 +45,4 @@ export class EInvoice {
     return R.s(F.chr($tag)) + R.s(F.chr(F.strlen($value))) + R.s($value)
   }
 }
+R.register(EInvoice)

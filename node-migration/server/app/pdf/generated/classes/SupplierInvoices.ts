@@ -7,4 +7,11 @@ export class SupplierInvoices {
   static get APPROVED(): any {
     return R.once(this, 'APPROVED', () => 'معتمد')
   }
+  static get CANCELLED(): any {
+    return R.once(this, 'CANCELLED', () => 'ملغاة')
+  }
+  static get REJECTED(): any {
+    return R.once(this, 'REJECTED', () => 'مرفوض')
+  }
 }
+R.register(SupplierInvoices)

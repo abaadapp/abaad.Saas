@@ -88,3 +88,4 @@ export class Branding {
     return Theme.tokens(await Branding.brand($businessId), $scale)
   }
 }
+R.register(Branding)

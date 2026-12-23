@@ -58,3 +58,4 @@ export class GiftCardProduct {
     return await R.prop($item, 'note')
   }
 }
+R.register(GiftCardProduct)

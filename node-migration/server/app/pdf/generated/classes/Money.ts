@@ -57,3 +57,4 @@ export class Money {
     return Money.SCALE
   }
 }
+R.register(Money)

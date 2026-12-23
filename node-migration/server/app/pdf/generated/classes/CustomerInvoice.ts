@@ -97,6 +97,10 @@ export class CustomerInvoice extends R.Model {
     )
   }
 
+  orders(): any {
+    return R.call(this, 'belongsToMany', ['App\\Models\\Order', 'customer_invoice_orders'])
+  }
+
   async outstanding(): Promise<any> {
     if (!R.same(R.prop(this, 'status'), CustomerInvoice.ISSUED)) {
       return 0
@@ -168,12 +172,108 @@ export class CustomerInvoice extends R.Model {
     )
   }
 
+  async paymentState(): Promise<any> {
+    let $out: any
+    if (R.same(R.prop(this, 'status'), CustomerInvoice.CANCELLED)) {
+      return 'ملغاة'
+    }
+    if (R.same(R.prop(this, 'status'), CustomerInvoice.DRAFT)) {
+      return 'مسودة'
+    }
+    $out = await R.call(this, 'outstanding', [])
+    if (R.cmp($out, 0) <= 0) {
+      return 'مدفوعة'
+    }
+    if (
+      R.prop(this, 'due_at') != null &&
+      R.t(R.call(R.call(R.prop(this, 'due_at'), 'endOfDay', []), 'isPast', []))
+    ) {
+      return 'متأخرة'
+    }
+    return R.cmp(await R.call(this, 'paidTotal', []), 0) > 0 ? 'مدفوعة جزئيًا' : 'غير مدفوعة'
+  }
+
   project(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Project'])
   }
 
   scopeLive($query: any): any {
     return R.call($query, 'where', ['status', CustomerInvoice.ISSUED])
+  }
+
+  scopeOverdue($query: any): any {
+    return R.call(
+      R.call(
+        R.call(R.call($query, 'where', ['status', CustomerInvoice.ISSUED]), 'whereNotNull', [
+          'due_at',
+        ]),
+        'whereDate',
+        ['due_at', '<', R.call(F.now(), 'toDateString', [])]
+      ),
+      'whereRaw',
+      [R.s(CustomerInvoice.outstandingSql()) + ' > 0.0005']
+    )
+  }
+
+  scopePaymentState($query: any, $state: any): any {
+    let _t1: any
+    $state = R.s($state)
+    return (
+      (_t1 = $state),
+      _t1 === 'مسودة'
+        ? R.call($query, 'where', ['status', CustomerInvoice.DRAFT])
+        : _t1 === 'ملغاة'
+          ? R.call($query, 'where', ['status', CustomerInvoice.CANCELLED])
+          : _t1 === 'مدفوعة'
+            ? R.call(R.call($query, 'where', ['status', CustomerInvoice.ISSUED]), 'whereRaw', [
+                R.s(CustomerInvoice.outstandingSql()) + ' <= 0.0005',
+              ])
+            : _t1 === 'متأخرة'
+              ? R.call($query, 'overdue', [])
+              : _t1 === 'مدفوعة جزئيًا'
+                ? R.call(
+                    R.call(
+                      R.call(
+                        R.call($query, 'where', ['status', CustomerInvoice.ISSUED]),
+                        'whereRaw',
+                        [R.s(CustomerInvoice.outstandingSql()) + ' > 0.0005']
+                      ),
+                      'whereRaw',
+                      [R.s(CustomerInvoice.paidSql()) + ' > 0']
+                    ),
+                    'where',
+                    [
+                      ($q: any): any =>
+                        R.call(R.call($q, 'whereNull', ['due_at']), 'orWhereDate', [
+                          'due_at',
+                          '>=',
+                          R.call(F.now(), 'toDateString', []),
+                        ]),
+                    ]
+                  )
+                : _t1 === 'غير مدفوعة'
+                  ? R.call(
+                      R.call(
+                        R.call(
+                          R.call($query, 'where', ['status', CustomerInvoice.ISSUED]),
+                          'whereRaw',
+                          [R.s(CustomerInvoice.outstandingSql()) + ' > 0.0005']
+                        ),
+                        'whereRaw',
+                        [R.s(CustomerInvoice.paidSql()) + ' <= 0']
+                      ),
+                      'where',
+                      [
+                        ($q: any): any =>
+                          R.call(R.call($q, 'whereNull', ['due_at']), 'orWhereDate', [
+                            'due_at',
+                            '>=',
+                            R.call(F.now(), 'toDateString', []),
+                          ]),
+                      ]
+                    )
+                  : R.call($query, 'whereRaw', ['1 = 0'])
+    )
   }
 }
 R.register(CustomerInvoice)

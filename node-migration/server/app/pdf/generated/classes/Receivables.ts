@@ -3,6 +3,7 @@
 import { Cheques } from './Cheques.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { Order } from './Order.js'
+import { CustomerPayment } from './CustomerPayment.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class Receivables {
@@ -162,6 +163,139 @@ export class Receivables {
     )
   }
 
+  static async statement($businessId: any, $customerId: any, $from: any, $to: any): Promise<any> {
+    let $rows: any,
+      $invoices: any,
+      $inv: any,
+      $note: any,
+      $payments: any,
+      $p: any,
+      $opening: any,
+      $out: any,
+      $running: any,
+      $r: any,
+      $delta: any
+    $businessId = R.int($businessId)
+    $customerId = R.int($customerId)
+    $rows = R.l()
+    $invoices = await R.call(
+      R.call(
+        R.call(CustomerInvoice.query().where('business_id', $businessId), 'where', [
+          'customer_id',
+          $customerId,
+        ]),
+        'where',
+        ['status', CustomerInvoice.ISSUED]
+      ),
+      'get',
+      []
+    )
+    L1: for (const [, v1] of R.each($invoices)) {
+      $inv = v1
+      $rows = R.put(
+        $rows,
+        [R.NEXT],
+        R.m(
+          ['at', R.prop($inv, 'issued_at')],
+          ['kind', 'فاتورة'],
+          ['ref', R.prop($inv, 'number')],
+          ['debit', F.round(R.num(R.prop($inv, 'total')), 3)],
+          ['credit', 0]
+        )
+      )
+      L2: for (const [, v2] of R.each(await R.prop($inv, 'creditNotes'))) {
+        $note = v2
+        $rows = R.put(
+          $rows,
+          [R.NEXT],
+          R.m(
+            ['at', R.prop($note, 'issued_at')],
+            ['kind', 'إشعار دائن'],
+            ['ref', R.prop($note, 'number')],
+            ['debit', 0],
+            ['credit', F.round(R.num(R.prop($note, 'amount')), 3)]
+          )
+        )
+      }
+      L3: for (const [, v3] of R.each(await R.prop($inv, 'debitNotes'))) {
+        $note = v3
+        $rows = R.put(
+          $rows,
+          [R.NEXT],
+          R.m(
+            ['at', R.prop($note, 'issued_at')],
+            ['kind', 'إشعار مدين'],
+            ['ref', R.prop($note, 'number')],
+            ['debit', F.round(R.num(R.prop($note, 'amount')), 3)],
+            ['credit', 0]
+          )
+        )
+      }
+    }
+    $payments = await R.call(
+      R.call(
+        R.call(CustomerPayment.query().where('business_id', $businessId), 'where', [
+          'customer_id',
+          $customerId,
+        ]),
+        'live',
+        []
+      ),
+      'get',
+      []
+    )
+    L4: for (const [, v4] of R.each($payments)) {
+      $p = v4
+      $rows = R.put(
+        $rows,
+        [R.NEXT],
+        R.m(
+          ['at', R.prop($p, 'occurred_at')],
+          ['kind', 'تحصيل'],
+          ['ref', R.prop($p, 'number')],
+          ['debit', 0],
+          ['credit', F.round(R.num(R.prop($p, 'amount')), 3)]
+        )
+      )
+    }
+    F.usort($rows, ($a: any, $b: any): any =>
+      R.cmp(
+        R.l(R.prop(R.at($a, 'at'), 'timestamp') ?? 0, R.at($a, 'ref')),
+        R.l(R.prop(R.at($b, 'at'), 'timestamp') ?? 0, R.at($b, 'ref'))
+      )
+    )
+    $opening = 0
+    $out = R.l()
+    $running = 0
+    L5: for (const [, v5] of R.each($rows)) {
+      $r = v5
+      $delta = R.num(R.at($r, 'debit')) - R.num(R.at($r, 'credit'))
+      if (R.at($r, 'at') != null && R.t(R.call(R.at($r, 'at'), 'lt', [$from]))) {
+        $opening = F.round(R.add($opening, $delta), 3)
+        continue L5
+      }
+      if (R.at($r, 'at') != null && R.t(R.call(R.at($r, 'at'), 'gt', [$to]))) {
+        continue L5
+      }
+      $running = F.round(R.add(R.same($out, R.l()) ? $opening : $running, $delta), 3)
+      $out = R.put(
+        $out,
+        [R.NEXT],
+        R.cp(
+          R.add(
+            $r,
+            R.m(['at', R.call(R.at($r, 'at'), 'format', ['Y-m-d'], true)], ['balance', $running])
+          )
+        )
+      )
+    }
+    return R.m(
+      ['opening', $opening],
+      ['rows', R.cp($out)],
+      ['closing', R.same($out, R.l()) ? $opening : $running]
+    )
+  }
+
   static async uninvoicedOrders(
     $businessId: any,
     $customerId: any = null,
@@ -235,3 +369,4 @@ export class Receivables {
     )
   }
 }
+R.register(Receivables)

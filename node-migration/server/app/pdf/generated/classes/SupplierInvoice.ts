@@ -56,6 +56,10 @@ export class SupplierInvoice extends R.Model {
     return R.call($q, 'where', ['approval_status', SupplierInvoices.APPROVED])
   }
 
+  settlement(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\SupplierSettlement', 'settlement_id'])
+  }
+
   supplier(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Supplier'])
   }

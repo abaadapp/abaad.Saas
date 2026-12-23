@@ -127,3 +127,4 @@ export class Entitlements {
     return R.at($hit, 'rows')
   }
 }
+R.register(Entitlements)

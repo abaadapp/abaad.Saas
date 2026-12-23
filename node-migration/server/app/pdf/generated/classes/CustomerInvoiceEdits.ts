@@ -51,3 +51,4 @@ export class CustomerInvoiceEdits {
     return await AccountingPolicies.on($businessId, CustomerInvoiceEdits.POLICY)
   }
 }
+R.register(CustomerInvoiceEdits)

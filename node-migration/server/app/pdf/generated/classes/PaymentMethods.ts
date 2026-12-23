@@ -32,3 +32,4 @@ export class PaymentMethods {
     return F.__($method)
   }
 }
+R.register(PaymentMethods)

@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class Quotation extends R.Model {
   static fqcn = 'App\\Models\\Quotation'
@@ -19,6 +19,15 @@ export class Quotation extends R.Model {
     appends: [],
     events: false,
   }
+  static get EXPIRED(): any {
+    return R.once(this, 'EXPIRED', () => 'منتهي')
+  }
+  static get DRAFT(): any {
+    return R.once(this, 'DRAFT', () => 'مسودة')
+  }
+  static get SENT(): any {
+    return R.once(this, 'SENT', () => 'مُرسل')
+  }
 
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
@@ -32,6 +41,10 @@ export class Quotation extends R.Model {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])
   }
 
+  isOpen(): any {
+    return F.in_array(R.prop(this, 'status'), R.l(Quotation.DRAFT, Quotation.SENT), true)
+  }
+
   items(): any {
     return R.call(
       R.call(R.call(this, 'hasMany', ['App\\Models\\QuotationItem']), 'orderBy', ['sort_order']),
@@ -42,6 +55,17 @@ export class Quotation extends R.Model {
 
   project(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Project'])
+  }
+
+  state(): any {
+    if (
+      R.t(R.call(this, 'isOpen', [])) &&
+      R.prop(this, 'valid_until') != null &&
+      R.t(R.call(R.prop(this, 'valid_until'), 'lt', [F.today()]))
+    ) {
+      return Quotation.EXPIRED
+    }
+    return R.s(R.prop(this, 'status'))
   }
 }
 R.register(Quotation)

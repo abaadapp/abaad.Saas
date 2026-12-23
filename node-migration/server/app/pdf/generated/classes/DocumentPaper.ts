@@ -5,6 +5,7 @@ import { Business } from './Business.js'
 import { Snapshot } from './Snapshot.js'
 import { Money } from './Money.js'
 import { Customer } from './Customer.js'
+import { InvoiceDeliveries } from './InvoiceDeliveries.js'
 import { CustomerInvoiceEdits } from './CustomerInvoiceEdits.js'
 import { PurchaseOrders } from './PurchaseOrders.js'
 import { NotesAndEdits } from './NotesAndEdits.js'
@@ -209,7 +210,7 @@ export class DocumentPaper {
         ),
       ],
       ['totals', R.cp($totals)],
-      ['notes', R.s(R.prop($payment, 'notes') ?? '')]
+      ['notes', R.s((await R.prop($payment, 'notes')) ?? '')]
     )
   }
 
@@ -291,7 +292,11 @@ export class DocumentPaper {
       [
         'notes',
         R.s(
-          R.t((_t6 = R.t((_t7 = R.prop($order, 'delivery_notes'))) ? _t7 : R.prop($order, 'notes')))
+          R.t(
+            (_t6 = R.t((_t7 = R.prop($order, 'delivery_notes')))
+              ? _t7
+              : await R.prop($order, 'notes'))
+          )
             ? _t6
             : ''
         ),
@@ -372,7 +377,89 @@ export class DocumentPaper {
           )
         ),
       ],
-      ['notes', R.s(R.prop($grn, 'notes') ?? '')]
+      ['notes', R.s((await R.prop($grn, 'notes')) ?? '')]
+    )
+  }
+
+  static async forInvoiceDelivery($note: any): Promise<any> {
+    let $invoice: any, _t1: any
+    $invoice = await R.prop($note, 'invoice')
+    return R.m(
+      ['title', F.__('مذكرة تسليم')],
+      ['number', R.s(R.prop($note, 'number'))],
+      ['status', R.same(R.prop($note, 'status'), InvoiceDeliveries.CANCELLED) ? F.__('ملغى') : ''],
+      ['date', R.call(F.optional(R.prop($note, 'delivered_at')), 'format', ['Y-m-d'])],
+      ['branch', R.prop(F.optional(await R.prop($note, 'branch')), 'name')],
+      ['employee', null],
+      [
+        'meta',
+        F.array_values(
+          F.array_filter(
+            R.l(
+              R.m(
+                ['label', 'الفاتورة'],
+                ['value', R.s(R.prop(F.optional($invoice), 'number') ?? '')]
+              ),
+              R.m(
+                ['label', 'أمر الشراء'],
+                ['value', R.s(R.prop(F.optional($invoice), 'po_number') ?? '')]
+              ),
+              R.m(
+                ['label', 'المشروع'],
+                ['value', R.s(R.prop(F.optional(await R.prop($note, 'project')), 'name') ?? '')]
+              ),
+              R.m(['label', 'السائق'], ['value', R.s(R.prop($note, 'driver') ?? '')])
+            ),
+            ($r: any): any => F.filled(R.at($r, 'value'))
+          )
+        ),
+      ],
+      [
+        'parties',
+        R.l(
+          R.m(
+            ['cap', 'المستلِم'],
+            [
+              'lines',
+              F.array_values(
+                F.array_filter(
+                  R.l(
+                    R.t((_t1 = R.prop(F.optional($invoice), 'customer_name')))
+                      ? _t1
+                      : R.prop(F.optional(await R.prop($note, 'customer')), 'name'),
+                    F.filled(R.prop($note, 'recipient'))
+                      ? R.s(F.__('عناية')) + ': ' + R.s(R.prop($note, 'recipient'))
+                      : null,
+                    R.prop($note, 'address')
+                  )
+                )
+              ),
+            ]
+          )
+        ),
+      ],
+      [
+        'items',
+        R.call(
+          R.call(
+            R.call(await R.prop($note, 'items'), 'map', [
+              ($i: any): any =>
+                R.m(
+                  ['name', R.s(R.prop($i, 'name'))],
+                  ['qty', DocumentPaper.qty(R.prop($i, 'quantity'))],
+                  ['unit', ''],
+                  ['total', '']
+                ),
+            ]),
+            'values',
+            []
+          ),
+          'all',
+          []
+        ),
+      ],
+      ['totals', R.l()],
+      ['notes', R.s((await R.prop($note, 'notes')) ?? '')]
     )
   }
 
@@ -647,7 +734,7 @@ export class DocumentPaper {
         ),
       ],
       ['totals', R.cp($totals)],
-      ['notes', R.s(R.prop($po, 'notes') ?? '')]
+      ['notes', R.s((await R.prop($po, 'notes')) ?? '')]
     )
   }
 
@@ -785,7 +872,7 @@ export class DocumentPaper {
         ),
       ],
       ['totals', R.cp($totals)],
-      ['notes', R.s(R.prop($quotation, 'notes') ?? '')],
+      ['notes', R.s((await R.prop($quotation, 'notes')) ?? '')],
       ['terms', R.s(R.prop($quotation, 'terms') ?? '')]
     )
   }
@@ -1028,8 +1115,11 @@ export class DocumentPaper {
         ),
       ],
       ['totals', R.cp($totals)],
-      ['notes', R.s(R.t((_t7 = R.prop($order, 'notes'))) ? _t7 : '')],
-      ['order_notes', R.t($notesOn) ? R.s(R.t((_t8 = R.prop($order, 'notes'))) ? _t8 : '') : '']
+      ['notes', R.s(R.t((_t7 = await R.prop($order, 'notes'))) ? _t7 : '')],
+      [
+        'order_notes',
+        R.t($notesOn) ? R.s(R.t((_t8 = await R.prop($order, 'notes'))) ? _t8 : '') : '',
+      ]
     )
   }
 
@@ -1133,7 +1223,7 @@ export class DocumentPaper {
       ],
       ['items', R.l()],
       ['totals', R.cp($totals)],
-      ['notes', R.s(R.prop($invoice, 'notes') ?? '')]
+      ['notes', R.s((await R.prop($invoice, 'notes')) ?? '')]
     )
   }
 
@@ -1557,3 +1647,4 @@ export class DocumentPaper {
     return R.int($days) === 0 ? F.__('مستحق فورًا') : F.__('صافي :n يومًا', R.m(['n', R.int($days)]))
   }
 }
+R.register(DocumentPaper)

@@ -60,3 +60,4 @@ export class GoogleReviews {
     return $id == null ? null : 'https://search.google.com/local/writereview?placeid=' + R.s($id)
   }
 }
+R.register(GoogleReviews)

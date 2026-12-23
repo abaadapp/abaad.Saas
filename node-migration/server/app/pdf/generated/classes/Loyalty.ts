@@ -306,3 +306,4 @@ export class Loyalty {
     )
   }
 }
+R.register(Loyalty)

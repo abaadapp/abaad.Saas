@@ -214,3 +214,4 @@ export class MarketingSettings {
     ))
   }
 }
+R.register(MarketingSettings)

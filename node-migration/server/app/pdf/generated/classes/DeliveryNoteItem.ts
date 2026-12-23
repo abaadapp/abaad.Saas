@@ -23,5 +23,9 @@ export class DeliveryNoteItem extends R.Model {
   note(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\DeliveryNote', 'delivery_note_id'])
   }
+
+  product(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Product'])
+  }
 }
 R.register(DeliveryNoteItem)

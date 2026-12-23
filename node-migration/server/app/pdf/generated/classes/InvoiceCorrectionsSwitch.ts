@@ -8,3 +8,4 @@ export class InvoiceCorrectionsSwitch {
     return R.once(this, 'KEY', () => 'customer_invoice_corrections')
   }
 }
+R.register(InvoiceCorrectionsSwitch)

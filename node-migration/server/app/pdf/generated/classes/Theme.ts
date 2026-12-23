@@ -124,3 +124,4 @@ export class Theme {
     )
   }
 }
+R.register(Theme)

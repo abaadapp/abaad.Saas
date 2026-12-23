@@ -24,3 +24,4 @@ export class PricingPolicy {
       : PricingPolicy.LEGACY
   }
 }
+R.register(PricingPolicy)

@@ -48,3 +48,4 @@ export class ReceiptTemplate {
     )
   }
 }
+R.register(ReceiptTemplate)

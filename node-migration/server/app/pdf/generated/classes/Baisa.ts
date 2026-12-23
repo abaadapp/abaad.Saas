@@ -38,7 +38,7 @@ export class Baisa {
     return R.call(Baisa.halfUp(R.call($n, 'multipliedBy', [1000]), $d), 'toInt', [])
   }
 
-  static spread($amount: any, $weights: any): any {
+  static async spread($amount: any, $weights: any): Promise<any> {
     let $shares: any, $sum: any, $k: any, $w: any, $left: any, $order: any, $add: any
     $amount = R.int($amount)
     $shares = R.cp(F.array_map((): any => 0, $weights))
@@ -46,7 +46,7 @@ export class Baisa {
     if (R.cmp($amount, 0) <= 0 || R.cmp($sum, 0) <= 0) {
       return $shares
     }
-    $amount = F.min($amount, $sum)
+    $amount = await F.min($amount, $sum)
     L1: for (const [k1, v1] of R.each($weights)) {
       $k = k1
       $w = v1
@@ -55,9 +55,11 @@ export class Baisa {
         [$k],
         R.cp(
           R.call(
-            R.call(R.call(BigInteger.of(F.max(0, $w)), 'multipliedBy', [$amount]), 'quotient', [
-              $sum,
-            ]),
+            await R.call(
+              R.call(BigInteger.of(F.max(0, $w)), 'multipliedBy', [$amount]),
+              'quotient',
+              [$sum]
+            ),
             'toInt',
             []
           )
@@ -85,3 +87,4 @@ export class Baisa {
     return R.div(R.num($baisa), 1000)
   }
 }
+R.register(Baisa)

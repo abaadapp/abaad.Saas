@@ -127,3 +127,4 @@ export class InvoiceBranding {
     }
   }
 }
+R.register(InvoiceBranding)

@@ -7,4 +7,42 @@ export class OrderStatus {
   static get CANCELLED(): any {
     return R.once(this, 'CANCELLED', () => 'ملغي')
   }
+  static get CLOSED(): any {
+    return R.once(this, 'CLOSED', () =>
+      R.l(
+        OrderStatus.DELIVERED,
+        OrderStatus.PICKED_UP,
+        OrderStatus.COMPLETED,
+        OrderStatus.CANCELLED
+      )
+    )
+  }
+  static get PENDING(): any {
+    return R.once(this, 'PENDING', () => 'جديد')
+  }
+  static get CONFIRMED(): any {
+    return R.once(this, 'CONFIRMED', () => 'مؤكّد')
+  }
+  static get PREPARING(): any {
+    return R.once(this, 'PREPARING', () => 'قيد التجهيز')
+  }
+  static get READY(): any {
+    return R.once(this, 'READY', () => 'جاهز')
+  }
+  static get OUT_FOR_DELIVERY(): any {
+    return R.once(this, 'OUT_FOR_DELIVERY', () => 'خرج للتوصيل')
+  }
+  static get DELIVERED(): any {
+    return R.once(this, 'DELIVERED', () => 'تم التسليم')
+  }
+  static get PICKED_UP(): any {
+    return R.once(this, 'PICKED_UP', () => 'تم الاستلام')
+  }
+  static get COMPLETED(): any {
+    return R.once(this, 'COMPLETED', () => 'مكتمل')
+  }
+  static get DELIVERY_FAILED(): any {
+    return R.once(this, 'DELIVERY_FAILED', () => 'تعذّر التوصيل')
+  }
 }
+R.register(OrderStatus)

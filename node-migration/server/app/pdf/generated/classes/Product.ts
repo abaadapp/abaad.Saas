@@ -31,9 +31,56 @@ export class Product extends R.Model {
     appends: [],
     events: false,
   }
+  static get UNTRACKED(): any {
+    return R.once(this, 'UNTRACKED', () => 'غير مرتبط بالمخزون')
+  }
+
+  boutique(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Boutique'])
+  }
 
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
+  }
+
+  category(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\Category'])
+  }
+
+  getQtyAttribute(): any {
+    return R.prop(this, 'quantity')
+  }
+
+  getStockStatusAttribute(): any {
+    return R.call(this, 'stockStatusAt', [R.int(R.prop(this, 'quantity'))])
+  }
+
+  orderItems(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\OrderItem'])
+  }
+
+  scopeNeedsStockAlert($query: any): any {
+    return R.call(R.call($query, 'where', ['tracks_stock', true]), 'whereColumn', [
+      'quantity',
+      '<',
+      'alert_qty',
+    ])
+  }
+
+  static statusFor($quantity: any, $alertQty: any): any {
+    $quantity = R.int($quantity)
+    $alertQty = R.int($alertQty)
+    if (R.cmp($quantity, 0) <= 0) {
+      return 'نفد المخزون'
+    }
+    return R.cmp($quantity, $alertQty) < 0 ? 'منخفض' : 'متوفر'
+  }
+
+  stockStatusAt($quantity: any): any {
+    $quantity = R.int($quantity)
+    return R.t(R.call(this, 'tracksStock', []))
+      ? Product.statusFor($quantity, R.int(R.prop(this, 'alert_qty')))
+      : Product.UNTRACKED
   }
 
   tracksStock(): any {

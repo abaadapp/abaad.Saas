@@ -27,6 +27,7 @@ import { Money } from './Money.js'
 import { OrderItem } from './OrderItem.js'
 import { Domains } from './Domains.js'
 import { R, F } from '../../runtime/index.js'
+import { Pdf } from '../../native/pdf.js'
 
 export class DocumentRenderer {
   static fqcn = 'App\\Support\\DocumentRenderer'
@@ -358,6 +359,13 @@ export class DocumentRenderer {
     return $out
   }
 
+  static async pdf($html: any, $name: any, $context: any = null): Promise<any> {
+    $html = R.s($html)
+    $name = R.s($name)
+    if ($context != null) $context = R.s($context)
+    return await Pdf.sheet($html, $name, PaperSize.A4, false, null, $context)
+  }
+
   static async prepSheetStrip($businessId: any, $sheet: any, $width: any): Promise<any> {
     let $tpl: any, $business: any
     $businessId = R.int($businessId)
@@ -651,3 +659,4 @@ export class DocumentRenderer {
     return R.t($url) ? F.rtrim(R.s(F.preg_replace('#^https?://#', '', $url)), '/') : ''
   }
 }
+R.register(DocumentRenderer)

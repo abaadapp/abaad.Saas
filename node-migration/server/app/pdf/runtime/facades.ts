@@ -1,7 +1,8 @@
 /** C15 — واجهاتُ Laravel التي تلمسها الأوراق */
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { crc32, deflateRawSync } from 'node:zlib'
+import { dirname, resolve } from 'node:path'
 import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
 import { ctx, clock } from './ctx.js'
 import * as F from './lib.js'
@@ -45,6 +46,7 @@ export const RuntimeException = mkErr('RuntimeException')
 export const InvalidArgumentException = mkErr('InvalidArgumentException')
 export const LogicException = mkErr('LogicException')
 export const Exception = mkErr('Exception')
+export const DomainException = mkErr('DomainException')
 export const ValidationException = mkErr('Illuminate\\Validation\\ValidationException') as any
 export class NotFoundHttpException extends HttpException {
   constructor(msg: any = '') {
@@ -125,6 +127,8 @@ export const Str = {
     return o.slice(0, int(n))
   },
   uuid: () => crypto.randomUUID(),
+  /** اللاتينيُّ كما هو؛ وتحويلُ غيره (voku/portable-ascii) لم يُنقل — لا يبلغه إلّا اسمُ ملفّ تقريرٍ كُتبت فترتُه في الرابط بغير اللاتينيّة */
+  ascii: (x: any) => { if (/[^\x00-\x7f]/.test(s(x))) throw new Error('C15: Str::ascii لغير اللاتينيّ'); return s(x) },
   snake: (x: any) => snake(s(x)),
   studly: (x: any) => studly(s(x)),
   camel: (x: any) => F.lcfirst(studly(s(x))),
@@ -249,7 +253,8 @@ export const Auth = {
   check: () => ctx().user != null,
   guard: () => Auth,
 }
-export const Log = { info() {}, warning() {}, error() {}, debug() {} }
+const quiet = (..._: any[]) => {}
+export const Log = { info: quiet, warning: quiet, error: quiet, debug: quiet }
 const MIME: [RegExp, string][] = [
   [/^\x89PNG/, 'image/png'],
   [/^\xff\xd8\xff/, 'image/jpeg'],
@@ -273,13 +278,15 @@ const disk = (name: string) => {
         (/^[\x09\x0a\x0d\x20-\x7e]*$/.test(h) ? 'text/plain' : 'application/octet-stream')
       )
     },
-    url: (x: any) => `${conf.appUrl()}/storage/${s(x).replace(/^\/+/, '')}`,
+    url: (x: any) => `${conf.publicUrl()}/${s(x).replace(/^\/+/, '')}`,
     path: (x: any) => p(x),
+    put: (x: any, v: any) => { mkdirSync(dirname(p(x)), { recursive: true }); writeFileSync(p(x), Buffer.isBuffer(v) ? v : s(v)); return true },
+    delete: (x: any) => { if (existsSync(p(x))) unlinkSync(p(x)); return true },
   }
 }
 export const Storage = {
   disk: (n: any = null) => disk(s(n ?? 'local')),
-  url: (x: any) => disk('public').url(x),
+  url: (x: any) => `/storage/${s(x).replace(/^\/+/, '')}`,
 }
 export const File = {
   exists: (x: any) => existsSync(s(x)),
@@ -290,7 +297,9 @@ export const Cache = {
   remember: async (_k: any, _t: any, f: any) => f(),
   rememberForever: async (_k: any, f: any) => f(),
   get: (_k: any, d: any = null) => F.value(d),
-  put: () => true,
+  many: (k: any) => m(...arr(k).vals().map((x) => [x, null])),
+  put: (..._: any[]) => true,
+  forever: () => true,
   forget: () => true,
   has: () => false,
 }
@@ -361,7 +370,15 @@ export const url_ = (p: any = null): any => {
   return ctx().baseUrl + (x === '' || x === '/' ? '' : '/' + x.replace(/^\/+|\/+$/g, ''))
 }
 export const Route = { has: (n: any) => s(n) in conf.routes() }
+/** يُثبَّت الجذرُ لرسمٍ واحد ثمّ يُردّ (رابطُ الورقة لا يتبع نطاقَ من يفتحها) */
+const roots = new WeakMap<any, string>()
+export const forceRootUrl = (x: any) => {
+  const c = ctx()
+  if (!roots.has(c)) roots.set(c, c.baseUrl)
+  c.baseUrl = x === null ? roots.get(c)! : s(x).replace(/\/+$/, '')
+}
 export const URL = {
+  forceRootUrl,
   to: url_,
   route: route_,
   signedRoute: () => {
@@ -420,15 +437,56 @@ export class View {
     return true
   }
 }
+/** ترويساتُ الردّ: أسماؤها بلا فرق حالة، كما في HeaderBag */
+export class Headers {
+  h = new Map<string, any>([['cache-control', 'no-cache, private']])
+  set(k: any, v: any) {
+    const n = s(k).toLowerCase()
+    if (n === 'cache-control') {
+      // Symfony يرتّب التوجيهات أبجديًّا ويضيف private ما لم يُذكر خلافه
+      const d = s(v).split(',').map((x) => x.trim()).filter(Boolean).sort()
+      v = d.some((x) => /^(public|private|s-maxage)/.test(x)) ? d.join(', ') : [...d, 'private'].join(', ')
+    }
+    this.h.set(n, v)
+  }
+  get(k: any, d: any = null) {
+    return this.h.get(s(k).toLowerCase()) ?? d
+  }
+  has(k: any) {
+    return this.h.has(s(k).toLowerCase())
+  }
+}
 export class Response {
+  static fqcn = 'Illuminate\\Http\\Response'
+  headers = new Headers()
+  job: any = null
   constructor(
     public body: any = '',
     public status: any = 200,
-    public headers: any = new PArr()
-  ) {}
+    h: any = null
+  ) {
+    if (h) for (const [k, v] of each(h)) this.headers.set(k, v)
+  }
   getContent() {
     return this.body
   }
+  getStatusCode() {
+    return this.status
+  }
+  header(k: any, v: any) {
+    this.headers.set(k, v)
+    return this
+  }
+  withHeaders(h: any) {
+    for (const [k, v] of each(h)) this.headers.set(k, v)
+    return this
+  }
+}
+/** response() بلا وسائط: المصنع */
+export const responses = {
+  json: (x: any, status: any = 200) => new Response(F.json_encode(x), status, m(['Content-Type', 'application/json'])),
+  view: (n: any, d: any = null, st: any = 200, h: any = null) => new Response(new View(s(n), arr(d)), st, h ?? m(['Content-Type', 'text/html; charset=utf-8'])),
+  make: (b: any = '', st: any = 200, h: any = null) => new Response(b, st, h),
 }
 /** بلا طلبٍ (رسمٌ في طابور) كلُّ سؤالٍ عنه null */
 export const RequestFacade: any = new Proxy(
@@ -442,6 +500,58 @@ export const RequestFacade: any = new Proxy(
       },
   }
 )
+/** الترتيبُ العربيّ كما في Collator('ar') — المقارنةُ في parity تكشف فرقَ ICU إن ظهر */
+export class Collator { private c = new Intl.Collator('ar'); constructor(_l: any) {} compare(a: any, b: any) { return Math.sign(this.c.compare(s(a), s(b))) } }
+export class PDO {
+  static DETERMINISTIC = 1
+  static SQLITE_DETERMINISTIC = 1
+}
+/** صيغُ العدد: ‎{0} … |[2,10] …‎ أو صيغُ اللغة بترتيبها (العربيّةُ ستّ) */
+export class MessageSelector {
+  choose(line: any, n: any, locale: any): string {
+    const seg = s(line).split('|')
+    const k = num(n)
+    for (const p of seg) {
+      const r = /^[{[]([^[\]{}]*)[}\]]([\s\S]*)/.exec(p)
+      if (!r) continue
+      if (r[1].includes(',')) { const [a, b] = r[1].split(','); if ((b === '*' && k >= Number(a)) || (a === '*' && k <= Number(b)) || (k >= Number(a) && k <= Number(b))) return r[2].trim() } else if (Number(r[1]) === k) return r[2].trim()
+    }
+    const plain = seg.map((p) => p.replace(/^[{[]([^[\]{}]*)[}\]]/, ''))
+    const l = s(locale)
+    const i = l === 'ar' ? (k === 0 ? 0 : k === 1 ? 1 : k === 2 ? 2 : k % 100 >= 3 && k % 100 <= 10 ? 3 : k % 100 >= 11 && k % 100 <= 99 ? 4 : 5) : k === 1 ? 0 : 1
+    return plain.length === 1 || plain[i] === undefined ? plain[0] : plain[i]
+  }
+}
+/** ZIP بمحتوًى مضغوط — لملفّ Word الوحيد (دفتر الشروط) */
+export class ZipArchive {
+  static OVERWRITE = 8
+  static CREATE = 1
+  private path = ''
+  private files: [string, Buffer][] = []
+  open(p: any, _f: any = 0) { this.path = s(p); return true }
+  addFromString(n: any, x: any) { this.files.push([s(n), Buffer.from(s(x))]); return true }
+  close() {
+    const parts: Buffer[] = []
+    const dir: Buffer[] = []
+    let at = 0
+    for (const [n, x] of this.files) {
+      const z = deflateRawSync(x)
+      const h = Buffer.alloc(26)
+      h.writeUInt16LE(20, 0); h.writeUInt16LE(0x800, 2); h.writeUInt16LE(8, 4); h.writeUInt16LE(0, 6); h.writeUInt16LE(0x21, 8)
+      h.writeUInt32LE(crc32(x), 10); h.writeUInt32LE(z.length, 14); h.writeUInt32LE(x.length, 18); h.writeUInt16LE(Buffer.byteLength(n), 22)
+      parts.push(Buffer.from('PK\x03\x04'), h, Buffer.from(n), z)
+      const tail = Buffer.alloc(14)
+      tail.writeUInt32LE(at, 10)
+      dir.push(Buffer.from('PK\x01\x02\x14\x00'), h, tail, Buffer.from(n))
+      at += 30 + Buffer.byteLength(n) + z.length
+    }
+    const d = Buffer.concat(dir)
+    const end = Buffer.alloc(18)
+    end.writeUInt16LE(this.files.length, 4); end.writeUInt16LE(this.files.length, 6); end.writeUInt32LE(d.length, 8); end.writeUInt32LE(at, 12)
+    writeFileSync(this.path, Buffer.concat([...parts, d, Buffer.from('PK\x05\x06'), end]))
+    return true
+  }
+}
 export class BigInteger {
   static phpName = 'BigInteger'
   static fqcn = 'Brick\\Math\\BigInteger'

@@ -15,3 +15,4 @@ export class NotesAndEdits {
     )
   }
 }
+R.register(NotesAndEdits)

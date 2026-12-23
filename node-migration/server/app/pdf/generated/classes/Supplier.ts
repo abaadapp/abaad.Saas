@@ -31,5 +31,9 @@ export class Supplier extends R.Model {
       3
     )
   }
+
+  purchaseOrders(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\PurchaseOrder'])
+  }
 }
 R.register(Supplier)

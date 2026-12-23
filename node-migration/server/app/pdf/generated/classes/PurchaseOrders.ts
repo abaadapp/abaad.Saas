@@ -10,3 +10,4 @@ export class PurchaseOrders {
     return $method == null || $method === '' ? '' : F.__($method)
   }
 }
+R.register(PurchaseOrders)

@@ -39,6 +39,10 @@ export class Business extends R.Model {
     return R.call(this, 'hasMany', ['App\\Models\\BusinessAddon'])
   }
 
+  branches(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Branch'])
+  }
+
   getLogoAttribute($value: any): any {
     if (!R.t($value)) {
       return null
@@ -53,8 +57,16 @@ export class Business extends R.Model {
     return R.call(this, 'hasMany', ['App\\Models\\Invoice'])
   }
 
+  orders(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Order'])
+  }
+
   plan(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Plan'])
+  }
+
+  products(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Product'])
   }
 
   scopeLive($query: any): any {
@@ -74,6 +86,38 @@ export class Business extends R.Model {
 
   scopeReal($query: any): any {
     return R.call($query, 'where', ['is_demo', false])
+  }
+
+  scopeSubscribed($query: any): any {
+    return R.call(R.call($query, 'live', []), 'whereExists', [
+      ($q: any): any =>
+        R.call(
+          R.call(R.call(R.call($q, 'selectRaw', ['1']), 'from', ['invoices']), 'whereColumn', [
+            'invoices.business_id',
+            'businesses.id',
+          ]),
+          'where',
+          ['invoices.status', 'مدفوعة']
+        ),
+    ])
+  }
+
+  scopeTrialing($query: any): any {
+    return R.call(R.call($query, 'live', []), 'whereNotExists', [
+      ($q: any): any =>
+        R.call(
+          R.call(R.call(R.call($q, 'selectRaw', ['1']), 'from', ['invoices']), 'whereColumn', [
+            'invoices.business_id',
+            'businesses.id',
+          ]),
+          'where',
+          ['invoices.status', 'مدفوعة']
+        ),
+    ])
+  }
+
+  users(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\User'])
   }
 }
 R.register(Business)

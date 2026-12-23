@@ -1,7 +1,7 @@
 # PROGRESS C2 — Report data services and PDF replacement study
 
 ## 1. Updated
-2026-12-23 21:54 UTC · head: last commit of `migration/c2-reports` · ≈ 10.5 h of work so far.
+2026-12-23 23:57 UTC · head: last commit of `migration/c2-reports` · ≈ 11 h of work so far, plus about 2 h of unattended runs.
 
 ## 2. Done (verified)
 Test copy = this branch at its head + C15's files + `c15/hooks.py` + `c2/hooks.py`; `laravel-ref` re-synced to the same commit (`f5ead077c`).
@@ -12,6 +12,8 @@ Test copy = this branch at its head + C15's files + `c15/hooks.py` + `c2/hooks.p
 | All report functions, periods, dashboard figures, list files | `c2/fn.mjs`: same vector to Laravel and to TypeScript, deep compare, clock fixed in every vector | 35 specs, 26,619 vectors, 293,771 rows, **0 mismatches** |
 | The same functions on a hostile database (`c2/hostile.php`: random amounts, a tenth of the rows moved to another shop while their references stay) | same oracle | 26,613 vectors, **0 mismatches**; a second, harsher variant found one real difference (section 6), fixed, then 0 |
 | Pages, files, refusals, support sessions, link parsing | `c2/http.mjs`, every role × two languages | **5,295 passed, 0 failed**: pages 992, CSV 1,110, workbooks 354, activity-log rows 568, live stamp 916, dashboard 191, others |
+| Mutants, services | seeded database, complete run on the final code; the undecided ones on the hostile database | 1,047: **806 + 45 killed, 192 equivalent with a written reason, 4 on switched-off policies, 0 unexplained** |
+| Mutants, route guards | `c2/mutate_http.mjs` | **24 of 24 killed** (23 in the complete run; the last one after a fault in my test was fixed: `--bail` left shop 2 on the temporary plan) |
 | Route map, seed, PDF study | as before | 133 routes; 8 businesses |
 
 ## 3. In progress · Next
@@ -23,14 +25,16 @@ Test copy = this branch at its head + C15's files + `c15/hooks.py` + `c2/hooks.p
    Routes C15 lists as not registered (till receipts, print jobs, `/my/paper`) stay with C5/C8 and are not complete.
 2. **Payment links and Paymob refunds: the 501 is gone** from the dashboard and from the orders file. Rows of collected links come from the generated `PaidLinksList`/`AllSalesList` (C15, the same classes C6 uses) through `c2/wiring/paid_links.ts`. `PaymentLinks::awaiting` and `PaymobRefunds::awaiting` existed nowhere, so I ported them (`server/app/reports/payment_links.ts`). Test data: 13 signed notices accepted by Laravel itself, no connection to Paymob. In a tree without C15 the orders file still answers a named 501 for such a shop.
 3. **Dashboard.** The later line (20:10) wins: C10 owns the page. `c2/hooks.py` registers mine only where C10 is absent. C10 can import `dashboardPage` (`dashboard_page.ts`) and `snapshot` (`dashboard.ts`).
-4. **Mutants.** On the seeded database 1,048: 804 killed, 234 called equivalent, 10 survived; 3 of the 10 then killed with new seed rows. The 244 undecided went to the hostile database: 36 killed, then 12 more on the harsher variant. A complete run on the final code is **running now**; its list, one line and one reason per mutant, will be `c2/EQUIVALENT-MUTANTS.md`.
-   Survivors by the name of the switched-off policy: `boutique_invoice_pieces` (`ledger.ts` 160), `boutique_sale_accrual` (195, 204), `boutique_invoice_dues` (221). `boutique_partial_returns` (217) and `boutique_line_rounding` (`sales.ts` 465) were killed on the hostile database.
+4. **Mutants.** Counts in section 2. Review file, one line and one reason per mutant: `c2/EQUIVALENT-MUTANTS.md`. The hostile runs were made shortly before the last small edits and are matched to the final code by mutant position.
+   The 4 left, by policy: `boutique_invoice_pieces` (`ledger.ts` 160), `boutique_sale_accrual` (195, 204), `boutique_invoice_dues` (221).
 5. **Invalid sort in CSV: owner's decision applied.** `sort[]=…` on the orders, expenses and transactions CSV answers 422 with a clear message in the user's language, no file, no log row; a valid sort is unchanged. Recorded as C2-10. The Arabic and English texts are in `c2_controller.ts`, not in `lang/en.json`: that file is Laravel's, and I may not change Laravel. Say so if you want them there.
 6. **Trial balance** (C2-8): matched as it is.
 7. **`laravel-ref`** re-synced after every merge that brought main, checked by commit id.
 8. **Round 3.** The 403 test now compares Laravel's whole page. Order of the filter options: `c2/undefined_order.php` runs Laravel itself under two query plans and gets two orders of the same set, so it is undefined in Laravel and is compared as a set.
 
-Running now: full `run-all.sh`, then all mutants, then the 24 guard mutants. No result is claimed for them yet.
+**Full `run-all.sh` on the test copy: red (exit 1).** 14 steps pass (t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t5-0, t5a, t5b, t5lang, auto-fn, auto-scn, manifest), t12 is skipped outside its slot, two fail:
+- `auto-get`: routes of C2 and C15 that the baseline does not know. Of the 400 stored samples (the tool's limit), 380 are the 409 page with the same length on both sides, whose link carries each server's own port; 20 are the bodies of PDF files. No difference in status or page properties among them. The baseline needs regenerating after the merge.
+- `t3d`: 2 of 2,510, both from one race ("two lines of one order together, one on each, shop 1"). The request sent to **Laravel** was refused on `quantity`; nothing was half-written. Group X re-run three times on the same copy: 345 of 345 each time. **Cause not proven.** Likely: Laravel reads the order and then its lines without a lock, sees the other request's commit in between and takes it for a changed tax setting. The test does not keep the refusal text, so its owner would need to log it. I changed neither the test nor that route.
 
 ## 4. Not complete / debt
 - `orders/export-pdf` for shops with Paymob: re-test on C15's current head.
@@ -55,7 +59,8 @@ Mistakes of mine found in this round, both invisible to the earlier "0 failed":
 - The boutique column of the products file filtered boutiques by shop; Laravel reads them by id alone. I had listed that mutant as "equivalent, as in Laravel". Fixed, rule removed.
 
 ## 7. Needs from others / questions for the coordinator
-- `auto/baseline`: may need regenerating once my routes are registered (see the `auto-get` result, pending).
+- `t3d` (owner of T3D): the race above; please log the refusal message in that check.
+- `auto/baseline`: may need regenerating once my routes are registered (see `auto-get` in section 3).
 - For C3: `cogsFor`, `operatingExpenses`, `netRevenue` need only a plain `Ctx` object (`db, bid, locale, user: null, now, cap: null`), no HTTP context; the function oracle calls them that way.
 - Owner decisions listed at the end of the PDF study.
 

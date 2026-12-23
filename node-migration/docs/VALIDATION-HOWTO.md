@@ -46,5 +46,5 @@ const data = await request.validateSet(store({ bid: user.business_id }))
 
 ## الإثبات
 
-`bash node-migration/c1/run.sh` ‏(≈ 3 دقائق): الأوّليّات، المواضع كلّها، المجموعات المكتوبة، الإعلانات المولَّدة، أنواع الملفّات، وطبقة HTTP أمام Laravel حيّ. و`node c1/mutate.mjs` للطفرات.
+`bash node-migration/c1/run.sh` ‏(≈ 3 دقائق): الأوّليّات، ‏multipart أمام محلّل PHP، المواضع كلّها، المجموعات المكتوبة، الإعلانات المولَّدة، أنواع الملفّات، وطبقة HTTP أمام Laravel حيّ. و`node c1/mutate.mjs` للطفرات.
 قاعدةٌ جديدة: أضفها في `RULES` (وبديل رسالتها في `REPLACERS`) في `validator.ts`، ومعاملاتها في `c1/lib/sets.mjs`، ثمّ شغّل `c1/run.sh`.

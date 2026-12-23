@@ -24,13 +24,15 @@ if (process.argv.includes('--write') || process.argv.includes('--check')) {
   console.log(ok ? `PASS  [c5] مصفوفةُ الصلاحيات كما أُودعت — ${rows.length} مسارًا` : 'FAIL  [c5] ACCESS-MATRIX.md يخالف الناتج — أعد node c5/matrix.mjs --write')
   process.exit(ok ? 0 : 1)
 }
+// رمزُ الرابط العامّ عشوائيٌّ ويُرسم في نصّ الورقة: يُسبق برمزٍ معلوم
+const LINKS = `insert into document_links (business_id, token, linkable_type, linkable_id) select business_id, 'c5fixedtokenc5fixed' || id, 'App\\Models\\Order', id from orders`
 let bad = 0, n = 0; const out = {}
 await world(ACTORS, async () => {
   const fill = (uri) => uri.replace('{number}', id.rich).replace('{id}', uri.includes('print-jobs') ? id.j_wait : id.held).replace('{code}', 'base').replace('{item}', '1').replace('{addon}', '1').replace('{customer}', String(id.cu_plain))
   const list = routes.filter((_, i) => i % of === part - 1)
   for (const { method, uri } of list) {
     if (/\{/.test(fill(uri))) throw new Error('معاملٌ بلا قيمة: ' + uri)
-    const people = [null, ...ACTORS], ask = (list) => run({ name: `matrix/${method} ${uri}`, as: 'admin_a', steps: list.map((as) => ({ method, as, path: fill(uri), json: true, ...(method === 'GET' ? {} : { body: {} }) })) })
+    const people = [null, ...ACTORS], ask = (list) => run({ name: `matrix/${method} ${uri}`, as: 'admin_a', before: LINKS, steps: list.map((as) => ({ method, as, path: fill(uri), json: true, ...(method === 'GET' ? {} : { body: {} }) })) })
     let r = await ask(people)
     // T4C: من تهدم Laravel جلستَه يردّه Node إلى مالكها (409 أو ‎/session/resume‎)؛ فيُقارَن الباقون في تشغيلٍ ليس فيه
     const gone = new Set(people.filter((_, i) => (r.nodeReplies[i].status === 409 && r.nodeReplies[i].text.startsWith('C5: session')) || /\/session\/resume/.test(r.nodeReplies[i].location ?? '')))

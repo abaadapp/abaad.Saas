@@ -113,7 +113,7 @@ export default (id) => {
     late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\.|تغيّر إعداد الضريبة منذ بيعت [^"]*/, '«سبقه غيره»') })
   par('collect', [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ ...due(rich, 'نقدي')([]), as })), upd('balance_due = 6'))
   // «لم تتغيّر» تُفحص قبل القفل: المتأخّرُ لحظةً يُرفض، ومن قرأ مع السابق يُصحّح ثانيةً (C5-4) — مآلان
-  par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 6, ignore: [...race.ignore, 'created_by'] })
+  par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 15, ignore: [...race.ignore, 'created_by'] })
 // فاتورتان متماثلتان تتنازعان آخرَ قطعتين
   const twin = sale(p('p_rose')), second = sale(p('p_rose')).map((st, i) => (i ? (r) => ({ ...st([r[2]]) }) : st))
   out.push({ name: 'parallel/edit-last-piece', as: FIN, before: [ON], ...race, ignore: [...race.ignore, 'number', 'reference', 'subject', 'client_uuid', 'created_by'], steps: [...twin, ...second, { parallel: [[1, FIN], [3, ADMIN]].map(([k, as]) => ({ lazy: line('$' + k, 'p_low', 2, CASH), as })) }] })

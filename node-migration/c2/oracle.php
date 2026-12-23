@@ -8,7 +8,7 @@
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
-use App\Support\{CategoryName, CostsAndLosses, Demo, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
+use App\Support\{CategoryName, CostsAndLosses, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
 use Illuminate\Support\Carbon;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 $o = getopt('', ['in:', 'out:']);
@@ -30,7 +30,7 @@ while (($line = fgets($in)) !== false) {
     try {
         $q = $v['query'] ?? []; $bid = $v['bid'] ?? 0; $key = $v['key'] ?? '';
         $res = match ($v['op']) {
-            'report' => (function () use ($v, $q, $bid, $key, $filters) { $f = $filters($key, $q, Reports::period($key, $q)); $read = fn () => ReportData::$key($bid, $f); return ($v['uncapped'] ?? false) ? ReportData::uncapped($read) : $read(); })(),
+            'report' => (function () use ($v, $q, $bid, $key, $filters) { $f = $filters($key, $q, Reports::period($key, $q)); $read = fn () => ReportData::$key($bid, $f); if (isset($v['cap'])) { $cap = new ReflectionProperty(ReportData::class, 'cap'); $cap->setValue(null, $v['cap']); try { return $read(); } finally { $cap->setValue(null, ReportData::LIMIT); } } return ($v['uncapped'] ?? false) ? ReportData::uncapped($read) : $read(); })(),
             'period' => (function () use ($q, $bid, $key) { $p = Reports::period($key, $q); return ['prop' => Reports::periodProp($key, $p), 'parts' => $p->fileParts(), 'prev' => array_map(fn ($d) => $d->toDateTimeString(), $p->previous() ?? [])]; })(),
             'sales' => (function () use ($v, $q) { $p = Reports::period('sales', $q); $r = Reports::salesReport($p, $q['channel'] ?? null, $q['boutique'] ?? null); return ['report' => $r, 'rows' => Reports::rowsFor($r), 'breakdown' => Demo::paymentBreakdown($p, $r['channel'], $r['branchId'])]; })(),
             'drill' => CostsAndLosses::drill($bid, CostsAndLosses::scope($bid, $filters('costs', $q, Reports::period('costs', $q)), $u), $v['account_id'] ?? null, $v['page'] ?? 1),
@@ -38,6 +38,7 @@ while (($line = fgets($in)) !== false) {
             'suspicious' => Waste::suspiciousRows($bid),
             'category' => CategoryName::display($v['name'], $v['name_en'] ?? null, $v['locale']),
             'season' => (function () use ($v) { $s = new Season($v['season']); $c = SeasonCycle::current($s, today()); return ['status' => Seasons::status($s, today()), 'from' => $c['starts_at']->toDateString(), 'to' => $c['ends_at']->toDateString()]; })(),
+            'derive' => Profitability::derive(...array_map('floatval', $v['args'])),
             'number' => number_format($v['x'], $v['n']),
             'money' => Demo::money($v['x']),
         };

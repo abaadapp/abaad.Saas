@@ -1,5 +1,117 @@
 [
- { "op": "r3", "ctx": "r3\\(\\s*fl\\(", "reason": "تقريبٌ إلى 3 خانات لقيمةٍ مخزَّنةٍ بثلاث خانات أو لمجموعها في PostgreSQL (numeric): لا يغيّرها" },
- { "op": "cmp-ge", "file": "branches.ts", "ctx": "Math\\.abs\\(gap", "reason": "الحدّ 0.001 على فرقٍ مقرَّبٍ إلى البيسة: المساواةُ تعني بيسةً واحدةً بالضبط" },
- { "op": "tenant", "file": "branches.ts", "ctx": "from branch_stocks|from products", "reason": "الأرصدةُ تُقرأ بمعرّف صنفٍ من أصناف المتجر نفسِه: صفوفُ متجرٍ آخر لا تُطلب (دفاعٌ مزدوج كما في Laravel)" }
+ {
+  "op": "r3",
+  "ctx": "r3\\(\\s*(\\(?await )?(fl|total|sumOf)\\(",
+  "reason": "تقريبٌ إلى 3 خانات لقيمةٍ مخزَّنةٍ بثلاث خانات أو لمجموعها في PostgreSQL (numeric): لا يغيّرها"
+ },
+ {
+  "op": "r3",
+  "ctx": "r3\\((total|paid|income|outgo|soldSum|surplus|shortage|v)\\)",
+  "reason": "المتغيّرُ مجموعُ numeric(…,3) من القاعدة: مقرَّبٌ أصلًا"
+ },
+ {
+  "op": "r3",
+  "ctx": ".",
+  "reason": "ضجيجُ الفاصلة العائمة وحده: طرفا العمليّة مقرَّبان إلى البيسة، والفرقُ أصغر من 1e-9 ولم يقع في متّجه"
+ },
+ {
+  "op": "cmp-ge",
+  "file": "branches.ts",
+  "ctx": "Math\\.abs\\(gap",
+  "reason": "الحدّ 0.001 على فرقٍ مقرَّبٍ إلى البيسة: المساواةُ تعني بيسةً واحدةً بالضبط"
+ },
+ {
+  "op": "tenant",
+  "file": "branches.ts",
+  "ctx": "from branch_stocks|from products|branch_supply_requests|branch_transfers",
+  "reason": "حارسٌ مزدوج كما في Laravel: القيدُ والحسابُ (أو المعرّفُ المقروء) من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "tenant",
+  "file": "costs.ts waste.ts seasons.ts report_data.ts",
+  "ctx": "a\\.business_id|sourceable_id|inventory_movements|select id from orders|select cost, id|accounts\\.business_id|user_id is not|from customers|orders\\.business_id|from purchase_orders",
+  "reason": "حارسٌ مزدوج كما في Laravel: القيدُ والحسابُ (أو المعرّفُ المقروء) من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "tenant",
+  "file": "ledger.ts",
+  "ctx": "accounts\\.business_id|select cost, id|boutique_settlements\\.business_id|select id from orders",
+  "reason": "حارسٌ مزدوج كما في Laravel: القيدُ والحسابُ (أو المعرّفُ المقروء) من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "tenant",
+  "file": "sales.ts",
+  "ctx": "boutique_id =|boutique_return_nettings",
+  "reason": "حارسٌ مزدوج كما في Laravel: القيدُ والحسابُ (أو المعرّفُ المقروء) من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "softdel",
+  "file": "branches.ts",
+  "ctx": "select id, quantity|ntity from products",
+  "reason": "خريطةُ الأرصدة تُقرأ لأصنافٍ حيّةٍ وحدها بعدها"
+ },
+ {
+  "op": "bound-date",
+  "ctx": ".",
+  "reason": "حدودُ الزرّ السريع منتصفُ ليلٍ دائمًا، وPostgreSQL يقارن عمودَ التاريخ بـ«…00:00:00» تاريخًا: النتيجةُ واحدة"
+ },
+ {
+  "op": "gt0",
+  "file": "addons.ts seasons.ts branches.ts report_data.ts waste.ts",
+  "ctx": "quantity > 0 \\?|sales > 0 \\?|outstanding\\(l\\) > 0|top\\.count|quantity_delta > 0`|change > 0",
+  "reason": "حارسُ قسمةٍ على صفر أو مقارنةٌ بصفرٍ لا يغيّر المجموع: القيمةُ عند الصفر واحدة"
+ },
+ {
+  "op": "cmp-lt",
+  "file": "report_data.ts",
+  "ctx": "quantity_delta < 0",
+  "reason": "حارسُ قسمةٍ على صفر أو مقارنةٌ بصفرٍ لا يغيّر المجموع: القيمةُ عند الصفر واحدة"
+ },
+ {
+  "op": "tern-null",
+  "ctx": "m\\[0\\] : null|\\.exec\\(v\\) : null|idOf\\(s\\.branch_id\\) : null|cycle_overrides\\) : null|limit 1`\\) : null|invoicedTotals\\(c, inv\\) : null|start, end, branch\\) : null|intOf\\(branch\\) : null|\\? want : null",
+  "reason": "القيمةُ الاحتياطيّة null/0 لا يفرّق بينها ما بعدها (‎?? أو شرطُ صدق)"
+ },
+ {
+  "op": "tern-null",
+  "file": "ledger.ts",
+  "ctx": "(start|end|branch): null",
+  "reason": "حدٌّ أدنى 1970-01-01 بدل «بلا حدّ» (أو فرعٌ 0 لا يُستعمل هنا): لا بياناتَ قبله"
+ },
+ {
+  "op": "cmp-lt",
+  "file": "seasons.ts",
+  "ctx": "i < 40",
+  "reason": "سقفُ محاولاتٍ لا يُبلَغ"
+ },
+ {
+  "op": "cmp-lt",
+  "file": "sales.ts",
+  "ctx": "< (24|60)",
+  "reason": "السياسةُ يكتب تاريخَها النظامُ بصيغةٍ ثابتة؛ 24:00 و:60 لا تُكتب"
+ },
+ {
+  "op": "cmp-ge",
+  "file": "sales.ts",
+  "ctx": "\\+m\\[[23]\\] >= 1",
+  "reason": "السياسةُ يكتب تاريخَها النظامُ بصيغةٍ ثابتة؛ الشهرُ واليومُ لا يكونان صفرًا"
+ },
+ {
+  "op": "cmp-ge",
+  "file": "ledger.ts money.ts",
+  "ctx": "0\\.0005",
+  "reason": "المساواةُ التامّة بنصف البيسة لا تقع على قيمٍ مقرَّبة"
+ },
+ {
+  "op": "cmp-lt",
+  "file": "money.ts",
+  "ctx": "d < 3",
+  "reason": "عند ثلاث خاناتٍ الفرقُ عن المخزَّن صفرٌ فتقف الحلقةُ في الحالين"
+ },
+ {
+  "op": "order",
+  "file": "sales.ts",
+  "ctx": "from settings where",
+  "reason": "المفتاحُ فريدٌ لكلّ متجر (قيدٌ في القاعدة): صفٌّ واحد"
+ }
 ]

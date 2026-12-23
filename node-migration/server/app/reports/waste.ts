@@ -207,8 +207,7 @@ export async function suspiciousRows(c: Ctx) {
       sql`select a.id, a.number, a.reason, a.quantity_delta, a.adjusted_at, p.id as pid, p.name,
     p.name_en
     from (select * from stock_adjustments where business_id = ${c.bid}
-    and reason in (${list(C.WASTE_REASONS)}) and quantity_delta > 0
-    order by adjusted_at desc) a
+    and reason in (${list(C.WASTE_REASONS)}) and quantity_delta > 0) a
     left join products p on p.id = a.product_id
     and p.deleted_at is null
     order by a.adjusted_at desc`

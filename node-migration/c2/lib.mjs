@@ -3,7 +3,7 @@ import './ts.mjs'
 import { resolve } from 'node:path'
 const R = resolve(import.meta.dirname, '../server/app/reports')
 const load = (f) => import(resolve(R, f))
-const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts')])
+const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts')])
 export { db }
 const users = new Map()
 async function userOf(email) {
@@ -11,7 +11,7 @@ async function userOf(email) {
   if (!users.has(email)) { const u = (await db.query('select * from users where email = $1', [email])).rows[0]; u.business = u.business_id ? (await db.query('select * from businesses where id = $1', [u.business_id])).rows[0] : null; users.set(email, u) }
   return users.get(email)
 }
-export async function ctxOf(v) { return { db, bid: v.bid ?? 0, locale: v.locale ?? 'ar', user: await userOf(v.email), now: v.now ? PHP.parse(v.now) : X.appNow(), cap: v.uncapped ? null : 500 } }
+export async function ctxOf(v) { return { db, bid: v.bid ?? 0, locale: v.locale ?? 'ar', user: await userOf(v.email), now: v.now ? PHP.parse(v.now) : X.appNow(), cap: v.uncapped ? null : (v.cap ?? 500) } }
 export async function call(v) {
   const c = await ctxOf(v), q = v.query ?? {}
   try {
@@ -24,6 +24,7 @@ export async function call(v) {
       case 'suspicious': return { out: await Waste.suspiciousRows(c) }
       case 'category': return { out: X.categoryName(c.locale, v.name, v.name_en ?? null) }
       case 'season': { v.season = { ...v.season, cycle_overrides: v.season.cycle_overrides && typeof v.season.cycle_overrides === 'object' ? JSON.stringify(v.season.cycle_overrides) : v.season.cycle_overrides }; const w = Seasons.current(v.season, PHP.startOfDay(c.now)); return { out: { status: Seasons.statusOf(c, v.season), from: PHP.ymd(w.from), to: PHP.ymd(w.to) } } }
+      case 'derive': return { out: Ledger.derive(...v.args) }
       case 'number': return { out: PHP.numberFormat(v.x, v.n) }
       case 'money': return { out: (await Money.displayMoney(c, v.display ?? null))(v.x) }
     }

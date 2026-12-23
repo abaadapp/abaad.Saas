@@ -8,3 +8,7 @@ s = s.replace("router.post('/pos/checkout', [T3Controller, 'checkout'])\n", '').
 if 'routes_c5' not in s:
     s += "\nimport './routes_c5.js'\n"
 routes.write_text(s)
+# C15 ‏pcre.ts: ‎`["\\[]`‎ — القوسُ المهرَّبُ آخرَ الصنف حُسب بدايتَه فلم يُغلق، فـLiveStamp::writtenTable لا يطابق أبدًا ولا يُختم المتجرُ بعد ورقة (PROGRESS §7)
+pcre = root / 'app/pdf/runtime/pcre.ts'
+if pcre.exists():
+    pcre.write_text(pcre.read_text().replace("!/\\[\\^?$/.test(out)) cls = false", "!/(?<!\\\\)\\[\\^?$/.test(out)) cls = false"))

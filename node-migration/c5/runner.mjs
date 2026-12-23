@@ -2,7 +2,7 @@
 import { canon, gaps } from '../auto/lib.mjs'
 import { actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
-const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
+const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
   // نصُّ JSON كما كُتب (الترميزُ يُقارَن)، ولحظاتُه وحدها بُعدًا عن الآن
   snapshot: (v, now) => v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => moment(t, now)) }
 const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
@@ -68,7 +68,8 @@ const winner = (rows) => {
   return Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, { ...d, inserted: d.inserted.map((r) => (r.created_by != null ? { ...r, created_by: '«الفائز»' } : r)) }]))
 }
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
-const soften = (r) => ({ ...r, json: r.json ? deep(r.json, Date.now()) : r.json })
+const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.exec(t); return JSON.stringify({ pdf: true, pages: (t.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, mm: b && Math.round(((b[2] - b[1]) * 25.4) / 72) }) }
+const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def)
   let r = judge(def, l, n)
@@ -86,6 +87,7 @@ export function judge(def, l, n) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort(), b.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort())
     for (const d of compare(soften(a), soften(b), gp)) if (!(d.path.startsWith('header.content') && a.status >= 300 && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    if (a.headers['content-type'] === 'application/pdf') eq(`ورقة ${i}`, soften(a).text, soften(b).text)
     eq(`كعكاتُ الجهاز ${i}`, devices(a, def.cookies), devices(b, def.cookies))
   })
   // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة

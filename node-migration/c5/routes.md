@@ -37,9 +37,9 @@
 | POST | `/pos/print-jobs/claim` | pos.printJobs.claim | Pos\PrintJobController@claim | — | كتابة | Demo، PosTerminal، PrintJobs | Node (C5) |
 | POST | `/pos/print-jobs/{id}/ack` | pos.printJobs.ack | Pos\PrintJobController@ack | — | كتابة | Demo، PosTerminal، PrintJobs | Node (C5) |
 | POST | `/pos/print-jobs/{id}/confirm` | pos.printJobs.confirm | Pos\PrintJobController@confirm | — | كتابة | CustomerInvoicePreparations، Demo، PosTerminal، PrintJobs | Node (C5) |
-| GET | `/pos/print-jobs/{id}/pdf` | pos.printJobs.pdf | Pos\PrintJobController@pdf | — | قراءة | CustomerInvoicePreparations، Demo، PosTerminal، PrintJobs | Laravel |
-| GET | `/pos/receipt/{number}/paper` | pos.receipt.paper | Pos\PosController@receiptPaper | — | قراءة | Demo | Laravel |
-| GET | `/pos/receipt/{number}/pdf` | pos.receipt.pdf | PdfController@orderThermal | — | قراءة | Demo، DocumentRenderer، DocumentTemplates، EInvoice، GoogleReviews، PaperSize، Pdf، PosTerminal، PublicDocument، TenantExportGuard | Laravel |
+| GET | `/pos/print-jobs/{id}/pdf` | pos.printJobs.pdf | Pos\PrintJobController@pdf | — | قراءة | CustomerInvoicePreparations، Demo، PosTerminal، PrintJobs | Node (C5) |
+| GET | `/pos/receipt/{number}/paper` | pos.receipt.paper | Pos\PosController@receiptPaper | — | قراءة | Demo | Node (C5) |
+| GET | `/pos/receipt/{number}/pdf` | pos.receipt.pdf | PdfController@orderThermal | — | قراءة | Demo، DocumentRenderer، DocumentTemplates، EInvoice، GoogleReviews، PaperSize، Pdf، PosTerminal، PublicDocument، TenantExportGuard | Node (C5) |
 | GET | `/pos/receipts` | pos.receipts | Pos\PageController@receipts | — | قراءة | Demo، ReceiptVisibility | Node (C5) |
 | GET | `/pos/receipts/search` | pos.receipts.search | Pos\PosController@searchReceipts | — | قراءة | Demo، ReceiptVisibility | Node (C5) |
 | GET | `/pos/receipts/{number}` | pos.receipts.show | Pos\PosController@showReceipt | — | قراءة | Demo | Node (C5) |

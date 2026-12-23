@@ -4,6 +4,7 @@ import orders from './orders.mjs'
 import sale from './sale.mjs'
 import edit from './edit.mjs'
 import lock from './lock.mjs'
-const ALL = [small, till, orders, sale, edit, lock]
+import paper from './paper.mjs'
+const ALL = [small, till, orders, sale, edit, lock, paper]
 export default (id) => ALL.flatMap((f) => f(id))
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)]).filter(Boolean))]

@@ -27,6 +27,7 @@ import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
+import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
 import { hit, tooMany } from './support/throttle.js'
@@ -61,6 +62,8 @@ export type Reply =
   | { back: true; toast?: Toast; errors?: Record<string, string | string[]>; input?: boolean }
   | { to: string; toast?: Toast; flash?: Record<string, unknown> }
   | { json: unknown; status?: number; flags?: JsonFlags; cache?: string }
+  /** ردّ المعالجُ بنفسه */
+  | { sent: true }
   /** ما يهدم الجلسة: يُترك لـLaravel */
   | { resume: true }
 
@@ -71,7 +74,7 @@ export const backErrors = (errors: Record<string, string>): Reply => ({ back: tr
 export const notFound = (model: string): Abort => new Abort(404, `No query results for model [App\\Models\\${model}].`)
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
 /** ‎`owner`‎: المعالجُ قد يملك الجلسةَ فلا تُجدَّد كعكاتُها إلّا إن لم يفعل */
-type Gate = { throttle?: [max: number, prefix: string]; owner?: boolean }
+type Gate = { throttle?: [max: number, prefix: string]; owner?: boolean; paper?: boolean }
 
 const isJson = (ctx: HttpContext) => expectsJson((n) => ctx.request.header(n))
 const sendJson = (ctx: HttpContext, status: number, body: unknown, flags?: JsonFlags) =>
@@ -181,6 +184,13 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
     })
   }
 
+  // TenantExportGuard: قبل فحص المتجر واشتراكه كما في سلسلة Laravel
+  const stale = gate.paper ? staleReason(ctx, c.bid) : null
+  if (stale) {
+    if (wantsJson) return sendJson(ctx, 409, { message: t('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), reason: stale })
+    return ctx.response.status(409).header('cache-control', 'no-store').header('content-type', 'text/html; charset=utf-8').send(stalePage(locale, stale))
+  }
+
   // CheckTenantStatus
   if (supporting) {
     if (await supportRefusal(session)) return resume()
@@ -272,6 +282,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
 }
 
 async function send(c: Ctx, request: LaravelRequest, reply: Reply, resume: () => unknown): Promise<unknown> {
+  if ('sent' in reply) return
   if ('resume' in reply) return resume()
   if ('page' in reply) return render(c, reply.page, reply.props)
   if ('json' in reply) {

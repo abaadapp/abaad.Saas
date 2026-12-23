@@ -13,6 +13,7 @@ import './merchant_data.js'
 import * as site from './site_pages.js'
 import * as store from './store_save.js'
 import { throttled } from './throttle.js'
+import { door } from './front/door.js'
 
 /** رابطُ فترةٍ غير صالح (422 من ReportingPeriod): رسالةٌ لعميل JSON، وصفحةٌ لغيره */
 function refused(ctx: HttpContext, e: unknown) {
@@ -113,4 +114,7 @@ export default class WebsiteController {
   gbpSync = behind(google.syncBranch)
   gbpReply = behind(google.reply)
   gbpAlerts = behind(google.alerts)
+
+  /** أبوابُ الزبون: متحكّماتُ الواجهة العامّة المولَّدة */
+  front = door
 }

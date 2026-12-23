@@ -1,0 +1,83 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { Cheques } from './Cheques.js'
+import { R, F, RuntimeException, DB } from '../../runtime/index.js'
+
+export class CustomerInvoice extends R.Model {
+  static fqcn = "App\\Models\\CustomerInvoice"
+  static meta = {"table":"customer_invoices","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","document_snapshot":"array","issued_at":"date","due_at":"date","issued_by_at":"datetime","cancelled_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomerInvoice","foreign":"customer_invoice_id","fillable":[],"with":[],"appends":[],"events":true}
+  static get DRAFT(): any { return R.once(this, 'DRAFT', () => "مسودة") }
+  static get ISSUED(): any { return R.once(this, 'ISSUED', () => "صادرة") }
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
+
+  static boot$() {
+
+R.on(this, 'updating', (($invoice: any): any => { if (((R.same(R.call($invoice, "getOriginal", ["status"]), CustomerInvoice.DRAFT) && (R.int(R.call($invoice, "getOriginal", ["loyalty_points"])) > 0)) && R.t(R.call($invoice, "isDirty", ["customer_id"])))) {
+R.raise(new RuntimeException(F.__("على المسودّة نقاطُ ولاءٍ اختيرت من رصيد عميلها — لا يُغيَّر عميلُها. ألغِ المسودّة وأنشئ فاتورةً جديدة.")));
+} }));
+  }
+
+  attachments(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CustomerInvoiceAttachment"]);
+  }
+
+  business(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Business"]);
+  }
+
+  creditNotes(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CustomerCreditNote"]);
+  }
+
+  async creditedTotal(): Promise<any> {
+
+return F.round(R.num((await R.call(R.call(this, "creditNotes", []), "sum", ["amount"]))), 3);
+  }
+
+  customer(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
+  }
+
+  debitNotes(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CustomerDebitNote"]);
+  }
+
+  async debitedTotal(): Promise<any> {
+
+return F.round(R.num((await R.call(R.call(this, "debitNotes", []), "sum", ["amount"]))), 3);
+  }
+
+  async effectiveTotal(): Promise<any> {
+
+return F.round((R.num(R.add(R.num(R.prop(this, "total")), (await R.call(this, "debitedTotal", [])))) - R.num((await R.call(this, "creditedTotal", [])))), 3);
+  }
+
+  items(): any {
+
+return R.call(R.call(R.call(this, "hasMany", ["App\\Models\\CustomerInvoiceItem"]), "orderBy", ["sort_order"]), "orderBy", ["id"]);
+  }
+
+  async outstanding(): Promise<any> {
+
+if (!R.same(R.prop(this, "status"), CustomerInvoice.ISSUED)) {
+return 0;
+}
+return F.round(F.max(0, (R.num((await R.call(this, "effectiveTotal", []))) - R.num((await R.call(this, "paidTotal", []))))), 3);
+  }
+
+  async paidTotal(): Promise<any> {
+
+return F.round(R.num((await R.call(R.call(R.call(R.call(R.call(DB.table("customer_payment_allocations as a"), "join", ["customer_payments as p", "p.id", "=", "a.customer_payment_id"]), "where", ["a.customer_invoice_id", R.prop(this, "id")]), "whereNull", ["p.cancelled_at"]), "where", [(($q: any): any => R.call(R.call($q, "whereNull", ["p.cheque_status"]), "orWhere", ["p.cheque_status", "<>", Cheques.BOUNCED]))]), "sum", ["a.amount"]))), 3);
+  }
+
+  scopeLive($query: any): any {
+
+return R.call($query, "where", ["status", CustomerInvoice.ISSUED]);
+  }
+}
+R.register(CustomerInvoice)

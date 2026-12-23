@@ -266,7 +266,9 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
         const foreign = c.device.business_id !== c.bid
         const home = P.homeFor(user)
         if (home === 'pos.index') return { resume: true }
-        await amendSession(c.sid, { forget: ['url'] })
+        // ‎forget('url.intended')‎: يبقى الأبُ مصفوفةً
+        const { intended, ...rest } = session.url ?? {}
+        if (intended !== undefined) await amendSession(c.sid, { put: { url: Object.keys(rest).length ? rest : [] } })
         const toast: Toast = foreign
           ? {
               msg: c.t('هذا الجهاز صندوقٌ لمتجرٍ آخر. انسَه ليفتح صندوقُ متجرك على هذا الجهاز.'),

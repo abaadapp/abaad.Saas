@@ -21,6 +21,7 @@ import { amendSession } from '../settings/session.js'
 import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
+import type { Web } from '../shell/web.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
@@ -52,6 +53,8 @@ export type Ctx = {
   activeBranchId: number | null
   /** كتاباتٌ في صفّ الجلسة تُجرى قبل الردّ وبعد أن يُعيد الطلبُ اتّصالَه (تفتح اتّصالَها بنفسها) */
   later: (() => Promise<void>)[]
+  /** الجلسةُ بيد من يهدمها (lock.ts): هي تُحفظ وتكتب كعكاتِها بعد الردّ */
+  owner: Web | null
 }
 export type Reply =
   | { page: string; props: Record<string, any> }
@@ -67,18 +70,23 @@ export const back = (toast?: Toast): Reply => ({ back: true, toast })
 export const backErrors = (errors: Record<string, string>): Reply => ({ back: true, errors, input: false })
 export const notFound = (model: string): Abort => new Abort(404, `No query results for model [App\\Models\\${model}].`)
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
-type Gate = { throttle?: [max: number, prefix: string] }
+/** ‎`owner`‎: المعالجُ قد يملك الجلسةَ فلا تُجدَّد كعكاتُها إلّا إن لم يفعل */
+type Gate = { throttle?: [max: number, prefix: string]; owner?: boolean }
 
 const isJson = (ctx: HttpContext) => expectsJson((n) => ctx.request.header(n))
 const sendJson = (ctx: HttpContext, status: number, body: unknown, flags?: JsonFlags) =>
   ctx.response.status(status).header('content-type', 'application/json').send(json(body, flags))
 
+type Entered = { c?: Ctx; cookies?: () => void }
 export const till =
   (handler: Handler, gate: Gate = {}) =>
   async (ctx: HttpContext): Promise<unknown> => {
-    const entered: { c?: Ctx } = {}
+    const entered: Entered = {}
     try {
-      return await chain(ctx, handler, gate, entered)
+      const out = await chain(ctx, handler, gate, entered)
+      if (entered.c?.owner) await entered.c.owner.close()
+      else entered.cookies?.()
+      return out
     } finally {
       if (entered.c?.wrote && entered.c.bid) await stampLive(db, entered.c.bid)
     }
@@ -99,7 +107,7 @@ async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [numbe
   return false
 }
 
-async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { c?: Ctx }): Promise<unknown> {
+async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: Entered): Promise<unknown> {
   const route = ctx.route!.name!.split(':')[0]
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = isJson(ctx)
@@ -117,8 +125,9 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { 
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
     const alive = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, visit ? { url, route } : null)
-    if (alive) refreshCookies(ctx, auth.cookies)
-    else row = null
+    if (!alive) row = null
+    else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)
+    else refreshCookies(ctx, auth.cookies)
   }
   if (!row || !sid) return wantsJson ? sendJson(ctx, 401, { message: 'Unauthenticated.' }) : redirect(ctx, routeUrl('login'))
   if (gate.throttle && (await throttled(ctx, Number(row.id), gate.throttle))) return
@@ -129,7 +138,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { 
   const t: Ctx['t'] = (text, replace) => trans(locale, text, replace)
   const c: Ctx = {
     http: ctx, user, shop: shop!, bid: user.business_id ?? 0, session, sid, locale, t,
-    impersonator: null, wrote: false, cookies: auth.cookies, device: null, branchId: null, activeBranchId: null, later: [],
+    impersonator: null, wrote: false, cookies: auth.cookies, device: null, branchId: null, activeBranchId: null, later: [], owner: null,
   }
   entered.c = c
   const supporting = Object.hasOwn(session, 'impersonator_id')
@@ -184,7 +193,8 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { 
       else await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, (request) => send(c, request, back({ msg, type: 'warning' }), resume))
     }
     const status = ctx.response.getStatus() === 303 ? 302 : ctx.response.getStatus()
-    await logActivity(db, c, 'support', `طلب عبر الدعم: ${ctx.request.method()} ${route} ${ctx.request.url()} → ${status}${limit !== null ? ' (مرفوض: للعرض فقط)' : ''}`)
+    const said = `طلب عبر الدعم: ${ctx.request.method()} ${route} ${ctx.request.url()} → ${status}${limit !== null ? ' (مرفوض: للعرض فقط)' : ''}`
+    await (c.owner ? c.owner.log('support', said) : logActivity(db, c, 'support', said))
     return
   }
   if (user.role !== 'super_admin' && (await maintenance())) {
@@ -275,8 +285,9 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply, resume: () =>
       await flashInvalid(db, c.sid, 'default', ValidationException.withMessages(reply.errors, c.locale).errors, request.oldInput())
     } else flash.errors = { default: { format: ':message', messages: Object.fromEntries(Object.entries(reply.errors).map(([k, v]) => [k, [v].flat()])) } }
   }
-  if (Object.keys(flash).length) await amendSession(c.sid, { flash })
-  return redirect(c.http, 'to' in reply ? reply.to : request.previous())
+  if (c.owner) for (const [k, v] of Object.entries(flash)) c.owner.session.flash(k, v)
+  else if (Object.keys(flash).length) await amendSession(c.sid, { flash })
+  return redirect(c.http, 'to' in reply ? (reply.to as string) : request.previous())
 }
 
 const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')

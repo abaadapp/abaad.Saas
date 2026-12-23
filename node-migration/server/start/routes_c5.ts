@@ -10,6 +10,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'pos.cashier': [C, 'chooseCashier'],
   'pos.cashier.select': [C, 'selectCashier'],
   'pos.cashier.leave': [C, 'leaveCashier'],
+  'pos.lock': [C, 'lock'],
   'pos.currency.switch': [C, 'switchCurrency'],
   'pos.language.update': [C, 'language'],
   'pos.setup': [C, 'setup'],

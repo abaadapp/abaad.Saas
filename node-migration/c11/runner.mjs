@@ -1,16 +1,18 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
-import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
+import { unzip } from '../c2/unzip.mjs'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 import { canon as same } from './canon.mjs'
 import { actor, disk, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
-const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - now) < 90000
+const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
 const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
-const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Math.abs(Date.parse(at) - now) < 90000 ? '"since":"«now»"' : m)))
+const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Date.parse(at) >= now - 1500 ? '"since":"«now»"' : m)))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
 const byId = (a, b) => ((a.key ?? a.id) < (b.key ?? b.id) ? -1 : 1) // ترتيبُ الصفوف في الجدول يتبدّل بالتحديث ولا معنى له
-async function delta(base, now_) {
-  const now = Date.now(), out = {}
+/** `now` لحظةُ بدء الجانب: ما كُتب بعدها «الآن»، وما قبلها من البذرة يبقى بحرفه */
+async function delta(base, now_, now) {
+  const out = {}
   for (const [t, d] of Object.entries(await state.deltaOf(base, now_))) out[t] = { inserted: d.inserted.sort(byId).map((r) => stable(r, now)), updated: d.updated.sort((a, b) => a.before.id - b.before.id).map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted.sort(byId) }
   return out
 }
@@ -25,7 +27,7 @@ async function kept(jar) {
 /** ترويساتٌ تُزاد على طلبات Node (اختيارُ الطفرة) */
 export const NODE = { headers: null }
 async function send(base, step, dflt) {
-  const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  const who = step.as === undefined ? dflt : step.as, jar = who === null ? null : await actor(who)
   const headers = { Referer: L + (step.from ?? '/admin/purchases'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
   if (step.files) {
@@ -35,7 +37,10 @@ async function send(base, step, dflt) {
     for (const [k, f] of Object.entries(step.files)) body.append(k, new Blob([f.bytes], { type: f.type }), f.name)
   } else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   if (base === N && NODE.headers) Object.assign(headers, NODE.headers)
-  return same(await fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers }))
+  const r = same(await fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers }))
+  if (r.status === 200 && /export\/xlsx/.test(step.path)) r.parts = [...unzip(Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer()))].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
+  else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = sha(r.text)
+  return r
 }
 let start = null
 export async function side(base, def) {
@@ -44,6 +49,7 @@ export async function side(base, def) {
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   start = await state.dumpState(NOISE)
+  const began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(base, s, def.as))) : await send(base, step, def.as))
@@ -52,7 +58,7 @@ export async function side(base, def) {
   const end = await state.dumpState(NOISE), after = disk()
   const name = (f) => f.replace(FILE, '$1«name»$2')
   return {
-    replies, sessions, rows: await delta(start, end),
+    replies, sessions, rows: await delta(start, end, began),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
@@ -61,7 +67,7 @@ export async function side(base, def) {
 }
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
-const loose = (rows) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
+const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
 export function compare(def, l, n) {
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
@@ -71,7 +77,8 @@ export function compare(def, l, n) {
   else l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400) && !(d.path === 'body-html' && a.status >= 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400) && !(d.path === 'body-html' && (a.status >= 400 || a.parts))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

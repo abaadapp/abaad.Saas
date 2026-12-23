@@ -1,5 +1,5 @@
 // C11 — الطفرات: كلُّ شرطٍ وعاملِ حسابٍ وعمودٍ مكتوبٍ ونداءٍ وعزلِ متجرٍ في server/app/purchases يُفسَد وحده، ويجب أن يكشفه سيناريو أو صفحة.
-//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
+//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
 // حكمُ Laravel يُحسب مرّةً لكلّ سيناريو، ثمّ يُعاد Node وحده بكلّ طفرةٍ على ما يمرّ بها من سيناريوهات حتى يختلف.
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
@@ -11,6 +11,7 @@ import { reads } from './reads.mjs'
 import { id, L, N, OUT, POC, world } from './world.mjs'
 const opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
 const [part, parts] = opt('--part', '0/1').split('/').map(Number), only = new RegExp(opt('--only', '.'))
+const LOCKS = process.argv.includes('--locks'), LINE = opt('--line', null)
 const DIR = resolve(POC, 'server/app/purchases'), KEEP = resolve(OUT, 'purchases-original'), PORT = process.env.ABAAD_NODE_PORT ?? 3333
 if (existsSync('/home/user') && DIR.startsWith('/home/user')) throw new Error('هذه نسخةُ العمل لا نسخةُ الاختبار')
 const mine = () => execSync('pgrep -u "$(id -u)" node; pgrep -u "$(id -u)" MainThread; true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(resolve(POC, 'server')) && /ace|bin\/server/.test(readFileSync(`/proc/${p}/cmdline`, 'utf8')) } catch { return false } })
@@ -28,7 +29,7 @@ try {
   const sites = instrument(DIR)
   await restart()
   await world(actorsOf([...scenarios({}), ...reads({})]), async () => {
-    const defs = [...reads(id), ...scenarios(id)].filter((d) => !d.steps.some((s) => s.parallel)).filter((d, i) => i % parts === part || true), at = new Map()
+    const defs = [...reads(id), ...scenarios(id)].filter((d) => d.steps.some((s) => s.parallel) === LOCKS), at = new Map()
     let run = 0
     for (const d of defs) {
       d.l = await side(L, d)
@@ -38,25 +39,28 @@ try {
       for (const h of await (await fetch(`${N}/admin/suppliers`, { headers: { 'x-c11-hits': '1' } })).json()) at.set(h, [...(at.get(h) ?? []), d])
     }
     console.log(`# ${defs.length} سيناريو وصفحة، ${sites.length - 1} طفرة، ${secs()}s`)
-    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part)
+    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part && (!LINE || s.line === Number(LINE)) && (!LOCKS || /lock/i.test(s.text) && s.kind === 'نداء'))
     for (const m of list) {
       const all = at.get(m.n) ?? []
       if (!all.length) { untouched.push(m); continue }
       // القراءاتُ أسرع، ثمّ كتاباتٌ متفرّقةٌ من كلّ باب؛ ومن نجا يُعرض على كلّ ما يمرّ به حتى أربعين
-      const pick = all.length <= 40 ? all : all.filter((_, i) => i % Math.ceil(all.length / 40) === 0)
+      const pick = LOCKS ? [...all, ...all, ...all] : all.length <= 40 ? all : all.filter((_, i) => i % Math.ceil(all.length / 40) === 0)
       let dead = null
       for (const d of pick) {
         NODE.headers = { 'x-c11-mutant': String(m.n), 'x-c11-run': 'm' }
-        const r = await side(N, d).then((n) => compare(d, d.l, n), () => ({ ok: false }))
+        // طفرةٌ لا يعود معها الردّ (اتّصالٌ لا يُردّ إلى المجمّع): قُتلت، والخادمُ يُعاد
+        let timer; const late = new Promise((r) => { timer = setTimeout(() => r({ ok: false, hung: true }), 15000) })
+        const work = side(N, d).then((n) => compare(d, d.l, n), () => ({ ok: false })), r = await Promise.race([work, late]); clearTimeout(timer)
+        if (r.hung) { await restart(); await work }
         if (!r.ok) { dead = d.name; break }
       }
-      if (dead) killed++
+      if (dead) { killed++; if (LINE || LOCKS) console.log(`قُتلت ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to} بـ«${dead}»`) }
       else { survived.push({ ...m, by: pick.length }); console.log(`نجت  ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to} (${pick.length} من ${all.length})`) }
     }
   })
 } finally {
   cpSync(KEEP, DIR, { recursive: true }); await restart()
 }
-writeFileSync(resolve(OUT, `mutants-${part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched }, null, 1))
+writeFileSync(resolve(OUT, `mutants-${LOCKS ? 'locks' : part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched }, null, 1))
 console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length} — ${secs()}s`)
 process.exit(0)

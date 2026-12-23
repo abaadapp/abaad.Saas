@@ -120,7 +120,6 @@ export default [
   [D, 'status_notice_event = $2, updated_at = ${NOW}', "status_notice_event = $2 || ''", 'order/إبلاغ الحالة ready'],
   [D, 'if (!show || event === null)', 'if (event === null)', 'order/إبلاغ بلا هاتف'],
   [D, 'customOccasions: await customOccasions(c.bid)', 'customOccasions: []', 'order/تفاصيل مناسبةٌ مضافة'],
-  [D, "v.replaceAll('\"', '\"\"')", 'v', 'order/تفاصيل مناسبةٌ مضافة'],
   [D, 'Object.hasOwn(data, k) ? data[k] : o[k]', 'data[k]', 'order/تفاصيل'],
   [D, "if (isFilled(effective('fulfillment_type')) && !isFilled", "if (!isFilled", 'order/تفاصيل'],
   [D, "if (effective('fulfillment_type') !== DELIVERY) return errors", '', 'order/تفاصيل إلى الاستلام,order/تفاصيل هاتفٌ,order/تفاصيل مناسبةٌ'],

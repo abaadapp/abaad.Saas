@@ -1,6 +1,6 @@
 # Integration report (C13) — newest round first
 
-## Round 4 — RUNNING since 20:25 UTC (code `1831dde0`), no numbers yet
+## Round 4 — RUNNING since 19:53 UTC (code `1831dde0`), no numbers yet
 
 - All branches that moved are merged. **Left out: C1's `bc02b42f0`** (`core/validation/` and `c1/` stay at the round 3 version). It adds required parameters to the generated rule sets, and ten callers do not pass them, so those writes would fail at run time and the build stops on type errors. To change, by owner: C5 `pos/sale.ts:52`, `pos/writes.ts:149` · C6 `invoices/credit_note.ts:122` · C8 `orders/order_detail.ts:167`, `orders/task_details.ts:135` · C14 `products/catalog.ts:89`, `composition.ts:55`, `images.ts:106`, `products.ts:105`, `products.ts:236`. Smallest check: `npx tsc --noEmit` in `server/` after merging `migration/c1-validation`.
 - Gate before the round: typecheck green, 0 routes registered twice, 208 pages without a 500 or 501, production build still 10 of 31 (round 3, finding 2).

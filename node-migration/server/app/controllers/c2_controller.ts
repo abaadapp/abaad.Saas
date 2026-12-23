@@ -143,6 +143,34 @@ function exportReport(
   })
 }
 
+const LIST_FILTERS: Record<keyof typeof LISTS, string[]> = {
+  inventory: ['stock'],
+  suppliers: [],
+  transactions: ['kind'],
+  products: ['status', 'stock', 'boutique'],
+  customers: ['missing'],
+  orders: ['status', 'payment', 'channel', 'when'],
+  expenses: ['status'],
+}
+/**
+ * مرشِّحٌ على شكل مصفوفة (`status[]=x`) ينتهي في Laravel بـ500 (C2-9). ويُستثنى: نوعُ المصروف وقسمُ المنتج في CSV
+ * (أوّلُ عنصر؛ وفي Excel يفشل سطرُ المرشِّح فـ500)، والبوتيك في متجرٍ بلا بوتيكات (لا يُقرأ).
+ */
+async function plainFilters(e: Entered, name: keyof typeof LISTS, excel: boolean) {
+  const query = { ...e.query }
+  if (Array.isArray(query.boutique)) {
+    const shown = await Sales.boutiqueOptions(e.c)
+    if (!shown.length) query.boutique = null
+  }
+  if (['q', 'sort', ...LIST_FILTERS[name]].some((k) => Array.isArray(query[k])))
+    throw new Abort(500)
+  const first = { expenses: 'type', products: 'category' }[name as string]
+  const given = first ? query[first] : null
+  if (!first || !Array.isArray(given)) return query
+  if (excel) throw new Abort(500)
+  return { ...query, [first]: given[0] ?? null }
+}
+
 export default class C2Controller {
   /** GET /admin/reports/<key> — ReportPageController::<key> */
   static screen(key: string) {
@@ -351,11 +379,21 @@ export default class C2Controller {
   static list(name: keyof typeof LISTS, route: string, log: string | null) {
     return (ctx: HttpContext) =>
       open(ctx, route, { export: true }, async (e) => {
-        const data = await LISTS[name](e)
+        const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
+        const record = async () => {
+          if (log !== null) await logActivity(ctx, e, 'report', log + month)
+        }
+        let data: Lists.Dataset
+        try {
+          data = await LISTS[name]({ ...e, query: await plainFilters(e, name, log !== null) })
+        } catch (err) {
+          // Laravel يكتب سطرَ السجلّ قبل بناء الملفّ، فيبقى وإن رُفض الرابط
+          if (err instanceof Abort) await record()
+          throw err
+        }
         signal(ctx, e)
         if (log === null) return file(ctx, Lists.listFile(data, 'csv'), Lists.listCsv(data))
-        const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
-        await logActivity(ctx, e, 'report', log + month)
+        await record()
         const book = await Lists.listXlsx(e.c, data, String(e.user.business?.name ?? ''))
         return file(ctx, Lists.listFile(data, 'xlsx'), book)
       })

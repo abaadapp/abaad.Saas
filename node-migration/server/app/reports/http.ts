@@ -54,9 +54,9 @@ export function normalizedQuery(raw: string): string {
   return [...parseStr(hexed.join('&')).entries()]
     .map(([k, v]) => {
       // قوسٌ لم يُغلق: يعيده PHP شرطةً سفليّة فيردّها Symfony قوسًا
-      const [base, ...open] = String(k).split('_')
+      const [base, ...unclosed] = String(k).split('_')
       const name = Buffer.from(base, 'hex').toString()
-      return [open.length ? `${name}[${open.join('_')}` : name, v] as [string, PhpValue]
+      return [unclosed.length ? `${name}[${unclosed.join('_')}` : name, v] as [string, PhpValue]
     })
     .sort((a, b) => Buffer.compare(Buffer.from(a[0]), Buffer.from(b[0])))
     .flatMap(([k, v]) => buildQuery(v, k))

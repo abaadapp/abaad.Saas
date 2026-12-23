@@ -99,6 +99,7 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   // ── النسخ ──
   add('duplicate/بتركيبه', 'admin_a', post(`${at('bouquet')}/duplicate`))
   add('duplicate/بالإنجليزيّة', 'admin_a', post(`${at('rose')}/duplicate`), { before: en })
+  add('duplicate/بطاقة هدايا', 'admin_a', post(`${at('rose')}/duplicate`), { before: `update products set is_gift_card = true where id = ${id.rose}` })
   add('duplicate/قطعة بوتيك', 'admin_a', post(`${at('piecev')}/duplicate`))
   add('duplicate/وصفةُ مقاسٍ محذوف', 'admin_a', post(`${at('bouquet')}/duplicate`), { before: `update product_variants set deleted_at = now() where id = ${id.v1}` })
   add('duplicate/صورةٌ خارجيّة', 'admin_a', post(`${at('rose')}/duplicate`), { before: `update products set image = 'https://example.test/a.jpg' where id = ${id.rose}` })

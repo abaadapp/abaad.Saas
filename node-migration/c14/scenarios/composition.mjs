@@ -13,6 +13,7 @@ export default function ({ id, add, post, put, del, P, en, json }) {
   add('variant/منتج محذوف', 'admin_a', post(`${at('dead')}/variants`, { name: 'x', price: 1 }))
   add('variant/بلا صلاحيّة', 'p_none', post(V, { name: 'x', price: 1 }))
   add('variant/تعديل', 'admin_a', put(`${V}/${id.v1}`, { name: 'صغير جدًّا', price: '6.5', sku: 'C14-V1', active: 0, sort_order: 3 }))
+  add('variant/صفرٌ على الموقوف لا يغيّر', 'admin_a', put(`${V}/${id.v2}`, { name: 'كبير', name_en: 'Large', price: 6.5, active: 0, sort_order: '2' }))
   add('variant/تعديل بلا تغيير', 'admin_a', put(`${V}/${id.v2}`, { name: 'كبير', name_en: 'Large', price: 6.5, active: false, sort_order: '2' }))
   add('variant/تعديل باسمٍ فارغ يُترجَم', 'admin_a', put(`${V}/${id.v2}`, { name: 'كبير', name_en: '', price: 6.5 }))
   add('variant/تعديلٌ برمز أخيه', 'admin_a', put(`${V}/${id.v2}`, { name: 'كبير', price: 6.5, sku: 'C14-V1' }))

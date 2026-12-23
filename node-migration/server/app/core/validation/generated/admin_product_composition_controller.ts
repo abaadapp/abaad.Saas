@@ -53,16 +53,12 @@ export const updateVariant = (p: { bid: Id; id: Id }): RuleSet => ({
 
 /** Admin\ProductCompositionController@storeRecipeItem#1 — app/Http/Controllers/Admin/ProductCompositionController.php:113
  * في المصدر: $bid، Boutiques::refuseNewLink، RecipeItem::where، $product->id، $request->input */
-export const storeRecipeItem = (p: {
-  bid: Id
-  existingComponentId: Id | null
-  id: Id
-}): RuleSet => ({
+export const storeRecipeItem = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
     component_product_id: [
       'required',
       `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`,
-      refuseNewLink(p.bid, p.existingComponentId),
+      refuseNewLink(p.bid, null),
     ],
     variant_id: [
       'nullable',

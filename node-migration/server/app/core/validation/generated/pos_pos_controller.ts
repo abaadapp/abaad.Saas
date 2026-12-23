@@ -1,6 +1,5 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { customerPhone } from '../app_rules.js'
-import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
 /** Pos\PosController@applyCoupon#1 — app/Http/Controllers/Pos/PosController.php:307 */
@@ -16,7 +15,7 @@ export const applyCoupon = (): RuleSet => ({
 
 /** Pos\PosController@checkout#1 — app/Http/Controllers/Pos/PosController.php:366
  * في المصدر: CustomArrangement::rules، FlowerOrder::rules، FlowerOrder::messages */
-export const checkout = (p: { customOccasions: string[] }): RuleSet => ({
+export const checkout = (): RuleSet => ({
   rules: {
     'items': ['required', 'array', 'min:1'],
     'items.*.id': ['nullable', 'integer'],
@@ -91,19 +90,7 @@ export const checkout = (p: { customOccasions: string[] }): RuleSet => ({
     'occasion_type': [
       'sometimes',
       'nullable',
-      Rule.in([
-        'birthday',
-        'anniversary',
-        'graduation',
-        'wedding',
-        'newborn',
-        'congratulations',
-        'apology',
-        'thank_you',
-        'love',
-        'other',
-        ...p.customOccasions,
-      ]),
+      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
     ],
     'card_message': ['sometimes', 'nullable', 'string', 'max:500'],
     'sender_name': ['sometimes', 'nullable', 'string', 'max:120'],

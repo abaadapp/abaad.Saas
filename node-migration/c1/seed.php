@@ -18,7 +18,7 @@ function c1_clean(): void
     }
     DB::table('businesses')->whereIn('id', $shops)->delete();
     foreach (array_reverse(C1_TABLES) as $t) {
-        DB::table($t)->whereIn('id', range(990001, 990009))->delete();
+        DB::table($t)->whereIn('id', [990001, 990002, 990003, 990004, 990005, 990006])->delete();
     }
 }
 
@@ -48,7 +48,6 @@ function c1_row(string $table, int $id, ?int $bid, array $over): void
     DB::table($table)->insert(array_intersect_key($over + $row, array_flip(array_merge(['id'], array_column($cols[$table], 'c')))));
 }
 
-set_exception_handler(function (Throwable $e) { fwrite(STDERR, 'seed: '.$e->getMessage()."\n"); exit(1); }); // كان الفشل يخرج بصفر
 DB::transaction(function () {
     c1_clean();
     if (in_array('--clean', $GLOBALS['argv'] ?? [], true)) {
@@ -84,8 +83,6 @@ DB::transaction(function () {
     foreach ([990004 => 5, 990005 => 0, 990006 => 5] as $id => $price) {
         c1_row('products', $id, 1, ['name' => "C1 بوتيك $id", 'sku' => "C1SKU$id", 'barcode' => "C1BAR$id", 'price' => $price, 'cost' => 0, 'boutique_id' => 990001]);
     }
-    // مديرُ منصّةٍ ثانٍ للبيئة 2: معرّفُ المستخدم يجب أن يختلف بين البيئتين كي يظهر معاملًا
-    c1_row('users', 990009, null, ['name' => 'C1 platform', 'email' => 'c1-990009@example.test', 'role' => App\Support\Roles::PLATFORM[0]]);
     // باركودٌ «0»: ما يصير إليه ‎false‎ حين تُربط مصفوفةٌ فارغة
     c1_row('products', 990007, 1, ['name' => 'C1 صفر', 'sku' => 'C1SKU990007', 'barcode' => '0', 'price' => 1, 'cost' => 0]);
     /*

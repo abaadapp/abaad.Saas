@@ -102,15 +102,13 @@ const fake = (c) => {
   return [{ request: { request: req, method: () => c.method, header: (n) => h[n.toLowerCase()], raw: () => body.toString('utf8') }, response }, out]
 }
 const liveJar = live ? await login('admin_a') : null, liveSid = live ? await sidOf(liveJar) : null
-let bad = 0, n = 0, parser = 0, json = 0, notInvalid = 0, warned = 0, trimmed = 0
+let bad = 0, n = 0, parser = 0, json = 0, notInvalid = 0, warned = 0
 for (const x of rec) {
   const { c } = x
   const after = jsonDecode(Buffer.from(x.after, 'base64').toString())
   if (x.status !== 422 && !after.has('errors')) { notInvalid++; if (process.env.C1_SHOW) console.log('not a validation failure:', c.site, c.path, x.status, x.body.slice(0, 200)); continue }
   // محلّل الجسم في AdonisJS يردّ JSON فاسدًا أو مفردًا («"x"»، null) قبل المتحكّم؛ وLaravel يقرؤه مدخلًا فارغًا (LARAVEL-DIFFERENCES §C1)
   if (live && c.headers['Content-Type'] === JSN) { let v; try { v = JSON.parse(Buffer.from(c.body, 'base64').toString() || '{}') } catch { v = null } if (v === null || typeof v !== 'object') { parser++; continue } }
-  // خادم HTTP في Node يقصّ الفراغ في آخر الترويسة (وnginx كذلك)، وخادم PHP التجريبيّ يبقيه: البايتات الواصلة ليست واحدة
-  if (live && /\s$/.test(c.headers['Content-Type'] ?? '')) { trimmed++; continue }
   n++; if (x.status === 422) json++
   const l = c.en ? 'en' : 'ar'
   let err = null, out, payload
@@ -138,6 +136,6 @@ for (const x of rec) {
   for (const k of ['errors', '_old_input', '_flash']) cmp(k, jsonEncode(after.get(k) ?? null), jsonEncode(mine.get(k) ?? null))
 }
 if (live) await q('delete from sessions where id = $1', [liveSid])
-console.log(`${live ? 'http عبر AdonisJS' : 'http'}: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)${warned ? `، ${warned} قورنت جلستها وحدها` : ''}${parser ? `، ${parser} ردّها محلّل AdonisJS قبل المتحكّم (موثَّقة)` : ''}${trimmed ? `، ${trimmed} قُصّت ترويستها قبل المتحكّم (موثَّقة)` : ''}، ${bad} فرق`)
+console.log(`${live ? 'http عبر AdonisJS' : 'http'}: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)${warned ? `، ${warned} قورنت جلستها وحدها` : ''}${parser ? `، ${parser} ردّها محلّل AdonisJS قبل المتحكّم (موثَّقة)` : ''}، ${bad} فرق`)
 await db.end()
 process.exit(bad ? 1 : 0)

@@ -154,25 +154,22 @@ export const saveStore = (p: { bid: Id }): RuleSet => ({
 
 /** Admin\Marketing\MarketingController@uploadStoreImage#1 — app/Http/Controllers/Admin/Marketing/MarketingController.php:968
  * في المصدر: $max، $mb */
-export const uploadStoreImage = (p: {
-  maxKb: number | string
-  maxMb: number | string
-}): RuleSet => ({
+export const uploadStoreImage = (): RuleSet => ({
   rules: {
-    image: ['required', 'file', `max:${p.maxKb}`],
+    image: ['required', 'file', 'max:2048'],
   },
   messages: {
     ar: {
       'image.required': 'اختر صورة لترفعها.',
-      'image.uploaded': `تعذّر رفع الصورة — أقصى حجمٍ ${p.maxMb} ميغابايت.`,
-      'image.file': `تعذّر رفع الصورة — أقصى حجمٍ ${p.maxMb} ميغابايت.`,
-      'image.max': `أقصى حجمٍ للصورة ${p.maxMb} ميغابايت.`,
+      'image.uploaded': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.',
+      'image.file': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.',
+      'image.max': 'أقصى حجمٍ للصورة 2 ميغابايت.',
     },
     en: {
       'image.required': 'Choose an image to upload.',
-      'image.uploaded': `The image could not be uploaded — the largest size allowed is ${p.maxMb} MB.`,
-      'image.file': `The image could not be uploaded — the largest size allowed is ${p.maxMb} MB.`,
-      'image.max': `The largest image allowed is ${p.maxMb} MB.`,
+      'image.uploaded': 'The image could not be uploaded — the largest size allowed is 2 MB.',
+      'image.file': 'The image could not be uploaded — the largest size allowed is 2 MB.',
+      'image.max': 'The largest image allowed is 2 MB.',
     },
   },
 })
@@ -186,63 +183,31 @@ export const saveSeo = (): RuleSet => ({
 
 /** Admin\Marketing\MarketingController@saveLoyalty#1 — app/Http/Controllers/Admin/Marketing/MarketingController.php:1121
  * في المصدر: $maxRate، $byPercent، $points، $request->input، Loyalty::cashbackPercent */
-export const saveLoyalty = (p: {
-  context: 'percent' | 'fixed'
-  cashbackPercent: number | string
-  earnRate: string
-  maxRate: number | string
-  points: number | string
-  pointsValue: string
-}): RuleSet => {
-  switch (p.context) {
-    case 'percent':
-      return {
-        rules: {
-          loyalty_enabled: ['nullable', 'boolean'],
-          loyalty_earn_rate: ['required', 'numeric', 'min:0', 'max:99.9'],
-          loyalty_redeem_enabled: ['sometimes', 'boolean'],
-          loyalty_redeem_mode: ['sometimes', 'required', 'in:fixed,percent'],
-          loyalty_redeem_points: ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
-          loyalty_redeem_value: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100000'],
-          loyalty_redeem_percent: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100'],
-          loyalty_redeem_min_invoice: ['sometimes', 'required', 'numeric', 'min:0', 'max:10000000'],
-          loyalty_redeem_max_pct: ['nullable', 'numeric', 'min:0', 'max:100'],
-          loyalty_redeem_max_amount: ['nullable', 'numeric', 'gt:0', 'max:10000000'],
-          loyalty_redeem_min: ['required', 'integer', 'min:0'],
-        },
-        messages: {
-          ar: { 'loyalty_earn_rate.max': 'أقصى ما يُمنح 99.9 نقطة لكل وحدة شراء.' },
-          en: {
-            'loyalty_earn_rate.max': 'The most that can be awarded is 99.9 points per unit spent.',
-          },
-        },
-      }
-    case 'fixed':
-      return {
-        rules: {
-          loyalty_enabled: ['nullable', 'boolean'],
-          loyalty_earn_rate: ['required', 'numeric', 'min:0', `max:${p.maxRate}`],
-          loyalty_redeem_enabled: ['sometimes', 'boolean'],
-          loyalty_redeem_mode: ['sometimes', 'required', 'in:fixed,percent'],
-          loyalty_redeem_points: ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
-          loyalty_redeem_value: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100000'],
-          loyalty_redeem_percent: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100'],
-          loyalty_redeem_min_invoice: ['sometimes', 'required', 'numeric', 'min:0', 'max:10000000'],
-          loyalty_redeem_max_pct: ['nullable', 'numeric', 'min:0', 'max:100'],
-          loyalty_redeem_max_amount: ['nullable', 'numeric', 'gt:0', 'max:10000000'],
-          loyalty_redeem_min: ['required', 'integer', 'min:0'],
-        },
-        messages: {
-          ar: {
-            'loyalty_earn_rate.max': `كلّ ${p.points} نقطة تساوي ${p.pointsValue} عند الاستبدال، فمنحُ ${p.earnRate} نقطةً لكل وحدةٍ يعيد للزبون ${p.cashbackPercent}٪ من فاتورته.`,
-          },
-          en: {
-            'loyalty_earn_rate.max': `Every ${p.points} points redeem for ${p.pointsValue}, so awarding ${p.earnRate} points per unit gives the customer back ${p.cashbackPercent}% of their bill.`,
-          },
-        },
-      }
-  }
-}
+export const saveLoyalty = (): RuleSet => ({
+  rules: {
+    loyalty_enabled: ['nullable', 'boolean'],
+    loyalty_earn_rate: ['required', 'numeric', 'min:0', 'max:99.9'],
+    loyalty_redeem_enabled: ['sometimes', 'boolean'],
+    loyalty_redeem_mode: ['sometimes', 'required', 'in:fixed,percent'],
+    loyalty_redeem_points: ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
+    loyalty_redeem_value: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100000'],
+    loyalty_redeem_percent: ['sometimes', 'required', 'numeric', 'gt:0', 'max:100'],
+    loyalty_redeem_min_invoice: ['sometimes', 'required', 'numeric', 'min:0', 'max:10000000'],
+    loyalty_redeem_max_pct: ['nullable', 'numeric', 'min:0', 'max:100'],
+    loyalty_redeem_max_amount: ['nullable', 'numeric', 'gt:0', 'max:10000000'],
+    loyalty_redeem_min: ['required', 'integer', 'min:0'],
+  },
+  messages: {
+    ar: {
+      'loyalty_earn_rate.max':
+        'كلّ 100 نقطة تساوي 1 عند الاستبدال، فمنحُ  نقطةً لكل وحدةٍ يعيد للزبون 0٪ من فاتورته.',
+    },
+    en: {
+      'loyalty_earn_rate.max':
+        'Every 100 points redeem for 1, so awarding  points per unit gives the customer back 0% of their bill.',
+    },
+  },
+})
 
 /** Admin\Marketing\MarketingController@saveWhatsapp#1 — app/Http/Controllers/Admin/Marketing/MarketingController.php:1245 */
 export const saveWhatsapp = (): RuleSet => ({

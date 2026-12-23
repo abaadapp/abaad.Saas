@@ -76,7 +76,7 @@ async function ts({ set, l, d, s }) {
   let rules = loaded.get(set)
   if (!rules) {
     // ‎--generated‎: من الإعلانات المولَّدة لا من الجرد
-    if (GEN && s) { const [load, name] = GEN[s], g = (await load())[name]({ context: set.context, bid: 1, id: 990001, userId: /^SuperAdmin|^ProfileController.*#2$/.test(s) && set.context !== 'merchant' ? 1 : 3, today: '2026-12-23', ...Object.fromEntries(Object.entries(set.params ?? {}).map(([k, v]) => [k, v.v])) }); set.messages = pairsOf(g.messages); set.attributes = pairsOf(g.attributes); rules = g.rules } else rules = toRules(set.rules)
+    if (GEN && s) { const [load, name] = GEN[s], g = (await load())[name]({ context: set.context, bid: 1, id: 990001, userId: 3, today: '2026-12-23' }); set.messages = pairsOf(g.messages); set.attributes = pairsOf(g.attributes); rules = g.rules } else rules = toRules(set.rules)
     loaded.set(set, rules)
   }
   const v = new Validator(dec(d, file), rules, pairs(set.messages?.[l]), pairs(set.attributes?.[l]), { locale: l, db, now: NOW, currentPassword: (p) => p === 'c1-Current-9' })

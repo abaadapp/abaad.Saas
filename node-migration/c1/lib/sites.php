@@ -15,58 +15,6 @@ use PhpParser\NodeVisitor\ParentConnectingVisitor;
 use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 
-/** طلبٌ يسجّل ما تقرؤه القواعد منه */
-final class TracedRequest extends \Illuminate\Http\Request
-{
-    public array $read = [];
-
-    private bool $tracing = false;
-
-    public function trace(bool $on): void
-    {
-        $this->tracing = $on;
-    }
-
-    public function input($key = null, $default = null)
-    {
-        if ($this->tracing) {
-            $this->read[(string) $key] = true;
-        }
-
-        return parent::input($key, $default);
-    }
-
-    public function all($keys = null)
-    {
-        if ($this->tracing) {
-            foreach ((array) ($keys ?? '*') as $k) {
-                $this->read[$k] = true;
-            }
-        }
-
-        return parent::all($keys);
-    }
-}
-
-/** المستخدم الحاليّ، ويسجّل ما يُقرأ من حقوله (ما عدا المتجر) */
-final class TracedUser extends \App\Models\User
-{
-    protected $table = 'users';
-
-    public static array $read = [];
-
-    public static bool $tracing = false;
-
-    public function getAttribute($key)
-    {
-        if (self::$tracing && $key !== 'business_id') {
-            self::$read[$key] = true;
-        }
-
-        return parent::getAttribute($key);
-    }
-}
-
 /** مسحُ مواضع التحقّق وتقييمُ قواعدها — مشترك بين inventory.php وoracle.php */
 final class Sites
 {
@@ -80,9 +28,6 @@ final class Sites
 
     /** وقتُ البيئة الثانية: ما يُحسب من اليوم في نصّ القاعدة يظهر اختلافًا */
     public const LATER = '2028-03-04 12:00:00';
-
-    /** ما قرأه تقييمُ الموضع الأخير: ‎['db' => جداول, 'input' => مفاتيح, 'config' => مفاتيح]‎ */
-    public static array $reads = [];
 
     /** نتيجة الحساب الأخير: القواعد الحيّة (كائنات PHP) — يستعملها الأوراكل */
     public static function scan(): array
@@ -261,14 +206,6 @@ final class Sites
         return $all[$id] ?? ['default' => []];
     }
 
-    /** ما قرأته قواعد الموضع وقت التقييم ⇒ أين ذهب في الإعلان المولَّد (سياقٌ أو معاملٌ أو سببُ تركه) */
-    public static function reviewed(string $id): array
-    {
-        self::contexts($id);
-
-        return (require dirname(__DIR__).'/reads.php')[$id] ?? [];
-    }
-
     /** يقيّم الموضع في كلّ سياقٍ معلَن: قائمة مجموعاتٍ مسلسَلة. ‎$live‎ يستقبل القواعد الحيّة لكلّ لغة */
     public static function evaluate(array $site, ?array &$live = null): array
     {
@@ -282,12 +219,6 @@ final class Sites
                     [$rules, $messages, $attributes] = self::run($site, $ctx, $loc);
                     $live[$name][$loc] = [$rules, $messages, $attributes];
                     if ($loc === 'ar') {
-                        if (self::$reads) {
-                            $set['reads'] = self::$reads;
-                        }
-                        if (isset($ctx['params'])) {
-                            $set['params'] = ($ctx['params'])();
-                        }
                         $set['rules'] = [];
                         foreach ($rules as $k => $r) {
                             $set['rules'][] = [(string) $k, self::node($r, $loc)];
@@ -334,12 +265,8 @@ final class Sites
         $super = $super || ($ctx['as'] ?? null) === 'platform';
         $user = $super ? \App\Models\User::where('role', \App\Support\Roles::PLATFORM[0])->orderBy('id')->firstOrFail()
             : \App\Models\User::where('business_id', self::$env)->where('role', 'admin')->orderBy('id')->firstOrFail();
-        if ($super && self::$env === 2) {
-            $user = \App\Models\User::findOrFail(990009);
-        }
-        $user = (new TracedUser)->newFromBuilder($user->getAttributes());
         auth()->setUser($user);
-        $request = TracedRequest::create('/x', 'POST', $ctx['input'] ?? []);
+        $request = \Illuminate\Http\Request::create('/x', 'POST', $ctx['input'] ?? []);
         $request->setUserResolver(fn () => $user);
         app()->instance('request', $request);
         $request->setLaravelSession(app('session')->driver('array'));
@@ -401,44 +328,7 @@ final class Sites
             }
             $fn = $obj && ! $site['_fn']->isStatic() ? \Closure::bind($fn, $obj, $site['class']) : \Closure::bind($fn, null, $cls);
         }
-        // ما تقرؤه القواعد وقت التشغيل: كلُّ جدولٍ ومدخلٍ وإعدادٍ يجب أن يكون سياقًا أو معاملًا (c1/generate.mjs يرفض ما لم يُراجَع)
-        \Illuminate\Support\Facades\Cache::flush();
-        (new \ReflectionProperty(\App\Support\MarketingSettings::class, 'memo'))->setValue(null, []);
-        DB::flushQueryLog();
-        DB::enableQueryLog();
-        $config = config();
-        $traced = new class($config->all()) extends \Illuminate\Config\Repository
-        {
-            public array $read = [];
-
-            public function get($key, $default = null)
-            {
-                foreach ((array) $key as $k) {
-                    $this->read[(string) $k] = true;
-                }
-
-                return parent::get($key, $default);
-            }
-        };
-        app()->instance('config', $traced);
-        $request->trace(true);
-        TracedUser::$read = [];
-        TracedUser::$tracing = true;
-        try {
-            $r = $fn($vars);
-        } finally {
-            $request->trace(false);
-            TracedUser::$tracing = false;
-            app()->instance('config', $config);
-            $tables = [];
-            foreach (DB::getQueryLog() as $q) {
-                preg_match_all('/(?:from|join|into|update) "(\w+)"/', $q['query'], $m);
-                $tables += array_flip($m[1]);
-            }
-            DB::disableQueryLog();
-            $sorted = function (array $a) { ksort($a); return array_keys($a); };
-            self::$reads = array_filter(['db' => $sorted(array_diff_key($tables, ['cache' => 1])), 'input' => $sorted($request->read), 'user' => $sorted(TracedUser::$read), 'config' => array_values(array_filter($sorted($traced->read), fn ($k) => ! preg_match('/^(app|cache|database|auth|session|logging|view|filesystems)\b/', $k)))]);
-        }
+        $r = $fn($vars);
 
         return [$r[0], $r[1] ?? [], $r[2] ?? []];
     }

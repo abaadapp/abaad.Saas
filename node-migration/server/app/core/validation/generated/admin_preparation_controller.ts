@@ -1,5 +1,4 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
-import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
 /** Admin\PreparationController@check#1 — app/Http/Controllers/Admin/PreparationController.php:800 */
@@ -43,7 +42,7 @@ export const invoiceMove = (): RuleSet => ({
 
 /** Admin\PreparationController@invoiceDetails#1 — app/Http/Controllers/Admin/PreparationController.php:1227
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
-export const invoiceDetails = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
+export const invoiceDetails = (p: { bid: Id }): RuleSet => ({
   rules: {
     'preparation.enabled': ['nullable', 'boolean'],
     'preparation.fulfillment_type': [
@@ -82,19 +81,7 @@ export const invoiceDetails = (p: { bid: Id; customOccasions: string[] }): RuleS
     'preparation.is_gift': ['nullable', 'boolean'],
     'preparation.occasion_type': [
       'nullable',
-      Rule.in([
-        'birthday',
-        'anniversary',
-        'graduation',
-        'wedding',
-        'newborn',
-        'congratulations',
-        'apology',
-        'thank_you',
-        'love',
-        'other',
-        ...p.customOccasions,
-      ]),
+      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
     ],
     'preparation.occasion_text': ['nullable', 'string', 'max:40'],
     'preparation.card_message': ['nullable', 'string', 'max:500'],

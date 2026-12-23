@@ -2,6 +2,7 @@
 // سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { request } from 'node:http'
+import { inflateRawSync } from 'node:zlib'
 import { actor, fetchPage, L, N, openCookie, patch, payload, q, state } from './world.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
@@ -59,6 +60,23 @@ async function portal(baseUrl, step, jar, headers, body) {
   const cookies = (h['set-cookie'] ?? []).filter((x) => /^(__Host-)?rb_my=/.test(x)).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^[0-9a-f]{64}$/.test(v) ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase())).toSorted()] })
   return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : text, bytes: text.length, page: null, json: null, portal: { body: json, cookies, robots: h['x-robots-tag'], cache: h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
 }
+/** ملفُّ Excel: أجزاؤه كلُّها بنصّها — الحاويةُ (الضغط) ليست سلوكًا، وساعةُ إنشائه تُقنَّع */
+function partsOf(b) {
+  const out = {}; let at = b.readUInt32LE(b.lastIndexOf('PK\x05\x06', undefined, 'latin1') + 16)
+  while (b.readUInt32LE(at) === 0x02014b50) {
+    const [method, size, name, extra, note, from] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt16LE(at + 28), b.readUInt16LE(at + 30), b.readUInt16LE(at + 32), b.readUInt32LE(at + 42)]
+    const start = from + 30 + b.readUInt16LE(from + 26) + b.readUInt16LE(from + 28), raw = b.subarray(start, start + size)
+    out[b.toString('utf8', at + 46, at + 46 + name)] = (method ? inflateRawSync(raw) : raw).toString('utf8').replace(/(<dcterms:\w+ [^>]*>)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/g, '$1«now»')
+    at += 46 + name + extra + note
+  }
+  return out
+}
+async function download(baseUrl, step, jar, headers) {
+  const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { ...headers, ...(jar ? { Cookie: jar.ck() } : {}) } }), body = Buffer.from(await r.arrayBuffer()), h = r.headers
+  const token = h.getSetCookie().filter((x) => x.startsWith('download_token=')).map((x) => x.toLowerCase().split('; ').filter((a) => !a.startsWith('expires=')).toSorted())
+  const isBook = body.toString('latin1', 0, 2) === 'PK'
+  return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), token, parts: isBook ? partsOf(body) : null } }
+}
 async function send(baseUrl, step, dflt) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
@@ -66,6 +84,7 @@ async function send(baseUrl, step, dflt) {
   if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  if (step.file) return download(baseUrl, step, jar, headers)
   if (step.host) return portal(baseUrl, step, jar, headers, body)
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
@@ -107,7 +126,9 @@ export async function run(def) {
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
-  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
+  // ما رُفض يُسمّى في السطر: اتّفاقُ النظامين على الرفض لا يُثبت الكتابة
+  const refused = Object.values(l.sessions).flatMap((s) => Object.keys(s?.errors?.default?.messages ?? {}))
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote: wrote || (refused.length ? `رُفض: ${refused}` : '') }
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }

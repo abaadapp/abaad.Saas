@@ -3,6 +3,8 @@ import * as coupons from './coupons.js'
 import * as templates from './custom_templates.js'
 import * as customers from './customers.js'
 import * as customerPages from './customer_pages.js'
+import * as customerExport from './customer_export.js'
+import * as customerImport from './customer_import.js'
 import * as orderDetail from './order_detail.js'
 import * as orderPages from './order_pages.js'
 import * as preparation from './preparation.js'
@@ -39,6 +41,12 @@ export default class OrdersController {
   customersAddressDelete = behind(customers.deleteAddress)
   customersRestore = behind(customers.restore)
   customersPurge = behind(customers.purge)
+
+  customersExport = behind(customerExport.xlsx, { export: true })
+  customersImport = behind(customerImport.upload)
+  customersImportPreview = behind(customerImport.preview)
+  customersImportConfirm = behind(customerImport.confirm)
+  customersImportCancel = behind(customerImport.cancel)
 
   ordersIndex = behind(orderPages.index)
   ordersCollection = behind(orderPages.collection)

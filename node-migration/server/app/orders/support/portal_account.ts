@@ -25,12 +25,9 @@ export const e = (v: unknown): string =>
     .replace(/'/g, '&#039;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-/** يومٌ صحيحٌ بصيغة Y-m-d وإلّا يُهمل */
-function day(v: unknown): number | null {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
-  const at = parse(v)
-  return ymd(at) === v ? at : null
-}
+/** يومٌ بصيغة Y-m-d. وما زاد على أيّام شهره (31 فبراير) ينزاح إلى الشهر التالي كما في Carbon، وما خرج عن 1–31 و1–12 يُهمل */
+const day = (v: unknown): number | null =>
+  typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? parse(v) : null
 const within = (limit: number) => Math.max(1, Math.min(MOST, limit))
 const STATES: Record<string, string> = {
   [C.REGISTER.PAID]: 'paid',

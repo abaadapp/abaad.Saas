@@ -85,6 +85,10 @@ foreach (['held', 'p-held'] as $k) {
 }
 $P['gone']->update(['image' => 'products/gone.jpg']); $P['gone']->delete(); $P['foreign']->update(['business_id' => 2, 'image' => 'products/theirs.jpg', 'is_gift_card' => true]);
 
+// ───── فواتيرُ عملاءَ لا تغطّي طلبًا: لكلّ مهمّة تجهيزٍ فاتورتُها ─────
+$bill = fn (User $by, Customer $c, float $price, int $branch) => $call($by, 'POST', '/admin/customer-invoices', ['customer_id' => $c->id, 'issue' => true, 'payment_method' => 'آجل', 'branch_id' => $branch, 'items' => [['description' => 'C8 خدمة', 'quantity' => 1, 'unit_price' => $price]]], $branch);
+foreach (range(1, 14) as $i) { $bill($owner, $full, 10 + $i, $b1); }
+
 // ───── النقاط: من باب تصحيحها، إلى رصيدٍ معلوم ─────
 $balance = function (User $by, Customer $c, int $want) use ($call) {
     $d = $want - (int) $c->fresh()->points;
@@ -102,6 +106,9 @@ foreach (range(1, 13) as $i) {
     Carbon::setTestNow($old->copy()->subDays(40 - 3 * $i)->setTime(9 + $i % 8, 5 * $i % 60));
     $sell('m'.$i, 'مكتمل', [[$rose, $i]], ['customer_id' => $member->id, 'customer' => $member->name] + ($i === 5 ? ['redeem_points' => 100] : []), $ownerE, $be);
 }
+Carbon::setTestNow($old->copy()->subDays(60)); foreach (range(1, 40) as $i) { $sell('x'.$i, 'مكتمل', [[$rose, 1]], ['customer_id' => $member->id, 'customer' => $member->name], $ownerE, $be); } // فوق سقف الصفحة
+Carbon::setTestNow($old->copy()->subDays(2)); $member->update(['allow_credit_sales' => true]); $sell('mcredit', 'مكتمل', [[$rose, 2]], ['customer_id' => $member->id, 'customer' => $member->name, 'credit' => true, 'paid_now' => 0], $ownerE, $be); // تغطّيها فاتورة
+$bill($ownerE, $member, 30, $be); $call($ownerE, 'POST', '/admin/customer-invoices/'.App\Models\CustomerInvoice::where('customer_id', $member->id)->latest('id')->value('id').'/credit-note', ['amount' => 4.5, 'tax_amount' => 0, 'reason' => 'تصحيح', 'basis' => App\Models\CustomerCreditNote::ERROR, 'token' => 'c8-credit'], $be); Carbon::setTestNow($old);
 $call($ownerE, 'DELETE', '/admin/orders/'.$made['m5']->number, [], $be); // تُردّ نقاطُه المستبدَلة وتُسحب المكتسبة
 $sell('twin1', 'مكتمل', [[$rose, 1]], ['customer_id' => $newer->id, 'customer' => $newer->name], $ownerE, $be); Carbon::setTestNow($old->copy()->subDays(90)); $sell('twin2', 'مكتمل', [[$rose, 1]], ['customer_id' => $older->id, 'customer' => $older->name], $ownerE, $be); Carbon::setTestNow();
 $off = DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.posted', true)->whereIn('e.business_id', [1, 2, 5])->selectRaw('sum(l.debit) - sum(l.credit) as d')->value('d');

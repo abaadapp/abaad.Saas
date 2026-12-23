@@ -167,7 +167,7 @@ async function board() {
   await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled']) await order(k)
   await order('neighbour', { number: 'C8-NB2' })
   const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64'))
-  await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
+  await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await q("update orders set card_file = 'gift-cards/c8.pdf' where id = $1", [id.d_neighbour]); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
   // آجلٌ لم يُدفع: يُعرض قبضُه لمن له، ومبيعةٌ فُقد عميلُها، وعلى فرعٍ آخر
   await order('credit', { fulfillment_type: 'delivery', scheduled_for: when(0, '23:50') }); await order('creditwalk', { customer_id: null }); await order('creditb2')
   const image = (name, path) => q('update products set image = $2 where name = $1', [name, path])
@@ -183,7 +183,7 @@ async function board() {
   await checked('late', 'task:packaging'); await checked('late', `item:${line}`); await checked('today', 'task:packaging')
   for (const [action, text, type, time] of [['status', 'التجهيز: أ', 'order', '10:00'], ['status', 'التجهيز: ب', 'order', '09:00'], ['updated', 'ليس حالة', 'order', '11:00'], ['status', 'نوعٌ آخر', 'customer', '12:00']]) await put('activity_logs', { business_id: 1, user_name: 'مدير', action, subject_type: type, subject_id: id.p_late, description: text, created_at: `2026-03-03 ${time}:00` })
   // مهامُّ الفواتير: فاتورةٌ لكلّ مهمّة
-  const invoices = (await q(`select i.id from customer_invoices i where i.business_id = 1 and i.status <> 'مسودة' order by i.id limit 14`)).map((r) => r.id), theirs = await q('select id from customer_invoices where business_id = 2 order by id limit 1')
+  const invoices = (await q(`select i.id from customer_invoices i where i.business_id = 1 and i.status = 'صادرة' and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id) order by i.id desc limit 14`)).map((r) => r.id), theirs = await q('select id from customer_invoices where business_id = 2 order by id limit 1')
   const task = (key, row = {}) => put('customer_invoice_preparations', { business_id: 1, customer_invoice_id: invoices.shift(), branch_id: id.b1, fulfillment_type: 'delivery', scheduled_for: when(1, '12:00'), status: 'مؤكّد', activated_at: at, activation_source: 'paymob', ...stamps, ...row }).then((n) => (id[`t_${key}`] = n))
   await task('confirmed', { recipient_name: 'ليلى', card_message: 'مبروك', card_identity_confirmed_at: at }); await task('pickup', { fulfillment_type: 'pickup', status: 'جاهز', scheduled_for: when(0, '23:55'), activation_source: 'manual', occasion_type: 'other', occasion_text: 'لقاء', is_gift: true })
   await task('out', { status: 'خرج للتوصيل', branch_id: id.b2, activation_source: 'payment' }); await task('late', { scheduled_for: when(-2, '09:00'), status: 'قيد التجهيز', branch_id: null, activation_source: null }); await task('delivered', { status: 'تم التسليم' }); await task('waiting', { status: null, activated_at: null })
@@ -211,6 +211,7 @@ async function guest(key) {
 export const actor = async (key) => guests.get(key) ?? staff(key)
 export const world = (actors, work) => c4World([], async () => {
   await seed()
+  id.n_b1 = (await q('select name from branches where id = $1', [id.b1]))[0].name; id.admin_a_user = Number((await q("select id from users where email = 'admin_a@poc.test'"))[0].id); id.u_full = Number((await q("select id from customers where business_id = 1 and name = 'عميل كامل'"))[0].id)
   for (const a of actors) if (a.startsWith('g:')) guests.set(a, await guest(a.slice(2))); else await staff(a)
   if (actors.includes('c8_branch')) await patch((await staff('c8_branch')).sid, { current_branch: id.b1 })
   await state.createBaseline()

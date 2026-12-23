@@ -6,6 +6,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LaravelRequest } from '../core/validation/index.js'
+import { errorPageHtml } from '../core/error_page.js'
 import { expectsJson } from '../core/validation/http.js'
 import { sniffMime } from '../core/validation/mime.js'
 import { str } from '../core/validation/php.js'
@@ -93,7 +94,7 @@ const behind =
       ctx.response.status(429).header('Retry-After', String(wait))
       return expectsJson((n) => ctx.request.header(n))
         ? ctx.response.header('content-type', 'application/json').send(phpJson({ message: 'Too Many Attempts.' }))
-        : ctx.response.header('content-type', 'text/html; charset=UTF-8').send(C.ERRORS[429].ar)
+        : ctx.response.header('content-type', 'text/html; charset=UTF-8').send(errorPageHtml(429))
     }
     const bid = C.PORTAL.BUSINESS
     if (!(await Portal.portalOn(bid))) return sendError(ctx, 'ar', 404, '')
@@ -211,7 +212,7 @@ async function points(v: Visit): Promise<unknown> {
 }
 async function logo(v: Visit): Promise<unknown> {
   const saved = await scalar('select logo from businesses where id = $1', [v.bid])
-  const own = typeof saved === 'string' && saved !== '' && !/^(https?:|data:)/.test(saved)
+  const own = typeof saved === 'string' && saved !== ''
   const file = own && existsSync(diskPath('public', saved)) ? diskPath('public', saved) : null
   const bytes = readFileSync(file ?? resolve(storage(), '../../public/brand/ribbon/logo.svg'))
   return v.ctx.response

@@ -9,16 +9,34 @@ require dirname(__DIR__).'/t4/boot.php';
 ini_set('memory_limit', '2G');
 error_reporting(E_ALL & ~E_DEPRECATED);
 $gen = dirname(__DIR__).'/c15/gen';
-foreach (['Program', 'Emitter'] as $f) { require "$gen/$f.php"; }
+// علاقةٌ على مقبضٍ لا يُعرف صنفُه (‎trashed()‎) تُسقط مولّدَ C15 بـTypeError: يُصلَح هنا حتّى يصل منه
+eval('?>'.strtr(file_get_contents("$gen/Program.php"), ['private function looksRelation(string $o, string $n): bool' => 'private function looksRelation(?string $o, string $n): bool', "\$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }" => "if (\$o === null) { return false; } \$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }"]));
+require "$gen/Emitter.php";
 $out = getopt('', ['out:'])['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';
 $config = require "$gen/config.php";
-$config['functions'] += ['csrf_field' => 'sync', 'old' => 'sync', 'version_compare' => 'sync']; // render/runtime.ts
-$config['externals'] += ['Inertia\Inertia' => 'Inertia'];
+// render/runtime.ts
+$config['functions'] += array_fill_keys(['csrf_field', 'old', 'version_compare', 'back', 'redirect', 'cookie'], 'sync');
+$config['externals'] += ['Inertia\Inertia' => 'Inertia', 'Illuminate\Validation\Rule' => 'Rule', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Illuminate\Auth\Access\AuthorizationException' => 'AuthorizationException'];
+$config['consts'] += ['FILTER_VALIDATE_BOOL' => '258'];
+array_push($config['asyncRuntime'], 'validate', 'fails');
+// ما يخرج من الأوراق إلى الصور والشبكة: صورةٌ تُقرأ بايتاتُها، ورابطُ Paymob من نقل هذا القسم (links.ts) بقفله وتجربته
+$config['stubs'] += [
+    'App\Support\PlatformDocuments::decodeSignature' => 'return F.signature_bytes($dataUrl)',
+    'App\Support\Store\StoreImageUpload::storeShrunk' => 'return F.store_image($file, $folder)',
+    'App\Support\PaymentLinks::forInvoice' => 'return F.payment_link($invoice)',
+    // رسائلُ واتساب بعد بدء التجهيز (T11): كلتاهما تبتلع خطأها في Laravel، فيُسأل قبلها أستُرسَل
+    'App\Support\WhatsAppOrders::prepared' => 'return F.whatsapp_order($invoiceId)',
+    'App\Support\WhatsAppAutomation::handlePreparation' => 'return F.whatsapp_task($businessId)',
+    // تحصيلُ الصندوق منقولٌ بيد (payments.ts)، ولا يبلغه فعلٌ مولَّد
+    'App\Exceptions\CollectionLooksRepeated::say' => 'void $earlier; throw new Error("payments.ts")',
+];
+array_push($config['asyncStatics'], 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared', 'App\Support\WhatsAppAutomation::handlePreparation');
+$config['natives']['App\Support\Contention'] = 'render/contention.js';
 $roots = require "$gen/roots.php";
 $C = 'App\\Http\\Controllers\\';
-$mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow']);
+$mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation']);
 // علاقةٌ تُطلب بالنصّ (‎load('orderLink.order')‎) لا يراها المولّد
-array_push($mine, 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show');
+array_push($mine, 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
 $p = new Program($config);
 $r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review']), $roots['classes']);
 $name = fn (string $v) => str_replace(['.', '/'], '__', $v);
@@ -26,7 +44,11 @@ $local = (new ReflectionProperty($p, 'local'))->getValue($p);
 // الشجرةُ أعمقُ بمجلّد، ومكتبتُها مكتبةُ C15 بإضافات render/runtime.ts
 // ومعاملٌ مسمّى في نداءٍ لا يعرف المولّدُ صاحبَه يُمرَّر بلا اسمه فيُقرأ خطأً: ‎diffInDays(now(), absolute: false)‎ ثاني معاملاته؛ وما سواه يُسقط التوليد
 $put = function (string $file, string $ts) use ($out, $p) {
-    $ts = str_replace('R.named(["absolute", false])', 'false', $ts);
+    $ts = str_replace(['R.named(["absolute", false])', 'await CollectionLooksRepeated.say(', 'SendWhatsAppMessage.dispatch(', "import { SendWhatsAppMessage } from './SendWhatsAppMessage.js'\n"], ['false', 'CollectionLooksRepeated.say(', 'F.whatsapp_dispatch(', ''], $ts);
+    // ‎`$e = err`‎ بلا فاصلةٍ منقوطة يصير نداءً حين يبدأ ما بعده بقوس
+    $ts = preg_replace('/^(\s*\$\w+ = err)$/m', '$1;', $ts);
+    // معاملٌ لا تقرؤه الدالّةُ في PHP ولا يعفيه المولّد
+    $ts = preg_replace('/(static async (?:remember\(\$invoiceId: any, (\$e): any|orderOf\((\$invoice): any, \$items: any)\): Promise<any> \{)/', '$1 void $2$3;', $ts);
     if (str_contains($ts, 'R.named([')) { $p->missing['named argument'][] = $file; }
     file_put_contents("$out/$file", strtr($ts, ["'../../runtime/index.js'" => "'../../render/runtime.js'", "'../../native/" => "'../../../pdf/native/", 'php c15/transpile.php' => 'php c6/transpile.php']));
 };

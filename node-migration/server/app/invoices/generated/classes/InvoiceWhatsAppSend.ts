@@ -1,8 +1,8 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
+import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppEvent } from './WhatsAppEvent.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
-import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { Business } from './Business.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
@@ -27,6 +27,14 @@ export class InvoiceWhatsAppSend {
         ],
         ['no_link', 'تعذّر تجهيز رابط الفاتورة الآمن — حاول لاحقًا.']
       )
+    )
+  }
+  static get WINDOW_MINUTES(): any {
+    return R.once(this, 'WINDOW_MINUTES', () => 10)
+  }
+  static get LIVE(): any {
+    return R.once(this, 'LIVE', () =>
+      R.l(WhatsAppStatus.QUEUED, WhatsAppStatus.SENT, WhatsAppStatus.DELIVERED, WhatsAppStatus.READ)
     )
   }
 
@@ -85,6 +93,40 @@ export class InvoiceWhatsAppSend {
       R.at(InvoiceWhatsAppSend.REASONS, $code) ??
         WhatsAppStatus.reason($code) ??
         'الإرسال التلقائيّ غير متاح الآن.'
+    )
+  }
+
+  static async recent($invoice: any): Promise<any> {
+    return await R.call(
+      R.call(
+        R.call(
+          R.call(
+            R.call(
+              WhatsAppMessage.query().where('business_id', R.prop($invoice, 'business_id')),
+              'where',
+              ['customer_invoice_id', R.prop($invoice, 'id')]
+            ),
+            'where',
+            ['event_type', WhatsAppEvent.INVOICE_SEND]
+          ),
+          'where',
+          [
+            ($q: any): any =>
+              R.call(R.call($q, 'where', ['status', WhatsAppStatus.QUEUED]), 'orWhere', [
+                ($q: any): any =>
+                  R.call(R.call($q, 'whereIn', ['status', InvoiceWhatsAppSend.LIVE]), 'where', [
+                    'created_at',
+                    '>=',
+                    R.call(F.now(), 'subMinutes', [InvoiceWhatsAppSend.WINDOW_MINUTES]),
+                  ]),
+              ]),
+          ]
+        ),
+        'latest',
+        ['id']
+      ),
+      'first',
+      []
     )
   }
 

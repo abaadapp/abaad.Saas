@@ -37,6 +37,20 @@ export class CustomerCreditNote extends R.Model {
   static get DISCOUNT(): any {
     return R.once(this, 'DISCOUNT', () => 'discount')
   }
+  static get POINTS_BY_LINES(): any {
+    return R.once(this, 'POINTS_BY_LINES', () => 'lines')
+  }
+  static get POINTS_EARNED(): any {
+    return R.once(this, 'POINTS_EARNED', () => 'earned')
+  }
+  static get POINTS_NONE(): any {
+    return R.once(this, 'POINTS_NONE', () => 'none')
+  }
+  static get BASES(): any {
+    return R.once(this, 'BASES', () =>
+      R.l(CustomerCreditNote.ERROR, CustomerCreditNote.RETURN, CustomerCreditNote.DISCOUNT)
+    )
+  }
 
   invoice(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])

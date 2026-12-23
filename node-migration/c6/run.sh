@@ -16,5 +16,8 @@ step pages node c6/pages.mjs
 step writes node c6/writes.mjs
 step register node c6/register.mjs
 step papers node c6/papers.mjs
+step public node c6/public.mjs
+lint() { (cd server && node --import=@poppinss/ts-exec ../c6/lint.mjs); }; step lint lint
+step generated bash c6/generate.sh --check
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; step register-mutants node c6/register.mjs --mutants; fi
 exit $fail

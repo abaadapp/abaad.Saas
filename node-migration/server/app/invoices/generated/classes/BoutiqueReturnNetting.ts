@@ -25,13 +25,13 @@ export class BoutiqueReturnNetting extends R.Model {
     appends: [],
     events: false,
   }
+  static get NETTING(): any {
+    return R.once(this, 'NETTING', () => 'netting')
+  }
   static get COUNTED(): any {
     return R.once(this, 'COUNTED', () =>
       R.l(BoutiqueReturnNetting.NETTING, BoutiqueReturnNetting.NETTED)
     )
-  }
-  static get NETTING(): any {
-    return R.once(this, 'NETTING', () => 'netting')
   }
   static get NETTED(): any {
     return R.once(this, 'NETTED', () => 'netted')

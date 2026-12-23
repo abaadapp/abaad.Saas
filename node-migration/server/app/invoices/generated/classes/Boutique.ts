@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
+import { BoutiqueClassification } from './BoutiqueClassification.js'
 import { R, F } from '../../render/runtime.js'
 
 export class Boutique extends R.Model {
@@ -19,9 +20,40 @@ export class Boutique extends R.Model {
     appends: [],
     events: true,
   }
+  static get CLASS_AGENT(): any {
+    return R.once(this, 'CLASS_AGENT', () => 'agent')
+  }
+  static get CLASS_PRINCIPAL(): any {
+    return R.once(this, 'CLASS_PRINCIPAL', () => 'principal')
+  }
+  static get CLASS_UNCLASSIFIED(): any {
+    return R.once(this, 'CLASS_UNCLASSIFIED', () => 'unclassified')
+  }
 
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
+  }
+
+  async classAt($at: any = null): Promise<any> {
+    let $row: any
+    $row = await R.call(
+      R.call(
+        R.call(
+          R.call(BoutiqueClassification.query().where('boutique_id', R.prop(this, 'id')), 'where', [
+            'effective_from',
+            '<=',
+            R.call($at ?? F.now(), 'toDateString', []),
+          ]),
+          'orderByDesc',
+          ['effective_from']
+        ),
+        'orderByDesc',
+        ['id']
+      ),
+      'first',
+      [R.l('accrual_class')]
+    )
+    return R.prop($row, 'accrual_class') ?? Boutique.CLASS_UNCLASSIFIED
   }
 
   label($locale: any = null): any {

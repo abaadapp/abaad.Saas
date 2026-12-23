@@ -2,8 +2,12 @@
 /* eslint-disable */
 import { PlatformDocument } from './PlatformDocument.js'
 import { Setting } from './Setting.js'
+import { AlreadySigned } from './AlreadySigned.js'
+import { UnifiedAgreement } from './UnifiedAgreement.js'
+import { DocumentForms } from './DocumentForms.js'
+import { Activity } from './Activity.js'
 import { Billing } from './Billing.js'
-import { R, F, Str, Storage, Log, Carbon } from '../../render/runtime.js'
+import { R, F, Str, Storage, Log, RuntimeException, DB, Carbon } from '../../render/runtime.js'
 import { Pdf } from '../../../pdf/native/pdf.js'
 
 export class PlatformDocuments {
@@ -62,6 +66,9 @@ export class PlatformDocuments {
       () =>
         'أقر بأن البيانات أعلاه صحيحة، وأوافق على الشروط والأحكام الواردة في هذا المستند، وأن رسم توقيعي هنا وضغطي «إرسال التوقيع» توقيع مني على هذا المستند.'
     )
+  }
+  static get MAX_SIGNATURE_BYTES(): any {
+    return R.once(this, 'MAX_SIGNATURE_BYTES', () => 400000)
   }
   static get TIMEZONE(): any {
     return R.once(this, 'TIMEZONE', () => 'Asia/Muscat')
@@ -127,6 +134,19 @@ export class PlatformDocuments {
     }
   }
 
+  static clean($client: any): any {
+    let $out: any, $k: any, $v: any
+    $out = R.l()
+    L1: for (const [, v1] of R.each(PlatformDocuments.keys())) {
+      $k = v1
+      $v = F.trim(R.s(R.at($client, $k) ?? ''))
+      if ($v !== '') {
+        $out = R.put($out, [$k], R.cp(F.mb_substr($v, 0, 190)))
+      }
+    }
+    return $out
+  }
+
   static date($at: any): any {
     return R.t($at)
       ? R.call(R.call(R.call($at, 'copy', []), 'timezone', [F.config('app.timezone')]), 'format', [
@@ -137,6 +157,11 @@ export class PlatformDocuments {
 
   static day($at: any): any {
     return R.t($at) ? R.call($at, 'format', ['Y-m-d']) : '—'
+  }
+
+  static decodeSignature($dataUrl: any): any {
+    $dataUrl = R.s($dataUrl)
+    return F.signature_bytes($dataUrl)
   }
 
   static async findByToken($token: any): Promise<any> {
@@ -253,6 +278,23 @@ export class PlatformDocuments {
           ['Y/m/d']
         )
       : '—'
+  }
+
+  static keys(): any {
+    return F.array_column(PlatformDocuments.FIELDS, 'k')
+  }
+
+  static label($client: any): any {
+    let $who: any
+    $who = F.implode(
+      ' — ',
+      F.array_filter(R.l(R.at($client, 'name') ?? null, R.at($client, 'biz') ?? null))
+    )
+    return F.mb_substr(
+      F.implode(' · ', F.array_filter(R.l($who, R.at($client, 'phone') ?? null))),
+      0,
+      250
+    )
   }
 
   static limits($plan: any): any {
@@ -461,6 +503,153 @@ export class PlatformDocuments {
         ['website', '']
       )
     )
+  }
+
+  static async sign(
+    $document: any,
+    $client: any,
+    $signature: any,
+    $ip: any,
+    $agent: any,
+    $copyKey: any = null,
+    $answers: any = R.l(),
+    $signerRole: any = null
+  ): Promise<any> {
+    let $png: any, $doc: any, $e: any
+    $client = R.cp($client)
+    $signature = R.s($signature)
+    if ($ip != null) $ip = R.s($ip)
+    if ($agent != null) $agent = R.s($agent)
+    if ($copyKey != null) $copyKey = R.s($copyKey)
+    if ($signerRole != null) $signerRole = R.s($signerRole)
+    $png = PlatformDocuments.decodeSignature($signature)
+    R.unset($client, ['phone'])
+    $doc = await DB.transaction(async () => {
+      let $doc: any,
+        $unified: any,
+        $role: any,
+        _t1c1: any,
+        $form: any,
+        $given: any,
+        $values: any,
+        $missing: any,
+        $path: any,
+        _t2c1: any
+      $doc = await R.call(
+        R.call(PlatformDocument.query().whereKey(R.prop($document, 'id')), 'lockForUpdate', []),
+        'firstOrFail',
+        []
+      )
+      if (R.same(R.prop($doc, 'status'), PlatformDocument.SIGNED)) {
+        R.raise(new AlreadySigned(F.__('وُقِّع هذا المستند من قبل.')))
+      }
+      if (!R.t(R.call($doc, 'signable', []))) {
+        R.raise(new RuntimeException(F.__('هذا الرابط لم يعد صالحًا للتوقيع.')))
+      }
+      $unified = R.prop($doc, 'kind') != null
+      $role = R.t($unified) ? F.mb_substr(F.trim(R.s($signerRole)), 0, 120) : null
+      if (R.t($unified) && R.t(await UnifiedAgreement.superseded($doc))) {
+        R.raise(new RuntimeException(F.__('هذا الرابط لم يعد صالحًا للتوقيع.')))
+      }
+      $form = R.t((_t1c1 = R.prop($doc, 'form'))) ? _t1c1 : null
+      $given = R.t($form) ? await DocumentForms.clean($form, $answers, 'client') : R.l()
+      if (R.t($unified)) {
+        $values = F.array_merge(
+          R.prop($doc, 'client') ?? R.l(),
+          F.array_intersect_key(PlatformDocuments.clean(R.cp($client)), R.m(['name', 1]))
+        )
+        $missing = R.l()
+        if ((R.at($values, 'name') ?? '') === '') {
+          $missing = R.put($missing, [R.NEXT], R.cp(F.__('اسم الموقّع')))
+        }
+        if ($role === '') {
+          $missing = R.put($missing, [R.NEXT], R.cp(F.__('صفة الموقّع')))
+        }
+      } else if (R.t(DocumentForms.asksClient($form))) {
+        $values = R.prop($doc, 'client') ?? R.l()
+        $missing = R.cp(DocumentForms.missing($form, $given))
+      } else {
+        $values = F.array_merge(
+          R.prop($doc, 'client') ?? R.l(),
+          PlatformDocuments.clean(R.cp($client))
+        )
+        $missing = R.cp(
+          F.array_map(
+            ($f: any): any => R.at($f, 'ar'),
+            F.array_values(
+              F.array_filter(
+                PlatformDocuments.FIELDS,
+                ($f: any): any =>
+                  R.t(R.at($f, 'req')) && (R.at($values, R.at($f, 'k')) ?? '') === ''
+              )
+            )
+          )
+        )
+      }
+      if (R.t($missing)) {
+        R.raise(
+          new RuntimeException(
+            F.__('أكمل: :fields', R.m(['fields', F.implode('، ', R.cp($missing))]))
+          )
+        )
+      }
+      $path = 'documents/' + R.s(R.prop($doc, 'id')) + '/signature-' + R.s(Str.random(24)) + '.png'
+      if (!R.t(R.call(Storage.disk('local'), 'put', [$path, $png]))) {
+        R.raise(new RuntimeException(F.__('تعذّر حفظ التوقيع الآن — أعد الإرسال بعد قليل.')))
+      }
+      R.call($doc, 'forceFill', [
+        R.m(
+          ['client', $values],
+          ['client_label', PlatformDocuments.label($values)],
+          ['status', PlatformDocument.SIGNED],
+          ['signed_at', F.now()],
+          ['agreed_at', F.now()],
+          [
+            'consent_text',
+            R.t($unified)
+              ? await UnifiedAgreement.consent(R.s(R.prop($doc, 'language')))
+              : (DocumentForms.consent($form) ?? PlatformDocuments.CONSENT),
+          ],
+          ['signer_role', $role],
+          ['consent_version', R.t($unified) ? UnifiedAgreement.CONSENT_VERSION : null],
+          ['answers', R.t($form) ? (R.t((_t2c1 = $given)) ? _t2c1 : null) : null],
+          [
+            'copy_key_hash',
+            $copyKey != null && $copyKey !== '' ? F.hash('sha256', $copyKey) : null,
+          ],
+          ['signer_ip', R.t($ip) ? F.mb_substr($ip, 0, 45) : null],
+          ['signer_agent', R.t($agent) ? F.mb_substr($agent, 0, 512) : null],
+          ['signature_path', $path]
+        ),
+      ])
+      R.setProp($doc, 'content_hash', await PlatformDocuments.hash($doc, $png))
+      await R.call($doc, 'save', [])
+      await Activity.log(
+        'updated',
+        'وقّع العميل المستند: ' +
+          R.s(R.prop($doc, 'number')) +
+          ' — ' +
+          R.s(R.at($values, 'biz') ?? R.at($values, 'name') ?? ''),
+        R.m(
+          ['business_id', null],
+          ['subject_id', R.prop($doc, 'id')],
+          ['subject_type', 'App\\Models\\PlatformDocument']
+        )
+      )
+      return $doc
+    })
+    try {
+      await PlatformDocuments.archive($doc)
+    } catch (err: any) {
+      {
+        $e = err
+        Log.warning(
+          'signed document paper not archived',
+          R.m(['document', R.prop($doc, 'id')], ['error', R.call($e, 'getMessage', [])])
+        )
+      }
+    }
+    return $doc
   }
 
   static async signatureDataUri($doc: any): Promise<any> {

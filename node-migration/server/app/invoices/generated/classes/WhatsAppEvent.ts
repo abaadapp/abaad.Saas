@@ -7,8 +7,69 @@ export class WhatsAppEvent {
   static get INVOICE_SEND(): any {
     return R.once(this, 'INVOICE_SEND', () => 'invoice_send')
   }
+  static get INVOICE_DUE_SOON(): any {
+    return R.once(this, 'INVOICE_DUE_SOON', () => 'invoice_due_soon')
+  }
+  static get INVOICE_OVERDUE(): any {
+    return R.once(this, 'INVOICE_OVERDUE', () => 'invoice_overdue')
+  }
+  static get INVOICE_PAID(): any {
+    return R.once(this, 'INVOICE_PAID', () => 'invoice_paid')
+  }
+  static get MANUAL(): any {
+    return R.once(this, 'MANUAL', () => R.l(WhatsAppEvent.INVOICE_SEND))
+  }
+  static get SETTING_KEYS(): any {
+    return R.once(this, 'SETTING_KEYS', () =>
+      R.m(
+        [WhatsAppEvent.ORDER_RECEIVED, 'wa_on_received'],
+        [WhatsAppEvent.ORDER_CONFIRMED, 'wa_on_order'],
+        [WhatsAppEvent.ORDER_READY, 'wa_on_ready'],
+        [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, 'wa_on_out_for_delivery'],
+        [WhatsAppEvent.ORDER_DELIVERED, 'wa_on_delivered'],
+        [WhatsAppEvent.INVOICE_DUE_SOON, 'wa_on_invoice_due_soon'],
+        [WhatsAppEvent.INVOICE_OVERDUE, 'wa_on_invoice_overdue'],
+        [WhatsAppEvent.INVOICE_PAID, 'wa_on_invoice_paid']
+      )
+    )
+  }
   static get ORDER_RECEIVED(): any {
     return R.once(this, 'ORDER_RECEIVED', () => 'order_received')
+  }
+  static get ORDER_CONFIRMED(): any {
+    return R.once(this, 'ORDER_CONFIRMED', () => 'order_confirmed')
+  }
+  static get ORDER_READY(): any {
+    return R.once(this, 'ORDER_READY', () => 'order_ready')
+  }
+  static get ORDER_OUT_FOR_DELIVERY(): any {
+    return R.once(this, 'ORDER_OUT_FOR_DELIVERY', () => 'order_out_for_delivery')
+  }
+  static get ORDER_DELIVERED(): any {
+    return R.once(this, 'ORDER_DELIVERED', () => 'order_delivered')
+  }
+  static get RIBBON_EVENTS(): any {
+    return R.once(this, 'RIBBON_EVENTS', () =>
+      R.l(
+        WhatsAppEvent.ORDER_RECEIVED,
+        WhatsAppEvent.ORDER_CONFIRMED,
+        WhatsAppEvent.ORDER_READY,
+        WhatsAppEvent.ORDER_OUT_FOR_DELIVERY
+      )
+    )
+  }
+  static get DEFAULT_EVENTS(): any {
+    return R.once(this, 'DEFAULT_EVENTS', () =>
+      R.l(
+        WhatsAppEvent.ORDER_CONFIRMED,
+        WhatsAppEvent.ORDER_READY,
+        WhatsAppEvent.ORDER_OUT_FOR_DELIVERY,
+        WhatsAppEvent.ORDER_DELIVERED,
+        WhatsAppEvent.INVOICE_DUE_SOON,
+        WhatsAppEvent.INVOICE_OVERDUE,
+        WhatsAppEvent.INVOICE_PAID
+      )
+    )
   }
   static get RIBBON_LANGUAGE_TEMPLATES(): any {
     return R.once(this, 'RIBBON_LANGUAGE_TEMPLATES', () =>
@@ -39,26 +100,18 @@ export class WhatsAppEvent {
       )
     )
   }
-  static get ORDER_CONFIRMED(): any {
-    return R.once(this, 'ORDER_CONFIRMED', () => 'order_confirmed')
+
+  static allowedForBusiness($businessId: any, $event: any): any {
+    $businessId = R.int($businessId)
+    $event = R.s($event)
+    return F.in_array($event, WhatsAppEvent.eventsForBusiness($businessId), true)
   }
-  static get ORDER_READY(): any {
-    return R.once(this, 'ORDER_READY', () => 'order_ready')
-  }
-  static get ORDER_OUT_FOR_DELIVERY(): any {
-    return R.once(this, 'ORDER_OUT_FOR_DELIVERY', () => 'order_out_for_delivery')
-  }
-  static get ORDER_DELIVERED(): any {
-    return R.once(this, 'ORDER_DELIVERED', () => 'order_delivered')
-  }
-  static get INVOICE_DUE_SOON(): any {
-    return R.once(this, 'INVOICE_DUE_SOON', () => 'invoice_due_soon')
-  }
-  static get INVOICE_OVERDUE(): any {
-    return R.once(this, 'INVOICE_OVERDUE', () => 'invoice_overdue')
-  }
-  static get INVOICE_PAID(): any {
-    return R.once(this, 'INVOICE_PAID', () => 'invoice_paid')
+
+  static eventsForBusiness($businessId: any): any {
+    $businessId = R.int($businessId)
+    return R.t(WhatsAppEvent.isRibbonBusiness($businessId))
+      ? WhatsAppEvent.RIBBON_EVENTS
+      : WhatsAppEvent.DEFAULT_EVENTS
   }
 
   static isRibbonBusiness($businessId: any): any {

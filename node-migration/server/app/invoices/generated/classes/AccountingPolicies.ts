@@ -5,9 +5,6 @@ import { R, F, LogicException, DB, Carbon } from '../../render/runtime.js'
 
 export class AccountingPolicies {
   static fqcn = 'App\\Support\\AccountingPolicies'
-  static get PREFIX(): any {
-    return R.once(this, 'PREFIX', () => 'accounting_policy.')
-  }
   static get KILL_PREFIX(): any {
     return R.once(this, 'KILL_PREFIX', () => 'accounting_policy_kill.')
   }
@@ -285,6 +282,9 @@ export class AccountingPolicies {
         ]
       )
     )
+  }
+  static get PREFIX(): any {
+    return R.once(this, 'PREFIX', () => 'accounting_policy.')
   }
   static get _fake(): any {
     return R.sget(this, 'fake', () => null)

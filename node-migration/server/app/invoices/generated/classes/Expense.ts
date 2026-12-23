@@ -44,6 +44,10 @@ export class Expense extends R.Model {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
   }
 
+  isPaid(): any {
+    return R.prop(this, 'status') == null || R.same(R.prop(this, 'status'), Expense.PAID)
+  }
+
   isPayroll(): any {
     return R.prop(this, 'payroll_key') != null
   }

@@ -10,6 +10,9 @@ import { R, F } from '../../render/runtime.js'
 
 export class UnifiedAgreement {
   static fqcn = 'App\\Support\\Agreements\\UnifiedAgreement'
+  static get CONSENT_VERSION(): any {
+    return R.once(this, 'CONSENT_VERSION', () => 'v1')
+  }
 
   static async addendumOf($invoice: any): Promise<any> {
     let $doc: any, $ids: any

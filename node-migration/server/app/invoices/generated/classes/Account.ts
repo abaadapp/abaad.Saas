@@ -24,6 +24,16 @@ export class Account extends R.Model {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
   }
 
+  children(): any {
+    return R.call(this, 'hasMany', ['App\\Models\\Account', 'parent_id'])
+  }
+
+  async isPostable(): Promise<any> {
+    return (
+      R.t(R.prop(this, 'active')) && !R.t(await R.call(R.call(this, 'children', []), 'exists', []))
+    )
+  }
+
   lines(): any {
     return R.call(this, 'hasMany', ['App\\Models\\JournalLine'])
   }

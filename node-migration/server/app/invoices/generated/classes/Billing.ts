@@ -7,11 +7,11 @@ export class Billing {
   static get PAID(): any {
     return R.once(this, 'PAID', () => 'مدفوعة')
   }
-  static get KIND_SUBSCRIPTION(): any {
-    return R.once(this, 'KIND_SUBSCRIPTION', () => 'اشتراك')
-  }
   static get CANCELLED(): any {
     return R.once(this, 'CANCELLED', () => 'ملغاة')
+  }
+  static get KIND_SUBSCRIPTION(): any {
+    return R.once(this, 'KIND_SUBSCRIPTION', () => 'اشتراك')
   }
 
   static extend($from: any, $cycle: any): any {

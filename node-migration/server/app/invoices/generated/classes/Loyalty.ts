@@ -4,7 +4,9 @@ import { Baisa } from './Baisa.js'
 import { Setting } from './Setting.js'
 import { Business } from './Business.js'
 import { PlanFeatures } from './PlanFeatures.js'
-import { R, F, BigInteger } from '../../render/runtime.js'
+import { Customer } from './Customer.js'
+import { PointTransaction } from './PointTransaction.js'
+import { R, F, BigInteger, DB, ValidationException } from '../../render/runtime.js'
 
 export class Loyalty {
   static fqcn = 'App\\Support\\Loyalty'
@@ -151,6 +153,29 @@ export class Loyalty {
     return R.l(R.call($vn, 'multipliedBy', [1000]), R.call($vd, 'multipliedBy', [$per]))
   }
 
+  static percentOf($rules: any, $points: any): any {
+    let _t1: any, $pn: any, $pd: any, $hundredths: any
+    $points = R.int($points)
+    if (!R.t(Loyalty.isPercent($rules))) {
+      return null
+    }
+    if (R.cmp($points, 0) <= 0 || R.cmp(R.at($rules, 'points'), 0) <= 0) {
+      return 0
+    }
+    ;((_t1 = Loyalty.exact(F.max(0, R.num(R.at($rules, 'percent') ?? 0)))),
+      ($pn = R.at(_t1, 0)),
+      ($pd = R.at(_t1, 1)),
+      _t1)
+    $hundredths = R.call(
+      R.call(R.call(BigInteger.of($points), 'multipliedBy', [$pn]), 'multipliedBy', [100]),
+      'quotient',
+      [R.call($pd, 'multipliedBy', [R.at($rules, 'points')])]
+    )
+    return R.t(R.call($hundredths, 'isGreaterThan', [10000]))
+      ? 100
+      : R.div(R.num(R.call($hundredths, 'toInt', [])), 100)
+  }
+
   static quote(
     $rules: any,
     $balance: any,
@@ -294,6 +319,52 @@ export class Loyalty {
       ['min_invoice', F.max(0, R.num($v('loyalty_redeem_min_invoice')))],
       ['max_pct', Loyalty.optional($v('loyalty_redeem_max_pct'), 100)],
       ['max_amount', Loyalty.optional($v('loyalty_redeem_max_amount'))]
+    )
+  }
+
+  static async spend(
+    $customer: any,
+    $points: any,
+    $note: any,
+    $columns: any = R.l(),
+    $field: any = 'redeem_points'
+  ): Promise<any> {
+    let $taken: any
+    $points = R.int($points)
+    $note = R.s($note)
+    $field = R.s($field)
+    $taken = await R.call(
+      R.call(
+        R.call(Customer.query().whereKey(R.prop($customer, 'id')), 'where', [
+          'business_id',
+          R.prop($customer, 'business_id'),
+        ]),
+        'where',
+        ['points', '>=', $points]
+      ),
+      'update',
+      [R.m(['points', DB.raw('points - ' + R.s(R.int($points)))], ['updated_at', F.now()])]
+    )
+    if (!R.t($taken)) {
+      R.raise(
+        ValidationException.withMessages(
+          R.m([$field, F.__('تغيّر رصيد نقاط العميل — أعد احتساب الاستبدال.')])
+        )
+      )
+    }
+    await R.call($customer, 'refresh', [])
+    return await PointTransaction.query().create(
+      R.add(
+        R.m(
+          ['business_id', R.int(R.prop($customer, 'business_id'))],
+          ['customer_id', R.prop($customer, 'id')],
+          ['type', 'redeem'],
+          ['points', -F.abs($points)],
+          ['balance_after', R.int(R.prop($customer, 'points'))],
+          ['note', F.mb_substr($note, 0, 250)]
+        ),
+        $columns
+      )
     )
   }
 

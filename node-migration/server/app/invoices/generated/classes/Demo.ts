@@ -262,6 +262,12 @@ export class Demo {
     return R.t($business) ? await Demo.businessRow($business) : R.l()
   }
 
+  static async businessName(): Promise<any> {
+    let $bid: any
+    $bid = await Demo.bid()
+    return (await R.call(Business.query().where('id', $bid), 'value', ['name'])) ?? F.__('متجري')
+  }
+
   static async businessPerformance(): Promise<any> {
     let $sold: any
     $sold = ($q: any): any => R.call($q, 'sold', [])

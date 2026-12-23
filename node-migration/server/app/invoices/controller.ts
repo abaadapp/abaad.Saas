@@ -1,4 +1,5 @@
 /** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
+import type { HttpContext } from '@adonisjs/core/http'
 import { behind } from '../orders/gate.js'
 import { cancel } from './cancel.js'
 import { convert } from './convert.js'
@@ -52,9 +53,9 @@ export default class InvoicesController {
   invoicesCreditNote = behind(creditNote)
 
   correctionsIndex = behind(corrections.index)
-  correctionsApprove = behind(corrections.approve)
-  correctionsReject = behind(corrections.reject)
-  correctionsWithdraw = behind(corrections.withdraw)
+  correctionsApprove = behind(corrections.approve, { throttle: ['financial-correction', 30] })
+  correctionsReject = behind(corrections.reject, { throttle: ['financial-correction', 30] })
+  correctionsWithdraw = behind(corrections.withdraw, { throttle: ['financial-correction', 30] })
 
   paymobWebhook = webhook
   invoicesPaymentLink = behind(invoiceLink)
@@ -74,4 +75,22 @@ export default class InvoicesController {
   creditNotesShow = behind(pages.creditNote)
   debitNotesShow = behind(pages.debitNote)
   paymentsShow = behind(pages.receipt)
+
+  invoicesStore = behind(pages.store)
+  invoicesPreview = behind(pages.preview)
+  invoicesEdit = behind(pages.edit)
+  invoicesUpdate = behind(pages.update, { throttle: ['customer-invoice-edit', 30] })
+  invoicesEditPreview = behind(pages.editPreview)
+  invoicesReplace = behind(pages.replace, { throttle: ['customer-invoice-edit', 30] })
+  invoicesBranding = behind(pages.branding)
+  invoicesAttach = behind(pages.attach)
+  invoicesDetach = behind(pages.detach)
+  /** رقمُ المتجر في الرابط يُفحص إن حُمل (‎TenantExportGuard::DOCUMENTS‎) */
+  invoicesAttachment = (ctx: HttpContext) => behind(pages.attachment, { export: (ctx.request.qs().expected_business_id ?? '') !== '' })(ctx)
+  invoicesBoutiquePieces = behind(pages.boutiquePieces, { may: 'boutique.invoiceMoney' })
+  invoicesRemind = behind(pages.remind)
+  invoicesWhatsApp = behind(pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] })
+  preparationSave = behind(pages.savePreparation)
+  preparationRemove = behind(pages.removePreparation)
+  preparationActivate = behind(pages.activatePreparation)
 }

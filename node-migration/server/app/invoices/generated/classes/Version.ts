@@ -4,11 +4,11 @@ import { R } from '../../render/runtime.js'
 
 export class Version {
   static fqcn = 'App\\Support\\Document\\Version'
-  static get KNOWN(): any {
-    return R.once(this, 'KNOWN', () => R.m(['abaad-modern-v1', 'documents.v1']))
-  }
   static get CURRENT(): any {
     return R.once(this, 'CURRENT', () => 'abaad-modern-v1')
+  }
+  static get KNOWN(): any {
+    return R.once(this, 'KNOWN', () => R.m(['abaad-modern-v1', 'documents.v1']))
   }
 
   static views($version: any): any {

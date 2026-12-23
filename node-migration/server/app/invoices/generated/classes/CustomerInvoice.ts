@@ -316,5 +316,17 @@ export class CustomerInvoice extends R.Model {
                   : R.call($query, 'whereRaw', ['1 = 0'])
     )
   }
+
+  async taxLeft(): Promise<any> {
+    return F.round(
+      F.max(
+        0,
+        R.num(R.prop(this, 'tax_total')) +
+          R.num(await R.call(R.call(this, 'debitNotes', []), 'sum', ['tax_amount'])) -
+          R.num(await R.call(R.call(this, 'creditNotes', []), 'sum', ['tax_amount']))
+      ),
+      3
+    )
+  }
 }
 R.register(CustomerInvoice)

@@ -8,6 +8,17 @@ import { R, F } from '../../render/runtime.js'
 
 export class PlanFeatures {
   static fqcn = 'App\\Support\\PlanFeatures'
+  static get ENTERPRISE(): any {
+    return R.once(this, 'ENTERPRISE', () =>
+      R.l(
+        'enterprise_transfers',
+        'enterprise_replenishment',
+        'enterprise_branch_analytics',
+        'enterprise_weekly_report',
+        'enterprise_alerts'
+      )
+    )
+  }
   static get CAPABILITIES(): any {
     return R.once(this, 'CAPABILITIES', () =>
       R.m(
@@ -83,17 +94,6 @@ export class PlanFeatures {
             ['hint', 'تنبيهات طلبات التزويد والتحويلات المتأخرة وفروق الاستلام ونقص مخزون الفروع']
           ),
         ]
-      )
-    )
-  }
-  static get ENTERPRISE(): any {
-    return R.once(this, 'ENTERPRISE', () =>
-      R.l(
-        'enterprise_transfers',
-        'enterprise_replenishment',
-        'enterprise_branch_analytics',
-        'enterprise_weekly_report',
-        'enterprise_alerts'
       )
     )
   }

@@ -1,8 +1,14 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+import { ClosedPeriod } from './classes/ClosedPeriod.js'
+import { CollectionLooksRepeated } from './classes/CollectionLooksRepeated.js'
+import { CollectionRefused } from './classes/CollectionRefused.js'
+import { LedgerRefused } from './classes/LedgerRefused.js'
+import { SettlementRefused } from './classes/SettlementRefused.js'
 import { CustomerImportExportController } from './classes/CustomerImportExportController.js'
 import { CustomerInvoiceController } from './classes/CustomerInvoiceController.js'
 import { DeliveryNoteController } from './classes/DeliveryNoteController.js'
 import { DocumentPrintController } from './classes/DocumentPrintController.js'
+import { FinancialAttachmentController } from './classes/FinancialAttachmentController.js'
 import { PreparationController } from './classes/PreparationController.js'
 import { ProductImportExportController } from './classes/ProductImportExportController.js'
 import { QuotationController } from './classes/QuotationController.js'
@@ -25,6 +31,7 @@ import { DocumentTemplateController } from './classes/DocumentTemplateController
 import { SignupRequestController } from './classes/SignupRequestController.js'
 import { SubscriptionFileController } from './classes/SubscriptionFileController.js'
 import { CheckPlanFeature } from './classes/CheckPlanFeature.js'
+import { SendWhatsAppMessage } from './classes/SendWhatsAppMessage.js'
 import { Account } from './classes/Account.js'
 import { ActivityLog } from './classes/ActivityLog.js'
 import { Addon } from './classes/Addon.js'
@@ -32,10 +39,15 @@ import { AddonOrder } from './classes/AddonOrder.js'
 import { BankAccount } from './classes/BankAccount.js'
 import { BankStatementLine } from './classes/BankStatementLine.js'
 import { Boutique } from './classes/Boutique.js'
+import { BoutiqueClassification } from './classes/BoutiqueClassification.js'
 import { BoutiqueComponentDue } from './classes/BoutiqueComponentDue.js'
 import { BoutiqueInvoiceLine } from './classes/BoutiqueInvoiceLine.js'
+import { BoutiqueInvoiceReturn } from './classes/BoutiqueInvoiceReturn.js'
+import { BoutiquePriceAgreement } from './classes/BoutiquePriceAgreement.js'
+import { BoutiquePriceAgreementEnding } from './classes/BoutiquePriceAgreementEnding.js'
 import { BoutiqueReturn } from './classes/BoutiqueReturn.js'
 import { BoutiqueReturnNetting } from './classes/BoutiqueReturnNetting.js'
+import { BoutiqueReturnRecovery } from './classes/BoutiqueReturnRecovery.js'
 import { BoutiqueSettlement } from './classes/BoutiqueSettlement.js'
 import { BoutiqueSheetHold } from './classes/BoutiqueSheetHold.js'
 import { Branch } from './classes/Branch.js'
@@ -67,6 +79,7 @@ import { DeliveryNoteItem } from './classes/DeliveryNoteItem.js'
 import { DocumentLink } from './classes/DocumentLink.js'
 import { Expense } from './classes/Expense.js'
 import { ExpenseBranchAllocation } from './classes/ExpenseBranchAllocation.js'
+import { ExpenseType } from './classes/ExpenseType.js'
 import { FinancialCorrection } from './classes/FinancialCorrection.js'
 import { GoodsReceiptNote } from './classes/GoodsReceiptNote.js'
 import { GoodsReceiptNoteItem } from './classes/GoodsReceiptNoteItem.js'
@@ -127,25 +140,34 @@ import { PricingPolicy } from './classes/PricingPolicy.js'
 import { Agreement } from './classes/Agreement.js'
 import { TermsBookDocx } from './classes/TermsBookDocx.js'
 import { UnifiedAgreement } from './classes/UnifiedAgreement.js'
+import { AlreadySigned } from './classes/AlreadySigned.js'
 import { Baisa } from './classes/Baisa.js'
+import { Bank } from './classes/Bank.js'
+import { BilledOrderCancel } from './classes/BilledOrderCancel.js'
 import { Billing } from './classes/Billing.js'
 import { Books } from './classes/Books.js'
+import { BooksPeriod } from './classes/BooksPeriod.js'
 import { BoutiqueAccess } from './classes/BoutiqueAccess.js'
 import { BoutiqueAmountCap } from './classes/BoutiqueAmountCap.js'
 import { BoutiqueDues } from './classes/BoutiqueDues.js'
+import { BoutiqueHolds } from './classes/BoutiqueHolds.js'
 import { BoutiqueInvoiceDues } from './classes/BoutiqueInvoiceDues.js'
 import { BoutiqueInvoicePieces } from './classes/BoutiqueInvoicePieces.js'
 import { BoutiqueMoney } from './classes/BoutiqueMoney.js'
 import { BoutiquePartialReturns } from './classes/BoutiquePartialReturns.js'
+import { BoutiquePolicy } from './classes/BoutiquePolicy.js'
 import { BoutiqueReturns } from './classes/BoutiqueReturns.js'
+import { BoutiqueSaleAccrual } from './classes/BoutiqueSaleAccrual.js'
 import { BoutiqueSwitches } from './classes/BoutiqueSwitches.js'
 import { Boutiques } from './classes/Boutiques.js'
 import { BranchGoogle } from './classes/BranchGoogle.js'
 import { BusinessTypes } from './classes/BusinessTypes.js'
 import { CategoryName } from './classes/CategoryName.js'
 import { Cheques } from './classes/Cheques.js'
+import { CollectionRows } from './classes/CollectionRows.js'
 import { Color } from './classes/Color.js'
 import { CostsAndLosses } from './classes/CostsAndLosses.js'
+import { CreditNoteOrderRefused } from './classes/CreditNoteOrderRefused.js'
 import { CreditNoteOrders } from './classes/CreditNoteOrders.js'
 import { Crm } from './classes/Crm.js'
 import { CustomArrangement } from './classes/CustomArrangement.js'
@@ -171,6 +193,8 @@ import { Snapshot } from './classes/Snapshot.js'
 import { Theme } from './classes/Theme.js'
 import { Version } from './classes/Version.js'
 import { EInvoice } from './classes/EInvoice.js'
+import { EarnedPointsOnReturn } from './classes/EarnedPointsOnReturn.js'
+import { ExpenseScope } from './classes/ExpenseScope.js'
 import { ExpenseTotals } from './classes/ExpenseTotals.js'
 import { PdfRows } from './classes/PdfRows.js'
 import { Workbook } from './classes/Workbook.js'
@@ -179,6 +203,7 @@ import { FlowerOrder } from './classes/FlowerOrder.js'
 import { GoogleReviews } from './classes/GoogleReviews.js'
 import { ImageVariants } from './classes/ImageVariants.js'
 import { InvoiceAfterDocuments } from './classes/InvoiceAfterDocuments.js'
+import { InvoiceAttachments } from './classes/InvoiceAttachments.js'
 import { InvoiceBranding } from './classes/InvoiceBranding.js'
 import { InvoiceCorrectionsSwitch } from './classes/InvoiceCorrectionsSwitch.js'
 import { InvoiceDeliveries } from './classes/InvoiceDeliveries.js'
@@ -206,9 +231,11 @@ import { SuppliersList } from './classes/SuppliersList.js'
 import { TransactionsList } from './classes/TransactionsList.js'
 import { LiveStamp } from './classes/LiveStamp.js'
 import { Loyalty } from './classes/Loyalty.js'
+import { ManualInvoiceAdjustments } from './classes/ManualInvoiceAdjustments.js'
 import { MarketingSettings } from './classes/MarketingSettings.js'
 import { Money } from './classes/Money.js'
 import { NameTransliterator } from './classes/NameTransliterator.js'
+import { NeedsApproval } from './classes/NeedsApproval.js'
 import { NotesAndEdits } from './classes/NotesAndEdits.js'
 import { OrderPaymentState } from './classes/OrderPaymentState.js'
 import { OrderStatus } from './classes/OrderStatus.js'
@@ -224,6 +251,7 @@ import { PlatformDocuments } from './classes/PlatformDocuments.js'
 import { PlatformInvoiceDesign } from './classes/PlatformInvoiceDesign.js'
 import { PlatformPaper } from './classes/PlatformPaper.js'
 import { SubscriptionFile } from './classes/SubscriptionFile.js'
+import { PosCashier } from './classes/PosCashier.js'
 import { PosTerminal } from './classes/PosTerminal.js'
 import { PrepChecklist } from './classes/PrepChecklist.js'
 import { PrepSheet } from './classes/PrepSheet.js'
@@ -254,7 +282,10 @@ import { ShopIdentity } from './classes/ShopIdentity.js'
 import { SignupDocuments } from './classes/SignupDocuments.js'
 import { SignupRequests } from './classes/SignupRequests.js'
 import { Sort } from './classes/Sort.js'
+import { Stock } from './classes/Stock.js'
 import { StockCounts } from './classes/StockCounts.js'
+import { StockLedger } from './classes/StockLedger.js'
+import { CardIdentity } from './classes/CardIdentity.js'
 import { GiftCardProduct } from './classes/GiftCardProduct.js'
 import { GiftOrders } from './classes/GiftOrders.js'
 import { PaymobSettings } from './classes/PaymobSettings.js'
@@ -276,6 +307,7 @@ import { TillTicket } from './classes/TillTicket.js'
 import { Vat } from './classes/Vat.js'
 import { VatLines } from './classes/VatLines.js'
 import { Domains } from './classes/Domains.js'
+import { WhatsAppAutomation } from './classes/WhatsAppAutomation.js'
 import { WhatsAppBillingLock } from './classes/WhatsAppBillingLock.js'
 import { WhatsAppBillingTrials } from './classes/WhatsAppBillingTrials.js'
 import { WhatsAppConnections } from './classes/WhatsAppConnections.js'
@@ -285,16 +317,23 @@ import { WhatsAppInbox } from './classes/WhatsAppInbox.js'
 import { WhatsAppLinkCheck } from './classes/WhatsAppLinkCheck.js'
 import { WhatsAppMode } from './classes/WhatsAppMode.js'
 import { WhatsAppNumberChoice } from './classes/WhatsAppNumberChoice.js'
+import { WhatsAppOrders } from './classes/WhatsAppOrders.js'
 import { WhatsAppOwnApp } from './classes/WhatsAppOwnApp.js'
 import { WhatsAppPhone } from './classes/WhatsAppPhone.js'
 import { WhatsAppStatus } from './classes/WhatsAppStatus.js'
 import { WhatsAppTemplates } from './classes/WhatsAppTemplates.js'
 /** تُسجَّل صراحةً بعد نماذج C15: ترتيبُ الاستيراد لا يضمنه */
 export const all: any[] = [
+  ClosedPeriod,
+  CollectionLooksRepeated,
+  CollectionRefused,
+  LedgerRefused,
+  SettlementRefused,
   CustomerImportExportController,
   CustomerInvoiceController,
   DeliveryNoteController,
   DocumentPrintController,
+  FinancialAttachmentController,
   PreparationController,
   ProductImportExportController,
   QuotationController,
@@ -317,6 +356,7 @@ export const all: any[] = [
   SignupRequestController,
   SubscriptionFileController,
   CheckPlanFeature,
+  SendWhatsAppMessage,
   Account,
   ActivityLog,
   Addon,
@@ -324,10 +364,15 @@ export const all: any[] = [
   BankAccount,
   BankStatementLine,
   Boutique,
+  BoutiqueClassification,
   BoutiqueComponentDue,
   BoutiqueInvoiceLine,
+  BoutiqueInvoiceReturn,
+  BoutiquePriceAgreement,
+  BoutiquePriceAgreementEnding,
   BoutiqueReturn,
   BoutiqueReturnNetting,
+  BoutiqueReturnRecovery,
   BoutiqueSettlement,
   BoutiqueSheetHold,
   Branch,
@@ -359,6 +404,7 @@ export const all: any[] = [
   DocumentLink,
   Expense,
   ExpenseBranchAllocation,
+  ExpenseType,
   FinancialCorrection,
   GoodsReceiptNote,
   GoodsReceiptNoteItem,
@@ -419,25 +465,34 @@ export const all: any[] = [
   Agreement,
   TermsBookDocx,
   UnifiedAgreement,
+  AlreadySigned,
   Baisa,
+  Bank,
+  BilledOrderCancel,
   Billing,
   Books,
+  BooksPeriod,
   BoutiqueAccess,
   BoutiqueAmountCap,
   BoutiqueDues,
+  BoutiqueHolds,
   BoutiqueInvoiceDues,
   BoutiqueInvoicePieces,
   BoutiqueMoney,
   BoutiquePartialReturns,
+  BoutiquePolicy,
   BoutiqueReturns,
+  BoutiqueSaleAccrual,
   BoutiqueSwitches,
   Boutiques,
   BranchGoogle,
   BusinessTypes,
   CategoryName,
   Cheques,
+  CollectionRows,
   Color,
   CostsAndLosses,
+  CreditNoteOrderRefused,
   CreditNoteOrders,
   Crm,
   CustomArrangement,
@@ -463,6 +518,8 @@ export const all: any[] = [
   Theme,
   Version,
   EInvoice,
+  EarnedPointsOnReturn,
+  ExpenseScope,
   ExpenseTotals,
   PdfRows,
   Workbook,
@@ -471,6 +528,7 @@ export const all: any[] = [
   GoogleReviews,
   ImageVariants,
   InvoiceAfterDocuments,
+  InvoiceAttachments,
   InvoiceBranding,
   InvoiceCorrectionsSwitch,
   InvoiceDeliveries,
@@ -498,9 +556,11 @@ export const all: any[] = [
   TransactionsList,
   LiveStamp,
   Loyalty,
+  ManualInvoiceAdjustments,
   MarketingSettings,
   Money,
   NameTransliterator,
+  NeedsApproval,
   NotesAndEdits,
   OrderPaymentState,
   OrderStatus,
@@ -516,6 +576,7 @@ export const all: any[] = [
   PlatformInvoiceDesign,
   PlatformPaper,
   SubscriptionFile,
+  PosCashier,
   PosTerminal,
   PrepChecklist,
   PrepSheet,
@@ -546,7 +607,10 @@ export const all: any[] = [
   SignupDocuments,
   SignupRequests,
   Sort,
+  Stock,
   StockCounts,
+  StockLedger,
+  CardIdentity,
   GiftCardProduct,
   GiftOrders,
   PaymobSettings,
@@ -568,6 +632,7 @@ export const all: any[] = [
   Vat,
   VatLines,
   Domains,
+  WhatsAppAutomation,
   WhatsAppBillingLock,
   WhatsAppBillingTrials,
   WhatsAppConnections,
@@ -577,6 +642,7 @@ export const all: any[] = [
   WhatsAppLinkCheck,
   WhatsAppMode,
   WhatsAppNumberChoice,
+  WhatsAppOrders,
   WhatsAppOwnApp,
   WhatsAppPhone,
   WhatsAppStatus,

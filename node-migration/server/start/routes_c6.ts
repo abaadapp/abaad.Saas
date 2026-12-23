@@ -6,6 +6,7 @@ import config from '@adonisjs/core/services/config'
 import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 
 const C = () => import('../app/invoices/controller.js')
+const V = () => import('../app/invoices/public.js')
 const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.projects.index': [C, 'projectsIndex'],
   'admin.projects.store': [C, 'projectsStore'],
@@ -58,6 +59,30 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],
   'admin.customerInvoices.debitNotes.show': [C, 'debitNotesShow'],
   'admin.customerPayments.show': [C, 'paymentsShow'],
+
+  'admin.customerInvoices.store': [C, 'invoicesStore'],
+  'admin.customerInvoices.preview': [C, 'invoicesPreview'],
+  'admin.customerInvoices.edit': [C, 'invoicesEdit'],
+  'admin.customerInvoices.update': [C, 'invoicesUpdate'],
+  'admin.customerInvoices.editPreview': [C, 'invoicesEditPreview'],
+  'admin.customerInvoices.replace': [C, 'invoicesReplace'],
+  'admin.customerInvoices.branding': [C, 'invoicesBranding'],
+  'admin.customerInvoices.attach': [C, 'invoicesAttach'],
+  'admin.customerInvoices.detach': [C, 'invoicesDetach'],
+  'admin.customerInvoices.attachment': [C, 'invoicesAttachment'],
+  'admin.customerInvoices.boutiquePieces': [C, 'invoicesBoutiquePieces'],
+  'admin.customerInvoices.remind': [C, 'invoicesRemind'],
+  'admin.customerInvoices.whatsappSend': [C, 'invoicesWhatsApp'],
+  'admin.customerInvoices.preparation.save': [C, 'preparationSave'],
+  'admin.customerInvoices.preparation.remove': [C, 'preparationRemove'],
+  'admin.customerInvoices.preparation.activate': [C, 'preparationActivate'],
+
+  'signup-quote.show': [V, 'quote'],
+  'platform-invoice.show': [V, 'invoice'],
+  'documents.sign': [V, 'signPage'],
+  'documents.sign.submit': [V, 'sign'],
+  'review.write': [V, 'review'],
+  'review.submit': [V, 'reviewStore'],
 
   'admin.integrations.paymob': [C, 'paymobShow'],
   'admin.integrations.paymob.save': [C, 'paymobSave'],

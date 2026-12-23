@@ -1,12 +1,132 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
-import { CustomerInvoice } from './CustomerInvoice.js'
-import { BoutiqueAmountCap } from './BoutiqueAmountCap.js'
 import { Order } from './Order.js'
+import { CreditNoteOrderRefused } from './CreditNoteOrderRefused.js'
+import { CustomerInvoice } from './CustomerInvoice.js'
+import { User } from './User.js'
+import { BoutiqueAmountCap } from './BoutiqueAmountCap.js'
+import { CustomerCreditNoteOrder } from './CustomerCreditNoteOrder.js'
 import { R, F, DB } from '../../render/runtime.js'
 
 export class CreditNoteOrders {
   static fqcn = 'App\\Support\\CreditNoteOrders'
+  static get ROUNDING(): any {
+    return R.once(this, 'ROUNDING', () => 0.0005)
+  }
+
+  static async assertFits($invoice: any, $orderId: any, $amount: any, $tax: any): Promise<any> {
+    let $order: any, $room: any
+    $orderId = R.int($orderId)
+    $amount = R.num($amount)
+    $tax = R.num($tax)
+    $order = await R.call(
+      R.call(Order.query().where('business_id', R.prop($invoice, 'business_id')), 'whereKey', [
+        $orderId,
+      ]),
+      'first',
+      []
+    )
+    if (
+      !R.t($order) ||
+      !R.t(
+        await R.call(
+          R.call(R.call($invoice, 'orders', []), 'whereKey', [R.prop($order, 'id')]),
+          'exists',
+          []
+        )
+      )
+    ) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'الطلب المختار ليس في الفاتورة :invoice.',
+            R.m(['invoice', R.prop($invoice, 'number')])
+          )
+        )
+      )
+    }
+    if (!R.same(R.prop($invoice, 'status'), CustomerInvoice.ISSUED)) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'الفاتورة :invoice ليست صادرة — لا يُسمّى عليها طلب.',
+            R.m(['invoice', R.prop($invoice, 'number')])
+          )
+        )
+      )
+    }
+    if (R.same(R.prop($order, 'status'), Order.CANCELLED)) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'الطلب :order ملغى — أُرجع بإلغائه، ولا يُسمّى عنه إشعار.',
+            R.m(['order', R.prop($order, 'number')])
+          )
+        )
+      )
+    }
+    $room = await CreditNoteOrders.room($order)
+    if (R.cmp(F.round($amount, 3), R.add(R.at($room, 'amount'), CreditNoteOrders.ROUNDING)) > 0) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'بقي من الطلب :order :left فقط بعد إشعاراتٍ سُمّيت عنه — لا يُسمّى عنه إشعارٌ أكبر.',
+            R.m(
+              ['order', R.prop($order, 'number')],
+              ['left', F.number_format(R.at($room, 'amount'), 3)]
+            )
+          )
+        )
+      )
+    }
+    if (R.cmp(F.round($tax, 3), R.add(R.at($room, 'tax'), CreditNoteOrders.ROUNDING)) > 0) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'بقي من ضريبة الطلب :order :left فقط — لا يُسمّى عنه إشعارٌ بضريبةٍ أكبر.',
+            R.m(
+              ['order', R.prop($order, 'number')],
+              ['left', F.number_format(R.at($room, 'tax'), 3)]
+            )
+          )
+        )
+      )
+    }
+    return $order
+  }
+
+  static async assertWorksAt($order: any, $userId: any): Promise<any> {
+    let $user: any
+    if ($userId != null) $userId = R.int($userId)
+    $user = R.t($userId)
+      ? await R.call(
+          R.call(User.query().where('business_id', R.prop($order, 'business_id')), 'whereKey', [
+            $userId,
+          ]),
+          'first',
+          []
+        )
+      : null
+    if (
+      !R.t($user) ||
+      !R.t(R.prop($order, 'branch_id')) ||
+      !R.t(
+        await R.call(R.call(await R.call($user, 'branches', []), 'withTrashed', []), 'exists', [])
+      )
+    ) {
+      return null
+    }
+    if (!R.t(await R.call($user, 'worksAt', [R.int(R.prop($order, 'branch_id'))]))) {
+      R.raise(
+        new CreditNoteOrderRefused(
+          F.__(
+            'الطلب :order على فرعٍ لست مُسنَدًا إليه — لا يُسمّى منك.',
+            R.m(['order', R.prop($order, 'number')])
+          )
+        )
+      )
+    }
+  }
 
   static async choices($invoice: any): Promise<any> {
     let $normal: any
@@ -62,6 +182,58 @@ export class CreditNoteOrders {
       ),
       'all',
       []
+    )
+  }
+
+  static async lockOrderFirst($businessId: any, $orderId: any): Promise<any> {
+    $businessId = R.int($businessId)
+    if ($orderId != null) $orderId = R.int($orderId)
+    if ($orderId != null) {
+      await R.call(
+        R.call(
+          R.call(Order.query().where('business_id', $businessId), 'whereKey', [$orderId]),
+          'lockForUpdate',
+          []
+        ),
+        'value',
+        ['id']
+      )
+    }
+  }
+
+  static async record(
+    $note: any,
+    $order: any,
+    $mode: any,
+    $reason: any,
+    $userId: any
+  ): Promise<any> {
+    $mode = R.s($mode)
+    $reason = R.s($reason)
+    if ($userId != null) $userId = R.int($userId)
+    await CreditNoteOrders.assertWorksAt($order, $userId)
+    return await CustomerCreditNoteOrder.query().create(
+      R.m(
+        ['business_id', R.prop($note, 'business_id')],
+        ['customer_credit_note_id', R.prop($note, 'id')],
+        ['customer_invoice_id', R.prop($note, 'customer_invoice_id')],
+        ['order_id', R.prop($order, 'id')],
+        ['mode', $mode],
+        ['amount', F.round(R.num(R.prop($note, 'amount')), 3)],
+        ['tax_amount', F.round(R.num(R.prop($note, 'tax_amount')), 3)],
+        ['reason', F.mb_substr($reason, 0, 200)],
+        ['linked_by', $userId],
+        [
+          'linked_by_name',
+          R.t($userId)
+            ? F.mb_substr(
+                R.s(await R.call(User.query().whereKey($userId), 'value', ['name'])),
+                0,
+                120
+              )
+            : null,
+        ]
+      )
     )
   }
 

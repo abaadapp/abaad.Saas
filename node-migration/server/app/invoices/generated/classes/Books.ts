@@ -1,6 +1,9 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
 import { Transaction } from './Transaction.js'
+import { ExpenseType } from './ExpenseType.js'
+import { BoutiqueSaleAccrual } from './BoutiqueSaleAccrual.js'
+import { JournalEntry } from './JournalEntry.js'
 import { R, F } from '../../render/runtime.js'
 
 export class Books {
@@ -94,6 +97,52 @@ export class Books {
       )
     )
   }
+  static get EXPENSE_ACCOUNTS(): any {
+    return R.once(this, 'EXPENSE_ACCOUNTS', () =>
+      R.l(
+        'rent',
+        'utilities',
+        'marketing',
+        'maintenance',
+        'transport',
+        'direct_purchases',
+        'other_expenses'
+      )
+    )
+  }
+  static get TYPE_ACCOUNTS(): any {
+    return R.once(this, 'TYPE_ACCOUNTS', () =>
+      R.m(
+        ['إيجار', 'rent'],
+        ['كهرباء وماء', 'utilities'],
+        ['تسويق', 'marketing'],
+        ['صيانة', 'maintenance'],
+        ['نقل وتوصيل', 'transport'],
+        ['مواد خام', 'direct_purchases']
+      )
+    )
+  }
+  static get SALE(): any {
+    return R.once(this, 'SALE', () => 'مبيعات')
+  }
+
+  static async expenseAccount($type: any, $businessId: any = null): Promise<any> {
+    let $name: any, $chosen: any
+    if ($type != null) $type = R.s($type)
+    if ($businessId != null) $businessId = R.int($businessId)
+    $name = F.trim(R.s($type))
+    if ($businessId != null && $name !== '') {
+      $chosen = await R.call(
+        R.call(ExpenseType.query().where('business_id', $businessId), 'where', ['name', $name]),
+        'value',
+        ['account_key']
+      )
+      if (F.in_array($chosen, Books.EXPENSE_ACCOUNTS, true)) {
+        return $chosen
+      }
+    }
+    return R.at(Books.TYPE_ACCOUNTS, $name) ?? 'other_expenses'
+  }
 
   static label($kind: any): any {
     if ($kind != null) $kind = R.s($kind)
@@ -101,6 +150,36 @@ export class Books {
       return F.__(R.at(R.at(Books.MOVEMENTS, $kind), 'label'))
     }
     return R.at(Books.AUTOMATIC, $kind) != null ? F.__(R.at(Books.AUTOMATIC, $kind)) : F.__('حركة')
+  }
+
+  static async liveEntriesFor($model: any): Promise<any> {
+    return await R.call(
+      R.call(
+        R.call(
+          R.call(
+            R.call(
+              R.call(JournalEntry.query().where('sourceable_type', R.cls($model)), 'where', [
+                'sourceable_id',
+                R.prop($model, 'id'),
+              ]),
+              'whereNull',
+              ['reversed_at']
+            ),
+            'whereNull',
+            ['reverses_id']
+          ),
+          'when',
+          [
+            R.isA($model, 'App\\Models\\Order'),
+            ($q: any): any => R.call($q, 'where', ['source', '<>', BoutiqueSaleAccrual.SOURCE]),
+          ]
+        ),
+        'orderBy',
+        ['id']
+      ),
+      'get',
+      []
+    )
   }
 }
 R.register(Books)

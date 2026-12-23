@@ -34,6 +34,11 @@ export class CustomerInvoiceRevision extends R.Model {
   static get ISSUED(): any {
     return R.once(this, 'ISSUED', () => 'issued')
   }
+  static get BASES(): any {
+    return R.once(this, 'BASES', () =>
+      R.l(CustomerInvoiceRevision.ERROR, CustomerInvoiceRevision.RETURN)
+    )
+  }
 
   author(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\User', 'created_by'])

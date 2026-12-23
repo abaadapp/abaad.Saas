@@ -32,6 +32,9 @@ export class BoutiqueInvoiceLine extends R.Model {
   static get PIECE(): any {
     return R.once(this, 'PIECE', () => 'piece')
   }
+  static get RULE_PIECE(): any {
+    return R.once(this, 'RULE_PIECE', () => 'piece')
+  }
 
   invoice(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])

@@ -38,6 +38,9 @@ export class PrintJob extends R.Model {
   static get KIND_INVOICE_INTERNAL(): any {
     return R.once(this, 'KIND_INVOICE_INTERNAL', () => 'customer_invoice_internal')
   }
+  static get PRINTED(): any {
+    return R.once(this, 'PRINTED', () => 'printed')
+  }
   static get PENDING(): any {
     return R.once(this, 'PENDING', () => 'pending')
   }
@@ -46,9 +49,6 @@ export class PrintJob extends R.Model {
   }
   static get CANCELLED(): any {
     return R.once(this, 'CANCELLED', () => 'cancelled')
-  }
-  static get PRINTED(): any {
-    return R.once(this, 'PRINTED', () => 'printed')
   }
 }
 R.register(PrintJob)

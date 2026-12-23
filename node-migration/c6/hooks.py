@@ -9,3 +9,10 @@ s = s.replace("router.post('/admin/customer-payments', [T3cController, 'pay'])\n
 if 'routes_c6' not in s:
     s += "\nimport './routes_c6.js'\n"
 routes.write_text(s)
+# الملفّاتُ المرفوعة يقرؤها محرّك C1 (أقواس PHP وأخطاء الرفع)
+body = root / 'config/bodyparser.ts'
+b = body.read_text()
+for pattern in ['/admin/customer-invoices', '/admin/customer-invoices/branding', '/admin/customer-invoices/preview', '/admin/customer-invoices/:id/attachments']:
+    if f"'{pattern}'" not in b:
+        b = b.replace('processManually: [', f"processManually: ['{pattern}', ", 1)
+body.write_text(b)

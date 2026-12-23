@@ -19,11 +19,11 @@ export class Review extends R.Model {
     appends: [],
     events: false,
   }
-  static get TYPE_PRODUCT(): any {
-    return R.once(this, 'TYPE_PRODUCT', () => 'product')
-  }
   static get TYPE_ORDER(): any {
     return R.once(this, 'TYPE_ORDER', () => 'order')
+  }
+  static get TYPE_PRODUCT(): any {
+    return R.once(this, 'TYPE_PRODUCT', () => 'product')
   }
 
   business(): any {

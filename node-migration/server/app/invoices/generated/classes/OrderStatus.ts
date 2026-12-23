@@ -23,6 +23,12 @@ export class OrderStatus {
       )
     )
   }
+  static get OUT_FOR_DELIVERY(): any {
+    return R.once(this, 'OUT_FOR_DELIVERY', () => 'خرج للتوصيل')
+  }
+  static get DELIVERY_FAILED(): any {
+    return R.once(this, 'DELIVERY_FAILED', () => 'تعذّر التوصيل')
+  }
   static get PENDING(): any {
     return R.once(this, 'PENDING', () => 'جديد')
   }
@@ -35,14 +41,8 @@ export class OrderStatus {
   static get READY(): any {
     return R.once(this, 'READY', () => 'جاهز')
   }
-  static get OUT_FOR_DELIVERY(): any {
-    return R.once(this, 'OUT_FOR_DELIVERY', () => 'خرج للتوصيل')
-  }
   static get COMPLETED(): any {
     return R.once(this, 'COMPLETED', () => 'مكتمل')
-  }
-  static get DELIVERY_FAILED(): any {
-    return R.once(this, 'DELIVERY_FAILED', () => 'تعذّر التوصيل')
   }
   static get FULFILLED(): any {
     return R.once(this, 'FULFILLED', () =>

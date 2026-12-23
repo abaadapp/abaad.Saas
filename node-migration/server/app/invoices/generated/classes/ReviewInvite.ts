@@ -4,10 +4,19 @@ import { OrderStatus } from './OrderStatus.js'
 import { Order } from './Order.js'
 import { Review } from './Review.js'
 import { OrderItem } from './OrderItem.js'
-import { R } from '../../render/runtime.js'
+import { R, F } from '../../render/runtime.js'
 
 export class ReviewInvite {
   static fqcn = 'App\\Support\\ReviewInvite'
+
+  static author($order: any): any {
+    let $name: any
+    if (R.prop($order, 'customer_id') != null) {
+      return null
+    }
+    $name = F.trim(R.s(R.prop($order, 'customer_name') ?? ''))
+    return $name === '' ? null : F.mb_substr($name, 0, 255)
+  }
 
   static eligible($order: any): any {
     return (
@@ -29,6 +38,11 @@ export class ReviewInvite {
       'first',
       []
     )
+  }
+
+  static async item($order: any, $itemId: any): Promise<any> {
+    $itemId = R.int($itemId)
+    return R.call(await ReviewInvite.items($order), 'firstWhere', ['id', $itemId])
   }
 
   static async items($order: any): Promise<any> {

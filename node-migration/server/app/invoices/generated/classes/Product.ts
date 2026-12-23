@@ -1,7 +1,7 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
 import { ImageVariants } from './ImageVariants.js'
-import { R } from '../../render/runtime.js'
+import { R, F } from '../../render/runtime.js'
 
 export class Product extends R.Model {
   static fqcn = 'App\\Models\\Product'
@@ -48,6 +48,10 @@ export class Product extends R.Model {
     return R.call(this, 'belongsTo', ['App\\Models\\Category'])
   }
 
+  discountRate(): any {
+    return F.max(0, F.min(100, R.num(R.prop(this, 'discount'))))
+  }
+
   getImageAttribute($value: any): any {
     if (!R.t($value)) {
       return ''
@@ -75,6 +79,13 @@ export class Product extends R.Model {
     ])
   }
 
+  sellingPrice(): any {
+    return F.round(
+      R.num(R.prop(this, 'price')) * (1 - R.div(R.num(R.call(this, 'discountRate', [])), 100)),
+      3
+    )
+  }
+
   sellsAtPos(): any {
     return R.t(R.prop(this, 'active')) && R.t(R.prop(this, 'pos_enabled') ?? true)
   }
@@ -97,6 +108,11 @@ export class Product extends R.Model {
     return R.t(R.call(this, 'tracksStock', []))
       ? Product.statusFor($quantity, R.int(R.prop(this, 'alert_qty')))
       : Product.UNTRACKED
+  }
+
+  taxRate($default: any): any {
+    $default = R.num($default)
+    return R.prop(this, 'tax') == null ? $default : F.max(0, F.min(100, R.num(R.prop(this, 'tax'))))
   }
 
   tracksStock(): any {

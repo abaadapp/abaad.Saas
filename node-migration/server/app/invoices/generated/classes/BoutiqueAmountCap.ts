@@ -1,12 +1,14 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
+import { BilledOrderCancel } from './BilledOrderCancel.js'
+import { Order } from './Order.js'
 import { CustomerInvoices } from './CustomerInvoices.js'
 import { CustomerInvoiceItem } from './CustomerInvoiceItem.js'
 import { BoutiquePartialReturns } from './BoutiquePartialReturns.js'
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
 import { AccountingPolicies } from './AccountingPolicies.js'
-import { Order } from './Order.js'
 import { OrderItem } from './OrderItem.js'
+import { CustomerCreditNote } from './CustomerCreditNote.js'
 import { R, F, DB } from '../../render/runtime.js'
 
 export class BoutiqueAmountCap {
@@ -16,6 +18,23 @@ export class BoutiqueAmountCap {
   }
   static get ROUNDING(): any {
     return R.once(this, 'ROUNDING', () => 0.0005)
+  }
+
+  static async cancels($orderIds: any): Promise<any> {
+    return await R.call(
+      await R.call(Order.query().whereIn('id', $orderIds), 'get', []),
+      'contains',
+      [async ($o: any) => (await BilledOrderCancel.refusal($o)) == null]
+    )
+  }
+
+  static async held($invoice: any, $items: any = null): Promise<any> {
+    let _t1: any, $held: any, $orders: any
+    ;((_t1 = await BoutiqueAmountCap.heldParts($invoice, $items)),
+      ($held = R.at(_t1, 0)),
+      ($orders = R.at(_t1, 1)),
+      _t1)
+    return R.l($held, $orders)
   }
 
   static async heldParts($invoice: any, $items: any = null): Promise<any> {
@@ -310,6 +329,155 @@ export class BoutiqueAmountCap {
       }
     }
     return $shares
+  }
+
+  static async refusal(
+    $invoice: any,
+    $items: any,
+    $amount: any,
+    $forOrderId: any,
+    $basis: any = null,
+    $tax: any = 0
+  ): Promise<any> {
+    let _t1: any,
+      $held: any,
+      $orders: any,
+      $byOrder: any,
+      $scoped: any,
+      $byLines: any,
+      $room: any,
+      $order: any,
+      $named: any,
+      $orderRoom: any,
+      $taxRoom: any,
+      $path: any
+    $amount = R.num($amount)
+    if ($forOrderId != null) $forOrderId = R.int($forOrderId)
+    if ($basis != null) $basis = R.s($basis)
+    $tax = R.num($tax)
+    ;((_t1 = await BoutiqueAmountCap.heldParts($invoice, $items)),
+      ($held = R.at(_t1, 0)),
+      ($orders = R.at(_t1, 1)),
+      ($byOrder = R.at(_t1, 2)),
+      _t1)
+    if (R.cmp($held, 0) <= 0) {
+      return null
+    }
+    $scoped = await BoutiqueAmountCap.scopesToNormalLines($invoice, $basis, $forOrderId, $orders)
+    $byLines =
+      !R.same($orders, R.l()) && R.t(await BoutiquePartialReturns.returnableByLines($invoice))
+    if (
+      R.t(
+        await AccountingPolicies.on(
+          R.int(R.prop($invoice, 'business_id')),
+          BoutiqueAmountCap.POLICY
+        )
+      ) &&
+      !R.t($scoped) &&
+      !R.same($orders, R.l()) &&
+      !R.t($byLines) &&
+      ($forOrderId == null || F.in_array($forOrderId, $orders, true))
+    ) {
+      return F.__(
+        'على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.'
+      )
+    }
+    $room = F.round(F.max(0, R.num(await R.call($invoice, 'amountLeft', [])) - R.num($held)), 3)
+    if (R.t($scoped)) {
+      $order = await R.call(
+        R.call(Order.query().where('business_id', R.prop($invoice, 'business_id')), 'whereKey', [
+          $forOrderId,
+        ]),
+        'first',
+        []
+      )
+      if ($order != null) {
+        $named = await R.call(
+          R.call(DB.table('customer_credit_note_orders'), 'where', [
+            'order_id',
+            R.prop($order, 'id'),
+          ]),
+          'sum',
+          ['amount']
+        )
+        $orderRoom = F.round(
+          F.max(
+            0,
+            R.num(R.prop($order, 'total')) -
+              R.num(R.at($byOrder, R.int(R.prop($order, 'id'))) ?? 0) -
+              R.num($named)
+          ),
+          3
+        )
+        $taxRoom =
+          R.num(R.prop($order, 'total')) > 0
+            ? F.round(
+                R.div(
+                  R.num(R.prop($order, 'tax')) * R.num($orderRoom),
+                  R.num(R.prop($order, 'total'))
+                ),
+                3
+              )
+            : 0
+        if (
+          R.cmp(F.round($amount, 3), R.add($orderRoom, BoutiqueAmountCap.ROUNDING)) > 0 ||
+          R.cmp(F.round($tax, 3), R.add($taxRoom, BoutiqueAmountCap.ROUNDING)) > 0
+        ) {
+          return F.__(
+            'بقي من بنود الطلب :order العاديّة :room (وضريبتها :tax) — لا يُسمّى عنه خصمٌ أو تصحيحٌ بأكثر، وإلّا مسّ ثمنَ قطعة بوتيك. وخصمٌ على ثمن القطعة نفسِها لا طريقَ له بعد: ينتظر قرار المحاسب في من يتحمّله.',
+            R.m(
+              ['order', R.prop($order, 'number')],
+              ['room', F.number_format($orderRoom, 3)],
+              ['tax', F.number_format($taxRoom, 3)]
+            )
+          )
+        }
+      }
+    }
+    if (R.cmp(F.round($amount, 3), R.add($room, BoutiqueAmountCap.ROUNDING)) <= 0) {
+      return null
+    }
+    $path = R.same($orders, R.l())
+      ? F.__('أصدر إشعار «إرجاع» وقل في «قطع البوتيك» كم عاد من كل قطعة')
+      : R.t($byLines) && R.t(await BoutiqueAmountCap.cancels($orders))
+        ? F.__('سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ طلبها')
+        : R.t($byLines)
+          ? F.__('سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)')
+          : F.__('ألغِ طلب قطعة البوتيك فيُسأل عن كل قطعة')
+    if (R.cmp($room, BoutiqueAmountCap.ROUNDING) <= 0) {
+      return F.__(
+        'ما بقي على هذه الفاتورة (:left) كلُّه ثمنُ قطع بوتيك لم تُرجَع — فلا يُصدَر عليها إشعارٌ بمبلغٍ وحده بأيّ سبب، وإلّا دُفع للبوتيك ثمنُ ما رُدّ للعميل. إن عادت قطعة: :path. وخصمٌ أو تصحيحٌ بمبلغٍ على ثمن قطعة البوتيك لا طريقَ له بعد: ينتظر قرار المحاسب في من يتحمّله.',
+        R.m(['left', F.number_format(await R.call($invoice, 'amountLeft', []), 3)], ['path', $path])
+      )
+    }
+    return F.__(
+      'على هذه الفاتورة قطعة بوتيك لم تُرجَع قيمتها :held — لا يُصدَر إشعارٌ بمبلغٍ وحده بأكثر من :room، وهو ما بقي للبنود العاديّة. لما زاد: :path. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.',
+      R.m(['held', F.number_format($held, 3)], ['room', F.number_format($room, 3)], ['path', $path])
+    )
+  }
+
+  static async scopesToNormalLines(
+    $invoice: any,
+    $basis: any,
+    $forOrderId: any,
+    $orders: any = null
+  ): Promise<any> {
+    if ($basis != null) $basis = R.s($basis)
+    if ($forOrderId != null) $forOrderId = R.int($forOrderId)
+    if (
+      $forOrderId == null ||
+      $basis == null ||
+      R.same($basis, CustomerCreditNote.RETURN) ||
+      !R.t(
+        await AccountingPolicies.on(
+          R.int(R.prop($invoice, 'business_id')),
+          BoutiqueAmountCap.POLICY
+        )
+      )
+    ) {
+      return false
+    }
+    return F.in_array($forOrderId, $orders ?? R.at(await BoutiqueAmountCap.held($invoice), 1), true)
   }
 }
 R.register(BoutiqueAmountCap)

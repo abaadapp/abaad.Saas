@@ -27,11 +27,11 @@ export class CustomerPaymentLink extends R.Model {
     appends: [],
     events: false,
   }
-  static get FAILED(): any {
-    return R.once(this, 'FAILED', () => 'failed')
-  }
   static get PENDING(): any {
     return R.once(this, 'PENDING', () => 'pending')
+  }
+  static get FAILED(): any {
+    return R.once(this, 'FAILED', () => 'failed')
   }
   static get PAID(): any {
     return R.once(this, 'PAID', () => 'paid')

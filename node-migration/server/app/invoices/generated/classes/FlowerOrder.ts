@@ -9,27 +9,22 @@ export class FlowerOrder {
   static get DELIVERY(): any {
     return R.once(this, 'DELIVERY', () => 'delivery')
   }
+  static get FULFILLMENT(): any {
+    return R.once(this, 'FULFILLMENT', () => R.l(FlowerOrder.PICKUP, FlowerOrder.DELIVERY))
+  }
+  static get PHONE_RULE(): any {
+    return R.once(this, 'PHONE_RULE', () =>
+      R.l('nullable', 'string', 'max:32', 'regex:/^[0-9+()\\-\\s]{8,}$/')
+    )
+  }
+  static get CARD_MAX(): any {
+    return R.once(this, 'CARD_MAX', () => 500)
+  }
   static get PICKUP(): any {
     return R.once(this, 'PICKUP', () => 'pickup')
   }
   static get WALK_IN(): any {
     return R.once(this, 'WALK_IN', () => 'عميل نقدي')
-  }
-  static get OCCASION_LABELS(): any {
-    return R.once(this, 'OCCASION_LABELS', () =>
-      R.m(
-        ['birthday', 'عيد ميلاد'],
-        ['anniversary', 'ذكرى سنوية'],
-        ['graduation', 'تخرّج'],
-        ['wedding', 'زواج'],
-        ['newborn', 'مولود جديد'],
-        ['congratulations', 'تهنئة'],
-        ['apology', 'اعتذار'],
-        ['thank_you', 'شكر'],
-        ['love', 'حبّ'],
-        ['other', 'أخرى']
-      )
-    )
   }
   static get OCCASIONS(): any {
     return R.once(this, 'OCCASIONS', () =>
@@ -47,11 +42,32 @@ export class FlowerOrder {
       )
     )
   }
+  static get OCCASION_LABELS(): any {
+    return R.once(this, 'OCCASION_LABELS', () =>
+      R.m(
+        ['birthday', 'عيد ميلاد'],
+        ['anniversary', 'ذكرى سنوية'],
+        ['graduation', 'تخرّج'],
+        ['wedding', 'زواج'],
+        ['newborn', 'مولود جديد'],
+        ['congratulations', 'تهنئة'],
+        ['apology', 'اعتذار'],
+        ['thank_you', 'شكر'],
+        ['love', 'حبّ'],
+        ['other', 'أخرى']
+      )
+    )
+  }
   static get CUSTOM_KEY(): any {
     return R.once(this, 'CUSTOM_KEY', () => 'custom_occasions')
   }
   static get CUSTOM_MAX(): any {
     return R.once(this, 'CUSTOM_MAX', () => 20)
+  }
+
+  static async allOccasions($bid: any = null): Promise<any> {
+    if ($bid != null) $bid = R.int($bid)
+    return F.array_merge(FlowerOrder.OCCASIONS, await FlowerOrder.customOccasions($bid))
   }
 
   static cardForRecipient($order: any): any {

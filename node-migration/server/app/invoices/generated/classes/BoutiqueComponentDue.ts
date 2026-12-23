@@ -33,6 +33,15 @@ export class BoutiqueComponentDue extends R.Model {
   static get ADDON(): any {
     return R.once(this, 'ADDON', () => 'addon')
   }
+  static get DUE(): any {
+    return R.once(this, 'DUE', () => 'due')
+  }
+  static get CREDIT(): any {
+    return R.once(this, 'CREDIT', () => 'credit')
+  }
+  static get REVERSAL(): any {
+    return R.once(this, 'REVERSAL', () => 'reversal')
+  }
 
   boutique(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Boutique'])

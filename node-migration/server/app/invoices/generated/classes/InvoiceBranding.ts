@@ -4,18 +4,19 @@ import { Setting } from './Setting.js'
 import { Customer } from './Customer.js'
 import { Business } from './Business.js'
 import { Digits } from './Digits.js'
+import { StoreImageUpload } from './StoreImageUpload.js'
 import { R, F, DB, Storage } from '../../render/runtime.js'
 
 export class InvoiceBranding {
   static fqcn = 'App\\Support\\InvoiceBranding'
+  static get LANGUAGES(): any {
+    return R.once(this, 'LANGUAGES', () => R.l('ar', 'en'))
+  }
   static get DEFAULT_CUSTOMER(): any {
     return R.once(this, 'DEFAULT_CUSTOMER', () => 'default_customer_id')
   }
   static get INLINE_MAX(): any {
     return R.once(this, 'INLINE_MAX', () => 2097152)
-  }
-  static get LANGUAGES(): any {
-    return R.once(this, 'LANGUAGES', () => R.l('ar', 'en'))
   }
   static get NAME(): any {
     return R.once(this, 'NAME', () => 'invoice_display_name')
@@ -168,6 +169,24 @@ export class InvoiceBranding {
     }
   }
 
+  static async save($businessId: any, $data: any): Promise<any> {
+    let $key: any, $field: any
+    $businessId = R.int($businessId)
+    L1: for (const [k1, v1] of R.each(
+      R.m([InvoiceBranding.NAME, 'display_name'], [InvoiceBranding.LANGUAGE, 'language'])
+    )) {
+      $key = k1
+      $field = v1
+      if (!F.array_key_exists($field, $data)) {
+        continue L1
+      }
+      await Setting.query().updateOrCreate(
+        R.m(['business_id', $businessId], ['key', $key]),
+        R.m(['value', R.s(R.at($data, $field) ?? '')])
+      )
+    }
+  }
+
   static async settings($businessId: any): Promise<any> {
     let $rows: any
     $businessId = R.int($businessId)
@@ -189,6 +208,30 @@ export class InvoiceBranding {
         R.s((await R.call(Business.query().whereKey($businessId), 'value', ['name'])) ?? ''),
       ]
     )
+  }
+
+  static async storeLogo($business: any, $file: any, $remove: any = false): Promise<any> {
+    let $old: any, $now: any
+    $remove = R.t($remove)
+    $old = R.call($business, 'getRawOriginal', ['logo'])
+    if ($file != null) {
+      R.setProp($business, 'logo', StoreImageUpload.storeShrunk($file, 'logos', 1024))
+    } else if (R.t($remove)) {
+      R.setProp($business, 'logo', null)
+    } else {
+      return false
+    }
+    await R.call($business, 'save', [])
+    $now = R.call($business, 'getRawOriginal', ['logo'])
+    if (F.filled($old) && !R.same($old, $now)) {
+      try {
+        await R.call(Storage.disk('public'), 'delete', [$old])
+      } catch (err: any) {
+        {
+        }
+      }
+    }
+    return true
   }
 }
 R.register(InvoiceBranding)

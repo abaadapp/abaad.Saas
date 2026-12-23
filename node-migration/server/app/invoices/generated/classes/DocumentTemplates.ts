@@ -252,6 +252,55 @@ export class DocumentTemplates {
     return PaperSize.sheets()
   }
 
+  static rules($type: any): any {
+    let $rules: any, $field: any, $default: any
+    void $default
+    $type = R.s($type)
+    $rules = R.l()
+    L1: for (const [k1, v1] of R.each(DocumentTemplates.defaults($type))) {
+      $field = k1
+      $default = v1
+      $rules = R.put(
+        $rules,
+        [$field],
+        R.cp(
+          F.str_starts_with($field, 'show_')
+            ? R.l('sometimes', 'boolean')
+            : $field === 'font'
+              ? R.l('sometimes', 'in:' + F.implode(',', DocumentTemplates.FONTS))
+              : $field === 'paper'
+                ? R.l('sometimes', 'in:' + F.implode(',', DocumentTemplates.papers()))
+                : $field === 'strip'
+                  ? R.l('sometimes', 'in:' + F.implode(',', DocumentTemplates.strips()))
+                  : $field === 'header' || $field === 'header_en'
+                    ? R.l('sometimes', 'nullable', 'string', 'max:120')
+                    : R.l('sometimes', 'nullable', 'string', 'max:500')
+        )
+      )
+    }
+    return $rules
+  }
+
+  static async save($businessId: any, $type: any, $data: any): Promise<any> {
+    let $field: any, $value: any
+    $businessId = R.int($businessId)
+    $type = R.s($type)
+    L2: for (const [k2, v2] of R.each($data)) {
+      $field = k2
+      $value = v2
+      if (!F.array_key_exists($field, DocumentTemplates.defaults($type))) {
+        continue L2
+      }
+      await Setting.query().updateOrCreate(
+        R.m(['business_id', $businessId], ['key', DocumentTemplates.key($type, $field)]),
+        R.m([
+          'value',
+          F.str_starts_with($field, 'show_') ? (R.t($value) ? '1' : '0') : R.s($value ?? ''),
+        ])
+      )
+    }
+  }
+
   static async settings($businessId: any, $type: any, $override: any = null): Promise<any> {
     let $defaults: any,
       $saved: any,
@@ -282,9 +331,9 @@ export class DocumentTemplates {
       }
     }
     $out = R.l()
-    L1: for (const [k1, v1] of R.each($defaults)) {
-      $field = k1
-      $default = v1
+    L3: for (const [k3, v3] of R.each($defaults)) {
+      $field = k3
+      $default = v3
       $raw =
         $override != null && F.array_key_exists($field, $override)
           ? R.at($override, $field)

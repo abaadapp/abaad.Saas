@@ -2,7 +2,7 @@
 /* eslint-disable */
 import { DocumentLink } from './DocumentLink.js'
 import { R, F, Str } from '../../render/runtime.js'
-import { Contention } from '../../../pdf/native/contention.js'
+import { Contention } from '../../render/contention.js'
 
 export class PublicDocument {
   static fqcn = 'App\\Support\\PublicDocument'

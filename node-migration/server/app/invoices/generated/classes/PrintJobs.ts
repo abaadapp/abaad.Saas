@@ -2,6 +2,8 @@
 /* eslint-disable */
 import { PrintJob } from './PrintJob.js'
 import { Activity } from './Activity.js'
+import { PosDevice } from './PosDevice.js'
+import { PosPeripheral } from './PosPeripheral.js'
 import { CustomerInvoicePreparation } from './CustomerInvoicePreparation.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { R, F } from '../../render/runtime.js'
@@ -10,6 +12,9 @@ export class PrintJobs {
   static fqcn = 'App\\Support\\PrintJobs'
   static get CLAIM_SECONDS(): any {
     return R.once(this, 'CLAIM_SECONDS', () => 180)
+  }
+  static get FOLLOWS(): any {
+    return R.once(this, 'FOLLOWS', () => R.l(PrintJob.PENDING, PrintJob.FAILED, PrintJob.CANCELLED))
   }
   static get CONFIRMABLE(): any {
     return R.once(this, 'CONFIRMABLE', () =>
@@ -59,6 +64,39 @@ export class PrintJobs {
       ],
       ['confirmable', F.in_array(R.prop($job, 'status'), PrintJobs.CONFIRMABLE, true)],
       ['requeueable', F.in_array(R.prop($job, 'status'), PrintJobs.REQUEUEABLE, true)]
+    )
+  }
+
+  static async designatedDevices($businessId: any, $branchId: any): Promise<any> {
+    $businessId = R.int($businessId)
+    $branchId = R.int($branchId)
+    return await R.call(
+      R.call(
+        R.call(
+          R.call(
+            R.call(PosDevice.query().where('pos_devices.business_id', $businessId), 'where', [
+              'pos_devices.status',
+              PosDevice.ACTIVE,
+            ]),
+            'where',
+            ['pos_devices.branch_id', $branchId]
+          ),
+          'whereHas',
+          ['peripherals', ($p: any): any => PrintJobs.designatedPrinter($p)]
+        ),
+        'orderBy',
+        ['pos_devices.id']
+      ),
+      'get',
+      []
+    )
+  }
+
+  static designatedPrinter($q: any): any {
+    return R.call(
+      R.call(R.call($q, 'where', ['active', true]), 'where', ['type', PosPeripheral.PRINTER]),
+      'where',
+      ['auto_print_customer_invoices', true]
     )
   }
 
@@ -170,6 +208,42 @@ export class PrintJobs {
     return $n
   }
 
+  static async followBranch($job: any, $branchId: any): Promise<any> {
+    let $device: any, $done: any
+    $branchId = R.int($branchId)
+    if (!F.in_array(R.prop($job, 'status'), PrintJobs.FOLLOWS, true)) {
+      return false
+    }
+    $device = await R.call(
+      await PrintJobs.designatedDevices(R.int(R.prop($job, 'business_id')), $branchId),
+      'first',
+      []
+    )
+    $done = await R.call(
+      R.call(PrintJob.query().whereKey(R.prop($job, 'id')), 'where', [
+        'status',
+        R.prop($job, 'status'),
+      ]),
+      'update',
+      [
+        R.m(
+          ['branch_id', $branchId],
+          ['pos_device_id', R.prop($device, 'id')],
+          ['updated_at', F.now()]
+        ),
+      ]
+    )
+    if ($done === 1) {
+      await PrintJobs.audit(
+        $job,
+        R.t($device)
+          ? 'نُقلت المهمّة إلى فرعٍ آخر — الورقة لطابور صندوق «' + R.s(R.prop($device, 'name')) + '»'
+          : 'نُقلت المهمّة إلى فرعٍ آخر — الورقة تنتظر صندوقًا يُعيَّن فيه'
+      )
+    }
+    return $done === 1
+  }
+
   static async forPreparation($prep: any): Promise<any> {
     await PrintJobs.expireClaims(R.int(R.prop($prep, 'business_id')))
     return await R.call(
@@ -188,6 +262,10 @@ export class PrintJobs {
       'first',
       []
     )
+  }
+
+  static invoiceKey($prep: any): any {
+    return 'customer-invoice-internal:' + R.s(R.prop($prep, 'id'))
   }
 
   static label($job: any): any {
@@ -233,6 +311,90 @@ export class PrintJobs {
           ['number']
         )
       : null
+  }
+
+  static async queueInvoiceInternal($prep: any): Promise<any> {
+    let $key: any, $existing: any, $device: any, $job: any
+    $key = PrintJobs.invoiceKey($prep)
+    $existing = await R.call(PrintJob.query().where('dedupe_key', $key), 'first', [])
+    if (R.t($existing)) {
+      return $existing
+    }
+    $device = R.t(R.prop($prep, 'branch_id'))
+      ? await R.call(
+          await PrintJobs.designatedDevices(
+            R.int(R.prop($prep, 'business_id')),
+            R.int(R.prop($prep, 'branch_id'))
+          ),
+          'first',
+          []
+        )
+      : null
+    $job = await PrintJob.query().create(
+      R.m(
+        ['business_id', R.int(R.prop($prep, 'business_id'))],
+        ['branch_id', R.prop($prep, 'branch_id')],
+        ['pos_device_id', R.prop($device, 'id')],
+        ['kind', PrintJob.KIND_INVOICE_INTERNAL],
+        ['subject_type', 'customer_invoice_preparation'],
+        ['subject_id', R.prop($prep, 'id')],
+        ['dedupe_key', $key],
+        ['status', PrintJob.PENDING]
+      )
+    )
+    await Activity.log(
+      'created',
+      'كُتبت ورقة «فاتورة عميل — نسخة داخلية» لطابعة الصندوق',
+      R.m(
+        ['subject_id', R.prop($prep, 'id')],
+        ['subject_type', 'customer_invoice_preparation'],
+        ['business_id', R.int(R.prop($prep, 'business_id'))]
+      )
+    )
+    return $job
+  }
+
+  static async reissueInvoiceInternal($prep: any): Promise<any> {
+    let $edition: any, $device: any, $job: any
+    $edition = R.add(
+      await R.call(
+        R.call(
+          R.call(PrintJob.query().where('business_id', R.prop($prep, 'business_id')), 'where', [
+            'subject_type',
+            'customer_invoice_preparation',
+          ]),
+          'where',
+          ['subject_id', R.prop($prep, 'id')]
+        ),
+        'count',
+        []
+      ),
+      1
+    )
+    $device = R.t(R.prop($prep, 'branch_id'))
+      ? await R.call(
+          await PrintJobs.designatedDevices(
+            R.int(R.prop($prep, 'business_id')),
+            R.int(R.prop($prep, 'branch_id'))
+          ),
+          'first',
+          []
+        )
+      : null
+    $job = await PrintJob.query().create(
+      R.m(
+        ['business_id', R.int(R.prop($prep, 'business_id'))],
+        ['branch_id', R.prop($prep, 'branch_id')],
+        ['pos_device_id', R.prop($device, 'id')],
+        ['kind', PrintJob.KIND_INVOICE_INTERNAL],
+        ['subject_type', 'customer_invoice_preparation'],
+        ['subject_id', R.prop($prep, 'id')],
+        ['dedupe_key', R.s(PrintJobs.invoiceKey($prep)) + ':' + R.s($edition)],
+        ['status', PrintJob.PENDING]
+      )
+    )
+    await PrintJobs.audit($job, 'عُدّلت بيانات التسليم بعد طباعتها — كُتبت ورقةٌ جديدة لطابور الصندوق')
+    return $job
   }
 }
 R.register(PrintJobs)

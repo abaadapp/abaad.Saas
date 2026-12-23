@@ -22,6 +22,9 @@ export class CustomerCreditNoteOrder extends R.Model {
   static get LATER(): any {
     return R.once(this, 'LATER', () => 'later')
   }
+  static get AT_ISSUE(): any {
+    return R.once(this, 'AT_ISSUE', () => 'issue')
+  }
 
   invoice(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])

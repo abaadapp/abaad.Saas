@@ -6,44 +6,11 @@ import { R, F } from '../../render/runtime.js'
 
 export class Permissions {
   static fqcn = 'App\\Support\\Permissions'
-  static get CUSTOMER_PAYMENT_CANCEL(): any {
-    return R.once(this, 'CUSTOMER_PAYMENT_CANCEL', () => 'customerPayment.cancel')
-  }
-  static get CUSTOMER_CREDIT_NOTE(): any {
-    return R.once(this, 'CUSTOMER_CREDIT_NOTE', () => 'customerCreditNote.create')
-  }
-  static get BOUTIQUE_INVOICE_MONEY(): any {
-    return R.once(this, 'BOUTIQUE_INVOICE_MONEY', () => 'boutique.invoiceMoney')
-  }
-  static get ATTACHMENT_VIEW(): any {
-    return R.once(this, 'ATTACHMENT_VIEW', () => 'attachment.view')
-  }
-  static get RECEIPT_VIEW(): any {
-    return R.once(this, 'RECEIPT_VIEW', () => 'receipt.view')
-  }
-  static get INVOICE_VIEW(): any {
-    return R.once(this, 'INVOICE_VIEW', () => 'invoice.view')
-  }
-  static get FINANCIAL_CORRECTION_APPROVE(): any {
-    return R.once(this, 'FINANCIAL_CORRECTION_APPROVE', () => 'financialCorrection.approve')
-  }
-  static get CUSTOMER_INVOICE_HISTORY(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_HISTORY', () => 'customerInvoice.history')
-  }
-  static get CUSTOMER_INVOICE_ISSUE(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_ISSUE', () => 'customerInvoice.issue')
-  }
-  static get CUSTOMER_INVOICE_CANCEL(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_CANCEL', () => 'customerInvoice.cancel')
-  }
-  static get CUSTOMER_CREDIT_NOTE_LINK(): any {
-    return R.once(this, 'CUSTOMER_CREDIT_NOTE_LINK', () => 'customerCreditNote.link')
-  }
   static get CUSTOMER_PAYMENT_CREATE(): any {
     return R.once(this, 'CUSTOMER_PAYMENT_CREATE', () => 'customerPayment.create')
   }
-  static get PAYMENT_LINK_CREATE(): any {
-    return R.once(this, 'PAYMENT_LINK_CREATE', () => 'paymentLink.create')
+  static get CUSTOMER_CREDIT_NOTE(): any {
+    return R.once(this, 'CUSTOMER_CREDIT_NOTE', () => 'customerCreditNote.create')
   }
   static get ACTIONS(): any {
     return R.once(this, 'ACTIONS', () =>
@@ -119,6 +86,45 @@ export class Permissions {
       )
     )
   }
+  static get BOUTIQUE_INVOICE_MONEY(): any {
+    return R.once(this, 'BOUTIQUE_INVOICE_MONEY', () => 'boutique.invoiceMoney')
+  }
+  static get CUSTOMER_INVOICE_CORRECT_PERIOD(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_CORRECT_PERIOD', () => 'customerInvoice.correctPeriod')
+  }
+  static get CUSTOMER_INVOICE_CANCEL(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_CANCEL', () => 'customerInvoice.cancel')
+  }
+  static get CUSTOMER_INVOICE_EDIT_ISSUED(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_EDIT_ISSUED', () => 'customerInvoice.editIssued')
+  }
+  static get CUSTOMER_PAYMENT_CANCEL(): any {
+    return R.once(this, 'CUSTOMER_PAYMENT_CANCEL', () => 'customerPayment.cancel')
+  }
+  static get CUSTOMER_INVOICE_ISSUE(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_ISSUE', () => 'customerInvoice.issue')
+  }
+  static get ATTACHMENT_VIEW(): any {
+    return R.once(this, 'ATTACHMENT_VIEW', () => 'attachment.view')
+  }
+  static get PAYMENT_LINK_CREATE(): any {
+    return R.once(this, 'PAYMENT_LINK_CREATE', () => 'paymentLink.create')
+  }
+  static get RECEIPT_VIEW(): any {
+    return R.once(this, 'RECEIPT_VIEW', () => 'receipt.view')
+  }
+  static get INVOICE_VIEW(): any {
+    return R.once(this, 'INVOICE_VIEW', () => 'invoice.view')
+  }
+  static get FINANCIAL_CORRECTION_APPROVE(): any {
+    return R.once(this, 'FINANCIAL_CORRECTION_APPROVE', () => 'financialCorrection.approve')
+  }
+  static get CUSTOMER_INVOICE_HISTORY(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_HISTORY', () => 'customerInvoice.history')
+  }
+  static get CUSTOMER_CREDIT_NOTE_LINK(): any {
+    return R.once(this, 'CUSTOMER_CREDIT_NOTE_LINK', () => 'customerCreditNote.link')
+  }
   static get INBOX_ACTIONS(): any {
     return R.once(this, 'INBOX_ACTIONS', () => R.l(Permissions.INBOX_VIEW, Permissions.INBOX_REPLY))
   }
@@ -130,9 +136,6 @@ export class Permissions {
   }
   static get CUSTOMER_INVOICE_EDIT_PAID(): any {
     return R.once(this, 'CUSTOMER_INVOICE_EDIT_PAID', () => 'customerInvoice.editPaid')
-  }
-  static get CUSTOMER_INVOICE_EDIT_ISSUED(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_EDIT_ISSUED', () => 'customerInvoice.editIssued')
   }
   static get PAYROLL_VIEW(): any {
     return R.once(this, 'PAYROLL_VIEW', () => 'payroll.view')
@@ -188,9 +191,6 @@ export class Permissions {
   }
   static get BUSINESS_EXPORT(): any {
     return R.once(this, 'BUSINESS_EXPORT', () => 'business.export')
-  }
-  static get CUSTOMER_INVOICE_CORRECT_PERIOD(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_CORRECT_PERIOD', () => 'customerInvoice.correctPeriod')
   }
   static get CUSTOMER_POINTS_ADJUST(): any {
     return R.once(this, 'CUSTOMER_POINTS_ADJUST', () => 'customerPoints.adjust')
@@ -434,6 +434,14 @@ export class Permissions {
   static abilities($role: any): any {
     if ($role != null) $role = R.s($role)
     return R.at(Permissions.MAP, $role) ?? R.l()
+  }
+
+  static actionLabels(): any {
+    return R.call(
+      R.call(F.collect(Permissions.ACTIONS), 'map', [($label: any): any => F.__($label)]),
+      'all',
+      []
+    )
   }
 
   static allows($role: any, $section: any): any {

@@ -2,10 +2,34 @@
 /* eslint-disable */
 import { Baisa } from './Baisa.js'
 import { BoutiqueReturnNetting } from './BoutiqueReturnNetting.js'
+import { BoutiqueSwitches } from './BoutiqueSwitches.js'
+import { AccountingPolicies } from './AccountingPolicies.js'
+import { VatLines } from './VatLines.js'
+import { Vat } from './Vat.js'
 import { R, F, BigInteger, DB } from '../../render/runtime.js'
 
 export class BoutiqueMoney {
   static fqcn = 'App\\Support\\BoutiqueMoney'
+  static get BEFORE_VAT(): any {
+    return R.once(this, 'BEFORE_VAT', () => 'before_vat')
+  }
+  static get AS_RECORDED(): any {
+    return R.once(this, 'AS_RECORDED', () => 'as_recorded')
+  }
+  static get LINE(): any {
+    return R.once(this, 'LINE', () => 'line')
+  }
+
+  static baisa($x: any): any {
+    return R.int(F.round(R.num($x) * 1000))
+  }
+
+  static carriesItsRule($item: any): any {
+    return (
+      (R.prop($item, 'boutique_vat_rate') ?? null) != null ||
+      (R.prop($item, 'boutique_agreed_price') ?? null) != null
+    )
+  }
 
   static carriesItsRuleSql($alias: any = 'order_items'): any {
     $alias = R.s($alias)
@@ -19,6 +43,16 @@ export class BoutiqueMoney {
     )
   }
 
+  static commission($amountB: any, $rateH: any): any {
+    let $x: any
+    $amountB = R.int($amountB)
+    $rateH = R.int($rateH)
+    $x = R.num($amountB) * R.num($rateH)
+    return R.cmp($x, 0) >= 0
+      ? F.intdiv(R.add($x, 5000), 10000)
+      : -F.intdiv(-R.num($x) + 5000, 10000)
+  }
+
   static gross($quantity: any, $unitPrice: any): any {
     return R.call(
       Baisa.halfUp(
@@ -29,6 +63,30 @@ export class BoutiqueMoney {
       ),
       'toInt',
       []
+    )
+  }
+
+  static groupNet($gross: any, $rate: any): any {
+    let $g: any
+    $g = BoutiqueMoney.baisa($gross)
+    return Baisa.toMoney(R.num($g) - R.num(BoutiqueMoney.commission($g, BoutiqueMoney.rate($rate))))
+  }
+
+  static item($item: any): any {
+    let $agreed: any, $nettedB: any, $nettedQ: any
+    $agreed = R.prop($item, 'boutique_agreed_price') ?? null
+    $nettedB = R.int(R.prop($item, 'netted_gross_b') ?? 0)
+    $nettedQ = R.int(R.prop($item, 'netted_quantity') ?? 0)
+    return BoutiqueMoney.split(
+      R.num(BoutiqueMoney.baisa(R.prop($item, 'total'))) - R.num($nettedB),
+      BoutiqueMoney.rate(R.prop($item, 'boutique_rate') ?? 0),
+      BoutiqueMoney.rate(R.prop($item, 'boutique_vat_rate') ?? 0),
+      $agreed == null
+        ? null
+        : BoutiqueMoney.gross(
+            R.num(R.prop($item, 'quantity') ?? 0) - R.num($nettedQ),
+            R.num($agreed)
+          )
     )
   }
 
@@ -103,6 +161,62 @@ export class BoutiqueMoney {
     )
   }
 
+  static async preloadNetted($rows: any, $businessId: any): Promise<any> {
+    let $netted: any, $row: any, $n: any
+    $businessId = R.int($businessId)
+    $rows = F.collect($rows)
+    $netted = await BoutiqueMoney.netted(
+      $businessId,
+      R.call(R.call($rows, 'map', [($r: any): any => R.int(R.prop($r, 'id') ?? 0)]), 'all', [])
+    )
+    L1: for (const [, v1] of R.each($rows)) {
+      $row = v1
+      $n = R.at($netted, R.int(R.prop($row, 'id') ?? 0)) ?? R.m(['quantity', 0], ['gross_b', 0])
+      if (R.isA($row, 'Illuminate\\Database\\Eloquent\\Model')) {
+        R.call($row, 'setAttribute', ['netted_gross_b', R.at($n, 'gross_b')])
+        R.call($row, 'setAttribute', ['netted_quantity', R.at($n, 'quantity')])
+        R.call($row, 'syncOriginalAttributes', [R.l('netted_gross_b', 'netted_quantity')])
+      } else {
+        R.setProp($row, 'netted_gross_b', R.at($n, 'gross_b'))
+        R.setProp($row, 'netted_quantity', R.at($n, 'quantity'))
+      }
+    }
+  }
+
+  static rate($rate: any): any {
+    return R.int(F.round(R.num($rate) * 100))
+  }
+
+  static async rule($businessId: any, $at: any = null): Promise<any> {
+    let $since: any
+    $businessId = R.int($businessId)
+    $since = await AccountingPolicies.since($businessId, BoutiqueSwitches.COMMISSION_BEFORE_VAT)
+    return $since != null && R.t(R.call($since, 'lte', [$at ?? F.now()]))
+      ? BoutiqueMoney.BEFORE_VAT
+      : BoutiqueMoney.AS_RECORDED
+  }
+
+  static split($grossB: any, $rateH: any, $vatH: any = 0, $agreedB: any = null): any {
+    let $from: any, $vat: any, $base: any, $commission: any
+    $grossB = R.int($grossB)
+    $rateH = R.int($rateH)
+    $vatH = R.int($vatH)
+    if ($agreedB != null) $agreedB = R.int($agreedB)
+    $from = $agreedB ?? $grossB
+    $vat = R.cmp($vatH, 0) > 0 ? VatLines.lineTax($from, R.div(R.num($vatH), 100), true) : 0
+    $base = R.num($from) - R.num($vat)
+    $commission = BoutiqueMoney.commission($base, $rateH)
+    return R.m(
+      ['gross', $grossB],
+      ['agreed', $from],
+      ['adjustment', R.num($grossB) - R.num($from)],
+      ['vat', $vat],
+      ['base', $base],
+      ['commission', $commission],
+      ['net', R.num($base) - R.num($commission)]
+    )
+  }
+
   static sql($alias: any = 'order_items', $netted: any = false): any {
     let $gross: any,
       $quantity: any,
@@ -158,6 +272,17 @@ export class BoutiqueMoney {
       ['net', '' + '(' + R.s($base) + ' - ' + R.s($commission) + ')'],
       ['quantity', $quantity]
     )
+  }
+
+  static async vatInside($businessId: any, $product: any, $rule: any): Promise<any> {
+    let $rate: any
+    $businessId = R.int($businessId)
+    $rule = R.s($rule)
+    if (!R.same($rule, BoutiqueMoney.BEFORE_VAT) || !R.t(await Vat.inclusive($businessId))) {
+      return null
+    }
+    $rate = await Vat.rateFor($product, $businessId)
+    return R.cmp($rate, 0) > 0 ? F.round($rate, 2) : null
   }
 }
 R.register(BoutiqueMoney)

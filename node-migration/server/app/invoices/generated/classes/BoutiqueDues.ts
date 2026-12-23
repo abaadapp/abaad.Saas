@@ -3,14 +3,21 @@
 import { Recipe } from './Recipe.js'
 import { Product } from './Product.js'
 import { Boutique } from './Boutique.js'
+import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { SaleLines } from './SaleLines.js'
 import { Vat } from './Vat.js'
-import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { AddonStock } from './AddonStock.js'
+import { PosCashier } from './PosCashier.js'
+import { Ledger } from './Ledger.js'
+import { StockLedger } from './StockLedger.js'
+import { Books } from './Books.js'
 import { R, F, DB, ValidationException } from '../../render/runtime.js'
 
 export class BoutiqueDues {
   static fqcn = 'App\\Support\\BoutiqueDues'
+  static get SOURCE(): any {
+    return R.once(this, 'SOURCE', () => 'مستحقّات البوتيكات')
+  }
 
   static async active($businessId: any): Promise<any> {
     $businessId = R.int($businessId)
@@ -93,6 +100,10 @@ export class BoutiqueDues {
       ['unit_quantity', $unitQuantity],
       ['unit_amount', F.round(R.num($price) * R.num($unitQuantity), 3)]
     )
+  }
+
+  static live(): any {
+    return R.call(BoutiqueComponentDue.query(), 'whereNotNull', ['live_key'])
   }
 
   static materialId($component: any): any {
@@ -373,6 +384,161 @@ export class BoutiqueDues {
                     R.m(['name', R.prop($p, 'name')])
                   )
                 : null
+  }
+
+  static async returnPieces($order: any, $rowId: any, $back: any, $reason: any): Promise<any> {
+    let $row: any, $qty: any, $key: any, $settled: any, $amount: any, $reversal: any
+    $rowId = R.int($rowId)
+    $back = R.int($back)
+    $reason = R.s($reason)
+    if (R.cmp($back, 0) <= 0) {
+      return null
+    }
+    $row = await R.call(
+      R.call(
+        R.call(
+          R.call(
+            R.call(
+              R.call(BoutiqueDues.live(), 'where', ['business_id', R.prop($order, 'business_id')]),
+              'where',
+              ['order_id', R.prop($order, 'id')]
+            ),
+            'whereNull',
+            ['kept_reason']
+          ),
+          'whereKey',
+          [$rowId]
+        ),
+        'lockForUpdate',
+        []
+      ),
+      'first',
+      []
+    )
+    $qty = R.t($row) ? R.int(F.round(R.num(R.prop($row, 'quantity')))) : 0
+    if (!R.t($row) || R.cmp($back, $qty) > 0) {
+      R.raise(
+        ValidationException.withMessages(
+          R.m(['lines', F.__('قطع البوتيك في هذا البند تغيّرت قبل لحظة — افتح الفاتورة من جديد.')])
+        )
+      )
+    }
+    $key = R.s(R.prop($row, 'live_key'))
+    $settled = R.prop($row, 'boutique_settlement_id') != null
+    $amount = F.round(R.num(R.prop($row, 'unit_price')) * R.num($back), 3)
+    await BoutiqueDues.undo($row, $reason)
+    if (R.cmp($qty, $back) > 0) {
+      await BoutiqueComponentDue.query().create(
+        R.m(
+          ['business_id', R.prop($row, 'business_id')],
+          ['order_id', R.prop($row, 'order_id')],
+          ['order_item_id', R.prop($row, 'order_item_id')],
+          ['order_item_addon_id', R.prop($row, 'order_item_addon_id')],
+          ['boutique_id', R.prop($row, 'boutique_id')],
+          ['boutique_name', R.prop($row, 'boutique_name')],
+          ['source', R.prop($row, 'source')],
+          ['recipe_item_id', R.prop($row, 'recipe_item_id')],
+          ['addon_id', R.prop($row, 'addon_id')],
+          ['product_id', R.prop($row, 'product_id')],
+          ['product_name', R.prop($row, 'product_name')],
+          ['unit_price', R.prop($row, 'unit_price')],
+          ['unit_quantity', R.prop($row, 'unit_quantity')],
+          ['quantity', R.num($qty) - R.num($back)],
+          ['amount', F.round(R.num(R.prop($row, 'unit_price')) * (R.num($qty) - R.num($back)), 3)],
+          ['kind', BoutiqueComponentDue.DUE],
+          ['live_key', $key],
+          ['user_id', R.call(F.auth(), 'id', [])],
+          ['occurred_at', F.now()],
+          ['period_at', R.t($settled) ? F.now() : R.prop($row, 'period_at')]
+        )
+      )
+    }
+    $reversal = await R.call(
+      BoutiqueComponentDue.query().where('reverses_id', R.prop($row, 'id')),
+      'firstOrFail',
+      []
+    )
+    if (R.cmp($amount, 0) > 0) {
+      await Ledger.post(
+        R.int(R.prop($order, 'business_id')),
+        F.__(
+          'قطعة بوتيك عادت بإشعار إرجاع — :product، فاتورة :number',
+          R.m(['product', R.prop($row, 'product_name')], ['number', R.prop($order, 'number')])
+        ),
+        R.l(
+          R.m(['account', 'boutique_payable'], ['debit', $amount]),
+          R.m(['account', 'cogs'], ['credit', $amount])
+        ),
+        F.now(),
+        BoutiqueDues.SOURCE,
+        R.prop($order, 'branch_id'),
+        (await PosCashier.id()) ?? R.call(F.auth(), 'id', []),
+        $reversal
+      )
+    }
+    await StockLedger.move(
+      R.int(R.prop($order, 'business_id')),
+      R.prop($order, 'branch_id'),
+      R.m([R.int(R.prop($row, 'product_id')), $back]),
+      StockLedger.CORRECTION,
+      (await PosCashier.name()) ?? R.prop(R.call(F.auth(), 'user', []), 'name'),
+      R.s(R.prop($order, 'number')) + ' — ' + R.s($reason)
+    )
+  }
+
+  static async undo($row: any, $reason: any): Promise<any> {
+    let $settled: any, $user: any, $back: any
+    if ($reason != null) $reason = R.s($reason)
+    await R.call($row, 'update', [R.m(['live_key', null])])
+    $settled = R.prop($row, 'boutique_settlement_id') != null
+    $user = (await PosCashier.id()) ?? R.call(F.auth(), 'id', [])
+    await R.call(await Books.liveEntriesFor($row), 'each', [
+      async ($e: any) => await Ledger.reverse($e, null, $user, $reason),
+    ])
+    $back = await BoutiqueComponentDue.query().create(
+      R.m(
+        ['business_id', R.prop($row, 'business_id')],
+        ['order_id', R.prop($row, 'order_id')],
+        ['order_item_id', R.prop($row, 'order_item_id')],
+        ['order_item_addon_id', R.prop($row, 'order_item_addon_id')],
+        ['boutique_id', R.prop($row, 'boutique_id')],
+        ['boutique_name', R.prop($row, 'boutique_name')],
+        ['source', R.prop($row, 'source')],
+        ['recipe_item_id', R.prop($row, 'recipe_item_id')],
+        ['addon_id', R.prop($row, 'addon_id')],
+        ['product_id', R.prop($row, 'product_id')],
+        ['product_name', R.prop($row, 'product_name')],
+        ['unit_price', R.prop($row, 'unit_price')],
+        ['unit_quantity', R.prop($row, 'unit_quantity')],
+        ['quantity', -R.num(R.prop($row, 'quantity'))],
+        ['amount', -R.num(R.prop($row, 'amount'))],
+        ['waits', R.t(R.prop($row, 'waits'))],
+        ['reverses_id', R.prop($row, 'id')],
+        ['kind', R.t($settled) ? BoutiqueComponentDue.CREDIT : BoutiqueComponentDue.REVERSAL],
+        ['reason', $reason],
+        ['user_id', R.call(F.auth(), 'id', [])],
+        ['occurred_at', F.now()],
+        ['period_at', R.t($settled) ? F.now() : R.prop($row, 'period_at')]
+      )
+    )
+    if (R.t($settled) && R.num(R.prop($row, 'amount')) > 0) {
+      await Ledger.post(
+        R.int(R.prop($row, 'business_id')),
+        F.__(
+          'رصيد للمتجر على :name — :product',
+          R.m(['name', R.prop($row, 'boutique_name')], ['product', R.prop($row, 'product_name')])
+        ),
+        R.l(
+          R.m(['account', 'boutique_receivable'], ['debit', R.num(R.prop($row, 'amount'))]),
+          R.m(['account', 'boutique_payable'], ['credit', R.num(R.prop($row, 'amount'))])
+        ),
+        F.now(),
+        BoutiqueDues.SOURCE,
+        R.prop(await R.prop($row, 'order'), 'branch_id'),
+        $user,
+        $back
+      )
+    }
   }
 }
 R.register(BoutiqueDues)

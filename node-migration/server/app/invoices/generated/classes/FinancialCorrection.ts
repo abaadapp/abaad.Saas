@@ -28,6 +28,18 @@ export class FinancialCorrection extends R.Model {
   static get PENDING(): any {
     return R.once(this, 'PENDING', () => 'pending')
   }
+  static get INVOICE_CANCEL(): any {
+    return R.once(this, 'INVOICE_CANCEL', () => 'customer_invoice_cancel')
+  }
+  static get CREDIT_NOTE(): any {
+    return R.once(this, 'CREDIT_NOTE', () => 'customer_credit_note')
+  }
+  static get INVOICE_EDIT(): any {
+    return R.once(this, 'INVOICE_EDIT', () => 'customer_invoice_edit')
+  }
+  static get INVOICE_REPLACE(): any {
+    return R.once(this, 'INVOICE_REPLACE', () => 'customer_invoice_replace')
+  }
 
   creditNote(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerCreditNote', 'customer_credit_note_id'])

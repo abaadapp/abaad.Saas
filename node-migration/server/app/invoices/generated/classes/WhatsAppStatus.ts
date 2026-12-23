@@ -4,23 +4,8 @@ import { R, F } from '../../render/runtime.js'
 
 export class WhatsAppStatus {
   static fqcn = 'App\\Support\\WhatsAppStatus'
-  static get SKIP_NO_CONNECTION(): any {
-    return R.once(this, 'SKIP_NO_CONNECTION', () => 'no_connection')
-  }
-  static get SKIP_BILLING(): any {
-    return R.once(this, 'SKIP_BILLING', () => 'billing_stopped')
-  }
-  static get SKIP_AUTOMATION_OFF(): any {
-    return R.once(this, 'SKIP_AUTOMATION_OFF', () => 'automation_disabled')
-  }
-  static get SKIP_PLAN(): any {
-    return R.once(this, 'SKIP_PLAN', () => 'plan_excluded')
-  }
-  static get SKIP_DEMO(): any {
-    return R.once(this, 'SKIP_DEMO', () => 'demo_shop')
-  }
-  static get SKIP_OWN_NOT_ALLOWED(): any {
-    return R.once(this, 'SKIP_OWN_NOT_ALLOWED', () => 'own_mode_not_entitled')
+  static get QUEUED(): any {
+    return R.once(this, 'QUEUED', () => 'queued')
   }
   static get LABELS(): any {
     return R.once(this, 'LABELS', () =>
@@ -75,8 +60,8 @@ export class WhatsAppStatus {
       )
     )
   }
-  static get QUEUED(): any {
-    return R.once(this, 'QUEUED', () => 'queued')
+  static get SKIP_NO_CONNECTION(): any {
+    return R.once(this, 'SKIP_NO_CONNECTION', () => 'no_connection')
   }
   static get SENT(): any {
     return R.once(this, 'SENT', () => 'sent')
@@ -96,6 +81,9 @@ export class WhatsAppStatus {
   static get QUOTA_EXCEEDED(): any {
     return R.once(this, 'QUOTA_EXCEEDED', () => 'quota_exceeded')
   }
+  static get SKIP_AUTOMATION_OFF(): any {
+    return R.once(this, 'SKIP_AUTOMATION_OFF', () => 'automation_disabled')
+  }
   static get SKIP_EVENT_OFF(): any {
     return R.once(this, 'SKIP_EVENT_OFF', () => 'event_disabled')
   }
@@ -104,6 +92,9 @@ export class WhatsAppStatus {
   }
   static get SKIP_INVALID_PHONE(): any {
     return R.once(this, 'SKIP_INVALID_PHONE', () => 'invalid_phone')
+  }
+  static get SKIP_BILLING(): any {
+    return R.once(this, 'SKIP_BILLING', () => 'billing_stopped')
   }
   static get SKIP_NO_TEMPLATE(): any {
     return R.once(this, 'SKIP_NO_TEMPLATE', () => 'no_template')
@@ -116,6 +107,15 @@ export class WhatsAppStatus {
   }
   static get SKIP_QUOTA(): any {
     return R.once(this, 'SKIP_QUOTA', () => 'quota_exceeded')
+  }
+  static get SKIP_OWN_NOT_ALLOWED(): any {
+    return R.once(this, 'SKIP_OWN_NOT_ALLOWED', () => 'own_mode_not_entitled')
+  }
+  static get SKIP_PLAN(): any {
+    return R.once(this, 'SKIP_PLAN', () => 'plan_excluded')
+  }
+  static get SKIP_DEMO(): any {
+    return R.once(this, 'SKIP_DEMO', () => 'demo_shop')
   }
 
   static label($status: any): any {

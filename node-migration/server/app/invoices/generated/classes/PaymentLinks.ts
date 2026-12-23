@@ -9,6 +9,22 @@ import { R, F } from '../../render/runtime.js'
 export class PaymentLinks {
   static fqcn = 'App\\Support\\PaymentLinks'
 
+  static async doubt($invoice: any): Promise<any> {
+    let $failed: any
+    $failed = await PaymentLinks.lastFailure($invoice)
+    if (
+      !R.t($failed) ||
+      !R.t(R.at(R.prop($failed, 'meta') ?? R.l(), 'uncertain') ?? false) ||
+      R.at(R.prop($failed, 'meta') ?? R.l(), 'replaced_by') != null
+    ) {
+      return null
+    }
+    return R.prop($failed, 'expires_at') == null ||
+      R.t(R.call(R.prop($failed, 'expires_at'), 'isFuture', []))
+      ? $failed
+      : null
+  }
+
   static async expireDue($businessId: any = null): Promise<any> {
     if ($businessId != null) $businessId = R.int($businessId)
     return await R.call(
@@ -49,6 +65,22 @@ export class PaymentLinks {
       ],
       ['until', R.call(F.optional(R.prop($failed, 'expires_at')), 'format', ['Y-m-d H:i'])]
     )
+  }
+
+  static forInvoice(
+    $invoice: any,
+    $userId: any = null,
+    $amount: any = null,
+    $description: any = null,
+    $replaceUncertain: any = false,
+    $days: any = null
+  ): any {
+    if ($userId != null) $userId = R.int($userId)
+    if ($amount != null) $amount = R.num($amount)
+    if ($description != null) $description = R.s($description)
+    $replaceUncertain = R.t($replaceUncertain)
+    if ($days != null) $days = R.int($days)
+    return F.payment_link($invoice)
   }
 
   static async gateway($businessId: any): Promise<any> {

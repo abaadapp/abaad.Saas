@@ -2,10 +2,12 @@
 /* eslint-disable */
 import { AddonStock } from './AddonStock.js'
 import { BoutiqueMoney } from './BoutiqueMoney.js'
+import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
 import { Money } from './Money.js'
 import { Baisa } from './Baisa.js'
-import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
+import { CustomerInvoices } from './CustomerInvoices.js'
+import { Activity } from './Activity.js'
 import { BoutiqueReturns } from './BoutiqueReturns.js'
 import { CustomerInvoiceItem } from './CustomerInvoiceItem.js'
 import { Product } from './Product.js'
@@ -16,7 +18,8 @@ import { Recipe } from './Recipe.js'
 import { BoutiqueDues } from './BoutiqueDues.js'
 import { BoutiqueSwitches } from './BoutiqueSwitches.js'
 import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
-import { R, F, ValidationException, DB } from '../../render/runtime.js'
+import { Boutique } from './Boutique.js'
+import { R, F, ValidationException, DB, RuntimeException } from '../../render/runtime.js'
 
 export class BoutiqueInvoicePieces {
   static fqcn = 'App\\Support\\BoutiqueInvoicePieces'
@@ -36,6 +39,64 @@ export class BoutiqueInvoicePieces {
   static amountB($due: any, $quantity: any): any {
     $quantity = R.num($quantity)
     return BoutiqueMoney.gross($quantity, R.at($due, 'unit_price'))
+  }
+
+  static async answered($line: any, $note: any, $row: any): Promise<any> {
+    let $asked: any, $back: any, $lost: any, $open: any, $n: any
+    $asked = F.round(R.num(R.at($row, 'quantity') ?? 0), 3)
+    $back = F.round(R.num(R.at($row, 'sellable') ?? 0), 3)
+    $lost = F.round(R.num(R.at($row, 'damaged') ?? 0), 3)
+    if (R.cmp($asked, 0) <= 0) {
+      return null
+    }
+    $open = F.round(R.num(R.prop($line, 'quantity')) - R.num(R.prop($line, 'asked_quantity')), 3)
+    if (
+      R.cmp($asked, R.add($open, 0.0005)) > 0 ||
+      R.cmp($back, 0) < 0 ||
+      R.cmp($lost, 0) < 0 ||
+      R.cmp(R.add($back, $lost), R.add($asked, 0.0005)) > 0
+    ) {
+      R.raise(
+        ValidationException.withMessages(
+          R.m([
+            'pieces',
+            F.__(
+              '«:name» في «:parent»: ما عاد وما لم يعد أكثرُ من :qty قطعة لم يُسأل عنها.',
+              R.m(
+                ['name', R.prop($line, 'name')],
+                ['parent', R.prop($line, 'parent_name')],
+                ['qty', R.add($open, 0)]
+              )
+            ),
+          ])
+        )
+      )
+    }
+    L1: for (const [, v1] of R.each(R.l($asked, $back, $lost))) {
+      $n = v1
+      if (F.abs(R.num($n) - F.round($n)) > 0.0001) {
+        R.raise(
+          ValidationException.withMessages(
+            R.m([
+              'pieces',
+              F.__(
+                '«:name» صنفُ بوتيك بكمّيّةٍ كسريّة — يُؤخذ قطعًا كاملة.',
+                R.m(['name', R.prop($line, 'name')])
+              ),
+            ])
+          )
+        )
+      }
+    }
+    await R.call($line, 'update', [
+      R.m(
+        ['asked_quantity', F.round(R.add(R.num(R.prop($line, 'asked_quantity')), $asked), 3)],
+        ['lost_quantity', F.round(R.add(R.num(R.prop($line, 'lost_quantity')), $lost), 3)]
+      ),
+    ])
+    if (R.cmp($back, 0) > 0) {
+      await BoutiqueInvoiceDues.take($line, $back, $note, $back, 0, R.s(R.prop($note, 'reason')))
+    }
   }
 
   static askable($lines: any): any {
@@ -85,9 +146,9 @@ export class BoutiqueInvoicePieces {
       $b = R.int($b)
       return Money.format(Baisa.toMoney($b), $currency)
     }
-    L1: for (const [k1, v1] of R.each(R.call(F.collect($pieces), 'groupBy', ['line']))) {
-      $line = k1
-      $group = v1
+    L2: for (const [k2, v2] of R.each(R.call(F.collect($pieces), 'groupBy', ['line']))) {
+      $line = k2
+      $group = v2
       $due = R.int(
         await R.call($group, 'sum', [
           ($p: any): any => BoutiqueInvoicePieces.amountB(R.at($p, 'due'), R.at($p, 'quantity')),
@@ -137,6 +198,92 @@ export class BoutiqueInvoicePieces {
         )
       )
     }
+  }
+
+  static async cameBack($invoice: any, $answers: any, $reason: any): Promise<any> {
+    $reason = R.s($reason)
+    return await DB.transaction(async () => {
+      let $locked: any, $n: any, $lines: any, $line: any, $back: any, $lost: any
+      $locked = await CustomerInvoices.lockInOrder($invoice)
+      $n = 0
+      $lines = await R.call(
+        R.call(
+          R.call(
+            R.call(
+              R.call(
+                R.call(
+                  BoutiqueInvoiceLine.query().where('customer_invoice_id', R.prop($locked, 'id')),
+                  'where',
+                  ['kind', BoutiqueInvoiceLine.PIECE]
+                ),
+                'whereIn',
+                ['id', F.array_map('intval', F.array_keys($answers))]
+              ),
+              'whereNull',
+              ['voided_at']
+            ),
+            'orderBy',
+            ['id']
+          ),
+          'lockForUpdate',
+          []
+        ),
+        'get',
+        []
+      )
+      L3: for (const [, v3] of R.each($lines)) {
+        $line = v3
+        $back = F.round(R.num(R.at(R.at($answers, R.prop($line, 'id')), 'returned') ?? 0), 3)
+        $lost = F.round(R.num(R.at(R.at($answers, R.prop($line, 'id')), 'lost') ?? 0), 3)
+        if (R.cmp($back, 0) <= 0 && R.cmp($lost, 0) <= 0) {
+          continue L3
+        }
+        if (
+          R.cmp($back, 0) < 0 ||
+          R.cmp($lost, 0) < 0 ||
+          R.cmp(R.add($back, $lost), R.add(BoutiqueInvoicePieces.unverified($line), 0.0005)) > 0 ||
+          F.abs(R.num($back) - F.round($back)) > 0.0001 ||
+          F.abs(R.num($lost) - F.round($lost)) > 0.0001
+        ) {
+          R.raise(
+            ValidationException.withMessages(
+              R.m([
+                'pieces',
+                F.__(
+                  '«:name» في «:parent»: لم يُتحقَّق من :qty قطعة فقط.',
+                  R.m(
+                    ['name', R.prop($line, 'name')],
+                    ['parent', R.prop($line, 'parent_name')],
+                    ['qty', R.add(BoutiqueInvoicePieces.unverified($line), 0)]
+                  )
+                ),
+              ])
+            )
+          )
+        }
+        if (R.cmp($lost, 0) > 0) {
+          await R.call($line, 'update', [
+            R.m(['lost_quantity', F.round(R.add(R.num(R.prop($line, 'lost_quantity')), $lost), 3)]),
+          ])
+        }
+        if (R.cmp($back, 0) > 0) {
+          await BoutiqueInvoiceDues.take($line, $back, null, $back, 0, $reason)
+        }
+        ;($n = R.num($n) + 1) - 1
+      }
+      if (R.cmp($n, 0) > 0) {
+        await Activity.log(
+          'updated',
+          'سجّل حال قطع بوتيك في الفاتورة ' + R.s(R.prop($locked, 'number')) + ' — ' + R.s($reason),
+          R.m(
+            ['business_id', R.int(R.prop($locked, 'business_id'))],
+            ['subject_id', R.prop($locked, 'id')],
+            ['subject_type', 'customer_invoice']
+          )
+        )
+      }
+      return $n
+    })
   }
 
   static cost($businessId: any, $start: any, $end: any, $branchId: any): any {
@@ -312,8 +459,8 @@ export class BoutiqueInvoicePieces {
     )
     $out = R.l()
     $at = R.l()
-    L2: for (const [, v2] of R.each($items)) {
-      $item = v2
+    L4: for (const [, v4] of R.each($items)) {
+      $item = v4
       $product = await R.call($products, 'get', [R.prop($item, 'product_id')])
       $addon = await R.call($addons, 'get', [R.prop($item, 'addon_id')])
       if ($addon != null && R.at($at, R.prop($item, 'parent_item_id')) != null) {
@@ -336,7 +483,7 @@ export class BoutiqueInvoicePieces {
             Baisa.of(R.num(R.prop($item, 'line_total')))
           )
         )
-        continue L2
+        continue L4
       }
       $variant = await R.call($variants, 'get', [
         R.int(R.at(R.at(R.prop($item, 'details'), 'variant'), 'id') ?? 0),
@@ -409,13 +556,13 @@ export class BoutiqueInvoicePieces {
       return R.l()
     }
     $out = R.l()
-    L3: for (const [, v3] of R.each(
+    L5: for (const [, v5] of R.each(
       await BoutiqueDues.price(
         R.int(R.prop($invoice, 'business_id')),
         await BoutiqueInvoicePieces.lines($invoice, $items)
       )
     )) {
-      $l = v3
+      $l = v5
       $add = ($d: any, $times: any, $key: any, $itemId: any): any => {
         $times = R.num($times)
         $key = R.s($key)
@@ -433,8 +580,8 @@ export class BoutiqueInvoicePieces {
           )
         )
       }
-      L4: for (const [, v4] of R.each(R.at($l, 'boutique_dues') ?? R.l())) {
-        $d = v4
+      L6: for (const [, v6] of R.each(R.at($l, 'boutique_dues') ?? R.l())) {
+        $d = v6
         $add(
           $d,
           R.num(R.at($l, 'qty')),
@@ -444,9 +591,9 @@ export class BoutiqueInvoicePieces {
           R.at($l, 'item_id')
         )
       }
-      L5: for (const [k5, v5] of R.each(R.at($l, 'addons') ?? R.l())) {
-        $n = k5
-        $a = v5
+      L7: for (const [k7, v7] of R.each(R.at($l, 'addons') ?? R.l())) {
+        $n = k7
+        $a = v7
         if (R.t(($d = R.at($a, 'boutique_due') ?? null))) {
           $add(
             $d,
@@ -561,6 +708,23 @@ export class BoutiqueInvoicePieces {
     return R.m(['bundles', $bundles], ['refusal', $refusal], ['inactive', false])
   }
 
+  static async reachable($businessId: any): Promise<any> {
+    $businessId = R.int($businessId)
+    return (
+      R.t(await BoutiqueSwitches.on($businessId, BoutiqueSwitches.INVOICE_PIECES)) ||
+      R.t(
+        await R.call(
+          R.call(BoutiqueInvoiceLine.query().where('business_id', $businessId), 'where', [
+            'kind',
+            BoutiqueInvoiceLine.PIECE,
+          ]),
+          'exists',
+          []
+        )
+      )
+    )
+  }
+
   static async readsOn($invoice: any): Promise<any> {
     return (
       R.t(
@@ -587,6 +751,87 @@ export class BoutiqueInvoicePieces {
     return await BoutiqueInvoicePieces.lines($invoice)
   }
 
+  static async snapshot($invoice: any): Promise<any> {
+    let $pieces: any,
+      $e: any,
+      $rates: any,
+      $now: any,
+      $p: any,
+      $d: any,
+      $rateH: any,
+      $split: any,
+      $line: any
+    try {
+      $pieces = await BoutiqueInvoicePieces.of($invoice)
+      if (R.same($pieces, R.l())) {
+        return null
+      }
+      await BoutiqueInvoicePieces.assertCovered($invoice, $pieces)
+    } catch (err: any) {
+      if (R.isA(err, 'Illuminate\\Validation\\ValidationException')) {
+        $e = err
+        R.raise(
+          new RuntimeException(
+            R.s(
+              await R.call(R.call(F.collect(R.call($e, 'errors', [])), 'flatten', []), 'first', [])
+            ),
+            0,
+            $e
+          )
+        )
+      } else throw err
+    }
+    $rates = await R.call(
+      R.call(Boutique.query().where('business_id', R.prop($invoice, 'business_id')), 'whereIn', [
+        'id',
+        R.call(await R.call(F.collect($pieces), 'pluck', ['due.boutique_id']), 'unique', []),
+      ]),
+      'pluck',
+      ['bundle_commission_rate', 'id']
+    )
+    $now = F.now()
+    L8: for (const [, v8] of R.each($pieces)) {
+      $p = v8
+      $d = R.at($p, 'due')
+      $rateH = BoutiqueMoney.rate(R.at($rates, R.at($d, 'boutique_id')) ?? 0)
+      $split = BoutiqueMoney.split(BoutiqueInvoicePieces.amountB($d, R.at($p, 'quantity')), $rateH)
+      $line = await BoutiqueInvoiceLine.query().create(
+        R.m(
+          ['business_id', R.prop($invoice, 'business_id')],
+          ['boutique_id', R.at($d, 'boutique_id')],
+          ['boutique_name', R.s(R.at($d, 'boutique_name'))],
+          ['customer_invoice_id', R.prop($invoice, 'id')],
+          ['customer_invoice_item_id', R.at($p, 'item_id')],
+          ['branch_id', R.prop($invoice, 'branch_id')],
+          ['product_id', R.at($d, 'product_id')],
+          ['kind', BoutiqueInvoiceLine.PIECE],
+          ['piece_key', R.at($p, 'key')],
+          ['source', R.at($d, 'source')],
+          ['recipe_item_id', R.at($d, 'recipe_item_id') ?? null],
+          ['addon_id', R.at($d, 'addon_id') ?? null],
+          ['parent_name', F.mb_substr(R.at($p, 'parent'), 0, 255)],
+          ['unit_quantity', R.at($d, 'unit_quantity')],
+          ['name', R.at($d, 'product_name')],
+          ['quantity', R.at($p, 'quantity')],
+          ['unit_price', R.at($d, 'unit_price')],
+          ['list_price', R.at($d, 'unit_price')],
+          ['gross', Baisa.toMoney(R.at($split, 'gross'))],
+          ['discount', 0],
+          ['tax_rate', 0],
+          ['tax_inclusive', false],
+          ['tax_amount', 0],
+          ['rule', BoutiqueInvoiceLine.RULE_PIECE],
+          ['base', Baisa.toMoney(R.at($split, 'base'))],
+          ['rate', R.div(R.num($rateH), 100)],
+          ['commission', Baisa.toMoney(R.at($split, 'commission'))],
+          ['net', Baisa.toMoney(R.at($split, 'net'))],
+          ['issued_at', $now]
+        )
+      )
+      await BoutiqueInvoiceDues.accrue($line, $invoice)
+    }
+  }
+
   static async unsaved($draft: any): Promise<any> {
     let $items: any, $groups: any, $i: any, $g: any, $p: any
     $items = R.call(
@@ -604,14 +849,14 @@ export class BoutiqueInvoicePieces {
       ]
     )
     $groups = R.l()
-    L6: for (const [, v6] of R.each($items)) {
-      $i = v6
+    L9: for (const [, v9] of R.each($items)) {
+      $i = v9
       if (($g = R.call($i, 'getAttribute', ['group'])) != null) {
         $groups = R.put($groups, [$g], R.cp(R.prop($i, 'id')))
       }
     }
-    L7: for (const [, v7] of R.each($items)) {
-      $i = v7
+    L10: for (const [, v10] of R.each($items)) {
+      $i = v10
       if (($p = await R.call($i, 'getAttribute', ['parent'])) != null) {
         R.setProp($i, 'parent_item_id', R.at($groups, $p) ?? null)
       }

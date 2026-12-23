@@ -14,6 +14,12 @@ export class BoutiqueSwitches {
   static get LINE_ROUNDING(): any {
     return R.once(this, 'LINE_ROUNDING', () => 'boutique_line_rounding')
   }
+  static get COMMISSION_BEFORE_VAT(): any {
+    return R.once(this, 'COMMISSION_BEFORE_VAT', () => 'boutique_commission_before_vat')
+  }
+  static get AGREED_PRICE(): any {
+    return R.once(this, 'AGREED_PRICE', () => 'boutique_agreed_price')
+  }
 
   static async on($businessId: any, $key: any): Promise<any> {
     $businessId = R.int($businessId)

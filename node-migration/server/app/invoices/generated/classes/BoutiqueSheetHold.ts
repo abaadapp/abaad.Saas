@@ -27,6 +27,12 @@ export class BoutiqueSheetHold extends R.Model {
     appends: [],
     events: false,
   }
+  static get RETURNED(): any {
+    return R.once(this, 'RETURNED', () => 'returned')
+  }
+  static get RECOLLECTED(): any {
+    return R.once(this, 'RECOLLECTED', () => 'recollected')
+  }
 
   invoice(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])

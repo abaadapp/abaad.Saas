@@ -8,6 +8,9 @@ export class PaymentMethods {
   static get CARD(): any {
     return R.once(this, 'CARD', () => 'بطاقة')
   }
+  static get TRANSFER(): any {
+    return R.once(this, 'TRANSFER', () => 'تحويل بنكي')
+  }
   static get CASH(): any {
     return R.once(this, 'CASH', () => 'نقدي')
   }

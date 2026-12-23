@@ -19,14 +19,32 @@ export class CustomArrangement {
     )
   }
 
+  static consumption($components: any, $units: any): any {
+    let $out: any, $c: any, $pid: any, $qty: any
+    $units = R.int($units)
+    if (R.cmp($units, 1) < 0) {
+      return R.l()
+    }
+    $out = R.l()
+    L1: for (const [, v1] of R.each($components)) {
+      $c = v1
+      $pid = R.int(R.prop(R.at($c, 'product'), 'id') ?? R.at($c, 'product_id') ?? 0)
+      $qty = R.num(R.at($c, 'quantity') ?? 0)
+      if (R.cmp($pid, 0) > 0 && R.cmp($qty, 0) > 0) {
+        $out = R.put($out, [$pid], R.cp(R.add(R.at($out, $pid) ?? 0, R.num($qty) * R.num($units))))
+      }
+    }
+    return $out
+  }
+
   static legacyAsFields($data: any): any {
     let $out: any, $key: any, $ar: any, $en: any, $internal: any, $raw: any, $values: any
     $out = R.l()
-    L1: for (const [k1, v1] of R.each(CustomArrangement.LEGACY_FIELDS)) {
-      $key = k1
-      $ar = R.at(v1, 0)
-      $en = R.at(v1, 1)
-      $internal = R.at(v1, 2)
+    L2: for (const [k2, v2] of R.each(CustomArrangement.LEGACY_FIELDS)) {
+      $key = k2
+      $ar = R.at(v2, 0)
+      $en = R.at(v2, 1)
+      $internal = R.at(v2, 2)
       $raw = R.at($data, $key) ?? null
       $values = F.is_array($raw)
         ? F.array_values(
@@ -42,7 +60,7 @@ export class CustomArrangement {
           ? R.l(R.m(['label', F.trim(R.s($raw))], ['label_en', null]))
           : R.l()
       if (!R.t($values)) {
-        continue L1
+        continue L2
       }
       $out = R.put(
         $out,
@@ -62,13 +80,13 @@ export class CustomArrangement {
   static paperLines($details: any): any {
     let $out: any, $f: any, $values: any
     $out = R.l()
-    L2: for (const [, v2] of R.each(R.at(CustomArrangement.view($details), 'fields'))) {
-      $f = v2
+    L3: for (const [, v3] of R.each(R.at(CustomArrangement.view($details), 'fields'))) {
+      $f = v3
       $values = F.array_values(
         F.array_filter(R.at($f, 'values'), ($v: any): any => F.trim(R.s($v)) !== '')
       )
       if (R.t(R.at($f, 'internal')) || R.same($values, R.l())) {
-        continue L2
+        continue L3
       }
       $out = R.put(
         $out,

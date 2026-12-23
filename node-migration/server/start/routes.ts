@@ -9,8 +9,8 @@ const T4Controller = () => import('#controllers/t4_controller')
 
 router.get('/admin/branches', [T4Controller, 'branches'])
 router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
-router.put('/admin/branches/:id', [T4Controller, 'branchUpdate'])
-router.get('/route-groups/:group', [T4Controller, 'routeGroup'])
+router.put('/admin/branches/:id', [T4Controller, 'branchUpdate']).where('id', router.matchers.number())
+router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
 router.get('/__t4/decisions', [T4Controller, 'decisions'])
 router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
 
@@ -42,8 +42,8 @@ router.get('/admin/inventory/adjustments', [T5aController, 'adjustments'])
 registerFromManifest({ 'admin.addons.index': [T5aController, 'addons'] })
 router.get('/admin/products', [T5aController, 'productsIndex'])
 router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')
-router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')
-router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')
+router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show').where('id', router.matchers.number())
+router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit').where('id', router.matchers.number())
 
 // T5B — كتابة المخزون الفوريّة (تعديلات، جرد، حركة يدويّة) والمنتج بلا صور/وصفات/مقاسات
 const T5bController = () => import('#controllers/t5b_controller')

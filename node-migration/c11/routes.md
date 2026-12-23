@@ -1,11 +1,14 @@
 # C11 — مساراتُ المشتريات والموردين والاستلام (مولَّد: node c11/map.mjs)
 
-46 مسارًا، 41 في Node.
+49 مسارًا، 44 في Node.
 
 | المسار | الاسم | الوسائط (بعد web) | المتحكّم | الخدمات | النوع | المعالج |
 |---|---|---|---|---|---|---|
+| GET `/admin/inventory/receipts` | admin.inventory.receipts | auth → export.tenant → tenant → business → panel → ability → plan | Inventory\GoodsReceiptNoteController@index | Search::term، Search::like، Sort::apply، Pagination::perPage، Pagination::meta، Sort::params، Sort::keys | قراءة | receiptsIndex |
+| GET `/admin/inventory/receipts/{id}` | admin.inventory.receipts.show | auth → export.tenant → tenant → business → panel → ability → plan | Inventory\GoodsReceiptNoteController@show | DocumentRenderer::generic، DocumentPaper::forGrn | قراءة | receiptsShow |
 | POST `/admin/inventory/receipts/{id}/approve` | admin.inventory.receipts.approve | auth → export.tenant → tenant → business → panel → ability → plan | PurchaseOrderController@approveReceipt | GoodsReceipts::approve | كتابة · مال | receiptApprove |
 | GET `/admin/inventory/receipts/{id}/attachment` | admin.inventory.receipts.attachment | auth → export.tenant → tenant → business → panel → ability → plan | FinancialAttachmentController@receipt |  | قراءة | receiptAttachment |
+| GET `/admin/inventory/receipts/{id}/pdf` | admin.inventory.receipts.pdf | auth → export.tenant → tenant → business → panel → ability → plan | DocumentPrintController@grn | Activity::log، DocumentRenderer::pdf، DocumentRenderer::generic، DocumentPaper::forGrn | قراءة | C15 (PDF) |
 | POST `/admin/inventory/receipts/{id}/reject` | admin.inventory.receipts.reject | auth → export.tenant → tenant → business → panel → ability → plan | PurchaseOrderController@rejectReceipt | GoodsReceipts::reject | كتابة | receiptReject |
 | GET `/admin/purchases` | admin.purchases.index | auth → export.tenant → tenant → business → panel → ability → plan | Purchasing\PurchaseRegisterController@index | ReportingPeriod::fromQuery، Demo::ln | قراءة | registerIndex |
 | POST `/admin/purchases` | admin.purchases.store | auth → export.tenant → tenant → business → panel → ability → plan | PurchaseOrderController@store | PurchaseOrderTotals::compute، PurchaseOrders::nextNumber، PurchaseUnits::unhide، Activity::log، Money::format، Money::of | كتابة | ordersStore |
@@ -42,7 +45,7 @@
 | GET `/admin/suppliers` | admin.suppliers.index | auth → export.tenant → tenant → business → panel → ability → plan | PageController@suppliersIndex | Demo::suppliers، ReportingPeriod::fromQuery، InMemory::page، SuppliersList::rows، Pagination::meta، Search::term، Demo::bid | قراءة | suppliersIndex |
 | POST `/admin/suppliers` | admin.suppliers.store | auth → export.tenant → tenant → business → panel → ability → plan | SupplierController@store | LocalName::apply، Activity::log | كتابة | suppliersStore |
 | GET `/admin/suppliers/export/pdf` | admin.suppliers.export.pdf | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@pdf | PdfRows::refuse، Demo::business، Activity::log، Pdf::a4 | قراءة | C15 (PDF) |
-| GET `/admin/suppliers/export/xlsx` | admin.suppliers.export.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@xlsx | Activity::log | قراءة | **غير منقول** |
+| GET `/admin/suppliers/export/xlsx` | admin.suppliers.export.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@xlsx | Activity::log | قراءة | suppliersXlsx |
 | POST `/admin/suppliers/import` | admin.suppliers.import.upload | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@upload | Sheet::rows، ImportSession::put | كتابة | importUpload |
 | POST `/admin/suppliers/import/cancel` | admin.suppliers.import.cancel | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@cancel |  | كتابة | importCancel |
 | POST `/admin/suppliers/import/confirm` | admin.suppliers.import.confirm | auth → export.tenant → tenant → business → panel → ability → plan | SupplierExportController@confirm | ImportSession::get، Activity::log | كتابة | importConfirm |

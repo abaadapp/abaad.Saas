@@ -1,11 +1,11 @@
-// C11 — ما نجا من السيناريوهات أو لم تبلغه (results/mutants-*.json) يُعرض على متّجهات PHP: node c11/mutate_vectors.mjs   (بعد mutate.mjs بأجزائه، وvectors.mjs)
+// C11 — ما نجا من السيناريوهات أو لم تبلغه (results/mutants-*.json) يُعرض على متّجهات PHP: node c11/mutate_vectors.mjs [--last: بعد mutate.mjs --left]   (بعد mutate.mjs بأجزائه، وvectors.mjs)
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { instrument } from './instrument.mjs'
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c11/results'), SRC = resolve(POC, 'server/app/purchases'), COPY = resolve(POC, 'server/app/purchases_c11_mutants')
 if (POC.startsWith('/home/user')) throw new Error('هذه نسخةُ العمل لا نسخةُ الاختبار')
-const parts = [0, 1].map((p) => resolve(OUT, `mutants-${p}.json`)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))
+const parts = [0, 1].map((p) => resolve(OUT, `mutants-${process.argv.includes('--last') ? 'last-' : ''}${p}.json`)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))
 const left = parts.flatMap((p) => [...p.survived.map((m) => ({ ...m, was: 'survived' })), ...p.untouched.map((m) => ({ ...m, was: 'untouched' }))])
 cpSync(SRC, COPY, { recursive: true })
 const verdict = new Map()
@@ -13,14 +13,14 @@ try {
   const sites = instrument(COPY)
   for (const m of left) if (sites[m.n]?.text !== m.text || sites[m.n].line !== m.line) throw new Error('المصدرُ تغيّر بعد تشغيل الطفرات')
   const lane = async (queue) => {
-    while (queue.length) await new Promise((done) => {
+    while (queue.length) await new Promise((done, no) => {
       const p = spawn('node', [resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
       let on = null, buf = '', timer
       // طفرةٌ تدور بلا نهاية: قُتلت، ويُستأنف بما بعدها
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } p.kill('SIGKILL') }, 60000) }
       watch(); p.stdin.end(JSON.stringify(queue))
       p.stdout.on('data', (d) => { watch(); buf += d; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) { if (l.startsWith('> ')) on = Number(l.slice(2)); else { const [n, ...v] = l.split(' '); if (/^\d+$/.test(n)) { verdict.set(Number(n), v.join(' ')); queue.splice(0, queue.indexOf(Number(n)) + 1); on = null } } } })
-      p.on('close', () => { clearTimeout(timer); done() })
+      p.on('close', (code) => { clearTimeout(timer); if (code) no(new Error('توقّفت المتّجهات قبل تمامها — شغّل node c11/vectors.mjs كاملًا أوّلًا')); else done() })
     })
   }
   const all = left.map((m) => m.n), third = Math.ceil(all.length / 3)

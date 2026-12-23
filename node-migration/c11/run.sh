@@ -1,7 +1,7 @@
 #!/bin/bash
 # C11 — إثبات قسم المشتريات والموردين والاستلام أمام Laravel الحيّ. يخرج بـ1 عند أيّ فرق ويطبع الفروق.
 #   bash node-migration/c11/run.sh [--mutants]      يحتاج servers.sh start، وسطرَ PROGRESS-C11 §8 في start/routes.ts (c11/hooks.py يطبّقه في نسخة اختبار)
-# الخطواتُ على قاعدةٍ واحدة فتتوالى: ≈ 8 دقائق. والطفرات (نسخةُ اختبارٍ وحدها) فوقها، وتُقسَم على فتحتين: node c11/mutate.mjs --part 0/2
+# الخطواتُ على قاعدةٍ واحدة فتتوالى: ≈ 13 دقيقة. والطفرات (نسخةُ اختبارٍ وحدها) فوقها، وتُقسَم على فتحتين: node c11/mutate.mjs --part 0/2، ثمّ mutate_vectors.mjs، ثمّ mutate.mjs --left
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; mkdir -p c11/results; fail=0

@@ -41,6 +41,7 @@ Sector::create(['code' => 't12_extra', 'name' => 'قطاع T12 الإضافيّ'
 $extra = Sector::where('code', 't12_extra')->value('id');
 $xplan = Plan::create(['name' => 'باقة T12', 'code' => 't12_plan', 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => 1, 'max_employees' => 1, 'max_products' => 1, 'features' => [], 'capabilities' => null, 'color' => 'primary', 'is_popular' => false, 'sector_id' => $extra]);
 $xplan2 = Plan::create(['name' => 'باقة T12 ب', 'name_en' => 'T12 B plan', 'code' => 't12_plan2', 'monthly_price' => 12.5, 'yearly_price' => 120, 'max_branches' => 3, 'max_employees' => null, 'max_products' => 50, 'features' => ['x', 'y'], 'capabilities' => ['pos', 'inventory'], 'color' => 'info', 'is_popular' => true, 'sector_id' => $extra]);
+Plan::create(['name' => 'باقة T12 ج', 'code' => 't12_plan3', 'monthly_price' => 5, 'yearly_price' => 50, 'max_branches' => 2, 'max_employees' => 2, 'max_products' => 2, 'features' => [], 'capabilities' => [], 'color' => 'success', 'is_popular' => false, 'sector_id' => $extra]);
 $mkb = fn (string $n, int $sid, bool $demo) => Business::create(['name' => $n, 'owner_name' => 'مالك T12', 'plan_id' => $sid === $extra ? $xplan->id : $plan->id, 'status' => 'نشط', 'starts_at' => now()->subMonth()->toDateString(), 'ends_at' => now()->addYear()->toDateString(), 'city' => 'مسقط', 'sector_id' => $sid, 'is_demo' => $demo]);
 $mkb('T12 متجر تجريبيّ في القطاع 1', 1, true);
 $mkb('T12 متجر حقيقيّ في القطاع الإضافيّ', $extra, false);
@@ -53,7 +54,7 @@ foreach (range(1, 18) as $i) {
         'name' => 'T12 شركة '.str_pad((string) (($i * 7) % 18), 2, '0', STR_PAD_LEFT), 'owner_name' => 'مالك '.chr(0x0627 + ($i * 3) % 10), 'email' => "t12-co{$i}@poc.test",
         'type' => $i === 9 ? '0' : ($i % 3 ? 'محل ورد' : 'مطعم'), 'plan_id' => $i % 4 ? $xplan->id : $xplan2->id, 'sector_id' => $extra, 'is_demo' => false, 'city' => 'مسقط', 'branches_count' => ($i % 4) + 1,
         'status' => $st === 'disabled' ? 'معطل' : ($st === 'awaiting' ? Business::AWAITING_PAYMENT : 'نشط'),
-        'starts_at' => now()->subDays(40 - $i)->toDateString(), 'ends_at' => $st === 'expired' ? now()->subDays($i)->toDateString() : ($i === 5 ? null : ($i === 6 ? now()->toDateString() : now()->addDays(10 + $i)->toDateString())),
+        'starts_at' => now()->subDays(40 - $i)->toDateString(), 'ends_at' => in_array($st, ['expired', 'disabled', 'awaiting'], true) ? now()->subDays($i)->toDateString() : ($i === 5 ? null : ($i === 6 ? now()->toDateString() : now()->addDays(10 + $i)->toDateString())),
     ]);
     if ($st === 'subscribed' || $i === 4) {
         DB::table('invoices')->insert(['number' => 'T12-INV-'.$i, 'business_id' => $b->id, 'amount' => 10, 'status' => 'مدفوعة', 'kind' => 'اشتراك', 'created_at' => now(), 'updated_at' => now()]);

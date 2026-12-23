@@ -1,15 +1,15 @@
 {
   "_doc": "قائمة الدَّين الوحيدة للمقارنة الآليّة. كلّ بندٍ هنا استثناءٌ مؤقّت له سبب ومالك؛ يجب أن تنكمش القائمة لا أن تتّسع. get-parity يعدّ ما يُخفيه كلّ بند (--no-gaps يُظهر الفروق المخفيّة).",
   "props": [
-    { "path": "context", "reason": "خاصيّة Inertia مشتركة (ConsoleContext: تاجر/فرع/اشتراك/ميزات) لم تُنقل", "owner": "ط1" },
-    { "path": "posCashier", "reason": "خاصيّة مشتركة: وردية الكاشير/الصندوق لم تُنقل", "owner": "ط1" },
-    { "path": "reportPages", "reason": "خاصيّة مشتركة: صفحات التقارير في الشريط الجانبيّ لم تُنقل", "owner": "ط1" },
-    { "path": "notifications", "reason": "خاصيّة مشتركة: إشعارات اللوحة لم تُنقل", "owner": "ط1" },
-    { "path": "supportBadge", "reason": "خاصيّة مشتركة: شارة الدعم لم تُنقل", "owner": "ط1" },
-    { "path": "crmBadge", "reason": "خاصيّة مشتركة: شارة CRM لم تُنقل", "owner": "ط1" },
-    { "path": "crmLeadsBadge", "reason": "خاصيّة مشتركة: شارة العملاء المحتملين لم تُنقل", "owner": "ط1" },
-    { "path": "whatsappInboxBadge", "reason": "خاصيّة مشتركة: شارة صندوق واتساب لم تُنقل", "owner": "ط1" },
-    { "path": "liveStamp", "reason": "خاصيّة مشتركة: ختم الوقت الحيّ (زمن الطلب) لم تُنقل ولا يصحّ تثبيتها", "owner": "ط1" }
+    { "path": "context", "reason": "خاصيّة Inertia مشتركة (ConsoleContext: تاجر/فرع/اشتراك/ميزات) لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "posCashier", "reason": "خاصيّة مشتركة: وردية الكاشير/الصندوق لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "reportPages", "reason": "خاصيّة مشتركة: صفحات التقارير في الشريط الجانبيّ لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "notifications", "reason": "خاصيّة مشتركة: إشعارات اللوحة لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "supportBadge", "reason": "خاصيّة مشتركة: شارة الدعم لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "crmBadge", "reason": "خاصيّة مشتركة: شارة CRM لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "crmLeadsBadge", "reason": "خاصيّة مشتركة: شارة العملاء المحتملين لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "whatsappInboxBadge", "reason": "خاصيّة مشتركة: شارة صندوق واتساب لم تُنقل", "owner": "ط1", "except_url": "^/super-admin" },
+    { "path": "liveStamp", "reason": "خاصيّة مشتركة: ختم الوقت الحيّ (زمن الطلب) لم تُنقل ولا يصحّ تثبيتها", "owner": "ط1", "except_url": "^/super-admin" }
   ],
   "headers_ignored": [
     { "name": "content-language", "reason": "لا يضيفه Laravel المرجعيّ ولا AdonisJS؛ للاحتياط" }

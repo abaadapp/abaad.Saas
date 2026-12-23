@@ -13,7 +13,7 @@ const NOTE = [
 ]
 const rows = routes.filter((r) => re.test(r.uri) && !r.domain).map((r) => {
   const n = NOTE.find(([p]) => p.test(r.name ?? '')) ?? []
-  return { ...r, kind: n[1] ?? (r.method === 'GET' ? 'قراءة' : 'كتابة غير ماليّة'), why: n[2] ?? '', done: mine.includes(`'${r.name}'`) }
+  return { ...r, kind: n[1] ?? (r.method === 'GET' ? 'قراءة' : 'كتابة غير ماليّة'), why: n[2] ?? '', done: mine.includes(`\n  '${r.name}': [C`) }
 })
 const chains = {}; for (const r of rows) (chains[r.middleware.join(' → ')] ??= []).push(r)
 let md = `# C4 — جدول القسم (مولَّد: node c4/section-table.mjs)\n\nالمسارات: ${rows.length} · مسجَّلة في Node: ${rows.filter((r) => r.done).length}\n`

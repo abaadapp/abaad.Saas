@@ -8,6 +8,84 @@ import { R, F } from '../../runtime/index.js'
 
 export class PlanFeatures {
   static fqcn = 'App\\Support\\PlanFeatures'
+  static get CAPABILITIES(): any {
+    return R.once(this, 'CAPABILITIES', () =>
+      R.m(
+        [
+          'reports_advanced',
+          R.m(
+            ['label', 'التقارير المتقدّمة'],
+            ['hint', 'تحليلات الهالك وتصدير التقارير — والملخّصات على الشاشة تبقى للجميع']
+          ),
+        ],
+        [
+          'custom_permissions',
+          R.m(
+            ['label', 'الصلاحيات المخصّصة'],
+            ['hint', 'تخصيص أقسام كل موظف يدويًّا — وأدوارُ النظام تبقى للجميع']
+          ),
+        ],
+        ['loyalty', R.m(['label', 'برنامج الولاء'], ['hint', 'النقاط واستبدالها عند الصندوق'])],
+        ['whatsapp', R.m(['label', 'إشعارات واتساب'], ['hint', 'إرسال حالة الطلب إلى العميل'])],
+        [
+          'website',
+          R.m(
+            ['label', 'الموقع الإلكتروني'],
+            ['hint', 'بناء الموقع ونشره ونطاقه — والموقع العام وطلباته لا تُخدم بدونها']
+          ),
+        ],
+        [
+          'marketing_tools',
+          R.m(
+            ['label', 'أدوات التسويق'],
+            ['hint', 'تقييمات العملاء والكوبونات والعروض — والولاء وواتساب لهما قدرتاهما']
+          ),
+        ],
+        [
+          'integrations',
+          R.m(
+            ['label', 'التطبيقات التكاملية'],
+            ['hint', 'ربط المتجر بالخدمات الخارجية وضبطها من «التطبيقات التكاملية»']
+          ),
+        ],
+        [
+          'enterprise_transfers',
+          R.m(
+            ['label', 'نقل المخزون بين الفروع'],
+            ['hint', 'سندات النقل والموافقة والإرسال والاستلام ومعالجة الفروقات وسجلّها']
+          ),
+        ],
+        [
+          'enterprise_replenishment',
+          R.m(
+            ['label', 'طلبات تزويد الفروع'],
+            [
+              'hint',
+              'تطلب الفروع البضاعة وتعتمدها الإدارة سندَ نقل — تحتاج «نقل المخزون بين الفروع»',
+            ]
+          ),
+        ],
+        [
+          'enterprise_branch_analytics',
+          R.m(
+            ['label', 'أداء الفروع'],
+            ['hint', 'لوحة مركزية تقارن مبيعات الفروع وأرباحها ومخزونها']
+          ),
+        ],
+        [
+          'enterprise_weekly_report',
+          R.m(['label', 'التقرير الأسبوعي للفروع'], ['hint', 'ملخّص أسبوعيّ لكلّ الفروع داخل اللوحة']),
+        ],
+        [
+          'enterprise_alerts',
+          R.m(
+            ['label', 'التنبيهات المركزية للفروع'],
+            ['hint', 'تنبيهات طلبات التزويد والتحويلات المتأخرة وفروق الاستلام ونقص مخزون الفروع']
+          ),
+        ]
+      )
+    )
+  }
   static get ENTERPRISE(): any {
     return R.once(this, 'ENTERPRISE', () =>
       R.l(
@@ -49,6 +127,37 @@ export class PlanFeatures {
     return (
       R.t(PlanFeatures.allowedBy(await R.prop($business, 'plan'), $key)) ||
       (R.t($sold) && $business != null && R.t(await Entitlements.active($business, $key)))
+    )
+  }
+
+  static async enforce($business: any, $key: any): Promise<any> {
+    $key = R.s($key)
+    if (R.t(await PlanFeatures.allows($business, $key))) {
+      return null
+    }
+    F.abort(403, await PlanFeatures.refusal($business, $key))
+  }
+
+  static async refusal($business: any, $key: any): Promise<any> {
+    let $feature: any
+    $key = R.s($key)
+    $feature = F.__(
+      R.at(R.at(PlanFeatures.CAPABILITIES, $key), 'label') ??
+        R.at(Catalog.CAPABILITIES, $key) ??
+        $key
+    )
+    if (R.t(PricingPolicy.isAddons($business)) && F.in_array($key, Catalog.FEATURE_KEYS, true)) {
+      return F.__(
+        '«:feature» ليست ضمن اشتراكك. تواصل مع أبعاد لإضافتها.',
+        R.m(['feature', $feature])
+      )
+    }
+    return F.__(
+      '«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.',
+      R.m(
+        ['feature', $feature],
+        ['plan', R.prop(await R.prop($business, 'plan'), 'name') ?? F.__('الحالية')]
+      )
     )
   }
 }

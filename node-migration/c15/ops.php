@@ -33,6 +33,7 @@ $act = function (array $v) use ($rec, $snap) {
 
 return [
     'act' => $act,
+    'portal' => fn ($v) => App\Support\RibbonPortal\Paper::html(('App\\Models\\'.$v['model'])::with('items')->findOrFail($v['id'])),
     'sale' => fn ($v) => PdfController::saleHtml($v['bid'], Order::with('items')->findOrFail($v['id'])),
     'thermal' => fn ($v) => PdfController::saleHtml($v['bid'], Order::with('items.addons')->findOrFail($v['id']), true),
     'invoice' => fn ($v) => PdfController::customerInvoiceHtml($v['bid'], CustomerInvoice::with('items')->findOrFail($v['id'])),

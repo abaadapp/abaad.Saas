@@ -78,6 +78,11 @@ $order(['hide_sender' => false, 'occasion_type' => 'other', 'occasion_text' => '
 $order(['fulfillment_type' => 'pickup', 'scheduled_for' => now()->addDay(), 'discount' => 3.5, 'delivery_fee' => 2, 'coupon_discount' => 1.5, 'redeemed_points' => 40, 'status' => OrderStatus::CONFIRMED], $rich);
 $order(['status' => 'ملغي', 'tax' => 0], array_map(fn ($i) => [['name' => "صنف إضافي رقم $i باقة صغيرة بشريط حريري", 'price' => 1.111, 'quantity' => 1 + $i % 3, 'total' => round(1.111 * (1 + $i % 3), 3)], [], []], range(1, 64)));
 $order(['payment_status' => 'غير مدفوع', 'balance_due' => 20, 'fulfillment_type' => 'delivery', 'scheduled_for' => null, 'delivery_address' => 'عنوان'], array_slice($rich, 3, 1));
+$order(['channel' => App\Support\SalesChannel::WEBSITE] + $gift, $rich);
+$order(['channel' => App\Support\SalesChannel::WEBSITE, 'hide_sender' => false, 'fulfillment_type' => 'pickup'] + $gift, array_map(fn ($i) => [['name' => "صنف $i", 'price' => 1, 'quantity' => $i, 'total' => $i], [], []], range(1, 30)));
+DB::table('businesses')->where('id', 1)->update(['thermal_delivery_note_enabled' => true]);
+$dev = App\Models\PosDevice::create(['business_id' => 1, 'branch_id' => $b->id, 'name' => 'صندوق C15', 'token_hash' => hash('sha256', 'c15-till'), 'status' => 'نشط']);
+foreach (CustomerInvoicePreparation::orderBy('id')->get() as $k => $pp) { $j = App\Support\PrintJobs::queueInvoiceInternal($pp); if ($k < 2) { $j->forceFill(['status' => App\Models\PrintJob::CLAIMED, 'claimed_by_device_id' => $dev->id, 'claimed_at' => now()])->save(); } }
 $log('طلبات');
 
 // ── المنصّة: الاتفاقياتُ الخمس من قوالبها (صادرةٌ وموقّعة)، ثمّ رحلةُ التسجيل كاملةً
@@ -96,6 +101,9 @@ foreach (DocumentForms::SEEDED as $k => $slug) {
     $d = PlatformDocuments::issue($super, ['template_id' => $t->id, 'template_hash' => $t->contentHash(), 'business_id' => $k % 2 ? 2 : 1, 'amount' => $t->default_amount, 'cycle' => 'yearly', 'plan_id' => App\Models\Plan::orderBy('id')->value('id'), 'client' => ['name' => $EVIL[3], 'phone' => '+96891234567', 'email' => 'x@c15.test', 'address' => $EVIL[0]]] + ($slug === 'whatsapp-integration' ? ['team' => ['itype' => 'WhatsApp Cloud API <x>', 'eta' => '2026-11-01', 'repName' => 'مدير & المنصة']] : []));
     $log("مستند $slug {$d->number}");
 }
+$sig = fn () => $kit->go('signaturePng');
+$wa = ['org' => 'مؤسسة <زهور> الريان', 'person' => 'سالم الهنائي', 'phone' => '+96891234567', 'email' => 'salem@rayan.om', 'store' => 'زهور الريان', 'wa' => '+96891234567', 'biz' => 'زهور الريان', 'name' => 'سالم & أولاده', 'cr' => '123', 'address' => $EVIL[0]];
+foreach (PlatformDocument::orderBy('id')->get() as $k => $dd) { try { if ($k !== 1) { PlatformDocuments::sign($dd, $wa, $sig(), '127.0.0.1', 'C15 <agent>', 'copy-key', $wa); $log('وُقِّع '.$dd->number); } } catch (Throwable $e) { $log('لم يُوقَّع '.$dd->number.': '.mb_substr($e->getMessage(), 0, 160)); } }
 $kit->go('seedPlans'); IntegrationAddons::seed(); $kit->go('launch'); $kit->go('seedTerms'); $kit->go('approveTerms'); Auth::setUser($plat = User::where('email', 'platform@addons.om')->firstOrFail());
 $addon = fn (string $code) => $kit->go('addon', $code);
 $services = ['agreement' => ['custom' => true, 'reason' => 'اتفاقٌ <خاصّ>'], 'addons' => [['addon_id' => $addon('website')->id], ['addon_id' => $addon(Catalog::WA_BUSINESS_APP)->id, 'unit_price' => 4], ['addon_id' => $addon(Catalog::INSTAGRAM)->id, 'unit_price' => 3]]];

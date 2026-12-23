@@ -127,6 +127,8 @@ export const Str = {
     return o.slice(0, int(n))
   },
   uuid: () => crypto.randomUUID(),
+  /** اللاتينيُّ كما هو؛ وتحويلُ غيره (voku/portable-ascii) لم يُنقل — لا يبلغه إلّا اسمُ ملفّ تقريرٍ كُتبت فترتُه في الرابط بغير اللاتينيّة */
+  ascii: (x: any) => { if (/[^\x00-\x7f]/.test(s(x))) throw new Error('C15: Str::ascii لغير اللاتينيّ'); return s(x) },
   snake: (x: any) => snake(s(x)),
   studly: (x: any) => studly(s(x)),
   camel: (x: any) => F.lcfirst(studly(s(x))),

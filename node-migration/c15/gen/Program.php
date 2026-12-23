@@ -95,7 +95,8 @@ final class Program
         if (! self::ours($fqcn) && ! isset($this->cfg['externals'][$fqcn]) && ! $this->native($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
         if (self::ours($fqcn) && ! class_exists($fqcn) && ! enum_exists($fqcn)) { $this->missing["class $fqcn"][] = $where; return 'MISSING'; }
         $n = $this->cfg['externals'][$fqcn] ?? class_basename($fqcn);
-        if (! isset($this->cfg['externals'][$fqcn]) && in_array($n, $this->local, true)) { $n = str_replace('\\', '_', preg_replace('/^App\\\\(Support\\\\)?/', '', $fqcn)); }
+$shadow = fn (string $ns) => $fqcn !== "$ns\\$n" && class_exists("$ns\\$n");
+        if (! isset($this->cfg['externals'][$fqcn]) && ($shadow('App\\Support') || $shadow('App\\Models') || in_array($n, $this->local, true))) { $n = str_replace('\\', '_', preg_replace('/^App\\\\(Support\\\\|Http\\\\Controllers\\\\)?/', '', $fqcn)); }
         if ($this->isApp($fqcn)) { $this->classes[$fqcn] = true; for ($p = get_parent_class($fqcn); $p && $this->isApp($p); $p = get_parent_class($p)) { $this->localName($p, $where); } }
         return $this->local[$fqcn] = $n;
     }

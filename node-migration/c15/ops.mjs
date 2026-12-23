@@ -27,6 +27,7 @@ const { setEngine } = await import('../server/app/pdf/native/pdf.ts')
 setEngine(async (j) => { (ctx().request.drawn ??= []).push(j); return Buffer.from('%PDF-') })
 export const ops = {
   act,
+  portal: async (v) => (await load('RibbonPortal_Paper')).html(await M[v.model].query().with('items').findOrFail(v.id)),
   sale: async (v) => PdfController.saleHtml(v.bid, await M.Order.query().with('items').findOrFail(v.id)),
   thermal: async (v) => PdfController.saleHtml(v.bid, await M.Order.query().with('items.addons').findOrFail(v.id), true),
   invoice: async (v) => PdfController.customerInvoiceHtml(v.bid, await M.CustomerInvoice.query().with('items').findOrFail(v.id)),

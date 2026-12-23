@@ -133,6 +133,9 @@ export class Permissions {
       )
     )
   }
+  static get TRANSFER_VIEW_ALL(): any {
+    return R.once(this, 'TRANSFER_VIEW_ALL', () => 'transfer.viewAll')
+  }
   static get WEBSITE_CONFIGURE(): any {
     return R.once(this, 'WEBSITE_CONFIGURE', () => 'website.configure')
   }
@@ -247,9 +250,6 @@ export class Permissions {
   }
   static get TRANSFER_VIEW(): any {
     return R.once(this, 'TRANSFER_VIEW', () => 'transfer.view')
-  }
-  static get TRANSFER_VIEW_ALL(): any {
-    return R.once(this, 'TRANSFER_VIEW_ALL', () => 'transfer.viewAll')
   }
   static get TRANSFER_CREATE(): any {
     return R.once(this, 'TRANSFER_CREATE', () => 'transfer.create')

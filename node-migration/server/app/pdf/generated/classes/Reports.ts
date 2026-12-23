@@ -37,6 +37,246 @@ export class Reports {
       )
     )
   }
+  static get ALL(): any {
+    return R.once(this, 'ALL', () =>
+      R.l(
+        R.m(
+          ['key', 'sales'],
+          ['category', 'financial'],
+          ['section', 'reports'],
+          ['title', 'ملخّص المبيعات'],
+          ['desc', 'المبيعات والأرباح والمصروفات والضريبة، ومنحنى السنة والأكثر مبيعًا.'],
+          ['icon', 'trending-up'],
+          ['route', 'admin.reports.sales']
+        ),
+        R.m(
+          ['key', 'profit'],
+          ['category', 'financial'],
+          ['section', 'reports'],
+          ['title', 'صافي الربح'],
+          [
+            'desc',
+            'الإيرادات والتكلفة والمصروفات وصافي الربح وهامش الربح للنشاط أو الفرع خلال الفترة المختارة.',
+          ],
+          ['icon', 'scale'],
+          ['route', 'admin.reports.profit']
+        ),
+        R.m(
+          ['key', 'finance'],
+          ['category', 'financial'],
+          ['section', 'finance'],
+          ['title', 'الحركة المالية'],
+          ['desc', 'المقبوضات والمدفوعات وصافي الحركة المالية خلال الفترة المختارة.'],
+          ['icon', 'wallet'],
+          ['route', 'admin.reports.finance']
+        ),
+        R.m(
+          ['key', 'vat'],
+          ['category', 'financial'],
+          ['section', 'reports'],
+          ['title', 'ضريبة القيمة المضافة'],
+          ['desc', 'ما حصّلتَه من ضريبة وما دفعتَه، والفرقُ المستحقّ — شهرًا بشهر.'],
+          ['icon', 'percent'],
+          ['route', 'admin.reports.vat']
+        ),
+        R.m(
+          ['key', 'expenses'],
+          ['category', 'financial'],
+          ['section', 'expenses'],
+          ['title', 'المصروفات'],
+          ['desc', 'المصروفات حسب النوع والتاريخ ومن سجّلها.'],
+          ['icon', 'arrow-down-circle'],
+          ['route', 'admin.reports.expenses']
+        ),
+        R.m(
+          ['key', 'costs'],
+          ['category', 'financial'],
+          ['section', 'finance'],
+          ['title', 'التكاليف والخسائر'],
+          [
+            'desc',
+            'ما أنقص الربح في المدّة كما قيّده دفتر الأستاذ: تكلفة المبيعات والموظفون والتشغيل والإهلاك وخسائر المخزون، مقارنةً بالمدّة السابقة.',
+          ],
+          ['icon', 'trending-down'],
+          ['route', 'admin.reports.costs']
+        ),
+        R.m(
+          ['key', 'payments'],
+          ['category', 'financial'],
+          ['section', 'finance'],
+          ['title', 'وسائل الدفع'],
+          ['desc', 'توزيع التحصيل على النقد والبطاقة وبقية الوسائل.'],
+          ['icon', 'credit-card'],
+          ['route', 'admin.reports.payments']
+        ),
+        R.m(
+          ['key', 'bank'],
+          ['category', 'financial'],
+          ['section', 'finance'],
+          ['title', 'كشف الحساب البنكي'],
+          ['desc', 'مطابقة حركات البنك بحركات النظام، وما لم يُطابَق منها.'],
+          ['icon', 'landmark'],
+          ['route', 'admin.reports.bank']
+        ),
+        R.m(
+          ['key', 'orders'],
+          ['category', 'operational'],
+          ['section', 'orders'],
+          ['title', 'الطلبات'],
+          ['desc', 'كل طلبٍ بحالته وفرعه وقيمته ووسيلة دفعه.'],
+          ['icon', 'shopping-cart'],
+          ['route', 'admin.reports.orders']
+        ),
+        R.m(
+          ['key', 'products'],
+          ['category', 'operational'],
+          ['section', 'products'],
+          ['title', 'المنتجات'],
+          ['desc', 'المنتجات وأسعارها وأقسامها وكمياتها المتاحة.'],
+          ['icon', 'package'],
+          ['route', 'admin.reports.products']
+        ),
+        R.m(
+          ['key', 'inventory'],
+          ['category', 'operational'],
+          ['section', 'inventory'],
+          ['title', 'المخزون والكميات'],
+          ['desc', 'رصيد كل صنف وحدّه الأدنى وما بلغ حدّ إعادة الطلب.'],
+          ['icon', 'boxes'],
+          ['route', 'admin.reports.inventory']
+        ),
+        R.m(
+          ['key', 'stocktake'],
+          ['category', 'operational'],
+          ['section', 'inventory'],
+          ['title', 'عمليات جرد المخزون'],
+          ['desc', 'ما عُدّ وأين فارق الدفترُ الواقع: النقص والزيادة وقيمتهما لكل فرع.'],
+          ['icon', 'clipboard-list'],
+          ['route', 'admin.reports.stocktake']
+        ),
+        R.m(
+          ['key', 'transfers'],
+          ['category', 'operational'],
+          ['section', 'inventory'],
+          ['title', 'سجل نقل المخزون'],
+          [
+            'desc',
+            'سندات النقل بين الفروع خلال الفترة: الكميات المرسلة والمستلمة والفروقات ومن نفّذ كل مرحلة.',
+          ],
+          ['icon', 'arrow-left-right'],
+          ['route', 'admin.reports.transfers']
+        ),
+        R.m(
+          ['key', 'branches'],
+          ['category', 'analytical'],
+          ['section', 'reports'],
+          ['title', 'أداء الفروع'],
+          [
+            'desc',
+            'مبيعات كل فرع وأرباحه ومخزونه وطلباته المفتوحة جنبًا إلى جنب، مع ملخّص النشاط كلّه.',
+          ],
+          ['icon', 'building'],
+          ['route', 'admin.reports.branches']
+        ),
+        R.m(
+          ['key', 'branchesWeekly'],
+          ['category', 'analytical'],
+          ['section', 'reports'],
+          ['title', 'التقرير الأسبوعي للفروع'],
+          [
+            'desc',
+            'ملخّص أسبوعٍ لجميع الفروع: المبيعات والأرباح والأكثر مبيعًا والمخزون المنخفض والتحويلات والفروقات.',
+          ],
+          ['icon', 'calendar-range'],
+          ['route', 'admin.reports.branchesWeekly']
+        ),
+        R.m(
+          ['key', 'purchases'],
+          ['category', 'operational'],
+          ['section', 'purchases'],
+          ['title', 'أوامر الشراء'],
+          ['desc', 'أوامر الشراء وقيمتها وحالة استلامها لكل مورّد.'],
+          ['icon', 'truck'],
+          ['route', 'admin.reports.purchases']
+        ),
+        R.m(
+          ['key', 'suppliers'],
+          ['category', 'operational'],
+          ['section', 'suppliers'],
+          ['title', 'المورّدون'],
+          ['desc', 'بيانات المورّدين وعدد أوامر الشراء لكل واحد.'],
+          ['icon', 'store'],
+          ['route', 'admin.reports.suppliers']
+        ),
+        R.m(
+          ['key', 'staff'],
+          ['category', 'operational'],
+          ['section', 'employees'],
+          ['title', 'أداء الموظفين'],
+          ['desc', 'مبيعات كل موظف في الفترة المختارة وفرعه وحالته.'],
+          ['icon', 'users'],
+          ['route', 'admin.reports.staff']
+        ),
+        R.m(
+          ['key', 'activity'],
+          ['category', 'operational'],
+          ['section', 'settings'],
+          ['title', 'سجل النشاط'],
+          ['desc', 'من فعل ماذا ومتى على النظام.'],
+          ['icon', 'history'],
+          ['route', 'admin.reports.activity']
+        ),
+        R.m(
+          ['key', 'customers'],
+          ['category', 'analytical'],
+          ['section', 'customers'],
+          ['title', 'العملاء الأكثر إنفاقًا'],
+          ['desc', 'من يشتري أكثر، وكم مرّةً اشترى وكم أنفق.'],
+          ['icon', 'star'],
+          ['route', 'admin.reports.customers']
+        ),
+        R.m(
+          ['key', 'waste'],
+          ['category', 'analytical'],
+          ['section', 'reports'],
+          ['title', 'تحليلات الهالك'],
+          ['desc', 'ما تلف وما فُقد: قيمته واتجاهه، وأيّ صنفٍ وفرعٍ يبتلعه.'],
+          ['icon', 'trash-2'],
+          ['route', 'admin.reports.waste']
+        ),
+        R.m(
+          ['key', 'seasons'],
+          ['category', 'analytical'],
+          ['section', 'reports'],
+          ['title', 'أداء المواسم'],
+          ['desc', 'مبيعات كل موسم وتكلفتها ومجمل ربحها — ممّا نُسب إليه في الصندوق.'],
+          ['icon', 'calendar-days'],
+          ['route', 'admin.reports.seasons']
+        ),
+        R.m(
+          ['key', 'addons'],
+          ['category', 'analytical'],
+          ['section', 'reports'],
+          ['title', 'الإضافات'],
+          [
+            'desc',
+            'ما بيع من الإضافات: كم مرّةً وفي كم طلب، وقيمتُها وتكلفتُها وربحُها — جزءٌ من المبيعات لا فوقها.',
+          ],
+          ['icon', 'gift'],
+          ['route', 'admin.reports.addons']
+        ),
+        R.m(
+          ['key', 'marketing'],
+          ['category', 'analytical'],
+          ['section', 'marketing'],
+          ['title', 'الكوبونات والتسويق'],
+          ['desc', 'استخدام الكوبونات وقيمة الخصومات والإيراد المرتبط بها.'],
+          ['icon', 'ticket-percent'],
+          ['route', 'admin.reports.marketing']
+        )
+      )
+    )
+  }
 
   static async period($key: any, $query: any): Promise<any> {
     let $default: any, $period: any
@@ -204,6 +444,18 @@ export class Reports {
       ['branchName', await Demo.scopeName(true)],
       ['branchId', $branch]
     )
+  }
+
+  static sectionForRoute($route: any): any {
+    let $report: any
+    $route = R.s($route)
+    L1: for (const [, v1] of R.each(Reports.ALL)) {
+      $report = v1
+      if (R.same(R.at($report, 'route'), $route)) {
+        return R.at($report, 'section')
+      }
+    }
+    return null
   }
 
   static summaryRows($summary: any): any {

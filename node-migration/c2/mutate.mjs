@@ -12,8 +12,8 @@ const OPS = [
   ['bound', /\$\{(?:p|periodOf\(c, f(?:, 'all')?\))\.bound\([^()]*\)\}/g, ''],
   ['bound-date', /\.bound\(('[^']+'), true\)/g, '.bound($1)'],
   ['sold', /\$\{SOLD\}/g, ' and true'],
-  ['when', /when\(((?:[^(),]|\([^()]*\))+), \(\) =>/g, 'when(!($1), () =>'],
-  ['softdel', / and (?:\w+\.)?deleted_at is null/g, ''],
+  ['when', /when\(\s*((?:[^(),]|\([^()]*\))+?),\s*\(\) =>/g, 'when(!($1), () =>'],
+  ['softdel', /\sand (?:\w+\.)?deleted_at is null/g, ''],
   ['null', / is null\b/g, ' is not null'],
   ['notnull', / is not null\b/g, ' is null'],
   ['noteq', / != \$\{/g, ' = ${'],
@@ -22,19 +22,18 @@ const OPS = [
   ['cmp-le', / <= (?=\$\{)/g, ' < '],
   ['order', / desc\b/g, ' asc'],
   ['order-asc', /(order by [\w., ]*?) asc\b/g, '$1 desc'],
-  ['sort', /\bsortDesc\(/g, '((x, _k) => x)('],
+  ['sort', /\bsortDesc\(/g, '((x: any, _k: any) => x)('],
   ['posted', /posted = true/g, 'posted is not null'],
-  ['limit', / limit (?=\$\{raw\(capSql)/g, ' offset 0 --'],
-  ['take', /\btake\(c, /g, '((_c, x) => x)(c, '],
+  ['take', /\btake\(c, /g, '((_c: any, x: any) => x)(c, '],
   ['minus', /credit - journal_lines\.debit/g, 'credit + journal_lines.debit'],
   ['minus2', /debit - journal_lines\.credit/g, 'debit + journal_lines.credit'],
   ['r3', /\br3\(/g, '('],
-  ['pct', /\* 100/g, '* 101'],
-  ['tern-null', /: null\b/g, ': 0'],
+  ['pct', /\* 100\b/g, '* 101'],
+  ['tern-null', /: null\b(?!;)/g, ': 0'],
   ['day', /[+-] DAY\b/g, '+ 0'],
   ['nonneg', /Math\.max\(/g, 'Math.min('],
   ['gt0', / > 0\b/g, ' >= 0'],
-  ['truthy', /truthy\(/g, '!truthy('],
+  ['truthy', /\btruthy\(/g, '!truthy('],
   ['exists', /\bnot exists\b/g, 'exists'],
 ]
 const HAND = [
@@ -43,7 +42,7 @@ const HAND = [
   ['vat-label', 'report_data.ts', 'D(c.now)', '1', 'vat'], ['week-start', 'php.ts', 'dow(t) * DAY', '((dow(t) + 6) % 7) * DAY', 'services'], ['refuse-order', 'period.ts', 'if (s > last) refuse(e, \'شهر البداية بعد شهر النهاية.\')', '', 'services'], ['refuse-dates', 'period.ts', 'if (s !== null && last !== null && s > last)', 'if (false)', 'services'],
   ['max-months', 'period.ts', 'monthsBetween(s, last) >= MAX_MONTHS', 'false', 'services'], ['dates-legacy', 'reports.ts', "fallback, ['dates']", 'fallback, []', 'services'], ['dates-all', 'reports.ts', 'p.preset && p.start === null ? fallback : p', 'p', 'costs waste services'], ['suppliers-all', 'report_data.ts', "periodOf(c, f, 'all')", 'periodOf(c, f)', null],
   ['top50', 'report_data.ts', 'const limit = 50', 'const limit = 49', 'customers'], ['channel-unknown', 'ledger.ts', "raw(' and channel is null')", "raw(' and true')", 'addons sales'], ['costed', 'ledger.ts', 'cost > 0 OR boutique_id IS NOT NULL', 'cost > 0', 'profit branches sales'], ['hour-join', 'ledger.ts', 'and journal_entries.sourceable_type = ${CLASS.Order}`', '`', 'profit sales'],
-  ['line-rounding', 'sales.ts', "return kill !== '0' && !!m", 'return !m', 'sales'], ['future-null', 'sales.ts', 'future ? null : r3', 'false ? null : r3', 'sales'], ['uncapped', 'context.ts', "c.cap ?? '9223372036854775807'", "'500'", 'orders finance'],
+  ['line-rounding', 'sales.ts', "kill !== '0' &&", "kill === '0' &&", 'sales'], ['future-null', 'sales.ts', 'future ? null : r3', 'false ? null : r3', 'sales'], ['uncapped', 'context.ts', "c.cap ?? '9223372036854775807'", "'500'", 'orders finance'],
 ]
 const SPEC = { 'addons.ts': 'addons orders sales', 'branches.ts': 'branches branchesWeekly transfers', 'costs.ts': 'costs services', 'waste.ts': 'waste services', 'seasons.ts': 'seasons small', 'ledger.ts': 'profit branches sales', 'sales.ts': 'sales', 'period.ts': 'services activity', 'money.ts': 'small', 'lexicon.ts': 'small', 'common.ts': 'transfers finance expenses orders products waste' }
 const FN = { vat: 'vat', payments: 'payments', customerSpend: 'customers', staff: 'staff', customers: 'customers', waste: 'waste', finance: 'finance', expenses: 'expenses', profit: 'profit', bank: 'bank', orders: 'orders', addons: 'addons', productRows: 'products inventory', products: 'products', inventory: 'inventory', purchases: 'purchases', suppliers: 'suppliers', activity: 'activity', activityText: 'activity', stocktake: 'stocktake', seasons: 'seasons', marketing: 'marketing', vatEnabled: 'vat', vatSettings: 'vat' }
@@ -52,19 +51,22 @@ const EQUIVALENT = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants
 const specOf = (file, src, at) => {
   if (file !== 'report_data.ts') return SPEC[file]
   const heads = [...src.matchAll(/^(?:export )?(?:async )?(?:const|function) (\w+)/gm)].filter((m) => m.index <= at); const name = heads.at(-1)?.[1]
-  return FN[name] ?? ({ n: 'orders finance', s: 'orders finance', eq: 'orders finance', NOT_CANCELLED: 'finance payments', invoiceLines: 'vat', vatMonthName: 'vat', catOf: 'products', channelLabel: 'addons', SEASON_LABEL: 'seasons' }[name] ?? 'orders finance')
+  return FN[name] ?? ({ countOf: 'orders finance', sumOf: 'orders finance', eq: 'orders finance', NOT_CANCELLED: 'finance payments', invoiceLines: 'vat', vatMonthName: 'vat', catOf: 'products', channelLabel: 'addons', SEASON_LABEL: 'seasons' }[name] ?? 'orders finance')
 }
-const list = []
+const list = [], stale = []
 for (const file of Object.keys({ ...SPEC, 'report_data.ts': 1 })) {
   if (only && file !== only) continue
   const src = readFileSync(resolve(APP, file), 'utf8')
   for (const [op, re, to] of OPS) for (const m of src.matchAll(re)) {
-    const line = src.slice(0, m.index).split('\n').length; if (/^\s*(import|\/\/|\*|\/\*)/.test(src.split('\n')[line - 1])) continue
+    const line = src.slice(0, m.index).split('\n').length; if (/^\s*(import|\/\/|\*|\/\*|export type|type )/.test(src.split('\n')[line - 1])) continue
     const rep = to.replace(/\$1/g, m[1] ?? ''); const col = m.index - src.lastIndexOf('\n', m.index)
-    list.push({ id: `${file}:${line}:${col}:${op}`, file, out: src.slice(0, m.index) + rep + src.slice(m.index + m[0].length), was: m[0].slice(0, 60), spec: specOf(file, src, m.index) })
+    list.push({ id: `${file}:${line}:${col}:${op}`, file, out: src.slice(0, m.index) + rep + src.slice(m.index + m[0].length), was: m[0].slice(0, 60), ctx: src.slice(Math.max(0, m.index - 60), m.index + 90).replace(/\s+/g, ' '), spec: specOf(file, src, m.index) })
   }
 }
-for (const [id, file, from, to, spec] of HAND) { if (only && file !== only) continue; const src = readFileSync(resolve(APP, file), 'utf8'); if (!src.includes(from)) { console.log('STALE hand mutant', id); process.exit(2) } if (spec) list.push({ id: `hand:${id}`, file, out: src.replace(from, to), was: from.slice(0, 60), spec }) }
+for (const [id, file, from, to, spec] of HAND) { if (only && file !== only) continue; const src = readFileSync(resolve(APP, file), 'utf8'); if (!src.includes(from)) { stale.push(id); continue } if (spec) list.push({ id: `hand:${id}`, file, out: src.replace(from, to), was: from.slice(0, 60), spec }) }
+const again = A.includes('--again') ? new Set(JSON.parse(readFileSync(resolve(RES, 'mutants.json'), 'utf8')).res.filter((r) => !r.killed && !r.equivalent).map((r) => r.ctx ?? r.id)) : null // --again: ما نجا في آخر تشغيلٍ وحده
+if (again) list.splice(0, list.length, ...list.filter((m) => again.has(m.ctx ?? m.id)))
+if (stale.length) { console.log('STALE hand mutants', stale.join(' ')); process.exit(2) }
 if (A.includes('--list')) { console.log(list.length); process.exit(0) }
 const trees = Array.from({ length: JOBS }, (_, k) => {
   const d = resolve(POC, `results/c2-mut/${k}`); rmSync(d, { recursive: true, force: true }); mkdirSync(resolve(d, 'server'), { recursive: true })
@@ -73,11 +75,11 @@ const trees = Array.from({ length: JOBS }, (_, k) => {
 })
 const res = []; let next = 0; const t0 = Date.now()
 const run = (d, m) => new Promise((ok) => { let o = ''; const p = spawn('node', [resolve(d, 'c2/fn.mjs'), ...m.spec.split(' '), '--reuse', '--bail', '--jobs', '1'], { env: { ...process.env, C2_DIR: RES } }); p.stdout.on('data', (x) => (o += x)); p.stderr.on('data', (x) => (o += x)); const k = setTimeout(() => p.kill('SIGKILL'), 120000); p.on('close', (c) => { clearTimeout(k); ok([c, o]) }) })
-await Promise.all(trees.map(async (d) => { while (next < list.length) { const m = list[next++]; const f = resolve(d, 'server/app/reports', m.file); writeFileSync(f, m.out); const [c, o] = await run(d, m); cpSync(resolve(APP, m.file), f); const eq = EQUIVALENT.find((e) => m.id.startsWith(e.id) || (e.match && m.id.includes(e.op) && m.was.includes(e.match) && m.file === e.file)); res.push({ id: m.id, was: m.was, spec: m.spec, killed: c !== 0, how: c !== 0 ? (/KILLED/.test(o) ? 'diff' : 'crash') : null, equivalent: c === 0 ? (eq?.reason ?? null) : null }) } }))
+await Promise.all(trees.map(async (d) => { while (next < list.length) { const m = list[next++]; const f = resolve(d, 'server/app/reports', m.file); writeFileSync(f, m.out); const [c, o] = await run(d, m); cpSync(resolve(APP, m.file), f); const eq = EQUIVALENT.find((e) => (e.id && m.id === e.id) || (e.op && m.id.endsWith(':' + e.op) && (!e.file || e.file.split(' ').includes(m.file)) && new RegExp(e.ctx).test(m.ctx ?? ''))); res.push({ id: m.id, was: m.was, ctx: m.ctx, spec: m.spec, killed: c !== 0, how: c !== 0 ? (/KILLED/.test(o) ? 'diff' : 'crash') : null, equivalent: c === 0 ? (eq?.reason ?? null) : null }); if (c === 0 && !eq) console.log('… نجت', m.id, '|', m.ctx ?? m.was); if (res.length % 50 === 0) console.log(`… ${res.length}/${list.length}`, Math.round((Date.now() - t0) / 1000) + 's') } }))
 for (const d of trees) rmSync(d, { recursive: true, force: true })
 const by = {}; for (const r of res) { const op = r.id.startsWith('hand:') ? 'hand' : r.id.split(':').pop(); const b = (by[op] ??= { total: 0, killed: 0, crash: 0, equivalent: 0, survived: 0 }); b.total++; if (r.killed) { b.killed++; if (r.how === 'crash') b.crash++ } else if (r.equivalent) b.equivalent++; else b.survived++ }
-res.sort((a, b) => (a.id < b.id ? -1 : 1)); if (!only) writeFileSync(resolve(RES, 'mutants.json'), JSON.stringify({ by, res }, null, 1))
+res.sort((a, b) => (a.id < b.id ? -1 : 1)); if (!only && !again) writeFileSync(resolve(RES, 'mutants.json'), JSON.stringify({ by, res }, null, 1))
 console.table(by); const left = res.filter((r) => !r.killed && !r.equivalent)
-for (const r of left) console.log('SURVIVED', r.id, '|', r.was, '|', r.spec)
+for (const r of left) console.log('SURVIVED', r.id, '|', r.ctx ?? r.was, '|', r.spec)
 console.log(`\nC2-MUTANTS total=${res.length} killed=${res.filter((r) => r.killed).length} (بانهيار الاستعلام ${res.filter((r) => r.how === 'crash').length}) equivalent=${res.filter((r) => r.equivalent).length} survived=${left.length} seconds=${Math.round((Date.now() - t0) / 1000)}`)
 process.exit(left.length ? 1 : 0)

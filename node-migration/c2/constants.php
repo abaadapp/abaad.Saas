@@ -36,11 +36,12 @@ $out = [
         'TRANSFER_VIEW_ALL' => Permissions::TRANSFER_VIEW_ALL, 'BOUTIQUE_DUES' => Permissions::BOUTIQUE_DUES, 'LINE_ROUNDING' => BoutiqueSwitches::LINE_ROUNDING,
     ],
     'CLASS' => ['Order' => Order::class, 'Expense' => Expense::class, 'SupplierInvoice' => SupplierInvoice::class, 'FixedAsset' => FixedAsset::class, 'BoutiqueSettlement' => BoutiqueSettlement::class, 'CustomerInvoice' => CustomerInvoice::class, 'CustomerCreditNote' => CustomerCreditNote::class, 'CustomerDebitNote' => CustomerDebitNote::class],
+    'TRANSACTION_KINDS' => array_map(fn ($m) => $m['label'], App\Support\Books::MOVEMENTS) + App\Support\Books::AUTOMATIC,
     'BORNE' => BoutiqueReturn::BORNE, 'NETTED' => App\Models\BoutiqueReturnNetting::COUNTED, 'ACTIVITY_SUBJECTS' => BoutiqueAccess::ACTIVITY_SUBJECTS, 'OPEN_TOTALS' => BoutiqueAccess::OPEN_TOTALS, 'WASTE_REASONS' => Waste::all(),
     'FULFILLMENT' => ['PICKUP' => FlowerOrder::PICKUP, 'DELIVERY' => FlowerOrder::DELIVERY],
     'LEXICON' => ['NOUNS' => $c(Lexicon::class, 'NOUNS'), 'ADJECTIVES' => $c(Lexicon::class, 'ADJECTIVES'), 'JOINERS' => $c(Lexicon::class, 'JOINERS'), 'DROPPED' => $c(Lexicon::class, 'DROPPED')],
 ];
-$ts = "/** مولَّد من شيفرة Laravel المرجعيّة: php c2/constants.php — لا يُحرَّر. */\n/* eslint-disable */\nexport const C = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)." as const\n";
+$ts = "/** مولَّد من شيفرة Laravel المرجعيّة: php c2/constants.php — لا يُحرَّر. */\n/* eslint-disable */\n// prettier-ignore\nexport const C = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)." as const\n";
 $file = dirname(__DIR__).'/server/app/reports/constants.ts';
 if (in_array('--check', $argv, true)) { $ok = is_file($file) && file_get_contents($file) === $ts; echo $ok ? "PASS  constants.ts يطابق Laravel\n" : "FAIL  constants.ts قديم\n"; exit($ok ? 0 : 1); }
 file_put_contents($file, $ts); echo strlen($ts)." bytes\n";

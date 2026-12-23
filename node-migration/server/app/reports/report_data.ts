@@ -211,7 +211,7 @@ export async function vat(c: Ctx, f: Filters): Promise<Report> {
 }
 
 // ── وسائلُ الدفع
-const NOT_CANCELLED = sql`
+export const NOT_CANCELLED = sql`
   and not exists (select * from orders where transactions.order_id = orders.id
   and status = ${STR.CANCELLED})
   and not exists (select * from customer_payments where transactions.customer_payment_id = customer_payments.id
@@ -448,7 +448,12 @@ export async function finance(c: Ctx, f: Filters): Promise<Report> {
     )}`
   const DEL = raw(' and transactions.deleted_at is null')
   const income = await sumOf(c, 'amount', base, sql`${NOT_CANCELLED} and type = 'دخل'`)
-  const outgo = await sumOf(c, 'amount', base, sql`${NOT_CANCELLED} and type not in ('دخل', 'تحويل')`)
+  const outgo = await sumOf(
+    c,
+    'amount',
+    base,
+    sql`${NOT_CANCELLED} and type not in ('دخل', 'تحويل')`
+  )
   const count = await countOf(c, base, DEL)
   const rows = (
     await q(
@@ -622,7 +627,12 @@ export async function bank(c: Ctx, f: Filters): Promise<Report> {
   }))
   return {
     ...capped(c, rows, count),
-    summary: { lines, matched, unmatched: lines - matched, total: r3(await sumOf(c, 'amount', scope)) },
+    summary: {
+      lines,
+      matched,
+      unmatched: lines - matched,
+      total: r3(await sumOf(c, 'amount', scope)),
+    },
     options: { statuses: (await distinct(c, 'bank_statement_lines', 'match_status')).map(same) },
   }
 }

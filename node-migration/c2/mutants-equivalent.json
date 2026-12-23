@@ -1,1 +1,5 @@
-[]
+[
+ { "op": "r3", "ctx": "r3\\(\\s*fl\\(", "reason": "تقريبٌ إلى 3 خانات لقيمةٍ مخزَّنةٍ بثلاث خانات أو لمجموعها في PostgreSQL (numeric): لا يغيّرها" },
+ { "op": "cmp-ge", "file": "branches.ts", "ctx": "Math\\.abs\\(gap", "reason": "الحدّ 0.001 على فرقٍ مقرَّبٍ إلى البيسة: المساواةُ تعني بيسةً واحدةً بالضبط" },
+ { "op": "tenant", "file": "branches.ts", "ctx": "from branch_stocks|from products", "reason": "الأرصدةُ تُقرأ بمعرّف صنفٍ من أصناف المتجر نفسِه: صفوفُ متجرٍ آخر لا تُطلب (دفاعٌ مزدوج كما في Laravel)" }
+]

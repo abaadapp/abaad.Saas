@@ -2,6 +2,7 @@
 //   node c2/http.mjs [--quick]     يخرج 1 عند أيّ فرق. الخصائص المشتركة غير المنقولة (auto/known-gaps.json) وحدها مستثناة.
 import { L, N, q, db, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, hostUnify, keyOrderDiffers, pageForCompare } from '../auto/lib.mjs'
 import { mulberry32 } from '../auto/fn-lib.mjs'
+import { xlsxDiff } from './unzip.mjs'
 import { periods, REFUSED, filtersOf } from './vectors.mjs'
 const only = process.argv.find((a) => a.startsWith('--groups='))?.slice(9).split(','), run = (g) => !only || only.includes(g)
 const QUICK = process.argv.includes('--quick'), rng = mulberry32(7), pickOf = (a) => a[Math.floor(rng() * a.length)], gp = gaps()
@@ -15,6 +16,7 @@ const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").repla
 /** الرفضُ: صفحةُ خطأ Laravel لا تُنقل حرفيًّا (دَينٌ مشترك) — لكنّ الحالةَ ونصَّ السبب يجب أن يطابقا */
 function refusal(l, n) {
   if (l.status !== n.status) return `status ${l.status} ≠ ${n.status} ${n.text.slice(0, 160)}`
+  if (l.status === 500) return null // خطأُ قاعدةٍ في النظامين (LARAVEL-DIFFERENCES، C2-4): الحالةُ وحدها تُقارَن
   const msg = n.json?.message ?? n.text.trim()
   if (l.json) return JSON.stringify(l.json.message) === JSON.stringify(n.json?.message) ? null : `message ${JSON.stringify(l.json.message)} ≠ ${JSON.stringify(n.json?.message ?? n.text.slice(0, 80))}`
   if (l.status === 404 && msg === 'Not Found') return null
@@ -78,15 +80,27 @@ try {
       if (debt403(l, n)) { shared++; return }
       if (l.status >= 400) { const why = l.status === 409 ? (n.status === 409 && hostUnify(l.text) === hostUnify(n.text) ? null : `409 body ${n.status}`) : refusal(l, n); check('C', `${k} ${path}`, why === null && a.length === b.length, why ?? 'logs'); return }
       if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
+      if (/\/xlsx(\?|$)/.test(path)) {
+        // النصُّ يفسد الثنائيّ: يُعاد الطلبُ بايتاتٍ (وسطرُه في السجلّ يُزال)
+        const get = async (b) => { const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); await q('delete from activity_logs where id > $1', [from]); return x }
+        const d = l.status === n.status ? xlsxDiff(await get(L), await get(N)) : `status ${n.status}`
+        check('XL', `${k} ${path}`, d === null && l.headers['content-disposition'] === n.headers['content-disposition'] && l.headers['content-type'] === n.headers['content-type'], `${d} ${l.headers['content-disposition']} | ${n.headers['content-disposition']} ${n.headers['content-type']}`)
+        check('CL', `${k} ${path}`, JSON.stringify(a) === JSON.stringify(b), `${a} ≠ ${b}`); return
+      }
       const same = l.text === n.text, at = same ? -1 : [...l.text].findIndex((c, i) => c !== [...n.text][i])
       check('C', `${k} ${path}`, n.status === l.status && same && l.headers['content-disposition'] === n.headers['content-disposition'] && l.headers['content-type'].toLowerCase() === (n.headers['content-type'] ?? '').toLowerCase(), `${n.status} «${l.text.slice(Math.max(0, at - 30), at + 40)}» ≠ «${n.text.slice(Math.max(0, at - 30), at + 40)}» ${l.headers['content-disposition']} | ${n.headers['content-disposition']} ${n.headers['content-type']}`)
       check('CL', `${k} ${path}`, JSON.stringify(a) === JSON.stringify(b), `${a} ≠ ${b}`)
     }
-    for (const key of EXPORTS) for (const x of [{}, { ...pickOf(periods(1)), ...pickOf(F[1][key]) }, ...(QUICK ? [] : [{ period: 'custom', from: '2025-01-01', to: '2026-12-31' }, { range: 'week' }])]) await csv('admin_a', 1, `/admin/reports/${key}/export/csv${qs({ ...x, expected_business_id: 1 })}`)
-    for (const [k, bid] of ACTORS.filter(([k]) => !['admin_a', 'guest'].includes(k))) for (const key of ['vat', 'finance', 'transfers', 'branches', 'activity']) await csv(k, bid, `/admin/reports/${key}/export/csv${qs({ expected_business_id: bid ?? 1 })}`)
+    for (const key of EXPORTS) for (const x of [{}, { ...pickOf(periods(1)), ...pickOf(F[1][key]) }, ...(QUICK ? [] : [{ period: 'custom', from: '2025-01-01', to: '2026-12-31' }, { range: 'week' }])]) for (const ext of ['csv', 'xlsx']) await csv('admin_a', 1, `/admin/reports/${key}/export/${ext}${qs({ ...x, expected_business_id: 1 })}`)
+    for (const [k, bid] of ACTORS.filter(([k]) => !['admin_a', 'guest'].includes(k))) for (const key of ['vat', 'finance', 'transfers', 'branches', 'activity']) for (const ext of ['csv', 'xlsx']) await csv(k, bid, `/admin/reports/${key}/export/${ext}${qs({ expected_business_id: bid ?? 1 })}`)
     for (const x of [{}, { expected_business_id: 2 }, { expected_business_id: 'x' }, { expected_business_id: '' }, { expected_business_id: '01' }]) await csv('admin_a', 1, `/admin/reports/vat/export/csv${qs(x)}`)
     for (const key of ['sales', 'nope', '1']) await csv('admin_a', 1, `/admin/reports/${key}/export/csv?expected_business_id=1`)
     for (const [k, bid] of [['admin_a', 1], ['manager_a', 1], ['admin_b', 2], ['sales_a', 1]]) for (const x of [{}, { range: 'today' }, { range: 'all', boutique: 'own' }, { range: 'all', boutique: bq[0] }, { ...pickOf(periods(1)), channel: 'pos' }]) await csv(k, bid, `/admin/export/reports${qs({ ...x, expected_business_id: bid })}`)
+    // قوائمُ المخزون والموردين والمعاملات: CSV (بلا سطرٍ في السجلّ) وExcel (بسطر)
+    const LISTS = { 'export/inventory': ['', 'stock=نفد المخزون', 'q=ورد', 'sort=value', 'sort=name&dir=asc', 'q=ROSE&stock=متوفر'], 'inventory/xlsx': ['', 'stock=منخفض', 'q=zzz'], 'export/suppliers': ['', 'sort=orders_count', 'sort=name&dir=asc', 'q=هدايا', 'q=9333'], 'suppliers/xlsx': ['', 'q=%25'], 'export/transactions': ['', 'range=year', 'kind=sale', 'kind=expense&range=all', 'q=INV&sort=amount', 'from=2025-02-01&to=2025-02-28', 'period=x', 'sort=date&dir=asc&range=month'], 'finance/xlsx': ['range=month', 'kind=nope', 'period=month&month=2026-03'] }
+    for (const [u, qs0] of Object.entries(LISTS)) for (const x of qs0) for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) await csv(k, bid, `/admin/${u}?expected_business_id=${bid}&${x}`)
+    for (const u of Object.keys(LISTS)) for (const k of ['sales_a', 'accountant_a', 'cashier_a', 'inventory_a', 'manual_a']) await csv(k, 1, `/admin/${u}?expected_business_id=1`)
+    for (const u of Object.keys(LISTS)) await csv('admin_a', 1, `/admin/${u}?expected_business_id=2`)
     { const u = `/admin/reports/vat/export/csv?expected_business_id=1&download_token=`; for (const tk of ['abc123XYZ', 'x', 'a b c d e f']) { const ck = async (b) => { const r = await fetch(b + u + encodeURIComponent(tk), { headers: { Cookie: jars.admin_a.ck() } }); await r.arrayBuffer(); return (r.headers.getSetCookie().find((c) => c.startsWith('download_token')) ?? '').replace(/expires=[^;]+; ?/i, '').toLowerCase().split('; ').sort().join('; ') }; const [a, b] = [await ck(L), await ck(N)]; check('CK', tk, a === b, `${a} ≠ ${b}`) } }
   }
   // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ

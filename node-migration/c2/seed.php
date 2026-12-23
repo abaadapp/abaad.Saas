@@ -99,6 +99,11 @@ foreach ([
 }
 // وصفة: كلّ مزهريّة تستهلك ثلاث سيقان وباقةٌ تستهلك شمعة — «الهالك مقابل الاستهلاك» يقرؤها
 foreach ([['NOCOST', 'STEM', 3], ['TIE1', 'CANDLE', 1]] as [$own, $comp, $q]) { DB::table('recipe_items')->insert(['business_id' => 1, 'product_id' => $P[$own]->id, 'component_product_id' => $P[$comp]->id, 'quantity' => $q, 'created_at' => now(), 'updated_at' => now()]); }
+// فرعٌ وصنفٌ لهما تاريخٌ ورصيد ثمّ يُحذفان (حذفًا ناعمًا) في آخر البذور؛ وصنفان بسعرٍ واحد للتعادل في «الأكثر مبيعًا»
+$ghostBranch = Branch::create(['business_id' => 1, 'name' => 'فرع C2 سيُحذف', 'phone' => '90004', 'address' => 'عنوان اصطناعي']);
+$P['GHOST'] = Product::create(['business_id' => 1, 'sku' => 'C2-GHOST', 'name' => 'صنف سيُحذف', 'name_en' => 'Deleted product', 'price' => '8.250', 'cost' => '3.125', 'quantity' => 300, 'alert_qty' => 400, 'category_id' => $cats[0]->id, 'active' => true, 'published' => true, 'pos_enabled' => true]);
+foreach ([[$main, 100], [$ghostBranch, 200]] as [$b, $q]) { BranchStock::create(['business_id' => 1, 'branch_id' => $b->id, 'product_id' => $P['GHOST']->id, 'quantity' => $q]); }
+BranchStock::create(['business_id' => 1, 'branch_id' => $ghostBranch->id, 'product_id' => $P['ROSE']->id, 'quantity' => 500]); $P['ROSE']->increment('quantity', 500);
 $PB = [];
 foreach ([['B1', 'ورد متجر ب', '10.000', '4.000', 900], ['B2', 'شمعة ب', '2.250', '1.125', 900]] as [$sku, $name, $price, $cost, $qty]) {
     $PB[$sku] = Product::create(['business_id' => 2, 'sku' => 'C2-'.$sku, 'name' => $name, 'price' => $price, 'cost' => $cost, 'quantity' => $qty, 'alert_qty' => 3, 'category_id' => $catB->id, 'active' => true, 'published' => true, 'pos_enabled' => true]);
@@ -192,6 +197,9 @@ foreach ($dates as $i => $d) {
 $stats['orders seeded'] = count($orders);
 $at($now0);
 
+// بيعُ الفرع والصنف اللذين سيُحذفان، وتعادلُ إيرادٍ في أسبوعٍ واحد، وبيعٌ على حدود الأسبوع
+foreach (['2025-11-02 00:00:00', '2025-11-05 10:00:00', '2025-11-09 00:00:00', $now0->copy()->startOfMonth()->addHours(10)->toDateTimeString()] as $k => $d) { $sell($owner, $ghostBranch, $d, [[$P['GHOST'], 1 + $k], [$P['ROSE'], 1]], 'نقدي', [], false); $sell($owner, $main, $d, [[$P['TIE1'], 1], [$P['GHOST'], 1], [$P['BAG'], 1]], 'بطاقة', [], false); }
+
 // ───── إلغاءٌ ومرتجعٌ جزئيّ (من شاشة المبيعات) ─────
 foreach (Order::where('business_id', 1)->where('payment_status', 'مدفوع')->orderBy('id')->get() as $i => $o) {
     if ($i % 13 === 6) { $at($o->ordered_at->copy()->addDays(3)->min($now0)); $call($owner, 'DELETE', '/admin/orders/'.$o->number, ['reason' => 'اختبار'], false); }
@@ -282,6 +290,11 @@ $transfer($now0->copy()->subHours(1)->toDateTimeString(), $main, $second, [[$P['
 if ($t = $transfer('2026-05-01 09:00:00', $third, $main, [[$P['STEM'], 2]])) { $call($owner, 'POST', '/admin/inventory/transfers/'.$t->id.'/cancel', ['reason' => 'اختبار'], false); }
 foreach ([1, 2] as $k) { $at($now0->copy()->subDays($k)); $call($owner, 'POST', '/admin/inventory/supply', ['branch_id' => $third->id, 'items' => [['product_id' => $P['ROSE']->id, 'quantity' => 5 * $k]]], false); }
 if ($r = BranchSupplyRequest::where('business_id', 1)->orderBy('id')->first()) { $l = $r->lines()->first(); $call($owner, 'POST', '/admin/inventory/supply/'.$r->id.'/approve', ['self_approve' => 1, 'supply' => [$l->id => ['source_branch_id' => $main->id, 'quantity' => 3]]], false); }
+// أسبوعٌ (2026-03-08 ← 14) فيه أكثرُ من نقلٍ مكتمل، واثنان على حدَّيه تمامًا؛ ومتأخّران وفرقان؛ وواحدٌ أُرسل قبل يومين بالضبط
+foreach ([['2026-03-07 12:00:00', '2026-03-08 00:00:00'], ['2026-03-09 09:00:00', '2026-03-09 18:00:00'], ['2026-03-12 09:00:00', '2026-03-10 18:00:00'], ['2026-03-14 09:00:00', '2026-03-15 00:00:00']] as $k => [$go1, $got]) { $receive($transfer($go1, $main, $second, [[$P['STEM'], 5 + $k]], $go), $got); }
+$transfer($now0->copy()->subDays(9)->toDateTimeString(), $second, $main, [[$P['STEM'], 8]], $go);
+$receive($transfer('2026-02-20 10:00:00', $main, $second, [[$P['STEM'], 30]], $go), '2026-02-22 10:00:00', 4);
+foreach (['2025-06-30', '2026-03-11'] as $day) { $at($day.' 17:00:00'); foreach ([['GHOST', -3], ['GHOST', -1]] as [$sku, $q]) { $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $ghostBranch->id, 'product_id' => $P[$sku]->id, 'quantity_delta' => $q, 'reason' => 'تلف', 'adjusted_at' => $day], false); } $call($owner, 'POST', '/admin/inventory/stocktake', ['branch_id' => $ghostBranch->id, 'counts' => [$P['GHOST']->id => 150]], false); }
 // نقلٌ قديم (قبل السندات): لا بابَ يكتبه اليوم — صفُّ النموذج نفسه بلا أثرٍ في الدفتر
 foreach ([['TR-1', '2025-02-10 10:00:00', $main, $second, $P['ROSE']], ['TR-2', '2026-01-01 00:00:00', $second, $main, $P['CANDLE']]] as [$no, $when, $f, $t, $p]) { StockTransfer::create(['business_id' => 1, 'number' => $no, 'product_id' => $p->id, 'from_branch_id' => $f->id, 'to_branch_id' => $t->id, 'from_branch_name' => $f->name, 'to_branch_name' => $t->name, 'quantity' => 7, 'transferred_at' => $when]); }
 
@@ -315,6 +328,11 @@ foreach (['2025-01-01 00:00:00', '2025-12-31 23:59:59', '2026-01-10 12:00:00', $
 // ───── آخر اللمسات: عميلٌ حُذف، وآخر أُعيدت تسميته، وفرعٌ له تاريخ ثمّ حُذف، وفترةٌ مقفلة ─────
 $at($now0);
 $C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete();
+// محذوفاتٌ ناعمة: لا تُقرأ في القوائم ويبقى تاريخُها — مصروفٌ مدفوع (من بابه)، وحركةٌ ماليّة، وصنفٌ، وفرع، وموظّفٌ باع
+$gone = $expense($owner, $now0->toDateString(), ['type' => 'إيجار', 'amount' => 777.777, 'method' => 'نقدي', 'branch_id' => $main->id]); $at($now0); if ($gone) { $call($owner, 'DELETE', '/admin/expenses/'.$gone->id, [], false); }
+$loose = $expense($owner, '2024-11-15', ['type' => 'نوعٌ حُذف', 'amount' => 55.5, 'method' => 'نقدي', 'status' => 'غير مدفوع']); $at($now0); if ($loose) { $loose->delete(); }
+App\Models\Transaction::create(['business_id' => 1, 'reference' => 'C2-DEL', 'description' => 'حركة حُذفت', 'method' => 'طريقة محذوفة', 'type' => 'دخل', 'amount' => 999.999, 'occurred_at' => $now0->copy()->subHours(3)])->delete();
+$P['GHOST']->delete(); $ghostBranch->delete();
 $set(1, ['books_closed_through' => '2025-03-31']);
 // ───── متجر السياسات: بوتيكٌ على حساب «حصص البوتيك» ومرتجعاتٌ بعد الورقة ─────
 // السياساتُ المحاسبيّة موقوفةٌ في السجلّ على main؛ تُتاح هنا ببديل الاختبارات نفسِه (AccountingPolicies::fake) لتُقرأ فروعُ boutique_shares/consigned/BoutiqueReturns في التقارير.
@@ -348,10 +366,13 @@ $o1 = $xsell('2026-03-10 10:00:00', 0, [[$xp['bag'], 3], [$xp['rose'], 1]]); $o2
 $xInv = null; $at('2026-03-12 10:00:00'); Auth::guard('web')->setUser($xo->fresh());
 try { $xInv = CustomerInvoices::issue(CustomerInvoices::create($X->id, $xc, ['branch_id' => $xb[0]->id], [['product_id' => $xp['bag']->id, 'description' => $xp['bag']->name, 'quantity' => 4, 'unit_price' => 50], ['product_id' => $xp['rose']->id, 'description' => $xp['rose']->name, 'quantity' => 2, 'unit_price' => 10]], $xo->id), $xo->id); $stats['policy invoice']['ok'] = 1; } catch (Throwable $e) { $refused[] = ['', 'policy invoice', 0, $e->getMessage(), '']; }
 if ($xInv) { $at('2026-03-20 10:00:00'); $call($xo, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $xc->id, 'customer_invoice_id' => $xInv->id, 'amount' => 220, 'method' => 'نقدي'], false);
-    $at('2026-03-21 10:00:00'); $line = collect(App\Support\CustomerInvoiceEdits::state($xInv->fresh())['lines'])->first(fn ($l) => $l['description'] === $xp['bag']->name && $l['parent_key'] === null);
-    $call($xo, 'POST', '/admin/customer-invoices/'.$xInv->id.'/credit-note', ['reason' => 'أعاد الفندق', 'basis' => App\Models\CustomerCreditNote::RETURN, 'token' => 'c2-x1', 'lines' => [['key' => $line['key'], 'quantity' => 1, 'pieces' => [['due' => null, 'back' => 1]]]]], false); }
+    // إشعارُ دائنٍ على سطر البوتيك قبل الورقة: يسمّي كم عاد من كلّ قطعة (`pieces` بمعرّف البند) وكم منه صالحٌ للرفّ
+    $bagItem = App\Models\CustomerInvoiceItem::where('customer_invoice_id', $xInv->id)->where('product_id', $xp['bag']->id)->value('id');
+    $xCredit = function (string $when, int $qty, int $sellable, string $token) use ($call, $at, $xo, $xInv, $bagItem) { $at($when); $call($xo, 'POST', '/admin/customer-invoices/'.$xInv->id.'/credit-note', ['amount' => 50 * $qty, 'tax_amount' => 0, 'reason' => 'أعاد الفندق', 'basis' => App\Models\CustomerCreditNote::RETURN, 'token' => $token, 'pieces' => [$bagItem => ['quantity' => $qty, 'sellable' => $sellable]]], false); };
+    $xCredit('2026-03-21 10:00:00', 1, 1, 'c2-x1'); }
 $at('2026-03-15 10:00:00'); $call($xo, 'DELETE', '/admin/orders/'.$o2->number, ['reason' => 'اختبار'], false);
 $xsettle('2026-03', '2026-04-02 09:00:00');
+if ($xInv) { $xCredit('2026-04-08 10:00:00', 1, 0, 'c2-x2'); } // وبعد الورقة: قطعةٌ تالفة
 $at('2026-04-10 10:00:00'); $call($xo, 'DELETE', '/admin/orders/'.$o1->number, ['reason' => 'أُعيدت بعد الورقة'], false);
 $xsell($now0->copy()->startOfMonth()->addHours(9)->toDateTimeString(), 0, [[$xp['bag'], 1], [$xp['odd'], 1]]);
 // إشعارُ مدينٍ على فاتورةٍ يدويّة (يصدره في الشاشة تعديلُ الفاتورة) — خدمةُ Laravel نفسُها
@@ -363,7 +384,7 @@ if (in_array('--big', $argv, true)) { $big = DemoStore::create('متجر C2 ال
 
 $tb = [1 => Ledger::trialBalance(1)['balanced'], 2 => Ledger::trialBalance(2)['balanced']];
 $out = ['at' => $now0->toDateTimeString(), 'stats' => $stats, 'refused' => $refused, 'trial_balance' => $tb,
-    'rows' => collect(['orders', 'order_items', 'order_item_addons', 'transactions', 'journal_entries', 'expenses', 'expense_branch_allocations', 'customer_invoices', 'customer_payments', 'customer_credit_notes', 'purchase_orders', 'supplier_invoices', 'stock_adjustments', 'branch_transfers', 'branch_transfer_lines', 'branch_supply_requests', 'boutique_settlements', 'boutique_invoice_lines', 'boutique_returns', 'customer_debit_notes', 'fixed_assets', 'payroll_runs', 'inventory_movements', 'activity_logs', 'bank_statement_lines'])->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all()];
+    'rows' => collect(['orders', 'order_items', 'order_item_addons', 'transactions', 'journal_entries', 'expenses', 'expense_branch_allocations', 'customer_invoices', 'customer_payments', 'customer_credit_notes', 'purchase_orders', 'supplier_invoices', 'stock_adjustments', 'branch_transfers', 'branch_transfer_lines', 'branch_supply_requests', 'boutique_settlements', 'boutique_invoice_lines', 'boutique_returns', 'customer_debit_notes', 'boutique_invoice_returns', 'boutique_return_nettings', 'fixed_assets', 'payroll_runs', 'inventory_movements', 'activity_logs', 'bank_statement_lines'])->mapWithKeys(fn ($t) => [$t => DB::table($t)->count()])->all()];
 file_put_contents(dirname(__DIR__).'/results/c2-seed.json', json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 foreach ($stats as $k => $v) { echo str_pad($k, 70).' '.json_encode($v)."\n"; }
 echo json_encode($out['rows'])."\n".'balanced '.json_encode($tb)."\n";

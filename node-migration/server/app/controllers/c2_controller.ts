@@ -15,14 +15,24 @@ import {
   truthy,
   ymd,
 } from '../reports/php.js'
-import { categoryName, ln, one, q } from '../reports/context.js'
+import { categoryName, ln, one, q, type Ctx } from '../reports/context.js'
+import type { Report } from '../reports/common.js'
 import { rangeLabel, rangeOf } from '../reports/period.js'
 import { build, DATA, filtersFor, periodFor, periodProp } from '../reports/reports.js'
 import { displayMoney } from '../reports/money.js'
-import { csv, csvLines, has, reportFile, sectioned, title } from '../reports/columns.js'
+import {
+  csv,
+  csvLines,
+  has,
+  reportFile,
+  reportWorkbook,
+  sectioned,
+  title,
+} from '../reports/columns.js'
 import { raw, sql } from '../reports/sql.js'
 import * as Costs from '../reports/costs.js'
 import * as Waste from '../reports/waste.js'
+import * as Lists from '../reports/lists.js'
 import * as Sales from '../reports/sales.js'
 import { channelLabel } from '../reports/report_data.js'
 
@@ -71,11 +81,48 @@ function signal(ctx: HttpContext, e: Entered) {
       sameSite: 'lax',
     })
 }
-const file = (ctx: HttpContext, name: string, body: string) => {
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+const file = (ctx: HttpContext, name: string, body: string | Buffer) => {
   ctx.response
-    .header('content-type', 'text/csv; charset=UTF-8')
+    .header('content-type', name.endsWith('.xlsx') ? XLSX : 'text/csv; charset=UTF-8')
     .header('content-disposition', `attachment; filename=${name}`)
-  return ctx.response.status(200).send(Buffer.from(body, 'utf8'))
+  return ctx.response.status(200).send(Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'))
+}
+
+type Loaded = {
+  c: Ctx
+  key: string
+  period: string
+  data: Report
+  money: (v: number) => string
+  business: string
+}
+/** ReportDownloadController::load ثمّ الملفّ: كلُّ ما طابق بلا سقف الشاشة، وسطرٌ في سجلّ النشاط */
+function exportReport(
+  ctx: HttpContext,
+  ext: 'csv' | 'xlsx',
+  label: string,
+  render: (x: Loaded) => Promise<Buffer>
+) {
+  const key = String(ctx.params.report)
+  const openExport = (C.OPEN_EXPORTS as readonly string[]).includes(key)
+  const feature = openExport ? null : C.EXPORT_FEATURE
+  return open(ctx, `admin.reports.export.${ext}`, { feature, export: true }, async (e) => {
+    if (!has(key) && !sectioned(key)) throw new Abort(404)
+    mayRead(e, key)
+    if (FEATURE[key]) await enforce(e, FEATURE[key])
+    if (key === 'transfers') seesAllTransfers(e)
+    const c = { ...e.c, cap: null }
+    const p = periodFor(c, key, e.query)
+    const data = await build(c, key, e.query)
+    const period = data.periodLabel ?? p?.label() ?? rangeLabel(c, rangeOf(e.query.range))
+    const money = await displayMoney(c, e.session.display_currency ?? null)
+    const business = String(e.user.business?.name ?? '')
+    const body = await render({ c, key, period, data, money, business })
+    await logActivity(ctx, e, 'report', `صدّر ${title(c, key)} (${label})`)
+    signal(ctx, e)
+    return file(ctx, reportFile(c, key, p, e.query.range, ext), body)
+  })
 }
 
 export default class C2Controller {
@@ -240,38 +287,36 @@ export default class C2Controller {
     })
   }
 
-  /** GET /admin/reports/{report}/export/csv — ReportDownloadController::csv: كلُّ ما طابق بلا سقف، وسطرٌ في سجلّ النشاط */
+  /** GET /admin/reports/{report}/export/csv — ReportDownloadController::csv */
   exportCsv(ctx: HttpContext) {
-    const key = String(ctx.params.report)
-    const openExport = (C.OPEN_EXPORTS as readonly string[]).includes(key)
-    return open(
-      ctx,
-      'admin.reports.export.csv',
-      { feature: openExport ? null : C.EXPORT_FEATURE, export: true },
-      async (e) => {
-        if (!has(key) && !sectioned(key)) throw new Abort(404)
-        mayRead(e, key)
-        if (FEATURE[key]) await enforce(e, FEATURE[key])
-        if (key === 'transfers') seesAllTransfers(e)
-        const c = { ...e.c, cap: null }
-        const p = periodFor(c, key, e.query)
-        const data = await build(c, key, e.query)
-        const range = rangeOf(e.query.range)
-        const body = csv(
-          csvLines(
-            c,
-            key,
-            p,
-            rangeLabel(c, range),
-            data,
-            await displayMoney(c, e.session.display_currency ?? null)
-          )
-        )
-        await logActivity(ctx, e, 'report', `صدّر ${title(c, key)} (CSV)`)
-        signal(ctx, e)
-        return file(ctx, reportFile(c, key, p, e.query.range, 'csv'), body)
-      }
+    return exportReport(ctx, 'csv', 'CSV', async ({ c, key, period, data, money }) =>
+      Buffer.from(csv(csvLines(c, key, period, data, money)), 'utf8')
     )
+  }
+  /** GET /admin/reports/{report}/export/xlsx — ReportDownloadController::xlsx */
+  exportXlsx(ctx: HttpContext) {
+    return exportReport(ctx, 'xlsx', 'Excel', async ({ c, key, period, data, money, business }) => {
+      const book = await reportWorkbook(c, key, period, data, business, money)
+      return book.bytes()
+    })
+  }
+  /** ExportController وReportExportController: القوائمُ ملفًّا. CSV بلا سطرٍ في السجلّ، وExcel بسطر */
+  static list(name: 'inventory' | 'suppliers' | 'transactions', route: string, log: string | null) {
+    return (ctx: HttpContext) =>
+      open(ctx, route, { export: true }, async (e) => {
+        const till = await Sales.tillOf(e.c, e.session.current_branch)
+        const data =
+          name === 'inventory'
+            ? await Lists.inventoryList(e.c, e.query, till)
+            : name === 'suppliers'
+              ? await Lists.suppliersList(e.c, e.query)
+              : await Lists.transactionsList(e.c, e.query, t(e.c.locale, 'كل الفروع'))
+        signal(ctx, e)
+        if (log === null) return file(ctx, Lists.listFile(data, 'csv'), Lists.listCsv(data))
+        await logActivity(ctx, e, 'report', log)
+        const book = await Lists.listXlsx(e.c, data, String(e.user.business?.name ?? ''))
+        return file(ctx, Lists.listFile(data, 'xlsx'), book)
+      })
   }
   /** GET /admin/export/reports — ExportController::reports: ملخّصُ المبيعات CSV. لا يكتب شيئًا */
   exportSales(ctx: HttpContext) {

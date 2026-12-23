@@ -26,6 +26,27 @@ const PAGES = [
   'seasons',
   'marketing',
 ]
+/** قوائمُ تُصدَّر ملفًّا: مسارُ CSV ومسارُ Excel لكلٍّ */
+const LISTS = {
+  'admin.export.inventory': C2.list('inventory', 'admin.export.inventory', null) as any,
+  'admin.export.suppliers': C2.list('suppliers', 'admin.export.suppliers', null) as any,
+  'admin.export.transactions': C2.list('transactions', 'admin.export.transactions', null) as any,
+  'admin.inventory.xlsx': C2.list(
+    'inventory',
+    'admin.inventory.xlsx',
+    'صدّر جرد المخزون (Excel)'
+  ) as any,
+  'admin.suppliers.xlsx': C2.list(
+    'suppliers',
+    'admin.suppliers.xlsx',
+    'صدّر تقرير الموردين (Excel)'
+  ) as any,
+  'admin.finance.xlsx': C2.list(
+    'transactions',
+    'admin.finance.xlsx',
+    'صدّر المعاملات المالية (Excel)'
+  ) as any,
+}
 registerFromManifest({
   'admin.reports.index': at('index'),
   'admin.reports.sales': at('sales'),
@@ -34,6 +55,8 @@ registerFromManifest({
   'admin.reports.costs.lines': at('costLines'),
   'admin.reports.waste': at('waste'),
   'admin.reports.export.csv': at('exportCsv'),
+  'admin.reports.export.xlsx': at('exportXlsx'),
   'admin.export.reports': at('exportSales'),
+  ...LISTS,
   ...Object.fromEntries(PAGES.map((k) => [`admin.reports.${k}`, C2.screen(k) as any])),
 })

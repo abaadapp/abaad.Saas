@@ -21,6 +21,6 @@ foreach (['privacy', 'deletion', 'terms'] as $k) if ($k !== 'terms') SL6::publis
 $id['s2_svc'] = P6::create(['business_id' => 2, 'name' => 'خدمةُ تغليف', 'price' => 4, 'cost' => 1, 'quantity' => 0, 'active' => true, 'published' => true, 'tracks_stock' => false])->id;
 // جداولُ بالشكل الذي يحفظه المتجر: يستعملها سيناريو الدفع
 $w7 = fn ($d) => array_fill(0, 7, $d);
-$id['sched'] = App\Support\Store\DeliverySchedule::validated(json_encode(['delivery' => $w7([['from' => '09:00', 'to' => '12:00', 'id' => 'slot1', 'ar' => 'صباحًا', 'en' => 'Morning'], ['from' => '13:00', 'to' => '18:00', 'id' => 'slot2']]), 'pickup' => $w7([['from' => '12:00', 'to' => '23:00', 'id' => 'slot3', 'ar' => 'مساءً']]), 'lead' => 60]));
+$id['sched'] = App\Support\Store\DeliverySchedule::validated(json_encode(['delivery' => $w7([['from' => '09:00', 'to' => '12:00', 'id' => 'slot1', 'ar' => 'صباحًا', 'en' => 'Morning'], ['from' => '13:00', 'to' => '18:00', 'id' => 'slot2', 'cutoff' => ['day' => 'before', 'time' => '20:00']]]), 'pickup' => $w7([['from' => '12:00', 'to' => '23:00', 'id' => 'slot3', 'ar' => 'مساءً']]), 'lead' => 60]));
 $id['s_terms'] = App\Support\Store\StoreTerms::current(5)->id;
 $id['s_card'] = P6::create(['business_id' => 5, 'category_id' => $cats[1]->id, 'name' => 'كرت هدية', 'name_en' => 'Gift card', 'price' => 1, 'cost' => 0, 'quantity' => 0, 'active' => true, 'published' => true, 'tracks_stock' => false, 'is_gift_card' => true])->id;

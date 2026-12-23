@@ -49,8 +49,29 @@ if (process.argv[1] === import.meta.filename) {
         if (v.sql) for (const x of v.sql.split(/;\s*/)) await q(x)
         for (const [path, body] of v.post ? [['/admin/marketing/store', v.post], ['/admin/website/store/publish', {}]] : []) { const r = await raw(L, { path, method: 'POST', headers: head, body: JSON.stringify(body) }); if (r.status >= 400) { bad.push({ at: v.name, d: ['بذرةُ الشكل رُفضت: ' + r.body.toString().slice(0, 300)] }) } }
         const host = v.host ?? 'ribbon.abaadapp.om'
-        await go((v.host ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml'] : [...PAGES(id), '/sitemap.xml']).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
+        await go((v.host && !v.all ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml'] : [...PAGES(id), '/sitemap.xml']).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
       }
+    }
+    // الأبوابُ الثلاثةُ بالمضيف: التسعيرُ والطلبُ وكرتُ الهدية، بجلسةِ زائرٍ من النظام نفسه
+    if (only.test('post')) for (const [host, sql] of [['ribbon.abaadapp.om', []], ['ribbon-flowers.example.org', variants(id).find((v) => v.host === 'ribbon-flowers.example.org').sql.split('; ')], ['none.example.org', []]]) for (const [path, body] of [['/quote', { items: [{ id: id.s_p1, qty: 2 }], promo: 'WEB10' }], ['/checkout', { items: [{ id: id.s_p1, qty: 1 }], name: 'Sara Ali', phone: '91112233', fulfil: 'pickup', date: '2099-01-01', pay: 'cod' }], ['/checkout', { items: [{ id: id.s_p3, qty: 1 }], name: 'Sara Ali', phone: '91112233', fulfil: 'pickup', date: new Date(Date.now() + 86400e3).toISOString().slice(0, 10), pay: 'cod' }], ['/gift-card', {}]]) {
+      const got = []
+      for (const base of [L, N]) {
+        await state.restoreBaseline(); for (const x of sql) await q(x)
+        const first = await raw(base, { path: '/', host: 'ribbon.abaadapp.om' }), c = Object.fromEntries((first.headers['set-cookie'] ?? []).map((x) => x.split(';')[0].split(/=(.*)/s))), r = await raw(base, { path, host, method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Cookie': Object.entries(c).map(([k, v]) => `${k}=${v}`).join('; '), 'X-XSRF-TOKEN': decodeURIComponent(c['XSRF-TOKEN'] ?? '') } })
+        r.orders = (await q('select count(*) n from orders'))[0].n; got.push(r)
+      }
+      n++; const [a, b] = got, d = differ(a, b); if (a.orders !== b.orders) d.push('الطلبات'); if (d.length) bad.push({ at: `POST ${host}${path}`, d }); status[`POST ${a.status}`] = (status[`POST ${a.status}`] ?? 0) + 1
+    }
+    // السيل: الطلبُ الحادي عشر في الدقيقة يُردّ (429) بالمضيف وبـ/s/
+    if (only.test('post')) for (const [host, path] of [['ribbon.abaadapp.om', '/checkout'], [undefined, '/s/ribbon/checkout'], ['ribbon.abaadapp.om', '/gift-card']]) {
+      const got = []
+      for (const base of [L, N]) {
+        await state.restoreBaseline(); await q("delete from cache where key like '%' and value like 'i:%'")
+        const first = await raw(base, { path: '/', host: 'ribbon.abaadapp.om' }), c = Object.fromEntries(first.headers['set-cookie'].map((x) => x.split(';')[0].split(/=(.*)/s))), out = []
+        for (let i = 0; i < 22; i++) { const r = await raw(base, { path, host, method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'Cookie': Object.entries(c).map(([k, v]) => `${k}=${v}`).join('; '), 'X-XSRF-TOKEN': decodeURIComponent(c['XSRF-TOKEN']) } }); out.push(`${r.status}/${r.headers['x-ratelimit-remaining']}`) }
+        got.push(out.join(' '))
+      }
+      n++; if (got[0] !== got[1] || !/429/.test(got[0])) bad.push({ at: `سيل ${host ?? ''}${path}`, d: ['L ' + got[0] + '\n     N ' + got[1]] })
     }
     // جلسةُ الزائر الجديد: صفٌّ واحد بالشكل نفسه
     await q("delete from sessions where user_agent = 'c9-front'")

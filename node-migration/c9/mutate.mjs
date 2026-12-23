@@ -64,7 +64,7 @@ async function once(c, mut) {
         const got = await withCtx({ ...x, memo: new Map(), console: true, locale: 'en' }, async () => { const o = []; for (const [, i] of R.each(await R.call(R.call(P.retryable(), 'orderBy', ['id']), 'get', []))) o.push((await P.fulfil(i)) ? 1 : 0); return o })
         return [r.status, got, (await client.query('select error, status, refund_status, order_id from store_payment_intents')).rows]
       }
-      return [r.status, [...r.headers.h], String(b)]
+      return [r.status, [...r.headers.h], r.cookies ?? [], String(b)]
     })
     const stop = new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000).unref())
     try { out = await Promise.race([work, stop]) } catch (e) { out = ['throws', e.kind ?? e.name, e.status ?? '', e.message.slice(0, 120)] }

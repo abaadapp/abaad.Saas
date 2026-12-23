@@ -17,7 +17,7 @@ const all: Entry[] = JSON.parse(readFileSync(resolve(pocRoot, 'manifest/routes.j
 const action = (e: Entry) => { const [cls, m] = e.action.split('@'); return { cls, method: m ?? '__invoke' } }
 const run = (ctx: HttpContext, e: Entry, params: Record<string, string>) => {
   const { cls, method } = action(e)
-  return serve(ctx, { cls, method, route: e.name, domain: e.domain ?? '', args: (r: Req) => { Object.assign(r.params, params); return injected(cls, method, r, e.parameters.map((p) => params[p.name])) } })
+  return serve(ctx, { cls, method, route: e.name, middleware: e.middleware_resolved, domain: e.domain ?? '', args: (r: Req) => { Object.assign(r.params, params); return injected(cls, method, r, e.parameters.map((p) => params[p.name])) } })
 }
 const byName = new Map(all.filter((e) => e.name).map((e) => [e.name, e]))
 /** ‎StoreLivesOnItsSubdomain‎: متجرٌ نُقل إلى نطاقه يُحوَّل إليه من /s/ */
@@ -39,7 +39,7 @@ export async function door(ctx: HttpContext): Promise<unknown> {
   for (const p of e.parameters) if (ctx.params[p.name] !== undefined) params[p.name] = String(ctx.params[p.name])
   const to = await moved(ctx, e, params)
   // ‎storefront.subdomain_redirect_status‎ ثابتٌ في الإعداد: 302
-  if (to !== null) return serve(ctx, { make: () => X.redirect().away(to, 302), route: e.name })
+  if (to !== null) return serve(ctx, { make: () => X.redirect().away(to, 302), route: e.name, middleware: e.middleware_resolved })
   return run(ctx, e, params)
 }
 
@@ -67,7 +67,7 @@ export default class Host {
       if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
       const params = { ...h?.groups, ...p.groups } as Record<string, string>
       const to = await moved(ctx, c.e, params)
-      return to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name }) : run(ctx, c.e, params)
+      return to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name, middleware: c.e.middleware_resolved }) : run(ctx, c.e, params)
     }
     return next()
   }

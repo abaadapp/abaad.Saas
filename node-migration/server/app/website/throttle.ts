@@ -57,12 +57,14 @@ export async function throttle(signatureSource: number | string, prefix: string,
 /** وسيطُ throttle المعلَن للمسار في المانيفست: [العدد، الدقائق، البادئة] */
 const limits = new Map<string, [number, number, string] | null>()
 export function limitOf(route: string): [number, number, string] | null {
-  if (!limits.has(route)) {
-    const m = registeredFromManifest().find((r) => r.name === route)?.laravelMiddleware.find((x) => x.startsWith('throttle:'))
-    const [n, minutes, prefix] = (m ?? '').slice(9).split(',')
-    limits.set(route, m ? [Number(n), Number(minutes ?? 1), prefix ?? ''] : null)
-  }
+  if (!limits.has(route)) limits.set(route, limitIn(registeredFromManifest().find((r) => r.name === route)?.laravelMiddleware ?? []))
   return limits.get(route)!
+}
+/** من سلسلة الوسائط نفسِها: المسارُ المقيَّد بمضيفٍ لا يُسجَّل في جدول المسارات فلا يُسأل عنه بالاسم */
+export function limitIn(middleware: string[]): [number, number, string] | null {
+  const m = middleware.find((x) => x.startsWith('throttle:'))
+  const [n, minutes, prefix] = (m ?? '').slice(9).split(',')
+  return m ? [Number(n), Number(minutes ?? 1), prefix ?? ''] : null
 }
 /** ‎ThrottleRequestsException‎: JSON لعميل JSON وإلّا صفحةُ 429 */
 export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }, locale: string) {

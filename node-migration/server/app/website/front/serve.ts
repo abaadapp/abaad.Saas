@@ -14,7 +14,7 @@ import { parseStr as normalQuery } from '../../settings/php.js'
 import { db } from '../../t4/env.js'
 import { csrfOk } from '../../t4/session_write.js'
 import { K } from '../constants.js'
-import { limitOf, throttle, tooMany } from '../throttle.js'
+import { limitIn, throttle, tooMany } from '../throttle.js'
 import { arr, PArr, s, toJs } from './runtime/core.js'
 import { withCtx, type Ctx } from './runtime/ctx.js'
 import { fromC1, Page, Redirect, ValidationException } from './runtime/ext.js'
@@ -36,7 +36,7 @@ boot()
 const QUIET = new Set(K.LiveStamp.QUIET as string[])
 const LOUD = new Set(K.LiveStamp.GLOBAL_LOUD as string[])
 
-export type Call = { route: string; domain?: string } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: () => any })
+export type Call = { route: string; domain?: string; middleware: string[] } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: () => any })
 const rootOf = (ctx: HttpContext) => `${ctx.request.protocol()}://${ctx.request.host()}`
 
 /** ‎$request->fullUrl()‎ */
@@ -77,7 +77,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const write = !get && ctx.request.method() !== 'HEAD'
   const done = () => close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
   if (write && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
-  const limit = limitOf(call.route)
+  const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
     if (h.limited) { await done(); return tooMany(ctx, h, 'ar') }

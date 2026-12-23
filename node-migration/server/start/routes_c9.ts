@@ -102,6 +102,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.marketing.whatsapp.campaigns.templates.sync': [C, 'campaignSync'],
   'admin.marketing.whatsapp.campaigns.templates.destroy': [C, 'campaignTemplateDrop'],
   'admin.marketing.whatsapp.campaigns.optouts.store': [C, 'campaignOptOut'],
+  'admin.marketing.store.image': [C, 'storeImage'],
+  'admin.website.media': [C, 'mediaUpload'],
   'admin.website.legal.preview': [C, 'legalPreview'],
 
   'store.show': [C, 'front'],

@@ -45,7 +45,7 @@ const again = (c: Ctx): Reply => { (c.http as any)[SEE_OTHER] = true; return { b
 
 const business = async (c: Ctx): Promise<Row> => (await businessRow(c.bid))!
 const themeNow = async (c: Ctx) => theme(await business(c))
-async function siteOrFail(c: Ctx): Promise<B.Site> { const w = await B.siteOf(c.bid); if (!w || (await themeNow(c)) !== null) throw new Away(home()); return w }
+export async function siteOrFail(c: Ctx): Promise<B.Site> { const w = await B.siteOf(c.bid); if (!w || (await themeNow(c)) !== null) throw new Away(home()); return w }
 async function shell(c: Ctx, w: B.Site): Promise<Row> {
   return { site: { id: w.id, name: w.name, goal: w.goal, goal_label: S.goalLabel(c.t, w.goal), template: w.template, state: B.stateOf(w), sells: S.sells(w.goal), maintenance: w.maintenance, published_at: minute(w.published_at), saved_at: minute(w.draft_saved_at), changes: B.hasChanges(w), url: await domains.canonical(c.bid), tokens: B.tokens(w) } }
 }

@@ -11,6 +11,7 @@ import * as marketing from './marketing.js'
 import * as reviews from './reviews.js'
 import './merchant_data.js'
 import * as site from './site_pages.js'
+import * as image from './store_image.js'
 import * as store from './store_save.js'
 import { throttled } from './throttle.js'
 import { generated, Sent } from './front/admin.js'
@@ -52,6 +53,8 @@ export default class WebsiteController {
   storeDiscard = behind(store.discard)
   storeRestore = behind(store.restore)
 
+  mediaUpload = website(image.media)
+  storeImage = behind(image.storeImage)
   siteIndex = website(site.index)
   siteCreate = website(site.create)
   sitePublish = website(site.publish)

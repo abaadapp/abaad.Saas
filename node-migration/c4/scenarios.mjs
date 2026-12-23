@@ -435,6 +435,8 @@ export default function (id) {
   add('support/حذف', 'support:admin_a', del(`${B}/${id.b3}`))
   add('support/بصمةٌ لا تصحّ', 'support:c4_owner2', post(B, { name: 'x' }), { session: { impersonator_fp: 'x' }, node: 409 })
   add('support/صيانة', 'support:admin_a', put(e, base), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
+  // خلف auth وحدها في Laravel (ج٤-٦): الموقوفُ بجلسةٍ حيّة يبلغ ملفّه
+  add('profile/موقوفٌ بجلسةٍ حيّة', 'c4_owner2', [page('/profile'), put('/profile', { name: 'x', email: 'c4_owner2@poc.test', phone: '1' })], { before: `update users set status = 'موقوف' where id = ${id.c4_owner2}`, expect: [200, 303] })
   add('block/صيانة', 'admin_a', post(B, { name: 'x' }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/صيانة وعميل JSON', 'admin_a', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/اشتراك منتهٍ', 'admin_c', post(B, { name: 'x' }))

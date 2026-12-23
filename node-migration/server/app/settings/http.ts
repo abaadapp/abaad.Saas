@@ -15,11 +15,11 @@ import { trans } from '../core/validation/translator.js'
 import { translations } from '../t5/lang.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
-import { localeFor } from '../controllers/t4_controller.js'
+import { localeFor, passthroughFor } from '../controllers/t4_controller.js'
 import { db, laravelBase, ziggy } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
 import { featureMap, flagsOf, loadShop, type Shop } from './business.js'
@@ -132,6 +132,9 @@ async function supportViewOnly(user: P.User, locale: string): Promise<string | n
   return reason === null ? null : trans(locale, text[reason])
 }
 
+/** وضعُ T4B القديم (‎T4_SESSION_OWNER=shared‎، لاختباراته وحدها): Node ينشئ جلسة «تذكّرني» ويُخرج الموقوف بنفسه */
+const SHARED = process.env.T4_SESSION_OWNER === 'shared'
+
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
 /** يشغّل المعالج خلف السلسلة. ‎`gate: 'auth'`‎ لما هو خلف auth وحدها (الملف الشخصيّ) */
 export async function merchant(
@@ -157,7 +160,8 @@ async function chain(
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = expectsJson((n) => ctx.request.header(n))
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  const { session, sid, via } = auth
+  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  let { session, sid } = auth
   let row = auth.user
   // ValidateCsrfToken في مجموعة web قبل auth، وقبل SetLocale فلغتُه العربيّة
   if (write && !csrfOk(ctx, session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
@@ -168,8 +172,17 @@ async function chain(
           .redirect()
           .clearQs()
           .toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
-  if (row && via === 'remember') return resume()
-  if (sid) {
+  /** المنعُ الصلب: الجلسةُ تنتهي — بيد مالكها */
+  const eject = async (why: string) => {
+    ctx.response.header('X-T4-Block', why)
+    if (!SHARED) return resume()
+    await ejectUser(sid, row!)
+    return redirect(ctx, routeUrl('login'))
+  }
+  if (row && auth.via === 'remember') {
+    if (!SHARED) return resume()
+    ;({ sid, session } = await createSession(ctx, row))
+  } else if (sid) {
     const f = session._flash ?? {}
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
@@ -257,7 +270,8 @@ async function chain(
 
   // CheckTenantStatus
   if (supporting) {
-    if (await supportRefusal(session)) return resume()
+    const why = await supportRefusal(session)
+    if (why) return eject(why)
     if (!write) return run()
     const limit = await supportViewOnly(user, locale)
     if (limit === null) await run()
@@ -288,7 +302,8 @@ async function chain(
   }
   const reason = await blockReason(user)
   if (reason === null) return run()
-  if (isHard(reason)) return resume()
+  if (isHard(reason)) return eject(reason)
+  ctx.response.header('X-T4-Block', reason)
   const message = t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
   return wantsJson
     ? sendJson(ctx, 403, { ok: false, blocked: reason, message })
@@ -354,6 +369,7 @@ async function render(c: Ctx, component: string, props: Record<string, any>) {
     Object.fromEntries(Object.entries(bag?.messages ?? {}).map(([k, v]) => [k, (v as string[])[0]]))
   const errorBag = ctx.request.header('x-inertia-error-bag')
   ;(ctx as any).t4 = {
+    passthrough: passthroughFor(ctx, user, component.split('/')[1]?.toLowerCase()), // لاختبار الشريط الجانبيّ وحده (t4)
     auth: {
       ...authProps(user, supporting, locale),
       impersonationLimit: supporting ? await supportViewOnly(user, locale) : null,

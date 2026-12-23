@@ -34,6 +34,10 @@ $out['SUPPORT'] = ['CATEGORIES' => $support::CATEGORIES, 'EXTENSIONS' => $suppor
 $tt = App\Support\TenantTables::class; $iso = App\Support\RestoreIsolation::class; $bk = App\Support\BackupService::class;
 $out['TENANT'] = ['ORDER' => $tt::ORDER, 'DEFERRED' => $tt::DEFERRED, 'THROUGH' => $tt::THROUGH, 'SECRETS' => $tt::SECRETS, 'UNDECLARED' => $iso::UNDECLARED, 'FILES' => $iso::FILES, 'FILE_SETTINGS' => $iso::FILE_SETTINGS, 'USER_FIELDS' => $iso::USER_FIELDS, 'PLATFORM_ROLE' => $iso::PLATFORM_ROLE];
 $out['BACKUP'] = ['VERSION' => $bk::VERSION, 'MAX_JSON_BYTES' => $bk::MAX_JSON_BYTES, 'FREQUENCY' => $bk::FREQUENCY, 'FIELDS' => App\Models\Business::BACKUP_FIELDS];
+$nt = App\Support\Notifications::class; $ws = App\Support\WhatsAppStatus::class; $wh = App\Support\WhatsAppHealth::class;
+$out['BELL'] = ['MAP' => $nt::MAP, 'TASK' => $nt::TASK, 'INFO' => $nt::INFO, 'AUTO' => $nt::AUTO, 'MANUAL' => $nt::MANUAL, 'ROWS' => App\Support\Demo::BELL_ROWS, 'CEILING' => App\Support\Demo::BELL_COUNT_CEILING,
+    'WA' => ['SENT' => $ws::SENT, 'ARRIVED' => $wh::ARRIVED, 'FAILED' => $ws::FAILED, 'OURS' => $private($wh, 'OURS')], 'WA_INACTIVE' => App\Models\WhatsAppConnection::INACTIVE,
+    'RECEIPT_PENDING' => App\Support\GoodsReceipts::PENDING, 'ALERT_ROUTES' => App\Models\CustomAlert::URL_OVERRIDES, 'WEBSITE' => App\Support\SalesChannel::WEBSITE];
 $looks = file_get_contents((new ReflectionClass(App\Support\AlertMetrics::class))->getFileName()); // أيقوناتُ البطاقات وألوانُها محلّيّةٌ في الدالّة
 preg_match_all("/'(\w+)' => '([\w-]+)'/", explode('return collect', explode('function catalog', $looks)[1])[0], $m, PREG_SET_ORDER);
 foreach ($m as [, $k, $v]) $out['METRIC_LOOKS'][$k][isset($out['METRIC_LOOKS'][$k]['icon']) ? 'color' : 'icon'] = $v;
@@ -56,7 +60,7 @@ foreach (['ar', 'en'] as $loc) {
     $out['PAGINATION'][$loc] = ['previous' => __('pagination.previous'), 'next' => __('pagination.next')];
     $out['ERROR_PAGES'][$loc][429] = view('errors::429', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(429, 'Too Many Attempts.')])->render();
     $out['ERROR_PAGES'][$loc][500] = view('errors::500', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(500, 'Server Error')])->render();
-    $out['STALE_EXPORT'][$loc] = view('stale-export', ['message' => __('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), 'reason' => '@reason@', 'home' => route('admin.dashboard')])->render();
+    $out['STALE_EXPORT'][$loc] = view('stale-export', ['message' => __('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), 'reason' => '@reason@', 'home' => '@home@'])->render();
 }
 app()->setLocale('ar');
 $file = dirname(__DIR__).'/server/app/shell/constants.ts';

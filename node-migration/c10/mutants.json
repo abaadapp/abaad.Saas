@@ -1561,5 +1561,598 @@
    "backup",
    "^create/throttle"
   ]
+ },
+ {
+  "id": "bell/section ignored",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && section && !P.allows(this.u, section)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/sales_a"
+  ]
+ },
+ {
+  "id": "bell/action ignored",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && action && !P.may(this.u, action)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/sales_a|^source/transfers inventory"
+  ]
+ },
+ {
+  "id": "bell/dismissed shown",
+  "file": "bell.ts",
+  "from": "if (this.dismissed.has(key)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ]
+ },
+ {
+  "id": "bell/dismissal forever",
+  "file": "bell.ts",
+  "from": "created_at >= ${DAY} - interval '30 days'`,\n    [w.user!.id]",
+  "to": "created_at >= ${DAY} - interval '90 days'`,\n    [w.user!.id]",
+  "by": [
+   "bell",
+   "^act/old dismissal"
+  ]
+ },
+ {
+  "id": "bell/longest prefix",
+  "file": "bell.ts",
+  "from": "([...b].length > [...a].length ? b : a)",
+  "to": "([...b].length < [...a].length && a ? b : a || b)",
+  "by": [
+   "bell",
+   "^all/admin_a"
+  ]
+ },
+ {
+  "id": "bell/support opener",
+  "file": "bell.ts",
+  "from": "${this.u.role === 'admin'} or c.opened_by",
+  "to": "true or c.opened_by",
+  "by": [
+   "bell",
+   "^support/replies"
+  ]
+ },
+ {
+  "id": "bell/support internal",
+  "file": "bell.ts",
+  "from": "and not m.is_internal and m.sender_scope",
+  "to": "and m.sender_scope",
+  "by": [
+   "bell",
+   "^support/read"
+  ]
+ },
+ {
+  "id": "bell/google low rating",
+  "file": "bell.ts",
+  "from": "n > 0 && n <= threshold",
+  "to": "n <= threshold",
+  "by": [
+   "bell",
+   "^source/google admin"
+  ]
+ },
+ {
+  "id": "bell/google gone",
+  "file": "bell.ts",
+  "from": "r.gone_at is null and",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/google admin"
+  ]
+ },
+ {
+  "id": "bell/google branches",
+  "file": "bell.ts",
+  "from": "const mine = await allowedBranches(reading(this.w))",
+  "to": "const mine = null",
+  "by": [
+   "bell",
+   "^source/google by branch"
+  ]
+ },
+ {
+  "id": "bell/google off",
+  "file": "bell.ts",
+  "from": "?? '1') !== '1'",
+  "to": "?? '1') === 'x'",
+  "by": [
+   "bell",
+   "^setting/gbp_alerts"
+  ]
+ },
+ {
+  "id": "bell/whatsapp recovered",
+  "file": "bell.ts",
+  "from": "(!recovered && ours)",
+  "to": "ours",
+  "by": [
+   "bell",
+   "^whatsapp/ours recovered"
+  ]
+ },
+ {
+  "id": "bell/whatsapp reached later",
+  "file": "bell.ts",
+  "from": "&& r.at > miss.at",
+  "to": "&& r.at < miss.at",
+  "by": [
+   "bell",
+   "^whatsapp/(reached|numbers)"
+  ]
+ },
+ {
+  "id": "bell/whatsapp digits",
+  "file": "bell.ts",
+  "from": ".replace(/\\D/g, '')",
+  "to": ".trim()",
+  "by": [
+   "bell",
+   "^whatsapp/all|^all/admin_a|^whatsapp/numbers"
+  ]
+ },
+ {
+  "id": "bell/daily off",
+  "file": "bell.ts",
+  "from": "(await this.setting('notify_daily_summary')) === '0'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^setting/notify_daily"
+  ]
+ },
+ {
+  "id": "bell/daily money hidden",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && !seesMoney(reading(this.w))) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^setting/money"
+  ]
+ },
+ {
+  "id": "bell/archive permission",
+  "file": "bell.ts",
+  "from": "if (!this.may(PERMISSION.BUSINESS_EXPORT)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/manager_a|^all/accountant_a"
+  ]
+ },
+ {
+  "id": "bell/archive expired",
+  "file": "bell.ts",
+  "from": "a.storage_path === null || a.gone",
+  "to": "a.storage_path === null",
+  "by": [
+   "bell",
+   "^source/stock admin"
+  ]
+ },
+ {
+  "id": "bell/archive changed",
+  "file": "bell.ts",
+  "from": "e.created_at > a.completed_at",
+  "to": "e.created_at < a.completed_at",
+  "by": [
+   "bell",
+   "^archive/changed"
+  ]
+ },
+ {
+  "id": "bell/receipts permission",
+  "file": "bell.ts",
+  "from": "if (!this.may(PERMISSION.RECEIPT_APPROVE, PERMISSION.RECEIPT_VIEW)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/receipts|^all/"
+  ]
+ },
+ {
+  "id": "bell/payroll draft",
+  "file": "bell.ts",
+  "from": "run?.status === 'مسودة' ||",
+  "to": "",
+  "by": [
+   "bell",
+   "^payroll/draft admin"
+  ]
+ },
+ {
+  "id": "bell/payroll joined edge",
+  "file": "bell.ts",
+  "from": "interval '1 day - 1 microsecond'",
+  "to": "interval '0 day'",
+  "by": [
+   "bell",
+   "^payroll/draft admin"
+  ]
+ },
+ {
+  "id": "bell/payroll permission",
+  "file": "bell.ts",
+  "from": "if (this.may(PERMISSION.PAYROLL_APPROVE)) {",
+  "to": "if (true) {",
+  "by": [
+   "bell",
+   "^payroll/draft"
+  ]
+ },
+ {
+  "id": "bell/depreciation",
+  "file": "bell.ts",
+  "from": "where business_id = $1 and status = 'نشط'\"",
+  "to": "where business_id = $1\"",
+  "by": [
+   "bell",
+   "^source/assets admin"
+  ]
+ },
+ {
+  "id": "bell/low stock edge",
+  "file": "bell.ts",
+  "from": "quantity < alert_qty and deleted_at",
+  "to": "quantity <= alert_qty and deleted_at",
+  "by": [
+   "bell",
+   "^source/stock admin"
+  ]
+ },
+ {
+  "id": "bell/boutique this month",
+  "file": "bell.ts",
+  "from": "o.ordered_at < $2 and",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/boutique admin"
+  ]
+ },
+ {
+  "id": "bell/boutique off",
+  "file": "bell.ts",
+  "from": "if (!this.w.shop!.business.boutiques_enabled) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/boutique off"
+  ]
+ },
+ {
+  "id": "bell/transfers feature",
+  "file": "bell.ts",
+  "from": "if (featureAllowed(this.w.shop, 'enterprise_alerts')) await",
+  "to": "await",
+  "by": [
+   "bell",
+   "^source/capability"
+  ]
+ },
+ {
+  "id": "bell/transfers late",
+  "file": "bell.ts",
+  "from": "(t.status === 'in_transit' && !t.late) ||",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/transfers admin"
+  ]
+ },
+ {
+  "id": "bell/transfers covers",
+  "file": "bell.ts",
+  "from": "ids.some((id) => works.has(id))",
+  "to": "true",
+  "by": [
+   "bell",
+   "^source/branch keeper"
+  ]
+ },
+ {
+  "id": "bell/transfers rejected mine",
+  "file": "bell.ts",
+  "from": "and requested_by = $2 and closed_at",
+  "to": "and $2::int > 0 and closed_at",
+  "by": [
+   "bell",
+   "^source/transfers admin"
+  ]
+ },
+ {
+  "id": "bell/repeated gaps",
+  "file": "bell.ts",
+  "from": "having count(*) >= 2",
+  "to": "having count(*) >= 1",
+  "by": [
+   "bell",
+   "^source/gaps admin"
+  ]
+ },
+ {
+  "id": "bell/dormant off",
+  "file": "bell.ts",
+  "from": "(await this.setting('notify_dormant_customers')) === '0'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^setting/notify_dormant"
+  ]
+ },
+ {
+  "id": "bell/custom operator",
+  "file": "bell.ts",
+  "from": "value <= limit : value >= limit",
+  "to": "value < limit : value > limit",
+  "by": [
+   "bell",
+   "^source/custom admin"
+  ],
+  "equivalent": "حدُّ التساوي لا تبلغه بيانات الاختبار"
+ },
+ {
+  "id": "bell/custom inactive",
+  "file": "bell.ts",
+  "from": "where business_id = $1 and active = true",
+  "to": "where business_id = $1",
+  "by": [
+   "bell",
+   "^source/custom admin"
+  ]
+ },
+ {
+  "id": "bell/stray sent",
+  "file": "bell.ts",
+  "from": "(refund_status is null or refund_status <> 'sent')",
+  "to": "true",
+  "by": [
+   "bell",
+   "^source/payments admin"
+  ]
+ },
+ {
+  "id": "bell/refunded cancelled",
+  "file": "bell.ts",
+  "from": "r.number !== null && r.status !== C.ORDER_CANCELLED",
+  "to": "r.number !== null",
+  "by": [
+   "bell",
+   "^source/payments admin"
+  ]
+ },
+ {
+  "id": "bell/loyalty context",
+  "file": "bell.ts",
+  "from": "r.context === 'suspected'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^source/orders admin"
+  ]
+ },
+ {
+  "id": "bell/paid link live",
+  "file": "bell.ts",
+  "from": "l.status = 'paid' and l.is_live = true and l.paid_at",
+  "to": "l.status = 'paid' and l.paid_at",
+  "by": [
+   "bell",
+   "^source/links admin"
+  ]
+ },
+ {
+  "id": "bell/refund cancelled payment",
+  "file": "bell.ts",
+  "from": "and p.cancelled_at is null",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/refund amount cap",
+  "file": "bell.ts",
+  "from": "Math.min(amount, minor / unit)",
+  "to": "minor / unit",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/refund currency",
+  "file": "bell.ts",
+  "from": "? 1000 : 100",
+  "to": "? 1000 : 1000",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/held order",
+  "file": "bell.ts",
+  "from": "const SOLD = `is_held = false and ",
+  "to": "const SOLD = `",
+  "by": [
+   "bell",
+   "^source/orders admin"
+  ]
+ },
+ {
+  "id": "bell/website permission",
+  "file": "bell.ts",
+  "from": "action: web ? PERMISSION.ORDER_WEBSITE_NOTIFY : null",
+  "to": "action: null",
+  "by": [
+   "bell",
+   "^all/"
+  ]
+ },
+ {
+  "id": "bell/ceiling",
+  "file": "bell.ts",
+  "from": "items: active.slice(0, ROWS)",
+  "to": "items: active",
+  "by": [
+   "bell",
+   "^ceiling"
+  ]
+ },
+ {
+  "id": "bell/snooze ignored",
+  "file": "bell.ts",
+  "from": "else if (s.snoozing) snoozed",
+  "to": "else if (false) snoozed",
+  "by": [
+   "bell",
+   "^act/snooze$"
+  ]
+ },
+ {
+  "id": "bell/done returns",
+  "file": "bell.ts",
+  "from": "s.done_at !== null && row.resolve === AUTO",
+  "to": "false",
+  "by": [
+   "bell",
+   "^act/done then cause"
+  ]
+ },
+ {
+  "id": "bell/hidden is not gone",
+  "file": "bell.ts",
+  "from": "new Bell(w, 100, true, [])",
+  "to": "new Bell(w, 100, false, [])",
+  "by": [
+   "bell",
+   "^act/hidden"
+  ]
+ },
+ {
+  "id": "bell/dismiss a task",
+  "file": "notifications.ts",
+  "from": "if (item?.resolve === AUTO && item.kind === TASK)",
+  "to": "if (false)",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ]
+ },
+ {
+  "id": "bell/dismiss twice",
+  "file": "notifications.ts",
+  "from": "if (await first(known, [w.user!.id, key])) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ],
+  "equivalent": "الفهرسُ الفريد يردّ المكرّر: الفحصُ يوفّر الكتابة وحدها"
+ },
+ {
+  "id": "bell/clear tasks",
+  "file": "notifications.ts",
+  "from": "items.filter((i) => i.kind !== TASK)",
+  "to": "items",
+  "by": [
+   "bell",
+   "^act/clear"
+  ]
+ },
+ {
+  "id": "bell/open news",
+  "file": "notifications.ts",
+  "from": "if (item?.kind !== TASK) return ok('gone')\n",
+  "to": "if (!item) return ok('gone')\n",
+  "by": [
+   "bell",
+   "^act/open|^all/"
+  ]
+ },
+ {
+  "id": "bell/done without proof",
+  "file": "notifications.ts",
+  "from": "if (item.resolve === AUTO)\n    return refused(\n      'unresolved'",
+  "to": "if (false)\n    return refused(\n      'unresolved'",
+  "by": [
+   "bell",
+   "^act/done$"
+  ]
+ },
+ {
+  "id": "bell/snooze clears done",
+  "file": "notifications.ts",
+  "from": "interval '1 minute', done_at = null`",
+  "to": "interval '1 minute'`",
+  "by": [
+   "bell",
+   "^act/snooze$"
+  ]
+ },
+ {
+  "id": "bell/history window",
+  "file": "notifications.ts",
+  "from": "interval '30 days' order by resolved_at",
+  "to": "interval '300 days' order by resolved_at",
+  "by": [
+   "bell",
+   "^act/history bounds 20"
+  ]
+ },
+ {
+  "id": "bell/history of others",
+  "file": "notifications.ts",
+  "from": "from notification_states where user_id = $1 and business_id = $2\n        and resolved_at",
+  "to": "from notification_states where $1::int > 0 and business_id = $2\n        and resolved_at",
+  "by": [
+   "bell",
+   "^act/history"
+  ]
+ },
+ {
+  "id": "bell/label limit",
+  "file": "notifications.ts",
+  "from": "chars.slice(0, 180).join('').trimEnd()",
+  "to": "chars.slice(0, 180).join('')",
+  "by": [
+   "bell",
+   "^act/long"
+  ]
+ },
+ {
+  "id": "bell/latest held",
+  "file": "notifications.ts",
+  "from": "where business_id = $1 and is_held = false and status",
+  "to": "where business_id = $1 and status",
+  "by": [
+   "bell",
+   "^source/orders|^all/"
+  ]
+ },
+ {
+  "id": "bell/second cycle",
+  "file": "notifications.ts",
+  "from": "      where not exists (select 1 from notification_states where user_id = $2::bigint and business_id = $1::bigint and notif_key = $3::varchar and resolved_at is null)\n",
+  "to": "",
+  "by": [
+   "bell",
+   "^parallel/open"
+  ],
+  "equivalent": "سباقٌ ضيّق: لا يقع في كلّ تشغيل (وقع في تشغيل 23 ديسمبر فأُضيف الشرط)"
  }
 ]

@@ -26,7 +26,7 @@ type Row = Record<string, any>
 const SUBJECT = 'customer_invoice_preparation'
 const [STEP, MOST] = [200, 1000]
 const danger = (c: Ctx, msg: string): Reply => back({ msg: c.t(msg), type: 'danger' })
-const invoicesOn = (c: Ctx): boolean => Boolean(c.shop.business.customer_invoice_preparation_enabled)
+export const invoicesOn = (c: Ctx): boolean => Boolean(c.shop.business.customer_invoice_preparation_enabled)
 
 export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const r = reading(c)

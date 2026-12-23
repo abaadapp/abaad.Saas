@@ -22,14 +22,14 @@ import {
 import { customerRows, customerTotals } from './support/register.js'
 
 const PER = 10
-const SORTS: Record<string, string> = {
+export const SORTS: Record<string, string> = {
   name: 'name',
   orders: 'purchases_count',
   total_spent: 'purchases_total',
   last_order: 'last_purchase_at',
   points: 'points',
 }
-async function filter(r: X.Reading, q: Record<string, unknown>) {
+export async function filter(r: X.Reading, q: Record<string, unknown>) {
   const term = searchTerm(q)
   const like = `%${term}%`
   const missing = X.text(q, 'missing')

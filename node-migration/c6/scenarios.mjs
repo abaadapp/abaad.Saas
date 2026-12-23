@@ -1,6 +1,7 @@
 // C6 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `parallel` طلباتٌ معًا؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول.
 import { createHmac } from 'node:crypto'
-const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
+import forms from './scenarios_forms.mjs'
+export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
 function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
   const obj = { id: 7001, amount_cents: link?.cents, currency: 'OMR', created_at: '2026-12-23T10:00:00.000000', error_occured: false, has_parent_transaction: false, integration_id: 1, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false,
@@ -363,7 +364,7 @@ export default function scenarios(id) {
   add('paymob/رقمُ العمليّة على رابطٍ آخر', null, [notice(pl.part), notice(pl.free)])
   add('paymob/بالمرجع بلا رقم طلب', null, notice(pl.part, { order: { merchant_order_id: pl.part?.reference } }))
   add('paymob/ما لا نعرفه', null, [notice(pl.part, { order: { id: 1, merchant_order_id: 'pay-zz' } }), notice(pl.part, { order: { id: 1, merchant_order_id: 'zz' } }), { as: null, csrf: false, path: '/webhooks/paymob', body: {} }, { as: null, csrf: false, path: '/webhooks/paymob', body: { obj: 'x' } }].map((s) => ({ ...s, headers: { Accept: 'application/json' } })))
-  add('paymob/يُرسل المدفوعةَ إلى التجهيز ويكسب نقاطًا', null, notice(pl.late), { before: [...prep('today'), "update customer_payment_links set status = 'pending', expires_at = now() + interval '5 days' where reference = 'pay-c6-late'", ...set('loyalty_enabled', '1'), 'update plans set capabilities = \'["loyalty"]\''] })
+  add('paymob/يُرسل المدفوعةَ إلى التجهيز ويكسب نقاطًا', null, notice(pl.late), { before: [...prep('today'), "update customer_payment_links set status = 'pending', expires_at = '2027-06-01 10:00:00' where reference = 'pay-c6-late'", ...set('loyalty_enabled', '1'), 'update plans set capabilities = \'["loyalty"]\''] })
   add('paymob/عميلُه حُذف', null, notice(pl.part), { before: `update customers set deleted_at = '2026-12-20' where id = ${customer.hotel}` })
   add('paymob/اليومُ مقفل', null, notice(pl.part), { statusOnly: true, before: set('books_closed_through', '2099-01-31') })
 
@@ -401,6 +402,7 @@ export default function scenarios(id) {
   add('gateway/قالبٌ لا نعرفه', 'admin_a', get(G), { before: "update businesses set storefront_theme = 'zz' where id = 1" })
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
+  forms(id, add, { post, put, del, get, en })
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */

@@ -17,7 +17,7 @@ const failed = await world(async (ids) => {
   add('create/then download', [...enter('admin_a'), create, latest()])
   add('create/other shop', [...enter('admin_b'), create, latest(2)])
   add('latest/none', [...enter('admin_a'), latest(), back()])
-  add('create/throttle 6', [...enter('admin_b'), ...Array(7).fill(create)])
+  add('create/throttle 6', [...enter('admin_b'), ...Array(7).fill(create)], { disk: 'last' })
   add('restore/not owner', [...enter('manager_a'), create, back(), upload(Buffer.from('{}'))])
   add('restore/not confirmed', [...enter('admin_a'), back({}), back({ confirm: '0' }), upload(null, []), json(back({}))])
   const HURT = "delete from order_items where id in (select id from order_items order by id limit 5); update customers set name = 'غُيّر', deleted_at = now() where business_id = 1; update products set price = price + 1 where business_id = 1; update businesses set phone = '000', name = 'غُيّر' where id = 1; insert into customers (business_id, name, phone) values (1, 'بعد النسخة', '1'); update users set name = 'غُيّر', status = 'موقوف', phone = 'x' where email in ('sales_a@poc.test', 'manual_a@poc.test'); update users set name = 'أنا' where email = 'admin_a@poc.test'"

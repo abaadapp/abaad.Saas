@@ -86,7 +86,7 @@ async function locked<T>({ x }: Api, name: string, seconds: number, busy: string
   }
 }
 /** رابطٌ واحدٌ حيٌّ للفاتورة: القائمُ بالمبلغ نفسه يُعاد، وبغيره يُلغى أوّلًا، وما لم تُعرف نتيجتُه يُسأل عنه */
-const forInvoice = (a: Api, id: number, amount: number | null, description: string | null, anyway: boolean): Promise<{ link: Row; reused: boolean }> =>
+export const forInvoice = (a: Api, id: number, amount: number | null, description: string | null, anyway: boolean): Promise<{ link: Row; reused: boolean }> =>
   locked(a, 'payment-link:invoice:' + id, 90, a.t('يُنشأ رابطُ دفعٍ لهذه الفاتورة الآن — انتظر لحظة ثمّ حدّث الصفحة.'), async () => {
     const { x, bid, t } = a
     await x.q("update customer_payment_links set status = 'expired', updated_at = $2 where status = 'pending' and expires_at is not null and expires_at < $2 and business_id = $1", [bid, stamp()])

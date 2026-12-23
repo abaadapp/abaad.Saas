@@ -70,6 +70,9 @@ const plain = (j) => { if (j && typeof j === 'object' && 'trace' in j && 'except
 const live = (v) => v.replace(/s:19:\\?"\d{19}\\?"/g, '«stamp»')
 async function delta(base) {
   const d = await state.deltaOf(base, await state.dumpState(['migrations']))
+  // كنسُ الجلسات المنتهية عند Laravel قرعةٌ (2 من كلّ 100 طلب) وNode لا يكنس: المنتهي لا يُعدّ في الجانبين
+  const dead = (r) => r && Number(r.last_activity) < Date.now() / 1000 - 7200
+  if (d.sessions) d.sessions = { inserted: d.sessions.inserted.filter((r) => !dead(r)), updated: d.sessions.updated.filter((u) => !dead(u.after)), deleted: d.sessions.deleted.filter((r) => !dead(r)) }
   const out = {}
   // ذاكرتان لا أثرَ لهما في الجواب: الجرس (bell-feed) يكتبه رسمُ `notifications` المشتركة (known-gaps)، وأوّلُ سنةٍ فيها بيع (period-first-year) يحسبها C2 كلَّ مرّة
   const masked = (r) => JSON.stringify({ ...r, id: 0, payload: r.payload && Buffer.from(r.payload, 'base64').toString('utf8').replace(/[A-Za-z0-9]{40}/g, '') })
@@ -140,6 +143,8 @@ export async function run(def) {
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }
   if (def.disk) {
+    // نسخٌ متتابعة: الثانيةُ الواحدة تجمع نسختين في ملفٍّ واحد، فعددُ الملفّات صدفةُ توقيت؛ والأخيرةُ تحمل أثرَ ما قبلها كلَّه
+    if (def.disk === 'last') for (const x of [l, n]) x.files = x.files.slice(-1)
     const names = (x) => [...new Set(x.files.map((f) => plainBackup(f.name)))].join(' ')
     if (names(l) !== names(n)) diffs.push({ path: 'disk', laravel: names(l), node: names(n) })
     else if (l.files.length === n.files.length) l.files.forEach((f, i) => { const g = firstGap(f.text, n.files[i].text); if (g) diffs.push({ path: `disk:${plainBackup(f.name)}`, laravel: g[0], node: g[1] }) })

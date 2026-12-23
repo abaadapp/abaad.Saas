@@ -3,13 +3,11 @@
  * سقوطُه لا يُسقط التحصيل: يُكتب سببُه على صفّ التجهيز ويُعاد في الأمر المجدول.
  */
 import { stamp } from '../console/clock.js'
-import { env } from '../console/ctx.js'
+import { noticesOn } from './notices.js'
 import { ISSUED, outstanding, SUMS } from './figures.js'
-import { NotPorted, num, type Api, type Books, type Row } from './kit.js'
+import { NotPorted, type Api, type Books, type Row } from './kit.js'
 
 const PAYMOB = 'Paymob', BOUNCED = 'مرتجع', KIND = 'customer_invoice_preparation'
-/** `config whatsapp.invoice_task_notices_businesses` */
-const noticesOn = (bid: number) => (env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(',').map((v) => Math.trunc(num(v))).includes(bid)
 
 /** رسالتا واتساب بعد الظهور على اللوحة لمسار T11: يُسأل عنهما داخل معاملة المال قبل أن تُثبَّت، فلا يُكتب نصفُ الأثر */
 export async function assertPortable(x: Books, bid: number, invoiceIds: number[]): Promise<void> {

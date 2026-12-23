@@ -27,6 +27,17 @@ export const readSetting = (bid: number, key: string, on?: Queryable): Promise<s
     [bid, key],
     on
   )
+/** ‎pluck('value', 'key')‎: لا قيدَ تفرّدٍ على الجدول، فإن تكرّر المفتاح غلب آخرُ صفّ — و‎value()‎ أعلاه يأخذ أوّلها */
+export async function pluckSettings(
+  bid: number,
+  keys: string[]
+): Promise<Map<string, string | null>> {
+  const rows = await all(
+    'select key, value from settings where business_id = $1 and key = any($2) order by id',
+    [bid, keys]
+  )
+  return new Map(rows.map((r) => [r.key, r.value]))
+}
 /** ‎Setting::updateOrCreate‎ */
 export async function writeSetting(
   tx: PoolClient,

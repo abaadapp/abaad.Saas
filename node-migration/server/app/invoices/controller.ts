@@ -1,7 +1,6 @@
 /** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
 import type { HttpContext } from '@adonisjs/core/http'
-import { NotPorted } from '../t3/sale.js'
-import { merchant, type Handler } from '../settings/http.js'
+import { behind } from '../orders/gate.js'
 import { cancel } from './cancel.js'
 import { convert } from './convert.js'
 import * as corrections from './corrections.js'
@@ -11,15 +10,14 @@ import * as deliveries from './deliveries.js'
 import { issueInvoice } from './issue.js'
 import { customerLink, invoiceLink } from './links.js'
 import * as list from './list.js'
+import * as pages from './pages.js'
 import * as payments from './payments.js'
 import * as paymob from './paymob_settings.js'
+import * as sales from './sales_register.js'
 import { webhook } from './paymob_webhook.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
 
-const behind = (handler: Handler) => (ctx: HttpContext) => merchant(ctx, handler)
-/** ورقةُ PDF: بديلُ mPDF قرارُ المالك (docs/PDF-REPLACEMENT-STUDY.md) — لا سجلَّ يُكتب ولا ورقةَ تُدّعى */
-const pdf = (what: string) => behind(async () => { throw new NotPorted('PDF: ' + what) })
 
 export default class InvoicesController {
   projectsIndex = behind(projects.index)
@@ -38,16 +36,13 @@ export default class InvoicesController {
   quotationsDestroy = behind(quotations.destroy)
   quotationsStatus = behind(quotations.status)
   quotationsConvert = behind(convert)
-  quotationsPdf = pdf('عرض السعر')
 
   deliveriesIndex = behind(deliveries.index)
   deliveriesStore = behind(deliveries.store)
   deliveriesCancel = behind(deliveries.cancel)
-  deliveriesPdf = pdf('مذكّرة التسليم')
 
   paymentsStore = behind(payments.pay)
   paymentsCancel = behind(payments.cancelPayment)
-  paymentsPdf = pdf('سند القبض')
 
   invoicesIndex = behind(list.index)
   invoicesStoreCustomer = behind(storeCustomer)
@@ -58,9 +53,9 @@ export default class InvoicesController {
   invoicesCreditNote = behind(creditNote)
 
   correctionsIndex = behind(corrections.index)
-  correctionsApprove = behind(corrections.approve)
-  correctionsReject = behind(corrections.reject)
-  correctionsWithdraw = behind(corrections.withdraw)
+  correctionsApprove = behind(corrections.approve, { throttle: ['financial-correction', 30] })
+  correctionsReject = behind(corrections.reject, { throttle: ['financial-correction', 30] })
+  correctionsWithdraw = behind(corrections.withdraw, { throttle: ['financial-correction', 30] })
 
   paymobWebhook = webhook
   invoicesPaymentLink = behind(invoiceLink)
@@ -68,4 +63,34 @@ export default class InvoicesController {
 
   paymobShow = behind(paymob.show)
   paymobSave = behind(paymob.save)
+
+  salesIndex = behind(sales.index)
+  salesPos = behind(sales.pos)
+  salesWebsite = behind(sales.website)
+  salesCsv = behind(sales.csv, { export: true })
+  salesXlsx = behind(sales.xlsx, { export: true })
+
+  invoicesShow = behind(pages.show)
+  invoicesCreate = behind(pages.create)
+  creditNotesShow = behind(pages.creditNote)
+  debitNotesShow = behind(pages.debitNote)
+  paymentsShow = behind(pages.receipt)
+
+  invoicesStore = behind(pages.store)
+  invoicesPreview = behind(pages.preview)
+  invoicesEdit = behind(pages.edit)
+  invoicesUpdate = behind(pages.update, { throttle: ['customer-invoice-edit', 30] })
+  invoicesEditPreview = behind(pages.editPreview)
+  invoicesReplace = behind(pages.replace, { throttle: ['customer-invoice-edit', 30] })
+  invoicesBranding = behind(pages.branding)
+  invoicesAttach = behind(pages.attach)
+  invoicesDetach = behind(pages.detach)
+  /** رقمُ المتجر في الرابط يُفحص إن حُمل (‎TenantExportGuard::DOCUMENTS‎) */
+  invoicesAttachment = (ctx: HttpContext) => behind(pages.attachment, { export: (ctx.request.qs().expected_business_id ?? '') !== '' })(ctx)
+  invoicesBoutiquePieces = behind(pages.boutiquePieces, { may: 'boutique.invoiceMoney' })
+  invoicesRemind = behind(pages.remind)
+  invoicesWhatsApp = behind(pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] })
+  preparationSave = behind(pages.savePreparation)
+  preparationRemove = behind(pages.removePreparation)
+  preparationActivate = behind(pages.activatePreparation)
 }

@@ -1,5 +1,7 @@
 /** C8 — مساراتُ الطلبات والعملاء والكوبونات. الطريقةُ والمسارُ وقيودُه من المانيفست (PROGRESS-C8 §8 للسطر المطلوب في routes.ts) */
 import config from '@adonisjs/core/services/config'
+import router from '@adonisjs/core/services/router'
+import { C as CONST } from '../app/orders/constants.js'
 import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 
 const C = () => import('../app/orders/controller.js')
@@ -28,8 +30,17 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customers.addresses.delete': [C, 'customersAddressDelete'],
   'admin.customers.restore': [C, 'customersRestore'],
   'admin.customers.purge': [C, 'customersPurge'],
+  'admin.customers.portal.stop': [C, 'portalStop'],
+  'admin.customers.portal.allow': [C, 'portalAllow'],
+  'admin.customers.portal.poster': [C, 'portalPoster'],
 
   'admin.orders.index': [C, 'ordersIndex'],
+  'admin.customers.export.xlsx': [C, 'customersExport'],
+  'admin.customers.import.upload': [C, 'customersImport'],
+  'admin.customers.import.preview': [C, 'customersImportPreview'],
+  'admin.customers.import.confirm': [C, 'customersImportConfirm'],
+  'admin.customers.import.cancel': [C, 'customersImportCancel'],
+
   'admin.orders.collection': [C, 'ordersCollection'],
   'admin.orders.send': [C, 'ordersSend'],
   'admin.orders.contactRecipient': [C, 'ordersContactRecipient'],
@@ -37,6 +48,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.orders.reviewInvite': [C, 'ordersReviewInvite'],
   'admin.orders.statusNotice': [C, 'ordersStatusNotice'],
   'admin.orders.details.update': [C, 'ordersDetails'],
+  'admin.orders.giftcard': [C, 'orderCardFile'],
 
   'admin.preparation.index': [C, 'preparationIndex'],
   'admin.preparation.check': [C, 'preparationCheck'],
@@ -45,6 +57,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.preparation.invoiceRequeue': [C, 'taskRequeue'],
   'admin.preparation.invoicePrintConfirm': [C, 'taskPrintConfirm'],
   'admin.preparation.invoiceMove': [C, 'taskMove'],
+  'admin.preparation.invoiceDetails': [C, 'taskDetails'],
+  'admin.preparation.giftcard': [C, 'preparationCardFile'],
 }
 registerFromManifest(ROUTES)
 
@@ -52,3 +66,18 @@ registerFromManifest(ROUTES)
 const manual = config.get<string[]>('bodyparser.multipart.processManually')
 for (const { pattern, method, name } of registeredFromManifest())
   if (method !== 'GET' && name in ROUTES) manual.push(pattern)
+
+/**
+ * «بوابة عملاء RIBBON»: مساراتُها على نطاقها وحده (Route::domain) ومانيفستُ التسجيل يتركُ ما له نطاق.
+ * الصفحةُ نفسُها (my.index) وأوراقُها (my.paper*) عند Laravel — PROGRESS-C8 §4.
+ */
+const P = () => import('../app/orders/customer_portal.js')
+router
+  .group(() => {
+    router.post('/my/session', [P, 'login']).as('my.login')
+    router.post('/my/logout', [P, 'logout']).as('my.logout')
+    router.get('/my/data', [P, 'data']).as('my.data')
+    router.get('/my/points', [P, 'points']).as('my.points')
+    router.get('/my/logo', [P, 'logo']).as('my.logo')
+  })
+  .domain(CONST.PORTAL.HOST)

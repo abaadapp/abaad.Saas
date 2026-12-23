@@ -22,14 +22,17 @@ async function restart() {
   for (let i = 0; i < 200; i++) { if (await up()) return true; await new Promise((r) => setTimeout(r, 100)) }
   return false
 }
+// المسافاتُ لا تُطابَق حرفًا: المنسِّقُ يكسر الأسطر كما يشاء
+const spot = (from) => new RegExp(from.trim().split(/\s+/).map((t) => t.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('\\s+').replaceAll('\\(', '\\(\\s*').replaceAll('\\)', '\\s*,?\\s*\\)'), 'g')
+const off = list.map(([file, from]) => [file, from, (readFileSync(resolve(DIR, file), 'utf8').match(spot(from)) ?? []).length]).filter((x) => x[2] !== 1)
+if (off.length) { for (const o of off) console.log(`لا تطابق موضعًا واحدًا (${o[2]}): ${o[0]} «${o[1]}»`); process.exit(2) }
 const survived = [], original = {}, t0 = Date.now()
 await world(actorsOf(scenarios({})), async () => {
   const all = scenarios(id)
   try {
     for (const [file, from, to, names] of list) {
       const path = resolve(DIR, file); original[path] ??= readFileSync(path, 'utf8')
-      if (original[path].split(from).length !== 2) throw new Error(`الطفرة لا تطابق موضعًا واحدًا (${original[path].split(from).length - 1}): ${file} «${from}»`)
-      writeFileSync(path, original[path].replace(from, () => to))
+      writeFileSync(path, original[path].replace(spot(from), () => to))
       let dead = !(await restart()) && 'لم يُقلع'
       const chosen = all.filter((d) => names.split(',').some((n) => d.name.startsWith(n)))
       if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)

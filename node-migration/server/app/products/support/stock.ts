@@ -5,6 +5,7 @@
 import { DateTime, now, stamp } from '../../console/clock.js'
 import { Ctx as LedgerCtx } from '../../console/ctx.js'
 import { post, type Line } from '../../console/support/ledger.js'
+import type { Queryable } from '../../settings/business.js'
 import type { Ctx } from '../../settings/http.js'
 import { currentBranchId } from '../../t5/shared.js'
 import { roundN } from '../../t5/round.js'
@@ -16,7 +17,7 @@ const LOSS_SOURCE = 'تعديل مخزون', LOSS_METHOD = 'قيد داخلي', 
 const MOVEMENT = 'App\\Models\\InventoryMovement'
 
 /** Demo::activeBranchId — الفرعُ المختار في الجلسة، أو أوّلُ فروع المتجر */
-export async function activeBranch(c: Ctx, q: Q): Promise<number | null> {
+export async function activeBranch(c: Ctx, q: Queryable): Promise<number | null> {
   const chosen = await currentBranchId(c.bid, c.session)
   if (chosen !== null) return chosen
   const main = await value(q, 'select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [c.bid])
@@ -29,13 +30,13 @@ export function ledgerOn(c: Ctx, tx: Q): LedgerCtx {
   return x
 }
 /** BranchStock::refuseOverdraw */
-export async function refuseOverdraw(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number): Promise<void> {
+export async function refuseOverdraw(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number, field = 'quantity'): Promise<void> {
   if (!branchId || delta >= 0) return
   const have = phpInt(await value(tx, 'select quantity from branch_stocks where branch_id = $1 and product_id = $2', [branchId, product.id]))
   if (have + delta >= 0) return
   const branch = await value(tx, 'select name from branches where business_id = $1 and id = $2 and deleted_at is null', [c.bid, branchId])
   throw refuse(c, {
-    quantity: c.t(
+    [field]: c.t(
       'لا يكفي رصيد الفرع «:branch» للمنتج «:product»: فيه :have وهذا التعديل ينقص :need. غيّر الفرع الحالي إلى فرعٍ يحوي الكمية أو انقل المخزون بين الفروع أوّلًا.',
       { branch: branch ?? '', product: product.name, have, need: -delta }
     ),
@@ -67,26 +68,30 @@ async function consigned(c: Ctx, e: Entry, product: Row, delta: number): Promise
   await expense(c, e, owed, CONSIGNED_LOSS)
   return true
 }
-/** StockLedger::note بلا ملاحظة — الحركةُ ثمّ قيدُها: افتتاحيٌّ على رأس المال، أو تعديلٌ يدويٌّ فاقدًا أو زيادة */
-export async function note(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number, type: typeof OPENING | typeof MANUAL): Promise<void> {
-  if (delta === 0 || !(product.tracks_stock ?? true)) return
+type NoteOptions = { note?: string | null; post?: boolean }
+/** StockLedger::note — الحركةُ ثمّ قيدُها: افتتاحيٌّ على رأس المال، أو تعديلٌ يدويٌّ فاقدًا أو زيادة. يعيد معرّفَ الحركة */
+export async function note(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number, type: typeof OPENING | typeof MANUAL, o: NoteOptions = {}): Promise<number | null> {
+  if (delta === 0 || !(product.tracks_stock ?? true)) return null
   const movement = await create(tx, 'inventory_movements', {
     business_id: c.bid, branch_id: branchId, product_id: product.id, product_name: product.name, sku: product.sku, type,
-    quantity: (delta > 0 ? '+' : '') + delta, employee_name: c.user.name, note: null,
+    quantity: (delta > 0 ? '+' : '') + delta, employee_name: c.user.name, note: o.note ?? null,
   })
+  const id = Number(movement.id)
+  if (o.post === false) return id
   const label = type === OPENING ? 'رصيد افتتاحي: ' : 'تعديل يدوي: '
-  const e: Entry = { tx, description: c.t(label) + product.name, at: now(), branchId, movementId: Number(movement.id) }
-  if (type === MANUAL && (await consigned(c, e, product, delta))) return
+  const e: Entry = { tx, description: c.t(label) + product.name + (o.note?.trim() ? ` — ${o.note}` : ''), at: now(), branchId, movementId: id }
+  if (type === MANUAL && (await consigned(c, e, product, delta))) return id
   const worth = roundN(Math.abs(delta) * Number(product.cost), 3)
-  if (worth <= 0) return
+  if (worth <= 0) return id
   if (type === OPENING) {
     await write(c, e, OPENING, [{ account: 'inventory', debit: worth }, { account: 'capital', credit: worth }])
-    return
+    return id
   }
   if (delta > 0) {
     await write(c, e, LOSS_SOURCE, [{ account: 'inventory', debit: worth }, { account: 'cogs', credit: worth }])
-    return
+    return id
   }
   await write(c, e, LOSS_SOURCE, [{ account: 'other_expenses', debit: worth }, { account: 'inventory', credit: worth }])
   await expense(c, e, worth, MANUAL)
+  return id
 }

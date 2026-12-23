@@ -1,5 +1,6 @@
 // C15 — صلابةُ المحرّك: مهلة، سقوطٌ أثناء الرسم، طابورٌ ممتلئ، إعادةُ إقلاع، تنظيفُ القرص، ولا شبكةَ ولا قرصَ ولا جافاسكربت من الورقة.   node c15/engine.mjs
 import './ts.mjs'
+import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,5 +22,11 @@ const dirs = () => readdirSync(tmpdir()).filter((d) => d.startsWith('abaad-pdf-'
 { const e = mk({ recycle: 3 }); const p = new Set(); for (let i = 0; i < 7; i++) { await e.render(job('r' + i)); p.add(e.pid) } ok('تُبدَّل العمليّةُ بعد عددٍ من الأوراق', e.stats.launches >= 2 && e.stats.failed === 0, `${e.stats.launches} إقلاع في 7 أوراق`); await e.stop() }
 { const e = mk({ idleMs: 200 }); await e.render(job('i')); const pid = e.pid; await new Promise((r) => setTimeout(r, 900)); let alive = true; try { process.kill(pid, 0) } catch { alive = false } ok('الخاملةُ تُغلق إن طُلب', !alive); ok('وتعود عند الحاجة', isPdf(await e.render(job('ii')))); await e.stop() }
 { const e = mk({ bin: '/nonexistent/chrome' }), x = await err(e.render(job('n'))); ok('متصفّحٌ مفقود: خطأٌ لا تعليق', x instanceof Error, x?.constructor?.name); await e.stop() }
-ok('لا مجلّداتِ مؤقّتةٌ باقية', dirs() === was, `${was} ← ${dirs()}`)
+{ // إيقافُ الخادم: لا يبقى Node ينتظر المتصفّح، ولا المتصفّحُ يتيمًا
+  const { spawn } = await import('node:child_process'), src = `import '${import.meta.dirname}/ts.mjs'; const { PdfEngine } = await import('${import.meta.dirname}/../server/app/pdf/engine/engine.ts'); const e = new PdfEngine({ args: ${JSON.stringify(args)} }); await e.render({ kind: 'strip', html: '<p>x</p>', widthMm: 80, locale: 'ar' }); const t = setInterval(() => 0, 1e3); process.on('SIGTERM', () => clearInterval(t)); console.log(e.pid)`
+  for (const sig of ['SIGTERM', 'SIGKILL']) { const p = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', src], { stdio: ['ignore', 'pipe', 'inherit'] }), pid = await new Promise((r) => p.stdout.once('data', (d) => r(Number(d)))), t = performance.now(); p.kill(sig); const code = await Promise.race([new Promise((r) => p.once('exit', () => r('خرج'))), new Promise((r) => setTimeout(() => r('عالق'), 5000))]), ms = Math.round(performance.now() - t); let left = true; for (let i = 0; i < 40 && left; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 100)) } catch { left = false } } ok(`${sig}: الخادمُ يخرج ومتصفّحُه معه`, code === 'خرج' && !left, `${code} ${ms}ms`); p.kill('SIGKILL') }
+}
+// المقتولُ قسرًا لا يمسح مجلّدَه: يمسحه الخادمُ التالي عند إقلاعه
+await new Promise((r) => { const p = spawnSync(process.execPath, ['--no-warnings', '--input-type=module', '-e', `import '${import.meta.dirname}/ts.mjs'; const { PdfEngine } = await import('${import.meta.dirname}/../server/app/pdf/engine/engine.ts'); const e = new PdfEngine({ args: ${JSON.stringify(args)} }); await e.render({ kind: 'strip', html: 'x', widthMm: 80, locale: 'ar' }); await e.stop()`]); r(p) })
+ok('لا مجلّداتِ مؤقّتةٌ باقية', dirs() <= was, `${was} ← ${dirs()}`)
 console.log(`C15-ENGINE ${bad ? 'FAIL ' + bad : 'PASS'}`); process.exit(bad ? 1 : 0)

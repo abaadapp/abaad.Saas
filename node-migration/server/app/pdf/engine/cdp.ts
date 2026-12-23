@@ -3,12 +3,32 @@
  * ما نحتاجه من Chromium تسعةُ أوامر؛ وpuppeteer-core تضيف 60 MB تقريبًا على القرص ونبضًا وتحديثًا يتبع إصدارها.
  */
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 
 export class EngineGone extends Error {}
+/** ما لم يمت بعد: يُقتل بخروج Node ولا يبقى يتيمًا */
+const live = new Set<Cdp>()
+process.on('exit', () => {
+  for (const c of live) c.bury()
+})
+/** مجلّدٌ تركه خادمٌ قُتل قسرًا (اسمُه يحمل رقمَ عمليّته): يُمسح عند أوّل إقلاع */
+let swept = false
+const sweep = () => {
+  if (swept) return
+  swept = true
+  for (const d of readdirSync(tmpdir())) {
+    const pid = Number(/^abaad-pdf-(\d+)-/.exec(d)?.[1])
+    if (!pid) continue
+    try {
+      process.kill(pid, 0)
+    } catch (e: any) {
+      if (e.code === 'ESRCH') rmSync(join(tmpdir(), d), { recursive: true, force: true })
+    }
+  }
+}
 type Waiter = { ok: (v: any) => void; no: (e: Error) => void }
 
 export class Cdp {
@@ -23,7 +43,8 @@ export class Cdp {
   readonly gone: Promise<void>
 
   constructor(bin: string, args: string[]) {
-    this.dir = mkdtempSync(join(tmpdir(), 'abaad-pdf-'))
+    sweep()
+    this.dir = mkdtempSync(join(tmpdir(), `abaad-pdf-${process.pid}-`))
     this.child = spawn(bin, [...args, '--remote-debugging-pipe', `--user-data-dir=${this.dir}`, 'about:blank'], {
       stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
       // لا شيء من بيئة الخادم (أسراره) يبلغ المتصفّح
@@ -35,6 +56,7 @@ export class Cdp {
       const end = () => {
         if (!this.alive) return
         this.alive = false
+        live.delete(this)
         for (const w of this.wait.values()) w.no(new EngineGone('توقّف المتصفّح'))
         this.wait.clear()
         rmSync(this.dir, { recursive: true, force: true, maxRetries: 3 })
@@ -43,6 +65,11 @@ export class Cdp {
       this.child.once('exit', end)
       this.child.once('error', end)
     })
+    // أنبوبٌ مفتوحٌ يُبقي Node حيًّا بعد SIGTERM فلا ينتهي الخادمُ القديم أبدًا؛ والورقةُ الجارية تُبقيه بمهلتها
+    this.child.unref()
+    ;(this.out as any).unref()
+    ;(input as any).unref()
+    live.add(this)
     this.out.on('error', () => {})
     input.on('error', () => {})
     input.on('data', (b: Buffer) => this.read(b))
@@ -88,7 +115,15 @@ export class Cdp {
   forget(sessionId: string) {
     for (const k of this.on.keys()) if (k.startsWith(sessionId + ':')) this.on.delete(k)
   }
+  /** عند خروج العمليّة: لا انتظارَ لحدث */
+  bury() {
+    this.child.kill('SIGKILL')
+    try {
+      rmSync(this.dir, { recursive: true, force: true })
+    } catch {}
+  }
   kill() {
+    if (this.alive) this.child.ref()
     this.child.kill('SIGKILL')
     return this.gone
   }

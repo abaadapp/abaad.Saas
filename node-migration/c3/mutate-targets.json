@@ -86,5 +86,15 @@
  ],
  "support/money.ts": [
   "reports:email"
+ ],
+ "commands/manual_finance.ts": [
+  "finance:backfill",
+  "finance:repair",
+  "finance:post-missing-stock",
+  "finance:post-missing-goods",
+  "inventory:"
+ ],
+ "commands/domains_check.ts": [
+  "domains:check"
  ]
 }

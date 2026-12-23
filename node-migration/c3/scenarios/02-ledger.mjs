@@ -51,6 +51,7 @@ export default [
   post('dry', async (h) => { await order(h, {}) }, { run: [[POST, '--dry-run']], writes: false }),
   post('books-closed-refuses-old', async (h) => { await h.setting(1, 'books_closed_through', '2026-02-28'); await order(h, { ordered_at: '2026-02-28 23:59:59' }); await order(h, { ordered_at: '2026-03-01 00:00:00' }); await order(h, { ordered_at: '2026-01-01 00:00:00' }) }, { expect: entries(2) }),
   post('vat-filed-refuses', async (h) => { await h.setting(1, 'vat_filed_through', '2026-03-31'); await h.setting(1, 'books_closed_through', '2026-01-31'); await order(h, {}) }, { writes: false }),
+  post('books-later-than-vat', async (h) => { await h.setting(1, 'vat_filed_through', '2026-01-31'); await h.setting(1, 'books_closed_through', '2026-02-28'); await order(h, { ordered_at: '2026-02-10 10:00:00' }); await order(h, { ordered_at: '2026-01-10 10:00:00' }) }, { writes: false }),
   post('vat-filed-refuses-ar', async (h) => { await h.setting(1, 'vat_filed_through', '2026-03-31'); await order(h, {}) }, { writes: false, locale: 'ar' }),
   post('arabic-descriptions', async (h) => { await order(h, {}) }, { locale: 'ar' }),
   post('closed-account-refused-others-continue', async (h) => { await h.q(`update accounts set active=false where business_id=1 and system_key='sales'`); await order(h, {}); await order(h, { channel: 'website' }); await order(h, { business_id: 2 }) }, { expect: entries(4) }),

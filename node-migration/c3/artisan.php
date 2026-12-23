@@ -7,7 +7,7 @@ if ($p = getenv('C3_POLICIES')) {
     $reg = \App\Support\AccountingPolicies::REGISTRY; foreach (explode(',', $p) as $k) { if (! isset($reg[$k])) { fwrite(STDERR, "unknown policy $k\n"); exit(2); } $reg[$k]['available'] = true; }
     (new ReflectionProperty(\App\Support\AccountingPolicies::class, 'fake'))->setValue(null, $reg);
 }
-if ($hook = getenv('C3_PHP_HOOK')) { require $hook; }
+if (getenv('C3_DNS')) require __DIR__.'/dns-stub.php';
 // البريدُ يُلتقط قبل أن يخرج (MessageSending يعيد false): سطرُ JSON لكلّ رسالة — لا يُرسل شيء
 if ($cap = getenv('C3_MAIL')) Illuminate\Support\Facades\Event::listen(Illuminate\Mail\Events\MessageSending::class, function ($e) use ($cap) {
     $m = $e->message; $a = fn ($l) => array_map(fn ($x) => $x->getAddress(), $l);

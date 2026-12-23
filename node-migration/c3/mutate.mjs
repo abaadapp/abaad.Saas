@@ -8,6 +8,8 @@ import { resolve } from 'node:path'
 import { q, db, POC } from '../t2/lib.mjs'
 const A = process.argv.slice(2); const opt = (f, d) => { const i = A.indexOf(f); return i >= 0 ? A[i + 1] : d }
 const APP = resolve(POC, 'server/app')
+// لقطةٌ من الكود والسيناريوهات: تعديلٌ في الشجرة أثناء التشغيل (الطويل) لا يغيّر ما يُختبَر
+const SNAP = resolve(POC, 'c3_snap'); rmSync(SNAP, { recursive: true, force: true }); cpSync(import.meta.dirname, SNAP, { recursive: true }); rmSync(resolve(APP, 'console_base'), { recursive: true, force: true }); cpSync(resolve(APP, 'console'), resolve(APP, 'console_base'), { recursive: true })
 // الملفّ ← بادئاتُ السيناريوهات التي تمرّ به
 const TARGETS = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutate-targets.json'), 'utf8'))
 const OPS = [
@@ -26,7 +28,7 @@ function sites(src) {
 const files = opt('--files') ? opt('--files').split(',') : Object.keys(TARGETS); const mutants = []
 for (const f of files) {
   if (!TARGETS[f]) throw new Error('no scenarios declared for ' + f)
-  const src = readFileSync(resolve(APP, 'console', f), 'utf8')
+  const src = readFileSync(resolve(APP, 'console_base', f), 'utf8')
   for (const s of sites(src)) { const code = src.split('\n')[s.line - 1].trim(); const col = s.at - src.lastIndexOf('\n', s.at - 1); mutants.push({ id: createHash('sha1').update(f + code + s.from + s.to + src.split('\n')[s.line - 1].slice(0, col)).digest('hex').slice(0, 8), file: f, ...s, code: code.length > 150 ? '…' + code.slice(Math.max(0, col - 70), col + 70) + '…' : code, only: TARGETS[f].join(',') }) }
 }
 if (A.includes('--list')) { for (const m of mutants) console.log(m.id, m.file + ':' + m.line, JSON.stringify(m.from), '→', JSON.stringify(m.to)); console.log(mutants.length); process.exit(0) }
@@ -35,16 +37,16 @@ const cache = resolve(POC, 'results/c3-laravel-cache'); rmSync(cache, { recursiv
 const jobs = Math.min(Number(opt('--jobs', 4)), mutants.length)
 for (let i = 0; i < jobs; i++) { await q(`drop database if exists "${process.env.ABAAD_POC_DB}_m${i}"`); await q(`create database "${process.env.ABAAD_POC_DB}_m${i}" template "${process.env.ABAAD_POC_DB}_tpl"`) }
 await db.end()
-const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, [resolve(import.meta.dirname, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('close', (code) => ok({ code, out })) })
+const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, [resolve(SNAP, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console_base' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); p.on('close', (code) => ok({ code, out })) })
 // خطُّ الأساس: بلا طفرةٍ كلُّ شيءٍ أخضر — وإلّا فلا معنى لسقوطه بعدها. ويملأ ذاكرةَ نتائج Laravel
 const groups = [...new Set(mutants.flatMap((m) => m.only.split(',')))]
-await Promise.all([...Array(jobs).keys()].map(async (i) => { for (;;) { const g = groups.shift(); if (!g) return; const r = await run(i, g, 'console'); if (r.code !== 0) { console.log('baseline is red for ' + g + '\n' + r.out.slice(0, 1500)); process.exit(2) } } }))
+await Promise.all([...Array(jobs).keys()].map(async (i) => { for (;;) { const g = groups.shift(); if (!g) return; const r = await run(i, g, 'console_base'); if (r.code !== 0) { console.log('baseline is red for ' + g + '\n' + r.out.slice(0, 1500)); process.exit(2) } } }))
 const queue = [...mutants]; const done = []; const t0 = Date.now(); setInterval(() => console.log(`… ${done.length}/${mutants.length} after ${Math.round((Date.now() - t0) / 1000)} s`), 120000).unref()
 await Promise.all([...Array(jobs).keys()].map(async (i) => {
   const dir = `console_m${i}`
   for (;;) {
     const m = queue.shift(); if (!m) break
-    rmSync(resolve(APP, dir), { recursive: true, force: true }); cpSync(resolve(APP, 'console'), resolve(APP, dir), { recursive: true })
+    rmSync(resolve(APP, dir), { recursive: true, force: true }); cpSync(resolve(APP, 'console_base'), resolve(APP, dir), { recursive: true })
     const p = resolve(APP, dir, m.file); const src = readFileSync(p, 'utf8'); writeFileSync(p, src.slice(0, m.at) + m.to + src.slice(m.at + m.from.length))
     const r = await run(i, m.only, dir, ['--bail']); const by = /KILLED by (.*)/.exec(r.out)?.[1]
     m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
@@ -53,6 +55,7 @@ await Promise.all([...Array(jobs).keys()].map(async (i) => {
   }
   rmSync(resolve(APP, dir), { recursive: true, force: true })
 }))
+rmSync(SNAP, { recursive: true, force: true }); rmSync(resolve(APP, 'console_base'), { recursive: true, force: true })
 const n = (s) => done.filter((m) => m.status === s).length
 const path = resolve(import.meta.dirname, 'mutants.json'); const prev = opt('--files') && existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')).filter((m) => !files.includes(m.file)) : []
 writeFileSync(path, JSON.stringify([...prev, ...done.map(({ only, at, by, ...m }) => ({ ...m, by: m.status === 'killed' ? by.split(':').slice(0, 2).join(':').slice(0, 90) : undefined }))].sort((a, b) => (a.file + String(a.line).padStart(5, '0') + a.id < b.file + String(b.line).padStart(5, '0') + b.id ? -1 : 1)), null, 0).replaceAll('},{', '},\n{') + '\n')

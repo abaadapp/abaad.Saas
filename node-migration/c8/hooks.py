@@ -3,8 +3,10 @@
 import pathlib
 routes = pathlib.Path(__file__).resolve().parent.parent / 'server/start/routes.ts'
 s = routes.read_text()
+s = s.replace("router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])\n", '')  # admin.orders.destroy في routes_c8
 if 'routes_c8' not in s:
-    routes.write_text(s + "\nimport './routes_c8.js'\n")
+    s += "\nimport './routes_c8.js'\n"
+routes.write_text(s)
 # خادمُ Vite التطويريّ يردّ 403 على كلّ مضيفٍ لا يعرفه قبل أن يصل الطلبُ إلى المسارات؛ لا أثرَ له في النسخة المبنيّة
 vite = routes.parent.parent / 'vite.config.ts'
 s = vite.read_text()

@@ -23,7 +23,7 @@ $call = function (User $u, string $method, string $uri, array $data = [], ?int $
     $s = app('session')->driver(); $s->flush(); $s->start(); if ($branch) { $s->put('current_branch', $branch); }
     $res = $http->handle($r); $toast = $s->get('toast'); $errors = $s->get('errors');
     if ($res->getStatusCode() >= 400 || $errors || (is_array($toast) && ($toast['type'] ?? '') === 'danger')) {
-        fwrite(STDERR, "REFUSED $method $uri ".$res->getStatusCode().' '.json_encode([$toast, $errors, $json ? json_decode($res->getContent(), true)['message'] ?? null : null], JSON_UNESCAPED_UNICODE)."\n"); exit(1);
+        fwrite(STDERR, "REFUSED $method $uri ".$res->getStatusCode().' '.json_encode([$toast, $errors, $json ? json_decode($res->getContent(), true)['message'] ?? null : null, $res->exception?->getMessage()], JSON_UNESCAPED_UNICODE)."\n"); exit(1);
     }
     return $res;
 };
@@ -87,6 +87,23 @@ $P['gone']->update(['image' => 'products/gone.jpg']); $P['gone']->delete(); $P['
 
 // ───── فواتيرُ عملاءَ لا تغطّي طلبًا: لكلّ مهمّة تجهيزٍ فاتورتُها ─────
 $bill = fn (User $by, Customer $c, float $price, int $branch) => $call($by, 'POST', '/admin/customer-invoices', ['customer_id' => $c->id, 'issue' => true, 'payment_method' => 'آجل', 'branch_id' => $branch, 'items' => [['description' => 'C8 خدمة', 'quantity' => 1, 'unit_price' => $price]]], $branch);
+// ───── طلباتٌ تُلغى: ما يُردّ منها إلى الرفّ والدفتر والنقاط والكوبون ─────
+$make = function (string $name, float $price, array $more = [], ?int $at = null) use ($call, $owner, $b1) { $call($owner, 'POST', '/admin/products', ['name' => $name, 'price' => $price, 'sku' => null, 'barcode' => null, 'category_id' => null] + $more + ['tracks_stock' => true], $at ?? $b1); return Product::where('business_id', 1)->where('name', $name)->firstOrFail(); };
+$stem = $make('C8 ساق', 1, ['cost' => 0.4, 'quantity' => 500]); $box = $make('C8 علبة', 3, ['cost' => 1.25, 'quantity' => 100]);
+$rich = $make('C8 باقةٌ بوصفة', 12, ['tracks_stock' => false, 'composition' => ['variants' => [['name' => 'كبير', 'name_en' => null, 'sku' => null, 'price' => 20], ['name' => 'وسط', 'name_en' => null, 'sku' => null, 'price' => 15]], 'recipe' => [['component_product_id' => $stem->id, 'quantity' => 2.35, 'wastage_percent' => 7], ['component_product_id' => $box->id, 'quantity' => 0.5], ['component_product_id' => $stem->id, 'quantity' => 5.2, 'variant_index' => 0]]]]);
+$mixed = $make('C8 تشكيلة', 7, ['tracks_stock' => false, 'composition' => ['recipe' => [['component_product_id' => $stem->id, 'quantity' => 1.15, 'wastage_percent' => 7]]]]);
+[$big, $middle] = $rich->variants()->orderBy('id')->pluck('id')->all();
+$bear = Addon::create(['business_id' => 1, 'name' => 'C8 دبدوب', 'price' => 2, 'active' => true, 'inventory_product_id' => $box->id, 'inventory_quantity' => 0.4]);
+App\Models\Coupon::create(['business_id' => 1, 'code' => 'C8CUT', 'type' => 'نسبة', 'value' => 10, 'active' => true, 'per_customer_limit' => 5, 'per_customer_since' => now()]);
+DB::table('businesses')->whereIn('id', [1, 5])->update(['order_notes_and_edits_enabled' => true]);
+$fixed = fn (int $n) => [null, $n, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'components' => [['product_id' => $stem->id, 'quantity' => 3.5, 'restockable' => false], ['product_id' => $box->id, 'quantity' => 1.3, 'restockable' => true], ['product_id' => $stem->id, 'quantity' => 2.2, 'restockable' => true]]]]];
+$toy = ['addons' => [['addon_id' => $bear->id, 'qty' => 3]]];
+$sell('s-box', 'مكتمل', [[$box, 3]], ['coupon_code' => 'C8CUT']); $far = $make('C8 علبةُ الفرع', 4, ['cost' => 2, 'quantity' => 30], $b2); $sell('s-boxb2', 'جاهز', [[$far, 2]], [], null, $b2);
+$sell('s-rich', 'مؤكّد', [[$mixed, 3, $toy], [$rich, 2, ['variant_id' => $big]], [$rich, 1, ['variant_id' => $middle]], [$box, 1, $toy]]);
+$sell('s-toy', 'مكتمل', [[null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']]]); $sell('s-fixed', 'مؤكّد', [$fixed(2), [$box, 2]]);
+$sell('s-after', 'مكتمل', [[$box, 2]]); $sell('s-back', 'مكتمل', [[$box, 4]]); $sell('s-gone', 'مكتمل', [[$box, 1], [$P['loose'], 1]]);
+$edit = fn (string $k, int $q, array $more) => $call($owner, 'PUT', '/admin/orders/'.$made[$k]->number.'/items/'.$made[$k]->items()->value('id'), ['quantity' => $q, 'reason' => 'زاد واحدة'] + $more, $b1);
+$edit('s-after', 3, ['settle' => 'due']); $call($owner, 'POST', '/admin/orders/'.$made['s-after']->number.'/balance', ['payment_method' => 'نقدي', 'reason' => 'دفع الباقي'], $b1); $edit('s-back', 2, ['settle' => 'refunded', 'payment_method' => 'نقدي']);
 foreach (range(1, 14) as $i) { $bill($owner, $full, 10 + $i, $b1); }
 
 // ───── النقاط: من باب تصحيحها، إلى رصيدٍ معلوم ─────
@@ -104,7 +121,7 @@ $twin = fn (string $n) => Customer::create(['business_id' => 5, 'name' => $n, 'p
 $old = Carbon::now();
 foreach (range(1, 13) as $i) {
     Carbon::setTestNow($old->copy()->subDays(40 - 3 * $i)->setTime(9 + $i % 8, 5 * $i % 60));
-    $sell('m'.$i, 'مكتمل', [[$rose, $i]], ['customer_id' => $member->id, 'customer' => $member->name] + ($i === 5 ? ['redeem_points' => 100] : []), $ownerE, $be);
+    $sell('m'.$i, 'مكتمل', [[$rose, $i]], ['customer_id' => $member->id, 'customer' => $member->name] + (in_array($i, [5, 9], true) ? ['redeem_points' => 100] : []), $ownerE, $be);
 }
 Carbon::setTestNow($old->copy()->subDays(60)); foreach (range(1, 40) as $i) { $sell('x'.$i, 'مكتمل', [[$rose, 1]], ['customer_id' => $member->id, 'customer' => $member->name], $ownerE, $be); } // فوق سقف الصفحة
 Carbon::setTestNow($old->copy()->subDays(2)); $member->update(['allow_credit_sales' => true]); $sell('mcredit', 'مكتمل', [[$rose, 2]], ['customer_id' => $member->id, 'customer' => $member->name, 'credit' => true, 'paid_now' => 0], $ownerE, $be); // تغطّيها فاتورة

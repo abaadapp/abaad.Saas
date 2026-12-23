@@ -16,6 +16,7 @@ import { R, F, Inertia, Rule } from '../../runtime/index.js'
 
 export class WhatsAppCampaignsController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Admin\\WhatsAppCampaignsController"
+  static sig: Record<string, string[]> = {"index":[],"preview":["*request"],"store":["*request"],"pause":["campaign"],"resume":["campaign"],"cancel":["campaign"],"storeTemplate":["*request"],"syncTemplates":[],"destroyTemplate":["template"],"optOut":["*request"]}
 
   async act($id: any, $do: any, $said: any): Promise<any> {
 let $business: any, $campaign: any, $r: any; $id = R.int($id); $said = R.s($said); 

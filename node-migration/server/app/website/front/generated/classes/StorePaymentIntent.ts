@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class StorePaymentIntent extends R.Model {
   static fqcn = "App\\Models\\StorePaymentIntent"
-  static meta = {"table":"store_payment_intents","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","payload":"array","amount":"decimal:3","paid_at":"datetime","expires_at":"datetime","refunded_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StorePaymentIntent","foreign":"store_payment_intent_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"store_payment_intents","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","payload":"array","amount":"decimal:3","paid_at":"datetime","expires_at":"datetime","refunded_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StorePaymentIntent","foreign":"store_payment_intent_id","fillable":[],"with":[],"appends":[],"events":false}
   static get PAID(): any { return R.once(this, 'PAID', () => "paid") }
   static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
   static get REFUND_PENDING(): any { return R.once(this, 'REFUND_PENDING', () => "pending") }

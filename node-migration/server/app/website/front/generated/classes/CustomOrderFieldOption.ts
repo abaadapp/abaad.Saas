@@ -5,7 +5,7 @@ import { R } from '../../runtime/index.js'
 
 export class CustomOrderFieldOption extends R.Model {
   static fqcn = "App\\Models\\CustomOrderFieldOption"
-  static meta = {"table":"custom_order_field_options","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomOrderFieldOption","foreign":"custom_order_field_option_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"custom_order_field_options","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomOrderFieldOption","foreign":"custom_order_field_option_id","fillable":[],"with":[],"appends":[],"events":false}
 
   display(): any {
 

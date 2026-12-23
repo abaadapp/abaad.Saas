@@ -4,6 +4,6 @@ import { R } from '../../runtime/index.js'
 
 export class CrmStageEvent extends R.Model {
   static fqcn = "App\\Models\\CrmStageEvent"
-  static meta = {"table":"crm_stage_events","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","created_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CrmStageEvent","foreign":"crm_stage_event_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"crm_stage_events","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at",null],"casts":{"id":"int","created_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CrmStageEvent","foreign":"crm_stage_event_id","fillable":[],"with":[],"appends":[],"events":false}
 }
 R.register(CrmStageEvent)

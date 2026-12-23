@@ -110,7 +110,7 @@ if (!R.t($ids)) {
 return F.collect();
 }
 $pinnedIds = F.array_map("intval", $pinnedIds);
-return R.call((await R.call(R.call(R.call(R.call(R.call(Product.query().where("business_id", $businessId), "whereIn", ["id", R.cp($ids)]), "where", [(($q: any): any => { let _t1c1: any, _t2c1: any; void _t1c1; return R.call(R.call($q, "whereNotNull", ["boutique_id"]), "orWhereIn", ["id", (R.t(_t2c1 = $pinnedIds) ? _t2c1 : R.l(0))]) })]), "with", ["boutique:id,name"]), "withCount", ["variants"]), "get", [])), "keyBy", ["id"]);
+return R.call((await R.call(R.call(R.call(R.call(R.call(Product.query().where("business_id", $businessId), "whereIn", ["id", R.cp($ids)]), "where", [(($q: any): any => { let _t1c1: any; return R.call(R.call($q, "whereNotNull", ["boutique_id"]), "orWhereIn", ["id", (R.t(_t1c1 = $pinnedIds) ? _t1c1 : R.l(0))]) })]), "with", ["boutique:id,name"]), "withCount", ["variants"]), "get", [])), "keyBy", ["id"]);
   }
 
   static pinned($lines: any): any {

@@ -11,12 +11,15 @@ import * as marketing from './marketing.js'
 import * as reviews from './reviews.js'
 import './merchant_data.js'
 import * as site from './site_pages.js'
+import * as image from './store_image.js'
 import * as store from './store_save.js'
 import { throttled } from './throttle.js'
+import { generated, Sent } from './front/admin.js'
 import { door } from './front/door.js'
 
 /** رابطُ فترةٍ غير صالح (422 من ReportingPeriod): رسالةٌ لعميل JSON، وصفحةٌ لغيره */
 function refused(ctx: HttpContext, e: unknown) {
+  if (e instanceof Sent) return
   if (!(e instanceof Refused)) throw e
   const json = expectsJson((n) => ctx.request.header(n)), text = `<!DOCTYPE html>\n<html lang="en"><head><meta charset="UTF-8"><meta name="robots" content="noindex,nofollow"><title>${html(e.message)}</title></head><body><h1>${e.status}</h1><p>${html(e.message)}</p></body></html>`
   return ctx.response.status(e.status).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: e.message }) : text)
@@ -29,6 +32,8 @@ const website = (handler: Handler) => async (ctx: HttpContext) => {
   return out
 }
 const to = (name: string) => behind(async () => ({ to: routeUrl(name) }))
+const campaign = (method: string, ...params: string[]) => behind(generated('App\\Http\\Controllers\\Admin\\WhatsAppCampaignsController', method, params))
+
 export default class WebsiteController {
   marketingIndex = to('admin.marketing.loyalty')
   marketingWebsite = behind(async () => ({ to: `${routeUrl('admin.settings.index')}?section=website` }))
@@ -48,6 +53,8 @@ export default class WebsiteController {
   storeDiscard = behind(store.discard)
   storeRestore = behind(store.restore)
 
+  mediaUpload = website(image.media)
+  storeImage = behind(image.storeImage)
   siteIndex = website(site.index)
   siteCreate = website(site.create)
   sitePublish = website(site.publish)
@@ -114,6 +121,26 @@ export default class WebsiteController {
   gbpSync = behind(google.syncBranch)
   gbpReply = behind(google.reply)
   gbpAlerts = behind(google.alerts)
+
+  /** متحكّماتٌ مولَّدة خلف سلسلة التاجر */
+  whatsapp = behind(generated('App\\Http\\Controllers\\Admin\\Marketing\\MarketingController', 'whatsapp'))
+  whatsappLog = behind(generated('App\\Http\\Controllers\\Admin\\WhatsAppController', 'log'))
+  campaigns = campaign('index')
+  campaignPreview = campaign('preview')
+  campaignStore = campaign('store')
+  campaignPause = campaign('pause', 'campaign')
+  campaignResume = campaign('resume', 'campaign')
+  campaignCancel = campaign('cancel', 'campaign')
+  campaignTemplate = campaign('storeTemplate')
+  campaignSync = campaign('syncTemplates')
+  campaignTemplateDrop = campaign('destroyTemplate', 'template')
+  campaignOptOut = campaign('optOut')
+  storePreview = behind(generated('App\\Http\\Controllers\\Store\\StorefrontController', 'preview'))
+  storePreviewDraft = (ctx: HttpContext) => {
+    ctx.route = { ...ctx.route!, name: 'admin.store.preview' }
+    return this.storePreview(ctx)
+  }
+  legalPreview = behind(generated('App\\Http\\Controllers\\Admin\\Website\\LegalPagesController', 'preview', ['kind']))
 
   /** أبوابُ الزبون: متحكّماتُ الواجهة العامّة المولَّدة */
   front = door

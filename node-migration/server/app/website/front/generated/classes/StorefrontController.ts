@@ -16,6 +16,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class StorefrontController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Store\\StorefrontController"
+  static sig: Record<string, string[]> = {"show":["slug","path"],"byHost":["host","path"],"quote":["*request","slug"],"place":["*request","slug"],"giftCard":["*request","slug"],"giftCardByHost":["*request","host"],"quoteByHost":["*request","host"],"placeByHost":["*request","host"],"preview":["*request"]}
   static get PREVIEW(): any { return R.once(this, 'PREVIEW', () => "store_preview") }
 
   base($slug: any): any {

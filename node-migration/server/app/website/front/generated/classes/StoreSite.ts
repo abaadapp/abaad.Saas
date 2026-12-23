@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class StoreSite extends R.Model {
   static fqcn = "App\\Models\\StoreSite"
-  static meta = {"table":"store_sites","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","draft":"array","draft_saved_at":"datetime","published_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StoreSite","foreign":"store_site_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"store_sites","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","draft":"array","draft_saved_at":"datetime","published_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StoreSite","foreign":"store_site_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

@@ -5,7 +5,7 @@ import { R, F, DB, RuntimeException } from '../../runtime/index.js'
 
 export class JournalEntry extends R.Model {
   static fqcn = "App\\Models\\JournalEntry"
-  static meta = {"table":"journal_entries","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","entry_date":"date","posted":"boolean","posted_at":"datetime","reversed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\JournalEntry","foreign":"journal_entry_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"journal_entries","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","entry_date":"date","posted":"boolean","posted_at":"datetime","reversed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\JournalEntry","foreign":"journal_entry_id","fillable":[],"with":[],"appends":[],"events":false}
 
   branch(): any {
 

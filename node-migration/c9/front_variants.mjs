@@ -1,9 +1,11 @@
 // C9 — أشكالُ متجر Ribbon: ضبطٌ يُحفظ من باب المتجر نفسه ثمّ يُنشر، أو مفتاحٌ يُقلب في القاعدة
 const J = JSON.stringify, week = (d) => Array.from({ length: 7 }, () => d)
 const set = (k, v) => `delete from settings where business_id = 5 and key = '${k}'; insert into settings (business_id, key, value) values (5, '${k}', '${v}')`
+/** نطاقُ تاجرٍ في حاله (المفتاحُ STOREFRONT_CUSTOM_DOMAINS في ‎.env‎: مطفأً 404، ومفتوحًا يُخدَم) */
+const DOMAIN = (bid, h, status) => `delete from website_domains where business_id = ${bid}; insert into website_domains (business_id, hostname, normalized_hostname, type, status, is_primary, verified_at, created_at, updated_at) values (${bid}, '${h}', '${h}', 'custom', '${status}', true, now(), now(), now())`
 export default (id) => {
   const T = (type, value = '') => ({ type, value }), cols = [{ slug: 'roses', title_ar: 'ورود', title_en: 'Roses', desc_ar: 'وصفٌ & نصّ', image: '', visible: true, in_row: true, products: [id.s_p1, id.s_p0, id.s_p2] }, { slug: 'gifts', title_ar: 'هدايا "خاصة"', products: [id.s_p2] }, { slug: 'hid', title_ar: 'مخفيّة', visible: false, products: [id.s_p0] }]
-  const blocks = [{ type: 'heading', text_ar: 'عنوان <b>', text_en: 'Head' }, { type: 'text', body_ar: 'فقرة\nسطر', body_en: 'Para' }, { type: 'image', image: 'https://picsum.photos/900', alt_ar: 'صورة' }, { type: 'collection', slug: 'roses' }, { type: 'products', products: [id.s_p0, id.s_p3] }, { type: 'button', label_ar: 'تسوّق', label_en: 'Shop', target: T('page', 'story') }, { type: 'button', label_ar: 'خارج', target: T('url', 'https://example.test/?a=1&b=2') }]
+  const blocks = [{ type: 'heading', text_ar: 'عنوان <b>', text_en: 'Head' }, { type: 'text', body_ar: 'فقرة\nسطر', body_en: 'Para' }, { type: 'image', image: '/storage/website/5/a.jpg', alt_ar: 'صورة' }, { type: 'collection', slug: 'roses' }, { type: 'products', products: [id.s_p0, id.s_p3] }, { type: 'button', label_ar: 'تسوّق', label_en: 'Shop', target: T('page', 'story') }, { type: 'button', label_ar: 'خارج', target: T('url', 'https://example.test/?a=1&b=2') }]
   return [
     { name: 'كما بُذر' },
     { name: 'بوّابةُ دفع', sql: 'update payment_gateways set active = true where business_id = 5' },
@@ -22,10 +24,17 @@ export default (id) => {
     { name: 'صفحاتٌ مطفأة', sql: set('store_pages', '') + `; ${set('ga_measurement_id', 'G-ABC123')}` },
     { name: 'أقسامُ الرئيسيّة', post: { store_sections: 'new,cats,best,reviews' } },
     { name: 'نفد كلُّ شيء', sql: 'update products set quantity = 0 where business_id = 5; update branch_stocks set quantity = 0 where business_id = 5' },
+    { name: 'شعارٌ وصورٌ وملاحظات', sql: "update businesses set logo = 'logos/x.png' where id = 5; update categories set card_image = '/storage/website/5/a.jpg' where business_id = 5", post: { store_about_image: '/storage/website/5/a.jpg', store_delivery_note: 'ملاحظة', store_delivery_note_en: 'Note', store_delivery_area_note: 'منطقة', store_delivery_area_note_en: 'Area', store_image_note_en: 'Img' } },
+    { name: 'طلبٌ ملغًى وإيصاله', sql: "update orders set status = 'ملغي' where business_id = 5; " + set('store_paid_receipt', '1') },
+    { name: 'إيصالٌ لمدفوع', sql: set('store_paid_receipt', '1') },
+    { name: 'وصفةٌ وتكلفة', sql: "update addons set inventory_quantity = 2 where business_id = 5 and inventory_product_id is not null" },
     { name: 'بلا أصناف ولا تقييمات', sql: 'delete from reviews where business_id = 5; update products set published = false where business_id = 5' },
     { name: 'كرتُ هديّة ومتجرٌ آخر', sql: "update businesses set storefront_theme = 'ribbon', site_slug = 'shop-b', name = 'متجر ب & أخرى', phone = '92223344' where id = 2; insert into settings (business_id, key, value) values (2, 'store_on', '1'), (2, 'store_gift_card', '1'), (2, 'store_gift_card_price', '1.250'), (2, 'store_whatsapp', '92223344'), (2, 'store_field_promo', 'off') on conflict do nothing; update products set published = true where business_id = 2", host: 'shop-b.abaadapp.om' },
+    ...['ribbon-flowers.example.org', 'shop.example.com'].flatMap((h, i) => [{ name: `نطاقٌ خاصّ ${h}`, host: h, all: i === 0, sql: DOMAIN(i ? 1 : 5, h, 'active') }, { name: `نطاقٌ لم يُوجَّه ${h}`, host: h, sql: DOMAIN(i ? 1 : 5, h, 'pending') }]), { name: 'والنطاقُ القديم يُحيل إليه', all: true, sql: DOMAIN(5, 'ribbon-flowers.example.org', 'active') },
     { name: 'الاشتراكُ معلَّق', sql: "update businesses set status = 'معلق' where id = 5" },
     { name: 'المتجرُ مطفأ', sql: set('store_on', '0') },
+    ...[['كما هو', []], ['مضبوط', { store_theme: 'olive', store_headline: 'أهلًا <b>', store_about: 'نبذة\nسطر', store_whatsapp: '92223344', store_instagram: 'shop_b', store_hours: '9-5', store_delivery_note: 'توصيل' }], ['بلا أسعارٍ ولا طلب', { store_show_prices: '0', store_allow_orders: '0' }], ['قالبٌ مجهول', { store_theme: 'zzz', store_whatsapp: 'abc' }], ['وتقييمُ Google', { google_show_on_site: '1' }]].map(([n, o]) => ({ name: `متجرٌ بسيط ${n}`, host: 'shop-b.abaadapp.om', sql: `update businesses set site_slug = 'shop-b', storefront_theme = null, logo = ${n === 'مضبوط' ? "'logos/b.png'" : 'null'}, name = 'متجر & ب' where id = 2; update products set published = true, image = 'products/c9/a.png' where business_id = 2 and id % 2 = 0; ${Object.entries({ store_on: '1', ...o }).map(([k, x]) => `delete from settings where business_id = 2 and key = '${k}'; insert into settings (business_id, key, value) values (2, '${k}', '${x}')`).join('; ')}` })),
+    { name: 'مجموعةٌ بصورة', post: { store_collections: J([{ ...cols[0], image: '/storage/website/5/a.jpg' }, cols[2]]) } },
     { name: 'فاتورةُ إضافات', sql: "update businesses set pricing_policy = 'addons' where id = 5" },
   ]
 }

@@ -6,7 +6,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Season extends R.Model {
   static fqcn = "App\\Models\\Season"
-  static meta = {"table":"seasons","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","starts_at":"date","ends_at":"date","active":"boolean","show_in_pos":"boolean","show_on_website":"boolean","repeats":"boolean","cycle_overrides":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Season","foreign":"season_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"seasons","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","starts_at":"date","ends_at":"date","active":"boolean","show_in_pos":"boolean","show_on_website":"boolean","repeats":"boolean","cycle_overrides":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Season","foreign":"season_id","fillable":[],"with":[],"appends":[],"events":false}
   static get ACTIVE(): any { return R.once(this, 'ACTIVE', () => "active") }
   static get INACTIVE(): any { return R.once(this, 'INACTIVE', () => "inactive") }
   static get UPCOMING(): any { return R.once(this, 'UPCOMING', () => "upcoming") }

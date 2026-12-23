@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Transaction extends R.Model {
   static fqcn = "App\\Models\\Transaction"
-  static meta = {"table":"transactions","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","amount":"decimal:3","occurred_at":"datetime","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\Transaction","foreign":"transaction_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"transactions","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","amount":"decimal:3","occurred_at":"datetime","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\Transaction","foreign":"transaction_id","fillable":[],"with":[],"appends":[],"events":false}
   static get WEB_SALE(): any { return R.once(this, 'WEB_SALE', () => "web_sale") }
 
   business(): any {

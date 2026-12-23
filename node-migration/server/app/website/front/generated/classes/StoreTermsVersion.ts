@@ -4,7 +4,7 @@ import { R, LogicException } from '../../runtime/index.js'
 
 export class StoreTermsVersion extends R.Model {
   static fqcn = "App\\Models\\StoreTermsVersion"
-  static meta = {"table":"store_terms_versions","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","version":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StoreTermsVersion","foreign":"store_terms_version_id","fillable":[],"with":[],"appends":[],"events":true}
+  static meta = {"table":"store_terms_versions","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","version":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\StoreTermsVersion","foreign":"store_terms_version_id","fillable":[],"with":[],"appends":[],"events":true}
 
   static boot$() {
 

@@ -9,6 +9,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class SitemapController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Store\\SitemapController"
+  static sig: Record<string, string[]> = {"show":["slug"],"part":["slug","part"],"byHost":["host"],"byHostPart":["host","part"],"platform":["*request"]}
 
   async byHost($host: any): Promise<any> {
 $host = R.s($host); 

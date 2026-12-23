@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Sector extends R.Model {
   static fqcn = "App\\Models\\Sector"
-  static meta = {"table":"sectors","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","active":"boolean","sort":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Sector","foreign":"sector_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"sectors","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","active":"boolean","sort":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Sector","foreign":"sector_id","fillable":[],"with":[],"appends":[],"events":false}
   static get CODE_RETAIL(): any { return R.once(this, 'CODE_RETAIL', () => "retail") }
 
   businesses(): any {

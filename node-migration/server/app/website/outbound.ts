@@ -12,6 +12,7 @@ export function target(url: string): string {
   const stub = config('C9_HTTP_STUB')
   if (!stub) return url
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(stub)) throw new Error('C9_HTTP_STUB: محلّيٌّ فقط')
+  if (/^https?:\/\/127\.0\.0\.1[:/]/.test(url)) return url // كما في خطّاف المرجع: المحلّيُّ لا يُحوَّل
   return `${stub}/${url.replace(/^https?:\/\//, '')}`
 }
 export async function call(method: string, url: string, o: Call): Promise<Reply> {

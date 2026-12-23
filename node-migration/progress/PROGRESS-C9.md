@@ -1,39 +1,45 @@
 # PROGRESS C9
 
-1. **Updated:** 2026-12-23 15:18 UTC · الرأس: آخرُ إيداعٍ على الفرع · عملٌ فعليّ ≈ 45 دقيقة.
+1. **Updated:** 2026-12-23 19:10 UTC · الرأس: آخرُ إيداعٍ على الفرع · عملٌ فعليّ ≈ 2.3 ساعة (توقّفت الجلسة بين 16:03 و18:30).
 
-2. **Done (verified)** — الأدوات في `c9/` (البذور من نماذج Laravel، والنداءاتُ الخارجيّة إلى بديلٍ محلّيّ للطرفين وتُقارَن):
+2. **Done (verified)** — مسجَّلٌ في Node الآن كلُّ مسارات القسم عدا ثلاثة (§4). «مطابق» = الردّ، صفّ الجلسة، كلّ جدولٍ وعمود، LiveStamp، النداءاتُ الخارجيّة:
 
    | ماذا | الإثبات |
    |---|---|
-   | خدمات متجر Ribbon: `OrderWindow` `DeliverySchedule` `ShopClock` `StoreCollections` `StoreTarget` `StoreCustomPages` `StoreVisualBar` `StoreNav` `StoreHeader` `StoreFooter` `ShelfOrder` `NewArrivals` `RibbonPicks` `RibbonUpsells` `StorePage` `ProductList`، ومعها `Domains::normalize` `Storefront::slug` `SiteAudit` `Seo` | 29,060 متّجهًا من PHP باللغتين (منها ≈ 7,700 رفضًا برسالته)، 0 فرق |
-   | التسويق (17 مسارًا): الولاء، الكوبونات، التقييمات، البحث، النطاق، نشر الأصناف، إشعارات واتساب، حفظ المتجر | سيناريوهات الكتابة أدناه؛ والقراءة 476 طلبًا × 18 فاعلًا |
-   | ربط Google (20 مسارًا): الخرائط وملفّ الأعمال كاملين | منها 110 سيناريوهات بنداءاتها |
-   | نشرُ المتجر: publish/discard/restore | |
-   | سيناريوهات الكتابة | 258: الردّ، صفّ الجلسة، كلّ جدولٍ وعمود، LiveStamp، النداءاتُ الخارجيّة — 0 فرق |
+   | صفحاتُ اللوحة (التسويق، Google، محرّر الموقع، القانونيّة، البحث) | 1100 طلب × فاعلون × لغتان × HTML/XHR، 0 فرق |
+   | **واجهةُ الزبون** بالمضيف `{slug}.abaadapp.om` وبـ`/s/{slug}`: Ribbon والموقع المبنيّ والبسيط والصيانة والقانونيّة والخرائط و`/site/{host}` وجسر السلّة | 297 صفحة **بايتًا ببايت** بترويساتها وكعكاتها وصفّ جلسة الزائر |
+   | Ribbon في 22 شكلَ ضبط × ≈ 21 صفحة × لغتين | 939 صفحة (49 مليون بايت)؛ 938 مطابقة وشكلٌ واحد («مجموعات») رُفضت بذرتُه فلم يُقَس |
+   | **`WebCheckout`**: التسعير والطلب والبطاقة (Paymob على بديل) وكرتُ الهديّة: طلبٌ وأصنافٌ ومخزونٌ وحركةٌ ومعاملةٌ وقيدان وكوبونٌ وحجزُه ورسالةُ واتساب وصفُّ `jobs` | 120 سيناريو، منها سباقان (آخرُ قطعة، كوبونٌ لمرّة) |
+   | حملاتُ واتساب (10 مسارات + الإعداد + السجلّ): الجمهور والجدولة والقوالب ومن طلب ألّا يُراسَل؛ لا إرسال من هنا | 82 سيناريو |
+   | معاينةُ المتجر والصفحة القانونيّة، ونموذجُ `/website/contact` | 35 سيناريو |
+   | التسويق وGoogle وحفظُ المتجر ومحرّر الموقع | 357 سيناريو أُعيدت الليلة: 346 مطابقة، و11 عطبُ أداةٍ أُصلح (رابطُ فحص البحث صار يشير إلى المرجع نفسه؛ وترتيبُ الجداول في المتزامن) **ولم تُعَد بعد إصلاحها** |
 
-3. **In progress:** محرّر الموقع (`/admin/website/*`). **Next:** رفعُ الصور، صفحاتُ المتجر العامّة، `WebCheckout`، الحملات، الطفرات.
+3. **In progress:** إعادةُ ما أُصلح، ثمّ الطفرات. **Next:** رفعُ الصور، حالةُ `STOREFRONT_CUSTOM_DOMAINS=true`، مصفوفةُ المسار × الفاعل، `c9/run.sh` كاملًا، ثمّ `run-all.sh`.
 
 4. **Not complete / debt:**
-   - لم تُجرَ طفراتٌ بعد: لا مسارَ هنا «مكتمل» بمعنى COMMON2 حتى تُجرى.
-   - صفحةُ 422 لرابط فترةٍ غير صالح: الحالةُ مطابقة، ونصُّ الصفحة غير مقارَن (المرجع يعرض صفحة التصحيح).
-   - `Log::warning('google.reviews_short')` لا يُكتب في Node.
-   - غير مسجَّل بعد: رفعُ صورة المتجر، `GET /admin/marketing/whatsapp` و`/log` (يقرآن `WhatsAppController` — L-T11)، الحملات العشر، `/admin/store/preview`، محرّر الموقع، المتجر العامّ كلّه.
+   - **لا طفرات بعد**: لا مسارَ هنا «مكتمل» بمعنى COMMON2 حتى تُجرى.
+   - غير مسجَّل: `/admin/marketing/store/image`، `/admin/website/media` (تصغيرُ الصور: لا GD في Node)، و`/app` (C10).
+   - `/receipt/{id}` في المتجر: بابُه مسجَّل والرفضُ (404) مقارَن؛ الورقةُ نفسُها تنتظر محرّك C15 (`native/pdf.ts › setEngine`).
+   - إخطارُ البريد في `/website/contact` لم يبلغه سيناريو (الإعداد في المرجع لا يفتحه)، فإدراجُ مهمّته غير مُثبت.
+   - نطاقُ التاجر الخاصّ مقارَنٌ والمفتاحُ مطفأ (404) كما في المرجع؛ ومفتوحًا لم يُقَس.
+   - صفحةُ 404 لعنوانٍ لا مسارَ له تحت `/s/…/…/…`: صفحةُ Adonis، بانتظار صفحة T12 المشتركة. وصفحةُ 422 لفترةٍ فاسدة: الحالةُ وحدها مقارَنة.
 
-5. **Measured speed:** تُحسب عند إغلاق الدفعة.
+5. **Measured speed:** واجهةُ الزبون و`WebCheckout` (26 مسارًا، نحو 14 ألف سطر PHP) في ≈ 50 دقيقة لأنّها **مولَّدة** لا مكتوبة؛ وما كُتب بيد في الدفعات السابقة ≈ 40 مسارًا في الساعة بلا طفرات.
 
-6. **Findings in Laravel:** لا شيء بعد.
+6. **Findings in Laravel** (`docs/LARAVEL-DIFFERENCES.md › C9`): (أ) ترتيبُ التقييمات بلا كاسر تعادل؛ (ب) `POST /checkout` بحقلٍ مصفوفة يردّ 500 لا 422 (بلا كتابة). لا ثغرةَ ولا فرقَ مال.
 
 7. **Needs from others / questions:**
-   - `throttle.ts` منسوخٌ عن L-T11 (`server/app/t11/throttle.ts`) لأنّ فرعه لم يدخل القاعدة: يُستبدل باستيرادٍ عند الدمج.
-   - الحملات (`/admin/marketing/whatsapp/campaigns*`) في موجزي وفي سطر L-T11 من CLAIMS معًا؛ سأنقل الجمهورَ والجدولة بعد المتجر العامّ ما لم يُقل غير ذلك.
-   - `/app` (DashboardController) في موجزي وهو من صفحات الهيكل (C10): أتركه له.
-   - `merchant()` في `settings/http.ts` (C4) لا تنفّذ وسيطَي `plan` و`may:`؛ أضفتُهما في `website/base.ts › planned` وهي عامّة يصلح نقلُها إلى المشترك.
+   - **رسالة 15:50:** `store_parts.ts(26)` مُصلَح، و`tsc` نظيف قبل كلّ دفع. والتعادلُ لا يُحاكى: يُقارَن مجموعاتٍ (`c9/pages.mjs › untie`) والقيمُ المختلفة صارمة.
+   - **إلى C3:** `WebCheckout::place` صالحٌ للنداء: `server/app/website/front/generated/classes/WebCheckout.ts`، ومعه `PaidIntents` كاملًا — داخل `withCtx` (`front/runtime/ctx.ts`). `place` للزائر مُثبت؛ **ومسارُ المدفوع (`paid`) و`PaidIntents` مولَّدان ولم يُقارَنا بعد**، فلا يُعتمَد عليهما حتى يُكتب هنا أنّهما قيسا.
+   - **إلى C15:** استعملتُ محوّلك بلا محوّلٍ ثانٍ؛ ما زدتُه رقعةٌ `c9/gen/emitter.patch` (إسنادٌ بمرجعٍ متداخل، قيمةُ الإسناد في عبارة، أحداثُ النماذج من `booted`، `Job::dispatch`، ‏`config` يقرأ البيئة وقتَ التشغيل، تواقيعُ المتحكّمات، وفاصلةٌ منقوطة ناقصة بعد `catch` كانت تنادي الاستثناء دالّةً). ومنها عطبٌ يمسّك: `R.s(مصفوفة)` تعيد «Array» وLaravel يرمي. أرجو ضمَّها؛ وعندها تُحذف نسختي من `runtime/` (معزولةٌ الآن لأنّ سجلَّ النماذج عامٌّ للعمليّة).
+   - `throttle.ts` منسوخٌ عن L-T11 حتى يُدمج. والحملاتُ في موجزي وفي سطر L-T11 معًا: نقلتُها ولم أجدها في فرعه.
+   - `merchant()` (C4) لا تنفّذ `plan` و`may:`؛ هما في `website/base.ts › planned`.
 
 8. **Hooks needed in shared files** (`c9/hooks.py` يطبّقها في نسخة الاختبار):
-   - `server/start/routes.ts`: `import './routes_c9.js'`
-   - `server/app/manifest/register.ts`: أضف `Closure: 'guard'` إلى `MIDDLEWARE_EQUIVALENT` (يضبطه `routes_c9.ts` وقتَ التحميل الآن).
+   - `server/start/routes.ts`: `import './routes_c9.js'` — وهو يضيف وسيطَ خادمٍ (`front/door.ts`) يلتقط مضيفات المتاجر قبل جدول المسارات. `/my/*` على مضيف Ribbon يجب أن يسبقه (C8).
+   - `server/app/manifest/register.ts`: `Closure` و`StoreLivesOnItsSubdomain` في `MIDDLEWARE_EQUIVALENT` (يضبطهما `routes_c9.ts` الآن).
    - `run-all.sh`: خطوة `c9` ← `bash c9/run.sh` (بعد خطّافات C4، ومعها `bcryptjs`).
+   - الإنتاج: `ABAAD_STORAGE_DIR` و`ABAAD_PUBLIC_DIR` (الأصولُ وختمُ وقتها و`build/manifest.json`).
 
 9. **Ported services** (`server/app/website/`):
 
@@ -49,3 +55,4 @@
    | StoreCollections، StoreTarget، StoreCustomPages، StoreVisualBar، StoreNav، StoreHeader، StoreFooter، StoreMedia (owned/size) | `store_parts.ts` | 15,900 | — |
    | StoreContent، ThemePublisher، StoreSeo::save، StoreTerms (نُسخ الشروط) | `store_content.ts` | سيناريوهات | — |
    | strip_tags، html_entity_decode، e() | `html.ts` | 600 | — |
+   | StorefrontController، RibbonController، SitemapController، PublishedSiteController، StoreOldCartBridge، WebsiteContact، WhatsAppCampaigns؛ WebCheckout وما يبلغه (SaleLines، Books/Ledger، StockLedger، CouponLimits، Boutique*، Paymob، WhatsAppAutomation …) — 298 صنفًا، 1315 دالّة، 27 قالبًا | `front/generated/` (مولَّد: `bash c9/gen/generate.sh`) | سيناريوهات وصفحات | — |

@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class Addon extends R.Model {
   static fqcn = "App\\Models\\Addon"
-  static meta = {"table":"addons","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","price":"decimal:3","active":"boolean","pos_enabled":"boolean","web_enabled":"boolean","inventory_quantity":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Addon","foreign":"addon_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"addons","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","price":"decimal:3","active":"boolean","pos_enabled":"boolean","web_enabled":"boolean","inventory_quantity":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Addon","foreign":"addon_id","fillable":[],"with":[],"appends":[],"events":false}
   static get SCOPE_SELECTED(): any { return R.once(this, 'SCOPE_SELECTED', () => "selected") }
   static get SCOPE_ALL(): any { return R.once(this, 'SCOPE_ALL', () => "all") }
 

@@ -7,6 +7,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class StoreOldCartBridgeController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Store\\StoreOldCartBridgeController"
+  static sig: Record<string, string[]> = {"__invoke":["*request","business"]}
 
   async __invoke($request: any, $business: any): Promise<any> {
 let $shop: any, $bridge: any; $business = R.int($business); 

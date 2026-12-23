@@ -5,7 +5,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class WebsiteDomain extends R.Model {
   static fqcn = "App\\Models\\WebsiteDomain"
-  static meta = {"table":"website_domains","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","is_primary":"boolean","verified_at":"datetime","last_checked_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WebsiteDomain","foreign":"website_domain_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"website_domains","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","is_primary":"boolean","verified_at":"datetime","last_checked_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WebsiteDomain","foreign":"website_domain_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

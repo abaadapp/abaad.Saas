@@ -4,7 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class OrderItem extends R.Model {
   static fqcn = "App\\Models\\OrderItem"
-  static meta = {"table":"order_items","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","price":"decimal:3","total":"decimal:3","addons_total":"decimal:3","boutique_rate":"decimal:2","boutique_vat_rate":"decimal:2","custom_details":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\OrderItem","foreign":"order_item_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"order_items","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","price":"decimal:3","total":"decimal:3","addons_total":"decimal:3","boutique_rate":"decimal:2","boutique_vat_rate":"decimal:2","custom_details":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\OrderItem","foreign":"order_item_id","fillable":[],"with":[],"appends":[],"events":false}
 
   addons(): any {
 

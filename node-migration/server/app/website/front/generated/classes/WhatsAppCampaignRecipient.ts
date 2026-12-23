@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class WhatsAppCampaignRecipient extends R.Model {
   static fqcn = "App\\Models\\WhatsAppCampaignRecipient"
-  static meta = {"table":"whatsapp_campaign_recipients","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","claimed_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppCampaignRecipient","foreign":"whats_app_campaign_recipient_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"whatsapp_campaign_recipients","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","claimed_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppCampaignRecipient","foreign":"whats_app_campaign_recipient_id","fillable":[],"with":[],"appends":[],"events":false}
   static get OUT(): any { return R.once(this, 'OUT', () => R.l(WhatsAppCampaignRecipient.SENT, WhatsAppCampaignRecipient.DELIVERED, WhatsAppCampaignRecipient.READ)) }
   static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
   static get SENT(): any { return R.once(this, 'SENT', () => "sent") }

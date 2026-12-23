@@ -5,7 +5,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Product extends R.Model {
   static fqcn = "App\\Models\\Product"
-  static meta = {"table":"products","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","price":"decimal:3","cost":"decimal:3","active":"boolean","published":"boolean","website_sold_out":"boolean","pos_enabled":"boolean","tracks_stock":"boolean","description_web_enabled":"boolean","description_pos_enabled":"boolean","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\Product","foreign":"product_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"products","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","price":"decimal:3","cost":"decimal:3","active":"boolean","published":"boolean","website_sold_out":"boolean","pos_enabled":"boolean","tracks_stock":"boolean","description_web_enabled":"boolean","description_pos_enabled":"boolean","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\Product","foreign":"product_id","fillable":[],"with":[],"appends":[],"events":false}
 
   boutique(): any {
 

@@ -6,6 +6,7 @@ import { R, F, Arr } from '../../runtime/index.js'
 
 export class PublishedSiteController extends Controller {
   static fqcn = "App\\Http\\Controllers\\PublishedSiteController"
+  static sig: Record<string, string[]> = {"__invoke":["host"]}
 
   async __invoke($host: any): Promise<any> {
 let $found: any, _t1: any; $host = R.s($host); 

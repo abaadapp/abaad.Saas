@@ -4,7 +4,7 @@ import { R } from '../../runtime/index.js'
 
 export class WhatsAppMessage extends R.Model {
   static fqcn = "App\\Models\\WhatsAppMessage"
-  static meta = {"table":"whatsapp_messages","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","quota_consumed":"boolean","metadata":"array","queued_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime","failed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppMessage","foreign":"whats_app_message_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"whatsapp_messages","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","quota_consumed":"boolean","metadata":"array","queued_at":"datetime","sent_at":"datetime","delivered_at":"datetime","read_at":"datetime","failed_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\WhatsAppMessage","foreign":"whats_app_message_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

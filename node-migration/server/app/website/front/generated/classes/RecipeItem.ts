@@ -4,7 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class RecipeItem extends R.Model {
   static fqcn = "App\\Models\\RecipeItem"
-  static meta = {"table":"recipe_items","key":"id","incrementing":true,"timestamps":true,"casts":{"id":"int","quantity":"decimal:3","wastage_percent":"decimal:2","sort_order":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\RecipeItem","foreign":"recipe_item_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"recipe_items","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","quantity":"decimal:3","wastage_percent":"decimal:2","sort_order":"integer"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\RecipeItem","foreign":"recipe_item_id","fillable":[],"with":[],"appends":[],"events":false}
 
   business(): any {
 

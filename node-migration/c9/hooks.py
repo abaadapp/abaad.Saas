@@ -47,3 +47,19 @@ GOOGLE_BUSINESS_CLIENT_ID=c9-client.apps.test
 GOOGLE_BUSINESS_CLIENT_SECRET=c9-local-only
 GOOGLE_BUSINESS_REDIRECT=http://127.0.0.1:8000/admin/integrations/google-business/callback
 """)
+# الطابورُ في القاعدة كما في الإنتاج: يُقارَن صفُّ jobs الذي يكتبه النظامان، ولا يُعالَج شيء
+s = e.read_text()
+if 'QUEUE_CONNECTION=database' not in s:
+    import re
+    e.write_text(re.sub(r'^QUEUE_CONNECTION=.*$', 'QUEUE_CONNECTION=database', s, flags=re.M))
+
+# sharp (كما في c4/c12): رفعُ صور المتجر والموقع؛ بغيابها 501. لا يمسّ package.json
+import subprocess
+if not (poc / 'server/node_modules/sharp').is_dir():
+    subprocess.run(['npm', 'install', '--no-save', '--no-audit', '--no-fund', '--silent', 'bcryptjs@3', 'sharp@0.34'], cwd=poc / 'server', check=True)
+
+# حِملُ الخادم من ملفٍّ يضبطه c9/images.mjs: بوّابةُ الصور (ImageGate) في الحالين
+s = e.read_text()
+if 'IMAGES_LOADAVG' not in s:
+    load = poc / 'c9/results/loadavg'; load.parent.mkdir(exist_ok=True); load.write_text('0.10 0.10 0.10 1/100 1\n')
+    e.write_text(s.rstrip('\n') + f"\nIMAGES_LOADAVG={load}\n")

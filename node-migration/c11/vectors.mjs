@@ -16,7 +16,7 @@ await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).re
 const { Ignitor } = await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core')).href)
 await new Ignitor(pathToFileURL(resolve(POC, 'server') + '/')).createApp('console').init()
 const M = (f) => import(pathToFileURL(resolve(SRC, f)).href)
-const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js'].map(M))
+const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, http] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'http.js'].map(M))
 const { trans } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/translator.js')).href)
 const { amount3, round3 } = await import(pathToFileURL(resolve(POC, 'server/app/t3/money.js')).href)
 const r = mulberry32(20261223), int = (n) => Math.floor(r() * n), pick = (a) => a[int(a.length)], times = (n, f) => Array.from({ length: n }, (_, i) => f(i))
@@ -28,7 +28,7 @@ const orderItem = (id) => { const q = r() < 0.04 ? 0 : 1 + int(60), cost = money
 const noteLine = (id, items) => { const it = r() < 0.85 ? pick(items) : null; return { id, product_id: maybe(1 + int(9), 0.15), purchase_order_item_id: it?.id ?? null, quantity: dec(int(12)), cost: it ? dec(totals.netUnitCost(Number(it.cost), it.quantity, it.discount === null ? null : Number(it.discount))) : dec(money(50)) } }
 const map = (items) => new Map(items.map((i) => [i.id, i]))
 const bill = (i) => { const total = money(300); return { id: i + 1, total: dec(total), paid: dec(r() < 0.5 ? 0 : r() < 0.3 ? total : money(total || 1)), due_at: r() < 0.2 ? '2026-06-01' : maybe(day()), issued_at: r() < 0.3 ? '2026-05-01' : day(), approval_status: 'معتمد' } }
-const words = ['Saadi', 'alsaadi', 'Balushi', 'Ahmed', 'al-khalid', 'Abdul', 'abd', 'Rahman', 'AlRashid', 'elhassan', 'abdulaziz', 'Omar', 'bin', 'X', '', '-', "O'mar", 'شركة', 'Farms', 'El', 'al', 'nour', 'Al-', 'aziz.', 'abdelkarim', 'ali3', 'سالم Ali']
+const words = ['Saadi', 'alsaadi', 'Balushi', 'Ahmed', 'al-khalid', 'Abdul', 'abd', 'Rahman', 'AlRashid', 'elhassan', 'abdulaziz', 'Omar', 'bin', 'X', '', '-', "O'mar", 'شركة', 'Farms', 'El', 'al', 'nour', 'Al-', 'aziz.', 'abdelkarim', 'ali3', 'سالم Ali', 'Xxahmed', 'Zyomar', 'abdel', 'abdal']
 const colors = ['#fff', '#000000', '#E91E63', ' #0f766e ', '#ffeb3b', 'red', '', null, '#12345', '#ABCDEF']
 const HEAD = ['الاسم', 'اسم المورد', 'Phone', 'رقم الجوال', 'البريد الإلكتروني', 'E-MAIL', 'مسؤول التواصل', 'ملاحظات', 'notes', 'شيء', '', null, 12, 1.5, true, 'Supplier Name', 'المورّد']
 const DATES = ['2026-12-20', '2026-1-5', '2026-12-20 10:20', '2026-12-20 10:20:30', '2026-12-20T22:30:00Z', '2026-12-20T01:00:00+09:00', '20-12-2026', '12/20/2026', 'tomorrow', 'yesterday noon', '3 December 2026', '@1790000000', '2026-12-20 10:00 PM', 'last monday', '2026-12-20T10:00:00.123456Z', '2026-12-20 EST', '2026-12-20 05:00 Europe/London', '1st January 2027', 'now']
@@ -58,6 +58,13 @@ const KINDS = {
   displayName: [() => times(400, () => ({ label: pick([null, '', '0', 'الجاري']), bank_name: pick([null, '', 'بنك']), iban: pick([null, '', 'OM12', 'OM000123456', '0']), account_name: pick([null, '', 'توفير', '0']) })).flatMap((c) => [c, { __en: c }]), (c, l) => payments.displayName({ __: (s) => trans(l, s) }, c)],
   dirOf: [() => times(600, () => [pick(['', '123', 'شركة A', 'A شركة', '٤٥ abc', '— «', 'é', '12 ب', '\u200f1', null]), pick([null, 'ltr'])]).flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.dirOf(...c)],
   tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],
+  // بلا توقيعاتِ أنواعٍ أخرى (0x1a أوّلُ ملفّ ARC): تلك لـsniffMime
+  fileKind: [() => {
+    const chars = [[97, 98, 32, 10, 13, 0xd8, 0xb3], [7, 8, 11, 12, 27, 0xe9, 128, 133], [0], [127], [1, 6, 14, 24, 31], [0x40, 0xc1, 0x15, 0x25, 0x16, 0x2f, 5, 0xe1, 0xff]], some = () => { const kinds = [chars[0], ...(r() < 0.5 ? [pick(chars)] : []), ...(r() < 0.3 ? [pick(chars)] : [])]; return Buffer.from(times(1 + int(9), () => pick(r() < 0.6 ? kinds[0] : pick(kinds)))) }
+    const utf16 = () => { const le = r() < 0.5, b = Buffer.from('\ufeff' + times(int(5), () => pick(['a', 'س', '\n', ...(r() < 0.3 ? ['\x01', '\x7f', '\ufffe', '\0', '\ud83d'] : [])])).join(''), 'utf16le'); return Buffer.concat([le ? b : b.swap16(), Buffer.from(r() < 0.3 ? 'a' : '')]) }
+    const zeros = () => Buffer.concat([some(), Buffer.alloc(int(4))]), ebcdic = () => Buffer.from(times(1 + int(6), () => pick([...chars[5], 127, 0xc2, 0x81])))
+    return [...times(2500, some), ...times(600, zeros), ...times(500, utf16), ...times(400, ebcdic), ...[65535, 65536, 65537, 70000].flatMap((n) => [Buffer.concat([Buffer.alloc(n, 97), Buffer.from([1])]), Buffer.concat([Buffer.alloc(n - 1, 97), Buffer.from([1, 97])])])].map((b) => b.toString('base64'))
+  }, (c) => http.kindOf(Buffer.from(c, 'base64')).mime],
   quantity: [() => times(500, () => pick([int(99), money(), dec(money()), null, '5.000'])), (c) => documents.quantity(c)],
   detect: [() => times(2500, () => times(1 + int(6), () => pick(HEAD))), (c) => imports.detectColumns(c)],
   sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
@@ -110,7 +117,7 @@ let failed = 0, n = 0
 for (const [k, cases, fn] of built) {
   const bad = load([k, cases, fn])()
   n += cases.length; if (bad.length) failed++
-  for (const b of bad.slice(0, Number(process.env.C11_SHOW ?? 4))) console.log('   ✗', JSON.stringify(b.args).slice(0, 400), '\n     PHP', JSON.stringify(b.php)?.slice(0, 400), '\n     TS ', JSON.stringify(b.ts)?.slice(0, 400))
+  for (const b of bad.slice(0, Number(process.env.C11_SHOW ?? 4))) console.log('   ✗', JSON.stringify(b.args).slice(0, process.env.C11_SHOW ? 6000 : 400), '\n     PHP', JSON.stringify(b.php)?.slice(0, 400), '\n     TS ', JSON.stringify(b.ts)?.slice(0, 400))
   console.log(`${bad.length ? 'FAIL' : 'PASS'}  [c11] ${k} — ${cases.length} متّجهًا، ${bad.length} فرق${skipped[k] ? `، ${skipped[k]} صيغةٌ غير محسوبة` : ''}`)
 }
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c11] المتّجهات — ${n} في ${built.length} دالّة، ${failed} مختلفة`)

@@ -23,6 +23,7 @@ import { resolveLaravelAuth } from '../t4/session.js'
 import { K } from './constants.js'
 import { Forbidden, PERM, runtimeMessage, Tx } from './ctx.js'
 import { stalePage } from './stale_export.js'
+import { isText } from './support/plain_text.js'
 
 export { back, routeUrl, Abort }
 export type { Reply, LaravelRequest }
@@ -145,7 +146,7 @@ export function kindOf(bytes: Buffer): { mime: string | null; ext: string | null
   const known = sniffMime(bytes)
   if (known && !/html|xml|svg/.test(known)) return { mime: known, ext: null }
   if (!bytes.length) return { mime: null, ext: null }
-  const text = !bytes.some((b) => (b < 32 && !(b >= 7 && b <= 13) && b !== 27) || b === 127)
+  const text = isText(bytes)
   if (known || (text && /^\s*(\xef\xbb\xbf)?\s*</.test(bytes.toString('latin1', 0, 1024)))) return { mime: 'application/octet-stream', ext: null }
   return text ? { mime: 'text/plain', ext: 'txt' } : { mime: 'application/octet-stream', ext: 'bin' }
 }

@@ -44,20 +44,29 @@ const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\
 const letters = (s: string) => [...s.toUpperCase()].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1
 
 // ───── القراءة ─────
-const SHEET = `(?:(?:[^\\s,!&%^/*+<>=:\`"'-]*|'(?:[^']|'')+'|"(?:[^"]|"")+")!)`
+const SHEET = `(?:(?:[^\\s,!&%^/*+<>=:\`"'-]*|'(?:[^']|'')*'|"(?:[^"]|"")+")!)`
 const TOKEN = new RegExp(
-  `^(?:(?<string>"(?:[^"]|"")*")|@?(?:_xlfn\\.)?(?:_xlws\\.)?(?<call>(?:__xludf\\.)?\\p{L}[\\p{L}\\p{N}.]*)\\s*\\(|(?<sheet>${SHEET})?\\$?(?<col>[a-z]{1,3})\\$?(?<row>\\d{1,7})(?![\\w.])|(?<columns>\\$?[a-z]{1,3}:\\$?[a-z]{1,3})(?![\\w.(])|(?<lines>\\$?[1-9]\\d{0,6}:\\$?[1-9]\\d{0,6})(?![\\w.])|(?<number>[-+]?\\d*\\.?\\d+(?:e[-+]?\\d+)?)|(?<table>[\\p{L}_\\\\][\\p{L}\\p{N}._]+\\[)|(?<name>${SHEET}?[_\\p{L}][_\\p{L}\\p{N}.]*)|(?<error>#[A-Z][A-Z0_/]*[!?]?))`,
+  `^(?:(?<string>"(?:[^"]|"")*")|@?(?:_xlfn\\.)?(?:_xlws\\.)?(?<call>(?:__xludf\\.)?\\p{L}[\\p{L}\\p{N}.]*)\\s*\\(|(?<sheet>${SHEET})?\\$?(?<col>[a-z]{1,3})\\$?(?<row>\\d{1,7})(?![\\w.\\p{L}\\p{N}])|(?<columns>\\$?[a-z]{1,3}:\\$?[a-z]{1,3})(?![\\w.(])|(?<lines>\\$?[1-9]\\d{0,6}:\\$?[1-9]\\d{0,6})(?![\\w.])|(?<number>[-+]?\\d*\\.?\\d+(?:e[-+]?\\d+)?)|(?<table>[\\p{L}_\\\\][\\p{L}\\p{N}._]+\\[)|(?<name>${SHEET}?[_\\p{L}][_\\p{L}\\p{N}.]*)|(?<error>#[A-Z][A-Z0_/]*[!?]?))`,
   'iu'
 )
+const CELL = new RegExp(`^${SHEET}?\\$?[a-z]{1,3}\\$?\\d{1,7}(?![\\w.\\p{L}\\p{N}])`, 'iu')
+const NAME = new RegExp(`^${SHEET}?[_\\p{L}]`, 'iu')
 function parse(text: string): Expr {
   let at = 0
+  /** ما خُتم به آخرُ معامَل، وهل جاور معاملٌ معاملًا بلا عامل (صيغةٌ لا تُحسب) */
+  let last: 'value' | 'cell' | 'call' = 'value'
+  let broken = false
+  let joined = false
+  let skipped = -1
   const skip = () => {
-    while (' \n\r'.includes(text[at] ?? 'x')) at++
+    if (at === skipped) return
+    while ('\n\r'.includes(text[at] ?? 'x')) at++
+    while (text[at] === ' ') at++
+    skipped = at // وسطرٌ جديدٌ بعد المسافات ليس فراغًا عند المحلّل
   }
   const peek = () => (skip(), text[at])
   const operator = (): string | null => {
     const c = peek()
-    if (c === undefined) return null
     const two = text.slice(at, at + 2)
     if (['>=', '<=', '<>'].includes(two)) return two
     // PhpSpreadsheet يضمّ أيَّ عاملَي مقارنةٍ متجاورين؛ وما لا يعرفه منهما يجعل النصَّ نصًّا
@@ -71,12 +80,34 @@ function parse(text: string): Expr {
       if (op === null) {
         const c = peek()
         if (c === undefined || c === ')' || c === ',') return left
-        throw TOKEN.test(text.slice(at)) || c === '(' || c === ':' || c === '~' ? new Refused('operand after operand') : new NotFormula(c)
+        const spaced = text[at - 1] === ' ', rest = text.slice(at)
+        // مسافةٌ بين مرجعين تقاطعٌ، وبين قيمةٍ واسمٍ كذلك؛ وما سواهما يأكل المحلّلُ أوّلَ بايتٍ منه عاملًا ويمضي
+        if (spaced && last === 'cell' && CELL.test(rest)) throw new Unsupported('intersection')
+        if (!(spaced && last === 'value' && NAME.test(rest))) {
+          if (['(', ':', '~', '{'].includes(c)) throw new Refused(`unexpected ${c}`)
+          if (!TOKEN.test(rest) || c > '\x7f') throw new NotFormula(c)
+          at++
+          if (peek() === undefined) throw new Refused('operand after operand')
+        }
+        broken = true
+        left = unary()
+        continue
       }
       if (PRECEDENCE[op] < level) return left
       at += op.length
       left = { k: 'op', op, l: left, r: binary(PRECEDENCE[op] + 1) }
     }
+  }
+  /** فاصلةٌ خارج دالّة: اتّحادٌ عند المحلّل، ولا يتخطّى بعدها مسافة */
+  const union = (first: Expr): Expr => {
+    while (peek() === ',') {
+      at++
+      if (at === text.length) throw new Refused('unexpected ,')
+      if (' \n\r'.includes(text[at])) throw new NotFormula(',')
+      joined = true
+      first = binary(0)
+    }
+    return first
   }
   const unary = (): Expr => {
     if (peek() === '-') {
@@ -98,8 +129,7 @@ function parse(text: string): Expr {
     const c = peek()
     if (c === '(') {
       at++
-      if (peek() === undefined) throw new Refused("expecting ')'")
-      const x = binary(0)
+      const x = union(binary(0))
       if (peek() !== ')') throw new Refused("expecting ')'")
       at++
       return x
@@ -113,15 +143,22 @@ function parse(text: string): Expr {
     }
     const m = g.groups
     at += g[0].length
+    last = m.sheet !== undefined || m.col !== undefined || m.columns !== undefined ? 'cell' : 'value'
     if (m.string !== undefined) return { k: 'value', v: m.string.slice(1, -1).replaceAll('""', '"') }
     if (m.call !== undefined) return call(m.call.toUpperCase())
-    if (m.sheet !== undefined) return { k: 'sheet' }
+    if (m.sheet !== undefined) {
+      const rest = /^\s*:\s*(?:[^\s:!()]*!)?\$?[a-z]{1,3}\$?\d{1,7}(?![\w.])/i.exec(text.slice(at))
+      at += rest?.[0].length ?? 0
+      if (peek() === ':' && at === text.length - 1) throw new NotFormula(':')
+      return { k: 'sheet' }
+    }
     if (m.col !== undefined) {
       const a: [number, number] = [Number(m.row) - 1, letters(m.col)]
       if (peek() !== ':') return { k: 'ref', a, b: a }
       at++
       skip()
-      const e = /^\$?([a-z]{1,3})\$?(\d{1,7})(?![\w.])/i.exec(text.slice(at))
+      const e = /^\$?([a-z]{1,3})\$?(\d{1,7})(?![\w.\p{L}\p{N}])/iu.exec(text.slice(at))
+      if (at === text.length) throw new NotFormula(':')
       if (!e) throw new Unsupported('range')
       at += e[0].length
       return { k: 'ref', a, b: [Number(e[2]) - 1, letters(e[1])] }
@@ -134,6 +171,7 @@ function parse(text: string): Expr {
     if (m.number !== undefined) return literal(m.number)
     if (m.error !== undefined) return { k: 'value', v: m.error }
     const word = m.name!.toUpperCase()
+    if (['TRUE', 'FALSE', 'NULL'].includes(word)) last = 'call' // ثابتٌ لا اسم
     if (word === 'TRUE' || word === 'FALSE') return { k: 'value', v: word === 'TRUE' }
     if (word === 'NULL') return { k: 'value', v: null }
     return { k: 'name', v: m.name! }
@@ -154,15 +192,18 @@ function parse(text: string): Expr {
       }
     const count = FUNCTIONS[name]
     if (count !== undefined && !accepts(count, args.length)) throw new Refused(`arguments of ${name}`)
+    last = 'call'
     return { k: 'call', name, args }
   }
-  let out = binary(0)
+  let out = union(binary(0))
   // قوسُ إغلاقٍ بلا فتح: يُغلق ما قبله ويُكمل
   while (peek() === ')') {
     at++
-    out = binary(0, out)
+    out = union(binary(0, out))
   }
   if (peek() !== undefined) throw new Refused(`unexpected ${peek()}`)
+  if (broken) throw new Refused('operand after operand')
+  if (joined) throw new Unsupported('union')
   return out
 }
 /** ما بلغ 1e15 يُحفظ بنصّه: صحيحًا بأرقامه أو عشريًّا بأُسّه */
@@ -177,10 +218,9 @@ function literal(s: string): Expr {
 /** ‎'2'‎ عددٌ بعينه، و‎'1+'‎ فأكثر، و‎'1-3'‎ مدًى، و‎'2,4'‎ أحدُهما، و‎'*'‎ أيُّ عدد */
 function accepts(rule: string, n: number): boolean {
   if (/^\d+$/.test(rule)) return n === Number(rule)
-  if (/^-\d+$/.test(rule)) return n <= Number(rule.slice(1))
   const m = /(\d*)([-+,])(\d*)/.exec(rule)
   if (!m) return true
-  return m[2] === '+' ? n >= Number(m[1]) : m[2] === '-' ? n >= Number(m[1]) && n <= Number(m[3]) : n === Number(m[1]) || n === Number(m[3])
+  return n >= Number(m[1]) && (m[2] === '+' || n <= Number(m[3])) // و‎'2,4'‎ عددان متتاليان في كلّ الجدول
 }
 const trim = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
 const body = (formula: string) => trim(trim(formula).slice(1))
@@ -258,7 +298,7 @@ function compare(a: Scalar, b: Scalar, op: string): Scalar {
     same = Math.abs(Number(x) - Number(y)) < 1e-13
     less = Number(x) < Number(y) && !same
   } else if ((x === null && isNumeric(y)) || (y === null && isNumeric(x))) {
-    const [m, n] = typeof x === 'string' || typeof y === 'string' ? [x === null ? 0 : 1, y === null ? 0 : 1] : [Number(Boolean(x)), Number(Boolean(y))]
+    const [m, n] = [Number(Boolean(x)), Number(Boolean(y))]
     same = m === n
     less = m < n
   } else {
@@ -294,7 +334,7 @@ const slice = (s: string, from: number, n?: number) => [...s].slice(from, n === 
 const find = (needle: string, hay: string, from: number): number => {
   const [n, h] = [[...needle], [...hay]]
   if (h.length < from) throw new Failed('#VALUE!')
-  for (let i = from - 1; i + n.length <= h.length; i++) if (n.every((c, k) => c === h[i + k])) return i + 1
+  for (let i = from - 1; i <= h.length; i++) if (n.every((c, k) => c === h[i + k])) return i + 1
   throw new Failed('#VALUE!')
 }
 const replace = (old: string, start: number, count: number, by: string) => limited(slice(old, 0, start - 1) + by + slice(old, start + count - 1))
@@ -384,12 +424,11 @@ const SCALAR: Record<string, (...a: Scalar[]) => Scalar> = {
   MOD: (a, b) => {
     const [x, y] = [num(a), num(b)]
     if (y === 0) return '#DIV/0!'
-    return x < 0 && y > 0 ? y - (Math.abs(x) % y) : x > 0 && y < 0 ? y + (x % Math.abs(y)) : x % y
+    return Math.sign(x) === -Math.sign(y) ? y + (x % y) : x % y
   },
   POWER: (a, b) => {
     const [x, y] = [num(a), num(b)]
-    if (x === 0 && y === 0) return '#NUM!'
-    if (x === 0 && y < 0) return '#DIV/0!'
+    if (x === 0 && y <= 0) return y === 0 ? '#NUM!' : '#DIV/0!'
     return Number.isNaN(x ** y) ? '#NUM!' : x ** y
   },
 }
@@ -407,7 +446,7 @@ const join = (args: Scalar[], write = text): Scalar => {
     out += write(a)
     if (write === text && [...out].length > 32767) return '#CALC!'
   }
-  return write === text ? out : [...out].slice(0, 32767).join('')
+  return [...out].slice(0, 32767).join('')
 }
 const LIST: Record<string, (args: Value[]) => Scalar> = {
   CONCATENATE: () => null, // تُحسب في ‎call‎: تحتاج موضع الصيغة
@@ -495,7 +534,7 @@ function logical(args: Value[], verdict: (yes: number, count: number) => boolean
 // ───── الحساب ─────
 /** ما صفرُه عشريٌّ في PHP فله سالب */
 const FLOATS = new Set(['ROUND', 'POWER', 'SQRT', 'MOD', 'VALUE'])
-const floating = (x: Expr): boolean => x.k === 'percent' || (x.k === 'value' && x.float === true) || (x.k === 'call' && FLOATS.has(x.name))
+const floating = (x: Expr): boolean => x.k === 'percent' || (x.k === 'neg' && floating(x.x)) || (x.k === 'value' && x.float === true) || (x.k === 'call' && FLOATS.has(x.name))
 type Read = (row: number, column: number) => Scalar
 export function evaluate(formula: string, row: number, _column: number, read: Read, size: () => [number, number]): Scalar {
   if (/^=\s*cmd\s*\|/im.test(formula)) return '#REF!'
@@ -552,7 +591,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
         return caught(() => {
           const [a, b] = [operand(one(l)), operand(one(r))]
           if (x.op === '/' && b === 0) return '#DIV/0!'
-          return big(x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? times(a, b) : x.op === '/' ? (Object.is(a / b, -0) && Number.isInteger(a) && Number.isInteger(b) ? 0 : a / b) : a ** b)
+          return big(x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? times(a, b) : x.op === '/' ? (a === 0 && Number.isInteger(b) && !floating(x.l) && !floating(x.r) ? 0 : a / b) : a ** b)
         })
       }
       case 'call':
@@ -568,11 +607,11 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
       // شرطٌ نصُّه فارغ: PhpSpreadsheet يخطئ في تقليم الفرع ويعيد نصًّا من داخله
       if (!(test instanceof Matrix) && (c === '' || c === '0')) throw new Unsupported('empty text condition')
       const yes = typeof c === 'string' ? c !== '' && c !== '0' : Boolean(c)
-      return yes ? (args[1] ? (run(args[1]) ?? 0) : 0) : args[2] ? (run(args[2]) ?? 0) : false
+      return yes ? (run(args[1]) ?? 0) : args[2] ? (run(args[2]) ?? 0) : false
     }
     if (name === 'IFERROR' || name === 'IFNA') {
       const v = one(run(args[0]))
-      return (name === 'IFNA' ? v === '#N/A' : isError(v)) ? (args[1] ? (run(args[1]) ?? '') : '') : (v ?? 0)
+      return (name === 'IFNA' ? v === '#N/A' : isError(v)) ? (run(args[1]) ?? '') : (v ?? 0)
     }
     const values = args.map(run)
     if (name === 'CONCATENATE') return join(values.map(single))
@@ -609,7 +648,7 @@ export function shift(formula: string, rows: number, columns: number): string {
         : p.replace(/(?<![\w.$])(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\w.(])/gi, (_m, fixedColumn: string, c: string, fixedRow: string, r: string) => {
             const x = fixedColumn ? letters(c) + 1 : letters(c) + 1 + columns
             const y = fixedRow ? Number(r) : Number(r) + rows
-            if (x < 1 || y < 1) throw new RangeError('reference')
+            if (x < 1) throw new RangeError('reference') // والصفُّ قبل الأوّل يُكتب كما هو، فيُقرأ اسمًا
             return fixedColumn + name(x) + fixedRow + y
           })
     )

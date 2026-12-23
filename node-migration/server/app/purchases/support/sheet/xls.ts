@@ -32,10 +32,10 @@ export function workbookStream(b: Buffer): Buffer | null {
     start: e.readUInt32LE(116),
     size: e.readUInt32LE(120),
   }))
-  const book = entries.find((e) => e.type === 2 && (e.name === 'WORKBOOK' || e.name === 'BOOK'))
+  const book = entries.findLast((e) => e.name === 'WORKBOOK' || e.name === 'BOOK')
   if (!book) return null
   if (book.size >= b.readUInt32LE(56)) return chain(book.start, fat, sector).subarray(0, book.size)
-  const root = entries.find((e) => e.type === 5)
+  const root = entries.findLast((e) => e.name === 'ROOT ENTRY' || e.name === 'R')
   if (!root) return null
   const store = chain(root.start, fat, sector)
   const mini = words(chain(b.readUInt32LE(60), fat, sector))
@@ -85,7 +85,7 @@ function sharedStrings(parts: Buffer[]): string[] {
       s += chars(parts[part].subarray(p, p + take * unit), wide)
       p += take * unit
       count -= take
-      if (take === 0 && count > 0) p = parts[part].length
+      if (count > 0 && p < parts[part].length) throw new Unreadable('half a character')
     }
     p += runs * 4 + extra
     out.push(s)

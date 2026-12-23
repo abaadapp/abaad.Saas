@@ -32,6 +32,7 @@ $run = [
     'displayName' => fn ($c) => (new BankAccount)->forceFill($c)->displayName(),
     'dirOf' => fn ($c) => Paper::dirOf($c[0], $c[1]),
     'tokens' => fn ($c) => Theme::tokens(['primary' => $c[0], 'accent' => $c[1]], (float) $c[2]),
+    'fileKind' => fn ($c) => (new finfo(FILEINFO_MIME_TYPE))->buffer(base64_decode($c)),
     'quantity' => fn ($c) => DocumentPaper::qty($c),
     'packing' => fn ($c) => $private(DocumentPaper::class, 'packing')($c[0], $c[1]),
     'detect' => fn ($c) => $private(SupplierExportController::class, 'detectColumns')($c),

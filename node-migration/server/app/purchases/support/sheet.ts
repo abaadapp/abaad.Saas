@@ -5,11 +5,12 @@
 import { isUtf8 } from 'node:buffer'
 import { gunzipSync, inflateRawSync } from 'node:zlib'
 import { sniffMime } from '../../core/validation/mime.js'
-import { bind, Formula, Grid, string as newlines, typed as bound, Uncalculated, Unreadable, whole, type Cell } from './sheet/cell.js'
+import { isText } from './plain_text.js'
+import { bind, Formula, Grid, isNumeric, string as newlines, typed as bound, Uncalculated, Unreadable, whole, type Cell } from './sheet/cell.js'
 import { HTML_ENTITIES } from './sheet/tables.js'
 import { isHtml, isSylk, readHtml, readSylk } from './sheet/text.js'
 import { readXls, workbookStream } from './sheet/xls.js'
-import { isGnumeric, isOds, isXml2003, readGnumeric, readOds, readXml2003, scan } from './sheet/xml.js'
+import { entities, isGnumeric, isOds, isXml2003, readGnumeric, readOds, readXml2003, scan } from './sheet/xml.js'
 
 export { bind, Uncalculated, Unreadable, type Cell }
 
@@ -38,9 +39,7 @@ function read(file: Buffer): Cell[][] {
   const plain = file[0] === 0x1f && file[1] === 0x8b ? gunzipSync(file, { maxOutputLength: LIMIT }) : file
   if (isGnumeric(plain.toString('latin1'))) return readGnumeric(plain === file ? text : scan(plain))
   if (isHtml(file)) return readHtml(scan(file, '<!ENTITY'))
-  // ما بدأ بعلامة UTF-16 نصٌّ عند libmagic، ويُقرأ بعدها بايتًا بايتًا
-  const wide = /^(fffe|feff)/.test(file.toString('hex', 0, 2))
-  if (file.length === 1 || (!wide && (sniffMime(file) !== null || !isText(file)))) throw new Unreadable('not a spreadsheet')
+  if (file.length && (sniffMime(file) !== null || !readable(file))) throw new Unreadable('not a spreadsheet')
   return csv(file)
 }
 /** Reader\Xml::unentity — كياناتُ HTML إلى محارفها، عدا الخمسة التي يعرفها XML */
@@ -48,8 +47,8 @@ const unentity = (s: string) =>
   s.trim().replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, k: string) => (['amp', 'lt', 'gt', 'quot', 'apos'].includes(k) || k[0] === '#' ? m : (HTML_ENTITIES[k] ?? m)))
 
 /** ما تسمّيه libmagic نصًّا: بلا محارف تحكّمٍ غير المألوفة؛ وJSON عندها نوعٌ آخر لا يُقرأ جدولًا */
-function isText(file: Buffer): boolean {
-  if (file.some((b) => (b < 32 && !(b >= 7 && b <= 13) && b !== 27) || b === 127)) return false
+function readable(file: Buffer): boolean {
+  if (!isText(file)) return false
   if (/^(\xef\xbb\xbf)?[^]?\\"/.test(file.toString('latin1', 0, 6))) return false // ‎\"‎ في أوّله: text/troff
   if (!/^\s*[[{]/.test(file.toString('latin1', 0, 256))) return true
   try {
@@ -94,8 +93,6 @@ function infer(lines: string[]): string {
     if (/(?<!\\)"/.test(line) || line === '' || ++n >= 1000) break
     DELIMITERS.forEach((d, k) => counts[k].push(line.split(d).length - 1))
   }
-  if (!n) return ','
-  const size = counts[0].length
   let best = ','
   let min = Infinity
   DELIMITERS.forEach((d, k) => {
@@ -103,7 +100,7 @@ function infer(lines: string[]): string {
     const mid = Math.floor((n - 1) / 2)
     const median = n % 2 ? s[mid] : (s[mid] + s[mid + 1]) / 2
     if (median === 0) return
-    const spread = s.reduce((t, v) => t + (v - median) ** 2, 0) / size
+    const spread = s.reduce((t, v) => t + (v - median) ** 2, 0)
     if (spread < min) [min, best] = [spread, d]
   })
   return best
@@ -117,8 +114,8 @@ function record(lines: string[], start: number, delimiter: string): [string[], n
   let p = 0
   for (;;) {
     let q = p
-    while (q < end() && s[q] !== delimiter && /[ \t\v\f]/.test(s[q])) q++
-    if (s[q] === '"' && q < end()) {
+    while (s[q] !== delimiter && /[ \t\v\f]/.test(s[q])) q++
+    if (s[q] === '"') {
       let field = ''
       q++
       for (;;) {
@@ -181,11 +178,8 @@ function unzip(file: Buffer): Map<string, () => Buffer> {
   }
   return out
 }
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decode = (s: string) =>
-  s
-    .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, hex, dec, name) => (hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : (NAMED[name] ?? m)))
-    .replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(Number.parseInt(h, 16)))
+  entities(s).replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(Number.parseInt(h, 16)))
 const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], decode(m[2] ?? m[3])]))
 const elements = (xml: string, name: string) =>
   [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([^]*?)</(?:\\w+:)?${name}>)`, 'g'))].map((m) => ({ attr: attributes(m[1] ?? ''), body: m[2] ?? '' }))
@@ -216,7 +210,7 @@ function xlsx(zip: Map<string, () => Buffer>): Cell[][] {
       const y = at ? Number(at[2]) - 1 : line
       const x = at ? [...at[1]].reduce((k, l) => k * 26 + l.charCodeAt(0) - 64, 0) - 1 : n
       const formula = elements(c.body, 'f')[0]
-      const value = cellValue(c.attr.t ?? 'n', c.body, shared)
+      const value = cellValue(c.attr.t ?? '', c.body, shared)
       // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول. والصيغةُ نتيجتُها المحفوظة، وما حُفظ بلا نتيجةٍ يُحسب
       grid.set(y, x, formula && value === null && formula.body !== '' ? new Formula(`=${decode(formula.body)}`) : value)
     }
@@ -233,6 +227,11 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
     return newlines(shared[Number(text)])
   }
   if (type === 'b') return text === '1' || text.toLowerCase() === 'true'
-  if (type === 'n') return text === '' ? null : Number.isFinite(Number(text)) ? whole(text) : text
+  if (type === '' || type === 'n') {
+    if (text === '') return null
+    if (isNumeric(text)) return whole(text)
+    if (type === 'n') throw new Unreadable('not a number') // قيل إنّه عددٌ وليس به
+    return text
+  }
   return newlines(text)
 }

@@ -1,11 +1,13 @@
 /** C11 — قارئاتُ PhpSpreadsheet المبنيّةُ على XML: ODS، وجدولُ XML 2003، وGnumeric. بوضع «البيانات وحدها» */
-import { errorCode, Formula, Grid, integral, isNumeric, real, string, Unreadable, whole, type Cell } from './cell.js'
+import type { DateTime } from 'luxon'
+import { parseDate } from '../../ctx.js'
+import { errorCode, Formula, Grid, integral, isNumeric, real, string, Unreadable, whole, wrapped, type Cell } from './cell.js'
 import { shift } from './formula.js'
 
 // ───── XML ─────
 export type Node = { name: string; local: string; ns: string; attrs: { name: string; local: string; ns: string; value: string }[]; children: (Node | string)[] }
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const entities = (s: string) =>
+export const entities = (s: string) =>
   s.replace(/&([^;\s&]*);?/g, (m, k: string) => {
     if (!m.endsWith(';')) throw new Unreadable('xml entity')
     const n = /^#x[0-9a-f]+$/i.test(k) ? Number.parseInt(k.slice(2), 16) : /^#\d+$/.test(k) ? Number(k.slice(1)) : null
@@ -81,7 +83,15 @@ export function scan(bytes: Buffer, forbidden = '<!DOCTYPE'): string {
 /** Date::PHPToExcel بتقويم 1900 */
 function serial(value: string): number {
   const m = /^\s*(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,6})\d*)?)?)?\s*Z?\s*$/.exec(value)
-  if (!m) throw new Unreadable(`date ${value}`)
+  if (!m) {
+    let at: DateTime
+    try {
+      at = parseDate(value)
+    } catch {
+      throw new Unreadable(`date ${value}`)
+    }
+    return days(at.year, at.month, at.day) + (at.hour * 3600 + at.minute * 60 + at.second) / 86400
+  }
   const [y, mo, d, h, mi, s] = [1, 2, 3, 4, 5, 6].map((i) => Number(m[i] ?? 0))
   const at = Date.UTC(y, mo - 1, d)
   if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || s > 59 || new Date(at).getUTCDate() !== d) throw new Unreadable(`date ${value}`)
@@ -224,9 +234,10 @@ const letters = (n: number): string => (n > 26 ? letters(Math.floor((n - 1) / 26
 export function readXml2003(text: string, unentity: (s: string) => string): Cell[][] {
   const book = parse(unentity(text))
   const sheets = named(book, SS, 'Worksheet')
+  if (!sheets.length) throw new Unreadable('no worksheet')
   const grid = new Grid()
   // آخرُ ورقةٍ تُقرأ هي النشطة: ‎setActiveSheetIndex($worksheetID)‎ في كلّ دورة، ثمّ ‎setActiveSheetIndex(0)‎ في الختام
-  const table = sheets.length ? named(sheets[0], SS, 'Table')[0] : undefined
+  const table = named(sheets[0], SS, 'Table')[0]
   let row = 0
   let merged = 0
   for (const r of table ? named(table, SS, 'Row') : []) {
@@ -257,7 +268,7 @@ function xmlValue(data: Node): Cell {
   const type = attr(data, SS, 'Type')
   const text = own(data)
   if (type === 'String') return string(everything(data))
-  if (type === 'Number') return integral(phpFloat(text))
+  if (type === 'Number') return wrapped(phpFloat(text))
   if (type === 'Boolean') return isNumeric(text) ? Number(text) !== 0 : true
   if (type === 'DateTime') return real(serial(text))
   if (type === 'Error') return errorCode(text)

@@ -26,7 +26,7 @@ export function ole(stream, { entry = 'Workbook', mini = false } = {}) {
 }
 const wide = (s) => /[^\x00-\xff]/.test(s)
 /** خلايا: نصٌّ أو عددٌ أو منطقيٌّ أو null، أو { e } خطأ، أو { f, v } صيغةٌ ونتيجتها */
-export function xls(sheets, { old = false, active = 0, page = null, encode = (s) => Buffer.from(s, 'latin1'), entry, mini, cut = 0, chart = false, mulrk = false, rich = false, version = null, lock = false } = {}) {
+export function xls(sheets, { old = false, active = 0, page = null, encode = (s) => Buffer.from(s, 'latin1'), entry, mini, cut = 0, chart = false, mulrk = false, rich = false, version = null, lock = false, more = 0, tail = 0, stray = false, extra = [] } = {}) {
   const strings = [], long = (s) => (old ? Buffer.concat([w(encode(s).length), encode(s)]) : Buffer.concat([w(s.length), bytes(1, wide(s) ? 1 : 0), Buffer.from(s, wide(s) ? 'utf16le' : 'latin1')]))
   const cell = (v, r, c) => {
     const at = w(r, c, 0)
@@ -41,16 +41,17 @@ export function xls(sheets, { old = false, active = 0, page = null, encode = (s)
     return rec(0xfd, at, dw(i))
   }
   const bof = (type) => rec(0x809, w(version ?? (old ? 0x500 : 0x600), type, 0, 0), old ? Buffer.alloc(0) : dw(0, 6))
-  const bodies = sheets.map((grid, i) => Buffer.concat([bof(0x10), ...(chart ? [bof(0x20), rec(0x203, w(0, 9, 0), f64(5)), rec(0x0a)] : []), ...grid.flatMap((row, r) => (mulrk && row?.length > 1 && row.every((v) => Number.isInteger(v) && Math.abs(v) < 2 ** 29) ? [rec(0xbd, w(r, 0), ...row.flatMap((v) => [w(0), dw((v << 2) | 2)]), w(row.length - 1))] : (row ?? []).map((v, c) => cell(v, r, c)))), rec(0x23e, w(i === active ? 0x6b6 : 0x2b6), Buffer.alloc(old ? 8 : 16)), rec(0x0a)]))
+  const bodies = sheets.map((grid, i) => Buffer.concat([bof(0x10), ...(chart ? [bof(0x20), rec(0x203, w(0, 9, 0), f64(5)), rec(0x0a)] : []), ...grid.flatMap((row, r) => (mulrk && row?.length > 1 && row.every((v) => Number.isInteger(v) && Math.abs(v) < 2 ** 29) ? [rec(0xbd, w(r, 0), ...row.flatMap((v) => [w(0), dw((v << 2) | 2)]), w(row.length - 1))] : (row ?? []).map((v, c) => cell(v, r, c)))), ...(i ? [] : extra.map(([id, ...b]) => rec(id, Buffer.from(b)))), rec(0x23e, w(i === active ? 0x6b6 : 0x2b6), Buffer.alloc(old ? 8 : 16)), rec(0x0a)]))
   // جدولُ النصوص يُقطع عند CONTINUE كلّ 700 بايت: عند بداية نصٍّ أو في وسطه
-  const parts = [[dw(strings.length, strings.length)]]; let room = 700
+  const parts = [[dw(strings.length, strings.length + more)]]; let room = 700
   for (const s of strings) {
     const unit = wide(s) ? 2 : 1, h = Buffer.concat([w(s.length), bytes(1, (wide(s) ? 1 : 0) | (rich ? 12 : 0)), ...(rich ? [w(2), dw(6)] : [])]), b = Buffer.from(s, wide(s) ? 'utf16le' : 'latin1')
     if (room < 24) { parts.push([]); room = 700 }
     parts.at(-1).push(h); room -= h.length; let p = 0
-    while (p < b.length) { const take = Math.min(b.length - p, room - (room % unit)); parts.at(-1).push(b.subarray(p, p + take)); p += take; room -= take; if (p < b.length) { parts.push([bytes(1, wide(s) ? 1 : 0)]); room = 700 } }
+    while (p < b.length) { const take = Math.min(b.length - p, room - (room % unit)); parts.at(-1).push(b.subarray(p, p + take)); p += take; room -= take; if (p < b.length) { if (stray) parts.at(-1).push(bytes(1, 0x41)); parts.push([bytes(1, wide(s) ? 1 : 0)]); room = 700 } }
     if (rich) { parts.at(-1).push(Buffer.alloc(14, 0x41)); room -= 14 }
   }
+  if (tail) parts.at(-1).push(Buffer.alloc(tail, 1))
   const sst = old ? [] : parts.map((x, i) => rec(i ? 0x3c : 0xfc, ...x))
   const label = (i) => { const s = 'S' + (i + 1); return old ? Buffer.concat([bytes(1, s.length), Buffer.from(s)]) : Buffer.concat([bytes(1, s.length, 0), Buffer.from(s)]) }
   const globals = (offsets) => Buffer.concat([bof(5), ...(lock ? [rec(0x2f, Buffer.alloc(54))] : []), ...(page === null ? [] : [rec(0x42, w(page))]), ...sheets.map((_, i) => rec(0x85, dw(offsets[i] ?? 0), w(0), label(i))), ...sst, rec(0x0a)])

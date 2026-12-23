@@ -1,6 +1,7 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
+import { crc32, inflateRawSync } from 'node:zlib'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -27,6 +28,24 @@ async function kept(jar) {
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest))
 }
+/** حقولُ الحاوية التي لا يقرؤها unzip ويقرؤها Excel: ما خالف المواصفة منها */
+function badZip(buf) {
+  const end = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1')), bad = [], want = (what, a, b) => { if (a !== b) bad.push(`${what}: ${a} ≠ ${b}`) }
+  let at = buf.readUInt32LE(end + 16); const from = at, count = buf.readUInt16LE(end + 10); let n = 0
+  for (; buf.readUInt32LE(at) === 0x02014b50; n++) {
+    const off = buf.readUInt32LE(at + 42), name = buf.toString('utf8', at + 46, at + 46 + buf.readUInt16LE(at + 28)), start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28)
+    const body = inflateRawSync(buf.subarray(start, start + buf.readUInt32LE(at + 20)))
+    want('توقيع ' + name, buf.readUInt32LE(off), 0x04034b50)
+    if (!buf.readUInt16LE(at + 14)) bad.push('تاريخ ' + name) // يومٌ صفرٌ ليس تاريخًا
+    for (const [what, a, b] of [['إصدار', 20, 20], ['طريقة', 8, 8], ['مجموع', crc32(body), null], ['مضغوط', buf.readUInt32LE(at + 20), null], ['حجم', body.length, null]]) {
+      const [local, dir, size] = { إصدار: [4, 6, 2], طريقة: [8, 10, 2], مجموع: [14, 16, 4], مضغوط: [18, 20, 4], حجم: [22, 24, 4] }[what]
+      want(`${what} ${name}`, buf.readUIntLE(off + local, size), a); want(`${what} ${name} في الفهرس`, buf.readUIntLE(at + dir, size), b ?? a)
+    }
+    at += 46 + buf.readUInt16LE(at + 28) + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32)
+  }
+  want('عدد', count, n); want('عددُ القرص', buf.readUInt16LE(end + 8), n); want('طولُ الفهرس', buf.readUInt32LE(end + 12), at - from); want('آخرُه', at, end)
+  return bad
+}
 /** ترويساتٌ تُزاد على طلبات Node (اختيارُ الطفرة) */
 export const NODE = { headers: null }
 async function send(base, step, dflt) {
@@ -41,8 +60,11 @@ async function send(base, step, dflt) {
   } else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   if (base === N && NODE.headers) Object.assign(headers, NODE.headers)
   const r = same(await fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers }))
-  if (r.status === 200 && /export\/xlsx/.test(step.path)) r.parts = [...unzip(Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer()))].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
-  else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = sha(r.text)
+  if (r.status === 200 && /export\/xlsx/.test(step.path)) {
+    const file = Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer())
+    if (base === N) r.bad = badZip(file)
+    r.parts = [...unzip(file)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
+  } else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = [sha(r.text), (r.headers?.['content-type'] ?? '').toLowerCase().replace(/\s/g, '')]
   return r
 }
 let start = null
@@ -85,6 +107,7 @@ export function compare(def, l, n) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400 && !(a.parts && d.path === 'header.content-type')) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
+    if (b.bad?.length) diffs.push({ what: `حاويةُ الملفّ ${i}`, laravel: null, node: b.bad })
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

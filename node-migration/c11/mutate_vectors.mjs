@@ -13,7 +13,14 @@ const verdict = new Map()
 try {
   const sites = instrument(COPY)
   if (only) left = sites.map((m, n) => ({ ...m, n, was: 'untouched' })).filter((m) => m.file && only.test(m.file))
-  for (const m of left) if (sites[m.n]?.text !== m.text || sites[m.n].line !== m.line) throw new Error('المصدرُ تغيّر بعد تشغيل الطفرات')
+  // ترقيمُ الطفرات يتبدّل بتبدّل ملفٍّ آخر: يُعثر عليها بملفّها ونصّها وناتجها
+  const taken = new Set()
+  for (const m of left) {
+    m.n = sites.findIndex((s, n) => !taken.has(n) && s.file === m.file && s.line === m.line && s.kind === m.kind && s.text === m.text && s.to === m.to)
+    if (m.n < 0) throw new Error(`المصدرُ تغيّر بعد تشغيل الطفرات: ${m.file}:${m.line}`)
+    taken.add(m.n)
+  }
+  left.sort((a, b) => a.n - b.n)
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {
       const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'ignore'] })

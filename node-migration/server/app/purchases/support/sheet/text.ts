@@ -50,19 +50,19 @@ export function readSylk(b: Buffer): Cell[][] {
     }
     const [y, x] = [php(row) - 1, php(column) - 1]
     if (type === 'F' && row !== '' && column !== '') {
-      const format = fields.findLast((f) => f[0] === 'P')
+      const format = fields.findLast((f) => f[0] === 'P') ?? ''
       const style = fields.filter((f) => f[0] === 'S').join('')
       const font = Number(/M([1-9]\d*)/.exec(style)?.[1] ?? 0)
-      if ((format && /^P\d+$/.test(format) && php(format.slice(1)) < formats) || /[DIBLRTS]/.test(style.replace(/^S/, '')) || (font > 0 && font <= fonts)) grid.mark(y, x)
+      if ((/^P\d+$/.test(format) && php(format.slice(1)) < formats) || /[DIBLRTS]/.test(style.replace(/^S/, '')) || (font > 0 && font <= fonts)) grid.mark(y, x)
     }
     if (type !== 'C') continue
     if (x < 0 || row === '') throw new Unreadable('coordinate')
     if (y < 0) continue // الصفُّ صفر لا يظهر في الجدول
-    const plain = data.length > 1 && data.startsWith('"') && data.endsWith('"') ? data.slice(1, -1) : data === '"' ? '' : data
+    const plain = data.startsWith('"') && data.endsWith('"') ? data.slice(1, -1) : data
     if (shared.on && shared.row >= 0 && shared.column >= 0) {
       const from = grid.get(shared.row - 1, shared.column - 1)
-      const source = from instanceof Formula ? from.text : from
-      if (typeof source !== 'string') throw new Unreadable('shared formula')
+      if (from === undefined || from === null) throw new Unreadable('shared formula')
+      const source = from instanceof Formula ? from.text : String(from)
       grid.set(y, x, typed(shift(source, y + 1 - shared.row, x + 1 - shared.column), plain))
     } else grid.set(y, x, formula !== null ? typed(formula, plain) : typed(plain))
   }
@@ -108,7 +108,7 @@ const entities = (s: string) =>
     if (n !== null) return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd'
     if (HTML_ENTITIES[name] !== undefined) return HTML_ENTITIES[name]
     // أطولُ اسمٍ معروفٍ في أوّله، وما بعده نصّ
-    for (let n = name.length - 1; n > 1; n--) if (HTML_ENTITIES[name.slice(0, n)] !== undefined) return HTML_ENTITIES[name.slice(0, n)] + m.slice(n + 1)
+    for (let n = name.length; n > 0; n--) if (HTML_ENTITIES[name.slice(0, n)] !== undefined) return HTML_ENTITIES[name.slice(0, n)] + m.slice(n + 1)
     return m
   })
 /** عناصرُ تجب نهايتُها قبل نهاية ما يحويها */
@@ -117,10 +117,12 @@ const STRICT = new Set(['b', 'big', 'center', 'em', 'font', 'i', 's', 'small', '
 function dom(source: string): El {
   const doc: El = { name: '#document', attrs: {}, children: [], up: null }
   let at = doc
+  const seen = new Set<string>()
   const push = (name: string, attrs: Record<string, string> = {}) => {
     const el: El = { name, attrs, children: [], up: at }
     at.children.push(el)
     at = el
+    seen.add(name)
   }
   const open = () => {
     const out: string[] = []
@@ -134,17 +136,15 @@ function dom(source: string): El {
     if (name === 'html') return
     if (at === doc) push('html') // ولا يُغلق html بعد فتحه
     if (name === 'body' || name === 'head') return
-    if (open().length <= 1 && ['script', 'style', 'meta', 'link', 'title', 'base'].includes(name)) return // مكانُها head، ولا خليّةَ فيها
-    if (!['noframes', 'frame', 'frameset'].includes(name) && !open().some((n) => n === 'body' || n === 'head')) push('body')
+    if (open().length <= 1 && ['script', 'style', 'meta', 'link', 'title', 'base'].includes(name)) {
+      if (!seen.has('head') && !seen.has('body')) push('head')
+    } else if (!['noframes', 'frame', 'frameset'].includes(name) && !seen.has('body') && !open().includes('head')) push('body')
   }
   const text = (s: string) => {
-    if (s.trim() === '' && ['#document', 'html', 'head'].includes(at.name)) return
-    // بعد ‎</head>‎ صريحةٍ لا يُفتح الجسمُ لنصّ
-    const headed = at.name === 'html' && at.children.some((c) => typeof c !== 'string' && c.name === 'head')
-    if (['#document', 'html', 'head'].includes(at.name) && !headed) {
-      autoClose('p')
+    if (['#document', 'html', 'head'].includes(at.name)) {
+      if (s.trim() === '') return
+      if (at.name === 'head') at = at.up!
       implied('p')
-      push('p')
     }
     const last = at.children.length - 1
     if (typeof at.children[last] === 'string') at.children[last] += s
@@ -156,13 +156,13 @@ function dom(source: string): El {
       const name = m[1].toLowerCase()
       const names = open()
       // خطأُ libxml يصير في Laravel استثناءً يردّ الملفّ: نهايةٌ بلا بداية، ونهايةٌ تقفز فوق ما تجب نهايتُه
+      if (!names.includes(name)) throw new Unreadable(`unexpected </${name}>`)
       if (name === 'body' || name === 'html') {
         const keep = names.length - 1 - (names.includes('body') ? names.lastIndexOf('body') : names.length - 1)
         while (open().length > keep + 1) at = at.up! // والعنصران يبقيان مفتوحين إلى آخر المستند
         continue
       }
       const depth = names.indexOf(name)
-      if (depth < 0) throw new Unreadable(`unexpected </${name}>`)
       if (names.slice(0, depth).some((n) => priority(n) > priority(name))) throw new Unreadable(`misplaced </${name}>`)
       if (names.slice(0, depth).some((n) => STRICT.has(n))) throw new Unreadable(`</${name}> mismatch`)
       for (let i = 0; i <= depth; i++) at = at.up!
@@ -171,8 +171,8 @@ function dom(source: string): El {
       const attrs: Record<string, string> = {}
       for (const a of m[3].matchAll(/([^\s=/"'>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) attrs[a[1].toLowerCase()] ??= entities(a[2] ?? a[3] ?? a[4] ?? '')
       autoClose(name)
-      const names = open()
       implied(name)
+      const names = open()
       if ((name === 'html' && names.length) || (name === 'head' && names.length !== 1) || (name === 'body' && names.includes('body'))) throw new Unreadable(`misplaced <${name}>`)
       push(name, attrs)
       if (VOID.has(name) || m[4]) at = at.up!

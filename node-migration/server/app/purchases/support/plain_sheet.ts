@@ -1,9 +1,8 @@
 /**
  * C11 — ملفُّ Excel البسيط الذي تكتبه أبعاد بـPhpSpreadsheet: رأسٌ أسود وصفوفٌ تحته بأعمدةٍ على قدر نصّها. أجزاءُ XML كما يكتبها حرفًا بحرف.
- * خليّةٌ تبدأ بـ«=» يكتبها PhpSpreadsheet صيغةً حيّةً تعمل عند فتح الملفّ؛ لا تُنقل (LARAVEL-DIFFERENCES، C11).
+ * خليّةٌ تبدأ بـ«=» يكتبها PhpSpreadsheet صيغةً حيّةً تعمل عند فتح الملفّ؛ وهنا تُكتب نصًّا بقرار صاحب العمل (LARAVEL-DIFFERENCES، C11-2).
  */
 import { crc32, deflateRawSync } from 'node:zlib'
-import { NotPorted } from '../../t3/sale.js'
 import { column } from '../../reports/xlsx.js'
 import { round3 } from '../../t3/money.js'
 import { now } from '../ctx.js'
@@ -26,8 +25,7 @@ export function plainSheet(title: string, heads: string[], rows: (string | numbe
   const cell = (raw: string | number, x: number, y: number): string => {
     // ‎fromArray(…, null)‎: ما يساوي null مقارنةً رخوةً لا يُكتب، ومنه الصفر
     if (raw === '' || raw === 0) return ''
-    const v: Cell = typeof raw === 'number' ? raw : bind(raw)
-    if (typeof v === 'string' && v.length > 1 && v[0] === '=') throw new NotPorted('spreadsheet export: a cell that starts with "=" becomes a live formula')
+    const v: Cell = typeof raw === 'number' || raw[0] === '=' ? raw : bind(raw)
     widths[x] = Math.max(widths[x], width(String(v), y === 1))
     const ref = `<c r="${column(x + 1)}${y}"${y === 1 ? ' s="1"' : ''}`
     if (typeof v === 'number') return `${ref}><v>${v}</v></c>`

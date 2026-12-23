@@ -29,6 +29,9 @@ function inline(raw: string | null, fallback: string): string | null {
   return `${laravelBase}/storage/${raw}`
 }
 
+/** Business::getLogoAttribute — النموذجُ يعيد رابطًا لا العمودَ الخام */
+const logoUrl = (raw: string | null) => (!raw || raw === '0' ? null : raw.startsWith('http') ? raw : `/storage/${raw}`)
+
 /** `locale` لغةُ الورقة: قد تغاير لغةَ الشاشة (InvoiceBranding::render) */
 export async function generic(x: Tx, type: DocumentType, doc: (p: Pen) => Promise<Row>, locale = x.locale): Promise<string> {
   const saved = await x.q('select key, value from settings where business_id = $1 order by id', [x.bid])
@@ -40,7 +43,7 @@ export async function generic(x: Tx, type: DocumentType, doc: (p: Pen) => Promis
   const cover = phpTrim(await setting(x, K.BRAND.COVER)) || null
   // الشعارُ المطفأ لا يُقرأ أصلًا، ومعه الاسمُ الإنجليزيّ كما في Laravel
   const business =
-    row && !tpl.show_logo ? Object.fromEntries(['name', 'type', 'city', 'phone', 'email', 'address'].map((k) => [k, row[k] ?? ''])) : row
+    row && !tpl.show_logo ? Object.fromEntries(['name', 'type', 'city', 'phone', 'email', 'address'].map((k) => [k, row[k] ?? ''])) : row && { ...row, logo: logoUrl(row.logo) }
   return draw(VIEW[type], locale, {
     paper: 'A4',
     tokens: tokens({ primary: get(K.BRAND.PRIMARY), accent: get(K.BRAND.ACCENT) }, scale),

@@ -215,6 +215,12 @@ function xlsx(file: Buffer): Cell[][] {
   // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول
   return rectangle(Array.from(grid, (r) => [...(r ?? [])]), true)
 }
+/** ‎`$v == (int) $v`‎ في PHP عددٌ صحيحٌ من 64 خانة: ما فوق دقّة JS يبقى بأرقامه نصًّا */
+function whole(text: string): Cell {
+  const n = Number(text)
+  if (!Number.isInteger(n) || Number.isSafeInteger(n) || Math.abs(n) >= 2 ** 63) return n
+  return String(BigInt(/^[+-]?\d+$/.test(text.trim()) ? text.trim().replace('+', '') : n))
+}
 function cellValue(type: string, body: string, shared: string[]): Cell {
   if (type === 'inlineStr') return newlines(richText(body))
   const v = elements(body, 'v')[0]
@@ -222,6 +228,6 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
   const text = decode(v.body)
   if (type === 's') return shared[Number(text)] === undefined ? null : newlines(shared[Number(text)])
   if (type === 'b') return text === '1' || text.toLowerCase() === 'true'
-  if (type === 'n') return text === '' ? null : Number.isFinite(Number(text)) ? Number(text) : text
+  if (type === 'n') return text === '' ? null : Number.isFinite(Number(text)) ? whole(text) : text
   return newlines(text)
 }

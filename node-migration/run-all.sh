@@ -63,7 +63,7 @@ if [ -f t12/run.mjs ]; then if [ "${ABAAD_POC_DB:-}" = "abaad_t12" ]; then step 
 [ -f t11/run.sh ] && step t11 - bash t11/run.sh t11-run   # T11: واتساب/webhooks/إنستقرام/الصندوق — المتوقَّع: كلّ المجموعات خضراء (الخطوة تُنهي بإعادة الخادمين إلى الوضع الافتراضيّ)
 # C13: خطوات العمّال (كلٌّ كما طلبها صاحبها في PROGRESS §8؛ ومن لا run.sh له يُشغّل c13/suite.sh فحوصه كما هي)
 step c1 - bash c1/run.sh
-step c2 - bash c2/run.sh
+step c2 - bash c13/suite.sh c2
 step c3 - bash c3/run.sh
 step c4 - bash c4/run.sh
 for w in c5 c6 c7 c8 c9 c10 c11 c12 c14 c15; do step $w - bash c13/suite.sh $w; done

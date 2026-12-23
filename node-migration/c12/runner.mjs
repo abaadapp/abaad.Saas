@@ -4,7 +4,7 @@ import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /** «الآن» و«الآن + ن يومًا» لا تتطابق ثوانيها بين التشغيلين */
 const moment = (v, now) => { const d = Date.parse(v + '+04:00') - now, days = Math.round(d / DAY); return Math.abs(d - days * DAY) < 60000 ? (days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»') : v }
@@ -23,8 +23,8 @@ async function delta() {
   for (const [t, d] of Object.entries(raw)) d.inserted.sort(by((r) => r)), d.updated.sort(by((u) => u.after)), d.deleted.sort(by((r) => r)), out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }
   return { rows: out, texts: await texts(raw) }
 }
-const kept = async (jar) => {
-  const p = jar?.sid ? await payload(jar.sid) : null
+const kept = async (jar) => clean(jar?.sid ? await payload(jar.sid) : null)
+const clean = (p) => {
   if (!p) return p
   const { _previous, _token, ...rest } = p
   if (rest.issued_password) rest.issued_password = '«password»'
@@ -44,13 +44,14 @@ async function send(baseUrl, step, dflt) {
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -74,9 +75,9 @@ export function compare(def, l, n) {
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
-  if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore))
+  if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }
-  eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe)
+  eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('الجلسةُ الجديدة', l.entered, n.entered)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')

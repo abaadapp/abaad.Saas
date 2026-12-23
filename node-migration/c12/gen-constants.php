@@ -27,6 +27,9 @@ foreach ($classes as $class) {
 $out['FONTS'] = App\Support\DocumentTemplates::FONTS;
 $out['FONT_SCALE'] = collect(App\Support\DocumentTemplates::FONTS)->mapWithKeys(fn ($f) => [$f => App\Support\DocumentRenderer::scale($f)])->all();
 $out['WA_COUNTRY'] = (string) config('whatsapp.default_country_code', '968');
+$out['TRIAL_DAYS'] = App\Support\Signup::TRIAL_DAYS;
+$out['VAT_DEFAULT_OFF_FROM'] = App\Support\Vat::DEFAULT_OFF_FROM;
+$out['WHATSAPP_MODE_DEFAULT'] = App\Support\WhatsAppMode::DEFAULT;
 $out['APP_TZ'] = config('app.timezone');
 $file = dirname(__DIR__).'/server/app/platform_accounts/constants.ts';
 $text = "// مولَّد من Laravel: php c12/gen-constants.php — لا يُحرَّر بيدٍ (c12/run.sh يفشل إن خالف Laravel)\n/* eslint-disable */\nexport const K: any = "

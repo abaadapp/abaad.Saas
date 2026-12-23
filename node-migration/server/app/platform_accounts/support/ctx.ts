@@ -24,6 +24,9 @@ export class NotFound extends Error {}
 /** abort(403) */
 export class Forbidden extends Error {}
 
+/** abort($status, $message) */
+export class HttpAbort extends Error { constructor(readonly status: number, message: string) { super(message) } }
+
 export type User = { id: number; name: string; business_id: number | null; role: string; [k: string]: any }
 
 /** json_encode كما يخزّن Eloquent عمود array: كائنٌ فارغ في PHP هو []، والترتيب محفوظ */

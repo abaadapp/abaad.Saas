@@ -6,6 +6,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { expectsJson } from '../core/validation/http.js'
 import { handle, type LaravelRequest } from '../core/validation/index.js'
 import { localeFor, renderShell } from '../controllers/t4_controller.js'
+import { NotPorted } from '../t3/sale.js'
 import { redirect, sendError } from '../settings/http.js'
 import { amendSession } from '../settings/session.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -15,7 +16,7 @@ import { phpJson } from '../t5/php.js'
 import { abortPage, platformGuard, type Kind } from '../t12/guard.js'
 import { NotPortedData, platformShared } from '../t12/panel_props.js'
 import { featureMapNoBusiness, pinNormalizedUrl, platformCurrency } from '../t12/shared.js'
-import { Forbidden, NotFound, withP, type P } from './support/ctx.js'
+import { Forbidden, HttpAbort, NotFound, withP, type P } from './support/ctx.js'
 
 export type Toast = { msg: string; type: string }
 export type Reply =
@@ -51,6 +52,8 @@ export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 
   } catch (e) {
     if (e instanceof NotFound) { const id = Object.values(ctx.params)[0] ?? ''; return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
+    if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
+    if (e instanceof NotPorted) return notPorted(ctx, e.message)
     if (e instanceof NotPortedData) return notPorted(ctx, e.message)
     throw e
   }

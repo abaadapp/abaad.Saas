@@ -1247,5 +1247,8 @@ export const K: any = {
         "كبير": 1.14
     },
     "WA_COUNTRY": "968",
+    "TRIAL_DAYS": 14,
+    "VAT_DEFAULT_OFF_FROM": "2026-10-25 00:00:00",
+    "WHATSAPP_MODE_DEFAULT": "business_own",
     "APP_TZ": "Asia/Muscat"
 }

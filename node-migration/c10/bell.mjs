@@ -15,7 +15,8 @@ const failed = await world(async (ids) => {
   const pick = (table, n = 0, b = 1, more = '') => s(`(select id from ${table} where business_id = ${b} ${more} order by id offset ${n} limit 1)`)
   // Laravel يحفظ التغذيةَ عشرين ثانيةً حين لا يتحرّك ختمُ المتجر (LARAVEL-DIFFERENCES C10-7): ما كُتب من وراء بابه يُمحى محفوظُه
   const forget = { sql: "delete from cache where key like '%bell-feed:%'" }
-  const quiet = "insert into settings (business_id, key, value) values (1, 'notify_daily_summary', '0'), (1, 'notify_dormant_customers', '0') on conflict do nothing; update support_conversations set last_message_at = date_trunc('day', last_message_at) - id * interval '1 day' - interval '1 hour'"
+  const quiet = "insert into settings (business_id, key, value) values (1, 'notify_daily_summary', '0'), (1, 'notify_dormant_customers', '0') on conflict do nothing; update support_conversations set last_message_at = date_trunc('day', last_message_at) - id * interval '1 day' - interval '1 hour'; update business_archives set completed_at = completed_at - id * interval '1 hour'"
+  const still = quiet.split('; ')[1] + "; update business_archives set completed_at = completed_at - id * interval '1 hour'"
   const only = (who, before, more = [feed]) => [[...enter(who), ...more], { before }]
   // ───── مصادرُه ─────
   const branch = pick('branches', 0), second = pick('branches', 1), other = pick('branches', 0, 2)
@@ -36,7 +37,7 @@ const failed = await world(async (ids) => {
   }
   SRC.payments = SRC.orders + ';\n' + SRC.payments
   const everything = Object.entries(SRC).filter(([k, x]) => typeof x === 'string' && k !== 'orders').map(([, x]) => x)
-  const every = [quiet.split('; ')[1], ...everything, SRC.whatsapp(['failed', '968 9111', '2 hours'], ['delivered', '9222', '1 hour'])]
+  const every = [still, ...everything, SRC.whatsapp(['failed', '968 9111', '2 hours'], ['delivered', '9222', '1 hour'])]
   for (const [k, sql] of Object.entries(SRC)) if (typeof sql === 'string') for (const who of ['admin_a', 'inventory_a']) { const [steps, more] = only(who, [quiet, sql]); add(`source/${k} ${who}`, steps, more) }
   for (const [n, ...rows] of [['all failed', ['failed', '91', '1 hour'], ['failed', '91', '2 hours']], ['ours', ['failed', '91', '1 hour', '190'], ['delivered', '92', '2 hours']], ['ours recovered', ['failed', '91', '2 hours', '190'], ['delivered', '92', '1 hour']], ['numbers', ['failed', '+968-91', '2 hours'], ['failed', '92', '3 hours', '131026'], ['sent', '93', '1 hour'], ['delivered', '93', '1 hour']], ['reached later', ['failed', '91', '2 hours'], ['read', '91', '1 hour']], ['yesterday', ['failed', '91', '25 hours']], ['sent only', ['failed', '91', '2 hours'], ['sent', '92', '1 hour']], ['none', ['sent', '91', '1 hour']]]) add(`whatsapp/${n}`, ...only('admin_a', [quiet, SRC.whatsapp(...rows)]))
   for (const who of ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_e', 'super', 'psales']) add(`all/${who}`, ...only(who, every, [feed, xhr(get('/admin/notifications/feed')), history]))
@@ -45,8 +46,8 @@ const failed = await world(async (ids) => {
   add('all/guest', [json(get('/admin/notifications/feed')), get('/admin/notifications/feed')])
   // شروطُه وإعداداته
   const setting = (k, x) => `delete from settings where business_id = 1 and key = '${k}'; insert into settings (business_id, key, value) values (1, '${k}', '${x}')`
-  for (const [k, x, src] of [['gbp_alerts_enabled', '0', 'google'], ['gbp_low_rating', '4', 'google'], ['gbp_low_rating', 'x', 'google'], ['notify_daily_summary', '0', 'stock'], ['notify_dormant_customers', '0', 'stock'], ['dormant_customer_days', '7', 'stock']]) add(`setting/${k}=${x}`, ...only('admin_a', [SRC[src], setting(k, x)]))
-  add('setting/money hidden', ...only('manager_a', `update users set dashboard_money = false where id = ${uid('manager_a')}`))
+  for (const [k, x, src] of [['gbp_alerts_enabled', '0', 'google'], ['gbp_low_rating', '4', 'google'], ['gbp_low_rating', 'x', 'google'], ['notify_daily_summary', '0', 'stock'], ['notify_dormant_customers', '0', 'stock'], ['dormant_customer_days', '7', 'stock']]) add(`setting/${k}=${x}`, ...only('admin_a', [still, SRC[src], setting(k, x)]))
+  add('setting/money hidden', ...only('manager_a', [still, `update users set dashboard_money = false where id = ${uid('manager_a')}`]))
   add('source/capability off', ...only('admin_a', [quiet, SRC.transfers, SRC.gaps, "update plans set capabilities = '{\"enterprise_alerts\":false}', features = '[]'"]))
   add('source/branch keeper', ...only('inventory_a', [quiet, SRC.transfers, SRC.gaps, `delete from branch_user where user_id = ${uid('inventory_a')}; insert into branch_user (user_id, branch_id) values (${uid('inventory_a')}, ${second.sql})`]))
   add('source/google by branch', ...only('manager_a', [quiet, SRC.google, `delete from branch_user where user_id = ${uid('manager_a')}; insert into branch_user (user_id, branch_id) values (${uid('manager_a')}, ${second.sql})`]))
@@ -55,7 +56,7 @@ const failed = await world(async (ids) => {
   const staff = `update users set basic_salary = 300, created_at = '2026-11-01 00:00:00' where id = ${uid('sales_a')}; update users set basic_salary = 300, created_at = '2026-11-30 23:59:59' where id = ${uid('cashier_a')}; update users set allowances = 5, created_at = '2026-11-02 00:00:00' where id = ${uid('delivery_a')}; update users set basic_salary = 5, status = 'موقوف', updated_at = '2026-11-30 23:59:59' where id = ${uid('suspended_a')}`
   for (const [n, ...sql] of [['no run ever'], ['none this month', run_('2026-10-01', 'مدفوعة')], ['draft', run_('2026-11-01', 'مسودة')], ['approved', run_('2026-10-01', 'مدفوعة'), run_('2026-11-01', 'معتمدة')]]) for (const who of ['admin_a', 'sales_a']) add(`payroll/${n} ${who}`, ...only(who, [quiet, 'delete from payroll_lines; delete from payroll_runs', staff, ...sql]))
   // الأرشيف في الجرس: حيٌّ ومنتهٍ وفاشلٌ ومتغيّر
-  add('archive/changed after', ...only('admin_a', [quiet, "update business_archives set completed_at = '2026-01-01' where archive_type = 'weekly' or id = (select min(id) from business_archives)", `insert into journal_entries (business_id, number, entry_date, description, created_at, updated_at) values (1, 'JE-B1', '2026-10-31', 'x', ${T}, ${T}), (1, 'JE-B2', '2026-12-07', 'x', ${T}, ${T})`]))
+  add('archive/changed after', ...only('admin_a', [quiet, "update business_archives set completed_at = timestamp '2026-01-01' - id * interval '1 hour' where archive_type = 'weekly' or id = (select min(id) from business_archives)", `insert into journal_entries (business_id, number, entry_date, description, created_at, updated_at) values (1, 'JE-B1', '2026-10-31', 'x', ${T}, ${T}), (1, 'JE-B2', '2026-12-07', 'x', ${T}, ${T})`]))
   add('support/replies by opener', ...only('sales_a', quiet)); add('support/read then quiet', ...only('admin_a', quiet, [feed, get(`/admin/help/${ids.conv[0]}`), forget, feed]))
   // المفرطُ: ما فوق سقف الصفوف يُعدّ ولا يُعرض
   add('ceiling/many', ...only('admin_a', [quiet, `insert into orders (business_id, number, total, subtotal, status, is_held, ordered_at, created_at, updated_at) select 1, 'MX-' || g, 1, 1, 'جديد', false, ${T}, ${T}, ${T} from generate_series(1, 230) g`]))
@@ -70,7 +71,7 @@ const failed = await world(async (ids) => {
   add('act/done en', ...only('admin_a', [...base, `update users set locale = 'en' where id = ${uid('admin_a')}`], [on('done', METRIC), on('done', 'order-BL-1'), on('snooze', 'order-BL-1', { minutes: 60 }), on('dismiss', METRIC)]))
   add('act/snooze', ...only('admin_a', base, [on('snooze', METRIC, { minutes: 60 }), feed, on('snooze', REMIND, { minutes: '1440' }), on('snooze', REMIND, { minutes: 61 }), on('snooze', 'order-BL-0', { minutes: 60 }), on('snooze', 'gone', { minutes: 60 }), on('snooze', METRIC), feed, on('reopen', METRIC), on('done', REMIND), feed, on('reopen', REMIND), on('reopen', REMIND), feed]))
   add('act/snooze over', ...only('admin_a', base, [on('snooze', METRIC, { minutes: 60 }), { sql: `update notification_states set snooze_until = ${ago('1 minute')}` }, feed]))
-  add('act/cause gone closes', ...only('admin_a', base, [on('open', METRIC), on('open', REMIND), { sql: 'update custom_alerts set active = false' }, forget, feed, history, { sql: 'update custom_alerts set active = true' }, forget, on('open', METRIC), feed, history]))
+  for (const [n, key] of [['threshold', METRIC], ['reminder', REMIND]]) add(`act/cause gone closes ${n}`, ...only('admin_a', [...base, `delete from custom_alerts where id not in (select min(id) from custom_alerts where type = '${n}')`], [on('open', key), { sql: 'update custom_alerts set active = false' }, forget, feed, history, { sql: 'update custom_alerts set active = true' }, forget, on('open', key), feed, history]))
   add('act/done then gone', ...only('admin_a', base, [on('snooze', METRIC, { minutes: 60 }), { sql: 'update custom_alerts set active = false' }, on('done', METRIC), feed, history]))
   add('act/done then cause returns', ...only('admin_a', base, [on('open', METRIC), { sql: `update notification_states set done_at = ${T}` }, feed, on('open', METRIC), feed]))
   add('act/hidden from me is not gone', ...only('admin_a', base, [on('open', METRIC), { sql: `update users set role = 'cashier', permissions = null where id = ${uid('admin_a')}` }, feed]))

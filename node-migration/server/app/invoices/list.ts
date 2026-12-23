@@ -18,7 +18,7 @@ const PAID = `(select coalesce(sum(a.amount), 0) from customer_payment_allocatio
 const CREDITED = '(select coalesce(sum(n.amount), 0) from customer_credit_notes n where n.customer_invoice_id = i.id)'
 const DEBITED = '(select coalesce(sum(d.amount), 0) from customer_debit_notes d where d.customer_invoice_id = i.id)'
 const LEFT = `(i.total + ${DEBITED} - ${PAID} - ${CREDITED})`
-const EVERYTHING = { presets: C.RANGES, yesterday: true, previous_week: true, previous_month: true, previous_year: true, month: true, month_range: true, year: true, custom: true, all: true }
+export const EVERYTHING = { presets: C.RANGES, yesterday: true, previous_week: true, previous_month: true, previous_year: true, month: true, month_range: true, year: true, custom: true, all: true }
 
 /** ‎Customers::idsByPhone‎ — الرقمُ كما يُكتب بأيّ صيغة: دوليًّا أو محلّيًّا أو بفواصل */
 export async function idsByPhone({ x, bid }: Api, term: string): Promise<number[]> {
@@ -52,7 +52,7 @@ const within = (period: Period, column: string, p: Bind): string => {
 /** ‎filtered‎ بلا الفترة */
 function filters({ request, bid }: Api, phones: number[], p: Bind): string {
   const on = (k: string) => { const v = text(request, k); return empty(v) ? null : v }
-  const date = (k: string) => { if (!request.filled(k)) return null; const v = text(request, k); if (!carbonParse(v)) throw new Abort(500, 'InvalidFormatException'); return dateOf(v) }
+  const date = (k: string) => { if (!request.filled(k)) return null; const v = text(request, k); if (!carbonParse(v)) throw new Error('InvalidFormatException'); return dateOf(v) }
   const conditions = [`i.business_id = ${p(bid)}`]
   const q = on('q'), customer = integer(request, 'customer_id'), status = on('status'), state = on('state')
   if (q) {

@@ -1,0 +1,105 @@
+// C6 — سيناريوهات الأفعال المولَّدة (pages.ts): حفظُ الفاتورة، والمعاينة، والهويّة، والمرفقات، والتجهيز، والتعديل، والتذكير، وواتساب، والصفحات العامّة
+const PDF = Buffer.from('%PDF-1.4\n%c6\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'), PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+export default function forms(id, add, { post, put, del, get, en }) {
+  const I = '/admin/customer-invoices', { customer, product, invoice } = id, set = (key, value, bid = 1) => [`delete from settings where business_id = ${bid} and key = '${key}'`, `insert into settings (business_id, key, value) values (${bid}, '${key}', '${value}')`]
+  const item = (description, quantity, unit_price, more = {}) => ({ description, quantity, unit_price, ...more }), rose = { product_id: product.ROSE }, ten = { product_id: product.TEN }
+  const body = (more = {}) => ({ customer_id: customer.hotel, issued_at: id.today, payment_method: 'آجل', items: [item('باقة ورد', 2, 12.5, rose), item('خدمة تنسيق', 1.5, 7.335, { discount: 1.005 })], ...more })
+  const save = (more, step) => post(I, body(more), step), open = `${I}/{last}`
+  const closed = set('books_closed_through', '2099-01-31'), loyal = [...set('loyalty_enabled', '1'), `update plans set capabilities = '["loyalty"]'`, `insert into point_transactions (business_id, customer_id, type, points, balance_after, created_at, updated_at) values (1, ${customer.hotel}, 'adjust', 5000, 5000, now(), now())`, `update customers set points = 5000 where id = ${customer.hotel}`]
+  // ── الحفظ ──
+  add('save/مسودّة', 'admin_a', save())
+  add('save/مسودّةٌ بكلّ الحقول', 'admin_a', save({ due_at: '2027-02-01', payment_terms_days: 45, po_number: ' PO-1 ', contract_number: 'C-2', external_reference: 'X', department: 'مشتريات', cost_center: 'CC', attention_to: 'سالم', notes: 'ملاحظة\nسطران', internal_notes: 'سرّ', form_token: 'tok-1', items: [item('أ', 1, 0), item('ب', 0.333, 1000.125, { tax_rate: 0 }), item('ج', 3, 1.115, { tax_rate: 12.5, discount: 0.5 }), item('د', '2', '3.5', { tax_rate: '' })] }))
+  add('save/وأُصدرت', 'admin_a', save({ issue: true }))
+  add('save/وأُصدرت بالإنجليزيّة', 'admin_a', save({ issue: '1', customer_id: customer.plain }), { before: en })
+  for (const [m, more] of [['نقدي', {}], ['تحويل', { bank_account_id: id.bank, payment_reference: 'TR-9' }], ['بطاقة', { bank_account_id: id.bank }], ['شيك', { cheque_due_at: '2027-01-15', bank_account_id: id.bank, payment_reference: 'CHQ' }], ['محفظة', {}]]) add(`save/وحُصّلت ${m}`, 'admin_a', save({ issue: true, payment_method: m, ...more }))
+  add('save/وحُصّل بعضُها', 'admin_a', save({ issue: true, payment_method: 'نقدي', paid_amount: 10.5, payment_date: id.today }))
+  add('save/المدفوعُ أكبر من الإجمالي', 'admin_a', save({ issue: true, payment_method: 'نقدي', paid_amount: 9999 }))
+  add('save/بصفرٍ ومحصَّلة', 'admin_a', save({ issue: true, payment_method: 'نقدي', items: [item('هديّة', 1, 0)] }))
+  add('save/تحصيلٌ على مسودّة', 'admin_a', save({ payment_method: 'نقدي' }))
+  add('save/النموذجُ نفسُه مرّتين', 'admin_a', [save({ form_token: 'same' }), save({ form_token: 'same' }), save({ form_token: 'same', issue: true })])
+  add('save/النموذجُ نفسُه بعد الإصدار', 'admin_a', [save({ form_token: 'same', issue: true }), save({ form_token: 'same', issue: true })])
+  add('save/النموذجُ نفسُه معًا', 'admin_a', { parallel: [save({ form_token: 'twin', issue: true }), save({ form_token: 'twin', issue: true })] }, { probe: "select count(*) n, count(distinct number) d from customer_invoices where form_token = 'twin'" })
+  add('save/إصداران معًا', 'admin_a', { parallel: [save({ issue: true }), save({ issue: true }, { as: 'manager_a' })] }, { probe: 'select number from customer_invoices order by number desc limit 2' })
+  add('save/الدفاترُ مقفلة', 'admin_a', [save({ issue: true }), save({ issue: true, issued_at: '2026-01-05' })], { before: closed })
+  add('save/الدفاترُ مقفلة والعميلُ JSON', 'admin_a', save({ issue: true }, { headers: { Accept: 'application/json' } }), { before: closed })
+  add('save/مسودّةٌ والدفاترُ مقفلة', 'admin_a', save(), { before: closed })
+  add('save/صنفٌ بشكله وإضافاته', 'admin_a', save({ issue: true, items: [item('باقة', 2, 0, { ...rose, variant_id: 91, note: 'بلا شوك', options: [{ label: 'اللون', value: 'أحمر' }, { label: '', value: '' }], addons: [{ addon_id: 81, quantity: 2 }, { addon_id: 82, included: true }] }), item('إضافةٌ وحدها', 1, 3, { addon_id: 81 })] }),
+    { before: [`insert into product_variants (id, business_id, product_id, name, name_en, price, active, sort_order) values (91, 1, ${product.ROSE}, 'كبير', 'Large', 15.5, true, 1)`, "insert into addons (id, business_id, name, name_en, price, active, scope) values (81, 1, 'تغليف', 'Wrap', 1.25, true, 'all'), (82, 1, 'بطاقة', null, 0.5, true, 'all'), (83, 2, 'للجار', null, 0.5, true, 'all')"] })
+  add('save/إضافةُ الجار وشكلُ صنفٍ آخر', 'admin_a', [save({ items: [item('ا', 1, 1, { addon_id: 83 })] }), save({ items: [item('ا', 1, 1, { ...ten, variant_id: 91 })] }), save({ items: [item('ا', 1, 1, { product_id: product.OTHER })] }), save({ items: [item('ا', 1, 1, { addon_id: 81, product_id: product.ROSE })] }), save({ items: [item('ا', 1, 1, { ...rose, addons: [{ quantity: 1 }, { addon_id: 83 }] })] })],
+    { before: [`insert into product_variants (id, business_id, product_id, name, price, active, sort_order) values (91, 1, ${product.ROSE}, 'كبير', 15.5, true, 1)`, "insert into addons (id, business_id, name, price, active, scope) values (81, 1, 'تغليف', 1.25, true, 'all'), (83, 2, 'للجار', 0.5, true, 'all')"] })
+  add('save/أكثرُ من الرفّ', 'admin_a', [save({ issue: true, items: [item('ورد', 100000, 1, rose)] }), save({ issue: true, items: [item('ورد', 100000, 1, rose)], stock_decision: { from: id.b1 } })])
+  add('save/قرارُ المخزون نصّ', 'admin_a', save({ issue: true, stock_decision: 'anyway' }), { statusOnly: true })
+  add('save/بنقاط ولاء', 'admin_a', [save({ issue: true, redeem_points: 100 }), save({ redeem_points: 200, redeem_discount: 2 }), save({ redeem_points: 999999 }), save({ redeem_points: 100, redeem_discount: 77 }), save({ redeem_points: 100, customer_id: customer.plain })], { before: loyal })
+  add('save/سدّدتها النقاطُ كلَّها وطلب رابطًا', 'admin_a', save({ issue: true, payment_link: true, redeem_points: 1000, items: [item('صغيرة', 1, 9.523)] }), { before: [...loyal, ...set('loyalty_redeem_max_pct', '100')] })
+  add('save/ومعها رابط', 'admin_a', save({ issue: true, payment_link: true }))
+  add('save/ومعها رابطٌ رُفض', 'admin_a', save({ issue: true, payment_link: true }), { stub: 'detail' })
+  add('save/رابطٌ لا يصحّ', 'admin_a', [save({ payment_link: true }), save({ issue: true, payment_link: true, payment_method: 'نقدي' }), { sql: 'update payment_gateways set active = false' }, save({ issue: true, payment_link: true })])
+  add('save/لعميل الجار ومحذوفٍ وغائب', 'admin_a', [save({ customer_id: customer.other }), save({ customer_id: customer.gone }), save({ customer_id: 999999 }), save({ customer_id: 'x' }), save({ customer_id: null })])
+  add('save/عميلٌ موقوف', 'admin_a', save({ issue: true }), { before: `update customers set alert_type = 'block', alert_reason = 'متأخّر' where id = ${customer.hotel}` })
+  add('save/الاستحقاقُ قبل التاريخ', 'admin_a', [save({ due_at: '2025-01-01' }), save({ due_at: 'zz', issued_at: 'لا' })])
+  add('save/خاطئ', 'admin_a', [save({ items: [] }), save({ items: 'x' }), save({ items: [{}], payment_method: 'ذهب', paid_amount: 0, bank_account_id: 999, notes: 'x'.repeat(2001), form_token: 'x'.repeat(65), payment_terms_days: 366, redeem_points: -1 }), save({ items: [item('x'.repeat(256), 0, -1, { discount: -1, tax_rate: 101, options: [1], addons: [{}] })] }), save({ items: [item('أ', 'x', '1e3')] }), post(I, {})])
+  add('save/خاطئٌ بالإنجليزيّة', 'admin_a', [save({ items: [{}], payment_method: 'ذهب' }), post(I, {}, { headers: { Accept: 'application/json' } })], { before: en })
+  add('save/مالٌ يفيض', 'admin_a', save({ items: [item('أ', 999999999, 999999999)] }), { textOnly: true })
+  add('save/بلا صلاحيّات', 'c6_view', [save(), save({ issue: true }), get(`${I}/create`)])
+  add('save/يُصدر ولا يحصّل، ولا رابط', 'c6_issue', [save({ issue: true }), save({ issue: true, payment_method: 'نقدي' }), save({ issue: true, payment_link: true })])
+  add('save/متجرٌ آخر', 'admin_b', post(I, { customer_id: customer.other, payment_method: 'آجل', issue: true, items: [item('x', 1, 5, { product_id: product.OTHER })] }))
+  add('save/الدعم', 'support:admin_a', save({ issue: true }))
+  add('save/بمرفقين', 'admin_a', { path: I, multipart: { 'customer_id': String(customer.hotel), 'payment_method': 'آجل', 'items[0][description]': 'أ', 'items[0][quantity]': '1', 'items[0][unit_price]': '5', 'attachments[0]': { bytes: PDF, type: 'application/pdf', name: 'عقد "1".pdf' }, 'attachments[1]': { bytes: PNG, type: 'image/png', name: 'a.PNG' } } })
+  add('save/مرفقٌ مرفوضٌ وإصدارٌ يفشل بمرفق', 'admin_a', [{ path: I, multipart: { 'customer_id': String(customer.hotel), 'payment_method': 'آجل', 'items[0][description]': 'أ', 'items[0][quantity]': '1', 'items[0][unit_price]': '5', 'attachments[0]': { bytes: PDF, type: 'application/pdf', name: 'a.exe' } } }, { path: I, multipart: { 'customer_id': String(customer.hotel), 'payment_method': 'آجل', 'issue': '1', 'items[0][description]': 'أ', 'items[0][quantity]': '1', 'items[0][unit_price]': '5', 'attachments[0]': { bytes: PDF, type: 'application/pdf', name: 'a.pdf' } } }], { before: closed })
+  add('save/العميلُ الجديد يمحو عدّادَ الأرقام', 'admin_a', post(`${I}/customers`, { name: 'جديد', phone: '91' }), { before: "insert into cache (key, value, expiration) select prefix || 'customer-phone-review-ids:1', 'x', 9999999999 from (select split_part(key, 'live-stamp', 1) as prefix from cache where key like '%live-stamp:%' limit 1) p on conflict do nothing", probe: "select count(*) as n from cache where key like '%phone-review-ids:1'" })
+  // ── ومعها تجهيز ──
+  const on = 'update businesses set customer_invoice_preparation_enabled = true, customer_invoice_preparation_enabled_at = now()', quiet = 'update customer_invoices set revision = revision'
+  const prep = { enabled: true, fulfillment_type: 'delivery', branch_id: id.b1, scheduled_for: '2027-03-01T17:30', recipient_name: 'ليلى', recipient_phone: '91234567', delivery_address: 'السيب، شارع ٥', delivery_notes: 'الباب الخلفي', internal_notes: 'سرّ', is_gift: true, occasion_type: 'عيد ميلاد', card_message: 'كلّ عام\nوأنتم بخير', sender_name: 'خالد', hide_sender: false }
+  add('prep/مع الحفظ', 'admin_a', [save({ preparation: prep }), save({ preparation: { ...prep, fulfillment_type: 'pickup', delivery_address: null, is_gift: false } }), save({ preparation: { enabled: false } })], { before: [on, quiet] })
+  add('prep/مع الحفظ خاطئة', 'admin_a', [save({ preparation: { enabled: true } }), save({ preparation: { ...prep, branch_id: 3, occasion_type: 'زز', recipient_phone: 'x', scheduled_for: 'x', card_message: 'x'.repeat(2000) } }), save({ preparation: { ...prep, hide_sender: true, card_message: 'من خالد' } })], { before: on })
+  add('prep/مطفأةٌ فتُهمل', 'admin_a', save({ preparation: prep }))
+  const P = (k, step) => post(`${I}/${invoice[k]}/preparation`, { preparation: prep }, step)
+  add('prep/إضافةٌ ثمّ تعديل', 'admin_a', [P('part'), post(`${I}/${invoice.part}/preparation`, { preparation: { ...prep, recipient_name: 'مريم', scheduled_for: '2027-04-01 10:00' } }), post(`${I}/${invoice.part}/preparation`, { preparation: { enabled: true } }), del(`${I}/${invoice.part}/preparation`), del(`${I}/${invoice.part}/preparation`)], { before: on })
+  add('prep/مدفوعةٌ وملغاةٌ ومسودّة', 'admin_a', [P('paid'), P('dead'), P('draft'), del(`${I}/${invoice.draft}/preparation`)], { before: on })
+  add('prep/مطفأ', 'admin_a', [P('part'), post(`${I}/${invoice.part}/preparation/activate`, {}), del(`${I}/${invoice.part}/preparation`)])
+  const row = (k, more = 'null, null') => `insert into customer_invoice_preparations (business_id, customer_invoice_id, branch_id, fulfillment_type, scheduled_for, recipient_name, status, activated_at) values (1, ${invoice[k]}, ${id.b1}, 'pickup', '2027-02-02 10:00', 'سالم', ${more})`
+  const calm = `update customers set business_id = business_id`
+  add('prep/البدءُ بيد', 'admin_a', [post(`${I}/${invoice.part}/preparation/activate`, {}), post(`${I}/${invoice.paid}/preparation/activate`, {}), post(`${I}/${invoice.paid}/preparation/activate`, {}), post(`${I}/${invoice.late}/preparation/activate`, {})], { before: [on, row('part'), row('paid'), calm] })
+  add('prep/تعديلُ ما بدأ', 'admin_a', [P('paid'), del(`${I}/${invoice.paid}/preparation`)], { before: [on, row('paid', "'قيد التجهيز', now()")] })
+  add('prep/تعديلُ ما سُلّم', 'admin_a', [P('paid'), del(`${I}/${invoice.paid}/preparation`)], { before: [on, row('paid', "'تم التسليم', now()")] })
+  add('prep/بلا صلاحيّة وللجار', 'c6_view', [P('part'), del(`${I}/${invoice.part}/preparation`), post(`${I}/${invoice.part}/preparation/activate`, {}), P('other')], { before: on })
+  add('prep/للجار', 'admin_a', [P('other'), del(`${I}/${invoice.other}/preparation`), post(`${I}/${invoice.other}/preparation/activate`, {})], { before: on })
+  // ── المعاينة ──
+  const see = (more) => post(`${I}/preview`, body(more), { headers: { Accept: 'application/json' } })
+  add('preview/الورقةُ والمجاميع', 'admin_a', [see(), see({ lang: 'en' }), see({ customer_id: null, items: [] }), see({ customer_id: customer.other, bank_account_id: 999, notes: '<b>x</b>' }), see({ items: [item('ا', '', ''), {}] }), see({ items: [item('ب', 2, 3, { tax_rate: null })], bank_account_id: id.bank })])
+  add('preview/بالإنجليزيّة وبسعرٍ شامل', 'admin_a', [see(), see({ lang: 'ar' })], { before: [en, ...set('tax_mode', 'inclusive'), ...set('customer_invoice_language', 'ar')] })
+  add('preview/والولاء', 'admin_a', [see({ redeem_points: 200 }), see({ redeem_points: 99999 }), see({ customer_id: customer.plain, redeem_points: 5 })], { before: loyal })
+  add('preview/خاطئة', 'admin_a', [see({ lang: 'fr', items: 'x' }), see({ items: [item('ا', 'x', -1, { discount: -1, tax_rate: 200 })] }), post(`${I}/preview`, { lang: 'fr' })])
+  add('preview/بلا صلاحيّة', 'c6_none', see(), { statusOnly: true })
+  // ── الهويّة ──
+  const brand = (more) => post(`${I}/branding`, { display_name: 'اسمٌ على الورق', language: 'en', header: 'رأس', footer: 'ذيل', show_logo: true, show_notes: false, font: 'كبير', ...more })
+  add('brand/حفظ', 'admin_a', [brand(), get(`${I}/create`), brand({ display_name: '', language: '', header: null })])
+  add('brand/خاطئة', 'admin_a', [brand({ language: 'fr', display_name: 'x'.repeat(121), header: 'x'.repeat(121), show_logo: 'نعم', font: 'ضخم جدًّا', remove_logo: 'x' }), { path: `${I}/branding`, multipart: { logo: { bytes: 'text', type: 'image/png', name: 'a.png' } } }])
+  add('brand/إزالةُ الشعار', 'admin_a', brand({ remove_logo: true }), { before: "update businesses set logo = 'logos/x.png' where id = 1" })
+  add('brand/شعارٌ GIF يُحفظ كما هو', 'admin_a', { path: `${I}/branding`, multipart: { display_name: 'ا', logo: { bytes: GIF, type: 'image/gif', name: 'a.gif' } } })
+  add('brand/شعارٌ يُصغَّر', 'admin_a', { path: `${I}/branding`, multipart: { display_name: 'ا', logo: { bytes: PNG, type: 'image/png', name: 'a.png' } } }, { node: 501 })
+  add('brand/بلا صلاحيّة', 'c6_issue', brand())
+  // ── المرفقات ──
+  const file = (k, files, step) => ({ path: `${I}/${invoice[k]}/attachments`, multipart: Object.fromEntries(files.map(([name, bytes, type], i) => [`attachments[${i}]`, { bytes, type, name }])), ...step })
+  add('files/رفعٌ وفتحٌ وحذف', 'admin_a', [file('part', [['عقد "1".pdf', PDF, 'application/pdf'], ['b.heic', GIF, 'image/heic'], ['ص.PNG', PNG, 'image/png']]), get(`${I}/${invoice.part}`), { ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true }, { ...get(`${I}/${invoice.part}/attachments/{attachment}?expected_business_id=1`), last: true, xhr: false }, { ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true, xhr: false }, { ...get(`${I}/${invoice.part}/attachments/{attachment}?expected_business_id=2`), last: true }, { ...get(`${I}/${invoice.late}/attachments/{attachment}`), last: true }, { ...del(`${I}/${invoice.late}/attachments/{attachment}`), last: true }, { ...del(`${I}/${invoice.part}/attachments/{attachment}`), last: true }])
+  add('files/مرفوضة', 'admin_a', [file('part', [['a.exe', PDF, 'application/pdf']]), file('part', Array.from({ length: 7 }, (_, i) => [`${i}.pdf`, PDF, 'application/pdf'])), file('part', [['noext', PDF, 'application/pdf']]), file('other', [['a.pdf', PDF, 'application/pdf']]), file('part', [['big.pdf', Buffer.alloc(3 * 1024 * 1024, 1), 'application/pdf']])])
+  add('files/بلا ملفّات', 'admin_a', post(`${I}/${invoice.part}/attachments`, {}), { statusOnly: true })
+  add('files/ملفٌّ غاب عن القرص', 'admin_a', [{ ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true }, get(`${I}/${invoice.part}/attachments/999999`), { ...del(`${I}/${invoice.part}/attachments/{attachment}`), last: true }], { before: `insert into customer_invoice_attachments (business_id, customer_invoice_id, path, name, mime, size) values (1, ${invoice.part}, 'customer-invoices/1/gone.pdf', 'a.pdf', 'application/pdf', 5)` })
+  add('files/بلا صلاحيّة', 'c6_issue', [file('part', [['a.pdf', PDF, 'application/pdf']]), { ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true }], { before: `insert into customer_invoice_attachments (business_id, customer_invoice_id, path, name, mime, size) values (1, ${invoice.part}, 'customer-invoices/1/gone.pdf', 'a.pdf', 'application/pdf', 5)` })
+  // ── التذكيرُ وواتساب ──
+  const remind = (k) => post(`${I}/${invoice[k]}/remind`, {}), wa = (k) => post(`${I}/${invoice[k]}/whatsapp-send`, {})
+  add('remind/كلُّ حال', 'admin_a', [remind('late'), remind('paid'), remind('draft'), remind('dead'), remind('other'), remind('part')])
+  add('remind/بلا هاتف وبالإنجليزيّة', 'admin_a', [remind('late'), { sql: 'update customers set phone = null, contact_phone = null' }, remind('late')], { before: en })
+  add('wa/المفتاحُ مطفأ', 'admin_a', [wa('late'), wa('draft'), wa('dead'), wa('other'), { sql: 'update customers set phone = null' }, wa('late')])
+  add('wa/بلا صلاحيّة', 'c6_none', [wa('late'), remind('late')])
+  // ── التعديل (سياستُه غيرُ متاحة) ──
+  const change = (k, more) => put(`${I}/${invoice[k]}`, { ...body(), reason: 'تصحيح', basis: 'error', edit_token: 'e1', expected_revision: 0, ...more })
+  add('edit/الشاشةُ والحفظ', 'admin_a', [...['draft', 'part', 'dead', 'paid', 'other'].map((k) => get(`${I}/${invoice[k]}/edit`)), change('draft'), change('part'), change('other'), put(`${I}/${invoice.draft}`, {})])
+  add('edit/المعاينةُ والاستبدال', 'admin_a', [post(`${I}/${invoice.draft}/edit/preview`, { ...body(), basis: 'error' }, { headers: { Accept: 'application/json' } }), post(`${I}/${invoice.part}/edit/preview`, body(), { headers: { Accept: 'application/json' } }), post(`${I}/${invoice.part}/replace`, { customer_id: customer.plain, reason: 'عميلٌ آخر', edit_token: 'r1', expected_revision: 0 }), post(`${I}/${invoice.part}/replace`, {})])
+  add('edit/بلا صلاحيّة', 'c6_view', [get(`${I}/${invoice.draft}/edit`), change('draft'), post(`${I}/${invoice.part}/replace`, { customer_id: customer.plain, reason: 'x', edit_token: 'r1', expected_revision: 0 })])
+  add('edit/بالإنجليزيّة', 'admin_a', [get(`${I}/${invoice.draft}/edit`), change('part')], { before: en })
+  // ── قطعُ البوتيك (سياستُها غيرُ متاحة) ──
+  add('pieces/كلُّ حال', 'admin_a', [post(`${I}/${invoice.dead}/boutique-pieces`, { reason: 'عادت', pieces: { 1: { returned: 1 } } }), post(`${I}/${invoice.part}/boutique-pieces`, { reason: 'x', pieces: { 1: { returned: 0, lost: null } } }), post(`${I}/${invoice.part}/boutique-pieces`, {}), post(`${I}/${invoice.other}/boutique-pieces`, { reason: 'x', pieces: { 1: { lost: 1 } } })])
+  add('pieces/بلا صلاحيّة', 'c6_issue', post(`${I}/${invoice.dead}/boutique-pieces`, { reason: 'عادت', pieces: { 1: { returned: 1 } } }))
+  void open
+}

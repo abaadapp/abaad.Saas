@@ -36,8 +36,8 @@ export type Api = {
   log: (action: string, description: string, subjectId?: number, subjectType?: string) => Promise<void>
 }
 /** جداولُ لا يسمعها ختمُ المتجر (‎LiveStamp::QUIET‎) ممّا يكتبه هذا القسم */
-const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'print_jobs'])
-const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
+export const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'print_jobs'])
+export const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 /** اتّصالُ الطلب: كلُّ جملةِ كتابةٍ نجحت تبدّل ختمَ المتجر، ولو أُعيدت معاملتُها أو لم تمسّ صفًّا — كما يسمعها Laravel */
 class Heard extends Books {
   constructor(client: PoolClient, private heard: Ctx) {
@@ -51,18 +51,27 @@ class Heard extends Books {
   }
 }
 type Action = (a: Api) => Promise<Reply>
-/** يفتح للطلب اتّصالًا واحدًا، ويترجم ما يُرمى خارج try المتحكّم */
+/** يفتح للطلب اتّصالًا واحدًا، ويترجم ما يُرمى خارج try المتحكّم. لا يُنادى في داخله قارئٌ يأخذ من المجمّع (C2/C8)؛ يثبته التشغيلُ بـABAAD_DB_POOL=1 */
+export async function inside<T>(c: Ctx, request: LaravelRequest, work: (a: Api) => Promise<T>): Promise<T> {
+  const client = await db.connect()
+  // قواعدُ exists/unique تسأل من هذا الاتّصال نفسِه: طلبٌ يحجز اتّصالًا وينتظر آخر من المجمّع (سعتُه 4) يعلّق الخادمَ عند أربعة طلباتٍ معًا
+  const { opt } = request, pool = opt.db
+  opt.db = client
+  try {
+    const log: Api['log'] = (what, text, subjectId, subjectType) => logActivity(client, c, what, text, { subjectId, subjectType })
+    return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
+  } finally {
+    opt.db = pool
+    client.release()
+  }
+}
 export const action =
   (work: Action): Handler =>
   async (c, request) => {
-    const client = await db.connect()
     try {
-      const log: Api['log'] = (what, text, subjectId, subjectType) => logActivity(client, c, what, text, { subjectId, subjectType })
-      return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
+      return await inside(c, request, work)
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
-      // فترةٌ أو تاريخٌ لا يُقرأ: حالةُ Laravel ورسالتُه، بلا صفحة إطاره
-      if (e instanceof Abort && ![403, 404, 419].includes(e.status)) return { json: { message: e.message }, status: e.status }
       if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)
       // ‎ClosedPeriod::render‎
       if (e instanceof ClosedPeriod) {
@@ -70,8 +79,6 @@ export const action =
         return { back: true, errors: { period: e.message }, input: false, toast: { msg: e.message, type: 'danger' } }
       }
       throw e
-    } finally {
-      client.release()
     }
   }
 /**
@@ -94,7 +101,7 @@ export async function guarded(field: string, work: () => Promise<Reply>): Promis
 /** ‎(string) $request->query($key)‎ — والمصفوفةُ لا نصَّ لها (Laravel يسقط بخطأ خادم) */
 export function text(r: LaravelRequest, k: string): string {
   const v = r.input(k)
-  if (isArr(v)) throw new Abort(500, 'Array to string conversion')
+  if (isArr(v)) throw new Error('Array to string conversion')
   return v === null || v === false ? '' : v === true ? '1' : String(v)
 }
 /** ‎$request->only(...)‎ — الغائبُ يسقط والفارغُ null؛ ولا شيءَ منها مصفوفةٌ فارغة */

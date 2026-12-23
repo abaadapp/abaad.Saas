@@ -6,6 +6,7 @@ import config from '@adonisjs/core/services/config'
 import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 
 const C = () => import('../app/invoices/controller.js')
+const V = () => import('../app/invoices/public.js')
 const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.projects.index': [C, 'projectsIndex'],
   'admin.projects.store': [C, 'projectsStore'],
@@ -24,16 +25,13 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.quotations.destroy': [C, 'quotationsDestroy'],
   'admin.quotations.status': [C, 'quotationsStatus'],
   'admin.quotations.convert': [C, 'quotationsConvert'],
-  'admin.quotations.pdf': [C, 'quotationsPdf'],
 
   'admin.deliveryNotes.index': [C, 'deliveriesIndex'],
   'admin.deliveryNotes.store': [C, 'deliveriesStore'],
   'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
-  'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
 
   'admin.customerPayments.store': [C, 'paymentsStore'],
   'admin.customerPayments.cancel': [C, 'paymentsCancel'],
-  'admin.customerPayments.pdf': [C, 'paymentsPdf'],
 
   // «corrections» قبل «{id}»
   'admin.customerInvoices.corrections.index': [C, 'correctionsIndex'],
@@ -50,6 +48,42 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
 
   'admin.customerInvoices.paymentLink': [C, 'invoicesPaymentLink'],
   'admin.customers.paymentLink': [C, 'customersPaymentLink'],
+  'admin.customerInvoices.sales': [C, 'salesIndex'],
+  'admin.customerInvoices.posSales': [C, 'salesPos'],
+  'admin.customerInvoices.websiteOrders': [C, 'salesWebsite'],
+  'admin.customerInvoices.sales.csv': [C, 'salesCsv'],
+  'admin.customerInvoices.sales.xlsx': [C, 'salesXlsx'],
+
+  'admin.customerInvoices.show': [C, 'invoicesShow'],
+  'admin.customerInvoices.create': [C, 'invoicesCreate'],
+  'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],
+  'admin.customerInvoices.debitNotes.show': [C, 'debitNotesShow'],
+  'admin.customerPayments.show': [C, 'paymentsShow'],
+
+  'admin.customerInvoices.store': [C, 'invoicesStore'],
+  'admin.customerInvoices.preview': [C, 'invoicesPreview'],
+  'admin.customerInvoices.edit': [C, 'invoicesEdit'],
+  'admin.customerInvoices.update': [C, 'invoicesUpdate'],
+  'admin.customerInvoices.editPreview': [C, 'invoicesEditPreview'],
+  'admin.customerInvoices.replace': [C, 'invoicesReplace'],
+  'admin.customerInvoices.branding': [C, 'invoicesBranding'],
+  'admin.customerInvoices.attach': [C, 'invoicesAttach'],
+  'admin.customerInvoices.detach': [C, 'invoicesDetach'],
+  'admin.customerInvoices.attachment': [C, 'invoicesAttachment'],
+  'admin.customerInvoices.boutiquePieces': [C, 'invoicesBoutiquePieces'],
+  'admin.customerInvoices.remind': [C, 'invoicesRemind'],
+  'admin.customerInvoices.whatsappSend': [C, 'invoicesWhatsApp'],
+  'admin.customerInvoices.preparation.save': [C, 'preparationSave'],
+  'admin.customerInvoices.preparation.remove': [C, 'preparationRemove'],
+  'admin.customerInvoices.preparation.activate': [C, 'preparationActivate'],
+
+  'signup-quote.show': [V, 'quote'],
+  'platform-invoice.show': [V, 'invoice'],
+  'documents.sign': [V, 'signPage'],
+  'documents.sign.submit': [V, 'sign'],
+  'review.write': [V, 'review'],
+  'review.submit': [V, 'reviewStore'],
+
   'admin.integrations.paymob': [C, 'paymobShow'],
   'admin.integrations.paymob.save': [C, 'paymobSave'],
   'webhooks.paymob': [C, 'paymobWebhook'],

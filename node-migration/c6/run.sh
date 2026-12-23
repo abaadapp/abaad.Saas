@@ -1,6 +1,7 @@
 #!/bin/bash
 # C6 — إثباتُ الفواتير والعروض والمشاريع والتسليم والتحصيل أمام Laravel الحيّ. يخرج بـ1 عند أيّ فرق ويطبع الفروق.
 #   bash node-migration/c6/run.sh [--mutants]     يحتاج servers.sh start، وسطرَ PROGRESS-C6 §8 في start/routes.ts (c6/hooks.py يطبّقه في نسخة اختبار)
+# وحجزُ اتّصالين لطلبٍ واحد يظهر تعليقًا حين يُشغَّل الخادم بـABAAD_DB_POOL=1 ثمّ pages وwrites (شُغّلا به مرّةً على حدة: السباقاتُ تفقد معناها به).
 # الكتاباتُ على قاعدةٍ واحدة فتتوالى (≈ دقيقتان)؛ الطفرات ≈ 8 دقائق فوقها.
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
@@ -13,5 +14,10 @@ step map node c6/map.mjs --check
 step vectors node c6/vectors.mjs
 step pages node c6/pages.mjs
 step writes node c6/writes.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; fi
+step register node c6/register.mjs
+step papers node c6/papers.mjs
+step public node c6/public.mjs
+lint() { (cd server && node --import=@poppinss/ts-exec ../c6/lint.mjs); }; step lint lint
+step generated bash c6/generate.sh --check
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; step register-mutants node c6/register.mjs --mutants; fi
 exit $fail

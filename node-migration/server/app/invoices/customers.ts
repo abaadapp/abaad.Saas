@@ -1,6 +1,7 @@
 /** C6 — عميلٌ يُضاف من شاشة الفاتورة، والعميلُ الافتراضيّ لها */
 import { defaultCustomer as defaultRules, storeCustomer as storeRules } from '../core/validation/generated/admin_customer_invoice_controller.js'
 import { stamp } from '../console/clock.js'
+import { cachePrefix } from '../console/ctx.js'
 import { Abort } from '../settings/http.js'
 import { allows } from '../settings/permissions.js'
 import { action, blank, done } from './kit.js'
@@ -9,6 +10,8 @@ export const storeCustomer = action(async (a) => {
   const { x, bid, t } = a
   const data = await a.request.validateSet(storeRules({ bid }))
   const customer = await x.insert('customers', { ...data, name: String(data.name).trim(), business_id: bid, customer_type: data.customer_type ?? 'شركة' })
+  // ‎Customer::saved‎ ← ‎CustomerPhone::forget‎
+  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])
   await a.log('created', 'أضاف عميلًا: ' + customer.name)
   return { back: true, flash: { new_customer_id: customer.id }, toast: { msg: t('أُضيف العميل'), type: 'success' } }
 })

@@ -2,10 +2,11 @@
 //   node c7/mutate.mjs [--only <regex على المعرّف>] [--workers 3]
 // جوابُ Laravel يُسجَّل مرّةً (السيناريوهاتُ والصفحاتُ ومتّجهاتُ PHP)، ثمّ يعمل Node الطافرُ وحده: لكلّ عاملٍ مجلّدٌ وقاعدةٌ منسوخةٌ ومنفذ.
 // الدوالُّ الصرفة على المتّجهات. ما نجا ولم يُعلَّل في equivalent-mutants.json يُسقط الخطوة.
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { cloneDatabase, dropDatabase, sandbox } from './sandbox.mjs'
 const POC = resolve(import.meta.dirname, '..'), SRC = resolve(POC, 'server/app/finance'), OUT = resolve(import.meta.dirname, 'results'), A = process.argv.slice(2)
 const opt = (f, d) => (A.includes(f) ? A[A.indexOf(f) + 1] : d), only = new RegExp(opt('--only', '.')), worker = opt('--worker', null), W = Number(opt('--workers', 3))
 mkdirSync(OUT, { recursive: true })
@@ -20,6 +21,9 @@ const TESTS = {
   'support/receivables.ts': [/receivables|uncollected|summary/, null], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
 }
+// C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
+const POLICIES = process.env.C7_SET === 'policies'
+if (POLICIES) for (const f of Object.keys(TESTS)) if (/payroll/.test(f) && TESTS[f] !== 'vectors') TESTS[f] = [/payroll/, /^policies/]; else delete TESTS[f]
 function mutants() {
   const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), list = []
   const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '-': '+' }
@@ -49,15 +53,17 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
+const FILES = POLICIES ? ['policies'] : ['ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
   const { q, db, jarOf, fetchPage, gaps, L } = await import('../auto/lib.mjs')
   const R = await import('./runner.mjs'), { jobs, settle } = await import('./page-list.mjs')
-  const list = mutants().filter((m) => only.test(m.id)), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
+  const from = opt('--from', null), asked = from && new Set(readFileSync(from, 'utf8').split('\n'))
+  const list = mutants().filter((m) => only.test(m.id) && (!asked || asked.has(m.id))), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
   const cache = { jars: {}, scenarios: {}, pages: [] }
   if (!A.includes('--reuse')) {
-  const actors = new Set(jobs('ar').map((j) => j.a)); for (const f of R.FILES) for (const d of await R.load(f)) actors.add(d.actor)
+  const actors = new Set(jobs('ar').map((j) => j.a)); for (const f of FILES) for (const d of await R.load(f)) actors.add(d.actor)
   for (const a of actors) { const j = await jarOf(a); cache.jars[a] = { c: j.c, id: j.id } }
   console.log(`# ${list.length} طفرة؛ تسجيلُ أجوبة Laravel…`)
   await R.createBaseline(); const noise = gaps().db_noise.map((x) => x.table)
@@ -66,38 +72,24 @@ if (worker === null) {
     await Promise.all(Array.from({ length: 5 }, async () => { for (let j; (j = queue.shift());) cache.pages.push({ ...j, l: slim(settle(await fetchPage(L, await jarOf(j.a), j.u, { xhr: j.xhr }), j.u)) }) }))
   }
   await R.restoreBaseline(); await R.dropBaseline()
-  for (const f of R.FILES) {
+  for (const f of FILES) {
     if (f === 'closed') await R.books(q, R.CLOSED)
     await R.createBaseline(); const baseDump = await R.dumpState(noise)
     for (const d of await R.load(f)) { const r = await R.runScenario(d, { baseDump, record: (x) => { cache.scenarios[d.name] = { ...x, res: x.res.map((s) => (s.parallel ? { parallel: s.parallel.map((p) => ({ status: p.status, r: slim(p.r) })) } : { ...s, r: slim(s.r) })) } } }); if (!R.verdict(d, r)) throw new Error('النسخة السليمة لا تنجح: ' + d.name) }
     await R.restoreBaseline(); await R.dropBaseline(); if (f === 'closed') await R.books(q, null)
   }
   writeFileSync(CACHE, JSON.stringify(cache))
-  if (spawnSync('node', ['c7/vectors.mjs'], { cwd: POC, env: { ...process.env, C7_RECORD: resolve(OUT, 'vectors.php.jsonl') } }).status !== 0) throw new Error('المتّجهات لا تنجح')
+  if (!POLICIES && spawnSync('node', ['c7/vectors.mjs'], { cwd: POC, env: { ...process.env, C7_RECORD: resolve(OUT, 'vectors.php.jsonl') } }).status !== 0) throw new Error('المتّجهات لا تنجح')
   } // --reuse: الأجوبةُ المسجَّلة من قبل (إن لم تتبدّل البذورُ ولا السيناريوهات)
   writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify(list))
-  // قاعدةٌ لكلّ عامل: النسخُ من قالبٍ يلزمه أن لا يتّصل بها أحد
-  await db.end(); const sql = (s) => execFileSync('psql', ['-d', 'postgres', '-qAtc', s]), name = process.env.ABAAD_POC_DB
-  execFileSync('bash', ['servers.sh', 'stop-keep-db'], { cwd: POC, stdio: 'ignore' })
-  for (let w = 0; w < W; w++) { sql(`drop database if exists ${name}_m${w} with (force)`); sql(`create database ${name}_m${w} template ${name}`) }
-  spawn('bash', ['servers.sh', 'start'], { cwd: POC, stdio: 'ignore', detached: true }).unref()
-  const dirs = Array.from({ length: W }, (_, w) => resolve(POC, '../..', `c7_mut${w}`, 'node-migration')), t0 = Date.now()
-  const done = await Promise.all(dirs.map((dir, w) => new Promise((ok) => {
-    rmSync(resolve(dir, '..'), { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
-    for (const f of readdirSync(POC)) if (!['pg-data', 'secrets', 'laravel-ref', 'results', 'server', '.slot'].includes(f)) cpSync(resolve(POC, f), resolve(dir, f), { recursive: true })
-    cpSync(resolve(POC, 'server'), resolve(dir, 'server'), { recursive: true, filter: (p) => !p.endsWith('/node_modules'), verbatimSymlinks: true })
-    // إصدارُ الأصول «1» كما في ace serve الذي سُجّلت عليه الأجوبة
-    const cfg = resolve(dir, 'server/config/inertia.ts'); writeFileSync(cfg, readFileSync(cfg, 'utf8').replace('defineConfig({', "defineConfig({ assetsVersion: '1',"))
-    for (const l of ['secrets', 'laravel-ref', 'server/node_modules']) symlinkSync(resolve(POC, l), resolve(dir, l))
-    // الواجهةُ روابطُ إلى جذر المستودع
-    for (const f of readdirSync(resolve(POC, '..'))) if (f !== 'node-migration' && f !== '.git') symlinkSync(resolve(POC, '..', f), resolve(dir, '..', f))
-    mkdirSync(resolve(dir, 'results/auto'), { recursive: true })
-    const slot = { ABAAD_POC_DB: `${name}_m${w}`, ABAAD_LARAVEL_PORT: process.env.ABAAD_LARAVEL_PORT, ABAAD_NODE_PORT: String(3341 + w) }
-    writeFileSync(resolve(dir, '.slot'), Object.entries(slot).map(([k, v]) => `${k}=${v}\n`).join(''))
-    const p = spawn('node', ['c7/mutate.mjs', '--worker', `${w}/${W}`], { cwd: dir, env: { ...process.env, ...slot, PGDATABASE: slot.ABAAD_POC_DB, MANIFEST_EVIDENCE_FILE: '' }, stdio: ['ignore', 'pipe', 'pipe'] })
-    let out = ''; let seen = 0; p.stdout.on('data', (b) => { out += b; const n = out.split('\n{').length; if (n - seen >= 50) { seen = n; console.log(`# عامل ${w}: ${n}`) } for (const l of String(b).split('\n')) if (/نجت|خطأ/.test(l)) console.log(l) }); p.stderr.on('data', (b) => process.stdout.write(b)); p.on('exit', (code) => ok({ code, out }))
+  // قاعدةٌ ومجلّدٌ لكلّ عامل
+  await db.end(); const names = Array.from({ length: W }, (_, w) => `${process.env.ABAAD_POC_DB}_m${w}`), t0 = Date.now(); cloneDatabase(names)
+  const boxes = names.map((database, w) => sandbox(`c7_mut${w}`, { database, laravelPort: process.env.ABAAD_LARAVEL_PORT ?? 8000, nodePort: 3341 + w }))
+  const done = await Promise.all(boxes.map((box, w) => new Promise((ok) => {
+    const p = spawn('node', ['c7/mutate.mjs', '--worker', `${w}/${W}`], { cwd: box.dir, env: box.env, stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = '', seen = 0; p.stdout.on('data', (b) => { out += b; const n = out.split('\n{').length; if (n - seen >= 50) { seen = n; console.log(`# عامل ${w}: ${n}`) } for (const l of String(b).split('\n')) if (/نجت|خطأ/.test(l)) console.log(l) }); p.stderr.on('data', (b) => process.stdout.write(b)); p.on('exit', (code) => ok({ code, out }))
   })))
-  for (let w = 0; w < W; w++) { try { sql(`drop database if exists ${name}_m${w} with (force)`) } catch {} rmSync(resolve(dirs[w], '..'), { recursive: true, force: true }) }
+  names.forEach((n, w) => { dropDatabase(n); boxes[w].remove() })
   const rows = done.flatMap((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
   const file = resolve(import.meta.dirname, 'equivalent-mutants.json'), known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   const lived = rows.filter((r) => !r.by), open = lived.filter((r) => !known[r.id])
@@ -120,7 +112,7 @@ async function restart() {
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }
-const group = {}; for (const f of R.FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
+const group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
 /** يعيد اسمَ أوّل فحصٍ سقط، أو null */
 async function judge(m) {
   const t = TESTS[m.file]
@@ -133,7 +125,7 @@ async function judge(m) {
     if (hit) { await q(`update users set locale = null where email like '%@poc.test'`); return hit }
   }
   await q(`update users set locale = null where email like '%@poc.test'`)
-  if (t[1]) for (const f of R.FILES) {
+  if (t[1]) for (const f of FILES) {
     const defs = group[f].filter((d) => t[1].test(d.name)); if (!defs.length) continue
     if (f === 'closed') await R.books(q, R.CLOSED)
     try {
@@ -145,7 +137,7 @@ async function judge(m) {
 }
 const settle0 = (r, u) => { try { return settle(r, u) } catch { return null } }
 try {
-  for (const f of ['journal.ts', 'payroll.ts']) { const by = await judge({ file: f }); if (by) throw new Error(`خطأ: النسخةُ السليمة تسقط في العامل ${w}: ${by}`) }
+  for (const f of POLICIES ? ['payroll.ts'] : ['journal.ts', 'payroll.ts']) { const by = await judge({ file: f }); if (by) throw new Error(`خطأ: النسخةُ السليمة تسقط في العامل ${w}: ${by}`) }
   for (const m of list) {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))

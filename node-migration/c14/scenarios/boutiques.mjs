@@ -91,6 +91,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/تفصيلُ طلب', 'admin_a', details, { before: full })
   add('boutique/تفصيلُ طلبٍ لمن لا يفتح الطلبات', 'p_boutique', details, { before: [...full, en] })
   add('boutique/تفصيلُ طلبٍ بضريبةٍ مضافة', 'admin_a', [details[3], details[0]], { before: [...full, 'update orders set tax = 1.25, delivery_fee = 2, discount = 0, total = 52.527 where id = 7204'] })
+  add('boutique/تفصيلُ طلبٍ ضريبتُه في السعر', 'admin_a', details[3], { before: [...full, 'update orders set tax = 1.25, delivery_fee = 2, discount = 0.75, total = 50.527 where id = 7204'] })
   add('boutique/تفصيلُ طلب متجرٍ آخر', 'admin_b', details[0], { before: [...full, 'update businesses set boutiques_enabled = true'] })
   // ── الصفحة والتسوية والسداد والمرتجعات ──
   const shows = (...list) => list.map((x) => get(`${B}/${x}`))
@@ -105,6 +106,13 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   const split = [...branched, 'delete from boutique_invoice_returns', 'delete from boutique_invoice_lines', `update order_items set boutique_id = ${id.bq1} where id = 7306`, `update orders set payment_status = 'مدفوع' where id = 7203`]
   add('boutique/تسويةٌ موزَّعة على فرعين', 'admin_a', act(id.bq1, 'settle', month), { before: split })
   add('boutique/تسويةٌ موزَّعة بتقريب كلّ بند', 'admin_a', act(id.bq1, 'settle', month), { before: [...split, byLine] })
+  const collected = [...branched, "insert into customer_payments (id, business_id, customer_id, number, amount, occurred_at) values (7821, 1, 7731, 'P-1', 10, '2026-03-05')", 'insert into customer_payment_allocations (customer_payment_id, customer_invoice_id, amount) values (7821, 7741, 10)', `update boutique_invoice_lines set collected_at = ${day(8)}, branch_id = ${id.b2} where voided_at is null and returned_quantity < quantity`, 'update boutique_invoice_lines set agreed_price = 4.5 where id = 7765']
+  for (const [name, more] of [['', []], [' بتقريب كلّ بند', [byLine]]]) {
+    add(`boutique/فواتيرُه محصَّلة: الملخّصُ والصفحة${name}`, 'admin_a', [...three, ...shows(`${id.bq2}?period=2026-03`)], { before: [...collected, ...more] })
+    add(`boutique/فواتيرُه محصَّلة: التسوية${name}`, 'admin_a', [act(id.bq2, 'settle', month), act(id.bq1, 'settle', month)], { before: [...collected, ...more] })
+  }
+  // بيستان نصفيّتان: عمولةُ كلّ فرعٍ تُجبر وحدها فيخالف مجموعُها عمولةَ الورقة
+  add('boutique/تسويةٌ موزَّعة بفرق تقريب', 'admin_a', act(id.bq1, 'settle', month), { before: [...split, 'delete from boutique_return_nettings', 'delete from boutique_component_dues', 'delete from boutique_returns', `delete from order_items where id not in (7301, 7306)`, "update order_items set name = 'صنفٌ واحد', price = 0.004, quantity = 1, total = 0.004, boutique_rate = 12.5"] })
   add('boutique/تسويةٌ على فرعٍ واحد', 'admin_a', act(id.bq2, 'settle', month), { before: branched })
   add('boutique/تسويةٌ بتقريب كلّ بند', 'admin_a', act(id.bq1, 'settle', month), { before: [...branched, byLine] })
   add('boutique/تسويةٌ ودفاترُه مقفلة', 'admin_a', act(id.bq1, 'settle', month), { before: [...calm, closed] })
@@ -209,6 +217,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/ربطان متزامنان لبوتيكين', 'admin_a', { parallel: [link(id.bq1, { product_ids: [id.rose] }), link(id.bq2, { product_ids: [id.rose] })] }, { before: on, statusOnly: true })
   // ── خلف سياسةٍ لم تُعتمد: 404 ولو كُتب تاريخُها ──
   const policy = [...on, ...['boutique_agreed_price', 'boutique_cash_rows'].map((k) => `insert into settings (business_id, key, value) values (1, 'accounting_policy.${k}', '2026-01-01T00:00:00+04:00')`)]
+  for (const [who, name] of [['admin_a', 'لمالكه'], ['p_boutique', 'لمن لا يملكه']]) add(`boutique/المعلَّقاتُ وفواتيرُ العملاء ${name}`, who, [get(`${S}/invoices/1`, undefined, json), get(`${B}/invoice-review`, undefined, json), ...['pay', 'release', 'review'].map((x) => post(`${B}/${id.bq1}/holds/1/${x}`, { why: 'سبب' }, json))], { before: on })
   const agree = post(`${B}/${id.bq1}/agreements`, { product_id: id.piece, price: 1, starts_on: '2026-01-01', reference: 'x' }, json)
   for (const [name, before] of [['كما شُحنت', on], ['ولها تاريخ', policy]]) {
     add(`boutique/سعرٌ متّفقٌ عليه ${name}`, 'admin_a', agree, { before })

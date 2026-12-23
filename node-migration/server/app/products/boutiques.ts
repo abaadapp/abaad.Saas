@@ -358,3 +358,25 @@ export const returnOffset: Handler = async (c, request) => {
   const b = await moneyOf(c, 'pay'), data = await request.validateSet(V.returnOffset()), sheet = await sheetOf(c, b, data.settlement)
   return orRefused('returns', async () => back({ msg: c.t('خُصم :amount من الورقة :number', { amount: Sheets.amount3(await Sheets.offset(c, b, sheet)), number: sheet.number }), type: 'success' }))
 }
+
+// ───────── ما لا صفوفَ له إلّا بعد سياسةٍ لم تُعتمد: 404 كما في Laravel، وإن وُجدت صفوفُه رُفض باسمه (501) ─────────
+export const salesInvoice: Handler = async (c) => {
+  await salesShop(c)
+  if (!(await exists(pool(c), 'select 1 from boutique_invoice_lines where business_id = $1 limit 1', [c.bid]))) throw forbid(404)
+  throw new NotPorted('boutique customer invoice detail')
+}
+export const invoiceReview: Handler = async (c) => {
+  await enforceShop(c)
+  if (!allows(c.user, 'expenses')) throw forbid(403)
+  if (!(await exists(pool(c), 'select 1 from boutique_invoice_lines where business_id = $1 limit 1', [c.bid]))) throw forbid(404)
+  throw new NotPorted('boutique invoice review')
+}
+const heldSheet = (act: 'pay' | 'read'): Handler => async (c) => {
+  allowMoney(c, Access[act](c.user))
+  await enforceShop(c)
+  const b = await boutiqueOf(c), id = idOf(c, 'hold')
+  if (!(await exists(pool(c), 'select 1 from boutique_sheet_holds where business_id = $1 limit 1', [c.bid]))) throw forbid(404)
+  await findOrFail(pool(c), 'BoutiqueSheetHold', 'select id from boutique_sheet_holds where business_id = $1 and boutique_id = $2 and id = $3', [c.bid, b.id, id], id)
+  throw new NotPorted('boutique sheet holds')
+}
+export const holdPay = heldSheet('pay'), holdRelease = heldSheet('pay'), holdReview = heldSheet('read')

@@ -4,7 +4,8 @@ POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$POC/env.sh" || exit 1
 cd "$POC" || exit 1
 NAME="${1:-t11w-run}"
-php t11/seed.php > /dev/null && php t3/seed.php > /dev/null && php t3c/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
+[ "$T11W_GUIDED" = 1 ] && export WHATSAPP_GUIDED_ORDERS_BUSINESSES=1,5
+php t11/oracle.php > /dev/null; php t11/seed.php > /dev/null && php t3/seed.php > /dev/null && php t3c/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
 if [ -z "$T11W_NO_RESTART" ]; then
   ( source "$POC/t11/env.sh"; T4_SESSION_OWNER=laravel bash servers.sh stop-keep-db > /dev/null; T4_SESSION_OWNER=laravel bash servers.sh start > /dev/null )
 fi

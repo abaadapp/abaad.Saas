@@ -52,8 +52,13 @@ router.post('/webhooks/whatsapp/m/:key', [T11Controller, 'handleOwn']).where('ke
 
 // T11: admin/whatsapp-inbox/* — الثابتة قبل :chat
 const T11Employee = () => import('#controllers/t11_employee_controller')
+const T11Integrations = () => import('#controllers/t11_integrations_controller')
 const T11Inbox = () => import('#controllers/t11_inbox_controller')
 router.post('/admin/employees/whatsapp-inbox', [T11Employee, 'inboxAccess']).as('admin.employees.inboxAccess')
+router.post('/admin/integrations/whatsapp/numbers', [T11Integrations, 'numbers']).as('admin.integrations.whatsapp.numbers')
+router.post('/admin/integrations/whatsapp/mode', [T11Integrations, 'mode']).as('admin.integrations.whatsapp.mode')
+router.post('/admin/integrations/whatsapp/auto-reply', [T11Integrations, 'autoReply']).as('admin.integrations.whatsapp.autoReply')
+router.post('/admin/integrations/whatsapp/guided-orders', [T11Integrations, 'guidedOrders']).as('admin.integrations.whatsapp.guidedOrders')
 router.get('/admin/whatsapp-inbox', [T11Inbox, 'index']).as('admin.whatsappInbox.index')
 router.get('/admin/whatsapp-inbox/poll', [T11Inbox, 'poll']).as('admin.whatsappInbox.poll')
 router.get('/admin/whatsapp-inbox/from/:message', [T11Inbox, 'open']).as('admin.whatsappInbox.open')

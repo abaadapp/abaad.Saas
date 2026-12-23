@@ -37,7 +37,7 @@ const settingOf = async (bid: number, key: string): Promise<string | null> => (a
 /** WhatsAppFeature::servicePurchased — مسار السياسة القديمة؛ الاتفاقيّة/الإضافات ترمي NotPorted من plan.ts */
 export const servicePurchased = ENT.servicePurchased
 export async function available(b: R | null): Promise<boolean> { return b !== null && (b.whatsapp_enabled ?? true) !== false && (await servicePurchased(b)) }
-const canUseShared = (b: R) => b.whatsapp_shared_allowed === null || b.whatsapp_shared_allowed === undefined || Boolean(b.whatsapp_shared_allowed)
+export const canUseShared = (b: R) => b.whatsapp_shared_allowed === null || b.whatsapp_shared_allowed === undefined || Boolean(b.whatsapp_shared_allowed)
 const canUseOwnNumber = ENT.canUseOwnNumber
 export async function effectiveMode(b: R): Promise<string> {
   if (!canUseShared(b)) return OWN
@@ -56,10 +56,10 @@ export async function blockReason(b: R): Promise<string | null> {
 }
 
 // ───────── الوصلات ─────────
-const kindOf = (c: R) => (c.coexistence ? 'business_app' : 'api')
+export const kindOf = (c: R) => (c.coexistence ? 'business_app' : 'api')
 const platformConn = async (): Promise<R | null> => (await db.query("select *, to_char(connected_at, 'YYYY-MM-DD HH24:MI') as connected_at_s, to_char(disconnected_at, 'YYYY-MM-DD HH24:MI') as disconnected_at_s, to_char(token_expires_at, 'YYYY-MM-DD') as expires_at_s from whatsapp_connections where owner_type = 'platform' and purpose = 'notifications' and status = 'active' order by id desc limit 1")).rows[0] ?? null
-const allForBusiness = async (bid: number): Promise<R[]> => (await db.query("select *, to_char(connected_at, 'YYYY-MM-DD HH24:MI') as connected_at_s, to_char(disconnected_at, 'YYYY-MM-DD HH24:MI') as disconnected_at_s, to_char(token_expires_at, 'YYYY-MM-DD') as expires_at_s from whatsapp_connections where owner_type = 'business' and business_id = $1 order by id desc", [bid])).rows
-async function forBusiness(bid: number): Promise<R | null> {
+export const allForBusiness = async (bid: number): Promise<R[]> => (await db.query("select *, to_char(connected_at, 'YYYY-MM-DD HH24:MI') as connected_at_s, to_char(disconnected_at, 'YYYY-MM-DD HH24:MI') as disconnected_at_s, to_char(token_expires_at, 'YYYY-MM-DD') as expires_at_s from whatsapp_connections where owner_type = 'business' and business_id = $1 order by id desc", [bid])).rows
+export async function forBusiness(bid: number): Promise<R | null> {
   const kind = await settingOf(bid, 'whatsapp_number_notifications')
   if (kind === 'api' || kind === 'business_app') {
     const c = (await allForBusiness(bid)).find((x) => kindOf(x) === kind)
@@ -78,12 +78,12 @@ async function forBusiness(bid: number): Promise<R | null> {
 const BILLING = { UNPROVEN: 'billing_unproven', REQUESTED: 'billing_requested', NO_ACCOUNT: 'billing_no_account', TRIAL_SPENT: 'billing_trial_spent', LINK_LOST: 'billing_link_lost', AMBIGUOUS: 'messaging_account_ambiguous' }
 const LINK_BROKEN = ['invalid_token', 'wrong_app', 'missing_scopes', 'waba_not_granted']
 const blank = (v: any) => v === null || v === undefined || String(v).trim() === ''
-const isOwnApp = (c: R | null) => c !== null && c.link_type === 'own_app'
+export const isOwnApp = (c: R | null) => c !== null && c.link_type === 'own_app'
 const holdsOwnApp = (c: R | null) => isOwnApp(c) && c!.status !== 'inactive'
 const billedOwnApp = (c: R | null) => isOwnApp(c) && c!.billing_state === 'confirmed'
-const lockApplies = (c: R | null) => c !== null && c.owner_type === 'business' && !isOwnApp(c) && !c.billing_exempt
+export const lockApplies = (c: R | null) => c !== null && c.owner_type === 'business' && !isOwnApp(c) && !c.billing_exempt
 const jsonOf = (v: any): R => (v === null || v === undefined ? {} : typeof v === 'string' ? JSON.parse(v) : v)
-async function billingRow(c: R): Promise<R | null> {
+export async function billingRow(c: R): Promise<R | null> {
   if (blank(c.waba_id) || blank(c.business_id)) return null
   return (await db.query('select * from whatsapp_billings where business_id = $1 and waba_id = $2 limit 1', [c.business_id, String(c.waba_id)])).rows[0] ?? null
 }
@@ -127,9 +127,9 @@ export async function sendAccountProblem(c: R): Promise<string | null> {
   if (namesAccount()) return null
   return jsonOf(jsonOf(c.metadata).billing_facts).reach === 1 ? null : BILLING.AMBIGUOUS
 }
-const lockSays = (code: string): [string, string] => C.LOCK_SAYS[code] ?? [C.LOCK_DEFAULT.text, C.LOCK_DEFAULT.who]
-const isConnected = (c: R) => ['active', 'reauthorization_required'].includes(c.status) && !!c.phone_number_id && !!c.access_token && (c.token_expires_at === null || new Date(String(c.token_expires_at).replace(' ', 'T') + 'Z').getTime() > Date.now())
-async function isUsable(c: R) { return isConnected(c) && (await sendAccountProblem(c)) === null }
+export const lockSays = (code: string): [string, string] => C.LOCK_SAYS[code] ?? [C.LOCK_DEFAULT.text, C.LOCK_DEFAULT.who]
+export const isConnected = (c: R) => ['active', 'reauthorization_required'].includes(c.status) && !!c.phone_number_id && !!c.access_token && (c.token_expires_at === null || new Date(String(c.token_expires_at).replace(' ', 'T') + 'Z').getTime() > Date.now())
+export async function isUsable(c: R) { return isConnected(c) && (await sendAccountProblem(c)) === null }
 async function validated(b: R, c: R | null): Promise<R | null> {
   if (!c || !(await isUsable(c))) return null
   const platform = c.owner_type === 'platform'

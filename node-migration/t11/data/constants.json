@@ -81,6 +81,7 @@
         }
     },
     "GUIDED_ORDERS_BUSINESSES": [
+        1,
         5
     ],
     "APPROVED": "APPROVED",
@@ -1046,6 +1047,13 @@
             "numeric": "The :attribute field must be a number.",
             "attributes": "validation.attributes"
         }
+    },
+    "PAYMOB": {
+        "PROVIDER": "paymob",
+        "MODES": [
+            "test",
+            "live"
+        ]
     },
     "LOCK_DEFAULT": {
         "text": "جهة رسوم واتساب لم تثبت.",

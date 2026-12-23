@@ -36,6 +36,7 @@ foreach (['ar', 'en'] as $loc) {
         'min.numeric' => trans('validation.min.numeric', [], $loc), 'numeric' => trans('validation.numeric', [], $loc), 'attributes' => trans('validation.attributes', [], $loc)];
 }
 $o['VALIDATION'] = $val;
+$o['PAYMOB'] = ['PROVIDER' => \App\Models\PaymentGateway::PAYMOB, 'MODES' => \App\Models\PaymentGateway::MODES];
 $o['LOCK_DEFAULT'] = \App\Support\WhatsAppBillingLock::says('__none__');
 @mkdir(__DIR__.'/data', 0700, true);
 file_put_contents(__DIR__.'/data/constants.json', json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));

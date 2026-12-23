@@ -9,10 +9,11 @@ import { POC, V } from './lib/codec.mjs'
 const tsc = createRequire(resolve(POC, 'server/package.json'))('typescript')
 const { RULES, REPLACERS } = await V('validator.ts')
 const SRC = resolve(POC, 'server/app/core/validation'), OUT = resolve(POC, 'c1/results/mutants')
-const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'hunit http', 'custom_rules.ts': 'prims parity', 'normalise.ts': 'prims api http', 'strings.ts': 'prims', 'pcre.ts': 'prims', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
-const want = process.argv.slice(2), on = (k) => !want.length || want.includes(k)
+const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims', 'pcre.ts': 'prims', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
+const listOnly = process.argv.includes('--list'), again = process.argv.includes('--again') // --again: ما نجا في التشغيل السابق وحده
+const want = process.argv.slice(2).filter((x) => !x.startsWith('--')), on = (k) => !want.length || want.includes(k)
 const RUN = {
-  sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'], hunit: ['c1/http_unit.mjs', '--replay'],
+  mp: ['c1/multipart.mjs', '--replay', '--first'], country: ['c1/prims.mjs', '--cached', '--first'], sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'], hunit: ['c1/http_unit.mjs', '--replay'],
 }
 const known = existsSync(resolve(POC, 'c1/equivalent-mutants.json')) ? JSON.parse(readFileSync(resolve(POC, 'c1/equivalent-mutants.json'), 'utf8')) : {}
 const list = []
@@ -45,7 +46,10 @@ for (const [file, suites] of Object.entries(FILES)) {
   }
   walk(tree)
 }
+const log = resolve(POC, 'c1/results/mutants.json'), past = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : {}
+if (again) { const left = new Set(Object.values(past).flatMap((x) => x.survived)); list.splice(0, list.length, ...list.filter((m) => left.has(m.id))) }
 console.log(`mutants to run: ${list.length}`)
+if (listOnly) { const n = {}; for (const m of list) n[m.file ?? 'rules'] = (n[m.file ?? 'rules'] ?? 0) + 1; console.log(n); process.exit(0) }
 mkdirSync(OUT, { recursive: true })
 for (const d of readdirSync(resolve(SRC, '..'))) if (d.startsWith('mut_')) rmSync(resolve(SRC, '..', d), { recursive: true })
 const exec = (args, env) => new Promise((ok) => {
@@ -63,7 +67,7 @@ await Promise.all(Array.from({ length: jobs }, async (_, w) => {
     const m = list[next++]
     if (m.file) writeFileSync(resolve(dir, m.file), m.edit())
     let dead = false
-    for (const s of m.suites) { if (!existsSync(resolve(POC, RUN[s][0]))) continue; if ((await exec([...RUN[s], ...(m.args ?? [])], { C1_DIR: m.file ? `mut_${w}` : 'validation' })) !== 0) { dead = true; break } }
+    for (const s of m.suites) { if (!existsSync(resolve(POC, RUN[s][0]))) continue; if ((await exec([...RUN[s], ...(m.args ?? [])], { C1_DIR: m.file ? `mut_${w}` : 'validation', ...(s === 'country' ? { META_WHATSAPP_COUNTRY_CODE: '971' } : {}) })) !== 0) { dead = true; break } }
     if (m.file) cpSync(resolve(SRC, m.file), resolve(dir, m.file))
     if (dead) killed++
     else if (known[m.id]) equivalent.push(m)
@@ -72,5 +76,12 @@ await Promise.all(Array.from({ length: jobs }, async (_, w) => {
   rmSync(dir, { recursive: true })
 }))
 console.log(`mutants: ${list.length} — killed ${killed}, equivalent ${equivalent.length}, survived ${survived.length} (${((Date.now() - t0) / 1000).toFixed(0)}s)`)
-writeFileSync(resolve(POC, `c1/results/mutants-${want.join('+') || 'all'}.json`), JSON.stringify({ total: list.length, killed, equivalent: equivalent.map((m) => m.id), survived: survived.map((m) => m.id) }, null, 1))
+// حصيلةٌ لكلّ ملفّ، يُحدَّث منها ما شُغّل
+const names = (l) => new Set(l.map((m) => m.id)), [alive, same] = [names(survived), names(equivalent)]
+for (const f of new Set(list.map((m) => m.file ?? 'rules'))) {
+  const mine = list.filter((m) => (m.file ?? 'rules') === f), s = mine.filter((m) => alive.has(m.id)).map((m) => m.id), e = mine.filter((m) => same.has(m.id)).map((m) => m.id)
+  past[f] = again ? { ...past[f], equivalent: [...past[f].equivalent, ...e], survived: s } : { total: mine.length, equivalent: e, survived: s }
+}
+writeFileSync(log, JSON.stringify(past, null, 1))
+console.log(Object.entries(past).map(([f, x]) => `${f}: ${x.total} · قُتل ${x.total - x.equivalent.length - x.survived.length} · مكافئ ${x.equivalent.length} · نجا ${x.survived.length}`).join('\n'))
 process.exit(survived.length ? 1 : 0)

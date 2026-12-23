@@ -115,7 +115,6 @@ const blank = (s: string | null | undefined) => s === null || s === undefined ||
 export function whatsappPhone(raw: string | null): string | null {
   if (blank(raw)) return null
   let d = western(raw!).replace(/[^0-9]+/g, '')
-  if (d === '') return null
   if (d.startsWith('00')) d = d.slice(2)
   if (d.length <= 9) d = COUNTRY + d.replace(/^0+/, '')
   return d.length >= 8 && d.length <= 15 ? d : null

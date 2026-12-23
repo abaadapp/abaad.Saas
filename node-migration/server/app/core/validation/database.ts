@@ -28,7 +28,6 @@ class Sql {
     const leaves = (x: PhpValue): PhpValue[] => (isArr(x) ? x.values().flatMap(leaves) : [x])
     const first = (x: PhpValue): PhpValue =>
       isArr(x) ? (leaves(x)[0] ?? (leaves(x).length ? null : false)) : x
-    if (isObj(v)) v = (v as any).phpString?.() ?? v
     if (v === null) return this.add(b, `${wrap(col)} is ${op === '=' ? '' : 'not '}null`)
     this.add(b, `${wrap(col)} ${op} ${this.p(first(v))}`)
   }

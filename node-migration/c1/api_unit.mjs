@@ -46,6 +46,8 @@ eq('password rules', await run({ p: 'abcd' }, { p: Password.min(1).rules(['in:zz
 // الملفّ
 const f = new UploadedFile({ name: 'C:\\x\\a.tar.GZ', bytes: Buffer.from('hello') }), g = new UploadedFile({ name: 'noext', path: '', error: 1 })
 eq('file', [f.name, f.clientExtension(), f.size(), f.isValid(), f.hasPath(), f.mimeType(), f.guessExtension(), g.clientExtension(), g.isValid(), g.hasPath(), g.size(), f.clientMime, f.bytes().toString()], ['a.tar.GZ', 'GZ', 5, true, true, null, null, '', false, false, 0, 'application/octet-stream', 'hello'])
+const png = (n) => { const b = Buffer.alloc(n); b.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1'); return new UploadedFile({ name: 'a.png', bytes: b }) }, { automationImage } = await V('app_rules.ts')
+eq('automationImage 5MB', [5120 * 1024, 5120 * 1024 + 1].map((k) => { let m = 0; automationImage('a', png(k), () => { m++ }, { locale: 'ar' }); return m }), [0, 1])
 eq('DbRule kinds', [Rule.exists('a').kind, Rule.unique('a').kind, Rule.exists('a') instanceof DbRule, typeof RULES.Required], ['exists', 'unique', true, 'function'])
 console.log(`api: ${n} فحصًا، ${bad} فرق`)
 process.exit(bad ? 1 : 0)

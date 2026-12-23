@@ -58,14 +58,17 @@ function compile(pattern: string): Compiled {
       const h = m.exec(src)
       if (!h || !utf) throw new Error('PCRE: \\p')
       i = m.lastIndex
-      return `\\${h[0][1] === '^' ? (c === 'p' ? 'P' : 'p') : c}{${h[1] ?? h[2]}}`
+      const name = h[1] ?? h[2]
+      const negated = (c === 'P') !== (h[0][1] === '^')
+      return `\\${negated ? 'P' : 'p'}{${name.length > 2 ? 'Script_Extensions=' : ''}${name}}`
     }
     if (c === 'x') {
       const m = /\{([0-9A-Fa-f]+)\}|([0-9A-Fa-f]{1,2})/y
       m.lastIndex = i
       const h = m.exec(src)
-      if (h) i = m.lastIndex
-      const n = Number.parseInt(h?.[1] ?? h?.[2] ?? '0', 16)
+      if (!h) throw new Error('PCRE: \\x بلا أرقام')
+      i = m.lastIndex
+      const n = Number.parseInt(h[1] ?? h[2], 16)
       return utf ? `\\u{${n.toString(16)}}` : `\\x${n.toString(16).padStart(2, '0')}`
     }
     if (!inClass) {
@@ -182,8 +185,9 @@ function compile(pattern: string): Compiled {
       c === '?' ||
       (c === '{' && /^\{\d*,?\d*\}/.test(src.slice(i)) && !/^\{,?\}/.test(src.slice(i)))
     ) {
-      const q = c === '{' ? src.slice(i, src.indexOf('}', i) + 1) : c
-      i += q.length
+      const raw = c === '{' ? src.slice(i, src.indexOf('}', i) + 1) : c
+      const q = raw.replace('{,', '{0,')
+      i += raw.length
       if (src[i] === '+') {
         // متملّك: ‎(?=(X+))\n‎
         i++

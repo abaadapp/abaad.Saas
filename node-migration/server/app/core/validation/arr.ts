@@ -1,5 +1,5 @@
 /** C1 — Illuminate\Support\Arr وdata_get/data_set كما في Laravel 13، على PhpArray */
-import { PhpArray, isArr, isObj, type PhpKey, type PhpValue } from './php.js'
+import { PhpArray, PhpError, isArr, isObj, type PhpKey, type PhpValue } from './php.js'
 
 export const MISSING = Symbol('missing')
 type Maybe = PhpValue | typeof MISSING
@@ -60,10 +60,18 @@ export function dot(array: PhpArray): Map<string, PhpValue> {
 export function dataGet(target: PhpArray, segments: string[]): Maybe {
   let cur: Maybe = target
   for (const segment of segments) {
-    const keys: PhpKey[] = isArr(cur) ? cur.keys() : []
-    const at = segment === '{first}' ? keys[0] : segment === '{last}' ? keys.at(-1) : segment
+    let at: PhpKey | undefined = segment
+    if (segment === '{first}' || segment === '{last}') {
+      if (cur === MISSING) return MISSING
+      if (!isArr(cur) && !isObj(cur))
+        throw new PhpError(
+          'InvalidArgumentException',
+          'Items cannot be represented by a scalar value.'
+        )
+      const keys = isArr(cur) ? cur.keys() : []
+      at = segment === '{first}' ? keys[0] : keys.at(-1)
+    }
     cur = walk(cur as PhpValue, [String(at ?? '')])
-    if (cur === MISSING) return MISSING
   }
   return cur
 }

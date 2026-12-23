@@ -59,6 +59,17 @@ function balanced(name: string): boolean {
   }
   return open === 0
 }
+/** أوّلُ موضعٍ يبدأ عنده الحدّ وينتهي الجسم قبل تمامه، أو نهاية الجسم */
+function cutBoundary(body: Buffer, from: number, next: Buffer): number {
+  for (let at = body.indexOf(10, from); at >= 0; at = body.indexOf(10, at + 1)) {
+    if (
+      body.length - at < next.length &&
+      next.subarray(0, body.length - at).equals(body.subarray(at))
+    )
+      return at
+  }
+  return body.length
+}
 export function parseMultipart(
   body: Buffer,
   boundary: string,
@@ -71,6 +82,7 @@ export function parseMultipart(
   let at = 0
   let uploads = 0
   let formMax = 0
+  let skipFiles = false
   // سطرٌ منتهٍ بـ‎LF‎ (أو CRLF)؛ وما لا ينتهي بهما ليس سطرًا
   const line = (): string | null => {
     const lf = body.indexOf(10, at)
@@ -104,8 +116,10 @@ export function parseMultipart(
     if (name === null && filename === null) break
     if (name === null) continue
     const end = body.indexOf(next, at)
-    let data = body.subarray(at, end < 0 ? body.length : end)
-    if (end >= 0 && data[data.length - 1] === 13) data = data.subarray(0, -1)
+    // وبلا حدٍّ كامل: بدايةُ حدٍّ في آخر الجسم المبتور لا تُعدّ من القيمة
+    const stop = end < 0 ? cutBoundary(body, at, next) : end
+    const crlf = stop < body.length && stop > at && body[stop - 1] === 13
+    const data = body.subarray(at, crlf ? stop - 1 : stop)
     if (filename === null) {
       at += data.length
       const value = fromBytes(data)
@@ -113,24 +127,27 @@ export function parseMultipart(
       registerVariable(fields, name, value)
       continue
     }
-    if (!balanced(name)) continue
+    // اسمٌ مختلّ الأقواس، أو بلوغ العدد الأقصى، يُسقط ملفَّه وكلَّ ملفٍّ بعده
+    skipFiles ||= uploads >= maxFiles || !balanced(name)
+    if (skipFiles) continue
+    const field = name.replace(/\[\s+/g, '[')
     // حقلُ ملفٍّ لم يُختر له شيء: UPLOAD_ERR_NO_FILE ⇐ FileBag تجعله null
     if (filename === '') {
-      registerVariable(files, name, null)
+      registerVariable(files, field, null)
       continue
     }
-    if (++uploads > maxFiles) continue
+    uploads++
     const error =
       data.length > maxFile
         ? UPLOAD_ERR.INI_SIZE
-        : formMax && data.length > formMax
+        : formMax && data.length > 0 && data.length > formMax
           ? UPLOAD_ERR.FORM_SIZE
           : end < 0
             ? UPLOAD_ERR.PARTIAL
             : UPLOAD_ERR.OK
     registerVariable(
       files,
-      name,
+      field,
       new UploadedFile({
         name: filename,
         clientMime: heads.get('content-type')?.split(';')[0] ?? null,

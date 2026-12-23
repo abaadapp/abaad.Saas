@@ -1,5 +1,4 @@
 /** C1 — Str::isUrl وبريد RFC (egulias/email-validator 4) كما في Laravel 13 */
-import { domainToASCII } from 'node:url'
 import { pregMatch } from './pcre.js'
 import { strlen, validUtf8 } from './php.js'
 
@@ -48,8 +47,6 @@ const enum T {
   EMPTY = -1,
   NUL = 0,
   HTAB = 9,
-  LF = 10,
-  CR = 13,
   SP = 32,
   DQUOTE = 34,
   OPEN = 40,
@@ -69,7 +66,6 @@ const enum T {
   GENERIC = 300,
   IPV6 = 301,
   INVALID = 302,
-  CRLF = 1310,
   DCOLON = 5858,
   OTHER = 999,
 }
@@ -92,9 +88,6 @@ const TYPES: Record<string, T> = {
   '::': T.DCOLON,
   ' ': T.SP,
   '\t': T.HTAB,
-  '\r': T.CR,
-  '\n': T.LF,
-  '\r\n': T.CRLF,
   'IPv6': T.IPV6,
 }
 // ما له رقمٌ خاصّ في المعجم ولا يسأل عنه المحلّل: ليس GENERIC وهذا ما يهمّ
@@ -108,10 +101,10 @@ class Lexer {
   cur: Tok = NULL
   prev: Tok = NULL
   invalid = false
-  rec = false
+  /** ما مُرّ به منذ بداية النطاق */
   acc = ''
   constructor(input: string) {
-    for (const m of input.matchAll(/[a-zA-Z]+[46]?|\P{ASCII}|[0-9]+|\r\n|::|\s|./giu)) {
+    for (const m of input.matchAll(/[a-zA-Z]+[46]?|\P{ASCII}|[0-9]+|::|\s|./giu)) {
       const v = m[0]
       let t = Object.hasOwn(TYPES, v) ? TYPES[v] : v === '\0' ? T.NUL : undefined
       if (t === undefined) {
@@ -128,11 +121,10 @@ class Lexer {
     return this.ahead !== null && t.includes(this.ahead.t)
   }
   move(): boolean {
-    if (this.rec && this.prev === NULL) this.acc += this.cur.v
     this.prev = this.cur
     this.cur = this.ahead ?? NULL
     this.ahead = this.pos < this.tokens.length ? this.tokens[this.pos++] : null
-    if (this.rec) this.acc += this.cur.v
+    this.acc += this.cur.v
     return this.ahead !== null
   }
   /** أيرد النوع من الرمز التالي فصاعدًا؟ */
@@ -149,11 +141,8 @@ const bad = (): never => {
 }
 const escaped = (l: Lexer) => l.prev.t === T.BSL && !l.is(T.GENERIC)
 function fws(l: Lexer) {
-  if (escaped(l) || !l.is(T.SP, T.HTAB, T.CR, T.LF, T.CRLF)) return
-  if (l.is(T.CRLF) && !l.next(T.SP, T.HTAB)) bad()
-  if (l.is(T.CR)) bad()
+  if (escaped(l) || !l.is(T.SP, T.HTAB)) return
   if (l.next(T.GENERIC) && l.prev.t !== T.AT) bad()
-  if (l.is(T.LF, T.NUL)) bad()
 }
 function comment(l: Lexer, local: boolean) {
   let open = 0
@@ -180,14 +169,12 @@ function dquote(l: Lexer) {
   while (!l.is(T.DQUOTE, T.EMPTY)) {
     if (l.is(T.BSL) && l.next(T.DQUOTE)) l.move()
     l.move()
-    if (!escaped(l) && l.is(T.NUL, T.HTAB, T.CR, T.LF)) bad()
+    if (!escaped(l) && l.is(T.NUL, T.HTAB)) bad()
   }
   if (l.prev.t === T.BSL) check()
   if (!l.next(T.AT) && l.prev.t !== T.BSL) bad()
 }
 function localPart(l: Lexer) {
-  l.acc = ''
-  l.rec = true
   while (!l.is(T.AT, T.EMPTY)) {
     if (l.is(T.DOT) && l.prev.t === T.EMPTY) bad()
     if (l.is(T.DQUOTE)) dquote(l)
@@ -198,7 +185,6 @@ function localPart(l: Lexer) {
     fws(l)
     l.move()
   }
-  l.rec = false
 }
 /** النطاق الحرفيّ [..]: يُردّ بما يردّه RFCValidation، والتحذيرات لا تُسقط */
 function literal(l: Lexer) {
@@ -206,18 +192,48 @@ function literal(l: Lexer) {
   do {
     if (l.is(T.NUL)) bad()
     if (l.next(T.LBR)) bad()
-    if (l.next(T.CR)) bad()
     if (l.is(T.BSL)) bad()
     if (l.is(T.RBR)) break
   } while (l.move())
 }
-const labelTooLong = (s: string) =>
-  /\P{ASCII}/u.test(s)
-    ? s.split('.').some((x) => x !== '' && domainToASCII(x).length > 63)
-    : s.length > 63
+/** طول المقطع مرمَّزًا بـPunycode (RFC 3492) مع ‎xn--‎؛ ‎domainToASCII‎ ترفض مقاطع يقيس ICU طولها رغم خطئها */
+function aceLength(label: string): number {
+  const points = [...label.normalize('NFKC').toLowerCase()].map((c) => c.codePointAt(0)!)
+  const basic = points.filter((c) => c < 128).length
+  let length = 4 + basic + (basic ? 1 : 0)
+  let done = basic
+  let n = 128
+  let delta = 0
+  let bias = 72
+  while (done < points.length) {
+    const m = Math.min(...points.filter((c) => c >= n))
+    delta += (m - n) * (done + 1)
+    n = m
+    for (const c of points) {
+      if (c < n) delta++
+      if (c !== n) continue
+      for (let q = delta, k = 36; ; k += 36) {
+        length++
+        const t = Math.min(26, Math.max(1, k - bias))
+        if (q < t) break
+        q = Math.floor((q - t) / (36 - t))
+      }
+      let d = Math.floor(delta / (done === basic ? 700 : 2))
+      done++
+      d += Math.floor(d / done)
+      let k = 0
+      for (; d > 455; k += 36) d = Math.floor(d / 35)
+      bias = k + Math.floor((36 * d) / (d + 38))
+      delta = 0
+    }
+    delta++
+    n++
+  }
+  return length
+}
+const labelTooLong = (s: string) => (/\P{ASCII}/u.test(s) ? aceLength(s) : s.length) > 63
 function domainPart(l: Lexer) {
   l.acc = ''
-  l.rec = true
   l.move()
   if (l.is(T.DOT, T.HYPHEN)) bad()
   if (l.is(T.EMPTY) || (l.is(T.SP) && !l.next(T.GENERIC))) bad()
@@ -251,10 +267,9 @@ function domainPart(l: Lexer) {
   } while (!l.is(T.EMPTY))
   if (labelTooLong(label)) bad()
   if (l.prev.t === T.DOT || l.prev.t === T.HYPHEN || l.is(T.SP)) bad()
-  l.rec = false
   if (strlen(l.acc) > 253) bad()
 }
-/** validateEmail بلا معاملات أو بـrfc */
+/** سطرٌ جديد في النصّ يُرفض قبل المحلّل، فلا رمز له فيه. validateEmail بلا معاملات أو بـrfc */
 export function isEmail(value: unknown): boolean {
   if (typeof value !== 'string' || /[\r\n]/.test(value) || !validUtf8(value)) return false
   const l = new Lexer(value)

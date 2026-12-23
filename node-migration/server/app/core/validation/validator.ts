@@ -955,7 +955,6 @@ export const RULES: Record<string, RuleFn> = {
     isArr(x) && p.every((q) => !x.values().some((y) => looseEq(q, y))),
   CurrentPassword: (v, _, x) => {
     if (!v.opt.currentPassword) throw new Error('current_password تحتاج opt.currentPassword')
-    if (x instanceof UploadedFile) x = x.phpString()
     if (isArr(x))
       throw new PhpError('TypeError', 'Hash::check(): Argument #1 ($value) must be of type string')
     return v.opt.currentPassword(str(x))

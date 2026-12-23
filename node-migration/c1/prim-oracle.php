@@ -28,6 +28,10 @@ $F = [
     'norm' => fn ($s) => App\Http\Middleware\NormalizeNumbers::normalize($s), 'ascii' => fn ($s) => App\Support\Numerals::toAscii($s),
     'parsestr' => function ($s) { @parse_str($s, $o); return $o; },
     'safelink' => fn ($s) => App\Rules\SafeLink::allows($s), 'printer' => fn ($s) => App\Rules\PrinterAddress::allows($s), 'platmail' => fn ($s) => App\Rules\PlatformEmailDomain::matches($s),
+    'scheme' => function ($s) { $r = parse_url($s, PHP_URL_SCHEME); return $r === false ? null : $r; },
+    'forget' => function ($a, $k) { Illuminate\Support\Arr::forget($a, $k); return $a; },
+    'dget' => fn ($a, $k) => data_get($a, explode('.', $k), '-'),
+    'dset' => function ($a, $k, $v) { return data_set($a, explode('.', $k), $v); },
     'waphone' => fn ($s) => App\Support\WhatsAppPhone::normalize($s), 'custphone' => fn ($s) => App\Support\CustomerPhone::refusal($s),
 ];
 set_error_handler(function ($no, $msg) { if (! (error_reporting() & $no)) { return false; } throw new ErrorException($msg); });

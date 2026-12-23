@@ -25,9 +25,10 @@ const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
 const CACHE = process.env.C3_LARAVEL_CACHE ?? null // نتيجةُ Laravel لا تتبدّل بين طفرةٍ وأخرى: تُقرأ إن وُجدت (للطفرات وحدها، لا لتشغيل الإثبات)
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 // ما لا يمكن أن يتطابق: قيمةُ ختم التغيّر (microtime + رقمٌ عشوائيّ) وUUID. وما عداه حرفيّ.
+// ومجلّدُ العامل على القرص (كلٌّ وله مجلّدُه: c3tN وc3aN)
 const norm = (t, r, def) => Object.fromEntries(Object.entries(r).map(([c, v]) => {
   if (typeof v === 'number' && (def.mask ?? []).some((m) => m.table === t && m.column === c)) v = String(v)
-  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
+  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»').replace(/\bc3([ta])[a-z0-9_]*\//g, 'c3$1/'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
     for (const m of def.mask ?? []) if (m.table === t && m.column === c) v = v.replace(new RegExp(m.regex, 'g'), m.replace) }
   return [c, v]
 }))
@@ -90,8 +91,12 @@ function diff(a, b, unordered) {
   }
   return out
 }
-/** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
-async function restore() { const { restored } = await restoreBaseline(); if (restored.length) await q('vacuum full ' + restored.map((t) => `"${t}"`).join(', ')) }
+/** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل بترتيب مفتاحه: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
+let pkeys = null
+async function restore() {
+  pkeys ??= Object.fromEntries((await q(`select c.relname t, i.relname k from pg_index x join pg_class c on c.oid = x.indrelid join pg_class i on i.oid = x.indexrelid where x.indisprimary and c.relnamespace = 'public'::regnamespace`)).map((r) => [r.t, r.k]))
+  for (const t of (await restoreBaseline()).restored) await q(pkeys[t] ? `cluster "${t}" using "${pkeys[t]}"` : `vacuum full "${t}"`)
+}
 export async function runOne(def) {
   const t0 = Date.now(); const s = {}
   const cached = CACHE && resolve(CACHE, def.name.replace(/[^\w-]/g, '_') + '.json')

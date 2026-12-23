@@ -68,6 +68,22 @@ if (want('E')) {
   }
 }
 
+// ───── B: Permissions::beyond (مدير بأقسامٍ محدودة يمنح موظّفًا يملك ما لا يملكه) ─────
+if (want('B')) {
+  const manager = await login('manager_a')
+  const sales = await uid('sales_a')
+  const was = (await q("select email, permissions, whatsapp_inbox from users where email in ('manager_a@poc.test','sales_a@poc.test')"))
+  const perm = (e, v) => q('update users set permissions = $2 where email = $1', [e, v === null ? null : JSON.stringify(v)])
+  try {
+    await q("update users set whatsapp_inbox = 'reply' where email = 'manager_a@poc.test'")
+    await perm('manager_a@poc.test', ['employees', 'orders']); await perm('sales_a@poc.test', ['orders', 'finance'])
+    for (const lvl of ['view', 'reply']) await both('B-beyond', `مدير بلا finance يمنح موظّفًا يملك finance (${lvl}) ⇒ رفض`, post(manager, '/admin/employees/whatsapp-inbox', { levels: { [sales]: lvl } }))
+    await perm('sales_a@poc.test', ['orders']); await both('B-beyond', 'موظّفٌ بأقسامٍ ضمن أقسام المدير ⇒ يُمنح', post(manager, '/admin/employees/whatsapp-inbox', { levels: { [sales]: 'view' } }))
+    await perm('sales_a@poc.test', ['orders', 'finance']); await perm('manager_a@poc.test', ['orders', 'finance'])
+    await both('B-beyond', 'مدير بلا قسم الموظّفين ⇒ 403 (رفض البوّابة لا beyond)', post(manager, '/admin/employees/whatsapp-inbox', { levels: { [sales]: 'view' } }))
+  } finally { for (const r of was) await q('update users set permissions = $2, whatsapp_inbox = $3 where email = $1', [r.email, r.permissions === null ? null : JSON.stringify(r.permissions), r.whatsapp_inbox]) }
+}
+
 // ───── I: admin/integrations/whatsapp/{numbers,mode,auto-reply,guided-orders} ─────
 if (want('I')) {
   const admin = await login('admin_a'), manager = await login('manager_a'), sales = await login('sales_a'), adminB = await login('admin_b')

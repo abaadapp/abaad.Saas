@@ -1,5 +1,5 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
-const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts', J = 'links.ts', M = 'paymob_api.ts'
+const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts', J = 'links.ts', M = 'paymob_api.ts', PS = 'paymob_settings.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -378,4 +378,15 @@ export default [
   [M, 'creates && status >= 500', 'creates', 'link/جوابُ Paymob denied'],
   [M, "if (id === '' || !URL.canParse(url))", 'if (false)', 'link/جوابُ Paymob nourl'],
   [M, 'if (!readable) throw', 'if (false) throw', 'link/جوابُ Paymob text'],
+  // ── ربطُ Paymob ──
+  [PS, "Boolean(g.active) && ['public_key'", "true && ['public_key'", 'gateway/كاملةٌ'],
+  [PS, "'hmac_secret', 'card_integration_id'].every", "'hmac_secret'].every", 'gateway/ناقصةٌ كانت بلا بطاقة'],
+  [PS, "theme === 'ribbon'", 'theme !== null', 'gateway/قالبٌ لا نعرفه'],
+  [PS, "MODES.includes(g?.mode) ? g!.mode : null", 'g?.mode ?? null', 'gateway/بالإنجليزيّة'],
+  [PS, "&& data[k].trim() !== g?.[k])", ')', 'gateway/حفظٌ بلا تغيير'],
+  [PS, '!blank(data[k]) &&', '', 'gateway/يبقى'],
+  [PS, 'data.mode || (g?.mode ?? null)', 'data.mode || null', 'gateway/يبقى'],
+  [PS, 'if (active && !ready({ ...row, ...next })) {', 'if (false) {', 'gateway/ناقصةٌ لا'],
+  [PS, "await x.update('payment_gateways', row, { active: false }, { active: 'bool' })", '', 'gateway/ناقصةٌ لا'],
+  [PS, 'SECRETS.includes(k) ? encrypt(v) : v', 'v', 'gateway/أوّلُ'],
 ]

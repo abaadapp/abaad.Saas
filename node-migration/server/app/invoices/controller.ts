@@ -12,6 +12,7 @@ import { issueInvoice } from './issue.js'
 import { customerLink, invoiceLink } from './links.js'
 import * as list from './list.js'
 import * as payments from './payments.js'
+import * as paymob from './paymob_settings.js'
 import { webhook } from './paymob_webhook.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
@@ -64,4 +65,7 @@ export default class InvoicesController {
   paymobWebhook = webhook
   invoicesPaymentLink = behind(invoiceLink)
   customersPaymentLink = behind(customerLink)
+
+  paymobShow = behind(paymob.show)
+  paymobSave = behind(paymob.save)
 }

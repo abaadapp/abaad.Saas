@@ -1,11 +1,18 @@
 // C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+import { createDecipheriv, createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { POC } from './lib.mjs'
 import { reset, stub } from './stub.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
-const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), reference: (v) => (/^pay-[a-z0-9]{32}$/.test(v) ? '«مرجع»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
+const APP_KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
+/** عمودٌ معمّى: متّجهُ التهيئة عشوائيّ فتُقارَن قيمتُه بعد الفكّ والتحقّق من توقيعه */
+const open = (v) => { if (v === null || !/^eyJ/.test(v)) return v; const p = JSON.parse(Buffer.from(v, 'base64').toString()); if (createHmac('sha256', APP_KEY).update(p.iv + p.value).digest('hex') !== p.mac) return 'توقيعٌ فاسد'; const d = createDecipheriv('aes-256-cbc', APP_KEY, Buffer.from(p.iv, 'base64')); return '«معمّى» ' + Buffer.concat([d.update(Buffer.from(p.value, 'base64')), d.final()]) }
+const SECRET = { secret_key: open, hmac_secret: open, api_key: open, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), reference: (v) => (/^pay-[a-z0-9]{32}$/.test(v) ? '«مرجع»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
 async function delta() {
   const now = Date.now(), out = {}

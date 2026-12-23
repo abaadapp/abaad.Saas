@@ -228,6 +228,7 @@ export async function world(actors, work) {
   try {
     await seed()
     for (const a of actors) await actor(a) // الدخولُ قبل اللقطة: جلساتُهم منها
+    for (const a of ['admin_a', 'admin_b', 'admin_e']) await fetchPage(L, await actor(a), '/admin/suppliers') // وميضُ البذرة يُستهلك
     files = disk()
     await state.createBaseline()
     return await work()

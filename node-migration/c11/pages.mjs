@@ -4,6 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
+import { canon } from './canon.mjs'
 import { actor, fetchPage, id, L, N, OUT, q, T, world } from './world.mjs'
 const opt = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : null }
 const only = new RegExp(opt('--only') ?? '.'), FULL = process.argv.includes('--full')
@@ -34,12 +35,6 @@ function pages() {
   ]
   return { plain: plain.filter((p) => only.test(p)), queries: queries.filter((p) => only.test(p)) }
 }
-const canon = (r) => { const p = r.page?.props; if (!p) return r; if (p.formToken) p.formToken = /^[0-9a-f-]{36}$/.test(p.formToken) ? '«uuid»' : p.formToken; delete p.csrf
-  // ترتيبٌ بعمودٍ يتكرّر بلا كاسر تعادلٍ في Laravel: المتساوون بترتيب خطّة PostgreSQL. يُثبَت أنّ العمود مرتَّبٌ ثمّ يُرتَّب المتساوون بمعرّفهم
-  const ties = (rows, by, tie, dir) => { if (rows.some((x, i) => i && (dir > 0 ? by(x) < by(rows[i - 1]) : by(x) > by(rows[i - 1])))) rows.unshift({ what: 'العمودُ غيرُ مرتَّب' }); else rows.sort((a, b) => (by(a) === by(b) ? (tie(a) < tie(b) ? -1 : 1) : (by(a) < by(b) ? -1 : 1) * dir)) }
-  if (r.page.component === 'Admin/Purchases/Register') ties(p.rows, (x) => x.date ?? '', (x) => x.key, -1)
-  if (r.page.component === 'Admin/Inventory/Receipts' && ['receiver', 'date'].includes(p.filters.sort)) ties(p.notes, (x) => (p.filters.sort === 'date' ? x.received_at : ''), (x) => x.id, p.filters.dir === 'asc' ? 1 : -1)
-  return r }
 let n = 0; const bad = [], gp = gaps(), kinds = {}, why501 = {}
 const actors = [...DEEP, ...WIDE].filter((a) => !wanted || wanted.includes(a))
 await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:' + a)], async () => {
@@ -48,7 +43,6 @@ await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:
     await q('update users set locale = $1', [locale])
     const one = async (who) => {
       const jar = who === 'guest' ? null : await actor(who), node = who === 'super' ? await actor('node:super') : jar // وميضُ المنع يُستهلك في الطلب التالي
-      for (const j of new Set([jar, node])) if (j) await fetchPage(L, j, '/admin/suppliers') // ما بقي من وميض البذرة
       for (const path of DEEP.includes(who) ? [...plain, ...queries] : plain) for (const xhr of [false, true]) {
         if (!FULL && xhr !== (locale === 'en')) continue
         const a = canon(await fetchPage(L, jar, path, { xhr })), b = canon(await fetchPage(N, node, path, { xhr }))

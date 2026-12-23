@@ -1,6 +1,7 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
+import { canon as same } from './canon.mjs'
 import { actor, disk, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - now) < 90000
@@ -21,6 +22,8 @@ async function kept(jar) {
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest))
 }
+/** ترويساتٌ تُزاد على طلبات Node (اختيارُ الطفرة) */
+export const NODE = { headers: null }
 async function send(base, step, dflt) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/purchases'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
@@ -31,10 +34,12 @@ async function send(base, step, dflt) {
     for (const [k, v] of Object.entries(step.body ?? {})) add(k, v)
     for (const [k, f] of Object.entries(step.files)) body.append(k, new Blob([f.bytes], { type: f.type }), f.name)
   } else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
-  return fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
+  if (base === N && NODE.headers) Object.assign(headers, NODE.headers)
+  return same(await fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers }))
 }
 let start = null
-async function side(base, def) {
+export async function side(base, def) {
+  if (def.read) return { replies: [await send(base, def.steps[0], def.as)], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
@@ -57,8 +62,9 @@ async function side(base, def) {
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
-export async function run(def) {
-  const l = await side(L, def), n = await side(N, def), diffs = [], parallel = def.steps.some((s) => s.parallel)
+export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export function compare(def, l, n) {
+  const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
   if (def.race) for (const s of [l, n]) { s.rows = Object.fromEntries(def.race.map((t) => [t, s.rows[t] ?? null])); if (s.replies.flat().some((r) => ![302, 500].includes(r.status))) diffs.push({ what: 'حالةٌ غير متوقَّعة', laravel: null, node: s.replies.flat().map((r) => r.status) }) }

@@ -1,5 +1,6 @@
 // C10 — اللقطةُ الأصليّة ← بذورُ القسم بأدوات Laravel ← لقطةُ العمل، ثمّ تعود القاعدةُ كما كانت مهما حدث
 import { execFileSync } from 'node:child_process'
+import { createInterface } from 'node:readline'
 import { db, POC, q } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { sink } from './sink.mjs'
@@ -34,7 +35,16 @@ export async function world(work, seeds = ['seed.php']) {
 const [PART, PARTS] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number)
 /** يشغّل القائمة ويطبع سطرًا لكلّ حالة، ويخرج بـ1 عند أيّ فرق */
 export async function main(title, list, run) {
-  const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7), verbose = process.argv.includes('--verbose'); let bad = 0, ran = 0
+  // ‎--serve‎ (mutate.mjs): البذرُ مرّةً، ثمّ نمطٌ في كلّ سطرٍ من المدخل وحكمُه في سطر — واللقطةُ تُستعاد قبل كلّ جهةٍ كالعادة
+  if (process.argv.includes('--serve')) {
+    console.log('@@ready')
+    for await (const line of createInterface({ input: process.stdin })) { const bad = await pass(title, list, run, line); console.log(`@@${bad ? 'bad' : 'ok'}`) }
+    return 0
+  }
+  return pass(title, list, run, process.argv.find((a) => a.startsWith('--only='))?.slice(7))
+}
+async function pass(title, list, run, only) {
+  const verbose = process.argv.includes('--verbose'); let bad = 0, ran = 0
   for (const def of list.filter((d) => !only || new RegExp(only).test(d.name)).filter((_, i) => i % PARTS === PART - 1)) {
     let r; try { r = await run(def) } catch (e) { r = { diffs: [{ path: 'runner', laravel: String(e.stack).slice(0, 600), node: '' }], status: [] } }
     ran++; if (r.diffs.length) bad++

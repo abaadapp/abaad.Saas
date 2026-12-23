@@ -37,6 +37,8 @@ add(['accountant_a', 'manager_a'], '/admin/finance/dues', '/admin/finance/receiv
 // فرزٌ بعمودٍ يتكرّر بلا كاسر تعادل: ترتيبُ المتعادلين عند Laravel بحسب خطّة القاعدة (LARAVEL-DIFFERENCES ج٧)، فتُقارَن مجموعاتُهم والصفحةُ تسع الكلّ
 const TIES = /\/journal\?sort=(date|description|source)&.*per_page=100/
 function settle(r, u) {
+  // ‎distinct()->pluck()‎ بلا ORDER BY (LARAVEL-DIFFERENCES C2-2): خياراتُ الترشيح مجموعةٌ لا ترتيب
+  for (const k of ['sources', 'kinds']) if (Array.isArray(r.page?.props?.[k])) r.page.props[k].sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   const key = TIES.exec(u)?.[1], e = r.page?.props?.entries
   if (!key || !e) return r
   if (e.some((x, i) => i && x[key] !== e[i - 1][key] && e.slice(0, i - 1).some((y) => y[key] === x[key]))) throw new Error('غير مفروز: ' + u)

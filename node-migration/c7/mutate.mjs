@@ -104,6 +104,7 @@ const [w, of] = worker.split('/').map(Number), MAIN = resolve(POC, 'c7/results')
 const list = JSON.parse(readFileSync(resolve(MAIN, 'mutants.json'), 'utf8')).filter((_, i) => i % of === w)
 const { q, db, fetchPage, gaps, compareResponses, N } = await import('../auto/lib.mjs'), R = await import('./runner.mjs'), { settle } = await import('./page-list.mjs')
 const cache = JSON.parse(readFileSync(resolve(MAIN, 'laravel-answers.json'), 'utf8')), gp = gaps()
+for (const p of cache.pages) settle(p.l, p.u)
 const jarFor = (a) => ({ ...cache.jars[a], ck: () => Object.entries(cache.jars[a].c).map(([k, v]) => `${k}=${v}`).join('; ') })
 let server = null
 async function restart() {

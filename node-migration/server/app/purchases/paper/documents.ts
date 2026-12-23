@@ -17,14 +17,16 @@ export type DocumentType = 'purchase' | 'grn' | 'supplier_invoice'
 const VIEW: Record<DocumentType, string> = { purchase: 'documents.v1.purchase', grn: 'documents.v1.grn', supplier_invoice: 'documents.v1.supplier-invoice' }
 const SCALE: Record<string, number> = { 'صغير': 0.9, 'كبير': 1.14 }
 const INLINE_MAX = 4194304
+/** Flysystem: ما لا يُعرف من محتواه (فارغٌ أو نصّ) يُعرف من امتداده */
+const BY_EXTENSION: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', txt: 'text/plain', bin: 'application/octet-stream' }
 /** الصورةُ مضمَّنةً في الورقة، أو رابطُها إن كبرت أو غابت */
-function inline(raw: string | null, fallback: string): string | null {
+function inline(raw: string | null): string | null {
   if (raw === null || raw === '') return null
   if (raw.startsWith('http') || raw.startsWith('data:')) return raw
   const file = diskPath('public', raw)
   if (existsSync(file) && statSync(file).size <= INLINE_MAX) {
     const bytes = readFileSync(file)
-    return `data:${sniffMime(bytes) || fallback};base64,${bytes.toString('base64')}`
+    return `data:${sniffMime(bytes) ?? BY_EXTENSION[raw.split('.').pop()!.toLowerCase()] ?? 'image/jpeg'};base64,${bytes.toString('base64')}`
   }
   return `${laravelBase}/storage/${raw}`
 }
@@ -47,7 +49,7 @@ export async function generic(x: Tx, type: DocumentType, doc: (p: Pen) => Promis
   return draw(VIEW[type], locale, {
     paper: 'A4',
     tokens: tokens({ primary: get(K.BRAND.PRIMARY), accent: get(K.BRAND.ACCENT) }, scale),
-    coverImage: inline(cover, 'image/jpeg'),
+    coverImage: inline(cover),
     doc: await doc(await pen(x, locale)),
     tpl,
     business,

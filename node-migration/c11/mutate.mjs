@@ -1,5 +1,5 @@
 // C11 — الطفرات: كلُّ شرطٍ وعاملِ حسابٍ وعمودٍ مكتوبٍ ونداءٍ وعزلِ متجرٍ في server/app/purchases يُفسَد وحده، ويجب أن يكشفه سيناريو أو صفحة.
-//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--left: ما بقي في results/mutants-left.json على كلّ ما يمرّ به] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
+//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--left: ما بقي في results/mutants-left.json على كلّ ما يمرّ به] [--left --locks: ما بقي على السيناريوهات المتزامنة] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
 // حكمُ Laravel يُحسب مرّةً لكلّ سيناريو، ثمّ يُعاد Node وحده بكلّ طفرةٍ على ما يمرّ بها من سيناريوهات حتى يختلف.
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
@@ -39,7 +39,7 @@ try {
       for (const h of await (await fetch(`${N}/admin/suppliers`, { headers: { 'x-c11-hits': '1' } })).json()) at.set(h, [...(at.get(h) ?? []), d])
     }
     console.log(`# ${defs.length} سيناريو وصفحة، ${sites.length - 1} طفرة، ${secs()}s`)
-    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part && (!LEFT || LEFT.has(`${s.file}:${s.kind}:${s.text}:${s.to}`)) && (!LINE || s.line === Number(LINE)) && (!LOCKS || /lock/i.test(s.text) && s.kind === 'نداء'))
+    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part && (!LEFT || LEFT.has(`${s.file}:${s.kind}:${s.text}:${s.to}`)) && (!LINE || s.line === Number(LINE)) && (!LOCKS || LEFT || (/lock/i.test(s.text) && s.kind === 'نداء')))
     for (const m of list) {
       const all = at.get(m.n) ?? []
       if (!all.length) { untouched.push(m); continue }
@@ -61,6 +61,6 @@ try {
 } finally {
   cpSync(KEEP, DIR, { recursive: true }); await restart()
 }
-writeFileSync(resolve(OUT, `mutants-${LOCKS ? 'locks' : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched }, null, 1))
+writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched }, null, 1))
 console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length} — ${secs()}s`)
 process.exit(0)

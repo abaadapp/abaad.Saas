@@ -2,8 +2,11 @@
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { canon as same } from './canon.mjs'
-import { actor, disk, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
+import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
+const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
 const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
@@ -48,11 +51,13 @@ export async function side(base, def) {
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
+  const placed = Object.entries(def.pub ?? {}).map(([f, b]) => { const at = resolve(PUBLIC, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
   start = await state.dumpState(NOISE)
   const began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(base, s, def.as))) : await send(base, step, def.as))
+  for (const f of placed) rmSync(f, { force: true })
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   const end = await state.dumpState(NOISE), after = disk()
@@ -70,6 +75,7 @@ const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|de
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
 export function compare(def, l, n) {
+  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
@@ -77,7 +83,7 @@ export function compare(def, l, n) {
   else l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400) && !(d.path === 'body-html' && (a.status >= 400 || a.parts))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)

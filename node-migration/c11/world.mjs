@@ -59,7 +59,7 @@ export const payload = async (sid) => {
 }
 
 // ───── القرص: ما كُتب وما حُذف في storage/app/private ─────
-const DISK = resolve(POC, 'laravel-ref/storage/app/private')
+export const DISK = resolve(POC, 'laravel-ref/storage/app/private')
 const DIRS = ['purchase-orders', 'purchase-receipts', 'receipts', 'supplier-invoices']
 export function disk() {
   const out = {}

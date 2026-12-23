@@ -2,11 +2,10 @@
 import * as rules from '../core/validation/generated/admin_supplier_export_controller.js'
 import { isEmail } from '../core/validation/strings.js'
 import { float14 } from '../t3/money.js'
-import { NotPorted } from '../t3/sale.js'
 import { amendSession } from '../settings/session.js'
 import { phpTrim, type Row, type Tx } from './ctx.js'
 import { back, routeUrl, type LaravelRequest, type Reply } from './http.js'
-import { rows as sheetRows, type Cell } from './support/sheet.js'
+import { rows as sheetRows, Unreadable, type Cell } from './support/sheet.js'
 
 const KEY = 'supplier_import'
 const EXTENSIONS = ['csv', 'xls', 'xlsx', 'xlsm']
@@ -20,7 +19,7 @@ const ALIASES: Record<Field, string[]> = {
   contact: ['مسؤول', 'الشخص', 'المسؤول', 'contact'],
   notes: ['ملاحظ', 'notes', 'note'],
 }
-const text = (v: Cell | undefined): string => (v === null || v === undefined || v === false ? '' : v === true ? '1' : typeof v === 'number' ? (Number.isSafeInteger(v) ? String(v) : float14(v)) : v)
+export const text = (v: Cell | undefined): string => (v === null || v === undefined || v === false ? '' : v === true ? '1' : typeof v === 'number' ? (Number.isSafeInteger(v) && !Object.is(v, -0) ? String(v) : float14(v)) : v)
 const lower = (v: string) => phpTrim(v.toLowerCase())
 const digits = (v: string) => v.replace(/\D+/g, '')
 
@@ -69,7 +68,7 @@ export async function upload(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     data = sheetRows(file.bytes())
   } catch (e) {
-    if (e instanceof NotPorted) throw e
+    if (!(e instanceof Unreadable)) throw e
     return no(x.__('تعذّر قراءة الملف. تأكد أنه ملف صالح.'))
   }
   data = data.filter((r) => r.some((v) => phpTrim(text(v)) !== ''))

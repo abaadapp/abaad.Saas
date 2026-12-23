@@ -36,6 +36,9 @@ $run = [
     'packing' => fn ($c) => $private(DocumentPaper::class, 'packing')($c[0], $c[1]),
     'detect' => fn ($c) => $private(SupplierExportController::class, 'detectColumns')($c),
     'sheet' => function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return Sheet::rows($f); } catch (Throwable) { return 'unreadable'; } finally { unlink($f); } },
+    // قيمُ الجدول بنصّها كما يقرؤها الاستيراد
+    'formats' => $text = function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return array_map(fn ($r) => array_map(fn ($v) => $v === null || is_bool($v) ? $v : (str_starts_with($pruned = (string) $v, 'Pruned branch') ? throw new Exception('خللٌ في المكتبة: نصُّ الفرع المقلَّم') : $pruned), $r), Sheet::rows($f)); } catch (Throwable $e) { return getenv('C11_WHY') ? 'unreadable: '.$e->getMessage() : 'unreadable'; } finally { unlink($f); } },
+    'formulas' => fn ($c) => $text(base64_encode($c)),
     'columnDate' => function ($c) { Illuminate\Support\Carbon::setTestNow('2026-12-23 10:11:12'); $m = (new PurchaseOrder)->forceFill([]); $m->ordered_at = $c; return $m->getAttributes()['ordered_at']; },
     'parseDate' => function ($c) { Illuminate\Support\Carbon::setTestNow('2026-12-23 10:11:12'); $d = Illuminate\Support\Carbon::parse($c); return [$d->toDateString(), $d->format('H:i:s'), $d->getTimestamp()]; },
 ];

@@ -1,7 +1,9 @@
 /** C10 — ما تُسجَّل به المسارات (start/routes_c10.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف وسائطها */
+import * as addons from './addons.js'
 import * as archives from './archives.js'
 import * as auth from './auth.js'
 import { health } from './health.js'
+import { dashboard } from './dashboard.js'
 import * as help from './help.js'
 import * as pages from './pages.js'
 import * as recovery from './recovery.js'
@@ -40,6 +42,7 @@ export default class ShellController {
   switchCurrency = web(pages.switchCurrency)
   live = web(pages.live)
   dismissPhoneReview = web(pages.dismissPhoneReview)
+  switchAddon = web(pages.switchAddon)
   search = web(search)
 
   help = web(help.index)
@@ -50,4 +53,10 @@ export default class ShellController {
 
   archiveStore = web(archives.store)
   archiveDownload = web(archives.download)
+
+  dashboard = web(dashboard)
+
+  addons = web(addons.index)
+  addonRequest = web(addons.request)
+  addonRenews = web(addons.renews)
 }

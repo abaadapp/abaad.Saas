@@ -33,5 +33,7 @@ $arch = [];
 foreach ([['monthly', '2026-10-01', '2026-10-31', 'READY', $zip('sales.zip', ['Sales' => 3]), null], ['monthly', '2026-09-01', '2026-09-30', 'READY', $zip('wages.zip', ['Sales' => 3, 'Payroll' => 2]), null], ['monthly', '2026-08-01', '2026-08-31', 'READY', 'archives/1/broken.zip', null],
     ['monthly', '2026-07-01', '2026-07-31', 'READY', 'archives/1/none.zip', null], ['monthly', '2026-06-01', '2026-06-30', 'READY', $zip('old.zip', null), now()->subMinute()], ['monthly', '2026-05-01', '2026-05-31', 'FAILED', null, null], ['monthly', '2026-04-01', '2026-04-30', 'PENDING', null, null], ['weekly', '2026-12-07', '2026-12-13', 'READY', $zip('week.zip', []), now()->addDay()]] as [$type, $from, $to, $st, $path, $exp])
     $arch[] = App\Models\BusinessArchive::create(['business_id' => 1, 'archive_type' => $type, 'period_start' => $from, 'period_end' => $to, 'status' => constant("App\\Models\\BusinessArchive::$st"), 'storage_disk' => 'local', 'storage_path' => $path, 'archive_version' => 1, 'completed_at' => now()->subDay(), 'expires_at' => $exp, 'failure_reason' => $st === 'FAILED' ? 'سبب' : null])->id;
+$add = [];
+foreach ([['بطاقة تهنئة', 1, true, null], ['تغليف', 1, false, 'selected'], ['إضافة الجار', 2, true, null]] as [$n, $b, $on, $sc]) $add[] = App\Models\Addon::create(['business_id' => $b, 'name' => $n, 'name_en' => null, 'price' => 1.25, 'active' => $on, 'scope' => $sc])->id;
 $files = DB::table('support_attachments')->orderBy('id')->pluck('id')->all();
-echo json_encode(['conv' => $ids, 'foreign' => $foreign->id, 'files' => $files, 'arch' => $arch]), "\n";
+echo json_encode(['conv' => $ids, 'foreign' => $foreign->id, 'files' => $files, 'arch' => $arch, 'add' => $add]), "\n";

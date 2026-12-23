@@ -1,9 +1,7 @@
 // C10 — صفحاتُ اللوحة وأزرارُها أمام Laravel الحيّ، بجلساتٍ حقيقيّة: ‎node c10/panel.mjs [--only=re] [--verbose]‎
+import { enter, get, json, login, post, xhr } from './kit.mjs'
 import { PASSWORD, run, SID, supportFingerprint } from './runner.mjs'
 import { main, world } from './world.mjs'
-export const login = (who) => ({ method: 'POST', path: '/login', form: { email: `${who}@poc.test`, password: PASSWORD }, on: 'laravel' })
-export const enter = (who) => [{ path: '/login', on: 'laravel' }, login(who)]
-const post = (path, form = {}, more = {}) => ({ method: 'POST', path, form, referer: '/admin/dashboard', ...more }), get = (path, more) => ({ path, ...more }), xhr = (s) => ({ ...s, xhr: true }), json = (s) => ({ ...s, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...s.headers } })
 const ROLES = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'super', 'psales', 'admin_b', 'admin_c', 'admin_e']
 const failed = await world(async (ids) => {
   const L = [], add = (name, steps, more = {}) => L.push({ name, steps, ...more }), uid = (k) => ids.users[`${k}@poc.test`], [a, b, c, d] = ids.conv
@@ -41,6 +39,29 @@ const failed = await world(async (ids) => {
   add('phone review', [...enter('admin_a'), post('/admin/dashboard/phone-review/dismiss')])
   add('live/stamps', [...enter('admin_a'), get('/admin/live/stamp'), post('/admin/goals', { monthly_target: 3 }), get('/admin/live/stamp')])
   add('live/throttle 240', [...enter('admin_a'), async ({ q }) => ({ sql: `insert into cache (key, value, expiration) select $1 || k, v, extract(epoch from now())::int + 60 from (values (encode(sha1x.h, 'hex'), 'i:239;'), (encode(sha1x.h, 'hex') || ':timer', 'i:' || extract(epoch from now() + interval '60 seconds')::int || ';')) x(k, v)`.replaceAll("encode(sha1x.h, 'hex')", `'${(await import('node:crypto')).createHash('sha1').update(String(uid('admin_a'))).digest('hex')}'`), params: [ids.prefix] }), json(get('/admin/live/stamp')), json(get('/admin/live/stamp')), get('/admin/live/stamp')])
+  // إضافاتُ الاشتراك
+  const buy = (code, cycle = 'monthly', quantity, more) => post('/admin/subscription/addons', { code, cycle, ...(quantity !== undefined && { quantity }) }, { referer: '/admin/subscription/addons', ...more })
+  const renew = (id, renews) => xhr({ method: 'PUT', path: `/admin/subscription/addons/${id}/renews`, json: { renews }, referer: '/admin/subscription/addons' })
+  for (const who of ['admin_a', 'admin_b', 'admin_c', 'admin_e', 'manager_a', 'cashier_a', 'super']) add(`addons/page ${who}`, [...enter(who), get('/admin/subscription/addons'), xhr(get('/admin/subscription/addons'))])
+  add('addons/page en', [...enter('admin_e'), get('/admin/subscription/addons')], { before: `update users set locale = 'en' where id = ${uid('admin_e')}` })
+  add('addons/page legacy en', [...enter('admin_a'), get('/admin/subscription/addons')], { before: `update users set locale = 'en' where id = ${uid('admin_a')}` })
+  for (const [n, sql] of [['trial', "update businesses set registration_source = 'self_signup'"], ['no price approved', 'delete from plan_policy_prices'], ['no plan', 'update businesses set plan_id = null'], ['gift orders on, own number off', 'update businesses set gift_orders_enabled = true, whatsapp_own_allowed = false'], ['strict', "insert into subscription_agreements (business_id, reference_plan_id, features, limits, strict_integrations, version, terms) values (5, (select plan_id from businesses where id = 5), '{}', '{}', true, 1, '{}')"], ['plan caps', 'update plans set max_branches = 0']]) for (const who of ['admin_a', 'admin_b', 'admin_e']) add(`addons/page ${n} ${who}`, [...enter(who), get('/admin/subscription/addons')], { before: sql })
+  for (const [code, cycle, n] of [['pos', 'monthly'], ['whatsapp', 'yearly'], ['whatsapp', 'semiannual'], ['extra_branch', 'monthly', 3], ['extra_branch', 'monthly', 51], ['marketing', 'monthly'], ['loyalty', 'monthly'], ['gift_orders', 'monthly'], ['whatsapp_api', 'monthly'], ['instagram', 'monthly'], ['whatsapp_own_number', 'monthly'], ['none', 'monthly'], ['pos', 'daily'], ['', '']]) add(`addons/buy ${code || '-'} ${cycle || '-'} ${n ?? ''}`, [...enter('admin_e'), buy(code, cycle, n), get('/admin/subscription/addons')])
+  add('addons/buy twice', [...enter('admin_e'), buy('pos'), buy('pos', 'yearly'), get('/admin/subscription/addons')])
+  add('addons/buy together', [...enter('admin_e'), { parallel: Array(4).fill(buy('pos')) }], { invariant: async ({ q }) => { const [r] = await q("select count(*)::int n from addon_orders where business_id = 5"); return r.n === 1 ? null : `orders=${r.n}` } })
+  for (const [who, code] of [['admin_a', 'pos'], ['admin_b', 'whatsapp_api'], ['admin_b', 'pos'], ['manager_a', 'pos'], ['admin_c', 'pos']]) add(`addons/buy as ${who} ${code}`, [...enter(who), buy(code)])
+  add('addons/buy on trial', [...enter('admin_e'), buy('pos'), buy('whatsapp_api'), renew(ids.ent[0], false)], { before: "update businesses set registration_source = 'self_signup' where id = 5" })
+  add('addons/buy unpriced', [...enter('admin_e'), buy('pos')], { before: "update subscription_addons set monthly_price = null where code = 'pos'" })
+  add('addons/buy not for sale', [...enter('admin_e'), buy('pos')], { before: "update subscription_addons set for_new_merchants = false where code = 'pos'" })
+  add('addons/buy free', [...enter('admin_e'), buy('pos')], { before: "update subscription_addons set pricing = 'free' where code = 'pos'" })
+  add('addons/buy en', [...enter('admin_e'), buy('marketing'), buy('pos')], { before: `update users set locale = 'en' where id = ${uid('admin_e')}` })
+  add('addons/renews', [...enter('admin_e'), renew(ids.ent[0], false), renew(ids.ent[0], false), renew(ids.ent[0], true), renew(ids.ent[3], true)])
+  add('addons/renews refused', [...enter('admin_e'), renew(ids.ent[5], false), renew(ids.ent[4], false), renew(999999, false), renew(ids.ent[0], 'x'), renew(ids.ent[0], null)])
+  add('addons/renews not owner', [...enter('manager_a'), renew(ids.ent[4], false)])
+  add('addons/support buys', [...enter('admin_e'), support, buy('pos')], token)
+  const flip = (id, active) => json({ method: 'PUT', path: `/admin/addons/${id}/active`, json: active === undefined ? {} : { active }, referer: '/admin/addons' })
+  add('product addon/switch', [...enter('admin_a'), flip(ids.add[0], false), flip(ids.add[0], false), flip(ids.add[0], '1'), flip(ids.add[1], 1), flip(ids.add[1], 'x'), flip(ids.add[1]), flip(ids.add[2], false), flip(999999, true)])
+  add('product addon/switch refused', [...enter('accountant_a'), flip(ids.add[0], false)])
   // الأرشيف
   const ask = (type, period, more) => post('/admin/archives', { type, period }, { referer: '/admin/settings?section=backup', ...more })
   for (const [t, p] of [['monthly', '2026-11-15'], ['monthly', '2026-10-02'], ['monthly', '2026-05-31'], ['monthly', '2026-04-01'], ['monthly', '2099-01-01'], ['weekly', '2026-12-16'], ['weekly', '2026-12-13'], ['weekly', '2025-12-31'], ['weekly', '2026-09-30'], ['weekly', '2099-01-01'], ['daily', '2026-13-01'], ['', '']]) add(`archives/ask ${t} ${p}`, [...enter('admin_a'), ask(t, p)])

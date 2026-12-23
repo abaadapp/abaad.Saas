@@ -1,5 +1,7 @@
 /** C10 — صفحاتٌ وأزرارٌ صغيرة في اللوحة: التهيئة، والهدف الشهريّ، وعملةُ العرض، وختمُ التغيّر، وتنبيهُ أرقام العملاء */
+import * as addonRules from '../core/validation/generated/admin_addon_controller.js'
 import * as goalRules from '../core/validation/generated/admin_goal_controller.js'
+import { addonPayload } from '../products/support/catalog.js'
 import { trim } from '../core/validation/php.js'
 import { appNow, type Ctx as Reading } from '../reports/context.js'
 import { C as R } from '../reports/constants.js'
@@ -7,9 +9,9 @@ import { displayMoney } from '../reports/money.js'
 import { DAY, his, iso8601, startOfDay, type Locale } from '../reports/php.js'
 import { NOW } from '../settings/activity.js'
 import { C } from '../settings/constants.js'
-import { avatarUrl } from '../settings/http.js'
+import { avatarUrl, modelNotFound } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
-import { all, scalar } from '../settings/rows.js'
+import { all, first, idParam, scalar } from '../settings/rows.js'
 import { db } from '../t4/env.js'
 import { route } from './auth.js'
 import { S } from './constants.js'
@@ -149,6 +151,21 @@ export async function liveStamp(businessId: number) {
 export const live: Handler = async (w) => {
   w.http.response.header('cache-control', 'no-store')
   return { json: await liveStamp(w.bid) }
+}
+
+/** AddonController::active — مفتاحُ إضافة المنتجات في قائمتها */
+export const switchAddon: Handler = async (w) => {
+  const id = idParam(w.http.params.addon)
+  const row = await first('select * from addons where business_id = $1 and id = $2', [w.bid, id])
+  if (!row) throw modelNotFound('Addon', w.http.params.addon)
+  const data = await w.request.validateSet(addonRules.active())
+  const active = [true, 1, '1'].includes(data.active)
+  if (active !== row.active)
+    await db.query(`update addons set active = $2, updated_at = ${NOW} where id = $1`, [id, active])
+  await w.log('updated', `${active ? 'فعّل' : 'أوقف'} إضافة «${row.name}»`, {
+    subject_id: Number(row.id),
+  })
+  return { json: { ok: true, addon: await addonPayload(db, w.locale, row.id) } }
 }
 
 export const phoneReviewKey = (w: Web) => `phone_review_dismissed.${w.bid}.${w.user!.id}`

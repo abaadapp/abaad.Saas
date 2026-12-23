@@ -31,6 +31,11 @@ $out['VAT_OFF_FROM'] = App\Support\Vat::DEFAULT_OFF_FROM;
 $support = App\Support\Support::class;
 $out['SUPPORT'] = ['CATEGORIES' => $support::CATEGORIES, 'EXTENSIONS' => $support::EXTENSIONS, 'MAX_KB' => $support::MAX_KB, 'MAX_FILES' => $support::MAX_FILES,
     'STATUS' => collect($support::STATUSES)->mapWithKeys(fn ($s) => [$s => $support::statusLabel($s)])->all(), 'CHANNEL' => collect($support::CHANNELS)->mapWithKeys(fn ($s) => [$s => $support::channelLabel($s)])->all()];
+$looks = file_get_contents((new ReflectionClass(App\Support\AlertMetrics::class))->getFileName()); // أيقوناتُ البطاقات وألوانُها محلّيّةٌ في الدالّة
+preg_match_all("/'(\w+)' => '([\w-]+)'/", explode('return collect', explode('function catalog', $looks)[1])[0], $m, PREG_SET_ORDER);
+foreach ($m as [, $k, $v]) $out['METRIC_LOOKS'][$k][isset($out['METRIC_LOOKS'][$k]['icon']) ? 'color' : 'icon'] = $v;
+$out['UNVERIFIED'] = App\Support\TillTicket::UNVERIFIED;
+$out['FULFILLMENT'] = collect(App\Support\FlowerOrder::fulfillmentOptions())->pluck('label', 'value')->all();
 $arc = App\Models\BusinessArchive::class;
 $out['ARCHIVE'] = ['STATUS' => ['PENDING' => $arc::PENDING, 'READY' => $arc::READY, 'FAILED' => $arc::FAILED], 'MODEL' => $arc, 'VERSION' => App\Support\Archive\Builder::VERSION,
     'GATED' => App\Support\Archive\Sheets::GATED, 'FILES' => App\Support\Archive\Sheets::FILES];

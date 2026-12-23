@@ -27,7 +27,8 @@
   "by": [
    "auth",
    "^session/malformed"
-  ]
+  ],
+  "equivalent": "معرّفٌ مشوَّه لا صفَّ له، فيُستبدل بعدها بحارس «معرّفٌ بلا صفّ لا يُتبنّى»"
  },
  {
   "id": "store/destroy keeps the row",
@@ -46,7 +47,7 @@
   "to": "",
   "by": [
    "auth",
-   "^recovery/closes"
+   "^recovery/while logged in"
   ]
  },
  {
@@ -357,7 +358,8 @@
   "by": [
    "panel",
    "^roles/cashier_a$"
-  ]
+  ],
+  "equivalent": "‎refusal()‎ في الوسيط التالي (ability) تسأل السؤالَ نفسَه بالرسالة نفسها"
  },
  {
   "id": "gate/ability",

@@ -154,6 +154,7 @@ const failed = await world(async (ids) => {
   add('recovery/bad password', [...verified, step('/recovery/password', { password: 'short', password_confirmation: 'other' }), open('/recovery/password/')])
   add('recovery/verifies pending email', [page, start('inventory_a@poc.test'), known, step('/recovery/verify', { code: '123456' })])
   add('recovery/closes every session', [{ ...page, client: 'desk' }, { ...login('sales_a'), client: 'desk' }, ...verified, set, { path: '/subscription-expired', client: 'desk' }])
+  add('recovery/while logged in', [page, login('sales_a'), ...verified.slice(1), set, { path: '/subscription-expired' }, page])
   add('recovery/resend cooldown', [page, start('sales_a@poc.test'), step('/recovery/resend'), open('/recovery/verify/')])
   add('recovery/resend', [page, start('sales_a@poc.test'), { sql: "update password_recovery_otps set created_at = created_at - interval '61 seconds'" }, step('/recovery/resend'), open('/recovery/verify/')])
   add('recovery/resend after burn', [page, start('inventory_a@poc.test'), { sql: 'update password_recovery_otps set used_at = now()' }, step('/recovery/resend')])

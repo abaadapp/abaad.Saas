@@ -617,6 +617,41 @@ export const S = {
             "facebook": "فيسبوك"
         }
     },
+    "METRIC_LOOKS": {
+        "daily_sales": {
+            "icon": "shopping-bag",
+            "color": "primary"
+        },
+        "monthly_expenses": {
+            "icon": "arrow-down-circle",
+            "color": "danger"
+        },
+        "pending_orders": {
+            "icon": "clock",
+            "color": "warning"
+        },
+        "low_stock_products": {
+            "icon": "alert-triangle",
+            "color": "warning"
+        },
+        "dormant_customers": {
+            "icon": "user-x",
+            "color": "secondary"
+        },
+        "open_purchase_orders": {
+            "icon": "clipboard-list",
+            "color": "info"
+        },
+        "today_profit": {
+            "icon": "piggy-bank",
+            "color": "success"
+        }
+    },
+    "UNVERIFIED": "unverified",
+    "FULFILLMENT": {
+        "pickup": "استلام من المحل",
+        "delivery": "توصيل"
+    },
     "ARCHIVE": {
         "STATUS": {
             "PENDING": "بانتظار",

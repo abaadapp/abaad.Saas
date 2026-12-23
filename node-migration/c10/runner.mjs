@@ -70,10 +70,10 @@ const live = (v) => v.replace(/s:19:\\?"\d{19}\\?"/g, '«stamp»')
 async function delta(base) {
   const d = await state.deltaOf(base, await state.dumpState(['migrations']))
   const out = {}
-  // ذاكرةُ الجرس (bell-feed) يكتبها رسمُ `notifications` المشتركة: لم تُنقل (known-gaps: notifications، لمسار L-T12)
+  // ذاكرتان لا أثرَ لهما في الجواب: الجرس (bell-feed) يكتبه رسمُ `notifications` المشتركة (known-gaps)، وأوّلُ سنةٍ فيها بيع (period-first-year) يحسبها C2 كلَّ مرّة
   const masked = (r) => JSON.stringify({ ...r, id: 0, payload: r.payload && Buffer.from(r.payload, 'base64').toString('utf8').replace(/[A-Za-z0-9]{40}/g, '') })
   const order = (t, rows) => rows.sort((a, b) => (typeof a.id === 'number' ? a.id - b.id : masked(a) < masked(b) ? -1 : 1))
-  const mine = (t, rows) => (t === 'cache' ? rows.filter((r) => !/bell-feed:/.test(r.key)).sort((a, b) => (a.key < b.key ? -1 : 1)) : order(t, rows))
+  const mine = (t, rows) => (t === 'cache' ? rows.filter((r) => !/bell-feed:|period-first-year:/.test(r.key)).sort((a, b) => (a.key < b.key ? -1 : 1)) : order(t, rows))
   for (const t of Object.keys(d).sort()) out[t] = { inserted: mine(t, d[t].inserted), updated: d[t].updated.map((u) => Object.fromEntries(Object.keys(u.after).filter((k) => JSON.stringify(u.after[k]) !== JSON.stringify(u.before[k])).map((k) => [k, u.after[k]]).concat([['·key', u.key]]))).sort((a, b) => (String(a['·key']) < String(b['·key']) ? -1 : 1)), deleted: d[t].deleted.map((r) => r.id ?? r.key ?? r) }
   for (const t of Object.keys(out)) if (!Object.values(out[t]).some((x) => x.length)) delete out[t]
   return out

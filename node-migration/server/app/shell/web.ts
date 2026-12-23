@@ -522,14 +522,14 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     return void response.status(reply.status ?? 200).send(reply.raw)
   }
   const to = 'to' in reply ? reply.to : w.previous()
-  for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
-  if (reply.toast) w.session.flash('toast', reply.toast)
   if (reply.errors)
     flashErrors(
       w,
       'default',
       Object.fromEntries(Object.entries(reply.errors).map(([k, v]) => [k, [v]]))
     )
+  for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
+  if (reply.toast) w.session.flash('toast', reply.toast)
   // ‎auth‎ يسبق وسيطَ Inertia فتحويلُه يبقى 302
   const see =
     !('early' in reply) &&

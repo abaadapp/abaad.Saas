@@ -14,7 +14,9 @@ class Sql {
   add(b: 'and' | 'or', s: string) { this.parts.push(this.parts.length ? `${b} ${s}` : s) }
   /** where(col, op, value): القيمة المصفوفة يؤخذ أوّل عناصرها، وnull تصير is null */
   cmp(col: string, op: string, v: PhpValue, b: 'and' | 'or' = 'and') {
-    const first = (x: PhpValue): PhpValue => { if (!isArr(x)) return x; for (const y of x.values()) { const f = first(y); if (!isArr(y) || y.size) return f } return null }
+    // head(Arr::flatten($value)): أوّل ورقة، وfalse لمصفوفةٍ بلا أوراق
+    const leaves = (x: PhpValue): PhpValue[] => (isArr(x) ? x.values().flatMap(leaves) : [x])
+    const first = (x: PhpValue): PhpValue => (isArr(x) ? (leaves(x)[0] ?? (leaves(x).length ? null : false)) : x)
     if (isObj(v)) v = (v as any).phpString?.() ?? v
     if (v === null) return this.add(b, `${wrap(col)} is ${op === '=' ? '' : 'not '}null`)
     this.add(b, `${wrap(col)} ${op} ${this.p(first(v))}`)

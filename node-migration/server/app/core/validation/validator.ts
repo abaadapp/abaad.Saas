@@ -507,7 +507,8 @@ const cmpRule = (name: string, ok: (c: number) => boolean): RuleFn => (v, a, val
 /* التواريخ */
 function timestamp(v: Validator, value: PhpValue): number | null {
   if (value === null) return null
-  if (isArr(value) || isObj(value)) throw new PhpError('TypeError', 'Carbon\\Carbon::parse(): Argument #1 ($time) must be of type …')
+  if (isArr(value)) throw new PhpError('TypeError', 'Carbon\\Carbon::parse(): Argument #1 ($time) must be of type …')
+  if (value instanceof UploadedFile) return carbonParse(value.phpString(), v.now())?.sse ?? null
   const n = typeof value === 'boolean' ? (value ? 1 : 0) : value
   return (typeof n === 'string' ? carbonParse(n, v.now()) : carbonParse(`@${str(n)}`, v.now()))?.sse ?? null
 }
@@ -518,7 +519,8 @@ const dateRule = (name: string, ok: (c: number, eq: boolean) => boolean): RuleFn
   const fmt = v.getRule(a, ['DateFormat'])?.[1][0]
   if (fmt) {
     const read = (f: string, x: PhpValue): Now | null => {
-      if (isArr(x) || isObj(x)) throw new PhpError('TypeError', 'DateTime::createFromFormat(): Argument #2 ($datetime) must be of type string')
+      if (x instanceof UploadedFile) x = x.phpString()
+      if (isArr(x)) throw new PhpError('TypeError', 'DateTime::createFromFormat(): Argument #2 ($datetime) must be of type string')
       return createFromFormat(`!${f}`, str(x), v.now()) ?? (typeof x === 'string' ? carbonParse(x, v.now()) : carbonParse(`@${str(x)}`, v.now()))
     }
     const first = read(fmt, value)
@@ -565,7 +567,8 @@ export const RULES: Record<string, RuleFn> = {
   DoesntContain: (_, _a, x, p) => isArr(x) && p.every((q) => !x.values().some((y) => looseEq(q, y))),
   CurrentPassword: (v, _, x) => {
     if (!v.opt.currentPassword) throw new Error('current_password تحتاج opt.currentPassword')
-    if (isArr(x) || isObj(x)) throw new PhpError('TypeError', 'Hash::check(): Argument #1 ($value) must be of type string')
+    if (x instanceof UploadedFile) x = x.phpString()
+    if (isArr(x)) throw new PhpError('TypeError', 'Hash::check(): Argument #1 ($value) must be of type string')
     return v.opt.currentPassword(str(x))
   },
   Date: (v, _, x) => strOrNum(x) && strtotime(str(x), v.now()) !== false && parsedDateIsReal(str(x)),

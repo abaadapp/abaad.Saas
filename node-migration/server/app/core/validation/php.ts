@@ -310,7 +310,7 @@ export function toInt(v: PhpValue): number | bigint {
   const of = (d: number) => (Number.isFinite(d) && Math.abs(d) < 9.2e18 ? (Number.isSafeInteger(Math.trunc(d)) ? Math.trunc(d) : BigInt(Math.trunc(d))) : 0)
   if (v instanceof PhpFloat) return of(v.value)
   if (typeof v === 'number') return of(v)
-  if (typeof v !== 'string') return 1
+  if (typeof v !== 'string') throw new PhpError('ErrorException', 'Object could not be converted to int')
   const m = /^[ \t\n\r\v\f]*([+-]?)(\d+(?!\d*[.eE]\d)|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)/.exec(v)
   if (!m) return 0
   if (!/^\d+$/.test(m[2])) return of(Number(m[1] + m[2]))

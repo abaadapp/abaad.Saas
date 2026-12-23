@@ -76,6 +76,7 @@ export function good(attr, node, r) {
   return 'نصّ صالح'.padEnd(Math.min(min, 300), 'x').slice(0, Math.max(1, Math.min(max, 300)))
 }
 const setAt = (root, path, v) => {
+  if (v instanceof PhpArray) v = v.clone() // المجموعة مشتركة بين المتّجهات
   let cur = root
   path.forEach((k, i) => {
     if (i === path.length - 1) { if (v === undefined) cur.delete(k); else cur.set(k, v) } else { let n = cur.get(k); if (!(n instanceof PhpArray)) { n = new PhpArray(); cur.set(k, n) } cur = n }

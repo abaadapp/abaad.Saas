@@ -1,20 +1,20 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-23 15:48 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to c1906716.
+1. **Updated:** 2026-12-23 18:52 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to c1906716.
 
-2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 3 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
+2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
 | Unit | How verified | Result |
 |---|---|---|
 | Inventory (backlog 1) | every rule array *executed* in Laravel, both locales, 26 sites with several contexts | 384 call sites, 384 evaluated, 56 distinct rules, 0 `Validator::extend` |
-| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 118,696 vectors, 0 differences** (29,599 accepted, 88,483 rejected, 614 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 4251 (`c1/coverage.json`) |
+| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 135,055 vectors, 0 differences** (32,438 accepted, 101,964 rejected, 653 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 9337 (`c1/coverage.json`) |
 | Every ported rule, incl. ones the app does not use; key structures, message precedence, `:index`, language `custom`/`values` lines | hand-written sets | 1,364 sets, 108,577 vectors, 0 differences |
-| PHP primitives: `strtotime`/`date_parse`/`Carbon::parse`/`createFromFormat`, PCRE→JS, email, URL, `str_getcsv`, loose comparison, `(int)`, float→string, JSON, `parse_str`, `Arr::*`, normalisers | generated vectors | 316,348 vectors + 10,197 with another WhatsApp country code, 0 differences |
+| PHP primitives: `strtotime`/`date_parse`/`Carbon::parse`/`createFromFormat`, PCRE→JS, email, URL, `str_getcsv`, loose comparison, `(int)`, float→string, JSON, `parse_str`, `Arr::*`, normalisers | generated vectors | 316,716 vectors + 10,197 with another WhatsApp country code, 0 differences |
 | `multipart/form-data` (fields, brackets, upload errors, limits, truncated and damaged bodies) | raw bodies to PHP's own parser (`php -S`), `$_POST`/`$_FILES` compared | 1,979 bodies (12,466 in a larger run), 0 differences |
 | Input normalisation (backlog 3) + 422/redirect layer (backlog 5) | raw HTTP requests to real Laravel routes, same bytes replayed through `LaravelRequest`; status, location, body, whole session row | 394 failing requests (16 JSON 422, 378 redirects), 0 differences |
-| The same through a **running AdonisJS** (`routes_c1.ts`, separate slot with the two hooks applied) | `c1/http.mjs --live` | 478 requests, 0 differences; 3 malformed JSON bodies are refused by Adonis's body parser first (documented). Run before the last engine fixes, not repeated since |
+| The same through a **running AdonisJS** (`routes_c1.ts`, separate slot with the two hooks applied) | `c1/http.mjs --live` | repeated on the final engine: 390 requests, 0 differences. Outside the comparison, documented: 3 malformed JSON bodies refused by Adonis's body parser, 1 header whose trailing space Node's HTTP server trims |
 | File types | real bytes, mostly deliberately damaged | intact files 0 differences; damaged 61 of 8,675 (see 4) |
-| Generated declarations (backlog 6) | the 118,696 site vectors run again through the generated modules | 384 functions in 135 files, 0 differences |
+| Generated declarations (backlog 6) | (a) the same 135,055 site vectors through the generated modules; (b) every declaration called with a second shop, row, user, settings and day, compared with the rules Laravel builds for them | 384 functions in 135 files, 0 differences; 437 declarations (site × context) under the second set, 0 differences |
 
 **Coverage asked for in the inbox:** DB-backed rules yes (real PostgreSQL rows, `exists/unique` with closures, `ignore`, soft deletes); file rules with real bytes yes; both locales yes; error-bag order yes (keys and messages compared as ordered lists); validated-data output yes (every accepted vector compares the returned data); response layer yes (above).
 
@@ -40,26 +40,32 @@
 | `files.ts` | 67 | 65 | 2 | 0 |
 | `http.ts` | 73 | 73 | 0 | 0 |
 | `mime.ts` | 136 | 109 | 27 | 0 |
-| **total** | **3353** | **3145** | **200** | **8** |
+| `checkout_rules.ts` (new) | 22 | 22 | 0 | 0 |
+| **total** | **3375** | **3167** | **200** | **8** |
 
    The survivors are all in `timelib.ts`: five in the DST-gap branches for strings that carry a named zone, three in relative-weekday edge cases. No vector separates them from the original in ≈ 16,000 targeted date strings, and I have no proof that they are equivalent. "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
-3. **In progress:** the full `run-all.sh` once after merging `origin/migration/nodejs` (running now; t4, t4b, t4c, t2, t3, t3b, t3c, t3d, t5-0, t5a have passed so far). **Next:** repeat the live AdonisJS check on the final engine.
+   **Full `run-all.sh`** (once, after merging `origin/migration/nodejs` at c1906716 and re-running `setup.sh`): **exit 0** — t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-scn, auto-get, manifest all PASS. It ran before the generated-declarations fix below, which touches only `core/validation/` and `c1/`; `c1/run.sh` was repeated after it. Commits on `migration/nodejs` after c1906716 are not merged here yet.
+
+   **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
+
+3. **In progress:** nothing. **Next:** waiting for the inbox; backlog items 1–6 are done.
 
 4. **Not complete / debt**
    - Rules no call site uses are not ported and throw an explicit error (as agreed): `active_url ascii encoding in_array in_array_keys ip ipv4 ipv6 mac_address missing_if/unless/with/with_all multiple_of present_if/unless/with_all timezone ulid any_of`; also `email:dns|spoof|filter|strict`, `Password::uncompromised()`, `dimensions` on SVG, `date_format` with zone letters (`e T P O p c r …`).
    - File type detection implements libmagic's rules only for the types the app's rules ask about. Of the 61 differences on damaged files, 4 are in a type a rule asks about (OLE header with a corrupt short-sector size: PHP accepts, Node refuses).
    - Dates beyond 2^53 seconds lose precision; accept/reject still matches.
-   - Generated declarations hold values computed once on test data when a controller builds them from settings or tables. Two are marked `DYNAMIC` (`MovementController@store` expense types, `SectorController@update` code); others are named in the "في المصدر" line above each function. A porter must read it.
+   - A generated function lists the parameters of all its contexts, so one that a context does not use must still be passed (e.g. `ownerProductId` with `shared`). Rules added after `validate()` (`after` hooks) are the porter's job.
 
-5. **Measured speed:** the engine passed on every call site after ≈ 75 min; the mutants, the gaps they exposed and the fixes took ≈ 4 h more. No routes ported (not C1's scope).
+5. **Measured speed:** the engine passed on every call site after ≈ 75 min; the mutants, the gaps they exposed and the fixes took ≈ 4 h more, the declarations fix ≈ 1 h. No routes ported (not C1's scope).
 
 6. **Findings in Laravel** (details in `docs/LARAVEL-DIFFERENCES.md` § C1): 23 fields use `exists:…,id` without `integer`, so a non-numeric id answers 500 instead of 422; a random internal placeholder can leak into a message; JSON keys containing a dot are duplicated as nested input by `NormalizeNumbers`. None is a security hole; all matched as they are.
 
    **Bugs of mine found by the mutants and fixed since the last checkpoint** (none reached by a call-site vector): `(int)` on `"6e-4"` and on overflowing strings; multipart: truncated bodies, a file field with unbalanced brackets, `MAX_FILE_SIZE` below zero, Unicode spaces; e-mail label length for non-ASCII labels; `{,n}` in regex; `µs` in dates; `Password` on blank values; `exists` with a `null` list member; image sizes of truncated files; one BMP condition that libmagic does not have.
 
 7. **Needs from others / questions**
-   - **C4:** the public API in `docs/VALIDATION-HOWTO.md` has not changed since you started; no breaking change is planned.
+   - **C4 and anyone using `generated/`: signatures changed (TypeScript reports each one).** The engine API is unchanged. Now required:
+     `template update/preview` → `context` = the document type · `customAlert validated` → `context: rule | reminder` · `product store`, `productImage store`, `uploadStoreImage` → `maxKb`, `maxMb` · `product update` → `currentBoutiqueId` · `updateAddon` → `context`, `linkedProductId`, `ownerProductId` · `storeRecipeItem` → `existingComponentId` · `saveLoyalty` → `context` and five values · `creditNote` → `context` · `store2`, `savePreparation`, `orderDetail update`, `invoiceDetails`, `pos checkout`, `whatsapp preparation` → `customOccasions` · `movement store` → `expenseTypes` · `sector update` → `code` · super-admin `user store/update` → new context `platform-trashed-email` (and `trashed-email` on update) · automations → new context `whatsapp-comment` · `profile update2` → same signature, `userId` now used in both contexts · web checkout → `CheckoutParams` in `core/validation/checkout_rules.ts` (its rules are mostly merchant settings, so it is written by hand).
    - L-T5B: `flash()` in `server/app/t4/session_write.ts` goes through `jsonb`, which reorders `errors` keys (shortest first) and rejects `\u0000`. `flashInvalid()` in `core/validation/http.ts` keeps Laravel's order; worth using for validation failures.
    - L-T12: `server/app/t12/query.ts` and `core/validation/normalise.ts` both port PHP bracket parsing. Mine covers bytes, `a[` / `a[b` forms, negative indexes and the 1000-variable limit; unify on it when convenient.
    - `cloud-bootstrap.sh` could also install `libfaketime` from the same Nix pin (`c1/run.sh` builds it when missing).
@@ -71,7 +77,7 @@
 
 **Vectors per rule, inventoried call sites** (a vector is counted once for every rule its rule-set contains; differences: 0 for each):
 
-max 111044 · string 106107 · nullable 103906 · required 98018 · min 83768 · in 81984 · integer 77950 · boolean 63851 · numeric 60863 · array 48306 · date 45064 · exists 32898 · regex 23117 · sometimes 18903 · gt 18365 · after_or_equal 13534 · unique 12530 · email 12304 · file 9424 · closure 8853 · required_if 8181 · required_with 7626 · extensions 7332 · required_if_accepted 7064 · prohibits 5414 · image 4824 · SafeLink 4251 · decimal 4061 · prohibited 3724 · Rule::when 3423 · accepted 3091 · PlatformEmailDomain 2399 · size 2023 · declined 1896 · not_regex 1718 · before_or_equal 1638 · exists+where() 1585 · distinct 1487 · mimes 1454 · lte 1379 · before 1300 · alpha 1300 · PrinterAddress 1024 · confirmed 981 · required_without_all 941 · prohibited_unless 941 · required_without 875 · date_format 846 · different 843 · current_password 764 · unique+where() 730 · after 723 · present 570 · not_in 297 · Password 217 · digits 128 · exclude_unless 88
+max 127403 · string 121921 · nullable 120265 · required 108591 · in 97859 · min 93999 · integer 87721 · boolean 78264 · numeric 69289 · date 50930 · array 50419 · exists 35553 · regex 30427 · sometimes 25216 · gt 20335 · after_or_equal 19130 · unique 13995 · email 13285 · file 10590 · closure 10503 · required_if 8205 · required_with 7632 · extensions 7332 · before_or_equal 7234 · required_if_accepted 7088 · prohibits 5414 · image 4824 · Rule::when 4404 · SafeLink 4251 · prohibited 4208 · decimal 4061 · PlatformEmailDomain 3380 · accepted 3091 · not_regex 2806 · mimes 2620 · lte 2320 · size 2023 · declined 1896 · required_without_all 1882 · prohibited_unless 1882 · exists+where() 1585 · distinct 1487 · before 1300 · alpha 1300 · PrinterAddress 1024 · confirmed 981 · required_without 875 · date_format 846 · different 843 · current_password 764 · unique+where() 730 · after 723 · present 570 · not_in 297 · Password 217 · digits 128 · exclude_unless 88
 
 **Vectors per rule, hand-written sets** (includes ported rules no call site uses; differences: 0 for each):
 

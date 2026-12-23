@@ -1,9 +1,10 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { Rule } from '../rule.js'
 import { type RuleSet } from '../rule_set.js'
 
 /** Pos\MovementController@store#1 — app/Http/Controllers/Pos/MovementController.php:49
  * في المصدر: Books::manualKinds، self::expenseTypes، $bid */
-export const store = (): RuleSet => ({
+export const store = (p: { expenseTypes: string[] }): RuleSet => ({
   rules: {
     kind: [
       'required',
@@ -11,11 +12,7 @@ export const store = (): RuleSet => ({
     ],
     amount: ['required', 'numeric', 'min:0.001', 'max:99999999'],
     description: ['nullable', 'string', 'max:255'],
-    expense_type: [
-      'nullable',
-      'string',
-      /* DYNAMIC: in:"C1 Name 990003" في متجر 2 */ 'in:"C1 Name 990001"',
-    ],
+    expense_type: ['nullable', 'string', Rule.in(p.expenseTypes)],
     client_uuid: ['nullable', 'string', 'max:64'],
   },
   messages: {

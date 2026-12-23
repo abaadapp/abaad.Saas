@@ -2263,6 +2263,54 @@ export const C = {
             "REJECTED": "مرفوض"
         }
     },
+    "SHORT_MONTHS": {
+        "ar": [
+            "يناير",
+            "فبراير",
+            "مارس",
+            "أبريل",
+            "مايو",
+            "يونيو",
+            "يوليو",
+            "أغسطس",
+            "سبتمبر",
+            "أكتوبر",
+            "نوفمبر",
+            "ديسمبر"
+        ],
+        "en": [
+            "Jan",
+            "Feb",
+            "Mar",
+            "Apr",
+            "May",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Oct",
+            "Nov",
+            "Dec"
+        ]
+    },
+    "DASHBOARD": {
+        "OWED": "(customer_invoices.total + (SELECT COALESCE(SUM(d.amount), 0) FROM customer_debit_notes d WHERE d.customer_invoice_id = customer_invoices.id) - (SELECT COALESCE(SUM(a.amount), 0) FROM customer_payment_allocations a JOIN customer_payments p ON p.id = a.customer_payment_id WHERE a.customer_invoice_id = customer_invoices.id AND p.cancelled_at IS NULL AND (p.cheque_status IS NULL OR p.cheque_status <> 'مرتجع')) - (SELECT COALESCE(SUM(n.amount), 0) FROM customer_credit_notes n WHERE n.customer_invoice_id = customer_invoices.id))",
+        "BOUNCED": "مرتجع",
+        "REFUND_SENT": "sent",
+        "MONEY": [
+            "cash",
+            "bank",
+            "paymob_clearing"
+        ],
+        "CUSTOMER_SIDE": [
+            "receivable",
+            "sales",
+            "sales_website",
+            "sales_returns",
+            "cheques_receivable"
+        ],
+        "PAYMENT_CLASS": "App\\Models\\CustomerPayment"
+    },
     "PAYROLL_VIEW": "payroll.view",
     "CLASS": {
         "Order": "App\\Models\\Order",

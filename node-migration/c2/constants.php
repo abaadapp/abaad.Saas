@@ -42,6 +42,9 @@ $out = [
         'NATURE' => ['STOCK' => SupplierBillNature::STOCK, 'OPERATING' => SupplierBillNature::OPERATING, 'DIRECT' => SupplierBillNature::DIRECT_NONSTOCK], 'PAYMENT_SOURCE' => Settlements::SUPPLIER_SOURCE, 'REJECTED' => SupplierInvoices::REJECTED, 'CANCELLED' => SupplierInvoices::CANCELLED,
         'STATE' => ['DRAFT' => SupplierBillState::DRAFT, 'APPROVED' => SupplierBillState::APPROVED, 'IN_SETTLEMENT' => SupplierBillState::IN_SETTLEMENT, 'DUE' => SupplierBillState::DUE, 'PARTLY_PAID' => SupplierBillState::PARTLY_PAID, 'PAID' => SupplierBillState::PAID, 'CANCELLED' => SupplierBillState::CANCELLED, 'REJECTED' => SupplierBillState::REJECTED],
     ],
+    // إحصاءاتُ اللوحة
+    'SHORT_MONTHS' => collect(['ar', 'en'])->mapWithKeys(function ($loc) { app()->setLocale($loc); $m = array_map(fn ($i) => Carbon::create(2025, $i, 1)->translatedFormat('M'), range(1, 12)); app()->setLocale('ar'); return [$loc => $m]; })->all(),
+    'DASHBOARD' => ['OWED' => CustomerInvoice::outstandingSql(), 'BOUNCED' => App\Support\Cheques::BOUNCED, 'REFUND_SENT' => App\Models\StorePaymentIntent::REFUND_SENT, 'MONEY' => App\Support\Receipts::MONEY, 'CUSTOMER_SIDE' => App\Support\Receipts::CUSTOMER_SIDE, 'PAYMENT_CLASS' => App\Models\CustomerPayment::class],
     'PAYROLL_VIEW' => Permissions::PAYROLL_VIEW,
     'CLASS' => ['Order' => Order::class, 'Expense' => Expense::class, 'SupplierInvoice' => SupplierInvoice::class, 'FixedAsset' => FixedAsset::class, 'BoutiqueSettlement' => BoutiqueSettlement::class, 'CustomerInvoice' => CustomerInvoice::class, 'CustomerCreditNote' => CustomerCreditNote::class, 'CustomerDebitNote' => CustomerDebitNote::class],
     'TRANSACTION_KINDS' => array_map(fn ($m) => $m['label'], App\Support\Books::MOVEMENTS) + App\Support\Books::AUTOMATIC,

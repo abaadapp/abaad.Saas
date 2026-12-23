@@ -36,7 +36,7 @@ const branchList = (c: Ctx) =>
   )
 
 /** BranchStock::books — رصيدُ كلّ صنفٍ في كلّ فرع؛ وما لم يُوزَّع رصيدُه للفرع الأوّل */
-async function books(c: Ctx): Promise<Map<number, Map<number, number>>> {
+export async function books(c: Ctx): Promise<Map<number, Map<number, number>>> {
   const main =
     (
       await one(

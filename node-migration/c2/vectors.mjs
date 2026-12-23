@@ -124,4 +124,18 @@ export async function listVectors(only, scale = 1) {
   }
   return out
 }
+/** إحصاءاتُ اللوحة: كلُّ فترةٍ وفرعٍ وعملةِ عرضٍ وزمن، ومن لا يرى المال */
+export async function dashboardVectors(scale = 1) {
+  const out = []
+  for (const [bid, email] of SHOPS) {
+    const br = (await col('select id from branches where business_id = $1 order by id', [bid])).map(Number), other = Number((await col('select id from branches where business_id <> $1 order by id limit 1', [bid]))[0])
+    const push = (query, x = {}) => out.push({ op: 'dashboard', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
+    for (const p of periods(scale * 2)) { push(p); push(p, { branch: pickOf([...br, other]), display: pickOf([null, 'USD', 'XXX']) }) }
+    for (const branch of [null, ...br, other, 999999]) for (const range of ['today', 'month', 'year', 'all']) push({ range }, { branch })
+    for (const now of NOWS.slice(1)) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range }, { now, branch: pickOf([null, null, ...br]) })
+    for (const p of periods(scale)) push(p, { money: false, branch: pickOf([null, ...br]) })
+    if (bid === 1) { for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'cashier_a@poc.test', 'sales_a@poc.test']) for (const range of ['month', 'year']) push({ range }, { email: who }) }
+  }
+  return out
+}
 export const KEYS = ['vat', 'payments', 'staff', 'customers', 'waste', 'finance', 'expenses', 'costs', 'profit', 'branches', 'branchesWeekly', 'transfers', 'bank', 'orders', 'addons', 'products', 'inventory', 'purchases', 'suppliers', 'activity', 'stocktake', 'seasons', 'marketing']

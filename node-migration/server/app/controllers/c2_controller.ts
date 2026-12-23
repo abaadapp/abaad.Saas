@@ -31,6 +31,7 @@ import {
 } from '../reports/columns.js'
 import { raw, sql } from '../reports/sql.js'
 import * as Costs from '../reports/costs.js'
+import * as Dashboard from '../reports/dashboard.js'
 import * as Waste from '../reports/waste.js'
 import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
@@ -191,6 +192,16 @@ export default class C2Controller {
     return open(ctx, 'admin.reports.feed', {}, async (e) =>
       json(ctx, 200, { ...(await salesReport(e)).report, updated_at: his(e.c.now) })
     )
+  }
+
+  /** GET /admin/dashboard/stats — DashboardController::adminStats */
+  dashboardStats(ctx: HttpContext) {
+    return open(ctx, 'admin.dashboard.stats', {}, async (e) => {
+      const { branch } = await Sales.tillOf(e.c, e.session.current_branch)
+      const display = e.session.display_currency ?? null
+      const stats = await Dashboard.snapshot(e.c, e.query, branch, display)
+      return json(ctx, 200, { ...stats, updated_at: his(e.c.now) })
+    })
   }
 
   costs(ctx: HttpContext) {

@@ -93,7 +93,7 @@ function seller(c: Ctx, o: Row): string {
 }
 
 /** PaymentLinks::ready — وروابطُ الدفع المحصَّلة تُدمج في الملفّ عندها */
-async function paymentLinksReady(c: Ctx): Promise<boolean> {
+export async function paymentLinksReady(c: Ctx): Promise<boolean> {
   const g = await one(
     c,
     sql`select active, public_key, secret_key, hmac_secret, card_integration_id, api_key, mode

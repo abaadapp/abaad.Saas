@@ -3,15 +3,15 @@ import { spawn } from 'node:child_process'
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { call, same, keyOrder, db } from './lib.mjs'
-import { KEYS, reportVectors, smallVectors, serviceVectors, salesVectors, listVectors, LISTS } from './vectors.mjs'
+import { KEYS, reportVectors, smallVectors, serviceVectors, salesVectors, listVectors, dashboardVectors, LISTS } from './vectors.mjs'
 const A = process.argv.slice(2), opt = (f, d) => (A.includes(f) ? Number(A[A.indexOf(f) + 1]) : d), scale = opt('--scale', 2), jobs = opt('--jobs', 3), show = opt('--show', 3)
-const names = A.filter((x, i) => !x.startsWith('--') && !A[i - 1]?.startsWith('--')), todo = names.length ? names : [...KEYS, 'sales', ...LISTS.map((x) => 'list-' + x), 'services', 'small']
+const names = A.filter((x, i) => !x.startsWith('--') && !A[i - 1]?.startsWith('--')), todo = names.length ? names : [...KEYS, 'sales', 'dashboard', ...LISTS.map((x) => 'list-' + x), 'services', 'small']
 const REUSE = A.includes('--reuse'), BAIL = A.includes('--bail') // --reuse: متّجهاتُ آخر تشغيلٍ ونواتجُ Laravel المحفوظة (للطفرات)؛ --bail: يقف عند أوّل فرق
 const DIR = process.env.C2_DIR ?? resolve(import.meta.dirname, '../results/c2'); mkdirSync(DIR, { recursive: true })
 const oracle = (n) => new Promise((ok, no) => { let e = ''; const p = spawn('php', [resolve(import.meta.dirname, 'oracle.php'), '--in', `${DIR}/${n}.in.jsonl`, '--out', `${DIR}/${n}.out.jsonl`]); p.stderr.on('data', (d) => (e += d)); p.stdout.on('data', (d) => (e += d)); p.on('close', (c) => (c ? no(new Error(`oracle ${n}: ${e.slice(0, 600)}`)) : ok())) })
 const res = []
 async function one(name) {
-  const t0 = Date.now(), vs = REUSE ? readFileSync(`${DIR}/${name}.in.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : name === 'small' ? smallVectors() : name === 'sales' ? await salesVectors(scale) : name.startsWith('list-') ? await listVectors(name.slice(5), scale) : name === 'services' ? await serviceVectors() : await reportVectors(name, scale)
+  const t0 = Date.now(), vs = REUSE ? readFileSync(`${DIR}/${name}.in.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : name === 'small' ? smallVectors() : name === 'sales' ? await salesVectors(scale) : name.startsWith('list-') ? await listVectors(name.slice(5), scale) : name === 'dashboard' ? await dashboardVectors(scale) : name === 'services' ? await serviceVectors() : await reportVectors(name, scale)
   if (!REUSE) writeFileSync(`${DIR}/${name}.in.jsonl`, vs.map((v) => JSON.stringify(v)).join('\n') + '\n')
   if (!REUSE) await oracle(name)
   const want = readFileSync(`${DIR}/${name}.out.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l))

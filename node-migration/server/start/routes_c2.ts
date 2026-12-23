@@ -47,6 +47,7 @@ const LISTS = Object.fromEntries(
   })
 )
 registerFromManifest({
+  'admin.dashboard.stats': at('dashboardStats'),
   'admin.reports.index': at('index'),
   'admin.reports.sales': at('sales'),
   'admin.reports.feed': at('feed'),

@@ -6,6 +6,7 @@
 //   {op:"period", key, bid, locale, now, query}                        الفترة كاملةً: toArray وfileParts وprevious والسنوات
 //   {op:"drill", …, account_id, page}  {op:"insights", …}  {op:"suspicious"}  {op:"cells", key, …} (أعمدة الملفّ وبطاقاته)
 //   {op:"list", name, …, branch?}   ملفُّ قائمة (Exports\Dataset): نصُّ CSV وألوانُ الصفوف والمجاميعُ والمرشِّحات
+//   {op:"dashboard", …, branch?, display?, money?}   DashboardMetrics::snapshot (money:false ← لا يرى مالَ اللوحة)
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
@@ -34,6 +35,7 @@ while (($line = fgets($in)) !== false) {
     $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
     Carbon::setTestNow($v['now'] ?? null); app()->setLocale($v['locale'] ?? 'ar'); Demo::flushCurrency();
     $email = $v['email'] ?? null; $u = $email ? ($users[$email] ??= User::where('email', $email)->firstOrFail()) : null;
+    if ($u && ($v['money'] ?? true) === false) { $u = clone $u; $u->dashboard_money = false; $u->role = 'manager'; }
     $u ? auth()->setUser($u) : auth()->guard()->forgetUser();
     session()->forget(['current_branch', 'display_currency']); if (isset($v['branch'])) { session()->put('current_branch', $v['branch']); } if (isset($v['display'])) { session()->put('display_currency', $v['display']); }
     try {
@@ -46,6 +48,7 @@ while (($line = fgets($in)) !== false) {
             'insights' => WasteInsights::all($bid, $filters('waste', $q, Reports::period('waste', $q)) + ['branch_id' => null, 'category_id' => null, 'product_id' => null, 'reason' => null]),
             'suspicious' => Waste::suspiciousRows($bid),
             'list' => $list($v),
+            'dashboard' => (function () use ($v, $u) { $see = App\Support\Permissions::seesDashboardMoney($u); $r = Illuminate\Http\Request::create('/x', 'GET', $v['query']); $r->setLaravelSession(app('session')->driver()); app()->instance('request', $r); return App\Support\DashboardMetrics::snapshot($see); })(),
             'category' => CategoryName::display($v['name'], $v['name_en'] ?? null, $v['locale']),
             'season' => (function () use ($v) { $s = new Season($v['season']); $c = SeasonCycle::current($s, today()); return ['status' => Seasons::status($s, today()), 'from' => $c['starts_at']->toDateString(), 'to' => $c['ends_at']->toDateString()]; })(),
             'derive' => Profitability::derive(...array_map('floatval', $v['args'])),

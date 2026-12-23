@@ -14,7 +14,7 @@ export function php(v: any): any {
     return out
   }
   if (v instanceof UploadedFile) return new Upload(v)
-  return v instanceof PhpFloat ? Number(v) : v
+  return v instanceof PhpFloat ? v.value : v
 }
 const rule = (r: any): any =>
   typeof r === 'function'

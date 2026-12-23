@@ -1037,7 +1037,7 @@ export class CustomerInvoicePreparations {
   ): Promise<any> {
     let $bid: any, $data: any
     if ($userId != null) $userId = R.int($userId)
-    $effect = R.m(['changed', R.l()], ['reprinted', false], ['retargeted', false])
+    $effect = F.refill($effect)(['changed', R.l()], ['reprinted', false], ['retargeted', false])
     $bid = R.int(R.prop($invoice, 'business_id'))
     if (!R.t(await CustomerInvoicePreparations.on($bid))) {
       R.raise(

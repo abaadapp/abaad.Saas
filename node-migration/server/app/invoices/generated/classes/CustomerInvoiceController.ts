@@ -2161,7 +2161,7 @@ export class CustomerInvoiceController extends Controller {
         )
       )
     }
-    $effect = null
+    $effect = R.l()
     await CustomerInvoicePreparations.save($invoice, $data, R.call(F.auth(), 'id', []), $effect)
     return R.call(F.back(), 'with', [
       'toast',

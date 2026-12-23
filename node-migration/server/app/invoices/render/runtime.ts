@@ -227,6 +227,12 @@ export const F = {
   /** ‎session()->flash()‎ يُحمل مع الردّ */
   session: (key: any = null, fallback: any = null): any =>
     key === null ? { ...base.F.session(), flash: (name: any, value: any) => void ((ctx().request.flashed ??= {})[R.s(name)] = value) } : base.F.session(key, fallback),
+  /** معاملٌ بالمرجع: المصفوفةُ التي مرّرها المنادي تُملأ هي نفسُها */
+  refill: (given: any) => (...entries: [any, any][]) => {
+    if (!(given instanceof R.PArr)) return R.m(...entries)
+    for (const [k, v] of entries) given.set(k, v)
+    return given
+  },
   back: () => new Redirect(),
   redirect: (to: any = null) => new Redirect(to === null ? null : R.s(to)),
   cookie: (name: any, value: any, minutes: any, path: any, _domain: any, secure: any, ..._more: any[]): Cookie => ({ name: R.s(name), value: R.s(value), minutes: Number(minutes), path: R.s(path), secure: R.t(secure) }),

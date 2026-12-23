@@ -44,7 +44,7 @@ $local = (new ReflectionProperty($p, 'local'))->getValue($p);
 // الشجرةُ أعمقُ بمجلّد، ومكتبتُها مكتبةُ C15 بإضافات render/runtime.ts
 // ومعاملٌ مسمّى في نداءٍ لا يعرف المولّدُ صاحبَه يُمرَّر بلا اسمه فيُقرأ خطأً: ‎diffInDays(now(), absolute: false)‎ ثاني معاملاته؛ وما سواه يُسقط التوليد
 $put = function (string $file, string $ts) use ($out, $p) {
-    $ts = str_replace(['R.named(["absolute", false])', 'await CollectionLooksRepeated.say(', 'SendWhatsAppMessage.dispatch(', "import { SendWhatsAppMessage } from './SendWhatsAppMessage.js'\n"], ['false', 'CollectionLooksRepeated.say(', 'F.whatsapp_dispatch(', ''], $ts);
+    $ts = str_replace(['$effect = null;', '$effect = R.m(["changed"', 'R.named(["absolute", false])', 'await CollectionLooksRepeated.say(', 'SendWhatsAppMessage.dispatch(', "import { SendWhatsAppMessage } from './SendWhatsAppMessage.js'\n"], ['$effect = R.l();', '$effect = F.refill($effect)(["changed"', 'false', 'CollectionLooksRepeated.say(', 'F.whatsapp_dispatch(', ''], $ts);
     // ‎`$e = err`‎ بلا فاصلةٍ منقوطة يصير نداءً حين يبدأ ما بعده بقوس
     $ts = preg_replace('/^(\s*\$\w+ = err)$/m', '$1;', $ts);
     // معاملٌ لا تقرؤه الدالّةُ في PHP ولا يعفيه المولّد
@@ -63,6 +63,12 @@ $put('views/index.ts', "$index\nexport const views: Record<string, (env: any, v:
 // ما يزيد على إعداد C15 وحده
 $theirs = json_decode(file_get_contents(dirname(__DIR__).'/server/app/pdf/generated/config.json'), true); $extra = [];
 foreach (array_keys($p->configKeys) as $k) { if (! array_key_exists($k, $theirs) && ! preg_match('/key|secret|password|token/i', $k)) { $extra[$k] = config($k); } }
+// ومعاملٌ بالمرجع (‎array &$effect‎) لا يعود أثرُه إلى المنادي في JS: ما عولج أعلاه باسمه، وما سواه يُسقط التوليد
+$byReference = ['App\\Support\\CustomerInvoicePreparations::save'];
+foreach (array_keys($p->methods) as $m) {
+    [$c, $n] = explode('::', $m);
+    foreach (method_exists($c, $n) ? (new ReflectionMethod($c, $n))->getParameters() : [] as $x) { if ($x->isPassedByReference() && ! in_array($m, $byReference, true)) { $p->missing["by reference $m"][] = $x->getName(); } }
+}
 ksort($extra); $put('config.json', json_encode((object) $extra, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
 echo count($app).' classes, '.count($p->methods).' methods, '.count($r['views'])." views\n";
 foreach ($p->missing as $k => $w) { echo "MISSING $k  ← ".implode(' ', array_slice(array_unique($w), 0, 3))."\n"; }

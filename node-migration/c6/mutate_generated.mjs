@@ -15,7 +15,7 @@ const TARGETS = [
   ['CustomerInvoiceController', ['savePreparation', 'removePreparation', 'activatePreparation'], 'prep/'], ['CustomerInvoiceController', ['remind'], 'remind/'], ['CustomerInvoiceController', ['sendWhatsApp'], 'wa/'], ['CustomerInvoiceController', ['store'], 'save/,prep/مع'],
   ['InvoiceLineDetails', null, 'save/أسماءُ,save/صنفٌ,save/إضافةُ,save/مسودّةٌ بكلّ,preview/'],
   ['CustomerInvoices', ['create', 'draft', 'compute', 'issue', 'assertLinesBelong', 'loyaltyQuote', 'spendPoints'], 'save/,preview/'],
-  ['CustomerInvoicePreparations', ['save', 'remove', 'activate', 'afterPayment', 'afterIssuedPaid', 'blocker', 'normalize'], 'prep/,save/سدّدتها'],
+  ['CustomerInvoicePreparations', ['save', 'remove', 'activate', 'afterPayment', 'afterIssuedPaid', 'blocker', 'normalize'], 'prep/'],
   ['CustomerPayments', ['record'], 'save/وحُصّل,save/المدفوعُ,save/الدفاترُ'],
   ['InvoiceBranding', ['save', 'storeLogo'], 'brand/'],
 ]

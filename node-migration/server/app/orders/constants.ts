@@ -111,6 +111,93 @@ export const C = {
     "ERRORS": {
         "422": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"robots\" content=\"noindex,nofollow,noarchive\" />\n    <title>An Error Occurred: Unprocessable Content</title>\n    <link rel=\"icon\" href=\"data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22><text y=%221.2em%22 font-size=%2296%22>❌</text></svg>\" />\n    <style>body { background-color: #fff; color: #222; font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, sans-serif; margin: 0; }\n.container { margin: 30px; max-width: 600px; }\nh1 { color: #dc3545; font-size: 24px; }\nh2 { font-size: 18px; }</style>\n</head>\n<body>\n<div class=\"container\">\n    <h1>Oops! An Error Occurred</h1>\n    <h2>The server returned a \"422 Unprocessable Content\".</h2>\n\n    <p>\n        Something is broken. Please let us know what you were doing when this error occurred.\n        We will fix it as soon as possible. Sorry for any inconvenience caused.\n    </p>\n</div>\n</body>\n</html>"
     },
+    "BOARD": {
+        "COLUMNS": {
+            "waiting": [
+                "جديد",
+                "مؤكّد"
+            ],
+            "preparing": [
+                "قيد التجهيز"
+            ],
+            "ready": [
+                "جاهز"
+            ],
+            "out": [
+                "خرج للتوصيل"
+            ],
+            "failed": [
+                "تعذّر التوصيل"
+            ]
+        },
+        "NOT_FOR": {
+            "pickup": [
+                "خرج للتوصيل",
+                "تم التسليم",
+                "تعذّر التوصيل"
+            ],
+            "delivery": [
+                "تم الاستلام"
+            ]
+        },
+        "NEVER": [
+            "ملغي",
+            "مكتمل",
+            "جديد"
+        ],
+        "TASK_CLOSED": [
+            "تم التسليم",
+            "تم الاستلام"
+        ],
+        "NOTICES": [
+            5
+        ]
+    },
+    "JOB": {
+        "REQUEUEABLE": [
+            "failed",
+            "requested",
+            "cancelled"
+        ],
+        "CONFIRMABLE": [
+            "pending",
+            "requested",
+            "failed",
+            "cancelled"
+        ],
+        "HOURS": 24
+    },
+    "COLLECT": {
+        "METHODS": [
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "BANK": [
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "CHEQUE": "شيك"
+    },
+    "LEGACY_FIELDS": {
+        "colors": [
+            "ألوان الورد",
+            "Flower Colors",
+            false
+        ],
+        "packaging_label": [
+            "لون التغليف",
+            "Packaging Color",
+            false
+        ],
+        "florist_notes": [
+            "ملاحظات المنسق",
+            "Florist Notes",
+            true
+        ]
+    },
     "NOTICE": {
         "EVENTS": {
             "مؤكّد": "order_confirmed",

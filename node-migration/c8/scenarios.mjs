@@ -183,6 +183,25 @@ export default function scenarios(id) {
   details('هاتفٌ مرفوض', 'new', { recipient_phone: 'abc', scheduled_for: 'لا موعد' }); details('إخفاء المرسل', 'delivery', { hide_sender: '0', sender_name: ' ' })
   details('بلا شيء', 'delivery', {}); details('بلا تبديل', 'delivery', { recipient_name: 'علي', occasion_type: 'birthday' })
   details('للجار', 'neighbour', whole); details('معلَّق', 'held', whole)
+  // ───── لوحةُ التجهيز ─────
+  const Q = (k, rest) => `/admin/preparation/C8P-${k}/${rest}`, V = (k, rest) => `/admin/preparation/customer-invoices/${id[`t_${k}`] ?? GONE}/${rest}`, prep = (name, as, steps, more) => add(`prep/${name}`, as, steps, more)
+  const tick = (key, checked = true) => ({ key, checked })
+  prep('فحص التغليف', 'admin_a', post(Q('today', 'check'), tick('task:instructions'))); prep('فحص التعليمات', 'c8_prep', post(Q('late', 'check'), tick('task:instructions', '1'))); prep('فحص التغليف من جديد', 'admin_a', post(Q('soon', 'check'), tick('task:packaging')))
+  prep('فحص ما فُحص', 'admin_a', post(Q('late', 'check'), tick('task:packaging'))); prep('رفع الفحص', 'admin_a', post(Q('late', 'check'), tick('task:packaging', false))); prep('رفع ما لم يُفحص', 'admin_a', post(Q('soon', 'check'), tick('task:packaging', 0)))
+  prep('فحص بند', 'admin_a', post(Q('today', 'check'), tick(`item:${id.x_other}`))); prep('فحص بند غيره', 'admin_a', post(Q('late', 'check'), tick(`item:${id.x_other}`))); prep('فحص إضافة', 'admin_a', post(Q('late', 'check'), tick(`addon:${id.x_addon}`))); prep('فحص إضافة غيره', 'admin_a', post(Q('late', 'check'), tick(`addon:${id.x_otheraddon}`)))
+  prep('فحص مفتاحٍ مجهول', 'admin_a', post(Q('late', 'check'), tick('x'))); prep('فحص مرفوض', 'admin_a', post(Q('late', 'check'), { key: '' }))
+  for (const k of ['neighbour', 'held', 'noprep', 'closed']) { prep(`فحص ${k}`, 'admin_a', post(Q(k, 'check'), tick('task:packaging'))); prep(`خطّ ${k}`, 'admin_a', get(Q(k, 'timeline'))) }
+  prep('فحص من فرعٍ آخر', 'c8_prepb1', post(Q('tomorrow', 'check'), tick('task:packaging'))); prep('فحص من فرعه', 'c8_prepb1', post(Q('today', 'check'), tick('task:instructions'))); prep('فحص لمن زال فرعه', 'c8_prepgone', post(Q('today', 'check'), tick('task:instructions'))); prep('فحص بلا القسم', 'c8_cust', post(Q('today', 'check'), tick('task:instructions')))
+  prep('فحص بنقرتين معًا', 'admin_a', { parallel: ['admin_a', 'c8_prep'].map((as) => ({ ...post(Q('soon', 'check'), tick('task:instructions')), as })) }, { anyOrder: true, ignore: ['user_name'] })
+  prep('خطّ الطلب', 'c8_prep', get(Q('late', 'timeline'))); prep('خطّ المهمّة', 'c8_prep', get(V('confirmed', 'timeline'))); prep('خطّ مهمّة الجار', 'admin_a', get(V('neighbour', 'timeline')))
+  for (const k of ['confirmed', 'pickup', 'out', 'late']) for (const to of ['قيد التجهيز', 'جاهز', 'خرج للتوصيل', 'تم التسليم', 'تم الاستلام', 'ملغي', 'مكتمل', 'جديد']) prep(`نقل المهمّة ${k} إلى ${to}`, 'admin_a', post(V(k, 'move'), { status: to }))
+  for (const k of ['delivered', 'waiting', 'neighbour', 'missing']) prep(`نقل المهمّة ${k === 'neighbour' ? 'للجار' : k}`, 'admin_a', post(V(k, 'move'), { status: 'جاهز' }))
+  prep('نقل المهمّة إنجليزيّة', 'admin_a', post(V('confirmed', 'move'), { status: 'جاهز' }), { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" }); prep('نقل المهمّة بحالٍ مجهولة', 'admin_a', post(V('confirmed', 'move'), { status: 'x' }))
+  prep('نقل المهمّة من فرعٍ آخر', 'c8_prepb1', post(V('out', 'move'), { status: 'تم التسليم' })); prep('نقل المهمّة من فرعه', 'c8_prepb1', post(V('confirmed', 'move'), { status: 'جاهز' }))
+  prep('نقل المهمّة والميزةُ مطفأة', 'admin_a', post(V('confirmed', 'move'), { status: 'جاهز' }), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' }); prep('المهمّة والميزةُ مطفأة', 'admin_a', post(V('requested', 'requeue')), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' })
+  prep('نقل المهمّة مرّتين معًا', 'admin_a', { parallel: ['admin_a', 'c8_prep'].map((as) => ({ ...post(V('confirmed', 'move'), { status: 'قيد التجهيز' }), as })) }, { anyOrder: true, ignore: ['user_name'] })
+  for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone', 'confirmed', 'delivered', 'neighbour']) { prep(`إعادة ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'admin_a', post(V(k, 'requeue'))); prep(`تأكيد ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'c8_prep', post(V(k, 'print-confirm'))) }
+  prep('إعادة ورقةٍ زال صندوقُها', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where name = 'صاحبُها'" }); prep('إعادة ورقةٍ بلا صندوق', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where business_id = 1" })
   // الباب نفسه: الدعمُ والاشتراكُ المنتهي والزائر
   for (const [name, step] of [['كوبون', post(K, full)], ['عميل', post(U, person)], ['قالب', post(T, tpl)]]) {
     add(`gate/دعم ${name}`, 'support:admin_a', step)

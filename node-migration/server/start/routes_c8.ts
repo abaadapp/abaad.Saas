@@ -37,6 +37,14 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.orders.reviewInvite': [C, 'ordersReviewInvite'],
   'admin.orders.statusNotice': [C, 'ordersStatusNotice'],
   'admin.orders.details.update': [C, 'ordersDetails'],
+
+  'admin.preparation.index': [C, 'preparationIndex'],
+  'admin.preparation.check': [C, 'preparationCheck'],
+  'admin.preparation.timeline': [C, 'preparationTimeline'],
+  'admin.preparation.invoiceTimeline': [C, 'taskTimeline'],
+  'admin.preparation.invoiceRequeue': [C, 'taskRequeue'],
+  'admin.preparation.invoicePrintConfirm': [C, 'taskPrintConfirm'],
+  'admin.preparation.invoiceMove': [C, 'taskMove'],
 }
 registerFromManifest(ROUTES)
 

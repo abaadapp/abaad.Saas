@@ -5,6 +5,7 @@ import * as customers from './customers.js'
 import * as customerPages from './customer_pages.js'
 import * as orderDetail from './order_detail.js'
 import * as orderPages from './order_pages.js'
+import * as preparation from './preparation.js'
 import { behind } from './gate.js'
 
 /** CheckPlanFeature::ROUTES: ‎admin.coupons.*‎ */
@@ -43,4 +44,12 @@ export default class OrdersController {
   ordersReviewInvite = behind(orderDetail.reviewInvite)
   ordersStatusNotice = behind(orderDetail.statusNotice)
   ordersDetails = behind(orderDetail.updateDetails)
+
+  preparationIndex = behind(preparation.index)
+  preparationCheck = behind(preparation.check)
+  preparationTimeline = behind(preparation.timeline)
+  taskTimeline = behind(preparation.invoiceTimeline)
+  taskRequeue = behind(preparation.invoiceRequeue)
+  taskPrintConfirm = behind(preparation.invoicePrintConfirm)
+  taskMove = behind(preparation.invoiceMove)
 }

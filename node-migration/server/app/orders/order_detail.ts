@@ -82,7 +82,7 @@ export async function reviewInvite(c: Ctx): Promise<Reply> {
     })
   const phone = O.noticePhone(o)
   if (!phone) return danger(c, NO_PHONE)
-  const url = await O.reviewUrl(c, o)
+  const url = await O.reviewUrl(o)
   const text = await thanks(c, 'يسعدنا أن نعرف رأيك — دقيقةٌ واحدة:', url)
   await log(c, o, 'أعدّ طلب رأي الزبون عن الطلب ' + o.number)
   return prepared(c, ASKED, O.whatsappLink(phone, text))

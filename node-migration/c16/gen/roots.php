@@ -1,0 +1,16 @@
+<?php
+
+/** C16 — الجذور: أفعالُ متحكّمات واتساب وإنستقرام كما هي في Laravel، ومهامُّها. وما عداها يُبلَغ منها. */
+$C = 'App\\Http\\Controllers\\';
+$own = fn (string $c) => array_values(array_map(fn ($m) => "$c::".$m->getName(), array_filter((new ReflectionClass($c))->getMethods(ReflectionMethod::IS_PUBLIC), fn ($m) => $m->getDeclaringClass()->getName() === $c && ! in_array($m->getName(), ['__construct', 'middleware', 'backoff'], true))));
+
+return [
+    'methods' => [
+        ...array_merge(...array_map(fn ($c) => $own($C.$c), ['WhatsApp\\WebhookController', 'WhatsApp\\ClientLinkController', 'Instagram\\WebhookController', 'Admin\\WhatsAppInboxController', 'Admin\\WhatsAppController', 'Admin\\WhatsAppOnboardingController', 'Admin\\WhatsAppBusinessController', 'Admin\\WhatsAppAutomationsController', 'Admin\\InstagramController', 'Admin\\InstagramAutomationsController'])),
+        $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
+        'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
+        ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']),
+    ],
+    'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
+    'views' => ['instagram.deletion'],
+];

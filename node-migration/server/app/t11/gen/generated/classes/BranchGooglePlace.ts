@@ -1,0 +1,14 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { R } from '../../runtime/index.js'
+
+export class BranchGooglePlace extends R.Model {
+  static fqcn = "App\\Models\\BranchGooglePlace"
+  static meta = {"table":"branch_google_places","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","rating":"float","review_count":"integer","synced_at":"datetime","linked_at":"datetime","unlinked_at":"datetime","gbp_synced_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BranchGooglePlace","foreign":"branch_google_place_id","fillable":[],"with":[],"appends":[],"events":false}
+
+  scopeLinked($q: any): any {
+
+return R.call($q, "whereNull", ["branch_google_places.unlinked_at"]);
+  }
+}
+R.register(BranchGooglePlace)

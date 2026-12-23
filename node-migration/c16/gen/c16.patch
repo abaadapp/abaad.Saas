@@ -1,0 +1,10 @@
+--- a/Program.php
++++ b/Program.php
+@@ -278,6 +278,7 @@
+             $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
+             } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
+             $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
++            if ($r->hasMethod($n = substr($k, strlen($c) + 2)) && ! $this->isModel($c)) { foreach ($r->getMethod($n)->getParameters() as $q) { if (! preg_match('/\\$'.$q->getName().'(?![\\w$])/', $b)) { $decl .= 'void $'.$q->getName().'; '; } } } // C16: وسيطٌ لا يُقرأ (dynamic في PHP مباح)
+             if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
+             if ($async) { if ($m->isStatic()) { $this->asyncStatic["$c::".strtolower($n)] = true; } else { $this->asyncNames[$n] = true; $this->asyncStatic["$c::".strtolower($n)] = true; } }
+             $name = $n === '__construct' ? 'constructor' : ($m->isStatic() ? 'static ' : '').($async ? 'async ' : '').$n;

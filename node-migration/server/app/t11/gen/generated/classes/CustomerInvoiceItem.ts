@@ -1,0 +1,19 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { R } from '../../runtime/index.js'
+
+export class CustomerInvoiceItem extends R.Model {
+  static fqcn = "App\\Models\\CustomerInvoiceItem"
+  static meta = {"table":"customer_invoice_items","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","details":"array"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomerInvoiceItem","foreign":"customer_invoice_item_id","fillable":[],"with":[],"appends":[],"events":false}
+
+  addon(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Addon"]);
+  }
+
+  invoice(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invoice_id"]);
+  }
+}
+R.register(CustomerInvoiceItem)

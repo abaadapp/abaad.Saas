@@ -410,6 +410,8 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
         await runAll('addons_v1 + مشمولة في الباقة')
         await q('delete from subscription_addon_plans where subscription_addon_id = $1', [wa])
         await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'eligible', now(), now())", [wa, biz0.plan_id]); await runAll('addons_v1 + eligible فقط', { expect: 403 })
+        await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'included', now(), now())", [wa, P2]); await runAll('addons_v1 + مشمولة في باقةٍ أخرى فقط', { expect: 403 })
+        await q('delete from subscription_addon_plans where subscription_addon_id = $1 and plan_id = $2', [wa, P2])
         // إضافةٌ مشتراة سارية / ملغاة / منقضية / لم تبدأ
         const ins = (cap, sets) => q(`insert into business_addons (business_id, subscription_addon_id, quantity, source, unit_price, starts_at, ends_at, cancelled_at, created_at, updated_at) values (1, $1, 1, 'platform', 0, ${sets}, now(), now())`, [cap])
         await ins(wa, "current_date - 5, null, null"); await runAll('addons_v1 + إضافةٌ سارية')

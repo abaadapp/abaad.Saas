@@ -176,7 +176,7 @@ export function s(x: any): string {
   if (typeof x === 'number') return numStr(x)
   guard(x)
   if (Buffer.isBuffer(x)) return x as any // نصٌّ ثنائيّ (ملفّ PDF) يبقى بايتاته
-  if (x instanceof PArr) return 'Array'
+  if (x instanceof PArr) throw new PhpError('ErrorException', 'Array to string conversion') // Laravel يرفع التحذيرَ استثناءً
   if (typeof x.__toString === 'function') return x.__toString()
   throw new Error(`Object of class ${cls(x)} could not be converted to string`)
 }

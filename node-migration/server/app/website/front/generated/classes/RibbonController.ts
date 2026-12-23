@@ -195,7 +195,7 @@ try {
 (await R.call($request, "validate", [R.m(["file", R.l("required", "file", ("mimes:" + F.implode(",", GiftCard.MIMES)), ("max:" + R.s(GiftCard.MAX_KB)))]), R.m(["file.mimes", F.__("نوع الملف غير مدعوم — صورة أو PDF.")], ["file.max", F.__("الملف أكبر من المسموح.")])]));
 } catch (err: any) {
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])]), 422]);
 } else throw err
 }
@@ -287,16 +287,16 @@ return R.call(F.response(), "json", [R.m(["ok", true], ["redirect", (await WebCh
 $order = (await WebCheckout.place($business, R.call($request, "all", []), this.lang()));
 } catch (err: any) {
 if (R.isA(err, "App\\Support\\Store\\CardIdentityUnconfirmed")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])], ["card_identity", R.m(["token", R.prop($e, "token")], ["source", R.prop($e, "source")])]), 422]);
 } else if (R.isA(err, "App\\Support\\Store\\TermsChanged")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])], ["terms", R.prop($e, "terms")]), 422]);
 } else if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])]), 422]);
 } else if (R.isA(err, "RuntimeException")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.m(["pay", R.l(F.__("تعذّر فتحُ صفحة الدفع — جرّب طريقةً أخرى أو أعد المحاولة."))])]), 422]);
 } else throw err
 }
@@ -344,7 +344,7 @@ try {
 $q = (await WebCheckout.quote($business, R.call($request, "all", [])));
 } catch (err: any) {
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
-$e = err
+$e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])], ["sold_out", (await WebsiteSoldOut.inCart(R.int(R.prop($business, "id")), R.call($request, "input", ["items"])))]), 422]);
 } else throw err
 }

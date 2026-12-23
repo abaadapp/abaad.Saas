@@ -23,7 +23,7 @@ try {
 return (R.t((await R.call(R.call(WhatsAppBillingTrial.query().where("state", WhatsAppBillingTrial.PASSED), "whereNull", ["revoked_at"]), "exists", []))) || ((await WhatsAppBillingTrials.decision()) != null));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 return false;
 }

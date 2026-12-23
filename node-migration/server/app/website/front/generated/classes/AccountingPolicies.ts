@@ -78,7 +78,7 @@ $rows = (await R.call(R.call(R.call(R.call(DB.table("settings"), "where", ["busi
 $killed = (await AccountingPolicies.killedMany($keys, $registry));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 return $out;
 }

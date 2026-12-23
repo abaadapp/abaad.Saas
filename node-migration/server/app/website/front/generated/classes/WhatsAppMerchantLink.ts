@@ -21,7 +21,7 @@ try {
 $value = R.prop((await WhatsAppMerchantLink.row(WhatsAppMerchantLink.COEXISTENCE_KEY)), "value");
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 $value = null;
 }
@@ -35,7 +35,7 @@ try {
 $value = R.s(R.prop((await WhatsAppMerchantLink.row(WhatsAppMerchantLink.CONFIG_KEY)), "value"));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 $value = "";
 }
@@ -76,7 +76,7 @@ try {
 return WhatsAppMerchantLink.ids(R.s(R.prop((await WhatsAppMerchantLink.row(WhatsAppMerchantLink.PILOT_KEY)), "value")));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 return R.l();
 }
@@ -94,7 +94,7 @@ try {
 $value = R.prop((await WhatsAppMerchantLink.row(WhatsAppMerchantLink.KEY)), "value");
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 return WhatsAppMerchantLink.fallbackMode();
 }

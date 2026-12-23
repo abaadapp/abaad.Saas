@@ -1,5 +1,5 @@
---- a/Emitter.php	2026-12-23 15:50:54.473642047 +0000
-+++ b/Emitter.php	2026-12-23 15:50:54.475809436 +0000
+--- a/Emitter.php
++++ b/Emitter.php
 @@ -41,6 +41,7 @@
  
      public static function js(string $s): string
@@ -94,6 +94,15 @@
              array_pop($this->loop); return $r;
          }
          $v = $s->valueVar;
+@@ -639,7 +665,7 @@
+                 $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
+                 $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
+                 $o .= ($first ? '' : ' else ').($any ? ($first ? '{' : '{') : 'if ('.implode(' || ', array_map(fn ($n) => 'R.isA(err, '.self::js($n).')', $names)).') {')."\n";
+-                if ($c->var) { $o .= $this->write($c->var, 'err')."\n"; }
++                if ($c->var) { $o .= $this->write($c->var, 'err').";\n"; }
+                 $o .= $this->stmts($c->stmts)."\n}"; $first = false;
+             }
+             $o .= ($all ? '' : ' else throw err')."\n}";
 @@ -660,9 +686,10 @@
                  $n instanceof Stmt\Unset_ => $n->vars[0], default => null,
              };
@@ -106,8 +115,8 @@
          });
          return $out;
      }
---- a/Program.php	2026-12-23 15:50:54.473735206 +0000
-+++ b/Program.php	2026-12-23 15:50:54.475858185 +0000
+--- a/Program.php
++++ b/Program.php
 @@ -100,7 +100,7 @@
          return $this->local[$fqcn] = $n;
      }

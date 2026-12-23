@@ -18,3 +18,4 @@ foreach ([['WEB10', 'نسبة', 10, 0, null, null], ['FIX2', 'مبلغ', 2, 5, n
 PG6::create(['business_id' => 5, 'provider' => 'paymob', 'public_key' => 'pk_synthetic', 'secret_key' => 'sk_synthetic', 'hmac_secret' => 'hm_synthetic', 'card_integration_id' => '111', 'omannet_integration_id' => '222', 'active' => false]);
 App\Support\MarketingSettings::save(5, 'website', ['store_legal_name' => 'مؤسسة Ribbon', 'store_legal_email' => 'legal@example.test']);
 foreach (['privacy', 'deletion', 'terms'] as $k) if ($k !== 'terms') SL6::publish(5, SL6::KINDS[$k === 'privacy' ? 0 : 1], "# عنوان\nفقرةٌ عن **{اسم}** <b>\n- بند\n- بند 2\n\n[رابط](https://example.test)", "# Title\nBody **{name}**\n- a\n- b", $owner5->id);
+$id['s2_svc'] = P6::create(['business_id' => 2, 'name' => 'خدمةُ تغليف', 'price' => 4, 'cost' => 1, 'quantity' => 0, 'active' => true, 'published' => true, 'tracks_stock' => false])->id;

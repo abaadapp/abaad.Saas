@@ -16,6 +16,11 @@ const jars = new Map()
 /** جلسةُ دخولٍ حقيقيّة من Laravel؛ و«support:مفتاح» جلسةُ دعمٍ باسم صاحبها، و«2:مفتاح» جلسةٌ ثانيةٌ لمستخدمٍ واحد */
 export async function actor(key) {
   if (jars.has(key)) return jars.get(key)
+  if (key === 'visitor') { // زائرُ المتجر: جلسةٌ بلا حساب أنشأها Laravel
+    const r = await fetch(`${L}/s/ribbon`, { redirect: 'manual' }), c = Object.fromEntries(r.headers.getSetCookie().map((x) => { const [k, ...v] = x.split(';')[0].split('='); return [k, v.join('=')] }))
+    const jar = { c, ck: () => Object.entries(c).map(([k, v]) => `${k}=${v}`).join('; '), sid: (await q('select id from sessions where user_id is null order by last_activity desc, id limit 1'))[0].id }
+    jars.set(key, jar); return jar
+  }
   const [kind, who] = key.includes(':') ? key.split(':') : [null, key]
   const jar = kind ? { ...(await (await import('../t2/lib.mjs')).login(who)) } : await jarOf(who)
   jar.id = id[who]

@@ -18,7 +18,7 @@ try {
 $response = (await R.calld(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), $method, [$url, $data]));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 return R.m(["ok", false], ["body", R.l()], ["code", "network_error"], ["message", F.__("تعذّر الاتصال بواتساب — حاول بعد قليل.")]);
 }
 }

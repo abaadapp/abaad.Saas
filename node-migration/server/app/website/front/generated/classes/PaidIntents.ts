@@ -30,13 +30,13 @@ $order = (await WebCheckout.place($business, R.arr(R.prop($locked, "payload")), 
 return $order; })));
 } catch (err: any) {
 if (R.isA(err, "App\\Support\\Store\\PriceMovedAfterPayment")) {
-$e = err
+$e = err;
 Log.warning("paymob: تبدّل المبلغ بعد الدفع — يُردّ المال", R.m(["intent", R.prop($intent, "id")], ["charged", R.prop($e, "charged")], ["now", R.prop($e, "now")]));
 (await R.call(StorePaymentIntent.query().whereKey(R.prop($intent, "id")), "update", [R.m(["error", Str.limit(R.call($e, "getMessage", []), 500)], ["updated_at", F.now()])]));
 (await Paymob.refund((await R.call($intent, "refresh", [])), "تبدّل مبلغُ الطلب بعد الدفع"));
 return null;
 } else {
-$e = err
+$e = err;
 Log.error("paymob: دُفع ولم يُنشأ طلب", R.m(["intent", R.prop($intent, "id")], ["why", R.call($e, "getMessage", [])]));
 (await R.call(StorePaymentIntent.query().whereKey(R.prop($intent, "id")), "update", [R.m(["error", Str.limit(R.call($e, "getMessage", []), 500)], ["updated_at", F.now()])]));
 return null;

@@ -2,10 +2,14 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { NOW, POC, V, dec, enc, mulberry32, php } from './lib/codec.mjs'
-import { GEN } from './lib/prim-vectors.mjs'
+import { GEN, setPatterns } from './lib/prim-vectors.mjs'
 const P = await V('php.ts'), T = await V('timelib.ts')
 const opt = async (f) => { try { return await V(f) } catch (e) { if (/Cannot find|ERR_MODULE_NOT_FOUND/.test(String(e.code ?? e.message))) return {}; throw e } }
 const [U, X, N, C] = [await opt('strings.ts'), await opt('pcre.ts'), await opt('normalise.ts'), await opt('custom_rules.ts')]
+// كلّ تعبيرٍ نمطيّ في القواعد المجرودة، وما تستعمله الإغلاقات
+const pats = new Set(['~^https://[^\\s]+$~i', "/^[A-Za-z .'’\\-]+$/u", "/^[A-Za-z0-9 ,.'’\\-\\/#()]+$/u", '/\\A[\\pL\\pM]+\\z/u', '/\\A[\\pL\\pM\\pN_-]+\\z/u', '/^\\w+\\s?\\d*$/u', '/^\\w+\\s?\\d*$/', '/a.b$/', '/^a.*b/s'])
+JSON.stringify(JSON.parse(readFileSync(resolve(POC, 'c1/rules.json'), 'utf8')).sites.map((s) => s.sets), (_, v) => { if (typeof v === 'string' && /^(not_)?regex:/.test(v)) pats.add(v.replace(/^(not_)?regex:/, '')); return v })
+setPatterns([...pats])
 const only = process.argv.slice(2)
 const dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
 const list = (a) => P.PhpArray.list(a)

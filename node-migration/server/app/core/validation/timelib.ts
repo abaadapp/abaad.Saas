@@ -442,7 +442,7 @@ const RULES: Array<[string, (q: Ptr, t: Time) => void]> = []
   R('dateshortwithtimeshort | dateshortwithtimelong | dateshortwithtimelongtz', (q, t) => {
     haveDate(t); t.m = q.month(); t.d = q.nr(2)
     haveTime(t); t.h = q.nr(2); t.i = q.nr(2)
-    if (q.c === ':') { t.s = q.nr(2); if (q.c === '.') t.us = q.frac() }
+    if (q.c === ':') { t.s = q.nr(2); if (q.at(0) === '.') t.us = q.frac() }
     zoneIf(q, t)
   })
   R('relative', (q, t) => { t.haveRel = true; while (q.c !== '\0') { const i = q.signed(24); q.spaces(); setRel(q, i, 1, t, true) } })

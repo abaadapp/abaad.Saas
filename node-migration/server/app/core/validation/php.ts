@@ -26,7 +26,8 @@ export const phpKey = (k: PhpKey): PhpKey => (typeof k === 'string' && k.length 
 /** مصفوفة PHP: مرتّبة بالإدراج، مفاتيحها int أو نصّ */
 export class PhpArray {
   readonly m = new Map<PhpKey, PhpValue>()
-  private next = 0
+  /** nNextFreeElement: الأوّل 0، وبعد مفتاحٍ سالبٍ n يكون n+1 (‏PHP 8.3+) */
+  private next: number | null = null
   static list(values: Iterable<PhpValue>): PhpArray {
     const a = new PhpArray()
     for (const v of values) a.push(v)
@@ -43,9 +44,9 @@ export class PhpArray {
   set(k: PhpKey, v: PhpValue) {
     const key = phpKey(k)
     this.m.set(key, v)
-    if (typeof key === 'number' && key >= this.next) this.next = key + 1
+    if (typeof key === 'number' && (this.next === null || key >= this.next)) this.next = key + 1
   }
-  push(v: PhpValue) { this.set(this.next, v) }
+  push(v: PhpValue) { this.set(this.next ?? 0, v) }
   delete(k: PhpKey) { this.m.delete(phpKey(k)) }
   keys(): PhpKey[] { return [...this.m.keys()] }
   values(): PhpValue[] { return [...this.m.values()] }
@@ -298,6 +299,24 @@ export function filterInt(v: PhpValue): bigint | false {
   if (s.length > 20) return false
   const b = BigInt(s.replace(/^\+/, ''))
   return b >= I64_MIN && b <= I64_MAX ? b : false
+}
+
+/** ‎(int) $v‎ — number، أو bigint فوق 2^53؛ والنصُّ الطويل يُشبَع عند حدّ 64 بتًّا */
+export function toInt(v: PhpValue): number | bigint {
+  if (v === null) return 0
+  if (typeof v === 'boolean') return v ? 1 : 0
+  if (isArr(v)) return v.size ? 1 : 0
+  if (typeof v === 'bigint') return v
+  const of = (d: number) => (Number.isFinite(d) && Math.abs(d) < 9.2e18 ? (Number.isSafeInteger(Math.trunc(d)) ? Math.trunc(d) : BigInt(Math.trunc(d))) : 0)
+  if (v instanceof PhpFloat) return of(v.value)
+  if (typeof v === 'number') return of(v)
+  if (typeof v !== 'string') return 1
+  const m = /^[ \t\n\r\v\f]*([+-]?)(\d+(?!\d*[.eE]\d)|(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)/.exec(v)
+  if (!m) return 0
+  if (!/^\d+$/.test(m[2])) return of(Number(m[1] + m[2]))
+  let b = BigInt(m[1] === '-' ? `-${m[2]}` : m[2])
+  b = b > I64_MAX ? I64_MAX : b < I64_MIN ? I64_MIN : b
+  return Number.isSafeInteger(Number(b)) ? Number(b) : b
 }
 
 /* ───── كسورٌ عشريّة دقيقة (Brick\Math\BigNumber) ───── */

@@ -9,7 +9,7 @@ export const V = (f) => import(pathToFileURL(resolve(POC, 'server/app/core/valid
 const { PhpArray, PhpFloat, fromBytes, toBytes, validUtf8 } = await V('php.ts')
 export const enc = (v) => {
   if (v === undefined) return null
-  if (v instanceof PhpArray) return { $a: [...v.entries()].map(([k, x]) => [k, enc(x)]) }
+  if (v instanceof PhpArray) return { $a: [...v.entries()].map(([k, x]) => [enc(k), enc(x)]) }
   if (v instanceof PhpFloat) return { $f: Object.is(v.value, -0) ? '-0' : String(v.value) }
   if (typeof v === 'bigint' || (typeof v === 'number' && Number.isInteger(v) && !Number.isSafeInteger(v))) return { $i: String(BigInt(v)) }
   if (typeof v === 'number' && !Number.isInteger(v)) return { $f: String(v) }
@@ -19,7 +19,7 @@ export const enc = (v) => {
 }
 export const dec = (v, file) => {
   if (v === null || typeof v !== 'object') return v
-  if (v.$a) return PhpArray.of(v.$a.map(([k, x]) => [k, dec(x, file)]))
+  if (v.$a) return PhpArray.of(v.$a.map(([k, x]) => [dec(k), dec(x, file)]))
   if (v.$f !== undefined) { const n = Number(v.$f === 'INF' ? Infinity : v.$f === '-INF' ? -Infinity : v.$f); return Number.isInteger(n) || !Number.isFinite(n) ? new PhpFloat(n) : n }
   if (v.$i !== undefined) { const b = BigInt(v.$i); return Number.isSafeInteger(Number(b)) ? Number(b) : b }
   if (v.$b !== undefined) return fromBytes(Buffer.from(v.$b, 'base64'))

@@ -1,0 +1,44 @@
+<?php
+/**
+ * C1 — أوراكل المواضع: التحقّق الحقيقيّ في Laravel بالقواعد والرسائل وأسماء الحقول **الحيّة** لكلّ موضع (تُقيَّم من شيفرة المتحكّم نفسها، لا من الجرد)
+ * على متّجهاتٍ ولّدها c1/parity.mjs.    php c1/oracle.php in.jsonl out.jsonl
+ * السطر: {s: معرّف الموضع, c: السياق, l: اللغة, d: البيانات}  أو  {r: [[حقل، قواعد]…], m, a, l, d} لمجموعةٍ مكتوبة باليد.
+ */
+ini_set('memory_limit', '2G');
+require __DIR__.'/lib/sites.php';
+require __DIR__.'/lib/codec.php';
+use C1\Codec;
+use C1\Sites;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+
+$dir = __DIR__.'/results/files/';
+$file = fn ($f) => new UploadedFile(($f['error'] ?? 0) ? '' : $dir.$f['path'], $f['name'], $f['type'] ?? null, $f['error'] ?? 0, true);
+$live = [];
+foreach (Sites::scan() as $site) {
+    Sites::evaluate($site, $l);
+    $live[$site['id']] = $l;
+}
+$user = App\Models\User::find(3);
+$user->password = Illuminate\Support\Facades\Hash::driver('bcrypt')->make('c1-Current-9', ['rounds' => 4]);
+auth()->setUser($user);
+
+$in = fopen($argv[1], 'r');
+$out = fopen($argv[2], 'w');
+while (($line = fgets($in)) !== false) {
+    $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+    app()->setLocale($v['l']);
+    [$rules, $messages, $attributes] = isset($v['s']) ? $live[$v['s']][$v['c']][$v['l']] : [array_combine(array_column($v['r'], 0), array_column($v['r'], 1)), $v['m'] ?? [], $v['a'] ?? []];
+    $data = Codec::dec($v['d'], $file);
+    try {
+        $x = validator($data, $rules, $messages, $attributes);
+        try {
+            $r = ['ok' => Codec::enc($x->validate())];
+        } catch (ValidationException $e) {
+            $r = ['e' => array_map(fn ($k, $m) => [Codec::enc((string) $k), array_map(Codec::enc(...), $m)], array_keys($e->errors()), $e->errors()), 'm' => Codec::enc($e->getMessage())];
+        }
+    } catch (Throwable $e) {
+        $r = ['t' => class_basename($e), 'why' => mb_substr($e->getMessage(), 0, 160)];
+    }
+    fwrite($out, json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+}

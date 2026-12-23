@@ -10,7 +10,7 @@ final class Codec
         if (is_array($v)) {
             $o = [];
             foreach ($v as $k => $x) {
-                $o[] = [$k, self::enc($x)];
+                $o[] = [self::enc($k), self::enc($x)];
             }
 
             return ['$a' => $o];
@@ -39,7 +39,7 @@ final class Codec
         if (array_key_exists('$a', $v)) {
             $o = [];
             foreach ($v['$a'] as [$k, $x]) {
-                $o[$k] = self::dec($x, $file);
+                $o[self::dec($k)] = self::dec($x, $file);
             }
 
             return $o;

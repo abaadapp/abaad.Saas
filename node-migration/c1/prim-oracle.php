@@ -6,6 +6,7 @@ use C1\Codec;
 use Illuminate\Support\Str;
 
 error_reporting(E_ALL);
+app()->setLocale('ar'); // __() تردّ المفتاح نفسه
 $F = [
     'now' => fn () => time(),
     'strtotime' => fn ($s) => strtotime($s),

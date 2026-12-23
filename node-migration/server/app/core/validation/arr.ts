@@ -1,5 +1,5 @@
 /** C1 — Illuminate\Support\Arr وdata_get/data_set كما في Laravel 13، على PhpArray */
-import { PhpArray, isArr, type PhpKey, type PhpValue } from './php.js'
+import { PhpArray, isArr, isObj, type PhpKey, type PhpValue } from './php.js'
 
 export const MISSING = Symbol('missing')
 type Maybe = PhpValue | typeof MISSING
@@ -90,6 +90,8 @@ export function dataGet(target: PhpValue, segments: string[], dflt: Maybe): Mayb
 /** data_set(…, overwrite: true) — يعدّل في مكانه ويعيد الهدف (قد يصير مصفوفةً إن كان قيمةً مفردة) */
 export function dataSet(target: PhpValue, segments: string[], value: PhpValue): PhpValue {
   const [seg, ...rest] = segments
+  // كائن (ملفٌّ مرفوع): PHP يضع خاصّيّةً عليه ولا يصير مصفوفة، فلا مفتاح تحته
+  if (isObj(target) && seg !== '*') return target
   if (seg === '*') {
     const t = isArr(target) ? target : new PhpArray()
     for (const k of t.keys()) t.set(k, rest.length ? dataSet(t.get(k)!, rest, value) : value)

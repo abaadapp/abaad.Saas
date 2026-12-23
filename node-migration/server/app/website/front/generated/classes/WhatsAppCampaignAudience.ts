@@ -34,7 +34,7 @@ return (await R.call(R.call((await R.call((await R.call((await R.call((await R.c
   }
 
   static async resolve($business: any, $filter: any): Promise<any> {
-let $people: any, $skipped: any, $out: any, $lately: any, $c: any, _t1: any, $phone: any, _t2: any, _t3: any, _t4: any, _t5: any; 
+let $people: any, $skipped: any, $out: any, $lately: any, $c: any, _t1: any, $phone: any; 
 $people = R.l();
 $skipped = R.m(["no_phone", 0], ["opted_out", 0], ["recent", 0], ["duplicate", 0]);
 $out = R.call((await R.call(WhatsAppOptOut.query().where("business_id", R.prop($business, "id")), "pluck", ["phone"])), "flip", []);
@@ -43,13 +43,13 @@ L1: for (const [, v1] of R.each((await WhatsAppCampaignAudience.customers($busin
 $c = v1;
 $phone = WhatsAppPhone.normalize((R.t(_t1 = R.prop($c, "phone")) ? _t1 : R.prop($c, "contact_phone")));
 if (($phone == null)) {
-(_t2 = R.num(R.at($skipped, "no_phone")), $skipped = R.put($skipped, ["no_phone"], _t2 + 1), _t2);
+$skipped = R.put($skipped, ["no_phone"], R.num(R.at($skipped, "no_phone")) + 1);
 } else if (R.t(R.call($out, "has", [$phone]))) {
-(_t3 = R.num(R.at($skipped, "opted_out")), $skipped = R.put($skipped, ["opted_out"], _t3 + 1), _t3);
+$skipped = R.put($skipped, ["opted_out"], R.num(R.at($skipped, "opted_out")) + 1);
 } else if (R.t(R.call($lately, "has", [$phone]))) {
-(_t4 = R.num(R.at($skipped, "recent")), $skipped = R.put($skipped, ["recent"], _t4 + 1), _t4);
+$skipped = R.put($skipped, ["recent"], R.num(R.at($skipped, "recent")) + 1);
 } else if ((R.at($people, $phone) != null)) {
-(_t5 = R.num(R.at($skipped, "duplicate")), $skipped = R.put($skipped, ["duplicate"], _t5 + 1), _t5);
+$skipped = R.put($skipped, ["duplicate"], R.num(R.at($skipped, "duplicate")) + 1);
 } else {
 $people = R.put($people, [$phone], R.m(["customer_id", R.int(R.prop($c, "id"))], ["phone", R.s($phone)], ["name", F.mb_substr(F.trim(R.s(R.prop($c, "name"))), 0, 80)]));
 }

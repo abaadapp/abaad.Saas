@@ -101,7 +101,7 @@ export async function run(def) {
   l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })
   eq('LiveStamp', l.live, n.live)
   eq('probe', l.probe, n.probe)
-  if (!parallel) eq('النداءات الخارجيّة', l.calls, n.calls)
+  { const bag = (x) => (parallel ? [...(x ?? [])].map((c) => JSON.stringify(c)).sort() : x); eq('النداءات الخارجيّة', bag(l.calls), bag(n.calls)) }
   if (process.env.C9_ROWS) console.log(JSON.stringify(l.rows[process.env.C9_ROWS]))
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

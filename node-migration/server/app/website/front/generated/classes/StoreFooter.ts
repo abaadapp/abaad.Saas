@@ -130,7 +130,7 @@ continue L8;
 }
 $title = ((R.at($col, ("title" + R.s($sfx))) !== "") ? R.at($col, ("title" + R.s($sfx))) : (R.at($titles, R.at($col, "key")) ?? ""));
 if ((R.at($col, "key") === "pages")) {
-$links = R.cp(F.array_values(F.array_filter($nav, (($l: any): any => ((R.at($l, "href") != null) && !F.in_array(R.at($l, "key"), R.at($col, "hide"), true))))));
+$links = R.cp(F.array_values(F.array_filter($nav, (($col: any): any => (($l: any): any => ((R.at($l, "href") != null) && !F.in_array(R.at($l, "key"), R.at($col, "hide"), true))))($col))));
 if (!R.same($links, R.l())) {
 $columns = R.put($columns, [R.NEXT], R.m(["key", "pages"], ["title", $title], ["links", R.cp($links)]));
 }

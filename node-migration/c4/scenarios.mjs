@@ -283,8 +283,8 @@ export default function (id) {
   const O = `${G}/customer-portal`
   const link = (n, customer, more = {}) => { const r = { id: n, business_id: 5, customer_id: customer, token_hash: `'${String(n).padStart(64, 'a')}'`, nonce: `'${String(n).padStart(64, 'b')}'`, phone_hash: `'${String(n).padStart(64, 'c')}'`, created_at: "'2026-11-01 10:00:00'", ...more }; return `insert into customer_portal_links (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const visit = (n, l, expires = '2099-01-01', more = 'null') => `insert into customer_portal_sessions (id, business_id, customer_id, link_id, token_hash, expires_at, revoked_at) select ${n}, 5, customer_id, id, '${String(n).padStart(64, 'd')}', '${expires}', ${more} from customer_portal_links where id = ${l}`
-  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null)",
-    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }),
+  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null), (704, 5, 'رابطُه لمتجرٍ آخر', '9', null, null)",
+    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }), link(607, 704, { business_id: 1 }),
     visit(500, 600), visit(501, 600), visit(502, 600, '2026-01-01'), visit(503, 600, '2099-01-01', 'now()'), visit(504, 601)]
   const grant = (o) => `insert into settings (business_id, key, value) values (5, 'ribbon_portal_staff', '${JSON.stringify(o)}')`
   add('portal/قراءة', 'admin_e', [page(O), page(`${O}?page=2&x=1`)], { before: [...PORTAL, grant({ share: [String(id.c4_portal)], manage: [] })] })
@@ -299,8 +299,9 @@ export default function (id) {
   add('portal/إيقاف', 'admin_e', del(`${O}/links/600`), { before: PORTAL })
   add('portal/إيقافُ محذوف', 'c4_portal', del(`${O}/links/601`), { before: [...PORTAL, grant({ manage: [id.c4_portal] })] })
   add('portal/إيقافُ من له سطرُ إيقاف', 'admin_e', del(`${O}/links/604`), { before: PORTAL })
-  add('portal/إيقافُ رابطٍ أُغلق لسببٍ آخر', 'admin_e', [del(`${O}/links/603`), del(`${O}/links/602`), del(`${O}/links/605`)], { before: PORTAL })
+  add('portal/إيقافُ رابطٍ أُغلق لسببٍ آخر', 'admin_e', [del(`${O}/links/603`), del(`${O}/links/602`), del(`${O}/links/605`), del(`${O}/links/607`)], { before: PORTAL })
   add('portal/إيقافٌ بلا رابطٍ مفتوح', 'admin_e', del(`${O}/links/606`), { before: [...PORTAL, link(606, 700, { revoked_at: 'now()' }), 'delete from customer_portal_links where id = 600 or id = 603'] })
+  add('portal/إيقافٌ بلا رابطٍ مفتوح وهاتفُه في خانة التواصل', 'admin_e', del(`${O}/links/606`), { before: [...PORTAL, link(606, 701, { revoked_at: 'now()' }), 'delete from customer_portal_links where id = 601'] })
   add('portal/سماح', 'admin_e', post(`${O}/links/602`), { before: PORTAL })
   add('portal/سماحٌ لمن لم يُوقَف', 'admin_e', post(`${O}/links/600`), { before: PORTAL })
   add('portal/خروجُ الجميع', 'admin_e', del(`${O}/links`), { before: PORTAL })

@@ -56,7 +56,7 @@ async function seed() {
   if (product) await q('insert into branch_stocks (business_id, branch_id, product_id, quantity) values (1, $1, $2, 3) on conflict do nothing', [id.b2, product.id]).catch(() => {})
   await q("insert into pos_till_tickets (business_id, user_id, cashier_id, nonce, issued_at, expires_at) values (1, $1, $1, 'c4-1', now(), now() + interval '1 day'), (1, $2, $1, 'c4-2', now(), now() + interval '1 day'), (1, $2, $2, 'c4-3', now(), now() + interval '1 day'), (1, $3, $3, 'c4-4', now(), now() + interval '1 day')", [id.c4_sales, id.c4_off, id.admin_a])
   // جلستان لموظّفٍ لا يدخل في الاختبار: يُسأل أبقيتا بعد تعطيله
-  await q("insert into sessions (id, user_id, payload, last_activity) values ('c4a', $1, 'e30=', 1), ('c4b', $1, 'e30=', 2)", [id.c4_sales])
+  await q("insert into sessions (id, user_id, payload, last_activity) values ('c4a', $1, 'e30=', $2), ('c4b', $1, 'e30=', $2)", [id.c4_sales, Math.floor(Date.now() / 1000)]) // حديثتان: كنسُ Laravel العشوائيّ يمحو المنتهية
   // طلباتٌ باسم الموظّف في أشهرٍ مختلفة، ومعلَّقٌ وملغى لا يُحسبان
   for (const [n, at, total, held, status] of [[1, "now()", '12.345', false, 'مكتمل'], [2, "now() - interval '40 days'", '5.5', false, 'مكتمل'], [3, 'now()', '99', true, 'مكتمل'], [4, 'now()', '77', false, 'ملغي'], [5, "now() - interval '2 years'", '1.005', false, 'مكتمل']])
     await q(`insert into orders (business_id, user_id, number, total, subtotal, status, is_held, ordered_at, created_at, updated_at) values (1, $1, $2, $3, $3, $4, $5, (${at}) at time zone 'Asia/Muscat', now(), now())`, [id.c4_sales, `C4-${n}`, total, (await cancelled()) && status === 'ملغي' ? await cancelled() : status, held])

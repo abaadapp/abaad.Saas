@@ -12,5 +12,6 @@ if ! diff -q <(git show HEAD:node-migration/server/package-lock.json) results/se
 rm -rf results/runs results/c13; cd ..; F=/opt/abaad-harness/bunny-local.mjs; [ -f $F ] && export NODE_OPTIONS="--import $F"   # cloud: the fonts host is blocked (cloud-bootstrap.sh)
 bash node-migration/setup.sh > node-migration/results/setup.log 2>&1 || { echo "SETUP FAILED"; tail -5 node-migration/results/setup.log; exit 1; }; unset NODE_OPTIONS
 git rev-parse HEAD:composer.lock > node-migration/laravel-ref/.composer-lock
-cd node-migration; [ -d server/node_modules/hash-wasm ] && [ -d server/node_modules/sharp ] || (cd server && npm install --no-save --no-audit --no-fund --silent sharp@0.35 hash-wasm@4)   # imported by C4/C12/C14, declared nowhere: in test copies only until the coordinator approves them
+cd node-migration; rm -rf server/node_modules/hash-wasm   # not approved (INBOX-C13)
+[ -d server/node_modules/sharp ] || (cd server && npm install --no-save --no-audit --no-fund --silent sharp@0.35)   # approved for the isolated environment only
 node manifest/ingest.mjs --refresh-registration; bash servers.sh start; echo "$(git log --oneline -1 | cut -c1-70)"

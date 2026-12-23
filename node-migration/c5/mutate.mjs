@@ -104,7 +104,7 @@ async function main() {
   const { judge, side } = await import('./runner.mjs'), { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
   limit.node = 9000
   if (mode === 'cover') return world(actorsOf(await defs()), async () => {
-    const out = {}, bad = [], mine = (await defs()).filter((_, i) => i % of === part - 1)
+    const out = {}, bad = [], mine = (await defs()).filter((d) => !opt('--only') || opt('--only').split(',').some((w) => d.name.startsWith(w))).filter((_, i) => i % of === part - 1)
     for (const d of mine) { const l = await side(L, d); await set(0); const r = judge(d, l, await side(N, d)); out[d.name] = await set(0); if (!r.ok) bad.push(d.name) }
     writeFileSync(resolve(OUT, `cover.${part}.json`), JSON.stringify(out)); console.log(`[c5] التغطية: ${mine.length} سيناريو، مختلفٌ بلا طفرة: ${bad.join('، ') || 'لا شيء'}`)
   })

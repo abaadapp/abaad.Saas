@@ -5,6 +5,8 @@ const E = (name, prep, ...steps) => ({ name: 'edges/' + name, actor: 'admin_a', 
 const as = (actor, s) => ({ ...s, actor })
 const missing = [`delete from accounts where business_id = 1 and system_key in ('marketing', 'goods_received_not_invoiced')`], bare = [`delete from accounts where business_id = 5`]
 const old = (balance, on) => [`insert into bank_accounts (id, business_id, label, opening_balance, opening_date, active, is_primary, created_at, updated_at) select max(id) + 1, 1, 'من قبل الشجرة', ${balance}, ${on}, true, false, '2026-12-02 10:00:00', now() from bank_accounts`]
+const hiddenAs = (value) => [`delete from settings where business_id = 1 and key = 'asset_categories_hidden'`, `insert into settings (business_id, key, value, created_at, updated_at) values (1, 'asset_categories_hidden', '${value}', now(), now())`]
+const assets = [['أ', 'خاصّ'], ['ب', 'خاصّ'], ['ج', '0'], ['د', ' '], ['هـ', 'آخر'], ['و', '']].map(([name, category], i) => `insert into fixed_assets (id, business_id, name, category, purchased_at, cost, life_months, created_at, updated_at) values (${900 + i}, 1, '${name}', '${category}', '2026-12-0${1 + (i % 2)}', 10, 10, now(), now())`)
 const PAGES = ['/admin/finance', '/admin/finance/chart', '/admin/finance/journal', '/admin/finance/assets', '/admin/finance/summary', '/admin/finance/balance-sheet', '/admin/payroll', '/admin/payroll/payments', '/admin/payroll/advances', '/admin/payroll/end-of-service']
 export default [
   ...PAGES.map((p) => E('شجرةٌ-ناقصة' + p, missing, get(p))),
@@ -18,4 +20,13 @@ export default [
   E('مبلغٌ-يفيض/قيد', [], step('POST', '/admin/finance/journal', { entry_date: '2026-12-10', description: 'x', lines: [{ account_id: '{{hosp}}', debit: '999999999999' }, { account_id: '{{cash}}', credit: '999999999999' }] })),
   E('مبلغٌ-يفيض/حركة', [], step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '99999999999', side: 'cash' })),
   E('كاتبُ-القيد-حُذف', [`update users set deleted_at = now() where email = 'removed_a@poc.test'`, `update journal_entries set created_by = (select id from users where email = 'removed_a@poc.test') where business_id = 1 and id % 2 = 0`], get('/admin/finance/journal')),
+  // البنوك
+  { ...E('بنكٌ-عليه-سطورُ-كشف/حذف', [`insert into bank_statement_lines (business_id, bank_account_id, date, amount, created_at, updated_at) values (1, 3, '2026-12-01', 5, now(), now())`], step('DELETE', '/admin/finance/banks/3')) },
+  E('بنكٌ-من-قبل-الشجرة/حذف', old('0', 'null'), step('DELETE', '/admin/finance/banks/{{bank}}')),
+  as('admin_e', E('بنكٌ-وحيد/حذف', [], step('POST', '/admin/finance/banks', { label: 'وحيد' }), step('DELETE', '/admin/finance/banks/{{bank}}'))),
+  { ...as('admin_e', E('بنكٌ-من-قبل-الشجرة/ورقتُه-مغلقة', [`update accounts set active = false where business_id = 5 and system_key = 'bank'`, `insert into bank_accounts (id, business_id, label, opening_balance, opening_date, active, is_primary, created_at, updated_at) select max(id) + 1, 5, 'قديم', 5, '2026-12-01', true, true, now(), now() from bank_accounts`], get('/admin/finance'))), crash: true },
+  as('admin_e', E('بنكٌ-لا-وجودَ-له/كشفُه', [], get('/admin/finance/statement'), get('/admin/finance/statement/1'), get('/admin/finance'))),
+  // تصنيفاتُ الأصول المحفوظة بأشكالها
+  ...['null', '"أثاث"', '5', '{"a":" أثاث ","b":"","c":"0"}', '[]', 'تالف'].map((value, i) => E(`شجرةٌ-تامّة/تصنيفٌ-محفوظ-${i + 1}`, [...hiddenAs(value), ...assets], get('/admin/finance/assets'), step('DELETE', '/admin/finance/assets/categories', { category: 'معدات' }), get('/admin/finance/assets'))),
+  E('شجرةٌ-تامّة/استبعادُ-ما-ليس-موجودًا', [], step('POST', '/admin/finance/assets/999999/dispose', {})),
 ]

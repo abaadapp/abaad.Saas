@@ -13,12 +13,12 @@ mkdirSync(OUT, { recursive: true })
 
 /** الملفّ ← ما يفحصه: [صفحات، سيناريوهات] أو المتّجهات */
 const TESTS = {
-  'chart.ts': [/finance\/chart/, /ledger\/chart/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)/],
-  'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)/], 'overview.ts': [/balance-sheet|summary|dues/, null], 'movements.ts': [/transactions/, /receivables\/حركة/], 'receivables.ts': [/receivables/, /ائتمان/],
-  'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, null], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)/],
+  'chart.ts': [/finance\/chart/, /ledger\/chart|edges\/(شجرة|بلا)/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)|edges\/(?!بنك)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)|edges\/(بنك|شجرة|بلا)/],
+  'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان/],
+  'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob/],
-  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\//], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك/],
-  'support/receivables.ts': [/receivables|uncollected|summary/, null], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
+  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/بنك/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
+  'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
 }
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
@@ -54,12 +54,12 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
-const FILES = POLICIES ? ['policies'] : ['ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
-  const { q, db, jarOf, fetchPage, gaps, L } = await import('../auto/lib.mjs')
-  const R = await import('./runner.mjs'), { jobs, settle } = await import('./page-list.mjs')
+  const { q, db, fetchPage, gaps, L } = await import('../auto/lib.mjs')
+  const R = await import('./runner.mjs'), jarOf = R.jarOf, { jobs, settle } = await import('./page-list.mjs')
   const from = opt('--from', null), asked = from && new Set(readFileSync(from, 'utf8').split('\n'))
   const list = mutants().filter((m) => only.test(m.id) && (!asked || asked.has(m.id))), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
   const cache = { jars: {}, scenarios: {}, pages: [] }

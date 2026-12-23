@@ -1,6 +1,19 @@
 // C7 — مشغّلُ السيناريوهات: نسخةٌ من أداتَي ط0 (auto/scenario.mjs وstate.mjs) بتعديلاتٍ مسمّاة (مطلوبةٌ من L-FND في PROGRESS §7). إن تبدّل الأصلُ توقّف التشغيل بوضوح.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { fetchPage, jarOf as plain, L, login } from '../auto/lib.mjs'
+/** جلسةُ الفاعل: ‎`admin_a:2`‎ جلسةٌ مستقلّة بدّل صاحبُها فرعَه إلى 2 بمسار Laravel (المسارُ لـC4، والجلسةُ مشتركة) */
+const branched = new Map()
+export async function jarOf(key) {
+  const [actor, branch] = key.split(':')
+  if (!branch) return plain(actor)
+  if (!branched.has(key)) {
+    const jar = await login(actor), r = await fetchPage(L, jar, `/admin/branch/${branch}/switch`)
+    if (r.status !== 302) throw new Error(`تبديلُ الفرع ${key}: ${r.status}`)
+    branched.set(key, jar)
+  }
+  return branched.get(key)
+}
 const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta.dirname, 'results'); mkdirSync(copy, { recursive: true })
 function patched(name, edits) {
   let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
@@ -14,10 +27,10 @@ export const { createBaseline, dropBaseline, dumpState, restoreBaseline } = awai
   ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
 ])
 const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
-export const { runScenario } = await patched('scenario.mjs', [
+const { runScenario: run } = await patched('scenario.mjs', [
   // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)
   ['{ mutate, afterNode, baseDump } = {}', '{ mutate, afterNode, baseDump, record, replay, jarFor } = {}'],
-  ['const jar = await jarOf(def.actor)', 'const jar = jarFor ? jarFor(def.actor) : await jarOf(def.actor)'],
+  ['const jar = await jarOf(def.actor)', 'const jar = await jarFor(def.actor)'],
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
   ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
@@ -33,7 +46,8 @@ export const { runScenario } = await patched('scenario.mjs', [
   ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
-export const FILES = ['edges', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {
@@ -44,8 +58,8 @@ export function verdict(d, r) {
   return r.ok && r.nodeStatuses.flat().every((s) => s !== 501 && (s !== 500 || d.crash))
 }
 export const CLOSED = '2026-11-30'
-/** الدفاترُ المقفلة لملفّ closed: صفُّ الإعداد في اللقطة نفسها */
+/** الدفاترُ المقفلة لملفّ closed: صفُّ الإعداد في اللقطة نفسها، بمعرّفٍ لا يحرّك التسلسل */
 export async function books(q, through) {
   await q(`delete from settings where business_id = 1 and key = 'books_closed_through'`)
-  if (through) await q(`insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', $1, now(), now())`, [through])
+  if (through) await q(`insert into settings (id, business_id, key, value, created_at, updated_at) values (0, 1, 'books_closed_through', $1, now(), now())`, [through])
 }

@@ -97,7 +97,7 @@ if (want('S')) {
   await both('S-loss', 'loss mode on a product without branch rows', count(A, { ...cs({ [NB]: 4 }), mode: 'loss' }), keep)
   await both('S-loss', 'loss mode beyond the shelf drives it negative on both (allowed by design)', count(A, { ...cs({ [L_]: 20 }), mode: 'loss' }), keep)
   await both('S-loss', 'explicit mode count', count(A, { ...cs({ [N_]: 28 }), mode: 'count' }), keep)
-  for (const [name, body] of [['no branch', { counts: { [N_]: 1 } }], ['no counts', { branch_id: b1 }], ['empty counts', { branch_id: b1, counts: {} }], ['bad mode', { ...cs({ [N_]: 1 }), mode: 'x' }], ['negative count', cs({ [N_]: -1 })], ['fractional count', cs({ [N_]: '2.5' })], ['text count', cs({ [N_]: 'abc' })], ['counts is text', { branch_id: b1, counts: 'abc' }], ['other shop branch', { branch_id: c1, counts: { [N_]: 1 } }], ['unknown branch', { branch_id: 99999999, counts: { [N_]: 1 } }], ['text branch', { branch_id: 'abc', counts: { [N_]: 1 } }]])
+  for (const [name, body] of [['no branch', { counts: { [N_]: 1 } }], ['no counts', { branch_id: b1 }], ['empty counts', { branch_id: b1, counts: {} }], ['empty list of counts', { branch_id: b1, counts: [] }], ['bad mode', { ...cs({ [N_]: 1 }), mode: 'x' }], ['negative count', cs({ [N_]: -1 })], ['fractional count', cs({ [N_]: '2.5' })], ['text count', cs({ [N_]: 'abc' })], ['counts is text', { branch_id: b1, counts: 'abc' }], ['other shop branch', { branch_id: c1, counts: { [N_]: 1 } }], ['unknown branch', { branch_id: 99999999, counts: { [N_]: 1 } }], ['text branch', { branch_id: 'abc', counts: { [N_]: 1 } }]])
     await both('S-validation', name, count(A, body), { ...keep, expect: nothingN('S-validation', name) })
   await both('S-501', 'a boutique piece in the counts', count(FA, { branch_id: f1, counts: { [PF.F_CONSIGNED]: 1, [PF.F_OWN]: 2 } }), np)
   for (const [k, v] of [['books_closed_through', TODAY], ['vat_filed_through', TODAY]]) {
@@ -211,6 +211,7 @@ if (want('R')) {
   await both('R-501', 'update with an image', put(A, N0, { ...(await same(N0)), image: 'x' }), np)
   await setting(1, 'books_closed_through', TODAY)
   await both('R-closed', 'quantity change in a closed period (500 on both, nothing written)', put(A, N0, await same(N0, { quantity: 45 })), { ...keep, expect: nothingN('R-closed', 'quantity change in a closed period (500 on both, nothing written)') })
+  await both('R-closed', 'quick quantity change in a closed period', patch(A, N0, { quantity: 45 }), { ...keep, expect: nothingN('R-closed', 'quick quantity change in a closed period') })
   await both('R-closed', 'a plain edit in a closed period', put(A, N0, await same(N0, { price: '7.000' })), keep)
   await setting(1, 'books_closed_through', null)
 
@@ -272,6 +273,13 @@ if (want('P')) {
     await both('P-manual', 'manual permissions without stock.adjust: movement', move(IM, { product_id: P1.NORMAL, branch_id: b1, type: 'إضافة كمية', quantity: 1 }), { ...keep, expect: nothingN('P-manual', 'manual permissions without stock.adjust: movement') })
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
+  // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
+  await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => {
+    const who = Number((await q('select id from users order by id limit 1'))[0].id)
+    const set = (on) => q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) ${on ? `|| jsonb_build_object('impersonator_id', ${who})` : "- 'impersonator_id'"})::text, 'UTF8'), 'base64') where id = $1`, [A.sid])
+    await set(true)
+    try { return await adj(A, base())(b0) } finally { await set(false) }
+  }, np)
   await both('P', 'valid session without a CSRF token', adj(A, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'valid session without a CSRF token') })
   await both('P', 'wrong CSRF token', adj(A, base(), { headers: { 'X-XSRF-TOKEN': 'bad' }, noCsrf: true }), { ...keep, expect: nothingN('P', 'wrong CSRF token') })
   // العزل بين المتاجر: متجر ب لا يمسّ صنف متجر أ ولا فرعه، ولا العكس
@@ -329,6 +337,14 @@ if (want('C')) {
     await seedShelf(P1.NORMAL, 10)
     await Promise.all([count(A, { branch_id: b1, counts: { [P1.NORMAL]: 4 } }, {})(base0), send(A, 'POST', REF.adjust, base({ quantity_delta: -2 }), {})(base0), move(A, { product_id: P1.NORMAL, branch_id: b1, type: 'إضافة كمية', quantity: 3 })(base0)])
     await invariant('C', label + ' stocktake + adjustment + movement', 1); await dup(label + ' stocktake race'); await trial('C', label + ' stocktake race', 1)
+    // تعديلاتٌ متزامنة على ستّة أصناف مختلفة: أرقام SA- فريدة (رقمٌ يُحسب تحت قفل المتجر لا قفل الرفّ وحده)
+    await seedShelf(P1.NORMAL, 20)
+    const six = [P1.NORMAL, P1.LOW, P1.ARABIC, P1.ALERT0, P1.VARIANTS, P1.ZEROCOST]
+    const before = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c)
+    await Promise.all(six.map((pid) => send(A, 'POST', REF.adjust, base({ product_id: pid, quantity_delta: 1, reason: 'تصحيح' }), {})(base0)))
+    const added = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c) - before
+    check('C', `${label}: six parallel adjustments on six products all write, one number each`, added === 6, { added })
+    await dup(label + ' six products'); await trial('C', label + ' six products', 1)
     // الاستعادة
     const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
   }

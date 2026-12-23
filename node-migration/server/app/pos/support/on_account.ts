@@ -118,14 +118,26 @@ export async function collect(x: Work, c: Ctx, customer: Row, amount: number, as
     await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: id, amount: share })
     left = r3(left - share)
   }
-  // CollectionRows وتجهيزُ ما بعد السداد: لفواتيرَ لم تُولد من طلب — لا يبلغهما إلّا من يُفوتَر شهريًّا وله فاتورةٌ مفتوحة كُتبت بيد
-  if (invoiceId === null && (await x.one(
-    `select 1 from customer_payment_allocations a where a.customer_payment_id = $1 and (not exists (select 1 from customer_invoice_orders l where l.customer_invoice_id = a.customer_invoice_id)
-        or exists (select 1 from customer_invoice_preparations p where p.customer_invoice_id = a.customer_invoice_id)) limit 1`, [payment.id])))
-    throw new NotPorted('CollectionRows::record: دفعةٌ مع بيعةٍ آجلة وُزّعت على فاتورةٍ لم تُولد من طلب')
-  await post(x, {
+  // تجهيزُ ما بعد السداد (CustomerInvoicePreparations) لا يبلغه إلّا من يُفوتَر شهريًّا وله فاتورةٌ مفتوحةٌ عليها تجهيز
+  if (invoiceId === null && (await x.one('select 1 from customer_payment_allocations a join customer_invoice_preparations p on p.customer_invoice_id = a.customer_invoice_id where a.customer_payment_id = $1 limit 1', [payment.id])))
+    throw new NotPorted('CustomerInvoicePreparations: دفعةٌ مع بيعةٍ آجلة وُزّعت على فاتورةٍ عليها تجهيز')
+  const entry = await post(x, {
     bid: c.bid, description: c.t('تحصيل ') + payment.number, lines: [{ account: side === 'bank' ? ((await bankLeaf(x, c.bid, bank)) ?? 'bank') : 'cash', debit: amount }, { account: 'receivable', credit: amount }],
     date: parse(payment.occurred_at), source: C.COLLECTION_SOURCE, branchId: null, userId, from: { type: 'App\\Models\\CustomerPayment', id: payment.id, business_id: c.bid },
   })
+  await incomeRow(x, c, payment, customer, Number(entry.id))
   await x.log('created', `سجّل تحصيلًا ${payment.number} من ${customer.name} بمبلغ ${float14(amount)}`, { subjectId: payment.id, subjectType: 'customer_payment' })
+}
+/** CollectionRows::record — دخلٌ في «الحركات» لما سُدّد من فواتيرَ لم تُولد من طلب (وما وُلد منه دخل ببيعته). نظيرُ incomeRow في invoices/payments.ts (C6) */
+async function incomeRow(x: Work, c: Ctx, payment: Row, customer: Row, entryId: number): Promise<void> {
+  const direct = await x.q(
+    `select a.amount, i.number from customer_payment_allocations a join customer_invoices i on i.id = a.customer_invoice_id
+      where a.customer_payment_id = $1 and i.business_id = $2 and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id) order by i.id`, [payment.id, c.bid])
+  const amount = r3(Math.min(direct.reduce((s, r) => s + fl(r.amount), 0), fl(payment.amount)))
+  if (amount <= 0) return
+  const numbers = [...new Set(direct.map((r) => r.number).filter(filled))].join('، ')
+  await x.insert('transactions', {
+    business_id: c.bid, customer_payment_id: payment.id, reference: payment.number, description: [...`${c.t('تحصيل فاتورة')} ${numbers}${customer.name ? ' — ' + customer.name : ''}`].slice(0, 255).join(''), kind: 'customer_collection', type: 'دخل',
+    method: payment.method === 'تحويل' ? C.PAY.TRANSFER : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: c.user.name, occurred_at: stamp(), journal_entry_id: entryId,
+  })
 }

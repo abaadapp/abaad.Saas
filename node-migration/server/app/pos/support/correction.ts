@@ -1,7 +1,7 @@
 /**
  * C5 — ‎App\Support\OrderCorrection‎ بلا `cancel`: تصحيحُ فاتورةٍ صدرت. كمّيّةُ بندٍ أو إضافة، وسيلةُ الدفع، إضافةُ صنفٍ واستبدالُه، ملاحظةُ المنتج، وتحصيلُ المتبقّي.
  * كلُّ تصحيحٍ في معاملةٍ واحدة: الرفّ، ثمّ مبالغُ الفاتورة من بنودها، ثمّ حركةُ البيع، ثمّ عكسُ قيديها وترحيلُهما من جديد، ثمّ النقاط، ثمّ الأثر.
- * بندُ بوتيكٍ (أو قطعةُ بوتيكٍ داخله) غيرُ منقول: 501 قبل أيّ كتابةٍ تبقى.
+ * بندٌ هو صنفُ بوتيكٍ غيرُ منقول: 501 ولا تبقى كتابة.
  */
 import { day, now, parse, stamp } from '../../console/clock.js'
 import { flt } from '../../console/ctx.js'
@@ -21,6 +21,7 @@ import { C } from '../constants.js'
 import { cardLine } from '../order_page.js'
 import * as Cashier from './cashier.js'
 import { json } from './json.js'
+import * as Dues from './dues.js'
 import * as L from './lines.js'
 import { Refused } from './movements.js'
 import { paymentMethods, settingsOf, taxRate, vatOf } from './shop.js'
@@ -67,11 +68,9 @@ async function assertNotOnBoutiqueSheet({ x, c, order }: Fix, itemId: number) {
   const s = await x.one('select i.name, s.number from order_items i join boutique_settlements s on s.id = i.boutique_settlement_id where i.order_id = $1 and i.id = $2 and i.boutique_id is not null', [order.id, itemId])
   if (s) throw new Refused(c.t('بند «:item» في ورقة تسوية البوتيك :number — لا تُزاد كمّيّتُه ولا يُستبدل بعد صدورها. أضف القطعة بندًا جديدًا، وإنقاصُه أو إلغاءُ الطلب يُكتب إشعارَ مرتجعٍ مرتبطًا بالورقة.', { item: s.name, number: s.number }))
 }
-/** بندُ البوتيك وقطعُه داخل البنود: دفترُ مستحقّاتِه كلُّه غيرُ منقول */
-async function noBoutique(x: Work, by: { item: Row } | { addon: number }) {
-  const [column, id] = 'item' in by ? ['order_item_id', by.item.id] : ['order_item_addon_id', by.addon]
-  if (('item' in by && by.item.boutique_id !== null) || (await x.one(`select 1 from boutique_component_dues where ${column} = $1 limit 1`, [id])))
-    throw new NotPorted('OrderCorrection: تصحيحُ بندٍ فيه قطعةُ بوتيك (BoutiqueDues، BoutiqueReturns)')
+/** بندٌ هو نفسُه صنفُ بوتيك: حصّتُه وإرجاعُه غيرُ منقولَين. والقطعةُ داخل باقةٍ أو خلف إضافة منقولة (dues.ts) */
+function noBoutique(item: Row) {
+  if (item.boutique_id !== null) throw new NotPorted('OrderCorrection: تصحيحُ بندٍ هو صنفُ بوتيك (BoutiqueMovements، BoutiqueReturns)')
 }
 export async function assertFeatureOn({ x, c, order }: Fix) {
   if (!(await featureOn(x, order))) throw new Refused(c.t('تعديل أصناف الفاتورة غير متاح في هذا النشاط.'))
@@ -427,9 +426,10 @@ export async function setQuantity(f: Fix, item: Row, next: number): Promise<void
     if (!locked) throw new Refused(c.t('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'))
     if (locked.quantity !== was) throw new Refused(c.t('تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها.'))
     await nettedRefusal(f, o, item.id)
-    await noBoutique(x, { item: locked })
+    noBoutique(locked)
     const before = fl(o.total)
     await moveStock(f, o, item, was - next)
+    await Dues.resizeItem(x, c, o, item.id, next, reason)
     let removed: Captured | null = null
     if (next === 0) {
       await releaseAddons(f, o, item)
@@ -465,7 +465,7 @@ export async function setAddonQuantity(f: Fix, item: Row, row: Row, next: number
       const n = units(Math.abs((was - next) * shelf[1]))
       if (n !== 0) await take(f, o, new Map([[shelf[0], n]]), next < was, await Cashier.nameOf(c))
     }
-    await noBoutique(x, { addon: row.id })
+    await Dues.resizeAddon(x, c, o, row.id, next, reason)
     let removed: Captured | null = null
     if (next === 0) {
       removed = await capture(x, 'order_item_addons', row.id)
@@ -512,7 +512,8 @@ async function writeLine({ x, c }: Fix, o: Row, l: L.Line): Promise<Row> {
     order_id: o.id, product_id: l.product?.id ?? null, variant_id: l.variant?.id ?? null, variant_name: l.variant?.name ?? null, variant_sku: l.variant?.sku ?? null, name: l.name, price: l.price,
     ...(await L.boutiqueColumns(x, c, [l]))[0], quantity: l.qty, note: l.note, total: r3(l.price * l.qty), addons_total: l.addons_total, custom_details: null,
   })
-  await L.writeAddons(x, item.id, l)
+  await Dues.forItem(x, c, o, item.id, l)
+  await L.writeAddons(x, c, item.id, l, o)
   return item
 }
 async function takeStock(f: Fix, o: Row, item: Row) {
@@ -547,9 +548,10 @@ export async function replaceLine(f: Fix, old: Row, wanted: Wanted): Promise<voi
     const locked = await x.one('select * from order_items where id = $1 for update', [old.id])
     if (!locked) throw new Refused(c.t('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'))
     await nettedRefusal(f, o, locked.id)
-    await noBoutique(x, { item: locked })
+    noBoutique(locked)
     const before = fl(o.total), name = displayName(locked), described = await describe(x, locked)
     await moveStock(f, o, locked, locked.quantity)
+    await Dues.resizeItem(x, c, o, locked.id, 0, reason)
     await releaseAddons(f, o, locked)
     const removed = await capture(x, 'order_items', locked.id)
     await x.q('delete from order_items where id = $1', [locked.id])

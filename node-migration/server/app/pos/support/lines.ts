@@ -4,7 +4,6 @@ import { isArr, isNumeric, toJs, type PhpArray } from '../../core/validation/php
 import { carbonParse, formatTime } from '../../core/validation/timelib.js'
 import { filled, fl, numberFormat, r3 } from '../../reports/php.js'
 import { documentTax, baisa } from '../../t3/money.js'
-import { NotPorted } from '../../t3/sale.js'
 import { effectiveQuantity, sellingPrice, units } from '../../t5/round.js'
 import { lockShelves as lockRows } from '../../t5/stock.js'
 import { phpInt, phpTrim } from '../../t5/php.js'
@@ -12,15 +11,18 @@ import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
 import { addonAllowed, addonMap, sellsAtPos, type AddonMap } from './catalog.js'
 import { legacyAsFields } from './custom.js'
-import { customOrdersOn, ln, taxRate, type Settings, type Vat } from './shop.js'
+import { customOrdersOn, ln, taxRate, vatOf, type Settings, type Vat } from './shop.js'
+import * as Dues from './dues.js'
 import { availability } from './till_stock.js'
 import type { Row, Work } from './work.js'
 
-export type AddonLine = { addon: Row; qty: number; price: number; total: number; inventory_product_id: number | null; each: number; cost: number | null }
+export type AddonLine = { addon: Row; qty: number; price: number; total: number; inventory_product_id: number | null; each: number; cost: number | null; due?: Dues.Due }
 export type Component = { product: Row; name: string; sku: string | null; kind: string | null; quantity: number; unit_cost: number; total_cost: number; restockable: boolean }
 export type Line = {
   product: Row | null; variant: Row | null; name: string; price: number; cost: number; has_recipe: boolean; recipe: Row[]; qty: number; note: string | null
   addons: AddonLine[]; addons_total: number; season_id?: number | null; standalone?: Row; custom?: Row; template?: Row; fields?: Row[]; components?: Component[]
+  /** ما يُستحقّ لبوتيكٍ عن مكوّنات البند أو إضافته المستقلّة */
+  dues?: Dues.Due[]
 }
 type Errors = Record<string, string | string[]>
 const refuse = (c: Ctx, errors: Errors) => ValidationException.withMessages(errors, c.locale)
@@ -228,18 +230,10 @@ export async function priceItems(x: Work, c: Ctx, list: [string, any][], s: Sett
     lines.push({ ...base, product: null, name: a.name, price: fl(a.price), cost: a.inventory_product_id ? r3((await costOf(x, a.inventory_product_id)) * eachOf(a)) : 0, standalone: a })
   }
   if (Object.keys(errors).length) throw refuse(c, errors)
-  await noBoutiqueParts(x, c, lines)
+  await Dues.price(x, c, lines, costs, (await vatOf(c.bid, s)).enabled, PARTS)
   return lines
 }
-/** BoutiqueDues::price: قطعةُ بوتيكٍ داخل باقةٍ أو إضافةٍ أو طلبٍ مخصّص، في متجرٍ فُعّلت له المستحقّات */
-async function noBoutiqueParts(x: Work, c: Ctx, lines: Line[]) {
-  if (!(await x.one('select 1 from businesses where id = $1 and boutiques_enabled = true and boutique_components_enabled = true', [c.bid]))) return
-  const ids = lines.flatMap((l) => [
-    ...(l.has_recipe ? recipeOf(l.recipe, l.variant).map((r) => r.component_product_id) : []), ...l.addons.map((a) => a.inventory_product_id), l.standalone?.inventory_product_id, ...(l.components ?? []).map((k) => k.product.id),
-  ]).filter(Boolean)
-  if (ids.length && (await x.one('select 1 from products where business_id = $1 and id = any($2) and boutique_id is not null and deleted_at is null limit 1', [c.bid, ids])))
-    throw new NotPorted('BoutiqueDues: قطعةُ بوتيكٍ داخل باقةٍ أو إضافة (boutique_component_dues)')
-}
+const PARTS = { recipeOf: (l: Line) => recipeOf(l.recipe, l.variant), effective, eachOf }
 
 // ── ما يُستهلك من الرفوف ──
 const bump = (m: Map<number, number>, id: number, q: number) => m.set(id, (m.get(id) ?? 0) + q)
@@ -282,10 +276,10 @@ export async function lockShelves(x: Work, c: Ctx, lines: Line[]): Promise<Line[
   const costs = new Map((await x.q('select id, cost from products where business_id = $1 and id = any($2) and deleted_at is null', [c.bid, ids])).map((r) => [r.id as number, fl(r.cost)]))
   return lines.map((l) => {
     const components = l.components?.map((k) => { const unit = r3(costs.get(k.product.id) ?? k.unit_cost); return { ...k, unit_cost: unit, total_cost: r3(unit * k.quantity) } })
-    const cost = l.product ? (l.has_recipe ? unitCost(l, costs) : (costs.get(l.product.id) ?? fl(l.product.cost)))
+    const cost = l.dues ? (l.product ? Dues.bundleCost(l, costs, PARTS) : l.cost) : l.product ? (l.has_recipe ? unitCost(l, costs) : (costs.get(l.product.id) ?? fl(l.product.cost)))
       : l.standalone ? (l.standalone.inventory_product_id ? r3((costs.get(l.standalone.inventory_product_id) ?? 0) * eachOf(l.standalone)) : 0)
       : components ? materialCost(components) : l.cost
-    return { ...l, cost, ...(components ? { components } : {}), addons: l.addons.map((a) => (a.inventory_product_id ? { ...a, cost: r3((costs.get(a.inventory_product_id) ?? 0) * a.each) } : a)) }
+    return { ...l, cost, ...(components ? { components } : {}), addons: l.addons.map((a) => (a.inventory_product_id && !a.due ? { ...a, cost: r3((costs.get(a.inventory_product_id) ?? 0) * a.each) } : a)) }
   })
 }
 export async function assertStock(x: Work, c: Ctx, lines: Line[], branchId: number | null, s: Settings): Promise<void> {
@@ -350,8 +344,8 @@ export async function boutiqueColumns(x: Work, c: Ctx, lines: Line[]): Promise<R
     return b ? { boutique_id: b.id, boutique_name: b.name, boutique_rate: Math.round(fl(b.commission_rate) * 100) / 100, ...none, cost: 0 } : { boutique_id: null, boutique_name: null, boutique_rate: null, ...none, cost: l.cost }
   })
 }
-/** بنودُ الطلب ومكوّناتُها وإضافاتُها */
-export async function writeItems(x: Work, c: Ctx, orderId: number, lines: Line[]): Promise<void> {
+/** بنودُ الطلب ومكوّناتُها وإضافاتُها؛ ومعها مستحقّاتُ البوتيكات في البيعة (`sold`) لا في المعلَّقة */
+export async function writeItems(x: Work, c: Ctx, orderId: number, lines: Line[], sold: Row | null = null): Promise<void> {
   const seasons = await seasonsOf(x, c, lines)
   const boutiques = await boutiqueColumns(x, c, lines)
   for (const [i, l] of lines.entries()) {
@@ -361,15 +355,18 @@ export async function writeItems(x: Work, c: Ctx, orderId: number, lines: Line[]
       total: r3(l.price * l.qty), addons_total: l.addons_total, custom_details: l.custom ? JSON.stringify(customDetails(l)) : null,
     })
     for (const { product, ...k } of l.components ?? []) await x.insert('order_item_components', { order_item_id: item.id, product_id: product.id, ...k })
-    await writeAddons(x, item.id, l)
+    if (sold) await Dues.forItem(x, c, sold, item.id, l)
+    await writeAddons(x, c, item.id, l, sold)
   }
 }
-export async function writeAddons(x: Work, itemId: number, l: Line): Promise<void> {
-  for (const a of l.addons)
-    await x.insert('order_item_addons', {
+export async function writeAddons(x: Work, c: Ctx, itemId: number, l: Line, sold: Row | null): Promise<void> {
+  for (const a of l.addons) {
+    const row = await x.insert('order_item_addons', {
       order_item_id: itemId, addon_id: a.addon.id, name: a.addon.name, name_en: a.addon.name_en, unit_price: a.price, quantity: a.qty, total: a.total, cost: a.cost,
       inventory_product_id: a.inventory_product_id, inventory_quantity: a.inventory_product_id ? a.each : null,
     })
+    if (sold) await Dues.forAddon(x, c, sold, itemId, row.id, a.due, a.qty)
+  }
 }
 
 /** ‎(bool)‎ و‎! empty()‎ على قيمةٍ من الطلب */

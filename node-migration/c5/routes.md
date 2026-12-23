@@ -16,7 +16,7 @@
 | POST | `/pos/customers` | pos.customers.store | Pos\PosController@storeCustomer | — | كتابة | Activity، Customers، Demo | Node (C5) |
 | POST | `/pos/hold` | pos.hold | Pos\PosController@hold | — | كتابة · مال | Boutiques، CustomArrangement، Demo، OrderNumbers، PosCashier، SaleLines، SeasonSales | Node (C5) |
 | POST | `/pos/language` | pos.language.update | Admin\LanguageController@update | — | كتابة | Activity | Node (C5) |
-| POST | `/pos/lock` | pos.lock | Pos\PageController@lock | — | كتابة | Activity، PosCashier | Laravel |
+| POST | `/pos/lock` | pos.lock | Pos\PageController@lock | — | كتابة | Activity، PosCashier | Node (C5) |
 | GET | `/pos/me` | pos.me | Pos\MeController@show | — | قراءة | Demo | Node (C5) |
 | POST | `/pos/movements` | pos.movements.store | Pos\MovementController@store | — | كتابة · مال | Activity، Books، Demo، Permissions، PosCashier | Node (C5) |
 | POST | `/pos/occasions` | pos.occasions.store | Pos\PosController@storeOccasion | — | كتابة | Activity، Demo، FlowerOrder | Node (C5) |
@@ -24,13 +24,13 @@
 | DELETE | `/pos/orders/{id}` | pos.orders.discard | Pos\PosController@discard | — | كتابة · مال | Demo | Node (C5) |
 | GET | `/pos/orders/{id}/resume` | pos.orders.resume | Pos\PosController@resume | — | قراءة | CustomArrangement، Demo | Node (C5) |
 | GET | `/pos/orders/{number}` | pos.order-details | Pos\PageController@orderDetails | — | قراءة | Demo، NotesAndEdits | Node (C5) |
-| POST | `/pos/orders/{number}/balance` | pos.orders.balance.collect | Pos\OrderEditController@collect | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
-| POST | `/pos/orders/{number}/items` | pos.orders.items.store | Pos\OrderEditController@store | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
-| PUT | `/pos/orders/{number}/items/{item}` | pos.orders.items.update | Pos\OrderEditController@update | — | كتابة · مال | Demo، OrderCorrection | Laravel |
-| PUT | `/pos/orders/{number}/items/{item}/addons/{addon}` | pos.orders.items.addons.update | Pos\OrderEditController@addon | — | كتابة · مال | Demo، OrderCorrection | Laravel |
-| PUT | `/pos/orders/{number}/items/{item}/note` | pos.orders.items.note | Pos\OrderEditController@note | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
-| POST | `/pos/orders/{number}/items/{item}/replace` | pos.orders.items.replace | Pos\OrderEditController@replace | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
-| PUT | `/pos/orders/{number}/payment` | pos.orders.payment.update | Pos\OrderEditController@payment | — | كتابة · مال | Demo، OrderCorrection | Laravel |
+| POST | `/pos/orders/{number}/balance` | pos.orders.balance.collect | Pos\OrderEditController@collect | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Node (C5) |
+| POST | `/pos/orders/{number}/items` | pos.orders.items.store | Pos\OrderEditController@store | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Node (C5) |
+| PUT | `/pos/orders/{number}/items/{item}` | pos.orders.items.update | Pos\OrderEditController@update | — | كتابة · مال | Demo، OrderCorrection | Node (C5) |
+| PUT | `/pos/orders/{number}/items/{item}/addons/{addon}` | pos.orders.items.addons.update | Pos\OrderEditController@addon | — | كتابة · مال | Demo، OrderCorrection | Node (C5) |
+| PUT | `/pos/orders/{number}/items/{item}/note` | pos.orders.items.note | Pos\OrderEditController@note | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Node (C5) |
+| POST | `/pos/orders/{number}/items/{item}/replace` | pos.orders.items.replace | Pos\OrderEditController@replace | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Node (C5) |
+| PUT | `/pos/orders/{number}/payment` | pos.orders.payment.update | Pos\OrderEditController@payment | — | كتابة · مال | Demo، OrderCorrection | Node (C5) |
 | POST | `/pos/outbox/status` | pos.outbox.status | Pos\PosController@outboxStatus | throttle:60,1,pos-outbox-status | كتابة | Demo | Node (C5) |
 | GET | `/pos/payments` | pos.payments | Pos\PageController@payments | — | قراءة | Demo | Node (C5) |
 | GET | `/pos/print-jobs` | pos.printJobs.index | Pos\PrintJobController@index | — | قراءة | Demo، PosTerminal، PrintJobs | Node (C5) |

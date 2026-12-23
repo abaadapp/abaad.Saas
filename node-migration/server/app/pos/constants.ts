@@ -602,6 +602,14 @@ export const C = {
         "order_balance",
         "order_refund"
     ],
+    "DUES": {
+        "RECIPE": "recipe",
+        "ADDON": "addon",
+        "DUE": "due",
+        "REVERSAL": "reversal",
+        "CREDIT": "credit",
+        "SOURCE": "مستحقّات البوتيكات"
+    },
     "INVOICE_CANCELLED": "ملغاة",
     "TEMPLATE_STARTER": {
         "name": "طلب مخصص",

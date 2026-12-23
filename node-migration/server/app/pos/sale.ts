@@ -26,6 +26,7 @@ import type { Ctx, Reply } from './http.js'
 import { C } from './constants.js'
 import * as Cashier from './support/cashier.js'
 import * as Coupons from './support/coupons.js'
+import * as Dues from './support/dues.js'
 import * as Flags from './support/flags.js'
 import { customOccasions } from './support/flower.js'
 import { json } from './support/json.js'
@@ -233,6 +234,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     const loyalty = Shop.loyaltyRules(s, c.shop)
     const redeem = await resolveRedemption(x, c, loyalty, customer, base, couponDiscount, d)
     const discount = r3(Math.min(couponDiscount + redeem.discount, base))
+    await Dues.assertCovered(c, lines, base, discount)
     const delivery = r3(fl(d.delivery_fee))
     const vat = await Shop.vatOf(c.bid, s)
     const tax = L.taxFor(lines, vat, base, discount)
@@ -268,7 +270,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
         `insert into coupon_redemptions (business_id, coupon_id, order_id, store_payment_intent_id, customer_id, customer_key, reserved_until, redeemed_at, created_at, updated_at) values ($1, $2, $3, null, $4, $5, null, ${NOW}, ${NOW}, ${NOW}) on conflict do nothing`,
         [coupon.business_id, coupon.id, order.id, customer?.id ?? null, couponKey ?? 'customer:' + customer!.id]
       )
-    await L.writeItems(x, c, order.id, lines)
+    await L.writeItems(x, c, order.id, lines, order)
     const used = L.usage(lines)
     await takeOff(x, c, branch.id, used.sale, C.STOCK_TYPES.SALE, cashier, null)
     await takeOff(x, c, branch.id, whole(used.recipe), C.STOCK_TYPES.RECIPE, cashier, order.number)

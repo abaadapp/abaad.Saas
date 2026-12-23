@@ -24,13 +24,15 @@ function chunkAt(text, at) {
   for (; depth; i++) { const ch = text.charCodeAt(i); if (inside) { if (ch === 92) i++; else if (ch === 34) inside = false } else if (ch === 34) inside = true; else if (ch === 123) depth++; else if (ch === 125) depth-- }
   return text.slice(at, i)
 }
+// لكلّ نظامٍ وصيغةٍ نصُّها: القاموسُ في HTML يُهرَّب غيرَ تهريبه في JSON
 function lighten(base, text) {
   const at = text.indexOf(MARK)
   if (at < 0) return text
+  if (text[0] === '<') base += ' html'
   dict[base] ??= chunkAt(text, at)
   return text.startsWith(dict[base], at) ? text.slice(0, at) + '"translations":"«dict»"' + text.slice(at + dict[base].length) : text
 }
-export const dictDiffs = () => (dict[L] && dict[N] ? deepDiff(JSON.parse(`{${dict[L]}}`), JSON.parse(`{${dict[N]}}`)) : [])
+export const dictDiffs = () => ['', ' html'].flatMap((k) => (dict[L + k] && dict[N + k] ? deepDiff(JSON.parse(`{${dict[L + k]}}`), JSON.parse(`{${dict[N + k]}}`)) : []))
 let version = null
 export const limit = { node: 60000 }
 /** كـfetchPage في auto/lib بالشكل نفسه، بقاموسٍ مخفَّف */

@@ -89,6 +89,8 @@ async function send(baseUrl, step, dflt) {
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
 async function side(baseUrl, def) {
+  // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
+  if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)

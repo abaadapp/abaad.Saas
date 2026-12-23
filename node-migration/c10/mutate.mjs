@@ -24,7 +24,7 @@ async function check([name, pattern]) {
   if (tool?.name !== name) {
     await quit(); tool = { name, out: '', p: spawn('node', [resolve(import.meta.dirname, `${name}.mjs`), '--serve'], { stdio: ['pipe', 'pipe', 'pipe'] }) }; const t = tool
     for (const s of [t.p.stdout, t.p.stderr]) s.on('data', (d) => { t.out += d; t.look?.() }); t.p.on('exit', () => t.look?.())
-    if ((await until(t, /@@ready\n/)).status) throw new Error(`${name}: ${t.out.slice(-800)}`)
+    if ((await until(t, /@@ready\n/)).status) { const log = resolve(POC, `results/mutate-${name}-${Date.now()}.log`); writeFileSync(log, t.out); throw new Error(`${name}: البذرُ سقط — ${log}`) }
   }
   tool.out = ''; tool.p.stdin.write(pattern + '\n'); return until(tool, /@@(ok|bad)\n/)
 }

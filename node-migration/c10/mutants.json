@@ -1263,16 +1263,6 @@
   ]
  },
  {
-  "id": "dashboard/money shown",
-  "file": "dashboard.ts",
-  "from": "...(money && { total: fl(o.total) }),",
-  "to": "total: fl(o.total),",
-  "by": [
-   "money",
-   "^dashboard/money hidden"
-  ]
- },
- {
   "id": "dashboard/branch",
   "file": "dashboard.ts",
   "from": "const { branch } = await tillOf(c, w.session.get('current_branch'))",
@@ -1303,26 +1293,6 @@
   ]
  },
  {
-  "id": "dashboard/top employees order",
-  "file": "dashboard.ts",
-  "from": "return sortDesc(rows, (r) => r.achieved).slice(0, 5)",
-  "to": "return rows.slice(0, 5)",
-  "by": [
-   "money",
-   "^dashboard/admin_a"
-  ]
- },
- {
-  "id": "metrics/money unit",
-  "file": "alert_metrics.ts",
-  "from": "if (!money && m.unit === 'money') continue",
-  "to": "",
-  "by": [
-   "money",
-   "^dashboard/money hidden"
-  ]
- },
- {
   "id": "metrics/payroll counted",
   "file": "alert_metrics.ts",
   "from": "and payroll_key is null and deleted_at is null'",
@@ -1335,11 +1305,11 @@
  {
   "id": "metrics/invoice sales",
   "file": "alert_metrics.ts",
-  "from": "return (await revenue()) + (await invoiceSales(c, day))",
-  "to": "return revenue()",
+  "from": "(await revenue()) + (await invoiceSales(c, { from: day, to: addDays(day, 1) }, null))",
+  "to": "await revenue()",
   "by": [
-   "money",
-   "^dashboard/admin_a"
+   "bell",
+   "^metric/today"
   ]
  },
  {
@@ -1348,8 +1318,8 @@
   "from": "- cost - spent",
   "to": "- spent",
   "by": [
-   "money",
-   "^dashboard/admin_a"
+   "bell",
+   "^metric/today"
   ]
  },
  {

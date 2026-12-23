@@ -2,7 +2,7 @@
  * C11 — سياقُ طلبٍ واحد في قسم المشتريات: اتّصالُ C3 (معاملاتٌ بنقاط حفظ، insert/update كما يحكم Eloquent، والدفتر) ومعه من طلب.
  * وختمُ LiveStamp كما في Laravel: يُسمع كلُّ استعلامِ كتابةٍ على جدولٍ غير صامت، ولو تُراجع عنه بعدها.
  */
-import type { PoolClient } from 'pg'
+import pg, { type PoolClient } from 'pg'
 import { Ctx as Console, type Row } from '../console/ctx.js'
 import { LedgerRefused } from '../console/support/ledger.js'
 import { DateTime, now, APP_TZ } from '../console/clock.js'
@@ -19,6 +19,12 @@ export type { Row } from '../console/ctx.js'
 export { num } from '../console/ctx.js'
 export { now, DateTime }
 export const PERM = C.PERMISSIONS as unknown as Record<string, string>
+/** كما في console/ctx.ts: numeric والتواريخُ نصوصٌ كما هي، وbigint عدد */
+const RAW = new Set([1700, 1082, 1114, 1184, 114, 3802])
+const types = {
+  getTypeParser: (oid: number, format?: any) =>
+    RAW.has(oid) ? (v: any) => v : oid === 20 ? Number : pg.types.getTypeParser(oid, format),
+}
 const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 
 /** RuntimeException برسالةٍ تُعرض: يلتقطها المتحكّم فتعود إلى النموذج */
@@ -46,12 +52,20 @@ export function runtimeMessage(e: unknown): string {
   throw e
 }
 
+/**
+ * الاستعلامُ خارج المعاملة من المجمع مباشرةً، والاتّصالُ لا يُحجز إلّا ما دامت معاملة. فطلبٌ يحجز اتّصالًا ثمّ يطلب ثانيًا من
+ * المجمع نفسه (وحداتُ القراءة المشتركة تفعل) يوقف الخادم كلّه متى تزامن بعدد المجمع (أربعة).
+ */
 export class Tx extends Console {
-  constructor(
-    readonly conn: PoolClient,
-    readonly http: Http
-  ) {
-    super(conn, http.locale, () => {})
+  private client: PoolClient | null = null
+  private level = 0
+  constructor(readonly http: Http) {
+    super(null as unknown as PoolClient, http.locale, () => {})
+  }
+  /** اتّصالُ المعاملة المفتوحة، لما يُستعار من وحداتٍ تأخذه (t5/stock) */
+  get conn(): PoolClient {
+    if (!this.client) throw new Error('خارج المعاملة')
+    return this.client
   }
   get bid(): number {
     return this.http.bid
@@ -60,17 +74,43 @@ export class Tx extends Console {
     return this.http.user
   }
   override async exec(text: string, values: any[] = []) {
-    const r = await super.exec(text, values)
+    const result = await (this.client ?? db).query({ text, values, types } as any)
+    const r = { rows: result.rows as Row[], count: result.rowCount ?? 0 }
     const table = WRITES.exec(text)?.[1]
     if (table && !(K.QUIET as readonly string[]).includes(table)) this.http.wrote = true
     return r
+  }
+  /** DB::transaction — المتداخلةُ نقطةُ حفظ */
+  override async tx<T>(work: () => Promise<T>): Promise<T> {
+    const outer = this.level === 0
+    const client = (this.client ??= await db.connect())
+    const point = `trans${this.level + 1}`
+    try {
+      await client.query(outer ? 'begin' : `savepoint ${point}`)
+      this.level++
+      try {
+        const out = await work()
+        if (outer) await client.query('commit')
+        return out
+      } catch (e) {
+        await client.query(outer ? 'rollback' : `rollback to savepoint ${point}`)
+        throw e
+      } finally {
+        this.level--
+      }
+    } finally {
+      if (outer) {
+        this.client = null
+        client.release()
+      }
+    }
   }
   may(action: string): boolean {
     return P.may(this.user, action)
   }
   /** Activity::log */
   async log(action: string, description: string, subject: { id?: number; type?: string } = {}) {
-    await logActivity(this.conn, this.http, action, description, {
+    await logActivity(this.client ?? db, this.http, action, description, {
       subjectId: subject.id,
       subjectType: subject.type,
     })
@@ -80,16 +120,6 @@ export class Tx extends Console {
     return row ? Object.values(row)[0] : null
   }
 }
-/** اتّصالٌ واحدٌ للطلب، ثمّ يُردّ. المعاملةُ يفتحها من يحتاجها */
-export async function within<T>(c: Http, work: (x: Tx) => Promise<T>): Promise<T> {
-  const conn = await db.connect()
-  try {
-    return await work(new Tx(conn, c))
-  } finally {
-    conn.release()
-  }
-}
-
 /** معرّفٌ من المسار أو المدخل: ما ليس عددًا صحيحًا في مدى bigint لا صفَّ له */
 export const key = (v: unknown): string => (/^\d{1,18}$/.test(String(v ?? '')) ? String(v) : '0')
 export const notFound = (model: string, id: unknown) =>

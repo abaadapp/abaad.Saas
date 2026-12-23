@@ -111,9 +111,8 @@ async function custom(x: Tx, m: Row[], parts: Map<number, number>, amount: numbe
   if (Math.abs(round3(total) - amount) > 0.0005) throw new Refused(x.__('مجموعُ التوزيع يجب أن يساوي مبلغ السداد.'))
   return parts
 }
-/** json_encode لخريطةٍ من معرّفٍ إلى مبلغ: العائمُ الصحيح يُكتب «5.0» */
-export const jsonParts = (parts: Map<number, number>) =>
-  `{${[...parts].map(([k, v]) => `"${k}":${Number.isInteger(v) ? v.toFixed(1) : String(v)}`).join(',')}}`
+/** json_encode لخريطةٍ من معرّفٍ إلى مبلغ، بترتيبها */
+export const jsonParts = (parts: Map<number, number>) => `{${[...parts].map(([k, v]) => `"${k}":${v}`).join(',')}}`
 export const lineKey = (key: string, invoiceId: number) =>
   `${Buffer.byteLength(key) <= 40 ? key : createHash('sha256').update(key).digest('hex').slice(0, 40)}:${invoiceId}`
 

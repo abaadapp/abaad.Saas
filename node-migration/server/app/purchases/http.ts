@@ -21,7 +21,7 @@ import { phpInt, phpJson, resolvePage, type Meta } from '../t5/php.js'
 import { db } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { K } from './constants.js'
-import { Forbidden, PERM, runtimeMessage, within, type Tx } from './ctx.js'
+import { Forbidden, PERM, runtimeMessage, Tx } from './ctx.js'
 import { stalePage } from './stale_export.js'
 
 export { back, routeUrl, Abort }
@@ -36,15 +36,11 @@ export const behind =
     if (opts.export && (await refusedExport(ctx))) return
     try {
       return await merchant(ctx, (c, request) =>
-        within(c, async (x) => {
-          try {
-            return await action(x, request)
-          } catch (e) {
-            if (e instanceof Forbidden) throw new Abort(403, e.message)
-            if (e instanceof ClosedPeriod) return closedPeriod(ctx, e.message)
-            if (e instanceof HttpException) return failed(ctx, e.status, e.message)
-            throw e
-          }
+        action(new Tx(c), request).catch((e) => {
+          if (e instanceof Forbidden) throw new Abort(403, e.message)
+          if (e instanceof ClosedPeriod) return closedPeriod(ctx, e.message)
+          if (e instanceof HttpException) return failed(ctx, e.status, e.message)
+          throw e
         })
       )
     } catch (e) {

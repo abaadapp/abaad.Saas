@@ -26,7 +26,8 @@ case "$ID" in
   c6) run map node c6/map.mjs --check; run vectors node c6/vectors.mjs; run writes node c6/writes.mjs --quiet ;;
   c7) run seed node c7/seed.mjs; run pages node c7/pages.mjs; for s in ledger payroll receivables; do run "$s" node c7/run-scenarios.mjs $s; done
       run closed node c7/run-scenarios.mjs closed --closed "${C13_CLOSED:-2026-11-30}" ;;
-  c8) run routes node c8/routes.mjs --check; run pages node c8/pages.mjs; run writes node c8/writes.mjs --quiet ;;
+  c8) run seed-c2 php c2/seed.php --big; php t4/oracle.php > /dev/null   # c8/world.mjs reads shop 7 and the c2-* users, which only C2's seed writes
+      run routes node c8/routes.mjs --check; run pages node c8/pages.mjs; run writes node c8/writes.mjs --quiet ;;
   c9) for p in Providers/AppServiceProvider.php Support/Website/Domain/ManualDnsProvider.php; do f=$(basename $p); [ -f "$OUT/$f" ] || cp "laravel-ref/app/$p" "$OUT/$f"; echo "laravel-ref/app/$p" > "$OUT/$f.path"; done
       python3 c9/hooks.py; restart bash servers.sh start; node c9/stub.mjs > "$OUT/stub.log" 2>&1 & STUB=$!; sleep 1
       run pages node c9/pages.mjs; run writes node c9/writes.mjs --quiet; kill $STUB ;;

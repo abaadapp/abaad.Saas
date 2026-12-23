@@ -31,8 +31,9 @@ add(cheap, T, `${T}?page=2&per_page=4`, `${T}?q=${encodeURIComponent('تعويض
 add(cheap, ...['pending', 'تحت التحصيل', 'محصَّل', 'مرتجع', 'x'].map((s) => `/admin/finance/cheques?status=${encodeURIComponent(s)}`))
 const M = '/admin/finance/summary'
 add(some, M); add(cheap, `${M}?range=today`, `${M}?range=week`, `${M}?range=year`, `${M}?range=all`, `${M}?period=month&month=2026-10`, `${M}?period=month&month=2026-11`, `${M}?period=custom&from=2026-10-01&to=2026-12-20`, `${M}?period=year&year=2026`, `${M}?period=previous_month`)
+add(['admin_a', 'accountant_a', 'admin_b'], '/admin/finance/payment-links', '/admin/finance/payment-links?status=pending', '/admin/finance/payment-links?status=failed', '/admin/finance/payment-links?status=x')
 add(['admin_a', 'admin_b'], '/admin/finance/paymob-settlements/candidates', '/admin/finance/paymob-settlements/candidates?after=' + encodeURIComponent('2026-12-12 11:00:00|intent|3'), '/admin/finance/paymob-settlements/candidates?after=x', '/admin/finance/payment-links/invoices', `/admin/finance/payment-links/invoices?customer_id=${customers[0]}`, `/admin/finance/payment-links/invoices?customer_id=${customers[1]}`)
-add(['accountant_a', 'manager_a'], '/admin/finance/dues', '/admin/finance/receivables', '/admin/finance/uncollected')
+add(['admin_a', 'accountant_a', 'manager_a'], '/admin/finance/dues', '/admin/finance/receivables', '/admin/finance/uncollected')
 
 // فرزٌ بعمودٍ يتكرّر بلا كاسر تعادل: ترتيبُ المتعادلين عند Laravel بحسب خطّة القاعدة (LARAVEL-DIFFERENCES ج٧)، فتُقارَن مجموعاتُهم والصفحةُ تسع الكلّ
 const TIES = /\/journal\?sort=(date|description|source)&.*per_page=100/

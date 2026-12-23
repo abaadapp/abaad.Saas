@@ -29,10 +29,10 @@
 | GET /admin/finance/journal | admin.finance.journal | — | Admin/Finance/JournalController@index | Ledger، Pagination، Search، Sort | قراءة | منقول |
 | POST /admin/finance/journal | admin.finance.journal.store | — | Admin/Finance/JournalController@store | Activity، Ledger | كتابة · مال | منقول |
 | POST /admin/finance/journal/{id}/reverse | admin.finance.journal.reverse | may:journal.reverse | Admin/Finance/JournalController@reverse | Activity، Ledger | كتابة · مال | منقول |
-| GET /admin/finance/payment-links | admin.finance.paymentLinks | — | Admin/Finance/PaymentLinkController@index | PaymentLinks، PaymobSettlements | قراءة | ينتظر `PaymentLinks` من C6 |
-| POST /admin/finance/payment-links | admin.finance.paymentLinks.store | — | Admin/Finance/PaymentLinkController@store | PaymentLinks | كتابة · مال | ينتظر `PaymentLinks` من C6 |
+| GET /admin/finance/payment-links | admin.finance.paymentLinks | — | Admin/Finance/PaymentLinkController@index | PaymentLinks، PaymobSettlements | قراءة | منقول |
+| POST /admin/finance/payment-links | admin.finance.paymentLinks.store | — | Admin/Finance/PaymentLinkController@store | PaymentLinks | كتابة · مال | ينتظر عميلَ Paymob من C6 |
 | GET /admin/finance/payment-links/invoices | admin.finance.paymentLinks.invoices | — | Admin/Finance/PaymentLinkController@invoices | — | قراءة | منقول |
-| POST /admin/finance/payment-links/{id}/cancel | admin.finance.paymentLinks.cancel | — | Admin/Finance/PaymentLinkController@cancel | PaymentLinks | كتابة · مال | ينتظر `PaymentLinks` من C6 |
+| POST /admin/finance/payment-links/{id}/cancel | admin.finance.paymentLinks.cancel | — | Admin/Finance/PaymentLinkController@cancel | PaymentLinks | كتابة · مال | ينتظر عميلَ Paymob من C6 |
 | POST /admin/finance/paymob-settlement-items/{id}/remove | admin.finance.paymobSettlementItems.remove | may:paymob.settle | Admin/Finance/PaymentLinkController@unattributeSettlementItem | PaymobSettlements | كتابة · مال | منقول |
 | POST /admin/finance/paymob-settlements | admin.finance.paymobSettlements.store | may:paymob.settle | Admin/Finance/PaymentLinkController@settle | PaymobSettlements | كتابة · مال | منقول |
 | GET /admin/finance/paymob-settlements/candidates | admin.finance.paymobSettlements.candidates | — | Admin/Finance/PaymentLinkController@payoutCandidates | PaymobSettlements | قراءة | منقول |
@@ -45,17 +45,17 @@
 | POST /admin/finance/paymob-settlements/{id}/post | admin.finance.paymobSettlements.post | may:paymob.settle | Admin/Finance/PaymentLinkController@postSettlementDraft | PaymobSettlements | كتابة · مال | منقول |
 | POST /admin/finance/paymob-settlements/{id}/retry | admin.finance.paymobSettlements.retry | may:paymob.settle | Admin/Finance/PaymentLinkController@retrySettlement | PaymobSettlements | كتابة · مال | منقول |
 | POST /admin/finance/paymob-settlements/{id}/waiting | admin.finance.paymobSettlements.waiting | may:paymob.settle | Admin/Finance/PaymentLinkController@addWaitingToSettlementDraft | PaymobSettlements | كتابة · مال | منقول |
-| GET /admin/finance/pdf | admin.finance.pdf | — | PdfController@financeReport | Activity، Pdf، PdfRows، TenantExportGuard، TransactionsList | قراءة | PDF (قرار المالك) |
+| GET /admin/finance/pdf | admin.finance.pdf | — | PdfController@financeReport | Activity، Pdf، PdfRows، TenantExportGuard، TransactionsList | قراءة | PDF — عند C15 |
 | GET /admin/finance/receivables | admin.finance.receivables | — | Admin/ReceivablesController@index | Receivables | قراءة | منقول |
 | POST /admin/finance/receivables/{customer}/bill | admin.finance.customerBill | — | Admin/ReceivablesController@bill | CustomerInvoices | كتابة · مال | ينتظر `CustomerInvoices::issue` من C6 |
 | PUT /admin/finance/receivables/{customer}/credit | admin.finance.customerCredit | — | Admin/ReceivablesController@credit | Activity، CreditSales | كتابة · مال | منقول |
 | GET /admin/finance/receivables/{customer}/statement | admin.finance.customerStatement | — | Admin/ReceivablesController@statement | CreditSales، Receivables | قراءة | منقول |
-| GET /admin/finance/receivables/{customer}/statement/pdf | admin.finance.customerStatement.pdf | — | PdfController@customerAccountStatement | Activity، Pdf، Receivables، TenantExportGuard | قراءة | PDF (قرار المالك) |
+| GET /admin/finance/receivables/{customer}/statement/pdf | admin.finance.customerStatement.pdf | — | PdfController@customerAccountStatement | Activity، Pdf، Receivables، TenantExportGuard | قراءة | PDF — عند C15 |
 | GET /admin/finance/statement/{id?} | admin.finance.statement | — | Admin/Finance/BankAccountController@statement | Bank، Ledger | قراءة | منقول |
 | GET /admin/finance/summary | admin.finance.summary | — | Admin/Finance/OverviewController@summary | Bank، BoutiqueHolds، BoutiqueReturns، Ledger، Receivables، ReportingPeriod، Settlements، SupplierInvoices | قراءة | منقول |
 | GET /admin/finance/transactions | admin.finance.transactions | — | Admin/FinanceController@index | Books، Pagination، Sort، TransactionsList | قراءة | منقول |
 | POST /admin/finance/transactions | admin.finance.store | — | Admin/FinanceController@store | Books | كتابة · مال | منقول |
-| GET /admin/finance/transactions/{id}/paper | admin.finance.transactionPaper | — | Admin/FinanceController@paper | — | قراءة | ينتظر ورقة البيع (`PdfController::saleHtml`، Blade) |
+| GET /admin/finance/transactions/{id}/paper | admin.finance.transactionPaper | — | Admin/FinanceController@paper | — | قراءة | ورقةٌ مطبوعة (`PdfController::saleHtml`) — عند C15 |
 | GET /admin/finance/uncollected | admin.finance.uncollected | may:receivables.uncollected.view | Admin/UncollectedController@index | Receivables، UncollectedList | قراءة | منقول |
 | GET /admin/finance/xlsx | admin.finance.xlsx | — | Admin/ReportExportController@financeXlsx | Activity، Exports، TransactionsList | قراءة | منقولٌ في C2 (`routes_c2.ts`) |
 | GET /admin/payroll | admin.payroll.index | — | Admin/Payroll/PayrollRunController@index | Ledger، PayrollDraft، PayrollMoney، PayrollSwitches، ReportingPeriod، SocialProtection | قراءة | منقول |
@@ -76,4 +76,4 @@
 | POST /admin/payroll/{id}/lines | admin.payroll.lines.add | — | Admin/Payroll/PayrollRunController@addLine | PayrollAccruals | كتابة · مال | منقول |
 | POST /admin/payroll/{id}/pay | admin.payroll.pay | — | Admin/Payroll/PayrollPaymentController@pay | Bank، Books، CustomerPayments، Ledger، PayrollSwitches | كتابة · مال | منقول |
 
-المجموع 73: منقول 65 · ينتظر `PaymentLinks` من C6 3 · PDF (قرار المالك) 2 · ينتظر `CustomerInvoices::issue` من C6 1 · ينتظر ورقة البيع (`PdfController::saleHtml`، Blade) 1 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.
+المجموع 73: منقول 66 · ينتظر عميلَ Paymob من C6 2 · PDF — عند C15 2 · ينتظر `CustomerInvoices::issue` من C6 1 · ورقةٌ مطبوعة (`PdfController::saleHtml`) — عند C15 1 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.

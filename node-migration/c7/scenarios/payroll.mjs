@@ -15,7 +15,37 @@ const as = (actor, s) => ({ ...s, actor, name: `${s.name}@${actor}` })
 const base = { basic: '300', allowances: '20.500', overtime: '0' }
 const rate = (b) => ({ branch_code: 'jobs', party: 'employer', rate_percent: '1.5', wage_basis: 'gross', effective_from: '2026-06-01', ...b })
 const payNov = (o) => post(`${P}/{{nov}}/pay`, { lines: ['{{nAcc}}', '{{nCash}}', '{{nMan}}'], paid_at: '2026-12-20', from: 'cash', ...o })
+// ── عالَمٌ مُجهَّز: سلفٌ بأقساطٍ في مسوّدةٍ ومعتمدةٍ ومصروفة، واستحقاقُ نهاية الخدمة وتسوياتُه، ودفعةٌ جزئيّة، وموظّفٌ محذوف (وتقرؤه policies.mjs والسياساتُ مفتوحة)
+const L = { oAcc: 1, nAcc: 5, nCash: 6, nMan: 7, dAcc: 9, dCash: 10, dMan: 11, dSales: 12 }, now = `'2026-12-01 10:00:00'`
+const rows = (table, cols, ...list) => list.map((r) => `insert into ${table} (${cols}, created_at, updated_at) values (${r}, ${now}, ${now})`)
+export const world = [
+  `update users set deleted_at = ${now}, covered_by_art61 = true where email = 'removed_a@poc.test'`, `update users set covered_by_art61 = true where email = 'manager_a@poc.test'`,
+  ...rows('employee_advances', 'id, business_id, user_id, amount, granted_on, note', `901, 1, 5, 100, '2026-12-01', 'أولى'`, `902, 1, 5, 50, '2026-12-01', null`, `903, 1, 7, 30, '2026-11-01', 'ثالثة'`, `904, 1, 14, 5, '2026-12-15', 'لمحذوف'`, `905, 1, 5, 10, '2026-10-01', 'استُردّت'`),
+  ...rows('payroll_deductions', 'business_id, payroll_line_id, type, amount, employee_advance_id, reason, penalty_notice_on, penalty_hearing_on, penalty_days', `1, ${L.dAcc}, 'advance_installment', 10, 901, null, null, null, null`, `1, ${L.nAcc}, 'advance_installment', 20, 901, null, null, null, null`, `1, ${L.dAcc}, 'absence', 5, null, 'غياب', null, null, null`,
+    `1, ${L.nAcc}, 'penalty', 1.5, null, 'تأخّر', '2026-11-02', '2026-11-04', 0.5`, `1, ${L.oAcc}, 'advance_installment', 5, 902, null, null, null, null`, `1, ${L.dAcc}, 'advance_installment', 10, 905, null, null, null, null`),
+  `update payroll_lines set deductions = 25, net = 365.750 where id = ${L.dAcc}`, `update payroll_runs set deductions = 25, net = 1397.417 where id = 3`,
+  `update payroll_lines set eosb_accrued = 10.5, sp_employer = 1.25, sp_employee = 0.75, penalty_held = 2 where id = ${L.oAcc}`, `update payroll_lines set eosb_accrued = 11.25, paid_amount = 100 where id = ${L.nAcc}`, `update payroll_lines set eosb_accrued = 99 where id = ${L.dAcc}`, `update payroll_lines set eosb_accrued = 0 where id = ${L.nCash}`,
+  ...rows('eosb_settlements', 'id, business_id, user_id, amount, released, shortfall, paid_on, method, note', `901, 1, 5, 4, 3, 1, '2026-12-01', 'نقدي', 'أ'`, `902, 1, 5, 5, 5, 0, '2026-12-01', 'بنكي', null`, `903, 1, 14, 6, 6, 0, '2026-12-02', 'نقدي', 'لمحذوف'`),
+  `insert into eosb_settlements (id, business_id, user_id, amount, released, shortfall, paid_on, method, created_at, updated_at) select 1000 + i, 1, 7, i, 0, i, date '2026-01-01' + i, 'نقدي', ${now}, ${now} from generate_series(1, 100) i`,
+]
+export const PAGES = ['', '?run=1', '?run=2', '?run=3', '/payments', '/payments?run=1', '/payments?run=2', '/payments?run=3', '/advances', '/end-of-service', '/social-protection'].map((u) => ({ method: 'GET', path: P + u }))
+const W = (name, prep, ...steps) => ({ ...S('عالَم/' + name, ...steps), prep: [...world, ...prep] })
+const zero = `update users set basic_salary = 0, allowances = 0 where business_id = 1`
+export const lineEdges = (approve) => [
+  W('اعتماد/أقساطٌ-بقدر-الباقي', [], approve), W('اعتماد/قسطٌ-فوق-الباقي', [`update payroll_deductions set amount = 10.001 where employee_advance_id = 905`], approve),
+  W('اعتماد/خصمٌ-يساوي-المستحقّ', [`update payroll_lines set deductions = basic + allowances + overtime, net = 0 where id = ${L.dCash}`], approve), W('اعتماد/خصمٌ-فوق-المستحقّ', [`update payroll_lines set deductions = basic + allowances + overtime + 0.001, net = 0 where id = ${L.dCash}`], approve),
+  W('اعتماد/سطرٌ-بأصفار', [`update payroll_lines set basic = 0, allowances = 0, overtime = 0, deductions = 0, net = 0 where id = ${L.dCash}`], approve), W('اعتماد/صافٍ-صفر', [`update payroll_runs set net = 0 where id = 3`], approve),
+]
 export default [
+  W('صفحات', [], ...PAGES), as('accountant_a', W('صفحات', [], ...PAGES)), W('صفحات/لا-معتمدة', [`update payroll_runs set status = 'مصروفة' where id = 2`], { method: 'GET', path: P + '/payments' }),
+  ...lineEdges(post(`${P}/{{dec}}/approve`)),
+  W('صرف/سطرٌ-لا-باقيَ-له', [`update payroll_lines set paid_amount = net where id = ${L.nCash}`], payNov({ lines: ['{{nCash}}'] }), payNov({ lines: ['{{nCash}}', '{{nAcc}}'] }), payNov({ lines: ['{{nMan}}'] })),
+  W('حذف-سطرٍ-له-بنود', [], del(`${P}/lines/{{dAcc}}`)), W('سطر/قسطٌ-بقدر-الباقي', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '80', employee_advance_id: 901, penalty_days: '2', reason: 'ق' }] })),
+  W('سطر/قسطٌ-فوق-الباقي', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'other', amount: '1' }, { type: 'advance_installment', amount: '80.001', employee_advance_id: 901 }] })),
+  W('سطر/قسطان-لسلفة', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '1', employee_advance_id: 901 }, { type: 'advance_installment', amount: '1', employee_advance_id: 901 }] })),
+  W('سطر/سلفةُ-غيره', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '1', employee_advance_id: 903 }] })),
+  W('سطر/إضافةُ-محذوف', [`update users set basic_salary = 5 where email = 'removed_a@poc.test'`], post(`${P}/{{dec}}/lines`, { user_id: 14, basic: '10', allowances: '0', overtime: '0' })),
+  ...[['بلا-رواتب', []], ['بدلاتٌ-وحدها', [`update users set allowances = 5 where email = 'sales_a@poc.test'`]], ['عُيّن-بعده-والسياسةُ-مغلقة', [`update users set basic_salary = 5, hired_on = '2026-10-15' where email = 'sales_a@poc.test'`]], ['لمحذوفٍ-وحده', [`update users set basic_salary = 5 where email = 'removed_a@poc.test'`]], ['لموقوفٍ-وحده', [`update users set basic_salary = 5 where email = 'suspended_a@poc.test'`]]].map(([n, p]) => W('فتح/' + n, [zero, ...p], post(P, { period: '2026-09' }))),
   S('فتح-شهر-سابق', post(P, { period: '2026-09' })),
   S('فتح-شهر-قادم', post(P, { period: '2027-01' })),
   S('فتح-شهر-مفتوح', post(P, { period: '2026-11' })),

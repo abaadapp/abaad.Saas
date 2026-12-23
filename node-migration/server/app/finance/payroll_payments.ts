@@ -25,7 +25,7 @@ export async function payments(f: F): Promise<Reply> {
   need(f, VIEW)
   const { x, bid } = f
   await ensureSystemAccounts(x, bid)
-  const runs = await x.q('select * from payroll_runs where business_id = $1 and status = any($2) order by period desc, id desc', [bid, [Pay.APPROVED, Pay.PAID]])
+  const runs = await x.q('select * from payroll_runs where business_id = $1 and status = any($2) order by period desc', [bid, [Pay.APPROVED, Pay.PAID]])
   const asked = query(f, 'run')
   const current = given(asked) ? runs.find((r) => r.id === Math.trunc(num(asked))) : (runs.find((r) => r.status === Pay.APPROVED) ?? runs[0])
   const rows = []

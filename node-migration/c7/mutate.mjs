@@ -13,12 +13,12 @@ mkdirSync(OUT, { recursive: true })
 
 /** الملفّ ← ما يفحصه: [صفحات، سيناريوهات] أو المتّجهات */
 const TESTS = {
-  'chart.ts': [/finance\/chart/, /ledger\/chart/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)/],
-  'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)/], 'overview.ts': [/balance-sheet|summary|dues/, null], 'movements.ts': [/transactions/, /receivables\/حركة/], 'receivables.ts': [/receivables/, /ائتمان/],
-  'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, null], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)/],
+  'chart.ts': [/finance\/chart/, /ledger\/chart|edges\/(شجرة|بلا)/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)|edges\/(?!بنك)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)|edges\/(بنك|شجرة|بلا)/],
+  'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان/],
+  'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob/],
-  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\//], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك/],
-  'support/receivables.ts': [/receivables|uncollected|summary/, null], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
+  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/بنك/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
+  'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
 }
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
@@ -54,12 +54,12 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
-const FILES = POLICIES ? ['policies'] : ['ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
-  const { q, db, jarOf, fetchPage, gaps, L } = await import('../auto/lib.mjs')
-  const R = await import('./runner.mjs'), { jobs, settle } = await import('./page-list.mjs')
+  const { q, db, fetchPage, gaps, L } = await import('../auto/lib.mjs')
+  const R = await import('./runner.mjs'), jarOf = R.jarOf, { jobs, settle } = await import('./page-list.mjs')
   const from = opt('--from', null), asked = from && new Set(readFileSync(from, 'utf8').split('\n'))
   const list = mutants().filter((m) => only.test(m.id) && (!asked || asked.has(m.id))), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
   const cache = { jars: {}, scenarios: {}, pages: [] }
@@ -94,10 +94,15 @@ if (worker === null) {
   const rows = done.flatMap((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
   const file = resolve(import.meta.dirname, 'equivalent-mutants.json'), known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   const lived = rows.filter((r) => !r.by), open = lived.filter((r) => !known[r.id])
-  writeFileSync(resolve(OUT, 'mutants-result.json'), JSON.stringify(rows, null, 1)); writeFileSync(resolve(OUT, 'survivors.txt'), open.map((r) => r.id).join('\n') + '\n')
-  const complete = rows.length === list.length && done.every((d) => d.code === 0)
-  console.log(`${open.length || !complete ? 'FAIL' : 'ok'} mutants: ${list.length} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، ناجية ${open.length}${complete ? '' : `، لم يُحكم على ${list.length - rows.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
-  process.exit(open.length || !complete ? 1 : 0)
+  // فروعُ الرواتب خلف سياساتٍ مغلقة: ما نجا منها هنا يُحكم عليه وهي مفتوحة (c7/policies.mjs --mutants)
+  const later = POLICIES ? [] : open.filter((r) => /payroll/.test(r.id.split(' ')[0])), left = open.filter((r) => !later.includes(r))
+  writeFileSync(resolve(OUT, 'mutants-result.json'), JSON.stringify(rows, null, 1)); writeFileSync(resolve(OUT, 'survivors.txt'), (POLICIES ? left : later).map((r) => r.id).join('\n') + '\n')
+  const complete = rows.length === list.length && done.every((d) => d.code === 0), table = {}
+  for (const r of rows) { const t = (table[r.id.split(' ')[0]] ??= [0, 0, 0, 0]); t[0]++; t[r.by ? 1 : known[r.id] ? 2 : 3]++ }
+  for (const [f, t] of Object.entries(table)) console.log(`| ${f} | ${t.join(' | ')} |`)
+  for (const r of left) console.log(`ناجية: ${r.id}`)
+  console.log(`${left.length || !complete ? 'FAIL' : 'ok'} mutants${POLICIES ? ' (السياساتُ مفتوحة)' : ''}: ${list.length} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، تنتظر السياسات ${later.length}، ناجية ${left.length}${complete ? '' : `، لم يُحكم على ${list.length - rows.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
+  process.exit(left.length || !complete ? 1 : 0)
 }
 
 // ── عاملٌ في نسخته
@@ -108,13 +113,16 @@ const cache = JSON.parse(readFileSync(resolve(MAIN, 'laravel-answers.json'), 'ut
 for (const p of cache.pages) settle(p.l, p.u)
 const jarFor = (a) => ({ ...cache.jars[a], ck: () => Object.entries(cache.jars[a].c).map(([k, v]) => `${k}=${v}`).join('; ') })
 let server = null
+// منفذٌ مشغولٌ بخادمٍ متروك يعني أنّ المفحوصَ غيرُ الطافر، فتنجو طفراتٌ لم تُفحص
+if (await fetch(N).then(() => true, () => false)) throw new Error(`خطأ: المنفذ ${N} مشغولٌ بخادمٍ آخر`)
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server?.kill('SIGKILL'); process.exit(1) })
 async function restart() {
   if (server) { server.kill('SIGKILL'); await new Promise((r) => (server.exitCode !== null || server.signalCode ? r() : server.on('exit', r))) }
   server = spawn('node', ['--import', '@poppinss/ts-exec', 'bin/server.ts'], { cwd: resolve(POC, 'server'), stdio: 'ignore', env: { ...process.env, PORT: process.env.ABAAD_NODE_PORT, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: '2M', T5_PHP_POST_MAX_SIZE: '8M' } })
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }
-const group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
+const kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
 /** يعيد اسمَ أوّل فحصٍ سقط، أو null */
 async function judge(m) {
   const t = TESTS[m.file]
@@ -127,12 +135,14 @@ async function judge(m) {
     if (hit) { await q(`update users set locale = null where email like '%@poc.test'`); return hit }
   }
   await q(`update users set locale = null where email like '%@poc.test'`)
-  if (t[1]) for (const f of FILES) {
-    const defs = group[f].filter((d) => t[1].test(d.name)); if (!defs.length) continue
+  // ما قتل من قبلُ يُسأل أوّلًا: الترتيبُ لا يبدّل الحكم (كلُّ سيناريو من لقطةٍ مستعادة) ويوفّر أكثر الوقت
+  const picked = (f) => group[f].filter((d) => t[1].test(d.name)).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
+  if (t[1]) for (const f of [...FILES].sort((a, b) => top(b) - top(a))) {
+    const defs = picked(f); if (!defs.length) continue
     if (f === 'closed') await R.books(q, R.CLOSED)
     try {
       await R.createBaseline(); const baseDump = await R.dumpState(gp.db_noise.map((x) => x.table))
-      for (const d of defs) { const r = await R.runScenario(d, { baseDump, replay: cache.scenarios[d.name], jarFor }).catch((e) => ({ threw: e })); if (r.threw || !R.verdict(d, r)) { await R.restoreBaseline(); return `${d.name} ${JSON.stringify(r.threw ? String(r.threw) : (r.respDiffs[0] ?? r.rowDiffs[0] ?? r.ledger ?? null))?.slice(0, 400)}` } }
+      for (const d of defs) { const r = await R.runScenario(d, { baseDump, replay: cache.scenarios[d.name], jarFor }).catch((e) => ({ threw: e })); if (r.threw || !R.verdict(d, r)) { kills[d.name] = (kills[d.name] ?? 0) + 1; await R.restoreBaseline(); return `${d.name} ${JSON.stringify(r.threw ? String(r.threw) : (r.respDiffs[0] ?? r.rowDiffs[0] ?? r.ledger ?? null))?.slice(0, 400)}` } }
     } finally { if (f === 'closed') await R.books(q, null) }
   }
   return null
@@ -143,8 +153,10 @@ try {
   for (const m of list) {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))
-    let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 45000))]) } finally { writeFileSync(path, code) }
-    console.log(JSON.stringify({ id: m.id, by })); if (by?.startsWith('مهلة')) await restart(); if (!by) console.log(`  نجت: ${m.id}`)
+    let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 300000))]) } finally { writeFileSync(path, code) }
+    console.log(JSON.stringify({ id: m.id, by })); if (!by) console.log(`  نجت: ${m.id}`)
+    // ما تجاوز المهلة لم يُحكم عليه: يتوقّف العاملُ بوضوح ولا يُعدّ قتلًا
+    if (by === 'مهلة') throw new Error('خطأ: تجاوزت المهلة: ' + m.id)
   }
 } finally { server?.kill('SIGKILL') }
 await db.end().catch(() => {}); process.exit(0)

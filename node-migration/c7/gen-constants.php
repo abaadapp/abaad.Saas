@@ -29,6 +29,8 @@ $out = [
         'PREPARATION_CANCEL' => App\Support\Permissions::PREPARATION_CANCEL,
     ],
     'PAYMENT_CREATE' => App\Support\Permissions::CUSTOMER_PAYMENT_CREATE,
+    'PAYMOB_SETTLE' => App\Support\Permissions::PAYMOB_SETTLE,
+    'LINK_CREATE' => App\Support\Permissions::PAYMENT_LINK_CREATE,
     'PAYMENT_CANCEL' => App\Support\Permissions::CUSTOMER_PAYMENT_CANCEL,
     'INVOICE_ISSUE' => App\Support\Permissions::CUSTOMER_INVOICE_ISSUE,
     'CREDIT_OVERRIDE' => App\Support\CreditSales::OVERRIDE,

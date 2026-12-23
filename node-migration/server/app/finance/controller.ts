@@ -56,6 +56,7 @@ export default class FinanceController {
   chequesBounce = fin(cheques.bounce)
   uncollected = fin(uncollected.index, 'receivables.uncollected.view')
 
+  paymentLinks = fin(settlements.links)
   settlementCandidates = fin(settlements.candidates)
   customerInvoices = fin(settlements.invoices)
   settlementStore = fin(settlements.store, 'paymob.settle')

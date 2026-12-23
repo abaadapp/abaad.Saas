@@ -9,6 +9,7 @@ const all = JSON.parse(readFileSync(resolve(import.meta.dirname, '../manifest/ro
 const ACTORS = ['guest', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'bound_a', 'admin_b', 'admin_c', 'admin_d', 'admin_e', 'super', 'psales']
 // موظّفون بصلاحياتٍ يدويّة: قسمٌ بلا فعله، وفعلٌ بلا قسمه
 const GRANTS = { sales_a: ['finance', 'employees'], delivery_a: ['employees', 'payroll.view', 'payroll.pay'], cashier_a: ['finance', 'bank.reconcile', 'journal.reverse', 'receivables.uncollected.view', 'customer.payment.create'] }
+const granted = (u) => `${u} + ${GRANTS[u].join('، ')}`, TAGS = [...ACTORS, ...Object.keys(GRANTS).map(granted)]
 const cells = {}; let n = 0, bad = 0
 for (const a of ACTORS) if (a !== 'guest') await jarOf(a)
 const run = async (who, tag) => {
@@ -29,11 +30,14 @@ await createBaseline()
 try {
   for (let i = 0; i < ACTORS.length; i += 6) await Promise.all(ACTORS.slice(i, i + 6).map((a) => run(a, a)))
   for (const [u, list] of Object.entries(GRANTS)) await q(`update users set permissions = $1, permissions_known = '2099-12' where email = $2`, [JSON.stringify(list), u + '@poc.test'])
-  await Promise.all(Object.keys(GRANTS).map((u) => run(u, `${u} + ${GRANTS[u].join('، ')}`)))
+  await Promise.all(Object.keys(GRANTS).map((u) => run(u, granted(u))))
 } finally { await restoreBaseline(); await dropBaseline() }
-const tags = Object.keys(Object.values(cells)[0]).sort((a, b) => a.includes('+') - b.includes('+') || ACTORS.indexOf(a) - ACTORS.indexOf(b))
+const tags = TAGS
 const md = `# C7 — مسارٌ × فاعل (مولَّد من \`c7/matrix.mjs\`، لا يُحرَّر)\n\nالخليّةُ حالةُ الردّ على النظامين معًا: \`403\` مُنع عند الباب، و\`200\`/\`302\`/\`404\`/\`422\` دخل. الكتابةُ بمدخلٍ فارغ وعلى معرّفٍ غائب.\n\n| المسار | ${tags.join(' | ')} |\n|---|${tags.map(() => '---').join('|')}|\n${Object.entries(cells).map(([r, c]) => `| ${r} | ${tags.map((t) => c[t]).join(' | ')} |`).join('\n')}\n`
 const file = resolve(import.meta.dirname, 'ACCESS-MATRIX.md')
-if (process.argv.includes('--check')) { if (readFileSync(file, 'utf8') !== md) { bad++; console.log('FAIL ACCESS-MATRIX.md: تبدّل القرار — شغّل node c7/matrix.mjs') } } else writeFileSync(file, md)
+if (process.argv.includes('--check')) {
+  const was = readFileSync(file, 'utf8').split('\n'), is = md.split('\n')
+  for (let i = 0; i < Math.max(was.length, is.length); i++) if (was[i] !== is[i]) { bad++; const [x, y] = [was[i] ?? '', is[i] ?? ''].map((l) => l.split(' | ')); console.log('FAIL ACCESS-MATRIX.md:', y[0], y.flatMap((c, k) => (c === x[k] ? [] : [`${tags[k - 1] ?? k}: ${x[k]} ⇐ ${c}`])).join('، ')) }
+} else writeFileSync(file, md)
 console.log(`${bad ? 'FAIL' : 'ok'} matrix: ${routes.length} مسارًا × ${tags.length} فاعلًا = ${n} قرارًا، ${bad} فروق`)
 await db.end(); process.exit(bad ? 1 : 0)

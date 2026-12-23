@@ -7,6 +7,8 @@ export const sql = (s) => execFileSync('psql', ['-d', 'postgres', '-qAtc', s], {
 /** ينسخ قاعدة المسار إلى كلّ اسم: النسخُ من قالبٍ يلزمه أن لا يتّصل به أحد، فيتوقّف الخادمان لحظةً ثمّ يعودان */
 export function cloneDatabase(names) {
   execFileSync('bash', ['servers.sh', 'stop-keep-db'], { cwd: POC, stdio: 'ignore' })
+  // عمّالُ php -S قد يتأخّر إغلاقُهم: تُنهى اتّصالاتُ قاعدة هذه الفتحة وحدها
+  sql(`select pg_terminate_backend(pid) from pg_stat_activity where datname = '${process.env.ABAAD_POC_DB}' and pid <> pg_backend_pid()`)
   try { for (const n of names) { dropDatabase(n); sql(`create database ${n} template ${process.env.ABAAD_POC_DB}`) } } finally { execFileSync('bash', ['servers.sh', 'start'], { cwd: POC, stdio: 'ignore' }) }
 }
 export const dropDatabase = (n) => sql(`drop database if exists ${n} with (force)`)

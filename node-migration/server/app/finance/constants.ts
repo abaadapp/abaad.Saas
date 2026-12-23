@@ -1047,6 +1047,8 @@ export const UNCOLLECTED = {
     "PREPARATION_CANCEL": "preparation.cancel"
 } as const
 export const PAYMENT_CREATE = "customerPayment.create" as const
+export const PAYMOB_SETTLE = "paymob.settle" as const
+export const LINK_CREATE = "paymentLink.create" as const
 export const PAYMENT_CANCEL = "customerPayment.cancel" as const
 export const INVOICE_ISSUE = "customerInvoice.issue" as const
 export const CREDIT_OVERRIDE = "credit.override" as const

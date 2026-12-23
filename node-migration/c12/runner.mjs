@@ -59,7 +59,7 @@ export async function side(baseUrl, def) {
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
-  began = Math.floor(Date.now() / 1000) * 1000 // أعمدةُ Laravel بدقّة الثانية
+  began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
@@ -84,7 +84,10 @@ function settled(v) {
 const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)
 /** C12-1 وC12-6: سطرا سجلٍّ يكتبهما Laravel أو لا يكتبهما بحسب سباق الأرشفة — يُحذفان من الجانبين في السيناريو الذي يصرّح بـ`archiveRace` وحده */
 const ARCHIVE_RACE = /^أصلُ الفاتورة .* المحفوظ ضاع|^تعذّرت أرشفة ملفّ الوثيقة/
+/** `sets`: مصفوفاتٌ يقرؤها Laravel بلا ORDER BY (C12-2) — تُقارَن مجموعةً، بأعضائها كلِّها */
+const sorted = (v, keys) => (Array.isArray(v) ? v.map((x) => sorted(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) && Array.isArray(x) ? [...x].sort((a, b) => a - b) : sorted(x, keys)])) : v)
 export function compare(def, l, n) {
+  if (def.sets) for (const r of [...l.replies, ...n.replies].flat()) if (r.page) r.page = sorted(r.page, def.sets)
   if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) { if (r.json) r.json = masked(r.json, def.mask); if (r.page) r.page = masked(r.page, def.mask) } }
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }

@@ -67,6 +67,8 @@ async function send(ctx: HttpContext, request: Req, reply: Reply, g: { user: any
   if ('json' in reply) return ctx.response.status(reply.status ?? 200).header('content-type', 'application/json').send(phpJson(reply.json))
   if ('html' in reply) for (const [k, v] of Object.entries(reply.headers ?? {})) ctx.response.header(k, v)
   if ('html' in reply) return ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send(reply.html)
+  // طلبُ Inertia لملفٍّ: وسيطُه يرى StreamedResponse بلا محتوى فيعيد إلى الصفحة السابقة (onEmptyResponse)
+  if ('file' in reply && ctx.request.header('x-inertia')) return redirect(ctx, request.previous())
   if ('file' in reply) return ctx.response.status(200).header('content-type', reply.type).header('content-disposition', disposition(reply.inline ? 'inline' : 'attachment', reply.name)).header('content-length', String(reply.file.length)).send(reply.file)
   if ('page' in reply) {
     const { clear_history: clear, ...inertia } = g.session.inertia ?? {}

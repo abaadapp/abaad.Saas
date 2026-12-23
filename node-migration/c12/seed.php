@@ -66,7 +66,9 @@ foreach (PlatformDocumentTemplate::serviceTerms()->whereIn('service_code', ['gen
 }
 // اتفاقيةٌ أصليّة موقّعة لمتجر «addons»
 $png = (function () { $im = imagecreatetruecolor(200, 80); imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255)); imageline($im, 5, 5, 190, 70, imagecolorallocate($im, 0, 0, 0)); imageline($im, 5, 70, 190, 5, imagecolorallocate($im, 0, 0, 0)); ob_start(); imagepng($im); return 'data:image/png;base64,'.base64_encode(ob_get_clean()); })();
-$sign = fn (PlatformDocument $d) => PlatformDocuments::sign($d->fresh(), ['name' => 'موقّع تجريبيّ'], $png, '10.0.0.9', 'agent/1.0', null, [], 'المالك');
+// كلُّ توقيعٍ في دقيقته: الجرسُ يرتّب بوقت التوقيع، والمتعادلُ لا ترتيبَ له
+$minute = 90; $apart = function (callable $do) use (&$minute) { Illuminate\Support\Carbon::setTestNow(now()->subMinutes($minute--)); try { return $do(); } finally { Illuminate\Support\Carbon::setTestNow(); } };
+$sign = fn (PlatformDocument $d) => $apart(fn () => PlatformDocuments::sign($d->fresh(), ['name' => 'موقّع تجريبيّ'], $png, '10.0.0.9', 'agent/1.0', null, [], 'المالك'));
 [$parent] = PlatformDocuments::issueComposed($super, ['kind' => 'agreement', 'title' => 'اتفاقية اشتراك وخدمات', 'title_en' => 'Agreement', 'language' => 'ar', 'composed' => [['key' => 'x', 'type' => 'text', 'title' => 'ع', 'text' => 'نصّ']], 'terms' => [], 'terms_versions' => [], 'source_hash' => null,
     'provider' => PlatformDocuments::provider(), 'client' => ['name' => 'مالك أصليّ', 'biz' => 'متجر C12 addons', 'phone' => '91234567', 'addr' => 'عنوان'], 'client_business_id' => $id['shop_addons'], 'amount' => 25.5, 'amount_label' => 'الإجمالي']);
 $sign($parent); $id['doc_parent'] = $parent->id;
@@ -145,7 +147,7 @@ $t = PlatformDocumentTemplate::create(['name' => 'نموذجٌ خاصّ', 'title
 foreach (PlatformDocumentTemplate::serviceTerms()->get() as $t) { $id['terms_'.$t->service_code] = $t->id; }
 $doc = function (string $k, string $tpl, array $a) use (&$id, $super) { $d = PlatformDocuments::issue($super, ['template_id' => $id["tpl_$tpl"], 'template_hash' => $id["hash_$tpl"]] + $a); $id["pd_$k"] = $d->id; return $d; };
 $full = ['name' => 'منى سالم', 'biz' => 'ورد منى', 'cr' => '1234567', 'civil' => '99887766', 'phone' => '91112223', 'email' => 'mona@example.com', 'addr' => 'مسقط'];
-$ink = fn (PlatformDocument $d, array $client = [], array $answers = []) => PlatformDocuments::sign($d->fresh(), $client, $png, '10.0.0.8', 'agent/2.0', null, $answers);
+$ink = fn (PlatformDocument $d, array $client = [], array $answers = []) => $apart(fn () => PlatformDocuments::sign($d->fresh(), $client, $png, '10.0.0.8', 'agent/2.0', null, $answers));
 $answers = function (PlatformDocument $d) { $o = []; foreach (App\Support\DocumentForms::inputs($d->form, 'client') as $p) { $o[$p['k']] = match ($p['kind']) { 'field' => ($p['type'] ?? '') === 'email' ? 'a@example.com' : 'قيمة', 'checks' => [0], 'yesno' => 'yes', default => [['1', 'x', 'y']] }; } return $o; };
 $ink($doc('signed', 'contract', ['client' => $full, 'plan_id' => $id['plan_pro'], 'cycle' => 'yearly', 'business_id' => $id['shop_expired'], 'term_starts_on' => '2027-01-31', 'notes' => 'ملاحظة']), $full);
 $ink($doc('renewed', 'contract', ['client' => $full, 'plan_id' => $id['plan_basic']]), $full); $doc('renewal', 'contract', ['renews_document_id' => $id['pd_renewed']]);

@@ -99,11 +99,12 @@ let next = 0
 await Promise.all(Array.from({ length: 8 }, async () => { while (next < rows.length) { const i = next++; res[i] = await ts(rows[i]).catch((e) => ({ t: `TS! ${e.stack.split('\n').slice(0, 4).join(' ')}` })); if (first && !same(i)) { console.log(`KILLED at ${i} ${rows[i].s}`); process.exit(1) } } }))
 console.log(`engine: ${((Date.now() - t1) / 1000).toFixed(1)}s`)
 const bad = new Map(), kinds = { ok: 0, e: 0, t: 0 }
-const sites = new Set(), perRule = {}
+const sites = new Set(), perRule = {}, perSite = {}
 let n = 0
 rows.forEach((r, i) => {
   const p = JSON.parse(php[i]), why = p.why; delete p.why
   sites.add(r.s)
+  if (!handmade) perSite[r.s] = (perSite[r.s] ?? 0) + 1
   kinds['ok' in p ? 'ok' : 'e' in p ? 'e' : 't']++
   if (JSON.stringify(canon(p)) === JSON.stringify(canon(res[i]))) return
   n++
@@ -123,7 +124,7 @@ for (const [k, l] of [...bad].sort((a, b) => b[1].length - a[1].length)) {
 // عدّ القواعد المشمولة: كم متّجهًا مرّ على مجموعةٍ فيها القاعدة
 for (const r of rows) for (const k of (r.set._names ??= [...new Set(r.set.rules.flatMap(([, x]) => names(x)))])) perRule[k] = (perRule[k] ?? 0) + 1
 function names(x) { return x === null ? [] : typeof x === 'string' ? (/^(not_)?regex:/.test(x) ? [x.split(':')[0]] : x.split('|').map((y) => y.split(':')[0])) : Array.isArray(x) ? x.flatMap(names) : x.db ? [x.db.split(':')[0] + '+where()'] : 'when' in x ? ['Rule::when', ...names(x.rules)] : x.closure ? ['closure'] : [x.class.split('\\').pop()] }
-writeFileSync(resolve(dir, handmade ? 'sets.json' : 'parity.json'), JSON.stringify({ vectors: rows.length, sites: sites.size, differences: n, laravel_outcomes: kinds, vectors_per_rule: perRule }, null, 1))
+writeFileSync(resolve(dir, handmade ? 'sets.json' : 'parity.json'), JSON.stringify({ vectors: rows.length, sites: sites.size, differences: n, laravel_outcomes: kinds, vectors_per_rule: perRule, vectors_per_site: perSite }, null, 1))
 console.log(`parity: ${sites.size} ${handmade ? 'مجموعة' : 'موضعًا'}، ${rows.length} متّجهًا (مقبول ${kinds.ok}، مرفوض ${kinds.e}، 500 ${kinds.t})، ${n} فرق`)
 await db.end()
 process.exit(n ? 1 : 0)

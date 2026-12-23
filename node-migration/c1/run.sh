@@ -30,5 +30,7 @@ step sites node c1/parity.mjs --scale $Q
 step generated node c1/parity.mjs --cached --generated
 step sets node c1/parity.mjs --sets --scale $Q
 step http node c1/http.mjs $([ $Q = 1 ] && echo 300 || echo 60)
+# مسار الاختبار الحيّ: حين يُشغَّل خادم Node بـC1_TEST_ROUTES=1 ومعه السطران في PROGRESS-C1 §8
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/__c1/validate/x/y")" = 401 ] && step http-live node c1/http.mjs --live
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c1/mutate.mjs; fi
 exit $fail

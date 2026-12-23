@@ -1,5 +1,6 @@
 // C1 — طبقة الطلب والجواب: طلباتٌ خام إلى مسارات Laravel الحقيقيّة تفشل في التحقّق، ثمّ الطلب نفسه ببايتاته إلى LaravelRequest في TypeScript،
 // ويُقارن: الحالة والعنوان ونوع المحتوى والجسم، وصفّ الجلسة بعده كاملًا (الأخطاء بترتيبها، المدخل السابق بعد كلّ الوسائط، الوميض).
+//   node c1/http.mjs --live     الطلبات المسجّلة نفسها إلى مسار AdonisJS الاختباريّ (server/start/routes_c1.ts) عبر HTTP، بكعكة جلسة Laravel
 //   node c1/http.mjs            يسجّل من Laravel (الخادم يعمل) ويقارن       node c1/http.mjs --replay   يعيد المقارنة من التسجيل وحده
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -8,10 +9,10 @@ import { Readable } from 'node:stream'
 import { POC, V, mulberry32 } from './lib/codec.mjs'
 import { toRules } from './lib/load.mjs'
 import { FILES } from './lib/fixtures.mjs'
-import { db, L, login, q } from '../t2/lib.mjs'
+import { db, L, login, N, q } from '../t2/lib.mjs'
 const { handle } = await V('http.ts'), { jsonDecode, jsonEncode, PhpArray } = await V('php.ts')
 const inv = JSON.parse(readFileSync(resolve(POC, 'c1/rules.json'), 'utf8')), dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
-const store = resolve(dir, 'http.json'), replay = process.argv.includes('--replay')
+const store = resolve(dir, 'http.json'), live = process.argv.includes('--live'), replay = live || process.argv.includes('--replay')
 const setOf = (id, ctx) => { const s = inv.sites.find((x) => x.id === id); return ctx ? s.sets.find((x) => x.context === ctx) : s.sets[0] }
 const enc = encodeURIComponent
 const B = '----C1b0undary'
@@ -53,20 +54,26 @@ for (let i = 0; i < many; i++) {
   add(C, 'POST', '/admin/customers' + qs, t, t === FORM ? kv.map(([k, v]) => `${r() < 0.5 ? k.replace(/ /g, '+') : enc(k)}=${enc(v)}`).join('&') : t === MULTI ? multi(...kv.map(([k, v]) => (r() < 0.12 ? file(k, pick(['f.png', '']), FILES['a.png']) : part(k, v)))) : JSON.stringify(Object.fromEntries(kv.map(([k]) => [k, nest(0)]))))
 }
 
+/** طلبٌ خام: fetch يفرض ترويسات من عنده (Accept) */
+const raw = (root, method, path, headers, body) => new Promise((ok, no) => {
+  const u = new URL(root)
+  const h = http.request({ host: u.hostname, port: u.port, method, path, headers }, (x) => { const b = []; x.on('data', (d) => b.push(d)); x.on('end', () => ok({ status: x.statusCode, headers: x.headers, body: Buffer.concat(b).toString('utf8') })) })
+  h.on('error', no); h.end(body)
+})
+const sidOf = async (jar) => (await q('select id from sessions where user_id = $1 order by last_activity desc, id limit 1', [jar.id]))[0].id
 const token = async (sid) => jsonDecode(Buffer.from((await q('select payload from sessions where id = $1', [sid]))[0].payload, 'base64').toString())
 const b64 = (s) => Buffer.from(jsonEncode(s)).toString('base64')
 let rec = []
 if (!replay) {
   const jar = await login('admin_a')
-  const sid = (await q("select id from sessions where user_id = $1 order by last_activity desc, id limit 1", [jar.id]))[0].id
+  const sid = await sidOf(jar)
   const base = await token(sid)
   for (const c of cases) {
     const s = base.clone(); s.set('locale', c.en ? 'en' : 'ar'); s.set('_flash', PhpArray.of([['old', new PhpArray()], ['new', new PhpArray()]]))
     s.set('_previous', PhpArray.of([['url', `${L}/admin/dashboard`], ['route', 'admin.dashboard']]))
     await q('update sessions set payload = $2 where id = $1', [sid, b64(s)])
     const headers = Object.fromEntries(Object.entries({ ...c.headers, Cookie: jar.ck(), 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']), 'Content-Length': String(c.body.length) }).filter(([, v]) => v !== undefined))
-    // http الخام: fetch يفرض ترويسات من عنده (Accept)
-    const res = await new Promise((ok, bad) => { const u = new URL(L); const h = http.request({ host: u.hostname, port: u.port, method: c.method, path: c.path, headers }, (x) => { const b = []; x.on('data', (d) => b.push(d)); x.on('end', () => ok({ status: x.statusCode, headers: x.headers, body: Buffer.concat(b).toString('utf8') })) }); h.on('error', bad); h.end(c.body) })
+    const res = await raw(L, c.method, c.path, headers, c.body)
     rec.push({ c: { ...c, body: c.body.toString('base64') }, before: b64(s), status: res.status, location: res.headers.location ?? null, type: res.headers['content-type'] ?? null, body: res.body, after: b64(await token(sid)) })
   }
   await q('delete from sessions where id = $1', [sid])
@@ -80,25 +87,39 @@ const fake = (c) => {
   const response = { status: (s) => { out.status = s; return response }, header: (k, v) => { out.headers[k] = v; return response }, send: (b) => { out.body = b } }
   return [{ request: { request: req, method: () => c.method, header: (n) => h[n.toLowerCase()], raw: () => body.toString('utf8') }, response }, out]
 }
-let bad = 0, n = 0, json = 0, notInvalid = 0
+const liveJar = live ? await login('admin_a') : null, liveSid = live ? await sidOf(liveJar) : null
+let bad = 0, n = 0, parser = 0, json = 0, notInvalid = 0
 for (const x of rec) {
   const { c } = x
-  const after = jsonDecode(Buffer.from(x.after, 'base64').toString()), before = jsonDecode(Buffer.from(x.before, 'base64').toString())
+  const after = jsonDecode(Buffer.from(x.after, 'base64').toString())
   if (x.status !== 422 && !after.has('errors')) { notInvalid++; if (process.env.C1_SHOW) console.log('not a validation failure:', c.site, c.path, x.status, x.body.slice(0, 200)); continue }
+  // محلّل الجسم في AdonisJS يردّ JSON فاسدًا أو مفردًا («"x"»، null) قبل المتحكّم؛ وLaravel يقرؤه مدخلًا فارغًا (LARAVEL-DIFFERENCES §C1)
+  if (live && c.headers['Content-Type'] === JSN) { let v; try { v = JSON.parse(Buffer.from(c.body, 'base64').toString() || '{}') } catch { v = null } if (v === null || typeof v !== 'object') { parser++; continue } }
   n++; if (x.status === 422) json++
-  const [ctx, out] = fake(c), sid = `c1${Math.random().toString(36).slice(2)}`.padEnd(40, 'x')
-  await q('insert into sessions (id, payload, last_activity) values ($1, $2, 1)', [sid, x.before])
-  const set = setOf(c.site, c.ctx), l = c.en ? 'en' : 'ar'
-  let err = null
-  try { await handle(ctx, { locale: l, db, base: L, session: { sid, data: { _previous: { url: `${L}/admin/dashboard` } } }, currentPassword: () => false }, async (r2) => { await r2.validate(toRules(set.rules), new Map(set.messages?.[l] ?? []), new Map(set.attributes?.[l] ?? [])); throw new Error('accepted') }) } catch (e) { err = e }
-  const row = (await q('delete from sessions where id = $1 returning payload', [sid]))[0]
-  const mine = jsonDecode(Buffer.from(row.payload, 'base64').toString())
-  void before
+  const l = c.en ? 'en' : 'ar'
+  let err = null, out, payload
+  if (live) {
+    await q('update sessions set payload = $2, last_activity = extract(epoch from now())::int where id = $1', [liveSid, x.before])
+    const qs = c.path.includes('?') ? c.path.slice(c.path.indexOf('?')) : ''
+    const body = Buffer.from(c.body, 'base64')
+    const headers = Object.fromEntries(Object.entries({ ...c.headers, Cookie: liveJar.ck(), 'Content-Length': String(body.length) }).filter(([, v]) => v !== undefined))
+    out = await raw(N, c.method, `/__c1/validate/${enc(c.site)}/${c.ctx ?? 'default'}${qs}`, headers, body)
+    payload = (await q('select payload from sessions where id = $1', [liveSid]))[0].payload
+  } else {
+    const [ctx, o] = fake(c), sid = `c1${Math.random().toString(36).slice(2)}`.padEnd(40, 'x')
+    out = o
+    await q('insert into sessions (id, payload, last_activity) values ($1, $2, 1)', [sid, x.before])
+    const set = setOf(c.site, c.ctx)
+    try { await handle(ctx, { locale: l, db, base: L, session: { sid, data: { _previous: { url: `${L}/admin/dashboard` } } }, currentPassword: () => false }, async (r2) => { await r2.validate(toRules(set.rules), new Map(set.messages?.[l] ?? []), new Map(set.attributes?.[l] ?? [])); throw new Error('accepted') }) } catch (e) { err = e }
+    payload = (await q('delete from sessions where id = $1 returning payload', [sid]))[0].payload
+  }
+  const mine = jsonDecode(Buffer.from(payload, 'base64').toString())
   const cmp = (k, p, t) => { if (p !== t) { bad++; if (bad <= Number(process.env.C1_SHOW ?? 12)) console.log(`DIFF ${k} ${c.method} ${c.path} ${c.headers['Content-Type']} ${Buffer.from(c.body, 'base64').toString('latin1').slice(0, 300).replace(/\r\n/g, '⏎')}\n  php=${String(p).slice(0, 700)}\n  ts =${String(t).slice(0, 700)}`) } }
   if (err) { cmp('error', 'none', `${err.php ?? ''} ${err.stack?.split('\n').slice(0, 3).join(' ')}`); continue }
   cmp('status', x.status, out.status); cmp('location', x.location, out.headers.location ?? null); cmp('type', x.type?.toLowerCase(), out.headers['content-type']?.toLowerCase()); cmp('body', x.body, out.body)
   for (const k of ['errors', '_old_input', '_flash']) cmp(k, jsonEncode(after.get(k) ?? null), jsonEncode(mine.get(k) ?? null))
 }
-console.log(`http: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)، ${bad} فرق`)
+if (live) await q('delete from sessions where id = $1', [liveSid])
+console.log(`${live ? 'http عبر AdonisJS' : 'http'}: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)${parser ? `، ${parser} ردّها محلّل AdonisJS قبل المتحكّم (موثَّقة)` : ''}، ${bad} فرق`)
 await db.end()
 process.exit(bad ? 1 : 0)

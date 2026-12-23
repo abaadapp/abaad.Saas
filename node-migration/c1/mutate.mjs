@@ -45,6 +45,7 @@ for (const [file, suites] of Object.entries(FILES)) {
   }
   walk(tree)
 }
+console.log(`mutants to run: ${list.length}`)
 mkdirSync(OUT, { recursive: true })
 for (const d of readdirSync(resolve(SRC, '..'))) if (d.startsWith('mut_')) rmSync(resolve(SRC, '..', d), { recursive: true })
 const exec = (args, env) => new Promise((ok) => {

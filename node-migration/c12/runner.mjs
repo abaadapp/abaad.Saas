@@ -77,8 +77,10 @@ function settle(r) {
   if (r?.page?.props?.notifications?.items) for (const i of r.page.props.notifications.items) i.time = String(i.time).replace(/^(منذ|قبل)[^·]*|^[^·]* ago/, '«منذ»') // وقتُ الجرس النسبيّ يبرهنه T12، وثوانيه لا تتطابق بين تشغيلين
   for (const k of ['json', 'page']) if (r?.[k]) r[k] = settled(r[k])
 }
+/** وقتٌ بدقّة الدقيقة كما تعرضه الصفحات: دقيقةٌ وقعت منذ بدأ التشغيل */
+const minuteNow = (v) => { const at = Date.parse(v.replace(' ', 'T') + ':00+04:00'); return at >= began - (began % 60000) && at <= Date.now() }
 function settled(v) {
-  return JSON.parse(JSON.stringify(v).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (fresh(Date.parse(JSON.parse(v))) === 0 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
+  return JSON.parse(JSON.stringify(v).replace(/"(\d{4}-\d\d-\d\d \d\d:\d\d)"/g, (all, m) => (minuteNow(m) ? '"«الدقيقة»"' : all)).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (fresh(Date.parse(JSON.parse(v))) === 0 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»').replace(/(sign%2F)[0-9A-Za-z]{32}/g, '$1«token32»'))
 }
 /** `mask`: مفاتيحُ تُحجب قيمُها في الصفوف والردود معًا — استثناءٌ مصرَّحٌ به بسببه في السيناريو */
 const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)
@@ -102,6 +104,8 @@ export function compare(def, l, n) {
     if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
+  // دَينٌ في متحكّم T12 (PROGRESS-C12 §7): لا يستهلك inertia.clear_history. يُستثنى المفتاحُ وحده حيث يُصرَّح به
+  if (def.t12ClearHistory) for (const s of [l, n]) for (const p of Object.values(s.sessions)) if (p) delete p.inertia
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }

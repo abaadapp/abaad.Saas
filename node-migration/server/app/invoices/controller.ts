@@ -5,9 +5,11 @@ import { merchant, type Handler } from '../settings/http.js'
 import { cancel } from './cancel.js'
 import { convert } from './convert.js'
 import * as corrections from './corrections.js'
-import { creditNote } from './credit_note.js'
+import { creditNote, linkOrder } from './credit_note.js'
+import { defaultCustomer, storeCustomer } from './customers.js'
 import * as deliveries from './deliveries.js'
 import { issueInvoice } from './issue.js'
+import * as list from './list.js'
 import * as payments from './payments.js'
 import * as projects from './projects.js'
 import * as quotations from './quotations.js'
@@ -44,6 +46,10 @@ export default class InvoicesController {
   paymentsCancel = behind(payments.cancelPayment)
   paymentsPdf = pdf('سند القبض')
 
+  invoicesIndex = behind(list.index)
+  invoicesStoreCustomer = behind(storeCustomer)
+  invoicesDefaultCustomer = behind(defaultCustomer)
+  creditNoteOrder = behind(linkOrder)
   invoicesIssue = behind(issueInvoice)
   invoicesCancel = behind(cancel)
   invoicesCreditNote = behind(creditNote)

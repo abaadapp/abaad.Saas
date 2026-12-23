@@ -1,5 +1,5 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
-const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts'
+const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -217,13 +217,13 @@ export default [
   [B, '- num(s.credited)))', '))', 'credit/ضريبتُها'],
   [B, 'if (tax > left + ROUNDING)', 'if (false)', 'credit/ضريبتُها'],
   [B, 'if (rate > 0 && num(s.low) > 0 && tax <= 0 && left > ROUNDING && most >= 0.001)', 'if (false)', 'credit/ضريبةٌ'],
-  [B, 'num(s.low) > 0 &&', '', 'credit/ضريبةٌ'],
+  [B, 'num(s.low) > 0 &&', '', 'credit/نسبتان'],
   [B, 'if (tax > most + ROUNDING)', 'if (false)', 'credit/ضريبةٌ'],
   // ── النقاط ──
   [T, 'if (i.loyalty_points <= 0 || (await pointsSpent(x, i)) > 0) return', 'return', 'issue/تخصم'],
   [T, 'if (Math.abs(shares - num(i.loyalty_discount)) > 0.0005)', 'if (false)', 'issue/بنودُها'],
   [T, 'if (wanted.points !== i.loyalty_points || Math.abs(wanted.discount - num(i.loyalty_discount)) > 0.0005) {', 'if (false) {', 'issue/رصيدُ,issue/ولا'],
-  [T, 'wanted.points !== i.loyalty_points || Math.abs', 'Math.abs', 'issue/رصيدُ,issue/قيمةُ النقطة تغيّرت'],
+  [T, 'wanted.points !== i.loyalty_points || Math.abs', 'Math.abs', 'issue/نقاطٌ بلا'],
   [T, '|| Math.abs(wanted.discount - num(i.loyalty_discount)) > 0.0005', '', 'issue/قيمةُ'],
   [T, 'spent - (await pointsReturned(x, i)), redeemKey', 'spent, redeemKey', 'issue/تخصم نقاطَها ثمّ'],
   [T, "if (points <= 0 || (await x.one('select 1 from point_transactions where source_key = $1', [key]))) return", '', 'credit/تعيد'],
@@ -255,11 +255,11 @@ export default [
   [X, 'if (entry) await reverse', 'if (false) await reverse', 'void/صادرةٌ'],
   [X, 'await returnPoints(x, i)', '', 'issue/تخصم'],
   [X, 'if (paidTotal(locked) > 0) throw paidRefusal(a, locked)', '', 'void/للاعتماد'],
-  [X, "const why = await cancelRefusal(a.x, locked)\n      if (why) throw new Refused(why)", '', 'void/للاعتماد'],
+  [X, "const why = await cancelRefusal(a.x, locked)\n      if (why) throw new Refused(why)", '', 'void/للاعتماد وعليها'],
   [X, 'if (e instanceof NeedsApproval) return', 'if (false) return', 'void/يُرسل'],
   // ── إشعارُ الدائن ──
   [Y, "if (!may(c.user, 'customerCreditNote.create')) throw new Abort(403)", '', 'credit/بلا صلاحيّة'],
-  [Y, 'if (held.request_fingerprint !== by.fingerprint)', 'if (false)', 'credit/الإرسالُ نفسُه بطلبين'],
+  [Y, 'if (held) return held\n', '', 'credit/الإرسالُ نفسُه معًا'],
   [Y, 'if (held) return held.request_fingerprint === fingerprint ?', 'if (held) return true ?', 'credit/الإرسالُ نفسُه'],
   [Y, "if (i.status !== ISSUED) throw new Refused(x.__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'))", '', 'credit/على مسودّةٍ'],
   [Y, 'if (!by.approved) await guard(x, i, CREDIT_NOTE)', '', 'credit/يُرسل'],
@@ -279,7 +279,7 @@ export default [
   [Y, 'if (why !== null) return { back: true, errors: { pieces: why } }', '', 'credit/بقطعٍ'],
   // ── الموافقة بشخصين ──
   [Z, 'if (await pendingFor(x, i)) throw waiting(x)', '', 'void/طلبٌ'],
-  [Z, 'if (await pendingFor(x, locked)) throw waiting(x)', '', 'credit/يُرسل للاعتماد مرّةً'],
+  // `pendingFor` في open: حارسُ سباقٍ تحت القفل — ‎guard‎ يسأل السؤالَ نفسَه قبله بالرسالة نفسها
   [Z, "?.value === '1'", "?.value !== null", 'fix/القائمة admin_a'],
   [Z, "(status is null or status <> $2) and id <> $3", "$2::text is not null and id <> $3", 'void/ولا أحدَ'],
   [Z, 'and id <> $3", [bid, DISABLED, c.user.id]', 'and $3::bigint > 0", [bid, DISABLED, c.user.id]', 'void/ولا يعتمد إلّا هو'],
@@ -298,4 +298,31 @@ export default [
   [Z, 'f.business_id = $1 and ($2 or f.requested_by = $3)', 'f.business_id = $1 and ($2 or $3::bigint > 0)', 'fix/القائمة accountant_a,fix/القائمة c6_view'],
   [Z, 'f.business_id = $1 and (', '$1::bigint > 0 and (', 'fix/القائمة admin_b'],
   [Z, "approves || may(user, 'customerInvoice.history')", 'approves', 'fix/القائمة c6_history'],
+  // ── القائمة وما يُكتب منها ──
+  [I, "p.cancelled_at is null and (p.cheque_status is null or p.cheque_status <> 'مرتجع'))`", "p.cancelled_at is null)`", 'list/بالإنجليزيّة'],
+  [I, 'if (needle.length < 3) return []', '', 'list/المرشّحات'],
+  [I, ".replace(/^00/, '')", '', 'list/رقمٌ دوليّ'],
+  [I, 'matches(r.phone) || matches(r.contact_phone)', 'matches(r.phone)', 'list/رقمٌ دوليّ'],
+  [I, 'i.due_at < ${p(day(now()))}', 'i.due_at <= ${p(day(now()))}', 'list/الأحوال'],
+  [I, 'i.due_at >= ${p(day(now()))}', 'i.due_at > ${p(day(now()))}', 'list/الأحوال'],
+  [I, 'and ${PAID} > 0`', '`', 'list/الأحوال'],
+  [I, 'and ${PAID} <= 0`', '`', 'list/الأحوال'],
+  [I, "default: return '1 = 0'", "default: return '1 = 1'", 'list/الأحوال'],
+  [I, 'i.business_id = ${p(bid)}', '${p(bid)}::bigint > 0', 'list/المرشّحات'],
+  [I, 'i.due_at >= ${p(from)}', 'i.due_at > ${p(from)}', 'list/يومُ الاستحقاق'],
+  [I, 'i.due_at <= ${p(to)}', 'i.due_at < ${p(to)}', 'list/يومُ الاستحقاق'],
+  [I, "${within(period, 'i.issued_at', p)}`", '`', 'list/الفترات'],
+  [I, "${within(period, 'i.issued_at', p)} and i.status", ' and i.status', 'list/الفترات'],
+  [I, "${within(period, 'p.occurred_at', p)}`)", '`)', 'list/الفترات'],
+  [I, "- ${CREDITED}) as invoiced", ') as invoiced', 'list/المرشّحات'],
+  [I, "may(c.user, 'financialCorrection.approve')", 'true', 'list/الحارس accountant_a'],
+  [I, 'and requested_by <> $2', 'and $2::bigint > 0', 'list/الحارس c6_approves,list/المرشّحات'],
+  [W, "if (!allows(c.user, 'settings')) throw new Abort(403)", '', 'screen/العميلُ الافتراضيّ بالإنجليزيّة'],
+  [W, "data.customer_type ?? 'شركة'", "data.customer_type ?? 'فرد'", 'screen/عميلٌ جديد'],
+  [W, 'flash: { new_customer_id: customer.id },', '', 'screen/عميلٌ جديد'],
+  [Y, "if (!may(c.user, 'customerCreditNote.link')) throw new Abort(403)", '', 'name/بالإنجليزيّة'],
+  [Y, "'select 1 from customer_credit_notes where business_id = $1 and id = $2'", "'select 1 from customer_credit_notes where $1::bigint > 0 and id = $2'", 'name/بالإنجليزيّة'],
+  [Y, "if (n.source !== 'يدوي') throw", 'if (false) throw', 'name/إشعارٌ'],
+  [Y, 'if (named) throw', 'if (false) throw', 'name/يسمّي'],
+  [Y, 'if (i.status !== ISSUED) throw new OrderRefused', 'if (false) throw new OrderRefused', 'name/والفاتورةُ'],
 ]

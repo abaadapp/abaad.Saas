@@ -33,7 +33,7 @@ export type Api = {
   request: LaravelRequest
   /** ‎__()‎ */
   t: Ctx['t']
-  log: (action: string, description: string, subjectId: number, subjectType: string) => Promise<void>
+  log: (action: string, description: string, subjectId?: number, subjectType?: string) => Promise<void>
 }
 /** جداولُ لا يسمعها ختمُ المتجر (‎LiveStamp::QUIET‎) ممّا يكتبه هذا القسم */
 const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'print_jobs'])
@@ -61,6 +61,8 @@ export const action =
       return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
+      // فترةٌ أو تاريخٌ لا يُقرأ: حالةُ Laravel ورسالتُه، بلا صفحة إطاره
+      if (e instanceof Abort && ![403, 404, 419].includes(e.status)) return { json: { message: e.message }, status: e.status }
       if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)
       // ‎ClosedPeriod::render‎
       if (e instanceof ClosedPeriod) {

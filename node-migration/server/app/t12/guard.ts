@@ -65,6 +65,8 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
       ctx.response.header('X-Inertia-Location', ctx.request.method() === 'GET' ? ctx.request.completeUrl(true) : (ctx.request.header('referer') ?? laravelBase + '/'))
       return { stop: ctx.response.status(409).send('') }
     }
+    // abort(403) لمن يتوقّع JSON: HttpException يُعرض JSON {message}
+    if (expectsJson(ctx)) return { stop: ctx.response.status(403).header('Content-Type', 'application/json').send(phpJson({ message: FORBIDDEN })) }
     return { stop: ctx.response.abort(FORBIDDEN, 403) }
   }
 

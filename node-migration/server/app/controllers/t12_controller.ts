@@ -14,6 +14,8 @@ import { resolvePage } from '../t5/php.js'
 import { rawurlencode } from '../t5/php.js'
 import { roundN } from '../t5/round.js'
 import { NotPortedData, platformShared } from '../t12/panel_props.js'
+import * as dash from '../t12/dashboard.js'
+import { phpJson } from '../t5/php.js'
 
 async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any>>) {
   const g = await platformGuard(ctx, route, kind)
@@ -41,6 +43,28 @@ export default class T12Controller {
     if (id !== undefined) return ctx.response.redirect().clearQs().status(302).toPath(`${base}/${rawurlencode(id)}${tail}`)
     if (ctx.request.url().endsWith('/create')) return ctx.response.redirect().clearQs().status(302).toPath(`${base}/create`)
     return ctx.response.redirect().clearQs().status(302).toPath(`${base}?type=${rawurlencode('محل ورود')}`)
+  }
+
+  /** PageController::dashboard */
+  async dashboard(ctx: HttpContext) {
+    return page(ctx, 'super-admin.dashboard', 'super', 'Platform/Dashboard', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      return withCurrency({
+        ...(await dash.platformMetrics(locale)),
+        latestBusinesses: await dash.businesses(6),
+        activities: await dash.activities(locale),
+        expiringSubscriptions: await dash.subscriptions(5),
+      })
+    })
+  }
+
+  /** DashboardController::superStats — JSON: البطاقات والرسمان + updated_at */
+  async dashboardStats(ctx: HttpContext) {
+    const g = await platformGuard(ctx, 'super-admin.dashboard.stats', 'super')
+    if ('stop' in g) return g.stop
+    const locale = await localeFor(g.user, g.session)
+    const body = { ...(await dash.platformMetrics(locale)), updated_at: (await db.query(`select to_char(${nowLocal}, 'HH24:MI:SS') n`)).rows[0].n }
+    return ctx.response.status(200).header('content-type', 'application/json').send(phpJson(body))
   }
 
   /** SectorController::index */

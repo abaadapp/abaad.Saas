@@ -7,6 +7,8 @@ router.get('/super-admin/flower-shops', [T12Controller, 'flowerShops']).as('t12.
 router.get('/super-admin/flower-shops/create', [T12Controller, 'flowerShops']).as('t12.flower.create')
 router.get('/super-admin/flower-shops/:id', [T12Controller, 'flowerShops']).as('t12.flower.show').where('id', /^[0-9]+$/)
 router.get('/super-admin/flower-shops/:id/edit', [T12Controller, 'flowerShops']).as('t12.flower.edit').where('id', /^[0-9]+$/)
+router.get('/super-admin/dashboard', [T12Controller, 'dashboard'])
+router.get('/super-admin/dashboard/stats', [T12Controller, 'dashboardStats'])
 router.get('/super-admin/sectors', [T12Controller, 'sectorsIndex'])
 router.get('/super-admin/sectors/:id', [T12Controller, 'sectorsShow']).as('t12.sectors.show').where('id', /^[0-9]+$/)
 router.get('/super-admin/crm', [T12Controller, 'crmDashboard'])

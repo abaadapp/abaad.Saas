@@ -25,6 +25,8 @@ $clean = function () use ($emails) {
     DB::table('crm_notes')->whereIn('lead_id', $t12Leads)->delete();
     DB::table('subscriptions')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('invoices')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
+    DB::table('activity_logs')->where('user_name', 'like', 'T12 %')->orWhere('description', 'like', 'T12 %')->delete();
+    DB::table('users')->where('email', 'like', 't12dash%@poc.test')->delete();
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
     DB::table('plans')->where('code', 'like', 't12_plan%')->delete();
     DB::table('sectors')->where('code', 't12_extra')->delete();
@@ -174,4 +176,55 @@ DB::table('crm_reads')->insert(['lead_id' => $ids[0], 'user_id' => $psalesId, 'l
 $sub = fn (int $biz, string $iv) => DB::table('subscriptions')->insertGetId(['business_id' => $biz, 'status' => 'نشط', 'ends_at' => DB::raw("(current_date + interval '{$iv}')::date"), 'starts_at' => now()->subMonth()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
 $sA = $sub($extraBiz[0], '5 days'); $sub($extraBiz[1], '29 days'); $sub($extraBiz[2], '30 days'); $sub($extraBiz[3], '31 days'); $sub($extraBiz[4], '-1 day'); $sub($extraBiz[5], '0 days');
 DB::table('dismissed_notifications')->insert(['user_id' => $superId, 'notif_key' => 'sub-'.$sA, 'created_at' => now(), 'updated_at' => now()]);
+
+// ───── لوحة المنصّة الرئيسيّة: بطاقات المقاييس والرسمان والأنشطة والاشتراكات ─────
+$mk = fn (string $name, array $o) => Business::create(array_merge(['name' => $name, 'owner_name' => 'مالك T12', 'plan_id' => $plan->id, 'status' => 'نشط', 'city' => 'مسقط', 'sector_id' => 1, 'is_demo' => false, 'branches_count' => 1, 'starts_at' => now()->subMonths(3)->toDateString(), 'ends_at' => now()->addMonths(6)->toDateString()], $o));
+$paidInv = function (int $biz, string $issued, float $amount, string $st = 'مدفوعة') { static $n = 0; DB::table('invoices')->insert(['number' => 'T12-INV-D'.(++$n), 'business_id' => $biz, 'amount' => $amount, 'status' => $st, 'kind' => 'اشتراك', 'issued_at' => $issued, 'created_at' => now(), 'updated_at' => now()]); };
+$monthStart = now()->startOfMonth(); $lastMonth = now()->subMonthNoOverflow()->startOfMonth();
+$d1 = $mk('T12 dash مشترك هذا الشهر', ['starts_at' => $monthStart->toDateString()]);
+$d2 = $mk('T12 dash مشترك الشهر الماضي', ['starts_at' => $lastMonth->copy()->addDays(3)->toDateString(), ]);
+$d3 = $mk('T12 dash تجربة', ['starts_at' => $lastMonth->toDateString(), 'logo' => 'logos/a.png']);
+$d4 = $mk('T12 dash فاقد بالتعطيل', ['starts_at' => now()->subMonths(2)->toDateString(), 'status' => 'معطل', 'logo' => 'public/logos/b.png']);
+$d5 = $mk('T12 dash فاقد بالانتهاء', ['starts_at' => now()->subMonths(2)->toDateString(), 'ends_at' => now()->subDays(2)->toDateString(), 'name_en' => 'Dash Five', 'phone' => '96890000000', 'email' => 'd5@poc.test']);
+$d6 = $mk('T12 dash فاقد معطّل', ['starts_at' => now()->subMonths(2)->toDateString(), 'status' => 'معطّل', 'logo' => 'https://x.test/l.png']);
+$d7 = $mk('T12 dash تجريبيّ', ['is_demo' => true, 'starts_at' => $monthStart->toDateString()]);
+$d8 = $mk('T12 dash دفع بعد أوّل الشهر', ['starts_at' => $lastMonth->toDateString(), 'pricing_policy' => 'addons_v1']);
+$d9 = $mk('T12 dash بانتظار السداد', ['starts_at' => $monthStart->toDateString(), 'status' => Business::AWAITING_PAYMENT, 'ends_at' => null]);
+DB::table('businesses')->where('id', $d4->id)->update(['updated_at' => now()]); DB::table('businesses')->where('id', $d5->id)->update(['updated_at' => now()]);
+DB::table('businesses')->where('id', $d6->id)->update(['updated_at' => now()->subMonths(2)]);
+$thisM = $monthStart->copy()->addDays(min(2, (int) now()->day - 1))->toDateString();
+$paidInv($d1->id, $thisM, 33.333); $paidInv($d2->id, $lastMonth->copy()->addDays(5)->toDateString(), 100.125); $paidInv($d2->id, $thisM, 12.5);
+$paidInv($d8->id, $thisM, 7.7); $paidInv($d3->id, $lastMonth->copy()->addDays(6)->toDateString(), 50, 'معلّقة');
+$paidInv($d1->id, now()->startOfYear()->addMonths(1)->toDateString(), 21.1); $paidInv($d2->id, now()->startOfYear()->toDateString(), 8.8);
+$paidInv($d1->id, now()->subYear()->startOfYear()->addMonths(5)->toDateString(), 400); $paidInv($d2->id, now()->startOfYear()->subDay()->toDateString(), 60.6); $paidInv($d2->id, now()->startOfYear()->toDateString(), 1);
+$paidInv($d2->id, now()->endOfYear()->toDateString(), 9.9); $paidInv($d1->id, now()->endOfYear()->addDay()->toDateString(), 99);
+// متجر تجريبيّ بموظّفين (لا يُعدّون) ومستخدمون جدد هذا الشهر والماضي
+foreach ([[$d7->id, $monthStart], [$d1->id, $monthStart], [$d2->id, $lastMonth->copy()->addDay()], [null, $monthStart->copy()->addHour()]] as $k => [$bid, $when]) {
+    DB::table('users')->insert(['name' => "T12 dash user {$k}", 'email' => "t12dash{$k}@poc.test", 'password' => Hash::make('x'), 'role' => 'admin', 'business_id' => $bid, 'status' => 'نشط', 'created_at' => $when, 'updated_at' => $when]);
+}
+// اشتراكات: دورات متنوّعة لحساب الإيراد المتكرّر (ربع سنة/سنة/ستّة أشهر/بلا نهاية/بدءٌ في المستقبل/منتهية/موقوفة)
+$subRow = fn (int $biz, string $st, $from, $to, float $amt, string $pay = 'مدفوع') => DB::table('subscriptions')->insert(['business_id' => $biz, 'plan_id' => $plan->id, 'status' => $st, 'starts_at' => $from, 'ends_at' => $to, 'amount' => $amt, 'payment_status' => $pay, 'created_at' => now(), 'updated_at' => now()]);
+$subRow($d1->id, 'نشط', now()->subDays(10)->toDateString(), now()->addDays(355)->toDateString(), 120);
+$subRow($d2->id, 'نشط', now()->subDays(40)->toDateString(), now()->addDays(50)->toDateString(), 45.5);
+$subRow($d3->id, 'نشط', now()->subDays(5)->toDateString(), null, 9.99);
+$subRow($d4->id, 'نشط', now()->addDays(5)->toDateString(), now()->addDays(35)->toDateString(), 1000);
+$subRow($d5->id, 'منتهي', now()->subYear()->toDateString(), now()->subDays(3)->toDateString(), 300);
+$subRow($d6->id, 'نشط', $lastMonth->toDateString(), $monthStart->copy()->subDay()->toDateString(), 17.25);
+$subRow($d8->id, 'نشط', now()->subDays(45)->toDateString(), now()->subDays(15)->addDays(1)->toDateString(), 15, 'معلّق');
+$subRow($d9->id, 'نشط', $monthStart->toDateString(), null, 2.5, 'معلّق');
+$subRow($d2->id, 'نشط', now()->toDateString(), now()->toDateString(), 6); // يوم واحد: max(1, round(0))
+$subRow($d3->id, 'نشط', now()->toDateString(), now()->subDays(40)->toDateString(), 8); // نهاية قبل البداية: لا تُقسَم على صفر ولا سالب
+DB::table('users')->insert(['name' => 'T12 dash محذوف', 'email' => 't12dash9@poc.test', 'password' => Hash::make('x'), 'role' => 'admin', 'business_id' => null, 'status' => 'نشط', 'created_at' => $monthStart->copy()->addHour(), 'updated_at' => now(), 'deleted_at' => now()]);
+// سجلّ النشاط: موظّفو متاجر، ومدير منصّة (يُستثنى)، وبلا مستخدم (يسقط من NOT IN)، وعبر الدعم، وأعمار متنوّعة
+$act = fn ($uid, $uname, string $desc, string $age, ?string $imp = null, string $subject = 'order') => DB::table('activity_logs')->insert(['business_id' => $d1->id, 'user_id' => $uid, 'user_name' => $uname, 'action' => 'create', 'subject_type' => $subject, 'subject_id' => 1, 'description' => $desc, 'icon' => 'plus', 'color' => 'success', 'ip' => '127.0.0.1', 'created_at' => DB::raw("(now() - interval '{$age}')"), 'updated_at' => now(), 'impersonator_id' => $imp ? $superId : null, 'impersonator_name' => $imp]);
+$u1 = (int) DB::table('users')->where('email', 't12dash1@poc.test')->value('id');
+$act($u1, 'T12 موظّف ١', 'T12 أنشأ طلبًا', '3 minutes');
+$act($u1, 'T12 موظّف ١', 'T12 عدّل منتجًا', '2 hours 5 minutes', 'مدير المنصّة');
+$act($superId, 'T12 مدير', 'T12 فعل المدير (مستثنى)', '1 minute');
+$act(null, 'T12 بلا مستخدم', 'T12 صفّ بلا user_id', '4 minutes');
+$act($u1, null, 'T12 بلا اسم', '1 day 3 hours');
+$act($u1, 'T12 موظّف ١', 'T12 تسوية بوتيك بمبلغ 55.000 ريال', '6 days', null, 'boutique_settlement');
+$act($u1, 'T12 موظّف ١', 'T12 قديم', '40 days');
+$act($u1, 'T12 موظّف ١', 'T12 أقدم', '14 months');
+foreach (range(1, 9) as $i) { $act($u1, 'T12 موظّف ١', "T12 نشاط {$i}", "{$i} hours 7 minutes"); }
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

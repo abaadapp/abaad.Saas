@@ -56,10 +56,12 @@ export async function get(base, jar, path, { xhr = false, follow = false, header
 export async function both(group, name, jar, path, opts = {}) {
   const res = {}
   for (const xhr of opts.modes ?? [false, true]) {
-    const l = await get(L, jar, path, { xhr, follow: true, headers: opts.headers }), n = await get(N, jar, path, { xhr, follow: true, headers: opts.headers })
+    let l = await get(L, jar, path, { xhr, follow: true, headers: opts.headers }); let n = await get(N, jar, path, { xhr, follow: true, headers: opts.headers })
     // ترتيب المتعادلين بلا كاسر تعادل في استعلام Laravel (orderBy due_at فقط) يقرّره مخطّط PostgreSQL (LARAVEL-DIFFERENCES ع٢): تُقارَن المجموعات المتعادلة
     if (/^\/super-admin\/crm\/tasks/.test(path)) { const fix = (r) => { if (!r.page?.props?.tasks) return r; const pn = Number(/[?&]page=(\d+)(&|$)/.exec(path)?.[1] ?? 1); return { ...r, page: { ...r.page, props: { ...r.page.props, tasks: tieRows(r.page.props.tasks, pn > 1) } } } }; Object.assign(l, fix(l)); Object.assign(n, fix(n)) }
-    const d = compare(l, n, { path, masks: opts.masks ?? [] })
+    // نشاطٌ حديثٌ بالثواني (دخول الاختبار نفسه): فرق ثانيةٍ بين الطلبين سباقُ ساعة لا فرقُ سلوك — صيغة الثواني تُغطّيها متّجهات H
+    if (opts.fuzzSeconds) { const f = (r) => (r.page?.props?.activities ? { ...r, page: { ...r.page, props: { ...r.page.props, activities: r.page.props.activities.map((a) => ({ ...a, time: /second|ثانية|ثانيتين|ثوان/.test(a.time) ? '«seconds»' : a.time })) } } } : r); l = f(l); n = f(n) }
+    const d = compare(l, n, { path, masks: opts.masks ?? [], json: opts.json, stripTime: opts.stripTime })
     if ((l.inertiaLocation ?? null) !== (n.inertiaLocation ?? null)) d.push({ key: 'x-inertia-location', laravel: l.inertiaLocation, node: n.inertiaLocation })
     if (opts.may501 && n.status === 501 && n.notPorted) { check(`${group}-501`, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ Laravel ${l.status} | AdonisJS 501 «غير منقول»: ${decodeURIComponent(n.notPorted)}`, true); res[xhr ? 'xhr' : 'html'] = { l, n }; continue }
     const okExpect = opts.expect === undefined || l.status === opts.expect

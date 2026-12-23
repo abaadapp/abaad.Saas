@@ -5,3 +5,10 @@ routes = pathlib.Path(__file__).resolve().parent.parent / 'server/start/routes.t
 s = routes.read_text()
 if 'routes_c7' not in s:
     routes.write_text(s + "\nimport './routes_c7.js'\n")
+# الخطوةُ في آخر run-all: بذورُها تُضيف إلى القاعدة ما لا تتوقّعه الخطواتُ قبلها
+run = routes.parent.parent.parent / 'run-all.sh'
+r = run.read_text()
+if 'c7/run.sh' not in r:
+    at = 'if wanted manifest; then'
+    assert at in r
+    run.write_text(r.replace(at, '[ -f c7/run.sh ] && step c7 - bash c7/run.sh\n' + at, 1))

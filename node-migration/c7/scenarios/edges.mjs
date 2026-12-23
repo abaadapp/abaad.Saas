@@ -1,0 +1,21 @@
+// C7 — حالاتٌ لا يبلغها مسارٌ من البذور، تُجهَّز على الجانبين: شجرةٌ ناقصة أو غائبة، وبنكٌ من قبل الشجرة، ومبلغٌ يفيض عن عموده
+const step = (method, path, body, o = {}) => ({ method, path, body, referer: '/admin/finance', ...o }), get = (path) => step('GET', path)
+const v = { cash: `select id from accounts where business_id = 1 and system_key = 'cash'`, hosp: `select id from accounts where business_id = 1 and code = '5910'`, bank: `select coalesce(max(id), 0) + 1 as v from bank_accounts` }
+const E = (name, prep, ...steps) => ({ name: 'edges/' + name, actor: 'admin_a', prep, vars: Object.fromEntries(Object.entries(v).filter(([k]) => JSON.stringify(steps).includes(`{{${k}}}`))), steps })
+const as = (actor, s) => ({ ...s, actor })
+const missing = [`delete from accounts where business_id = 1 and system_key in ('marketing', 'goods_received_not_invoiced')`], bare = [`delete from accounts where business_id = 5`]
+const old = (balance, on) => [`insert into bank_accounts (id, business_id, label, opening_balance, opening_date, active, is_primary, created_at, updated_at) select max(id) + 1, 1, 'من قبل الشجرة', ${balance}, ${on}, true, false, '2026-12-02 10:00:00', now() from bank_accounts`]
+const PAGES = ['/admin/finance', '/admin/finance/chart', '/admin/finance/journal', '/admin/finance/assets', '/admin/finance/summary', '/admin/finance/balance-sheet', '/admin/payroll', '/admin/payroll/payments', '/admin/payroll/advances', '/admin/payroll/end-of-service']
+export default [
+  ...PAGES.map((p) => E('شجرةٌ-ناقصة' + p, missing, get(p))),
+  ...['/admin/finance', '/admin/finance/chart'].map((p) => as('admin_e', E('بلا-شجرة' + p, bare, get(p)))),
+  as('admin_e', E('بلا-شجرة/حركة', bare, step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '5', side: 'cash', occurred_at: '2026-12-10' }))),
+  E('بنكٌ-من-قبل-الشجرة/يُربط', old('12.5', `'2026-12-01'`), get('/admin/finance'), get('/admin/finance')), E('بنكٌ-من-قبل-الشجرة/بلا-تاريخ', old('-3', 'null'), get('/admin/finance')),
+  E('بنكٌ-من-قبل-الشجرة/في-فترةٍ-مقفلة', [...old('12.5', `'2026-11-01'`), `insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', '2026-11-30', now(), now())`], get('/admin/finance')),
+  E('بنكٌ-من-قبل-الشجرة/يُعدَّل', old('12.5', `'2026-12-01'`), step('PUT', '/admin/finance/banks/{{bank}}', { label: 'مُعدَّل', opening_balance: '13', opening_date: '2026-12-01' })),
+  E('إقرارُ-الضريبة-يقفل', [`insert into settings (business_id, key, value, created_at, updated_at) values (1, 'vat_filed_through', '2026-11-30', now(), now())`], step('POST', '/admin/finance/journal', { entry_date: '2026-11-30', description: 'x', lines: [{ account_id: '{{hosp}}', debit: '1' }, { account_id: '{{cash}}', credit: '1' }] })),
+  // ج٧-٢: خطأُ القاعدة يُلتقط رفضًا — الحقلُ نفسه ورمزُ الخطأ نفسه، ولا يُكتب شيء
+  E('مبلغٌ-يفيض/قيد', [], step('POST', '/admin/finance/journal', { entry_date: '2026-12-10', description: 'x', lines: [{ account_id: '{{hosp}}', debit: '999999999999' }, { account_id: '{{cash}}', credit: '999999999999' }] })),
+  E('مبلغٌ-يفيض/حركة', [], step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '99999999999', side: 'cash' })),
+  E('كاتبُ-القيد-حُذف', [`update users set deleted_at = now() where email = 'removed_a@poc.test'`, `update journal_entries set created_by = (select id from users where email = 'removed_a@poc.test') where business_id = 1 and id % 2 = 0`], get('/admin/finance/journal')),
+]

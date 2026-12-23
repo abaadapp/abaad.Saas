@@ -29,6 +29,11 @@ const MUTANTS = [
   M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
   M('g03', 'controllers/t4_controller.ts', "return /[\\/+]json$/.test(accept) || (ajax && !ctx.request.header('x-pjax') && any)", "return /[\\/+]json$/.test(accept)", ['G'], 'a bare XHR (Accept */*) is not treated as a JSON client'),
+  // ── صفحة الخطأ (errors::minimal) وقيود المعرّف ──
+  M('e01', 'core/error_page.ts', "403: 'Forbidden', 404:", "403: 'Forbiden', 404:", ['EP'], 'the 403 page title is wrong'),
+  M('e02', 'core/error_page.ts', "419: 'Page Expired', ", "", ['EP'], 'a 419 answer stays a bare text instead of the Laravel page'),
+  M('e03', 'core/error_page.ts', "const msg = status === 403 && message ? message : title", "const msg = title", ['EP'], 'the 403 page loses the abort message'),
+  M('e04', '../start/routes.ts', ".as('t5a.products.edit').where('id', router.matchers.number())", ".as('t5a.products.edit')", ['EP'], 'the numeric id constraint is dropped: a non-numeric id reaches the guard first'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
@@ -44,8 +49,8 @@ const MUTANTS = [
   M('a01', 't5b/inventory.ts', "(WASTE.includes(reason) ? -Math.abs(delta) : delta)", "delta", ['A'], 'a waste reason with a positive number adds stock'),
   M('a02', 't5b/inventory.ts', "const WASTE = ['تلف', 'فقد']", "const WASTE = ['تلف']", ['A'], 'the loss reason does not reduce stock'),
   M('a03', 't5b/inventory.ts', "if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {\n        // RuntimeException", "if (false) {\n        // RuntimeException", ['A', 'C'], 'an adjustment may take more than the branch holds (negative shelf)'),
-  M('a04', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", ['C'], 'the shelf lock is dropped in adjustments'),
-  M('a05', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      await T5.lockShelves(c, bid, [Number(product.id)])\n      const last", ['C'], 'lock order reversed: the shop before the shelf (deadlock risk)'),
+  M('a04', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", ['LO', 'C'], 'the shelf lock is dropped in adjustments'),
+  M('a05', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      await T5.lockShelves(c, bid, [Number(product.id)])\n      const last", ['LO'], 'lock order reversed: the shop before the shelf (deadlock risk)'),
   M('a06', 't5b/inventory.ts', "      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number\n      const n =", "      const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number\n      const n =", ['C'], 'the SA number is computed without the shop lock (duplicates)'),
   M('a07', 't5b/inventory.ts', "const value = round3(Math.abs(delta) * cost)", "const value = Math.round(Math.abs(delta) * cost * 100) / 100", ['A'], 'the loss value is rounded to hundredths'),
   M('a08', 't5b/inventory.ts', "const cost = round3(f(product.cost))\n    const value", "const cost = 0\n    const value", ['A'], 'cost_at_time is not copied'),
@@ -57,7 +62,7 @@ const MUTANTS = [
   // ── الجرد ──
   M('s01', 't5b/inventory.ts', "const delta = loss ? -counted : counted - book", "const delta = loss ? counted : counted - book", ['S'], 'loss mode adds the counted quantity instead of removing it'),
   M('s02', 't5b/inventory.ts', "if (delta < 0) shortage += Math.abs(delta) * cost; else surplus += delta * cost", "if (delta < 0) shortage += Math.abs(delta) * cost; else shortage += delta * cost", ['S'], 'surplus is booked as a shortage'),
-  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))\n", "", ['C'], 'the stocktake does not lock the shelves'),
+  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))\n", "", ['LO', 'C'], 'the stocktake does not lock the shelves'),
   M('s04', 't5b/inventory.ts', "counts: ['required', 'array'],", "counts: ['nullable', 'array'],", ['S'], 'an empty stocktake is accepted'),
   M('s05', 't5b/inventory.ts', "const book = Number(books[Number(product.id)]?.[Number(branch.id)] ?? 0)", "const book = Number(product.quantity)", ['S'], 'the stocktake compares with the company total instead of the branch book'),
   M('s06', 't5b/inventory.ts', "await recordLoss(c, { ...base, value: surplus, loss: false,", "await recordLoss(c, { ...base, value: 0, loss: false,", ['S'], 'the surplus entry is not booked'),

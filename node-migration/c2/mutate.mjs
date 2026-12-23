@@ -9,7 +9,7 @@ const JOBS = Number(opt('--jobs', 4)), only = opt('--file', null)
 const OPS = [
   ['tenant', /\b((?:\w+\.)?business_id) = \$\{c\.bid\}/g, '$1 is not null'],
   ['filter', /\$\{eq\((?:[^()]|\([^()]*(?:\([^()]*\))?[^()]*\))*\)\}/g, ''],
-  ['bound', /\$\{(?:p|periodOf\(c, f(?:, 'all')?\))\.bound\([^()]*\)\}/g, ''],
+  ['bound', /\$\{(?:p|period|orderPeriod\(c, query\)|periodOf\(c, f(?:, 'all')?\))\.bound\([^()]*\)\}/g, ''],
   ['bound-date', /\.bound\(('[^']+'), true\)/g, '.bound($1)'],
   ['sold', /\$\{SOLD\}/g, ' and true'],
   ['when', /when\(\s*((?:[^(),]|\([^()]*\))+?),\s*\(\) =>/g, 'when(!($1), () =>'],
@@ -34,6 +34,7 @@ const OPS = [
   ['nonneg', /Math\.max\(/g, 'Math.min('],
   ['gt0', / > 0\b/g, ' >= 0'],
   ['truthy', /\btruthy\(/g, '!truthy('],
+  ['search', /\$\{searchIn\((?:[^()]|\([^()]*\))*\)\}/g, ''],
   ['exists', /\bnot exists\b/g, 'exists'],
 ]
 const HAND = [
@@ -44,7 +45,7 @@ const HAND = [
   ['top50', 'report_data.ts', 'const limit = 50', 'const limit = 49', 'customers'], ['channel-unknown', 'ledger.ts', "raw(' and channel is null')", "raw(' and true')", 'addons sales'], ['costed', 'ledger.ts', 'cost > 0 OR boutique_id IS NOT NULL', 'cost > 0', 'profit branches sales'], ['hour-join', 'ledger.ts', 'and journal_entries.sourceable_type = ${CLASS.Order}`', '`', 'profit sales'],
   ['line-rounding', 'sales.ts', "kill !== '0' &&", "kill === '0' &&", 'sales'], ['future-null', 'sales.ts', 'future ? null : r3', 'false ? null : r3', 'sales'], ['uncapped', 'context.ts', "c.cap ?? '9223372036854775807'", "'500'", 'orders finance'],
 ]
-const SPEC = { 'addons.ts': 'addons orders sales', 'branches.ts': 'branches branchesWeekly transfers', 'costs.ts': 'costs services', 'waste.ts': 'waste services costs', 'seasons.ts': 'seasons small', 'ledger.ts': 'small profit branches sales', 'sales.ts': 'sales', 'period.ts': 'services activity', 'money.ts': 'small', 'lexicon.ts': 'small', 'common.ts': 'transfers finance expenses orders products waste' }
+const SPEC = { 'lists.ts': 'list-inventory list-suppliers list-transactions list-expenses', 'catalog_lists.ts': 'list-products list-customers', 'sale_lists.ts': 'list-orders list-expenses', 'addons.ts': 'addons orders sales', 'branches.ts': 'branches branchesWeekly transfers', 'costs.ts': 'costs services', 'waste.ts': 'waste services costs', 'seasons.ts': 'seasons small', 'ledger.ts': 'small profit branches sales', 'sales.ts': 'sales', 'period.ts': 'services activity', 'money.ts': 'small', 'lexicon.ts': 'small', 'common.ts': 'transfers finance expenses orders products waste' }
 const FN = { vat: 'vat', payments: 'payments', customerSpend: 'customers', staff: 'staff', customers: 'customers', waste: 'waste', finance: 'finance', expenses: 'expenses', profit: 'profit', bank: 'bank', orders: 'orders', addons: 'addons', productRows: 'products inventory', products: 'products', inventory: 'inventory', purchases: 'purchases', suppliers: 'suppliers', activity: 'activity', activityText: 'activity', stocktake: 'stocktake', seasons: 'seasons', marketing: 'marketing', vatEnabled: 'vat', vatSettings: 'vat' }
 /** طفراتٌ مكافئة: لا يمكن أن يراها أيُّ متّجه — والسببُ مكتوب */
 const EQUIVALENT = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants-equivalent.json'), 'utf8'))

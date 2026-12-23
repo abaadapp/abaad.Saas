@@ -34,6 +34,7 @@ import * as Costs from '../reports/costs.js'
 import * as Waste from '../reports/waste.js'
 import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
+import { expensesList, expensesMonth, ordersList } from '../reports/sale_lists.js'
 import * as Sales from '../reports/sales.js'
 import { channelLabel } from '../reports/report_data.js'
 
@@ -98,6 +99,9 @@ const LISTS = {
   transactions: (e: Entered) => Lists.transactionsList(e.c, e.query, t(e.c.locale, 'كل الفروع')),
   products: (e: Entered) => productsList(e.c, e.query),
   customers: (e: Entered) => customersList(e.c, e.query),
+  orders: async (e: Entered) =>
+    ordersList(e.c, e.query, await Sales.tillOf(e.c, e.session.current_branch)),
+  expenses: (e: Entered) => expensesList(e.c, e.query),
 }
 type Loaded = {
   c: Ctx
@@ -317,7 +321,8 @@ export default class C2Controller {
         const data = await LISTS[name](e)
         signal(ctx, e)
         if (log === null) return file(ctx, Lists.listFile(data, 'csv'), Lists.listCsv(data))
-        await logActivity(ctx, e, 'report', log)
+        const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
+        await logActivity(ctx, e, 'report', log + month)
         const book = await Lists.listXlsx(e.c, data, String(e.user.business?.name ?? ''))
         return file(ctx, Lists.listFile(data, 'xlsx'), book)
       })

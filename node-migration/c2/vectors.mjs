@@ -91,4 +91,35 @@ export async function salesVectors(scale = 1) {
   }
   return out
 }
+const TERMS = ['', '', 'INV', 'ورد', 'احمر', 'سالم', 'Sara', '%', '_', '0', "'", 'zzz', 'C2-', '92', 'إيجار']
+/** ملفّاتُ القوائم: كلُّ مرشِّحٍ وحدَه ثمّ مخلوطًا بترتيبٍ وفترةٍ وفرعٍ ولغةٍ وزمن */
+export const LISTS = ['inventory', 'suppliers', 'transactions', 'products', 'customers', 'orders', 'expenses']
+export async function listVectors(only, scale = 1) {
+  const out = []
+  for (const [bid, email] of SHOPS) {
+    const vals = (t, c) => col(`select distinct ${c} from ${t} where business_id = $1 and ${c} is not null order by 1 limit 12`, [bid]), br = [null, ...(await col('select id from branches where business_id = $1 order by id', [bid])).map(Number), 999999], other = Number((await col('select id from branches where business_id <> $1 order by id limit 1', [bid]))[0])
+    const stocks = ['نفد المخزون', 'منخفض', 'متوفر', 'راكد', 'x'], boutiques = ['own', 'x', '999', ...await col('select id from boutiques where business_id = $1 order by id', [bid]), ...await col('select id from boutiques where business_id <> $1 order by id limit 1', [bid])]
+    const L = {
+      inventory: { stock: stocks, sort: ['name', 'qty', 'cost', 'value', 'x'] },
+      suppliers: { sort: ['name', 'orders_count', 'x'] },
+      transactions: { kind: [...await vals('transactions', 'kind'), 'nope'], sort: ['reference', 'date', 'description', 'amount', 'x'], dated: true },
+      products: { category: [...await vals('categories', 'name'), 'nope'], status: ['active', 'inactive', 'x'], stock: stocks, boutique: boutiques, sort: ['name', 'price', 'cost', 'qty', 'active', 'x'] },
+      customers: { missing: ['language', 'x'], sort: ['name', 'orders', 'total_spent', 'points', 'last_order', 'x'] },
+      orders: { status: [...await vals('orders', 'status'), 'nope'], payment: [...await vals('orders', 'payment_method'), '0'], channel: ['pos', 'website', 'unknown', 'x'], when: ['today', 'tomorrow', 'upcoming', 'overdue', 'x'], sort: ['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled', 'x'], dated: true },
+      expenses: { type: [...await vals('expenses', 'type'), 'nope'], status: [...await vals('expenses', 'status'), 'nope'], sort: ['reference', 'due_date', 'type', 'amount', 'status', 'x'], dated: true },
+    }
+    for (const [name, { dated, ...fields }] of Object.entries(L)) {
+      if (name !== only) continue
+      const push = (query, x = {}) => out.push({ op: 'list', name, bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x }), all = dated ? { range: 'all' } : {}
+      push({}); push(all); for (const b of [...br, other]) push(all, { branch: b })
+      for (const q of new Set(TERMS)) push({ ...all, q })
+      for (const [k, vs] of Object.entries(fields)) for (const v of vs) { push({ ...all, [k]: v }); push({ ...all, [k]: v, ...(k === 'sort' ? { dir: 'asc' } : { q: pickOf(TERMS) }) }, { branch: pickOf(br) }) }
+      const mixed = () => ({ q: pickOf(TERMS), ...Object.fromEntries(Object.entries(fields).filter(() => rng() < 0.35).map(([k, vs]) => [k, pickOf(vs)])), dir: pickOf(['asc', 'desc', 'x']) })
+      if (dated) for (const p of periods(scale)) { push(p); push({ ...p, ...mixed() }, { branch: pickOf(br), now: pickOf(NOWS) }) }
+      for (const now of NOWS.slice(1)) { push({ ...all, ...mixed() }, { now }); if (name === 'orders') for (const when of ['today', 'tomorrow', 'upcoming', 'overdue']) push({ when }, { now }) }
+      if (bid === 1) { if (dated) for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'sales_a@poc.test']) { push(all, { email: who }); push({ ...all, ...mixed() }, { email: who }) } }
+    }
+  }
+  return out
+}
 export const KEYS = ['vat', 'payments', 'staff', 'customers', 'waste', 'finance', 'expenses', 'costs', 'profit', 'branches', 'branchesWeekly', 'transfers', 'bank', 'orders', 'addons', 'products', 'inventory', 'purchases', 'suppliers', 'activity', 'stocktake', 'seasons', 'marketing']

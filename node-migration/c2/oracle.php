@@ -5,6 +5,7 @@
 //   {op:"report", key, bid, email?, locale, now?, query, uncapped?}   كما يبنيها ReportPageController (الفترة من Reports::period) ثمّ ReportData::$key
 //   {op:"period", key, bid, locale, now, query}                        الفترة كاملةً: toArray وfileParts وprevious والسنوات
 //   {op:"drill", …, account_id, page}  {op:"insights", …}  {op:"suspicious"}  {op:"cells", key, …} (أعمدة الملفّ وبطاقاته)
+//   {op:"list", name, …, branch?}   ملفُّ قائمة (Exports\Dataset): نصُّ CSV وألوانُ الصفوف والمجاميعُ والمرشِّحات
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
@@ -21,6 +22,14 @@ $filters = function (string $key, array $query, ?ReportingPeriod $period): array
     foreach ($query as $k => $v) { if (! in_array($k, ReportingPeriod::KEYS, true)) { $f[$k] = is_string($v) && $v !== '' ? $v : null; } }
     return $f + ['_period' => $period];
 };
+$LISTS = ['inventory' => App\Support\Lists\InventoryList::class, 'suppliers' => App\Support\Lists\SuppliersList::class, 'transactions' => App\Support\Lists\TransactionsList::class, 'products' => App\Support\Lists\ProductsList::class, 'customers' => App\Support\Lists\CustomersList::class, 'orders' => App\Support\Lists\OrdersList::class, 'expenses' => App\Support\Lists\ExpensesList::class];
+$list = function (array $v) use ($LISTS): array {
+    $r = Illuminate\Http\Request::create('/x', 'GET', array_filter($v['query'], fn ($x) => $x !== '')); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); app()->instance('request', $r);
+    $d = $LISTS[$v['name']]::export($r); $fills = []; foreach (($d->rows)() as $row) { $fills[] = isset($row['cells']) ? ($row['fill'] ?? null) : null; }
+    ob_start(); App\Support\Exports\Exports::csv($d)->sendContent(); $csv = ob_get_clean();
+    $filters = []; foreach ($d->filters as $k => $x) { if ($x !== null && trim((string) $x) !== '') { $filters[] = [$k, (string) $x]; } }
+    return ['title' => $d->title, 'file' => $d->file, 'parts' => array_map('strval', array_values($d->fileParts)), 'filters' => $filters, 'branch' => $d->perBranch === null ? null : Demo::scopeName($d->perBranch), 'csv' => $csv, 'fills' => $fills, 'totals' => array_map(fn ($t) => [$t[0], $t[1]], $d->totals), 'totalsColumn' => $d->totals === [] ? null : $d->totalsColumn];
+};
 while (($line = fgets($in)) !== false) {
     $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
     Carbon::setTestNow($v['now'] ?? null); app()->setLocale($v['locale'] ?? 'ar'); Demo::flushCurrency();
@@ -36,6 +45,7 @@ while (($line = fgets($in)) !== false) {
             'drill' => CostsAndLosses::drill($bid, CostsAndLosses::scope($bid, $filters('costs', $q, Reports::period('costs', $q)), $u), $v['account_id'] ?? null, $v['page'] ?? 1),
             'insights' => WasteInsights::all($bid, $filters('waste', $q, Reports::period('waste', $q)) + ['branch_id' => null, 'category_id' => null, 'product_id' => null, 'reason' => null]),
             'suspicious' => Waste::suspiciousRows($bid),
+            'list' => $list($v),
             'category' => CategoryName::display($v['name'], $v['name_en'] ?? null, $v['locale']),
             'season' => (function () use ($v) { $s = new Season($v['season']); $c = SeasonCycle::current($s, today()); return ['status' => Seasons::status($s, today()), 'from' => $c['starts_at']->toDateString(), 'to' => $c['ends_at']->toDateString()]; })(),
             'derive' => Profitability::derive(...array_map('floatval', $v['args'])),

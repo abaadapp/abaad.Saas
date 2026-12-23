@@ -3,7 +3,7 @@ import './ts.mjs'
 import { resolve } from 'node:path'
 const R = resolve(import.meta.dirname, '../server/app/reports')
 const load = (f) => import(resolve(R, f))
-const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts')])
+const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger, Lists, Catalog, SaleLists] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts'), load('lists.ts'), load('catalog_lists.ts'), load('sale_lists.ts')])
 export { db }
 const users = new Map()
 async function userOf(email) {
@@ -24,6 +24,7 @@ export async function call(v) {
       case 'suspicious': return { out: await Waste.suspiciousRows(c) }
       case 'category': return { out: X.categoryName(c.locale, v.name, v.name_en ?? null) }
       case 'season': { v.season = { ...v.season, cycle_overrides: v.season.cycle_overrides && typeof v.season.cycle_overrides === 'object' ? JSON.stringify(v.season.cycle_overrides) : v.season.cycle_overrides }; const w = Seasons.current(v.season, PHP.startOfDay(c.now)); return { out: { status: Seasons.statusOf(c, v.season), from: PHP.ymd(w.from), to: PHP.ymd(w.to) } } }
+      case 'list': return { out: await list(c, v) }
       case 'derive': return { out: Ledger.derive(...v.args) }
       case 'number': return { out: PHP.numberFormat(v.x, v.n) }
       case 'money': return { out: (await Money.displayMoney(c, v.display ?? null))(v.x) }
@@ -43,6 +44,11 @@ export function diff(a, b, path = '', out = []) {
   else if (ta === 'object') for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) (k in a && k in b) ? diff(a[k], b[k], `${path}.${k}`, out) : out.push([`${path}.${k}`, k in a ? a[k] : '«absent»', k in b ? b[k] : '«absent»'])
   else out.push([path, a, b])
   return out
+}
+const LIST = { inventory: Lists.inventoryList, suppliers: Lists.suppliersList, transactions: (c, q) => Lists.transactionsList(c, q, PHP.t(c.locale, 'كل الفروع')), products: Catalog.productsList, customers: Catalog.customersList, orders: SaleLists.ordersList, expenses: SaleLists.expensesList }
+async function list(c, v) {
+  const query = Object.fromEntries(Object.entries(v.query).map(([k, x]) => [k, x === '' ? null : x])), d = await LIST[v.name](c, query, await Sales.tillOf(c, v.branch ?? null))
+  return { title: d.title, file: d.file, parts: d.fileParts, filters: d.filters.filter(([, x]) => x !== null && x.trim() !== ''), branch: d.branch, csv: Lists.listCsv(d), fills: d.rows.map((r) => r.fill ?? null), totals: d.totals.map(([a, b]) => [a, b]), totalsColumn: d.totals.length ? (d.totalsColumn ?? 1) : null }
 }
 export const same = (w, g) => (w.throws ? (g.throws ? [] : [['throws', w, g.out ? '«result»' : g]]) : w.abort ? diff({ abort: w.abort, message: w.message }, { abort: g.abort, message: g.message }) : g.out === undefined ? [['', '«result»', g]] : diff(w.out, g.out))
 /** ترتيبُ المفاتيح مطابقٌ أيضًا؟ (يُبلَّغ ولا يُسقِط) */

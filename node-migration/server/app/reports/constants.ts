@@ -2222,6 +2222,48 @@ export const C = {
         "BOUTIQUE_DUES": "boutique.dues",
         "LINE_ROUNDING": "boutique_line_rounding"
     },
+    "SALE": {
+        "UNVERIFIED": "unverified",
+        "CLOSED": [
+            "تم التسليم",
+            "تم الاستلام",
+            "مكتمل",
+            "ملغي"
+        ],
+        "PENDING": "جديد",
+        "WEBSITE": "website",
+        "UNKNOWN": "unknown",
+        "LINK_SOURCE": "payment_link"
+    },
+    "BILLS": {
+        "KEY": "supplier_bills.mode",
+        "MONTHLY": "monthly",
+        "DIRECT": "direct",
+        "ENABLED": true,
+        "SAUD": [
+            5
+        ],
+        "CATEGORY": "مشتريات الموردين",
+        "NATURE": {
+            "STOCK": "stock",
+            "OPERATING": "operating",
+            "DIRECT": "direct_nonstock"
+        },
+        "PAYMENT_SOURCE": "سداد مورّد",
+        "REJECTED": "مرفوض",
+        "CANCELLED": "ملغاة",
+        "STATE": {
+            "DRAFT": "مسودة",
+            "APPROVED": "معتمد",
+            "IN_SETTLEMENT": "ضمن التسوية الشهرية",
+            "DUE": "مستحق",
+            "PARTLY_PAID": "مدفوع جزئيًا",
+            "PAID": "مدفوع بالكامل",
+            "CANCELLED": "ملغى",
+            "REJECTED": "مرفوض"
+        }
+    },
+    "PAYROLL_VIEW": "payroll.view",
     "CLASS": {
         "Order": "App\\Models\\Order",
         "Expense": "App\\Models\\Expense",

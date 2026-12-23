@@ -4,7 +4,7 @@
 //   php c2/constants.php           يكتب الملفّ      php c2/constants.php --check    يفشل إن اختلف
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{BankStatementLine, BoutiqueReturn, BranchSupplyRequest, BranchTransfer, CustomerInvoice, Expense, Order, Product, Season, StockAdjustment, Transaction, BoutiqueSettlement, CustomerCreditNote, CustomerDebitNote, FixedAsset, SupplierInvoice, BoutiqueInvoiceLine};
-use App\Support\{Boutiques, BoutiqueAccess, BoutiqueInvoiceDues, BoutiqueReturns, BoutiqueSwitches, BranchReports, CostsAndLosses, CustomerInvoices, Demo, FlowerOrder, InvoiceStock, Ledger, Lexicon, Permissions, PlanFeatures, ReportColumns, ReportData, ReportingPeriod, Reports, Roles, SalesChannel, SeasonSales, StockLedger, StockLosses, SupplierInvoices, TenantExportGuard, Vat, Waste, WasteInsights, TillTicket};
+use App\Support\{Boutiques, BoutiqueAccess, BoutiqueInvoiceDues, BoutiqueReturns, BoutiqueSwitches, BranchReports, CostsAndLosses, CustomerInvoices, Demo, FlowerOrder, InvoiceStock, Ledger, Lexicon, OrderStatus, Permissions, PlanFeatures, ReportColumns, ReportData, ReportingPeriod, Reports, Roles, SalesChannel, SaudPurchases, SeasonSales, Settlements, StockLedger, StockLosses, SupplierBillMode, SupplierBillNature, SupplierBillState, SupplierInvoices, TenantExportGuard, Vat, Waste, WasteInsights, TillTicket};
 use App\Http\Middleware\CheckPlanFeature;
 use Illuminate\Support\Carbon;
 $c = fn (string $cls, string $name) => (new ReflectionClassConstant($cls, $name))->getValue();
@@ -35,6 +35,14 @@ $out = [
         'INVOICE_ISSUED' => CustomerInvoice::ISSUED, 'INVOICE_CANCELLED' => CustomerInvoice::CANCELLED, 'RECIPE' => StockLedger::RECIPE, 'TILL_REVIEW' => TillTicket::REVIEW_SUBJECT, 'VAT_OFF_FROM' => Vat::DEFAULT_OFF_FROM,
         'TRANSFER_VIEW_ALL' => Permissions::TRANSFER_VIEW_ALL, 'BOUTIQUE_DUES' => Permissions::BOUTIQUE_DUES, 'LINE_ROUNDING' => BoutiqueSwitches::LINE_ROUNDING,
     ],
+    // قائمتا الطلبات والمصروفات (بند ٦)
+    'SALE' => ['UNVERIFIED' => TillTicket::UNVERIFIED, 'CLOSED' => OrderStatus::CLOSED, 'PENDING' => OrderStatus::PENDING, 'WEBSITE' => SalesChannel::WEBSITE, 'UNKNOWN' => SalesChannel::UNKNOWN, 'LINK_SOURCE' => App\Support\Lists\PaidLinksList::SOURCE],
+    'BILLS' => [
+        'KEY' => SupplierBillMode::KEY, 'MONTHLY' => SupplierBillMode::MONTHLY, 'DIRECT' => SupplierBillMode::DIRECT, 'ENABLED' => (bool) config('storefront.supplier_bill_modes_enabled', true), 'SAUD' => array_map('intval', (array) config('storefront.saud_purchases_expense_link_businesses', [])), 'CATEGORY' => SaudPurchases::CATEGORY,
+        'NATURE' => ['STOCK' => SupplierBillNature::STOCK, 'OPERATING' => SupplierBillNature::OPERATING, 'DIRECT' => SupplierBillNature::DIRECT_NONSTOCK], 'PAYMENT_SOURCE' => Settlements::SUPPLIER_SOURCE, 'REJECTED' => SupplierInvoices::REJECTED, 'CANCELLED' => SupplierInvoices::CANCELLED,
+        'STATE' => ['DRAFT' => SupplierBillState::DRAFT, 'APPROVED' => SupplierBillState::APPROVED, 'IN_SETTLEMENT' => SupplierBillState::IN_SETTLEMENT, 'DUE' => SupplierBillState::DUE, 'PARTLY_PAID' => SupplierBillState::PARTLY_PAID, 'PAID' => SupplierBillState::PAID, 'CANCELLED' => SupplierBillState::CANCELLED, 'REJECTED' => SupplierBillState::REJECTED],
+    ],
+    'PAYROLL_VIEW' => Permissions::PAYROLL_VIEW,
     'CLASS' => ['Order' => Order::class, 'Expense' => Expense::class, 'SupplierInvoice' => SupplierInvoice::class, 'FixedAsset' => FixedAsset::class, 'BoutiqueSettlement' => BoutiqueSettlement::class, 'CustomerInvoice' => CustomerInvoice::class, 'CustomerCreditNote' => CustomerCreditNote::class, 'CustomerDebitNote' => CustomerDebitNote::class],
     'TRANSACTION_KINDS' => array_map(fn ($m) => $m['label'], App\Support\Books::MOVEMENTS) + App\Support\Books::AUTOMATIC,
     'BORNE' => BoutiqueReturn::BORNE, 'NETTED' => App\Models\BoutiqueReturnNetting::COUNTED, 'ACTIVITY_SUBJECTS' => BoutiqueAccess::ACTIVITY_SUBJECTS, 'OPEN_TOTALS' => BoutiqueAccess::OPEN_TOTALS, 'WASTE_REASONS' => Waste::all(),

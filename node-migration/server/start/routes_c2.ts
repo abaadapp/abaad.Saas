@@ -33,6 +33,8 @@ const EXCEL = {
   transactions: ['admin.finance.xlsx', 'صدّر المعاملات المالية (Excel)'],
   products: ['admin.products.xlsx', 'صدّر المنتجات (Excel)'],
   customers: ['admin.customers.xlsx', 'صدّر تقرير العملاء (Excel)'],
+  orders: ['admin.orders.xlsx', 'صدّر قائمة الطلبات (Excel)'],
+  expenses: ['admin.expenses.xlsx', 'صدّر المصروفات المسجلة (Excel)'],
 } as const
 const LISTS = Object.fromEntries(
   Object.entries(EXCEL).flatMap(([name, [excel, log]]) => {

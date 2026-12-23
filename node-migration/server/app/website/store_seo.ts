@@ -22,19 +22,19 @@ const S = K.StoreSeo, X = K.Seo, F = K.Storefront
 /** ‎Storefront::canonical($slug)‎ بلا رقم المتجر: صفحتُه البسيطة عند أبعاد لا نطاقُه */
 const slugUrl = (s: string | null) => (s === null ? null : cfg.subdomains() ? platformUrl(s) : fallbackUrl(s))
 export function simple(b: Row, site: Settings) {
-  const saved = site[S.SAVED_AT] !== '', headline = falsy(trim(site.store_headline)) ? (b.name ?? '') : trim(site.store_headline), about = trim(site.store_about)
-  const mine = (k: string) => (saved ? trim(site[k]) : ''), desc = mine('store_seo_desc'), title = mine('store_seo_title')
-  return { title: falsy(title) ? headline : title, description: strLimit(falsy(desc) ? (about !== '' ? about : headline) : desc, 155), index: !saved || site.store_seo_index === '1', canonical: slugUrl(b.site_slug) }
+  const saved = site[S.SAVED_AT] !== '', headline = falsy(trim(site.store_headline)) ? (b.name ?? '') : trim(site.store_headline)
+  const title = saved ? trim(site.store_seo_title) : ''
+  return { title: falsy(title) ? headline : title, index: !saved || site.store_seo_index === '1', canonical: slugUrl(b.site_slug) }
 }
 export function simpleUnsaved(site: Settings): Settings {
   if (site[S.SAVED_AT] !== '') return {}
   return Object.fromEntries(Object.entries({ store_seo_title: trim(site.store_seo_title), store_seo_desc: trim(site.store_seo_desc), store_seo_index: site.store_seo_index === '0' ? '0' : '' }).filter(([, v]) => v !== ''))
 }
-export const join = (root: string, base: string, p: string) => root.replace(/\/+$/, '') + (base !== '' && p.startsWith(base) ? p.slice(base.length) : p).replace(/\/+$/, '')
+const join = (root: string, p: string) => root.replace(/\/+$/, '') + p.replace(/\/+$/, '')
 const absolute = (u: string | null) => (u === null || trim(u) === '' ? null : /^https?:\/\//.test(u) ? u : `${laravelBase}/${u.replace(/^\/+/, '')}`)
-export async function head(b: Row, site: Settings, page: string, t: Texts, i: Pick<Identity, 'about'>, base = '', p = '/', lang = 'ar') {
+export async function head(b: Row, site: Settings, page: string, t: Texts, i: Pick<Identity, 'about'>, p = '/', lang = 'ar') {
   const sfx = lang === 'en' ? '_en' : '', name = b.name ?? '', written = trim(site[`store_seo_title${sfx}`]), label = page === K.StoreNav.HOME ? '' : (t[K.StoreNav.LABELS[page] ?? ''] ?? ''), brand = written !== '' ? written : name
-  const own = trim(site[`store_seo_desc${sfx}`]), root = await canonical(b.id, b.site_slug), at = root === null ? null : join(root, base, p)
+  const own = trim(site[`store_seo_desc${sfx}`]), root = await canonical(b.id, b.site_slug), at = root === null ? null : join(root, p)
   return {
     brand, title: label === '' ? brand : `${label} — ${brand}`, description: strLimit(own !== '' ? own : i.about !== '' ? i.about : name, 155), index: site.store_seo_index === '1' && !S.PRIVATE_PAGES.includes(page),
     canonical: at === null ? null : lang === 'en' ? `${at}?lang=en` : at, alternates: at === null ? null : { ar: at, en: `${at}?lang=en` }, image: absolute(heroImage({ bid: b.id, site }) ?? (falsy(b.logo) ? null : b.logo)),
@@ -95,7 +95,7 @@ async function report(t: T, b: Row, s: State) {
 export async function searchReadiness(t: T, b: Row, simplePage = false) {
   const site = await group(b.id, 'website'), kind = await serves(b)
   if (theme(b) !== null) {
-    const i = await identity(b.id), ar = await head(b, site, 'home', texts('ar'), i), en = await head(b, site, 'home', texts('en'), i, '', '/', 'en'), published = kind === F.SERVES_THEME
+    const i = await identity(b.id), ar = await head(b, site, 'home', texts('ar'), i), en = await head(b, site, 'home', texts('en'), i, '/', 'en'), published = kind === F.SERVES_THEME
     return report(t, b, { published, indexable: ar.index, canonical: published ? ar.canonical : null, texts: [
       titleItem(t, 'title', 'عنوان المتجر في البحث', trim(site.store_seo_title), ar.title), descItem(t, 'description', 'الوصف تحت العنوان', trim(site.store_seo_desc)),
       titleItem(t, 'title_en', 'English search title', trim(site.store_seo_title_en), en.title), descItem(t, 'description_en', 'English search description', trim(site.store_seo_desc_en)),

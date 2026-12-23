@@ -116,7 +116,6 @@ export function status(site: Settings, t: T = now()): Status {
 export type Cutoff = { time: string; day: string }
 export type Slot = { id: string; from: string; to: string; ar: string; en: string; cutoff?: Cutoff }
 export type Delivery = { delivery: Slot[][]; pickup: Slot[][] | null; closed: Range[]; lead: number }
-export type Snapshot = { id: string; date: string; from: string; to: string; ar: string; en: string }
 const noDelivery = (): Delivery => ({ delivery: Array.from({ length: 7 }, () => []), pickup: null, closed: [], lead: 0 })
 function readDelivery(c: Shop, data: PhpValue, assignIds: boolean): Delivery {
   const fail = (msg: string, o?: Record<string, unknown>) => refuse(c, S.KEY, c.t(msg, o)), l = lang(c.locale)
@@ -175,25 +174,4 @@ export function assertUsable(c: Shop, raw: string, fulfilments: string[]): void 
   const cfg = deliveryFrom(raw), has = (w: Slot[][]) => w.some((d) => d.length)
   if (fulfilments.includes(K.FlowerOrder.DELIVERY) && !has(cfg.delivery)) refuse(c, S.KEY, c.t('أضف فترة توصيلٍ واحدةً على الأقل، أو أطفئ جدول المواعيد.'))
   if (fulfilments.includes(K.FlowerOrder.PICKUP) && !has(weekFor(cfg, K.FlowerOrder.PICKUP))) refuse(c, S.KEY, c.t('أضف فترة استلامٍ واحدةً على الأقل، أو اجعل الاستلام بجدول التوصيل.'))
-}
-export type Day = { date: string; slots: Slot[] }
-export function daysFor(cfg: Delivery, fulfil: string, maxDays: number, t: T = now()): Day[] {
-  const week = weekFor(cfg, fulfil), ready = t + cfg.lead * 60000, out: Day[] = []
-  for (let i = 0; i <= maxDays; i++) {
-    const day = startOfDay(t) + i * DAY, date = ymd(day)
-    if (within(date, cfg.closed)) continue
-    const slots = week[dow(day)].filter((s) => at24(day, s.from) >= ready && !(s.cutoff && t >= at24(s.cutoff.day === S.DAY_BEFORE ? day - DAY : day, s.cutoff.time)))
-    if (slots.length) out.push({ date, slots })
-  }
-  return out
-}
-export const deliveryOf = (site: Settings) => deliveryFrom(site[S.KEY])
-/** ‎CheckoutFields::maxDays‎ */
-export const maxDays = (site: Settings): number => { const raw = trim(site.store_max_days); return raw === '' || !isNumeric(raw) ? K.CheckoutFields.DEFAULT_MAX_DAYS : Math.max(0, Math.min(365, Math.trunc(Number(raw)))) }
-export const days = (site: Settings, fulfil: string, t?: T) => daysFor(deliveryOf(site), fulfil, maxDays(site), t)
-export const snapshot = (s: Slot, date: string): Snapshot => ({ id: s.id, date, from: s.from, to: s.to, ar: s.ar, en: s.en })
-export function pick(site: Settings, fulfil: string, date: string | null, slotId: string | null, t?: T): Snapshot | null {
-  if (!date?.trim() || !slotId?.trim()) return null
-  const s = days(site, fulfil, t).find((d) => d.date === date)?.slots.find((x) => x.id === slotId)
-  return s ? snapshot(s, date) : null
 }

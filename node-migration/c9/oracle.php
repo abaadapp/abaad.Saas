@@ -15,9 +15,12 @@ foreach (file($in, FILE_IGNORE_NEW_LINES) as $line) {
     $x = json_decode($line, true); app()->setLocale($x['l'] ?? 'ar'); MarketingSettings::forget();
     $class = (str_starts_with($x['c'], 'App') ? '' : 'App\\Support\\').$x['c'];
     try {
+        // دالّةُ PHP نفسُها، وملفٌّ بمحتواه
+        if ($x['c'] === 'fn') { fwrite($f, json_encode(['r' => $x['m'](...$x['a'])], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)."\n"); continue; }
         $m = new ReflectionMethod($class, $x['m']); $args = $x['a'];
         foreach ($args as $i => $a) {
             if (is_array($a) && isset($a['@products'])) $args[$i] = App\Models\Product::whereIn('id', $a['@products'])->get()->sortBy(fn ($p) => array_search($p->id, $a['@products']))->values();
+            if (is_array($a) && isset($a['@file'])) { $args[$i] = sys_get_temp_dir().'/c9-oracle-'.getmypid(); file_put_contents($args[$i], $a['@file']); }
             if (is_array($a) && isset($a['@collect'])) $args[$i] = collect($a['@collect']);
             if (is_array($a) && isset($a['@t'])) $args[$i] = Carbon\CarbonImmutable::parse($a['@t'], config('app.timezone'));
             if (is_array($a) && isset($a['@business'])) $args[$i] = App\Models\Business::find($a['@business']);

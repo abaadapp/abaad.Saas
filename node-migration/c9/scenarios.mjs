@@ -140,6 +140,9 @@ export default (id) => {
   add('gbp/فصلٌ وGoogle غائبة', 'admin_a', del(B), { stub: [{ url: 'oauth2', down: true }] })
   add('gbp/المواقع', 'admin_a', post(`${B}/locations`), { stub: GOOGLE })
   add('gbp/المواقع بلا حساب', 'admin_b', post(`${B}/locations`))
+  // السقف: عشرون في الدقيقة للحساب، والحاديةُ والعشرون 429 صفحةً وJSON؛ وعدّادٌ انتهت دقيقتُه يبدأ من جديد
+  add('gbp/سيل', 'admin_b', [...Array.from({ length: 21 }, () => post(`${B}/locations`)), { ...post(`${B}/locations`), headers: { Accept: 'application/json' } }, { ...post(`${B}/locations`), headers: { Accept: 'text/html' } }, get('/admin/integrations/google')], { probe: "select value from cache where key like '%' and value like 'i:%' and key not like '%:timer' order by key" })
+  add('gbp/سيلٌ من حسابين', 'admin_b', [...Array.from({ length: 20 }, () => post(`${B}/locations`)), { ...post(`${B}/locations`), as: 'admin_a' }, post(`${B}/locations`)], { stub: GOOGLE })
   add('gbp/المواقع برمزٍ منتهٍ', 'admin_a', post(`${B}/locations`), { stub: GOOGLE, before: linkedNow })
   add('gbp/التحديث مرفوض', 'admin_a', [post(`${B}/locations`), get(B)], { stub: [{ url: 'oauth2.googleapis.com/token', status: 400, json: { error: 'invalid_grant' } }], before: linkedNow })
   add('gbp/التحديث معطوب', 'admin_a', [post(`${B}/locations`), get(B)], { stub: [{ url: 'oauth2.googleapis.com/token', status: 503 }], before: linkedNow })

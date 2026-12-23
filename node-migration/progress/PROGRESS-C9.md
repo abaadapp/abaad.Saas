@@ -15,7 +15,7 @@
 
 ---
 
-1. **Updated:** @@TIME@@ · الرأس: آخرُ إيداعٍ على الفرع.
+1. **Updated:** 2026-12-23 21:50 UTC · الرأس: آخرُ إيداعٍ على الفرع.
 
 2. **Done (verified)** — كلُّ مسارات القسم مسجَّلةٌ في Node عدا `/app` (C10). «مطابق» = الردّ، والجلسةُ بعد كلّ خطوة، وكلُّ جدولٍ وعمود، وLiveStamp، والنداءاتُ الخارجيّة:
 
@@ -25,23 +25,31 @@
    | مصفوفةُ الصلاحيّات: 96 مسارًا × 15 فاعلًا (`c9/matrix.md`) | 1440 قرارًا، 0 فرق |
    | **واجهةُ الزبون** بالمضيف وبـ`/s/{slug}`، **على خادم التطوير وعلى النسخة المبنيّة** | 348 مقارنة **بايتًا ببايت** بترويساتها وكعكاتها وصفّ جلسة الزائر، 0 فرق في الاثنين |
    | Ribbon وأخواتُها في 38 شكلَ ضبط × لغتين (منها النطاقُ الخاصّ مفتوحًا وإيصالُ المدفوع) | 1484 مقارنة، 0 فرق في الاثنين (الإيصالُ على المبنيّ بسطر `metaFiles` أعلاه) |
-   | الكتابات: التسويق وGoogle والمتجر والمحرّر والقانونيّة، **`WebCheckout`** (تسعيرٌ وطلبٌ وبطاقةٌ وكوبونٌ ومخزونٌ وقيودٌ وسباقات)، الحملاتُ والمعاينةُ والتواصل | @@WRITES@@ سيناريو، 0 فرق |
+   | الكتابات: التسويق وGoogle والمتجر والمحرّر والقانونيّة، **`WebCheckout`** (تسعيرٌ وطلبٌ وبطاقةٌ وكوبونٌ ومخزونٌ وقيودٌ وسباقات)، الحملاتُ والمعاينةُ والتواصل | 709 سيناريو، 0 فرق |
    | رفعُ الصور (متجرٌ وموقع) | 96 رفعًا: النوعُ والمقاسُ والصفوفُ والنسخُ مطابقة؛ البايتاتُ لا (GD ⇄ libvips، الفرق هـ) |
-   | الخدماتُ دالّةً دالّة | 24,760 متّجهًا، 0 فرق |
+   | الخدماتُ دالّةً دالّة | 30,060 متّجهًا (منها `strip_tags` و`robotsTxtAllows`)، 0 فرق |
 
 3. **الطفرات** (`c9/run.sh --mutants`):
-   @@MUT@@
+      | ما طُفِر | قُتل | نجا | لم يُبلَغ |
+   |---|---|---|---|
+   | المولَّد (`WebCheckout` وما يبلغه) | 425 من 486 | 61 | 42 |
+   | المكتوبُ بيد — بالسيناريوهات والصفحات (ثلاثُ دفعات) | 1080 من 1139 | 59 | 174 |
+   | الملفّاتُ التي تختبرها المتّجهات (`store_parts`، `schedule`، `html`، `storefront` …) | 324 من 325 | 1 | 158 |
+
+   - الصفّان الأخيران يتداخلان: ملفّاتُ المتّجهات تُطفر في الاثنين. **ما نجا أو لم يُبلَغ فيهما معًا ≈ 120 شرطًا، منها 56 في `store_image.ts`** الذي تختبره 96 رفعةً ولا تُطفره أداةٌ بعد. (الأعدادُ قبل آخر سيناريوهات السيل والحذف؛ لم تُعَد الدفعاتُ الثلاث بعدها.)
+   - قرأتُ الناجين في المولَّد: حرّاسٌ لا يخالفها مدخل، أو تكلفةٌ يعيد `recost` حسابها، أو أقفالٌ لا يفرّقها تشغيلٌ متتابع (تُقاس بسيناريوهات السباق)، أو بنودُ كاشير وقالبٌ مخصَّص لا يرسلها المتجر.
+   - ما كان منها في المال كُتبت له حالة فقُتل: نصيبُ الزبون من الكوبون برقمه أو ببطاقته، ونسبةُ ضريبةٍ لكلّ صنف، وتكلفةُ إضافةٍ من بضاعتها.
 
 4. **Not complete / debt:**
    - `/app` عند C10.
    - إخطارُ البريد في `/website/contact`: إدراجُ مهمّته في `jobs` لم يبلغه سيناريو (إعدادُ البريد في المرجع لا يفتحه)، فهو **غير مُثبت**.
    - ‏`sharp` لازمةٌ لرفع الصور ولم تُضف إلى `package.json` (ملفٌّ مشترك)؛ بغيابها يردّ المساران 501. تنتظر موافقةَ المنسّق كما في C4 §8.
    - ‏`CustomArrangement::readField` في المولَّد يرمي باسمه: يكتب أخطاءه في وسيطٍ بالمرجع. لا يبلغه المتجر (`WebCheckout` لا يمرّر `custom`)؛ من يأخذ `SaleLines` المولَّدة للكاشير ينقله بيده.
-   - @@RUNALL@@
+   - `run-all.sh` الكامل: **يعمل الآن** (بدأ 21:49 UTC)؛ نتيجتُه تُكتب هنا حين ينتهي. و`c9/run.sh` كاملًا نجح (ما اختلف فيه سيناريوهان لسببٍ في القياس أُصلح وأُعيدا فنجحا).
 
 5. **ما كشفته الطفراتُ والنسخةُ المبنيّة من أعطابٍ في Node وأُصلح:** سقفُ الطلبات (throttle) لم يكن يعمل على المضيفات؛ وقتُ تقييم Google بإزاحةٍ (`+04:00`) يُسقط المزامنة بـ500؛ برامجُ السلّة غائبةٌ عن البناء؛ وعطبٌ غيرُ متوقَّع كان يعرض للزبون رسالةً داخليّة ويُخفي السبب عن السجلّ. **وتصحيحٌ لتقريرٍ سابق:** كان عدُّ «غير المبلوغ» يُقرأ من جزءٍ واحد فيظهر صفرًا، والجلسةُ تُقارَن بعد الخطوة الأخيرة وحدها؛ أُصلحا وأُعيد القياس.
 
-6. **Findings in Laravel** (`docs/LARAVEL-DIFFERENCES.md › C9`): (أ) ترتيبُ التقييمات بلا كاسر تعادل؛ (ب) `POST /checkout` بحقلٍ مصفوفة يردّ 500 لا 422 (بلا كتابة). لا ثغرةَ ولا فرقَ مال.
+6. **Findings in Laravel** (`docs/LARAVEL-DIFFERENCES.md › C9`): (أ) ترتيبُ التقييمات بلا كاسر تعادل؛ (ب) `POST /checkout` بحقلٍ مصفوفة يردّ 500 لا 422 (بلا كتابة)؛ (د) دفعةٌ مقبوضةٌ للاستلام لا يُكتب طلبُها إن أُلغي الاستلام بعدها؛ (ز) زبونان بالرقم نفسه بصيغتين ولا ترتيب: قد يُحسب نصيبُ الكوبون على أحدهما. والبقيّة في الملفّ. لا ثغرةَ.
 
 7. **Needs from others / questions:**
    - **رسالة 15:50:** `store_parts.ts(26)` مُصلَح، و`tsc` نظيف قبل كلّ دفع. والتعادلُ لا يُحاكى: يُقارَن مجموعاتٍ (`c9/pages.mjs › untie`) والقيمُ المختلفة صارمة.
@@ -63,14 +71,14 @@
 
    | PHP | TS | متّجهات | طفرات |
    |---|---|---|---|
-   | MarketingSettings (group/save)، Cache (DatabaseStore get/put/forget)، CheckPlanFeature | `base.ts` | سيناريوهات | — |
-   | GooglePlaces، GoogleReviews، BranchGoogle، GoogleBusiness | `google_places.ts` `google_reviews.ts` `google_business.ts` | سيناريوهات | — |
-   | Seo، SiteAudit | `seo.ts` | 1,060 | — |
-   | Website\\Domains، ManualDnsProvider | `domains.ts` | 300 + سيناريوهات | — |
-   | Storefront (slug/serving/serves/path/pricing) | `storefront.ts` | 300 | — |
-   | OrderWindow، DeliverySchedule، ShopClock | `schedule.ts` | 9,900 | — |
-   | ProductList، NewArrivals، ShelfOrder، RibbonPicks، RibbonUpsells (الإعداد)، StorePage | `store_lists.ts` | 1,600 | — |
-   | StoreCollections، StoreTarget، StoreCustomPages، StoreVisualBar، StoreNav، StoreHeader، StoreFooter، StoreMedia (owned/size) | `store_parts.ts` | 15,900 | — |
-   | StoreContent، ThemePublisher، StoreSeo::save، StoreTerms (نُسخ الشروط) | `store_content.ts` | سيناريوهات | — |
-   | strip_tags، html_entity_decode، e() | `html.ts` | 600 | — |
-   | StorefrontController، RibbonController، SitemapController، PublishedSiteController، StoreOldCartBridge، WebsiteContact، WhatsAppCampaigns؛ WebCheckout وما يبلغه (SaleLines، Books/Ledger، StockLedger، CouponLimits، Boutique*، Paymob، WhatsAppAutomation …) — 298 صنفًا، 1315 دالّة، 27 قالبًا | `front/generated/` (مولَّد: `bash c9/gen/generate.sh`) | سيناريوهات وصفحات | — |
+   | MarketingSettings (group/save)، Cache (DatabaseStore get/put/forget)، CheckPlanFeature | `base.ts` | سيناريوهات | §3 |
+   | GooglePlaces، GoogleReviews، BranchGoogle، GoogleBusiness | `google_places.ts` `google_reviews.ts` `google_business.ts` | سيناريوهات | §3 |
+   | Seo، SiteAudit | `seo.ts` | 1,060 | §3 |
+   | Website\\Domains، ManualDnsProvider | `domains.ts` | 300 + سيناريوهات | §3 |
+   | Storefront (slug/serving/serves/path/pricing) | `storefront.ts` | 300 | §3 |
+   | OrderWindow، DeliverySchedule، ShopClock | `schedule.ts` | 8,100 | §3 |
+   | ProductList، NewArrivals، ShelfOrder، RibbonPicks، RibbonUpsells (الإعداد)، StorePage | `store_lists.ts` | 1,600 | §3 |
+   | StoreCollections، StoreTarget، StoreCustomPages، StoreVisualBar، StoreNav، StoreHeader، StoreFooter، StoreMedia (owned/size) | `store_parts.ts` | 13,200 | §3 |
+   | StoreContent، ThemePublisher، StoreSeo::save، StoreTerms (نُسخ الشروط) | `store_content.ts` | سيناريوهات | §3 |
+   | strip_tags، html_entity_decode، e() | `html.ts` | 6,600 | §3 |
+   | StorefrontController، RibbonController، SitemapController، PublishedSiteController، StoreOldCartBridge، WebsiteContact، WhatsAppCampaigns؛ WebCheckout وما يبلغه (SaleLines، Books/Ledger، StockLedger، CouponLimits، Boutique*، Paymob، WhatsAppAutomation …) — 301 صنفًا، 1332 دالّة، 31 قالبًا | `front/generated/` (مولَّد: `bash c9/gen/generate.sh`) | سيناريوهات وصفحات | §3 |

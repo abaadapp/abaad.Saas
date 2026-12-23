@@ -95,6 +95,13 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('quick/صنف الجار', 'admin_a', patch(`${at('other')}/quick`, { price: 1 }))
   add('quick/دفاترُ مقفلة', 'admin_a', patch(Q, { quantity: 13 }), { before: closed })
   add('quick/متزامنان على صنفٍ واحد', 'admin_a', { parallel: [patch(Q, { quantity: 20 }), patch(Q, { price: 8 }), patch(Q, { price: 8 })] }, { anyOrder: true })
+  // تعديلُ الصنف وبيعُه معًا: السعرُ لا يردّ كمّيّةً قرأها قبل البيع، والرفُّ والإجماليُّ والحركاتُ تتّفق أيًّا كان السابق
+  const sale = (qty) => ({ method: 'POST', path: '/pos/checkout', body: { items: [{ id: id.rose, name: 'وردة حمراء', qty }], payment_method: 'نقدي', client_uuid: `c14-${qty}` } })
+  const even = `select p.quantity = (select sum(quantity) from branch_stocks where product_id = p.id) as shelves, p.quantity - 12 = (select sum(quantity::int) from inventory_movements where product_id = p.id) as movements, (select count(*) from orders where client_uuid like 'c14-%') as sales, (select sum(debit) = sum(credit) from journal_lines) as balanced from products p where p.id = ${id.rose}`
+  const bare = ['delete from product_addons', 'delete from addons', `delete from product_variants where product_id = ${id.rose}`]
+  add('quick/تعديلُ السعر مع بيعين', 'admin_a', { parallel: [sale(2), patch(Q, { price: 8, name: 'وردة' }), sale(1), patch(Q, { cost: 2 })] }, { anyOrder: true, before: bare, probeOnly: true, probe: even })
+  // كلُّ كمّيّةٍ هنا تكفي البيعين على رفّ الفرع أيًّا كان السابق؛ وإلّا رُفض البيعُ بحقّ متى سبقه التعديل
+  add('quick/تعديلُ الكمّيّة مع بيعين', 'admin_a', [...[20, 15, 30].map((quantity) => ({ parallel: [patch(Q, { quantity }), patch(Q, { price: quantity })] })), { parallel: [sale(2), patch(Q, { quantity: 25 }), sale(3), patch(Q, { quantity: 19 })] }], { anyOrder: true, before: bare, probeOnly: true, probe: even })
 
   // ── النسخ ──
   add('duplicate/بتركيبه', 'admin_a', post(`${at('bouquet')}/duplicate`))

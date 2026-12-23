@@ -1,5 +1,5 @@
 // C14 — طفراتُ القسم: [الملفّ، النصّ (مرّةً واحدة فيه)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه]
-const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', W = 'support/image_store.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
+const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', W = 'support/image_store.ts', R = 'support/boutique_report.ts', Z = 'support/boutique_sheets.ts', X = 'support/boutique_sales.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
 export default [
   // ── الباب والصفوف ──
   [H, 'e instanceof ConsoleClosedPeriod', 'false', 'store/دفاتر'],
@@ -191,4 +191,44 @@ export default [
   [W, "if (info.type === 'jpeg') image = Gd.oriented(image, Gd.orientation(bytes))", '', 'upload/turned'],
   [W, "if (await usable(bid, folder, path)) return { path, kind: 'exact' }", '', 'upload/رُفعت كما هي'],
   [W, 'print.px = px\n          const twin', 'const twin', 'upload/photo'],
+  // ── مبيعات البوتيكات ──
+  [Q, 'if (!Access.read(c.user)) throw forbid(403)', '', 'boutique/مبيعاتُه بلا قراءة'],
+  [X, 'where o.business_id = $1 and oi.order_id in', 'where oi.order_id in', 'boutique/مبيعاتُ متجر', 'الطلباتُ نفسُها مقيَّدةٌ بالمتجر في الاستعلام الداخليّ'],
+  [X, 'where bil.business_id = $1 and', 'where $1::bigint > 0 and', 'boutique/مبيعاتُ متجر'],
+  [X, 'Number(r.quantity) - (gone?.quantity ?? 0)', 'Number(r.quantity)', 'boutique/مبيعاتُه'],
+  [X, 'baisaRound(r.amount) - (gone?.gross ?? 0)', 'baisaRound(r.amount)', 'boutique/مبيعاتُه'],
+  [X, 'alone ? rateH(r.vat_rate) : 0', '0', 'boutique/مبيعاتُه'],
+  [X, "alone && state === 'cancelled' && r.settle_state === 'pending'", 'false', 'boutique/مبيعاتُه'],
+  [X, "and status in ('netting', 'netted') and", 'and', 'boutique/مبيعاتُه'],
+  // ── ملخّصُ البوتيكات وتفصيلُ الطلب ──
+  [R, "return (await last('business_id is null and key = $1', ['accounting_policy_kill.boutique_line_rounding'])) !== '0'", 'return true', 'boutique/ملخّصٌ أُوقفت'],
+  [R, 'if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 19) !== plain) return false', '', 'boutique/ملخّصٌ بتاريخ'],
+  [R, 'and n.status in (\'netting\', \'netted\') group by n.order_item_id', 'group by n.order_item_id', 'boutique/ملخّص'],
+  [R, 'Number(h.reduced_base)', '0', 'boutique/ملخّص'],
+  [R, 'const pieces = r3(s.components_net), kept = byLine ? owedOn(s.id, true) : 0', 'const pieces = r3(s.components_net), kept = 0', 'boutique/ملخّصٌ بتقريب'],
+  [R, 'pendingNetB += baisaRound(r.net)', '', 'boutique/فواتيرُه محصَّلة: الم'],
+  [R, 'credited.has(id) ? await duesStatement(q, c.bid, id, span) : {', 'false ? await duesStatement(q, c.bid, id, span) : {', 'boutique/ملخّص'],
+  [R, 'select *, ${TIME(\'ordered_at\')} as at from orders where business_id = $1', 'select *, ${TIME(\'ordered_at\')} as at from orders where $1::bigint > 0', 'boutique/تفصيلُ طلب متجرٍ'],
+  [R, 'shop_share: null, shop_remaining: null, addons_total: null', 'shop_remaining: null, addons_total: null', 'boutique/تفصيلُ طلبٍ لمن'],
+  [R, "basis === 'inside' ? baisaRound(tax) : 0", '0', 'boutique/تفصيلُ طلبٍ ضريبتُه'],
+  // ── التسويةُ والسدادُ والمرتجعات ──
+  [Q, 'allowMoney(c, Access[act](c.user))\n  await enforceShop(c)\n  return', 'await enforceShop(c)\n  return', 'boutique/تسويةٌ بلا صلاحيّة,boutique/سدادُ القطع بلا'],
+  [Q, '  await piecesReachable(c, b)\n  const { method }', '  const { method }', 'boutique/سدادُ القطع ولا'],
+  [Z, "if (same(s) !== same(said)) throw", 'if (false) throw', 'boutique/تسويتان متزامنتان', 'قفلُ المتجر ثمّ عددُ ما حُجز يرفضان بعده بلا أثر'],
+  [Z, 'if (claimed !== itemIds.length || billed !== billIds.length) throw', 'if (false) throw', 'boutique/تسويتان متزامنتان', 'يسبقه «تغيّرت المبيعات» تحت القفل نفسه'],
+  [Z, 'const left = new Map(await credits(tx, c.bid, boutique, null))', 'const left = new Map(plan)', 'boutique/استردادان متزامنان', 'الرصيدُ أُعيدت قراءتُه تحت قفل المتجر قبله'],
+  [Z, 'await spend(c, tx, sheet, boutique, s.components.plan)', '', 'boutique/تسوية'],
+  [Z, 'await spend(c, tx, doc, boutique, plan)', '', 'boutique/استردادُ الرصيد'],
+  [Z, 'if (list.length > 1) list[0][1] += baisaRound(net) - sum(list, ([, m]) => m)', '', 'boutique/تسويةٌ موزَّعة بفرق'],
+  [Z, 'if (!mils.size || mils.has(0)) return null', 'if (!mils.size) return null', 'boutique/تسوية'],
+  [Z, 'await openOr(x, c.bid, parse(`${s.to} 23:59:59`))', 'parse(`${s.to} 23:59:59`)', 'boutique/تسويةٌ ودفاترُه'],
+  [Z, "s.components_paid_at !== null || Number(s.components_due) <= 0) return\n", "Number(s.components_due) <= 0) return\n", 'boutique/سدادُ القطع'],
+  [Z, 'if (amount > available + 0.0005) throw', 'if (false) throw', 'boutique/استردادُ أكثر'],
+  [Z, "if (note.status !== 'review') throw", 'if (false) throw', 'boutique/المرتجعُ على البوتيك من'],
+  [Z, 'amount <= (await payable(tx, expense, sheet)) + 0.0005', 'true', 'boutique/المرتجعُ أكبرُ'],
+  [Z, "if (note.condition === 'sellable') await offShelf(c, tx, note)", '', 'boutique/المرتجعُ على المتجر'],
+  [Z, 'if (amount <= 0 || amount > open + 0.0005) throw', 'if (false) throw', 'boutique/استلامُ مطالبةٍ أكثر'],
+  [Z, 'if ((await remaining(tx, claim)) <= 0.0005) await', 'if (false) await', 'boutique/استلامُ مطالبة'],
+  [Z, 'if (!expense || isPaid(expense) || !(await accrued(tx, c.bid, sheet))) throw', 'if (!expense) throw', 'boutique/خصمُ مطالبةٍ من ورقةٍ مسدَّدة'],
+  [Z, 'Math.min(room - total, await remaining(tx, claim))', 'await remaining(tx, claim)', 'boutique/خصمُ مطالبةٍ على متّسع'],
 ]

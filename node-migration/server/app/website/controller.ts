@@ -9,6 +9,8 @@ import { e as html } from './html.js'
 import * as google from './google_pages.js'
 import * as marketing from './marketing.js'
 import * as reviews from './reviews.js'
+import './merchant_data.js'
+import * as store from './store_save.js'
 import { throttled } from './throttle.js'
 
 /** رابطُ فترةٍ غير صالح (422 من ReportingPeriod): رسالةٌ لعميل JSON، وصفحةٌ لغيره */
@@ -32,6 +34,11 @@ export default class WebsiteController {
   loyaltySave = behind(marketing.saveLoyalty)
   coupons = behind(marketing.coupons)
   whatsappSave = behind(marketing.saveWhatsapp)
+
+  storeSave = behind(store.saveStore)
+  storePublish = behind(store.publish)
+  storeDiscard = behind(store.discard)
+  storeRestore = behind(store.restore)
 
   reviews = behind(reviews.index)
   reviewStore = behind(reviews.store)

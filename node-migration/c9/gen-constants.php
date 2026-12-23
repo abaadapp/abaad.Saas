@@ -19,6 +19,9 @@ foreach ($classes as $ns => $names) foreach ($names as $n) {
 }
 // ما ليس من البيئة في config/storefront.php (وما منها يُقرأ وقت الطلب)
 $out['storefront'] = array_diff_key(config('storefront'), array_flip(['domain', 'subdomains', 'connect', 'connect_ip', 'custom_domains', 'pricing', 'currency', 'paymob_auto_refund', 'ribbon_customer_portal']));
+(new Illuminate\Foundation\Exceptions\RegisterErrorViewPaths)();
+foreach (['ar', 'en'] as $loc) { app()->setLocale($loc); $out['TOO_MANY'][$loc] = view('errors::429', ['exception' => new Illuminate\Http\Exceptions\ThrottleRequestsException('Too Many Attempts.')])->render(); }
+app()->setLocale('ar');
 $out['APP_TZ'] = config('app.timezone');
 $out['CACHE_PREFIX'] = config('cache.prefix');
 $file = dirname(__DIR__).'/server/app/website/constants.ts';

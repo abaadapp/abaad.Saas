@@ -15,10 +15,10 @@ export function measurementId(input: string | null | undefined): string | null {
 export const snippet = (id: string) => `<!-- Google tag (gtag.js) -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>
 <script>
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', '${id}');
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', '${id}');
 </script>`
 const idOf = async (bid: number) => measurementId((await group(bid, 'seo')).ga_measurement_id)
 export async function tagFor(bid: number): Promise<string | null> { const id = await idOf(bid); return id === null ? null : snippet(id) }
@@ -94,9 +94,9 @@ export function auditUrl(domain: string): string | null {
   let u = trim(domain)
   if (u === '') return null
   if (!/^https?:\/\//i.test(u)) u = `https://${u}`
-  const m = /^https?:\/\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:%]*@)?([A-Za-z0-9.\-]+|\[[0-9a-f:.]+\])(?::(\d{1,5}))?(?:[/?#][\x21-\x7e]*)?$/i.exec(u)
+  const m = /^https?:\/\/(?:[A-Za-z0-9\-._~!$&'()*+,;=:%]*@)?([A-Za-z0-9.\-]+|\[[0-9a-f:.]+\])(?::(\d{0,5}))?(?:[/?#][\x21-\x7e]*)?$/i.exec(u)
   const okHost = (h: string) => h[0] === '[' || (h.length <= 253 && h.replace(/\.$/, '').split('.').every((l) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(l)))
-  return m && okHost(m[1]) && Number(m[2] ?? 1) <= 65535 ? u.replace(/\/+$/, '') : null
+  return m && okHost(m[1]) && Number(m[2] || 1) <= 65535 ? u.replace(/\/+$/, '') : null
 }
 type Fetched = { ok: true; html: string; url: string; status: number; https: boolean } | { ok: false; error: string }
 async function fetchPage(t: T, domain: string): Promise<Fetched> {

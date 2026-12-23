@@ -2,7 +2,7 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import type { LaravelRequest } from '../core/validation/index.js'
 import { toAscii } from '../core/validation/normalise.js'
-import { str } from '../core/validation/php.js'
+import { str, toInt, type PhpValue } from '../core/validation/php.js'
 import { whatsappPhone } from '../core/validation/custom_rules.js'
 import * as rules from '../core/validation/generated/admin_ribbon_portal_controller.js'
 import { env } from '../console/ctx.js'
@@ -43,7 +43,7 @@ async function staffOf(bid: number): Promise<Staff> {
     /* قيمةٌ لا تُقرأ: لا أحد */
   }
   const ids = (list: unknown) =>
-    P.unique([list ?? []].flat().map((v) => Math.trunc(Number(v)) || 0)).filter((n) => n !== 0)
+    P.unique([list ?? []].flat().map((v) => Number(toInt(v as PhpValue)))).filter((n) => n !== 0)
   return { share: ids(saved?.share), manage: ids(saved?.manage) }
 }
 /** ‎Portal::mayManage‎ */

@@ -7,7 +7,8 @@ import { env } from '../console/ctx.js'
 import { round3 } from '../t3/money.js'
 import { C } from './constants.js'
 import type { Ctx } from './http.js'
-import { all, exists, first } from './rows.js'
+import { exists, first } from './rows.js'
+import { pluckSettings } from './settings.js'
 
 type Row = Record<string, any>
 type Site = Record<string, string>
@@ -15,11 +16,7 @@ const S = C.STORE
 
 /** ‎MarketingSettings::group‎: المحفوظُ فوق الافتراض، وnull كأنّه لم يُحفظ */
 export async function siteSettings(bid: number): Promise<Site> {
-  const rows = await all(
-    'select key, value from settings where business_id = $1 and key = any($2) order by id',
-    [bid, Object.keys(S.WEBSITE)]
-  )
-  const saved = new Map(rows.map((r) => [r.key, r.value]))
+  const saved = await pluckSettings(bid, Object.keys(S.WEBSITE))
   return Object.fromEntries(Object.entries(S.WEBSITE).map(([k, dflt]) => [k, saved.get(k) ?? dflt]))
 }
 const listOf = (raw: string) => raw.split(',').map(trim)

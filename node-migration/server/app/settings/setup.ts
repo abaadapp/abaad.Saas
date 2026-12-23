@@ -5,7 +5,7 @@ import { logActivity, NOW } from './activity.js'
 import { C } from './constants.js'
 import { avatarUrl, routeUrl, type Ctx, type Reply } from './http.js'
 import { first } from './rows.js'
-import { readSetting } from './settings.js'
+import { pluckSettings, readSetting } from './settings.js'
 
 type Row = Record<string, any>
 const text = (v: unknown): string => String(v ?? '')
@@ -42,10 +42,8 @@ export async function index(c: Ctx): Promise<Reply> {
     `select *, to_char(created_at, 'YYYY-MM-DD HH24:MI:SS') as created from businesses where id = $1`,
     [c.bid]
   ))!
-  const [vatNumber, vatSaved] = [
-    await readSetting(c.bid, 'vat_number'),
-    await readSetting(c.bid, 'vat_enabled'),
-  ]
+  const saved = await pluckSettings(c.bid, ['vat_number', 'vat_enabled'])
+  const vatNumber = saved.get('vat_number') ?? null
   return {
     page: 'Admin/Setup/Index',
     props: {
@@ -55,9 +53,12 @@ export async function index(c: Ctx): Promise<Reply> {
         address: text(shop.address),
         logo: avatarUrl(shop.logo),
         vat_number: text(vatNumber),
-        vat_enabled: vatEnabled(vatSaved, shop.created),
+        vat_enabled: vatEnabled(await readSetting(c.bid, 'vat_enabled'), shop.created),
       },
-      steps: identitySteps(shop, vatNumber, vatSaved).map((s) => ({ ...s, label: c.t(s.label) })),
+      steps: identitySteps(shop, vatNumber, saved.get('vat_enabled') ?? null).map((s) => ({
+        ...s,
+        label: c.t(s.label),
+      })),
       confirmed: shop.identity_confirmed_at !== null || !isPlaceholder(trim(shop.name)),
       placeholders: C.SHOP_PLACEHOLDERS,
     },

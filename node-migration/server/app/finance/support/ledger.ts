@@ -1,7 +1,7 @@
 /** C7 — ما لم يُنقل من App\Support\Ledger: العكسُ والأرصدة وميزانُ المراجعة. الترحيلُ نفسه من C3 (console/support/ledger.ts) */
 import { num, type Row } from '../../console/ctx.js'
 import { addDays, now, parse, stamp, type DateTime } from '../../console/clock.js'
-import { ensureSystemAccounts, LedgerRefused, post, account, type Line, type Source } from '../../console/support/ledger.js'
+import { ensureSystemAccounts, post, account, type Line, type Source } from '../../console/support/ledger.js'
 import { round3 } from '../../t3/money.js'
 import { MODELS } from '../constants.js'
 import type { X } from '../core.js'
@@ -56,30 +56,6 @@ export function reverse(x: X, entryId: number, date: DateTime | null, userId: nu
     const lines = (await linesOf(x, entryId)).map((l) => ({ account: l, debit: num(l.l_credit), credit: num(l.l_debit), memo: l.l_memo }))
     if (lines.length < 2) return null
     return postReversal(x, original, lines, date ?? now(), userId, reason)
-  })
-}
-/** Ledger::reversePartly */
-export function reversePartly(x: X, entryId: number, less: Record<string, number>, userId: number | null, reason: string | null): Promise<Row | null> {
-  return x.tx(async () => {
-    const original = await lockLive(x, entryId)
-    if (!original) return null
-    const left = new Map(Object.entries(less))
-    const lines: Line[] = []
-    for (const l of await linesOf(x, entryId)) {
-      const side = { debit: num(l.l_credit), credit: num(l.l_debit) }
-      const key = l.system_key ?? ''
-      const minus = left.get(key)
-      if (minus !== undefined && minus > 0) {
-        const s = side.debit > 0 ? 'debit' : 'credit'
-        if (side[s] + 0.0005 < minus) throw new LedgerRefused(x.__('لا يُعكس القيد جزئيًّا: سطرُ :account أصغر من المنقوص.', { account: l.name }))
-        side[s] = round3(side[s] - minus)
-        left.delete(key)
-      }
-      if (side.debit > 0.0005 || side.credit > 0.0005) lines.push({ account: l, ...side, memo: l.l_memo })
-    }
-    if (left.size) throw new LedgerRefused(x.__('لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.', { account: [...left.keys()].join('،') }))
-    if (lines.length < 2) throw new LedgerRefused(x.__('لا يُعكس القيد جزئيًّا: لا يبقى منه سطران بعد المنقوص.'))
-    return postReversal(x, original, lines, now(), userId, reason)
   })
 }
 /** Books::liveEntriesFor */

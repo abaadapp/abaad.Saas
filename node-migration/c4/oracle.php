@@ -1,0 +1,66 @@
+<?php
+// C4 — الحَكَم: دوالّ Laravel نفسها على حالاتٍ من c4/services.mjs.  php c4/oracle.php <kind> <in.jsonl> <out.jsonl>
+require dirname(__DIR__).'/t4/boot.php';
+use App\Models\{Branch, Business, Plan, User};
+use App\Support\{BoutiqueAccess, InvoiceStock, Permissions, PlanFeatures, PlanLimits, Roles, WhatsAppInbox, MerchantAccount};
+[, $kind, $in, $outFile] = $argv;
+$P = Permissions::class;
+$user = function (?array $a) {
+    if ($a === null) { return null; }
+    $b = new Business(['boutiques_enabled' => $a['flags']['boutiquesHold'], 'whatsapp_enabled' => $a['flags']['inboxAvailable']]);
+    $b->setRelation('plan', null);
+    unset($a['flags']);
+    $u = (new User)->setRawAttributes(['permissions' => $a['permissions'] === null ? null : json_encode($a['permissions'])] + $a, true);
+    $u->setRelation('business', $a['business_id'] === null ? null : $b);
+    return $u;
+};
+$names = [...array_values(Permissions::ROUTES), 'super-admin.dashboard', 'admin.whatsappInbox.index', 'super-admin.crm.leads.index', 'login'];
+$nameOf = []; foreach ($names as $n) { $nameOf[route($n)] ??= $n; }
+$name = fn (?string $url) => $url === null ? null : ($nameOf[$url] ?? $url);
+$try = function (callable $f) { try { return $f(); } catch (Illuminate\Validation\ValidationException $e) { return ['errors' => $e->errors()]; } catch (Throwable $e) { return ['throws' => true]; } };
+$run = [
+    'user' => function ($c) use ($user, $name) {
+        app()->setLocale($c['locale']); $u = $user($c['u']);
+        return [
+            'allows' => array_values(array_filter([...Permissions::SECTIONS, 'nope'], fn ($s) => $u->allows($s))),
+            'may' => array_values(array_filter([...Permissions::actions(), ...Permissions::INBOX_ACTIONS, 'x.y'], fn ($a) => $u->may($a))),
+            'inherited' => Permissions::inheritedActions($u), 'shown' => Permissions::shownList($u), 'roleGrants' => Permissions::shownRoleGrants($u),
+            'grantable' => Permissions::grantable($u), 'grantsInbox' => Permissions::grantsInbox($u), 'owner' => Permissions::isOwner($u), 'money' => Permissions::seesDashboardMoney($u),
+            'bySections' => Permissions::entersBySections($u), 'canView' => WhatsAppInbox::canView($u), 'panel' => Permissions::entersPanel($u),
+            'entry' => $name(Permissions::panelEntry($u)), 'home' => $name(Permissions::homeFor($u)), 'label' => $u->roleLabel(), 'admin' => $u->isAdmin(),
+            'productsOnly' => BoutiqueAccess::productsOnly($u), 'dues' => BoutiqueAccess::read($u),
+            'text' => BoutiqueAccess::activity($c['subject'], $c['text'], $u),
+            'legacy' => Permissions::withLegacyActions(is_array($u->permissions) ? array_values($u->permissions) : []),
+        ];
+    },
+    'pair' => function ($c) use ($user) {
+        app()->setLocale($c['locale']); $a = $user($c['actor']); $e = $user($c['employee']);
+        $plan = Permissions::permissionsPlan($e, $c['role'], $c['present'], $c['submitted']);
+        return ['beyond' => Permissions::beyond($a, $e), 'touch' => Permissions::mayTouch($a, $e), 'assign' => Permissions::mayAssignRole($a, $c['role']),
+            'plan' => $plan, 'change' => Permissions::permissionsChange($e, $c['submitted']), 'summary' => Permissions::permissionsChangeSummary($plan['before'], $plan['after'])];
+    },
+    'route' => fn ($c) => ['section' => Permissions::sectionFromRoute($c['r']), 'action' => Permissions::routeAction($c['r']), 'shell' => Permissions::isShell($c['r'])],
+    'known' => fn ($c) => Permissions::savedBefore($c['known'], $c['since']),
+    'labels' => function ($c) {
+        app()->setLocale($c['locale']);
+        $b = new Business(['boutiques_enabled' => $c['holds']]);
+        if ($c['kill'] !== null) { App\Models\Setting::updateOrCreate(['business_id' => null, 'key' => 'accounting_policy_kill.'.InvoiceStock::KEY], ['value' => $c['kill']]); }
+        $r = ['sections' => Permissions::sectionLabels(), 'actions' => Permissions::actionLabels(), 'for' => Permissions::actionLabelsFor($b), 'hints' => Permissions::actionHints(), 'open' => InvoiceStock::screenOpen()];
+        DB::table('settings')->whereNull('business_id')->where('key', 'accounting_policy_kill.'.InvoiceStock::KEY)->delete();
+        return $r;
+    },
+    'shop' => function ($c) use ($try) {
+        app()->setLocale($c['locale']); $b = $c['id'] === null ? null : Business::find($c['id']);
+        $keys = [...PlanFeatures::keys(), 'pos', 'gift_orders', 'whatsapp_own_number', 'instagram', 'nope'];
+        $r = ['map' => PlanFeatures::map($b), 'allows' => array_values(array_filter($keys, fn ($k) => PlanFeatures::allows($b, $k))),
+            'refusals' => array_map(fn ($k) => PlanFeatures::refusal($b, $k), $keys)];
+        if ($b) { $r += ['service' => App\Support\WhatsAppFeature::servicePurchased($b), 'inbox' => WhatsAppInbox::available($b), 'holds' => App\Support\Boutiques::holds($b)]; }
+        foreach (['branches', 'employees', 'products'] as $k) {
+            $r['limits'][$k] = ['cap' => PlanLimits::cap($b, $k), 'used' => $b ? PlanLimits::used($b->id, $k) : null, 'reached' => PlanLimits::reached($b, $k), 'enforce' => $try(fn () => PlanLimits::enforce($b, $k, $c['field']))];
+        }
+        return $r;
+    },
+    'account' => fn ($c) => ['email' => MerchantAccount::email($c['v']), 'username' => MerchantAccount::username($c['v']), 'on' => MerchantAccount::onDomain($c['v'])],
+][$kind];
+$out = fopen($outFile, 'w');
+foreach (file($in, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) { fwrite($out, json_encode($run(json_decode($line, true, 512, JSON_THROW_ON_ERROR)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n"); }

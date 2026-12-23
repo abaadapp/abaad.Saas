@@ -1,0 +1,91 @@
+// C4 — الخدمات دالّةً بدالّة أمام Laravel: الصلاحيات (مستخدمون عشوائيّون)، وقدرات الباقة وحدودها (متاجر عشوائيّة تُكتب في القاعدة المعزولة ثمّ تُمحى).
+//   node c4/services.mjs [--replay]
+import { readFileSync } from 'node:fs'
+import { M, POC, REPLAY, php, report, same } from './lib.mjs'
+import { mulberry32 } from '../auto/fn-lib.mjs'
+const P = await M('permissions.ts'), B = await M('business.ts'), A = await M('account.ts'), { C } = await M('constants.ts')
+const rng = mulberry32(4), pick = (a) => a[Math.floor(rng() * a.length)], chance = (p) => rng() < p
+const ROLES = [...Object.keys(C.ROLES.LABELS), 'ghost', '']
+const KEYS = [...P.SECTIONS, ...P.ACTION_KEYS, ...C.PERMISSIONS.INBOX_ACTIONS, 'removed.action', 'removed']
+const KNOWN = [null, '', '2026-11', '2026-12', '2026-12-31', '2027-01', '2027-02', C.PERMISSIONS.ACTIONS_VERSION]
+const list = () => { const n = pick([0, 1, 2, 5, 12, 40]); const o = Array.from({ length: n }, () => pick(chance(0.6) ? P.SECTIONS : KEYS)); return chance(0.1) ? [...o, ...o.slice(0, 2)] : o }
+let id = 0
+const user = () => { const u = anyUser(); if (u.business_id === null) u.flags = { inboxAvailable: false, boutiquesHold: false }; return u } // بلا متجر: لا راية
+const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
+const TEXTS = ['سدّد ورقة البوتيك بمبلغ 12.500 ر.ع', 'شرط مرتجع البوتيك «أ»: على البوتيك\nسطر', 'حركة عاديّة', 'بمبلغ 5 بمبلغ 6', null, '']
+let failed = 0
+const check = (name, kind, cases, ts) => {
+  const want = php(kind, cases), bad = []
+  let n = 0
+  cases.forEach((c, i) => { let got; try { got = ts(c) } catch (e) { got = { threw: String(e) } } const w = want[i]
+    if (w && typeof w === 'object' && !Array.isArray(w)) for (const k of Object.keys(w)) { n++; if (!same(w[k], got?.[k])) bad.push({ k, php: w[k], ts: got?.[k] ?? got?.threw, case: c }) }
+    else { n++; if (!same(w, got)) bad.push({ php: w, ts: got, case: c }) } })
+  failed += report(name, n, bad)
+}
+const N = Number(process.env.C4_N ?? 4000)
+check('Permissions + User::allows/may + BoutiqueAccess', 'user', Array.from({ length: N }, () => ({ u: user(), locale: pick(['ar', 'en']), subject: pick(['boutique', 'boutique_settlement', 'order', null]), text: pick(TEXTS) })), ({ u, locale, subject, text }) => ({
+  allows: [...P.SECTIONS, 'nope'].filter((s) => P.allows(u, s)), may: [...P.ACTION_KEYS, ...C.PERMISSIONS.INBOX_ACTIONS, 'x.y'].filter((a) => P.may(u, a)),
+  inherited: P.inheritedActions(u), shown: P.shownList(u), roleGrants: P.shownRoleGrants(u), grantable: P.grantable(u), grantsInbox: P.grantsInbox(u), owner: P.isOwner(u), money: P.seesDashboardMoney(u),
+  bySections: P.entersBySections(u), canView: P.inboxCanView(u), panel: P.entersPanel(u), entry: P.panelEntry(u), home: P.homeFor(u), label: P.roleLabel(locale, u.role), admin: P.isAdmin(u),
+  productsOnly: P.productsOnly(u), dues: P.readsBoutiqueDues(u), text: P.activityText(subject, text, u), legacy: P.withLegacyActions(P.manualList(u) ?? []),
+}))
+check('beyond / mayAssignRole / permissionsPlan / الملخّص والبصمة', 'pair', Array.from({ length: N }, () => { const employee = user(); const same = employee.permissions && chance(0.3); return { actor: chance(0.02) ? null : user(), employee, role: chance(0.4) ? employee.role : pick(ROLES), present: chance(0.6), submitted: same ? [...employee.permissions].reverse() : chance(0.3) ? null : list(), locale: pick(['ar', 'en']) } }), (c) => {
+  const plan = P.permissionsPlan(c.employee, c.role, c.present, c.submitted)
+  return { beyond: P.beyond(c.actor, c.employee), touch: P.mayTouch(c.actor, c.employee), assign: P.mayAssignRole(c.actor, c.role), plan, change: P.permissionsChange(c.employee, c.submitted), summary: P.permissionsChangeSummary(c.locale, plan.before, plan.after) }
+})
+const routes = JSON.parse(readFileSync(`${POC}/manifest/routes.json`, 'utf8')).routes.map((r) => r.name)
+check('اسم المسار ⇒ القسم والفعل والغلاف', 'route', [...new Set([...routes, null, '', '0', 'admin', 'pos.', 'pos.payments', 'admin.export', 'admin.export.reports', 'admin.export.x', 'x.y.z'])].map((r) => ({ r })), ({ r }) => ({ section: P.sectionFromRoute(r), action: P.routeAction(r), shell: P.isShell(r) }))
+check('savedBefore', 'known', KNOWN.flatMap((known) => ['2026-12', '2027-01', '2026-11-30', ''].map((since) => ({ known, since }))), (c) => P.savedBefore(c.known, c.since))
+check('التسميات والتلميحات', 'labels', ['ar', 'en'].flatMap((locale) => [true, false].flatMap((holds) => [null, '0', '1'].map((kill) => ({ locale, holds, kill })))), (c) => { const open = C.INVOICE_STOCK.AVAILABLE && c.kill !== '0'; return { sections: P.sectionLabels(c.locale), actions: P.actionLabels(c.locale), for: P.actionLabelsFor(c.locale, c.holds, open), hints: P.actionHints(c.locale), open } })
+check('MerchantAccount', 'account', ['Ali', ' ALI.x ', 'a@b@c', 'x@ABAADAPP.OM', 'x@abaadapp.om', '', 'سالم', 'İx@abaadapp.om', 'x@abaadapp.om '].map((v) => ({ v })), ({ v }) => ({ email: A.accountEmail(v), username: A.accountUsername(v), on: A.onAccountDomain(v) }))
+
+// ── المتاجر: تُكتب صفوفًا حقيقيّة، ويقرؤها النظامان، ثمّ تُستعاد القاعدة ──
+const SHOPS = Number(process.env.C4_SHOPS ?? 600)
+if (REPLAY) {
+  const saved = JSON.parse(readFileSync(`${POC}/c4/results/shops.json`, 'utf8'))
+  await shops(saved.cases, async (c) => saved.shops[c.id ?? 'null'], (key, id) => saved.used[id][key])
+} else {
+  const { q, db } = await import('../auto/lib.mjs'), S = await import('../auto/state.mjs'), { writeFileSync } = await import('node:fs')
+  await S.createBaseline()
+  try {
+    const caps = [...B.CAPABILITY_KEYS, 'pos'], subset = (a, p) => a.filter(() => chance(p))
+    const addon = {}; for (const k of Object.keys(C.CATALOG.CAPABILITIES)) addon[k] = (await q(`insert into subscription_addons (code, name, capability) values ($1, $1, $2) on conflict do nothing returning id`, [`c4_${k}`, k]).catch(async () => []))[0]?.id ?? (await q('select id from subscription_addons where capability = $1', [k]))[0].id
+    const sector = (await q('select id from sectors order by id limit 1'))[0].id, ids = []
+    for (let i = 0; i < SHOPS; i++) {
+      const cap = () => pick([null, 0, 1, 2, 3, 100])
+      const plan = chance(0.08) ? null : (await q('insert into plans (name, name_en, max_branches, max_employees, max_products, capabilities, sector_id) values ($1,$2,$3,$4,$5,$6,$7) returning id', [`باقة ${i}`, 'Plan', cap(), cap(), cap(), chance(0.3) ? null : JSON.stringify(subset(caps, 0.5)), sector]))[0].id
+      if (plan && chance(0.5)) for (const k of subset(Object.keys(addon), 0.4)) await q('insert into subscription_addon_plans (subscription_addon_id, plan_id, mode) values ($1,$2,$3)', [addon[k], plan, pick(['included', 'eligible'])])
+      const biz = (await q("insert into businesses (name, plan_id, pricing_policy, whatsapp_enabled, whatsapp_own_allowed, boutiques_enabled, sector_id) values ($1,$2,$3,$4,$5,$6,$7) returning id", [`متجر ${i}`, plan, pick(['legacy', 'addons_v1']), chance(0.8), chance(0.7), chance(0.3), sector]))[0].id
+      ids.push(biz)
+      for (const k of subset(Object.keys(addon), 0.25)) await q(`insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at, ends_at, cancelled_at) values ($1,$2,$3,'grant',(now() at time zone '${C.APP_TZ}')::date + $4::int, case when $5::int is null then null else (now() at time zone '${C.APP_TZ}')::date + $5::int end, $6)`, [biz, addon[k], pick([1, 2, 5]), pick([-9, -1, 0, 1]), pick([null, null, -1, 0, 30]), chance(0.15) ? '2026-01-01' : null])
+      if (chance(0.5)) {
+        const src = (ks) => Object.fromEntries(subset(ks, 0.6).map((k) => [k, pick(['plan', 'custom'])])), LK = ['branches', 'employees', 'products']
+        await q('insert into subscription_agreements (business_id, reference_plan_id, features, limits, strict_integrations, terms) values ($1,$2,$3,$4,$5,$6)', [biz, chance(0.5) ? plan : null, chance(0.1) ? null : JSON.stringify(Object.fromEntries(subset(caps, 0.6).map((k) => [k, pick([true, false, false, 'yes'])]))), chance(0.1) ? null : JSON.stringify(Object.fromEntries(subset(LK, 0.8).map((k) => [k, pick([{ mode: 'plan' }, { mode: 'unlimited' }, { mode: 'custom', value: pick([0, 1, 2, 3, -1, '4', null]) }, { mode: 'custom' }, {}])]))), chance(0.4), chance(0.2) ? null : JSON.stringify({ sources: src(caps), limit_sources: src(LK) })])
+      }
+      for (let n = pick([0, 1, 2, 3]); n--;) await q('insert into branches (business_id, name, deleted_at) values ($1,$2,$3)', [biz, `ف${n}`, chance(0.2) ? '2026-01-01' : null])
+      for (let n = pick([0, 1, 2, 3]); n--;) await q('insert into users (business_id, name, email, password, status, deleted_at) values ($1,$2,$3,$4,$5,$6)', [biz, `م${n}`, `c4-${i}-${n}@poc.test`, 'x', pick(['نشط', 'نشط', 'معطل']), chance(0.2) ? '2026-01-01' : null])
+      for (let n = pick([0, 1, 2, 3]); n--;) await q('insert into products (business_id, name, deleted_at) values ($1,$2,$3)', [biz, `ص${n}`, chance(0.2) ? '2026-01-01' : null])
+      if (chance(0.15)) await q('insert into boutiques (business_id, name) values ($1, $2)', [biz, 'بوتيك'])
+    }
+    const cases = [...ids.map((id) => ({ id, locale: pick(['ar', 'en']), field: pick(['name', 'x']) })), { id: null, locale: 'ar', field: 'name' }, { id: null, locale: 'en', field: 'name' }]
+    const saved = { cases, shops: {}, used: {} }
+    for (const id of [...ids, null]) { saved.shops[id ?? 'null'] = await B.loadShop(id, db); if (id) saved.used[id] = Object.fromEntries(await Promise.all(['branches', 'employees', 'products'].map(async (k) => [k, await B.limitUsed(db, id, k)]))) }
+    writeFileSync(`${POC}/c4/results/shops.json`, JSON.stringify(saved))
+    await shops(cases, async (c) => saved.shops[c.id ?? 'null'], (key, id) => saved.used[id][key])
+  } finally { await S.restoreBaseline(); await S.dropBaseline(); await db.end() }
+}
+async function shops(cases, shopOf, used) {
+  const keys = [...B.CAPABILITY_KEYS, 'pos', 'gift_orders', 'whatsapp_own_number', 'instagram', 'nope'], results = new Map()
+  for (const c of cases) {
+    const s = await shopOf(c), r = { map: B.featureMap(s), allows: keys.filter((k) => B.featureAllowed(s, k)), refusals: keys.map((k) => B.featureRefusal(c.locale, s, k)), limits: {} }
+    if (s) Object.assign(r, { service: B.servicePurchased(s), inbox: B.inboxAvailable(s), holds: B.flagsOf(s).boutiquesHold })
+    for (const k of ['branches', 'employees', 'products']) {
+      const stub = { query: async (sql) => ({ rows: [{ n: used(/from (branches|users|products)/.exec(sql)[1].replace('users', 'employees'), c.id) }] }) }
+      let enforce = null; try { await B.enforceLimit(stub, c.locale, s, k, c.field) } catch (e) { enforce = e.errors ? { errors: e.errors } : { throws: true } }
+      r.limits[k] = { cap: B.limitCap(s, k), used: s ? used(k, c.id) : null, reached: await B.limitReached(stub, s, k), enforce }
+    }
+    results.set(c, r)
+  }
+  check('PlanFeatures + PlanLimits + Agreement + Entitlements + WhatsAppFeature', 'shop', cases, (c) => results.get(c))
+}
+process.exit(failed ? 1 : 0)

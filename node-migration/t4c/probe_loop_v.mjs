@@ -1,6 +1,7 @@
 // T4C — الجلسات المتزامنة بين Laravel و AdonisJS. الاستعمال: node t4c/run.mjs <baseline|merge>
 //   baseline: Laravel بمعالج الجلسة الأصليّ — تُقاس الخسائر فقط ولا يُحكم عليها.
 //   merge:    Laravel بالمعالج الدامج — كلّ خسارة فشل.
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'

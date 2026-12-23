@@ -1,4 +1,5 @@
 // T4B — CSRF، الكتابة، نشاط الجلسة، تذكّرني، التزامن، الأدوار. كلّه محلّيّ وبيانات اصطناعيّة.
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto'

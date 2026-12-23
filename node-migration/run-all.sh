@@ -5,7 +5,7 @@
 # وضعان لمالك الجلسة (T4_SESSION_OWNER):
 #   shared  — AdonisJS شريكٌ في الجلسة: به كُتب T4 وT4B. المتوقَّع T4 = 71/73 (الاثنان تغييرا T4B المقصودان) وT4B = 83/83.
 #   laravel — الوضع النهائيّ المعتمد (T4C): Laravel وحده يُنشئ الجلسة ويهدمها. به T4C وT2 وT3 وما بعدها.
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh" || exit 1
 cd "$POC" && mkdir -p results
 fail=0
 # سجلّ كلّ حزمة يُحفظ بمجلّدٍ مختوم بالوقت ولا يُكتب فوقه (ضاع سجلّ فشلٍ سابق لأنّ إعادة التشغيل كتبت فوقه): results/runs/<الوقت>/

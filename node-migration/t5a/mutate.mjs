@@ -2,6 +2,7 @@
 // إسقاط مرشّح المستأجر، تجاهل اللغة، قلب اتّجاه الترتيب، إسقاط تطبيع البحث، تجاهل قفل الباقة …) ثمّ يُعاد تشغيل الخادم وتُشغَّل المجموعة المعنيّة فيجب أن تسقط.
 // يعاد الملفّ بايتًا ببايت (try/finally وإشارتا SIGINT/SIGTERM) وتُفحص الشجرة بـgit diff في النهاية.
 // الاستعمال: ABAAD_POC_DB=abaad_mig node t5a/mutate.mjs [--only id1,id2] [--out results/t5a-mutation.json]
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'

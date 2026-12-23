@@ -2,7 +2,7 @@
 # T3 — تشغيلٌ كامل: يعيد بيانات التجربة إلى حالها الأولى، يعيد تشغيل AdonisJS (لا يعيد التحميل تلقائيًّا)، يطابق دوالّ الحساب بمتّجهات PHP، ثمّ يقارن البيع.
 #   run.sh [اسم ملفّ النتيجة]      يفترض PostgreSQL وLaravel المعزولين شغّالين (servers.sh start)
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$POC/t4b/env.sh"
+source "$POC/t4b/env.sh" || exit 1
 cd "$POC" || exit 1
 # على macOS يمنع النوم أثناء القياس؛ على Linux (CI) لا يوجد caffeinate
 KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"

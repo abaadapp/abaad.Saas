@@ -569,7 +569,7 @@ class EveryMerchantRunsItsOwnGoogleReviewsTest extends TestCase
         $this->mapped($this->first, 'locations/1');
         $review = GoogleBusinessReview::create(['branch_id' => $this->first->id, 'review_id' => 'r1', 'rating' => 1, 'first_seen_at' => now()]);
 
-        $this->actingAs($this->owner)->withSession(['impersonator_id' => $this->otherOwner->id]);
+        $this->actingAs($this->owner)->withSession(['impersonator_id' => $this->otherOwner->id, 'impersonator_fp' => \App\Support\UserSessions::supportFingerprint($this->otherOwner)]);
 
         $this->get(route('admin.integrations.googleBusiness'))->assertForbidden();
         $this->get(route('admin.integrations.googleBusiness.connect'))->assertForbidden();

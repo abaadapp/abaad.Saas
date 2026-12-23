@@ -10,6 +10,7 @@ import * as google from './google_pages.js'
 import * as marketing from './marketing.js'
 import * as reviews from './reviews.js'
 import './merchant_data.js'
+import * as site from './site_pages.js'
 import * as store from './store_save.js'
 import { throttled } from './throttle.js'
 
@@ -20,6 +21,12 @@ function refused(ctx: HttpContext, e: unknown) {
   return ctx.response.status(e.status).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: e.message }) : text)
 }
 const behind = (handler: Handler) => (ctx: HttpContext) => throttled(ctx, () => merchant(ctx, planned(handler)).catch((e) => refused(ctx, e)))
+/** شاشاتُ الموقع: قد يُقطع المعالجُ بتحويل، و‎back(303)‎ على POST */
+const website = (handler: Handler) => async (ctx: HttpContext) => {
+  const out = await behind(site.screen(handler))(ctx)
+  if ((ctx as any)[site.SEE_OTHER] && ctx.response.getStatus() === 302) ctx.response.status(303)
+  return out
+}
 const to = (name: string) => behind(async () => ({ to: routeUrl(name) }))
 export default class WebsiteController {
   marketingIndex = to('admin.marketing.loyalty')
@@ -39,6 +46,45 @@ export default class WebsiteController {
   storePublish = behind(store.publish)
   storeDiscard = behind(store.discard)
   storeRestore = behind(store.restore)
+
+  siteIndex = website(site.index)
+  siteCreate = website(site.create)
+  sitePublish = website(site.publish)
+  siteRestore = website(site.restore)
+  siteMaintenance = website(site.maintenance)
+  siteEditor = website(site.editor)
+  siteProducts = website(site.products)
+  sectionAdd = website(site.addSection)
+  sectionUpdate = website(site.updateSection)
+  sectionToggle = website(site.toggleSection)
+  sectionDuplicate = website(site.duplicateSection)
+  sectionDestroy = website(site.destroySection)
+  sectionsReorder = website(site.reorderSections)
+  pagesIndex = website(site.pages)
+  pageStore = website(site.storePage)
+  pageUpdate = website(site.updatePage)
+  pageDestroy = website(site.destroyPage)
+  pagesReorder = website(site.reorderPages)
+  design = website(site.design)
+  designUpdate = website(site.updateDesign)
+  designPalette = website(site.palette)
+  designLayout = website(site.structure)
+  domain = website(site.domain)
+  domainSave = website(site.saveDomain)
+  domainCheck = website(site.checkDomain)
+  general = website(site.general)
+  generalSave = website(site.saveSite)
+  shop = website(site.shop)
+  shopSave = website(site.saveShop)
+  siteSeo = website(site.seoPage)
+  siteSeoSave = website(site.saveSeoPage)
+  storeSeo = website(site.storeSeoPage)
+  storeSeoSave = website(site.saveStoreSeo)
+  legal = website(site.legalPage)
+  legalFacts = website(site.saveFacts)
+  legalDraft = website(site.legalDraft)
+  legalPublish = website(site.legalPublish)
+  legalRestore = website(site.legalRestore)
 
   reviews = behind(reviews.index)
   reviewStore = behind(reviews.store)

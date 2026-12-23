@@ -6,11 +6,11 @@ import { compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, id, L, N, OUT, q, stub, world } from './world.mjs'
 import { GOOGLE } from './google_stub.mjs'
 const at = process.argv.indexOf('--only'), only = at > 0 ? new RegExp(process.argv[at + 1]) : /./, FULL = process.argv.includes('--full')
-const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'cashier_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'c9_market', 'c9_web', 'c9_conf', 'c9_integ', 'c9_bound', 'support:admin_a', 'support:admin_c']
+const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'cashier_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'c9_market', 'c9_web', 'c9_conf', 'c9_integ', 'c9_bound', 'c9_ribbon', 'support:admin_a', 'support:admin_c']
 const PERIODS = ['?range=today', '?range=month', '?period=month&month=2026-11', '?period=custom&from=2026-01-01&to=2026-12-20', '?period=year&year=2024', '?period=yesterday', '?period=bogus', '?range=zzz&page=2']
 const DEEP = { '/admin/marketing/loyalty': PERIODS, '/admin/marketing/coupons': PERIODS, '/admin/marketing/reviews': [...PERIODS, '?q=ممتاز', '?q=100%25', '?q=%20كاتب%201%20&page=2', '?q=0', '?status=منشور&rating=5', '?status[]=معلّق&rating[]=3', '?type=product', '?type=order&sort=rating&dir=asc', '?type=x&sort=author&dir=desc', '?sort=status', '?sort=nope&dir=asc', '?per_page=5&page=3', '?per_page=1000', '?per_page=abc', '?per_page=-3&page=99', '?q=&status=&page=0'],
   '/admin/integrations/google-business': ['?stars=5', '?stars=9&branch=abc', '?unanswered=1', '?branch={{b1}}&page=2', '?branch={{bother}}', '?branch={{b2}}&unanswered=0&stars[]=1', '?page=77'] }
-const PAGES = () => ['/admin/marketing', '/admin/marketing/website', '/admin/marketing/loyalty', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business'].filter((p) => only.test(p))
+const PAGES = () => ['/admin/marketing', '/admin/marketing/website', '/admin/marketing/loyalty', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', ...['', '/editor', `/editor/${id.page_about}`, '/editor?panel=design', '/editor/999999', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products', '/products?q=ورد', '/products?q=100%25'].map((p) => '/admin/website' + encodeURI(p).replace('%2525', '%25'))].filter((p) => only.test(p))
 const canon = (r, who) => (who === 'super' && r.page?.props && (r.page.props.csrf = null), r)
 let n = 0; const bad = [], gp = gaps()
 await world([...ACTORS, 'node:super'], async () => {

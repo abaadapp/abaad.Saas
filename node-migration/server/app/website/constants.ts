@@ -607,6 +607,181 @@ export const K: Record<string, any> = {
         ],
         "PREFIX": "live-stamp:"
     },
+    "PaymentMethods": {
+        "CASH": "نقدي",
+        "CARD": "بطاقة",
+        "TRANSFER": "تحويل بنكي",
+        "KEYS": {
+            "نقدي": "pay_cash",
+            "بطاقة": "pay_card",
+            "تحويل بنكي": "pay_transfer"
+        },
+        "ALL": [
+            "نقدي",
+            "بطاقة",
+            "تحويل بنكي"
+        ],
+        "BANK_METHODS": [
+            "بطاقة",
+            "تحويل بنكي",
+            "تحويل",
+            "شيك",
+            "بنك"
+        ],
+        "CREDIT_KEY": "pay_credit"
+    },
+    "ImageVariants": {
+        "THUMB": 640,
+        "MID": 1280,
+        "MID_FROM": 1536,
+        "SIDES": {
+            "products": 1600,
+            "website": 2560
+        },
+        "DISPLAY": 0,
+        "THUMBS": [
+            "products",
+            "website"
+        ],
+        "QUALITY": {
+            "thumb": 75,
+            "mid": 82,
+            "display": 82
+        },
+        "WORTH": 0.9,
+        "DISK": "public",
+        "STALE": 600
+    },
+    "SalesChannel": {
+        "POS": "pos",
+        "WEBSITE": "website",
+        "UNKNOWN": "unknown"
+    },
+    "OrderStatus": {
+        "PENDING": "جديد",
+        "CONFIRMED": "مؤكّد",
+        "PREPARING": "قيد التجهيز",
+        "READY": "جاهز",
+        "OUT_FOR_DELIVERY": "خرج للتوصيل",
+        "DELIVERED": "تم التسليم",
+        "PICKED_UP": "تم الاستلام",
+        "DELIVERY_FAILED": "تعذّر التوصيل",
+        "COMPLETED": "مكتمل",
+        "CANCELLED": "ملغي",
+        "ALL": [
+            "جديد",
+            "مؤكّد",
+            "قيد التجهيز",
+            "جاهز",
+            "خرج للتوصيل",
+            "تم التسليم",
+            "تم الاستلام",
+            "تعذّر التوصيل",
+            "مكتمل",
+            "ملغي"
+        ],
+        "CLOSED": [
+            "تم التسليم",
+            "تم الاستلام",
+            "مكتمل",
+            "ملغي"
+        ],
+        "FULFILLED": [
+            "تم التسليم",
+            "تم الاستلام",
+            "مكتمل"
+        ],
+        "LEFT_SHOP": [
+            "خرج للتوصيل",
+            "تعذّر التوصيل",
+            "تم التسليم",
+            "تم الاستلام",
+            "مكتمل"
+        ],
+        "NEXT": {
+            "جديد": [
+                "مؤكّد",
+                "قيد التجهيز",
+                "ملغي"
+            ],
+            "مؤكّد": [
+                "قيد التجهيز",
+                "جاهز",
+                "ملغي"
+            ],
+            "قيد التجهيز": [
+                "جاهز",
+                "مؤكّد",
+                "ملغي"
+            ],
+            "جاهز": [
+                "خرج للتوصيل",
+                "تم الاستلام",
+                "مكتمل",
+                "قيد التجهيز",
+                "ملغي"
+            ],
+            "خرج للتوصيل": [
+                "تم التسليم",
+                "تعذّر التوصيل",
+                "ملغي"
+            ],
+            "تعذّر التوصيل": [
+                "خرج للتوصيل",
+                "جاهز",
+                "تم الاستلام",
+                "ملغي"
+            ],
+            "تم التسليم": [
+                "مكتمل"
+            ],
+            "تم الاستلام": [
+                "مكتمل"
+            ],
+            "مكتمل": [],
+            "ملغي": []
+        }
+    },
+    "PaymentGateway": {
+        "PAYMOB": "paymob",
+        "TEST": "test",
+        "LIVE": "live",
+        "MODES": [
+            "test",
+            "live"
+        ]
+    },
+    "CustomerPaymentLink": {
+        "PENDING": "pending",
+        "PAID": "paid",
+        "EXPIRED": "expired",
+        "CANCELLED": "cancelled",
+        "FAILED": "failed",
+        "STATUSES": [
+            "pending",
+            "paid",
+            "expired",
+            "cancelled",
+            "failed"
+        ]
+    },
+    "StoreLegalVersion": {
+        "DRAFT": 0
+    },
+    "StorePaymentIntent": {
+        "PENDING": "pending",
+        "PAID": "paid",
+        "FAILED": "failed",
+        "REFUND_PENDING": "pending",
+        "REFUND_SENT": "sent",
+        "REFUND_FAILED": "failed"
+    },
+    "Season": {
+        "UPCOMING": "upcoming",
+        "ACTIVE": "active",
+        "ENDED": "ended",
+        "INACTIVE": "inactive"
+    },
     "Review": {
         "TYPE_ORDER": "order",
         "TYPE_PRODUCT": "product",
@@ -2902,13 +3077,28 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "header",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "minimal": "بسيط — شعار وقائمة",
-                            "centered": "الشعار في الوسط",
-                            "commerce": "متجر — بحثٌ وشريط أقسام",
-                            "editorial": "واسع وهادئ"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "minimal",
+                                "بسيط — شعار وقائمة"
+                            ],
+                            [
+                                "centered",
+                                "الشعار في الوسط"
+                            ],
+                            [
+                                "commerce",
+                                "متجر — بحثٌ وشريط أقسام"
+                            ],
+                            [
+                                "editorial",
+                                "واسع وهادئ"
+                            ]
+                        ]
                     },
                     "show_search": {
                         "label": "إظهار البحث",
@@ -2959,10 +3149,16 @@ export const K: Record<string, any> = {
                                 "type": "select",
                                 "default": "",
                                 "hidden": true,
-                                "options": {
-                                    "page": "صفحة في موقعك",
-                                    "external": "رابط تكتبه"
-                                }
+                                "options": [
+                                    [
+                                        "page",
+                                        "صفحة في موقعك"
+                                    ],
+                                    [
+                                        "external",
+                                        "رابط تكتبه"
+                                    ]
+                                ]
                             },
                             "page_id": {
                                 "label": "الصفحة",
@@ -3032,10 +3228,16 @@ export const K: Record<string, any> = {
                                 "type": "select",
                                 "default": "",
                                 "hidden": true,
-                                "options": {
-                                    "page": "صفحة في موقعك",
-                                    "external": "رابط تكتبه"
-                                }
+                                "options": [
+                                    [
+                                        "page",
+                                        "صفحة في موقعك"
+                                    ],
+                                    [
+                                        "external",
+                                        "رابط تكتبه"
+                                    ]
+                                ]
                             },
                             "page_id": {
                                 "label": "الصفحة",
@@ -3060,14 +3262,32 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "hero",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "classic": "صورة خلفية",
-                            "centered": "نصّ في الوسط",
-                            "split": "نصّ وصورة",
-                            "editorial": "صورة ملء العرض",
-                            "showcase": "لوحة عرض"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "classic",
+                                "صورة خلفية"
+                            ],
+                            [
+                                "centered",
+                                "نصّ في الوسط"
+                            ],
+                            [
+                                "split",
+                                "نصّ وصورة"
+                            ],
+                            [
+                                "editorial",
+                                "صورة ملء العرض"
+                            ],
+                            [
+                                "showcase",
+                                "لوحة عرض"
+                            ]
+                        ]
                     },
                     "eyebrow": {
                         "label": "سطر فوق العنوان",
@@ -3109,34 +3329,64 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "center",
                         "advanced": true,
-                        "options": {
-                            "start": "إلى اليمين",
-                            "center": "في الوسط",
-                            "end": "إلى اليسار"
-                        }
+                        "options": [
+                            [
+                                "start",
+                                "إلى اليمين"
+                            ],
+                            [
+                                "center",
+                                "في الوسط"
+                            ],
+                            [
+                                "end",
+                                "إلى اليسار"
+                            ]
+                        ]
                     },
                     "height": {
                         "label": "الارتفاع",
                         "type": "select",
                         "default": "medium",
                         "advanced": true,
-                        "options": {
-                            "small": "قصير",
-                            "medium": "متوسط",
-                            "large": "ملء الشاشة"
-                        }
+                        "options": [
+                            [
+                                "small",
+                                "قصير"
+                            ],
+                            [
+                                "medium",
+                                "متوسط"
+                            ],
+                            [
+                                "large",
+                                "ملء الشاشة"
+                            ]
+                        ]
                     },
                     "overlay": {
                         "label": "تعتيم الصورة",
                         "type": "select",
                         "default": "medium",
                         "advanced": true,
-                        "options": {
-                            "none": "بلا",
-                            "light": "خفيف",
-                            "medium": "متوسط",
-                            "strong": "قويّ"
-                        }
+                        "options": [
+                            [
+                                "none",
+                                "بلا"
+                            ],
+                            [
+                                "light",
+                                "خفيف"
+                            ],
+                            [
+                                "medium",
+                                "متوسط"
+                            ],
+                            [
+                                "strong",
+                                "قويّ"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3178,10 +3428,16 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "start",
                         "advanced": true,
-                        "options": {
-                            "start": "يمين النصّ",
-                            "end": "يسار النصّ"
-                        }
+                        "options": [
+                            [
+                                "start",
+                                "يمين النصّ"
+                            ],
+                            [
+                                "end",
+                                "يسار النصّ"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3212,11 +3468,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "primary",
                         "advanced": true,
-                        "options": {
-                            "primary": "اللون الأساسي",
-                            "dark": "داكن",
-                            "soft": "فاتح"
-                        }
+                        "options": [
+                            [
+                                "primary",
+                                "اللون الأساسي"
+                            ],
+                            [
+                                "dark",
+                                "داكن"
+                            ],
+                            [
+                                "soft",
+                                "فاتح"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3254,11 +3519,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "3",
                         "advanced": true,
-                        "options": {
-                            "2": "اثنان",
-                            "3": "ثلاثة",
-                            "4": "أربعة"
-                        }
+                        "options": [
+                            [
+                                "2",
+                                "اثنان"
+                            ],
+                            [
+                                "3",
+                                "ثلاثة"
+                            ],
+                            [
+                                "4",
+                                "أربعة"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3400,11 +3674,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "4",
                         "advanced": true,
-                        "options": {
-                            "3": "ثلاث نجوم فأكثر",
-                            "4": "أربع نجوم فأكثر",
-                            "5": "خمس نجوم فقط"
-                        }
+                        "options": [
+                            [
+                                "3",
+                                "ثلاث نجوم فأكثر"
+                            ],
+                            [
+                                "4",
+                                "أربع نجوم فأكثر"
+                            ],
+                            [
+                                "5",
+                                "خمس نجوم فقط"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3429,13 +3712,28 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "grid",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "classic": "عادية",
-                            "dense": "كثيفة",
-                            "large": "بطاقات كبيرة",
-                            "editorial": "متفاوتة"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "classic",
+                                "عادية"
+                            ],
+                            [
+                                "dense",
+                                "كثيفة"
+                            ],
+                            [
+                                "large",
+                                "بطاقات كبيرة"
+                            ],
+                            [
+                                "editorial",
+                                "متفاوتة"
+                            ]
+                        ]
                     },
                     "eyebrow": {
                         "label": "سطر فوق العنوان",
@@ -3462,11 +3760,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "4",
                         "advanced": true,
-                        "options": {
-                            "2": "اثنان",
-                            "3": "ثلاثة",
-                            "4": "أربعة"
-                        }
+                        "options": [
+                            [
+                                "2",
+                                "اثنان"
+                            ],
+                            [
+                                "3",
+                                "ثلاثة"
+                            ],
+                            [
+                                "4",
+                                "أربعة"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3491,13 +3798,28 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "grid",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "classic": "عادية",
-                            "dense": "كثيفة",
-                            "large": "بطاقات كبيرة",
-                            "editorial": "متفاوتة"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "classic",
+                                "عادية"
+                            ],
+                            [
+                                "dense",
+                                "كثيفة"
+                            ],
+                            [
+                                "large",
+                                "بطاقات كبيرة"
+                            ],
+                            [
+                                "editorial",
+                                "متفاوتة"
+                            ]
+                        ]
                     },
                     "eyebrow": {
                         "label": "سطر فوق العنوان",
@@ -3518,11 +3840,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "4",
                         "advanced": true,
-                        "options": {
-                            "2": "اثنان",
-                            "3": "ثلاثة",
-                            "4": "أربعة"
-                        }
+                        "options": [
+                            [
+                                "2",
+                                "اثنان"
+                            ],
+                            [
+                                "3",
+                                "ثلاثة"
+                            ],
+                            [
+                                "4",
+                                "أربعة"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3548,13 +3879,28 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "grid",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "classic": "عادية",
-                            "dense": "كثيفة",
-                            "large": "بطاقات كبيرة",
-                            "editorial": "متفاوتة"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "classic",
+                                "عادية"
+                            ],
+                            [
+                                "dense",
+                                "كثيفة"
+                            ],
+                            [
+                                "large",
+                                "بطاقات كبيرة"
+                            ],
+                            [
+                                "editorial",
+                                "متفاوتة"
+                            ]
+                        ]
                     },
                     "eyebrow": {
                         "label": "سطر فوق العنوان",
@@ -3602,13 +3948,28 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "grid",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "classic": "عادية",
-                            "dense": "كثيفة",
-                            "large": "بطاقات كبيرة",
-                            "editorial": "متفاوتة"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "classic",
+                                "عادية"
+                            ],
+                            [
+                                "dense",
+                                "كثيفة"
+                            ],
+                            [
+                                "large",
+                                "بطاقات كبيرة"
+                            ],
+                            [
+                                "editorial",
+                                "متفاوتة"
+                            ]
+                        ]
                     },
                     "limit": {
                         "label": "أكثر ما يُعرض",
@@ -3623,11 +3984,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "4",
                         "advanced": true,
-                        "options": {
-                            "2": "اثنان",
-                            "3": "ثلاثة",
-                            "4": "أربعة"
-                        }
+                        "options": [
+                            [
+                                "2",
+                                "اثنان"
+                            ],
+                            [
+                                "3",
+                                "ثلاثة"
+                            ],
+                            [
+                                "4",
+                                "أربعة"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3659,14 +4029,32 @@ export const K: Record<string, any> = {
                         "type": "layout",
                         "family": "categories",
                         "default": "auto",
-                        "options": {
-                            "auto": "كما في القالب",
-                            "cards": "بطاقات",
-                            "pills": "أزرار",
-                            "covers": "أغلفة",
-                            "tiles": "بلاطات كبيرة",
-                            "list": "قائمة"
-                        }
+                        "options": [
+                            [
+                                "auto",
+                                "كما في القالب"
+                            ],
+                            [
+                                "cards",
+                                "بطاقات"
+                            ],
+                            [
+                                "pills",
+                                "أزرار"
+                            ],
+                            [
+                                "covers",
+                                "أغلفة"
+                            ],
+                            [
+                                "tiles",
+                                "بلاطات كبيرة"
+                            ],
+                            [
+                                "list",
+                                "قائمة"
+                            ]
+                        ]
                     }
                 }
             },
@@ -3794,11 +4182,20 @@ export const K: Record<string, any> = {
                         "type": "select",
                         "default": "medium",
                         "advanced": true,
-                        "options": {
-                            "small": "قصير",
-                            "medium": "متوسط",
-                            "large": "طويل"
-                        }
+                        "options": [
+                            [
+                                "small",
+                                "قصير"
+                            ],
+                            [
+                                "medium",
+                                "متوسط"
+                            ],
+                            [
+                                "large",
+                                "طويل"
+                            ]
+                        ]
                     }
                 }
             },
@@ -4346,6 +4743,420 @@ export const K: Record<string, any> = {
     "TOO_MANY": {
         "ar": "<!DOCTYPE html>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\n        <title>Too Many Requests</title>\n\n        <style>\n            /*! normalize.css v8.0.1 | MIT License | github.com/necolas/normalize.css */html{line-height:1.15;-webkit-text-size-adjust:100%}body{margin:0}a{background-color:transparent}code{font-family:monospace,monospace;font-size:1em}[hidden]{display:none}html{font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica Neue,Arial,Noto Sans,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;line-height:1.5}*,:after,:before{box-sizing:border-box;border:0 solid #e2e8f0}a{color:inherit;text-decoration:inherit}code{font-family:Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace}svg,video{display:block;vertical-align:middle}video{max-width:100%;height:auto}.bg-white{--bg-opacity:1;background-color:#fff;background-color:rgba(255,255,255,var(--bg-opacity))}.bg-gray-100{--bg-opacity:1;background-color:#f7fafc;background-color:rgba(247,250,252,var(--bg-opacity))}.border-gray-200{--border-opacity:1;border-color:#edf2f7;border-color:rgba(237,242,247,var(--border-opacity))}.border-gray-400{--border-opacity:1;border-color:#cbd5e0;border-color:rgba(203,213,224,var(--border-opacity))}.border-t{border-top-width:1px}.border-r{border-right-width:1px}.flex{display:flex}.grid{display:grid}.hidden{display:none}.items-center{align-items:center}.justify-center{justify-content:center}.font-semibold{font-weight:600}.h-5{height:1.25rem}.h-8{height:2rem}.h-16{height:4rem}.text-sm{font-size:.875rem}.text-lg{font-size:1.125rem}.leading-7{line-height:1.75rem}.mx-auto{margin-left:auto;margin-right:auto}.ml-1{margin-left:.25rem}.mt-2{margin-top:.5rem}.mr-2{margin-right:.5rem}.ml-2{margin-left:.5rem}.mt-4{margin-top:1rem}.ml-4{margin-left:1rem}.mt-8{margin-top:2rem}.ml-12{margin-left:3rem}.-mt-px{margin-top:-1px}.max-w-xl{max-width:36rem}.max-w-6xl{max-width:72rem}.min-h-screen{min-height:100vh}.overflow-hidden{overflow:hidden}.p-6{padding:1.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.px-4{padding-left:1rem;padding-right:1rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.pt-8{padding-top:2rem}.fixed{position:fixed}.relative{position:relative}.top-0{top:0}.right-0{right:0}.shadow{box-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px 0 rgba(0,0,0,.06)}.text-center{text-align:center}.text-gray-200{--text-opacity:1;color:#edf2f7;color:rgba(237,242,247,var(--text-opacity))}.text-gray-300{--text-opacity:1;color:#e2e8f0;color:rgba(226,232,240,var(--text-opacity))}.text-gray-400{--text-opacity:1;color:#cbd5e0;color:rgba(203,213,224,var(--text-opacity))}.text-gray-500{--text-opacity:1;color:#a0aec0;color:rgba(160,174,192,var(--text-opacity))}.text-gray-600{--text-opacity:1;color:#718096;color:rgba(113,128,150,var(--text-opacity))}.text-gray-700{--text-opacity:1;color:#4a5568;color:rgba(74,85,104,var(--text-opacity))}.text-gray-900{--text-opacity:1;color:#1a202c;color:rgba(26,32,44,var(--text-opacity))}.uppercase{text-transform:uppercase}.underline{text-decoration:underline}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.tracking-wider{letter-spacing:.05em}.w-5{width:1.25rem}.w-8{width:2rem}.w-auto{width:auto}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}@-webkit-keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@-webkit-keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@-webkit-keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@-webkit-keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@media (min-width:640px){.sm\\:rounded-lg{border-radius:.5rem}.sm\\:block{display:block}.sm\\:items-center{align-items:center}.sm\\:justify-start{justify-content:flex-start}.sm\\:justify-between{justify-content:space-between}.sm\\:h-20{height:5rem}.sm\\:ml-0{margin-left:0}.sm\\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\\:pt-0{padding-top:0}.sm\\:text-left{text-align:left}.sm\\:text-right{text-align:right}}@media (min-width:768px){.md\\:border-t-0{border-top-width:0}.md\\:border-l{border-left-width:1px}.md\\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:1024px){.lg\\:px-8{padding-left:2rem;padding-right:2rem}}@media (prefers-color-scheme:dark){.dark\\:bg-gray-800{--bg-opacity:1;background-color:#2d3748;background-color:rgba(45,55,72,var(--bg-opacity))}.dark\\:bg-gray-900{--bg-opacity:1;background-color:#1a202c;background-color:rgba(26,32,44,var(--bg-opacity))}.dark\\:border-gray-700{--border-opacity:1;border-color:#4a5568;border-color:rgba(74,85,104,var(--border-opacity))}.dark\\:text-white{--text-opacity:1;color:#fff;color:rgba(255,255,255,var(--text-opacity))}.dark\\:text-gray-300 { --text-opacity: 1; color: #e2e8f0; color: rgba(226,232,240,var(--text-opacity)) }}\n        </style>\n\n        <style>\n            body {\n                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, \"Noto Sans\", sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\";\n            }\n        </style>\n    </head>\n    <body class=\"antialiased bg-white text-black\">\n        <div class=\"relative flex items-top justify-center min-h-screen bg-white text-black sm:items-center sm:pt-0\" role=\"main\">\n            <div class=\"max-w-xl mx-auto sm:px-6 lg:px-8\">\n                <div class=\"flex items-center pt-8 sm:justify-start sm:pt-0\">\n                    <h1 class=\"px-4 text-lg text-black border-r border-gray-400\">\n                        429                    </h1>\n\n                    <div class=\"ml-4 text-lg text-black\">\n                        Too Many Requests                    </div>\n                </div>\n            </div>\n        </div>\n    </body>\n</html>\n",
         "en": "<!DOCTYPE html>\n<html lang=\"en\">\n    <head>\n        <meta charset=\"utf-8\">\n        <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\n        <title>Too Many Requests</title>\n\n        <style>\n            /*! normalize.css v8.0.1 | MIT License | github.com/necolas/normalize.css */html{line-height:1.15;-webkit-text-size-adjust:100%}body{margin:0}a{background-color:transparent}code{font-family:monospace,monospace;font-size:1em}[hidden]{display:none}html{font-family:system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica Neue,Arial,Noto Sans,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;line-height:1.5}*,:after,:before{box-sizing:border-box;border:0 solid #e2e8f0}a{color:inherit;text-decoration:inherit}code{font-family:Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace}svg,video{display:block;vertical-align:middle}video{max-width:100%;height:auto}.bg-white{--bg-opacity:1;background-color:#fff;background-color:rgba(255,255,255,var(--bg-opacity))}.bg-gray-100{--bg-opacity:1;background-color:#f7fafc;background-color:rgba(247,250,252,var(--bg-opacity))}.border-gray-200{--border-opacity:1;border-color:#edf2f7;border-color:rgba(237,242,247,var(--border-opacity))}.border-gray-400{--border-opacity:1;border-color:#cbd5e0;border-color:rgba(203,213,224,var(--border-opacity))}.border-t{border-top-width:1px}.border-r{border-right-width:1px}.flex{display:flex}.grid{display:grid}.hidden{display:none}.items-center{align-items:center}.justify-center{justify-content:center}.font-semibold{font-weight:600}.h-5{height:1.25rem}.h-8{height:2rem}.h-16{height:4rem}.text-sm{font-size:.875rem}.text-lg{font-size:1.125rem}.leading-7{line-height:1.75rem}.mx-auto{margin-left:auto;margin-right:auto}.ml-1{margin-left:.25rem}.mt-2{margin-top:.5rem}.mr-2{margin-right:.5rem}.ml-2{margin-left:.5rem}.mt-4{margin-top:1rem}.ml-4{margin-left:1rem}.mt-8{margin-top:2rem}.ml-12{margin-left:3rem}.-mt-px{margin-top:-1px}.max-w-xl{max-width:36rem}.max-w-6xl{max-width:72rem}.min-h-screen{min-height:100vh}.overflow-hidden{overflow:hidden}.p-6{padding:1.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.px-4{padding-left:1rem;padding-right:1rem}.px-6{padding-left:1.5rem;padding-right:1.5rem}.pt-8{padding-top:2rem}.fixed{position:fixed}.relative{position:relative}.top-0{top:0}.right-0{right:0}.shadow{box-shadow:0 1px 3px 0 rgba(0,0,0,.1),0 1px 2px 0 rgba(0,0,0,.06)}.text-center{text-align:center}.text-gray-200{--text-opacity:1;color:#edf2f7;color:rgba(237,242,247,var(--text-opacity))}.text-gray-300{--text-opacity:1;color:#e2e8f0;color:rgba(226,232,240,var(--text-opacity))}.text-gray-400{--text-opacity:1;color:#cbd5e0;color:rgba(203,213,224,var(--text-opacity))}.text-gray-500{--text-opacity:1;color:#a0aec0;color:rgba(160,174,192,var(--text-opacity))}.text-gray-600{--text-opacity:1;color:#718096;color:rgba(113,128,150,var(--text-opacity))}.text-gray-700{--text-opacity:1;color:#4a5568;color:rgba(74,85,104,var(--text-opacity))}.text-gray-900{--text-opacity:1;color:#1a202c;color:rgba(26,32,44,var(--text-opacity))}.uppercase{text-transform:uppercase}.underline{text-decoration:underline}.antialiased{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}.tracking-wider{letter-spacing:.05em}.w-5{width:1.25rem}.w-8{width:2rem}.w-auto{width:auto}.grid-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}@-webkit-keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@keyframes spin{0%{transform:rotate(0deg)}to{transform:rotate(1turn)}}@-webkit-keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@keyframes ping{0%{transform:scale(1);opacity:1}75%,to{transform:scale(2);opacity:0}}@-webkit-keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@keyframes pulse{0%,to{opacity:1}50%{opacity:.5}}@-webkit-keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@keyframes bounce{0%,to{transform:translateY(-25%);-webkit-animation-timing-function:cubic-bezier(.8,0,1,1);animation-timing-function:cubic-bezier(.8,0,1,1)}50%{transform:translateY(0);-webkit-animation-timing-function:cubic-bezier(0,0,.2,1);animation-timing-function:cubic-bezier(0,0,.2,1)}}@media (min-width:640px){.sm\\:rounded-lg{border-radius:.5rem}.sm\\:block{display:block}.sm\\:items-center{align-items:center}.sm\\:justify-start{justify-content:flex-start}.sm\\:justify-between{justify-content:space-between}.sm\\:h-20{height:5rem}.sm\\:ml-0{margin-left:0}.sm\\:px-6{padding-left:1.5rem;padding-right:1.5rem}.sm\\:pt-0{padding-top:0}.sm\\:text-left{text-align:left}.sm\\:text-right{text-align:right}}@media (min-width:768px){.md\\:border-t-0{border-top-width:0}.md\\:border-l{border-left-width:1px}.md\\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}}@media (min-width:1024px){.lg\\:px-8{padding-left:2rem;padding-right:2rem}}@media (prefers-color-scheme:dark){.dark\\:bg-gray-800{--bg-opacity:1;background-color:#2d3748;background-color:rgba(45,55,72,var(--bg-opacity))}.dark\\:bg-gray-900{--bg-opacity:1;background-color:#1a202c;background-color:rgba(26,32,44,var(--bg-opacity))}.dark\\:border-gray-700{--border-opacity:1;border-color:#4a5568;border-color:rgba(74,85,104,var(--border-opacity))}.dark\\:text-white{--text-opacity:1;color:#fff;color:rgba(255,255,255,var(--text-opacity))}.dark\\:text-gray-300 { --text-opacity: 1; color: #e2e8f0; color: rgba(226,232,240,var(--text-opacity)) }}\n        </style>\n\n        <style>\n            body {\n                font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, \"Helvetica Neue\", Arial, \"Noto Sans\", sans-serif, \"Apple Color Emoji\", \"Segoe UI Emoji\", \"Segoe UI Symbol\", \"Noto Color Emoji\";\n            }\n        </style>\n    </head>\n    <body class=\"antialiased bg-white text-black\">\n        <div class=\"relative flex items-top justify-center min-h-screen bg-white text-black sm:items-center sm:pt-0\" role=\"main\">\n            <div class=\"max-w-xl mx-auto sm:px-6 lg:px-8\">\n                <div class=\"flex items-center pt-8 sm:justify-start sm:pt-0\">\n                    <h1 class=\"px-4 text-lg text-black border-r border-gray-400\">\n                        429                    </h1>\n\n                    <div class=\"ml-4 text-lg text-black\">\n                        Too Many Requests                    </div>\n                </div>\n            </div>\n        </div>\n    </body>\n</html>\n"
+    },
+    "LEGAL": {
+        "privacy": {
+            "ar": [
+                "توضّح هذه السياسة كيف يجمع {{legal_name}}، صاحبُ متجر «{{store_name}}» ({{website}})، بياناتِك الشخصيّة ويستعملها ويحميها.",
+                "",
+                "## من المسؤول عن بياناتك",
+                "- {{legal_name}} هو المسؤول عن بياناتك: يقرّر ما يُجمع ولماذا، ويتواصل معك بشأن طلباتك واستفساراتك.",
+                "- يعمل الموقع على منصّة أبعاد (abaadapp.om)، وهي مزوّدُ الخدمة التقنيّة الذي يستضيف الموقع ويحفظ البيانات نيابةً عن المتجر، ولا يستعملها لأغراضه الخاصّة.",
+                "",
+                "## ما نجمعه",
+                [
+                    [
+                        null,
+                        "- بيانات الطلب التي تكتبها: الاسم، ورقم الهاتف، وعنوان التوصيل وموعده، والملاحظات أو رسائل الإهداء."
+                    ],
+                    "0000000011111111"
+                ],
+                "- ما تكتبه حين تتواصل معنا.",
+                [
+                    [
+                        null,
+                        "- رقمك ورسائلك إن راسلتنا عبر واتساب."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- بيانات استخدامٍ عامّة عن زيارتك (الصفحات وطريقة الوصول إليها) عبر أداة قياس الزيارات Google Analytics."
+                    ],
+                    "0101010101010101"
+                ],
+                "- بيانات تقنيّة لازمة لتشغيل الموقع، مثل اللغة التي اخترتها ومحتوى السلّة المحفوظ في متصفّحك.",
+                "",
+                "## لماذا نستعملها",
+                [
+                    [
+                        null,
+                        "- لتنفيذ طلبك وتوصيله والتواصل معك بشأنه."
+                    ],
+                    "0000000011111111"
+                ],
+                "- للردّ على استفساراتك.",
+                "- لإصدار الفواتير وحفظ السجلّات التي يلزمنا بها القانون.",
+                "لا نبيع بياناتك الشخصيّة.",
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "## الدفع الإلكترونيّ"
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "تتمّ المدفوعات بالبطاقة عبر بوّابة الدفع Paymob. تُدخل بيانات بطاقتك في صفحة البوّابة مباشرةً، ولا نطّلع على رقم بطاقتك ولا نحفظه، ويصلنا منها ما يثبت نجاح الدفع أو فشله."
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "## واتساب"
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "إن راسلتنا عبر واتساب فإنّ رسائلك تمرّ عبر خدمة WhatsApp المملوكة لشركة Meta وتخضع أيضًا لسياسة الخصوصيّة الخاصّة بها. ونستعمل رقمك للردّ عليك وإرسال ما يخصّ طلبك."
+                    ],
+                    "0011001100110011"
+                ],
+                "",
+                "## مع من نشاركها",
+                "- منصّة أبعاد لاستضافة الموقع وتشغيله.",
+                [
+                    [
+                        null,
+                        "- بوّابة الدفع Paymob لإتمام الدفع."
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "- خدمة WhatsApp (Meta) حين نتراسل عبرها."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- من يوصل طلبك، بقدر ما يلزم للتوصيل."
+                    ],
+                    "0000000011111111"
+                ],
+                "- الجهات الرسميّة إن طلبها القانون.",
+                "",
+                "## مدّة الاحتفاظ",
+                "نحتفظ ببيانات الطلبات والفواتير المدّةَ التي تفرضها الأنظمة المحاسبيّة والضريبيّة، وبما سواها ما دامت لازمةً للغرض الذي جُمعت له.",
+                "",
+                "## حقوقك",
+                "لك أن تطلب الاطّلاع على بياناتك أو تصحيحها أو حذفها. طريقة طلب الحذف في صفحة «تعليمات حذف البيانات»: {{deletion_url}}",
+                "",
+                "## تواصل معنا",
+                "{{contact}}"
+            ],
+            "en": [
+                "This policy explains how {{legal_name}}, the owner of the \"{{store_name}}\" store ({{website}}), collects, uses and protects your personal data.",
+                "",
+                "## Who is responsible for your data",
+                "- {{legal_name}} is responsible for your data: it decides what is collected and why, and contacts you about your orders and enquiries.",
+                "- The website runs on the Abaad platform (abaadapp.om), the technical service provider that hosts the website and stores data on the store's behalf. Abaad does not use it for its own purposes.",
+                "",
+                "## What we collect",
+                [
+                    [
+                        null,
+                        "- The order details you enter: name, phone number, delivery address and time, and any notes or gift messages."
+                    ],
+                    "0000000011111111"
+                ],
+                "- What you write when you contact us.",
+                [
+                    [
+                        null,
+                        "- Your number and messages if you contact us on WhatsApp."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- General usage data about your visit (pages viewed and how you arrived) through the Google Analytics measurement tool."
+                    ],
+                    "0101010101010101"
+                ],
+                "- Technical data needed to run the website, such as your chosen language and the cart saved in your browser.",
+                "",
+                "## Why we use it",
+                [
+                    [
+                        null,
+                        "- To fulfil and deliver your order and contact you about it."
+                    ],
+                    "0000000011111111"
+                ],
+                "- To answer your enquiries.",
+                "- To issue invoices and keep the records the law requires.",
+                "We do not sell your personal data.",
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "## Online payment"
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "Card payments are processed by the Paymob payment gateway. You enter your card details on the gateway's own page; we never see or store your card number, and we only receive confirmation of whether the payment succeeded."
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "## WhatsApp"
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "If you message us on WhatsApp, your messages pass through the WhatsApp service owned by Meta and are also subject to its privacy policy. We use your number to reply to you and to send you updates about your order."
+                    ],
+                    "0011001100110011"
+                ],
+                "",
+                "## Who we share it with",
+                "- The Abaad platform, to host and run the website.",
+                [
+                    [
+                        null,
+                        "- The Paymob payment gateway, to complete payment."
+                    ],
+                    "0000111100001111"
+                ],
+                [
+                    [
+                        null,
+                        "- WhatsApp (Meta), when we message each other there."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- Whoever delivers your order, only as far as delivery requires."
+                    ],
+                    "0000000011111111"
+                ],
+                "- Public authorities, where the law requires it.",
+                "",
+                "## How long we keep it",
+                "We keep order and invoice data for as long as accounting and tax rules require, and other data only while it is needed for the purpose it was collected for.",
+                "",
+                "## Your rights",
+                "You may ask to access, correct or delete your data. How to request deletion is explained on our \"Data Deletion Instructions\" page: {{deletion_url}}",
+                "",
+                "## Contact us",
+                "{{contact}}"
+            ]
+        },
+        "deletion": {
+            "ar": [
+                "يمكنك أن تطلب حذف بياناتك الشخصيّة التي يحفظها متجر «{{store_name}}» ({{website}}) في أيّ وقت.",
+                "",
+                "## كيف تطلب الحذف",
+                "- راسلنا من الرقم أو البريد الذي استعملته في طلباتك على وسيلة التواصل أدناه.",
+                "- اكتب: «أطلب حذف بياناتي»، ومعها اسمك ورقم هاتفك.",
+                "{{contact}}",
+                "",
+                "## ماذا يحدث بعد طلبك",
+                "- نتحقّق أنّ الطلب صادرٌ منك قبل أيّ حذف.",
+                "- يتمّ الحذف يدويًّا من قِبَلنا وليس آليًّا، ونؤكّد لك حين يتمّ.",
+                "- نحذف بياناتك التي لا يلزم الاحتفاظ بها، مثل عناوينك وملاحظاتك.",
+                "- قد نحتفظ بما يلزمنا القانون بحفظه، مثل الفواتير والسجلّات المحاسبيّة، للمدّة التي يفرضها.",
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "## رسائل واتساب وخدمات Meta"
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- إن وصلتنا بياناتك عبر واتساب أو غيرها من خدمات Meta، فاطلب حذفها بالطريقة نفسها أعلاه."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- حذفُ بياناتك من سجلّاتنا لا يحذف المحادثة من تطبيق واتساب على هاتفك؛ يمكنك حذفها من التطبيق نفسه."
+                    ],
+                    "0011001100110011"
+                ],
+                "",
+                "وتجد تفاصيل ما نجمعه ولماذا في سياسة الخصوصيّة: {{privacy_url}}"
+            ],
+            "en": [
+                "You can ask the \"{{store_name}}\" store ({{website}}) to delete the personal data it holds about you at any time.",
+                "",
+                "## How to request deletion",
+                "- Contact us, from the number or email you used for your orders, through the contact details below.",
+                "- Write: \"Please delete my data\", together with your name and phone number.",
+                "{{contact}}",
+                "",
+                "## What happens next",
+                "- We confirm that the request comes from you before deleting anything.",
+                "- Deletion is carried out manually by us, not automatically, and we confirm to you once it is done.",
+                "- We delete the data we are not required to keep, such as your addresses and notes.",
+                "- We may keep what the law requires us to keep, such as invoices and accounting records, for the period it requires.",
+                [
+                    [
+                        null,
+                        ""
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "## WhatsApp messages and Meta services"
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- If your data reached us through WhatsApp or another Meta service, request its deletion in the same way."
+                    ],
+                    "0011001100110011"
+                ],
+                [
+                    [
+                        null,
+                        "- Deleting your data from our records does not delete the chat from the WhatsApp app on your phone; you can delete it in the app itself."
+                    ],
+                    "0011001100110011"
+                ],
+                "",
+                "Details of what we collect and why are in our privacy policy: {{privacy_url}}"
+            ]
+        },
+        "terms": {
+            "ar": [
+                "تنظّم هذه الشروطُ استعمالَك لموقع «{{store_name}}» ({{website}}) الذي يديره {{legal_name}}. باستعمالك الموقع أو طلبك منه فأنت توافق عليها.",
+                "",
+                [
+                    [
+                        "## المنتجات والأسعار",
+                        "## الطلبات والأسعار"
+                    ],
+                    "0000000011111111"
+                ],
+                "- الأسعار المعروضة هي أسعار البيع، وما يُضاف إليها من رسومٍ يظهر قبل تأكيد الطلب.",
+                [
+                    [
+                        "- الطلب يتمّ بالتواصل معنا، ويُعدّ مقبولًا حين نؤكّده لك.",
+                        "- يُعدّ الطلب مقبولًا حين نؤكّده لك. وقد نعتذر عن طلبٍ لنفاد صنفٍ أو تعذّر توصيله، ونردّ ما دُفع عنه."
+                    ],
+                    "0000000011111111"
+                ],
+                "- صور المنتجات للتوضيح، وقد يختلف المنتج المسلَّم عنها اختلافًا يسيرًا.",
+                "",
+                "## الدفع والتوصيل",
+                [
+                    [
+                        null,
+                        "- الدفع بالبطاقة يتمّ عبر بوّابة الدفع Paymob، ولا نحفظ بيانات بطاقتك."
+                    ],
+                    "0000111100001111"
+                ],
+                "- طرق الدفع ومواعيد التوصيل ومناطقه ورسومه تُعرض قبل تأكيد الطلب.",
+                "",
+                "## الإلغاء والاسترجاع",
+                "[[اكتب هنا سياسة الإلغاء والاسترجاع والاستبدال الخاصّة بمتجرك]]",
+                "",
+                "## الخصوصيّة",
+                "نتعامل مع بياناتك وفق سياسة الخصوصيّة: {{privacy_url}}",
+                "",
+                "## تواصل معنا",
+                "{{contact}}"
+            ],
+            "en": [
+                "These terms govern your use of the \"{{store_name}}\" website ({{website}}), operated by {{legal_name}}. By using the website or ordering from it, you agree to them.",
+                "",
+                [
+                    [
+                        "## Products and prices",
+                        "## Orders and prices"
+                    ],
+                    "0000000011111111"
+                ],
+                "- Prices shown are selling prices; any added fees are shown before you confirm your order.",
+                [
+                    [
+                        "- Orders are placed by contacting us and are accepted once we confirm them.",
+                        "- An order is accepted once we confirm it. We may decline an order if an item is out of stock or cannot be delivered, and refund what was paid for it."
+                    ],
+                    "0000000011111111"
+                ],
+                "- Product photos are for illustration; the delivered product may differ slightly.",
+                "",
+                "## Payment and delivery",
+                [
+                    [
+                        null,
+                        "- Card payments are processed by the Paymob payment gateway; we do not store your card details."
+                    ],
+                    "0000111100001111"
+                ],
+                "- Payment methods, delivery times, areas and fees are shown before you confirm your order.",
+                "",
+                "## Cancellations and returns",
+                "[[Write your store's cancellation, return and exchange policy here]]",
+                "",
+                "## Privacy",
+                "We handle your data according to our privacy policy: {{privacy_url}}",
+                "",
+                "## Contact us",
+                "{{contact}}"
+            ]
+        }
     },
     "APP_TZ": "Asia/Muscat",
     "CACHE_PREFIX": "abad-pos-cache-"

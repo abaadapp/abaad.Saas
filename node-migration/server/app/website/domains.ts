@@ -82,10 +82,10 @@ export async function electPrimary(bid: number, on?: Queryable): Promise<void> {
   const primary = d.status === D.ACTIVE && cfg.customDomains()
   if (d.is_primary !== primary) await save('website_domains', d, { is_primary: primary }, { on })
 }
-export async function sync(bid: number): Promise<void> {
-  const website = await value('select id from websites where business_id = $1 limit 1', [bid])
-  await exec(`update website_domains set website_id = $2, updated_at = ${NOW} where business_id = $1 and website_id is null`, [bid, website])
-  await electPrimary(bid)
+export async function sync(bid: number, on?: Queryable): Promise<void> {
+  const website = await value('select id from websites where business_id = $1 limit 1', [bid], on)
+  await exec(`update website_domains set website_id = $2, updated_at = ${NOW} where business_id = $1 and website_id is null`, [bid, website], on)
+  await electPrimary(bid, on)
 }
 /** يعيد رسالةَ الرفض أو null */
 export async function attach(t: T, bid: number, raw: string | null): Promise<string | null> {

@@ -97,14 +97,16 @@ export const currentTerms = async (bid: number, on?: Queryable) => (await row('s
 export const cleanTerms = (s: string | null | undefined): string => trim((s ?? '').replaceAll('\r\n', '\n').replaceAll('\r', '\n'))
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 export const termsBody = (v: Terms, lang: string) => (lang === 'en' ? v.body_en : v.body_ar)
-export async function reviseTerms(bid: number, arabic: string | null, english: string | null, userId: number): Promise<void> {
+export async function reviseTerms(bid: number, arabic: string | null, english: string | null, userId: number, on?: Queryable): Promise<Terms | null> {
   const ar = cleanTerms(arabic), en = cleanTerms(english)
-  await transaction(async (tx) => {
+  const work = async (tx: Queryable) => {
     await tx.query('select id from businesses where id = $1 for update', [bid])
     const now = await currentTerms(bid, tx)
-    if (now ? now.body_ar === ar && now.body_en === en : ar === '' && en === '') return
+    if (now ? now.body_ar === ar && now.body_en === en : ar === '' && en === '') return now
     await insert('store_terms_versions', { business_id: bid, version: (now?.version ?? 0) + 1, body_ar: ar, body_en: en, hash_ar: sha256(ar), hash_en: sha256(en), created_by: userId }, tx)
-  })
+    return currentTerms(bid, tx)
+  }
+  return on ? work(on) : transaction(work)
 }
 export async function termsRequired(bid: number, site: Settings): Promise<Terms | null> {
   const v = site[T.ON] === '1' ? await currentTerms(bid) : null

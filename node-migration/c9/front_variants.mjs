@@ -33,6 +33,8 @@ export default (id) => {
     ...['ribbon-flowers.example.org', 'shop.example.com'].flatMap((h, i) => [{ name: `نطاقٌ خاصّ ${h}`, host: h, all: i === 0, sql: DOMAIN(i ? 1 : 5, h, 'active') }, { name: `نطاقٌ لم يُوجَّه ${h}`, host: h, sql: DOMAIN(i ? 1 : 5, h, 'pending') }]), { name: 'والنطاقُ القديم يُحيل إليه', all: true, sql: DOMAIN(5, 'ribbon-flowers.example.org', 'active') },
     { name: 'الاشتراكُ معلَّق', sql: "update businesses set status = 'معلق' where id = 5" },
     { name: 'المتجرُ مطفأ', sql: set('store_on', '0') },
+    ...[['كما هو', []], ['مضبوط', { store_theme: 'olive', store_headline: 'أهلًا <b>', store_about: 'نبذة\nسطر', store_whatsapp: '92223344', store_instagram: 'shop_b', store_hours: '9-5', store_delivery_note: 'توصيل' }], ['بلا أسعارٍ ولا طلب', { store_show_prices: '0', store_allow_orders: '0' }], ['قالبٌ مجهول', { store_theme: 'zzz', store_whatsapp: 'abc' }], ['وتقييمُ Google', { google_show_on_site: '1' }]].map(([n, o]) => ({ name: `متجرٌ بسيط ${n}`, host: 'shop-b.abaadapp.om', sql: `update businesses set site_slug = 'shop-b', storefront_theme = null, logo = ${n === 'مضبوط' ? "'logos/b.png'" : 'null'}, name = 'متجر & ب' where id = 2; update products set published = true, image = 'products/c9/a.png' where business_id = 2 and id % 2 = 0; ${Object.entries({ store_on: '1', ...o }).map(([k, x]) => `delete from settings where business_id = 2 and key = '${k}'; insert into settings (business_id, key, value) values (2, '${k}', '${x}')`).join('; ')}` })),
+    { name: 'مجموعةٌ بصورة', post: { store_collections: J([{ ...cols[0], image: '/storage/website/5/a.jpg' }, cols[2]]) } },
     { name: 'فاتورةُ إضافات', sql: "update businesses set pricing_policy = 'addons' where id = 5" },
   ]
 }

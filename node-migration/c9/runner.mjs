@@ -54,7 +54,7 @@ async function send(baseUrl, step, dflt, prev = []) {
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
-async function side(baseUrl, def) {
+export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
@@ -68,7 +68,7 @@ async function side(baseUrl, def) {
   return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: (await calls()).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
-const alike = (a, b) => {
+export const alike = (a, b) => {
   if (typeof a === 'string' && typeof b === 'string') { const t = (x) => /^«now(-?\d*)»$/.exec(x), [x, y] = [t(a), t(b)]; return a === b || Boolean(x && y && Math.abs(Number(x[1]) - Number(y[1])) <= 30) }
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b
   const [k, l] = [Object.keys(a), Object.keys(b)]

@@ -73,7 +73,7 @@ function check(i) {
   return w.throws ? { a: c.a, php: w.throws, ts: got } : JSON.stringify(canon(got ?? null)) !== expected[i] ? { a: c.a, php: dec(w.out), ts: got } : null
 }
 let failed = 0
-const mut = () => (globalThis.__mut ??= { on: 0, hit: new Set() }), reach = new Map()
+const mut = () => (globalThis.__mut ??= { set: new Set(), hit: new Set() }), reach = new Map()
 cases.forEach((c, i) => {
   const s = (stats[c.f] ??= { at: i, n: 0, bad: [], threw: 0 }); mut().hit.clear()
   s.n++; if (want[i].throws) s.threw++
@@ -85,9 +85,9 @@ for (const [f, s] of Object.entries(stats)) { for (const b of s.bad.slice(0, 3))
 if (process.argv.includes('--mutants')) {
   const killed = {}
   for (const [m, fns] of reach) {
-    mut().on = m
+    mut().set = new Set([m])
     for (const f of fns) { const { at, n } = stats[f]; for (let i = at; i < at + n && !killed[m]; i++) if (check(i)) killed[m] = `متّجهات ${f}` }
-    mut().on = 0
+    mut().set = new Set()
   }
   writeFileSync(resolve(OUT, 'killed.vectors.json'), JSON.stringify(killed, null, 1))
   console.log(`[c5] طفراتُ المتّجهات: يمرّ بها ${reach.size}، قُتل ${Object.keys(killed).length}`)

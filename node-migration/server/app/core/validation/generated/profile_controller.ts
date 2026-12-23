@@ -60,7 +60,7 @@ export const update2 = (p: { context: 'merchant' | 'platform-new-email'; userId:
           email: [
             'required',
             'email',
-            'unique:users,email,"1",id',
+            `unique:users,email,"${p.userId}",id`,
             Rule.when(true, [new PlatformEmailDomain()]),
           ],
           phone: ['nullable', 'string', 'max:50'],

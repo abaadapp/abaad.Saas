@@ -37,6 +37,7 @@ case "$ID" in
   c15) export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1 C15_PYTHON="${C15_PYTHON:-$HOME/venv/bin/python}"; restart bash servers.sh start; own; bash c15/db.sh restore > /dev/null 2>&1 ;;
   c5) export QUEUE_CONNECTION=database; restart bash servers.sh start; own ;;   # production's setting (.env.example); setup.sh puts sync in the reference, where the mail job leaves no row
   c2) export NODE_OPTIONS=--experimental-transform-types; own ;;   # links_c2 imports C15's runtime, whose classes use parameter properties: plain `node` cannot load them
+  c16) hook_c9; python3 c16/hooks.py; restart true; bash c16/up.sh start; own; bash c16/up.sh stop > /dev/null 2>&1 ;;
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

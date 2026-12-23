@@ -6,7 +6,7 @@ case "$ABAAD_POC_DB" in abaad_c13* | abaad_t12) ;; *) echo "refusing: $ABAAD_POC
 "$PGBIN/pg_ctl" -D pg-data status > /dev/null 2>&1 || "$PGBIN/pg_ctl" -D pg-data -l results/postgres.log -w start > /dev/null
 bash servers.sh stop-keep-db > /dev/null
 for d in $("$PGBIN/psql" -d postgres -Atc "select datname from pg_database where datname = '$ABAAD_POC_DB' or datname ~ '^${ABAAD_POC_DB}_'"); do "$PGBIN/psql" -d postgres -qAtc "drop database \"$d\" with (force)"; done
-git fetch -q origin migration/integration; git checkout -q -f -- .; git clean -fdq c13; git merge -q --ff-only FETCH_HEAD
+for i in 1 2 3 4 5 6; do git fetch -q origin migration/integration 2>/dev/null && break; sleep 2; done; git checkout -q -f -- .; git clean -fdq c13; git merge -q --ff-only FETCH_HEAD
 [ "$(cat laravel-ref/.composer-lock 2>/dev/null)" = "$(git rev-parse HEAD:composer.lock)" ] || rm -rf laravel-ref/vendor
 if ! diff -q <(git show HEAD:node-migration/server/package-lock.json) results/server-lock.json > /dev/null 2>&1; then rm -rf server/node_modules; cp server/package-lock.json results/server-lock.json; fi
 rm -rf results/runs results/c13; cd ..; F=/opt/abaad-harness/bunny-local.mjs; [ -f $F ] && export NODE_OPTIONS="--import $F"   # cloud: the fonts host is blocked (cloud-bootstrap.sh)

@@ -5,6 +5,8 @@ import * as chart from './chart.js'
 import { fin } from './core.js'
 import * as journal from './journal.js'
 import * as overview from './overview.js'
+import * as payroll from './payroll.js'
+import * as payments from './payroll_payments.js'
 
 export default class FinanceController {
   banksIndex = fin(banks.index)
@@ -32,4 +34,22 @@ export default class FinanceController {
   assetsDestroy = fin(assets.destroy)
 
   balanceSheet = fin(overview.balanceSheet)
+
+  payrollIndex = fin(payroll.index)
+  payrollStore = fin(payroll.store)
+  payrollUpdateLine = fin(payroll.updateLine)
+  payrollAddLine = fin(payroll.addLine)
+  payrollDestroyLine = fin(payroll.destroyLine)
+  payrollApprove = fin(payroll.approve)
+  payrollDestroy = fin(payroll.destroy)
+  payrollPayments = fin(payments.payments)
+  payrollPay = fin(payments.pay)
+  advances = fin(payments.advances)
+  advancesStore = fin(payments.grantAdvance)
+  endOfService = fin(payments.endOfService)
+  endOfServiceSettle = fin(payments.settle)
+  rates = fin(payments.rates)
+  ratesStore = fin(payments.storeRate)
+  ratesUpdate = fin(payments.updateRate)
+  ratesDestroy = fin(payments.destroyRate)
 }

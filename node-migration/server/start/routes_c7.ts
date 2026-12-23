@@ -29,6 +29,24 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.assets.destroy': [C, 'assetsDestroy'],
 
   'admin.finance.balanceSheet': [C, 'balanceSheet'],
+
+  'admin.payroll.index': [C, 'payrollIndex'],
+  'admin.payroll.store': [C, 'payrollStore'],
+  'admin.payroll.lines.update': [C, 'payrollUpdateLine'],
+  'admin.payroll.lines.add': [C, 'payrollAddLine'],
+  'admin.payroll.lines.destroy': [C, 'payrollDestroyLine'],
+  'admin.payroll.approve': [C, 'payrollApprove'],
+  'admin.payroll.destroy': [C, 'payrollDestroy'],
+  'admin.payroll.payments': [C, 'payrollPayments'],
+  'admin.payroll.pay': [C, 'payrollPay'],
+  'admin.payroll.advances': [C, 'advances'],
+  'admin.payroll.advances.store': [C, 'advancesStore'],
+  'admin.payroll.eosb': [C, 'endOfService'],
+  'admin.payroll.eosb.settle': [C, 'endOfServiceSettle'],
+  'admin.payroll.social': [C, 'rates'],
+  'admin.payroll.social.store': [C, 'ratesStore'],
+  'admin.payroll.social.update': [C, 'ratesUpdate'],
+  'admin.payroll.social.destroy': [C, 'ratesDestroy'],
 }
 registerFromManifest(ROUTES)
 

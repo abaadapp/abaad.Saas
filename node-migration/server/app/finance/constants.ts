@@ -1016,6 +1016,24 @@ export const PAYMENT_CREATE = "customerPayment.create" as const
 export const PAYMENT_CANCEL = "customerPayment.cancel" as const
 export const INVOICE_ISSUE = "customerInvoice.issue" as const
 export const CREDIT_OVERRIDE = "credit.override" as const
+export const PERIOD_EVERYTHING = {
+    "presets": [
+        "today",
+        "week",
+        "month",
+        "year",
+        "all"
+    ],
+    "yesterday": true,
+    "previous_week": true,
+    "previous_month": true,
+    "previous_year": true,
+    "month": true,
+    "month_range": true,
+    "year": true,
+    "custom": true,
+    "all": true
+} as const
 export const BUCKETS = [
     {
         "key": "not_due",

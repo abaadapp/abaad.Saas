@@ -26,6 +26,7 @@ $out = [
     'PAYMENT_CANCEL' => App\Support\Permissions::CUSTOMER_PAYMENT_CANCEL,
     'INVOICE_ISSUE' => App\Support\Permissions::CUSTOMER_INVOICE_ISSUE,
     'CREDIT_OVERRIDE' => App\Support\CreditSales::OVERRIDE,
+    'PERIOD_EVERYTHING' => $private(App\Support\ReportingPeriod::class, 'EVERYTHING'),
     'BUCKETS' => App\Support\Receivables::BUCKETS,
 ];
 $json = fn ($v) => json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);

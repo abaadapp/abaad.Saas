@@ -119,6 +119,9 @@ export async function listVectors(only, scale = 1) {
       const mixed = () => ({ q: pickOf(TERMS), ...Object.fromEntries(Object.entries(fields).filter(() => rng() < 0.35).map(([k, vs]) => [k, pickOf(vs)])), dir: pickOf(['asc', 'desc', 'x']) })
       if (dated) for (const p of periods(scale)) { push(p); push({ ...p, ...mixed() }, { branch: pickOf(br), now: pickOf(NOWS) }) }
       for (const now of NOWS.slice(1)) { push({ ...all, ...mixed() }, { now }); if (name === 'orders') for (const when of ['today', 'tomorrow', 'upcoming', 'overdue']) push({ when }, { now }) }
+      // «الآن» على الحدّ نفسه: موعدُ تسليمٍ حلّ بالثانية، وبيعةٌ عمرُها 90 يومًا بالضبط
+      if (name === 'orders') for (const now of (await vals('orders', 'scheduled_for::text')).slice(0, 3)) for (const when of ['overdue', 'upcoming', 'today']) push({ when }, { now })
+      if (name === 'products') for (const now of await col("select (max(o.ordered_at) + interval '90 days')::text from orders o join order_items i on i.order_id = o.id where o.business_id = $1 group by i.product_id order by 1 limit 12", [bid])) push({ stock: 'راكد' }, { now })
       if (bid === 1) { if (dated) for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'sales_a@poc.test']) { push(all, { email: who }); push({ ...all, ...mixed() }, { email: who }) } }
     }
   }

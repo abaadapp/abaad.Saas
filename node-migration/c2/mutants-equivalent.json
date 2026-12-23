@@ -113,5 +113,53 @@
   "file": "sales.ts",
   "ctx": "from settings where",
   "reason": "المفتاحُ فريدٌ لكلّ متجر (قيدٌ في القاعدة): صفٌّ واحد"
+ },
+ {
+  "op": "tenant",
+  "file": "catalog_lists.ts",
+  "ctx": "from boutiques where",
+  "reason": "حارسٌ مزدوج كما في Laravel: القراءةُ بمعرّفاتٍ أُخذت من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "tenant",
+  "file": "sale_lists.ts",
+  "ctx": "from bank_accounts where|e\\.business_id = ",
+  "reason": "حارسٌ مزدوج كما في Laravel: القراءةُ بمعرّفاتٍ أُخذت من المتجر نفسه، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "softdel",
+  "file": "sale_lists.ts",
+  "ctx": "payroll_key is not null",
+  "reason": "مصروفُ الراتب لا يُحذف من أيّ باب: Expense::deleting يرمي DomainException (جُرِّب)"
+ },
+ {
+  "op": "order",
+  "file": "sale_lists.ts",
+  "ctx": "from settings|key = ",
+  "reason": "المفتاحُ فريدٌ لكلّ متجر (قيدٌ في القاعدة): صفٌّ واحد"
+ },
+ {
+  "op": "order",
+  "file": "catalog_lists.ts",
+  "ctx": "id desc, id desc",
+  "reason": "المعرّفُ مكرّرٌ في الترتيب كما في Laravel: الثاني لا أثرَ له"
+ },
+ {
+  "op": "gt0",
+  "file": "sale_lists.ts",
+  "ctx": "0\\.0005",
+  "reason": "المساواةُ التامّة بنصف البيسة لا تقع على قيمٍ مقرَّبة"
+ },
+ {
+  "op": "cmp-ge",
+  "file": "catalog_lists.ts",
+  "ctx": "LAST_INVOICE",
+  "reason": "عند التساوي الطرفان قيمةٌ واحدة"
+ },
+ {
+  "op": "tern-null",
+  "file": "lists.ts catalog_lists.ts sale_lists.ts",
+  "ctx": "\\]? : null",
+  "reason": "القيمةُ الاحتياطيّة null/0 لا يفرّق بينها ما بعدها (‎?? أو شرطُ صدق)"
  }
 ]

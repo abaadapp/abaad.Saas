@@ -152,7 +152,7 @@ $call($ownerB, 'POST', '/admin/finance/journal', ['entry_date' => '2024-12-01', 
     ['account_id' => Ledger::account(2, 'cash')->id, 'debit' => 9000, 'credit' => 0], ['account_id' => Ledger::account(2, 'capital')->id, 'debit' => 0, 'credit' => 9000]]]);
 
 // ───── البيع عبر الصندوق ─────
-$n = 0;
+$n = 0; // عدّادُ مفاتيح البيع (client_uuid): لا يُعاد استعمال الاسم في حلقة
 $sell = function (User $u, Branch $b, string $when, array $lines, string $method = 'نقدي', array $extra = [], bool $must = true) use ($call, $at, &$n) {
     $at($when);
     $items = array_map(function ($l) { [$p, $q] = $l; return array_merge(['id' => $p->id, 'name' => $p->name, 'qty' => $q], $l[2] ?? []); }, $lines);
@@ -277,6 +277,17 @@ foreach (['2025-01-31', '2025-02-28', '2025-06-20', '2025-08-01', '2025-12-31', 
     if ($k === 3) { $at(Carbon::parse($day)->addDays(33)); $call($owner, 'POST', '/admin/purchases/invoices/'.$si->id.'/cancel', ['reason' => 'خطأ'], false); }
 }
 
+// سنداتٌ بفرعٍ وطبيعةٍ وموعدِ استحقاق، واثنان في يومٍ واحد، وفرعٌ حُذف بعدها، وسدادٌ من بنكين لا يحملان إلّا اسمَ الحساب أو لا اسمَ لهما
+$plainBanks = []; foreach (['بنك بلا اسم أ', 'بنك بلا اسم ب'] as $name) { $at('2025-03-01 09:00:00'); $call($owner, 'POST', '/admin/finance/banks', ['bank_name' => $name, 'opening_balance' => 900, 'opening_date' => '2025-03-01'], false); $plainBanks[] = BankAccount::where('business_id', 1)->latest('id')->first(); }
+foreach ([['2025-09-10', $main->id, 'direct_nonstock', '2025-09-20', 0], ['2025-09-10', $second->id, 'operating', null, 1], ['2025-10-05', $ghostBranch->id, 'operating', '2025-10-05', null], ['2026-02-10', $second->id, 'stock', '2099-01-01', null], ['2026-02-11', $main->id, 'direct_nonstock', $now0->toDateString(), null], ['2026-02-12', $main->id, 'operating', $now0->copy()->addDay()->toDateString(), 'all']] as $k => [$day, $branch, $nature, $due, $from]) {
+    $at($day.' 15:00:00'); $call($owner, 'POST', '/admin/purchases/invoices', ['supplier_id' => $S[1]->id, 'supplier_ref' => 'C2-SN-'.$k, 'issued_at' => $day, 'due_at' => $due, 'subtotal' => 20.5 + $k, 'purchase_nature' => $nature, 'branch_id' => $branch, 'expense_type' => $nature === 'operating' ? 'إيجار' : null, 'product_id' => $nature === 'stock' ? $P['ROSE']->id : null], false);
+    $si = SupplierInvoice::where('business_id', 1)->where('supplier_ref', 'C2-SN-'.$k)->first(); if (! $si) { continue; } $call($manager, 'POST', '/admin/purchases/invoices/'.$si->id.'/approve', [], false);
+    if ($from !== null) { foreach ($from === 'all' ? [['cash', null, 10], ['bank', $plainBanks[0]->id, $si->fresh()->total - 10]] : [['bank', $plainBanks[$from]->id, 5]] as $j => [$f, $bk, $sum]) { $call($owner, 'POST', '/admin/purchases/invoices/'.$si->id.'/pay', ['request_key' => "c2-payn-$k-$j", 'amount' => $sum, 'paid_at' => $day, 'from' => $f, 'bank_account_id' => $bk], false); } }
+}
+// ومتجر ب بالطريقة الشهريّة: سندُ شهرٍ مضى مستحقّ، وسندُ هذا الشهر ضمن تسويته
+$at('2025-08-01 09:00:00'); $call($ownerB, 'POST', '/admin/purchases/settings/bill-mode', ['mode' => 'monthly', 'confirm' => 1], false);
+foreach (['2025-09-10', '2026-02-10', $now0->copy()->startOfMonth()->addDay()->toDateString()] as $k => $day) { $at(Carbon::parse($day.' 11:00:00')->min($now0)); $call($ownerB, 'POST', '/admin/purchases/invoices', ['supplier_id' => $SB->id, 'supplier_ref' => 'C2-BM-'.$k, 'issued_at' => $day, 'subtotal' => 31.5 + $k, 'purchase_nature' => 'operating', 'expense_type' => 'إيجار', 'branch_id' => $mainB->id, 'approve_now' => 1], false); }
+
 // ───── مخزون: تلف وفقد وتصحيح وجرد، ونقلٌ بين الفروع بكلّ حالاته، وطلب تزويد ─────
 foreach (['2025-01-15', '2025-03-31', '2025-10-31', '2026-01-01', '2026-08-08', $now0->copy()->startOfMonth()->toDateString(), $now0->copy()->subDays(3)->toDateString(), $now0->toDateString()] as $k => $day) {
     foreach ([['ROSE', -(2 + $k), 'تلف'], ['CANDLE', -1 - $k % 3, 'فقد'], ['STEM', $k % 2 ? 4 : -(6 + $k), $k % 2 ? 'تصحيح' : 'تلف'], ['EXEMPT', -5, 'إهداء'], ['TIE1', -2, 'تلف'], ['TIE2', -2, 'تلف']] as [$sku, $q, $why]) {
@@ -303,7 +314,7 @@ $transfer($now0->copy()->subDays(9)->toDateTimeString(), $second, $main, [[$P['S
 $receive($transfer('2026-02-20 10:00:00', $main, $second, [[$P['STEM'], 30]], $go), '2026-02-22 10:00:00', 4);
 // عتباتُ رؤى الهالك بعينها: 5 ريالات، و25% عن المدّة السابقة، و40% لصنفٍ ولفرع — وتحتها بقليل (39.7%)
 $W = []; foreach ([5, 2.5, 2.5, 0.1, 0.1] as $k => $cost) { $W[$k] = Product::create(['business_id' => 1, 'sku' => 'C2-W'.$k, 'name' => 'صنف هالك '.$k, 'price' => 6, 'cost' => $cost, 'quantity' => 2400, 'alert_qty' => 0, 'active' => true, 'published' => true]); foreach ($branches as $b) { BranchStock::create(['business_id' => 1, 'branch_id' => $b->id, 'product_id' => $W[$k]->id, 'quantity' => 800]); } }
-foreach ([['2024-07-20', 0, 0, 1], ['2024-08-20', 0, 0, 4], ['2024-09-10', 0, 0, 2], ['2024-09-11', 1, 1, 3], ['2024-09-12', 2, 2, 3], ['2024-10-10', 0, 3, 397], ['2024-10-11', 1, 1, 12], ['2024-10-12', 2, 4, 303], ['2024-11-20', 0, 0, 1], ['2024-11-21', 1, 1, 2]] as [$day, $b, $w, $n]) { $at($day.' 12:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $branches[$b]->id, 'product_id' => $W[$w]->id, 'quantity_delta' => -$n, 'reason' => 'تلف', 'adjusted_at' => $day], false); }
+foreach ([['2024-07-20', 0, 0, 1], ['2024-08-20', 0, 0, 4], ['2024-09-10', 0, 0, 2], ['2024-09-11', 1, 1, 3], ['2024-09-12', 2, 2, 3], ['2024-10-10', 0, 3, 397], ['2024-10-11', 1, 1, 12], ['2024-10-12', 2, 4, 303], ['2024-11-20', 0, 0, 1], ['2024-11-21', 1, 1, 2]] as [$day, $b, $w, $lost]) { $at($day.' 12:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $branches[$b]->id, 'product_id' => $W[$w]->id, 'quantity_delta' => -$lost, 'reason' => 'تلف', 'adjusted_at' => $day], false); }
 foreach (['2025-06-30', '2026-03-11'] as $day) { $at($day.' 17:00:00'); foreach ([['GHOST', -3], ['GHOST', -1]] as [$sku, $q]) { $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $ghostBranch->id, 'product_id' => $P[$sku]->id, 'quantity_delta' => $q, 'reason' => 'تلف', 'adjusted_at' => $day], false); } $call($owner, 'POST', '/admin/inventory/stocktake', ['branch_id' => $ghostBranch->id, 'counts' => [$P['GHOST']->id => 150]], false); }
 // نقلٌ قديم (قبل السندات): لا بابَ يكتبه اليوم — صفُّ النموذج نفسه بلا أثرٍ في الدفتر
 foreach ([['TR-1', '2025-02-10 10:00:00', $main, $second, $P['ROSE']], ['TR-2', '2026-01-01 00:00:00', $second, $main, $P['CANDLE']]] as [$no, $when, $f, $t, $p]) { StockTransfer::create(['business_id' => 1, 'number' => $no, 'product_id' => $p->id, 'from_branch_id' => $f->id, 'to_branch_id' => $t->id, 'from_branch_name' => $f->name, 'to_branch_name' => $t->name, 'quantity' => 7, 'transferred_at' => $when]); }
@@ -331,6 +342,8 @@ for ($m = Carbon::parse('2025-01-31 20:00:00'); $m->lte($now0); $m = $m->copy()-
     if ($m->format('Y-m') === '2026-02' && ($fa = FixedAsset::where('business_id', 1)->where('name', 'سيارة')->first())) { $call($owner, 'POST', '/admin/finance/assets/'.$fa->id.'/dispose', ['disposed_at' => $m->toDateString(), 'amount' => 500], false); }
 }
 DB::table('users')->whereIn('id', [$cashier->id, $sales->id])->update(['basic_salary' => 350, 'allowances' => 45.5]);
+// مسيّران اعتُمدا ولم يُصرفا
+foreach (['2026-03', '2026-04'] as $period) { $at($period.'-27 15:00:00'); $call($owner, 'POST', '/admin/payroll', ['period' => $period], false); if ($run = PayrollRun::where('business_id', 1)->latest('id')->first()) { $call($owner, 'POST', '/admin/payroll/'.$run->id.'/approve', [], false); } }
 foreach (['2026-01', '2026-02', $now0->copy()->subMonth()->format('Y-m')] as $period) {
     $at(Carbon::parse($period.'-28 15:00:00')); $call($owner, 'POST', '/admin/payroll', ['period' => $period], false);
     if ($run = PayrollRun::where('business_id', 1)->latest('id')->first()) { $call($owner, 'POST', '/admin/payroll/'.$run->id.'/approve', [], false); $call($owner, 'POST', '/admin/payroll/'.$run->id.'/pay', ['lines' => $run->lines()->pluck('id')->all(), 'paid_at' => Carbon::now()->toDateString(), 'from' => 'cash'], false); }
@@ -339,6 +352,7 @@ foreach (['2025-02-03', '2026-01-01', $now0->toDateString()] as $day) { $at(Carb
 foreach ([['2025-01-31', 'إيداع', 'R1', '150.125', BankStatementLine::MATCHED], ['2025-02-01', 'رسوم', null, '-2.500', BankStatementLine::UNMATCHED], ['2026-01-01', 'تحويل', 'R3', '99.999', BankStatementLine::UNMATCHED], [$now0->toDateString(), 'إيداع اليوم', 'R4', '10', BankStatementLine::MATCHED], [$now0->copy()->startOfMonth()->toDateString(), 'إيداع', 'R5', '20.005', BankStatementLine::UNMATCHED]] as [$d, $t, $r, $a, $s]) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => $d, 'description' => $t, 'reference' => $r, 'amount' => $a, 'match_status' => $s]); }
 
 // متساوون في التاريخ: يفصلهم المعرّف
+foreach ([1, 2] as $k) { $sell($owner, $main, '2025-06-03 10:00:00', [[$P['ROSE'], $k]], 'نقدي', ['customer_id' => $C['sara']->id], false); $invoice($C['ministry'], $main, $now0->copy()->subDays(1)->toDateString(), [['توريد متساوٍ '.$k, $k, 11.5]]); }
 foreach ([1, 2] as $k) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => '2025-02-01', 'description' => 'سطر متساوٍ '.$k, 'amount' => $k, 'match_status' => BankStatementLine::UNMATCHED]); $season(['name' => 'موسم متساوٍ '.$k, 'starts_at' => '2025-06-01', 'ends_at' => '2025-06-0'.(3 + $k)]);
     $at('2025-05-31 10:00:00'); $call($owner, 'POST', '/admin/purchases', ['branch_id' => $main->id, 'supplier_id' => $S[0]->id, 'payment_method' => 'نقدي', 'ordered_at' => '2025-05-31', 'form_token' => 'c2-po-eq'.$k, 'items' => [['product_id' => $P['STEM']->id, 'name' => 'ساق', 'cost' => 0.45, 'quantity' => $k]]], false); }
 
@@ -352,7 +366,7 @@ $C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete();
 $gone = $expense($owner, $now0->toDateString(), ['type' => 'إيجار', 'amount' => 777.777, 'method' => 'نقدي', 'branch_id' => $main->id]); $at($now0); if ($gone) { $call($owner, 'DELETE', '/admin/expenses/'.$gone->id, [], false); }
 $loose = $expense($owner, '2024-11-15', ['type' => 'نوعٌ حُذف', 'amount' => 55.5, 'method' => 'نقدي', 'status' => 'غير مدفوع']); $at($now0); if ($loose) { $loose->delete(); }
 App\Models\Transaction::create(['business_id' => 1, 'reference' => 'C2-DEL', 'description' => 'حركة حُذفت', 'method' => 'طريقة محذوفة', 'type' => 'دخل', 'amount' => 999.999, 'occurred_at' => $now0->copy()->subHours(3)])->delete();
-$P['GHOST']->delete(); $ghostBranch->delete();
+$P['GHOST']->delete(); $ghostBranch->delete(); $plainBanks[0]->forceFill(['bank_name' => null, 'account_name' => 'حساب المحلّ'])->save(); $plainBanks[1]->forceFill(['bank_name' => null, 'account_name' => null])->save();
 $P['NOCOST']->update(['cost' => '4.444']); DB::table('products')->where('id', $P['BAG']->id)->update(['cost' => '9.999']); // كلفةٌ كُتبت بعد البيع: ما بيع بلا لقطةٍ يُقرأ من البطاقة
 $P['CANDLE']->update(['name' => 'شمعة أُعيدت تسميتها']); Product::create(['business_id' => 2, 'sku' => 'C2-B3', 'name' => 'شمعة معطّرة', 'price' => 1, 'cost' => 1, 'quantity' => 1, 'category_id' => $catB->id, 'active' => true]);
 Currency::where('business_id', 2)->where('is_base', true)->update(['code' => 'AED', 'symbol' => 'د.إ']); $set(2, ['decimals' => '1']);

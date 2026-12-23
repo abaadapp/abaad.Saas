@@ -1,4 +1,5 @@
 // C14 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `expect` حالاتُ Laravel.
+import boutiques from './scenarios/boutiques.mjs'
 import catalog from './scenarios/catalog.mjs'
 import composition from './scenarios/composition.mjs'
 import images from './scenarios/images.mjs'
@@ -15,7 +16,7 @@ export default function (id) {
     get: step('GET'), post: step('POST'), put: step('PUT'), patch: step('PATCH'), del: step('DELETE'),
     P: '/admin/products', en: "update users set locale = 'en'", json: { headers: { Accept: 'application/json' } },
   }
-  for (const part of [catalog, composition, products, images, seasons, imports]) part(h)
+  for (const part of [catalog, composition, products, images, seasons, imports, boutiques]) part(h)
   return S
 }
 /** كلُّ فاعلٍ يرد في السيناريوهات: يُدخَل قبل اللقطة */

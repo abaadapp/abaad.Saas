@@ -32,8 +32,10 @@ export default function ({ id, add, get, post, P, en }) {
   add('import/قطعةُ بوتيك', 'admin_a', [upload('name,sku,price,qty\nقطعة,C14-piece,9.999,4\n'), confirm, undo])
   const branches = `name,sku,price,cost,فرع الرئيسي — متجر أ (تجريبي),فرع الثاني — متجر أ (تجريبي)\nوردة,C14-rose,5,2,9,1\nجديد,Z-9,3,1.5,4,\n`
   add('import/أعمدةُ الفروع', 'admin_a', [upload(branches, { branch_mode: 'columns' }), preview, confirm, undo])
+  add('import/أعمدةُ الفروع تُصحّح المجموع', 'admin_a', [upload(branches.replace(',9,1', ',7,5'), { branch_mode: 'columns' }), confirm], { before: `update products set quantity = 99 where id = ${id.rose}` })
+  add('import/كمّيّةٌ لما لا يُعدّ', 'admin_a', [upload(branches.replace('C14-rose', 'C14-service'), { branch_mode: 'columns' }), confirm, undo])
   add('import/أعمدةُ الفروع مطفأة', 'admin_a', [upload(branches, { branch_mode: 'single' }), preview])
-  add('import/شاملُ الضريبة', 'admin_a', [upload('name,price,tax\nأ,10.5,5\nب,11,\n', { prices_include_tax: 'true' }), preview, confirm])
+  add('import/شاملُ الضريبة', 'admin_a', [upload('name,price,tax\nأ,10.5,5\nب,11,\n', { prices_include_tax: '1' }), preview, confirm])
   add('import/دفاترُ مقفلة', 'admin_a', [upload('name,price,qty,cost\nجديد,1,3,1\n'), confirm], { before: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2030-01-01')" })
   add('import/فوق حدّ الباقة', 'admin_a', [upload('name,price\nجديد,1\n'), confirm], { before: ['update plans set max_products = 5', en] })
   add('import/بلا ملفٍّ في الجلسة', 'admin_a', [preview, confirm, post(`${I}/remap`, { mapping: { name: 0 } })])
@@ -48,6 +50,8 @@ export default function ({ id, add, get, post, P, en }) {
   add('import/فارغ', 'admin_a', upload(' , \n,,\n'), { before: en })
   add('import/تالف', 'admin_a', upload(Buffer.from([0, 1, 2, 3, 4, 5]), {}, 'x.xlsx'))
   add('import/بلا ملفّ', 'admin_a', post(I, {}))
+  add('import/ترويسةٌ فيها رقم', 'admin_a', [upload('name,price,5\nأ,6,1\n'), preview, confirm])
+  add('import/بلوغُ حدّ الباقة تمامًا', 'admin_a', [upload('name,price\nجديد,1\n'), confirm], { before: 'update plans set max_products = (select count(*) from products where business_id = 1 and deleted_at is null)' })
   add('import/بلا ملفٍّ بالإنجليزيّة', 'admin_a', post(I, { branch_id: 'x', branch_mode: 'x', prices_include_tax: 'x' }), { before: en })
   add('import/بلا صلاحيّة', 'p_none', upload('name,price\nجديد,1\n'))
   add('import/أرقامٌ طويلة وصيغٌ مختلطة', 'admin_a', [upload('name,barcode,price\nأ,9999999999999999,1e2\nب,00123,"٢٬٥"\nج,6281234567890,.5\nد,TRUE,1.10\n'), preview, confirm])
@@ -56,6 +60,7 @@ export default function ({ id, add, get, post, P, en }) {
   add('import/مصنّفٌ بأوراق', 'admin_a', [upload(existsSync(book) ? readFileSync(book) : 'x', {}, 'Book.XLSX'), preview])
   // ── التراجع ──
   const old = (payload, extra = '') => `insert into import_batches (business_id, user_id, file, added, updated, payload, undone_at) values (1, 3, 'قديم.csv', 1, 1, '${JSON.stringify(payload)}', ${extra || 'null'})`
+  add('undo/تراجعان متزامنان', 'admin_a', [upload(branches, { branch_mode: 'columns' }), confirm, { parallel: [undo, undo] }], { anyOrder: true })
   add('undo/لا شيء', 'admin_a', undo)
   add('undo/أُلغي من قبل', 'admin_a', undo, { before: [old({}, 'now()'), en] })
   add('undo/كمّيّةٌ بلا صلاحيّة', 'p_noadjust', undo, { before: old({ updated: [{ id: id.rose, before: { name: 'x' }, moved: 2, deltas: {} }] }) })

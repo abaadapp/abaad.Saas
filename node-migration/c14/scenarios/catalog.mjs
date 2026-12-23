@@ -1,5 +1,5 @@
 // C14 — الأقسامُ وبطاقاتُها وترتيبُها، والإضافاتُ ونطاقُها وربطُها
-export default function ({ id, add, post, put, patch, del, P, en, json }) {
+export default function ({ id, add, get, post, put, patch, del, P, en, json }) {
   const C = `${P}/categories`, A = `${P}/addons`
   // ── الأقسام ──
   add('category/إضافة تُترجَم', 'admin_a', post(C, { name: 'باقات فاخرة' }))
@@ -40,6 +40,7 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('addon/قيمٌ فارغة تأخذ الافتراضيّ', 'admin_a', post(A, { name: 'x', price: 0, active: null, pos_enabled: '', web_enabled: null, inventory_product_id: '', inventory_quantity: 3, scope: '' }))
   add('addon/مخزونٌ بلا كمّيّة', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.ribbon }))
   add('addon/نطاقٌ بلا منتجات', 'admin_a', post(A, { name: 'x', price: 1, scope: 'selected' }))
+  add('addon/منتجٌ مكرّر أوّل القائمة', 'admin_a', post(A, { name: 'شمعة', price: 1, scope: 'selected', product_ids: [id.rose, id.rose, id.bouquet] }))
   add('addon/اسم مكرّر', 'admin_a', post(A, { name: 'بطاقة', price: 1 }, json))
   add('addon/اسمُ إضافةٍ خاصّة مباح', 'admin_a', post(A, { name: 'خاصّة بالباقة', price: 1 }))
   add('addon/كلّ خطأ', 'admin_a', post(A, { name: 'x'.repeat(101), name_en: 5, price: -1, active: 'نعم', product_id: id.rose, scope: 'product', inventory_product_id: id.other, inventory_quantity: 0, product_ids: [id.other, id.dead] }, json))
@@ -48,6 +49,7 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   const open = ["update businesses set boutiques_enabled = true, boutique_components_enabled = true where id = 1", "insert into settings (business_id, key, value) values (1, 'vat_enabled', '0') on conflict do nothing", "update settings set value = '0' where business_id = 1 and key = 'vat_enabled'"]
   add('addon/قطعة بوتيك', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 2 }), { before: open })
   add('addon/قطعة بوتيك بالإنجليزيّة', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 3 }), { before: [...open, en] })
+  add('addon/ما على قطعة البوتيك في النموذج', 'admin_a', get(`${P}/create`), { before: [...open, `insert into addons (business_id, name, price, inventory_product_id, inventory_quantity) values (1, 'قطعتان', 1, ${id.piece}, 2), (1, 'بلا كمّيّة', 1, ${id.piece}, null)`] })
   add('addon/كسرُ قطعة بوتيك', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 1.5 }, json), { before: open })
   add('addon/قطعة بوتيك بلا سعر', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece2 }, json), { before: open })
   add('addon/تعديل', 'admin_a', put(`${A}/${id.aall}`, { name: 'بطاقة تهنئة', price: '1.250', active: 1 }))
@@ -57,6 +59,7 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('addon/من المحدَّد إلى العامّ', 'admin_a', put(`${A}/${id.asel}`, { name: 'بالون', price: 1.25, scope: 'all' }))
   add('addon/من العامّ إلى المحدَّد', 'admin_a', put(`${A}/${id.aall}`, { name: 'بطاقة', price: 1.25, scope: 'selected', product_ids: [id.ribbon, id.rose] }))
   add('addon/تعديل الخاصّة', 'admin_a', put(`${A}/${id.arose}`, { name: 'خاصّة جديدة', price: 9 }))
+  add('addon/تعديل الخاصّة لا يمسّ ربطها', 'admin_a', put(`${A}/${id.arose}`, { name: 'خاصّة جديدة', price: 9 }), { before: `insert into product_addons (business_id, product_id, addon_id) values (1, ${id.rose}, ${id.arose})` })
   add('addon/الخاصّة لا يتغيّر نطاقها', 'admin_a', put(`${A}/${id.aown}`, { name: 'خاصّة', price: 1, scope: 'all', product_ids: [id.rose], product_id: id.rose }, json))
   add('addon/الخاصّة باسم العامّة', 'admin_a', put(`${A}/${id.aown}`, { name: 'بطاقة', price: 1 }))
   add('addon/اسمُ أختها في المنتج نفسه', 'admin_a', put(`${A}/${id.aown}`, { name: 'أخت', price: 1 }, json), { before: `insert into addons (business_id, product_id, name, price) values (1, ${id.bouquet}, 'أخت', 1)` })

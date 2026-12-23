@@ -18,6 +18,15 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.import.undo': [C, 'importUndo'],
   'admin.products.import.cancel': [C, 'importCancel'],
 
+  'admin.boutiques.index': [C, 'boutiqueIndex'],
+  'admin.boutiques.store': [C, 'boutiqueStore'],
+  'admin.boutiques.destroy': [C, 'boutiqueDestroy'],
+  'admin.boutiques.update': [C, 'boutiqueUpdate'],
+  'admin.boutiques.agreements.store': [C, 'boutiqueUnavailable'],
+  'admin.boutiques.agreements.end': [C, 'boutiqueUnavailable'],
+  'admin.boutiques.movements': [C, 'boutiqueUnavailable'],
+  'admin.boutiques.attach': [C, 'boutiqueAttach'],
+
   'admin.seasons.index': [C, 'seasonIndex'],
   'admin.seasons.store': [C, 'seasonStore'],
   'admin.seasons.show': [C, 'seasonShow'],

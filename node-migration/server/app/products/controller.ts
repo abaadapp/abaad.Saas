@@ -1,4 +1,5 @@
 /** C14 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c14.ts) */
+import * as boutiques from './boutiques.js'
 import * as catalog from './catalog.js'
 import * as composition from './composition.js'
 import { behind } from './http.js'
@@ -52,6 +53,13 @@ export default class ProductsController {
   seasonUpdateReminder = behind(seasons.updateReminder)
   seasonAcknowledgeReminder = behind(seasons.acknowledgeReminder)
   seasonDestroyReminder = behind(seasons.destroyReminder)
+
+  boutiqueIndex = behind(boutiques.index)
+  boutiqueStore = behind(boutiques.store)
+  boutiqueUpdate = behind(boutiques.update)
+  boutiqueDestroy = behind(boutiques.destroy)
+  boutiqueAttach = behind(boutiques.attach)
+  boutiqueUnavailable = behind(boutiques.unavailable)
 
   storeCategory = behind(catalog.storeCategory)
   updateCategory = behind(catalog.updateCategory)

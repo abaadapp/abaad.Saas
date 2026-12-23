@@ -30,4 +30,9 @@ const report = (name, total, bad) => { for (const b of bad.slice(0, 8)) console.
   console.log('  غير منقول (501):', JSON.stringify(skipped))
   report('[c14] قارئ الجداول', n, bad)
 }
+{
+  const { SHOPS } = await load('support/constants.js'), { POLICIES_AVAILABLE } = await load('support/boutique_access.js')
+  const want = JSON.parse(php('constants_oracle.php', ...Object.keys(POLICIES_AVAILABLE))), got = { SHOPS, POLICIES: POLICIES_AVAILABLE }
+  report('[c14] الثوابتُ والسياسات', 1, JSON.stringify(want) === JSON.stringify(got) ? [] : [{ want, got }])
+}
 process.exit(failed ? 1 : 0)

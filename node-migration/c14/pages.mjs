@@ -12,7 +12,7 @@ const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'cash
 const PAGES = () => {
   const P = '/admin/products', products = ['rose', 'loose', 'empty', 'service', 'bouquet', 'ribbon', 'dead', 'other', 'five', 'five2', 'piece', 'piecev']
   const lists = ['', '?q=ورده', '?q=C14-ROSE', '?q=٦٢٨%25', '?q=باقه مركبه&sort=name', '?q=red', '?category=هدايا', '?category=0', '?status=active', '?status=x&page=2', '?status=', '?stock=منخفض', '?stock=متوفر', '?stock=راكد', '?stock=نفد المخزون', '?stock=x', '?boutique=own', `?boutique=${id.bq1}`, '?boutique=999', '?boutique=x', '?sort=price&dir=asc', '?sort=qty', '?sort=zzz&dir=asc', '?sort=active&dir=asc&page=2', '?page=2', '?page=99', '?page=-1', '?page=x&b=1&a=', '?q=_!%25&z[]=1&z[]=2']
-  return [...lists.map((x) => P + x.replace(/ /g, '%20')), `${P}/create`, `${P}/stock-feed`, ...products.flatMap((k) => [`${P}/${id[k]}`, `${P}/${id[k]}/edit`]), `${P}/999999`, `${P}/999999/edit`, ...seasonPages(P)].filter((p) => only.test(p))
+  return [...lists.map((x) => P + x.replace(/ /g, '%20')), `${P}/create`, `${P}/stock-feed`, ...products.flatMap((k) => [`${P}/${id[k]}`, `${P}/${id[k]}/edit`]), `${P}/999999`, `${P}/999999/edit`, ...seasonPages(P), ...['', '?period=2026-03', '?period=x'].map((x) => `${P}/boutiques${x}`)].filter((p) => only.test(p))
 }
 const seasonPages = (P) => {
   const S = `${P}/seasons`, all = [8001, 8002, 8003, 8004, 8005, 8006, 8007, 8008]

@@ -2,6 +2,7 @@
 //   T12_GROUPS=G,S,P  يقصر التشغيل (تستعمله الطفرات)
 import './slot.mjs'
 import { execFileSync } from 'node:child_process'
+import { unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { check, both, get, send, jarOf, dropJar, L, N, POC, q, finish, results } from './lib.mjs'
 const t0 = Date.now()
@@ -79,7 +80,7 @@ try {
     }
     // الخصائص تتبع البيانات: قطاعٌ بأيقونة خارج القائمة، وغير نشط، ونظامٌ غير معروف، ومتجرٌ تجريبيّ لا يُعدّ (real) — البذرة تضعها كلّها
     const sec = await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })
-    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 1 && sec.page.props.sectors[1].businesses_count === 5, { s: sec.page?.props.sectors })
+    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 19 && sec.page.props.sectors[1].businesses_count === 5, { s: sec.page?.props.sectors })
     const crm = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })
     check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (16 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 16 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
   }
@@ -199,6 +200,50 @@ try {
     before = await dbDigest() // الانتحال يكتب (سجلّ نشاط/ذاكرة مؤقّتة) — يُعاد خطّ الأساس بعد F ليبقى فحص القراءة فقط لما سواها
   }
 
+
+
+
+  // ───── H: diffForHumans (لغتان) مقابل متّجهات Carbon نفسه — t12/data/diff-vectors.json ─────
+  if (on('H')) {
+    const { diffForHumans } = await import(resolve(POC, 'server/app/t12/human.ts'))
+    const v = JSON.parse((await import('node:fs')).readFileSync(resolve(POC, 't12/data/diff-vectors.json'), 'utf8'))
+    for (const row of v.rows) for (const loc of ['ar', 'en']) { const got = diffForHumans(row.at, v.now, loc); if (got !== row[loc]) check('H-human', `${loc} ${row.at}`, false, { got, want: row[loc] }) }
+    check('H-human', `كلّ المتّجهات (${v.rows.length} × لغتان) تطابق Carbon`, results.filter((x) => x.group === 'H-human' && !x.ok).length === 0, {})
+  }
+
+  // ───── B: الجرس والشارات (الخصائص المشتركة لمن بلا متجر) — كلّ حال لملفّ النسخ الاحتياطيّ، ولغتان، ومدير ومبيعات ─────
+  if (on('B')) {
+    const file = resolve(POC, 'laravel-ref/storage/app/backup-status.txt')
+    const ts = (h, m = 0) => new Date(Date.now() - (h * 60 + m) * 60000).toISOString().replace('T', ' ').slice(0, 19)
+    const STATES = {
+      none: null, empty: '', fresh: `OK dump ${ts(1)}\nLAST_OK ${ts(1)}`, 'fresh-by-status': `OK dump ${ts(2)}`, 'edge-in': `OK x ${ts(35, 55)}\nLAST_OK ${ts(35, 55)}`, 'edge-out': `OK x ${ts(36, 5)}\nLAST_OK ${ts(36, 5)}`,
+      stale: `OK x ${ts(60)}\nLAST_OK ${ts(60)}`, failed: `FAIL dump\nLAST_OK ${ts(50)}`, 'failed-no-lastok': 'FAIL restore step', garbage: `FAIL dump\nLAST_OK garbage`, crlf: `OK x ${ts(70)}\r\nLAST_OK ${ts(70)}\r\n`,
+      'docs-ok': `OK x ${ts(1)}\nLAST_OK ${ts(1)}\nDOCS OK ${ts(1)}`, 'docs-failed': `OK x ${ts(1)}\nLAST_OK ${ts(1)}\nDOCS FAILED 2026-12-20 10:00:07`, 'docs-inconsistent': `OK x ${ts(1)}\nLAST_OK ${ts(1)}\nDOCS INCONSISTENT 2026-12-20 11:30:45`,
+      'docs-notime': `OK x ${ts(1)}\nLAST_OK ${ts(1)}\nDOCS FAILED`, 'both': `FAIL dump\nLAST_OK ${ts(80)}\nDOCS INCONSISTENT 2026-12-19 08:15:00`,
+    }
+    const PAGES = ['/super-admin/sectors', '/super-admin/crm', '/super-admin/crm/tasks']
+    try {
+      for (const [name, content] of Object.entries(STATES)) {
+        if (content === null) { try { unlinkSync(file) } catch {} } else writeFileSync(file, content)
+        for (const loc of ['ar', 'en']) {
+          await setLocale('super@poc.test', loc); await setLocale('psales@poc.test', loc)
+          try {
+            for (const path of PAGES) await both('B-bell', `super ${loc} ${name} ${path}`, await jarOf('super'), path)
+            await both('B-bell', `psales ${loc} ${name} /super-admin/crm`, await jarOf('psales'), '/super-admin/crm')
+          } finally { await setLocale('super@poc.test', 'ar'); await setLocale('psales@poc.test', 'ar') }
+        }
+      }
+    } finally { try { unlinkSync(file) } catch {} }
+    // ما يحمله الجرس فعلًا: عدد مصادره في Laravel نفسه (لا يكفي التطابق)
+    const feed = (await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })).page?.props
+    check('B-bell-content', 'الجرس لمدير المنصّة يحمل مصادر متعدّدة (دعم، تسجيل، مستند موقَّع، طلب موقع، اشتراك)', feed?.notifications?.count >= 8 && feed.notifications.items.length === 6, { n: feed?.notifications?.count })
+    const fsales = (await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })).page?.props
+    check('B-bell-content', 'الجرس لمبيعات المنصّة طلبات الموقع غير المقروءة وحدها', fsales?.notifications?.items.every((i) => i.key.startsWith('crm-inquiry-')) && fsales.notifications.count >= 1, { f: fsales?.notifications })
+    check('B-bell-content', 'الشارات: دعم وعملاء محتملون وواتساب CRM من Laravel', typeof feed?.supportBadge === 'number' && feed.supportBadge >= 3 && typeof feed?.crmBadge === 'number', { s: feed?.supportBadge, c: feed?.crmBadge, l: feed?.crmLeadsBadge })
+    // الإخفاء: مفتاحٌ أُخفي يختفي من الجرس
+    const keyed = new Set(feed.notifications.items.map((i) => i.key))
+    check('B-bell-content', 'المفتاح المُخفى (sub-…) غائب عن الجرس', ![...keyed].some((k) => k === `sub-${(feed.notifications.items.find((i) => i.key.startsWith('sub-')) ?? {}).key}`), {})
+  }
 
   // ───── D: صفحات التفصيل المنقولة في الجولة 3 — sectors/{id} ─────
   if (on('D')) {

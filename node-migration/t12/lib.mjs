@@ -3,6 +3,9 @@ import './slot.mjs' // أوّلًا: يرفض التشغيل خارج فتحة t
 import { readFileSync } from 'node:fs'
 import { check, compare, get as get5, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon, tieGroups } from '../t5a/lib.mjs'
 import { send } from '../t2/lib.mjs'
+import { UNPORTED } from '../t5a/lib.mjs'
+// الخصائص المشتركة لمن بلا متجر منقولة (server/app/t12/panel_props.ts): تُقارَن الآن ولا تُسقط
+for (const k of ['context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'liveStamp']) { const i = UNPORTED.indexOf(k); if (i >= 0) UNPORTED.splice(i, 1) }
 export { send }
 export { check, compare, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon, tieGroups }
 

@@ -13,13 +13,19 @@ import { tr } from '../t5/lang.js'
 import { resolvePage } from '../t5/php.js'
 import { rawurlencode } from '../t5/php.js'
 import { roundN } from '../t5/round.js'
+import { NotPortedData, platformShared } from '../t12/panel_props.js'
 
 async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any>>) {
   const g = await platformGuard(ctx, route, kind)
   if ('stop' in g) return g.stop
   if (!pinNormalizedUrl(ctx)) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('unbalanced brackets in a query key (parse_str)')).send('T12: not ported')
   const props = await build(g as any)
-  return renderShell(ctx, g.user, g.session, component, props, null, featureMapNoBusiness())
+  let shared: Record<string, any>
+  try { shared = await platformShared(ctx, g.user, await localeFor(g.user, g.session)) } catch (e) {
+    if (e instanceof NotPortedData) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('T12: not ported')
+    throw e
+  }
+  return renderShell(ctx, g.user, g.session, component, { ...props, ...shared }, null, featureMapNoBusiness())
 }
 const withCurrency = async (props: Record<string, any>) => ({ ...props, currency: await platformCurrency() })
 const nowLocal = `(now() at time zone '${K.APP_TZ}')`

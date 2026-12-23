@@ -13,6 +13,7 @@ export const C12 = JSON.parse(readFileSync(resolve(pocRoot, 't12/data/constants.
   crmStages: Record<string, string>
   crmActive: string
   awaitingPayment: string
+  panel: { inquiryShape: string; inquiryAuthor: string; unreadAfterKey: string; crmIn: string; docSigned: string; selfSignup: string; supportLive: string[] }
   planOptions: { key: string; label: string; hint: string }[]
 }
 const PLAN = JSON.parse(readFileSync(resolve(pocRoot, 't5/data/constants.json'), 'utf8')).PLAN as { KEYS: string[]; POS: string }

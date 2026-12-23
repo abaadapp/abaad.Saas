@@ -5,9 +5,12 @@ require dirname(__DIR__).'/t4/boot.php';
 use App\Models\Sector;
 use App\Support\Crm;
 use App\Support\PlanFeatures;
+use App\Support\CrmWebsiteInquiries;
+use App\Support\Support;
 $out = ['sectorIcons' => Sector::ICONS, 'sectorSystems' => Sector::SYSTEMS, 'crmStages' => ['new' => Crm::NEW, 'interested' => Crm::INTERESTED, 'qualified' => Crm::QUALIFIED, 'trial' => Crm::TRIAL, 'quotation' => Crm::QUOTATION, 'won' => Crm::WON, 'lost' => Crm::LOST], 'crmActive' => Crm::ACTIVE];
 app()->setLocale("ar"); // الأصل العربيّ: المفاتيح نفسها، والإنجليزيّة تأتي من tr() لاحقًا
 $out['awaitingPayment'] = \App\Models\Business::AWAITING_PAYMENT;
+$out['panel'] = ['inquiryShape' => CrmWebsiteInquiries::inquiryShape(), 'inquiryAuthor' => CrmWebsiteInquiries::AUTHOR, 'unreadAfterKey' => CrmWebsiteInquiries::UNREAD_AFTER_KEY, 'crmIn' => \App\Models\CrmMessage::IN, 'docSigned' => \App\Models\PlatformDocument::SIGNED, 'selfSignup' => \App\Models\Business::SOURCE_SELF_SIGNUP, 'supportLive' => Support::LIVE];
 $out['planOptions'] = PlanFeatures::options();
 $map = fn (array $keys, callable $f) => array_combine($keys, array_map($f, $keys));
 $out['crm'] = [

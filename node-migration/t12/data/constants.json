@@ -36,6 +36,19 @@
     },
     "crmActive": "active",
     "awaitingPayment": "بانتظار السداد",
+    "panel": {
+        "inquiryShape": "طلب تواصل من الموقع الإلكتروني\nالاسم: _%\nاسم النشاط: _%\nالهاتف: _%\nالبريد: _%\nنوع النشاط: _%\nلغة الصفحة: _%\nالرسالة:\n_%",
+        "inquiryAuthor": "الموقع الإلكتروني",
+        "unreadAfterKey": "crm_website_inquiries_unread_after_note_id",
+        "crmIn": "in",
+        "docSigned": "signed",
+        "selfSignup": "self_signup",
+        "supportLive": [
+            "new",
+            "open",
+            "waiting_abaad"
+        ]
+    },
     "planOptions": [
         {
             "key": "reports_advanced",

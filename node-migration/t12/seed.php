@@ -12,6 +12,18 @@ $emails = ['psales2@poc.test', 'psales_sus@poc.test', 'super2@poc.test'];
 $clean = function () use ($emails) {
     DB::table('crm_tasks')->whereIn('lead_id', DB::table('crm_leads')->where('phone', 'like', '9689900%')->pluck('id'))->delete();
     DB::table('crm_leads')->where('phone', 'like', '9689900%')->delete(); // أحداث المراحل تُحذف بالتتالي
+    $t12Convs = DB::table('support_conversations')->where('subject', 'like', 'T12 %')->pluck('id');
+    DB::table('support_reads')->whereIn('conversation_id', $t12Convs)->delete();
+    DB::table('support_messages')->whereIn('conversation_id', $t12Convs)->delete();
+    DB::table('support_conversations')->whereIn('id', $t12Convs)->delete();
+    DB::table('platform_documents')->where('number', 'like', 'T12-DOC-%')->delete();
+    DB::table('dismissed_notifications')->where('notif_key', 'like', 'T12-%')->orWhere('notif_key', 'like', 'sub-%')->delete();
+    $t12Leads = DB::table('crm_leads')->where('phone', 'like', '9689900%')->pluck('id');
+    DB::table('crm_website_inquiry_reads')->whereIn('lead_id', $t12Leads)->delete();
+    DB::table('crm_reads')->whereIn('lead_id', $t12Leads)->delete();
+    DB::table('crm_messages')->whereIn('lead_id', $t12Leads)->delete();
+    DB::table('crm_notes')->whereIn('lead_id', $t12Leads)->delete();
+    DB::table('subscriptions')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('invoices')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
     DB::table('plans')->where('code', 'like', 't12_plan%')->delete();
@@ -107,4 +119,57 @@ foreach ([0, 1, 2] as $k) {
 for ($i = 0; $i < 25; $i++) {
     DB::table('crm_tasks')->insert(['lead_id' => $ids[2], 'title' => "مهمّة T12 كثيرة {$i}", 'assigned_to' => $i % 2 ? $ps : $ps2, 'due_at' => date('Y-m-d H:i:s', strtotime('2001-01-01 08:00:00 +'.$i.' days')), 'status' => 'open', 'created_at' => $now, 'updated_at' => $now]);
 }
+
+// ───── بيانات الجرس والشارات (مدير المنصّة ومبيعاتها) ─────
+$superId = (int) DB::table('users')->where('email', 'super@poc.test')->value('id');
+$super2Id = (int) DB::table('users')->where('email', 'super2@poc.test')->value('id');
+$psalesId = (int) DB::table('users')->where('email', 'psales@poc.test')->value('id');
+$extraBiz = DB::table('businesses')->where('name', 'like', 'T12 %')->where('is_demo', false)->where('sector_id', $extra)->orderBy('id')->pluck('id')->all();
+$ago = fn (string $iv) => DB::raw("(now() - interval '{$iv}')");
+$mkConv = function (string $subject, int $biz, string $status, ?int $assigned, string $lastAgo, array $msgScopes) use ($ago) {
+    $id = DB::table('support_conversations')->insertGetId(['business_id' => $biz, 'category' => 'general', 'reference' => 'T12-'.substr(md5($subject), 0, 8), 'subject' => $subject, 'status' => $status, 'assigned_to' => $assigned, 'last_message_at' => $ago($lastAgo), 'created_at' => now(), 'updated_at' => now()]);
+    $mids = [];
+    foreach ($msgScopes as $sc) { $mids[] = DB::table('support_messages')->insertGetId(['conversation_id' => $id, 'sender_scope' => $sc, 'body' => 'x', 'is_internal' => false, 'created_at' => now(), 'updated_at' => now()]); }
+    return [$id, $mids];
+};
+[$c1] = $mkConv('T12 محادثة 1', $extraBiz[0], 'open', null, '2 hours 20 minutes', ['business']);
+[$c2] = $mkConv('T12 محادثة 2', $extraBiz[1], 'new', $superId, '3 days 5 hours', ['business', 'platform', 'business']);
+[$c3] = $mkConv('T12 محادثة 3', $extraBiz[2], 'open', $super2Id, '5 hours 30 minutes', ['business']);
+[$c4, $m4] = $mkConv('T12 محادثة 4', $extraBiz[3], 'open', null, '1 hour 20 minutes', ['business']);
+DB::table('support_reads')->insert(['conversation_id' => $c4, 'user_id' => $superId, 'last_read_message_id' => $m4[0], 'created_at' => now(), 'updated_at' => now()]);
+$mkConv('T12 محادثة 5', $extraBiz[4], 'resolved', null, '1 hour', ['business']);
+$mkConv('T12 محادثة 6', $extraBiz[5], 'waiting_abaad', null, '40 days 3 hours', ['business']);
+[$c7, $m7] = $mkConv('T12 محادثة 7', $extraBiz[6], 'open', null, '9 months 3 days', ['business', 'business']);
+DB::table('support_reads')->insert(['conversation_id' => $c7, 'user_id' => $superId, 'last_read_message_id' => $m7[0], 'created_at' => now(), 'updated_at' => now()]); // قرأ الأولى لا الثانية
+
+DB::table('businesses')->where('id', $extraBiz[0])->update(['registration_source' => 'self_signup', 'created_at' => $ago('3 hours 20 minutes')]);
+DB::table('businesses')->where('id', $extraBiz[1])->update(['registration_source' => 'self_signup', 'created_at' => $ago('2 days 3 hours'), 'owner_name' => null]);
+DB::table('businesses')->where('id', $extraBiz[2])->update(['registration_source' => 'self_signup', 'created_at' => $ago('9 days 2 hours')]);
+DB::table('businesses')->where('id', $extraBiz[3])->update(['registration_source' => 'self_signup', 'created_at' => $ago('6 days 22 hours'), 'plan_id' => $xplan2->id]);
+
+$mkDoc = fn (string $n, string $status, $signedAgo, array $client) => DB::table('platform_documents')->insert(['number' => $n, 'title' => 'مستند '.$n, 'token' => substr('t12'.md5($n), 0, 32), 'status' => $status, 'client' => json_encode($client, JSON_UNESCAPED_UNICODE), 'terms' => json_encode([]), 'signed_at' => $signedAgo ? $ago($signedAgo) : null, 'created_at' => now(), 'updated_at' => now()]);
+$mkDoc('T12-DOC-1', 'signed', '5 hours 40 minutes', ['biz' => 'شركة الاختبار', 'name' => 'فلان']);
+$mkDoc('T12-DOC-2', 'signed', '3 days 4 hours', ['name' => 'فلان بلا شركة']);
+$mkDoc('T12-DOC-3', 'signed', '9 days', ['biz' => 'قديم']);
+$mkDoc('T12-DOC-4', 'draft', null, ['biz' => 'مسودّة']);
+$mkDoc('T12-DOC-5', 'signed', '2 days 2 hours', []);
+
+$shape = fn (string $name) => implode("\n", ['طلب تواصل من الموقع الإلكتروني', 'الاسم: '.$name, 'اسم النشاط: نشاط', 'الهاتف: 96890000000', 'البريد: a@b.c', 'نوع النشاط: التجزئة', 'لغة الصفحة: العربية', 'الرسالة:', 'مرحبا']);
+$note = fn (int $lead, string $body, ?string $who = 'الموقع الإلكتروني') => DB::table('crm_notes')->insertGetId(['lead_id' => $lead, 'body' => $body, 'user_name' => $who, 'user_id' => null, 'created_at' => now(), 'updated_at' => now()]);
+$n1 = $note($ids[0], $shape('أحمد'));
+$n2 = $note($ids[1], $shape('سالم'));
+$n2b = $note($ids[1], $shape('سالم ثانية'));
+$n3 = $note($ids[2], $shape('خالد'));
+$note($ids[3], 'ملاحظة موظّف عاديّة', 'موظّف');
+$note($ids[4], "طلب تواصل من الموقع الإلكتروني\nناقص", 'الموقع الإلكتروني');
+DB::table('crm_website_inquiry_reads')->insert(['lead_id' => $ids[2], 'user_id' => $psalesId, 'last_read_note_id' => $n3, 'created_at' => now(), 'updated_at' => now()]); // قرأه psales فلا يظهر له
+DB::table('crm_website_inquiry_reads')->insert(['lead_id' => $ids[1], 'user_id' => $psalesId, 'last_read_note_id' => $n2, 'created_at' => now(), 'updated_at' => now()]); // قرأ الأولى لا الثانية
+
+foreach ([$ids[0], $ids[1], $ids[2], $ids[3]] as $k => $l) { DB::table('crm_messages')->insert(['lead_id' => $l, 'direction' => 'in', 'body' => 'مرحبا', 'created_at' => now(), 'updated_at' => now()]); }
+$lastIn = DB::table('crm_messages')->where('lead_id', $ids[0])->max('id');
+DB::table('crm_reads')->insert(['lead_id' => $ids[0], 'user_id' => $psalesId, 'last_read_message_id' => $lastIn, 'created_at' => now(), 'updated_at' => now()]);
+
+$sub = fn (int $biz, string $iv) => DB::table('subscriptions')->insertGetId(['business_id' => $biz, 'status' => 'نشط', 'ends_at' => DB::raw("(current_date + interval '{$iv}')::date"), 'starts_at' => now()->subMonth()->toDateString(), 'created_at' => now(), 'updated_at' => now()]);
+$sA = $sub($extraBiz[0], '5 days'); $sub($extraBiz[1], '29 days'); $sub($extraBiz[2], '30 days'); $sub($extraBiz[3], '31 days'); $sub($extraBiz[4], '-1 day'); $sub($extraBiz[5], '0 days');
+DB::table('dismissed_notifications')->insert(['user_id' => $superId, 'notif_key' => 'sub-'.$sA, 'created_at' => now(), 'updated_at' => now()]);
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

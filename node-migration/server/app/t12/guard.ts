@@ -11,6 +11,7 @@ import { resolveLaravelAuth } from '../t4/session.js'
 import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { localeFor, renderShell, resume } from '../controllers/t4_controller.js'
+import { platformShared } from './panel_props.js'
 import { tr } from '../t5/lang.js'
 import { phpJson } from '../t5/php.js'
 import { featureMapNoBusiness } from './shared.js'
@@ -86,7 +87,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
         const message = tr(await localeFor(user, session), 'النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل.')
         if (expectsJson(ctx)) return { stop: ctx.response.status(503).header('Content-Type', 'application/json').send(phpJson({ ok: false, blocked: 'maintenance', message })) }
         ctx.response.status(503)
-        return { stop: await renderShell(ctx, user, session, 'Auth/Maintenance', { message }, null, featureMapNoBusiness()) }
+        return { stop: await renderShell(ctx, user, session, 'Auth/Maintenance', { message, ...(await platformShared(ctx, user, await localeFor(user, session))) }, null, featureMapNoBusiness()) }
       }
       const reason = await blockReason(user)
       if (reason) {

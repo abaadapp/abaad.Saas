@@ -31,13 +31,8 @@ const TRIALING = `${LIVE} and not ${HAS_PAID}`
 const count = async (from: string, where: string) => num((await db.query(`select count(*) c from ${from} where ${where}`)).rows[0].c)
 const bcount = (where: string) => count('businesses b', where)
 
-/** Demo::trend */
-export function trend(curr: number, prev: number): { trend: string; up: boolean } {
-  if (prev <= 0) return { trend: curr > prev ? '+100%' : curr < prev ? '−100%' : '0%', up: curr >= prev }
-  const pct = ((curr - prev) / prev) * 100
-  const up = pct >= 0
-  return { trend: (up ? '+' : '−') + String(roundN(Math.abs(pct), 0)) + '%', up }
-}
+export { trend } from './trend.js'
+import { trend } from './trend.js'
 
 /** Demo::superStats */
 export async function superStats(locale: string, cur: Cur): Promise<Record<string, any>[]> {

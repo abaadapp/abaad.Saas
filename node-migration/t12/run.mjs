@@ -270,6 +270,13 @@ try {
 
   // ───── E: لوحة المنصّة الرئيسيّة dashboard + dashboard/stats (JSON) ─────
   if (on('E')) {
+    { // Demo::trend (دالّة خاصّة) مقابل متّجهاتها من Laravel بالانعكاس
+      const { trend } = await import(resolve(POC, 'server/app/t12/trend.ts'))
+      const v = JSON.parse((await import('node:fs')).readFileSync(resolve(POC, 't12/data/trend-vectors.json'), 'utf8'))
+      let bad = 0
+      for (const r of v.rows) { const got = trend(r.curr, r.prev); if (got.trend !== r.want.trend || got.up !== r.want.up) { bad++; check('E-trend', `${r.curr} / ${r.prev}`, false, { got, want: r.want }) } }
+      check('E-trend', `كلّ المتّجهات (${v.rows.length}) تطابق Demo::trend`, bad === 0, {})
+    }
     for (const loc of ['ar', 'en']) {
       await setLocale('super@poc.test', loc)
       try {

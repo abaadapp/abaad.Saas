@@ -30,6 +30,7 @@ case "$ID" in
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
   c6) export ABAAD_PAYMOB_BASE=http://127.0.0.1:$((ABAAD_NODE_PORT + 1000)); restart bash servers.sh start; own ;;   # c6/run.sh asks for it: the local stub of Paymob
   c15) export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium}" ABAAD_PDF_NO_SANDBOX=1 C15_PYTHON="${C15_PYTHON:-$HOME/venv/bin/python}"; restart bash servers.sh start; own; bash c15/db.sh restore > /dev/null 2>&1 ;;
+  c5) export QUEUE_CONNECTION=database; restart bash servers.sh start; own ;;   # production's setting (.env.example); setup.sh puts sync in the reference, where the mail job leaves no row
   c2) export NODE_OPTIONS=--experimental-transform-types; own ;;   # links_c2 imports C15's runtime, whose classes use parameter properties: plain `node` cannot load them
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac

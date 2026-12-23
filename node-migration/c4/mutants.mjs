@@ -170,15 +170,6 @@ export default [
   ['trash.ts', 'p.closed && date <= p.closed', 'false', 'trash/بفترةٍ'],
   ['trash.ts', '|| p.declared', '', 'trash/بفترةٍ'],
   ['trash.ts', '(e.loss && e.reversal === null)', 'false', 'trash/'],
-  // السياسات المحاسبيّة
-  ['policies.ts', 'if (!P.may(c.user, C.PERMISSIONS.ACCOUNTING_POLICY_TOGGLE)) throw', 'if (false) throw', 'policy/ممّن لا'],
-  ['policies.ts', 'if (on && !REGISTRY[key].available)', 'if (false)', 'policy/تشغيلُ غير'],
-  ['policies.ts', 'if (on && killed.has(key))', 'if (false)', 'policy/أوقفتها'],
-  ['policies.ts', 'if ((was !== null) === on) return on', '', 'policy/تشغيلُ المشغَّلة,policy/إطفاءُ المطفأة'],
-  ['policies.ts', 'if (others.length) refuse', 'if (false) refuse', 'policy/إطفاءُ ما'],
-  ['policies.ts', "await tx.query('select id from businesses where id = $1 for update', [c.bid])", '', 'policy/اثنان'],
-  ['policies.ts', 'and activated_at is not null and retired_at is null`, [c.bid]', 'and retired_at is null`, [c.bid]', 'policy/إطفاءُ خصم'],
-  ['policies.ts', "if (!Object.hasOwn(REGISTRY, key)) throw new Abort(404)", "if (!REGISTRY[key]) throw new Abort(403)", 'policy/مجهولة'],
   // بوّابة العملاء
   ['portal.ts', 'if (!(await isOn(c.bid))) throw new Abort(404)', '', 'portal/متجرٌ,portal/اسمُ'],
   ['portal.ts', 'holders.length === 1 && holders[0] === bid', 'true', 'portal/اسمُ'],

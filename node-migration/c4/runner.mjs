@@ -12,9 +12,7 @@ let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), nonce: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«nonce»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 const STORED = /^(logos|covers|avatars)\/\w{40}\.(jpg|png|webp)$/ // اسمُ ملفٍّ مرفوع
-/** لحظةُ تشغيل السياسة نصًّا في الصفّ والسجلّ */
-const moment = (v, now) => v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (t) => (Math.abs(Date.parse(t) - now) < 60000 ? '«now»' : t))
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : moment(v, now)]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
 async function delta() {
   const now = Date.now(), out = {}
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }

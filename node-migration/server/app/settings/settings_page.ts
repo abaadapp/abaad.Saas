@@ -15,7 +15,6 @@ import { devicesData } from './devices.js'
 import { employeesData } from './employees.js'
 import { avatarUrl, routeUrl, userOf, type Ctx, type Reply } from './http.js'
 import * as P from './permissions.js'
-import { policiesPanel } from './policies.js'
 import * as portal from './portal.js'
 import { all, scalar } from './rows.js'
 import { approvers } from './settings.js'
@@ -65,7 +64,7 @@ async function sectionProps(
     case 'trash':
       return trashData(c)
     case 'policies':
-      return { accountingPolicies: await policiesPanel(c) }
+      throw new NotPorted('AccountingPolicies::panel')
     case 'backup':
       throw new NotPorted('BackupController::panel')
     case 'chart':

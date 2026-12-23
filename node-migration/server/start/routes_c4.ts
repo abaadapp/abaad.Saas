@@ -35,7 +35,6 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.settings.portal.allow': [C, 'portalAllow'],
   'admin.settings.trash': [C, 'trashIndex'],
   'admin.settings.update': [C, 'settingsUpdate'],
-  'admin.settings.accountingPolicies.update': [C, 'policiesUpdate'],
   'admin.settings.logo': [C, 'settingsLogo'],
   'admin.settings.templates.edit': [C, 'templateEdit'],
   'admin.settings.templates.update': [C, 'templateUpdate'],

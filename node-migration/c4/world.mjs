@@ -27,6 +27,7 @@ const PEOPLE = [
   ['c4_sales', 'sales', { job_title: 'موظف مبيعات', permissions_known: '2027-01', branch: 'فرع الثاني — متجر أ (تجريبي)', dashboard_money: false, monthly_target: '100' }],
   ['c4_off', 'cashier', { job_title: 'كاشير', status: 'معطل', permissions_known: '2027-01' }],
   ['c4_nobiz', 'cashier', { business_id: null }],
+  ['c4_portal', 'cashier', { business_id: 5, permissions: ['settings', 'pos'], permissions_known: '2027-01', job_title: 'كاشير' }],
   ['c4_boutique', 'cashier', { permissions: ['settings', 'products', 'boutique.dues'], permissions_known: '2027-01' }],
 ]
 export const id = {}

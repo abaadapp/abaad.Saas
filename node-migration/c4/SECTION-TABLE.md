@@ -1,6 +1,6 @@
 # C4 — جدول القسم (مولَّد: node c4/section-table.mjs)
 
-المسارات: 63 · مسجَّلة في Node: 42
+المسارات: 63 · مسجَّلة في Node: 48
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan
 
@@ -39,14 +39,14 @@
 | DELETE | /admin/job-titles/{id} | admin.jobTitles.destroy | JobTitleController@destroy (app/Http/Controllers/Admin/JobTitleController.php:141) | كتابة غير ماليّة | مسجَّل |  |
 | PUT | /admin/job-titles/{id} | admin.jobTitles.update | JobTitleController@update (app/Http/Controllers/Admin/JobTitleController.php:103) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/language | admin.language.update | LanguageController@update (app/Http/Controllers/Admin/LanguageController.php:33) | كتابة غير ماليّة | مسجَّل |  |
-| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | — |  |
+| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | مسجَّل |  |
 | POST | /admin/settings | admin.settings.update | SettingController@update (app/Http/Controllers/Admin/SettingController.php:332) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/accounting-policies | admin.settings.accountingPolicies.update | AccountingPolicyController@update (app/Http/Controllers/Admin/AccountingPolicyController.php:21) | مال/باقة | — | تشغيل سياسةٍ محاسبيّة يغيّر قيودَ ما بعده |
-| GET | /admin/settings/customer-portal | admin.settings.portal.index | RibbonPortalController@settings (app/Http/Controllers/Admin/RibbonPortalController.php:76) | قراءة | — |  |
-| DELETE | /admin/settings/customer-portal/links | admin.settings.portal.signOut | RibbonPortalController@signOut (app/Http/Controllers/Admin/RibbonPortalController.php:157) | كتابة غير ماليّة | — |  |
-| DELETE | /admin/settings/customer-portal/links/{link} | admin.settings.portal.link | RibbonPortalController@stopLink (app/Http/Controllers/Admin/RibbonPortalController.php:139) | كتابة غير ماليّة | — |  |
-| POST | /admin/settings/customer-portal/links/{link} | admin.settings.portal.allow | RibbonPortalController@allowLink (app/Http/Controllers/Admin/RibbonPortalController.php:148) | كتابة غير ماليّة | — |  |
-| POST | /admin/settings/customer-portal/staff | admin.settings.portal.staff | RibbonPortalController@staff (app/Http/Controllers/Admin/RibbonPortalController.php:120) | كتابة غير ماليّة | — |  |
+| GET | /admin/settings/customer-portal | admin.settings.portal.index | RibbonPortalController@settings (app/Http/Controllers/Admin/RibbonPortalController.php:76) | قراءة | مسجَّل |  |
+| DELETE | /admin/settings/customer-portal/links | admin.settings.portal.signOut | RibbonPortalController@signOut (app/Http/Controllers/Admin/RibbonPortalController.php:157) | كتابة غير ماليّة | مسجَّل |  |
+| DELETE | /admin/settings/customer-portal/links/{link} | admin.settings.portal.link | RibbonPortalController@stopLink (app/Http/Controllers/Admin/RibbonPortalController.php:139) | كتابة غير ماليّة | مسجَّل |  |
+| POST | /admin/settings/customer-portal/links/{link} | admin.settings.portal.allow | RibbonPortalController@allowLink (app/Http/Controllers/Admin/RibbonPortalController.php:148) | كتابة غير ماليّة | مسجَّل |  |
+| POST | /admin/settings/customer-portal/staff | admin.settings.portal.staff | RibbonPortalController@staff (app/Http/Controllers/Admin/RibbonPortalController.php:120) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/documents/brand | admin.settings.documents.brand | TemplateController@brand (app/Http/Controllers/Admin/TemplateController.php:80) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/documents/cover | admin.settings.documents.cover | TemplateController@cover (app/Http/Controllers/Admin/TemplateController.php:104) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/logo | admin.settings.logo | SettingController@logo (app/Http/Controllers/Admin/SettingController.php:583) | كتابة غير ماليّة | مسجَّل |  |

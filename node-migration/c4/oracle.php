@@ -74,7 +74,7 @@ $run = [
         return base64_encode(ob_get_clean());
     },
     'ago' => function ($c) { app()->setLocale($c['locale']); Carbon\Carbon::setLocale($c['locale']); Carbon\Carbon::setTestNow($c['now']); return Carbon\Carbon::parse($c['at'])->diffForHumans(); },
-    'till' => fn ($c) => array_map(fn ($issues) => array_map(fn ($i) => array_diff_key($i, ['other' => 1]), $issues), App\Support\TillHealth::assess($c['devices'], $c['peripherals'])),
+    'till' => fn ($c) => ['receipt' => App\Models\PosPeripheral::receiptAmong(array_map(fn ($p) => (new App\Models\PosPeripheral)->setRawAttributes($p), $c['peripherals']))?->id, 'issues' => array_map(fn ($issues) => array_map(fn ($i) => array_diff_key($i, ['other' => 1]), $issues), App\Support\TillHealth::assess($c['devices'], $c['peripherals']))],
     'nobody' => fn () => ['owner' => Permissions::isOwner(null), 'money' => Permissions::seesDashboardMoney(null), 'bySections' => Permissions::entersBySections(null), 'canView' => WhatsAppInbox::canView(null), 'panel' => Permissions::entersPanel(null), 'entry' => Permissions::panelEntry(null), 'grantable' => Permissions::grantable(null), 'grantsInbox' => Permissions::grantsInbox(null), 'dues' => BoutiqueAccess::read(null), 'holds' => App\Support\Boutiques::holds(null), 'inbox' => WhatsAppInbox::available(null)],
     'account' => fn ($c) => ['email' => MerchantAccount::email($c['v']), 'username' => MerchantAccount::username($c['v']), 'on' => MerchantAccount::onDomain($c['v'])],
 ][$kind];

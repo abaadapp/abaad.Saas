@@ -13,5 +13,7 @@ step images node c4/images.mjs
 step matrix node c4/matrix.mjs
 step pages node c4/pages.mjs
 step writes node c4/writes.mjs
+# صفحةُ الإعدادات (غير مسجَّلة بعد): على خادمٍ شُغّل بـC4_SETTINGS_PAGE=1
+[ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ABAAD_NODE_PORT/admin/settings")" = 302 ] && C4_SETTINGS_PAGE=1 step settings-page node c4/writes.mjs index
 if [[ " $* " == *" --mutants "* ]]; then step mutants-services node c4/mutate_services.mjs; step mutants-http node c4/mutate_http.mjs; fi
 exit $fail

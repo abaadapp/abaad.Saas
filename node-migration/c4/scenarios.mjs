@@ -12,6 +12,7 @@ export default function (id) {
   const en = "update users set locale = 'en'", B = '/admin/branches', E = '/admin/employees', J = '/admin/job-titles'
 
   const page = (path) => ({ method: 'GET', path }), spendRef = (ref) => `insert into expenses (business_id, reference, type, amount, spent_at, method) values (1, '${ref}', 'إيجار', 1, '2026-12-01', 'نقدي')`
+  const own = (b = 1) => `insert into custom_alerts (id, business_id, type, message, section, metric, operator, threshold, active) values (900, ${b}, 'rule', 'م', 'orders', 'daily_sales', '>', 5, true)`
   // ── القراءة (تفصيلُها في pages.mjs؛ وهنا ما تحتاجه الطفرات) ──
   const get = (path) => ({ method: 'GET', path })
   for (const who of ['admin_a', 'c4_settings', 'c4_boutique']) add(`read/النشاط ${who}`, who, ['', '?q=بمبلغ', '?q=خصم_خاص&action=updated', '?page=2'].map((x) => get('/admin/activity' + x)))
@@ -188,6 +189,7 @@ export default function (id) {
   add('pay/ما صُرف منه لا يُمسّ', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), mirror(id.c4_sales, { payroll_paid: 50 })] })
   add('pay/والمحذوفُ لا يعود', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), mirror(id.c4_sales, { deleted_at: 'now()' })] })
   add('pay/التعطيل يمحو غير المصروف', 'admin_a', post(`${e}/toggle`), { before: [paid(id.c4_sales), mirror(id.c4_sales)] })
+  add('pay/التعطيل لا يمسّ مصروف غيره', 'admin_a', post(`${e}/toggle`), { before: [mirror(id.c4_off)] })
   add('pay/التعطيل يُبقي المصروف', 'admin_a', post(`${e}/toggle`), { before: [paid(id.c4_sales), mirror(id.c4_sales, { payroll_paid: 50 })] })
   add('pay/التفعيل يعيده', 'admin_a', post(`${E}/${id.c4_off}/toggle`), { before: paid(id.c4_off, 0.0004) })
   add('pay/التفعيل براتب', 'admin_a', post(`${E}/${id.c4_off}/toggle`), { before: paid(id.c4_off, 200) })
@@ -273,8 +275,48 @@ export default function (id) {
   ]
   add('trash/المالك', 'admin_a', page(`${G}/trash`), { before: TRASHED })
   add('trash/بفترةٍ مقفلة', 'admin_a', page(`${G}/trash`), { before: [...TRASHED, ...kv({ books_closed_through: '2026-10-31' })] })
+  add('trash/بفترةٍ مقفلة وغير المالك', 'c4_settings', page(`${G}/trash`), { before: [...TRASHED, ...kv({ books_closed_through: '2026-10-31' })] })
   add('trash/بإقرارٍ مقدَّم وغير المالك', 'c4_settings', page(`${G}/trash`), { before: [...TRASHED, ...kv({ vat_filed_through: '2026-09-30' })] })
   add('trash/فارغة', 'admin_b', page(`${G}/trash`))
+
+  // ── بوّابة العملاء (متجرُ الضبط هو 5) ──
+  const O = `${G}/customer-portal`
+  const link = (n, customer, more = {}) => { const r = { id: n, business_id: 5, customer_id: customer, token_hash: `'${String(n).padStart(64, 'a')}'`, nonce: `'${String(n).padStart(64, 'b')}'`, phone_hash: `'${String(n).padStart(64, 'c')}'`, created_at: "'2026-11-01 10:00:00'", ...more }; return `insert into customer_portal_links (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const visit = (n, l, expires = '2099-01-01', more = 'null') => `insert into customer_portal_sessions (id, business_id, customer_id, link_id, token_hash, expires_at, revoked_at) select ${n}, 5, customer_id, id, '${String(n).padStart(64, 'd')}', '${expires}', ${more} from customer_portal_links where id = ${l}`
+  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null)",
+    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }),
+    visit(500, 600), visit(501, 600), visit(502, 600, '2026-01-01'), visit(503, 600, '2099-01-01', 'now()'), visit(504, 601)]
+  const grant = (o) => `insert into settings (business_id, key, value) values (5, 'ribbon_portal_staff', '${JSON.stringify(o)}')`
+  add('portal/قراءة', 'admin_e', [page(O), page(`${O}?page=2&x=1`)], { before: [...PORTAL, grant({ share: [String(id.c4_portal)], manage: [] })] })
+  add('portal/قراءة بالإنجليزيّة ممّن وُكّل', 'c4_portal', page(O), { before: [en, ...PORTAL, grant({ manage: [id.c4_portal, 0, 'x'] }), "insert into settings (business_id, key, value) values (5, 'invoice_display_name', ' اسم الورق ')"] })
+  add('portal/صفحتان', 'admin_e', [page(O), page(`${O}?page=2`)], { before: [...PORTAL, ...Array.from({ length: 22 }, (_, i) => `insert into customers (id, business_id, name) values (${710 + i}, 5, 'ع${i}')`), ...Array.from({ length: 22 }, (_, i) => link(610 + i, 710 + i, { last_used_at: `'2026-09-01'::timestamp + interval '${i % 5} days'` }))] })
+  add('portal/ممّن لم يُوكَّل', 'c4_portal', [page(O), post(`${O}/staff`, {}), del(`${O}/links`), del(`${O}/links/600`), post(`${O}/links/602`)], { before: [...PORTAL, grant({ share: [id.c4_portal] }), en] })
+  add('portal/متجرٌ آخر', 'admin_a', [page(O), post(`${O}/staff`, {}), del(`${O}/links`), del(`${O}/links/605`)], { before: PORTAL })
+  add('portal/اسمُ النطاق لغيره', 'admin_e', page(O), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
+  add('portal/الصلاحيات', 'admin_e', post(`${O}/staff`, { share: [id.c4_portal, id.admin_e, id.c4_hr, 9999], manage: [String(id.c4_portal)] }))
+  add('portal/الصلاحيات ممّن وُكّل', 'c4_portal', post(`${O}/staff`, { share: [], manage: [] }), { before: grant({ manage: [id.c4_portal] }) })
+  add('portal/الصلاحيات ناقصة', 'admin_e', post(`${O}/staff`, { share: ['x'] }), { before: en })
+  add('portal/إيقاف', 'admin_e', del(`${O}/links/600`), { before: PORTAL })
+  add('portal/إيقافُ محذوف', 'c4_portal', del(`${O}/links/601`), { before: [...PORTAL, grant({ manage: [id.c4_portal] })] })
+  add('portal/إيقافُ من له سطرُ إيقاف', 'admin_e', del(`${O}/links/604`), { before: PORTAL })
+  add('portal/إيقافُ رابطٍ أُغلق لسببٍ آخر', 'admin_e', [del(`${O}/links/603`), del(`${O}/links/602`), del(`${O}/links/605`)], { before: PORTAL })
+  add('portal/إيقافٌ بلا رابطٍ مفتوح', 'admin_e', del(`${O}/links/606`), { before: [...PORTAL, link(606, 700, { revoked_at: 'now()' }), 'delete from customer_portal_links where id = 600 or id = 603'] })
+  add('portal/سماح', 'admin_e', post(`${O}/links/602`), { before: PORTAL })
+  add('portal/سماحٌ لمن لم يُوقَف', 'admin_e', post(`${O}/links/600`), { before: PORTAL })
+  add('portal/خروجُ الجميع', 'admin_e', del(`${O}/links`), { before: PORTAL })
+
+  // ── صفحة الإعدادات (C4_SETTINGS_PAGE=1 على خادم Node، بلا notificationsAll) ──
+  const themed = "update businesses set storefront_theme = 'ribbon' where id = 1"
+  const web = kv({ store_fulfil: 'استلام من المحل, x', store_sections: 'new, cats,picks,new', store_field_area: 'off', store_field_promo: 'zz', store_delivery_areas: 'مسقط', store_delivery_schedule_on: '1', site_path: 'zz', site_domain: 'shop.om', store_on: '1' })
+  const PAYMOB = (o) => `insert into payment_gateways (business_id, provider, active, public_key, card_integration_id, apple_pay_integration_id, omannet_integration_id) values (1, 'paymob', ${o.active ?? false}, ${o.key ?? "''"}, ${o.card ?? "''"}, ${o.apple ?? 'null'}, null)`
+  add('index/المالك', 'admin_a', [page(G), page(`${G}?section=branches`), page(`${G}?section=employees&x=1`), page(`${G}?section=devices`), page(`${G}?section=activity&q=خصم`), page(`${G}?section=trash`), page(`${G}?section=zz`)], { index: true, before: [...TRASHED, own(), "insert into custom_alerts (id, business_id, type, message, section, due_at, active) values (901, 1, 'reminder', 'ت', 'finance', '2027-02-03 04:05', false)"] })
+  add('index/بالإنجليزيّة وغير المالك', 'c4_settings', [page(G), page(`${G}?section[]=x`), page(`${G}?section=chart`)], { index: true, before: [en, ...web, "update businesses set name = 'Rose & Co_Shop  ', email = 'a@b.om', logo = 'logos/a.png' where id = 1", "update products set image = 'products/a.jpg' where id = (select min(id) from products where business_id = 1)", PAYMOB({ key: "'pk'" })] })
+  add('index/ما يُخدم من الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose', status = 'نشط' where id = 1", PAYMOB({ apple: "'12'" })] })
+  add('index/والباقةُ لا تفتح الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose' where id = 1", "update plans set capabilities = '[]'"] })
+  add('index/واجهةٌ خاصّة', 'admin_a', [page(G)], { index: true, before: [themed, ...web, "update businesses set site_slug = 'rose', phone = ' ' where id = 1", ...kv({ store_pay_transfer: '1', store_bank: 'ب', store_hero_image: 'x', store_about: 'ن', store_hours: ' ' })] })
+  add('index/واجهةٌ خاصّة بلا شيء', 'c4_hrold', [page(G)], { index: true, before: [themed, en, ...kv({ store_pay_cod: '0', site_path: 'new' })] })
+  add('index/صاحبُ البوّابة', 'admin_e', [page(G)], { index: true, before: `update users set recovery_email = 'r@x.om', recovery_email_verified_at = '2026-05-06 07:08:09' where id = ${id.admin_e}` })
+  add('index/جلسةُ دعمٍ لمتجرٍ منتهٍ', 'support:admin_c', [page(G)], { index: true, before: "update businesses set site_slug = 'c', storefront_theme = 'ribbon' where id = 3" })
 
   // ── القوالب والهويّة ──
   const T = `${G}/templates`
@@ -304,7 +346,6 @@ export default function (id) {
 
   // ── التنبيهات المخصّصة ──
   const N = '/admin/alerts'
-  const own = (b = 1) => `insert into custom_alerts (id, business_id, type, message, section, metric, operator, threshold, active) values (900, ${b}, 'rule', 'م', 'orders', 'daily_sales', '>', 5, true)`
   add('alert/قاعدة', 'admin_a', post(N, { type: 'rule', message: 'مبيعات', section: 'reports', metric: 'daily_sales', operator: '<', threshold: '١٠٫٥', color: 'info', due_at: 'x' }))
   add('alert/تذكير', 'c4_settings', post(N, { type: 'reminder', message: 'ادفع', section: 'finance', due_at: '2027-01-05T09:30', metric: 'x' }))
   add('alert/مدخل فاسد', 'admin_a', post(N, { type: 'rule', section: 'x', color: 'red', threshold: 'x' }))
@@ -400,7 +441,7 @@ export default function (id) {
   add('block/اشتراك منتهٍ وعميل JSON', 'admin_c', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }))
   add('block/مدير المنصّة بلا متجر', 'super', post(B, { name: 'x' }))
   add('block/مبيعات المنصّة', 'psales', post(B, { name: 'x' }))
-  return S.filter((s) => !s.skip)
+  return S.filter((s) => !s.skip && Boolean(s.index) === (process.env.C4_SETTINGS_PAGE === '1'))
 }
 /** كلُّ فاعلٍ يرد في السيناريوهات: يُدخَل قبل اللقطة */
 export const actorsOf = (list) => [...new Set(list.flatMap((d) => [d.as, ...d.steps.flatMap((x) => x.parallel ?? [x]).map((x) => x.as)]).filter(Boolean))]

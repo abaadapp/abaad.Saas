@@ -30,6 +30,11 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
 
   'admin.setup.index': [C, 'setupIndex'],
   'admin.setup.confirm': [C, 'setupConfirm'],
+  'admin.settings.portal.index': [C, 'portalIndex'],
+  'admin.settings.portal.staff': [C, 'portalStaff'],
+  'admin.settings.portal.signOut': [C, 'portalSignOut'],
+  'admin.settings.portal.link': [C, 'portalStop'],
+  'admin.settings.portal.allow': [C, 'portalAllow'],
   'admin.settings.trash': [C, 'trashIndex'],
   'admin.settings.update': [C, 'settingsUpdate'],
   'admin.settings.logo': [C, 'settingsLogo'],
@@ -55,6 +60,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.language.update': [C, 'language'],
   'language.guest': [C, 'guestLanguage'],
 }
+// صفحةُ الإعدادات تنتظر إشعارات اللوحة (T12): للمقارنة وحدها حتى تكتمل
+if (process.env.C4_SETTINGS_PAGE === '1') ROUTES['admin.settings.index'] = [C, 'settingsIndex']
 registerFromManifest(ROUTES)
 
 // جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP، فلا يسبقه إليه قارئُ الإطار (القائمةُ أنماطٌ حرفيّة لا بادئات)

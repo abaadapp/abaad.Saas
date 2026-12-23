@@ -7,8 +7,10 @@ import * as devices from './devices.js'
 import * as employees from './employees.js'
 import { merchant, type Handler } from './http.js'
 import * as titles from './job_titles.js'
+import * as portal from './portal.js'
 import * as profile from './profile.js'
 import * as settings from './settings.js'
+import * as settingsPage from './settings_page.js'
 import * as setup from './setup.js'
 import * as templates from './templates.js'
 import * as trash from './trash.js'
@@ -37,9 +39,16 @@ export default class SettingsController {
   titlesUpdate = behind(titles.update)
   titlesDestroy = behind(titles.destroy)
 
+  portalIndex = behind(portal.index)
+  portalStaff = behind(portal.saveStaff)
+  portalSignOut = behind(portal.signOutAll)
+  portalStop = behind(portal.stop)
+  portalAllow = behind(portal.allow)
+
   setupIndex = behind(setup.index)
   setupConfirm = behind(setup.confirm)
   trashIndex = behind(trash.index)
+  settingsIndex = behind(settingsPage.index)
   settingsUpdate = behind(settings.update)
   templateEdit = behind(templates.edit)
   templateUpdate = behind(templates.update)

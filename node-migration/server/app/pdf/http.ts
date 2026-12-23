@@ -15,26 +15,14 @@ import './generated/models.js'
 import { CheckPlanFeature } from './generated/classes/CheckPlanFeature.js'
 import { TenantExportGuard } from './generated/classes/TenantExportGuard.js'
 import { User } from './generated/classes/User.js'
-import { EngineBusy, PdfEngine } from './engine/engine.js'
-import { mergePdf } from './engine/merge.js'
-import { setEngine } from './native/pdf.js'
+import { EngineBusy } from './engine/engine.js'
+import './draw.js'
 import { LiveStamp } from './generated/classes/LiveStamp.js'
 import { throttled } from './throttle.js'
 import { fromJs, PhpError, s } from './runtime/core.js'
 import { ctx, withCtx, type Ctx } from './runtime/ctx.js'
 import { HttpException, View } from './runtime/facades.js'
 import { Req } from './runtime/request.js'
-
-let engine: PdfEngine | null = null
-export const pdfEngine = () =>
-  (engine ??= new PdfEngine({
-    parallel: Number(process.env.ABAAD_PDF_PARALLEL ?? 2),
-    queue: Number(process.env.ABAAD_PDF_QUEUE ?? 20),
-    // متصفّحٌ لا يُطبع به يُغلق فتعود ذاكرتُه؛ والورقةُ التالية تدفع إقلاعَه (0 = يبقى)
-    idleMs: Number(process.env.ABAAD_PDF_IDLE_MS ?? 0),
-    args: process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : [],
-  }))
-setEngine((job) => pdfEngine().render(job), mergePdf)
 
 const wantsJson = (http: HttpContext) => /\/(?:[^,;]*\+)?json/i.test((http.request.header('accept') ?? '').split(',')[0])
 /** أخطاءُ PHP ← رموزُ HTTP كما في معالج استثناءات Laravel */

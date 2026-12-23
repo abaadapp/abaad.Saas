@@ -1,5 +1,6 @@
 // C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
@@ -44,10 +45,17 @@ async function send(baseUrl, step, dflt) {
   if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  if (step.sheet) { // ملفُّ Excel: أجزاؤه نصًّا (الضغطُ وتاريخُ الحاوية وحدهما يختلفان) وترويساتُه وكعكةُ التنزيل
+    const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer())
+    const parts = r.status === 200 ? Object.fromEntries([...unzip(buf)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\d(T| )\d\d:\d\d(:\d\dZ)?/g, '«الآن»')])) : null, h = (k) => r.headers.get(k)
+    return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: h('x-t5-not-ported'), json: { parts, type: h('content-type'), name: h('content-disposition'), length: Number(h('content-length')) === buf.length, cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).map((c) => c.replace(/expires=[^;]+/i, 'expires=«»').toLowerCase().split('; ').sort().join('; ')) } }
+  }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
+  // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
+  await q('vacuum full addon_orders')
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)

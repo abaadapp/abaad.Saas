@@ -1,6 +1,6 @@
 # مسارات C12 — مولَّد: `node c12/routes.mjs` (لا يُحرَّر بيد)
 
-113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 85. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
+113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 87. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
 
 | الطريقة | المسار | الاسم | المتحكّم | الوسائط | الخدمات (مسح ثابت) | النوع | Node |
 |---|---|---|---|---|---|---|---|
@@ -17,7 +17,7 @@
 | GET | `/businesses/purges` | businesses.purges | PageController@businessesPurges | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Activity, Offsite, Stages, Vault, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
 | GET | `/businesses/purges/{runId}/download` | businesses.purgeDownload | BusinessController@purgeDownload | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Vault, Activity | read | — |
 | GET | `/businesses/self-signups` | businesses.self-signups.index | SelfSignupController@index | auth → role:super_admin → tenant | SelfSignupsList, Pagination, Search | read | node |
-| GET | `/businesses/xlsx` | businesses.xlsx | ReportExportController@businessesXlsx | auth → role:super_admin → tenant | Activity, Exports, BusinessesList | read | — |
+| GET | `/businesses/xlsx` | businesses.xlsx | ReportExportController@businessesXlsx | auth → role:super_admin → tenant | Activity, Exports, BusinessesList | read | node |
 | POST | `/businesses/{business}/addendum` | businesses.addendum | UnifiedAgreementController@addendum | auth → role:super_admin → tenant → throttle:20,1 | Business, AddonOrder, UnifiedAgreement | write | node |
 | GET | `/businesses/{business}/final-invoice` | businesses.final-invoice | SubscriptionFileController@invoice | auth → role:super_admin → tenant | Business, SubscriptionFile, Activity, InvoiceSends | pdf · money | — |
 | POST | `/businesses/{business}/invoices/{invoice}/addendum` | businesses.invoice-addendum | SubscriptionFileController@addendum | auth → role:super_admin → tenant → throttle:20,1 | Business, SubscriptionFile, UnifiedAgreement, PlatformDocument, InvoiceSends | write · money | node |
@@ -113,7 +113,7 @@
 | PUT | `/subscriptions/addons/{id}/plans` | addons.plans | AddonController@plans | auth → role:super_admin → tenant | SubscriptionAddon, Catalog, Plan, Business, PricingPolicy, Activity, Entitlements | write · money | node |
 | GET | `/subscriptions/invoices` | subscriptions.invoices | PageController@invoices | auth → role:super_admin → tenant | Demo, InMemory, PlatformInvoicesList, Pagination, Search, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
 | GET | `/subscriptions/invoices/pdf` | invoices.exportPdf | PdfController@invoicesReport | auth → role:super_admin → tenant | PlatformInvoicesList, PdfRows, Activity, Pdf, Invoice, PlatformPaper, Setting, SignupRequestDocument | pdf · money | — |
-| GET | `/subscriptions/invoices/xlsx` | invoices.xlsx | ReportExportController@invoicesXlsx | auth → role:super_admin → tenant | Activity, Exports, PlatformInvoicesList | read | — |
+| GET | `/subscriptions/invoices/xlsx` | invoices.xlsx | ReportExportController@invoicesXlsx | auth → role:super_admin → tenant | Activity, Exports, PlatformInvoicesList | read | node |
 | GET | `/subscriptions/plans` | subscriptions.plans | PageController@plans | auth → role:super_admin → tenant | Sector, Plan, PlanFeatures, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness, InMemory, PlatformInvoicesList, Pagination, Search | read | node |
 | DELETE | `/subscriptions/{id}` | subscriptions.destroy | SubscriptionController@destroy | auth → role:super_admin → tenant | Subscription, Billing, Activity | write · money | node |
 | PUT | `/subscriptions/{id}` | subscriptions.update | SubscriptionController@update | auth → role:super_admin → tenant | Subscription, Activity, Billing, Plan, Sectors, PlanLimits, AdminGrants | write · money | node |

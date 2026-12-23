@@ -28,7 +28,7 @@ import * as V from '../support/views.js'
 const C = K.Catalog, DOC = K.PlatformDocument, PF = K.PlanFeatures, B = K.Billing
 const NO_CACHE = { 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex, nofollow' }
 
-const bagOf = (ctx: HttpContext): Ent[] => { const b = queryBag(ctx); if (b === null) throw new NotPortedData('query string with unbalanced brackets'); return b }
+export const bagOf = (ctx: HttpContext): Ent[] => { const b = queryBag(ctx); if (b === null) throw new NotPortedData('query string with unbalanced brackets'); return b }
 const here = (ctx: HttpContext) => ctx.request.completeUrl(false)
 /** صفحةٌ بعملة المنصّة (page()) أو بلا عملةٍ (Inertia::render) */
 const page = (ctx: HttpContext, name: string, build: (x: P, bag: Ent[], session: Row) => Promise<Row>, currency = true) =>

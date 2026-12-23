@@ -25,7 +25,7 @@ export type Reply =
   | { to: string; toast?: Toast; flash?: Record<string, unknown> }
   | { json: unknown; status?: number }
   | { file: Buffer; type: string; name: string; inline?: true }
-  | { html: string }
+  | { html: string; headers?: Record<string, string> }
   | { notPorted: string }
 export type Req = LaravelRequest
 export type Handler = (x: P, r: Req, ctx: HttpContext, session: Record<string, any>) => Promise<Reply>
@@ -65,9 +65,12 @@ const notPorted = (ctx: HttpContext, why: string) => ctx.response.status(501).he
 async function send(ctx: HttpContext, request: Req, reply: Reply, g: { user: any; session: any; sid: string; locale: string }): Promise<unknown> {
   if ('notPorted' in reply) return notPorted(ctx, reply.notPorted)
   if ('json' in reply) return ctx.response.status(reply.status ?? 200).header('content-type', 'application/json').send(phpJson(reply.json))
+  if ('html' in reply) for (const [k, v] of Object.entries(reply.headers ?? {})) ctx.response.header(k, v)
   if ('html' in reply) return ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send(reply.html)
   if ('file' in reply) return ctx.response.status(200).header('content-type', reply.type).header('content-disposition', disposition(reply.inline ? 'inline' : 'attachment', reply.name)).header('content-length', String(reply.file.length)).send(reply.file)
   if ('page' in reply) {
+    const { clear_history: clear, ...inertia } = g.session.inertia ?? {}
+    if (clear) { ctx.inertia.clearHistory(); await amendSession(g.sid, { put: { inertia: Object.keys(inertia).length ? inertia : [] } }) } // مرّةً بعد الدخول، كما يفعل Laravel
     const shared = await platformShared(ctx, g.user, g.locale)
     return renderShell(ctx, g.user, g.session, reply.page, { ...reply.props, ...(reply.currency === false ? {} : { currency: await platformCurrency() }), ...shared }, null, featureMapNoBusiness())
   }

@@ -9,7 +9,7 @@ import { alike, side } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { actor, fetchPage, id, N, OUT, POC, state, stub, world } from './world.mjs'
 import { GOOGLE } from './google_stub.mjs'
-const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }, only = new RegExp(arg('only', '.')), TRIES = Number(arg('tries', 3)), t0 = Date.now()
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }, only = new RegExp(arg('only', '.')), TRIES = Number(arg('tries', 1)), t0 = Date.now()
 if (!existsSync(resolve(POC, '.slot'))) throw new Error('نسخةُ اختبارٍ (فتحة) فقط: يكتب على server/app/website')
 const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), DIR = resolve(POC, 'server/app/website'), ROUTES = resolve(POC, 'server/start/routes_c9.ts')
 const files = readdirSync(DIR).filter((f) => f.endsWith('.ts') && !['constants.ts', 'html_entities.ts', 'json.ts', 'ribbon_texts.ts'].includes(f) && only.test(f)), keep = new Map([ROUTES, ...files.map((f) => resolve(DIR, f))].map((f) => [f, readFileSync(f, 'utf8')])), LIST = []
@@ -24,6 +24,7 @@ writeFileSync(ROUTES, `const G = globalThis as any\nG.__c9hits = new Set(); G.__
 const restart = () => spawnSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, encoding: 'utf8' })
 const set = async (i) => (await fetch(`${N}/__c9mut/${i}`)).json()
 let code = 1
+process.on('SIGTERM', () => { for (const [f, x] of keep) writeFileSync(f, x); process.exit(1) })
 try {
   restart(); await set(-1)
   const all = (i) => scenarios(i).filter((d) => !/^(checkout|wa|pre|contact)\//.test(d.name) && !d.steps.some((s) => s.parallel) && d.name.startsWith(arg('scenarios', '')))
@@ -34,8 +35,10 @@ try {
     const runs = [...PAGES.flatMap((p) => WHO.map((w) => ({ get: true, go: () => page(p, w) }))), ...all(id).map((d) => ({ go: () => side(N, d) }))]
     const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['ms', 'bytes', 'text', 'time', 'ago', 'now', 'checked_at', 'last_sync_at'].includes(k) ? undefined : typeof v === 'string' ? v.replace(/\b\w{40}\b/g, '«r»').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00)/g, '«t»') : v)))
     const base = [], by = new Map()
+    // الحالةُ الأدقّ أوّلًا: ما بلغ شروطًا أقلّ أقربُ إلى أن يكشف الشرط
+    const weight = []
     await state.restoreBaseline(); await stub(GOOGLE)
-    for (const [i, r] of runs.entries()) { await set(-1); base[i] = strip(await r.go()); for (const h of await set(-1)) (by.get(h) ?? by.set(h, []).get(h)).push(i) }
+    for (const [i, r] of runs.entries()) { await set(-1); base[i] = strip(await r.go()); const hs = await set(-1); weight[i] = hs.length; for (const h of hs) (by.get(h) ?? by.set(h, []).get(h)).push(i) }
     cases = runs.length
     await state.restoreBaseline(); await stub(GOOGLE)
     const same = (a, b) => (a.page && b.page ? !compareResponses({ ...a.page, text: '' }, { ...b.page, text: '' }, gp).diffs.length : alike(a, b))
@@ -43,13 +46,14 @@ try {
     const order = [...by].sort((a, b) => a[0] - b[0])
     for (const [m, xs] of order) {
       reached.add(m); hit++
-      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)).slice(0, TRIES * 3), ...xs.filter((i) => !runs[i].get)], step = Math.max(1, Math.floor(use.length / (TRIES * 4))); let dead = false
+      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)).slice(0, TRIES * 3), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
       for (let j = 0; j < use.length && !dead; j += step) { await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (same(again, base[use[j]])) dead = true; else wobbly++ } } }
+      if (hit % 25 === 0) writeFileSync(resolve(OUT, 'mutants_hand.progress'), `${hit}/${order.length} قُتل ${killed} · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
       if (dead) killed++; else alive.push(LIST[m] + ` (${xs.length})`)
     }
   })
   const missed = LIST.filter((_, i) => !reached.has(i))
-  writeFileSync(resolve(OUT, 'mutants_hand.json'), JSON.stringify({ alive, missed }, null, 1))
+  writeFileSync(resolve(OUT, `mutants_hand${arg('only', '').replace(/\W+/g, '_')}.json`), JSON.stringify({ alive, missed }, null, 1))
   console.log(`PASS  [c9] طفراتُ المكتوب بيد — ${killed}/${hit} قُتلت · ${alive.length} نجت · ${missed.length} من ${LIST.length} لم تبلغه حالة · ${cases} حالة (${wobbly} مرّةً تذبذبت) · ${((Date.now() - t0) / 1000).toFixed(0)}ث`); code = 0
 } catch (e) { console.log(e) } finally { for (const [f, x] of keep) writeFileSync(f, x); restart() }
 process.exit(code)

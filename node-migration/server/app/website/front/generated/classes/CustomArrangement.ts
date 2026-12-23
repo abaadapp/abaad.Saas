@@ -14,12 +14,12 @@ import { R, F, ValidationException } from '../../runtime/index.js'
 
 export class CustomArrangement {
   static fqcn = "App\\Support\\CustomArrangement"
+  static get SNAPSHOT_VERSION(): any { return R.once(this, 'SNAPSHOT_VERSION', () => 2) }
   static get MODE_VALUE(): any { return R.once(this, 'MODE_VALUE', () => "value") }
   static get ENABLED_KEY(): any { return R.once(this, 'ENABLED_KEY', () => "custom_orders_enabled") }
+  static get LEGACY_FIELDS(): any { return R.once(this, 'LEGACY_FIELDS', () => R.m(["colors", R.l("ألوان الورد", "Flower Colors", false)], ["packaging_label", R.l("لون التغليف", "Packaging Color", false)], ["florist_notes", R.l("ملاحظات المنسق", "Florist Notes", true)])) }
   static get MODES(): any { return R.once(this, 'MODES', () => R.l(CustomArrangement.MODE_VALUE, CustomArrangement.MODE_BUDGET)) }
   static get MODE_BUDGET(): any { return R.once(this, 'MODE_BUDGET', () => "budget") }
-  static get SNAPSHOT_VERSION(): any { return R.once(this, 'SNAPSHOT_VERSION', () => 2) }
-  static get LEGACY_FIELDS(): any { return R.once(this, 'LEGACY_FIELDS', () => R.m(["colors", R.l("ألوان الورد", "Flower Colors", false)], ["packaging_label", R.l("لون التغليف", "Packaging Color", false)], ["florist_notes", R.l("ملاحظات المنسق", "Florist Notes", true)])) }
 
   static async components($businessId: any, $rows: any, $field: any = "custom.components", $template: any = null): Promise<any> {
 let $ids: any, $products: any, $out: any, $errors: any, $idx: any, $row: any, $product: any, $qty: any, $unit: any, $kind: any; $businessId = R.int($businessId); $field = R.s($field); 

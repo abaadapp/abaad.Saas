@@ -14,5 +14,6 @@ return [
         'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
-    'views' => array_merge($views('store'), $views('store/ribbon'), $views('store/ribbon/sections'), $views('site')),
+    // وإيصالُ الدفع: اسمُ قالبه يُركَّب وقتَ التشغيل (DocumentRenderer)
+    'views' => array_merge(['documents.v1.thermal'], $views('store'), $views('store/ribbon'), $views('store/ribbon/sections'), $views('site')),
 ];

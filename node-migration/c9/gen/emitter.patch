@@ -118,7 +118,7 @@
      }
 --- a/Program.php
 +++ b/Program.php
-@@ -100,7 +100,7 @@
+@@ -101,7 +101,7 @@
          return $this->local[$fqcn] = $n;
      }
  
@@ -127,7 +127,7 @@
  
      public function useConst(string $c, string $name): void
      {
-@@ -250,7 +250,13 @@
+@@ -251,7 +251,13 @@
          $l = $this->localName($c, ''); $em = new Emitter($this); $em->class = $c; $em->parentClass = get_parent_class($c) ?: null;
          $r = new ReflectionClass($c); $body = '';
          $ext = $this->isModel($c) ? (get_parent_class($c) !== Illuminate\Database\Eloquent\Model::class && $this->isApp(get_parent_class($c)) ? $em->cls(get_parent_class($c)) : 'R.Model') : (($p = get_parent_class($c)) && $this->isApp($p) ? $em->cls($p) : ($p && isset($this->cfg['externals'][$p]) ? $em->cls($p) : ''));
@@ -141,7 +141,7 @@
          if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
          if (enum_exists($c)) { foreach ($c::cases() as $k) { $body .= "  static get {$k->name}() { return R.enumCase(this, '{$k->name}', ".json_encode($k->value ?? null, JSON_UNESCAPED_UNICODE).") }\n"; } $body .= "  static cases() { return R.l(".implode(', ', array_map(fn ($k) => "this.{$k->name}", $c::cases())).") }\n  name: any; value: any\n"; }
          foreach ($this->consts[$c] ?? [] as $n => $_) {
-@@ -261,6 +267,7 @@
+@@ -262,6 +268,7 @@
          if (! $this->isModel($c) && ! enum_exists($c)) {
              foreach ($r->getProperties() as $p) { if (! $p->isStatic() && $p->getDeclaringClass()->getName() === $c) { $em->s = new Scope; $em->where = "$c->{$p->getName()}"; $v = $this->part($c, 'p', $p->getName()); $body .= "  {$this->propName($c, $p->getName())}: any".($v && $v[0] ? ' = '.$em->e($v[0]) : '')."\n"; } }
          }
@@ -149,7 +149,7 @@
          $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
          foreach ($ms as $k) {
              $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
-@@ -279,6 +286,24 @@
+@@ -280,6 +287,24 @@
          return $this->head($em->imports, $c, '../../', "$body $ext R.")."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n"."R.register($l)\n";
      }
  
@@ -174,7 +174,7 @@
      /** ‎static::addGlobalScope('x', fn)‎ في booted ← ‎static globalScopes‎ */
      private function scopes(string $c, Emitter $em): string
      {
-@@ -293,6 +318,6 @@
+@@ -294,6 +319,6 @@
      private function meta(string $c): string
      {
          $o = new $c; $s = in_array(Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($c), true);

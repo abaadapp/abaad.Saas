@@ -6,9 +6,9 @@ import { R, F, RuntimeException, DB } from '../../runtime/index.js'
 export class CustomerInvoice extends R.Model {
   static fqcn = "App\\Models\\CustomerInvoice"
   static meta = {"table":"customer_invoices","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","document_snapshot":"array","issued_at":"date","due_at":"date","issued_by_at":"datetime","cancelled_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomerInvoice","foreign":"customer_invoice_id","fillable":[],"with":[],"appends":[],"events":true}
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
   static get DRAFT(): any { return R.once(this, 'DRAFT', () => "مسودة") }
   static get ISSUED(): any { return R.once(this, 'ISSUED', () => "صادرة") }
-  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
 
   static boot$() {
 
@@ -32,6 +32,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Business"]);
 return R.call(this, "hasMany", ["App\\Models\\CustomerCreditNote"]);
   }
 
+  static creditedSql(): any {
+
+return ("(SELECT COALESCE(SUM(n.amount), 0) FROM customer_credit_notes n" + " WHERE n.customer_invoice_id = customer_invoices.id)");
+  }
+
   async creditedTotal(): Promise<any> {
 
 return F.round(R.num((await R.call(R.call(this, "creditNotes", []), "sum", ["amount"]))), 3);
@@ -45,6 +50,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
   debitNotes(): any {
 
 return R.call(this, "hasMany", ["App\\Models\\CustomerDebitNote"]);
+  }
+
+  static debitedSql(): any {
+
+return ("(SELECT COALESCE(SUM(d.amount), 0) FROM customer_debit_notes d" + " WHERE d.customer_invoice_id = customer_invoices.id)");
   }
 
   async debitedTotal(): Promise<any> {
@@ -68,6 +78,16 @@ if (!R.same(R.prop(this, "status"), CustomerInvoice.ISSUED)) {
 return 0;
 }
 return F.round(F.max(0, (R.num((await R.call(this, "effectiveTotal", []))) - R.num((await R.call(this, "paidTotal", []))))), 3);
+  }
+
+  static outstandingSql(): any {
+
+return (((((("(customer_invoices.total + " + R.s(CustomerInvoice.debitedSql())) + " - ") + R.s(CustomerInvoice.paidSql())) + " - ") + R.s(CustomerInvoice.creditedSql())) + ")");
+  }
+
+  static paidSql(): any {
+
+return ((("(SELECT COALESCE(SUM(a.amount), 0) FROM customer_payment_allocations a" + " JOIN customer_payments p ON p.id = a.customer_payment_id") + " WHERE a.customer_invoice_id = customer_invoices.id AND p.cancelled_at IS NULL") + " AND (p.cheque_status IS NULL OR p.cheque_status <> 'مرتجع'))");
   }
 
   async paidTotal(): Promise<any> {

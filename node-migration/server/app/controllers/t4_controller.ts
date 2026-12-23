@@ -39,7 +39,7 @@ export async function localeFor(user: LaravelUser | null, session: Record<string
  */
 const OWNER = process.env.T4_SESSION_OWNER === 'shared' ? 'shared' : 'laravel'
 
-function resume(ctx: HttpContext, session: Record<string, any>) {
+export function resume(ctx: HttpContext, session: Record<string, any>) {
   // عاد للتوّ من /session/resume وما زال AdonisJS يريد التحويل: حكم النظامين مختلف — يتوقّف ولا يدور
   if (session._resumed || ctx.request.method() !== 'GET') return ctx.response.status(409).send('T4C: session state mismatch')
   return ctx.response.redirect().toPath(laravelBase + '/session/resume?to=' + encodeURIComponent(ctx.request.url(true)))

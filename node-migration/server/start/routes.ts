@@ -55,3 +55,6 @@ router.put('/admin/products/:id', [T5bController, 'productUpdate']).where('id', 
 router.patch('/admin/products/:id/quick', [T5bController, 'productQuick']).where('id', router.matchers.number())
 router.post('/admin/products/:id/toggle', [T5bController, 'productToggle']).where('id', router.matchers.number())
 router.delete('/admin/products/:id', [T5bController, 'productDestroy']).where('id', router.matchers.number())
+
+// T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
+await import('./routes_t12.js')

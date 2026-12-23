@@ -28,6 +28,7 @@ const productsOf = async (bid: number, id: number, withTrashed = false) =>
   (await db.query(`select * from products where business_id = $1 and id = $2${withTrashed ? '' : ' and deleted_at is null'}`, [bid, id])).rows[0] ?? null
 const branchOf = async (bid: number, id: number) => (await db.query('select id, name from branches where business_id = $1 and id = $2 and deleted_at is null', [bid, id])).rows[0] ?? null
 
+class Gone extends Error {}
 // ═══ POST /admin/inventory/adjustments ═══
 export async function adjustmentStore(ctx: HttpContext) {
   const e = await enter(ctx, 'admin.inventory.adjustments.store', 'stock.adjust')
@@ -51,19 +52,23 @@ export async function adjustmentStore(ctx: HttpContext) {
 
     const branch = await branchOf(bid, toInt(body.branch_id))
     if (!branch) return await e.fail(one('branch_id', M.branch_invalid))
-    const product = await productsOf(bid, toInt(pid))
+    let product = await productsOf(bid, toInt(pid))
     if (!product) return ctx.response.status(404).send('Not Found')
     if (product.boutique_id !== null) throw new NotPorted('boutique product (StockLosses::consigned)')
 
-    // ── ما يُقرأ قبل المعاملة كما في Laravel: الإشارة والتكلفة والقيمة ──
+    // ── قبل المعاملة: الإشارة فقط؛ التكلفة والكمّيّة تُقرآن من جديد بعد الأقفال (ف١ مُصلَح في Laravel #473) ──
     const delta = normalizeDelta(body.reason, toInt(body.quantity_delta))
-    const cost = round3(f(product.cost))
-    const value = round3(Math.abs(delta) * cost)
     const at = `${body.adjusted_at} 00:00:00`
 
     const refused = await tx(e.locale, async (c) => {
       await T5.lockShelves(c, bid, [Number(product.id)])
       await c.query('select id from businesses where id = $1 for update', [bid])
+      // الرفّ ثمّ المتجر ثمّ البطاقة: استلامٌ وقع بين القراءة الأولى والقفل يعيد تسعير الصنف وزيادة كمّيّته (READ COMMITTED يراه هنا)
+      const fresh = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null', [bid, product.id])).rows[0]
+      if (!fresh) throw new Gone()
+      product = fresh
+      const cost = round3(f(product.cost))
+      const value = round3(Math.abs(delta) * cost)
       const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number
       const n = last ? (Number.parseInt(String(last).slice(3), 10) || 0) + 1 : 1
       const adj = (await c.query(
@@ -84,8 +89,9 @@ export async function adjustmentStore(ctx: HttpContext) {
         expenseType: body.reason, sourceable: { type: C.SA_MODEL, id: Number(adj.id) },
       })
       return null
-    }).catch((err: any) => { if (err instanceof Refused) return err.message; throw err })
-    if (refused) return await e.fail(one('quantity_delta', refused))
+    }).catch((err: any) => { if (err instanceof Refused) return err.message; if (err instanceof Gone) return Gone; throw err })
+    if (refused === Gone) return ctx.response.status(404).send('Not Found') // findOrFail
+    if (typeof refused === 'string' && refused) return await e.fail(one('quantity_delta', refused))
 
     await e.log('created', 'عدّل مخزون ' + product.name + ' بمقدار ' + delta + ' — ' + body.reason, Number(product.id))
     await stampLive(db, bid) // LiveStamp::flush: كتابة المخزون وسجلّ النشاط تحرّكان ختم المتجر

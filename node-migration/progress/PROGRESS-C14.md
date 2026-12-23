@@ -1,18 +1,20 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-23 19:13 UTC · head: see git log of `migration/c14-products`.
+1. **Updated:** 2026-12-23 20:43 UTC · code head **`929da52d5`** (this report is the commit after it).
+   Integration round 3, all on that sha: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
    | Check (live Laravel vs Node, one DB snapshot) | Result |
    |---|---|
-   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | Full run: 582 scenarios, 2 different, both caused by the test (a sale rightly refused when a stock cut won the race; a tie between two branches that Laravel breaks without `ORDER BY`). Seeds corrected; both then passed 3 runs of 3 |
-   | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,338 comparisons, 0 different; then 214 for the boutique screens alone (page, sales, summary added), 0 different |
+   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 591 scenarios, 0 different |
+   | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,494 comparisons, 0 different |
    | `c14/exports.mjs` — Excel round-trip file, every XML part byte by byte | 72 requests, 0 different |
    | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 2,839 files, 0 different |
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
+   | `c14/services.mjs` — xxh128 vs PHP | 415 lengths, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | 228 mutants: 218 killed, 0 survived, 10 equivalent (reason written beside each in `c14/mutants.mjs`) |
+   | `c14/mutate.mjs` | 230 mutants: 219 killed, 0 survived, 11 equivalent (reason written beside each in `c14/mutants.mjs`) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 
@@ -29,7 +31,8 @@
      - `t5b`: only the `N` group, which expects 501 for product images, composition drafts and boutique links. These are ported now, so the group is obsolete.
      - `auto-get`, 7 routes: a non-numeric id (`abc-zzz`) matches no Node route, so AdonisJS answers its own 404 page (C4 declares the same); the 409 page of the Excel export differs only in the server's own port.
      - I did not edit any of these tests or baselines; see 8.
-   - Base is unchanged since the start (main v6.747 from `migration/nodejs` is not merged here), so the Laravel reference still matches this branch.
+   - **Laravel reference:** main v6.747 is not merged into this branch. For the numbers above the test copy of `laravel-ref` (and `lang/en.json`) carried the `app/` and `lang/` changes of `migration/nodejs`. Against this branch's own older PHP, the two `purge/مكوّنٌ في وصفة` scenarios will differ until main is merged.
+   - `run-all.sh` was run before the C1 merge and has not been repeated after it.
 
 5. **Measured speed:** about 5 h of work for 85 routes including the test tools; the write suite takes about 6 min, pages 2 min, all mutants about 8 min.
 

@@ -18,11 +18,15 @@ cp laravel-ref/.env "$OUT/env.keep"; chmod 600 "$OUT/env.keep"
 finish() { bash servers.sh stop-keep-db > /dev/null; kick; sql "drop database \"$DB\"" && sql "alter database \"$KEEP\" rename to \"$DB\""
   cat "$OUT/env.keep" > laravel-ref/.env; rm -f "$OUT/env.keep"
   for f in AppServiceProvider.php ManualDnsProvider.php; do [ -f "$OUT/$f" ] && cp "$OUT/$f" "$(cat "$OUT/$f.path")"; done
+  git checkout -q server/vite.config.ts 2> /dev/null
   bash servers.sh start > /dev/null; }
 trap finish EXIT
 bash servers.sh start > /dev/null
 hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/ManualDnsProvider.php; do f=$(basename $p); [ -f "$OUT/$f" ] || cp "laravel-ref/app/$p" "$OUT/$f"; echo "laravel-ref/app/$p" > "$OUT/$f.path"; done
-  python3 c9/hooks.py; restart bash servers.sh start; }
+  python3 c9/hooks.py
+  # Vite's development server refuses every host it does not know; c9/front.mjs asks as the shops' own domains. Put back in finish().
+  python3 -c "p='server/vite.config.ts'; s=open(p).read(); open(p,'w').write(s if 'allowedHosts' in s else s.replace('  resolve: {\n', '  server: { allowedHosts: true },\n  resolve: {\n', 1))"
+  restart bash servers.sh start; }
 own() { run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
   c8) python3 c8/hooks.py; restart bash servers.sh start; own ;;

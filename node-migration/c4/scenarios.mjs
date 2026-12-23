@@ -11,6 +11,7 @@ export default function (id) {
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
   const en = "update users set locale = 'en'", B = '/admin/branches', E = '/admin/employees', J = '/admin/job-titles'
 
+  const page = (path) => ({ method: 'GET', path }), spendRef = (ref) => `insert into expenses (business_id, reference, type, amount, spent_at, method) values (1, '${ref}', 'إيجار', 1, '2026-12-01', 'نقدي')`
   // ── القراءة (تفصيلُها في pages.mjs؛ وهنا ما تحتاجه الطفرات) ──
   const get = (path) => ({ method: 'GET', path })
   for (const who of ['admin_a', 'c4_settings', 'c4_boutique']) add(`read/النشاط ${who}`, who, ['', '?q=بمبلغ', '?q=خصم_خاص&action=updated', '?page=2'].map((x) => get('/admin/activity' + x)))
@@ -133,10 +134,10 @@ export default function (id) {
   add('edit/قديمٌ يُختم بما كان يفتحه حين تُبدَّل وظيفته', 'admin_a', put(`${E}/${id.c4_hrold}`, { name: 'موظف c4_hrold', job_title: 'محاسب' }))
   add('edit/قائمة يدويّة جديدة تطلب التأكيد', 'admin_a', put(e, { ...base, manual_permissions: true, permissions: ['pos'] }))
   add('edit/تغيير القائمة اليدويّة', 'admin_a', put(`${E}/${id.c4_hr}`, { name: 'موظف c4_hr', job_title: 'كاشير', manual_permissions: true, permissions: ['pos', 'orders'] }))
-  add('edit/القائمة نفسها بترتيبٍ آخر لا تُكتب', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'موظف c4_hrpay', job_title: 'كاشير', manual_permissions: true, permissions: ['settings', 'pos', 'payroll.view', 'employees'] }))
+  add('edit/القائمة نفسها بترتيبٍ آخر لا تُكتب', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'موظف c4_hrpay', job_title: 'كاشير', manual_permissions: true, permissions: ['settings', 'pos', 'payroll.view', 'employees', 'dashboard'] }))
   add('edit/العودة إلى الدور', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'موظف c4_hrpay', job_title: 'كاشير', manual_permissions: false }))
   add('edit/قائمة يدويّة ليست في الباقة', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'موظف c4_hrpay', job_title: 'كاشير', manual_permissions: true, permissions: ['pos', 'orders'] }), { before: `update plans set capabilities = '[]'` })
-  add('edit/القائمة القائمة تُحفظ بلا ميزة الباقة', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'اسم', job_title: 'كاشير', manual_permissions: true, permissions: ['employees', 'payroll.view', 'pos', 'settings'] }), { before: `update plans set capabilities = '[]'` })
+  add('edit/القائمة القائمة تُحفظ بلا ميزة الباقة', 'admin_a', put(`${E}/${id.c4_hrpay}`, { name: 'اسم', job_title: 'كاشير', manual_permissions: true, permissions: ['employees', 'payroll.view', 'pos', 'settings', 'dashboard'] }), { before: `update plans set capabilities = '[]'` })
   add('edit/المالك لا يفقد دوره', 'admin_a', put(`${E}/${id.c4_owner2}`, { name: 'موظف c4_owner2', job_title: 'كاشير' }))
   add('edit/وظيفة قديمة تبقى لصاحبها', 'admin_a', put(`${E}/${id.c4_admin2}`, { name: 'موظف c4_admin2', job_title: 'مدير نشاط', phone: '5' }))
   add('edit/الفروع', 'admin_a', put(e, { ...base, branches: [id.b1, id.bother] }))
@@ -148,6 +149,7 @@ export default function (id) {
   add('edit/مساوٍ لي', 'c4_hr', put(`${E}/${id.cashier_a}`, { name: 'x', job_title: 'كاشير' }))
   add('edit/نفسي: وظيفتي', 'c4_hr', put(`${E}/${id.c4_hr}`, { name: 'x', job_title: 'مدير فرع' }))
   add('edit/نفسي: وظيفة أملك أقسامها', 'c4_admin2', put(`${E}/${id.c4_admin2}`, { name: 'x', job_title: 'كاشير' }))
+  add('edit/نفسي: وظيفةٌ أدنى من وظيفتي', 'manager_a', put(`${E}/${id.manager_a}`, { name: 'x', job_title: 'كاشير' }))
   add('edit/نفسي: راتبي', 'c4_hrpay', put(`${E}/${id.c4_hrpay}`, { name: 'x', job_title: 'كاشير', basic_salary: '1' }))
   add('edit/نفسي: علم المكافأة', 'c4_hrpay', put(`${E}/${id.c4_hrpay}`, { name: 'x', job_title: 'كاشير', covered_by_art61: true }))
   add('edit/نفسي: صلاحياتي', 'c4_hr', put(`${E}/${id.c4_hr}`, { name: 'x', job_title: 'كاشير', manual_permissions: true, permissions: ['pos'] }))
@@ -168,11 +170,34 @@ export default function (id) {
   add('edit/محذوف', 'admin_a', put(`${E}/${id.removed_a}`, { name: 'x', job_title: 'كاشير' }))
   add('edit/اثنان على الموظّف نفسه', 'admin_a', { parallel: [put(e, { ...base, phone: '1' }), put(e, { ...base, name: 'ب' }, { as: 'c4_owner2' })] }, { anyOrder: true, ignore: ['description', 'user_name', 'name'] })
 
-  // ── الراتب المتوقَّع (PayrollAccruals): حيث لا يكتب Laravel مصروفًا يمرّ Node ──
+  // ── الراتب المتوقَّع (PayrollAccruals::syncEmployee): صفوفُ المصروفات تُقارَن مع صفّ الموظّف ──
   const off = "insert into settings (key, value) values ('payroll_expense_mirror', '0')"
+  const M0 = "date_trunc('month', now() at time zone 'Asia/Muscat')::date", keyOf = (u) => `'1:' || ${u} || ':' || to_char(${M0}, 'YYYY-MM')`
+  const mirror = (u, more = {}) => { const r = { id: 950, business_id: 1, reference: "'EXP-2000'", type: "'رواتب'", amount: 100, spent_at: M0, due_date: M0, method: "'نقدي'", status: "'غير مدفوع'", payroll_key: keyOf(u), payroll_user_id: u, payroll_period: M0, payroll_basic: 100, employee_name: "'قديم'", ...more }; return `insert into expenses (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const paid = (u, salary = 300) => `update users set basic_salary = ${salary}, allowances = 25.5 where id = ${u}`
+  const sheet = (u, more = {}) => { const r = { id: 940, payroll_run_id: 930, user_id: u, employee_name: "'في المسيرة'", basic: 280, allowances: 20, overtime: 5, deductions: 10, net: 295, ...more }; return [`insert into payroll_runs (id, business_id, number, period) values (930, 1, 'PR-00001', ${M0})`, `insert into payroll_lines (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})`] }
+  const salary = (o) => put(e, { ...base, ...o })
   add('pay/المرآة مطفأة: إضافة براتب', 'admin_a', post(E, { ...hire, basic_salary: '350.500', allowances: 20 }), { before: off })
-  add('pay/المرآة مطفأة: تعديل الراتب', 'admin_a', put(e, { ...base, basic_salary: '1,350.5', allowances: '٢٠' }), { before: off })
-  add('pay/معطَّل بلا راتبٍ منشور', 'admin_a', put(`${E}/${id.c4_off}`, { name: 'x', job_title: 'كاشير', basic_salary: '300' }))
+  add('pay/المرآة مطفأة: تعديل الراتب', 'admin_a', salary({ basic_salary: '1,350.5', allowances: '٢٠' }), { before: off })
+  add('pay/إضافة براتب', 'admin_a', post(E, { ...hire, basic_salary: '350.500', allowances: 20 }))
+  add('pay/إضافة ببدلاتٍ وحدها بالإنجليزيّة', 'admin_a', post(E, { ...hire, allowances: '12.345' }), { before: [en, "insert into expense_types (business_id, name) values (1, 'رواتب')", spendRef('EXP-1999')] })
+  add('pay/مرجعٌ بلا رقم', 'admin_a', post(E, { ...hire, basic_salary: 1 }), { before: spendRef('مرجع') })
+  add('pay/تعديل راتبٍ له مصروف', 'admin_a', salary({ basic_salary: '400', allowances: '0' }), { before: [paid(id.c4_sales), mirror(id.c4_sales)] })
+  add('pay/تعديل الاسم يبلغ المصروف', 'admin_a', salary({ name: 'اسم ثانٍ' }), { before: [paid(id.c4_sales), mirror(id.c4_sales)] })
+  add('pay/الراتب إلى صفر يمحو مصروفه', 'admin_a', salary({ basic_salary: 0, allowances: null }), { before: [paid(id.c4_sales), mirror(id.c4_sales)] })
+  add('pay/ما صُرف منه لا يُمسّ', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), mirror(id.c4_sales, { payroll_paid: 50 })] })
+  add('pay/والمحذوفُ لا يعود', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), mirror(id.c4_sales, { deleted_at: 'now()' })] })
+  add('pay/التعطيل يمحو غير المصروف', 'admin_a', post(`${e}/toggle`), { before: [paid(id.c4_sales), mirror(id.c4_sales)] })
+  add('pay/التعطيل يُبقي المصروف', 'admin_a', post(`${e}/toggle`), { before: [paid(id.c4_sales), mirror(id.c4_sales, { payroll_paid: 50 })] })
+  add('pay/التفعيل يعيده', 'admin_a', post(`${E}/${id.c4_off}/toggle`), { before: paid(id.c4_off, 0.0004) })
+  add('pay/التفعيل براتب', 'admin_a', post(`${E}/${id.c4_off}/toggle`), { before: paid(id.c4_off, 200) })
+  add('pay/مصروفُ غيره لا يُمسّ', 'admin_a', salary({ basic_salary: 10 }), { before: [mirror(id.c4_off)] })
+  add('pay/للشهر مسيرة: من سطرها لا من الراتب', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), mirror(id.c4_sales), ...sheet(id.c4_sales)] })
+  add('pay/للشهر مسيرة وصُرف بعضُها', 'admin_a', salary({ basic_salary: 999 }), { before: [paid(id.c4_sales), ...sheet(id.c4_sales, { paid_amount: 100, payment_method: "'تحويل'" })] })
+  add('pay/للشهر مسيرة وصُرفت كلُّها', 'admin_a', salary({}), { before: [mirror(id.c4_sales, { payroll_paid: 20 }), ...sheet(id.c4_sales, { paid: true })] })
+  add('pay/للشهر مسيرة ودفعةٌ بحسابها', 'admin_a', salary({}), { before: [...sheet(id.c4_sales, { paid_amount: 295 }), "insert into bank_accounts (id, business_id, label) values (60, 1, 'ب')", `insert into payroll_payments (business_id, payroll_run_id, payroll_line_id, amount, method, bank_account_id, paid_on) values (1, 930, 940, 295, 'تحويل', 60, ${M0})`] })
+  add('pay/للشهر مسيرةٌ ليس فيها', 'admin_a', salary({ basic_salary: 999 }), { before: [mirror(id.c4_sales), ...sheet(id.c4_off)] })
+  add('pay/اثنان على راتبٍ واحد', 'admin_a', { parallel: [salary({ basic_salary: 10 }), put(e, { ...base, basic_salary: 10 }, { as: 'c4_owner2' })] }, { anyOrder: true, ignore: ['user_name', 'description'] })
 
   // ── التعطيل وكلمة المرور ──
   add('toggle/تعطيل', 'admin_a', post(`${e}/toggle`), { probe: SESSIONS(id.c4_sales) })
@@ -192,7 +217,7 @@ export default function (id) {
 
   // ── واتساب للموظّفين ──
   const levels = (o) => post(`${E}/whatsapp-inbox`, { levels: o })
-  add('inbox/تغيير', 'admin_a', levels({ [id.c4_sales]: 'reply', [id.c4_mgr]: 'none', [id.c4_mgrview]: 'view' }))
+  add('inbox/تغيير', 'admin_a', levels({ [id.c4_sales]: 'reply', [id.c4_mgr]: 'none', [id.c4_mgrview]: 'view' }), { unordered: true })
   add('inbox/بلا تغيير', 'admin_a', levels({ [id.c4_mgr]: 'reply' }))
   add('inbox/من مدير يردّ', 'c4_mgr', levels({ [id.cashier_a]: 'view' }))
   add('inbox/من مدير يشاهد', 'c4_mgrview', levels({ [id.cashier_a]: 'view' }))
@@ -222,7 +247,7 @@ export default function (id) {
   add('settings/عملة بلا رمز معروف', 'admin_a', set({ currency: 'INR' }), { before: "insert into currencies (business_id, code, name, symbol, rate, is_base, active) values (1, 'OMR', 'ر.ع', 'ر.ع', 1, true, true)" })
   add('settings/العملة عربيّة الأحرف', 'admin_a', set({ currency: 'ريا' }), { before: "insert into currencies (business_id, code, name, symbol, rate, is_base, active) values (1, 'OMR', 'ر.ع', 'ر.ع', 1, true, true)" })
   add('settings/الاعتماد الثنائيّ', 'admin_a', set({ dual_approval_corrections: true }), { before: `update users set permissions = '["financialCorrection.approve"]' where id = ${id.c4_sales}` })
-  add('settings/الاعتماد الثنائيّ ولا معتمِد غيره', 'admin_a', set({ dual_approval_corrections: true, pay_cash: true }), { before: `update users set permissions = case when id in (${id.c4_sales}, ${id.c4_off}) then permissions else '[]' end, status = 'معطل' where business_id = 1 and id <> ${id.admin_a} and role in ('admin', 'manager')` })
+  add('settings/الاعتماد الثنائيّ ولا معتمِد غيره', 'admin_a', set({ dual_approval_corrections: true, pay_cash: true }), { before: [`update users set permissions = '[]' where business_id = 1 and id <> ${id.admin_a}`, `update users set permissions = '["financialCorrection.approve"]' where id = ${id.c4_off}`] })
   add('settings/الاعتماد الثنائيّ من غير المالك', 'manager_a', set({ dual_approval_corrections: '1' }))
   add('settings/الاعتماد الثنائيّ كما هو من غير المالك', 'manager_a', set({ dual_approval_corrections: '1' }), { before: kv({ dual_approval_corrections: '1' }) })
   add('settings/إطفاء الاعتماد الثنائيّ', 'admin_a', set({ dual_approval_corrections: 0 }), { before: kv({ dual_approval_corrections: '1' }) })
@@ -230,7 +255,6 @@ export default function (id) {
   add('settings/مديران معًا', 'admin_a', { parallel: [set({ pay_cash: true }), set({ pay_card: true }, { as: 'c4_owner2' })] }, { anyOrder: true })
 
   // ── التهيئة والمحذوفات ──
-  const page = (path) => ({ method: 'GET', path })
   add('setup/قراءة', 'admin_a', page('/admin/setup'))
   add('setup/قراءة ما نقص', 'c4_settings', page('/admin/setup'), { before: [en, "update businesses set name = 'متجري', phone = '9', address = ' ', logo = 'logos/a.png', created_at = '2026-01-01' where id = 1", ...kv({ vat_number: 'OM1' })] })
   add('setup/قراءة بعد الإقرار', 'admin_a', page('/admin/setup'), { before: ["update businesses set name = 'متجري', identity_confirmed_at = now() where id = 1", ...kv({ vat_enabled: '0' })] })
@@ -238,12 +262,12 @@ export default function (id) {
   add('setup/إقرارُ اسمٍ مكانَ الاسم', 'admin_a', post('/admin/setup/confirm', {}), { before: "update businesses set name = 'My store' where id = 1" })
   add('setup/إقرارُ اسمٍ فارغ', 'admin_a', post('/admin/setup/confirm', {}), { before: [en, "update businesses set name = '  ' where id = 1"] })
   const R = "(now() at time zone 'Asia/Muscat')", spend = (n, more = {}) => { const r = { id: n, business_id: 1, reference: `'EXP-${n}'`, type: "'إيجار'", amount: 5.5, spent_at: `(${R})::date`, method: "'نقدي'", status: "'مدفوع'", deleted_at: `${R} - interval '${n - 899} hours'`, ...more }; return `insert into expenses (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
-  const entry = (n, expense, more = {}) => { const r = { id: n, business_id: 1, entry_date: "'2026-11-05'", description: "'ق'", sourceable_type: `'App\\Models\\Expense'`, sourceable_id: expense, reference: `'JE-${n}'`, ...more }; return `insert into journal_entries (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const entry = (n, expense, more = {}) => { const r = { id: n, business_id: 1, entry_date: "'2026-11-05'", description: "'ق'", sourceable_type: `'App\\Models\\Expense'`, sourceable_id: expense, number: `'JE-${n}'`, ...more }; return `insert into journal_entries (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const TRASHED = [
-    `update products set deleted_at = ${R} - interval '3 days', quantity = 0 where id = (select min(id) from products where business_id = 1)`,
+    `update products set deleted_at = ${R} - interval '3 days 1 hour', quantity = 0 where id = (select min(id) from products where business_id = 1)`,
     `insert into activity_logs (business_id, user_name, action, subject_type, subject_id, description) select 1, 'حاذف', 'deleted', 'product', min(id), 'x' from products where business_id = 1`,
     `insert into products (id, business_id, name, quantity, deleted_at) values (900, 1, 'قديم بلا أثر', 0, '2026-01-01'), (901, 1, 'قديم له رصيد', 4, '2026-01-02'), (902, 2, 'صنف الجار', 0, now())`,
-    `insert into customers (id, business_id, name, phone, points, deleted_at) values (900, 1, 'عميل', '9', 7, ${R} - interval '89 days'), (901, 1, 'قديم', null, 0, '2026-01-01')`,
+    `insert into customers (id, business_id, name, phone, points, deleted_at) values (900, 1, 'عميل', '9', 7, ${R} - interval '89 days 1 hour'), (901, 1, 'قديم', null, 0, '2026-01-01')`,
     spend(900, { description: "'وصف'" }), spend(901, { spent_at: "'2026-10-10'" }), spend(902, { spent_at: "'2026-10-10'", deleted_at: "'2026-01-01'" }), spend(903, { status: "'غير مدفوع'" }), spend(904, { method: "'قيد داخلي'", deleted_at: "'2026-01-03'" }), spend(905, { spent_at: "'2026-09-01'", payroll_key: "'1:1:x'" }), spend(906), spend(907, { spent_at: "'2026-08-01'" }), spend(908, { deleted_at: "'2026-01-04'" }),
     entry(900, 906), entry(901, 907, { reversed_at: 'now()' }), entry(902, 907, { reverses_id: 901, entry_date: "'2026-11-20'" }), entry(903, 908, { reversed_at: 'now()' }),
   ]
@@ -267,6 +291,11 @@ export default function (id) {
   add('brand/طويل', 'admin_a', post(`${G}/documents/brand`, { primary: '#1234567890' }))
   add('cover/لا شيء', 'admin_a', post(`${G}/documents/cover`, {}))
   add('cover/إزالة وليس ثمّة غلاف', 'admin_a', post(`${G}/documents/cover`, { remove: true }))
+  add('cover/إزالة غلافٍ محفوظ', 'admin_a', post(`${G}/documents/cover`, { remove: true }), { before: kv({ document_cover: 'covers/c4.jpg' }) })
+  add('logo/لا شيء', 'admin_a', post(`${G}/logo`, {}))
+  add('logo/إزالة', 'admin_a', post(`${G}/logo`, { remove: 1 }), { before: "update businesses set logo = 'logos/c4.png' where id = 1" })
+  add('logo/إزالةٌ وليس ثمّة شعار', 'c4_settings', post(`${G}/logo`, { remove: 1 }))
+  add('logo/ليس صورة', 'admin_a', { path: `${G}/logo`, multipart: { logo: { bytes: 'x', type: 'image/png', name: 'a.png' } } }, { before: en })
   add('cover/ليس صورة', 'admin_a', { path: `${G}/documents/cover`, multipart: { cover: { bytes: 'text', type: 'image/png', name: 'a.png' } } })
 
   // ── التنبيهات المخصّصة ──
@@ -279,6 +308,7 @@ export default function (id) {
   add('alert/إطفاء', 'admin_a', put(`${N}/900`, { active: false }), { before: own() })
   add('alert/تشغيل المشغَّل', 'admin_a', put(`${N}/900`, { active: true }), { before: own() })
   add('alert/من قاعدة إلى تذكير', 'admin_a', put(`${N}/900`, { type: 'reminder', message: 'م', section: 'orders', due_at: '2027-01-05 09:30' }), { before: own() })
+  add('alert/من تذكير إلى قاعدة', 'admin_a', put(`${N}/900`, { type: 'rule', message: 'م', section: 'orders', metric: 'daily_sales', operator: '>', threshold: 1 }), { before: [own(), "update custom_alerts set type = 'reminder', due_at = '2027-01-01', metric = null where id = 900"] })
   add('alert/تعديل', 'admin_a', put(`${N}/900`, { type: 'rule', message: 'جديد', section: 'orders', metric: 'pending_orders', operator: '>', threshold: 5 }), { before: own() })
   add('alert/حذف', 'admin_a', del(`${N}/900`), { before: own() })
   add('alert/تنبيه الجار', 'admin_a', [put(`${N}/900`, { active: false }), del(`${N}/900`)], { before: own(2) })
@@ -312,7 +342,8 @@ export default function (id) {
   add('peripheral/طباعة الفواتير حيث فُتحت', 'admin_a', post(`${till}/peripherals`, { ...print, auto_print_customer_invoices: true, auto_print_website_confirm: 1 }), { before: 'update businesses set customer_invoice_preparation_enabled = true' })
   add('peripheral/طابعة شبكة', 'admin_a', post(`${till}/peripherals`, { ...print, connection: 'network', address: '192.168.1.50', port: '9100' }))
   add('peripheral/عنوانٌ خارج الشبكة', 'admin_a', post(`${till}/peripherals`, { ...print, connection: 'network', address: '8.8.8.8' }))
-  add('peripheral/ماسحٌ يُمحى عنه ما للطابعة', 'admin_a', post(`${till}/peripherals`, { name: 'م', type: 'ماسح باركود', connection: 'usb', address: 'x', port: 5, paper_width: 80, auto_print: true, is_receipt_printer: true, active: null }))
+  add('peripheral/ماسحٌ يُمحى عنه ما للطابعة', 'admin_a', post(`${till}/peripherals`, { name: 'م', type: 'ماسح باركود', connection: 'usb', address: 'x', port: 5, paper_width: 80, auto_print: true, is_receipt_printer: true }))
+  add('peripheral/active فارغ', 'admin_a', post(`${till}/peripherals`, { ...print, active: null }))
   add('peripheral/مدخل فاسد', 'admin_a', post(`${till}/peripherals`, { type: 'x', connection: 'network', port: 0, paper_width: 70 }), { before: en })
   add('peripheral/تعديل', 'admin_a', put(`${till}/peripherals/800`, { ...print, active: false, paper_width: '80' }), { before: printer() })
   add('peripheral/تعيينُها للإيصال ينزعه عن غيرها', 'admin_a', put(`${till}/peripherals/800`, { ...print, is_receipt_printer: true }), { before: [printer(), printer({ id: 802, is_receipt_printer: true })] })
@@ -344,6 +375,8 @@ export default function (id) {
   add('language/عربيّة كما هي', 'admin_a', post('/admin/language', { locale: 'ar' }))
   add('language/غير مدعومة', 'admin_a', post('/admin/language', { locale: 'fr' }))
   add('language/من كاشير بلا لوحة', 'cashier_a', post('/admin/language', { locale: 'en' }))
+  add('language/من محاسب', 'accountant_a', post('/admin/language', { locale: 'en' }))
+  add('language/ممّن لا يفتح إلّا المحادثات', 'c4_inbox', post('/admin/language', { locale: 'en' }))
   add('language/ضيف بجلسة', 'admin_a', post('/language', { locale: 'en' }))
   add('language/ضيف بقيمة فاسدة', 'admin_a', post('/language', {}))
 
@@ -353,6 +386,7 @@ export default function (id) {
   add('support/متجر منتهٍ للعرض فقط', 'support:admin_c', post(B, { name: 'x' }))
   add('support/متجر منتهٍ وعميل JSON', 'support:admin_c', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }))
   add('support/404 تُسجَّل', 'support:admin_a', del(`${B}/${id.bother}`))
+  add('support/تعديلٌ مرفوض بالتحقّق', 'support:admin_a', put(`${B}/${id.b3}`, { name: '' }))
   add('support/حذف', 'support:admin_a', del(`${B}/${id.b3}`))
   add('support/بصمةٌ لا تصحّ', 'support:c4_owner2', post(B, { name: 'x' }), { session: { impersonator_fp: 'x' }, node: 409 })
   add('support/صيانة', 'support:admin_a', put(e, base), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })

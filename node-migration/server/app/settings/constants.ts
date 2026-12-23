@@ -1348,6 +1348,21 @@ export const C = {
             "customers": "العملاء"
         }
     },
+    "VAT_DEFAULT_OFF_FROM": "2026-10-25 00:00:00",
+    "SHOP_PLACEHOLDERS": [
+        "متجري",
+        "My store",
+        "نظام Abad POS",
+        "Abad POS system"
+    ],
+    "TRASH": {
+        "WINDOW_DAYS": 90,
+        "STOCK_LOSS_METHOD": "قيد داخلي",
+        "EXPENSE": "App\\Models\\Expense",
+        "PAID": "مدفوع",
+        "SOLD_SQL": "(EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = products.id AND oi.boutique_id IS NOT NULL) OR EXISTS (SELECT 1 FROM boutique_component_dues bcd WHERE bcd.product_id = products.id))",
+        "KEPT_SQL": "(products.quantity <> 0 OR EXISTS (SELECT 1 FROM branch_stocks bs WHERE bs.product_id = products.id AND bs.quantity <> 0) OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = products.id))"
+    },
     "DUAL_APPROVAL": "dual_approval_corrections",
     "TEMPLATES": {
         "FIELDS": {

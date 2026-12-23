@@ -44,6 +44,7 @@ export default class SettingsController {
   templateEdit = behind(templates.edit)
   templateUpdate = behind(templates.update)
   documentsBrand = behind(templates.saveBrand)
+  settingsLogo = behind(templates.logo)
   documentsCover = behind(templates.cover)
   alertsStore = behind(alerts.store)
   alertsUpdate = behind(alerts.update)

@@ -38,6 +38,15 @@ const routes = JSON.parse(readFileSync(`${POC}/manifest/routes.json`, 'utf8')).r
 check('اسم المسار ⇒ القسم والفعل والغلاف', 'route', [...new Set([...routes, null, '', '0', 'admin', 'pos.', 'pos.payments', 'admin.export', 'admin.export.reports', 'admin.export.x', 'x.y.z'])].map((r) => ({ r })), ({ r }) => ({ section: P.sectionFromRoute(r), action: P.routeAction(r), shell: P.isShell(r) }))
 check('savedBefore', 'known', KNOWN.flatMap((known) => ['2026-12', '2027-01', '2026-11-30', ''].map((since) => ({ known, since }))), (c) => P.savedBefore(c.known, c.since))
 check('التسميات والتلميحات', 'labels', ['ar', 'en'].flatMap((locale) => [true, false].flatMap((holds) => [null, '0', '1'].map((kill) => ({ locale, holds, kill })))), (c) => { const open = C.INVOICE_STOCK.AVAILABLE && c.kill !== '0'; return { sections: P.sectionLabels(c.locale), actions: P.actionLabels(c.locale), for: P.actionLabelsFor(c.locale, c.holds, open), hints: P.actionHints(c.locale), open } })
+// كلمةُ المرور بالاتّجاهين: ما يجزّئه Node يقبله PHP ولا يعيد تجزئته، وما يجزّئه PHP يقبله Node؛ والخاطئةُ تُردّ عند الاثنين
+{
+  const { hashPassword, checkPassword } = await M('password.ts'), plains = ['secret123', 'كلمة سرّ ١٢٣', 'a'.repeat(72), 'ب'.repeat(72), ' spaces 1 ', 'é"\\$2y$', A.temporaryPassword()], bad = []
+  const cases = await Promise.all(plains.map(async (plain) => ({ plain, hash: await hashPassword(plain), short: await hashPassword('other1') })))
+  const theirs = REPLAY ? [] : php('password', cases)
+  for (const [i, t] of theirs.entries()) if (!t.theirs || t.wrong || t.rehash || !(await checkPassword(plains[i], t.made)) || (await checkPassword('other1', t.made))) bad.push({ plain: plains[i], ...t })
+  if (await checkPassword('x', 'not-a-hash')) bad.push('نصٌّ ليس تجزئة')
+  failed += report('كلمة المرور ⇄ password_hash/password_verify', plains.length * 5, bad)
+}
 const { diffForHumans } = await M('human.ts'), stampOf = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 check('diffForHumans', 'ago', Array.from({ length: 1500 }, (_, i) => { const now = Date.UTC(2024 + (i % 4), i % 12, 1 + (i % 31), i % 24, i % 60, i % 59), at = now - (chance(0.05) ? -1 : 1) * Math.floor(1000 * 10 ** (rng() * 9)); return { now: stampOf(now), at: stampOf(at), locale: pick(['ar', 'en']) } }), (c) => diffForHumans(c.at, c.now, c.locale))
 const { assess } = await M('till_health.ts')

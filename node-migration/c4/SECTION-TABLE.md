@@ -1,6 +1,6 @@
 # C4 — جدول القسم (مولَّد: node c4/section-table.mjs)
 
-المسارات: 63 · مسجَّلة في Node: 31
+المسارات: 63 · مسجَّلة في Node: 42
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan
 
@@ -19,13 +19,13 @@
 | DELETE | /admin/branches/{id} | admin.branches.destroy | BranchController@destroy (app/Http/Controllers/Admin/BranchController.php:194) | كتابة غير ماليّة | مسجَّل |  |
 | PUT | /admin/branches/{id} | admin.branches.update | BranchController@update (app/Http/Controllers/Admin/BranchController.php:126) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/branches/{id}/restore | admin.branches.restore | TrashController@restore (app/Http/Controllers/Admin/TrashController.php:331) | كتابة غير ماليّة | مسجَّل |  |
-| GET | /admin/devices | admin.devices.index | DeviceController@index (app/Http/Controllers/Pos/DeviceController.php:149) | قراءة | — |  |
-| POST | /admin/devices/{device}/peripherals | admin.devices.peripherals.store | PeripheralController@store (app/Http/Controllers/Pos/PeripheralController.php:25) | كتابة غير ماليّة | — |  |
-| DELETE | /admin/devices/{device}/peripherals/{id} | admin.devices.peripherals.destroy | PeripheralController@destroy (app/Http/Controllers/Pos/PeripheralController.php:71) | كتابة غير ماليّة | — |  |
-| PUT | /admin/devices/{device}/peripherals/{id} | admin.devices.peripherals.update | PeripheralController@update (app/Http/Controllers/Pos/PeripheralController.php:54) | كتابة غير ماليّة | — |  |
-| DELETE | /admin/devices/{id} | admin.devices.revoke | DeviceController@revoke (app/Http/Controllers/Pos/DeviceController.php:344) | كتابة غير ماليّة | — |  |
-| PUT | /admin/devices/{id} | admin.devices.update | DeviceController@update (app/Http/Controllers/Pos/DeviceController.php:258) | كتابة غير ماليّة | — |  |
-| DELETE | /admin/devices/{id}/record | admin.devices.destroy | DeviceController@destroy (app/Http/Controllers/Pos/DeviceController.php:379) | كتابة غير ماليّة | — |  |
+| GET | /admin/devices | admin.devices.index | DeviceController@index (app/Http/Controllers/Pos/DeviceController.php:149) | قراءة | مسجَّل |  |
+| POST | /admin/devices/{device}/peripherals | admin.devices.peripherals.store | PeripheralController@store (app/Http/Controllers/Pos/PeripheralController.php:25) | كتابة غير ماليّة | مسجَّل |  |
+| DELETE | /admin/devices/{device}/peripherals/{id} | admin.devices.peripherals.destroy | PeripheralController@destroy (app/Http/Controllers/Pos/PeripheralController.php:71) | كتابة غير ماليّة | مسجَّل |  |
+| PUT | /admin/devices/{device}/peripherals/{id} | admin.devices.peripherals.update | PeripheralController@update (app/Http/Controllers/Pos/PeripheralController.php:54) | كتابة غير ماليّة | مسجَّل |  |
+| DELETE | /admin/devices/{id} | admin.devices.revoke | DeviceController@revoke (app/Http/Controllers/Pos/DeviceController.php:344) | كتابة غير ماليّة | مسجَّل |  |
+| PUT | /admin/devices/{id} | admin.devices.update | DeviceController@update (app/Http/Controllers/Pos/DeviceController.php:258) | كتابة غير ماليّة | مسجَّل |  |
+| DELETE | /admin/devices/{id}/record | admin.devices.destroy | DeviceController@destroy (app/Http/Controllers/Pos/DeviceController.php:379) | كتابة غير ماليّة | مسجَّل |  |
 | GET | /admin/employees | admin.employees.index | PageController@employeesIndex (app/Http/Controllers/Admin/PageController.php:631) | قراءة | مسجَّل |  |
 | POST | /admin/employees | admin.employees.store | EmployeeController@store (app/Http/Controllers/Admin/EmployeeController.php:31) | كتابة + رواتب | مسجَّل | تنادي PayrollAccruals::syncEmployee — القيدُ لمسار الدفتر (L-T5B) |
 | GET | /admin/employees/create | admin.employees.create | PageController@employeesCreate (app/Http/Controllers/Admin/PageController.php:666) | قراءة | مسجَّل |  |
@@ -49,15 +49,15 @@
 | POST | /admin/settings/customer-portal/staff | admin.settings.portal.staff | RibbonPortalController@staff (app/Http/Controllers/Admin/RibbonPortalController.php:120) | كتابة غير ماليّة | — |  |
 | POST | /admin/settings/documents/brand | admin.settings.documents.brand | TemplateController@brand (app/Http/Controllers/Admin/TemplateController.php:80) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/documents/cover | admin.settings.documents.cover | TemplateController@cover (app/Http/Controllers/Admin/TemplateController.php:104) | كتابة غير ماليّة | مسجَّل |  |
-| POST | /admin/settings/logo | admin.settings.logo | SettingController@logo (app/Http/Controllers/Admin/SettingController.php:583) | كتابة غير ماليّة | — |  |
+| POST | /admin/settings/logo | admin.settings.logo | SettingController@logo (app/Http/Controllers/Admin/SettingController.php:583) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/recovery-email | admin.settings.recovery.start | RecoveryEmailController@start (app/Http/Controllers/Admin/RecoveryEmailController.php:54) | كتابة غير ماليّة | — |  |
 | POST | /admin/settings/recovery-email/confirm | admin.settings.recovery.confirm | RecoveryEmailController@confirm (app/Http/Controllers/Admin/RecoveryEmailController.php:113) | كتابة غير ماليّة | — |  |
 | GET | /admin/settings/templates/{type} | admin.settings.templates.edit | TemplateController@edit (app/Http/Controllers/Admin/TemplateController.php:31) | قراءة | مسجَّل |  |
 | POST | /admin/settings/templates/{type} | admin.settings.templates.update | TemplateController@update (app/Http/Controllers/Admin/TemplateController.php:49) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/templates/{type}/preview | admin.settings.templates.preview | TemplateController@preview (app/Http/Controllers/Admin/TemplateController.php:133) | كتابة غير ماليّة | — |  |
-| GET | /admin/settings/trash | admin.settings.trash | TrashController@index (app/Http/Controllers/Admin/TrashController.php:77) | قراءة | — |  |
-| GET | /admin/setup | admin.setup.index | SetupController@index (app/Http/Controllers/Admin/SetupController.php:29) | قراءة | — |  |
-| POST | /admin/setup/confirm | admin.setup.confirm | SetupController@confirm (app/Http/Controllers/Admin/SetupController.php:64) | كتابة غير ماليّة | — |  |
+| GET | /admin/settings/trash | admin.settings.trash | TrashController@index (app/Http/Controllers/Admin/TrashController.php:77) | قراءة | مسجَّل |  |
+| GET | /admin/setup | admin.setup.index | SetupController@index (app/Http/Controllers/Admin/SetupController.php:29) | قراءة | مسجَّل |  |
+| POST | /admin/setup/confirm | admin.setup.confirm | SetupController@confirm (app/Http/Controllers/Admin/SetupController.php:64) | كتابة غير ماليّة | مسجَّل |  |
 | GET | /admin/subscription/addons | admin.subscription.addons | SubscriptionAddonController@index (app/Http/Controllers/Admin/SubscriptionAddonController.php:49) | مال/باقة | — | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
 | PUT | /admin/subscription/addons/{id}/renews | admin.subscription.addons.renews | SubscriptionAddonController@renews (app/Http/Controllers/Admin/SubscriptionAddonController.php:94) | مال/باقة | — | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
 

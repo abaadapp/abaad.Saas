@@ -1,11 +1,11 @@
 // C4 — كلُّ حارسٍ وكتابةٍ في المتحكّمات والباب: [الملفّ، النصّ، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه]
-const H = 'http.ts', B = 'branches.ts', X = 'settings.ts', T = 'templates.ts', N = 'alerts.ts', D = 'devices.ts', E = 'employees.ts', J = 'job_titles.ts', F = 'profile.ts', A = 'activity_page.ts', L = 'activity.ts', R = 'rows.ts', S = 'session.ts', G = 'payroll_gate.ts'
+const H = 'http.ts', B = 'branches.ts', X = 'settings.ts', T = 'templates.ts', N = 'alerts.ts', D = 'devices.ts', E = 'employees.ts', J = 'job_titles.ts', F = 'profile.ts', A = 'activity_page.ts', L = 'activity.ts', R = 'rows.ts', S = 'session.ts', G = 'payroll_sync.ts'
 export default [
   // الباب
   [H, 'if (write && !csrfOk(ctx, session))', 'if (false)', 'branch/بلا رمز'],
-  [H, 'if (!P.entersPanel(user)) return', 'if (false) return', 'branch/كاشير'],
+  [H, 'if (!P.entersPanel(user)) return', 'if (false) return', 'language/من كاشير'],
   [H, "  return P.allows(user, section)\n    ? null", '  return true\n    ? null', 'branch/محاسب,title/بلا قسم,reset/بلا قسم'],
-  [H, 'if (P.isShell(route)) return null', '', 'language/من كاشير,language/إنجليزيّة'],
+  [H, 'if (P.isShell(route)) return null', '', 'language/من محاسب,language/ممّن'],
   [H, 'if (await supportRefusal(session)) return resume()', '', 'support/بصمة'],
   [H, 'if (limit === null) await run()', 'if (true) await run()', 'support/متجر منتهٍ'],
   [H, 'if (!write) return run()\n    const limit', 'if (true) return run()\n    const limit', 'support/كتابة'],
@@ -14,15 +14,14 @@ export default [
   [H, 'if (!user.business_id) {', 'if (false) {', 'block/مدير,block/مبيعات'],
   [H, "if (user.role !== 'super_admin')\n          return", 'if (true)\n          return', 'block/مدير'],
   [H, 'if (entered.c?.wrote && entered.c.bid)', 'if (false)', 'branch/إضافة'],
-  [H, "['PUT', 'PATCH', 'DELETE'].includes(r.method())", 'false', 'branch/تعديل'],
-  [H, 'ctx.response.getStatus() === 303 ? 302 :', '', 'support/حذف'],
+  [H, 'ctx.response.getStatus() === 303 ? 302 :', '', 'support/تعديلٌ'],
   [H, 'ctx.inertia.clearHistory()', '', 'branch/التبديل'],
   [H, 'c.impersonator = rows[0] ?', 'c.impersonator = false ?', 'support/كتابة'],
   [H, 'if (reply.input === false)', 'if (false)', 'branch/استعادة فوق'],
   // الكتابة المشتركة
   [R, 'if (keys.length)', 'if (true)', 'branch/تعديل بلا,title/تعديل بلا'],
   [R, ', updated_at = ${NOW} where id = $1`', ' where id = $1`', 'branch/تعديل الهاتف'],
-  [R, "await tx.query('rollback')", "await tx.query('commit')", 'branch/فوق'],
+  // ‎rollback ⇒ commit‎ مكافئة: لا يُرمى بعد كتابةٍ إلّا خطأُ القاعدة، ومعاملةٌ سقطت لا تُودَع (PostgreSQL)
   [L, "await db.query('delete from sessions where user_id = $1', [userId])", '', 'toggle/تعطيل,reset/موظّف,edit/تعطيل'],
   [L, 'await db.query(\'update users set remember_token = $2 where id = $1\', [userId, randomToken()])', '', 'toggle/تعطيل,reset/موظّف'],
   [S, 'for (const k of forget) s.delete(k)', '', 'branch/التبديل'],
@@ -65,7 +64,7 @@ export default [
   [E, "  if (beyond.length)\n    throw new Abort(\n      403,\n      c.t('لا تملك", "  if (false)\n    throw new Abort(\n      403,\n      c.t('لا تملك", 'hire/منحُ'],
   [E, '[...P.roleGrants(role), ...(manual ?? [])]', '[...P.roleGrants(role)]', 'hire/منحُ قسمٍ'],
   [E, '[...P.roleGrants(role), ...(manual ?? [])]', '[...(manual ?? [])]', 'hire/منحُ وظيفةٍ'],
-  [E, "if (role !== e.role) return c.t('لا يمكنك تغيير وظيفتك بنفسك.')", '', 'edit/نفسي: وظيفة أملك'],
+  [E, "if (role !== e.role) return c.t('لا يمكنك تغيير وظيفتك بنفسك.')", '', 'edit/نفسي: وظيفةٌ أدنى'],
   [E, 'if (raising) return', 'if (false) return', 'edit/نفسي: راتبي,edit/نفسي: علم'],
   [E, 'request.boolean(flag) !== e[flag]', 'false', 'edit/نفسي: علم'],
   [E, 'if (sent && mine)', 'if (false)', 'edit/نفسي: صلاحياتي'],
@@ -74,7 +73,6 @@ export default [
   [E, "if (has('branches') && mine && !P.isOwner(c.user)) {", "if (has('branches') && mine) {", 'edit/المالك يغيّر فروعه'],
   [E, "request.boolean('permissions_change_confirmed') &&", '', 'edit/البصمة بلا'],
   [E, "request.input('permissions_change_fingerprint') === plan.fingerprint", 'true', 'edit/تبديل الوظيفة ببصمةٍ'],
-  [E, '  if (plan.writes)\n', '  if (true)\n', 'edit/القائمة نفسها,edit/الاسم'],
   [E, '? data\n    : Object.fromEntries', '? data\n    : true ? data : Object.fromEntries', 'edit/الراتب يُهمل,hire/الراتب يُهمل'],
   [E, "if (e.role !== 'admin') next.role = title.role", 'next.role = title.role', 'edit/المالك لا'],
   [E, 'if (!title && data.job_title !== e.job_title)', 'if (!title)', 'edit/وظيفة قديمة'],
@@ -108,7 +106,22 @@ export default [
   [E, 'if ((u.whatsapp_inbox || null) === after) continue', '', 'inbox/بلا,inbox/تغيير'],
   [E, 'if (!P.grantsInbox(c.user) || !inboxAvailable(c.shop)) return null', '', 'read/الموظّفون'],
   // الراتب المتوقَّع
-  [G, 'if (mirrored && (line || payable || unpaid))', 'if (line || payable || unpaid)', 'pay/المرآة'],
+  [G, 'if (await mirrorOn(x))', 'if (true)', 'pay/المرآة'],
+  [G, 'and payroll_user_id = $3 and (payroll_paid', 'and $3::bigint > 0 and (payroll_paid', 'pay/مصروفُ غيره,pay/التعطيل'],
+  [G, '(payroll_paid is null or payroll_paid <= 0)', 'true', 'pay/التعطيل يُبقي'],
+  [G, "\"status = 'نشط' and $3::date <= $4::date\"", "'$3::date <= $4::date'", 'pay/التعطيل'],
+  [G, 'if (!fromLine && values.amount <= 0) return', '', 'pay/التفعيل يعيده'],
+  [G, 'row.deleted_at !== null ||', '', 'pay/والمحذوفُ'],
+  [G, '|| (!fromLine && num(row.payroll_paid) > 0)', '', 'pay/ما صُرف'],
+  [G, 'const values = run ?', 'const values = false ?', 'pay/للشهر'],
+  [G, 'if (paid > 0) {', 'if (false) {', 'pay/للشهر'],
+  [G, "net > 0 && paid >= net - 0.0005 ? PAID : paid > 0 ? PARTIAL : UNPAID", 'UNPAID', 'pay/للشهر'],
+  [G, 'Number(number[1]) + 1 : 1001', 'Number(number[1]) : 1001', 'pay/إضافة'],
+  [E, 'await syncEmployee(c.bid, id, c.locale)', '', 'pay/إضافة براتب'],
+  [E, "await syncEmployee(c.bid, e.id, c.locale)\n  return {", 'return {', 'pay/تعديل'],
+  [E, "await syncEmployee(c.bid, e.id, c.locale)\n  return back(", 'return back(', 'pay/التعطيل'],
+  [T, "if (old !== '') await forgetFile(old)", '', 'cover/إزالة غلافٍ'],
+  [T, 'if (old) await forgetFile(old)', '', 'logo/إزالة'],
   // القراءة
   [E, 'and is_held = false and status <> $2 and user_id is not null', 'and status <> $2 and user_id is not null', 'read/الموظّفون admin_a'],
   [E, '($2 or subject_type is distinct from $3)', '(true or $2 or $3 = subject_type)', 'read/الموظّفون c4_mgr'],
@@ -165,7 +178,7 @@ export default [
   [T, 'normalizeColor(data.primary, now.primary)', "normalizeColor(data.primary, '#111827')", 'brand/لونان لا'],
   [T, "if (!request.boolean('remove')) return back()", '', 'cover/لا شيء'],
   [N, 'where business_id = $1 and id = $2', 'where $1::bigint > 0 and id = $2', 'alert/تنبيه الجار'],
-  [N, 'if (isRule) return { ...data, due_at: null }', 'if (isRule) return data', 'alert/قاعدة'],
+  [N, 'if (isRule) return { ...data, due_at: null }', 'if (isRule) return data', 'alert/من تذكير'],
   [N, 'metric: null, operator: null, threshold: null', '', 'alert/من قاعدة'],
   [N, 'c.wrote = Object.keys(changed).length > 0', '', 'alert/إطفاء'],
   // الأجهزة

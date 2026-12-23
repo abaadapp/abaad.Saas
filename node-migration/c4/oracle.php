@@ -60,6 +60,7 @@ $run = [
         }
         return $r;
     },
+    'password' => fn ($c) => ['theirs' => Illuminate\Support\Facades\Hash::check($c['plain'], $c['hash']), 'wrong' => Illuminate\Support\Facades\Hash::check($c['plain'].'x', $c['short']), 'rehash' => Illuminate\Support\Facades\Hash::needsRehash($c['hash']), 'made' => Illuminate\Support\Facades\Hash::make($c['plain'])],
     'ago' => function ($c) { app()->setLocale($c['locale']); Carbon\Carbon::setLocale($c['locale']); Carbon\Carbon::setTestNow($c['now']); return Carbon\Carbon::parse($c['at'])->diffForHumans(); },
     'till' => fn ($c) => array_map(fn ($issues) => array_map(fn ($i) => array_diff_key($i, ['other' => 1]), $issues), App\Support\TillHealth::assess($c['devices'], $c['peripherals'])),
     'nobody' => fn () => ['owner' => Permissions::isOwner(null), 'money' => Permissions::seesDashboardMoney(null), 'bySections' => Permissions::entersBySections(null), 'canView' => WhatsAppInbox::canView(null), 'panel' => Permissions::entersPanel(null), 'entry' => Permissions::panelEntry(null), 'grantable' => Permissions::grantable(null), 'grantsInbox' => Permissions::grantsInbox(null), 'dues' => BoutiqueAccess::read(null), 'holds' => App\Support\Boutiques::holds(null), 'inbox' => WhatsAppInbox::available(null)],

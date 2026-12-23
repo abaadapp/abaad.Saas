@@ -32,6 +32,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.setup.confirm': [C, 'setupConfirm'],
   'admin.settings.trash': [C, 'trashIndex'],
   'admin.settings.update': [C, 'settingsUpdate'],
+  'admin.settings.logo': [C, 'settingsLogo'],
   'admin.settings.templates.edit': [C, 'templateEdit'],
   'admin.settings.templates.update': [C, 'templateUpdate'],
   'admin.settings.documents.brand': [C, 'documentsBrand'],

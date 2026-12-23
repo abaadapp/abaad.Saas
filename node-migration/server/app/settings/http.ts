@@ -113,14 +113,9 @@ export function sendError(
 function sendJson(ctx: HttpContext, status: number, body: unknown) {
   return ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 }
-/** وسيطُ Inertia: ‎302‎ بعد PUT/PATCH/DELETE تصير ‎303‎ كي لا يُعاد الفعل على الصفحة التالية */
+/** ‎302‎، ويجعلها وسيطُ Inertia ‎303‎ بعد PUT/PATCH/DELETE كي لا يُعاد الفعل على الصفحة التالية */
 export function redirect(ctx: HttpContext, to: string) {
-  const r = ctx.request
-  const see = r.header('x-inertia') && ['PUT', 'PATCH', 'DELETE'].includes(r.method())
-  return ctx.response
-    .status(see ? 303 : 302)
-    .header('location', to)
-    .send('')
+  return ctx.response.status(302).header('location', to).send('')
 }
 
 /** Tenancy::supportViewOnly */

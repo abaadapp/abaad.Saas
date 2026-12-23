@@ -1,0 +1,105 @@
+<?php
+// C12 — بيانات القسم الاصطناعيّة، تُبنى بخدمات Laravel نفسها (Billing وAddonOrders وUnifiedAgreement…) لا بصفوفٍ ماليّة مكتوبة بيد. تطبع خريطة المعرّفات JSON.
+// يشغّلها c12/world.mjs داخل لقطةٍ تعود بعدها القاعدة كما كانت.
+require dirname(__DIR__).'/t4/boot.php';
+use App\Models\{Business, Plan, Sector, User, Branch, SubscriptionAddon, BusinessAddon, AddonOrder, Invoice, Subscription, SubscriptionAgreement, PlatformDocument, PlatformDocumentTemplate, PlanPolicyPrice, Setting, WhatsAppMessagePack};
+use App\Support\{Billing, PlatformDocuments, WhatsAppPacks};
+use App\Support\Addons\{AddonOrders, Catalog, PricingPolicy};
+use App\Support\Agreements\{NewCompanyAgreement, UnifiedAgreement};
+use Illuminate\Support\Facades\DB;
+app()->setLocale('ar');
+$super = User::where('email', 'super@poc.test')->firstOrFail();
+auth()->setUser($super);
+$id = new ArrayObject; // كائنٌ لا مصفوفة: الدوالّ السهميّة تأخذ نسخةً من المصفوفة
+$set = fn (string $k, $v) => Setting::updateOrCreate(['business_id' => null, 'key' => $k], ['value' => $v]);
+foreach (['app_name' => 'أبعاد التجريبيّ', 'legal_name' => 'شركة أبعاد الاصطناعيّة', 'legal_trade_name' => 'أبعاد', 'legal_cr' => '1234567', 'legal_address' => 'مسقط / الخوير', 'official_email' => 'team@poc.test', 'phone' => '90000000', 'website' => 'https://poc.test',
+    'billing_bank_name' => 'بنك تجريبيّ', 'billing_bank_iban' => 'OM00TEST', 'invoice_payment_methods' => "تحويل بنكيّ\nنقدًا", 'platform_invoice_primary' => '#ABC', 'platform_invoice_footer' => 'شكرًا', 'billing_vat_number' => 'OM1100'] as $k => $v) { $set($k, $v); }
+
+// ── الباقات والقطاعات ──
+$caps = array_keys(App\Support\PlanFeatures::CAPABILITIES);
+$mk = fn (string $key, array $a) => $id["plan_$key"] = Plan::create($a + ['features' => ['ميزة أولى', 'ميزة/ثانية'], 'color' => 'info', 'is_popular' => false])->id;
+$sector2 = Sector::create(['code' => 'c12_food', 'name' => 'قطاع المطاعم', 'name_en' => 'Food', 'icon' => 'store', 'sort' => 5, 'active' => false, 'system' => 'abaad'])->id; $id['sector2'] = $sector2;
+$mk('basic', ['name' => 'الأساسيّة', 'name_en' => 'Basic', 'code' => 'basic', 'monthly_price' => 9.9, 'yearly_price' => 99, 'max_branches' => 1, 'max_employees' => 3, 'max_products' => 100, 'capabilities' => ['reports_advanced']]);
+$mk('pro', ['name' => 'المتقدّمة', 'name_en' => 'Pro', 'code' => 'pro', 'monthly_price' => 25.555, 'yearly_price' => 255.5, 'max_branches' => 3, 'max_employees' => 10, 'max_products' => null, 'capabilities' => ['reports_advanced', 'website', 'loyalty', 'custom_permissions']]);
+$mk('enterprise', ['name' => 'المؤسّسات', 'name_en' => null, 'code' => 'enterprise', 'monthly_price' => 60, 'yearly_price' => 600.125, 'max_branches' => null, 'max_employees' => null, 'max_products' => null, 'capabilities' => $caps, 'is_popular' => true]);
+$mk('food', ['name' => 'مطاعم', 'code' => 'c12_food', 'monthly_price' => 15, 'yearly_price' => 150, 'max_branches' => 1, 'max_employees' => 1, 'max_products' => 1, 'capabilities' => [], 'sector_id' => $sector2]);
+$mk('free', ['name' => 'مجّانيّة', 'code' => null, 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => null, 'max_employees' => null, 'max_products' => null, 'capabilities' => null]);
+PlanPolicyPrice::create(['plan_id' => $id['plan_pro'], 'policy' => PricingPolicy::ADDONS, 'monthly_price' => 19.995, 'yearly_price' => 199.9]);
+foreach (SubscriptionAddon::all() as $a) { $id['addon_'.$a->code] = $a->id; }
+$free = SubscriptionAddon::create(['name' => 'إضافة مجّانيّة', 'name_en' => 'Free add-on', 'pricing' => 'free', 'unit' => 'store', 'for_sale' => true, 'for_new_merchants' => true, 'sort' => 90]); $id['addon_free'] = $free->id;
+$usage = SubscriptionAddon::create(['name' => 'رسائل بالاستعمال', 'pricing' => 'paid', 'unit' => 'usage', 'monthly_price' => 1.111, 'yearly_price' => 11.1, 'for_sale' => true, 'for_new_merchants' => true, 'sort' => 91, 'description' => 'وصفٌ خاصّ', 'description_en' => 'Own words']); $id['addon_usage'] = $usage->id;
+$off = SubscriptionAddon::create(['name' => 'موقوفة البيع', 'pricing' => 'paid', 'unit' => 'store', 'monthly_price' => 3, 'yearly_price' => 30, 'for_sale' => false, 'for_new_merchants' => true, 'sort' => 92]); $id['addon_off'] = $off->id;
+DB::table('subscription_addons')->whereIn('code', ['whatsapp_business_app', 'whatsapp_api', 'instagram', 'whatsapp_own_number'])->update(['for_sale' => true, 'for_new_merchants' => true]);
+DB::table('subscription_addon_plans')->delete();
+foreach ([['pos', 'basic', 'eligible'], ['pos', 'pro', 'included'], ['website', 'basic', 'eligible'], ['website', 'pro', 'eligible'], ['loyalty', 'pro', 'included'], ['loyalty', 'basic', 'eligible'], ['whatsapp', 'pro', 'eligible'], ['whatsapp', 'enterprise', 'included'], ['extra_branch', 'pro', 'eligible'],
+    ['gift_orders', 'pro', 'eligible'], ['whatsapp_own_number', 'pro', 'eligible'], ['whatsapp_api', 'pro', 'eligible'], ['instagram', 'pro', 'eligible'], ['instagram', 'basic', 'eligible'], ['whatsapp_business_app', 'pro', 'eligible']] as [$c, $p, $m]) {
+    DB::table('subscription_addon_plans')->insert(['subscription_addon_id' => $id["addon_$c"], 'plan_id' => $id["plan_$p"], 'mode' => $m, 'created_at' => now(), 'updated_at' => now()]);
+}
+foreach ([$free->id, $usage->id, $off->id] as $aid) { foreach (['pro', 'basic'] as $p) { DB::table('subscription_addon_plans')->insert(['subscription_addon_id' => $aid, 'plan_id' => $id["plan_$p"], 'mode' => 'eligible', 'created_at' => now(), 'updated_at' => now()]); } }
+
+// ── الشركات ──
+$shop = function (string $key, string $plan, array $a = []) use (&$id) {
+    $b = Business::create($a + ['name' => "متجر C12 $key", 'type' => 'محل ورود', 'owner_name' => "مالك $key", 'phone' => '9'.str_pad((string) (crc32($key) % 10000000), 7, '0', STR_PAD_LEFT), 'email' => "c12-$key@poc.test", 'city' => 'مسقط', 'address' => 'شارع/1',
+        'plan_id' => $id["plan_$plan"] ?? null, 'status' => 'نشط', 'starts_at' => now()->subMonths(3)->toDateString(), 'ends_at' => now()->addDays(20)->toDateString(), 'pricing_policy' => 'legacy']);
+    return $id["shop_$key"] = tap($b)->refresh()->id;
+};
+$shop('legacy', 'basic');
+$shop('expired', 'pro', ['ends_at' => now()->subDays(9)->toDateString()]);
+$shop('addons', 'pro', ['pricing_policy' => 'addons_v1', 'name_en' => 'C12 Addons']);
+$shop('addons2', 'pro', ['pricing_policy' => 'addons_v1', 'ends_at' => null]);
+$shop('unpriced', 'basic', ['pricing_policy' => 'addons_v1']);
+$shop('strict', 'pro'); NewCompanyAgreement::seal(Business::find($id['shop_strict']), NewCompanyAgreement::PLATFORM_FORM, 'paid', $super);
+$shop('awaiting', 'pro', ['status' => Business::AWAITING_PAYMENT, 'ends_at' => null, 'starts_at' => null]);
+$shop('noplan', 'none');
+$shop('agreed', 'pro'); SubscriptionAgreement::create(['business_id' => $id['shop_agreed'], 'reference_plan_id' => $id['plan_pro'], 'cycle' => 'yearly', 'renewal_price' => 111.111, 'features' => ['website' => false], 'limits' => ['branches' => ['mode' => 'custom', 'value' => 5]]]);
+$shop('big', 'enterprise'); foreach (range(1, 5) as $i) { Branch::create(['business_id' => $id['shop_big'], 'name' => "فرع $i"]); }
+$shop('food', 'food', ['sector_id' => $sector2]);
+$shop('grace', 'free', ['ends_at' => now()->toDateString()]);
+$shop('self', 'basic', ['registration_source' => 'self_signup', 'ends_at' => now()->addDays(4)->toDateString()]);
+$shop('leap', 'basic', ['ends_at' => '2028-01-31']);
+$b = fn (string $k) => Business::findOrFail($id["shop_$k"]);
+$addon = fn (string $k) => SubscriptionAddon::findOrFail($id["addon_$k"]);
+
+// ── شروطُ الخدمات المعتمدة (العامّة ونقطة البيع والموقع) والباقي مسوّدة ──
+foreach (PlatformDocumentTemplate::serviceTerms()->whereIn('service_code', ['general', 'website', 'gift_orders', 'pos'])->get() as $t) {
+    $t->forceFill(['legal_status' => 'approved', 'legal_approved_version' => $t->version, 'legal_approved_hash' => $t->contentHash(), 'legal_approved_at' => now(), 'legal_approved_by' => $super->id])->save();
+}
+// اتفاقيةٌ أصليّة موقّعة لمتجر «addons»
+$png = (function () { $im = imagecreatetruecolor(200, 80); imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255)); imageline($im, 5, 5, 190, 70, imagecolorallocate($im, 0, 0, 0)); imageline($im, 5, 70, 190, 5, imagecolorallocate($im, 0, 0, 0)); ob_start(); imagepng($im); return 'data:image/png;base64,'.base64_encode(ob_get_clean()); })();
+$sign = fn (PlatformDocument $d) => PlatformDocuments::sign($d->fresh(), ['name' => 'موقّع تجريبيّ'], $png, '10.0.0.9', 'agent/1.0', null, [], 'المالك');
+[$parent] = PlatformDocuments::issueComposed($super, ['kind' => 'agreement', 'title' => 'اتفاقية اشتراك وخدمات', 'title_en' => 'Agreement', 'language' => 'ar', 'composed' => [['key' => 'x', 'type' => 'text', 'title' => 'ع', 'text' => 'نصّ']], 'terms' => [], 'terms_versions' => [], 'source_hash' => null,
+    'provider' => PlatformDocuments::provider(), 'client' => ['name' => 'مالك أصليّ', 'biz' => 'متجر C12 addons', 'phone' => '91234567', 'addr' => 'عنوان'], 'client_business_id' => $id['shop_addons'], 'amount' => 25.5, 'amount_label' => 'الإجمالي']);
+$sign($parent); $id['doc_parent'] = $parent->id;
+
+// ── الفواتير والدورات ──
+$pay = fn ($r) => Billing::markPaid($r instanceof Invoice ? $r : Invoice::findOrFail($r));
+$x = Billing::renew($b('legacy'), 'monthly'); $id['inv_renewal'] = $x['invoice']->id; $id['sub_pending'] = $x['subscription']->id;
+$x = Billing::renew($b('expired'), 'yearly'); $pay($x['invoice']); $id['inv_paid'] = $x['invoice']->id; $id['sub_paid'] = $x['subscription']->id;
+$x = Billing::renew($b('expired'), 'semiannual'); $id['inv_second'] = $x['invoice']->id;
+$x = Billing::renew($b('agreed'), 'yearly'); Billing::cancelRenewal($x['invoice']); $id['inv_cancelled'] = $x['invoice']->id; $id['sub_cancelled'] = $x['subscription']->id;
+$x = Billing::upgrade($b('self'), Plan::find($id['plan_pro']), 'monthly'); $id['inv_upgrade'] = $x['invoice']->id;
+$x = Billing::renew($b('leap'), 'monthly'); $id['inv_leap'] = $x['invoice']->id;
+$x = Billing::renew($b('food'), 'monthly'); $id['inv_moved'] = $x['invoice']->id; DB::table('businesses')->where('id', $id['shop_food'])->update(['plan_id' => null]);
+$x = Billing::upgrade($b('addons'), Plan::find($id['plan_enterprise']), 'yearly'); $id['inv_upgrade_agreed'] = $x['invoice']->id;
+// دورتان ممنوحتان لمتجر big (الأقدم والأحدث) وفاتورةٌ قديمةٌ بلا دورةٍ مرتبطة
+$id['sub_old'] = Subscription::create(['business_id' => $id['shop_big'], 'plan_id' => $id['plan_enterprise'], 'starts_at' => now()->subYear(), 'ends_at' => now()->subDays(40), 'amount' => 60, 'payment_status' => 'مدفوع', 'status' => 'منتهي'])->id;
+$id['sub_new'] = Subscription::create(['business_id' => $id['shop_big'], 'plan_id' => $id['plan_enterprise'], 'starts_at' => now()->subDays(40), 'ends_at' => now()->addDays(20), 'amount' => 60, 'payment_status' => 'غير مدفوع', 'status' => 'نشط'])->id;
+$id['inv_legacy'] = Billing::issue($b('big'), 60)->id;
+$id['sub_addons'] = Subscription::create(['business_id' => $id['shop_addons'], 'plan_id' => $id['plan_pro'], 'starts_at' => now()->subDays(10), 'ends_at' => now()->addDays(20), 'amount' => 19.995, 'payment_status' => 'مدفوع', 'status' => 'نشط', 'cycle' => 'monthly'])->id;
+$id['sub_awaiting'] = Subscription::create(['business_id' => $id['shop_awaiting'], 'plan_id' => $id['plan_pro'], 'starts_at' => now(), 'ends_at' => now()->addMonth(), 'amount' => 25.555, 'payment_status' => 'غير مدفوع', 'status' => 'نشط', 'cycle' => 'monthly'])->id;
+
+// ── طلباتُ الإضافات واستحقاقاتُها (متجر addons2) ──
+$o = AddonOrders::orderFor($b('addons2'), $addon('website'), 'monthly', 1, $super); $pay($o->invoice_id); $id['ent_website'] = $o->fresh()->business_addon_id; $id['inv_addon_paid'] = $o->invoice_id; $id['order_paid'] = $o->id;
+$o = AddonOrders::orderFor($b('addons2'), $addon('extra_branch'), 'yearly', 2, $super); $id['order_invoiced'] = $o->id; $id['inv_addon'] = $o->invoice_id;
+$x = AddonOrders::orderManyFor($b('addons2'), [['addon' => $addon('gift_orders'), 'cycle' => 'monthly'], ['addon' => $usage, 'cycle' => 'yearly', 'quantity' => 3]], $super); $id['inv_many'] = $x['invoice']->id; $id['order_many'] = $x['orders'][0]->id;
+$id['order_requested'] = AddonOrders::request($b('addons2'), $addon('whatsapp'), 'semiannual', 1, $super)['order']->id;
+$id['order_free'] = AddonOrders::request($b('addons2'), $free, 'monthly', 1, $super)['order']->id;
+$id['order_quote'] = AddonOrders::request($b('strict'), $addon('instagram'), 'monthly', 1, $super)['order']->id;
+$id['ent_grant'] = AddonOrders::grant($b('addons2'), $addon('instagram'), 1, now()->addMonth()->toDateString(), 'منحة تجريبيّة', $super)->id;
+$id['ent_cancelled'] = AddonOrders::end(AddonOrders::grant($b('addons2'), $usage, 2, now()->addMonth()->toDateString(), 'منحة تُنهى', $super), 'انتهت التجربة')->id;
+$o = AddonOrders::orderFor($b('addons'), $addon('website'), 'monthly', 1, $super); $id['inv_consent'] = $o->invoice_id; $id['order_consent'] = $o->id;
+$id['doc_addendum'] = Invoice::find($o->invoice_id)->agreement_document_id;
+// حزمةُ رسائل صدرت فاتورتُها
+$pack = WhatsAppPacks::request($b('legacy'), 'مالك')['pack']; $id['inv_pack'] = WhatsAppPacks::approve($pack)->invoice_id;
+foreach (User::where('email', 'like', '%@poc.test')->pluck('id', 'email') as $e => $u) { $id['user_'.strtok($e, '@')] = $u; }
+echo "\n@@".json_encode($id->getArrayCopy())."\n";

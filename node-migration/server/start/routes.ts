@@ -18,13 +18,10 @@ router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 
 
 // T3C — تحصيلٌ لاحق على فاتورة عميل (شاشة الذمم) وإلغاء بيعةٍ نقديّة بردّ نقاطها
-const T3cController = () => import('#controllers/t3c_controller')
-router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])
 
 // T3D — المرتجع الجزئيّ لبند (إنقاص الكمّيّة أو حذفه) من شاشة المبيعات؛ بابُ الصندوق نفسُه يبقى 501
 const T3dController = () => import('#controllers/t3d_controller')
 router.put('/admin/orders/:number/items/:item', [T3dController, 'returnLine'])
-router.put('/pos/orders/:number/items/:item', [T3dController, 'returnLinePos'])
 
 // T5A — قراءة المنتجات والمخزون والإضافات (قراءة فقط)
 const T5aController = () => import('#controllers/t5a_controller')
@@ -89,4 +86,6 @@ import './routes_c9.js'
 import './routes_c10.js'
 import './routes_c11.js'
 import './routes_c14.js'
+import './routes_c15.js'
+import './links_c2.js' // C2: نسخة c2/wiring/paid_links.ts
 await import('./routes_c12.js')

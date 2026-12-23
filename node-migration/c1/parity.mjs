@@ -53,7 +53,7 @@ if (cached) {
     if (!part.length) return ok([])
     const [i, o] = [resolve(dir, `${tag}${w}.in.jsonl`), resolve(dir, `${tag}${w}.out.jsonl`)]
     writeFileSync(i, part.map(({ s, c, l, d, r, m, a }) => JSON.stringify(r ? { r, m, a, l, d } : { s, c, l, d })).join('\n') + '\n')
-    spawn('php', [resolve(POC, 'c1/oracle.php'), i, o], { stdio: 'inherit', env: { ...process.env, TZ: 'UTC', LD_PRELOAD: process.env.C1_FAKETIME_LIB, FAKETIME: '2026-12-23 08:00:00' } }).on('exit', () => {
+    spawn('php', [resolve(POC, 'c1/oracle.php'), i, o], { stdio: 'inherit', env: { ...process.env, TZ: 'UTC', LD_PRELOAD: process.env.C1_FAKETIME_LIB, FAKETIME: '2026-12-23 08:00:00.250000' } }).on('exit', () => {
       const l = readFileSync(o, 'utf8').trimEnd().split('\n')
       l.length === part.length ? ok(l) : bad(new Error(`oracle ${w}: ${l.length}/${part.length} — ${JSON.stringify(part[l.length])?.slice(0, 400)}`))
     })

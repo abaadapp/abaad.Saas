@@ -47,13 +47,14 @@ eq('password rules', await run({ p: 'abcd' }, { p: Password.min(1).rules(['in:zz
 const f = new UploadedFile({ name: 'C:\\x\\a.tar.GZ', bytes: Buffer.from('hello') }), g = new UploadedFile({ name: 'noext', path: '', error: 1 })
 eq('file', [f.name, f.clientExtension(), f.size(), f.isValid(), f.hasPath(), f.mimeType(), f.guessExtension(), g.clientExtension(), g.isValid(), g.hasPath(), g.size(), f.clientMime, f.bytes().toString()], ['a.tar.GZ', 'GZ', 5, true, true, null, null, '', false, false, 0, 'application/octet-stream', 'hello'])
 const png = (n) => { const b = Buffer.alloc(n); b.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1'); return new UploadedFile({ name: 'a.png', bytes: b }) }, { automationImage } = await V('app_rules.ts')
-const { fromBytes, toBytes, toJs, fromJs, PhpFloat, float, strlen: slen, mbStrlen: mlen } = await V('php.ts')
+const { fromBytes, toBytes, toJs, fromJs, PhpFloat, float, jsonEncode, strlen: slen, mbStrlen: mlen } = await V('php.ts')
 for (const c of ['\x7f', '\x80', '\u07ff', '\u0800', '\uffff', '\ufeff', '\u{10000}', '\u{10ffff}']) { const b = Buffer.concat([Buffer.from([0xff]), Buffer.from(c)]); eq(`bytes ${escape(c)}`, [fromBytes(b) === '\udcff' + c, toBytes(fromBytes(b)).equals(b), fromBytes(Buffer.from(c)) === c, mlen('\udcff' + c)], [true, true, true, 2]) }
 for (const b of [[0xc0, 0x80], [0xc1, 0xbf], [0xed, 0xa0, 0x80], [0xf4, 0x90, 0x80, 0x80], [0xf5, 0x80, 0x80, 0x80], [0xe0, 0x80, 0x80], [0xc2], [0xe1, 0x80], [0xf1, 0x80, 0x80]]) eq(`bad bytes ${b}`, [[...toBytes(fromBytes(Buffer.from(b)))], slen(fromBytes(Buffer.from(b))), [...fromBytes(Buffer.from(b))].length], [b, b.length, b.length])
 class Own { a = 1 }
 const own = new Own(), back = toJs(PhpArray.of([['__proto__', 1], ['b', float(2)], ['c', PhpArray.list([PhpArray.of([[1, 'x']])])]]))
 eq('fromJs', [fromJs(new Map([['a', [1]]])).get('a').values(), fromJs(Infinity) instanceof PhpFloat, fromJs(1.5), fromJs(own) === own, fromJs(Object.assign(Object.create(null), { q: 1 })).get('q'), fromJs(undefined), fromJs({ a: { b: 1 } }).get('a').get('b'), float(NaN) instanceof PhpFloat, float(0.5)], [[1], true, 1.5, true, 1, null, 1, true, 0.5])
 back.b = 5; delete back.c[0][1]
+eq('jsonEncode JS', [jsonEncode([1, { a: [2.5] }, null]), jsonEncode(new Map([['b', 1], ['a', undefined]])), jsonEncode(new Map([[0, 'x']]))], ['[1,{"a":[2.5]},null]', '{"b":1,"a":null}', '["x"]'])
 eq('toJs', [JSON.stringify(back), toJs(new PhpFloat(3)), toJs(new PhpArray())], ['{"__proto__":1,"b":5,"c":[{}]}', 3, []])
 eq('automationImage 5MB', [5120 * 1024, 5120 * 1024 + 1].map((k) => { let m = 0; automationImage('a', png(k), () => { m++ }, { locale: 'ar' }); return m }), [0, 1])
 eq('DbRule kinds', [Rule.exists('a').kind, Rule.unique('a').kind, Rule.exists('a') instanceof DbRule, typeof RULES.Required], ['exists', 'unique', true, 'function'])

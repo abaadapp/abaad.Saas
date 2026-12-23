@@ -9,14 +9,16 @@ import { POC, V } from './lib/codec.mjs'
 const tsc = createRequire(resolve(POC, 'server/package.json'))('typescript')
 const { RULES, REPLACERS } = await V('validator.ts')
 const SRC = resolve(POC, 'server/app/core/validation'), OUT = resolve(POC, 'c1/results/mutants')
-const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'api parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims sets', 'pcre.ts': 'prims sets', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
+const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'api parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims sets', 'pcre.ts': 'prims sets', 'php.ts': 'prims api sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
 const listOnly = process.argv.includes('--list'), again = process.argv.includes('--again') // --again: ما نجا في التشغيل السابق وحده
 const want = process.argv.slice(2).filter((x) => !x.startsWith('--')), on = (k) => !want.length || want.includes(k)
 const RUN = {
   mp: ['c1/multipart.mjs', '--replay', '--first'], country: ['c1/prims.mjs', '--cached', '--first'], sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'], hunit: ['c1/http_unit.mjs', '--replay'],
 }
+// أسماءُ الأوّليّات التي تمرّ بكلّ ملفّ
+const PRIMS = {"php.ts": "csv snake studly ucfirst upper lower trim mblen strlen is fstr is_numeric toint int loose same cmp bignum jsonv jsond jsone parsestr", "timelib.ts": "strtotime carbon date cff dates2 cff2 cff3 dfmt", "strings.ts": "url email email_rfc", "pcre.ts": "preg", "custom_rules.ts": "scheme safelink printer platmail waphone custphone", "normalise.ts": "strtrim norm ascii parsestr", "arr.ts": "forget dget dset"}
 const known = existsSync(resolve(POC, 'c1/equivalent-mutants.json')) ? JSON.parse(readFileSync(resolve(POC, 'c1/equivalent-mutants.json'), 'utf8')) : {}
-const list = []
+const list = [], seen = new Map() // المعرّف نصُّ السطر وعموده؛ والمكرَّر يُرقَّم
 if (on('rules')) {
   for (const r of Object.keys(RULES)) for (const v of ['true', 'false']) if (RULES[r].toString().replace(/\s/g, '') !== `()=>${v}`) list.push({ id: `rule ${r} ⇒ ${v}`, args: ['--rule', `${r}=${v}`], suites: ['sets', 'parity'] })
   for (const r of Object.keys(REPLACERS)) list.push({ id: `replacer ${r} ⇒ ∅`, args: ['--no-replacer', r], suites: ['sets', 'parity'] })
@@ -46,6 +48,7 @@ for (const [file, suites] of Object.entries(FILES)) {
   }
   walk(tree)
 }
+for (const m of list) { const k = (seen.get(m.id) ?? 0) + 1; seen.set(m.id, k); if (k > 1) m.id += ` ~${k}` }
 const log = resolve(POC, 'c1/results/mutants.json'), past = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : {}
 if (again) { const left = new Set(Object.values(past).flatMap((x) => x.survived)); list.splice(0, list.length, ...list.filter((m) => left.has(m.id))) }
 console.log(`mutants to run: ${list.length}`)
@@ -54,7 +57,7 @@ mkdirSync(OUT, { recursive: true })
 for (const d of readdirSync(resolve(SRC, '..'))) if (d.startsWith('mut_')) rmSync(resolve(SRC, '..', d), { recursive: true })
 const exec = (args, env) => new Promise((ok) => {
   const p = spawn('node', args, { cwd: POC, env: { ...process.env, ...env }, stdio: 'ignore', detached: true })
-  const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL') } catch { /* انتهى */ } ok('timeout') }, 60000)
+  const t = setTimeout(() => { try { process.kill(-p.pid, 'SIGKILL') } catch { /* انتهى */ } ok('timeout') }, 25000)
   p.on('exit', (c) => { clearTimeout(t); ok(c) })
 })
 // المحرّك السليم ينجح في كلّ فحصٍ قبل الطفرات وبعدها، وإلّا كان «القتل» من البيئة لا من الطفرة
@@ -72,7 +75,7 @@ await Promise.all(Array.from({ length: jobs }, async (_, w) => {
     const m = list[next++]
     if (m.file) writeFileSync(resolve(dir, m.file), m.edit())
     let dead = false
-    for (const s of m.suites) { if (!existsSync(resolve(POC, RUN[s][0]))) continue; if ((await exec([...RUN[s], ...(m.args ?? [])], { C1_DIR: m.file ? `mut_${w}` : 'validation', ...(s === 'country' ? { META_WHATSAPP_COUNTRY_CODE: '971' } : {}) })) !== 0) { dead = true; break } }
+    for (const s of m.suites) { if (!existsSync(resolve(POC, RUN[s][0]))) continue; if ((await exec([...RUN[s], ...(s === 'prims' ? (PRIMS[m.file]?.split(' ') ?? []) : []), ...(m.args ?? [])], { C1_DIR: m.file ? `mut_${w}` : 'validation', ...(s === 'country' ? { META_WHATSAPP_COUNTRY_CODE: '971' } : {}) })) !== 0) { dead = true; break } }
     if (m.file) cpSync(resolve(SRC, m.file), resolve(dir, m.file))
     if (dead) killed++
     else if (known[m.id]) equivalent.push(m)

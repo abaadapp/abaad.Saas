@@ -112,7 +112,8 @@ export function sniffMime(b: Buffer): string | null {
     return 'image/png'
   if (at(b, 0, '\xef\xbb\xbf%PDF-')) return 'application/pdf'
   if (at(b, 0, 'GIF8')) return 'image/gif'
-  if (at(b, 0, 'II*\0') || at(b, 0, 'MM\0*')) return 'image/tiff'
+  if (at(b, 0, 'II*\0') || at(b, 0, 'MM\0*') || at(b, 0, 'II+\0') || at(b, 0, 'MM\0+'))
+    return 'image/tiff'
   if (at(b, 0, '%PDF-') || at(b, 0, '\n%PDF-')) return 'application/pdf'
   if (at(b, 0, 'PK\x03\x04')) return zip(b)
   if (at(b, 4, 'ftyp')) {

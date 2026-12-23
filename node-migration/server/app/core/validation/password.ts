@@ -1,5 +1,4 @@
 /** C1 — ‎Illuminate\Validation\Rules\Password‎ (بلا uncompromised: يسأل خدمةً خارجيّة ولا يستعملها النظام) */
-import { has } from './arr.js'
 import { pregMatch } from './pcre.js'
 import { isArr, trim, type PhpValue } from './php.js'
 import { RuleObject, type Fail, type RuleItem } from './rule.js'
@@ -46,7 +45,6 @@ export class Password extends RuleObject {
   }
   async validate(attribute: string, value: PhpValue, fail: Fail, validator: Validator) {
     // القاعدة ضمنيّة: تُنادى على الغائب والفارغ أيضًا، فتتجاوز الغائب، والفارغ حين nullable
-    if (!has(validator.data, attribute)) return
     const blank =
       value === null ||
       (typeof value === 'string' && trim(value) === '') ||

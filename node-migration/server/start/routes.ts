@@ -7,9 +7,7 @@ import { registerFromManifest } from '../app/manifest/register.js'
 assertLang()
 const T4Controller = () => import('#controllers/t4_controller')
 
-router.get('/admin/branches', [T4Controller, 'branches'])
 router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
-router.put('/admin/branches/:id', [T4Controller, 'branchUpdate'])
 router.get('/route-groups/:group', [T4Controller, 'routeGroup'])
 router.get('/__t4/decisions', [T4Controller, 'decisions'])
 router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
@@ -34,16 +32,11 @@ router.put('/pos/orders/:number/items/:item', [T3dController, 'returnLinePos'])
 
 // T5A — قراءة المنتجات والمخزون والإضافات (قراءة فقط)
 const T5aController = () => import('#controllers/t5a_controller')
-router.get('/admin/products/stock-feed', [T5aController, 'stockFeed'])
 router.get('/admin/inventory', [T5aController, 'inventoryIndex'])
 router.get('/admin/inventory/stocktake', [T5aController, 'stocktake'])
 router.get('/admin/inventory/adjustments', [T5aController, 'adjustments'])
 // ط0: مثالٌ أوّل على التسجيل من المانيفست (المسار والطريقة والوسائط من manifest/routes.json باسم مسار Laravel) — بقيّة المسارات أدناه تبقى كما كانت
 registerFromManifest({ 'admin.addons.index': [T5aController, 'addons'] })
-router.get('/admin/products', [T5aController, 'productsIndex'])
-router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')
-router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')
-router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')
 
 // T11 — إشعارات واتساب (الحارس والتوقيع وحالات التسليم؛ الرسائل الواردة 501 — انظر reports/T11-routes.md)
 const T11Controller = () => import('#controllers/t11_controller')
@@ -53,10 +46,9 @@ router.get('/webhooks/whatsapp/m/:key', [T11Controller, 'verifyOwn']).where('key
 router.post('/webhooks/whatsapp/m/:key', [T11Controller, 'handleOwn']).where('key', /^[A-Za-z0-9]{32,64}$/)
 
 // T11: admin/whatsapp-inbox/* — الثابتة قبل :chat
-const T11Employee = () => import('#controllers/t11_employee_controller')
+// POST /admin/employees/whatsapp-inbox مسجَّلٌ في routes_c4 (تكرارٌ بين T11 وC4؛ اختيارٌ مؤقّت على هذا الفرع — INTEGRATION-REPORT)
 const T11Integrations = () => import('#controllers/t11_integrations_controller')
 const T11Inbox = () => import('#controllers/t11_inbox_controller')
-router.post('/admin/employees/whatsapp-inbox', [T11Employee, 'inboxAccess']).as('admin.employees.inboxAccess')
 router.post('/admin/integrations/whatsapp/numbers', [T11Integrations, 'numbers']).as('admin.integrations.whatsapp.numbers')
 router.post('/admin/integrations/whatsapp/mode', [T11Integrations, 'mode']).as('admin.integrations.whatsapp.mode')
 router.post('/admin/integrations/whatsapp/auto-reply', [T11Integrations, 'autoReply']).as('admin.integrations.whatsapp.autoReply')
@@ -86,11 +78,19 @@ const T5bController = () => import('#controllers/t5b_controller')
 router.post('/admin/inventory/adjustments', [T5bController, 'adjustmentStore'])
 router.post('/admin/inventory/stocktake', [T5bController, 'stocktakeApply'])
 router.post('/admin/inventory/movements', [T5bController, 'movementStore'])
-router.post('/admin/products', [T5bController, 'productStore'])
-router.put('/admin/products/:id', [T5bController, 'productUpdate']).where('id', router.matchers.number())
-router.patch('/admin/products/:id/quick', [T5bController, 'productQuick']).where('id', router.matchers.number())
-router.post('/admin/products/:id/toggle', [T5bController, 'productToggle']).where('id', router.matchers.number())
-router.delete('/admin/products/:id', [T5bController, 'productDestroy']).where('id', router.matchers.number())
 
 // T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
 await import('./routes_t12.js')
+
+// ── C13: ملفّات العمّال (سطرٌ لكلٍّ من PROGRESS §8). الاستيرادُ الساكن يُنفَّذ قبل متن هذا الملفّ، فمساراتُهم أسبقُ من مسارات T أعلاه.
+import './routes_c2.js'
+import './routes_c4.js'
+import './routes_c5.js'
+import './routes_c6.js'
+import './routes_c7.js'
+import './routes_c8.js'
+import './routes_c9.js'
+import './routes_c10.js'
+import './routes_c11.js'
+import './routes_c14.js'
+await import('./routes_c12.js')

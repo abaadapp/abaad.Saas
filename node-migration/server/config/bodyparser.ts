@@ -61,7 +61,7 @@ const bodyParserConfig = defineConfig({
     /**
      * Routes where multipart processing is handled manually.
      */
-    processManually: [],
+    processManually: ['/super-admin/businesses', '/super-admin/businesses/:id', '/super-admin/businesses/:id/attachments', '/super-admin/signup-requests/:id/attachments'], // C12
 
     /**
      * Maximum accepted payload size for multipart requests.

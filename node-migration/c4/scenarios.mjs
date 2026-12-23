@@ -263,6 +263,10 @@ export default function (id) {
   add('setup/قراءة', 'admin_a', page('/admin/setup'))
   add('setup/قراءة ما نقص', 'c4_settings', page('/admin/setup'), { before: [en, "update businesses set name = 'متجري', phone = '9', address = ' ', logo = 'logos/a.png', created_at = '2026-01-01' where id = 1", ...kv({ vat_number: 'OM1' })] })
   add('setup/قراءة بعد الإقرار', 'admin_a', page('/admin/setup'), { before: ["update businesses set name = 'متجري', identity_confirmed_at = now() where id = 1", ...kv({ vat_enabled: '0' })] })
+  // لا قيدَ تفرّدٍ على settings: قراءةُ Laravel بـ‎pluck‎ يغلب فيها آخرُ صفّ، وبـ‎value()‎ أوّلُه
+  const twice = (a, b) => [...kv(a), ...kv(b)]
+  add('setup/مفتاحٌ بصفّين', 'admin_a', page('/admin/setup'), { before: [...twice({ vat_number: 'OM1' }, { vat_number: ' ' }), 'delete from settings where business_id = 1 and key = \'vat_enabled\'', ...twice({ vat_enabled: '0' }, { vat_enabled: '1' })] })
+  add('settings/مفتاحٌ بصفّين', 'admin_a', set({ books_closed_through: '2026-10-31', dual_approval_corrections: false }), { before: twice({ books_closed_through: '2026-10-31', dual_approval_corrections: '0' }, { books_closed_through: '2026-08-31', dual_approval_corrections: '1' }) })
   add('setup/إقرار', 'admin_a', post('/admin/setup/confirm', {}))
   add('setup/إقرارُ اسمٍ مكانَ الاسم', 'admin_a', post('/admin/setup/confirm', {}), { before: "update businesses set name = 'My store' where id = 1" })
   add('setup/إقرارُ اسمٍ فارغ', 'admin_a', post('/admin/setup/confirm', {}), { before: [en, "update businesses set name = '  ' where id = 1"] })
@@ -359,6 +363,7 @@ export default function (id) {
   add('template/حفظ بلا تغيير', 'admin_a', post(`${T}/sale`, { show_logo: true }), { before: kv({ tpl_show_logo: '1' }) })
   add('brand/لونان', 'admin_a', post(`${G}/documents/brand`, { primary: ' #1A2B3C ', accent: '#fff' }))
   add('brand/لونان لا يُقرآن', 'admin_a', post(`${G}/documents/brand`, { primary: 'red', accent: 'abc' }), { before: kv({ document_primary: '#010203' }) })
+  add('brand/لونٌ بصفّين', 'admin_a', [{ method: 'GET', path: `${T}/sale` }, post(`${G}/documents/brand`, { primary: 'red' })], { before: twice({ document_primary: '#010203', document_accent: '#111111', document_cover: 'covers/1.jpg', tpl_header: 'أ' }, { document_primary: '#040506', document_accent: '#222222', document_cover: 'covers/2.jpg', tpl_header: 'ب' }) })
   add('brand/الثانويّ يُمحى', 'admin_a', post(`${G}/documents/brand`, { accent: null }))
   add('brand/طويل', 'admin_a', post(`${G}/documents/brand`, { primary: '#1234567890' }))
   add('cover/لا شيء', 'admin_a', post(`${G}/documents/cover`, {}))

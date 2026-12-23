@@ -180,6 +180,8 @@ export default [
   ['policies.ts', 'and activated_at is not null and retired_at is null`, [c.bid]', 'and retired_at is null`, [c.bid]', 'policy/إطفاءُ خصم'],
   ['policies.ts', "if (!Object.hasOwn(REGISTRY, key)) throw new Abort(404)", "if (!REGISTRY[key]) throw new Abort(403)", 'policy/مجهولة'],
   // بوّابة العملاء
+  ['settings.ts', 'key = any($2) order by id', 'key = any($2) order by id desc', 'brand/لونٌ بصفّين,setup/مفتاحٌ'],
+  ['setup.ts', "await readSetting(c.bid, 'vat_enabled')", "saved.get('vat_enabled') ?? null", 'setup/مفتاحٌ'],
   ['portal.ts', 'Number(toInt(v as PhpValue))', 'Math.trunc(Number(v)) || 0', 'portal/من وُكّل'],
   ['employees.ts', 'Number(toInt(id))', 'Math.trunc(Number(id)) || 0', 'inbox/مفتاحٌ يبدأ'],
   ['employees.ts', '.filter(Number.isSafeInteger)', '', 'inbox/مفتاحٌ ليس'],

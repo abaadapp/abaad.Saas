@@ -9,8 +9,8 @@ import { C } from './constants.js'
 import { Abort, back, type Ctx, type Reply } from './http.js'
 import { storeShrunk } from './images.js'
 import { forgetFile } from './public_disk.js'
-import { all, saveRow, scalar, transaction } from './rows.js'
-import { readSetting, writeSetting } from './settings.js'
+import { saveRow, scalar, transaction } from './rows.js'
+import { pluckSettings, readSetting, writeSetting } from './settings.js'
 
 type Value = string | boolean
 type Spec = {
@@ -82,9 +82,9 @@ export const templateList = (c: Ctx) =>
   }))
 async function describe(c: Ctx, type: string) {
   const spec = TYPES[type]
-  const rows = await all(
-    'select key, value from settings where business_id = $1 and key = any($2) order by id',
-    [c.bid, Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))]
+  const saved = await pluckSettings(
+    c.bid,
+    Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))
   )
   return {
     key: type,
@@ -102,7 +102,7 @@ async function describe(c: Ctx, type: string) {
     fonts: FONTS,
     papers: PAPERS,
     strips: STRIPS,
-    values: templateValues(type, new Map(rows.map((r) => [r.key, r.value]))),
+    values: templateValues(type, saved),
   }
 }
 
@@ -114,10 +114,13 @@ export function normalizeColor(raw: string | null | undefined, fallback: string)
   return /^#[0-9a-f]{6}$/.test(hex) ? hex : fallback
 }
 const { PRIMARY, ACCENT, COVER, DEFAULTS: BASE } = C.BRAND
-const brand = async (bid: number) => ({
-  primary: normalizeColor(await readSetting(bid, PRIMARY), BASE.primary),
-  accent: normalizeColor(await readSetting(bid, ACCENT), ''),
-})
+const brand = async (bid: number) => {
+  const saved = await pluckSettings(bid, [PRIMARY, ACCENT])
+  return {
+    primary: normalizeColor(saved.get(PRIMARY), BASE.primary),
+    accent: normalizeColor(saved.get(ACCENT), ''),
+  }
+}
 const fileUrl = (raw: unknown): string | null => {
   const path = typeof raw === 'string' ? raw.trim() : ''
   // قرصُ public يحمل عنوان التطبيق كاملًا

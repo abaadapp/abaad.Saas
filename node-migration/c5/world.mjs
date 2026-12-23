@@ -137,7 +137,7 @@ export async function world(actors, work) {
     lap('seed')
     await history()
     // آخرُ ظهورٍ يُكتب مرّةً في الدقيقة: يُزاح عن الحدّ كي لا يعبُره الاختبارُ بين النظامين (ولمن ظهر لتوّه: till/seen-now)
-    await q(`update pos_devices set last_seen_at = now() at time zone 'Asia/Muscat' - interval '10 minutes' where last_seen_at > now() at time zone 'Asia/Muscat' - interval '5 minutes'`)
+    await q(`update pos_devices set last_seen_at = now() at time zone 'Asia/Muscat' - interval '150 minutes' where last_seen_at > now() at time zone 'Asia/Muscat' - interval '5 minutes'`)
     lap('history')
     const byUser = new Map(); for (const a of actors) { const w = a.replace(/^support:/, '').split(/[@#]/)[0]; byUser.set(w, [...(byUser.get(w) ?? []), a]) }
     const groups = [...byUser.values()]

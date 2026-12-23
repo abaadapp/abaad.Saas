@@ -82,11 +82,16 @@ export default (id) => {
   // ── البوتيك: ما يُرفض قبل دفتر المستحقّات
   add('boutique-sheet', FIN, qty(rich, disc, 9), { before: [`insert into boutiques (id, business_id, name, commission_rate) values (55, 1, 'بوتيك', 10)`, `insert into boutique_settlements (id, business_id, boutique_id, number, period) values (56, 1, 55, 'BST-1', '2026-12')`, `update order_items set boutique_id = 55, boutique_settlement_id = 56 where name = '${disc}'`] })
   // ── التزامن
-  const race = { bodies: (r) => r.status, ignore: ['updated_at', 'user_name', 'employee_name', 'description', 'note', 'balance_after', 'source_key'] }
+  const race = { race: true, bodies: (r) => r.status, ignore: ['updated_at', 'user_name', 'employee_name', 'description', 'note', 'balance_after', 'source_key'] }
   const par = (name, list, before = [], x = {}) => out.push({ name: 'parallel/edit-' + name, as: FIN, steps: [{ parallel: list }], before: [ON, before].flat(), ...race, ...x })
-  out.push({ name: 'parallel/edit-same-line', as: FIN, steps: [{ parallel: [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ lazy: qty(rich, disc, 1, BACK), as })) }], before: [ON], ...race })
+  out.push({ name: 'parallel/edit-same-line', as: FIN, steps: [{ parallel: [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ lazy: qty(rich, disc, 1, BACK), as })) }], before: [ON], ...race, ignore: [...race.ignore, 'created_by'],
+    // المسبوقُ يُرفض في كلّ حال، ونصُّ الرفض يتبع لحظةَ قراءته: قبل التزام السابق، أو بعده، أو بينهما (فاتورةٌ قديمة وبنودٌ جديدة: «تغيّر إعداد الضريبة» — LARAVEL-DIFFERENCES C5-3)
+    late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\.|تغيّر إعداد الضريبة منذ بيعت [^"]*/, '«سبقه غيره»') })
   par('collect', [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ ...due(rich, 'نقدي')([]), as })), upd('balance_due = 6'))
-  par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })))
-  par('two-orders-last', [{ ...line(one, 'p_low', 2, CASH)([]), as: FIN }, { ...line(rich, 'p_low', 2, CASH)([]), as: ADMIN }])
+  // «لم تتغيّر» تُفحص قبل القفل: المتأخّرُ لحظةً يُرفض، ومن قرأ مع السابق يُصحّح ثانيةً (C5-4) — مآلان
+  par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 6, ignore: [...race.ignore, 'created_by'] })
+// فاتورتان متماثلتان تتنازعان آخرَ قطعتين
+  const twin = sale(p('p_rose')), second = sale(p('p_rose')).map((st, i) => (i ? (r) => ({ ...st([r[2]]) }) : st))
+  out.push({ name: 'parallel/edit-last-piece', as: FIN, before: [ON], ...race, ignore: [...race.ignore, 'number', 'reference', 'subject', 'client_uuid', 'created_by'], steps: [...twin, ...second, { parallel: [[1, FIN], [3, ADMIN]].map(([k, as]) => ({ lazy: line('$' + k, 'p_low', 2, CASH), as })) }] })
   return out
 }

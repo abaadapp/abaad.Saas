@@ -63,9 +63,17 @@ const set = async (n) => (await fetch(`${N}/__mut/${n}`, { signal: AbortSignal.t
 const restart = () => { const r = spawnSync('bash', [resolve(POC, 'c5/node-up.sh')], { cwd: POC, encoding: 'utf8' }); if (r.stdout.includes('node 000')) throw new Error(r.stdout) }
 async function defs() {
   const all = (await import('./scenarios/index.mjs')).default(id), pages = (await import('./scenarios/pages.mjs')).default(id)
-  const WHO = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', 'cashier_a@tillb', 'c5_set@tilloff', 'admin_g', 'support:admin_a']
+  const WHO = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', /* cashier_a@tillb: تهدم Laravel جلستَه (T4C) فتختلف كلُّ صفحةٍ بلا طفرة */ 'c5_set@tilloff', 'admin_g', 'support:admin_a']
   for (const path of pages) for (const locale of ['ar', 'en']) all.push({ name: `page/${locale}${path}`, as: 'admin_a', steps: WHO.map((as) => ({ method: 'GET', path, as, xhr: locale === 'en' })), before: locale === 'en' ? "update users set locale = 'en'" : undefined })
   return all
+}
+/** بعد تعديلٍ في المصدر تتبدّل الأرقام: ‎carry <قديم/mutants.json> <قديم/killed…>‎ ينقل ما قُتل في ملفٍّ لم يتغيّر، بنصّ الطفرة وترتيبها فيه */
+function carry() {
+  const [oldList, ...results] = process.argv.slice(3), same = opt('--same', '').split(','), files = results.filter((f) => f.endsWith('.json')), old = JSON.parse(readFileSync(oldList, 'utf8')), done = Object.assign({}, ...files.map((f) => JSON.parse(readFileSync(f, 'utf8'))))
+  const keyed = (list) => { const seen = {}; return new Map(list.map((m) => { const k = `${m.file}|${m.kind}|${m.code}|${m.to}`; seen[k] = (seen[k] ?? 0) + 1; return [`${k}#${seen[k]}`, m.id] })) }
+  const now = keyed(JSON.parse(readFileSync(LIST, 'utf8'))), out = {}
+  for (const [k, was] of keyed(old)) if (same.includes(k.split('|')[0]) && done[was] && done[was] !== 'غير مغطّاة' && now.has(k)) out[now.get(k)] = done[was]
+  writeFileSync(resolve(OUT, 'killed.carried.json'), JSON.stringify(out)); console.log('نُقل ' + Object.keys(out).length); process.exit(0)
 }
 /** ما قُتل من كلّ الأجزاء والمتّجهات، والباقي إمّا مشروحٌ في mutants-equivalent.json (بنصّ الطفرة لا برقمها) وإمّا يُعَدّ */
 function report() {
@@ -97,7 +105,9 @@ async function main() {
   const names = Object.keys(cover).sort((a, b) => cover[a].length - cover[b].length), by = new Map(list.map((m) => [m.id, []]))
   for (const n of names) for (const m of cover[n]) by.get(m)?.push(n)
   const store = resolve(OUT, `killed.${part}.json`), done = existsSync(store) && !process.argv.includes('--fresh') ? JSON.parse(readFileSync(store, 'utf8')) : {}
-  const want = list.filter((m) => (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
+  // ما قتلته المتّجهات أو نُقل من تشغيلٍ سابق لا يُعاد
+  const before = Object.assign({}, ...['killed.vectors.json', 'killed.carried.json'].map((f) => resolve(OUT, f)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8'))))
+  const want = list.filter((m) => (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id] && !before[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
   for (const m of want) {
     const c = by.get(m.id); if (!c.length) { done[m.id] = 'غير مغطّاة'; continue }
     const near = c.slice(0, Math.ceil(tries * 0.6)), rest = c.slice(near.length), far = Array.from({ length: Math.min(tries - near.length, rest.length) }, (_, i) => rest[Math.floor((i + 0.5) * rest.length / Math.min(tries - near.length, rest.length))])
@@ -117,7 +127,7 @@ async function main() {
         catch (e) { found.push([m, `${name}: انقطع ${String(e.message).slice(0, 60)}`]); if (/timeout|fetch|aborted/i.test(String(e))) restart() }
       }
       await set(0); const clean = judge(d, await side(L, d), await side(N, d)) // قتلٌ لا يُحسب إن كان السيناريو نفسُه لا يمرّ بلا طفرة
-      if (clean.ok) for (const [m, why] of found) killed.set(m, why); else console.log('! أُهمل: ' + name)
+      if (clean.ok) { for (const [m, why] of found) { killed.set(m, why); done[m] = why } writeFileSync(store, JSON.stringify(done, null, 1)) } else console.log('! أُهمل: ' + name)
     }
   })
   const over = Date.now() > until
@@ -127,4 +137,4 @@ async function main() {
   console.log(`[c5] الطفرات ${part}/${of}: ${want.length}، قُتل ${killed.size}، بقي ${left.length}${over ? ' (انتهى الوقتُ قبل تمامها)' : ''}`)
   if (ids || files) for (const m of left) console.log(`  حيّة ${m.id} ${m.file}:${m.line} [${m.kind}] ${m.code} ⇒ ${m.to}${done[m.id] ? ' — ' + done[m.id] : ''}`)
 }
-mode === 'build' ? (build(), process.exit(0)) : mode === 'report' ? report() : main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1) })
+mode === 'build' ? (build(), process.exit(0)) : mode === 'report' ? report() : mode === 'carry' ? carry() : main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1) })

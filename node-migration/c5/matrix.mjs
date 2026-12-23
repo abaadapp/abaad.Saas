@@ -9,15 +9,16 @@ const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'inve
 const FILE = resolve(POC, 'c5/ACCESS-MATRIX.md'), sh = process.argv.indexOf('--shard'), [part, of] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [1, 1]
 const registered = readFileSync(resolve(POC, 'server/start/routes_c5.ts'), 'utf8')
 const routes = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes.filter((r) => r.uri.startsWith('/pos') && registered.includes(`'${r.name}'`))
-const cell = (r) => {
+const cell = (r, uri) => {
   const to = r.location ?? ''
+  if (uri === '/pos/lock' && to === '/' && r.cookies.some((c) => c.includes('session='))) return '✓' // نجاحُه خروج
   if (r.status >= 300 && r.status < 400) return /^\/login/.test(to) ? 'خروج' : to.startsWith('/pos') ? '✓' : '⇢'
-  return r.status === 403 ? '✗' : r.status === 401 ? 'خروج' : r.status === 500 ? '500' : '✓'
+  return r.status === 403 ? '✗' : r.status === 401 || r.status === 419 ? 'خروج' : r.status === 500 ? '500' : '✓'
 }
 if (process.argv.includes('--write') || process.argv.includes('--check')) {
   const all = Object.assign({}, ...readdirSync(OUT).filter((f) => /^matrix\.\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(resolve(OUT, f), 'utf8'))))
   const rows = routes.map((r) => `${r.method} ${r.uri}`).filter((k) => all[k])
-  const text = `# مصفوفةُ السماح والمنع لمسارات الصندوق — مولَّدة بـ\`node c5/matrix.mjs\`، لا تُحرَّر\n\nالحكمُ حكمُ Laravel على طلبِ JSON بلا مدخلات، وNode طابقه في كلّ خانة. ✓ وصل إلى المعالج · ✗ 403 · ⇢ حُوّل إلى خارج الصندوق (الجهازُ على فرعٍ أو متجرٍ آخر، أو لا متجر) · «خروج» تهدم Laravel الجلسةَ أو لا جلسة.\n\`مستخدم@جهاز\`، و\`support:\` جلسةُ دعم.\n\n| المسار | ${['زائر', ...ACTORS].join(' | ')} |\n|---|${'---|'.repeat(ACTORS.length + 1)}\n${rows.map((k) => `| \`${k}\` | ${all[k].join(' | ')} |`).join('\n')}\n`
+  const text = `# مصفوفةُ السماح والمنع لمسارات الصندوق — مولَّدة بـ\`node c5/matrix.mjs\`، لا تُحرَّر\n\nالحكمُ حكمُ Laravel على طلبِ JSON بلا مدخلات، وNode طابقه في كلّ خانة. ✓ وصل إلى المعالج · ✗ 403 · ⇢ حُوّل إلى خارج الصندوق (الجهازُ على فرعٍ أو متجرٍ آخر، أو لا متجر) · «خروج» تهدم Laravel الجلسةَ أو لا جلسة (للكتابة: 419).\n\`مستخدم@جهاز\`، و\`support:\` جلسةُ دعم.\n\n| المسار | ${['زائر', ...ACTORS].join(' | ')} |\n|---|${'---|'.repeat(ACTORS.length + 1)}\n${rows.map((k) => `| \`${k}\` | ${all[k].join(' | ')} |`).join('\n')}\n`
   if (process.argv.includes('--write')) { writeFileSync(FILE, text); console.log(`كُتبت ${rows.length} مسارًا × ${ACTORS.length + 1}`); process.exit(0) }
   const ok = existsSync(FILE) && readFileSync(FILE, 'utf8') === text
   console.log(ok ? `PASS  [c5] مصفوفةُ الصلاحيات كما أُودعت — ${rows.length} مسارًا` : 'FAIL  [c5] ACCESS-MATRIX.md يخالف الناتج — أعد node c5/matrix.mjs --write')
@@ -32,8 +33,8 @@ await world(ACTORS, async () => {
     const people = [null, ...ACTORS], ask = (list) => run({ name: `matrix/${method} ${uri}`, as: 'admin_a', steps: list.map((as) => ({ method, as, path: fill(uri), json: true, ...(method === 'GET' ? {} : { body: {} }) })) })
     let r = await ask(people)
     // T4C: من تهدم Laravel جلستَه يردّه Node إلى مالكها (409 أو ‎/session/resume‎)؛ فيُقارَن الباقون في تشغيلٍ ليس فيه
-    const gone = new Set(people.filter((_, i) => r.nodeReplies[i].status === 409 || /\/session\/resume/.test(r.nodeReplies[i].location ?? '')))
-    out[`${method} ${uri}`] = people.map((who, i) => (gone.has(who) ? 'خروج' : cell(r.laravel.replies[i])))
+    const gone = new Set(people.filter((_, i) => (r.nodeReplies[i].status === 409 && r.nodeReplies[i].text.startsWith('C5: session')) || /\/session\/resume/.test(r.nodeReplies[i].location ?? '')))
+    out[`${method} ${uri}`] = people.map((who, i) => (gone.has(who) ? 'خروج' : cell(r.laravel.replies[i], uri)))
     if (gone.size) r = await ask(people.filter((w) => !gone.has(w)))
     n += people.length
     if (!r.ok) { bad++; print(r) }

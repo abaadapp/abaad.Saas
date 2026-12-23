@@ -20,6 +20,7 @@ import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
 import { cardLine } from '../order_page.js'
 import * as Cashier from './cashier.js'
+import { json } from './json.js'
 import * as L from './lines.js'
 import { Refused } from './movements.js'
 import { paymentMethods, settingsOf, taxRate, vatOf } from './shop.js'
@@ -385,11 +386,11 @@ async function capture(x: Work, table: string, id: number): Promise<Captured> {
 }
 async function recordRemoval({ x, c, reason }: Fix, o: Row, r: Captured, kind: string, edit: Row) {
   const removal = await attempt(x.pg, () => x.insert('order_line_removals', {
-    business_id: o.business_id, order_id: o.id, order_edit_id: edit.id, kind, removed_table: r.table, removed_id: r.id, snapshot: JSON.stringify({ row: r.row, children: Object.keys(r.children).length ? r.children : [] }),
+    business_id: o.business_id, order_id: o.id, order_edit_id: edit.id, kind, removed_table: r.table, removed_id: r.id, snapshot: json({ row: r.row, children: Object.keys(r.children).length ? r.children : [] }),
     reason: cut(reason), user_id: edit.user_id, employee_name: edit.employee_name,
   }))
   if (!removal) throw new Refused(c.t('سُجّلت إزالةُ هذا البند من قبل — لا تُكتب مرّتين.'))
-  for (const [table_name, column_name, row_id] of r.links) await x.insert('order_line_removal_links', { order_line_removal_id: removal.id, table_name, column_name, row_id })
+  for (const [table_name, column_name, row_id] of r.links) await x.insert('order_line_removal_links', { order_line_removal_id: removal.id, table_name, column_name, row_id }, false)
 }
 async function nettedRefusal({ x, c }: Fix, o: Row, itemId: number) {
   const row = await x.one('select name, customer_credit_note_id from boutique_return_nettings where business_id = $1 and order_id = $2 and order_item_id = $3 order by id limit 1', [o.business_id, o.id, itemId])

@@ -8,6 +8,7 @@ export default (id) => {
   return [
     add('cashier', 'cashier_a@till1', post), add('named', 'c5_fin@till1', post, { session: { pos_cashier_id: id.c5_other } }), add('owner', 'admin_a', post), add('json', 'cashier_a@till1', { ...post, json: true }), add('english', 'c5_set@till1', post),
     add('ticket', 'cashier_a@till1', [{ path: '/pos/till-ticket', json: true, body: {} }, post]), add('remembered', 'cashier_a@till1', post, { before: `update users set remember_token = 'abc' where id = ${id.cashier_a}` }),
-    add('support', 'support:admin_a', post), add('support-stale', 'support:admin_a', post, { before: `update users set remember_token = 'changed' where email = 'super@poc.test'` }), add('noplan', 'cashier_h', post), add('nopos', 'c5_nopos', post), add('other-branch', 'cashier_a@till2', post), add('guest', null, post), add('nocsrf', 'cashier_a@till1', { ...post, csrf: false }),
+    add('support', 'support:admin_a', post), add('support-stale', 'support:admin_a', post, { before: `update users set remember_token = 'changed' where email = 'super@poc.test'`, node: 409 }), add('noplan', 'cashier_h', post), add('nopos', 'c5_nopos', post), add('other-branch', 'cashier_a@till2', post), // ‎419‎: Laravel يجدّد كعكةَ الجلسة مع الرفض وNode لا يفعل (PROGRESS §4)
+    add('guest', null, post, { cookies: undefined, probe: null }), add('nocsrf', 'cashier_a@till1', { ...post, csrf: false }, { cookies: undefined }),
   ]
 }

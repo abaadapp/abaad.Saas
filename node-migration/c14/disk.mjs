@@ -10,7 +10,7 @@ const ROOT = resolve(POC, 'laravel-ref/storage/app'), FIXTURES = resolve(OUT, 'f
 /** المجلّداتُ التي يكتب فيها القسم */
 const DIRS = ['public/products', 'public/website', 'private/image-fingerprints', 'private/image-variants', 'private/imports']
 export const fixture = (name) => {
-  if (!existsSync(resolve(FIXTURES, 'done'))) {
+  if (!existsSync(resolve(FIXTURES, 'done')) || !existsSync(resolve(FIXTURES, name))) {
     mkdirSync(FIXTURES, { recursive: true })
     const p = spawnSync('php', [resolve(POC, 'c14/fixtures.php'), FIXTURES], { encoding: 'utf8' })
     if (p.status !== 0) throw new Error('fixtures: ' + p.stderr + p.stdout)
@@ -39,7 +39,9 @@ const sha = (b) => createHash('sha256').update(b).digest('hex').slice(0, 16)
 /** ما تبدّل: بأسماءٍ تُستر عشوائيّتُها، وحجمِ الملفّ وبصمته */
 export function diskDelta(before, mask) {
   const now = listing(), name = (f) => mask(f)
-  const row = (f, b) => `${name(f)} ${b.length} ${sha(b)}`
+  // ملفّاتُ JSON والادّعاء نصوصٌ فيها أسماءٌ عشوائيّة وأوقات: يُقارَن نصُّها بعد سترهما
+  const text = (b) => mask(b.toString('utf8')).replace(/"(at|since)":(\d{10}|"[^"]+")/g, '"$1":«now»').replace(/^\d{10}$/, '«now»')
+  const row = (f, b) => (/\.json$|claims\//.test(f) ? `${name(f)} ${text(b)}` : /website\/.*\.png$/.test(f) ? name(f) : `${name(f)} ${b.length} ${sha(b)}`) // PNG: طولُه من zlib؛ بكسلاتُه في services.mjs ونسخُه هنا
   return {
     added: [...now].filter(([f]) => !before.has(f) && !LOCK.test(f)).map(([f, b]) => row(f, b)).sort(),
     changed: [...now].filter(([f, b]) => before.has(f) && !before.get(f).equals(b)).map(([f, b]) => row(f, b)).sort(),

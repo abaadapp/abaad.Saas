@@ -5,6 +5,7 @@ import type { Ctx, Handler } from '../settings/http.js'
 import { isOwner } from '../settings/permissions.js'
 import { json } from './http.js'
 import { addonPayload, fillEnglish, SCOPE_ALL, SCOPE_SELECTED, scopeName } from './support/catalog.js'
+import { putWebsite } from './support/image_store.js'
 import { refuseNewLink, ruleOf, type RuleSet } from './support/validation.js'
 import {
   create, exists, findOrFail, first, forbid, idOf, ids, intParam, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
@@ -51,6 +52,13 @@ export const categoryCard: Handler = async (c, request) => {
   const data = await request.validateSet(V.categoryCard())
   const m = await save(pool(c), 'categories', model, { card_hidden: phpBool(data.card_hidden) })
   await logActivity(pool(c), c, 'updated', `${m.card_hidden ? 'أخفى' : 'أظهر'} بطاقة قسم «${m.name}» في «تسوّق حسب الفئة»`, { subjectId: Number(m.id) })
+  return card(m)
+}
+export const categoryCardImage: Handler = async (c, request) => {
+  const model = await categoryOf(c)
+  await request.validateSet(V.categoryCardImage())
+  const m = await save(pool(c), 'categories', model, { card_image: await putWebsite(c, request.file('image')!) })
+  await logActivity(pool(c), c, 'updated', `وضع صورةً لبطاقة قسم «${m.name}»`, { subjectId: Number(m.id) })
   return card(m)
 }
 export const clearCategoryCardImage: Handler = async (c) => {

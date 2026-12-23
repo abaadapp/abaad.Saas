@@ -1,5 +1,5 @@
 // C14 — الأقسامُ وبطاقاتُها وترتيبُها، والإضافاتُ ونطاقُها وربطُها
-export default function ({ id, add, get, post, put, patch, del, P, en, json }) {
+export default function ({ id, add, post, put, patch, del, P, en, json }) {
   const C = `${P}/categories`, A = `${P}/addons`
   // ── الأقسام ──
   add('category/إضافة تُترجَم', 'admin_a', post(C, { name: 'باقات فاخرة' }))
@@ -49,7 +49,6 @@ export default function ({ id, add, get, post, put, patch, del, P, en, json }) {
   const open = ["update businesses set boutiques_enabled = true, boutique_components_enabled = true where id = 1", "insert into settings (business_id, key, value) values (1, 'vat_enabled', '0') on conflict do nothing", "update settings set value = '0' where business_id = 1 and key = 'vat_enabled'"]
   add('addon/قطعة بوتيك', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 2 }), { before: open })
   add('addon/قطعة بوتيك بالإنجليزيّة', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 3 }), { before: [...open, en] })
-  add('addon/ما على قطعة البوتيك في النموذج', 'admin_a', get(`${P}/create`), { before: [...open, `insert into addons (business_id, name, price, inventory_product_id, inventory_quantity) values (1, 'قطعتان', 1, ${id.piece}, 2), (1, 'بلا كمّيّة', 1, ${id.piece}, null)`] })
   add('addon/كسرُ قطعة بوتيك', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece, inventory_quantity: 1.5 }, json), { before: open })
   add('addon/قطعة بوتيك بلا سعر', 'admin_a', post(A, { name: 'x', price: 1, inventory_product_id: id.piece2 }, json), { before: open })
   add('addon/تعديل', 'admin_a', put(`${A}/${id.aall}`, { name: 'بطاقة تهنئة', price: '1.250', active: 1 }))

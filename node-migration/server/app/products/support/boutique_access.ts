@@ -11,11 +11,6 @@ export const Access = {
   products: (u: User) => may(u, 'boutique.products'),
   read: (u: User) => may(u, 'boutique.dues'),
 }
-/**
- * سياساتُ البوتيك المحاسبيّة: كلُّها ‎`available: false`‎ في السجلّ («بانتظار اعتماد المحاسب»)، فـAccountingPolicies::on لا تردّ true لأيّ متجر
- * مهما كُتب في إعداداته، وما خلفها 404. ‏c14/run.sh يطابق هذا بـPHP ويسقط يومَ تُعتمد سياسة.
- */
-export const POLICIES_AVAILABLE = { boutique_cash_rows: false, boutique_invoice_dues: false, boutique_agreed_price: false, boutique_sale_accrual: false }
 
 /** BoutiqueController::shop — لا وجودَ للشاشة لمن لا بوتيكَ عنده */
 export async function enforceShop(c: Ctx): Promise<void> {

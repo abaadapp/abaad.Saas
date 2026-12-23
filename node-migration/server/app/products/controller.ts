@@ -2,6 +2,7 @@
 import * as boutiques from './boutiques.js'
 import * as catalog from './catalog.js'
 import * as composition from './composition.js'
+import { exportXlsx } from './export.js'
 import { behind } from './http.js'
 import * as images from './images.js'
 import * as imports from './import.js'
@@ -28,11 +29,13 @@ export default class ProductsController {
   restore = behind(trash.restore)
   purge = behind(trash.purge)
 
+  imagesStore = behind(images.storeImages)
   imagesOrder = behind(images.order)
   imagesPromote = behind(images.promote)
   imagesDestroy = behind(images.destroy)
   imagesDestroyMain = behind(images.destroyMain)
 
+  exportXlsx = exportXlsx
   importUpload = behind(imports.upload)
   importPreview = behind(imports.preview)
   importRemap = behind(imports.remap)
@@ -65,6 +68,7 @@ export default class ProductsController {
   updateCategory = behind(catalog.updateCategory)
   destroyCategory = behind(catalog.destroyCategory)
   categoryCard = behind(catalog.categoryCard)
+  categoryCardImage = behind(catalog.categoryCardImage)
   clearCategoryCardImage = behind(catalog.clearCategoryCardImage)
   orderCategories = behind(catalog.orderCategories)
   storeAddon = behind(catalog.storeAddon)

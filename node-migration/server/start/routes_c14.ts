@@ -11,6 +11,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.create': [C, 'createForm'],
   'admin.products.stockFeed': [C, 'stockFeed'],
   'admin.products.store': [C, 'store'],
+  'admin.products.export.xlsx': [C, 'exportXlsx'],
   'admin.products.import.upload': [C, 'importUpload'],
   'admin.products.import.preview': [C, 'importPreview'],
   'admin.products.import.remap': [C, 'importRemap'],
@@ -48,6 +49,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.categories.update': [C, 'updateCategory'],
   'admin.products.categories.destroy': [C, 'destroyCategory'],
   'admin.products.categories.card': [C, 'categoryCard'],
+  'admin.products.categories.cardImage': [C, 'categoryCardImage'],
   'admin.products.categories.cardImage.clear': [C, 'clearCategoryCardImage'],
 
   'admin.products.addons.store': [C, 'storeAddon'],
@@ -67,6 +69,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.boutique-parts.store': [C, 'storeBoutiquePart'],
   'admin.products.boutique-parts.destroy': [C, 'destroyBoutiquePart'],
 
+  'admin.products.images.store': [C, 'imagesStore'],
   'admin.products.images.order': [C, 'imagesOrder'],
   'admin.products.images.promote': [C, 'imagesPromote'],
   'admin.products.images.destroy': [C, 'imagesDestroy'],

@@ -1,13 +1,15 @@
-/** C4 — قوالبُ الأوراق وهويّتها: Admin\TemplateController (عدا المعاينة ورفع الغلاف) وDocumentTemplates وBranding */
+/** C4 — قوالبُ الأوراق وهويّتها: Admin\TemplateController (عدا المعاينة) وDocumentTemplates وBranding */
 import type { LaravelRequest } from '../core/validation/index.js'
+import { logo as logoRules } from '../core/validation/generated/admin_setting_controller.js'
 import * as rules from '../core/validation/generated/admin_template_controller.js'
 import { trim } from '../core/validation/php.js'
-import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
 import { logActivity } from './activity.js'
 import { C } from './constants.js'
 import { Abort, back, type Ctx, type Reply } from './http.js'
-import { all, scalar, transaction } from './rows.js'
+import { storeShrunk } from './images.js'
+import { forgetFile } from './public_disk.js'
+import { all, saveRow, scalar, transaction } from './rows.js'
 import { readSetting, writeSetting } from './settings.js'
 
 type Value = string | boolean
@@ -124,10 +126,10 @@ const fileUrl = (raw: unknown): string | null => {
 
 export async function edit(c: Ctx): Promise<Reply> {
   const type = typeOf(c)
-  const logo = await scalar('select logo from businesses where id = $1', [c.bid])
+  const saved = await scalar('select logo from businesses where id = $1', [c.bid])
   const identity = {
     ...(await brand(c.bid)),
-    logo: fileUrl(logo),
+    logo: fileUrl(saved),
     cover: fileUrl(await readSetting(c.bid, COVER)),
   }
   return {
@@ -163,12 +165,27 @@ export async function saveBrand(c: Ctx, request: LaravelRequest): Promise<Reply>
   })
   return back({ msg: c.t('حُفظت الهوية'), type: 'success' })
 }
+/** ملفٌّ جديد، أو إزالةُ ما هو محفوظ، أو لا شيء. القديمُ يُمحى بعد أن يُكتب الجديد */
 export async function cover(c: Ctx, request: LaravelRequest): Promise<Reply> {
   await request.validateSet(rules.cover())
-  if (request.file('cover')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
-  if (!request.boolean('remove')) return back()
-  if (fileUrl(await readSetting(c.bid, COVER))) throw new NotPorted('حذفُ ملفّ الغلاف من قرص Laravel')
-  await transaction((tx) => writeSetting(tx, c.bid, COVER, ''))
-  await logActivity(db, c, 'settings', 'حذف غلاف الأوراق')
-  return back({ msg: c.t('حُذف الغلاف'), type: 'success' })
+  const file = request.file('cover')
+  if (!file && !request.boolean('remove')) return back()
+  const path = file ? await storeShrunk(file, 'covers', 2480) : ''
+  const old = trim((await readSetting(c.bid, COVER)) ?? '')
+  await transaction((tx) => writeSetting(tx, c.bid, COVER, path))
+  if (old !== '') await forgetFile(old)
+  await logActivity(db, c, 'settings', file ? 'حدّث غلاف الأوراق' : 'حذف غلاف الأوراق')
+  return back({ msg: c.t(file ? 'حُفظ الغلاف' : 'حُذف الغلاف'), type: 'success' })
+}
+/** شعارُ المتجر: ‎SettingController::logo‎ */
+export async function logo(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  await request.validateSet(logoRules())
+  const file = request.file('logo')
+  if (!file && !request.boolean('remove')) return back()
+  const path = file ? await storeShrunk(file, 'logos', 1024) : null
+  const old = c.shop.business.logo as string | null
+  await transaction((tx) => saveRow(tx, 'businesses', c.shop.business, { logo: path }))
+  if (old) await forgetFile(old)
+  await logActivity(db, c, 'settings', file ? 'حدّث شعار المتجر' : 'حذف شعار المتجر')
+  return back({ msg: c.t(file ? 'حُفظ الشعار' : 'حُذف الشعار'), type: 'success' })
 }

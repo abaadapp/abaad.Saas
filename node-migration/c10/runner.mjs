@@ -143,6 +143,8 @@ export async function run(def) {
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }
   if (def.disk) {
+    // نسخٌ متتابعة: الثانيةُ الواحدة تجمع نسختين في ملفٍّ واحد، فعددُ الملفّات صدفةُ توقيت؛ والأخيرةُ تحمل أثرَ ما قبلها كلَّه
+    if (def.disk === 'last') for (const x of [l, n]) x.files = x.files.slice(-1)
     const names = (x) => [...new Set(x.files.map((f) => plainBackup(f.name)))].join(' ')
     if (names(l) !== names(n)) diffs.push({ path: 'disk', laravel: names(l), node: names(n) })
     else if (l.files.length === n.files.length) l.files.forEach((f, i) => { const g = firstGap(f.text, n.files[i].text); if (g) diffs.push({ path: `disk:${plainBackup(f.name)}`, laravel: g[0], node: g[1] }) })

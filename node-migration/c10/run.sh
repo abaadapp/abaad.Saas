@@ -6,7 +6,7 @@ set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; R=results/c10; mkdir -p "$R"; fail=0
 step() { local n=$1; shift; if "$@" > "$R/$n.log" 2>&1; then echo "PASS c10/$n — $(tail -1 "$R/$n.log")"; else echo "FAIL c10/$n"; grep -v '^PASS' "$R/$n.log" | tail -40 | cut -c1-600; fail=1; fi; }
-bash c10/servers.sh restart || exit 1
+bash c10/servers.sh stop-keep-db; bash c10/servers.sh start || exit 1
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/login")" = 419 ] || { echo 'FAIL c10: مسارات C10 غير مسجَّلة في الخادم (PROGRESS-C10 §8)'; exit 1; }
 step constants php c10/gen-constants.php --check
 step vectors node c10/vectors.mjs

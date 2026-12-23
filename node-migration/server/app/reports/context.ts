@@ -5,7 +5,14 @@ import { filled, t, type Locale, type T } from './php.js'
 import { C } from './constants.js'
 import { lexicon } from './lexicon.js'
 
-export type Ctx = { db: Db; bid: number; locale: Locale; user: LaravelUser | null; now: T; cap: number | null }
+export type Ctx = {
+  db: Db
+  bid: number
+  locale: Locale
+  user: LaravelUser | null
+  now: T
+  cap: number | null
+}
 export const q = (c: Ctx, f: Frag): Promise<Row[]> => run(c.db, f)
 export const one = async (c: Ctx, f: Frag): Promise<Row> => (await run(c.db, f))[0]
 /** السقفُ كما يُكتب في LIMIT (PHP_INT_MAX بلا سقف) */
@@ -15,9 +22,11 @@ export const capNum = (c: Ctx) => c.cap ?? Infinity
 export const appNow = (): T => Math.floor(Date.now() / 1000) * 1000 + 4 * 3600 * 1000
 
 /** Demo::ln */
-export const ln = (l: Locale, ar: string | null, en: string | null | undefined): string => (l === 'en' && filled(en) ? en : String(ar ?? ''))
+export const ln = (l: Locale, ar: string | null, en: string | null | undefined): string =>
+  l === 'en' && filled(en) ? en : String(ar ?? '')
 /** Demo::customerLabel */
-export const customerLabel = (l: Locale, name: string | null): string => (name === null || name === '' || name === 'عميل نقدي' ? t(l, 'عميل نقدي') : name)
+export const customerLabel = (l: Locale, name: string | null): string =>
+  name === null || name === '' || name === 'عميل نقدي' ? t(l, 'عميل نقدي') : name
 /** CategoryName::display */
 export function categoryName(l: Locale, name: string | null, en: string | null): string {
   const n = String(name ?? '')
@@ -25,4 +34,5 @@ export function categoryName(l: Locale, name: string | null, en: string | null):
   if (filled(en) && !(/\p{Script=Arabic}/u.test(en) && !/[A-Za-z]/.test(en))) return en
   return lexicon(n) ?? n
 }
-export const roleLabel = (l: Locale, role: string) => t(l, (C.ROLES as Record<string, string>)[role] ?? role)
+export const roleLabel = (l: Locale, role: string) =>
+  t(l, (C.ROLES as Record<string, string>)[role] ?? role)

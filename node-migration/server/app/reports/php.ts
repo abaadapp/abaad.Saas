@@ -36,7 +36,8 @@ export const addDays = (t: T, n: number): T => t + n * DAY
 /** addMonths بلا فيض: اليوم يُقصّ على آخر الشهر */
 export const addMonths = (t: T, n: number): T => {
   const k = Y(t) * 12 + (M(t) - 1) + n
-  const y = Math.floor(k / 12), m = (k % 12) + 1
+  const y = Math.floor(k / 12)
+  const m = (k % 12) + 1
   return at(y, m, Math.min(D(t), daysIn(y, m))) + (t - startOfDay(t))
 }
 export const daysIn = (y: number, m: number) => new Date(at(y, m + 1, 0)).getUTCDate()
@@ -55,10 +56,12 @@ export const dayShort = (l: Locale, t: T) => C.CAL[l].D[dow(t)]
 export const round = (x: number, n = 0) => roundN(x, n)
 export const r3 = (x: number) => roundN(x, 3)
 /** (float) على ما تعيده القاعدة: null ← 0، ونصٌّ عشريّ ← عدد */
-export const fl = (v: unknown): number => (v === null || v === undefined || v === '' ? 0 : Number(v))
+export const fl = (v: unknown): number =>
+  v === null || v === undefined || v === '' ? 0 : Number(v)
 /** (int) على ما تعيده القاعدة */
 export const int = (v: unknown): number => Math.trunc(fl(v))
-export const sum = <A>(rows: readonly A[], f: (r: A) => number) => rows.reduce((s, r) => s + f(r), 0)
+export const sum = <A>(rows: readonly A[], f: (r: A) => number) =>
+  rows.reduce((s, r) => s + f(r), 0)
 
 /** filter_var($v, FILTER_VALIDATE_INT) — عددٌ أو false */
 export function filterInt(v: unknown): number | false {
@@ -74,16 +77,22 @@ export function intOf(v: string): number {
   return Number.isFinite(n) ? n : 0
 }
 
-const numeric = (s: string) => /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/.test(s)
+const numeric = (s: string) =>
+  /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/.test(s)
 /** $a <=> $b بين نصّين في PHP 8: عدديّان ← مقارنةٌ عدديّة، وإلّا بايتًا بايتًا */
-export const spaceship = (a: string, b: string): number => (numeric(a) && numeric(b) ? Math.sign(Number(a) - Number(b)) : strcmp(a, b))
-export const strcmp = (a: string, b: string): number => Math.sign(Buffer.compare(Buffer.from(a), Buffer.from(b)))
+export const spaceship = (a: string, b: string): number =>
+  numeric(a) && numeric(b) ? Math.sign(Number(a) - Number(b)) : strcmp(a, b)
+export const strcmp = (a: string, b: string): number =>
+  Math.sign(Buffer.compare(Buffer.from(a), Buffer.from(b)))
 /** Collection::filter() بلا دالّة: القيم «الصادقة» */
-export const truthy = (v: unknown) => !(v === null || v === undefined || v === '' || v === '0' || v === 0 || v === false)
+export const truthy = (v: unknown) =>
+  !(v === null || v === undefined || v === '' || v === '0' || v === 0 || v === false)
 /** filled() */
-export const filled = (s: string | null | undefined): s is string => s !== null && s !== undefined && s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '') !== ''
+export const filled = (s: string | null | undefined): s is string =>
+  s !== null && s !== undefined && s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '') !== ''
 /** sortByDesc: مفتاحٌ عدديّ، ثابتٌ عند التعادل */
-export const sortDesc = <A>(rows: readonly A[], key: (r: A) => number): A[] => [...rows].sort((a, b) => key(b) - key(a))
+export const sortDesc = <A>(rows: readonly A[], key: (r: A) => number): A[] =>
+  [...rows].sort((a, b) => key(b) - key(a))
 /** مصفوفةُ PHP الترابطيّة الفارغة تُكتب [] في JSON */
 export const assoc = (o: Record<string, any>) => (Object.keys(o).length ? o : [])
 
@@ -106,11 +115,17 @@ export function t(locale: Locale, key: string, vars?: Record<string, string | nu
     map.set(':' + k, s)
   }
   const keys = [...map.keys()].sort((a, b) => b.length - a.length)
-  return line.replace(new RegExp(keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g'), (m) => map.get(m)!)
+  return line.replace(
+    new RegExp(keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g'),
+    (m) => map.get(m)!
+  )
 }
 
 /** abort(status, message) — وHttpException من الخدمات (422 لرابط فترةٍ غير صالح) */
 export class Abort extends Error {
   status: number
-  constructor(status: number, message = '') { super(message); this.status = status }
+  constructor(status: number, message = '') {
+    super(message)
+    this.status = status
+  }
 }

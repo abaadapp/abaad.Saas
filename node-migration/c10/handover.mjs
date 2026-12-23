@@ -21,13 +21,13 @@ try {
       check(`${why}: open before`, (await ask(jar, N, '/admin/help')).status, 200)
       await q(sql); const before = await row(sid)
       const got = await ask(jar, N, '/admin/help?page=2')
-      check(`${why}: handed to Laravel`, [got.status, got.to, got.cookies], [302, `${L}/session/resume?to=${encodeURIComponent('/admin/help?page=2')}`, 0])
+      const to = new URL(got.to); check(`${why}: handed to Laravel`, [got.status, to.origin + to.pathname, to.searchParams.get('to'), got.cookies], [302, `${L}/session/resume`, '/admin/help?page=2', 0])
       const post = await ask(jar, N, '/admin/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"monthly_target":5}' })
       check(`${why}: a write is refused`, [post.status, post.cookies], [409, 0])
       check(`${why}: session row untouched`, await row(sid), before)
       const out = await ask(jar, L, got.to.slice(L.length))
-      check(`${why}: Laravel ends it`, [out.status, out.to, await row(sid)], [302, `${L}/login`, null])
-      check(`${why}: and says why`, /موقوف|معطّل|معطل|إيقاف/.test((await ask(jar, N, '/login')).text), true)
+      check(`${why}: Laravel ends it`, [out.status, out.to, await row(sid)], [302, L, null])
+      check(`${why}: and says why`, /حسابك موقوف|حساب المتجر معطَّل/.test((await ask(jar, N, '/')).text), true)
     }
   })
 } finally { try { process.kill(-kid.pid) } catch {} }

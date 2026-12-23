@@ -37,7 +37,7 @@
 | 2. القراءة | `/subscription-expired` و`/register` ‏(GET) و`/reset-password/*` | كذلك |
 | 3. الدخولُ والخروج | `POST /login` و`/logout` و`/language` و`/forget-device` | كذلك؛ الجلساتُ المفتوحة من Node يكملها Laravel |
 | 4. الاستعادةُ والتسجيل | `/recovery/*` و`/forgot-password` و`POST /register` | كذلك |
-| 5. الحرّاس | `t4/guard` و`settings/http.merchant` تترك `/session/resume` وتأخذ سلسلةَ `shell/web.ts` | `T4_SESSION_OWNER=laravel` |
+| 5. الحرّاس | `t4/guard` و`settings/http.merchant` تترك `/session/resume` وتأخذ سلسلةَ `shell/web.ts` | `T4_SESSION_OWNER=laravel`، و`C10_NODE_ENDS_SESSIONS` غيرُ مضبوط (الأصل: الموقوفُ يُسلَّم إلى Laravel). عند التحويل يُضبط `1` فينهي Node جلستَه بنفسه |
 | 6. إزالةُ PHP | حذفُ `/session/resume` و`/__t4c/slow` ورقعِ الجلسة | لا رجوعَ بعدها إلّا بنشر Laravel |
 
 الخطوةُ 5 شرطٌ لـ6: ما دام حارسٌ يحيل إلى `/session/resume` فلا بدّ من Laravel حيّ.

@@ -1,4 +1,5 @@
 /** C10 — ما تُسجَّل به المسارات (start/routes_c10.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف وسائطها */
+import type { HttpContext } from '@adonisjs/core/http'
 import * as addons from './addons.js'
 import * as archives from './archives.js'
 import * as auth from './auth.js'

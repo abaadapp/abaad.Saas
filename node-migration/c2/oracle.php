@@ -10,7 +10,7 @@
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
-use App\Support\{CategoryName, CostsAndLosses, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
+use App\Support\{CategoryName, CostsAndLosses, CustomerPhone, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
 use Illuminate\Support\Carbon;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 $o = getopt('', ['in:', 'out:']);
@@ -49,6 +49,9 @@ while (($line = fgets($in)) !== false) {
             'insights' => WasteInsights::all($bid, $filters('waste', $q, Reports::period('waste', $q)) + ['branch_id' => null, 'category_id' => null, 'product_id' => null, 'reason' => null]),
             'suspicious' => Waste::suspiciousRows($bid),
             'list' => $list($v),
+            'dashboard_page' => (function () use ($v, $u) { $r = Illuminate\Http\Request::create('/x', 'GET', $v['query']); $r->setLaravelSession(app('session')->driver()); app()->instance('request', $r); session()->forget('phone_review_dismissed'); if ($v['dismissed'] ?? false) { session()->put('phone_review_dismissed.'.Demo::bid().'.'.auth()->id(), true); }
+                $page = app(App\Http\Controllers\DashboardController::class)->admin(); $props = (new ReflectionProperty($page, 'props'))->getValue($page); return json_decode(json_encode($props), true); })(),
+            'phone' => CustomerPhone::problem($v['raw']),
             'dashboard' => (function () use ($v, $u) { $see = App\Support\Permissions::seesDashboardMoney($u); $r = Illuminate\Http\Request::create('/x', 'GET', $v['query']); $r->setLaravelSession(app('session')->driver()); app()->instance('request', $r); return App\Support\DashboardMetrics::snapshot($see); })(),
             'category' => CategoryName::display($v['name'], $v['name_en'] ?? null, $v['locale']),
             'season' => (function () use ($v) { $s = new Season($v['season']); $c = SeasonCycle::current($s, today()); return ['status' => Seasons::status($s, today()), 'from' => $c['starts_at']->toDateString(), 'to' => $c['ends_at']->toDateString()]; })(),

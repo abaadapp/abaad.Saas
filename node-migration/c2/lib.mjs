@@ -3,7 +3,7 @@ import './ts.mjs'
 import { resolve } from 'node:path'
 const R = resolve(import.meta.dirname, '../server/app/reports')
 const load = (f) => import(resolve(R, f))
-const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger, Lists, Catalog, SaleLists, Dashboard] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts'), load('lists.ts'), load('catalog_lists.ts'), load('sale_lists.ts'), load('dashboard.ts')])
+const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger, Lists, Catalog, SaleLists, Dashboard, Page, Phone, Env] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts'), load('lists.ts'), load('catalog_lists.ts'), load('sale_lists.ts'), load('dashboard.ts'), load('dashboard_page.ts'), load('phone_review.ts'), load('../t4/env.ts')])
 export { db, PHP, X }
 const users = new Map()
 async function userOf(email) {
@@ -24,6 +24,8 @@ export async function call(v) {
       case 'suspicious': return { out: await Waste.suspiciousRows(c) }
       case 'category': return { out: X.categoryName(c.locale, v.name, v.name_en ?? null) }
       case 'season': { v.season = { ...v.season, cycle_overrides: v.season.cycle_overrides && typeof v.season.cycle_overrides === 'object' ? JSON.stringify(v.season.cycle_overrides) : v.season.cycle_overrides }; const w = Seasons.current(v.season, PHP.startOfDay(c.now)); return { out: { status: Seasons.statusOf(c, v.season), from: PHP.ymd(w.from), to: PHP.ymd(w.to) } } }
+      case 'phone': return { out: Phone.problem(v.raw) }
+      case 'dashboard_page': { if (v.money === false) c.user = { ...c.user, role: 'manager', dashboard_money: false }; return { out: await Page.dashboardPage(c, q, { branch: (await Sales.tillOf(c, v.branch ?? null)).branch, display: v.display ?? null, phoneReviewDismissed: v.dismissed ?? false, link: (r) => 'http://localhost/' + Env.ziggy.routes[r].uri.replace(/^\//, '') }) } }
       case 'dashboard': { if (v.money === 'owner') c.user = { ...c.user, dashboard_money: false }; if (v.money === false) c.user = { ...c.user, role: 'manager', dashboard_money: false }; return { out: await Dashboard.snapshot(c, q, (await Sales.tillOf(c, v.branch ?? null)).branch, v.display ?? null) } }
       case 'list': return { out: await list(c, v) }
       case 'derive': return { out: Ledger.derive(...v.args) }

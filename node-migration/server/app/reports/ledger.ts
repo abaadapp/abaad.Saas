@@ -25,7 +25,7 @@ import {
   type T,
 } from './php.js'
 import { q, one, type Ctx } from './context.js'
-import { list, NONE, raw, sql, when, type Frag } from './sql.js'
+import { type Frag, list, NONE, pluck, raw, sql, when } from './sql.js'
 import type { Period } from './period.js'
 
 const { STR, CLASS } = C
@@ -60,7 +60,7 @@ export const OUTPUT_TAX = sql`
 const CREDIT = raw('journal_lines.credit - journal_lines.debit')
 const DEBIT = raw('journal_lines.debit - journal_lines.credit')
 const total = async (c: Ctx, what: Frag, from: Frag): Promise<number> =>
-  fl((await one(c, sql`select sum(${what}) as aggregate${from}`)).aggregate)
+  fl(await pluck(one(c, sql`select sum(${what}) as aggregate${from}`), 'aggregate'))
 
 export const netRevenue = async (c: Ctx, w: Win) =>
   r3(await total(c, CREDIT, posted(c, w, REVENUE)))
@@ -73,7 +73,7 @@ export const operatingExpenses = async (c: Ctx, w: Omit<Win, 'branch'>) =>
 
 export type Buckets = Map<string, number>
 const buckets = async (c: Ctx, f: Frag): Promise<Buckets> =>
-  new Map((await q(c, f)).map((r) => [String(r.bucket ?? ''), fl(r.v)]))
+  new Map(await q(c, f).then((found) => found.map((r) => [String(r.bucket ?? ''), fl(r.v)])))
 /** Ledger::creditByBucket — والساعةُ من لحظة الطلب نفسه (القيدُ تاريخٌ بلا ساعة) */
 export function creditByBucket(c: Ctx, w: Win, extra: Frag, u: Unit): Promise<Buckets> {
   if (u !== 'hour')
@@ -117,10 +117,9 @@ export async function cogsByBucket(
   unit: Unit | null = null
 ): Promise<Buckets> {
   const costs = new Map<number, number>(
-    (await q(c, sql`select cost, id from products where business_id = ${c.bid}`)).map((r) => [
-      r.id,
-      fl(r.cost),
-    ])
+    await q(c, sql`select cost, id from products where business_id = ${c.bid}`).then((found) =>
+      found.map((r) => [r.id, fl(r.cost)])
+    )
   )
   const cogs: Buckets = new Map()
   const add = (k: string, v: number) => cogs.set(k, (cogs.get(k) ?? 0) + v)
@@ -179,7 +178,10 @@ export async function cogsByBucket(
 }
 /** Demo::cogsFor */
 export const cogsFor = async (c: Ctx, w: Win, channel: string | null = null) =>
-  [...(await cogsByBucket(c, w, channel)).values()].reduce((s, v) => s + v, 0)
+  [...(await cogsByBucket(c, w, channel).then((found) => found.values()))].reduce(
+    (s, v) => s + v,
+    0
+  )
 
 // ── مصروفاتُ الفرع (Profitability): ما خرج من المال أو استُحقّ على ورقة بوتيك
 const ACCRUED = (c: Ctx) => sql`select boutique_settlements.expense_id
@@ -354,11 +356,17 @@ export async function axis(c: Ctx, p: Period, branch: number | null): Promise<[U
 async function firstMonth(c: Ctx, branch: number | null): Promise<T> {
   const w: Win = { start: null, end: null, branch }
   const ds = [
-    (await one(c, sql`select min(ordered_at) as d${soldOrders(c, w)}`)).d,
-    (await one(c, sql`select min(journal_entries.entry_date) as d${posted(c, w, REVENUE)}`)).d,
+    await pluck(one(c, sql`select min(ordered_at) as d${soldOrders(c, w)}`), 'd'),
+    await pluck(
+      one(c, sql`select min(journal_entries.entry_date) as d${posted(c, w, REVENUE)}`),
+      'd'
+    ),
     branch === null
-      ? (await one(c, sql`select min(journal_entries.entry_date) as d${posted(c, w, OPERATING)}`)).d
-      : (await one(c, sql`select min(spent_at) as d from expenses${spentCond(c, w)}`)).d,
+      ? await pluck(
+          one(c, sql`select min(journal_entries.entry_date) as d${posted(c, w, OPERATING)}`),
+          'd'
+        )
+      : await pluck(one(c, sql`select min(spent_at) as d from expenses${spentCond(c, w)}`), 'd'),
   ].filter((d) => d) as string[]
   const first = ds.length ? Math.min(...ds.map(parse)) : c.now
   return Math.min(startOfMonth(first), startOfMonth(c.now))

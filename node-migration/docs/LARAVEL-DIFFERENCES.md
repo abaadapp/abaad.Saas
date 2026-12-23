@@ -280,3 +280,14 @@
 - **419 لعميل JSON:** Laravel `{"message":"CSRF token mismatch."}`؛ حارس t4 المشترك (`t4_controller.ts guard`) يردّ نصًّا «Page Expired» (text/plain). الحالة متطابقة والجسم مختلف؛ لم أعدّل الحارس المشترك (ملك T4C/T12) — يُوصى بتوحيده.
 - **صفحات HTML للأخطاء 403/404/419:** كما في البند 4 أعلاه (Laravel يرسم صفحة، Node نصًّا مختصرًا)؛ الحالة والترويسات الأساسيّة متطابقة وجسم JSON لـ403/404 متطابق.
 
+- **C2-8 — ميزانُ المراجعة يجمع القيودَ غير المرحَّلة.** `app/Support/Ledger.php:923` (`trialBalance`، الاستعلام في 925–938): يربط `journal_lines` بالحسابات بلا شرط `journal_entries.posted = true`؛ وبلا `$through` لا يربط `journal_entries` أصلًا. والتقاريرُ وقراءاتُ الدفتر الأخرى تشترطه. يقرؤه: `OverviewController:440`، و`ChartController:54` و`:73`، و`Archive/Sheets.php:536`، وأمرا `PostMissingSales` و`PostMissingGoodsReceipts`. والعمودُ افتراضيُّه `false` (`2026_08_14_100000_accounting_core.php:63`).
+  أقلُّ إعادة إنتاج (على قاعدةٍ معزولة، وتُلغى المعاملة):
+  ```php
+  DB::beginTransaction();
+  $before = Ledger::trialBalance(1)['balanced'];                                   // true
+  $e = JournalEntry::create(['business_id' => 1, 'number' => 'X-1', 'entry_date' => now(), 'description' => 'مسودّة', 'source' => 'يدوي', 'posted' => false]);
+  JournalLine::create(['journal_entry_id' => $e->id, 'account_id' => Ledger::account(1, 'cash')->id, 'debit' => 9.9, 'credit' => 0]);
+  $after = Ledger::trialBalance(1)['balanced'];                                    // false — وما من تقريرٍ يرى القيد
+  DB::rollBack();
+  ```
+  لا يظهر ما دامت خدماتُ Laravel ترحّل كلَّ ما تكتبه؛ يظهر مع أوّل قيدٍ يُترك مسودّة. مطابَقٌ كما هو، والقرارُ للمالك.

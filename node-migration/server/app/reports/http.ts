@@ -141,7 +141,6 @@ export async function open(
     throw err
   }
   if ('stop' in g) return g.stop
-  if (Object.hasOwn(g.session, 'impersonator_id')) return notPorted(ctx, 'support session')
   const locale = (await localeFor(g.user, g.session)) as Locale
   let map: Promise<Record<string, boolean>> | null = null
   const e: Entered = {
@@ -162,11 +161,12 @@ export async function open(
 }
 /** PlanFeatures::enforce — والرفضُ يسمّي الميزة والباقة */
 export async function enforce(e: Entered, key: string): Promise<void> {
-  if ((await e.features())[key]) return
+  if (await e.features().then((found) => found[key])) return
   const l = e.c.locale
   const plan = e.user.business?.plan_id
-    ? (await db.query('select name from plans where id = $1', [e.user.business.plan_id])).rows[0]
-        ?.name
+    ? await db
+        .query('select name from plans where id = $1', [e.user.business.plan_id])
+        .then((found) => found.rows[0]?.name)
     : null
   throw new Abort(
     403,

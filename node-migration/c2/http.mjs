@@ -1,6 +1,8 @@
 // C2 — مقارنة HTTP لمسارات التقارير وملفّات CSV: كلّ مسار × كلّ دور × لغتين × روابطَ بمرشِّحاتٍ وفترات، بجلسة Laravel واحدة على النظامين.
 //   node c2/http.mjs [--quick]     يخرج 1 عند أيّ فرق. الخصائص المشتركة غير المنقولة (auto/known-gaps.json) وحدها مستثناة.
 import { L, N, q, db, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, hostUnify, keyOrderDiffers, pageForCompare } from '../auto/lib.mjs'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import { xlsxDiff } from './unzip.mjs'
 import { periods, REFUSED, filtersOf } from './vectors.mjs'
@@ -44,6 +46,11 @@ async function pair(group, who, jar, path, { xhr = false, headers = {} } = {}) {
 const pool = async (tasks, k = 5) => { let i = 0; await Promise.all(Array.from({ length: k }, async () => { while (i < tasks.length) await tasks[i++]() })) }
 const setLocale = (l) => q(`update users set locale = $1 where email like '%@poc.test'`, [l])
 
+/** صفحةُ اللوحة تُقارَن متى رُبطت (start/routes_c2_dashboard.ts يحتاج سطرًا في الملفّ المشترك routes.ts) */
+const PAGE = readFileSync(resolve(import.meta.dirname, '../server/start/routes.ts'), 'utf8').includes('routes_c2_dashboard')
+if (!PAGE) console.log('تنبيه: /admin/dashboard غير مربوطة في routes.ts — لا تُقارَن في هذا التشغيل')
+/** كتابةُ جلسةٍ على Laravel (انتحال، إغلاق تنبيه) وتُحفظ كعكاتُها */
+const post = async (jar, path) => { const r = await fetch(L + path, { method: 'POST', redirect: 'manual', headers: { Cookie: jar.ck(), Referer: L + '/admin/dashboard', 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']) } }); jar.ab(r); return r.status }
 const jars = {}; for (const [k] of ACTORS) if (k !== 'guest') { dropJar(k); jars[k] = await jarOf(k) }
 const orig = await q(`select email, locale from users where email like '%@poc.test'`)
 const F = { 1: await filtersOf(1), 2: await filtersOf(2) }
@@ -53,7 +60,7 @@ try {
     locale0 = locale; await setLocale(locale); const before = await dbSnapshot(['sessions', 'cache', 'cache_locks', 'activity_logs'])
     // R: كلّ دور على كلّ مسار (الصلاحيّة والعزل والميزة)
     const tasks = []
-    for (const [k, bid] of ACTORS) for (const path of ['/admin/dashboard/stats', '/admin/dashboard/stats?range=year', '/admin/reports', '/admin/reports/sales', '/admin/reports/feed', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => '/admin/reports/' + u)]) tasks.push(() => pair('R', k, jars[k], path, { xhr: k !== 'guest' && locale === 'en' }))
+    for (const [k, bid] of ACTORS) for (const path of [...(PAGE ? ['/admin/dashboard', '/admin/dashboard?range=all'] : []), '/admin/dashboard/stats', '/admin/dashboard/stats?range=year', '/admin/reports', '/admin/reports/sales', '/admin/reports/feed', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => '/admin/reports/' + u)]) tasks.push(() => pair('R', k, jars[k], path, { xhr: k !== 'guest' && locale === 'en' }))
     // J: عميل JSON (الرفوضُ أشكالُها أخرى)
     for (const k of ['guest', 'sales_a', 'admin_b', 'admin_a']) for (const path of ['/admin/reports/branches', '/admin/reports/transfers', '/admin/reports/feed', '/admin/reports/costs/lines?account_id=abc', '/admin/reports/vat?period=x']) tasks.push(() => pair('J', k, jars[k], path, { headers: { Accept: 'application/json' } }))
     // Q: روابطُ بمرشِّحات وفترات، لصاحب كلّ متجر
@@ -64,6 +71,7 @@ try {
     }
     // D: إحصاءاتُ اللوحة بفتراتها ورفضها
     for (const [k] of [['admin_a'], ['admin_b']]) for (const p of [...periods(QUICK ? 0 : 1), ...(k === 'admin_a' ? REFUSED : [])]) tasks.push(() => pair('D', k, jars[k], `/admin/dashboard/stats${qs(p)}`, k === 'admin_a' ? { headers: { Accept: 'application/json' } } : {}))
+    if (PAGE) for (const k of ['admin_a', 'admin_b']) for (const p of periods(QUICK ? 0 : 1)) tasks.push(() => pair('D', k, jars[k], `/admin/dashboard${qs(p)}`))
     for (const u of ['vat', 'costs', 'sales', 'suppliers']) for (const p of REFUSED) tasks.push(() => pair('X', 'admin_a', jars.admin_a, `/admin/reports/${u}${qs(p)}`))
     const accts = (await q("select id from accounts where business_id = 1 and type = 'مصروف' order by id")).map((r) => r.id)
     for (const x of [{ page: 2 }, { page: 'x' }, { page: '' }, { page: 99 }, { account_id: accts[0] }, { account_id: accts[3], category: 'operating' }, { account_id: '999999' }, { account_id: String((await q('select min(id) id from accounts where business_id = 2'))[0].id) }, { account_id: ' 7x' }, { branch_id: '1' }, { branch_id: '3' }, { category: 'nope' }]) tasks.push(() => pair('Q', 'admin_a', jars.admin_a, `/admin/reports/costs/lines${qs({ period: 'custom', from: '2024-12-01', to: '2026-12-31', ...x })}`))
@@ -88,7 +96,9 @@ try {
       if (/[/-]xlsx(\?|$)/.test(path)) {
         // النصُّ يفسد الثنائيّ: يُعاد الطلبُ بايتاتٍ (وسطرُه في السجلّ يُزال)
         const get = async (b) => { const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); await q('delete from activity_logs where id > $1', [from]); return x }
-        const d = l.status === n.status ? xlsxDiff(await get(L), await get(N)) : `status ${n.status}`
+        let d = `status ${n.status}`
+        // في الملفّ «تاريخ التصدير» بالدقيقة: إن تبدّلت الدقيقةُ بين الطلبين أُعيدا
+        if (l.status === n.status) for (let i = 0; i < 3; i++) { const m = Math.floor(Date.now() / 60000); d = xlsxDiff(await get(L), await get(N)); if (Math.floor(Date.now() / 60000) === m) break }
         check('XL', `${k} ${path}`, d === null && l.headers['content-disposition'] === n.headers['content-disposition'] && l.headers['content-type'] === n.headers['content-type'], `${d} ${l.headers['content-disposition']} | ${n.headers['content-disposition']} ${n.headers['content-type']}`)
         check('CL', `${k} ${path}`, JSON.stringify(a) === JSON.stringify(b), `${a} ≠ ${b}`); return
       }
@@ -111,6 +121,20 @@ try {
     for (const u of Object.keys(LISTS)) await csv('admin_a', 1, `/admin/${u}?expected_business_id=2`)
     { const u = `/admin/reports/vat/export/csv?expected_business_id=1&download_token=`; for (const tk of ['abc123XYZ', 'x', 'a b c d e f']) { const ck = async (b) => { const r = await fetch(b + u + encodeURIComponent(tk), { headers: { Cookie: jars.admin_a.ck() } }); await r.arrayBuffer(); return (r.headers.getSetCookie().find((c) => c.startsWith('download_token')) ?? '').replace(/expires=[^;]+; ?/i, '').toLowerCase().split('; ').sort().join('; ') }; const [a, b] = [await ck(L), await ck(N)]; check('CK', tk, a === b, `${a} ≠ ${b}`) } }
   }
+  // P: جلسةُ دعم — مديرُ المنصّة بعين المالك وبعين المحاسب: القراءةُ بصلاحيّات صاحب الحساب، وسطرُ السجلّ يسمّي الاثنين
+  if (run('P')) for (const who of ['admin_a', 'accountant_a']) {
+    dropJar('super'); const s = await jarOf('super'), id = (await q('select id from users where email = $1', [who + '@poc.test']))[0].id
+    const st = await post(s, `/super-admin/users/${id}/impersonate`); check('P', `بدء الدعم ${who}`, st < 400, String(st)); await fetchPage(L, s, '/admin/reports') // تُستهلك رسالةُ «دخلت بحساب…» قبل المقارنة
+    for (const path of [...(PAGE ? ['/admin/dashboard'] : []), '/admin/dashboard/stats?range=year', '/admin/reports', '/admin/reports/sales?range=all', '/admin/reports/activity', '/admin/reports/vat', '/admin/reports/transfers', '/admin/reports/finance?range=all']) for (const xhr of [false, true]) await pair('P', `دعم:${who}`, s, path, { xhr })
+    for (const u of ['reports/finance/export/csv', 'reports/vat/export/xlsx', 'export/orders', 'expenses/xlsx']) {
+      const top = (await q('select coalesce(max(id), 0) m from activity_logs'))[0].m, got = []
+      for (const b of [L, N]) { const r = await fetchPage(b, s, `/admin/${u}?expected_business_id=1`); got.push([r.status, r.headers['content-disposition'], /xlsx/.test(u) ? '' : r.text, JSON.stringify(await q('select business_id, user_id, user_name, impersonator_id, impersonator_name, action, description, icon, color, ip from activity_logs where id > $1 order by id', [top]))]); await q('delete from activity_logs where id > $1', [top]) }
+      check('P', `دعم:${who} ${u}`, JSON.stringify(got[0]) === JSON.stringify(got[1]) && (got[0][0] !== 200 || u === 'export/orders' || got[0][3].includes('impersonator_id":')), JSON.stringify(got.map((x) => [x[0], x[1], x[3]])))
+    }
+    dropJar('super')
+  }
+  // تنبيهُ الهواتف أُغلق في الجلسة
+  if (PAGE && run('D')) { dropJar('manager_a'); const j = await jarOf('manager_a'); await post(j, '/admin/dashboard/phone-review/dismiss'); await pair('D', 'manager_a بعد إغلاق التنبيه', j, '/admin/dashboard') }
   // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ
   locale0 = 'ar'; await setLocale('ar'); dropJar('admin_a'); const j = await jarOf('admin_a'), [own, foreign] = [(await q('select id from branches where business_id = 1 order by id offset 1 limit 1'))[0].id, (await q('select id from branches where business_id = 2 order by id limit 1'))[0].id]
   for (const id of [own, foreign]) {

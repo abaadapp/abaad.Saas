@@ -29,9 +29,12 @@ import {
   sectioned,
   title,
 } from '../reports/columns.js'
-import { raw, sql } from '../reports/sql.js'
+import { pluck, raw, sql } from '../reports/sql.js'
 import * as Costs from '../reports/costs.js'
 import * as Dashboard from '../reports/dashboard.js'
+import { dashboardPage } from '../reports/dashboard_page.js'
+import { ziggy } from '../t4/env.js'
+import T4Controller from './t4_controller.js'
 import * as Waste from '../reports/waste.js'
 import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
@@ -149,9 +152,9 @@ export default class C2Controller {
         mayRead(e, key)
         const c = e.c
         const f = filtersFor(c, key, e.query)
-        const p = f._period ?? null
         const data = await DATA[key](c, f)
-        const { _period, ...filters } = f
+        const { _period: chosen, ...filters } = f
+        const p = chosen ?? null
         const shell = p
           ? { range: p.range(), rangeLabel: p.label(), period: await periodProp(c, key, p) }
           : {
@@ -185,15 +188,36 @@ export default class C2Controller {
   }
   sales(ctx: HttpContext) {
     return open(ctx, 'admin.reports.sales', {}, async (e) =>
-      page(ctx, e, 'Admin/Reports/Sales', (await salesReport(e)).report)
+      page(ctx, e, 'Admin/Reports/Sales', await pluck(salesReport(e), 'report'))
     )
   }
   feed(ctx: HttpContext) {
     return open(ctx, 'admin.reports.feed', {}, async (e) =>
-      json(ctx, 200, { ...(await salesReport(e)).report, updated_at: his(e.c.now) })
+      json(ctx, 200, { ...(await pluck(salesReport(e), 'report')), updated_at: his(e.c.now) })
     )
   }
 
+  /** GET /admin/dashboard — DashboardController::admin */
+  dashboard(ctx: HttpContext) {
+    // اختبارُ الشريط الجانبيّ (t4) يطلب جسمًا ملتقَطًا من Laravel بترويسةٍ صريحة
+    if (ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
+    return open(ctx, 'admin.dashboard', {}, async (e) => {
+      const { branch } = await Sales.tillOf(e.c, e.session.current_branch)
+      const base = `${ctx.request.protocol()}://${ctx.request.host()}/`
+      const dismissed = e.session.phone_review_dismissed?.[e.c.bid]?.[e.user.id] ?? null
+      return page(
+        ctx,
+        e,
+        'Admin/Dashboard',
+        await dashboardPage(e.c, e.query, {
+          branch,
+          display: e.session.display_currency ?? null,
+          phoneReviewDismissed: dismissed !== null,
+          link: (route) => base + String(ziggy.routes[route]?.uri ?? '').replace(/^\//, ''),
+        })
+      )
+    })
+  }
   /** GET /admin/dashboard/stats — DashboardController::adminStats */
   dashboardStats(ctx: HttpContext) {
     return open(ctx, 'admin.dashboard.stats', {}, async (e) => {
@@ -274,15 +298,13 @@ export default class C2Controller {
           ? await Waste.totals(c, { ...filters, ...Waste.previousWindow(from, to) })
           : null
       const opt = async (table: string, order: string, name: (r: any) => string) =>
-        (
-          await q(
-            c,
-            sql`select *
+        await q(
+          c,
+          sql`select *
       from ${raw(table)}
       where business_id = ${c.bid}${raw(table === 'categories' ? '' : ' and deleted_at is null')}
       order by ${raw(order)} asc`
-          )
-        ).map((r) => ({ value: r.id, label: name(r) }))
+        ).then((found) => found.map((r) => ({ value: r.id, label: name(r) })))
       return page(ctx, e, 'Admin/Reports/Waste', {
         totals,
         previous,

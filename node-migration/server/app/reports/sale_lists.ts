@@ -87,7 +87,7 @@ function confirmation(c: Ctx, o: Row): [string, string] {
   return [label, minute(o.confirmed_at)]
 }
 /** Order::sellerForViewer */
-function seller(c: Ctx, o: Row): string {
+export function seller(c: Ctx, o: Row): string {
   if (o.attribution !== SALE.UNVERIFIED) return o.employee_name ?? '—'
   return P.isOwner(c.user!) ? t(c.locale, 'بائع غير معروف — للمراجعة') : '—'
 }

@@ -212,7 +212,7 @@ export default [
   [R, 'shop_share: null, shop_remaining: null, addons_total: null', 'shop_remaining: null, addons_total: null', 'boutique/تفصيلُ طلبٍ لمن'],
   [R, "basis === 'inside' ? baisaRound(tax) : 0", '0', 'boutique/تفصيلُ طلبٍ ضريبتُه'],
   // ── التسويةُ والسدادُ والمرتجعات ──
-  [Q, "allowMoney(c, Access[act](c.user))", '', 'boutique/تسويةٌ بلا صلاحيّة,boutique/سدادُ القطع بلا'],
+  [Q, 'allowMoney(c, Access[act](c.user))\n  await enforceShop(c)\n  return', 'await enforceShop(c)\n  return', 'boutique/تسويةٌ بلا صلاحيّة,boutique/سدادُ القطع بلا'],
   [Q, '  await piecesReachable(c, b)\n  const { method }', '  const { method }', 'boutique/سدادُ القطع ولا'],
   [Z, "if (same(s) !== same(said)) throw", 'if (false) throw', 'boutique/تسويتان متزامنتان', 'قفلُ المتجر ثمّ عددُ ما حُجز يرفضان بعده بلا أثر'],
   [Z, 'if (claimed !== itemIds.length || billed !== billIds.length) throw', 'if (false) throw', 'boutique/تسويتان متزامنتان', 'يسبقه «تغيّرت المبيعات» تحت القفل نفسه'],

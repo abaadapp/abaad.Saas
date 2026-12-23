@@ -202,20 +202,22 @@ class ASaleIsPostedOnceWhateverPostsItAtOnceTest extends TestCase
     /**
      * والتصحيحُ الحقيقيّ بأقفاله كلِّها — الطلب، ثمّ البند، ثمّ الرفّ، ثمّ المتجر — على بيعةٍ لم تُرحَّل
      * («فاتورةٌ لم يكن لها قيدٌ أصلًا تكسب واحدًا»، `OrderCorrection::syncBooks`) والأمرُ يعمل.
-     * أيًّا سبق: قيدُ إيرادٍ حيٌّ واحد بالكمّيّة الجديدة، ولا جمود.
+     *
+     * يبدأ التصحيحُ أوّلًا ويتمهّل بعد أن حرّك الرفّ (فصار يحمل صفَّ المتجر بمفتاحه) وقبل أن يرحّل. والأمرُ
+     * يبدأ بعده فيقرأ قائمتَه والطلبُ فيها (التصحيحُ لم يلتزم)، ثمّ يبلغ الطلبَ نفسَه أوّلًا وهو في منتصفه.
+     * فيُرحَّل الطلبُ مرّةً واحدة — بالكمّيّة الجديدة — ولا جمود.
      */
     public function test_the_command_and_a_real_correction_of_an_unposted_sale_post_it_once(): void
     {
-        $edited = $this->orders[3];
-        $correct = self::SLOW."\n"
+        $edited = $this->orders[0];
+        $correct = 'App\Models\OrderItem::updating(function ($i) { if ($i->isDirty("quantity")) { usleep(1500000); } });'."\n"
             .'$o = App\Models\Order::find($ids["order"]); $item = $o->items()->orderBy("id")->first();'."\n"
             .'App\Support\OrderCorrection::setQuantity($o, $item, (int) $item->quantity + 1, "زاد واحدة والأمرُ يعمل"); return "ran:correct";';
-        // يبدأ التصحيحُ والأمرُ في أوّل قائمته: يُرحّل التصحيحُ قبل أن يبلغ الأمرُ طلبَه، والأمرُ يحمله في قائمته
-        $outs = $this->raceInProcesses([$this->command(), $correct], ['shop' => $this->shop->id, 'order' => $edited], [], [0.0, 0.3]);
+        $outs = $this->raceInProcesses([$correct, $this->command()], ['shop' => $this->shop->id, 'order' => $edited], [], [0.0, 0.6]);
 
         $this->assertEveryHandFinished($outs);
-        $this->assertStringContainsString('6 فاتورة بلا قيد', $outs[0], 'الضابط: الطلبُ في قائمة الأمر');
-        $this->assertSame(4 + 1, (int) Order::find($edited)->items()->orderBy('id')->value('quantity'), 'الضابط: وقع التصحيح');
+        $this->assertStringContainsString('6 فاتورة بلا قيد', $outs[1], 'الضابط: الطلبُ في قائمة الأمر');
+        $this->assertSame(1 + 1, (int) Order::find($edited)->items()->orderBy('id')->value('quantity'), 'الضابط: وقع التصحيح');
         $this->assertEachSalePostedOnce($this->orders);
     }
 
@@ -236,20 +238,23 @@ class ASaleIsPostedOnceWhateverPostsItAtOnceTest extends TestCase
     /**
      * والأمرُ يقرأ قائمتَه مرّةً ثمّ يمرّ عليها قيدًا قيدًا. وطلبٌ أُلغي بينهما (بلا قيدٍ يُعكس — لم يكن له قيد)
      * كان يُرحَّل من القائمة القديمة: إيرادٌ لبيعةٍ أُلغيت. فالطلبُ يُقرأ ثانيةً تحت القفل بشرط القائمة نفسِه.
+     *
+     * يبدأ الإلغاءُ أوّلًا ويتمهّل وهو يحمل قفلَ المتجر، قبل أن يلتزم «ملغي». والأمرُ يقرأ قائمتَه وقتها
+     * (فالطلبُ فيها) ثمّ يبلغه أوّلًا. والقراءةُ قبل القفل ترى «مكتمل» — فلا بدّ أن تكون تحته.
      */
     public function test_a_sale_cancelled_while_the_command_runs_is_not_posted(): void
     {
-        $last = end($this->orders);
-        $cancel = 'App\Support\OrderCorrection::cancel(App\Models\Order::find($ids["order"]), "أُلغي والأمرُ يعمل"); return "ran:cancel";';
-        // يُلغى الأخير بعد أن قرأ الأمرُ قائمتَه وقبل أن يبلغه: كلُّ قيدٍ يتأخّر ١٥٠ م.ث، والقائمةُ ستّة طلبات
-        $outs = $this->raceInProcesses([$this->command(), $cancel], ['shop' => $this->shop->id, 'order' => $last], [], [0.0, 0.6]);
+        $gone = $this->orders[0];
+        $cancel = 'App\Models\Order::updating(function ($o) { if ($o->isDirty("status") && $o->status === App\Support\OrderStatus::CANCELLED) { usleep(1500000); } });'."\n"
+            .'App\Support\OrderCorrection::cancel(App\Models\Order::find($ids["order"]), "أُلغي والأمرُ يعمل"); return "ran:cancel";';
+        $outs = $this->raceInProcesses([$cancel, $this->command()], ['shop' => $this->shop->id, 'order' => $gone], [], [0.0, 0.6]);
 
         $this->assertEveryHandFinished($outs);
-        // الضابط: قرأ الأمرُ قائمتَه والطلبُ فيها — فالإلغاءُ وقع بين القراءة والدور
-        $this->assertStringContainsString('6 فاتورة بلا قيد', $outs[0]);
-        $this->assertSame(OrderStatus::CANCELLED, Order::find($last)->status);
-        $this->assertSame(0, JournalEntry::where('sourceable_type', Order::class)->where('sourceable_id', $last)
+        // الضابط: قرأ الأمرُ قائمتَه والطلبُ فيها — فالإلغاءُ التزم بين القراءة والدور
+        $this->assertStringContainsString('6 فاتورة بلا قيد', $outs[1]);
+        $this->assertSame(OrderStatus::CANCELLED, Order::find($gone)->status);
+        $this->assertSame(0, JournalEntry::where('sourceable_type', Order::class)->where('sourceable_id', $gone)
             ->whereNull('reversed_at')->whereNull('reverses_id')->count(), 'بيعةٌ أُلغيت صار لها قيدٌ حيّ');
-        $this->assertEachSalePostedOnce(array_values(array_diff($this->orders, [$last])));
+        $this->assertEachSalePostedOnce(array_values(array_diff($this->orders, [$gone])));
     }
 }

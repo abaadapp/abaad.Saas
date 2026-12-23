@@ -1,4 +1,5 @@
 /** C9 — مساراتُ الموقع والتسويق وربطِ Google. الطريقةُ والمسارُ وقيودُه من المانيفست. يلزمه في start/routes.ts سطرُ الاستيراد (PROGRESS-C9 §8). */
+import server from '@adonisjs/core/services/server'
 import config from '@adonisjs/core/services/config'
 import { MIDDLEWARE_EQUIVALENT, registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 
@@ -87,10 +88,26 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.integrations.googleBusiness.branch.sync': [C, 'gbpSync'],
   'admin.integrations.googleBusiness.reply': [C, 'gbpReply'],
   'admin.integrations.googleBusiness.alerts': [C, 'gbpAlerts'],
+
+  'store.show': [C, 'front'],
+  'store.show.page': [C, 'front'],
+  'store.show.quote': [C, 'front'],
+  'store.show.checkout': [C, 'front'],
+  'store.show.giftcard': [C, 'front'],
+  'store.show.sitemap': [C, 'front'],
+  'store.show.sitemap.part': [C, 'front'],
+  'store.cart-bridge': [C, 'front'],
+  'site.published': [C, 'front'],
+  'sitemap.platform': [C, 'front'],
+  'website.contact': [C, 'front'],
 }
 // إغلاقُ GoogleBusinessController::middleware (منعُ جلسة الدعم): ينفّذه owned() في google_pages.ts
 MIDDLEWARE_EQUIVALENT.Closure ??= 'guard'
+// ينفّذه front/door.ts › moved()
+MIDDLEWARE_EQUIVALENT['App\\Http\\Middleware\\StoreLivesOnItsSubdomain'] ??= 'guard'
 registerFromManifest(ROUTES)
+// المتجرُ بنطاقه: وسيطُ خادمٍ يسبق جدول المسارات (front/door.ts)
+server.use([() => import('../app/website/front/door.js')])
 
 // جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP (القائمةُ أنماطٌ حرفيّة)
 const manual = config.get<string[]>('bodyparser.multipart.processManually')

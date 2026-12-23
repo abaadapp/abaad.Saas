@@ -4,11 +4,9 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import { Ctx as Base, type Row } from '../console/ctx.js'
-import { APP_TZ, DateTime, now } from '../console/clock.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 import type { LaravelRequest } from '../core/validation/index.js'
-import { isArr, str, trim, type PhpValue } from '../core/validation/php.js'
-import { carbonParse, formatTime } from '../core/validation/timelib.js'
+import { isArr, str, trim } from '../core/validation/php.js'
 import { logActivity } from '../settings/activity.js'
 import { Abort, merchant, modelNotFound, type Ctx as Web, type Reply } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
@@ -17,6 +15,7 @@ import { db } from '../t4/env.js'
 import { currentBranchId } from '../t5/shared.js'
 import { paginateMeta, resolvePage } from '../t5/php.js'
 import { MODELS } from './constants.js'
+export { carbon, dateColumn, today } from './support/dates.js'
 
 /** LiveStamp::QUIET — ما لا يحرّك ختمَ الشاشات ممّا قد يُكتب هنا */
 const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'notification_states'])
@@ -130,24 +129,6 @@ export const id = (f: F) => f.c.http.params.id
 
 /** Demo::currentBranchId */
 export const branchId = (f: F) => currentBranchId(f.bid, f.c.session)
-
-// ── التواريخ
-const local = (n: { sse: number }) => formatTime({ sse: n.sse, us: 0 }, 'Y-m-d H:i:s')
-/** ‎Carbon::parse($v)‎ بساعة التطبيق */
-export function carbon(v: unknown): DateTime {
-  const got = carbonParse(str(v as PhpValue))
-  if (!got) throw new Error(`Could not parse '${v}'`)
-  return DateTime.fromSQL(local(got), { zone: APP_TZ })
-}
-/** ما يكتبه Eloquent في عمود `date`: العددُ ختمُ ثوانٍ (لا تاريخٌ مرصوص)، وما سواه كما يقرؤه Carbon */
-export function dateColumn(v: unknown): string | null {
-  if (v === null || v === undefined) return null
-  const s = str(v as PhpValue)
-  if (/^\s*[+-]?\d+(\.\d+)?\s*$/.test(s))
-    return DateTime.fromSeconds(Math.trunc(Number(s)), { zone: APP_TZ }).toFormat('yyyy-MM-dd')
-  return carbon(s).toFormat('yyyy-MM-dd')
-}
-export const today = () => now().toFormat('yyyy-MM-dd')
 
 // ── الرابط
 /** ‎$request->query($k)‎ في طلب GET، نصًّا أو null */

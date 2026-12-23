@@ -1,5 +1,6 @@
 /** C7 — متحكّمُ الماليّة والرواتب: كلُّ مسارٍ خلف `merchant` ثمّ فعلِه */
 import * as assets from './assets.js'
+import * as lines from './bank_lines.js'
 import * as banks from './banks.js'
 import * as cheques from './cheques.js'
 import * as chart from './chart.js'
@@ -19,6 +20,9 @@ export default class FinanceController {
   banksPrimary = fin(banks.primary)
   banksDestroy = fin(banks.destroy)
   statement = fin(banks.statement)
+  bankImport = fin(lines.importLines, 'bank.reconcile')
+  bankRematch = fin(lines.rematch, 'bank.reconcile')
+  bankClear = fin(lines.clear, 'bank.reconcile')
 
   chartIndex = fin(chart.index)
   chartStore = fin(chart.store)

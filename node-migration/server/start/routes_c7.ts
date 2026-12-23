@@ -11,6 +11,10 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.banks.destroy': [C, 'banksDestroy'],
   'admin.finance.statement': [C, 'statement'],
 
+  'admin.bank.import': [C, 'bankImport'],
+  'admin.bank.rematch': [C, 'bankRematch'],
+  'admin.bank.clear': [C, 'bankClear'],
+
   'admin.finance.chart': [C, 'chartIndex'],
   'admin.finance.chart.store': [C, 'chartStore'],
   'admin.finance.chart.update': [C, 'chartUpdate'],

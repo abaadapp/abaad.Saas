@@ -41,4 +41,6 @@ print('TOTAL', tot, 'FAILED', fail)
 sys.exit(1 if fail else 0)
 PYEOF
 R=$?
+# تنظيف بذور T11 دائمًا (حتى مع T11_GROUPS) كي لا تُسقط أوراكل غيرنا (t3b…)
+php t11/seed.php --clean >/dev/null 2>&1
 [ "$E1" = 0 ] && [ "$E2" = 0 ] && [ "$R" = 0 ]

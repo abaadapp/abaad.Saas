@@ -37,14 +37,16 @@ export async function restore(s) {
 
 const tsLike = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?$/
 /** فرق جدولٍ: صفوفٌ مضافة/محذوفة/معدَّلة (بأعمدتها المتغيّرة فقط). الأختام القريبة من «الآن» (±180ث) تُقنَّع «now» لأنّ النظامين لا يتطابقان بالثانية */
-export function delta(a, b) {
+export function delta(a, b, win = null) {
   const out = {}
   const nowMs = Date.now()
+  // نافذة الطلب الفعليّة لهذا النظام (ms): الأختام تُقنَّع إن وقعت داخلها فقط؛ بلا نافذة ⇒ السلوك القديم ±180ث من الآن
+  const lo = win ? win.lo - 2000 : null, hi = win ? win.hi + 2000 : null
   const mask = (v, col) => {
     if (col === 'confirmation_code' && typeof v === 'string') return '«code»'
     if (typeof v === 'string' && tsLike.test(v)) {
       const ms = Date.parse(v.replace(' ', 'T') + 'Z') - 4 * 3600 * 1000 // Asia/Muscat = UTC+4
-      return Math.abs(ms - nowMs) < 180000 ? '«now»' : v
+      return (win ? ms >= lo && ms <= hi : Math.abs(ms - nowMs) < 180000) ? '«now»' : v
     }
     return v
   }
@@ -64,7 +66,8 @@ export function delta(a, b) {
   }
   // الصفوف المضافة: معرّفها يتبع تسلسلًا يُعاد إلى ما كان — فيتطابق؛ لكن cache.expiration يُقنَّع بنافذةٍ ±5ث
   const sec = Math.floor(nowMs / 1000)
-  const bucket = (x) => Math.abs(x - sec - 3600) < 8 ? '«now+1h»' : Math.abs(x - sec - 60) < 8 ? '«now+1m»' : null
+  const near = (x, add) => win ? x - add >= Math.floor(lo / 1000) - 1 && x - add <= Math.ceil(hi / 1000) + 1 : Math.abs(x - sec - add) < 8
+  const bucket = (x) => near(x, 3600) ? '«now+1h»' : near(x, 60) ? '«now+1m»' : null
   const maskRow = (r) => { const b = bucket(Number(r.expiration)); if (b) r.expiration = b; const m = /^i:(\d{10});$/.exec(String(r.value)); if (m) { const vb = bucket(Number(m[1])); if (vb) r.value = `i:${vb};` } }
   for (const r of out.cache?.added ?? []) maskRow(r)
   for (const r of out.cache?.changed ?? []) for (const c of ['expiration', 'value']) if (Array.isArray(r[c])) { const t = { expiration: 0, value: String(r[c][1]) }; if (c === 'expiration') { const b = bucket(Number(r[c][1])); if (b) r[c][1] = b } else { const m = /^i:(\d{10});$/.exec(t.value); if (m) { const vb = bucket(Number(m[1])); if (vb) r[c][1] = `i:${vb};` } } }
@@ -95,13 +98,14 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 export async function both(group, name, fn, opts = {}) {
   const s0 = await snap()
   let l, n, s1, s2
-  try { l = await fn(L); s1 = await snap(); await restore(s0); n = await fn(N); s2 = await snap(); await restore(s0) } catch (e) {
+  let wl, wn
+  try { let t = Date.now(); l = await fn(L); wl = { lo: t, hi: Date.now() }; s1 = await snap(); await restore(s0); t = Date.now(); n = await fn(N); wn = { lo: t, hi: Date.now() }; s2 = await snap(); await restore(s0) } catch (e) {
     await restore(s0)
     if (/KILLED_BY/.test(String(e?.message))) throw e
     check(group, `${name} ⇒ EXCEPTION`, false, { error: String(e?.message ?? e).slice(0, 300) })
     return { l: { status: 0, text: '', h: {} }, n: { status: 0, text: '', h: {} }, dl: {}, dn: {} }
   }
-  const dl = delta(s0, s1), dn = delta(s0, s2)
+  const dl = delta(s0, s1, wl), dn = delta(s0, s2, wn)
   if (opts.may501 && n.status === 501 && n.np) {
     const rest = stripThr(dn)
     check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(rest).length === 0, { dn })
@@ -130,13 +134,13 @@ export async function pageBoth(group, name, user, path, opts = {}) {
   for (const xhr of modes) {
     const s0 = await snap()
     const hd = { ...(opts.json ? { Accept: 'application/json' } : {}), ...(opts.headers ?? {}) }
-    let l, n, s1, s2
+    let l, n, s1, s2, wl, wn
     try {
-      l = await pageGet(L, jar, path, { xhr, headers: hd }); s1 = await snap(); await restore(s0)
-      n = await pageGet(N, jar, path, { xhr, headers: hd }); s2 = await snap(); await restore(s0)
+      let t = Date.now(); l = await pageGet(L, jar, path, { xhr, headers: hd }); wl = { lo: t, hi: Date.now() }; s1 = await snap(); await restore(s0)
+      t = Date.now(); n = await pageGet(N, jar, path, { xhr, headers: hd }); wn = { lo: t, hi: Date.now() }; s2 = await snap(); await restore(s0)
     } catch (e) { await restore(s0); check(group, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ EXCEPTION`, false, { error: `${path}: ${String(e?.message ?? e).slice(0, 300)}` }); continue }
     n.text = n.text.replaceAll(`127.0.0.1:${new URL(N).port}`, `127.0.0.1:${new URL(L).port}`)
-    const dl = delta(s0, s1), dn = delta(s0, s2)
+    const dl = delta(s0, s1, wl), dn = delta(s0, s2, wn)
     const tag = `[${xhr ? 'XHR' : 'HTML'}]`
     if (opts.may501 && n.status === 501 && n.text.startsWith('T11: not ported')) { check(`${group}-501`, `${name} ${tag} ⇒ Laravel ${l.status} | Node 501: ${n.text.slice(0, 120)}`, Object.keys(dn).length === 0, { dn }); continue }
     const errPage = !opts.json && l.status >= 400 && !l.page

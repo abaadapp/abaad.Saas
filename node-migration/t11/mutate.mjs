@@ -59,11 +59,11 @@ const MUTANTS = [
   M('b03', IN, "return Number(trial.messages_used) < Number(trial.message_limit) ? null : BILLING.TRIAL_SPENT", "return null", ['BL'], 'a spent trial still lets messages through'),
   M('b04', IN, "if (LINK_BROKEN.includes(c!.link_problem)) return BILLING.LINK_LOST", "", ['BL'], 'a broken link is not reported as lock reason'),
   M('b05', IN, "const holdsOwnApp = (c: R | null) => isOwnApp(c) && c!.status !== 'inactive'", "const holdsOwnApp = (c: R | null) => isOwnApp(c)", ['BL'], 'an inactive own-app connection still holds the account'),
-  M('e01', EC, 'if (isOwner(actor) || actor.id === emp.id) return []', 'return []', ['WE'], 'an employee may grant what the actor does not hold (beyond check dropped)'),
-  M('e02', EC, "['admin', 'manager'].includes(a.role) && P.allows(a as any, 'employees')", "['admin', 'manager'].includes(a.role)", ['WE'], 'a manager without the employees section may grant inbox access'),
+  M('e01', EC, 'if (isOwner(actor) || actor.id === emp.id) return []', 'return []', ['WB'], 'an employee may grant what the actor does not hold (beyond check dropped)'),
+  M('e02', EC, "['admin', 'manager'].includes(a.role) && P.allows(a as any, 'employees')", "['admin', 'manager'].includes(a.role)", ['WE'], 'a manager without the employees section may grant inbox access', 'equivalent: route middleware `ability` (employees section) already refuses any actor without the employees section before the controller (laravel-ref route:list: web,auth,export.tenant,tenant,business,panel,ability,plan; proven by B-beyond last case on both systems)'),
   M('n01', NC, 'else if (row.value !== value) await db.query(', 'else await db.query(', ['WI'], 'a setting is rewritten even when unchanged'),
   M('n02', NC, "if (!(await ENT.allows(business, 'whatsapp'))) {", "if (false) {", ['WI'], 'the whatsapp plan gate on integrations is dropped'),
-  M('n03', NC, "if (!(await I.isUsable(c))) return false", "", ['WI'], 'a number that is not usable may be switched to own mode'),
+  M('n03', NC, "if (!(await I.isUsable(c))) return false", "", ['WI'], 'a number that is not usable may be switched to own mode', 'equivalent: the only caller (mode action) refuses `!isUsable(own)` right before calling mayOwn, so the inner isUsable inside proven() is unreachable-as-false'),
 ]
 
 const originals = new Map()

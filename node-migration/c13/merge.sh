@@ -1,7 +1,7 @@
 #!/bin/bash
 # C13 — one round of merges: every worker branch that moved, one commit each. Documents keep both sides; a code conflict stops the script and names the files.
 cd "$(git rev-parse --show-toplevel)" || exit 1; git fetch -q origin
-for b in nodejs foundation t11-whatsapp t12-platform c1-validation c2-reports c3-console c4-settings c5-pos c6-invoices c7-finance c8-orders c9-website c10-auth-shell c11-purchases c12-platform-accounts c14-products c15-pdf ${EXTRA:-}; do
+for b in nodejs foundation c16-whatsapp t12-platform c1-validation c2-reports c3-console c4-settings c5-pos c6-invoices c7-finance c8-orders c9-website c10-auth-shell c11-purchases c12-platform-accounts c14-products c15-pdf ${EXTRA:-}; do
   r=origin/migration/$b; n=$(git rev-list --count HEAD..$r); [ "$n" = 0 ] && continue
   [[ " ${SKIP:-} " == *" $b "* ]] && { echo "$b LEFT OUT (+$n)"; continue; }
   git merge --no-ff --no-commit $r > /dev/null 2>&1; u=$(git diff --name-only --diff-filter=U)

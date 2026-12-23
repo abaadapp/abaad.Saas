@@ -1,25 +1,19 @@
 // C9 — طفراتُ ما كُتب بيد (server/app/website/*.ts): كلُّ if وثلاثيّةٍ تُقلب في الخادم الحيّ برقمها، وتُعاد السيناريوهاتُ والصفحاتُ التي بلغتها على Node وحده؛ يجب أن يتبدّل شيءٌ ممّا قورن بـLaravel.
 // يعمل على نسخة الاختبار وحدها: يجهّز الملفّات ثمّ يعيدها.   node c9/mutate_hand.mjs [--only ملفّ] [--tries 3] [--scenarios بادئة]
-import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compareResponses, gaps } from '../auto/lib.mjs'
+import { instrument } from './instrument.mjs'
 import { alike, side } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { actor, fetchPage, id, N, OUT, POC, state, stub, world } from './world.mjs'
 import { GOOGLE } from './google_stub.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }, only = new RegExp(arg('only', '.')), TRIES = Number(arg('tries', 1)), t0 = Date.now()
 if (!existsSync(resolve(POC, '.slot'))) throw new Error('نسخةُ اختبارٍ (فتحة) فقط: يكتب على server/app/website')
-const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), DIR = resolve(POC, 'server/app/website'), ROUTES = resolve(POC, 'server/start/routes_c9.ts')
+const DIR = resolve(POC, 'server/app/website'), ROUTES = resolve(POC, 'server/start/routes_c9.ts')
 const files = readdirSync(DIR).filter((f) => f.endsWith('.ts') && !['constants.ts', 'html_entities.ts', 'json.ts', 'ribbon_texts.ts'].includes(f) && only.test(f)), keep = new Map([ROUTES, ...files.map((f) => resolve(DIR, f))].map((f) => [f, readFileSync(f, 'utf8')])), LIST = []
-for (const f of files) {
-  const src = keep.get(resolve(DIR, f)), tree = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true), cuts = []
-  const visit = (n) => { const c = ts.isIfStatement(n) ? n.expression : ts.isConditionalExpression(n) ? n.condition : null; if (c) { const at = LIST.push(`${f}:${tree.getLineAndCharacterOfPosition(c.getStart()).line + 1} ${c.getText().slice(0, 90)}`) - 1; cuts.push([c.getStart(), `(globalThis as any).__c9(${at}, `], [c.getEnd(), ')']) } ts.forEachChild(n, visit) }
-  visit(tree)
-  let out = src; for (const [at, x] of cuts.map((c, i) => [...c, i]).sort((a, b) => b[0] - a[0] || (b[1] === ')' ? 1 : 0) - (a[1] === ')' ? 1 : 0) || b[2] - a[2])) out = out.slice(0, at) + x + out.slice(at)
-  writeFileSync(resolve(DIR, f), out)
-}
+for (const f of files) writeFileSync(resolve(DIR, f), instrument(f, keep.get(resolve(DIR, f)), LIST))
 writeFileSync(ROUTES, `const G = globalThis as any\nG.__c9hits = new Set(); G.__c9id = -1\nG.__c9 = (i: number, x: any) => { G.__c9hits.add(i); return i === G.__c9id ? !x : x }\n` + keep.get(ROUTES).replace("registerFromManifest(ROUTES)\n", "registerFromManifest(ROUTES)\nrouter.get('/__c9mut/:id', ({ params }: any) => { const h = [...G.__c9hits]; G.__c9hits.clear(); G.__c9id = Number(params.id); return h })\n"))
 const restart = () => spawnSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, encoding: 'utf8' })
 const set = async (i) => (await fetch(`${N}/__c9mut/${i}`)).json()

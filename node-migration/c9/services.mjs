@@ -1,12 +1,24 @@
-// C9 — خدماتُ القسم دالّةً دالّة أمام PHP: متّجهاتٌ مولَّدة (بذرةٌ ثابتة) باللغتين، والرفضُ برسالته.   node c9/services.mjs [اسم] [--replay]
+// C9 — خدماتُ القسم دالّةً دالّة أمام PHP: متّجهاتٌ مولَّدة (بذرةٌ ثابتة) باللغتين، والرفضُ برسالته.   node c9/services.mjs [اسم] [--replay] [--mutants]
+// ‎--mutants‎: نسخةٌ مرقَّمةُ الشروط من الملفّات (server/app/c9_mut، تُحذف) تُقلب شرطًا شرطًا، وتُعاد المتّجهاتُ التي بلغته: يجب أن يخالف أحدُها جوابَ PHP
 import { createRequire, registerHooks } from 'node:module'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mulberry32 } from '../auto/fn-lib.mjs'
+import { instrument } from './instrument.mjs'
 import { id, OUT, POC, q, world } from './world.mjs'
-const SRC = process.env.C9_SRC ?? resolve(POC, 'server/app/website'), REPLAY = process.argv.includes('--replay'), want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? ''
+const MUTANTS = process.argv.includes('--mutants'), COPY = resolve(POC, 'server/app/c9_mut'), LIST = []
+/** ما تختبره المتّجهاتُ لا السيناريوهات */
+const VECTORED = ['store_parts.ts', 'schedule.ts', 'html.ts', 'storefront.ts', 'store_lists.ts', 'domains.ts', 'seo.ts', 'google_places.ts']
+globalThis.__c9hits = new Set(); globalThis.__c9id = -1
+globalThis.__c9 = (i, x) => { globalThis.__c9hits.add(i); return i === globalThis.__c9id ? !x : x }
+if (MUTANTS) {
+  rmSync(COPY, { recursive: true, force: true }); cpSync(resolve(POC, 'server/app/website'), COPY, { recursive: true, filter: (f) => !/website\/front/.test(f) })
+  for (const f of VECTORED) writeFileSync(resolve(COPY, f), instrument(f, readFileSync(resolve(COPY, f), 'utf8'), LIST))
+  process.on('exit', () => rmSync(COPY, { recursive: true, force: true }))
+}
+const SRC = MUTANTS ? COPY : resolve(POC, 'server/app/website'), REPLAY = process.argv.includes('--replay'), want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? ''
 await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@poppinss/ts-exec')).href)
 // خدماتُ إطار Adonis (تُحمَّل مع settings/http) لا تلزم الدوالّ: بديلٌ خاوٍ خارج الخادم
 const fake = { app: `export default { makePath: (...p) => ['${resolve(POC, 'server')}', ...p].join('/') }`, router: 'export default {}' }
@@ -113,9 +125,12 @@ async function main() {
     if (p.status !== 0) throw new Error(`oracle: ${p.stderr}${p.stdout}`.slice(0, 2000))
   }
   const php = readFileSync(file('out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), groups = {}
+  const reach = new Map()
   for (const [i, j] of jobs.entries()) {
+    globalThis.__c9hits.clear()
     const g = (groups[j.name] ??= { n: 0, bad: [], refused: 0 }), a = php[i], b = await outcome(() => j.ts(j.a, j.l, j.s))
     if (j.tidy && a.r) a.r = j.tidy(a.r)
+    for (const h of globalThis.__c9hits) (reach.get(h) ?? reach.set(h, []).get(h)).push(i)
     g.n++; if (a.invalid || a.abort) g.refused++
     const { why, ...cmp } = b
     if (!same(a, cmp)) g.bad.push({ a: j.a, l: j.l, php: a, ts: b, s: j.s })
@@ -125,6 +140,18 @@ async function main() {
     for (const b of g.bad.slice(0, 2)) console.log('  ✗', JSON.stringify({ php: b.php, ts: b.ts, l: b.l, a: b.a, s: b.s }).slice(0, 1100))
     console.log(`${g.bad.length ? 'FAIL' : 'PASS'}  [c9] ${k} — ${g.n} (المرفوضُ منها ${g.refused})، ${g.bad.length} فرق`)
   }
+  if (!MUTANTS) return
+  const agrees = async (i) => { const j = jobs[i]; try { const { why, ...cmp } = await outcome(() => j.ts(j.a, j.l, j.s)); return same(php[i], cmp) } catch { return false } }, alive = []
+  for (const [m, xs] of [...reach].sort((a, b) => a[0] - b[0])) {
+    globalThis.__c9id = m; let dead = false
+    // من أطراف القائمة كلّها: متّجهاتُ الدالّة الواحدة متجاورة
+    const step = Math.max(1, Math.floor(xs.length / 400)); for (let k = 0; k < xs.length && !dead; k += step) dead = !(await agrees(xs[k]))
+    for (let k = 0; k < xs.length && !dead && step > 1; k++) dead = !(await agrees(xs[k]))
+    globalThis.__c9id = -1; if (!dead) alive.push(`${LIST[m]} (${xs.length})`)
+  }
+  const missed = LIST.filter((_, i) => !reach.has(i))
+  writeFileSync(resolve(OUT, 'mutants_vectors.json'), JSON.stringify({ alive, missed }, null, 1))
+  console.log(`PASS  [c9] طفراتُ المتّجهات — ${reach.size - alive.length}/${reach.size} قُتلت · ${alive.length} نجت · ${missed.length} من ${LIST.length} لم يبلغها متّجه`)
 }
 await world([], main)
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c9] الخدمات — ${total} مقارنة، ${failed} فرق`)

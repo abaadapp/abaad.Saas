@@ -198,8 +198,12 @@ if (want('R')) {
   await q(`update users set permissions = $1, permissions_known = '2027-01' where email = 'inventory_a@poc.test'`, [JSON.stringify(['dashboard', 'products', 'inventory'])])
   try {
     const IM = await login('inventory_a')
+    // تشخيص فشلٍ متقطّع (R-update-perm/R-quick: «رُفض» فنجحا على النظامين): حالة الكمّيّة والصلاحيات لحظة الاختبار، تُطبع في السجلّ دائمًا
+    const dg = async (w) => console.log('R-diag', w, JSON.stringify({ qty: (await cur(N0)).quantity, shelf: (await q('select branch_id, quantity from branch_stocks where product_id = $1 order by branch_id', [N0])), user: (await q(`select permissions, permissions_known from users where email = 'inventory_a@poc.test'`))[0] }))
+    await dg('before-update-perm')
     await both('R-update-perm', 'manual permissions: changed quantity is refused', put(IM, N0, await same(N0, { quantity: 61 })), { ...keep, expect: refusedOn('R-update-perm', 'no stock.adjust', 'quantity') })
     await both('R-update-perm', 'manual permissions: unchanged quantity passes', put(IM, N0, await same(N0, { price: '3.800' })), keep)
+    await dg('before-quick')
     await both('R-quick', 'manual permissions: quick quantity refused', patch(IM, N0, { quantity: 61 }), { ...keep, expect: refusedOn('R-quick', 'no stock.adjust', 'quantity') })
     await both('R-quick', 'manual permissions: quick price passes', patch(IM, N0, { price: '3.9' }), keep)
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }

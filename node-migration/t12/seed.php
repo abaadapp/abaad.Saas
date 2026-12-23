@@ -29,7 +29,8 @@ $clean = function () use ($emails) {
     DB::table('settings')->where('key', 'team_size')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('products')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
     DB::table('activity_logs')->where('user_name', 'like', 'T12 %')->orWhere('description', 'like', 'T12 %')->delete();
-    DB::table('users')->where('email', 'like', 't12dash%@poc.test')->delete();
+    DB::table('branches')->whereIn('business_id', DB::table('businesses')->where('name', 'like', 'T12 %')->pluck('id'))->delete();
+    DB::table('users')->where('email', 'like', 't12dash%@poc.test')->orWhere('name', 'T12 بلا بريد')->delete();
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
     DB::table('plans')->where('code', 'like', 't12_plan%')->delete();
     DB::table('sectors')->where('code', 't12_extra')->delete();
@@ -254,4 +255,17 @@ DB::table('businesses')->where('id', $extraBiz[2])->update(['tier' => 'gold', 'l
 foreach ([[$extraBiz[0], 'T12 منتج 1', null], [$extraBiz[0], 'T12 منتج 2', null], [$extraBiz[0], 'T12 منتج محذوف', now()], [$extraBiz[1], 'T12 منتج 3', null]] as [$bid, $nm, $del]) {
     DB::table('products')->insert(['business_id' => $bid, 'name' => $nm, 'price' => 1, 'created_at' => now(), 'updated_at' => now(), 'deleted_at' => $del]);
 }
+DB::table('users')->insert(['name' => 'T12 بلا متجر', 'email' => 't12dash10@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => null, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 موقوف', 'email' => 't12dash11@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d1->id, 'status' => 'موقوف', 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 كاشير بلا صلاحيات', 'email' => 't12dash12@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d1->id, 'status' => 'نشط', 'permissions' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
+// فروع وتقييد الموظّفين (ImpersonationController::refusal ← supportBranchId/worksAt)
+$brLive = DB::table('branches')->insertGetId(['business_id' => $d2->id, 'name' => 'T12 فرع حيّ', 'created_at' => now(), 'updated_at' => now()]);
+$brGone = DB::table('branches')->insertGetId(['business_id' => $d2->id, 'name' => 'T12 فرع محذوف', 'created_at' => now(), 'updated_at' => now(), 'deleted_at' => now()]);
+foreach ([['t12dash13', 'T12 كاشير فرع حيّ', $brLive], ['t12dash14', 'T12 كاشير فرع محذوف', $brGone]] as [$em, $nm, $br]) {
+    $uid = DB::table('users')->insertGetId(['name' => $nm, 'email' => $em.'@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d2->id, 'status' => 'نشط', 'permissions' => json_encode(['pos']), 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('branch_user')->insert(['user_id' => $uid, 'branch_id' => $br]);
+}
+DB::table('users')->insert(['name' => 'T12 كاشير بلا تقييد', 'email' => 't12dash15@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d2->id, 'status' => 'نشط', 'permissions' => json_encode(['pos']), 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 هاتف', 'email' => 't12dash16@poc.test', 'phone' => '96877700011', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d2->id, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 بلا بريد', 'email' => '', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d2->id, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

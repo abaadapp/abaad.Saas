@@ -23,7 +23,9 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   if (jar) h.Cookie = jar.ck()
   if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await inertiaVersion() : '1' }
   const t0 = performance.now()
-  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(120000), headers: h })
+  // مهلة 120 ث، وتُعاد المحاولة مرّةً (توقّف الجهاز/العمّال لا يُسقط التشغيل كلّه): الطلب الثاني الفاشل يُرمى
+  const go = () => fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(120000), headers: h })
+  const r = await go().catch((e) => (e?.name === 'TimeoutError' ? go() : Promise.reject(e)))
   const buf = Buffer.from(await r.arrayBuffer()); const ms = Math.round(performance.now() - t0)
   const text = buf.toString('utf8')
   let page = null, json = null

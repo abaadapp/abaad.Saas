@@ -6,7 +6,7 @@
 //     expect?:{status}, normalise?:{ ignoreColumns:{table:[col]}, reason:'…' } }
 // السلاسل تقبل {{var}}. «المطبِّعات» (توحّد ما يختلف حتمًا) مسمّاة أدناه ومبرَّرة وتُطبع في كلّ تقرير.
 import { L, N, q, jarOf, fetchPage, gaps, compareResponses, RES, sha } from './lib.mjs'
-import { createBaseline, restoreBaseline, dumpState, deltaOf, tableMeta } from './state.mjs'
+import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, tableMeta } from './state.mjs'
 import { ledgerNew, stockNew } from './ledger.mjs'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -164,6 +164,7 @@ if (process.argv[1] === import.meta.filename) {
     console.log(`${mark}  [scenario] ${r.name} — statuses L=${JSON.stringify(r.statuses)} N=${JSON.stringify(r.nodeStatuses)} rows=${r.rows} tables=${r.writtenTables.join(',')} | ${r.timing.total} ms (restore ${r.timing.restore_laravel}+${r.timing.restore_node}, L ${r.timing.run_laravel}, N ${r.timing.run_node})`)
     if (!r.ok) { for (const x of r.respDiffs.slice(0, 5)) console.log('   ✗ resp', JSON.stringify(x).slice(0, 300)); for (const x of r.rowDiffs.slice(0, 6)) console.log('   ✗ row', JSON.stringify(x).slice(0, 400)); for (const s of ['laravel', 'node']) { for (const x of r.ledger[s].slice(0, 3)) console.log(`   ✗ ledger(${s})`, x); for (const x of r.stock[s].violations.slice(0, 3)) console.log(`   ✗ stock(${s})`, x) } }
   }
+  await restoreBaseline(); await dropBaseline() // t2/lib.mark() يعدّ كلّ الجداول بلا مخطّط: لا يبقى fnd_base بعد الانتهاء
   writeFileSync(resolve(RES, mutant ? `scenarios-mutant-${mutant}.json` : 'scenarios.json'), JSON.stringify({ at: new Date().toISOString(), baselineMs: bt, normalisers: NORMALISERS, results: all }, null, 1))
   console.log(`\nSCENARIOS ${mutant ? 'mutant=' + mutant : ''} total=${sel.length} ${mutant ? 'caught' : 'failed'}=${bad}`)
   process.exit(mutant ? (bad === sel.length ? 0 : 1) : bad ? 1 : 0)

@@ -1,4 +1,4 @@
-// سيناريوهات تصريحيّة تعيد التعبير عن حالاتٍ كُتبت يدويًّا في T2 وT3 وT5B — لإثبات أنّ المشغّل العامّ يعطي الحكم نفسه (انظر reports/FOUNDATION-REPORT.md).
+// سيناريوهات تصريحيّة تعيد التعبير عن حالاتٍ كُتبت يدويًّا في T2 وT3 وT5B — لإثبات أنّ المشغّل العامّ يعطي الحكم نفسه (الحكم نفسه على المشغّلين؛ طفرات في auto/scenarios/_mutants.mjs).
 export default [
   { name: 'expense/نقدي-12.345', actor: 'admin_a', steps: [{ method: 'POST', path: '/admin/expenses', referer: '/admin/expenses', body: { type: 'إيجار', description: 'شهر ديسمبر', amount: '12.345', method: 'نقدي', spent_at: '2026-12-10' } }] },
   { name: 'expense/نصف-بيسة-0.0005', actor: 'admin_a', steps: [{ method: 'POST', path: '/admin/expenses', referer: '/admin/expenses', body: { type: 'تسويق', amount: '0.0005', spent_at: '2026-12-10' } }] },

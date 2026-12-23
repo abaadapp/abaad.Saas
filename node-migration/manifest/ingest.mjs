@@ -28,6 +28,9 @@ export function aggregateHits(file) {
 export function ingestStep({ step, passed, checks, hitsFile, run }) {
   const st = loadStatus()
   if (!st.node_routes.length || process.env.MANIFEST_REREAD_ROUTES) st.node_routes = readNodeRoutes()
+  if (step === 'auto-get') { // حكم المقارنة الآليّة لكلّ مسار GET: عدد الفحوص والفروق (الخصائص المستثناة في known-gaps تبقى مستثناة وتُعدّ)
+    try { const g = JSON.parse(readFileSync(resolve(POC, 'results/auto/get-parity.json'), 'utf8')); st.auto_get = Object.fromEntries(Object.entries(g.byRoute).map(([u, o]) => [u, { checks: o.checks, diffs: o.diffs, gap_props_excluded: !g.no_gaps }])) } catch { st.auto_get = {} }
+  }
   st.steps[step] = { run: run ?? new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14), at: new Date().toISOString(), passed: !!passed, checks: Number(checks) || 0, hits: aggregateHits(hitsFile) }
   st.routes = compute(loadRoutes(), st)
   save(st); return st

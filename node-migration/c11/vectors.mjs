@@ -2,7 +2,7 @@
 //   C11_SRC=<مجلّد> يقرأ نسخةً مطفَّرة من server/app/purchases
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, writeSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
@@ -70,15 +70,34 @@ if (!REPLAY) { // ستّةٌ معًا: كلُّ نوعٍ عمليّةُ PHP
     p.stderr.on('data', (d) => (err += d)); p.stdout.on('data', (d) => (err += d)); p.on('close', (s) => (s ? no(new Error(`${j[0]}: ${err.slice(0, 900)}`)) : ok()))
   }) }))
 }
+/** نواتجُ PHP لنوعٍ، ودالّةٌ تقول أين يختلف TS عنها (حتى `most` فرقًا) */
+const load = ([k, cases, fn]) => {
+  if (!existsSync(resolve(OUT, k + '.out'))) throw new Error('لا نواتجَ لـ' + k)
+  const out = readFileSync(resolve(OUT, k + '.out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), want = out.map((o) => JSON.stringify(canon(o)))
+  return (most = Infinity) => {
+    const bad = []
+    for (let i = 0; i < cases.length && bad.length < most; i++) {
+      const c = cases[i], en = c && typeof c === 'object' && '__en' in c, arg = en ? c.__en : c
+      let got; try { got = fn(arg, en ? 'en' : 'ar') } catch (e) { got = 'threw ' + e.message }
+      if (JSON.stringify(canon(JSON.parse(JSON.stringify(got ?? null)))) !== want[i]) bad.push({ args: arg, php: out[i], ts: got })
+    }
+    return bad
+  }
+}
+// طورُ الطفرات (mutate_vectors.mjs): أرقامُها على المدخل، ولكلٍّ سطرٌ: «> رقم» قبلها، ثمّ حكمُها
+if (process.argv.includes('--mutants')) {
+  const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run(1).length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
+  for (const m of JSON.parse(readFileSync(0, 'utf8'))) {
+    writeSync(1, `> ${m}\n`)
+    const on = checks.filter(([, , hits]) => hits.has(m)); g.ON = m
+    const dead = on.find(([, run]) => run(1).length); g.ON = 0
+    writeSync(1, `${m} ${dead ? 'killed ' + dead[0] : on.length ? 'survived' : 'untouched'}\n`)
+  }
+  process.exit(0)
+}
 let failed = 0, n = 0
 for (const [k, cases, fn] of built) {
-  if (!existsSync(resolve(OUT, k + '.out'))) throw new Error('لا نواتجَ لـ' + k)
-  const out = readFileSync(resolve(OUT, k + '.out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), bad = []
-  cases.forEach((c, i) => {
-    const en = c && typeof c === 'object' && '__en' in c, arg = en ? c.__en : c
-    let got; try { got = fn(arg, en ? 'en' : 'ar') } catch (e) { got = 'threw ' + e.message }
-    if (JSON.stringify(canon(JSON.parse(JSON.stringify(got ?? null)))) !== JSON.stringify(canon(out[i]))) bad.push({ args: arg, php: out[i], ts: got })
-  })
+  const bad = load([k, cases, fn])()
   n += cases.length; if (bad.length) failed++
   for (const b of bad.slice(0, 4)) console.log('   ✗', JSON.stringify(b.args).slice(0, 400), '\n     PHP', JSON.stringify(b.php)?.slice(0, 400), '\n     TS ', JSON.stringify(b.ts)?.slice(0, 400))
   console.log(`${bad.length ? 'FAIL' : 'PASS'}  [c11] ${k} — ${cases.length} متّجهًا، ${bad.length} فرق`)

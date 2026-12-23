@@ -6,7 +6,7 @@ export default [
   [H, 'if (!P.entersPanel(user)) return', 'if (false) return', 'language/من كاشير'],
   [H, "  return P.allows(user, section)\n    ? null", '  return true\n    ? null', 'branch/محاسب,title/بلا قسم,reset/بلا قسم'],
   [H, 'if (P.isShell(route)) return null', '', 'language/من محاسب,language/ممّن'],
-  [H, 'if (await supportRefusal(session)) return resume()', '', 'support/بصمة'],
+  [H, 'if (why) return eject(why)', '', 'support/بصمة'],
   [H, 'if (limit === null) await run()', 'if (true) await run()', 'support/متجر منتهٍ'],
   [H, 'if (!write) return run()\n    const limit', 'if (true) return run()\n    const limit', 'support/كتابة'],
   [H, "user.role !== 'super_admin' && (await maintenance())", 'false', 'block/صيانة'],

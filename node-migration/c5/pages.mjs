@@ -9,15 +9,17 @@ const QUICK = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', 'cashier_a
 const sh = process.argv.indexOf('--shard'), [part, of] = sh > 0 ? process.argv[sh + 1].split('/').map(Number) : [1, 1]
 const ACTORS = (process.argv.includes('--quick') ? QUICK : ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'bound_a', 'admin_b', 'cashier_b', 'admin_c', 'admin_e', 'admin_f', 'cashier_f', 'admin_g', 'cashier_h',
   'c5_fin', 'c5_fin@till1', 'cashier_a@till1', 'cashier_a@till1b', 'cashier_a@till1c', 'cashier_a@till2', 'c5_set@tilloff', 'admin_a@tilloff2', 'admin_a@tillb', 'cashier_a@tillb', 'cashier_b@tillb', 'c5_b2@till2', 'c5_b2m@till1', 'cashier_a@bad', 'cashier_a@nopipe', 'c5_nopos', 'c5_other@till1', 'support:admin_a', 'support:cashier_a']).filter((_, i) => i % of === part - 1)
-const PAGES = () => ['/pos/cashier', '/pos/me', '/pos/orders', '/pos/payments', '/pos/receipts', '/pos/receipts?x=1', '/pos/customers', '/pos/settings', '/pos/setup', '/pos/stock-feed', '/pos/print-jobs',
+const PAGES = () => ['/pos', '/pos/cashier', '/pos/me', '/pos/orders', '/pos/payments', '/pos/receipts', '/pos/receipts?x=1', '/pos/customers', '/pos/settings', '/pos/setup', '/pos/stock-feed', '/pos/print-jobs',
   ...['', 'C5', 'c5-000001', '%20%D9%A1%20', '91234567', '٩١٢٣٤٥٦٧', '9222', 'سالم', 'xx', '%25_', '968', 'ي'].map((s) => `/pos/receipts/search?q=${s}`), '/pos/receipts/search', '/pos/receipts/C5-000001', '/pos/receipts/NOPE-1',
   ...['cu_plain', 'cu_en', 'cu_warn', 'cu_block', 'cu_gone', 'cu_other', 'cu_nolang'].map((k) => `/pos/till-customers/${id[k]}`), '/pos/till-customers/99999999999999999999'].filter((p) => only.test(p))
 /** كلُّ صيغ البحث والعملاء للفاعلين الثمانية؛ ولغيرهم صيغةٌ من كلّ مسار (الفرقُ بينهم في الصلاحية والفرع لا في البحث) */
 const core = (p) => !/search\?q=(?!91234567)|till-customers/.test(p) || p.endsWith(`/${id.cu_plain}`) || p.endsWith(`/${id.cu_warn}`)
 const JSONISH = /stock-feed|print-jobs|receipts\/|till-customers/
-const CLOCK = /\.(updated_at|ago|lastSeen)$/
+const CLOCK = /\.(ago|lastSeen)$/
 let n = 0; const bad = [], gp = gaps()
 await world(ACTORS, async () => {
+  // أوّلُ صندوقٍ في متجر الفرع الواحد يُفعَّل من GET ‎/pos‎ فيأخذه السابقُ من النظامين: يُقاس في till/first-device، وهنا لكلّ متجرٍ صندوق
+  await q(`insert into pos_devices (business_id, branch_id, name, token_hash, status) select b.business_id, min(b.id), 'قائم', 'z' || b.business_id, 'نشط' from branches b where b.deleted_at is null and not exists (select 1 from pos_devices d where d.business_id = b.business_id) group by b.business_id`)
   const pages = PAGES(), orig = await q('select id, locale from users')
   for (const locale of ['ar', 'en']) {
     await q('update users set locale = $1', [locale])

@@ -7,6 +7,7 @@ export const C = {
     "PRINTER": "طابعة",
     "CASHIER_KEY": "pos_cashier_id",
     "CHANNEL_POS": "pos",
+    "CHANNEL_WEBSITE": "website",
     "TICKET": {
         "LIFETIME_HOURS": 24,
         "REUSE_HOURS": 12,
@@ -324,6 +325,109 @@ export const C = {
         "HASH": 16,
         "PER_BUCKET": 32
     },
+    "IMAGE": {
+        "THUMB": 640,
+        "MID": 1280,
+        "SIDES": {
+            "products": 1600,
+            "website": 2560
+        }
+    },
+    "CUSTOM": {
+        "MODE_VALUE": "value",
+        "MODE_BUDGET": "budget",
+        "MODES": [
+            "value",
+            "budget"
+        ],
+        "MAX_COMPONENTS": 60,
+        "MAX_QUANTITY": 9999,
+        "MAX_FIELDS": 60,
+        "ENABLED_KEY": "custom_orders_enabled",
+        "SNAPSHOT_VERSION": 2,
+        "LEGACY_FIELDS": {
+            "colors": [
+                "ألوان الورد",
+                "Flower Colors",
+                false
+            ],
+            "packaging_label": [
+                "لون التغليف",
+                "Packaging Color",
+                false
+            ],
+            "florist_notes": [
+                "ملاحظات المنسق",
+                "Florist Notes",
+                true
+            ]
+        }
+    },
+    "CUSTOM_LEGACY": {
+        "colors": [
+            "ألوان الورد",
+            "Flower Colors",
+            false
+        ],
+        "packaging_label": [
+            "لون التغليف",
+            "Packaging Color",
+            false
+        ],
+        "florist_notes": [
+            "ملاحظات المنسق",
+            "Florist Notes",
+            true
+        ]
+    },
+    "FIELD": {
+        "SHORT_TEXT": "short_text",
+        "LONG_TEXT": "long_text",
+        "NUMBER": "number",
+        "SELECT": "select",
+        "MULTI_SELECT": "multi_select",
+        "CHECKBOX": "checkbox",
+        "TYPES": [
+            "short_text",
+            "long_text",
+            "number",
+            "select",
+            "multi_select",
+            "checkbox"
+        ],
+        "OPTION_TYPES": [
+            "select",
+            "multi_select"
+        ],
+        "SHORT_MAX": 200,
+        "LONG_MAX": 2000
+    },
+    "KINDS": [
+        "flower",
+        "packaging"
+    ],
+    "PACKAGING": "packaging",
+    "CREDIT_OVERRIDE": "credit.override",
+    "COLLECTION_SOURCE": "تحصيل عميل",
+    "STOCK_TYPES": {
+        "SALE": "بيع",
+        "RECIPE": "استهلاك وصفة",
+        "ADDON": "بيع إضافة"
+    },
+    "SNAPSHOT": {
+        "VERSION": 2,
+        "TEMPLATE": "abaad-modern-v1"
+    },
+    "VAT_RULE": "line",
+    "WHATSAPP": {
+        "RIBBON": [
+            5
+        ],
+        "GLOBAL_KEY": "whatsapp_enabled"
+    },
+    "PORTAL_URL": "https://ribbon.abaadapp.om/my",
+    "PREPARATION_CANCEL": "preparation.cancel",
+    "VAT_OFF_FROM": "2026-10-25 00:00:00",
     "CUSTOMER_BUCKETS": 256,
     "ACTIVATION": {
         "NEW": "new",

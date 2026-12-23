@@ -65,7 +65,7 @@ async function replace(x: Work, c: Ctx, branch: Branch, name: string, choice: Ch
   return { device: await bind(x, c, branch, name, target), replaced: target.name }
 }
 async function sameBrowser(x: Work, c: Ctx, branch: Branch, name: string) {
-  const previous = await previousDevice(c.cookies, c.bid, { query: (s, p) => x.exec(s, p).then((r) => ({ rows: r.rows, rowCount: r.count })) }, true)
+  const previous = await previousDevice(c.cookies, c.bid, true)
   if (previous?.status === C.DEVICE_ACTIVE) throw refuse(c, 'replaces', 'هذا المتصفّح كان صندوق «:name»، وهو مفعَّل الآن على جهاز آخر. اختر «صندوق جديد» أو «يحلّ محلّه».', { name: previous.name })
   if (previous && previous.branch_id !== branch.id)
     throw refuse(c, 'branch_id', 'هذا المتصفّح كان صندوق «:name» في فرع «:branch». اختر «صندوق جديد» لهذا الفرع، أو انقل ذلك الصندوق من الإعدادات أوّلًا.', { name: previous.name, branch: await branchName(x, previous.branch_id) })

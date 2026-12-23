@@ -1,9 +1,8 @@
 /** C5 — TillTicket: من باع البيعةَ التي وصلت بعد انقطاع. الرمزُ والتوقيعُ وصفُّه كما يكتبها Laravel، فتقبل كلٌّ منهما تذكرةَ الأخرى */
 import { createHmac } from 'node:crypto'
 import { NOW } from '../../settings/activity.js'
-import type { Queryable } from '../../settings/business.js'
-import { first, scalar } from '../../settings/rows.js'
-import { appKeyRaw, db, K } from '../../t4/env.js'
+import { conn, first, scalar } from './conn.js'
+import { appKeyRaw, K } from '../../t4/env.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
 import * as Cashier from './cashier.js'
@@ -37,7 +36,7 @@ export function open(token: string): Claims | null {
 export async function issue(c: Ctx): Promise<string | null> {
   const cashier = await Cashier.current(c)
   if (!cashier) return null
-  const { rows: [clock] } = await db.query('select extract(epoch from date_trunc(\'second\', now()))::int as now')
+  const { rows: [clock] } = await conn.query('select extract(epoch from date_trunc(\'second\', now()))::int as now')
   const args = [c.bid, c.user.id, cashier.id, sessionHash(c.sid), c.activeBranchId, c.device?.id ?? null]
   let row = await first(
     `select ${COLS} from pos_till_tickets where business_id = $1 and user_id = $2 and cashier_id = $3 and session_hash = $4 and revoked_at is null
@@ -104,9 +103,9 @@ export async function forThisSession(c: Ctx, token: string | null): Promise<numb
     ? Number(row.id)
     : null
 }
-export async function revokeSession(c: Ctx, reason: string, on: Queryable = db): Promise<void> {
+export async function revokeSession(c: Ctx, reason: string): Promise<void> {
   c.wrote = true // LiveStamp يرى الجملةَ ولو لم تمسّ صفًّا
-  await on.query(`update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = $2, updated_at = ${NOW} where revoked_at is null and session_hash = $1`, [sessionHash(c.sid), reason])
+  await conn.query(`update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = $2, updated_at = ${NOW} where revoked_at is null and session_hash = $1`, [sessionHash(c.sid), reason])
 }
 export function refusal(c: Pick<Ctx, 't'>, reason: string): string {
   if (reason === 'other_branch') return c.t('هذه البيعة أُتمّت في فرعٍ آخر — تُرسل من صندوق فرعها، ولا تُكتب هنا فيُخصم مخزونها من غير رفّها.')

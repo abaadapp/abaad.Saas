@@ -12,10 +12,9 @@ import { fl } from '../reports/php.js'
 import { LedgerRefused } from '../console/support/ledger.js'
 import * as P from '../settings/permissions.js'
 import { language as settingsLanguage } from '../settings/profile.js'
-import { column, exists } from '../settings/rows.js'
+import { column, conn, exists } from './support/conn.js'
 import { amendSession } from '../settings/session.js'
 import { C as SC } from '../settings/constants.js'
-import { db } from '../t4/env.js'
 import { Abort, back, backErrors, routeUrl, type Ctx, type Reply } from './http.js'
 import { C } from './constants.js'
 import { terminal } from './reads.js'
@@ -28,7 +27,7 @@ import * as Jobs from './support/print_jobs.js'
 import * as Ticket from './support/ticket.js'
 import { working, type Row, type Work } from './support/work.js'
 
-export const reportCtx = (c: Ctx, on: ReportCtx['db'] = db): ReportCtx => ({ db: on, bid: c.bid, locale: c.locale, user: c.user as any, now: appNow(), cap: null })
+export const reportCtx = (c: Ctx): ReportCtx => ({ db: conn, bid: c.bid, locale: c.locale, user: c.user as any, now: appNow(), cap: null })
 export const money = (c: Ctx) => displayMoney(reportCtx(c), c.session.display_currency ?? null)
 const blank = (v: any): any => v ?? null
 
@@ -84,7 +83,7 @@ export async function storeCustomer(c: Ctx, request: LaravelRequest): Promise<Re
   const data = await request.validateSet(posRules.storeCustomer({ bid: c.bid }))
   const row = await working(c, async (x) => {
     const made = await x.insert('customers', { ...data, name: data.name.replace(/^[ \n\r\t\v\0]+|[ \n\r\t\v\0]+$/g, ''), business_id: c.bid })
-    await db.query('delete from cache where key = $1', [`${SC.CACHE_PREFIX}customer-phone-review-ids:${c.bid}`])
+    await conn.query('delete from cache where key = $1', [`${SC.CACHE_PREFIX}customer-phone-review-ids:${c.bid}`])
     await x.log('created', 'أضاف عميلًا من نقطة البيع: ' + made.name)
     return made
   })

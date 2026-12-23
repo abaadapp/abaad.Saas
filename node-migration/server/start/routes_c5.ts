@@ -5,6 +5,8 @@ import { registeredFromManifest, registerFromManifest } from '../app/manifest/re
 
 const C = () => import('../app/pos/controller.js')
 const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'pos.index': [C, 'index'],
+  'pos.catalog-feed': [C, 'catalogFeed'],
   'pos.cashier': [C, 'chooseCashier'],
   'pos.cashier.select': [C, 'selectCashier'],
   'pos.cashier.leave': [C, 'leaveCashier'],
@@ -12,11 +14,15 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'pos.language.update': [C, 'language'],
   'pos.setup': [C, 'setup'],
   'pos.setup.activate': [C, 'activate'],
+  'pos.checkout': [C, 'checkout'],
+  'pos.hold': [C, 'hold'],
   'pos.till-ticket': [C, 'tillTicket'],
   'pos.outbox.status': [C, 'outboxStatus'],
   'pos.movements.store': [C, 'storeMovement'],
   'pos.coupon.apply': [C, 'applyCoupon'],
   'pos.orders': [C, 'orders'],
+  'pos.orders.resume': [C, 'resume'],
+  'pos.order-details': [C, 'orderDetails'],
   'pos.orders.discard': [C, 'discard'],
   'pos.payments': [C, 'payments'],
   'pos.receipts': [C, 'receipts'],

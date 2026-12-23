@@ -12,6 +12,7 @@ psql -d "${ABAAD_POC_DB}_tpl" -qAtc "select format('alter table %I set (autovacu
 [ "$1" = "--template" ] && exit 0
 run inventory php c3/inventory.php --check
 run constants node --import "$TS" c3/constants-check.mjs
+run fn node --import "$TS" c3/fn.mjs
 run scenarios node c3/run-scenarios.mjs --quiet
 run queue-vectors node --import "$TS" c3/queue-vectors.mjs
 run schedule node --import "$TS" c3/schedule-check.mjs --days "${C3_DAYS:-400}" $C3_FULL

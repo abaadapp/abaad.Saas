@@ -88,13 +88,15 @@ function diff(a, b, unordered) {
   }
   return out
 }
+/** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
+async function restore() { const { restored } = await restoreBaseline(); if (restored.length) await q('vacuum full ' + restored.map((t) => `"${t}"`).join(', ')) }
 export async function runOne(def) {
   const t0 = Date.now(); const s = {}
-  await restoreBaseline(); await def.setup?.(helpers); const base = await dumpState(['migrations'])
+  await restore(); await def.setup?.(helpers); const base = await dumpState(['migrations'])
   const cached = CACHE && resolve(CACHE, def.name.replace(/[^\w-]/g, '_') + '.json')
   for (const side of ['laravel', 'node']) {
     if (side === 'laravel' && cached && existsSync(cached)) { s.laravel = JSON.parse(readFileSync(cached, 'utf8')); continue }
-    if (side === 'node') { await restoreBaseline(); await def.setup?.(helpers) }
+    if (side === 'node') { await restore(); await def.setup?.(helpers) }
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
     s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify(s.laravel))

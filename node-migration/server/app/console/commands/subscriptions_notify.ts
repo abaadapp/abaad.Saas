@@ -26,14 +26,14 @@ async function stageFor(x: Ctx, b: Row): Promise<[Stage, number] | null> {
   const grace = Math.max(0, Math.trunc(at.diff(now().startOf('day'), 'days').days))
   return GRACE.includes(grace) ? ['grace', grace] : null
 }
-/** WhatsAppPhone::normalize ثمّ آخرُ أربعة */
-function tail(raw: string | null): { valid: boolean; text: string } {
-  if (raw === null || raw.trim() === '') return { valid: false, text: '—' }
+/** WhatsAppPhone::normalize */
+export function phone(raw: string | null): string | null {
+  if (raw === null || raw.trim() === '') return null
   let d = raw.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (c) => String(c.charCodeAt(0) - 0x6f0)).replace(/\D+/g, '')
-  if (d === '') return { valid: false, text: '—' }
+  if (d === '') return null
   if (d.startsWith('00')) d = d.slice(2)
   if (d.length <= 9) d = (env('META_WHATSAPP_COUNTRY_CODE', '968') || '968') + d.replace(/^0+/, '')
-  return d.length >= 8 && d.length <= 15 ? { valid: true, text: '…' + d.slice(-4) } : { valid: false, text: '—' }
+  return d.length >= 8 && d.length <= 15 ? d : null
 }
 
 /**
@@ -52,10 +52,10 @@ export default command({
     await chunk(x, 'select * from businesses where ends_at is not null and (email is not null or phone is not null) order by id asc', [], 1000, async (b) => {
       const stage = await stageFor(x, b)
       if (!stage) return
-      const [name, days] = stage, phone = tail(b.phone), mailbox = b.email !== null && b.email.trim() !== ''
+      const [name, days] = stage, to = phone(b.phone), tail = to === null ? '—' : '…' + to.slice(-4), mailbox = b.email !== null && b.email.trim() !== ''
       x.line(`  ${b.name} — ${name} (${days})`)
-      if (dry) { x.line('    واتساب: ' + (b.is_demo ? 'لا (متجر تجريبي)' : phone.text)); sent += mailbox ? 1 : 0; return }
-      x.line(`    واتساب ${phone.text}: ${b.is_demo ? 'demo' : phone.valid ? 'no_line' : 'no_phone'}`)
+      if (dry) { x.line('    واتساب: ' + (b.is_demo ? 'لا (متجر تجريبي)' : tail)); sent += mailbox ? 1 : 0; return }
+      x.line(`    واتساب ${tail}: ${b.is_demo ? 'demo' : to !== null ? 'no_line' : 'no_phone'}`)
       if (!mailbox) return
       const subject = { before: 'اشتراكك ينتهي خلال :n يومًا — :business', today: 'اشتراكك ينتهي اليوم — :business', grace: 'انتهى اشتراكك — يتوقّف النظام بعد :n يومًا — :business', locked: 'توقّف النظام — :business' }[name]
       try {

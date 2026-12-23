@@ -8,11 +8,11 @@ export function strLimit(s: string, limit: number, end = '...'): string {
   for (const ch of s) { const n = wide(ch.codePointAt(0)!) ? 2 : 1; if (w + n > limit) { over = true; break } w += n; cut += ch.length }
   return over ? s.slice(0, cut).replace(/[ \t\n\r\0\x0B]+$/, '') + end : s
 }
-/** json_decode($s, true) ثمّ json_encode كما هو: الأعدادُ تبقى كما تكتبها PHP (5.0 تبقى 5.0) */
+/** json_decode($s, true) لما سيُعاد كتابتُه: كلُّ عددٍ يبقى بالنصّ الذي تكتبه به json_encode (1.50 ← 1.5، و2.0 ← 2، وما فوق int64 عائم) */
 export const jsonDecode = (s: string): any => (JSON as any).parse(s, (_k: string, v: any, c?: { source: string }) => {
   if (typeof v !== 'number' || !c) return v
-  if (!/[.eE]/.test(c.source)) return Number.isSafeInteger(v) ? v : (JSON as any).rawJSON(c.source)
-  const s = phpDouble(v, 'e'); return (JSON as any).rawJSON(/[.e]/.test(s) ? s : s + '.0')
+  const int = /^-?\d+$/.test(c.source) && c.source !== '-0' && BigInt.asIntN(64, BigInt(c.source)) === BigInt(c.source)
+  return Number.isSafeInteger(v) && int ? v : (JSON as any).rawJSON(int ? c.source : phpDouble(v, 'e'))
 })
 /** json_encode بالعلامات الافتراضيّة */
 export const jsonEncode = (v: any): string => JSON.stringify(v).replace(/[\u007f-\uffff]/g, (c) => (c === '\u007f' ? c : '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))).replace(/\//g, '\\/')

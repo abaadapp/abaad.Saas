@@ -49,6 +49,8 @@ await Promise.all([...Array(jobs).keys()].map(async (i) => {
     rmSync(resolve(APP, dir), { recursive: true, force: true }); cpSync(resolve(APP, 'console_base'), resolve(APP, dir), { recursive: true })
     const p = resolve(APP, dir, m.file); const src = readFileSync(p, 'utf8'); writeFileSync(p, src.slice(0, m.at) + m.to + src.slice(m.at + m.from.length))
     const r = await run(i, m.only, dir, ['--bail']); const by = /KILLED by (.*)/.exec(r.out)?.[1]
+    // سقوطٌ لا يُحسب إلّا إن نجح السيناريو نفسُه بالكود السليم على القاعدة نفسها في اللحظة نفسها
+    if (by) { const again = await run(i, by.split(': ')[0], 'console_base'); if (again.code !== 0) { m.status = 'error'; m.by = 'flaky scenario: ' + by; done.push(m); console.log(`error  ${m.id} ${m.by.slice(0, 200)}`); continue } }
     m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
     done.push(m)
     if (m.status === 'SURVIVED' || m.status === 'error') console.log(`${m.status}  ${m.id} ${m.file}:${m.line} ${JSON.stringify(m.from)} → ${JSON.stringify(m.to)}   ${m.code}${m.status === 'error' ? '\n' + m.by : ''}`)

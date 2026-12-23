@@ -95,13 +95,13 @@ export async function productsList(c: Ctx, query: Query): Promise<Dataset> {
     (select name from categories where categories.id = products.category_id) as category_name${base}
     order by ${order}`
   )
-  const owners = new Map<number, Row>(
-    boutiques.length
-      ? await q(c, sql`select id, name, name_en from boutiques where business_id = ${c.bid}`).then(
-          (found) => found.map((b) => [b.id, b])
-        )
+  // العلاقةُ بالمعرّف وحده كما في Laravel (`with('boutique')`): لا تُصفّى بالمتجر
+  const ids = [...new Set(rows.map((p) => p.boutique_id).filter(truthy))]
+  const named =
+    boutiques.length && ids.length
+      ? await q(c, sql`select id, name, name_en from boutiques where id in (${list(ids)})`)
       : []
-  )
+  const owners = new Map<number, Row>(named.map((b) => [b.id, b]))
   const owner = (p: Row) => {
     const b = owners.get(p.boutique_id)
     return b ? boutiqueName(c, b) : t(l, 'المحل')

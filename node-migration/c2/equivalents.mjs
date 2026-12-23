@@ -1,9 +1,10 @@
 // C2 — يكتب c2/EQUIVALENT-MUTANTS.md: كلُّ طفرةٍ لم تُقتل، واحدةً واحدة، بموضعها وما تغيّر وسببها — للمراجعة قبل الدمج.
 //   node c2/equivalents.mjs     يقرأ results/c2/mutants.json (القاعدة المبذورة) وresults/c2h/mutants-hostile.json (العدائيّة)
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), read = (f) => JSON.parse(readFileSync(resolve(POC, f), 'utf8')).res
-const first = read('results/c2/mutants.json'), second = new Map(read('results/c2h/mutants-hostile.json').map((r) => [r.id, r]))
+const first = read('results/c2/mutants.json'), second = new Map()
+for (const f of readdirSync(resolve(POC, 'results/c2h')).filter((x) => /^mutants-hostile.*\.json$/.test(x))) for (const r of read(`results/c2h/${f}`)) if (r.killed || !second.has(r.id)) second.set(r.id, r)
 /** فروعٌ لا تُبلَغ إلّا بسياسةٍ محاسبيّةٍ موقوفةٍ في سجلّ main (AccountingPolicies::REGISTRY) — باسمها */
 const POLICY = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants-policies.json'), 'utf8'))
 const left = first.filter((r) => !r.killed), hostile = left.filter((r) => second.get(r.id)?.killed), open = left.filter((r) => !second.get(r.id)?.killed)

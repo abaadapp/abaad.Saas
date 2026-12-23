@@ -72,7 +72,8 @@ for (const file of Object.keys({ ...SPEC, 'report_data.ts': 1 })) {
 for (const [id, file, from, to, spec] of HAND) { if (only && file !== only) continue; const src = readFileSync(resolve(APP, file), 'utf8'); if (!src.includes(from)) { stale.push(id); continue } if (spec) list.push({ id: `hand:${id}`, file, out: src.replace(from, to), was: from.slice(0, 60), spec }) }
 // --undecided <mutants.json>: ما لم يُقتل هناك (الناجيةُ والمكافئة) — يُعاد على القاعدة العدائيّة (c2/hostile.php) بمتّجهات C2_DIR
 const undecided = opt('--undecided', null) ? new Set(JSON.parse(readFileSync(opt('--undecided'), 'utf8')).res.filter((r) => !r.killed).map((r) => r.id)) : null
-if (undecided) list.splice(0, list.length, ...list.filter((m) => undecided.has(m.id)))
+const ofOp = opt('--op', null) // --op tenant,posted
+if (undecided) list.splice(0, list.length, ...list.filter((m) => undecided.has(m.id) && (!ofOp || ofOp.split(',').some((o) => m.id.endsWith(':' + o)))))
 const again = A.includes('--again') ? new Set(JSON.parse(readFileSync(resolve(RES, 'mutants.json'), 'utf8')).res.filter((r) => !r.killed && !r.equivalent).map((r) => r.ctx ?? r.id)) : null // --again: ما نجا في آخر تشغيلٍ وحده
 if (again) list.splice(0, list.length, ...list.filter((m) => again.has(m.ctx ?? m.id)))
 if (stale.length) { console.log('STALE hand mutants', stale.join(' ')); process.exit(2) }
@@ -87,7 +88,7 @@ const run = (d, m) => new Promise((ok) => { let o = ''; const p = spawn('node', 
 await Promise.all(trees.map(async (d) => { while (next < list.length) { const m = list[next++]; const f = resolve(d, 'server/app/reports', m.file); writeFileSync(f, m.out); const [c, o] = await run(d, m); cpSync(resolve(APP, m.file), f); const eq = EQUIVALENT.find((e) => (e.id && m.id === e.id) || (e.op && m.id.endsWith(':' + e.op) && (!e.file || e.file.split(' ').includes(m.file)) && new RegExp(e.ctx).test(m.ctx ?? ''))); res.push({ id: m.id, was: m.was, ctx: m.ctx, spec: m.spec, killed: c !== 0 && c !== 'timeout', timeout: c === 'timeout', why: c !== 0 && !/KILLED/.test(o) ? o.replace(/\s+/g, ' ').slice(-300) : null, how: c !== 0 ? (/KILLED/.test(o) ? 'diff' : 'crash') : null, equivalent: c === 0 ? (eq?.reason ?? null) : null }); if (c === 'timeout' || (c === 0 && !eq)) console.log(c ? '… تجاوز الوقت' : '… نجت', m.id, '|', m.ctx ?? m.was); if (res.length % 50 === 0) console.log(`… ${res.length}/${list.length}`, Math.round((Date.now() - t0) / 1000) + 's') } }))
 for (const d of trees) rmSync(d, { recursive: true, force: true })
 const by = {}; for (const r of res) { const op = r.id.startsWith('hand:') ? 'hand' : r.id.split(':').pop(); const b = (by[op] ??= { total: 0, killed: 0, crash: 0, equivalent: 0, survived: 0 }); b.total++; if (r.killed) { b.killed++; if (r.how === 'crash') b.crash++ } else if (r.equivalent) b.equivalent++; else b.survived++ }
-res.sort((a, b) => (a.id < b.id ? -1 : 1)); if (!only && !again) writeFileSync(resolve(RES, undecided ? 'mutants-hostile.json' : 'mutants.json'), JSON.stringify({ by, res }, null, 1))
+res.sort((a, b) => (a.id < b.id ? -1 : 1)); if (!only && !again) writeFileSync(resolve(RES, undecided ? opt('--save', 'mutants-hostile.json') : 'mutants.json'), JSON.stringify({ by, res }, null, 1))
 console.table(by); const left = res.filter((r) => !r.killed && !r.equivalent)
 for (const r of left) console.log('SURVIVED', r.id, '|', r.ctx ?? r.was, '|', r.spec)
 console.log(`\nC2-MUTANTS total=${res.length} killed=${res.filter((r) => r.killed).length} (بانهيار الاستعلام ${res.filter((r) => r.how === 'crash').length}) timeout=${res.filter((r) => r.timeout).length} equivalent=${res.filter((r) => r.equivalent).length} survived=${left.length} seconds=${Math.round((Date.now() - t0) / 1000)}`)

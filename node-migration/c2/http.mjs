@@ -38,6 +38,8 @@ async function pair(group, who, jar, path, { xhr = false, headers = {} } = {}) {
   if (l.status === 409) { check(group, name, n.status === 409 && hostUnify(l.text) === hostUnify(n.text), `409 ${n.status} ${n.text.slice(0, 200)}`); return [l, n] }
   // ساعةُ الردّ: الشكلُ وفرقٌ لا يتجاوز بضع ثوانٍ
   if (l.json?.updated_at && n.json?.updated_at) { const sec = (x) => x.split(':').reduce((s, v) => s * 60 + Number(v), 0); if (/^\d\d:\d\d:\d\d$/.test(n.json.updated_at) && Math.abs(sec(l.json.updated_at) - sec(n.json.updated_at)) < 20) n.json.updated_at = l.json.updated_at }
+  // خياراتُ الترشيح من `distinct()` بلا ORDER BY في Laravel (C2-2، والبرهان c2/undefined_order.php): تُقارَن مجموعةً لا ترتيبًا
+  if (/\/reports\/(finance|expenses|bank|orders|purchases)(\?|$)/.test(path)) for (const x of [l, n]) for (const v of Object.values(x.page?.props?.options ?? {})) if (Array.isArray(v)) v.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   const d = compareResponses(l, n, gp).diffs
   // ترتيبُ مفاتيح خصائص التقرير نفسِه (لا المشتركة): يُعدّ ولا يُسقط
   if (!d.length && l.page && keyOrderDiffers(pageForCompare(l.page, gp).props?.rows ?? null, pageForCompare(n.page, gp).props?.rows ?? null)) order++
@@ -98,8 +100,11 @@ try {
       if (!run('C')) return
       if (path.startsWith('/admin/export/')) { quiet.push(async () => { const [l, n] = await Promise.all([fetchPage(L, jars[k], path), fetchPage(N, jars[k], path)]); compared++; compareCsv(k, path, l, n) }); return }
       // سطرُ السجلّ الذي كتبه Laravel يُقرأ ثمّ يُزال قبل طلب Node — وإلّا عدّه تقريرُ النشاط
-      const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from); await q('delete from activity_logs where id > $1', [from])
-      const n = await fetchPage(N, jars[k], path), b = await logs(from); await q('delete from activity_logs where id > $1', [from]); compared++
+      // والختمُ معه (live-stamp في cache): يُمحى قبل كلّ طلب ثمّ يُسأل أكُتب، ولأيّ متجر. ويُكتب بعد الردّ في Laravel فيُنتظر قليلًا
+      const wipe = () => q("delete from cache where key like '%live-stamp:%'"), stamps = async () => { await new Promise((z) => setTimeout(z, 15)); return JSON.stringify((await q("select key from cache where key like '%live-stamp:%' order by 1")).map((r) => r.key)) }
+      await wipe(); const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from), sl = await stamps(); await q('delete from activity_logs where id > $1', [from]); await wipe()
+      const n = await fetchPage(N, jars[k], path), b = await logs(from), sn = await stamps(); await q('delete from activity_logs where id > $1', [from]); compared++
+      check('LS', `${k} ${path}`, sl === sn, `ختم ${sl} ≠ ${sn}`)
       if (l.status >= 400) { const why = l.status === 409 ? (n.status === 409 && hostUnify(l.text) === hostUnify(n.text) ? null : `409 body ${n.status}`) : refusal(l, n); check('C', `${k} ${path}`, why === null && a.length === b.length, why ?? 'logs'); return }
       if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
       if (/[/-]xlsx(\?|$)/.test(path)) {
@@ -129,6 +134,9 @@ try {
     for (const [u, qs0] of Object.entries(LISTS)) for (const x of qs0) for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) await csv(k, bid, `/admin/${u}?expected_business_id=${bid}&${x}`)
     for (const u of Object.keys(LISTS)) for (const k of ['sales_a', 'accountant_a', 'cashier_a', 'inventory_a', 'manual_a']) await csv(k, 1, `/admin/${u}?expected_business_id=1`)
     for (const u of Object.keys(LISTS)) await csv('admin_a', 1, `/admin/${u}?expected_business_id=2`)
+    // C2-10 (قرار المالك 2026-12-23): ترتيبٌ على شكل مصفوفة ← 422 برسالةٍ مفهومة، ولا ملفّ، ولا سطرَ في السجلّ؛ والترتيبُ الصالح (أعلاه) لم يتغيّر
+    for (const u of ['orders', 'expenses', 'transactions']) for (const json of [false, true]) { const from = await top(), r = await fetchPage(N, jars.admin_a, `/admin/export/${u}?expected_business_id=1&sort[]=total`, { headers: json ? { Accept: 'application/json' } : {} }), said = locale === 'ar' ? 'ترتيب القائمة في الرابط غير صالح' : 'The sort order in this link is not valid'
+      check('C', `رفضُ sort[] ${u} ${locale}${json ? ' json' : ''}`, r.status === 422 && !r.headers['content-disposition'] && (json ? r.json?.message : r.text).includes(said) && (await logs(from)).length === 0, `${r.status} ${r.headers['content-disposition']} ${r.text.slice(0, 160)}`) }
     { const from = await top(); await pool(quiet); check('CL', `ملفّاتُ /admin/export (${quiet.length}) لا تكتب سطرًا`, (await logs(from)).length === 0, 'كُتب سطر') }
     { const u = `/admin/reports/vat/export/csv?expected_business_id=1&download_token=`; for (const tk of ['abc123XYZ', 'x', 'a b c d e f']) { const ck = async (b) => { const r = await fetch(b + u + encodeURIComponent(tk), { headers: { Cookie: jars.admin_a.ck() } }); await r.arrayBuffer(); return (r.headers.getSetCookie().find((c) => c.startsWith('download_token')) ?? '').replace(/expires=[^;]+; ?/i, '').toLowerCase().split('; ').sort().join('; ') }; const [a, b] = [await ck(L), await ck(N)]; check('CK', tk, a === b, `${a} ≠ ${b}`) } }
   }

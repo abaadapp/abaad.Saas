@@ -37,7 +37,8 @@
   "expenses:release-prepaid"
  ],
  "support/loyalty.ts": [
-  "customer-invoices:reconcile-loyalty"
+  "customer-invoices:reconcile-loyalty",
+  "fn"
  ],
  "support/features.ts": [
   "features:",
@@ -45,17 +46,22 @@
  ],
  "support/payroll.ts": [
   "payroll:accrue-expenses",
-  "payroll:open-drafts"
+  "payroll:open-drafts",
+  "fn"
  ],
  "support/policies.ts": [
   "payroll:accrue-expenses",
-  "payroll:open-drafts"
+  "payroll:open-drafts",
+  "fn"
  ],
  "support/activity.ts": [
-  "subscriptions:expire"
+  "subscriptions:expire",
+  "archive:monthly/typical"
  ],
  "support/eloquent.ts": [
-  "subscriptions:expire"
+  "subscriptions:expire",
+  "finance:backfill-collections/pages",
+  "domains:check/more"
  ],
  "commands/trash_purge.ts": [
   "trash:purge"
@@ -81,7 +87,8 @@
   "report:daily"
  ],
  "commands/subscriptions_notify.ts": [
-  "subscriptions:notify"
+  "subscriptions:notify",
+  "fn"
  ],
  "mail_templates.ts": [
   "alerts:",
@@ -90,7 +97,8 @@
   "report:daily"
  ],
  "support/money.ts": [
-  "reports:email"
+  "reports:email",
+  "fn"
  ],
  "commands/manual_finance.ts": [
   "finance:backfill",
@@ -107,5 +115,9 @@
  ],
  "commands/google_sync_reviews.ts": [
   "google:"
+ ],
+ "support/str.ts": [
+  "customer-invoices:reconcile-loyalty/meta",
+  "fn"
  ]
 }

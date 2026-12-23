@@ -2,7 +2,7 @@
 //   node c3/run-scenarios.mjs [--only <بادئة>] [--file <ملفّ>] [--quiet]
 // يبني على auto/state.mjs (اللقطة والاستعادة) وauto/ledger.mjs (فحوص الدفتر). الفرقُ عن auto/scenario.mjs: عمليّاتٌ لا طلبات HTTP، والساعةُ مجمَّدةٌ في الجانبين
 // فتُقارَن الأوقاتُ حرفيًّا — لا مطبِّعَ «الآن».
-// تعريف السيناريو: { name, now, setup?: async (h) => {}, run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
+// تعريف السيناريو: { name, now, setup?: async (h) => {}, after?: (كذلك، لإزالة ما لا تعيده اللقطة كمشغّلٍ في القاعدة), run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -102,6 +102,7 @@ export async function runOne(def) {
     if (side === 'laravel' && def.nodeOnly) { s.laravel = { outs: [], mail: [], http: [], st: null, d: {} }; continue } // دَينٌ لا يُشغَّل عليه Laravel (كان سيخاطب Meta)
     await restore(); await def.setup?.(helpers); base ??= await dumpState(['migrations'])
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
+    await def.after?.(helpers)
     s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
   }

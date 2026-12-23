@@ -1,10 +1,11 @@
 // C3 — مطابقةُ الدوالّ الصغيرة بـPHP على آلاف المتّجهات (بذرةٌ ثابتة).   node --import …/ts-exec c3/fn.mjs [--mutant]
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { f, mulberry32 } from '../auto/fn-lib.mjs'
 const POC = resolve(import.meta.dirname, '..'), RES = resolve(POC, 'results/c3-fn'); mkdirSync(RES, { recursive: true })
-const T = await import('./fn-specs.js'); const { parsePolicy } = await import('../server/app/console/support/policies.js'); const { phone } = await import('../server/app/console/commands/subscriptions_notify.js'); const { jsonDecode, jsonEncode } = await import('../server/app/console/support/str.js')
+const DIR = `../server/app/${process.env.C3_CONSOLE ?? 'console'}`
+const T = await import('./fn-specs.js'); const { parsePolicy } = await import(DIR + '/support/policies.js'); const { phone } = await import(DIR + '/commands/subscriptions_notify.js'); const { jsonDecode, jsonEncode } = await import(DIR + '/support/str.js')
 const mutant = process.argv.includes('--mutant'); const r = mulberry32(20261223); const pick = (a) => a[Math.floor(r() * a.length)]; const int = (a, b) => a + Math.floor(r() * (b - a + 1))
 const many = (n, g) => Array.from({ length: n }, g)
 const amounts = [0, -0, 0.001, 0.0005, 0.004, 0.005, 0.045, 1.005, 999.9995, 1234567.891, -1.5, -0.0004, 1e9, 0.1 + 0.2]
@@ -31,7 +32,9 @@ const dec = (v) => (Array.isArray(v) ? v.map(dec) : v && typeof v === 'object' ?
 let bad = 0, n = 0
 for (const [name, php, ts, vecs] of SPECS) {
   const slug = name.replace(/\W+/g, '_'), inF = resolve(RES, slug + '.in'), outF = resolve(RES, slug + '.out'); writeFileSync(inF, vecs.map((v) => JSON.stringify(v)).join('\n') + '\n')
+  if (!process.env.C3_FN_CACHED || !existsSync(outF)) {
   const p = spawnSync('php', ['-d', `auto_prepend_file=${resolve(import.meta.dirname, 'fn-oracle-extra.php')}`, resolve(POC, 'auto/fn-oracle.php'), '--fn', php, '--in', inF, '--out', outF], { encoding: 'utf8' }); if (p.status) throw new Error(name + ': ' + p.stderr + p.stdout)
+  }
   const want = readFileSync(outF, 'utf8').trim().split('\n').map((l) => JSON.parse(l)); let miss = 0; const ex = []
   vecs.forEach((v, i) => { let got; try { got = ts(...dec(v)) } catch (e) { got = 'threw ' + e.message } if (mutant && i % 97 === 0) got = typeof got === 'number' ? got + 1 : got + 'x'
     const w = 'throws' in want[i] ? 'threw' : dec(want[i].out); const same = JSON.stringify(w) === JSON.stringify(got); if (!same) { miss++; if (ex.length < 4) ex.push([v, w, got]) } })

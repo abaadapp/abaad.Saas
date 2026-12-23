@@ -27,7 +27,7 @@ def('lead-mail-encrypted', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3,
 
   // عاملُ Node وعاملُ Laravel على الصفّ نفسه (4): الأخذ والتراجع والفشل
   def('node-worker/done-releases-the-lock', async () => {}, [{ push: [{ kind: 'archive', id: 999 }] }, WORKER()], { writes: false, maskOut: () => '' }),
-  ...['جاهز', 'منتهي'].map((status) => def('node-worker/archive-already-' + (status === 'جاهز' ? 'ready' : 'expired'), (h) => archive(h, { status }), [{ push: [{ kind: 'archive', id: 700 }] }, WORKER()], { writes: false, maskOut: () => '' })),
+  ...['جاهز', 'منتهي'].map((status) => def('node-worker/archive-already-' + (status === 'جاهز' ? 'ready' : 'expired'), async (h) => { await archive(h, { id: 701, business_id: 2 }); await archive(h, { status }) }, [{ push: [{ kind: 'archive', id: 700 }] }, WORKER()], { writes: false, maskOut: () => '' })),
   def('node-worker/backoff-then-failure', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00'), WORKER('2026-03-01 10:00:59'), WORKER('2026-03-01 10:01:00')],
     { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', expect: (d) => (d.jobs.inserted[0].attempts === 2 && d.jobs.inserted[0].available_at - d.jobs.inserted[0].created_at === 300 ? null : 'second release waits 300 s') }),
   def('node-worker/third-failure-is-recorded', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00'), WORKER('2026-03-01 10:01:00'), WORKER('2026-03-01 10:06:00')],
@@ -37,5 +37,7 @@ def('lead-mail-encrypted', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3,
   def('node-worker/archive-ready-meanwhile', (h) => archive(h, { status: 'جاهز' }), [{ push: [{ kind: 'archive', id: 700 }] }, dead('archive', 700, 2), WORKER()], { maskOut: () => '' }),
   def('node-worker/purge-done-meanwhile', (h) => purge(h, { status: 'done' }), [{ push: [{ kind: 'purge', id: 700 }] }, dead('purge', 700, 1), WORKER()], { maskOut: () => '' }),
   def('node-worker/reserved-by-a-live-worker', archive, [{ push: [{ kind: 'archive', id: 700 }] }, async (h) => h.q('update jobs set attempts=1, reserved_at=$1', [Date.parse('2026-03-01T05:58:31Z') / 1000]), WORKER()], { maskOut: () => '', expect: (d) => (d.jobs.inserted[0].attempts === 1 ? null : 'untouched') }),
+  def('node-worker/purge-of-a-missing-run', (h) => purge(h), [{ push: [{ kind: 'purge', id: 999 }] }, WORKER()], { writes: false, maskOut: () => '' }),
+  def('node-worker/oldest-first', async () => {}, [{ push: [{ kind: 'archive', id: 997 }, { kind: 'archive', id: 998 }] }, WORKER()], { maskOut: () => '', expect: (d) => (d.cache_locks.inserted.length === 1 && d.cache_locks.inserted[0].key.endsWith('998') ? null : '998 waits') }),
   def('node-worker/queue-order', async () => {}, [{ push: [{ kind: 'archive', id: 998 }, { kind: 'archive', id: 999, o: { queue: 'whatsapp' } }] }, WORKER()], { maskOut: () => '', expect: (d) => (d.jobs.inserted[0].queue === 'default' ? null : 'whatsapp first') }),
 ]

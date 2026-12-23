@@ -15,7 +15,7 @@ export default [
   { name: SUBS + '/utc-is-still-yesterday', now: '2026-05-02 01:30:00', setup: async (h) => { await h.q(`update businesses set ends_at='2027-01-01'`); await biz(h, 2, '2026-05-01') }, run: [[SUBS]] },
   { name: SUBS + '/null-and-other-statuses', now: '2026-05-02 01:30:00', writes: false, setup: async (h) => { await h.q(`update businesses set ends_at=null`); await biz(h, 2, '2025-05-01', 'معطل'); await biz(h, 3, '2025-05-01', 'منتهي'); await biz(h, 4, '2025-05-01', 'بانتظار السداد') }, run: [[SUBS]] },
   { name: SUBS + '/long-name-is-cut', now: '2026-12-23 00:10:00', setup: async (h) => { await h.q(`update businesses set name=repeat('مَ', 120) where id=3`) }, run: [[SUBS]] },
-  { name: SUBS + '/chunks-over-200', now: '2026-12-23 00:10:00', setup: async (h) => { for (let i = 0; i < 205; i++) await h.ins('businesses', { name: 'متجر ' + i, status: 'نشط', ends_at: i % 3 ? '2026-12-01' : '2026-12-23' }) }, run: [[SUBS]] },
+  { name: SUBS + '/chunks-over-200', now: '2026-12-23 00:10:00', setup: async (h) => { for (let i = 0; i < 205; i++) await h.ins('businesses', { name: 'متجر ' + i, status: i === 202 ? 'معطل' : 'نشط', ends_at: i % 3 ? '2026-12-01' : '2026-12-23' }) }, run: [[SUBS]] },
   { name: SUBS + '/two-at-once', now: '2026-12-23 00:10:00', unordered: true, run: [{ parallel: [[SUBS, '--dry'], [SUBS, '--dry']] }, [SUBS]] },
 
   { name: 'payment-links:expire/nothing', now: '2026-03-01 10:00:00', writes: false, run: [['payment-links:expire']] },

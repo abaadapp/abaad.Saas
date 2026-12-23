@@ -20,4 +20,5 @@ export default [
   t('default-connect-host-without-any-setting', { 'a.com': ['connect.abaadapp.om'] }, (h) => dom(h, 'a.com'), { bareDomain: true, expect: st('active') }),
   t('primary-is-the-shops-own-custom-domain', { 'a.com': ['connect.abaadapp.om'] }, async (h) => { await dom(h, 'p.abaadapp.om', { type: 'platform', status: 'active', is_primary: true }); await dom(h, 'z.com', { business_id: 2, status: 'active', is_primary: true }); await dom(h, 'a.com') }, { env: { STOREFRONT_CUSTOM_DOMAINS: '1' }, run: [[DC]] }),
   t('one-breaks-the-rest-go-on', { 'a.com': 'throw', 'b.com': ['connect.abaadapp.om'] }, async (h) => { await dom(h, 'a.com'); await dom(h, 'b.com', { business_id: 2 }) }, { expect: (d, o) => (o[0].code === 1 ? st('active')(d) : 'exit 1') }),
+  t('more-than-a-thousand', { 'last.com': ['connect.abaadapp.om'] }, async (h) => { await h.q(`insert into website_domains (business_id, hostname, normalized_hostname, type, status, created_at, updated_at) select 1, 'h'||g, 'h'||g, 'platform', 'active', '2026-01-01', '2026-01-01' from generate_series(1, 1000) g`); await dom(h, 'last.com') }, { run: [[DC]], expect: st('active') }),
 ]

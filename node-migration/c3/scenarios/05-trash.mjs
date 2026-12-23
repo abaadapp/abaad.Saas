@@ -23,7 +23,7 @@ export default [
   t('product-files', async (h) => {
     const f = (n) => put(PUB, `products/${DIR}/${n}`)
     const p = await product(h, { image: f('main.webp') }); await h.ins('product_images', { business_id: 1, product_id: p.id, path: f('g1.jpg') }); await h.ins('product_images', { business_id: 1, product_id: p.id, path: 'https://cdn/x.jpg' })
-    for (const n of ['main.webp.w640.webp', 'main.webp.w1280.webp', 'main.webp.w1600.webp', '.123.main.webp.w640.webp', 'g1.jpg.w640.webp', 'other.webp', 'main.webp.w99.webp']) f(n)
+    for (const n of ['main.webp.w640.webp', 'main.webp.w1280.webp', 'main.webp.w1600.webp', '.123.main.webp.w640.webp', 'g1.jpg.w640.webp', 'other.webp', 'main.webp.w99.webp', '.keep', 'zz.main.webp.w640.webp', '.main.webp.w640.webp', '..main.webp.w1280.webp', '.x.other.webp']) f(n)
     await h.ins('product_images', { business_id: 1, product_id: p.id, path: f('shared.jpg') }); await product(h, { image: `products/${DIR}/shared.jpg`, deleted_at: null })
     await h.ins('product_images', { business_id: 1, product_id: p.id, path: f('same-in-other-shop.jpg') }); await product(h, { business_id: 2, image: `products/${DIR}/same-in-other-shop.jpg`, deleted_at: null })
     const claimed = f('claimed.jpg'), stale = f('stale.jpg'); for (const [x, age] of [[claimed, 60], [stale, 700]]) { await h.ins('product_images', { business_id: 1, product_id: p.id, path: x }); put(LOC, 'image-fingerprints/claims/' + createHash('sha1').update(x).digest('hex'), String(Math.floor(Date.now() / 1000) - age)) }

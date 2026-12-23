@@ -21,8 +21,7 @@ export function detectColumns(header: (string | null)[]): Record<string, number 
 }
 const NUMBER = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 function amountOf(raw: string | null | undefined): number | null {
-  if (raw === null || raw === undefined || trim(raw) === '') return null
-  const s = raw.replace(/[, \u00a0]/g, '')
+  const s = (raw ?? '').replace(/[, \u00a0]/g, '')
   return NUMBER.test(s) ? Number(s) : null
 }
 export function rowAmount(row: (string | null)[], cols: Record<string, number | null>): number | null {

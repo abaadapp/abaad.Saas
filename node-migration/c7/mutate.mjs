@@ -122,21 +122,21 @@ async function restart() {
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }
-const kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
+const killers = new Set(), kills = {}, group = {}; for (const f of FILES) for (const d of await R.load(f)) (group[f] ??= []).push(d)
 /** يعيد اسمَ أوّل فحصٍ سقط، أو null */
-async function judge(m) {
-  const t = TESTS[m.file]
+async function judge(m, named = null) {
+  const t = named ? [/./, /./] : TESTS[m.file]
   if (t === 'vectors') return spawnSync('node', ['c7/vectors.mjs'], { cwd: POC, stdio: 'ignore', timeout: 60000, env: { ...process.env, C7_REPLAY: resolve(MAIN, 'vectors.php.jsonl') } }).status === 0 ? null : 'vectors'
   if (!(await restart())) return 'لا يُقلع'
   if (t[0]) for (const loc of ['ar', 'en']) {
     await q(`update users set locale = $1 where email like '%@poc.test'`, [loc])
-    const pages = cache.pages.filter((p) => p.loc === loc && t[0].test(p.u.replace(/\?.*/, ''))); let hit = null, why = null
-    await Promise.all([0, 1, 2, 3].map(async () => { for (let p; !hit && (p = pages.shift());) { const n = settle0(await fetchPage(N, jarFor(p.a), p.u, { xhr: p.xhr }), p.u); if (!(p.l.status === 500 && n?.status === 500) && (!n || (why = compareResponses(p.l, n, gp).diffs).length)) hit = `${p.u} ${p.a} ${loc} ${JSON.stringify(why?.[0] ?? null)?.slice(0, 200)}` } }))
+    const pages = cache.pages.filter((p) => p.loc === loc && (named ? named.has(`${p.u} ${p.a} ${loc}`) : t[0].test(p.u.replace(/\?.*/, '')))); let hit = null, why = null
+    await Promise.all([0, 1, 2, 3].map(async () => { for (let p; !hit && (p = pages.shift());) { const n = settle0(await fetchPage(N, jarFor(p.a), p.u, { xhr: p.xhr }).catch(() => null), p.u); if (!(p.l.status === 500 && n?.status === 500) && (!n || (why = compareResponses(p.l, n, gp).diffs).length)) hit = `${p.u} ${p.a} ${loc} ${JSON.stringify(why?.[0] ?? null)?.slice(0, 200)}` } }))
     if (hit) { await q(`update users set locale = null where email like '%@poc.test'`); return hit }
   }
   await q(`update users set locale = null where email like '%@poc.test'`)
   // ما قتل من قبلُ يُسأل أوّلًا: الترتيبُ لا يبدّل الحكم (كلُّ سيناريو من لقطةٍ مستعادة) ويوفّر أكثر الوقت
-  const picked = (f) => group[f].filter((d) => t[1].test(d.name)).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
+  const picked = (f) => group[f].filter((d) => (named ? named.has(d.name) : t[1].test(d.name))).sort((a, b) => (kills[b.name] ?? 0) - (kills[a.name] ?? 0)), top = (f) => kills[picked(f)[0]?.name] ?? 0
   if (t[1]) for (const f of [...FILES].sort((a, b) => top(b) - top(a))) {
     const defs = picked(f); if (!defs.length) continue
     if (f === 'closed') await R.books(q, R.CLOSED)
@@ -154,9 +154,12 @@ try {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))
     let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 300000))]) } finally { writeFileSync(path, code) }
+    if (by) killers.add(/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
     console.log(JSON.stringify({ id: m.id, by })); if (!by) console.log(`  نجت: ${m.id}`)
     // ما تجاوز المهلة لم يُحكم عليه: يتوقّف العاملُ بوضوح ولا يُعدّ قتلًا
     if (by === 'مهلة') throw new Error('خطأ: تجاوزت المهلة: ' + m.id)
   }
+  // قد يتبدّل في القاعدة ما لا تراه المقارنةُ في أوّل الدورة: كلُّ فحصٍ قَتل يُعاد على النسخة السليمة، فإن سقط عليها بطلت أحكامُه
+  const by = await judge({ file: 'journal.ts' }, killers); if (by) throw new Error(`خطأ: فحصٌ قاتلٌ يسقط على النسخة السليمة في العامل ${w}: ${by}`)
 } finally { server?.kill('SIGKILL') }
 await db.end().catch(() => {}); process.exit(0)

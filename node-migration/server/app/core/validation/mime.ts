@@ -14,7 +14,6 @@ const EXT: Record<string, string> = {
   'image/heic': 'heic',
   'application/msword': 'doc',
   'application/vnd.ms-excel': 'xls',
-  'application/zip': 'zip',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   'image/heif': 'heif',
@@ -64,6 +63,7 @@ function oleEntries(b: Buffer): Array<[number, string]> | undefined {
     if (!add(n)) return []
   }
   let d = b.readInt32LE(68)
+  if (b.readUInt32LE(72) > 1032) return []
   for (let left = b.readUInt32LE(72), hop = 0; d >= 0 && left > 0; left--) {
     const s = sector(d)
     if (!s || ++hop > 10000) return []
@@ -126,20 +126,18 @@ export function sniffMime(b: Buffer): string | null {
   }
   if (at(b, 0, 'RIFF')) return at(b, 8, 'WEBP') ? 'image/webp' : null
   if (at(b, 0, 'BM')) {
-    // ‎0xcb02/0xcb03‎ بعد التوقيع صورةُ VBM لا BMP إن لم يكن الحقل المحجوز كما ينبغي
-    if (at(b, 2, '\x02\xcb') && !at(b, 6, '\0\0')) return null
-    if (at(b, 2, '\x03\xcb') && at(b, 14, '\0\0')) return null
     return b.length >= 18 && [12, 16, 40, 52, 56, 64, 108, 124].includes(b.readUInt32LE(14))
       ? 'image/bmp'
       : null
   }
-  if (at(b, 0, '\0\0\x01\0')) return 'image/vnd.microsoft.icon'
-  if (at(b, 0, '<svg') || (at(b, 0, '<?xml') && search(b, 0, 4096, '<svg') >= 0))
+  if (at(b, 0, '\0\0\x01\0') && b[9] === 0 && b.readUInt16LE(4) > 0) return 'image/vnd.microsoft.icon'
+  if (at(b, 0, '<svg') || (at(b, 0, '<?xml version=') && search(b, 0, 4096, '<svg') >= 0))
     return 'image/svg+xml'
   // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ بلا بايتات تحكّم (والأصفار في آخره تُقصّ) وفي أوّل 1024 موضعًا منه توقيع PDF
-  if (search(b, 0, 1024, '%PDF-') >= 0) {
+  if (search(b, 0, 1025, '%PDF-') >= 0) {
     let n = Math.min(b.length, 65536)
     while (n > 1 && b[n - 1] === 0) n--
+    if (n % 2 && n < b.length) n++ // القصّ إلى طولٍ زوجيّ، احتمالَ UTF-16
     if (!b.subarray(0, n).some((c) => c < 7 || (c > 13 && c < 32 && c !== 27) || c === 127))
       return 'application/pdf'
   }
@@ -164,5 +162,5 @@ function zip(b: Buffer): string | null {
       p = search(b, p + 56, 6000, 'PK\x03\x04')
     }
   }
-  return 'application/zip'
+  return null
 }

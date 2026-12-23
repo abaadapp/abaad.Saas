@@ -81,7 +81,8 @@ export async function runOne(def) {
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
     s[side] = { outs, st, d: normDelta(await deltaOf(base, st), def) }
   }
-  const bad = diff(s.laravel.d, s.node.d, def.unordered)
+  // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
+  const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
   s.laravel.outs.forEach((o, i) => {
     const n = s.node.outs[i]; const cut = def.maskOut ?? ((x) => x)
     if (o.code !== n.code) bad.push(`exit[${i}]: laravel=${o.code} node=${n.code} ${short(n.err.slice(-300))} ${short(o.err.slice(0, 200))}`)

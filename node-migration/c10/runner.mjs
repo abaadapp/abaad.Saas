@@ -36,6 +36,7 @@ async function send(base, client, step) {
   let body
   if (step.form) { body = new URLSearchParams(step.form).toString(); headers['Content-Type'] = 'application/x-www-form-urlencoded' }
   else if (step.json) { body = JSON.stringify(step.json); headers['Content-Type'] = 'application/json' }
+  else if (step.multipart) { body = new FormData(); for (const [k, v] of step.multipart) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
   headers['User-Agent'] = Buffer.from(headers['User-Agent']).toString('latin1')
   const real = globalThis.fetch; let setCookie = []
@@ -54,12 +55,15 @@ function namer() {
     .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
     .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))
     .replace(/(?<=letter-spacing:10px[^>]*>)\d{6}/g, '«otp»')
+    .replace(/\b1[789]\d{17}\b/g, (v) => name('stamp', v))
     .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?/g, (v) => { const d = Math.round((Date.parse(v.replace(' ', 'T') + '+04:00') - now) / 60000); return Math.abs(d) < 60 * 24 * 3 ? `«now${d >= 0 ? '+' : ''}${Math.round(d / 2) * 2}m»` : v })
     .replace(/\b1[789]\d{8}\b/g, (v) => { const d = Number(v) - now / 1000; return Math.abs(d) < 4e8 ? `«unix${d >= 0 ? '+' : ''}${Math.round(d / 60)}m»` : v })
     .replace(/\b2[01]\d{8}\b/g, '«forever»')
     .replace(/(بعد |after |in |انتظر |Wait )\d+( ثانية| ثوانٍ| second)/gi, '$1«n»$2')
     .replace(/((?:\\+u062f|after|in) )\d+( (?:\\+u062b|second))/g, '$1«n»$2')
 }
+/** حقولُ التتبّع التي يضيفها APP_DEBUG إلى خطأ JSON — لا وجودَ لها في الإنتاج */
+const plain = (j) => { if (j && typeof j === 'object' && 'trace' in j && 'exception' in j) { const { exception, file, line, trace, ...rest } = j; return rest } if (j && typeof j.at === 'string' && 'midnight' in j) return { ...j, at: '«h:i:s»' }; return j }
 const live = (v) => v.replace(/s:19:\\?"\d{19}\\?"/g, '«stamp»')
 async function delta(base) {
   const d = await state.deltaOf(base, await state.dumpState(['migrations']))
@@ -73,6 +77,8 @@ async function delta(base) {
   return out
 }
 const openRows = (t, rows) => rows.map((r) => (t === 'sessions' && r.payload ? { ...r, payload: Buffer.from(r.payload, 'base64').toString('utf8') } : r))
+/** ‎--mix=0|1‎: جهةُ Node تصير تناوبًا بين النظامين (الزوجيُّ من الطلبات على Laravel والفرديُّ على Node، أو العكس) على الكعكات والصفوف نفسها */
+const MIX = process.argv.find((a) => a.startsWith('--mix='))?.slice(6)
 async function side(base, def) {
   await state.restoreBaseline(); mails.length = 0
   const client = new Client(), others = {}, replies = [], cookies = []
@@ -80,30 +86,38 @@ async function side(base, def) {
   const ctx = { client, base, at, q, others }
   for (const sql of [def.before ?? []].flat()) await q(sql)
   const before = await state.dumpState(['migrations'])
+  let turn = 0
   for (const raw of def.steps) {
     const step = typeof raw === 'function' ? await raw(ctx) : raw
     if (!step) continue
     if (step.sql) { await q(step.sql, step.params ?? []); continue }
     if (step.cookies) { for (const [k, v] of Object.entries(step.cookies)) v === null ? delete client.c[k] : (client.c[k] = v); continue }
+    if (step.parallel) {
+      // مجموعةُ الردود لا ترتيبُها؛ والحالةُ النهائيّة هي الحكم
+      const got = await Promise.all(step.parallel.map((x) => send(base, client, x)))
+      replies.push(...got.sort((x, y) => (x.status - y.status) || String(x.location).localeCompare(String(y.location)))); continue
+    }
     const who = step.client ? (others[step.client] ??= new Client()) : client
-    const res = await send(step.on ? { laravel: L, node: N }[step.on] : base, who, step)
+    const mixed = MIX !== undefined && base === N ? (turn++ % 2 === Number(MIX) ? L : N) : base
+    const res = await send(step.on ? { laravel: L, node: N }[step.on] : mixed, who, step)
     who.take(res); cookies.push(who.set); replies.push(res)
     if (step.keep) ctx[step.keep] = res
   }
   await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
+  const broken = def.invariant ? await def.invariant({ q, replies }) : null
   const d = await delta(before)
   for (const t of Object.keys(d)) { d[t].inserted = openRows(t, d[t].inserted); d[t].updated = openRows(t, d[t].updated) }
   const sent = mails.map((m) => ({ ...m }))
   const name = namer()
   const record = live(name(JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)))
-  return { replies, record, raw: { d, sent, client } }
+  return { broken, replies, record, raw: { d, sent, client } }
 }
 let warm = false
 export async function run(def) {
   if (!warm) { warm = true; await fetchPage(L, null, '/login', { xhr: true }) } // إصدارُ الأصول يُقرأ مرّةً قبل اللقطة
   const l = await side(L, def), n = await side(N, def), gp = gaps(), diffs = []
   l.replies.forEach((r, i) => {
-    const norm = (x) => { const f = namer(); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && JSON.parse(f(JSON.stringify(x.json))), text: f(x.text) } }
+    const norm = (x) => { const f = namer(); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && plain(JSON.parse(f(JSON.stringify(x.json)))), text: f(x.text) } }
     const c = compareResponses(norm(r), norm(n.replies[i]), gp, { noGaps: def.guest !== false && !r.page?.props?.auth?.user })
     for (const d of c.diffs) diffs.push({ step: i, ...d })
   })
@@ -111,6 +125,8 @@ export async function run(def) {
     const a = l.record.split('\n'), b = n.record.split('\n'); let shown = 0
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }
+  // سباقٌ لا يُحسم ترتيبُه: لا تُقارَن الحالتان، بل يُسأل كلُّ نظامٍ عن الثابت نفسِه
+  if (def.invariant) diffs.splice(0, diffs.length, ...[['laravel', l], ['node', n]].filter(([, x]) => x.broken).map(([k, x]) => ({ path: 'invariant', laravel: k, node: x.broken })))
   const expect = def.expect?.({ laravel: l, node: n }) ?? null
   if (expect) diffs.push({ path: 'expect', laravel: expect, node: '' })
   return { name: def.name, diffs, status: l.replies.map((r) => r.status), l, n }

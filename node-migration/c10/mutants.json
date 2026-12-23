@@ -1,0 +1,1072 @@
+[
+ {
+  "id": "store/expired revived",
+  "file": "store.ts",
+  "from": "if (Number(row.last_activity) < unix() - K.SESSION_LIFETIME_MIN * 60)",
+  "to": "if (Number(row.last_activity) < 0)",
+  "by": [
+   "auth",
+   "^session/expired"
+  ]
+ },
+ {
+  "id": "store/unknown id adopted",
+  "file": "store.ts",
+  "from": "if (s.id === cookieId && s.found.get(cookieId) === false) s.id = randomToken(40)",
+  "to": "",
+  "by": [
+   "auth",
+   "^session/unknown"
+  ]
+ },
+ {
+  "id": "store/id shape",
+  "file": "store.ts",
+  "from": "/^[A-Za-z0-9]{40}$/.test(id)",
+  "to": "/^.+$/.test(id)",
+  "by": [
+   "auth",
+   "^session/malformed"
+  ]
+ },
+ {
+  "id": "store/destroy keeps the row",
+  "file": "store.ts",
+  "from": "await db.query('delete from sessions where id = $1', [this.id])",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "store/deleted row revived",
+  "file": "store.ts",
+  "from": "if (this.found.get(id)) return",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/closes"
+  ]
+ },
+ {
+  "id": "store/flash not aged",
+  "file": "store.ts",
+  "from": "this.forget(...this.flashed('old'))",
+  "to": "",
+  "by": [
+   "auth",
+   "^language/invalid"
+  ]
+ },
+ {
+  "id": "store/merge drops others",
+  "file": "store.ts",
+  "from": "const out = theirs.clone()",
+  "to": "const out = mine.clone()",
+  "by": [
+   "vectors",
+   ""
+  ]
+ },
+ {
+  "id": "store/merge kept keys",
+  "file": "store.ts",
+  "from": "else kept.push(String(k))",
+  "to": "",
+  "by": [
+   "vectors",
+   ""
+  ]
+ },
+ {
+  "id": "csrf/off",
+  "file": "web.ts",
+  "from": "return w.session.tokenMatches(token)",
+  "to": "return true",
+  "by": [
+   "auth",
+   "^attempt/no csrf$"
+  ]
+ },
+ {
+  "id": "csrf/same-origin header",
+  "file": "web.ts",
+  "from": "request.header('sec-fetch-site') === 'same-origin'",
+  "to": "false",
+  "by": [
+   "auth",
+   "^attempt/no csrf same"
+  ]
+ },
+ {
+  "id": "csrf/any site",
+  "file": "web.ts",
+  "from": "request.header('sec-fetch-site') === 'same-origin'",
+  "to": "request.header('sec-fetch-site') !== undefined",
+  "by": [
+   "auth",
+   "^attempt/cross-site"
+  ]
+ },
+ {
+  "id": "csrf/_token field",
+  "file": "web.ts",
+  "from": "request.input('_token') ||",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/_token"
+  ]
+ },
+ {
+  "id": "csrf/x-csrf-token",
+  "file": "web.ts",
+  "from": "request.header('x-csrf-token') ||",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/X-CSRF"
+  ]
+ },
+ {
+  "id": "guard/remember token ignored",
+  "file": "web.ts",
+  "from": "return row?.remember_token && equal(row.remember_token, token) ? row : null",
+  "to": "return row",
+  "by": [
+   "auth",
+   "^remember/wrong"
+  ]
+ },
+ {
+  "id": "guard/remember two segments",
+  "file": "web.ts",
+  "from": "hash === undefined || ",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/two"
+  ]
+ },
+ {
+  "id": "guard/remember not queued",
+  "file": "web.ts",
+  "from": "    if (remember) {",
+  "to": "    if (false) {",
+  "by": [
+   "auth",
+   "^attempt/remember$"
+  ]
+ },
+ {
+  "id": "guard/token not cycled at logout",
+  "file": "web.ts",
+  "from": "if (this.user?.remember_token) await this.cycleToken(this.user)",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/logout"
+  ]
+ },
+ {
+  "id": "guard/recaller kept at logout",
+  "file": "web.ts",
+  "from": "if (this.cookies.get(K.REMEMBER_COOKIE) !== null) this.cookies.forget(K.REMEMBER_COOKIE)",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/logout"
+  ]
+ },
+ {
+  "id": "guard/tickets live after logout",
+  "file": "web.ts",
+  "from": "await revokeSessionTickets(this.session.id, 'logout')",
+  "to": "",
+  "by": [
+   "auth",
+   "^logout/till"
+  ]
+ },
+ {
+  "id": "guard/fixation: id kept at login",
+  "file": "web.ts",
+  "from": "await this.session.regenerate(true)\n    this.session.put('inertia",
+  "to": "this.session.put('inertia",
+  "by": [
+   "auth",
+   "^session/login rotates"
+  ]
+ },
+ {
+  "id": "guard/history kept",
+  "file": "web.ts",
+  "from": "this.session.put('inertia.clear_history', true) // حدثُ Login",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "guard/password unchecked",
+  "file": "web.ts",
+  "from": "if (row?.password && (await checkPassword(password, row.password))) {",
+  "to": "if (row?.password) {",
+  "by": [
+   "auth",
+   "^attempt/wrong"
+  ]
+ },
+ {
+  "id": "guard/no rehash",
+  "file": "web.ts",
+  "from": "if (!row.password.startsWith('$2y$12$')) await this.rehash(row, password)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/rehash"
+  ]
+ },
+ {
+  "id": "guard/deleted user",
+  "file": "web.ts",
+  "from": "and deleted_at is null limit 1`, params)",
+  "to": "limit 1`, params)",
+  "by": [
+   "auth",
+   "^attempt/removed"
+  ]
+ },
+ {
+  "id": "tenant/hard block ignored",
+  "file": "web.ts",
+  "from": "if (isHard(reason)) return refuse(w, reason)",
+  "to": "if (isHard(reason)) return next()",
+  "by": [
+   "panel",
+   "^roles/suspended while"
+  ]
+ },
+ {
+  "id": "tenant/refuse keeps the session",
+  "file": "web.ts",
+  "from": "  await w.session.invalidate()\n  w.session.regenerateToken()\n  return w.wantsJson",
+  "to": "  return w.wantsJson",
+  "by": [
+   "panel",
+   "^roles/suspended while"
+  ]
+ },
+ {
+  "id": "tenant/soft block ignored",
+  "file": "web.ts",
+  "from": "  return w.wantsJson\n    ? { json: { ok: false, blocked: reason, message: tenancyMessage(w, reason) }, status: 403 }\n    : { to: routeUrl('subscription.expired') }",
+  "to": "  return next()",
+  "by": [
+   "panel",
+   "^roles/expired"
+  ]
+ },
+ {
+  "id": "tenant/maintenance ignored",
+  "file": "web.ts",
+  "from": "if (w.user!.role !== 'super_admin' && (await maintenance())) {",
+  "to": "if (false) {",
+  "by": [
+   "panel",
+   "^roles/maintenance$"
+  ]
+ },
+ {
+  "id": "tenant/maintenance hits the operator",
+  "file": "web.ts",
+  "from": "if (w.user!.role !== 'super_admin' && (await maintenance())) {",
+  "to": "if (await maintenance()) {",
+  "by": [
+   "panel",
+   "^roles/maintenance super"
+  ]
+ },
+ {
+  "id": "support/fingerprint ignored",
+  "file": "web.ts",
+  "from": "if (reason) return refuse(w, reason)\n  if (!w.writes)",
+  "to": "if (!w.writes)",
+  "by": [
+   "panel",
+   "^support/admin suspended"
+  ]
+ },
+ {
+  "id": "support/view only ignored",
+  "file": "web.ts",
+  "from": "const limit = await supportLimit(w)\n  const msg",
+  "to": "const limit = null as string | null\n  const msg",
+  "by": [
+   "panel",
+   "^support/view only"
+  ]
+ },
+ {
+  "id": "support/write not logged",
+  "file": "web.ts",
+  "from": "  await w.log(\n    'support',",
+  "to": "  if (false) await w.log(\n    'support',",
+  "by": [
+   "panel",
+   "^support/reads"
+  ]
+ },
+ {
+  "id": "gate/auth",
+  "file": "web.ts",
+  "from": "'auth': async (w, next) => (w.user ? next() : unauthenticated(w)),",
+  "to": "'auth': async (w, next) => next(),",
+  "by": [
+   "panel",
+   "^roles/guest$"
+  ]
+ },
+ {
+  "id": "gate/guest",
+  "file": "web.ts",
+  "from": "'guest': async (w, next) => (w.user ? { to: laravelBase } : next()),",
+  "to": "'guest': async (w, next) => next(),",
+  "by": [
+   "auth",
+   "^register/logged in"
+  ]
+ },
+ {
+  "id": "gate/business",
+  "file": "web.ts",
+  "from": "if (u.business_id) return next()\n    if (u.role",
+  "to": "if (u.business_id || u.role === 'super_admin') return next()\n    if (u.role",
+  "by": [
+   "panel",
+   "^roles/super$"
+  ]
+ },
+ {
+  "id": "gate/panel",
+  "file": "web.ts",
+  "from": "P.entersPanel(w.user) ? next() :",
+  "to": "true ? next() :",
+  "by": [
+   "panel",
+   "^roles/cashier_a$"
+  ]
+ },
+ {
+  "id": "gate/ability",
+  "file": "web.ts",
+  "from": "return refused ? abort(403, refused) : next()",
+  "to": "return next()",
+  "by": [
+   "panel",
+   "^roles/sales_a$"
+  ]
+ },
+ {
+  "id": "gate/throttle",
+  "file": "web.ts",
+  "from": "if (await Limit.tooMany(key, Number(max))) {",
+  "to": "if (false) {",
+  "by": [
+   "panel",
+   "^live/throttle"
+  ]
+ },
+ {
+  "id": "gate/intended",
+  "file": "web.ts",
+  "from": "w.session.put('url.intended', w.writes ? w.previous() : w.fullUrl)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/intended"
+  ]
+ },
+ {
+  "id": "gate/303 on guard redirect",
+  "file": "web.ts",
+  "from": "!('early' in reply) &&",
+  "to": "true &&",
+  "by": [
+   "panel",
+   "^roles/guest put"
+  ]
+ },
+ {
+  "id": "limit/hits not counted",
+  "file": "rate_limiter.ts",
+  "from": "const n = Number(m[1]) + 1",
+  "to": "const n = Number(m[1])",
+  "by": [
+   "auth",
+   "^attempt/throttle"
+  ]
+ },
+ {
+  "id": "limit/clear",
+  "file": "rate_limiter.ts",
+  "from": "  await cacheForget(key)\n  await cacheForget(`${key}:timer`)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/clears"
+  ]
+ },
+ {
+  "id": "login/minute limit",
+  "file": "auth.ts",
+  "from": "[`login:${who}|${w.ip}`, 5, 60]",
+  "to": "[`login:${who}|${w.ip}`, 6, 60]",
+  "by": [
+   "auth",
+   "^attempt/throttle"
+  ]
+ },
+ {
+  "id": "login/hour limit",
+  "file": "auth.ts",
+  "from": "[`login-hour:${who}|${w.ip}`, 20, 3600]",
+  "to": "[`login-hour:${who}|${w.ip}`, 21, 3600]",
+  "by": [
+   "auth",
+   "^attempt/hour limit"
+  ]
+ },
+ {
+  "id": "login/account limit",
+  "file": "auth.ts",
+  "from": "[`login-account:${who}`, 50, 3600]",
+  "to": "[`login-account:${who}`, 51, 3600]",
+  "by": [
+   "auth",
+   "^attempt/account"
+  ]
+ },
+ {
+  "id": "login/blocked enters",
+  "file": "auth.ts",
+  "from": "  await refuseBlocked(w, 'email')\n  await w.session",
+  "to": "  await w.session",
+  "by": [
+   "auth",
+   "^attempt/(suspended|disabled)"
+  ]
+ },
+ {
+  "id": "login/lowered email",
+  "file": "auth.ts",
+  "from": "(small !== email && (await w.attempt(small, password, remember)))",
+  "to": "false",
+  "by": [
+   "auth",
+   "^attempt/capital"
+  ]
+ },
+ {
+  "id": "login/installed",
+  "file": "auth.ts",
+  "from": "w.request.boolean('installed') && !usesCrm(user)",
+  "to": "w.request.boolean('installed')",
+  "by": [
+   "auth",
+   "^attempt/installed super"
+  ]
+ },
+ {
+  "id": "login/device remembered",
+  "file": "auth.ts",
+  "from": "  await rememberBusiness(w, user.business_id)\n  const home",
+  "to": "  const home",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "login/failure not logged",
+  "file": "auth.ts",
+  "from": "await w.log('login_failed', `محاولة دخول فاشلة — ${email}`)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/wrong"
+  ]
+ },
+ {
+  "id": "logout/session survives",
+  "file": "auth.ts",
+  "from": "  await w.logout()\n  await w.session.invalidate()\n  w.session.regenerateToken()\n  w.session.put('inertia",
+  "to": "  await w.logout()\n  w.session.put('inertia",
+  "by": [
+   "auth",
+   "^logout/post"
+  ]
+ },
+ {
+  "id": "demo/production guard",
+  "file": "auth.ts",
+  "from": "  if (!demoOpen()) abort(404)\n",
+  "to": "",
+  "by": [
+   "guards",
+   ""
+  ]
+ },
+ {
+  "id": "demo/suspended",
+  "file": "auth.ts",
+  "from": "if (reason !== null && isHard(reason)) {\n    await w.logout()",
+  "to": "if (false) {\n    await w.logout()",
+  "by": [
+   "auth",
+   "^demo/suspended"
+  ]
+ },
+ {
+  "id": "stop/any impersonator",
+  "file": "auth.ts",
+  "from": "admin?.role === 'super_admin' &&\n",
+  "to": "admin !== null &&\n",
+  "by": [
+   "auth",
+   "^support/stop not a super"
+  ]
+ },
+ {
+  "id": "stop/blocked admin",
+  "file": "auth.ts",
+  "from": "(await blockReason(admin)) === null &&\n",
+  "to": "",
+  "by": [
+   "auth",
+   "^support/stop suspended"
+  ]
+ },
+ {
+  "id": "stop/fingerprint",
+  "file": "auth.ts",
+  "from": "fingerprint === supportFingerprint(admin.id, admin.remember_token)",
+  "to": "true",
+  "by": [
+   "auth",
+   "^support/stop stale"
+  ]
+ },
+ {
+  "id": "stop/tenant data crosses",
+  "file": "auth.ts",
+  "from": "  w.session.flush()\n  if (locale",
+  "to": "  if (locale",
+  "by": [
+   "auth",
+   "^support/stop$"
+  ]
+ },
+ {
+  "id": "device/revoked",
+  "file": "pos_terminal.ts",
+  "from": "if (row?.status !== ACTIVE) return null",
+  "to": "if (!row) return null",
+  "by": [
+   "auth",
+   "^login/device revoked"
+  ]
+ },
+ {
+  "id": "device/token",
+  "file": "pos_terminal.ts",
+  "from": "if (hash.length !== known.length || !timingSafeEqual(hash, known)) return null",
+  "to": "",
+  "by": [
+   "auth",
+   "^login/device wrong"
+  ]
+ },
+ {
+  "id": "signup/closed door",
+  "file": "signup.ts",
+  "from": "export const store: Handler = async (w) => {\n  if (!(await signupOpen())) abort(404)",
+  "to": "export const store: Handler = async (w) => {",
+  "by": [
+   "auth",
+   "^register/closed"
+  ]
+ },
+ {
+  "id": "signup/limit",
+  "file": "signup.ts",
+  "from": "await throttled(w, key, 5)",
+  "to": "await throttled(w, key, 6)",
+  "by": [
+   "auth",
+   "^register/throttle"
+  ]
+ },
+ {
+  "id": "signup/limit after validation",
+  "file": "signup.ts",
+  "from": "  await Limit.hit(key, 900)\n  const data = await w.request.validateSet(rules.store())",
+  "to": "  const data = await w.request.validateSet(rules.store())\n  await Limit.hit(key, 900)",
+  "by": [
+   "auth",
+   "^register/throttle"
+  ]
+ },
+ {
+  "id": "signup/launch switch",
+  "file": "signup.ts",
+  "from": "return enabled && (await launchReady(on)) ? ADDONS : LEGACY",
+  "to": "return (await launchReady(on)) ? ADDONS : LEGACY",
+  "by": [
+   "auth",
+   "^register/not launched"
+  ]
+ },
+ {
+  "id": "signup/plan price",
+  "file": "signup.ts",
+  "from": "if (!(await exists(priced, [basic.id, ADDONS], on))) return false",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: no policy"
+  ]
+ },
+ {
+  "id": "signup/capabilities",
+  "file": "signup.ts",
+  "from": "if (!basic || basic.capabilities === null || typeof basic.capabilities !== 'object') return false",
+  "to": "if (!basic) return false",
+  "by": [
+   "auth",
+   "^register/blocked: no cap"
+  ]
+ },
+ {
+  "id": "signup/pos included",
+  "file": "signup.ts",
+  "from": "pos?.mode !== ELIGIBLE || ",
+  "to": "!pos || ",
+  "by": [
+   "auth",
+   "^register/blocked: pos incl"
+  ]
+ },
+ {
+  "id": "signup/pos for sale",
+  "file": "signup.ts",
+  "from": "!pos?.for_sale || ",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: pos not for sale"
+  ]
+ },
+ {
+  "id": "signup/pos for new",
+  "file": "signup.ts",
+  "from": " || !pos?.for_new_merchants",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: pos not for new"
+  ]
+ },
+ {
+  "id": "signup/unpriced",
+  "file": "signup.ts",
+  "from": "return !(await exists(unpriced, [PAID], on))",
+  "to": "return true",
+  "by": [
+   "auth",
+   "^register/blocked: unpriced"
+  ]
+ },
+ {
+  "id": "signup/trial days",
+  "file": "signup.ts",
+  "from": "[K.APP_TZ, S.SIGNUP.TRIAL_DAYS]",
+  "to": "[K.APP_TZ, S.SIGNUP.TRIAL_DAYS + 1]",
+  "by": [
+   "auth",
+   "^register/success$"
+  ]
+ },
+ {
+  "id": "recovery/mail unset",
+  "file": "recovery.ts",
+  "from": "  if (!mailConfigured())\n",
+  "to": "  if (false)\n",
+  "by": [
+   "guards",
+   ""
+  ]
+ },
+ {
+  "id": "recovery/blocked account",
+  "file": "recovery.ts",
+  "from": "if (!row || (await hardBlocked(row))) return [null, RESET]",
+  "to": "if (!row) return [null, RESET]",
+  "by": [
+   "auth",
+   "^recovery/start suspended"
+  ]
+ },
+ {
+  "id": "recovery/inside mailbox",
+  "file": "recovery.ts",
+  "from": "  u.recovery_email_verified_at === null ||\n  onAccountDomain(u.recovery_email)\n",
+  "to": "  u.recovery_email_verified_at === null\n",
+  "by": [
+   "auth",
+   "^recovery/start accountant"
+  ]
+ },
+ {
+  "id": "recovery/start limit",
+  "file": "recovery.ts",
+  "from": "5, 900)\n  const row = await userRow('lower(email) = $1 and password",
+  "to": "6, 900)\n  const row = await userRow('lower(email) = $1 and password",
+  "by": [
+   "auth",
+   "^recovery/start throttle"
+  ]
+ },
+ {
+  "id": "recovery/check limit",
+  "file": "recovery.ts",
+  "from": "10, 900, 'code')",
+  "to": "11, 900, 'code')",
+  "by": [
+   "auth",
+   "^recovery/check throttle"
+  ]
+ },
+ {
+  "id": "recovery/old challenge lives",
+  "file": "recovery.ts",
+  "from": "where user_id = $1 and used_at is null`,\n      [row.id, USED]",
+  "to": "where user_id = $1 and used_at is null and false`,\n      [row.id, USED]",
+  "by": [
+   "auth",
+   "^recovery/restart"
+  ]
+ },
+ {
+  "id": "recovery/expired challenge",
+  "file": "recovery.ts",
+  "from": "and used_at is null and expires_at > ${NOW_US} limit 1",
+  "to": "and used_at is null limit 1",
+  "by": [
+   "auth",
+   "^recovery/check expired challenge"
+  ]
+ },
+ {
+  "id": "recovery/used challenge",
+  "file": "recovery.ts",
+  "from": "where token = $1 and used_at is null and",
+  "to": "where token = $1 and",
+  "by": [
+   "auth",
+   "^recovery/used"
+  ]
+ },
+ {
+  "id": "recovery/expired code",
+  "file": "recovery.ts",
+  "from": "(expires_at > ${NOW_US} and attempts < max_attempts)",
+  "to": "(attempts < max_attempts)",
+  "by": [
+   "auth",
+   "^recovery/check expired otp"
+  ]
+ },
+ {
+  "id": "recovery/attempts",
+  "file": "recovery.ts",
+  "from": "if (right || attempts >= otp.max_attempts)",
+  "to": "if (right)",
+  "by": [
+   "auth",
+   "^recovery/check burns"
+  ]
+ },
+ {
+  "id": "recovery/any code",
+  "file": "recovery.ts",
+  "from": "const right = await checkPassword(trim(code), otp.otp_hash)",
+  "to": "const right = true",
+  "by": [
+   "auth",
+   "^recovery/check wrong"
+  ]
+ },
+ {
+  "id": "recovery/no code needed",
+  "file": "recovery.ts",
+  "from": "  if (!challenge?.authorized) return refuseField(w, 'password', w.t(EXPIRED))",
+  "to": "  if (!challenge) return refuseField(w, 'password', w.t(EXPIRED))",
+  "by": [
+   "auth",
+   "^recovery/password before"
+  ]
+ },
+ {
+  "id": "recovery/authorization window",
+  "file": "recovery.ts",
+  "from": "authorized_at + $2 * interval '1 second' > ${NOW_US}",
+  "to": "authorized_at is not null and $2 > 0",
+  "by": [
+   "auth",
+   "^recovery/authorization"
+  ]
+ },
+ {
+  "id": "recovery/sessions live",
+  "file": "recovery.ts",
+  "from": "await tx.query('delete from sessions where user_id = $1', [user.id])",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/closes"
+  ]
+ },
+ {
+  "id": "recovery/cooldown",
+  "file": "recovery.ts",
+  "from": "if (previous && previous.wait > 0)",
+  "to": "if (false)",
+  "by": [
+   "auth",
+   "^recovery/resend cooldown"
+  ]
+ },
+ {
+  "id": "recovery/resend limit",
+  "file": "recovery.ts",
+  "from": "5, 3600, 'code')",
+  "to": "6, 3600, 'code')",
+  "by": [
+   "auth",
+   "^recovery/resend throttle"
+  ]
+ },
+ {
+  "id": "link/blocked",
+  "file": "recovery.ts",
+  "from": "if (row && !(await hardBlocked(row))) {",
+  "to": "if (row) {",
+  "by": [
+   "auth",
+   "^link/ask suspended"
+  ]
+ },
+ {
+  "id": "link/limit",
+  "file": "recovery.ts",
+  "from": "3, 900)\n",
+  "to": "4, 900)\n",
+  "by": [
+   "auth",
+   "^link/throttle"
+  ]
+ },
+ {
+  "id": "link/any token",
+  "file": "recovery.ts",
+  "from": "!saved || !(await checkPassword(String(data.token), saved))",
+  "to": "!saved",
+  "by": [
+   "auth",
+   "^link/reset wrong token"
+  ]
+ },
+ {
+  "id": "link/expired",
+  "file": "recovery.ts",
+  "from": "where email = $1 and created_at + $2 * interval '1 minute' >= ${NOW_US}`",
+  "to": "where email = $1 and $2 > 0`",
+  "by": [
+   "auth",
+   "^link/reset expired"
+  ]
+ },
+ {
+  "id": "link/reusable",
+  "file": "recovery.ts",
+  "from": "  await db.query('delete from password_reset_tokens where email = $1', [user.email])\n  return changed(w)",
+  "to": "  return changed(w)",
+  "by": [
+   "auth",
+   "^link/reset once"
+  ]
+ },
+ {
+  "id": "link/tickets live",
+  "file": "recovery.ts",
+  "from": "  await revokeTickets(user.id, 'password')\n  w.wrote()",
+  "to": "  w.wrote()",
+  "by": [
+   "auth",
+   "^link/reset$"
+  ]
+ },
+ {
+  "id": "help/other people",
+  "file": "help.ts",
+  "from": "or ${alias}.opened_by = $2)`",
+  "to": "or true)`",
+  "by": [
+   "panel",
+   "^help/not mine"
+  ]
+ },
+ {
+  "id": "help/internal shown",
+  "file": "help.ts",
+  "from": "where m.conversation_id = $1 and not m.is_internal order by m.id",
+  "to": "where m.conversation_id = $1 order by m.id",
+  "by": [
+   "panel",
+   "^help/show"
+  ]
+ },
+ {
+  "id": "help/internal file",
+  "file": "help.ts",
+  "from": "m.conversation_id = $2 and not m.is_internal`",
+  "to": "m.conversation_id = $2`",
+  "by": [
+   "panel",
+   "^help/file 2"
+  ]
+ },
+ {
+  "id": "help/file of another thread",
+  "file": "help.ts",
+  "from": "where a.id = $1 and m.conversation_id = $2",
+  "to": "where a.id = $1 and $2::bigint > 0",
+  "by": [
+   "panel",
+   "^help/file wrong"
+  ]
+ },
+ {
+  "id": "help/other shop",
+  "file": "help.ts",
+  "from": "`${alias}.business_id = $1 and (",
+  "to": "`$1::bigint > 0 and (",
+  "by": [
+   "panel",
+   "^help/other shop"
+  ]
+ },
+ {
+  "id": "help/reopen event",
+  "file": "help.ts",
+  "from": "if (['resolved', 'closed'].includes(c.status))",
+  "to": "if (['resolved'].includes(c.status))",
+  "by": [
+   "panel",
+   "^help/reply closed"
+  ]
+ },
+ {
+  "id": "search/other shop",
+  "file": "search.ts",
+  "from": "from customers where business_id = $1 and",
+  "to": "from customers where $1::bigint > 0 and",
+  "by": [
+   "panel",
+   "^search/زبون"
+  ]
+ },
+ {
+  "id": "search/products section",
+  "file": "search.ts",
+  "from": "P.allows(u, 'products'),",
+  "to": "true,",
+  "by": [
+   "panel",
+   "^search/by cashier"
+  ]
+ },
+ {
+  "id": "search/documents section",
+  "file": "search.ts",
+  "from": "if (!P.allows(w.user!, section)) continue",
+  "to": "",
+  "by": [
+   "panel",
+   "^search/by inventory"
+  ]
+ },
+ {
+  "id": "search/held orders",
+  "file": "search.ts",
+  "from": "and is_held = false",
+  "to": "",
+  "by": [
+   "panel",
+   "^search/held"
+  ]
+ },
+ {
+  "id": "search/payroll",
+  "file": "search.ts",
+  "from": "? '' : 'and payroll_key is null'",
+  "to": "? '' : ''",
+  "by": [
+   "panel",
+   "^search/payroll"
+  ]
+ },
+ {
+  "id": "goal/negative",
+  "file": "pages.ts",
+  "from": "validateSet(goalRules.update())",
+  "to": "validate({ monthly_target: ['required', 'numeric'] })",
+  "by": [
+   "panel",
+   "^goals/-1"
+  ]
+ },
+ {
+  "id": "goal/currency",
+  "file": "pages.ts",
+  "from": "displayMoney(reading(w), w.session.get('display_currency'))",
+  "to": "displayMoney(reading(w), null)",
+  "by": [
+   "panel",
+   "^currency/switch"
+  ]
+ },
+ {
+  "id": "setup/placeholder confirmed",
+  "file": "pages.ts",
+  "from": "  if (!named(name)) {",
+  "to": "  if (name === '') {",
+  "by": [
+   "panel",
+   "^setup/placeholder"
+  ]
+ },
+ {
+  "id": "phone review/section",
+  "file": "pages.ts",
+  "from": "if (!P.allows(w.user!, 'customers')) abort(403)",
+  "to": "",
+  "by": [
+   "panel",
+   "^roles/(inventory|delivery)_a$"
+  ]
+ }
+]

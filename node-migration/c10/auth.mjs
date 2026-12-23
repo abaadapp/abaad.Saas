@@ -1,7 +1,9 @@
 // C10 — أبوابُ الدخول أمام Laravel الحيّ، زائرًا بلا جلسة: ‎node c10/auth.mjs [--only=re] [--verbose]‎
-import { Client, encrypt, PASSWORD, REMEMBER, run, SID, supportFingerprint } from './runner.mjs'
+import { createHmac } from 'node:crypto'
+import { Client, encrypt, ENV, PASSWORD, REMEMBER, run, SID, supportFingerprint } from './runner.mjs'
 import { main, world } from './world.mjs'
 const login = (who, more = {}) => ({ method: 'POST', path: '/login', form: { email: who.includes('@') ? who : `${who}@poc.test`, password: PASSWORD, ...more } })
+const sessionHash = (id) => createHmac('sha256', createHmac('sha256', ENV.APP_KEY).update('abaad-till-ticket').digest()).update(id).digest('hex')
 const page = { path: '/' }, xhr = (s) => ({ ...s, xhr: true }), post = (path, form, more) => ({ method: 'POST', path, form, ...more })
 const get = (path, more) => ({ path, ...more })
 const failed = await world(async (ids) => {
@@ -9,6 +11,7 @@ const failed = await world(async (ids) => {
   const till = (id, token) => ({ cookies: { pos_device: encrypt('pos_device', `${id}|${token}`) } })
   const uid = (k) => ids.users[`${k}@poc.test`]
   const L = []
+  const cached = (o) => `insert into cache (key, value, expiration) select '${ids.prefix}' || k, v, extract(epoch from now())::int + 1000 from (values ${Object.entries(o).map(([k, n]) => `('${k}', 'i:${n};'), ('${k}:timer', 'i:' || extract(epoch from now() + interval '900 seconds')::int || ';')`).join(', ')}) x(k, v)`
   const add = (name, steps, more = {}) => L.push({ name, steps, ...more })
   // ───── شاشة الدخول ─────
   add('login/page', [page])
@@ -42,12 +45,15 @@ const failed = await world(async (ids) => {
   add('attempt/json body inertia', [page, xhr({ method: 'POST', path: '/login', json: { email: 'admin_a@poc.test', password: PASSWORD, remember: true } })])
   add('attempt/no csrf', [page, { ...login('admin_a'), csrf: false }])
   add('attempt/no csrf same-origin', [page, { ...login('admin_a'), csrf: false, headers: { 'Sec-Fetch-Site': 'same-origin' } }])
+  add('attempt/cross-site header', [page, { ...login('admin_a'), csrf: false, headers: { 'Sec-Fetch-Site': 'cross-site' } }, { ...login('admin_a'), csrf: false, headers: { 'Sec-Fetch-Site': 'same-site' } }])
+  add('attempt/hour limit', [page, login('admin_a'), ...Array(2).fill(post('/login', { email: 'admin_a@poc.test', password: 'nope' }))], { before: cached({ 'login-hour:admin_a@poc.test|127.0.0.1': 20 }) })
+  add('session/login rotates the id, twice in a row', [page, async ({ client, others }) => { others.old = Object.assign(new Client(), { c: { ...client.c } }); return null }, login('admin_a'), { path: '/subscription-expired', client: 'old' }])
   add('attempt/_token field', [page, async ({ client }) => ({ ...login('admin_a', { _token: client.open('XSRF-TOKEN') }), csrf: false })])
   add('attempt/X-CSRF-TOKEN', [page, async ({ client }) => ({ ...login('admin_a'), csrf: false, headers: { 'X-CSRF-TOKEN': client.open('XSRF-TOKEN') } })])
   add('attempt/intended', [get('/subscription-expired?b=2&a=1'), login('admin_c'), get('/subscription-expired')])
   add('attempt/throttle 5 per minute', [page, ...Array(6).fill(post('/login', { email: 'Admin_a@poc.test', password: 'nope' })), login('Admin_a')])
   add('attempt/clears limits', [page, ...Array(3).fill(post('/login', { email: 'admin_a@poc.test', password: 'nope' })), login('admin_a')])
-  add('attempt/account limit', [page, login('admin_a')], { before: `insert into cache (key, value, expiration) select '${ids.prefix}' || k, v, extract(epoch from now())::int + 1000 from (values ('login-account:admin_a@poc.test', 'i:50;'), ('login-account:admin_a@poc.test:timer', 'i:' || extract(epoch from now() + interval '900 seconds')::int || ';')) x(k, v)` })
+  add('attempt/account limit', [page, login('admin_a')], { before: cached({ 'login-account:admin_a@poc.test': 50 }) })
   add('attempt/rehash cost 10', [page, login('sales_a')], { before: `update users set password = '${ids.weak}' where id = ${uid('sales_a')}` })
   add('attempt/device known', [till(ids.device, D), page, login('admin_a')])
   add('attempt/while logged in', [page, login('admin_a'), login('admin_b')])
@@ -67,6 +73,8 @@ const failed = await world(async (ids) => {
   add('remember/logout forgets', [page, login('admin_a', { remember: '1' }), post('/logout', {}), page])
   // ───── الخروج ─────
   add('logout/post', [page, login('admin_a'), post('/logout', {}), page])
+  const ticket = async ({ client, q }) => ({ sql: `update pos_till_tickets set session_hash = $1 where id = (select max(id) from pos_till_tickets)`, params: [sessionHash(client.open(SID))] })
+  add('logout/till tickets of this session', [page, login('admin_a'), ticket, post('/logout', {})])
   add('logout/get idle', [page, login('cashier_a'), get('/logout?to=pin'), xhr(page)])
   add('logout/super', [page, login('super'), get('/logout'), page])
   add('logout/guest', [page, get('/logout')])

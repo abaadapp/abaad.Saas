@@ -29,6 +29,19 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'recovery.resend': [C, 'recoveryResend'],
   'recovery.password': [C, 'recoveryPassword'],
   'recovery.password.store': [C, 'recoveryStore'],
+
+  'admin.setup.index': [C, 'setup'],
+  'admin.setup.confirm': [C, 'confirmSetup'],
+  'admin.goals.update': [C, 'goal'],
+  'admin.currency.switch': [C, 'switchCurrency'],
+  'admin.live.stamp': [C, 'live'],
+  'admin.dashboard.phoneReview.dismiss': [C, 'dismissPhoneReview'],
+  'admin.search': [C, 'search'],
+  'admin.help.index': [C, 'help'],
+  'admin.help.show': [C, 'helpShow'],
+  'admin.help.store': [C, 'helpStore'],
+  'admin.help.reply': [C, 'helpReply'],
+  'admin.help.attachment': [C, 'helpFile'],
 }
 registerFromManifest(ROUTES)
 registerFromManifest({ logout: [C, 'logout'] }, { onlyMethods: ['GET'] })

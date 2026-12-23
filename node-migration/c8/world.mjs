@@ -1,9 +1,9 @@
 // C8 — عالمُ الاختبار فوق عالم C4: لقطتُه واستعادتُه وفاعلوه، ثمّ فاعلو القسم وبياناتُه، ثمّ لقطةُ الأساس من جديد.
-import { createCipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from '../c4/lib.mjs'
-import { actor, id, patch, q, state, world as c4World } from '../c4/world.mjs'
+import { actor as staff, id, L, patch, q, state, world as c4World } from '../c4/world.mjs'
 export * from '../c4/world.mjs'
 export { POC } from '../c4/lib.mjs'
 
@@ -37,7 +37,7 @@ async function take(uuid, key, row = {}) {
   const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${uuid}`])
   if (!o) throw new Error(`لا طلب ‎c8-${uuid}‎ — شغّل php c8/seed.php`)
   await describe('orders', o.id, row)
-  id[key] = Number(o.id); id[`n_${uuid}`] = o.number
+  id[key] = Number(o.id); id[`n_${uuid}`] = row.number ?? o.number
 }
 const at = '2026-02-03 04:05:06', stamps = { created_at: at, updated_at: at }
 async function seed() {
@@ -116,11 +116,12 @@ async function portal() {
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   for (const k of ['c8_share', 'c8_manage', 'c8_noportal']) id[k] = await put('users', { business_id: 5, name: k, email: `${k}@poc.test`, role: 'cashier', status: 'نشط', password: me.password, permissions: ['customers'], permissions_known: '2027-01', ...stamps })
   await put('settings', { business_id: 5, key: 'ribbon_portal_staff', value: JSON.stringify({ share: [id.c8_share], manage: [id.c8_manage] }) })
-  const customer = (k, phone, row = {}) => put('customers', { business_id: 5, name: `زبون ${k}`, phone, language: 'ar', ...stamps, ...row }).then((n) => (id[`r_${k}`] = n))
+  for (const [k, uuid] of [['n_m1', 'c8-m1'], ['m_day', 'c8-m7']]) { const [o] = await q('select number, ordered_at::date::text as day from orders where client_uuid = $1', [uuid]); id[k] = k === 'm_day' ? o.day : o.number }
+  const customer = async (k, phone, row = {}) => { const [made] = await q('select id from customers where business_id = 5 and name = $1', [`زبون ${k}`]); id[`r_${k}`] = made ? Number(made.id) : await put('customers', { business_id: 5, name: `زبون ${k}`, phone, language: 'ar', ...stamps, ...row }) }
   const link = (k, who, phone, row = {}) => put('customer_portal_links', { business_id: 5, customer_id: id[`r_${who}`], token_hash: sha('t' + k), nonce: sha('n' + k), phone_hash: phoneHash(phone), ...stamps, ...row }).then((n) => (id[`g_${k}`] = n))
   const device = (k, who, g, row = {}) => put('customer_portal_sessions', { business_id: 5, customer_id: id[`r_${who}`], link_id: id[`g_${g}`], token_hash: sha(sha('device-' + k)), expires_at: '2030-01-01 00:00:00', ...stamps, ...row })
   await customer('جديد', '95550001'); await customer('داخل', '95550002'); await customer('موقوف', '95550003'); await customer('بدّل هاتفه', '95550004'); await customer('بلا هاتف', null, { contact_phone: '٩٥٥٥٠٠٠٥' }); await customer('مرفوع', '95550006')
-  await link('in', 'داخل', '96895550002', { last_used_at: '2026-12-20 10:11:12' }); await device('a', 'داخل', 'in'); await device('b', 'داخل', 'in'); await device('old', 'داخل', 'in', { expires_at: '2026-01-01 00:00:00' })
+  await link('in', 'داخل', '96895550002', { last_used_at: '2026-12-20 10:11:12' }); await device('a', 'داخل', 'in'); await device('b', 'داخل', 'in'); await device('old', 'داخل', 'in', { expires_at: '2026-01-01 00:00:00' }); await device('fresh', 'داخل', 'in', { last_seen_at: new Date(Date.now() + 4 * 3600e3 - 60e3).toISOString().slice(0, 19) }); await device('closed', 'داخل', 'in', { revoked_at: at })
   await link('stop', 'موقوف', '96895550003', { revoked_at: at, revoked_by: id.admin_e, revoked_why: 'staff' })
   await link('moved', 'بدّل هاتفه', '96890000000', { last_used_at: at }); await device('c', 'بدّل هاتفه', 'moved')
   await link('lifted', 'مرفوع', '96895550006', { revoked_at: at, revoked_why: 'staff_lifted' })
@@ -131,7 +132,8 @@ async function orders() {
   const plain = { fulfillment_type: null, scheduled_for: null, recipient_name: null, recipient_phone: null, delivery_address: null }
   const order = (key, row = {}) => take(key, `d_${key}`, { ...plain, ...row })
   const review = (row) => put('reviews', { business_id: 1, rating: 5, ...stamps, ...row }), items = (key) => q('select id, product_id from order_items where order_id = $1 order by id', [id[`d_${key}`]])
-  for (const k of ['new', 'confirmed', 'prep', 'ready', 'out', 'delivered', 'picked', 'done', 'cancelled', 'held', 'nophone', 'gonecustomer', 'halfwritten', 'allwritten', 'foreignitem', 'b2', 'b2done', 'neighbour']) await order(k)
+  for (const k of ['new', 'confirmed', 'prep', 'ready', 'out', 'delivered', 'picked', 'done', 'cancelled', 'held', 'nophone', 'gonecustomer', 'halfwritten', 'allwritten', 'foreignitem', 'b2', 'b2done']) await order(k)
+  await order('neighbour', { number: 'C8-NB1' }) // رقمٌ لا يحمله طلبٌ في المتجر الأوّل
   await order('nobranch', { branch_id: null })
   const phoneless = { customer_id: null, recipient_phone: '٩٣٣٣ ٤٤٤٤' }; await order('recipient', phoneless)
   const waiting = { customer_id: null, is_gift: true, recipient_phone: '93334444', fulfillment_type: 'delivery', recipient_location_mode: 'contact_recipient', recipient_name: 'هند', scheduled_for: '2027-01-05 10:00:00' }
@@ -162,7 +164,8 @@ async function board() {
   await order('later', { scheduled_for: when(9, '08:00'), fulfillment_type: 'delivery', branch_id: null, recipient_location_mode: 'contact_recipient', delivery_address: 'صحار', occasion_type: 'مناسبةٌ لي' })
   await order('nodate', { recipient_location_mode: 'provided', occasion_type: 'love', card_file: 'gift-cards/none.pdf', card_file_name: 'بطاقة.pdf', hide_sender: true, sender_name: 'س', notes: 'ملاحظة' })
   await order('odd', { scheduled_for: when(2, '09:00') }); await q("update orders set status = 'حالةٌ قديمة' where id = $1", [id.p_odd]) // حالٌ من زمنٍ مضى لا بابَ يكتبها اليوم
-  await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled', 'neighbour']) await order(k)
+  await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled']) await order(k)
+  await order('neighbour', { number: 'C8-NB2' })
   const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64'))
   await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
   // آجلٌ لم يُدفع: يُعرض قبضُه لمن له، ومبيعةٌ فُقد عميلُها، وعلى فرعٍ آخر
@@ -194,10 +197,33 @@ async function board() {
   await job('requested', 1, { status: 'requested', requested_at: soon(-0.5), attempts: 2, last_error: 'x' }); await job('printed', 1, { status: 'printed', printed_at: at }); await job('twice', 1, { status: 'printed', printed_at: at, confirmed_at: at }); await job('twice', 2, { status: 'failed', last_error: 'ورقٌ عالق', pos_device_id: off }); await job('failedgone', 1, { status: 'cancelled', branch_id: null })
   await job('delivered', 1, { status: 'failed' })
 }
+const guests = new Map()
+/** ‎g:جهاز[:لغة]‎ — زائرُ بوّابة العملاء: جلسةُ ضيفٍ من Laravel، ومعها كعكةُ جهازه إن ذُكر */
+async function guest(key) {
+  const [device, lang] = key.split(':'), c = {}
+  const r = await fetch(L + '/login', { redirect: 'manual' })
+  for (const l of r.headers.getSetCookie()) { const [p] = l.split(';'), i = p.indexOf('='); c[p.slice(0, i).trim()] = p.slice(i + 1) }
+  const name = Object.keys(c).find((k) => k !== 'XSRF-TOKEN')
+  if (device && device !== 'none') c.rb_my = cookieOf('rb_my', device === 'bad' ? 'x' : sha('device-' + device))
+  if (lang) c.rb_my_lang = cookieOf('rb_my_lang', lang)
+  return { c, ck: () => Object.entries(c).map(([k, v]) => `${k}=${v}`).join('; '), sid: openCookie(name, c[name]) }
+}
+export const actor = async (key) => guests.get(key) ?? staff(key)
 export const world = (actors, work) => c4World([], async () => {
   await seed()
-  for (const a of actors) await actor(a)
-  if (actors.includes('c8_branch')) await patch((await actor('c8_branch')).sid, { current_branch: id.b1 })
+  for (const a of actors) if (a.startsWith('g:')) guests.set(a, await guest(a.slice(2))); else await staff(a)
+  if (actors.includes('c8_branch')) await patch((await staff('c8_branch')).sid, { current_branch: id.b1 })
   await state.createBaseline()
   return work()
 })
+
+/** كعكةٌ معمّاة كما يعمّيها Laravel (EncryptCookies) */
+export function cookieOf(name, value) {
+  const key = Buffer.from(KEY.replace('base64:', ''), 'base64'), iv = randomBytes(16), c = createCipheriv('aes-256-cbc', key, iv)
+  const text = createHmac('sha1', key).update(name + 'v2').digest('hex') + '|' + value, v = Buffer.concat([c.update(text, 'utf8'), c.final()]).toString('base64'), i = iv.toString('base64')
+  return encodeURIComponent(Buffer.from(JSON.stringify({ iv: i, value: v, mac: createHmac('sha256', key).update(i + v).digest('hex'), tag: '' })).toString('base64'))
+}
+export function openCookie(name, raw) {
+  const key = Buffer.from(KEY.replace('base64:', ''), 'base64'), p = JSON.parse(Buffer.from(decodeURIComponent(raw), 'base64').toString()), d = createDecipheriv('aes-256-cbc', key, Buffer.from(p.iv, 'base64'))
+  return Buffer.concat([d.update(Buffer.from(p.value, 'base64')), d.final()]).toString().replace(/^[0-9a-f]{40}\|/, '')
+}

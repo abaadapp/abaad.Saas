@@ -38,10 +38,11 @@ $out = [
         'DEFAULTS' => App\Support\MarketingSettings::GROUPS['whatsapp'],
     ],
     'EVERYTHING' => App\Support\ReportingPeriod::EVERYTHING,
+    'LOYALTY' => App\Support\Loyalty::DEFAULTS,
     'OCCASIONS' => FlowerOrder::OCCASION_LABELS,
     'PORTAL' => [
         'BUSINESS' => $portal['business'] ?? null, 'LABEL' => App\Support\Website\Domains::movedShops()[$portal['business'] ?? 0] ?? null,
-        'URL' => Portal::url(), 'QR' => Qr::dataUri(Portal::url()), 'POSTER' => $poster,
+        'URL' => Portal::url(), 'HOST' => Portal::host(), 'LIMITS' => $private(App\Support\RibbonPortal\Access::class, 'LIMITS'), 'TEXTS' => ['ar' => App\Support\RibbonPortal\Texts::all('ar'), 'en' => App\Support\RibbonPortal\Texts::all('en')], 'QR' => Qr::dataUri(Portal::url()), 'POSTER' => $poster,
     ],
 ];
 // قاموسُ الأسماء ملفٌّ وحده: كبيرٌ ولا يقرؤه إلّا CardIdentity

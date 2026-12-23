@@ -92,6 +92,13 @@ function report() {
   console.log(`${left.length ? 'FAIL' : 'PASS'}  [c5] الطفرات — ${list.length}، بلا قاتلٍ ولا شرح ${left.length}`)
   process.exit(left.length ? 1 : 0)
 }
+/** أيُّ السيناريوهات يُجرَّب: أخصُّها بالطفرة (الأقلُّ مرورًا بغيرها) ثمّ عيّنةٌ من الباقي. و‎`--skip n`‎ جولةٌ ثانية على ما لم تجرّبه جولةُ ‎`--tries n`‎ */
+const spread = (list, n) => Array.from({ length: Math.min(n, list.length) }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / Math.min(n, list.length))])
+const sample = (c, tries) => { const near = c.slice(0, Math.ceil(tries * 0.6)); return [...near, ...spread(c.slice(near.length), tries - near.length)] }
+function choose(c) {
+  const tries = Number(opt('--tries', 12)), skip = Number(opt('--skip', 0)), seen = new Set(skip ? sample(c, skip) : [])
+  return seen.size ? spread(c.filter((n) => !seen.has(n)), tries) : sample(c, tries)
+}
 async function main() {
   const { judge, side } = await import('./runner.mjs'), { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
   limit.node = 9000
@@ -101,7 +108,7 @@ async function main() {
     writeFileSync(resolve(OUT, `cover.${part}.json`), JSON.stringify(out)); console.log(`[c5] التغطية: ${mine.length} سيناريو، مختلفٌ بلا طفرة: ${bad.join('، ') || 'لا شيء'}`)
   })
   const list = JSON.parse(readFileSync(LIST, 'utf8')), cover = Object.assign({}, ...readdirSync(OUT).filter((f) => /^cover\.\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(resolve(OUT, f), 'utf8'))))
-  const files = opt('--files')?.split(','), ids = opt('--ids')?.split(',').map(Number), tries = Number(opt('--tries', 12)), until = Date.now() + Number(opt('--seconds', 3000)) * 1000
+  const files = opt('--files')?.split(','), ids = opt('--ids')?.split(',').map(Number), until = Date.now() + Number(opt('--seconds', 3000)) * 1000
   const names = Object.keys(cover).sort((a, b) => cover[a].length - cover[b].length), by = new Map(list.map((m) => [m.id, []]))
   for (const n of names) for (const m of cover[n]) by.get(m)?.push(n)
   const store = resolve(OUT, `killed.${part}.json`), done = existsSync(store) && !process.argv.includes('--fresh') ? JSON.parse(readFileSync(store, 'utf8')) : {}
@@ -110,8 +117,7 @@ async function main() {
   const want = list.filter((m) => (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id] && !before[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
   for (const m of want) {
     const c = by.get(m.id); if (!c.length) { done[m.id] = 'غير مغطّاة'; continue }
-    const near = c.slice(0, Math.ceil(tries * 0.6)), rest = c.slice(near.length), far = Array.from({ length: Math.min(tries - near.length, rest.length) }, (_, i) => rest[Math.floor((i + 0.5) * rest.length / Math.min(tries - near.length, rest.length))])
-    for (const n of [...near, ...far]) plan.set(n, [...(plan.get(n) ?? []), m.id])
+    for (const n of choose(c)) plan.set(n, [...(plan.get(n) ?? []), m.id])
   }
   const order = names.filter((n) => plan.has(n)), killed = new Map()
   await world(actorsOf(await defs()), async () => {

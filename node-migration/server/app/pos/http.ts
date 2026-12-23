@@ -9,6 +9,7 @@ import app from '@adonisjs/core/services/app'
 import { readFileSync } from 'node:fs'
 import { flashInvalid, handle, trans, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
+import { ClosedPeriod } from '../console/support/ledger.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { logActivity, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Shop } from '../settings/business.js'
@@ -178,6 +179,11 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
       } catch (e) {
         if (e instanceof NotPorted)
           return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('C5: not ported — ' + e.message)
+        // ‎ClosedPeriod::render‎: دفاترُ مقفلة أو إقرارٌ مقدَّم — جوابٌ للتاجر لا عطب
+        if (e instanceof ClosedPeriod) {
+          if (wantsJson) return sendJson(ctx, 422, { message: e.message, errors: { period: [e.message] } })
+          return send(c, request, { ...backErrors({ period: e.message }), toast: { msg: e.message, type: 'danger' } } as Reply, resume)
+        }
         if (e instanceof Abort) return sendError(ctx, locale, e.status as 403, e.message)
         throw e
       }

@@ -3,7 +3,7 @@
  * الدفترُ والمعاملاتُ المتداخلة من سياق C3 (`console/ctx.ts`)، والبابُ والردُّ من C4 (`settings/http.ts`).
  */
 import type { PoolClient } from 'pg'
-import type { LaravelRequest } from '../core/validation/index.js'
+import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { isArr, toJs } from '../core/validation/php.js'
 import { carbonParse, formatTime } from '../core/validation/timelib.js'
 import { Ctx as Books, num, type Row } from '../console/ctx.js'
@@ -15,7 +15,7 @@ import { logActivity } from '../settings/activity.js'
 import { Abort, type Ctx, type Handler, type Reply } from '../settings/http.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 
-import { Missing, Refused, wordsOf } from './pure.js'
+import { Invalid, Missing, Refused, wordsOf } from './pure.js'
 
 export * from './pure.js'
 export { Books, num, round3, NotPorted, type Row, type Ctx, type Reply, type LaravelRequest }
@@ -61,6 +61,7 @@ export const action =
       return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
+      if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)
       // ‎ClosedPeriod::render‎
       if (e instanceof ClosedPeriod) {
         if (request.expectsJson()) return { json: { message: e.message, errors: { period: [e.message] } }, status: 422 }

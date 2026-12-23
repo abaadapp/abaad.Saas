@@ -9,12 +9,14 @@ const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'inve
 const xsrf = (jar) => decodeURIComponent(jar?.c['XSRF-TOKEN'] ?? '')
 const PAGES = () => {
   const all = (o) => [...Object.values(o), 999999]
-  return ['/admin/projects', '/admin/projects?status=معلّق&q=مشروع', '/admin/quotations', '/admin/quotations?page=2&state=مُرسل', '/admin/quotations?q=تكرار&per_page=50', '/admin/quotations/create', '/admin/delivery-notes', '/admin/delivery-notes?q=x',
+  return ['/admin/projects', '/admin/projects?status=معلّق&q=مشروع', '/admin/quotations', '/admin/quotations?page=2&state=مُرسل', '/admin/quotations?q=تكرار&per_page=50', '/admin/quotations/create', '/admin/delivery-notes', '/admin/delivery-notes?q=x', '/admin/customer-invoices/corrections',
     ...all(id.project).map((x) => `/admin/projects/${x}`), ...all(id.quote).flatMap((x) => [`/admin/quotations/${x}`, `/admin/quotations/${x}/edit`])]
 }
 /** كتاباتٌ لا تكتب (معرّفٌ غائب أو جسمٌ فارغ): قرارُ الباب وحده */
 const DOORS = [['POST', '/admin/projects'], ['PUT', '/admin/projects/999999'], ['DELETE', '/admin/projects/999999'], ['POST', '/admin/projects/999999/invoices'], ['POST', '/admin/quotations'], ['PUT', '/admin/quotations/999999'], ['DELETE', '/admin/quotations/999999'],
-  ['POST', '/admin/quotations/999999/status'], ['POST', '/admin/quotations/999999/convert'], ['POST', '/admin/customer-invoices/999999/delivery-notes'], ['POST', '/admin/delivery-notes/999999/cancel'], ['POST', '/admin/customer-payments'], ['POST', '/admin/customer-payments/999999/cancel']]
+  ['POST', '/admin/quotations/999999/status'], ['POST', '/admin/quotations/999999/convert'], ['POST', '/admin/customer-invoices/999999/delivery-notes'], ['POST', '/admin/delivery-notes/999999/cancel'], ['POST', '/admin/customer-payments'], ['POST', '/admin/customer-payments/999999/cancel'],
+  ['POST', '/admin/customer-invoices/999999/issue'], ['POST', '/admin/customer-invoices/999999/cancel'], ['POST', '/admin/customer-invoices/999999/credit-note'],
+  ...['approve', 'reject', 'withdraw'].map((x) => ['POST', `/admin/customer-invoices/corrections/999999/${x}`])]
 let n = 0
 const bad = [], gp = gaps(), matrix = {}
 const verdict = (r, read) => (r.status === 302 || r.status === 303 ? (read || /subscription|super-admin/.test(r.location ?? '') ? `→ ${r.location.replace(/\?.*/, '')}` : 'مرّ') : r.status === 403 ? '403' : r.status === 404 ? 'مرّ (404)' : r.status === 200 ? 'مرّ' : String(r.status))

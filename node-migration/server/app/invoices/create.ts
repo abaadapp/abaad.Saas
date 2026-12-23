@@ -1,5 +1,6 @@
 /** C6 — كتابةُ مسودّة فاتورة: ‎CustomerInvoices::create‎ و‎attributes‎ و‎writeItems‎ */
 import { day, now } from '../console/clock.js'
+import { phpJson } from '../t5/php.js'
 import { dateOf, empty, NotPorted, num, plusDays, Refused, type Api, type Books, type Row } from './kit.js'
 import { DRAFT } from './figures.js'
 import { assertLinesBelong, compute, type Item, type Line, type Totals } from './lines.js'
@@ -30,7 +31,7 @@ export async function writeItems(x: Books, invoiceId: number, items: Item[]): Pr
   const written = new Map<unknown, number>()
   for (const { group, parent, ...item } of items) {
     const row = await x.insert('customer_invoice_items', {
-      ...item, details: item.details === null ? null : JSON.stringify(item.details), customer_invoice_id: invoiceId, parent_item_id: (parent ?? null) === null ? null : (written.get(parent) ?? null),
+      ...item, details: item.details === null ? null : phpJson(item.details), customer_invoice_id: invoiceId, parent_item_id: (parent ?? null) === null ? null : (written.get(parent) ?? null),
     })
     if ((group ?? null) !== null) written.set(group, row.id)
   }

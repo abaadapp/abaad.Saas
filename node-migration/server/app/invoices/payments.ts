@@ -1,5 +1,4 @@
 /** C6 — تحصيلُ العملاء: ‎CustomerPayments::record/cancel‎ و‎CollectionRows::record‎ وبابا ‎CustomerInvoiceController::pay/cancelPayment‎ */
-import { createHash } from 'node:crypto'
 import { cancelPayment as cancelRules, pay as payRules } from '../core/validation/generated/admin_customer_invoice_controller.js'
 import { ValidationException } from '../core/validation/index.js'
 import { day, now, parse, stamp } from '../console/clock.js'
@@ -8,7 +7,7 @@ import { Abort } from '../settings/http.js'
 import { may } from '../settings/permissions.js'
 import { assertNoBoutique } from './boutique.js'
 import { ISSUED, outstanding, SUMS } from './figures.js'
-import { action, blank, dateOf, empty, filled, key, Missing, num, Refused, refusal, round3, type Api, type Row } from './kit.js'
+import { action, blank, dateOf, empty, filled, key, Missing, num, Refused, refusal, round3, sha, type Api, type Row } from './kit.js'
 import { bankLeaf, post, reverse } from './ledger.js'
 import { reversePayment } from './loyalty.js'
 import { afterPayment, assertPortable } from './preparation.js'
@@ -20,8 +19,6 @@ const NEAR = 0.0005, REPEAT_WINDOW = 600
 /** ‎CollectionLooksRepeated‎ — يُسأل الموظّف قبل أن يُكتب ثانيةً */
 class LooksRepeated extends Refused {}
 
-/** ‎json_encode(..., JSON_UNESCAPED_UNICODE)‎ ثمّ sha256 */
-const sha = (v: unknown) => createHash('sha256').update(JSON.stringify(v).replace(/\//g, '\\/').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))).digest('hex')
 /** ما يعرّف المحاولة كاملةً، وما يعرّف «المطابق» وحده */
 function prints(a: Api, customer: Row, amount: number, data: Row, invoiceId: number | null, leaveExcess: boolean, confirmed: boolean) {
   const text = (k: string) => String(data[k] ?? '').trim()
@@ -200,16 +197,15 @@ export const cancelPayment = action(async (a) => {
   const { reason } = await a.request.validateSet(cancelRules())
   const found = await x.one('select * from customer_payments where business_id = $1 and id = $2', [bid, key(c.http.params.id)])
   if (!found) throw new Missing('CustomerPayment')
-  if (found.cancelled_at === null)
-    await x.tx(async () => {
-      const payment = (await x.one('select * from customer_payments where id = $1 for update', [found.id]))!
-      if (payment.cancelled_at !== null) return
-      await assertNoBoutique(x, (await x.q('select customer_invoice_id as id from customer_payment_allocations where customer_payment_id = $1', [payment.id])).map((r) => r.id))
-      const entry = await x.one('select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by id desc limit 1', [bid, MODEL, payment.id, SOURCE])
-      if (entry) await reverse(x, entry.id, { userId: c.user.id, reason: x.__('إلغاء تحصيل ') + payment.number })
-      await x.update('customer_payments', payment, { cancelled_at: stamp(), cancelled_by: c.user.id, cancellation_reason: reason }, { cancelled_at: 'datetime' })
-      await reversePayment(x, payment)
-      await a.log('deleted', `ألغى تحصيل ${payment.number} — ${reason}`, payment.id, 'customer_payment')
-    })
+  await x.tx(async () => {
+    const payment = (await x.one('select * from customer_payments where id = $1 for update', [found.id]))!
+    if (payment.cancelled_at !== null) return
+    await assertNoBoutique(x, (await x.q('select customer_invoice_id as id from customer_payment_allocations where customer_payment_id = $1', [payment.id])).map((r) => r.id))
+    const entry = await x.one('select id from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by id desc limit 1', [bid, MODEL, payment.id, SOURCE])
+    if (entry) await reverse(x, entry.id, { userId: c.user.id, reason: x.__('إلغاء تحصيل ') + payment.number })
+    await x.update('customer_payments', payment, { cancelled_at: stamp(), cancelled_by: c.user.id, cancellation_reason: reason }, { cancelled_at: 'datetime' })
+    await reversePayment(x, payment)
+    await a.log('deleted', `ألغى تحصيل ${payment.number} — ${reason}`, payment.id, 'customer_payment')
+  })
   return { back: true, toast: { msg: t('أُلغي التحصيل'), type: 'success' } }
 })

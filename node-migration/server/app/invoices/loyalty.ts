@@ -1,16 +1,13 @@
 /** C6 — نقاطُ الولاء على الفاتورة: ‎InvoiceLoyalty::reversePayment‎ وما تقرؤه (الاكتسابُ نفسُه في C3 ‎console/support/loyalty.ts‎) */
 import { DEFAULTS, floor6 } from '../console/support/loyalty.js'
-import { allows } from '../console/support/features.js'
 import { strLimit } from '../console/support/str.js'
 import { stamp } from '../console/clock.js'
 import { num, round3, type Books, type Row } from './kit.js'
 
-/** ‎InvoiceLoyalty::rate‎ — صفرٌ حين يكون البرنامجُ متوقّفًا أو خارج الباقة */
+/** ‎InvoiceLoyalty::rate‎ — النسبةُ كما كُتبت، ولو كان البرنامجُ متوقّفًا الآن */
 export async function rate(x: Books, bid: number): Promise<number> {
-  const saved = Object.fromEntries((await x.q("select key, value from settings where business_id = $1 and key in ('loyalty_enabled', 'loyalty_earn_rate')", [bid])).map((r) => [r.key, r.value]))
-  const v = (k: string) => String(saved[k] ?? DEFAULTS[k])
-  if (v('loyalty_enabled') === '0' || !(await allows(x, await x.one('select * from businesses where id = $1', [bid]), 'loyalty'))) return 0
-  return Math.max(0, num(v('loyalty_earn_rate')))
+  const saved = (await x.one("select value from settings where business_id = $1 and key = 'loyalty_earn_rate' limit 1", [bid]))?.value
+  return Math.max(0, num(saved ?? DEFAULTS.loyalty_earn_rate))
 }
 /** ‎eligibleShare‎ — ما لم تكتسب طلباتُه نقاطًا عند البيع */
 export async function eligibleShare(x: Books, invoice: Row): Promise<number> {

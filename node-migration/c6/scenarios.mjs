@@ -134,6 +134,7 @@ export default function scenarios(id) {
   let n = 0
   const uuid = () => `c6-key-${++n}`
   const collect = (k, amount, more = {}, step = {}) => post('/admin/customer-payments', { request_key: uuid(), customer_id: customer.hotel, amount, method: 'نقدي', ...(k ? { customer_invoice_id: invoice[k] } : {}), ...more }, step)
+  const asJson = { headers: { Accept: 'application/json' } } // المقبولُ 302 والمرفوضُ 422: يفرّقهما المتزامن
   const cash = 'نقدي', wire = 'تحويل', card = 'بطاقة', cheque = 'شيك', noBank = 'delete from bank_accounts where business_id = 1'
   add('pay/نقدٌ على فاتورة', 'admin_a', collect('today', '٥٠٫٥', { notes: 'م', external_reference: 'REF/١' }))
   add('pay/كلُّ الباقي', 'c6_issue', collect('today', 210))
@@ -162,7 +163,7 @@ export default function scenarios(id) {
   const onBranch = `update customer_invoices set branch_id = ${id.b2} where id = ${invoice.late}` // لا بابَ في الشاشة يكتب فرعًا على فاتورةٍ يدويّة
   const same = uuid()
   add('pay/الإرسالُ نفسُه مرّتين', 'admin_a', [collect('today', 5, { request_key: same }), collect('today', 5, { request_key: same }), collect('today', 6, { request_key: same }), collect('today', 5, { request_key: same }, { as: 'c6_issue' }), collect('today', 5, { request_key: ` ${same} `, notes: 'غيّر' })])
-  add('pay/الإرسالُ نفسُه معًا', 'admin_a', { parallel: [collect('today', 5, { request_key: 'twin', confirm_new: 1 }), collect('today', 5, { request_key: 'twin', confirm_new: 1 })] })
+  add('pay/الإرسالُ نفسُه معًا', 'admin_a', { parallel: [collect('today', 5, { request_key: 'twin', confirm_new: 1 }, asJson), collect('today', 5, { request_key: 'twin', confirm_new: 1 }, asJson)] })
   add('pay/تحصيلان معًا لا يفوقان الباقي', 'admin_a', { parallel: [collect('today', 200), collect('today', 200, {}, { as: 'c6_issue' })] })
   add('pay/فترةٌ مقفلة', 'admin_a', collect('late', 1, { occurred_at: '2026-01-10' }), { before: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2026-01-31')" })
   add('pay/قسمٌ بلا فعل', 'c6_finance', [collect('today', 1), post(`/admin/customer-payments/${id.payment?.part}/cancel`, { reason: 'س' })])
@@ -185,10 +186,118 @@ export default function scenarios(id) {
   add('unpay/تحصيلُ الجار', 'admin_b', undo('part'))
   add('unpay/إلغاءان معًا', 'admin_a', { parallel: [undo('part'), undo('part')] })
   const earned = (points, pointsLeft) => [`insert into point_transactions (business_id, customer_id, customer_invoice_id, customer_payment_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.part}, ${id.payment?.part}, 'earn', ${points}, ${points}, 'link:77')`, `update customers set points = ${pointsLeft} where id = ${customer.hotel}`]
+  const another = [`insert into customer_payment_allocations (customer_payment_id, customer_invoice_id, amount) values (${id.payment?.paid}, ${invoice.part}, 30)`, `insert into point_transactions (business_id, customer_id, customer_invoice_id, customer_payment_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.part}, ${id.payment?.paid}, 'earn', 140, 640, 'link:78')`]
   add('unpay/يسحب نقاطَ رابطه', 'admin_a', undo('part'), { before: earned(500, 700) })
   add('unpay/والرصيدُ أقلّ', 'admin_a', undo('part'), { before: earned(500, 3) })
-  add('unpay/والولاءُ متوقّف', 'admin_a', undo('part'), { before: [...earned(500, 700), "insert into settings (business_id, key, value) values (1, 'loyalty_enabled', '0') on conflict do nothing"] })
+  add('unpay/والولاءُ متوقّف', 'admin_a', undo('part'), { before: [...earned(500, 700), "delete from settings where business_id = 1 and key = 'loyalty_enabled'", "insert into settings (business_id, key, value) values (1, 'loyalty_enabled', '0')", ...another] })
+  add('unpay/ونسبةُ الاكتساب صفر', 'admin_a', undo('part'), { before: [...earned(500, 700), "delete from settings where business_id = 1 and key = 'loyalty_earn_rate'", "insert into settings (business_id, key, value) values (1, 'loyalty_earn_rate', '0')", ...another] })
+  add('unpay/وعلى الفاتورة تحصيلٌ آخر اكتسب', 'admin_a', undo('part'), { before: [...earned(500, 700), ...another] })
   add('unpay/وسُحبت من قبل', 'admin_a', undo('part'), { before: [...earned(500, 700), `insert into point_transactions (business_id, customer_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, 'redeem', -5, 5, 'link:77:reverse')`] })
+
+  // ── الإصدار ──
+  const issue = (k, step) => post(`${I}/${invoice[k]}/issue`, {}, step), set = (key, value, bid = 1) => [`delete from settings where business_id = ${bid} and key = '${key}'`, `insert into settings (business_id, key, value) values (${bid}, '${key}', '${value}')`]
+  add('issue/مسودّة', 'admin_a', [issue('draft'), issue('draft')])
+  add('issue/بالإنجليزيّة وبصيغة عملةٍ أخرى', 'c6_issue', issue('draft'), { before: [en, ...set('symbol_pos', 'before'), ...set('decimals', '2'), ...set('vat_number', ' OM123 '), ...set('cr_number', '77'), 'update businesses set name_en = \'Shop / A\' where id = 1'] })
+  add('issue/بلا عملةٍ مكتوبة', 'admin_a', issue('draft'), { before: ['delete from currencies where business_id = 1', ...set('currency', ' kwd ')] })
+  add('issue/أوّلُ رقمٍ وما بعد الأكبر', 'admin_a', issue('draft'), { before: `update customer_invoices set number = 'CINV-000500' where id = ${invoice.paid}` })
+  add('issue/ملغاةٌ وللجار وغائبة', 'admin_a', [issue('dead'), issue('other'), post(`${I}/999999/issue`, {})])
+  add('issue/بلا مبلغ', 'admin_a', issue('draft'), { before: `update customer_invoices set subtotal = 0, tax_total = 0, total = 0 where id = ${invoice.draft}` })
+  add('issue/بلا ضريبة', 'admin_a', issue('draft'), { before: `update customer_invoices set tax_total = 0, total = 20 where id = ${invoice.draft}` })
+  add('issue/فترةٌ مقفلة', 'admin_a', issue('draft'), { before: set('books_closed_through', '2099-01-31') })
+  add('issue/بلا صلاحيّة', 'c6_view', issue('draft'))
+  add('issue/مغطّاةٌ بطلبٍ بلا قيد', 'admin_a', issue('draft'), { before: [`insert into orders (business_id, number, total, subtotal, status, ordered_at) values (1, 'C6-1', 5, 5, 'مكتمل', now())`, `insert into customer_invoice_orders (customer_invoice_id, order_id) select ${invoice.draft}, max(id) from orders`] })
+  add('issue/إصداران معًا', 'admin_a', { parallel: [issue('draft'), issue('draft', { as: 'c6_issue' })] })
+  // مسودّةٌ عليها خصمُ نقاط: 100 نقطة = 1 ريال (الافتراضُ)
+  const withPoints = (points, discount, balance, more = []) => [...set('loyalty_enabled', '1'), 'update plans set capabilities = \'["loyalty"]\'', `update customer_invoices set loyalty_points = ${points}, loyalty_discount = ${discount}, discount_total = ${discount}, tax_total = ${((20 - discount) * 0.05).toFixed(3)}, total = ${((20 - discount) * 1.05).toFixed(3)} where id = ${invoice.draft}`, `update customer_invoice_items set discount = ${discount}, loyalty_discount = ${discount} where customer_invoice_id = ${invoice.draft}`, `update customers set points = ${balance} where id = ${customer.hotel}`, ...more]
+  add('issue/تخصم نقاطها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'تعود النقاط' })], { before: withPoints(200, 2, 500) })
+  add('issue/رصيدُ النقاط تغيّر', 'admin_a', issue('draft'), { before: withPoints(200, 2, 150) })
+  add('issue/ولا رصيدَ بالإنجليزيّة', 'admin_a', issue('draft'), { before: [en, ...withPoints(200, 2, 0)] })
+  add('issue/قيمةُ النقطة تغيّرت', 'admin_a', issue('draft'), { before: withPoints(200, 2, 500, set('loyalty_redeem_value', '2')) })
+  add('issue/بنودُها لم تعد تحمل الخصم', 'admin_a', issue('draft'), { before: withPoints(200, 2, 500, [`update customer_invoice_items set loyalty_discount = 1 where customer_invoice_id = ${invoice.draft}`]) })
+  add('issue/قيدٌ لا يتوازن', 'admin_a', issue('draft'), { before: `update customer_invoices set tax_total = 5 where id = ${invoice.draft}` })
+  add('issue/عميلُها حُذف', 'admin_a', issue('draft'), { before: withPoints(200, 2, 500, [`update customers set deleted_at = now() where id = ${customer.hotel}`]) })
+  add('issue/سدّدتها النقاطُ كلَّها', 'admin_a', issue('draft'), { before: [...withPoints(1000, 10, 5000), ...set('loyalty_redeem_max_pct', '100'), `update customer_invoice_items set unit_price = 10 where customer_invoice_id = ${invoice.draft}`, `update customer_invoices set subtotal = 10, tax_total = 0, total = 0 where id = ${invoice.draft}`, 'update businesses set customer_invoice_preparation_enabled = true where id = 1', `insert into customer_invoice_preparations (business_id, customer_invoice_id, branch_id, fulfillment_type, scheduled_for, created_at) values (1, ${invoice.draft}, ${id.b1}, 'استلام', '2026-12-20', '2026-12-01')`] })
+
+  // ── الإلغاء ──
+  const cancel = (k, reason = 'خطأ', step) => post(`${I}/${invoice[k]}/cancel`, { reason }, step)
+  const dual = set('dual_approval_corrections', '1')
+  add('void/صادرةٌ بلا مال', 'admin_a', [cancel('today'), cancel('today')])
+  add('void/مسودّةٌ بالإنجليزيّة', 'admin_a', cancel('draft'), { before: en })
+  add('void/مدفوعةٌ ومسلَّمةٌ وعليها إشعار', 'admin_a', [cancel('paid'), cancel('late'), cancel('part')])
+  add('void/عليها مذكّرتا تسليم', 'admin_a', cancel('late'), { before: 'delete from customer_payment_allocations' })
+  add('void/عليها إشعارُ دائن', 'admin_a', cancel('part'), { before: 'delete from customer_payment_allocations' })
+  add('void/بلا سببٍ وللجار وبلا صلاحيّة', 'admin_a', [cancel('today', ''), cancel('today', 'x'.repeat(201)), cancel('other'), cancel('today', 'س', { as: 'c6_view' })])
+  add('void/بعد الإقرار الضريبيّ', 'admin_a', cancel('today'), { before: set('vat_filed_through', '2026-12-20') })
+  add('void/بعد الإقرار ولا ضريبةَ عليها', 'admin_a', cancel('today'), { before: [...set('vat_filed_through', '2026-12-20'), ...set('vat_enabled', '0'), `update customer_invoices set tax_total = 0 where id = ${invoice.today}`] })
+  add('void/اليومُ مقفل', 'admin_a', cancel('today'), { before: set('books_closed_through', '2099-01-31') })
+  const link = (k, status, more = "null, '{}'") => `insert into customer_payment_links (business_id, customer_id, customer_invoice_id, reference, currency, amount, status, is_live, expires_at, meta) values (1, ${customer.hotel}, ${invoice[k]}, 'c6-${status}', 'OMR', 50, '${status}', true, ${more})`
+  add('void/عليها رابطٌ لم يُدفع', 'admin_a', cancel('today'), { before: link('today', 'pending') })
+  add('void/رابطُها انتهى', 'admin_a', cancel('today'), { before: link('today', 'pending', "'2026-01-01', '{}'") })
+  add('void/محاولةٌ لم تُعرف نتيجتها', 'admin_a', cancel('today'), { before: link('today', 'failed', `null, '{"uncertain":true}'`) })
+  add('void/محاولةٌ فشلت يقينًا', 'admin_a', cancel('today'), { before: link('today', 'failed') })
+  add('void/طلبٌ معلَّقٌ لغيره', 'admin_a', cancel('noted'))
+  add('void/يُرسل للاعتماد مرّةً', 'c6_asks', [cancel('today'), cancel('today'), cancel('today', 'س', { as: 'admin_a' })], { before: dual })
+  add('void/للاعتماد بالإنجليزيّة وما لا يصحّ', 'c6_asks', [cancel('paid'), cancel('part'), cancel('draft'), cancel('late')], { before: [en, ...dual] })
+  add('void/ولا أحدَ يعتمد', 'c6_asks', cancel('today'), { before: [...dual, "update users set status = 'معطل' where permissions::text like '%financialCorrection%' or role in ('admin', 'manager')"] })
+  add('void/إلغاءان معًا', 'admin_a', { parallel: [cancel('today'), cancel('today')] })
+
+  // ── إشعارُ الدائن ──
+  const credit = (k, amount, tax, more = {}, step) => post(`${I}/${invoice[k]}/credit-note`, { amount, tax_amount: tax, reason: 'سببٌ مكتوب', basis: 'discount', token: uuid(), ...more }, step)
+  add('credit/خصم', 'admin_a', credit('today', '21٫000', 1))
+  add('credit/كلُّ الباقي', 'accountant_a', credit('today', 210, 10, { basis: 'return' }))
+  add('credit/بالإنجليزيّة', 'admin_a', credit('today', 10.5, 0.5, { basis: 'error' }), { before: en })
+  add('credit/بلا ضريبة', 'admin_b', credit('other', 5, null))
+  add('credit/فوق الباقي ومردودةٌ كلُّها', 'admin_a', [credit('part', 9999, 1), credit('today', 210.0004, 10), credit('today', 210, 10), credit('today', 1, 0.04)])
+  add('credit/ضريبةٌ فوق حدّها أو غائبة', 'admin_a', [credit('today', 100, 11), credit('today', 21, 1.002), credit('today', 21, 0), credit('today', 0.005, 0), credit('fresh', 10, 0)])
+  add('credit/خاطئ', 'admin_a', [credit('today', 0, 1), credit('today', 5, 6), credit('today', null, 0), credit('today', 5, 0.1, { basis: 'x', reason: '', token: '' }), credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { lines: [{ key: 'i1', quantity: 1 }] })])
+  add('credit/خاطئ بالإنجليزيّة', 'admin_a', [credit('today', 5, 6), credit('today', 5, 0.1, { order_id: 1, lines: [{ quantity: -1 }] })], { before: en })
+  add('credit/على مسودّةٍ وملغاةٍ وللجار', 'admin_a', [credit('draft', 5, 0.1), credit('dead', 5, 0.1), credit('other', 5, 0.1)])
+  add('credit/بلا صلاحيّة', 'c6_view', credit('today', 5, 0.1))
+  add('credit/بالبنود والسياسةُ مطفأة', 'admin_a', [credit('today', null, null, { basis: 'return', lines: [{ key: 'i9', quantity: 1 }] }), credit('today', 5, 0.2, { basis: 'return', lines: [{ key: 'i9', quantity: 0 }] })])
+  add('credit/بقطعٍ مسمّاة', 'admin_a', [credit('late', 13.125, 0.625, { basis: 'return', pieces: { [late[0]]: { quantity: 1, sellable: 1 }, [late[1]]: { quantity: 0 } } }), credit('late', 5, 0.1, { basis: 'return', pieces: { [fresh[0]]: { quantity: 1 } } }), credit('late', 5, 0.1, { basis: 'error', pieces: { [fresh[0]]: { quantity: 1 }, 7: { damaged: 2 } } })])
+  const twin = uuid()
+  add('credit/الإرسالُ نفسُه', 'admin_a', [credit('today', 10, 0.4, { token: twin }), credit('today', '10.000', '0.4', { token: twin }), credit('today', 11, 0.4, { token: twin })])
+  add('credit/الإرسالُ نفسُه معًا', 'admin_a', { parallel: [credit('today', 10, 0.4, { token: 'both' }, asJson), credit('today', 10, 0.4, { token: 'both' }, asJson)] })
+  add('credit/إشعاران معًا لا يفوقان الباقي', 'admin_a', { parallel: [credit('today', 150, 7), credit('today', 150, 7, {}, { as: 'accountant_a' })] })
+  add('credit/بعد الإقرار', 'admin_a', [credit('today', 10, 0.4, { basis: 'error' }), credit('today', 10, 0.4)], { before: set('vat_filed_through', '2026-12-20') })
+  add('credit/وعليها رابطُ دفع', 'admin_a', [credit('today', 170, 8), credit('today', 160, 7)], { before: link('today', 'pending') })
+  add('credit/تعيد من النقاط بنسبتها', 'admin_a', [credit('today', 70, 3), credit('today', 140, 7)], { before: [`update customer_invoices set loyalty_points = 100, loyalty_discount = 1 where id = ${invoice.today}`, `insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.today}, 'redeem', -100, 0, 'cinv:${invoice.today}:redeem')`] })
+  const ordered = (status = 'مكتمل') => [`insert into orders (business_id, branch_id, number, total, tax, subtotal, status, ordered_at) values (1, ${id.b2}, 'C6-1', 50, 2.5, 50, '${status}', now())`, `insert into customer_invoice_orders (customer_invoice_id, order_id) select ${invoice.today}, max(id) from orders`]
+  add('credit/يسمّي طلبَه', 'admin_a', [credit('today', 30, 1.4, { basis: 'return', order_id: id.nextOrder }), credit('today', 30, 1.4, { basis: 'return', order_id: id.nextOrder }), credit('today', 20, 0.9, { basis: 'return', order_id: 999999 }), credit('today', 15, 0.7, { basis: 'return', order_id: id.nextOrder }, { as: 'accountant_a' })], { before: ordered() })
+  add('credit/طلبُه ملغى', 'admin_a', credit('today', 30, 1.4, { basis: 'return', order_id: id.nextOrder }), { before: ordered('ملغي') })
+  add('credit/طلبُ فرعٍ آخر', 'accountant_a', credit('today', 30, 1.4, { basis: 'return', order_id: id.nextOrder }), { before: [...ordered(), `insert into branch_user (user_id, branch_id) values (${id.user?.accountant_a}, ${id.b1})`] })
+  add('credit/يُرسل للاعتماد مرّةً', 'c6_asks', [credit('today', 10, 0.4, { token: 'ap' }), credit('today', 10, 0.4, { token: 'ap' }), credit('today', 12, 0.4, { token: 'x'.repeat(64) }), credit('paid', 9, 0.4, { token: 'x'.repeat(64) }), credit('paid', 9999, 0.4)], { before: dual })
+
+  // ── البتّ في الطلبات ──
+  const C = `${I}/corrections`, fixAt = (k) => `${C}/${id.fix?.[k]}`
+  for (const who of ['admin_a', 'accountant_a', 'c6_approves', 'c6_history', 'c6_view', 'admin_b']) add(`fix/القائمة ${who}`, who, get(C))
+  add('fix/القائمةُ بالإنجليزيّة ومفعّلة', 'admin_a', get(C), { before: [en, ...dual] })
+  add('fix/اعتمادُ إلغاء', 'c6_approves', [post(`${fixAt('cancel')}/approve`, { note: 'موافق' }), post(`${fixAt('cancel')}/approve`, {}), post(`${fixAt('cancel')}/reject`, { reason: 'متأخّر' })])
+  add('fix/اعتمادُ إشعارٍ بلا ملاحظة، ثمّ القائمة', 'admin_a', [post(`${fixAt('note')}/approve`, {}), get(C)])
+  add('fix/لا يعتمد طلبَه ولا يرفضه', 'admin_a', [post(`${fixAt('cancel')}/approve`, {}), post(`${fixAt('cancel')}/reject`, { reason: 'لا أريد' })])
+  add('fix/لا يعتمد طلبَه بالإنجليزيّة', 'admin_a', post(`${fixAt('cancel')}/approve`, {}), { before: en })
+  add('fix/رفض', 'admin_a', [post(`${fixAt('note')}/reject`, { reason: 'لا' }), post(`${fixAt('note')}/reject`, {}), post(`${fixAt('note')}/reject`, { reason: 'المبلغُ خطأ' })])
+  add('fix/سحب', 'admin_a', [post(`${fixAt('note')}/withdraw`, {}), post(`${fixAt('cancel')}/withdraw`, {}), post(`${fixAt('cancel')}/withdraw`, {})])
+  add('fix/بلا صلاحيّة وللجار وغائب', 'c6_view', [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/reject`, { reason: 'سبب' }), post(`${fixAt('note')}/withdraw`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_b' }), post(`${C}/999999/approve`, {}, { as: 'admin_a' })])
+  add('fix/الفاتورةُ تبدّلت بعد الطلب', 'c6_approves', [post(`${fixAt('cancel')}/approve`, {}), post(`${fixAt('cancel')}/approve`, {})], { before: `update customer_invoices set notes = 'تبدّلت' where id = ${invoice.asked}` })
+  add('fix/مقدّمُه عُطّل', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set status = 'معطل' where id = ${id.user?.accountant_a}` })
+  add('fix/مقدّمُه فقد صلاحيّته', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set permissions = '["orders"]', permissions_known = '2027-01' where id = ${id.user?.accountant_a}` })
+  add('fix/اعتمادٌ واليومُ مقفل', 'c6_approves', post(`${fixAt('cancel')}/approve`, {}), { before: set('books_closed_through', '2099-01-31') })
+  add('fix/اعتمادان معًا', 'c6_approves', { parallel: [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_a' })] })
+  add('fix/الطلبُ في Laravel والاعتمادُ في Node والعكس', 'c6_asks', [credit('today', 10, 0.4, { token: 'round' }), post(`${C}/${id.nextFix}/approve`, {}, { as: 'c6_approves' })], { before: dual })
+
+  // حالاتٌ تلزم الطفرات
+  add('void/بعد الإقرار والضريبةُ مطفأةٌ الآن', 'admin_a', cancel('today'), { before: [...set('vat_filed_through', '2026-12-20'), ...set('vat_enabled', '0')] })
+  add('void/بعد الإقرار بيوم', 'admin_a', cancel('today'), { before: [...set('vat_filed_through', '2026-10-01')] })
+  add('void/مسودّةٌ عليها رابط', 'admin_a', cancel('draft'), { before: link('draft', 'pending') })
+  add('void/ولا يعتمد إلّا هو', 'admin_a', cancel('today'), { before: [...dual, "update users set status = 'معطل' where (permissions::text like '%financialCorrection%' or role in ('admin', 'manager')) and email <> 'admin_a@poc.test'"] })
+  add('void/رمزُ الطلب نفسُه من قبل', 'c6_asks', cancel('today'), { before: [...dual, `insert into financial_corrections (business_id, kind, customer_invoice_id, status, expected_revision, fingerprint, payload, summary, reason, edit_token, requested_by) values (1, 'customer_invoice_cancel', ${invoice.fresh}, 'withdrawn', 0, 'x', '{}', '{}', 'س', 'cancel:${invoice.today}:0', 1)`] })
+  add('credit/ضريبتُها رُدّت من قبل', 'admin_a', [credit('today', 100, 4.762), credit('today', 105, 5), credit('today', 105, 5.24)], { before: `update customer_invoices set tax_total = 9 where id = ${invoice.today}` })
+  add('credit/الإرسالُ نفسُه بطلبين معًا', 'admin_a', { parallel: [credit('today', 10, 0.4, { token: 'mix' }, asJson), credit('today', 11, 0.4, { token: 'mix' }, asJson)] }, { race: true, probe: "select count(*) from customer_credit_notes where request_key = 'mix'" })
+  add('credit/وضريبةُ طلبه أقلّ', 'admin_a', credit('today', 49, 2.3, { basis: 'return', order_id: id.nextOrder }), { before: [...ordered(), "update orders set tax = 1 where number = 'C6-1'"] })
+  add('credit/طلبٌ من فاتورةٍ أخرى', 'admin_a', credit('fresh', 5, 0.2, { basis: 'return', order_id: id.nextOrder }), { before: ordered() })
+  add('issue/سدّدتها النقاطُ واليومُ مقفل', 'admin_a', issue('draft'), { before: [...withPoints(1000, 10, 5000), ...set('loyalty_redeem_max_pct', '100'), ...set('books_closed_through', '2099-01-31'), `update customer_invoice_items set unit_price = 10 where customer_invoice_id = ${invoice.draft}`, `update customer_invoices set subtotal = 10, tax_total = 0, total = 0 where id = ${invoice.draft}`] })
+  add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */

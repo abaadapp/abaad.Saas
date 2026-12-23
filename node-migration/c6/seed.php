@@ -126,6 +126,15 @@ $pay($i['late'], 20.555, $ago(5));
 $at($ago(5).' 15:00:00'); $call($owner, 'POST', '/admin/customer-invoices/'.$i['part']->id.'/credit-note', ['amount' => 10.5, 'tax_amount' => 0.5, 'reason' => 'تصحيح', 'basis' => App\Models\CustomerCreditNote::ERROR, 'token' => 'c6-cn-1']);
 $call($owner, 'POST', '/admin/customer-invoices/'.$i['dead']->id.'/cancel', ['reason' => 'خطأ']);
 
+// ── طلباتُ تصحيحٍ بانتظار الاعتماد ثمّ يُطفأ الاعتمادُ الثنائيّ (يشغّله كلُّ سيناريو يحتاجه) ──
+$approver = User::create(['business_id' => 1, 'name' => 'معتمِدٌ مبذور', 'email' => 'c6_seed_approver@poc.test', 'role' => 'cashier', 'status' => 'نشط', 'password' => 'x', 'permissions' => ['orders', 'financialCorrection.approve'], 'permissions_known' => '2027-01']);
+$set(1, ['dual_approval_corrections' => '1']); $at($ago(4).' 09:30:00');
+$forCancel = $invoice($owner, $c['hotel'], $ago(4), [$line('إلغاؤها ينتظر', 1, 40)]); $forNote = $invoice($owner, $c['plain'], $ago(4), [$line('إشعارُها ينتظر', 2, 25)]);
+$call($owner, 'POST', '/admin/customer-invoices/'.$forCancel->id.'/cancel', ['reason' => 'طلبٌ للاعتماد']);
+$call($books, 'POST', '/admin/customer-invoices/'.$forNote->id.'/credit-note', ['amount' => 10.5, 'tax_amount' => 0.5, 'reason' => 'خصمٌ ينتظر', 'basis' => 'discount', 'token' => 'c6-wait']);
+$set(1, ['dual_approval_corrections' => '0']);
+$i += ['asked' => $forCancel, 'noted' => $forNote]; $fix = App\Models\FinancialCorrection::where('business_id', 1)->orderBy('id')->pluck('id')->all();
+
 // ── مذكّرات تسليم: جزئيّة، وثانيةٌ بعدها، وملغاة، وفي متجر الجار ──
 $itemsOf = fn (CustomerInvoice $v) => $v->items()->pluck('id')->all();
 $deliver = function (User $u, CustomerInvoice $v, string $day, array $q, array $more = []) use ($call, $at, $last) { $at($day.' 16:00:00'); $call($u, 'POST', '/admin/customer-invoices/'.$v->id.'/delivery-notes', ['quantities' => $q] + $more); return $last(DeliveryNote::class, $u->business_id); };
@@ -141,4 +150,4 @@ $c['gone']->delete(); $p['DEAD']->delete();
 Carbon::setTestNow();
 
 echo json_encode(['b1' => $b1->id, 'b2' => $b2->id, 'addon' => $addon->id, 'bank' => $bank->id, 'product' => array_map(fn ($x) => $x->id, $p), 'customer' => array_map(fn ($x) => $x->id, $c), 'project' => array_map(fn ($x) => $x->id, $pr),
-    'quote' => array_map(fn ($x) => $x->id, $q), 'invoice' => array_map(fn ($x) => $x->id, $i), 'note' => array_map(fn ($x) => $x->id, $n), 'payment' => ['paid' => $paid->id, 'part' => $part->id, 'void' => $void->id], 'bigDates' => [$ago(180), $ago(-60)], 'late' => $li, 'fresh' => $fi, 'draftItem' => $itemsOf($i['draft']), 'converted' => CustomerInvoice::where('business_id', 1)->where('external_reference', Quotation::find($q['made']->id)->number)->value('id')]), "\n";
+    'quote' => array_map(fn ($x) => $x->id, $q), 'invoice' => array_map(fn ($x) => $x->id, $i), 'note' => array_map(fn ($x) => $x->id, $n), 'fix' => ['cancel' => $fix[0], 'note' => $fix[1]], 'payment' => ['paid' => $paid->id, 'part' => $part->id, 'void' => $void->id], 'bigDates' => [$ago(180), $ago(-60)], 'late' => $li, 'fresh' => $fi, 'draftItem' => $itemsOf($i['draft']), 'converted' => CustomerInvoice::where('business_id', 1)->where('external_reference', Quotation::find($q['made']->id)->number)->value('id')]), "\n";

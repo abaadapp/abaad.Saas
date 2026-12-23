@@ -18,6 +18,10 @@ const PEOPLE = [
   ['c6_issue', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerPayment.create'], permissions_known: '2027-01' }],
   ['c6_none', { permissions: ['customers', 'inventory', 'dashboard'], permissions_known: '2027-01' }],
   ['c6_finance', { permissions: ['finance'], permissions_known: '2027-01' }],
+  // الاعتمادُ الثنائيّ: من يطلب ولا يعتمد، ومن يعتمد ولا يطلب، ومن يرى السجلّ
+  ['c6_asks', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerInvoice.cancel', 'customerCreditNote.create', 'customerInvoice.editIssued'], permissions_known: '2027-01' }],
+  ['c6_approves', { permissions: ['orders', 'financialCorrection.approve'], permissions_known: '2027-01' }],
+  ['c6_history', { permissions: ['orders', 'customerInvoice.history'], permissions_known: '2027-01' }],
   ['c6_nobiz', { business_id: null }],
 ]
 /** معرّفاتُ البذور: id.invoice.late … وid.user.c6_view */
@@ -34,6 +38,9 @@ async function seed() {
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   const born = '2026-02-03 04:05:06'
   for (const [key, extra] of PEOPLE) await put('users', { business_id: 1, name: `موظف ${key}`, email: `${key}@poc.test`, role: 'cashier', status: 'نشط', password: me.password, created_at: born, updated_at: born, ...extra })
+  // المعرّفُ الذي سيأخذه أوّلُ طلبٍ وأوّلُ تصحيحٍ يُنشأ داخل سيناريو
+  id.nextOrder = Number((await q("select nextval('orders_id_seq') as n"))[0].n) + 1
+  id.nextFix = Math.max(...Object.values(id.fix)) + 1
   for (const r of await q("select id, email from users where email like '%@poc.test'")) id.user[r.email.replace('@poc.test', '')] = Number(r.id)
 }
 

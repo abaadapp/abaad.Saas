@@ -11,7 +11,8 @@ export const SUMS = `${PAID} as paid_sum, (select sum(n.amount) from customer_cr
   (select sum(d.amount) from customer_debit_notes d where d.customer_invoice_id = i.id) as debited_sum`
 
 export const paidTotal = (i: Row): number => round3(num(i.paid_sum))
-export const effectiveTotal = (i: Row): number => round3(num(i.total) + round3(num(i.debited_sum)) - round3(num(i.credited_sum)))
+export const creditedTotal = (i: Row): number => round3(num(i.credited_sum))
+export const effectiveTotal = (i: Row): number => round3(num(i.total) + round3(num(i.debited_sum)) - creditedTotal(i))
 export const outstanding = (i: Row): number => (i.status === ISSUED ? round3(Math.max(0, effectiveTotal(i) - paidTotal(i))) : 0)
 export function paymentState(i: Row): string {
   if (i.status === CANCELLED) return 'ملغاة'
@@ -21,3 +22,9 @@ export function paymentState(i: Row): string {
   return paidTotal(i) > 0 ? 'مدفوعة جزئيًا' : 'غير مدفوعة'
 }
 export const invoices = (x: Books, where: string, values: unknown[], tail = ''): Promise<Row[]> => x.q(`select i.*, ${SUMS} from customer_invoices i where ${where} ${tail}`, values)
+/** ورقةٌ واحدة بأرقامها، بعد أن تُقفل: ‎CustomerInvoices::lockInOrder‎ — المتجرُ قبل الورقة */
+export async function lockInvoice(x: Books, bid: number, id: number): Promise<Row> {
+  await x.q('select id from businesses where id = $1 for update', [bid])
+  await x.q('select id from customer_invoices where business_id = $1 and id = $2 for update', [bid, id])
+  return (await invoices(x, 'i.business_id = $1 and i.id = $2', [bid, id]))[0]
+}

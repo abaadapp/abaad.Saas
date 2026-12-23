@@ -52,7 +52,7 @@ const scenarios = (id) => {
     add(`sign/موحَّدة ${lang} ناقصة`, [open(page), post(page, {}), open(page), post(page, { ...body, signer_role: '   ' }), post(page, { ...body, 'client[name]': '' }), open(page), post(page, { ...body, agree: '0', signer_role: 'x'.repeat(121) }, { headers: json }), post(page, {}, { headers: json })])
   }
   const page = `/sign/${id.ar.token}`, whole = { 'client[name]': 'سالم', 'signer_role': 'المالك', 'agree': 'on', 'signature': SIGN }
-  add('sign/يوقَّع هنا ويصدّقه Laravel', [open(page), post(page, whole), open(page, { on: 'laravel' })])
+  add('sign/يوقَّع هنا ويصدّقه Laravel', [open(page), post(page, whole), open(page, { on: 'laravel' }), { sql: "delete from cache where key like '%sign-%'" }])
   add('sign/توقيعٌ لا يصحّ', [open(page), ...['نصّ', 'data:image/png;base64,AAAA', 'data:image/jpeg;base64,' + SIGN.slice(22), png(10, 10), png(4100, 20), 'data:image/png;base64,***'].flatMap((signature) => [post(page, { ...whole, signature }), post(page, { ...whole, signature }, { headers: json })])])
   add('sign/منتهيةٌ وملغاة', [{ sql: `update platform_documents set expires_at = now() - interval '1 day' where id = ${id.ar.id}` }, open(page), post(page, whole), { sql: `update platform_documents set expires_at = null, status = 'ملغى', cancelled_at = now() where id = ${id.ar.id}` }, open(page), post(page, whole, { headers: json })])
   add('sign/بلا رمز CSRF ورمزٌ لا يُعرف', [post(page, whole, { csrf: false }), open(`/sign/${'x'.repeat(32)}`), open(page), post(`/sign/${'x'.repeat(32)}`, whole)])

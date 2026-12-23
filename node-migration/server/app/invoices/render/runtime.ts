@@ -285,21 +285,7 @@ Object.assign(base.Collection.prototype, {
     return new base.Collection(out)
   },
 })
-/** ‎Model::increment‎: زيادةٌ في القاعدة لا كتابةُ قيمةٍ قُرئت؛ ولا يُطلق ‎saved‎ */
-async function add(model: any, column: string, amount: any): Promise<number> {
-  const { table, key, timestamps } = model.constructor.meta, stamp = base.Carbon.now().toDateTimeString()
-  const { rowCount } = await ctx().db.query(`update "${table}" set "${column}" = "${column}" + $1${timestamps ? ', "updated_at" = $3' : ''} where "${key}" = $2`, [amount, model.getKey(), ...(timestamps ? [stamp] : [])])
-  const now = Number(model.getAttribute(column) ?? 0) + Number(amount)
-  model.attributes[column] = model.original[column] = now
-  return rowCount ?? 0
-}
 Object.assign(base.Model.prototype, {
-  increment(this: any, column: any, amount: any = 1) {
-    return add(this, R.s(column), amount)
-  },
-  decrement(this: any, column: any, amount: any = 1) {
-    return add(this, R.s(column), -amount)
-  },
   /** لا نطاقَ عامًّا على مصادر القيود */
   newQueryWithoutScopes(this: any) {
     return this.newQuery()

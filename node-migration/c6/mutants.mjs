@@ -1,5 +1,6 @@
 // C6 — كلُّ حارسٍ وشرطِ عزلٍ وسطرِ مال: [الملفّ، النصّ (موضعٌ واحد)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه — أو «vectors»]
 const K = 'kit.ts', U = 'pure.ts', V = 'vat.ts', N = 'lines.ts', F = 'figures.ts', P = 'projects.ts', Q = 'quotations.ts', C = 'convert.ts', R = 'create.ts', D = 'deliveries.ts', G = 'ledger.ts', S = 'stock.ts', A = 'payments.ts', L = 'loyalty.ts', E = 'preparation.ts', B = 'guards.ts', T = 'points.ts', O = 'issue.ts', X = 'cancel.ts', Y = 'credit_note.ts', Z = 'corrections.ts', I = 'list.ts', W = 'customers.ts', H = 'paymob_webhook.ts', J = 'links.ts', M = 'paymob_api.ts', PS = 'paymob_settings.ts'
+const BR = 'render/bridge.ts', RT = 'render/runtime.ts', RQ = 'render/request.ts', EV = 'render/events.ts', PG = 'pages.ts'
 export default [
   // ── المشترك ──
   [K, 'if (e instanceof Missing) throw new Abort(404, e.message)', '', 'quote/تعديلُ عرض الجار'],
@@ -389,4 +390,30 @@ export default [
   [PS, 'if (active && !ready({ ...row, ...next })) {', 'if (false) {', 'gateway/ناقصةٌ لا'],
   [PS, "await x.update('payment_gateways', row, { active: false }, { active: 'bool' })", '', 'gateway/ناقصةٌ لا'],
   [PS, 'SECRETS.includes(k) ? encrypt(v) : v', 'v', 'gateway/أوّلُ'],
+  // لا يُبلغ اليوم فلا طفرةَ له: ‎ClosedPeriod::render‎ من فعلٍ مولَّد، وتبديلُ عميل مسودّةٍ عليها نقاط (كلاهما خلف سياسة التعديل المطفأة)، ونقطةُ حفظٍ تفشل ثمّ تُكمل المعاملة؛ وفكُّ مفتاح Paymob يُسأل عن وجوده وحده
+  // ── الأفعالُ المولَّدة: الجسرُ والأحداثُ والأبواب ──
+  [BR, 'if (table && !QUIET.has(table)) asker.wrote()', '', 'save/مسودّة'],
+  [BR, 'throw Object.assign(', 'throw e; Object.assign(', 'save/النموذجُ نفسُه معًا'],
+  [BR, 'input.door = c', '', 'save/ومعها رابط'],
+  [BR, "if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) throw new Abort(404)", '', 'remind/كلُّ'],
+  [BR, '...(errors && !input && { input: false as const })', '', 'prep/'],
+  [BR, 'throw e instanceof Refused ?', 'throw false ?', 'save/ومعها رابطٌ رُفض'],
+  [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
+  [RT, 'if (e instanceof NotPorted) throw e', '', 'prep/البدءُ'],
+  [RT, 'await base.DB.transaction(queue[i])', 'await Promise.resolve()', 'prep/مع الحفظ والتحصيل'],
+  [RT, 'if (this.n !== BigInt.asIntN(64, this.n))', 'if (false)', 'save/مالٌ'],
+  [RT, "this.file.guessExtension(), path", "'bin', path", 'files/رفعٌ'],
+  [RT, 'base.Storage.disk(disk).put(path, this.file.bytes())', '', 'files/رفعٌ'],
+  [RT, "throw new NotPorted('WhatsAppOrders::prepared')", '', 'prep/البدءُ وطلبُ'],
+  [RQ, 'return v instanceof PhpFloat ? Number(v) : v', 'return v', 'save/أعدادٌ'],
+  [PG, "if (logo instanceof Upload && SHRUNK.includes(logo.file.mimeType() ?? ''))", 'if (false)', 'brand/'],
+  [PG, "if (request.file('attachments') === null)", 'if (false)', 'files/بلا ملفّات'],
+  [PG, "request.header('x-inertia') ? F.back() : out", 'out', 'files/رفعٌ'],
+  [PG, "if (k === 'stock_decision' && v !== null && !(v instanceof PArr))", 'if (false)', 'save/قرارُ'],
+  ['controller.ts', "pages.boutiquePieces, { may: 'boutique.invoiceMoney' }", 'pages.boutiquePieces', 'pieces/'],
+  ['controller.ts', "{ export: (ctx.request.qs().expected_business_id ?? '') !== '' }", '{}', 'files/رفعٌ'],
+  ['controller.ts', "pages.update, { throttle: ['customer-invoice-edit', 30] }", 'pages.update', 'limit/'],
+  ['controller.ts', "corrections.approve, { throttle: ['financial-correction', 30] }", 'corrections.approve', 'limit/'],
+  ['controller.ts', "pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] }", 'pages.sendWhatsApp', 'limit/'],
+  ['customers.ts', "  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])", '', 'save/العميلُ'],
 ]

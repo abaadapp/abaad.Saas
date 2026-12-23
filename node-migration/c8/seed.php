@@ -1,0 +1,97 @@
+<?php
+
+// C8 — طلباتُ القسم ونقاطُ عملائه من مسارات Laravel نفسها (الصندوق، التعليق، نقلُ الحال، تصحيحُ النقاط): فالقيودُ والحركاتُ والنقاطُ حقيقيّة.
+// كلُّ طلبٍ يُعرف بـclient_uuid ‏‎c8-<مفتاح>‎؛ وc8/world.mjs يصفه بعدها (الموعد، المستلِم، البطاقة…) ولا يمسّ مبلغًا ولا حالًا ولا نقطة.
+//   php c8/seed.php     بعد بذور C2 (bash c2/db.sh seed) وقبل servers.sh start أو معه؛ يخرج بـ3 إن بُذرت القاعدة من قبل
+require dirname(__DIR__).'/t4/boot.php';
+
+use App\Models\{Addon, Branch, Business, Customer, CustomOrderField, CustomOrderTemplate, Order, Product, User};
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\{Auth, Cache, DB};
+
+if (Order::where('client_uuid', 'like', 'c8-%')->exists()) { fwrite(STDERR, "c8 seed: القاعدة مبذورة من قبل\n"); exit(3); }
+if (! Business::find(7)) { fwrite(STDERR, "c8 seed: بذورُ C2 غائبة\n"); exit(2); }
+config(['session.driver' => 'array', 'cache.default' => 'array', 'app.debug' => true]);
+Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::except(['*']);
+$http = app(Illuminate\Contracts\Http\Kernel::class);
+$calls = 0;
+$call = function (User $u, string $method, string $uri, array $data = [], ?int $branch = null) use ($http, &$calls) {
+    Cache::flush(); app()->forgetScopedInstances(); Auth::guard('web')->setUser($u->fresh()); $calls++;
+    $json = str_starts_with($uri, '/pos');
+    $r = Request::create($uri, $method, $data, [], [], ['HTTP_ACCEPT' => $json ? 'application/json' : 'text/html', 'HTTP_REFERER' => config('app.url').'/admin/app', 'REMOTE_ADDR' => '127.0.0.1']);
+    $s = app('session')->driver(); $s->flush(); $s->start(); if ($branch) { $s->put('current_branch', $branch); }
+    $res = $http->handle($r); $toast = $s->get('toast'); $errors = $s->get('errors');
+    if ($res->getStatusCode() >= 400 || $errors || (is_array($toast) && ($toast['type'] ?? '') === 'danger')) {
+        fwrite(STDERR, "REFUSED $method $uri ".$res->getStatusCode().' '.json_encode([$toast, $errors, $json ? json_decode($res->getContent(), true)['message'] ?? null : null], JSON_UNESCAPED_UNICODE)."\n"); exit(1);
+    }
+    return $res;
+};
+$user = fn (string $k) => User::where('email', $k.'@poc.test')->firstOrFail();
+$owner = $user('admin_a'); $ownerB = $user('admin_b'); $ownerE = $user('admin_e');
+[$b1, $b2] = Branch::where('business_id', 1)->orderBy('id')->limit(2)->pluck('id')->all(); $bb = Branch::where('business_id', 2)->orderBy('id')->value('id');
+
+// ───── ما لا مالَ فيه: أصنافٌ لا تُعدّ مخزونًا، وإضافةٌ، وقالب، وعملاء ─────
+$product = fn (int $bid, string $name, float $price, array $more = []) => Product::create(['business_id' => $bid, 'name' => $name, 'price' => $price, 'cost' => 0, 'quantity' => 0, 'tracks_stock' => false, 'active' => true, 'sku' => 'C8-'.substr(md5($name.$bid), 0, 6)] + $more);
+$P = ['flower' => $product(1, 'C8 وردة', 1.5), 'card' => $product(1, 'C8 بطاقة هديّة', 0.5, ['is_gift_card' => true]), 'gone' => $product(1, 'C8 صنفٌ حُذف', 2), 'loose' => $product(1, 'C8 خدمة', 3), 'foreign' => $product(1, 'C8 صنفٌ انتقل', 1), 'dear' => $product(1, 'C8 غالٍ', 1234.5), 'theirs' => $product(2, 'C8 صنف الجار', 2)];
+$addon = Addon::create(['business_id' => 1, 'name' => 'C8 شمعة', 'name_en' => 'C8 Candle', 'price' => 1, 'active' => true]);
+if (method_exists($addon, 'products')) { $addon->products()->syncWithoutDetaching([$P['flower']->id]); }
+$template = CustomOrderTemplate::create(['business_id' => 1, 'name' => 'C8 باقة', 'name_en' => 'C8 Bouquet', 'modes' => ['value', 'budget'], 'default_mode' => 'value', 'allow_components' => true, 'allow_addons' => true, 'active' => true]);
+$colour = $template->fields()->create(['label' => 'اللون', 'label_en' => 'Colour', 'type' => CustomOrderField::MULTI_SELECT, 'sort_order' => 0, 'active' => true]);
+$red = $colour->options()->create(['label' => 'أحمر', 'label_en' => 'Red', 'active' => true]); $white = $colour->options()->create(['label' => 'أبيض', 'active' => true]);
+$secret = $template->fields()->create(['label' => 'سرّ', 'type' => CustomOrderField::SHORT_TEXT, 'internal' => true, 'sort_order' => 1, 'active' => true]);
+$person = fn (int $bid, string $key, array $more = []) => Customer::create(['business_id' => $bid, 'name' => 'عميل '.$key, 'language' => 'ar'] + $more);
+$full = $person(1, 'كامل', ['name_en' => 'Full', 'phone' => '91230001', 'allow_credit_sales' => true]);
+$gone = $person(1, 'محذوف', ['phone' => '91230009']);
+$next = $person(2, 'جار', ['phone' => '91230077']);
+
+// ───── البيعُ من الصندوق ثمّ النقلُ بين الأحوال من صفحة الطلب ─────
+$PATH = ['جديد' => [], 'مؤكّد' => ['مؤكّد'], 'قيد التجهيز' => ['قيد التجهيز'], 'جاهز' => ['مؤكّد', 'جاهز'], 'خرج للتوصيل' => ['مؤكّد', 'جاهز', 'خرج للتوصيل'], 'تم التسليم' => ['مؤكّد', 'جاهز', 'خرج للتوصيل', 'تم التسليم'], 'تعذّر التوصيل' => ['مؤكّد', 'جاهز', 'خرج للتوصيل', 'تعذّر التوصيل'], 'تم الاستلام' => ['مؤكّد', 'جاهز', 'تم الاستلام'], 'ملغي' => ['ملغي']];
+$made = [];
+$sell = function (string $key, string $status, array $lines, array $more = [], ?User $by = null, ?int $branch = null) use (&$made, $call, $owner, $b1, $full, $PATH) {
+    $by ??= $owner; $branch ??= $b1; $prepared = $status !== 'مكتمل';
+    $items = array_map(fn ($l) => ['id' => $l[0]?->id, 'name' => $l[0]?->name ?? 'C8 تنسيق', 'qty' => $l[1]] + ($l[2] ?? []), $lines);
+    $flower = $prepared ? ['fulfillment_type' => 'delivery', 'scheduled_for' => Carbon::now()->addDays(3)->format('Y-m-d H:i'), 'recipient_name' => 'مستلِم', 'recipient_phone' => '90001000', 'delivery_address' => 'مسقط'] : [];
+    $call($by, 'POST', '/pos/checkout', $more + $flower + ['items' => $items, 'payment_method' => 'نقدي', 'client_uuid' => 'c8-'.$key, 'customer_id' => $full->id, 'customer' => $full->name], $branch);
+    $o = Order::where('client_uuid', 'c8-'.$key)->firstOrFail();
+    foreach ($PATH[$status] ?? [] as $to) { $call($by, 'POST', '/admin/orders/'.$o->number.'/status', ['status' => $to]); }
+    $o->refresh(); if ($o->status !== $status) { fwrite(STDERR, "c8-$key: {$o->status} لا $status\n"); exit(1); }
+    return $made[$key] = $o;
+};
+$one = [[$P['dear'], 1]];
+foreach (['new' => 'جديد', 'confirmed' => 'مؤكّد', 'prep' => 'قيد التجهيز', 'ready' => 'جاهز', 'out' => 'خرج للتوصيل', 'delivered' => 'تم التسليم', 'picked' => 'تم الاستلام', 'done' => 'مكتمل', 'cancelled' => 'ملغي',
+    'nobranch' => 'تم التسليم', 'recipient' => 'جاهز', 'giftready' => 'جاهز', 'gift' => 'جديد', 'giftknown' => 'جديد', 'notgift' => 'جديد', 'giftnomode' => 'جديد', 'giftnophone' => 'جديد', 'noticed' => 'جاهز', 'token' => 'تم التسليم', 'delivery' => 'مؤكّد'] as $k => $s) { $sell($k, $s, $one); }
+$sell('b2', 'جاهز', $one, [], null, $b2); $sell('b2done', 'مكتمل', $one, [], null, $b2);
+$sell('nophone', 'تم التسليم', $one, ['customer_id' => null, 'customer' => 'زائر']);
+$sell('gonecustomer', 'جاهز', $one, ['customer_id' => $gone->id, 'customer' => $gone->name]); $gone->delete();
+foreach (['written', 'halfwritten', 'allwritten'] as $k) { $sell($k, 'مكتمل', $k === 'halfwritten' ? [[$P['flower'], 1], [$P['loose'], 1]] : [[$P['flower'], 1]]); }
+$sell('foreignitem', 'مكتمل', [[$P['foreign'], 1]]);
+$sell('neighbour', 'جديد', [[$P['theirs'], 1]], ['customer_id' => $next->id, 'customer' => $next->name], $ownerB, $bb);
+$candle = ['addons' => [['addon_id' => $addon->id, 'qty' => 1]]]; $lines = [[$P['flower'], 2]];
+$sell('p-late', 'قيد التجهيز', [[$P['flower'], 2, $candle + ['note' => 'بلا شوك']]]); $sell('p-today', 'جاهز', [[$P['flower'], 1, $candle]]);
+$sell('p-soon', 'جديد', [[$P['card'], 1, ['note' => 'أيّ نصّ']], [$P['gone'], 1, ['note' => 'أهلًا']], [$P['loose'], 1, ['note' => 'كلّ عام وأنتم بخير']], [$P['flower'], 1, ['note' => 'أهلًا']], [$P['loose'], 1, ['note' => 'غيره']], [$P['foreign'], 1]], ['customer_id' => null, 'customer' => 'زائر']);
+$sell('p-tomorrow', 'خرج للتوصيل', $lines, [], null, $b2); $sell('p-later', 'تعذّر التوصيل', $lines);
+$sell('p-nodate', 'مؤكّد', [
+    [null, 1, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'fields' => [['field_id' => $colour->id, 'value' => [$red->id, $white->id]], ['field_id' => $secret->id, 'value' => 'همسة']], 'components' => [['product_id' => $P['flower']->id, 'quantity' => 3.5], ['product_id' => $P['loose']->id, 'quantity' => 1]]]]],
+    [null, 1, ['custom' => ['mode' => 'value', 'price' => 4, 'flower_value' => 4, 'colors' => ['أحمر', 'أصفر'], 'packaging_label' => 'كرافت', 'florist_notes' => 'رطّبها']]],
+]);
+foreach (['p-odd' => 'مؤكّد', 'p-noprep' => 'مؤكّد', 'p-closed' => 'تم الاستلام', 'p-cancelled' => 'ملغي', 'p-pdf' => 'مؤكّد', 'p-missing' => 'مؤكّد', 'p-plaincard' => 'مؤكّد'] as $k => $s) { $sell($k, $s, $lines); }
+$sell('p-png', 'تم الاستلام', $lines, [], null, $b2);
+foreach (['p-credit' => $b1, 'p-creditwalk' => $b1, 'p-creditb2' => $b2] as $k => $b) { $sell($k, 'مؤكّد', $lines, ['credit' => true, 'paid_now' => 0], null, $b); }
+$sell('p-neighbour', 'جديد', [[$P['theirs'], 1]], ['customer_id' => $next->id, 'customer' => $next->name], $ownerB, $bb);
+foreach (['held', 'p-held'] as $k) {
+    $call($owner, 'POST', '/pos/hold', ['items' => [['id' => $P['flower']->id, 'name' => $P['flower']->name, 'qty' => 1]], 'customer' => $full->name], $b1);
+    Order::where('business_id', 1)->where('is_held', true)->latest('id')->first()->forceFill(['client_uuid' => 'c8-'.$k])->save();
+}
+$P['gone']->update(['image' => 'products/gone.jpg']); $P['gone']->delete(); $P['foreign']->update(['business_id' => 2, 'image' => 'products/theirs.jpg', 'is_gift_card' => true]);
+
+// ───── النقاط: من باب تصحيحها، إلى رصيدٍ معلوم ─────
+$balance = function (User $by, Customer $c, int $want) use ($call) {
+    $d = $want - (int) $c->fresh()->points;
+    if ($d !== 0) { $call($by, 'POST', "/admin/customers/{$c->id}/points-adjust", ['direction' => $d > 0 ? 'add' : 'deduct', 'points' => abs($d), 'reason' => 'رصيد اختبار']); }
+    if ((int) $c->fresh()->points !== $want) { fwrite(STDERR, "رصيد {$c->name}\n"); exit(1); }
+};
+$balance($owner, $full, 120); $balance($ownerB, $next, 50);
+$off = DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.posted', true)->whereIn('e.business_id', [1, 2])->selectRaw('sum(l.debit) - sum(l.credit) as d')->value('d');
+if (abs((float) $off) > 0.0005) { fwrite(STDERR, "الميزان: $off\n"); exit(1); }
+echo 'c8 seed: '.(count($made) + 2)." طلبًا، $calls طلب HTTP، والدفترُ متوازن\n";

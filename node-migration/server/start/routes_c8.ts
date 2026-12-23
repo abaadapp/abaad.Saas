@@ -28,6 +28,9 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customers.addresses.delete': [C, 'customersAddressDelete'],
   'admin.customers.restore': [C, 'customersRestore'],
   'admin.customers.purge': [C, 'customersPurge'],
+  'admin.customers.portal.stop': [C, 'portalStop'],
+  'admin.customers.portal.allow': [C, 'portalAllow'],
+  'admin.customers.portal.poster': [C, 'portalPoster'],
 
   'admin.orders.index': [C, 'ordersIndex'],
   'admin.orders.collection': [C, 'ordersCollection'],
@@ -37,6 +40,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.orders.reviewInvite': [C, 'ordersReviewInvite'],
   'admin.orders.statusNotice': [C, 'ordersStatusNotice'],
   'admin.orders.details.update': [C, 'ordersDetails'],
+  'admin.orders.giftcard': [C, 'orderCardFile'],
 
   'admin.preparation.index': [C, 'preparationIndex'],
   'admin.preparation.check': [C, 'preparationCheck'],
@@ -45,6 +49,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.preparation.invoiceRequeue': [C, 'taskRequeue'],
   'admin.preparation.invoicePrintConfirm': [C, 'taskPrintConfirm'],
   'admin.preparation.invoiceMove': [C, 'taskMove'],
+  'admin.preparation.invoiceDetails': [C, 'taskDetails'],
+  'admin.preparation.giftcard': [C, 'preparationCardFile'],
 }
 registerFromManifest(ROUTES)
 

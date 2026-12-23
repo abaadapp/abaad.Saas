@@ -154,8 +154,18 @@ export default function scenarios(id) {
   for (const k of ['جديد', 'داخل', 'موقوف', 'بدّل هاتفه', 'بلا هاتف', 'مرفوع']) custom(`قراءة بوّابته ${k}`, 'c8_manage', get(`${U}/${id[`r_${k}`]}`))
   custom('قراءة بوّابته لمن يشارك وحده', 'c8_share', get(`${U}/${id['r_بدّل هاتفه']}`))
   custom('قراءة بوّابته لمن ليس له', 'c8_noportal', get(`${U}/${id['r_بدّل هاتفه']}`))
+  // ───── بوّابةُ العملاء من جهة المتجر ─────
+  const G = (k) => `${U}/${id[`r_${k}`]}/portal`, gate = (name, as, steps, more) => add(`portal/${name}`, as, steps, { probe: "select regexp_replace(key, '.*cache-', '') as k, value from cache where key like '%ribbon-portal-stop%' and key not like '%:timer' order by key", ...more })
+  for (const k of ['جديد', 'داخل', 'موقوف', 'بدّل هاتفه', 'بلا هاتف', 'مرفوع']) { gate(`إيقاف ${k}`, 'admin_e', del(G(k))); gate(`سماح ${k}`, 'c8_manage', post(G(k))) }
+  gate('إيقافٌ ثمّ سماحٌ ثمّ إيقاف', 'admin_e', [del(G('داخل')), post(G('داخل')), del(G('داخل'))])
+  gate('إيقاف لمن يشارك وحده', 'c8_share', del(G('داخل'))); gate('إيقاف لمن ليس له', 'c8_noportal', del(G('داخل'))); gate('إيقاف في متجرٍ بلا بوّابة', 'admin_a', del(`${U}/${id['u_كامل']}/portal`)); gate('إيقاف عميل الجار', 'admin_e', del(`${U}/${id['u_كامل']}/portal`))
+  gate('بوّابةٌ عنوانُها لغيره', 'admin_e', del(G('داخل')), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
+  gate('فوق الثلاثين في الدقيقة', 'admin_e', Array.from({ length: 32 }, () => post(G('جديد'))))
+  for (const who of ['admin_e', 'c8_share', 'c8_noportal', 'admin_a']) gate(`الملصق ${who}`, who, { ...get(`${U}/portal/poster`), xhr: false })
+  gate('الملصق بشعارٍ واسم', 'admin_e', { ...get(`${U}/portal/poster`), xhr: false }, { before: ["update businesses set logo = 'products/c8-logo.png' where id = 5", "insert into settings (business_id, key, value) values (5, 'invoice_display_name', ' ريبون <و> \"أخرى\" ')"] })
+  gate('الملصق بشعارٍ خارجيّ', 'admin_e', { ...get(`${U}/portal/poster`), xhr: false }, { before: "update businesses set logo = 'https://x.test/l.png?a=1&b=2' where id = 5" }); gate('الملصق بشعارٍ مفقود', 'admin_e', { ...get(`${U}/portal/poster`), xhr: false }, { before: "update businesses set logo = 'logos/none.png' where id = 5" })
   // ───── أفعالُ صفحة الطلب ─────
-  const D = (k, rest) => `/admin/orders/C8-${k}/${rest}`, order = (name, as, steps, more) => add(`order/${name}`, as, steps, more)
+  const D = (k, rest) => `/admin/orders/${id[`n_${k}`]}/${rest}`, order = (name, as, steps, more) => add(`order/${name}`, as, steps, more)
   for (const k of ['ready', 'recipient', 'nophone', 'gift', 'giftnophone', 'gonecustomer']) order(`إرسال ${k}`, 'admin_a', post(D(k, 'send')))
   order('إرسال إنجليزيّة', 'admin_a', post(D('ready', 'send')), { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" })
   for (const k of ['held', 'neighbour']) order(`إرسال ${k}`, 'admin_a', post(D(k, 'send')))
@@ -163,13 +173,13 @@ export default function scenarios(id) {
   order('إرسال بقسم الطلبات', 'c8_orders', post(D('ready', 'send'))); order('إرسال بلا القسم', 'c8_cust', post(D('ready', 'send')))
   for (const k of ['gift', 'giftknown', 'giftnophone', 'ready', 'notgift', 'giftnomode']) order(`مستلِم الهديّة ${k}`, 'admin_a', post(D(k, 'contact-recipient')))
   for (const k of ['new', 'delivered', 'picked', 'done', 'nobranch', 'nophone']) order(`تقييم Google ${k}`, 'admin_a', post(D(k, 'review-request')))
-  order('تقييم Google لفرعٍ فُكّ ربطه', 'admin_a', post(D('b2', 'review-request')), { before: "update orders set status = 'مكتمل' where number = 'C8-b2'" })
+  order('تقييم Google لفرعٍ فُكّ ربطه', 'admin_a', post(D('b2done', 'review-request')))
   order('تقييم Google برابطٍ محفوظ', 'admin_a', post(D('done', 'review-request')), { before: "update branch_google_places set place_id = 'https://x.test/?placeid=ChIJ-c8-0123456789abcdef&b=1' where place_id like 'ChIJ-c8%'" })
   for (const k of ['ready', 'delivered', 'token', 'written', 'halfwritten', 'allwritten', 'foreignitem', 'nophone']) order(`رأي الزبون ${k}`, 'admin_a', post(D(k, 'review-invite')))
   order('رأي الزبون مرّتين بالرمز نفسه', 'admin_a', [post(D('delivered', 'review-invite')), post(D('delivered', 'review-invite'))])
   for (const k of ['new', 'confirmed', 'ready', 'out', 'delivered', 'cancelled', 'recipient', 'noticed']) order(`إبلاغ الحالة ${k}`, 'admin_a', post(D(k, 'status-notice')))
   order('إبلاغ التسليم مفتوحًا', 'admin_a', post(D('delivered', 'status-notice')), { before: "insert into settings (business_id, key, value) values (1, 'wa_on_delivered', '1')" })
-  order('إبلاغ بلا هاتف', 'admin_a', post(D('gift', 'status-notice')), { before: "update orders set status = 'جاهز' where number = 'C8-gift'" })
+  order('إبلاغ بلا هاتف', 'admin_a', post(D('giftready', 'status-notice')))
   const details = (name, k, body, more) => order(`تفاصيل ${name}`, 'admin_a', putTo(D(k, 'details'), body), more)
   const whole = { fulfillment_type: 'delivery', recipient_name: 'سعاد', recipient_phone: '+968 9999-8888', scheduled_for: '2027-02-01T14:30', occasion_type: 'love', card_message: 'كلّ عام', sender_name: 'أحمد', hide_sender: true, delivery_address: 'العذيبة', delivery_notes: 'اتّصل', internal_notes: 'داخليّ' }
   details('كاملة', 'new', whole); details('كاملة إنجليزيّة', 'new', whole, { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" })
@@ -184,7 +194,7 @@ export default function scenarios(id) {
   details('بلا شيء', 'delivery', {}); details('بلا تبديل', 'delivery', { recipient_name: 'علي', occasion_type: 'birthday' })
   details('للجار', 'neighbour', whole); details('معلَّق', 'held', whole)
   // ───── لوحةُ التجهيز ─────
-  const Q = (k, rest) => `/admin/preparation/C8P-${k}/${rest}`, V = (k, rest) => `/admin/preparation/customer-invoices/${id[`t_${k}`] ?? GONE}/${rest}`, prep = (name, as, steps, more) => add(`prep/${name}`, as, steps, more)
+  const Q = (k, rest) => `/admin/preparation/${id[`n_p-${k}`]}/${rest}`, V = (k, rest) => `/admin/preparation/customer-invoices/${id[`t_${k}`] ?? GONE}/${rest}`, prep = (name, as, steps, more) => add(`prep/${name}`, as, steps, more)
   const tick = (key, checked = true) => ({ key, checked })
   prep('فحص التغليف', 'admin_a', post(Q('today', 'check'), tick('task:instructions'))); prep('فحص التعليمات', 'c8_prep', post(Q('late', 'check'), tick('task:instructions', '1'))); prep('فحص التغليف من جديد', 'admin_a', post(Q('soon', 'check'), tick('task:packaging')))
   prep('فحص ما فُحص', 'admin_a', post(Q('late', 'check'), tick('task:packaging'))); prep('رفع الفحص', 'admin_a', post(Q('late', 'check'), tick('task:packaging', false))); prep('رفع ما لم يُفحص', 'admin_a', post(Q('soon', 'check'), tick('task:packaging', 0)))
@@ -202,6 +212,22 @@ export default function scenarios(id) {
   prep('نقل المهمّة مرّتين معًا', 'admin_a', { parallel: ['admin_a', 'c8_prep'].map((as) => ({ ...post(V('confirmed', 'move'), { status: 'قيد التجهيز' }), as })) }, { anyOrder: true, ignore: ['user_name'] })
   for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone', 'confirmed', 'delivered', 'neighbour']) { prep(`إعادة ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'admin_a', post(V(k, 'requeue'))); prep(`تأكيد ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'c8_prep', post(V(k, 'print-confirm'))) }
   prep('إعادة ورقةٍ زال صندوقُها', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where name = 'صاحبُها'" }); prep('إعادة ورقةٍ بلا صندوق', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where business_id = 1" })
+  // ───── بياناتُ تسليم المهمّة ─────
+  const slip = { fulfillment_type: 'delivery', branch_id: id.b1, scheduled_for: '2027-01-09T16:00', recipient_name: 'منى', recipient_phone: '+968 91112222', delivery_address: 'المعبيلة', delivery_notes: 'الباب الخلفيّ', internal_notes: 'ثلج', is_gift: true, occasion_type: 'love', card_message: 'مبارك', sender_name: 'سعود الحارثي', hide_sender: false }
+  const edit = (name, k, over = {}, as = 'admin_a', more = {}) => add(`slip/${name}`, as, post(V(k, 'details'), { preparation: { ...slip, ...over } }), more)
+  edit('كاملة', 'confirmed'); edit('إنجليزيّة', 'confirmed', {}, 'admin_a', { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" })
+  add('slip/مرّتين لا يتغيّر شيء', 'admin_a', [1, 2].map(() => post(V('confirmed', 'details'), { preparation: slip })))
+  edit('إلى الاستلام يمحو العنوان', 'confirmed', { fulfillment_type: 'pickup' }); edit('نوعٌ لا يصلح لحالها', 'out', { fulfillment_type: 'pickup', branch_id: id.b2 }); edit('مناسبةٌ أخرى بنصّها', 'confirmed', { occasion_type: 'other', occasion_text: 'لقاء' }); edit('نصٌّ لمناسبةٍ معروفة يُترك', 'confirmed', { occasion_text: 'لقاء' }); edit('مناسبةٌ مضافة', 'confirmed', { occasion_type: 'عيد' })
+  edit('البطاقة تكشف المرسل', 'confirmed', { hide_sender: true, card_message: 'من سعود مع الحبّ' }); edit('البطاقة تكشفه وأُكّدت', 'confirmed', { hide_sender: true, card_message: 'من سعود مع الحبّ', card_identity_confirmed: true }); edit('البطاقة لا تكشفه', 'confirmed', { hide_sender: true }); edit('اسمُ المستلِم يشبهه', 'confirmed', { hide_sender: true, card_message: 'إلى سعود', recipient_name: 'سعود' })
+  edit('مرفوضة', 'confirmed', { recipient_phone: 'x', scheduled_for: 'لا', occasion_type: 'zz', fulfillment_type: 'z' }); add('slip/فارغة', 'admin_a', post(V('confirmed', 'details'), {})); add('slip/نصٌّ مكان القائمة', 'admin_a', post(V('confirmed', 'details'), { preparation: 'x' })); edit('توصيلٌ بلا عنوان', 'confirmed', { delivery_address: '' })
+  edit('فرعُ الجار', 'confirmed', { branch_id: id.bother }); edit('فرعٌ محذوف', 'confirmed', { branch_id: id.bdead }); edit('بلا فرعٍ قبلُ', 'late'); edit('مُسلَّمة', 'delivered'); edit('لم تظهر', 'waiting'); edit('للجار', 'neighbour')
+  for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone']) { edit(`وورقتُها ${k}`, k); edit(`إلى فرعٍ آخر وورقتُها ${k}`, k, { branch_id: id.b2 }) }
+  edit('إلى فرعٍ بلا صندوق', 'pending', { branch_id: id.b3 }); edit('بصلاحيّتها في فرعه', 'confirmed', {}, 'c8_prepb1'); edit('إلى فرعٍ ليس له', 'confirmed', { branch_id: id.b2 }, 'c8_prepb1'); edit('من فرعٍ ليس له', 'out', {}, 'c8_prepb1'); edit('بلا صلاحيّتها', 'confirmed', {}, 'c8_prep')
+  edit('والميزةُ مطفأة', 'confirmed', {}, 'admin_a', { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' }); edit('والفاتورةُ ملغاة', 'confirmed', {}, 'admin_a', { before: `update customer_invoices set status = 'ملغاة' where id = (select customer_invoice_id from customer_invoice_preparations where id = ${id.t_confirmed ?? 0})` }); edit('والفاتورةُ تغطّي طلبًا', 'confirmed', {}, 'admin_a', { before: `insert into customer_invoice_orders (customer_invoice_id, order_id) select customer_invoice_id, ${id.d_new ?? 0} from customer_invoice_preparations where id = ${id.t_confirmed ?? 0}` })
+  // ───── ملفُّ البطاقة ─────
+  const card = (name, as, path) => add(`file/${name}`, as, { ...get(path), xhr: false })
+  for (const k of ['pdf', 'png', 'missing', 'nodate', 'closed', 'neighbour']) { card(`الطلب ${k}`, 'admin_a', `/admin/orders/${id[`p_${k}`]}/gift-card`); card(`اللوحة ${k}`, 'c8_prep', `/admin/preparation/${id[`p_${k}`]}/gift-card`) }
+  card('اللوحة من فرعٍ آخر', 'c8_prepb1', `/admin/preparation/${id.p_png}/gift-card`); card('الطلب بلا القسم', 'c8_prep', `/admin/orders/${id.p_pdf}/gift-card`); card('اللوحة بلا القسم', 'c8_orders', `/admin/preparation/${id.p_pdf}/gift-card`); card('اللوحة لطلبٍ لا يُجهَّز', 'admin_a', `/admin/preparation/${id.p_plaincard}/gift-card`); card('الطلب الذي لا يُجهَّز', 'admin_a', `/admin/orders/${id.p_plaincard}/gift-card`)
   // الباب نفسه: الدعمُ والاشتراكُ المنتهي والزائر
   for (const [name, step] of [['كوبون', post(K, full)], ['عميل', post(U, person)], ['قالب', post(T, tpl)]]) {
     add(`gate/دعم ${name}`, 'support:admin_a', step)

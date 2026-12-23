@@ -6,10 +6,14 @@ import * as customerPages from './customer_pages.js'
 import * as orderDetail from './order_detail.js'
 import * as orderPages from './order_pages.js'
 import * as preparation from './preparation.js'
-import { behind } from './gate.js'
+import * as task from './task_details.js'
+import { behind, type Guards } from './gate.js'
+import * as files from './order_files.js'
+import * as portal from './portal_admin.js'
 
 /** CheckPlanFeature::ROUTES: ‎admin.coupons.*‎ */
-const MARKETING = 'marketing_tools'
+const MARKETING = { feature: 'marketing_tools' }
+const PORTAL: Guards = { throttle: ['ribbon-portal-stop', 30] }
 export default class OrdersController {
   couponsStore = behind(coupons.store, MARKETING)
   couponsLimits = behind(coupons.limits, MARKETING)
@@ -52,4 +56,12 @@ export default class OrdersController {
   taskRequeue = behind(preparation.invoiceRequeue)
   taskPrintConfirm = behind(preparation.invoicePrintConfirm)
   taskMove = behind(preparation.invoiceMove)
+
+  portalStop = behind(portal.stop, PORTAL)
+  portalAllow = behind(portal.allow, PORTAL)
+  portalPoster = behind(portal.poster)
+
+  taskDetails = behind(task.details, { may: 'customerInvoice.preparation.edit' })
+  orderCardFile = behind(files.orderCard)
+  preparationCardFile = behind(files.boardCard)
 }

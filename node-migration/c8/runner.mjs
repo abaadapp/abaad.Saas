@@ -8,13 +8,30 @@ const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثو
 const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 /** رمزُ رأي الزبون عشوائيّ (Str::random 22): يُقارَن شكلُه، والثابتُ في البذور يبقى حرفيًّا */
 const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
+for (const k of ['token_hash', 'phone_hash_', 'nonce']) SECRET[k] = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hex»' : v)
 SECRET.review_token = (v) => (v === FIXED_TOKEN ? v : /^[A-Za-z0-9]{22}$/.test(v) ? '«review»' : v)
 const maskReview = (s) => s.replace(/(%2F)([A-Za-z0-9]{22})(?![A-Za-z0-9%])/g, (m, a, t) => (t === FIXED_TOKEN ? m : a + '«review»'))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
 const byId = (a, b) => (a.id ?? 0) - (b.id ?? 0)
+/** صفوفُ جداولَ بعينها من مخطّط: القاعدةُ كلُّها تُقارَن بتجزئتها، ولا يُقرأ إلّا ما تبدّل */
+async function rowsOf(schema, tables) {
+  if (!tables.length) return {}
+  const found = await q(tables.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) rows from ${schema}."${t}" x`).join(' union all '))
+  return Object.fromEntries(found.map((r) => [r.t, r.rows]))
+}
+let pristine = null
+/** حالُ البدء: لقطةُ الأساس، وما بدّله `before` بعدها */
+async function mark(def) {
+  pristine ??= await state.tableHashes()
+  if (!def.before) return { hashes: pristine, kept: {} }
+  const hashes = await state.tableHashes()
+  return { hashes, kept: await rowsOf('public', Object.keys(hashes).filter((t) => hashes[t] !== pristine[t] && !NOISE.includes(t))) }
+}
 async function delta() {
-  const now = Date.now(), out = {}
-  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted.toSorted(byId) }
+  const now = Date.now(), out = {}, hashes = await state.tableHashes()
+  const changed = Object.keys(hashes).filter((t) => hashes[t] !== base.hashes[t] && !NOISE.includes(t))
+  const before = { ...(await rowsOf('fnd_base', changed.filter((t) => !base.kept[t]))), ...base.kept }
+  for (const [t, d] of Object.entries(await state.deltaOf(before, await rowsOf('public', changed)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted.toSorted(byId) }
   return out
 }
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
@@ -40,7 +57,7 @@ async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
-  base = await state.dumpState(NOISE)
+  base = await mark(def)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))

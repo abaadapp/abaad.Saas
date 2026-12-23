@@ -123,7 +123,7 @@ export async function customOccasions(bid: number): Promise<string[]> {
   const words = Object.values(list).map((v) => String(v ?? '').trim())
   return [...new Set(words.filter((v) => v !== ''))].slice(0, 20)
 }
-const oneOf = (list: string[]) => `in:${list.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')}`
+export const oneOf = (list: string[]) => `in:${list.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')}`
 const FIELDS = [
   'fulfillment_type',
   'recipient_name',

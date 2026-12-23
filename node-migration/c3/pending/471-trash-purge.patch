@@ -1,0 +1,110 @@
+# C3 — نقلُ إصلاح Laravel #471 (commit 0c2fb7b60) إلى Node، غيرُ مطبَّق. يُطبَّق حين يُعلَن في INBOX-C3 أنّ الإصلاح وصل origin/migration/nodejs:
+#   git merge origin/migration/nodejs && bash node-migration/setup.sh && git apply node-migration/c3/pending/471-trash-purge.patch && node c3/run-scenarios.mjs --only trash:purge
+# أُثبت 2026-12-23 أمام نسخةٍ مؤقّتة من laravel-ref فيها ملفّاتُ 0c2fb7b60 الثلاثة (ABAAD_LARAVEL_DIR): 21 سيناريو، 0 فرق.
+--- a/node-migration/server/app/console/commands/trash_purge.ts
++++ b/node-migration/server/app/console/commands/trash_purge.ts
+@@ -1,11 +1,11 @@
+-import { command, OK } from '../define.js'
++import { command, FAILED, OK } from '../define.js'
+ import { type Ctx, type Row, cachePrefix, num } from '../ctx.js'
+ import { now, stamp } from '../clock.js'
+ import { EXPENSE } from '../support/books.js'
+ import { deleteFile, forgetImage } from '../support/files.js'
+ 
+ const WINDOW = 90, DISMISSALS = 30, HISTORY = 30
+-/** DomainException: صفٌّ يُترك في مكانه، والبقيّةُ تمضي. وما عداه (قيدُ مفتاحٍ أجنبيّ مثلًا) يُسقط الأمرَ كلَّه — كما في Laravel */
++/** DomainException: رفضٌ معروف، يبقى الصفُّ في المحذوفات. وما عداه يُبلَّغ ويُسمّى صفُّه ولا يوقف البقيّة، ثمّ يخرج الأمرُ بفشل */
+ class Kept extends Error {}
+ 
+ /** Books::expenseHasHistory */
+@@ -20,6 +20,9 @@
+ const productKept = async (x: Ctx, p: Row) => Math.trunc(num(p.quantity)) !== 0
+   || (await x.one('select 1 from branch_stocks where product_id = $1 and quantity <> 0 limit 1', [p.id])) !== null
+   || (await x.one('select 1 from stock_adjustments where product_id = $1 limit 1', [p.id])) !== null
++  || (await x.one('select 1 from recipe_items where component_product_id = $1 limit 1', [p.id])) !== null
++/** TrashController::customerPurgeRefusal — مستنداتٌ ماليّة تبقى بصاحبها */
++const customerKept = async (x: Ctx, id: number) => { for (const t of ['customer_invoices', 'customer_payments', 'customer_payment_links']) if (await x.one(`select 1 from ${t} where customer_id = $1 limit 1`, [id])) return true; return false }
+ /** BoutiqueHistory::productSold */
+ const soldForBoutique = async (x: Ctx, id: number) => (await x.one('select 1 from order_items where product_id = $1 and boutique_id is not null limit 1', [id])) !== null
+   || (await x.one('select 1 from boutique_component_dues where product_id = $1 limit 1', [id])) !== null
+@@ -47,16 +50,19 @@
+   async product(x, row) {
+     if (await soldForBoutique(x, Number(row.id))) throw new Kept()
+     await x.tx(async () => {
+-      const p = await x.one('select * from products where business_id = $1 and id = $2 limit 1 for update', [row.business_id, row.id])
+-      if (!p) return
+-      if (await productKept(x, p)) throw new Kept()
++      const p = await x.one('select * from products where business_id = $1 and id = $2 and deleted_at is not null limit 1 for update', [row.business_id, row.id])
++      if (!p || (await productKept(x, p))) throw new Kept()
+       for (const f of await filesOf(x, p)) await forgetImage(f, async () => (await filesOf(x, p)).includes(f))
+       await x.q('delete from branch_stocks where product_id = $1', [p.id])
+       await x.q('delete from products where id = $1', [p.id])
+     })
+   },
+   async customer(x, row) {
+-    await x.q('delete from customers where id = $1', [row.id])
++    await x.tx(async () => {
++      const c = await x.one('select id from customers where business_id = $1 and id = $2 and deleted_at is not null limit 1 for update', [row.business_id, row.id])
++      if (!c || (await customerKept(x, Number(c.id)))) throw new Kept()
++      await x.q('delete from customers where id = $1', [c.id])
++    })
+     if (row.business_id) { const key = cachePrefix() + 'customer-phone-review-ids:' + row.business_id; await x.q('delete from cache where key = any($1)', [[key, cachePrefix() + 'illuminate:cache:flexible:created:customer-phone-review-ids:' + row.business_id]]) }
+   },
+ }
+@@ -69,13 +75,15 @@
+   async run(x, input) {
+     const asked = input.value('days'), days = asked === null || asked === '' || asked === '0' ? WINDOW : Math.trunc(num(asked)), dry = input.flag('dry-run')
+     const cutoff = stamp(now().minus({ days }))
+-    let total = 0, kept = 0, keptProducts = 0
++    let total = 0, kept = 0, keptProducts = 0, keptCustomers = 0, refused = 0
++    const failed: string[] = []
+     for (const [type, table] of [['product', 'products'], ['expense', 'expenses'], ['customer', 'customers']]) {
+       let erased = 0
+       for (const row of await x.q(`select * from ${table} where deleted_at is not null and deleted_at < $1`, [cutoff])) {
+         if (type === 'expense' && ((await hasHistory(x, row)) || (await settlesSheet(x, row)))) { kept++; continue }
+         if (type === 'product' && (await productKept(x, row))) { keptProducts++; continue }
+-        if (!dry) { try { await PURGE[type](x, row) } catch (e) { if (e instanceof Kept) continue; throw e } }
++        if (type === 'customer' && (await customerKept(x, Number(row.id)))) { keptCustomers++; continue }
++        if (!dry) { try { await PURGE[type](x, row) } catch (e) { if (e instanceof Kept) refused++; else { failed.push(`${type}#${row.id}`); x.report(e, { type, id: Number(row.id), business_id: Number(row.business_id) }) } continue } }
+         erased++; total++
+       }
+       x.line(`  ${type.padEnd(8)} ${erased}`)
+@@ -83,6 +91,8 @@
+     x.info(dry ? `سيُمحى ${total} صفًّا مضى على حذفها أكثر من ${days} يومًا` : `مُحي ${total} صفًّا نهائيًّا (أقدم من ${days} يومًا)`)
+     if (kept > 0) x.line(`  أُبقي ${kept} مصروفًا دليلًا محاسبيًّا لا يُمحى — له قيدٌ في الدفتر، أو هو مصروفُ ورقة تسوية بوتيك`)
+     if (keptProducts > 0) x.line(`  أُبقي ${keptProducts} صنفًا في المحذوفات — له رصيدٌ في المخزون أو سجلُّ تسويات بقيودها؛ يُشطب رصيدُه من «تسويات المخزون» أولًا`)
++    if (keptCustomers > 0) x.line(`  أُبقي ${keptCustomers} عميلًا في المحذوفات — له فواتير أو تحصيلات أو روابط دفع تبقى بصاحبها`)
++    if (refused > 0) x.line(`  تُخطّي ${refused} صفًّا رُفض محوُه عند دوره (استُعيد قبل لحظة، أو صار له سجلّ) — مسمًّى في السجلّ`)
+     const sweep = async (label: string, table: string, where: string, age: number, will: (n: number) => string, did: (n: number) => string) => {
+       const before = stamp(now().minus({ days: age })), n = Number((await x.one(`select count(*) as n from ${table} where ${where} < $1`, [before]))!.n)
+       if (!dry && n > 0) await x.q(`delete from ${table} where ${where} < $1`, [before])
+@@ -90,6 +100,7 @@
+     }
+     await sweep('تنبيهات', 'dismissed_notifications', 'created_at', DISMISSALS, (n) => `سيُمحى ${n} صفَّ إخفاءٍ انقضت مدّته`, (n) => `مُحي ${n} صفَّ إخفاءٍ انقضت مدّته (أقدم من ${DISMISSALS} يومًا)`)
+     await sweep('دورات', 'notification_states', 'resolved_at', HISTORY, (n) => `سيُمحى ${n} صفَّ متابعةٍ خرج من السجلّ`, (n) => `مُحي ${n} صفَّ متابعةٍ خرج من السجلّ (أقدم من ${HISTORY} يومًا)`)
++    if (failed.length) { x.line(`تعذّر محوُ ${failed.length} صفًّا بخطأٍ غير متوقَّع: ${failed.join('، ')} — التفاصيل في السجلّ`); return FAILED }
+     return OK
+   },
+ })
+--- a/node-migration/c3/scenarios/05-trash.mjs
++++ b/node-migration/c3/scenarios/05-trash.mjs
+@@ -37,11 +37,14 @@
+   t('expense-with-movement-and-attachment', async (h) => { const tx = await h.ins('transactions', { business_id: 1, amount: 5, type: 'مصروف', reference: 'T1', description: 'x', deleted_at: OLD }); await expense(h, { transaction_id: tx.id, attachment: put(LOC, `att/${DIR}/a.pdf`) }); await expense(h, { attachment: 'http://x/y.pdf' }); put(LOC, `att/${DIR}/b.pdf`) }, { expect: gone('transactions', 1) }),
+   t('payroll-expense-is-never-erased', async (h) => { await expense(h, { payroll_key: '1:2:2026-01' }); await expense(h) }, { expect: gone('expenses', 1) }),
+   t('customer-cache-forgotten', async (h) => { await cust(h); await cust(h, { business_id: 2 }); for (const b of [1, 2, 3]) await h.q(`insert into cache values ($1,'s:1:"x";',2000000000)`, ['abad-pos-cache-customer-phone-review-ids:' + b]) }, { expect: gone('customers', 2) }),
+-  // laravel-defect-pending-fix (#471) — LARAVEL-DIFFERENCES C3: عميلٌ في السلّة له فاتورةٌ (قيدٌ أجنبيّ RESTRICT) يُسقط الأمرَ كلَّ ليلة، فلا يُكنس ما بعده
+-  t('customer-with-an-invoice-stops-the-command', async (h) => { const c = await cust(h); await h.ins('customer_invoices', { business_id: 1, customer_id: c.id }); await cust(h); await expense(h); await h.ins('dismissed_notifications', { user_id: 2, notif_key: 'old', created_at: '2026-01-01' }) }, { defect: '#471', maskOut: () => '', expect: (d, o) => (o[0].code === 1 && !d.customers && !d.dismissed_notifications && d.expenses.deleted.length === 1 ? null : 'expected exit 1 with the rest untouched') }),
+-  t('product-inside-a-recipe-stops-the-command', async (h) => { const c = await product(h), p = await product(h, { deleted_at: null }); await h.ins('recipe_items', { business_id: 1, product_id: p.id, component_product_id: c.id, quantity: 1 }); await expense(h) }, { defect: '#471', maskOut: () => '', writes: false, expect: (d, o) => (o[0].code === 1 ? null : 'expected exit 1') }),
+-  // C3-3: صنفٌ استُعيد بين قراءة القائمة ودوره (مشغّلٌ في القاعدة يستعيده لحظةَ محو الأوّل) يُمحى وهو قائم
+-  t('restored-before-its-turn-is-erased-anyway', async (h) => { await h.q(NO_TRIG); const a = await product(h), b = await product(h); await h.q(`create function c3_trash() returns trigger language plpgsql as $$ begin if old.id = ${a.id} then update products set deleted_at = null where id = ${b.id}; end if; return null; end $$; create trigger c3_trash after delete on products for each row execute function c3_trash()`) }, { defect: '#471', run: [[TP]], after: (h) => h.q(NO_TRIG), expect: gone('products', 2) }),
++  // #471: ما لا يُمحى يبقى في المحذوفات وتمضي البقيّة؛ والمستعادُ لا يُمسّ؛ والعطبُ غيرُ المتوقَّع يُسمّى صفُّه ويخرج الأمرُ بفشلٍ بعد أن يتمّ
++  t('customer-with-papers-is-kept', async (h) => { for (const [table, o] of [['customer_invoices', {}], ['customer_payments', { number: 'R1', amount: 1, method: 'نقدي', occurred_at: '2026-01-01' }], ['customer_payment_links', { reference: 'L1', amount: 1, currency: 'OMR' }]]) { const c = await cust(h); await h.ins(table, { business_id: 1, customer_id: c.id, ...o }) } await cust(h); await expense(h); await h.ins('dismissed_notifications', { user_id: 2, notif_key: 'old', created_at: '2026-01-01' }) }, { expect: (d, o) => (o[0].code === 0 && d.customers.deleted.length === 1 && d.dismissed_notifications && /أُبقي 3 عميلًا/.test(o[0].out) ? null : o[0].out) }),
++  t('customer-with-papers-dry', async (h) => { const c = await cust(h); await h.ins('customer_invoices', { business_id: 1, customer_id: c.id }); await cust(h) }, { run: [[TP, '--dry-run']], writes: false }),
++  t('product-inside-a-recipe-is-kept', async (h) => { const c = await product(h), p = await product(h, { deleted_at: null }); await h.ins('recipe_items', { business_id: 1, product_id: p.id, component_product_id: c.id, quantity: 1 }); await expense(h) }, { expect: (d, o) => (o[0].code === 0 && !d.products && d.expenses.deleted.length === 1 ? null : o[0].out) }),
++  ...['products', 'customers'].map((table) => t('restored-before-its-turn-' + table, async (h) => { await h.q(NO_TRIG); const make = table === 'products' ? product : cust, a = await make(h), b = await make(h); await make(h)
++    await h.q(`create function c3_trash() returns trigger language plpgsql as $$ begin if old.id = ${a.id} then update ${table} set deleted_at = null where id = ${b.id}; end if; return null; end $$; create trigger c3_trash after delete on ${table} for each row execute function c3_trash()`) }, { run: [[TP]], after: (h) => h.q(NO_TRIG), expect: (d, o) => gone(table, 2)(d) ?? (/تُخطّي 1/.test(o[0].out) ? null : o[0].out) })),
++  ...['products', 'expenses', 'customers'].map((table) => t('unexpected-error-does-not-stop-the-rest-' + table, async (h) => { await h.q(NO_TRIG); const make = { products: product, expenses: expense, customers: cust }[table], a = await make(h); await make(h); await expense(h); await h.ins('dismissed_notifications', { user_id: 2, notif_key: 'old', created_at: '2026-01-01' })
++    await h.q(`create function c3_trash() returns trigger language plpgsql as $$ begin if old.id = ${a.id} then raise exception 'refused'; end if; return old; end $$; create trigger c3_trash before delete on ${table} for each row execute function c3_trash()`) }, { run: [[TP]], after: (h) => h.q(NO_TRIG), expect: (d, o) => (o[0].code === 1 && d.dismissed_notifications && d.expenses ? null : o[0].out) })),
+   t('dismissals-and-finished-followups', async (h) => { for (const created_at of ['2026-05-02 02:29:59', '2026-05-02 02:30:00']) await h.ins('dismissed_notifications', { user_id: 2, notif_key: 'k' + created_at.at(-1), created_at }); let i = 0; for (const resolved_at of ['2026-05-02 02:29:59', '2026-05-02 02:30:00', null]) await h.ins('notification_states', { business_id: 1, user_id: 2, label: 'x', resolved_at, notif_key: 'n' + i++ }) }, { expect: gone('notification_states', 1) }),
+   t('two-at-once', async (h) => { for (let i = 0; i < 5; i++) { await product(h); await cust(h); const tx = await h.ins('transactions', { business_id: 1, amount: 5, type: 'مصروف', reference: 'T' + i, description: 'x' }); await expense(h, { transaction_id: tx.id }) } }, { run: [{ parallel: [[TP], [TP]] }], unordered: true, maskOut: () => '', expect: gone('expenses', 5) }),
+ ]

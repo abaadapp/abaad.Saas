@@ -73,7 +73,7 @@ export default [
   post('utc-day-differs', async (h) => { await order(h, { ordered_at: '2026-03-01 01:00:00' }) }),
   post('branch-and-seller', async (h) => { const b = (await h.q('select id from branches where business_id=1 limit 1'))[0]; const u = (await h.q('select id from users where business_id=1 limit 1'))[0]; await order(h, { branch_id: b?.id ?? null, user_id: u.id }) }),
   post('many', async (h) => { for (let i = 0; i < 25; i++) await order(h, { subtotal: (i * 1.111 + 0.5).toFixed(3), total: (i * 1.111 + 0.5).toFixed(3), payment_method: i % 2 ? 'نقدي' : 'بطاقة' }, [{ cost: (i * 0.337).toFixed(3), quantity: (i % 4) + 1 }]) }, { expect: entries(50 - 1) }),
-  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { run: [{ parallel: [[POST], [POST]] }], maskOut: () => '', expect: (d) => (d.journal_entries.inserted.length >= 24 ? null : 'at least 24'),
+  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { defect: '#472', run: [{ parallel: [[POST], [POST]] }], maskOut: () => '', expect: (d) => (d.journal_entries.inserted.length >= 24 ? null : 'at least 24'),
     // Laravel يفحص «أله قيد؟» قبل القفل: تشغيلان معًا يرحّلان البيعةَ مرّتين (LARAVEL-DIFFERENCES — C3). يحرسه withoutOverlapping وحدَه، فلا يُقارَن العدد بل أنّ كلّ بيعةٍ رُحّلت بقيديها
     race: (d) => [...new Set(d.journal_entries.inserted.map((e) => e.sourceable_id + e.source))].sort() }),
 

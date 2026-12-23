@@ -1,7 +1,7 @@
 // C8 — سيناريوهاتُ الكتابة. كلُّ واحدٍ يُشغَّل على Laravel ثمّ Node من لقطةٍ واحدة (c4/runner.mjs): الردّ والجلسة وكلُّ جدولٍ وختمُ المتجر و`probe`.
 const post = (path, body) => ({ path, body, method: 'POST' }), putTo = (path, body) => ({ path, body, method: 'PUT' })
 const patchTo = (path, body) => ({ path, body, method: 'PATCH' }), del = (path) => ({ path, method: 'DELETE' })
-const GONE = 999999
+const GONE = 999999, get = (path) => ({ path, method: 'GET', body: undefined })
 export const PHONES = "select key from cache where key like '%phone-review%' order by key"
 export default function scenarios(id) {
   const out = [], add = (name, as, steps, more = {}) => out.push({ name, as, steps: [steps].flat(), ...more })
@@ -114,6 +114,8 @@ export default function scenarios(id) {
   inside('رفع الحظر بصلاحيّته', 'محظور', { alert_enabled: false }, 'c8_custset')
   inside('الحظر يبقى', 'محظور', { alert_enabled: true, alert_type: 'block', alert_reason: 'آخر' }, 'c8_cust')
   inside('للجار', 'جار', {})
+  inside('غيرُ محظورٍ بلا صلاحيّة التجاوز', 'فارغ', { birth_day: 1, birth_month: 1 }, 'c8_cust')
+  inside('بلا تبديل', 'كامل', { birth_day: 5, birth_month: 6, birth_year: 1990 })
   const points = (name, who, body, as = 'admin_a', more = {}) => custom(`نقاط ${name}`, as, post(of(who, '/points-adjust'), body), more)
   points('زيادة', 'كامل', { direction: 'add', points: '30', reason: ' هديّة ' })
   points('نقص', 'كامل', { direction: 'deduct', points: 120, reason: 'تصحيح' })
@@ -137,6 +139,7 @@ export default function scenarios(id) {
   custom('افتراضيٌّ لعنوانٍ ليس له', 'admin_a', post(of('كامل', `/addresses/${id['a_وحيد']}/default`)))
   custom('حذف الافتراضيّ يورّث', 'admin_a', del(of('كامل', `/addresses/${id['a_بيت']}`)))
   custom('حذف غير الافتراضيّ', 'admin_a', del(of('كامل', `/addresses/${id['a_عمل']}`)))
+  custom('حذف غير الافتراضيّ والأقدمُ ليس افتراضيًّا', 'admin_a', del(of('عناوين', `/addresses/${id['a_ع٣']}`)))
   custom('حذف العنوان الوحيد', 'admin_a', del(of('محظور', `/addresses/${id['a_وحيد']}`)))
   custom('حذف عنوان الجار', 'admin_a', del(of('جار', `/addresses/${id['a_الجار']}`)))
   custom('استعادة', 'admin_a', post(of('محذوف', '/restore')))
@@ -146,6 +149,11 @@ export default function scenarios(id) {
   custom('محو بلا الإعدادات', 'c8_cust', del(of('محذوف', '/purge')))
   custom('محو غير محذوف', 'admin_a', del(of('كامل', '/purge')))
   custom('محو محذوف الجار', 'admin_a', del(of('جارمحذوف', '/purge')))
+  // قراءةٌ تكتب: روابطُ دفعٍ انقضت تُنهى، ورابطُ بوّابةٍ تبدّل هاتفُ صاحبه يُغلق هو وأجهزتُه
+  for (const who of ['admin_a', 'c8_cust']) custom(`قراءة ملفّه تُنهي روابطه المنقضية ${who}`, who, get(of('كامل')))
+  for (const k of ['جديد', 'داخل', 'موقوف', 'بدّل هاتفه', 'بلا هاتف', 'مرفوع']) custom(`قراءة بوّابته ${k}`, 'c8_manage', get(`${U}/${id[`r_${k}`]}`))
+  custom('قراءة بوّابته لمن يشارك وحده', 'c8_share', get(`${U}/${id['r_بدّل هاتفه']}`))
+  custom('قراءة بوّابته لمن ليس له', 'c8_noportal', get(`${U}/${id['r_بدّل هاتفه']}`))
   // الباب نفسه: الدعمُ والاشتراكُ المنتهي والزائر
   for (const [name, step] of [['كوبون', post(K, full)], ['عميل', post(U, person)], ['قالب', post(T, tpl)]]) {
     add(`gate/دعم ${name}`, 'support:admin_a', step)

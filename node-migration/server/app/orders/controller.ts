@@ -2,6 +2,8 @@
 import * as coupons from './coupons.js'
 import * as templates from './custom_templates.js'
 import * as customers from './customers.js'
+import * as customerPages from './customer_pages.js'
+import * as orderPages from './order_pages.js'
 import { behind } from './gate.js'
 
 /** CheckPlanFeature::ROUTES: ‎admin.coupons.*‎ */
@@ -17,6 +19,8 @@ export default class OrdersController {
   templatesDestroy = behind(templates.destroy)
   templatesReorder = behind(templates.reorder)
 
+  customersIndex = behind(customerPages.index)
+  customersShow = behind(customerPages.show)
   customersStore = behind(customers.store)
   customersUpdate = behind(customers.update)
   customersDestroy = behind(customers.destroy)
@@ -29,4 +33,7 @@ export default class OrdersController {
   customersAddressDelete = behind(customers.deleteAddress)
   customersRestore = behind(customers.restore)
   customersPurge = behind(customers.purge)
+
+  ordersIndex = behind(orderPages.index)
+  ordersCollection = behind(orderPages.collection)
 }

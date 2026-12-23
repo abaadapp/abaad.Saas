@@ -1,6 +1,6 @@
 # C8 — جدولُ المسارات (مولَّد: node c8/routes.mjs)
 
-94 مسارًا؛ المسجَّل في Node من هذا الفرع: 20. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
+94 مسارًا؛ المسجَّل في Node من هذا الفرع: 24. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
 
 | المسار | الاسم | الوسائط | المتحكّم | الخدمات | النوع | الحال |
 |---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@
 | POST /admin/custom-order-templates/reorder | admin.customOrders.reorder | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomOrderTemplateController@reorder |  | كتابة | مسجَّل في Node |
 | DELETE /admin/custom-order-templates/{id} | admin.customOrders.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomOrderTemplateController@destroy | Activity | كتابة · مال/مخزون | مسجَّل في Node |
 | PUT /admin/custom-order-templates/{id} | admin.customOrders.update | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomOrderTemplateController@update | Activity | كتابة | مسجَّل في Node |
-| GET /admin/customers | admin.customers.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@index | CustomerPhone، CustomersList، Demo، Pagination، Portal، ReportingPeriod، Sort | قراءة | — |
+| GET /admin/customers | admin.customers.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@index | CustomerPhone، CustomersList، Demo، Pagination، Portal، ReportingPeriod، Sort | قراءة | مسجَّل في Node |
 | POST /admin/customers | admin.customers.store | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@store | Activity، Customers | كتابة | مسجَّل في Node |
 | GET /admin/customers/export/pdf | admin.customers.export.pdf | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@exportPdf | Activity، Demo، Pdf | قراءة · PDF | — |
 | GET /admin/customers/export/xlsx | admin.customers.export.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerImportExportController@exportXlsx | Activity | قراءة | — |
@@ -23,7 +23,7 @@
 | GET /admin/customers/portal/poster | admin.customers.portal.poster | auth → export.tenant → tenant → business → panel → ability → plan | Admin\RibbonPortalController@poster | Demo، InvoiceBranding، Portal، Qr | قراءة | — |
 | GET /admin/customers/xlsx | admin.customers.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\ReportExportController@customersXlsx | Activity، CustomersList | قراءة | C2 (منقول) |
 | DELETE /admin/customers/{id} | admin.customers.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@destroy | Activity | كتابة · مال/مخزون | مسجَّل في Node |
-| GET /admin/customers/{id} | admin.customers.show | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PageController@customersShow | CustomerCollections، CustomerFlags، Demo، PaymentLinks، SalesRegister | قراءة | — |
+| GET /admin/customers/{id} | admin.customers.show | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PageController@customersShow | CustomerCollections، CustomerFlags، Demo، PaymentLinks، SalesRegister | قراءة | مسجَّل في Node |
 | PUT /admin/customers/{id} | admin.customers.update | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@update | Activity، Customers | كتابة | مسجَّل في Node |
 | POST /admin/customers/{id}/addresses | admin.customers.addresses.save | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@saveAddress | Activity | كتابة | مسجَّل في Node |
 | DELETE /admin/customers/{id}/addresses/{addressId} | admin.customers.addresses.delete | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CustomerController@deleteAddress | Activity | كتابة | مسجَّل في Node |
@@ -38,8 +38,8 @@
 | DELETE /admin/customers/{id}/purge | admin.customers.purge | auth → export.tenant → tenant → business → panel → ability → plan | Admin\TrashController@purge | Activity | كتابة | مسجَّل في Node |
 | POST /admin/customers/{id}/restore | admin.customers.restore | auth → export.tenant → tenant → business → panel → ability → plan | Admin\TrashController@restore | Activity، PlanLimits | كتابة | مسجَّل في Node |
 | GET /admin/customers/{id}/statement | admin.customers.statement | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@customerStatement | Activity، Demo، SalesRegister، TenantExportGuard | قراءة · PDF | — |
-| GET /admin/orders | admin.orders.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@index | AllSalesList، ListFilters، OrderStatus، OrdersList، Pagination، PaidLinksList، SalesChannel، Sort | قراءة | — |
-| GET /admin/orders/collections/{id} | admin.orders.collection | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@collection | PaidLinksList | قراءة | — |
+| GET /admin/orders | admin.orders.index | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@index | AllSalesList، ListFilters، OrderStatus، OrdersList، Pagination، PaidLinksList، SalesChannel، Sort | قراءة | مسجَّل في Node |
+| GET /admin/orders/collections/{id} | admin.orders.collection | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@collection | PaidLinksList | قراءة | مسجَّل في Node |
 | GET /admin/orders/export-pdf | admin.orders.exportPdf | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@ordersReport | Activity، AllSalesList، Demo، OrderStatus، OrdersList، PaidLinksList، TenantExportGuard | قراءة · PDF | — |
 | GET /admin/orders/export-xlsx | admin.orders.xlsx | auth → export.tenant → tenant → business → panel → ability → plan | Admin\ReportExportController@ordersXlsx | Activity، AllSalesList، OrdersList، PaidLinksList | قراءة | C2 (منقول) |
 | GET /admin/orders/{id}/gift-card | admin.orders.giftcard | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderAttachmentController@giftCard | PreparationScope | قراءة | — |

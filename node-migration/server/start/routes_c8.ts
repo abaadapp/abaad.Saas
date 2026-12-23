@@ -14,6 +14,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customOrders.destroy': [C, 'templatesDestroy'],
   'admin.customOrders.reorder': [C, 'templatesReorder'],
 
+  'admin.customers.index': [C, 'customersIndex'],
+  'admin.customers.show': [C, 'customersShow'],
   'admin.customers.store': [C, 'customersStore'],
   'admin.customers.update': [C, 'customersUpdate'],
   'admin.customers.destroy': [C, 'customersDestroy'],
@@ -26,6 +28,9 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customers.addresses.delete': [C, 'customersAddressDelete'],
   'admin.customers.restore': [C, 'customersRestore'],
   'admin.customers.purge': [C, 'customersPurge'],
+
+  'admin.orders.index': [C, 'ordersIndex'],
+  'admin.orders.collection': [C, 'ordersCollection'],
 }
 registerFromManifest(ROUTES)
 

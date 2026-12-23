@@ -1,0 +1,49 @@
+/**
+ * C14 — مساراتُ ‎/admin/products‎. الطريقةُ والمسارُ وقيودُه من المانيفست، والترتيبُ ترتيبُ Laravel: الثابتُ قبل ‎{id}‎.
+ * يلزمه في start/routes.ts سطرُ الاستيراد وحذفُ مسارات T5A/T5B للمنتجات (PROGRESS-C14 §8؛ c14/hooks.py يطبّقها في نسخة الاختبار).
+ */
+import config from '@adonisjs/core/services/config'
+import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
+
+const C = () => import('../app/products/controller.js')
+const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'admin.products.store': [C, 'store'],
+  'admin.products.bulk': [C, 'bulk'],
+
+  'admin.products.categories.store': [C, 'storeCategory'],
+  'admin.products.categories.order': [C, 'orderCategories'],
+  'admin.products.categories.update': [C, 'updateCategory'],
+  'admin.products.categories.destroy': [C, 'destroyCategory'],
+  'admin.products.categories.card': [C, 'categoryCard'],
+  'admin.products.categories.cardImage.clear': [C, 'clearCategoryCardImage'],
+
+  'admin.products.addons.store': [C, 'storeAddon'],
+  'admin.products.addons.display': [C, 'addonsDisplay'],
+  'admin.products.addons.update': [C, 'updateAddon'],
+  'admin.products.addons.link': [C, 'link'],
+  'admin.products.addons.unlink': [C, 'unlink'],
+  'admin.products.addons.sync': [C, 'syncAddons'],
+  'admin.products.addons.destroy': [C, 'destroyAddon'],
+
+  'admin.products.variants.store': [C, 'storeVariant'],
+  'admin.products.variants.update': [C, 'updateVariant'],
+  'admin.products.variants.destroy': [C, 'destroyVariant'],
+  'admin.products.recipe.store': [C, 'storeRecipeItem'],
+  'admin.products.recipe.update': [C, 'updateRecipeItem'],
+  'admin.products.recipe.destroy': [C, 'destroyRecipeItem'],
+  'admin.products.boutique-parts.store': [C, 'storeBoutiquePart'],
+  'admin.products.boutique-parts.destroy': [C, 'destroyBoutiquePart'],
+
+  'admin.products.duplicate': [C, 'duplicate'],
+  'admin.products.toggle': [C, 'toggle'],
+  'admin.products.quick': [C, 'quickUpdate'],
+  'admin.products.websiteStatus': [C, 'websiteStatus'],
+  'admin.products.update': [C, 'update'],
+  'admin.products.destroy': [C, 'destroy'],
+}
+registerFromManifest(ROUTES)
+
+// جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP
+const manual = config.get<string[]>('bodyparser.multipart.processManually')
+for (const { pattern, method, name } of registeredFromManifest())
+  if (method !== 'GET' && name in ROUTES) manual.push(pattern)

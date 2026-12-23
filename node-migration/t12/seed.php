@@ -254,4 +254,7 @@ DB::table('businesses')->where('id', $extraBiz[2])->update(['tier' => 'gold', 'l
 foreach ([[$extraBiz[0], 'T12 منتج 1', null], [$extraBiz[0], 'T12 منتج 2', null], [$extraBiz[0], 'T12 منتج محذوف', now()], [$extraBiz[1], 'T12 منتج 3', null]] as [$bid, $nm, $del]) {
     DB::table('products')->insert(['business_id' => $bid, 'name' => $nm, 'price' => 1, 'created_at' => now(), 'updated_at' => now(), 'deleted_at' => $del]);
 }
+DB::table('users')->insert(['name' => 'T12 بلا متجر', 'email' => 't12dash10@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => null, 'status' => 'نشط', 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 موقوف', 'email' => 't12dash11@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d1->id, 'status' => 'موقوف', 'created_at' => now(), 'updated_at' => now()]);
+DB::table('users')->insert(['name' => 'T12 كاشير بلا صلاحيات', 'email' => 't12dash12@poc.test', 'password' => Hash::make('x'), 'role' => 'cashier', 'business_id' => $d1->id, 'status' => 'نشط', 'permissions' => json_encode([]), 'created_at' => now(), 'updated_at' => now()]);
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

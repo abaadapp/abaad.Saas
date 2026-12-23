@@ -16,6 +16,8 @@ import { roundN } from '../t5/round.js'
 import { NotPortedData, platformShared } from '../t12/panel_props.js'
 import * as dash from '../t12/dashboard.js'
 import * as biz from '../t12/businesses.js'
+import * as usr from '../t12/users.js'
+import { diffForHumans } from '../t12/human.js'
 import { phpJson } from '../t5/php.js'
 
 async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any> | null>) {
@@ -92,6 +94,54 @@ export default class T12Controller {
         options: await biz.filterOptions(),
         purge: biz.purgeEnabled(),
         selfSignups: { stats: await biz.selfSignupStats(), recent: await biz.selfSignupRecent(5) },
+      })
+    })
+  }
+
+  /** UserController::index */
+  async usersIndex(ctx: HttpContext) {
+    return page(ctx, 'super-admin.users.index', 'super', 'Platform/Users/Index', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const bag = queryBag(ctx)!
+      const params: any[] = []
+      const { where, order } = usr.userWhere(bag, params)
+      const sortP = usr.userSortParams(bag)
+      const total = await usr.userTotal(where, params)
+      const perPage = 10
+      const pg = scalarOf(bag, 'page')
+      const pageNo = resolvePage(pg === 'array' || pg === null ? undefined : pg)
+      const users = await usr.userRows(locale, where, order, params, perPage, (pageNo - 1) * perPage)
+      const filters: Record<string, any> = {}
+      for (const k of ['q', 'role', 'status']) { const e = bag.find((x) => x[0] === k); if (e) filters[k] = phpValue(e[1]) }
+      return {
+        users,
+        pagination: paginateBag(total, perPage, pageNo, users.length, ctx.request.completeUrl(false), bag),
+        filters: { ...filters, sort: sortP.sort, dir: sortP.dir },
+        sorts: Object.keys(usr.USER_SORTS),
+        roles: usr.roleOptions(locale),
+        businesses: await usr.realBusinessOptions(),
+      }
+    })
+  }
+
+  /** PageController::usersShow */
+  async usersShow(ctx: HttpContext) {
+    return page(ctx, 'super-admin.users.show', 'super', 'Platform/Users/Show', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const m = (await db.query('select u.*, b.name as bname, p.name as pname, to_char(u.last_login_at, \'YYYY-MM-DD HH24:MI\') login_fmt, to_char(u.created_at, \'YYYY-MM-DD\') cr_fmt from users u left join businesses b on b.id = u.business_id left join plans p on p.id = b.plan_id where u.id = $1 and u.deleted_at is null', [Number(ctx.params.id)])).rows[0]
+      if (!m) { abortPage(ctx, 404); return null }
+      const now = (await db.query(`select to_char(${nowLocal}, 'YYYY-MM-DD HH24:MI:SS') n`)).rows[0].n as string
+      return withCurrency({
+        user: {
+          id: Number(m.id), name: m.name, email: m.email, phone: m.phone, business_id: m.business_id === null ? null : Number(m.business_id),
+          business: m.bname ?? tr(locale, 'المنصة'), role: usr.roleLabel(locale, m.role), status: m.status, last_login: m.login_fmt ?? '—', created: m.cr_fmt ?? '—',
+          role_key: m.role, business_plan: m.pname ?? null, can_enter: !(await usr.refusal({ ...m })),
+        },
+        activities: await usr.userActivities(locale, Number(m.id), now, diffForHumans),
+        roles: usr.roleOptions(locale),
+        businesses: await usr.allBusinessOptions(),
+        permissions: await usr.permissionsFor(locale, { ...m }),
+        permissions_manual: Array.isArray(m.permissions),
       })
     })
   }

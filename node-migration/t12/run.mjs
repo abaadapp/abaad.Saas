@@ -341,6 +341,52 @@ try {
     await both('I-businesses-roles', 'guest businesses', null, '/super-admin/businesses')
   }
 
+  // ───── U: قائمة المستخدمين users (UserController::index) ─────
+  if (on('U')) {
+    const QS = [
+      '', '?page=2', '?page=0', '?page=abc', '?page=99', '?q=poc', '?q=%25', '?q=t12dash', '?q=t12dash8', '?q=968', '?q=%20%20', '?q[]=a',
+      '?role=admin', '?role=cashier', '?role=super_admin', '?role=platform_sales', '?role=0', '?role[]=admin', '?role[a]=x&role[b]=y', '?role=zzz',
+      '?status=%D9%86%D8%B4%D8%B7', '?status=%D9%85%D9%88%D9%82%D9%88%D9%81', '?status=%D9%85%D8%AD%D8%B0%D9%88%D9%81', '?status[]=x', '?status=zzz',
+      ...['name', 'email', 'role', 'status', 'last_login', 'bogus'].flatMap((x) => [`?sort=${x}`, `?sort=${x}&dir=asc`, `?sort=${x}&dir=desc&page=2`, `?sort=${x}&dir=zzz`]),
+      '?sort[]=name', '?dir=asc', '?q=poc&role=admin&sort=name&dir=asc&page=1', '?status=%D9%85%D8%AD%D8%B0%D9%88%D9%81&sort=name', '?x[y=1', '?q[r=2&page=2',
+    ]
+    for (const qs of QS) await both('U-users', `super users${qs}`, await jarOf('super'), '/super-admin/users' + qs, { may501: true })
+    for (const loc of ['en', 'ar']) {
+      await setLocale('super@poc.test', loc)
+      try { for (const qs of ['', '?sort=role&dir=asc']) await both('U-users-locale', `super ${loc} users${qs}`, await jarOf('super'), '/super-admin/users' + qs) } finally { await setLocale('super@poc.test', 'ar') }
+    }
+    {
+      const rows = []
+      for (const qs of ['?page=1', '?page=2', '?page=3', '?page=4', '?page=5']) rows.push(...(await get(L, await jarOf('super'), '/super-admin/users' + qs, { xhr: true })).page.props.users)
+      const del = (await get(L, await jarOf('super'), '/super-admin/users?status=' + encodeURIComponent('محذوف'), { xhr: true })).page.props.users
+      check('U-content', 'صفوف: يُدخَل إليه وممنوع، وسبب حجب، وبلا متجر، وموقوف', rows.some((x) => x.can_enter) && rows.some((x) => !x.can_enter) && rows.some((x) => x.blocked) && rows.some((x) => x.business === 'المنصة') && rows.some((x) => x.status === 'موقوف'), { n: rows.length })
+      check('U-content', 'المحذوفون: صفوف deleted وبلا blocked', del.length >= 2 && del.every((x) => x.deleted && x.blocked === null), { n: del.length })
+    }
+    for (const u of ['psales', 'admin_a']) await both('U-users-roles', `${u} users`, await jarOf(u), '/super-admin/users')
+    await both('U-users-roles', 'guest users', null, '/super-admin/users')
+  }
+
+  // ───── W: ملفّ المستخدم users/{id} ─────
+  if (on('W')) {
+    const ids = (await q('select id from users order by id')).map((r) => r.id)
+    const cut = ids.length > 60 ? ids.filter((_, i) => i % Math.ceil(ids.length / 60) === 0) : ids
+    for (const id of [...new Set([...cut, ids[ids.length - 1], 99999999])]) await both('W-user-show', `super users/${id}`, await jarOf('super'), `/super-admin/users/${id}`, { fuzzSeconds: true })
+    const dels = (await q('select id from users where deleted_at is not null order by id')).map((r) => r.id)
+    for (const id of dels) await both('W-user-show', `super users/${id} (محذوف)`, await jarOf('super'), `/super-admin/users/${id}`, { fuzzSeconds: true })
+    for (const loc of ['en', 'ar']) {
+      await setLocale('super@poc.test', loc)
+      try { for (const id of [ids[0], ids[ids.length - 1]]) await both('W-user-show-locale', `super ${loc} users/${id}`, await jarOf('super'), `/super-admin/users/${id}`, { fuzzSeconds: true }) } finally { await setLocale('super@poc.test', 'ar') }
+    }
+    for (const u of ['psales', 'admin_a']) await both('W-user-show-roles', `${u} users/${ids[0]}`, await jarOf(u), `/super-admin/users/${ids[0]}`)
+    await both('W-user-show-roles', 'guest users/1', null, '/super-admin/users/1')
+    await both('W-user-show-roles', 'super users/abc', await jarOf('super'), '/super-admin/users/abc')
+    {
+      const rows = []
+      for (const id of cut) { const r = await get(L, await jarOf('super'), `/super-admin/users/${id}`, { xhr: true }); if (r.page) rows.push(r.page.props) }
+      check('W-content', 'ملفّات: صلاحيات ممنوحة وغير ممنوحة، وأنشطة، وصلاحيات يدويّة', rows.some((p) => p.permissions.some((x) => x.granted)) && rows.some((p) => p.permissions.some((x) => !x.granted)) && rows.some((p) => p.activities.length > 0) && rows.some((p) => p.permissions_manual) && rows.some((p) => !p.permissions_manual) && rows.some((p) => p.user.can_enter) && rows.some((p) => !p.user.can_enter), { n: rows.length })
+    }
+  }
+
   // ───── M: الصيانة — صفحة Auth/Maintenance بـ503 (HTML وXHR) وJSON 503، ومدير المنصّة لا تحجبه ─────
   if (on('M')) {
     await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'maintenance_mode', '1', now(), now())")

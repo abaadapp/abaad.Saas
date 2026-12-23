@@ -1,0 +1,22 @@
+#!/bin/bash
+# C9 — إثبات قسم الموقع والتسويق أمام Laravel الحيّ. يخرج بـ1 عند أيّ فرق ويطبع الفروق.
+#   bash node-migration/c9/run.sh [--mutants]      (≈ 14 دقيقة، ومع الطفرات ≈ 35) يحتاج servers.sh start بعد c4/hooks.py وc9/hooks.py (PROGRESS-C9 §8)، وbcryptjs وsharp (تثبّتهما الخطّافات)
+# الخطواتُ على قاعدةٍ واحدة فتتوالى.
+set -u
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
+cd "$POC"; mkdir -p c9/results; fail=0
+curl -s -m 2 -o /dev/null http://127.0.0.1:8980/__calls || { nohup node c9/stub.mjs > c9/results/stub.log 2>&1 & sleep 1; }
+step() { local n=$1; shift; if "$@" > "c9/results/$n.log" 2>&1; then tail -1 "c9/results/$n.log"; else echo "FAIL c9/$n"; grep -v '^PASS' "c9/results/$n.log" | tail -40 | cut -c1-900; fail=1; fi; }
+[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/admin/marketing/seo")" = 419 ] || { echo "FAIL c9: مسارات C9 غير مسجَّلة في الخادم (PROGRESS-C9 §8)"; exit 1; }
+step constants php c9/gen-constants.php --check
+step generated bash c9/gen/generate.sh --check
+step lint node c9/lint.mjs
+step services node c9/services.mjs
+step pages node c9/pages.mjs
+step front node c9/front.mjs
+step variants node c9/front.mjs --variants
+for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
+step images node c9/images.mjs
+step matrix node c9/matrix.mjs
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-hand node c9/mutate_hand.mjs; fi
+exit $fail

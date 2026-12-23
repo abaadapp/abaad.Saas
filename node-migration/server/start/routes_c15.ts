@@ -1,6 +1,6 @@
 /** C15 — مساراتُ الورق وPDF. يُستورد من start/routes.ts بسطر واحد: `import './routes_c15.js'` */
 import { registerFromManifest } from '../app/manifest/register.js'
-import { admin, type Args } from '../app/pdf/http.js'
+import { admin, platform, shared, type Args } from '../app/pdf/http.js'
 
 const G = {
   pdf: async () => (await import('../app/pdf/generated/classes/PdfController.js')).PdfController,
@@ -13,6 +13,16 @@ const G = {
   products: async () => (await import('../app/pdf/generated/classes/ProductImportExportController.js')).ProductImportExportController,
   suppliers: async () => (await import('../app/pdf/generated/classes/SupplierExportController.js')).SupplierExportController,
   report: async () => (await import('../app/pdf/generated/classes/ReportDownloadController.js')).ReportDownloadController,
+}
+const S = {
+  file: async () => (await import('../app/pdf/generated/classes/SubscriptionFileController.js')).SubscriptionFileController,
+  lead: async () => (await import('../app/pdf/generated/classes/CrmSignupDocumentController.js')).CrmSignupDocumentController,
+  template: async () => (await import('../app/pdf/generated/classes/DocumentTemplateController.js')).DocumentTemplateController,
+  document: async () => (await import('../app/pdf/generated/classes/DocumentController.js')).DocumentController,
+  signup: async () => (await import('../app/pdf/generated/classes/SignupRequestController.js')).SignupRequestController,
+  invoice: async () => (await import('../app/pdf/generated/classes/PublicPlatformInvoiceController.js')).PublicPlatformInvoiceController,
+  quote: async () => (await import('../app/pdf/generated/classes/PublicSignupQuoteController.js')).PublicSignupQuoteController,
+  sign: async () => (await import('../app/pdf/generated/classes/ContractSigningController.js')).ContractSigningController,
 }
 const id: Args = (c) => [c.params.id]
 const number: Args = (c) => [c.params.number]
@@ -53,11 +63,34 @@ const ROUTES: Record<string, [() => Promise<any>, string, Args?]> = {
   'admin.suppliers.export.pdf': [G.suppliers, 'pdf'],
   'admin.reports.export.pdf': [G.report, 'pdf', (c, r) => [r, c.params.report]],
 }
-registerFromManifest(
-  Object.fromEntries(
-    Object.entries(ROUTES).map(([name, [controller, method, args]]) => {
-      const handle = admin(name, controller, method, args)
-      return [name, [async () => ({ default: class { run = handle } }), 'run'] as [() => Promise<any>, string]]
-    })
-  )
-)
+const token: Args = (c) => [c.params.token]
+/** ضمُّ ملفّ الاشتراك يحتاج pdf-lib؛ وما لم تُثبَّت فالمسارُ يبقى عند Laravel */
+const merges = (() => {
+  try {
+    return Boolean(import.meta.resolve('pdf-lib'))
+  } catch {
+    return false
+  }
+})()
+const PLATFORM: Record<string, [() => Promise<any>, string, Args?]> = {
+  'super-admin.crm.leads.signup-documents.pdf': [S.lead, 'pdf', (c, r) => [r, c.params.id, c.params.doc]],
+  'super-admin.service-terms.book': [S.template, 'termsBook', req],
+  'super-admin.documents.templates.preview-pdf': [S.template, 'previewPdf', id],
+  'super-admin.documents.pdf': [S.document, 'pdf', id],
+  'super-admin.businesses.exportPdf': [G.pdf, 'businessesReport'],
+  'super-admin.businesses.final-invoice': [S.file, 'invoice', (c, r) => [r, c.params.business]],
+  ...(merges ? { 'super-admin.businesses.subscription-file': [S.file, 'full', (c, r) => [r, c.params.business]] as [() => Promise<any>, string, Args] } : {}),
+  'super-admin.signup-requests.pdf': [S.signup, 'pdf', (c, r) => [r, c.params.id, c.params.docId]],
+  'super-admin.invoices.pdf': [G.pdf, 'platformInvoice', number],
+  'super-admin.invoices.exportPdf': [G.pdf, 'invoicesReport'],
+  'super-admin.reports.pdf': [G.pdf, 'platformReport'],
+}
+type Run = (http: any) => Promise<unknown>
+const handler = (run: Run) => [async () => ({ default: class { run = run } }), 'run'] as [() => Promise<any>, string]
+registerFromManifest({
+  ...Object.fromEntries(Object.entries(ROUTES).map(([n, [c, m, a]]) => [n, handler(admin(n, c, m, a))])),
+  ...Object.fromEntries(Object.entries(PLATFORM).map(([n, [c, m, a]]) => [n, handler(platform(n, n.includes('.crm.') ? 'sales' : 'super', c, m, a))])),
+  'platform-invoice.pdf': handler(shared(60, 'platform-invoice', S.invoice, 'pdf', token)),
+  'signup-quote.pdf': handler(shared(60, 'signup-quote', S.quote, 'pdf', token)),
+  'documents.sign.pdf': handler(shared(30, 'sign-paper', S.sign, 'pdf', (c, r) => [r, c.params.token], ['abaad_signed_copy'])),
+})

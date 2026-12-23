@@ -73,7 +73,8 @@ thead,tfoot{break-inside:avoid}
 export type Prepared = { html: string; widthPx: number; heightPx: number; close: boolean; mark: string }
 export function prepare(job: Job): Prepared {
   const dir = job.locale === 'en' ? 'ltr' : 'rtl'
-  const body = codes(job.html)
+  // وسمُ meta في الورقة لا أثرَ له في الرسم، وrefresh فيه ينقل الصفحةَ عن نفسها
+  const body = codes(job.html).replace(/<meta\b[^>]*http-equiv[^>]*>/gi, '')
   const doc = (css: string, inner: string) => `<html dir="${dir}"><head><meta charset="utf-8"><style>${fontFaces()}${BASE}${css}</style></head><body>${inner}</body></html>`
   if (job.kind === 'strip') {
     const m = job.widthMm <= 60 ? 2 : 3

@@ -105,3 +105,6 @@
 ## الإجماليّ
 
 501: 46 · complete: 6 · partial501: 17 · المجموع 69
+
+
+> **تحفّظ 419 (عميل JSON):** المسارات الخمسة POST المكتملة (`admin/employees/whatsapp-inbox` و`admin/integrations/whatsapp/{numbers,mode,auto-reply,guided-orders}`) مكتملةٌ لعميل HTML فقط؛ عند رمز CSRF خاطئ لعميل JSON يردّ Laravel `{"message":"CSRF token mismatch."}` (419) بينما حارس t4 المشترك (`server/app/controllers/t4_controller.ts guard`) يردّ نصًّا `Page Expired`. الحالة 419 متطابقة والجسم مختلف؛ المالك: حارس T4C/T12؛ لا يُعدَّل من T11. حتى يُصلَح لا تُعدّ مكتملةً لعميل JSON.

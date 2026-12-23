@@ -83,5 +83,6 @@ export async function showPage(ctx: HttpContext, v: Visit | null, r: Page): Prom
   for (const [k, x] of r.headers.h) ctx.response.header(k, String(x))
   ctx.response.header('X-Frame-Options', 'SAMEORIGIN')
   const out = await ctx.inertia.render(r.page as any, { ...(user ? {} : GUEST), ...JSON.parse(json_encode(r.props)) } as any, { locale, csrfToken: session._token ?? '', routeGroup: group, ziggyJson: JSON.stringify(tableFor(group, base)), ziggyFn })
+  if (typeof out === 'object') ctx.response.header('content-type', 'application/json') // Laravel بلا charset، وAdonis يزيدها
   return ctx.response.send(out as any)
 }

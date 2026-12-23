@@ -32,7 +32,7 @@ async function delta() {
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
 const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
-  if (!p) return p
+  if (!p) return '«لا جلسة»' // أُنهيت (خروجٌ أو إبطال) — تظهر في الفرق إن خالف نظامٌ الآخر
   const { _previous, _token, ...rest } = p
   if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
   if (rest.google_business_state?.at) rest.google_business_state = { ...rest.google_business_state, state: /^\w{40}$/.test(rest.google_business_state.state) ? '«state»' : rest.google_business_state.state, at: '«at»' }
@@ -144,8 +144,9 @@ export async function run(def) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
+    if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

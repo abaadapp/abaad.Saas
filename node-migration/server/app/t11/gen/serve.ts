@@ -127,7 +127,8 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
   if (r instanceof Page) return showPage(ctx, v, r)
   const body = await bodyOf(r.body)
   head(ctx, r)
-  if (!r.headers.has('content-type')) ctx.response.header('content-type', 'text/html; charset=utf-8')
+  const type = String(r.headers.get('content-type') ?? 'text/html')
+  if (/^text\//i.test(type) && !/charset/i.test(type)) ctx.response.header('content-type', `${type}; charset=utf-8`) // ‎Response::prepare‎ في Symfony
   const links = preloaded.get(ctx)
   if (links) ctx.response.header('link', links.join(', '))
   if (r.stream) ctx.response.header('content-disposition', disposition(r.stream.file))

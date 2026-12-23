@@ -24,9 +24,10 @@ export async function actor(key) {
   }
   const [kind, who] = key.includes(':') ? key.split(':') : [null, key]
   const jar = kind ? { ...(await (await import('../t2/lib.mjs')).login(who)) } : await jarOf(who)
-  jar.id = id[who]
+  jar.id = (await q('select id from users where email = $1', [`${who}@poc.test`]))[0]?.id
   const mine = (await q('select id from sessions where user_id = $1 order by last_activity desc, id limit 50', [jar.id])).map((r) => r.id)
   jar.sid = kind ? mine.find((sid) => ![...jars.values()].some((j) => j.sid === sid)) : mine[0]
+  if (!jar.sid) throw new Error(`لا جلسةَ لـ${key}: مقارنتُها ستكون فارغة`)
   if (kind === 'support') {
     const env = readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim()
     const [admin] = await q("select id, remember_token from users where email = 'super@poc.test'")

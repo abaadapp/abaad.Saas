@@ -44,6 +44,14 @@ async function limited(ctx: HttpContext): Promise<void> {
   await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null)
 }
 
+/** نوعُ المحتوى كما يكتبه Laravel: JSON بلا charset، والتحويلُ صفحةُ HTML — السلسلةُ المشتركة تتركهما لـAdonis */
+function typedAs(ctx: HttpContext, out: unknown) {
+  if (ctx.response.getHeader('content-type')) return
+  const body = ctx.response.content?.[0] ?? out, status = ctx.response.getStatus()
+  if (status >= 300 && status < 400) ctx.response.header('content-type', 'text/html; charset=utf-8')
+  else if (body && typeof body === 'object' && !(body instanceof Uint8Array)) ctx.response.header('content-type', 'application/json')
+}
+
 export default class C16Controller {
   /** مسارُ تاجر: throttle ← السلسلة ← الباقة و`may:` ← المتحكّم */
   async panel(ctx: HttpContext) {
@@ -56,6 +64,7 @@ export default class C16Controller {
       return (P.routeAction(e.name) === null ? merchant(ctx, go) : merchant(ctx, entering(go), 'auth')).catch((err) => { if (!(err instanceof Sent)) throw err })
     })
     if (!ran) await limited(ctx)
+    typedAs(ctx, out)
     return out
   }
   /** بابٌ عامّ: إشعاراتُ Meta وصفحاتُ الزائر */

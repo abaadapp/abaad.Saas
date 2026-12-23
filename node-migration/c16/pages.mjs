@@ -51,6 +51,7 @@ await world(users, async () => {
         for (const r of [l.r, k.r]) if (r.status >= 500) { r.text = ''; r.bytes = 0; if (r.json) r.json = {}; if (r.page) r.page = null }
         const d = compareResponses(l.r, k.r, gp).diffs.filter((x) => !soft(x))
         if (c.raw && l.r.status === 200 && (l.r.text !== k.r.text || l.r.headers['content-disposition'] !== k.r.headers['content-disposition'])) d.push({ path: 'الملفّ', laravel: l.r.headers['content-disposition'], node: k.r.headers['content-disposition'] })
+        if ((l.r.headers['content-type'] || null) !== (k.r.headers['content-type'] || null)) d.push({ path: 'نوعُ المحتوى', laravel: l.r.headers['content-type'], node: k.r.headers['content-type'] })
         if (l.wrote !== k.wrote) d.push({ path: 'ما كُتب', laravel: l.wrote, node: k.wrote })
         n++; seen[l.r.status] = (seen[l.r.status] ?? 0) + 1
         if (d.length) { failed++; console.log(`FAIL  ${c.path} ${c.note ?? ''} [${who} ${lang} ${xhr ? 'xhr' : 'html'}] L=${l.r.status} N=${k.r.status}`); for (const x of d.slice(0, 4)) console.log(`   ✗ ${x.path}: L=${String(x.laravel).slice(0, 220)} N=${String(x.node).slice(0, 220)}`) } else if (!quiet) console.log(`PASS  ${c.path} ${c.note ?? ''} [${who} ${lang}]`)

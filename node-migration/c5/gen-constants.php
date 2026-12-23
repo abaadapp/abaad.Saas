@@ -1,0 +1,49 @@
+<?php
+// C5 — ثوابتُ الصندوق من Laravel نفسه (انعكاسًا) في ملفٍّ مُودَع لا يُحرَّر بيد.
+//   php c5/gen-constants.php            يكتب server/app/pos/constants.ts
+//   php c5/gen-constants.php --check    يفشل (1) إن خالف المودَعُ Laravel
+require dirname(__DIR__).'/t4/boot.php';
+use App\Support\{CustomerFlags, FlowerOrder, Loyalty, NotesAndEdits, PaymentMethods, PosTerminal, PosCashier, PrintJobs, SalesChannel, TillTicket, WhatsAppEvent, OrderStatus, PosAddonsLayout, TillCatalog, TillStock, TillActivation};
+use App\Models\{PosDevice, PosPeripheral, PrintJob, Order};
+app()->setLocale('ar');
+$c = fn (string $class) => (new ReflectionClass($class))->getConstants();
+$x = fn (string $class, string $name) => (new ReflectionClassConstant($class, $name))->getValue();
+(new Illuminate\Foundation\Exceptions\RegisterErrorViewPaths)();
+$out = [
+    'DEVICE_COOKIE' => PosTerminal::COOKIE, 'DEVICE_DAYS' => $x(PosTerminal::class, 'DAYS'), 'DEVICE_ACTIVE' => PosDevice::ACTIVE, 'DEVICE_REVOKED' => PosDevice::REVOKED,
+    'PRINTER' => PosPeripheral::PRINTER,
+    'CASHIER_KEY' => $x(PosCashier::class, 'KEY'),
+    'CHANNEL_POS' => SalesChannel::POS,
+    'TICKET' => $c(TillTicket::class), 'REVIEW_SUBJECT' => TillTicket::REVIEW_SUBJECT,
+    'PLAN_ROUTES' => array_filter(App\Http\Middleware\CheckPlanFeature::ROUTES, fn ($k) => str_starts_with($k, 'pos.'), ARRAY_FILTER_USE_KEY),
+    'FLAGS' => $c(CustomerFlags::class),
+    'PAY' => $c(PaymentMethods::class),
+    'STATUS' => $c(OrderStatus::class), 'CANCELLED' => Order::CANCELLED,
+    'FLOWER' => $c(FlowerOrder::class),
+    'LOYALTY' => Loyalty::DEFAULTS,
+    'PRINT' => $c(PrintJobs::class), 'PRINT_JOB' => array_diff_key($c(PrintJob::class), ['CREATED_AT' => 1, 'UPDATED_AT' => 1]),
+    'NOTES' => $c(NotesAndEdits::class),
+    'LANGUAGES' => WhatsAppEvent::LANGUAGES,
+    'ADDONS_LAYOUT' => $c(PosAddonsLayout::class),
+    'CATALOG' => ['FORMAT' => TillCatalog::FORMAT, 'MAX_BUCKETS' => TillCatalog::MAX_BUCKETS, 'HASH' => TillCatalog::HASH, 'CHECK_EVERY' => TillCatalog::CHECK_EVERY, 'SETTLED' => TillCatalog::SETTLED, 'PER_BUCKET' => $x(TillCatalog::class, 'PER_BUCKET'), 'ON' => (bool) config('pos.catalog_on_device'), 'KEY' => App\Support\TillCatalogSwitch::KEY],
+    'STOCK' => ['MAX_BUCKETS' => TillStock::MAX_BUCKETS, 'HASH' => TillStock::HASH, 'PER_BUCKET' => $x(TillStock::class, 'PER_BUCKET')],
+    'CUSTOMER_BUCKETS' => App\Support\Pos\TillCustomers::BUCKETS,
+    'ACTIVATION' => $c(TillActivation::class),
+    'CATEGORY_COLORS' => $x(App\Support\Demo::class, 'CATEGORY_COLORS'),
+    'MOVEMENTS' => App\Support\Books::MOVEMENTS,
+    'NOTE_MANUAL' => App\Support\CustomerInvoices::NOTE_MANUAL,
+    'QUIET' => App\Support\LiveStamp::QUIET,
+    'POS_MOVEMENT' => App\Support\Permissions::POS_MOVEMENT,
+    'PAYROLL_DRAFT' => 'مسودة',
+    'TEMPLATE_STARTER' => App\Models\CustomOrderTemplate::STARTER,
+    // صفحةُ ‎429‎ كما يرسمها الإطار: الوسيطُ قبل SetLocale فلغتُها لغةُ التطبيق
+    'ERROR_429' => view('errors::429', ['exception' => new Illuminate\Http\Exceptions\ThrottleRequestsException('Too Many Attempts.')])->render(),
+];
+$file = dirname(__DIR__).'/server/app/pos/constants.ts';
+$text = "/* مولَّد من c5/gen-constants.php — لا يُحرَّر باليد */\nexport const C = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR)."\n";
+if (in_array('--check', $argv, true)) {
+    $same = is_file($file) && file_get_contents($file) === $text;
+    echo $same ? "PASS  [c5] الثوابت مطابقةٌ لـLaravel\n" : "FAIL  [c5] constants.ts يخالف Laravel — أعد php c5/gen-constants.php\n";
+    exit($same ? 0 : 1);
+}
+file_put_contents($file, $text); echo 'constants '.strlen($text)."\n";

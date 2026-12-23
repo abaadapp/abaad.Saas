@@ -1,7 +1,7 @@
 // C16 — ما يكتبه التاجرُ وزائرُ رابط الربط: الصندوق، ووصلاتُ واتساب، والأتمتة، وإنستقرام، ورابطُ العميل.
 const I = '/admin/integrations', W = `${I}/whatsapp`, X = '/admin/whatsapp-inbox'
 const APP = '700100200300'
-const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]
+export const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]
 const err = (code, message = 'رسالة Meta', status = 400) => ({ status, json: { error: { code, message, type: 'OAuthException' } } })
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const png = { bytes: PNG, type: 'image/png', name: 'صورة العيد.png' }, pdf = { bytes: Buffer.from('%PDF-1.4\n%x'), type: 'application/pdf', name: 'فاتورة.pdf' }

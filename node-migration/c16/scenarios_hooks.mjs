@@ -16,7 +16,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 const file = (id, mime, x = {}) => [{ url: `/${id}`, method: 'GET', json: { url: `http://127.0.0.1:${process.env.T11_STUB_PORT ?? 8981}/dl/${id}`, mime_type: mime } }, { url: `/dl/${id}`, bytes: PNG, type: mime, ...x }].reverse()
 const crmOn = "insert into settings (business_id, key, value) values (null, 'crm_whatsapp_shared', '1')"
 const salesOn = "update whatsapp_connections set status = 'active' where phone_number_id = '710000000000002'"
-const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]
+export const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]
 const IG = '/webhooks/instagram', IG1 = '17841400000000001'
 const signed = (o, secret = SECRET_APP) => { const p = Buffer.from(JSON.stringify(o)).toString('base64url'); const s = Buffer.from(sign(p, secret).slice(7), 'hex').toString('base64url'); return `${s}.${p}` }
 const igHook = (entry) => ({ object: 'instagram', entry: [entry].flat() })

@@ -36,6 +36,6 @@ for k, t in titles.items():
         meth = r['method'].replace('|HEAD', '')
         out.append(f"| {meth} | `{r['uri']}` | {act} | {mw} | {status} | {why} |")
 out.append('\n## الإجماليّ\n\n' + ' · '.join(f'{k}: {v}' for k, v in sorted(tot.items())) + f' · المجموع {sum(tot.values())}\n')
-out.append('\n> **تحفّظ 419 (عميل JSON):** المسارات الخمسة POST المكتملة (`admin/employees/whatsapp-inbox` و`admin/integrations/whatsapp/{numbers,mode,auto-reply,guided-orders}`) مكتملةٌ لعميل HTML فقط؛ عند رمز CSRF خاطئ لعميل JSON يردّ Laravel `{"message":"CSRF token mismatch."}` (419) بينما حارس t4 المشترك (`server/app/controllers/t4_controller.ts guard`) يردّ نصًّا `Page Expired`. الحالة 419 متطابقة والجسم مختلف؛ المالك: حارس T4C/T12؛ لا يُعدَّل من T11. حتى يُصلَح لا تُعدّ مكتملةً لعميل JSON.\n')
+out.append('\n> **419 لعميل JSON:** زال التحفّظ — مساراتُ C16 تمرّ بسلسلة C4 (`server/app/settings/http.ts`) فتردّ `{"message":"CSRF token mismatch."}` كـLaravel (مقارَن: سيناريو «inbox بلا CSRF لعميل JSON»). و`deferred` هنا: مسارٌ يملكه عاملٌ آخر وحكمُه في PROGRESS خاصّته.\n')
 open(os.path.join(poc, 'reports/T11-routes.md'), 'w', encoding='utf-8').write('\n'.join(out))
 print(tot, sum(tot.values()))

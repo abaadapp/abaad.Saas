@@ -6,7 +6,7 @@ import { igGraph } from './scenarios_panel.mjs'
 const X = '/admin/whatsapp-inbox', I = '/admin/integrations', only = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '', quiet = process.argv.includes('--quiet')
 const ALL = ['admin_a', 'manager_a', 'sales_a', 'c16_view', 'c16_reply', 'c16_integ', 'c16_none', 'manualempty_a', 'admin_b', 'admin_c', 'admin_d', 'admin_e', 'super', null]
 const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]
-const cases = () => {
+export const cases = () => {
   const p = (path, o = {}) => ({ path, as: o.as ?? ['admin_a'], ...o }), out = []
   for (const u of [X, `${X}/poll`, I, `${I}/whatsapp`, `${I}/whatsapp-business`, `${I}/whatsapp/automations`, `${I}/instagram`, `${I}/instagram/automations`]) out.push(p(u, { as: ALL }))
   // الصندوقُ بمحادثاته ومرشّحاته وصفحاته
@@ -25,16 +25,17 @@ const cases = () => {
     ['انفصل من الهاتف', `update whatsapp_connections set status = 'error', last_error_code = 'coexistence_unlinked', metadata = '{"coexistence_sync":{"started_at":"2026-12-20T10:00:00+04:00","history_progress":60,"account_event":{"event":"PARTNER_REMOVED","reason":"PRIMARY_INACTIVITY","at":"2026-12-21T10:00:00+04:00"}}}' where coexistence`, ['admin_a']], ['الرقمُ المشترك', "update businesses set whatsapp_mode = 'abaad_shared' where id = 1", ['admin_a']], ['بلا رقمٍ خاصّ', 'update businesses set whatsapp_own_allowed = false, whatsapp_shared_allowed = false where id = 1', ['admin_a']], ['رقمان والحملاتُ على التطبيق', [...set('whatsapp_number_notifications', 'api', 1), ...set('whatsapp_number_campaigns', 'business_app', 1)], ['admin_a']], ['القنواتُ مقفلة', [...set('channel_automations', 'off'), ...set('instagram_link', 'off')], ['admin_a']], ['سياسةُ الإضافات', "update businesses set pricing_policy = 'addons_v1' where id = 1", ['admin_a']], ['حزمةٌ مطلوبة', "insert into whatsapp_message_packs (business_id, messages, amount, status, created_at, updated_at) values (4, 500, 5, 'مطلوبة', now(), now())", ['admin_d']], ['رسائلُ تفشل', `update whatsapp_messages set status = 'failed', error_code = '131042', error_message = 'Payment', failed_at = created_at where business_id in (1, 3) and direction = 'outbound'`, ['admin_a', 'admin_c']],
   ]) for (const u of lab) out.push(p(u, { as, before: sql, note: n, langs: u === X ? ['ar'] : undefined }))
   for (const [n, sql] of [['بلا ربط', 'delete from instagram_connections where business_id = 1'], ['مفصول', "update instagram_connections set status = 'revoked', access_token = null, revoked_at = '2026-12-20 10:00:00' where business_id = 1"], ['يحتاج إعادة', "update instagram_connections set status = 'needs_relink', last_error = 'انتهى' where business_id = 1"], ['أذوناتٌ ناقصة', `update instagram_connections set permissions = '["instagram_basic"]', subscribed_fields = '[]' where business_id = 1`], ['انتهى رمزُه', "update instagram_connections set token_expires_at = '2026-01-01' where business_id = 1"]]) for (const u of [`${I}/instagram`, `${I}/instagram/automations`]) out.push(p(u, { before: sql, note: n }))
-  return out.filter((c) => `${c.path} ${c.note ?? ''}`.includes(only))
+  return out
 }
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const soft = (d) => { const t = (x) => Date.parse(JSON.parse(x)); try { return /^"\d{4}-\d\d-\d\dT/.test(d.laravel) && Math.abs(t(d.laravel) - t(d.node)) < 20000 } catch { return false } }
 let n = 0, failed = 0
 const seen = {}
-const users = [...new Set(ALL.filter(Boolean))]
+export const users = [...new Set(ALL.filter(Boolean))]
+if (process.argv[1] === import.meta.filename) {
 await world(users, async () => {
   await stub(igGraph())
-  for (const c of cases()) {
+  for (const c of cases().filter((c) => `${c.path} ${c.note ?? ''}`.includes(only))) {
     for (const lang of c.langs ?? ['ar', 'en']) {
       await state.restoreBaseline()
       for (const s of [c.before ?? []].flat()) await q(s)
@@ -59,3 +60,4 @@ await world(users, async () => {
 })
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c16] الصفحات ${only} — ${n} طلبًا، ${failed} مختلفًا، حالاتُ Laravel ${JSON.stringify(seen)}`)
 process.exit(failed ? 1 : 0)
+}

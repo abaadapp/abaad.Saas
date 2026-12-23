@@ -4,9 +4,11 @@ import http from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { actor, db, id, L, N, OUT, payload, q, world } from './world.mjs'
-import { PATHS } from './front_paths.mjs'
+import { PAGES, PATHS } from './front_paths.mjs'
+import variants from './front_variants.mjs'
+import { state } from './world.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }
-const only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
+const VAR = process.argv.includes('--variants') ? arg('variants', '.').replace(/^--.*/, '.') : null, only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
 export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
   const u = new URL(base)
   return new Promise((ok, no) => {
@@ -31,22 +33,34 @@ export function differ(a, b) {
 if (process.argv[1] === import.meta.filename) {
   let n = 0, bytes = 0; const bad = [], t0 = Date.now(), status = {}
   await world(['admin_e'], async () => {
-    const list = PATHS(id).filter((x) => only.test(`${x.host ?? ''}${x.path}`))
+    const list = VAR ? [] : PATHS(id).filter((x) => only.test(`${x.host ?? ''}${x.path}`))
     const one = async (x) => {
       if (x.as) x.headers = { ...x.headers, Cookie: Object.entries((await actor(x.as)).c).map(([k, v]) => `${k}=${v}`).join('; ') }
       const [a, b] = await Promise.all([raw(L, x), raw(N, x)]); n++; bytes += a.body.length; status[a.status] = (status[a.status] ?? 0) + 1
-      const d = differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}`, d })
+      const d = differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
     }
-    for (let i = 0; i < list.length; i += 6) await Promise.all(list.slice(i, i + 6).map(one))
+    const go = async (xs) => { for (let i = 0; i < xs.length; i += 6) await Promise.all(xs.slice(i, i + 6).map(one)) }
+    await go(list)
+    if (VAR) {
+      const jar = await actor('admin_e'), head = { 'Cookie': Object.entries(jar.c).map(([k, v]) => `${k}=${v}`).join('; '), 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']), 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+      const all = variants(id).filter((v) => new RegExp(VAR).test(v.name))
+      for (const v of all) {
+        await state.restoreBaseline()
+        if (v.sql) for (const x of v.sql.split(/;\s*/)) await q(x)
+        for (const [path, body] of v.post ? [['/admin/marketing/store', v.post], ['/admin/website/store/publish', {}]] : []) { const r = await raw(L, { path, method: 'POST', headers: head, body: JSON.stringify(body) }); if (r.status >= 400) { bad.push({ at: v.name, d: ['بذرةُ الشكل رُفضت: ' + r.body.toString().slice(0, 300)] }) } }
+        const host = v.host ?? 'ribbon.abaadapp.om'
+        await go((v.host ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml'] : [...PAGES(id), '/sitemap.xml']).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
+      }
+    }
     // جلسةُ الزائر الجديد: صفٌّ واحد بالشكل نفسه
     await q("delete from sessions where user_agent = 'c9-front'")
     const shapes = []; for (const base of [L, N]) { const r = await raw(base, { path: '/', host: 'ribbon.abaadapp.om' }); void r; const [s] = await q("delete from sessions where user_agent = 'c9-front' returning *"); const p = s && JSON.parse(Buffer.from(s.payload, 'base64')); shapes.push(JSON.stringify(s && { user: s.user_id, ip: s.ip_address, id: s.id.length, keys: Object.keys(p).sort(), prev: p._previous, flash: p._flash })) }
-    n++; if (shapes[0] !== shapes[1]) bad.push({ at: 'session row', d: shapes })
+    n++; if (shapes[0] !== shapes[1]) bad.push({ at: 'session row', d: ['L ' + shapes[0] + '\n     N ' + shapes[1]] })
     await q("delete from cache where key like '%throttle%' or key ~ '[0-9a-f]{40}'")
   })
-  const seen = new Map(); for (const b of bad) for (const d of b.d) { const k = d.replace(/\d+/g, '#').slice(0, 260); (seen.get(k) ?? seen.set(k, []).get(k)).push(b.at + ' ' + d) }
+  const seen = new Map(); for (const b of bad) for (const d of b.d) { const k = String(d).replace(/\d+/g, '#').slice(0, 260); (seen.get(k) ?? seen.set(k, []).get(k)).push(b.at + ' ' + d) }
   for (const [, v] of [...seen].slice(0, SHOW)) console.log(`✗ ${v.length}× ${v[0]}`)
-  writeFileSync(resolve(OUT, 'front.json'), JSON.stringify(bad, null, 1))
+  writeFileSync(resolve(OUT, VAR ? 'front_variants.json' : 'front.json'), JSON.stringify(bad, null, 1))
   console.log(`${bad.length ? 'FAIL' : 'PASS'}  [c9] صفحات الزبون — ${n} مقارنة، ${bad.length} مختلفة · ${(bytes / 1e6).toFixed(1)} مليون بايت · ${JSON.stringify(status)} · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
   void db, payload; process.exit(bad.length ? 1 : 0)
 }

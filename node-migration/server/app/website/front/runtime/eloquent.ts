@@ -58,6 +58,10 @@ export async function exec(text: string, vals: any[] = []): Promise<number> {
   heard(text)
   return (await ctx().db.query({ text, values: vals.map(bind), types } as any)).rowCount ?? 0
 }
+const numLit = (x: any) => {
+  if (!NUMERIC.test(s(x))) throw new PhpError('InvalidArgumentException', 'Non-numeric value passed to increment method.')
+  return num(x)
+}
 export class Raw {
   constructor(
     public sql: string,
@@ -947,6 +951,30 @@ export class Builder {
     }
     return true
   }
+  /** ‎insert … on conflict do nothing‎ — يعيد ما أُدرج */
+  async insertOrIgnore(a: any): Promise<number> {
+    const rows = arr(a)
+    let n = 0
+    for (const r of rows.vals()[0] instanceof PArr ? rows.vals() : [rows]) {
+      const k = [...r]
+      n += await exec(numbered(q(`insert into ${wrap(this.tbl)} (${k.map(([c]: any) => id(String(c))).join(', ')}) values (${k.map(() => '?').join(', ')}) on conflict do nothing`)), k.map(([, v]: any) => v))
+    }
+    return n
+  }
+  async increment(c: any, by: any = 1, extra: any = null): Promise<number> {
+    return this.update(m([s(c), new Raw(`${wrap(c)} + ${numLit(by)}`)], ...arr(extra)))
+  }
+  async decrement(c: any, by: any = 1, extra: any = null): Promise<number> {
+    return this.update(m([s(c), new Raw(`${wrap(c)} - ${numLit(by)}`)], ...arr(extra)))
+  }
+  fromRaw(x: any, v: any = null): this {
+    this.subFrom = q(s(x), ...arr(v).vals())
+    return this
+  }
+  async paginate(per: any = 15): Promise<any> {
+    const { Paginator } = await import('./paginator.js')
+    return Paginator.of(this, int(per))
+  }
   async update(a: any): Promise<number> {
     const k = [...arr(a)]
     if (this.model?.meta.timestamps && !arr(a).has('updated_at'))
@@ -1602,6 +1630,30 @@ export class Model {
   async update(a: any): Promise<boolean> {
     this.fill(a)
     return this.save()
+  }
+  private async step(c: string, by: number, extra: any): Promise<any> {
+    if (!this.exists) return this.newQueryWithoutScopes().increment(c, by, extra)
+    this.setAttribute(c, num(this.getAttribute(c)) + by)
+    this.forceFill(extra)
+    if (!(await fire(this, 'updating'))) return false
+    const n = await this.newQueryWithoutScopes().whereKey(this.getKey()).increment(c, by, extra)
+    this.changes = this.dirty()
+    await fire(this, 'updated')
+    this.original[c] = this.attributes[c]
+    return n
+  }
+  async increment(c: any, by: any = 1, extra: any = null) {
+    return this.step(s(c), num(by), extra)
+  }
+  async decrement(c: any, by: any = 1, extra: any = null) {
+    return this.step(s(c), -num(by), extra)
+  }
+  newQueryWithoutScopes() {
+    return Builder.of(this.constructor).withoutGlobalScopes()
+  }
+  syncOriginalAttributes(x: any) {
+    for (const k of arr(x).vals()) this.original[s(k)] = this.attributes[s(k)] ?? null
+    return this
   }
   async delete(): Promise<boolean> {
     if (!(await fire(this, 'deleting'))) return false

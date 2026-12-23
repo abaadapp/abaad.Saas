@@ -270,13 +270,14 @@ export default function (id) {
   add('setup/إقرار', 'admin_a', post('/admin/setup/confirm', {}))
   add('setup/إقرارُ اسمٍ مكانَ الاسم', 'admin_a', post('/admin/setup/confirm', {}), { before: "update businesses set name = 'My store' where id = 1" })
   add('setup/إقرارُ اسمٍ فارغ', 'admin_a', post('/admin/setup/confirm', {}), { before: [en, "update businesses set name = '  ' where id = 1"] })
-  const R = "(now() at time zone 'Asia/Muscat')", spend = (n, more = {}) => { const r = { id: n, business_id: 1, reference: `'EXP-${n}'`, type: "'إيجار'", amount: 5.5, spent_at: `(${R})::date`, method: "'نقدي'", status: "'مدفوع'", deleted_at: `${R} - interval '${n - 899} hours'`, ...more }; return `insert into expenses (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  // الصفحةُ تعرض لحظةَ الحذف بالدقيقة: تُبذر من أوّل اليوم، وإلّا اختلفت إن عبرت المقارنةُ دقيقةً بين الجانبين
+  const R = "(now() at time zone 'Asia/Muscat')", DAY = `date_trunc('day', ${R})`, spend = (n, more = {}) => { const r = { id: n, business_id: 1, reference: `'EXP-${n}'`, type: "'إيجار'", amount: 5.5, spent_at: `(${R})::date`, method: "'نقدي'", status: "'مدفوع'", deleted_at: `${DAY} - interval '${n - 899} hours'`, ...more }; return `insert into expenses (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const entry = (n, expense, more = {}) => { const r = { id: n, business_id: 1, entry_date: "'2026-11-05'", description: "'ق'", sourceable_type: `'App\\Models\\Expense'`, sourceable_id: expense, number: `'JE-${n}'`, ...more }; return `insert into journal_entries (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const TRASHED = [
-    `update products set deleted_at = ${R} - interval '3 days 1 hour', quantity = 0 where id = (select min(id) from products where business_id = 1)`,
+    `update products set deleted_at = ${DAY} - interval '2 days 12 hours', quantity = 0 where id = (select min(id) from products where business_id = 1)`,
     `insert into activity_logs (business_id, user_name, action, subject_type, subject_id, description) select 1, 'حاذف', 'deleted', 'product', min(id), 'x' from products where business_id = 1`,
     `insert into products (id, business_id, name, quantity, deleted_at) values (900, 1, 'قديم بلا أثر', 0, '2026-01-01'), (901, 1, 'قديم له رصيد', 4, '2026-01-02'), (902, 2, 'صنف الجار', 0, now())`,
-    `insert into customers (id, business_id, name, phone, points, deleted_at) values (900, 1, 'عميل', '9', 7, ${R} - interval '89 days 1 hour'), (901, 1, 'قديم', null, 0, '2026-01-01')`,
+    `insert into customers (id, business_id, name, phone, points, deleted_at) values (900, 1, 'عميل', '9', 7, ${DAY} - interval '88 days 12 hours'), (901, 1, 'قديم', null, 0, '2026-01-01')`,
     spend(900, { description: "'وصف'" }), spend(901, { spent_at: "'2026-10-10'" }), spend(902, { spent_at: "'2026-10-10'", deleted_at: "'2026-01-01'" }), spend(903, { status: "'غير مدفوع'" }), spend(904, { method: "'قيد داخلي'", deleted_at: "'2026-01-03'" }), spend(905, { spent_at: "'2026-09-01'", payroll_key: "'1:1:x'" }), spend(906), spend(907, { spent_at: "'2026-08-01'" }), spend(908, { deleted_at: "'2026-01-04'" }),
     entry(900, 906), entry(901, 907, { reversed_at: 'now()' }), entry(902, 907, { reverses_id: 901, entry_date: "'2026-11-20'" }), entry(903, 908, { reversed_at: 'now()' }),
   ]

@@ -1,0 +1,37 @@
+/** C5 — المتحكّمُ الذي تُسجَّل به مساراتُ الصندوق (start/routes_c5.ts) */
+import { till } from './http.js'
+import * as R from './reads.js'
+import * as W from './writes.js'
+
+export default class PosController {
+  chooseCashier = till(R.chooseCashier)
+  me = till(R.me)
+  orders = till(R.orders)
+  payments = till(R.payments)
+  receipts = till(R.receipts)
+  searchReceipts = till(R.searchReceipts)
+  showReceipt = till(R.showReceipt)
+  customers = till(R.customers)
+  syncCustomers = till(R.syncCustomers, { throttle: [60, 'pos-till-customers-sync'] })
+  tillCustomer = till(R.tillCustomer, { throttle: [240, 'pos-till-customer'] })
+  settings = till(R.settings)
+  tillTicket = till(R.tillTicket, { throttle: [30, 'pos-till-ticket'] })
+  stockFeed = till(R.stockFeed)
+  outboxStatus = till(R.outboxStatus, { throttle: [60, 'pos-outbox-status'] })
+  setup = till(R.setup)
+  printJobs = till(R.printJobs)
+
+  selectCashier = till(W.selectCashier)
+  leaveCashier = till(W.leaveCashier)
+  switchCurrency = till(W.switchCurrency)
+  language = till(W.language)
+  activate = till(W.activate)
+  storeCustomer = till(W.storeCustomer)
+  storeOccasion = till(W.storeOccasion)
+  applyCoupon = till(W.applyCoupon)
+  discard = till(W.discard)
+  storeMovement = till(W.storeMovement)
+  claimJob = till(W.claimJob)
+  ackJob = till(W.ackJob)
+  confirmJob = till(W.confirmJob)
+}

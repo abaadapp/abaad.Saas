@@ -1,11 +1,12 @@
 /** C2 — ملفّا الطلبات والمصروفات (OrdersList::export وExpensesList::export) ومعهما سنداتُ الموردين (SupplierBillRows). */
 import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
-import { NotPorted } from '../t3/sale.js'
 import { addDays, at, endOfDay, fl, M, parse, r3, stamp, startOfDay, t, Y, ymd } from './php.js'
 import { filled, sum, truthy, type T } from './php.js'
 import { customerLabel, one, q, type Ctx } from './context.js'
 import { moneyLabel, searchTerm, type Dataset } from './lists.js'
+import { paidLinks, paymentLinksReady, type LinkRow } from './payment_links.js'
+export { paymentLinksReady } from './payment_links.js' // يستورده C6 وC8 من هنا
 import { Period, type Query } from './period.js'
 import { channelLabel } from './report_data.js'
 import { list, NONE, raw, sql, when, type Frag, type Row } from './sql.js'
@@ -92,22 +93,6 @@ export function seller(c: Ctx, o: Row): string {
   return P.isOwner(c.user!) ? t(c.locale, 'بائع غير معروف — للمراجعة') : '—'
 }
 
-/** PaymentLinks::ready — وروابطُ الدفع المحصَّلة تُدمج في الملفّ عندها */
-export async function paymentLinksReady(c: Ctx): Promise<boolean> {
-  const g = await one(
-    c,
-    sql`select active, public_key, secret_key, hmac_secret, card_integration_id, api_key, mode
-    from payment_gateways
-    where business_id = ${c.bid} and provider = 'paymob'
-    limit 1`
-  )
-  return (
-    g !== undefined &&
-    g.active &&
-    [g.public_key, g.secret_key, g.hmac_secret, g.card_integration_id, g.api_key].every(filled) &&
-    ['test', 'live'].includes(g.mode)
-  )
-}
 const orderPeriod = (c: Ctx, query: Query) =>
   Period.fromQuery(clock(c), query, Period.all(clock(c)), ['dates'])
 const SCHEDULE: Record<string, { label: string; where: (c: Ctx) => Frag }> = {
@@ -176,8 +161,7 @@ export async function ordersList(
 ): Promise<Dataset> {
   const l = c.locale
   const merges = ['channel', 'status', 'payment', 'when'].every((k) => str(query[k]) === '')
-  if (query.channel === SALE.LINK_SOURCE || (merges && (await paymentLinksReady(c))))
-    throw new NotPorted('payment-link collections in the orders file (PaidLinksList)')
+  if (query.channel === SALE.LINK_SOURCE) return linksList(c, query, till)
   const money = await moneyLabel(c)
   const period = orderPeriod(c, query)
   const from = ordersFrom(c, query, till.branch)
@@ -198,7 +182,7 @@ export async function ordersList(
   )
   const chosen = (v: unknown) => (str(v) === '' ? null : t(l, str(v)))
   const schedule = Object.hasOwn(SCHEDULE, str(query.when)) ? SCHEDULE[str(query.when)] : null
-  return {
+  const orderFile: Dataset = {
     title: t(l, 'الطلبات'),
     file: 'orders',
     fileParts: orderFileParts(c, period),
@@ -257,6 +241,130 @@ export async function ordersList(
       [t(l, 'عدد الطلبات'), totals.n, 'int'],
       [money('إجمالي القيمة'), fl(totals.amount)],
       [t(l, 'منها ملغاة'), totals.cancelled, 'int'],
+    ],
+  }
+  return merges && (await paymentLinksReady(c)) ? withLinks(c, query, till, orderFile) : orderFile
+}
+
+/** AllSalesList::export — الطلباتُ وتحصيلاتُ روابط الدفع في ملفٍّ واحد بترتيبٍ واحد */
+async function withLinks(
+  c: Ctx,
+  query: Query,
+  till: { branch: number | null },
+  file: Dataset
+): Promise<Dataset> {
+  const l = c.locale
+  const money = await moneyLabel(c)
+  const source = paidLinks()
+  const totals = await source.totals(c, query, till.branch)
+  const orders = new Map(file.rows.map((r) => [r.cells[0], r]))
+  const [first, ...columns] = file.columns
+  const sale = columns.slice(0, 11)
+  const detail = columns.slice(11)
+  const linkCells = (r: LinkRow) => [
+    r.id,
+    r.customer,
+    t(l, 'رابط دفع'),
+    r.creator ?? '—',
+    r.branchCell,
+    r.products?.lines ?? null,
+    null,
+    'Paymob',
+    t(l, r.review ? 'مدفوع — يحتاج مراجعة' : r.status),
+    r.date,
+    '—',
+    r.handover?.type ?? '—',
+    r.amount,
+    r.reference,
+    r.invoice?.number ?? t(l, 'دون فاتورة'),
+    r.products?.pieces ?? null,
+    r.products?.addons ?? null,
+    r.handoverCell,
+    '—',
+    '—',
+    r.creator ?? '—',
+  ]
+  const rows = await source.sales(c, query, till.branch)
+  return {
+    ...file,
+    columns: [
+      { ...first, label: t(l, 'رقم الطلب أو السند') },
+      ...sale,
+      { label: money('المحصّل عبر رابط دفع'), kind: 'money' },
+      { label: t(l, 'مرجع Paymob'), kind: 'text' },
+      { label: t(l, 'الفاتورة'), kind: 'text' },
+      ...detail,
+      { label: t(l, 'منشئ رابط الدفع'), kind: 'text' },
+    ],
+    rows: rows.map((r) => {
+      if (r.kind === 'link') return { cells: linkCells(r) }
+      const order = orders.get(r.id)!
+      const cells = [...order.cells.slice(0, 12), null, null, null, ...order.cells.slice(12), '—']
+      return { ...order, cells }
+    }),
+    totals: [
+      ...file.totals,
+      [t(l, 'عدد التحصيلات عبر روابط الدفع'), totals.count, 'int'],
+      [money('مجموع التحصيلات عبر روابط الدفع (ليس من المبيعات)'), totals.amount],
+    ],
+  }
+}
+/** PaidLinksList::export */
+async function linksList(
+  c: Ctx,
+  query: Query,
+  till: { branch: number | null; name: string }
+): Promise<Dataset> {
+  const l = c.locale
+  const money = await moneyLabel(c)
+  const period = orderPeriod(c, query)
+  const source = paidLinks()
+  const totals = await source.totals(c, query, till.branch)
+  const rows = await source.links(c, query, till.branch)
+  return {
+    title: t(l, 'تحصيلات روابط الدفع'),
+    file: 'payment-link-collections',
+    fileParts: [ymd(c.now)],
+    filters: [
+      [t(l, 'البحث'), searchTerm(query)],
+      [t(l, 'الفترة'), period.kind === 'all' ? null : period.label()],
+    ],
+    branch: till.name,
+    columns: [
+      { label: t(l, 'رقم السند'), kind: 'text' },
+      { label: t(l, 'مرجع Paymob'), kind: 'text' },
+      { label: t(l, 'العميل'), kind: 'text' },
+      { label: t(l, 'النوع'), kind: 'text' },
+      { label: t(l, 'الفاتورة'), kind: 'text' },
+      { label: money('المبلغ'), kind: 'money' },
+      { label: t(l, 'تاريخ الدفع'), kind: 'datetime' },
+      { label: t(l, 'الحالة'), kind: 'text' },
+      { label: t(l, 'منشئ رابط الدفع'), kind: 'text' },
+      { label: t(l, 'الفرع'), kind: 'text' },
+      { label: t(l, 'المنتجات'), kind: 'text' },
+      { label: t(l, 'التسليم / الاستلام'), kind: 'text' },
+    ],
+    rows: rows.map((r) => ({
+      cells: [
+        r.id,
+        r.reference,
+        r.customer,
+        t(l, r.type),
+        r.invoice?.number ?? '—',
+        r.amount,
+        r.date,
+        t(l, r.review ? 'مدفوع — يحتاج مراجعة' : r.status),
+        r.creator ?? '—',
+        r.branchCell,
+        r.products?.label ?? t(l, 'لا توجد منتجات مرتبطة'),
+        r.handoverCell,
+      ],
+    })),
+    totals: [
+      [t(l, 'عدد التحصيلات'), totals.count, 'int'],
+      [money('المحصّل'), totals.amount],
+      [money('منه على فواتير'), totals.onInvoices],
+      [money('منه دون فاتورة'), totals.standalone],
     ],
   }
 }

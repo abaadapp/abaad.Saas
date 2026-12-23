@@ -166,7 +166,7 @@ export class PdfEngine {
 }
 
 /** نصُّ الورقة المرئيّ — للاختبار وحده */
-export const probe: { text: ((t: string, job: Job) => void) | null } = { text: null }
+export const probe: { text: ((t: string, job: Job) => void) | null; expr?: string } = { text: null }
 async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   const p = prepare(job)
   const send = (m: string, a: object = {}) => c.send(m, a, s)
@@ -186,13 +186,13 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   await set(p.html)
   await js('document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))).then(()=>1)')
   await js(LAYOUT)
-  if (probe.text) probe.text(await js(`document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
+  if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
   const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
   if (job.kind === 'strip') {
     const px = await js('document.getElementById("abaad-strip").getBoundingClientRect().height')
     // ‎max(60, round(المحتوى + 4, 1))‎ كما في MpdfDriver::stripHeight
     const mm = Math.max(60, Math.round((px / PX + 4) * 10) / 10)
-    return print({ paperWidth: job.widthMm / 25.4, paperHeight: mm / 25.4, preferCSSPageSize: false })
+    return exact(await print({ paperWidth: job.widthMm / 25.4, paperHeight: mm / 25.4, preferCSSPageSize: false }), job.widthMm, mm)
   }
   if (p.close) {
     const [main, close] = await js(`(()=>{const g=document.getElementById('abaad-gap').getBoundingClientRect(),e=document.getElementById('abaad-end').getBoundingClientRect();return [g.top,e.top-g.top]})()`)
@@ -210,6 +210,17 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
     if (gap > 0) await js(`document.getElementById('abaad-gap').style.height='${gap}px'`)
   }
   return print({})
+}
+/** Chromium يقرّب الورقَ إلى بكسل (58 ← 58.3 مم)؛ فيُكتب المقاسُ الدقيق في مكانه بالطول نفسه فلا تتحرّك مواضعُ الملفّ */
+export function exact(pdf: Buffer, w: number, h: number): Buffer {
+  const s = pdf.toString('latin1')
+  for (const m of s.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)) {
+    const fit = (mm: number) => ((mm / 25.4) * 72).toFixed(2)
+    const box = `/MediaBox [0 ${(Number(m[2]) - (h / 25.4) * 72).toFixed(2)} ${fit(w)} ${m[2]}]`
+    const short = box.length <= m[0].length ? box : `/MediaBox [0 0 ${fit(w)} ${m[2]}]`
+    if (short.length <= m[0].length) pdf.write(short.padEnd(m[0].length), m.index, 'latin1')
+  }
+  return pdf
 }
 /** موضعُ أسفل العلامة من أسفل صفحتها بالنقاط */
 export function markOf(pdf: Buffer): number | null {

@@ -108,6 +108,9 @@ const cache = JSON.parse(readFileSync(resolve(MAIN, 'laravel-answers.json'), 'ut
 for (const p of cache.pages) settle(p.l, p.u)
 const jarFor = (a) => ({ ...cache.jars[a], ck: () => Object.entries(cache.jars[a].c).map(([k, v]) => `${k}=${v}`).join('; ') })
 let server = null
+// منفذٌ مشغولٌ بخادمٍ متروك يعني أنّ المفحوصَ غيرُ الطافر، فتنجو طفراتٌ لم تُفحص
+if (await fetch(N).then(() => true, () => false)) throw new Error(`خطأ: المنفذ ${N} مشغولٌ بخادمٍ آخر`)
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server?.kill('SIGKILL'); process.exit(1) })
 async function restart() {
   if (server) { server.kill('SIGKILL'); await new Promise((r) => (server.exitCode !== null || server.signalCode ? r() : server.on('exit', r))) }
   server = spawn('node', ['--import', '@poppinss/ts-exec', 'bin/server.ts'], { cwd: resolve(POC, 'server'), stdio: 'ignore', env: { ...process.env, PORT: process.env.ABAAD_NODE_PORT, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: '2M', T5_PHP_POST_MAX_SIZE: '8M' } })

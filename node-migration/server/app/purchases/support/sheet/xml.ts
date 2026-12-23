@@ -1,5 +1,5 @@
 /** C11 — قارئاتُ PhpSpreadsheet المبنيّةُ على XML: ODS، وجدولُ XML 2003، وGnumeric. بوضع «البيانات وحدها» */
-import { columnOf, errorCode, Formula, Grid, isNumeric, real, string, Unreadable, whole, type Cell } from './cell.js'
+import { errorCode, Formula, Grid, integral, isNumeric, real, string, Unreadable, whole, type Cell } from './cell.js'
 import { shift } from './formula.js'
 
 // ───── XML ─────
@@ -14,14 +14,16 @@ const entities = (s: string) =>
     return NAMED[k]
   })
 /** شجرةُ المستند؛ وما لا يصحّ XML يُرفض كما ترفضه libxml */
-export function parse(source: string): Node {
+export function parse(source: string, cdata = true): Node {
   const text = source.replace(/\r\n?/g, '\n')
   const root: Node = { name: '', local: '', ns: '', attrs: [], children: [] }
   const stack: { node: Node; scope: Record<string, string> }[] = [{ node: root, scope: { xml: 'http://www.w3.org/XML/1998/namespace' } }]
   const token = /<!--[^]*?-->|<\?[^]*?\?>|<!\[CDATA\[([^]*?)\]\]>|<\/([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|([^<]+)|</g
   for (let m; (m = token.exec(text)); ) {
     const top = stack[stack.length - 1]
-    if (m[1] !== undefined) top.node.children.push(m[1])
+    if (m[1] !== undefined) {
+      if (cdata) top.node.children.push(m[1])
+    }
     else if (m[2] !== undefined) {
       if (stack.length < 2 || top.node.name !== m[2]) throw new Unreadable('xml tag mismatch')
       stack.pop()
@@ -83,10 +85,12 @@ function serial(value: string): number {
   if (!m) throw new Unreadable(`date ${value}`)
   const [y, mo, d, h, mi, s] = [1, 2, 3, 4, 5, 6].map((i) => Number(m[i] ?? 0))
   const at = Date.UTC(y, mo - 1, d)
-  if (mo < 1 || mo > 12 || d < 1 || h > 24 || mi > 59 || s > 59 || new Date(at).getUTCDate() !== d) throw new Unreadable(`date ${value}`)
+  if (mo < 1 || mo > 12 || d < 1 || h > 23 || mi > 59 || s > 59 || new Date(at).getUTCDate() !== d) throw new Unreadable(`date ${value}`)
+  return days(y, mo, d) + (h * 3600 + mi * 60 + Number(`${s}.${(m[7] ?? '').padEnd(6, '0')}`)) / 86400
+}
+function days(y: number, mo: number, d: number): number {
   // في كانون الثاني وشباط 1900 وحدهما يومٌ أقلّ: 29 شباط الذي زاده إكسل لم يأتِ بعد (وما قبل 1900 يحسبه PhpSpreadsheet بالزيادة)
-  const days = Math.round(at / 86400000) + 25569 - (y === 1900 && mo <= 2 ? 1 : 0)
-  return days + (h * 3600 + mi * 60 + Number(`${s}.${(m[7] ?? '').padEnd(6, '0')}`)) / 86400
+  return Math.round(Date.UTC(y, mo - 1, d) / 86400000) + 25569 - (y === 1900 && mo <= 2 ? 1 : 0)
 }
 
 // ───── ODS ─────
@@ -129,7 +133,7 @@ export function readOds(zip: Map<string, () => Buffer>): Cell[][] {
   const read = (name: string) => {
     const part = zip.get(name)?.()
     if (!part) throw new Unreadable(name)
-    return parse(scan(part))
+    return parse(scan(part), false) // قارئُ ODS لا يأخذ من الفقرة إلّا عُقدَ النصّ
   }
   read('meta.xml')
   read('styles.xml')
@@ -182,19 +186,19 @@ function odsValue(cell: Node): Cell | Formula | undefined {
     if (type === 'string') value = string(text)
     else if (type === 'boolean') value = attr(cell, OFFICE, 'boolean-value') === 'true'
     else if (type === 'percentage' || type === 'currency') value = real(number())
-    else if (type === 'float') value = Number.isInteger(number()) ? whole(attr(cell, OFFICE, 'value') ?? '0') : number()
+    else if (type === 'float') value = integral(number())
     else if (type === 'date') value = real(serial(attr(cell, OFFICE, 'date-value') ?? ''))
     else if (type === 'time') {
       const m = /^(-?)PT(\d+)H(\d+)M(\d+)/.exec(attr(cell, OFFICE, 'time-value') ?? '')
-      if (!m || Number(m[3]) > 59 || Number(m[4]) > 59) throw new Unreadable('time')
-      value = (Number(m[2]) * 3600 + Number(m[3]) * 60 + Number(m[4])) / 86400
-      value = Math.floor(Number(m[2]) / 24) + ((Number(m[2]) % 24) * 3600 + Number(m[3]) * 60 + Number(m[4])) / 86400
+      if (!m || Number(m[3]) > 59 || Number(m[4]) > 60) throw new Unreadable('time')
+      const day = new Date(Date.UTC(1899, 11, 30 + Math.floor(Number(m[2]) / 24)))
+      value = days(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()) + ((Number(m[2]) % 24) * 3600 + Number(m[3]) * 60 + Number(m[4])) / 86400
       if (m[1]) value = -value
     } else if (type !== '' && formula === null) throw new Unreadable(`cell type ${type}`)
     else value = null
   }
   if (formula === null) return value
-  return new Formula(excelFormula(formula.slice(formula.indexOf(':=') + 1)), value)
+  return new Formula(excelFormula(formula.slice(Math.max(formula.indexOf(':='), 0) + 1)), value)
 }
 
 // ───── XML 2003 ─────
@@ -243,7 +247,7 @@ export function readXml2003(text: string, unentity: (s: string) => string): Cell
         const value = xmlValue(data)
         const error = attr(data, SS, 'Type') === 'Error'
         grid.set(row - 1, column - 1, formula !== null && !error ? new Formula(a1(formula, row, column), value) : value)
-      } else if (attr(c, SS, 'MergeAcross') !== null || attr(c, SS, 'MergeDown') !== null) grid.set(row - 1, column - 1, null)
+      } else if (attr(c, SS, 'MergeAcross') !== null || attr(c, SS, 'MergeDown') !== null) grid.mark(row - 1, column - 1)
       column++
       for (; merged > 0; merged--) column++
     }
@@ -254,7 +258,7 @@ function xmlValue(data: Node): Cell {
   const type = attr(data, SS, 'Type')
   const text = own(data)
   if (type === 'String') return string(kids(data).length ? everything(data) : text)
-  if (type === 'Number') return Number.isInteger(phpFloat(text)) ? whole(String(phpFloat(text))) : phpFloat(text)
+  if (type === 'Number') return integral(phpFloat(text))
   if (type === 'Boolean') return isNumeric(text) ? Number(text) !== 0 : true
   if (type === 'DateTime') return real(serial(text))
   if (type === 'Error') return errorCode(text)
@@ -303,4 +307,3 @@ export function readGnumeric(text: string): Cell[][] {
     }
   return grid.toArray()
 }
-export { columnOf }

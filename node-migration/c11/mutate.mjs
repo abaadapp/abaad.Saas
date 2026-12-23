@@ -40,7 +40,9 @@ try {
     }
     console.log(`# ${defs.length} سيناريو وصفحة، ${sites.length - 1} طفرة، ${secs()}s`)
     list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part && (!LEFT || LEFT.has(`${s.file}:${s.kind}:${s.text}:${s.to}`)) && (!LINE || s.line === Number(LINE)) && (!LOCKS || LEFT || (/lock/i.test(s.text) && s.kind === 'نداء')))
+    const day = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10), began = day()
     for (const m of list) {
+      if (day() !== began) throw new Error('انقلب يومُ مسقط أثناء التشغيل: الأحكامُ بعده باطلة — أعد التشغيل')
       const all = at.get(m.n) ?? []
       if (!all.length) { untouched.push(m); continue }
       // القراءاتُ أسرع، ثمّ كتاباتٌ متفرّقةٌ من كلّ باب؛ ومن نجا يُعرض على كلّ ما يمرّ به حتى أربعين

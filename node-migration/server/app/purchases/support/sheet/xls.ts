@@ -2,6 +2,7 @@
  * C11 — Reader\Xls في PhpSpreadsheet بوضع «البيانات وحدها»: حاويةُ OLE2 ثمّ سجلّاتُ الورقة النشطة، BIFF8 ‏(إكسل 97 وما بعده) وBIFF5 ‏(إكسل 5 و95).
  * أصلُه قارئُ C14 ‏(products/support/sheet/xls.ts)، وزيد عليه BIFF5. نتيجةُ الصيغة هي المحفوظةُ في الملفّ.
  */
+import { DOS_PAGES } from './tables.js'
 import { errorCode, Grid, real, string, Unreadable, type Cell } from './cell.js'
 
 const FREE = 0xfffffff0
@@ -115,8 +116,14 @@ function double(b: Buffer): number {
 const ERROR: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
 /** CodePage::numberToName ثمّ StringHelper::decodeCodepage */
 function decoder(page: number): (b: Buffer) => string {
+  const dos = DOS_PAGES[page]
+  if (dos) return (b) => [...b].map((c) => (c < 128 ? String.fromCharCode(c) : dos[c - 128])).join('')
   if (page === 367) return (b) => b.toString('latin1')
-  if (page === 1200) return (b) => b.toString('utf16le')
+  if (page === 1200)
+    return (b) => {
+      if (b.length % 2) throw new Unreadable('half a character')
+      return b.toString('utf16le')
+    }
   const name = page === 10000 ? 'macintosh' : page === 932 ? 'shift_jis' : page === 936 ? 'gbk' : page === 949 ? 'euc-kr' : page === 950 ? 'big5' : page === 65001 ? 'utf-8' : `windows-${page}`
   try {
     const d = new TextDecoder(name)

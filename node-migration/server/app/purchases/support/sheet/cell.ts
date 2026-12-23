@@ -14,12 +14,13 @@ const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\
 export const isNumeric = (v: string): boolean => NUMERIC.test(v)
 /** عددٌ عشريٌّ في PHP: ما بلغ 1e15 يُكتب بالأُسّ ولو كان صحيحًا، فيُحفظ بنصّه */
 export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e15 ? float14(n) : n)
-/** عددٌ صحيحٌ من 64 خانة: ما فوق دقّة JS يُحفظ بأرقامه نصًّا */
+/** ‎(int) $float‎ لعددٍ صحيح القيمة: ما فوق دقّة JS يُحفظ بأرقامه نصًّا */
+export const integral = (n: number): Cell => (Number.isSafeInteger(n) ? n : Number.isInteger(n) && Math.abs(n) < 2 ** 63 ? String(BigInt(n)) : real(n))
+/** نصٌّ عدديّ: أرقامُه وحدها عددٌ صحيحٌ من 64 خانة، وما كُتب بفاصلةٍ أو أُسٍّ عشريّ */
 export function whole(text: string): Cell {
   const n = Number(text)
-  if (!Number.isInteger(n) || Number.isSafeInteger(n)) return n
-  if (Math.abs(n) >= 2 ** 63) return real(n)
-  return String(BigInt(/^[+-]?\d+$/.test(text.trim()) ? text.trim().replace('+', '') : n))
+  if (Math.abs(n) >= 2 ** 63 || !/^\s*[+-]?\d+\s*$/.test(text)) return real(n)
+  return Number.isSafeInteger(n) ? n : String(BigInt(text.trim().replace('+', '')))
 }
 /** DataType::checkString */
 export const string = (v: string): string => [...v].slice(0, 32767).join('').replace(/\r\n?/g, '\n')
@@ -93,13 +94,9 @@ export class Grid {
         if (cell.saved === undefined) throw new Uncalculated(`formula: ${e.message}`)
         out = cell.saved
       }
-      open.delete(key)
-      if (typeof out === 'number') out = real(out)
       values.set(key, out)
       return out
     }
     return Array.from({ length: this.height }, (_, r) => Array.from({ length: this.width }, (_x, c) => value(r, c)))
   }
 }
-/** ‎A→0‎ */
-export const columnOf = (letters: string): number => [...letters.toUpperCase()].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1

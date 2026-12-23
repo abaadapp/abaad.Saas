@@ -1,16 +1,18 @@
-// C11 — ما نجا من السيناريوهات أو لم تبلغه (results/mutants-*.json) يُعرض على متّجهات PHP: node c11/mutate_vectors.mjs [--last: بعد mutate.mjs --left]   (بعد mutate.mjs بأجزائه، وvectors.mjs)
+// C11 — ما نجا من السيناريوهات أو لم تبلغه (results/mutants-*.json) يُعرض على متّجهات PHP: node c11/mutate_vectors.mjs [--last: بعد mutate.mjs --left] [--only نمط: طفراتُ ملفّاتٍ تكفيها المتّجهات]   (بعد mutate.mjs بأجزائه، وvectors.mjs)
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { instrument } from './instrument.mjs'
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c11/results'), SRC = resolve(POC, 'server/app/purchases'), COPY = resolve(POC, 'server/app/purchases_c11_mutants')
 if (POC.startsWith('/home/user')) throw new Error('هذه نسخةُ العمل لا نسخةُ الاختبار')
-const parts = [0, 1].map((p) => resolve(OUT, `mutants-${process.argv.includes('--last') ? 'last-' : ''}${p}.json`)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))
-const left = parts.flatMap((p) => [...p.survived.map((m) => ({ ...m, was: 'survived' })), ...p.untouched.map((m) => ({ ...m, was: 'untouched' }))])
+const at = process.argv.indexOf('--only'), only = at > 0 ? new RegExp(process.argv[at + 1]) : null
+const parts = only ? [] : [0, 1].map((p) => resolve(OUT, `mutants-${process.argv.includes('--last') ? 'last-' : ''}${p}.json`)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))
+let left = parts.flatMap((p) => [...p.survived.map((m) => ({ ...m, was: 'survived' })), ...p.untouched.map((m) => ({ ...m, was: 'untouched' }))])
 cpSync(SRC, COPY, { recursive: true })
 const verdict = new Map()
 try {
   const sites = instrument(COPY)
+  if (only) left = sites.map((m, n) => ({ ...m, n, was: 'untouched' })).filter((m) => m.file && only.test(m.file))
   for (const m of left) if (sites[m.n]?.text !== m.text || sites[m.n].line !== m.line) throw new Error('المصدرُ تغيّر بعد تشغيل الطفرات')
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {
@@ -27,6 +29,6 @@ try {
   await Promise.all([0, 1, 2].map((i) => lane(all.slice(i * third, (i + 1) * third))))
 } finally { rmSync(COPY, { recursive: true, force: true }) }
 const rest = left.filter((m) => !verdict.get(m.n)?.startsWith('killed'))
-writeFileSync(resolve(OUT, 'mutants-left.json'), JSON.stringify(rest, null, 1))
+writeFileSync(resolve(OUT, only ? 'mutants-vectors.json' : 'mutants-left.json'), JSON.stringify(rest, null, 1))
 for (const m of rest) console.log(`${m.was === 'untouched' && verdict.get(m.n) === 'untouched' ? 'لم تُبلغ' : 'نجت'}  ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to}`)
 console.log(`[c11] الطفرات بعد المتّجهات: ${left.length} ⇒ قتلت المتّجهات ${left.length - rest.length}، بقيت ${rest.length}`)

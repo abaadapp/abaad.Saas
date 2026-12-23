@@ -16,7 +16,9 @@ class Matrix {
   /** `at` موضعُ أوّل خليّةٍ من النطاق في الورقة */
   constructor(
     readonly rows: Scalar[][],
-    readonly at: [number, number] = [-1, -1]
+    readonly at: [number, number] = [-1, -1],
+    /** هل تُعدّ خلاياه خلايا؟ ناتجُ دالّةٍ متعدّدة الوسائط قيمٌ مكتوبة */
+    readonly cells = true
   ) {}
   get single(): boolean {
     return this.rows.length === 1 && this.rows[0].length === 1
@@ -27,7 +29,7 @@ class Matrix {
 }
 type Value = Scalar | Matrix
 type Expr =
-  | { k: 'value'; v: Scalar }
+  | { k: 'value'; v: Scalar; float?: boolean }
   | { k: 'name'; v: string }
   | { k: 'ref'; a: [number, number]; b: [number | null, number] }
   | { k: 'sheet' }
@@ -73,19 +75,16 @@ function parse(text: string): Expr {
       }
       if (PRECEDENCE[op] < level) return left
       at += op.length
-      if (peek() === undefined) throw new NotFormula('no operands')
       left = { k: 'op', op, l: left, r: binary(PRECEDENCE[op] + 1) }
     }
   }
   const unary = (): Expr => {
     if (peek() === '-') {
       at++
-      if (peek() === undefined) throw new NotFormula('no operands')
       return { k: 'neg', x: unary() }
     }
     if (peek() === '+') {
       at++
-      if (peek() === undefined) throw new NotFormula('no operands')
       return unary()
     }
     let x = primary()
@@ -99,12 +98,13 @@ function parse(text: string): Expr {
     const c = peek()
     if (c === '(') {
       at++
+      if (peek() === undefined) throw new Refused("expecting ')'")
       const x = binary(0)
       if (peek() !== ')') throw new Refused("expecting ')'")
       at++
       return x
     }
-    const g = c === undefined ? undefined : TOKEN.exec(text.slice(at))
+    const g = TOKEN.exec(text.slice(at))
     if (!g?.groups) {
       if (c === ')' || c === ',' || (c !== undefined && (c in PRECEDENCE || c === '%' || c === '~' || c === ':'))) throw new Refused(`unexpected ${c}`)
       if (c === '{') throw new Unsupported('matrix')
@@ -131,7 +131,7 @@ function parse(text: string): Expr {
       return { k: 'ref', a: [0, from], b: [null, to] }
     }
     if (m.lines !== undefined || m.table !== undefined) throw new Unsupported('rows')
-    if (m.number !== undefined) return { k: 'value', v: /^[-+]?\d+$/.test(m.number) && Math.abs(Number(m.number)) >= 1e15 && Math.abs(Number(m.number)) < 2 ** 63 ? String(BigInt(m.number.replace('+', ''))) : Number(m.number) }
+    if (m.number !== undefined) return literal(m.number)
     if (m.error !== undefined) return { k: 'value', v: m.error }
     const word = m.name!.toUpperCase()
     if (word === 'TRUE' || word === 'FALSE') return { k: 'value', v: word === 'TRUE' }
@@ -144,6 +144,7 @@ function parse(text: string): Expr {
     else
       for (;;) {
         const c = peek()
+        if (c === undefined) throw new Refused("expecting ')'")
         if (c === ',' || (c === ')' && args.length)) args.push({ k: 'value', v: null })
         else args.push(binary(0))
         const end = peek()
@@ -164,6 +165,15 @@ function parse(text: string): Expr {
   if (peek() !== undefined) throw new Refused(`unexpected ${peek()}`)
   return out
 }
+/** ما بلغ 1e15 يُحفظ بنصّه: صحيحًا بأرقامه أو عشريًّا بأُسّه */
+function literal(s: string): Expr {
+  const n = Number(s)
+  const float = !/^[-+]?\d+$/.test(s) || Math.abs(n) > 2 ** 63
+  if (Math.abs(n) < 1e15 || (float && !Number.isInteger(n))) return { k: 'value', v: n, float }
+  if (float) return { k: 'value', v: float14(n), float }
+  const [i, max] = [BigInt(s.replace('+', '')), 2n ** 63n - 1n]
+  return { k: 'value', v: String(i > max ? max : i < -max ? -max : i) }
+}
 /** ‎'2'‎ عددٌ بعينه، و‎'1+'‎ فأكثر، و‎'1-3'‎ مدًى، و‎'2,4'‎ أحدُهما، و‎'*'‎ أيُّ عدد */
 function accepts(rule: string, n: number): boolean {
   if (rule === '*') return true
@@ -173,10 +183,10 @@ function accepts(rule: string, n: number): boolean {
   if (!m) return true
   return m[2] === '+' ? n >= Number(m[1]) : m[2] === '-' ? n >= Number(m[1]) && n <= Number(m[3]) : n === Number(m[1]) || n === Number(m[3])
 }
-const body = (formula: string) => formula.trim().slice(1).replace(/^\s+/, '')
+const trim = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
+const body = (formula: string) => trim(trim(formula).slice(1))
 /** هل يقرأ المحلّلُ هذا النصَّ صيغةً؟ وما كان خطأً في صيغةٍ يبقى صيغةً تُرفض عند حسابها */
 export function parses(v: string): boolean {
-  if (body(v) === '') return false
   try {
     parse(body(v))
   } catch (e) {
@@ -189,7 +199,8 @@ export function parses(v: string): boolean {
 const text = (v: Scalar): string => (v === null ? '' : v === true ? 'TRUE' : v === false ? 'FALSE' : typeof v === 'number' ? decimal(v) : v)
 /** StringHelper::convertToString لعددٍ عشريّ */
 function decimal(v: number): string {
-  const s = Number.isFinite(v) ? float14(v) : v > 0 ? 'INF' : v < 0 ? '-INF' : 'NAN'
+  if (!Number.isFinite(v)) throw new Unsupported('infinite')
+  const s = float14(v)
   if (Number.isInteger(v) || /[^-+0-9.]/.test(s)) return s
   const frac = float14(Math.abs(v) - Math.floor(Math.abs(v)))
   return frac.startsWith('0.') ? `${v < 0 ? '-' : ''}${Math.floor(Math.abs(v))}.${frac.slice(2)}` : s
@@ -212,7 +223,7 @@ function formatted(s: string): number | null {
   return null
 }
 /** الصفرُ السالبُ لا يخرج إلّا وأحدُ المضروبين عشريّ */
-const times = (a: number, b: number) => (Object.is(a * b, -0) && Number.isInteger(a) && Number.isInteger(b) ? 0 : a * b)
+const times = (a: number, b: number) => (Object.is(a * b, -0) && Number.isInteger(a) && Number.isInteger(b) && !Object.is(a, -0) && !Object.is(b, -0) ? 0 : a * b)
 /** ما بلغ 1e15 يفترق فيه صحيحُ PHP وعشريُّها، ولا نوعَ له هنا: لا يُحسب */
 function big(n: number): number {
   if (Number.isInteger(n) && Math.abs(n) >= 1e15) throw new Unsupported('integer beyond 1e15')
@@ -228,7 +239,6 @@ function operand(v: Scalar): number {
   if (typeof v === 'number') return v
   if (v === null) return 0
   if (typeof v === 'boolean') return v ? 1 : 0
-  if (NUMERIC.test(v)) return Number(v)
   if (v.startsWith('#')) throw new Failed(v)
   const n = formatted(v)
   if (n === null) throw new Failed('#VALUE!')
@@ -396,17 +406,17 @@ function round(n: number, digits: number): number {
   return roundN(n / unit, 0) * unit
 }
 /** وسائطُ دوالّ القوائم: قيمةٌ وهل جاءت من خليّة */
-const items = (args: Value[]): { v: Scalar; cell: boolean }[] => args.flatMap((a): { v: Scalar; cell: boolean }[] => (a instanceof Matrix ? a.flat.map((v) => ({ v, cell: true })) : [{ v: a, cell: false }]))
+const items = (args: Value[]): { v: Scalar; cell: boolean }[] => args.flatMap((a): { v: Scalar; cell: boolean }[] => (a instanceof Matrix ? a.flat.map((v) => ({ v, cell: a.cells })) : [{ v: a, cell: false }]))
 /** ‎(string) $float‎ بخاناته الأربع عشرة، حيث لا يمرّ العددُ بـconvertToString */
-const short = (v: Scalar): string => (typeof v === 'number' && Number.isFinite(v) ? float14(v) : text(v))
+const short = (v: Scalar): string => (typeof v === 'number' ? (Number.isFinite(v) ? float14(v) : text(v)) : text(v))
 const join = (args: Scalar[], write = text): Scalar => {
   let out = ''
   for (const a of args) {
     if (isError(a)) return a
     out += write(a)
-    if ([...out].length > 32767) return '#CALC!'
+    if (write === text && [...out].length > 32767) return '#CALC!'
   }
-  return out
+  return write === text ? out : [...out].slice(0, 32767).join('')
 }
 const LIST: Record<string, (args: Value[]) => Scalar> = {
   CONCATENATE: () => null, // تُحسب في ‎call‎: تحتاج موضع الصيغة
@@ -492,11 +502,15 @@ function logical(args: Value[], verdict: (yes: number, count: number) => boolean
 }
 
 // ───── الحساب ─────
+/** ما صفرُه عشريٌّ في PHP فله سالب */
+const FLOATS = new Set(['ROUND', 'POWER', 'SQRT', 'MOD', 'VALUE'])
+const floating = (x: Expr): boolean => x.k === 'percent' || (x.k === 'value' && x.float === true) || (x.k === 'call' && FLOATS.has(x.name))
 type Read = (row: number, column: number) => Scalar
 export function evaluate(formula: string, row: number, _column: number, read: Read, size: () => [number, number]): Scalar {
   if (/^=\s*cmd\s*\|/im.test(formula)) return '#REF!'
   const source = body(formula)
-  if (formula.trim()[0] !== '=' || source === '') return source
+  if (trim(formula)[0] !== '=') return trim(formula)
+  if (source === '') return source
   let tree: Expr
   try {
     tree = parse(source)
@@ -529,10 +543,10 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
       case 'neg':
       case 'percent': {
         const v = run(x.x)
-        const flip = (n: number) => big(n === 0 && x.k === 'neg' ? (x.x.k === 'percent' || Object.is(n, -0) ? -n : 0) : x.k === 'neg' ? -n : 0.01 * n)
+        const flip = (n: number) => big(n === 0 && x.k === 'neg' ? (floating(x.x) || Object.is(n, -0) ? -n : 0) : x.k === 'neg' ? -n : 0.01 * n)
         if (v instanceof Matrix) {
           const s = one(v)
-          return isNumeric(s) || typeof s === 'boolean' ? flip(Number(s)) : isError(s) ? s : '#VALUE!'
+          return new Matrix([[isNumeric(s) || typeof s === 'boolean' ? flip(Number(s)) : isError(s) ? s : '#VALUE!']])
         }
         return caught(() => flip(operand(v)))
       }
@@ -553,7 +567,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
         return caught(() => {
           const [a, b] = [operand(one(l)), operand(one(r))]
           if (x.op === '/' && b === 0) return '#DIV/0!'
-          return big(x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? times(a, b) : x.op === '/' ? a / b : a ** b)
+          return big(x.op === '+' ? a + b : x.op === '-' ? a - b : x.op === '*' ? times(a, b) : x.op === '/' ? (Object.is(a / b, -0) && Number.isInteger(a) && Number.isInteger(b) ? 0 : a / b) : a ** b)
         })
       }
       case 'call':
@@ -568,7 +582,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
       if (isError(c)) return c
       // شرطٌ نصُّه فارغ: PhpSpreadsheet يخطئ في تقليم الفرع ويعيد نصًّا من داخله
       if (!(test instanceof Matrix) && (c === '' || c === '0')) throw new Unsupported('empty text condition')
-      const yes = c === null ? !(test instanceof Matrix) : typeof c === 'string' ? c !== '' && c !== '0' : Boolean(c)
+      const yes = typeof c === 'string' ? c !== '' && c !== '0' : Boolean(c)
       return yes ? (args[1] ? (run(args[1]) ?? 0) : 0) : args[2] ? (run(args[2]) ?? 0) : false
     }
     if (name === 'IFERROR' || name === 'IFNA') {
@@ -584,7 +598,7 @@ export function evaluate(formula: string, row: number, _column: number, read: Re
     const wide = values.filter((v): v is Matrix => v instanceof Matrix && !v.single)
     if (wide.length > 1) throw new Unsupported('array arguments')
     const at = (r: number, c: number) => caught(() => f(...values.map((v) => (!(v instanceof Matrix) ? v : v.single ? v.rows[0][0] : v.rows[r][c]))))
-    return wide.length ? new Matrix(wide[0].rows.map((row, r) => row.map((_, c) => at(r, c)))) : values.some((v) => v instanceof Matrix) ? new Matrix([[at(0, 0)]]) : at(0, 0)
+    return wide.length ? new Matrix(wide[0].rows.map((row, r) => row.map((_, c) => at(r, c)))) : values.some((v) => v instanceof Matrix) ? new Matrix([[at(0, 0)]], undefined, values.length === 1) : at(0, 0)
   }
   const out = run(tree)
   const v = out instanceof Matrix ? out.flat[0] : out
@@ -610,7 +624,8 @@ export function shift(formula: string, rows: number, columns: number): string {
         : p.replace(/(?<![\w.$])(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\w.(])/gi, (_m, fixedColumn: string, c: string, fixedRow: string, r: string) => {
             const x = fixedColumn ? letters(c) + 1 : letters(c) + 1 + columns
             const y = fixedRow ? Number(r) : Number(r) + rows
-            return x < 1 || y < 1 ? '#REF!' : fixedColumn + name(x) + fixedRow + y
+            if (x < 1 || y < 1) throw new RangeError('reference')
+            return fixedColumn + name(x) + fixedRow + y
           })
     )
     .join('"')

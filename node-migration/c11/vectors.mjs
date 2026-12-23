@@ -81,20 +81,23 @@ if (!REPLAY) { // ستّةٌ معًا: كلُّ نوعٍ عمليّةُ PHP
 const load = ([k, cases, fn]) => {
   if (!existsSync(resolve(OUT, k + '.out'))) throw new Error('لا نواتجَ لـ' + k)
   const out = readFileSync(resolve(OUT, k + '.out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), want = out.map((o) => JSON.stringify(canon(o)))
+  let known = null // أيُّ الحالات غيرُ محسوبةٍ أصلًا: طفرةٌ تبدّلها تُكشف
   return (most = Infinity) => {
-    const bad = []
+    const bad = [], unported = new Set()
     for (let i = 0; i < cases.length && bad.length < most; i++) {
       const c = cases[i], en = c && typeof c === 'object' && '__en' in c, arg = en ? c.__en : c
       let got; try { got = fn(arg, en ? 'en' : 'ar') } catch (e) { got = 'threw ' + e.message }
-      if (got === UNPORTED) { skipped[k] = (skipped[k] ?? 0) + 1; continue }
+      if (got === UNPORTED) { unported.add(i); if (known && !known.has(i)) bad.push({ args: arg, php: out[i], ts: got }); continue }
+      if (known?.has(i)) { bad.push({ args: arg, php: out[i], ts: got }); continue }
       if (JSON.stringify(canon(JSON.parse(JSON.stringify(got ?? null)))) !== want[i]) bad.push({ args: arg, php: out[i], ts: got })
     }
+    if (!known) { known = unported; if (unported.size) skipped[k] = unported.size }
     return bad
   }
 }
 // طورُ الطفرات (mutate_vectors.mjs): أرقامُها على المدخل، ولكلٍّ سطرٌ: «> رقم» قبلها، ثمّ حكمُها
 if (process.argv.includes('--mutants')) {
-  const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run(1).length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
+  const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run().length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
   for (const m of JSON.parse(readFileSync(0, 'utf8'))) {
     writeSync(1, `> ${m}\n`)
     const on = checks.filter(([, , hits]) => hits.has(m)); g.ON = m

@@ -1,5 +1,5 @@
 /** C11 — قارئا PhpSpreadsheet لنصٍّ موسوم: SYLK ‏(.slk) وHTML (وهو ما تصدّره أنظمةٌ كثيرة باسم ‎.xls‎) */
-import { bind, columnOf, errorCode, Formula, Grid, isNumeric, real, string, typed, Unreadable, whole, type Cell } from './cell.js'
+import { bind, errorCode, Formula, Grid, isNumeric, real, string, typed, Unreadable, whole, type Cell } from './cell.js'
 import { shift } from './formula.js'
 import { HTML_ENTITIES, SYLK } from './tables.js'
 
@@ -59,13 +59,15 @@ export function readSylk(b: Buffer): Cell[][] {
       }
     }
     if (type !== 'C') continue
-    if (y < 0 || x < 0) throw new Unreadable('coordinate')
+    if (x < 0 || row === '') throw new Unreadable('coordinate')
+    if (y < 0) continue // الصفُّ صفر لا يظهر في الجدول
     const numeric = isNumeric(data)
     const plain = data.length > 1 && data.startsWith('"') && data.endsWith('"') ? data.slice(1, -1) : data === '"' ? '' : data
     const saved: Cell = numeric ? Number(plain) : plain
     if (shared.on && shared.row >= 0 && shared.column >= 0) {
       const from = grid.get(shared.row - 1, shared.column - 1)
-      const source = from instanceof Formula ? from.text : String(from ?? '')
+      const source = from instanceof Formula ? from.text : from
+      if (typeof source !== 'string') throw new Unreadable('shared formula')
       grid.set(y, x, typed(shift(source, y + 1 - shared.row, x + 1 - shared.column), saved))
     } else grid.set(y, x, formula !== null ? typed(formula, saved) : typed(plain))
   }
@@ -110,8 +112,8 @@ const entities = (s: string) =>
     const n = hex ? Number.parseInt(hex, 16) : dec ? Number(dec) : null
     if (n !== null) return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd'
     if (HTML_ENTITIES[name] !== undefined) return HTML_ENTITIES[name]
-    // بلا فاصلةٍ منقوطة: أطولُ اسمٍ معروفٍ في أوّله، وما بعده نصّ
-    if (!m.endsWith(';')) for (let n = name.length - 1; n > 1; n--) if (HTML_ENTITIES[name.slice(0, n)] !== undefined) return HTML_ENTITIES[name.slice(0, n)] + name.slice(n)
+    // أطولُ اسمٍ معروفٍ في أوّله، وما بعده نصّ
+    for (let n = name.length - 1; n > 1; n--) if (HTML_ENTITIES[name.slice(0, n)] !== undefined) return HTML_ENTITIES[name.slice(0, n)] + m.slice(n + 1)
     return m
   })
 /** عناصرُ تجب نهايتُها قبل نهاية ما يحويها */
@@ -147,7 +149,9 @@ function dom(source: string): El {
   }
   const text = (s: string) => {
     if (s.trim() === '' && ['#document', 'html', 'head'].includes(at.name)) return
-    if (['#document', 'html', 'head'].includes(at.name)) {
+    // بعد ‎</head>‎ صريحةٍ لا يُفتح الجسمُ لنصّ
+    const headed = at.name === 'html' && at.children.some((c) => typeof c !== 'string' && c.name === 'head')
+    if (['#document', 'html', 'head'].includes(at.name) && !headed) {
       autoClose('p')
       implied('p')
       push('p')
@@ -169,7 +173,7 @@ function dom(source: string): El {
       }
       const depth = names.indexOf(name)
       if (depth < 0) throw new Unreadable(`unexpected </${name}>`)
-      if (names.slice(0, depth).some((n) => priority(n) > priority(name))) continue
+      if (names.slice(0, depth).some((n) => priority(n) > priority(name))) throw new Unreadable(`misplaced </${name}>`)
       if (names.slice(0, depth).some((n) => STRICT.has(n))) throw new Unreadable(`</${name}> mismatch`)
       for (let i = 0; i <= depth; i++) at = at.up!
     } else if (m[2] !== undefined) {
@@ -195,7 +199,7 @@ function dom(source: string): El {
 export function isHtml(b: Buffer): boolean {
   const head = b.toString('latin1', 0, 2048).replace(/^\xef\xbb\xbf/, '')
   const trim = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
-  return trim(head).startsWith('<') && /<[a-zA-Z/!?]/.test(head) && trim(b.toString('latin1', Math.max(0, b.length - 2048))).endsWith('>')
+  return trim(head).startsWith('<') && /<[a-zA-Z/!?]|\0/.test(head) && trim(b.toString('latin1', Math.max(0, b.length - 2048))).endsWith('>')
 }
 /** ما يُنسَّق في FORMATS، والتنسيقُ يُنشئ الخليّة */
 const STYLED = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'a', 'hr', 'strong', 'b', 'i', 'em'])
@@ -309,12 +313,13 @@ export function readHtml(text: string): Cell[][] {
       flush(attrs)
       const down = attrs.rowspan === undefined ? 1 : php(attrs.rowspan)
       const across = attrs.colspan === undefined ? 1 : Math.max(1, php(attrs.colspan))
+      if (down < 1) throw new Unreadable('rowspan')
       if (attrs.rowspan !== undefined) for (let r = 0; r < Math.min(down, 5000); r++) for (let c = 0; c < across; c++) taken.add(`${row + r},${column + c}`)
       if ((attrs.rowspan !== undefined || attrs.colspan !== undefined) && grid.get(row - 1, column) === undefined) grid.set(row - 1, column, null)
       column += across
     } else inner(el)
   }
-  inner(dom(text))
+  inner(dom(text.replace(/\0[^]*$/, '').replace(/<$/, ''))) // libxml تقف عند أوّل بايتٍ صفريّ
   return grid.toArray()
 }
 /** flushCell: ‎data-type‎ يحدّد النوع، و‎data-value‎ القيمة، و‎data-formula‎ الصيغة */
@@ -346,4 +351,3 @@ function cell(attrs: Record<string, string>, content: string): Cell | Formula {
       return typed(content)
   }
 }
-export { columnOf }

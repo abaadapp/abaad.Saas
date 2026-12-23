@@ -38,7 +38,9 @@ function read(file: Buffer): Cell[][] {
   const plain = file[0] === 0x1f && file[1] === 0x8b ? gunzipSync(file, { maxOutputLength: LIMIT }) : file
   if (isGnumeric(plain.toString('latin1'))) return readGnumeric(plain === file ? text : scan(plain))
   if (isHtml(file)) return readHtml(scan(file, '<!ENTITY'))
-  if (file.length === 1 || sniffMime(file) !== null || !isText(file)) throw new Unreadable('not a spreadsheet')
+  // ما بدأ بعلامة UTF-16 نصٌّ عند libmagic، ويُقرأ بعدها بايتًا بايتًا
+  const wide = /^(fffe|feff)/.test(file.toString('hex', 0, 2))
+  if (file.length === 1 || (!wide && (sniffMime(file) !== null || !isText(file)))) throw new Unreadable('not a spreadsheet')
   return csv(file)
 }
 /** Reader\Xml::unentity — كياناتُ HTML إلى محارفها، عدا الخمسة التي يعرفها XML */
@@ -48,6 +50,7 @@ const unentity = (s: string) =>
 /** ما تسمّيه libmagic نصًّا: بلا محارف تحكّمٍ غير المألوفة؛ وJSON عندها نوعٌ آخر لا يُقرأ جدولًا */
 function isText(file: Buffer): boolean {
   if (file.some((b) => (b < 32 && !(b >= 7 && b <= 13) && b !== 27) || b === 127)) return false
+  if (/^(\xef\xbb\xbf)?[^]?\\"/.test(file.toString('latin1', 0, 6))) return false // ‎\"‎ في أوّله: text/troff
   if (!/^\s*[[{]/.test(file.toString('latin1', 0, 256))) return true
   try {
     JSON.parse(file.toString('utf8'))
@@ -207,12 +210,12 @@ function xlsx(zip: Map<string, () => Buffer>): Cell[][] {
   const xml = path && read(path)
   if (!xml) throw new Unreadable('no sheet')
   const grid = new Grid()
-  let y = -1
-  for (const row of elements(xml, 'row')) {
-    y = row.attr.r ? Number(row.attr.r) - 1 : y + 1
-    let x = -1
-    for (const c of elements(row.body, 'c')) {
-      x = c.attr.r ? [...c.attr.r.replace(/\d+$/, '')].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : x + 1
+  for (const [line, row] of elements(xml, 'row').entries()) {
+    for (const [n, c] of elements(row.body, 'c').entries()) {
+// موضعُ الخليّة من عنوانها؛ وبلا عنوانٍ من ترتيبها وترتيب صفّها، ولو قال الصفُّ غيره
+      const at = /^([A-Z]+)(\d+)$/.exec(c.attr.r ?? '')
+      const y = at ? Number(at[2]) - 1 : line
+      const x = at ? [...at[1]].reduce((k, l) => k * 26 + l.charCodeAt(0) - 64, 0) - 1 : n
       const formula = elements(c.body, 'f')[0]
       const value = cellValue(c.attr.t ?? 'n', c.body, shared)
       // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول. والصيغةُ نتيجتُها المحفوظة، وما حُفظ بلا نتيجةٍ يُحسب
@@ -226,7 +229,10 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
   const v = elements(body, 'v')[0]
   if (!v) return null
   const text = decode(v.body)
-  if (type === 's') return shared[Number(text)] === undefined ? null : newlines(shared[Number(text)])
+  if (type === 's') {
+    if (shared[Number(text)] === undefined) throw new Unreadable('shared string')
+    return newlines(shared[Number(text)])
+  }
   if (type === 'b') return text === '1' || text.toLowerCase() === 'true'
   if (type === 'n') return text === '' ? null : Number.isFinite(Number(text)) ? whole(text) : text
   return newlines(text)

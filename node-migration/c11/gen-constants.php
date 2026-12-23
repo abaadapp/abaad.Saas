@@ -30,6 +30,8 @@ ksort($functions); ksort($entities);
 $tables = "/* مولَّد من c11/gen-constants.php — لا يُحرَّر باليد */\n/* prettier-ignore */\n/** دوالُّ PhpSpreadsheet وعددُ وسائطها */\nexport const FUNCTIONS: Record<string, string> = ".json_encode($functions, JSON_UNESCAPED_SLASHES)
     ."\n/* prettier-ignore */\nexport const SYLK: [string, string][] = ".json_encode(array_map(null, array_keys($sylk), array_values($sylk)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
     ."\n/* prettier-ignore */\nexport const HTML_ENTITIES: Record<string, string> = ".json_encode($entities, JSON_UNESCAPED_SLASHES)."\n";
+$pages = []; foreach ([437, 720, 737, 775, 850, 852, 855, 857, 858, 860, 861, 862, 863, 864, 865, 866, 869] as $page) { try { $name = PhpOffice\PhpSpreadsheet\Shared\CodePage::numberToName($page); } catch (Throwable) { continue; } $row = []; for ($i = 128; $i < 256; $i++) $row[] = (string) @iconv($name, 'UTF-8', chr($i)); if (implode('', $row) !== '') $pages[$page] = $row; }
+$tables .= "/* prettier-ignore */\n/** صفحاتُ DOS التي لا يعرفها TextDecoder: المحارفُ من 128 */\nexport const DOS_PAGES: Record<number, string[]> = ".json_encode($pages, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n";
 $text = "/* مولَّد من c11/gen-constants.php — لا يُحرَّر باليد */\n/* prettier-ignore */\nexport const K = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)." as const\n";
 $dir = dirname(__DIR__).'/server/app/purchases/'; $files = [$dir.'constants.ts' => $text, $dir.'support/sheet/tables.ts' => $tables];
 if (in_array('--check', $argv, true)) {

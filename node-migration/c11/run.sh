@@ -13,7 +13,7 @@ step xlsx-parts php c11/gen-xlsx.php --check
 step vectors node c11/vectors.mjs
 step writes node c11/writes.mjs
 step pages node c11/pages.mjs
-step formula node c11/formula.mjs
+step intended node c11/intended.mjs
 step matrix node c11/matrix.mjs
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c11/mutate.mjs; fi
 exit $fail

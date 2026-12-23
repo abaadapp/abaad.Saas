@@ -1,5 +1,6 @@
 /** نقل Tenancy::blockReason — الحساب الزمنيّ في PostgreSQL بمنطقة التطبيق الزمنيّة. */
-import { db, K } from './env.js'
+import { createHmac, timingSafeEqual } from 'node:crypto'
+import { appKeyRaw, db, K } from './env.js'
 import type { LaravelUser } from './session.js'
 
 const BLOCKED_USER = ['موقوف', 'معطل', 'معطّل']
@@ -20,7 +21,9 @@ export async function loadBusiness(u: LaravelUser) {
 }
 
 export async function blockReason(u: LaravelUser | null): Promise<string | null> {
-  if (!u || u.role === 'super_admin') return null
+  if (!u) return null
+  // PR #470: مدير المنصة لا يُفحص متجرُه ولا اشتراكه، لكنّ حسابه يُفحص (حذف ثمّ إيقاف)
+  if (u.role === 'super_admin') return u.deleted_at ? 'user_removed' : BLOCKED_USER.includes(String(u.status)) ? 'user_suspended' : null
   if (u.deleted_at) return 'user_removed'
   if (BLOCKED_USER.includes(String(u.status))) return 'user_suspended'
   const b = u.business
@@ -53,3 +56,25 @@ async function locked(b: Record<string, any>): Promise<boolean> {
 }
 
 export const isHard = (reason: string) => reason !== 'subscription_expired'
+
+/** UserSessions::supportFingerprint — HMAC_SHA256(app.key, "<id>|<remember_token>") */
+export const supportFingerprint = (id: number | string, rememberToken: string | null) =>
+  createHmac('sha256', appKeyRaw).update(`${id}|${rememberToken ?? ''}`).digest('hex')
+
+/**
+ * CheckTenantStatus (جلسة دعم): سببُ إنهائها أو null — المدير المنتحِل غير موجود/محذوف ⇒ user_removed؛ blockReason(المدير)؛
+ * ثمّ البصمة (غائبة أو مختلفة ⇒ user_suspended). الإنهاء الفعليّ يقوم به Laravel (مالك الجلسة) عبر /session/resume.
+ */
+export async function supportRefusal(session: Record<string, any>): Promise<string | null> {
+  const r = await db.query('select * from users where id = $1 and deleted_at is null', [session.impersonator_id])
+  const admin = r.rows[0]
+  if (!admin) return 'user_removed'
+  admin.business = await loadBusiness(admin as LaravelUser)
+  const reason = await blockReason(admin as LaravelUser)
+  if (reason !== null) return reason
+  const fp = session.impersonator_fp
+  if (typeof fp !== 'string') return 'user_suspended'
+  const want = Buffer.from(supportFingerprint(admin.id, admin.remember_token))
+  const got = Buffer.from(fp)
+  return want.length === got.length && timingSafeEqual(want, got) ? null : 'user_suspended'
+}

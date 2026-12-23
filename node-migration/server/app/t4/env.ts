@@ -35,6 +35,8 @@ function laravelEnv(key: string, fallback?: string): string {
 }
 
 const rawKey = laravelEnv('APP_KEY')
+/** القيمة كما في config('app.key') (بالبادئة base64:) — مفتاح hash_hmac في بصمة جلسة الدعم */
+export const appKeyRaw = rawKey
 export const appKey = Buffer.from(rawKey.replace(/^base64:/, ''), 'base64')
 export const K = JSON.parse(readFileSync(resolve(pocRoot, 't4/data/constants.json'), 'utf8'))
 export const ziggy = JSON.parse(readFileSync(resolve(pocRoot, 't4/data/ziggy.json'), 'utf8'))

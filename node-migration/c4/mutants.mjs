@@ -180,6 +180,9 @@ export default [
   ['policies.ts', 'and activated_at is not null and retired_at is null`, [c.bid]', 'and retired_at is null`, [c.bid]', 'policy/إطفاءُ خصم'],
   ['policies.ts', "if (!Object.hasOwn(REGISTRY, key)) throw new Abort(404)", "if (!REGISTRY[key]) throw new Abort(403)", 'policy/مجهولة'],
   // بوّابة العملاء
+  ['portal.ts', 'Number(toInt(v as PhpValue))', 'Math.trunc(Number(v)) || 0', 'portal/من وُكّل'],
+  ['employees.ts', 'Number(toInt(id))', 'Math.trunc(Number(id)) || 0', 'inbox/مفتاحٌ يبدأ'],
+  ['employees.ts', '.filter(Number.isSafeInteger)', '', 'inbox/مفتاحٌ ليس'],
   ['portal.ts', 'if (!(await isOn(c.bid))) throw new Abort(404)', '', 'portal/متجرٌ,portal/اسمُ'],
   ['portal.ts', 'holders.length === 1 && holders[0] === bid', 'true', 'portal/اسمُ'],
   ['portal.ts', 'if (!P.isOwner(c.user) && !staff.manage.includes(c.user.id)) throw new Abort(403)', '', 'portal/ممّن لم'],

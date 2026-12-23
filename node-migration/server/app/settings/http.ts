@@ -19,7 +19,13 @@ import { localeFor, passthroughFor } from '../controllers/t4_controller.js'
 import { db, laravelBase, ziggy } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import {
+  createSession,
+  csrfOk,
+  ejectUser,
+  refreshCookies,
+  touchAndAge,
+} from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
 import { featureMap, flagsOf, loadShop, type Shop } from './business.js'

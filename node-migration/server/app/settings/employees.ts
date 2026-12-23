@@ -2,6 +2,7 @@
 import { type LaravelRequest, ValidationException } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_employee_controller.js'
 import { carbonParse, formatTime } from '../core/validation/timelib.js'
+import { toInt } from '../core/validation/php.js'
 import { roundN } from '../t5/round.js'
 import { db } from '../t4/env.js'
 import {
@@ -709,11 +710,14 @@ export async function inboxAccess(c: Ctx, request: LaravelRequest): Promise<Repl
   const data = await request.validateSet(rules.inboxAccess())
   const wanted = new Map(
     Object.entries(data.levels as Row).map(([id, level]) => [
-      Math.trunc(Number(id)) || 0,
+      // ما جاوز المدى الآمن لا موظّفَ له، ولا يُسأل عنه عمودُ bigint
+      Number(toInt(id)),
       level === 'none' ? null : String(level),
     ])
   )
-  const found = await staff(c, 'and u.id = any($2::bigint[])', [[...wanted.keys()]])
+  const found = await staff(c, 'and u.id = any($2::bigint[])', [
+    [...wanted.keys()].filter(Number.isSafeInteger),
+  ])
   const above = found.find((u) => !P.mayTouch(c.user, u))
   const refusal =
     found.length < wanted.size

@@ -228,6 +228,9 @@ export default function (id) {
   add('inbox/الجار', 'admin_a', levels({ [id.shopstaff]: 'view' }))
   add('inbox/فوقي', 'c4_mgr', levels({ [id.c4_sales]: 'view' }), { before: `update users set permissions = '["business.export"]' where id = ${id.c4_sales}` })
   add('inbox/غير متاح', 'admin_a', levels({ [id.c4_sales]: 'view' }), { before: 'update businesses set whatsapp_enabled = false' })
+  add('inbox/مفتاحٌ يبدأ برقم', 'admin_a', levels({ [`${id.c4_sales}abc`]: 'reply' }))
+  add('inbox/مفتاحٌ بكسرٍ وفراغ', 'admin_a', levels({ [` ${id.c4_sales}.9`]: 'reply' }))
+  add('inbox/مفتاحٌ ليس رقمًا وآخرُ فوق الحدّ', 'admin_a', [levels({ abc: 'view' }), levels({ '99999999999999999999': 'view' }), levels({ '9007199254740993': 'view' })])
   add('inbox/مدخل فاسد', 'admin_a', levels({ [id.c4_sales]: 'x' }))
   add('inbox/فارغ', 'admin_a', levels({}))
 
@@ -283,9 +286,10 @@ export default function (id) {
   const O = `${G}/customer-portal`
   const link = (n, customer, more = {}) => { const r = { id: n, business_id: 5, customer_id: customer, token_hash: `'${String(n).padStart(64, 'a')}'`, nonce: `'${String(n).padStart(64, 'b')}'`, phone_hash: `'${String(n).padStart(64, 'c')}'`, created_at: "'2026-11-01 10:00:00'", ...more }; return `insert into customer_portal_links (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const visit = (n, l, expires = '2099-01-01', more = 'null') => `insert into customer_portal_sessions (id, business_id, customer_id, link_id, token_hash, expires_at, revoked_at) select ${n}, 5, customer_id, id, '${String(n).padStart(64, 'd')}', '${expires}', ${more} from customer_portal_links where id = ${l}`
-  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null), (704, 5, 'رابطُه لمتجرٍ آخر', '9', null, null)",
-    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }), link(607, 704, { business_id: 1 }),
-    visit(500, 600), visit(501, 600), visit(502, 600, '2026-01-01'), visit(503, 600, '2099-01-01', 'now()'), visit(504, 601)]
+  // لحظاتُ البذور بتوقيت التطبيق: ‎now()‎ في psql بتوقيت الخادم فلا يعرفها المقارِن لحظةَ تشغيل
+  const PORTAL = [`insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', ${R}), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null), (704, 5, 'رابطُه لمتجرٍ آخر', '9', null, null)`,
+    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: R, revoked_why: "'staff'" }), link(603, 700, { revoked_at: R, revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }), link(607, 704, { business_id: 1 }),
+    visit(500, 600), visit(501, 600), visit(502, 600, '2026-01-01'), visit(503, 600, '2099-01-01', R), visit(504, 601)]
   const grant = (o) => `insert into settings (business_id, key, value) values (5, 'ribbon_portal_staff', '${JSON.stringify(o)}')`
   add('portal/قراءة', 'admin_e', [page(O), page(`${O}?page=2&x=1`)], { before: [...PORTAL, grant({ share: [String(id.c4_portal)], manage: [] })] })
   add('portal/قراءة بالإنجليزيّة ممّن وُكّل', 'c4_portal', page(O), { before: [en, ...PORTAL, grant({ manage: [id.c4_portal, 0, 'x'] }), "insert into settings (business_id, key, value) values (5, 'invoice_display_name', ' اسم الورق ')"] })
@@ -295,6 +299,7 @@ export default function (id) {
   add('portal/اسمُ النطاق لغيره', 'admin_e', page(O), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
   add('portal/الصلاحيات', 'admin_e', post(`${O}/staff`, { share: [id.c4_portal, id.admin_e, id.c4_hr, 9999], manage: [String(id.c4_portal)] }))
   add('portal/الصلاحيات ممّن وُكّل', 'c4_portal', post(`${O}/staff`, { share: [], manage: [] }), { before: grant({ manage: [id.c4_portal] }) })
+  add('portal/من وُكّل ومعرّفُه نصٌّ يبدأ برقم', 'c4_portal', page(O), { before: [...PORTAL, grant({ share: [`${id.c4_portal}.7`], manage: [`${id.c4_portal}abc`] })] })
   add('portal/الصلاحيات ناقصة', 'admin_e', post(`${O}/staff`, { share: ['x'] }), { before: en })
   add('portal/إيقاف', 'admin_e', del(`${O}/links/600`), { before: PORTAL })
   add('portal/إيقافُ محذوف', 'c4_portal', del(`${O}/links/601`), { before: [...PORTAL, grant({ manage: [id.c4_portal] })] })

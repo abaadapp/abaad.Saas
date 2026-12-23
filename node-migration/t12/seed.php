@@ -146,12 +146,14 @@ DB::table('businesses')->where('id', $extraBiz[0])->update(['registration_source
 DB::table('businesses')->where('id', $extraBiz[1])->update(['registration_source' => 'self_signup', 'created_at' => $ago('2 days 3 hours'), 'owner_name' => null]);
 DB::table('businesses')->where('id', $extraBiz[2])->update(['registration_source' => 'self_signup', 'created_at' => $ago('9 days 2 hours')]);
 DB::table('businesses')->where('id', $extraBiz[3])->update(['registration_source' => 'self_signup', 'created_at' => $ago('6 days 22 hours'), 'plan_id' => $xplan2->id]);
+DB::table('businesses')->where('id', $extraBiz[7])->update(['registration_source' => 'self_signup', 'created_at' => $ago('7 days 12 hours')]);
 
 $mkDoc = fn (string $n, string $status, $signedAgo, array $client) => DB::table('platform_documents')->insert(['number' => $n, 'title' => 'مستند '.$n, 'token' => substr('t12'.md5($n), 0, 32), 'status' => $status, 'client' => json_encode($client, JSON_UNESCAPED_UNICODE), 'terms' => json_encode([]), 'signed_at' => $signedAgo ? $ago($signedAgo) : null, 'created_at' => now(), 'updated_at' => now()]);
 $mkDoc('T12-DOC-1', 'signed', '5 hours 40 minutes', ['biz' => 'شركة الاختبار', 'name' => 'فلان']);
 $mkDoc('T12-DOC-2', 'signed', '3 days 4 hours', ['name' => 'فلان بلا شركة']);
 $mkDoc('T12-DOC-3', 'signed', '9 days', ['biz' => 'قديم']);
 $mkDoc('T12-DOC-4', 'draft', null, ['biz' => 'مسودّة']);
+$mkDoc('T12-DOC-6', 'signed', '7 days 12 hours', ['biz' => 'على حدّ النافذة']);
 $mkDoc('T12-DOC-5', 'signed', '2 days 2 hours', []);
 
 $shape = fn (string $name) => implode("\n", ['طلب تواصل من الموقع الإلكتروني', 'الاسم: '.$name, 'اسم النشاط: نشاط', 'الهاتف: 96890000000', 'البريد: a@b.c', 'نوع النشاط: التجزئة', 'لغة الصفحة: العربية', 'الرسالة:', 'مرحبا']);

@@ -7,18 +7,19 @@ const AR: Record<string, [string, string, string, string]> = {
 type Parts = [number, number, number, number, number, number]
 /** 'YYYY-MM-DD HH:MM:SS' (توقيت التطبيق) ⇒ أجزاء */
 const parts = (s: string): Parts => { const m = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)/.exec(s)!; return [+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]] }
-const dim = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate()
 const epoch = (p: Parts) => Date.UTC(p[0], p[1] - 1, p[2], p[3], p[4], p[5]) / 1000
 
 /** DateTime::diff بين الأقدم والأحدث (الإشارة خارجًا) */
 function diff(a: Parts, b: Parts) {
-  let [y, mo, d, h, i, s] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], b[3] - a[3], b[4] - a[4], b[5] - a[5]]
-  if (s < 0) { s += 60; i-- }
-  if (i < 0) { i += 60; h-- }
-  if (h < 0) { h += 24; d-- }
-  if (d < 0) { d += dim(a[0], a[1]); mo-- }
-  if (mo < 0) { mo += 12; y-- }
-  return { y, mo, d, h, i, s }
+  // PHP 8.1+: أكبر عددٍ من الأشهر يُضاف إلى الأقدم (مع تجاوز نهاية الشهر) دون أن يتخطّى الأحدث؛ والباقي أيّام وساعات
+  let m = (b[0] - a[0]) * 12 + (b[1] - a[1])
+  const at = (n: number) => Date.UTC(a[0], a[1] - 1 + n, a[2], a[3], a[4], a[5]) / 1000
+  while (m > 0 && at(m) > epoch(b)) m--
+  let rest = epoch(b) - at(m)
+  const d = Math.floor(rest / 86400); rest -= d * 86400
+  const h = Math.floor(rest / 3600); rest -= h * 3600
+  const i = Math.floor(rest / 60)
+  return { y: Math.floor(m / 12), mo: m % 12, d, h, i, s: rest - i * 60 }
 }
 
 export function diffForHumans(thenLocal: string, nowLocal: string, locale: string): string {

@@ -44,5 +44,17 @@ foreach (['2026-12-22 10:00:30', '2026-12-22 10:05:00', '2026-12-22 12:00:00', '
     foreach (['ar', 'en'] as $loc) { app()->setLocale($loc); Carbon::setLocale($loc); $row[$loc] = Carbon::parse($p, $tz)->diffForHumans(); }
     $out['rows'][] = $row;
 }
+// «الآن» أخرى: ترحيل الأيّام يأخذ طول شهر التاريخ الأقدم (28/29/30/31) فيظهر فرقه في الأسابيع
+foreach (['2027-03-05 10:00:00', '2027-05-02 08:30:00', '2026-08-03 23:00:00', '2028-03-01 00:10:00'] as $n2) {
+    Carbon::setTestNow(Carbon::parse($n2, $tz));
+    $b = Carbon::parse($n2, $tz);
+    $ps = [];
+    foreach (range(1, 45) as $dd) { $ps[] = $b->copy()->subDays($dd)->format('Y-m-d H:i:s'); $ps[] = $b->copy()->subDays($dd)->subHours(13)->format('Y-m-d H:i:s'); }
+    foreach ($ps as $p) {
+        $row = ['at' => $p, 'now' => $n2];
+        foreach (['ar', 'en'] as $loc) { app()->setLocale($loc); Carbon::setLocale($loc); $row[$loc] = Carbon::parse($p, $tz)->diffForHumans(); }
+        $out['rows'][] = $row;
+    }
+}
 file_put_contents(__DIR__.'/data/diff-vectors.json', json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n");
 echo count($out['rows'])." vectors; tz={$tz}\n";

@@ -207,7 +207,7 @@ try {
   if (on('H')) {
     const { diffForHumans } = await import(resolve(POC, 'server/app/t12/human.ts'))
     const v = JSON.parse((await import('node:fs')).readFileSync(resolve(POC, 't12/data/diff-vectors.json'), 'utf8'))
-    for (const row of v.rows) for (const loc of ['ar', 'en']) { const got = diffForHumans(row.at, v.now, loc); if (got !== row[loc]) check('H-human', `${loc} ${row.at}`, false, { got, want: row[loc] }) }
+    for (const row of v.rows) for (const loc of ['ar', 'en']) { const got = diffForHumans(row.at, row.now ?? v.now, loc); if (got !== row[loc]) check('H-human', `${loc} ${row.at}`, false, { got, want: row[loc] }) }
     check('H-human', `كلّ المتّجهات (${v.rows.length} × لغتان) تطابق Carbon`, results.filter((x) => x.group === 'H-human' && !x.ok).length === 0, {})
   }
 

@@ -80,7 +80,7 @@ const MUTANTS = [
   M('m72', 'controllers/t12_controller.ts', "if (term) { params.push(`%${term}%`)", "if (term && false) { params.push(`%${term}%`)", ['D'], 'sectors/{id}: the search term is ignored'),
   M('m73', 't12/human.ts', "else if (r.d >= 7) { unit = 'week'", "else if (r.d >= 8) { unit = 'week'", ['H'], 'diffForHumans: 7 days is shown as days instead of a week'),
   M('m74', 't12/human.ts', "const word = n === 1 ? f[0] : n === 2 ? f[1] :", "const word = n === 1 ? f[0] : n === 3 ? f[1] :", ['H'], 'diffForHumans: the Arabic dual form is wrong'),
-  M('m75', 't12/human.ts', "if (d < 0) { d += dim(a[0], a[1]); mo-- }", "if (d < 0) { d += 30; mo-- }", ['H'], 'diffForHumans: borrowed days ignore the real month length'),
+  M('m75', 't12/human.ts', "while (m > 0 && at(m) > epoch(b)) m--", "while (m > 0 && false) m--", ['H'], 'diffForHumans: months not reduced when month-end overflow passes the later date'),
   M('m76', 't12/human.ts', "const body = n === 1 || n === 2 ? word : `${n} ${word}`", "const body = n === 1 ? word : `${n} ${word}`", ['H'], 'diffForHumans: Arabic dual printed with a digit'),
   M('m77', 't12/panel_props.ts', "const ROWS = 6", "const ROWS = 5", ['B'], 'bell: five rows instead of six'),
   M('m78', 't12/panel_props.ts', "const add = (key: string, item: Omit<Item, 'key'>) => { if (!dismissed.has(key)) items.push({ key, ...item }) }", "const add = (key: string, item: Omit<Item, 'key'>) => { items.push({ key, ...item }) }", ['B'], 'bell: dismissed keys still shown'),

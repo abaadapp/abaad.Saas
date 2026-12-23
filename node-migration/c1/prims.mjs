@@ -22,7 +22,9 @@ const dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
 const list = (a) => P.PhpArray.list(a)
 const wide = (n) => (Math.abs(n) > 2 ** 53 ? 'فوق 2^53' : n) // مواضعُ لا يميّزها number، ولا يبلغها تاريخٌ حقيقيّ
 const TS = {
-  dates2: (s) => list([wide(T.strtotime(s, NOW)), wide(T.carbonParse(s, NOW)?.sse ?? null), T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s)]), cff2: (f, s) => TS.cff(f, s),
+  dates2: (s) => list([wide(T.strtotime(s, NOW)), wide(T.carbonParse(s, NOW)?.sse ?? null), T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s), T.carbonParse(s, NOW)?.us ?? null]),
+  // بلا «!»: ما لم يُذكر يُؤخذ من الآن
+  cff3: (f, s) => { const d = T.createFromFormat(f, s, NOW, 'Asia/Muscat'); return d ? list([d.sse, d.us]) : false }, cff2: (f, s) => TS.cff(f, s),
   strtotime: (s) => T.strtotime(s, NOW), carbon: (s) => T.carbonParse(s, NOW)?.sse ?? null, date: (s) => T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s),
   cff: (f, s) => { const d = T.createFromFormat('!' + f, s, NOW, 'UTC'); return d ? list([d.sse, T.formatTime(d, f, 'UTC')]) : false },
   csv: (s) => list(P.strGetcsv(s)), snake: P.snake, studly: P.studly, ucfirst: P.ucfirst, upper: P.upper, lower: P.lower, is: P.strIs, trim: P.trim, mblen: P.mbStrlen, strlen: P.strlen,
@@ -35,8 +37,8 @@ const TS = {
   safelink: C.safeLink, printer: C.printerAddress, platmail: C.platformEmail, waphone: C.whatsappPhone, custphone: C.customerPhoneRefusal,
 }
 const rng = mulberry32(20261223)
-const lines = []
-if (cached) for (const l of readFileSync(resolve(dir, `${tag}.in.jsonl`), 'utf8').trimEnd().split('\n')) lines.push(l)
+const lines = [], all = [] // all: ‎--cached‎ بأسماء يقرأ متّجهاتها وحدها
+if (cached) for (const l of readFileSync(resolve(dir, `${tag}.in.jsonl`), 'utf8').trimEnd().split('\n')) { all.push(!only.length || only.includes(l.slice(6, l.indexOf('"', 6)))); if (all.at(-1)) lines.push(l) }
 else for (const [name, gen] of Object.entries(GEN)) {
   if ((only.length && !only.includes(name)) || !TS[name]) { if (!TS[name]) console.log(`-- ${name}: لا مقابل بعد`); continue }
   for (const a of gen(rng)) { lines.push(JSON.stringify({ f: name, a: a.map(enc) })) }
@@ -44,7 +46,7 @@ else for (const [name, gen] of Object.entries(GEN)) {
 const [i, o] = [resolve(dir, `${tag}.in.jsonl`), resolve(dir, `${tag}.out.jsonl`)]
 if (!cached) writeFileSync(i, lines.join('\n') + '\n')
 if (!cached) php([resolve(POC, 'c1/prim-oracle.php'), i, o])
-const out = readFileSync(o, 'utf8').trimEnd().split('\n')
+const out = readFileSync(o, 'utf8').trimEnd().split('\n').filter((_, k) => !cached || all[k])
 if (out.length !== lines.length) { console.error('oracle stopped early', out.length, lines.length); process.exit(2) }
 // ترتيب مفاتيح الكائن لا يعني شيئًا في الترميز؛ والأعداد العائمة تُقارن قيمةً
 const canon = (v) => (v && typeof v === 'object' ? (v.$a ? { $a: v.$a.map(([k, x]) => [k, canon(x)]) } : v.$f !== undefined ? { $f: String(Number(v.$f === 'INF' ? Infinity : v.$f === '-INF' ? -Infinity : v.$f)) } : v) : v)

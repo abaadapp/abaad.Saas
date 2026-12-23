@@ -1577,7 +1577,7 @@ export function createFromFormat(
   if (t.h !== UNSET || t.i !== UNSET || t.s !== UNSET || t.us !== UNSET)
     for (const k of ['h', 'i', 's', 'us'] as const) if (t[k] === UNSET) t[k] = 0
   const zone = t.zone === 1 || t.zone === 2 ? null : (t.tz ?? tz)
-  fillHoles(t, local(now.sse, now.us, zone ?? 'UTC'), true)
+  fillHoles(t, local(now.sse, now.us, tz), true)
   updateTs(t, tz)
   return { sse: t.sse, us: t.us, t, tz: zone ?? 'UTC' }
 }

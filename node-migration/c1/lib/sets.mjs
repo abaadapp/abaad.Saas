@@ -61,6 +61,7 @@ export function* sets(r, scale = 1) {
   yield set('unique-odd', [['sku', 'unique:products,sku'], ['id', 'unique:products,id'], ['barcode', 'unique:products,barcode'], ['has', 'exists:products,barcode'], ['ex', 'unique:products,sku,990001'], ['ex2', 'unique:products,sku,C1SKU990001,sku'], ['ex3', 'unique:products,sku,NULL'], ['f', 'unique:products,sku']], [null, '', L(), L(null), L(L()), L(L(null)), L(L('C1SKU990001')), 'C1SKU990001', 'C1SKU990003', '7'].map((x) => M({ sku: x, id: x === '' || typeof x === 'string' ? 5 : x, barcode: x, has: x, ex: x, ex2: x, ex3: x, f: new F('a.txt') })))
   yield set('unique-id-odd', [['id', 'unique:products,id']], [L(), L(null), L(L()), new F('a.txt')].map((id) => M({ id })))
   yield set('password-absent', [['a', ['@pw:letters']], ['b', ['nullable', '@pw:letters']], ['c', ['sometimes', '@pw:letters']]], [M({}), M({ a: null, b: null, c: null })])
+  yield set('date-format-unreadable', [['f', 'date_format:Y-m-d|before:other'], ['g', 'date_format:Y-m-d|after:zzz'], ['other', 'nullable']], ['zzz', '2026-01-01', '01/02/2026'].flatMap((f) => ['zzz', '2026-01-02', null, '3/4/2026'].map((o) => M({ f, g: f, other: o }))))
   yield set('exists-nested', [['n.sku', 'exists:products']], [M({ n: M({ sku: 'C1SKU990001' }) })])
   yield set('exists-star', [['sku.*', 'exists:products']], [M({ sku: L('C1SKU990001') })])
   yield set('exists-star-key', [['r.*.sku', 'exists:products']], [M({ r: L(M({ sku: 'C1SKU990001' }), M({ sku: 'zz' })) })])

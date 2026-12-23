@@ -10,6 +10,9 @@ import { RAW } from '#middleware/t11_raw_body_middleware'
 import { appSecret } from '../t11/webhook.js'
 import { hashEquals, NotPorted, phpQuery } from '../t11/php.js'
 import { throttle } from '../t11/throttle.js'
+import { resolveLaravelAuth } from '../t4/session.js'
+import { localeFor } from './t4_controller.js'
+import { tr } from '../t5/lang.js'
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 function out(ctx: HttpContext, status: number, body: string, ctype: string) {
@@ -133,6 +136,42 @@ export default class T11InstagramController {
     if (await limited(ctx)) return
     const row = (await db.query('select * from instagram_data_deletions where confirmation_code = $1 limit 1', [ctx.params.code])).rows[0]
     if (!row) return empty(ctx, 404) // صفحة 404 الإطاريّة: الحالة والترويسات تُقارَن، وجسم HTML الخطأ لا
-    return notPorted(ctx, 'deletion status page (Blade view with locale-dependent text)')
+    // resources/views/instagram/deletion.blade.php — {{ }} تُهرَّب بـe() واللغة كما يضبطها SetLocale (جلسة ثمّ مستخدم ثمّ إعداد المنصّة)
+    const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
+    const locale = await localeFor(auth.user ?? null, auth.session ?? {})
+    const e = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;')
+    const t = (k: string) => e(tr(locale, k))
+    const done = row.status === 'completed'
+    const when = row.completed_at ? e((await db.query("select to_char(completed_at, 'YYYY-MM-DD HH24:MI') as v from instagram_data_deletions where id = $1", [row.id])).rows[0].v) : ''
+    const body = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>${t('حال طلب حذف البيانات')}</title>
+    <style>
+        body { margin: 0; background: #f7f7f5; color: #111; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+        main { max-width: 520px; margin: 48px auto; padding: 24px 16px; }
+        .card { background: #fff; border: 1px solid #e8e8e8; border-radius: 14px; padding: 24px; }
+        h1 { font-size: 18px; margin: 0 0 12px; }
+        p { font-size: 14px; line-height: 1.7; color: #4b4b4b; margin: 0 0 8px; }
+        code { direction: ltr; display: inline-block; background: #f3f4f6; padding: 2px 8px; border-radius: 6px; }
+    </style>
+</head>
+<body>
+<main>
+    <div class="card">
+        <h1>${t('حال طلب حذف البيانات')}</h1>
+        <p>${t('رمز التأكيد')}: <code>${e(String(row.confirmation_code))}</code></p>
+        ${done ? `            <p>${t('اكتمل الحذف: لم تعد أبعاد تحتفظ برمز دخول حسابك في إنستقرام ولا بإشعاراته.')}</p>
+            <p>${t('تاريخ الإتمام')}: ${when}</p>
+        ` : `            <p>${t('وصل طلبك ويُعالج الآن.')}</p>
+        `}    </div>
+</main>
+</body>
+</html>
+`
+    return out(ctx, 200, body, 'text/html; charset=utf-8')
   }
 }

@@ -215,6 +215,19 @@ if (on('G')) {
     await q("delete from cache where key like '%instagram-meta%'")
   }
   await both('G-status', 'رمزٌ لا يطابق القيد ⇒ 404 إطاريّ بلا خنق', htmlBlind(get('/instagram/deletion/abc')), { wantWrites: false, expect: 404, skipHeaders: ['cache-control', 'vary', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'content-type'] })
+  // صفحة الحال (Blade): مكتمل/قيد المعالجة × عربيّ/إنجليزيّ (لغة المنصّة) — الجسم يُقارَن حرفًا بحرف
+  const ins = (code, st, done) => q(`insert into instagram_data_deletions (confirmation_code, meta_user_id, business_id, status, completed_at, created_at, updated_at) values ($1, 'T11U', null, $2, ${done ? "'2026-12-20 13:45:59'" : 'null'}, now(), now())`, [code, st])
+  const loc = (await q("select value from settings where business_id is null and key = 'locale'"))[0]?.value ?? null
+  try {
+    await ins('T11STATCOMP1', 'completed', true); await ins('T11STATPEND1', 'pending', false); await ins('T11STATODD01', 'received', false)
+    for (const l of ['ar', 'en']) {
+      await q("delete from settings where business_id is null and key = 'locale'"); await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'locale', $1, now(), now())", [l])
+      for (const c of ['T11STATCOMP1', 'T11STATPEND1', 'T11STATODD01']) await both('G-status', `صفحة الحال ${c} (${l})`, get('/instagram/deletion/' + c), { wantWrites: false, expect: 200 })
+    }
+  } finally {
+    await q("delete from settings where business_id is null and key = 'locale'"); if (loc !== null) await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'locale', $1, now(), now())", [loc])
+    await q("delete from instagram_data_deletions where confirmation_code like 'T11STAT%'"); await q("delete from cache where key like '%instagram-meta%'")
+  }
   await both('G-status', 'رمزٌ مجهول ⇒ 404', htmlBlind(get('/instagram/deletion/NOPE00000000')), { wantWrites: false, expect: 404 })
 }
 

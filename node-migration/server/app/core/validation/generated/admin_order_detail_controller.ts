@@ -1,9 +1,10 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { Rule } from '../rule.js'
 import { type RuleSet } from '../rule_set.js'
 
 /** Admin\OrderDetailController@update#1 — app/Http/Controllers/Admin/OrderDetailController.php:343
  * في المصدر: FlowerOrder::rules، FlowerOrder::messages */
-export const update = (): RuleSet => ({
+export const update = (p: { customOccasions: string[] }): RuleSet => ({
   rules: {
     fulfillment_type: ['sometimes', 'nullable', 'in:"pickup","delivery"'],
     recipient_name: ['sometimes', 'nullable', 'string', 'max:120'],
@@ -12,7 +13,19 @@ export const update = (): RuleSet => ({
     occasion_type: [
       'sometimes',
       'nullable',
-      'in:"birthday","anniversary","graduation","wedding","newborn","congratulations","apology","thank_you","love","other"',
+      Rule.in([
+        'birthday',
+        'anniversary',
+        'graduation',
+        'wedding',
+        'newborn',
+        'congratulations',
+        'apology',
+        'thank_you',
+        'love',
+        'other',
+        ...p.customOccasions,
+      ]),
     ],
     card_message: ['sometimes', 'nullable', 'string', 'max:500'],
     sender_name: ['sometimes', 'nullable', 'string', 'max:120'],

@@ -427,4 +427,5 @@ export default [
   // الجسمُ الذي لا يُقرأ
   ['paymob_webhook.ts', 'if (!readable(ctx)) {', 'if (false) {', 'paymob/جسمٌ'],
   ['paymob_webhook.ts', "if (raw === '') return false", '', 'paymob/جسمٌ فارغ'],
+  [Y, '(await policyOn(a, SCOPED_NOTES)) ?', 'true ?', 'credit/سياسةٌ'],
 ]

@@ -261,6 +261,8 @@ export default function scenarios(id) {
   add('credit/فوق الباقي ومردودةٌ كلُّها', 'admin_a', [credit('part', 9999, 1), credit('today', 210.0004, 10), credit('today', 210, 10), credit('today', 1, 0.04)])
   add('credit/ضريبةٌ فوق حدّها أو غائبة', 'admin_a', [credit('today', 100, 11), credit('today', 21, 1.002), credit('today', 21, 0), credit('today', 0.005, 0), credit('fresh', 10, 0)])
   add('credit/خاطئ', 'admin_a', [credit('today', 0, 1), credit('today', 5, 6), credit('today', null, 0), credit('today', 5, 0.1, { basis: 'x', reason: '', token: '' }), credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { lines: [{ key: 'i1', quantity: 1 }] })])
+  // صفُّ المتجر وحده لا يشغّل سياسةً لم تُتَح في الكود: تسميةُ الطلب تبقى للإرجاع وحده
+  add('credit/سياسةٌ كُتبت ولم تُتَح', 'admin_a', [credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { order_id: 1, basis: 'discount' })], { before: "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_order_scoped_notes', '2026-01-01T00:00:00+04:00')" })
   add('credit/خاطئ بالإنجليزيّة', 'admin_a', [credit('today', 5, 6), credit('today', 5, 0.1, { order_id: 1, lines: [{ quantity: -1 }] })], { before: en })
   add('credit/على مسودّةٍ وملغاةٍ وللجار', 'admin_a', [credit('draft', 5, 0.1), credit('dead', 5, 0.1), credit('other', 5, 0.1)])
   add('credit/بلا صلاحيّة', 'c6_view', credit('today', 5, 0.1))
@@ -294,7 +296,9 @@ export default function scenarios(id) {
   add('fix/مقدّمُه عُطّل', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set status = 'معطل' where id = ${id.user?.accountant_a}` })
   add('fix/مقدّمُه فقد صلاحيّته', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set permissions = '["orders"]', permissions_known = '2027-01' where id = ${id.user?.accountant_a}` })
   add('fix/اعتمادٌ واليومُ مقفل', 'c6_approves', post(`${fixAt('cancel')}/approve`, {}), { before: set('books_closed_through', '2099-01-31') })
-  add('fix/اعتمادان معًا', 'c6_approves', { parallel: [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_a' })] })
+  add('fix/اعتمادان معًا', 'c6_approves', { parallel: [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_a' })] },
+    // أيُّ المعتمدَين سبق ليس من السلوك؛ وأنّه أحدُهما وأنّ القرارَ واحدٌ منه
+    { ignore: ['decided_by'], probe: `select count(*)::int as n from financial_corrections c join users u on u.id = c.decided_by where c.status = 'approved' and split_part(u.email, '@', 1) in ('c6_approves', 'admin_a') and c.decided_at > now() - interval '1 day'` })
   add('fix/الطلبُ في Laravel والاعتمادُ في Node والعكس', 'c6_asks', [credit('today', 10, 0.4, { token: 'round' }), post(`${C}/${id.nextFix}/approve`, {}, { as: 'c6_approves' })], { before: dual })
 
   // حالاتٌ تلزم الطفرات

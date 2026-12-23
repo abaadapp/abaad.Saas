@@ -23,10 +23,17 @@ $lite = Plan::where('code', 'poc-lite')->first() ?? Plan::create([
     'max_branches' => 1, 'max_employees' => 3, 'max_products' => 6, 'features' => [], 'capabilities' => ['reports_advanced'],
     'color' => 'primary', 'is_popular' => false,
 ]);
-$F = Business::where('name', 'متجر و — باقة محدودة')->first() ?? Business::create([
+$F = Business::where('name', 'متجر و — باقة محدودة')->first() ?? (function () use ($lite) {
+    // المعرّف 6 ثابت: T5A تقرأ business_id = 6 صراحةً، و--clean يحذف المتجر فلا يجوز أن يتحرّك التسلسل
+    $b = new Business([
     'name' => 'متجر و — باقة محدودة', 'owner_name' => 'مالك تجريبي', 'plan_id' => $lite->id, 'status' => 'نشط',
     'starts_at' => now()->subYear()->toDateString(), 'ends_at' => now()->addYear()->toDateString(), 'city' => 'مسقط',
 ]);
+    $b->id = 6;
+    $b->save();
+
+    return $b;
+})();
 DB::table('businesses')->where('id', $F->id)->update(['boutiques_enabled' => true, 'plan_id' => $lite->id]);
 if (! DB::table('branches')->where('business_id', $F->id)->exists()) {
     DB::table('branches')->insert(['business_id' => $F->id, 'name' => 'فرع F الوحيد', 'phone' => '90001', 'address' => 'عنوان اصطناعي', 'created_at' => $now, 'updated_at' => $now]);

@@ -274,12 +274,24 @@ if (want('P')) {
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
   await both('P', 'guest: adjustment', adj(guest, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'guest: adjustment') })
   // جلسة دعم (impersonator_id في الجلسة): Laravel ينفّذ ويسجّل المنتحِل، وAdonisJS يردّ 501 بلا كتابة (لم تُنقل سياسة جلسات الدعم)
-  await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => {
-    const who = Number((await q('select id from users order by id limit 1'))[0].id)
-    const set = (on) => q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) ${on ? `|| jsonb_build_object('impersonator_id', ${who})` : "- 'impersonator_id'"})::text, 'UTF8'), 'base64') where id = $1`, [A.sid])
-    await set(true)
-    try { return await adj(A, base())(b0) } finally { await set(false) }
-  }, np)
+  // جلستان خاصّتان بالحالة تُنشآن خارج نافذة اللقطة (الدخول يكتب activity_logs وusers). منذ #470 يُنهي Laravel أيّ جلسة دعمٍ بلا بصمةٍ صحيحة
+  // (impersonator_fp = HMAC-SHA256(app.key، "<id>|<remember_token>") — UserSessions::supportFingerprint) فتُحقَن بصمةٌ صحيحة؛ التوقّع يبقى ما يفعله Laravel
+  {
+    const { createHmac } = await import('node:crypto')
+    const { readFileSync } = await import('node:fs')
+    const key = readFileSync(new URL('../laravel-ref/.env', import.meta.url), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim()
+    const who = (await q('select id, remember_token from users order by id limit 1'))[0]
+    const fp = createHmac('sha256', key).update(`${who.id}|${who.remember_token ?? ''}`).digest('hex')
+    const sess = []
+    for (let i = 0; i < 2; i++) {
+      const S = await login('admin_a')
+      await q(`update sessions set payload = encode(convert_to(((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb) || jsonb_build_object('impersonator_id', ${Number(who.id)}, 'impersonator_fp', '${fp}'))::text, 'UTF8'), 'base64') where id = $1`, [S.sid])
+      sess.push(S)
+    }
+    let n = 0
+    await both('P', 'a support (impersonation) session on AdonisJS is refused as not ported', async (b0) => adj(sess[n++], base())(b0), np)
+  }
+
   await both('P', 'valid session without a CSRF token', adj(A, base(), { noCsrf: true }), { ...keep, expect: nothingN('P', 'valid session without a CSRF token') })
   await both('P', 'wrong CSRF token', adj(A, base(), { headers: { 'X-XSRF-TOKEN': 'bad' }, noCsrf: true }), { ...keep, expect: nothingN('P', 'wrong CSRF token') })
   // العزل بين المتاجر: متجر ب لا يمسّ صنف متجر أ ولا فرعه، ولا العكس
@@ -363,6 +375,18 @@ if (want('C')) {
 }
 
 // ══════════ K) #466: تكلفة البيع تُقرأ بعد قفل الرفّ (سباق: التكلفة تتغيّر بعد قراءة البيع وقبل قفله) ══════════
+if (want('G')) {
+  // ن١/ن٢ (حارس T4 المشترك): ضيفٌ على مسارات التاجر — عميل JSON ⇒ 401 {"message":"Unauthenticated."}؛ والتحويل لا يحمل استعلام الطلب
+  const raw = async (base, path, headers) => { const r = await fetch(base + path, { redirect: 'manual', headers }); return { status: r.status, loc: (r.headers.get('location') ?? '').replace(/^https?:\/\/127\.0\.0\.1:\d+/, '') || '/', ct: r.status === 401 ? (r.headers.get('content-type') ?? '').split(';')[0] : '', body: r.status === 401 ? await r.text() : '' } }
+  const hs = { html: { accept: 'text/html' }, json: { accept: 'application/json' }, plusjson: { accept: 'application/vnd.api+json' }, xhr: { 'x-requested-with': 'XMLHttpRequest' }, 'xhr+html': { 'x-requested-with': 'XMLHttpRequest', accept: 'text/html, application/xhtml+xml' }, any: {} }
+  for (const path of ['/admin/products', '/admin/products?x=1&page=2', '/admin/inventory/adjustments?sort=reason', '/admin/branches?q=1', '/admin/inventory']) {
+    for (const [k, h] of Object.entries(hs)) {
+      const l = await raw(L, path, h), n = await raw(N, path, h)
+      check('G', `guest ${path} [${k}] — same status, redirect target, content type and body`, JSON.stringify(l) === JSON.stringify(n), { laravel: l, node: n })
+    }
+  }
+}
+
 if (want('K')) {
   const CASH2 = await login('cashier_a')
   await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)

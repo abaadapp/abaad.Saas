@@ -36,6 +36,8 @@ const MODEL: Record<string, string> = {
   businesses: 'Business', plans: 'Plan', invoices: 'Invoice', subscriptions: 'Subscription', subscription_addons: 'SubscriptionAddon', addon_orders: 'AddonOrder', business_addons: 'BusinessAddon',
   platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
 }
+/** رسالةُ ModelNotFoundException */
+export const missing = (e: NotFound): string => { const id = e.id ?? ''; return `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}` }
 export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 'super'): Promise<unknown> {
   const write = !['GET', 'HEAD'].includes(ctx.request.method()), wantsJson = expectsJson((n) => ctx.request.header(n))
   if (write) { const a = await resolveLaravelAuth(ctx.request.header('cookie')); if (!csrfOk(ctx, a.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
@@ -50,7 +52,7 @@ export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 
       return send(ctx, request, reply, { user, session, sid, locale })
     })
   } catch (e) {
-    if (e instanceof NotFound) { const id = e.id ?? ''; return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
+    if (e instanceof NotFound) return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : missing(e)) : abortPage(ctx, 404)
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
     if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
     if (e instanceof NotPorted) return notPorted(ctx, e.message)

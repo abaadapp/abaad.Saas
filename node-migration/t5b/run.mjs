@@ -419,6 +419,34 @@ if (want('LO')) {
   }
 }
 
+if (want('CR')) {
+  // ف١ (أُصلح في Laravel #473): التكلفة والكمّيّة تُقرآن بعد قفل الرفّ لا قبله. حتميًّا: نمسك قفل رفّ الصنف من اتصالٍ خارجيّ، نُطلق التعديل، وننتظر حتى يقف على القفل
+  // (يكون قد قرأ البطاقة بتكلفتها القديمة)، ثمّ نغيّر التكلفة كما يفعل اعتماد استلام ونُودِع، فيُمضي الطلب. الصحيح: cost_at_time وقيمة قيد الفاقد بالتكلفة الجديدة على النظامين.
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    const oldCost = Number((await q(`select cost from products where id = $1`, [P1.NORMAL]))[0].cost)
+    const newCost = oldCost + 1.25
+    const holder = await db.connect()
+    let p, waiting = 0
+    try {
+      await holder.query('begin')
+      await holder.query('select id from products where id = $1 for update', [P1.NORMAL])
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = adj(A, base({ quantity_delta: -2 }))(base0)
+      for (let i = 0; i < 200 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      await holder.query('update products set cost = $2 where id = $1', [P1.NORMAL, String(newCost)])
+      await holder.query('commit')
+    } catch (e) { await holder.query('rollback').catch(() => {}); throw e } finally { holder.release() }
+    const r = await p
+    check('CR', `${label}: the adjustment was waiting on the shelf lock when the cost changed`, waiting > 0 && r?.status === 302, { waiting, status: r?.status })
+    const row = (await q(`select cost_at_time, quantity_delta from stock_adjustments where product_id = $1 order by id desc limit 1`, [P1.NORMAL]))[0]
+    check('CR', `${label}: cost_at_time is the cost read after the lock (${newCost})`, Number(row?.cost_at_time) === newCost, { row, newCost })
+    const loss = Number((await q(`select coalesce(sum(debit),0) d from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.sourceable_type like '%StockAdjustment%' and e.sourceable_id = (select id from stock_adjustments where product_id = $1 order by id desc limit 1)`, [P1.NORMAL]))[0].d)
+    check('CR', `${label}: the loss entry equals 2 × the new cost (${2 * newCost})`, Math.abs(loss - 2 * newCost) < 0.0005, { loss, expected: 2 * newCost })
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
 if (want('EP')) {
   // صفحة الخطأ كما يعرضها Laravel (errors::minimal) — بايتًا ببايت على النظامين لكلّ نوع عميل: 404 (مسار غير موجود وقيد معرّف)، 419، 403 (رسالة الصلاحية)
   const DEL = await login('delivery_a'), AA = await login('admin_a')

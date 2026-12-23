@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { laravelErrorPage } from '../t12/error_page.js'
 import type { HttpContext } from '@adonisjs/core/http'
 
 /**
@@ -7,15 +7,12 @@ import type { HttpContext } from '@adonisjs/core/http'
  * الرسالة تتبدّل في 403 وحده (`__($exception->getMessage() ?: 'Forbidden')`)، وتُهرَّب كما يفعل Blade (e()).
  */
 const TITLES: Record<number, string> = { 401: 'Unauthorized', 402: 'Payment Required', 403: 'Forbidden', 404: 'Not Found', 419: 'Page Expired', 429: 'Too Many Requests', 500: 'Server Error', 503: 'Service Unavailable' }
-const TEMPLATE = readFileSync(new URL('./error_minimal.html', import.meta.url), 'utf8')
-const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;')
 
 export const hasErrorPage = (status: number) => status in TITLES
 
 export function errorPageHtml(status: number, message?: string | null): string {
-  const title = TITLES[status]
-  const msg = status === 403 && message ? message : title
-  return TEMPLATE.replace('\u0001TITLE\u0001', esc(title)).replace('\u0001CODE\u0001', String(status)).replace('\u0001MSG\u0001', esc(msg))
+  // قالبٌ واحد: ما نقله ط12 حرفًا بحرف من Laravel؛ الرسالة تتبدّل في 403 وحده
+  return laravelErrorPage(status, status === 403 && message ? message : null)
 }
 
 const jsonClient = (ctx: HttpContext) => {

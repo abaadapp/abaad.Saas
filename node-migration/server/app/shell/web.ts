@@ -41,7 +41,7 @@ type Row = Record<string, any>
 type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Reply =
   | { page: string; props: Row; status?: number }
-  | { to: string; with?: Row; toast?: Toast; errors?: Record<string, string>; early?: true }
+  | { to: string; with?: Row; toast?: Toast; errors?: Record<string, string> }
   | { back: true; with?: Row; toast?: Toast; errors?: Record<string, string> }
   | { json: unknown; status?: number }
   | { raw: string | Buffer; status?: number; headers: Record<string, string> }
@@ -317,7 +317,7 @@ function csrfPasses(w: Web): boolean {
 const unauthenticated = (w: Web): Reply => {
   if (w.wantsJson) return { json: { message: 'Unauthenticated.' }, status: 401 }
   w.session.put('url.intended', w.writes ? w.previous() : w.fullUrl)
-  return { to: routeUrl('login').replace(/\/$/, ''), early: true }
+  return { to: routeUrl('login').replace(/\/$/, '') }
 }
 const tenancyMessage = (w: Web, reason: string) =>
   w.t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
@@ -505,7 +505,7 @@ const flashErrors = (w: Web, bag: string, messages: Record<string, string[]>) =>
   })
 
 async function respond(w: Web, reply: Reply): Promise<unknown> {
-  const { response, request } = w.http
+  const { response } = w.http
   if ('page' in reply) {
     response.status(reply.status ?? 200)
     return render(w, reply.page, reply.props)
@@ -530,13 +530,9 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     )
   for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
   if (reply.toast) w.session.flash('toast', reply.toast)
-  // ‎auth‎ يسبق وسيطَ Inertia فتحويلُه يبقى 302
-  const see =
-    !('early' in reply) &&
-    request.header('x-inertia') &&
-    ['PUT', 'PATCH', 'DELETE'].includes(request.method())
+  // ووسيطُ Inertia يرفعها إلى 303 لطلبات PUT وPATCH وDELETE
   response
-    .status(see ? 303 : 302)
+    .status(302)
     .header('location', to)
     .header('content-type', 'text/html; charset=utf-8')
     .send('')

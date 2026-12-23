@@ -1,13 +1,17 @@
 # PROGRESS C8 — orders, preparation, customers, coupons, templates, portal
 
-1. **Updated:** 2026-12-23 20:14 UTC · head: last commit of `migration/c8-orders` · actual work: not metered; the branch's commits run from 2026-12-23 afternoon to this checkpoint, with one container restart in between.
+> **C1 update merged (INBOX 19:58): `3c9e3e935`.** `orderDetail.update` and `preparation.invoiceDetails` now receive the shop's own `custom_occasions`; my hand-made rule override is gone. Whole suite rerun after it: 826 scenarios, 1,614 page comparisons, 1,325 access decisions, 31,561 vectors, 0 differences. TypeScript still lists callers in files that are not mine, in the C6 and C14 copies merged here: `invoices/credit_note.ts:122`, `products/catalog.ts:81`, `composition.ts:55`, `products.ts:105` and `:236`; possibly more, the list was cut.
+> **The 1 access decision that differed (INBOX 20:10), most likely:** `GET /admin/customers/export/xlsx` for the suspended user. That was the one difference in my own run at the same route count. The matrix sent no `expected_business_id`, so the file guard answered 409 before the suspension check. Fixed in `09a9a22fd`. C13's log was not available to me to confirm it is the same one.
+> **Not done from the INBOX:** `my/` on a shop host waits for C9; main v6.747 is not merged here yet, so the Laravel reference is still base-2's.
+
+1. **Updated:** 2026-12-23 20:32 UTC · head: last commit of `migration/c8-orders` · actual work: not metered; the branch's commits run from 2026-12-23 afternoon to this checkpoint, with one container restart in between.
 
 2. **Done (verified)** — every number below is from a real run against live Laravel.
 
 | Unit | How verified | Counts |
 |---|---|---|
 | Route table `c8/routes.md` | generated from the manifest | 94 rows, **58 registered in Node** |
-| Coupons 4, templates 4, customers 19 (list, profile, writes, restore/purge, portal, import 4, Excel export), orders 13, board 13, customer portal `/my` 5 | `c8/writes.mjs`: Laravel then Node from one snapshot; reply (JSON bodies included), session, every table and column, LiveStamp | 825 scenarios on the clean slot, 0 differences (one more added since, also equal). 4 of them assert a named 501 with nothing written, not equality |
+| Coupons 4, templates 4, customers 19 (list, profile, writes, restore/purge, portal, import 4, Excel export), orders 13, board 13, customer portal `/my` 5 | `c8/writes.mjs`: Laravel then Node from one snapshot; reply (JSON bodies included), session, every table and column, LiveStamp | 825 scenarios on the clean slot, 0 differences (one more added since; see the note at the top). 4 of them assert a named 501 with nothing written, not equality |
 | Screens and files | `c8/pages.mjs`: 24 actors × 2 languages × HTML/XHR | 1,614 comparisons, 0 differences |
 | Access | `c8/ACCESS-MATRIX.md` | 1,325 decisions, 0 different |
 | Pure functions | `c8/services.mjs`, vectors from PHP | 31,561 vectors, 0 differences |
@@ -19,7 +23,7 @@
 
 | Set | Killed | Survived |
 |---|---|---|
-| Hand-written, `c8/mutate_http.mjs` | 351 of 352, summed over the full run and the targeted reruns that followed it | 1: the `23505` branch of `Portal.grant`. Five simultaneous first logins did not reach the race |
+| Hand-written, `c8/mutate_http.mjs` | 350 of 351, summed over the full run and the targeted reruns that followed it | 1: the `23505` branch of `Portal.grant`. Five simultaneous first logins did not reach the race |
 | Automatic, `--auto` | 95 of 104 | 9: 6 in `support/scope.ts` (moved to the read list), 2 in `support/print_jobs.ts`, 1 in `support/portal.ts` (`ribbon_portal_staff` key) |
 | Read list, `c8/mutate_pages.mjs`, full rerun | 164 of 198 | 34. Most drop a tenant condition beside ids that already came from this tenant, or a tie-break with no tie in the data; some are real data gaps (`board.ts:136/142/320`, `arrangement.ts:21`, `collect_offer.ts:44`, `scope.ts:23/29/49`). **None is claimed equivalent** |
 

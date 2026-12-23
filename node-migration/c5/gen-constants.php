@@ -50,6 +50,8 @@ $out = [
     'CORRECTION' => $c(App\Support\OrderCorrection::class), 'CORRECTION_STOCK' => App\Support\StockLedger::CORRECTION, 'REMOVAL' => array_diff_key($c(App\Models\OrderLineRemoval::class), ['CREATED_AT' => 1, 'UPDATED_AT' => 1]),
     'REMOVAL_POINTERS' => App\Support\OrderLineRemovals::POINTERS, 'ORDER_BALANCE' => App\Models\Transaction::ORDER_BALANCE, 'ORDER_REFUND' => App\Models\Transaction::ORDER_REFUND, 'SETTLEMENT_KINDS' => App\Models\Transaction::SETTLEMENT_KINDS,
     'DUES' => ['RECIPE' => App\Models\BoutiqueComponentDue::RECIPE, 'ADDON' => App\Models\BoutiqueComponentDue::ADDON, 'DUE' => App\Models\BoutiqueComponentDue::DUE, 'REVERSAL' => App\Models\BoutiqueComponentDue::REVERSAL, 'CREDIT' => App\Models\BoutiqueComponentDue::CREDIT, 'SOURCE' => App\Support\BoutiqueDues::SOURCE],
+    'BOUTIQUE' => ['RETURN' => ['QUANTITY' => App\Models\BoutiqueReturn::QUANTITY, 'PENDING' => App\Models\BoutiqueReturn::PENDING, 'AWAITING' => App\Models\BoutiqueReturn::AWAITING, 'LINE' => App\Support\BoutiqueMoney::LINE],
+        'CHECK' => ['DAMAGED' => App\Models\BoutiquePieceCheck::DAMAGED, 'LOST' => App\Models\BoutiquePieceCheck::LOST, 'UNVERIFIED' => App\Models\BoutiquePieceCheck::UNVERIFIED]],
     'INVOICE_CANCELLED' => App\Models\CustomerInvoice::CANCELLED,
     'TEMPLATE_STARTER' => App\Models\CustomOrderTemplate::STARTER,
     // صفحةُ ‎429‎ كما يرسمها الإطار: الوسيطُ قبل SetLocale فلغتُها لغةُ التطبيق

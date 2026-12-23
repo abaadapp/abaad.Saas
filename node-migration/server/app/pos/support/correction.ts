@@ -1,7 +1,6 @@
 /**
  * C5 — ‎App\Support\OrderCorrection‎ بلا `cancel`: تصحيحُ فاتورةٍ صدرت. كمّيّةُ بندٍ أو إضافة، وسيلةُ الدفع، إضافةُ صنفٍ واستبدالُه، ملاحظةُ المنتج، وتحصيلُ المتبقّي.
  * كلُّ تصحيحٍ في معاملةٍ واحدة: الرفّ، ثمّ مبالغُ الفاتورة من بنودها، ثمّ حركةُ البيع، ثمّ عكسُ قيديها وترحيلُهما من جديد، ثمّ النقاط، ثمّ الأثر.
- * بندٌ هو صنفُ بوتيكٍ غيرُ منقول: 501 ولا تبقى كتابة.
  */
 import { day, now, parse, stamp } from '../../console/clock.js'
 import { flt } from '../../console/ctx.js'
@@ -18,9 +17,10 @@ import { units } from '../../t5/round.js'
 import { attempt, move } from '../../t5/stock.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
-import { cardLine } from '../order_page.js'
+import { asksOnDecrease, cardLine } from '../order_page.js'
 import * as Cashier from './cashier.js'
 import { json } from './json.js'
+import * as Boutique from './boutique_item.js'
 import * as Dues from './dues.js'
 import * as L from './lines.js'
 import { Refused } from './movements.js'
@@ -36,7 +36,7 @@ const UNPAID = 'غير مدفوع'
 type Settle = { kind: string; amount: number; method: string } | null
 type Units = Map<number, number>
 /** أمرُ التصحيح: ما يتشاركه بابُه كلُّه */
-export type Fix = { x: Work; c: Ctx; order: Row; reason: string; settle?: string | null; method?: string | null }
+export type Fix = { x: Work; c: Ctx; order: Row; reason: string; settle?: string | null; method?: string | null; pieces?: Boutique.Pieces | null }
 
 // ── الحرّاس ──
 export const itemsOf = (x: Work, orderId: number) => x.q('select * from order_items where order_id = $1 order by id', [orderId])
@@ -67,10 +67,6 @@ async function assertNotBilled({ x, c, order }: Fix) {
 async function assertNotOnBoutiqueSheet({ x, c, order }: Fix, itemId: number) {
   const s = await x.one('select i.name, s.number from order_items i join boutique_settlements s on s.id = i.boutique_settlement_id where i.order_id = $1 and i.id = $2 and i.boutique_id is not null', [order.id, itemId])
   if (s) throw new Refused(c.t('بند «:item» في ورقة تسوية البوتيك :number — لا تُزاد كمّيّتُه ولا يُستبدل بعد صدورها. أضف القطعة بندًا جديدًا، وإنقاصُه أو إلغاءُ الطلب يُكتب إشعارَ مرتجعٍ مرتبطًا بالورقة.', { item: s.name, number: s.number }))
-}
-/** بندٌ هو نفسُه صنفُ بوتيك: حصّتُه وإرجاعُه غيرُ منقولَين. والقطعةُ داخل باقةٍ أو خلف إضافة منقولة (dues.ts) */
-function noBoutique(item: Row) {
-  if (item.boutique_id !== null) throw new NotPorted('OrderCorrection: تصحيحُ بندٍ هو صنفُ بوتيك (BoutiqueMovements، BoutiqueReturns)')
 }
 export async function assertFeatureOn({ x, c, order }: Fix) {
   if (!(await featureOn(x, order))) throw new Refused(c.t('تعديل أصناف الفاتورة غير متاح في هذا النشاط.'))
@@ -183,12 +179,14 @@ async function recompute(x: Work, o: Row) {
 // ── الرفوف ──
 const bump = (m: Units, id: number, q: number) => m.set(id, (m.get(id) ?? 0) + q)
 /** StockLedger::move — تصحيحُ فاتورة */
-async function shift({ x, c }: Fix, o: Row, deltas: Units, employee: string) {
+async function shift({ x, c }: Fix, o: Row, deltas: Units, employee: string, note: string = o.number) {
   const rows = [...deltas].filter(([, d]) => d !== 0).sort((a, b) => a[0] - b[0])
   if (!rows.length) return
   const products = new Map((await x.q('select * from products where business_id = $1 and id = any($2) and deleted_at is null', [c.bid, rows.map(([id]) => id)])).map((p) => [p.id as number, p]))
-  for (const [id, delta] of rows) await move(x.pg, { bid: c.bid, branchId: o.branch_id, product: products.get(id), delta, type: C.CORRECTION_STOCK, employee, note: o.number })
+  for (const [id, delta] of rows) await move(x.pg, { bid: c.bid, branchId: o.branch_id, product: products.get(id), delta, type: C.CORRECTION_STOCK, employee, note })
 }
+/** ما رُدّ ولم يعد سليمًا يخرج من الرفّ الذي أعاده إليه التصحيح */
+const offShelf = (f: Fix, o: Row) => async (product: number, qty: number, note: string) => shift(f, o, new Map([[product, -qty]]), await Cashier.nameOf(f.c), note)
 const allowsNegative = async (x: Work, bid: number) => ((await x.one("select value from settings where business_id = $1 and key = 'allow_negative_stock' limit 1", [bid]))?.value ?? '0') === '1'
 async function assertAvailable({ x, c }: Fix, o: Row, needed: Units) {
   if ((await allowsNegative(x, c.bid)) || !needed.size) return
@@ -426,8 +424,9 @@ export async function setQuantity(f: Fix, item: Row, next: number): Promise<void
     if (!locked) throw new Refused(c.t('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'))
     if (locked.quantity !== was) throw new Refused(c.t('تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها.'))
     await nettedRefusal(f, o, item.id)
-    noBoutique(locked)
     const before = fl(o.total)
+    const sheet = next < was && locked.boutique_id && locked.boutique_settlement_id ? { ...locked } : null
+    const asked = next < was && !sheet && (await asksOnDecrease(x, o, locked)) ? { ...locked } : null
     await moveStock(f, o, item, was - next)
     await Dues.resizeItem(x, c, o, item.id, next, reason)
     let removed: Captured | null = null
@@ -439,6 +438,8 @@ export async function setQuantity(f: Fix, item: Row, next: number): Promise<void
     const settlement = await follow(f, o, before, settles, method)
     const edit = await edited(f, o, before, { order_item_id: next === 0 ? null : item.id, kind: EDIT.LINE, subject: item.name, qty_before: was, qty_after: next })
     if (removed) await recordRemoval(f, o, removed, REMOVAL.LINE, edit)
+    if (asked) await Boutique.askCondition(x, c, o, asked, was - next, f.pieces ?? null, reason, edit.id, offShelf(f, o))
+    if (sheet) await Boutique.onSheet(x, c, o, sheet, was - next, r3(r3(fl(sheet.total)) - (next === 0 ? 0 : r3(fl(sheet.price) * next))), reason, edit.id, offShelf(f, o))
     await x.log('updated', next === 0 ? `حذف بند «${item.name}» من الفاتورة ${o.number} — ${reason}` : `عدّل كمية «${item.name}» في الفاتورة ${o.number} من ${was} إلى ${next} — ${reason}`, about(o))
     await recordSettlement(f, o, settlement)
   })
@@ -548,7 +549,7 @@ export async function replaceLine(f: Fix, old: Row, wanted: Wanted): Promise<voi
     const locked = await x.one('select * from order_items where id = $1 for update', [old.id])
     if (!locked) throw new Refused(c.t('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'))
     await nettedRefusal(f, o, locked.id)
-    noBoutique(locked)
+    const asked = (await asksOnDecrease(x, o, locked)) ? { ...locked } : null
     const before = fl(o.total), name = displayName(locked), described = await describe(x, locked)
     await moveStock(f, o, locked, locked.quantity)
     await Dues.resizeItem(x, c, o, locked.id, 0, reason)
@@ -560,6 +561,7 @@ export async function replaceLine(f: Fix, old: Row, wanted: Wanted): Promise<voi
     await recordSettlement(f, o, await follow(f, o, before, true, method))
     const edit = await trace(f, o, EDIT.REPLACE_LINE, `${name} ← ${displayName(item)}`, before, { order_item_id: item.id, qty_before: locked.quantity, qty_after: item.quantity, value_before: described, value_after: await describe(x, item) })
     await recordRemoval(f, o, removed, REMOVAL.REPLACE, edit)
+    if (asked) await Boutique.askCondition(x, c, o, asked, locked.quantity, f.pieces ?? null, reason, edit.id, offShelf(f, o))
     await x.log('updated', `استبدل «${name}» بـ«${displayName(item)}» في الفاتورة ${o.number} — ${reason}`, about(o))
   })
 }

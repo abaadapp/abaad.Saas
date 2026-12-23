@@ -610,6 +610,19 @@ export const C = {
         "CREDIT": "credit",
         "SOURCE": "مستحقّات البوتيكات"
     },
+    "BOUTIQUE": {
+        "RETURN": {
+            "QUANTITY": "quantity",
+            "PENDING": "pending",
+            "AWAITING": "awaiting",
+            "LINE": "line"
+        },
+        "CHECK": {
+            "DAMAGED": "damaged",
+            "LOST": "lost",
+            "UNVERIFIED": "unverified"
+        }
+    },
     "INVOICE_CANCELLED": "ملغاة",
     "TEMPLATE_STARTER": {
         "name": "طلب مخصص",

@@ -35,7 +35,7 @@ function legacyCard(note: string, product: Row | undefined, order: Row): boolean
 }
 
 /** BoutiqueReturns::asksOnDecrease — قطعةُ بوتيكٍ خرجت من المحلّ: أين هي؟ */
-async function asksOnDecrease(x: Work, order: Row, item: Row): Promise<boolean> {
+export async function asksOnDecrease(x: Work, order: Row, item: Row): Promise<boolean> {
   if (item.boutique_id === null || item.boutique_settlement_id !== null) return false
   if (!(C.STATUS.LEFT_SHOP as string[]).includes(order.status) && order.left_shop_at === null) return false
   if (!item.product_id || Custom.isCustom(item)) return false

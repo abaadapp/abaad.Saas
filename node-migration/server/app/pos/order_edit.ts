@@ -6,6 +6,7 @@ import { LedgerRefused } from '../console/support/ledger.js'
 import * as P from '../settings/permissions.js'
 import { phpInt, phpTrim } from '../t5/php.js'
 import { Abort, back, backErrors, notFound, type Ctx, type Reply } from './http.js'
+import { answers } from './support/boutique_item.js'
 import * as Fix from './support/correction.js'
 import { Refused } from './support/movements.js'
 import { working, type Row, type Work } from './support/work.js'
@@ -43,11 +44,11 @@ async function correct(c: Ctx, request: LaravelRequest, d: Door): Promise<Reply>
     }
     if (!P.may(c.user, 'order.edit')) return backErrors({ permission: c.t('تصحيحُ فاتورةٍ صدرت يحتاج صلاحية — اطلبها من صاحب المتجر، أو اطلب منه التصحيح.') })
     try {
-      const msg = await d.run({ x, c, order, reason: phpTrim(String(data.reason)), settle: data.settle ?? null, method: data.payment_method ?? null }, data, item, c)
+      const msg = await d.run({ x, c, order, reason: phpTrim(String(data.reason)), settle: data.settle ?? null, method: data.payment_method ?? null, pieces: answers(data.pieces) }, data, item, c)
       return back({ msg, type: 'success' })
     } catch (e) {
       if (e instanceof Refused || e instanceof LedgerRefused) return backErrors({ [d.field]: e.message })
-      if (e instanceof ValidationException) return backErrors({ [d.field]: Object.values(e.errors)[0][0] as unknown as string })
+      if (e instanceof ValidationException) return backErrors({ [d.field === 'quantity' ? 'pieces' : d.field]: Object.values(e.errors)[0][0] as unknown as string })
       throw e
     }
   })

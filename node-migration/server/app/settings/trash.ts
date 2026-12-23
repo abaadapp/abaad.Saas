@@ -7,7 +7,8 @@ import { all } from './rows.js'
 import { readSetting } from './settings.js'
 
 type Row = Record<string, any>
-const { WINDOW_DAYS, STOCK_LOSS_METHOD, EXPENSE, PAID, SOLD_SQL, KEPT_SQL, CUSTOMER_KEPT_SQL } = C.TRASH
+const { WINDOW_DAYS, STOCK_LOSS_METHOD, EXPENSE, PAID, SOLD_SQL, KEPT_SQL, CUSTOMER_KEPT_SQL } =
+  C.TRASH
 const NOW_AT = `(now() at time zone '${C.APP_TZ}')`
 const RECENT = `deleted_at >= ${NOW_AT} - interval '${WINDOW_DAYS} days'`
 

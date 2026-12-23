@@ -1361,7 +1361,8 @@ export const C = {
         "EXPENSE": "App\\Models\\Expense",
         "PAID": "مدفوع",
         "SOLD_SQL": "(EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = products.id AND oi.boutique_id IS NOT NULL) OR EXISTS (SELECT 1 FROM boutique_component_dues bcd WHERE bcd.product_id = products.id))",
-        "KEPT_SQL": "(products.quantity <> 0 OR EXISTS (SELECT 1 FROM branch_stocks bs WHERE bs.product_id = products.id AND bs.quantity <> 0) OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = products.id))"
+        "KEPT_SQL": "(products.quantity <> 0 OR EXISTS (SELECT 1 FROM branch_stocks bs WHERE bs.product_id = products.id AND bs.quantity <> 0) OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = products.id) OR EXISTS (SELECT 1 FROM recipe_items ri WHERE ri.component_product_id = products.id))",
+        "CUSTOMER_KEPT_SQL": "(EXISTS (SELECT 1 FROM customer_invoices cp WHERE cp.customer_id = customers.id) OR EXISTS (SELECT 1 FROM customer_payments cp WHERE cp.customer_id = customers.id) OR EXISTS (SELECT 1 FROM customer_payment_links cp WHERE cp.customer_id = customers.id))"
     },
     "PORTAL": {
         "BUSINESS": 5,

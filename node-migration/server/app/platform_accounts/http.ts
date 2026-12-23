@@ -50,7 +50,7 @@ export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 
       return send(ctx, request, reply, { user, session, sid, locale })
     })
   } catch (e) {
-    if (e instanceof NotFound) { const id = Object.values(ctx.params)[0] ?? ''; return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
+    if (e instanceof NotFound) { const id = e.id ?? ''; return wantsJson ? sendError(ctx, locale, 404, e.message === '' ? '' : `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}`) : abortPage(ctx, 404) }
     if (e instanceof Forbidden) return wantsJson ? sendError(ctx, locale, 403, e.message) : abortPage(ctx, 403, e.message || undefined, 'Forbidden')
     if (e instanceof HttpAbort) return wantsJson ? ctx.response.status(e.status).header('content-type', 'application/json').send(phpJson({ message: e.message })) : abortPage(ctx, e.status, e.message, 'Unprocessable Content')
     if (e instanceof NotPorted) return notPorted(ctx, e.message)

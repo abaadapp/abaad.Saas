@@ -5,6 +5,7 @@ const Plans = () => import('../app/platform_accounts/controllers/plans.js')
 const Addons = () => import('../app/platform_accounts/controllers/addons.js')
 const Files = () => import('../app/platform_accounts/controllers/files.js')
 const Businesses = () => import('../app/platform_accounts/controllers/businesses.js')
+const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
   'super-admin.plans.store': [Plans, 'storePlan'],
@@ -49,6 +50,18 @@ registerFromManifest({
   'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.signup-requests.store': [Signup, 'save'],
+  'super-admin.signup-requests.update': [Signup, 'save'],
+  'super-admin.signup-requests.quote': [Signup, 'quote'],
+  'super-admin.signup-requests.issue': [Signup, 'issue'],
+  'super-admin.signup-requests.approve': [Signup, 'approve'],
+  'super-admin.signup-requests.payment': [Signup, 'payment'],
+  'super-admin.signup-requests.cancel': [Signup, 'cancel'],
+  'super-admin.signup-requests.settle': [Signup, 'settle'],
+  'super-admin.signup-requests.send': [Signup, 'send'],
+  'super-admin.signup-requests.link': [Signup, 'link'],
+  'super-admin.signup-requests.account': [Signup, 'createAccount'],
+  'super-admin.signup-requests.attach': [Signup, 'attach'],
   'super-admin.signup-requests.agreement.issue': [Files, 'issueAgreement'],
   'super-admin.signup-requests.agreement.link': [Files, 'agreementLink'],
   'super-admin.businesses.attachments.store': [Files, 'attachToBusiness'],

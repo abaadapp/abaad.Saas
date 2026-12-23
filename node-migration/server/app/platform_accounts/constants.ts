@@ -658,6 +658,65 @@ export const K: any = {
             "read"
         ]
     },
+    "Crm": {
+        "NEW": "new",
+        "CONTACTED": "contacted",
+        "INTERESTED": "interested",
+        "QUALIFIED": "qualified",
+        "TRIAL": "trial",
+        "QUOTATION": "quotation",
+        "DECISION": "decision",
+        "WON": "won",
+        "LOST": "lost",
+        "STAGES": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision",
+            "won",
+            "lost"
+        ],
+        "ACTIVE": "active",
+        "CONVERTED": "converted",
+        "LOST_STATUS": "lost",
+        "STATUSES": [
+            "active",
+            "converted",
+            "lost"
+        ],
+        "SOURCE_WHATSAPP": "whatsapp",
+        "SOURCE_MANUAL": "manual",
+        "SOURCE_WEBSITE": "website",
+        "SOURCES": [
+            "whatsapp",
+            "phone",
+            "manual",
+            "website",
+            "referral",
+            "instagram"
+        ],
+        "LOST_REASONS": [
+            "price",
+            "competitor",
+            "missing_feature",
+            "not_ready",
+            "no_response",
+            "other"
+        ],
+        "TASK_STATUSES": [
+            "open",
+            "done",
+            "cancelled"
+        ],
+        "TASK_PRIORITIES": [
+            "low",
+            "normal",
+            "high"
+        ]
+    },
     "MerchantAccount": {
         "DOMAIN": "@abaadapp.om"
     },

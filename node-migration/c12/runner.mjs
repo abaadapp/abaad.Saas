@@ -4,7 +4,7 @@ import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /** «الآن» و«الآن + ن يومًا» لا تتطابق ثوانيها بين التشغيلين */
 const moment = (v, now) => { const d = Date.parse(v + '+04:00') - now, days = Math.round(d / DAY); return Math.abs(d - days * DAY) < 60000 ? (days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»') : v }
@@ -49,6 +49,7 @@ export async function side(baseUrl, def) {
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  for (const r of replies.flat()) settle(r)
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
@@ -57,7 +58,16 @@ const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+/** رموزُ الروابط والمعرّفاتُ العشوائيّة ووقتُ «الآن» في ردود JSON: يُقارَن موضعُها وطولُها لا قيمتُها */
+function settle(r) {
+  if (!r?.json) return
+  const now = Date.now()
+  r.json = JSON.parse(JSON.stringify(r.json).replace(/(sign|platform-invoice|q|i)(\\?\/)([0-9A-Za-z]{48}|[0-9A-Za-z]{32})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\+04:00|\.000000Z)"/g, (v) => (Math.abs(Date.parse(JSON.parse(v)) - now) < 60000 ? '"«now»"' : v)).replace(/"ref":"01[0-9A-HJKMNP-TV-Z]{24}"/g, '"ref":"«ulid»"').replace(/(%2Fq%2F|%2Fi%2F)[0-9A-Za-z]{48}/g, '$1«token48»'))
+}
+/** `mask`: مفاتيحُ تُحجب قيمُها في الصفوف والردود معًا — استثناءٌ مصرَّحٌ به بسببه في السيناريو */
+const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) ? '«محجوب»' : masked(x, keys)])) : v)
 export function compare(def, l, n) {
+  if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) if (r.json) r.json = masked(r.json, def.mask) }
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }
@@ -65,9 +75,6 @@ export function compare(def, l, n) {
   for (const a of l.replies.flat()) if (a.json?.trace && a.json.exception) for (const k of ['exception', 'file', 'line', 'trace']) delete a.json[k]
   // سباقٌ في أرشفة PDF بعد السداد المتزامن (LARAVEL-DIFFERENCES، C12-1): أثرُه سطرُ سجلٍّ زائدٌ غيرُ حتميّ عند Laravel وحده
   if (def.archiveRace && l.rows.activity_logs) l.rows.activity_logs.inserted = l.rows.activity_logs.inserted.filter((r) => !/^أصلُ الفاتورة .* المحفوظ ضاع/.test(r.description))
-  // رموزُ الروابط عشوائيّة: يُقارَن موضعُها وطولُها
-  const mask = (r) => { if (r?.json) r.json = JSON.parse(JSON.stringify(r.json).replace(/(sign|platform-invoice|signup-quote|quote|i)(\\?\/)([0-9A-Za-z]{32}|[0-9A-Za-z]{48})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`)) }
-  for (const r of [...l.replies.flat(), ...n.replies.flat()]) mask(r)
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())

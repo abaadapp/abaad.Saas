@@ -10,7 +10,7 @@ $classes = [
     App\Support\Platform\PlatformPaper::class, App\Support\Platform\PlatformInvoiceDesign::class, App\Support\Platform\SubscriptionFile::class, App\Support\Platform\InvoiceSends::class,
     App\Support\PlatformDocuments::class, App\Support\DocumentForms::class, App\Support\Document\Theme::class, App\Support\PlanFeatures::class, App\Support\PlanLimits::class,
     App\Support\Signup\SignupRequests::class, App\Support\Signup\SignupQuote::class, App\Support\Signup\SignupDocuments::class, App\Support\Signup\SignupQuoteWhatsApp::class,
-    App\Support\MerchantAccount::class, App\Support\NewMerchantSubscription::class, App\Support\BusinessTypes::class, App\Support\RecoveryEmail::class, App\Support\WhatsAppQuota::class,
+    App\Support\Crm::class, App\Support\MerchantAccount::class, App\Support\NewMerchantSubscription::class, App\Support\BusinessTypes::class, App\Support\RecoveryEmail::class, App\Support\WhatsAppQuota::class,
     App\Support\Lists\SelfSignupsList::class, App\Support\Lists\PlatformInvoicesList::class, App\Support\Lists\BusinessesList::class, App\Support\BusinessPurge::class,
     App\Models\Business::class, App\Models\Plan::class, App\Models\Sector::class, App\Models\BusinessAddon::class, App\Models\PlatformDocument::class, App\Models\PlatformDocumentTemplate::class,
     App\Http\Controllers\SuperAdmin\BusinessController::class, App\Http\Controllers\SuperAdmin\PageController::class, App\Http\Controllers\SuperAdmin\PlatformAttachmentController::class,

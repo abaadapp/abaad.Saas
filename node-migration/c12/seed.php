@@ -101,5 +101,40 @@ $o = AddonOrders::orderFor($b('addons'), $addon('website'), 'monthly', 1, $super
 $id['doc_addendum'] = Invoice::find($o->invoice_id)->agreement_document_id;
 // حزمةُ رسائل صدرت فاتورتُها
 $pack = WhatsAppPacks::request($b('legacy'), 'مالك')['pack']; $id['inv_pack'] = WhatsAppPacks::approve($pack)->invoice_id;
+// ── طلباتُ التسجيل في كلّ مرحلة ──
+use App\Models\{SignupRequest, SignupRequestDocument};
+use App\Support\Signup\{SignupRequests, SignupDocuments};
+$payload = fn (string $k, array $a = []) => array_replace_recursive([
+    'business' => ['name' => "شركة $k", 'type' => 'كافيه', 'sector_id' => 1, 'city' => 'مسقط', 'address' => 'شارع/2'],
+    'owner' => ['name' => "صاحب $k", 'phone' => '9'.str_pad((string) (crc32('s'.$k) % 10000000), 7, '0', STR_PAD_LEFT), 'email' => "$k@example.com"],
+    'subscription' => ['mode' => 'paid', 'plan_id' => $id['plan_pro'], 'cycle' => 'yearly'],
+    'agreement' => ['custom' => true, 'reason' => 'اتفاقٌ خاصّ', 'internal_notes' => 'داخليّ', 'features' => ['website' => true, 'marketing_tools' => false], 'limits' => ['branches' => ['mode' => 'custom', 'value' => 4], 'products' => ['mode' => 'unlimited']]],
+    'pricing' => ['setup_fee' => 10, 'discount' => ['type' => 'percent', 'value' => 7.5], 'custom_lines' => [['name' => 'تدريب', 'quantity' => 2, 'unit' => 12.345]]],
+    'addons' => [['addon_id' => $id['addon_gift_orders'], 'setup_fee' => 3.5], ['addon_id' => $id['addon_extra_branch'], 'quantity' => 2, 'unit_price' => 4.25, 'usage_fee' => 0.05, 'usage_unit' => 'رسالة']],
+    'document' => ['valid_days' => 15, 'public_notes' => 'ملاحظةٌ للعميل'],
+], $a);
+$make = function (string $k, string $stage, array $a = []) use (&$id, $payload, $super) {
+    $r = SignupRequests::save($payload($k, $a), $super); $id["sr_$k"] = $r->id;
+    if ($stage === 'draft') { return $r; }
+    $d = SignupDocuments::issue($r, $super); $id["srd_$k"] = $d->id; $r = $r->fresh();
+    if ($stage === 'issued') { return $r; }
+    $r = SignupRequests::approve($r, $super);
+    if ($stage === 'approved') { return $r; }
+    $r = SignupRequests::recordPayment($r, (float) $d->total + ($stage === 'over' ? 5 : 0), 'تحويل', 'REF-1', $super, true);
+    if ($stage !== 'done') { return $r; }
+    SignupRequests::create($r, 'done.'.$k, 'password-1', $super);
+    return $r->fresh();
+};
+$plain = ['agreement' => ['custom' => false], 'addons' => [], 'pricing' => ['custom_lines' => [], 'setup_fee' => null, 'discount' => null]];
+$make('draft', 'draft'); $make('issued', 'issued'); $make('approved', 'approved'); $make('paid', 'paid'); $make('over', 'over'); $make('done', 'done'); $id['shop_signup'] = SignupRequest::find($id['sr_done'])->business_id;
+$r = $make('sealed', 'paid'); UnifiedAgreement::issue(SignupRequestDocument::find($id['srd_sealed']), $super); $sign(PlatformDocument::where('signup_document_id', $id['srd_sealed'])->first()); $id['inv_signup'] = Invoice::where('business_id', $id['shop_signup'])->value('id');
+$r = $make('outdated', 'approved'); SignupRequests::save($payload('outdated', ['pricing' => ['setup_fee' => 11]]), $super, $r);
+$r = $make('revised', 'issued'); SignupRequests::save($payload('revised', ['pricing' => ['setup_fee' => 20]]), $super, $r); SignupDocuments::issue($r->fresh(), $super, 'تغيّر السعر');
+$r = $make('cancelled', 'paid'); SignupRequests::cancel($r, 'عدل عن رأيه', $super);
+$make('trial', 'draft', ['subscription' => ['mode' => 'trial', 'plan_id' => null, 'cycle' => null]]);
+$make('grant', 'draft', ['subscription' => ['mode' => 'grant', 'grant_until' => now()->addMonths(2)->toDateString(), 'grant_reason' => 'شريكٌ تجريبيّ', 'grant_paid_cycle' => true]]);
+$make('bare', 'draft', ['business' => ['type' => null, 'sector_id' => null], 'owner' => ['email' => null], 'subscription' => ['mode' => null, 'plan_id' => null, 'cycle' => null]]);
+$r = $make('unified', 'issued'); $id['doc_unified'] = UnifiedAgreement::issue(SignupRequestDocument::find($id['srd_unified']), $super)->id;
+App\Models\PlatformAttachment::create(['signup_request_id' => $id['sr_paid'], 'name' => 'سجلّ.pdf', 'path' => 'c12/none.pdf', 'size' => 5, 'mime' => 'application/pdf', 'uploaded_by_name' => 'x']);
 foreach (User::where('email', 'like', '%@poc.test')->pluck('id', 'email') as $e => $u) { $id['user_'.strtok($e, '@')] = $u; }
 echo "\n@@".json_encode($id->getArrayCopy())."\n";

@@ -1,6 +1,6 @@
 # C4 — مصفوفة الصلاحيات (مولَّدة: node c4/matrix.mjs)
 
-47 مسارًا × 26 فاعلًا = 1222 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
+48 مسارًا × 26 فاعلًا = 1248 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
 403 مُنع عند الباب · 404 دخل ولم يجد المعرّف 999999 · 302/303 دخل ورُفض مدخلُه الفارغ (أو حُوِّل إلى الموضع المكتوب) · `c4_sales` موقوفٌ بجلسةٍ حيّة (حكمُ Node وحده).
 
 | المسار | guest | admin_a | manager_a | accountant_a | inventory_a | sales_a | delivery_a | cashier_a | manual_a | manualempty_a | admin_b | admin_c | admin_e | super | psales | c4_hr | c4_hrold | c4_settings | c4_mgr | c4_inbox | c4_admin2 | c4_boutique | c4_nobiz | support:admin_a | support:admin_c | c4_sales |
@@ -32,6 +32,7 @@
 | POST /admin/settings/customer-portal/links/{link} | 419 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 404 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 404 | 302 | 409 |
 | GET /admin/settings/trash | 302 / | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 200 | 302 /subscription-expired | 200 | 302 | 403 | 403 | 200 | 200 | 200 | 403 | 200 | 200 | 403 | 200 | 200 | 302 /session/resume |
 | POST /admin/settings | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 302 | 302 | 302 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
+| POST /admin/settings/accounting-policies | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 302 | 302 | 302 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | POST /admin/settings/logo | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 302 | 302 | 302 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | GET /admin/settings/templates/{type} | 302 / | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 200 | 302 /subscription-expired | 200 | 302 | 403 | 403 | 200 | 200 | 200 | 403 | 200 | 200 | 403 | 200 | 200 | 302 /session/resume |
 | POST /admin/settings/templates/{type} | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 302 | 302 | 302 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |

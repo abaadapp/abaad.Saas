@@ -7,7 +7,8 @@ import { all } from './rows.js'
 import { readSetting } from './settings.js'
 
 type Row = Record<string, any>
-const { WINDOW_DAYS, STOCK_LOSS_METHOD, EXPENSE, PAID, SOLD_SQL, KEPT_SQL } = C.TRASH
+const { WINDOW_DAYS, STOCK_LOSS_METHOD, EXPENSE, PAID, SOLD_SQL, KEPT_SQL, CUSTOMER_KEPT_SQL } =
+  C.TRASH
 const NOW_AT = `(now() at time zone '${C.APP_TZ}')`
 const RECENT = `deleted_at >= ${NOW_AT} - interval '${WINDOW_DAYS} days'`
 
@@ -118,7 +119,8 @@ export async function trashData(c: Ctx) {
     'customers',
     'customer',
     'name, phone, points::int as points',
-    RECENT
+    // من له مستندٌ ماليّ لا يُمحى، فلا يُخفى بانقضاء المهلة
+    `${RECENT} or ${CUSTOMER_KEPT_SQL}`
   )
   return {
     products: products.map((p) => ({ ...p, price: Number(p.price) })),

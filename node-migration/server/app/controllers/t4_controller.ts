@@ -8,7 +8,7 @@ import { db, K, laravelBase, pocRoot, ziggy } from '../t4/env.js'
 const uri = (name: string) => '/' + String((ziggy.routes ?? ziggy)[name].uri).replace(/^\/+/, '')
 import { resolveLaravelAuth, type LaravelUser } from '../t4/session.js'
 import { createSession, csrfOk, ejectUser, flash, refreshCookies, touchAndAge } from '../t4/session_write.js'
-import { blockReason, isHard, loadBusiness, maintenance } from '../t4/tenancy.js'
+import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
 import { T } from '../t3c/consts.js'
@@ -70,7 +70,16 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
   if (!user) return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }
   user.business = await loadBusiness(user)
 
-  if (!Object.hasOwn(session, 'impersonator_id')) {
+  if (Object.hasOwn(session, 'impersonator_id')) {
+    // PR #470 (CheckTenantStatus): المدير المنتحِل أُوقف/حُذف أو تغيّرت بصمته ⇒ تنتهي جلسة الدعم (إنهاءٌ صلب)
+    const why = await supportRefusal(session)
+    if (why) {
+      ctx.response.header('X-T4-Block', why)
+      if (OWNER === 'laravel') return { stop: resume(ctx, session) }
+      await ejectUser(sid, user)
+      return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }
+    }
+  } else {
     if (user.role !== 'super_admin' && (await maintenance())) {
       ctx.response.status(503)
       return { stop: ctx.inertia.render('Auth/Maintenance' as any, { message: 'النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل.' } as any) }

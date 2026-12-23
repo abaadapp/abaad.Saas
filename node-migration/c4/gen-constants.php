@@ -13,6 +13,7 @@ $setting = App\Http\Controllers\Admin\SettingController::class;
 $P = $c(Permissions::class);
 $out = [
     'PERMISSIONS' => $P,
+    'TENANCY_MESSAGES' => collect(['user_suspended', 'user_removed', 'business_disabled', 'subscription_expired', 'awaiting_payment'])->mapWithKeys(fn ($r) => [$r => App\Support\Tenancy::message($r)])->all(),
     'SECTION_LABELS' => Permissions::sectionLabels(),
     'ROLES' => ['LABELS' => Roles::LABELS, 'STAFF' => Roles::STAFF, 'PLATFORM' => Roles::PLATFORM],
     'PLAN_FEATURES' => ['CAPABILITIES' => PlanFeatures::CAPABILITIES, 'ENTERPRISE' => PlanFeatures::ENTERPRISE],
@@ -29,12 +30,29 @@ $out = [
     'INVOICE_STOCK' => ['KEY' => InvoiceStock::KEY, 'KILL' => AccountingPolicies::registry()[InvoiceStock::KEY]['kill'] ?? AccountingPolicies::KILL_PREFIX.InvoiceStock::KEY,
         'AVAILABLE' => array_key_exists(InvoiceStock::KEY, AccountingPolicies::registry()) && AccountingPolicies::available(InvoiceStock::KEY)],
     'SETTINGS' => ['KEYS' => $private($setting, 'KEYS'), 'PROFILE' => $private($setting, 'PROFILE'), 'SECTIONS' => $private($setting, 'SECTIONS')],
+    'DUAL_APPROVAL' => App\Support\FinancialCorrections::SETTING,
+    'TEMPLATES' => ['FIELDS' => App\Support\DocumentTemplates::FIELDS, 'TYPES' => App\Support\DocumentTemplates::TYPES, 'FONTS' => App\Support\DocumentTemplates::FONTS, 'PAPERS' => App\Support\DocumentTemplates::papers(), 'STRIPS' => App\Support\DocumentTemplates::strips(), 'DEFAULTS' => collect(App\Support\DocumentTemplates::TYPES)->map(fn ($t, $k) => App\Support\DocumentTemplates::defaults($k))->all()],
+    'BRAND' => ['PRIMARY' => App\Support\Document\Branding::PRIMARY, 'ACCENT' => App\Support\Document\Branding::ACCENT, 'COVER' => App\Support\Document\Branding::COVER, 'DEFAULTS' => App\Support\Document\Theme::DEFAULTS],
+    'ALERTS' => ['METRICS' => App\Models\CustomAlert::METRICS, 'OPERATORS' => App\Models\CustomAlert::OPERATORS],
     'POS_ORDER_CHANNEL' => App\Support\SalesChannel::POS,
     'DEVICE_ACTIVE' => App\Models\PosDevice::ACTIVE,
+    'ORDER_CANCELLED' => App\Models\Order::CANCELLED,
+    'AR_MONTHS' => $private(App\Support\Demo::class, 'AR_MONTHS'),
+    'PAYROLL_SWITCH' => App\Support\PayrollExpenseSwitch::KEY,
+    'CACHE_PREFIX' => config('cache.prefix'),
+    'LIVE_PREFIX' => $private(App\Support\LiveStamp::class, 'PREFIX'),
     'CURRENCY_SYMBOLS' => App\Support\Demo::SYMBOLS,
     'LOCALES' => App\Http\Middleware\SetLocale::SUPPORTED,
     'APP_TZ' => config('app.timezone'),
 ];
+// صفحاتُ الخطأ كما يرسمها إطار Laravel (errors::403 …): قالبٌ لكلّ لغةٍ وحالة، والرسالةُ في موضع @@
+(new Illuminate\Foundation\Exceptions\RegisterErrorViewPaths)();
+foreach (['ar', 'en'] as $loc) {
+    app()->setLocale($loc);
+    foreach ([403 => '@@', 404 => '', 419 => ''] as $status => $message) {
+        $out['ERROR_PAGES'][$loc][$status] = view("errors::$status", ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException($status, $message)])->render();
+    }
+}
 $file = dirname(__DIR__).'/server/app/settings/constants.ts';
 $text = "// مولَّد من Laravel: php c4/gen-constants.php — لا يُحرَّر بيدٍ (c4/run.sh يفشل إن خالف Laravel)\n/* eslint-disable */\nexport const C = "
     .json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n";

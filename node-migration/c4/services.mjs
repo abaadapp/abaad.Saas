@@ -11,10 +11,11 @@ const KNOWN = [null, '', '2026-11', '2026-12', '2026-12-31', '2027-01', '2027-02
 const list = () => { const n = pick([0, 1, 2, 5, 12, 40]); const o = Array.from({ length: n }, () => pick(chance(0.6) ? P.SECTIONS : KEYS)); return chance(0.1) ? [...o, ...o.slice(0, 2)] : o }
 let id = 0
 const user = () => { const u = anyUser(); if (u.business_id === null) u.flags = { inboxAvailable: false, boutiquesHold: false }; return u } // بلا متجر: لا راية
-const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
+const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : chance(0.04) ? pick([{ a: 'pos', b: 'orders' }, 'pos', 7, true]) : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
 const TEXTS = ['سدّد ورقة البوتيك بمبلغ 12.500 ر.ع', 'شرط مرتجع البوتيك «أ»: على البوتيك\nسطر', 'حركة عاديّة', 'بمبلغ 5 بمبلغ 6', null, '']
 let failed = 0
 const check = (name, kind, cases, ts) => {
+  if (REPLAY && kind !== 'shop') cases = readFileSync(`${POC}/c4/results/${kind}.in.jsonl`, 'utf8').trimEnd().split('\n').slice(0, 1500).map((l) => JSON.parse(l))
   const want = php(kind, cases), bad = []
   let n = 0
   cases.forEach((c, i) => { let got; try { got = ts(c) } catch (e) { got = { threw: String(e) } } const w = want[i]
@@ -29,7 +30,7 @@ check('Permissions + User::allows/may + BoutiqueAccess', 'user', Array.from({ le
   bySections: P.entersBySections(u), canView: P.inboxCanView(u), panel: P.entersPanel(u), entry: P.panelEntry(u), home: P.homeFor(u), label: P.roleLabel(locale, u.role), admin: P.isAdmin(u),
   productsOnly: P.productsOnly(u), dues: P.readsBoutiqueDues(u), text: P.activityText(subject, text, u), legacy: P.withLegacyActions(P.manualList(u) ?? []),
 }))
-check('beyond / mayAssignRole / permissionsPlan / الملخّص والبصمة', 'pair', Array.from({ length: N }, () => { const employee = user(); const same = employee.permissions && chance(0.3); return { actor: chance(0.02) ? null : user(), employee, role: chance(0.4) ? employee.role : pick(ROLES), present: chance(0.6), submitted: same ? [...employee.permissions].reverse() : chance(0.3) ? null : list(), locale: pick(['ar', 'en']) } }), (c) => {
+check('beyond / mayAssignRole / permissionsPlan / الملخّص والبصمة', 'pair', Array.from({ length: N }, () => { const employee = user(); const same = Array.isArray(employee.permissions) && chance(0.3); return { actor: chance(0.02) ? null : user(), employee, role: chance(0.4) ? employee.role : pick(ROLES), present: chance(0.6), submitted: same ? [...employee.permissions].reverse() : chance(0.3) ? null : list(), locale: pick(['ar', 'en']) } }), (c) => {
   const plan = P.permissionsPlan(c.employee, c.role, c.present, c.submitted)
   return { beyond: P.beyond(c.actor, c.employee), touch: P.mayTouch(c.actor, c.employee), assign: P.mayAssignRole(c.actor, c.role), plan, change: P.permissionsChange(c.employee, c.submitted), summary: P.permissionsChangeSummary(c.locale, plan.before, plan.after) }
 })
@@ -37,6 +38,14 @@ const routes = JSON.parse(readFileSync(`${POC}/manifest/routes.json`, 'utf8')).r
 check('اسم المسار ⇒ القسم والفعل والغلاف', 'route', [...new Set([...routes, null, '', '0', 'admin', 'pos.', 'pos.payments', 'admin.export', 'admin.export.reports', 'admin.export.x', 'x.y.z'])].map((r) => ({ r })), ({ r }) => ({ section: P.sectionFromRoute(r), action: P.routeAction(r), shell: P.isShell(r) }))
 check('savedBefore', 'known', KNOWN.flatMap((known) => ['2026-12', '2027-01', '2026-11-30', ''].map((since) => ({ known, since }))), (c) => P.savedBefore(c.known, c.since))
 check('التسميات والتلميحات', 'labels', ['ar', 'en'].flatMap((locale) => [true, false].flatMap((holds) => [null, '0', '1'].map((kill) => ({ locale, holds, kill })))), (c) => { const open = C.INVOICE_STOCK.AVAILABLE && c.kill !== '0'; return { sections: P.sectionLabels(c.locale), actions: P.actionLabels(c.locale), for: P.actionLabelsFor(c.locale, c.holds, open), hints: P.actionHints(c.locale), open } })
+check('بلا مستخدم', 'nobody', [{}], () => ({ owner: P.isOwner(null), money: P.seesDashboardMoney(null), bySections: P.entersBySections(null), canView: P.inboxCanView(null), panel: P.entersPanel(null), entry: P.panelEntry(null), grantable: P.grantable(null), grantsInbox: P.grantsInbox(null), dues: P.readsBoutiqueDues(null), holds: B.flagsOf(null).boutiquesHold, inbox: B.flagsOf(null).inboxAvailable }))
+// قراءةُ الصفّ: ما تردّه القاعدة ⇒ المتجر (وPHP حَكَمُ «أمفتوحةٌ شاشةُ الجرد» في labels)
+{
+  const row = (o) => ({ query: async () => ({ rows: o ? [{ business: {}, plan: null, agreement: null, addons: [], included: [], boutiques_hold: null, stock_kill: null, ...o }] : [] }) }), seen = []
+  for (const [o, holds, open] of [[{ boutiques_hold: true }, true, C.INVOICE_STOCK.AVAILABLE], [{ stock_kill: '0' }, false, false], [{ stock_kill: '1' }, false, C.INVOICE_STOCK.AVAILABLE], [{}, false, C.INVOICE_STOCK.AVAILABLE]]) { const s = await B.loadShop(1, row(o)); if (Boolean(s.boutiquesHold) !== holds || s.stockScreenOpen !== open) seen.push({ o, s }) }
+  if ((await B.loadShop(1, row(null))) !== null || (await B.loadShop(null, row({}))) !== null) seen.push('متجرٌ غائب')
+  failed += report('loadShop', 6, seen)
+}
 check('MerchantAccount', 'account', ['Ali', ' ALI.x ', 'a@b@c', 'x@ABAADAPP.OM', 'x@abaadapp.om', '', 'سالم', 'İx@abaadapp.om', 'x@abaadapp.om '].map((v) => ({ v })), ({ v }) => ({ email: A.accountEmail(v), username: A.accountUsername(v), on: A.onAccountDomain(v) }))
 
 // ── المتاجر: تُكتب صفوفًا حقيقيّة، ويقرؤها النظامان، ثمّ تُستعاد القاعدة ──
@@ -50,11 +59,12 @@ if (REPLAY) {
   try {
     const caps = [...B.CAPABILITY_KEYS, 'pos'], subset = (a, p) => a.filter(() => chance(p))
     const addon = {}; for (const k of Object.keys(C.CATALOG.CAPABILITIES)) addon[k] = (await q(`insert into subscription_addons (code, name, capability) values ($1, $1, $2) on conflict do nothing returning id`, [`c4_${k}`, k]).catch(async () => []))[0]?.id ?? (await q('select id from subscription_addons where capability = $1', [k]))[0].id
+    const basic = (await q("insert into plans (name, code, max_branches) values ('أساسيّة', 'basic', 1) on conflict (code) do update set name = excluded.name returning id"))[0].id
     const sector = (await q('select id from sectors order by id limit 1'))[0].id, ids = []
     for (let i = 0; i < SHOPS; i++) {
       const cap = () => pick([null, 0, 1, 2, 3, 100])
-      const plan = chance(0.08) ? null : (await q('insert into plans (name, name_en, max_branches, max_employees, max_products, capabilities, sector_id) values ($1,$2,$3,$4,$5,$6,$7) returning id', [`باقة ${i}`, 'Plan', cap(), cap(), cap(), chance(0.3) ? null : JSON.stringify(subset(caps, 0.5)), sector]))[0].id
-      if (plan && chance(0.5)) for (const k of subset(Object.keys(addon), 0.4)) await q('insert into subscription_addon_plans (subscription_addon_id, plan_id, mode) values ($1,$2,$3)', [addon[k], plan, pick(['included', 'eligible'])])
+      const plan = chance(0.08) ? null : chance(0.1) ? basic : (await q('insert into plans (name, name_en, max_branches, max_employees, max_products, capabilities, sector_id) values ($1,$2,$3,$4,$5,$6,$7) returning id', [`باقة ${i}`, 'Plan', cap(), cap(), cap(), chance(0.3) ? null : JSON.stringify(subset(caps, 0.5)), sector]))[0].id
+      if (plan && plan !== basic && chance(0.5)) for (const k of subset(Object.keys(addon), 0.4)) await q('insert into subscription_addon_plans (subscription_addon_id, plan_id, mode) values ($1,$2,$3)', [addon[k], plan, pick(['included', 'eligible'])])
       const biz = (await q("insert into businesses (name, plan_id, pricing_policy, whatsapp_enabled, whatsapp_own_allowed, boutiques_enabled, sector_id) values ($1,$2,$3,$4,$5,$6,$7) returning id", [`متجر ${i}`, plan, pick(['legacy', 'addons_v1']), chance(0.8), chance(0.7), chance(0.3), sector]))[0].id
       ids.push(biz)
       for (const k of subset(Object.keys(addon), 0.25)) await q(`insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at, ends_at, cancelled_at) values ($1,$2,$3,'grant',(now() at time zone '${C.APP_TZ}')::date + $4::int, case when $5::int is null then null else (now() at time zone '${C.APP_TZ}')::date + $5::int end, $6)`, [biz, addon[k], pick([1, 2, 5]), pick([-9, -1, 0, 1]), pick([null, null, -1, 0, 30]), chance(0.15) ? '2026-01-01' : null])

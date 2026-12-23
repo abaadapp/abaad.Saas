@@ -60,6 +60,7 @@ $run = [
         }
         return $r;
     },
+    'nobody' => fn () => ['owner' => Permissions::isOwner(null), 'money' => Permissions::seesDashboardMoney(null), 'bySections' => Permissions::entersBySections(null), 'canView' => WhatsAppInbox::canView(null), 'panel' => Permissions::entersPanel(null), 'entry' => Permissions::panelEntry(null), 'grantable' => Permissions::grantable(null), 'grantsInbox' => Permissions::grantsInbox(null), 'dues' => BoutiqueAccess::read(null), 'holds' => App\Support\Boutiques::holds(null), 'inbox' => WhatsAppInbox::available(null)],
     'account' => fn ($c) => ['email' => MerchantAccount::email($c['v']), 'username' => MerchantAccount::username($c['v']), 'on' => MerchantAccount::onDomain($c['v'])],
 ][$kind];
 $out = fopen($outFile, 'w');

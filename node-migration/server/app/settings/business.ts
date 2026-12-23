@@ -7,9 +7,12 @@ import { trans } from '../core/validation/translator.js'
 import { db as pool } from '../t4/env.js'
 import { C } from './constants.js'
 import type { Flags } from './permissions.js'
+import { scalar } from './rows.js'
 
 type Row = Record<string, any>
-export type Queryable = { query: (sql: string, params?: any[]) => Promise<{ rows: any[]; rowCount: number | null }> }
+export type Queryable = {
+  query: (sql: string, params?: any[]) => Promise<{ rows: any[]; rowCount: number | null }>
+}
 export type Shop = {
   business: Row
   plan: Row | null
@@ -28,7 +31,10 @@ export const CAPABILITY_KEYS = Object.keys(CAPABILITIES)
 const LIMITS = C.PLAN_LIMITS as Record<string, { column: string; label: string }>
 export type LimitKey = 'branches' | 'employees' | 'products'
 
-export async function loadShop(businessId: number | null, db: Queryable = pool): Promise<Shop | null> {
+export async function loadShop(
+  businessId: number | null,
+  db: Queryable = pool
+): Promise<Shop | null> {
   if (businessId === null) return null
   const today = `(now() at time zone '${C.APP_TZ}')::date`
   const { rows } = await db.query(
@@ -54,18 +60,21 @@ export async function loadShop(businessId: number | null, db: Queryable = pool):
     agreement: r.agreement,
     addons: r.addons,
     included: r.included,
-    boutiquesHold: r.boutiques_hold === true,
+    boutiquesHold: r.boutiques_hold,
     stockScreenOpen: C.INVOICE_STOCK.AVAILABLE && r.stock_kill !== '0',
   }
 }
 
 // ───── PricingPolicy / Entitlements ─────
 export const policyOf = (s: Shop | null): string =>
-  s && C.PRICING.POLICIES.includes(s.business.pricing_policy) ? s.business.pricing_policy : C.PRICING.LEGACY
+  s && C.PRICING.POLICIES.includes(s.business.pricing_policy)
+    ? s.business.pricing_policy
+    : C.PRICING.LEGACY
 export const isAddons = (s: Shop | null): boolean => policyOf(s) === C.PRICING.ADDONS
 const active = (s: Shop, capability: string) => s.addons.some((a) => a.capability === capability)
 /** Entitlements::has */
-const has = (s: Shop, capability: string) => (isAddons(s) && s.included.includes(capability)) || active(s, capability)
+const has = (s: Shop, capability: string) =>
+  (isAddons(s) && s.included.includes(capability)) || active(s, capability)
 
 /** عمودُ JSON كما يراه cast ‎`array`‎: كائنٌ أو مصفوفة، وإلّا لا شيء */
 const assoc = (v: unknown): Row | null => (v !== null && typeof v === 'object' ? (v as Row) : null)
@@ -79,20 +88,26 @@ const sourceOf = (row: Row, map: 'sources' | 'limit_sources', key: string): stri
   assoc(assoc(row.terms)?.[map])?.[key] === C.AGREEMENT.PLAN ? C.AGREEMENT.PLAN : C.AGREEMENT.CUSTOM
 /** ما أُخذ من باقةٍ ثمّ تبدّلت الباقةُ بعده */
 const fromAnotherPlan = (s: Shop, map: 'sources' | 'limit_sources', key: string): boolean =>
-  sourceOf(s.agreement!, map, key) === C.AGREEMENT.PLAN && Number(s.agreement!.reference_plan_id) !== Number(s.business.plan_id)
+  sourceOf(s.agreement!, map, key) === C.AGREEMENT.PLAN &&
+  Number(s.agreement!.reference_plan_id) !== Number(s.business.plan_id)
 export function planGives(s: Shop, key: string): boolean {
   if (key === CAT.POS) {
     if (s.plan === null || s.plan.code === C.PLAN_CODE_BASIC) return false
     return isAddons(s) ? s.included.includes(CAT.POS) : true
   }
-  return isAddons(s) && FEATURE_KEYS.includes(key) ? s.included.includes(key) : allowedBy(s.plan, key)
+  return isAddons(s) && FEATURE_KEYS.includes(key)
+    ? s.included.includes(key)
+    : allowedBy(s.plan, key)
 }
 export function agreedFeature(s: Shop, key: string): boolean | null {
   const value = assoc(s.agreement?.features)?.[key]
   if (typeof value !== 'boolean') return null
   return fromAnotherPlan(s, 'sources', key) ? planGives(s, key) : value
 }
-export function agreedLimit(s: Shop, key: string): { unlimited: boolean; cap: number | null } | null {
+export function agreedLimit(
+  s: Shop,
+  key: string
+): { unlimited: boolean; cap: number | null } | null {
   if (s.agreement === null || fromAnotherPlan(s, 'limit_sources', key)) return null
   const row = assoc(assoc(s.agreement.limits)?.[key])
   if (row?.mode === C.AGREEMENT.UNLIMITED) return { unlimited: true, cap: null }
@@ -104,7 +119,8 @@ export function agreedLimit(s: Shop, key: string): { unlimited: boolean; cap: nu
 // ───── PlanFeatures ─────
 export function allowedBy(plan: Row | null, key: string): boolean {
   const granted = listed(plan?.capabilities)
-  if ((C.PLAN_FEATURES.ENTERPRISE as string[]).includes(key)) return granted !== null && granted.includes(key)
+  if ((C.PLAN_FEATURES.ENTERPRISE as string[]).includes(key))
+    return granted !== null && granted.includes(key)
   return granted === null || granted.includes(key)
 }
 export function featureAllowed(s: Shop | null, key: string): boolean {
@@ -114,12 +130,17 @@ export function featureAllowed(s: Shop | null, key: string): boolean {
     if (agreed !== null) return agreed || (sold && active(s, key))
     if (sold && isAddons(s)) return has(s, key)
   }
-  return key === CAT.POS || allowedBy(s?.plan ?? null, key) || (sold && s !== null && active(s, key))
+  return (
+    key === CAT.POS || allowedBy(s?.plan ?? null, key) || (sold && s !== null && active(s, key))
+  )
 }
 export const featureMap = (s: Shop | null): Record<string, boolean> =>
   Object.fromEntries([...CAPABILITY_KEYS, CAT.POS].map((k) => [k, featureAllowed(s, k)]))
 export function featureRefusal(locale: string, s: Shop | null, key: string): string {
-  const feature = trans(locale, CAPABILITIES[key]?.label ?? (CAT.CAPABILITIES as Record<string, string>)[key] ?? key)
+  const feature = trans(
+    locale,
+    CAPABILITIES[key]?.label ?? (CAT.CAPABILITIES as Record<string, string>)[key] ?? key
+  )
   if (isAddons(s) && FEATURE_KEYS.includes(key))
     return trans(locale, '«:feature» ليست ضمن اشتراكك. تواصل مع أبعاد لإضافتها.', { feature })
   return trans(locale, '«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.', {
@@ -138,20 +159,30 @@ export function servicePurchased(s: Shop): boolean {
   return featureAllowed(s, 'whatsapp') || (isAddons(s) && has(s, CAT.OWN_NUMBER))
 }
 export const inboxAvailable = (s: Shop | null): boolean =>
-  s !== null && Boolean(s.business.whatsapp_enabled ?? true) && servicePurchased(s)
-export const flagsOf = (s: Shop | null): Flags => ({ inboxAvailable: inboxAvailable(s), boutiquesHold: s?.boutiquesHold ?? false })
+  s !== null && s.business.whatsapp_enabled && servicePurchased(s)
+export const flagsOf = (s: Shop | null): Flags => ({
+  inboxAvailable: inboxAvailable(s),
+  boutiquesHold: s?.boutiquesHold ?? false,
+})
 
 // ───── PlanLimits ─────
 const COUNTS: Record<LimitKey, string> = {
   branches: 'select count(*)::int as n from branches where business_id = $1 and deleted_at is null',
-  employees: "select count(*)::int as n from users where business_id = $1 and deleted_at is null and status = 'نشط'",
+  employees:
+    "select count(*)::int as n from users where business_id = $1 and deleted_at is null and status = 'نشط'",
   products: 'select count(*)::int as n from products where business_id = $1 and deleted_at is null',
 }
-export const limitUsed = async (db: Queryable, businessId: number, key: LimitKey): Promise<number> =>
-  (await db.query(COUNTS[key], [businessId])).rows[0].n
+export const limitUsed = async (
+  db: Queryable,
+  businessId: number,
+  key: LimitKey
+): Promise<number> => await scalar(COUNTS[key], [businessId], db)
 export function limitCap(s: Shop | null, key: LimitKey): number | null {
   if (s === null) return null
-  const extra = () => (key === 'branches' ? s.addons.filter((a) => a.capability === CAT.BRANCHES).reduce((n, a) => n + a.quantity, 0) : 0)
+  const extra = () =>
+    key === 'branches'
+      ? s.addons.filter((a) => a.capability === CAT.BRANCHES).reduce((n, a) => n + a.quantity, 0)
+      : 0
   const agreed = agreedLimit(s, key)
   if (agreed) return agreed.unlimited ? null : agreed.cap! + extra()
   const cap = Number(s.plan?.[LIMITS[key].column] ?? 0)
@@ -161,7 +192,13 @@ export async function limitReached(db: Queryable, s: Shop | null, key: LimitKey)
   const cap = limitCap(s, key)
   return cap !== null && (await limitUsed(db, Number(s!.business.id), key)) >= cap
 }
-export async function enforceLimit(db: Queryable, locale: string, s: Shop | null, key: LimitKey, field = 'name'): Promise<void> {
+export async function enforceLimit(
+  db: Queryable,
+  locale: string,
+  s: Shop | null,
+  key: LimitKey,
+  field = 'name'
+): Promise<void> {
   if (!(await limitReached(db, s, key))) return
   throw ValidationException.withMessages(
     {

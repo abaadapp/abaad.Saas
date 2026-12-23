@@ -1,0 +1,102 @@
+// C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
+let base = null
+const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
+const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
+async function delta() {
+  const now = Date.now(), out = {}
+  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.map((r) => stable(r, now)).sort((a, b) => (a.id ?? 0) - (b.id ?? 0)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })).sort((a, b) => (a.before.id ?? 0) - (b.before.id ?? 0)), deleted: d.deleted }
+  return out
+}
+/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
+const kept = async (jar) => {
+  const p = jar?.sid ? await payload(jar.sid) : null
+  if (!p) return p
+  const { _previous, _token, ...rest } = p
+  if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
+  if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
+  return JSON.parse(canon(rest)) // ترتيبُ مفاتيح الجلسة لا معنى له
+}
+/** ساعةُ ما سُجّل «قبل قليل» دقيقةٌ قد تنقلب بين تشغيل النظامين */
+const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»')))
+export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
+async function send(baseUrl, step, dflt) {
+  const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
+  let body = step.body
+  if (step.form) body = new URLSearchParams(step.form)
+  else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
+  else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
+}
+async function side(baseUrl, def) {
+  await state.restoreBaseline()
+  if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  if (def.session) await patch((await actor(def.as)).sid, def.session)
+  base = await state.dumpState(NOISE)
+  const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
+  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
+  // الجلسةُ بعد كلّ خطوة لا بعد آخرها وحدها: وميضُ خطوةٍ يمحوه ما بعدها
+  const after = []
+  for (const step of def.steps) {
+    if (step.sql) { await q(step.sql); continue }
+    if (step.parallel) {
+      replies.push(await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))))
+      // بماذا أُجيب كلُّ فاعل، بلا ترتيب: «قُبل» أو الحقلُ المرفوض (لفاعلَين مختلفَين؛ الجلسةُ الواحدة يغلب فيها آخرُ وميض)
+      const actors = [...new Set(step.parallel.map((s) => s.as ?? def.as))]
+      if (actors.length === step.parallel.length) after.push((await Promise.all(actors.map(async (w) => { const p = await kept(await actor(w)); return p?.errors ? 'errors: ' + Object.keys(p.errors.default?.messages ?? {}) : 'toast: ' + p?.toast?.type }))).sort())
+      continue
+    }
+    replies.push(await send(baseUrl, step, def.as))
+    const who = step.as === undefined ? def.as : step.as
+    if (who) after.push(await kept(await actor(who)))
+  }
+  const sessions = after
+  for (const r of replies.flat()) { r.json = clock(r.json); r.page = clock(r.page) }
+  return { replies, sessions: clock(sessions), rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+}
+const VOLATILE = /^(id|.*_id)$/
+/** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+const kept0 = new Map()
+/** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
+export async function run(def, { cached = false } = {}) {
+  if (cached && !kept0.has(def.name)) kept0.set(def.name, await side(L, def))
+  const l = cached ? kept0.get(def.name) : await side(L, def), n = await side(N, def), diffs = []
+  // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
+  if (def.node) {
+    const got = n.replies.map((r) => r.status), ok = got.every((x) => x === def.node) && !Object.keys(n.rows).length
+    return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node: got }], statuses: l.replies.map((r) => r.status), node: got, wrote: '' }
+  }
+  const parallel = def.steps.some((s) => s.parallel)
+  const ignore = [...(def.ignore ?? []), 'created_by', 'cancelled_by', 'user_name', 'employee_name', 'request_key', 'request_fingerprint'] // أيُّ الفاعلَين سبق ليس من السلوك
+  const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
+  l.replies.forEach((a, i) => {
+    const b = n.replies[i]
+    if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
+    eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+  })
+  // نصُّ خطأ القاعدة وحده يختلف (ج٦-١)
+  if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' && /^SQLSTATE\[|numeric field overflow/.test(v) ? '«خطأ القاعدة»' : v))
+  if (!def.race) eq('الجلسة', l.sessions, n.sessions)
+  if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  eq('LiveStamp', l.live, n.live)
+  eq('probe', l.probe, n.probe)
+  const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
+  if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
+  const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
+}
+const first = (a, b, path = '') => {
+  if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`
+}
+export function print(r) {
+  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name} [${r.statuses}]${r.ok ? '' : ` node=[${r.node}]`} ${r.wrote}`)
+  for (const d of r.ok ? [] : r.diffs.slice(0, 6)) console.log(`   ✗ ${d.what}: ${first(d.laravel, d.node) ?? ''}`)
+}

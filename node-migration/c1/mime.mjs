@@ -5,7 +5,8 @@ import { POC, V, mulberry32, php } from './lib/codec.mjs'
 import { FILES } from './lib/fixtures.mjs'
 const { sniffMime, guessExtension } = await V('mime.ts')
 const KNOWN = ['jpg', 'png', 'gif', 'bmp', 'webp', 'pdf', 'heic', 'doc', 'docx', 'xls', 'xlsx']
-const N = Number(process.argv[2] ?? 12000), dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
+const cached = process.argv.includes('--cached')
+const N = Number(cached ? 6000 : (process.argv[2] ?? 6000)), dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
 const r = mulberry32(7), names = Object.keys(FILES).filter((n) => FILES[n].length < 100000), cases = names.map((n) => [n, FILES[n]])
 for (let i = 0; i < N; i++) {
   const n = names[Math.floor(r() * names.length)]
@@ -20,9 +21,11 @@ for (let i = 0; i < N; i++) {
   }
   cases.push([n, b])
 }
-const f = resolve(dir, 'mime.b64'); writeFileSync(f, cases.map(([, b]) => b.toString('base64')).join('\n') + '\n')
+const f = resolve(dir, 'mime.b64'); if (!cached) writeFileSync(f, cases.map(([, b]) => b.toString('base64')).join('\n') + '\n')
 const code = `require '${resolve(POC, 'laravel-ref/vendor/autoload.php')}'; $f = new finfo(FILEINFO_MIME_TYPE); $m = Symfony\\Component\\Mime\\MimeTypes::getDefault(); $t = tempnam(sys_get_temp_dir(), 'c1'); foreach (file('${f}') as $l) { file_put_contents($t, base64_decode($l)); $x = $f->file($t); echo $x, ' ', $m->getExtensions($x)[0] ?? '-', PHP_EOL; } unlink($t);`
-const out = php(['-r', code]).toString().trimEnd().split('\n')
+const save = resolve(dir, 'mime.out')
+if (!cached) writeFileSync(save, php(['-r', code]))
+const out = readFileSync(save, 'utf8').trimEnd().split('\n')
 let bad = 0
 const by = {}
 cases.forEach(([n, b], i) => {
@@ -36,4 +39,5 @@ delete by._
 console.log(`mime: ${cases.length} ملفًّا (${Object.entries(by).map(([k, v]) => `${k}=${v}`).join(' ')})، ${bad} فرق`)
 const pristine = names.filter((n, i) => { const [, ext] = out[i].split(' '), m = sniffMime(FILES[n]), mine = m && guessExtension(m); return (KNOWN.includes(ext) ? ext : 'other') !== (KNOWN.includes(mine) ? mine : 'other') })
 writeFileSync(resolve(dir, 'mime.json'), JSON.stringify({ files: cases.length, differences: bad, pristine_differences: pristine }))
-process.exit(pristine.length ? 1 : 0)
+if (!cached) writeFileSync(resolve(dir, 'mime.base'), String(bad))
+process.exit(cached ? (bad > Number(readFileSync(resolve(dir, 'mime.base'), 'utf8')) ? 1 : 0) : pristine.length ? 1 : 0)

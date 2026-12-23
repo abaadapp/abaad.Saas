@@ -22,7 +22,7 @@ export function pool(attr, node) {
       const n = Number(p[0])
       if (numeric || names.has('nullable') || names.has('required')) out.push(p[0], ` ${p[0]} `, String(n + 1), String(n - 1), ...step(p[0], 1), ...step(p[0], -1), p[0].replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d]), Number.isInteger(n) ? n : new PhpFloat(n), `${n}e0`, '1e1500', '1e999')
       if (!numeric && !array && n <= 5000) out.push(...len(n), ...len(n + 1), ...len(n - 1))
-      if (array && n <= 60) out.push(PhpArray.list(Array(n).fill('a')), PhpArray.list(Array(n + 1).fill('a')))
+      if (array && Number.isInteger(n) && n >= 0 && n <= 60) out.push(PhpArray.list(Array(n).fill('a')), PhpArray.list(Array(n + 1).fill('a')))
     }
     if (r === 'in') out.push(...p, ...p.map((x) => `${x} `), ...p.map((x) => String(x).toUpperCase()), list(p[0]), list(p[0], 'nope'))
     if (r === 'not_in') out.push(...p)

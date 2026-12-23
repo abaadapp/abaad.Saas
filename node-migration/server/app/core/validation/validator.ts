@@ -10,7 +10,7 @@ import { getCount, getMultiCount } from './database.js'
 import { UploadedFile } from './files.js'
 import { pregMatch } from './pcre.js'
 import {
-  PhpArray, PhpError, PhpFloat, dec, decCmp, filterInt, fromJs, gettype, identical, isArr, isInt, isNumeric, isNumericStr, isObj, isScalar, jsonValidate, looseEq, mbStrlen, reEsc, smartCompare, snake, str, strGetcsv, strIs, strReplace, strlen,
+  PhpArray, PhpError, PhpFloat, dec, decCmp, filterInt, fromJs, gettype, identical, isArr, isInt, isNumeric, isNumericStr, isScalar, jsonValidate, looseEq, lower, mbStrlen, reEsc, smartCompare, snake, str, strGetcsv, strIs, strReplace, strlen,
   studly, toJs, trim, truthy, ucfirst, upper, validUtf8, type PhpValue,
 } from './php.js'
 import { Conditional, DbRule, RuleObject, type ClosureRule, type RuleItem, type RuleSpec, type Rules, type Where } from './rule.js'
@@ -466,7 +466,12 @@ class RuleParser {
 /* ───── القواعد ───── */
 type RuleFn = (v: Validator, attribute: string, value: any, params: Params, item: Item) => boolean | Promise<boolean>
 const need = (n: number, p: Params, rule: string) => { if (p.length < n) throw new PhpError('InvalidArgumentException', `Validation rule ${rule} requires at least ${n} parameters.`) }
-const unknown = (rule: string): never => { throw new PhpError('BadMethodCallException', `Method Illuminate\\Validation\\Validator::validate${rule} does not exist.`) }
+/** قواعد في Laravel لا يستعملها أيّ موضعٍ في النظام ولم تُنقل: تُقال صراحةً */
+const NOT_PORTED = set('ActiveUrl Ascii Encoding InArray InArrayKeys Ip Ipv4 Ipv6 MacAddress MissingIf MissingUnless MissingWith MissingWithAll MultipleOf PresentIf PresentUnless PresentWithAll Timezone Ulid AnyOf')
+const unknown = (rule: string): never => {
+  if (NOT_PORTED.has(rule)) throw new Error(`قاعدة ${rule} غير منقولة (لا يستعملها موضعٌ في الجرد) — أضفها في core/validation/validator.ts مع متّجهاتها`)
+  throw new PhpError('BadMethodCallException', `Method Illuminate\\Validation\\Validator::validate${rule} does not exist.`)
+}
 export function required(value: PhpValue | undefined): boolean {
   if (value === null || value === undefined) return false
   if (typeof value === 'string') return trim(value) !== ''
@@ -591,6 +596,20 @@ export const RULES: Record<string, RuleFn> = {
   Different: (v, _, x, p) => { need(1, p, 'different'); return p.every((k) => !Arr.has(v.data, k!) || !identical(x, v.getValue(k))) },
   Digits: (_, _a, x, p) => { need(1, p, 'digits'); return strOrNum(x) && !/[^0-9]/.test(str(x)) && looseEq(strlen(str(x)), p[0]) },
   DigitsBetween: (_, _a, x, p) => { need(2, p, 'digits_between'); if (!strOrNum(x)) return false; const n = String(strlen(str(x))); return !/[^0-9]/.test(str(x)) && smartCompare(n, p[0]!) >= 0 && smartCompare(n, p[1]!) <= 0 },
+  Dimensions: (_, _a, x, p) => {
+    if (!isFile(x)) return false
+    if (/<svg[\s>]/.test(x.bytes().toString('latin1', 0, 1024))) throw new Error('dimensions لملفّ SVG غير منقولة')
+    const d = x.dimensions()
+    if (!d) return false
+    need(1, p, 'dimensions')
+    const [w, h] = d, o = new Map(p.map((q) => { const i = (q ?? '').indexOf('='); return [i < 0 ? q! : q!.slice(0, i), i < 0 ? null : q!.slice(i + 1)] as const }))
+    const on = (k: string, bad: (c: number) => boolean, n: number) => { const q = o.get(k); return q !== undefined && q !== null && bad(smartCompare(q, String(n))) }
+    if (on('width', (c) => c !== 0, w) || on('min_width', (c) => c > 0, w) || on('max_width', (c) => c < 0, w) || on('height', (c) => c !== 0, h) || on('min_height', (c) => c > 0, h) || on('max_height', (c) => c < 0, h)) return false
+    // ‎sscanf('%f/%d')‎ والصفر يُسقَط فيبقى 1
+    const ratio = (k: string): number | null => { const q = o.get(k); if (q === undefined || q === null) return null; const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+))(?:\/([+-]?\d+))?/.exec(q); return (Number(m?.[1]) || 1) / (Number(m?.[2]) || 1) }
+    const eps = 1 / (Math.max((w + h) / 2, h) + 1), r = ratio('ratio'), lo = ratio('min_ratio'), hi = ratio('max_ratio')
+    return !((r !== null && Math.abs(r - w / h) > eps) || (lo !== null && lo - w / h > eps) || (hi !== null && w / h - hi > eps))
+  },
   Distinct: (v, a, x, p) => {
     const others = [...v.distinct(a)].filter(([k]) => k !== a).map(([, y]) => y)
     if (p.some((q) => looseEq(q, 'ignore_case'))) { const s = str(x).toLowerCase(); return !others.some((y) => validUtf8(str(y)) && str(y).replace(/\n$/, '').toLowerCase() === s) }
@@ -625,7 +644,8 @@ export const RULES: Record<string, RuleFn> = {
       let raw: PhpValue = p[2]
       const m = /\[(.*)\]/.exec(p[2])
       if (m) raw = v.getValue(m[1])
-      id = str(raw).toLowerCase() === 'null' ? null : str(raw).replace(/\\(0)?([^])?/g, (_, z, c) => (z ? '\0' : (c ?? '')))
+      if (isArr(raw)) throw new PhpError('TypeError', 'strtolower(): Argument #1 ($string) must be of type string, array given')
+      id = raw === null ? null : str(raw).toLowerCase() === 'null' ? null : str(raw).replace(/\\(0)?([^])?/g, (_, z, c) => (z ? '\0' : (c ?? '')))
     }
     return (await getCount(client(v), table, column, x, id, p[3] ?? 'id', extras(p.slice(4)), usingOf(item))) === 0
   },
@@ -643,7 +663,7 @@ export const RULES: Record<string, RuleFn> = {
   In: (v, a, x, p) => inRule(v, a, x, p), NotIn: (v, a, x, p) => !inRule(v, a, x, p),
   Integer: (_, _a, x, p) => (p[0] === 'strict' ? isInt(x) : filterInt(x instanceof UploadedFile ? x.phpString() : x) !== false),
   Json: (_, _a, x) => !isArr(x) && x !== null && jsonValidate(x instanceof UploadedFile ? x.phpString() : str(x)),
-  Lowercase: (_, _a, x) => typeof x === 'string' && x.toLowerCase() === x, Uppercase: (_, _a, x) => typeof x === 'string' && x.toUpperCase() === x,
+  Lowercase: (_, _a, x) => typeof x === 'string' && lower(x) === x, Uppercase: (_, _a, x) => typeof x === 'string' && upper(x) === x,
   Max: (v, a, x, p) => { need(1, p, 'max'); if (x instanceof UploadedFile && !x.isValid()) return false; return sized(v, a, x, (c) => c(p[0]) <= 0) },
   Min: (v, a, x, p) => { need(1, p, 'min'); return sized(v, a, x, (c) => c(p[0]) >= 0) },
   Size: (v, a, x, p) => { need(1, p, 'size'); return sized(v, a, x, (c) => c(p[0]) === 0) },
@@ -710,12 +730,13 @@ const minMax: Replacer = (_, m, _a, p) => strReplace([[':min', p[0] ?? ''], [':m
 const date: Replacer = (v, m, a, p) => m.replaceAll(':date', () => (strtotime(p[0] ?? '', v.now()) ? v.getDisplayableValue(a, p[0]) : v.getDisplayableAttribute(p[0]!)))
 const gt: Replacer = (v, m, a, p) => { const x = v.getValue(p[0]); return m.replaceAll(':value', () => (x === null ? v.getDisplayableAttribute(p[0]!) : v.getSize(a, x))) }
 const unless: Replacer = (v, m, _, p) => listed(listed(m, [v.getDisplayableAttribute(p[0]!)], '', 'other'), p.slice(1).map((x) => v.getDisplayableValue(p[0]!, x)), ', ')
-const REPLACERS: Record<string, Replacer> = {
+export const REPLACERS: Record<string, Replacer> = {
   AcceptedIf: acceptedIf, DeclinedIf: acceptedIf, RequiredIf: acceptedIf, ProhibitedIf: acceptedIf,
   Between: minMax, DigitsBetween: minMax, DateFormat: plain(':format'),
   Decimal: (_, m, _a, p) => m.replaceAll(':decimal', () => (p[1] !== undefined ? `${p[0]}-${p[1]}` : (p[0] ?? ''))),
   Different: other, Same: other, RequiredIfAccepted: other, RequiredIfDeclined: other, ProhibitedIfAccepted: other, ProhibitedIfDeclined: other,
   Digits: plain(':digits'), Min: plain(':min'), MinDigits: plain(':min'), Max: plain(':max'), MaxDigits: plain(':max'), Size: plain(':size'),
+  Dimensions: (_, m, _a, p) => p.reduce<string>((s, q) => { const i = (q ?? '').indexOf('='); return i < 0 ? s.replaceAll(`:${q}`, '') : s.replaceAll(`:${q!.slice(0, i)}`, () => q!.slice(i + 1)) }, m),
   Extensions: joined, Mimes: joined, Mimetypes: joined,
   In: inValues, NotIn: inValues, RequiredArrayKeys: inValues, EndsWith: inValues, DoesntEndWith: inValues, StartsWith: inValues, DoesntStartWith: inValues, DoesntContain: inValues,
   RequiredWith: withNames, RequiredWithAll: withNames, RequiredWithout: withNames, RequiredWithoutAll: withNames, PresentWith: withNames,

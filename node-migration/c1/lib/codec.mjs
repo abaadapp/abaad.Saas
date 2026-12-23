@@ -5,7 +5,8 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 export const POC = resolve(import.meta.dirname, '../..')
 await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@poppinss/ts-exec')).href)
-export const V = (f) => import(pathToFileURL(resolve(POC, 'server/app/core/validation', f.replace(/\.ts$/, '.js'))).href)
+/** وحدةٌ من المحرّك؛ C1_DIR يشير إلى نسخةٍ محرَّفة منه (c1/mutate.mjs) */
+export const V = (f) => import(pathToFileURL(resolve(POC, 'server/app/core', process.env.C1_DIR ?? 'validation', f.replace(/\.ts$/, '.js'))).href)
 const { PhpArray, PhpFloat, fromBytes, toBytes, validUtf8 } = await V('php.ts')
 export const enc = (v) => {
   if (v === undefined) return null

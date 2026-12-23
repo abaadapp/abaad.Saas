@@ -7,7 +7,7 @@
 const EXT: Record<string, string> = {
   'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/bmp': 'bmp', 'image/webp': 'webp', 'application/pdf': 'pdf', 'image/heic': 'heic', 'application/msword': 'doc', 'application/vnd.ms-excel': 'xls', 'application/zip': 'zip',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  'image/heif': 'heif', 'image/avif': 'avif', 'image/tiff': 'tif', 'image/vnd.microsoft.icon': 'ico',
+  'image/heif': 'heif', 'image/avif': 'avif', 'image/tiff': 'tif', 'image/vnd.microsoft.icon': 'ico', 'image/svg+xml': 'svg',
 }
 /** Symfony MimeTypes: أوّل امتدادٍ للنوع */
 export const guessExtension = (mime: string): string | null => EXT[mime] ?? null
@@ -67,6 +67,7 @@ export function sniffMime(b: Buffer): string | null {
     return b.length >= 18 && [12, 16, 40, 52, 56, 64, 108, 124].includes(b.readUInt32LE(14)) ? 'image/bmp' : null
   }
   if (at(b, 0, '\0\0\x01\0')) return 'image/vnd.microsoft.icon'
+  if (at(b, 0, '<svg') || (at(b, 0, '<?xml') && search(b, 0, 4096, '<svg') >= 0)) return 'image/svg+xml'
   // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ بلا بايتات تحكّم (والأصفار في آخره تُقصّ) وفي أوّل 1024 موضعًا منه توقيع PDF
   if (search(b, 0, 1024, '%PDF-') >= 0) {
     let n = Math.min(b.length, 65536)

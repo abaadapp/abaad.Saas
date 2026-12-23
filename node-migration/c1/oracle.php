@@ -15,7 +15,8 @@ use Illuminate\Validation\ValidationException;
 $dir = __DIR__.'/results/files/';
 $file = fn ($f) => new UploadedFile(($f['error'] ?? 0) ? '' : $dir.$f['path'], $f['name'], $f['type'] ?? null, $f['error'] ?? 0, true);
 $live = [];
-foreach (Sites::scan() as $site) {
+$first = (string) fgets(fopen($argv[1], 'r'));
+foreach (str_starts_with($first, '{"r"') ? [] : Sites::scan() as $site) {
     Sites::evaluate($site, $l);
     $live[$site['id']] = $l;
 }
@@ -28,7 +29,7 @@ $out = fopen($argv[2], 'w');
 while (($line = fgets($in)) !== false) {
     $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
     app()->setLocale($v['l']);
-    [$rules, $messages, $attributes] = isset($v['s']) ? $live[$v['s']][$v['c']][$v['l']] : [array_combine(array_column($v['r'], 0), array_column($v['r'], 1)), $v['m'] ?? [], $v['a'] ?? []];
+    [$rules, $messages, $attributes] = isset($v['s']) ? $live[$v['s']][$v['c']][$v['l']] : [array_combine(array_map('strval', array_column($v['r'], 0)), array_column($v['r'], 1)), Codec::dec($v['m']), Codec::dec($v['a'])];
     $data = Codec::dec($v['d'], $file);
     try {
         $x = validator($data, $rules, $messages, $attributes);

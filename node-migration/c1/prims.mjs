@@ -10,7 +10,8 @@ const [U, X, N, C] = [await opt('strings.ts'), await opt('pcre.ts'), await opt('
 const pats = new Set(['~^https://[^\\s]+$~i', "/^[A-Za-z .'’\\-]+$/u", "/^[A-Za-z0-9 ,.'’\\-\\/#()]+$/u", '/\\A[\\pL\\pM]+\\z/u', '/\\A[\\pL\\pM\\pN_-]+\\z/u', '/^\\w+\\s?\\d*$/u', '/^\\w+\\s?\\d*$/', '/a.b$/', '/^a.*b/s'])
 JSON.stringify(JSON.parse(readFileSync(resolve(POC, 'c1/rules.json'), 'utf8')).sites.map((s) => s.sets), (_, v) => { if (typeof v === 'string' && /^(not_)?regex:/.test(v)) pats.add(v.replace(/^(not_)?regex:/, '')); return v })
 setPatterns([...pats])
-const only = process.argv.slice(2)
+const cached = process.argv.includes('--cached'), first = process.argv.includes('--first')
+const only = process.argv.slice(2).filter((x) => !x.startsWith('--'))
 const dir = resolve(POC, 'c1/results'); mkdirSync(dir, { recursive: true })
 const list = (a) => P.PhpArray.list(a)
 const TS = {
@@ -25,14 +26,15 @@ const TS = {
   safelink: C.safeLink, printer: C.printerAddress, platmail: C.platformEmail, waphone: C.whatsappPhone, custphone: C.customerPhoneRefusal,
 }
 const rng = mulberry32(20261223)
-const lines = [], names = []
-for (const [name, gen] of Object.entries(GEN)) {
+const lines = []
+if (cached) for (const l of readFileSync(resolve(dir, 'prims.in.jsonl'), 'utf8').trimEnd().split('\n')) lines.push(l)
+else for (const [name, gen] of Object.entries(GEN)) {
   if ((only.length && !only.includes(name)) || !TS[name]) { if (!TS[name]) console.log(`-- ${name}: لا مقابل بعد`); continue }
-  for (const a of gen(rng)) { lines.push(JSON.stringify({ f: name, a: a.map(enc) })); names.push(name) }
+  for (const a of gen(rng)) { lines.push(JSON.stringify({ f: name, a: a.map(enc) })) }
 }
 const [i, o] = [resolve(dir, 'prims.in.jsonl'), resolve(dir, 'prims.out.jsonl')]
-writeFileSync(i, lines.join('\n') + '\n')
-php([resolve(POC, 'c1/prim-oracle.php'), i, o])
+if (!cached) writeFileSync(i, lines.join('\n') + '\n')
+if (!cached) php([resolve(POC, 'c1/prim-oracle.php'), i, o])
 const out = readFileSync(o, 'utf8').trimEnd().split('\n')
 if (out.length !== lines.length) { console.error('oracle stopped early', out.length, lines.length); process.exit(2) }
 // ترتيب مفاتيح الكائن لا يعني شيئًا في الترميز؛ والأعداد العائمة تُقارن قيمةً
@@ -47,7 +49,7 @@ lines.forEach((l, k) => {
   if ('r' in p) p.r = canon(p.r)
   stat[f] ??= { n: 0, bad: 0 }
   stat[f].n++
-  if (JSON.stringify(p) !== JSON.stringify(r)) { stat[f].bad++; bad++; if (stat[f].bad <= Number(process.env.C1_SHOW ?? 12)) console.log(`DIFF ${f} ${JSON.stringify(a)}\n   php=${JSON.stringify(p)}\n   ts =${JSON.stringify(r)}`) }
+  if (JSON.stringify(p) !== JSON.stringify(r)) { if (first) { console.log(`KILLED ${f} ${l.slice(0, 200)}`); process.exit(1) } stat[f].bad++; bad++; if (stat[f].bad <= Number(process.env.C1_SHOW ?? 12)) console.log(`DIFF ${f} ${JSON.stringify(a)}\n   php=${JSON.stringify(p)}\n   ts =${JSON.stringify(r)}`) }
 })
 console.log(Object.entries(stat).map(([k, v]) => `${k}=${v.n}${v.bad ? `(${v.bad} فرق)` : ''}`).join(' '))
 console.log(`prims: ${lines.length} متّجهًا، ${bad} فرق`)

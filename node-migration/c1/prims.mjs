@@ -25,7 +25,7 @@ const TS = {
   dates2: (s) => list([wide(T.strtotime(s, NOW)), wide(T.carbonParse(s, NOW)?.sse ?? null), T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s), T.carbonParse(s, NOW)?.us ?? null]),
   // بلا «!»: ما لم يُذكر يُؤخذ من الآن
   dfmt: (f, t) => T.formatTime({ sse: t, us: 0 }, f),
-  cff3: (f, s) => { const d = T.createFromFormat(f, s, NOW, 'Asia/Muscat'); return d ? list([d.sse, d.us]) : false }, cff2: (f, s) => TS.cff(f, s),
+  cff3: (f, s) => { const d = T.createFromFormat(f, s, NOW, 'Asia/Muscat'); return d ? list([wide(d.sse), d.us]) : false }, cff2: (f, s) => TS.cff(f, s),
   strtotime: (s) => T.strtotime(s, NOW), carbon: (s) => T.carbonParse(s, NOW)?.sse ?? null, date: (s) => T.strtotime(s, NOW) !== false && T.parsedDateIsReal(s),
   cff: (f, s) => { const d = T.createFromFormat('!' + f, s, NOW, 'UTC'); return d ? list([d.sse, T.formatTime(d, f, d.tz)]) : false },
   csv: (s) => list(P.strGetcsv(s)), snake: P.snake, studly: P.studly, ucfirst: P.ucfirst, upper: P.upper, lower: P.lower, is: P.strIs, trim: P.trim, mblen: P.mbStrlen, strlen: P.strlen,
@@ -34,7 +34,7 @@ const TS = {
   jsonv: P.jsonValidate, jsond: (s) => { try { return P.jsonDecode(s) } catch { return null } }, jsone: P.jsonEncode,
   url: U.isUrl, email: U.isEmail, email_rfc: U.isEmail, preg: (p, s) => X.pregMatch(p, s) !== null,
   strtrim: N.strTrim, norm: N.normalizeNumber, ascii: N.toAscii, parsestr: N.parseStr,
-  scheme: C.urlScheme, forget: (a, k) => { A.forget(a, k); return a }, dget: (a, k) => { const v = A.dataGet(a, k.split('.')); return v === A.MISSING ? '-' : v }, dset: (a, k, v) => A.dataSet(a, k.split('.'), v),
+  aget: (a, k) => A.get(a, k, '-'), scheme: C.urlScheme, forget: (a, k) => { A.forget(a, k); return a }, dget: (a, k) => { const v = A.dataGet(a, k.split('.')); return v === A.MISSING ? '-' : v }, dset: (a, k, v) => A.dataSet(a, k.split('.'), v),
   safelink: C.safeLink, printer: C.printerAddress, platmail: C.platformEmail, waphone: C.whatsappPhone, custphone: C.customerPhoneRefusal,
 }
 const rng = mulberry32(20261223)

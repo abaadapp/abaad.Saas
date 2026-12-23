@@ -16,8 +16,9 @@ sleep 2
 sleep 9
 php t3/seed.php > /dev/null && php t3b/seed.php > /dev/null && php t3b/oracle.php > /dev/null || { echo 'seed failed'; exit 1; }
 node t3b/vectors.mjs > results/t3b-vectors.json; V=$?; echo "vectors exit $V"
-$KEEP_AWAKE node t3b/run.mjs > "results/${1:-t3b-run}.log" 2>&1; echo "run exit $?"
-cp results/t3b-results.json "results/${1:-t3b-run}.json"
+rm -f results/t3b-results.json   # نتيجةٌ قديمة لا تُنسخ إن سقط التشغيل قبل أن يكتب
+$KEEP_AWAKE node t3b/run.mjs > "results/${1:-t3b-run}.log" 2>&1; E=$?; echo "run exit $E"
+cp results/t3b-results.json "results/${1:-t3b-run}.json" || { echo "no results file"; exit 1; }
 python3 - "$POC/results/${1:-t3b-run}.json" <<'EOF'
 import json, sys
 d = json.load(open(sys.argv[1])); s = d['summary']
@@ -26,4 +27,4 @@ for f in d['failed'][:8]: print('  ✗', f['group'], f['name'][:100], json.dumps
 sys.exit(1 if s["failed"] else 0)
 EOF
 R=$?
-[ "$V" = 0 ] && [ "$R" = 0 ]
+[ "$V" = 0 ] && [ "$E" = 0 ] && [ "$R" = 0 ]

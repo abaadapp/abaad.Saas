@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), ROOT = resolve(POC, '..')
 const all = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes.filter((r) => !r.ref_patch && r.method !== 'HEAD')
-const mine = all.filter((r) => /^\/?admin\/(purchases|suppliers)(\/|$)/.test(r.uri.replace(/^\//, '')) || /^admin\.inventory\.receipts\.(approve|reject|attachment)$/.test(r.name ?? ''))
+const mine = all.filter((r) => /^\/?admin\/(purchases|suppliers)(\/|$)/.test(r.uri.replace(/^\//, '')) || /^admin\.inventory\.receipts(\.\w+)?$/.test(r.name ?? ''))
 const node = Object.fromEntries([...readFileSync(resolve(POC, 'server/start/routes_c11.ts'), 'utf8').matchAll(/^ {2}'([\w.]+)': \[C, '(\w+)'\]/gm)].map((m) => [m[1], m[2]]))
 const cache = {}
 function body(action) {
@@ -13,7 +13,7 @@ function body(action) {
   return end < 0 ? rest : rest.slice(0, end)
 }
 const MONEY = /SupplierInvoices::(approve|cancel)|SupplierPayments::(approve|pay|reverse)|SupplierSettlements::(pay|reverse)|GoodsReceipts::approve|Ledger::post/
-const OTHERS = { 'admin.suppliers.xlsx': 'C2 (routes_c2.ts)', 'admin.purchases.pdf': 'C15 (PDF)', 'admin.purchases.invoices.pdf': 'C15 (PDF)', 'admin.suppliers.export.pdf': 'C15 (PDF)' }
+const OTHERS = { 'admin.suppliers.xlsx': 'C2 (routes_c2.ts)', 'admin.purchases.pdf': 'C15 (PDF)', 'admin.inventory.receipts.pdf': 'C15 (PDF)', 'admin.purchases.invoices.pdf': 'C15 (PDF)', 'admin.suppliers.export.pdf': 'C15 (PDF)' }
 const rows = mine.map((r) => {
   const b = body(r.action), services = [...new Set([...b.matchAll(/(?:\\App\\Support\\)?\b([A-Z]\w+)::(?!class|where|orderBy|in\b|exists|unique|with\b|find|create|select|when)(\w+)\(/g)].map((m) => `${m[1]}::${m[2]}`).filter((s) => !/^(Rule|DB|Storage|Inertia|Carbon|Str)::/.test(s)))]
   const kind = r.method === 'GET' ? 'قراءة' : MONEY.test(b) ? 'كتابة · مال' : 'كتابة'

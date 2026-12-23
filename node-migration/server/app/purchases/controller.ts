@@ -3,11 +3,12 @@ import { behind } from './http.js'
 import * as imports from './import.js'
 import * as invoices from './invoices.js'
 import * as orders from './orders.js'
+import * as receipts from './receipts.js'
 import * as register from './register.js'
 import * as settlements from './settlements.js'
 import * as suppliers from './suppliers.js'
 
-const file = { export: true }
+const file = { export: 'documents' } as const
 export default class PurchasesController {
   registerIndex = behind(register.index)
   ordersIndex = behind(orders.index)
@@ -22,6 +23,8 @@ export default class PurchasesController {
   ordersDestroy = behind(orders.destroy)
   ordersAttachment = behind(orders.attachment, file)
   ordersReceiptFile = behind(orders.receiptFile, file)
+  receiptsIndex = behind(receipts.index)
+  receiptsShow = behind(receipts.show)
   receiptApprove = behind(orders.approveReceipt)
   receiptReject = behind(orders.rejectReceipt)
   receiptAttachment = behind(orders.noteAttachment, file)
@@ -46,6 +49,7 @@ export default class PurchasesController {
   settlementsReverse = behind(settlements.reverse)
 
   suppliersIndex = behind(suppliers.index)
+  suppliersXlsx = behind(suppliers.xlsx, { export: 'required' })
   suppliersStore = behind(suppliers.store)
   suppliersUpdate = behind(suppliers.update)
   suppliersDestroy = behind(suppliers.destroy)

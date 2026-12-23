@@ -132,6 +132,9 @@ function typed(v: string): Cell {
   if (/^true$/i.test(v)) return true
   if (/^false$/i.test(v)) return false
   if (v.length > 1 && v[0] === '=') throw new NotPorted('spreadsheet import: formula in CSV')
+  return bind(v)
+}
+export function bind(v: string): string | number {
   if (/^[+-]?(\d+\.?\d*|\d*\.?\d+)([Ee][-+]?[0-2]?\d{1,3})?$/.test(v)) {
     const digits = v.replace(/^[+-]+/, '')
     if (digits.length > 1 && digits[0] === '0' && digits[1] !== '.') return v

@@ -31,9 +31,9 @@ class Sent extends Error {}
 export type Action = (x: Tx, request: LaravelRequest) => Promise<Reply>
 
 export const behind =
-  (action: Action, opts: { export?: boolean } = {}) =>
+  (action: Action, opts: { export?: 'documents' | 'required' } = {}) =>
   async (ctx: HttpContext): Promise<unknown> => {
-    if (opts.export && (await refusedExport(ctx))) return
+    if (opts.export && (await refusedExport(ctx, opts.export === 'required'))) return
     try {
       return await merchant(ctx, (c, request) =>
         action(new Tx(c), request).catch((e) => {
@@ -72,14 +72,15 @@ export const refusal = (field: string, e: unknown, input = false): Reply => ({
   ...(input ? {} : { input: false }),
 })
 
-/** TenantExportGuard بسياسة «documents»: الرقمُ المرسَل يُفحص إن حضر، قبل فحص المتجر */
-async function refusedExport(ctx: HttpContext): Promise<boolean> {
+/** TenantExportGuard: رقمُ المتجر الذي فُتحت عليه الصفحة يُفحص قبل فحص المتجر؛ وغيابُه يُردّ حيث السياسةُ «required» */
+async function refusedExport(ctx: HttpContext, required: boolean): Promise<boolean> {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
   const given = queryOf(ctx).expected_business_id
-  if (!auth.user || given === undefined || given === null) return false
+  const missing = given === undefined || given === null
+  if (!auth.user || (missing && !required)) return false
   const bid = Number(auth.user.business_id ?? 0)
   const reason =
-    typeof given !== 'string' || !/^\d+$/.test(given) || Number(given) <= 0 ? 'invalid' : bid <= 0 || given !== String(bid) ? 'stale' : null
+    missing ? 'missing' : typeof given !== 'string' || !/^\d+$/.test(given) || Number(given) <= 0 ? 'invalid' : bid <= 0 || given !== String(bid) ? 'stale' : null
   if (reason === null) return false
   const locale = await localeFor(auth.user, auth.session)
   const message = trans(locale, 'تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.')
@@ -149,6 +150,11 @@ export const forgetFile = (path: string | null | undefined): void => {
   if (path) deleteFile('private', path)
 }
 /** FinancialAttachmentController::stream — معروضًا في الصفحة لا منزَّلًا؛ والاسمُ لا يُرسل لأنّ الترويسةَ مضبوطة */
+export function download(x: Tx, bytes: Buffer, type: string, name: string): Reply {
+  if (x.http.http.request.header('x-inertia')) return { back: true }
+  x.http.http.response.status(200).header('content-type', type).header('content-disposition', `attachment; filename=${name}`).header('cache-control', 'no-cache, private').send(bytes)
+  throw new Sent()
+}
 export function streamFile(x: Tx, path: string | null): Reply {
   const full = path === null ? null : diskPath('private', path)
   if (full === null || !existsSync(full)) throw new Abort(404)

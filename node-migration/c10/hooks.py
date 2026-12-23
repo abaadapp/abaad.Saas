@@ -4,7 +4,7 @@ import pathlib, re, subprocess
 root = pathlib.Path(__file__).resolve().parent.parent
 subprocess.run(['python3', str(root / 'c4/hooks.py')], check=True)  # C4: الإعدادات (اللغة والملف الشخصيّ وbcryptjs)
 routes = root / 'server/start/routes.ts'
-s = routes.read_text()
+s = re.sub(r"^router\.(get|put)\('/admin/branches(/:id)?', \[T4Controller.*\n", '', routes.read_text(), flags=re.M)  # كما في خطّاف C4 الأحدث
 s = s.replace("router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')\n", '') if (root / 'server/app/shell/dashboard.ts').exists() else s
 if 'routes_c2' not in s:
     s += "import './routes_c2.js'\n"

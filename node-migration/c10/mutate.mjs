@@ -8,7 +8,7 @@ const POC = resolve(import.meta.dirname, '..'), PORT = process.env.ABAAD_NODE_PO
 const list = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants.json'), 'utf8')), only = process.argv.find((a) => a.startsWith('--only='))?.slice(7)
 const ini = (k) => execFileSync('php', ['-r', `echo ini_get("${k}");`], { encoding: 'utf8' })
 // بيئةُ Node كما يضعها c10/servers.sh حرفًا؛ والأدواتُ ببيئتها هي كما في c10/run.sh
-const env = { ...process.env, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: ini('upload_max_filesize'), T5_PHP_POST_MAX_SIZE: ini('post_max_size'), QUEUE_CONNECTION: 'database', MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? String(PORT - 734), MAIL_USERNAME: '', MAIL_PASSWORD: '' }
+const env = { ...process.env, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: ini('upload_max_filesize'), T5_PHP_POST_MAX_SIZE: ini('post_max_size'), QUEUE_CONNECTION: 'database', C10_NODE_ENDS_SESSIONS: '1', MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? String(PORT - 734), MAIL_USERNAME: '', MAIL_PASSWORD: '' }
 let node = null
 const up = async () => { for (let i = 0; i < 240; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/health`)).status === 200) return true } catch {} await new Promise((r) => setTimeout(r, 100)) } return false }
 const stop = async () => { if (!node) return; const gone = new Promise((r) => node.once('exit', r)); process.kill(-node.pid, 'SIGTERM'); await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]); node = null; await new Promise((r) => setTimeout(r, 300)) }
@@ -24,7 +24,7 @@ async function check([name, pattern]) {
   if (tool?.name !== name) {
     await quit(); tool = { name, out: '', p: spawn('node', [resolve(import.meta.dirname, `${name}.mjs`), '--serve'], { stdio: ['pipe', 'pipe', 'pipe'] }) }; const t = tool
     for (const s of [t.p.stdout, t.p.stderr]) s.on('data', (d) => { t.out += d; t.look?.() }); t.p.on('exit', () => t.look?.())
-    if ((await until(t, /@@ready\n/)).status) throw new Error(`${name}: ${t.out.slice(-800)}`)
+    if ((await until(t, /@@ready\n/)).status) { const log = resolve(POC, `results/mutate-${name}-${Date.now()}.log`); writeFileSync(log, t.out); throw new Error(`${name}: البذرُ سقط — ${log}`) }
   }
   tool.out = ''; tool.p.stdin.write(pattern + '\n'); return until(tool, /@@(ok|bad)\n/)
 }

@@ -57,7 +57,7 @@ export function kindOf(item: Pick<Item, 'key' | 'kind' | 'resolve'>): { kind: st
   return { kind: item.kind ?? kind, resolve: item.resolve ?? resolve }
 }
 
-/** يجمع التنبيهات بترتيب Laravel. ‎`unfiltered`‎: كلُّ ما هو قائمٌ بلا نظرٍ إلى من يراه — لمعرفة ما زال سببُه */
+/** يجمع التنبيهات بترتيب Laravel (وما لا ORDER BY فيه عنده — البوتيكات وأصنافُ الفروع والتنبيهاتُ المخصّصة — يُرتَّب هنا بالرقم). ‎`unfiltered`‎: كلُّ ما هو قائمٌ بلا نظرٍ إلى من يراه — لمعرفة ما زال سببُه */
 class Bell {
   readonly items: Item[] = []
   private readonly dismissed: Set<string>
@@ -424,7 +424,7 @@ class Bell {
     const rows = await this.rows(
       `select i.boutique_id as id, b.name, to_char(min(o.ordered_at), 'YYYY-MM') as month from order_items i join orders o on o.id = i.order_id
          join boutiques b on b.id = i.boutique_id and b.business_id = $1
-        where o.business_id = $1 and o.${SOLD.replace('status', 'o.status')} and o.ordered_at < $2 and i.boutique_settlement_id is null group by i.boutique_id, b.name`,
+        where o.business_id = $1 and o.${SOLD.replace('status', 'o.status')} and o.ordered_at < $2 and i.boutique_settlement_id is null group by i.boutique_id, b.name order by i.boutique_id`,
       stamp(startOfMonth(reading(this.w).now))
     )
     for (const b of rows)
@@ -542,12 +542,12 @@ class Bell {
   }
   private async branchStock(covers: (...ids: unknown[]) => boolean) {
     const names = await this.rows(
-      'select id, name from branches where business_id = $1 and deleted_at is null'
+      'select id, name from branches where business_id = $1 and deleted_at is null order by id'
     )
     if (names.length < 2) return
     const stock = await books(reading(this.w))
     const products = await this.rows(
-      'select id, name, alert_qty from products where business_id = $1 and tracks_stock = true and deleted_at is null'
+      'select id, name, alert_qty from products where business_id = $1 and tracks_stock = true and deleted_at is null order by id'
     )
     let count = 0
     for (const b of names) {
@@ -595,7 +595,7 @@ class Bell {
   }
   private async custom() {
     const rows = await this.rows(
-      `select *, coalesce(due_at <= ${DAY}, false) as due, to_char(due_at, 'YYYY-MM-DD') as on_day from custom_alerts where business_id = $1 and active = true`
+      `select *, coalesce(due_at <= ${DAY}, false) as due, to_char(due_at, 'YYYY-MM-DD') as on_day from custom_alerts where business_id = $1 and active = true order by id`
     )
     const c = reading(this.w)
     const routes = { ...PERMISSION.ROUTES, ...S.BELL.ALERT_ROUTES } as Record<string, string>

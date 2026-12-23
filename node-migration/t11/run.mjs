@@ -53,9 +53,9 @@ if (on('H')) {
     ['رمز بمسافات حوله (TrimStrings)', `?hub.mode=subscribe&hub.verify_token=%20${VERIFY}%20&hub.challenge=1`],
   ]
   for (const [n, qs] of cases) await both('H-verify', n, get(P + qs), { wantWrites: false })
-  // رمزٌ مصفوفة: PHP «Array to string» ⇒ 500 عند Laravel؛ Node يردّ 501 ولا يقلّده
-  await both('H-verify', 'hub_verify_token مصفوفة', get(`${P}?hub.mode=subscribe&hub.verify_token[]=x`), { may501: true })
-  await both('H-verify', 'hub_challenge مصفوفة والرمز صحيح', get(`${P}?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge[]=x`), { may501: true })
+  // رمزٌ مصفوفة: PHP «Array to string» ⇒ 500 في النظامين
+  await both('H-verify', 'hub_verify_token مصفوفة', get(`${P}?hub.mode=subscribe&hub.verify_token[]=x`))
+  await both('H-verify', 'hub_challenge مصفوفة والرمز صحيح', get(`${P}?hub.mode=subscribe&hub.verify_token=${VERIFY}&hub.challenge[]=x`))
   // POST/PUT على مسار GET: الطريقة نفسها لا تُنقل (يبقى ما ليس مسجَّلًا عند Laravel)
 }
 
@@ -103,7 +103,7 @@ if (on('S')) {
   await both('S-sig', 'JSON مصفوفة جذريّة', post(P, '[1,2]'), { wantWrites: false, expect: 200 })
   await both('S-sig', 'JSON نصٌّ', post(P, '"abc"'), { wantWrites: false, expect: 200 })
   await both('S-sig', 'application/vnd.api+json', post(P, body, { ctype: 'application/vnd.api+json' }), { wantWrites: true, expect: 200 })
-  await both('S-sig', 'نموذج x-www-form-urlencoded بتوقيعه (غير منقول)', post(P, 'entry%5B0%5D%5Bid%5D=1', { ctype: 'application/x-www-form-urlencoded' }), { may501: true })
+  await both('S-sig', 'نموذج x-www-form-urlencoded بتوقيعه (غير منقول)', post(P, 'entry%5B0%5D%5Bid%5D=1', { ctype: 'application/x-www-form-urlencoded' }))
   // سرّ غائب: لا قبول — يُختبر بإعادة إقلاع Node/Laravel بلا سرّ في run.sh (مجموعة E)
 }
 
@@ -147,11 +147,11 @@ if (on('T')) {
   await both('T-unmatched', 'field غير messages لرقمٍ مجهول (يُكتب cache فقط)', post(P, payload(val('T11NOPE02', [status('wamid.X', 'sent')]), 'unknown_field')), { wantWrites: true })
   // الرسالة الواردة وما لم يُنقل: 501 كاملٌ بلا أيّ كتابة
   const inbound = [{ from: '96891110001', id: 'wamid.T11.in.NEW', timestamp: '1700000000', type: 'text', text: { body: 'مرحبا' } }]
-  await both('T-unported', 'رسالة واردة لوصلة متجر', post(P, payload(val(A, [], inbound))), { may501: true })
-  await both('T-unported', 'رسالة واردة + حالة معًا: لا نصفُ تطبيق', post(P, payload(val(A, [status('wamid.T11.A.queued', 'sent')], inbound))), { may501: true })
-  await both('T-unported', 'account_update', post(P, payload({ event: 'PARTNER_ADDED' }, 'account_update')), { may501: true })
-  await both('T-unported', 'message_template_status_update', post(P, payload({ event: 'APPROVED' }, 'message_template_status_update')), { may501: true })
-  await both('T-unported', 'pricing في الحالة', send([status('wamid.T11.A.sent', 'delivered', { pricing: { billable: true, category: 'service' } })]), { may501: true })
+  await both('T-unported', 'رسالة واردة لوصلة متجر', post(P, payload(val(A, [], inbound))))
+  await both('T-unported', 'رسالة واردة + حالة معًا: لا نصفُ تطبيق', post(P, payload(val(A, [status('wamid.T11.A.queued', 'sent')], inbound))))
+  await both('T-unported', 'account_update', post(P, payload({ event: 'PARTNER_ADDED' }, 'account_update')))
+  await both('T-unported', 'message_template_status_update', post(P, payload({ event: 'APPROVED' }, 'message_template_status_update')))
+  await both('T-unported', 'pricing في الحالة', send([status('wamid.T11.A.sent', 'delivered', { pricing: { billable: true, category: 'service' } })]))
 }
 
 // ───── P: POST على عنوان الوصلة /m/{key} (سرّ التطبيق لكلّ وصلة) ─────
@@ -170,8 +170,8 @@ if (on('P')) {
   await q('update whatsapp_connections set app_secret = null where id = $1', [IDS.conn.b_own])
   try { await both('P-own', 'وصلةٌ بلا سرّ مخزَّن ⇒ 403 مهما كان التوقيع', send([status('wamid.T11.B.sent', 'read')]), { wantWrites: false, expect: 403 }) }
   finally { await q('update whatsapp_connections set app_secret = $2 where id = $1', [IDS.conn.b_own, keep]) }
-  await both('P-own', 'رسالة واردة', post(P, payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), { sig: sign(payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), OWN_SECRET) }), { may501: true })
-  await both('P-own', 'message_template_status_update', post(P, payload({ event: 'APPROVED' }, 'message_template_status_update'), { sig: sign(payload({ event: 'APPROVED' }, 'message_template_status_update'), OWN_SECRET) }), { may501: true })
+  await both('P-own', 'رسالة واردة', post(P, payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), { sig: sign(payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), OWN_SECRET) }))
+  await both('P-own', 'message_template_status_update', post(P, payload({ event: 'APPROVED' }, 'message_template_status_update'), { sig: sign(payload({ event: 'APPROVED' }, 'message_template_status_update'), OWN_SECRET) }))
 }
 
 
@@ -196,7 +196,7 @@ if (on('G')) {
   await both('G-post', 'سرّ المنصّة غير مضبوط في الطرف الآخر: توقيعٌ بسرٍّ فارغ مرفوض', post('/webhooks/instagram', ev, { sig: sign(ev, '') }), { wantWrites: false, expect: 403 })
   // وصلةٌ مطابقة ⇒ تخزين الحدث + الطابور: 501 مُسجَّل
   await q("insert into instagram_connections (business_id, ig_user_id, ig_scoped_id, username, status, created_at, updated_at) values (1, 'IG-LINKED', 'IGS-LINKED', 'syn', 'active', now(), now())").catch((e) => { throw new Error('seed instagram_connections: ' + e.message) })
-  try { await both('G-post', 'حدث لحسابٍ موصول', post('/webhooks/instagram', body({ object: 'instagram', entry: [{ id: 'IG-LINKED', time: 1, changes: [{ field: 'comments', value: { id: 'c1', text: 'hi' } }] }] })), { may501: true }) } finally { await q("delete from instagram_connections where ig_user_id = 'IG-LINKED'") }
+  try { await both('G-post', 'حدث لحسابٍ موصول', post('/webhooks/instagram', body({ object: 'instagram', entry: [{ id: 'IG-LINKED', time: 1, changes: [{ field: 'comments', value: { id: 'c1', text: 'hi' } }] }] }))) } finally { await q("delete from instagram_connections where ig_user_id = 'IG-LINKED'") }
   for (const route of ['deauthorize', 'deletion']) {
     const P = `/webhooks/instagram/${route}`
     await both(`G-${route}`, 'طلب موقَّع لمعرّفٍ بلا وصلة', htmlBlind(form(P, signedReq({ user_id: '9990001', issued_at: 1 }))), { wantWrites: route === 'deletion', expect: 200 })
@@ -269,21 +269,21 @@ if (on('D')) {
       await restore(base); await prep()
       for (const loc of ['ar', 'en']) {
         await q('update users set locale = $2 where email = $1', ['admin_a@poc.test', loc])
-        await pageBoth('D-delivery', `${name} (${loc})`, 'admin_a', '/admin/whatsapp-inbox', { may501: true, modes: [false] })
+        await pageBoth('D-delivery', `${name} (${loc})`, 'admin_a', '/admin/whatsapp-inbox', { modes: [false] })
       }
     }
     // الإشعارات المرتبطة بطلب/فاتورة/الفاشلة تظهر في خيط المحادثة وفي القائمة
     await restore(base)
-    await pageBoth('D-notices', 'خيط محادثةٍ فيها إشعارات (أ١)', 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { may501: true, modes: [false] })
+    await pageBoth('D-notices', 'خيط محادثةٍ فيها إشعارات (أ١)', 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { modes: [false] })
     // إشعاراتٌ فاشلة (رقم الزبون/عطب أبعاد) وغير فاشلة بكودٍ في خيط المحادثة نفسها: error وours وreason في الفقّاعة
     await q("update whatsapp_messages set recipient_phone = '96891110001' where id = any($1::bigint[])", [[IDS.conn.m_failed, IDS.conn.m_failed_ours]])
     await q("update whatsapp_messages set recipient_phone = '96891110001', error_code = 'no_template' where id = $1", [IDS.conn.m_sent])
-    for (const loc of ['ar', 'en']) { await q('update users set locale = $2 where email = $1', ['admin_a@poc.test', loc]); await pageBoth('D-notices', `خيط فيه إشعارات فاشلة وبكود امتناع (${loc})`, 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { may501: true, modes: [false] }) }
+    for (const loc of ['ar', 'en']) { await q('update users set locale = $2 where email = $1', ['admin_a@poc.test', loc]); await pageBoth('D-notices', `خيط فيه إشعارات فاشلة وبكود امتناع (${loc})`, 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { modes: [false] }) }
     await restore(base)
     await pageBoth('D-notices', 'older', 'admin_a', `/admin/whatsapp-inbox/${IDS.chat.a1}/older`, { json: true })
-    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ بطلب', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { may501: true, modes: [false] })
-    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed}`, { may501: true, modes: [false] })
-    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل (عطب أبعاد)', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed_ours}`, { may501: true, modes: [false] })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ بطلب', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { modes: [false] })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed}`, { modes: [false] })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل (عطب أبعاد)', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed_ours}`, { modes: [false] })
   } finally { await q('update users set locale = null where email = $1', ['admin_a@poc.test']); await restore(base) }
 }
 
@@ -315,23 +315,23 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
   try {
     if (on('I')) {
       const U = 'admin_a'
-      await pageBoth('I-read', 'الفهرس', U, '/admin/whatsapp-inbox', { may501: true })
-      await pageBoth('I-read', 'الفهرس + c=محادثة أ١ (يكتب chat_reads)', U, `/admin/whatsapp-inbox?c=${A1}`, { may501: true, wantWrites: true })
-      await pageBoth('I-read', 'c=محادثة خارج النافذة', U, `/admin/whatsapp-inbox?c=${A2}`, { may501: true })
-      await pageBoth('I-read', 'c=محادثة متجر آخر ⇒ لا تُفتح', U, `/admin/whatsapp-inbox?c=${B1}`, { may501: true })
-      await pageBoth('I-read', 'c غير موجودة', U, '/admin/whatsapp-inbox?c=999999', { may501: true })
-      await pageBoth('I-read', 'c نصٌّ', U, '/admin/whatsapp-inbox?c=abc', { may501: true })
-      await pageBoth('I-read', 'c بأرقام عربيّة', U, `/admin/whatsapp-inbox?c=${String(A1).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d])}`, { may501: true })
-      await pageBoth('I-read', 'f=unread', U, '/admin/whatsapp-inbox?f=unread', { may501: true })
-      await pageBoth('I-read', 'q=رقم', U, '/admin/whatsapp-inbox?q=96891110001', { may501: true })
-      await pageBoth('I-read', 'q=اسم', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('زبون')}`, { may501: true })
-      await pageBoth('I-read', 'q بأرقام عربيّة', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('٩٦٨٩١١١٠٠٠١')}`, { may501: true })
-      await pageBoth('I-read', 'q فارغ + page=2', U, '/admin/whatsapp-inbox?q=&page=2', { may501: true })
-      await pageBoth('I-read', 'page=abc', U, '/admin/whatsapp-inbox?page=abc', { may501: true })
-      await pageBoth('I-read', 'مفتاح بأقواس', U, '/admin/whatsapp-inbox?q[]=x', { may501: true })
+      await pageBoth('I-read', 'الفهرس', U, '/admin/whatsapp-inbox')
+      await pageBoth('I-read', 'الفهرس + c=محادثة أ١ (يكتب chat_reads)', U, `/admin/whatsapp-inbox?c=${A1}`, { wantWrites: true })
+      await pageBoth('I-read', 'c=محادثة خارج النافذة', U, `/admin/whatsapp-inbox?c=${A2}`)
+      await pageBoth('I-read', 'c=محادثة متجر آخر ⇒ لا تُفتح', U, `/admin/whatsapp-inbox?c=${B1}`)
+      await pageBoth('I-read', 'c غير موجودة', U, '/admin/whatsapp-inbox?c=999999')
+      await pageBoth('I-read', 'c نصٌّ', U, '/admin/whatsapp-inbox?c=abc')
+      await pageBoth('I-read', 'c بأرقام عربيّة', U, `/admin/whatsapp-inbox?c=${String(A1).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d])}`)
+      await pageBoth('I-read', 'f=unread', U, '/admin/whatsapp-inbox?f=unread')
+      await pageBoth('I-read', 'q=رقم', U, '/admin/whatsapp-inbox?q=96891110001')
+      await pageBoth('I-read', 'q=اسم', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('زبون')}`)
+      await pageBoth('I-read', 'q بأرقام عربيّة', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('٩٦٨٩١١١٠٠٠١')}`)
+      await pageBoth('I-read', 'q فارغ + page=2', U, '/admin/whatsapp-inbox?q=&page=2')
+      await pageBoth('I-read', 'page=abc', U, '/admin/whatsapp-inbox?page=abc')
+      await pageBoth('I-read', 'مفتاح بأقواس', U, '/admin/whatsapp-inbox?q[]=x')
       for (const loc of ['en', 'ar']) {
         await q("update users set locale = $2 where email = $1", [`${U}@poc.test`, loc])
-        await pageBoth('I-lang', `الفهرس (${loc})`, U, `/admin/whatsapp-inbox?c=${A1}`, { may501: true })
+        await pageBoth('I-lang', `الفهرس (${loc})`, U, `/admin/whatsapp-inbox?c=${A1}`)
         await pageBoth('I-lang', `مسار 403 (${loc})`, 'sales_a', '/admin/whatsapp-inbox', { expect: 403 })
       }
       await q("update users set locale = null where email = $1", [`${U}@poc.test`])
@@ -341,7 +341,7 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
       await pageBoth('I-older', 'older?before=abc', U, `/admin/whatsapp-inbox/${A1}/older?before=abc`, { json: true })
       await pageBoth('I-older', 'older محادثة متجر آخر ⇒ 404', U, `/admin/whatsapp-inbox/${B1}/older`, { json: true, expect: 404 })
       await pageBoth('I-older', 'older غير موجودة ⇒ 404', U, '/admin/whatsapp-inbox/999999/older', { json: true, expect: 404 })
-      await pageBoth('I-open', 'from/رسالة إشعار (firstOrCreate)', U, `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { may501: true, modes: [false] })
+      await pageBoth('I-open', 'from/رسالة إشعار (firstOrCreate)', U, `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { modes: [false] })
       await pageBoth('I-open', 'from/رسالة متجر آخر ⇒ 404', U, `/admin/whatsapp-inbox/from/${IDS.conn.m_b}`, { modes: [false], expect: 404 })
       await pageBoth('I-open', 'from/غير موجودة ⇒ 404', U, '/admin/whatsapp-inbox/from/999999', { modes: [false], expect: 404 })
       await pageBoth('I-attach', 'مرفق صورة', U, `/admin/whatsapp-inbox/attachments/${IDS.att.a}`, { json: true })
@@ -353,7 +353,7 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
       // أدوار وصلاحيات الصندوق: مالك، مدير بلا صلاحية، مدير بمستوى view، بمستوى reply، ومحاسب؛ ومستخدم المنصّة
       for (const [who, lv] of [['manager_a', null], ['manager_a', 'view'], ['manager_a', 'reply'], ['accountant_a', null], ['sales_a', 'view'], ['sales_a', null]]) {
         await setLevel(`${who}@poc.test`, lv)
-        for (const [n, path] of R) await pageBoth('A-may', `${n} · ${who}/${lv}`, who, path, { may501: true, modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
+        for (const [n, path] of R) await pageBoth('A-may', `${n} · ${who}/${lv}`, who, path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
         await setLevel(`${who}@poc.test`, null)
       }
       for (const who of ['super', 'psales']) for (const [n, path] of R.slice(0, 2)) await pageBoth('A-may', `${n} · ${who}`, who, path, { modes: [false] })
@@ -367,22 +367,22 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
       const planCaps = (await q('select capabilities from plans where id = 1'))[0].capabilities
       await q(`update plans set capabilities = '["products"]' where id = 1`)
       try {
-        for (const [n, path] of R) await pageBoth('A-plan', `${n} · باقةٌ بلا واتساب`, 'admin_a', path, { may501: true, modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
+        for (const [n, path] of R) await pageBoth('A-plan', `${n} · باقةٌ بلا واتساب`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
       } finally { await q('update plans set capabilities = $1 where id = 1', [planCaps === null ? null : typeof planCaps === 'string' ? planCaps : JSON.stringify(planCaps)]) }
       // متجر مُعطَّل واتساب ⇒ 404
       await q('update businesses set whatsapp_enabled = false where id = 1')
-      try { for (const [n, path] of R) await pageBoth('A-off', `${n} · واتساب مغلق للمتجر`, 'admin_a', path, { may501: true, modes: [false], json: n === 'poll' || n === 'older' || n === 'attachment' }) } finally { await q('update businesses set whatsapp_enabled = $1 where id = 1', [keepEnabled]) }
+      try { for (const [n, path] of R) await pageBoth('A-off', `${n} · واتساب مغلق للمتجر`, 'admin_a', path, { modes: [false], json: n === 'poll' || n === 'older' || n === 'attachment' }) } finally { await q('update businesses set whatsapp_enabled = $1 where id = 1', [keepEnabled]) }
       // إرسال: الحرّاس نفسها قبل 501
       const sends = [['reply', `/admin/whatsapp-inbox/${A1}/reply`], ['follow-up', `/admin/whatsapp-inbox/${A1}/follow-up`], ['take-over', `/admin/whatsapp-inbox/${A1}/order/take-over`], ['close', `/admin/whatsapp-inbox/${A1}/order/close`], ['resend-link', `/admin/whatsapp-inbox/${A1}/order/resend-link`], ['resend-paid', `/admin/whatsapp-inbox/${A1}/order/resend-paid`]]
       for (const [who, lv] of [['admin_a', null], ['manager_a', null], ['manager_a', 'view'], ['manager_a', 'reply']]) {
         await setLevel(`${who}@poc.test`, lv)
         for (const [n, path] of sends) {
           const jar = await jarOf(who)
-          await both('A-send', `${n} · ${who}/${lv}`, (b) => sendJson(b, 'POST', path, jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.status === 501 || r.text.startsWith('<') || r.status === 403 ? '' : r.text, h: {}, np: r.status === 501 ? 'x' : null })), { may501: /reply|follow-up/.test(n) ? true : undefined })
+          await both('A-send', `${n} · ${who}/${lv}`, (b) => sendJson(b, 'POST', path, jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.status === 501 || r.text.startsWith('<') || r.status === 403 ? '' : r.text, h: {}, np: r.status === 501 ? 'x' : null })))
         }
         await setLevel(`${who}@poc.test`, null)
       }
-      for (const [n, path] of [sends[0], sends[3]]) { const jar = await jarOf('admin_a'); await both('A-send', `${n} · محادثة متجر آخر`, (b) => sendJson(b, 'POST', path.replace(`/${A1}/`, `/${B1}/`), jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.text.startsWith('<') ? '' : r.text, h: {}, np: null })), { may501: true }) }
+      for (const [n, path] of [sends[0], sends[3]]) { const jar = await jarOf('admin_a'); await both('A-send', `${n} · محادثة متجر آخر`, (b) => sendJson(b, 'POST', path.replace(`/${A1}/`, `/${B1}/`), jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.text.startsWith('<') ? '' : r.text, h: {}, np: null }))) }
     }
 
     if (on('PL')) {

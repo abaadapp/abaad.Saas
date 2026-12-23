@@ -85,7 +85,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
-    if (h.limited) { await done(); return tooMany(ctx, h, 'ar') }
+    if (h.limited) { await done(); ctx.response.header('cache-control', 'no-cache, private'); return tooMany(ctx, h, 'ar') }
     ctx.response.header('X-RateLimit-Limit', String(h.limit)).header('X-RateLimit-Remaining', String(h.remaining))
   }
   const locale = await localeFor(v.user, v.session)

@@ -37,6 +37,7 @@ const allowed = (actions: string[], handler: Handler): Handler => async (c, requ
 /** 429 تمرّ بـStartSession: يتعمّر الوميضُ وتُحفظ ‎_previous‎ كما في أيّ ردّ */
 async function limited(ctx: HttpContext): Promise<void> {
   if (ctx.response.getStatus() !== 429) return
+  ctx.response.header('cache-control', 'no-cache, private')
   const { user, session, sid } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!sid || !user) return
   const f = session._flash ?? {}

@@ -15,7 +15,7 @@ const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf
 const outFile = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : resolve(POC, 'results/t11-mutation.json')
 
 const M = (id, file, find, repl, groups, what, equiv = null) => ({ id, file: `${APP}/${file}`, find, repl, groups, what, equiv })
-const W = 't11/webhook.ts', C = 'controllers/t11_controller.ts', IC = 'controllers/t11_inbox_controller.ts', IN = 't11/inbox.ts', TH = 't11/throttle.ts', IG = 'controllers/t11_instagram_controller.ts'
+const W = 't11/webhook.ts', C = 'controllers/t11_controller.ts', IC = 'controllers/t11_inbox_controller.ts', IN = 't11/inbox.ts', TH = 't11/throttle.ts', IG = 'controllers/t11_instagram_controller.ts', EN = 't11/entitlements.ts', EC = 'controllers/t11_employee_controller.ts', NC = 'controllers/t11_integrations_controller.ts'
 const MUTANTS = [
   M('w01', W, 'return hashEquals(expected, header)', 'return true', ['S'], 'the WhatsApp signature check accepts anything'),
   M('w02', W, 'return hashEquals(expected, header)', 'return hashEquals(expected, header.toLowerCase())', ['S'], 'the signature hex is compared case-insensitively'),
@@ -47,6 +47,23 @@ const MUTANTS = [
   M('g01', IG, 'return secrets().some(', 'return true || secrets().some(', ['G'], 'the Instagram signature check accepts anything'),
   M('g02', IG, "hashEquals(verifyToken(), (tok as string | null) ?? '')", 'true', ['G'], 'the Instagram verify token is not compared'),
   M('g03', IG, "String(data.algorithm ?? '').toUpperCase() === 'HMAC-SHA256'", 'true', ['G'], 'signed_request algorithm is not checked'),
+  // جولة 3: الباقة/الاتفاق (PL)، قفل الفوترة (BL)، الموظّفون (WE)، التكاملات (WI)
+  M('p01', EN, 'and ba.cancelled_at is null and', 'and', ['PL'], 'an add-on cancelled still entitles'),
+  M('p02', EN, "(ba.ends_at is null or ba.ends_at::date >= ${today})", "(ba.ends_at is null or ba.ends_at::date > ${today})", ['PL'], 'an add-on ending today stops one day early'),
+  M('p03', EN, 'where p.plan_id = $1 and p.mode = $2', 'where $1::int > 0 and p.mode = $2', ['PL'], 'an add-on included in ANY plan counts as included'),
+  M('p04', EN, "terms?.sources?.[key] === C.AGREEMENT.PLAN ? C.AGREEMENT.PLAN : 'custom'", "'custom'", ['PL'], 'an agreement sourced from the plan is treated as custom'),
+  M('p05', EN, 'if (agreed !== null) return agreed || (sold && (await active(b, key)))', 'if (agreed !== null) return agreed', ['PL'], 'an active add-on no longer rescues an agreement that denies'),
+  M('p06', EN, 'if (sold && b && isAddons(b)) return has(b, key)', 'if (false) return has(b, key)', ['PL'], 'the addons_v1 policy is ignored'),
+  M('b01', IN, "export const lockApplies = (c: R | null) => c !== null && c.owner_type === 'business' && !isOwnApp(c) && !c.billing_exempt", "export const lockApplies = (c: R | null) => c !== null && c.owner_type === 'business' && !isOwnApp(c)", ['BL'], 'the billing-exempt flag is ignored'),
+  M('b02', IN, "if (row?.state === 'proven') return null", "if (false) return null", ['BL'], 'a proven billing does not lift the lock'),
+  M('b03', IN, "return Number(trial.messages_used) < Number(trial.message_limit) ? null : BILLING.TRIAL_SPENT", "return null", ['BL'], 'a spent trial still lets messages through'),
+  M('b04', IN, "if (LINK_BROKEN.includes(c!.link_problem)) return BILLING.LINK_LOST", "", ['BL'], 'a broken link is not reported as lock reason'),
+  M('b05', IN, "const holdsOwnApp = (c: R | null) => isOwnApp(c) && c!.status !== 'inactive'", "const holdsOwnApp = (c: R | null) => isOwnApp(c)", ['BL'], 'an inactive own-app connection still holds the account'),
+  M('e01', EC, 'if (isOwner(actor) || actor.id === emp.id) return []', 'return []', ['WE'], 'an employee may grant what the actor does not hold (beyond check dropped)'),
+  M('e02', EC, "['admin', 'manager'].includes(a.role) && P.allows(a as any, 'employees')", "['admin', 'manager'].includes(a.role)", ['WE'], 'a manager without the employees section may grant inbox access'),
+  M('n01', NC, 'else if (row.value !== value) await db.query(', 'else await db.query(', ['WI'], 'a setting is rewritten even when unchanged'),
+  M('n02', NC, "if (!(await ENT.allows(business, 'whatsapp'))) {", "if (false) {", ['WI'], 'the whatsapp plan gate on integrations is dropped'),
+  M('n03', NC, "if (!(await I.isUsable(c))) return false", "", ['WI'], 'a number that is not usable may be switched to own mode'),
 ]
 
 const originals = new Map()
@@ -73,12 +90,12 @@ try {
       sh('bash', ['servers.sh', 'restart-node'], { timeout: 120000 })
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         for (const g of m.groups) {
-          const r = sh('node', ['t11/run.mjs'], { env: { T11_GROUPS: g, MUTATE_FAILFAST: '1', T11_OUT: 't11-mutant.json' }, timeout: 900000 })
+          const r = g[0] === 'W' ? sh('node', ['t11/runw.mjs'], { env: { T11W_GROUPS: g.slice(1), MUTATE_FAILFAST: '1', T11_OUT: 't11-mutant.json' }, timeout: 900000 }) : sh('node', ['t11/run.mjs'], { env: { T11_GROUPS: g, MUTATE_FAILFAST: '1', T11_OUT: 't11-mutant.json' }, timeout: 900000 })
           const out = (r.stdout ?? '') + (r.stderr ?? '')
-          const hit = /Error: KILLED_BY (.*)/.exec(out)
+          const hit = /(?:Error: )?KILLED_BY (.*)/.exec(out)
           if (hit) { status = 'killed'; by = `${g}: ${hit[1].slice(0, 160)}`; break }
           if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = `${g}: timeout (hang)`; break }
-          const total = /TOTAL (\d+) PASS (\d+) FAIL (\d+)/.exec(out)
+          const total = /TOTAL (\d+) PASS (\d+) FAIL (\d+)/.exec(out) ?? (() => { const w = /"total":(\d+),"passed":(\d+),"failed":(\d+)/.exec(out); return w })()
           if (total && Number(total[3]) > 0) { status = 'killed'; by = `${g}: ${total[3]} failed checks`; break }
           if (!total) { status = 'invalid'; by = `${g}: no summary (${out.slice(-200).replace(/\s+/g, ' ')})`; break }
         }

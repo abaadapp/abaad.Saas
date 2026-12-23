@@ -1,0 +1,40 @@
+/** C8 — مساراتُ الطلبات والعملاء والكوبونات. الطريقةُ والمسارُ وقيودُه من المانيفست (PROGRESS-C8 §8 للسطر المطلوب في routes.ts) */
+import config from '@adonisjs/core/services/config'
+import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
+
+const C = () => import('../app/orders/controller.js')
+const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'admin.coupons.store': [C, 'couponsStore'],
+  'admin.coupons.limits': [C, 'couponsLimits'],
+  'admin.coupons.toggle': [C, 'couponsToggle'],
+  'admin.coupons.destroy': [C, 'couponsDestroy'],
+
+  'admin.customOrders.store': [C, 'templatesStore'],
+  'admin.customOrders.update': [C, 'templatesUpdate'],
+  'admin.customOrders.destroy': [C, 'templatesDestroy'],
+  'admin.customOrders.reorder': [C, 'templatesReorder'],
+
+  'admin.customers.index': [C, 'customersIndex'],
+  'admin.customers.show': [C, 'customersShow'],
+  'admin.customers.store': [C, 'customersStore'],
+  'admin.customers.update': [C, 'customersUpdate'],
+  'admin.customers.destroy': [C, 'customersDestroy'],
+  'admin.customers.language': [C, 'customersLanguage'],
+  'admin.customers.internal': [C, 'customersInternal'],
+  'admin.customers.note': [C, 'customersNote'],
+  'admin.customers.points.adjust': [C, 'customersPoints'],
+  'admin.customers.addresses.save': [C, 'customersAddressSave'],
+  'admin.customers.addresses.default': [C, 'customersAddressDefault'],
+  'admin.customers.addresses.delete': [C, 'customersAddressDelete'],
+  'admin.customers.restore': [C, 'customersRestore'],
+  'admin.customers.purge': [C, 'customersPurge'],
+
+  'admin.orders.index': [C, 'ordersIndex'],
+  'admin.orders.collection': [C, 'ordersCollection'],
+}
+registerFromManifest(ROUTES)
+
+// جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP، فلا يسبقه إليه قارئُ الإطار
+const manual = config.get<string[]>('bodyparser.multipart.processManually')
+for (const { pattern, method, name } of registeredFromManifest())
+  if (method !== 'GET' && name in ROUTES) manual.push(pattern)

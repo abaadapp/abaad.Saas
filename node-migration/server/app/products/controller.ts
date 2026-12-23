@@ -2,9 +2,18 @@
 import * as catalog from './catalog.js'
 import * as composition from './composition.js'
 import { behind } from './http.js'
+import * as images from './images.js'
 import * as products from './products.js'
+import * as reads from './reads.js'
+import * as trash from './trash.js'
 
 export default class ProductsController {
+  index = behind(reads.index)
+  stockFeed = behind(reads.stockFeed)
+  createForm = behind(reads.createForm)
+  show = behind(reads.show)
+  edit = behind(reads.edit)
+
   store = behind(products.store)
   update = behind(products.update)
   quickUpdate = behind(products.quickUpdate)
@@ -13,6 +22,13 @@ export default class ProductsController {
   websiteStatus = behind(products.websiteStatus)
   toggle = behind(products.toggle)
   destroy = behind(products.destroy)
+  restore = behind(trash.restore)
+  purge = behind(trash.purge)
+
+  imagesOrder = behind(images.order)
+  imagesPromote = behind(images.promote)
+  imagesDestroy = behind(images.destroy)
+  imagesDestroyMain = behind(images.destroyMain)
 
   storeCategory = behind(catalog.storeCategory)
   updateCategory = behind(catalog.updateCategory)

@@ -1,5 +1,6 @@
 // C14 (عن c4/runner.mjs) — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { diskDelta, prepareDisk } from './disk.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
@@ -38,13 +39,14 @@ async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
+  const disk = prepareDisk(def.files)
   base = await state.dumpState(NOISE)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, sessions, rows: await delta(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -70,6 +72,7 @@ export async function run(def) {
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)
+  eq('الملفّات', l.files, n.files)
   eq('probe', l.probe, n.probe)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

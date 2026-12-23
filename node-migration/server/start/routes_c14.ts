@@ -7,6 +7,9 @@ import { registeredFromManifest, registerFromManifest } from '../app/manifest/re
 
 const C = () => import('../app/products/controller.js')
 const ROUTES: Parameters<typeof registerFromManifest>[0] = {
+  'admin.products.index': [C, 'index'],
+  'admin.products.create': [C, 'createForm'],
+  'admin.products.stockFeed': [C, 'stockFeed'],
   'admin.products.store': [C, 'store'],
   'admin.products.bulk': [C, 'bulk'],
 
@@ -34,6 +37,15 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.boutique-parts.store': [C, 'storeBoutiquePart'],
   'admin.products.boutique-parts.destroy': [C, 'destroyBoutiquePart'],
 
+  'admin.products.images.order': [C, 'imagesOrder'],
+  'admin.products.images.promote': [C, 'imagesPromote'],
+  'admin.products.images.destroy': [C, 'imagesDestroy'],
+  'admin.products.images.destroyMain': [C, 'imagesDestroyMain'],
+
+  'admin.products.restore': [C, 'restore'],
+  'admin.products.purge': [C, 'purge'],
+  'admin.products.edit': [C, 'edit'],
+  'admin.products.show': [C, 'show'],
   'admin.products.duplicate': [C, 'duplicate'],
   'admin.products.toggle': [C, 'toggle'],
   'admin.products.quick': [C, 'quickUpdate'],

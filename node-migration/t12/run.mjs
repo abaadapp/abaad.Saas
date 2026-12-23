@@ -344,7 +344,7 @@ try {
   // ───── U: قائمة المستخدمين users (UserController::index) ─────
   if (on('U')) {
     const QS = [
-      '', '?page=2', '?page=0', '?page=abc', '?page=99', '?q=poc', '?q=%25', '?q=t12dash', '?q=t12dash8', '?q=968', '?q=%20%20', '?q[]=a',
+      '', '?page=2', '?page=0', '?page=abc', '?page=99', '?q=poc', '?q=%25', '?q=t12dash', '?q=t12dash8', '?q=968', '?q=77700011', '?q=%D8%A8%D9%84%D8%A7%20%D8%A8%D8%B1%D9%8A%D8%AF', '?q=%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D8%B1%D8%B9', '?q=%20%20', '?q[]=a',
       '?role=admin', '?role=cashier', '?role=super_admin', '?role=platform_sales', '?role=0', '?role[]=admin', '?role[a]=x&role[b]=y', '?role=zzz',
       '?status=%D9%86%D8%B4%D8%B7', '?status=%D9%85%D9%88%D9%82%D9%88%D9%81', '?status=%D9%85%D8%AD%D8%B0%D9%88%D9%81', '?status[]=x', '?status=zzz',
       ...['name', 'email', 'role', 'status', 'last_login', 'bogus'].flatMap((x) => [`?sort=${x}`, `?sort=${x}&dir=asc`, `?sort=${x}&dir=desc&page=2`, `?sort=${x}&dir=zzz`]),
@@ -360,6 +360,8 @@ try {
       for (const qs of ['?page=1', '?page=2', '?page=3', '?page=4', '?page=5']) rows.push(...(await get(L, await jarOf('super'), '/super-admin/users' + qs, { xhr: true })).page.props.users)
       const del = (await get(L, await jarOf('super'), '/super-admin/users?status=' + encodeURIComponent('محذوف'), { xhr: true })).page.props.users
       check('U-content', 'صفوف: يُدخَل إليه وممنوع، وسبب حجب، وبلا متجر، وموقوف', rows.some((x) => x.can_enter) && rows.some((x) => !x.can_enter) && rows.some((x) => x.blocked) && rows.some((x) => x.business === 'المنصة') && rows.some((x) => x.status === 'موقوف'), { n: rows.length })
+      { const by = (n) => rows.find((x) => x.name === n)
+        check('U-content', 'تقييد الفروع: الفرع الحيّ يُدخَل إليه، المحذوف وغير المقيَّد حسب Laravel، وبلا بريد محجوب', by('T12 كاشير فرع حيّ')?.can_enter === true && by('T12 كاشير فرع محذوف')?.can_enter === false && by('T12 بلا بريد')?.blocked && by('T12 هاتف')?.phone === '96877700011', { a: by('T12 كاشير فرع حيّ')?.can_enter, b: by('T12 كاشير فرع محذوف')?.can_enter, c: by('T12 كاشير بلا تقييد')?.can_enter }) }
       check('U-content', 'المحذوفون: صفوف deleted وبلا blocked', del.length >= 2 && del.every((x) => x.deleted && x.blocked === null), { n: del.length })
     }
     for (const u of ['psales', 'admin_a']) await both('U-users-roles', `${u} users`, await jarOf(u), '/super-admin/users')

@@ -282,6 +282,10 @@ export default function (id) {
     entry(900, 906), entry(901, 907, { reversed_at: 'now()' }), entry(902, 907, { reverses_id: 901, entry_date: "'2026-11-20'" }), entry(903, 908, { reversed_at: 'now()' }),
   ]
   add('trash/المالك', 'admin_a', page(`${G}/trash`), { before: TRASHED })
+  // ما لا يُمحى لا يُخفى بانقضاء المهلة: عميلٌ له فاتورة، وصنفٌ مكوّنٌ في وصفة (#471)
+  add('trash/قديمٌ لا يُمحى', 'admin_a', page(`${G}/trash`), { before: [
+    `insert into customers (id, business_id, name, points, deleted_at) values (910, 1, 'له فاتورة', 0, '2026-01-01'), (911, 1, 'بلا مستند', 0, '2026-01-01')`, "insert into customer_invoices (business_id, customer_id) values (1, 910)",
+    `insert into products (id, business_id, name, quantity, deleted_at) values (910, 1, 'مكوّن', 0, '2026-01-01'), (911, 1, 'ليس مكوّنًا', 0, '2026-01-01')`, 'insert into recipe_items (business_id, product_id, component_product_id, quantity) values (1, (select min(id) from products where business_id = 1), 910, 1)'] })
   add('trash/بفترةٍ مقفلة', 'admin_a', page(`${G}/trash`), { before: [...TRASHED, ...kv({ books_closed_through: '2026-10-31' })] })
   add('trash/بفترةٍ مقفلة وغير المالك', 'c4_settings', page(`${G}/trash`), { before: [...TRASHED, ...kv({ books_closed_through: '2026-10-31' })] })
   add('trash/بإقرارٍ مقدَّم وغير المالك', 'c4_settings', page(`${G}/trash`), { before: [...TRASHED, ...kv({ vat_filed_through: '2026-09-30' })] })

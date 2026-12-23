@@ -33,7 +33,7 @@ $out = [
     'VAT_DEFAULT_OFF_FROM' => (new ReflectionClassConstant(App\Support\Vat::class, 'DEFAULT_OFF_FROM'))->getValue(),
     'SHOP_PLACEHOLDERS' => App\Support\ShopIdentity::PLACEHOLDERS,
     'TRASH' => ['WINDOW_DAYS' => App\Http\Controllers\Admin\TrashController::WINDOW_DAYS, 'STOCK_LOSS_METHOD' => App\Support\StockLosses::EXPENSE_METHOD, 'EXPENSE' => (new App\Models\Expense)->getMorphClass(), 'PAID' => App\Models\Expense::PAID,
-        'SOLD_SQL' => App\Support\BoutiqueHistory::productSoldSql(), 'KEPT_SQL' => App\Http\Controllers\Admin\TrashController::productKeptSql()],
+        'SOLD_SQL' => App\Support\BoutiqueHistory::productSoldSql(), 'KEPT_SQL' => App\Http\Controllers\Admin\TrashController::productKeptSql(), 'CUSTOMER_KEPT_SQL' => App\Http\Controllers\Admin\TrashController::customerKeptSql()],
     'PORTAL' => ['BUSINESS' => config('storefront.ribbon_customer_portal.business'), 'LABEL' => App\Support\Website\Domains::movedShops()[config('storefront.ribbon_customer_portal.business')] ?? null, 'STAFF' => App\Support\RibbonPortal\Portal::STAFF, 'STOPPED' => App\Support\RibbonPortal\Access::STOPPED,
         'LIFTED' => (new ReflectionClassConstant(App\Support\RibbonPortal\Access::class, 'LIFTED'))->getValue(), 'URL' => App\Support\RibbonPortal\Portal::url(), 'QR' => App\Support\RibbonPortal\Qr::dataUri(App\Support\RibbonPortal\Portal::url())],
     'STORE' => ['WEBSITE' => App\Support\MarketingSettings::GROUPS['website'], 'SCHEDULE_ON' => App\Support\Store\DeliverySchedule::ON, 'FIELDS' => App\Support\Store\CheckoutFields::FIELDS, 'FIELD_STATES' => App\Support\Store\CheckoutFields::STATES,

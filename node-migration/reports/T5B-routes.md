@@ -17,4 +17,4 @@
 - purge (`DELETE admin/products/{id}/purge`): يبقى 501 (سياسة #456).
 - T5E: stock-count (start/empty/lines/approve/void) — يعتمد AccountingPolicies/InvoiceStock.
 - T5F: transfers (8 مسارات) وsupply (4 مسارات).
-- T5G/T6A: receipts approve/reject، purchases/invoices/stock — محجوبة بقرار #465 المحاسبي.
+- T5G/T6A: receipts approve/reject، purchases/invoices/stock — مؤجَّلة إلى الدفعة التالية (تُنقل بسلوك main الحاليّ؛ #465 لا يحجبها)، وصارت للعامل C11.

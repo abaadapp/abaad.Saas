@@ -162,6 +162,7 @@ export default [
   ['setup.ts', "has(vatNumber) || (vatSaved ?? '1') === '0'", 'has(vatNumber)', 'setup/قراءة بعد'],
   ['trash.ts', 'where business_id = $1 and deleted_at is not null', 'where $1::bigint > 0 and deleted_at is not null', 'trash/المالك'],
   ['trash.ts', '`${RECENT} or ${SOLD_SQL} or ${KEPT_SQL}`', 'RECENT', 'trash/المالك'],
+  ['trash.ts', '`${RECENT} or ${CUSTOMER_KEPT_SQL}`', 'RECENT', 'trash/قديمٌ'],
   ['trash.ts', 'e.paid && !e.live && !e.payroll && !e.loss && !e.moving', 'e.paid && !e.payroll && !e.loss && !e.moving', 'trash/'],
   ['trash.ts', 'e.paid && !e.live && !e.payroll && !e.loss && !e.moving', 'e.paid && !e.live && !e.loss && !e.moving', 'trash/'],
   ['trash.ts', 'e.paid && !e.live && !e.payroll && !e.loss && !e.moving', '!e.live && !e.payroll && !e.loss && !e.moving', 'trash/'],

@@ -1,0 +1,5 @@
+{
+ "business.ts «!==»⇒«===» @stockScreenOpen: C.INVOICE_STOCK.AVAILABLE && r.stock_kill !== '0', #63": "سياسةُ invoice_stock غيرُ متاحة في سجلّ Laravel، فالطرفُ الأوّل false أيًّا كان مفتاحُ الإيقاف (c4/gen-constants.php --check يكشف تبدّلها)",
+ "human.ts «>»⇒«>=» @while (m > 0 && at(m) > epoch(b)) m-- #11": "عند m = 0 يكون at(0) هو الأقدم، ولا يفوق الأحدث: الحلقةُ واقفةٌ في الحالين",
+ "till_health.ts «<»⇒«<=» @if (d.activated_at && o.id < d.id && (!o.last_seen_at || o.last_seen_at < d.acti #31": "الجهازُ نفسه مستبعَدٌ في أوّل الحلقة، فلا يتساوى المعرّفان هنا"
+}

@@ -203,11 +203,8 @@ class StockAdjustmentController extends Controller
          */
         $delta = (int) Waste::normalizeDelta($data['reason'], (int) $data['quantity_delta']);
 
-        $cost = round((float) $product->cost, 3);
-        $value = round(abs($delta) * $cost, 3);
-
         try {
-            DB::transaction(function () use ($bid, $branch, $product, $delta, $cost, $value, $data) {
+            DB::transaction(function () use ($bid, $branch, $product, $delta, $data) {
                 /*
                  * الرفُّ ثمّ المتجرُ قبل أوّل كتابة — ترتيبُ الأقفال المعتمد (`StockLedger::lockShelves`).
                  *
@@ -216,6 +213,20 @@ class StockAdjustmentController extends Controller
                  */
                 \App\Support\StockLedger::lockShelves($bid, [(int) $product->id]);
                 \App\Models\Business::whereKey($bid)->lockForUpdate()->first();
+
+                /*
+                 * ═══ والتكلفةُ والكمّيّةُ تُقرآن بعد القفل لا قبله ═══
+                 *
+                 * كانتا تُقرآن من الصنف الذي حُمّل قبل المعاملة. واعتمادُ استلامٍ يعيد تسعيرَ البطاقة
+                 * بالمتوسّط المرجَّح ويزيد الكمّيّة تحت قفل الرفّ نفسِه (`GoodsReceipts::approve`): فاستلامٌ
+                 * يقع بين القراءة والقفل يُمضي التعديلَ بالتكلفة القديمة — لقطةُ `cost_at_time` وقيدُ الفاقد
+                 * ومصروفُه بقيمةٍ لا تطابق ما خرج من الرفّ، ويبقى في حساب المخزون فرقٌ حقيقيّ. و`lockShelves`
+                 * يقفل الصفَّ ولا يُحدّث النموذج، فيُقرأ هنا من جديد (READ COMMITTED: يرى ما أودعه الاستلام).
+                 * وهو نمطُ البيع نفسُه (`SaleLines::recost`). انظر `AnAdjustmentReadsItsCostUnderTheShelfLockTest`.
+                 */
+                $product = Product::where('business_id', $bid)->findOrFail($product->id);
+                $cost = round((float) $product->cost, 3);
+                $value = round(abs($delta) * $cost, 3);
 
                 $adjustment = StockAdjustment::create([
                     'business_id' => $bid,

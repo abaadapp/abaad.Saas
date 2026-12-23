@@ -56,7 +56,8 @@ step t3   -  bash t3/run.sh t3-run
 [ -f t3d/run.sh ] && step t3d - bash t3d/run.sh t3d-run
 [ -f t5/run0.sh ] && step t5-0 - bash t5/run0.sh
 [ -f t5a/run.sh ] && step t5a - bash t5a/run.sh t5a-run
-[ -f t12/run.mjs ] && step t12 - node t12/run.mjs
+# t12 يعمل على فتحته وحدها (يرفض أيّ قاعدة غير abaad_t12): خارجها يُعلَن التخطّي صراحةً ولا يُحسب نجاحًا ولا فشلًا — شغّله في فتحة t12
+if [ -f t12/run.mjs ]; then if [ "${ABAAD_POC_DB:-}" = "abaad_t12" ]; then step t12 - node t12/run.mjs; else echo "SKIP  t12  (يعمل على فتحة t12 فقط؛ لم يُشغَّل هنا)"; fi; fi
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)

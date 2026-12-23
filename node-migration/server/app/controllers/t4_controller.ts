@@ -12,7 +12,7 @@ import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
 import { T } from '../t3c/consts.js'
-import { translations } from '../t5/lang.js'
+import { translations, tr } from '../t5/lang.js'
 import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
@@ -113,16 +113,16 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
       if (sid) await flash(sid, { toast: { msg: (T.MESSAGES[await localeFor(user, session)] ?? T.MESSAGES.ar).super_toast, type: 'info' } })
       return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('super-admin.dashboard')) }
     }
-    return { stop: ctx.response.abort('حسابك غير مرتبط بأي متجر.', 403) }
+    return { stop: ctx.response.abort(tr(await localeFor(user, session), 'حسابك غير مرتبط بأي متجر.'), 403) }
   }
   // مجموعة pos في Laravel بلا وسيط panel — T3 يمرّر panel=false
-  if (panel && !P.entersPanel(user)) return { stop: ctx.response.abort('ليس لديك صلاحية الوصول إلى هذه الصفحة.', 403) }
+  if (panel && !P.entersPanel(user)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'), 403) }
   if (!P.isShell(routeName)) {
     const action = P.routeAction(routeName)
     if (action !== null) {
-      if (!P.may(user, action)) return { stop: ctx.response.abort('ليس لديك صلاحية لهذا الإجراء.', 403) }
+      if (!P.may(user, action)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية لهذا الإجراء.'), 403) }
     } else {
-      if (routeName.startsWith('admin.') && !P.entersBySections(user)) return { stop: ctx.response.abort('ليس لديك صلاحية الوصول إلى هذه الصفحة.', 403) }
+      if (routeName.startsWith('admin.') && !P.entersBySections(user)) return { stop: ctx.response.abort(tr(await localeFor(user, session), 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'), 403) }
       const section = P.sectionFromRoute(routeName)
       if (!P.allows(user, section)) {
         const m = ((T5C as any).ACCESS[await localeFor(user, session)] ?? (T5C as any).ACCESS.ar).section as string

@@ -101,6 +101,10 @@ $id['ent_grant'] = AddonOrders::grant($b('addons2'), $addon('instagram'), 1, now
 $id['ent_cancelled'] = AddonOrders::end(AddonOrders::grant($b('addons2'), $usage, 2, now()->addMonth()->toDateString(), 'منحة تُنهى', $super), 'انتهت التجربة')->id;
 $o = AddonOrders::orderFor($b('addons'), $addon('website'), 'monthly', 1, $super); $id['inv_consent'] = $o->invoice_id; $id['order_consent'] = $o->id;
 $id['doc_addendum'] = Invoice::find($o->invoice_id)->agreement_document_id;
+// متجرٌ وقّع عميلُه ملحقَ إضافته: السدادُ بعد التوقيع
+$shop('consent', 'pro', ['pricing_policy' => 'addons_v1']);
+$o = AddonOrders::orderFor($b('consent'), $addon('gift_orders'), 'monthly', 1, $super); $id['inv_signed'] = $o->invoice_id; $id['order_signed'] = $o->id;
+$a = UnifiedAgreement::invoiceAddendum(Invoice::find($o->invoice_id), $super); $sign($a); $id['doc_signed_addendum'] = $a->id;
 // حزمةُ رسائل صدرت فاتورتُها
 $pack = WhatsAppPacks::request($b('legacy'), 'مالك')['pack']; $id['inv_pack'] = WhatsAppPacks::approve($pack)->invoice_id;
 // ── طلباتُ التسجيل في كلّ مرحلة ──

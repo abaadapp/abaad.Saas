@@ -119,7 +119,7 @@ export default [
   [D, 'set review_request_sent_at = ${NOW}, updated_at = ${NOW}', 'set review_request_sent_at = ${NOW}', 'order/تقييم Google done'],
   [D, 'status_notice_event = $2, updated_at = ${NOW}', "status_notice_event = $2 || ''", 'order/إبلاغ الحالة ready'],
   [D, 'if (!show || event === null)', 'if (event === null)', 'order/إبلاغ بلا هاتف'],
-  [D, "...(await customOccasions(c.bid))", '', 'order/تفاصيل مناسبةٌ مضافة'],
+  [D, 'customOccasions: await customOccasions(c.bid)', 'customOccasions: []', 'order/تفاصيل مناسبةٌ مضافة'],
   [D, "v.replaceAll('\"', '\"\"')", 'v', 'order/تفاصيل مناسبةٌ مضافة'],
   [D, 'Object.hasOwn(data, k) ? data[k] : o[k]', 'data[k]', 'order/تفاصيل'],
   [D, "if (isFilled(effective('fulfillment_type')) && !isFilled", "if (!isFilled", 'order/تفاصيل'],
@@ -195,7 +195,7 @@ export default [
   ['task_details.ts', "['printed', 'requested', 'claimed']", "['requested', 'claimed']", 'slip/وورقتُها printed'],
   ['task_details.ts', 'String(p.branch_id) !== String(data.branch_id)', 'true', 'slip/وورقتُها pending'],
   ['task_details.ts', 'String(v).slice(0, 16)', 'String(v)', 'slip/كما هي'],
-  ['task_details.ts', '...(await customOccasions(c.bid))', '', 'slip/مناسبةٌ مضافة'],
+  ['task_details.ts', 'customOccasions: await customOccasions(c.bid)', 'customOccasions: []', 'slip/مناسبةٌ مضافة'],
   [G, "if (may && !P.may(c.user, may))", 'if (false)', 'slip/بلا صلاحيّتها'],
   // ملفُّ البطاقة
   ['order_files.ts', "where business_id = $1 and id = $2'", "where $1::bigint > 0 and id = $2'", 'file/الطلب neighbour'],

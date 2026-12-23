@@ -28,6 +28,9 @@ foreach ($sites as $site) {
         }
         $row['sets'][] = $set;
     }
+    if ($r = C1\Sites::reviewed($site['id'])) {
+        $row['reviewed'] = $r;
+    }
     // عدّ القواعد: مرّةً لكلّ (موضع، حقل، قاعدة)
     $seen = [];
     foreach ($row['sets'] as $set) {

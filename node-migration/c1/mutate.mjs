@@ -9,16 +9,16 @@ import { POC, V } from './lib/codec.mjs'
 const tsc = createRequire(resolve(POC, 'server/package.json'))('typescript')
 const { RULES, REPLACERS } = await V('validator.ts')
 const SRC = resolve(POC, 'server/app/core/validation'), OUT = resolve(POC, 'c1/results/mutants')
-const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'api parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims sets', 'pcre.ts': 'prims sets', 'php.ts': 'prims api sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
+const FILES = { 'checkout_rules.ts': 'genv gen', 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'api parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims sets', 'pcre.ts': 'prims sets', 'php.ts': 'prims api sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
 const listOnly = process.argv.includes('--list'), again = process.argv.includes('--again') // --again: ما نجا في التشغيل السابق وحده
 const want = process.argv.slice(2).filter((x) => !x.startsWith('--')), on = (k) => !want.length || want.includes(k)
 const RUN = {
-  mp: ['c1/multipart.mjs', '--replay', '--first'], country: ['c1/prims.mjs', '--cached', '--first'], sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'], hunit: ['c1/http_unit.mjs', '--replay'],
+  genv: ['c1/generated_env2.mjs'], gen: ['c1/parity.mjs', '--cached', '--generated', '--first'], mp: ['c1/multipart.mjs', '--replay', '--first'], country: ['c1/prims.mjs', '--cached', '--first'], sets: ['c1/parity.mjs', '--sets', '--cached', '--first'], parity: ['c1/parity.mjs', '--cached', '--first'], prims: ['c1/prims.mjs', '--cached', '--first'], mime: ['c1/mime.mjs', '--cached'], http: ['c1/http.mjs', '--replay'], rules: ['c1/rule_unit.mjs', '--replay'], api: ['c1/api_unit.mjs'], hunit: ['c1/http_unit.mjs', '--replay'],
 }
 // أسماءُ الأوّليّات التي تمرّ بكلّ ملفّ
-const PRIMS = {"php.ts": "csv snake studly ucfirst upper lower trim mblen strlen is fstr is_numeric toint int loose same cmp bignum jsonv jsond jsone parsestr", "timelib.ts": "strtotime carbon date cff dates2 cff2 cff3", "strings.ts": "url email email_rfc", "pcre.ts": "preg", "custom_rules.ts": "scheme safelink printer platmail waphone custphone", "normalise.ts": "strtrim norm ascii parsestr", "arr.ts": "forget dget dset"}
+const PRIMS = {"php.ts": "csv snake studly ucfirst upper lower trim mblen strlen is fstr is_numeric toint int loose same cmp bignum jsonv jsond jsone parsestr", "timelib.ts": "strtotime carbon date cff dates2 cff2 cff3 dfmt", "strings.ts": "url email email_rfc", "pcre.ts": "preg", "custom_rules.ts": "scheme safelink printer platmail waphone custphone", "normalise.ts": "strtrim norm ascii parsestr", "arr.ts": "forget aget dget dset"}
 const known = existsSync(resolve(POC, 'c1/equivalent-mutants.json')) ? JSON.parse(readFileSync(resolve(POC, 'c1/equivalent-mutants.json'), 'utf8')) : {}
-const list = []
+const list = [], seen = new Map() // المعرّف نصُّ السطر وعموده؛ والمكرَّر يُرقَّم
 if (on('rules')) {
   for (const r of Object.keys(RULES)) for (const v of ['true', 'false']) if (RULES[r].toString().replace(/\s/g, '') !== `()=>${v}`) list.push({ id: `rule ${r} ⇒ ${v}`, args: ['--rule', `${r}=${v}`], suites: ['sets', 'parity'] })
   for (const r of Object.keys(REPLACERS)) list.push({ id: `replacer ${r} ⇒ ∅`, args: ['--no-replacer', r], suites: ['sets', 'parity'] })
@@ -48,6 +48,7 @@ for (const [file, suites] of Object.entries(FILES)) {
   }
   walk(tree)
 }
+for (const m of list) { const k = (seen.get(m.id) ?? 0) + 1; seen.set(m.id, k); if (k > 1) m.id += ` ~${k}` }
 const log = resolve(POC, 'c1/results/mutants.json'), past = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : {}
 if (again) { const left = new Set(Object.values(past).flatMap((x) => x.survived)); list.splice(0, list.length, ...list.filter((m) => left.has(m.id))) }
 console.log(`mutants to run: ${list.length}`)

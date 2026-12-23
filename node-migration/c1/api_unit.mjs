@@ -57,6 +57,7 @@ back.b = 5; delete back.c[0][1]
 eq('jsonEncode JS', [jsonEncode([1, { a: [2.5] }, null]), jsonEncode(new Map([['b', 1], ['a', undefined]])), jsonEncode(new Map([[0, 'x']]))], ['[1,{"a":[2.5]},null]', '{"b":1,"a":null}', '["x"]'])
 eq('toJs', [JSON.stringify(back), toJs(new PhpFloat(3)), toJs(new PhpArray())], ['{"__proto__":1,"b":5,"c":[{}]}', 3, []])
 eq('automationImage 5MB', [5120 * 1024, 5120 * 1024 + 1].map((k) => { let m = 0; automationImage('a', png(k), () => { m++ }, { locale: 'ar' }); return m }), [0, 1])
+eq('extension', ['.png', 'a.', 'a', 'a.b.C'].map((name) => new UploadedFile({ name, path: '' }).clientExtension()), ['png', '', '', 'C'])
 eq('DbRule kinds', [Rule.exists('a').kind, Rule.unique('a').kind, Rule.exists('a') instanceof DbRule, typeof RULES.Required], ['exists', 'unique', true, 'function'])
 console.log(`api: ${n} فحصًا، ${bad} فرق`)
 process.exit(bad ? 1 : 0)

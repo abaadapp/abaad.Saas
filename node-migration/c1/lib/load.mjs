@@ -7,9 +7,22 @@ const CLOSURES = {
   'App\\Support\\Customers::phoneRule': (v) => A.customerPhone(v.businessId, v.exceptId),
   'App\\Http\\Controllers\\Admin\\ProductController::boutiqueRule': (v) => A.archivedBoutique(1, v.keep),
 }
+/** نظير ‎@q:n‎ في oracle.php */
+const P = () => Rule.exists('products', 'id')
+const QUERIES = [
+  () => P().where((q) => q.whereIn('id', [990001, 990003])), () => P().whereIn('id', []), () => P().whereNotIn('id', []), () => P().whereNotIn('id', [990001]),
+  () => P().where((q) => q.where('sku', 'like', 'C1SKU%1').orWhere((w) => w.whereNotNull('deleted_at').where('business_id', '<>', 2))),
+  () => Rule.unique('products', 'sku').where((q) => q.whereNull('deleted_at').where('tracks_stock', true)).ignore(990003), () => Rule.unique('products', 'sku').where((q) => q),
+]
 export function toRule(node, attr) {
   if (typeof node === 'string' && node.startsWith('@')) {
     if (node.startsWith('@closure:')) return (a, v, fail) => { for (const m of node.slice(9).split('+')) fail(m) }
+    const args = node.split(':').slice(1).map((x) => (x === '-' ? null : Number(x)))
+    if (node.startsWith('@boutique:')) return A.refuseNewLink(...args)
+    if (node.startsWith('@phone:')) return A.customerPhone(...args)
+    if (node.startsWith('@archived:')) return A.archivedBoutique(...args)
+    if (node.startsWith('@pw:')) return node.slice(4).split(',').reduce((p, m) => (m === '' ? p : p[m]()), Password.min(2))
+    if (node.startsWith('@q:')) return QUERIES[Number(node.slice(3))]()
     return node === '@safelink' ? new A.SafeLink() : Password.min(Number(node.slice(10))).letters().numbers().mixedCase().symbols().max(12)
   }
   if (node === null || typeof node === 'string') return node

@@ -69,9 +69,9 @@ export class UploadedFile {
     const b = this.bytes()
     const sig = b.toString('latin1', 0, 12)
     if (sig.startsWith('\x89PNG\r\n\x1a\n'))
-      return b.length >= 24 ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null
-    if (sig.startsWith('GIF')) return b.length >= 10 ? [b.readUInt16LE(6), b.readUInt16LE(8)] : null
-    if (sig.startsWith('BM') && b.length >= 26) {
+      return b.length >= 25 ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null
+    if (sig.startsWith('GIF')) return b.length >= 11 ? [b.readUInt16LE(6), b.readUInt16LE(8)] : null
+    if (sig.startsWith('BM') && b.length >= 30) {
       const n = b.readUInt32LE(14)
       if (n === 12) return [b.readUInt16LE(18), b.readUInt16LE(20)]
       return n > 12 && (n <= 64 || n === 108 || n === 124)
@@ -90,20 +90,21 @@ export class UploadedFile {
       return t === 88 ? [1 + b.readUIntLE(24, 3), 1 + b.readUIntLE(27, 3)] : null
     }
     if (sig.startsWith('\xff\xd8\xff')) {
-      for (let i = 2; i + 9 <= b.length;) {
-        if (b[i] !== 0xff) {
-          i++
-          continue
-        }
+      // قراءةٌ مبتورة تعطي صفرًا كما في php_read2
+      const u16 = (i: number) => (i + 2 <= b.length ? b.readUInt16BE(i) : 0)
+      let i = 2
+      while (i + 1 < b.length) {
         const m = b[i + 1]
-        if (m === 0xff) {
+        if (b[i] !== 0xff || m === 0xff) {
           i++
           continue
         }
         if (m === 0xd9 || m === 0xda) return null
         if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m))
-          return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]
-        i += 2 + b.readUInt16BE(i + 2)
+          return [u16(i + 7), u16(i + 5)]
+        const size = u16(i + 2)
+        if (size < 2) return null
+        i += 2 + size
       }
     }
     return null

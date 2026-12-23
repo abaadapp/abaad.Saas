@@ -34,6 +34,24 @@ if (str_starts_with($first, '{"r"')) {
 /** قواعد كائنيّة في مجموعةٍ مكتوبة: ‎@closure:رسالة‎ و‎@safelink‎ و‎@password:n‎ */
 $rule = fn ($r) => ! is_string($r) || ! str_starts_with($r, '@') ? $r : match (true) {
     str_starts_with($r, '@closure:') => function ($a, $v, $fail) use ($r) { foreach (explode('+', substr($r, 9)) as $m) { $fail($m); } },
+    str_starts_with($r, '@boutique:') => App\Support\Boutiques::refuseNewLink(...array_map(fn ($x) => $x === '-' ? null : (int) $x, array_slice(explode(':', $r), 1))),
+    str_starts_with($r, '@phone:') => App\Support\Customers::phoneRule(...array_map(fn ($x) => $x === '-' ? null : (int) $x, array_slice(explode(':', $r), 1)))[3],
+    str_starts_with($r, '@archived:') => function ($a, $v, $fail) use ($r) {
+        [$bid, $keep] = array_map(fn ($x) => $x === '-' ? null : (int) $x, array_slice(explode(':', $r), 1));
+        if ($why = App\Support\BoutiqueHistory::newLinkRefusal($bid, $v, $keep)) {
+            $fail($why);
+        }
+    },
+    str_starts_with($r, '@pw:') => array_reduce(explode(',', substr($r, 4)), fn ($p, $m) => $m === '' ? $p : $p->$m(), Illuminate\Validation\Rules\Password::min(2)),
+    str_starts_with($r, '@q:') => [
+        fn () => Illuminate\Validation\Rule::exists('products', 'id')->where(fn ($q) => $q->whereIn('id', [990001, 990003])),
+        fn () => Illuminate\Validation\Rule::exists('products', 'id')->whereIn('id', []),
+        fn () => Illuminate\Validation\Rule::exists('products', 'id')->whereNotIn('id', []),
+        fn () => Illuminate\Validation\Rule::exists('products', 'id')->whereNotIn('id', [990001]),
+        fn () => Illuminate\Validation\Rule::exists('products', 'id')->where(fn ($q) => $q->where('sku', 'like', 'C1SKU%1')->orWhere(fn ($w) => $w->whereNotNull('deleted_at')->where('business_id', '<>', 2))),
+        fn () => Illuminate\Validation\Rule::unique('products', 'sku')->where(fn ($q) => $q->whereNull('deleted_at')->where('tracks_stock', true))->ignore(990003),
+        fn () => Illuminate\Validation\Rule::unique('products', 'sku')->where(fn ($q) => $q),
+    ][(int) substr($r, 3)](),
     $r === '@safelink' => new App\Rules\SafeLink,
     default => Illuminate\Validation\Rules\Password::min((int) substr($r, 10))->letters()->numbers()->mixedCase()->symbols()->max(12),
 };

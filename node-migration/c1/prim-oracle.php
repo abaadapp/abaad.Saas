@@ -26,7 +26,7 @@ $F = [
     'email_rfc' => fn ($s) => app('validator')->make([], [])->validateEmail('x', $s, ['rfc']),
     'preg' => fn ($p, $s) => preg_match($p, $s) > 0,
     'norm' => fn ($s) => App\Http\Middleware\NormalizeNumbers::normalize($s), 'ascii' => fn ($s) => App\Support\Numerals::toAscii($s),
-    'parsestr' => function ($s) { parse_str($s, $o); return $o; },
+    'parsestr' => function ($s) { @parse_str($s, $o); return $o; },
     'safelink' => fn ($s) => App\Rules\SafeLink::allows($s), 'printer' => fn ($s) => App\Rules\PrinterAddress::allows($s), 'platmail' => fn ($s) => App\Rules\PlatformEmailDomain::matches($s),
     'waphone' => fn ($s) => App\Support\WhatsAppPhone::normalize($s), 'custphone' => fn ($s) => App\Support\CustomerPhone::refusal($s),
 ];

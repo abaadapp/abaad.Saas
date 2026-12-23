@@ -4,34 +4,23 @@ import { PhpArray, isArr, isObj, type PhpKey, type PhpValue } from './php.js'
 export const MISSING = Symbol('missing')
 type Maybe = PhpValue | typeof MISSING
 
-/** Arr::get — ‎`key`‎ حرفيًّا أوّلًا ثمّ مقطّعًا بالنقطة */
-export function get(array: PhpValue, key: string | null, dflt: Maybe = null): Maybe {
-  if (!isArr(array)) return dflt
-  if (key === null) return array
-  if (array.has(key)) return array.get(key)!
-  if (!key.includes('.')) return dflt
-  let cur: PhpValue = array
-  for (const seg of key.split('.')) {
-    if (isArr(cur) && cur.has(seg)) cur = cur.get(seg)!
-    else return dflt
+/** يمشي المقاطع واحدًا واحدًا؛ MISSING عند أوّل غائب */
+function walk(array: PhpValue, segments: string[]): Maybe {
+  let cur = array
+  for (const segment of segments) {
+    if (!isArr(cur) || !cur.has(segment)) return MISSING
+    cur = cur.get(segment)!
   }
   return cur
 }
-export function has(array: PhpArray, keys: string | string[]): boolean {
-  const ks = Array.isArray(keys) ? keys : [keys]
-  if (array.size === 0 || ks.length === 0) return false
-  return ks.every((k) => {
-    if (array.has(k)) return true
-    let cur: PhpValue = array
-    for (const seg of k.split('.')) {
-      if (isArr(cur) && cur.has(seg)) cur = cur.get(seg)!
-      else return false
-    }
-    return true
-  })
+/** Arr::get — المفتاح حرفيًّا أوّلًا ثمّ مقطّعًا بالنقطة */
+export function get(array: PhpArray, key: string, fallback: Maybe = null): Maybe {
+  if (array.has(key)) return array.get(key)!
+  const found = walk(array, key.split('.'))
+  return found === MISSING ? fallback : found
 }
-export const hasAny = (array: PhpArray, keys: string[]) =>
-  array.size > 0 && keys.length > 0 && keys.some((k) => has(array, k))
+export const has = (array: PhpArray, key: string) => get(array, key, MISSING) !== MISSING
+export const hasAny = (array: PhpArray, keys: string[]) => keys.some((key) => has(array, key))
 export function set(array: PhpArray, key: string, value: PhpValue): void {
   const keys = key.split('.')
   let cur = array
@@ -48,53 +37,33 @@ export function set(array: PhpArray, key: string, value: PhpValue): void {
 export function forget(array: PhpArray, key: string): void {
   if (array.has(key)) return array.delete(key)
   const parts = key.split('.')
-  let cur = array
-  while (parts.length > 1) {
-    const next = cur.get(parts.shift()!)
-    if (!isArr(next)) return
-    cur = next
-  }
-  cur.delete(parts[0])
+  const last = parts.pop()!
+  const parent = walk(array, parts)
+  if (isArr(parent as PhpValue)) (parent as PhpArray).delete(last)
 }
 /** Arr::dot — المصفوفة الفارغة تبقى قيمةً */
 export function dot(array: PhpArray): Map<string, PhpValue> {
   const out = new Map<string, PhpValue>()
-  const walk = (a: PhpArray, prefix: string) => {
+  const flatten = (a: PhpArray, prefix: string) => {
     for (const [k, v] of a.entries()) {
-      if (isArr(v) && v.size > 0) walk(v, `${prefix}${k}.`)
+      if (isArr(v) && v.size > 0) flatten(v, `${prefix}${k}.`)
       else out.set(`${prefix}${k}`, v)
     }
   }
-  walk(array, '')
+  flatten(array, '')
   return out
 }
-/** data_get بلا «*» في المسار (مفاتيح القواعد موسّعة قبل ندائها)؛ و«*» الباقية تُجمَع كما في Laravel */
-export function dataGet(target: PhpValue, segments: string[], dflt: Maybe): Maybe {
-  let cur = target
-  for (let i = 0; i < segments.length; i++) {
-    let seg = segments[i]
-    if (seg === '*') {
-      if (!isArr(cur)) return dflt
-      const rest = segments.slice(i + 1)
-      const items = cur.values().map((v) => {
-        const r = dataGet(v, rest, null)
-        return r === MISSING ? null : r
-      })
-      if (!rest.includes('*')) return PhpArray.list(items)
-      const out = new PhpArray()
-      for (const it of items)
-        if (isArr(it))
-          for (const [k, v] of it.entries()) typeof k === 'number' ? out.push(v) : out.set(k, v)
-      return out
-    }
-    if (seg === '{first}' || seg === '{last}') {
-      const ks: PhpKey[] = isArr(cur) ? cur.keys() : []
-      seg = String((seg === '{first}' ? ks[0] : ks[ks.length - 1]) ?? '')
-    } else if (seg === '\\*') seg = '*'
-    else if (seg === '\\{first}') seg = '{first}'
-    else if (seg === '\\{last}') seg = '{last}'
-    if (isArr(cur) && cur.has(seg)) cur = cur.get(seg)!
-    else return dflt
+/**
+ * data_get لمفتاحٍ وُسّعت نجماته. والمقطعان ‎{first}‎ و‎{last}‎ لهما معنًى خاصّ فيها
+ * ولو جاءا مفتاحين من المدخل نفسه.
+ */
+export function dataGet(target: PhpArray, segments: string[]): Maybe {
+  let cur: Maybe = target
+  for (const segment of segments) {
+    const keys: PhpKey[] = isArr(cur) ? cur.keys() : []
+    const at = segment === '{first}' ? keys[0] : segment === '{last}' ? keys.at(-1) : segment
+    cur = walk(cur as PhpValue, [String(at ?? '')])
+    if (cur === MISSING) return MISSING
   }
   return cur
 }

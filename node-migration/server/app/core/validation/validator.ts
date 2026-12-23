@@ -323,7 +323,7 @@ export class Validator {
     const out = new PhpArray()
     const keys = [...this.rules.keys()]
     for (const [key, rules] of this.rules) {
-      const value = Arr.dataGet(this.data, key.split('.'), MISSING)
+      const value = Arr.dataGet(this.data, key.split('.'))
       if (
         value !== null &&
         (rules.includes('array') || rules.includes('list')) &&
@@ -377,7 +377,8 @@ export class Validator {
       return validatable ? this.validateUsingCustomRule(attribute, value, rule) : undefined
     this.numericRules = NUMERIC
     if (!validatable) {
-      if (!RULES[rule]) unknown(rule)
+      // Laravel لا ينادي القاعدة هنا؛ وما لم يُنقل يُقال ولو غاب الحقل كي لا يختبئ
+      if (NOT_PORTED.has(rule)) unknown(rule)
       return
     }
     const fn = RULES[rule] ?? unknown(rule)
@@ -483,7 +484,7 @@ export class Validator {
     return null
   }
   getValue(attribute: string | null): PhpValue {
-    return Arr.get(this.data, attribute) as PhpValue
+    return Arr.get(this.data, attribute ?? '') as PhpValue
   }
 
   /* ───── الرسائل (FormatsMessages) ───── */
@@ -889,16 +890,11 @@ const dateRule =
 function dbTarget(v: Validator, a: string, p: Params) {
   const table = p[0] ?? ''
   if (table.includes('.')) throw new Error(`اتّصالٌ مسمّى في قاعدة ${table} غير منقول`)
-  let column = p[1] !== undefined && p[1] !== null && p[1] !== 'NULL' ? p[1] : a
-  if (
-    column === a &&
-    !(p[1] !== undefined && p[1] !== null && p[1] !== 'NULL') &&
-    v.isImplicitAttribute(a)
-  ) {
-    const last = a.split('.').pop()!
-    if (!isNumericStr(last)) column = last
-  }
-  return { table, column }
+  const named = p[1] ?? 'NULL'
+  if (named !== 'NULL') return { table, column: named }
+  // guessColumnForQuery: حقلٌ من قائمة ⇒ آخرُ مقاطعه، ما لم يكن رقم الصفّ
+  const last = a.split('.').pop()!
+  return { table, column: v.isImplicitAttribute(a) && !isNumericStr(last) ? last : a }
 }
 const extras = (seg: Params): Array<[string, string]> => {
   const m = new Map<string, string>()
@@ -1042,6 +1038,8 @@ export const RULES: Record<string, RuleFn> = {
     const r = ratio('ratio')
     const lo = ratio('min_ratio')
     const hi = ratio('max_ratio')
+    if (h === 0 && (r !== null || lo !== null || hi !== null))
+      throw new PhpError('DivisionByZeroError', 'Division by zero')
     return !(
       (r !== null && Math.abs(r - w / h) > eps) ||
       (lo !== null && lo - w / h > eps) ||

@@ -4,10 +4,10 @@ import { LINES } from './lang_data.js'
 import { ucfirst, upper } from './php.js'
 
 export const FALLBACK = 'en'
-/** قاموس JSON للغة: العربيّة بلا ملفّ */
+/** قاموس JSON للغة: العربيّة بلا ملفّ، فالمفتاح هو النصّ */
 const json = (locale: string, key: string): string | null => {
-  const v = tr(locale, key)
-  return v !== key || locale === 'en' ? (v === key ? null : v) : null
+  const value = tr(locale, key)
+  return value === key ? null : value
 }
 
 /** ‎strtr($line, [':Key' => …, ':KEY' => …, ':key' => …])‎ — الأطول أوّلًا، ومرورٌ واحد */
@@ -30,20 +30,14 @@ export const trans = (locale: string, key: string, replace: Record<string, unkno
   replaceLine(json(locale, key) ?? key, replace)
 
 function lookup(locale: string, item: string): string | Record<string, any> | null {
-  const root = LINES[locale]
-  if (!root) return null
-  if (Object.hasOwn(root, item)) return ok(root[item])
-  let cur: any = root
-  for (const seg of item.split('.')) {
-    if (cur !== null && typeof cur === 'object' && Object.hasOwn(cur, seg)) cur = cur[seg]
-    else return null
+  let cur: any = LINES[locale]
+  for (const segment of item.split('.')) {
+    if (typeof cur !== 'object' || !Object.hasOwn(cur, segment)) return null
+    cur = cur[segment]
   }
-  return ok(cur)
+  // مصفوفةٌ فارغة «لا سطر» في Laravel
+  return typeof cur === 'object' && Object.keys(cur).length === 0 ? null : cur
 }
-const ok = (v: any) =>
-  typeof v === 'string' || (v !== null && typeof v === 'object' && Object.keys(v).length > 0)
-    ? v
-    : null
 /** ‎$translator->get("validation.$item")‎ — المفتاح نفسه إن لم يوجد */
 export function validationLine(locale: string, item: string): string | Record<string, any> {
   if (!item.includes('::'))

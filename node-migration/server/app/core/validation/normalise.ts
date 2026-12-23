@@ -14,7 +14,6 @@ export function registerVariable(target: PhpArray, rawName: string, value: PhpVa
   const br = name.indexOf('[')
   const base = (br < 0 ? name : name.slice(0, br)).replace(/[ .]/g, '_')
   if (base === '') return
-  if (br < 0) return void target.set(base, value)
   const path: Array<string | null> = [base]
   let i = br
   while (name[i] === '[') {

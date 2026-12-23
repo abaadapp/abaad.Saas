@@ -12,6 +12,11 @@ const C1_TABLES = ['sectors', 'subscription_addons', 'categories', 'boutiques', 
 
 function c1_clean(): void
 {
+    $shops = range(990011, 990016);
+    foreach (['product_variants', 'customers', 'products', 'boutiques', 'settings'] as $t) {
+        DB::table($t)->whereIn('business_id', $shops)->delete();
+    }
+    DB::table('businesses')->whereIn('id', $shops)->delete();
     foreach (array_reverse(C1_TABLES) as $t) {
         DB::table($t)->whereIn('id', [990001, 990002, 990003, 990004, 990005, 990006])->delete();
     }
@@ -77,6 +82,27 @@ DB::transaction(function () {
     // أصنافُ بوتيك لإغلاق Boutiques::refuseNewLink: مملوكٌ لبوتيك / بمقاسات / بلا سعر
     foreach ([990004 => 5, 990005 => 0, 990006 => 5] as $id => $price) {
         c1_row('products', $id, 1, ['name' => "C1 بوتيك $id", 'sku' => "C1SKU$id", 'barcode' => "C1BAR$id", 'price' => $price, 'cost' => 0, 'boutique_id' => 990001]);
+    }
+    /*
+     * متاجرُ لإغلاقات البوتيك والهاتف (مجموعات ‎@boutique‎ و‎@archived‎ و‎@phone‎ في c1/lib/sets.mjs):
+     * 11 السجلّ مفتوحٌ والضريبة «0» · 12 الضريبة «1» · 13 بلا إعدادٍ وأُنشئ قبل الحدّ (مفعّلة) · 14 بلا إعدادٍ وبعد الحدّ (مطفأة) · 15 السجلّ مقفل · 16 إعدادٌ قيمتُه null وقبل الحدّ
+     */
+    foreach ([11 => ['0', '2026-01-01'], 12 => ['1', '2026-12-01'], 13 => [false, '2026-10-24 23:59:59'], 14 => [false, '2026-10-25'], 15 => ['0', '2026-12-01'], 16 => [null, '2026-01-01']] as $n => [$vat, $at]) {
+        $bid = 990000 + $n;
+        c1_row('businesses', $bid, null, ['name' => "C1 shop $n", 'boutiques_enabled' => true, 'boutique_components_enabled' => $n !== 15, 'created_at' => $at]);
+        if ($vat !== false) {
+            DB::table('settings')->insert(['business_id' => $bid, 'key' => 'vat_enabled', 'value' => $vat]);
+        }
+        c1_row('boutiques', $bid, $bid, ['name' => "بوتيك $n", 'active' => true]);
+        foreach ([1 => [5, true, null], 2 => [5, true, null], 3 => [0, true, null], 4 => [5, false, null], 5 => [0, true, '2026-01-02'], 6 => ['0.001', true, null]] as $k => [$price, $owned, $gone]) {
+            c1_row('products', $bid * 10 + $k, $bid, ['name' => "صنف $k", 'sku' => "C1S$bid$k", 'price' => $price, 'cost' => 0, 'boutique_id' => $owned ? $bid : null, 'deleted_at' => $gone]);
+        }
+        c1_row('product_variants', $bid * 10 + 2, $bid, ['name' => 'م', 'product_id' => $bid * 10 + 2, 'sku' => "C1V$bid", 'price' => 5]);
+        c1_row('product_variants', $bid * 10 + 6, $bid, ['name' => 'م', 'product_id' => $bid * 10 + 6, 'sku' => "C1V6$bid", 'price' => 5, 'deleted_at' => '2026-01-02']);
+    }
+    c1_row('boutiques', 990021, 990011, ['name' => 'مؤرشف', 'active' => false]);
+    foreach ([[31, 'سعاد', '91234567', null], [32, 'منى', '+968 9234 5678', null], [33, 'تحويلة', '123', null], [34, 'محذوف', '95555555', '2026-01-02'], [35, 'محذوف٢', '00968-96666666', '2026-01-02'], [36, 'فارغ', '', null], [37, 'بلا', null, null], [38, 'دولي', '+971501234567', null]] as [$n, $name, $phone, $gone]) {
+        c1_row('customers', 990000 + $n, 990011, ['name' => $name, 'phone' => $phone, 'deleted_at' => $gone]);
     }
     c1_row('product_variants', 990006, 1, ['name' => 'C1 مقاس', 'product_id' => 990006, 'sku' => 'C1VAR990006', 'price' => 5]);
 });

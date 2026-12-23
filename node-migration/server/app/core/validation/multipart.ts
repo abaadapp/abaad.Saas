@@ -4,13 +4,60 @@ import { registerVariable } from './normalise.js'
 import { PhpArray, fromBytes } from './php.js'
 
 export type Limits = { maxFile: number; maxFiles: number }
-/** معامل رأسٍ مقتبَس أو مفرد: ‎name="a\"b"‎ */
-function param(head: string, name: string): string | null {
-  const m = new RegExp(`(?:^|;)\\s*${name}=(?:"((?:\\\\.|[^"\\\\])*)"|([^;\\s]*))`, 'i').exec(head)
-  return m ? (m[1] !== undefined ? m[1].replace(/\\(["\\])/g, '$1') : m[2]) : null
+/** ‎php_ap_getword‎: ما قبل الفاصل خارج الاقتباس، والباقي بعد الفواصل المتتابعة */
+function word(text: string, stop: string): [string, string] {
+  let i = 0
+  while (i < text.length && text[i] !== stop) {
+    const quote = text[i++]
+    if (quote !== '"' && quote !== "'") continue
+    while (i < text.length && text[i] !== quote)
+      i += text[i] === '\\' && text[i + 1] === quote ? 2 : 1
+    i++
+  }
+  let rest = i
+  while (text[rest] === stop) rest++
+  return [text.slice(0, i), text.slice(rest)]
+}
+/** ‎php_ap_getword_conf‎: قيمةٌ مقتبَسة (‎" أو '‎) أو حتى أوّل فراغ */
+function conf(text: string): string {
+  const value = text.trimStart()
+  const quote = value[0] === '"' || value[0] === "'" ? value[0] : ''
+  let out = ''
+  for (let i = quote ? 1 : 0; i < value.length; i++) {
+    if (quote ? value[i] === quote : /\s/.test(value[i])) break
+    if (value[i] === '\\' && (value[i + 1] === '\\' || (quote && value[i + 1] === quote))) i++
+    out += value[i]
+  }
+  return out
+}
+/** معاملات ‎Content-Disposition‎، والمكرَّر آخرُه */
+function parameters(head: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (let rest = head.trimStart(); rest;) {
+    const [pair, after] = word(rest, ';')
+    rest = after.trimStart()
+    if (!pair.includes('=')) continue
+    const [key, value] = word(pair, '=')
+    out.set(key.toLowerCase(), conf(value))
+  }
+  return out
 }
 export function boundaryOf(contentType: string): string | null {
-  return param(contentType, 'boundary') || null
+  const m = /boundary[^=]*=(?:"([^"]*)"|([^,;]*))/i.exec(contentType)
+  return (m && (m[1] ?? m[2])) || null
+}
+/** أقواسُ اسم حقل الملفّ مغلقةٌ متتابعة، وإلّا تجاهل PHP الملفّ */
+function balanced(name: string): boolean {
+  let open = 0
+  for (let i = 0; i < name.length; i++) {
+    if (name[i] === '[') open++
+    else if (name[i] === ']') {
+      open--
+      if (name[i + 1] !== undefined && name[i + 1] !== '[') return false
+    }
+    if (open < 0) return false
+  }
+  return open === 0
 }
 export function parseMultipart(
   body: Buffer,
@@ -19,39 +66,54 @@ export function parseMultipart(
 ): { fields: PhpArray; files: PhpArray } {
   const fields = new PhpArray()
   const files = new PhpArray()
-  const mark = Buffer.from(`--${boundary}`)
-  const next = Buffer.from(`\r\n--${boundary}`)
-  let at = body.indexOf(mark)
+  const mark = `--${boundary}`
+  const next = Buffer.from(`\n${mark}`)
+  let at = 0
   let uploads = 0
   let formMax = 0
-  while (at >= 0) {
-    at += mark.length
-    if (body[at] === 45 && body[at + 1] === 45) break // --boundary--
-    const start = body.indexOf('\r\n', at)
-    const headEnd = start < 0 ? -1 : body.indexOf('\r\n\r\n', start)
-    if (headEnd < 0) break
-    const end = body.indexOf(next, headEnd + 2)
-    const data = body.subarray(headEnd + 4, Math.max(headEnd + 4, end < 0 ? body.length : end))
-    const heads = new Map(
-      fromBytes(body.subarray(start + 2, headEnd))
-        .replace(/\r\n[ \t]+/g, ' ')
-        .split('\r\n')
-        .map((l) => {
-          const i = l.indexOf(':')
-          return [l.slice(0, i).trim().toLowerCase(), l.slice(i + 1).trim()] as const
-        })
-    )
-    const disp = heads.get('content-disposition') ?? ''
-    const name = param(disp, 'name')
-    const filename = param(disp, 'filename')
-    at = end < 0 ? -1 : end + 2
+  // سطرٌ منتهٍ بـ‎LF‎ (أو CRLF)؛ وما لا ينتهي بهما ليس سطرًا
+  const line = (): string | null => {
+    const lf = body.indexOf(10, at)
+    if (lf < 0) return null
+    const text = body.subarray(at, body[lf - 1] === 13 && lf > at ? lf - 1 : lf)
+    at = lf + 1
+    return fromBytes(text)
+  }
+  // الحدّ سطرٌ كامل: ‎--boundary--‎ لا يطابقه فيُتجاوَز، وما بعده يُقرأ إن وُجد حدٌّ آخر
+  const findBoundary = (): boolean => {
+    for (let l = line(); l !== null; l = line()) if (l === mark) return true
+    return false
+  }
+  const headers = (): Map<string, string> => {
+    const list: Array<[string, string]> = []
+    for (let l = line(); l; l = line()) {
+      const colon = /^\s/.test(l) ? -1 : l.indexOf(':')
+      if (colon >= 0) list.push([l.slice(0, colon).toLowerCase(), l.slice(colon + 1).trimStart()])
+      else if (list.length) list[list.length - 1][1] += l
+    }
+    return new Map(list.reverse()) // والمكرَّر أوّلُه
+  }
+  while (findBoundary()) {
+    const heads = headers()
+    const disp = heads.get('content-disposition')
+    if (disp === undefined) continue
+    const params = parameters(disp)
+    const name = params.get('name') ?? null
+    const filename = params.get('filename') ?? null
+    // رأسٌ بلا اسم: ‎«Mime headers garbled»‎ يوقف القراءة كلّها
+    if (name === null && filename === null) break
     if (name === null) continue
+    const end = body.indexOf(next, at)
+    let data = body.subarray(at, end < 0 ? body.length : end)
+    if (end >= 0 && data[data.length - 1] === 13) data = data.subarray(0, -1)
     if (filename === null) {
+      at += data.length
       const value = fromBytes(data)
-      if (name === 'MAX_FILE_SIZE') formMax = Number(value) || 0
+      if (name.toUpperCase() === 'MAX_FILE_SIZE') formMax = Number.parseInt(value, 10) || 0
       registerVariable(fields, name, value)
       continue
     }
+    if (!balanced(name)) continue
     // حقلُ ملفٍّ لم يُختر له شيء: UPLOAD_ERR_NO_FILE ⇐ FileBag تجعله null
     if (filename === '') {
       registerVariable(files, name, null)
@@ -71,7 +133,7 @@ export function parseMultipart(
       name,
       new UploadedFile({
         name: filename,
-        clientMime: heads.get('content-type') ?? null,
+        clientMime: heads.get('content-type')?.split(';')[0] ?? null,
         error,
         ...(error ? { path: '' } : { bytes: Buffer.from(data) }),
       })

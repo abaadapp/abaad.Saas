@@ -4,15 +4,16 @@ import type { Where } from './rule.js'
 
 /** pg.Pool أو PoolClient (داخل معاملة المتحكّم) */
 export type DbClient = { query(sql: string, params?: any[]): Promise<{ rows: any[] }> }
-const wrap = (c: string) =>
-  c
+const wrap = (column: string) =>
+  column
     .split('.')
-    .map((s) => (s === '*' ? s : `"${s.replaceAll('"', '""')}"`))
+    .map((part) => `"${part.replaceAll('"', '""')}"`)
     .join('.')
 /** ما يربطه Laravel: ‎bool⇒int‎، والباقي نصّ */
-const bind = (v: any): string => (typeof v === 'boolean' ? (v ? '1' : '0') : str(v))
+const bind = (v: any): string | null =>
+  v === null ? null : typeof v === 'boolean' ? (v ? '1' : '0') : str(v)
 class Sql {
-  readonly params: string[] = []
+  readonly params: Array<string | null> = []
   readonly parts: string[] = []
   p(v: any) {
     this.params.push(bind(v))
@@ -89,7 +90,7 @@ export async function getCount(
 ): Promise<number> {
   const q = new Sql()
   q.cmp(column, '=', value)
-  if (excludeId !== null && excludeId !== 'NULL') q.cmp(idColumn || 'id', '<>', excludeId)
+  if (excludeId !== null) q.cmp(idColumn || 'id', '<>', excludeId)
   q.extra(extra, using)
   const { rows } = await db.query(
     `select count(*) as aggregate from ${wrap(table)} where ${q.parts.join(' ')}`,

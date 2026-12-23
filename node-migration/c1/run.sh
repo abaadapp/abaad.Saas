@@ -22,14 +22,16 @@ if [[ " $* " == *" --regen "* ]]; then
   LD_PRELOAD=$C1_FAKETIME_LIB FAKETIME='2028-03-04 08:00:00' C1_ENV=2 php c1/inventory.php > c1/results/inventory2.log || { echo 'FAIL c1/inventory2'; fail=1; }
   step generate node c1/generate.mjs
 fi
-C1_SCALE=$Q step prims node c1/prims.mjs
-step rules node c1/rule_unit.mjs
-step api node c1/api_unit.mjs
-step mime node c1/mime.mjs
-step sites node c1/parity.mjs --scale $Q
-step generated node c1/parity.mjs --cached --generated
-step sets node c1/parity.mjs --sets --scale $Q
-step http node c1/http.mjs $([ $Q = 1 ] && echo 300 || echo 60)
+# مستقلّة بعضها عن بعض فتجري معًا؛ وكلٌّ يطبع في ملفّه ثمّ تُعرض بالترتيب
+G=(prims units sites sets http)
+g_prims() { C1_SCALE=$Q step prims node c1/prims.mjs; }
+g_units() { step rules node c1/rule_unit.mjs; step api node c1/api_unit.mjs; step mime node c1/mime.mjs; }
+g_sites() { step sites node c1/parity.mjs --scale $Q; step generated node c1/parity.mjs --cached --generated; }
+g_sets() { step sets node c1/parity.mjs --sets --scale $Q; }
+g_http() { step http node c1/http.mjs $([ $Q = 1 ] && echo 300 || echo 60); step http-unit node c1/http_unit.mjs; }
+pids=()
+for g in "${G[@]}"; do ( trap - EXIT; "g_$g"; exit $fail ) > "c1/results/group-$g.log" 2>&1 & pids+=($!); done
+for i in "${!G[@]}"; do wait "${pids[$i]}" || fail=1; cat "c1/results/group-${G[$i]}.log"; done
 # مسار الاختبار الحيّ: حين يُشغَّل خادم Node بـC1_TEST_ROUTES=1 ومعه السطران في PROGRESS-C1 §8
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/__c1/validate/x/y")" = 401 ] && step http-live node c1/http.mjs --live
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c1/mutate.mjs; fi

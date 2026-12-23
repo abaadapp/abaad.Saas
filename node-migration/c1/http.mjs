@@ -42,6 +42,20 @@ add('Admin\\ProductController@bulk#1', 'POST', '/admin/products/bulk', JSN, '{"i
 // 5) الملفّات
 const logo = (...p) => add('Admin\\SettingController@logo#1', 'POST', '/admin/settings/logo', MULTI, multi(...p)), img = (...p) => add('Admin\\CustomerInvoiceController@branding#1', 'POST', '/admin/customer-invoices/branding', MULTI, multi(...p))
 logo(file('logo', 'a.txt', FILES['a.txt'], 'text/plain')); logo(file('logo', '', '')); logo(part('logo', 'text')); logo(file('logo', 'x.php', FILES['a.png'])); logo(file('logo', 'big.png', FILES['big.png'])); logo(file('logo', 'e.png', '')); logo(part('MAX_FILE_SIZE', '10'), file('logo', 'a.png', FILES['a.png'])); logo(file('logo[]', 'a.png', FILES['a.png'])); logo(file('logo', 'C:\\dir\\n"x.pdf', FILES['a.pdf'])); logo()
+const two = (n) => Buffer.concat([FILES['a.txt'], Buffer.alloc(n - FILES['a.txt'].length, 97)])
+logo(file('logo', 'max.txt', two(2 * 1024 * 1024), 'text/plain')); logo(file('logo', 'over.txt', two(2 * 1024 * 1024 + 1), 'text/plain')); logo(part('MAX_FILE_SIZE', '12'), file('logo', 'a.txt', FILES['a.txt'], 'text/plain')); logo(part('MAX_FILE_SIZE', '11'), file('logo', 'a.txt', FILES['a.txt'], 'text/plain'))
+logo(...Array.from({ length: 20 }, (_, i) => file(`f${i}`, 'a.txt', FILES['a.txt'])), file('logo', 'a.txt', FILES['a.txt'], 'text/plain')); logo(...Array.from({ length: 19 }, (_, i) => file(`f${i}`, 'a.txt', FILES['a.txt'])), file('logo', 'a.txt', FILES['a.txt'], 'text/plain'))
+// جسمٌ مبتور أو جزءٌ بلا اسم أو بعد الخاتمة
+const RAW = (b) => add(C, 'POST', '/admin/customers', MULTI, b)
+const D = 'Content-Disposition: form-data; name=', lf = (b) => b.toString('latin1').replace(/\r\n/g, '\n')
+RAW(lf(multi(part('q', 'a\nb'), part('w', '2')))); RAW(`--${B}\r\n${D}"q"\r\n\r\n--${B}\r\n${D}"w"\r\n\r\n2\r\n--${B}--\r\n`); RAW(`--${B}\r\n${D}"q"\r\n\r\n\r\n--${B}\r\n${D}"w"\r\n\r\n2\r\n--${B}`)
+RAW(`--${B} \r\n${D}"q"\r\n\r\n1\r\n--${B}\r\n${D}"w"\r\n\r\n2\r\n--${B}--\r\n`); RAW(`x--${B}\r\n${D}"q"\r\n\r\n1\r\n--${B}\r\n${D}"w"\r\n\r\n2\r\n--${B}--\r\n`); RAW(`--${B}\r\n${D}"q"\r\n`); RAW(`--${B}\r\n${D}"q"\r\n\r\n12`)
+RAW(`--${B}\r\nX-A: 1\r\n\r\n1\r\n--${B}\r\n${D}"w"\r\n\r\n2\r\n--${B}--\r\n`); RAW(`--${B}\r\ncontent-disposition:form-data;\r\n name="q"\r\n\r\n1\r\n--${B}\r\nnocolon\r\n${D}w\r\n\r\n2\r\n--${B}\r\nContent-Disposition : form-data; name="z"\r\n\r\n3\r\n--${B}--\r\n`)
+RAW(`--${B}\r\n${D}"q"; name="r"\r\n\r\n1\r\n--${B}\r\n${D}"a;b"; x\r\n\r\n2\r\n--${B}\r\n${D}'s q'\r\n\r\n3\r\n--${B}\r\n${D}"a\\"b"\r\n\r\n4\r\n--${B}\r\n${D}"c\\d"\r\n\r\n5\r\n--${B}\r\n${D}""\r\n\r\n6\r\n--${B}\r\nContent-Disposition: form-data; NAME="up"; filename2="x"\r\n\r\n7\r\n--${B}--\r\n`)
+for (const t of [`multipart/form-data; boundary="${B}"`, `multipart/form-data; charset=x; BOUNDARY=${B}; z=1`, `multipart/form-data; boundary=${B},x`, `Multipart/Form-Data; boundary=${B}`, `multipart/form-data;boundary=${B} `]) add(C, 'POST', '/admin/customers', t, multi(part('q', '1')))
+RAW(`--${B}\r\n${D}"q"\r\n${D}"r"\r\n\r\n1\r\n--${B}\r\n\r\n2\r\n--${B}\r\n${D} "sp"\r\n\r\n3\r\n--${B}\r\n${D}"open\r\n\r\n4\r\n--${B}--\r\n`)
+for (const k of ['logo]', 'logo[', 'logo[a]b', 'logo[[a]]', 'logo[a][b]', 'logo[]', 'lo[go', 'l]o[go]']) logo(file(k, 'a.txt', FILES['a.txt'], 'text/plain; charset=x')); logo(part('max_file_size', '11 z'), file('logo', 'a.txt', FILES['a.txt'], 'text/plain')); logo(part('MAX_FILE_SIZE', '-1'), file('logo', 'a.txt', FILES['a.txt'], 'text/plain'))
+RAW(multi(part('name', ''), part('q', 'v')).subarray(0, -30)); RAW(Buffer.concat([part('q', '1'), Buffer.from(`--${B}\r\nContent-Disposition: form-data\r\n\r\nx\r\n`), part('w', '2'), Buffer.from(`--${B}--\r\n`)])); RAW(multi(part('q', '1')).toString('latin1') + part('late', '1').toString('latin1')); RAW(''); RAW(`--${B}`); RAW(`--${B}\r\nContent-Disposition: form-data; name="q"`); RAW(`preamble\r\n${multi(part('q', 'x--'), part('e', ''))}`)
 img(part('header', ' رأس '), file('logo', 'a.svg', FILES['a.svg']), part('x[a][]', '1'), part('x[a][]', ''), file('files[0][f]', 'k.png', FILES['a.png']), part('a.b', '٥'), part('footer', 'ا'.repeat(300)))
 img(part('font', 'zz'), file('extra', '', ''), file('extra2[]', 'a.gif', FILES['a.gif']), file('extra2[]', '', ''), part('language', 'fr'))
 // 6) مدخلاتٌ عشوائيّة: ما يُحفظ في ‎_old_input‎ هو ‎$request->input()‎ بعد كلّ الوسائط
@@ -88,7 +102,7 @@ const fake = (c) => {
   return [{ request: { request: req, method: () => c.method, header: (n) => h[n.toLowerCase()], raw: () => body.toString('utf8') }, response }, out]
 }
 const liveJar = live ? await login('admin_a') : null, liveSid = live ? await sidOf(liveJar) : null
-let bad = 0, n = 0, parser = 0, json = 0, notInvalid = 0
+let bad = 0, n = 0, parser = 0, json = 0, notInvalid = 0, warned = 0
 for (const x of rec) {
   const { c } = x
   const after = jsonDecode(Buffer.from(x.after, 'base64').toString())
@@ -116,10 +130,12 @@ for (const x of rec) {
   const mine = jsonDecode(Buffer.from(payload, 'base64').toString())
   const cmp = (k, p, t) => { if (p !== t) { bad++; if (bad <= Number(process.env.C1_SHOW ?? 12)) console.log(`DIFF ${k} ${c.method} ${c.path} ${c.headers['Content-Type']} ${Buffer.from(c.body, 'base64').toString('latin1').slice(0, 300).replace(/\r\n/g, '⏎')}\n  php=${String(p).slice(0, 700)}\n  ts =${String(t).slice(0, 700)}`) } }
   if (err) { cmp('error', 'none', `${err.php ?? ''} ${err.stack?.split('\n').slice(0, 3).join(' ')}`); continue }
-  cmp('status', x.status, out.status); cmp('location', x.location, out.headers.location ?? null); cmp('type', x.type?.toLowerCase(), out.headers['content-type']?.toLowerCase()); cmp('body', x.body, out.body)
+  // تحذيرُ بدء PHP يُطبع في الجسم على بيئة الفحص (display_errors) فيُخفي الجواب: تُقارن الجلسة وحدها
+  if (x.body.startsWith('<br />\n<b>Warning</b>:  PHP Request Startup')) warned++
+  else { cmp('status', x.status, out.status); cmp('location', x.location, out.headers.location ?? null); cmp('type', x.type?.toLowerCase(), out.headers['content-type']?.toLowerCase()); cmp('body', x.body, out.body) }
   for (const k of ['errors', '_old_input', '_flash']) cmp(k, jsonEncode(after.get(k) ?? null), jsonEncode(mine.get(k) ?? null))
 }
 if (live) await q('delete from sessions where id = $1', [liveSid])
-console.log(`${live ? 'http عبر AdonisJS' : 'http'}: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)${parser ? `، ${parser} ردّها محلّل AdonisJS قبل المتحكّم (موثَّقة)` : ''}، ${bad} فرق`)
+console.log(`${live ? 'http عبر AdonisJS' : 'http'}: ${n} طلبًا فاشلًا في التحقّق (${json} JSON 422، ${n - json} تحويلًا)، ${notInvalid} لم يفشل عند Laravel (خارج المقارنة)${warned ? `، ${warned} قورنت جلستها وحدها` : ''}${parser ? `، ${parser} ردّها محلّل AdonisJS قبل المتحكّم (موثَّقة)` : ''}، ${bad} فرق`)
 await db.end()
 process.exit(bad ? 1 : 0)

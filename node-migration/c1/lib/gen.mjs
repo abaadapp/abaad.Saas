@@ -40,7 +40,7 @@ export function pool(attr, node) {
     if (r === '{Password}') out.push('Abcdef12', 'abcdefgh', '12345678', 'Ab1', 'كلمةسر١٢٣٤', 'ABCdef!@#', 'password1')
     if (r.startsWith('{App\\Support\\Customers')) out.push(...PHONES)
     if (r.startsWith('{App\\Support\\Boutiques') || r.includes('boutiqueRule')) out.push(...IDS)
-    if (r === '{{inline}}') out.push('https://x.y', 'http://x.y', 'HTTPS://x', '{store_link}', '{رابط_المنتج}', 'https://a b', ...FILE)
+    if (r === '{{inline}}') out.push('https://x.y', 'http://x.y', 'HTTPS://x', '{store_link}', '{رابط_المنتج}', 'https://a b', ...FILE, new F('huge.png'), new F('limit.png'))
     if (r === 'current_password') out.push('c1-Current-9', 'c1-current-9')
     if (r === 'confirmed') out.push('Abcdef12')
     if (r === 'json') out.push('{"a":1}', '[1', '"x"')

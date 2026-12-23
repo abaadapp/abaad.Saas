@@ -1,5 +1,5 @@
 /** C1 — ‎Illuminate\Validation\Rules\Password‎ (بلا uncompromised: يسأل خدمةً خارجيّة ولا يستعملها النظام) */
-import * as Arr from './arr.js'
+import { has } from './arr.js'
 import { pregMatch } from './pcre.js'
 import { isArr, trim, type PhpValue } from './php.js'
 import { RuleObject, type Fail, type RuleItem } from './rule.js'
@@ -7,79 +7,71 @@ import { Validator } from './validator.js'
 
 export class Password extends RuleObject {
   readonly php = 'Illuminate\\Validation\\Rules\\Password'
+  override readonly implicit = true
   override keepsPlaceholder = true
-  private o = {
-    max: null as number | null,
-    mixedCase: false,
-    letters: false,
-    numbers: false,
-    symbols: false,
-    required: false,
-    sometimes: false,
-    custom: [] as RuleItem[],
-  }
-  constructor(private readonly size: number) {
+  private readonly size: number
+  private readonly needs = new Set<'mixedCase' | 'letters' | 'numbers' | 'symbols'>()
+  private largest: number | null = null
+  private custom: RuleItem[] = []
+  constructor(size: number) {
     super()
     this.size = Math.max(size, 1)
   }
-  static min(n: number) {
-    return new Password(n)
+  static min(size: number) {
+    return new Password(size)
   }
-  max(n: number) {
-    this.o.max = n
+  max(size: number) {
+    this.largest = size
     return this
   }
   mixedCase() {
-    this.o.mixedCase = true
+    this.needs.add('mixedCase')
     return this
   }
   letters() {
-    this.o.letters = true
+    this.needs.add('letters')
     return this
   }
   numbers() {
-    this.o.numbers = true
+    this.needs.add('numbers')
     return this
   }
   symbols() {
-    this.o.symbols = true
+    this.needs.add('symbols')
     return this
   }
-  rules(r: RuleItem[]) {
-    this.o.custom = r
+  rules(rules: RuleItem[]) {
+    this.custom = rules
     return this
   }
-  async validate(attribute: string, value: PhpValue, fail: Fail, v: Validator) {
-    const o = this.o
-    if (!o.required && !o.sometimes && !Arr.has(v.data, attribute)) return
+  async validate(attribute: string, value: PhpValue, fail: Fail, validator: Validator) {
+    // القاعدة ضمنيّة: تُنادى على الغائب والفارغ أيضًا، فتتجاوز الغائب، والفارغ حين nullable
+    if (!has(validator.data, attribute)) return
     const blank =
       value === null ||
       (typeof value === 'string' && trim(value) === '') ||
       (isArr(value) && !value.size)
-    if (blank && !o.required && v.hasRule(attribute, ['Nullable'])) return
-    const list: RuleItem[] = [
-      ...(o.required ? ['required'] : []),
-      ...(o.sometimes ? ['sometimes'] : []),
-      'string',
-      `min:${this.size}`,
-      ...(o.max ? [`max:${o.max}`] : []),
-      ...o.custom,
-    ]
-    const inner = new Validator(
-      v.data,
-      [[attribute, list]],
-      v.customMessages,
-      v.customAttributes,
-      v.opt
-    ).after((x) => {
+    if (blank && validator.hasRule(attribute, ['Nullable'])) return
+    const list: RuleItem[] = ['string', `min:${this.size}`]
+    if (this.largest) list.push(`max:${this.largest}`)
+    list.push(...this.custom)
+    const { data, customMessages, customAttributes, opt } = validator
+    const inner = new Validator(data, [[attribute, list]], customMessages, customAttributes, opt)
+    inner.after((v) => {
       if (typeof value !== 'string') return
-      if (o.mixedCase && !pregMatch('/(\\p{Ll}+.*\\p{Lu})|(\\p{Lu}+.*\\p{Ll})/u', value))
-        x.addFailure(attribute, 'password.mixed')
-      if (o.letters && !pregMatch('/\\pL/u', value)) x.addFailure(attribute, 'password.letters')
-      if (o.symbols && !pregMatch('/\\p{Z}|\\p{S}|\\p{P}/u', value))
-        x.addFailure(attribute, 'password.symbols')
-      if (o.numbers && !pregMatch('/\\pN/u', value)) x.addFailure(attribute, 'password.numbers')
+      const require = (
+        need: 'mixedCase' | 'letters' | 'numbers' | 'symbols',
+        rule: string,
+        pattern: string
+      ) => {
+        if (this.needs.has(need) && !pregMatch(pattern, value))
+          v.addFailure(attribute, `password.${rule}`)
+      }
+      require('mixedCase', 'mixed', '/(\\p{Ll}+.*\\p{Lu})|(\\p{Lu}+.*\\p{Ll})/u')
+      require('letters', 'letters', '/\\pL/u')
+      require('symbols', 'symbols', '/\\p{Z}|\\p{S}|\\p{P}/u')
+      require('numbers', 'numbers', '/\\pN/u')
     })
-    if (await inner.fails()) for (const m of inner.messages!.all()) fail(m)
+    if (await inner.fails()) for (const message of inner.messages!.all()) fail(message)
   }
 }

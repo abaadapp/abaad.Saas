@@ -45,3 +45,7 @@ fi
 unset _db _url _lp _np
 if [ "$_slot_ok" != 1 ]; then unset _slot_ok; return 1 2>/dev/null || exit 1; fi
 unset _slot_ok
+# ط0: Node يسجّل (الطريقة، نمط المسار، الحالة، سبب 501) لكلّ طلبٍ على مسارٍ مسجَّل؛ خطوات run-all تقتطع شريحتها وتُدخلها في manifest/status.json.
+# يُصدَّر هنا (لا في servers.sh وحده) لأنّ سكربتات الخطوات (t3/run.sh…) تُقلع Node بنفسها.
+mkdir -p "$POC/results/evidence" 2>/dev/null
+export MANIFEST_EVIDENCE_FILE="${MANIFEST_EVIDENCE_FILE-$POC/results/evidence/node-hits.jsonl}"

@@ -391,6 +391,34 @@ if (want('G')) {
   }
 }
 
+if (want('LO')) {
+  // ترتيب الأقفال حتميًّا (لا بحظّ التوقيت): نمسك قفل صفّ المتجر من اتصالٍ خارجيّ، ونُطلق الطلب، وننتظر حتى يقف على قفلٍ، ثمّ نجرّب قفل صفّ الصنف بـNOWAIT:
+  // الترتيب الصحيح (الرفوف ثمّ المتجر) يعني أنّ الطلب يمسك الرفّ فعلًا وهو واقفٌ على المتجر ⇒ NOWAIT يفشل (55P03)؛ والمعكوس يقف على المتجر قبل أن يمسك الرفّ ⇒ NOWAIT ينجح
+  const hold = async (label, fire, productId) => {
+    const holder = await db.connect()
+    let probeErr = 'no-probe', p
+    try {
+      await holder.query('begin')
+      await holder.query('select id from businesses where id = 1 for update')
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = fire()
+      let waiting = 0
+      for (let i = 0; i < 100 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      const probe = await db.connect()
+      try { await probe.query('begin'); await probe.query('select id from products where id = $1 for update nowait', [productId]); probeErr = 'acquired' } catch (e) { probeErr = e.code } finally { await probe.query('rollback').catch(() => {}); probe.release() }
+      check('LO', `${label}: the request is waiting on the shop lock while holding the product shelf lock`, waiting > 0 && probeErr === '55P03', { waiting, probe: probeErr })
+    } finally { await holder.query('rollback').catch(() => {}); holder.release() }
+    const r = await p
+    check('LO', `${label}: completes after the shop lock is released`, r && r.status === 302, { status: r?.status })
+  }
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    await hold(`${label} adjustment`, () => adj(A, base({ quantity_delta: -1 }))(base0), P1.NORMAL)
+    await hold(`${label} stocktake`, () => count(A, { branch_id: b1, counts: { [P1.NORMAL]: 7 } })(base0), P1.NORMAL)
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
 if (want('K')) {
   const CASH2 = await login('cashier_a')
   await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)

@@ -9,7 +9,7 @@ import { POC, V } from './lib/codec.mjs'
 const tsc = createRequire(resolve(POC, 'server/package.json'))('typescript')
 const { RULES, REPLACERS } = await V('validator.ts')
 const SRC = resolve(POC, 'server/app/core/validation'), OUT = resolve(POC, 'c1/results/mutants')
-const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims', 'pcre.ts': 'prims', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
+const FILES = { 'validator.ts': 'api sets parity', 'arr.ts': 'prims sets parity http', 'database.ts': 'sets parity', 'app_rules.ts': 'api parity sets', 'password.ts': 'api sets parity', 'rule.ts': 'rules api sets', 'multipart.ts': 'mp hunit', 'custom_rules.ts': 'prims country', 'normalise.ts': 'prims api http', 'strings.ts': 'prims sets', 'pcre.ts': 'prims sets', 'php.ts': 'prims sets', 'timelib.ts': 'prims sets', 'translator.ts': 'api sets parity http', 'files.ts': 'api hunit sets parity http', 'http.ts': 'hunit http', 'mime.ts': 'mime' }
 const listOnly = process.argv.includes('--list'), again = process.argv.includes('--again') // --again: ما نجا في التشغيل السابق وحده
 const want = process.argv.slice(2).filter((x) => !x.startsWith('--')), on = (k) => !want.length || want.includes(k)
 const RUN = {

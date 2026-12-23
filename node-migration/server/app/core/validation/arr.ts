@@ -86,11 +86,7 @@ export function dataSet(target: PhpValue, segments: string[], value: PhpValue): 
     return t
   }
   const t = isArr(target) ? target : new PhpArray()
-  if (rest.length)
-    t.set(
-      seg,
-      dataSet(t.has(seg) ? t.get(seg)! : isArr(target) ? new PhpArray() : null, rest, value)
-    )
+  if (rest.length) t.set(seg, dataSet(t.get(seg) ?? null, rest, value))
   else t.set(seg, value)
   return t
 }

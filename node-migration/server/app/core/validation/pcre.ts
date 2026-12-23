@@ -124,9 +124,8 @@ function compile(pattern: string): Compiled {
         else {
           const ch = String.fromCodePoint(src.codePointAt(i)!)
           // شرطةٌ بعد صنفٍ مختصر حرفيّة عند PCRE، ومرفوضة في JS ما لم تُهرَّب
-          const literal =
-            /[[\]{}()/|^]/.test(ch) || (ch === '-' && /(?:\\p\{\w+\}|0-9|\\r|_)$/.test(body))
-          body += literal ? '\\' + ch : ch
+          const literal = ch === '-' && /(?:\\p\{\w+\}|0-9|\\r|_)$/.test(body)
+          body += literal ? '\\-' : ch
           i += ch.length
         }
       }

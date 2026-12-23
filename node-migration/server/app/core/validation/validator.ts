@@ -857,7 +857,6 @@ const dateRule =
     const fmt = v.getRule(a, ['DateFormat'])?.[1][0]
     if (fmt) {
       const read = (f: string, x: PhpValue): Now | null => {
-        if (x instanceof UploadedFile) x = x.phpString()
         if (isArr(x))
           throw new PhpError(
             'TypeError',

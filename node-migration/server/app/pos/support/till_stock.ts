@@ -1,8 +1,6 @@
 /** C5 — TillStock: كميّاتُ الصندوق، ويُجاب عمّا تغيّر عن بصماته وحده. ومعه Stock::availabilityResolver */
 import { createHash } from 'node:crypto'
-import type { Queryable } from '../../settings/business.js'
-import { all } from '../../settings/rows.js'
-import { db } from '../../t4/env.js'
+import { all } from './conn.js'
 import { statusAt } from '../../t5/round.js'
 import { C } from '../constants.js'
 import { hashEquals } from './terminal.js'
@@ -12,11 +10,11 @@ const md5 = (s: string) => createHash('md5').update(s).digest('hex')
 export const scope = (bid: number, branchId: number | null) => `${bid}:${branchId ?? 0}`
 
 /** رصيدُ الصنف في الفرع: ما وُزّع على الفروع يُقرأ من رفّ الفرع، وما لم يُوزَّع رصيدُه كلُّه */
-export async function availability(bid: number, branchId: number | null, on: Queryable = db, products: number[] = [], lock = false): Promise<(id: number, total: number) => number> {
+export async function availability(bid: number, branchId: number | null, products: number[] = [], lock = false): Promise<(id: number, total: number) => number> {
   if (!branchId) return (_, total) => total
   const rows = await all(
     `select product_id, branch_id, quantity from branch_stocks where business_id = $1${products.length ? ' and product_id = any($2)' : ''}${lock ? ' order by id for update' : ''}`,
-    products.length ? [bid, products] : [bid], on
+    products.length ? [bid, products] : [bid]
   )
   const here = new Map<number, number>()
   const allocated = new Set<number>()

@@ -1,5 +1,5 @@
 /** C5 — PosCashier: مَن على الصندوق الآن. المختارُ في الجلسة، وإلّا الداخلُ بحسابه */
-import { all, first } from '../../settings/rows.js'
+import { all, first } from './conn.js'
 import { amendSession } from '../../settings/session.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
@@ -23,7 +23,7 @@ export async function current(c: Ctx): Promise<Cashier | null> {
     )
     if (row) return { id: Number(row.id), name: row.name, status: row.status }
     delete c.session[C.CASHIER_KEY]
-    await amendSession(c.sid, { forget: [C.CASHIER_KEY] })
+    c.later.push(() => amendSession(c.sid, { forget: [C.CASHIER_KEY] }))
   }
   return { id: c.user.id, name: c.user.name, status: String((c.user as any).status) }
 }

@@ -4,17 +4,17 @@
 
 | الطريقة | المسار | الاسم | المتحكّم | وسيطٌ زائد | النوع | الخدمات | يخدمه |
 |---|---|---|---|---|---|---|---|
-| GET | `/pos` | pos.index | Pos\PageController@index | — | قراءة | Activity، CustomArrangement، CustomerFlags، Demo، FlowerOrder، Loyalty، PaymentMethods، Permissions، PosAddonsLayout، PosCashier، PosTerminal، Seasons، TillActivation، TillCatalog، TillCatalogSwitch، TillStock، TillTicket، Vat | Laravel |
+| GET | `/pos` | pos.index | Pos\PageController@index | — | قراءة | Activity، CustomArrangement، CustomerFlags، Demo، FlowerOrder، Loyalty، PaymentMethods، Permissions، PosAddonsLayout، PosCashier، PosTerminal، Seasons، TillActivation، TillCatalog، TillCatalogSwitch، TillStock، TillTicket، Vat | Node (C5) |
 | GET | `/pos/cashier` | pos.cashier | Pos\CashierController@choose | — | قراءة | PosCashier | Node (C5) |
 | POST | `/pos/cashier` | pos.cashier.select | Pos\CashierController@select | — | كتابة | PosCashier | Node (C5) |
 | POST | `/pos/cashier/leave` | pos.cashier.leave | Pos\CashierController@leave | — | كتابة | PosCashier | Node (C5) |
-| POST | `/pos/catalog-feed` | pos.catalog-feed | Pos\TillCatalogController@feed | throttle:60,1,pos-catalog-feed | كتابة | Demo، TillCatalog، TillCatalogSwitch | Laravel |
-| POST | `/pos/checkout` | pos.checkout | Pos\PosController@checkout | — | كتابة · مال | Activity، AddonStock، Bank، Books، BoutiqueDues، Boutiques، CouponLimits، CreditSales، CustomArrangement، CustomerFlags، CustomerInvoices، CustomerPayments، Demo، FlowerOrder، Loyalty، Money، NewOrderMail، OrderNumbers، OrderStatus، PaymentMethods، PosCashier، PosTerminal، Recipe، RedemptionChanged، RibbonPortal\Portal، SaleLines، SalesChannel، SeasonSales، StockLedger، TillRedemption، TillTicket، TotalChanged، Vat، WhatsAppEvent | Laravel |
+| POST | `/pos/catalog-feed` | pos.catalog-feed | Pos\TillCatalogController@feed | throttle:60,1,pos-catalog-feed | كتابة | Demo، TillCatalog، TillCatalogSwitch | Node (C5) |
+| POST | `/pos/checkout` | pos.checkout | Pos\PosController@checkout | — | كتابة · مال | Activity، AddonStock، Bank، Books، BoutiqueDues، Boutiques، CouponLimits، CreditSales، CustomArrangement، CustomerFlags، CustomerInvoices، CustomerPayments، Demo، FlowerOrder، Loyalty، Money، NewOrderMail، OrderNumbers، OrderStatus، PaymentMethods، PosCashier، PosTerminal، Recipe، RedemptionChanged، RibbonPortal\Portal، SaleLines، SalesChannel، SeasonSales، StockLedger، TillRedemption، TillTicket، TotalChanged، Vat، WhatsAppEvent | Node (C5) |
 | POST | `/pos/coupon` | pos.coupon.apply | Pos\PosController@applyCoupon | — | كتابة · مال | CouponLimits، Demo | Node (C5) |
 | GET | `/pos/currency/{code}/switch` | pos.currency.switch | Admin\CurrencyController@switch | — | قراءة | Demo | Node (C5) |
 | GET | `/pos/customers` | pos.customers | Pos\PageController@customers | — | قراءة | CustomerFlags، Demo | Node (C5) |
 | POST | `/pos/customers` | pos.customers.store | Pos\PosController@storeCustomer | — | كتابة | Activity، Customers، Demo | Node (C5) |
-| POST | `/pos/hold` | pos.hold | Pos\PosController@hold | — | كتابة · مال | Boutiques، CustomArrangement، Demo، OrderNumbers، PosCashier، SaleLines، SeasonSales | Laravel |
+| POST | `/pos/hold` | pos.hold | Pos\PosController@hold | — | كتابة · مال | Boutiques، CustomArrangement، Demo، OrderNumbers، PosCashier، SaleLines، SeasonSales | Node (C5) |
 | POST | `/pos/language` | pos.language.update | Admin\LanguageController@update | — | كتابة | Activity | Node (C5) |
 | POST | `/pos/lock` | pos.lock | Pos\PageController@lock | — | كتابة | Activity، PosCashier | Laravel |
 | GET | `/pos/me` | pos.me | Pos\MeController@show | — | قراءة | Demo | Node (C5) |
@@ -22,8 +22,8 @@
 | POST | `/pos/occasions` | pos.occasions.store | Pos\PosController@storeOccasion | — | كتابة | Activity، Demo، FlowerOrder | Node (C5) |
 | GET | `/pos/orders` | pos.orders | Pos\PageController@orders | — | قراءة | Demo | Node (C5) |
 | DELETE | `/pos/orders/{id}` | pos.orders.discard | Pos\PosController@discard | — | كتابة · مال | Demo | Node (C5) |
-| GET | `/pos/orders/{id}/resume` | pos.orders.resume | Pos\PosController@resume | — | قراءة | CustomArrangement، Demo | Laravel |
-| GET | `/pos/orders/{number}` | pos.order-details | Pos\PageController@orderDetails | — | قراءة | Demo، NotesAndEdits | Laravel |
+| GET | `/pos/orders/{id}/resume` | pos.orders.resume | Pos\PosController@resume | — | قراءة | CustomArrangement، Demo | Node (C5) |
+| GET | `/pos/orders/{number}` | pos.order-details | Pos\PageController@orderDetails | — | قراءة | Demo، NotesAndEdits | Node (C5) |
 | POST | `/pos/orders/{number}/balance` | pos.orders.balance.collect | Pos\OrderEditController@collect | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
 | POST | `/pos/orders/{number}/items` | pos.orders.items.store | Pos\OrderEditController@store | — | كتابة · مال | Demo، NotesAndEdits، OrderCorrection | Laravel |
 | PUT | `/pos/orders/{number}/items/{item}` | pos.orders.items.update | Pos\OrderEditController@update | — | كتابة · مال | Demo، OrderCorrection | Laravel |

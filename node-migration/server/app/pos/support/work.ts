@@ -8,6 +8,7 @@ import { logActivity } from '../../settings/activity.js'
 import { db } from '../../t4/env.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
+import { holding } from './conn.js'
 
 const WRITES = /^\s*(?:insert\s+(?:or\s+\w+\s+)?into|update|delete\s+from)\s+[`"[]?(\w+)/i
 const QUIET = new Set<string>(C.QUIET)
@@ -21,6 +22,8 @@ export class Work extends Base {
     if (table && !QUIET.has(table)) this.req.wrote = true
     return out
   }
+  /** لمكتباتٍ تأخذ اتّصال pg: على المعاملة نفسها وبأنواعها */
+  readonly pg: any = { query: async (sql: string, values?: unknown[]) => { const { rows, count } = await this.exec(sql, values as any[]); return { rows, rowCount: count } } }
   /** Activity::log */
   log(action: string, description: string, o: { subjectId?: number; subjectType?: string; icon?: string; color?: string } = {}) {
     return logActivity(this.conn as any, this.req, action, description, o)
@@ -29,5 +32,5 @@ export class Work extends Base {
 /** اتّصالٌ واحدٌ لعمل الطلب كلّه */
 export async function working<T>(c: Ctx, fn: (x: Work) => Promise<T>): Promise<T> {
   const client = await db.connect()
-  try { return await fn(new Work(client, c)) } finally { client.release() }
+  try { return await holding.run(client, () => fn(new Work(client, c))) } finally { client.release() }
 }

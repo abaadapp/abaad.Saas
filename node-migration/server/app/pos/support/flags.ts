@@ -1,6 +1,5 @@
 /** C5 — CustomerFlags: تنبيهُ العميل وعيدُ ميلاده وملاحظتُه، بإذن إعدادات المتجر. ومعه TillCustomers */
-import { db } from '../../t4/env.js'
-import { all } from '../../settings/rows.js'
+import { all } from './conn.js'
 import { appNow } from '../../reports/context.js'
 import { at, DAY, daysIn, filled, int, startOfDay, Y, type T } from '../../reports/php.js'
 import { C } from '../constants.js'
@@ -9,8 +8,8 @@ import { xxh128 } from './xxh128.js'
 
 const F = C.FLAGS
 export type Settings = Record<string, string | null>
-export const settings = async (bid: number, on: { query: typeof db.query } = db): Promise<Settings> =>
-  Object.fromEntries((await on.query('select value, key from settings where business_id = $1 and key = any($2)', [bid, [...F.TOGGLES, F.BIRTHDAY_DAYS]])).rows.map((r: any) => [r.key, r.value]))
+export const settings = async (bid: number): Promise<Settings> =>
+  Object.fromEntries((await all('select value, key from settings where business_id = $1 and key = any($2)', [bid, [...F.TOGGLES, F.BIRTHDAY_DAYS]])).map((r) => [r.key, r.value]))
 export const isOn = (s: Settings, key: string) => (s[key] ?? '1') !== '0'
 
 export type Flagged = { notes: string | null; alert_type: string | null; alert_reason: string | null; birth_day: number | null; birth_month: number | null; birth_year?: number | null }

@@ -88,11 +88,18 @@ export async function hit(base, step, dflt) {
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(base, jar, step.path, { xhr: step.xhr ?? (!step.json && !step.form), method: step.method ?? 'POST', body, headers })
 }
+const SIGNED = /^v1\.([\w-]+)\.[\w-]{43}$/, SEALED = /^([\w-]+)\.[0-9a-f]{32}$/
+/** ما فيه لحظةٌ أو توقيعٌ يُقارَن معناه: تذكرةُ الصندوق، وختمُ الكتالوج، وساعةُ التغذية */
+const open = (v, k = '') => typeof v === 'string'
+  ? SIGNED.test(v) ? { ticket: { ...JSON.parse(Buffer.from(SIGNED.exec(v)[1], 'base64url')), n: '«n»', iat: 0, exp: 0, srv: 0 } } : k === 't' && SEALED.test(v) ? { seal: { ...JSON.parse(Buffer.from(SEALED.exec(v)[1], 'base64url')), c: 0 } } : k === 'updated_at' && /^\d\d:\d\d:\d\d$/.test(v) ? '«time»' : v
+  // أصنافُ الموسم في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
+  : k === 'product_ids' && Array.isArray(v) ? [...v].sort((a, b) => a - b) : Array.isArray(v) ? v.map((x) => open(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, open(x, n)])) : v
 /** APP_DEBUG مفعَّلٌ في المرجع وحده: يزيد على رسالة الخطأ أثرَها. وعطبُ 500 يُقارَن حالُه لا نصُّه */
 export function compare(l, n, gp) {
   if (l.status === 500 && n.status === 500) return []
   if (l.json?.trace && l.json.exception) { const { exception, file, line, trace, ...rest } = l.json; l = { ...l, json: rest } }
-  return compareResponses(l, n, gp).diffs
+  const read = (r) => ({ ...r, json: r.json ? open(r.json) : r.json, page: r.page?.props ? { ...r.page, props: open(r.page.props) } : r.page })
+  return compareResponses(read(l), read(n), gp).diffs
 }
 /** ما يُبنى فوق البذور من مسارات Laravel نفسها */
 async function history() {
@@ -103,7 +110,18 @@ async function history() {
   id.held = (await must({ path: '/pos/hold', body: { items: [item('p_rose', 2, { note: 'بلا شوك' }), item('p_disc')], customer: 'سالم العبري', coupon_code: 'C5PCT' } }, till)).id
   id.saved = (await must({ path: '/pos/hold', body: { items: [item('p_box', 1, { variant_id: id.v_s, addons: [{ addon_id: id.a_wrap, qty: 2 }] })], kind: 'save' } }, till)).id
   id.held2 = (await must({ path: '/pos/hold', body: { items: [item('p_vase')] } }, 'c5_b2@till2#seed')).id
-  id.heldb = null
+  // فاتورةٌ بكلّ أنواع البنود: مقاسٌ بوصفة، إضافاتٌ (منها ما يُخصم من الرفّ)، إضافةٌ وحدها، طلبٌ مخصّص بموادّ وحقول، وكوبونٌ وعميل
+  await q(`insert into custom_order_templates (id, business_id, name, name_en, modes, default_mode, allow_components, allow_addons, active, sort_order) values (801, 1, 'باقة مخصّصة', 'Custom bouquet', '["value","budget"]', 'value', true, true, true, 0), (802, 1, 'بلا موادّ', null, '["value"]', 'value', false, false, true, 1)`)
+  await q(`insert into custom_order_fields (id, template_id, label, label_en, type, required, internal, active, sort_order) values (811, 801, 'اللون', 'Colour', 'select', true, false, true, 1), (812, 801, 'ملاحظة المنسّق', null, 'long_text', false, true, true, 2), (813, 801, 'ألوان الشريط', null, 'multi_select', false, false, true, 3), (814, 801, 'طول', 'Length', 'number', false, false, true, 4), (815, 801, 'مغلّف', null, 'checkbox', false, false, true, 5)`)
+  await q(`insert into custom_order_field_options (id, field_id, label, label_en, active, sort_order) values (821, 811, 'أحمر', 'Red', true, 1), (822, 811, 'أبيض', null, true, 2), (823, 813, 'ذهبيّ', null, true, 1), (824, 813, 'فضّيّ', 'Silver', true, 2)`)
+  id.custom = { template_id: 801, mode: 'value', price: 14.5, base_value: 10, fields: [{ field_id: 811, value: 821 }, { field_id: 812, value: ' بهدوء ' }, { field_id: 813, value: [823, 824] }, { field_id: 814, value: '12.50' }, { field_id: 815, value: true }], components: [{ product_id: id.p_rose, quantity: 2.5 }, { product_id: id.p_ribbon, quantity: 1, restockable: true, kind: 'packaging' }] }
+  // كشاشة الصندوق: تُرسل مجموعَها، ومن 422 تأخذ الصحيحَ وتؤكّده
+  const sell = async (body, as = till) => { const r = await hit(L, { json: true, path: '/pos/checkout', body: { expected_total: 0, ...body } }, as); return must({ path: '/pos/checkout', body: { ...body, expected_total: r.json.totals.total } }, as) }
+  id.rich = (await sell({
+    items: [item('p_box', 2, { variant_id: id.v_s, addons: [{ addon_id: id.a_wrap, qty: 2 }, { addon_id: id.a_vase }] }), item('p_disc', 3, { note: 'اكتب «شكرًا»' }), { addon_id: id.a_vase, name: 'مزهريّة', qty: 1 }, { name: 'custom', qty: 1, custom: id.custom, addons: [{ addon_id: id.a_wrap, qty: 1 }] }, item('p_exempt'), item('p_card', 1, { note: 'كلّ عامٍ وأنت بخير' })],
+    payment_method: 'بطاقة', customer: 'سالم العبري', customer_id: id.cu_plain, coupon_code: 'C5FIX', client_uuid: 'seed-uuid', delivery_fee: 1.25, fulfillment_type: 'delivery', recipient_name: 'ليلى', recipient_phone: '99990000', scheduled_for: '2027-01-05T10:30', occasion_type: 'birthday', card_message: 'كلّ عام', sender_name: 'سالم', delivery_address: 'الخوير',
+  })).invoice
+  id.heldcustom = (await must({ path: '/pos/hold', body: { items: [{ name: 'custom', qty: 2, custom: id.custom }, item('p_rose', 1, { season_id: id.s_now })] } }, till)).id
 }
 
 const t0 = performance.now()
@@ -117,6 +135,8 @@ export async function world(actors, work) {
     ;({ id, cookies } = JSON.parse(p.stdout.slice(p.stdout.indexOf('{'))))
     lap('seed')
     await history()
+    // آخرُ ظهورٍ يُكتب مرّةً في الدقيقة: يُزاح عن الحدّ كي لا يعبُره الاختبارُ بين النظامين (ولمن ظهر لتوّه: till/seen-now)
+    await q(`update pos_devices set last_seen_at = now() at time zone 'Asia/Muscat' - interval '10 minutes' where last_seen_at > now() at time zone 'Asia/Muscat' - interval '5 minutes'`)
     lap('history')
     const byUser = new Map(); for (const a of actors) { const w = a.replace(/^support:/, '').split(/[@#]/)[0]; byUser.set(w, [...(byUser.get(w) ?? []), a]) }
     const groups = [...byUser.values()]

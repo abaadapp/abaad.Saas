@@ -2,10 +2,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { NOW } from '../../settings/activity.js'
-import type { Queryable } from '../../settings/business.js'
 import type { User } from '../../settings/permissions.js'
-import { column, exists, first } from '../../settings/rows.js'
-import { appKey, db, K } from '../../t4/env.js'
+import { column, conn, exists, first } from './conn.js'
+import { appKey, K } from '../../t4/env.js'
 import { decryptLaravelCookie, encryptLaravelCookie } from '../../t4/laravel_cookie.js'
 import { C } from '../constants.js'
 
@@ -41,15 +40,15 @@ export async function currentDevice(cookies: Record<string, string>): Promise<De
   return hashEquals(row.token_hash, sha256(parts[1])) ? deviceRow(row) : null
 }
 /** صندوقُ هذا المتصفّح ولو أُلغي — من هذا المتجر */
-export async function previousDevice(cookies: Record<string, string>, bid: number, on: Queryable = db, lock = false): Promise<Device | null> {
+export async function previousDevice(cookies: Record<string, string>, bid: number, lock = false): Promise<Device | null> {
   const parts = cookie(cookies)
   if (!parts) return null
-  const row = await first(`select ${COLS} from pos_devices where business_id = $1 and id = $2${lock ? ' for update' : ''}`, [bid, parts[0]], on)
+  const row = await first(`select ${COLS} from pos_devices where business_id = $1 and id = $2${lock ? ' for update' : ''}`, [bid, parts[0]])
   return row && deviceRow(row)
 }
 /** آخرُ ظهور — مرّةً في الدقيقة على الأكثر */
 export const touch = (d: Device) =>
-  db.query(`update pos_devices set last_seen_at = ${NOW}, updated_at = ${NOW} where id = $1 and (last_seen_at is null or last_seen_at < now() at time zone '${K.APP_TZ}' - interval '1 minute')`, [d.id])
+  conn.query(`update pos_devices set last_seen_at = ${NOW}, updated_at = ${NOW} where id = $1 and (last_seen_at is null or last_seen_at < now() at time zone '${K.APP_TZ}' - interval '1 minute')`, [d.id])
 
 /** User::worksAt */
 export async function worksAt(user: User, branchId: number): Promise<boolean> {

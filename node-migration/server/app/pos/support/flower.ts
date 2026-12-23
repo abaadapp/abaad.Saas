@@ -1,7 +1,7 @@
 /** C5 — FlowerOrder: المناسباتُ (المبنيّةُ وما أضافه المتجر) وطريقةُ الاستلام */
 import { trim } from '../../core/validation/php.js'
 import { jsonDecode, isArr, str } from '../../core/validation/php.js'
-import { scalar } from '../../settings/rows.js'
+import { scalar } from './conn.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
 import { json } from './json.js'

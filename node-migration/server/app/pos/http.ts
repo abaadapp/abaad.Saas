@@ -16,7 +16,7 @@ import { C as SC } from '../settings/constants.js'
 import { Abort, authProps, redirect, routeUrl, sendError, userOf } from '../settings/http.js'
 import { parseStr } from '../settings/php.js'
 import * as P from '../settings/permissions.js'
-import { exists } from '../settings/rows.js'
+import { exists } from './support/conn.js'
 import { amendSession } from '../settings/session.js'
 import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -50,6 +50,8 @@ export type Ctx = {
   branchId: number | null
   /** Demo::activeBranchId */
   activeBranchId: number | null
+  /** كتاباتٌ في صفّ الجلسة تُجرى قبل الردّ وبعد أن يُعيد الطلبُ اتّصالَه (تفتح اتّصالَها بنفسها) */
+  later: (() => Promise<void>)[]
 }
 export type Reply =
   | { page: string; props: Record<string, any> }
@@ -127,7 +129,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { 
   const t: Ctx['t'] = (text, replace) => trans(locale, text, replace)
   const c: Ctx = {
     http: ctx, user, shop: shop!, bid: user.business_id ?? 0, session, sid, locale, t,
-    impersonator: null, wrote: false, cookies: auth.cookies, device: null, branchId: null, activeBranchId: null,
+    impersonator: null, wrote: false, cookies: auth.cookies, device: null, branchId: null, activeBranchId: null, later: [],
   }
   entered.c = c
   const supporting = Object.hasOwn(session, 'impersonator_id')
@@ -158,7 +160,9 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: { 
         if (key === undefined ? !(await posRecords(c)) : !featureAllowed(shop, key))
           throw new Abort(403, featureRefusal(locale, shop, key ?? 'pos'))
         const stop = await bindBranch(c, supporting)
-        return await send(c, request, stop ?? (await handler(c, request)), resume)
+        const reply = stop ?? (await handler(c, request))
+        for (const write of c.later) await write()
+        return await send(c, request, reply, resume)
       } catch (e) {
         if (e instanceof NotPorted)
           return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('C5: not ported — ' + e.message)

@@ -26,3 +26,8 @@ export function dateTimeColumn(v: unknown): string | null {
   if (day) return `${formatTime(day as { sse: number; us: number }, 'Y-m-d')} 00:00:00`
   return formatTime(carbonParse(s)!, 'Y-m-d H:i:s')
 }
+const WIDE =
+  /[\u1100-\u115F\u11A3-\u11A7\u11FA-\u11FF\u2329\u232A\u2E80-\u303E\u3041-\uA4CF\uA960-\uA97C\uAC00-\uD7FB\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F000}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u
+/** ‎mb_strwidth‎: عرضُ حروف شرق آسيا اثنان وما عداها واحد */
+export const mbStrwidth = (s: string): number =>
+  [...s].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0)

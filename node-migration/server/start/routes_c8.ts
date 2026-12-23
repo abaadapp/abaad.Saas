@@ -35,6 +35,12 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customers.portal.poster': [C, 'portalPoster'],
 
   'admin.orders.index': [C, 'ordersIndex'],
+  'admin.customers.export.xlsx': [C, 'customersExport'],
+  'admin.customers.import.upload': [C, 'customersImport'],
+  'admin.customers.import.preview': [C, 'customersImportPreview'],
+  'admin.customers.import.confirm': [C, 'customersImportConfirm'],
+  'admin.customers.import.cancel': [C, 'customersImportCancel'],
+
   'admin.orders.collection': [C, 'ordersCollection'],
   'admin.orders.send': [C, 'ordersSend'],
   'admin.orders.contactRecipient': [C, 'ordersContactRecipient'],

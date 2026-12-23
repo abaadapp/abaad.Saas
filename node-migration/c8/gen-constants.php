@@ -8,17 +8,15 @@ app()->setLocale('ar');
 $private = fn (string $class, string $name) => (new ReflectionClassConstant($class, $name))->getValue();
 $portal = (array) config('storefront.ribbon_customer_portal', []);
 (new Illuminate\Foundation\Exceptions\RegisterErrorViewPaths)();
-$page429 = [];
 foreach (['en', 'ar'] as $loc) {
     app()->setLocale($loc);
-    $page429[$loc] = view('errors::429', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(429, 'Too Many Attempts.')])->render();
 }
 // ملصقُ البوّابة: قالبُ Laravel نفسُه وفيه مواضعُ ما يتبدّل
 $poster = preg_replace('/ibm-plex-arabic\.css(\?v=\w+)?/', '@@FONT@@', view('portal.ribbon.poster', ['shop' => '@@SHOP@@', 'logo' => '@@LOGO@@', 'url' => Portal::url(), 'qr' => Qr::svg(Portal::url(), 320)])->render());
 $out = [
     'STATUS' => ['ALL' => OrderStatus::ALL, 'CLOSED' => OrderStatus::CLOSED, 'LEFT_SHOP' => OrderStatus::LEFT_SHOP, 'FULFILLED' => OrderStatus::FULFILLED, 'NEXT' => $private(OrderStatus::class, 'NEXT')],
     'REGISTER' => ['STAGES' => SalesRegister::PREP_STAGES, 'PAID' => SalesRegister::PAID, 'PARTIAL' => SalesRegister::PARTIAL, 'UNPAID' => SalesRegister::UNPAID, 'VOID' => SalesRegister::VOID, 'AWAITING' => SalesRegister::AWAITING_PAYMENT, 'CANCELLED' => $private(SalesRegister::class, 'CANCELLED')],
-    'ERRORS' => [422 => (new Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer(false))->render(new Symfony\Component\HttpKernel\Exception\HttpException(422))->getAsString(), 429 => $page429],
+    'ERRORS' => [422 => (new Symfony\Component\ErrorHandler\ErrorRenderer\HtmlErrorRenderer(false))->render(new Symfony\Component\HttpKernel\Exception\HttpException(422))->getAsString()],
     'BOARD' => [
         'COLUMNS' => App\Http\Controllers\Admin\PreparationController::COLUMNS,
         'NOT_FOR' => $private(App\Http\Controllers\Admin\PreparationController::class, 'NOT_FOR'),

@@ -3,9 +3,12 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { featureAllowed, featureRefusal } from '../settings/business.js'
 import { Abort, merchant, type Ctx, type Handler, type Reply } from '../settings/http.js'
 import type { LaravelRequest } from '../core/validation/index.js'
+import { errorPageHtml } from '../core/error_page.js'
 import { expectsJson } from '../core/validation/http.js'
 import { C } from './constants.js'
 import * as P from '../settings/permissions.js'
+import { open, queryOf } from '../reports/http.js'
+import { resolveLaravelAuth } from '../t4/session.js'
 import { throttled } from './support/throttle.js'
 
 /** PlanFeatures::enforce */
@@ -20,11 +23,25 @@ const NATIVE = [403, 404, 419]
 function errorPage(c: Ctx, e: Abort): Reply | Raw {
   if (expectsJson((n) => c.http.request.header(n)))
     return { json: { message: e.message }, status: e.status }
-  const page = e.status === 429 ? C.ERRORS[429][c.locale === 'en' ? 'en' : 'ar'] : C.ERRORS[422]
+  const page = e.status === 429 ? errorPageHtml(429) : C.ERRORS[422]
   return { raw: page, type: 'text/html; charset=UTF-8', status: e.status }
 }
-export type Guards = { feature?: string; may?: string; throttle?: [name: string, max: number] }
-export const behind = (worker: Worker, { feature, may, throttle }: Guards = {}) => async (ctx: HttpContext) => {
+export type Guards = {
+  feature?: string
+  may?: string
+  throttle?: [name: string, max: number]
+  /** ملفٌّ يحمل رقمَ متجر الصفحة (TenantExportGuard::REQUIRED) */
+  export?: boolean
+}
+/** أليس رقمُ المتجر في الرابط رقمَ متجر الجلسة؟ والردُّ نفسُه (409) عند C2 */
+async function strayExport(ctx: HttpContext): Promise<boolean> {
+  const { user } = await resolveLaravelAuth(ctx.request.header('cookie'))
+  return user !== null && queryOf(ctx).expected_business_id !== String(user.business_id ?? '')
+}
+export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpContext) => {
+  const { feature, may, throttle } = guards
+  if (guards.export && (await strayExport(ctx)))
+    return open(ctx, ctx.route!.name!, { export: true }, () => Promise.reject(new Error('stray export')))
   let raw: Raw | null = null
   const handler: Handler = async (c, request) => {
     if (feature) enforceFeature(c, feature)

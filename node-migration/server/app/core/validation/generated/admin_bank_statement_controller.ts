@@ -2,7 +2,7 @@
 import { type RuleSet } from '../rule_set.js'
 
 /** Admin\BankStatementController@import#1 — app/Http/Controllers/Admin/BankStatementController.php:72 */
-export const import_ = (): RuleSet => ({
+export const importRules = (): RuleSet => ({
   rules: {
     statement: ['required', 'file', 'max:10240', 'extensions:xlsx,xls,xlsm,csv'],
   },

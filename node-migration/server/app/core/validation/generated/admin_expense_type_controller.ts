@@ -6,9 +6,19 @@ import { type Id, type RuleSet } from '../rule_set.js'
  * في المصدر: $this->rules، $bid */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
-    name: ['required', 'string', 'max:255', DbRule.raw('unique:expense_types,name,NULL,id', [[{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }]])],
+    name: [
+      'required',
+      'string',
+      'max:255',
+      DbRule.raw('unique:expense_types,name,NULL,id', [
+        [{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }],
+      ]),
+    ],
     description: ['nullable', 'string', 'max:255'],
-    account_key: ['nullable', 'in:"rent","utilities","marketing","maintenance","transport","direct_purchases","other_expenses"'],
+    account_key: [
+      'nullable',
+      'in:"rent","utilities","marketing","maintenance","transport","direct_purchases","other_expenses"',
+    ],
   },
   messages: {
     ar: { 'name.unique': 'هذا النوع موجود مسبقًا.' },
@@ -24,9 +34,19 @@ export const store = (p: { bid: Id }): RuleSet => ({
  * في المصدر: $this->rules، $bid، $type->id */
 export const update = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
-    name: ['required', 'string', 'max:255', DbRule.raw(`unique:expense_types,name,"${p.id}",id`, [[{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }]])],
+    name: [
+      'required',
+      'string',
+      'max:255',
+      DbRule.raw(`unique:expense_types,name,"${p.id}",id`, [
+        [{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }],
+      ]),
+    ],
     description: ['nullable', 'string', 'max:255'],
-    account_key: ['nullable', 'in:"rent","utilities","marketing","maintenance","transport","direct_purchases","other_expenses"'],
+    account_key: [
+      'nullable',
+      'in:"rent","utilities","marketing","maintenance","transport","direct_purchases","other_expenses"',
+    ],
   },
   messages: {
     ar: { 'name.unique': 'هذا النوع موجود مسبقًا.' },

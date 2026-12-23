@@ -5,11 +5,11 @@ import { type RuleSet } from '../rule_set.js'
  * في المصدر: OrderTransition::boutiqueAnswerRules */
 export const destroy = (): RuleSet => ({
   rules: {
-    pieces: ['nullable', 'array'],
+    'pieces': ['nullable', 'array'],
     'pieces.*.returned': ['nullable', 'integer', 'min:0', 'max:1000'],
     'pieces.*.lost': ['nullable', 'integer', 'min:0', 'max:1000'],
     'pieces.*.damaged': ['nullable', 'integer', 'min:0', 'max:1000'],
-    lines: ['nullable', 'array'],
+    'lines': ['nullable', 'array'],
     'lines.*.sellable': ['nullable', 'integer', 'min:0', 'max:1000'],
     'lines.*.damaged': ['nullable', 'integer', 'min:0', 'max:1000'],
     'lines.*.lost': ['nullable', 'integer', 'min:0', 'max:1000'],

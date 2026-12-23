@@ -9,8 +9,16 @@ export const start = (): RuleSet => ({
     current_password: ['required', 'string'],
   },
   messages: {
-    ar: { 'recovery_email.email': 'اكتب بريدًا صالحًا.', 'recovery_email.required': 'اكتب بريد الاستعادة.', 'current_password.required': 'اكتب كلمة المرور الحالية.' },
-    en: { 'recovery_email.email': 'Enter a valid email address.', 'recovery_email.required': 'Enter the recovery email.', 'current_password.required': 'Enter your current password.' },
+    ar: {
+      'recovery_email.email': 'اكتب بريدًا صالحًا.',
+      'recovery_email.required': 'اكتب بريد الاستعادة.',
+      'current_password.required': 'اكتب كلمة المرور الحالية.',
+    },
+    en: {
+      'recovery_email.email': 'Enter a valid email address.',
+      'recovery_email.required': 'Enter the recovery email.',
+      'current_password.required': 'Enter your current password.',
+    },
   },
 })
 

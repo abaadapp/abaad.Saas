@@ -4,7 +4,7 @@ import { type Id, type RuleSet } from '../rule_set.js'
 /** SuperAdmin\AddonController@plans#1 — app/Http/Controllers/SuperAdmin/AddonController.php:105 */
 export const plans = (): RuleSet => ({
   rules: {
-    plans: ['present', 'array'],
+    'plans': ['present', 'array'],
     'plans.*': ['nullable', 'in:"eligible","included"'],
   },
 })
@@ -31,7 +31,7 @@ export const order = (): RuleSet => ({
 /** SuperAdmin\AddonController@orderMany#1 — app/Http/Controllers/SuperAdmin/AddonController.php:181 */
 export const orderMany = (): RuleSet => ({
   rules: {
-    items: ['required', 'array', 'min:1', 'max:20'],
+    'items': ['required', 'array', 'min:1', 'max:20'],
     'items.*.addon_id': ['required', 'integer', 'distinct', 'exists:subscription_addons,id'],
     'items.*.cycle': ['required', 'in:"monthly","semiannual","yearly"'],
     'items.*.quantity': ['nullable', 'integer', 'min:1', 'max:50'],
@@ -79,7 +79,10 @@ export const launch = (): RuleSet => ({
   },
   messages: {
     ar: { 'acknowledged.accepted': 'أكّد أنك قرأت أثر التفعيل قبل تفعيل نظام الإضافات.' },
-    en: { 'acknowledged.accepted': 'Confirm that you have read what activation does before turning on the add-on system.' },
+    en: {
+      'acknowledged.accepted':
+        'Confirm that you have read what activation does before turning on the add-on system.',
+    },
   },
 })
 
@@ -95,45 +98,99 @@ export const planPrice = (): RuleSet => ({
  * في المصدر: $addon */
 export const validated = (p: { context: 'create' | 'update'; id: Id }): RuleSet => {
   switch (p.context) {
-    case 'create': return {
-      rules: {
-        name: ['required', 'string', 'max:100'],
-        name_en: ['nullable', 'string', 'max:100'],
-        description: ['nullable', 'string', 'max:500'],
-        description_en: ['nullable', 'string', 'max:500'],
-        capability: ['nullable', 'in:"pos","website","marketing_tools","loyalty","whatsapp","gift_orders","whatsapp_own_number","branches","whatsapp_business_app","whatsapp_api","instagram"', 'unique:subscription_addons,capability,NULL,id'],
-        pricing: ['required', 'in:"paid","free","quote"'],
-        unit: ['required', 'in:"store","branch","usage"'],
-        monthly_price: ['nullable', 'required_if:pricing,paid', 'numeric', 'min:0.001', 'max:100000'],
-        yearly_price: ['nullable', 'required_if:pricing,paid', 'numeric', 'min:0.001', 'max:1000000'],
-        for_sale: ['nullable', 'boolean'],
-        for_new_merchants: ['required', 'boolean'],
-        sort: ['nullable', 'integer', 'min:0', 'max:10000'],
-      },
-      attributes: {
-        ar: { name: 'الاسم', capability: 'ما تفتحه', monthly_price: 'السعر الشهري', yearly_price: 'السعر السنوي' },
-        en: { name: 'Name', capability: 'What it opens', monthly_price: 'Monthly price', yearly_price: 'Yearly price' },
-      },
-    }
-    case 'update': return {
-      rules: {
-        name: ['required', 'string', 'max:100'],
-        name_en: ['nullable', 'string', 'max:100'],
-        description: ['nullable', 'string', 'max:500'],
-        description_en: ['nullable', 'string', 'max:500'],
-        capability: ['nullable', 'in:"pos","website","marketing_tools","loyalty","whatsapp","gift_orders","whatsapp_own_number","branches","whatsapp_business_app","whatsapp_api","instagram"', `unique:subscription_addons,capability,"${p.id}",id`],
-        pricing: ['required', 'in:"paid","free","quote"'],
-        unit: ['required', 'in:"store","branch","usage"'],
-        monthly_price: ['nullable', 'required_if:pricing,paid', 'numeric', 'min:0.001', 'max:100000'],
-        yearly_price: ['nullable', 'required_if:pricing,paid', 'numeric', 'min:0.001', 'max:1000000'],
-        for_sale: ['required', 'boolean'],
-        for_new_merchants: ['required', 'boolean'],
-        sort: ['nullable', 'integer', 'min:0', 'max:10000'],
-      },
-      attributes: {
-        ar: { name: 'الاسم', capability: 'ما تفتحه', monthly_price: 'السعر الشهري', yearly_price: 'السعر السنوي' },
-        en: { name: 'Name', capability: 'What it opens', monthly_price: 'Monthly price', yearly_price: 'Yearly price' },
-      },
-    }
+    case 'create':
+      return {
+        rules: {
+          name: ['required', 'string', 'max:100'],
+          name_en: ['nullable', 'string', 'max:100'],
+          description: ['nullable', 'string', 'max:500'],
+          description_en: ['nullable', 'string', 'max:500'],
+          capability: [
+            'nullable',
+            'in:"pos","website","marketing_tools","loyalty","whatsapp","gift_orders","whatsapp_own_number","branches","whatsapp_business_app","whatsapp_api","instagram"',
+            'unique:subscription_addons,capability,NULL,id',
+          ],
+          pricing: ['required', 'in:"paid","free","quote"'],
+          unit: ['required', 'in:"store","branch","usage"'],
+          monthly_price: [
+            'nullable',
+            'required_if:pricing,paid',
+            'numeric',
+            'min:0.001',
+            'max:100000',
+          ],
+          yearly_price: [
+            'nullable',
+            'required_if:pricing,paid',
+            'numeric',
+            'min:0.001',
+            'max:1000000',
+          ],
+          for_sale: ['nullable', 'boolean'],
+          for_new_merchants: ['required', 'boolean'],
+          sort: ['nullable', 'integer', 'min:0', 'max:10000'],
+        },
+        attributes: {
+          ar: {
+            name: 'الاسم',
+            capability: 'ما تفتحه',
+            monthly_price: 'السعر الشهري',
+            yearly_price: 'السعر السنوي',
+          },
+          en: {
+            name: 'Name',
+            capability: 'What it opens',
+            monthly_price: 'Monthly price',
+            yearly_price: 'Yearly price',
+          },
+        },
+      }
+    case 'update':
+      return {
+        rules: {
+          name: ['required', 'string', 'max:100'],
+          name_en: ['nullable', 'string', 'max:100'],
+          description: ['nullable', 'string', 'max:500'],
+          description_en: ['nullable', 'string', 'max:500'],
+          capability: [
+            'nullable',
+            'in:"pos","website","marketing_tools","loyalty","whatsapp","gift_orders","whatsapp_own_number","branches","whatsapp_business_app","whatsapp_api","instagram"',
+            `unique:subscription_addons,capability,"${p.id}",id`,
+          ],
+          pricing: ['required', 'in:"paid","free","quote"'],
+          unit: ['required', 'in:"store","branch","usage"'],
+          monthly_price: [
+            'nullable',
+            'required_if:pricing,paid',
+            'numeric',
+            'min:0.001',
+            'max:100000',
+          ],
+          yearly_price: [
+            'nullable',
+            'required_if:pricing,paid',
+            'numeric',
+            'min:0.001',
+            'max:1000000',
+          ],
+          for_sale: ['required', 'boolean'],
+          for_new_merchants: ['required', 'boolean'],
+          sort: ['nullable', 'integer', 'min:0', 'max:10000'],
+        },
+        attributes: {
+          ar: {
+            name: 'الاسم',
+            capability: 'ما تفتحه',
+            monthly_price: 'السعر الشهري',
+            yearly_price: 'السعر السنوي',
+          },
+          en: {
+            name: 'Name',
+            capability: 'What it opens',
+            monthly_price: 'Monthly price',
+            yearly_price: 'Yearly price',
+          },
+        },
+      }
   }
 }

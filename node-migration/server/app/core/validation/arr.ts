@@ -30,13 +30,17 @@ export function has(array: PhpArray, keys: string | string[]): boolean {
     return true
   })
 }
-export const hasAny = (array: PhpArray, keys: string[]) => array.size > 0 && keys.length > 0 && keys.some((k) => has(array, k))
+export const hasAny = (array: PhpArray, keys: string[]) =>
+  array.size > 0 && keys.length > 0 && keys.some((k) => has(array, k))
 export function set(array: PhpArray, key: string, value: PhpValue): void {
   const keys = key.split('.')
   let cur = array
   for (const k of keys.slice(0, -1)) {
     let next = cur.get(k)
-    if (!isArr(next)) { next = new PhpArray(); cur.set(k, next) }
+    if (!isArr(next)) {
+      next = new PhpArray()
+      cur.set(k, next)
+    }
     cur = next as PhpArray
   }
   cur.set(keys[keys.length - 1], value)
@@ -72,14 +76,21 @@ export function dataGet(target: PhpValue, segments: string[], dflt: Maybe): Mayb
     if (seg === '*') {
       if (!isArr(cur)) return dflt
       const rest = segments.slice(i + 1)
-      const items = cur.values().map((v) => { const r = dataGet(v, rest, null); return r === MISSING ? null : r })
+      const items = cur.values().map((v) => {
+        const r = dataGet(v, rest, null)
+        return r === MISSING ? null : r
+      })
       if (!rest.includes('*')) return PhpArray.list(items)
       const out = new PhpArray()
-      for (const it of items) if (isArr(it)) for (const [k, v] of it.entries()) typeof k === 'number' ? out.push(v) : out.set(k, v)
+      for (const it of items)
+        if (isArr(it))
+          for (const [k, v] of it.entries()) typeof k === 'number' ? out.push(v) : out.set(k, v)
       return out
     }
-    if (seg === '{first}' || seg === '{last}') { const ks: PhpKey[] = isArr(cur) ? cur.keys() : []; seg = String((seg === '{first}' ? ks[0] : ks[ks.length - 1]) ?? '') }
-    else if (seg === '\\*') seg = '*'
+    if (seg === '{first}' || seg === '{last}') {
+      const ks: PhpKey[] = isArr(cur) ? cur.keys() : []
+      seg = String((seg === '{first}' ? ks[0] : ks[ks.length - 1]) ?? '')
+    } else if (seg === '\\*') seg = '*'
     else if (seg === '\\{first}') seg = '{first}'
     else if (seg === '\\{last}') seg = '{last}'
     if (isArr(cur) && cur.has(seg)) cur = cur.get(seg)!
@@ -98,7 +109,11 @@ export function dataSet(target: PhpValue, segments: string[], value: PhpValue): 
     return t
   }
   const t = isArr(target) ? target : new PhpArray()
-  if (rest.length) t.set(seg, dataSet(t.has(seg) ? t.get(seg)! : isArr(target) ? new PhpArray() : null, rest, value))
+  if (rest.length)
+    t.set(
+      seg,
+      dataSet(t.has(seg) ? t.get(seg)! : isArr(target) ? new PhpArray() : null, rest, value)
+    )
   else t.set(seg, value)
   return t
 }

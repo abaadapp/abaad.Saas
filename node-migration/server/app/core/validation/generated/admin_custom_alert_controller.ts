@@ -7,7 +7,10 @@ export const validated = (): RuleSet => ({
   rules: {
     type: ['required', 'in:"rule","reminder"'],
     message: ['required', 'string', 'max:255'],
-    section: ['required', 'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","integrations","suppliers","purchases","employees","pos","reports","preparation"'],
+    section: [
+      'required',
+      'in:"dashboard","customers","products","orders","marketing","inventory","finance","expenses","settings","website","integrations","suppliers","purchases","employees","pos","reports","preparation"',
+    ],
     color: ['nullable', 'in:"warning","danger","info","success"'],
     due_at: ['required', 'date'],
   },

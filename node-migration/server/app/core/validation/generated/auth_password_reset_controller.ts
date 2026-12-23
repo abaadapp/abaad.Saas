@@ -18,7 +18,13 @@ export const store = (): RuleSet => ({
     password: ['required', 'confirmed', Password.min(8)],
   },
   messages: {
-    ar: { 'password.confirmed': 'كلمتا المرور غير متطابقتين.', 'password.min': 'كلمة المرور ثمانية أحرف على الأقل.' },
-    en: { 'password.confirmed': 'The two passwords don\'t match.', 'password.min': 'Password must be at least 8 characters.' },
+    ar: {
+      'password.confirmed': 'كلمتا المرور غير متطابقتين.',
+      'password.min': 'كلمة المرور ثمانية أحرف على الأقل.',
+    },
+    en: {
+      'password.confirmed': "The two passwords don't match.",
+      'password.min': 'Password must be at least 8 characters.',
+    },
   },
 })

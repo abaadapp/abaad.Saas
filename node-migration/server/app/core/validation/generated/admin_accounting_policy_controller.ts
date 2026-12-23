@@ -10,6 +10,8 @@ export const update = (): RuleSet => ({
   },
   messages: {
     ar: { 'confirm.accepted': 'اقرأ التحذير وأكّده قبل أن تغيّر سياسةً محاسبية.' },
-    en: { 'confirm.accepted': 'Read and confirm the warning before changing an accounting policy.' },
+    en: {
+      'confirm.accepted': 'Read and confirm the warning before changing an accounting policy.',
+    },
   },
 })

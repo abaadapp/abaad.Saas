@@ -5,7 +5,7 @@
 ## في المتحكّم
 
 ```ts
-import { handle, Rule } from '../core/validation/index.js'
+import { handle, Rule, trans } from '../core/validation/index.js'
 
 async store(ctx: HttpContext) {
   // بعد الحارس: user, session, sid, locale
@@ -14,7 +14,7 @@ async store(ctx: HttpContext) {
       name: ['required', 'string', 'max:120', Rule.unique('job_titles', 'name').where((q) => q.where('business_id', bid)).ignore(id)],
       branch_id: ['nullable', 'integer', Rule.exists('branches', 'id').where('business_id', bid).whereNull('deleted_at')],
       'items.*.quantity': 'required|numeric|gt:0',
-    }, { 'name.required': __(locale, 'اكتب الاسم.') }, { name: __(locale, 'الاسم') })
+    }, { 'name.required': trans(locale, 'اكتب الاسم.') }, { name: trans(locale, 'الاسم') })
     // data: المفاتيح التي لها قواعد وحدها، كائنًا عاديًّا
     return ctx.response.redirect()…
   })
@@ -27,7 +27,8 @@ async store(ctx: HttpContext) {
 - **مكتبةٌ لا طلب:** ‏`new Validator(data, rules, messages, attributes, { locale, db }).validate()` (نظير `Validator::make`)؛ ومعه `.after((v) => v.addFailure(…))` و`v.messages.add(key, msg)`.
 - **الملفّات:** أضف نمط المسار إلى `multipart.processManually` في `config/bodyparser.ts` (الجسم يقرؤه المحرّك ليفسّر الأقواس وأخطاء الرفع كما في PHP). الحدّ من `T5_PHP_UPLOAD_MAX_FILESIZE`. `UploadedFile`: ‏`bytes()`، `name`، `size()`، `mimeType()`.
 - **`Rule`:** ‏`exists unique in notIn when requiredIf`. **`Password.min(8).letters().numbers()`**. أصناف أبعاد: `SafeLink` `PrinterAddress` `PlatformEmailDomain`، والإغلاقات المشتركة `customerPhone(bid, id)` `refuseNewLink(bid, kept)` `archivedBoutique(bid, keep)`.
-- **إغلاقٌ خاصّ:** ‏`(attribute, value, fail, validator) => { if (…) fail(__(validator.locale, '…')) }` — يجوز أن يكون async و`validator.opt.db` اتّصاله.
+- **إغلاقٌ خاصّ:** ‏`(attribute, value, fail, validator) => { if (…) fail(trans(validator.locale, '…')) }` — يجوز أن يكون async و`validator.opt.db` اتّصاله.
+- `trans(locale, 'النصّ', { name })` هي ‎`__()`‎.
 - `current_password`: مرّر `currentPassword: (plain) => …` في الخيارات.
 
 ## أسرع: إعلانٌ مولَّد لكلّ موضع

@@ -10,8 +10,18 @@ export const storeVariant = (p: { bid: Id }): RuleSet => ({
     name: ['required', 'string', 'max:100'],
     name_en: ['nullable', 'string', 'max:100'],
     price: ['required', 'numeric', 'min:0'],
-    sku: ['nullable', 'string', 'max:100', `unique:product_variants,sku,NULL,id,business_id,"${p.bid}",deleted_at,"NULL"`],
-    barcode: ['nullable', 'string', 'max:100', `unique:product_variants,barcode,NULL,id,business_id,"${p.bid}",deleted_at,"NULL"`],
+    sku: [
+      'nullable',
+      'string',
+      'max:100',
+      `unique:product_variants,sku,NULL,id,business_id,"${p.bid}",deleted_at,"NULL"`,
+    ],
+    barcode: [
+      'nullable',
+      'string',
+      'max:100',
+      `unique:product_variants,barcode,NULL,id,business_id,"${p.bid}",deleted_at,"NULL"`,
+    ],
     active: ['nullable', 'boolean'],
     sort_order: ['nullable', 'integer'],
   },
@@ -24,8 +34,18 @@ export const updateVariant = (p: { bid: Id; id: Id }): RuleSet => ({
     name: ['required', 'string', 'max:100'],
     name_en: ['nullable', 'string', 'max:100'],
     price: ['required', 'numeric', 'min:0'],
-    sku: ['nullable', 'string', 'max:100', `unique:product_variants,sku,"${p.id}",id,business_id,"${p.bid}",deleted_at,"NULL"`],
-    barcode: ['nullable', 'string', 'max:100', `unique:product_variants,barcode,"${p.id}",id,business_id,"${p.bid}",deleted_at,"NULL"`],
+    sku: [
+      'nullable',
+      'string',
+      'max:100',
+      `unique:product_variants,sku,"${p.id}",id,business_id,"${p.bid}",deleted_at,"NULL"`,
+    ],
+    barcode: [
+      'nullable',
+      'string',
+      'max:100',
+      `unique:product_variants,barcode,"${p.id}",id,business_id,"${p.bid}",deleted_at,"NULL"`,
+    ],
     active: ['nullable', 'boolean'],
     sort_order: ['nullable', 'integer'],
   },
@@ -35,8 +55,15 @@ export const updateVariant = (p: { bid: Id; id: Id }): RuleSet => ({
  * في المصدر: $bid، Boutiques::refuseNewLink، RecipeItem::where، $product->id، $request->input */
 export const storeRecipeItem = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
-    component_product_id: ['required', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`, refuseNewLink(p.bid, null)],
-    variant_id: ['nullable', `exists:product_variants,id,business_id,"${p.bid}",product_id,"${p.id}",deleted_at,"NULL"`],
+    component_product_id: [
+      'required',
+      `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`,
+      refuseNewLink(p.bid, null),
+    ],
+    variant_id: [
+      'nullable',
+      `exists:product_variants,id,business_id,"${p.bid}",product_id,"${p.id}",deleted_at,"NULL"`,
+    ],
     quantity: ['required', 'numeric', 'gt:0'],
     wastage_percent: ['nullable', 'numeric', 'min:0', 'max:100'],
   },
@@ -54,7 +81,14 @@ export const updateRecipeItem = (): RuleSet => ({
  * في المصدر: $bid، $product->id */
 export const syncAddons = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
-    addon_ids: ['present', 'array'],
-    'addon_ids.*': [DbRule.raw(`exists:addons,id,business_id,"${p.bid}"`, [[{ t: 'null', c: 'product_id', b: 'and' }, { t: 'basic', c: 'product_id', o: '=', v: p.id, b: 'or' }]])],
+    'addon_ids': ['present', 'array'],
+    'addon_ids.*': [
+      DbRule.raw(`exists:addons,id,business_id,"${p.bid}"`, [
+        [
+          { t: 'null', c: 'product_id', b: 'and' },
+          { t: 'basic', c: 'product_id', o: '=', v: p.id, b: 'or' },
+        ],
+      ]),
+    ],
   },
 })

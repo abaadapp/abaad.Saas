@@ -6,78 +6,126 @@ import { type Id, type RuleSet } from '../rule_set.js'
  * في المصدر: $bid، $request->input، $this->natureRules */
 export const store = (p: { context: 'default' | 'supplier'; bid: Id; id: Id }): RuleSet => {
   switch (p.context) {
-    case 'default': return {
-      rules: {
-        supplier_id: ['required', `exists:suppliers,id,business_id,"${p.bid}"`],
-        purchase_order_id: ['nullable', DbRule.raw(`exists:purchase_orders,id,business_id,"${p.bid}"`, [[{ t: 'null', c: 'supplier_id', b: 'and' }]]), `unique:supplier_invoices,purchase_order_id,NULL,id,business_id,"${p.bid}"`],
-        supplier_ref: ['required', 'string', 'max:60'],
-        issued_at: ['required', 'date'],
-        due_at: ['nullable', 'date', 'after_or_equal:issued_at'],
-        subtotal: ['required', 'numeric', 'min:0'],
-        tax: ['nullable', 'numeric', 'min:0'],
-        notes: ['nullable', 'string', 'max:1000'],
-        attachment: ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
-        approve_now: ['nullable', 'boolean'],
-        override_reason: ['nullable', 'string', 'max:200'],
-        purchase_nature: ['nullable', 'in:"stock","operating","direct_nonstock","boutique","fixed_asset"'],
-        expense_type: ['nullable', 'string', 'max:255'],
-        branch_id: ['nullable', `exists:branches,id,business_id,"${p.bid}"`],
-        product_id: ['nullable', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`],
-      },
-      messages: {
-        ar: { 'purchase_order_id.exists': 'أمر الشراء ليس لهذا المورّد', 'purchase_order_id.unique': 'هذا الأمر مفوتَرٌ بسندٍ سابق' },
-        en: { 'purchase_order_id.exists': 'This purchase order does not belong to this supplier', 'purchase_order_id.unique': 'This order is already covered by an earlier invoice' },
-      },
-    }
-    case 'supplier': return {
-      rules: {
-        supplier_id: ['required', `exists:suppliers,id,business_id,"${p.bid}"`],
-        purchase_order_id: ['nullable', DbRule.raw(`exists:purchase_orders,id,business_id,"${p.bid}"`, [[{ t: 'basic', c: 'supplier_id', o: '=', v: p.id, b: 'and' }]]), `unique:supplier_invoices,purchase_order_id,NULL,id,business_id,"${p.bid}"`],
-        supplier_ref: ['required', 'string', 'max:60'],
-        issued_at: ['required', 'date'],
-        due_at: ['nullable', 'date', 'after_or_equal:issued_at'],
-        subtotal: ['required', 'numeric', 'min:0'],
-        tax: ['nullable', 'numeric', 'min:0'],
-        notes: ['nullable', 'string', 'max:1000'],
-        attachment: ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
-        approve_now: ['nullable', 'boolean'],
-        override_reason: ['nullable', 'string', 'max:200'],
-        purchase_nature: ['nullable', 'in:"stock","operating","direct_nonstock","boutique","fixed_asset"'],
-        expense_type: ['nullable', 'string', 'max:255'],
-        branch_id: ['nullable', `exists:branches,id,business_id,"${p.bid}"`],
-        product_id: ['nullable', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`],
-      },
-      messages: {
-        ar: { 'purchase_order_id.exists': 'أمر الشراء ليس لهذا المورّد', 'purchase_order_id.unique': 'هذا الأمر مفوتَرٌ بسندٍ سابق' },
-        en: { 'purchase_order_id.exists': 'This purchase order does not belong to this supplier', 'purchase_order_id.unique': 'This order is already covered by an earlier invoice' },
-      },
-    }
+    case 'default':
+      return {
+        rules: {
+          supplier_id: ['required', `exists:suppliers,id,business_id,"${p.bid}"`],
+          purchase_order_id: [
+            'nullable',
+            DbRule.raw(`exists:purchase_orders,id,business_id,"${p.bid}"`, [
+              [{ t: 'null', c: 'supplier_id', b: 'and' }],
+            ]),
+            `unique:supplier_invoices,purchase_order_id,NULL,id,business_id,"${p.bid}"`,
+          ],
+          supplier_ref: ['required', 'string', 'max:60'],
+          issued_at: ['required', 'date'],
+          due_at: ['nullable', 'date', 'after_or_equal:issued_at'],
+          subtotal: ['required', 'numeric', 'min:0'],
+          tax: ['nullable', 'numeric', 'min:0'],
+          notes: ['nullable', 'string', 'max:1000'],
+          attachment: ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+          approve_now: ['nullable', 'boolean'],
+          override_reason: ['nullable', 'string', 'max:200'],
+          purchase_nature: [
+            'nullable',
+            'in:"stock","operating","direct_nonstock","boutique","fixed_asset"',
+          ],
+          expense_type: ['nullable', 'string', 'max:255'],
+          branch_id: ['nullable', `exists:branches,id,business_id,"${p.bid}"`],
+          product_id: ['nullable', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`],
+        },
+        messages: {
+          ar: {
+            'purchase_order_id.exists': 'أمر الشراء ليس لهذا المورّد',
+            'purchase_order_id.unique': 'هذا الأمر مفوتَرٌ بسندٍ سابق',
+          },
+          en: {
+            'purchase_order_id.exists': 'This purchase order does not belong to this supplier',
+            'purchase_order_id.unique': 'This order is already covered by an earlier invoice',
+          },
+        },
+      }
+    case 'supplier':
+      return {
+        rules: {
+          supplier_id: ['required', `exists:suppliers,id,business_id,"${p.bid}"`],
+          purchase_order_id: [
+            'nullable',
+            DbRule.raw(`exists:purchase_orders,id,business_id,"${p.bid}"`, [
+              [{ t: 'basic', c: 'supplier_id', o: '=', v: p.id, b: 'and' }],
+            ]),
+            `unique:supplier_invoices,purchase_order_id,NULL,id,business_id,"${p.bid}"`,
+          ],
+          supplier_ref: ['required', 'string', 'max:60'],
+          issued_at: ['required', 'date'],
+          due_at: ['nullable', 'date', 'after_or_equal:issued_at'],
+          subtotal: ['required', 'numeric', 'min:0'],
+          tax: ['nullable', 'numeric', 'min:0'],
+          notes: ['nullable', 'string', 'max:1000'],
+          attachment: ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+          approve_now: ['nullable', 'boolean'],
+          override_reason: ['nullable', 'string', 'max:200'],
+          purchase_nature: [
+            'nullable',
+            'in:"stock","operating","direct_nonstock","boutique","fixed_asset"',
+          ],
+          expense_type: ['nullable', 'string', 'max:255'],
+          branch_id: ['nullable', `exists:branches,id,business_id,"${p.bid}"`],
+          product_id: ['nullable', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`],
+        },
+        messages: {
+          ar: {
+            'purchase_order_id.exists': 'أمر الشراء ليس لهذا المورّد',
+            'purchase_order_id.unique': 'هذا الأمر مفوتَرٌ بسندٍ سابق',
+          },
+          en: {
+            'purchase_order_id.exists': 'This purchase order does not belong to this supplier',
+            'purchase_order_id.unique': 'This order is already covered by an earlier invoice',
+          },
+        },
+      }
   }
 }
 
 /** Admin\Purchasing\SupplierInvoiceController@storeStock#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:530 */
 export const storeStock = (): RuleSet => ({
   rules: {
-    supplier_id: ['required', 'integer'],
-    branch_id: ['required', 'integer'],
-    supplier_ref: ['required', 'string', 'max:60'],
-    issued_at: ['required', 'date'],
-    due_at: ['nullable', 'date', 'after_or_equal:issued_at'],
-    tax_rate: ['nullable', 'numeric', 'min:0', 'max:100'],
-    notes: ['nullable', 'string', 'max:1000'],
-    items: ['required', 'array', 'min:1', 'max:200'],
+    'supplier_id': ['required', 'integer'],
+    'branch_id': ['required', 'integer'],
+    'supplier_ref': ['required', 'string', 'max:60'],
+    'issued_at': ['required', 'date'],
+    'due_at': ['nullable', 'date', 'after_or_equal:issued_at'],
+    'tax_rate': ['nullable', 'numeric', 'min:0', 'max:100'],
+    'notes': ['nullable', 'string', 'max:1000'],
+    'items': ['required', 'array', 'min:1', 'max:200'],
     'items.*.product_id': ['required', 'integer'],
     'items.*.quantity': ['required', 'integer', 'min:1'],
     'items.*.cost': ['required', 'numeric', 'min:0.001'],
     'items.*.discount': ['nullable', 'numeric', 'min:0'],
   },
   messages: {
-    ar: { 'items.required': 'أضف صنفًا واحدًا على الأقل', 'items.min': 'أضف صنفًا واحدًا على الأقل', 'items.*.quantity.min': 'الكمية يجب أن تكون أكبر من صفر' },
-    en: { 'items.required': 'Add at least one item', 'items.min': 'Add at least one item', 'items.*.quantity.min': 'Quantity must be greater than zero' },
+    ar: {
+      'items.required': 'أضف صنفًا واحدًا على الأقل',
+      'items.min': 'أضف صنفًا واحدًا على الأقل',
+      'items.*.quantity.min': 'الكمية يجب أن تكون أكبر من صفر',
+    },
+    en: {
+      'items.required': 'Add at least one item',
+      'items.min': 'Add at least one item',
+      'items.*.quantity.min': 'Quantity must be greater than zero',
+    },
   },
   attributes: {
-    ar: { 'items.*.quantity': 'الكمية', 'items.*.cost': 'تكلفة الوحدة', 'items.*.discount': 'خصم البند' },
-    en: { 'items.*.quantity': 'Quantity', 'items.*.cost': 'Unit cost', 'items.*.discount': 'Line discount' },
+    ar: {
+      'items.*.quantity': 'الكمية',
+      'items.*.cost': 'تكلفة الوحدة',
+      'items.*.discount': 'خصم البند',
+    },
+    en: {
+      'items.*.quantity': 'Quantity',
+      'items.*.cost': 'Unit cost',
+      'items.*.discount': 'Line discount',
+    },
   },
 })
 
@@ -86,7 +134,10 @@ export const storeStock = (): RuleSet => ({
 export const approve = (p: { bid: Id }): RuleSet => ({
   rules: {
     override_reason: ['nullable', 'string', 'max:200'],
-    purchase_nature: ['nullable', 'in:"stock","operating","direct_nonstock","boutique","fixed_asset"'],
+    purchase_nature: [
+      'nullable',
+      'in:"stock","operating","direct_nonstock","boutique","fixed_asset"',
+    ],
     expense_type: ['nullable', 'string', 'max:255'],
     branch_id: ['nullable', `exists:branches,id,business_id,"${p.bid}"`],
     product_id: ['nullable', `exists:products,id,business_id,"${p.bid}",deleted_at,"NULL"`],
@@ -130,7 +181,7 @@ export const pay = (): RuleSet => ({
 })
 
 /** Admin\Purchasing\SupplierInvoiceController@pay#2 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:777 */
-export const pay_2 = (): RuleSet => ({
+export const pay2 = (): RuleSet => ({
   rules: {
     bank_account_id: ['nullable', 'integer'],
   },

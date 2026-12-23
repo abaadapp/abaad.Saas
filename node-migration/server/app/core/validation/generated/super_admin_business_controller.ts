@@ -4,19 +4,46 @@ import { type RuleSet } from '../rule_set.js'
 /** SuperAdmin\BusinessController@validateSubscription#1 — app/Http/Controllers/SuperAdmin/BusinessController.php:206 */
 export const validateSubscription = (): RuleSet => ({
   rules: {
-    subscription_mode: ['required', 'in:"trial","paid","grant"'],
-    cycle: ['nullable', 'required_if:subscription_mode,paid', 'in:"monthly","semiannual","yearly"'],
-    grant_until: ['nullable', 'required_if:subscription_mode,grant', 'date', 'after_or_equal:today'],
-    grant_reason: ['nullable', 'required_if:subscription_mode,grant', 'string', 'min:5', 'max:255'],
-    addons: ['nullable', 'array', 'max:20'],
+    'subscription_mode': ['required', 'in:"trial","paid","grant"'],
+    'cycle': [
+      'nullable',
+      'required_if:subscription_mode,paid',
+      'in:"monthly","semiannual","yearly"',
+    ],
+    'grant_until': [
+      'nullable',
+      'required_if:subscription_mode,grant',
+      'date',
+      'after_or_equal:today',
+    ],
+    'grant_reason': [
+      'nullable',
+      'required_if:subscription_mode,grant',
+      'string',
+      'min:5',
+      'max:255',
+    ],
+    'addons': ['nullable', 'array', 'max:20'],
     'addons.*.addon_id': ['required', 'integer', 'distinct', 'exists:subscription_addons,id'],
     'addons.*.quantity': ['nullable', 'integer', 'min:1', 'max:50'],
     'addons.*.unit_price': ['nullable', 'numeric', 'min:0', 'max:100000'],
     'addons.*.note': ['nullable', 'string', 'max:500'],
   },
   attributes: {
-    ar: { subscription_mode: 'طريقة الاشتراك', cycle: 'مدة الاشتراك', grant_until: 'نهاية المنحة', grant_reason: 'سبب المنحة', addons: 'الإضافات' },
-    en: { subscription_mode: 'Subscription method', cycle: 'Subscription term', grant_until: 'Grant end', grant_reason: 'Grant reason', addons: 'Add-ons' },
+    ar: {
+      subscription_mode: 'طريقة الاشتراك',
+      cycle: 'مدة الاشتراك',
+      grant_until: 'نهاية المنحة',
+      grant_reason: 'سبب المنحة',
+      addons: 'الإضافات',
+    },
+    en: {
+      subscription_mode: 'Subscription method',
+      cycle: 'Subscription term',
+      grant_until: 'Grant end',
+      grant_reason: 'Grant reason',
+      addons: 'Add-ons',
+    },
   },
 })
 
@@ -35,8 +62,15 @@ export const syncAccount = (): RuleSet => ({
     login_password: ['nullable', 'string', 'min:8'],
   },
   messages: {
-    ar: { 'login_username.regex': 'اسم المستخدم بحروف إنجليزية وأرقام ونقطة أو شرطة فقط.', 'login_username.min': 'اسم المستخدم ثلاثة أحرف على الأقل.' },
-    en: { 'login_username.regex': 'The username may contain Latin letters, digits, dots and dashes only.', 'login_username.min': 'The username must be at least 3 characters.' },
+    ar: {
+      'login_username.regex': 'اسم المستخدم بحروف إنجليزية وأرقام ونقطة أو شرطة فقط.',
+      'login_username.min': 'اسم المستخدم ثلاثة أحرف على الأقل.',
+    },
+    en: {
+      'login_username.regex':
+        'The username may contain Latin letters, digits, dots and dashes only.',
+      'login_username.min': 'The username must be at least 3 characters.',
+    },
   },
   attributes: {
     ar: { login_username: 'اسم المستخدم', login_password: 'كلمة المرور' },
@@ -52,8 +86,15 @@ export const validateAccount = (): RuleSet => ({
     login_password: ['required', 'string', 'min:8'],
   },
   messages: {
-    ar: { 'login_username.regex': 'اسم المستخدم بحروف إنجليزية وأرقام ونقطة أو شرطة فقط.', 'login_username.min': 'اسم المستخدم ثلاثة أحرف على الأقل.' },
-    en: { 'login_username.regex': 'The username may contain Latin letters, digits, dots and dashes only.', 'login_username.min': 'The username must be at least 3 characters.' },
+    ar: {
+      'login_username.regex': 'اسم المستخدم بحروف إنجليزية وأرقام ونقطة أو شرطة فقط.',
+      'login_username.min': 'اسم المستخدم ثلاثة أحرف على الأقل.',
+    },
+    en: {
+      'login_username.regex':
+        'The username may contain Latin letters, digits, dots and dashes only.',
+      'login_username.min': 'The username must be at least 3 characters.',
+    },
   },
   attributes: {
     ar: { login_username: 'اسم المستخدم', login_password: 'كلمة المرور' },

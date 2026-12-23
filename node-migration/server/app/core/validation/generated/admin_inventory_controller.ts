@@ -4,9 +4,9 @@ import { type RuleSet } from '../rule_set.js'
 /** Admin\InventoryController@applyStocktake#1 — app/Http/Controllers/Admin/InventoryController.php:48 */
 export const applyStocktake = (): RuleSet => ({
   rules: {
-    branch_id: ['required', 'integer'],
-    mode: ['nullable', 'in:count,loss'],
-    counts: ['required', 'array'],
+    'branch_id': ['required', 'integer'],
+    'mode': ['nullable', 'in:count,loss'],
+    'counts': ['required', 'array'],
     'counts.*': ['nullable', 'integer', 'min:0'],
   },
   messages: {
@@ -40,7 +40,7 @@ export const startStockCount = (): RuleSet => ({
 /** Admin\InventoryController@saveStockCount#1 — app/Http/Controllers/Admin/InventoryController.php:459 */
 export const saveStockCount = (): RuleSet => ({
   rules: {
-    rows: ['required', 'array'],
+    'rows': ['required', 'array'],
     'rows.*.counted': ['nullable', 'integer', 'min:0'],
     'rows.*.reason': ['nullable', 'string', 'max:24'],
     'rows.*.source_kind': ['nullable', 'string', 'max:24'],
@@ -49,8 +49,24 @@ export const saveStockCount = (): RuleSet => ({
     'rows.*.approver_name': ['nullable', 'string', 'max:120'],
   },
   attributes: {
-    ar: { rows: 'الأسطر', 'rows.*.counted': 'المعدود', 'rows.*.reason': 'السبب', 'rows.*.source_kind': 'مصدر الرصيد', 'rows.*.source_note': 'التفاصيل', 'rows.*.recounted': 'إعادة العدّ', 'rows.*.approver_name': 'اسم المعتمِد' },
-    en: { rows: 'Lines', 'rows.*.counted': 'Counted', 'rows.*.reason': 'Reason', 'rows.*.source_kind': 'Balance source', 'rows.*.source_note': 'Details', 'rows.*.recounted': 'Recount', 'rows.*.approver_name': 'Approver name' },
+    ar: {
+      'rows': 'الأسطر',
+      'rows.*.counted': 'المعدود',
+      'rows.*.reason': 'السبب',
+      'rows.*.source_kind': 'مصدر الرصيد',
+      'rows.*.source_note': 'التفاصيل',
+      'rows.*.recounted': 'إعادة العدّ',
+      'rows.*.approver_name': 'اسم المعتمِد',
+    },
+    en: {
+      'rows': 'Lines',
+      'rows.*.counted': 'Counted',
+      'rows.*.reason': 'Reason',
+      'rows.*.source_kind': 'Balance source',
+      'rows.*.source_note': 'Details',
+      'rows.*.recounted': 'Recount',
+      'rows.*.approver_name': 'Approver name',
+    },
   },
 })
 

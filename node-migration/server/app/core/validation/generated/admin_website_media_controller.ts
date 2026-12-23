@@ -7,7 +7,13 @@ export const upload = (): RuleSet => ({
     image: ['required', 'image', 'max:4096'],
   },
   messages: {
-    ar: { 'image.image': 'الملفّ صورة — PNG أو JPG أو WEBP', 'image.max': 'أقصى حجمٍ للصورة ٤ ميغابايت' },
-    en: { 'image.image': 'The file must be an image — PNG, JPG or WEBP', 'image.max': 'An image may be at most 4 MB' },
+    ar: {
+      'image.image': 'الملفّ صورة — PNG أو JPG أو WEBP',
+      'image.max': 'أقصى حجمٍ للصورة ٤ ميغابايت',
+    },
+    en: {
+      'image.image': 'The file must be an image — PNG, JPG or WEBP',
+      'image.max': 'An image may be at most 4 MB',
+    },
   },
 })

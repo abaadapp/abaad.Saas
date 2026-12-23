@@ -13,7 +13,7 @@ export const issue = (): RuleSet => ({
 /** SuperAdmin\UnifiedAgreementController@addendum#1 — app/Http/Controllers/SuperAdmin/UnifiedAgreementController.php:92 */
 export const addendum = (): RuleSet => ({
   rules: {
-    order_ids: ['nullable', 'array', 'max:50'],
+    'order_ids': ['nullable', 'array', 'max:50'],
     'order_ids.*': ['integer'],
   },
 })

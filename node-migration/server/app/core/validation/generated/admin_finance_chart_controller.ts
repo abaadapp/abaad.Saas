@@ -18,7 +18,12 @@ export const store = (p: { bid: Id }): RuleSet => ({
  * في المصدر: $bid، $account->id */
 export const update = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
-    code: ['required', 'string', 'max:20', `unique:accounts,code,"${p.id}",id,business_id,"${p.bid}"`],
+    code: [
+      'required',
+      'string',
+      'max:20',
+      `unique:accounts,code,"${p.id}",id,business_id,"${p.bid}"`,
+    ],
     name: ['required', 'string', 'max:255'],
     parent_id: ['nullable', `exists:accounts,id,business_id,"${p.bid}"`],
     notes: ['nullable', 'string', 'max:1000'],
@@ -26,7 +31,7 @@ export const update = (p: { bid: Id; id: Id }): RuleSet => ({
 })
 
 /** Admin\Finance\ChartController@update#2 — app/Http/Controllers/Admin/Finance/ChartController.php:148 */
-export const update_2 = (): RuleSet => ({
+export const update2 = (): RuleSet => ({
   rules: {
     type: ['required', 'in:"أصل","خصم","حقوق ملكية","إيراد","مصروف"'],
     normal_side: ['required', 'in:"debit","credit"'],

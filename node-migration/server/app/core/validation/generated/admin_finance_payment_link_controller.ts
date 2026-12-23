@@ -11,26 +11,56 @@ export const store = (): RuleSet => ({
     days: ['nullable', 'integer', 'min:1', 'max:30'],
   },
   attributes: {
-    ar: { customer_id: 'العميل', customer_invoice_id: 'الفاتورة', amount: 'المبلغ', description: 'الوصف', days: 'مدة الرابط' },
-    en: { customer_id: 'Customer', customer_invoice_id: 'Invoice', amount: 'Amount', description: 'Description', days: 'Link duration' },
+    ar: {
+      customer_id: 'العميل',
+      customer_invoice_id: 'الفاتورة',
+      amount: 'المبلغ',
+      description: 'الوصف',
+      days: 'مدة الرابط',
+    },
+    en: {
+      customer_id: 'Customer',
+      customer_invoice_id: 'Invoice',
+      amount: 'Amount',
+      description: 'Description',
+      days: 'Link duration',
+    },
   },
 })
 
 /** Admin\Finance\PaymentLinkController@settle#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:220 */
 export const settle = (): RuleSet => ({
   rules: {
-    items: ['required', 'array', 'min:1', 'max:500'],
+    'items': ['required', 'array', 'min:1', 'max:500'],
     'items.*': ['required', 'string', 'regex:/^(intent|link):[0-9]+$/'],
-    fee: ['required', 'numeric', 'min:0'],
-    net: ['required', 'numeric', 'gt:0'],
-    settled_on: ['required', 'date'],
-    bank_account_id: ['nullable', 'integer'],
-    reference: ['nullable', 'string', 'max:80'],
-    notes: ['nullable', 'string', 'max:500'],
+    'fee': ['required', 'numeric', 'min:0'],
+    'net': ['required', 'numeric', 'gt:0'],
+    'settled_on': ['required', 'date'],
+    'bank_account_id': ['nullable', 'integer'],
+    'reference': ['nullable', 'string', 'max:80'],
+    'notes': ['nullable', 'string', 'max:500'],
   },
   attributes: {
-    ar: { items: 'مدفوعات التحويل', 'items.*': 'مدفوعات التحويل', fee: 'الرسوم', net: 'الصافي', settled_on: 'تاريخ التسوية', bank_account_id: 'الحساب البنكي', reference: 'المرجع', notes: 'ملاحظات' },
-    en: { items: 'payout payments', 'items.*': 'payout payments', fee: 'Fees', net: 'Net', settled_on: 'Settlement date', bank_account_id: 'Bank account', reference: 'Reference', notes: 'Notes' },
+    ar: {
+      'items': 'مدفوعات التحويل',
+      'items.*': 'مدفوعات التحويل',
+      'fee': 'الرسوم',
+      'net': 'الصافي',
+      'settled_on': 'تاريخ التسوية',
+      'bank_account_id': 'الحساب البنكي',
+      'reference': 'المرجع',
+      'notes': 'ملاحظات',
+    },
+    en: {
+      'items': 'payout payments',
+      'items.*': 'payout payments',
+      'fee': 'Fees',
+      'net': 'Net',
+      'settled_on': 'Settlement date',
+      'bank_account_id': 'Bank account',
+      'reference': 'Reference',
+      'notes': 'Notes',
+    },
   },
 })
 
@@ -45,8 +75,22 @@ export const openSettlementDraft = (): RuleSet => ({
     notes: ['nullable', 'string', 'max:500'],
   },
   attributes: {
-    ar: { fee: 'الرسوم', net: 'الصافي', settled_on: 'تاريخ التسوية', bank_account_id: 'الحساب البنكي', reference: 'المرجع', notes: 'ملاحظات' },
-    en: { fee: 'Fees', net: 'Net', settled_on: 'Settlement date', bank_account_id: 'Bank account', reference: 'Reference', notes: 'Notes' },
+    ar: {
+      fee: 'الرسوم',
+      net: 'الصافي',
+      settled_on: 'تاريخ التسوية',
+      bank_account_id: 'الحساب البنكي',
+      reference: 'المرجع',
+      notes: 'ملاحظات',
+    },
+    en: {
+      fee: 'Fees',
+      net: 'Net',
+      settled_on: 'Settlement date',
+      bank_account_id: 'Bank account',
+      reference: 'Reference',
+      notes: 'Notes',
+    },
   },
 })
 
@@ -64,24 +108,24 @@ export const addWaitingToSettlementDraft = (): RuleSet => ({
 /** Admin\Finance\PaymentLinkController@draftItems#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:358 */
 export const draftItems = (): RuleSet => ({
   rules: {
-    items: ['required', 'array', 'min:1', 'max:500'],
+    'items': ['required', 'array', 'min:1', 'max:500'],
     'items.*': ['required', 'string', 'regex:/^(intent|link):[0-9]+$/'],
   },
   attributes: {
-    ar: { items: 'مدفوعات التحويل', 'items.*': 'مدفوعات التحويل' },
-    en: { items: 'payout payments', 'items.*': 'payout payments' },
+    ar: { 'items': 'مدفوعات التحويل', 'items.*': 'مدفوعات التحويل' },
+    en: { 'items': 'payout payments', 'items.*': 'payout payments' },
   },
 })
 
 /** Admin\Finance\PaymentLinkController@attributeSettlement#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:391 */
 export const attributeSettlement = (): RuleSet => ({
   rules: {
-    items: ['required', 'array', 'min:1', 'max:500'],
+    'items': ['required', 'array', 'min:1', 'max:500'],
     'items.*': ['required', 'string', 'regex:/^(intent|link):[0-9]+$/'],
-    note: ['required', 'string', 'min:5', 'max:255'],
+    'note': ['required', 'string', 'min:5', 'max:255'],
   },
   attributes: {
-    ar: { items: 'مدفوعات التحويل', 'items.*': 'مدفوعات التحويل', note: 'ما استندتَ إليه' },
-    en: { items: 'payout payments', 'items.*': 'payout payments', note: 'Your evidence' },
+    ar: { 'items': 'مدفوعات التحويل', 'items.*': 'مدفوعات التحويل', 'note': 'ما استندتَ إليه' },
+    en: { 'items': 'payout payments', 'items.*': 'payout payments', 'note': 'Your evidence' },
   },
 })

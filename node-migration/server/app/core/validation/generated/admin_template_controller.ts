@@ -25,8 +25,14 @@ export const cover = (): RuleSet => ({
     cover: ['nullable', 'image', 'max:4096'],
   },
   messages: {
-    ar: { 'cover.image': 'الغلاف صورة — PNG أو JPG أو WEBP', 'cover.max': 'أقصى حجمٍ للغلاف ٤ ميغابايت' },
-    en: { 'cover.image': 'The cover must be an image — PNG, JPG or WEBP', 'cover.max': 'Maximum cover size is 4 MB' },
+    ar: {
+      'cover.image': 'الغلاف صورة — PNG أو JPG أو WEBP',
+      'cover.max': 'أقصى حجمٍ للغلاف ٤ ميغابايت',
+    },
+    en: {
+      'cover.image': 'The cover must be an image — PNG, JPG or WEBP',
+      'cover.max': 'Maximum cover size is 4 MB',
+    },
   },
 })
 

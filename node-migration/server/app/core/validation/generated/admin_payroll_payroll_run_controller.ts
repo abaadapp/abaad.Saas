@@ -11,12 +11,12 @@ export const store = (): RuleSet => ({
 /** Admin\Payroll\PayrollRunController@updateLine#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:169 */
 export const updateLine = (): RuleSet => ({
   rules: {
-    basic: ['required', 'numeric', 'min:0'],
-    allowances: ['required', 'numeric', 'min:0'],
-    overtime: ['required', 'numeric', 'min:0'],
-    deductions: ['required_without:items', 'nullable', 'numeric', 'min:0'],
-    notes: ['nullable', 'string', 'max:255'],
-    items: ['nullable', 'array', 'max:20'],
+    'basic': ['required', 'numeric', 'min:0'],
+    'allowances': ['required', 'numeric', 'min:0'],
+    'overtime': ['required', 'numeric', 'min:0'],
+    'deductions': ['required_without:items', 'nullable', 'numeric', 'min:0'],
+    'notes': ['nullable', 'string', 'max:255'],
+    'items': ['nullable', 'array', 'max:20'],
     'items.*.type': ['required', 'in:"absence","lateness","advance_installment","penalty","other"'],
     'items.*.amount': ['required', 'numeric', 'gt:0'],
     'items.*.reason': ['nullable', 'string', 'max:255'],

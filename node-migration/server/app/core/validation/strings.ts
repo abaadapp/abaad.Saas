@@ -44,10 +44,58 @@ export function isUrl(value: unknown, protocols: string[] = []): boolean {
 }
 
 /* ═════ egulias RFCValidation ═════ */
-const enum T { EMPTY = -1, NUL = 0, HTAB = 9, LF = 10, CR = 13, SP = 32, DQUOTE = 34, OPEN = 40, CLOSE = 41, COMMA = 44, HYPHEN = 45, DOT = 46, SLASH = 47, COLON = 58, SEMI = 59, LT = 60, GT = 62, AT = 64, LBR = 91, BSL = 92, RBR = 93, GENERIC = 300, IPV6 = 301, INVALID = 302, CRLF = 1310, DCOLON = 5858, OTHER = 999 }
+const enum T {
+  EMPTY = -1,
+  NUL = 0,
+  HTAB = 9,
+  LF = 10,
+  CR = 13,
+  SP = 32,
+  DQUOTE = 34,
+  OPEN = 40,
+  CLOSE = 41,
+  COMMA = 44,
+  HYPHEN = 45,
+  DOT = 46,
+  SLASH = 47,
+  COLON = 58,
+  SEMI = 59,
+  LT = 60,
+  GT = 62,
+  AT = 64,
+  LBR = 91,
+  BSL = 92,
+  RBR = 93,
+  GENERIC = 300,
+  IPV6 = 301,
+  INVALID = 302,
+  CRLF = 1310,
+  DCOLON = 5858,
+  OTHER = 999,
+}
 const TYPES: Record<string, T> = {
-  '(': T.OPEN, ')': T.CLOSE, '<': T.LT, '>': T.GT, '[': T.LBR, ']': T.RBR, ':': T.COLON, ';': T.SEMI, '@': T.AT, '\\': T.BSL, '/': T.SLASH, ',': T.COMMA, '.': T.DOT, '"': T.DQUOTE, '-': T.HYPHEN, '::': T.DCOLON,
-  ' ': T.SP, '\t': T.HTAB, '\r': T.CR, '\n': T.LF, '\r\n': T.CRLF, IPv6: T.IPV6,
+  '(': T.OPEN,
+  ')': T.CLOSE,
+  '<': T.LT,
+  '>': T.GT,
+  '[': T.LBR,
+  ']': T.RBR,
+  ':': T.COLON,
+  ';': T.SEMI,
+  '@': T.AT,
+  '\\': T.BSL,
+  '/': T.SLASH,
+  ',': T.COMMA,
+  '.': T.DOT,
+  '"': T.DQUOTE,
+  '-': T.HYPHEN,
+  '::': T.DCOLON,
+  ' ': T.SP,
+  '\t': T.HTAB,
+  '\r': T.CR,
+  '\n': T.LF,
+  '\r\n': T.CRLF,
+  'IPv6': T.IPV6,
 }
 // ما له رقمٌ خاصّ في المعجم ولا يسأل عنه المحلّل: ليس GENERIC وهذا ما يهمّ
 for (const c of "{}'`*!&^$%~|_=+¿?#¡") TYPES[c] = T.OTHER
@@ -63,15 +111,22 @@ class Lexer {
   rec = false
   acc = ''
   constructor(input: string) {
-    for (const m of input.matchAll(/[a-zA-Z]+[46]?|[^\x00-\x7F]|[0-9]+|\r\n|::|\s|./giu)) {
+    for (const m of input.matchAll(/[a-zA-Z]+[46]?|\P{ASCII}|[0-9]+|\r\n|::|\s|./giu)) {
       const v = m[0]
       let t = Object.hasOwn(TYPES, v) ? TYPES[v] : v === '\0' ? T.NUL : undefined
-      if (t === undefined) { t = /[^\p{S}\p{C}]/u.test(v) ? T.GENERIC : T.INVALID; if (t === T.INVALID) this.invalid = true }
+      if (t === undefined) {
+        t = /[^\p{S}\p{C}]/u.test(v) ? T.GENERIC : T.INVALID
+        if (t === T.INVALID) this.invalid = true
+      }
       this.tokens.push({ v, t })
     }
   }
-  is(...t: T[]) { return t.includes(this.cur.t) }
-  next(...t: T[]) { return this.ahead !== null && t.includes(this.ahead.t) }
+  is(...t: T[]) {
+    return t.includes(this.cur.t)
+  }
+  next(...t: T[]) {
+    return this.ahead !== null && t.includes(this.ahead.t)
+  }
   move(): boolean {
     if (this.rec && this.prev === NULL) this.acc += this.cur.v
     this.prev = this.cur
@@ -81,10 +136,17 @@ class Lexer {
     return this.ahead !== null
   }
   /** أيرد النوع من الرمز التالي فصاعدًا؟ */
-  find(t: T) { return (this.ahead !== null && this.ahead.t === t) || this.tokens.slice(this.pos).some((x) => x.t === t) }
+  find(t: T) {
+    return (
+      (this.ahead !== null && this.ahead.t === t) ||
+      this.tokens.slice(this.pos).some((x) => x.t === t)
+    )
+  }
 }
 const BAD = Symbol('invalid email')
-const bad = (): never => { throw BAD }
+const bad = (): never => {
+  throw BAD
+}
 const escaped = (l: Lexer) => l.prev.t === T.BSL && !l.is(T.GENERIC)
 function fws(l: Lexer) {
   if (escaped(l) || !l.is(T.SP, T.HTAB, T.CR, T.LF, T.CRLF)) return
@@ -95,7 +157,10 @@ function fws(l: Lexer) {
 }
 function comment(l: Lexer, local: boolean) {
   let open = 0
-  if (l.is(T.OPEN)) { open++; if (!l.find(T.CLOSE)) bad() }
+  if (l.is(T.OPEN)) {
+    open++
+    if (!l.find(T.CLOSE)) bad()
+  }
   if (l.is(T.CLOSE)) bad()
   for (let more = true; (local ? !l.next(T.AT) : !(open === 0 && l.next(T.DOT))) && more;) {
     if (l.next(T.OPEN)) open++
@@ -106,7 +171,10 @@ function comment(l: Lexer, local: boolean) {
   if (!l.next(local ? T.AT : T.DOT)) bad()
 }
 function dquote(l: Lexer) {
-  const check = () => { if (l.next(T.GENERIC) && l.prev.t === T.GENERIC) bad(); if (!l.find(T.DQUOTE)) bad() }
+  const check = () => {
+    if (l.next(T.GENERIC) && l.prev.t === T.GENERIC) bad()
+    if (!l.find(T.DQUOTE)) bad()
+  }
   check()
   l.move()
   while (!l.is(T.DQUOTE, T.EMPTY)) {
@@ -118,7 +186,8 @@ function dquote(l: Lexer) {
   if (!l.next(T.AT) && l.prev.t !== T.BSL) bad()
 }
 function localPart(l: Lexer) {
-  l.acc = ''; l.rec = true
+  l.acc = ''
+  l.rec = true
   while (!l.is(T.AT, T.EMPTY)) {
     if (l.is(T.DOT) && l.prev.t === T.EMPTY) bad()
     if (l.is(T.DQUOTE)) dquote(l)
@@ -142,21 +211,36 @@ function literal(l: Lexer) {
     if (l.is(T.RBR)) break
   } while (l.move())
 }
-const labelTooLong = (s: string) => (/[^\x00-\x7F]/.test(s) ? s.split('.').some((x) => x !== '' && domainToASCII(x).length > 63) : s.length > 63)
+const labelTooLong = (s: string) =>
+  /\P{ASCII}/u.test(s)
+    ? s.split('.').some((x) => x !== '' && domainToASCII(x).length > 63)
+    : s.length > 63
 function domainPart(l: Lexer) {
-  l.acc = ''; l.rec = true
+  l.acc = ''
+  l.rec = true
   l.move()
   if (l.is(T.DOT, T.HYPHEN)) bad()
   if (l.is(T.EMPTY) || (l.is(T.SP) && !l.next(T.GENERIC))) bad()
   if (l.is(T.AT)) bad()
-  let label = '', comments = false
+  let label = ''
+  let comments = false
   do {
     const prev = l.prev
     if (l.is(T.BSL, T.SLASH)) bad()
-    if (l.is(T.OPEN, T.CLOSE)) { comments = true; comment(l, false) }
+    if (l.is(T.OPEN, T.CLOSE)) {
+      comments = true
+      comment(l, false)
+    }
     if (l.is(T.DOT) && l.next(T.DOT)) bad()
-    if (l.is(T.LBR)) { literal(l); label = ''; break }
-    if (l.is(T.DOT)) { if (labelTooLong(label)) bad(); label = '' }
+    if (l.is(T.LBR)) {
+      literal(l)
+      label = ''
+      break
+    }
+    if (l.is(T.DOT)) {
+      if (labelTooLong(label)) bad()
+      label = ''
+    }
     label += l.cur.v
     fws(l)
     if (l.is(T.LBR) && prev.t !== T.AT) bad()
@@ -175,7 +259,15 @@ export function isEmail(value: unknown): boolean {
   if (typeof value !== 'string' || /[\r\n]/.test(value) || !validUtf8(value)) return false
   const l = new Lexer(value)
   if (l.invalid) return false
-  l.move(); l.move()
+  l.move()
+  l.move()
   if (l.is(T.AT)) return false
-  try { localPart(l); domainPart(l); return true } catch (e) { if (e === BAD) return false; throw e }
+  try {
+    localPart(l)
+    domainPart(l)
+    return true
+  } catch (e) {
+    if (e === BAD) return false
+    throw e
+  }
 }

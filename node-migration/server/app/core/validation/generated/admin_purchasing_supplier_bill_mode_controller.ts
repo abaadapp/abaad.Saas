@@ -9,6 +9,9 @@ export const update = (): RuleSet => ({
   },
   messages: {
     ar: { 'confirm.accepted': 'اقرأ التحذير وأكّده قبل أن تغيّر طريقة سندات الموردين.' },
-    en: { 'confirm.accepted': 'Read the warning and confirm it before changing the supplier bills method.' },
+    en: {
+      'confirm.accepted':
+        'Read the warning and confirm it before changing the supplier bills method.',
+    },
   },
 })

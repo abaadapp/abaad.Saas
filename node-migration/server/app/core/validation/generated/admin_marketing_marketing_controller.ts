@@ -6,11 +6,18 @@ import { type Id, type RuleSet } from '../rule_set.js'
 export const saveWebsite = (): RuleSet => ({
   rules: {
     site_on: ['sometimes', 'boolean'],
-    site_domain: ['nullable', 'string', 'max:255', 'regex:/^[a-zA-Z0-9][a-zA-Z0-9\\-\\.]*\\.[a-zA-Z]{2,}$/'],
+    site_domain: [
+      'nullable',
+      'string',
+      'max:255',
+      'regex:/^[a-zA-Z0-9][a-zA-Z0-9\\-\\.]*\\.[a-zA-Z]{2,}$/',
+    ],
   },
   messages: {
     ar: { 'site_domain.regex': 'اكتب النطاق وحده بلا https:// ولا مسار — مثل: mystore.om' },
-    en: { 'site_domain.regex': 'Enter the domain alone, without https:// or a path — e.g. mystore.om' },
+    en: {
+      'site_domain.regex': 'Enter the domain alone, without https:// or a path — e.g. mystore.om',
+    },
   },
 })
 
@@ -24,10 +31,10 @@ export const saveDomainPath = (): RuleSet => ({
 /** Admin\Marketing\MarketingController@publishProducts#1 — app/Http/Controllers/Admin/Marketing/MarketingController.php:163 */
 export const publishProducts = (): RuleSet => ({
   rules: {
-    ids: ['nullable', 'array'],
+    'ids': ['nullable', 'array'],
     'ids.*': ['integer'],
-    published: ['required', 'boolean'],
-    all: ['nullable', 'boolean'],
+    'published': ['required', 'boolean'],
+    'all': ['nullable', 'boolean'],
   },
 })
 
@@ -59,7 +66,11 @@ export const saveStore = (p: { bid: Id }): RuleSet => ({
     store_instagram: ['nullable', 'string', 'max:100'],
     store_pay_cod: ['sometimes', 'boolean'],
     store_pay_transfer: ['sometimes', 'boolean'],
-    store_branch_id: ['nullable', 'integer', `exists:branches,id,business_id,"${p.bid}",deleted_at,"NULL"`],
+    store_branch_id: [
+      'nullable',
+      'integer',
+      `exists:branches,id,business_id,"${p.bid}",deleted_at,"NULL"`,
+    ],
     store_pickup_branch_choice: ['sometimes', 'boolean'],
     store_paid_receipt: ['sometimes', 'boolean'],
     store_thanks_title: ['nullable', 'string', 'max:120'],
@@ -148,8 +159,18 @@ export const uploadStoreImage = (): RuleSet => ({
     image: ['required', 'file', 'max:2048'],
   },
   messages: {
-    ar: { 'image.required': 'اختر صورة لترفعها.', 'image.uploaded': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.', 'image.file': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.', 'image.max': 'أقصى حجمٍ للصورة 2 ميغابايت.' },
-    en: { 'image.required': 'Choose an image to upload.', 'image.uploaded': 'The image could not be uploaded — the largest size allowed is 2 MB.', 'image.file': 'The image could not be uploaded — the largest size allowed is 2 MB.', 'image.max': 'The largest image allowed is 2 MB.' },
+    ar: {
+      'image.required': 'اختر صورة لترفعها.',
+      'image.uploaded': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.',
+      'image.file': 'تعذّر رفع الصورة — أقصى حجمٍ 2 ميغابايت.',
+      'image.max': 'أقصى حجمٍ للصورة 2 ميغابايت.',
+    },
+    en: {
+      'image.required': 'Choose an image to upload.',
+      'image.uploaded': 'The image could not be uploaded — the largest size allowed is 2 MB.',
+      'image.file': 'The image could not be uploaded — the largest size allowed is 2 MB.',
+      'image.max': 'The largest image allowed is 2 MB.',
+    },
   },
 })
 
@@ -177,8 +198,14 @@ export const saveLoyalty = (): RuleSet => ({
     loyalty_redeem_min: ['required', 'integer', 'min:0'],
   },
   messages: {
-    ar: { 'loyalty_earn_rate.max': 'كلّ 100 نقطة تساوي 1 عند الاستبدال، فمنحُ  نقطةً لكل وحدةٍ يعيد للزبون 0٪ من فاتورته.' },
-    en: { 'loyalty_earn_rate.max': 'Every 100 points redeem for 1, so awarding  points per unit gives the customer back 0% of their bill.' },
+    ar: {
+      'loyalty_earn_rate.max':
+        'كلّ 100 نقطة تساوي 1 عند الاستبدال، فمنحُ  نقطةً لكل وحدةٍ يعيد للزبون 0٪ من فاتورته.',
+    },
+    en: {
+      'loyalty_earn_rate.max':
+        'Every 100 points redeem for 1, so awarding  points per unit gives the customer back 0% of their bill.',
+    },
   },
 })
 

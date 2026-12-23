@@ -5,7 +5,10 @@ import { type RuleSet } from '../rule_set.js'
  * في المصدر: Books::manualKinds */
 export const store = (): RuleSet => ({
   rules: {
-    kind: ['required', 'in:"expense","other_income","owner_deposit","owner_withdrawal","cash_to_bank","bank_to_cash"'],
+    kind: [
+      'required',
+      'in:"expense","other_income","owner_deposit","owner_withdrawal","cash_to_bank","bank_to_cash"',
+    ],
     amount: ['required', 'numeric', 'min:0.001'],
     side: ['nullable', 'in:"cash","bank"'],
     description: ['nullable', 'string', 'max:255'],
@@ -14,7 +17,14 @@ export const store = (): RuleSet => ({
     client_uuid: ['nullable', 'string', 'max:64'],
   },
   messages: {
-    ar: { 'kind.in': 'اختر نوع الحركة — ومبيعات نقطة البيع تُسجَّل من نقطة البيع لا من هنا.', 'amount.min': 'المبلغ يجب أن يكون أكبر من صفر' },
-    en: { 'kind.in': 'Choose a movement type — point-of-sale sales are recorded at the register, not here.', 'amount.min': 'The amount must be greater than zero' },
+    ar: {
+      'kind.in': 'اختر نوع الحركة — ومبيعات نقطة البيع تُسجَّل من نقطة البيع لا من هنا.',
+      'amount.min': 'المبلغ يجب أن يكون أكبر من صفر',
+    },
+    en: {
+      'kind.in':
+        'Choose a movement type — point-of-sale sales are recorded at the register, not here.',
+      'amount.min': 'The amount must be greater than zero',
+    },
   },
 })

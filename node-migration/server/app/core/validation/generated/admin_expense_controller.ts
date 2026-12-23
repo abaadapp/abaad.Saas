@@ -19,8 +19,14 @@ export const store = (): RuleSet => ({
     request_key: ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
   },
   messages: {
-    ar: { 'attachment.extensions': 'الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.', 'attachment.max': 'أقصى حجم للمرفق 10 ميجابايت.' },
-    en: { 'attachment.extensions': 'Supported formats: JPG, PNG, PDF, WEBP, HEIC.', 'attachment.max': 'Max attachment size 10 MB.' },
+    ar: {
+      'attachment.extensions': 'الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.',
+      'attachment.max': 'أقصى حجم للمرفق 10 ميجابايت.',
+    },
+    en: {
+      'attachment.extensions': 'Supported formats: JPG, PNG, PDF, WEBP, HEIC.',
+      'attachment.max': 'Max attachment size 10 MB.',
+    },
   },
   attributes: {
     ar: { attachment: 'المرفق' },

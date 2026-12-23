@@ -5,9 +5,9 @@ import { type Id, type RuleSet } from '../rule_set.js'
  * في المصدر: $bid */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
-    entry_date: ['required', 'date'],
-    description: ['required', 'string', 'max:255'],
-    lines: ['required', 'array', 'min:2'],
+    'entry_date': ['required', 'date'],
+    'description': ['required', 'string', 'max:255'],
+    'lines': ['required', 'array', 'min:2'],
     'lines.*.account_id': ['required', `exists:accounts,id,business_id,"${p.bid}"`],
     'lines.*.debit': ['nullable', 'numeric', 'min:0'],
     'lines.*.credit': ['nullable', 'numeric', 'min:0'],

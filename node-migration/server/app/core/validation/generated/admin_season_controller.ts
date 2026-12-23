@@ -4,7 +4,7 @@ import { type RuleSet } from '../rule_set.js'
 /** Admin\SeasonController@attach#1 — app/Http/Controllers/Admin/SeasonController.php:202 */
 export const attach = (): RuleSet => ({
   rules: {
-    product_ids: ['required', 'array', 'min:1', 'max:200'],
+    'product_ids': ['required', 'array', 'min:1', 'max:200'],
     'product_ids.*': ['integer'],
   },
 })

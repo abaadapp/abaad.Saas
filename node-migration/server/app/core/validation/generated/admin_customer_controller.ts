@@ -49,8 +49,16 @@ export const internal = (p: { today: string }): RuleSet => ({
     alert_reason: ['nullable', 'string', 'max:1000'],
   },
   messages: {
-    ar: { 'birth_day.required_with': 'اكتب اليوم مع الشهر.', 'birth_month.required_with': 'اكتب الشهر مع اليوم.', 'alert_type.required_if': 'اختر نوع التنبيه: تحذير أو حظر البيع.' },
-    en: { 'birth_day.required_with': 'Enter the day together with the month.', 'birth_month.required_with': 'Enter the month together with the day.', 'alert_type.required_if': 'Choose the alert type: warning or block sale.' },
+    ar: {
+      'birth_day.required_with': 'اكتب اليوم مع الشهر.',
+      'birth_month.required_with': 'اكتب الشهر مع اليوم.',
+      'alert_type.required_if': 'اختر نوع التنبيه: تحذير أو حظر البيع.',
+    },
+    en: {
+      'birth_day.required_with': 'Enter the day together with the month.',
+      'birth_month.required_with': 'Enter the month together with the day.',
+      'alert_type.required_if': 'Choose the alert type: warning or block sale.',
+    },
   },
 })
 

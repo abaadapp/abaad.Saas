@@ -23,22 +23,24 @@ export const saveSeo = (): RuleSet => ({
  * في المصدر: $english */
 export const themedSaveSeo = (p: { context: 'english' | 'arabic-only' }): RuleSet => {
   switch (p.context) {
-    case 'english': return {
-      rules: {
-        store_seo_title: ['nullable', 'string', 'max:70'],
-        store_seo_desc: ['nullable', 'string', 'max:170'],
-        store_seo_index: ['required', 'boolean'],
-        store_seo_title_en: ['nullable', 'string', 'max:70'],
-        store_seo_desc_en: ['nullable', 'string', 'max:170'],
-      },
-    }
-    case 'arabic-only': return {
-      rules: {
-        store_seo_title: ['nullable', 'string', 'max:70'],
-        store_seo_desc: ['nullable', 'string', 'max:170'],
-        store_seo_index: ['required', 'boolean'],
-      },
-    }
+    case 'english':
+      return {
+        rules: {
+          store_seo_title: ['nullable', 'string', 'max:70'],
+          store_seo_desc: ['nullable', 'string', 'max:170'],
+          store_seo_index: ['required', 'boolean'],
+          store_seo_title_en: ['nullable', 'string', 'max:70'],
+          store_seo_desc_en: ['nullable', 'string', 'max:170'],
+        },
+      }
+    case 'arabic-only':
+      return {
+        rules: {
+          store_seo_title: ['nullable', 'string', 'max:70'],
+          store_seo_desc: ['nullable', 'string', 'max:170'],
+          store_seo_index: ['required', 'boolean'],
+        },
+      }
   }
 }
 

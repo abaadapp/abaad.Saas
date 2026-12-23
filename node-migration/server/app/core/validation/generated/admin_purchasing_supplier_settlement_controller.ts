@@ -5,12 +5,12 @@ import { type Id, type RuleSet } from '../rule_set.js'
  * في المصدر: $bid */
 export const pay = (p: { bid: Id }): RuleSet => ({
   rules: {
-    amount: ['required', 'numeric', 'min:0.001'],
-    paid_at: ['nullable', 'date'],
-    from: ['required', 'in:"cash","bank"'],
-    bank_account_id: ['nullable', 'integer', `exists:bank_accounts,id,business_id,"${p.bid}"`],
-    request_key: ['required', 'string', 'max:64'],
-    allocations: ['nullable', 'array'],
+    'amount': ['required', 'numeric', 'min:0.001'],
+    'paid_at': ['nullable', 'date'],
+    'from': ['required', 'in:"cash","bank"'],
+    'bank_account_id': ['nullable', 'integer', `exists:bank_accounts,id,business_id,"${p.bid}"`],
+    'request_key': ['required', 'string', 'max:64'],
+    'allocations': ['nullable', 'array'],
     'allocations.*.invoice_id': ['required', 'integer', 'distinct'],
     'allocations.*.amount': ['required', 'numeric', 'min:0.001'],
   },

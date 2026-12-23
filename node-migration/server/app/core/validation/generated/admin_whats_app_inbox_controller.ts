@@ -5,9 +5,9 @@ import { type RuleSet } from '../rule_set.js'
  * في المصدر: WhatsAppMedia::rules */
 export const reply = (): RuleSet => ({
   rules: {
-    body: ['nullable', 'string', 'max:4000'],
-    client_key: ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
-    files: ['nullable', 'array', 'max:3'],
+    'body': ['nullable', 'string', 'max:4000'],
+    'client_key': ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+    'files': ['nullable', 'array', 'max:3'],
     'files.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,webp,pdf'],
   },
 })

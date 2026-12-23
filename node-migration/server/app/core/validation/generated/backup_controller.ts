@@ -15,7 +15,10 @@ export const restoreLatest = (): RuleSet => ({
   },
   messages: {
     ar: { 'confirm.accepted': 'الاستعادة تمحو بيانات متجرك كلَّها ولا رجعة بعدها — أكِّدها لتمضي.' },
-    en: { 'confirm.accepted': 'Restoring wipes all your shop\'s data and cannot be undone — confirm it to proceed.' },
+    en: {
+      'confirm.accepted':
+        "Restoring wipes all your shop's data and cannot be undone — confirm it to proceed.",
+    },
   },
 })
 
@@ -27,6 +30,9 @@ export const restore = (): RuleSet => ({
   },
   messages: {
     ar: { 'confirm.accepted': 'الاستعادة تمحو بيانات متجرك كلَّها ولا رجعة بعدها — أكِّدها لتمضي.' },
-    en: { 'confirm.accepted': 'Restoring wipes all your shop\'s data and cannot be undone — confirm it to proceed.' },
+    en: {
+      'confirm.accepted':
+        "Restoring wipes all your shop's data and cannot be undone — confirm it to proceed.",
+    },
   },
 })

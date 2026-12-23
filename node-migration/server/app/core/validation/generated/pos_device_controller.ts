@@ -12,8 +12,22 @@ export const activate = (): RuleSet => ({
     confirm_active: ['boolean'],
   },
   attributes: {
-    ar: { branch_id: 'الفرع', name: 'اسم الجهاز', mode: 'نوع التفعيل', replaces: 'الصندوق القديم', version: 'حال الصندوق', confirm_active: 'تأكيد الاستبدال' },
-    en: { branch_id: 'Branch', name: 'Device name', mode: 'Activation type', replaces: 'Old register', version: 'Register state', confirm_active: 'Replacement confirmation' },
+    ar: {
+      branch_id: 'الفرع',
+      name: 'اسم الجهاز',
+      mode: 'نوع التفعيل',
+      replaces: 'الصندوق القديم',
+      version: 'حال الصندوق',
+      confirm_active: 'تأكيد الاستبدال',
+    },
+    en: {
+      branch_id: 'Branch',
+      name: 'Device name',
+      mode: 'Activation type',
+      replaces: 'Old register',
+      version: 'Register state',
+      confirm_active: 'Replacement confirmation',
+    },
   },
 })
 

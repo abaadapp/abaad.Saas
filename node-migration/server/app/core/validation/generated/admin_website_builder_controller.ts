@@ -5,7 +5,10 @@ import { type RuleSet } from '../rule_set.js'
 export const store = (): RuleSet => ({
   rules: {
     goal: ['nullable', 'in:"store","catalog","profile"'],
-    template: ['required', 'in:"atelier","souq","bloom","mono","minimal","modern","bold","luxury","fashion","food"'],
+    template: [
+      'required',
+      'in:"atelier","souq","bloom","mono","minimal","modern","bold","luxury","fashion","food"',
+    ],
     name: ['nullable', 'string', 'max:120'],
     tagline: ['nullable', 'string', 'max:255'],
   },

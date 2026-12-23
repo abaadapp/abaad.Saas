@@ -1,6 +1,7 @@
 // C1 — يولّد إعلانات القواعد لكلّ موضعٍ من الجرد: server/app/core/validation/generated/<متحكّم>.ts (لا تُحرَّر باليد)
 //   php c1/inventory.php && C1_ENV=2 php c1/inventory.php && node c1/generate.mjs
 // ما يختلف بين متجر 1 (صفّ 990001) ومتجر 2 (صفّ 990003) يصير معاملًا: bid للمتجر وid للصفّ وuserId للمستخدم وtoday لليوم (بمنطقة التطبيق)؛ وما لا يُفسَّر بها يبقى في DYNAMIC ليكتبه الناقل من المصدر.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'server/app/core/validation/generated')
@@ -51,10 +52,10 @@ const node = (a, b, attr) => {
 const wheres = (a, b) => `[${a.map((w, i) => `{ t: '${w.t}', ${w.c ? `c: ${J(w.c)}, ` : ''}${w.o ? `o: ${J(w.o)}, ` : ''}${'v' in w ? `v: ${value(w.v, b[i].v)}, ` : ''}${w.w ? `w: ${wheres(w.w, b[i].w)}, ` : ''}b: '${w.b}' }`).join(', ')}]`
 const texts = (m) => { if (!m) return null; const o = (l) => `{ ${m[l].map(([k, v]) => `${key(k)}: ${typeof v === 'string' ? J(v) : JSON.stringify(v)}`).join(', ')} }`; return JSON.stringify(m.ar) === JSON.stringify(m.en) ? `both(${o('ar')})` : `{\n    ar: ${o('ar')},\n    en: ${o('en')},\n  }` }
 const files = new Map()
-const safe = (n) => (/^(delete|import|export|new|switch|default|return|function|class|in|do|if|for|void|with|try|catch|throw|var|let|const|case|enum|static|yield|await|package|public|private)$/.test(n) ? `${n}_` : n)
+const safe = (n) => (/^(delete|import|export|new|switch|default|return|function|class|in|do|if|for|void|with|try|catch|throw|var|let|const|case|enum|static|yield|await|package|public|private)$/.test(n) ? `${n}Rules` : n)
 const slug = (id) => id.split('@')[0].replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/\\/g, '_').toLowerCase()
 A.forEach((s, i) => {
-  const f = slug(s.id), [method, n] = s.id.split('@')[1].split('#'), name = (method || 'main') + (n === '1' ? '' : `_${n}`)
+  const f = slug(s.id), [method, n] = s.id.split('@')[1].split('#'), name = (method || 'main') + (n === '1' ? '' : n)
   if (!files.has(f)) files.set(f, { used: new Set(), out: [], ids: [] })
   const file = files.get(f)
   used = file.used; params = new Set()
@@ -87,5 +88,6 @@ for (const [f, { used: u, out }] of files) {
   writeFileSync(resolve(OUT, `${f}.ts`), `/* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */\n${imp.join('\n')}\n\n${out.join('\n')}`)
 }
 writeFileSync(resolve(OUT, 'index.ts'), `/* مولَّد من c1/generate.mjs — معرّف الموضع في الجرد ⇒ [الملفّ، الدالّة] */\nexport const SITES: Record<string, [() => Promise<any>, string]> = {\n${[...files].flatMap(([f, { ids }]) => ids.map(([id, n]) => `  ${J(id)}: [() => import('./${f}.js'), ${J(n)}],`)).join('\n')}\n}\n`)
+execFileSync('npx', ['prettier', '--write', '--log-level', 'warn', 'app/core/validation/generated', 'app/core/validation/lang_data.ts'], { cwd: resolve(POC, 'server'), stdio: 'inherit' })
 console.log(`generated: ${A.length} موضعًا في ${files.size} ملفًّا، ${dynamic.length} قيمة DYNAMIC`)
 for (const d of dynamic) console.log('  ' + d.slice(0, 200))

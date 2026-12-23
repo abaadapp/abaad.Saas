@@ -1,6 +1,6 @@
 // C1 — واجهة المحرّك في TypeScript: ما لا نظير له في متّجهات Laravel (أشكال المدخل في JS، الخطّافات، الأخطاء الصريحة)
 import { V } from './lib/codec.mjs'
-const { Validator, ValidationException, MessageBag, RULES } = await V('validator.ts'), { Rule, DbRule } = await V('rule.ts'), { Password } = await V('password.ts'), { UploadedFile } = await V('files.ts'), { PhpArray } = await V('php.ts'), { __ } = await V('translator.ts')
+const { Validator, ValidationException, MessageBag, RULES } = await V('validator.ts'), { Rule, DbRule } = await V('rule.ts'), { Password } = await V('password.ts'), { UploadedFile } = await V('files.ts'), { PhpArray } = await V('php.ts'), { trans } = await V('translator.ts')
 const o = { locale: 'en' }
 let bad = 0, n = 0
 const eq = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log(`DIFF ${name}\n  got =${JSON.stringify(got)}\n  want=${JSON.stringify(want)}`) } }
@@ -31,7 +31,7 @@ eq('one error', ValidationException.withMessages({ a: 'x' }, 'ar').message, 'x')
 eq('two', ValidationException.withMessages({ a: 'x', b: 'y' }, 'en').message, 'x (and 1 more error)')
 const bag = new MessageBag(); eq('bag', [bag.isEmpty(), bag.has('a'), (bag.add('a', ''), bag.has('a')), (bag.add('b', 'q'), bag.has('b')), bag.all()], [true, false, false, true, ['', 'q']])
 // __() ببدائلها: الأطول أوّلًا ومرّةً واحدة
-eq('__', [__('ar', 'a :name :names :Name :NAME', { name: 'x:names', names: 'y' }), __('en', 'لا مفتاح كهذا :n', { n: null }), __('ar', 'k')], ['a x:names y X:names X:NAMES', 'لا مفتاح كهذا ', 'k'])
+eq('trans', [trans('ar', 'a :name :names :Name :NAME', { name: 'x:names', names: 'y' }), trans('en', 'لا مفتاح كهذا :n', { n: null }), trans('ar', 'k')], ['a x:names y X:names X:NAMES', 'لا مفتاح كهذا ', 'k'])
 // أخطاءٌ صريحة لا نتائج مخترعة
 const boom = async (name, r, d, part, m) => { const x = await run(d ?? { a: '1' }, r, m); eq(name, typeof x === 'string' && x.includes(part), true) }
 await boom('unported', { a: 'ip' }, null, 'غير منقولة'); await boom('unknown', { a: 'nope' }, null, 'does not exist'); await boom('no db', { a: 'exists:x,id' }, null, 'opt.db'); await boom('no password', { a: 'current_password' }, null, 'currentPassword'); await boom('email dns', { a: 'email:dns' }, null, 'غير منقول')

@@ -58,17 +58,34 @@ export const confirmBilling = (): RuleSet => ({
     evidence_card: ['accepted'],
   },
   messages: {
-    ar: { 'evidence_checked.accepted': 'أقرّ أنك رأيت معرّف هذا الحساب في الدليل.', 'evidence_owner.accepted': 'أقرّ أن مالك الحساب نشاط التاجر.', 'evidence_card.accepted': 'أقرّ أن وسيلة الدفع للتاجر لا لأبعاد ولا لشريك.' },
-    en: { 'evidence_checked.accepted': 'Confirm that you saw this account\'s ID in the evidence.', 'evidence_owner.accepted': 'Confirm that the account\'s owner is the merchant\'s business.', 'evidence_card.accepted': 'Confirm that the payment method belongs to the merchant, not to Abaad or a partner.' },
+    ar: {
+      'evidence_checked.accepted': 'أقرّ أنك رأيت معرّف هذا الحساب في الدليل.',
+      'evidence_owner.accepted': 'أقرّ أن مالك الحساب نشاط التاجر.',
+      'evidence_card.accepted': 'أقرّ أن وسيلة الدفع للتاجر لا لأبعاد ولا لشريك.',
+    },
+    en: {
+      'evidence_checked.accepted': "Confirm that you saw this account's ID in the evidence.",
+      'evidence_owner.accepted': "Confirm that the account's owner is the merchant's business.",
+      'evidence_card.accepted':
+        'Confirm that the payment method belongs to the merchant, not to Abaad or a partner.',
+    },
   },
   attributes: {
-    ar: { evidence_kind: 'نوع الدليل', evidence_reference: 'مرجع الدليل', evidence_waba_id: 'معرّف الحساب' },
-    en: { evidence_kind: 'Evidence type', evidence_reference: 'Evidence reference', evidence_waba_id: 'Account ID' },
+    ar: {
+      evidence_kind: 'نوع الدليل',
+      evidence_reference: 'مرجع الدليل',
+      evidence_waba_id: 'معرّف الحساب',
+    },
+    en: {
+      evidence_kind: 'Evidence type',
+      evidence_reference: 'Evidence reference',
+      evidence_waba_id: 'Account ID',
+    },
   },
 })
 
 /** SuperAdmin\WhatsAppController@confirmBilling#2 — app/Http/Controllers/SuperAdmin/WhatsAppController.php:560 */
-export const confirmBilling_2 = (): RuleSet => ({
+export const confirmBilling2 = (): RuleSet => ({
   rules: {
     evidence_kind: ['required', 'in:"meta_invoice","payment_settings"'],
     evidence_reference: ['required', 'string', 'min:3', 'max:120'],

@@ -21,16 +21,16 @@ export const store = (): RuleSet => ({
 /** SuperAdmin\CrmController@update#1 — app/Http/Controllers/SuperAdmin/CrmController.php:397 */
 export const update = (): RuleSet => ({
   rules: {
-    name: ['nullable', 'string', 'max:150'],
-    business_name: ['nullable', 'string', 'max:150'],
-    wilayat: ['nullable', 'string', 'max:80'],
-    branches_count: ['nullable', 'integer', 'min:0', 'max:10000'],
-    current_system: ['nullable', 'string', 'max:120'],
-    source: ['required', 'in:"whatsapp","phone","manual","website","referral","instagram"'],
-    interested_plan_id: ['nullable', 'integer', 'exists:plans,id'],
-    expected_value: ['nullable', 'numeric', 'min:0', 'max:9999999'],
-    next_follow_up_at: ['nullable', 'date'],
-    tags: ['nullable', 'array', 'max:12'],
+    'name': ['nullable', 'string', 'max:150'],
+    'business_name': ['nullable', 'string', 'max:150'],
+    'wilayat': ['nullable', 'string', 'max:80'],
+    'branches_count': ['nullable', 'integer', 'min:0', 'max:10000'],
+    'current_system': ['nullable', 'string', 'max:120'],
+    'source': ['required', 'in:"whatsapp","phone","manual","website","referral","instagram"'],
+    'interested_plan_id': ['nullable', 'integer', 'exists:plans,id'],
+    'expected_value': ['nullable', 'numeric', 'min:0', 'max:9999999'],
+    'next_follow_up_at': ['nullable', 'date'],
+    'tags': ['nullable', 'array', 'max:12'],
     'tags.*': ['string', 'max:30'],
   },
   attributes: {
@@ -43,14 +43,20 @@ export const update = (): RuleSet => ({
  * في المصدر: Crm::boardStages */
 export const stage = (): RuleSet => ({
   rules: {
-    stage: ['required', 'in:"new","contacted","interested","qualified","trial","quotation","decision"'],
+    stage: [
+      'required',
+      'in:"new","contacted","interested","qualified","trial","quotation","decision"',
+    ],
   },
 })
 
 /** SuperAdmin\CrmController@lose#1 — app/Http/Controllers/SuperAdmin/CrmController.php:444 */
 export const lose = (): RuleSet => ({
   rules: {
-    lost_reason: ['required', 'in:"price","competitor","missing_feature","not_ready","no_response","other"'],
+    lost_reason: [
+      'required',
+      'in:"price","competitor","missing_feature","not_ready","no_response","other"',
+    ],
     lost_note: ['nullable', 'string', 'max:300'],
   },
   attributes: {

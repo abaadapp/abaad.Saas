@@ -6,8 +6,19 @@ import { type Id, type RuleSet } from '../rule_set.js'
  * في المصدر: $bid، JobTitle::roles */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
-    name: ['required', 'string', 'max:255', DbRule.raw('unique:job_titles,name,NULL,id', [[{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }]])],
-    role: ['nullable', 'string', 'in:"manager","accountant","inventory","sales","delivery","cashier"'],
+    name: [
+      'required',
+      'string',
+      'max:255',
+      DbRule.raw('unique:job_titles,name,NULL,id', [
+        [{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }],
+      ]),
+    ],
+    role: [
+      'nullable',
+      'string',
+      'in:"manager","accountant","inventory","sales","delivery","cashier"',
+    ],
     description: ['nullable', 'string', 'max:255'],
   },
   messages: {
@@ -24,8 +35,19 @@ export const store = (p: { bid: Id }): RuleSet => ({
  * في المصدر: $bid، $title->id، JobTitle::roles */
 export const update = (p: { bid: Id; id: Id }): RuleSet => ({
   rules: {
-    name: ['required', 'string', 'max:255', DbRule.raw(`unique:job_titles,name,"${p.id}",id`, [[{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }]])],
-    role: ['nullable', 'string', 'in:"manager","accountant","inventory","sales","delivery","cashier"'],
+    name: [
+      'required',
+      'string',
+      'max:255',
+      DbRule.raw(`unique:job_titles,name,"${p.id}",id`, [
+        [{ t: 'basic', c: 'business_id', o: '=', v: p.bid, b: 'and' }],
+      ]),
+    ],
+    role: [
+      'nullable',
+      'string',
+      'in:"manager","accountant","inventory","sales","delivery","cashier"',
+    ],
     description: ['nullable', 'string', 'max:255'],
   },
   messages: {

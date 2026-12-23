@@ -51,8 +51,28 @@ export const update = (): RuleSet => ({
     signup_agreement_required: ['nullable', 'in:0,1'],
   },
   attributes: {
-    ar: { trial_days: 'مدة الفترة التجريبية', grace_days: 'مهلة السماح', vat_rate: 'نسبة الضريبة', official_email: 'البريد الرسمي', from_address: 'بريد المُرسِل', legal_name: 'الاسم القانوني', legal_trade_name: 'الاسم التجاري', legal_cr: 'رقم السجل التجاري', legal_address: 'العنوان القانوني' },
-    en: { trial_days: 'Trial period length', grace_days: 'Grace period', vat_rate: 'Tax rate', official_email: 'Official email', from_address: 'Sender email', legal_name: 'Legal name', legal_trade_name: 'Trade name', legal_cr: 'Commercial registration number', legal_address: 'Legal address' },
+    ar: {
+      trial_days: 'مدة الفترة التجريبية',
+      grace_days: 'مهلة السماح',
+      vat_rate: 'نسبة الضريبة',
+      official_email: 'البريد الرسمي',
+      from_address: 'بريد المُرسِل',
+      legal_name: 'الاسم القانوني',
+      legal_trade_name: 'الاسم التجاري',
+      legal_cr: 'رقم السجل التجاري',
+      legal_address: 'العنوان القانوني',
+    },
+    en: {
+      trial_days: 'Trial period length',
+      grace_days: 'Grace period',
+      vat_rate: 'Tax rate',
+      official_email: 'Official email',
+      from_address: 'Sender email',
+      legal_name: 'Legal name',
+      legal_trade_name: 'Trade name',
+      legal_cr: 'Commercial registration number',
+      legal_address: 'Legal address',
+    },
   },
 })
 
@@ -63,7 +83,13 @@ export const billingLogo = (): RuleSet => ({
     remove: ['nullable', 'boolean'],
   },
   messages: {
-    ar: { 'logo.image': 'الشعار صورة — PNG أو JPG أو WEBP', 'logo.max': 'أقصى حجمٍ للشعار ٢ ميغابايت' },
-    en: { 'logo.image': 'The logo must be an image — PNG, JPG or WEBP', 'logo.max': 'The logo may not exceed 2 MB' },
+    ar: {
+      'logo.image': 'الشعار صورة — PNG أو JPG أو WEBP',
+      'logo.max': 'أقصى حجمٍ للشعار ٢ ميغابايت',
+    },
+    en: {
+      'logo.image': 'The logo must be an image — PNG, JPG or WEBP',
+      'logo.max': 'The logo may not exceed 2 MB',
+    },
   },
 })

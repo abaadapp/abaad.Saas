@@ -5,9 +5,9 @@ import { type RuleSet } from '../rule_set.js'
  * في المصدر: Support::fileRules */
 export const reply = (): RuleSet => ({
   rules: {
-    body: ['required', 'string', 'max:5000'],
-    internal: ['boolean'],
-    files: ['nullable', 'array', 'max:3'],
+    'body': ['required', 'string', 'max:5000'],
+    'internal': ['boolean'],
+    'files': ['nullable', 'array', 'max:3'],
     'files.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,webp,pdf'],
   },
 })

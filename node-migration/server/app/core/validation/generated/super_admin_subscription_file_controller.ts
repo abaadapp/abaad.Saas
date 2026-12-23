@@ -4,10 +4,10 @@ import { type RuleSet } from '../rule_set.js'
 /** SuperAdmin\SubscriptionFileController@send#1 — app/Http/Controllers/SuperAdmin/SubscriptionFileController.php:73 */
 export const send = (): RuleSet => ({
   rules: {
-    kinds: ['required', 'array', 'min:1', 'max:3'],
+    'kinds': ['required', 'array', 'min:1', 'max:3'],
     'kinds.*': ['string', 'in:"invoice","contract","file","link"'],
-    language: ['nullable', 'in:ar,en'],
-    invoice: ['nullable', 'integer'],
+    'language': ['nullable', 'in:ar,en'],
+    'invoice': ['nullable', 'integer'],
   },
 })
 

@@ -2,7 +2,7 @@
 import { type RuleSet } from '../rule_set.js'
 
 /** SuperAdmin\ChannelAutomationsController@switch#1 — app/Http/Controllers/SuperAdmin/ChannelAutomationsController.php:18 */
-export const switch_ = (): RuleSet => ({
+export const switchRules = (): RuleSet => ({
   rules: {
     mode: ['required', 'string', 'in:"off","pilot","all"'],
     pilot: ['nullable', 'string', 'max:600'],

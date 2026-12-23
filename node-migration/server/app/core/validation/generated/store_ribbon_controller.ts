@@ -7,7 +7,13 @@ export const giftCard = (): RuleSet => ({
     file: ['required', 'file', 'mimes:jpg,jpeg,png,webp,heic,pdf', 'max:5120'],
   },
   messages: {
-    ar: { 'file.mimes': 'نوع الملف غير مدعوم — صورة أو PDF.', 'file.max': 'الملف أكبر من المسموح.' },
-    en: { 'file.mimes': 'Unsupported file type — image or PDF.', 'file.max': 'The file is larger than allowed.' },
+    ar: {
+      'file.mimes': 'نوع الملف غير مدعوم — صورة أو PDF.',
+      'file.max': 'الملف أكبر من المسموح.',
+    },
+    en: {
+      'file.mimes': 'Unsupported file type — image or PDF.',
+      'file.max': 'The file is larger than allowed.',
+    },
   },
 })

@@ -21,7 +21,7 @@ export const connect = (): RuleSet => ({
 })
 
 /** Admin\WhatsAppController@connect#2 — app/Http/Controllers/Admin/WhatsAppController.php:400 */
-export const connect_2 = (): RuleSet => ({
+export const connect2 = (): RuleSet => ({
   rules: {
     phone_number_id: ['required', 'string', 'max:100'],
     waba_id: ['nullable', 'string', 'max:100'],

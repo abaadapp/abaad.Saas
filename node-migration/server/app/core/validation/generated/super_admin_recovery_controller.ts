@@ -8,7 +8,13 @@ export const setEmail = (): RuleSet => ({
     recovery_email: ['required', 'string', 'email:rfc', 'max:150'],
   },
   messages: {
-    ar: { 'recovery_email.email': 'اكتب بريدًا صالحًا.', 'recovery_email.required': 'اكتب بريد الاستعادة.' },
-    en: { 'recovery_email.email': 'Enter a valid email address.', 'recovery_email.required': 'Enter the recovery email.' },
+    ar: {
+      'recovery_email.email': 'اكتب بريدًا صالحًا.',
+      'recovery_email.required': 'اكتب بريد الاستعادة.',
+    },
+    en: {
+      'recovery_email.email': 'Enter a valid email address.',
+      'recovery_email.required': 'Enter the recovery email.',
+    },
   },
 })

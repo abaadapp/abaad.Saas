@@ -23,11 +23,21 @@ export const open = (): RuleSet => ({
   },
   messages: {
     ar: { 'charges_accepted.accepted': 'وافق أولًا على الرسوم الفعلية على بطاقة حساب الاختبار.' },
-    en: { 'charges_accepted.accepted': 'First accept real charges on the test account\'s card.' },
+    en: { 'charges_accepted.accepted': "First accept real charges on the test account's card." },
   },
   attributes: {
-    ar: { business_id: 'المتجر', messages: 'عدد الرسائل', hours: 'المدة بالساعات', phones: 'أرقام الاختبار' },
-    en: { business_id: 'Store', messages: 'Number of messages', hours: 'Duration in hours', phones: 'Test numbers' },
+    ar: {
+      business_id: 'المتجر',
+      messages: 'عدد الرسائل',
+      hours: 'المدة بالساعات',
+      phones: 'أرقام الاختبار',
+    },
+    en: {
+      business_id: 'Store',
+      messages: 'Number of messages',
+      hours: 'Duration in hours',
+      phones: 'Test numbers',
+    },
   },
 })
 
@@ -45,12 +55,35 @@ export const pass = (): RuleSet => ({
     abaad_checked: ['accepted'],
   },
   messages: {
-    ar: { 'merchant_checked.accepted': 'أقرّ أنك رأيت الرسم على حساب التاجر.', 'abaad_checked.accepted': 'أقرّ أنك راجعت حساب أبعاد ولم يظهر فيه الرسم.' },
-    en: { 'merchant_checked.accepted': 'Confirm that you saw the charge on the merchant\'s account.', 'abaad_checked.accepted': 'Confirm that you checked Abaad\'s account and the charge is not there.' },
+    ar: {
+      'merchant_checked.accepted': 'أقرّ أنك رأيت الرسم على حساب التاجر.',
+      'abaad_checked.accepted': 'أقرّ أنك راجعت حساب أبعاد ولم يظهر فيه الرسم.',
+    },
+    en: {
+      'merchant_checked.accepted': "Confirm that you saw the charge on the merchant's account.",
+      'abaad_checked.accepted':
+        "Confirm that you checked Abaad's account and the charge is not there.",
+    },
   },
   attributes: {
-    ar: { kind: 'نوع الدليل', price_id: 'الرسالة', waba_id: 'معرّف الحساب', reference: 'مرجع الدليل', abaad_reference: 'مرجع مراجعة حساب أبعاد', amount: 'المبلغ', currency: 'العملة' },
-    en: { kind: 'Evidence type', price_id: 'Message', waba_id: 'Account ID', reference: 'Evidence reference', abaad_reference: 'Reference for checking Abaad\'s account', amount: 'Amount', currency: 'Currency' },
+    ar: {
+      kind: 'نوع الدليل',
+      price_id: 'الرسالة',
+      waba_id: 'معرّف الحساب',
+      reference: 'مرجع الدليل',
+      abaad_reference: 'مرجع مراجعة حساب أبعاد',
+      amount: 'المبلغ',
+      currency: 'العملة',
+    },
+    en: {
+      kind: 'Evidence type',
+      price_id: 'Message',
+      waba_id: 'Account ID',
+      reference: 'Evidence reference',
+      abaad_reference: "Reference for checking Abaad's account",
+      amount: 'Amount',
+      currency: 'Currency',
+    },
   },
 })
 

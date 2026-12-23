@@ -5,10 +5,10 @@ import { type RuleSet } from '../rule_set.js'
  * في المصدر: WhatsAppMedia::rules */
 export const reply = (): RuleSet => ({
   rules: {
-    body: ['required', 'string', 'max:4000'],
-    ai_model: ['nullable', 'string', 'max:60'],
-    ai_edited: ['nullable', 'boolean'],
-    files: ['nullable', 'array', 'max:3'],
+    'body': ['required', 'string', 'max:4000'],
+    'ai_model': ['nullable', 'string', 'max:60'],
+    'ai_edited': ['nullable', 'boolean'],
+    'files': ['nullable', 'array', 'max:3'],
     'files.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,webp,pdf'],
   },
 })
@@ -36,7 +36,10 @@ export const suggest = (): RuleSet => ({
 export const feedback = (): RuleSet => ({
   rules: {
     verdict: ['required', 'in:"up","down"'],
-    reason: ['nullable', 'in:"wrong_info","wrong_tone","too_long","too_formal","wrong_price","missed_intent","other"'],
+    reason: [
+      'nullable',
+      'in:"wrong_info","wrong_tone","too_long","too_formal","wrong_price","missed_intent","other"',
+    ],
     suggestion: ['required', 'string', 'max:8000'],
     model: ['nullable', 'string', 'max:60'],
   },

@@ -7,6 +7,8 @@ run() { local name="$1"; shift; "$@" > "results/c3-$name.log" 2>&1; local code=$
 (cd server && node scripts/prepare-lang.mjs > /dev/null)
 # القالب نسخةٌ من قاعدة الفتحة بـpg_dump (لا CREATE … TEMPLATE عليها: يلزمه قطعُ الخوادم المتّصلة بها)
 psql -d postgres -qAtc "drop database if exists \"${ABAAD_POC_DB}_tpl\"" && psql -d postgres -qAtc "create database \"${ABAAD_POC_DB}_tpl\"" && "$PGBIN/pg_dump" "$ABAAD_POC_DB" --exclude-schema=fnd_base | psql -d "${ABAAD_POC_DB}_tpl" -q -v ON_ERROR_STOP=1 > results/c3-template.log 2>&1 || { echo "FAIL  c3-template"; tail -3 results/c3-template.log; exit 1; }
+# بلا كنسٍ آليّ في النسخ: ترتيبُ استعلامٍ بلا ORDER BY هو ترتيبُ الصفوف على القرص، والكنسُ بين الجانبين يعيد استعمال الفراغ فيبدّله
+psql -d "${ABAAD_POC_DB}_tpl" -qAtc "select format('alter table %I set (autovacuum_enabled = false);', tablename) from pg_tables where schemaname = 'public'" | psql -d "${ABAAD_POC_DB}_tpl" -q -v ON_ERROR_STOP=1 || { echo "FAIL  c3-template"; exit 1; }
 [ "$1" = "--template" ] && exit 0
 run inventory php c3/inventory.php --check
 run constants node --import "$TS" c3/constants-check.mjs

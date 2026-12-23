@@ -1,6 +1,7 @@
 /** C3 — قوالبُ بريد الأوامر، من resources/views/emails/*.blade.php (المسافاتُ بين الوسوم لا تُقارَن) */
 import type { Ctx } from './ctx.js'
 import { esc } from './mail.js'
+import type { Summary } from './support/day_figures.js'
 
 const page = (color: string, title: string, under: string, body: string, foot: string, width = 560, head = 'padding:20px 24px;', size = 18) => `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -79,4 +80,37 @@ ${has(c.email) ? `<p style="margin:0; font-size:14px;">
 ${esc(x.__('البريد'))}: <a href="mailto:${esc(c.email)}" style="color:#111; text-decoration:none;" dir="ltr">${esc(c.email)}</a>
 </p>` : ''}` : ''}
 </div>`, auto(x))
+}
+
+export function dailySummary(x: Ctx, business: string, d: Summary, label: string, money: (v: number) => string) {
+  const cell = (title: string, value: string, o: { box?: string; tone?: string; ink?: string; size?: number; half?: boolean } = {}) => `<td ${o.half ? 'width="50%" ' : ''}style="background:${o.box ?? '#f9fafb'}; border-radius:10px; padding:12px;">
+<div style="font-size:12px; color:${o.tone ?? '#6b7280'};">${esc(x.__(title))}</div>
+<div style="font-size:${o.size ?? 18}px; font-weight:bold;${o.ink ? ` color:${o.ink};` : ''}">${value}</div>
+</td>`
+  return page('#111827', `📊 ${esc(x.__('ملخّص اليوم'))}`, `${esc(business)} — ${esc(label)}`, `<div style="padding:24px;">
+<div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:16px; text-align:center; margin-bottom:16px;">
+<div style="font-size:13px; color:#15803d;">${esc(x.__('مبيعات اليوم'))}</div>
+<div style="font-size:26px; font-weight:bold; color:#166534; margin-top:4px;">${esc(money(d.sales))}</div>
+<div style="font-size:12px; color:${d.trend.up ? '#16a34a' : '#dc2626'}; margin-top:4px;">
+${d.trend.up ? '▲' : '▼'} ${esc(d.trend.text)} ${esc(x.__('مقارنة بالأمس'))}
+</div>
+</div>
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate; border-spacing:8px;">
+<tr>
+${cell('عدد الطلبات', String(d.orders), { half: true })}
+${cell('متوسط قيمة الطلب', esc(money(d.avg)), { half: true })}
+</tr>
+<tr>
+${cell('عملاء جدد', String(d.customers))}
+${cell('المصروفات', esc(money(d.expenses)), { ink: '#b91c1c' })}
+</tr>
+<tr>
+${cell('صافي الأرباح', esc(money(d.net)), { box: '#eff6ff', tone: '#1d4ed8', ink: '#1e40af' })}
+${cell('الأكثر مبيعًا', `
+${esc(d.top ?? '—')}
+${d.top && d.top !== '0' ? `<span style="color:#6b7280; font-weight:normal;">(${d.topQty})</span>` : ''}
+`, { size: 14 })}
+</tr>
+</table>
+</div>`, esc(x.__('ملخّص آلي يُرسَل نهاية كل يوم من نظام Abad POS')))
 }

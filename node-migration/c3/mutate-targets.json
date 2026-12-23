@@ -74,7 +74,8 @@
  ],
  "commands/mail_reports.ts": [
   "alerts:",
-  "reports:email"
+  "reports:email",
+  "report:daily"
  ],
  "commands/subscriptions_notify.ts": [
   "subscriptions:notify"
@@ -82,7 +83,8 @@
  "mail_templates.ts": [
   "alerts:",
   "reports:email",
-  "subscriptions:notify"
+  "subscriptions:notify",
+  "report:daily"
  ],
  "support/money.ts": [
   "reports:email"
@@ -96,5 +98,8 @@
  ],
  "commands/domains_check.ts": [
   "domains:check"
+ ],
+ "support/day_figures.ts": [
+  "report:daily"
  ]
 }

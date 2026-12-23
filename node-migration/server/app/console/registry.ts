@@ -9,7 +9,7 @@ import expensesReleasePrepaid from './commands/expenses_release_prepaid.js'
 import financePostMissingSales from './commands/finance_post_missing_sales.js'
 import { archiveMonthly, archiveWeekly } from './commands/archive_run.js'
 import trashPurge from './commands/trash_purge.js'
-import { alertsLowStock, alertsSmart, reportsEmail } from './commands/mail_reports.js'
+import { alertsLowStock, alertsSmart, reportDailySummary, reportsEmail } from './commands/mail_reports.js'
 import subscriptionsNotify from './commands/subscriptions_notify.js'
 import { backfillCollections, backfillSales, postMissingGoodsReceipts, postMissingStockLosses, repairBalance, repairOrderIncome } from './commands/manual_finance.js'
 import domainsCheck from './commands/domains_check.js'
@@ -17,6 +17,6 @@ import cachePruneExpired from './commands/cache_prune_expired.js'
 import queuePruneFailed from './commands/queue_prune_failed.js'
 
 /** ما نُقل من أوامر Laravel. ما ليس هنا يبقى عند Laravel — انظر c3/inventory.md */
-export const COMMANDS: Def[] = [subscriptionsExpire, paymentLinksExpire, invoicesReconcilePreparations, invoicesReconcileLoyalty, payrollOpenDrafts, payrollAccrueExpenses, expensesReleasePrepaid, financePostMissingSales, archiveMonthly, archiveWeekly, trashPurge, alertsLowStock, alertsSmart, reportsEmail, subscriptionsNotify, domainsCheck, cachePruneExpired, queuePruneFailed,
+export const COMMANDS: Def[] = [subscriptionsExpire, paymentLinksExpire, invoicesReconcilePreparations, invoicesReconcileLoyalty, payrollOpenDrafts, payrollAccrueExpenses, expensesReleasePrepaid, financePostMissingSales, archiveMonthly, archiveWeekly, trashPurge, alertsLowStock, alertsSmart, reportsEmail, reportDailySummary, subscriptionsNotify, domainsCheck, cachePruneExpired, queuePruneFailed,
   // بيدٍ لا في الجدول
   backfillSales, repairOrderIncome, backfillCollections, postMissingStockLosses, postMissingGoodsReceipts, repairBalance]

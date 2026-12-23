@@ -5,7 +5,8 @@ import { chunk } from '../support/eloquent.js'
 import { currencyFor, format } from '../support/money.js'
 import { roundN } from '../../t5/round.js'
 import { send } from '../mail.js'
-import { type Alert, lowStock, monthlyReport, smartAlerts } from '../mail_templates.js'
+import { dailySummary } from '../support/day_figures.js'
+import { type Alert, dailySummary as dailyPage, lowStock, monthlyReport, smartAlerts } from '../mail_templates.js'
 
 const SOLD = `is_held = false and status <> 'ملغي'`
 const eachWithEmail = (x: Ctx, fn: (b: Row) => Promise<void>) => chunk(x, 'select * from businesses where email is not null order by id asc', [], 1000, fn)
@@ -90,6 +91,31 @@ export const reportsEmail = command({
       sent++
     })
     x.info(sent ? x.__('تم إرسال :count تقرير عن :period.', { count: sent, period }) : x.__('لا توجد متاجر ذات نشاط لإرسال تقارير.'))
+    return OK
+  },
+})
+
+const DAYS = ['الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد']
+/** DailySummary — متجرٌ لم يبع اليوم لا يُراسَل */
+export const reportDailySummary = command({
+  name: 'report:daily-summary', description: 'إرسال ملخّص الأداء اليومي بالبريد لأصحاب المتاجر',
+  options: [{ name: 'date', value: true, description: 'تاريخ بصيغة YYYY-MM-DD (افتراضي: اليوم)' }],
+  async run(x, input) {
+    const raw = input.value('date'); let date = now().startOf('day')
+    if (raw !== null && raw !== '' && raw !== '0') { date = DateTime.fromFormat(raw, 'yyyy-M-d', { zone: APP_TZ }); if (!date.isValid) throw new Error(`invalid date: ${raw}`) }
+    const label = `${DAYS[date.weekday - 1]}، ${date.day} ${MONTHS[date.month - 1]} ${date.year}`
+    let sent = 0
+    await eachWithEmail(x, async (b) => {
+      const bid = Number(b.id)
+      if (await muted(x, bid, 'notify_daily_summary')) return
+      const d = await dailySummary(x, bid, date)
+      if (d.orders === 0 && d.sales <= 0) return
+      const cur = await currencyFor(x, bid), money = (v: number) => format(x, v, cur)
+      await send(x, b.email, x.__('ملخّص اليوم — :business', { business: b.name }), dailyPage(x, b.name, d, label, money))
+      x.line(`✓ ${b.name} — ${money(d.sales)} → ${b.email}`)
+      sent++
+    })
+    x.info(sent ? x.__('تم إرسال :count ملخّص يومي.', { count: sent }) : x.__('لا نشاط اليوم — لم يُرسَل شيء.'))
     return OK
   },
 })

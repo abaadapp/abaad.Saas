@@ -41,6 +41,15 @@ fi
 echo "database: $ABAAD_POC_DB"
 
 say "نسخة Laravel المرجعيّة (من شيفرة هذا الفرع)"
+if [ -f laravel-ref/artisan ] && [ "$(cat laravel-ref/.source-commit 2>/dev/null)" != "$(git -C "$REPO" rev-parse HEAD)" ]; then
+  # بعد مزامنة main: كان laravel-ref يبقى على الكود القديم لأنّ البناء مشروطٌ بغياب artisan. نحذف الملفّات المتتبَّعة المحذوفة ونعيد الاستخراج
+  # (الأسرار .env وvendor تبقى). إن تغيّر composer.lock فاحذف laravel-ref/vendor يدويًّا قبل setup.sh؛ ويُعاد بناء الواجهة.
+  old="$(cat laravel-ref/.source-commit 2>/dev/null || true)"
+  if [ -n "$old" ]; then git -C "$REPO" diff --diff-filter=D --name-only "$old" HEAD -- . ':(exclude)node-migration' 2>/dev/null | while read -r f; do rm -f "laravel-ref/$f"; done; fi
+  (cd "$REPO" && git archive HEAD -- . ':(exclude)node-migration') | tar -x -C laravel-ref
+  git -C "$REPO" rev-parse HEAD > laravel-ref/.source-commit
+  rm -rf laravel-ref/public/build laravel-ref/bootstrap/cache/*.php server/public/assets/.vite/manifest.json
+fi
 if [ ! -f laravel-ref/artisan ]; then
   mkdir -p laravel-ref
   # الملفّات المتتبَّعة فقط، بلا node-migration نفسه
@@ -115,5 +124,6 @@ php t2/oracle.php
 php t3/seed.php > /dev/null
 php t3/oracle.php
 php t5/oracle.php > /dev/null
+php t12/oracle.php > /dev/null
 
 say "تمّ. التشغيل: bash node-migration/servers.sh start   ثمّ   bash node-migration/run-all.sh"

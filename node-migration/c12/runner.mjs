@@ -1,0 +1,97 @@
+// C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
+import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
+let base = null
+const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
+const SECRET = { token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const DAY = 86400000
+/** «الآن» و«الآن + ن يومًا» لا تتطابق ثوانيها بين التشغيلين */
+const moment = (v, now) => { const d = Date.parse(v + '+04:00') - now, days = Math.round(d / DAY); return Math.abs(d - days * DAY) < 60000 ? (days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»') : v }
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v, now) : v]))
+let jsonCols = null
+/** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
+async function texts(delta) {
+  jsonCols ??= await q(`select table_name t, column_name c from information_schema.columns where table_schema = 'public' and data_type = 'json'`)
+  const out = {}
+  for (const { t, c } of jsonCols) { const ids = [...(delta[t]?.inserted ?? []), ...(delta[t]?.updated ?? []).map((u) => u.after)].map((r) => r.id); if (ids.length) out[`${t}.${c}`] = (await q(`select "${c}"::text v from "${t}" where id = any($1) order by id`, [ids])).map((r) => r.v) }
+  return out
+}
+async function delta() {
+  const now = Date.now(), raw = await state.deltaOf(base, await state.dumpState(NOISE)), out = {}
+  const by = (f) => (a, b) => (f(a).id ?? 0) - (f(b).id ?? 0) // ترتيبُ الصفوف في الكومة لا معنى له
+  for (const [t, d] of Object.entries(raw)) d.inserted.sort(by((r) => r)), d.updated.sort(by((u) => u.after)), d.deleted.sort(by((r) => r)), out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }
+  return { rows: out, texts: await texts(raw) }
+}
+const kept = async (jar) => {
+  const p = jar?.sid ? await payload(jar.sid) : null
+  if (!p) return p
+  const { _previous, _token, ...rest } = p
+  if (rest.issued_password) rest.issued_password = '«password»'
+  if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
+  return JSON.parse(canon(rest).replace(/(sign|platform-invoice|quote|i)\\?\/[0-9A-Za-z]{32,48}/g, '$1/«token»'))
+}
+export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
+async function send(baseUrl, step, dflt) {
+  const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  const headers = { Referer: L + (step.from ?? '/super-admin/businesses'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
+  let body = step.body
+  if (step.form) body = new URLSearchParams(step.form)
+  else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
+  else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
+}
+export async function side(baseUrl, def) {
+  await state.restoreBaseline()
+  if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  base = await state.dumpState(NOISE)
+  const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
+  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
+  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  const sessions = {}
+  for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+}
+const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+/** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
+export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export function compare(def, l, n) {
+  const diffs = [], parallel = def.steps.some((s) => s.parallel)
+  const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
+  for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }
+  // APP_DEBUG=true في المرجع المحلّيّ وحده يزيد أثرَ الاستثناء على ردّ JSON؛ الإنتاج يردّ الرسالة وحدها
+  for (const a of l.replies.flat()) if (a.json?.trace && a.json.exception) for (const k of ['exception', 'file', 'line', 'trace']) delete a.json[k]
+  // سباقٌ في أرشفة PDF بعد السداد المتزامن (LARAVEL-DIFFERENCES، C12-1): أثرُه سطرُ سجلٍّ زائدٌ غيرُ حتميّ عند Laravel وحده
+  if (def.archiveRace && l.rows.activity_logs) l.rows.activity_logs.inserted = l.rows.activity_logs.inserted.filter((r) => !/^أصلُ الفاتورة .* المحفوظ ضاع/.test(r.description))
+  // رموزُ الروابط عشوائيّة: يُقارَن موضعُها وطولُها
+  const mask = (r) => { if (r?.json) r.json = JSON.parse(JSON.stringify(r.json).replace(/(sign|platform-invoice|signup-quote|quote|i)(\\?\/)([0-9A-Za-z]{32}|[0-9A-Za-z]{48})(?=["?])/g, (_m, a, b, t) => `${a}${b}«token${t.length}»`)) }
+  for (const r of [...l.replies.flat(), ...n.replies.flat()]) mask(r)
+  l.replies.forEach((a, i) => {
+    const b = n.replies[i]
+    if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+  })
+  if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
+  if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore))
+  else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }
+  eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe)
+  const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
+  if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
+  const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
+  if (def.writes === true && !wrote) diffs.push({ what: 'السيناريو لم يكتب شيئًا في Laravel', laravel: l.sessions, node: null })
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, toast: l.sessions[def.as]?.toast?.msg ?? null }
+}
+const first = (a, b, path = '') => {
+  if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  if (JSON.stringify(a) === JSON.stringify(b)) return null
+  let x = JSON.stringify(a) ?? '—', y = JSON.stringify(b) ?? '—', i = 0
+  while (i < x.length && x[i] === y[i]) i++
+  if (i > 120) { x = '…' + x.slice(i - 60); y = '…' + y.slice(i - 60) }
+  return `${path}: L=${x.slice(0, 280)} N=${y.slice(0, 280)}`
+}
+export function print(r) {
+  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name} [${r.statuses}]${r.ok ? '' : ` node=[${r.node}]`} ${r.wrote}${r.toast ? ` «${r.toast.slice(0, 70)}»` : ''}`)
+  for (const d of r.ok ? [] : r.diffs.slice(0, 6)) console.log(`   ✗ ${d.what}: ${first(d.laravel, d.node) ?? ''}`)
+}

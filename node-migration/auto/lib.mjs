@@ -83,7 +83,8 @@ export function keyOrderDiffers(a, b) { return JSON.stringify(a) !== JSON.string
 export function pageForCompare(page, gp) {
   if (!page) return page
   let p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: page.props }
-  for (const g of gp.props) p = { ...p, props: dropPath(p.props, g.path) }
+  // except_url: بندٌ لا يسري على صفحاتٍ نُقلت خصائصه فيها (ط12: لوحة المنصّة /super-admin/*)
+  for (const g of gp.props) { if (g.except_url && new RegExp(g.except_url).test(String(page.url ?? ''))) continue; p = { ...p, props: dropPath(p.props, g.path) } }
   return JSON.parse(hostUnify(JSON.stringify(p)))
 }
 /** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
@@ -95,7 +96,7 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const ign = new Set(gp.headers_ignored.map((x) => x.name))
   for (const k of new Set([...Object.keys(l.headers), ...Object.keys(n.headers)])) {
     if (ign.has(k) || k === 'vary' || k === 'cache-control') continue
-    const a = (l.headers[k] ?? '').split(';')[0].trim(), b = (n.headers[k] ?? '').split(';')[0].trim()
+    const a = hostUnify((l.headers[k] ?? '').split(';')[0].trim()), b = hostUnify((n.headers[k] ?? '').split(';')[0].trim())
     if (a !== b && (l.status < 300 || l.status >= 400)) diffs.push({ path: `header.${k}`, laravel: l.headers[k], node: n.headers[k] })
   }
   let orderOnly = []

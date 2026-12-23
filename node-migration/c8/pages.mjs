@@ -7,18 +7,19 @@ import { actor, fetchPage, id, L, N, POC, q, world } from './world.mjs'
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3)
 const only = new RegExp(arg('only') ?? '.'), [part, parts] = (arg('shard') ?? '1/1').split('/').map(Number)
 /** صاحبُ المتجر 1 يرى كلَّ شيء؛ ومن سواه يُختبر على عيّنةٍ من الروابط */
-const DEEP = ['admin_a', 'admin_b', 'c2-big'], OTHERS = ['guest', 'super', 'manager_a', 'accountant_a', 'cashier_a', 'sales_a', 'manualempty_a', 'admin_c', 'admin_e', 'c8_cust', 'c8_custset', 'support:admin_a', 'support:admin_c', 'support:admin_e', 'c8_share', 'c8_manage', 'c8_noportal']
+const DEEP = ['admin_a', 'admin_b', 'c2-big'], OTHERS = ['guest', 'super', 'manager_a', 'accountant_a', 'cashier_a', 'sales_a', 'manualempty_a', 'admin_c', 'admin_e', 'c8_cust', 'c8_custset', 'support:admin_a', 'support:admin_c', 'support:admin_e', 'c8_share', 'c8_manage', 'c8_noportal', 'c8_branch', 'c8_prep', 'c8_prepb1', 'c8_prepgone']
 const ids = async (sql) => (await q(sql)).map((r) => Number(r.id))
 async function pagesOf(who) {
   const bid = { admin_a: 1, admin_b: 2, 'c2-big': 7, admin_e: 5, 'support:admin_e': 5, c8_share: 5, c8_manage: 5, c8_noportal: 5 }[who] ?? 1, deep = DEEP.includes(who)
   const customers = await ids(`select c.id from customers c where business_id = ${bid} order by (select count(*) from orders o where o.customer_id = c.id) desc, (select count(*) from customer_invoices i where i.customer_id = c.id) desc, id desc limit ${deep ? 25 : bid === 5 ? 9 : 3}`)
   const links = await ids(`select id from customer_payment_links where business_id = ${bid} order by id limit ${deep ? 20 : 2}`)
-  const C = '/admin/customers', O = '/admin/orders'
-  const wide = [C, `${C}?missing=phone`, O, `${O}?channel=payment_link`, ...customers.map((n) => `${C}/${n}`), ...links.map((n) => `${O}/collections/${n}`), `${C}/999999`, `${C}/99999999999999999999`, `${O}/collections/999999`, `${C}/${id['u_جار']}`, `${C}/${id['u_محذوف']}`]
+  const C = '/admin/customers', O = '/admin/orders', B = '/admin/preparation'
+  const wide = [C, `${C}?missing=phone`, O, `${O}?channel=payment_link`, ...customers.map((n) => `${C}/${n}`), ...links.map((n) => `${O}/collections/${n}`), `${C}/999999`, `${C}/99999999999999999999`, `${O}/collections/999999`, B, `${B}?when=today`, `${C}/${id['u_جار']}`, `${C}/${id['u_محذوف']}`]
   if (!deep) return wide
   const names = (await q(`select name from customers where business_id = ${bid} order by id limit 2`)).map((r) => encodeURIComponent(r.name.slice(0, 5)))
   const numbers = (await q(`select number from orders where business_id = ${bid} order by id desc limit 1`)).map((r) => encodeURIComponent(r.number))
-  return [...wide,
+  const boards = ['overdue', 'today', 'tomorrow', 'upcoming', 'x', ''].flatMap((w) => [`${B}?when=${w}`, `${B}?when=${w}&type=delivery`]).concat(['pickup', 'z'].map((t) => `${B}?type=${t}`), [id.b1, id.b2, id.bother, 'x', '0'].flatMap((b) => [`${B}?branch=${b}`, `${B}?branch=${b}&type=pickup&when=upcoming`]), [`${B}?show=500`, `${B}?show=5000`, `${B}?from=400`, `${B}?show=x&from=-3`])
+  return [...wide, ...boards,
     ...['name', 'orders', 'total_spent', 'last_order', 'points', 'x'].flatMap((s) => [`${C}?sort=${s}`, `${C}?sort=${s}&dir=asc&page=2`]), ...names.map((n) => `${C}?q=${n}`), `${C}?q=%25`, `${C}?q=9`, `${C}?q=&missing=language`, `${C}?missing=language&page=2`, `${C}?page=0`, `${C}?page=9999`,
     ...['range=year', 'range=all', 'range=today', 'period=all', 'period=month&month=2026-10', 'period=custom&from=2026-01-01&to=2026-06-30', 'period=month', 'period=previous_year', 'z=1&a=2'].flatMap((p) => [`${C}?${p}`, `${O}?${p}`]),
     ...['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled'].flatMap((s) => [`${O}?sort=${s}`, `${O}?sort=${s}&dir=asc&page=2`, `${O}?sort=${s}&status=${encodeURIComponent('مكتمل')}`]),
@@ -38,6 +39,8 @@ await world([...actors.filter((a) => a !== 'guest'), 'node:super'], async () => 
     const run = async (list) => { for (const { who, path } of list) {
       const jar = who === 'guest' ? null : await actor(who), node = who === 'super' ? await actor('node:super') : jar, xhr = locale === 'en'
       const [l, x] = [await fetchPage(L, jar, path, { xhr }), await fetchPage(N, node, path, { xhr })]
+      // اللوحة: «بقي كذا دقيقة» و«قُرئت الساعة كذا» بين طلبين متتاليين
+      if (l.page?.props?.fetchedAt && x.page?.props) { x.page.props.fetchedAt = l.page.props.fetchedAt; l.page.props.orders.forEach((a, i) => { const b = x.page.props.orders[i]; if (a.scheduled && b?.scheduled && Math.abs(a.scheduled.minutes_left - b.scheduled.minutes_left) <= 1) b.scheduled.minutes_left = a.scheduled.minutes_left }) }
       if (who === 'super') for (const r of [l, x]) if (r.page?.props) r.page.props.csrf = null
       // 422: Laravel هنا في وضع التصحيح فجسمُه أثرُ الاستثناء؛ جسمُ الإنتاج ثابتٌ مولَّد (ERRORS)
       const { diffs } = l.status === 422 ? { diffs: x.status === 422 ? [] : [{ path: 'status', laravel: 422, node: x.status }] } : compareResponses(l, x, gp); n++

@@ -1,4 +1,4 @@
-/** C8 — app/Support/CustomerCollections.php: ما قُبض من العميل — سنداتُ قبضه، وما دُفع عند بيعه، وما حُصّل ورُدّ بعده */
+/** C8 — app/Support/CustomerCollections.php (الترتيبُ كلُّه في آخره: الوقتُ ثمّ المفتاح): ما قُبض من العميل — سنداتُ قبضه، وما دُفع عند بيعه، وما حُصّل ورُدّ بعده */
 import { fl, r3, strcmp, sum } from '../../reports/php.js'
 import { sql, type Row } from '../../reports/sql.js'
 import { rows, type Reading } from './ctx.js'
@@ -21,7 +21,7 @@ async function payments(r: Reading, customer: number) {
     r,
     sql`select p.*, (select l.reference from customer_payment_links l where l.business_id = ${r.bid} and l.customer_payment_id = p.id
         order by l.id desc limit 1) as link
-      from customer_payments p where p.business_id = ${r.bid} and p.customer_id = ${customer} order by p.occurred_at desc, p.id desc`
+      from customer_payments p where p.business_id = ${r.bid} and p.customer_id = ${customer}`
   )
   const allocations = groupBy(
     await rows(
@@ -100,8 +100,7 @@ export async function collections(r: Reading, customer: number): Promise<Row[]> 
   const orders = await rows(
     r,
     sql`select id, number, ordered_at, payment_method, total, balance_due, paid_after_sale, status, channel from orders
-      where business_id = ${r.bid} and customer_id = ${customer} and is_held = false and payment_status <> 'غير مدفوع'
-      order by ordered_at desc, id desc`
+      where business_id = ${r.bid} and customer_id = ${customer} and is_held = false and payment_status <> 'غير مدفوع'`
   )
   const byId = new Map(orders.map((o) => [Number(o.id), o]))
   const atSale = orders
@@ -120,8 +119,7 @@ export async function collections(r: Reading, customer: number): Promise<Row[]> 
     await rows(
       r,
       sql`select id, order_id, kind, method, amount, occurred_at from transactions
-        where business_id = ${r.bid} and order_id = any(${[...byId.keys()]}::bigint[]) and kind in ('order_balance', 'order_refund')
-          and deleted_at is null order by occurred_at desc, id desc`
+        where business_id = ${r.bid} and order_id = any(${[...byId.keys()]}::bigint[]) and kind in ('order_balance', 'order_refund') and deleted_at is null`
     )
   ).map((x) => {
     const o = byId.get(Number(x.order_id))!

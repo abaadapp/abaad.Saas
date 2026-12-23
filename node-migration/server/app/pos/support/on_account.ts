@@ -7,6 +7,7 @@ import { day, now, parse, stamp } from '../../console/clock.js'
 import { bankLeaf, post } from '../../console/support/ledger.js'
 import { create } from '../../invoices/create.js'
 import { nextNumber, type Api } from '../../invoices/kit.js'
+import { incomeRow, receiptNumber } from '../../invoices/payments.js'
 import { afterPayment, assertPortable } from '../../invoices/preparation.js'
 import { OUTSTANDING_SQL } from '../../orders/support/invoice_sql.js'
 import { filled, fl, r3 } from '../../reports/php.js'
@@ -103,10 +104,8 @@ export async function collect(x: Work, c: Ctx, customer: Row, amount: number, as
   const method = asked === C.PAY.TRANSFER ? 'تحويل' : ['نقدي', 'بطاقة', 'تحويل', 'شيك'].includes(asked) ? asked : 'نقدي'
   const side = method === 'نقدي' ? 'cash' : 'bank'
   const bank = side === 'bank' ? ((await x.one('select id from bank_accounts where business_id = $1 and active = true and is_primary = true limit 1', [c.bid]))?.id ?? null) : null
-  await x.q('select id from businesses where id = $1 for update', [c.bid])
-  const last = (await x.one(`select number from customer_payments where business_id = $1 and number like 'RCPT-%' order by id desc limit 1`, [c.bid]))?.number
   const payment = await x.insert('customer_payments', {
-    business_id: c.bid, customer_id: customer.id, request_key: null, request_fingerprint: null, request_signature: null, number: 'RCPT-' + String((last ? Number.parseInt(last.slice(5), 10) || 0 : 0) + 1).padStart(6, '0'),
+    business_id: c.bid, customer_id: customer.id, request_key: null, request_fingerprint: null, request_signature: null, number: await receiptNumber(api(x, c)),
     amount, method, bank_account_id: bank, occurred_at: day(now()), external_reference: null, notes: null, created_by: userId, cheque_status: null, cheque_due_at: null,
   })
   // بلا فاتورةٍ معيّنة يُوزَّع على أقدم المفتوح (auto_allocate)
@@ -126,20 +125,7 @@ export async function collect(x: Work, c: Ctx, customer: Row, amount: number, as
     bid: c.bid, description: c.t('تحصيل ') + payment.number, lines: [{ account: side === 'bank' ? ((await bankLeaf(x, c.bid, bank)) ?? 'bank') : 'cash', debit: amount }, { account: 'receivable', credit: amount }],
     date: parse(payment.occurred_at), source: C.COLLECTION_SOURCE, branchId: null, userId, from: { type: 'App\\Models\\CustomerPayment', id: payment.id, business_id: c.bid },
   })
-  await incomeRow(x, c, payment, customer, Number(entry.id))
+  await incomeRow(api(x, c), payment, Number(entry.id))
   await x.log('created', `سجّل تحصيلًا ${payment.number} من ${customer.name} بمبلغ ${float14(amount)}`, { subjectId: payment.id, subjectType: 'customer_payment' })
   return payment.id
-}
-/** CollectionRows::record — دخلٌ في «الحركات» لما سُدّد من فواتيرَ لم تُولد من طلب (وما وُلد منه دخل ببيعته). نظيرُ incomeRow في invoices/payments.ts (C6) */
-async function incomeRow(x: Work, c: Ctx, payment: Row, customer: Row, entryId: number): Promise<void> {
-  const direct = await x.q(
-    `select a.amount, i.number from customer_payment_allocations a join customer_invoices i on i.id = a.customer_invoice_id
-      where a.customer_payment_id = $1 and i.business_id = $2 and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id) order by i.id`, [payment.id, c.bid])
-  const amount = r3(Math.min(direct.reduce((s, r) => s + fl(r.amount), 0), fl(payment.amount)))
-  if (amount <= 0) return
-  const numbers = [...new Set(direct.map((r) => r.number).filter(filled))].join('، ')
-  await x.insert('transactions', {
-    business_id: c.bid, customer_payment_id: payment.id, reference: payment.number, description: [...`${c.t('تحصيل فاتورة')} ${numbers}${customer.name ? ' — ' + customer.name : ''}`].slice(0, 255).join(''), kind: 'customer_collection', type: 'دخل',
-    method: payment.method === 'تحويل' ? C.PAY.TRANSFER : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: c.user.name, occurred_at: stamp(), journal_entry_id: entryId,
-  })
 }

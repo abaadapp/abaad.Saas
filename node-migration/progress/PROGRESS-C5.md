@@ -1,6 +1,11 @@
 # PROGRESS C5 — الصندوق `/pos/*`
 
-1. **Updated:** 2026-12-23 20:58 UTC · `run-all.sh` كاملًا مرّة (49 دقيقة)، وجولةُ الطفرات الثالثة تعمل.
+1. **Updated:** 2026-12-23 21:05 UTC
+
+   **أولويّةُ صاحب المشروع (INBOX 19:58):**
+   - (1) 500 في بيعٍ آجلٍ بمقبوضٍ والدفاترُ أو الإقرارُ مقفلة: أُصلح في `d2f9259a2`. مجموعةُ T3D ‏P: ‏502 من 502 فحصًا في `run-all` الكامل، ومعها 7 سيناريوهات `sale/credit-closed*` و`credit-filed*`. وطفرةُ تحويل `ClosedPeriod` في الجولة الجارية.
+   - (2) تواقيعُ C1 الجديدة: دُمج في `31a3d6a81` والمنادون في `b8d892b23` (مناسباتُ المتجر، أنواعُ المصروف). `tsc` نظيفٌ في `app/pos`؛ والباقي خطأٌ واحد عند C6: ‏`invoices/credit_note.ts:122`.
+   - (3) بريدُ الطلب الجديد يتبع `QUEUE_CONNECTION`: ‏`ba5fc5574`. جُرّب بالوضعين، والفرقُ صفر. في `sync` لا يُرسل البريدُ فعلًا (قالبُه غيرُ منقول)؛ يُكتب في سجلّ الأخطاء ولا تسقط البيعة.
 
 2. **Done (verified)** — أمام Laravel الحيّ، الفرقُ صفر (الطفراتُ لم تكتمل، انظر §3):
 
@@ -44,7 +49,7 @@
 
    - **C15 (خطأ):** `pdf/runtime/pcre.ts` لا يُغلق صنفًا آخرُه ‎`\[`‎ (مثل ‎`[`"\[]`‎)، فـ`LiveStamp::writtenTable` لا يطابق أبدًا، ولا يُكتب ختمُ المتجر بعد أيّ ورقةٍ تكتب (رابطٌ عامّ، نشاط). الإصلاحُ سطر: ‎`!/(?<!\\)\[\^?$/.test(out)`‎ بدل ‎`!/\[\^?$/.test(out)`‎. أطبّقه في نسخة الاختبار (`c5/hooks.py`).
    - **C15:** المساراتُ الثلاثة `pos.receipt.pdf/paper` و`pos.printJobs.pdf` سُجّلت عندي بـ`perform`؛ لا تُسجَّل عندكم.
-   - **C6:** تصديرُ `incomeRow` من `invoices/payments.ts`؛ كتبتُ نظيرَها في `pos/support/on_account.ts`.
+   - **C6:** أستورد الآن `incomeRow` و`receiptNumber` و`afterPayment`. ‏`record` نفسُها غيرُ مصدَّرة وتشترط مفتاحَ طلب؛ مقبوضُ البيعة بلا مفتاحٍ ويُوزَّع آليًّا، فبقي توزيعُه وقيدُه في `pos/support/on_account.ts`. صدّروا بابًا بلا مفتاحٍ لأستعمله. و`credit_note.ts:122` ينادي ‎`rules()`‎ بلا المعامل الجديد من C1.
    - **T11:** دالّةٌ تُطلق أتمتةَ «استلمنا طلبك» لطلبٍ مجدول داخل معاملة البيع (تسدّ 501 ①).
 
 8. **Hooks needed in shared files** (`c5/hooks.py` يطبّقها في نسخة الاختبار):
@@ -52,7 +57,7 @@
    - `server/start/routes.ts`: واحذف معهما ‎`const T3Controller = …`‎ (لا يبقى له استعمال، و‎`npm run build`‎ يرفضه).
    - `server/app/pdf/runtime/pcre.ts`: سطرُ C15 أعلاه.
    - `t12/data/constants.json` يلزم الورقَ (يولّده `php t12/oracle.php`، و`run-all.sh` يشغّله قبل T12).
-   - `server/package.json`: ‎`bcryptjs@^3`‎ (يلزم C4، ويُستورد عبر `settings/http.ts`).
+   - `server/package.json`: ‏`sharp@0.35` (من C14)، و‎`bcryptjs@^3`‎ (يلزم C4، ويُستورد عبر `settings/http.ts`).
 
 9. **Ported services:**
 

@@ -335,8 +335,10 @@ if (want('C')) {
     const b0 = await snapshot()
     // ثمانية تلفٍ متزامنٍ على رفّ فيه خمسة: يمرّ خمسةٌ بالضبط ويُرفض ثلاثة، والرفّ صفر لا سالب
     await seedShelf(P1.NORMAL, 5)
+    const n0 = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c)
     const rs = await Promise.all(Array.from({ length: 8 }, () => send(A, 'POST', REF.adjust, base({ quantity_delta: -1, product_id: P1.NORMAL }), {})(base0)))
-    const ok = rs.filter((r) => !r.flash?.errorKeys?.length).length
+    // عدد الناجحة من صفوف stock_adjustments لا من وميض الاستجابات: الطلبات الثمانية تتشارك جلسةً واحدة فيضيع وميضُ بعضها (قياسٌ لا سلوك)
+    const ok = Number((await q('select count(*)::int c from stock_adjustments where product_id = $1', [P1.NORMAL]))[0].c) - n0
     const shelf = (await q('select quantity from branch_stocks where product_id = $1 and branch_id = $2', [P1.NORMAL, b1]))[0].quantity
     const prod = (await q('select quantity from products where id = $1', [P1.NORMAL]))[0].quantity
     check('C', `${label}: eight parallel losses on a shelf of five — exactly five pass`, ok === 5 && Number(shelf) === 0 && Number(prod) === 0, { ok, shelf, prod, statuses: rs.map((r) => r.status) })

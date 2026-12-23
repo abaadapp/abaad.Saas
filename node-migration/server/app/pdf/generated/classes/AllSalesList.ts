@@ -102,19 +102,26 @@ export class AllSalesList {
       R.call(
         R.call(
           await R.call($keys, 'map', [
-            async ($k: any) => {
-              let $id: any
-              $id = R.int(R.prop($k, 'rid'))
-              return R.same(R.prop($k, 'kind'), AllSalesList.ORDER) &&
-                R.t(R.call($orders, 'has', [$id]))
-                ? R.add(R.m(['kind', AllSalesList.ORDER]), await OrdersList.row(R.at($orders, $id)))
-                : R.same(R.prop($k, 'kind'), AllSalesList.LINK) && R.t(R.call($links, 'has', [$id]))
+            (
+              ($links: any): any =>
+              async ($k: any) => {
+                let $id: any
+                $id = R.int(R.prop($k, 'rid'))
+                return R.same(R.prop($k, 'kind'), AllSalesList.ORDER) &&
+                  R.t(R.call($orders, 'has', [$id]))
                   ? R.add(
-                      R.m(['kind', AllSalesList.LINK]),
-                      await PaidLinksList.row(R.at($links, $id), $context)
+                      R.m(['kind', AllSalesList.ORDER]),
+                      await OrdersList.row(R.at($orders, $id))
                     )
-                  : null
-            },
+                  : R.same(R.prop($k, 'kind'), AllSalesList.LINK) &&
+                      R.t(R.call($links, 'has', [$id]))
+                    ? R.add(
+                        R.m(['kind', AllSalesList.LINK]),
+                        await PaidLinksList.row(R.at($links, $id), $context)
+                      )
+                    : null
+              }
+            )($links),
           ]),
           'filter',
           []

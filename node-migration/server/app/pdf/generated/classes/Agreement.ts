@@ -62,7 +62,7 @@ export class Agreement {
     Agreement._memo ?? ((_t1 = new PhpWeakMap()), (Agreement._memo = _t1), _t1)
     $hit = R.at(Agreement._memo, $business) ?? null
     if ($hit == null || !R.same(R.at($hit, 'epoch'), Agreement._epoch)) {
-      $hit =
+      $hit = R.cp(
         ((_t2 = R.m(
           ['epoch', Agreement._epoch],
           [
@@ -76,6 +76,7 @@ export class Agreement {
         )),
         (Agreement._memo = R.put(Agreement._memo, [$business], _t2)),
         _t2)
+      )
     }
     return R.at($hit, 'row')
   }

@@ -265,7 +265,7 @@ $shadow = fn (string $ns) => $fqcn !== "$ns\\$n" && class_exists("$ns\\$n");
         $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
         foreach ($ms as $k) {
             $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
-            $em->where = $k; $em->s = new Scope; $em->s->mutated = Mutations::of($m->stmts ?? []); $em->loop = [];
+            $em->where = $k; $em->s = new Scope; $em->s->mutated = Mutations::of($m->stmts ?? []); $em->multi = Mutations::multi($m->stmts ?? []); $em->loop = [];
             try {
             [$ps, $pre] = $em->params($m->params);
             if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$this->propName($c, $p->var->name)} = \${$p->var->name}; "; } } }

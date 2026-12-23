@@ -12,13 +12,21 @@ export const normKey = (k: any): Key => {
 /** مصفوفةُ PHP: مرتّبةٌ بمفاتيح، وقيمةٌ لا مرجع (النسخُ عند الإسناد يكتبه المولِّد: R.cp) */
 export class PArr {
   m = new Map<Key, any>()
+  /** المفتاحُ الرقميُّ التالي؛ وأوّلُ مفتاحٍ سالبٍ ‎-3‎ يتلوه ‎-2‎ (PHP 8.3) */
   n = 0
+  ints = false
   set(k: any, v: any): this {
-    if (k === NEXT) this.m.set(this.n++, v)
+    if (k === NEXT) {
+      this.m.set(this.n++, v)
+      this.ints = true
+    }
     else {
       const x = normKey(k)
       this.m.set(x, v)
-      if (typeof x === 'number' && x >= this.n) this.n = x + 1
+      if (typeof x === 'number') {
+        if (x >= this.n || !this.ints) this.n = x + 1
+        this.ints = true
+      }
     }
     return this
   }
@@ -44,6 +52,7 @@ export class PArr {
     const a = new PArr()
     a.m = new Map(this.m)
     a.n = this.n
+    a.ints = this.ints
     return a
   }
   isList(): boolean {
@@ -58,6 +67,7 @@ export class PArr {
 export const l = (...v: any[]): PArr => {
   const a = new PArr()
   for (const x of v) a.m.set(a.n++, x ?? null)
+  a.ints = a.n > 0
   return a
 }
 export const list = (v: Iterable<any>): PArr => l(...v)
@@ -112,8 +122,8 @@ export function at(x: any, k: any): any {
   if (x == null || typeof x === 'number' || typeof x === 'boolean') return null
   if (typeof x === 'string') {
     const b = Buffer.from(x)
-    const i = Math.trunc(num(k))
-    return b.subarray(i, i + 1).toString('latin1') || null
+    const i = Math.trunc(num(k)) + (num(k) < 0 ? b.length : 0)
+    return i < 0 ? null : b.subarray(i, i + 1).toString('latin1') || null
   }
   if (typeof x.offsetGet === 'function') return x.offsetGet(k) ?? null
   throw new Error('at() on ' + cls(x))

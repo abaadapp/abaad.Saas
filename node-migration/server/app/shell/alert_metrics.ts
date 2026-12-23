@@ -1,14 +1,9 @@
-/** C10 — AlertMetrics: أرقامُ التنبيهات المخصّصة وبطاقاتُ لوحة المتجر */
+/** C10 — AlertMetrics::value لتنبيهات الجرس المخصّصة، والعملاءُ الراكدون بأسمائهم. بطاقاتُ اللوحة نفسِها عند C2 */
 import { fl, round, startOfDay, startOfMonth, endOfMonth, addDays, ymd, stamp } from '../reports/php.js'
-import { C as R } from '../reports/constants.js'
 import type { Ctx } from '../reports/context.js'
+import { invoiceSales } from '../reports/dashboard.js'
 import { C } from '../settings/constants.js'
-import * as P from '../settings/permissions.js'
 import { all, scalar } from '../settings/rows.js'
-import { route } from './auth.js'
-import { S } from './constants.js'
-import { money as display, reading } from './pages.js'
-import type { Web } from './web.js'
 
 type Metric = { label: string; unit: string; section: string }
 export const METRICS = C.ALERTS.METRICS as Record<string, Metric>
@@ -32,25 +27,6 @@ export async function dormantCustomers(c: Ctx, days: number) {
     [c.bid, stamp(addDays(c.now, -days))]
   )
 }
-/** StandaloneInvoiceSales::total — ضريبةُ فواتير العملاء المستقلّة وإيرادُها من الدفتر، ليومٍ واحد */
-async function invoiceSales(c: Ctx, day: number): Promise<number> {
-  const { STR, CLASS } = R
-  const sources = [STR.INV_SOURCE, STR.INV_CREDIT, STR.INV_DEBIT]
-  const total = await number(
-    `select sum(l.credit - l.debit) from journal_lines l
-       join journal_entries je on je.id = l.journal_entry_id
-       join accounts a on a.id = l.account_id
-       left join journal_entries orig on orig.id = je.reverses_id
-      where je.business_id = $1 and a.business_id = $1 and je.posted
-        and ((je.reverses_id is null and je.source = any($2)) or orig.source = any($2))
-        and (a.system_key = 'tax_payable' or a.type = $3)
-        and not exists (select 1 from customer_credit_note_orders cn join orders co on co.id = cn.order_id
-              where cn.customer_credit_note_id = je.sourceable_id and je.sourceable_type = $4 and co.status = $5)
-        and je.entry_date >= $6 and je.entry_date < $7`,
-    [c.bid, sources, STR.REVENUE_TYPE, CLASS.CustomerCreditNote, STR.CANCELLED, ymd(day), ymd(addDays(day, 1))]
-  )
-  return round(total, 3)
-}
 const today = (column: string) => `${column}::date = $2`
 export async function metricValue(c: Ctx, metric: string): Promise<number> {
   const day = startOfDay(c.now)
@@ -60,7 +36,7 @@ export async function metricValue(c: Ctx, metric: string): Promise<number> {
   const revenue = () => number(`select sum(total) ${orders} and ${today('ordered_at')}`, on)
   switch (metric) {
     case 'daily_sales':
-      return (await revenue()) + (await invoiceSales(c, day))
+      return (await revenue()) + (await invoiceSales(c, { from: day, to: addDays(day, 1) }, null))
     case 'monthly_expenses':
       return number(`${expenses} and spent_at between $2 and $3`, [
         c.bid,
@@ -93,26 +69,4 @@ export async function metricValue(c: Ctx, metric: string): Promise<number> {
     default:
       return 0
   }
-}
-/** بطاقاتُ الأرقام في لوحة المتجر؛ والمالُ لمن يقرؤه */
-export async function metricCatalog(w: Web, money: boolean) {
-  const c = reading(w)
-  const format = await display(w)
-  const looks = S.METRIC_LOOKS as Record<string, { icon: string; color: string }>
-  const routes = C.PERMISSIONS.ROUTES as Record<string, string>
-  const out = []
-  for (const [key, m] of Object.entries(METRICS)) {
-    if (!money && m.unit === 'money') continue
-    const value = await metricValue(c, key)
-    const to = routes[m.section]
-    out.push({
-      key,
-      label: w.t(m.label),
-      value: m.unit === 'money' ? format(value) : String(Math.trunc(value)),
-      icon: looks[key]?.icon ?? 'activity',
-      color: looks[key]?.color ?? 'primary',
-      url: to && P.allows(w.user!, m.section) ? route(to) : null,
-    })
-  }
-  return out
 }

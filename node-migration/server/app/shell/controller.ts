@@ -5,6 +5,7 @@ import * as auth from './auth.js'
 import { health } from './health.js'
 import * as backup from './backup.js'
 import { dashboard } from './dashboard.js'
+import T4Controller from '../controllers/t4_controller.js'
 import * as help from './help.js'
 import * as bell from './notifications.js'
 import * as pages from './pages.js'
@@ -12,6 +13,8 @@ import * as recovery from './recovery.js'
 import { search } from './search.js'
 import * as signup from './signup.js'
 import { web } from './web.js'
+
+const home = web(dashboard)
 
 export default class ShellController {
   showLogin = web(auth.showLogin)
@@ -56,7 +59,9 @@ export default class ShellController {
   archiveStore = web(archives.store)
   archiveDownload = web(archives.download)
 
-  dashboard = web(dashboard)
+  /** والترويسةُ التشخيصيّة لاختبار الشريط الجانبيّ (T4) تبقى عند صاحبها */
+  dashboard = (ctx: HttpContext) =>
+    ctx.request.header('x-t4-passthrough') ? new T4Controller().entry(ctx) : home(ctx)
 
   addons = web(addons.index)
   addonRequest = web(addons.request)

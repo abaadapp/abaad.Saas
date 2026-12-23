@@ -10,7 +10,7 @@
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
-use App\Support\{CategoryName, CostsAndLosses, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
+use App\Support\{CategoryName, CostsAndLosses, CustomerPhone, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};
 use Illuminate\Support\Carbon;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 $o = getopt('', ['in:', 'out:']);
@@ -26,7 +26,8 @@ $filters = function (string $key, array $query, ?ReportingPeriod $period): array
 $LISTS = ['inventory' => App\Support\Lists\InventoryList::class, 'suppliers' => App\Support\Lists\SuppliersList::class, 'transactions' => App\Support\Lists\TransactionsList::class, 'products' => App\Support\Lists\ProductsList::class, 'customers' => App\Support\Lists\CustomersList::class, 'orders' => App\Support\Lists\OrdersList::class, 'expenses' => App\Support\Lists\ExpensesList::class];
 $list = function (array $v) use ($LISTS): array {
     $r = Illuminate\Http\Request::create('/x', 'GET', array_filter($v['query'], fn ($x) => $x !== '')); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); app()->instance('request', $r);
-    $d = $LISTS[$v['name']]::export($r); $fills = []; foreach (($d->rows)() as $row) { $fills[] = isset($row['cells']) ? ($row['fill'] ?? null) : null; }
+    $L = 'App\\Support\\Lists\\'; $class = $v['name'] !== 'orders' ? $LISTS[$v['name']] : (($L.'PaidLinksList')::chosen($r) ? $L.'PaidLinksList' : (($L.'AllSalesList')::merges($r) ? $L.'AllSalesList' : $LISTS['orders'])); // كما يختار ExportController::orders
+    $d = $class::export($r); $fills = []; foreach (($d->rows)() as $row) { $fills[] = isset($row['cells']) ? ($row['fill'] ?? null) : null; }
     ob_start(); App\Support\Exports\Exports::csv($d)->sendContent(); $csv = ob_get_clean();
     $filters = []; foreach ($d->filters as $k => $x) { if ($x !== null && trim((string) $x) !== '') { $filters[] = [$k, (string) $x]; } }
     return ['title' => $d->title, 'file' => $d->file, 'parts' => array_map('strval', array_values($d->fileParts)), 'filters' => $filters, 'branch' => $d->perBranch === null ? null : Demo::scopeName($d->perBranch), 'csv' => $csv, 'fills' => $fills, 'totals' => array_map(fn ($t) => [$t[0], $t[1]], $d->totals), 'totalsColumn' => $d->totals === [] ? null : $d->totalsColumn];
@@ -49,6 +50,9 @@ while (($line = fgets($in)) !== false) {
             'insights' => WasteInsights::all($bid, $filters('waste', $q, Reports::period('waste', $q)) + ['branch_id' => null, 'category_id' => null, 'product_id' => null, 'reason' => null]),
             'suspicious' => Waste::suspiciousRows($bid),
             'list' => $list($v),
+            'dashboard_page' => (function () use ($v, $u) { $r = Illuminate\Http\Request::create('/x', 'GET', $v['query']); $r->setLaravelSession(app('session')->driver()); app()->instance('request', $r); session()->forget('phone_review_dismissed'); if ($v['dismissed'] ?? false) { session()->put('phone_review_dismissed.'.Demo::bid().'.'.auth()->id(), true); }
+                $page = app(App\Http\Controllers\DashboardController::class)->admin(); $props = (new ReflectionProperty($page, 'props'))->getValue($page); return json_decode(json_encode($props), true); })(),
+            'phone' => CustomerPhone::problem($v['raw']),
             'dashboard' => (function () use ($v, $u) { $see = App\Support\Permissions::seesDashboardMoney($u); $r = Illuminate\Http\Request::create('/x', 'GET', $v['query']); $r->setLaravelSession(app('session')->driver()); app()->instance('request', $r); return App\Support\DashboardMetrics::snapshot($see); })(),
             'category' => CategoryName::display($v['name'], $v['name_en'] ?? null, $v['locale']),
             'season' => (function () use ($v) { $s = new Season($v['season']); $c = SeasonCycle::current($s, today()); return ['status' => Seasons::status($s, today()), 'from' => $c['starts_at']->toDateString(), 'to' => $c['ends_at']->toDateString()]; })(),

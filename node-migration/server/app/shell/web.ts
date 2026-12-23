@@ -15,7 +15,7 @@ import { parseStr as parseQuery, requestAll } from '../core/validation/normalise
 import { jsonEncode, PhpArray, str } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
 import { registeredFromManifest } from '../manifest/register.js'
-import { localeFor } from '../controllers/t4_controller.js'
+import { localeFor, resume } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
 import { C } from '../settings/constants.js'
@@ -31,6 +31,7 @@ import { tableFor } from '../t4/route_groups.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { phpInt, phpJson } from '../t5/php.js'
+import { NODE_ENDS_SESSIONS } from './config.js'
 import { Cookies } from './cookies.js'
 import { S } from './constants.js'
 import * as Limit from './rate_limiter.js'
@@ -42,6 +43,8 @@ type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Reply =
   | { page: string; props: Row; status?: number }
   | { to: string; with?: Row; toast?: Toast; errors?: Record<string, string> }
+  /** يُسلَّم الطلبُ إلى Laravel مالكِ الجلسة، ولا يكتب Node في صفّها شيئًا */
+  | { handOver: true }
   | { back: true; with?: Row; toast?: Toast; errors?: Record<string, string> }
   | { json: unknown; status?: number }
   | { raw: string | Buffer; status?: number; headers: Record<string, string> }
@@ -323,6 +326,7 @@ const tenancyMessage = (w: Web, reason: string) =>
   w.t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
 /** CheckTenantStatus::refuse */
 async function refuse(w: Web, reason: string): Promise<Reply> {
+  if (!NODE_ENDS_SESSIONS) return { handOver: true }
   const message = tenancyMessage(w, reason)
   await w.logout()
   await w.session.invalidate()
@@ -344,7 +348,8 @@ async function supportLimit(w: Web): Promise<string | null> {
   return reason === null ? null : w.t(VIEW_ONLY[reason])
 }
 type Next = () => Promise<Reply>
-const statusOf = (r: Reply): number => ('to' in r || 'back' in r ? 302 : (r.status ?? 200))
+const statusOf = (r: Reply): number =>
+  'to' in r || 'back' in r || 'handOver' in r ? 302 : (r.status ?? 200)
 async function support(w: Web, next: Next): Promise<Reply> {
   const reason = await supportRefusal(w.session.data())
   if (reason) return refuse(w, reason)
@@ -504,7 +509,7 @@ const flashErrors = (w: Web, bag: string, messages: Record<string, string[]>) =>
     [bag]: { format: ':message', messages: new Map(Object.entries(messages)) },
   })
 
-async function respond(w: Web, reply: Reply): Promise<unknown> {
+async function respond(w: Web, reply: Exclude<Reply, { handOver: true }>): Promise<unknown> {
   const { response } = w.http
   if ('page' in reply) {
     response.status(reply.status ?? 200)
@@ -638,7 +643,9 @@ export const web =
         () => caught(w, () => handler(w))
       )
       try {
-        out = await respond(w, await chain())
+        const reply = await chain()
+        if ('handOver' in reply) return resume(ctx, w.session.data())
+        out = await respond(w, reply)
       } catch (e) {
         if (e instanceof NotPorted)
           ctx.response

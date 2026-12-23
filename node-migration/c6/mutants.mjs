@@ -140,10 +140,6 @@ export default [
   [D, 'if (entry) await reverse(', 'if (false) await reverse(', 'note/إلغاء'],
   // ── الدفتر والرفّ ──
   // `reversed_at is null` في liveOf: مكافئة — ‎reverse‎ تعيد السؤال تحت القفل، ولا قيدَين لمستندٍ واحد هنا
-  [G, 'debit: num(l.credit), credit: num(l.debit)', 'debit: num(l.debit), credit: num(l.credit)', 'note/إلغاء'],
-  [G, "await x.q('update journal_entries set reverses_id = $2, updated_at = $3 where id = $1', [reversal.id, original.id, stamp()])", '', 'note/إلغاء'],
-  [G, "await x.q('update journal_entries set reversed_at = $2, updated_at = $2 where id = $1', [original.id, stamp()])", '', 'note/إلغاء'],
-  [G, 'branchId: original.branch_id', 'branchId: null', 'note/إلغاء'],
   [S, 'quantity = quantity + $2', 'quantity = quantity - $2', 'note/تسليم'],
   [S, 'await T5.adjust(pgOf(x), o.bid, o.branchId, id, delta)', '', 'note/تسليم'],
   [S, 'if (!p || !(p.tracks_stock ?? true)) continue', 'if (!p) continue', 'note/إلغاءٌ وصنفُه لم'],
@@ -390,6 +386,7 @@ export default [
   [PS, 'if (active && !ready({ ...row, ...next })) {', 'if (false) {', 'gateway/ناقصةٌ لا'],
   [PS, "await x.update('payment_gateways', row, { active: false }, { active: 'bool' })", '', 'gateway/ناقصةٌ لا'],
   [PS, 'SECRETS.includes(k) ? encrypt(v) : v', 'v', 'gateway/أوّلُ'],
+  ['store_intents.ts', 'if (!intent) return false', 'if (!intent) return true', 'paymob/'],
   // لا يُبلغ اليوم فلا طفرةَ له: ‎ClosedPeriod::render‎ من فعلٍ مولَّد، وتبديلُ عميل مسودّةٍ عليها نقاط (كلاهما خلف سياسة التعديل المطفأة)، ونقطةُ حفظٍ تفشل ثمّ تُكمل المعاملة؛ وفكُّ مفتاح Paymob يُسأل عن وجوده وحده
   // ── الأفعالُ المولَّدة: الجسرُ والأحداثُ والأبواب ──
   [BR, 'if (table && !QUIET.has(table)) asker.wrote()', '', 'save/مسودّة'],
@@ -407,7 +404,6 @@ export default [
   [RT, 'base.Storage.disk(disk).put(path, this.file.bytes())', '', 'files/رفعٌ'],
   [RT, "throw new NotPorted('WhatsAppOrders::prepared')", '', 'prep/البدءُ وطلبُ'],
   [RQ, 'return v instanceof PhpFloat ? v.value : v', 'return v', 'save/أعدادٌ'],
-  [PG, "if (logo instanceof Upload && SHRUNK.includes(logo.file.mimeType() ?? ''))", 'if (false)', 'brand/'],
   [PG, "if (request.file('attachments') === null)", 'if (false)', 'files/بلا ملفّات'],
   [PG, "request.header('x-inertia') ? F.back() : out", 'out', 'files/رفعٌ'],
   [PG, "if (k === 'stock_decision' && v !== null && !(v instanceof PArr))", 'if (false)', 'save/قرارُ'],

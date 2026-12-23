@@ -586,8 +586,8 @@ export class CustomerInvoicePreparations {
       ],
       [
         'items',
-        await F.array_map(
-          async ($row: any) => {
+        F.array_map(
+          ($row: any): any => {
             let $own: any
             return R.m(
               ['name', R.at($row, 'label')],
@@ -596,7 +596,7 @@ export class CustomerInvoicePreparations {
               ['details', R.at($row, 'subs')],
               ['included', R.at($row, 'included')],
               ['qty', DocumentPaper.qty(R.prop(R.at($row, 'item'), 'quantity'))],
-              ['price', await $money(R.prop(R.at($row, 'item'), 'unit_price'))],
+              ['price', $money(R.prop(R.at($row, 'item'), 'unit_price'))],
               [
                 'discount',
                 R.cmp(
@@ -607,10 +607,10 @@ export class CustomerInvoicePreparations {
                   )),
                   0
                 ) > 0
-                  ? await $money($own)
+                  ? $money($own)
                   : null,
               ],
-              ['total', await $money(R.prop(R.at($row, 'item'), 'line_total'))]
+              ['total', $money(R.prop(R.at($row, 'item'), 'line_total'))]
             )
           },
           await InvoiceLineDetails.rows(await R.prop($invoice, 'items'), InvoiceLineDetails.STAFF)
@@ -623,7 +623,7 @@ export class CustomerInvoicePreparations {
       [
         'totals',
         R.m(
-          ['subtotal', await $money(R.prop($invoice, 'subtotal'))],
+          ['subtotal', $money(R.prop($invoice, 'subtotal'))],
           [
             'discount',
             R.cmp(
@@ -634,36 +634,34 @@ export class CustomerInvoicePreparations {
               )),
               0
             ) > 0
-              ? await $money($own)
+              ? $money($own)
               : null,
           ],
           [
             'loyalty',
             R.num(R.prop($invoice, 'loyalty_discount')) > 0
               ? R.m(
-                  ['value', await $money(R.prop($invoice, 'loyalty_discount'))],
+                  ['value', $money(R.prop($invoice, 'loyalty_discount'))],
                   ['points', R.int(R.prop($invoice, 'loyalty_points'))]
                 )
               : null,
           ],
           [
             'tax',
-            R.num(R.prop($invoice, 'tax_total')) > 0
-              ? await $money(R.prop($invoice, 'tax_total'))
-              : null,
+            R.num(R.prop($invoice, 'tax_total')) > 0 ? $money(R.prop($invoice, 'tax_total')) : null,
           ],
-          ['total', await $money(R.prop($invoice, 'total'))]
+          ['total', $money(R.prop($invoice, 'total'))]
         ),
       ],
       [
         'payment',
         R.m(
           ['state', F.__(await R.call($invoice, 'paymentState', []))],
-          ['paid', await $money(await R.call($invoice, 'paidTotal', []))],
+          ['paid', $money(await R.call($invoice, 'paidTotal', []))],
           [
             'outstanding',
             R.cmp(await R.call($invoice, 'outstanding', []), 0.0005) > 0
-              ? await $money(await R.call($invoice, 'outstanding', []))
+              ? $money(await R.call($invoice, 'outstanding', []))
               : null,
           ],
           [

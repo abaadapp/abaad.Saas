@@ -151,7 +151,16 @@ async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<void
   await award(x, l.id).catch((e) => x.report(e))
 }
 
+/** وسيطُ T11 يقرأ جسمَ كلّ ‎POST /webhooks/*‎ خامًا ويحجبه عن محلّل Adonis: يُعاد هنا إلى مكانه، وإلّا أُجيب Paymob بـ200 والمالُ لم يُسجَّل */
+const RAW = Symbol.for('abaad.t11.raw')
+function unveil(ctx: HttpContext): void {
+  const held = (ctx as unknown as Record<symbol, { body: Buffer; contentType: string } | undefined>)[RAW]
+  if (!held) return
+  ctx.request.request.headers['content-type'] = held.contentType
+  ctx.request.updateRawBody(held.body.toString('utf8'))
+}
 export async function webhook(ctx: HttpContext): Promise<unknown> {
+  unveil(ctx)
   const request = await LaravelRequest.from(ctx, { locale: 'ar', db })
   const input = toJs(request.all) as Obj, o: Obj = input.obj !== null && typeof input.obj === 'object' ? input.obj : {}
   const hmac = new URL(ctx.request.url(true), 'http://x').searchParams.get('hmac'), ok = () => ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send('ok')

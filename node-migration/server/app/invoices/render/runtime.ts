@@ -6,6 +6,7 @@ import { ValidationException as Failed } from '../../core/validation/index.js'
 import { Rule as Rules } from '../../core/validation/rule.js'
 import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
+import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
 import { noticesOn } from '../notices.js'
 export * from '../../pdf/runtime/index.js'
@@ -255,11 +256,8 @@ export const F = {
     if (width < 50 || height < 20 || width > 4000 || height > 2000) refuse(why)
     return png
   },
-  /** ‎StoreImageUpload::storeShrunk‎: ما تعيد GD كتابتَه (JPEG وPNG وWebP) لم يُنقل، وما سواه يُحفظ كما رُفع */
-  store_image(file: Upload, folder: any): string {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.file.mimeType() ?? '')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
-    return file.store(folder, 'public')
-  },
+  /** ‎StoreImageUpload::storeShrunk‎ من نقل C4 */
+  store_image: (file: Upload, folder: any, side: any): Promise<string> => storeShrunk(file.file, R.s(folder), R.int(side)),
   payment_link: (invoice: any) => wires.link(invoice),
   /** لا يُبلغ: ‎Cache.lock‎ يسبقه */
   whatsapp_dispatch: (_id: any): any => {

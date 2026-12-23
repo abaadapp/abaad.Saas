@@ -22,7 +22,7 @@ array_push($config['asyncRuntime'], 'validate', 'fails');
 // ما يخرج من الأوراق إلى الصور والشبكة: صورةٌ تُقرأ بايتاتُها، ورابطُ Paymob من نقل هذا القسم (links.ts) بقفله وتجربته
 $config['stubs'] += [
     'App\Support\PlatformDocuments::decodeSignature' => 'return F.signature_bytes($dataUrl)',
-    'App\Support\Store\StoreImageUpload::storeShrunk' => 'return F.store_image($file, $folder)',
+    'App\Support\Store\StoreImageUpload::storeShrunk' => 'return F.store_image($file, $folder, $side)',
     'App\Support\PaymentLinks::forInvoice' => 'return F.payment_link($invoice)',
     // رسائلُ واتساب بعد بدء التجهيز (T11): كلتاهما تبتلع خطأها في Laravel، فيُسأل قبلها أستُرسَل
     'App\Support\WhatsAppOrders::prepared' => 'return F.whatsapp_order($invoiceId)',
@@ -30,7 +30,7 @@ $config['stubs'] += [
     // تحصيلُ الصندوق منقولٌ بيد (payments.ts)، ولا يبلغه فعلٌ مولَّد
     'App\Exceptions\CollectionLooksRepeated::say' => 'void $earlier; throw new Error("payments.ts")',
 ];
-array_push($config['asyncStatics'], 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared', 'App\Support\WhatsAppAutomation::handlePreparation');
+array_push($config['asyncStatics'], 'App\Support\Store\StoreImageUpload::storeShrunk', 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared', 'App\Support\WhatsAppAutomation::handlePreparation');
 $config['natives']['App\Support\Contention'] = 'render/contention.js';
 $roots = require "$gen/roots.php";
 $C = 'App\\Http\\Controllers\\';

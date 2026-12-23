@@ -95,10 +95,18 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('quick/صنف الجار', 'admin_a', patch(`${at('other')}/quick`, { price: 1 }))
   add('quick/دفاترُ مقفلة', 'admin_a', patch(Q, { quantity: 13 }), { before: closed })
   add('quick/متزامنان على صنفٍ واحد', 'admin_a', { parallel: [patch(Q, { quantity: 20 }), patch(Q, { price: 8 }), patch(Q, { price: 8 })] }, { anyOrder: true })
+  // تعديلُ الصنف وبيعُه معًا: السعرُ لا يردّ كمّيّةً قرأها قبل البيع، والرفُّ والإجماليُّ والحركاتُ تتّفق أيًّا كان السابق
+  const sale = (qty) => ({ method: 'POST', path: '/pos/checkout', body: { items: [{ id: id.rose, name: 'وردة حمراء', qty }], payment_method: 'نقدي', client_uuid: `c14-${qty}` } })
+  const even = `select p.quantity = (select sum(quantity) from branch_stocks where product_id = p.id) as shelves, p.quantity - 12 = (select sum(quantity::int) from inventory_movements where product_id = p.id) as movements, (select count(*) from orders where client_uuid like 'c14-%') as sales, (select sum(debit) = sum(credit) from journal_lines) as balanced from products p where p.id = ${id.rose}`
+  const bare = ['delete from product_addons', 'delete from addons', `delete from product_variants where product_id = ${id.rose}`]
+  add('quick/تعديلُ السعر مع بيعين', 'admin_a', { parallel: [sale(2), patch(Q, { price: 8, name: 'وردة' }), sale(1), patch(Q, { cost: 2 })] }, { anyOrder: true, before: bare, probeOnly: true, probe: even })
+  // كلُّ كمّيّةٍ هنا تكفي البيعين على رفّ الفرع أيًّا كان السابق؛ وإلّا رُفض البيعُ بحقّ متى سبقه التعديل
+  add('quick/تعديلُ الكمّيّة مع بيعين', 'admin_a', [...[20, 15, 30].map((quantity) => ({ parallel: [patch(Q, { quantity }), patch(Q, { price: quantity })] })), { parallel: [sale(2), patch(Q, { quantity: 25 }), sale(3), patch(Q, { quantity: 19 })] }], { anyOrder: true, before: bare, probeOnly: true, probe: even })
 
   // ── النسخ ──
   add('duplicate/بتركيبه', 'admin_a', post(`${at('bouquet')}/duplicate`))
   add('duplicate/بالإنجليزيّة', 'admin_a', post(`${at('rose')}/duplicate`), { before: en })
+  add('duplicate/بطاقة هدايا', 'admin_a', post(`${at('rose')}/duplicate`), { before: `update products set is_gift_card = true where id = ${id.rose}` })
   add('duplicate/قطعة بوتيك', 'admin_a', post(`${at('piecev')}/duplicate`))
   add('duplicate/وصفةُ مقاسٍ محذوف', 'admin_a', post(`${at('bouquet')}/duplicate`), { before: `update product_variants set deleted_at = now() where id = ${id.v1}` })
   add('duplicate/صورةٌ خارجيّة', 'admin_a', post(`${at('rose')}/duplicate`), { before: `update products set image = 'https://example.test/a.jpg' where id = ${id.rose}` })
@@ -147,4 +155,10 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('destroy/رصيدٌ سالب', 'admin_a', del(at('empty')), { before: `update products set quantity = -2 where id = ${id.empty}` })
   add('destroy/صنف الجار', 'admin_a', del(at('other'), { ack_stock: 1 }))
   add('destroy/بلا صلاحيّة', 'p_none', del(at('empty')))
+  // ── معرّفاتٌ على حدّ العدد وفوقه، وبأصفارٍ بادئة ──
+  for (const [n, name] of [['9223372036854775807', 'أكبرُ عدد'], ['9223372036854775808', 'فوق أكبر عدد'], ['1000000000000000000', 'تسعَ عشرةَ خانة'], ['007', 'بأصفارٍ بادئة']]) {
+    const open = n === '9223372036854775808' ? { statusOnly: true } : {}, on = { before: 'update businesses set boutiques_enabled = true', ...open }, no = (method, path) => ({ method, path: P + path, ...(method === 'GET' ? {} : { body: {} }), ...json })
+    add(`id/المنتج ${name}`, 'admin_a', [no('GET', `/${n}`), no('GET', `/${n}/edit`), no('PATCH', `/${n}/quick`), no('POST', `/${n}/toggle`), no('DELETE', `/${n}`), no('POST', `/${n}/duplicate`), no('DELETE', `/${n}/image`), no('DELETE', `/${id.rose}/images/${n}`)], on)
+    add(`id/ما حوله ${name}`, 'admin_a', [no('POST', `/${n}/restore`), no('DELETE', `/${n}/purge`), no('POST', `/${n}/variants`), no('PATCH', `/categories/${n}`), no('PUT', `/addons/${n}`), no('GET', `/seasons/${n}`), no('GET', `/boutiques/${n}`), no('PUT', `/boutiques/${n}`), no('GET', `/boutiques/sales/orders/${n}`), no('POST', `/boutiques/${id.bq1}/settlements/${n}/pay`)], on)
+  }
 }

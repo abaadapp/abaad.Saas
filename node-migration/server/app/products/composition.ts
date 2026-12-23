@@ -8,7 +8,6 @@ import { roundN } from '../t5/round.js'
 import { linkAddon } from './catalog.js'
 import { json } from './http.js'
 import { fillEnglish, SCOPE_SELECTED } from './support/catalog.js'
-import { refuseNewLink, ruleOf, type RuleSet } from './support/validation.js'
 import {
   create, exists, findOrFail, first, forbid, idOf, intParam, phpBool, phpFloat, phpInt, pool, productOf, refuse, run,
   save, transaction, trash, value, type Q, type Row,
@@ -52,12 +51,7 @@ export const storeRecipeItem: Handler = async (c, request) => {
   const raw = request.input('component_product_id')
   const asked = phpInt(raw)
   const linked = await exists(pool(c), 'select 1 from recipe_items where business_id = $1 and product_id = $2 and component_product_id = $3 limit 1', [c.bid, p.id, asked])
-  const set: RuleSet = V.storeRecipeItem({ bid: c.bid, id: Number(p.id) })
-  const component = ruleOf(set, 'component_product_id').slice(0, 2)
-  const data = await request.validateSet({
-    ...set,
-    rules: { ...set.rules, component_product_id: [...component, refuseNewLink(c.bid, linked ? asked : null)] as any },
-  })
+  const data = await request.validateSet(V.storeRecipeItem({ bid: c.bid, id: Number(p.id), existingComponentId: linked ? asked : null }))
   if (phpInt(data.component_product_id) === Number(p.id))
     throw refuse(c, { component_product_id: c.t('المنتج لا يكون مكوّنًا في وصفته.') })
   if (await exists(pool(c), 'select 1 from recipe_items where business_id = $1 and product_id = $2 limit 1', [c.bid, data.component_product_id]))

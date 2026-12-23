@@ -2,7 +2,7 @@
  * C14 — ProductController: إنشاءُ المنتج بتركيبه، وتعديلُه، ونسخُه، والتعديلُ السريع والجماعيّ، ووضعُه في الموقع، وتعطيلُه وحذفُه.
  * الكمّيّةُ تكتب رفَّ الفرع وحركتَه وقيدَها معًا، بقفل الصنف ثمّ المتجر.
  */
-import { archivedBoutique, isArrLike, ruleOf, UploadedFile, type LaravelRequest, type RuleSet } from './support/validation.js'
+import { isArrLike, UploadedFile, type LaravelRequest } from './support/validation.js'
 import * as V from '../core/validation/generated/admin_product_controller.js'
 import { logActivity } from '../settings/activity.js'
 import { enforceLimit } from '../settings/business.js'
@@ -15,7 +15,7 @@ import { linkAddon } from './catalog.js'
 import { json } from './http.js'
 import { fillEnglish } from './support/catalog.js'
 import {
-  all, create, exists, first, forbid, idOf, ids, lockShop, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
+  all, create, exists, first, forbid, rawIdOf, ids, lockShop, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
   productOf, refuse, run, save, transaction, trash, type Q, type Row,
 } from './support/db.js'
 import { SHOPS } from './support/constants.js'
@@ -99,18 +99,6 @@ export async function newSku(c: Ctx): Promise<string> {
 export const newBarcode = (c: Ctx) => unused(c, 'barcode', () => '628' + String(random(0, 9999999999)).padStart(10, '0'))
 
 // ───────── الإنشاء ─────────
-const limitMb = (kb: number) => roundN(kb / 1024, 1)
-/** قواعدُ الإنشاء بحدّ الرفع الذي يقرؤه الخادم وقتها */
-function storeRules(c: Ctx, perFile: number): RuleSet {
-  const set = V.store({ bid: c.bid })
-  const big = { 'image.max': c.t('حجم الصورة يتجاوز :n ميغابايت.', { n: limitMb(perFile) }) }
-  const messages = (l: 'ar' | 'en') => ({ ...set.messages![l], ...big, 'images.*.max': big['image.max'] })
-  return {
-    ...set,
-    rules: { ...set.rules, 'image': ['nullable', 'image', `max:${perFile}`], 'images.*': ['image', `max:${perFile}`] },
-    messages: { ar: messages('ar'), en: messages('en') },
-  }
-}
 const uploads = (request: LaravelRequest): UploadedFile[] => {
   const many = request.input('images')
   const list = isArrLike(many) ? many.values() : []
@@ -168,7 +156,7 @@ async function applyDraft(c: Ctx, tx: Q, product: Row, draft: Row): Promise<void
   for (const [i, id] of [...new Set(addonIds)].entries()) await linkAddon(tx, c.bid, product.id, id, i)
 }
 export const store: Handler = async (c, request) => {
-  const { composition, ...data }: Row = await request.validateSet(storeRules(c, Images.uploadLimits().perFile))
+  const { composition, ...data }: Row = await request.validateSet(V.store({ bid: c.bid, ...Images.sizes() }))
   delete data.image
   delete data.images
   assertMayAssignBoutique(c, null, data.boutique_id)
@@ -231,11 +219,9 @@ async function assertQuantity(c: Ctx, tx: Q, locked: Row, quantity: unknown) {
   return { branch, delta }
 }
 export const update: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const own = product.boutique_id === null ? null : Number(product.boutique_id)
-  const set = V.update({ bid: c.bid, id: Number(product.id) })
-  const boutique = ruleOf(set, 'boutique_id').slice(0, 3)
-  const data: Row = await request.validateSet({ ...set, rules: { ...set.rules, boutique_id: [...boutique, archivedBoutique(c.bid, own)] as any } })
+  const data: Row = await request.validateSet(V.update({ bid: c.bid, id: Number(product.id), currentBoutiqueId: own }))
   data.name_en ??= null
   if (has(data, 'boutique_id')) assertMayAssignBoutique(c, product.boutique_id, data.boutique_id)
   for (const key of ['active', 'published', 'pos_enabled', 'description_pos_enabled', 'description_web_enabled'])
@@ -264,7 +250,7 @@ export const update: Handler = async (c, request) => {
   return { to: routeUrl('admin.products.edit', { id: product.id }), toast: { msg: c.t('تم تحديث المنتج بنجاح'), type: 'success' } }
 }
 export const quickUpdate: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const data = await request.validateSet(V.quickUpdate())
   await transaction(c, async (tx) => {
     const locked = await productOf(c, product.id, tx, true)
@@ -288,7 +274,7 @@ export const quickUpdate: Handler = async (c, request) => {
 const replica = (row: Row, except: string[] = []): Row =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !['id', 'created_at', 'updated_at', ...except].includes(k)))
 export const duplicate: Handler = async (c) => {
-  const source = await productOf(c, idOf(c), pool(c))
+  const source = await productOf(c, rawIdOf(c), pool(c))
   await enforceLimit(pool(c), c.locale, c.shop, 'products')
   const copy = {
     ...replica(source, ['is_gift_card']),
@@ -369,7 +355,7 @@ export const bulk: Handler = async (c, request) => {
 }
 export const websiteStatus: Handler = async (c, request): Promise<Reply> => {
   if (!soldOutAllowed(c.bid)) throw forbid(404)
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const { status } = await request.validateSet(V.websiteStatus())
   const columns = status === 'hidden' ? { published: false } : { published: true, website_sold_out: status === 'sold_out' }
   const p = await save(pool(c), 'products', product, columns)
@@ -382,7 +368,7 @@ export const websiteStatus: Handler = async (c, request): Promise<Reply> => {
   return json({ ok: true, status: websiteStatusOf(p), published: Boolean(p.published), website_sold_out: Boolean(p.website_sold_out) })
 }
 export const toggle: Handler = async (c) => {
-  const p = await productOf(c, idOf(c), pool(c))
+  const p = await productOf(c, rawIdOf(c), pool(c))
   const active = !p.active
   await save(pool(c), 'products', p, { active })
   await logActivity(pool(c), c, 'updated', (active ? 'فعّل المنتج: ' : 'عطّل المنتج: ') + p.name, { subjectId: Number(p.id), subjectType: 'product' })
@@ -392,7 +378,7 @@ export const toggle: Handler = async (c) => {
   return back({ msg, type: 'success' })
 }
 export const destroy: Handler = async (c, request) => {
-  const p = await productOf(c, idOf(c), pool(c))
+  const p = await productOf(c, rawIdOf(c), pool(c))
   const qty = Number(p.quantity)
   if (qty !== 0 && !request.boolean('ack_stock'))
     return back({

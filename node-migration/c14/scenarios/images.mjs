@@ -52,5 +52,8 @@ export default function ({ id, add, post, put, del, P, en }) {
   add('purge/بيع لبوتيك', 'admin_a', del(X), { before: [`insert into orders (id, business_id, number, total, subtotal, status) values (7100, 1, 'C14-X', 1, 1, 'مكتمل')`, `insert into order_items (order_id, product_id, name, price, quantity, total, boutique_id) values (7100, ${id.dead}, 'x', 1, 1, 1, ${id.bq1})`] })
   add('purge/بصوره', 'admin_a', del(X), { before: [main('dead', 'products/m.webp'), row(7001, 'dead', 'a.webp', 1), row(7002, 'dead', 'b.webp', 2), main('ribbon', 'products/b.webp')], files })
   add('purge/قائمٌ لا يُمحى', 'admin_a', del(`${at('rose')}/purge`))
-  add('purge/مكوّنٌ في وصفةٍ ترفضه القاعدة', 'admin_a', del(X), { before: `insert into recipe_items (business_id, product_id, component_product_id, quantity, wastage_percent, sort_order) values (1, ${id.bouquet}, ${id.dead}, 1, 0, 5)`, statusOnly: true, tag: 'laravel-defect-pending-fix (#471)' })
+  // ‏#471: كان خطأَ قاعدةٍ 500 فصار رفضًا بسببه (يلزم مرجعُ Laravel من main ‏v6.747)
+  const inRecipe = `insert into recipe_items (business_id, product_id, component_product_id, quantity, wastage_percent, sort_order) values (1, ${id.bouquet}, ${id.dead}, 1, 0, 5)`
+  add('purge/مكوّنٌ في وصفة', 'admin_a', del(X), { before: inRecipe })
+  add('purge/مكوّنٌ في وصفةٍ بالإنجليزيّة', 'admin_a', del(X), { before: [inRecipe, en] })
 }

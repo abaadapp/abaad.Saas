@@ -11,6 +11,13 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.create': [C, 'createForm'],
   'admin.products.stockFeed': [C, 'stockFeed'],
   'admin.products.store': [C, 'store'],
+  'admin.products.import.upload': [C, 'importUpload'],
+  'admin.products.import.preview': [C, 'importPreview'],
+  'admin.products.import.remap': [C, 'importRemap'],
+  'admin.products.import.confirm': [C, 'importConfirm'],
+  'admin.products.import.undo': [C, 'importUndo'],
+  'admin.products.import.cancel': [C, 'importCancel'],
+
   'admin.seasons.index': [C, 'seasonIndex'],
   'admin.seasons.store': [C, 'seasonStore'],
   'admin.seasons.show': [C, 'seasonShow'],

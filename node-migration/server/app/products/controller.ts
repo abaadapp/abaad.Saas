@@ -3,6 +3,7 @@ import * as catalog from './catalog.js'
 import * as composition from './composition.js'
 import { behind } from './http.js'
 import * as images from './images.js'
+import * as imports from './import.js'
 import * as products from './products.js'
 import * as reads from './reads.js'
 import * as seasons from './seasons.js'
@@ -30,6 +31,13 @@ export default class ProductsController {
   imagesPromote = behind(images.promote)
   imagesDestroy = behind(images.destroy)
   imagesDestroyMain = behind(images.destroyMain)
+
+  importUpload = behind(imports.upload)
+  importPreview = behind(imports.preview)
+  importRemap = behind(imports.remap)
+  importConfirm = behind(imports.confirm)
+  importUndo = behind(imports.undo)
+  importCancel = behind(imports.cancel)
 
   seasonIndex = behind(seasons.index)
   seasonStore = behind(seasons.store)

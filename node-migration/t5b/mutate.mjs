@@ -30,9 +30,9 @@ const MUTANTS = [
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
   M('g03', 'controllers/t4_controller.ts', "return /[\\/+]json$/.test(accept) || (ajax && !ctx.request.header('x-pjax') && any)", "return /[\\/+]json$/.test(accept)", ['G'], 'a bare XHR (Accept */*) is not treated as a JSON client'),
   // ── صفحة الخطأ (errors::minimal) وقيود المعرّف ──
-  M('e01', 'core/error_page.ts', "403: 'Forbidden', 404:", "403: 'Forbiden', 404:", ['EP'], 'the 403 page title is wrong'),
+  M('e01', 't12/error_page.ts', "403: 'Forbidden', 404:", "403: 'Forbiden', 404:", ['EP'], 'the 403 page title is wrong'),
   M('e02', 'core/error_page.ts', "419: 'Page Expired', ", "", ['EP'], 'a 419 answer stays a bare text instead of the Laravel page'),
-  M('e03', 'core/error_page.ts', "const msg = status === 403 && message ? message : title", "const msg = title", ['EP'], 'the 403 page loses the abort message'),
+  M('e03', 'core/error_page.ts', "status === 403 && message ? message : null", "null", ['EP'], 'the 403 page loses the abort message'),
   M('e04', '../start/routes.ts', ".as('t5a.products.edit').where('id', router.matchers.number())", ".as('t5a.products.edit')", ['EP'], 'the numeric id constraint is dropped: a non-numeric id reaches the guard first'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),

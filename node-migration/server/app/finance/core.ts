@@ -3,12 +3,11 @@
  * فتعمل عليه خدماتُ الدفتر المنقولة (C3) بمعاملاتها المتداخلة نفسها.
  */
 import type { HttpContext } from '@adonisjs/core/http'
+import type { PoolClient } from 'pg'
 import { Ctx as Base, type Row } from '../console/ctx.js'
-import { APP_TZ, DateTime, now } from '../console/clock.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 import type { LaravelRequest } from '../core/validation/index.js'
-import { isArr, str, trim, type PhpValue } from '../core/validation/php.js'
-import { carbonParse, formatTime } from '../core/validation/timelib.js'
+import { isArr, str, trim } from '../core/validation/php.js'
 import { logActivity } from '../settings/activity.js'
 import { Abort, merchant, modelNotFound, type Ctx as Web, type Reply } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
@@ -17,17 +16,38 @@ import { db } from '../t4/env.js'
 import { currentBranchId } from '../t5/shared.js'
 import { paginateMeta, resolvePage } from '../t5/php.js'
 import { MODELS } from './constants.js'
+export { carbon, dateColumn, today } from './support/dates.js'
 
 /** LiveStamp::QUIET — ما لا يحرّك ختمَ الشاشات ممّا قد يُكتب هنا */
 const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'notification_states'])
 const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 
+/**
+ * اتّصالُ الطلب: خارج المعاملة من المجمّع لكلّ استعلام، وداخلها اتّصالٌ واحدٌ محجوزٌ من ‎begin‎ إلى آخرها.
+ * لا يُحجز اتّصالٌ للطلب كلّه: ما يقرأ من المجمّع أثناءه (التحقّقُ وخدماتُ التقارير والجلسة) ينتظر حينئذٍ ما يمسكه الطلبُ نفسه،
+ * وبضعةُ طلباتٍ معًا تُجمّد الخادم (c7/pages.mjs يفحصه).
+ */
+class Lease {
+  private client: PoolClient | null = null
+  async query(text: any, values?: any[]): Promise<any> {
+    if (text === 'begin') {
+      this.client = await db.connect()
+      return this.client.query(text)
+    }
+    if (text !== 'commit' && text !== 'rollback') return (this.client ?? db).query(text, values)
+    const client = this.client!
+    this.client = null
+    try {
+      return await client.query(text)
+    } finally {
+      client.release()
+    }
+  }
+}
+
 export class X extends Base {
-  constructor(
-    client: ConstructorParameters<typeof Base>[0],
-    readonly web: Web
-  ) {
-    super(client, web.locale, () => {})
+  constructor(readonly web: Web) {
+    super(new Lease() as unknown as PoolClient, web.locale, () => {})
   }
   async exec(text: string, values: any[] = []) {
     const r = await super.exec(text, values)
@@ -79,12 +99,10 @@ export const fin =
     merchant(http, async (c, r) => {
       if (action && !P.may(c.user, action))
         throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
-      const client = await db.connect()
       try {
-        const x = new X(client, c)
         return await handler({
           c,
-          x,
+          x: new X(c),
           r,
           bid: c.bid,
           uid: c.user.id,
@@ -103,8 +121,6 @@ export const fin =
                 toast: { msg: e.message, type: 'danger' },
               }
         throw e
-      } finally {
-        client.release()
       }
     })
 
@@ -130,24 +146,6 @@ export const id = (f: F) => f.c.http.params.id
 
 /** Demo::currentBranchId */
 export const branchId = (f: F) => currentBranchId(f.bid, f.c.session)
-
-// ── التواريخ
-const local = (n: { sse: number }) => formatTime({ sse: n.sse, us: 0 }, 'Y-m-d H:i:s')
-/** ‎Carbon::parse($v)‎ بساعة التطبيق */
-export function carbon(v: unknown): DateTime {
-  const got = carbonParse(str(v as PhpValue))
-  if (!got) throw new Error(`Could not parse '${v}'`)
-  return DateTime.fromSQL(local(got), { zone: APP_TZ })
-}
-/** ما يكتبه Eloquent في عمود `date`: العددُ ختمُ ثوانٍ (لا تاريخٌ مرصوص)، وما سواه كما يقرؤه Carbon */
-export function dateColumn(v: unknown): string | null {
-  if (v === null || v === undefined) return null
-  const s = str(v as PhpValue)
-  if (/^\s*[+-]?\d+(\.\d+)?\s*$/.test(s))
-    return DateTime.fromSeconds(Math.trunc(Number(s)), { zone: APP_TZ }).toFormat('yyyy-MM-dd')
-  return carbon(s).toFormat('yyyy-MM-dd')
-}
-export const today = () => now().toFormat('yyyy-MM-dd')
 
 // ── الرابط
 /** ‎$request->query($k)‎ في طلب GET، نصًّا أو null */

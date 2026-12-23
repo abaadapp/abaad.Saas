@@ -8,6 +8,13 @@ if ($p = getenv('C3_POLICIES')) {
     (new ReflectionProperty(\App\Support\AccountingPolicies::class, 'fake'))->setValue(null, $reg);
 }
 if ($hook = getenv('C3_PHP_HOOK')) { require $hook; }
+// البريدُ يُلتقط قبل أن يخرج (MessageSending يعيد false): سطرُ JSON لكلّ رسالة — لا يُرسل شيء
+if ($cap = getenv('C3_MAIL')) Illuminate\Support\Facades\Event::listen(Illuminate\Mail\Events\MessageSending::class, function ($e) use ($cap) {
+    $m = $e->message; $a = fn ($l) => array_map(fn ($x) => $x->getAddress(), $l);
+    file_put_contents($cap, json_encode(['to' => implode(',', $a($m->getTo())), 'from' => ['address' => $m->getFrom()[0]->getAddress(), 'name' => $m->getFrom()[0]->getName()], 'subject' => $m->getSubject(), 'html' => $m->getHtmlBody()], JSON_UNESCAPED_UNICODE)."\n", FILE_APPEND);
+    if (getenv('C3_MAIL_FAIL') && str_contains($a($m->getTo())[0], getenv('C3_MAIL_FAIL'))) throw new RuntimeException('smtp down');
+    return false;
+});
 $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
 $status = $kernel->handle($input = new Symfony\Component\Console\Input\ArgvInput(), new Symfony\Component\Console\Output\ConsoleOutput());
 $kernel->terminate($input, $status);

@@ -65,5 +65,26 @@
  ],
  "job_handlers.ts": [
   "queue/node-worker"
+ ],
+ "commands/invoices_reconcile_preparations.ts": [
+  "customer-invoices:reconcile-preparations"
+ ],
+ "commands/archive_run.ts": [
+  "archive:"
+ ],
+ "commands/mail_reports.ts": [
+  "alerts:",
+  "reports:email"
+ ],
+ "commands/subscriptions_notify.ts": [
+  "subscriptions:notify"
+ ],
+ "mail_templates.ts": [
+  "alerts:",
+  "reports:email",
+  "subscriptions:notify"
+ ],
+ "support/money.ts": [
+  "reports:email"
  ]
 }

@@ -8,5 +8,5 @@ echo json_encode([
     'policies' => array_map(fn ($e) => array_filter(['available' => $e['available'] ?? false, 'kill' => $e['kill'] ?? null], fn ($v) => $v !== null), S\AccountingPolicies::REGISTRY),
     'icons' => $act->getConstant('ICONS'), 'colors' => $act->getConstant('COLORS'),
     'type_accounts' => S\Books::TYPE_ACCOUNTS, 'expense_accounts' => S\Books::EXPENSE_ACCOUNTS,
-    'loud' => S\LiveStamp::GLOBAL_LOUD, 'image_sides' => S\ImageVariants::SIDES, 'loyalty_defaults' => S\Loyalty::DEFAULTS,
+    'loud' => S\LiveStamp::GLOBAL_LOUD, 'symbols' => S\Demo::SYMBOLS, 'image_sides' => S\ImageVariants::SIDES, 'loyalty_defaults' => S\Loyalty::DEFAULTS,
 ], JSON_UNESCAPED_UNICODE);

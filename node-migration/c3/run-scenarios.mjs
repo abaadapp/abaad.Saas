@@ -4,7 +4,7 @@
 // فتُقارَن الأوقاتُ حرفيًّا — لا مطبِّعَ «الآن».
 // تعريف السيناريو: { name, now, setup?: async (h) => {}, run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, POC, db } from '../t2/lib.mjs'
 import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf } from '../auto/state.mjs'
@@ -43,13 +43,16 @@ function exec(side, step, def) {
     : ['node', ['--import', resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), resolve(POC, script), ...list], resolve(POC, 'server')]
   return new Promise((ok) => { const p = spawn(cmd, argv, { env, cwd }); let out = '', err = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); const t = setTimeout(() => { err += ' [timeout]'; p.kill('SIGKILL') }, Number(process.env.C3_TIMEOUT ?? 120) * 1000); p.on('close', (code) => { clearTimeout(t); ok({ code, out, err }) }) })
 }
+// البريد: من وإلى والموضوعُ حرفيًّا، والمتنُ بعد ضمّ المسافات حول الوسوم (Blade يترك مسافاتِ سطوره)
+const tidy = (h) => h.replace(/\s+/g, ' ').replace(/> /g, '>').replace(/ </g, '<').trim()
 async function runSide(side, def) {
-  const outs = []
+  const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box } }
   for (const step of def.run) {
     if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(side, a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
     else if (typeof step === 'function') await step(helpers)
     else outs.push(await exec(side, step, def))
   }
+  outs.mail = existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((l) => { const m = JSON.parse(l); return { ...m, html: tidy(m.html) } }) : []; rmSync(box, { force: true })
   return outs
 }
 
@@ -92,7 +95,7 @@ export async function runOne(def) {
     if (side === 'laravel' && cached && existsSync(cached)) { s.laravel = JSON.parse(readFileSync(cached, 'utf8')); continue }
     if (side === 'node') { await restoreBaseline(); await def.setup?.(helpers) }
     const outs = await runSide(side, def); const st = await dumpState(['migrations'])
-    s[side] = { outs, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
+    s[side] = { outs, mail: outs.mail, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify(s.laravel))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
@@ -100,6 +103,9 @@ export async function runOne(def) {
   if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
   const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
   if (JSON.stringify(s.laravel.probe) !== JSON.stringify(s.node.probe)) bad.push(`probe (files): laravel=${short(s.laravel.probe)} node=${short(s.node.probe)}`)
+  if (s.laravel.mail.length !== s.node.mail.length) bad.push(`mails: laravel=${s.laravel.mail.length} node=${s.node.mail.length}`)
+  else s.laravel.mail.forEach((m, i) => { for (const k of ['to', 'subject', 'from', 'html']) { const a = JSON.stringify(m[k]), b = JSON.stringify(s.node.mail[i][k]); if (a !== b) { let j = 0; while (a[j] === b[j]) j++; bad.push(`mail[${i}].${k} at ${j}: laravel=…${a.slice(Math.max(0, j - 40), j + 80)}… node=…${b.slice(Math.max(0, j - 40), j + 80)}…`) } } })
+  if (def.mails !== undefined && s.laravel.mail.length !== def.mails) bad.push(`expected ${def.mails} mails from Laravel, got ${s.laravel.mail.length}`)
   s.laravel.outs.forEach((o, i) => {
     const n = s.node.outs[i]; const cut = def.maskOut ?? ((x) => x)
     if (o.code !== n.code) bad.push(`exit[${i}]: laravel=${o.code} node=${n.code} ${short(n.err.slice(-300))} ${short(o.err.slice(0, 200))}`)

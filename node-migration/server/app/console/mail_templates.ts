@@ -1,0 +1,82 @@
+/** C3 — قوالبُ بريد الأوامر، من resources/views/emails/*.blade.php (المسافاتُ بين الوسوم لا تُقارَن) */
+import type { Ctx } from './ctx.js'
+import { esc } from './mail.js'
+
+const page = (color: string, title: string, under: string, body: string, foot: string, width = 560, head = 'padding:20px 24px;', size = 18) => `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"></head>
+<body style="font-family: Tahoma, Arial, sans-serif; background:#f3f4f6; margin:0; padding:24px; color:#1f2937;">
+<div style="max-width:${width}px; margin:0 auto; background:#fff; border-radius:16px; overflow:hidden; border:1px solid #eee;">
+<div style="background:${color}; color:#fff; ${head}">
+<h1 style="margin:0; font-size:${size}px;">${title}</h1>
+<p style="margin:6px 0 0; font-size:13px; opacity:.9;">${under}</p>
+</div>
+${body}
+<div style="padding:16px 24px; background:#f9fafb; font-size:12px; color:#9ca3af; text-align:center;">
+${foot}
+</div>
+</div>
+</body>
+</html>
+`
+const auto = (x: Ctx) => esc(x.__('رسالة آلية من نظام Abad POS'))
+
+export const lowStock = (x: Ctx, business: string, products: { name: string; quantity: number; alert_qty: number }[]) => page('#f59e0b', `⚠️ ${esc(x.__('تنبيه انخفاض المخزون'))}`, `${esc(business)} — Abad POS`, `<div style="padding:24px;">
+<p style="font-size:15px;">${esc(x.__('المنتجات التالية وصلت أو اقتربت من حد التنبيه:'))}</p>
+<table style="width:100%; border-collapse:collapse; font-size:14px; margin-top:12px;">
+<tr style="border-bottom:2px solid #f3f4f6; color:#6b7280;">
+<th style="text-align:right; padding:8px 0;">${esc(x.__('المنتج'))}</th>
+<th style="text-align:center; padding:8px 0;">${esc(x.__('المتبقي'))}</th>
+<th style="text-align:center; padding:8px 0;">${esc(x.__('حد التنبيه'))}</th>
+</tr>
+${products.map((p) => `<tr style="border-bottom:1px solid #f9fafb;">
+<td style="padding:8px 0;">${esc(p.name)}</td>
+<td style="text-align:center; padding:8px 0; font-weight:bold; color:${Number(p.quantity) <= 0 ? '#dc2626' : '#f59e0b'};">${esc(p.quantity)}</td>
+<td style="text-align:center; padding:8px 0; color:#9ca3af;">${esc(p.alert_qty)}</td>
+</tr>`).join('\n')}
+</table>
+</div>`, auto(x))
+
+export type Alert = { type: string; text: string; color: 'danger' | 'warning' | 'info' }
+const TONE = { danger: '#dc2626', warning: '#f59e0b', info: '#3b82f6' }
+export const smartAlerts = (x: Ctx, business: string, alerts: Alert[]) => page('#7c3aed', `🔔 ${esc(x.__('تنبيهات ذكية'))}`, `${esc(business)} — Abad POS`, `<div style="padding:24px;">
+<p style="font-size:15px;">${esc(x.__('رصد النظام :n حدثًا يستحق انتباهك:', { n: alerts.length }))}</p>
+${alerts.map((a) => `<div style="border-right:4px solid ${TONE[a.color]}; background:#f9fafb; border-radius:8px; padding:12px 14px; margin-top:10px;">
+<div style="font-weight:bold; color:${TONE[a.color]}; font-size:13px;">${esc(x.__(a.type))}</div>
+<div style="font-size:14px; margin-top:4px;">${esc(a.text)}</div>
+</div>`).join('\n')}
+</div>`, auto(x))
+
+export const monthlyReport = (x: Ctx, business: string, period: string, stats: { label: string; value: string }[], code: string) => page('#7c3aed', `📊 ${esc(x.__('تقرير الأداء الشهري'))}`, `${esc(business)} — ${esc(period)}`, `<div style="padding:24px;">
+<table style="width:100%; border-collapse:collapse;">
+${stats.map((s) => `<tr style="border-bottom:1px solid #f3f4f6;">
+<td style="padding:12px 0; color:#6b7280; font-size:14px;">${esc(x.__(s.label))}</td>
+<td style="padding:12px 0; text-align:left; font-weight:bold; font-size:15px; color:#111827;">${esc(s.value)}</td>
+</tr>`).join('\n')}
+</table>
+<p style="margin-top:20px; font-size:13px; color:#6b7280;">${esc(x.__('للاطلاع على التفاصيل الكاملة والرسوم البيانية، سجّل الدخول إلى لوحة التحكم.'))}</p>
+</div>`, `${esc(x.__('تقرير آلي من نظام Abad POS'))} — ${esc(x.__('القيم بعملة'))} <span dir="ltr">${esc(code)}</span>`, 600, 'padding:22px 24px;', 19)
+
+export type Stage = 'before' | 'today' | 'grace' | 'locked'
+export function subscriptionNotice(x: Ctx, stage: Stage, business: string, date: string, n: number, c: { company?: string | null; email?: string | null; phone?: string | null }) {
+  const [color, title] = { before: ['#f59e0b', 'تذكير بتجديد الاشتراك'], today: ['#f59e0b', 'اشتراكك ينتهي اليوم'], grace: ['#dc2626', 'انتهى اشتراكك'], locked: ['#991b1b', 'توقّف النظام'] }[stage]
+  const says = { before: 'ينتهي اشتراك متجرك خلال :n يومًا، بتاريخ :date.', today: 'ينتهي اشتراك متجرك اليوم :date. يبقى النظام يعمل اليوم كاملًا.', grace: 'انتهى اشتراك متجرك بتاريخ :date، ويتوقّف النظام بعد :n يومًا.', locked: 'توقّف النظام لانتهاء الاشتراك بتاريخ :date.' }[stage]
+  const has = (v?: string | null) => v !== undefined && v !== null && v !== '' && v !== '0'
+  return page(color, esc(x.__(title)), `${esc(business)} — Abad POS`, `<div style="padding:24px; font-size:15px; line-height:1.9;">
+<p style="margin:0 0 14px;">
+${esc(x.__(says, { n, date }))}
+</p>
+<p style="margin:0 0 18px; padding:12px 14px; background:#f0fdf4; color:#166534; border-radius:10px; font-size:14px;">
+${esc(x.__('بياناتك محفوظة كما هي — المنتجات والطلبات والعملاء والتقارير. لا يُحذف شيء.'))}
+</p>
+${has(c.phone) || has(c.email) ? `<p style="margin:0 0 8px; font-weight:bold; font-size:14px;">
+${esc(x.__('للتجديد تواصل مع :company', { company: has(c.company) ? c.company! : 'أبعاد' }))}
+</p>
+${has(c.phone) ? `<p style="margin:0 0 4px; font-size:14px;">
+${esc(x.__('هاتف'))}: <a href="tel:${esc(c.phone!.replaceAll(' ', ''))}" style="color:#111; text-decoration:none;" dir="ltr">${esc(c.phone)}</a>
+</p>` : ''}
+${has(c.email) ? `<p style="margin:0; font-size:14px;">
+${esc(x.__('البريد'))}: <a href="mailto:${esc(c.email)}" style="color:#111; text-decoration:none;" dir="ltr">${esc(c.email)}</a>
+</p>` : ''}` : ''}
+</div>`, auto(x))
+}

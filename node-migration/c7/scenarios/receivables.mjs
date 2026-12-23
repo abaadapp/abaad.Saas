@@ -1,0 +1,64 @@
+// C7 — الحركاتُ الماليّة والشيكاتُ والائتمان
+const chq = (ref) => `select id from customer_payments where external_reference = 'CH-${ref}'`
+const v = {
+  c60: chq('60'), c50: chq('50'), c105: chq('10.500'), c7: chq('7'), cleared: chq('11'), bounced: chq('30'), notCheque: `select id from customer_payments where method = 'نقدي' order by id limit 1`,
+  b2: `select id from bank_accounts where bank_name = 'NBO'`, bx: `select id from bank_accounts where business_id = 2`, ufuq: `select id from customers where name = 'شركة الأفق'`, sara: `select id from customers where name = 'سارة'`,
+  gone: `select id from customers where name = 'عميل محذوف'`, other: `select id from customers where business_id = 2 limit 1`,
+}
+const step = (method, path, body, o = {}) => ({ method, path, body, referer: '/admin/finance/cheques', ...o })
+const S = (name, ...steps) => ({ name: 'receivables/' + name, actor: 'admin_a', vars: Object.fromEntries(Object.entries(v).filter(([k]) => JSON.stringify(steps).includes(`{{${k}}}`))), steps })
+const as = (actor, s) => ({ ...s, actor, name: `${s.name}@${actor}` })
+const T = '/admin/finance/transactions', C = '/admin/finance/cheques', R = '/admin/finance/receivables'
+const move = (b, o) => step('POST', T, b, { referer: T, ...o })
+const clear = (c, b = {}) => step('POST', `${C}/{{${c}}}/clear`, b), bounce = (c, b = { reason: 'بلا رصيد' }) => step('POST', `${C}/{{${c}}}/bounce`, b)
+const credit = (c, b) => step('PUT', `${R}/{{${c}}}/credit`, b, { referer: R })
+const exp = { kind: 'expense', amount: '12.345', side: 'cash', expense_type: 'إيجار', description: 'إيجار مخزن', occurred_at: '2026-12-15', client_uuid: 'c7-uuid-1' }
+export default [
+  ...['expense', 'other_income', 'owner_deposit', 'owner_withdrawal'].flatMap((kind) => ['cash', 'bank'].map((side) => S(`حركة/${kind}-${side}`, move({ kind, amount: '10.005', side, occurred_at: '2026-12-10', expense_type: 'صيانة' })))),
+  S('حركة/إيداع-بنك', move({ kind: 'cash_to_bank', amount: '5', occurred_at: '2026-12-10 13:45' })),
+  S('حركة/سحب-بنك-بلا-تاريخ', move({ kind: 'bank_to_cash', amount: 7.25, side: 'cash' })),
+  S('حركة/مصروف-بلا-نوع', move({ kind: 'expense', amount: '1.0005', side: 'cash', description: '  ' })),
+  S('حركة/مصروف-نوع-غريب-ووصف-صفر', move({ kind: 'expense', amount: '3', side: 'cash', description: '0', expense_type: 'شيء' })),
+  S('حركة/بلا-جهة', move({ kind: 'expense', amount: '3' })),
+  S('حركة/سيّئة', move({ kind: 'sale', amount: '0', side: 'x', occurred_at: 'y' }), move({})),
+  S('حركة/دون-البيسة', move({ kind: 'owner_deposit', amount: '0.0004', side: 'cash' })),
+  S('حركة/مفتاح-يُعاد-للمصروف', move(exp), move(exp)),
+  S('حركة/مفتاح-بتفاصيل-أخرى', move(exp), move({ ...exp, amount: '12.346' })),
+  S('حركة/مفتاح-مصروفٍ-لنوعٍ-آخر', move({ ...exp, kind: 'other_income' }), move(exp)),
+  S('حركة/مفتاح-يُعاد-لغير-المصروف', move({ ...exp, kind: 'other_income' }), move({ ...exp, kind: 'other_income' })),
+  S('حركة/تزامن-مفتاحٍ-واحد', { parallel: [1, 2, 3, 4].map(() => move(exp)) }),
+  S('حركة/تزامن-حركات', { parallel: [1, 2, 3, 4, 5].map((i) => move({ kind: i % 2 ? 'owner_deposit' : 'cash_to_bank', amount: `${i}.001`, side: 'cash', occurred_at: '2026-12-10' })) }),
+  as('accountant_a', S('حركة/دخل', move({ kind: 'other_income', amount: '10', side: 'cash' }))),
+  as('cashier_a', S('حركة/دخل', move({ kind: 'other_income', amount: '10', side: 'cash' }))),
+
+  S('شيك/تحصيل', clear('c60', { cleared_on: '2026-12-20' })),
+  S('شيك/تحصيل-اليوم-وبنكٍ-مسمّى', clear('c50', { bank_account_id: '{{b2}}' })),
+  S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: '2026-12-23' })),
+  S('شيك/تحصيل-بلا-فاتورة', clear('c7')),
+  S('شيك/تحصيل-بنك-متجر-آخر', clear('c50', { bank_account_id: '{{bx}}' })),
+  S('شيك/تحصيل-محصَّل', clear('cleared')),
+  S('شيك/تحصيل-مرتجع', clear('bounced')),
+  S('شيك/تحصيل-ما-ليس-شيكًا', clear('notCheque')),
+  S('شيك/تحصيل-سيّئ', clear('c60', { cleared_on: 'لا', bank_account_id: 'x' })),
+  S('شيك/تحصيل-غير-موجود', step('POST', `${C}/999999/clear`, {})),
+  S('شيك/تحصيل-تزامن', { parallel: [1, 2, 3].map(() => clear('c60', { cleared_on: '2026-12-20' })) }),
+  S('شيك/ارتداد', bounce('c60')),
+  S('شيك/ارتداد-ثمّ-ثانية', bounce('c50', { reason: ' سببٌ طويل ' }), bounce('c50')),
+  S('شيك/ارتداد-بلا-سبب', bounce('c50', {}), bounce('c50', { reason: 'س'.repeat(201) })),
+  S('شيك/ارتداد-محصَّل', bounce('cleared')),
+  S('شيك/تحصيلٌ-وارتدادٌ-معًا', { parallel: [clear('c60', { cleared_on: '2026-12-20' }), clear('c60', { cleared_on: '2026-12-20' })] }),
+  as('accountant_a', S('شيك/تحصيل', clear('c60', { cleared_on: '2026-12-20' }))),
+  as('accountant_a', S('شيك/ارتداد', bounce('c60'))),
+  as('manager_a', S('شيك/ارتداد', bounce('c60'))),
+  as('manager_a', S('شيك/تحصيل', clear('c60'))),
+  as('admin_b', S('شيك/تحصيل', clear('c60'))),
+
+  S('ائتمان/تعديل', credit('sara', { allow_credit_sales: true, monthly_billing: false, credit_limit: '250.750', payment_terms_days: 15 })),
+  S('ائتمان/إيقاف', credit('ufuq', { allow_credit_sales: false, credit_limit: null })),
+  S('ائتمان/نصوص', credit('ufuq', { allow_credit_sales: '1', monthly_billing: '0', credit_limit: 100, payment_terms_days: '30' })),
+  S('ائتمان/سيّئ', credit('ufuq', { credit_limit: '-1', payment_terms_days: 400 })),
+  S('ائتمان/محذوف', credit('gone', { allow_credit_sales: true })),
+  S('ائتمان/متجر-آخر', credit('other', { allow_credit_sales: true })),
+  as('accountant_a', S('ائتمان/تعديل', credit('sara', { allow_credit_sales: true }))),
+  as('manager_a', S('ائتمان/تعديل', credit('sara', { allow_credit_sales: true }))),
+]

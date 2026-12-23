@@ -54,7 +54,8 @@ const invoices = (
     and not exists (select 1 from customer_invoice_orders as l where l.customer_invoice_id = customer_invoices.id)
     and customer_invoices.customer_id = ${customer}`
 
-const forCustomer = (bid: number, customer: number): Frag =>
+/** SalesRegister::forCustomer — مصدرٌ باسم r */
+export const forCustomer = (bid: number, customer: number): Frag =>
   sql`(${orders(bid, customer)} union all ${invoices(bid, customer)}) as r`
 
 export function stage(prep: string | null): string {

@@ -82,7 +82,7 @@ export async function reviewInvite(c: Ctx): Promise<Reply> {
     })
   const phone = O.noticePhone(o)
   if (!phone) return danger(c, NO_PHONE)
-  const url = await O.reviewUrl(c, o)
+  const url = await O.reviewUrl(o)
   const text = await thanks(c, 'يسعدنا أن نعرف رأيك — دقيقةٌ واحدة:', url)
   await log(c, o, 'أعدّ طلب رأي الزبون عن الطلب ' + o.number)
   return prepared(c, ASKED, O.whatsappLink(phone, text))
@@ -123,7 +123,7 @@ export async function customOccasions(bid: number): Promise<string[]> {
   const words = Object.values(list).map((v) => String(v ?? '').trim())
   return [...new Set(words.filter((v) => v !== ''))].slice(0, 20)
 }
-const oneOf = (list: string[]) => `in:${list.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')}`
+export const oneOf = (list: string[]) => `in:${list.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')}`
 const FIELDS = [
   'fulfillment_type',
   'recipient_name',

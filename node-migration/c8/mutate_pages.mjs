@@ -28,6 +28,8 @@ async function restart() {
   for (let i = 0; i < 200; i++) { if ((await fetch(`http://127.0.0.1:${PORT}/admin/coupons`, { method: 'POST' }).catch(() => null))?.status === 419) return true; await new Promise((r) => setTimeout(r, 100)) }
   return false
 }
+/** ما يتبدّل بمرور الدقائق في اللوحة */
+const settle = (a, b) => { if (a.page?.props?.fetchedAt && b.page?.props?.fetchedAt) { b.page.props.fetchedAt = a.page.props.fetchedAt; for (const p of [a, b]) for (const o of p.page.props.orders) if (o.scheduled) o.scheduled.minutes_left = 0 } }
 const survived = [], original = {}, t0 = Date.now()
 mkdirSync(OUT, { recursive: true })
 const actors = [...new Set(Object.values(PATHS).flatMap((f) => f({}).map(([w]) => w)))]
@@ -40,7 +42,7 @@ await world(actors, async () => {
       const label = `${file}:${line(file, at)} «…${around(file, at)}…» ⇒ ${to}`
       writeFileSync(path, original[path].slice(0, at) + to + original[path].slice(at + len))
       let dead = !(await restart()) && 'لم يُقلع'
-      for (const [who, p] of PATHS[file]({ ...id, ...extra })) { if (dead) break; const a = await wanted(who, p), b = await fetchPage(N, await actor(who), p, { xhr: true }); if (compareResponses(a, b, gp).diffs.length) dead = `${who} ${p}` }
+      for (const [who, p] of PATHS[file]({ ...id, ...extra })) { if (dead) break; const a = await wanted(who, p), b = await fetchPage(N, await actor(who), p, { xhr: true }); settle(a, b); if (compareResponses(a, b, gp).diffs.length) dead = `${who} ${p}` }
       const why = !dead && EQUIVALENT.find(([f, near]) => f === file && around(file, at).includes(near))?.[2]
       console.log(`${dead ? 'قُتلت' : why ? 'مكافئة' : '✗ نجت'}  ${label} ${dead ? '← ' + dead : (why ?? '')} ${Math.round((Date.now() - t0) / 1000)}s`)
       if (!dead) survived.push({ label, why: why || null })

@@ -7,7 +7,6 @@ import { Abort, routeUrl, type Ctx } from '../../settings/http.js'
 import { NOW, randomToken } from '../../settings/activity.js'
 import { all, exists, first, rowCount, scalar } from '../../settings/rows.js'
 import { currentBranchId } from '../../t5/shared.js'
-import { isFilled } from './php.js'
 
 export type Row = Record<string, any>
 export const ORDER = `select o.*, to_char(o.scheduled_for, 'YYYY-MM-DD HH24:MI:SS') as scheduled_for,
@@ -96,9 +95,7 @@ export async function reviewWritten(o: Row): Promise<boolean> {
   return exists("select 1 from reviews where order_id = $1 and type = 'order' limit 1", [o.id])
 }
 /** ReviewInvite::url: الرمزُ يُكتب مرّةً ولا يُبدَّل ولو تزامن طلبان */
-export async function reviewUrl(c: Ctx, o: Row): Promise<string> {
-  if (isFilled(o.review_token)) return routeUrl('review.write', { token: o.review_token })
-  c.wrote = true
+export async function reviewUrl(o: Row): Promise<string> {
   await rowCount(
     `update orders set review_token = $2, updated_at = ${NOW} where id = $1 and review_token is null`,
     [o.id, randomToken(22)]

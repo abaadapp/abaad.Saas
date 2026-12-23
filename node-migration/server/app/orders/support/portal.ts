@@ -169,3 +169,80 @@ export async function state(c: Ctx, customer: Row) {
     devices: link ? await devices(link) : 0,
   }
 }
+
+// ───── من جهة العميل: الدخولُ برقم هاتفه، وجهازٌ يُذكر تسعين يومًا ─────
+const DAYS = `interval '90 days'`
+/** Access::holder: صاحبُ الرقم — وإن تعدّدوا فأحدثُهم شراءً */
+export async function holder(
+  businessId: number,
+  phone: string,
+  lastSale: (customer: number) => Promise<string>
+): Promise<Row | null> {
+  const people = await all(
+    `select * from customers where business_id = $1 and deleted_at is null and (phone <> '' or contact_phone <> '') order by id`,
+    [businessId]
+  )
+  const found = people.filter((c) => phoneOf(c) === phone)
+  if (found.length < 2) return found[0] ?? null
+  const dated = await Promise.all(found.map(async (c) => ({ c, at: await lastSale(Number(c.id)) })))
+  return dated.sort((a, b) => (a.at === b.at ? 0 : a.at < b.at ? 1 : -1))[0].c
+}
+/** الرابطُ القائم أو جديد؛ والفهرسُ الفريد يحسم طلبين معًا */
+export async function grant(customer: Row, wrote: () => void): Promise<Row | null> {
+  const standing = await live(customer, wrote)
+  if (standing) return standing
+  wrote()
+  try {
+    return await transaction((tx) => writeLink(tx, customer))
+  } catch (e) {
+    if ((e as { code?: string }).code !== '23505') throw e
+    return live(customer, wrote)
+  }
+}
+export async function openDevice(link: Row): Promise<string> {
+  const raw = token()
+  await db.query(
+    `insert into customer_portal_sessions (business_id, customer_id, link_id, token_hash, expires_at, created_at, updated_at)
+      values ($1, $2, $3, $4, ${NOW} + ${DAYS}, ${NOW}, ${NOW})`,
+    [link.business_id, link.customer_id, link.id, hash(raw)]
+  )
+  return raw
+}
+export const closeDevice = async (id: number): Promise<void> =>
+  void (await db.query(
+    `update customer_portal_sessions set revoked_at = ${NOW}, updated_at = ${NOW} where id = $1`,
+    [id]
+  ))
+export type Device = { id: number; customer: Row }
+/** Access::session: جهازٌ لم يُغلق ورابطُه قائم — ويُجدَّد عمرُه كلَّ ساعة */
+export async function device(
+  businessId: number,
+  tokens: (string | null)[],
+  wrote: () => void
+): Promise<Device | null> {
+  for (const raw of new Set(tokens)) {
+    if (raw === null) continue
+    const s = await first(
+      `select *, (last_seen_at is null or last_seen_at < ${NOW} - interval '1 hour') as stale from customer_portal_sessions
+        where token_hash = $1 and business_id = $2 and revoked_at is null and expires_at > ${NOW} limit 1`,
+      [hash(raw), businessId]
+    )
+    const link = s && (await first('select * from customer_portal_links where id = $1', [s.link_id]))
+    if (!link || Number(link.customer_id) !== Number(s.customer_id) || !(await stands(link, wrote)))
+      continue
+    if (s.stale) {
+      wrote()
+      await db.query(
+        `update customer_portal_sessions set last_seen_at = ${NOW}, expires_at = ${NOW} + ${DAYS}, updated_at = ${NOW} where id = $1`,
+        [s.id]
+      )
+      await db.query(
+        `update customer_portal_links set last_used_at = ${NOW}, updated_at = ${NOW} where id = $1`,
+        [link.id]
+      )
+    }
+    const customer = await first('select * from customers where id = $1', [link.customer_id])
+    return { id: Number(s.id), customer: customer! }
+  }
+  return null
+}

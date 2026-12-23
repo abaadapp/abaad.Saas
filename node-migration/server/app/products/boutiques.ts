@@ -14,6 +14,8 @@ import { Access, allow, boutiqueOf, enforceShop } from './support/boutique_acces
 import { openInvoiceDues, ORDER_COLLECTED, READY, refusal } from './support/boutique_history.js'
 import { SOLD_SQL } from './support/constants.js'
 import { all, create, declareCasts, exists, first, forbid, NOW, phpFloat, phpInt, phpStr, pool, refuse, run, save, transaction, value, type Row } from './support/db.js'
+import * as Sales from './support/boutique_sales.js'
+import { json } from './http.js'
 import { clock } from './support/season_cycle.js'
 
 declareCasts('boutiques', { active: 'bool', commission_rate: 'dec2' })
@@ -22,11 +24,6 @@ const CLASSIFICATION = ['contract_ref', ...ANSWERS, 'tax_registration_no', 'tax_
 const trim = (v: unknown) => phpStr(v).replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
 
 // ───────── القائمة ─────────
-/** Boutiques::period(?string): مصفوفةٌ خطأُ نوعٍ في PHP (500) */
-function periodOf(raw: unknown): string {
-  if (raw !== null && typeof raw === 'object') throw new TypeError('Boutiques::period(): ?string')
-  return typeof raw === 'string' && /^\d{4}-(0[1-9]|1[0-2])\n?$/.test(raw) ? raw : ym(clock())
-}
 /** ما بيع لكلّ بوتيكٍ في الشهر من الطلبات، وما حُصِّل من بنود فواتير العملاء */
 async function monthlyGross(q: Queryable, bid: number, period: string, pendingOnly: boolean): Promise<Map<number, number>> {
   const from = `${period.slice(0, 7)}-01 00:00:00`
@@ -47,7 +44,7 @@ const periods = (c: Ctx) =>
 export const index: Handler = async (c, request) => {
   await enforceShop(c)
   allow(c, Access.view(c.user))
-  const q = pool(c), money = Access.read(c.user), period = periodOf(request.input('period'))
+  const q = pool(c), money = Access.read(c.user), period = Sales.periodOf(request.input('period'))
   const [gross, pending] = money ? [await monthlyGross(q, c.bid, period, false), await monthlyGross(q, c.bid, period, true)] : []
   const rows = await all(
     q,
@@ -76,6 +73,18 @@ export const index: Handler = async (c, request) => {
       periods: periods(c),
     },
   }
+}
+
+// ───────── المبيعات ─────────
+/** BoutiqueController::salesShop — المالُ لمن يقرؤه */
+async function salesShop(c: Ctx): Promise<void> {
+  await enforceShop(c)
+  allow(c, Access.view(c.user))
+  if (!Access.read(c.user)) throw forbid(403)
+}
+export const sales: Handler = async (c, request) => {
+  await salesShop(c)
+  return json(await Sales.rows(c, await Sales.filters(c, request)))
 }
 
 // ───────── التعريف ─────────

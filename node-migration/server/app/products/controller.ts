@@ -58,6 +58,7 @@ export default class ProductsController {
   seasonDestroyReminder = behind(seasons.destroyReminder)
 
   boutiqueIndex = behind(boutiques.index)
+  boutiqueSales = behind(boutiques.sales)
   boutiqueStore = behind(boutiques.store)
   boutiqueUpdate = behind(boutiques.update)
   boutiqueDestroy = behind(boutiques.destroy)

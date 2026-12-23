@@ -21,6 +21,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
 
   'admin.boutiques.index': [C, 'boutiqueIndex'],
   'admin.boutiques.store': [C, 'boutiqueStore'],
+  'admin.boutiques.sales': [C, 'boutiqueSales'],
   'admin.boutiques.destroy': [C, 'boutiqueDestroy'],
   'admin.boutiques.update': [C, 'boutiqueUpdate'],
   'admin.boutiques.agreements.store': [C, 'boutiqueUnavailable'],

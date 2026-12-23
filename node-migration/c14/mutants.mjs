@@ -1,5 +1,5 @@
 // C14 — طفراتُ القسم: [الملفّ، النصّ (مرّةً واحدة فيه)، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه]
-const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', W = 'support/image_store.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
+const D = 'support/db.ts', S = 'support/stock.ts', P = 'products.ts', C = 'catalog.ts', O = 'composition.ts', I = 'images.ts', T = 'trash.ts', M = 'import.ts', N = 'support/import_plan.ts', E = 'seasons.ts', Y = 'support/season_cycle.ts', H = 'http.ts', B = 'support/boutique_money.ts', G = 'support/catalog.ts', W = 'support/image_store.ts', X = 'support/boutique_sales.ts', Q = 'boutiques.ts', A = 'support/boutique_access.ts', L = 'support/boutique_history.ts'
 export default [
   // ── الباب والصفوف ──
   [H, 'e instanceof ConsoleClosedPeriod', 'false', 'store/دفاتر'],
@@ -191,4 +191,13 @@ export default [
   [W, "if (info.type === 'jpeg') image = Gd.oriented(image, Gd.orientation(bytes))", '', 'upload/turned'],
   [W, "if (await usable(bid, folder, path)) return { path, kind: 'exact' }", '', 'upload/رُفعت كما هي'],
   [W, 'print.px = px\n          const twin', 'const twin', 'upload/photo'],
+  // ── مبيعات البوتيكات ──
+  [Q, 'if (!Access.read(c.user)) throw forbid(403)', '', 'boutique/مبيعاتُه بلا قراءة'],
+  [X, 'where o.business_id = $1 and oi.order_id in', 'where oi.order_id in', 'boutique/مبيعاتُ متجر', 'الطلباتُ نفسُها مقيَّدةٌ بالمتجر في الاستعلام الداخليّ'],
+  [X, 'where bil.business_id = $1 and', 'where $1::bigint > 0 and', 'boutique/مبيعاتُ متجر'],
+  [X, 'Number(r.quantity) - (gone?.quantity ?? 0)', 'Number(r.quantity)', 'boutique/مبيعاتُه'],
+  [X, 'baisaRound(r.amount) - (gone?.gross ?? 0)', 'baisaRound(r.amount)', 'boutique/مبيعاتُه'],
+  [X, 'alone ? rateH(r.vat_rate) : 0', '0', 'boutique/مبيعاتُه'],
+  [X, "alone && state === 'cancelled' && r.settle_state === 'pending'", 'false', 'boutique/مبيعاتُه'],
+  [X, "and status in ('netting', 'netted') and", 'and', 'boutique/مبيعاتُه'],
 ]

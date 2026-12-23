@@ -1,18 +1,18 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-23 18:52 UTC · head: see git log of `migration/c14-products`.
+1. **Updated:** 2026-12-23 19:13 UTC · head: see git log of `migration/c14-products`.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
    | Check (live Laravel vs Node, one DB snapshot) | Result |
    |---|---|
-   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | Last full run (before the boutique money routes): 518 scenarios, 1 different — a one-second drift in the test seed, since fixed. Boutique money scenarios added after it pass in targeted runs. Final full run in progress |
-   | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,338 comparisons, 0 different (last full run). The boutique page, sales and summary were added to the matrix afterwards and are not run there yet |
+   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | Full run: 582 scenarios, 2 different, both caused by the test (a sale rightly refused when a stock cut won the race; a tie between two branches that Laravel breaks without `ORDER BY`). Seeds corrected; both then passed 3 runs of 3 |
+   | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,338 comparisons, 0 different; then 214 for the boutique screens alone (page, sales, summary added), 0 different |
    | `c14/exports.mjs` — Excel round-trip file, every XML part byte by byte | 72 requests, 0 different |
    | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 2,839 files, 0 different |
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | Last full run: 191 mutants, 184 killed, 0 survived, 7 equivalent. Now 228; full run in progress |
+   | `c14/mutate.mjs` | 228 mutants: 218 killed, 0 survived, 10 equivalent (reason written beside each in `c14/mutants.mjs`) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 
@@ -24,7 +24,7 @@
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
    - Image parity is proven against system libgd 2.3.3. PHP's bundled GD may give other bytes and other fingerprints: check `gd_info()` on production before cut-over.
-   - The full `run-all.sh` has not been run on this branch.
+   - `run-all.sh`: running now, result in the next checkpoint. Base is unchanged since the start (main v6.747 from `migration/nodejs` is not merged here), so the Laravel reference still matches this branch.
 
 5. **Measured speed:** about 5 h of work for 85 routes including the test tools; the write suite takes about 6 min, pages 2 min, all mutants about 8 min.
 

@@ -112,7 +112,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
     add(`boutique/فواتيرُه محصَّلة: التسوية${name}`, 'admin_a', [act(id.bq2, 'settle', month), act(id.bq1, 'settle', month)], { before: [...collected, ...more] })
   }
   // بيستان نصفيّتان: عمولةُ كلّ فرعٍ تُجبر وحدها فيخالف مجموعُها عمولةَ الورقة
-  add('boutique/تسويةٌ موزَّعة بفرق تقريب', 'admin_a', act(id.bq1, 'settle', month), { before: [...split, 'delete from boutique_return_nettings', 'delete from boutique_component_dues', 'delete from boutique_returns', `delete from order_items where id not in (7301, 7306)`, "update order_items set name = 'صنفٌ واحد', price = 0.004, quantity = 1, total = 0.004, boutique_rate = 12.5"] })
+  add('boutique/تسويةٌ موزَّعة بفرق تقريب', 'admin_a', act(id.bq1, 'settle', month), { before: [...split, 'delete from boutique_return_nettings', 'delete from boutique_component_dues', 'delete from boutique_returns', `delete from order_items where id not in (7301, 7306)`, "update order_items set name = 'صنفٌ واحد', price = 0.004, quantity = 1, total = case when id = 7301 then 0.012 else 0.004 end, boutique_rate = 12.5"] })
   add('boutique/تسويةٌ على فرعٍ واحد', 'admin_a', act(id.bq2, 'settle', month), { before: branched })
   add('boutique/تسويةٌ بتقريب كلّ بند', 'admin_a', act(id.bq1, 'settle', month), { before: [...branched, byLine] })
   add('boutique/تسويةٌ ودفاترُه مقفلة', 'admin_a', act(id.bq1, 'settle', month), { before: [...calm, closed] })

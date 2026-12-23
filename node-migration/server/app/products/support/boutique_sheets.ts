@@ -176,7 +176,7 @@ const readsCollection = (q: Queryable, bid: number) =>
   exists(q, `select 1 where exists (select 1 from order_items where boutique_policy is not null and order_id in (select id from orders where business_id = $1)) or exists (select 1 from boutique_component_dues where business_id = $1 and waits = true)`, [bid])
 /** Boutiques::branchScope — حصّةُ كلّ فرعٍ من الورقة؛ null إن كان منها ما لا فرعَ له */
 async function branchShares(q: Queryable, bid: number, itemIds: number[], billIds: number[], net: number, byLine: boolean): Promise<[number, number][] | null> {
-  const rows = await all(q, 'select i.*, o.branch_id from order_items i join orders o on o.id = i.order_id where i.id = any($1::bigint[])', [itemIds]), back = await netted(q, bid, itemIds)
+  const rows = await all(q, 'select i.*, o.branch_id from order_items i join orders o on o.id = i.order_id where i.id = any($1::bigint[]) order by i.id', [itemIds]), back = await netted(q, bid, itemIds)
   const mils = new Map<number, number>(), groups = new Map<string, { branch: number; gross: number; rate: number }>(), add = (b: unknown, x: number) => mils.set(Number(b ?? 0), (mils.get(Number(b ?? 0)) ?? 0) + x)
   for (const r of rows) {
     if (byLine || ruled(r)) { add(r.branch_id, itemShare(r, back).net); continue }

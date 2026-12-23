@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 const R = resolve(import.meta.dirname, '../server/app/reports')
 const load = (f) => import(resolve(R, f))
 const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger, Lists, Catalog, SaleLists, Dashboard] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts'), load('lists.ts'), load('catalog_lists.ts'), load('sale_lists.ts'), load('dashboard.ts')])
-export { db }
+export { db, PHP, X }
 const users = new Map()
 async function userOf(email) {
   if (!email) return null

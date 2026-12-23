@@ -352,12 +352,21 @@ foreach (['2025-02-03', '2026-01-01', $now0->toDateString()] as $day) { $at(Carb
 foreach ([['2025-01-31', 'إيداع', 'R1', '150.125', BankStatementLine::MATCHED], ['2025-02-01', 'رسوم', null, '-2.500', BankStatementLine::UNMATCHED], ['2026-01-01', 'تحويل', 'R3', '99.999', BankStatementLine::UNMATCHED], [$now0->toDateString(), 'إيداع اليوم', 'R4', '10', BankStatementLine::MATCHED], [$now0->copy()->startOfMonth()->toDateString(), 'إيداع', 'R5', '20.005', BankStatementLine::UNMATCHED]] as [$d, $t, $r, $a, $s]) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => $d, 'description' => $t, 'reference' => $r, 'amount' => $a, 'match_status' => $s]); }
 
 // متساوون في التاريخ: يفصلهم المعرّف
-foreach ([1, 2] as $k) { $sell($owner, $main, '2025-06-03 10:00:00', [[$P['ROSE'], $k]], 'نقدي', ['customer_id' => $C['sara']->id], false); $invoice($C['ministry'], $main, $now0->copy()->subDays(1)->toDateString(), [['توريد متساوٍ '.$k, $k, 11.5]]); }
+foreach ([1, 2] as $k) { $sell($owner, $main, $now0->copy()->subMinutes(30)->toDateTimeString(), [[$P['ROSE'], $k]], 'نقدي', ['customer_id' => $C['sara']->id], false); $invoice($C['ministry'], $main, $now0->copy()->subDays(1)->toDateString(), [['توريد متساوٍ '.$k, $k, 11.5]]); }
 foreach ([1, 2] as $k) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => '2025-02-01', 'description' => 'سطر متساوٍ '.$k, 'amount' => $k, 'match_status' => BankStatementLine::UNMATCHED]); $season(['name' => 'موسم متساوٍ '.$k, 'starts_at' => '2025-06-01', 'ends_at' => '2025-06-0'.(3 + $k)]);
     $at('2025-05-31 10:00:00'); $call($owner, 'POST', '/admin/purchases', ['branch_id' => $main->id, 'supplier_id' => $S[0]->id, 'payment_method' => 'نقدي', 'ordered_at' => '2025-05-31', 'form_token' => 'c2-po-eq'.$k, 'items' => [['product_id' => $P['STEM']->id, 'name' => 'ساق', 'cost' => 0.45, 'quantity' => $k]]], false); }
 
 // ───── متجر ب: قليلٌ من كلّ شيء ─────
 foreach (['2025-01-01 00:00:00', '2025-12-31 23:59:59', '2026-01-10 12:00:00', $now0->copy()->startOfMonth()->toDateTimeString(), $now0->copy()->subHour()->toDateTimeString()] as $k => $d) { $sell($cashierB, $k % 2 ? $secondB : $mainB, $d, [[$PB['B1'], 1 + $k], [$PB['B2'], 2]], $methods[$k % 4], $k === 2 ? ['coupon_code' => 'C2PCT33'] : [], false); }
+
+// رصيدٌ دائن لعميلٍ بلا فواتير: قائمٌ، وملغى، وشيكٌ ارتدّ؛ وبيعٌ آجل أُلغيت فاتورتُه فبقي ذمّةً بلا فاتورة
+$prepaid = function (float $sum, string $day, array $more = []) use ($call, $at, $owner, $C) { $at($day.' 12:00:00'); $call($owner, 'POST', '/admin/customer-payments', $more + ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $C['salem']->id, 'amount' => $sum, 'method' => 'نقدي', 'confirm_new' => 1], false); return CustomerPayment::where('business_id', 1)->latest('id')->first(); };
+$prepaid(40.25, '2026-04-20'); $dead = $prepaid(15, '2026-04-21'); $call($owner, 'POST', '/admin/customer-payments/'.$dead->id.'/cancel', ['reason' => 'خطأ'], false);
+$cheque = $prepaid(22, '2026-04-22', ['method' => 'شيك', 'cheque_due_at' => '2026-05-22']); $at('2026-05-23 10:00:00'); $call($owner, 'POST', '/admin/finance/cheques/'.$cheque->id.'/bounce', ['reason' => 'بلا رصيد'], false);
+foreach (DB::table('customer_invoice_orders as x')->join('customer_invoices as i', 'i.id', '=', 'x.customer_invoice_id')->join('orders as o', 'o.id', '=', 'x.order_id')->where('i.business_id', 1)->where('i.status', CustomerInvoice::ISSUED)->where('o.payment_status', 'غير مدفوع')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('customer_payment_allocations as a')->whereColumn('a.customer_invoice_id', 'i.id'))->orderByDesc('i.id')->limit(2)->pluck('i.id') as $id) { $at($now0->copy()->subMinutes(20)); $call($owner, 'POST', '/admin/customer-invoices/'.$id.'/cancel', ['reason' => 'أُعيد إصدارها'], false); }
+// بياناتٌ قديمة في متجر ب: باقٍ على طلبٍ من عمود balance_due، وعملاءُ على حدّ الشهر بالثانية
+DB::table('orders')->where('id', DB::table('orders')->where('business_id', 2)->where('status', '!=', Order::CANCELLED)->min('id'))->update(['balance_due' => 3.525]);
+foreach (['2026-02-01', '2026-03-01', '2026-03-01', '2026-04-01'] as $k => $day) { $c = Customer::create(['business_id' => 2, 'name' => 'عميل حدّ '.$k, 'phone' => '9355000'.$k]); $c->forceFill(['created_at' => $day.' 00:00:00'])->saveQuietly(); }
 
 // ───── آخر اللمسات: عميلٌ حُذف، وآخر أُعيدت تسميته، وفرعٌ له تاريخ ثمّ حُذف، وفترةٌ مقفلة ─────
 $at($now0);
@@ -366,6 +375,8 @@ $C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete();
 $gone = $expense($owner, $now0->toDateString(), ['type' => 'إيجار', 'amount' => 777.777, 'method' => 'نقدي', 'branch_id' => $main->id]); $at($now0); if ($gone) { $call($owner, 'DELETE', '/admin/expenses/'.$gone->id, [], false); }
 $loose = $expense($owner, '2024-11-15', ['type' => 'نوعٌ حُذف', 'amount' => 55.5, 'method' => 'نقدي', 'status' => 'غير مدفوع']); $at($now0); if ($loose) { $loose->delete(); }
 App\Models\Transaction::create(['business_id' => 1, 'reference' => 'C2-DEL', 'description' => 'حركة حُذفت', 'method' => 'طريقة محذوفة', 'type' => 'دخل', 'amount' => 999.999, 'occurred_at' => $now0->copy()->subHours(3)])->delete();
+// بائعٌ لم يُتحقَّق منه (وسمٌ يكتبه صندوقٌ انقطع عن الشبكة): اسمُه يُحجب عن غير صاحب النشاط
+DB::table('orders')->where('business_id', 1)->whereIn('id', DB::table('orders')->where('business_id', 1)->where('status', '!=', Order::CANCELLED)->orderByDesc('id')->limit(12)->pluck('id')->filter(fn ($id, $k) => $k % 4 === 0))->update(['attribution' => App\Support\TillTicket::UNVERIFIED]);
 $P['GHOST']->delete(); $ghostBranch->delete(); $plainBanks[0]->forceFill(['bank_name' => null, 'account_name' => 'حساب المحلّ'])->save(); $plainBanks[1]->forceFill(['bank_name' => null, 'account_name' => null])->save();
 $P['NOCOST']->update(['cost' => '4.444']); DB::table('products')->where('id', $P['BAG']->id)->update(['cost' => '9.999']); // كلفةٌ كُتبت بعد البيع: ما بيع بلا لقطةٍ يُقرأ من البطاقة
 $P['CANDLE']->update(['name' => 'شمعة أُعيدت تسميتها']); Product::create(['business_id' => 2, 'sku' => 'C2-B3', 'name' => 'شمعة معطّرة', 'price' => 1, 'cost' => 1, 'quantity' => 1, 'category_id' => $catB->id, 'active' => true]);
@@ -395,6 +406,7 @@ foreach ([['own', 'قطعة أصيل', 40, 0, $xq->id], ['jas', 'ياسمين س
     $xp[$k] = Product::create(['business_id' => $X->id, 'sku' => 'C2-X'.$k, 'name' => $nm, 'price' => $pr, 'cost' => $co, 'quantity' => 200, 'alert_qty' => 0, 'active' => true, 'published' => true, 'boutique_id' => $bq]);
     foreach ($xb as $b) { BranchStock::create(['business_id' => $X->id, 'branch_id' => $b->id, 'product_id' => $xp[$k]->id, 'quantity' => 100]); }
 }
+Product::create(['business_id' => $X->id, 'sku' => 'C2-Xnone', 'name' => 'بلا رفٍّ في أيّ فرع', 'price' => 2, 'cost' => 1, 'quantity' => 7, 'alert_qty' => 9, 'active' => true, 'published' => true]); // رصيدُه للفرع الأوّل القائم لا المحذوف
 $call($xo, 'POST', '/admin/finance/banks', ['bank_name' => 'بنك س', 'opening_balance' => 1000, 'opening_date' => '2026-01-01']);
 $policy = function (string $key, string $since) use ($X) { DB::table('settings')->insert(['business_id' => $X->id, 'key' => AccountingPolicies::PREFIX.$key, 'value' => Carbon::parse($since)->startOfDay()->format('Y-m-d\TH:i:sP'), 'created_at' => now(), 'updated_at' => now()]); };
 $xsell = fn (string $d, int $b, array $l, array $e = []) => $sell($xo, $xb[$b], $d, $l, 'نقدي', $e, false);
@@ -439,6 +451,15 @@ AccountingPolicies::fake(null); app()['env'] = $env0;
 
 Carbon::setTestNow();
 if (in_array('--big', $argv, true)) { $big = DemoStore::create('متجر C2 الكبير', 'متوسط', 'ورود', 'c2-big@poc.test', trim(file_get_contents(dirname(__DIR__).'/secrets/test-user-password.txt'))); $stats['big shop'] = $big->id; }
+
+// متجرُ الفرع الواحد (وفرعٌ حُذف): لا يُقال «غير منسوب لفرع» على فاتورةٍ وتحصيلٍ بلا فرع
+$at('2026-02-01 09:00:00'); $Z = Business::create(['name' => 'متجر C2 بفرع واحد', 'type' => 'محل ورد', 'status' => 'نشط', 'plan_id' => $plan->id, 'starts_at' => '2026-01-01', 'ends_at' => $now0->copy()->addYear()->toDateString()]);
+Currency::create(['business_id' => $Z->id, 'code' => 'OMR', 'name' => 'ريال عماني', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]); Ledger::seedChart($Z->id);
+Branch::create(['business_id' => $Z->id, 'name' => 'فرع حُذف'])->delete(); Branch::create(['business_id' => $Z->id, 'name' => 'الفرع الوحيد']);
+$zo = User::create(['business_id' => $Z->id, 'name' => 'مالك الفرع الواحد', 'email' => 'c2-one@poc.test', 'password' => 'x', 'role' => 'admin', 'status' => 'نشط']); $zo->forceFill(['password' => $owner->password])->saveQuietly();
+$zc = Customer::create(['business_id' => $Z->id, 'name' => 'عميل الفرع الواحد', 'phone' => '92333333', 'allow_credit_sales' => true]);
+foreach ([['2026-03-05', 30.5, 12], ['2026-03-06', 18.25, 0]] as [$day, $sum, $paid]) { $at($day.' 10:00:00'); Auth::guard('web')->setUser($zo->fresh()); try { $zi = CustomerInvoices::issue(CustomerInvoices::create($Z->id, $zc, [], [['description' => 'خدمة', 'quantity' => 1, 'unit_price' => $sum]], $zo->id), $zo->id); if ($paid) { $call($zo, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $zc->id, 'customer_invoice_id' => $zi->id, 'amount' => $paid, 'method' => 'نقدي'], false); } } catch (Throwable $e) { $refused[] = ['', 'one-branch invoice', 0, $e->getMessage(), '']; } }
+Carbon::setTestNow();
 
 $tb = [1 => Ledger::trialBalance(1)['balanced'], 2 => Ledger::trialBalance(2)['balanced']];
 $out = ['at' => $now0->toDateTimeString(), 'stats' => $stats, 'refused' => $refused, 'trial_balance' => $tb,

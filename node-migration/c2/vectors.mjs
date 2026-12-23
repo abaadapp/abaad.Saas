@@ -130,10 +130,11 @@ export async function listVectors(only, scale = 1) {
 /** إحصاءاتُ اللوحة: كلُّ فترةٍ وفرعٍ وعملةِ عرضٍ وزمن، ومن لا يرى المال */
 export async function dashboardVectors(scale = 1) {
   const out = []
-  for (const [bid, email] of SHOPS) {
+  for (const [bid, email] of [...SHOPS, [8, 'c2-one@poc.test']]) {
     const br = (await col('select id from branches where business_id = $1 order by id', [bid])).map(Number), other = Number((await col('select id from branches where business_id <> $1 order by id limit 1', [bid]))[0])
     const push = (query, x = {}) => out.push({ op: 'dashboard', bid, email, locale: out.length % 2 ? 'en' : 'ar', query, branch: null, ...x })
     for (const p of periods(scale * 2)) { push(p); push(p, { branch: pickOf([...br, other]), display: pickOf([null, 'USD', 'XXX']) }) }
+    push({ period: 'month', month: '2026-03' }); push({ period: 'month', month: '2026-02' }) // عملاءُ على حدّ الشهر
     for (const branch of [null, ...br, other, 999999]) for (const range of ['today', 'month', 'year', 'all']) push({ range }, { branch })
     for (const now of NOWS.slice(1)) for (const range of ['today', 'week', 'month', 'year', 'all']) push({ range }, { now, branch: pickOf([null, null, ...br]) })
     for (const p of periods(scale)) push(p, { money: false, branch: pickOf([null, ...br]) })

@@ -161,5 +161,35 @@
   "file": "lists.ts catalog_lists.ts sale_lists.ts",
   "ctx": "\\]? : null",
   "reason": "القيمةُ الاحتياطيّة null/0 لا يفرّق بينها ما بعدها (‎?? أو شرطُ صدق)"
+ },
+ {
+  "op": "tenant",
+  "file": "dashboard.ts",
+  "ctx": "from bank_accounts|from accounts where|je\\.business_id = |where e\\.business_id|ca\\.business_id|ci\\.business_id",
+  "reason": "حارسٌ مزدوج كما في Laravel: السطورُ مقيَّدةٌ بقيود المتجر أو بمعرّفاته، فأحدُ الشرطين يكفي على بياناتٍ سليمة"
+ },
+ {
+  "op": "notnull",
+  "file": "dashboard.ts",
+  "ctx": "account_id is not null",
+  "reason": "المعرّفُ الفارغ لا يطابق سطرًا"
+ },
+ {
+  "op": "cmp-lt",
+  "file": "dashboard.ts",
+  "ctx": "v < 0",
+  "reason": "القيمةُ عند الصفر صفرٌ في الحالين"
+ },
+ {
+  "op": "gt0",
+  "file": "dashboard.ts sale_lists.ts",
+  "ctx": "0\\.0005|balance_due > 0",
+  "reason": "المساواةُ التامّة بنصف البيسة لا تقع على قيمٍ مقرَّبة؛ والصفرُ لا يزيد المجموع"
+ },
+ {
+  "op": "tern-null",
+  "file": "dashboard.ts",
+  "ctx": "",
+  "reason": "السطرُ الفارغ والصفرُ كلاهما يُسقطه joined، و`last?.` على الصفر كما على null"
  }
 ]

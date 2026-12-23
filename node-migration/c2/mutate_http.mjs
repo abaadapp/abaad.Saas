@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 const POC = resolve(import.meta.dirname, '..'), H = 'server/app/reports/http.ts', K = 'server/app/controllers/c2_controller.ts', A = 'server/app/reports/activity_log.ts'
 const M = [
+  ['ملفّ القائمة بلا رقم نشاط', K, 'open(ctx, route, { export: true }', 'open(ctx, route, {}', 'C'], ['شهرُ المصروفات في سطر السجلّ', K, 'log + month', 'log', 'C'], ['اسمُ مسار القائمة (الصلاحيّة)', K, 'open(ctx, route, {', "open(ctx, 'admin.reports.index', {", 'C'],
   ['ميزة الباقة لا تُفرض على الشاشة', H, 'if (opts.feature) await enforce(e, opts.feature)', '', 'R'], ['ميزة الباقة لا تُفرض داخل التصدير', K, 'if (FEATURE[key]) await enforce(e, FEATURE[key])', '', 'C'], ['التصدير المتقدّم بلا ميزة', K, 'const feature = openExport ? null : C.EXPORT_FEATURE', 'const feature = null', 'C'],
   ['تقرير الضريبة يُقفل مع غيره', K, 'const feature = openExport ? null : C.EXPORT_FEATURE', 'const feature = C.EXPORT_FEATURE', 'C'], ['قسم التقرير لا يُسأل عنه', K, 'if (!P.allows(e.user, section))', 'if (false)', 'R'], ['سجلّ النقل لكلّ من يدخل', K, 'if (!P.isOwner(e.user) && !P.may(e.user, C.STR.TRANSFER_VIEW_ALL))', 'if (false)', 'R'],
   ['ترتيب فحصَي سجلّ النقل في الشاشة', K, "if (key === 'transfers') seesAllTransfers(e) // قبل", 'mayRead(e, key) // قبل', 'R'], ['التصدير بلا رقم نشاط', H, "? 'missing'", '? null', 'C'], ['رقم نشاطٍ غير صالح', H, "? 'invalid'", '? null', 'C'], ['نشاطٌ آخر', H, "? 'stale'", '? null', 'C'],

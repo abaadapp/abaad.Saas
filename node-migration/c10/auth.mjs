@@ -60,8 +60,8 @@ const failed = await world(async (ids) => {
   // ───── تثبيتُ الجلسة ودورتُها ─────
   add('session/unknown id is not adopted', [{ cookies: { [SID]: encrypt(SID, 'Z'.repeat(40)) } }, page])
   add('session/malformed id', [{ cookies: { [SID]: encrypt(SID, 'short') } }, page])
-  add('session/expired', [page, { sql: 'update sessions set last_activity = last_activity - 7300' }, page])
-  add('session/expired after login', [page, login('admin_a'), { sql: 'update sessions set last_activity = last_activity - 7300' }, get('/')])
+  add('session/expired', [page, { sql: 'update sessions set last_activity = last_activity - 7300 where last_activity > extract(epoch from now()) - 600' }, page])
+  add('session/expired after login', [page, login('admin_a'), { sql: 'update sessions set last_activity = last_activity - 7300 where last_activity > extract(epoch from now()) - 600' }, get('/')])
   add('session/corrupt payload', [page, { sql: "update sessions set payload = 'bm90IGpzb24='" }, page])
   // ───── تذكّرني ─────
   const remember = (id, token, hash = 'h') => ({ cookies: { [REMEMBER]: encrypt(REMEMBER, `${id}|${token}|${hash}`) } })

@@ -1,4 +1,4 @@
-// C10 — الطفرات: يُفسد سطرًا واحدًا في نسخة الاختبار، يعيد تشغيل Node، ويشغّل ما يجب أن يلتقطه. ‎node c10/mutate.mjs [--only=re] [--list]‎
+// C10 — الطفرات: يُفسد سطرًا واحدًا في نسخة الاختبار، يعيد تشغيل Node، ويشغّل ما يجب أن يلتقطه. ‎node c10/mutate.mjs [--only=re] [--shard=1/4]‎
 // الجدولُ في c10/mutants.json: ‎{ id, file, from, to, by: [أداة، نمط], equivalent? }‎
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -15,11 +15,12 @@ execFileSync('bash', ['-c', `for p in $(pgrep -f "ace serve|bin/server.ts"); do 
 const rows = []; let survived = 0
 const check = ([tool, pattern]) => spawnSync('node', [resolve(import.meta.dirname, `${tool}.mjs`), ...(pattern ? [`--only=${pattern}`] : [])], { env, encoding: 'utf8', timeout: 240000 })
 // السيناريو يمرّ على الشيفرة السليمة أوّلًا: ساقطٌ بلا طفرةٍ يعدّ كلَّ طفرةٍ مقتولة
-const chosen = list.filter((x) => !only || new RegExp(only).test(x.id)), sound = new Map()
+const [part, parts] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number), tools = [...new Set(list.map((m) => JSON.stringify(m.by)))].sort()
+const chosen = list.filter((x) => (!only || new RegExp(only).test(x.id)) && tools.indexOf(JSON.stringify(x.by)) % parts === part - 1), sound = new Map()
 await start()
 for (const by of new Map(chosen.map((m) => [JSON.stringify(m.by), m.by])).values()) { const r = check(by); sound.set(JSON.stringify(by), r.status === 0 && !/: 0\/0/.test(r.stdout)); if (!sound.get(JSON.stringify(by))) console.log(`UNSOUND ${by.join(' ')} — ${(r.stdout + r.stderr).slice(-200)}`) }
 await stop()
-for (const m of list.filter((x) => !only || new RegExp(only).test(x.id))) {
+for (const m of chosen) {
   const file = resolve(POC, 'server/app/shell', m.file), src = readFileSync(file, 'utf8')
   if (src.split(m.from).length !== 2) { console.log(`INVALID ${m.id}: «${m.from.slice(0, 60)}» ${src.split(m.from).length - 1} مرّة`); survived++; continue }
   if (!sound.get(JSON.stringify(m.by))) { console.log(`UNSOUND ${m.id}`); survived++; continue }
@@ -32,5 +33,5 @@ for (const m of list.filter((x) => !only || new RegExp(only).test(x.id))) {
   const word = killed ? 'KILLED' : m.equivalent ? 'EQUIVALENT' : 'SURVIVED'; if (word === 'SURVIVED') survived++
   rows.push([m.id, word]); console.log(`${word} ${m.id} — ${killed ? why : (m.equivalent ?? '')}`)
 }
-console.log(`C10-MUTANTS: killed=${rows.filter((r) => r[1] === 'KILLED').length} equivalent=${rows.filter((r) => r[1] === 'EQUIVALENT').length} survived=${survived} of ${rows.length}`)
+console.log(`C10-MUTANTS: killed=${rows.filter((r) => r[1] === 'KILLED').length} equivalent=${rows.filter((r) => r[1] === 'EQUIVALENT').length} survived=${survived} of ${chosen.length}`)
 process.exit(survived ? 1 : 0)

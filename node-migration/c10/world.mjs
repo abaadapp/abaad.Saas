@@ -6,7 +6,11 @@ import { sink } from './sink.mjs'
 const SCHEMA = 'c10_orig'
 const tables = async () => (await q("select table_name t from information_schema.tables where table_schema='public' and table_type='BASE TABLE'")).map((r) => r.t)
 async function keep() { await q(`create schema ${SCHEMA}`); await q((await tables()).map((t) => `create table ${SCHEMA}."${t}" as table public."${t}"`).join(';')); await q(`create table ${SCHEMA}._seq as select sequencename n, last_value v, start_value s from pg_sequences where schemaname='public'`) }
-async function giveBack() {
+/** يعيد القاعدة كما كانت. آخرُ طلبٍ قد يكتب بعد ردّه (terminate) فيتقاطع مع الحذف: تُعاد الاستعادةُ كلُّها، ولا يُعفى منها */
+async function giveBack(tries = 5) {
+  try { await restore() } catch (e) { if (e.code !== '40P01' || tries <= 1) throw e; await new Promise((r) => setTimeout(r, 500)); return giveBack(tries - 1) }
+}
+async function restore() {
   const c = await db.connect()
   try {
     await c.query('begin'); await c.query('set local session_replication_role = replica')
@@ -26,11 +30,12 @@ export async function world(work, seeds = ['seed.php']) {
     await state.createBaseline(); return await work(ids)
   } finally { await giveBack(); await state.dropBaseline(); server.close(); await db.end() }
 }
+/** ‎--shard=2/4‎: حصّةٌ من القائمة لخانةٍ من الخانات، ومجموعُ الحصص هو القائمةُ كلُّها */
+const [PART, PARTS] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number)
 /** يشغّل القائمة ويطبع سطرًا لكلّ حالة، ويخرج بـ1 عند أيّ فرق */
 export async function main(title, list, run) {
   const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7), verbose = process.argv.includes('--verbose'); let bad = 0, ran = 0
-  for (const def of list) {
-    if (only && !new RegExp(only).test(def.name)) continue
+  for (const def of list.filter((d) => !only || new RegExp(only).test(d.name)).filter((_, i) => i % PARTS === PART - 1)) {
     let r; try { r = await run(def) } catch (e) { r = { diffs: [{ path: 'runner', laravel: String(e.stack).slice(0, 600), node: '' }], status: [] } }
     ran++; if (r.diffs.length) bad++
     console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  [${title}] ${def.name} → ${r.status.join(',')}`)

@@ -6,6 +6,7 @@ import { health } from './health.js'
 import * as backup from './backup.js'
 import { dashboard } from './dashboard.js'
 import * as help from './help.js'
+import * as bell from './notifications.js'
 import * as pages from './pages.js'
 import * as recovery from './recovery.js'
 import { search } from './search.js'
@@ -67,4 +68,13 @@ export default class ShellController {
   backupLatest = web(backup.downloadLatest)
   backupRestoreLatest = web(backup.restoreLatest)
   backupRestore = web(backup.restore)
+
+  bellFeed = web(bell.feed)
+  bellDismiss = web(bell.dismiss)
+  bellClear = web(bell.clear)
+  bellOpen = web(bell.open)
+  bellDone = web(bell.done)
+  bellSnooze = web(bell.snooze)
+  bellReopen = web(bell.reopen)
+  bellHistory = web(bell.history)
 }

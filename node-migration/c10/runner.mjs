@@ -70,6 +70,9 @@ const plain = (j) => { if (j && typeof j === 'object' && 'trace' in j && 'except
 const live = (v) => v.replace(/s:19:\\?"\d{19}\\?"/g, '«stamp»')
 async function delta(base) {
   const d = await state.deltaOf(base, await state.dumpState(['migrations']))
+  // كنسُ الجلسات المنتهية عند Laravel قرعةٌ (2 من كلّ 100 طلب) وNode لا يكنس: المنتهي لا يُعدّ في الجانبين
+  const dead = (r) => r && Number(r.last_activity) < Date.now() / 1000 - 7200
+  if (d.sessions) d.sessions = { inserted: d.sessions.inserted.filter((r) => !dead(r)), updated: d.sessions.updated.filter((u) => !dead(u.after)), deleted: d.sessions.deleted.filter((r) => !dead(r)) }
   const out = {}
   // ذاكرتان لا أثرَ لهما في الجواب: الجرس (bell-feed) يكتبه رسمُ `notifications` المشتركة (known-gaps)، وأوّلُ سنةٍ فيها بيع (period-first-year) يحسبها C2 كلَّ مرّة
   const masked = (r) => JSON.stringify({ ...r, id: 0, payload: r.payload && Buffer.from(r.payload, 'base64').toString('utf8').replace(/[A-Za-z0-9]{40}/g, '') })

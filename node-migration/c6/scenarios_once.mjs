@@ -1,5 +1,6 @@
 // C6 — أولويّةُ المالك: رابطُ Paymob المدفوعُ يُسجَّل مرّةً واحدة بالضبط — مكرَّرًا، ومعًا، وبعد أن سُوّيت الفاتورةُ من بابٍ آخر، وفي اليوم المقفل ثمّ بعد فتحه. والجسمُ الفارغ فشلٌ صريح
 //   node c6/writes.mjs paymob/مرّة,paymob/جسمٌ
+import { line, template, wa } from './whatsapp.mjs'
 export default function once(id, add, { post, notice }) {
   const pl = id.link ?? {}, { invoice, customer } = id
   // ── مرّةً واحدة بالضبط: التحصيلُ والتخصيصُ وسطرُ المعاملات والقيدُ لرابطٍ مدفوع، بالبيسة. `sure` حكمٌ مطلق على قاعدتَي النظامين
@@ -29,9 +30,6 @@ export default function once(id, add, { post, notice }) {
   // الملغى يبقى صفُّه موسومًا «ملغاة» خارج المجموع (‎Transaction::scopeNotCancelled‎)، وقيدُه معكوس
   paid('ثمّ أُلغي التحصيلُ بيد وأُعيد الإشعار', 'part', [notice(pl.part), { ...post('/admin/customer-payments/{payment}/cancel', { reason: 'خطأ' }), as: 'admin_a', last: true }, notice(pl.part)], { as: 'admin_a', sure: [{ ...exactly('part')[0], entries: 2, posted: `${2 * pl.part?.cents}/${2 * pl.part?.cents}` }] })
   // ── والمتجرُ مفعَّلٌ له واتساب (حالُ الإنتاج): «سُدّدت فاتورتك» صفٌّ واحد ومهمّةٌ واحدة في معاملة التحصيل نفسِها، ولا إرسال
-  const wa = ["insert into settings (business_id, key, value) values (null, 'whatsapp_enabled', '1') on conflict do nothing", "update settings set value = '1' where business_id is null and key = 'whatsapp_enabled'", 'update businesses set whatsapp_enabled = true where id = 1']
-  const line = "insert into whatsapp_connections (owner_type, business_id, provider, waba_id, phone_number_id, display_phone_number, access_token, status, connected_at, purpose, billing_state, billing_exempt, created_at) values ('platform', null, 'meta', '900009', '800009', '+968 90000009', (select min(secret_key) from payment_gateways), 'active', '2026-12-01', 'notifications', 'ready', true, '2026-12-01')"
-  const template = (event, more = "'APPROVED'") => `insert into whatsapp_template_mappings (scope_type, business_id, event_type, template_name, language_code, enabled, meta_status, approved_languages, created_at) values ('platform', null, '${event}', 'abaad_${event}', 'ar', true, ${more}, '["ar","en"]', '2026-12-01')`
   const ready = [...wa, line, template('invoice_paid')]
   const told = (k) => `${money(k).replace(/ from customer_payment_links l where/, `, (select coalesce(string_agg(m.status || coalesce(':' || m.error_code, ''), ','), '') from whatsapp_messages m where m.dedupe_key = 'link:1:' || l.id || ':invoice_paid') as told, (select count(*)::int from jobs j where j.queue = 'whatsapp' and j.payload like '%SendWhatsAppMessage%') as jobs from customer_payment_links l where`)}`
   const say = (name, before, said, jobs, steps = [notice(pl.part), notice(pl.part)], more = {}) => add(`paymob/واتساب: ${name}`, null, steps, { before, probe: told('part'), sure: [{ ...exactly('part')[0], told: said, jobs }], ...more })

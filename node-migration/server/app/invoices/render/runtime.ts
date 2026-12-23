@@ -9,7 +9,7 @@ import { sniffMime } from '../../core/validation/mime.js'
 import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
 import { env } from '../../console/ctx.js'
-import { push } from '../../console/laravel_queue.js'
+import { acquireLock, push, releaseLock } from '../../console/laravel_queue.js'
 import { PhpObject } from '../../console/php_serialize.js'
 export * from '../../pdf/runtime/index.js'
 export { list } from '../../pdf/runtime/core.js'
@@ -207,11 +207,21 @@ export const DB = {
     }
   },
 }
-/** قفلُ إرسال الفاتورة بواتساب وحده يسأل عنه: الإرسالُ لـT11 */
 export const Cache = {
   ...base.Cache,
-  lock: (..._: any[]): any => {
-    throw new NotPorted('WhatsAppAutomation::sendInvoiceNow')
+  /** ‎DatabaseLock‎: صفُّ cache_locks نفسُه، فيمنع كلٌّ من النظامين الآخر. ‎block‎ ينتظر ربعَ ثانيةٍ بعد ربع ثمّ يرمي */
+  lock(key: any, seconds: any) {
+    const name = R.s(key)
+    let owner: string | null = null
+    return {
+      async block(wait: any): Promise<boolean> {
+        for (const until = Date.now() + Number(wait) * 1000; ; await new Promise((r) => setTimeout(r, 250))) {
+          if ((owner = await acquireLock(ctx().db as any, name, Number(seconds))) !== null) return true
+          if (Date.now() + 250 >= until) throw new base.R.PhpError('Illuminate\\Contracts\\Cache\\LockTimeoutException', '')
+        }
+      },
+      release: async (): Promise<void> => void (owner !== null && (await releaseLock(ctx().db as any, name, owner))),
+    }
   },
 }
 export const F = {

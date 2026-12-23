@@ -10,7 +10,7 @@ s = swap(s, "import('../server/app/pdf/runtime/index.ts')", `import('${POC}/serv
 s = swap(s, "].map((n) => import(`../server/app/pdf/runtime/${n}.ts`))", `].map((n) => import(\`${POC}/server/app/pdf/runtime/\${n}.ts\`)).concat(import('${POC}/server/app/invoices/render/request.ts'), import('${POC}/server/app/invoices/render/contention.ts'))`)
 s = swap(s, '${G}runtime/eloquent.ts', `${POC}/server/app/pdf/runtime/eloquent.ts`)
 s = swap(s, "'./ts.mjs'", `'${POC}/c15/ts.mjs'`).replaceAll('C15-LINT', 'C6-LINT')
-// ما لا يُبلغ: النقاطُ تُعاد وتُكسب في النقل اليدويّ (points.ts، paymob_webhook.ts)، والمخزونُ لا تحرّكه الفاتورةُ وسياستُه مطفأة؛ وقطعُ البوتيك خلف سياسةٍ غير متاحة في main، و‎sendInvoiceNow‎ يقف قبلها عند ‎Cache.lock‎ بـ501 مسمّى (C16). و‎encrypted‎ مسجَّلٌ في render/bridge.ts
+// ما لا يُبلغ: النقاطُ تُعاد وتُكسب في النقل اليدويّ (points.ts، paymob_webhook.ts)، والمخزونُ لا تحرّكه الفاتورةُ وسياستُه مطفأة؛ وقطعُ البوتيك خلف سياسةٍ غير متاحة في main. و‎encrypted‎ مسجَّلٌ في render/bridge.ts
 s = swap(s, 'for (const [n, f] of miss) console', "for (const n of ['increment', 'decrement', 'fromRaw', 'syncOriginalAttributes', 'block', 'release', 'cast encrypted']) miss.delete(n)\nfor (const [n, f] of miss) console")
 const file = resolve(OUT, 'lint.mjs')
 writeFileSync(file, s)

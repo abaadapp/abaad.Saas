@@ -264,7 +264,7 @@ export default function scenarios(id) {
   add('credit/ضريبةٌ فوق حدّها أو غائبة', 'admin_a', [credit('today', 100, 11), credit('today', 21, 1.002), credit('today', 21, 0), credit('today', 0.005, 0), credit('fresh', 10, 0)])
   add('credit/خاطئ', 'admin_a', [credit('today', 0, 1), credit('today', 5, 6), credit('today', null, 0), credit('today', 5, 0.1, { basis: 'x', reason: '', token: '' }), credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { lines: [{ key: 'i1', quantity: 1 }] })])
   // صفُّ المتجر وحده لا يشغّل سياسةً لم تُتَح في الكود: تسميةُ الطلب تبقى للإرجاع وحده
-  add('credit/سياسةٌ كُتبت ولم تُتَح', 'admin_a', [credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { order_id: 1, basis: 'discount' })], { before: "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_order_scoped_notes', '2026-01-01T00:00:00+04:00')" })
+  add('credit/سياسةٌ كُتبت ولم تُتَح', 'admin_a', [credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { order_id: 1, basis: 'discount' }), credit('today', 5, 0.1, { order_id: 1, reason: '' })], { before: "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_order_scoped_notes', '2026-01-01T00:00:00+04:00')" })
   add('credit/خاطئ بالإنجليزيّة', 'admin_a', [credit('today', 5, 6), credit('today', 5, 0.1, { order_id: 1, lines: [{ quantity: -1 }] })], { before: en })
   add('credit/على مسودّةٍ وملغاةٍ وللجار', 'admin_a', [credit('draft', 5, 0.1), credit('dead', 5, 0.1), credit('other', 5, 0.1)])
   add('credit/بلا صلاحيّة', 'c6_view', credit('today', 5, 0.1))

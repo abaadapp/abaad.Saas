@@ -339,7 +339,7 @@ export class WhatsAppAutomation {
       15
     )
     try {
-      if (!R.t(R.call($lock, 'block', [5]))) {
+      if (!R.t(await R.call($lock, 'block', [5]))) {
         return R.m(['state', 'busy'], ['message', null], ['code', null])
       }
     } catch (err: any) {
@@ -390,7 +390,7 @@ export class WhatsAppAutomation {
         return R.m(['state', 'failed'], ['message', null], ['code', null])
       }
     } finally {
-      R.call($lock, 'release', [])
+      await R.call($lock, 'release', [])
     }
   }
 }

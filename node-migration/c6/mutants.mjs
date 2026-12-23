@@ -429,4 +429,7 @@ export default [
   ['paymob_webhook.ts', 'if (!readable(ctx)) {', 'if (false) {', 'paymob/جسمٌ'],
   ['paymob_webhook.ts', "if (raw === '') return false", '', 'paymob/جسمٌ فارغٌ بلا'],
   [Y, '(await policyOn(a, SCOPED_NOTES)) ?', 'true ?', 'credit/سياسةٌ'],
+  // قفلُ «إرسال عبر واتساب»
+  [RT, '(await releaseLock(ctx().db as any, name, owner))', 'true', 'wa/'],
+  [RT, 'Number(seconds))) !== null) return true', "Number(seconds))) !== '') return true", 'wa/طلبٌ آخر'],
 ]

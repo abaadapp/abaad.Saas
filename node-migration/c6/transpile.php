@@ -19,7 +19,7 @@ $config = require "$gen/config.php";
 $config['functions'] += array_fill_keys(['csrf_field', 'old', 'version_compare', 'back', 'redirect', 'cookie'], 'sync');
 $config['externals'] += ['Inertia\Inertia' => 'Inertia', 'Illuminate\Validation\Rule' => 'Rule', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Illuminate\Auth\Access\AuthorizationException' => 'AuthorizationException'];
 $config['consts'] += ['FILTER_VALIDATE_BOOL' => '258'];
-array_push($config['asyncRuntime'], 'validate', 'fails');
+array_push($config['asyncRuntime'], 'validate', 'fails', 'block', 'release');
 // ما يخرج من الأوراق إلى الصور والشبكة: صورةٌ تُقرأ بايتاتُها، ورابطُ Paymob من نقل هذا القسم (links.ts) بقفله وتجربته
 $config['stubs'] += [
     'App\Support\PlatformDocuments::decodeSignature' => 'return F.signature_bytes($dataUrl)',

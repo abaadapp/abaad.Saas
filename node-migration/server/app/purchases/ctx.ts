@@ -18,7 +18,7 @@ import { K } from './constants.js'
 export type { Row } from '../console/ctx.js'
 export { num } from '../console/ctx.js'
 export { now, DateTime }
-export const PERM = C.PERMISSIONS
+export const PERM = C.PERMISSIONS as unknown as Record<string, string>
 const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 
 /** RuntimeException برسالةٍ تُعرض: يلتقطها المتحكّم فتعود إلى النموذج */

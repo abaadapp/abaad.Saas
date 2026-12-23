@@ -4,20 +4,21 @@ import * as rules from '../core/validation/generated/admin_purchase_order_contro
 import { displayMoney, moneyOf } from '../reports/money.js'
 import { Period } from '../reports/period.js'
 import { round3 } from '../t3/money.js'
-import { NotPorted } from '../t3/sale.js'
 import { randomUUID } from 'node:crypto'
 import * as P from '../settings/permissions.js'
 import { branchesRows, currentBranchId } from '../t5/shared.js'
 import { K } from './constants.js'
-import { columnDate, find, float, int, key, num, PERM, ReceiveRefused, runtimeMessage, today, type Row, type Tx } from './ctx.js'
+import { columnDate, find, float, int, key, num, orNull, PERM, ReceiveRefused, runtimeMessage, today, type Row, type Tx } from './ctx.js'
 import { Abort, allow, back, forgetFile, query, reading, routeUrl, storeFile, streamFile, text, type LaravelRequest, type Reply } from './http.js'
+import { forPurchase, generic } from './paper/documents.js'
 import { screenOf } from './period.js'
 import { productRows } from './products.js'
 import * as Receipts from './support/goods_receipts.js'
 import { chosen } from './support/bill_mode.js'
 import * as Settings from './support/settings.js'
+import * as Invoices from './support/supplier_invoices.js'
 import { nextNumber } from './support/purchase_orders.js'
-import { compute, line } from './support/totals.js'
+import { baseQuantity, compute, line } from './support/totals.js'
 import { suppliers } from './suppliers.js'
 
 const O = K.ORDERS
@@ -115,7 +116,6 @@ export const reorderSuggestions = async (x: Tx) =>
   }))
 
 export async function createPage(x: Tx, request: LaravelRequest): Promise<Reply> {
-  const language = await Settings.setting(x, 'invoice_language')
   return {
     page: 'Admin/Purchases/Create',
     props: {
@@ -133,7 +133,7 @@ export async function createPage(x: Tx, request: LaravelRequest): Promise<Reply>
       defaultSupplierId: await Settings.defaultSupplierId(x),
       methods: O.METHODS,
       terms: O.TERMS,
-      documentLanguage: (K.LANGUAGES as readonly string[]).includes(language ?? '') ? language : x.locale,
+      documentLanguage: await documentLanguage(x),
       mayBrand: P.allows(x.user, 'settings'),
     },
   }
@@ -141,10 +141,146 @@ export async function createPage(x: Tx, request: LaravelRequest): Promise<Reply>
 
 export async function show(x: Tx): Promise<Reply> {
   const po = await find(x, 'purchase_orders', 'PurchaseOrder', x.http.http.params.id)
-  throw new NotPorted(`purchase paper (DocumentRenderer::generic) ${po.id}`)
+  const attachments = mayRead(x)
+  const items = await x.q('select * from purchase_order_items where purchase_order_id = $1 order by id asc', [po.id])
+  const supplier = await x.one('select * from suppliers where id = $1', [po.supplier_id])
+  const branch = await x.scalar('select name from branches where business_id = $1 and id = $2 and deleted_at is null', [x.bid, po.branch_id])
+  const notes = await x.q('select * from goods_receipt_notes where business_id = $1 and purchase_order_id = $2 order by id asc', [x.bid, po.id])
+  const received = groupBy(await x.q('select * from goods_receipt_note_items where goods_receipt_note_id = any($1) order by id asc', [notes.map((n) => n.id)]), 'goods_receipt_note_id')
+  const invoices = await x.q('select * from supplier_invoices where business_id = $1 and purchase_order_id = $2 order by id asc', [x.bid, po.id])
+  const pending = await Receipts.pendingQuantities(x, po.id)
+  const file = (path: string | null, route: string) => (path && attachments ? routeUrl(route, { id: po.id }) : null)
+  return {
+    page: 'Admin/Purchases/Show',
+    props: {
+      order: {
+        id: po.id,
+        number: po.number,
+        status: po.status,
+        supplier: po.supplier_name ?? supplier?.name ?? '—',
+        supplier_reference: po.supplier_reference,
+        branch,
+        notes: po.notes,
+        ordered_at: day(po.ordered_at),
+        expected_delivery_at: day(po.expected_delivery_at),
+        received_at: day(po.received_at),
+        items_subtotal: num(po.items_subtotal),
+        supplier_discount: num(po.supplier_discount),
+        shipping_cost: num(po.shipping_cost),
+        tax: num(po.tax),
+        tax_rate: num(po.tax_rate),
+        total: num(po.total),
+        has_attachment: po.attachment !== null,
+        attachment: file(po.attachment, 'admin.purchases.attachment'),
+        attachment_name: po.attachment_name,
+        has_receipt: po.receipt !== null,
+        receipt: file(po.receipt, 'admin.purchases.receiptFile'),
+        receipt_name: po.receipt_name,
+        items: items.map((i) => ({
+          id: i.id,
+          name: i.name,
+          purchase_unit: i.purchase_unit,
+          units_per_purchase_unit: num(i.units_per_purchase_unit),
+          quantity: int(i.quantity),
+          received: int(i.received_quantity),
+          pending: pending.get(Number(i.id)) ?? 0,
+          remaining: Receipts.remaining(i),
+          base_quantity: baseQuantity(num(i.quantity), num(i.units_per_purchase_unit)),
+          cost: num(i.cost),
+          line_total: num(i.line_total),
+        })),
+      },
+      receipts: notes.map((n) => {
+        const own = received.get(Number(n.id)) ?? []
+        return {
+          id: n.id,
+          number: n.number,
+          status: n.status,
+          received_at: day(n.received_at),
+          receiver: n.receiver,
+          quantity: own.reduce((s, i) => s + num(i.quantity), 0),
+          lines: own.length,
+          rejection_reason: n.rejection_reason,
+        }
+      }),
+      invoices: invoices.map((v) => ({
+        id: v.id,
+        reference: v.supplier_ref,
+        approval_status: v.approval_status,
+        status: v.status,
+        issued_at: day(v.issued_at),
+        due_at: day(v.due_at),
+        total: num(v.total),
+        paid: num(v.paid),
+        outstanding: Invoices.outstanding(v),
+        match_status: v.match_status,
+      })),
+      timeline: await timeline(x, po, notes, invoices),
+      can: {
+        receive: x.may(PERM.RECEIPT_CREATE) && ![O.RECEIVED as string, 'ملغي'].includes(po.status),
+        delete: !notes.length && !invoices.length && x.may(PERM.PURCHASE_DELETE),
+      },
+      paper: { html: await generic(x, 'purchase', forPurchase(po, items, supplier)), size: 'A4' },
+    },
+  }
 }
-export async function preview(): Promise<Reply> {
-  throw new NotPorted('purchase paper (DocumentRenderer::generic)')
+/** ما مرّ به الأمر بترتيب وقوعه؛ والمتساويان في الثانية على ترتيب سردهما */
+async function timeline(x: Tx, po: Row, notes: Row[], invoices: Row[]) {
+  const ids = [...notes.flatMap((n) => [n.submitted_by, n.approved_by, n.rejected_by]), ...invoices.flatMap((i) => [i.approved_by, i.rejected_by])]
+  const people = new Map((await x.q('select id, name from users where id = any($1) and deleted_at is null', [ids.filter(Boolean)])).map((u) => [Number(u.id), u.name as string]))
+  const who = (id: unknown) => people.get(Number(id)) ?? null
+  type Event = { at: string | null; kind: string; title: string; detail?: string | null; actor?: string | null }
+  const draft = po.status === O.DRAFT
+  const events: Event[] = [{ at: po.created_at, kind: draft ? 'draft' : 'created', title: x.__(draft ? 'حُفظ أمر الشراء مسودّة' : 'أُنشئ أمر الشراء'), detail: po.supplier_name }]
+  for (const n of notes) {
+    const title = (text: string) => x.__(text, { n: n.number })
+    events.push({ at: n.created_at, kind: 'receipt', title: title('سُجّل استلام :n — بانتظار الاعتماد'), detail: n.receiver, actor: who(n.submitted_by) })
+    events.push({ at: n.approved_at, kind: 'approved', title: title('اعتُمد الاستلام :n — دخلت البضاعة الرفّ'), actor: who(n.approved_by) })
+    events.push({ at: n.rejected_at, kind: 'rejected', title: title('رُفض الاستلام :n'), detail: n.rejection_reason, actor: who(n.rejected_by) })
+  }
+  for (const i of invoices) {
+    const title = (text: string) => x.__(text, { r: i.supplier_ref })
+    const cancelled = i.approval_status === K.INVOICES.CANCELLED
+    events.push({ at: i.created_at, kind: 'invoice', title: title('حُرّر سند المورّد :r') })
+    events.push({ at: i.approved_at, kind: 'approved', title: title('اعتُمد سند المورّد :r — قُيّدت الذمّة'), actor: who(i.approved_by) })
+    events.push({
+      at: i.rejected_at,
+      kind: cancelled ? 'cancelled' : 'rejected',
+      title: title(cancelled ? 'أُلغي سند المورّد :r — عُكس قيدُه' : 'رُفض سند المورّد :r'),
+      detail: i.rejection_reason,
+      actor: who(i.rejected_by),
+    })
+  }
+  return events
+    .filter((e): e is Event & { at: string } => e.at !== null)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    .map((e) => ({ at: e.at.slice(0, 16), kind: e.kind, title: e.title, detail: orNull(e.detail), actor: e.actor ?? null }))
+}
+
+/** الورقةُ قبل الحفظ، بلغةٍ تُختار */
+export async function preview(x: Tx, request: LaravelRequest): Promise<Reply> {
+  const data = await request.validateSet(rules.preview())
+  const supplier = data.supplier_id ? await x.one('select * from suppliers where business_id = $1 and id = $2 limit 1', [x.bid, key(data.supplier_id)]) : null
+  const items = await lines(x, Object.values(data.items ?? []))
+  const totals = compute(items, float(data.supplier_discount), float(data.shipping_cost), await taxRate(x, request))
+  const po = {
+    ...totals,
+    number: null,
+    status: null,
+    supplier_name: supplier?.name ?? null,
+    supplier_reference: data.supplier_reference ?? null,
+    ordered_at: columnDate(data.ordered_at ?? today()),
+    expected_delivery_at: columnDate(data.expected_delivery_at),
+    payment_method: data.payment_method ?? null,
+    payment_terms_days: data.payment_terms_days ?? null,
+    notes: data.notes ?? null,
+  }
+  return { json: { html: await generic(x, 'purchase', forPurchase(po, items, supplier), data.lang ?? (await documentLanguage(x))) } }
+}
+/** InvoiceBranding::language */
+async function documentLanguage(x: Tx): Promise<string> {
+  const saved = await Settings.setting(x, 'invoice_language')
+  return (K.LANGUAGES as readonly string[]).includes(saved ?? '') ? saved! : x.locale
 }
 
 export async function defaultSupplier(x: Tx, request: LaravelRequest): Promise<Reply> {

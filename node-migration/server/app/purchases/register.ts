@@ -14,10 +14,12 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
   const supplier = text(request, 'supplier')
   const mine = supplier !== null && supplier !== '0' ? [supplier] : []
   const by = mine.length ? ' and t.supplier_id = $2' : ''
+  // بلا وصلٍ ولا كاسر تعادل كما في Laravel: المتساوون في اليوم يخرجون بترتيب الخطّة نفسه
+  const suppliers = await x.q('select id, name, name_en from suppliers where business_id = $1 order by name asc', [x.bid])
+  const names = new Map(suppliers.map((s) => [Number(s.id), s.name as string]))
   const orders = (
     await x.q(
-      `select t.*, s.name as own_supplier, (select count(*) from purchase_order_items i where i.purchase_order_id = t.id) as items_count
-         from purchase_orders t left join suppliers s on s.id = t.supplier_id where t.business_id = $1${periodSql(period, 't.ordered_at')}${by} order by t.ordered_at desc`,
+      `select t.*, (select count(*) from purchase_order_items i where t.id = i.purchase_order_id) as items_count from purchase_orders t where t.business_id = $1${periodSql(period, 't.ordered_at')}${by} order by t.ordered_at desc`,
       [x.bid, ...mine]
     )
   ).map((o) => ({
@@ -26,7 +28,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
     type: 'order',
     date: o.ordered_at === null ? null : String(o.ordered_at).slice(0, 10),
     reference: o.number,
-    supplier: o.own_supplier ?? o.supplier_name ?? '—',
+    supplier: names.get(Number(o.supplier_id)) ?? o.supplier_name ?? '—',
     source: 'أمر شراء',
     total: num(o.total),
     status: o.status,
@@ -37,8 +39,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
     ? []
     : (
         await x.q(
-          `select t.*, s.name as own_supplier from supplier_invoices t left join suppliers s on s.id = t.supplier_id
-            where t.business_id = $1 and t.purchase_order_id is null${periodSql(period, 't.issued_at')}${by} order by t.issued_at desc`,
+          `select * from supplier_invoices t where t.business_id = $1 and t.purchase_order_id is null${periodSql(period, 't.issued_at')}${by} order by t.issued_at desc`,
           [x.bid, ...mine]
         )
       ).map((i) => ({
@@ -47,7 +48,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
         type: 'invoice',
         date: i.issued_at,
         reference: i.supplier_ref,
-        supplier: i.own_supplier ?? '—',
+        supplier: names.get(Number(i.supplier_id)) ?? '—',
         source: 'سند مورّد',
         total: num(i.total),
         status: i.status,
@@ -62,7 +63,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
       rows,
       summary: { count: rows.length, total: round3(rows.reduce((s, r) => s + r.total, 0)), outstanding: reads ? round3(num(owed!.t) - num(owed!.p)) : null },
       period: await screenOf(period, c),
-      suppliers: (await x.q('select id, name, name_en from suppliers where business_id = $1 order by name asc', [x.bid])).map((s) => ({ value: s.id, label: ln(x.locale, s.name, s.name_en) })),
+      suppliers: suppliers.map((s) => ({ value: s.id, label: ln(x.locale, s.name, s.name_en) })),
       filters: Object.keys(filters).length ? filters : params(period),
     },
   }

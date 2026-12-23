@@ -3,12 +3,12 @@ import { ensureSystemAccounts, post } from '../console/support/ledger.js'
 import * as rules from '../core/validation/generated/admin_purchasing_supplier_invoice_controller.js'
 import * as modeRules from '../core/validation/generated/admin_purchasing_supplier_bill_mode_controller.js'
 import { amount3, float14, round3 } from '../t3/money.js'
-import { NotPorted } from '../t3/sale.js'
 import { ln } from '../t5/shared.js'
 import { K } from './constants.js'
 import { find, float, int, lockShop, num, parseDate, PERM, phpTrim, Refused, runtimeMessage, today, type Row, type Tx } from './ctx.js'
-import { Abort, allow, back, forgetFile, meta, only, pageNumber, perPage, refusal, storeFile, text, type LaravelRequest, type Reply } from './http.js'
+import { Abort, allow, back, forgetFile, meta, only, pageNumber, perPage, refusal, routeUrl, storeFile, text, type LaravelRequest, type Reply } from './http.js'
 import { term } from './orders.js'
+import { forSupplierInvoice, generic } from './paper/documents.js'
 import * as Mode from './support/bill_mode.js'
 import * as View from './support/bill_view.js'
 import { INVOICE } from './support/ledger.js'
@@ -160,8 +160,77 @@ const stockProducts = async (x: Tx) =>
 
 export async function show(x: Tx): Promise<Reply> {
   allow(x, 'INVOICE_VIEW')
-  const invoice = await find(x, 'supplier_invoices', 'SupplierInvoice', x.http.http.params.id)
-  throw new NotPorted(`supplier invoice paper (DocumentRenderer::generic) ${invoice.id}`)
+  const i = await find(x, 'supplier_invoices', 'SupplierInvoice', x.http.http.params.id)
+  const supplier = await x.one('select * from suppliers where id = $1', [i.supplier_id])
+  const po = await x.one('select * from purchase_orders where id = $1', [i.purchase_order_id])
+  const people = new Map(
+    (await x.q('select id, name from users where id = any($1) and deleted_at is null', [[i.submitted_by, i.approved_by, i.rejected_by].filter(Boolean)])).map((u) => [Number(u.id), u.name])
+  )
+  const who = (id: unknown) => people.get(Number(id)) ?? null
+  const day = (v: string | null) => (v === null ? null : v.slice(0, 10))
+  const found = await matching(x, i)
+  const mode = await Mode.chosen(x)
+  const outstanding = Invoices.outstanding(i)
+  const payments = await x.q(
+    `select number, entry_date, (select sum(debit) from journal_lines where journal_entry_id = e.id) as amount from journal_entries e
+      where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 and source = $4 order by entry_date asc, id asc`,
+    [x.bid, INVOICE, i.id, Payments.SOURCE]
+  )
+  const direct = await Mode.paysFromChosenAccount(x)
+  const own = direct || mode !== null ? await Payments.payments(x, i) : []
+  return {
+    page: 'Admin/Purchases/InvoiceShow',
+    props: {
+      invoice: {
+        id: i.id,
+        reference: i.supplier_ref,
+        supplier: supplier?.name ?? null,
+        supplier_id: i.supplier_id,
+        issued_at: day(i.issued_at),
+        due_at: day(i.due_at),
+        subtotal: num(i.subtotal),
+        tax: num(i.tax),
+        total: num(i.total),
+        paid: num(i.paid),
+        outstanding: Invoices.owed(i) ? outstanding : 0,
+        status: i.status,
+        approval_status: i.approval_status,
+        match_status: found.status,
+        match_notes: found.notes,
+        override_reason: i.override_reason,
+        rejection_reason: i.rejection_reason,
+        overdue: Invoices.isOverdue(i),
+        notes: i.notes,
+        submitted_by: who(i.submitted_by),
+        approved_at: day(i.approved_at),
+        approved_by: who(i.approved_by),
+        rejected_at: day(i.rejected_at),
+        rejected_by: who(i.rejected_by),
+        has_attachment: i.attachment !== null,
+        attachment: i.attachment && x.may(PERM.ATTACHMENT_VIEW) ? routeUrl('admin.purchases.invoices.attachment', { id: i.id }) : null,
+        attachment_name: i.attachment ? i.attachment_name || x.__('فاتورة المورّد') : null,
+        ...(mode !== null ? { bill: (await View.rows(x, [i])).get(Number(i.id)) } : {}),
+      },
+      payments: payments.map((e) => ({ number: e.number, at: day(e.entry_date), amount: round3(num(e.amount)) })),
+      order: po ? { id: po.id, number: po.number, total: num(po.total), received_value: await Invoices.receivedValue(x, po.id) } : null,
+      paper: {
+        html: await generic(x, 'supplier_invoice', forSupplierInvoice(i, outstanding, supplier, po?.number ?? null)),
+        size: 'A4',
+        url: routeUrl('admin.purchases.invoices.pdf', { id: i.id }),
+      },
+      can: {
+        approve: x.may(PERM.INVOICE_APPROVE),
+        reject: x.may(PERM.INVOICE_REJECT),
+        pay: x.may(PERM.INVOICE_PAY),
+        ...((await Mode.canReversePayments(x)) ? { reverse: canReverse(x) } : {}),
+      },
+      today: today(),
+      ...(direct
+        ? { saudPurchases: { banks: await Payments.bankOptions(x), bank_account_id: i.bank_account_id ? String(i.bank_account_id) : null, payments: own, category: K.SAUD_CATEGORY } }
+        : {}),
+      ...(mode !== null ? { supplierBills: { mode, canReverse: canReverse(x), payments: own } } : {}),
+    },
+  }
 }
 
 const NATURE_FIELDS = ['purchase_nature', 'expense_type', 'branch_id', 'product_id']

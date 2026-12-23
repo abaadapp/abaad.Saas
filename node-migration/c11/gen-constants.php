@@ -17,6 +17,9 @@ $out = [
     'QUIET' => LiveStamp::QUIET, 'VAT_DEFAULT_OFF_FROM' => Vat::DEFAULT_OFF_FROM,
     'PAY' => ['CASH' => PaymentMethods::CASH, 'TRANSFER' => PaymentMethods::TRANSFER], 'SUPPLIER_PAYMENT' => App\Models\Transaction::SUPPLIER_PAYMENT,
     'PAGINATION' => $c(Pagination::class), 'LANGUAGES' => InvoiceBranding::LANGUAGES,
+    'BRAND' => ['PRIMARY' => App\Support\Document\Branding::PRIMARY, 'ACCENT' => App\Support\Document\Branding::ACCENT, 'COVER' => App\Support\Document\Branding::COVER],
+    'THEME' => ['DEFAULTS' => App\Support\Document\Theme::DEFAULTS, 'GEOMETRY' => App\Support\Document\Theme::GEOMETRY, 'PRINT_CONTRAST' => App\Support\Document\Theme::PRINT_CONTRAST],
+    'PAPER_CSS' => array_map(fn (array $p) => App\Support\Document\PaperSize::css($p), App\Support\Document\PaperSize::PRESETS),
     'NAME_MAP' => $map->invoke(null),
 ];
 $text = "/* مولَّد من c11/gen-constants.php — لا يُحرَّر باليد */\n/* prettier-ignore */\nexport const K = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)." as const\n";

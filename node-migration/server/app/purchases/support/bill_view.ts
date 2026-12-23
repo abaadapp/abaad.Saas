@@ -24,31 +24,30 @@ export function stateOf(i: Row, month: string | null, today: string): string {
 /** SupplierBillState::scope — الشرطُ نفسُه في القاعدة؛ `bind` يضيف قيمةً ويعيد موضعها */
 export function scope(state: string, bind: (v: unknown) => string): string {
   const today = Settlements.today()
-  const month = bind(today.slice(0, 7))
-  const day = bind(today)
-  const approved = `approval_status = ${bind(I.APPROVED)}`
-  const monthly = `settlement_mode = ${bind(K.MODE.MONTHLY)} and settlement_id is not null`
-  const within = (op: string) => `(${monthly} and exists (select 1 from supplier_settlements s where supplier_invoices.settlement_id = s.id and s.month ${op} ${month}))`
+  const is = (status: string) => `approval_status = ${bind(status)}`
+  const monthly = `settlement_mode = '${K.MODE.MONTHLY}' and settlement_id is not null`
+  const within = (op: string) => `(${monthly} and exists (select 1 from supplier_settlements s where supplier_invoices.settlement_id = s.id and s.month ${op} '${today.slice(0, 7)}'))`
   const inSettlement = within('>=')
-  const unpaid = `${approved} and (total - paid) > 0.0005 and paid <= 0.0005`
-  const due = `(${within('<')} or (not (${monthly}) and (due_at is not null and due_at::date <= ${day}::date)))`
+  const approved = (rest: string) => `${is(I.APPROVED)} and ${rest}`
+  const unpaid = (rest: string) => approved(`(total - paid) > 0.0005 and paid <= 0.0005 and ${rest}`)
+  const due = `(${within('<')} or (not (${monthly}) and (due_at is not null and due_at::date <= '${today}'::date)))`
   switch (state) {
     case S.DRAFT:
-      return `approval_status = ${bind(I.PENDING)}`
+      return is(I.PENDING)
     case S.REJECTED:
-      return `approval_status = ${bind(I.REJECTED)}`
+      return is(I.REJECTED)
     case S.CANCELLED:
-      return `approval_status = ${bind(I.CANCELLED)}`
+      return is(I.CANCELLED)
     case S.PAID:
-      return `${approved} and (total - paid) <= 0.0005`
+      return approved('(total - paid) <= 0.0005')
     case S.PARTLY_PAID:
-      return `${approved} and (total - paid) > 0.0005 and paid > 0.0005`
+      return approved('(total - paid) > 0.0005 and paid > 0.0005')
     case S.IN_SETTLEMENT:
-      return `${unpaid} and ${inSettlement}`
+      return unpaid(inSettlement)
     case S.DUE:
-      return `${unpaid} and ${due}`
+      return unpaid(due)
     case S.APPROVED:
-      return `${unpaid} and not ${inSettlement} and not ${due}`
+      return unpaid(`not ${inSettlement} and not ${due}`)
     default:
       return '1 = 0'
   }

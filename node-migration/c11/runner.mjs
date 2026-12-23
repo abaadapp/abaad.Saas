@@ -1,0 +1,82 @@
+// C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
+import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { ledgerNew, stockNew } from '../auto/ledger.mjs'
+import { actor, disk, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
+const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
+const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - now) < 90000
+const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
+const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Math.abs(Date.parse(at) - now) < 90000 ? '"since":"«now»"' : m)))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
+async function delta(base, now_) {
+  const now = Date.now(), out = {}
+  for (const [t, d] of Object.entries(await state.deltaOf(base, now_))) out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }
+  return out
+}
+/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
+async function kept(jar) {
+  const p = jar?.sid ? await payload(jar.sid) : null
+  if (!p) return p
+  const { _previous, _token, ...rest } = p
+  if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
+  return JSON.parse(canon(rest))
+}
+async function send(base, step, dflt) {
+  const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  const headers = { Referer: L + (step.from ?? '/admin/purchases'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
+  let body = step.body
+  if (step.files) {
+    body = new FormData()
+    const add = (k, v) => (v !== null && typeof v === 'object' ? Object.entries(v).forEach(([i, x]) => add(`${k}[${i}]`, x)) : body.append(k, v === null ? '' : String(v)))
+    for (const [k, v] of Object.entries(step.body ?? {})) add(k, v)
+    for (const [k, f] of Object.entries(step.files)) body.append(k, new Blob([f.bytes], { type: f.type }), f.name)
+  } else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  return fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
+}
+let start = null
+async function side(base, def) {
+  await rewind()
+  if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  if (def.session) await patch((await actor(def.as)).sid, def.session)
+  start = await state.dumpState(NOISE)
+  const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
+  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
+  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(base, s, def.as))) : await send(base, step, def.as))
+  const sessions = {}
+  for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  const end = await state.dumpState(NOISE), after = disk()
+  const name = (f) => f.replace(FILE, '$1«name»$2')
+  return {
+    replies, sessions, rows: await delta(start, end),
+    files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
+    live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
+    broken: [...ledgerNew(start, end), ...stockNew(start, end).violations],
+  }
+}
+const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
+/** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
+const loose = (rows) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
+export async function run(def) {
+  const l = await side(L, def), n = await side(N, def), diffs = [], parallel = def.steps.some((s) => s.parallel)
+  const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
+  l.replies.forEach((a, i) => {
+    const b = n.replies[i]
+    if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400) && !(d.path === 'body-html' && a.status >= 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+  })
+  if (!parallel) eq('الجلسة', l.sessions, n.sessions)
+  if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
+  if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
+  const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
+  const said = (r) => Object.values(r.sessions).map((s) => s?.errors?.default?.messages ? Object.values(s.errors.default.messages).flat()[0] : s?.toast?.msg ?? '').join(' | ')
+  if (def.says && !said(l).includes(def.says)) diffs.push({ what: 'المتوقَّع من Laravel', laravel: said(l), node: def.says })
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, said: said(l), wrote: Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ') }
+}
+const first = (a, b, path = '') => {
+  if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`
+}
+export function print(r) {
+  console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.name} [${r.statuses}]${r.ok ? '' : ` node=[${r.node}]`} ${r.wrote} «${r.said.slice(0, 90)}»`)
+  for (const d of r.ok ? [] : r.diffs.slice(0, 5)) console.log(`   ✗ ${d.what}: ${first(d.laravel, d.node) ?? ''}`)
+}

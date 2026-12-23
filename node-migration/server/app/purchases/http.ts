@@ -13,6 +13,7 @@ import { trans } from '../core/validation/translator.js'
 import { queryOf } from '../reports/http.js'
 import type { Ctx as ReportCtx } from '../reports/context.js'
 import { appNow } from '../reports/context.js'
+import { Abort as HttpException } from '../reports/php.js'
 import { randomToken } from '../settings/activity.js'
 import { Abort, back, merchant, routeUrl, type Reply } from '../settings/http.js'
 import { httpBuildQuery } from '../settings/php.js'
@@ -34,13 +35,14 @@ export const behind =
   async (ctx: HttpContext): Promise<unknown> => {
     if (opts.export && (await refusedExport(ctx))) return
     try {
-      await merchant(ctx, (c, request) =>
+      return await merchant(ctx, (c, request) =>
         within(c, async (x) => {
           try {
             return await action(x, request)
           } catch (e) {
             if (e instanceof Forbidden) throw new Abort(403, e.message)
             if (e instanceof ClosedPeriod) return closedPeriod(ctx, e.message)
+            if (e instanceof HttpException) return failed(ctx, e.status, e.message)
             throw e
           }
         })
@@ -49,13 +51,22 @@ export const behind =
       if (!(e instanceof Sent)) throw e
     }
   }
+/** ‎abort(422, …)‎ من ReportingPeriod: لا صفحةَ خطأٍ لها في Laravel، فالرسالةُ وحدها */
+function failed(ctx: HttpContext, status: number, message: string): never {
+  const json = expectsJson((n) => ctx.request.header(n))
+  ctx.response
+    .status(status)
+    .header('content-type', json ? 'application/json' : 'text/html; charset=utf-8')
+    .send(json ? phpJson({ message }) : message.replace(/</g, '&lt;'))
+  throw new Sent()
+}
 /** ClosedPeriod::render — ما لم يلتقطه المتحكّم */
 const closedPeriod = (ctx: HttpContext, message: string): Reply =>
   expectsJson((n) => ctx.request.header(n))
     ? { json: { message, errors: { period: [message] } }, status: 422 }
     : { back: true, errors: { period: message }, input: false, toast: { msg: message, type: 'danger' } }
 
-export function allow(x: Tx, ...actions: (keyof typeof PERM)[]): void {
+export function allow(x: Tx, ...actions: string[]): void {
   if (!actions.every((a) => x.may(PERM[a]))) throw new Abort(403)
 }
 /** ‎back()->withErrors([$field => …])‎ لما تلتقطه catch (RuntimeException) */
@@ -142,9 +153,11 @@ export const forgetFile = (path: string | null | undefined): void => {
   if (path) deleteFile('private', path)
 }
 /** FinancialAttachmentController::stream — معروضًا في الصفحة لا منزَّلًا؛ والاسمُ لا يُرسل لأنّ الترويسةَ مضبوطة */
-export function streamFile(x: Tx, path: string | null): never {
+export function streamFile(x: Tx, path: string | null): Reply {
   const full = path === null ? null : diskPath('private', path)
   if (full === null || !existsSync(full)) throw new Abort(404)
+  // وسيطُ Inertia: ردٌّ يُبثّ لا محتوى له عنده ⇒ onEmptyResponse يعيد إلى الخلف
+  if (x.http.http.request.header('x-inertia')) return { back: true }
   const bytes = readFileSync(full)
   const mime = sniffMime(bytes) ?? 'application/octet-stream'
   x.http.http.response

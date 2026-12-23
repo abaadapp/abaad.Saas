@@ -1,6 +1,6 @@
 # C8 — مصفوفة الصلاحيات (مولَّدة: node c8/matrix.mjs)
 
-51 مسارًا × 25 فاعلًا = 1275 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
+53 مسارًا × 25 فاعلًا = 1325 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`a ≠ b` حيث يختلفان.
 403 مُنع عند الباب · 404 دخل ولم يجد المعرّف 999999 · 302/303 دخل ورُفض مدخلُه الفارغ (أو حُوِّل إلى الموضع المكتوب) · `c4_sales` موقوفٌ بجلسةٍ حيّة (حكمُ Node وحده).
 
 | المسار | guest | admin_a | manager_a | accountant_a | inventory_a | sales_a | delivery_a | cashier_a | manual_a | manualempty_a | admin_b | admin_c | admin_e | super | psales | c8_cust | c8_custset | c8_mkt | c8_orders | c8_prep | c8_prepb1 | c4_nobiz | support:admin_a | support:admin_c | c4_sales |
@@ -44,9 +44,11 @@
 | POST /admin/orders/{number}/status-notice | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
 | PUT /admin/orders/{number}/details | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 303 /subscription-expired | 404 | 303 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 303 | 409 |
 | POST /admin/orders/{number}/status | 419 | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 302 | 409 |
+| GET /admin/orders/{number}/cancel-question | 302 / | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /session/resume |
 | DELETE /admin/orders/{number} | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 303 /subscription-expired | 404 | 303 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 303 | 409 |
 | GET /admin/orders/{id}/gift-card | 302 / | 404 | 404 | 404 | 403 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 404 | 403 | 403 | 403 | 404 | 404 | 302 /session/resume |
 | GET /admin/preparation | 302 / | 200 | 200 | 403 | 200 | 200 | 200 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 200 | 302 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | 200 | 200 | 302 /session/resume |
+| GET /admin/preparation/{number}/cancel-question | 302 / | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 403 | 404 | 404 | 302 /session/resume |
 | POST /admin/preparation/{number}/move | 419 | 302 | 302 | 403 | 302 | 302 | 302 | 403 | 403 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | POST /admin/preparation/{number}/check | 419 | 302 | 302 | 403 | 302 | 302 | 302 | 403 | 403 | 403 | 302 | 302 /subscription-expired | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 403 | 302 | 302 | 409 |
 | GET /admin/preparation/{number}/timeline | 302 / | 404 | 404 | 403 | 404 | 404 | 404 | 403 | 403 | 403 | 404 | 302 /subscription-expired | 404 | 302 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 403 | 404 | 404 | 302 /session/resume |

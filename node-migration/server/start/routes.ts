@@ -8,7 +8,7 @@ assertLang()
 const T4Controller = () => import('#controllers/t4_controller')
 
 router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
-router.get('/route-groups/:group', [T4Controller, 'routeGroup'])
+router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
 router.get('/__t4/decisions', [T4Controller, 'decisions'])
 router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
 

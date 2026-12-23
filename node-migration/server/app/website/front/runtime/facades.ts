@@ -483,6 +483,10 @@ export class Response {
   getStatusCode() {
     return this.status
   }
+  setStatusCode(x: any) {
+    this.status = int(x)
+    return this
+  }
   header(k: any, v: any) {
     this.headers.set(k, v)
     return this

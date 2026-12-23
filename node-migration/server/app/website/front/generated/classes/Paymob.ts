@@ -83,7 +83,7 @@ try {
 $response = (await R.call(R.call(R.call(Http.withHeaders(R.m(["Authorization", ("Token " + R.s(R.prop($gateway, "secret_key")))])), "acceptJson", []), "timeout", [20]), "post", [(R.s(Paymob.BASE) + "/api/acceptance/void_refund/refund"), R.m(["transaction_id", R.int($transaction)], ["amount_cents", $cents])]));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 (await R.call(R.call($intent, "forceFill", [R.m(["refund_status", StorePaymentIntent.REFUND_FAILED], ["refund_error", Str.limit(((R.s($why) + " — تعذّر الاتّصال: ") + R.s(R.call($e, "getMessage", []))), 500)])]), "save", []));
 return false;
 }
@@ -103,7 +103,7 @@ try {
 $gateway = (await Paymob.checkoutGateway($bid));
 } catch (err: any) {
 if (R.isA(err, "RuntimeException")) {
-$e = err
+$e = err;
 (await R.call($intent, "update", [R.m(["status", StorePaymentIntent.FAILED], ["error", R.call($e, "getMessage", [])])]));
 R.raise($e);
 } else throw err
@@ -115,7 +115,7 @@ try {
 $response = (await R.call(R.call(R.call(Http.withHeaders(R.m(["Authorization", ("Token " + R.s(R.prop($gateway, "secret_key")))])), "acceptJson", []), "timeout", [20]), "post", [(R.s(Paymob.BASE) + "/v1/intention/"), R.m(["amount", R.int(F.round((R.num($total) * 1000)))], ["currency", R.prop($intent, "currency")], ["payment_methods", R.call($gateway, "paymentMethodIds", [])], ["items", Paymob.items($quote)], ["billing_data", Paymob.billing($payload)], ["special_reference", R.prop($intent, "reference")], ["expiration", Paymob.EXPIRES], ["notification_url", $hook], ["redirection_url", ((R.s($store) + "/paying/") + R.s(R.prop($intent, "reference")))])]));
 } catch (err: any) {
 if (R.isA(err, "Illuminate\\Http\\Client\\ConnectionException")) {
-$e = err
+$e = err;
 (await R.call($intent, "update", [R.m(["status", StorePaymentIntent.FAILED], ["error", Str.limit(R.call($e, "getMessage", []), 500)])]));
 R.raise(new RuntimeException("تعذّر فتحُ صفحة الدفع", 0, $e));
 } else throw err

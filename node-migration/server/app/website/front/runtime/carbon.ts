@@ -484,6 +484,19 @@ export class Carbon {
   setTime(h: any, i: any, s: any = 0): this {
     return this.startOfDay().addSeconds(num(h) * 3600 + num(i) * 60 + num(s))
   }
+  setTimeFromTimeString(x: any): any {
+    const [h, i, sec] = String(x).split(':').map(Number)
+    return this.setTime(h, i ?? 0, sec ?? 0)
+  }
+  lessThanOrEqualTo(x: any) {
+    return this.lte(x)
+  }
+  greaterThanOrEqualTo(x: any) {
+    return this.gte(x)
+  }
+  betweenIncluded(a: any, b: any) {
+    return this.gte(a) && this.lte(b)
+  }
   setTimezone(_z: any): this {
     return this
   }

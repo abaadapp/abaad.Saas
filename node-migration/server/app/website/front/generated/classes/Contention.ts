@@ -23,7 +23,7 @@ try {
 return (await DB.transaction($write, 1));
 } catch (err: any) {
 if (R.isA(err, "Illuminate\\Database\\UniqueConstraintViolationException")) {
-$e = err
+$e = err;
 if (R.same($attempt, $times)) {
 R.raise($e);
 }

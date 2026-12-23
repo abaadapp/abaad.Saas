@@ -72,7 +72,7 @@ try {
 return (await WhatsAppAutomation.decide($order, $event));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 return null;
 }

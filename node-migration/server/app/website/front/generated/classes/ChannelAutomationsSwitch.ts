@@ -32,7 +32,7 @@ try {
 $value = R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.KEY)), "value");
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 $value = null;
 }
@@ -46,7 +46,7 @@ try {
 $value = R.s(R.prop((await ChannelAutomationsSwitch.row(ChannelAutomationsSwitch.PILOT_KEY)), "value"));
 } catch (err: any) {
 {
-$e = err
+$e = err;
 F.report($e);
 $value = "";
 }

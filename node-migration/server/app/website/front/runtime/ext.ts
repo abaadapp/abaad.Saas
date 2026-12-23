@@ -13,6 +13,7 @@ import { imageSize } from '../../image_size.js'
 import { target } from '../../outbound.js'
 import { arr, cls, each, fn, fromJs, int, l, m, PArr, PhpError, s, t } from './core.js'
 import { ctx } from './ctx.js'
+import { appKey } from '../../../t4/env.js'
 import { conf } from '../conf.js'
 import { exec, query } from './eloquent.js'
 import { HtmlString, Response, route_, Storage, View } from './facades.js'
@@ -32,9 +33,10 @@ export const fromC1 = (x: any): any => {
 }
 
 // ── التحقّق
-class Bag {
+export class Bag {
   constructor(public b: MessageBag = new MessageBag()) {}
   has(k: any) { return this.b.has(s(k)) }
+  hasAny(k: any) { return arr(k).vals().some((x) => this.has(x)) }
   add(k: any, v: any) { this.b.add(s(k), s(v)); return this }
   first(k: any = null) { return (k === null ? this.b.all()[0] : this.b.m.get(s(k))?.[0]) ?? '' }
   any() { return !this.b.isEmpty() }
@@ -267,7 +269,8 @@ export const X = {
   back: (st: any = 302) => { const r = to(ctx().session?.get('_previous.url') ?? conf.absolute('/'), st); r.isBack = true; return r },
   csrf_token: () => ctx().session!.get('_token') ?? '',
   env: (k: any, d: any = null) => {
-    const v = envText(s(k), '\0')
+    // ‎APP_KEY‎ في عمليّة Node مفتاحُ Adonis لا مفتاحُ Laravel
+    const v = s(k) === 'APP_KEY' ? `base64:${appKey.toString('base64')}` : envText(s(k), '\0')
     if (v === '\0') return value(d)
     if (v === null) return null
     const w = v.toLowerCase()

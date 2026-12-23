@@ -139,6 +139,8 @@ export async function refused(ctx: HttpContext, v: Visit | null, e: any, locale:
     r.withErrors(e.errors())
     return answer(ctx, v, r)
   }
-  throw e
+  if (!expectsJson((n) => ctx.request.header(n))) throw e
+  ctx.logger.error({ err: e }, 'c9 front')
+  return ctx.response.status(500).header('content-type', 'application/json').send('{"message":"Server Error"}')
 }
 const arrOf = (e: ValidationException) => { const a = new PArr(); a.set('message', e.message); a.set('errors', e.errors()); return a }

@@ -189,6 +189,7 @@ async function seed() {
   await laravel('admin_b', 'POST', `/admin/purchases/settlements/${id.set_prev}/approve`)
   await laravel('admin_b', 'POST', `/admin/purchases/settlements/${id.set_prev}/pay`, { amount: '12', from: 'bank', bank_account_id: id.bank2b, request_key: 'seed-s1', paid_at: T.yesterday })
   id.set_pay = Number(await last('supplier_settlement_payments'))
+  id.m3_entry = Number(await scalar('select journal_entry_id from supplier_settlement_payment_lines where supplier_invoice_id = $1', [id.m3]))
   await bill('m4', 'admin_b', { supplier_id: id.s2b, supplier_ref: 'M-4', issued_at: T.prev28, subtotal: '3.333' }); await settle('admin_b', 'approve', 'm4')
   id.set_more = Number(await scalar('select settlement_id from supplier_invoices where id = $1', [id.m4]))
   await bill('m5', 'admin_b', { supplier_id: id.s2b, supplier_ref: 'M-5', issued_at: T.today, subtotal: '8', tax: '0.4' }); await settle('admin_b', 'approve', 'm5')
@@ -206,6 +207,7 @@ async function seed() {
   id.d3_entry = Number(await scalar("select max(id) from journal_entries where source = 'سداد مورّد'"))
   await bill('d4', 'admin_b', { supplier_id: id.s2c, supplier_ref: 'D-4', subtotal: '30' }); await settle('admin_b', 'approve', 'd4', { bank_account_id: id.bank2b })
   await bill('d5', 'admin_b', { supplier_id: id.s2c, supplier_ref: 'D-5', subtotal: '5', ...nature('direct_nonstock') })
+  await bill('dq', 'admin_b', { supplier_id: id.s2c, supplier_ref: 'D-6', subtotal: '4.321' })
 
   // ── المتجر 5: صفّةُ سعود القديمة
   await order('po_e', 'admin_e', { branch_id: 9, supplier_id: id.s5, items: [{ product_id: id.e_product, name: 'ورد هـ', cost: '1.750', quantity: 8 }] })
@@ -226,6 +228,7 @@ export async function world(actors, work) {
   try {
     await seed()
     for (const a of actors) await actor(a) // الدخولُ قبل اللقطة: جلساتُهم منها
+    for (const a of ['admin_a', 'admin_b', 'admin_e']) await fetchPage(L, await actor(a), '/admin/suppliers') // وميضُ البذرة يُستهلك
     files = disk()
     await state.createBaseline()
     return await work()

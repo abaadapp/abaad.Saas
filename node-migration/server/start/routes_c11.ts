@@ -40,14 +40,21 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.purchases.receipt': [C, 'ordersReceipt'],
   'admin.purchases.attachment': [C, 'ordersAttachment'],
   'admin.purchases.receiptFile': [C, 'ordersReceiptFile'],
+  'admin.inventory.receipts': [C, 'receiptsIndex'],
+  'admin.inventory.receipts.show': [C, 'receiptsShow'],
   'admin.inventory.receipts.approve': [C, 'receiptApprove'],
   'admin.inventory.receipts.reject': [C, 'receiptReject'],
   'admin.inventory.receipts.attachment': [C, 'receiptAttachment'],
 
   'admin.suppliers.index': [C, 'suppliersIndex'],
+  'admin.suppliers.export.xlsx': [C, 'suppliersXlsx'],
   'admin.suppliers.store': [C, 'suppliersStore'],
   'admin.suppliers.update': [C, 'suppliersUpdate'],
   'admin.suppliers.destroy': [C, 'suppliersDestroy'],
+  'admin.suppliers.import.upload': [C, 'importUpload'],
+  'admin.suppliers.import.preview': [C, 'importPreview'],
+  'admin.suppliers.import.confirm': [C, 'importConfirm'],
+  'admin.suppliers.import.cancel': [C, 'importCancel'],
 }
 registerFromManifest(ROUTES)
 

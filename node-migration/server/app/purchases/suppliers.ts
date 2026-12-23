@@ -3,10 +3,11 @@ import * as rules from '../core/validation/generated/admin_supplier_controller.j
 import { Period } from '../reports/period.js'
 import { ln } from '../t5/shared.js'
 import { phpInt } from '../t5/php.js'
-import { find, phpTrim, type Row, type Tx } from './ctx.js'
-import { back, meta, query, reading, text, type LaravelRequest, type Reply } from './http.js'
+import { find, phpTrim, today, type Row, type Tx } from './ctx.js'
+import { back, download, meta, query, reading, text, type LaravelRequest, type Reply } from './http.js'
 import { periodSql, term } from './orders.js'
 import { screenOf } from './period.js'
+import { plainSheet } from './support/plain_sheet.js'
 import { localName } from './support/names.js'
 
 /** Demo::suppliers */
@@ -76,6 +77,15 @@ async function summary(x: Tx, all: Supplier[], period: Period) {
     [x.bid]
   )
   return { count: all.length, withOrders: Number(n!.suppliers), orders: Number(n!.orders) }
+}
+
+/** SupplierExportController::xlsx — القائمةُ كما رُشّحت ورُتّبت، بصيغةٍ يعيد الاستيرادُ قراءتها */
+export async function xlsx(x: Tx, request: LaravelRequest): Promise<Reply> {
+  const t = (s: string) => x.__(s)
+  const heads = [t('الاسم'), t('الهاتف'), t('البريد'), t('مسؤول التواصل'), t('أوامر الشراء'), t('ملاحظات')]
+  const rows = listed(await suppliers(x), request).map((s) => [s.name, s.phone ?? '', s.email ?? '', s.contact ?? '', s.orders_count, s.notes ?? ''])
+  await x.log('report', 'صدّر قائمة الموردين (Excel)')
+  return download(x, plainSheet(t('الموردين'), heads, rows), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', `suppliers-import-${today()}.xlsx`)
 }
 
 export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {

@@ -2,11 +2,12 @@
  * C5 — بيعُ الصندوق وتعليقُه: PosController::checkout وcompleteSale وhold. المالُ يُحسب هنا من القاعدة، وما ترسله الشاشةُ يُقارَن به لا يُؤخذ منه.
  * ترتيبُ الأقفال ترتيبُ Laravel: السلّةُ المعلّقة، الرفوف، الكوبون، ثمّ صفُّ المتجر.
  */
-import { Rule, ValidationException, type LaravelRequest } from '../core/validation/index.js'
+import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { toJs } from '../core/validation/php.js'
 import type { RuleSet } from '../core/validation/rule_set.js'
 import * as rules from '../core/validation/generated/pos_pos_controller.js'
 import { DateTime, stamp } from '../console/clock.js'
+import { env } from '../console/ctx.js'
 import { newOrderMail, push } from '../console/laravel_queue.js'
 import { recordSale } from '../console/support/books.js'
 import { LedgerRefused } from '../console/support/ledger.js'
@@ -48,10 +49,7 @@ const intOf = (v: unknown): number => Math.trunc(fl(v))
 const blank = (v: unknown) => !filled(v === null || v === undefined ? null : String(v))
 
 // ── FlowerOrder ──
-async function checkoutRules(c: Ctx): Promise<RuleSet> {
-  const set = rules.checkout()
-  return { ...set, rules: { ...(set.rules as Row), occasion_type: ['sometimes', 'nullable', Rule.in([...(C.FLOWER.OCCASIONS as string[]), ...(await customOccasions(c.bid))])] } as any }
-}
+const checkoutRules = async (c: Ctx): Promise<RuleSet> => rules.checkout({ customOccasions: await customOccasions(c.bid) })
 async function validate(c: Ctx, request: LaravelRequest, set: RuleSet): Promise<Row> {
   const php = await request.validator(set.rules, set.messages?.[c.locale]).validatePhp()
   return { ...(php.size ? toJs(php) : {}), items: L.itemsOf(php) }
@@ -366,6 +364,8 @@ async function notifyNewOrder(x: Work, c: Ctx, order: Row): Promise<void> {
   const to = c.shop.business.email
   if (!to || to === '0' || (await x.one(`select value from settings where business_id = $1 and key = 'notify_new_order' limit 1`, [c.bid]))?.value === '0') return
   // ما حُمّل على الطلب من علاقاتٍ ساعتَها (Books::costOf يقرأ بنودَه وإضافاتِها) يُحفظ في الحمولة
+  // الطابورُ كما يضبطه Laravel (QUEUE_CONNECTION). ‎`sync`‎ (بيئةُ الاختبار) يرسل في الطلب نفسه بلا صفّ: والإرسالُ هنا غيرُ منقول، فيُسجَّل ولا تسقط البيعة (كـ‎`report($e)`‎)
+  if (env('QUEUE_CONNECTION', 'database') === 'sync') return x.report(new NotPorted('NewOrderMail: الإرسالُ المباشر بلا طابور'), { order: order.id })
   await push(x.pg, newOrderMail(to, order.id, { relations: ['items', 'items.addons'] }))
 }
 

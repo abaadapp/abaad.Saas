@@ -1,0 +1,69 @@
+/** C2 — ReportColumns والملفّ النصّيّ: أعمدةُ كلّ تقرير وبطاقاتُه كما تُكتب في الملفّات، وfputcsv بايتًا بايتًا. */
+import { C } from './constants.js'
+import { float14 } from '../t3/money.js'
+import { fl, numberFormat, t, ymd } from './php.js'
+import type { Ctx } from './context.js'
+import { rangeOf, type Period } from './period.js'
+import type { Report } from './common.js'
+
+type Col = readonly [string, string, string]
+const MAP = C.COLUMNS as unknown as Record<string, Col[]>, SECTIONS = C.SECTIONS as unknown as Record<string, Record<string, Col[]>>
+const CARDS = C.CARDS as unknown as Record<string, [string, string, string, [string, string, string]?][]>
+export const has = (r: string) => Object.hasOwn(MAP, r)
+export const sectioned = (r: string) => Object.hasOwn(SECTIONS, r)
+/** (string) على قيمةٍ كما تكتبها PHP */
+export const text = (v: unknown): string => (v === null || v === undefined || v === false ? '' : v === true ? '1' : typeof v === 'number' ? float14(v) : String(v))
+const write = (cols: Col[], row: Record<string, any>, dash: readonly string[] = []) => cols.map(([key, , kind]) => {
+  const v = row[key] ?? null
+  if (kind === 'money' || kind === 'number') return v === null ? (dash.includes(key) ? '—' : 0) : v
+  return v === null || v === '' ? '—' : text(v)
+})
+const labels = (c: Ctx, cols: Col[]) => cols.map((x) => t(c.locale, x[1]))
+export const headings = (c: Ctx, r: string) => labels(c, MAP[r])
+export const cells = (r: string, row: Record<string, any>) => write(MAP[r], row, (C.DASH_WHEN_NULL as Record<string, readonly string[]>)[r])
+
+export function cards(c: Ctx, r: string, summary: Record<string, any>, money: (v: number) => string): { label: string; value: string }[] {
+  const readable = (v: any, kind: string) => (v === null || v === '' ? '—' : kind === 'money' ? money(fl(v)) : kind === 'number' ? numberFormat(fl(v), 0) : kind === 'percent' ? numberFormat(fl(v), 1) + '%' : text(v))
+  const out = []
+  for (const [key, label, kind, more] of CARDS[r] ?? []) {
+    if (!(key in summary) || (summary[key] === null && ((C.WHEN_SET as Record<string, readonly string[]>)[r] ?? []).includes(key))) continue
+    let value = readable(summary[key], kind)
+    if (value !== '—' && more && more[0] in summary) value += more[2] + readable(summary[more[0]], more[1])
+    out.push({ label: t(c.locale, label), value })
+  }
+  return out
+}
+export const title = (c: Ctx, r: string) => t(c.locale, C.REPORTS.find((x) => x.key === r)?.title ?? 'تقرير')
+
+// ── fputcsv(escape: '') وBOM
+const field = (v: unknown) => { const s = text(v); return /[,"\n\r\t ]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s }
+export const csv = (lines: unknown[][]): string => '\uFEFF' + lines.map((l) => l.map(field).join(',') + '\n').join('')
+
+/** سطورُ ملفّ CSV لتقرير (ReportDownloadController::csv) */
+export function csvLines(c: Ctx, r: string, p: Period | null, rangeLabel: string, data: Report, money: (v: number) => string): unknown[][] {
+  const period = data.periodLabel ?? p?.label() ?? rangeLabel
+  const lines: unknown[][] = [[title(c, r), period]]
+  if (data.activeFilters && !Array.isArray(data.activeFilters)) for (const [k, v] of Object.entries(data.activeFilters)) lines.push([`${k}: ${t(c.locale, String(v))}`])
+  if (data.note) lines.push([data.note])
+  lines.push([])
+  for (const x of cards(c, r, data.summary ?? {}, money)) lines.push([x.label, x.value])
+  if (sectioned(r)) {
+    for (const [name, cols] of Object.entries(SECTIONS[r])) {
+      if (!(name in data.sections)) continue
+      lines.push([], [`— ${t(c.locale, name)} —`], labels(c, cols))
+      for (const row of data.sections[name]) lines.push(write(cols, row))
+    }
+  } else {
+    lines.push([], headings(c, r))
+    for (const row of data.rows ?? []) lines.push(cells(r, row))
+  }
+  return lines
+}
+/** Workbook::filename — الأجزاءُ هنا لاتينيّةٌ دائمًا (مفاتيح التقارير وتواريخ) */
+export function filename(base: string, parts: string[], ext: string): string {
+  const clean = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '')
+  return ([base, ...parts].map(clean).filter((p) => p !== '').join('-') || 'export') + '.' + ext
+}
+export const reportFile = (c: Ctx, r: string, p: Period | null, range: unknown, ext: string) =>
+  // تقريرٌ بلا فترة: `range` كما في الرابط، وتقريرُ الأقسام لا يُطبَّع له فيبقى «all» حين يغيب
+  filename('report-' + r, p ? [...p.fileParts(), ...(p.preset ? [ymd(c.now)] : [])] : [sectioned(r) ? (typeof range === 'string' ? range : 'all') : rangeOf(range), ymd(c.now)], ext)

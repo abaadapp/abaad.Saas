@@ -1,0 +1,141 @@
+/** C2 — صفحات التقارير وتغذيتُها وملفُّ CSV. الأرقامُ من server/app/reports (مُثبَتة بأوراكل Laravel)؛ وهنا الحرّاسُ وشكلُ الردّ. */
+import type { HttpContext } from '@adonisjs/core/http'
+import * as P from '../t4/permissions.js'
+import { logActivity } from '../reports/activity_log.js'
+import { C } from '../reports/constants.js'
+import { enforce, json, open, page, type Entered } from '../reports/http.js'
+import { Abort, filterInt, his, intOf, numberFormat, round, t, truthy, ymd } from '../reports/php.js'
+import { categoryName, ln, one, q } from '../reports/context.js'
+import { rangeLabel, rangeOf } from '../reports/period.js'
+import { build, DATA, filtersFor, periodFor, periodProp } from '../reports/reports.js'
+import { displayMoney } from '../reports/money.js'
+import { csv, csvLines, has, reportFile, sectioned, title } from '../reports/columns.js'
+import { raw, sql } from '../reports/sql.js'
+import * as Costs from '../reports/costs.js'
+import * as Waste from '../reports/waste.js'
+import * as Sales from '../reports/sales.js'
+import { channelLabel } from '../reports/report_data.js'
+
+const FEATURE = C.FEATURE_OF as Record<string, string>
+const SECTION = Object.fromEntries(C.REPORTS.map((r) => [r.key, r.section])) as Record<string, string>
+const SCREEN = (key: string) => 'Admin/Reports/' + key[0].toUpperCase() + key.slice(1)
+
+/** ReportPageController::seesAllTransfers */
+function seesAllTransfers(e: Entered) {
+  if (!P.isOwner(e.user) && !P.may(e.user, C.STR.TRANSFER_VIEW_ALL)) throw new Abort(403, t(e.c.locale, 'سجل نقل المخزون لمن يشاهد جميع تحويلات النشاط.'))
+}
+/** ReportPageController::guard — صلاحيّةُ قسم التقرير لا «التقارير» وحدها */
+function mayRead(e: Entered, key: string) {
+  const section = SECTION[key]
+  if (section === undefined) throw new Abort(404)
+  if (!P.allows(e.user, section)) throw new Abort(403, t(e.c.locale, 'ليس لديك صلاحية للوصول إلى قسم «:section».', { section }))
+}
+const salesReport = async (e: Entered) => {
+  const p = periodFor(e.c, 'sales', e.query)!
+  return { p, report: await Sales.salesReport(e.c, p, e.query.channel, e.query.boutique, await Sales.tillOf(e.c, e.session.current_branch)) }
+}
+/** Workbook::signal — كعكةٌ يقرؤها زرُّ التصدير ليعرف أنّ الملفّ بدأ (غير مشفّرة كما في Laravel) */
+function signal(ctx: HttpContext, e: Entered) {
+  const token = e.query.download_token
+  if (typeof token === 'string' && /^[A-Za-z0-9]{6,40}$/.test(token)) ctx.response.plainCookie('download_token', token, { encode: false, maxAge: 60, path: '/', httpOnly: false, secure: false, sameSite: 'lax' })
+}
+const file = (ctx: HttpContext, name: string, body: string) => {
+  ctx.response.header('content-type', 'text/csv; charset=UTF-8').header('content-disposition', `attachment; filename=${name}`)
+  return ctx.response.status(200).send(Buffer.from(body, 'utf8'))
+}
+
+export default class C2Controller {
+  /** GET /admin/reports/<key> — ReportPageController::<key> */
+  static screen(key: string) {
+    return (ctx: HttpContext) => open(ctx, `admin.reports.${key}`, { feature: FEATURE[key] }, async (e) => {
+      if (key === 'transfers') seesAllTransfers(e) // قبل صلاحيّة القسم كما في الشاشة؛ وبعدها في الملفّ
+      mayRead(e, key)
+      const c = e.c, f = filtersFor(c, key, e.query), p = f._period ?? null, data = await DATA[key](c, f)
+      const { _period, ...filters } = f
+      const shell = p ? { range: p.range(), rangeLabel: p.label(), period: await periodProp(c, key, p) } : { range: rangeOf(e.query.range), rangeLabel: rangeLabel(c, e.query.range), period: null }
+      return page(ctx, e, SCREEN(key), { ...shell, ...data, filters, limit: C.LIMIT })
+    })
+  }
+  index(ctx: HttpContext) {
+    return open(ctx, 'admin.reports.index', {}, async (e) => {
+      const on = await e.features(), base = `${ctx.request.protocol()}://${ctx.request.host()}`, l = e.c.locale
+      const uri: Record<string, string> = { branchesWeekly: 'branches-weekly' }
+      return page(ctx, e, 'Admin/Reports/Index', {
+        reports: C.REPORTS.filter((r) => P.allows(e.user, r.section) && (!FEATURE[r.key] || on[FEATURE[r.key]])).map((r) => ({ key: r.key, category: r.category, title: t(l, r.title), desc: t(l, r.desc), icon: r.icon, href: `${base}/admin/reports/${uri[r.key] ?? r.key}` })),
+        categories: Object.fromEntries(Object.entries(C.CATEGORIES).map(([k, v]) => [k, t(l, v)])),
+      })
+    })
+  }
+  sales(ctx: HttpContext) { return open(ctx, 'admin.reports.sales', {}, async (e) => page(ctx, e, 'Admin/Reports/Sales', (await salesReport(e)).report)) }
+  feed(ctx: HttpContext) { return open(ctx, 'admin.reports.feed', {}, async (e) => json(ctx, 200, { ...(await salesReport(e)).report, updated_at: his(e.c.now) })) }
+
+  costs(ctx: HttpContext) {
+    return open(ctx, 'admin.reports.costs', {}, async (e) => {
+      mayRead(e, 'costs')
+      const f = filtersFor(e.c, 'costs', e.query), data = await Costs.costs(e.c, f), s = data.scope
+      return page(ctx, e, 'Admin/Reports/Costs', { ...data, period: await periodProp(e.c, 'costs', f._period!), filters: { from: s.from, to: s.to, branch_id: s.branch_id === null ? null : String(s.branch_id), category: s.category } })
+    })
+  }
+  costLines(ctx: HttpContext) {
+    return open(ctx, 'admin.reports.costs.lines', {}, async (e) => {
+      mayRead(e, 'costs')
+      const scope = await Costs.scopeOf(e.c, filtersFor(e.c, 'costs', e.query)), given = e.query.account_id
+      let account: number | null = null
+      if (typeof given === 'string' && given !== '') {
+        const id = filterInt(given)
+        if (id === false || !(await one(e.c, sql`select 1 as x from accounts where business_id = ${e.c.bid} and accounts.id = ${id} limit 1`))) throw new Abort(404)
+        account = id
+      }
+      const pg = e.query.page
+      return json(ctx, 200, await Costs.drill(e.c, scope, account, pg === undefined ? 1 : typeof pg === 'string' ? intOf(pg) : pg === null ? 0 : 1))
+    })
+  }
+  waste(ctx: HttpContext) {
+    return open(ctx, 'admin.reports.waste', {}, async (e) => {
+      const c = e.c, p = periodFor(c, 'waste', e.query)!, from = p.fromDate(), to = p.toDate(), get = (k: string) => (truthy(e.query[k]) ? e.query[k] : null)
+      const filters: Waste.Scope = { from, to, branch_id: get('branch_id'), category_id: get('category_id'), product_id: get('product_id'), reason: get('reason') }
+      const totals = await Waste.totals(c, filters), previous = from !== null && to !== null ? await Waste.totals(c, { ...filters, ...Waste.previousWindow(from, to) }) : null
+      const opt = async (table: string, order: string, name: (r: any) => string) => (await q(c, sql`select * from ${raw(table)} where business_id = ${c.bid}${raw(table === 'categories' ? '' : ' and deleted_at is null')} order by ${raw(order)} asc`)).map((r) => ({ value: r.id, label: name(r) }))
+      return page(ctx, e, 'Admin/Reports/Waste', {
+        totals, previous, change: previous !== null && previous.value > 0 ? round(((totals.value - previous.value) / previous.value) * 100, 1) : null,
+        byProduct: await Waste.groupedBy(c, 'product', filters), byCategory: await Waste.groupedBy(c, 'category', filters), byBranch: await Waste.groupedBy(c, 'branch', filters), byReason: await Waste.groupedBy(c, 'reason', filters),
+        overTime: await Waste.overTime(c, filters), versusConsumption: await Waste.versusConsumption(c, filters), insights: await Waste.insights(c, filters), suspicious: await Waste.suspiciousRows(c), filters, period: await periodProp(c, 'waste', p),
+        options: { branches: await opt('branches', 'id', (r) => r.name), categories: await opt('categories', 'name', (r) => categoryName(c.locale, r.name, r.name_en)), products: await opt('products', 'name', (r) => ln(c.locale, r.name, r.name_en)), reasons: C.WASTE_REASONS },
+      })
+    })
+  }
+
+  /** GET /admin/reports/{report}/export/csv — ReportDownloadController::csv: كلُّ ما طابق بلا سقف، وسطرٌ في سجلّ النشاط */
+  exportCsv(ctx: HttpContext) {
+    const key = String(ctx.params.report), openExport = (C.OPEN_EXPORTS as readonly string[]).includes(key)
+    return open(ctx, 'admin.reports.export.csv', { feature: openExport ? null : C.EXPORT_FEATURE, export: true }, async (e) => {
+      if (!has(key) && !sectioned(key)) throw new Abort(404)
+      mayRead(e, key)
+      if (FEATURE[key]) await enforce(e, FEATURE[key])
+      if (key === 'transfers') seesAllTransfers(e)
+      const c = { ...e.c, cap: null }, p = periodFor(c, key, e.query), data = await build(c, key, e.query), range = rangeOf(e.query.range)
+      const body = csv(csvLines(c, key, p, rangeLabel(c, range), data, await displayMoney(c, e.session.display_currency ?? null)))
+      await logActivity(ctx, e, 'report', `صدّر ${title(c, key)} (CSV)`)
+      signal(ctx, e)
+      return file(ctx, reportFile(c, key, p, e.query.range, 'csv'), body)
+    })
+  }
+  /** GET /admin/export/reports — ExportController::reports: ملخّصُ المبيعات CSV. لا يكتب شيئًا */
+  exportSales(ctx: HttpContext) {
+    return open(ctx, 'admin.export.reports', { feature: C.SALES_EXPORT_FEATURE, export: true }, async (e) => {
+      const { p, report: r } = await salesReport(e), c = e.c, l = c.locale, m = (v: number) => numberFormat(v, 3).replaceAll(',', ''), T0 = (s: string) => t(l, s)
+      const rows: unknown[][] = [[T0('العنصر'), T0('القيمة 1'), T0('القيمة 2')], [T0('الفرع'), r.branchName, ''], [T0('القناة'), r.channel === null ? T0('كل القنوات') : channelLabel(c, r.channel), '']]
+      if (r.boutiques.length) rows.push([T0('نطاق التقرير'), r.boutiqueLabel, ''])
+      rows.push([T0('الفترة'), p.label(), ''], ['', '', ''], [T0('— المؤشرات الرئيسية —'), '', ''], [T0('المؤشر'), T0('القيمة'), ''])
+      for (const s of Sales.rowsFor(c, r)) rows.push([s.label, s.money ? m(s.value) : s.value, ''])
+      rows.push(['', '', ''], [T0('— المبيعات —'), '', ''], [T0('الفترة'), T0('المبيعات'), T0('عدد الطلبات')])
+      r.salesSeries.full.forEach((label, i) => { const v = r.salesSeries.data[i]; if (v !== null) rows.push([label, m(v), r.salesSeries.counts[i] ?? 0]) })
+      rows.push(['', '', ''], [T0('— توزيع وسائل الدفع —'), '', ''])
+      if (r.boutique !== null) rows.push([T0('لا يُنسب إلى بوتيك: الدفع يُسجَّل على الطلب كاملًا.'), '', ''])
+      else { rows.push([T0('الوسيلة'), T0('الإجمالي'), T0('عدد العمليات')]); for (const x of await Sales.paymentBreakdown(c, p, r.channel, r.branchId)) rows.push([x.name, m(x.total), x.count]) }
+      rows.push(['', '', ''], [T0('— الأكثر مبيعًا —'), '', ''], [T0('المنتج'), T0('المُباع'), T0('الإيراد')])
+      for (const x of r.topSellingProducts) rows.push([x.name, x.sold, m(x.revenue)])
+      return file(ctx, `abadpos-sales-report-${p.fileParts().join('-')}-${ymd(c.now)}.csv`, csv(rows))
+    })
+  }
+}

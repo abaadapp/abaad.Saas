@@ -1,0 +1,102 @@
+// C2 — مقارنة HTTP لمسارات التقارير وملفّات CSV: كلّ مسار × كلّ دور × لغتين × روابطَ بمرشِّحاتٍ وفترات، بجلسة Laravel واحدة على النظامين.
+//   node c2/http.mjs [--quick]     يخرج 1 عند أيّ فرق. الخصائص المشتركة غير المنقولة (auto/known-gaps.json) وحدها مستثناة.
+import { L, N, q, db, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, hostUnify, keyOrderDiffers, pageForCompare } from '../auto/lib.mjs'
+import { mulberry32 } from '../auto/fn-lib.mjs'
+import { periods, REFUSED, filtersOf } from './vectors.mjs'
+const only = process.argv.find((a) => a.startsWith('--groups='))?.slice(9).split(','), run = (g) => !only || only.includes(g)
+const QUICK = process.argv.includes('--quick'), rng = mulberry32(7), pickOf = (a) => a[Math.floor(rng() * a.length)], gp = gaps()
+const KEYS = { vat: 'vat', payments: 'payments', staff: 'staff', customers: 'customers', finance: 'finance', expenses: 'expenses', profit: 'profit', branches: 'branches', branchesWeekly: 'branches-weekly', transfers: 'transfers', bank: 'bank', orders: 'orders', addons: 'addons', products: 'products', inventory: 'inventory', purchases: 'purchases', suppliers: 'suppliers', activity: 'activity', stocktake: 'stocktake', seasons: 'seasons', marketing: 'marketing', costs: 'costs', waste: 'waste' }
+const EXPORTS = [...Object.keys(KEYS)]
+const ACTORS = [['guest', null], ['super', null], ['admin_a', 1], ['manager_a', 1], ['accountant_a', 1], ['inventory_a', 1], ['sales_a', 1], ['delivery_a', 1], ['cashier_a', 1], ['manual_a', 1], ['manualempty_a', 1], ['bound_a', 1], ['admin_b', 2], ['cashier_b', 2], ['admin_c', 3], ['admin_d', 4]]
+let locale0 = 'ar', shared = 0, pass = 0, fail = 0, compared = 0, order = 0; const byGroup = {}, fails = []
+function check(group, name, ok, detail) { (byGroup[group] ??= [0, 0])[ok ? 0 : 1]++; if (ok) pass++; else { fail++; if (fails.length < 60) fails.push(`✗ [${group}] ${name}: ${detail}`) } }
+const qs = (o) => { const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined)).toString(); return s ? '?' + s : '' }
+const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+/** الرفضُ: صفحةُ خطأ Laravel لا تُنقل حرفيًّا (دَينٌ مشترك) — لكنّ الحالةَ ونصَّ السبب يجب أن يطابقا */
+function refusal(l, n) {
+  if (l.status !== n.status) return `status ${l.status} ≠ ${n.status} ${n.text.slice(0, 160)}`
+  const msg = n.json?.message ?? n.text.trim()
+  if (l.json) return JSON.stringify(l.json.message) === JSON.stringify(n.json?.message) ? null : `message ${JSON.stringify(l.json.message)} ≠ ${JSON.stringify(n.json?.message ?? n.text.slice(0, 80))}`
+  if (l.status === 404 && msg === 'Not Found') return null
+  return unesc(l.text).includes(msg) && msg !== '' ? null : `message «${msg.slice(0, 120)}» ليست في صفحة Laravel`
+}
+/** دَينٌ مشترك (t4/guard): رفضُ «اللوحة» مكتوبٌ بالعربيّة ثابتًا، وLaravel يترجمه — يُعدّ ولا يُحسب عليّ */
+const debt403 = (l, n) => l.status === 403 && n.status === 403 && locale0 === 'en' && ['ليس لديك صلاحية الوصول إلى هذه الصفحة.', 'ليس لديك صلاحية لهذا الإجراء.'].includes(n.json?.message ?? n.text.trim())
+async function pair(group, who, jar, path, { xhr = false, headers = {} } = {}) {
+  if (!run(group)) return
+  const [l, n] = await Promise.all([fetchPage(L, jar, path, { xhr, headers }), fetchPage(N, jar, path, { xhr, headers })]); compared++
+  const name = `${who} ${path}${xhr ? ' (xhr)' : ''}`
+  if (debt403(l, n)) { shared++; return [l, n] }
+  if (l.status >= 400 && l.status !== 409) { check(group, name, refusal(l, n) === null, refusal(l, n)); return [l, n] }
+  if (l.status === 409) { check(group, name, n.status === 409 && hostUnify(l.text) === hostUnify(n.text), `409 ${n.status} ${n.text.slice(0, 200)}`); return [l, n] }
+  // ساعةُ الردّ: الشكلُ وفرقٌ لا يتجاوز بضع ثوانٍ
+  if (l.json?.updated_at && n.json?.updated_at) { const sec = (x) => x.split(':').reduce((s, v) => s * 60 + Number(v), 0); if (/^\d\d:\d\d:\d\d$/.test(n.json.updated_at) && Math.abs(sec(l.json.updated_at) - sec(n.json.updated_at)) < 20) n.json.updated_at = l.json.updated_at }
+  const d = compareResponses(l, n, gp).diffs
+  // ترتيبُ مفاتيح خصائص التقرير نفسِه (لا المشتركة): يُعدّ ولا يُسقط
+  if (!d.length && l.page && keyOrderDiffers(pageForCompare(l.page, gp).props?.rows ?? null, pageForCompare(n.page, gp).props?.rows ?? null)) order++
+  check(group, name, !d.length, JSON.stringify(d.slice(0, 3)).slice(0, 500)); return [l, n]
+}
+const pool = async (tasks, k = 5) => { let i = 0; await Promise.all(Array.from({ length: k }, async () => { while (i < tasks.length) await tasks[i++]() })) }
+const setLocale = (l) => q(`update users set locale = $1 where email like '%@poc.test'`, [l])
+
+const jars = {}; for (const [k] of ACTORS) if (k !== 'guest') { dropJar(k); jars[k] = await jarOf(k) }
+const orig = await q(`select email, locale from users where email like '%@poc.test'`)
+const F = { 1: await filtersOf(1), 2: await filtersOf(2) }
+const t0 = Date.now()
+try {
+  for (const locale of ['ar', 'en']) {
+    locale0 = locale; await setLocale(locale); const before = await dbSnapshot(['sessions', 'cache', 'cache_locks', 'activity_logs'])
+    // R: كلّ دور على كلّ مسار (الصلاحيّة والعزل والميزة)
+    const tasks = []
+    for (const [k, bid] of ACTORS) for (const path of ['/admin/reports', '/admin/reports/sales', '/admin/reports/feed', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => '/admin/reports/' + u)]) tasks.push(() => pair('R', k, jars[k], path, { xhr: k !== 'guest' && locale === 'en' }))
+    // J: عميل JSON (الرفوضُ أشكالُها أخرى)
+    for (const k of ['guest', 'sales_a', 'admin_b', 'admin_a']) for (const path of ['/admin/reports/branches', '/admin/reports/transfers', '/admin/reports/feed', '/admin/reports/costs/lines?account_id=abc', '/admin/reports/vat?period=x']) tasks.push(() => pair('J', k, jars[k], path, { headers: { Accept: 'application/json' } }))
+    // Q: روابطُ بمرشِّحات وفترات، لصاحب كلّ متجر
+    for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) for (const [key, uri] of Object.entries(KEYS)) {
+      if (bid === 2 && ['branches', 'branchesWeekly', 'transfers'].includes(key)) continue
+      const fs = F[bid][key], ps = periods(QUICK ? 0 : 1); const want = QUICK ? 3 : 7
+      for (let i = 0; i < want; i++) tasks.push(() => pair('Q', k, jars[k], `/admin/reports/${uri}${qs({ ...pickOf(ps), ...pickOf(fs) })}`))
+    }
+    for (const u of ['vat', 'costs', 'sales', 'suppliers']) for (const p of REFUSED) tasks.push(() => pair('X', 'admin_a', jars.admin_a, `/admin/reports/${u}${qs(p)}`))
+    const accts = (await q("select id from accounts where business_id = 1 and type = 'مصروف' order by id")).map((r) => r.id)
+    for (const x of [{ page: 2 }, { page: 'x' }, { page: '' }, { page: 99 }, { account_id: accts[0] }, { account_id: accts[3], category: 'operating' }, { account_id: '999999' }, { account_id: ' 7x' }, { branch_id: '1' }, { branch_id: '3' }, { category: 'nope' }]) tasks.push(() => pair('Q', 'admin_a', jars.admin_a, `/admin/reports/costs/lines${qs({ period: 'custom', from: '2024-12-01', to: '2026-12-31', ...x })}`))
+    for (const x of [{ q: '  INV  ' }, { type: '   ' }, { q: 'a"b\'<c>' }, { range: 'all', q: 'إ' }, { zz: '1', aa: 'x y', range: 'year' }]) tasks.push(() => pair('Q', 'admin_a', jars.admin_a, `/admin/reports/finance${qs(x)}`))
+    // S: ملخّصُ المبيعات بالقناة والبوتيك
+    const bq = (await q('select id from boutiques order by id')).map((r) => r.id)
+    for (const k of ['admin_a', 'manager_a', 'accountant_a', 'admin_b']) for (let i = 0; i < (QUICK ? 4 : 12); i++) tasks.push(() => pair('S', k, jars[k], `/admin/reports/${pickOf(['sales', 'feed', 'sales'])}${qs({ ...pickOf(periods(1)), channel: pickOf([undefined, 'pos', 'unknown', 'zz']), boutique: pickOf([undefined, 'own', ...bq, 'x']) })}`))
+    await pool(tasks)
+    const w = snapDiff(before, await dbSnapshot(['sessions', 'cache', 'cache_locks', 'activity_logs'])); check('W', `قراءةٌ لا تكتب (${locale})`, !w.length, w.join(','))
+
+    // C: ملفّات CSV بايتًا بايتًا + سطرُ السجلّ
+    const logs = async (from) => (await q(`select business_id, user_id, user_name, impersonator_id, impersonator_name, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id`, [from])).map((r) => JSON.stringify(r))
+    const top = async () => (await q('select coalesce(max(id), 0) m from activity_logs'))[0].m
+    const csv = async (k, bid, path) => {
+      if (!run('C')) return
+      // سطرُ السجلّ الذي كتبه Laravel يُقرأ ثمّ يُزال قبل طلب Node — وإلّا عدّه تقريرُ النشاط
+      const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from); await q('delete from activity_logs where id > $1', [from])
+      const n = await fetchPage(N, jars[k], path), b = await logs(from); await q('delete from activity_logs where id > $1', [from]); compared++
+      if (debt403(l, n)) { shared++; return }
+      if (l.status >= 400) { const why = l.status === 409 ? (n.status === 409 && hostUnify(l.text) === hostUnify(n.text) ? null : `409 body ${n.status}`) : refusal(l, n); check('C', `${k} ${path}`, why === null && a.length === b.length, why ?? 'logs'); return }
+      if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
+      const same = l.text === n.text, at = same ? -1 : [...l.text].findIndex((c, i) => c !== [...n.text][i])
+      check('C', `${k} ${path}`, n.status === l.status && same && l.headers['content-disposition'] === n.headers['content-disposition'] && l.headers['content-type'].toLowerCase() === (n.headers['content-type'] ?? '').toLowerCase(), `${n.status} «${l.text.slice(Math.max(0, at - 30), at + 40)}» ≠ «${n.text.slice(Math.max(0, at - 30), at + 40)}» ${l.headers['content-disposition']} | ${n.headers['content-disposition']} ${n.headers['content-type']}`)
+      check('CL', `${k} ${path}`, JSON.stringify(a) === JSON.stringify(b), `${a} ≠ ${b}`)
+    }
+    for (const key of EXPORTS) for (const x of [{}, { ...pickOf(periods(1)), ...pickOf(F[1][key]) }, ...(QUICK ? [] : [{ period: 'custom', from: '2025-01-01', to: '2026-12-31' }, { range: 'week' }])]) await csv('admin_a', 1, `/admin/reports/${key}/export/csv${qs({ ...x, expected_business_id: 1 })}`)
+    for (const [k, bid] of ACTORS.filter(([k]) => !['admin_a', 'guest'].includes(k))) for (const key of ['vat', 'finance', 'transfers', 'branches', 'activity']) await csv(k, bid, `/admin/reports/${key}/export/csv${qs({ expected_business_id: bid ?? 1 })}`)
+    for (const x of [{}, { expected_business_id: 2 }, { expected_business_id: 'x' }, { expected_business_id: '' }, { expected_business_id: '01' }]) await csv('admin_a', 1, `/admin/reports/vat/export/csv${qs(x)}`)
+    for (const key of ['sales', 'nope', '1']) await csv('admin_a', 1, `/admin/reports/${key}/export/csv?expected_business_id=1`)
+    for (const [k, bid] of [['admin_a', 1], ['manager_a', 1], ['admin_b', 2], ['sales_a', 1]]) for (const x of [{}, { range: 'today' }, { range: 'all', boutique: 'own' }, { range: 'all', boutique: bq[0] }, { ...pickOf(periods(1)), channel: 'pos' }]) await csv(k, bid, `/admin/export/reports${qs({ ...x, expected_business_id: bid })}`)
+    { const u = `/admin/reports/vat/export/csv?expected_business_id=1&download_token=`; for (const tk of ['abc123XYZ', 'x', 'a b c d e f']) { const ck = async (b) => { const r = await fetch(b + u + encodeURIComponent(tk), { headers: { Cookie: jars.admin_a.ck() } }); await r.arrayBuffer(); return (r.headers.getSetCookie().find((c) => c.startsWith('download_token')) ?? '').replace(/expires=[^;]+; ?/i, '').toLowerCase().split('; ').sort().join('; ') }; const [a, b] = [await ck(L), await ck(N)]; check('CK', tk, a === b, `${a} ≠ ${b}`) } }
+  }
+  // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ
+  locale0 = 'ar'; await setLocale('ar'); dropJar('admin_a'); const j = await jarOf('admin_a'), [own, foreign] = [(await q('select id from branches where business_id = 1 order by id offset 1 limit 1'))[0].id, (await q('select id from branches where business_id = 2 order by id limit 1'))[0].id]
+  for (const id of [own, foreign]) {
+    for (const u of [`/admin/branch/${id}/switch`, '/admin/currency/USD/switch']) j.ab(await fetch(L + u, { headers: { Cookie: j.ck(), Referer: L + '/admin/reports' }, redirect: 'manual' }))
+    for (const path of ['/admin/reports/sales?range=year', '/admin/reports/feed?range=all', '/admin/reports/inventory', '/admin/reports/profit?range=year']) await pair('B', `admin_a@${id}`, j, path)
+    const [l, n] = [await fetchPage(L, j, '/admin/reports/profit/export/csv?range=year&expected_business_id=1'), await fetchPage(N, j, '/admin/reports/profit/export/csv?range=year&expected_business_id=1')]; check('B', `USD csv@${id}`, l.text === n.text && l.text.includes('$'), n.text.slice(0, 200))
+  }
+} finally { for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
+for (const f of fails) console.log(f.replace(/\s+/g, ' ').slice(0, 700))
+console.log(`\nC2-HTTP ${fail ? 'FAIL' : 'PASS'} passed=${pass} failed=${fail} compared=${compared} rowKeyOrder=${order} sharedDebt403=${shared} seconds=${Math.round((Date.now() - t0) / 1000)} ${JSON.stringify(byGroup)}`)
+await db.end(); process.exit(fail ? 1 : 0)

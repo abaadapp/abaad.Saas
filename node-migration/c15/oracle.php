@@ -1,0 +1,39 @@
+<?php
+
+/**
+ * C15 — أوراكل الطبقة A: يرسم الورقة بقوالب Laravel الحقيقيّة ويكتب HTML بايتًا ببايت.
+ *   php c15/oracle.php --in cases.jsonl --out out.jsonl
+ *   {op, locale, now, user?, …}  والعمليّاتُ في c15/ops.php (تقابلها c15/ops.mjs). كلُّ حالةٍ في معاملةٍ تُلغى.
+ */
+require dirname(__DIR__).'/t4/boot.php';
+use App\Support\Demo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+error_reporting(E_ALL & ~E_DEPRECATED);
+$o = getopt('', ['in:', 'out:']);
+config(['cache.default' => 'array', 'session.driver' => 'array']);
+$ops = require __DIR__.'/ops.php';
+$in = fopen($o['in'], 'r'); $out = fopen($o['out'], 'w'); $users = [];
+$FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
+while (($line = fgets($in)) !== false) {
+    $v = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+    Carbon::setTestNow($v['now'] ?? null); app()->setLocale($v['locale'] ?? 'ar'); Demo::flushCurrency();
+    foreach (glob_statics() as [$p, $d]) { $p->setValue(null, $d); }
+    $u = isset($v['user']) ? App\Models\User::find($v['user']) : null; $u ? auth()->setUser($u) : auth()->guard()->forgetUser();
+    app()->instance('request', $r = Illuminate\Http\Request::create(config('app.url').'/', 'GET', $v['query'] ?? [])); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); session()->flush(); url()->setRequest($r);
+    foreach ($v['session'] ?? [] as $k => $x) { session()->put($k, $x); }
+    $rnd = 0; Illuminate\Support\Str::createRandomStringsUsing(function ($n) use (&$rnd) { return str_pad('R'.(++$rnd), $n, 'x'); });
+    DB::beginTransaction();
+    try {
+        foreach ($v['sql'] ?? [] as $s) { DB::statement($s); }
+        $res = ['out' => $ops[$v['op']]($v)];
+    } catch (Throwable $e) { $res = ['throws' => get_class($e), 'message' => mb_substr($e->getMessage(), 0, 400), 'at' => basename($e->getFile()).':'.$e->getLine()]; }
+    DB::rollBack();
+    fwrite($out, json_encode($res, $FLAGS)."\n");
+}
+/** مخابئُ ساكنةٌ تعيش بعمر الطلب في Laravel — تُصفَّر بين الحالات */
+function glob_statics(): array
+{
+    static $l = null;
+    return $l ??= array_map(fn ($x) => [$p = new ReflectionProperty($x[0], $x[1]), $p->getDeclaringClass()->getDefaultProperties()[$x[1]] ?? null], json_decode(file_get_contents(dirname(__DIR__).'/server/app/pdf/generated/statics.json')));
+}

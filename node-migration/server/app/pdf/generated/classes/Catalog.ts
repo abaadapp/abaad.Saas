@@ -1,0 +1,18 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { R } from '../../runtime/index.js'
+
+export class Catalog {
+  static fqcn = 'App\\Support\\Addons\\Catalog'
+  static get FEATURE_KEYS(): any {
+    return R.once(this, 'FEATURE_KEYS', () =>
+      R.l(Catalog.POS, 'website', 'marketing_tools', 'loyalty', 'whatsapp')
+    )
+  }
+  static get POS(): any {
+    return R.once(this, 'POS', () => 'pos')
+  }
+  static get INCLUDED(): any {
+    return R.once(this, 'INCLUDED', () => 'included')
+  }
+}

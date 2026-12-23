@@ -22,6 +22,7 @@ import { ClosedPeriod, post } from './ledger.js'
 import { incomeRow, MODEL, receiptNumber, SOURCE } from './payments.js'
 import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 import { afterLinkPaid, assertPortable } from './preparation.js'
+import { paidLink } from './render/announce.js'
 import { storeNotice } from './store_intents.js'
 
 const THREE = ['OMR', 'KWD', 'BHD', 'JOD', 'TND', 'LYD', 'IQD'], ZERO = ['JPY', 'KRW', 'VND', 'CLP', 'ISK', 'UGX', 'XAF', 'XOF']
@@ -40,11 +41,6 @@ export function decrypt(raw: string | null): string {
 const metaOf = (l: Row): Row => (l.meta === null ? {} : typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta)
 const CASTS = { meta: 'json', paid_at: 'datetime' } as const
 const LINK = 'customer_payment_link'
-/** أتُرسَل رسالةُ «سُدّدت فاتورتك» لهذا المتجر؟ — المنصّةُ والمتجرُ والحدثُ مفعّلةٌ كلُّها (وما بعدها من باقةٍ وقالبٍ لا يُسأل: يُردّ احتياطًا) */
-async function announces(x: Books, bid: number): Promise<boolean> {
-  const set = new Map((await x.q("select key, value from settings where (business_id is null and key = 'whatsapp_enabled') or (business_id = $1 and key = 'wa_on_invoice_paid')", [bid])).map((r) => [r.key, r.value]))
-  return !['0', '', undefined].includes(set.get('whatsapp_enabled')) && (set.get('wa_on_invoice_paid') ?? '1') !== '0' && Boolean((await x.one('select whatsapp_enabled as on from businesses where id = $1', [bid]))?.on)
-}
 const note = ({ x }: Api, l: Row, why: string) => x.update('customer_payment_links', l, { error: strLimit(why, 500) }, CASTS)
 
 /** ‎settle‎ — الرابطُ يصير تحصيلًا وقيدًا، مرّةً واحدة */
@@ -68,14 +64,14 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
       if (l.customer_invoice_id !== null) {
         await assertNoBoutique(x, [l.customer_invoice_id])
         await assertPortable(x, bid, [l.customer_invoice_id])
-        // متجرٌ فعّل واتساب قد تُرسل له «سُدّدت فاتورتك» من داخل هذه المعاملة — لمسار T11
-        if (await announces(x, bid)) throw new NotPorted('WhatsAppAutomation::handlePaidLink')
       }
       const { payment, excess } = await collect(a, l, amount, transaction)
       const meta: Row | null = l.customer_invoice_id === null ? (l.meta === null ? null : metaOf(l)) : { loyalty: 'pending', ...metaOf(l) }
       await x.update('customer_payment_links', l, { ...paid, customer_payment_id: payment.id, meta: excess > 0.0005 ? phpJson({ ...meta, excess }) : meta && phpJson(meta) }, CASTS)
       if (excess > 0.0005) await log('warning', `دفعة Paymob على الرابط ${l.reference} زادت على باقي الفاتورة بـ${amount3(excess)} — بقيت رصيدًا للعميل في التحصيل ${payment.number} وتحتاج مراجعة`)
       await log('created', `دُفع رابط الدفع عبر Paymob بمبلغ ${amount3(amount)} ${l.currency} — التحصيل ${payment.number}`)
+      // «سُدّدت فاتورتك»: صفُّها ومهمّتُها في المعاملة نفسِها
+      if (l.customer_invoice_id !== null) await paidLink(a, l.id)
     })
   } catch (e: any) {
     // رقمُ العمليّة سُجّل على رابطٍ من قبل
@@ -159,14 +155,31 @@ function unveil(ctx: HttpContext): void {
   ctx.request.request.headers['content-type'] = held.contentType
   ctx.request.updateRawBody(held.body.toString('utf8'))
 }
+/** أوصل إشعارٌ يُقرأ؟ فارغٌ أو JSON معطوب = خللٌ عندنا أو في الطريق: يُرفض صراحةً فيعيد Paymob إرساله. (Laravel يجيبه 200 بلا أثر — LARAVEL-DIFFERENCES) */
+function readable(ctx: HttpContext): boolean {
+  const raw = (ctx.request.raw() ?? '').trim()
+  if (raw === '') return false
+  if (!/[/+]json/i.test(ctx.request.header('content-type') ?? '')) return true
+  try {
+    const v = JSON.parse(raw)
+    return v !== null && typeof v === 'object'
+  } catch {
+    return false
+  }
+}
 export async function webhook(ctx: HttpContext): Promise<unknown> {
   unveil(ctx)
+  if (!readable(ctx)) {
+    ctx.logger.error({ bytes: ctx.request.raw()?.length ?? 0, type: ctx.request.header('content-type') ?? null }, 'paymob: إشعارٌ وصل فارغًا أو لا يُقرأ — لم يُسجَّل شيء')
+    return ctx.response.status(400).header('content-type', 'text/plain; charset=utf-8').send('unreadable notice')
+  }
   const request = await LaravelRequest.from(ctx, { locale: 'ar', db })
   const input = toJs(request.all) as Obj, o: Obj = input.obj !== null && typeof input.obj === 'object' ? input.obj : {}
   const hmac = new URL(ctx.request.url(true), 'http://x').searchParams.get('hmac'), ok = () => ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send('ok')
   // قبل حجز اتّصال: النيّةُ تأخذ اتّصالَها من المجمّع
   if (await storeNotice(ctx, request, o, hmac)) return ok()
   const client = await db.connect()
+  request.opt.db = client
   const x = new Books(client, 'ar', () => {})
   try {
     const order = text(o, 'order.id'), merchant = text(o, 'order.merchant_order_id')

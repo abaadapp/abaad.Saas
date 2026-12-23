@@ -129,6 +129,7 @@ import { WhatsAppBilling } from './classes/WhatsAppBilling.js'
 import { WhatsAppBillingTrial } from './classes/WhatsAppBillingTrial.js'
 import { WhatsAppConnection } from './classes/WhatsAppConnection.js'
 import { WhatsAppMessage } from './classes/WhatsAppMessage.js'
+import { WhatsAppOrderSession } from './classes/WhatsAppOrderSession.js'
 import { WhatsAppTemplateMapping } from './classes/WhatsAppTemplateMapping.js'
 import { AccountingPolicies } from './classes/AccountingPolicies.js'
 import { Activity } from './classes/Activity.js'
@@ -454,6 +455,7 @@ export const all: any[] = [
   WhatsAppBillingTrial,
   WhatsAppConnection,
   WhatsAppMessage,
+  WhatsAppOrderSession,
   WhatsAppTemplateMapping,
   AccountingPolicies,
   Activity,

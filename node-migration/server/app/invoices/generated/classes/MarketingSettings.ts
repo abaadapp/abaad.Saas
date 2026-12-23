@@ -207,11 +207,12 @@ export class MarketingSettings {
         R.at(MarketingSettings._overlay, R.s($businessId) + ':' + R.s($group)) ?? R.l()
       )
     )
-    return (MarketingSettings._memo = R.put(
+    MarketingSettings._memo = R.put(
       MarketingSettings._memo,
       [R.s($businessId) + ':' + R.s($group)],
       R.cp($out)
-    ))
+    )
+    return $out
   }
 }
 R.register(MarketingSettings)

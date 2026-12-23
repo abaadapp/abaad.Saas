@@ -24,19 +24,18 @@ $config['stubs'] += [
     'App\Support\PlatformDocuments::decodeSignature' => 'return F.signature_bytes($dataUrl)',
     'App\Support\Store\StoreImageUpload::storeShrunk' => 'return F.store_image($file, $folder, $side)',
     'App\Support\PaymentLinks::forInvoice' => 'return F.payment_link($invoice)',
-    // رسائلُ واتساب بعد بدء التجهيز (T11): كلتاهما تبتلع خطأها في Laravel، فيُسأل قبلها أستُرسَل
+    // جوابُ طلب واتساب الآليّ (C16): يبتلع خطأه في Laravel، فيُسأل قبله أثمّ طلبٌ
     'App\Support\WhatsAppOrders::prepared' => 'return F.whatsapp_order($invoiceId)',
-    'App\Support\WhatsAppAutomation::handlePreparation' => 'return F.whatsapp_task($businessId)',
     // تحصيلُ الصندوق منقولٌ بيد (payments.ts)، ولا يبلغه فعلٌ مولَّد
     'App\Exceptions\CollectionLooksRepeated::say' => 'void $earlier; throw new Error("payments.ts")',
 ];
-array_push($config['asyncStatics'], 'App\Support\Store\StoreImageUpload::storeShrunk', 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared', 'App\Support\WhatsAppAutomation::handlePreparation');
+array_push($config['asyncStatics'], 'App\Support\Store\StoreImageUpload::storeShrunk', 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared');
 $config['natives']['App\Support\Contention'] = 'render/contention.js';
 $roots = require "$gen/roots.php";
 $C = 'App\\Http\\Controllers\\';
 $mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation']);
 // علاقةٌ تُطلب بالنصّ (‎load('orderLink.order')‎) لا يراها المولّد
-array_push($mine, 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
+array_push($mine, 'App\\Support\\WhatsAppAutomation::handlePaidLink', 'App\\Support\\WhatsAppAutomation::handlePreparation', 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
 $p = new Program($config);
 $r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review']), $roots['classes']);
 $name = fn (string $v) => str_replace(['.', '/'], '__', $v);
@@ -45,10 +44,16 @@ $local = (new ReflectionProperty($p, 'local'))->getValue($p);
 // ومعاملٌ مسمّى في نداءٍ لا يعرف المولّدُ صاحبَه يُمرَّر بلا اسمه فيُقرأ خطأً: ‎diffInDays(now(), absolute: false)‎ ثاني معاملاته؛ وما سواه يُسقط التوليد
 $put = function (string $file, string $ts) use ($out, $p) {
     $ts = str_replace(['$effect = null;', '$effect = R.m(["changed"', 'R.named(["absolute", false])', 'await CollectionLooksRepeated.say(', 'SendWhatsAppMessage.dispatch(', "import { SendWhatsAppMessage } from './SendWhatsAppMessage.js'\n"], ['$effect = R.l();', '$effect = F.refill($effect)(["changed"', 'false', 'CollectionLooksRepeated.say(', 'F.whatsapp_dispatch(', ''], $ts);
+    // المهمّةُ صفٌّ يُدرَج على اتّصال المعاملة: يُنتظر، ولا يراه عاملٌ قبل تثبيتها (render/runtime.ts)
+    $ts = preg_replace('/R\.call\(F\.whatsapp_dispatch\((.+?)\), "onQueue", \[(.+?)\]\)(?=[;)\s]*$)/m', 'await F.whatsapp_dispatch($1, $2)', $ts, -1, $sent);
+    if (str_contains($ts, 'F.whatsapp_dispatch(') && ! $sent) { $p->missing['whatsapp dispatch'][] = $file; }
     // ‎`$e = err`‎ بلا فاصلةٍ منقوطة يصير نداءً حين يبدأ ما بعده بقوس
     $ts = preg_replace('/^(\s*\$\w+ = err)$/m', '$1;', $ts);
     // معاملٌ لا تقرؤه الدالّةُ في PHP ولا يعفيه المولّد
     $ts = preg_replace('/(static async (?:remember\(\$invoiceId: any, (\$e): any|orderOf\((\$invoice): any, \$items: any)\): Promise<any> \{)/', '$1 void $2$3;', $ts);
+    // ‎`return self::$memo[$k] = $v`‎ يردّ القيمةَ لا المصفوفةَ كلَّها
+    $ts = preg_replace('/return \((\S+ = R\.put\(.+, R\.cp\((\$\w+)\)\))\)(;?)$/m', '$1; return $2$3', $ts);
+    if (preg_match('/return \(\S+ = R\.put\(/', $ts)) { $p->missing['assignment returned'][] = $file; }
     if (str_contains($ts, 'R.named([')) { $p->missing['named argument'][] = $file; }
     file_put_contents("$out/$file", strtr($ts, ["'../../runtime/index.js'" => "'../../render/runtime.js'", "'../../native/" => "'../../../pdf/native/", 'php c15/transpile.php' => 'php c6/transpile.php']));
 };

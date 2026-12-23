@@ -1,9 +1,13 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
 /* eslint-disable */
+import { OrderStatus } from './OrderStatus.js'
 import { R, F } from '../../render/runtime.js'
 
 export class WhatsAppEvent {
   static fqcn = 'App\\Support\\WhatsAppEvent'
+  static get INVOICE_PAID(): any {
+    return R.once(this, 'INVOICE_PAID', () => 'invoice_paid')
+  }
   static get INVOICE_SEND(): any {
     return R.once(this, 'INVOICE_SEND', () => 'invoice_send')
   }
@@ -13,11 +17,11 @@ export class WhatsAppEvent {
   static get INVOICE_OVERDUE(): any {
     return R.once(this, 'INVOICE_OVERDUE', () => 'invoice_overdue')
   }
-  static get INVOICE_PAID(): any {
-    return R.once(this, 'INVOICE_PAID', () => 'invoice_paid')
-  }
   static get MANUAL(): any {
     return R.once(this, 'MANUAL', () => R.l(WhatsAppEvent.INVOICE_SEND))
+  }
+  static get ORDER_CONFIRMED(): any {
+    return R.once(this, 'ORDER_CONFIRMED', () => 'order_confirmed')
   }
   static get SETTING_KEYS(): any {
     return R.once(this, 'SETTING_KEYS', () =>
@@ -35,9 +39,6 @@ export class WhatsAppEvent {
   }
   static get ORDER_RECEIVED(): any {
     return R.once(this, 'ORDER_RECEIVED', () => 'order_received')
-  }
-  static get ORDER_CONFIRMED(): any {
-    return R.once(this, 'ORDER_CONFIRMED', () => 'order_confirmed')
   }
   static get ORDER_READY(): any {
     return R.once(this, 'ORDER_READY', () => 'order_ready')
@@ -114,12 +115,61 @@ export class WhatsAppEvent {
       : WhatsAppEvent.DEFAULT_EVENTS
   }
 
+  static forBusinessStatus($businessId: any, $status: any): any {
+    let _t1: any
+    $businessId = R.int($businessId)
+    if ($status != null) $status = R.s($status)
+    if (!R.t(WhatsAppEvent.isRibbonBusiness($businessId))) {
+      return WhatsAppEvent.forStatus($status)
+    }
+    return (
+      (_t1 = $status),
+      R.same(_t1, OrderStatus.PENDING)
+        ? WhatsAppEvent.ORDER_RECEIVED
+        : R.same(_t1, OrderStatus.CONFIRMED)
+          ? WhatsAppEvent.ORDER_CONFIRMED
+          : R.same(_t1, OrderStatus.READY)
+            ? WhatsAppEvent.ORDER_READY
+            : R.same(_t1, OrderStatus.OUT_FOR_DELIVERY)
+              ? WhatsAppEvent.ORDER_OUT_FOR_DELIVERY
+              : null
+    )
+  }
+
+  static forBusinessTransition($businessId: any, $from: any, $to: any): any {
+    $businessId = R.int($businessId)
+    if ($from != null) $from = R.s($from)
+    if ($to != null) $to = R.s($to)
+    if (
+      R.t(WhatsAppEvent.isRibbonBusiness($businessId)) &&
+      R.same($from, OrderStatus.PENDING) &&
+      R.same($to, OrderStatus.PREPARING)
+    ) {
+      return WhatsAppEvent.ORDER_CONFIRMED
+    }
+    return WhatsAppEvent.forBusinessStatus($businessId, $to)
+  }
+
+  static forStatus($status: any): any {
+    if ($status != null) $status = R.s($status)
+    return R.at(WhatsAppEvent.statusMap(), $status) ?? null
+  }
+
   static isRibbonBusiness($businessId: any): any {
     $businessId = R.int($businessId)
     return F.in_array(
       $businessId,
       F.array_map('intval', R.arr(F.config('whatsapp.ribbon_businesses', R.l()))),
       true
+    )
+  }
+
+  static statusMap(): any {
+    return R.m(
+      [OrderStatus.CONFIRMED, WhatsAppEvent.ORDER_CONFIRMED],
+      [OrderStatus.READY, WhatsAppEvent.ORDER_READY],
+      [OrderStatus.OUT_FOR_DELIVERY, WhatsAppEvent.ORDER_OUT_FOR_DELIVERY],
+      [OrderStatus.DELIVERED, WhatsAppEvent.ORDER_DELIVERED]
     )
   }
 

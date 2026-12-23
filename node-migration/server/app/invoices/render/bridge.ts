@@ -34,7 +34,8 @@ register({ fqcn: 'encrypted', from: (v: any) => decrypt(String(v)) })
 const extra = JSON.parse(readFileSync(resolve(import.meta.dirname, '../generated/config.json'), 'utf8')), config = conf.config
 // مفتاحُ التشغيل من البيئة وقتَ الطلب لا وقتَ التوليد
 const switches: Record<string, string> = { 'whatsapp.invoice_send_enabled': 'WHATSAPP_INVOICE_SEND_ENABLED' }
-conf.config = (k) => (Object.hasOwn(switches, k) ? !['', '0', 'false', '(false)', 'empty', '(empty)'].includes((env(switches[k]) ?? '').toLowerCase()) : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
+const shops = 'whatsapp.invoice_task_notices_businesses'
+conf.config = (k) => (k === shops ? fromJs((env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(',')) : Object.hasOwn(switches, k) ? !['', '0', 'false', '(false)', 'empty', '(empty)'].includes((env(switches[k]) ?? '').toLowerCase()) : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
 
 /** ‎PaymentLinks::forInvoice‎ من نقل links.ts، ورفضُه ‎RuntimeException‎ */
 wires.link = async (invoice) => {

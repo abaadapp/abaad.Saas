@@ -8,7 +8,9 @@ import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
 import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
-import { noticesOn } from '../notices.js'
+import { env } from '../../console/ctx.js'
+import { push } from '../../console/laravel_queue.js'
+import { PhpObject } from '../../console/php_serialize.js'
 export * from '../../pdf/runtime/index.js'
 export { list } from '../../pdf/runtime/core.js'
 export { Response, View } from '../../pdf/runtime/facades.js'
@@ -152,6 +154,7 @@ export const Storage = {
     }
   },
 }
+const SEND = 'App\\Jobs\\SendWhatsAppMessage'
 const refuse = (message: string): never => {
   throw new RuntimeException(message)
 }
@@ -259,16 +262,20 @@ export const F = {
   /** ‎StoreImageUpload::storeShrunk‎ من نقل C4 */
   store_image: (file: Upload, folder: any, side: any): Promise<string> => storeShrunk(file.file, R.s(folder), R.int(side)),
   payment_link: (invoice: any) => wires.link(invoice),
-  /** لا يُبلغ: ‎Cache.lock‎ يسبقه */
-  whatsapp_dispatch: (_id: any): any => {
-    throw new NotPorted('SendWhatsAppMessage')
+  /** ‎report()‎ في ‎catch‎ يبتلع: وما لم يُنقل لا يُبتلع، وإلّا قيل «تمّ» وقد نقص الأثر */
+  report(e: any): void {
+    if (e instanceof NotPorted) throw e
+    console.error('report()', e)
+  },
+  /** ‎SendWhatsAppMessage::dispatch()->onQueue()‎: صفٌّ في jobs على اتّصال المعاملة نفسِه — يُثبَّت معها أو لا يكون (‎afterCommit‎)، وعاملُ الطابور (C16) يرسل. لا إرسالَ من هنا */
+  async whatsapp_dispatch(id: any, queue: any): Promise<null> {
+    if (env('QUEUE_CONNECTION', 'database') !== 'database') throw new NotPorted('SendWhatsAppMessage على طابورٍ غير database')
+    const messageId = Number(id), name = R.s(queue)
+    await push(ctx().db as any, { name: SEND, tries: 3, backoff: [60, 300, 900], timeout: null, queue: name, command: new PhpObject(SEND, [['messageId', messageId], ['queue', name], ['afterCommit', true]]) })
+    return null
   },
   async whatsapp_order(invoice: any): Promise<null> {
     if ((await ctx().db.query('select 1 from whatsapp_order_sessions where customer_invoice_id = $1 limit 1', [invoice])).rows.length) throw new NotPorted('WhatsAppOrders::prepared')
-    return null
-  },
-  async whatsapp_task(bid: any): Promise<null> {
-    if (noticesOn(Number(bid))) throw new NotPorted('WhatsAppAutomation::handlePreparation')
     return null
   },
 }

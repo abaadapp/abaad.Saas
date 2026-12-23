@@ -1,6 +1,7 @@
 // C6 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `parallel` طلباتٌ معًا؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول.
 import { createHmac } from 'node:crypto'
 import forms from './scenarios_forms.mjs'
+import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
 function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
@@ -345,6 +346,7 @@ export default function scenarios(id) {
   add('paymob/دفعةٌ على فاتورة ثمّ الإشعارُ نفسُه', null, [notice(pl.part), notice(pl.part), notice(pl.part, { id: 7002 })])
   add('paymob/إشعاران معًا يُسجَّلان مرّةً', null, { parallel: [notice(pl.part), notice(pl.part)] })
   add('paymob/ثلاثةٌ معًا ودفعتان مختلفتان', null, { parallel: [notice(pl.free), notice(pl.free), notice(pl.free, { id: 7002 })] }, { race: true, probe: "select (select count(*) from customer_payments where method = 'Paymob') as payments, (select count(*) from journal_entries where source = 'تحصيل عميل') as entries, (select status from customer_payment_links where reference = 'pay-c6-free') as status" })
+  once(id, add, { post, notice })
   add('paymob/يزيد على الباقي', null, notice(pl.over))
   add('paymob/بلا فاتورة', null, notice(pl.free))
   add('paymob/رابطٌ تجريبيّ', null, notice(pl.test, { is_live: false }))

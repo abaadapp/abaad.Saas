@@ -397,7 +397,7 @@ export default [
   [BR, 'throw e instanceof Refused ?', 'throw false ?', 'save/ومعها رابطٌ رُفض'],
   [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
   [RT, 'if (!(given instanceof R.PArr))', 'if (true)', 'prep/تعديلُ'],
-  [RT, 'if (e instanceof NotPorted) throw e', '', 'prep/البدءُ'],
+  [RT, 'if (e instanceof NotPorted) throw e\n            late = e', 'late = e', 'prep/البدءُ'],
   [RT, 'await base.DB.transaction(queue[i])', 'await Promise.resolve()', 'prep/مع الحفظ والتحصيل'],
   [RT, 'if (this.n !== BigInt.asIntN(64, this.n))', 'if (false)', 'save/مالٌ'],
   [RT, "this.file.guessExtension(), path", "'bin', path", 'files/رفعٌ'],
@@ -413,4 +413,18 @@ export default [
   ['controller.ts', "corrections.approve, { throttle: ['financial-correction', 30] }", 'corrections.approve', 'limit/'],
   ['controller.ts', "pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] }", 'pages.sendWhatsApp', 'limit/'],
   ['customers.ts', "  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])", '', 'save/العميلُ'],
+  // «سُدّدت فاتورتك» ورسالةُ لوحة التجهيز: صفٌّ ومهمّةٌ في معاملة التحصيل
+  ['paymob_webhook.ts', 'if (l.customer_invoice_id !== null) await paidLink(a, l.id)', '', 'paymob/واتساب'],
+  ['preparation.ts', "if (prep) await announce(a, prep.business_id, prep.id, null, 'مؤكّد')", '', 'paymob/واتساب: لوحةُ'],
+  ['preparation.ts', "if (waiting?.whatsapp) throw new NotPorted('WhatsAppOrders::prepared')", '', 'paymob/واتساب: فاتورةُ'],
+  [RT, "['afterCommit', true]", "['afterCommit', false]", 'paymob/واتساب: جاهز'],
+  [RT, 'backoff: [60, 300, 900]', 'backoff: [60, 300]', 'paymob/واتساب: جاهز'],
+  [RT, 'tries: 3', 'tries: 1', 'paymob/واتساب: جاهز'],
+  [RT, 'timeout: null, queue: name', 'timeout: null, queue: null', 'paymob/واتساب: جاهز'],
+  ['render/announce.ts', 'tx: true', 'tx: false', 'paymob/واتساب: جاهز'],
+  ['render/bridge.ts', "fromJs((env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(','))", "fromJs(['5'])", 'paymob/واتساب: لوحةُ'],
+  ['generated/classes/MarketingSettings.ts', '    return $out\n', '    return MarketingSettings._memo\n', 'paymob/واتساب: بلا وصلة'],
+  // الجسمُ الذي لا يُقرأ
+  ['paymob_webhook.ts', 'if (!readable(ctx)) {', 'if (false) {', 'paymob/جسمٌ'],
+  ['paymob_webhook.ts', "if (raw === '') return false", '', 'paymob/جسمٌ فارغ'],
 ]

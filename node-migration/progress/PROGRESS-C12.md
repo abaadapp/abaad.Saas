@@ -1,0 +1,65 @@
+# PROGRESS C12 — حسابات المنصّة (الشركات، التسجيل، الاشتراكات، الباقات، الإضافات، الفواتير، المستندات)
+
+## 1. Updated
+2026-12-23 · الرأس: انظر آخر commit على الفرع · العمل الفعليّ حتى الآن ≈ 150 دقيقة.
+القاعدة: `base-2` + دمج `migration/t12-platform` (حارس المنصّة وخصائصها المشتركة تُستورد ولا تُعدَّل).
+
+## 2. Done (verified)
+الإثبات: `c12/writes.mjs` — السيناريو نفسه على Laravel ثمّ Node من لقطة قاعدة واحدة؛ يُقارَن الردّ، وصفّ الجلسة، و**كلّ جدول وعمود** (ومنه `activity_logs`)، ونصّ أعمدة JSON حرفًا بحرف، وختم LiveStamp. البذور عبر خدمات Laravel نفسها (`c12/seed.php`).
+**354 سيناريو، 0 ساقط** (منها 13 متزامنًا، وعربيّ/إنجليزيّ، وضيف/تاجر/مبيعات، وHTML/Inertia/JSON).
+
+| المسارات (31) | ما أُثبت |
+|---|---|
+| `plans` ‏POST/PUT · `plans/{id}/policy-price` | الإضافة والتعديل والسقوف والقدرات والقطاع |
+| `subscriptions/{id}` ‏PUT/DELETE | المزامنة مع المتجر، التنزيل المتجاوز، المنحة بسبب، القطاع |
+| `businesses/{id}/renew`, `/upgrade` · `invoices/{id}/cancel` | السعر (سياسة/اتفاق/دورة)، ورقة الفاتورة المجمَّدة، الترقيم، التزامن |
+| `subscriptions/addons` ‏(store/update/plans/launch) · `invoice-corrections` | الكتالوج والإطلاق وحرّاسه |
+| `addon-orders/*` · `businesses/{id}/addon-orders(/many)` · `/addons` · `business-addons/*` | الطلب، التسعير، الفاتورة الواحدة، الملحق، التجديد، المنحة، الإنهاء |
+| `businesses/{id}/agreement(/preview)` | محرّر الاتفاق بنسخه وتحذيراته |
+| `businesses/{b}/invoices/{i}/link/*`, `/addendum` · `businesses/{b}/addendum` · `agreements/{id}/link` | الروابط والملاحق |
+| `businesses/{id}/attachments` · `platform-attachments/{id}` ‏DELETE | الرفع والحذف |
+| `platform-invoice-design` ‏GET/POST | الإعدادات والقراءة |
+
+الطفرات: `c12/mutate.mjs` يولّدها آليًّا من شجرة TypeScript (2181 طفرة في 18 ملفًّا) — **التشغيل جارٍ**، والجدول هنا عند اكتماله. إلى أن يكتمل لا يُحسب مسارٌ من أعلاه «مكتملًا» بتعريف COMMON2.
+
+## 3. In progress · Next
+طفرات الدفعة الأولى ← الشركات (إضافة/تعديل/تعطيل/تشغيل/حساب/بريد الاستعادة/الدخول باسم التاجر/بدء الحذف) ← طلبات التسجيل ← المستندات والقوالب ← القراءات بـ`get-parity` ← مصفوفة الأدوار.
+
+## 4. Not complete / debt
+- **`invoices/{id}/pay` جزئيّ:** المال والدورة والاستحقاق مطابقة، لكنّ Laravel يحفظ بعد الإيداع نسخة PDF من الفاتورة (صفّ في `platform_attachments` وملفّ)؛ محرّك PDF غير منقول، فيستثني السيناريو هذا الجدول تصريحًا. أثرُه: حال الأرشيف «missing»، وتُعاد من زرّ الأرشفة في Laravel.
+- `businesses/{b}/send-documents` ‏(GET/POST): مطابق ما دام رقم المنصّة غير موصول؛ ومع رقمٍ موصول 501 مسمّى (`WhatsAppConnection::isUsable` في L-T11).
+- `signup-requests/{id}/agreement` و`/agreement/link` ‏POST و`platform-attachments/{id}` ‏GET: مكتوبة، ولم تُثبت بعد كاملةً (تحتاج بذور طلبات التسجيل وملفًّا محفوظًا).
+- PDF غير منقول ويبقى 501 مسمّى: `businesses/export-pdf`، `final-invoice`، `subscription-file`، `invoices/{n}/pdf`، `subscriptions/invoices/pdf`، `documents/{id}/pdf`، `templates/{id}/preview.pdf`، `signup-requests/…/pdf` و`/archive`، `invoices/{i}/archive`.
+- لم يُشغَّل `run-all.sh` بعد.
+
+## 5. Measured speed
+≈ 3,000 سطر PHP من الخدمات والمتحكّمات و31 مسارًا في ≈ 2.5 ساعة (بلا الطفرات).
+
+## 6. Findings in Laravel
+- **C12-1 (سباق، بلا أثر ماليّ):** سدادان متزامنان للفاتورة نفسها: لا يُمدّ إلّا مرّة، لكنّ أرشفة PDF بعد الإيداع تتسابق فيُكتب في السجلّ «أصل الفاتورة المحفوظ ضاع أو تغيّرت بصمتُه» وهو لم يضِع، وتُحفظ نسخة ثانية (`SubscriptionFile::invoicePdf`).
+- **C12-2 (عرض):** ترتيب بنود الملحق المتعدّد غير حتميّ: `whereIn(...)->get()` بلا `orderBy` ‏(`UnifiedAgreement::addendum`). Node يرتّب بالمعرّف.
+
+## 7. Needs from others / questions
+- **L-T12:** ‏501 «whatsapp sender bell» في `panel_props.ts` يُسقط **كلّ** صفحات `/super-admin` متى وُجد صفّ في `whatsapp_connections` أو `whatsapp_client_links` — يشمل صفحاتي. وصفحة 419 في `platformGuard` نصّ خام (أسبقها هنا بفحصٍ مطابق).
+- **L-T11:** ‏`isUsable`/`sendAccountProblem` في وحدة تُستورد بلا متحكّم.
+- **L-T5B:** ‏`setup.sh` يستدعي `t12/oracle.php` فيُرفض خارج فتحة t12 وينتهي بخطأ (الثوابت المودَعة تكفي).
+- مسارات `businesses/{id}/whatsapp*` ‏(9) في `WhatsAppController` و`WhatsAppBillingController`: هل هي لي أم لـL-T11/L-T12؟ أعدّها لهم إلى أن تقول غير ذلك (C12.md يستثني whatsapp).
+
+## 8. Hooks needed in shared files (`c12/hooks.py` يطبّقها على نسخة الاختبار)
+- `server/start/routes.ts`: ‏`await import('./routes_c12.js')` بعد `routes_t12`.
+- `server/config/bodyparser.ts` ‏`multipart.processManually`: ‏`/super-admin/businesses/:id/attachments`، `/super-admin/signup-requests/:id/attachments`، `/super-admin/businesses`، `/super-admin/businesses/:id`.
+
+## 9. Ported services
+| PHP | TypeScript (`server/app/platform_accounts/support/`) |
+|---|---|
+| `Billing::{price,renew,upgrade,pendingRenewal,issue,nextNumber,markPaid,start,settleLegacy,cancelRenewal,extend}` · `WhatsAppPacks::settle` · `InvoiceCorrectionsSwitch::set` | `billing.ts`, `cycle.ts` |
+| `Addons\AddonOrders` كلّها | `addon_orders.ts` |
+| `Addons\{Catalog, PricingPolicy (بلا migrate), AdminGrants}` · `Sectors` · `PlanLimits::exceededBy` | `pricing.ts` |
+| `Agreements\UnifiedAgreement` كلّها · `PlatformDocumentTemplate::{content,contentHash,legallyApproved}` | `agreements.ts` |
+| `Agreements\AgreementEditor` · `Agreement::{resolve,validate}` · `NewCompanyAgreement::seal` | `editor.ts` |
+| `Platform\PlatformPaper::{freeze,worded,share*,linkDays,forInvoice}` (بلا HTML) | `paper.ts` |
+| `Platform\PlatformInvoiceDesign` · `PlatformBilling` · `PlatformDocuments::provider` | `design.ts` |
+| `PlatformDocuments::{issueComposed,reissueToken,number,hash,intact,signatureDataUri}` | `documents.ts` |
+| `Platform\SubscriptionFile::{linked,parts,summary,describe,archiveState,kept}` · `Platform\InvoiceSends::{send,state,unavailable}` | `sends.ts` |
+| `Document\Theme::{normalize,tokens,ink}` · `Color` | `theme.ts` |
+| `Crypt::{encryptString,decryptString}` | `crypt.ts` |

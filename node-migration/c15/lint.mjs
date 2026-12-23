@@ -9,5 +9,8 @@ const src = ['classes', 'views'].flatMap((d) => readdirSync(`${G}generated/${d}`
 for (const [, t] of src) for (const m of t.matchAll(/^ {2}(?:static )?(?:async )?([A-Za-z_]\w*)\(/gm)) { have.add(m[1]); if (/^scope[A-Z]/.test(m[1])) have.add(m[1][5].toLowerCase() + m[1].slice(6)) }
 const miss = new Map(); for (const [f, t] of src) for (const m of t.matchAll(/R\.call\(\s*(?:[\s\S]*?)/g)) void m
 for (const [f, t] of src) { let i = 0; while ((i = t.indexOf('R.call(', i)) >= 0) { i += 7; let d = 0, q = '', j = i; for (; j < t.length; j++) { const c = t[j]; if (q) { if (c === '\\') j++; else if (c === q) q = '' } else if (c === "'" || c === '"' || c === '`') q = c; else if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (c === ',' && d === 0) break } const n = /^,\s*['"](\w+)['"]/.exec(t.slice(j, j + 90))?.[1]; if (n && !have.has(n)) (miss.get(n) ?? miss.set(n, new Set()).get(n)).add(f) } }
+// وكلُّ نوعِ تحويلٍ (casts) في نموذجٍ مولَّد تعرفه المكتبة: نوعٌ مجهولٌ يرمي عند أوّل متجرٍ له صفٌّ فيه
+const known = new Set([...readFileSync(`${G}runtime/eloquent.ts`, 'utf8').split('private cast(')[1].split('\n  }\n')[0].matchAll(/case '(\w+)'/g)].map((m) => m[1])), classes = new Set(src.map(([f]) => f.replace('.ts', '')))
+for (const [f, t] of src) for (const m of (/^ {4}casts: \{([\s\S]*?)\n? *\},/m.exec(t)?.[1] ?? '').matchAll(/(\w+): '([^']+)'/g)) { const k = m[2].split(':')[0]; if (!known.has(k) && !classes.has(k.split(/\\+/).pop())) (miss.get('cast ' + k) ?? miss.set('cast ' + k, new Set()).get('cast ' + k)).add(f) }
 for (const [n, f] of miss) console.log(`✗ ${n}  ← ${[...f].slice(0, 4).join(' ')}`)
 console.log(`C15-LINT ${miss.size ? 'FAIL ' + miss.size : 'ok'}`); process.exit(miss.size ? 1 : 0)

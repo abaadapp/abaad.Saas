@@ -21,12 +21,12 @@ while (($line = fgets($in)) !== false) {
     Carbon::setTestNow($v['now'] ?? null); app()->setLocale($v['locale'] ?? 'ar'); Demo::flushCurrency();
     foreach (glob_statics() as [$p, $d]) { $p->setValue(null, $d); }
     $u = isset($v['user']) ? App\Models\User::find($v['user']) : null; $u ? auth()->setUser($u) : auth()->guard()->forgetUser();
-    app()->instance('request', $r = Illuminate\Http\Request::create(config('app.url').'/', 'GET', $v['query'] ?? [])); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); session()->flush(); url()->setRequest($r);
+    Illuminate\Support\Facades\Facade::clearResolvedInstance('request'); app()->instance('request', $r = Illuminate\Http\Request::create(config('app.url').'/', 'GET', $v['query'] ?? [])); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); session()->flush(); url()->setRequest($r);
     foreach ($v['session'] ?? [] as $k => $x) { session()->put($k, $x); }
     $rnd = 0; Illuminate\Support\Str::createRandomStringsUsing(function ($n) use (&$rnd) { return str_pad('R'.(++$rnd), $n, 'x'); });
     DB::beginTransaction();
     try {
-        foreach ($v['sql'] ?? [] as $s) { DB::statement($s); }
+        foreach ($v['sql'] ?? [] as $s) { try { DB::transaction(fn () => DB::statement($s)); } catch (Illuminate\Database\QueryException) {} } // ما ترفضه القاعدةُ يُترك في الطرفين
         $res = ['out' => $ops[$v['op']]($v)];
     } catch (Throwable $e) { $res = ['throws' => get_class($e), 'status' => $e instanceof Symfony\Component\HttpKernel\Exception\HttpExceptionInterface ? $e->getStatusCode() : null, 'message' => mb_substr($e->getMessage(), 0, 400), 'at' => basename($e->getFile()).':'.$e->getLine()]; }
     DB::rollBack();

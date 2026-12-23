@@ -49,6 +49,12 @@ export class Demo {
       )
     )
   }
+  static get RANGES(): any {
+    return R.once(this, 'RANGES', () => R.l('today', 'week', 'month', 'year', 'all'))
+  }
+  static get WEEK_START(): any {
+    return R.once(this, 'WEEK_START', () => Carbon.SUNDAY)
+  }
   static get TILL_BRANCH(): any {
     return R.once(this, 'TILL_BRANCH', () => 'abaad.till_branch')
   }
@@ -70,14 +76,8 @@ export class Demo {
       )
     )
   }
-  static get WEEK_START(): any {
-    return R.once(this, 'WEEK_START', () => Carbon.SUNDAY)
-  }
   static get WEEK_END(): any {
     return R.once(this, 'WEEK_END', () => Carbon.SATURDAY)
-  }
-  static get RANGES(): any {
-    return R.once(this, 'RANGES', () => R.l('today', 'week', 'month', 'year', 'all'))
   }
   static get COSTED_QTY(): any {
     return R.once(

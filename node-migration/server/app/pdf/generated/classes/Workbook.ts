@@ -1,7 +1,7 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { Demo } from './Demo.js'
-import { R, F } from '../../runtime/index.js'
+import { R, F, Str } from '../../runtime/index.js'
 
 export class Workbook {
   static fqcn = 'App\\Support\\Exports\\Workbook'
@@ -14,6 +14,24 @@ export class Workbook {
   firstDataRow: any = null
   dataRows: any = 0
   p$moneyFormat: any
+
+  static filename($base: any, $parts: any = R.l(), $ext: any = 'xlsx'): any {
+    let $clean: any, $name: any
+    $base = R.s($base)
+    $ext = R.s($ext)
+    $clean = ($s: any): any => {
+      if ($s != null) $s = R.s($s)
+      return F.trim(R.s(F.preg_replace('/[^A-Za-z0-9._-]+/', '-', Str.ascii(R.s($s)))), '-.')
+    }
+    $name = F.implode(
+      '-',
+      F.array_filter(
+        F.array_map($clean, R.m([R.NEXT, $base], R.spread($parts))),
+        ($p: any): any => $p !== ''
+      )
+    )
+    return R.s($name !== '' ? $name : 'export') + '.' + R.s($ext)
+  }
 
   static async money($label: any): Promise<any> {
     $label = R.s($label)

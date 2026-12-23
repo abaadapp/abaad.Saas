@@ -378,6 +378,7 @@ export function call(x: any, name: string, args: any[] = [], nullsafe = false): 
   if (x instanceof Optional) return x.v == null ? null : call(x.v, name, args)
   if (typeof x[name] === 'function') return x[name](...args)
   if (typeof x.__call === 'function') return x.__call(name, args)
+  if (x instanceof Error && name === 'getMessage') return x.message
   throw new PhpError('Error', `Call to undefined method ${cls(x)}::${name}()`)
 }
 export const calld = async (x: any, name: any, args: any[]) => call(x, s(name), args)

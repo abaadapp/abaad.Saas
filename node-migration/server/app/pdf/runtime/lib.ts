@@ -73,9 +73,10 @@ export const htmlspecialchars = (
 ): string => {
   const src = s(x).toWellFormed()
   const q = int(flags) & 3
+  const apos = int(flags) & 16 ? '&apos;' : HTML["'"] // ‎ENT_XML1‎ و‎ENT_HTML5‎
   return src.replace(
     dbl ? /[&<>"']/g : /&(?!(?:#\d+|#[xX][\da-fA-F]+|[A-Za-z][A-Za-z\d]*);)|[<>"']/g,
-    (c) => ((c === '"' && !(q & 2)) || (c === "'" && !(q & 1)) ? c : HTML[c])
+    (c) => ((c === '"' && !(q & 2)) || (c === "'" && !(q & 1)) ? c : c === "'" ? apos : HTML[c])
   )
 }
 export const htmlspecialchars_decode = (x: any): string =>

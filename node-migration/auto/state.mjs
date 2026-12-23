@@ -30,7 +30,7 @@ export async function restoreBaseline() {
     const c = await db.connect()
     try {
       await c.query('begin'); await c.query('set local session_replication_role = replica')
-      await c.query(`truncate ${dirty.map((t) => `public."${t}"`).join(', ')}`)
+      for (const t of dirty) await c.query(`delete from public."${t}"`) // DELETE لا TRUNCATE: TRUNCATE يرفض الجداول المشار إليها بمفاتيح أجنبيّة (والمشغّلات معطَّلة بـreplica)
       for (const t of dirty) await c.query(`insert into public."${t}" overriding system value select * from ${BASE}."${t}"`)
       await c.query('commit')
     } catch (e) { await c.query('rollback'); throw e } finally { c.release() }

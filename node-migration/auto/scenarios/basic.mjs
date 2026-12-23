@@ -12,6 +12,7 @@ export default [
   {
     name: 'stock/تعديل-تلف-2', actor: 'admin_a',
     vars: { branch: 'select id from branches where business_id=1 and deleted_at is null order by id limit 1', product: "select id from products where sku='T3-ROSE' and business_id=1" },
+    normalise: { mask: [{ table: 'expenses', column: 'reference', regex: '^(SHR-\\d{14}-)\\d+$', replace: '$1«rand»', reason: 'مرجع قيد التعديل = SHR-<طابع>-<عشوائيّ 3 خانات>: لاحقة rand() تختلف بين التشغيلين حتمًا (كما تفعل t5b)' }] },
     steps: [{ method: 'POST', path: '/admin/inventory/adjustments', referer: '/admin/inventory/adjustments', body: { branch_id: '{{branch}}', product_id: '{{product}}', quantity_delta: -2, reason: 'تلف', adjusted_at: '2026-12-10' } }],
   },
 ]

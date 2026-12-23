@@ -5,6 +5,7 @@
 //         --no-gaps (يعطّل known-gaps.props ليُظهر ما تخفيه) · --out <اسم> · --baseline (يكتب auto/baseline/get-survey.json)
 import { L, N, q, USERS, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, RES, sha, POC } from './lib.mjs'
 import { variants } from './params.mjs'
+import { createBaseline, restoreBaseline } from './state.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { shape, loadRoutes } from '../manifest/lib.mjs'
@@ -78,7 +79,7 @@ async function runPass(loc) {
     // 6 عمّال Laravel: دفعاتٌ من ستّة فاعلين
     for (let i = 0; i < work.length; i += 6) await Promise.all(work.slice(i, i + 6).map((f) => f()))
     const after = await dbSnapshot(dbx); const w = snapDiff(before, after)
-    if (w.length) findings.getWrites.push({ route: route.uri, locale: loc, tables: w })
+    if (w.length) { findings.getWrites.push({ route: route.uri, locale: loc, tables: w }); await restoreBaseline() } // أثر GET يُمحى كي لا يلوّث المسارات التالية
   }
 }
 async function runSuspended() {
@@ -92,8 +93,8 @@ async function runSuspended() {
 
 const orig = (await q(`select email, locale from users where email like '%@poc.test' order by id`))
 try {
-  await setLocale('ar'); await runPass('ar')
-  await setLocale('en'); await runPass('en')
+  await setLocale('ar'); await createBaseline(); await runPass('ar')
+  await setLocale('en'); await createBaseline(); await runPass('en')
   await setLocale('ar'); await runSuspended()
 } finally { for (const u of orig) await q('update users set locale=$2 where email=$1', [u.email, u.locale]); /* عودة آمنة */ }
 
@@ -110,10 +111,16 @@ if (SURVEY && flag('--baseline')) {
   mkdirSync(resolve(import.meta.dirname, 'baseline'), { recursive: true })
   writeFileSync(resolve(import.meta.dirname, 'baseline/get-survey.json'), JSON.stringify({ doc: 'خطّ أساس Laravel (GET): [actor, locale, mode, variant, status, location, component, shapeSha, ctype]', actors: out.actors, routes: base }))
 }
+const KD = resolve(import.meta.dirname, 'baseline/get-parity-known-diffs.json')
+const sig = {}; for (const r of failedRows) for (const d of r.diffs) { const k = `${r.route} | ${d.path.replace(/\[\d+\]/g, '[]')}`; sig[k] = (sig[k] ?? 0) + 1 }
+if (!SURVEY && flag('--update-baseline')) { mkdirSync(resolve(import.meta.dirname, 'baseline'), { recursive: true }); writeFileSync(KD, JSON.stringify({ doc: 'فروق GET المعروفة بين Laravel وNode (دَين): «المسار | مسار الفرق» ← عدد الحالات. تنكمش ولا تتّسع؛ أيّ فرقٍ جديد أو زيادة عدد يفشل auto-get.', diffs: Object.fromEntries(Object.entries(sig).sort()) }, null, 1)) }
+let known = {}; try { known = JSON.parse(readFileSync(KD, 'utf8')).diffs } catch {}
+const regress = Object.entries(sig).filter(([k, n]) => n > (known[k] ?? 0)), fixed = Object.entries(known).filter(([k, n]) => (sig[k] ?? 0) < n && routes.some((r) => k.startsWith(r.uri + ' |')))
 if (!SURVEY) {
   // سطور PASS/FAIL لكلّ مسار (تجمعها run-all)
-  for (const r of routes) { const o = byRoute[r.uri]; if (!o) continue; console.log(`${o.diffs ? 'FAIL' : 'PASS'}  [auto-get] ${r.uri} — ${o.checks} فحصًا، ${o.diffs} فروق`) }
-  for (const f of failedRows.slice(0, 15)) console.log('  ✗', f.route, f.actor, f.locale, f.mode, f.variant, JSON.stringify(f.diffs.slice(0, 3)).slice(0, 400))
+  for (const r of routes) { const o = byRoute[r.uri]; if (!o) continue; const reg = regress.filter(([k]) => k.startsWith(r.uri + ' |')).length; console.log(`${reg ? 'FAIL' : 'PASS'}  [auto-get] ${r.uri} — ${o.checks} فحصًا، ${o.diffs} فروق${reg ? '، ' + reg + ' جديدة/متزايدة' : o.diffs ? ' (كلّها معروفة في الأساس)' : ''}`) }
+  for (const [k, n] of regress.slice(0, 20)) console.log('  ✗ جديد/متزايد:', k, n, 'مقابل', known[k] ?? 0)
+  for (const [k, n] of fixed.slice(0, 20)) console.log('  ✓ أُصلح/نقص (حدّث الأساس):', k, n, '→', sig[k] ?? 0)
 }
 console.log(`\nAUTO-GET ${out.mode}: routes=${routes.length} skipped=${skipped.length} requests=${reqs} rows=${rows.length} diffs=${failedRows.length} node501=${status501} getWrites=${findings.getWrites.length} laravelNondet=${findings.laravelNondeterministic.length} keyOrder=${findings.keyOrder.length} seconds=${out.seconds} → ${file}`)
-process.exit(0)
+process.exit(!SURVEY && regress.length ? 1 : 0)

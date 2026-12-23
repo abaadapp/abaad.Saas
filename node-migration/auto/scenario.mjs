@@ -17,6 +17,7 @@ export const NORMALISERS = {
   'uuid': 'نصوصٌ على شكل UUID (داخل أيّ قيمة) → «uuid»: تُولَّد عشوائيًّا لكلّ تشغيل (jobs.payload، رموز)',
   'unix-now': 'أعداد صحيحة في أعمدة jobs (available_at/created_at/reserved_at) قرب الآن → «now»: ختم زمن Unix',
   'secret-columns': 'password/remember_token/api_token: تُقارَن بالوجود فقط — bcrypt/عشوائيّ بملح مختلف في كلّ تشغيل',
+  'unordered-ids': 'سيناريو فيه خطوة parallel: ترتيب وصول الطلبات المتزامنة غير حتميّ، فتُقارَن المعرّفات كمجموعة وباقي الأعمدة كمتعدّد صفوف بعد إفراغ id/reference/number/*_id؛ سلامة الربط بين القيد ومستنده تُفحَص بفحوص الدفتر العامّة على الجانبين',
   'sequence-ids': 'لا مطبِّع: كلا التشغيلين يبدآن من المتسلسلات نفسها (الأساس يعيدها)، فالمعرّفات تُقارَن حرفيًّا — اختلاف ترتيب الإدراج بين النظامين يظهر فرقًا حقيقيًّا',
 }
 const SECRET = new Set(['password', 'remember_token', 'api_token'])
@@ -28,6 +29,7 @@ function normalRow(table, row, meta, now, extra) {
   for (const [c, val] of Object.entries(row)) {
     if (extra?.ignoreColumns?.[table]?.includes(c)) continue
     let x = val
+    for (const m of extra?.mask ?? []) if (m.table === table && m.column === c && typeof x === 'string') x = x.replace(new RegExp(m.regex), m.replace)
     if (SECRET.has(c)) x = x == null ? null : '«secret»'
     else if (typeof x === 'string' && /timestamp/.test(meta[table]?.cols[c] ?? '') && Math.abs(Date.parse(x.replace(' ', 'T') + 'Z') - now) < 12 * 3600e3) x = '«now»'
     else if (table === 'jobs' && ['available_at', 'created_at', 'reserved_at'].includes(c) && typeof x === 'number' && Math.abs(x * 1000 - now) < 12 * 3600e3) x = '«now»'
@@ -44,6 +46,20 @@ async function normaliseDelta(delta, extra) {
       updated: d.updated.map((u) => ({ key: u.key, before: normalRow(t, u.before, meta, now, extra), after: normalRow(t, u.after, meta, now, extra) })),
       deleted: d.deleted.map((r) => normalRow(t, r, meta, now, extra)),
     }
+  }
+  return out
+}
+/** unordered-ids: لسيناريو يحوي خطوة متزامنة ترتيب وصول الطلبات (فيه المعرّفات والمراجع والمفاتيح الأجنبيّة) غير حتميّ بطبيعته: تُقارَن مجموعة المعرّفات لكلّ جدول كمجموعة، وباقي الأعمدة كمتعدّد صفوف بعد إفراغ id وreference وnumber وكلّ *_id */
+const VOLATILE = (c) => c === 'id' || c === 'reference' || c === 'number' || c.endsWith('_id') || c === 'request_key'
+function unorderRows(rows) { return rows.map((r) => { const o = r.after ?? r; return JSON.stringify(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, VOLATILE(k) ? '«v»' : v]))) }).sort() }
+function diffUnordered(a, b) {
+  const out = []
+  for (const t of new Set([...Object.keys(a), ...Object.keys(b)])) for (const kind of ['inserted', 'updated', 'deleted']) {
+    const x = a[t]?.[kind] ?? [], y = b[t]?.[kind] ?? []
+    const ids = (rs) => rs.map((r) => (r.after ?? r).id).filter((v) => v != null).sort((p, q) => p - q).join(',')
+    if (x.length !== y.length) { out.push({ table: t, kind, laravel: x.length, node: y.length }); continue }
+    if (ids(x) !== ids(y)) out.push({ table: t, kind, what: 'مجموعة المعرّفات', laravel: ids(x), node: ids(y) })
+    const ux = unorderRows(x), uy = unorderRows(y); for (let i = 0; i < ux.length; i++) if (ux[i] !== uy[i]) { out.push({ table: t, kind, what: 'صفّ غير مطابق (متعدّد صفوف)', laravel: short(ux[i]), node: short(uy[i]) }); break }
   }
   return out
 }
@@ -109,7 +125,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   }
   await restoreBaseline()
   const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise), dN = await normaliseDelta(await deltaOf(baseDump, states.node), def.normalise)
-  const rowDiffs = diffDeltas(dL, dN)
+  const unordered = def.unordered ?? def.steps.some((x) => x.parallel)
+  const rowDiffs = unordered ? diffUnordered(dL, dN) : diffDeltas(dL, dN)
   const respDiffs = []
   res.laravel.forEach((a, i) => {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]
@@ -132,7 +149,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
 if (process.argv[1] === import.meta.filename) {
   const A = process.argv.slice(2); const opt = (f, d) => { const i = A.indexOf(f); return i >= 0 ? A[i + 1] : d }
   const dir = resolve(import.meta.dirname, 'scenarios'); const only = opt('--only'); const mutant = opt('--mutant')
-  const files = opt('--file') ? [opt('--file')] : readdirSync(dir).filter((f) => f.endsWith('.mjs')).map((f) => resolve(dir, f))
+  const files = opt('--file') ? [opt('--file')] : readdirSync(dir).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => resolve(dir, f))
   const defs = []; for (const f of files) { const m = await import(f); defs.push(...(m.default ?? [])) }
   const sel = defs.filter((d) => !only || d.name === only || d.name.startsWith(only))
   for (const d of sel) await jarOf(d.actor) // الدخول قبل اللقطة كي تدخل صفوف الجلسات فيها

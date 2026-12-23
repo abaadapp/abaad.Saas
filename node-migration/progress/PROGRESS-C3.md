@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-23 15:35 UTC · head: see `git log` · INBOX read up to 14:40 (owner decision 14:20 taken in: C3-1/C3-3 → PR #471, C3-2 → `fix/sale-posted-once-under-shop-lock`; not ported until announced)
+Updated: 2026-12-23 19:55 UTC · head: see `git log` · INBOX read up to 17:00 (#471/#472 merged → **ported to Node**)
 
 ## 2. Done (verified)
 
@@ -23,10 +23,10 @@ Updated: 2026-12-23 15:35 UTC · head: see `git log` · INBOX read up to 14:40 (
 Nothing is switched on: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
-- **Mutation run, first complete pass** (1631 mutants over all of `app/console`, 2 h 45 min budget spent on the tooling, 46 min per pass): **killed 1293, survived 189, not judged 149** (about 100 of those: `archive:monthly/typical` and `trash:purge/product-files` flaked because the worker's folder name entered a compared column — fixed, being re-run; the rest do not compile). No mutant is counted equivalent yet: each survivor gets either a new scenario or a written reason in `c3/mutants-equivalent.json`. List per id: `c3/mutants.json`.
-- The survivors already found one real defect of mine: `strLimit` used hand-written East-Asian width ranges that differ from PHP for some emoji/CJK. Being replaced by PHP's exact table, compared over every code point.
-- Done since 13:05 (each group run green, **the full suite has not been re-run since**): `report:daily-summary`, `domains:check`, `google:sync-reviews`, and the six manual repair commands.
-- Next: rerun of the affected files, full `c3/run.sh`, then full `run-all.sh`.
+- **#471 and #472 are ported** against the synced reference (`e559aeca`): `trash:purge` 27 scenarios incl. kept customers/components, rows restored before their turn, unexpected error → rest goes on, exit 1; `finance:post-missing-sales` + `Books::recordSale` under the shop lock, 24 entries for 12 sales with two commands at once, and sales posted / cancelled / held / corrected by another open session while the command waits.
+- Full scenario suite after the merge: 476 run, 464 passed; the 12 failures were all `trash:purge` (old Node code against the fixed Laravel) and pass since the port. **A full green run of everything is still to be done** (`c3/run.sh`, then `run-all.sh`).
+- `archive:monthly/abandoned-workspaces` (INBOX 15:50): the race was in my suite, confirmed and fixed — each worker has its own `storage`. Laravel in production: no data race (C3-10, cosmetic).
+- Mutation: re-running the changed files; final table follows. Reasons for equivalents: `c3/mutants-equivalent.json`.
 
 ## 4. Not complete / debt
 - `customer-invoices:reconcile-preparations`: for a shop with invoice-task WhatsApp notices, or an invoice born from a WhatsApp order, Node refuses and leaves the row for Laravel (needs T11 `handlePreparation`, `WhatsAppOrders::prepared`).

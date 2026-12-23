@@ -21,7 +21,7 @@ if ($h = getenv('C3_HTTP')) {
     Illuminate\Support\Facades\Http::fake(function ($r) use (&$stubs, $log) {
         file_put_contents($log, json_encode([$r->method(), $r->url(), $r->header('Authorization')[0] ?? '', $r->method() === 'POST' ? $r->body() : ''], JSON_UNESCAPED_SLASHES)."\n", FILE_APPEND);
         foreach ($stubs as $i => $s) if (str_contains($r->url(), $s['url'])) {
-            foreach (array_slice($stubs, $i + 1) as $later) if ($later['url'] === $s['url']) { unset($stubs[$i]); break; }
+            foreach (array_slice($stubs, $i + 1) as $later) if ($later['url'] === $s['url']) { unset($stubs[$i]); $stubs = array_values($stubs); break; }
             if ($s['down'] ?? false) throw new Illuminate\Http\Client\ConnectionException('down');
             return Illuminate\Support\Facades\Http::response(is_string($s['json']) ? $s['json'] : json_encode($s['json']), $s['status'] ?? 200);
         }

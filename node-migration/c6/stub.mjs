@@ -14,7 +14,7 @@ const ANSWERS = {
   bare: () => [200, { id: 7, shorten_url: 'https://pay.test/y' }], nourl: () => [200, { id: 7, shorten_url: 'x' }], noid: () => [200, { shorten_url: 'https://pay.test/x' }], text: () => [200, 'ليس JSON'], down: () => [503, 'x'], missing: () => [404, {}],
   detail: () => [400, { detail: '<b>مبلغٌ</b> مرفوض' }], fields: () => [422, { amount: ['قليلٌ جدًّا'] }], silent: () => [400, {}], denied: () => [403, {}],
 }
-const file = resolve(POC, 'laravel-ref/app/Support/Store/Paymob.php'), REAL = /public const BASE = '([^']*)'/.exec(readFileSync(resolve(POC, '../app/Support/Store/Paymob.php'), 'utf8'))[0]
+const file = resolve(POC, 'laravel-ref/app/Support/Store/Paymob.php'), REAL = "public const BASE = 'http://127.0.0.1:9'" // C13: بعد البديل منفذٌ مغلق لا عنوانُ المزوّد
 export async function start() {
   const source = readFileSync(file, 'utf8')
   const patched = source.replace(/public const BASE = '[^']*'/, `public const BASE = '${BASE}'`)

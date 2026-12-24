@@ -17,7 +17,10 @@ export const dropJar = (k) => jars.delete(k)
 let ver = null
 async function inertiaVersion() { if (!ver) { const t = await (await fetch(L + '/login')).text(); ver = JSON.parse(t.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version } return ver }
 
-const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language']
+const SECURITY = new Set(['x-frame-options', 'x-content-type-options', 'referrer-policy', 'permissions-policy', 'content-security-policy', 'strict-transport-security', 'x-robots-tag', 'cross-origin-opener-policy', 'cache-control'])
+const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language',
+  // ما يكتبه وسيطُ الترويسات في Laravel وما يحمي الردّ (طلبها C16 وC8): تُقارَن قيمتُها كاملةً وفي كلّ حالة، والتحويلُ منها
+  ...SECURITY]
 /** طلب GET بصيغة html أو XHR (Inertia). الجار اختياريّ (زائر). */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
@@ -108,7 +111,8 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   if ((l.location ?? null) !== (n.location ?? null) && (l.status !== n.status || true)) { if (hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) diffs.push({ path: 'location', laravel: l.location, node: n.location }) }
   const ign = new Set(gp.headers_ignored.map((x) => x.name))
   for (const k of new Set([...Object.keys(l.headers), ...Object.keys(n.headers)])) {
-    if (ign.has(k) || k === 'vary' || k === 'cache-control') continue
+    if (ign.has(k) || k === 'vary') continue
+    if (SECURITY.has(k)) { const f = (h) => (h[k] ?? '').replace(/'nonce-[^']+'/g, "'nonce-«n»'").split(k === 'cache-control' ? /,\s*/ : '\0').sort().join(', '); if (f(l.headers) !== f(n.headers)) diffs.push({ path: `header.${k}`, laravel: l.headers[k] ?? '«absent»', node: n.headers[k] ?? '«absent»' }); continue }
     const a = hostUnify((l.headers[k] ?? '').split(';')[0].trim()), b = hostUnify((n.headers[k] ?? '').split(';')[0].trim())
     if (a !== b && (l.status < 300 || l.status >= 400)) diffs.push({ path: `header.${k}`, laravel: l.headers[k], node: n.headers[k] })
   }

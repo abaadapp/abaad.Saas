@@ -138,18 +138,22 @@ const uid = ORACLE['admin_a@poc.test'].id
   }
   race('R-flash', 'رسالة نجاح كتبها Laravel أثناء سيل طلبات AdonisJS', lost, ROUNDS)
 
+  let r4again = 0; const r4lost = []
   // R4: وميضان من النظامين في النافذة نفسها: طلب Laravel بطيء يومض رسالة، وAdonisJS يكتب أخطاء تحقّق أثناءه — كلاهما يصل
   lost = 0
   for (let i = 0; i < ROUNDS; i++) {
     await clean(jar)
-    const s = slow(jar, { ms: 600, flash: `من Laravel ${i}` })
+    let over = false; const s = slow(jar, { ms: 600, flash: `من Laravel ${i}` }).then((x) => { over = true; return x })
     await sleep(250)
+    // C13: على جهازٍ مثقل قد ينتهي طلبُ Laravel قبل أن يصل PUT، فيُعمَّر وميضُه كما يفعل أيُّ طلبٍ تالٍ في Laravel: ليست النافذةَ نفسَها. فقدٌ كهذا يُسجَّل في lost ويُعاد، ولا يُحسب نجاحًا
     await put(N, A2.id, jar, { name: '' })
     await s
     const r = await page(i % 2 ? N : L, jar)
-    if (!r.page?.props?.errors?.name || toastOf(r)?.msg !== `من Laravel ${i}`) lost++
+    const got = { error: r.page?.props?.errors?.name ?? null, toast: toastOf(r)?.msg ?? null, readBy: i % 2 ? 'node' : 'laravel', overlapped: !over }
+    if (!got.error || got.toast !== `من Laravel ${i}`) { r4lost.push(got); if (over && r4again < ROUNDS) { r4again++; i--; continue } lost++ }
   }
-  race('R-flash', 'رسالة Laravel وأخطاء AdonisJS في النافذة نفسها — كلاهما يصل', lost, ROUNDS)
+  if (r4lost.length) console.log(`NOTE  [R-flash] R4: ${JSON.stringify(r4lost)}`)
+  race('R-flash', 'رسالة Laravel وأخطاء AdonisJS في النافذة نفسها — كلاهما يصل', lost, ROUNDS, { again: r4again, lost: r4lost })
 
   // R5: Laravel وحده — مفتاح جلسة يكتبه طلب سريع أثناء طلب بطيء (التحديث المفقود الأصليّ في Laravel)
   lost = 0

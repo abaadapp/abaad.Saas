@@ -7,13 +7,18 @@ import { R, F, DB } from '../../runtime/index.js'
 
 export class WhatsAppPacks {
   static fqcn = "App\\Support\\WhatsAppPacks"
-  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "مطلوبة") }
-  static get OPEN(): any { return R.once(this, 'OPEN', () => R.l(WhatsAppPacks.REQUESTED, WhatsAppPacks.INVOICED)) }
   static get PRICE_KEY(): any { return R.once(this, 'PRICE_KEY', () => "whatsapp_pack_price") }
   static get FALLBACK_PRICE(): any { return R.once(this, 'FALLBACK_PRICE', () => 7.5) }
+  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "مطلوبة") }
   static get SIZE_KEY(): any { return R.once(this, 'SIZE_KEY', () => "whatsapp_pack_size") }
   static get FALLBACK_SIZE(): any { return R.once(this, 'FALLBACK_SIZE', () => 500) }
+  static get OPEN(): any { return R.once(this, 'OPEN', () => R.l(WhatsAppPacks.REQUESTED, WhatsAppPacks.INVOICED)) }
   static get INVOICED(): any { return R.once(this, 'INVOICED', () => "مصدَّرة") }
+
+  static async forPlatform($business: any, $limit: any = 10): Promise<any> {
+$limit = R.int($limit); 
+return R.call((await R.call((await R.call(R.call(R.call(R.call(WhatsAppMessagePack.query().with("invoice:id,number"), "where", ["business_id", R.prop($business, "id")]), "latest", ["id"]), "limit", [$limit]), "get", [])), "map", [(async ($p: any) => R.m(["id", R.prop($p, "id")], ["messages", R.int((await R.prop($p, "messages")))], ["amount", R.num(R.prop($p, "amount"))], ["status", R.prop($p, "status")], ["invoice_number", R.prop((await R.prop($p, "invoice")), "number")], ["requested_by_name", R.prop($p, "requested_by_name")], ["created_at", R.call(R.prop($p, "created_at"), "format", ["Y-m-d"], true)]))])), "all", []);
+  }
 
   static async open($business: any): Promise<any> {
 let $id: any; 

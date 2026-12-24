@@ -44,3 +44,19 @@ export async function sampleHtml(x: P, override: Row): Promise<string> {
   const { snapshot, about } = await sampleSnapshot(x, override)
   return paper(x, async (c) => String(await c.PlatformPaper.html(c.core.fromJs(snapshot), c.core.fromJs(about))), about.language)
 }
+/** DocumentTemplateController::preview — صفحةُ التوقيع كما يراها العميل من الإصدار الحاليّ (قالبُ `public.sign` من مولَّد C6)؛ لا مستندَ يُكتب. null لقالبٍ لا يوجد */
+export const templateHtml = (x: P, id: any, session: Row): Promise<string | null> => paper(x, async (c) => {
+  await import('../../invoices/render/bridge.js') // يسجّل قوالبَ C6 ونماذجَه فوق C15
+  const [{ DocumentTemplateController }, { PlatformDocumentTemplate }, { PlatformDocuments }, { DocumentForms }, { view }, { ErrorBag }, { ctx }] = await Promise.all([
+    import('../../invoices/generated/classes/DocumentTemplateController.js'), import('../../invoices/generated/classes/PlatformDocumentTemplate.js'), import('../../invoices/generated/classes/PlatformDocuments.js'),
+    import('../../invoices/generated/classes/DocumentForms.js'), import('../../pdf/runtime/lib.js'), import('../../invoices/render/runtime.js'), import('../../pdf/runtime/ctx.js'),
+  ])
+  ctx().session!.set('_token', session._token)
+  const R = c.core, template = await PlatformDocumentTemplate.query().find(id)
+  if (template === null) return null
+  const doc = await new DocumentTemplateController().sample(template), form = R.t(R.prop(doc, 'form')) ? R.prop(doc, 'form') : null
+  return String(await view('public.sign', R.m(
+    ['doc', doc], ['token', '0'.repeat(32)], ['readable', true], ['preview', true], ['provider', PlatformDocuments.providerOf(doc)], ['fields', PlatformDocuments.FIELDS], ['consent', PlatformDocuments.CONSENT], ['signature', null],
+    ['form', form], ['team', R.l()], ['answers', R.l()], ['asksClient', DocumentForms.asksClient(form)], ['amountInForm', DocumentForms.showsAmount(form)],
+  )).with('errors', new ErrorBag(session.errors?.default?.messages ?? {})).render())
+})

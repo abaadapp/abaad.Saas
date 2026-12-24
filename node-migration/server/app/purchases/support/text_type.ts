@@ -35,7 +35,7 @@ export function isCsv(file: Buffer): boolean {
       fields = 0
     }
   }
-  return first > 0 && lines >= 2
+  return lines >= 2
 }
 /** أنواعٌ لا يقبلها قارئُ CSV */
 const NAMED = [

@@ -11,7 +11,7 @@ import { WhatsAppLinkHealth } from './WhatsAppLinkHealth.js'
 import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { Activity } from './Activity.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
-import { R, F, Cache, Str } from '../../runtime/index.js'
+import { R, F, Cache, Str, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppOwnApp {
   static fqcn = "App\\Support\\WhatsAppOwnApp"
@@ -31,9 +31,9 @@ export class WhatsAppOwnApp {
   static get TOKEN_EXPIRES(): any { return R.once(this, 'TOKEN_EXPIRES', () => "token_expires") }
   static get ON_PHONE_APP(): any { return R.once(this, 'ON_PHONE_APP', () => "own_app_on_phone_app") }
   static get BILLING_ABAAD(): any { return R.once(this, 'BILLING_ABAAD', () => "abaad") }
+  static get EVIDENCE(): any { return R.once(this, 'EVIDENCE', () => R.m(["meta_invoice", "فاتورة أو إيصال من ميتا لرسائل هذا الحساب باسم نشاط التاجر"], ["payment_settings", "صفحة «الفوترة والمدفوعات» في حساب أعمال التاجر تُظهر وسيلة دفعه على هذا الحساب"])) }
   static get SHARED_WITH_ABAAD(): any { return R.once(this, 'SHARED_WITH_ABAAD', () => "billing_shared_with_abaad") }
   static get EVIDENCE_OTHER_ACCOUNT(): any { return R.once(this, 'EVIDENCE_OTHER_ACCOUNT', () => "billing_evidence_other_account") }
-  static get EVIDENCE(): any { return R.once(this, 'EVIDENCE', () => R.m(["meta_invoice", "فاتورة أو إيصال من ميتا لرسائل هذا الحساب باسم نشاط التاجر"], ["payment_settings", "صفحة «الفوترة والمدفوعات» في حساب أعمال التاجر تُظهر وسيلة دفعه على هذا الحساب"])) }
   static get BILLING_UNPROVEN(): any { return R.once(this, 'BILLING_UNPROVEN', () => "unproven") }
 
   static async abaadAccess($waba: any): Promise<any> {
@@ -213,6 +213,11 @@ $connection = (R.t($existing) ? (await R.call(F.tap($existing), "update", [$attr
 return R.m(["ok", true], ["field", null], ["connection", $connection], ["pending", ($step != null)], ["message", (_t1 = $step, (R.same(_t1, WhatsAppOwnApp.AWAITS_BILLING)) ? F.__("حُفظ الربط — ولا يُرسل حتى يراجع فريق أبعاد دليلًا من ميتا على أنّ رسائل حسابك تُحتسب عليك. أكمل الخطوات أدناه.") : (R.same(_t1, WhatsAppOnboarding.NEEDS_REGISTRATION)) ? F.__("تمّ التفويض — بقيت خطوةٌ واحدة: فعّل رقمك برمز التحقّق بخطوتين (ستّة أرقام) أدناه.") : F.__("رُبط رقمك بتطبيقك — الصق عنوان الإشعارات ورمز التحقّق في لوحة تطبيقك ليصلنا ما يكتبه زبائنك."))]);
   }
 
+  static mayConfirm($connection: any): any {
+
+return (((((($connection != null) && R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_BUSINESS)) && F.filled(R.prop($connection, "waba_id"))) && F.filled(R.prop($connection, "access_token"))) && !R.same(R.prop($connection, "status"), WhatsAppConnection.INACTIVE)) && !R.same(R.prop($connection, "billing_state"), WhatsAppOwnApp.BILLING_CONFIRMED));
+  }
+
   static namesAccount(): any {
 let $version: any, $since: any; 
 $version = F.ltrim(R.s(F.config("whatsapp.api_version")), "v");
@@ -306,9 +311,26 @@ $reach = R.add($reach, (R.t($has(R.at($list, "numbers"))) ? 1 : 0));
 return R.m(["token_sends", $sends], ["phone_in_account", $phoneIn], ["reach", R.cp($reach)]);
   }
 
+  static async reviewView($connection: any): Promise<any> {
+let $facts: any, $evidence: any, $blocker: any; 
+$facts = R.arr((R.at(R.arr(R.prop($connection, "metadata")), "billing_facts") ?? R.l()));
+$evidence = R.arr(R.prop($connection, "billing_evidence"));
+$blocker = (R.same($facts, R.l()) ? null : WhatsAppOwnApp.blocker($facts));
+return R.m(["own_app", WhatsAppOwnApp.is($connection)], ["waba_id", (F.filled(R.prop($connection, "waba_id")) ? R.s(R.prop($connection, "waba_id")) : null)], ["stages", (await WhatsAppOwnApp.stages($connection))], ["billing_state", R.prop($connection, "billing_state")], ["billing_owner", R.prop($connection, "billing_owner_name")], ["awaits_billing", WhatsAppOwnApp.awaitsBilling($connection)], ["may_confirm", WhatsAppOwnApp.mayConfirm($connection)], ["facts", (R.same($facts, R.l()) ? null : R.m(["ownership", (R.at($facts, "ownership") ?? null)], ["funding", (R.at($facts, "funding") ?? null)], ["abaad_access", (R.at($facts, "abaad_access") ?? null)], ["partner_owned", R.t((R.at($facts, "partner_owned") ?? false))], ["token_sends", (R.at($facts, "token_sends") ?? null)], ["phone_in_account", (R.at($facts, "phone_in_account") ?? null)], ["reach", (R.at($facts, "reach") ?? null)], ["read_at", (F.filled((R.at($facts, "read_at") ?? null)) ? R.call(Carbon.parse(R.at($facts, "read_at")), "format", ["Y-m-d H:i"]) : null)]))], ["blocker", (($blocker == null) ? null : WhatsAppOwnApp.sayFor($blocker, (F.filled(R.prop($connection, "waba_id")) ? R.s(R.prop($connection, "waba_id")) : null)))], ["stopped", (((R.t(WhatsAppOwnApp.is($connection)) && R.same(R.prop($connection, "last_error_code"), WhatsAppOwnApp.AWAITS_BILLING)) && F.filled(R.prop($connection, "last_error_message"))) ? R.s(R.prop($connection, "last_error_message")) : null)], ["evidence", ((R.same(R.prop($connection, "billing_state"), WhatsAppOwnApp.BILLING_CONFIRMED) && !R.same($evidence, R.l())) ? R.m(["kind", F.__((R.at(WhatsAppOwnApp.EVIDENCE, (R.at($evidence, "kind") ?? "")) ?? R.s((R.at($evidence, "kind") ?? ""))))], ["reference", (R.at($evidence, "reference") ?? null)], ["reviewed_by", (R.at($evidence, "reviewed_by") ?? null)], ["reviewed_at", (F.filled((R.at($evidence, "reviewed_at") ?? null)) ? R.call(Carbon.parse(R.at($evidence, "reviewed_at")), "format", ["Y-m-d H:i"]) : null)]) : null)], ["names_account", WhatsAppOwnApp.namesAccount()], ["kinds", R.call(R.call(R.call(F.collect(WhatsAppOwnApp.EVIDENCE), "map", [(($label: any, $key: any): any => { $label = R.s($label); $key = R.s($key); return R.m(["key", $key], ["label", F.__($label)]) })]), "values", []), "all", [])]);
+  }
+
   static say($problem: any): any {
 let _t1: any; $problem = R.s($problem); 
 return (_t1 = $problem, (R.same(_t1, WhatsAppOwnApp.ABAAD_APP)) ? F.__("هذا معرّف تطبيق أبعاد — اربط بتطبيقك أنت على Meta، فالرقم والحساب والفوترة لك.") : (R.same(_t1, WhatsAppOwnApp.OTHER_APP)) ? F.__("الرمز صادرٌ من تطبيقٍ غير الذي كتبت معرّفه — أنشئ الرمز من تطبيقك نفسه.") : (R.same(_t1, WhatsAppOwnApp.APP_UNREADABLE)) ? F.__("تعذّر التحقّق من الرمز بمعرّف تطبيقك وسرّه — تأكّد من App ID وApp Secret، ومن أنّ الرمز صادرٌ من هذا التطبيق ولم يُسحب.") : (R.same(_t1, WhatsAppOwnApp.TOKEN_EXPIRES)) ? F.__("هذا رمزٌ مؤقّت ينتهي — أنشئ رمز «مستخدم نظام» لا ينتهي من إعدادات حسابك في Meta.") : (R.same(_t1, WhatsAppOwnApp.BILLED_TO_ABAAD)) ? F.__("هذا الحساب تُحتسب رسائله على أبعاد لا عليك — اربط حساب واتساب للأعمال الذي يملكه نشاطك ووسيلة دفعه.") : (R.same(_t1, WhatsAppOwnApp.ON_PHONE_APP)) ? F.__("هذا الرقم يعمل على تطبيق واتساب للأعمال في الهاتف. الربط بتطبيقك يحتاج رقمًا ليس على تطبيق الهاتف — والتعايش لا تتيحه ميتا إلّا عبر شريكٍ تقنيّ.") : (R.same(_t1, WhatsAppOwnApp.AWAITS_BILLING)) ? F.__("لم يُراجَع بعدُ دليلٌ من ميتا على أنّ رسائل هذا الحساب تُحتسب على التاجر.") : (R.same(_t1, WhatsAppOwnApp.NO_PAYMENT_METHOD)) ? F.__("ميتا تقول إنّ هذا الحساب بلا وسيلة دفع — تُضاف من «الفوترة والمدفوعات» في حساب أعمال التاجر ثمّ يُراجَع الدليل.") : (R.same(_t1, WhatsAppOwnApp.SHARED_WITH_ABAAD)) ? F.__("هذا الحساب مشارَكٌ مع نشاط أبعاد عند ميتا — تُزال المشاركة أوّلًا، فحسابُ التاجر لا يُشارَك مع أبعاد.") : (R.same(_t1, WhatsAppOwnApp.PARTNER_OWNED)) ? F.__("هذا الحساب يملكه شريكٌ نيابةً عن التاجر — قد يدفع عنه الشريك. يُربط حسابٌ يملكه نشاط التاجر نفسه.") : (R.same(_t1, WhatsAppOwnApp.AMBIGUOUS_ACCOUNT)) ? F.__("لا يُعرف بأمان على أيّ حساب رسائل تُحتسب رسائل هذا الرقم — رمزك يصل على الرقم أكثر من حساب، ولا يُسمّى الحساب في الرسالة على إصدار الواجهة الحاليّ. لا تخرج رسالة حتى يُحسم.") : (R.same(_t1, WhatsAppOwnApp.ACCOUNT_UNBOUND)) ? F.__("رمزك لم يعد يُرسل من حساب الرسائل هذا، أو الرقم لم يعد فيه — راجع صلاحيّات «مستخدم النظام» في حسابك ثمّ أعد الربط.") : (R.same(_t1, WhatsAppOwnApp.ACCOUNT_TAKEN)) ? F.__("حساب الرسائل هذا مربوطٌ لمتجرٍ آخر عندنا — لكلّ متجرٍ حسابُ رسائله ووسيلةُ دفعه. اربط حساب الرسائل الذي يملكه نشاطك.") : (R.same(_t1, WhatsAppOwnApp.FUNDING_CHANGED)) ? F.__("تبدّلت وسيلة الدفع على هذا الحساب بعد مراجعة دليله — يُراجَع دليلٌ جديد قبل أن يعود الإرسال.") : (R.same(_t1, WhatsAppOwnApp.EVIDENCE_OTHER_ACCOUNT)) ? F.__("الدليل ليس لحساب الرسائل المربوط — طابِق معرّف الحساب في صفحة ميتا لا اسم النشاط.") : WhatsAppLinkCheck.say($problem));
+  }
+
+  static sayFor($problem: any, $waba: any, $seen: any = null): any {
+let $why: any; $problem = R.s($problem); if ($waba != null) $waba = R.s($waba); if ($seen != null) $seen = R.s($seen); 
+$why = WhatsAppOwnApp.say($problem);
+if (R.same($problem, WhatsAppOwnApp.EVIDENCE_OTHER_ACCOUNT)) {
+return ((R.s($why) + " ") + R.s(F.__("المربوط: :linked — والمكتوب من الدليل: :seen.", R.m(["linked", (F.filled($waba) ? $waba : "—")], ["seen", (F.filled($seen) ? $seen : "—")]))));
+}
+return (F.filled($waba) ? F.__("حساب الرسائل :waba — :why", R.m(["waba", $waba], ["why", $why])) : $why);
   }
 
   static async sendAccount($connection: any): Promise<any> {
@@ -325,6 +347,19 @@ return R.m(["account", R.s(R.prop($connection, "waba_id"))], ["problem", null]);
 }
 $reach = (R.at(R.arr((R.at(R.arr(R.prop($connection, "metadata")), "billing_facts") ?? R.l())), "reach") ?? null);
 return (($reach === 1) ? R.m(["account", null], ["problem", null]) : R.m(["account", null], ["problem", WhatsAppOwnApp.AMBIGUOUS_ACCOUNT]));
+  }
+
+  static async stages($connection: any): Promise<any> {
+let $facts: any, $funding: any, $waba: any, $own: any, _t1: any, $responsibility: any, $blocker: any, $account: any, $reason: any, _t2: any; 
+$facts = R.arr((R.at(R.arr(R.prop($connection, "metadata")), "billing_facts") ?? R.l()));
+$funding = (R.at($facts, "funding") ?? null);
+$waba = (F.filled(R.prop($connection, "waba_id")) ? R.s(R.prop($connection, "waba_id")) : null);
+$own = WhatsAppOwnApp.is($connection);
+$responsibility = (_t1 = R.prop($connection, "billing_state"), (R.same(_t1, WhatsAppOwnApp.BILLING_CONFIRMED)) ? "confirmed" : (R.same(_t1, WhatsAppOwnApp.BILLING_ABAAD)) ? "abaad" : "unproven");
+$blocker = (R.same($facts, R.l()) ? null : WhatsAppOwnApp.blocker($facts));
+$account = (R.t($own) ? R.at((await WhatsAppOwnApp.sendAccount($connection)), "problem") : null);
+$reason = (((R.t($own) && ($responsibility === "abaad"))) ? WhatsAppOwnApp.sayFor(WhatsAppOwnApp.BILLED_TO_ABAAD, $waba) : (((R.t($own) && ($responsibility !== "confirmed")) && ($blocker != null))) ? WhatsAppOwnApp.sayFor($blocker, $waba) : (((R.t($own) && ($responsibility !== "confirmed")) && ($funding === "present"))) ? F.__("على الحساب :waba وسيلة دفع، ولم يُراجَع بعدُ دليلٌ من ميتا على أنّ رسومه على التاجر لا على أبعاد.", R.m(["waba", ($waba ?? "—")])) : ((R.t($own) && ($responsibility !== "confirmed"))) ? WhatsAppOwnApp.sayFor(WhatsAppOwnApp.AWAITS_BILLING, $waba) : (($account != null)) ? WhatsAppOwnApp.sayFor($account, $waba) : (!R.t((await R.call($connection, "isUsable", [])))) ? F.__("الربط غير نشط بعد.") : null);
+return R.m(["payment_method", (_t2 = $funding, (_t2 === "present") ? "present" : (_t2 === "absent") ? "absent" : "unknown")], ["responsibility", $responsibility], ["sending", (($reason == null) ? "allowed" : "blocked")], ["sending_reason", $reason]);
   }
 
   static async view($connection: any, $mayManage: any, $businessId: any = null): Promise<any> {

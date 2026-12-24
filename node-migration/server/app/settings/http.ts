@@ -5,6 +5,7 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
 import { readFileSync } from 'node:fs'
@@ -24,7 +25,7 @@ import {
   csrfOk,
   ejectUser,
   refreshCookies,
-  touchAndAge,
+  seenFlash, touchAndAge,
 } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
@@ -167,7 +168,7 @@ async function chain(
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = expectsJson((n) => ctx.request.header(n))
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { session, sid } = auth
   let row = auth.user
   let trusted = false
@@ -184,7 +185,7 @@ async function chain(
           .toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
   /** المنعُ الصلب: الجلسةُ تنتهي — بيد مالكها */
   const eject = async (why: string) => {
-    ctx.response.header('X-T4-Block', why)
+    if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
     if (!SHARED) return resume()
     await ejectUser(sid, row!)
     return redirect(ctx, routeUrl('login'))
@@ -193,13 +194,12 @@ async function chain(
     if (!SHARED) return resume()
     ;({ sid, session } = await createSession(ctx, row))
   } else if (sid) {
-    const f = session._flash ?? {}
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
     if (
       await touchAndAge(
         sid,
-        (f.old ?? []).length > 0 || (f.new ?? []).length > 0,
+        seenFlash(session),
         visit ? { url, route } : null
       )
     )
@@ -313,7 +313,7 @@ async function chain(
   const reason = await blockReason(user)
   if (reason === null) return run()
   if (isHard(reason)) return eject(reason)
-  ctx.response.header('X-T4-Block', reason)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
   const message = t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
   return wantsJson
     ? sendJson(ctx, 403, { ok: false, blocked: reason, message })

@@ -10,7 +10,7 @@ import { K } from '../constants.js'
 import { platform, type Handler, type Reply } from '../http.js'
 import { mailConfigured } from './businesses.js'
 import { limitCap, limitUsed, type LimitKey } from '../../settings/business.js'
-import { googleView, whatsappView } from '../support/connections.js'
+import { googleView } from '../support/connections.js'
 import { round3 } from '../support/money.js'
 import * as Agreements from '../support/agreements.js'
 import { trialDays, ownerOf } from '../support/companies.js'
@@ -24,7 +24,9 @@ import { capabilityOptions, counted, forNewMerchant, planPriceFor, shopOf, unitP
 import { pendingRenewal, price } from '../support/billing.js'
 import * as Signup from '../support/signup.js'
 import * as Templates from '../support/templates.js'
+import { templateHtml } from '../support/archive.js'
 import * as V from '../support/views.js'
+import { whatsappView } from '../support/whatsapp.js'
 const C = K.Catalog, DOC = K.PlatformDocument, PF = K.PlanFeatures, B = K.Billing
 const NO_CACHE = { 'Cache-Control': 'no-store, private', 'X-Robots-Tag': 'noindex, nofollow' }
 
@@ -78,7 +80,7 @@ export default class PagesController {
           pending: pending ? { invoice_id: pending.invoice_id, number: invoice?.number ?? null, cycle: pending.cycle, upgrade_to: truthy(pending.from_plan_id) ? ((await x.find('plans', pending.plan_id))?.name ?? null) : null, amount: num(pending.amount), issued: V.day(invoice?.issued_at) } : null,
           unpaid: (await x.q('select * from invoices where business_id = $1 and status = $2 order by id desc', [id, B.UNPAID])).map((i) => ({ id: i.id, number: i.number, amount: num(i.amount), date: V.day(i.issued_at), kind: i.kind })),
         },
-        whatsapp: await whatsappView(x, b), recovery: { has_owner: owner !== null, email: owner?.recovery_email ?? null, verified: (owner?.recovery_email_verified_at ?? null) !== null, verified_at: V.minute(owner?.recovery_email_verified_at), mail_ready: mailConfigured() },
+        whatsapp: await whatsappView(x, b.id), recovery: { has_owner: owner !== null, email: owner?.recovery_email ?? null, verified: (owner?.recovery_email_verified_at ?? null) !== null, verified_at: V.minute(owner?.recovery_email_verified_at), mail_ready: mailConfigured() },
         google: await googleView(x, b), documents: await V.documentsOf(x, id), agreement: await Editor.state(x, b), file: await V.signupFile(x, b),
       }
     })
@@ -255,6 +257,14 @@ export default class PagesController {
       }
       return { templates, serviceTerms, canApprove: x.user!.role === 'super_admin', provider: from, providerLine: Templates.providerLine(from), providerMissing: Templates.providerMissing(from) }
     }, false)
+  }
+  /** معاينةُ القالب كما يوقّعه العميل */
+  templatePreview(ctx: HttpContext) {
+    return platform(ctx, async (x, _r, _c, session) => {
+      const html = await templateHtml(x, intId(ctx.params.id), session)
+      if (html === null) throw new NotFound('platform_document_templates', ctx.params.id)
+      return { html, headers: NO_CACHE }
+    })
   }
   termsPreview(ctx: HttpContext) {
     return platform(ctx, async (x) => { const t = await Templates.findTerms(x, ctx.params.id); if (!t) throw new NotFound('platform_document_templates', ctx.params.id); return { html: Html.termsPreview(x, t), headers: NO_CACHE } })

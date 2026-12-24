@@ -29,7 +29,7 @@ try {
     for (const [w, m] of all) {
       if (!hit.has(m)) continue
       const xs = hit.get(m), step = Math.max(1, Math.floor(xs.length / CAP)); let by = null
-      for (let k = 0; k < xs.length && by === null; k += step) { const i = xs[k]; if (!alike(await once(defs[i], m), base[i]) && alike(await once(defs[i], -1), base[i])) by = defs[i].name }
+      for (let k = 0; k < xs.length && by === null; k += step) { const i = xs[k]; const x = await once(defs[i], m); if (alike(x, base[i])) continue; const now = await once(defs[i], -1); /* الأساسُ يشيخ (نافذةٌ «قبل ساعتين»): يُقاس بسليمٍ أُخذ الآن */ if (!alike(x, now) && alike(await once(defs[i], -1), now)) by = defs[i].name }
       if (by) killed++; else if (EQUAL[w]) equal++; else { left.push(w); console.log('✗ نجت', w, xs.length) }
     }
   })

@@ -21,20 +21,26 @@ Rules for every item: do not change the behaviour of today's features; do not re
 
 **Monthly expenses including those bills.** `GET /admin/expenses` is not ported, and it is where Saud sees his supplier purchases (`SaudPurchases::forExpenses`, `SupplierBillRows::forExpenses`). See C11 below.
 
-## 2. The 134 routes no branch registers
+## 2. Unregistered routes — who has what (updated 14:00 UTC)
 
-Counted on `migration/integration` `c780555ea` from the running route table, 1,016 rows. 146 have no row in the table; 12 of those are answered by C9's host middleware (`/checkout`, `/quote`, `/gift-card`, `/{path}`, `/my`, `/my/paper`, `/sitemap-{part}.xml`), so they are ported.
+**The owner approved two moves on 2026-12-24 at about 13:55 UTC: the ten expense routes go to C11, the twenty platform routes below go to C10.** One owner per row. Nobody starts a row that is not his.
 
-| owner | routes | what |
-|---|---:|---|
-| **C11** (proposed; L-T5B owns expenses in CLAIMS and has nothing registered) | 10 | `/admin/expenses`: index, scope, paid, destroy, restore, purge, attachment · `/admin/expense-types` ×3 |
-| L-T5B | 17 | `/admin/inventory/transfers*` ×11 · `/admin/inventory/supply*` ×6 |
-| C16 | 32 | platform WhatsApp: `WhatsAppController` ×11, `WhatsAppBillingController` ×10, `WhatsAppMerchantLinkController` ×5, `WhatsAppClientLinkController` ×2, `InstagramPlatformController` ×2, `automations/switch`, `whatsapp-campaigns/switch` |
-| L-T12 | 26 | `CrmController` ×12, `ConversationController` ×6, `CrmConversationController` ×5, two attachment downloads, `signup-documents/{doc}/send` |
-| C12 | 21 | `/super-admin/users` ×5 and `impersonate`, demo ×4, settings ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity`, `documents/templates/{id}/preview`, `businesses/purges/{runId}/download` |
-| C10 (**not accepted yet**: CLAIMS reserves them for L-T12, C10 asks the owner first) | 20 | `/super-admin/notifications*` and `/super-admin/crm/notifications*` ×16, `/super-admin/search`, language ×2, `/app` |
-| C2 | 5 | `/super-admin/reports` and `/feed`, `/super-admin/export/{businesses,invoices}`, `/admin/reports/xlsx` |
-| C6 | 3 | `/admin/finance/payment-links` ×2 (C7 and C6 each left them to the other; the service is C6's), `/i/{token}` |
+| owner | state | routes | what |
+|---|---|---:|---|
+| **C11** | **approved, start now** | 10 | `/admin/expenses`: index, scope, paid, destroy, restore, purge, attachment · `/admin/expense-types` ×3. **L-T5B keeps `POST /admin/expenses`** (`t2/expense.ts`, message texts fixed in `984cf2e95`); C11 imports from it and does not copy it |
+| **C10** | **approved, start now** | 20 | `/super-admin/notifications*` ×8 · `/super-admin/crm/notifications*` ×8 · `/super-admin/search` · `/super-admin/language` and `/super-admin/crm/language` · `/app` |
+| L-T5B | done on `migration/nodejs` (`eff7aad02`) | 11 | `/admin/inventory/transfers*` |
+| L-T5B | his, not started | 6 | `/admin/inventory/supply*` |
+| C16 | proposed | 32 | platform WhatsApp and Instagram: `WhatsAppController` ×11, `WhatsAppBillingController` ×10, `WhatsAppMerchantLinkController` ×5, `WhatsAppClientLinkController` ×2, `InstagramPlatformController` ×2, `automations/switch`, `whatsapp-campaigns/switch` |
+| L-T12 | his, no work seen since 23 December | 26 | platform CRM and conversations |
+| C12 | done on its branch | 2 | `documents/templates/{id}/preview`, `businesses/purges/{runId}/download` |
+| L-T12 | reserved for him; C12 is ready and **waits for the owner** | 19 | `/super-admin/users` ×5, `impersonate`, settings ×4, demo ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity` |
+| C2 | proposed | 5 | `/super-admin/reports` and `/feed`, `/super-admin/export/{businesses,invoices}`, `/admin/reports/xlsx` |
+| C7 | done, in round 7 | 2 | `/admin/finance/payment-links` |
+| C6 | done on its branch | 1 | `/i/{token}` |
+
+Order for C11: index with Saud's supplier purchases first (`SaudPurchases::forExpenses`, `SupplierBillRows::forExpenses`; C2 already has the sums proven for shop 5 in `c2/seed_saud.php`, reuse that seed), then paid and destroy (money and ledger), scope, attachment, restore and purge, types.
+Order for C10: notifications (who may see what), search, `/app`, language.
 
 ## 3. Differences found, by kind
 
@@ -42,11 +48,12 @@ Counted on `migration/integration` `c780555ea` from the running route table, 1,0
 
 | who | what |
 |---|---|
-| L-T5B | a refused expense shows `numeric`, `required`, `max` instead of the message (9 cases) |
+| L-T5B | a refused expense shows `numeric`, `required`, `max` instead of the message (9 cases). **Fixed in `984cf2e95`**, not measured here yet |
 | L-T5B | for a user whose language is English, Laravel writes the journal description of an expense as `Expense: …`; Node writes `مصروف: …`. Amounts equal |
 | C4 | `parseStr` in `settings/http.ts` writes `?a.b=1` as `a_b` in the page `url` |
 | C15, C16 | your generated `catch (\Throwable)` still swallows a failure of the library itself. C9's generator calls `R.fatal` first; `fatal` is now in the shared core. Regenerate with it |
-| C16 | the inbox opens for a shop whose subscription has expired; round 7 will say whether your last commits closed it |
+| C8 | a customer import over the size limits answers 500 instead of a refusal (`customer_import.ts` must catch C14's `TooLarge`; C14 told you) |
+| C3 | Node's queue worker has no time limit per job. Nothing to do now; it blocks the day a Node worker runs |
 
 **Closed here, nothing to do:** `/__t4/decisions` answered every user's role and permissions without a session, and `X-T4-Auth` named the session reason. Both are off unless `ABAAD_TEST_DIAGNOSTICS=1`, and never in production. A message written by another request while one is being answered is no longer deleted (`t4/session_write.ts`: pass `seenFlash(session)`, not a boolean).
 

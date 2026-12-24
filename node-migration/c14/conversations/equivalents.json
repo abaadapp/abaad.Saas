@@ -1,1 +1,4 @@
-{}
+{
+ "App\\Support\\CrmSignals::read:143": "التسميةُ التي يختارها هذا الشرط تُبدَّل في السطر الذي يليه (objectionLabel)",
+ "App\\Support\\Crm::lostReasonLabel:174": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها"
+}

@@ -48,6 +48,35 @@ const failed = await world(async (ids) => {
   const every = [still, ...everything, SRC.whatsapp(['failed', '968 9111', '2 hours'], ['delivered', '9222', '1 hour'])]
   for (const [k, sql] of Object.entries(SRC)) if (typeof sql === 'string') for (const who of ['admin_a', 'inventory_a']) { const [steps, more] = only(who, [alone, sql], walk(who, 10)); add(`source/${k} ${who}`, steps, more) }
   for (const [n, ...rows] of [['all failed', ['failed', '91', '1 hour'], ['failed', '91', '2 hours']], ['ours', ['failed', '91', '1 hour', '190'], ['delivered', '92', '2 hours']], ['ours recovered', ['failed', '91', '2 hours', '190'], ['delivered', '92', '1 hour']], ['numbers', ['failed', '+968-91', '2 hours'], ['failed', '92', '3 hours', '131026'], ['sent', '93', '1 hour'], ['delivered', '93', '1 hour']], ['same number written twice', ['failed', '+968-91', '2 hours'], ['read', '96891', '1 hour'], ['delivered', '95', '1 hour']], ['ours, others arrived before', ['failed', '91', '1 hour', '10'], ['delivered', '92', '2 hours']], ['ours, arrived after', ['failed', '91', '2 hours', '10'], ['delivered', '92', '1 hour']], ['reached later', ['failed', '91', '2 hours'], ['read', '91', '1 hour']], ['yesterday', ['failed', '91', '25 hours']], ['sent only', ['failed', '91', '2 hours'], ['sent', '92', '1 hour']], ['none', ['sent', '91', '1 hour']]]) add(`whatsapp/${n}`, ...only('admin_a', [alone, SRC.whatsapp(...rows)], walk('admin_a', 10)))
+  // ───── رقمُ المتجر على واتساب (C16) ─────
+  const own = "update businesses set whatsapp_enabled = true, whatsapp_own_allowed = true, whatsapp_mode = 'business_own' where id = 1"
+  const line = (o = {}, b = 1) => ins('whatsapp_connections', { owner_type: 'business', business_id: b, provider: 'meta', waba_id: `W${b}`, phone_number_id: `P${b}`, display_phone_number: '+968 9000 0000', access_token: ids.secret, status: 'active', connected_at: s(ago('3 days')), last_error_at: s(ago('2 hours')), ...o })
+  const row = (state, o = {}, b = 1) => ins('whatsapp_sender_adoptions', { business_id: b, whatsapp_connection_id: pick('whatsapp_connections', 0, b), phone_number_id: `P${b}`, phone: '+968 9000 0000', via: 'manual', state, created_at: s(ago('5 hours')), ...o })
+  const link = (o = {}, b = 1) => ins('whatsapp_client_links', { business_id: b, token_hash: `h${Math.random()}`.padEnd(64, '0').slice(0, 64), expires_at: s(T), connected_at: s(ago('2 days')), connected_phone: '+968 9111 1111', ...o })
+  const statuses = [...new Set([...ids.lines, 'other'])]
+  for (const st of statuses) add(`source/number ${st}`, ...only('admin_a', [alone, own, line({ status: st })], walk('admin_a', 10)))
+  for (const [n, ...sql] of [
+    ['shared mode', "update businesses set whatsapp_mode = 'abaad_shared', whatsapp_enabled = true where id = 1", line({ status: 'error' })],
+    ['token spoiled', own, line({ access_token: 'not encrypted' })],
+    ['token over', own, line({ token_expires_at: s(ago('1 hour')) })],
+    ['no number yet', own, line({ phone_number_id: null, status: 'pending' })],
+    ['two of a kind', own, line({ status: 'error' }), line({ status: 'inactive', phone_number_id: 'P9' })],
+    ['two kinds', own, line({ status: 'error' }), line({ status: 'expired', coexistence: true, phone_number_id: 'P9' })],
+    ['never said when', own, line({ status: 'error', last_error_at: null })],
+    ['sends refused', own, line({ billing_exempt: true }), ...ids.sends.map((code, i) => ins('whatsapp_messages', { business_id: 1, source_mode: 'business_own', event_type: 'x', direction: 'outbound', recipient_phone: '91', dedupe_key: `sr${i}`, status: 'failed', error_code: code, failed_at: s(ago('3 hours')), created_at: s(ago('3 hours')) }))],
+    ['refused then sent', own, line({ billing_exempt: true }), ins('whatsapp_messages', { business_id: 1, source_mode: 'business_own', event_type: 'x', direction: 'outbound', recipient_phone: '91', dedupe_key: 'a', status: 'failed', error_code: '190', failed_at: s(ago('3 hours')), created_at: s(ago('3 hours')) }, { business_id: 1, source_mode: 'business_own', event_type: 'x', direction: 'outbound', recipient_phone: '91', dedupe_key: 'b', status: 'sent', created_at: s(ago('1 hour')) })],
+    ['health on the row', own, line({ billing_exempt: true }), row('adopted', { adopted_at: s(ago('9 days')), health_code: 'number_off', health_params: '{"status":"FLAGGED"}', health_seen: 3, health_since: s(ago('4 hours')) })],
+    ['stopped billing', own, line(), ins('whatsapp_billings', { business_id: 1, waba_id: 'W1', state: 'stopped', code: 'billed_to_abaad', stopped_at: s(ago('1 day')) })],
+    ['adoptions', own, line(), row('adopted', { adopted_at: s(ago('2 days')) }), row('adopted', { adopted_at: s(ago('8 days')), phone: 'old' }), row('adopted', { adopted_at: s(ago('6 days')), phone: null }), row('closed', { code: 'plan' })],
+    ['links', link(), link({ connected_phone: null }), link({ connected_at: s(ago('8 days')) }), link({ connected_at: null }), link({}, 2)],
+    ['neighbour', "update businesses set whatsapp_enabled = true, whatsapp_own_allowed = true, whatsapp_mode = 'business_own' where id = 2", line({ status: 'error' }, 2), row('checking', { code: 'plan' }, 2), row('adopted', { adopted_at: s(ago('1 day')) }, 2)],
+  ]) for (const who of n === 'adoptions' || n === 'links' ? ['admin_a', 'inventory_a'] : ['admin_a']) add(`source/number: ${n} ${who}`, ...only(who, [alone, ...sql], walk(who, 10)))
+  for (const code of ids.codes) add(`waits/${code}`, ...only('admin_a', [alone, own, line({ status: 'inactive' }), row('checking', { code, checks: '{"templates":{"n":2,"total":5,"template":"order_ready","why":"x","status":"OFF"}}' })]))
+  add('waits/recently', ...only('admin_a', [alone, own, line({ status: 'inactive' }), row('checking', { code: 'plan', created_at: s(`${T} - interval '40 minutes'`) }), row('checking', { code: null })]))
+  // ───── طابعاتُ الصناديق (C4) ─────
+  const printer = (o = {}, device = ids.device) => ins('pos_peripherals', { business_id: 1, pos_device_id: device, name: 'طابعة', type: 'طابعة', connection: 'network', address: '192.168.1.50', port: 9100, active: true, ...o })
+  for (const [n, ...sql] of [['good', printer({ is_receipt_printer: true })], ['bad address', printer({ address: 'x y', is_receipt_printer: true })], ['disabled', printer({ is_receipt_printer: true, active: false }), printer({ address: '192.168.1.51' })], ['twice', printer({ is_receipt_printer: true }), printer({ name: 'أخرى' })], ['ambiguous', printer({}), printer({ address: '192.168.1.51', name: 'أخرى' })], ['auto elsewhere', printer({ is_receipt_printer: true }), printer({ address: '192.168.1.51', name: 'أخرى', auto_print: true })], ['on a revoked till', printer({ address: 'x y' }, ids.dead)], ['two faults', printer({ address: 'x y', is_receipt_printer: true }), printer({ address: 'x y', name: 'ب', auto_print: true })]])
+    for (const who of n === 'bad address' ? ['admin_a', 'inventory_a'] : ['admin_a']) add(`source/till ${n} ${who}`, ...only(who, [alone, ...sql], walk(who, 10)))
   for (const who of ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_e', 'super', 'psales']) add(`all/${who}`, ...only(who, every, [...walk(who, 18), xhr(get('/admin/notifications/feed')), history]))
   add('all/en', ...only('admin_a', [...every, `update users set locale = 'en' where id = ${uid('admin_a')}`], walk('admin_a', 18)))
   add('all/usd', [...enter('admin_a'), patch(SID, { current_branch: 1, display_currency: 'USD' }), ...walk('admin_a', 18)], { before: [...every, ...laid] })
@@ -101,7 +130,6 @@ const failed = await world(async (ids) => {
   const once = async ({ q, replies }) => { const [r] = await q('select count(*)::int n from notification_states'); const bad = replies.slice(2).filter((x) => x.status !== 200).length; return r.n === 1 && !bad ? null : `states=${r.n} bad=${bad}` }
   add('parallel/open', [...enter('admin_a'), async (ctx) => { const one = await on('open', REMIND)(ctx); return { parallel: Array(5).fill(one) } }], { before: base, invariant: once })
   add('parallel/dismiss', [...enter('admin_a'), { parallel: Array(5).fill(act('dismiss', { key: 'nothing-1' })) }], { before: base, invariant: async ({ q, replies }) => { const [r] = await q('select count(*)::int n from dismissed_notifications'); return r.n === 1 && replies.slice(2).every((x) => x.status === 200) ? null : `rows=${r.n} ${replies.map((x) => x.status)}` } })
-  // ما لم يُنقل يُسمّى ولا يسقط صامتًا (L-T11)
   return main('bell', L, run)
 }, ['seed.php', '../c2/seed.php', 'seed-panel.php'])
 process.exit(failed ? 1 : 0)

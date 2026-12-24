@@ -2192,8 +2192,8 @@
   "from": "'attempts = attempts + 1', ' and attempts < max_attempts'",
   "to": "'attempts = attempts + 1', ''",
   "by": [
-   "auth",
-   "^recovery/(parallel|check burns)"
+   "quiet",
+   ""
   ]
  },
  {
@@ -2202,8 +2202,8 @@
   "from": "return set(`verified_at = ${NOW}, used_at = ${NOW}`)",
   "to": "return (await set(`verified_at = ${NOW}, used_at = ${NOW}`)) || true",
   "by": [
-   "auth",
-   "^recovery/a right code"
+   "quiet",
+   ""
   ]
  },
  {
@@ -2294,6 +2294,259 @@
   "by": [
    "panel",
    "^roles/damaged"
+  ]
+ },
+ {
+  "id": "news/other shops numbers",
+  "file": "whatsapp_news.ts",
+  "from": "($2::bigint is null or business_id = $2) order by id desc",
+  "to": "($2::bigint is null or true) order by id desc",
+  "by": [
+   "bell",
+   "^source/number: neighbour"
+  ]
+ },
+ {
+  "id": "news/inactive hides the older",
+  "file": "whatsapp_news.ts",
+  "from": "    if (row.status !== INACTIVE) out.push(c)",
+  "to": "    out.push(c)",
+  "by": [
+   "bell",
+   "^source/number (inactive|error)"
+  ],
+  "equivalent": "‎problems‎ عند C16 تُسقط المفصولَ بنفسها؛ والسطرُ كما هو في ownNumbers"
+ },
+ {
+  "id": "news/one line per kind",
+  "file": "whatsapp_news.ts",
+  "from": "    if (seen.has(key)) continue\n",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/number: two"
+  ]
+ },
+ {
+  "id": "news/skip inactive first",
+  "file": "whatsapp_news.ts",
+  "from": "    if (seen.has(key)) continue\n",
+  "to": "    if (seen.has(key) || row.status === INACTIVE) continue\n",
+  "by": [
+   "bell",
+   "^source/number: two of a kind"
+  ]
+ },
+ {
+  "id": "news/oldest line",
+  "file": "whatsapp_news.ts",
+  "from": "order by id desc`,\n    [OWNER, bid]",
+  "to": "order by id`,\n    [OWNER, bid]",
+  "by": [
+   "bell",
+   "^source/number: two"
+  ]
+ },
+ {
+  "id": "news/no problems",
+  "file": "whatsapp_news.ts",
+  "from": "found !== null && found !== undefined",
+  "to": "false",
+  "by": [
+   "bell",
+   "^source/number error"
+  ]
+ },
+ {
+  "id": "news/since",
+  "file": "whatsapp_news.ts",
+  "from": "since: R.at(found, 'since') ?? null",
+  "to": "since: null",
+  "by": [
+   "bell",
+   "^source/number error"
+  ]
+ },
+ {
+  "id": "news/other shops adoptions",
+  "file": "whatsapp_news.ts",
+  "from": "where ($1::bigint is null or business_id = $1)\n        and ((state",
+  "to": "where ($1::bigint is null or true)\n        and ((state",
+  "by": [
+   "bell",
+   "^source/number: neighbour"
+  ]
+ },
+ {
+  "id": "news/adoption age",
+  "file": "whatsapp_news.ts",
+  "from": "adopted_at >= ${DAY} - $3 * interval '1 day'",
+  "to": "adopted_at >= ${DAY} - $3 * interval '9 day'",
+  "by": [
+   "bell",
+   "^source/number: adoptions"
+  ]
+ },
+ {
+  "id": "news/told too early",
+  "file": "whatsapp_news.ts",
+  "from": "and created_at <= ${DAY} - $5 * interval '1 minute'",
+  "to": "and $5::int > 0",
+  "by": [
+   "bell",
+   "^waits/recently"
+  ]
+ },
+ {
+  "id": "news/waits without a code",
+  "file": "whatsapp_news.ts",
+  "from": "and code is not null and",
+  "to": "and",
+  "by": [
+   "bell",
+   "^waits/recently"
+  ]
+ },
+ {
+  "id": "news/waits on others",
+  "file": "whatsapp_news.ts",
+  "from": ".filter((x) => who.includes(x.who))",
+  "to": "",
+  "by": [
+   "bell",
+   "^waits/"
+  ]
+ },
+ {
+  "id": "news/waiting words",
+  "file": "whatsapp_news.ts",
+  "from": "said(String(r.code), WhatsAppSender",
+  "to": "said('plan', WhatsAppSender",
+  "by": [
+   "bell",
+   "^waits/"
+  ]
+ },
+ {
+  "id": "news/adopted order",
+  "file": "whatsapp_news.ts",
+  "from": "order by id desc`,\n    [bid, ADOPTED",
+  "to": "order by id`,\n    [bid, ADOPTED",
+  "by": [
+   "bell",
+   "^source/number: adoptions"
+  ]
+ },
+ {
+  "id": "news/links of others",
+  "file": "whatsapp_news.ts",
+  "from": "where ($1::bigint is null or business_id = $1) and connected_at",
+  "to": "where ($1::bigint is null or true) and connected_at",
+  "by": [
+   "bell",
+   "^source/number: links"
+  ]
+ },
+ {
+  "id": "news/links age",
+  "file": "whatsapp_news.ts",
+  "from": "- $2 * interval '1 day' order by",
+  "to": "- $2 * interval '9 day' order by",
+  "by": [
+   "bell",
+   "^source/number: links"
+  ]
+ },
+ {
+  "id": "news/section",
+  "file": "bell.ts",
+  "from": "      section: 'integrations',\n      icon: 'message-circle',",
+  "to": "      icon: 'message-circle',",
+  "by": [
+   "bell",
+   "^source/number: (adoptions|links)"
+  ]
+ },
+ {
+  "id": "news/no phone",
+  "file": "bell.ts",
+  "from": "{ phone: r.phone || '—' }",
+  "to": "{ phone: r.phone ?? 'x' }",
+  "by": [
+   "bell",
+   "^source/number: adoptions"
+  ]
+ },
+ {
+  "id": "news/link no phone",
+  "file": "bell.ts",
+  "from": "{ phone: l.connected_phone || '—' }",
+  "to": "{ phone: l.connected_phone ?? 'x' }",
+  "by": [
+   "bell",
+   "^source/number: links"
+  ]
+ },
+ {
+  "id": "news/spoiled token breaks the bell",
+  "file": "whatsapp_news.ts",
+  "from": "    report(e)\n    return NONE",
+  "to": "    throw e",
+  "by": [
+   "bell",
+   "^source/number: token spoiled"
+  ]
+ },
+ {
+  "id": "news/tills suspected",
+  "file": "bell.ts",
+  "from": "issues.find((i) => i.level === CONFIRMED)",
+  "to": "issues[0]",
+  "by": [
+   "bell",
+   "^source/till"
+  ]
+ },
+ {
+  "id": "news/tills last fault",
+  "file": "bell.ts",
+  "from": "issues.find((i) => i.level === CONFIRMED)",
+  "to": "issues.findLast((i) => i.level === CONFIRMED)",
+  "by": [
+   "bell",
+   "^source/till two"
+  ]
+ },
+ {
+  "id": "news/tills reader",
+  "file": "bell.ts",
+  "from": "if (!off && this.settingsReader()) await",
+  "to": "if (!off) await",
+  "by": [
+   "bell",
+   "^source/till bad address"
+  ],
+  "equivalent": "الحارسُ مرّتان كما في Laravel: قسمُ الصفّ (‎add‎) يمنعه أيضًا"
+ },
+ {
+  "id": "news/tills section",
+  "file": "bell.ts",
+  "from": "        section: 'settings',\n        icon: 'printer',",
+  "to": "        icon: 'printer',",
+  "by": [
+   "bell",
+   "^source/till bad address"
+  ],
+  "equivalent": "الحارسُ مرّتان كما في Laravel: ‎settingsReader‎ يمنعه قبلها"
+ },
+ {
+  "id": "news/one cause said twice",
+  "file": "bell.ts",
+  "from": "    if (this.sender.broken.length) return\n",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/number: sends refused"
   ]
  }
 ]

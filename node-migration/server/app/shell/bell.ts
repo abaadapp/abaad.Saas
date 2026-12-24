@@ -104,8 +104,9 @@ class Bell {
     await this.receipts()
     await this.monthStart()
     await this.lowStock()
-    if (/^\(?true\)?$|^[1-9]/i.test(env('POS_TILL_HEALTH_BELL') ?? '') && this.settingsReader())
-      await this.tills()
+    // ‎(bool) env()‎: كلُّ نصٍّ صدقٌ إلّا هذه
+    const off = /^(0|\(?(false|null|empty)\)?)?$/i.test(env('POS_TILL_HEALTH_BELL') ?? '')
+    if (!off && this.settingsReader()) await this.tills()
     await this.boutiques()
     if (featureAllowed(this.w.shop, 'enterprise_alerts')) await this.branches()
     await this.dormant()
@@ -185,6 +186,8 @@ class Bell {
       this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger')
     for (const r of this.sender.waiting)
       this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning')
+    // وعلّةُ الرقم المعروضةُ تُغني: سببُ ما لم يصل واحد
+    if (this.sender.broken.length) return
     const d = await this.delivery()
     if (!d) return
     const { failed, customers, ours, failing } = d

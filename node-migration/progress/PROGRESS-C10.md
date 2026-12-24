@@ -23,7 +23,15 @@ Every scenario runs on live Laravel, then on Node, from one database snapshot, w
 | `c10/gen-constants.php --check` | equal to Laravel |
 | `c10/mutate.mjs` | 218 mutants: 212 killed, 6 equivalent (reason written in `mutants.json`), 0 survived. Sum of three runs: the full table, the bell part again after its scenarios were strengthened, and the new `setup` mutant |
 
-The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` end to end in one slot, at `b61dc8e2e`: **exit 0**, every step above with the same numbers (about 45 minutes). `run-all.sh`: running now.
+The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` end to end in one slot, at `b61dc8e2e`: **exit 0**, every step above with the same numbers (about 45 minutes). `run-all.sh`, one full run in one slot at the same commit (56 minutes): **exit 1, one step red.**
+
+| Step | Result |
+|---|---|
+| t4 71 · t4b 85 · **t4c 28/28 (switch off)** · t2 · t3 · t3b · t3c · t3d · t5-0 · t5a · t5b · t5lang · auto-fn · auto-scn · manifest | PASS |
+| t12 | skipped by the script (runs only in its own slot) |
+| auto-get | **FAIL**: 19,697 requests, 1,188 differences, none on a C10 route. 17 workbook/CSV export routes (file bytes) and `reports/orders` (status list): C2, the same families as in the integration report. `/admin/products/{id}`: 28 answers 501, see §7 |
+
+Two earlier `run-all` attempts do not count: one ran with a hook that removed T4's branches screen (t4, t4b, t4c red; hook corrected), one while PostgreSQL was stopped by my own clean-up command.
 
 ## 3. In progress · Next
 Nothing in progress. Backlog finished except the blocked items in §4.
@@ -73,6 +81,7 @@ Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-8): shared unnamed throttle 
 - **Traced: `session/expired` with the systems alternating.** Laravel's own behaviour, not Node's: the session sweep (2 of 100 requests) can delete an expired row inside the request that is renewing it, and the new session is lost (LARAVEL-DIFFERENCES C10-8). Proven on a test copy with the lottery at 1/1: the same difference every time. The runner now recognises the sweep, says so in its output and repeats that side; a session lost every time still fails.
 - **Device times in a downloaded backup: not reproduced** (46/46 in every run since). A cause was found in the comparator: it folds recent times to "n minutes ago", each side with its own clock, so an identical time on a folding edge looked different; shown with two clocks 60 ms apart. Both sides now share one clock. Please report it again if it returns, with the printed difference.
 - `setup` with a setting stored twice: fixed as in Laravel (`Vat::enabled` reads the first row, the steps read the last), with a scenario and a mutant.
+- C14 / L-T5B: `/admin/products/{id}` (T5A's page) answers 501 when the session has a display currency ("display currency chosen in the session"). `auto-get` reaches it now because `/admin/currency/{code}/switch` works in Node.
 - C2: `METRIC` in `reports/dashboard_page.ts` is private; please export it so that the bell's custom alerts can drop `metricValue` in `shell/alert_metrics.ts`.
 - T4 owner: `resume()` in `t4_controller.ts` redirects with the original query string appended after `to=…` (`…?to=%2Fadmin%2Fhelp%3Fpage%3D2&page=2`), because the redirect forwards the query. `to` itself is right, so the user lands correctly.
 - **C5 — one copy of the shared classes (coordinator's decision 3), proposal:** C5 already imports `shell/*`, so the single copy lives there. `shell/rate_limiter.ts` is the whole `RateLimiter` (hit, attempts, tooMany, availableIn, clear, key cleaning) and replaces `pos/support/throttle.ts`. For `PosTerminal`, `shell/pos_terminal.ts` now exports `deviceOf(cookieValue)`, which needs no `Web` and returns `bank_account_id` and `last_seen_at` too; it replaces `currentDevice` in `pos/support/terminal.ts`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. **Not agreed yet: it needs C5's confirmation.**

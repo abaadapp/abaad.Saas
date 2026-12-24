@@ -21,6 +21,7 @@ export class WhatsAppClientLinks {
   static get PIN_HOURS(): any { return R.once(this, 'PIN_HOURS', () => 24) }
   static get PREVIEW_AGENTS(): any { return R.once(this, 'PREVIEW_AGENTS', () => "/whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview/i") }
   static get CLOSED(): any { return R.once(this, 'CLOSED', () => "closed") }
+  static get BELL_DAYS(): any { return R.once(this, 'BELL_DAYS', () => 7) }
   static get USED(): any { return R.once(this, 'USED', () => "used") }
   static get REVOKED(): any { return R.once(this, 'REVOKED', () => "revoked") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
@@ -114,6 +115,11 @@ return null;
 let $state: any; 
 $state = WhatsAppClientLinks.state($link);
 return ((R.same($state, WhatsAppClientLinks.OPEN) && (((await R.prop($link, "business")) == null) || ((await WhatsAppClientLinks.refusal((await R.prop($link, "business")))) != null))) ? WhatsAppClientLinks.CLOSED : $state);
+  }
+
+  static async recent($limit: any, $businessId: any = null): Promise<any> {
+$limit = R.int($limit); if ($businessId != null) $businessId = R.int($businessId); 
+return (await R.call(R.call(R.call(R.call(R.call(WhatsAppClientLink.query().with("business:id,name"), "when", [$businessId, (($q: any): any => R.call($q, "where", ["business_id", $businessId]))]), "where", ["connected_at", ">=", R.call(F.now(), "subDays", [WhatsAppClientLinks.BELL_DAYS])]), "orderByDesc", ["connected_at"]), "limit", [$limit]), "get", []));
   }
 
   static async refusal($business: any): Promise<any> {

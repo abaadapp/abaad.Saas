@@ -11,8 +11,8 @@ export class WhatsAppConnection extends R.Model {
   static get INACTIVE(): any { return R.once(this, 'INACTIVE', () => "inactive") }
   static get KIND_API(): any { return R.once(this, 'KIND_API', () => "api") }
   static get ERROR(): any { return R.once(this, 'ERROR', () => "error") }
-  static get REAUTH(): any { return R.once(this, 'REAUTH', () => "reauthorization_required") }
   static get KIND_BUSINESS_APP(): any { return R.once(this, 'KIND_BUSINESS_APP', () => "business_app") }
+  static get REAUTH(): any { return R.once(this, 'REAUTH', () => "reauthorization_required") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
   static get REVOKED(): any { return R.once(this, 'REVOKED', () => "revoked") }
   static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }

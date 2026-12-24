@@ -845,5 +845,6 @@
  "support/int_param.ts | op | Math.abs(n) >= 2 ** 63 ⇒ >= ⇒ >": "خارج int64: ‏500 من الفرعين (TypeError في PHP، ورفضُ القاعدة هنا)",
  "support/int_param.ts | left | !/^[ \\t\\n\\r\\v\\f]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[ \\t\\n\\r\\v\\f]*$/.test(s) || outside(s, n) ⇒ !/^[ \\t\\n\\r\\v\\f]*[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?[ \\t\\n\\r\\v\\f]*$/.test(s)": "خارج int64: ‏500 من الفرعين (TypeError في PHP، ورفضُ القاعدة هنا)",
  "support/int_param.ts | cond | Number.isSafeInteger(n) ⇒ false": "النصُّ والعددُ يصلان القاعدةَ القيمةَ نفسَها",
- "support/ticket.ts | left | seenAt !== null && seenAt > 0 ⇒ seenAt !== null": "فرقُ الساعة عن صفرٍ أو سالبٍ يفوق اليومَ فلا يُؤخذ به"
+ "support/ticket.ts | left | seenAt !== null && seenAt > 0 ⇒ seenAt !== null": "فرقُ الساعة عن صفرٍ أو سالبٍ يفوق اليومَ فلا يُؤخذ به",
+ "http.ts | cond | sid ⇒ true": "بلا معرّفٍ لا يجد touchAndAge صفًّا فيعود false، وهي الحالُ نفسُها"
 }

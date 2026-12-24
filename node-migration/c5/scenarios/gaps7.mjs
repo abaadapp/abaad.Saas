@@ -38,7 +38,7 @@ export default (id) => {
   // ما يقع بين القراءة والقفل: تكلفةٌ تغيّرت، وورقةٌ حجزها أو أنهاها جهازٌ آخر
   const held = (step, lock, then) => (r) => ({ ...(typeof step === 'function' ? step(r) : step), held: { lock: [lock], then: [then] } })
   const [ask, buy] = sell(p('p_vase')); add('cost-moved', T1, [ask, held(buy, `select id from products where id = ${id.p_vase} for update`, `update products set cost = cost + 1.111 where id = ${id.p_vase}`)])
-  add('claim-taken', T1, held(post('/pos/print-jobs/claim'), `select id from print_jobs where status = 'pending' for update`, `update print_jobs set status = 'claimed', claimed_by_device_id = pos_device_id, claimed_at = '2026-12-02 10:00:00', claim_expires_at = '2027-06-01 10:00:00' where status = 'pending'`))
+  add('claim-taken', T1, held(post('/pos/print-jobs/claim'), `select id from print_jobs where status = 'pending' for update`, `update print_jobs set status = 'claimed', claimed_by_device_id = pos_device_id, claimed_at = '2026-12-02 10:00:00', claim_expires_at = '2027-06-01 10:00:00' where status = 'pending'`), `update print_jobs set updated_at = now() at time zone 'Asia/Muscat' where status = 'pending'`) // حديثةٌ كلُّها: وإلّا وقف الطلبُ عند إنهاء القديمة لا عند الحجز
   add('ack-late', T1, held(post(`/pos/print-jobs/${id.j_claimed}/ack`, { ok: true }), 'select id from print_jobs for update', `update print_jobs set status = 'printed' where id = ${id.j_claimed}`))
   return out
 }

@@ -6,4 +6,6 @@ export MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT="${MAIL_PORT:-$((ABAAD_NOD
 export QUEUE_CONNECTION=database
 # الإنهاءُ من Node نفسِه يُختبر هنا مفتوحًا؛ والأصلُ مغلق (c10/handover.mjs)
 export C10_NODE_ENDS_SESSIONS=1
+# وتنبيهُ أعطال الطابعات مشغَّلٌ في الطرفين (الأصلُ مطفأ: c10/handover.mjs)
+export POS_TILL_HEALTH_BELL=true
 exec bash "$(dirname "${BASH_SOURCE[0]}")/../servers.sh" "${1:-start}"

@@ -1,8 +1,6 @@
 /**
- * C4 — بريدُ الاستعادة من داخل الحساب: Admin\RecoveryEmailController. الناقلُ وعدّادُ المحاولات وتطبيعُ العنوان من C10 (shell/).
- * وRecoveryOtp هنا نسخةٌ صغيرة: دوالُّ shell/recovery.ts غيرُ مصدَّرة، وإصدارُ الرمز فيها يبتلع فشلَ البريد وهذا البابُ يقوله (PROGRESS-C4 §7).
+ * C4 — بريدُ الاستعادة من داخل الحساب: Admin\RecoveryEmailController. المحاولةُ والرمزُ والناقلُ وعدّادُ المحاولات من C10 (shell/).
  */
-import { randomInt } from 'node:crypto'
 import * as rules from '../core/validation/generated/admin_recovery_email_controller.js'
 import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { trim } from '../core/validation/php.js'
@@ -12,16 +10,16 @@ import { seconds } from '../shell/config.js'
 import { S } from '../shell/constants.js'
 import { mailConfigured, recoveryOtpMail, sendMail } from '../shell/mail.js'
 import { normalizeEmail } from '../shell/mask.js'
+import { checkOtp, issueOtp, openChallenge } from '../shell/recovery.js'
 import * as Limit from '../shell/rate_limiter.js'
 import { db } from '../t4/env.js'
 import { onAccountDomain } from './account.js'
 import { logActivity, NOW, randomToken } from './activity.js'
 import { Abort, back, type Ctx, type Reply } from './http.js'
-import { checkPassword, hashPassword } from './password.js'
-import { all, first, transaction } from './rows.js'
+import { checkPassword } from './password.js'
+import { first, transaction } from './rows.js'
 
-const { OTP_SENT, USED, VERIFY } = S.RECOVERY
-const after = (n: string) => `${NOW} + ${n} * interval '1 second'`
+const { USED, VERIFY } = S.RECOVERY
 const refuse = (c: Ctx, field: string, text: string, replace?: Record<string, unknown>): never => {
   throw ValidationException.withMessages({ [field]: c.t(text, replace) }, c.locale)
 }
@@ -48,39 +46,12 @@ export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
     )
 
   const token = randomToken(48)
-  const code = String(randomInt(100000, 1000000))
-  const lasts = seconds('PASSWORD_RECOVERY_OTP_TTL', 600)
   c.wrote = true
-  await db.query(
-    `update password_recovery_challenges set used_at = ${NOW}, state = $2, updated_at = ${NOW} where user_id = $1 and used_at is null`,
-    [c.user.id, USED]
-  )
-  const [challenge] = await all(
-    `insert into password_recovery_challenges (token, user_id, business_id, state, expires_at, ip_address, created_at, updated_at)
-     values ($1, $2, $3, $4, ${after('$5')}, $6, ${NOW}, ${NOW}) returning id`,
-    [
-      token,
-      c.user.id,
-      c.user.business_id,
-      OTP_SENT,
-      seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800),
-      c.http.request.ip(),
-    ]
-  )
-  await db.query(
-    `insert into password_recovery_otps (challenge_id, purpose, target_email, otp_hash, attempts, max_attempts, expires_at, created_at, updated_at)
-     values ($1, $2, $3, $4, 0, $5, ${after('$6')}, ${NOW}, ${NOW})`,
-    [
-      challenge.id,
-      VERIFY,
-      email,
-      await hashPassword(code),
-      seconds('PASSWORD_RECOVERY_OTP_MAX_ATTEMPTS', 5),
-      lasts,
-    ]
-  )
+  const row = { id: c.user.id, business_id: c.user.business_id }
+  const challenge = await openChallenge(row, token, c.http.request.ip())
+  const code = await issueOtp(challenge.id, VERIFY, email)
   try {
-    await sendMail(email, recoveryOtpMail(c.locale, code, Math.ceil(lasts / 60), false))
+    await sendMail(email, recoveryOtpMail(c.locale, code, Math.ceil(seconds('PASSWORD_RECOVERY_OTP_TTL', 600) / 60), false))
   } catch (e) {
     c.http.logger.error({ err: e }, 'recovery mail failed')
     const why = c.t('تعذّر إرسال الرمز الآن. حاول بعد قليل.')
@@ -93,21 +64,6 @@ export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
   )
 }
 
-/** المحاولةُ تُعدّ قبل المقارنة؛ والخاطئةُ الأخيرة تحرق الرمز */
-async function correct(otp: Record<string, any>, code: string): Promise<boolean> {
-  if (!otp.usable) return false
-  const [{ attempts }] = await all(
-    `update password_recovery_otps set attempts = attempts + 1, updated_at = ${NOW} where id = $1 returning attempts`,
-    [otp.id]
-  )
-  const right = await checkPassword(trim(code), otp.otp_hash)
-  if (right || attempts >= otp.max_attempts)
-    await db.query(
-      `update password_recovery_otps set used_at = ${NOW}, updated_at = ${NOW}${right ? `, verified_at = ${NOW}` : ''} where id = $1`,
-      [otp.id]
-    )
-  return right
-}
 export async function confirm(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const { code } = await request.validateSet(rules.confirm())
   const challenge = await first(
@@ -122,7 +78,7 @@ export async function confirm(c: Ctx, request: LaravelRequest): Promise<Reply> {
     [challenge.id, VERIFY]
   )
   c.wrote ||= otp?.usable === true
-  if (!otp || !(await correct(otp, code)))
+  if (!otp || !(await checkOtp(otp, code)))
     return refuse(c, 'code', 'الرمز غير صحيح أو منتهي الصلاحية.')
 
   const previous = c.user.recovery_email ?? null

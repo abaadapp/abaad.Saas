@@ -1,19 +1,7 @@
 #!/usr/bin/env python3
-"""C16 — يطبّق على نسخة اختبارٍ ما يطلبه PROGRESS-C16 §8 من الملفّات المشتركة، ويوجّه Meta في الطرفين إلى بديلٍ على 127.0.0.1. لا يُودَع ناتجُه. آمنُ الإعادة. يلي c4/hooks.py وc9/hooks.py."""
+"""C16 — مساراتُه صارت في الشجرة (دمجُ C13)، فلا يبقى إلّا بيئةُ المرجع: يوجّه Meta في الطرفين إلى بديلٍ على 127.0.0.1. لا يُودَع ناتجُه. آمنُ الإعادة. يلي c4/hooks.py وc9/hooks.py."""
 import os, pathlib, re
 poc = pathlib.Path(__file__).resolve().parent.parent
-routes = poc / 'server/start/routes.ts'
-s = routes.read_text()
-# أسطرُ T11 المكتوبة بيد (webhooks وadmin/whatsapp-inbox وadmin/integrations وinstagram) تحلّ محلَّها مساراتُ المانيفست؛ و/admin/employees/whatsapp-inbox و/admin/branches عند C4
-s = '\n'.join(l for l in s.split('\n') if not re.search(r'\[T11\w*, |T11\w* = \(\) => import', l))
-# شاشةُ الفروع تبقى لـT4 (t4 وt4b وt4c تقيسها: C10 §2) وتُحذف نسختُها من C4؛ وc4/hooks.py يحذف سطرَ القراءة من T4 فيُعاد
-if "router.get('/admin/branches'" not in s:
-    s = s.replace("router.put('/admin/branches/:id'", "router.get('/admin/branches', [T4Controller, 'branches'])\nrouter.put('/admin/branches/:id'", 1)
-c4 = poc / 'server/start/routes_c4.ts'
-c4.write_text(re.sub(r"  'admin\.branches\.(index|update)': \[C, '\w+'\],\n", '', c4.read_text()))
-if 'routes_c16' not in s:
-    s += "\nimport './routes_c16.js'\n"
-routes.write_text(s)
 # الرمزُ في ‎.env‎ لا في بيئة العمليّة وحدها: خادمٌ شُغِّل بلا t11/env.sh يبقى موجَّهًا إلى البديل
 # منفذا البديلَين من البيئة: مساران متوازيان لا يتقاسمان سجلَّ النداءات
 meta, rest = os.environ.get('T11_STUB_PORT', '8981'), os.environ.get('C9_STUB_PORT', '8980')
@@ -28,3 +16,17 @@ for k, v in want.items():
     s = re.sub(rf'^{k}=.*$\n?', '', s, flags=re.M)
 s = s.rstrip('\n') + '\n' + ''.join(f'{k}={v}\n' for k, v in want.items())
 e.write_text(s)
+# عنوانُ Paymob في المرجع منفذٌ مغلق (laravel-patches/apply.py): يُردّ إلى بديل C9 باسم مضيفه، كما يبلغه Node. الملفُّ يعيده c13/suite.sh مع خطّاف C9
+p = poc / 'laravel-ref/app/Providers/AppServiceProvider.php'
+s = p.read_text()
+old = "if ($u->getHost() === '127.0.0.1') { return $r; }"
+if old in s:
+    s = s.replace(old, "if ($u->getHost() === '127.0.0.1' && $u->getPort() !== 9) { return $r; }\n                if ($u->getPort() === 9) { $u = $u->withHost('oman.paymob.com')->withPort(null); }")
+    p.write_text(s)
+
+# مسارٌ لا يطابقه الموجّه (أداةٌ مجهولة، معرّفٌ حروف): Laravel يردّ 404 ومعها Cache-Control (PROGRESS-C16 §8؛ الملفُّ مشترك)
+p = poc / 'server/app/exceptions/handler.ts'
+s = p.read_text()
+old = "      ctx.response.status(status).removeHeader('content-type')\n"
+if 'no-cache, private' not in s and old in s:
+    p.write_text(s.replace(old, old + "      if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')\n"))

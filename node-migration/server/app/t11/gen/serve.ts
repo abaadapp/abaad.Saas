@@ -62,6 +62,11 @@ export function injected(cls: string, method: string, r: Req, params: any[]): an
   const sig = k.sig[method] as string[]
   return sig.map((n) => (n === '*request' ? r : n.startsWith('#') ? typed(left.shift()) : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
 }
+/** معاملُ مسارٍ معلَنٌ نموذجًا (‎@App\Models\X‎ في التوقيع): صفُّه، ومن لا صفَّ له ‎ModelNotFoundException‎ (‎SubstituteBindings‎) */
+export async function bind(cls: string, method: string, params: any[]): Promise<any[]> {
+  const sig = ((classOf(cls) as any).sig?.[method] as string[] | undefined)?.filter((n) => n !== '*request') ?? []
+  return Promise.all(params.map((x, i) => (sig[i]?.startsWith('@') ? (classOf(sig[i].slice(1)) as any).query().findOrFail(x) : x)))
+}
 /** معاملٌ معلَنٌ ‎int‎: نصٌّ لا يسعه int يرميه PHP ‎TypeError‎ ⇒ 500 (و‎#‎ في التوقيع من c16.patch) */
 const typed = (x: any) => { if (typeof x === 'string' && (!/^\s*[+-]?\d+\s*$/.test(x) || BigInt.asIntN(64, BigInt(x.trim().replace(/^\+/, ''))) !== BigInt(x.trim().replace(/^\+/, '')))) throw new Error('TypeError: must be of type int, string given'); return x }
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
@@ -141,7 +146,7 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
   const type = String(r.headers.get('content-type') ?? 'text/html')
   if (/^text\//i.test(type) && !/charset/i.test(type)) ctx.response.header('content-type', `${type}; charset=utf-8`) // ‎Response::prepare‎ في Symfony
   if (r.stream) ctx.response.header('content-disposition', disposition(r.stream.file))
-  if (r.headers.get('content-type') === '') { ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
+  if (r.headers.get('content-type') === '') { secure(ctx) /* البثُّ لا يمرّ بـsealHeaders */; ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
   return ctx.response.status(r.status).send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
 }
 /** جسمُ الإشعار كما يقرؤه ‎$request->input‎ من البايتات نفسها التي وُقّعت */

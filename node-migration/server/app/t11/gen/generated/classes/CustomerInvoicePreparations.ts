@@ -69,6 +69,7 @@ return null;
 }
 $waiting = (await R.call(R.call(R.call(R.call(CustomerInvoicePreparation.query().where("business_id", R.prop($payment, "business_id")), "whereNull", ["activated_at"]), "whereIn", ["customer_invoice_id", R.call(CustomerPaymentAllocation.query().where("customer_payment_id", R.prop($payment, "id")), "select", ["customer_invoice_id"])]), "orderBy", ["id"]), "pluck", ["customer_invoice_id"]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -147,6 +148,7 @@ return null;
 try {
 (await R.call(R.call(CustomerInvoicePreparation.query().where("customer_invoice_id", $invoiceId), "whereNull", ["activated_at"]), "update", [R.m(["activation_error", F.mb_substr(F.__("تعذّر إرسال المهمّة إلى لوحة التجهيز — ستُعاد المحاولة."), 0, 500)], ["updated_at", F.now()])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $inner = err;
 Log.error("customer invoice preparation: لم يُكتب سببُ السقوط", R.m(["invoice", $invoiceId], ["error", R.call($inner, "getMessage", [])]));
@@ -215,6 +217,7 @@ let $e: any; $invoiceId = R.int($invoiceId); if ($paymentId != null) $paymentId 
 try {
 (await CustomerInvoicePreparations.activate($invoiceId, CustomerInvoicePreparations.FROM_PAYMENT, $paymentId, $userId));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

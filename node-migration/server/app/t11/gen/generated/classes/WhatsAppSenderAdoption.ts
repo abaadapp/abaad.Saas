@@ -13,5 +13,10 @@ export class WhatsAppSenderAdoption extends R.Model {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   }
+
+  connection(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\WhatsAppConnection", "whatsapp_connection_id"]);
+  }
 }
 R.register(WhatsAppSenderAdoption)

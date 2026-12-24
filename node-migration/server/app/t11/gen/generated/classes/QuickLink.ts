@@ -46,6 +46,7 @@ let $response: any, $status: any; $auth = R.t($auth); $creates = R.t($creates);
 try {
 $response = (await R.fn($call)());
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Http\\Client\\ConnectionException")) {
 R.raise(new QuickLinkFailed(F.__("تعذّر الاتصال بـ Paymob — حاول مرّة أخرى بعد قليل."), 0, $creates));
 } else throw err

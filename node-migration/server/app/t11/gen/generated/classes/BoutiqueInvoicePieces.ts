@@ -118,6 +118,7 @@ return null;
 }
 (await BoutiqueInvoicePieces.assertCovered($invoice, $pieces));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 $e = err;
 R.raise(new RuntimeException(R.s((await R.call(R.call(F.collect(R.call($e, "errors", [])), "flatten", []), "first", []))), 0, $e));

@@ -25,4 +25,6 @@ array_push($c['asyncRuntime'], 'block', 'release');
 // دالّةٌ أصليّةٌ غيرُ متزامنة لا يعرفها المولّد تُنادى بلا await: يحرسها c16/lint.mjs
 array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen', 'App\Support\BooksPeriod::openOr', 'Illuminate\Support\Facades\Schema::getTableListing',
     ...array_map(fn ($m) => "App\\Support\\Ledger::$m", ['seedChart', 'ensureSystemAccounts', 'account', 'reverse', 'balance']));
+// وسيطٌ اختياريٌّ بالمرجع يصف ما وقع لمنادٍ يطلبه (رسالةُ الشاشة عند C6): لا يمرّره أحدٌ في هذا القسم، ويحرسه c16/lint.mjs
+$c['byRefOut'] = ['effect'];
 return $c;

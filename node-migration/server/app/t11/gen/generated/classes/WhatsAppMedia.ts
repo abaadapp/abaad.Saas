@@ -83,6 +83,7 @@ return R.m(["ok", false], ["contents", null], ["mime", null], ["message", F.__("
 try {
 $lookup = (await R.call(R.call(WhatsAppMedia.client($connection), "acceptJson", []), "get", [((R.s(WhatsAppMedia.base()) + "/") + R.s($mediaId))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["contents", null], ["mime", null], ["message", R.call($e, "getMessage", [])]);
@@ -96,6 +97,7 @@ $mime = R.s(R.call($lookup, "json", ["mime_type", ""]));
 try {
 $file = (await R.call(WhatsAppMedia.client($connection), "get", [$url]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["contents", null], ["mime", null], ["message", R.call($e, "getMessage", [])]);
@@ -171,6 +173,7 @@ return WhatsAppMedia.no("image_too_large", F.__("الصورةُ أكبرُ من 
 try {
 $response = (await R.call(R.call(WhatsAppMedia.client($connection), "attach", ["file", (await R.call(Storage.disk($disk), "get", [$path])), $name, R.m(["Content-Type", $mime])]), "post", [(((R.s(WhatsAppMedia.base()) + "/") + R.s(R.prop($connection, "phone_number_id"))) + "/media"), R.m(["messaging_product", "whatsapp"], ["type", $mime])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return WhatsAppMedia.no("network_error", R.call($e, "getMessage", []));

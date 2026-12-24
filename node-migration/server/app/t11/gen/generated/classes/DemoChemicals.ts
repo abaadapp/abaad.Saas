@@ -66,6 +66,7 @@ return null;
 try {
 (await InvoiceDeliveries.create((await R.call($invoice, "fresh", ["items"])), $quantities, R.m(["delivered_at", R.call(F.now(), "toDateString", [])], ["driver", R.at(R.l("سعيد — شاحنة 4521", "محمود — بيك أب 7733", "راشد — شاحنة 9014"), F.mt_rand(0, 2))]), null, F.__("أمين المستودع")));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
 if ((R.cmp($attempt, 4) >= 0)) {

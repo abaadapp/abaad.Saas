@@ -22,6 +22,7 @@ $row = null;
 try {
 $row = (await TillCatalogSwitch.row());
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

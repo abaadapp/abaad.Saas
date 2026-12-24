@@ -10,6 +10,7 @@ export class Contention {
 try {
 return (await DB.transaction($write, 1));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Database\\UniqueConstraintViolationException")) {
 return null;
 } else throw err
@@ -21,6 +22,7 @@ let $e: any;
 try {
 return (await DB.transaction($write, 1));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Database\\UniqueConstraintViolationException")) {
 $e = err;
 return (await R.fn($collided)($e));
@@ -34,6 +36,7 @@ L1: for (($attempt = 1); (R.cmp($attempt, $times) <= 0); (($attempt = R.num($att
 try {
 return (await DB.transaction($write, 1));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Database\\UniqueConstraintViolationException")) {
 $e = err;
 if (R.same($attempt, $times)) {

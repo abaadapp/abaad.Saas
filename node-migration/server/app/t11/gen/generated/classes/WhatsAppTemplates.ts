@@ -90,6 +90,11 @@ R.call($row, "forceFill", [R.m(["meta_status", null], ["meta_synced_at", null], 
 }
   }
 
+  static async seedPlatformDefaults($language: any = null): Promise<any> {
+if ($language != null) $language = R.s($language); 
+(await WhatsAppTemplates.seed(WhatsAppMode.OWNER_PLATFORM, null, $language));
+  }
+
   static async snapshot($scope: any, $businessId: any, $template: any, $language: any, $variables: any): Promise<any> {
 let $mappingQuery: any, $mapping: any, $body: any, $values: any, $known: any, $text: any; $scope = R.s($scope); if ($businessId != null) $businessId = R.int($businessId); if ($template != null) $template = R.s($template); if ($language != null) $language = R.s($language); 
 if (F.blank($template)) {

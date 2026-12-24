@@ -12,5 +12,9 @@ for (const [f, t] of src) { let i = 0; while ((i = t.indexOf('R.call(', i)) >= 0
 for (const [n, f] of miss) console.log(`✗ ${n}  ← ${[...f].slice(0, 4).join(' ')}`)
 // نداءٌ غيرُ متزامنٍ بلا await على ما كُتب بيد (native/): قيدٌ يُكتب بعد تثبيت معاملته
 for (const f of readdirSync(G + 'native')) for (const c of readFileSync(G + 'native/' + f, 'utf8').split(/^export class /m).slice(1)) { const k = /^\w+/.exec(c)[0]; for (const m of c.matchAll(/^ {2}static async (\w+)\(/gm)) for (const [g, t] of src) for (const x of t.matchAll(new RegExp(`(await )?\\b${k}\\.${m[1]}\\(`, 'g'))) if (!x[1]) miss.set(`بلا await: ${k}.${m[1]}`, new Set([g])) }
+// ‎CustomerInvoicePreparations::save‎ وسيطُه الرابع بالمرجع (config.php › byRefOut): من مرّره ضاع عليه ما وقع
+for (const [g, t] of src) for (const m of t.matchAll(/CustomerInvoicePreparations\.save\(([^;]*)\);/g)) if (m[1].split(',').length > 3) miss.set('وسيطٌ بالمرجع: CustomerInvoicePreparations.save', new Set([g]))
+// عنوانُ اختبارٍ تسرّب من المرجع المرقَّع إلى المولَّد
+for (const [g, t] of src) if (/127\.0\.0\.1|localhost:\d/.test(t)) miss.set('عنوانُ اختبارٍ في المولَّد', new Set([g]))
 for (const [n, f] of [...miss].filter(([n]) => n.startsWith('بلا'))) console.log(`✗ ${n}  ← ${[...f]}`)
 console.log(`C16-LINT ${miss.size ? 'FAIL ' + miss.size : 'ok'}`); process.exit(miss.size ? 1 : 0)

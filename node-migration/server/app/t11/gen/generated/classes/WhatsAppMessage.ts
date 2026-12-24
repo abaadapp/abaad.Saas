@@ -11,6 +11,11 @@ export class WhatsAppMessage extends R.Model {
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   }
 
+  connection(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\WhatsAppConnection", "whatsapp_connection_id"]);
+  }
+
   customer(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Customer"]);

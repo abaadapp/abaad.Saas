@@ -197,6 +197,7 @@ return null;
 try {
 $invoice = (await WhatsAppOrderCheckout.invoice($business, $session));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "App\\Support\\WhatsAppOrderPriceChanged")) {
 $e = err;
 (await WhatsAppOrders.reconfirm($business, $session, R.prop($e, "preview")));
@@ -211,6 +212,7 @@ return null;
 try {
 $link = ((R.prop($session, "payment_link_id") != null) ? (await R.call(CustomerPaymentLink.query().where("business_id", R.prop($business, "id")), "findOrFail", [R.prop($session, "payment_link_id")])) : R.at((await PaymentLinks.forInvoice($invoice, $userId, undefined, undefined, $replaceUncertain)), 0));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -287,6 +289,7 @@ $amount = Money.format(R.num(R.prop($invoice, "total")), (await Storefront.curre
 $row = (await WhatsAppOrders.template($business, $session, WhatsAppEvent.ORDER_PAID, R.l(R.s((R.at($d, "name") ?? "")), R.s(R.prop($invoice, "number")), $amount, R.s(($when ?? "—"))), ("paid:" + R.s($attempt))));
 (await WhatsAppOrders.recordSend(R.int(R.prop($session, "id")), WhatsAppOrders.SEND_PAID, "log", R.prop($row, "id"), (($row == null) || !R.same(R.prop($row, "status"), WhatsAppStatus.QUEUED))));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -314,6 +317,7 @@ if (($attempt != null)) {
 (await WhatsAppOrders.notifyPaid((await R.call($session, "fresh", [])), $attempt));
 }
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -337,6 +341,7 @@ return false;
 try {
 return (await WhatsAppOrders.take($business, $connection, $message, $row));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -442,6 +447,7 @@ $name = R.s((R.at(R.arr(R.prop($session, "details")), "name") ?? ""));
 $row = (await WhatsAppOrders.template($business, $session, WhatsAppEvent.ORDER_PAYMENT_LINK, R.l($name, R.s(R.prop($invoice, "number")), $amount, R.s(R.prop($link, "short_url"))), ((("link:" + R.s(R.prop($link, "id"))) + ":") + R.s($attempt))));
 (await WhatsAppOrders.recordSend(R.int(R.prop($session, "id")), WhatsAppOrders.SEND_LINK, "log", R.prop($row, "id"), (($row == null) || !R.same(R.prop($row, "status"), WhatsAppStatus.QUEUED))));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

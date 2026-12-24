@@ -839,7 +839,7 @@ export class Builder {
     return (this.model ? this.clone().whereKey(k) : this.clone().where('id', '=', k)).first(...c)
   }
   async findOrFail(k: any): Promise<any> {
-    return (await this.find(k)) ?? notFound(this.model)
+    return (await this.find(k)) ?? notFound(this.model, k)
   }
   async value(c: any): Promise<any> {
     const r = await this.first(c)
@@ -1036,10 +1036,10 @@ class JoinClause extends Builder {
     return new JoinClause()
   }
 }
-const notFound = (M: any): never => {
+const notFound = (M: any, id?: any): never => {
   throw new PhpError(
     'Illuminate\\Database\\Eloquent\\ModelNotFoundException',
-    `No query results for model [${M?.fqcn}].`
+    `No query results for model [${M?.fqcn}]${id === undefined ? '.' : ` ${s(id)}`}`
   )
 }
 

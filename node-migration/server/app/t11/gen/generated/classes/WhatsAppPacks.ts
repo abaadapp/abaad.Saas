@@ -1,19 +1,45 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { WhatsAppMessagePack } from './WhatsAppMessagePack.js'
+import { Billing } from './Billing.js'
+import { Invoice } from './Invoice.js'
+import { PlatformPaper } from './PlatformPaper.js'
 import { Activity } from './Activity.js'
+import { WhatsAppMessagePack } from './WhatsAppMessagePack.js'
 import { Setting } from './Setting.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class WhatsAppPacks {
   static fqcn = "App\\Support\\WhatsAppPacks"
-  static get PRICE_KEY(): any { return R.once(this, 'PRICE_KEY', () => "whatsapp_pack_price") }
-  static get FALLBACK_PRICE(): any { return R.once(this, 'FALLBACK_PRICE', () => 7.5) }
   static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "مطلوبة") }
-  static get SIZE_KEY(): any { return R.once(this, 'SIZE_KEY', () => "whatsapp_pack_size") }
-  static get FALLBACK_SIZE(): any { return R.once(this, 'FALLBACK_SIZE', () => 500) }
   static get OPEN(): any { return R.once(this, 'OPEN', () => R.l(WhatsAppPacks.REQUESTED, WhatsAppPacks.INVOICED)) }
   static get INVOICED(): any { return R.once(this, 'INVOICED', () => "مصدَّرة") }
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
+  static get PRICE_KEY(): any { return R.once(this, 'PRICE_KEY', () => "whatsapp_pack_price") }
+  static get FALLBACK_PRICE(): any { return R.once(this, 'FALLBACK_PRICE', () => 7.5) }
+  static get SIZE_KEY(): any { return R.once(this, 'SIZE_KEY', () => "whatsapp_pack_size") }
+  static get FALLBACK_SIZE(): any { return R.once(this, 'FALLBACK_SIZE', () => 500) }
+
+  static async approve($pack: any): Promise<any> {
+
+if (!R.same(R.prop($pack, "status"), WhatsAppPacks.REQUESTED)) {
+return $pack;
+}
+return (await DB.transaction((async () => { let $invoice: any; $invoice = (await Invoice.query().create(R.m(["number", (await Billing.nextNumber())], ["business_id", R.prop($pack, "business_id")], ["plan_id", null], ["amount", R.num(R.prop($pack, "amount"))], ["issued_at", F.now()], ["status", Billing.UNPAID], ["kind", Billing.KIND_MESSAGES], ["note", (R.s((await R.prop($pack, "messages"))) + " رسالة واتساب")])));
+(await PlatformPaper.freeze($invoice, "messages", R.l(R.m(["type", "messages"], ["code", "messages"], ["unit", R.num(R.prop($pack, "amount"))], ["recurring", false], ["name", (await PlatformPaper.worded("حزمة رسائل واتساب — :n رسالة", R.m(["n", (await R.prop($pack, "messages"))])))]))));
+(await R.call($pack, "update", [R.m(["status", WhatsAppPacks.INVOICED], ["invoice_id", R.prop($invoice, "id")])]));
+(await Activity.log("created", ("أُصدرت فاتورة حزمة رسائل: " + R.s(R.prop($invoice, "number"))), R.m(["business_id", null], ["subject_id", R.prop($pack, "business_id")], ["subject_type", "business"])));
+return (await R.call($pack, "fresh", [])); })));
+  }
+
+  static async cancel($pack: any): Promise<any> {
+
+if (!F.in_array(R.prop($pack, "status"), WhatsAppPacks.OPEN, true)) {
+return $pack;
+}
+(await R.call($pack, "update", [R.m(["status", WhatsAppPacks.CANCELLED], ["decided_at", F.now()])]));
+(await Activity.log("deleted", "أُلغي طلب حزمة رسائل واتساب", R.m(["business_id", null], ["subject_id", R.prop($pack, "business_id")], ["subject_type", "business"])));
+return (await R.call($pack, "fresh", []));
+  }
 
   static async forPlatform($business: any, $limit: any = 10): Promise<any> {
 $limit = R.int($limit); 

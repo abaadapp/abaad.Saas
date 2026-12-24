@@ -16,6 +16,7 @@ return null;
 try {
 $value = (await R.call(R.call(R.call(R.call(DB.table("settings"), "where", ["business_id", $businessId]), "where", ["key", SupplierBillMode.KEY]), "orderByDesc", ["id"]), "value", ["value"]));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }

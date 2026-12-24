@@ -110,7 +110,7 @@ $when = R.call(F.now(), "copy", []);
 if (R.t(R.call($when, "gt", [this.today]))) {
 return null;
 }
-(await R.call(this.queue, "insert", [R.l(R.call($when, "copy", []), $label, $event), (-R.num(R.add((R.num(R.call($when, "getTimestamp", [])) * 100000), (_t1 = R.num(this.seq), R.setProp(this, "seq", _t1 + 1), _t1))))]));
+(await R.call(this.queue, "insert", [R.l(R.call($when, "copy", []), $label, $event), (-R.num(R.add((R.num(R.call($when, "getTimestamp", [])) * 100000), ((_t1 = R.num(this.seq) + 1, R.setProp(this, "seq", _t1), _t1) - 1))))]));
   }
 
   async available($branch: any, $productId: any, $shelf: any = null): Promise<any> {
@@ -386,6 +386,7 @@ if (((R.int($n) % R.int(150)) === 0)) {
 try {
 (await DB.transaction((($event: any): any => ((): any => $event()))($event)));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Database\\QueryException")) {
 $e = err;
 R.raise($e);

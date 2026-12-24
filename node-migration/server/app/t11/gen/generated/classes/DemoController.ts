@@ -34,6 +34,7 @@ $business = (await this.demo($id));
 $name = R.prop($business, "name");
 (await DemoStore.destroy($business));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
 return R.call(F.back(), "withErrors", [R.m(["store", R.call($e, "getMessage", [])])]);
@@ -59,6 +60,7 @@ $data = (await R.call($request, "validate", [R.m(["size", R.l("required", "strin
 try {
 $business = (await DemoStore.reseed((await this.demo($id)), R.at($data, "size")));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
 return R.call(F.back(), "withErrors", [R.m(["size", R.call($e, "getMessage", [])])]);
@@ -73,6 +75,7 @@ $data = (await R.call($request, "validate", [R.m(["name", R.l("required", "strin
 try {
 $business = (await DemoStore.create(R.at($data, "name"), R.at($data, "size"), (R.at($data, "profile") ?? "ورود")));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
 return R.call(F.back(), "withErrors", [R.m(["name", R.call($e, "getMessage", [])])]);

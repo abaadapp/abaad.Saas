@@ -1,147 +1,17 @@
 --- a/Emitter.php
 +++ b/Emitter.php
-@@ -297,9 +297,13 @@
-             if ($async) { $this->p->asyncVars[$var->name] = true; }
-             return $this->v($var->name).' = '.$x;
-         }
--        return $this->write($var, $this->copy($rhs, $this->isMutated($rhs) || $this->isMutated($var) || ($var instanceof Expr\ArrayDimFetch)));
-+        return $this->write($var, $this->copy($rhs, $this->isMutated($rhs) || $this->isMutated($var) || ($var instanceof Expr\ArrayDimFetch) || $rhs instanceof Expr\Assign));
-     }
- 
-+    /** أتساوي كتابةُ الهدف في JS قيمةَ ما كُتب؟ ‎`return $a[$k] = $v`‎ قيمتُه ‎$v‎، وR.put يعيد المصفوفةَ كلَّها */
-+    private function valued(Expr $var): bool { return ! ($var instanceof Expr\ArrayDimFetch || $var instanceof Expr\PropertyFetch); }
-+    private function assigned1(Expr $var, string $x): string { $t = $this->tmp(); return "($t = $x, ".$this->write($var, $t).", $t)"; }
-+
-     private function destructure(Expr $list, string $from): array
-     {
-         $out = []; $i = 0;
-@@ -329,7 +333,7 @@
-         $this->fail('write '.get_class($var), $var);
-     }
- 
--    private function assignOp(Expr\AssignOp $e): string
-+    private function assignOp(Expr\AssignOp $e, bool $used = false): string
-     {
-         $cur = $this->e($e->var);
-         if ($e instanceof Expr\AssignOp\Coalesce) {
-@@ -348,7 +352,7 @@
-             $e instanceof Expr\AssignOp\BitwiseOr => "R.int($cur) | R.int(".$this->e($e->expr).')',
-             default => $this->fail(get_class($e), $e),
-         };
--        return $this->write($e->var, $op);
-+        return $used && ! $this->valued($e->var) ? $this->assigned1($e->var, $op) : $this->write($e->var, $op);
-     }
- 
-     // ── الخصائص والدوالّ
-@@ -528,6 +532,9 @@
-         return 'new '.$this->cls($e->class).'('.$this->args($e->args, $this->p->methodSig($c, '__construct')).')';
-     }
- 
-+    /** @var array<string, true> ما يُسند في الدالّة الحاليّة أكثرَ من مرّة أو داخل حلقة */
-+    public array $multi = [];
-+
-     /** @return array{0: string, 1: bool} */
-     public function closure(Expr\Closure|Expr\ArrowFunction $e): array
-     {
-@@ -537,9 +544,15 @@
-             $assigned = Mutations::assigned($e->stmts);
-             foreach ($e->uses as $u) { if (! $u->byRef && isset($assigned[$u->var->name])) { $wrap[$u->var->name] = $this->v($u->var->name); } elseif ($u->byRef) { $this->declare($u->var->name); } }
-         }
-+        // الالتقاطُ بالقيمة: متغيّرٌ يُسند في الخارج أكثرَ من مرّة (أو في حلقة) تُؤخذ قيمتُه الآن لا حين تُنادى الدالّة
-+        $free = $e instanceof Expr\Closure ? array_map(fn ($u) => $u->var->name, array_filter($e->uses, fn ($u) => ! $u->byRef)) : Mutations::free($e);
-+        $kept = array_values(array_filter($free, fn ($n) => isset($this->multi[$n]) && ! isset($wrap[$n]) && $n !== 'this' && ! $outer->view));
-         $this->s = $s;
-+        $was = array_map(fn ($n) => $this->isMutated(new Expr\Variable($n)) ? 'R.cp('.$this->v($n).')' : $this->v($n), $kept);
-         foreach (array_keys($wrap) as $w) { $s->params[$w] = 'use'; }
--        [$ps, $pre] = $this->params($e->params);
-+        [$ps, $pre] = $this->params($e->params, true);
-+        // وما يُعدَّل في الداخل يبدأ من القيمة الملتقَطة في كلّ نداء
-+        foreach (array_keys($wrap) as $w) { $pre .= "let \$$w: any = R.cp(\$$w\$0); "; }
-         $loop = $this->loop; $this->loop = [];
-         $body = $e instanceof Expr\ArrowFunction ? 'return '.$this->e($e->expr) : $this->stmts($e->stmts);
-         $this->loop = $loop;
-@@ -550,7 +563,9 @@
-         if ($e instanceof Expr\ArrowFunction && $idle !== '' && $decl === '' && $pre === '') { $body = 'return ('.str_replace('; ', ', ', $idle).substr($body, 7).')'; } else { $decl .= $idle; }
-         $js = $e instanceof Expr\ArrowFunction && $decl === '' && $pre === '' ? "($a($ps)".($s->await ? '' : ': any').' => '.substr($body, 7).')' : "($a($ps)".($s->await ? '' : ': any').' => { '.$decl.$pre.$body.' })';
-         if ($e->params && $e->params[0]->byRef) { if (count($e->params) !== 1) { $this->fail('by-ref closure', $e); } $js = 'R.byref('.preg_replace('/ \}\)$/', '; return $'.$e->params[0]->var->name.' })', $js).')'; }
--        if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.': any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
-+        if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.'$0: any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
-+        foreach ($kept as $i => $w) { if (! preg_match('/\$'.preg_quote($w, '/').'(?![\w$])/', $js)) { unset($kept[$i], $was[$i]); } }
-+        if ($kept) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.': any', $kept))."): any => $js)(".implode(', ', $was).')'; }
-         return [$js, $s->await];
-     }
- 
-@@ -569,7 +584,7 @@
-     }
- 
-     /** @return array{0: string, 1: string} */
--    public function params(array $params): array
-+    public function params(array $params, bool $closure = false): array
-     {
-         $ps = []; $pre = '';
-         foreach ($params as $p) {
-@@ -577,6 +592,7 @@
-             $tn = $t instanceof Node\Identifier || $t instanceof Node\Name ? strtolower($t->toString()) : '';
+@@ -591,7 +591,7 @@
              $this->s->params[$n] = in_array($tn, ['callable', 'closure'], true) ? 'callable' : 'p';
              $x = '$'.$n.': any';
-+            // وسيطٌ بالمرجع يضيع أثرُه على المنادي: يُرفض عند التوليد ولا يُخمَّن (الإغلاقاتُ لها R.byref)
+             // وسيطٌ بالمرجع يضيع أثرُه على المنادي: يُرفض عند التوليد ولا يُخمَّن (الإغلاقاتُ لها R.byref)
+-            if ($p->byRef && ! $closure) { $this->fail('by-ref parameter', $p); }
++            if ($p->byRef && ! $closure && ! ($p->default && in_array($n, $this->p->cfg['byRefOut'] ?? [], true))) { $this->fail('by-ref parameter', $p); }
              if ($p->variadic) { $ps[] = '...$'.$n.'$: any[]'; $pre .= "let \$$n: any = R.l(...\$$n\$); "; continue; }
              if ($p->default) { $x .= ' = '.$this->e($p->default); }
              $ps[] = $x;
-@@ -602,6 +618,7 @@
-                 if ($s->expr instanceof Expr\Assign && $s->expr->var instanceof Expr\Variable && $s->expr->var->name === '__currentLoopData') { return 'v.__currentLoopData = '.$this->e($s->expr->expr); }
-                 if ($s->expr instanceof Expr\Assign) { return $this->assign($s->expr->var, $s->expr->expr); }
-                 if ($s->expr instanceof Expr\AssignOp) { return $this->assignOp($s->expr); }
-+                if (($s->expr instanceof Expr\PostInc || $s->expr instanceof Expr\PreInc || $s->expr instanceof Expr\PostDec || $s->expr instanceof Expr\PreDec) && ! $s->expr->var instanceof Expr\Variable) { return $this->write($s->expr->var, 'R.num('.$this->e($s->expr->var).') '.($s->expr instanceof Expr\PostInc || $s->expr instanceof Expr\PreInc ? '+' : '-').' 1'); }
-                 return $this->e($s->expr);
-             case $s instanceof Stmt\Return_: return $s->expr ? 'return '.$this->e($s->expr) : 'return null';
-             case $s instanceof Stmt\If_:
-@@ -661,7 +678,7 @@
-     {
-         $o = "try {\n".$this->stmts($s->stmts)."\n}";
-         if ($s->catches) {
--            $o .= ' catch (err: any) {'."\n"; $first = true; $all = false;
-+            $o .= ' catch (err: any) {'."\n".(($this->p->cfg['caught'] ?? false) ? "err = R.caught(err)\n" : ''); $first = true; $all = false;
-             foreach ($s->catches as $c) {
-                 $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
-                 $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
-@@ -695,6 +712,33 @@
-         return $out;
-     }
- 
-+    /** ما يُسند أكثرَ من مرّة أو داخل حلقة */
-+    public static function multi(array $stmts): array
-+    {
-+        $n = []; $add = function ($v, int $by) use (&$n, &$add) { while ($v instanceof Expr\ArrayDimFetch) { $v = $v->var; } if ($v instanceof Expr\Variable && is_string($v->name)) { $n[$v->name] = ($n[$v->name] ?? 0) + $by; } elseif ($v instanceof Expr\List_ || $v instanceof Expr\Array_) { foreach ($v->items as $i) { if ($i) { $add($i->value, $by); } } } };
-+        $go = function ($x, int $by) use (&$go, $add) {
-+            if (is_array($x)) { foreach ($x as $y) { $go($y, $by); } return; }
-+            if (! $x instanceof Node) { return; }
-+            $in = $x instanceof Stmt\Foreach_ || $x instanceof Stmt\For_ || $x instanceof Stmt\While_ || $x instanceof Stmt\Do_ ? 2 : $by;
-+            if ($x instanceof Stmt\Foreach_) { $add($x->valueVar, 2); if ($x->keyVar) { $add($x->keyVar, 2); } }
-+            if ($x instanceof Expr\Assign || $x instanceof Expr\AssignOp || $x instanceof Expr\PostInc || $x instanceof Expr\PreInc || $x instanceof Expr\PostDec || $x instanceof Expr\PreDec) { $add($x->var, $in); }
-+            foreach ($x->getSubNodeNames() as $k) { $go($x->$k, $in); }
-+        };
-+        $go($stmts, 1);
-+
-+        return array_filter($n, fn ($c) => $c > 1);
-+    }
-+
-+    /** ما تلتقطه الدالّةُ السهميّة من خارجها */
-+    public static function free(Expr\ArrowFunction $e): array
-+    {
-+        $in = self::assigned([new Stmt\Expression($e->expr)]); $use = []; $find = new \PhpParser\NodeFinder;
-+        foreach ($find->findInstanceOf([$e], \PhpParser\Node\Param::class) as $p) { $in[$p->var->name] = true; }
-+        foreach ($find->findInstanceOf([$e->expr], Expr\Variable::class) as $v) { if (is_string($v->name) && ! isset($in[$v->name])) { $use[$v->name] = true; } }
-+
-+        return array_keys($use);
-+    }
-+
-     public static function assigned(array $stmts): array
-     {
-         $out = self::of($stmts);
 --- a/Program.php
 +++ b/Program.php
-@@ -201,7 +201,7 @@
+@@ -202,7 +202,7 @@
                  if (! $hit || $m->isStatic()) { continue; }
                  $o = $this->owner($c, $n); if ($o) { $this->methods["$o::$n"] ??= 'name'; $this->classes[$o] = true; }
                  $rel = $m->getReturnType() instanceof ReflectionNamedType && is_subclass_of($m->getReturnType()->getName(), Illuminate\Database\Eloquent\Relations\Relation::class);
@@ -150,28 +20,20 @@
                  if ($acc && isset($this->asyncNames[$n])) { $this->asyncProps[$acc] = true; }
              }
          }
-@@ -254,7 +254,7 @@
+@@ -255,7 +255,7 @@
          if ($queued) { $ext = $ext ?: 'R.Job'; $body .= '  static own = '.json_encode(array_values(array_map(fn ($p) => $p->getName(), array_filter($r->getProperties(), fn ($p) => ! $p->isStatic() && ! $p->hasDefaultValue() && $p->getDeclaringClass()->getName() === $c && ! in_array($p->getName(), ['connection', 'queue', 'delay', 'afterCommit', 'middleware', 'job'], true) && (new ReflectionClass($c))->getConstructor() && in_array($p->getName(), array_map(fn ($x) => $x->getName(), array_filter((new ReflectionClass($c))->getConstructor()->getParameters(), fn ($x) => $x->isPromoted())), true)))))."\n"; }
          $body .= '  static fqcn = '.Emitter::js($c)."\n";
          if (str_ends_with($c, 'Controller')) { // وسائطُ كلّ فعلٍ كما يحقنها Laravel: الطلبُ بنوعه، وما سواه من معاملات المسار بترتيبها
 -            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : $p->getName(), $m->getParameters()); } }
-+            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : ($p->getType() instanceof ReflectionNamedType && $p->getType()->getName() === 'int' ? '#' : '').$p->getName(), $m->getParameters()); } }
++            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : ($p->getType() instanceof ReflectionNamedType && $p->getType()->getName() === 'int' ? '#'.$p->getName() : ($p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Database\Eloquent\Model::class, true) ? '@'.$p->getType()->getName() : $p->getName())), $m->getParameters()); } }
              $body .= '  static sig: Record<string, string[]> = '.json_encode((object) $sig)."\n";
          }
          if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
-@@ -271,13 +271,14 @@
-         $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
-         foreach ($ms as $k) {
-             $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
--            $em->where = $k; $em->s = new Scope; $em->s->mutated = Mutations::of($m->stmts ?? []); $em->loop = [];
-+            $em->where = $k; $em->s = new Scope; $em->s->mutated = Mutations::of($m->stmts ?? []); $em->multi = Mutations::multi($m->stmts ?? []); $em->loop = [];
-             try {
-             [$ps, $pre] = $em->params($m->params);
-             if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$this->propName($c, $p->var->name)} = \${$p->var->name}; "; } } }
+@@ -279,6 +279,7 @@
              $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
-             } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
+             } catch (RuntimeException $x) { $named = $this->cfg['stubs'][$k] ?? null; if ($named === null) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; } $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = $named ?? 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
              $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
-+            if ($r->hasMethod($n = substr($k, strlen($c) + 2)) && ! $this->isModel($c)) { foreach ($r->getMethod($n)->getParameters() as $q) { if (! preg_match('/\\$'.$q->getName().'(?![\\w$])/', $b)) { $decl .= 'void $'.$q->getName().'; '; } } } // C16: وسيطٌ لا يُقرأ (dynamic في PHP مباح)
++            if (! isset($this->cfg['stubs'][$k]) && $r->hasMethod($n = substr($k, strlen($c) + 2)) && ! $this->isModel($c)) { foreach ($r->getMethod($n)->getParameters() as $q) { if (! preg_match('/\\$'.$q->getName().'(?![\\w$])/', $b)) { $decl .= 'void $'.$q->getName().'; '; } } } // C16: وسيطٌ لا يُقرأ (dynamic في PHP مباح)
              if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
              if ($async) { if ($m->isStatic()) { $this->asyncStatic["$c::".strtolower($n)] = true; } else { $this->asyncNames[$n] = true; $this->asyncStatic["$c::".strtolower($n)] = true; } }
              $name = $n === '__construct' ? 'constructor' : ($m->isStatic() ? 'static ' : '').($async ? 'async ' : '').$n;

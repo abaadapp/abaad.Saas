@@ -63,6 +63,7 @@ let $e: any;
 try {
 return (await WhatsAppOptOuts.take($connection, $message, $row));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

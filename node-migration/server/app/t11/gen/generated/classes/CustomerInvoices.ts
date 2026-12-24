@@ -293,6 +293,7 @@ R.raise((await $refuse()));
 try {
 (await Loyalty.spend($customer, $points, ("استبدال على فاتورة عميل " + R.s((R.t(_t1 = R.prop($invoice, "number")) ? _t1 : ("#" + R.s(R.prop($invoice, "id")))))), R.m(["customer_invoice_id", R.prop($invoice, "id")], ["source_key", CustomerInvoices.redeemKey($invoice)])));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 R.raise((await $refuse()));
 } else throw err

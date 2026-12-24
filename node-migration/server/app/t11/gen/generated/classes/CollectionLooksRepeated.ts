@@ -8,7 +8,7 @@ export class CollectionLooksRepeated extends RuntimeException {
 
   constructor($earlier: any) {
 super()
-void $earlier; this.earlier = $earlier; 
+this.earlier = $earlier; 
 R.raise(new Error('CollectionLooksRepeated is not ported here'))
   }
 }

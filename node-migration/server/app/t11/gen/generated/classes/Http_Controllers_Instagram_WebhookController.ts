@@ -40,6 +40,7 @@ return F.response("", 403);
 try {
 (await InstagramWebhooks.store(R.arr(F.json_decode($raw, true))));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

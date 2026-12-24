@@ -10,7 +10,8 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 foreach (['Program', 'Emitter'] as $f) { require __DIR__."/gen/$f.php"; }
 $o = getopt('', ['mutants', 'out:', 'force']);
 $out = $o['out'] ?? dirname(__DIR__).'/server/app/pdf/generated';
-$p = new Program(require __DIR__.'/gen/config.php'); $p->mutate = isset($o['mutants']);
+// caught: عجزُ المترجم لا يبلعه catch منقول (caught وGap في runtime/core.ts). من يشارك المولّدَ بمكتبةٍ أخرى يضيفهما إليها ثمّ يفتحه عنده
+$p = new Program(['caught' => true] + require __DIR__.'/gen/config.php'); $p->mutate = isset($o['mutants']);
 $roots = require __DIR__.'/gen/roots.php';
 foreach ($roots['consts'] as [$c, $n]) { $p->useConst($c, $n); }
 $r = $p->run($roots['methods'], $roots['views'], $roots['classes']);

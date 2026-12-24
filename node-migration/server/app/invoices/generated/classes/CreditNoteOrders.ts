@@ -5,7 +5,11 @@ import { CreditNoteOrderRefused } from './CreditNoteOrderRefused.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { User } from './User.js'
 import { BoutiqueAmountCap } from './BoutiqueAmountCap.js'
+import { Business } from './Business.js'
+import { CustomerCreditNote } from './CustomerCreditNote.js'
+import { CustomerInvoices } from './CustomerInvoices.js'
 import { CustomerCreditNoteOrder } from './CustomerCreditNoteOrder.js'
+import { Activity } from './Activity.js'
 import { R, F, DB } from '../../render/runtime.js'
 
 export class CreditNoteOrders {
@@ -182,6 +186,109 @@ export class CreditNoteOrders {
       ),
       'all',
       []
+    )
+  }
+
+  static async link($note: any, $orderId: any, $reason: any, $userId: any): Promise<any> {
+    $orderId = R.int($orderId)
+    $reason = R.s($reason)
+    if ($userId != null) $userId = R.int($userId)
+    $reason = F.trim($reason)
+    if ($reason === '') {
+      R.raise(new CreditNoteOrderRefused(F.__('اكتب لماذا يُسمّى هذا الطلب — يُحفظ في سجل التدقيق.')))
+    }
+    return await DB.transaction(
+      (
+        ($note$0: any): any =>
+        async () => {
+          let $invoice: any, $named: any, $order: any, $link: any
+          let $note: any = R.cp($note$0)
+          await CreditNoteOrders.lockOrderFirst(R.int(R.prop($note, 'business_id')), $orderId)
+          await R.call(
+            R.call(Business.query().whereKey(R.prop($note, 'business_id')), 'lockForUpdate', []),
+            'first',
+            []
+          )
+          $note = await R.call(
+            R.call(
+              CustomerCreditNote.query().where('business_id', R.prop($note, 'business_id')),
+              'whereKey',
+              [R.prop($note, 'id')]
+            ),
+            'firstOrFail',
+            []
+          )
+          $invoice = await R.call(
+            CustomerInvoice.query().where('business_id', R.prop($note, 'business_id')),
+            'findOrFail',
+            [R.prop($note, 'customer_invoice_id')]
+          )
+          if (!R.same(R.prop($note, 'source'), CustomerInvoices.NOTE_MANUAL)) {
+            R.raise(
+              new CreditNoteOrderRefused(
+                F.__(
+                  'الإشعار :note صدر بإلغاء طلبه — طلبه معروف.',
+                  R.m(['note', R.prop($note, 'number')])
+                )
+              )
+            )
+          }
+          if (
+            R.t(
+              ($named = await R.call(
+                R.call(
+                  CustomerCreditNoteOrder.query().where(
+                    'customer_credit_note_id',
+                    R.prop($note, 'id')
+                  ),
+                  'with',
+                  ['order']
+                ),
+                'first',
+                []
+              ))
+            )
+          ) {
+            R.raise(
+              new CreditNoteOrderRefused(
+                F.__(
+                  'الإشعار :note سُمّي عن الطلب :order من قبل — لا يُسمّى مرّتين.',
+                  R.m(
+                    ['note', R.prop($note, 'number')],
+                    ['order', R.prop(await R.prop($named, 'order'), 'number')]
+                  )
+                )
+              )
+            )
+          }
+          $order = await CreditNoteOrders.assertFits(
+            $invoice,
+            $orderId,
+            R.num(R.prop($note, 'amount')),
+            R.num(R.prop($note, 'tax_amount'))
+          )
+          $link = await CreditNoteOrders.record(
+            $note,
+            $order,
+            CustomerCreditNoteOrder.LATER,
+            $reason,
+            $userId
+          )
+          await Activity.log(
+            'updated',
+            'سمّى طلب الإشعار الدائن ' +
+              R.s(R.prop($note, 'number')) +
+              ': ' +
+              R.s(R.prop($order, 'number')) +
+              ' على ' +
+              R.s(R.prop($invoice, 'number')) +
+              ' — ' +
+              R.s($reason),
+            R.m(['subject_id', R.prop($note, 'id')], ['subject_type', 'customer_credit_note'])
+          )
+          return $link
+        }
+      )(R.cp($note))
     )
   }
 

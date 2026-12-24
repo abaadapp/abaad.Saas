@@ -58,6 +58,7 @@ export class SignupDocuments {
         ),
       ])
     } catch (err: any) {
+      err = R.caught(err)
       {
         $e = err
         Log.error(

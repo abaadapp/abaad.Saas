@@ -48,8 +48,10 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.finance.cheques.bounce': [C, 'chequesBounce'],
   'admin.finance.uncollected': [C, 'uncollected'],
 
-  // إنشاءُ الرابط وإلغاؤه يكلّمان Paymob: ينتظران عميلَه من C6
+  // إنشاءُ الرابط وإلغاؤه يكلّمان Paymob بخدمات C6 (invoices/links.ts)
   'admin.finance.paymentLinks': [C, 'paymentLinks'],
+  'admin.finance.paymentLinks.store': [C, 'paymentLinkCreate'],
+  'admin.finance.paymentLinks.cancel': [C, 'paymentLinkCancel'],
   'admin.finance.paymentLinks.invoices': [C, 'customerInvoices'],
   'admin.finance.paymobSettlements.candidates': [C, 'settlementCandidates'],
   'admin.finance.paymobSettlements.store': [C, 'settlementStore'],

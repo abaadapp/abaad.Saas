@@ -4,7 +4,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { appKey, db, K } from '../../t4/env.js'
 import { decryptLaravelCookie, encryptLaravelCookie } from '../../t4/laravel_cookie.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
-import { refreshCookies, touchAndAge } from '../../t4/session_write.js'
+import { refreshCookies, seenFlash, touchAndAge } from '../../t4/session_write.js'
 
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 const rand = (n: number) => { let o = ''; while (o.length < n) for (const b of randomBytes(n)) if (b < 248 && o.length < n) o += ABC[b % 62]; return o }
@@ -36,8 +36,7 @@ export async function open(ctx: HttpContext): Promise<Visit> {
 /** آخرُ الطلب: ‎last_activity‎ و‎_previous‎ وتعميرُ الوميض، أو الصفُّ الجديد */
 export async function close(ctx: HttpContext, v: Visit, previous: { url: string; route: string } | null): Promise<void> {
   if (!v.fresh) {
-    const f = v.session._flash ?? {}
-    await touchAndAge(v.sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, previous)
+    await touchAndAge(v.sid, seenFlash(v.session), previous)
     return refreshCookies(ctx, v.cookies)
   }
   const payload = { ...v.session, ...(previous ? { _previous: previous } : {}) }

@@ -1,8 +1,8 @@
-/** C11 — قارئاتُ PhpSpreadsheet المبنيّةُ على XML: ODS، وجدولُ XML 2003، وGnumeric. بوضع «البيانات وحدها» */
+/** C11 — قارئاتُ PhpSpreadsheet المبنيّةُ على XML: ODS وجدولُ XML 2003. بوضع «البيانات وحدها» */
 import type { DateTime } from 'luxon'
-import { parseDate } from '../../ctx.js'
-import { errorCode, Formula, Grid, integral, isNumeric, real, string, Unreadable, whole, wrapped, type Cell } from './cell.js'
-import { shift } from './formula.js'
+import { parseDate } from '../parse_date.js'
+import { type Bounds, errorCode, Grid, integral, isNumeric, real, string, Unreadable, wrapped, type Cell } from './cell.js'
+import { columnName } from './shift.js'
 
 // ───── XML ─────
 export type Node = { name: string; local: string; ns: string; attrs: { name: string; local: string; ns: string; value: string }[]; children: (Node | string)[] }
@@ -113,20 +113,34 @@ function paragraph(n: Node): string {
 }
 /** FormulaTranslator::convertToExcelFormulaValue */
 function excelFormula(open: string): string {
+  // عمقُ الأقواس يستمرّ بعد كلّ نصٍّ مقتبس: «;» تفصل الوسائطَ داخلها وحدها
+  const depth = { call: 0, matrix: 0 }
+  const separate = (from: string, to: string, text: string, level: keyof typeof depth) => {
+    const [opening, closing] = level === 'call' ? '()' : '{}'
+    return [...text]
+      .map((c) => {
+        if (c === opening) depth[level]++
+        else if (c === closing) depth[level]--
+        return c === from && depth[level] > 0 ? to : c
+      })
+      .join('')
+  }
   return open
     .split('"')
     .map((part, i) => {
       if (i % 2) return part
       let quoted = false
       const guarded = [...part].map((c) => ((quoted = c === "'" ? !quoted : quoted), c === '.' && quoted ? '\uFFFE' : c)).join('')
-      return guarded
+      const plain = guarded
         .replace(/\[\$?([^.]+)\.([^.]+):\.([^.]+)\]/gimu, '$1!$2:$3')
         .replace(/\[\$?([^.]+)\.([^.]+)\]/gimu, '$1!$2')
         .replace(/\[\.([^.]+):\.([^.]+)\]/gimu, '$1:$2')
         .replace(/\[\.([^.]+)\]/gimu, '$1')
         .replace(/\uFFFE/g, '.')
         .replaceAll('$$', '')
-        .replaceAll(';', ',')
+      return separate('|', ';', separate(';', ',', separate(';', ',', plain, 'call'), 'matrix'), 'matrix')
+        .replace(/(?<![\p{L}\p{N}_])(?<!com\.microsoft\.)(floor|ceiling)\s*\(/giu, '$1.ODS(')
+        .replace(/COM\.MICROSOFT\./gi, '')
     })
     .join('"')
 }
@@ -138,7 +152,7 @@ export const isOds = (zip: Map<string, () => Buffer>): boolean => {
   const M = `${O}manifest:1.0`
   return kids(parse(scan(manifest))).find((e) => e.ns === M && attr(e, M, 'full-path') === '/')?.attrs.find((a) => a.ns === M && a.local === 'media-type')?.value === 'application/vnd.oasis.opendocument.spreadsheet'
 }
-export function readOds(zip: Map<string, () => Buffer>): Cell[][] {
+export function readOds(zip: Map<string, () => Buffer>, bounds: Bounds): Cell[][] {
   const read = (name: string) => {
     const part = zip.get(name)?.()
     if (!part) throw new Unreadable(name)
@@ -154,17 +168,33 @@ export function readOds(zip: Map<string, () => Buffer>): Cell[][] {
     const chosen = within(read('settings.xml'), CONFIG, 'config-item').find((i) => attr(i, CONFIG, 'name') === 'ActiveTable')
     active = tables.find((t) => chosen && attr(t, TABLE, 'name') === everything(chosen)) ?? active
   }
-  const grid = new Grid()
+  // كلُّ الأوراق تُقرأ وتُعدّ في الحدود، والنشطةُ وحدها تُعاد
+  const grids = tables.map((t) => odsTable(t, bounds))
+  return Grid.chosen(grids, grids[tables.indexOf(active)])
+}
+function odsTable(table: Node, bounds: Bounds): Grid {
+  const grid = new Grid(bounds)
   let row = 0
   const readRow = (n: Node) => {
     const repeat = attr(n, TABLE, 'number-rows-repeated') === null ? 1 : phpInt(attr(n, TABLE, 'number-rows-repeated'))
     let column = 0
     for (const cell of kids(n)) {
       const wide = attr(cell, TABLE, 'number-columns-repeated') === null ? 1 : phpInt(attr(cell, TABLE, 'number-columns-repeated'))
-      const value = odsValue(cell)
-      if (value !== undefined) for (let c = 0; c < wide; c++) for (let r = 0; r < repeat; r++) grid.set(row + r, column + c, value)
+      const columns = Array.from({ length: Math.max(0, wide) }, (_, i) => column + i)
       // ‎for ($i = 0; $i < $colRepeats; ++$i)‎ ثمّ زيادةٌ واحدة: التكرارُ الصفريّ يتقدّم خليّةً
+      const at = column
       column += Math.max(1, wide)
+      if (!grid.allow(row, at)) continue // وما بعدها أبعدُ منها
+      const value = odsValue(cell)
+      const formula = attr(cell, TABLE, 'formula')
+      const literal = formula === null ? null : excelFormula(formula.slice(Math.max(formula.indexOf(':='), 0) + 1))
+      for (const c of columns) {
+        if (!grid.allow(row, c)) continue
+        for (let r = 0; r < repeat; r++) {
+          if (literal !== null) grid.formula(row + r, c, literal, value)
+          else if (value !== undefined) grid.set(row + r, c, value)
+        }
+      }
     }
     row += repeat
   }
@@ -175,15 +205,15 @@ export function readOds(zip: Map<string, () => Buffer>): Cell[][] {
       else if (group && c.local === 'table-row-group') rows(c, true)
     }
   }
-  for (const c of kids(active).filter((k) => k.ns === TABLE)) {
+  for (const c of kids(table).filter((k) => k.ns === TABLE)) {
     if (c.local === 'table-row') readRow(c)
     else if (c.local === 'table-header-rows' || c.local === 'table-rows') rows(c, false)
     else if (c.local === 'table-row-group') rows(c, true)
   }
-  return grid.toArray()
+  return grid
 }
 /** undefined: خليّةٌ لا تُكتب أصلًا */
-function odsValue(cell: Node): Cell | Formula | undefined {
+function odsValue(cell: Node): Cell | undefined {
   const paragraphs = kids(cell).filter((c) => c.name === 'text:p')
   const formula = attr(cell, TABLE, 'formula')
   let value: Cell | undefined
@@ -206,8 +236,7 @@ function odsValue(cell: Node): Cell | Formula | undefined {
     } else if (type !== '' && formula === null) throw new Unreadable(`cell type ${type}`)
     else value = null
   }
-  if (formula === null) return value
-  return new Formula(excelFormula(formula.slice(Math.max(formula.indexOf(':='), 0) + 1)), value)
+  return value
 }
 
 // ───── XML 2003 ─────
@@ -225,19 +254,21 @@ function a1(formula: string, row: number, column: number): string {
         : part.replace(/(R((?:\[-?\d*\])|(?:\d*))?)(C((?:\[-?\d*\])|(?:\d*))?)/gi, (_m, _r, r, _c, c) => {
             const [y, x] = [at(r, row), at(c, column)]
             if (y <= 0 || x <= 0) throw new Unreadable('R1C1')
-            return letters(x) + y
+            return columnName(x) + y
           })
     )
     .join('"')
 }
-const letters = (n: number): string => (n > 26 ? letters(Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + ((n - 1) % 26))
-export function readXml2003(text: string, unentity: (s: string) => string): Cell[][] {
+export function readXml2003(text: string, unentity: (s: string) => string, bounds: Bounds): Cell[][] {
   const book = parse(unentity(text))
   const sheets = named(book, SS, 'Worksheet')
   if (!sheets.length) throw new Unreadable('no worksheet')
-  const grid = new Grid()
-  // آخرُ ورقةٍ تُقرأ هي النشطة: ‎setActiveSheetIndex($worksheetID)‎ في كلّ دورة، ثمّ ‎setActiveSheetIndex(0)‎ في الختام
-  const table = named(sheets[0], SS, 'Table')[0]
+  // ‎setActiveSheetIndex(0)‎ في الختام: الأولى تُعاد، وكلُّها يُقرأ
+  const grids = sheets.map((sheet) => xmlTable(named(sheet, SS, 'Table')[0], bounds))
+  return Grid.chosen(grids, grids[0])
+}
+function xmlTable(table: Node | undefined, bounds: Bounds): Grid {
+  const grid = new Grid(bounds)
   let row = 0
   let merged = 0
   for (const r of table ? named(table, SS, 'Row') : []) {
@@ -250,19 +281,20 @@ export function readXml2003(text: string, unentity: (s: string) => string): Cell
       if (attr(c, SS, 'Index') !== null) column = phpInt(attr(c, SS, 'Index'))
       else if (column === before) column++
       before = column
+      if (!grid.allow(row - 1, column - 1)) continue
       merged += phpInt(attr(c, SS, 'MergeAcross'))
       const data = named(c, SS, 'Data')[0]
       if (data) {
         const formula = attr(c, SS, 'Formula')
         const value = xmlValue(data)
-        const error = attr(data, SS, 'Type') === 'Error'
-        grid.set(row - 1, column - 1, formula !== null && !error ? new Formula(a1(formula, row, column), value) : value)
+        if (formula !== null && attr(data, SS, 'Type') !== 'Error') grid.formula(row - 1, column - 1, a1(formula, row, column), value)
+        else grid.set(row - 1, column - 1, value)
       } else if (attr(c, SS, 'MergeAcross') !== null || attr(c, SS, 'MergeDown') !== null) grid.mark(row - 1, column - 1)
       column++
       for (; merged > 0; merged--) column++
     }
   }
-  return grid.toArray()
+  return grid
 }
 function xmlValue(data: Node): Cell {
   const type = attr(data, SS, 'Type')
@@ -273,49 +305,4 @@ function xmlValue(data: Node): Cell {
   if (type === 'DateTime') return real(serial(text))
   if (type === 'Error') return errorCode(text)
   return null
-}
-
-// ───── Gnumeric ─────
-const GNM = 'http://www.gnumeric.org/v10.dtd'
-export const isGnumeric = (text: string): boolean => text.includes(GNM)
-export function readGnumeric(text: string): Cell[][] {
-  const book = parse(text)
-  const sheets = named(book, GNM, 'Sheets').flatMap((s) => named(s, GNM, 'Sheet'))
-  const selected = named(book, GNM, 'UIData')[0]
-  const sheet = sheets[selected ? phpInt(attr(selected, '', 'SelectedTab')) : 0]
-  if (sheets.length && !sheet) throw new Unreadable('selected sheet')
-  const grid = new Grid()
-  const expressions = new Map<string, { row: number; column: number; formula: string }>()
-  for (const s of sheets)
-    for (const c of named(s, GNM, 'Cells').slice(0, 1).flatMap((x) => named(x, GNM, 'Cell'))) {
-      const at = (name: string) => phpInt(attr(c, '', name))
-      const id = attr(c, '', 'ExprID') ?? ''
-      const [row, column] = [at('Row'), at('Col')]
-      let body = own(c)
-      let type = 'f'
-      if (id !== '') {
-        if (body !== '') expressions.set(id, { row, column, formula: body })
-        else {
-          const first = expressions.get(id)
-          if (!first) throw new Unreadable('shared expression')
-          body = shift(first.formula, row - first.row, column - first.column)
-        }
-      } else if (!(at('Rows') > 0 && at('Cols') > 0)) type = { '10': 'null', '20': 'b', '30': 'n', '40': 'n', '50': 'e', '60': 's' }[attr(c, '', 'ValueType') ?? ''] ?? 'f'
-      if (s !== sheet) continue
-      const value = (): Cell | Formula => {
-        if (type === 'null') return null
-        if (type === 'b') return body === 'TRUE'
-        if (type === 'e') return errorCode(body)
-        if (type === 's') return string(body)
-        if (type === 'n') {
-          if (!isNumeric(body)) throw new Unreadable('numeric cell')
-          return whole(body)
-        }
-        return new Formula(body) // وما ليس صيغةً يعود نصُّه
-      }
-      const got = value()
-      if (row === -1 && column >= 0) continue // الصفُّ صفر لا يظهر في الجدول
-      grid.set(row, column, got)
-    }
-  return grid.toArray()
 }

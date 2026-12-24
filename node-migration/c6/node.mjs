@@ -11,7 +11,9 @@ export async function restart() {
   for (const p of mine()) try { process.kill(Number(p), 'SIGKILL') } catch { /* انتهى */ }
   while (mine().length) await new Promise((r) => setTimeout(r, 50))
   const log = openSync(resolve(POC, 'results/adonis-serve.log'), 'w')
-  const env = { ...process.env, PORT: String(PORT), T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: process.env.T5_PHP_UPLOAD_MAX_FILESIZE ?? '2M', T5_PHP_POST_MAX_SIZE: process.env.T5_PHP_POST_MAX_SIZE ?? '8M' }
+  // بيئةُ c6/servers.sh نفسُها: خادمٌ يُعاد بغيرها يخالف Laravel بلا طفرة، فيُحسب كلُّ قتلٍ كاذبًا
+  const paymob = `http://127.0.0.1:${Number(PORT) + 1000}`, ours = { ABAAD_PAYMOB_BASE: paymob, META_GRAPH_URL: `${paymob}/graph`, QUEUE_CONNECTION: 'database', WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES: '1,5', WHATSAPP_INVOICE_SEND_ENABLED: process.env.C6_SEND ?? 'true' }
+  const env = { ...process.env, ...ours, PORT: String(PORT), T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: process.env.T5_PHP_UPLOAD_MAX_FILESIZE ?? '2M', T5_PHP_POST_MAX_SIZE: process.env.T5_PHP_POST_MAX_SIZE ?? '8M' }
   spawn('node', ['ace', 'serve'], { cwd: resolve(POC, 'server'), detached: true, stdio: ['ignore', log, log], env }).unref()
   for (let i = 0; i < 200; i++) { if (await up()) return true; await new Promise((r) => setTimeout(r, 100)) }
   return false

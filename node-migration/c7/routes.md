@@ -30,9 +30,9 @@
 | POST /admin/finance/journal | admin.finance.journal.store | — | Admin/Finance/JournalController@store | Activity، Ledger | كتابة · مال | منقول |
 | POST /admin/finance/journal/{id}/reverse | admin.finance.journal.reverse | may:journal.reverse | Admin/Finance/JournalController@reverse | Activity، Ledger | كتابة · مال | منقول |
 | GET /admin/finance/payment-links | admin.finance.paymentLinks | — | Admin/Finance/PaymentLinkController@index | PaymentLinks، PaymobSettlements | قراءة | منقول |
-| POST /admin/finance/payment-links | admin.finance.paymentLinks.store | — | Admin/Finance/PaymentLinkController@store | PaymentLinks | كتابة · مال | ينتظر عميلَ Paymob من C6 |
+| POST /admin/finance/payment-links | admin.finance.paymentLinks.store | — | Admin/Finance/PaymentLinkController@store | PaymentLinks | كتابة · مال | منقول |
 | GET /admin/finance/payment-links/invoices | admin.finance.paymentLinks.invoices | — | Admin/Finance/PaymentLinkController@invoices | — | قراءة | منقول |
-| POST /admin/finance/payment-links/{id}/cancel | admin.finance.paymentLinks.cancel | — | Admin/Finance/PaymentLinkController@cancel | PaymentLinks | كتابة · مال | ينتظر عميلَ Paymob من C6 |
+| POST /admin/finance/payment-links/{id}/cancel | admin.finance.paymentLinks.cancel | — | Admin/Finance/PaymentLinkController@cancel | PaymentLinks | كتابة · مال | منقول |
 | POST /admin/finance/paymob-settlement-items/{id}/remove | admin.finance.paymobSettlementItems.remove | may:paymob.settle | Admin/Finance/PaymentLinkController@unattributeSettlementItem | PaymobSettlements | كتابة · مال | منقول |
 | POST /admin/finance/paymob-settlements | admin.finance.paymobSettlements.store | may:paymob.settle | Admin/Finance/PaymentLinkController@settle | PaymobSettlements | كتابة · مال | منقول |
 | GET /admin/finance/paymob-settlements/candidates | admin.finance.paymobSettlements.candidates | — | Admin/Finance/PaymentLinkController@payoutCandidates | PaymobSettlements | قراءة | منقول |
@@ -76,4 +76,4 @@
 | POST /admin/payroll/{id}/lines | admin.payroll.lines.add | — | Admin/Payroll/PayrollRunController@addLine | PayrollAccruals | كتابة · مال | منقول |
 | POST /admin/payroll/{id}/pay | admin.payroll.pay | — | Admin/Payroll/PayrollPaymentController@pay | Bank، Books، CustomerPayments، Ledger، PayrollSwitches | كتابة · مال | منقول |
 
-المجموع 73: منقول 68 · ينتظر عميلَ Paymob من C6 2 · منقولٌ في C15 (`routes_c15.ts`) 2 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.
+المجموع 73: منقول 70 · منقولٌ في C15 (`routes_c15.ts`) 2 · منقولٌ في C2 (`routes_c2.ts`) 1. وسلسلةُ اللوحة لكلّها: web ← auth ← export.tenant ← tenant ← business ← panel ← ability ← plan.

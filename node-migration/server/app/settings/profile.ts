@@ -6,7 +6,8 @@ import * as rules from '../core/validation/generated/profile_controller.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { db, laravelBase } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, touchAndAge } from '../t4/session_write.js'
+import { csrfOk, seenFlash, touchAndAge } from '../t4/session_write.js'
+import { sealHeaders } from './headers.js'
 import { logActivity, NOW } from './activity.js'
 import { avatarUrl, back, redirect, sendError, type Ctx, type Reply } from './http.js'
 import { storeShrunk } from './images.js'
@@ -98,8 +99,10 @@ export async function language(c: Ctx, request: LaravelRequest): Promise<Reply> 
 /** لغةُ صفحات الدخول: في الجلسة وحدها، بلا حساب (الوسيط web وحده) */
 export async function guestLanguage(ctx: HttpContext): Promise<unknown> {
   const { user, session, sid } = await resolveLaravelAuth(ctx.request.header('cookie'))
-  if (!sid || !csrfOk(ctx, session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
-  await touchAndAge(sid, true)
+  const trusted = sid !== null && csrfOk(ctx, session)
+  sealHeaders(ctx, () => trusted)
+  if (!sid || !trusted) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+  await touchAndAge(sid, seenFlash(session) ?? {})
   return handle(
     ctx,
     {

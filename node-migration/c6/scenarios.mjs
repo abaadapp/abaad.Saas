@@ -1,6 +1,7 @@
 // C6 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `parallel` طلباتٌ معًا؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول.
 import { createHmac } from 'node:crypto'
 import forms from './scenarios_forms.mjs'
+import policies from './scenarios_policies.mjs'
 import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
@@ -10,7 +11,7 @@ function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` 
   const flat = FIELDS.map((f) => f.split('.').reduce((v, k) => v?.[k], obj)).map((v) => (v === undefined || v === null ? '' : String(v))).join('')
   return { as: null, csrf: false, path: '/webhooks/paymob?hmac=' + (sign ? createHmac('sha512', secret).update(flat).digest('hex') : 'bad'), body: { type: 'TRANSACTION', obj }, headers: { Accept: 'application/json' } }
 }
-export default function scenarios(id) {
+export default function scenarios(id, { lab = false } = {}) {
   // روابطُ البذر تمنع إلغاء فواتيرها («عليها رابط دفع لم يُدفع») فتحجب ما بعدها من حرّاس: تُطوى حيث لا يكون الرابطُ هو المسؤول عنه، وما يضيفه السيناريو بعدها باقٍ
   const folded = "update customer_payment_links set status = 'cancelled', meta = '{}'"
   const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more, ...(/^(void|issue|credit|fix)\//.test(name) ? { before: [folded, ...[more.before ?? []].flat()] } : {}) })
@@ -411,12 +412,13 @@ export default function scenarios(id) {
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   forms(id, add, { post, put, del, get, en })
+  if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */
 const any = () => new Proxy({}, { get: (_, k) => (k === Symbol.iterator ? undefined : 0) })
-export const actorsOf = (chosen) => {
+export const actorsOf = (chosen, lab = false) => {
   const names = ['link', 'project', 'quote', 'customer', 'product', 'invoice', 'note', 'payment']
-  const defs = scenarios({ ...Object.fromEntries(names.map((n) => [n, any()])), late: [1, 2, 3, 4, 5, 6], fresh: [1], draftItem: [1], user: any() }).filter(chosen)
+  const defs = scenarios({ ...Object.fromEntries(names.map((n) => [n, any()])), late: [1, 2, 3, 4, 5, 6], fresh: [1], draftItem: [1], user: any() }, { lab }).filter(chosen)
   return [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((x) => x.parallel ?? [x]).map((x) => x.as)]).filter(Boolean))]
 }

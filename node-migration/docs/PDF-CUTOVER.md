@@ -88,7 +88,7 @@
 |---|---|
 | تُفتح في قارئَين مستقلَّين (MuPDF، pypdf) | 457/457 |
 | نصُّ الملفّ الجديد أمام HTML الذي يُعطى للمحرّكين، بلا نقصٍ ولا زيادة | 457/457 |
-| **أرقامُ ملفّ mPDF نفسِه أمام أرقام الملفّ الجديد** (`c15/digits.py`) | 12337 مبلغًا في 457 ورقة، وكلُّ خانةٍ في 452 ورقةً تساوى عددُ صفحاتها |
+| **أرقامُ ملفّ mPDF نفسِه أمام أرقام الملفّ الجديد** (`c15/digits.py`) | 12679 مبلغًا في 457 ورقة، وكلُّ خانةٍ في 452 ورقةً تساوى عددُ صفحاتها |
 | مقاسُ الورق ±0.2 مم · عرضُ الشريط | 384/384 · 73/73 |
 | رموزُ QR تُفكّ إلى حمولة mPDF نفسها | 92/92 |
 | عددُ الصفحات | 452/457 |
@@ -117,7 +117,7 @@
 
 ## 5) ما يمنع إطفاء mPDF اليوم
 
-1. **ما يطبع خارج طلب الويب** يبقى على PHP حتّى ينقله قسمُه، وهو في `app/Support`: ‏`WhatsAppInvoicePdf`، و`Signup/SignupQuoteWhatsApp`، و`Platform/InvoiceSends`، و`Archive/Builder`، و`PlatformDocuments::archive`، و`Billing` و`Signup/SignupRequests` ‏(`SubscriptionFile::archiveInvoice`). حصرتُها ببحثٍ في الشيفرة ولم أنقلها؛ أفعالُ الرسم مولَّدة، ونداؤها `drawOffline` في `server/app/pdf/draw.ts`.
+1. **ما يطبع خارج طلب الويب** يبقى على PHP حتّى ينقله قسمُه، وهو في `app/Support`: ‏`Signup/SignupQuoteWhatsApp`، و`Platform/InvoiceSends`، و`Archive/Builder`، و`PlatformDocuments::archive`، و`Billing` و`Signup/SignupRequests` ‏(`SubscriptionFile::archiveInvoice`). حصرتُها ببحثٍ في الشيفرة ولم أنقلها؛ أفعالُ الرسم مولَّدة، ونداؤها `drawOffline` في `server/app/pdf/draw.ts`. وفاتورةُ رسالة «وصلت دفعتك» (`WhatsAppInvoicePdf`، C16) موصولةٌ بالمحرّك ومختبَرة، ويبقى طابورُها عند Laravel حتّى التحويل.
 2. **صفحتا البوّابة** (`my.index` و`my.paper`) أنهاهما C9 في فرعه، وتنتظران الدمج. الورقتان داخلهما جاهزتان ومختبرتان مع فرعه.
 3. **البناء** يمرّ بلا تجاهل أخطاء بعد دمج فرع C16، ويلزمه سطران في `metaFiles`: بدونهما يمرّ وتسقط صفحاتُ فواتير العملاء وعروض الأسعار وويبهوك واتساب بـ500. التفصيلُ في PROGRESS-C15 §7.
 4. أسماءُ الملفّات العربيّة تعمل كما في Laravel بايتًا ببايت (`c15/names.mjs`).

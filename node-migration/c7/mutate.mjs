@@ -17,6 +17,7 @@ const TESTS = {
   'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان|الذمم/],
   'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة|عالَم\/صرف)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة|عالَم\/(صرف|صفحات|سباق))|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob|closed\/مسوّدة/],
+  'payment_links.ts': [null, /^links\//], '../invoices/links.ts': [null, /^links\//], '../invoices/paymob_api.ts': [null, /^links\//],
   'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/(بنك|كشف)/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
   '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص|الذمم)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات|بوتيك/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
@@ -24,6 +25,7 @@ const TESTS = {
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
 const POLICIES = process.env.C7_SET === 'policies'
 if (POLICIES) for (const f of Object.keys(TESTS)) if (/payroll/.test(f) && TESTS[f] !== 'vectors') TESTS[f] = [/payroll/, /^policies/]; else delete TESTS[f]
+const OURS = { '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
 function mutants() {
   const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), list = []
   const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '-': '+' }
@@ -49,6 +51,8 @@ function mutants() {
       n.forEachChild(walk)
     }
     walk(tree)
+    // من ملفّات C6 ما أضافه C7 وحدَه (الإلغاءُ والمدّة)؛ وباقيها في c6/mutate.mjs
+    if (OURS[file]) { const spans = OURS[file].map((re) => { const m = re.exec(code); if (!m) throw new Error(`${file}: ${re}`); return [m.index, m.index + m[0].length] }); for (let i = list.length; i--;) if (list[i].file === file && !spans.some(([a, b]) => list[i].a >= a && list[i].b <= b)) list.splice(i, 1) }
   }
   const seen = {}
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
@@ -56,7 +60,7 @@ function mutants() {
 }
 /** اسمُ الفحص الذي قتل */
 const nameOf = (by) => (/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
-const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
@@ -80,9 +84,11 @@ if (worker === null) {
   await R.restoreBaseline(); await R.dropBaseline()
   for (const f of FILES) {
     if (f === 'closed') await R.books(q, R.CLOSED)
+    if (f === 'links') await R.openGate()
     await R.createBaseline(); const baseDump = await R.dumpState(noise)
     for (const d of await R.load(f)) { const r = await R.runScenario(d, { baseDump, record: (x) => { cache.scenarios[d.name] = { ...x, res: x.res.map((s) => (s.parallel ? { parallel: s.parallel.map((p) => ({ status: p.status, r: slim(p.r) })) } : { ...s, r: slim(s.r) })) } } }); if (!R.verdict(d, r)) throw new Error('النسخة السليمة لا تنجح: ' + d.name) }
     await R.restoreBaseline(); await R.dropBaseline(); if (f === 'closed') await R.books(q, null)
+    if (f === 'links') await R.closeGate()
   }
   writeFileSync(CACHE, JSON.stringify(cache))
   if (!POLICIES && spawnSync('node', ['c7/vectors.mjs'], { cwd: POC, env: { ...process.env, C7_RECORD: resolve(OUT, 'vectors.php.jsonl') } }).status !== 0) throw new Error('المتّجهات لا تنجح')
@@ -122,12 +128,13 @@ const cache = JSON.parse(readFileSync(resolve(MAIN, 'laravel-answers.json'), 'ut
 for (const p of cache.pages) settle(p.l, p.u)
 const jarFor = (a) => ({ ...cache.jars[a], ck: () => Object.entries(cache.jars[a].c).map(([k, v]) => `${k}=${v}`).join('; ') })
 let server = null
+await R.openGate()
 // منفذٌ مشغولٌ بخادمٍ متروك يعني أنّ المفحوصَ غيرُ الطافر، فتنجو طفراتٌ لم تُفحص
 if (await fetch(N).then(() => true, () => false)) throw new Error(`خطأ: المنفذ ${N} مشغولٌ بخادمٍ آخر`)
 for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { server?.kill('SIGKILL'); process.exit(1) })
 async function restart() {
   if (server) { server.kill('SIGKILL'); await new Promise((r) => (server.exitCode !== null || server.signalCode ? r() : server.on('exit', r))) }
-  server = spawn('node', ['--import', '@poppinss/ts-exec', 'bin/server.ts'], { cwd: resolve(POC, 'server'), stdio: 'ignore', env: { ...process.env, PORT: process.env.ABAAD_NODE_PORT, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: '2M', T5_PHP_POST_MAX_SIZE: '8M' } })
+  server = spawn('node', ['--import', '@poppinss/ts-exec', 'bin/server.ts'], { cwd: resolve(POC, 'server'), stdio: 'ignore', env: { ...process.env, PORT: process.env.ABAAD_NODE_PORT, T4_SESSION_OWNER: 'laravel', ABAAD_PAYMOB_BASE: R.GATE, T5_PHP_UPLOAD_MAX_FILESIZE: '2M', T5_PHP_POST_MAX_SIZE: '8M' } })
   for (let i = 0; i < 150; i++) { const r = await fetch(`${N}/admin/finance/journal`, { method: 'POST' }).catch(() => null); if (r?.status === 419) return true; if (server.exitCode !== null) return false; await new Promise((r) => setTimeout(r, 40)) }
   return false
 }

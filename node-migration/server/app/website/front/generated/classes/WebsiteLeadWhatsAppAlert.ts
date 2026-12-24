@@ -39,6 +39,7 @@ return null;
 }
 (await Bus.dispatch(new SendWebsiteLeadWhatsAppAlert(R.prop($lead, "id"), R.prop($note, "id"))));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 Log.error("website lead alert: could not be queued", R.m(["lead", R.prop($lead, "id")], ["note", R.prop($note, "id")], ["error", F.class_basename($e)]));

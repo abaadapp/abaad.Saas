@@ -53,6 +53,7 @@ return PricingPolicy.LEGACY;
 }
 return PricingPolicy.ADDONS;
 } catch (err: any) {
+R.fatal(err);
 {
 return PricingPolicy.LEGACY;
 }

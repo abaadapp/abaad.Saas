@@ -81,7 +81,7 @@ async function download(baseUrl, step, jar, headers) {
   const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { ...headers, ...(jar ? { Cookie: jar.ck() } : {}) } }), body = Buffer.from(await r.arrayBuffer()), h = r.headers
   const token = h.getSetCookie().filter((x) => x.startsWith('download_token=')).map((x) => x.toLowerCase().split('; ').filter((a) => !a.startsWith('expires=')).toSorted())
   const isBook = body.toString('latin1', 0, 2) === 'PK'
-  return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), token, parts: isBook ? partsOf(body) : null } }
+  return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook || r.status === 500 ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), secure: ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security'].map((k) => h.get(k)), token, parts: isBook ? partsOf(body) : null } }
 }
 async function send(baseUrl, step, dflt) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
@@ -98,6 +98,7 @@ export async function side(baseUrl, def) {
   // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
   if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
+  pristine ??= await state.tableHashes() // قبل ‎before‎: وإلّا حُسبت تهيئةُ أوّل سيناريو كتابةً
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await mark(def)
@@ -124,8 +125,6 @@ export async function run(def) {
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
-    // فرقٌ مقصودٌ أقرّه المالك: يُثبت ما في الطرفين كلُّه، ولا يُتجاوز
-    if (def.deliberate) { for (const wrong of def.deliberate(a, b)) diffs.push({ what: 'الفرقُ المقصود', laravel: wrong, node: '' }); return }
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     eq(`بوّابة ${i}`, a.portal, b.portal)

@@ -58,6 +58,11 @@ export function kindOf(item: Pick<Item, 'key' | 'kind' | 'resolve'>): { kind: st
   return { kind: item.kind ?? kind, resolve: item.resolve ?? resolve }
 }
 
+/** ما يقرؤه الجرسُ من الطلب. والسجلُّ منه: عطلُ قراءة الرقم يُكتب ولا يُسقط الصفحة */
+export type BellReader = Pick<Web, 'user' | 'shop' | 'bid' | 'locale' | 't' | 'supporting' | 'ip'> & {
+  session: { get(key: string): any }
+  http: { logger: { error(what: object, text: string): void } }
+}
 /** يجمع التنبيهات بترتيب Laravel (وما لا ORDER BY فيه عنده — البوتيكات وأصنافُ الفروع والتنبيهاتُ المخصّصة — يُرتَّب هنا بالرقم). ‎`unfiltered`‎: كلُّ ما هو قائمٌ بلا نظرٍ إلى من يراه — لمعرفة ما زال سببُه */
 class Bell {
   readonly items: Item[] = []
@@ -65,7 +70,7 @@ class Bell {
   private sender?: SenderNews
   private readonly u: P.User
   constructor(
-    private readonly w: Web,
+    private readonly w: BellReader,
     private readonly limit: number,
     private readonly unfiltered: boolean,
     dismissed: string[]
@@ -874,7 +879,7 @@ export function refundedOf(amount: number, currency: string, meta: Row): number 
 }
 
 const describe = (item: Item): Item => ({ ...item, ...kindOf(item) })
-async function dismissedKeys(w: Web): Promise<string[]> {
+async function dismissedKeys(w: BellReader): Promise<string[]> {
   const rows = await all(
     `select notif_key from dismissed_notifications where user_id = $1 and created_at >= ${DAY} - interval '30 days'`,
     [w.user!.id]
@@ -882,13 +887,13 @@ async function dismissedKeys(w: Web): Promise<string[]> {
   return rows.map((r) => r.notif_key)
 }
 /** Demo::allNotifications */
-export async function allNotifications(w: Web): Promise<Item[]> {
+export async function allNotifications(w: BellReader): Promise<Item[]> {
   const items = await new Bell(w, 100, false, await dismissedKeys(w)).collect()
   return items.map(describe)
 }
 const ISO = (column: string) => `to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS"+04:00"')`
 /** Demo::notificationFeed: ما هو قائمٌ الآن مفروزًا بحالات صاحبه — نشطٌ ومؤجَّلٌ ومنجَز. وما زال سببُه تُغلق حالتُه */
-export async function notificationFeed(w: Web) {
+export async function notificationFeed(w: BellReader) {
   const { ROWS, CEILING } = S.BELL
   const items = await new Bell(w, CEILING + 1, false, await dismissedKeys(w)).collect()
   const rows = items.map(describe)
@@ -918,7 +923,7 @@ const resolve = (ids: unknown[]) =>
     `update notification_states set resolved_at = ${NOW}, updated_at = ${NOW} where id = any($1)`,
     [ids]
   )
-async function closeGone(w: Web, states: Map<string, Row>, rows: Item[]): Promise<void> {
+async function closeGone(w: BellReader, states: Map<string, Row>, rows: Item[]): Promise<void> {
   const shown = new Set(rows.map((r) => r.key))
   const missing = [...states.keys()].filter((k) => !shown.has(k))
   if (!missing.length) return

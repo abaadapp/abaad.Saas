@@ -2,6 +2,7 @@
 /* eslint-disable */
 import { CustomerInvoiceAttachment } from './CustomerInvoiceAttachment.js'
 import { R, F, Storage } from '../../render/runtime.js'
+import { RealAttachment } from '../../render/attachment.js'
 
 export class InvoiceAttachments {
   static fqcn = 'App\\Support\\InvoiceAttachments'
@@ -41,7 +42,8 @@ export class InvoiceAttachments {
         R.l(
           'file',
           'max:' + R.s(InvoiceAttachments.MAX_KB),
-          'extensions:' + F.implode(',', InvoiceAttachments.EXTENSIONS)
+          'extensions:' + F.implode(',', InvoiceAttachments.EXTENSIONS),
+          new RealAttachment()
         ),
       ]
     )

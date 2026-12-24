@@ -6,6 +6,7 @@ import { ValidationException as Failed } from '../../core/validation/index.js'
 import { Rule as Rules } from '../../core/validation/rule.js'
 import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
+import { disposition } from '../../t11/gen/ascii.js'
 import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
 import { whenReleased } from '../guided.js'
@@ -19,8 +20,14 @@ export { Response, View } from '../../pdf/runtime/facades.js'
 export const R = {
   ...base.R,
   isA(x: any, name: string): boolean {
+    // ما ترميه مكتبةُ C1 (‎withMessages‎): بلا هذا لا يلتقطه ‎catch (ValidationException)‎ في المولَّد فيصير ردًّا 422
+    if (x instanceof Failed) return name === 'Illuminate\\Validation\\ValidationException' || name === 'Throwable' || name === 'Exception'
     if (x instanceof base.R.PhpError) for (let p: any = x.constructor; p && p !== base.R.PhpError; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'fqcn') && p.fqcn === name) return true
     return base.R.isA(x, name)
+  },
+  call(x: any, name: string, args: any[] = [], nullsafe = false): any {
+    if (x instanceof Failed && name === 'errors') return base.R.fromJs(x.errors)
+    return base.R.call(x, name, args, nullsafe)
   },
 }
 
@@ -148,9 +155,9 @@ export const Storage = {
     return {
       ...disk,
       /** ‎FilesystemAdapter::response‎ */
-      response: (path: any, _name: any = null, headers: any = null) => {
+      response: (path: any, name: any = null, headers: any = null, how: any = 'inline') => {
         const bytes: Buffer = disk.get(path)!
-        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], R.spread(headers ?? R.l())))
+        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], ['Content-Disposition', disposition(R.s(name ?? R.s(path).split('/').at(-1)), R.s(how))], R.spread(headers ?? R.l())))
       },
     }
   },
@@ -309,6 +316,23 @@ Object.assign(base.Model.prototype, {
   /** لا نطاقَ عامًّا على مصادر القيود */
   newQueryWithoutScopes(this: any) {
     return this.newQuery()
+  },
+  /** ‎Model::increment‎: زيادةٌ في القاعدة نفسِها لا كتابةُ ما قُرئ؛ ولا حدثَ ‎saved‎ */
+  async increment(this: any, column: any, amount: any = 1): Promise<number> {
+    const name = R.s(column), by = Number(amount), { meta } = this.constructor, stamp = base.Carbon.now().toDateTimeString()
+    if (!/^\w+$/.test(name) || !Number.isFinite(by)) throw new Error('increment: عمودٌ أو قدرٌ غير صالح')
+    const { rowCount } = await (ctx().db as any).query({ text: `update "${meta.table}" set "${name}" = "${name}" + $1${meta.timestamps ? ', "updated_at" = $3' : ''} where "${meta.key}" = $2`, values: [by, this.getKey(), ...(meta.timestamps ? [stamp] : [])] })
+    this.attributes[name] = this.original[name] = Number(this.attributes[name] ?? 0) + by
+    return rowCount
+  },
+  decrement(this: any, column: any, amount: any = 1): Promise<number> {
+    return this.increment(column, -Number(amount))
+  },
+})
+/** ‎Builder::fromRaw‎ */
+Object.assign(base.Builder.prototype, {
+  fromRaw(this: any, sql: any) {
+    return this.from(base.DB.raw(sql))
   },
 })
 Object.assign(base.Response.prototype, {

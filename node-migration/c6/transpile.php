@@ -32,10 +32,12 @@ $config['stubs'] += [
 ];
 array_push($config['asyncStatics'], 'App\Support\Store\StoreImageUpload::storeShrunk', 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared');
 $config['natives']['App\Support\Contention'] = 'render/contention.js';
+$config['natives']['App\Support\SafeAttachment'] = $config['natives']['App\Rules\RealAttachment'] = 'render/attachment.js';
 $roots = require "$gen/roots.php";
 $C = 'App\\Http\\Controllers\\';
-$mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation']);
+$mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation', 'issue', 'cancel', 'creditNote', 'creditNoteOrder']);
 // علاقةٌ تُطلب بالنصّ (‎load('orderLink.order')‎) لا يراها المولّد
+array_push($mine, ...array_map(fn ($m) => $C.'Admin\\FinancialCorrectionController::'.$m, ['approve', 'reject', 'withdraw']));
 array_push($mine, 'App\\Support\\WhatsAppAutomation::handlePaidLink', 'App\\Support\\WhatsAppAutomation::handlePreparation', 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
 $p = new Program($config);
 $r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review']), $roots['classes']);

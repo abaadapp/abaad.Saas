@@ -1,6 +1,6 @@
 // C9 — صفحاتُ الزبون على **النسخة المبنيّة** (كما تعمل في الإنتاج) أمام Laravel: ما يُقرأ من القرص وقت التشغيل ولا يدخل البناء لا يظهر في وضع التطوير.
 //   node c9/build.mjs [--only نمط]     بناءٌ من نسخةٍ نظيفة في c9/results، وخادمٌ على منفذٍ آخر، ثمّ front.mjs عليه
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { POC } from '../t2/lib.mjs'
@@ -28,6 +28,12 @@ try {
   await up(PORT)
   const r = spawnSync('node', ['c9/front.mjs', ...process.argv.slice(2)], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8', maxBuffer: 1 << 26 })
   console.log((r.stdout + r.stderr).trimEnd().replace(/صفحات الزبون — /, 'صفحات الزبون على النسخة المبنيّة — ')); code = r.status ?? 1
+  { const j = spawnSync('node', ['c9/contact_cors.mjs'], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8' }); console.log(j.stdout.split('\n').filter((x) => !/✓/.test(x)).join('\n').trimEnd().replace('التواصل', 'على النسخة المبنيّة: التواصل')); if (j.status) code = 1 }
+  // والرحلةُ كاملةً (دفعٌ فتجهيزٌ فإيصالٌ فبوّابة) حيث رُكّبت مساراتُ C6 وC8 وC15
+  if (['c6', 'c8', 'c15'].every((k) => readFileSync(join(POC, 'server/start/routes.ts'), 'utf8').includes(`routes_${k}`))) {
+    const j = spawnSync('node', ['c9/journey.mjs'], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8', maxBuffer: 1 << 26 })
+    console.log(j.stdout.split('\n').filter((x) => !/✓/.test(x)).join('\n').trimEnd().replace('رحلةُ الطلب المدفوع', 'على النسخة المبنيّة: رحلةُ الطلب المدفوع')); if (j.status) code = 1
+  }
   // عطبٌ غيرُ متوقَّع (الفرق ب: حقلٌ مصفوفة): صفحةُ 500 كما يردّها Laravel بلا وضع التصحيح، ولا رسالةَ داخليّة تبلغ الزبون
   const LP = String(Number(PORT) + 1); php = spawn('php', ['-S', `127.0.0.1:${LP}`, '-t', '.', join(REF, 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], { cwd: join(REF, 'public'), env: { ...process.env, APP_DEBUG: 'false' }, stdio: 'ignore', detached: true }); await up(LP)
   const bad = []; let n = 0

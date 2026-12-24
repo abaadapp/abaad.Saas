@@ -30,6 +30,7 @@ await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:
           parts[0].forEach(([k, v], i) => { const w = parts[1][i]; if (k !== w?.[0] || v !== w[1]) { let at = 0; while (v[at] === w?.[1]?.[at]) at++; diffs.push({ path: 'xlsx ' + k, laravel: v.slice(Math.max(0, at - 40), at + 120), node: w?.[1]?.slice(Math.max(0, at - 40), at + 120) }) } })
         }
         if (/attachment|receipt-file/.test(path) && a.status === 200 && sha(a.text) !== sha(b.text)) diffs.push({ path: 'bytes', laravel: a.bytes, node: b.bytes })
+        if (/attachment|receipt-file/.test(path) && a.status === 200) for (const h of ['content-type', 'content-disposition', 'x-content-type-options']) if (a.headers?.[h] !== b.headers?.[h]) diffs.push({ path: h, laravel: a.headers?.[h], node: b.headers?.[h] })
         if (a.status === 422) diffs.splice(0, diffs.length, ...diffs.filter((d) => d.path !== 'body-html')) // صفحةُ APP_DEBUG في المرجع
         if (a.status === 302 && jar) await fetchPage(L, jar, '/admin/suppliers') // وميضُ التحويل لا يُترك للصفحة التالية
         if (diffs.length) bad.push({ who, locale, path, xhr, diffs: diffs.slice(0, 5) })

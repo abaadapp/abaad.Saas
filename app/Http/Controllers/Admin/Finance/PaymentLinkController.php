@@ -13,6 +13,7 @@ use App\Support\Demo;
 use App\Support\PaymentLinks;
 use App\Support\PaymobSettlements;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -183,7 +184,7 @@ class PaymentLinkController extends Controller
                     isset($data['days']) ? (int) $data['days'] : null,
                 ), false];
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+            throw ValidationException::withMessages(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -203,7 +204,7 @@ class PaymentLinkController extends Controller
         try {
             PaymentLinks::cancel($link, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغي رابط الدفع'), 'type' => 'success']);
@@ -240,7 +241,7 @@ class PaymentLinkController extends Controller
         try {
             $settlement = PaymobSettlements::record($this->bid(), $data, auth()->id());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            throw ValidationException::withMessages(['items' => Refusal::message($e)]);
         }
 
         return back()->with('toast', $settlement->status === PaymobSettlements::HELD
@@ -257,7 +258,7 @@ class PaymentLinkController extends Controller
         try {
             $settlement = PaymobSettlements::retry($this->bid(), $id, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', $settlement->status === PaymobSettlements::POSTED
@@ -326,7 +327,7 @@ class PaymentLinkController extends Controller
         try {
             PaymobSettlements::dropUnsureFromDraft($this->bid(), $id);
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُخرجت المدفوعات غير المؤكّدة من التحويل — تعود لتنتظر'), 'type' => 'success']);
@@ -339,7 +340,7 @@ class PaymentLinkController extends Controller
         try {
             $settlement = PaymobSettlements::postDraft($this->bid(), $id, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', $settlement->status === PaymobSettlements::POSTED
@@ -369,7 +370,7 @@ class PaymentLinkController extends Controller
         try {
             return $step();
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            throw ValidationException::withMessages(['items' => Refusal::message($e)]);
         }
     }
 
@@ -401,7 +402,7 @@ class PaymentLinkController extends Controller
         try {
             PaymobSettlements::attribute($this->bid(), $id, $data['items'], $data['note'], auth()->id());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            throw ValidationException::withMessages(['items' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('حُدّد ما حمله التحويل القديم'), 'type' => 'success']);
@@ -415,7 +416,7 @@ class PaymentLinkController extends Controller
         try {
             PaymobSettlements::unattribute($this->bid(), $id);
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('تُرك التحديد — عادت المدفوعة إلى المراجعة'), 'type' => 'success']);
@@ -430,7 +431,7 @@ class PaymentLinkController extends Controller
         try {
             PaymobSettlements::cancel($this->bid(), $id);
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغيت التسوية المعلّقة'), 'type' => 'success']);

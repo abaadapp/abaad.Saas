@@ -124,7 +124,7 @@ function isJson(b: Buffer): boolean {
     return false
   }
   const value = (depth: number): boolean => {
-    if (depth > 500) return false
+    if (depth > 250) return false
     space()
     const c = s[i]
     if (c === undefined) return false
@@ -144,14 +144,14 @@ function isJson(b: Buffer): boolean {
     return ok
   }
   const members = (end: string, depth: number): boolean => {
-    space()
-    if (s[i] === end) {
-      i++
-      return true
-    }
     while (i < s.length) {
+      space()
+      // فاصلةٌ زائدة قبل الإغلاق مقبولةٌ عنده
+      if (s[i] === end) {
+        i++
+        return true
+      }
       if (end === '}') {
-        space()
         if (s[i++] !== '"' || !string()) return false
         space()
         if (s[i++] !== ':') return false
@@ -163,7 +163,7 @@ function isJson(b: Buffer): boolean {
     }
     return false
   }
-  return /^\s*[[{]/.test(s.slice(0, 256)) && value(0) && i >= s.length
+  return /^\s*[[{]/.test(s) && value(0) && i >= s.length
 }
 /** ‎is_csv‎: سطران فأكثر في كلٍّ منها عددُ الفواصل نفسُه، ولا يُنظر بعد العاشر */
 function isCsv(file: Buffer): boolean {
@@ -197,6 +197,13 @@ const STRONGER = [
   starts('', '%!|\\{\\\\rtf[^]|BEGIN:VCALENDAR\\n|ID;P'),
   starts(`${BOM}\\s*`, 'P[23]\\s'),
 ]
+/** بلا بايتات تحكّم، والأصفارُ في آخره تُقصّ */
+function isText(b: Buffer): boolean {
+  let n = Math.min(b.length, 65536)
+  while (n > 1 && b[n - 1] === 0) n--
+  if (n % 2 && n < b.length) n++ // القصّ إلى طولٍ زوجيّ، احتمالَ UTF-16
+  return !b.subarray(0, n).some((c) => c < 7 || (c > 13 && c < 32 && c !== 27) || c === 127)
+}
 /** أيسبق نوعٌ نصّيٌّ آخر توقيعَ PDF الذي في داخله؟ */
 const otherText = (b: Buffer): boolean =>
   isJson(b) || isCsv(b) || STRONGER.some((r) => r.test(b.toString('latin1', 0, 4096)))
@@ -216,11 +223,11 @@ export function sniffMime(b: Buffer): string | null {
     (at(b, 8, '\0\0\0\rIHDR') || (at(b, 8, '\0\0\0\x04CgBI') && at(b, 24, '\0\0\0\rIHDR')))
   )
     return 'image/png'
-  if (at(b, 0, '\xef\xbb\xbf%PDF-')) return 'application/pdf'
+  if (/^(?:\xef\xbb\xbf|\n)?%PDF-/.test(b.toString('latin1', 0, 8)))
+    return isText(b) && isCsv(b) ? null : 'application/pdf'
   if (at(b, 0, 'GIF8')) return 'image/gif'
   if (at(b, 0, 'II*\0') || at(b, 0, 'MM\0*') || at(b, 0, 'II+\0') || at(b, 0, 'MM\0+'))
     return 'image/tiff'
-  if (at(b, 0, '%PDF-') || at(b, 0, '\n%PDF-')) return 'application/pdf'
   if (at(b, 0, 'PK\x03\x04')) return zip(b)
   if (at(b, 4, 'ftyp')) {
     const brand = b.toString('latin1', 8, 12)
@@ -244,13 +251,9 @@ export function sniffMime(b: Buffer): string | null {
   if (at(b, 0, '<svg') && search(b, 0, 1025, '%PDF-') >= 0 && !isCsv(b)) return 'application/pdf'
   if (at(b, 0, '<svg') || (at(b, 0, '<?xml version=') && search(b, 0, 4096, '<svg') >= 0))
     return 'image/svg+xml'
-  // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ بلا بايتات تحكّم (والأصفار في آخره تُقصّ) وفي أوّل 1024 موضعًا منه توقيع PDF
+  // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ في أوّل 1024 موضعًا منه توقيع PDF
   if (search(b, at(b, 0, '\xef\xbb\xbf') ? 3 : 0, 1025, '%PDF-') >= 0 && !otherText(b)) {
-    let n = Math.min(b.length, 65536)
-    while (n > 1 && b[n - 1] === 0) n--
-    if (n % 2 && n < b.length) n++ // القصّ إلى طولٍ زوجيّ، احتمالَ UTF-16
-    if (!b.subarray(0, n).some((c) => c < 7 || (c > 13 && c < 32 && c !== 27) || c === 127))
-      return 'application/pdf'
+    if (isText(b)) return 'application/pdf'
   }
   return null
 }

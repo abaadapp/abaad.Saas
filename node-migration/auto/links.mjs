@@ -13,10 +13,11 @@ const snake = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()
 function target(t, c, row, meta, keys) {
   const kind = row[c.replace(/_id$/, '_type')]
   if (typeof kind === 'string' && kind) return plural(snake(kind.split('\\').pop()), meta) // صنفٌ كامل أو اسمٌ قصير (order)
+  if (/(^|_)by(_user)?(_id)?$/.test(c)) return 'users'
   return keys.get(`${t}.${c}`) ?? plural(c.replace(/_id$/, ''), meta)
 }
 /** نقطةٌ لكلّ صفٍّ تغيّر على جانبٍ واحد */
-function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, racers }) {
+function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, racers, names }) {
   const done = {}, nodes = [], index = new Map(), unresolved = new Set(), dangling = []
   for (const [t, d] of Object.entries(delta)) for (const kind of ['inserted', 'updated', 'deleted']) for (const r of d[kind]) {
     const row = r.after ?? r, n = { t, kind, row, was: kind === 'updated' ? r.before : null, flat: {}, loose: [], out: [], in: [] }
@@ -26,13 +27,16 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
   const owner = new Map()
   for (const c of ['number', 'invoice_number', 'reference']) for (const n of nodes) if (n.kind === 'inserted' && typeof n.row[c] === 'string' && n.row[c].length > 3 && !owner.has(n.row[c])) owner.set(n.row[c], n)
   const fresh = new Set(nodes.filter((n) => n.kind === 'inserted').map((n) => n.row.id))
-  const names = [...owner.keys()].sort((a, b) => b.length - a.length).map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))
-  const re = names.length ? new RegExp(`(${names.join('|')})(?!\\d)`) : null
+  const numbers = [...owner.keys()].sort((a, b) => b.length - a.length).map((s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'))
+  const re = numbers.length ? new RegExp(`(${numbers.join('|')})(?!\\d)`) : null
   for (const n of nodes) {
     for (const [c, given] of Object.entries(n.row)) {
       const v = shape && given !== null && !/timestamp/.test(meta[n.t]?.cols[c] ?? '') && /string|object/.test(typeof given) ? shape(typeof given === 'string' ? given : JSON.stringify(given), side) : given
       // العمودُ المستثنى يُستثنى محتواه لا رابطُه: رقمُ مستندٍ جديد داخل وصفٍ مستثنى يبقى رابطًا
-      if (ignore.includes(c)) { if (!LINK(c) && typeof v === 'string' && re) for (const m of v.matchAll(new RegExp(re, 'g'))) if (owner.get(m[1]) !== n) n.out.push([`${c}~`, owner.get(m[1])]); continue }
+      if (ignore.includes(c)) { if (!LINK(c) && typeof v === 'string' && re) for (const m of v.matchAll(new RegExp(re, 'g'))) if (owner.get(m[1]) !== n) n.out.push([`${c}~`, owner.get(m[1])])
+        // واسمُ فاعلٍ في عمودٍ مستثنى (user_name): أهو اسمُ فاعلِ الصفّ نفسِه؟
+        if (typeof v === 'string' && names[v] != null) { const by = Object.entries(n.row).filter(([k, x]) => typeof x === 'number' && actor(n.t, k, keys) === 'user').map(([, x]) => x); if (by.length) n.flat[`${c}~`] = by.includes(names[v]) ? '«اسمُ فاعله»' : '«اسمُ غيره»' }
+        continue }
       if (c === 'id') { if (n.kind !== 'inserted') n.flat.id = v }
       else if (c === 'request_key' || c === 'request_fingerprint') n.flat[c] = v == null ? null : '«موجود»'
       else if (LINK(c) && v != null) {
@@ -48,6 +52,15 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
   }
   // رابطٌ بلا جدولٍ معروف (activity_logs.subject_id بلا نوع) إلى صفٍّ جديد: أهو المستندُ الذي يذكره نصُّ الصفّ نفسه؟
   for (const n of nodes) for (const [c, v] of n.loose) n.flat[c] = n.out.some(([k, x]) => k.endsWith('~') && x.row.id === v) ? '«المستندُ المذكور في نصّه»' : '«رابطٌ إلى صفٍّ جديد بلا جدولٍ معروف»'
+  // البصمةُ وحدها لا تفرّق بين مستندين متشابهين: يُكتب في الصفّ أيُّ روابطه إلى المستند **نفسه**، مباشرةً أو عبر صفٍّ يشير إليه (حركةٌ وقيدُها على الفاتورة نفسها)
+  for (const n of nodes) {
+    const same = new Set()
+    for (const [c, x] of n.out) for (const [e, y] of n.out) {
+      if (c < e && x === y) same.add(`${c}=${e}`)
+      if (x !== y) for (const [k, z] of x.out) if (z === y) same.add(`${c}.${k}=${e}`)
+    }
+    if (same.size) n.flat['«روابطٌ إلى المستند نفسه»'] = [...same].sort().join(' ')
+  }
   // سباقٌ بين فاعلين مختلفين: أيُّهم سبق صدفة. ما كُتب في عمليّةٍ واحدة (صفوفٌ يصل بينها رابط) يجب أن يحمل فاعلًا واحدًا في المواضع نفسها، وأن يكون من المتسابقين
   if (racers) {
     const root = new Map(nodes.map((n) => [n, n])), find = (n) => { while (root.get(n) !== n) n = root.get(n); return n }, seen = new Map()
@@ -56,9 +69,9 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
     // من فعل ومن أيّ جهاز معًا، بأرقامهما
     for (const n of nodes) if (n.kind === 'inserted') { const who = Object.entries(n.flat).filter(([c, v]) => typeof v === 'number' && actor(n.t, c, keys)); if (who.length) (done[n.t] ??= []).push(JSON.stringify(who.sort())) }
     each((n, c, v, m) => m.set(v, (m.get(v) ?? new Set()).add(`${n.t}.${c}`)))
-    const names = []
-    each((n, c, v, m) => names.push([n, c, `«${actor(n.t, c, keys) === 'device' || racers.ids.includes(n.flat[c]) ? 'متسابق' : `غريبٌ ${n.flat[c]}`} في ${[...m.get(v)].sort().join('+')}»`]))
-    for (const [n, c, v] of names) n.flat[c] = v
+    const roles = []
+    each((n, c, v, m) => roles.push([n, c, `«${actor(n.t, c, keys) === 'device' || racers.ids.includes(n.flat[c]) ? 'متسابق' : `غريبٌ ${n.flat[c]}`} في ${[...m.get(v)].sort().join('+')}»`]))
+    for (const [n, c, v] of roles) n.flat[c] = v
   }
   for (const n of nodes) n.seed = n.label = hash([n.t, n.kind, Object.entries(n.flat).sort()])
   for (let i = 0; i < 6; i++) {
@@ -71,11 +84,11 @@ const show = (n) => JSON.stringify({ ...n.flat, ...Object.fromEntries(n.out.map(
 /** @returns {{diffs: object[], unresolved: string[]}} */
 // racers: { ids: معرّفاتُ المستخدمين المتسابقين حين يختلفون، count: عددُ الطلبات }
 // ignore: أعمدةٌ يقرّرها أيُّ الطلبين سبق، يصرّح بها السيناريو؛ shape: قناعُ العشوائيّ في النصوص (auto/gate.mjs)
-export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, ids = true, racers = null }) {
+export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, ids = true, racers = null, names = {} }) {
   const keys = new Map(links), literal = (d) => new Set(Object.values(d).flatMap((x) => [...x.inserted, ...x.updated.map((u) => u.after ?? u), ...x.deleted]).flatMap((r) => Object.values(r)))
   const a = literal(dL), b = literal(dN), known = new Set([...a].filter((v) => b.has(v)))
   const has = (st) => { if (!st) return () => true; const m = new Map(); return (t, id) => { if (!st[t]) return true; if (!m.has(t)) m.set(t, new Set(st[t].map((r) => String(r.id)))); return m.get(t).has(String(id)) } }
-  const g = { laravel: graph(dL, 'laravel', { meta, keys, token, known, ignore, shape, racers, exists: has(states.laravel) }), node: graph(dN, 'node', { meta, keys, token, known, ignore, shape, racers, exists: has(states.node) }) }
+  const g = { laravel: graph(dL, 'laravel', { meta, keys, token, known, ignore, shape, racers, names, exists: has(states.laravel) }), node: graph(dN, 'node', { meta, keys, token, known, ignore, shape, racers, names, exists: has(states.node) }) }
   const diffs = [], found = { seed: [], label: [] }
   for (const side of ['laravel', 'node']) for (const x of g[side].dangling) if (side === 'node' ? !g.laravel.dangling.includes(x) : !g.node.dangling.includes(x)) diffs.push({ table: x.split('#')[0], what: `رابطٌ معلَّق عند ${side}`, row: x })
   for (const t of new Set([...g.laravel.nodes, ...g.node.nodes].map((n) => n.t))) {

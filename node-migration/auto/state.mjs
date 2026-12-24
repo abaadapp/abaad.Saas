@@ -83,7 +83,7 @@ export async function deltaOf(base, now) {
     join information_schema.key_column_usage k on k.constraint_name = tc.constraint_name and k.table_schema = tc.table_schema
     join information_schema.constraint_column_usage u on u.constraint_name = tc.constraint_name and u.table_schema = tc.table_schema
     where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public' and u.column_name = 'id'`)).map((x) => [`${x.t}.${x.c}`, x.r])
-  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1], when.get(now)?.[0]], meta: m, links, people: Object.fromEntries((now.users ?? []).map((r) => [String(r.email).split('@')[0], r.id])) }
+  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1], when.get(now)?.[0]], meta: m, links, people: Object.fromEntries((now.users ?? []).map((r) => [String(r.email).split('@')[0], r.id])), names: Object.fromEntries((now.users ?? []).map((r) => [r.name, r.id])) }
   return out
 }
 

@@ -4281,6 +4281,7 @@
     "لا يمكن نقل الطلب من «:from» إلى «:to».": "The order cannot move from \"‎:from\" to \"‎:to\".",
     "لا يمكنك تعديل صلاحيات حسابك الخاص.": "You cannot edit your own account's permissions.",
     "لا يمكنك تعطيل حسابك الخاص": "You cannot disable your own account",
+    "لا يبقى المتجر بلا صاحب نشاطٍ يعمل — هذا آخرهم. فعّل صاحبًا آخر أوّلًا.": "The shop must keep at least one active owner, and this is the last one. Activate another owner first.",
     "لا يمكنك تغيير وظيفتك بنفسك.": "You cannot change your own job title.",
     "لا يمكنك حذف حسابك الخاص": "You cannot delete your own account",
     "لا يمكنك رفع راتبك أو بدلاتك بنفسك.": "You cannot raise your own salary or allowances.",

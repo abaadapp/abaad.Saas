@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
+use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
 use App\Support\Activity;
@@ -945,7 +946,11 @@ class EmployeeController extends Controller
         }
 
         $statusBefore = $employee->status;
-        $employee->update($data);
+        if (! $this->saveKeepingAnOwner($employee->fill($data))) {
+            return back()->withInput()->withErrors([
+                ($data['status'] ?? null) === 'معطل' ? 'status' : 'permissions' => self::lastOwnerRefusal(),
+            ]);
+        }
         // تغيّر الراتب أو الحالة أو التاريخان: يتبعها المتوقَّعُ الجاري وحدَه — المعتمدُ والماضي لا يُمسّان
         \App\Support\PayrollAccruals::syncEmployee($employee->fresh());
         Activity::log('updated', 'عدّل بيانات الموظف: '.$employee->name, ['subject_id' => $employee->id]);
@@ -1240,6 +1245,40 @@ class EmployeeController extends Controller
         $employee->branches()->sync($valid);
     }
 
+    /**
+     * يحفظ صفَّ الموظّف — إلّا أن يبقى المتجرُ به بلا صاحب نشاطٍ يعمل: يردّ `false` ولا يُكتب شيء.
+     *
+     * لا أحدَ يعطّل نفسَه، فمن يدٍ واحدةٍ يبقى الفاعلُ دائمًا. لكنّ صاحبين يعطّل كلٌّ منهما الآخرَ في اللحظة
+     * نفسها كانا يخرجان معًا: كلٌّ قرأ الآخرَ نشطًا قبل أن يُكتب عليه — ولا بابَ في لوحة التاجر يعيدهما. وكذلك من
+     * يكتب لشريكه صلاحيّاتٍ يدويّة: `Permissions::isOwner` تصير كاذبةً عليه. فيُسأل تحت قفل المتجر: الثاني
+     * ينتظر الأوّلَ ثمّ يرى ما كتبه.
+     */
+    private function saveKeepingAnOwner(User $employee): bool
+    {
+        $works = fn (?User $u) => $u !== null && $u->status === 'نشط' && Permissions::isOwner($u);
+
+        if ($employee->getOriginal('role') !== 'admin' || $works($employee)) {
+            return $employee->save();
+        }
+
+        return DB::transaction(function () use ($employee, $works) {
+            Business::whereKey($employee->business_id)->lockForUpdate()->first();
+            $working = User::where('business_id', $employee->business_id)->where('role', 'admin')->get()->filter($works);
+
+            // من لم يكن منهم أصلًا لا ينقص بحفظه أحد
+            if ($working->contains('id', $employee->id) && $working->count() === 1) {
+                return false;
+            }
+
+            return $employee->save();
+        });
+    }
+
+    private static function lastOwnerRefusal(): string
+    {
+        return __('لا يبقى المتجر بلا صاحب نشاطٍ يعمل — هذا آخرهم. فعّل صاحبًا آخر أوّلًا.');
+    }
+
     public function toggleStatus($id)
     {
         $employee = $this->findEmployee($id);
@@ -1276,7 +1315,9 @@ class EmployeeController extends Controller
         }
 
         $employee->status = $employee->status === 'نشط' ? 'معطل' : 'نشط';
-        $employee->save();
+        if (! $this->saveKeepingAnOwner($employee)) {
+            return back()->with('toast', ['msg' => self::lastOwnerRefusal(), 'type' => 'danger']);
+        }
         \App\Support\PayrollAccruals::syncEmployee($employee);
         $on = $employee->status === 'نشط';
         if (! $on) {

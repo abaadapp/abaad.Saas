@@ -2548,5 +2548,555 @@
    "bell",
    "^source/number: sends refused"
   ]
+ },
+ {
+  "id": "desk/read inquiries stay",
+  "file": "platform_bell.ts",
+  "from": "found.filter((r) => r.unread)",
+  "to": "found",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/mark ignored",
+  "file": "platform_bell.ts",
+  "from": " and n.id > $3",
+  "to": " and $3::bigint is not null",
+  "by": [
+   "platform",
+   "^inquiry/after"
+  ]
+ },
+ {
+  "id": "desk/other notes count",
+  "file": "platform_bell.ts",
+  "from": "n.user_name = $1 and",
+  "to": "$1::text is not null and",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/shape ignored",
+  "file": "platform_bell.ts",
+  "from": "n.body like $2",
+  "to": "$2::text is not null",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/written by staff",
+  "file": "platform_bell.ts",
+  "from": "n.user_id is null and ",
+  "to": "",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/removed assignee",
+  "file": "platform_bell.ts",
+  "from": " and u.deleted_at is null",
+  "to": "",
+  "by": [
+   "platform",
+   "^inquiry/assignee"
+  ]
+ },
+ {
+  "id": "desk/done task",
+  "file": "platform_bell.ts",
+  "from": "t.lead_id = l.id and t.status = 'open'",
+  "to": "t.lead_id = l.id",
+  "by": [
+   "platform",
+   "^inquiry/unread"
+  ]
+ },
+ {
+  "id": "desk/zero name",
+  "file": "platform_bell.ts",
+  "from": "(v === '0' ? '' : (v ?? ''))",
+  "to": "(v ?? '')",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/lead order",
+  "file": "platform_bell.ts",
+  "from": "order.indexOf(Number(a.id)) - order.indexOf(Number(b.id))",
+  "to": "Number(a.id) - Number(b.id)",
+  "by": [
+   "platform",
+   "^inquiry/unread"
+  ]
+ },
+ {
+  "id": "desk/another reader",
+  "file": "platform_bell.ts",
+  "from": "r.lead_id = n.lead_id and r.user_id = $4",
+  "to": "r.lead_id = n.lead_id and $4::bigint is not null",
+  "by": [
+   "platform",
+   "^inquiry/"
+  ]
+ },
+ {
+  "id": "desk/assigned to another",
+  "file": "platform_bell.ts",
+  "from": "(c.assigned_to = $1 or c.assigned_to is null)",
+  "to": "$1::bigint is not null",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/mine first",
+  "file": "platform_bell.ts",
+  "from": "case when c.assigned_to is null then 1 else 0 end, ",
+  "to": "",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/platform message",
+  "file": "platform_bell.ts",
+  "from": " and m.sender_scope = 'business'",
+  "to": "",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/closed chat",
+  "file": "platform_bell.ts",
+  "from": "c.status = any($2)",
+  "to": "$2::text[] is not null",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/read by another",
+  "file": "platform_bell.ts",
+  "from": " and r.user_id = $1 limit 1)",
+  "to": " and $1::bigint is not null limit 1)",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/chats shown read",
+  "file": "platform_bell.ts",
+  "from": "    if (c.unread)\n",
+  "to": "",
+  "by": [
+   "platform",
+   "^support/who"
+  ]
+ },
+ {
+  "id": "desk/demo signup",
+  "file": "platform_bell.ts",
+  "from": "b.is_demo = false and ",
+  "to": "",
+  "by": [
+   "platform",
+   "^signup/"
+  ]
+ },
+ {
+  "id": "desk/added by us",
+  "file": "platform_bell.ts",
+  "from": "b.registration_source = $1",
+  "to": "$1::text is not null",
+  "by": [
+   "platform",
+   "^signup/"
+  ]
+ },
+ {
+  "id": "desk/signup window",
+  "file": "platform_bell.ts",
+  "from": "${DAY} - $2 * interval '1 day' order by b.id",
+  "to": "${DAY} - ($2 + 1) * interval '1 day' order by b.id",
+  "by": [
+   "platform",
+   "^signup/"
+  ]
+ },
+ {
+  "id": "desk/owner zero",
+  "file": "platform_bell.ts",
+  "from": "b.owner_name && b.owner_name !== '0'",
+  "to": "b.owner_name",
+  "by": [
+   "platform",
+   "^signup/"
+  ]
+ },
+ {
+  "id": "desk/plan untranslated",
+  "file": "platform_bell.ts",
+  "from": "b.plan && w.t(b.plan)",
+  "to": "b.plan",
+  "by": [
+   "platform",
+   "^signup/en"
+  ]
+ },
+ {
+  "id": "desk/failed or stale",
+  "file": "platform_bell.ts",
+  "from": "failed.reason === 'failed'",
+  "to": "failed.reason !== 'failed'",
+  "by": [
+   "platform",
+   "^backup/"
+  ]
+ },
+ {
+  "id": "desk/incomplete papers",
+  "file": "platform_bell.ts",
+  "from": "docs.state === 'inconsistent'",
+  "to": "docs.state !== 'inconsistent'",
+  "by": [
+   "platform",
+   "^backup/"
+  ]
+ },
+ {
+  "id": "desk/unsigned paper",
+  "file": "platform_bell.ts",
+  "from": "status = $1 and signed_at",
+  "to": "$1::text is not null and signed_at",
+  "by": [
+   "platform",
+   "^signed/"
+  ]
+ },
+ {
+  "id": "desk/signed window",
+  "file": "platform_bell.ts",
+  "from": "interval '7 days' order by signed_at",
+  "to": "interval '9 days' order by signed_at",
+  "by": [
+   "platform",
+   "^signed/"
+  ]
+ },
+ {
+  "id": "desk/client name",
+  "file": "platform_bell.ts",
+  "from": "client.biz ?? client.name",
+  "to": "client.biz",
+  "by": [
+   "platform",
+   "^signed/"
+  ]
+ },
+ {
+  "id": "desk/waits for us",
+  "file": "platform_bell.ts",
+  "from": "['merchant', 'abaad']",
+  "to": "['merchant']",
+  "by": [
+   "platform",
+   "^number/waits"
+  ]
+ },
+ {
+  "id": "desk/waits for meta",
+  "file": "platform_bell.ts",
+  "from": "['merchant', 'abaad']",
+  "to": "['merchant', 'abaad', 'meta']",
+  "by": [
+   "platform",
+   "^number/waits"
+  ]
+ },
+ {
+  "id": "desk/number says now",
+  "file": "platform_bell.ts",
+  "from": "b.since ?? w.t('الآن')",
+  "to": "b.since",
+  "by": [
+   "platform",
+   "^number/broken"
+  ]
+ },
+ {
+  "id": "desk/no phone",
+  "file": "platform_bell.ts",
+  "from": "{ phone: r.phone || '—' }",
+  "to": "{ phone: r.phone }",
+  "by": [
+   "platform",
+   "^number/adopted"
+  ]
+ },
+ {
+  "id": "desk/link no phone",
+  "file": "platform_bell.ts",
+  "from": "{ phone: l.connected_phone || '—' }",
+  "to": "{ phone: l.connected_phone }",
+  "by": [
+   "platform",
+   "^number/links"
+  ]
+ },
+ {
+  "id": "desk/ended yesterday",
+  "file": "platform_bell.ts",
+  "from": "between ${DAY}::date and",
+  "to": "between ${DAY}::date - 1 and",
+  "by": [
+   "platform",
+   "^subscription/"
+  ]
+ },
+ {
+  "id": "desk/thirty one days",
+  "file": "platform_bell.ts",
+  "from": "interval '30 days')::date",
+  "to": "interval '31 days')::date",
+  "by": [
+   "platform",
+   "^subscription/"
+  ]
+ },
+ {
+  "id": "desk/sales see all",
+  "file": "platform_bell.ts",
+  "from": "if (desk.w.user!.role === 'platform_sales') return inquiries(desk)\n",
+  "to": "",
+  "by": [
+   "platform",
+   "^(support/not|backup/not)"
+  ]
+ },
+ {
+  "id": "desk/order",
+  "file": "platform_bell.ts",
+  "from": "  await support(desk)\n  await signups(desk)\n",
+  "to": "  await signups(desk)\n  await support(desk)\n",
+  "by": [
+   "platform",
+   "^all/"
+  ]
+ },
+ {
+  "id": "desk/ten each",
+  "file": "platform_bell.ts",
+  "from": "c.last_message_at desc limit $3",
+  "to": "c.last_message_at desc limit $3 - 1",
+  "by": [
+   "platform",
+   "^support/more"
+  ]
+ },
+ {
+  "id": "bell/platform rows followed",
+  "file": "notifications.ts",
+  "from": "  !w.bid ? null : (await",
+  "to": "  (await",
+  "by": [
+   "platform",
+   "^act/"
+  ]
+ },
+ {
+  "id": "bell/sales door",
+  "file": "bell.ts",
+  "from": ": '/super-admin/crm/notifications'",
+  "to": ": '/super-admin/notifications'",
+  "by": [
+   "platform",
+   "^inquiry/unread psales"
+  ]
+ },
+ {
+  "id": "role/any",
+  "file": "web.ts",
+  "from": "|| roles.includes(w.user!.role as string)",
+  "to": "|| true",
+  "by": [
+   "platform",
+   "^door/"
+  ]
+ },
+ {
+  "id": "role/manager only his door",
+  "file": "web.ts",
+  "from": "P.isSuperAdmin(w.user!) || roles",
+  "to": "roles",
+  "by": [
+   "platform",
+   "^door/manager"
+  ]
+ },
+ {
+  "id": "role/reload",
+  "file": "web.ts",
+  "from": "!roles.includes('platform_sales') || ",
+  "to": "",
+  "by": [
+   "platform",
+   "^door/merchant"
+  ]
+ },
+ {
+  "id": "role/reload address",
+  "file": "web.ts",
+  "from": "w.http.request.method() === 'GET' ? w.fullUrl : w.previous()",
+  "to": "w.fullUrl",
+  "by": [
+   "platform",
+   "^door/merchant"
+  ]
+ },
+ {
+  "id": "language/always written",
+  "file": "auth.ts",
+  "from": " and locale is distinct from $2",
+  "to": "",
+  "by": [
+   "platform",
+   "^language/"
+  ]
+ },
+ {
+  "id": "language/session",
+  "file": "auth.ts",
+  "from": "validateSet(languageRules.update())\n  w.session.put('locale', locale)\n",
+  "to": "validateSet(languageRules.update())\n",
+  "by": [
+   "platform",
+   "^language/"
+  ]
+ },
+ {
+  "id": "psearch/removed user",
+  "file": "search.ts",
+  "from": "(name ilike $1 or email ilike $1) and deleted_at is null",
+  "to": "(name ilike $1 or email ilike $1)",
+  "by": [
+   "platform",
+   "^search/edges"
+  ]
+ },
+ {
+  "id": "psearch/owner",
+  "file": "search.ts",
+  "from": "(name ilike $1 or owner_name ilike $1)",
+  "to": "name ilike $1",
+  "by": [
+   "platform",
+   "^search/مالك"
+  ]
+ },
+ {
+  "id": "psearch/array",
+  "file": "search.ts",
+  "from": "if (typeof given !== 'string') throw new Error('Array to string conversion')",
+  "to": "if (typeof given !== 'string') return null",
+  "by": [
+   "platform",
+   "^search/edges"
+  ]
+ },
+ {
+  "id": "app/section of the button",
+  "file": "app_home.ts",
+  "from": "P.allows(w.user!, P.sectionFromRoute(to))",
+  "to": "true",
+  "by": [
+   "money",
+   "^app/"
+  ]
+ },
+ {
+  "id": "app/action of the button",
+  "file": "app_home.ts",
+  "from": "P.may(w.user!, action)",
+  "to": "true",
+  "by": [
+   "money",
+   "^app/"
+  ]
+ },
+ {
+  "id": "app/who sees",
+  "file": "app_home.ts",
+  "from": "|| !P.allows(u, 'dashboard')",
+  "to": "",
+  "by": [
+   "money",
+   "^app/list"
+  ]
+ },
+ {
+  "id": "app/hidden money",
+  "file": "app_home.ts",
+  "from": "P.seesDashboardMoney(u)",
+  "to": "true",
+  "by": [
+   "money",
+   "^app/money"
+  ]
+ },
+ {
+  "id": "app/orders card too",
+  "file": "app_home.ts",
+  "from": "card.key === 'orders')",
+  "to": "card.key === 'orders') + 1",
+  "by": [
+   "money",
+   "^app/admin_a"
+  ]
+ },
+ {
+  "id": "app/month customers",
+  "file": "app_home.ts",
+  "from": "await shown('month')",
+  "to": "today",
+  "by": [
+   "money",
+   "^app/(money|branch)"
+  ]
+ },
+ {
+  "id": "app/branch",
+  "file": "app_home.ts",
+  "from": "{ range }, branch,",
+  "to": "{ range }, null,",
+  "by": [
+   "money",
+   "^app/branch"
+  ]
+ },
+ {
+  "id": "app/currency",
+  "file": "app_home.ts",
+  "from": "w.session.get('display_currency') ?? null",
+  "to": "null",
+  "by": [
+   "money",
+   "^app/en currency"
+  ]
  }
 ]

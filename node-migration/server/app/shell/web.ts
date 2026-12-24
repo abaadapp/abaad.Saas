@@ -469,6 +469,16 @@ const GATES: Record<string, Gate> = {
     return refused ? abort(403, refused) : next()
   },
   plan,
+  /** CheckRole: مديرُ المنصّة يدخل كلَّ باب. وموظّفُ مبيعاتٍ تبدّل دورُه وصفحتُه مفتوحة يُعاد تحميلُها */
+  'role': async (w, next, arg) => {
+    const roles = arg.split(',')
+    if (P.isSuperAdmin(w.user!) || roles.includes(w.user!.role as string)) return next()
+    if (!roles.includes('platform_sales') || !w.http.request.header('x-inertia'))
+      return abort(403, w.t('ليس لديك صلاحية الوصول إلى هذه الصفحة.'))
+    const at = w.http.request.method() === 'GET' ? w.fullUrl : w.previous()
+    const headers = { 'x-inertia-location': at, 'content-type': 'text/html; charset=utf-8' }
+    return { raw: '', status: 409, headers }
+  },
   'may': async (w, next, action) =>
     P.may(w.user!, action) ? next() : abort(403, w.t('ليس لديك صلاحية لهذا الإجراء.')),
 }

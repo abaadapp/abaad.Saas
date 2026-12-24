@@ -16,6 +16,11 @@ if 'routes_c10' not in s:
 routes.write_text(s)
 c4 = root / 'server/start/routes_c4.ts'  # ‎/language‎ للزائر: باب C10 يملك الجلسة ويجدّد كعكتيها، وباب C4 لا يفعل
 c4.write_text(re.sub(r"  '(language\.guest|admin\.setup\.\w+|admin\.branches\.(index|update))': \[C, '\w+'\],\n", '', c4.read_text()))
+t12 = root / 'server/app/t12/panel_props.ts'  # جرسُ صفحات المنصّة من C10: كاملٌ بأخبار واتساب، فلا 501 حين يوجد اتّصال
+s = t12.read_text()
+if 'platformFeed' not in s:
+    s = s.replace("import { C12 } from './shared.js'\n", "import { C12 } from './shared.js'\nimport { platformFeed } from '../shell/platform_feed.js'\n")
+    t12.write_text(s.replace('await bellFeed(ctx, user, locale)', 'await platformFeed(ctx, user, locale)'))
 if not (root / 'server/node_modules/bcryptjs').exists():
     subprocess.run(['npm', 'install', '--no-save', '--no-audit', '--no-fund', '--silent', 'bcryptjs@3.0.3'], cwd=root / 'server', check=True)
 # إصلاحاتُ الأمان الأربعة المعتمدة (فرعُ Laravel ‏fix/account-recovery-and-restore) تُطبَّق على المرجع إلى أن تُدمج في main: يُقارَن Node بـLaravel المُصلَح

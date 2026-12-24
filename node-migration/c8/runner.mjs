@@ -57,8 +57,10 @@ async function portal(baseUrl, step, jar, headers, body) {
   if (json?.trace) for (const k of ['exception', 'file', 'line', 'trace']) delete json[k] // وضعُ التصحيح
   if (json?.updated) json.updated = /^\d\d:\d\d:\d\d$/.test(json.updated) ? '«now»' : json.updated
   if (json?.wait) json.wait = json.wait > 0
-  const cookies = (h['set-cookie'] ?? []).filter((x) => /^(__Host-)?rb_my=/.test(x)).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^[0-9a-f]{64}$/.test(v) ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase().replace('max-age=7775999', 'max-age=7776000'))).toSorted()] })
-  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : text, bytes: text.length, page: null, json: null, portal: { body: json, cookies, robots: h['x-robots-tag'], cache: h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
+  // كلُّ كعكة: الجهازُ والجلسةُ ورمزُها، بصفاتها؛ وقيمتُها تُفكّ ويُقنَّع العشوائيُّ منها
+  const cookies = (h['set-cookie'] ?? []).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^([0-9a-f]{64}|[A-Za-z0-9]{40})$/.test(v ?? '') ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase().replace('max-age=7775999', 'max-age=7776000'))).toSorted()] }).toSorted((a, b) => (a[0] < b[0] ? -1 : 1))
+  const secure = Object.fromEntries(['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security', 'vary', 'pragma', 'x-ratelimit-limit', 'x-ratelimit-remaining'].map((k) => [k, h[k] ?? null])), waits = [Number(h['retry-after'] ?? 0) > 0, Number(h['x-ratelimit-reset'] ?? 0) > 0]
+  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : text, bytes: text.length, page: null, json: null, portal: { body: json, cookies, secure, waits, robots: h['x-robots-tag'], cache: h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
 }
 /** ملفُّ Excel: أجزاؤه كلُّها بنصّها — الحاويةُ (الضغط) ليست سلوكًا، وساعةُ إنشائه تُقنَّع */
 function partsOf(b) {

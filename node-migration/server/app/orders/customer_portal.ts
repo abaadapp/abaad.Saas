@@ -6,8 +6,6 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { LaravelRequest } from '../core/validation/index.js'
-import { errorPageHtml } from '../core/error_page.js'
-import { expectsJson } from '../core/validation/http.js'
 import { sniffMime } from '../core/validation/mime.js'
 import { str } from '../core/validation/php.js'
 import { env } from '../console/ctx.js'
@@ -21,15 +19,16 @@ import { scalar } from '../settings/rows.js'
 import { sendError } from '../settings/http.js'
 import { appKey, db, laravelBase } from '../t4/env.js'
 import { decryptLaravelCookie, encryptLaravelCookie } from '../t4/laravel_cookie.js'
-import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { csrfOk } from '../t4/session_write.js'
 import { phpInt, phpJson } from '../t5/php.js'
 import { C } from './constants.js'
 import { queryOf, row, text, type Reading } from './support/ctx.js'
 import * as Portal from './support/portal.js'
 import { Account, PAGE, say, type Lang } from './support/portal_account.js'
 import { forCustomer } from './support/register.js'
-import { availableIn, hit, throttled, tooMany } from './support/throttle.js'
+import { availableIn, hit, tooMany } from './support/throttle.js'
+import { close, open, type Visit as Web } from '../website/front/session.js'
+import { throttle, tooMany as tooManyRequests } from '../website/throttle.js'
 
 const COOKIE = 'rb_my'
 type Visit = {
@@ -72,51 +71,61 @@ function langOf(v: Visit, customer: Record<string, any> | null): Lang {
 const json = (v: Visit, body: unknown, status = 200) =>
   v.ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 
-/** RibbonPortalGate ثمّ throttle، بعد مجموعة web (الجلسةُ وCSRF) */
+/** SecurityHeaders، وVary من وسيط Inertia: على كلّ ردٍّ ولو رفضًا */
+function secureHeaders(ctx: HttpContext): void {
+  const { response } = ctx
+  response.header('X-Content-Type-Options', 'nosniff')
+  response.header('Referrer-Policy', 'strict-origin-when-cross-origin')
+  response.header('Vary', 'X-Inertia')
+  if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors'))
+    response.header('X-Frame-Options', 'SAMEORIGIN')
+  if (ctx.request.secure())
+    response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+}
+/** مجموعةُ web بجلسةٍ ولو لزائر (C9)، ثمّ throttle، ثمّ RibbonPortalGate */
 const behind =
   (name: string, max: number, worker: (v: Visit) => Promise<unknown>) =>
   async (ctx: HttpContext): Promise<unknown> => {
-    const write = ctx.request.method() === 'POST'
-    ctx.response.header('Cache-Control', 'no-cache, private')
-    const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-    if (write && !csrfOk(ctx, auth.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
-    if (auth.sid) {
-      const f = auth.session._flash ?? {}
-      const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
-      const visit = !write && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null
-      await touchAndAge(auth.sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, visit)
-      refreshCookies(ctx, auth.cookies)
-    }
-    // throttle يسبق البوّابة (ترتيبُ أولويّات Laravel)، فلا يحمل ردُّه ترويساتِها
-    const who = auth.user ? String(auth.user.id) : `${C.PORTAL.HOST}|${ctx.request.ip()}`
-    const wait = await throttled(`ribbon-portal-${name}`, who, max)
-    if (wait !== null) {
-      ctx.response.status(429).header('Retry-After', String(wait))
-      return expectsJson((n) => ctx.request.header(n))
-        ? ctx.response.header('content-type', 'application/json').send(phpJson({ message: 'Too Many Attempts.' }))
-        : ctx.response.header('content-type', 'text/html; charset=UTF-8').send(errorPageHtml(429))
-    }
-    const bid = C.PORTAL.BUSINESS
-    if (!(await Portal.portalOn(bid))) return sendError(ctx, 'ar', 404, '')
-    const nonce = randomToken(24)
-    const headers: Record<string, string> = {
-      'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
-      'Cache-Control': 'no-store, private, max-age=0',
-      'Pragma': 'no-cache',
-      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
-    }
-    for (const [k, value] of Object.entries(headers)) ctx.response.header(k, value)
-    let wrote = false
-    const request = await LaravelRequest.from(ctx, { locale: 'ar', db, base: laravelBase })
-    const visit: Visit = { ctx, bid, request, cookies: auth.cookies, touched: () => (wrote = true) }
+    const { request, response } = ctx
+    const write = request.method() === 'POST'
+    const url = `${request.protocol()}://${request.host()}${request.url(true)}`
+    response.header('Cache-Control', 'no-cache, private')
+    const web = await open(ctx)
     try {
-      return await worker(visit)
+      if (write && !csrfOk(ctx, web.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+      // throttle يسبق البوّابة (ترتيبُ أولويّات Laravel)، فلا يحمل ردُّه ترويساتِها
+      const who = web.user ? String(web.user.id) : `${C.PORTAL.HOST}|${request.ip()}`
+      const verdict = await throttle(who, `ribbon-portal-${name}`, max, 1)
+      if (verdict.limited) return tooManyRequests(ctx, verdict, 'ar')
+      response.header('X-RateLimit-Limit', String(verdict.limit))
+      response.header('X-RateLimit-Remaining', String(verdict.remaining))
+      return await admitted(ctx, web, worker)
     } finally {
-      // LiveStamp لصاحب الجلسة إن كان من موظّفي متجر؛ والزائرُ لا متجرَ له
-      const staff = Number(auth.user?.business_id ?? 0)
-      if (wrote && staff) await stampLive(db, staff)
+      secureHeaders(ctx)
+      await close(ctx, web, !write && !request.ajax() ? { url, route: ctx.route!.name! } : null)
     }
   }
+async function admitted(ctx: HttpContext, web: Web, worker: (v: Visit) => Promise<unknown>) {
+  const bid = C.PORTAL.BUSINESS
+  if (!(await Portal.portalOn(bid))) return sendError(ctx, 'ar', 404, '')
+  const nonce = randomToken(24)
+  const headers: Record<string, string> = {
+    'X-Robots-Tag': 'noindex, nofollow, noarchive, nosnippet',
+    'Cache-Control': 'no-store, private, max-age=0',
+    'Pragma': 'no-cache',
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'`,
+  }
+  for (const [k, value] of Object.entries(headers)) ctx.response.header(k, value)
+  let wrote = false
+  const request = await LaravelRequest.from(ctx, { locale: 'ar', db, base: laravelBase })
+  try {
+    return await worker({ ctx, bid, request, cookies: web.cookies, touched: () => (wrote = true) })
+  } finally {
+    // LiveStamp لصاحب الجلسة إن كان من موظّفي متجر؛ والزائرُ لا متجرَ له
+    const staff = Number(web.user?.business_id ?? 0)
+    if (wrote && staff) await stampLive(db, staff)
+  }
+}
 
 const lastSale =
   (r: Reading) =>

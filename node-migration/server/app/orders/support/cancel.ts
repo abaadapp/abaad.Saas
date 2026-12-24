@@ -5,7 +5,7 @@
 import type { PoolClient } from 'pg'
 import { Ctx as Books } from '../../console/ctx.js'
 import { LedgerRefused } from '../../console/support/ledger.js'
-import { reverse } from '../../invoices/ledger.js'
+import { reverse } from '../../finance/support/ledger.js'
 import { logActivity, NOW } from '../../settings/activity.js'
 import type { Queryable } from '../../settings/business.js'
 import type { Ctx } from '../../settings/http.js'
@@ -94,7 +94,7 @@ async function reverseEntries(x: Books, type: string, id: unknown, userId: numbe
     `select id from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null and source <> $3 order by id`,
     [type, id, ACCRUAL]
   )
-  for (const e of live) await reverse(x, e.id, { userId, reason })
+  for (const e of live) await reverse(x, e.id, null, userId, reason)
 }
 
 /** رفضٌ قبل أيّ قفل: إقرارٌ ضريبيٌّ قُدِّم عن يومه، أو فاتورةٌ لا يبقى فيها ما يغطّيه. يعيد false لما هو ملغى من قبل */

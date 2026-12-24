@@ -101,7 +101,9 @@ async function seed() {
 async function links() {
   const link = (key, row) => put('customer_payment_links', { business_id: 1, reference: `pay-c8-${key}`, amount: '1.000', currency: 'OMR', status: 'pending', is_live: true, ...stamps, ...row }).then((n) => (id[`l_${key}`] = n))
   for (const bid of [1, 7]) {
-    const payments = await q('select p.id, p.customer_id, p.amount, p.occurred_at::text as at, (select min(customer_invoice_id) from customer_payment_allocations a where a.customer_payment_id = p.id) as invoice from customer_payments p where p.business_id = $1 and p.cancelled_at is null order by p.id limit 12', [bid])
+    const payments = await q('select p.id, p.customer_id, p.amount, p.occurred_at::text as at, (select min(customer_invoice_id) from customer_payment_allocations a where a.customer_payment_id = p.id) as invoice from customer_payments p where p.business_id = $1 and p.cancelled_at is null and not exists (select 1 from customer_payment_links l where l.customer_payment_id = p.id) order by p.id limit 12', [bid])
+    // السندُ يدفعه رابطٌ واحد (مفتاحٌ فريد). ما ربطه C2 بإشعارٍ موقَّع يبقى له كما هو، ولا يُربط هنا إلّا سندٌ بلا رابط؛ وستّةٌ أقلُّ ما يحمل أحوالَ meta كلَّها
+    if (payments.length < 6) throw new Error(`c8: سنداتٌ بلا رابط في المتجر ${bid}: ${payments.length}، والمطلوب 6`)
     const owner = bid === 1 ? id.admin_a : id['c2-big']
     for (const [i, p] of payments.entries()) await link(`${bid}-${i}`, { business_id: bid, customer_id: p.customer_id, customer_invoice_id: i % 4 === 3 ? null : p.invoice, customer_payment_id: p.id, amount: p.amount, status: 'paid', paid_at: `2026-1${i % 2}-0${(i % 9) + 1} 1${i % 10}:15:30`, provider_transaction_id: `TX${bid}${i}`, short_url: 'https://pay.example.test/x', created_by: i % 3 ? owner : null, description: i % 2 ? 'وصف' : null, meta: [null, { extra_transactions: ['9'] }, { provider_refund: 'refunded' }, { provider_refunds: { 5: 100 } }, { excess: 0.5 }, {}][i % 6] })
     const [one] = await q('select id from customers where business_id = $1 order by id limit 1', [bid])
@@ -214,6 +216,7 @@ const guests = new Map()
 /** ‎g:جهاز[:لغة]‎ — زائرُ بوّابة العملاء: جلسةُ ضيفٍ من Laravel، ومعها كعكةُ جهازه إن ذُكر */
 async function guest(key) {
   const [device, lang] = key.split(':'), c = {}
+  if (device === 'bare') return { c, ck: () => '', sid: null } // أوّلُ زيارة: بلا جلسة
   const r = await fetch(L + '/login', { redirect: 'manual' })
   for (const l of r.headers.getSetCookie()) { const [p] = l.split(';'), i = p.indexOf('='); c[p.slice(0, i).trim()] = p.slice(i + 1) }
   const name = Object.keys(c).find((k) => k !== 'XSRF-TOKEN')

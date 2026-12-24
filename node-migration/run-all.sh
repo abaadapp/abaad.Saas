@@ -61,6 +61,7 @@ step t3   -  bash t3/run.sh t3-run
 if [ -f t12/run.mjs ]; then if [ "${ABAAD_POC_DB:-}" = "abaad_t12" ]; then step t12 - node t12/run.mjs; else echo "SKIP  t12  (يعمل على فتحة t12 فقط؛ لم يُشغَّل هنا)"; fi; fi
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
+[ -f t11/run.sh ] && step t11 - bash t11/run.sh t11-run   # T11: واتساب/webhooks/إنستقرام/الصندوق — المتوقَّع: كلّ المجموعات خضراء (الخطوة تُنهي بإعادة الخادمين إلى الوضع الافتراضيّ)
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
 KA=""; command -v caffeinate >/dev/null 2>&1 && KA="caffeinate -i"   # سكون الجهاز أوقف auto-get في التشغيل الأوّل
 step auto-fn  - node auto/fn-parity.mjs

@@ -1,0 +1,366 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
+import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
+import { WhatsAppBilling } from './WhatsAppBilling.js'
+import { WhatsAppBillingTrials } from './WhatsAppBillingTrials.js'
+import { WhatsAppMode } from './WhatsAppMode.js'
+import { WhatsAppConnection } from './WhatsAppConnection.js'
+import { WhatsAppBillingEvent } from './WhatsAppBillingEvent.js'
+import { Activity } from './Activity.js'
+import { WhatsAppConnections } from './WhatsAppConnections.js'
+import { WhatsAppSender } from './WhatsAppSender.js'
+import { Contention } from './Contention.js'
+import { R, F, Schema, DB, Carbon } from '../../runtime/index.js'
+
+export class WhatsAppBillingLock {
+  static fqcn = "App\\Support\\WhatsAppBillingLock"
+  static get UNPROVEN(): any { return R.once(this, 'UNPROVEN', () => WhatsAppOwnApp.AWAITS_BILLING) }
+  static get PROVEN(): any { return R.once(this, 'PROVEN', () => "proven") }
+  static get OWNER_CHANGED(): any { return R.once(this, 'OWNER_CHANGED', () => "billing_owner_changed") }
+  static get PARTNER_ADDED(): any { return R.once(this, 'PARTNER_ADDED', () => "billing_partner_added") }
+  static get PAYMENT_CODES(): any { return R.once(this, 'PAYMENT_CODES', () => R.l("131042")) }
+  static get PAYMENT_REFUSED(): any { return R.once(this, 'PAYMENT_REFUSED', () => "billing_payment_refused") }
+  static get LINK_CODES(): any { return R.once(this, 'LINK_CODES', () => R.l("190", "10", "200", "131005", "131031", "368", "133010")) }
+  static get PROBLEM(): any { return R.once(this, 'PROBLEM', () => "problem") }
+  static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
+  static get UNVERIFIED(): any { return R.once(this, 'UNVERIFIED', () => "unverified") }
+  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "billing_requested") }
+  static get NO_ACCOUNT(): any { return R.once(this, 'NO_ACCOUNT', () => "billing_no_account") }
+  static get LINK_LOST(): any { return R.once(this, 'LINK_LOST', () => "billing_link_lost") }
+  static get TRIAL_SPENT(): any { return R.once(this, 'TRIAL_SPENT', () => "billing_trial_spent") }
+  static get REVOKED(): any { return R.once(this, 'REVOKED', () => "billing_revoked") }
+  static get COST_HIDDEN(): any { return R.once(this, 'COST_HIDDEN', () => "billing_cost_hidden") }
+  static get OWNER_UNKNOWN(): any { return R.once(this, 'OWNER_UNKNOWN', () => "owner_unknown") }
+  static get ABAAD_UNKNOWN(): any { return R.once(this, 'ABAAD_UNKNOWN', () => "abaad_account_unknown") }
+  static get LINK_BROKEN(): any { return R.once(this, 'LINK_BROKEN', () => R.l(WhatsAppLinkCheck.INVALID_TOKEN, WhatsAppLinkCheck.WRONG_APP, WhatsAppLinkCheck.MISSING_SCOPES, WhatsAppLinkCheck.WABA_NOT_GRANTED)) }
+  static get RECHECK(): any { return R.once(this, 'RECHECK', () => "recheck") }
+  static get NEEDS_REVIEW(): any { return R.once(this, 'NEEDS_REVIEW', () => R.l(WhatsAppBillingLock.OWNER_CHANGED, WhatsAppBillingLock.PARTNER_ADDED, WhatsAppOwnApp.FUNDING_CHANGED, WhatsAppBillingLock.REVOKED)) }
+  static get FRESH_MINUTES(): any { return R.once(this, 'FRESH_MINUTES', () => 30) }
+  static get LABELS(): any { return R.once(this, 'LABELS', () => R.m([WhatsAppBillingLock.UNVERIFIED, "لم يتم التحقق"], [WhatsAppBillingLock.PENDING, "بانتظار التحقق"], [WhatsAppBillingLock.PROVEN, "الفوترة المباشرة للتاجر مثبتة"], [WhatsAppBillingLock.PROBLEM, "مشكلة في الفوترة"], [WhatsAppBillingLock.RECHECK, "يلزم إعادة التحقق"])) }
+  static get STOPS(): any { return R.once(this, 'STOPS', () => R.l(WhatsAppBillingLock.LINK_LOST, WhatsAppBillingLock.UNPROVEN, WhatsAppBillingLock.REQUESTED, WhatsAppBillingLock.NO_ACCOUNT, WhatsAppBillingLock.TRIAL_SPENT, WhatsAppBillingLock.PAYMENT_REFUSED, WhatsAppBillingLock.REVOKED, WhatsAppBillingLock.COST_HIDDEN, WhatsAppBillingLock.OWNER_CHANGED, WhatsAppBillingLock.PARTNER_ADDED, WhatsAppOwnApp.FUNDING_CHANGED, WhatsAppOwnApp.BILLED_TO_ABAAD, WhatsAppOwnApp.PARTNER_OWNED, WhatsAppOwnApp.ACCOUNT_TAKEN, WhatsAppOwnApp.NO_PAYMENT_METHOD, WhatsAppOwnApp.ACCOUNT_UNBOUND, WhatsAppOwnApp.AMBIGUOUS_ACCOUNT)) }
+  static get _columnReady(): any { return R.sget(this, 'columnReady', () => false) }
+  static set _columnReady(v: any) { R.sset(this, 'columnReady', v) }
+
+  static async accountMaySend($businessId: any, $waba: any, $phone: any): Promise<any> {
+$businessId = R.int($businessId); $waba = R.s($waba); $phone = R.s($phone); 
+return (R.t((await R.call(R.call(R.call(WhatsAppBilling.query().where("business_id", $businessId), "where", ["waba_id", $waba]), "where", ["state", WhatsAppBillingLock.PROVEN]), "exists", []))) || ((await WhatsAppBillingTrials.matching($businessId, $waba, $phone)) != null));
+  }
+
+  static async accountUpdate($waba: any, $value: any): Promise<any> {
+let $info: any, $owner: any, $partners: any, $ours: any, $e: any; $waba = R.s($waba); 
+if (($waba === "")) {
+return null;
+}
+try {
+$info = R.arr((R.at($value, "waba_info") ?? R.l()));
+$owner = R.s((R.at($info, "owner_business_id") ?? ""));
+$partners = F.array_map("strval", F.array_filter(R.arr((R.at($info, "solution_partner_business_ids") ?? R.l())), "is_scalar"));
+$ours = (await WhatsAppOwnApp.abaadBusinessIds());
+(await R.call(R.call((await R.call(R.call(R.call(WhatsAppConnection.query().where("waba_id", $waba), "where", ["owner_type", WhatsAppMode.OWNER_BUSINESS]), "whereNotNull", ["business_id"]), "get", [])), "filter", [(($c: any): any => WhatsAppBillingLock.reviewable($c))]), "each", [(async ($c: any) => { let $row: any, $known: any, $why: any; $row = (await WhatsAppBillingLock.row($c));
+if (($row == null)) {
+return null;
+}
+$known = R.s((R.at(R.arr(R.prop($row, "evidence")), "owner_id") ?? ""));
+$why = ((!R.same(R.prop($row, "state"), WhatsAppBillingLock.PROVEN)) ? null : (((($owner !== "") && ($known !== "")) && !R.same($owner, $known))) ? WhatsAppBillingLock.OWNER_CHANGED : (((((R.at($value, "event") ?? null) === "PARTNER_ADDED") && !R.same($ours, R.l())) && !R.same(F.array_diff($partners, $ours), R.l()))) ? WhatsAppBillingLock.PARTNER_ADDED : null);
+if (($why != null)) {
+(await WhatsAppBillingLock.halt($row, $why, $c));
+}
+(await R.call($row, "update", [R.m(["checked_at", null])])); })]));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+}
+}
+  }
+
+  static async applies($c: any): Promise<any> {
+
+return (((($c != null) && R.same(R.prop($c, "owner_type"), WhatsAppMode.OWNER_BUSINESS)) && !R.t(WhatsAppOwnApp.is($c))) && !R.t((await WhatsAppBillingLock.exempt($c))));
+  }
+
+  static arabic($code: any): any {
+let $was: any; $code = R.s($code); 
+$was = R.call(F.app(), "getLocale", []);
+R.call(F.app(), "setLocale", ["ar"]);
+try {
+return R.at(WhatsAppBillingLock.says($code), "text");
+} finally {
+R.call(F.app(), "setLocale", [$was]);
+}
+  }
+
+  static async ask($c: any): Promise<any> {
+let $waba: any, $token: any, $billing: any; 
+$waba = R.s(R.prop($c, "waba_id"));
+$token = R.s(R.prop($c, "access_token"));
+$billing = R.cp((await WhatsAppOwnApp.billing($waba, $token)));
+$billing = R.put($billing, ["facts"], R.add(R.at($billing, "facts"), (await WhatsAppOwnApp.relation($waba, $token, R.s(R.prop($c, "phone_number_id")), WhatsAppLinkCheck.appId(), R.s(F.config("whatsapp.app_secret"))))));
+$billing = R.put($billing, ["facts", "owner_known"], R.cp(F.filled(R.at($billing, "owner_id"))));
+$billing = R.put($billing, ["facts", "abaad_known"], R.cp(!R.same((await WhatsAppOwnApp.abaadBusinessIds()), R.l())));
+return $billing;
+  }
+
+  static async event($row: any, $event: any, $code: any = null, $by: any = null, $data: any = R.l(), $trialId: any = null, $byName: any = "النظام"): Promise<any> {
+$event = R.s($event); if ($code != null) $code = R.s($code); if ($trialId != null) $trialId = R.int($trialId); $byName = R.s($byName); 
+(await WhatsAppBillingEvent.query().create(R.m(["business_id", R.prop($row, "business_id")], ["waba_id", R.prop($row, "waba_id")], ["trial_id", $trialId], ["event", $event], ["code", $code], ["by_id", R.prop($by, "id")], ["by_name", F.mb_substr(R.s((R.prop($by, "name") ?? $byName)), 0, 120)], ["data", (R.same($data, R.l()) ? null : $data)], ["created_at", F.now()])));
+  }
+
+  static async exempt($c: any): Promise<any> {
+
+if (F.array_key_exists("billing_exempt", R.call($c, "getAttributes", []))) {
+return R.t(R.prop($c, "billing_exempt"));
+}
+if ((!R.t(WhatsAppBillingLock._columnReady) && !R.t((WhatsAppBillingLock._columnReady = (await Schema.hasColumn("whatsapp_connections", "billing_exempt")))))) {
+return true;
+}
+return R.t((await R.call(WhatsAppConnection.query().whereKey(R.call($c, "getKey", [])), "value", ["billing_exempt"])));
+  }
+
+  static async halt($row: any, $code: any, $c: any = null, $by: any = "النظام", $data: any = R.l()): Promise<any> {
+let $state: any; $code = R.s($code); $by = R.s($by); 
+$state = (F.in_array($code, WhatsAppBillingLock.NEEDS_REVIEW, true) ? WhatsAppBillingLock.RECHECK : WhatsAppBillingLock.PROBLEM);
+if ((R.same(R.prop($row, "state"), $state) && R.same(R.prop($row, "code"), $code))) {
+return null;
+}
+(await R.call($row, "update", [R.m(["state", $state], ["code", $code], ["stopped_at", F.now()])]));
+(await WhatsAppBillingLock.event($row, (R.same($state, WhatsAppBillingLock.RECHECK) ? "recheck" : "problem"), $code, undefined, $data, undefined, $by));
+if ((($c == null) || R.t((await WhatsAppBillingLock.applies($c))))) {
+(await Activity.log("settings", ("واتساب — أُوقف الإرسال من رقم المتجر لجهة الرسوم: " + R.s(WhatsAppBillingLock.arabic($code))), R.m(["business_id", R.prop($row, "business_id")], ["subject_type", "App\\Models\\WhatsAppBilling"], ["subject_id", R.prop($row, "id")], ["by", $by])));
+}
+  }
+
+  static known($row: any): any {
+let $facts: any; 
+$facts = R.arr(R.prop($row, "facts"));
+return (((R.at($facts, "owner_known") ?? false) === true) && ((R.at($facts, "abaad_known") ?? false) === true));
+  }
+
+  static label($state: any): any {
+$state = R.s($state); 
+return F.__((R.at(WhatsAppBillingLock.LABELS, $state) ?? $state));
+  }
+
+  static async lift($row: any): Promise<any> {
+let $was: any, $keeps: any; 
+$was = R.s(R.prop($row, "code"));
+$keeps = F.in_array($was, R.l(WhatsAppOwnApp.NO_PAYMENT_METHOD, WhatsAppOwnApp.ACCOUNT_UNBOUND), true);
+(await R.call($row, "update", [R.m(["state", ((R.same(R.arr(R.prop($row, "evidence")), R.l())) ? ((R.prop($row, "requested_at") != null) ? WhatsAppBillingLock.PENDING : WhatsAppBillingLock.UNVERIFIED) : (R.t($keeps)) ? WhatsAppBillingLock.PROVEN : WhatsAppBillingLock.RECHECK)], ["code", ((R.same(R.arr(R.prop($row, "evidence")), R.l()) || R.t($keeps)) ? null : WhatsAppBillingLock.UNPROVEN)], ["stopped_at", ((R.same(R.arr(R.prop($row, "evidence")), R.l()) || R.t($keeps)) ? null : R.prop($row, "stopped_at"))])]));
+(await WhatsAppBillingLock.event($row, "cleared", $was));
+  }
+
+  static lifted($code: any, $billing: any): any {
+let $facts: any, _t1: any; $code = R.s($code); 
+$facts = R.at($billing, "facts");
+return (_t1 = $code, (R.same(_t1, WhatsAppOwnApp.NO_PAYMENT_METHOD)) ? ((R.at($facts, "funding") ?? null) === "present") : (R.same(_t1, WhatsAppOwnApp.ACCOUNT_UNBOUND)) ? (((R.at($facts, "token_sends") ?? null) === true) && ((R.at($facts, "phone_in_account") ?? null) === true)) : (R.same(_t1, WhatsAppOwnApp.BILLED_TO_ABAAD) || R.same(_t1, WhatsAppOwnApp.PARTNER_OWNED)) ? (((R.at($facts, "owner_known") ?? false) === true) && ((R.at($facts, "abaad_known") ?? false) === true)) : (R.same(_t1, WhatsAppOwnApp.ACCOUNT_TAKEN)) ? true : false);
+  }
+
+  static async linked($c: any): Promise<any> {
+let $e: any; 
+if (!R.t(WhatsAppBillingLock.reviewable($c))) {
+return null;
+}
+try {
+(await WhatsAppBillingLock.open($c));
+(await WhatsAppBillingLock.read($c, true));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+}
+}
+  }
+
+  static async merchantLine($c: any): Promise<any> {
+let $row: any, $stop: any, $state: any, $says: any; 
+if ((!R.t((await WhatsAppBillingLock.applies($c))) || R.same(R.prop($c, "status"), WhatsAppConnection.INACTIVE))) {
+return null;
+}
+$row = (await WhatsAppBillingLock.row($c));
+$stop = (await WhatsAppBillingLock.stop($c));
+$state = R.s((R.prop($row, "state") ?? WhatsAppBillingLock.UNVERIFIED));
+$says = (($stop != null) ? WhatsAppBillingLock.says($stop) : null);
+return R.m(["state", $state], ["label", WhatsAppBillingLock.label($state)], ["account", (F.filled(R.prop($c, "waba_id")) ? R.s(R.prop($c, "waba_id")) : null)], ["owner", R.prop($row, "owner_name")], ["text", (R.at($says, "text") ?? null)], ["who", (R.at($says, "who") ?? null)], ["trial", (!R.same(R.prop($row, "state"), WhatsAppBillingLock.PROVEN) && ((await WhatsAppBillingTrials.of($c)) != null))], ["may_request", (R.t(R.call($c, "isConnected", [])) && F.in_array($state, R.l(WhatsAppBillingLock.UNVERIFIED, WhatsAppBillingLock.RECHECK), true))], ["may_retry", ((R.t(R.call($c, "isConnected", [])) && R.same($state, WhatsAppBillingLock.PROBLEM)) && R.same(R.prop($row, "code"), WhatsAppBillingLock.PAYMENT_REFUSED))], ["requested_at", WhatsAppBillingLock.stamp(R.prop($row, "requested_at"))], ["proven_at", WhatsAppBillingLock.stamp(R.prop($row, "proven_at"))]);
+  }
+
+  static async merchantView($business: any): Promise<any> {
+let $c: any, $view: any, $lines: any; 
+$c = (await WhatsAppConnections.forBusiness(R.int(R.prop($business, "id"))));
+$view = (await WhatsAppBillingLock.merchantLine($c));
+if (($view == null)) {
+return null;
+}
+$lines = R.call(R.call(R.call((await R.call((await WhatsAppConnections.allForBusiness(R.int(R.prop($business, "id")))), "map", [(async ($x: any) => (((await WhatsAppBillingLock.merchantLine($x)) == null) ? null : R.add(R.m(["kind", R.call($x, "kind", [])]), (await WhatsAppBillingLock.merchantLine($x)))))])), "filter", []), "values", []), "all", []);
+return ((F.count($lines) > 1) ? R.add($view, R.m(["lines", $lines])) : $view);
+  }
+
+  static async observe($c: any, $code: any): Promise<any> {
+let $e: any; if ($code != null) $code = R.s($code); 
+if ((F.blank($code) || !R.t((await WhatsAppBillingLock.applies($c))))) {
+return null;
+}
+try {
+if (F.in_array($code, WhatsAppBillingLock.PAYMENT_CODES, true)) {
+(await WhatsAppBillingLock.halt((await WhatsAppBillingLock.open($c)), WhatsAppBillingLock.PAYMENT_REFUSED, $c, undefined, R.m(["meta_code", $code])));
+} else if (F.in_array($code, WhatsAppBillingLock.LINK_CODES, true)) {
+(await WhatsAppSender.soon(R.int(R.prop($c, "business_id"))));
+}
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+}
+}
+  }
+
+  static async open($c: any): Promise<any> {
+
+return ((await WhatsAppBillingLock.row($c)) ?? ((await Contention.attempt((async () => (await WhatsAppBilling.query().create(R.m(["business_id", R.prop($c, "business_id")], ["waba_id", R.s(R.prop($c, "waba_id"))], ["state", WhatsAppBillingLock.UNVERIFIED])))))) ?? (await R.call(R.call(WhatsAppBilling.query().where("business_id", R.prop($c, "business_id")), "where", ["waba_id", R.s(R.prop($c, "waba_id"))]), "firstOrFail", []))));
+  }
+
+  static owns($code: any): any {
+$code = R.s($code); 
+return F.in_array($code, WhatsAppBillingLock.STOPS, true);
+  }
+
+  static async proven($c: any): Promise<any> {
+
+return R.same(R.prop((await WhatsAppBillingLock.row($c)), "state"), WhatsAppBillingLock.PROVEN);
+  }
+
+  static async read($c: any, $force: any = false, $fresh: any = WhatsAppBillingLock.FRESH_MINUTES): Promise<any> {
+let $row: any; $force = R.t($force); $fresh = R.int($fresh); 
+if (!R.t(WhatsAppBillingLock.reviewable($c))) {
+return null;
+}
+$row = (await WhatsAppBillingLock.open($c));
+if ((((!R.t($force) && (R.prop($row, "checked_at") != null)) && R.t(R.call(R.prop($row, "checked_at"), "gt", [R.call(F.now(), "subMinutes", [$fresh])]))) && R.t(WhatsAppBillingLock.known($row)))) {
+return $row;
+}
+return (await WhatsAppBillingLock.settle($row, $c, (await WhatsAppBillingLock.ask($c))));
+  }
+
+  static async refuted($c: any, $billing: any, $evidence: any): Promise<any> {
+let $facts: any, $waba: any; 
+$facts = R.at($billing, "facts");
+$waba = R.s(R.prop($c, "waba_id"));
+return ((R.same(R.at($billing, "state"), WhatsAppOwnApp.BILLING_ABAAD) || ((R.at($facts, "abaad_access") ?? null) === "owned") || F.in_array($waba, (await WhatsAppOwnApp.platformWabas()), true)) ? WhatsAppOwnApp.BILLED_TO_ABAAD : (((R.at($facts, "partner_owned") ?? false) === true)) ? WhatsAppOwnApp.PARTNER_OWNED : (R.t((await WhatsAppOwnApp.accountTaken($waba, R.int(R.prop($c, "business_id")))))) ? WhatsAppOwnApp.ACCOUNT_TAKEN : (((R.at($facts, "funding") ?? null) === "absent")) ? WhatsAppOwnApp.NO_PAYMENT_METHOD : (((R.at($facts, "token_sends") ?? null) === false) || ((R.at($facts, "phone_in_account") ?? null) === false)) ? WhatsAppOwnApp.ACCOUNT_UNBOUND : (((F.filled((R.at($evidence, "owner_id") ?? null)) && F.filled(R.at($billing, "owner_id"))) && !R.same(R.at($evidence, "owner_id"), R.at($billing, "owner_id")))) ? WhatsAppBillingLock.OWNER_CHANGED : (((F.filled((R.at($evidence, "funding_mark") ?? null)) && F.filled((R.at($facts, "funding_mark") ?? null))) && !R.same(R.at($evidence, "funding_mark"), R.at($facts, "funding_mark")))) ? WhatsAppOwnApp.FUNDING_CHANGED : null);
+  }
+
+  static async request($c: any, $by: any): Promise<any> {
+let $row: any; 
+if ((!R.t((await WhatsAppBillingLock.applies($c))) || !R.t(R.call($c, "isConnected", [])))) {
+return R.m(["ok", false], ["message", F.__("اربط رقم متجرك أولًا ثم اطلب التحقق.")]);
+}
+$row = (await WhatsAppBillingLock.read($c, true));
+if (R.same(R.prop($row, "state"), WhatsAppBillingLock.PROVEN)) {
+return R.m(["ok", true], ["message", F.__("جهة الرسوم مثبتة — لا شيء مطلوب.")]);
+}
+if (R.same(R.prop($row, "state"), WhatsAppBillingLock.PROBLEM)) {
+return R.m(["ok", false], ["message", R.at(WhatsAppBillingLock.says(R.s(R.prop($row, "code"))), "text")]);
+}
+(await R.call($row, "update", [R.m(["state", WhatsAppBillingLock.PENDING], ["requested_at", F.now()], ["requested_by", F.mb_substr(R.s((R.prop($by, "name") ?? "—")), 0, 120)])]));
+(await WhatsAppBillingLock.event($row, "requested", null, $by));
+(await WhatsAppSender.soon(R.int(R.prop($c, "business_id"))));
+return R.m(["ok", true], ["message", F.__("وصل طلب التحقق إلى فريق أبعاد. أرسل لهم صفحة «الفوترة والمدفوعات» من Meta تُظهر وسيلة دفعك على هذا الحساب، وأخفِ رقم البطاقة.")]);
+  }
+
+  static async retry($c: any, $by: any): Promise<any> {
+let $row: any; 
+if ((!R.t((await WhatsAppBillingLock.applies($c))) || !R.t(R.call($c, "isConnected", [])))) {
+return R.m(["ok", false], ["message", F.__("اربط رقم متجرك أولًا.")]);
+}
+$row = (await WhatsAppBillingLock.read($c, true));
+if ((!R.same(R.prop($row, "state"), WhatsAppBillingLock.PROBLEM) || !R.same(R.prop($row, "code"), WhatsAppBillingLock.PAYMENT_REFUSED))) {
+return (R.same(R.prop($row, "state"), WhatsAppBillingLock.PROBLEM) ? R.m(["ok", false], ["message", R.at(WhatsAppBillingLock.says(R.s(R.prop($row, "code"))), "text")]) : R.m(["ok", true], ["message", F.__("لا مشكلة دفع مسجّلة الآن.")]));
+}
+(await R.call($row, "update", [R.m(["state", (!R.same(R.arr(R.prop($row, "evidence")), R.l()) ? WhatsAppBillingLock.PROVEN : ((R.prop($row, "requested_at") != null) ? WhatsAppBillingLock.PENDING : WhatsAppBillingLock.UNVERIFIED))], ["code", null], ["stopped_at", null])]));
+(await WhatsAppBillingLock.event($row, "retried", WhatsAppBillingLock.PAYMENT_REFUSED, $by));
+(await Activity.log("settings", "واتساب — أُعيدت المحاولة بعد إصلاح وسيلة الدفع", R.m(["business_id", R.prop($c, "business_id")], ["subject_type", "App\\Models\\WhatsAppBilling"], ["subject_id", R.prop($row, "id")])));
+(await WhatsAppSender.soon(R.int(R.prop($c, "business_id"))));
+return R.m(["ok", true], ["message", (((await WhatsAppBillingLock.stop($c)) == null) ? F.__("عاد الإرسال. إن ردّت Meta رسالة أخرى بسبب الدفع يتوقف من جديد.") : F.__("أُزيلت علامة مشكلة الدفع — وبقي إثبات جهة الرسوم قبل الإرسال."))]);
+  }
+
+  static reviewable($c: any): any {
+
+return (((((($c != null) && R.same(R.prop($c, "owner_type"), WhatsAppMode.OWNER_BUSINESS)) && !R.t(WhatsAppOwnApp.is($c))) && F.filled(R.prop($c, "waba_id"))) && F.filled(R.prop($c, "access_token"))) && !R.same(R.prop($c, "status"), WhatsAppConnection.INACTIVE));
+  }
+
+  static async row($c: any): Promise<any> {
+
+if (((($c == null) || F.blank(R.prop($c, "waba_id"))) || F.blank(R.prop($c, "business_id")))) {
+return null;
+}
+return (R.t(R.call($c, "relationLoaded", ["billings"])) ? R.call((await R.prop($c, "billings")), "firstWhere", ["waba_id", R.s(R.prop($c, "waba_id"))]) : (await R.call(R.call(WhatsAppBilling.query().where("business_id", R.prop($c, "business_id")), "where", ["waba_id", R.s(R.prop($c, "waba_id"))]), "first", [])));
+  }
+
+  static says($code: any): any {
+let _t1: any, _t2: any, $text: any, $who: any; $code = R.s($code); 
+(_t1 = (_t2 = $code, (R.same(_t2, WhatsAppBillingLock.UNPROVEN)) ? R.l(F.__("لم تثبت جهة رسوم واتساب بعد — أضف وسيلة دفعك في حسابك عند Meta ثم اطلب التحقق."), "merchant") : (R.same(_t2, WhatsAppBillingLock.REQUESTED)) ? R.l(F.__("وصل طلب التحقق من جهة الرسوم — يراجعه فريق أبعاد."), "abaad") : (R.same(_t2, WhatsAppBillingLock.NO_ACCOUNT)) ? R.l(F.__("لا معرّف حساب واتساب على هذا الربط — أعد الربط."), "merchant") : (R.same(_t2, WhatsAppBillingLock.LINK_LOST)) ? R.l(F.__("سحبت Meta تفويض واتساب أو نقصت صلاحياته — الإرسال متوقف، أعد الربط."), "merchant") : (R.same(_t2, WhatsAppBillingLock.TRIAL_SPENT)) ? R.l(F.__("انتهى عدد رسائل التجربة المسموح به."), "abaad") : (R.same(_t2, WhatsAppBillingTrials.NOT_A_TEST_NUMBER)) ? R.l(F.__("رقم ليس من أرقام الاختبار — رسائل متجر التجربة لا تخرج إلا إليها."), "abaad") : (R.same(_t2, WhatsAppBillingTrials.DEMO_SENDS_NOTHING)) ? R.l(F.__("المتجر التجريبي لا يرسل واتساب إلا أثناء تجربة مفتوحة على رقمه، ولأرقام اختبارها وحدها."), "abaad") : (R.same(_t2, WhatsAppBillingLock.PAYMENT_REFUSED)) ? R.l(F.__("ردّت Meta رسالة بسبب وسيلة الدفع — أصلحها في حسابك عند Meta ثم اضغط «أعد المحاولة»."), "merchant") : (R.same(_t2, WhatsAppBillingLock.OWNER_CHANGED)) ? R.l(F.__("تبدّل مالك حساب واتساب عند Meta بعد التحقق — الإرسال متوقف حتى يُعاد التحقق."), "abaad") : (R.same(_t2, WhatsAppBillingLock.PARTNER_ADDED)) ? R.l(F.__("أُضيف شريك إلى حساب واتساب عند Meta بعد التحقق — الإرسال متوقف حتى يُعاد التحقق."), "abaad") : (R.same(_t2, WhatsAppOwnApp.FUNDING_CHANGED)) ? R.l(F.__("تبدّلت وسيلة الدفع على حساب واتساب بعد التحقق — الإرسال متوقف حتى يُعاد التحقق."), "abaad") : (R.same(_t2, WhatsAppBillingLock.REVOKED)) ? R.l(F.__("أعاد فريق أبعاد فتح التحقق من جهة الرسوم — الإرسال متوقف حتى يُراجع."), "abaad") : (R.same(_t2, WhatsAppBillingLock.COST_HIDDEN)) ? R.l(F.__("Meta لا تعرض كلفة هذا الحساب مع أنّ له رسائل محتسبة — وهذا ما تفعله مع حساب يدفع عنه شريك. لا يُعتمد حتى يتّضح."), "abaad") : (R.same(_t2, WhatsAppOwnApp.BILLED_TO_ABAAD)) ? R.l(F.__("حساب واتساب المربوط تملكه أبعاد لا المتجر — يربط التاجر حسابه هو."), "abaad") : (R.same(_t2, WhatsAppOwnApp.PARTNER_OWNED)) ? R.l(F.__("حساب واتساب المربوط يملكه شريك آخر لا المتجر — اربط حسابًا يملكه نشاطك في Meta."), "merchant") : (R.same(_t2, WhatsAppOwnApp.ACCOUNT_TAKEN)) ? R.l(F.__("حساب واتساب هذا مربوط بمتجر آخر في أبعاد — لكل متجر حسابه ووسيلة دفعه."), "merchant") : (R.same(_t2, WhatsAppOwnApp.NO_PAYMENT_METHOD)) ? R.l(F.__("لا وسيلة دفع على حساب واتساب — أضفها من مدير واتساب (WhatsApp Manager) ‹ Overview."), "merchant") : (R.same(_t2, WhatsAppOwnApp.ACCOUNT_UNBOUND)) ? R.l(F.__("الربط لم يعد يصل حساب واتساب هذا أو رقمه — أعد الربط."), "merchant") : (R.same(_t2, WhatsAppOwnApp.AMBIGUOUS_ACCOUNT)) ? R.l(F.__("لا يُعرف بأمان على أي حساب واتساب تُحتسب الرسالة — أعد الربط بحساب واحد."), "abaad") : (R.same(_t2, WhatsAppBillingLock.OWNER_UNKNOWN)) ? R.l(F.__("لم نعرف بعد من يملك حساب واتساب — لا يُعتمد حتى يُقرأ."), "meta") : (R.same(_t2, WhatsAppBillingLock.ABAAD_UNKNOWN)) ? R.l(F.__("حساب أعمال أبعاد عند Meta غير معروف للنظام — يُضبط من فريق أبعاد."), "abaad") : R.l(F.__("جهة رسوم واتساب لم تثبت."), "abaad")), $text = R.at(_t1, 0), $who = R.at(_t1, 1), _t1);
+return R.m(["text", $text], ["who", $who]);
+  }
+
+  static async sendAccount($c: any): Promise<any> {
+let $stop: any, $reach: any; 
+if (!R.t((await WhatsAppBillingLock.applies($c)))) {
+return R.m(["account", null], ["problem", null]);
+}
+if ((($stop = (await WhatsAppBillingLock.stop($c))) != null)) {
+return R.m(["account", null], ["problem", $stop]);
+}
+if (R.t(WhatsAppOwnApp.namesAccount())) {
+return R.m(["account", R.s(R.prop($c, "waba_id"))], ["problem", null]);
+}
+$reach = (R.at(R.arr(R.prop((await WhatsAppBillingLock.row($c)), "facts")), "reach") ?? null);
+return R.m(["account", null], ["problem", (($reach === 1) ? null : WhatsAppOwnApp.AMBIGUOUS_ACCOUNT)]);
+  }
+
+  static async settle($row: any, $c: any, $billing: any): Promise<any> {
+
+return (await DB.transaction((($row: any): any => (async () => { let $why: any; $row = (await R.call(R.call(WhatsAppBilling.query().whereKey(R.prop($row, "id")), "lockForUpdate", []), "firstOrFail", []));
+$why = (await WhatsAppBillingLock.refuted($c, $billing, R.arr(R.prop($row, "evidence"))));
+(await R.call(R.call($row, "fill", [R.m(["facts", R.add(R.at($billing, "facts"), F.array_intersect_key(R.arr(R.prop($row, "facts")), R.m(["estimate", 1])))], ["owner_id", (R.at($billing, "owner_id") ?? R.prop($row, "owner_id"))], ["owner_name", ((R.at($billing, "owner_name") != null) ? F.mb_substr(R.s(R.at($billing, "owner_name")), 0, 150) : R.prop($row, "owner_name"))], ["checked_at", F.now()])]), "save", []));
+if (($why != null)) {
+(await WhatsAppBillingLock.halt($row, $why, $c));
+} else if ((R.same(R.prop($row, "state"), WhatsAppBillingLock.PROBLEM) && R.t(WhatsAppBillingLock.lifted(R.s(R.prop($row, "code")), $billing)))) {
+(await WhatsAppBillingLock.lift($row));
+}
+return $row; }))(R.cp($row))));
+  }
+
+  static stamp($at: any): any {
+
+return (($at == null) ? null : R.call(R.call(Carbon.instance($at), "timezone", [R.s(F.config("app.timezone"))]), "format", ["Y-m-d H:i"]));
+  }
+
+  static async staysExempt($existing: any, $waba: any, $phone: any): Promise<any> {
+$waba = R.s($waba); $phone = R.s($phone); 
+return ((((($existing != null) && !R.t(WhatsAppOwnApp.is($existing))) && R.t((await WhatsAppBillingLock.exempt($existing)))) && R.same(R.s(R.prop($existing, "phone_number_id")), $phone)) && (F.blank(R.prop($existing, "waba_id")) || R.same(R.s(R.prop($existing, "waba_id")), $waba)));
+  }
+
+  static async stop($c: any): Promise<any> {
+let $row: any, _t1: any, $trial: any; 
+if (!R.t((await WhatsAppBillingLock.applies($c)))) {
+return null;
+}
+if (F.blank(R.prop($c, "waba_id"))) {
+return WhatsAppBillingLock.NO_ACCOUNT;
+}
+if (F.in_array(R.prop($c, "link_problem"), WhatsAppBillingLock.LINK_BROKEN, true)) {
+return WhatsAppBillingLock.LINK_LOST;
+}
+$row = (await WhatsAppBillingLock.row($c));
+if (R.same(R.prop($row, "state"), WhatsAppBillingLock.PROVEN)) {
+return null;
+}
+if (F.in_array(R.prop($row, "state"), R.l(WhatsAppBillingLock.PROBLEM, WhatsAppBillingLock.RECHECK), true)) {
+return R.s((R.t(_t1 = R.prop($row, "code")) ? _t1 : WhatsAppBillingLock.UNPROVEN));
+}
+if ((($trial = (await WhatsAppBillingTrials.of($c))) != null)) {
+return ((R.cmp(R.prop($trial, "messages_used"), R.prop($trial, "message_limit")) < 0) ? null : WhatsAppBillingLock.TRIAL_SPENT);
+}
+return (R.same(R.prop($row, "state"), WhatsAppBillingLock.PENDING) ? WhatsAppBillingLock.REQUESTED : WhatsAppBillingLock.UNPROVEN);
+  }
+}
+R.register(WhatsAppBillingLock)

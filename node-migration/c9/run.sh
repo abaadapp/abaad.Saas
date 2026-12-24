@@ -20,6 +20,8 @@ step posted-once node c9/posted_once.mjs
 step policies node c9/policies.mjs   # السياساتُ المحاسبيّة مفتوحةً، وطفرتا المحلّل
 step posted-once-mutant node c9/posted_once.mjs --mutant
 step images node c9/images.mjs
+step contact-cors node c9/contact_cors.mjs
+step flood node c9/flood.mjs
 step contact-mail bash c9/contact_mail.sh
 step matrix node c9/matrix.mjs
 grep -q routes_c6 server/start/routes.ts && grep -q routes_c8 server/start/routes.ts && grep -q routes_c15 server/start/routes.ts && step journey node c9/journey.mjs   # في الشجرة المدموجة وحدها

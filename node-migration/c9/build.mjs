@@ -28,6 +28,7 @@ try {
   await up(PORT)
   const r = spawnSync('node', ['c9/front.mjs', ...process.argv.slice(2)], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8', maxBuffer: 1 << 26 })
   console.log((r.stdout + r.stderr).trimEnd().replace(/صفحات الزبون — /, 'صفحات الزبون على النسخة المبنيّة — ')); code = r.status ?? 1
+  { const j = spawnSync('node', ['c9/contact_cors.mjs'], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8' }); console.log(j.stdout.split('\n').filter((x) => !/✓/.test(x)).join('\n').trimEnd().replace('التواصل', 'على النسخة المبنيّة: التواصل')); if (j.status) code = 1 }
   // والرحلةُ كاملةً (دفعٌ فتجهيزٌ فإيصالٌ فبوّابة) حيث رُكّبت مساراتُ C6 وC8 وC15
   if (['c6', 'c8', 'c15'].every((k) => readFileSync(join(POC, 'server/start/routes.ts'), 'utf8').includes(`routes_${k}`))) {
     const j = spawnSync('node', ['c9/journey.mjs'], { cwd: POC, env: { ...process.env, C9_NODE_BASE: `http://127.0.0.1:${PORT}` }, encoding: 'utf8', maxBuffer: 1 << 26 })

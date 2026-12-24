@@ -94,6 +94,7 @@ export class Grid {
     this.formulas.add(row * 16_384 + column)
   }
   set(row: number, column: number, value: Cell, written = value): void {
+    if (row === -1) return // ‎A0‎: يُقبل عنوانًا ولا يُقرأ
     if (row < 0 || column < 0 || row >= 1_048_576 || column >= 16_384) throw new Unreadable('cell out of range')
     const line = (this.rows[row] ??= [])
     if (line[column] === undefined) this.bounds.add()

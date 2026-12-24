@@ -1,5 +1,6 @@
 // مولّد متّجهات المواضع: لكلّ مجموعة قواعدٍ مجرودة — أساسٌ صالح، ثمّ كلّ حقلٍ بكلّ قيمةٍ تعنيه (حدودها، الغياب، الفراغ، الأنواع الخاطئة، الأرقام العربيّة…)، ثمّ خلائط عشوائيّة
 import { V } from './codec.mjs'
+import { FILES } from './fixtures.mjs'
 const { PhpArray, PhpFloat, fromBytes, strGetcsv } = await V('php.ts')
 const list = (...x) => PhpArray.list(x), map = (o) => PhpArray.of(Object.entries(o))
 export class F { constructor(path, name = path, error = 0) { this.path = path; this.name = name; this.error = error } toCodec() { return { $file: { path: this.path, name: this.name, ...(this.error ? { error: this.error } : {}) } } } }
@@ -11,6 +12,8 @@ const MAILS = ['a@example.test', 'c1-990001@example.test', 'c1-990002@example.te
 const PHONES = ['91234567', '92345678', '93456789', '+968 91234567', '٩١٢٣٤٥٦٧', '95555555', '9555555', '+971501234567', '501234567', '+91234567', '95-55 5555', '9555555a', '96892345678']
 const IDS = ['990001', '990002', '990003', '990004', '990005', '990006', 990001, 990001.5, '999999999', '990001 ', '990001abc', ' 990001', '99999999999999999999']
 const FILE = ['a.png', 'big.png', 'a.jpg', 'a.gif', 'a.bmp', 'a.webp', 'a.svg', 'a.heic', 'a.pdf', 'mid.pdf', 'huge.pdf', 'a.docx', 'a.xlsx', 'word.doc', 'book.xls', 'a.txt', 'a.csv', 'empty.png', 'a.zip'].map((f) => new F(f)).concat([new F('a.png', 'x.php'), new F('a.jpg', 'x.PNG'), new F('a.pdf', 'x'), new F('a.png', 'x.PhP '), new F('a.txt', 'x.jpg'), new F('a.csv', 'x.XLSX'), new F('a.jpg', 'up.jpg', 1), new F('a.jpg', 'up.jpg', 3)])
+// محتوى غيرُ اسمه: ما ترفضه RealAttachment وما تقبله (صورةٌ بامتداد صورةٍ أخرى)
+const DISGUISED = [['a.html', 'a.pdf'], ['a.svg', 'a.pdf'], ['a.svg', 'a.png'], ['x.svg', 'a.jpg'], ['a.pdf', 'a.png'], ['a.pdf', 'a.PDF'], ['a.png', 'a.pdf'], ['a.png', 'a.jpg'], ['a.jpg', 'a.webp'], ['a.webp', 'a.JPEG'], ['a.heic', 'a.png'], ['a.heic', 'a.pdf'], ['a.png', 'a.heic'], ['a.gif', 'a.png'], ['a.txt', 'a.pdf'], ['a.zip', 'a.pdf'], ['a.docx', 'a.pdf'], ['empty.png', 'a.pdf'], ['junk.pdf', 'a.pdf'], ['a.png', 'a'], ['huge.pdf', 'a.png']].filter(([f]) => FILES[f]).map(([f, n]) => new F(f, n))
 const step = (s, d) => { const m = /^(-?\d+)(?:\.(\d+))?$/.exec(s ?? ''); if (!m) return []; const f = (m[2] ?? '').length, n = BigInt(m[1] + (m[2] ?? '')) * 10n + BigInt(d), neg = n < 0n, t = String(neg ? -n : n).padStart(f + 2, '0'); return [(neg ? '-' : '') + t.slice(0, -(f + 1)) + '.' + t.slice(-(f + 1))] }
 /** طول النصّ المطلوب: لاتينيّ وعربيّ ورمزٌ خارج BMP */
 const len = (n) => (n < 0 || n > 20000 ? [] : ['x'.repeat(n), 'ب'.repeat(n), n ? '👍' + 'ب'.repeat(n - 1) : ''])
@@ -35,6 +38,7 @@ export function pool(attr, node) {
     if (r === 'unique') out.push('C1 Name 990001', 'C1 Name 990002', 'C1 Name 990003', 'c1 name 990001', 'C1CODE990001', 'C1SKU990001', 'C1SKU990002', 'C1BAR990001', 'c1cap990001', '990001', '990003', list('C1SKU990001'), 'fresh')
     if (r === 'regex' || r === 'not_regex') out.push('#a1B2c3', '#a1B2c3\n', 'link:5', 'intent:9', '2026-12', '2026-1', 'USD', 'usd', 'store.om', 'my_slug1', '12345', '00', '100%', 'a_b', "O'Neil", 'Muscat 5/2', '+968 9123-4567', '1, 2،3')
     if (['file', 'image', 'mimes', 'extensions'].includes(r)) out.push(...FILE)
+    if (r === '{RealAttachment}') out.push(...DISGUISED)
     if (r === '{SafeLink}') out.push('/shop', '//evil.example', 'https://x.example', 'javascript:alert(1)', 'mailto:a@b.c')
     if (r === '{PrinterAddress}') out.push('192.168.1.50', '8.8.8.8', 'printer.local', 'fe80::1')
     if (r === '{Password}') out.push('Abcdef12', 'abcdefgh', '12345678', 'Ab1', 'كلمةسر١٢٣٤', 'ABCdef!@#', 'password1')

@@ -18,6 +18,7 @@ export {
   automationButtonUrl,
   automationImage,
 } from './app_rules.js'
+export { RealAttachment, accepts, detect } from './attachment.js'
 export { LaravelRequest, handle, expectsJson, flashInvalid, type LaravelOptions } from './http.js'
 export { UploadedFile } from './files.js'
 export { PhpArray, fromJs, toJs } from './php.js'

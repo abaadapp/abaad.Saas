@@ -125,7 +125,7 @@ for (const f of readdirSync(OUT)) rmSync(resolve(OUT, f))
 for (const [f, { used: u, out, hand = [] }] of files) {
   const imp = []
   const from = (list, path) => { const l = list.filter((x) => u.has(x)); if (l.length) imp.push(`import { ${l.join(', ')} } from '${path}'`) }
-  from(APP, '../app_rules.js'); if (u.has('Password')) imp.push(`import { Password } from '../password.js'`); from(RULE, '../rule.js')
+  from(APP, '../app_rules.js'); from(['RealAttachment'], '../attachment.js'); if (u.has('Password')) imp.push(`import { Password } from '../password.js'`); from(RULE, '../rule.js')
   const id = out.some((x) => /: Id\b/.test(x))
   const kit = [...(u.has('addDays') ? ['addDays'] : []), ...(u.has('both') ? ['both'] : []), ...(id ? ['type Id'] : []), 'type RuleSet']
   if (out.length) imp.push(`import { ${kit.join(', ')} } from '../rule_set.js'`)

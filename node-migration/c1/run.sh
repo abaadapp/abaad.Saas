@@ -26,7 +26,7 @@ fi
 # مستقلّة بعضها عن بعض فتجري معًا؛ وكلٌّ يطبع في ملفّه ثمّ تُعرض بالترتيب
 G=(prims units sites sets http)
 g_prims() { C1_SCALE=$Q step prims node c1/prims.mjs; META_WHATSAPP_COUNTRY_CODE=971 C1_SCALE=$Q step prims-country node c1/prims.mjs waphone custphone; }
-g_units() { step multipart node c1/multipart.mjs; step rules node c1/rule_unit.mjs; step api node c1/api_unit.mjs; step generated-env2 node c1/generated_env2.mjs; step mime node c1/mime.mjs; }
+g_units() { step multipart node c1/multipart.mjs; step rules node c1/rule_unit.mjs; step api node c1/api_unit.mjs; step generated-env2 node c1/generated_env2.mjs; step mime node c1/mime.mjs; step attachment node c1/attachment.mjs; }
 g_sites() { step sites node c1/parity.mjs --scale $Q; step generated node c1/parity.mjs --cached --generated; }
 g_sets() { step sets node c1/parity.mjs --sets --scale $Q; }
 g_http() { step http node c1/http.mjs $([ $Q = 1 ] && echo 300 || echo 60); step http-unit node c1/http_unit.mjs; }

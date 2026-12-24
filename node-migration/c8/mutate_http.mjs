@@ -20,7 +20,7 @@ if (process.argv.includes('--auto')) {
 }
 /** ‎--generated‎: كلُّ شرطٍ في الأفعال المولَّدة التي يقودها هذا القسم يُقلب، وتُشغَّل سيناريوهاتُ فعله حتّى يختلف واحد. صبُّ نوع المعامل عند الدخول (‎$x != null‎) لا يُرى فيُستثنى */
 const GENERATED = {
-  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'cancel/,boutique/,cod/,edit/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/', Books: 'cod/,cancel/',
+  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'edit/,cancel/,boutique/,cod/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/', Books: 'cod/,cancel/',
   EarnedPointsOnReturn: 'cancel/,boutique/', WhatsAppAutomation: 'wa/', WhatsAppEvent: 'wa/', OrderDetailController: 'status/,boutique/', OrderController: 'cancel/,boutique/', PreparationController: 'prep/نقل,boutique/جوابٌ,question/', CustomerInvoicePreparations: 'prep/نقل', CouponLimits: 'cancel/', WebsiteConfirmPrint: 'status/',
   OrderEditController: 'edit/', OrderLineRemovals: 'edit/', TillRedemption: 'edit/',
 }
@@ -37,7 +37,8 @@ if (process.argv.includes('--generated')) {
     }
   }
 }
-const list = MUTANTS.filter((m) => m.join(' ').includes(want)).filter((_, i) => i % parts === part - 1)
+const after = Number(process.argv.find((a) => a.startsWith('--after='))?.slice(8) ?? 0) // يُستأنف بعد ما حُكم به
+const list = MUTANTS.filter((m) => m.join(' ').includes(want)).slice(after).filter((_, i) => i % parts === part - 1)
 const text = (path) => readFileSync(path, 'utf8')
 // كلُّ طفرةٍ تطابق موضعًا واحدًا: يُفحص قبل البدء لا في وسطه
 for (const [f, from] of MUTANTS) { const n = text(resolve(DIR, f)).split(from).length - 1; if (n !== 1) throw new Error(`الطفرة في ${n} موضع: ${f} «${from}»`) }
@@ -61,7 +62,7 @@ await world(actorsOf(scenarios({})), async () => {
       if (original[path].split(from).length !== 2) throw new Error(`الطفرة لا تطابق موضعًا واحدًا (${original[path].split(from).length - 1}): ${file} «${from}»`)
       writeFileSync(path, original[path].replace(from, () => to))
       let dead = !(await restart()) && 'لم يُقلع'
-      const chosen = all.filter((d) => names.split(',').some((n) => d.name.startsWith(n)))
+      const chosen = names.split(',').flatMap((n) => all.filter((d) => d.name.startsWith(n))) // بترتيب الأقسام المذكور
       if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)
       for (const d of chosen) if (!dead) { const r = await run(d); if (!r.ok) dead = d.name }
       console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${file} «${from.replace(/\s+/g, ' ').trim().slice(0, 90)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : `(${names})`} ${Math.round((Date.now() - t0) / 1000)}s`)

@@ -5,6 +5,7 @@
  * الترتيب في Laravel: جلسة/CSRF (مجموعة web) ← auth ← role ← tenant. حارس التاجر (guard في t4_controller) لا يُمدَّد: سلسلته مختلفة (business/panel/ability).
  * ملاحظة موثَّقة (LARAVEL-DIFFERENCES): مجموعة super لا تمرّ بـtenant، فلا يُفحص فيها إيقاف مدير المنصّة ولا الصيانة — كما في Laravel.
  */
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { laravelBase, ziggy } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
@@ -38,7 +39,7 @@ export const FORBIDDEN = 'ليس لديك صلاحية الوصول إلى هذ�
 
 export async function platformGuard(ctx: HttpContext, routeName: string, kind: Kind, write = false) {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
 
   // ValidateCsrfToken في مجموعة web يسبق auth: الكتابة بلا رمز صحيح 419 حتى للضيف
@@ -81,7 +82,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     if (Object.hasOwn(session, 'impersonator_id')) {
       const why = await supportRefusal(session)
       if (why) {
-        ctx.response.header('X-T4-Block', why)
+        if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
         if (OWNER === 'laravel') return { stop: resume(ctx, session) }
         await ejectUser(sid, user)
         return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
@@ -97,7 +98,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
       }
       const reason = await blockReason(user)
       if (reason) {
-        ctx.response.header('X-T4-Block', reason)
+        if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
         if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) }
         if (isHard(reason)) await ejectUser(sid, user)
         return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }

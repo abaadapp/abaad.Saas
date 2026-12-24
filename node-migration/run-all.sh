@@ -46,12 +46,14 @@ step() {
 (cd server && node scripts/prepare-lang.mjs) || { echo "FAIL  prereq  (server/scripts/prepare-lang.mjs)"; exit 1; }
 php t5/oracle.php > /dev/null 2>&1 && [ -s t5/data/constants.json ] || { echo "FAIL  prereq  (t5/oracle.php لم يولِّد t5/data/constants.json)"; exit 1; }
 psql -qAtc 'drop schema if exists fnd_base cascade' >/dev/null 2>&1 # لقطة أدوات ط0 لا تبقى بين الخطوات (t2 يعدّ الجداول بلا مخطّط)
-any_wanted t4 t4b && T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
-step t4   71 node t4/run.mjs
-step t4b  85 node t4b/run.mjs
+# ABAAD_TEST_DIAGNOSTICS: أبوابُ التشخيص (server/app/core/diagnostics.ts) لخطوات T4 وحدها؛ وما بعدها يُختبر وهي مغلقةٌ كالإنتاج
+any_wanted t4 t4b && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
+step t4   71 env ABAAD_TEST_DIAGNOSTICS=1 node t4/run.mjs
+step t4b  85 env ABAAD_TEST_DIAGNOSTICS=1 node t4b/run.mjs
 
-any_wanted t4c t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
-step t4c  28 node t4c/run.mjs merge
+any_wanted t4c && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+step t4c  28 env ABAAD_TEST_DIAGNOSTICS=1 node t4c/run.mjs merge
+any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run

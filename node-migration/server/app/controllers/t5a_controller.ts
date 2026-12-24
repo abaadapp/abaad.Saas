@@ -2,6 +2,7 @@
  * T5A — شاشات قراءة المنتجات والمخزون والإضافات. قراءةٌ فقط: لا كتابة في أيّ حال (يُثبَت باختبار لقطة القاعدة).
  * كلّ ما لا يمكن توليده بأمانة يُردّ 501 «غير منقول» ولا يُختلق (انظر notPorted ولكلّ مسارٍ سببه).
  */
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import T4Controller, { guard, localeFor, renderShell } from './t4_controller.js'
@@ -347,7 +348,7 @@ export default class T5aController {
   /** GET /admin/products — ProductController::index عبر ProductsList */
   async productsIndex(ctx: HttpContext) {
     // T4: اختبار الشريط الجانبيّ يطلب صفحة الدخول بترويسة x-t4-passthrough — يبقى سلوك T4 كما كان (جسم Laravel الملتقَط)
-    if (ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
+    if (DIAGNOSTICS && ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
     const e = await enter(ctx, 'admin.products.index')
     if ('stop' in e) return e.stop
     const pairs = queryPairs(ctx)

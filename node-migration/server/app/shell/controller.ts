@@ -1,4 +1,5 @@
 /** C10 — ما تُسجَّل به المسارات (start/routes_c10.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف وسائطها */
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as addons from './addons.js'
 import * as archives from './archives.js'
@@ -62,7 +63,7 @@ export default class ShellController {
 
   /** والترويسةُ التشخيصيّة لاختبار الشريط الجانبيّ (T4) تبقى عند صاحبها */
   dashboard = (ctx: HttpContext) =>
-    ctx.request.header('x-t4-passthrough') ? new T4Controller().entry(ctx) : home(ctx)
+    DIAGNOSTICS && ctx.request.header('x-t4-passthrough') ? new T4Controller().entry(ctx) : home(ctx)
 
   addons = web(addons.index)
   addonRequest = web(addons.request)

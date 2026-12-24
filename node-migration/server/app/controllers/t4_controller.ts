@@ -1,3 +1,4 @@
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -56,7 +57,7 @@ export function expectsJson(ctx: HttpContext): boolean {
 /** سلسلة حرّاس مجموعة admin: auth → tenant → business → panel → ability (export.tenant و plan لا يمسّان هذا المسار) */
 export async function guard(ctx: HttpContext, routeName: string, write = false, panel = true) {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
 
   // مجموعة web في Laravel: ValidateCsrfToken يسبق auth — فالكتابة بلا رمز صحيح 419 حتى للضيف
@@ -88,7 +89,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     // PR #470 (CheckTenantStatus): المدير المنتحِل أُوقف/حُذف أو تغيّرت بصمته ⇒ تنتهي جلسة الدعم (إنهاءٌ صلب)
     const why = await supportRefusal(session)
     if (why) {
-      ctx.response.header('X-T4-Block', why)
+      if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
       if (OWNER === 'laravel') return { stop: resume(ctx, session) }
       await ejectUser(sid, user)
       return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
@@ -100,7 +101,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     }
     const reason = await blockReason(user)
     if (reason) {
-      ctx.response.header('X-T4-Block', reason)
+      if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
       // Laravel: Auth::logout() + invalidate() عند المنع الصلب — وAdonisJS يفعل مثله منذ T4B
       if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُخرجه ويكتب رسالة السبب
       if (isHard(reason)) await ejectUser(sid, user)
@@ -136,7 +137,7 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
 
 /** خصائص لم تُنقل: تُقرأ من ملفّ التقطه اختبار الشريط الجانبيّ من Laravel — فقط حين يطلبه الاختبار بترويسة صريحة */
 export function passthroughFor(ctx: HttpContext, user: LaravelUser, slot: string) {
-  if (ctx.request.header('x-t4-passthrough') !== 'file') return null
+  if (!DIAGNOSTICS || ctx.request.header('x-t4-passthrough') !== 'file') return null
   const f = resolve(pocRoot, 't4/data/passthrough', `${user.id}.${slot}.json`)
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }

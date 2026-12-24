@@ -13,4 +13,6 @@ export default [
   S('مطابق بلا إقرار (JSON) 422', {}, { xhr: false, headers: { Accept: 'application/json' } }),
   { ...S('مطابق مع الإقرار يُسجَّل', { acknowledge_overlap: true, overlap_reason: 'مصروف مختلف' }), normalise: { mask: [{ table: 'expenses', column: 'overlap_ack', regex: '"at":"[^"]*"', replace: '"at":"«now»"', reason: 'وقت الإقرار لحظة الطلب' }] } },
   S('مبلغ لا يطابق شيئًا يمرّ', { amount: '99.999' }),
+  // رفضُ الدفتر (فترة مقفلة): المصروف يسقط ويُقيَّد السبب في سجلّ النشاط ويتحرّك ختم المتجر
+  { ...S('فترة مقفلة: تعذّر الترحيل', { amount: '99.999' }), setup: [...setup, `delete from settings where business_id = 1 and key = 'books_closed_through'`, `insert into settings (business_id, key, value, created_at, updated_at) values (1, 'books_closed_through', '2099-12-31', now(), now())`] },
 ]

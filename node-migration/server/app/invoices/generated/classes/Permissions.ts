@@ -89,20 +89,23 @@ export class Permissions {
   static get BOUTIQUE_INVOICE_MONEY(): any {
     return R.once(this, 'BOUTIQUE_INVOICE_MONEY', () => 'boutique.invoiceMoney')
   }
-  static get CUSTOMER_INVOICE_CORRECT_PERIOD(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_CORRECT_PERIOD', () => 'customerInvoice.correctPeriod')
-  }
   static get CUSTOMER_INVOICE_CANCEL(): any {
     return R.once(this, 'CUSTOMER_INVOICE_CANCEL', () => 'customerInvoice.cancel')
+  }
+  static get CUSTOMER_CREDIT_NOTE_LINK(): any {
+    return R.once(this, 'CUSTOMER_CREDIT_NOTE_LINK', () => 'customerCreditNote.link')
+  }
+  static get CUSTOMER_INVOICE_CORRECT_PERIOD(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_CORRECT_PERIOD', () => 'customerInvoice.correctPeriod')
   }
   static get CUSTOMER_INVOICE_EDIT_ISSUED(): any {
     return R.once(this, 'CUSTOMER_INVOICE_EDIT_ISSUED', () => 'customerInvoice.editIssued')
   }
-  static get CUSTOMER_PAYMENT_CANCEL(): any {
-    return R.once(this, 'CUSTOMER_PAYMENT_CANCEL', () => 'customerPayment.cancel')
-  }
   static get CUSTOMER_INVOICE_ISSUE(): any {
     return R.once(this, 'CUSTOMER_INVOICE_ISSUE', () => 'customerInvoice.issue')
+  }
+  static get CUSTOMER_PAYMENT_CANCEL(): any {
+    return R.once(this, 'CUSTOMER_PAYMENT_CANCEL', () => 'customerPayment.cancel')
   }
   static get ATTACHMENT_VIEW(): any {
     return R.once(this, 'ATTACHMENT_VIEW', () => 'attachment.view')
@@ -119,11 +122,11 @@ export class Permissions {
   static get FINANCIAL_CORRECTION_APPROVE(): any {
     return R.once(this, 'FINANCIAL_CORRECTION_APPROVE', () => 'financialCorrection.approve')
   }
+  static get CUSTOMER_INVOICE_EDIT_PAID(): any {
+    return R.once(this, 'CUSTOMER_INVOICE_EDIT_PAID', () => 'customerInvoice.editPaid')
+  }
   static get CUSTOMER_INVOICE_HISTORY(): any {
     return R.once(this, 'CUSTOMER_INVOICE_HISTORY', () => 'customerInvoice.history')
-  }
-  static get CUSTOMER_CREDIT_NOTE_LINK(): any {
-    return R.once(this, 'CUSTOMER_CREDIT_NOTE_LINK', () => 'customerCreditNote.link')
   }
   static get INBOX_ACTIONS(): any {
     return R.once(this, 'INBOX_ACTIONS', () => R.l(Permissions.INBOX_VIEW, Permissions.INBOX_REPLY))
@@ -133,9 +136,6 @@ export class Permissions {
   }
   static get CUSTOMER_INVOICE_EDIT_DRAFT(): any {
     return R.once(this, 'CUSTOMER_INVOICE_EDIT_DRAFT', () => 'customerInvoice.editDraft')
-  }
-  static get CUSTOMER_INVOICE_EDIT_PAID(): any {
-    return R.once(this, 'CUSTOMER_INVOICE_EDIT_PAID', () => 'customerInvoice.editPaid')
   }
   static get PAYROLL_VIEW(): any {
     return R.once(this, 'PAYROLL_VIEW', () => 'payroll.view')

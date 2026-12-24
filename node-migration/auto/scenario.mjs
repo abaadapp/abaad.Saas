@@ -18,6 +18,7 @@ export const NORMALISERS = {
   'unix-now': 'أعداد jobs.available_at/created_at/reserved_at: القاعدة نفسها',
   'secret-columns': 'password/remember_token/api_token: تُقارَن بالوجود فقط — bcrypt/عشوائيّ بملح مختلف في كلّ تشغيل',
   'unordered-ids': 'سيناريو فيه خطوة parallel: ترتيب الوصول غير حتميّ، فيُستبدل كلّ رابطٍ إلى صفٍّ جديد ببصمة ذلك الصفّ، والرابطُ إلى صفٍّ قديم يبقى حرفيًّا، وتُقارن أرقامُ المستندات مجموعةً؛ والمعرّفُ نفسُه لا يُقارن لأنّ محاولةً مرفوضة تستهلك معرّفًا بحسب ترتيب الوصول — auto/links.mjs',
+  'link-token': 'رمزُ رابطٍ أُنشئ في السيناريو نفسه (document_links) → رقمُ صفّه الجديد: عشوائيٌّ في كلّ نظام، ويجب أن يكون له صفّ',
   'sqlstate': 'نصُّ خطأ القاعدة في الوميض → رمزُه وحده: Laravel يضمّ الاستعلام وقيمَه في النصّ',
   'sequence-ids': 'لا مطبِّع: كلا التشغيلين يبدآن من المتسلسلات نفسها (الأساس يعيدها)، فالمعرّفات تُقارَن حرفيًّا — اختلاف ترتيب الإدراج بين النظامين يظهر فرقًا حقيقيًّا',
 }
@@ -109,6 +110,9 @@ async function runSide(side, def, vars, jar, mutate) {
 }
 /** ردُّ طلبٍ متزامن للمقارنة كمجموعة: الموقع وجسمُ JSON، والأعدادُ الصحيحة «#» لأنّ المعرّفات تتبع ترتيب الوصول */
 const answer = (r) => `${r.status} ${r.location ?? ''} ${r.json ? JSON.stringify(r.json) : ''}`.replace(/\d+/g, '#')
+/** رمزُ رابط المستند (‎document_links.token‎) عشوائيٌّ يُنشأ أثناء الطلب ويُطبع في QR: يُستبدل في ردّ كلّ جانبٍ بترتيب صفّه الجديد في قاعدته هو. فالرمزُ الذي لا صفَّ له، أو لرابطٍ كان قائمًا قبل السيناريو، يبقى حرفيًّا ويظهر فرقًا */
+const newTokens = async (baseDump, state) => (state ? ((await deltaOf(baseDump, state)).document_links?.inserted ?? []).slice().sort((a, b) => a.id - b.id).map((x) => x.token).filter((t) => typeof t === 'string' && t.length >= 16) : [])
+const relink = (x, tokens) => { if (!tokens.length) return x; const f = (v) => { if (v == null) return v; let t = typeof v === 'string' ? v : JSON.stringify(v); tokens.forEach((k, i) => { t = t.replaceAll(k, `«link ${i + 1}»`) }); return typeof v === 'string' ? t : JSON.parse(t) }; return { ...x, page: f(x.page), json: f(x.json), text: f(x.text), location: f(x.location) } }
 const ro = (x) => ({ held: x.held, sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
@@ -139,12 +143,13 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const { settle, token } = moments(meta, { ...clock, laravel: clock.laravel ?? recordedClock(dL) }); let linked = null
   const rowDiffs = unordered ? (linked = compareLinked(dL, dN, { meta, token, states, links: raw().links })).diffs : diffDeltas(dL, dN, settle)
   const respDiffs = []
+  const made = { laravel: await newTokens(baseDump, states.laravel), node: await newTokens(baseDump, states.node) }
   res.laravel.forEach((a, i) => {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]
     if (a.parallel) { // ترتيب الإنهاء غير حتميّ: تُقارَن مجموعة الحالات كمتعدّدة
       const sa = a.parallel.map((x) => x.status).sort().join(','), sb = b.parallel.map((x) => x.status).sort().join(','); if (sa !== sb) respDiffs.push({ step: i, path: 'parallel-statuses', laravel: sa, node: sb })
       const ba = a.parallel.map((x) => answer(x.r)).sort(), bb = b.parallel.map((x) => answer(x.r)).sort(), at = ba.findIndex((x, k) => x !== bb[k]); if (sa === sb && at >= 0) respDiffs.push({ step: i, path: 'parallel-bodies', laravel: short(ba[at]), node: short(bb[at]) })
-    } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }); if (l.held !== n.held) respDiffs.push({ step: i, path: 'held-by-lock', laravel: l.held, node: n.held }) }
+    } else for (const [l, n] of pairs) { const c = compareResponses(ro(relink(l, made.laravel)), ro(relink(n, made.node)), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }); if (l.held !== n.held) respDiffs.push({ step: i, path: 'held-by-lock', laravel: l.held, node: n.held }) }
     // ‎anyFlash‎ على خطوةٍ متزامنة برسائلَ مختلفة: الوميضُ لآخر من ردّ في الجلسة الواحدة، فلا يُقارَن نصُّه (والصفوفُ والحالاتُ تُقارَن)
     if (a.flash && !(a.parallel && def.steps[i].anyFlash) && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })

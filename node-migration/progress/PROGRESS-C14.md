@@ -1,7 +1,18 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-23 20:43 UTC · code head **`929da52d5`** (this report is the commit after it).
+1. **Updated:** 2026-12-24 06:20 UTC · code head **`929da52d5`** (nothing under `server/` changed since; later commits touch the test tool and this report).
    Integration round 3, all on that sha: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
+   Integration round 4 (INBOX 22:40) measured an older head (582 scenarios). Against `929da52d5`, already inside `migration/integration` through `31e0f687`:
+   | Item | State |
+   |---|---|
+   | Five C1 callers | done in `929da52d5` |
+   | `purge/` 500 since #471 | done in `929da52d5` (product side) |
+   | Product id beyond bigint | done in `57ac9fcc` |
+   | Table order in parallel scenarios | done in `929da52d5` |
+   | `hash-wasm` | removed in `929da52d5`. `node:crypto` has no xxHash, so `support/xxh128.ts` replaces it with no dependency (see 7) |
+   | One flash | cause not proven: C13 did not record which scenario. Two ways it could happen are closed: the two parallel boutique scenarios compared the winner's flash (`929da52d5`), and `c14/world.mjs` picked a session by `last_activity`, which cannot tell two logins in one second apart (this commit; same flaw L-T5B found in `2c50e2101`) |
+
+   Check of this commit: a sample only, 40 write scenarios and 78 page comparisons, 0 different. The full suite is left to C13's round 5.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).

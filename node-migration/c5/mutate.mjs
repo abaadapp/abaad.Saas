@@ -5,12 +5,15 @@
 //   node c5/mutate.mjs report [--left]           الحصيلةُ من كلّ الأجزاء والمتّجهات
 //   node c5/mutate.mjs kill  [--shard 1/3] [--group 24] [--files a,b] [--ids 1,2]
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
-import { id, limit, N, OUT, POC, world } from './world.mjs'
+// ‎C5_MUT=crm‎: ‎server/app/crm‎ بعالَم C12 وسيناريوهات crm.mjs؛ وإلّا فالصندوق
+const CRM = process.env.C5_MUT === 'crm', W = await import(CRM ? '../c12/world.mjs' : './world.mjs')
+const { id, N, POC, world } = W, limit = W.limit ?? {}, OUT = CRM ? resolve(POC, 'c5/results/crm') : W.OUT, PRE = CRM ? 'crm/' : ''
+if (CRM) mkdirSync(OUT, { recursive: true })
 const [mode] = process.argv.slice(2), opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
-const [part, of] = opt('--shard', '1/1').split('/').map(Number), LIST = resolve(OUT, 'mutants.json'), DIR = resolve(POC, 'server/app/pos')
+const [part, of] = opt('--shard', '1/1').split('/').map(Number), LIST = resolve(OUT, 'mutants.json'), DIR = resolve(POC, 'server/app', CRM ? 'crm' : 'pos')
 
 const SQL = [
   [/ for update( of \w+)?/g, () => ''], [/((?:\w+\.)?(?:business_id|branch_id|customer_id|order_id|user_id|pos_device_id|shop_id)) = \$(\d+)/g, (m) => `$${m[2]}::bigint is not null`],
@@ -24,9 +27,9 @@ function build() {
   for (const file of files) {
     const path = resolve(DIR, file), text = readFileSync(path, 'utf8')
     if (text.includes('function $m(')) throw new Error('مفخَّخةٌ من قبل: أعد مزامنة المصدر أوّلًا — ' + file)
-    const src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
+    const label = PRE + file, src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const raw = (n) => text.slice(n.getStart(src), n.end)
-    const add = (n, kind, to) => { list.push({ id: list.length + 1, file, line: src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1, kind, code: raw(n).replace(/\s+/g, ' ').slice(0, 160), to: String(to).replace(/\s+/g, ' ').slice(0, 90) }); return list.length }
+    const add = (n, kind, to) => { list.push({ id: list.length + 1, file: label, line: src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1, kind, code: raw(n).replace(/\s+/g, ' ').slice(0, 160), to: String(to).replace(/\s+/g, ' ').slice(0, 90) }); return list.length }
     const cond = (n, inner) => `$m(${add(n, 'cond', 'false')}) ? false : $m(${add(n, 'cond', 'true')}) ? true : (${inner})`
     const inside = (n) => { for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p)) return true; return false }
     const kids = (n) => { let out = '', at = n.getStart(src); ts.forEachChild(n, (c) => { const s = c.getStart(src); if (s < at) return; out += text.slice(at, s) + emit(c); at = c.end }); return out + text.slice(at, n.end) }
@@ -59,9 +62,11 @@ function build() {
   console.log(`${list.length} طفرة`, JSON.stringify(by))
 }
 
+const crmIds = async () => { id.crm_users ??= Object.fromEntries((await W.q('select id, email from users')).map((u) => [u.email.split('@')[0], u.id])); id.crm_doc ??= (await W.q('select max(id) as id from signup_request_documents where signup_request_id = $1', [id.sr_issued ?? 0]))[0].id }
 const set = async (n) => (await fetch(`${N}/__mut/${[n].flat().join(',')}`, { signal: AbortSignal.timeout(5000) })).json()
 const restart = () => { const r = spawnSync('bash', [resolve(POC, 'c5/node-up.sh')], { cwd: POC, encoding: 'utf8' }); if (r.stdout.includes('node 000')) throw new Error(r.stdout) }
 async function defs() {
+  if (CRM) { await crmIds(); return (await import('./scenarios/crm.mjs')).default(id) }
   const all = (await import('./scenarios/index.mjs')).default(id), pages = (await import('./scenarios/pages.mjs')).default(id)
   const WHO = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', /* cashier_a@tillb: تهدم Laravel جلستَه (T4C) فتختلف كلُّ صفحةٍ بلا طفرة */ 'c5_set@tilloff', 'admin_g', 'support:admin_a']
   for (const path of pages) for (const locale of ['ar', 'en']) all.push({ name: `page/${locale}${path}`, as: 'admin_a', steps: WHO.map((as) => ({ method: 'GET', path, as, xhr: locale === 'en' })), before: locale === 'en' ? "update users set locale = 'en'" : undefined })
@@ -93,14 +98,14 @@ function report() {
   process.exit(left.length ? 1 : 0)
 }
 async function main() {
-  const runner = await import('./runner.mjs'), { side } = runner
+  const runner = await import(CRM ? '../c12/runner.mjs' : './runner.mjs'), { side } = runner
   // «آخرُ ظهور» في صفحةٍ يسبقها طلبٌ من صندوقٍ في السيناريو نفسه يعبر الثانية وحدَه: ليس قتلًا
-  const judge = (d, l, n) => { const r = runner.judge(d, l, n); if (r.ok || !d.name.startsWith('page/')) return r; const diffs = r.diffs.filter((x) => !/\.lastSeen$/.test(x.what)); return { ...r, diffs, ok: !diffs.length } }
-  const { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
+  const judge = (d, l, n) => { const r = CRM ? runner.compare(d, structuredClone(l), n) : runner.judge(d, l, n); if (r.ok || !d.name.startsWith('page/')) return r; const diffs = r.diffs.filter((x) => !/\.lastSeen$/.test(x.what)); return { ...r, diffs, ok: !diffs.length } }
+  const { actorsOf } = CRM ? { actorsOf: () => ['super', 'psales', 'admin_a'] } : await import('./scenarios/index.mjs'), { L } = W
   limit.node = 9000
   if (mode === 'cover') return world(actorsOf(await defs()), async () => {
     const out = {}, bad = [], mine = (await defs()).filter((d) => !opt('--only') || opt('--only').split(',').some((w) => d.name.startsWith(w))).filter((_, i) => i % of === part - 1)
-    for (const d of mine) { const l = await side(L, d); await set(0); const r = judge(d, l, await side(N, d)); out[d.name] = await set(0); if (!r.ok) bad.push(d.name) }
+    for (const d of mine) { const l = await side(L, d); await set(0); const r = judge(d, l, await side(N, d)); out[d.name] = await set(0); if (!r.ok) bad.push(d.name + ' (' + r.diffs[0]?.what + ')') }
     writeFileSync(resolve(OUT, `cover.${part}.json`), JSON.stringify(out)); console.log(`[c5] التغطية: ${mine.length} سيناريو، مختلفٌ بلا طفرة: ${bad.join('، ') || 'لا شيء'}`)
   })
   const list = JSON.parse(readFileSync(LIST, 'utf8')), cover = Object.assign({}, ...readdirSync(OUT).filter((f) => /^cover\.\d+\.json$/.test(f)).map((f) => JSON.parse(readFileSync(resolve(OUT, f), 'utf8'))))

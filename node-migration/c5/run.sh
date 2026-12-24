@@ -13,6 +13,7 @@ step matrix node c5/matrix.mjs $shard
 [ -n "$shard" ] || step matrix-file node c5/matrix.mjs --check
 step pages node c5/pages.mjs $shard
 step writes node c5/writes.mjs --quiet $shard
+[ -n "$shard" ] || step crm node c5/crm.mjs --quiet   # العملاءُ المحتملون (عالَمُ C12)
 [ -n "$shard" ] || step policy node c5/policy.mjs   # السياسةُ مشغّلة: بيعٌ ومردودٌ وإلغاءٌ وورقة
 # الطفراتُ تفخّخ نسخةَ الخادم ثمّ تعيدها
 if [[ " $* " == *" --mutants "* ]]; then

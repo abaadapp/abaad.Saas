@@ -83,6 +83,6 @@ export default (id) => {
   // ── الأبواب: زائرٌ، وموظّفُ متجر، وبلا رمز، وصيانة ──
   const doors = [get('/leads'), get('/leads/1001'), post('/leads', base), put('/leads/1001', full), ...['stage', 'lose', 'reopen', 'assign', 'notes', 'convert', 'tasks'].map((k) => post(`/leads/1001/${k}`)), post('/tasks/601', { status: 'done' }), post(U)]
   add('door/merchant', 'admin_a', doors); add('door/merchant-json', 'admin_a', doors.map((d) => ({ ...d, ...JS }))); add('door/nocsrf', 'psales', doors.map((d) => ({ ...d, csrf: false }))); add('door/guest', 'psales', doors.map((d) => ({ ...d, as: null }))); add('door/guest-json', 'psales', doors.map((d) => ({ ...d, ...JS, as: null })))
-  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`, { session: { inertia: {} } }) // صفحةُ الصيانة لا تستهلك علمَ clear_history بعد الدخول: حارسُ T12 المشترك (PROGRESS-C5 §7)
+  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`, { session: { inertia: [] } }) // صفحةُ الصيانة لا تستهلك علمَ clear_history بعد الدخول: حارسُ T12 المشترك (PROGRESS-C5 §7)
   return S
 }

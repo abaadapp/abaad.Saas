@@ -33,7 +33,6 @@ import { Recipe } from './Recipe.js'
 import { StockLedger } from './StockLedger.js'
 import { AddonStock } from './AddonStock.js'
 import { Transaction } from './Transaction.js'
-import { Books } from './Books.js'
 import { Activity } from './Activity.js'
 import { CheckoutFields } from './CheckoutFields.js'
 import { Vat } from './Vat.js'
@@ -44,6 +43,7 @@ import { EnglishCheckout } from './EnglishCheckout.js'
 import { NotesAndEdits } from './NotesAndEdits.js'
 import { CustomerPhone } from './CustomerPhone.js'
 import { R, F, ValidationException, DB, Carbon } from '../../runtime/index.js'
+import { Books } from '../../native/books.js'
 
 export class WebCheckout {
   static fqcn = "App\\Support\\Store\\WebCheckout"

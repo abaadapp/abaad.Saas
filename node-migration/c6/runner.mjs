@@ -13,11 +13,18 @@ const APP_KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8
 /** عمودٌ معمّى: متّجهُ التهيئة عشوائيّ فتُقارَن قيمتُه بعد الفكّ والتحقّق من توقيعه */
 const open = (v) => { if (v === null || !/^eyJ/.test(v)) return v; const p = JSON.parse(Buffer.from(v, 'base64').toString()); if (createHmac('sha256', APP_KEY).update(p.iv + p.value).digest('hex') !== p.mac) return 'توقيعٌ فاسد'; const d = createDecipheriv('aes-256-cbc', APP_KEY, Buffer.from(p.iv, 'base64')); return '«معمّى» ' + Buffer.concat([d.update(Buffer.from(p.value, 'base64')), d.final()]) }
 const SECRET = { token: (v) => (/^[A-Za-z0-9]{22}$/.test(v) ? '«رمز»' : v), secret_key: open, hmac_secret: open, api_key: open, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), reference: (v) => (/^pay-[a-z0-9]{32}$/.test(v) ? '«مرجع»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /\/[A-Za-z0-9]{40}\.\w+$/.test(v) ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«اسم»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
+/** لحظةٌ داخل عمود JSON بمنطقتها (‎toIso8601String‎) */
+const moments = (v, now) => JSON.parse(JSON.stringify(v).replace(/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"/g, (m) => (Math.abs(Date.parse(m.slice(1, -1)) - now) < 60000 ? '"«now»"' : m)))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v !== null && typeof v === 'object' ? moments(v, now) : typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /\/[A-Za-z0-9]{40}\.\w+$/.test(v) ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«اسم»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
 async function delta() {
   const now = Date.now(), out = {}
-  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.map((r) => stable(r, now)).sort((a, b) => (a.id ?? 0) - (b.id ?? 0)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })).sort((a, b) => (a.before.id ?? 0) - (b.before.id ?? 0)), deleted: d.deleted }
+  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.map((r) => (t === 'jobs' ? job(r, now) : stable(r, now))).sort((a, b) => (a.id ?? 0) - (b.id ?? 0)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })).sort((a, b) => (a.before.id ?? 0) - (b.before.id ?? 0)), deleted: d.deleted }
   return out
+}
+/** صفُّ jobs: الحمولةُ كلُّها تُقارَن عدا معرّفها العشوائيّ وثانيتِها */
+function job(r, now) {
+  const near = (v) => (Math.abs(Number(v) * 1000 - now) < 60000 ? '«الآن»' : v), p = JSON.parse(r.payload)
+  return { ...r, available_at: near(r.available_at), created_at: near(r.created_at), payload: JSON.stringify({ ...p, uuid: /^[0-9a-f-]{36}$/.test(p.uuid) ? '«uuid»' : p.uuid, createdAt: near(p.createdAt) }) }
 }
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
 const kept = async (jar) => {
@@ -34,11 +41,12 @@ const recent = (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + ':00+04:00') - 
 const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
-  if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
+  if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{payment}', (await q('select max(id) as id from customer_payments'))[0].id).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
+  for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
   let body = step.body
-  if (step.raw) { body = step.raw; headers['Content-Type'] = 'application/json' }
+  if (step.raw !== undefined) { body = step.raw; headers['Content-Type'] = step.type ?? 'application/json' }
   else if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
@@ -77,7 +85,7 @@ async function side(baseUrl, def) {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c)))).replace(/(messageId[^;]*;i:)\d+/g, '$1«id»')).sort()]))]))
 const kept0 = new Map()
 /** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
 export async function run(def, { cached = false } = {}) {
@@ -107,6 +115,8 @@ export async function run(def, { cached = false } = {}) {
   eq('LiveStamp', l.live, n.live)
   eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)
+  // حكمٌ مطلق لا مقارنةُ نظامين: ما يجب أن يكون في القاعدة بعد السيناريو على الجانبين
+  if (def.sure) for (const [who, x] of [['Laravel', l], ['Node', n]]) if (JSON.stringify(x.probe) !== JSON.stringify(def.sure)) diffs.push({ what: `المتوقَّع في قاعدة ${who}`, laravel: def.sure, node: x.probe })
   eq('ما طُلب من Paymob', l.asked, n.asked)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

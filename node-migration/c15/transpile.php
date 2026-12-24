@@ -23,7 +23,22 @@ file_put_contents("$out/models.ts", "// مولَّد من Laravel بـ c15/gen �
 $idx = "// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد.\n"; $map = '';
 foreach ($r['views'] as $v => $ts) { file_put_contents("$out/views/{$file($v)}.ts", $ts); $idx .= "import {$file(strtr($v, '-', '_'))} from './{$file($v)}.js'\n"; $map .= '  '.json_encode($v).": {$file(strtr($v, '-', '_'))},\n"; }
 file_put_contents("$out/views/index.ts", "$idx\nexport const views: Record<string, (env: any, v: any) => Promise<void>> = {\n$map}\n");
-$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (! preg_match('/key|secret|password|token/i', $k)) { $cfg[$k] = config($k); } } ksort($cfg);
+// ما يقرؤه config من البيئة يُكتب باسم متغيّره وافتراضيِّه ويُقرأ وقت التشغيل: قيمةُ جهاز التوليد (منفذُه ونطاقُه) لا تُجمَّد
+$parser = (new PhpParser\ParserFactory)->createForHostVersion(); $find = new PhpParser\NodeFinder;
+$fromEnv = function (string $key) use ($parser, $find): mixed {
+    $path = explode('.', $key); $file = config_path(array_shift($path).'.php'); if (! is_file($file)) { return config($key); }
+    $e = $find->findFirstInstanceOf($parser->parse(file_get_contents($file)), PhpParser\Node\Stmt\Return_::class)->expr;
+    foreach ($path as $k) { $hit = null; foreach ($e instanceof PhpParser\Node\Expr\Array_ ? $e->items : [] as $it) { if ($it->key instanceof PhpParser\Node\Scalar\String_ && $it->key->value === $k) { $hit = $it->value; } } if ($hit === null) { return config($key); } $e = $hit; }
+    $envs = $find->find([$e], fn ($n) => $n instanceof PhpParser\Node\Expr\FuncCall && $n->name instanceof PhpParser\Node\Name && $n->name->toString() === 'env');
+    if (! $envs) { return config($key); }
+    $cast = null; if ($e instanceof PhpParser\Node\Expr\Cast\Bool_) { $cast = 'bool'; $e = $e->expr; }
+    if ($e !== $envs[0]) { return null; }
+    $d = $e->args[1]->value ?? null; $lit = match (true) { $d === null => null, $d instanceof PhpParser\Node\Scalar\String_ => $d->value, $d instanceof PhpParser\Node\Scalar\Int_ => $d->value, $d instanceof PhpParser\Node\Expr\ConstFetch => ['true' => true, 'false' => false, 'null' => null][strtolower($d->name->toString())], default => throw new RuntimeException("config $key: افتراضيٌّ مركّب") };
+
+    return ['$env' => $e->args[0]->value->value, 'default' => $lit] + ($cast ? ['cast' => $cast] : []);
+};
+$derived = ['app.url', 'filesystems.disks.public.url']; // من APP_URL في conf.ts
+$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (preg_match('/key|secret|password|token/i', $k) || in_array($k, $derived, true)) { continue; } $v = $fromEnv($k); if ($v === null && config($k) !== null) { $p->missing["config $k"][] = 'تعبيرُ بيئةٍ لا يُعرف شكلُه'; } $cfg[$k] = $v; } ksort($cfg);
 file_put_contents("$out/config.json", json_encode((object) $cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
 $st = []; foreach ($p->statics as $c => $ns) { foreach (array_keys($ns) as $n) { $st[] = [$c, $n]; } } sort($st); file_put_contents("$out/statics.json", json_encode($st));
 if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }

@@ -5,17 +5,19 @@
 import { stamp } from '../console/clock.js'
 import { noticesOn } from './notices.js'
 import { ISSUED, outstanding, SUMS } from './figures.js'
+import { whenReleased } from './guided.js'
+import { announce, queues } from './render/announce.js'
 import { NotPorted, type Api, type Books, type Row } from './kit.js'
 
 const PAYMOB = 'Paymob', BOUNCED = 'مرتجع', KIND = 'customer_invoice_preparation'
 
-/** رسالتا واتساب بعد الظهور على اللوحة لمسار T11: يُسأل عنهما داخل معاملة المال قبل أن تُثبَّت، فلا يُكتب نصفُ الأثر */
+/** رسالةُ حال المهمّة تحتاج طابور القاعدة: يُسأل عنه داخل معاملة المال قبل أن تُثبَّت، فلا يُكتب نصفُ الأثر */
 export async function assertPortable(x: Books, bid: number, invoiceIds: number[]): Promise<void> {
   const waiting = await x.one(
-    `select p.id, exists (select 1 from whatsapp_order_sessions w where w.customer_invoice_id = p.customer_invoice_id) as whatsapp
+    `select p.id
        from customer_invoice_preparations p join businesses b on b.id = p.business_id
-      where p.business_id = $1 and p.activated_at is null and b.customer_invoice_preparation_enabled and p.customer_invoice_id = any($2) order by whatsapp desc limit 1`, [bid, invoiceIds])
-  if (waiting && (waiting.whatsapp || noticesOn(bid))) throw new NotPorted('WhatsAppOrders::prepared / WhatsAppAutomation::handlePreparation')
+      where p.business_id = $1 and p.activated_at is null and b.customer_invoice_preparation_enabled and p.customer_invoice_id = any($2) limit 1`, [bid, invoiceIds])
+  if (waiting && noticesOn(bid) && !queues()) throw new NotPorted('SendWhatsAppMessage على طابورٍ غير database')
 }
 
 async function queuePaper(a: Api, prep: Row): Promise<void> {
@@ -28,8 +30,8 @@ async function queuePaper(a: Api, prep: Row): Promise<void> {
   await x.insert('print_jobs', { business_id: bid, branch_id: prep.branch_id, pos_device_id: device?.id ?? null, kind: 'customer_invoice_internal', subject_type: KIND, subject_id: prep.id, dedupe_key: key, status: 'pending' })
   await a.log('created', 'كُتبت ورقة «فاتورة عميل — نسخة داخلية» لطابعة الصندوق', prep.id, KIND)
 }
-const activate = (a: Api, invoiceId: number, paymentId: number | null, userId: number | null, source: string): Promise<void> =>
-  a.x.tx(async () => {
+async function activate(a: Api, invoiceId: number, paymentId: number | null, userId: number | null, source: string): Promise<void> {
+  const prep = await a.x.tx(async () => {
     const { x } = a
     const prep = await x.one('select * from customer_invoice_preparations where customer_invoice_id = $1 limit 1 for update', [invoiceId])
     if (!prep || prep.activated_at !== null) return
@@ -41,7 +43,12 @@ const activate = (a: Api, invoiceId: number, paymentId: number | null, userId: n
     await x.update('customer_invoice_preparations', prep, { activated_at: stamp(), activation_source: source, activation_payment_id: paymentId, activated_by: userId, activation_error: null, status: 'مؤكّد', status_changed_at: stamp() }, { activated_at: 'datetime', status_changed_at: 'datetime' })
     await queuePaper(a, prep)
     await a.log('created', `وصلت الفاتورة ${invoice.number ?? ''} إلى لوحة التجهيز بعد سدادها`, prep.id, KIND)
+    return prep
   })
+  if (!prep) return
+  await whenReleased(invoiceId, a.c.locale)
+  await announce(a, prep.business_id, prep.id, null, 'مؤكّد')
+}
 async function settled(a: Api, invoiceId: number, paymentId: number | null, userId: number | null, source = 'payment'): Promise<void> {
   try {
     await activate(a, invoiceId, paymentId, userId, source)

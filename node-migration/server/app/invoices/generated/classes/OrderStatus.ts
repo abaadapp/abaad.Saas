@@ -13,6 +13,12 @@ export class OrderStatus {
   static get PICKED_UP(): any {
     return R.once(this, 'PICKED_UP', () => 'تم الاستلام')
   }
+  static get PENDING(): any {
+    return R.once(this, 'PENDING', () => 'جديد')
+  }
+  static get PREPARING(): any {
+    return R.once(this, 'PREPARING', () => 'قيد التجهيز')
+  }
   static get CLOSED(): any {
     return R.once(this, 'CLOSED', () =>
       R.l(
@@ -29,14 +35,8 @@ export class OrderStatus {
   static get DELIVERY_FAILED(): any {
     return R.once(this, 'DELIVERY_FAILED', () => 'تعذّر التوصيل')
   }
-  static get PENDING(): any {
-    return R.once(this, 'PENDING', () => 'جديد')
-  }
   static get CONFIRMED(): any {
     return R.once(this, 'CONFIRMED', () => 'مؤكّد')
-  }
-  static get PREPARING(): any {
-    return R.once(this, 'PREPARING', () => 'قيد التجهيز')
   }
   static get READY(): any {
     return R.once(this, 'READY', () => 'جاهز')

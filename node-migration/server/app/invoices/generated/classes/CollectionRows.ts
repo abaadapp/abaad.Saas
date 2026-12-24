@@ -217,8 +217,11 @@ export class CollectionRows {
       )
     $method = R.s(R.prop($payment, 'method'))
     return await Contention.attemptOr(
-      async () =>
-        await CollectionRows.insert($payment, $amount, $description, $method, $when, $entry),
+      (
+        ($when: any): any =>
+        async () =>
+          await CollectionRows.insert($payment, $amount, $description, $method, $when, $entry)
+      )($when),
       async ($e: any) =>
         (await R.call(
           R.call(Transaction.query().withTrashed(), 'where', [

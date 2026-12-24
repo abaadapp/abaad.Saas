@@ -54,7 +54,9 @@ const scenarios = (id) => {
   }
   const page = `/sign/${id.ar.token}`, whole = { 'client[name]': 'سالم', 'signer_role': 'المالك', 'agree': 'on', 'signature': SIGN }
   add('sign/يوقَّع هنا ويصدّقه Laravel', [open(page), post(page, whole), open(page, { on: 'laravel' }), { sql: "delete from cache where key like '%sign-%'" }])
-  add('sign/توقيعٌ لا يصحّ', [open(page), ...['نصّ', 'data:image/png;base64,AAAA', 'data:image/jpeg;base64,' + SIGN.slice(22), png(10, 10), png(4100, 20), SIGN.slice(0, 22 + 80), 'data:image/png;base64,***'].flatMap((signature) => [post(page, { ...whole, signature }), post(page, { ...whole, signature }, { headers: json })])])
+  // حدُّ التوقيع عشرةٌ في الدقيقة: كلُّ أربعةٍ في سيناريو كي لا يجيب عنها 429
+  for (const [n, some] of [['نصٌّ وصيغة', ['نصّ', 'data:image/png;base64,AAAA', 'data:image/jpeg;base64,' + SIGN.slice(22), 'data:image/png;base64,***']], ['أبعادٌ وبتر', [png(10, 10), png(4100, 20), png(200, 10), SIGN.slice(0, 22 + 80)]]])
+    add(`sign/توقيعٌ لا يصحّ: ${n}`, [open(page), ...some.flatMap((signature) => [post(page, { ...whole, signature }), post(page, { ...whole, signature }, { headers: json })])])
   add('sign/منتهيةٌ وملغاة', [{ sql: `update platform_documents set expires_at = now() - interval '1 day' where id = ${id.ar.id}` }, open(page), post(page, whole), { sql: `update platform_documents set expires_at = null, status = 'ملغى', cancelled_at = now() where id = ${id.ar.id}` }, open(page), post(page, whole, { headers: json })])
   add('sign/بلا رمز CSRF ورمزٌ لا يُعرف', [post(page, whole, { csrf: false }), open(`/sign/${'x'.repeat(32)}`), open(page), post(`/sign/${'x'.repeat(32)}`, whole)])
   add('sign/توقيعان معًا', [open(page), { parallel: [post(page, whole, { headers: json }), post(page, whole, { headers: json })] }], { invariant: async ({ q: ask, replies }) => { const s = replies.slice(1).map((r) => r.status).sort().join(), [{ n }] = await ask(`select count(*) n from activity_logs where subject_id = ${id.ar.id} and description like 'وقّع العميل%'`); return s === '200,409' && Number(n) === 1 ? null : `${s} ${n}` } })

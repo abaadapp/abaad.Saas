@@ -18,9 +18,12 @@ import { find } from './issue.js'
 import { action, done, guarded, Invalid, key, Missing, nextNumber, num, Refused, refusal, round3, type Api, type Books, type Row } from './kit.js'
 import { post } from './ledger.js'
 import { returnPointsByAmount } from './points.js'
+import { policyOn } from './render/policies.js'
 
 const MODEL = 'App\\Models\\CustomerCreditNote', LABELS: Row = { error: 'تصحيح خطأ في المبلغ', return: 'إرجاع أو إلغاء توريد', discount: 'خصم بعد البيع' }
 const CANCELLED_ORDER = 'ملغي'
+/** ‎BoutiqueAmountCap::POLICY‎ */
+const SCOPED_NOTES = 'boutique_order_scoped_notes'
 /** ‎CreditNoteOrderRefused‎ — رفضٌ تحت `order_id` */
 class OrderRefused extends Refused {}
 
@@ -119,7 +122,7 @@ export const issueCreditNote = (a: Api, invoiceId: number, ask: Ask, by: By): Pr
 export const creditNote = action(async (a) => {
   const { x, bid, c, t } = a
   if (!may(c.user, 'customerCreditNote.create')) throw new Abort(403)
-  const data = await a.request.validateSet(rules())
+  const data = await a.request.validateSet(rules({ context: (await policyOn(a, SCOPED_NOTES)) ? 'scoped-notes-on' : 'scoped-notes-off' }))
   const lines = Object.values((data.lines ?? []) as Row[]).filter((l) => num(l.quantity) > 0)
   data.lines = lines.length ? lines : null
   const i = await find(a)

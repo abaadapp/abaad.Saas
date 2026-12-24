@@ -163,27 +163,30 @@ export class SupplierBillRows {
         R.cp(F.round(R.add(R.at(R.at($byNature, $key), 'outstanding'), R.num(R.prop($g, 'o'))), 3))
       )
     }
-    $sum = ($keys: any): any => {
-      let $out: any, $k: any, $field: any, $v: any
-      $out = R.cp($zero())
-      L2: for (const [, v2] of R.each($keys)) {
-        $k = v2
-        L3: for (const [k3, v3] of R.each(R.at($byNature, $k) ?? $zero())) {
-          $field = k3
-          $v = v3
-          $out = R.put(
-            $out,
-            [$field],
-            R.cp(
-              $field === 'count'
-                ? R.add(R.at($out, $field), $v)
-                : F.round(R.add(R.at($out, $field), $v), 3)
+    $sum = (
+      ($byNature: any): any =>
+      ($keys: any): any => {
+        let $out: any, $k: any, $field: any, $v: any
+        $out = R.cp($zero())
+        L2: for (const [, v2] of R.each($keys)) {
+          $k = v2
+          L3: for (const [k3, v3] of R.each(R.at($byNature, $k) ?? $zero())) {
+            $field = k3
+            $v = v3
+            $out = R.put(
+              $out,
+              [$field],
+              R.cp(
+                $field === 'count'
+                  ? R.add(R.at($out, $field), $v)
+                  : F.round(R.add(R.at($out, $field), $v), 3)
+              )
             )
-          )
+          }
         }
+        return $out
       }
-      return $out
-    }
+    )(R.cp($byNature))
     $profit = await $sum(SupplierBillRows.PROFIT_NATURES)
     $stock = await $sum(R.l(SupplierBillNature.STOCK, SupplierBillRows.UNCLASSIFIED))
     return R.m(

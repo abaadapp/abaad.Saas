@@ -1,6 +1,7 @@
 // C6 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `parallel` طلباتٌ معًا؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول.
 import { createHmac } from 'node:crypto'
 import forms from './scenarios_forms.mjs'
+import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
 function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
@@ -10,7 +11,9 @@ function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` 
   return { as: null, csrf: false, path: '/webhooks/paymob?hmac=' + (sign ? createHmac('sha512', secret).update(flat).digest('hex') : 'bad'), body: { type: 'TRANSACTION', obj }, headers: { Accept: 'application/json' } }
 }
 export default function scenarios(id) {
-  const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more })
+  // روابطُ البذر تمنع إلغاء فواتيرها («عليها رابط دفع لم يُدفع») فتحجب ما بعدها من حرّاس: تُطوى حيث لا يكون الرابطُ هو المسؤول عنه، وما يضيفه السيناريو بعدها باقٍ
+  const folded = "update customer_payment_links set status = 'cancelled', meta = '{}'"
+  const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more, ...(/^(void|issue|credit|fix)\//.test(name) ? { before: [folded, ...[more.before ?? []].flat()] } : {}) })
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
   const get = (path) => ({ method: 'GET', path })
   const inclusive = ["delete from settings where key = 'tax_mode'", "insert into settings (business_id, key, value) values (1, 'tax_mode', 'inclusive')"]
@@ -260,6 +263,8 @@ export default function scenarios(id) {
   add('credit/فوق الباقي ومردودةٌ كلُّها', 'admin_a', [credit('part', 9999, 1), credit('today', 210.0004, 10), credit('today', 210, 10), credit('today', 1, 0.04)])
   add('credit/ضريبةٌ فوق حدّها أو غائبة', 'admin_a', [credit('today', 100, 11), credit('today', 21, 1.002), credit('today', 21, 0), credit('today', 0.005, 0), credit('fresh', 10, 0)])
   add('credit/خاطئ', 'admin_a', [credit('today', 0, 1), credit('today', 5, 6), credit('today', null, 0), credit('today', 5, 0.1, { basis: 'x', reason: '', token: '' }), credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { lines: [{ key: 'i1', quantity: 1 }] })])
+  // صفُّ المتجر وحده لا يشغّل سياسةً لم تُتَح في الكود: تسميةُ الطلب تبقى للإرجاع وحده
+  add('credit/سياسةٌ كُتبت ولم تُتَح', 'admin_a', [credit('today', 5, 0.1, { order_id: 1 }), credit('today', 5, 0.1, { order_id: 1, basis: 'discount' }), credit('today', 5, 0.1, { order_id: 1, basis: 'discount', reason: '' })], { before: "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_order_scoped_notes', '2026-01-01T00:00:00+04:00')" })
   add('credit/خاطئ بالإنجليزيّة', 'admin_a', [credit('today', 5, 6), credit('today', 5, 0.1, { order_id: 1, lines: [{ quantity: -1 }] })], { before: en })
   add('credit/على مسودّةٍ وملغاةٍ وللجار', 'admin_a', [credit('draft', 5, 0.1), credit('dead', 5, 0.1), credit('other', 5, 0.1)])
   add('credit/بلا صلاحيّة', 'c6_view', credit('today', 5, 0.1))
@@ -293,7 +298,9 @@ export default function scenarios(id) {
   add('fix/مقدّمُه عُطّل', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set status = 'معطل' where id = ${id.user?.accountant_a}` })
   add('fix/مقدّمُه فقد صلاحيّته', 'c6_approves', post(`${fixAt('note')}/approve`, {}), { before: `update users set permissions = '["orders"]', permissions_known = '2027-01' where id = ${id.user?.accountant_a}` })
   add('fix/اعتمادٌ واليومُ مقفل', 'c6_approves', post(`${fixAt('cancel')}/approve`, {}), { before: set('books_closed_through', '2099-01-31') })
-  add('fix/اعتمادان معًا', 'c6_approves', { parallel: [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_a' })] })
+  add('fix/اعتمادان معًا', 'c6_approves', { parallel: [post(`${fixAt('note')}/approve`, {}), post(`${fixAt('note')}/approve`, {}, { as: 'admin_a' })] },
+    // أيُّ المعتمدَين سبق ليس من السلوك؛ وأنّه أحدُهما وأنّ القرارَ واحدٌ منه
+    { ignore: ['decided_by'], probe: `select count(*)::int as n from financial_corrections c join users u on u.id = c.decided_by where c.status = 'approved' and split_part(u.email, '@', 1) in ('c6_approves', 'admin_a') and c.decided_at > now() - interval '1 day'` })
   add('fix/الطلبُ في Laravel والاعتمادُ في Node والعكس', 'c6_asks', [credit('today', 10, 0.4, { token: 'round' }), post(`${C}/${id.nextFix}/approve`, {}, { as: 'c6_approves' })], { before: dual })
 
   // حالاتٌ تلزم الطفرات
@@ -311,7 +318,7 @@ export default function scenarios(id) {
   add('credit/وضريبةُ طلبه أقلّ', 'admin_a', credit('today', 49, 2.3, { basis: 'return', order_id: id.nextOrder }), { before: [...ordered(), "update orders set tax = 1 where number = 'C6-1'"] })
   add('credit/طلبٌ من فاتورةٍ أخرى', 'admin_a', credit('fresh', 5, 0.2, { basis: 'return', order_id: id.nextOrder }), { before: ordered() })
   add('issue/سدّدتها النقاطُ واليومُ مقفل', 'admin_a', issue('draft'), { before: [...withPoints(1000, 10, 5000), ...set('loyalty_redeem_max_pct', '100'), ...set('books_closed_through', '2099-01-31'), `update customer_invoice_items set unit_price = 10 where customer_invoice_id = ${invoice.draft}`, `update customer_invoices set subtotal = 10, tax_total = 0, total = 0 where id = ${invoice.draft}`] })
-  add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
+  add('issue/تخصم نقاطَها ثمّ يعيد الإشعارُ بعضَها والإلغاءُ بقيّتَها', 'admin_a', [issue('draft'), post(`${I}/${invoice.draft}/cancel`, { reason: 'س' })], { probe: "select status from customer_invoices where id = " + invoice.draft, before: withPoints(200, 2, 500, [`insert into point_transactions (business_id, customer_id, customer_invoice_id, type, points, balance_after, source_key) values (1, ${customer.hotel}, ${invoice.draft}, 'earn', 50, 550, 'cinv:${invoice.draft}:redeem:cn:9')`]) })
 
   // ── القائمة ──
   add('list/المرشّحات', 'admin_a', ['', '?q=CINV-00000', '?q=الواحة', '?q=0', '?q=zz', '?q=91000001', '?q=%2B968 9100-0002', '?q=٩١٠٠٠٠٠٢', '?q=12', '?q=91', `?customer_id=${customer.hotel}`, '?customer_id=x', '?status=مسودة', '?status=zz', '?overdue=1', '?due_from=2026-12-01&due_to=2027-01-05', '?per_page=50', '?per_page=3&page=2', '?page=9'].map((x) => get(I + x)))
@@ -345,6 +352,7 @@ export default function scenarios(id) {
   add('paymob/دفعةٌ على فاتورة ثمّ الإشعارُ نفسُه', null, [notice(pl.part), notice(pl.part), notice(pl.part, { id: 7002 })])
   add('paymob/إشعاران معًا يُسجَّلان مرّةً', null, { parallel: [notice(pl.part), notice(pl.part)] })
   add('paymob/ثلاثةٌ معًا ودفعتان مختلفتان', null, { parallel: [notice(pl.free), notice(pl.free), notice(pl.free, { id: 7002 })] }, { race: true, probe: "select (select count(*) from customer_payments where method = 'Paymob') as payments, (select count(*) from journal_entries where source = 'تحصيل عميل') as entries, (select status from customer_payment_links where reference = 'pay-c6-free') as status" })
+  once(id, add, { post, notice })
   add('paymob/يزيد على الباقي', null, notice(pl.over))
   add('paymob/بلا فاتورة', null, notice(pl.free))
   add('paymob/رابطٌ تجريبيّ', null, notice(pl.test, { is_live: false }))

@@ -19,6 +19,7 @@ import { all } from '../generated/models.js'
 import { CustomerPaymentLink } from '../generated/classes/CustomerPaymentLink.js'
 import { User } from '../generated/classes/User.js'
 import { views } from '../generated/views/index.js'
+import { released } from '../guided.js'
 import { inside, QUIET, Refused, WRITES } from '../kit.js'
 import { forInvoice } from '../links.js'
 import { decrypt } from '../paymob_webhook.js'
@@ -32,9 +33,16 @@ Object.assign(theirs, views)
 // ‎cast: encrypted‎ — مكتبةُ C15 تسأل السجلَّ عن كلّ صبٍّ لا تعرفه
 register({ fqcn: 'encrypted', from: (v: any) => decrypt(String(v)) })
 const extra = JSON.parse(readFileSync(resolve(import.meta.dirname, '../generated/config.json'), 'utf8')), config = conf.config
-// مفتاحُ التشغيل من البيئة وقتَ الطلب لا وقتَ التوليد
-const switches: Record<string, string> = { 'whatsapp.invoice_send_enabled': 'WHATSAPP_INVOICE_SEND_ENABLED' }
-conf.config = (k) => (Object.hasOwn(switches, k) ? !['', '0', 'false', '(false)', 'empty', '(empty)'].includes((env(switches[k]) ?? '').toLowerCase()) : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
+// قيمُ البيئة تُقرأ وقتَ الطلب لا وقتَ التوليد (c6/transpile.php ‏$live)
+const on = (key: string, fallback: string) => !['', '0', 'false', '(false)', 'empty', '(empty)', 'null', '(null)'].includes((env(key, fallback) ?? '').toLowerCase())
+const live: Record<string, () => unknown> = {
+  'whatsapp.api_version': () => env('META_WHATSAPP_API_VERSION') || env('META_GRAPH_API_VERSION', 'v26.0'),
+  'whatsapp.messaging_account_param': () => on('WHATSAPP_MESSAGING_ACCOUNT_PARAM', 'true'),
+  'whatsapp.invoice_send_enabled': () => on('WHATSAPP_INVOICE_SEND_ENABLED', 'false'),
+  'whatsapp.queue': () => env('META_WHATSAPP_QUEUE', 'whatsapp'),
+  'whatsapp.invoice_task_notices_businesses': () => fromJs((env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(',')),
+}
+conf.config = (k) => (Object.hasOwn(live, k) ? live[k]() : Object.hasOwn(extra, k) ? fromJs(extra[k]) : config(k))
 
 /** ‎PaymentLinks::forInvoice‎ من نقل links.ts، ورفضُه ‎RuntimeException‎ */
 wires.link = async (invoice) => {
@@ -43,7 +51,8 @@ wires.link = async (invoice) => {
     const link = await inside(door!, (ctx().request as Input).real, (a) => forInvoice(a, Number(invoice.getKey()), null, null, false))
     return list([await CustomerPaymentLink.query().find(Number(link.link.id))])
   } catch (e) {
-    throw e instanceof Refused ? new PhpError('RuntimeException', e.message) : e
+    if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)
+    throw wrapped(e) // خطأُ قاعدةٍ من نقل links.ts يلتقطه ‎catch (RuntimeException)‎ كما في Laravel
   }
 }
 /** من يطلب: داخلٌ إلى متجره، أو زائرُ صفحةٍ عامّة */
@@ -64,7 +73,7 @@ export async function acting<A>(asker: Asker, request: LaravelRequest, work: (re
   const spy = { query: heard(db as any), connect: async () => { const client = await db.connect(); return { query: heard(client as any), release: () => client.release() } } }
   const input = new Input(request, { url: http.request.url(), ip: http.request.ip(), params: http.params, route: http.route?.name ?? null, headers: http.request.headers(), cookies: asker.cookies, query: queryOf(request) })
   const paint: Drawing = { db: spy as any, locale: asker.locale, baseUrl: `${http.request.protocol()}://${http.request.host()}`, request: input, session: new Map(Object.entries(asker.session).map(([k, v]) => [k, fromJs(v)])) }
-  return withCtx(paint, async () => {
+  return released(() => withCtx(paint, async () => {
     if (asker.user !== null) ctx().user = paint.user = await User.query().find(asker.user)
     try {
       return await work(input)
@@ -76,7 +85,7 @@ export async function acting<A>(asker: Asker, request: LaravelRequest, work: (re
       if (e instanceof PhpError && e.kind.endsWith('AuthorizationException')) throw new Abort(403, e.message)
       throw e
     }
-  })
+  }))
 }
 export async function raw(out: Response, render: (view: View) => Promise<string>): Promise<Raw> {
   const { body } = out

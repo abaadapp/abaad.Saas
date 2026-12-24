@@ -26,9 +26,11 @@ export async function start() {
       const raw = Buffer.concat(chunks).toString('utf8'), json = /json/.test(req.headers['content-type'] ?? '')
       stub.seen.push({ path: req.url, auth: req.headers.authorization ?? null, body: json ? JSON.parse(raw) : parts(raw) })
       const send = ([status, body]) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)) }
+      // Graph (واتساب): الطرفان يقرآن META_GRAPH_URL من c6/servers.sh
+      if (req.url.startsWith('/graph/')) return send(stub.mode === 'nograph' ? [400, { error: { message: 'recipient not allowed', type: 'OAuthException', code: 131030 } }] : [200, { messaging_product: 'whatsapp', contacts: [{ input: 'x', wa_id: 'x' }], messages: [{ id: `wamid.STUB.${++n}` }] }])
       if (req.url === '/api/auth/tokens') return send(stub.mode === 'badkey' ? [401, {}] : stub.mode === 'notoken' ? [200, {}] : [201, { token: 'tok' }])
       if (stub.mode === 'cut') return req.socket.destroy()
-      send(ANSWERS[stub.mode]())
+      send((ANSWERS[stub.mode] ?? ANSWERS.ok)())
     })
   })
   await new Promise((ok, no) => server.on('error', no).listen(PORT, '127.0.0.1', ok))

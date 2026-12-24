@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Support\Demo;
 use App\Support\PreparationScope;
+use App\Support\SafeAttachment;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -63,10 +64,10 @@ class OrderAttachmentController extends Controller
             404,
         );
 
-        return Storage::disk('local')->response(
+        return SafeAttachment::respond(
+            'local',
             $order->card_file,
             $order->card_file_name ?: 'gift-card-'.$order->number.'.'.pathinfo($order->card_file, PATHINFO_EXTENSION),
-            ['Content-Disposition' => 'inline'],
         );
     }
 }

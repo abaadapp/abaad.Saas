@@ -10,6 +10,7 @@ use App\Support\CustomerInvoices;
 use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\Receivables;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -135,7 +136,7 @@ class ReceivablesController extends Controller
                 $record, $data['order_ids'], $data, auth()->id()
             );
         } catch (\RuntimeException $e) {
-            return back()->withErrors(['order_ids' => $e->getMessage()]);
+            return back()->withErrors(['order_ids' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [

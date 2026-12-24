@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Support\Demo;
 use App\Support\NotesAndEdits;
 use App\Support\OrderCorrection;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -111,7 +112,7 @@ class OrderEditController extends Controller
                 $data['settle'] ?? null, $data['payment_method'] ?? null,
                 self::pieces($data));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quantity' => $e->getMessage()]);
+            return back()->withErrors(['quantity' => Refusal::message($e)]);
         } catch (ValidationException $e) {
             // حالُ القطع أكثرُ ممّا نقص — يُقال تحت خاناتها
             return back()->withErrors(['pieces' => collect($e->errors())->flatten()->first()]);
@@ -154,7 +155,7 @@ class OrderEditController extends Controller
             OrderCorrection::setAddonQuantity($order, $row, (int) $data['quantity'], trim($data['reason']),
                 $data['settle'] ?? null, $data['payment_method'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quantity' => $e->getMessage()]);
+            return back()->withErrors(['quantity' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -188,7 +189,7 @@ class OrderEditController extends Controller
         try {
             OrderCorrection::setPaymentMethod($order, $data['payment_method'], trim($data['reason']));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['payment_method' => $e->getMessage()]);
+            return back()->withErrors(['payment_method' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('صُحّحت وسيلة الدفع'), 'type' => 'success']);
@@ -267,7 +268,7 @@ class OrderEditController extends Controller
     {
         $message = $e instanceof ValidationException
             ? (string) collect($e->errors())->flatten()->first()
-            : $e->getMessage();
+            : Refusal::message($e);
 
         return back()->withErrors(['line' => $message]);
     }

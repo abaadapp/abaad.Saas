@@ -5,6 +5,7 @@ namespace App\Http\Controllers\SuperAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Support\InvoiceBranding;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -425,7 +426,7 @@ class BusinessController extends Controller
         try {
             \App\Support\BusinessPurge::gate();
         } catch (\RuntimeException $e) {
-            return back()->withErrors(['confirm' => $e->getMessage()]);
+            return back()->withErrors(['confirm' => Refusal::message($e)]);
         }
 
         /*
@@ -517,7 +518,7 @@ class BusinessController extends Controller
         try {
             $tmp = \App\Support\Purge\Vault::open($run);
         } catch (\RuntimeException $e) {
-            return back()->withErrors(['archive' => $e->getMessage()]);
+            return back()->withErrors(['archive' => Refusal::message($e)]);
         }
 
         \App\Support\Activity::log('downloaded', __('نزّل أرشيف الحذف النهائي: :name (#:id)', [

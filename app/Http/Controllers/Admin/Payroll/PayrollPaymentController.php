@@ -14,6 +14,7 @@ use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\PayrollSwitches;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -164,7 +165,7 @@ class PayrollPaymentController extends Controller
                     try {
                         $bankId = CustomerPayments::accountFor($bid, $method, $data['bank_account_id']);
                     } catch (RuntimeException $e) {
-                        throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+                        throw ValidationException::withMessages(['bank_account_id' => Refusal::message($e)]);
                     }
                 }
                 $amounts = PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT)
@@ -243,7 +244,7 @@ class PayrollPaymentController extends Controller
                 return ['count' => $lines->count(), 'total' => $total];
             });
         } catch (RuntimeException $e) {
-            return back()->withErrors(['lines' => $e->getMessage()]);
+            return back()->withErrors(['lines' => Refusal::message($e)]);
         }
 
         /*

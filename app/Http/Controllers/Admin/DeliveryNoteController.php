@@ -11,6 +11,7 @@ use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\InvoiceDeliveries;
 use App\Support\Pagination;
+use App\Support\Refusal;
 use App\Support\Search;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -80,7 +81,7 @@ class DeliveryNoteController extends Controller
         try {
             $note = InvoiceDeliveries::create($invoice, $data['quantities'], $data, auth()->id(), auth()->user()?->name);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quantities' => $e->getMessage()]);
+            return back()->withErrors(['quantities' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('كُتبت مذكّرة التسليم :n', ['n' => $note->number]), 'type' => 'success']);

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SupplierSettlement;
 use App\Support\Demo;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\SupplierPayments;
 use App\Support\SupplierSettlements;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -77,7 +78,7 @@ class SupplierSettlementController extends Controller
         } catch (AuthorizationException) {
             abort(403);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['approve' => $e->getMessage()]);
+            return back()->withErrors(['approve' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('اعتُمدت التسوية'), 'type' => 'success']);
@@ -111,7 +112,7 @@ class SupplierSettlementController extends Controller
         } catch (AuthorizationException) {
             abort(403);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -135,7 +136,7 @@ class SupplierSettlementController extends Controller
         } catch (AuthorizationException) {
             abort(403);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('عُكست الدفعة وعاد المتبقّي على السندات'), 'type' => 'warning']);

@@ -7,6 +7,7 @@ use App\Support\Agreements\UnifiedAgreement;
 use App\Support\AlreadySigned;
 use App\Support\DocumentForms;
 use App\Support\PlatformDocuments;
+use App\Support\Refusal;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -120,8 +121,8 @@ class ContractSigningController extends Controller
                 : back()->withInput($keep)->withErrors(['sign' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return $json
-                ? response()->json(['message' => $e->getMessage()], 422)
-                : back()->withInput($keep)->withErrors(['sign' => $e->getMessage()]);
+                ? response()->json(['message' => Refusal::message($e)], 422)
+                : back()->withInput($keep)->withErrors(['sign' => Refusal::message($e)]);
         }
 
         session()->flash('done', true);

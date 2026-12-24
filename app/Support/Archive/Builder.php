@@ -18,6 +18,7 @@ use App\Support\Money;
 use App\Support\Pdf;
 use App\Support\Permissions;
 use App\Support\PublicDocument;
+use App\Support\Refusal;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
@@ -555,7 +556,7 @@ final class Builder
          * ولا يُقيَّد؛ وما لم نتوقّعه يُقيَّد كاملًا بأثره ليُصلَح.
          */
         if ($e instanceof RuntimeException) {
-            return $e->getMessage();
+            return Refusal::message($e);
         }
 
         report($e);

@@ -45,6 +45,11 @@ $out = [
     // إحصاءاتُ اللوحة
     'SHORT_MONTHS' => collect(['ar', 'en'])->mapWithKeys(function ($loc) { app()->setLocale($loc); $m = array_map(fn ($i) => Carbon::create(2025, $i, 1)->translatedFormat('M'), range(1, 12)); app()->setLocale('ar'); return [$loc => $m]; })->all(),
     'DASHBOARD' => ['OWED' => CustomerInvoice::outstandingSql(), 'BOUNCED' => App\Support\Cheques::BOUNCED, 'REFUND_SENT' => App\Models\StorePaymentIntent::REFUND_SENT, 'MONEY' => App\Support\Receipts::MONEY, 'CUSTOMER_SIDE' => App\Support\Receipts::CUSTOMER_SIDE, 'PAYMENT_CLASS' => App\Models\CustomerPayment::class],
+    // صفحةُ اللوحة: مؤشّراتُها (الأيقونةُ واللون من ناتج catalog نفسِه) وتصنيفُ الهاتف
+    'METRICS' => (function () { app()->setLocale('ar'); $look = collect(App\Support\AlertMetrics::catalog(0))->keyBy('key'); return collect(App\Models\CustomAlert::METRICS)->map(fn ($m, $k) => $m + ['icon' => $look[$k]['icon'], 'color' => $look[$k]['color']])->all(); })(),
+    'PENDING_STATUSES' => ['جديد', 'قيد التجهيز'], 'PO_RECEIVED' => 'مستلم', 'SECTION_ROUTES' => Permissions::ROUTES, 'ALL_SECTIONS' => Permissions::SECTIONS, 'ALL_ACTIONS' => [...Permissions::actions(), ...Permissions::INBOX_ACTIONS],
+    'PHONE' => ['WALK_IN' => FlowerOrder::WALK_IN, 'EIGHT' => $c(App\Support\CustomerPhone::class, 'EIGHT_DIGIT_CODES'), 'COUNTRY' => (string) config('whatsapp.default_country_code', '968'), 'EASTERN' => App\Support\Digits::EASTERN, 'WESTERN' => App\Support\Digits::WESTERN],
+    'PAYLINK' => ['PENDING' => App\Models\CustomerPaymentLink::PENDING, 'PAID' => App\Models\CustomerPaymentLink::PAID, 'THREE' => $c(App\Support\Paymob\Amount::class, 'THREE'), 'ZERO' => $c(App\Support\Paymob\Amount::class, 'ZERO')],
     'PAYROLL_VIEW' => Permissions::PAYROLL_VIEW,
     'CLASS' => ['Order' => Order::class, 'Expense' => Expense::class, 'SupplierInvoice' => SupplierInvoice::class, 'FixedAsset' => FixedAsset::class, 'BoutiqueSettlement' => BoutiqueSettlement::class, 'CustomerInvoice' => CustomerInvoice::class, 'CustomerCreditNote' => CustomerCreditNote::class, 'CustomerDebitNote' => CustomerDebitNote::class],
     'TRANSACTION_KINDS' => array_map(fn ($m) => $m['label'], App\Support\Books::MOVEMENTS) + App\Support\Books::AUTOMATIC,
@@ -52,7 +57,7 @@ $out = [
     'FULFILLMENT' => ['PICKUP' => FlowerOrder::PICKUP, 'DELIVERY' => FlowerOrder::DELIVERY],
     'LEXICON' => ['NOUNS' => $c(Lexicon::class, 'NOUNS'), 'ADJECTIVES' => $c(Lexicon::class, 'ADJECTIVES'), 'JOINERS' => $c(Lexicon::class, 'JOINERS'), 'DROPPED' => $c(Lexicon::class, 'DROPPED')],
 ];
-$ts = "/** مولَّد من شيفرة Laravel المرجعيّة: php c2/constants.php — لا يُحرَّر. */\n/* eslint-disable */\n// prettier-ignore\nexport const C = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)." as const\n";
+$ts = "/** مولَّد من شيفرة Laravel المرجعيّة: php c2/constants.php — لا يُحرَّر. */\n// prettier-ignore\nexport const C = ".json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)." as const\n";
 $file = dirname(__DIR__).'/server/app/reports/constants.ts';
 if (in_array('--check', $argv, true)) { $ok = is_file($file) && file_get_contents($file) === $ts; echo $ok ? "PASS  constants.ts يطابق Laravel\n" : "FAIL  constants.ts قديم\n"; exit($ok ? 0 : 1); }
 file_put_contents($file, $ts); echo strlen($ts)." bytes\n";

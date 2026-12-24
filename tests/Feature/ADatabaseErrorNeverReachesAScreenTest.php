@@ -89,6 +89,13 @@ class ADatabaseErrorNeverReachesAScreenTest extends TestCase
         $this->assertSame(self::SAID, $message->fresh()->error_message);
         Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'جدول_لا_وجود_له'));
 
+        // وشاشةُ التاجر نفسُها: تعرض السببَ المكتوب ولا شيءَ من نصّ القاعدة
+        $screen = json_encode($this->get(route('admin.integrations.whatsapp'))->assertOk()->inertiaProps('automation.delivery'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString(self::SAID, $screen);
+        foreach (['SQLSTATE', 'select *', 'جدول_لا_وجود_له'] as $leak) {
+            $this->assertStringNotContainsString($leak, $screen);
+        }
+
         // وسببٌ ليس من القاعدة يبقى كما قيل
         $other = $queued('probe:other');
         (new SendWhatsAppMessage($other->id))->failed(new RuntimeException('انتهت المهلة'));

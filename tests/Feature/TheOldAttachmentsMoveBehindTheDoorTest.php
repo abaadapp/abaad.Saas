@@ -63,7 +63,7 @@ class TheOldAttachmentsMoveBehindTheDoorTest extends TestCase
     {
         $this->actingAs($this->owner)->post(route('admin.expenses.store'), [
             'type' => 'إيجار', 'amount' => 300, 'status' => 'غير مدفوع',
-            'attachment' => UploadedFile::fake()->create('فاتورة الإيجار.pdf', 40, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('فاتورة الإيجار.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $expense = Expense::firstOrFail();
@@ -145,7 +145,7 @@ class TheOldAttachmentsMoveBehindTheDoorTest extends TestCase
         $po = $this->order();
 
         $this->actingAs($this->owner)->post(route('admin.purchases.receipt', $po->id), [
-            'receipt' => UploadedFile::fake()->create('إيصال.pdf', 20, 'application/pdf'),
+            'receipt' => UploadedFile::fake()->createWithContent('إيصال.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $path = $po->fresh()->receipt;

@@ -25,6 +25,29 @@ const MUTANTS = [
   M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
   M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
   M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
+  // ── تنبيه التداخل مع سندات الموردين (يقتلها سيناريو expense-overlap) ──
+  M('o01', 'controllers/t2_controller.ts', "if (!['1', 'true', 'on', 'yes'].includes(String(body.acknowledge_overlap ?? '').toLowerCase())) {", "if (false) {", ['SCN:expense-overlap'], 'the overlap warning is never shown: the expense is written without acknowledgement'),
+  M('o02', 'controllers/t2_controller.ts', "      await stampLive(db, user.business_id as number) // كتابةُ activity_logs", "      // (mutant) // كتابةُ activity_logs", ['SCN:expense-overlap'], 'the failure-log live stamp is dropped'),
+  M('o03', 'controllers/t2_controller.ts', "    await stampLive(db, user.business_id as number) // LiveStamp::flush", "    // (mutant) // LiveStamp::flush", ['SCN:expense-overlap'], 'the live stamp after the expense is dropped'),
+  M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
+  M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
+  M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
+  // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
+  M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
+  // ── التحويلات بين الفروع (t5f) ──
+  M('tr01', 't5f/transfers.ts', "if (status !== S.PENDING) return tt('السند ليس بانتظار الموافقة.')", "if (false as boolean) return tt('السند ليس بانتظار الموافقة.')", ['SCN:transfers'], 'approve/reject no longer require a pending transfer'),
+  M('tr02', 't5f/transfers.ts', "if (!P.may(user, A.APPROVE)) return tt('ليست لديك صلاحية الموافقة على النقل.')", "if (false as boolean) return tt('ليست لديك صلاحية الموافقة على النقل.')", ['SCN:transfers'], 'approval without the approve capability'),
+  M('tr03', 't5f/transfers.ts', "if (!(await covers(q, user, from))) return tt('لست مُسنَدًا إلى الفرع المصدر.')\n      if (step === 'approve'", "if (false as boolean) return tt('لست مُسنَدًا إلى الفرع المصدر.')\n      if (step === 'approve'", ['SCN:transfers::approve مدير بصلاحيّة'], 'approval by a user not covering the source branch'),
+  M('tr04', 't5f/transfers.ts', "if (step === 'approve' && isRequester && !P.isOwner(user))", 'if (false as boolean)', ['SCN:transfers::approve صاحب الطلب'], 'a requester approves their own transfer'),
+  M('tr05', 't5f/transfers.ts', 'if (!(await T5.draw(x.q, t.from_branch_id, product.id, qty))) {', 'if (!(await T5.draw(x.q, t.from_branch_id, product.id, 0)) && false) {', ['SCN:transfers'], 'dispatch draws no stock from the source shelf'),
+  M('tr06', 't5f/transfers.ts', 'await x.q.query(`update products set quantity = quantity - $2, updated_at = ${NOW_SQL} where id = $1`, [product.id, qty])\n        await movement(x, t, Number(t.from_branch_id), product, -qty, MOVE_OUT, user)', 'await x.q.query(`update products set quantity = quantity - $2, updated_at = ${NOW_SQL} where id = $1`, [product.id, qty])', ['SCN:transfers'], 'dispatch writes no outgoing movement'),
+  M('tr07', 't5f/transfers.ts', "if (status !== S.IN_TRANSIT) return tt('السند ليس بانتظار الاستلام.')", "if (false as boolean) return tt('السند ليس بانتظار الاستلام.')", ['SCN:transfers'], 'receive no longer requires in-transit status'),
+  M('tr08', 't5f/transfers.ts', "if (!(await covers(q, user, to))) return tt('لست مُسنَدًا إلى الفرع المستلم.')", "if (false as boolean) return tt('لست مُسنَدًا إلى الفرع المستلم.')", ['SCN:transfers::receive مدير بصلاحيّة'], 'receive by a user not covering the destination branch'),
+  M('tr09', 't5f/transfers.ts', 'await log(x, t, user, actionOf ?', 'if (false as boolean) await log(x, t, user, actionOf ?', ['SCN:transfers'], 'the branch_operation_events trail is not written'),
+  M('tr10', 't5f/transfers.ts', 'if (product && product.boutique_id === null) {\n          await recordLoss', 'if (false as boolean) {\n          await recordLoss', ['SCN:transfers'], 'a lost quantity writes no loss expense/ledger entry'),
+  M('tr12', 't5f/transfers.ts', 'if (e instanceof ClosedPeriod) return closedPeriod(request, e.message)\n    if (e instanceof TransferRefused || e instanceof Refused)', 'if (e instanceof TransferRefused || e instanceof Refused)', ['SCN:transfers'], 'step: closed period answered as an ordinary refusal'),
+  M('tr13', 't5f/transfers.ts', "'select * from branch_transfers where id = $1 and business_id = $2 for update'", "'select * from branch_transfers where id = $1 and business_id = $2'", ['SCN:transfers'], 'the transfer row is not locked (concurrent steps)'),
+  M('tr14', 't5f/transfers.ts', "order by id for update', [t.business_id, ids]", "order by id', [t.business_id, ids]", ['SCN:transfers::قفل: الإرسال يقرأ'], 'dispatch reads the product cost before the row lock (stale cost; held-update scenario)'),
   // ── حارس T4 المشترك: ضيف ن١/ن٢ ──
   M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
@@ -75,7 +98,6 @@ const MUTANTS = [
   M('m02', 't5b/inventory.ts', "if (delta === 0) return { noDiff: true } as const", "", ['M'], 'a zero-difference movement is recorded'),
   // ── القيد ──
   M('l01', 't5b/kit.ts', "? [{ account: 'other_expenses', debit: value }, { account: 'inventory', credit: value }]", "? [{ account: 'other_expenses', credit: value }, { account: 'inventory', debit: value }]", ['A', 'S'], 'the loss entry has debit and credit flipped'),
-  M('l02', 't5b/kit.ts', "  if (!o.loss) return\n  const ref", "  const ref", ['A', 'S'], 'a gain also writes an expense row'),
   M('l03', 't5b/kit.ts', "  if (value <= 0) return\n  const lines", "  const lines", ['A'], 'a zero-value loss still writes an empty entry'),
   // ── المنتج ──
   M('r01', 't5b/product.ts', "if (onHand !== 0 && !phpBool(e.body.ack_stock)) {", "if (false) {", ['R'], 'a product with stock is deleted without the acknowledgement'),
@@ -113,10 +135,19 @@ try {
       reseed(); restartNode()
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         const isT2 = m.groups[0] === 'T2'
+        const gp = m.groups[0].startsWith('GET:') ? m.groups[0].slice(4) : null // طفرةٌ تقتلها مقارنة GET الآليّة على مساراتٍ مطابقة للتعبير
+        const scnFull = m.groups[0].startsWith('SCN:') ? m.groups[0].slice(4) : null
+        const [scn, scnOnly] = scnFull ? scnFull.split('::') : [null, null] // «SCN:ملفّ::بادئة اسم السيناريو» تحصر الطفرة في سيناريوهاتٍ بعينها (آلةٌ بطيئة) // طفرةٌ يقتلها سيناريو مطابقة (auto/scenario.mjs)
         if (isT2) sh('php', ['t2/seed.php'])
-        const r = isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
+        const r = gp ? sh('node', ['auto/get-parity.mjs', '--routes', gp, '--full', '--actors', 'all'], { timeout: 600000 }) : scn ? sh('node', ['auto/scenario.mjs', '--file', resolve(POC, 'auto/scenarios', scn + '.mjs'), ...(scnOnly ? ['--only', scn + '/' + scnOnly] : [])], { timeout: 600000 }) : isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
         const out = (r.stdout ?? '') + (r.stderr ?? '')
-        if (isT2) {
+        if (gp) {
+          const bad = /diffs=(\d+)/.exec(out); const n501 = /node501=(\d+)/.exec(out)
+          if (bad && (Number(bad[1]) > 0 || Number(n501?.[1] ?? 0) > 0)) { status = 'killed'; by = `auto-get ${gp}: diffs=${bad[1]} node501=${n501?.[1]}` } else if (!bad) { status = 'killed'; by = `auto-get ${gp}: crashed (exit ${r.status})` }
+        } else if (scn) {
+          const bad = /failed=(\d+)/.exec(out)
+          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `scenario ${scn}: ${bad[1]} failed` } else if (!bad) { status = 'killed'; by = `scenario ${scn}: crashed (exit ${r.status})` }
+        } else if (isT2) {
           const bad = /(\d+) ساقط/.exec(out)
           if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = r.status !== 0 ? 'killed' : 'invalid'; by = `T2: crashed or no summary (exit ${r.status})` }
         } else {

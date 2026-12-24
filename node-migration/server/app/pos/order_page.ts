@@ -49,7 +49,7 @@ async function details(x: Work, c: Ctx, number: string): Promise<Row | null> {
   const o = await x.one('select * from orders where business_id = $1 and number = $2 limit 1', [c.bid, number])
   if (!o) return null
   const items = await x.q('select * from order_items where order_id = $1 order by id', [o.id])
-  const addons = await x.q('select * from order_item_addons where order_item_id = any($1)', [items.map((i) => i.id)])
+  const addons = await x.q('select * from order_item_addons where order_item_id = any($1) order by id', [items.map((i) => i.id)])
   const shelf = new Map((await x.q('select p.id, p.name, p.name_en, b.name as boutique from products p left join boutiques b on b.id = p.boutique_id where p.business_id = $1 and p.id = any($2) and p.deleted_at is null', [c.bid, addons.map((a) => a.inventory_product_id).filter(Boolean)])).map((p) => [p.id, p]))
   const products = new Map((await x.q('select id, is_gift_card, tracks_stock from products where business_id = $1 and id = any($2)', [c.bid, items.map((i) => i.product_id).filter(Boolean)])).map((p) => [p.id, p]))
   const s = await settingsOf(c.bid)
@@ -141,7 +141,7 @@ export async function resume(c: Ctx): Promise<Reply> {
     if (!order) throw new Abort(404, `No query results for model [App\\Models\\Order] ${id}`)
     const items = await x.q('select * from order_items where order_id = $1 order by id', [order.id])
     const ids = items.map((i) => i.id)
-    const addons = await x.q('select * from order_item_addons where order_item_id = any($1)', [ids])
+    const addons = await x.q('select * from order_item_addons where order_item_id = any($1) order by id', [ids])
     const components = await x.q('select * from order_item_components where order_item_id = any($1) order by id', [ids])
     const cart = {
       id: order.id, number: order.number, customer: order.customer_name,

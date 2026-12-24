@@ -88,7 +88,7 @@ export async function receipts(c: Ctx, { search = null, limit = 30, today = fals
     args
   )
   const items = await all('select id, order_id, name, variant_name, quantity, price, total, addons_total, note from order_items where order_id = any($1) order by id', [orders.map((o) => o.id)])
-  const addons = await all('select order_item_id, name, name_en, quantity, total from order_item_addons where order_item_id = any($1)', [items.map((i) => i.id)])
+  const addons = await all('select order_item_id, name, name_en, quantity, total from order_item_addons where order_item_id = any($1) order by id', [items.map((i) => i.id)])
   const of = <R extends Record<string, any>>(rows: R[], key: string) => { const m = new Map<string, R[]>(); for (const r of rows) (m.get(String(r[key])) ?? m.set(String(r[key]), []).get(String(r[key]))!).push(r); return m }
   const byOrder = of(items, 'order_id')
   const byItem = of(addons, 'order_item_id')

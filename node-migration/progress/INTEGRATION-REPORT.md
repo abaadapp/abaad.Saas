@@ -2,6 +2,13 @@
 
 ## Round 7 — RUNNING since 13:08 UTC on 2026-12-24 (fixed code `f505bef43`), no numbers yet
 
+**Finding 16, availability; new, reported by C15, fixed for round 9 (not in rounds 7 or 8).** One answer header with a character above 0xFF (an Arabic file name or cookie), or with a line break, ended the whole Node process, so every shop would lose service. Adonis retries with the same header and the second throw is caught by nobody. C15 fixed its own PDF senders; the other senders had no protection. Now one middleware, `server/app/middleware/header_bytes_middleware.ts`, covers every answer: UTF-8 bytes as PHP sends them, and a header with a control character is dropped and logged. It also stops Node from encoding such a header twice when the body is text.
+Proof: `c13/header_bytes.mjs` (step `c13bytes`), with a real Adonis server and small test routes: without the middleware the server dies with `ERR_INVALID_CHAR`; with it every check passes. Not measured: that a real page of the project could trigger it outside C15's document, and Laravel's exact answer to a header with a line break. Node is not deployed, so nobody was exposed.
+
+## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
+
+One red so far: `t12`, 1 check of 1,990, "16 minutes ago" against "17": the clock moved between the two requests. The tool now asks Laravel again and accepts only an exact match; `t12` will run again and be labelled a rerun.
+
 ## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
 
 **For the owner**

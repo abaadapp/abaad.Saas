@@ -638,7 +638,7 @@ class PurchaseOrderController extends Controller
              * من يقرأ القائمة.
              */
             'form_token' => ['nullable', 'string', 'max:64'],
-            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['nullable', 'integer'],
             'items.*.name' => ['required', 'string', 'max:255'],
@@ -898,7 +898,7 @@ class PurchaseOrderController extends Controller
             'received_at' => ['nullable', 'date'],
             'receiver' => ['nullable', 'string', 'max:255'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
         ], [
             'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
             'attachment.max' => __('أقصى حجم 10 ميجابايت.'),
@@ -1007,7 +1007,7 @@ class PurchaseOrderController extends Controller
     {
         $po = PurchaseOrder::where('business_id', $this->bid())->findOrFail($id);
         $request->validate([
-            'receipt' => ['required', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'receipt' => ['required', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
         ], [
             'receipt.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
             'receipt.max' => __('أقصى حجم 10 ميجابايت.'),

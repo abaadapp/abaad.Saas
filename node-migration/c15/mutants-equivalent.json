@@ -14,5 +14,6 @@
   "App\\Support\\Demo::salesTrend:3446": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
   "App\\Support\\Demo::salesTrend:3447": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
   "App\\Support\\Demo::salesTrend:3449": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
-  "App\\Support\\Demo::salesTrend:3450": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج"
+  "App\\Support\\Demo::salesTrend:3450": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Platform\\PlatformPaper::data:286": "المتبقّي صفرٌ أو أقلّ: الفرعُ الآخر يكتب الإجماليَّ نفسَه"
 }

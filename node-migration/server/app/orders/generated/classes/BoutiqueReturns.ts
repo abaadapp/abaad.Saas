@@ -264,6 +264,61 @@ export const BoutiqueReturns: any = extend(
       }
     }
 
+    static async onDecrease(
+      $order: any,
+      $line: any,
+      $qty: any,
+      $gross: any,
+      $reason: any,
+      $editId: any
+    ): Promise<any> {
+      let $note: any
+      $qty = R.int($qty)
+      $gross = R.num($gross)
+      $reason = R.s($reason)
+      if ($editId != null) $editId = R.int($editId)
+      await BoutiqueReturns.lockSheets(R.l(R.at($line, 'settlement_id')))
+      await BoutiqueReturns.offShelf(
+        $order,
+        R.int(R.at($line, 'product_id')),
+        $qty,
+        F.__('مرتجع بوتيك لم يُستلم بعد')
+      )
+      $note = await BoutiqueReturns.write(
+        $order,
+        $line,
+        $qty,
+        $gross,
+        BoutiqueReturn.QUANTITY,
+        BoutiqueReturn.PENDING,
+        $reason,
+        $editId
+      )
+      await BoutiqueReturns.settle($note)
+    }
+
+    static async onDecreaseBeforeSheet(
+      $order: any,
+      $item: any,
+      $returned: any,
+      $answer: any,
+      $reason: any,
+      $editId: any
+    ): Promise<any> {
+      $returned = R.int($returned)
+      $reason = R.s($reason)
+      if ($editId != null) $editId = R.int($editId)
+      await BoutiqueReturns.recordCondition(
+        $order,
+        $item,
+        $returned,
+        R.arr($answer ?? R.l()),
+        true,
+        $reason,
+        $editId
+      )
+    }
+
     static async receiveChecked(
       $row: any,
       $sellable: any,

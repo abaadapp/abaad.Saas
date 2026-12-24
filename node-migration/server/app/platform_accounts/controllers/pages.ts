@@ -1,14 +1,14 @@
 /** C12 — صفحاتُ القراءة: PageController (الشركات والاشتراكات) · AddonController@index · SelfSignupController · SignupRequestController (القائمة والمعالج) · DocumentController · DocumentTemplateController */
 import type { HttpContext } from '@adonisjs/core/http'
-import { NotPortedData } from '../../t12/panel_props.js'
 import { planOptions, CITIES } from '../../t12/business_options.js'
+import { NotPortedData } from '../../t12/panel_props.js'
 import { BUSINESS_TYPES, purgeEnabled, STATUSES, strOf } from '../../t12/businesses.js'
 import { grantAsked, subscriptions } from '../../t12/dashboard.js'
 import { paginateBag, queryBag } from '../../t12/shared.js'
 import { scalarOf, type Ent } from '../../t12/query.js'
 import { K } from '../constants.js'
 import { platform, type Handler, type Reply } from '../http.js'
-import { mailConfigured } from './businesses.js'
+import { mailConfigured } from '../../shell/mail.js'
 import { limitCap, limitUsed, type LimitKey } from '../../settings/business.js'
 import { googleView } from '../support/connections.js'
 import { round3 } from '../support/money.js'
@@ -22,6 +22,7 @@ import * as Forms from '../support/forms.js'
 import * as Html from '../support/html.js'
 import { capabilityOptions, counted, forNewMerchant, planPriceFor, shopOf, unitPrice } from '../support/pricing.js'
 import { pendingRenewal, price } from '../support/billing.js'
+import * as Purge from '../support/purge.js'
 import * as Signup from '../support/signup.js'
 import * as Templates from '../support/templates.js'
 import { templateHtml } from '../support/archive.js'
@@ -68,7 +69,7 @@ export default class PagesController {
       for (const [key, meta] of Object.entries(K.PlanLimits.LIMITS as Record<string, Row>)) usage.push({ key, label: x.__(meta.label), used: await limitUsed(x.plain, id, key as LimitKey), cap: limitCap(shop, key as LimitKey) })
       return {
         business: { ...card, tier: b.tier, owner_email: owner?.email ?? null }, subscription: (await subscriptions()).find((s) => s.business_id === id && ![B.SUB_PENDING, B.SUB_CANCELLED].includes(s.status)) ?? null,
-        purge, purgeRun: purge ? await x.one('select status, stage, error from purge_runs where business_id = $1 limit 1', [id]) : null,
+        purge, purgeRun: purge ? await x.one('select status, stage, error from business_purges where business_id = $1 limit 1', [id]) : null,
         stats: [stat(x, 'الفروع', str(b.branches_count), 'git-branch', 'primary'), stat(x, 'الموظفون', String(await count(STAFF)), 'users', 'info'), stat(x, 'المنتجات', String(await count('products where business_id = $1 and deleted_at is null')), 'package', 'secondary'), stat(x, 'الطلبات', String(orders), 'shopping-bag', 'success')],
         overview: { sales: money(sales), orders, average: money(orders > 0 ? round3(sales / orders) : 0) },
         branches: (await x.q('select * from branches where business_id = $1 and deleted_at is null order by id asc', [id])).map((r) => ({ id: r.id, name: r.name, phone: r.phone, address: r.address, employees: staff.get(r.name) ?? 0 })),
@@ -101,7 +102,17 @@ export default class PagesController {
     })
   }
   purges(ctx: HttpContext) {
-    return page(ctx, 'Platform/Businesses/Purges', async () => { if (!purgeEnabled()) throw new NotFound(''); throw new NotPortedData('PageController::businessesPurges — أرشيفات الحذف النهائيّ (Offsite وVault) حين يُفعَّل BUSINESS_PURGE_ENABLED') })
+    return page(ctx, 'Platform/Businesses/Purges', async (x) => {
+      if (!purgeEnabled()) throw new NotFound('')
+      const runs = await x.q('select * from business_purges order by id desc')
+      await x.log('viewed', x.__('فتح أرشيفات الحذف النهائي (:n)', { n: runs.length }), { business_id: null, icon: 'archive', color: 'secondary' })
+      return {
+        same_server: Purge.onSameServer(),
+        runs: runs.map((r) => ({
+          id: r.id, business_id: r.business_id, business_name: r.business_name, by: r.requested_by_name, status: r.status, label: Purge.label(x, r), touched: Purge.touched(r), rows: r.rows_total, users: r.users_deleted, files: r.files_deleted,
+          failures: Object.keys(json(r.failures) ?? []).length, verified: r.verified_at !== null, sha: r.archive_sha256 === null ? null : r.archive_sha256.slice(0, 16), bytes: r.archive_bytes, available: Purge.available(r), error: r.error, at: r.created_at?.slice(0, 16) ?? null })),
+      }
+    })
   }
   selfSignups(ctx: HttpContext) {
     return page(ctx, 'Platform/Businesses/SelfSignups', async (x, bag) => {

@@ -87,6 +87,7 @@ const failed = await world(async (ids) => {
   const stock = "insert into products (business_id, name, sku, price, created_at, updated_at) values (1, 'صنفٌ مبحوثٌ عنه 88', 'SKU-88', 1, now(), now()); insert into expenses (business_id, reference, type, amount, spent_at, created_at, updated_at) values (1, 'EXP-88', 'أخرى', 1, now(), now(), now()); insert into purchase_orders (business_id, number, status, created_at, updated_at) values (1, 'PO-88', 'مسودة', now(), now()); insert into stock_adjustments (business_id, product_id, number, quantity_delta, reason, adjusted_at, created_at, updated_at) values (1, (select max(id) from products where business_id = 1), 'ADJ-88', 1, 'x', now(), now(), now())"
   for (const who of ['admin_a', 'accountant_a', 'inventory_a', 'sales_a', 'cashier_a', 'delivery_a']) add(`search/sections ${who}`, [...enter(who), get('/admin/search?q=88')], { before: stock })
   add('search/en array', [...enter('admin_a'), get('/admin/search?q=pro'), get('/admin/search')], { before: `update users set locale = 'en' where id = ${uid('admin_a')}` })
+  add('search/array', [...enter('admin_a'), get('/admin/search?q[]=pro')])
   // المساعدة
   add('help/pages', [...enter('admin_a'), get('/admin/help?page=2&topic=services&z=1'), xhr(get('/admin/help?page=9')), get('/admin/help?page=abc')])
   add('help/en', [...enter('admin_a'), get('/admin/help'), get(`/admin/help/${a}`), get(`/admin/help/${b}`), get(`/admin/help/${c}`)], { before: `update users set locale = 'en' where id = ${uid('admin_a')}` })

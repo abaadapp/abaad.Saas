@@ -2,6 +2,7 @@
 import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as addons from './addons.js'
+import { appHome } from './app_home.js'
 import * as archives from './archives.js'
 import * as auth from './auth.js'
 import { health } from './health.js'
@@ -12,7 +13,7 @@ import * as help from './help.js'
 import * as bell from './notifications.js'
 import * as pages from './pages.js'
 import * as recovery from './recovery.js'
-import { search } from './search.js'
+import { platformSearch, search } from './search.js'
 import * as signup from './signup.js'
 import { web } from './web.js'
 
@@ -25,6 +26,7 @@ export default class ShellController {
   demo = web(auth.demo)
   forgetDevice = web(auth.forgetDevice)
   guestLanguage = web(auth.guestLanguage)
+  language = web(auth.language)
   subscriptionExpired = web(auth.subscriptionExpired)
   stopImpersonating = web(auth.stopImpersonating)
   health = web(health)
@@ -51,6 +53,8 @@ export default class ShellController {
   dismissPhoneReview = web(pages.dismissPhoneReview)
   switchAddon = web(pages.switchAddon)
   search = web(search)
+  platformSearch = web(platformSearch)
+  appHome = web(appHome)
 
   help = web(help.index)
   helpShow = web(help.show)

@@ -20,6 +20,11 @@ if (server / 'app/pdf/generated/classes/AllSalesList.ts').exists():
     wanted.append('links_c2')
 else:
     print('c2/hooks.py: server/app/pdf غائب (C15) — ملفُّ الطلبات يردّ 501 لمتجرٍ له روابط دفع')
+if (server / 'app/platform_accounts/http.ts').exists():
+    # تقاريرُ المنصّة فوق باب C12: لا تُنسخ حيث هو غائب
+    shutil.copy(here / 'wiring/platform_reports.ts', server / 'app/reports/platform_reports.ts')
+    shutil.copy(here / 'wiring/routes_platform.ts', server / 'start/routes_c2_platform.ts')
+    wanted.append('routes_c2_platform')
 for name in wanted:
     line = f"import './{name}.js'"
     if line not in s:

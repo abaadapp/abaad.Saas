@@ -100,5 +100,6 @@
  "payment_links.ts «why === null»⇒«false» @if (why === null) throw e": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
  "payment_links.ts «why === null»⇒«false» @if (why === null) throw e #2": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
  "../invoices/links.ts «!(e instanceof LinkFailed)»⇒«false» @if (!(e instanceof LinkFailed)) throw e": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
- "payroll.ts «!editable(run)»⇒«false» @if (!editable(run)) return toast(f.t(CLOSED), 'warning') #3": "حذفُ السطر: الفحصُ تحت القفل (lockedDraft) يردّ بالتنبيه نفسه، ولا مدخلَ يُتحقَّق منه قبله"
+ "payroll.ts «!editable(run)»⇒«false» @if (!editable(run)) return toast(f.t(CLOSED), 'warning') #3": "حذفُ السطر: الفحصُ تحت القفل (lockedDraft) يردّ بالتنبيه نفسه، ولا مدخلَ يُتحقَّق منه قبله",
+ "../t2/expense.ts «await policyOn(x, bid, key)»⇒«false» @for (const key of E.POLICY_KEYS) if (await policyOn(x, bid, key)) throw new NotPorted('acc": "السياساتُ الثلاث غيرُ متاحةٍ في سجلّ AccountingPolicies فلا تُشغَّل؛ والحارسُ لليوم الذي تُتاح فيه"
 }

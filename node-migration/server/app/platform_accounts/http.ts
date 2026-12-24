@@ -2,11 +2,13 @@
  * C12 — باب مسارات المنصّة: حارسُ T12 ‏(auth → role → tenant) ثمّ المعالجُ على اتّصالٍ واحد (P)، والردّ كما يردّه Laravel.
  * رفضُ التحقّق من C1 (handle)؛ وNotFound ⇒ 404، وتحويلُ back()/redirect() بوميضه في صفّ الجلسة.
  */
+import { createReadStream, statSync } from 'node:fs'
 import type { HttpContext } from '@adonisjs/core/http'
 import { expectsJson } from '../core/validation/http.js'
 import { handle, type LaravelRequest } from '../core/validation/index.js'
 import { localeFor, renderShell } from '../controllers/t4_controller.js'
 import { NotPorted } from '../t3/sale.js'
+import { sealHeaders } from '../settings/headers.js'
 import { redirect, sendError } from '../settings/http.js'
 import { amendSession } from '../settings/session.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -26,6 +28,7 @@ export type Reply =
   | { to: string; toast?: Toast; flash?: Record<string, unknown> }
   | { json: unknown; status?: number }
   | { file: Buffer; type: string; name: string; inline?: true }
+  | { download: string; type: string; name: string; sent: () => void }
   | { html: string; headers?: Record<string, string> }
   | { notPorted: string }
 export type Req = LaravelRequest
@@ -35,7 +38,7 @@ export const back = (msg?: string, type = 'success', errors?: Record<string, str
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
 const MODEL: Record<string, string> = {
   businesses: 'Business', plans: 'Plan', invoices: 'Invoice', subscriptions: 'Subscription', subscription_addons: 'SubscriptionAddon', addon_orders: 'AddonOrder', business_addons: 'BusinessAddon',
-  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
+  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', business_purges: 'PurgeRun', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User', sectors: 'Sector',
 }
 /** C12-3 — فرقٌ مقصودٌ عن Laravel: كلمةُ مرور المالك لا تُكتب في الجلسة. Laravel يحفظها نصًّا في `_old_input` عند رفض النموذج (dontFlash لا يعرف `login_password`) */
 const SECRETS = ['login_password']
@@ -47,8 +50,11 @@ function withoutSecrets(request: Req): void {
 export const missing = (e: NotFound): string => { const id = e.id ?? ''; return `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}` }
 export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 'super'): Promise<unknown> {
   const write = !['GET', 'HEAD'].includes(ctx.request.method()), wantsJson = expectsJson((n) => ctx.request.header(n))
+  let inside = false
+  sealHeaders(ctx, () => inside)
   if (write) { const a = await resolveLaravelAuth(ctx.request.header('cookie')); if (!csrfOk(ctx, a.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const g = await platformGuard(ctx, ctx.route!.name!, kind)
+  inside = !('guest' in g)
   if ('stop' in g) return g.stop
   const { user, session } = g as any, sid = (g as any).sid as string, locale = await localeFor(user, session)
   const actor = { ...user, id: Number(user.id), business_id: user.business_id === null ? null : Number(user.business_id) }
@@ -75,6 +81,11 @@ async function send(ctx: HttpContext, request: Req, reply: Reply, g: { user: any
   if ('json' in reply) return ctx.response.status(reply.status ?? 200).header('content-type', 'application/json').send(phpJson(reply.json))
   if ('html' in reply) for (const [k, v] of Object.entries(reply.headers ?? {})) ctx.response.header(k, v)
   if ('html' in reply) return ctx.response.status(200).header('content-type', 'text/html; charset=utf-8').send(reply.html)
+  if ('download' in reply) { // BinaryFileResponse::deleteFileAfterSend: ملفٌّ قد يكبر فيُرسل تدفّقًا ويُمحى متى انتهى الردّ
+    if (ctx.request.header('x-inertia')) { reply.sent(); return redirect(ctx, request.previous()) }
+    ctx.response.response.once('close', reply.sent)
+    return ctx.response.status(200).header('content-type', reply.type).header('content-disposition', disposition('attachment', reply.name)).header('content-length', String(statSync(reply.download).size)).stream(createReadStream(reply.download))
+  }
   // طلبُ Inertia لملفٍّ: وسيطُه يرى StreamedResponse بلا محتوى فيعيد إلى الصفحة السابقة (onEmptyResponse)
   if ('file' in reply && ctx.request.header('x-inertia')) return redirect(ctx, request.previous())
   if ('file' in reply) return ctx.response.status(200).header('content-type', reply.type).header('content-disposition', disposition(reply.inline ? 'inline' : 'attachment', reply.name)).header('content-length', String(reply.file.length)).send(reply.file)

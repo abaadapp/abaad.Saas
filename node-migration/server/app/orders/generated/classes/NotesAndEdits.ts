@@ -1,11 +1,11 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c8/transpile.php
 /* eslint-disable */
 import { ProductVariant } from '../../../invoices/generated/classes/ProductVariant.js'
-import { ProductAddons } from '../../../invoices/generated/classes/ProductAddons.js'
+import { ProductAddons } from './ProductAddons.js'
 import { Addon } from '../../../invoices/generated/classes/Addon.js'
 import { Demo } from './Demo.js'
 import { SalesChannel } from '../../../invoices/generated/classes/SalesChannel.js'
-import { SaleLines } from '../../../invoices/generated/classes/SaleLines.js'
+import { SaleLines } from './SaleLines.js'
 import { Product } from '../../../invoices/generated/classes/Product.js'
 import { R, F } from '../../render/runtime.js'
 import { NotesAndEdits as Base } from '../../../invoices/generated/classes/NotesAndEdits.js'
@@ -14,6 +14,10 @@ import { extend } from '../../render/extend.js'
 export const NotesAndEdits: any = extend(
   Base,
   class extends (Base as any) {
+    static get PRODUCT_NOTE_MAX(): any {
+      return R.once(this, 'PRODUCT_NOTE_MAX', () => 500)
+    }
+
     static async catalog($businessId: any, $channel: any = null): Promise<any> {
       let $variants: any, $addonMap: any, $allAddons: any
       $businessId = R.int($businessId)

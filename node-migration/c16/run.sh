@@ -1,6 +1,6 @@
 #!/bin/bash
 # C16 — إثباتُ قسم واتساب وإنستقرام أمام Laravel الحيّ. يخرج بـ1 عند أيّ فرقٍ ويطبع الفروق.
-#   bash node-migration/c16/run.sh [--mutants]     (≈ 8 دقائق؛ ومع الطفرات نحو ساعة) — يلزمه: python3 c4/hooks.py; python3 c9/hooks.py; python3 c16/hooks.py ثمّ bash c16/up.sh start (PROGRESS-C16 §8)
+#   bash node-migration/c16/run.sh [--mutants]     (≈ 25 دقيقة؛ ومع الطفرات نحو ساعتين ونصفٍ أخرى على مسارٍ واحد) — يلزمه: python3 c4/hooks.py; python3 c9/hooks.py; python3 c16/hooks.py ثمّ bash c16/up.sh start (PROGRESS-C16 §8)
 # الخطواتُ على قاعدةٍ واحدة فتتوالى. ولتسريعها: نسختان بفتحتين (T11_STUB_PORT وC9_STUB_PORT مختلفان) تقتسمان البادئات.
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
@@ -19,5 +19,6 @@ for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,f
 for p in integrations whatsapp-inbox; do step "pages-$p" node c16/pages.mjs "/admin/$p" --quiet; done
 step headers node c16/headers.mjs
 step ids node c16/ids.mjs
+step built bash c16/built.sh
 if [[ " $* " == *" --mutants "* ]]; then step mutants bash c16/mutate.sh; C16_HAND=1 step mutants-hand bash c16/mutate.sh; fi
 exit $fail

@@ -90,7 +90,7 @@ async function send(baseUrl, step, dflt) {
   if (step.host) return portal(baseUrl, step, jar, headers, body)
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
-async function side(baseUrl, def) {
+export async function side(baseUrl, def) {
   // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
   if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
@@ -106,7 +106,7 @@ async function side(baseUrl, def) {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+export const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)

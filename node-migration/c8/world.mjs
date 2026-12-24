@@ -50,6 +50,7 @@ async function seed() {
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   for (const [key, role, extra] of PEOPLE) id[key] = await put('users', { business_id: 1, name: `موظف ${key}`, email: `${key}@poc.test`, role, status: 'نشط', password: me.password, ...stamps, ...extra })
   const coupon = (key, row) => put('coupons', { business_id: 1, code: key, type: 'نسبة', value: '10.000', min_order: '0', active: true, ...stamps, ...row }).then((n) => (id[`k_${key}`] = n))
+  id.bank_a = await put('bank_accounts', { business_id: 1, bank_name: 'بنك C8', iban: 'OM000000000000001234', active: true, is_primary: false, ...stamps }); id.bank_b = await put('bank_accounts', { business_id: 2, bank_name: 'بنك الجار', active: true, is_primary: false, ...stamps })
   await coupon('SAVE10', {})
   await coupon('OFF', { active: false, type: 'مبلغ', value: '2.500' })
   await coupon('LIMITED', { max_uses: 5, used_count: 3, per_customer_limit: 2, per_customer_since: '2026-03-01 10:00:00' })

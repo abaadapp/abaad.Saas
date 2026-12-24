@@ -24,7 +24,7 @@ function planOf(now, meta) {
         // تبديلُ صفّين لا يفترقان في شيءٍ آخر، أو جهازَي مستخدمٍ واحد، ترتيبُ وصولٍ آخر لا خطأ: يُختار زوجٌ مختلف، وإلّا فلا تبديل
         const a = rows.find((r) => r[c] != null), rest = (r) => JSON.stringify(Object.entries(r).filter(([k]) => k !== 'id' && k !== c && !/_at$/.test(k)))
         const b = rows.find((r) => r[c] != null && r[c] !== a[c] && rest(r) !== rest(a) && !(/device/.test(c) && r.user_id === a.user_id))
-        if (b) plan.push({ kind: 'link', name: `${t}.${c} مبدَّل بين صفّين`, sql: `update "${t}" x set "${c}" = (select y."${c}" from "${t}" y where y.id in (${a.id},${b.id}) and y.id <> x.id) where id in (${a.id},${b.id}) and (select count(distinct "${c}") from "${t}" where id in (${a.id},${b.id})) = 2` })
+        if (b) plan.push({ kind: 'link', name: `${t}.${c} مبدَّل بين صفّين`, sql: `update "${t}" x set "${c}" = (select y."${c}" from "${t}" y where y.id in (${a.id},${b.id}) and y.id <> x.id) where id in (${a.id},${b.id}) and (select count(distinct "${c}") from "${t}" where id in (${a.id},${b.id})) = 2${/device/.test(c) && a.user_id ? ` and (select count(distinct user_id) from "${t}" where id in (${a.id},${b.id})) = 2` : '' /* ترتيبُ الوصول قد يجعلهما لمستخدمٍ واحد في هذا التشغيل */}` })
         const old = (P.prior[t] ?? []).find((r) => r[c] != null && r[c] !== a[c]) // رابطٌ إلى مستندٍ قديم
         if (old) plan.push({ kind: 'link', name: `${t}.${c} إلى صفٍّ قديم`, sql: `update "${t}" set "${c}" = ${old[c]} where id = ${a.id} and "${c}" <> ${old[c]}` })
       }

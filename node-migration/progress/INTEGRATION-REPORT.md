@@ -1,5 +1,16 @@
 # Integration report (C13) — newest round first
 
+## Round 6 — RUNNING since 09:58 UTC on 2026-12-24 (code `353339f83`), no numbers yet
+
+- In: every branch at its head **except `c6-security-port`**. C6 says it must wait until its Laravel fix is in main; otherwise Node would differ from its reference. **Laravel's owner decides that merge.**
+- Gate: typecheck clean, 0 routes registered twice, 219 pages without a 500 or 501.
+- **Finding 2 closed: the production build passes 31 of 31**, as merged, nothing removed by hand.
+- **Finding 8 closed for add-on and `addons_v1` shops:** 170 pages asked, none answers 501. The signed-agreement shop is checked with `auto/addon-shops.mjs` in this round.
+- **Finding 11 still open:** 22 of 50 platform pages answer 501 with one WhatsApp connection in the database.
+- Two callers broken by the merge, repaired here: C7's `X` takes one argument now (C4's settings page passed two), and C12 dropped `quoteOnly` as unused while C10 calls it. C4 and C12 should take both lines.
+- C10 now compares with Laravel **plus** four security fixes that are not in main (`c10/laravel-fix.patch`). The patch is applied only inside the c10 step. Until main has it, Node is ahead of Laravel on password reset, account recovery, restore isolation and the permissions cast.
+- c7, repeated on round 5's code with the stricter scenario tool: **passes**. Round 5's count is not changed for it.
+
 ## Round 5 — 2026-12-24 09:50 UTC — COMPLETE
 
 **For the owner**

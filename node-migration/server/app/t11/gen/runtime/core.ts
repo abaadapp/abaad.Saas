@@ -329,8 +329,10 @@ export class StdClass {
 export class Optional {
   constructor(public v: any) {}
 }
+/** خطأُ PostgreSQL (رمزُه خمسةُ محارف) باسم ما يرميه Laravel */
+const dbError = (x: any) => (x instanceof Error && /^[0-9A-Z]{5}$/.test((x as any).code ?? '') ? ((x as any).code === '23505' ? 'Illuminate\\Database\\UniqueConstraintViolationException' : 'Illuminate\\Database\\QueryException') : null)
 export const cls = (x: any): string =>
-  x?.constructor?.fqcn ?? (x instanceof PhpError ? x.kind : (x?.constructor?.name ?? typeof x))
+  x?.constructor?.fqcn ?? dbError(x) ?? (x instanceof PhpError ? x.kind : (x?.constructor?.name ?? typeof x))
 const PARENTS: Record<string, string[]> = {
   'Illuminate\\Database\\Eloquent\\Collection': ['EloquentCollection'],
   'Illuminate\\Support\\Collection': ['Collection'],

@@ -74,7 +74,7 @@ function invoiceLines(c: Ctx, it: Row, addons: Row[]): Row[] {
   return [{ ...main, description: limit(`${name} (تشمل: ${names})`, 255) }]
 }
 /** سياقُ C6 فوق معاملة الصندوق */
-const api = (x: Work, c: Ctx): Api => ({ c, x, bid: c.bid, t: c.t, request: null, log: (action: string, d: string, id: number, type: string) => x.log(action, d, { subjectId: id, subjectType: type }) }) as unknown as Api
+const api = (x: Work, c: Ctx): Api => ({ c, x, bid: c.bid, t: c.t, request: { opt: { db: x.conn } }, log: (action: string, d: string, id: number, type: string) => x.log(action, d, { subjectId: id, subjectType: type }) }) as unknown as Api
 /** بعد تثبيت البيعة: فاتورةٌ سُدّدت بها وعليها تجهيزٌ تصل إلى لوحته */
 export const afterCollected = (x: Work, c: Ctx, paymentId: number): Promise<void> => afterPayment(api(x, c), paymentId)
 /** عميلٌ له ورقةٌ عن كلّ بيعة: تُكتب مسودّةً من الطلب بأرقامه ثمّ تُصدر */
@@ -120,7 +120,7 @@ export async function collect(x: Work, c: Ctx, customer: Row, amount: number, as
     await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: id, amount: share })
     left = r3(left - share)
   }
-  await assertPortable(x, c.bid, ids) // رسالتا واتساب عن تجهيزٍ سُدّد: لـT11
+  await assertPortable(x, c.bid, ids) // على غير طابور القاعدة يُردّ قبل المال
   const entry = await post(x, {
     bid: c.bid, description: c.t('تحصيل ') + payment.number, lines: [{ account: side === 'bank' ? ((await bankLeaf(x, c.bid, bank)) ?? 'bank') : 'cash', debit: amount }, { account: 'receivable', credit: amount }],
     date: parse(payment.occurred_at), source: C.COLLECTION_SOURCE, branchId: null, userId, from: { type: 'App\\Models\\CustomerPayment', id: payment.id, business_id: c.bid },

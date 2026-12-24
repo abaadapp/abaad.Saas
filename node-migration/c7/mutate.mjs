@@ -96,7 +96,7 @@ if (worker === null) {
   writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify(list))
   // قاعدةٌ ومجلّدٌ لكلّ عامل
   await db.end(); const names = Array.from({ length: W }, (_, w) => `${process.env.ABAAD_POC_DB}_m${w}`), t0 = Date.now(); cloneDatabase(names)
-  const boxes = names.map((database, w) => sandbox(`c7_mut${w}`, { database, laravelPort: process.env.ABAAD_LARAVEL_PORT ?? 8000, nodePort: 3341 + w }))
+  const boxes = names.map((database, w) => sandbox(`c7_${database}`, { database, laravelPort: process.env.ABAAD_LARAVEL_PORT ?? 8000, nodePort: Number(process.env.ABAAD_NODE_PORT ?? 3333) + 10 + w }))
   const done = await Promise.all(boxes.map((box, w) => new Promise((ok) => {
     const p = spawn('node', ['c7/mutate.mjs', '--worker', `${w}/${W}`], { cwd: box.dir, env: box.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', seen = 0; p.stdout.on('data', (b) => { out += b; const n = out.split('\n{').length; if (n - seen >= 50) { seen = n; console.log(`# عامل ${w}: ${n}`) } for (const l of String(b).split('\n')) if (/نجت|خطأ/.test(l)) console.log(l) }); p.stderr.on('data', (b) => process.stdout.write(b)); p.on('exit', (code) => ok({ code, out }))

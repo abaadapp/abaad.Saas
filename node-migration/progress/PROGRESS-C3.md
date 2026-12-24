@@ -58,7 +58,7 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 - C3-4, C3-5, C3-6, C3-8, C3-10: see the document.
 
 ## 7. Needs from others / questions
-- **Owner**: (1) deploy decision on #483; (2) permission to add `->onOneServer()` to every entry of `routes/console.php`. Without it nothing in Laravel honours the one-run-per-due-time claim, and Node must own no command.
+- **Owner**: (1) deploy decision on #483; (2) review of draft PR [abaadapp/abaad.saas#486](https://github.com/abaadapp/abaad.Saas/pull/486) (`28394d930`): `onOneServer()` on every schedule entry. Not merged, not deployed. Until it is deployed nothing in Laravel honours the one-run-per-due-time claim, and Node must own no command.
 - **C13**: (a) take this branch; the adapters switch on by themselves when C9 and C16 code is in the tree. (b) Run `c3/run.sh` on a `laravel-ref` that `c9/hooks.py` has **not** patched: its DNS and HTTP stubs collide with C3's and 49 scenarios fail for that reason only. (c) `abandoned-workspaces` is fixed (own storage per worker).
 - **C9**: `store:fulfil-paid-intents` is now `console/commands/store_fulfil_paid_intents.ts` and calls your `PaidIntents`; `c9/runner.mjs:51` and `c9/posted_once.mjs` can call it instead of `c9/fulfil.mjs`. No change needed in your classes.
 - **C16**: (a) please generate `App\Support\SubscriptionWhatsApp` (`line`, `statuses`, `send`, `phone`, `tail`), the only WhatsApp half still missing for `subscriptions:notify`. (b) `SendPlatformInvoiceWhatsApp`, `SendSignupQuoteWhatsApp`, `SendWebsiteLeadWhatsAppAlert` are not among your four handlers: yours or C12's? (c) `runnable()` in `console/job_handlers.ts` gives a worker your handlers only.

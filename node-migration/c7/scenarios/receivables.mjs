@@ -1,4 +1,5 @@
 // C7 — الحركاتُ الماليّة والشيكاتُ والائتمان
+const TODAY = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Muscat' }) // يومُ التشغيل لا يومُ الكتابة
 const chq = (ref) => `select id from customer_payments where external_reference = 'CH-${ref}'`
 const v = {
   c60: chq('60'), c50: chq('50'), c105: chq('10.500'), c7: chq('7'), cleared: chq('11'), bounced: chq('30'), notCheque: `select id from customer_payments where method = 'نقدي' order by id limit 1`,
@@ -13,7 +14,13 @@ const move = (b, o) => step('POST', T, b, { referer: T, ...o })
 const clear = (c, b = {}) => step('POST', `${C}/{{${c}}}/clear`, b), bounce = (c, b = { reason: 'بلا رصيد' }) => step('POST', `${C}/{{${c}}}/bounce`, b)
 const credit = (c, b) => step('PUT', `${R}/{{${c}}}/credit`, b, { referer: R })
 const exp = { kind: 'expense', amount: '12.345', side: 'cash', expense_type: 'إيجار', description: 'إيجار مخزن', occurred_at: '2026-12-15', client_uuid: 'c7-uuid-1' }
+// مفتاحٌ كُتب به مصروفٌ ولا تجده الحركات: الفهرسُ الفريد يردّ الكتابة، فيُجاب بما سبق إن بقيت حركتُه وإلّا فالخطأ
+const now = `'2026-12-15 10:00:00'`
+const earlier = (trashed, key = null) => `insert into transactions (id, business_id, reference, kind, type, method, amount, occurred_at, deleted_at, client_uuid, created_at, updated_at) values (980, 1, 'TRX-000900', 'expense', 'مصروف', 'نقدي', 12.345, ${now}, ${trashed ? now : 'null'}, ${key}, ${now}, ${now})`
+const spent = (trx, print = 'null') => `insert into expenses (business_id, type, description, amount, spent_at, transaction_id, request_key, request_fingerprint, created_at, updated_at) values (1, 'إيجار', 'إيجار مخزن', 12.345, '2026-12-15', ${trx}, 'c7-uuid-1', ${print}, ${now}, ${now})`
 export default [
+  ...[['حركتُه-باقية', [earlier(false), spent(980)]], ['حركتُه-باقيةٌ-ببصمةٍ-أخرى', [earlier(false), spent(980, `'x'`)]], ['حركتُه-محذوفة', [earlier(true), spent(980)]], ['بلا-حركة', [spent('null')]], ['والحركةُ-وحدها-محذوفة', [earlier(true, `'c7-uuid-1'`)]]].map(([n, prep]) => ({ ...S(`حركة/مفتاحُ-مصروفٍ-سابق-${n}`, move(exp)), prep })),
+  { ...S('ائتمان/يُنسي-مراجعةَ-الهواتف', credit('sara', { allow_credit_sales: true })), prep: [`insert into cache (key, value, expiration) select regexp_replace(key, 'live-stamp.*$', '') || 'customer-phone-review-ids:1', 'a:0:{}', 2147483647 from cache where key like '%live-stamp%' limit 1`], invariant: `select count(*) as left_over from cache where key like '%customer-phone-review-ids:1'` },
   ...['expense', 'other_income', 'owner_deposit', 'owner_withdrawal'].flatMap((kind) => ['cash', 'bank'].map((side) => S(`حركة/${kind}-${side}`, move({ kind, amount: '10.005', side, occurred_at: '2026-12-10', expense_type: 'صيانة' })))),
   S('حركة/إيداع-بنك', move({ kind: 'cash_to_bank', amount: '5', occurred_at: '2026-12-10 13:45' })),
   S('حركة/سحب-بنك-بلا-تاريخ', move({ kind: 'bank_to_cash', amount: 7.25, side: 'cash' })),
@@ -33,7 +40,7 @@ export default [
 
   S('شيك/تحصيل', clear('c60', { cleared_on: '2026-12-20' })),
   S('شيك/تحصيل-اليوم-وبنكٍ-مسمّى', clear('c50', { bank_account_id: '{{b2}}' })),
-  S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: '2026-12-23' })),
+  S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: TODAY })),
   S('شيك/تحصيل-بلا-فاتورة', clear('c7')),
   S('شيك/تحصيل-بنك-متجر-آخر', clear('c50', { bank_account_id: '{{bx}}' })),
   S('شيك/تحصيل-محصَّل', clear('cleared')),

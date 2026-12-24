@@ -1,0 +1,425 @@
+# Integration report (C13) — newest round first
+
+## Round 5 — RUNNING since 06:17 UTC on 2026-12-24 (code `e5f285093`), no numbers yet
+
+- In: every branch at its head, `c16-whatsapp` instead of `t11-whatsapp`, **C1's new rule sets are back** (no caller is missing: the server typechecks against them), no `hash-wasm`. (The container was reclaimed overnight; nothing pushed was lost.)
+- **Finding 2 is one line from closed.** C9's fix works: with C16's unused `const name_ = name` (`app/t11/gen/runtime/facades.ts:281`) removed in a test slot, the production build passes 31 of 31. As merged the build still stops on that line (TS6133). Owner C16.
+- **Merge damage repaired here:** C6's later edit dropped the word `export` from `receiptNumber` and `incomeRow` in `invoices/payments.ts`; C5 imports both, so all of `/pos` answered 500. I kept C6's code and the two exports. C6 should add them on its branch, or the next merge can lose them again.
+- Gate: 0 routes registered twice, 216 pages without a 500 or 501.
+
+## Round 4 — 2026-12-23 22:00 UTC — COMPLETE
+
+**For the owner**
+1. Routes with code in Node: **78.4 %** (797 of 1,016; round 3: 66 %).
+2. Strictly complete: **3.2 %** (33 of 1,016; round 3: 16).
+3. Rows remaining: **983**, of which 219 have no code in Node yet (round 3: 346).
+4. Critical findings: **open 1, 2, 3, 4, 5, 7, 8** (7 and 8 are new) · **closed: none of round 3's.**
+5. Wall time: **1 h 54 min** (19:53–21:47 UTC), re-runs included.
+
+Code: `1831dde0`, four fresh databases and a fifth for C9, assembled, not one sequential `run-all.sh`. Only test tools changed during the round.
+
+### Strict count
+
+| | round 3 | round 4 |
+|---|---:|---:|
+| **complete** (strict) | 16 | **33** |
+| complete, but shared Inertia props are cut out | 1 | 1 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 59 | 102 |
+| partial501 | 7 | 41 |
+| registered, not proven (its step is red) | 587 | 620 |
+| not ported | 346 | 219 |
+
+- The 17 new ones are C2's: 7 CSV exports, 7 workbooks, `dashboard/stats`, `reports/feed` and `reports/costs/lines`. Their step passed only on the second run (see c2 below).
+- **The first calculation gave 36, plus 25 with excluded props. I did not publish it:** 34 pages answer 501 as soon as the shop has an add-on or `addons_v1` pricing (finding 8). They are now `partial501`. Round 3's 16 do not include any of them.
+- The tool alone says 164. It is not the number to give.
+- C14's products do not count here: their step is red, and the round started before your `hash-wasm` decision, so the slots still had it. It is out of `c13/fresh.sh` now.
+
+| method | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| POST | 0 | 0 | 58 | 6 | 280 | 132 | 476 |
+| GET | 32 | 1 | 28 | 35 | 231 | 63 | 390 |
+| PUT | 1 | 0 | 11 | 0 | 49 | 11 | 72 |
+| DELETE | 0 | 0 | 5 | 0 | 54 | 13 | 72 |
+| PATCH | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+
+### Critical findings
+
+| # | state | what | owner |
+|---|---|---|---|
+| 1 | open | Paymob payment lost: 25 of 424 `c6/writes` still differ, all `paymob/`. C16's fix is not in this round | C16, C6 |
+| 2 | open | production build answers 500 on the pages checked, 10 of 31; `front/door.ts` still reads `manifest/routes.json` by source path | C9 |
+| 3 | open | customer portal 404 behind C9's host middleware | C9 |
+| 4 | open | till 500 instead of 422 when the books or the VAT return are closed, 20 checks | C5 |
+| 5 | decided, not done | Laravel owns the session. T4C 26 of 28 until C10 puts its own ending behind a switch that is off | C10 |
+| 7 | **new, money** | C9's generated `Books.recordSale` predates Laravel #472: it asks "is there an entry?" before the shop lock, so two hands can post one shop order twice. Seen in the code and by `c9/generated` (regenerated copy differs); a double entry was not produced. Regenerate after rebuilding `laravel-ref`. `t3/sale.ts` was not checked for the same thing | C9 |
+| 8 | **new, scope** | a shop with an add-on, a signed subscription agreement or `addons_v1` pricing gets 501 on 34 of 160 `/admin` GET pages: 29 under `/admin/reports`, `export/reports`, inventory ×3, add-ons. Laravel answers normally. Add-on and `addons_v1` measured, the agreement read in `t5/plan.ts:24`. No earlier step had such a shop. C4's `settings/business.ts` already knows these cases. Reproduce: `node c13/probe_addon_shop.mjs` | L-T5B, C2 |
+
+(6 was a Laravel remark without money effect.)
+
+### Steps
+
+| step | result | time | cause of the red | owner |
+|---|---|---:|---|---|
+| t4 71/71 · t4b 85/85 · t2 · t3 · t5-0 · t11 · auto-fn · auto-scn · manifest · t12 · c1 · **c3** · **c12** · **c2** | PASS | 40 · 56 · 66 · 142 · 53 · 291 · 3 · 22 · — · 507 · 450 · 939 · 1,112 · 1,323 s | c3 and c12 are newly green. c2 first died in 121 s: with C15 merged its tools load classes plain `node` cannot read; it passes with type transforms on | |
+| t4c | 26/28 | 123 s | finding 5 | C10 |
+| t3b, t3c, t5b | red | 238, 635, 499 s | all of them demand a 501 that is ported now (2, 10 and 7 checks) | L-T5B |
+| t3d | 22 | 415 s | 20: finding 4; 2: stale 501 | C5, L-T5B |
+| t5a | 21 | 239 s | 12: product id beyond bigint gives 500; 2: `?a.b=1`; 7 stale 501 | C14, L-T5B |
+| t5lang | 10/31 | 33 s | finding 2 | C9 |
+| auto-get | **241** diffs in 69,672 requests (round 3: 1,575), **no 501** (116) | 2,474 s | 183: `whatsapp-inbox/*` has no numeric constraint; 40 `reports/orders` status order; the rest PDF and workbook bytes | C16, C2 |
+| c4 | 1 of 385 + constants | 580 s | `setup` with a setting stored twice: Laravel false, Node true (the page is C10's); `constants.ts` older than main | C10, C4 |
+| c5 | 1 route of 1,269 cells | 1,114 s | the receipt paper carries each server's own address in its QR. The four mail scenarios pass with the database queue, production's setting | C5 |
+| c6 | 25 + 1 public + lint + generated | 695 s | finding 1; `lint.mjs` looks for a file C15 moved; generated copies differ from C15's present converter; `sign/` case not traced | C6, C15 |
+| c7 | counts only | 517 s | 0 differences left; the check still expects 18 declared ones | C7 |
+| c8 | dies in its world | 164 s | **C2's new seed × C8's world:** C2 now writes payment links for payments C8 also links (unique key). With C2's older seed, outside the count: 46 of 805 differ, 44 of them finding 3 | C8 |
+| c9 | generated, `--variants` | 500 s | finding 7; `front.mjs:11` fails when `--variants` has no value. Front 332, pages 1,100, images 96: 0 different | C9 |
+| c10 | 1 session, 1 backup | 1,948 s | `session/expired` with the systems alternating; device times in a downloaded backup. Not traced | C10 |
+| c11 | 2 of 37,381 | 975 s | `columnDate` "tomorrow", "yesterday noon". Green at 19:30 UTC, red after Muscat's midnight: probably the wrong day in the evening hours | C11 |
+| c14 | 4 of 582 | 930 s | `purge/` 500 since Laravel #471; two are table order; one flash | C14 |
+| c15 | 34 of 1,109 HTTP checks, 55 of 57 routes clean | 655 s | `subscription-file` needs `pdf-lib`, not in `package.json`; one check on `reports/orders/export/pdf`. A first run failed because I gave it the full Chromium | C15 |
+
+### Your decisions, done or measured
+
+- **Dashboard:** C2's and C10's page, same slot, same 84 requests against Laravel: **0 differences each.** C10's stays wired. Its data code still has to move to C2's services.
+- **Ledger:** `ledger_copies.mjs` gives the same 20 of 97 as round 3: no copy has been dropped yet.
+- **C1's `bc02b42f0`:** left out. Callers still missing in this round: all ten (list below).
+- **C4's accounting policies:** you asked to keep `e4a302b8` out until C4 has run it. C4 has: `cc0835ecb` says they are proven against Laravel, so the finished version is in. Its write step has 0 differences there.
+- **auto-get:** each server's own address is evened out in HTML bodies as it already was in headers (another path or port still counts); the timing flaw C11 found in `params.mjs` is fixed.
+- **Table order** in c4, c9, c12, c14: owners have to compare as sets. c14 still shows it.
+
+C1's callers: C5 `pos/sale.ts:52`, `pos/writes.ts:149` · C6 `invoices/credit_note.ts:122` · C8 `orders/order_detail.ts:167`, `orders/task_details.ts:135` · C14 `products/catalog.ts:89`, `composition.ts:55`, `images.ts:106`, `products.ts:105`, `products.ts:236`.
+
+### Decision I need
+
+`pdf-lib` 1.17.1 (C15, joins the subscription file's PDFs): approved?
+
+<details><summary>Strict count by section</summary>
+
+| section | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `/admin/products` | 1 | 0 | 0 | 0 | 87 | 0 | 88 |
+| `/admin/finance` | 1 | 0 | 0 | 0 | 48 | 4 | 53 |
+| `/admin/integrations` | 0 | 0 | 0 | 0 | 26 | 27 | 53 |
+| `/pos` | 0 | 0 | 2 | 0 | 45 | 0 | 47 |
+| `/super-admin/businesses` | 1 | 0 | 30 | 0 | 3 | 12 | 46 |
+| `/admin/website` | 0 | 0 | 0 | 0 | 43 | 0 | 43 |
+| `/admin/customer-invoices` | 0 | 0 | 0 | 0 | 42 | 0 | 42 |
+| `/admin/inventory` | 1 | 0 | 3 | 3 | 7 | 23 | 37 |
+| `/super-admin/crm` | 4 | 0 | 0 | 0 | 1 | 28 | 33 |
+| `/admin/purchases` | 0 | 0 | 0 | 0 | 32 | 0 | 32 |
+| `/admin/reports` | 2 | 0 | 0 | 29 | 0 | 1 | 32 |
+| `/admin/marketing` | 0 | 0 | 0 | 0 | 31 | 0 | 31 |
+| `/admin/orders` | 1 | 0 | 0 | 0 | 18 | 12 | 31 |
+| `/admin/customers` | 1 | 0 | 0 | 0 | 25 | 0 | 26 |
+| `/super-admin/signup-requests` | 0 | 0 | 18 | 0 | 1 | 2 | 21 |
+| `/admin/preparation` | 0 | 0 | 0 | 0 | 17 | 1 | 18 |
+| `/admin/payroll` | 0 | 0 | 0 | 0 | 17 | 0 | 17 |
+| `/admin/settings` | 0 | 0 | 0 | 0 | 13 | 4 | 17 |
+| `/super-admin/subscriptions` | 0 | 0 | 10 | 0 | 2 | 0 | 12 |
+| `/admin/suppliers` | 1 | 0 | 0 | 0 | 10 | 0 | 11 |
+| `/admin/whatsapp-inbox` | 0 | 0 | 6 | 2 | 3 | 0 | 11 |
+| `/super-admin/documents` | 0 | 0 | 8 | 0 | 2 | 1 | 11 |
+| `/admin/expenses` | 1 | 0 | 0 | 1 | 1 | 7 | 10 |
+| `/admin/quotations` | 0 | 0 | 0 | 0 | 10 | 0 | 10 |
+| `/admin/employees` | 0 | 0 | 0 | 0 | 9 | 0 | 9 |
+| `/webhooks` | 0 | 0 | 4 | 4 | 1 | 0 | 9 |
+| `/admin/export` | 7 | 0 | 0 | 1 | 0 | 0 | 8 |
+| `/admin/notifications` | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
+| `/super-admin/users` | 2 | 0 | 0 | 0 | 0 | 6 | 8 |
+| `/admin/devices` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/s` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/admin/backup` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/projects` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/recovery` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/branches` | 1 | 1 | 0 | 0 | 3 | 0 | 5 |
+| `/admin/help` | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
+| `/admin/coupons` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/custom-order-templates` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/customer-payments` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/super-admin/flower-shops` | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `/super-admin/invoices` | 0 | 0 | 2 | 0 | 1 | 1 | 4 |
+| `/super-admin/sectors` | 2 | 0 | 0 | 0 | 0 | 2 | 4 |
+| `/super-admin/service-terms` | 0 | 0 | 3 | 0 | 1 | 0 | 4 |
+| `/` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/admin/alerts` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/bank` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/dashboard` | 1 | 0 | 1 | 0 | 1 | 0 | 3 |
+| `/admin/delivery-notes` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/job-titles` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/subscription` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/sign` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/sitemap.xml` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/super-admin/business-addons` | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
+| `/super-admin/plans` | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
+| `/super-admin/platform-invoice-design` | 0 | 0 | 2 | 0 | 0 | 1 | 3 |
+| `/super-admin/reports` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/admin/addons` | 0 | 0 | 0 | 1 | 1 | 0 | 2 |
+| `/admin/archives` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/setup` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/store` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/forgot-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/login` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/logout` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/pi` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/profile` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/q` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/r` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/register` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/reset-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/super-admin/addon-orders` | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
+| `/super-admin/dashboard` | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `/super-admin/platform-attachments` | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
+| `/admin/activity` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/branch` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/currency` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/goals` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/live` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/search` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/demo-login` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/forget-device` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/health` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/instagram` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/route-groups` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/site` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/stop-impersonating` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/storefront` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/subscription-expired` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/super-admin/agreements` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/super-admin/invoice-corrections` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/website` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+
+</details>
+
+## Round 3 — 2026-12-23 19:50 UTC — COMPLETE (every step ran once on the same code)
+
+Code: `3804019b` = all 17 branches as they stood at 18:35 UTC, Laravel at main v6.747. Four fresh databases; **the result is assembled from four slots of one container, not one sequential `run-all.sh`.**
+
+### Strict count (1,016 method × route rows)
+
+| | base-2 | round 3 |
+|---|---:|---:|
+| **complete** (strict, COMMON2) | — | **16** |
+| complete, but shared Inertia props are cut out of the comparison | — | 1 |
+| reached in a green step, mutation run not finished or LiveStamp missing | — | 59 |
+| partial501 | 18 | 7 |
+| registered, not proven (its step is red) | 4 | 587 |
+| not ported | 989 | 346 |
+
+- The tool alone (`manifest/report.mjs`) says 77 complete (base-2: 5). It does not know about mutants, LiveStamp or excluded props, so **77 is not the number to give the owner; 16 is.**
+- 670 rows are registered in Node (base-2: 27). Of the 587 unproven, 570 were reached and answered without a 501, but only by a step that is red. One failing scenario voids its whole step. This is a lead, not a proof: 9 more returned a 501 in a red step and 8 were never reached.
+- "Mutation run finished" is taken from the owners' own reports: C2, C4, T12 (sources in `c13/mutated.json`). Reproduce: `node c13/counts.mjs` (header).
+- Strictly complete: `PUT /admin/branches/{id}` and 15 platform GETs (`super-admin` dashboard ×2, businesses, users ×2, sectors ×2, flower-shops ×4, crm ×4).
+
+| method | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| POST | 0 | 0 | 32 | 6 | 264 | 174 | 476 |
+| GET | 15 | 1 | 22 | 1 | 210 | 141 | 390 |
+| PUT | 1 | 0 | 1 | 0 | 55 | 15 | 72 |
+| DELETE | 0 | 0 | 4 | 0 | 52 | 16 | 72 |
+| PATCH | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+
+### Money and safety findings — read first
+
+1. **A paid Paymob link is lost without a trace (merge only).** `POST /webhooks/paymob` answers 200 and writes nothing: no collection, no journal entry, link stays pending. T11's `t11_raw_body_middleware` empties the body of every `POST /webhooks/*` before C6 reads it. Proof: `node c6/writes.mjs paymob/` gives 25 of 27 different as merged, 1 of 27 when the middleware skips `/webhooks/paymob`. Owners L-T11 + C6. Also in the closed-day case Laravel answers 422 and Node 200, so Paymob would not retry.
+2. **The production build answers 500 on every page.** `app/website/front/door.ts` (C9) opens `manifest/routes.json` by a source path that is not in the build. `node t5/lang_build.mjs`: 10 of 31. Owner C9; `app/manifest/register.ts` already finds the file in both places.
+3. **The customer portal disappears (merge only).** C9's host middleware catches `ribbon.abaadapp.om/my/*` before C8's routes: 404 instead of 200, 43 of 69 `my/` scenarios differ; with that one line off, 0 of 69. Owner C9.
+4. **Till: 500 instead of a refusal.** A credit sale with a part paid now while the books or the VAT return are closed: Laravel 422 with its message, Node 500. `pos/sale.ts` does not turn `ClosedPeriod` from `collect()` into a reply. T3D group P, 20 checks. Owner C5.
+5. **Two session owners in one tree.** For a suspended user C10's pages end the session themselves; C4's gate hands it to Laravel (`/session/resume`, T4C). T4C 26 of 28. Needs a decision.
+6. **Laravel (no money effect):** two simultaneous corrections of two lines of one invoice can be refused with "the VAT setting has changed", because the check runs before the lock. `LARAVEL-DIFFERENCES.md` C13-1.
+
+### Ledger duplicates
+
+`c13/ledger_copies.mjs` sends the same 97 calls to Laravel and to each copy. **No copy ever differs in an account, side, amount or date.** The differences:
+
+| function | copy | against Laravel | own evidence | recommendation |
+|---|---|---|---|---|
+| `post` | `console/support/ledger.ts` (C3; used by C5, C6, C7, C11, C14) | 14 of 14 equal | C3 scenarios; C3 mutants 1,293 killed, 189 survived over all of `app/console` | **keep** |
+| `post` | `t3/sale.ts` | same decisions; 5 refusals carry another text, never English | T3 sales; T3D mutants | drop with T3 |
+| `post` | inline in `t2/expense.ts` | not callable alone; read only | T2 | replace: `/admin/expenses` also still has a 501 |
+| `reverse` | `finance/support/ledger.ts` (C7) | 23 of 23 equal | C7 scenarios; mutation run not finished | **keep**, move beside `post` |
+| `reverse` | `invoices/ledger.ts` (C6) | keeps the link to a soft-deleted document (Laravel writes null); reason "0" is printed | C6 scenarios; mutation run not finished | drop |
+| `reverse` | `purchases/support/ledger.ts` (C11) | loses the link for any type but its own three; reason "0" is printed | C11 green, 7 steps; mutation run not finished | drop |
+| `reverse` | `products/import.ts` (C14) | not exported; by reading, same two differences as C6 | C14 scenarios | drop |
+| `reverse` | inline in `t3c/cancel.ts`, `t3d/ledger.ts` | not callable alone | T3C, T3D | drop when C8 takes those routes |
+
+Neither `reverse` difference is reachable today: no caller passes "0", and each section reverses only its own document types.
+
+Other classes ported more than once: `Activity::log` (5 writers), `CustomerPayments::record` (`t3c/collect.ts`, `pos/support/on_account.ts`, `invoices/payments.ts`), `PosTerminal` and the rate limiter (C5, C10), `PlanFeatures`/`Entitlements` (C3, C4, T5, T11), two Blade converters (C11, C15), **the dashboard page (C2 and C10; C10's is wired)**. Full list: `node c13/audit.mjs results/routes.json`.
+
+### Steps
+
+| step | result | time | cause of the red | owner |
+|---|---|---:|---|---|
+| t4 71/71 · t4b 85/85 · t2 · t3 · t5-0 · t11 · t12 (1,754 checks) · c11 · auto-fn · auto-scn · manifest | PASS | 44 s · 71 s · 65 s · 130 s · 42 s · 225 s · 524 s · 560 s · 1 s · 11 s · — | | |
+| t4c | 26/28 | 133 s | finding 5 | coordinator |
+| t3b, t3c | 2 and 8 failed | 275, 712 s | the test demands a 501; C5/C6 have ported those cases | L-T5B (stale expectation) |
+| t3d | 20 failed | 433 s | finding 4 | C5 |
+| t5a | 21 failed | 257 s | 12: product id beyond bigint gives 500, Laravel 404; 2: `?a.b=1` comes back as `a_b`. The other 7 demand a 501 now ported | C14 · L-T5B |
+| t5b | 7 failed | 495 s | all demand a 501 that C14 has ported | L-T5B |
+| t5lang | 10/31 | 32 s | finding 2 | C9 |
+| auto-get | 1,575 diffs in 49,059 requests | 920 s | about 1,200: the 409 export page links to its own port, the tool does not even it out (L-FND). 116 are PDF 501s (C6). `whatsapp-inbox/*` lacks the numeric constraint: 403/302 instead of 404 (L-T11). `reports/orders` status order depends on the query plan (C2) | as named |
+| c1 | 1 of 108,577 | 455 s | test race: every process rewrites the shared fixture files while others read them (`c1/lib/fixtures.mjs:65`); by reading, not reproduced | C1 |
+| c2 | 9 of 4,427 | 921 s | the test looks for a short 403 text inside Laravel's page; Node now sends the same page | C2 |
+| c3 | 7 scenarios + inventory | 1,013 s | `trash:purge` still behaves as before Laravel #471 | C3 |
+| c4 | 1 of 360 + constants | 512 s | table order, see below; `constants.ts` older than main v6.747 | C4 |
+| c5 | 4 of 432, 1 page | 558 s | Node always queues the order e-mail; Laravel follows `QUEUE_CONNECTION` (sync here). The page is a one-second clock difference | C5 |
+| c6 | 25 of 330 | 374 s | finding 1. (First run 48: I had not set `ABAAD_PAYMOB_BASE`, which `c6/run.sh` asks for.) | L-T11, C6 |
+| c7 | policies, 1 page, 1 of 1,300 decisions | 471 s | `policies` cannot copy a database that is in use; the page is the 409 link above; the decision was not traced | C7 |
+| c8 | 43 of 520, 1 of 1,200 decisions | 767 s | finding 3; the decision was not traced | C9 |
+| c9 | 14 of 474 | 457 s | site check: Node sends its own address to the stub, Laravel does not; the rest are clock seconds and table order | C9 |
+| c10 | 183/184 panel, 45/46 backup | 951 s | cookie order for a guest PUT; one backup file differs in a throttled series. Not traced | C10 |
+| c12 | 1 of 817, `routes.md` old | 591 s | provider registration number: Laravel 1234567, Node 1122. Not traced | C12 |
+| c14 | 3 of 513 | 573 s | `purge/` answers 500, Laravel (since #471) a refusal; two are table order | C14 |
+| c15 | 42 of 3,632 papers | 280 s | mostly port 8000 written into the code; four others not traced | C15 |
+
+"Table order": several runners (c4, c9, c12, c14) compare parallel scenarios as text, so the same tables in another order count as a difference. The detail line is then empty.
+
+### Wiring done here, and who asked
+
+Routes files C2–C14, `adonisrc.ts` (C3), `bodyparser` (C12), `run-all.sh` steps. Older registrations dropped: T4 branches (C4), T3 `pos/checkout` (C5), T3C `customer-payments` (C6), T5A/T5B products (C14), T4 dashboard and C4 setup (C10), T11 `employees/whatsapp-inbox` (your decision). **Left out:** C4's `e4a302b8` (accounting policies): its own message says it was never run, and it turned every settings page into a 500.
+Conflicts: `scenario.mjs` and `handler.ts` taken from `migration/nodejs`, as resolved by their owner.
+
+### Answers to your points
+
+- `setup.sh` exits 0 on a new database, five slots. T12's fix works.
+- LiveStamp: expenses, sale, adjustment, stocktake and movement now match; the stocktake 500 is gone. **Still missing:** `POST /admin/integrations/whatsapp/auto-reply` (T11). `POST /admin/expenses` still has a reachable 501 when the shop uses supplier-bill modes.
+- `stamp.mjs`: the `orders.deleted_at` queries are fixed. Not measured: `DELETE /admin/orders/{n}` and `PUT …/items/{i}`, because a fresh slot has no sale.
+- 403/404 pages: equal everywhere I looked. For an unknown address a JSON client now gets JSON, but its body is Adonis's own debug text; the message was not compared with Laravel's.
+- Tests weakened, skipped or deleted: none found against base-2. One was loosened openly: T5A accepts 404 or 501 for a non-numeric id (`6d772668`).
+- Shared props still cut out of every merchant page: the nine in `auto/known-gaps.json`.
+
+### What blocks merging this into migration/nodejs
+
+1. Findings 1–4. 2. The decision on finding 5. 3. Two packages imported but not in `package.json`: `sharp` (C4, C12, C14; C4 waits for your approval) and `hash-wasm` (C14, not announced). Without them the product pages do not load. 4. Stale 501 expectations in T3B, T3C, T5A, T5B. 5. C3 and C14 after Laravel #471.
+
+### Decisions I need
+
+1. Who ends a session: Node (C10) or Laravel (T4C)? 2. Which dashboard stays, C2's or C10's? 3. Are `sharp` and `hash-wasm` approved?
+
+<details><summary>Strict count by section</summary>
+
+| section | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `/admin/products` | 0 | 0 | 0 | 0 | 71 | 17 | 88 |
+| `/admin/finance` | 0 | 0 | 0 | 0 | 46 | 7 | 53 |
+| `/admin/integrations` | 0 | 0 | 0 | 0 | 24 | 29 | 53 |
+| `/pos` | 0 | 0 | 1 | 0 | 36 | 10 | 47 |
+| `/super-admin/businesses` | 1 | 0 | 0 | 0 | 29 | 16 | 46 |
+| `/admin/website` | 0 | 0 | 0 | 0 | 41 | 2 | 43 |
+| `/admin/customer-invoices` | 0 | 0 | 0 | 0 | 13 | 29 | 42 |
+| `/admin/inventory` | 0 | 0 | 8 | 0 | 4 | 25 | 37 |
+| `/super-admin/crm` | 4 | 0 | 0 | 0 | 0 | 29 | 33 |
+| `/admin/purchases` | 0 | 0 | 30 | 0 | 0 | 2 | 32 |
+| `/admin/reports` | 0 | 0 | 0 | 0 | 29 | 3 | 32 |
+| `/admin/marketing` | 0 | 0 | 0 | 0 | 18 | 13 | 31 |
+| `/admin/orders` | 0 | 0 | 0 | 0 | 12 | 19 | 31 |
+| `/admin/customers` | 0 | 0 | 0 | 0 | 24 | 2 | 26 |
+| `/super-admin/signup-requests` | 0 | 0 | 0 | 0 | 18 | 3 | 21 |
+| `/admin/preparation` | 0 | 0 | 0 | 0 | 9 | 9 | 18 |
+| `/admin/payroll` | 0 | 0 | 0 | 0 | 17 | 0 | 17 |
+| `/admin/settings` | 0 | 0 | 0 | 0 | 12 | 5 | 17 |
+| `/super-admin/subscriptions` | 0 | 0 | 0 | 0 | 10 | 2 | 12 |
+| `/admin/suppliers` | 0 | 0 | 9 | 0 | 1 | 1 | 11 |
+| `/admin/whatsapp-inbox` | 0 | 0 | 6 | 2 | 3 | 0 | 11 |
+| `/super-admin/documents` | 0 | 0 | 0 | 0 | 8 | 3 | 11 |
+| `/admin/expenses` | 0 | 0 | 0 | 1 | 1 | 8 | 10 |
+| `/admin/quotations` | 0 | 0 | 0 | 0 | 10 | 0 | 10 |
+| `/admin/employees` | 0 | 0 | 0 | 0 | 9 | 0 | 9 |
+| `/webhooks` | 0 | 0 | 4 | 4 | 1 | 0 | 9 |
+| `/admin/export` | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
+| `/admin/notifications` | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
+| `/super-admin/users` | 2 | 0 | 0 | 0 | 0 | 6 | 8 |
+| `/admin/devices` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/s` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/admin/backup` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/projects` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/recovery` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/branches` | 1 | 1 | 0 | 0 | 3 | 0 | 5 |
+| `/admin/help` | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
+| `/admin/coupons` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/custom-order-templates` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/customer-payments` | 0 | 0 | 0 | 0 | 3 | 1 | 4 |
+| `/super-admin/flower-shops` | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `/super-admin/invoices` | 0 | 0 | 0 | 0 | 2 | 2 | 4 |
+| `/super-admin/sectors` | 2 | 0 | 0 | 0 | 0 | 2 | 4 |
+| `/super-admin/service-terms` | 0 | 0 | 0 | 0 | 3 | 1 | 4 |
+| `/` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/admin/alerts` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/bank` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/dashboard` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/delivery-notes` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/job-titles` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/subscription` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/sitemap.xml` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/super-admin/business-addons` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/super-admin/plans` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/super-admin/platform-invoice-design` | 0 | 0 | 0 | 0 | 2 | 1 | 3 |
+| `/admin/addons` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/archives` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/setup` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/forgot-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/login` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/logout` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/profile` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/register` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/reset-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/super-admin/addon-orders` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/super-admin/dashboard` | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `/super-admin/platform-attachments` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/activity` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/branch` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/currency` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/goals` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/live` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/search` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/demo-login` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/forget-device` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/health` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/instagram` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/route-groups` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/site` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/stop-impersonating` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/storefront` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/subscription-expired` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/super-admin/agreements` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/super-admin/invoice-corrections` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/website` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+
+</details>
+
+## Round 2 — ABANDONED, no numbers
+The container restarted while it ran. Its T results were also invalid through my mistake: moving the slots with `git checkout` put back older generated oracles. `c13/fresh.sh` now rebuilds a slot from zero.
+
+## Round 1 — 2026-12-23, INTERIM (15:42 UTC): suites still running, no final counts yet
+
+### Merged (branch → sha)
+t11-whatsapp eb465faf · t12-platform 186156d2 · c1 10b71895 · c2 4cec803b · c3 bf1c3aa3 · c4 0ee4b69e · c5 bb6f13c8 · c6 0b3f6a58 · c7 43a80b39 · c8 c635e017 · c9 6afbf151 · c10 71fa4371 · c11 443a4749 · c12 2bdcc65f · c14 922f9cd4 · c15 430f2097 (nodejs c1906716 and foundation 242031d9 were already in base-2). **Nothing left out.**
+Text conflicts: `docs/LARAVEL-DIFFERENCES.md` (t11, c4) and `README.md` (t12): both sides kept. `run-all.sh` (t11): two added lists, mechanical.
+
+### Failures caused by the merge
+| step | alone | merged | cause (proved) | owner |
+|---|---|---|---|---|
+| t4 | 71 | 60 | T4 drives `/admin/branches` in `T4_SESSION_OWNER=shared` mode; that screen is now C4's, which only implements `laravel` ownership. 6 of the 11 are the test expecting `auth.planFeatures` to be absent, C4 now sends it, equal to Laravel. With T4's two route lines put back: 71 | L-T5B |
+| t4b | 85 | 71 | same cause; with the two lines back: 85 | L-T5B |
+| t4c | 28 | 27 | the check reads the diagnostic header `x-t4-auth`, which C4's gate does not send; the behaviour (200, then 303) is right | C4 or L-T5B |
+
+### Failures not caused by the merge
+| step | what | cause | owner |
+|---|---|---|---|
+| setup.sh | exits 1 in every slot except `abaad_t12` | T12 added `php t12/oracle.php`, which refuses any other database name | L-T12 |
+| typecheck | `app/website/store_parts.ts(26,96)` TS2322 | `string \| null \| undefined` given to `string` | C9 |
+| c3 | 434 of 435: `archive:monthly/abandoned-workspaces` | probable race inside the suite: its parallel workers share `archive-workspace` with different frozen clocks (to be confirmed alone) | C3 |
+| c8 | both files die at `c8/world.mjs:78` | **corrected:** the world needs shop 7, which only C2's seed (`bash c2/db.sh seed`) writes — not `t3b/seed.php`, as this line first said. With C2's seed round 1 passed: 1,278 pages and 215 scenarios, 0 different | C8 |
+| c12 | 3 of 354, all parallel scenarios | one is the harness: a seed row older than 60 s is no longer «now»; two under investigation | C12 |
+| c9 | 8 of 476 pages: `/admin/marketing/reviews` sorted by a column with ties | row order without a tie-breaker; Laravel's reference runs with `enable_indexscan=off`, Node does not (under test) | C9 |
+
+### Findings
+1. **LiveStamp:** `auto/scenario.mjs` now compares the shop's `live-stamp:` cache key. Every older write route that was reached does not write it (open screens at the shop would not refresh): `POST admin/expenses`, `pos/checkout`, `admin/inventory/adjustments`, `/stocktake`, `/movements`. Reproduce: `node auto/scenario.mjs --file $PWD/c13/scenarios/stamp.mjs`.
+2. **500 in Node, 302 in Laravel:** `POST /admin/inventory/stocktake` with a non-numeric key in `counts` (`t5b/inventory.ts:135`, `NaN` sent to PostgreSQL). Owner L-T5B.
+3. **Route registered twice:** `POST /admin/employees/whatsapp-inbox` by T11 and C4. C4's is active on this branch (section owner, stamps, manifest registration). The coordinator decides.
+4. **403 page:** routes behind the T4 guard (T5A, C2) answer 38 bytes of plain text; Laravel and every C4-based gate answer the full HTML page. 404 is equal everywhere.
+5. **`Ledger::reverse` is ported five times** (finance, invoices, purchases, t3c, t3d) and `Ledger::post` three times (console, t3, t2). Details and recommendation in the final report of this round.

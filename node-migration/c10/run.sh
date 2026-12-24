@@ -11,6 +11,7 @@ bash c10/servers.sh stop-keep-db; bash c10/servers.sh start || exit 1
 step constants php c10/gen-constants.php --check
 step vectors node c10/vectors.mjs
 step guards node c10/guards.mjs
+step handover node c10/handover.mjs
 step auth node c10/auth.mjs
 # الجلسةُ الواحدة بين النظامين: طلبٌ على Laravel فطلبٌ على Node، ثمّ العكس
 for m in 0 1; do step "auth-mix$m" node c10/auth.mjs --mix=$m --only='^(session|remember|logout|support|language|attempt|login|demo)/'; done

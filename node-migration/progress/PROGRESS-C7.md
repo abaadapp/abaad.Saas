@@ -1,18 +1,62 @@
-# PROGRESS C7
+# PROGRESS C7 — الماليّة والبنك والرواتب
 
-1. **Updated:** 2026-12-23 16:00 UTC · head: see `git log` · ~75 minutes of work.
+1. **Updated:** 2026-12-23 20:00 UTC · head: آخر إيداع على `migration/c7-finance` · عملٌ فعليّ ≈ 2.5 ساعة.
 
-2. **Done (verified)** — synthetic seed written entirely by Laravel's own routes (`c7/seed.mjs`)
+2. **Done (verified)** — أمام Laravel الحيّ؛ البذورُ يكتبها Laravel بمساراته وخدماته (`c7/seed.mjs`، `seed.php`، `seed-paymob.php`):
 
-   | What | Evidence |
+   | ماذا | الإثبات |
    |---|---|
-   | 37 routes: bank accounts + statement (6), chart (5), journal (3), fixed assets (6), balance sheet (1), payroll runs/lines/approve/pay/advances/end-of-service/social protection (17, less none) | `auto/get-parity` 11 pages × actors × AR/EN × HTML/XHR: 363 checks 0 diffs (+18 excluded, §4); `c7/pages.mjs` 178 requests with filters/sorts/periods |
-   | Writes: full DB diff + ledger rules + session flash + LiveStamp row | `c7/run-scenarios.mjs`: ledger 97, payroll 80, closed period 16 — 0 failing (12 of them concurrent) |
+   | 66 مسارًا من 73 (`c7/routes.md` مولَّد): الحسابات البنكيّة وكشفها (6)، استيراد الكشف ومطابقته (3)، الشجرة (5)، القيود (3)، الأصول (6)، الميزانيّة والملخّص والمستحقّات (3)، الحركات (2)، الذمم وكشف العميل والائتمان (3)، غير المحصَّل (1)، الشيكات (3)، شاشة روابط الدفع وتسويات Paymob وفواتير العميل (14)، الرواتب (17) | التالي |
+   | الكتابات والأطراف: الردّ ونصوصُ الأخطاء، ووميضُ الجلسة، وكلُّ جدولٍ وعمود، وقيودُ الدفتر، وختمُ LiveStamp | 428 سيناريو، 0 ساقط: القيود والبنوك والأصول 97، الرواتب 101، الذمم والشيكات والحركات 58، قراءاتٌ على عالَمٍ مُجهَّز 53، الكشف 30، Paymob 37، أطراف 36، الفترة المقفلة 16. منها 16 متزامنًا |
+   | سياساتُ الرواتب الثماني المغلقة في السجلّ، مفتوحةً في نسختين مؤقّتتين (`c7/policies.mjs`) | 55 سيناريو و60 صفحة، 0 فرق |
+   | الدوالُّ الصرفة (الرواتب بالبيسة، الجزاء، الحماية الاجتماعيّة، نهاية الخدمة، الإهلاك، أعمدةُ الكشف، قارئُ CSV/XLSX) | 22,030 متّجهًا من PHP في 21 دالّة، 0 فرق |
+   | الصلاحيات: مسارٌ × فاعل | `c7/ACCESS-MATRIX.md`: 66 × 20 = 1,320 قرارًا، 0 فرق |
+   | الصفحات بمرشِّحاتها وفتراتها بلغتين | `c7/pages.mjs`، و`c7/get-parity.mjs` |
+   | الطفرات | **لا رقمَ نهائيًّا بعد.** التشغيلُ الأوّل كان مضلِّلًا في موضعين أُصلحا: مهلةُ 45 ثانية كانت تُحسب قتلًا، وصفحاتُ «غير المحصَّل» كانت تُسأل بفاعلَين ممنوعَين فلم تُفحص. بعد الإصلاح حُكم على ثلاثة ملفّات: القيود 34/34، البنوك 50/52، الحركات 72/77، والسبعُ الباقية مكافئةٌ بأسبابها في `c7/equivalent-mutants.json`. الكاملةُ تعمل الآن |
+   | `c7/run.sh` و`run-all.sh` | `run-all.sh` الكاملة مرّةً (16:51، خرجت بـ1): نجحت 15 خطوة وسقطت `auto-get` و`c7`. أسبابُ `c7` (بذورٌ تفترض الضريبة مطفأة، ومصفوفةٌ قديمة، واتّصالٌ مفتوحٌ يمنع نسخ القاعدة) أُصلحت. `auto-get`: ‏69 من المعرّف غير الرقميّ المعلَن (§7)، و`/admin/products/{id}` ‏192 مقابل 182: ليست من مساراتي (182 بها وبدونها)، والزيادةُ رابطٌ إضافيّ تجرّبه الأداة حين تضيف خطوةٌ سابقة منتجًا، يقع على فرق صفحة 404 المعروف. ثمّ `c7/run.sh` على قاعدةٍ نظيفة (19:39): كلُّها ناجحةٌ إلّا ترتيبَ عمودين في المصفوفة، أُصلح. الكاملةُ الثانية تعمل الآن |
 
-3. **In progress:** bank import/match, movements, cheques, receivables, uncollected, summary, dues. **Next:** function vectors, mutants, route × actor matrix, `c7/run.sh`, full `run-all.sh`.
-4. **Not complete / debt:** see next checkpoint.
-5. **Measured speed:** first 37 routes in ~75 min.
-6. **Findings in Laravel:** see `docs/LARAVEL-DIFFERENCES.md` § C7 at next checkpoint.
-7. **Needs from others / questions:** —
-8. **Hooks needed in shared files:** `server/start/routes.ts`: `import './routes_c7.js'` (applied to the test copy by `c7/hooks.py`).
-9. **Ported services:** at next checkpoint.
+3. **In progress:** `run-all.sh` الكاملة والطفراتُ الكاملة معًا. **Next:** دمجُ `migration/c6-invoices` (ومعه C8 وC14 وC15): عليه في شجرةٍ محلّيّة مساران جاهزان، `customerBill` (20 سيناريو) وورقةُ الحركة (12 سيناريو)، 0 ساقط؛ يُدفعان بعد أن تنتهي التشغيلةُ على القاعدة الحاليّة.
+
+4. **Not complete / debt:**
+   - 7 مسارات غير مسجَّلة (تبقى عند Laravel): إنشاءُ رابط الدفع وإلغاؤه (يكلّمان Paymob: ينتظران تصديرًا من C6، §7)؛ فاتورةٌ مجمّعة `customerBill`؛ ورقةُ الحركة وملفّا PDF (أصنافُها عند C15)؛ وXLSX نقله C2.
+   - 501 بالاسم داخل مسارٍ منقول: كشفُ بنكٍ بصيغة XLS أو HTML أو ODS أو SYLK، أو خليّةُ CSV تبدأ بـ«=»، أو معادلةُ XLSX بلا قيمةٍ محفوظة ⇒ **`admin.bank.import` جزئيّ**. ومتجرٌ فيه صفوفُ مستحقّات بوتيك معلّقة في الملخّص والمستحقّات والشيكات (سياساتُها غيرُ متاحة فلا تُكتب؛ والحارسُ مفحوص).
+   - استثناءاتُ المقارنة: `auto/known-gaps.json`؛ ومعرّفٌ غير رقميّ في `statement/{id?}` (لا مسارَ له في Node)؛ ونصُّ صفحة 500 حين يسقط النظامان معًا؛ وحقولُ التصحيح في ردّ JSON المرفوض (ليست في الإنتاج)؛ والمتعادلون في فرزٍ بلا كاسر تعادل، وخياراتُ `distinct` بلا ترتيب، تُقارَن مجموعة.
+
+5. **Measured speed:** 65 مسارًا و≈ 5,000 سطر PHP (بلا تعليقات) في ≈ 65 دقيقة، منها ≈ 15 للبيئة والقراءة. الطفراتُ خارج الحساب.
+
+6. **Findings in Laravel** (`docs/LARAVEL-DIFFERENCES.md` § C7):
+   - **مال — ج٧-١:** سطرٌ يُضاف إلى مسيرة الرواتب لحظةَ اعتمادها يدخلها بلا استحقاقٍ في الدفتر (`addLine` بلا قفل). أُعيد إنتاجُه حيًّا: صافي المسيرة 1499.417 والقيد 1422.417. Node يطابقه.
+   - **أمن — ج٧-٢:** خطأُ القاعدة يُعرض للمستخدم بنصّ SQL ومضيف القاعدة (هو ج٦-١). Node لا يعرض الاستعلام ولا الاتّصال.
+   - ج٧-٣ كشفُ العميل يعرض التاريخ خامًا وبيومٍ أسبق؛ ج٧-٤ «تاريخ الصرف» في الشيكات فارغٌ دائمًا؛ ج٧-٥ معرّفٌ غير رقميّ ⇒ 500؛ ج٧-٦ إلى ج٧-٨ ترتيبٌ بلا كاسر واستيرادٌ بلا معاملة.
+
+7. **Needs from others / questions:**
+   - **C6 — لإتمام روابط الدفع:** صدّر من `invoices/links.ts` ‏`create` و`forInvoice` (ومعهما مدّةُ الرابط `days`، ‏1–30، التي ترسلها شاشةُ الماليّة) و`shown`، وأضف إلى `paymob_api.ts` إلغاءَ الرابط (`QuickLink::cancel`). بلا ذلك يلزم نسخُ عميل Paymob، وهو ممنوعٌ في COMMON2 §15.
+   - **المنسّق — سطرُ أساسٍ في `auto/baseline`:** ‏`/admin/finance/statement/{id?}` ‏`body-html` ‏69: معرّفٌ غير رقميّ يردّه Laravel بصفحة خطأ ولا مسارَ له في Node. لم أمسّ الملفّ المشترك.
+   - **المنسّق — تعارضُ ملكيّة:** `CLAIMS.md` يعطي C6 «payment links + Paymob»، وC6 في تقريره يعدّ مسارات `/admin/finance/payment-links*` و`paymob-settlement*` لي. نقلتُ التسويات (`PaymobSettlements` كاملًا، كلُّها في القاعدة)، وتركتُ `PaymentLinks` لـC6 وسأستوردها منه.
+   - **كلُّ من يكتب معالجًا:** لا تحجز اتّصالًا للطلب كلّه (`db.connect()` ثمّ ما يقرأ من `db`): المجمّعُ أربعة، فأربعةُ طلباتٍ معًا تُجمّد الخادم. وقع عندي وأصلحتُه (`Lease` في `finance/core.ts`)؛ وفحصُه «storm» في `c7/pages.mjs`.
+   - **L-FND:** في `auto/scenario.mjs` و`state.mjs`: (أ) صفوفُ الفرق تُقارَن بموضعها في ملفّ الجدول لا بمفتاحها؛ (ب) الاستعادةُ تترك صفوفًا ميتةً فيتبدّل ترتيبُ استعلامات Laravel بلا `ORDER BY`، وعلاجُه `vacuum full` للجدول المستعاد؛ (ج) وميضُ الطلبات المتزامنة من جلسةٍ واحدة لا يُقارَن؛ (د) ختمُ LiveStamp لا يُقارَن. تعديلاتي في `c7/runner.mjs` بأسبابها.
+   - **T3:** `float14` لا تكتب الصيغة الأُسّيّة لما فوق 10^14 (لا أثر في المبالغ).
+
+8. **Hooks needed in shared files** (`c7/hooks.py` يطبّقها في نسخة الاختبار):
+   - `server/start/routes.ts`: أضف `import './routes_c7.js'`.
+   - `run-all.sh`: خطوة `c7` ← `bash c7/run.sh`.
+
+9. **Ported services** — **إعلان (بطلب المنسّق، INBOX ‏20:10):** `Ledger::reverse` صار نسخةً واحدة في **`server/app/console/support/ledger_reverse.ts`** بجوار `post`: ‏`reverse(x: Ctx, entryId, date | null, userId | null, reason | null)`، تعيد قيدَ العكس أو null لما عُكس أو لا سطرَين له، وتعمل داخل معاملة المنادي. ومعها `ledger_sources.ts` (مولَّد من نماذج Laravel) لمستندات القيود كلّها. **C6 وC11 وC14: استوردوها واحذفوا نسخكم.** المسارُ ملفّان جديدان لا يمسّان ملفّات C3؛ إن أراد C3 غيرَه نقلتُه.
+
+   **جوابُ المنسّق:** (أ) نسخُ القاعدة في `policies` أُصلح: تُنهى اتّصالاتُ قاعدة الفتحة قبل النسخ. (ب) «القرارُ الواحد من 1,300» ليس قرارًا مختلفًا: القراراتُ كلُّها متطابقة، والفرقُ المعدود مقارنةُ الملفّ المودَع؛ كان مولَّدًا قبل مسارات Paymob، وعمودا الصلاحيات اليدويّة فيه يُرتَّبان بمن ردّ أوّلًا. ثُبّت الترتيب، وصار الفحصُ يسمّي الخليّة. (ج) الطفراتُ الكاملة تعمل الآن.
+
+   وبقيّتُها في `server/app/finance/support/`:
+
+   | PHP | TypeScript | الإثبات |
+   |---|---|---|
+   | `Ledger::reverse` | `server/app/console/support/ledger_reverse.ts` (مشترك) | سيناريوهات |
+   | `Ledger::balance/trialBalance`، `Account::balancesFor/balance`، `Books::liveEntriesFor` | `ledger.ts` | سيناريوهات |
+   | `Bank::total/syncOpening/transactions/statement/isDeposit`، `BankAccount::displayName`، `Demo::bankLines/reconciliationSummary` | `bank.ts` | سيناريوهات وصفحات |
+   | `Receivables::*`، `CustomerInvoice::outstanding/paidTotal/daysOverdue/paymentState` | `receivables.ts` | صفحات + متّجهات |
+   | `UncollectedList::*`، `Cheques::*`، `CollectionRows::record`، `Settlements::*` | `../uncollected.ts`، `../cheques.ts`، `../overview.ts` | سيناريوهات وصفحات |
+   | `Books::recordMovement/movementOptions/label`، `TransactionsList::filtered/summary/row` | `../movements.ts` | سيناريوهات وصفحات |
+   | `PaymobSettlements::*` | `paymob_settlements.ts` | 37 سيناريو |
+   | `PayrollMoney`، `PenaltyRules`، `SocialProtection`، `EndOfService`، `EmployeeAdvances`، نماذجُ المسيرة والسلفة | `payroll_rules.ts`، `payroll.ts`، `../payroll*.ts` | متّجهات + سيناريوهات |
+   | `FixedAsset::dueThrough/monthlyDepreciation`، `AssetCategories::*` | `depreciation.ts`، `../assets.ts` | متّجهات + سيناريوهات |
+   | `Sheet::spreadsheet()->toArray()` (CSV/XLSX) | `sheet.ts` | 2,620 ملفًّا عشوائيًّا |
+   | مستعمَلٌ من غيري بلا نسخ: `Ledger::post`، `Books::expenseAccount`، `PayrollDraft::open`، `PayrollAccruals::syncMonth`، `AccountingPolicies` (C3)؛ `ReportingPeriod`، `reportSummary` (C2)؛ التحقّق (C1)؛ الباب والصلاحيات (C4) | — | — |

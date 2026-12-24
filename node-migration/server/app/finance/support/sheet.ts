@@ -11,7 +11,7 @@ export type Cells = (string | null)[][]
 const MAX_UNZIPPED = 64 * 1024 * 1024
 
 export function readSheet(bytes: Buffer): Cells {
-  if (bytes.subarray(0, 2).toString('latin1') === 'PK') {
+  if (['504b0304', '504b0506', '504b0708'].includes(bytes.subarray(0, 4).toString('hex'))) {
     const files = unzip(bytes)
     if (files.has('_rels/.rels') && files.has('xl/workbook.xml')) return xlsx(files)
     throw new NotPorted('spreadsheet container other than XLSX')
@@ -32,7 +32,7 @@ function float14(v: number): string {
   const [mantissa, exp] = v.toExponential(13).split('e')
   const e = Number(exp)
   const trimmed = mantissa.replace(/\.?0+$/, '')
-  if (v !== 0 && (e < -5 || e >= 14)) return `${trimmed.includes('.') ? trimmed : trimmed + '.0'}E${e < 0 ? '-' : '+'}${Math.abs(e)}`
+  if (v !== 0 && (e < -4 || e >= 14)) return `${trimmed.includes('.') ? trimmed : trimmed + '.0'}E${e < 0 ? '-' : '+'}${Math.abs(e)}`
   const s = v.toFixed(Math.max(0, 13 - e))
   return s.includes('.') ? s.replace(/\.?0+$/, '') : s
 }
@@ -69,11 +69,10 @@ const DELIMITERS = [',', ';', '\t', '|', ':', ' ', '~']
 function csv(bytes: Buffer): Cells {
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes) // وعلامةُ الترتيب في أوّله تسقط
   } catch {
     text = new TextDecoder('windows-1256').decode(bytes)
   }
-  if (text.startsWith('\uFEFF')) text = text.slice(1)
   const lines: string[] = []
   for (let at = 0; at < text.length;) {
     const end = text.indexOf('\n', at)
@@ -90,7 +89,7 @@ function csv(bytes: Buffer): Cells {
   // ما فيه قيمةٌ يحدّد آخرَ صفٍّ وعمود
   const cells = rows.map((r) => r.map(cellText))
   const width = Math.max(1, ...cells.map((r) => r.findLastIndex((v) => v !== null) + 1))
-  while (cells.length > 1 && cells.at(-1)!.every((v) => v === null)) cells.pop()
+  while (cells.length && cells.at(-1)!.every((v) => v === null)) cells.pop()
   return cells.length ? cells.map((r) => Array.from({ length: width }, (_, i) => r[i] ?? null)) : [[null]]
 }
 /** Csv\Delimiter — الأقلُّ تشتّتًا حول وسيطه في أوّل ألف سطر، بعد حذف ما بين علامتي الاقتباس */
@@ -130,10 +129,6 @@ function parse(lines: string[], delimiter: string): string[][] {
   const bare = (s: string) => s.replace(/\r?\n$|\r$/, '')
   for (let n = 0; n < lines.length; n++) {
     let line = lines[n]
-    if (bare(line) === '') {
-      rows.push([''])
-      continue
-    }
     const row: string[] = []
     for (let i = 0; ;) {
       let j = i
@@ -189,7 +184,7 @@ function parse(lines: string[], delimiter: string): string[][] {
 function unzip(b: Buffer): Map<string, () => string> {
   const out = new Map<string, () => string>()
   const eocd = b.lastIndexOf(Buffer.from('504b0506', 'hex'))
-  if (eocd < 0) throw new Error('Unable to identify a reader for this file')
+  if (eocd <= 0) throw new Error('Unable to identify a reader for this file')
   let at = b.readUInt32LE(eocd + 16)
   for (let n = b.readUInt16LE(eocd + 10); n > 0; n--) {
     const method = b.readUInt16LE(at + 10)
@@ -239,7 +234,10 @@ function xlsx(files: Map<string, () => string>): Cells {
       const formula = elements(c.body, 'f').length > 0
       if (formula && v === undefined) throw new NotPorted('formula without a cached value')
       let text: string | null
-      if (c.a.t === 's') text = v === undefined || v === '' ? null : clean(shared[Number(v)] ?? '')
+      if (c.a.t === 's') {
+        if (v && !(v in shared)) throw new Error(`Undefined array key ${v}`)
+        text = v ? clean(shared[Number(v)]) : null
+      }
       else if (c.a.t === 'inlineStr') text = clean(rich(c.body))
       else if (c.a.t === 'b') text = v === undefined ? null : v === '0' ? 'FALSE' : 'TRUE'
       else if (v === undefined) text = null
@@ -247,7 +245,6 @@ function xlsx(files: Map<string, () => string>): Cells {
         const raw = unescape(v)
         text = c.a.t !== 'str' && c.a.t !== 'e' && /^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/.test(raw) ? numberText(raw.trim()) : clean(raw)
       }
-      if (text === '') text = c.a.t === 's' ? null : text
       width = Math.max(width, col + 1)
       while (cells.length <= at) cells.push([])
       cells[at][col] = text

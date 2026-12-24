@@ -12,13 +12,13 @@ const { cases } = await import('./cases.mjs')
 const { spawn } = await import('node:child_process')
 // أربعُ عمليّاتٍ معًا: كلٌّ تأخذ شريحتها (أوراكلها وNode)، والجمعُ هنا
 if (!arg('shard') && !arg('only') && !arg('limit')) {
-  const N = 4, t = Date.now(), outs = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok) => { let o = ''; const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, ...process.argv.slice(2), '--shard', String(i)], { stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', (d) => (o += d)); p.on('close', (c) => ok([c, o])) })))
+  const N = 4, t = Date.now(); await db.end(); const own = await (await import('./clones.mjs')).clones(N), outs = await Promise.all(Array.from({ length: N }, (_, i) => new Promise((ok) => { let o = ''; const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, ...process.argv.slice(2), '--shard', String(i)], { env: own.env(i), stdio: ['ignore', 'pipe', 'inherit'] }); p.stdout.on('data', (d) => (o += d)); p.on('close', (c) => ok([c, o])) })))
   let good = 0, total = 0, th = 0, mb = 0; const ops = {}
   for (const [, o] of outs) { console.log(o.split('\n').filter((l) => l && !/^(C15-HTML|يرميان|OPS)/.test(l)).join('\n')); const m = /C15-HTML (\d+)\/(\d+) .*?\(([\d.]+) .*?منها (\d+)/.exec(o); if (m) { good += +m[1]; total += +m[2]; mb += +m[3]; th += +m[4] } const x = /^OPS (.*)$/m.exec(o); if (x) for (const [k, [n, f]] of Object.entries(JSON.parse(x[1]))) { ops[k] ??= [0, 0]; ops[k][0] += n; ops[k][1] += f } }
   const fail = outs.some(([c]) => c !== 0)
   console.log(Object.entries(ops).map(([k, [n, f]]) => `${k} ${n - f}/${n}`).join(' · '))
   console.log(`C15-HTML ${good}/${total} متطابقة بايتًا ببايت (${mb.toFixed(1)} مليون حرف، منها ${th} يرمي فيها النظامان الاستثناءَ نفسه) · ${((Date.now() - t) / 1000).toFixed(0)}ث${fail ? ' · FAIL' : ''}`)
-  await db.end(); process.exit(fail ? 1 : 0)
+  await own.drop(); process.exit(fail ? 1 : 0)
 }
 let all = await cases(db)
 const SH = arg('shard'); if (SH !== undefined) all = all.filter((_, i) => i % 4 === Number(SH))

@@ -82,7 +82,7 @@ return null;
 $debit = (((R.s(R.prop($order, "payment_status")) === "غير مدفوع")) ? "receivable" : (F.in_array(R.s(R.prop($order, "payment_method")), R.l("نقدي", "كاش"), true)) ? "cash" : (R.t(Books.paidThroughPaymob($order))) ? (await Books.paymobDebit($order)) : ((await Bank.leaf(R.int(R.prop($order, "business_id")), R.prop($order, "bank_account_id"))) ?? "bank"));
 $paid = (($debit === "receivable") ? $total : F.round(F.max(0, ((R.num($total) - R.num((R.prop($order, "balance_due") ?? 0))) - R.num((R.prop($order, "paid_after_sale") ?? 0)))), 3));
 $owed = (($debit === "receivable") ? 0 : F.round((R.num($total) - R.num($paid)), 3));
-(await DB.transaction((($owed: any): any => (async () => { let $lines: any, $shelf: any, $charged: any; if (((R.cmp($total, 0) > 0) || (R.cmp($paid, 0) > 0))) {
+(await DB.transaction((($owed$0: any): any => (async () => { let $lines: any, $shelf: any, $charged: any; let $owed: any = R.cp($owed$0); if (((R.cmp($total, 0) > 0) || (R.cmp($paid, 0) > 0))) {
 $lines = R.cp(F.array_values(F.array_filter(R.l(((R.cmp($paid, 0) > 0) ? R.m(["account", $debit], ["debit", $paid]) : null), ((R.cmp($owed, 0) > 0) ? R.m(["account", "receivable"], ["debit", $owed]) : null), ((R.cmp($owed, 0) < 0) ? R.m(["account", "receivable"], ["credit", (-R.num($owed))]) : null)))));
 if ((R.cmp($subtotal, 0) > 0)) {
 $lines = R.put($lines, [R.NEXT], R.m(["account", Books.salesAccount($order)], ["credit", $subtotal]));

@@ -28,8 +28,6 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.jobTitles.update': [C, 'titlesUpdate'],
   'admin.jobTitles.destroy': [C, 'titlesDestroy'],
 
-  'admin.setup.index': [C, 'setupIndex'],
-  'admin.setup.confirm': [C, 'setupConfirm'],
   'admin.settings.portal.index': [C, 'portalIndex'],
   'admin.settings.portal.staff': [C, 'portalStaff'],
   'admin.settings.portal.signOut': [C, 'portalSignOut'],
@@ -59,7 +57,6 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'profile.edit': [C, 'profileEdit'],
   'profile.update': [C, 'profileUpdate'],
   'admin.language.update': [C, 'language'],
-  'language.guest': [C, 'guestLanguage'],
 }
 // صفحةُ الإعدادات تنتظر إشعارات اللوحة (T12): للمقارنة وحدها حتى تكتمل
 if (process.env.C4_SETTINGS_PAGE === '1') ROUTES['admin.settings.index'] = [C, 'settingsIndex']

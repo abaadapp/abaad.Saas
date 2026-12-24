@@ -75,7 +75,7 @@ export default function (id) {
   add('cancel/غير موجودة', post('/invoices/0/cancel'))
   add('cancel/وسدادٌ معًا', { parallel: [post(`/invoices/${id.inv_renewal}/cancel`), post(`/invoices/${id.inv_renewal}/cancel`), post(`/invoices/${id.inv_renewal}/cancel`)] }, { anyOrder: true, ...W })
 
-  const C = '/invoice-corrections', key = "insert into settings (business_id, key, value, updated_at) values (null, 'customer_invoice_corrections', '0', now())"
+  const C = '/invoice-corrections', key = "insert into settings (business_id, key, value, updated_at) values (null, 'customer_invoice_corrections', '0', '2026-12-01')"
   add('corrections/إيقاف', post(C, { enabled: false }), W)
   add('corrections/تشغيلُ المشغَّل', post(C, { enabled: 1 }))
   add('corrections/تشغيلُ الموقوف', post(C, { enabled: true }), { before: key, ...W })

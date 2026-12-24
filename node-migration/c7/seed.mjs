@@ -19,6 +19,8 @@ async function to(actor, method, path, body, { files, referer = '/admin/finance'
 }
 const id = async (sql, p = []) => Number(Object.values((await q(sql, p))[0])[0])
 const A = 'admin_a', B = 'admin_b'
+// الضريبةُ مطفأة (الافتراضيّ): خطواتُ T3 قبلها تتركها مفعَّلة، فتتبدّل مبالغُ الفواتير والإشعارات
+for (const b of [1, 2, 5]) { await q(`delete from settings where business_id = $1 and key = 'vat_enabled'`, [b]); await q(`insert into settings (business_id, key, value, created_at, updated_at) values ($1, 'vat_enabled', '0', now(), now())`, [b]) }
 if (!(await q(`select 1 from bank_accounts where label = 'بنك مسقط — جارٍ'`)).length) await ledger()
 console.log(execFileSync('php', [resolve(import.meta.dirname, 'seed.php')], { encoding: 'utf8' }).trim())
 if (!(await q(`select 1 from expenses where description = 'إيجار متأخّر'`)).length) await unpaid()
@@ -104,3 +106,4 @@ async function unpaid() {
   for (const [description, amount, due] of [['إيجار متأخّر', '210.500', '2026-12-10'], ['كهرباء اليوم', '18.005', '2026-12-23'], ['ماء', '6', '2026-12-29'], ['بلا أجل', '12', null], ['بعيد', '40', '2027-02-01']])
     await to(A, 'POST', '/admin/expenses', { type: 'إيجار', description, amount, spent_at: '2026-12-05', status: 'غير مدفوع', due_date: due, method: 'نقدي' }, { referer: '/admin/expenses' })
 }
+await db.end()

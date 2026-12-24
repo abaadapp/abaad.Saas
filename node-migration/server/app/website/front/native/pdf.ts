@@ -6,8 +6,8 @@ import { MpdfDriver } from '../generated/classes/MpdfDriver.js'
 import { PaperSize } from '../generated/classes/PaperSize.js'
 import type { Job, Preset } from '../../../pdf/engine/types.js'
 import { ctx } from '../runtime/ctx.js'
-/** المحرّكُ الواحدُ في العمليّة محرّكُ C15 (Chromium)؛ يُحمَّل عند أوّل ورقة. لا ورقةَ وهميّة: عطبُه يُرمى */
-const render = async (job: Job): Promise<Buffer> => (await import('../../../pdf/http.js')).pdfEngine().render(job as any)
+/** المحرّكُ الواحدُ في العمليّة محرّكُ C15 (Chromium)؛ (pdf/draw.ts) يُحمَّل عند أوّل ورقة. لا ورقةَ وهميّة: عطبُه يُرمى */
+const render = async (job: Job): Promise<Buffer> => (await import('../../../pdf/draw.js')).pdfEngine().render(job as any)
 /** الردُّ كما يبنيه MpdfDriver::respond: ملفٌّ يُعرض باسمه، وعليه ما رُسم به (job) */
 const out = async (job: Job, name: any): Promise<Response> => {
   const file = MpdfDriver.filename(s(name)) + '.pdf'

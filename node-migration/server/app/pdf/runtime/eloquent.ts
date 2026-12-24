@@ -1454,6 +1454,10 @@ export class Model {
       ...(k[0] instanceof PArr ? k[0].vals() : k).map((x: any) => [x, this.getAttribute(s(x))])
     )
   }
+  /** ‎(string) $model‎ في Laravel: ‎toJson()‎ */
+  __toString(): string {
+    return json_encode(this.toArray()) as string
+  }
   toArray(): PArr {
     const o = new PArr()
     const C = this.constructor as any

@@ -57,8 +57,8 @@ $tokens = R.put($tokens, [$t], R.cp($key));
 }
 }
 $pattern = (("/" + F.implode("|", F.array_map((($t: any): any => F.preg_quote($t, "/")), F.array_keys(R.cp($tokens))))) + "/u");
-$out = F.preg_replace_callback($pattern, (($m: any): any => { $order = R.put($order, [R.NEXT], R.cp(R.at($tokens, R.at($m, 0))));
-return (("{{" + R.s(F.count(R.cp($order)))) + "}}"); }), F.trim($body));
+$out = F.preg_replace_callback($pattern, (($tokens: any): any => (($m: any): any => { $order = R.put($order, [R.NEXT], R.cp(R.at($tokens, R.at($m, 0))));
+return (("{{" + R.s(F.count(R.cp($order)))) + "}}"); }))(R.cp($tokens)), F.trim($body));
 return R.m(["body", R.s($out)], ["variables", R.cp($order)]);
   }
 

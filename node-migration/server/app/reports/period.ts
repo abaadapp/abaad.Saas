@@ -1,4 +1,5 @@
 /** ReportingPeriod — الفترةُ تُقرأ من الرابط مرّةً، ولكلٍّ حدّان [بداية، نهاية). دالّةً دالّة من app/Support/ReportingPeriod.php وفترات Demo. */
+import { phpTrim } from '../t5/php.js'
 import { C } from './constants.js'
 import {
   Abort,
@@ -124,7 +125,7 @@ export class Period {
     const get = (k: string): string | null => {
       const v = query[k]
       if (typeof v !== 'string') return null
-      const s = v.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
+      const s = phpTrim(v)
       return s === '' ? null : s
     }
     const kind = get('period')

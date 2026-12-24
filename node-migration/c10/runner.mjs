@@ -60,7 +60,7 @@ function namer() {
     .replace(/(?<=letter-spacing:10px[^>]*>)\d{6}/g, '«otp»')
     .replace(/\b1[789]\d{17}\b/g, (v) => name('stamp', v))
     .replace(/\b\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?/g, (v) => { const d = Math.round((Date.parse(v.replace(' ', 'T') + '+04:00') - now) / 60000); return Math.abs(d) < 60 * 24 * 3 ? `«now${d >= 0 ? '+' : ''}${Math.round(d / 2) * 2}m»` : v })
-    .replace(/\b1[789]\d{8}\b/g, (v) => { const d = Number(v) - now / 1000; return Math.abs(d) < 4e8 ? `«unix${d >= 0 ? '+' : ''}${Math.round(d / 60)}m»` : v })
+    .replace(/(?<!support-reply-\d{1,6}-)\b1[789]\d{8}\b/g, (v) => { const d = Number(v) - now / 1000; return Math.abs(d) < 4e8 ? `«unix${d >= 0 ? '+' : ''}${Math.round(d / 60)}m»` : v })
     .replace(/\b2[01]\d{8}\b/g, '«forever»')
     .replace(/(بعد |after |in |انتظر |Wait )\d+( ثانية| ثوانٍ| second)/gi, '$1«n»$2')
     .replace(/((?:\\+u062f|after|in) )\d+( (?:\\+u062b|second))/g, '$1«n»$2')

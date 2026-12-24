@@ -51,6 +51,8 @@ export async function cases(db) {
   for (const r of ['vat', 'payments', 'staff', 'customers', 'finance', 'expenses', 'costs', 'waste', 'profit', 'branches', 'branchesWeekly', 'transfers', 'bank', 'orders', 'addons', 'products', 'inventory', 'purchases', 'suppliers', 'activity', 'stocktake', 'seasons', 'marketing'])
     for (const q of [{}, { range: 'all' }, { from: '2026-03-01', to: '2026-05-31' }]) act(A('ReportDownloadController'), 'pdf', [REQ, r], { query: q })
   await matrix(out, rows, act, add, uid)
+  await (await import('./vectors.mjs')).vectors({ rows, ids, add, uid })
+  await (await import('./money.mjs')).money({ rows, ids, add, uid })
   await reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 })
   return out
 }
@@ -112,6 +114,8 @@ async function reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 }) 
   const place = (v) => [...put(1, 'google_review_on_receipt', '1'), 'delete from branch_google_places', `insert into branch_google_places select * from jsonb_populate_record(null::branch_google_places, (select to_jsonb(x) from (select b.id as id, b.id as branch_id, ${lit(v)} as place_id, 'محلّ' as place_name, now() as created_at, now() as updated_at from branches b where b.id = (select coalesce(branch_id, (select min(id) from branches where business_id = 1)) from orders where id = ${o})) x))`]
   for (const v of ['ChIJN1t_tDeuEmsRUsoyG83frY4', 'https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4', 'https://maps.google.com/?q=x&place_id:ChIJN1t_tDeuEmsRUsoyG83frY4', 'قصير', '', null]) for (const op of ['thermal', 'sale']) add({ op, id: o, bid: 1, name: `${o}[google ${v}]`, sql: place(v) })
   for (const op of ['thermal', 'sale']) for (const [n, x] of [['بلا فرع', [`update orders set branch_id = null where id = ${o}`]], ['فرعٌ محذوف', [`update branches set deleted_at = now() where id = (select branch_id from orders where id = ${o})`]]]) add({ op, id: o, bid: 1, name: `${o}[google ${n}]`, sql: [...place('ChIJN1t_tDeuEmsRUsoyG83frY4'), ...x] })
+  // ملاحظاتُ العميل على الطلب: الميزةُ مفتوحةٌ ومغلقة، والملاحظةُ مكتوبةٌ وفارغة
+  for (const op of ['thermal', 'sale', 'delivery', 'delivery_strip']) for (const on of [true, false]) for (const v of ["'بلا سكّر <b>&</b> يُسلَّم بعد العصر'", "''", 'null']) add({ op, id: o, bid: 1, name: `${o}[ملاحظات الطلب ${on} ${v}]`, sql: [`update businesses set order_notes_and_edits_enabled = ${on} where id = 1`, `update orders set notes = ${v} where id = ${o}`] })
   // أرقامُ العملاء بكلّ صيغة: حالُ الرقم في قائمة العملاء
   const PH = ['+968 9123 4567', '0096891234567', '96891234567', '9123', '+15551234567', '91-23 45.67', '٩١٢٣٤٥٦٧', 'abc', '12345678901234567', '', '+968 5123 4567', '٠٠٩٦٦٥٠٠٠٠٠٠٠٠', '91234567 / 92345678', '+', '71234567']
   for (let k = 0; k < 3; k++) act(A('CustomerImportExportController'), 'exportPdf', [], { user: uid.admin_a, tag: `[أرقام ${k}]`, sql: ["update customers set phone = null, contact_phone = null where business_id = 1", ...PH.map((v, i) => `update customers set ${k === 1 ? 'contact_phone' : 'phone'} = ${lit(v)}${k === 2 ? ", contact_phone = '91234567'" : ''} where business_id = 1 and id % ${PH.length} = ${i}`)] })
@@ -155,7 +159,7 @@ async function matrix(out, rows, act, add, uid) {
 }
 /** تشويشٌ محدَّد: أعمدةٌ تُفرَّغ أو تُملأ بغريبٍ في صفّ الورقة وما يتبعه. ما ترفضه القاعدةُ يُترك في الطرفين */
 async function fuzz(out, rows, add, { ord, inv }) {
-  let seed = 20261223; const R = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n, one = (a) => a[R(a.length)]
+  let seed = 20261223; const R = (n) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % n }, one = (a) => a[R(a.length)]
   const cols = {}; for (const c of await rows("select table_name t, column_name c, data_type d, is_nullable n from information_schema.columns where table_schema = 'public'")) (cols[c.t] ??= []).push(c)
   const val = (c) => { const v = /char|text/.test(c.d) ? one([...EVIL, 'x', '0', '5']) : /numeric|double/.test(c.d) ? one([0, 0.001, 1.005, 12.345, 9999.999, 1]) : /int/.test(c.d) ? one([0, 1, 2, 40]) : c.d === 'boolean' ? one([true, false]) : /timestamp|date/.test(c.d) ? one(['2026-12-20 09:05:00', '2027-03-01 00:00:00', '2025-01-31 23:59:59']) : null; return c.n === 'YES' && R(3) === 0 ? null : v }
   const SKIP = /^(id|business_id|order_id|customer_invoice_id|.*_hash|token|created_at|updated_at|deleted_at|document_snapshot|supplier_invoice_id|purchase_order_id|quotation_id|goods_receipt_note_id|product_id|branch_id)$/

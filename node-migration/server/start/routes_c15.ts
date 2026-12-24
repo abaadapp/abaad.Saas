@@ -1,7 +1,10 @@
 /** C15 — مساراتُ الورق وPDF. يُستورد من start/routes.ts بسطر واحد: `import './routes_c15.js'` */
 import { registerFromManifest } from '../app/manifest/register.js'
+import router from '@adonisjs/core/services/router'
+import { C } from '../app/orders/constants.js'
 import { admin, platform, shared } from '../app/pdf/http.js'
 import { PAPERS, type Paper } from '../app/pdf/papers.js'
+import { portalPaper } from '../app/pdf/portal.js'
 
 /** ضمُّ ملفّ الاشتراك يحتاج pdf-lib؛ وما لم تُثبَّت فالمسارُ يبقى عند Laravel */
 const merges = (() => {
@@ -31,3 +34,13 @@ registerFromManifest({
   ...all(PAPERS.platform, (n, p) => platform(n, n.includes('.crm.') ? 'sales' : 'super', ...p)),
   ...all(PAPERS.shared, (n, [c, m, a]) => shared(LIMIT[n][0], LIMIT[n][1], c, m, a!, LIMIT[n][2])),
 })
+// نطاقُ البوّابة وحده (Route::domain)، ومانيفستُ التسجيل يترك ما له نطاق. وصفحةُ العرض my.paper وmy.index في واجهة المتجر: PROGRESS-C15 §4
+router
+  .group(() => {
+    for (const kind of ['sheet', 'pdf'] as const) {
+      const name = `my.paper.${kind}` as const
+      const run = portalPaper(name)
+      router.get(`/my/paper/:kind/:id/${kind}`, [async () => ({ default: class { run = run } }), 'run'] as any).where('kind', /^(?:order|invoice)$/).where('id', /^[1-9][0-9]{0,9}$/).as(name)
+    }
+  })
+  .domain(C.PORTAL.HOST)

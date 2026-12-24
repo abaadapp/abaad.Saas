@@ -1,56 +1,76 @@
 # PROGRESS C3
 
-Updated: 2026-12-23 13:05 UTC · ~55 minutes of work so far · head: see `git log`
+Updated: 2026-12-23 21:15 UTC · head: see `git log` · INBOX read up to 20:10
 
 ## 2. Done (verified)
 
-| Unit | How verified |
+`bash c3/run.sh` on 2026-12-23 against the synced reference (Laravel with #471 and #472): **exit 0**.
+
+| Part | Result |
 |---|---|
-| Inventory (backlog 1) | `c3/inventory.{json,md}` generated from the running Laravel schedule/kernel: 36 schedule entries (33 distinct commands), 56 commands, 11 queued classes. `php c3/inventory.php --check` fails when the code changes. |
-| Runner | `c3/run-scenarios.mjs`: same cloned DB, `php artisan X` vs `node ace X` at the same **frozen clock** (no "now" normaliser: times are compared literally), whole-DB diff, stdout, exit code, files on disk, captured mail, ledger/stock invariants, vacuity guard. |
-| `subscriptions:expire`, `payment-links:expire`, `cache:prune-expired`, `queue:prune-failed` | 21 scenarios |
-| `finance:post-missing-sales`, `expenses:release-prepaid` (full `Ledger::post`, `Books::recordSale`, chart seeding, closed periods, banks, Paymob clearing) | 58 scenarios |
-| `payroll:accrue-expenses`, `payroll:open-drafts`, `customer-invoices:reconcile-loyalty` (incl. plan/add-on/agreement feature gates) | 53 scenarios |
-| `trash:purge` (incl. image files under Laravel's own flock) | 15 scenarios |
-| `archive:monthly`, `archive:weekly` (rows, jobs, unique locks, expired files, workspaces) | 23 scenarios |
-| `alerts:low-stock`, `alerts:smart`, `reports:email`, `subscriptions:notify` (subject, sender, full HTML vs what Laravel is about to send) | 51 scenarios |
-| `customer-invoices:reconcile-preparations` | 22 scenarios, 2 of them declared debt |
-| Queue row compatibility (`laravel_queue.ts`, `php_serialize.ts`; `docs/QUEUE-COMPAT-HOWTO.md`) | 8292 checks: payload byte-equal to Laravel's own dispatch, both directions, encrypted mail, unique locks; Laravel's `queue:work --once` reaches the same DB state from a Node row (10 scenarios) |
-| Worker semantics (`queue_worker.ts`) + `failed()` hooks of the two jobs | 13 scenarios against Laravel's worker: backoff 60/300, failed_jobs, dead worker, unique lock release, queue order |
-| Schedule definition (`schedule.ts`) | every entry field by field, then 400 days minute by minute against `Schedule::dueEvents`: 576,397 checks, 1,658,110 firings, 0 differences; the overlap mutex is the same row Laravel takes (both directions) |
-| Cutover plan (backlog 6) | `docs/SCHEDULER-CUTOVER-PLAN.md` (document only) |
+| Scenarios: same cloned DB, `php artisan X` vs `node ace X` at the same frozen clock; whole-DB diff incl. the `cache` table (LiveStamp row compared, only its random value masked), stdout, exit code, files, captured mail and HTTP, ledger/stock invariants | **483 passed, 0 failed**; of these 3 are declared debt (no comparison with Laravel) and 2 assert a Laravel defect (C3-9) |
+| Function vectors vs PHP 8.4, incl. `mb_strwidth` on every code point | 38,603 passed |
+| Queue rows (`laravel_queue.ts`, both directions) and constants | passed |
+| Schedule definition, 400 days minute by minute vs `Schedule::dueEvents` | 576,397 checks, 1,658,110 firings, 0 differences |
+| Inventory | 36 schedule entries, 56 commands, 11 queued classes; matches the code |
+
+Commands ported: `subscriptions:expire`, `subscriptions:notify`, `payment-links:expire`, `cache:prune-expired`, `queue:prune-failed`, `finance:post-missing-sales` (**#472**), `expenses:release-prepaid`, `payroll:accrue-expenses`, `payroll:open-drafts`, `customer-invoices:reconcile-loyalty`, `customer-invoices:reconcile-preparations`, `trash:purge` (**#471**), `archive:monthly`, `archive:weekly`, `alerts:low-stock`, `alerts:smart`, `reports:email`, `report:daily-summary`, `domains:check`, `google:sync-reviews`; by hand: `finance:backfill-sales`, `finance:repair-order-income`, `finance:backfill-collections`, `finance:post-missing-stock-losses`, `finance:post-missing-goods-receipts`, `inventory:repair-balance`.
+Also: queue worker semantics and `failed()` hooks, `docs/QUEUE-COMPAT-HOWTO.md`, `docs/SCHEDULER-CUTOVER-PLAN.md` (document only).
+
+**#471 / #472**: covered by kept customers and recipe components, rows restored before their turn, an unexpected error that does not stop the rest (exit 1), two commands at once (24 entries for 12 sales), and sales posted / cancelled / held / corrected by another open session while the command waits on the shop lock. I did not run the two new Laravel PHP tests themselves; they served as reading reference.
+
+**Mutation** (`c3/mutate.mjs`, table in `c3/mutants.json`, reasons in `c3/mutants-equivalent.json`): 1558 mutants — **1428 killed, 125 survived — equivalent (reason per id), 3 survived — not covered, 2 do not compile**. Files unchanged since the first pass were not run again after the merge. Not covered:
+- `domains_check.ts:9` the real DNS resolver (only a stub is exercised);
+- `support/files.ts:34` a claim exactly 600 s old on the real clock;
+- `support/payroll.ts:10` telling a lost connection from a SQL error.
 
 Nothing is switched on: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
-- In progress: automatic mutation run over `app/console` (740 mutants, `c3/mutate.mjs`); numbers will be reported when it finishes.
-- Next: manual pure-DB repair commands (`finance:backfill-*`, `finance:repair-order-income`, `finance:post-missing-goods-receipts`, `finance:post-missing-stock-losses`, `inventory:repair-balance`), then full `run-all.sh`.
+- **`run-all.sh`, all steps, once** (20 h UTC, base before `d6a67039`): exit 1. 13 steps passed (t4, t4b, t4c, t2, t3, t3b, t3d, t5-0, t5b, t5lang, auto-fn, auto-scn, auto-get) plus the manifest check; 3 failed, none in C3 code:
+  - `t3c` 2 of 1752: the run crossed midnight in Muscat (20:00 UTC), Laravel wrote 23 December and Node the 24th. Re-run alone: 1752 of 1752.
+  - `t5a` 4 of 1209: two routes not registered in Node (`products/seasons`, `xlsx`); the check was corrected by its owner in `d6a67039`. After merging it: 1209 of 1209.
+  - `t12`: refuses any slot but its own; now a declared SKIP. **Not run here.**
+  My own step is not in this branch's `run-all.sh` (hook in §8); `c3/run.sh` was run by itself.
+- Nothing in progress. Idle until the INBOX says otherwise.
+- Backlog items 1–6 are done except what §4 lists as blocked.
 
 ## 4. Not complete / debt
 - `customer-invoices:reconcile-preparations`: for a shop with invoice-task WhatsApp notices, or an invoice born from a WhatsApp order, Node refuses and leaves the row for Laravel (needs T11 `handlePreparation`, `WhatsAppOrders::prepared`).
 - `subscriptions:notify`: refuses to start when the platform has an active WhatsApp line (Meta half belongs to T11).
 - Mail: content is proven, **delivery is not** — there is no SMTP client in the project.
-- `report:daily-summary`: not ported; waits for C2's `cogsFor` / `operatingExpenses` / `netRevenue`.
+- `report:daily-summary` is ported with my own copy of three ledger readers (`support/day_figures.ts`); swap to C2's when merged.
 - `store:fulfil-paid-intents`: not ported; needs `WebCheckout::place` and Paymob refund.
-- `domains:check`, `google:sync-reviews`: not ported (DNS/HTTP).
+- `domains:check`, `google:sync-reviews`: proven against local stubs on both sides; real DNS/HTTP never exercised.
 - `BuildBusinessArchive`, `PurgeBusiness` handlers: only the no-work exits and `failed()` are ported; the rest throws.
 - `expenses:release-prepaid`, `payroll:open-drafts`, proration: Laravel ships those policies as unavailable, so both sides were tested with the registry opened for the test only.
 - `BoutiqueSaleAccrual::accrue` is not ported (its policy is unavailable); `recordSale` throws if it is ever opened.
 - Not compared: log text (Laravel log file vs stderr JSON), database error message text, progress bar.
-- `finance:post-missing-sales/two-at-once` compares a property, not row counts: Laravel itself double-posts there (C3-2).
 
 ## 5. Measured speed
-~55 minutes: 16 commands, queue library, schedule. (Lines of PHP ported to be measured at the end.)
+One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, worker, schedule. More than half of the time went to the mutation runs and the scenarios they called for. Full `c3/run.sh`: ~14 minutes (4 cores); scenarios alone ~4.
 
 ## 6. Findings in Laravel
-`docs/LARAVEL-DIFFERENCES.md` § C3. Worth a decision: **C3-1** `trash:purge` aborts every night once a trashed customer with an invoice/payment passes 90 days; **C3-2** two simultaneous `finance:post-missing-sales` double-post sales; **C3-7** the "7 days of grace left" subscription notice can never fire with the default 7-day grace.
+`docs/LARAVEL-DIFFERENCES.md` § C3. Fixed in Laravel and ported: C3-1, C3-2, C3-3. Open:
+- **C3-9** (new, same class as #472): `finance:post-missing-stock-losses` and `finance:post-missing-goods-receipts` ask "is it posted?" before the shop lock; a second hand waiting on the lock posts again. Proven deterministically on both sides; Node matches it. Manual commands, nothing schedules them.
+- **C3-7**: the "7 days of grace left" notice can never fire with the default grace.
+- C3-6 (`reports:email --month` on the 31st), C3-8 (Google review times kept in UTC), C3-4, C3-5: see the document.
+- C3-10 (new, cosmetic): two archive runs sweeping the workspace folder at the same instant; from reading the code, not reproduced. The `abandoned-workspaces` failure of integration round 1 was a race in **my suite** (workers with different frozen clocks on one folder); each worker now has its own `storage`.
 
 ## 7. Needs from others / questions
-- C2: please keep `cogsFor`, `operatingExpenses`, `netRevenue` usable without an HTTP context; `report:daily-summary` will use them.
+- Owner: decide on C3-9 and C3-7.
+- C4: `syncMonth(x, businessId, month)` in `console/support/payroll.ts` is unchanged and callable outside a command (`test_call.ts` does it).
+- Everyone who posts a sale: `recordSale` in `console/support/books.ts` now takes the shop lock first and asks under it (#472). Any other track's own copy needs the same.
+- C2: `support/day_figures.ts` duplicates your ledger readers; swap after the merge.
 - T11: `WhatsAppAutomation::handlePreparation`, `WhatsAppOrders::prepared`, `SubscriptionWhatsApp::send`.
-- Correction to the T11 design doc: `PasswordResetMail` is not queued (imports `ShouldQueue`, does not implement it) — two queued mails, not three.
+- Correction to the T11 design doc: `PasswordResetMail` is not queued — two queued mails, not three.
 
 ## 8. Hooks needed in shared files
 - `server/adonisrc.ts`, `commands: [ … ]` add: `() => import('./app/console/ace.js'),`
 - `run-all.sh` after `t5lang`: `[ -f c3/run.sh ] && step c3 - bash c3/run.sh`
-- `.gitignore`: `/server/app/console_m*` (temporary copies of the mutation run)
+- `.gitignore`: `/server/app/console_*` and `/c3_snap` (temporary copies of the mutation run)
+
+## 9. Shared code (asked for in INBOX 20:10)
+- `Ledger::post` stays in `server/app/console/support/ledger.ts`. Exports used by others (`post`, `assertOpen`, `bankLeaf`, `ClosedPeriod`, `LedgerRefused`): names and signatures unchanged.
+- **C7**: I propose `server/app/console/support/ledger_reverse.ts` for your `reverse` — a new file that you own, importing `post` from `./ledger.js`; I will not create or edit it. If you prefer another name in that folder, take it; nothing of mine depends on it. Not yet confirmed by C7.
+- INBOX 20:10 (a): the #471 port is in `4a1de0de`, later than round 3; `trash:purge` 27 scenarios and the inventory are green against the resynced reference. (b): the 189 survivors are all settled — see §2: 3 left, each with its reason.

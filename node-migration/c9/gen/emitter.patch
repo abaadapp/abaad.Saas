@@ -8,35 +8,21 @@
          return str_replace(["\u{2028}", "\u{2029}"], ['\u2028', '\u2029'], json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
      }
  
-@@ -176,15 +177,21 @@
-             case $e instanceof Expr\Isset_:
+@@ -177,9 +178,10 @@
                  return '('.implode(' && ', array_map(fn ($x) => $this->e($x).' != null', $e->vars)).')';
              case $e instanceof Expr\Empty_: return '!'.$this->T($e->expr);
--            case $e instanceof Expr\Assign: return '('.$this->assign($e->var, $e->expr).')';
+             case $e instanceof Expr\Assign: return $this->valued($e->var) ? '('.$this->assign($e->var, $e->expr).')' : $this->assigned1($e->var, $this->copy($e->expr, true));
 -            case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
 -                if (! $e->var instanceof Expr\Variable || ! $e->expr instanceof Expr\ArrayDimFetch || ! $e->expr->var instanceof Expr\Variable || $e->expr->dim === null) { $this->fail('assign by ref', $e); }
 -                $this->declare($e->var->name); return '('.$this->v($e->var->name).' = R.ref('.$this->v($e->expr->var->name).', '.$this->e($e->expr->dim).'))';
--            case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e).')';
-+            case $e instanceof Expr\Assign:
-+                if ($e->var instanceof Expr\ArrayDimFetch) { $t = $this->tmp(); return "($t = ".$this->copy($e->expr, true).', '.$this->write($e->var, $t).", $t)"; } // قيمةُ الإسناد ما أُسند لا المصفوفةُ كلُّها
-+                return '('.$this->assign($e->var, $e->expr).')';
 +            case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k][0]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
 +                $keys = []; $b = $e->expr; while ($b instanceof Expr\ArrayDimFetch && $b->dim !== null) { array_unshift($keys, $this->e($b->dim)); $b = $b->var; }
 +                if (! $e->var instanceof Expr\Variable || ! $b instanceof Expr\Variable || ! $keys) { $this->fail('assign by ref', $e); }
 +                $this->declare($e->var->name); return '('.$this->v($e->var->name).' = '.array_reduce($keys, fn ($x, $k) => "R.ref($x, $k)", $this->v($b->name)).')';
-+            case $e instanceof Expr\AssignOp:
-+                if ($e->var instanceof Expr\ArrayDimFetch && ! $e instanceof Expr\AssignOp\Coalesce) { return '('.$this->assignOp($e).', '.$this->e($e->var).')'; }
-+                return '('.$this->assignOp($e).')';
+             case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e, true).')';
              case $e instanceof Expr\PreInc: case $e instanceof Expr\PostInc: case $e instanceof Expr\PreDec: case $e instanceof Expr\PostDec:
                  $d = $e instanceof Expr\PreInc || $e instanceof Expr\PostInc ? 1 : -1;
-                 if ($e->var instanceof Expr\Variable) { $x = $this->v($e->var->name); return $e instanceof Expr\PreInc || $e instanceof Expr\PreDec ? "($x = R.num($x) + $d)" : "(($x = R.num($x) + $d) - $d)"; }
--                return $this->write($e->var, 'R.num('.$this->e($e->var).") + $d");
-+                $t = $this->tmp(); $post = $e instanceof Expr\PostInc || $e instanceof Expr\PostDec;
-+                return "($t = R.num(".$this->e($e->var).')'.($post ? '' : " + $d").', '.$this->write($e->var, $post ? "$t + $d" : $t).", $t)";
-             case $e instanceof Expr\ArrayDimFetch:
-                 if ($e->dim === null) { $this->fail('[] read', $e); }
-                 return 'R.at('.$this->e($e->var).', '.$this->e($e->dim).')';
-@@ -392,6 +399,7 @@
+@@ -399,6 +401,7 @@
          for ($b = $e->var; $b instanceof Expr\MethodCall || $b instanceof Expr\PropertyFetch || $b instanceof Expr\ArrayDimFetch || $b instanceof Expr\NullsafeMethodCall || $b instanceof Expr\NullsafePropertyFetch; $b = $b->var) { $ns = $ns || $b instanceof Expr\NullsafeMethodCall || $b instanceof Expr\NullsafePropertyFetch; } // ‎?->‎ يقطع السلسلةَ كلَّها
          if ($e->name instanceof Expr) { return $this->await('R.calld('.$this->e($e->var).', '.$this->e($e->name).', ['.$this->args($e->args).'])'); }
          $m = $e->name->toString();
@@ -44,7 +30,7 @@
          // قالبُ Blade المترجَم: ‎$__env->make('x', …)->render()‎
          if ($this->s->view && $e->var instanceof Expr\Variable && $e->var->name === '__env') { return $this->env($m, $e); }
          if ($m === 'render' && $e->var instanceof Expr\MethodCall && $e->var->var instanceof Expr\Variable && $e->var->var->name === '__env') { return $this->await('env.render('.$this->envArgs($e->var).')'); }
-@@ -429,11 +437,28 @@
+@@ -436,11 +439,28 @@
          return "env.$m(".implode(', ', array_map(fn ($a) => $this->e($a->value), $e->args)).')';
      }
  
@@ -73,7 +59,7 @@
          $async = false;
          if (strtolower($e->class->toString()) === 'parent') { return "super.$m(".$this->args($e->args, null, $async).')'; }
          $kind = $this->p->useStatic($c, $m, $this->where.':'.$e->getStartLine());
-@@ -521,6 +546,8 @@
+@@ -537,6 +557,8 @@
          $decl = self::decls($s).self::unread($s, $body);
          $this->s = $outer;
          $a = $s->await ? 'async ' : '';
@@ -81,8 +67,8 @@
 +        if ($e instanceof Expr\ArrowFunction && $idle !== '' && $decl === '' && $pre === '') { $body = 'return ('.str_replace('; ', ', ', $idle).substr($body, 7).')'; } else { $decl .= $idle; }
          $js = $e instanceof Expr\ArrowFunction && $decl === '' && $pre === '' ? "($a($ps)".($s->await ? '' : ': any').' => '.substr($body, 7).')' : "($a($ps)".($s->await ? '' : ': any').' => { '.$decl.$pre.$body.' })';
          if ($e->params && $e->params[0]->byRef) { if (count($e->params) !== 1) { $this->fail('by-ref closure', $e); } $js = 'R.byref('.preg_replace('/ \}\)$/', '; return $'.$e->params[0]->var->name.' })', $js).')'; }
-         if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.': any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
-@@ -618,9 +645,9 @@
+         if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.'$0: any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
+@@ -639,9 +661,9 @@
          $src = $this->e($s->expr); $l = $this->enter(false); $id = $this->label;
          $k = $s->keyVar ? $this->write($s->keyVar, "k$id").";\n" : '';
          if ($s->byRef) {
@@ -95,7 +81,7 @@
              array_pop($this->loop); return $r;
          }
          $v = $s->valueVar;
-@@ -639,7 +666,7 @@
+@@ -660,7 +682,7 @@
                  $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
                  $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
                  $o .= ($first ? '' : ' else ').($any ? ($first ? '{' : '{') : 'if ('.implode(' || ', array_map(fn ($n) => 'R.isA(err, '.self::js($n).')', $names)).') {')."\n";
@@ -104,7 +90,7 @@
                  $o .= $this->stmts($c->stmts)."\n}"; $first = false;
              }
              $o .= ($all ? '' : ' else throw err')."\n}";
-@@ -660,9 +687,10 @@
+@@ -681,9 +703,10 @@
                  $n instanceof Stmt\Unset_ => $n->vars[0], default => null,
              };
              if ($target instanceof Expr\ArrayDimFetch) { while ($target instanceof Expr\ArrayDimFetch) { $target = $target->var; } if ($target instanceof Expr\Variable && is_string($target->name)) { $out[$target->name] = true; } }
@@ -149,6 +135,15 @@
          $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
          foreach ($ms as $k) {
              $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
+@@ -270,7 +277,7 @@
+             [$ps, $pre] = $em->params($m->params);
+             if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$this->propName($c, $p->var->name)} = \${$p->var->name}; "; } } }
+             $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
+-            } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
++            } catch (RuntimeException $x) { $named = $this->cfg['stubs'][$k] ?? null; if ($named === null) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; } $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = $named ?? 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
+             $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
+             if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
+             if ($async) { if ($m->isStatic()) { $this->asyncStatic["$c::".strtolower($n)] = true; } else { $this->asyncNames[$n] = true; $this->asyncStatic["$c::".strtolower($n)] = true; } }
 @@ -280,6 +287,24 @@
          return $this->head($em->imports, $c, '../../', "$body $ext R.")."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n"."R.register($l)\n";
      }

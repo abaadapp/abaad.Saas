@@ -58,7 +58,7 @@ await Promise.all([...Array(jobs).keys()].map(async (i) => {
     if (r.killed) await clone(i)
     // سقوطٌ لا يُحسب إلّا إن نجح السيناريو نفسُه بالكود السليم على القاعدة نفسها في اللحظة نفسها
     if (by && !by.startsWith('timeout')) { const again = await run(i, by.split(': ')[0], 'console_base'); if (again.code !== 0) { m.status = 'error'; m.by = 'flaky scenario: ' + by; done.push(m); console.log(`error  ${m.id} ${m.by.slice(0, 200)}`); continue } }
-    m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : /TransformError|SyntaxError|Transform failed/.test(r.out) ? 'invalid' : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
+    m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : /throw new Error\(error\.message\)|SyntaxError/.test(r.out) ? 'invalid' : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]
     done.push(m)
     if (m.status === 'SURVIVED' || m.status === 'error') console.log(`${m.status}  ${m.id} ${m.file}:${m.line} ${JSON.stringify(m.from)} → ${JSON.stringify(m.to)}   ${m.code}${m.status === 'error' ? '\n' + m.by : ''}`)
   }

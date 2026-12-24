@@ -3,6 +3,7 @@
  * فتعمل عليه خدماتُ الدفتر المنقولة (C3) بمعاملاتها المتداخلة نفسها.
  */
 import type { HttpContext } from '@adonisjs/core/http'
+import type { PoolClient } from 'pg'
 import { Ctx as Base, type Row } from '../console/ctx.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 import type { LaravelRequest } from '../core/validation/index.js'
@@ -21,12 +22,32 @@ export { carbon, dateColumn, today } from './support/dates.js'
 const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'notification_states'])
 const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 
+/**
+ * اتّصالُ الطلب: خارج المعاملة من المجمّع لكلّ استعلام، وداخلها اتّصالٌ واحدٌ محجوزٌ من ‎begin‎ إلى آخرها.
+ * لا يُحجز اتّصالٌ للطلب كلّه: ما يقرأ من المجمّع أثناءه (التحقّقُ وخدماتُ التقارير والجلسة) ينتظر حينئذٍ ما يمسكه الطلبُ نفسه،
+ * وبضعةُ طلباتٍ معًا تُجمّد الخادم (c7/pages.mjs يفحصه).
+ */
+class Lease {
+  private client: PoolClient | null = null
+  async query(text: any, values?: any[]): Promise<any> {
+    if (text === 'begin') {
+      this.client = await db.connect()
+      return this.client.query(text)
+    }
+    if (text !== 'commit' && text !== 'rollback') return (this.client ?? db).query(text, values)
+    const client = this.client!
+    this.client = null
+    try {
+      return await client.query(text)
+    } finally {
+      client.release()
+    }
+  }
+}
+
 export class X extends Base {
-  constructor(
-    client: ConstructorParameters<typeof Base>[0],
-    readonly web: Web
-  ) {
-    super(client, web.locale, () => {})
+  constructor(readonly web: Web) {
+    super(new Lease() as unknown as PoolClient, web.locale, () => {})
   }
   async exec(text: string, values: any[] = []) {
     const r = await super.exec(text, values)
@@ -78,12 +99,10 @@ export const fin =
     merchant(http, async (c, r) => {
       if (action && !P.may(c.user, action))
         throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
-      const client = await db.connect()
       try {
-        const x = new X(client, c)
         return await handler({
           c,
-          x,
+          x: new X(c),
           r,
           bid: c.bid,
           uid: c.user.id,
@@ -102,8 +121,6 @@ export const fin =
                 toast: { msg: e.message, type: 'danger' },
               }
         throw e
-      } finally {
-        client.release()
       }
     })
 

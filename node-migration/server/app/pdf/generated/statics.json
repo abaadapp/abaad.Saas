@@ -1,0 +1,16 @@
+[
+  ["App\\Support\\AccountingPolicies", "fake"],
+  ["App\\Support\\Addons\\Entitlements", "epoch"],
+  ["App\\Support\\Addons\\Entitlements", "included"],
+  ["App\\Support\\Addons\\Entitlements", "rows"],
+  ["App\\Support\\Agreements\\Agreement", "epoch"],
+  ["App\\Support\\Agreements\\Agreement", "memo"],
+  ["App\\Support\\Demo", "baseBid"],
+  ["App\\Support\\Demo", "baseCur"],
+  ["App\\Support\\Demo", "displayBid"],
+  ["App\\Support\\Demo", "displayCur"],
+  ["App\\Support\\Lexicon", "folded"],
+  ["App\\Support\\LiveStamp", "dirty"],
+  ["App\\Support\\MarketingSettings", "memo"],
+  ["App\\Support\\MarketingSettings", "overlay"]
+]

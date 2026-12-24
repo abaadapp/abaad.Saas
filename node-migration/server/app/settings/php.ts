@@ -1,5 +1,5 @@
 /** C4 — ما يلزم القسمَ من PHP: ترميزُ الاستعلام وصيغُ الأعداد والتواريخ */
-import { isArr, PhpArray, smartCompare, str, type PhpValue } from '../core/validation/php.js'
+import { fromBytes, isArr, PhpArray, smartCompare, str, toBytes, type PhpValue } from '../core/validation/php.js'
 import { parseStr as parse, urldecode } from '../core/validation/normalise.js'
 import { rawurlencode } from '../t5/php.js'
 export { rawurlencode }
@@ -28,10 +28,10 @@ export function parseStr(raw: string): string {
     const eq = text.indexOf('=')
     const key = cut(urldecode(eq < 0 ? text : text.slice(0, eq))).replace(/^ +/, '')
     const at = key.indexOf('[')
-    const head = Buffer.from(at < 0 ? key : key.slice(0, at)).toString('hex')
+    const head = toBytes(at < 0 ? key : key.slice(0, at)).toString('hex')
     return head + (at < 0 ? '' : rawurlencode(key.slice(at))) + (eq < 0 ? '' : text.slice(eq))
   })
-  const plain = (hex: string) => Buffer.from(hex, 'hex').toString()
+  const plain = (hex: string) => fromBytes(Buffer.from(hex, 'hex'))
   return [...parse(parts.join('&')).entries()]
     .map(([k, v]): [string, PhpValue] => {
       const key = String(k)

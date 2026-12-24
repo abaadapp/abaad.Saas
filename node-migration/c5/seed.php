@@ -130,4 +130,5 @@ foreach (['wait' => [1, null, PrintJob::PENDING], 'mine' => [1, $t1->id, PrintJo
     if ($k === 'old') { DB::table('print_jobs')->where('id', $j->id)->update(['updated_at' => now()->subHours(30)]); }
     $id["j_$k"] = $j->id;
 }
+$id['cipher'] = Illuminate\Support\Facades\Crypt::encryptString('synthetic-token'); // رمزُ وصلةٍ اصطناعيّ (‎cast: encrypted‎)
 echo json_encode(['id' => $id, 'cookies' => $cookies]);

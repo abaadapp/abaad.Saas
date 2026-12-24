@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs'
 import app from '@adonisjs/core/services/app'
 import { Abort, authProps, type Ctx, type Handler, type Reply, userOf } from '../../settings/http.js'
 import { featureMap, loadShop } from '../../settings/business.js'
+import { parseStr as normalQuery } from '../../settings/php.js'
+import { amendSession } from '../../settings/session.js'
 import { translations } from '../../t5/lang.js'
 import { tableFor } from '../../t4/route_groups.js'
 import { localeFor } from '../../controllers/t4_controller.js'
@@ -67,8 +69,10 @@ export async function showPage(ctx: HttpContext, v: Visit | null, r: Page): Prom
   const base = `${ctx.request.protocol()}://${ctx.request.host()}`
   const bags = session.errors ?? {}
   const errorBag = ctx.request.header('x-inertia-error-bag')
-  const url = ctx.request.url(true)
-  ;(ctx.request as any).url = (qs?: boolean) => (qs ? url : url.split('?')[0])
+  // ‎fullUrl()‎ كما يعيد Symfony كتابتَه: المفاتيحُ مرتّبةٌ ومرمَّزة
+  const [path, qs] = [ctx.request.url(), normalQuery((ctx.request.request.url ?? '').split('?').slice(1).join('?'))]
+  const url = qs ? `${path}?${qs}` : path
+  ;(ctx.request as any).url = (full?: boolean) => (full ? url : path)
   ;(ctx as any).t4 = {
     ...(user && { auth: { ...authProps(user, supporting, locale), impersonationLimit: null, planFeatures: featureMap(shop ?? null) } }),
     translations: translations(locale),
@@ -82,6 +86,12 @@ export async function showPage(ctx: HttpContext, v: Visit | null, r: Page): Prom
   }
   for (const [k, x] of r.headers.h) ctx.response.header(k, String(x))
   ctx.response.header('X-Frame-Options', 'SAMEORIGIN')
+  const inertia = session.inertia ?? {}
+  if (v && inertia.clear_history) { // كما في سلسلة C4: مرّةً بعد الدخول
+    const { clear_history: _, ...rest } = inertia
+    ctx.inertia.clearHistory()
+    await amendSession(v.sid, { put: { inertia: Object.keys(rest).length ? rest : [] } })
+  }
   const out = await ctx.inertia.render(r.page as any, { ...(user ? {} : GUEST), ...JSON.parse(json_encode(r.props)) } as any, { locale, csrfToken: session._token ?? '', routeGroup: group, ziggyJson: JSON.stringify(tableFor(group, base)), ziggyFn })
   if (typeof out === 'object') ctx.response.header('content-type', 'application/json') // Laravel بلا charset، وAdonis يزيدها
   return ctx.response.send(out as any)

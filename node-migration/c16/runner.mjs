@@ -15,12 +15,14 @@ const sealed = unseal
 /** حمولةُ المهمّة: معرّفُها ووقتُها عشوائيّان، والمشفَّرةُ (بريدُ الزائر) تُفكّ */
 const job = (v) => { try { const p = JSON.parse(v); if (!p.data?.command) return v; p.uuid = '«uuid»'; p.createdAt = '«at»'; const c = unseal(p.data.command); p.data.command = c; return JSON.stringify(p) } catch { return v } }
 /** نصُّ عطب الشبكة نصُّ مكتبتها: cURL هناك وfetch هنا */
-const SECRET = { token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (/^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
+// نصُّ استثناء القاعدة نصُّ سائقها (PDO هنا وpg هناك)؛ يُقارَن أنّ عطبًا كُتب
+const DBERR = /^(SQLSTATE\[|boom$)/
+const SECRET = { exception: () => '«استثناء»', token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (DBERR.test(v ?? '') ? '«عطبُ قاعدة»' : /^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
 /** وقتٌ قريبٌ من الآن (يومان) يُقارَن ببعده عنه مقرَّبًا إلى نصف دقيقة: النظامان لا يعملان في ثانيةٍ واحدة */
 const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) return v; const s = (Date.parse(v + '+04:00') - now) / 1000; return Math.abs(s) > 172800 ? v : `«now${Math.round(s / 30) * 30 || ''}»` }
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
 /** صفحةُ 500 في المرجع صفحةُ تنقيح (APP_DEBUG)؛ وما يراه الزائرُ منها يُقارَن في t12/error_page */
-export const stateless = (r) => { if (r?.headers?.['x-inertia-location']) r.headers['x-inertia-location'] = r.headers['x-inertia-location'].replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)).replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); if (r?.location) r.location = r.location.replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 500) { r.text = '«500»'; r.bytes = 0; if (r.json) r.json = { message: 'Server Error' } } if (r?.text) r.text = r.text.replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.retry_after > 57) r[k].retry_after = 60; for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); for (const k of ['json']) if (r?.[k]?.confirmation_code) r[k] = { url: r[k].url.replace(/\/[A-Z0-9]{12}$/, '/«code»').replace(new URL(N).host, new URL(L).host), confirmation_code: r[k].confirmation_code.replace(/^[A-Z0-9]{12}$/, '«code»') }; if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
+export const stateless = (r) => { if (r?.json) r.json = JSON.parse(JSON.stringify(r.json).replaceAll(new URL(N).host, new URL(L).host)); if (r?.headers?.['x-inertia-location']) r.headers['x-inertia-location'] = r.headers['x-inertia-location'].replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)).replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); if (r?.location) r.location = r.location.replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 500) { r.text = '«500»'; r.bytes = 0; if (r.json) r.json = { message: 'Server Error' } } if (r?.text) r.text = r.text.replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.retry_after > 57) r[k].retry_after = 60; for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); for (const k of ['json']) if (r?.[k]?.confirmation_code) r[k] = { url: r[k].url.replace(/\/[A-Z0-9]{12}$/, '/«code»').replace(new URL(N).host, new URL(L).host), confirmation_code: r[k].confirmation_code.replace(/^[A-Z0-9]{12}$/, '«code»') }; if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
 /** وقتٌ بصيغة ISO داخل نصٍّ أو JSON */
 const deep = (v, now) => (typeof v === 'string' ? v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00)/g, (x) => near(x, now)) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'number' && Math.abs(v * 1000 - now) < 172800e3 ? `«now${Math.round((v - now / 1000) / 30) * 30 || ''}»` : typeof v !== 'string' ? deep(v, now) : k === 'value' && row.key === 'google_api_key' ? unseal(v) : SECRET[k] ? SECRET[k](v) : deep(near(v, now), now)]))
@@ -29,11 +31,12 @@ async function delta() {
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort((a, b) => a.id - b.id).map((r) => stable(r, now)), updated: d.updated.sort((a, b) => a.after.id - b.after.id).map((u) => ({ before: stable(u.before, now), after: stable(u.after, now) })), deleted: d.deleted.sort((a, b) => a.id - b.id) }
   return out
 }
-/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
+/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها؛ والصفحةُ السابقة بمضيفٍ واحد */
 const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return '«لا جلسة»' // أُنهيت (خروجٌ أو إبطال) — تظهر في الفرق إن خالف نظامٌ الآخر
-  const { _previous, _token, ...rest } = p
+  const { _token, ...rest } = p
+  if (rest._previous?.url) rest._previous = { ...rest._previous, url: rest._previous.url.replaceAll(new URL(N).host, new URL(L).host).replace(/(\/admin\/[^?]*\?)(.*)$/, (_, a, b) => a + b.split('&').sort().join('&')) } // سلسلةُ C4 لا ترتّب مفاتيحَ الاستعلام كما يرتّبها Symfony (PROGRESS §7)
   if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
   if (rest.google_business_state?.at) rest.google_business_state = { ...rest.google_business_state, state: /^\w{40}$/.test(rest.google_business_state.state) ? '«state»' : rest.google_business_state.state, at: '«at»' }
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
@@ -44,6 +47,8 @@ export const SECRET_APP = 't11-synthetic-platform-app-secret', sign = (body, sec
 /** multipart إلى غير Meta: الأجزاءُ بأسمائها بلا حدٍّ عشوائيّ ولا ترويساتِ Guzzle */
 const unbound = (c) => /multipart/.test(c.type ?? '') ? { ...c, type: 'multipart/form-data', body: [...c.body.matchAll(/name="([^"]+)"[\s\S]*?\r\n\r\n([\s\S]*?)\r\n--/g)].map((m) => [m[1], m[2].replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»')]) } : c
 const slug = (c) => JSON.parse(JSON.stringify(c).replace(/\/i\/[A-Za-z0-9]{22}(?=")/g, '/i/«ورقة»')) // رابطُ الورقة العامّ: رمزُه عشوائيّ
+// ‎WhatsAppOwnApp::abaadAccess‎ يأخذ أوّلَ وصلةٍ للمنصّة بلا ORDER BY: أيُّ الرمزين يخرج يتبدّل بترتيب الصفوف في القرص، في النظامين (LARAVEL-DIFFERENCES C16-ز)
+const line = (c) => (/^Bearer synthetic-token-71000000000000[12]$/.test(c.auth ?? '') && /_whatsapp_business_accounts/.test(c.url) ? { ...c, auth: 'Bearer «منصّة»' } : c)
 /** بايتاتُ الـPDF حكمُها لـC15 (المحرّكُ مختلف): هنا أنّه PDF، وبقيّةُ النداء */
 const paper = (c) => (Array.isArray(c.body) ? { ...c, body: c.body.map((p) => (/^JVBERi/.test(p?.body ?? '') ? { ...p, body: '«pdf»' } : p)) } : c)
 let turn = 0
@@ -54,8 +59,8 @@ async function typed(step) {
   else {
     const last = (await peek()).filter((c) => c.body?.type === 'interactive' && c.body.to === from).at(-1)?.body.interactive
     const all = last?.type === 'button' ? last.action.buttons.map((b) => ({ ...b.reply, kind: 'button_reply' })) : (last?.action?.sections ?? []).flatMap((s) => s.rows.map((r) => ({ id: r.id, title: r.title, kind: 'list_reply' })))
-    const o = typeof step.press === 'number' ? all.at(step.press) : all.find((x) => x.title.includes(step.press))
-    if (!o) throw new Error(`لا خيارَ «${step.press}». آخرُ ما خرج: ${(await peek()).slice(-3).map((c) => JSON.stringify(c.body?.text?.body ?? c.body?.interactive?.body?.text ?? c.body)).join(' ⏎ ').slice(0, 900)}`)
+    const o = step.press?.id ? all.find((x) => x.id.endsWith(':' + step.press.id)) : typeof step.press === 'number' ? all.at(step.press) : all.find((x) => x.title.includes(step.press))
+    if (!o) throw new Error(`لا خيارَ «${step.press?.id ?? step.press}» بين ${all.map((x) => x.id)}. آخرُ ما خرج: ${(await peek()).slice(-3).map((c) => JSON.stringify(c.body?.text?.body ?? c.body?.interactive?.body?.text ?? c.body)).join(' ⏎ ').slice(0, 900)}`)
     if (process.env.C16_JOB) console.log('press', o.title, '/', all.map((x) => x.title).join(' | '))
     Object.assign(m, { type: 'interactive', interactive: { type: o.kind, [o.kind]: { id: step.as_id ?? o.id, title: o.title } } })
   }
@@ -80,7 +85,8 @@ async function send(baseUrl, step, dflt, prev = []) {
     return { status: 0, page: null, headers: {}, location: null }
   }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
-    const arg = JSON.stringify(step.call), out = baseUrl === L ? spawnSync('php', ['c16/call.php', arg], { cwd: POC, encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } }) : spawnSync('node', ['c16/call.mjs', arg], { cwd: POC, encoding: 'utf8' })
+    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
+    const arg = JSON.stringify({ ...step.call, args }), out = baseUrl === L ? spawnSync('php', ['c16/call.php', arg], { cwd: POC, encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } }) : spawnSync('node', ['c16/call.mjs', arg], { cwd: POC, encoding: 'utf8' })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, json: JSON.parse(out.stdout.trim().split('\n').at(-1)) }
   }
@@ -117,7 +123,7 @@ export async function side(baseUrl, def) {
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 /** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
@@ -151,6 +157,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
+    if (def.steps[i].call) return eq(`مُعادُ النداء ${i}`, slug(a.json), slug(JSON.parse(JSON.stringify(b.json).replaceAll(new URL(N).host, new URL(L).host))))
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
@@ -167,6 +174,7 @@ export async function run(def) {
   if (!def.anyDisk) eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)
   if (!parallel) eq('النداءات الخارجيّة', l.calls, n.calls)
+  if (process.env.C16_SHOW) console.log(def.name, JSON.stringify(Object.values(l.sessions).map((x) => x?.errors?.default?.messages ?? x?.toast)), Object.keys(l.rows).join())
   if (process.env.C16_ROWS) console.log(JSON.stringify(l.rows[process.env.C16_ROWS]))
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
@@ -175,6 +183,7 @@ export async function run(def) {
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  if (typeof a === 'string' && typeof b === 'string' && a.length > 260 && a !== b) { let k = 0; while (a[k] === b[k]) k++; a = '…' + a.slice(Math.max(0, k - 60), k + 160); b = '…' + b.slice(Math.max(0, k - 60), k + 160) } // موضعُ الاختلاف لا مطلعُ النصّ
   return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`
 }
 export function print(r) {

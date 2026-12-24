@@ -113,10 +113,13 @@ $conv = SupportConversation::create(['reference' => 'SUP-'.now()->format('Y').'-
 SupportMessage::create(['conversation_id' => $conv->id, 'sender_scope' => 'business', 'body' => 'x', 'external_message_id' => 'wamid.C16.sup', 'is_internal' => false]);
 $lead = CrmLead::create(['phone' => '96893330001', 'phone_raw' => '93330001', 'name' => 'مهتمّ', 'source' => 'manual', 'status' => 'lost', 'stage' => 'lost', 'lost_reason' => 'price', 'lost_note' => 'غالٍ']); $id['lead'] = $lead->id;
 CrmMessage::create(['lead_id' => $lead->id, 'direction' => 'out', 'body' => 'مرحبًا', 'external_message_id' => 'wamid.C16.crm', 'delivery' => 'sent']);
-$sr = DB::table('signup_requests')->orderBy('id')->value('id'); $sd = DB::table('platform_documents')->orderBy('id')->value('id'); $pi = DB::table('invoices')->orderBy('id')->first();
-$id['has_signup'] = (bool) ($sr && $sd);
-if ($sr && $sd) SignupRequestSend::create(['signup_request_id' => $sr, 'document_id' => $sd, 'channel' => 'whatsapp', 'phone' => '96893330002', 'status' => 'sent', 'provider_message_id' => 'wamid.C16.quote', 'idempotency_key' => 'c16', 'sent_at' => now()->subMinutes(5)]);
-if ($pi) PlatformInvoiceSend::create(['business_id' => $pi->business_id, 'invoice_id' => $pi->id, 'kind' => 'invoice', 'phone' => '96893330003', 'status' => 'sent', 'provider_message_id' => 'wamid.C16.pinv', 'sent_at' => now()->subMinutes(5)]);
+// وثيقتا المنصّة اللتان تصلهما حالاتُ رقم أبعاد: عرضُ طلب الاشتراك، وفاتورةُ المنصّة (كانتا بلا صفّ فلا تُبلَغان)
+$sr = DB::table('signup_requests')->insertGetId(['ref' => 'C16-REQ', 'company_name' => 'شركة', 'phone' => '93330002', 'send_status' => 'sent', 'payload' => '{}', 'created_at' => now(), 'updated_at' => now()]);
+$sd = DB::table('signup_request_documents')->insertGetId(['signup_request_id' => $sr, 'number' => 'C16-Q1', 'snapshot' => '{}', 'snapshot_hash' => 'x', 'total' => 10, 'token_hash' => 'c16', 'token_enc' => 'x', 'token_expires_at' => now()->addDay(), 'issued_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+$pi = DB::table('invoices')->insertGetId(['number' => 'C16-PI', 'business_id' => 1, 'amount' => 10, 'status' => 'مدفوعة', 'issued_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+foreach ([['old', 'read', 60], ['quote', 'sent', 5]] as [$k, $st, $ago]) $id['quote_'.$k] = SignupRequestSend::create(['signup_request_id' => $sr, 'document_id' => $sd, 'channel' => 'whatsapp', 'phone' => '96893330002', 'status' => $st, 'provider_message_id' => 'wamid.C16.'.$k, 'idempotency_key' => 'c16'.$k, 'sent_at' => now()->subMinutes($ago)])->id;
+$id['has_signup'] = true;
+PlatformInvoiceSend::create(['business_id' => 1, 'invoice_id' => $pi, 'kind' => 'invoice', 'phone' => '96893330003', 'status' => 'sent', 'provider_message_id' => 'wamid.C16.pinv', 'sent_at' => now()->subMinutes(5)]);
 // ── الطلبُ الآليّ (متجر 5): كلُّ شروطه مستوفاة
 Business::whereKey(5)->update(['customer_invoice_preparation_enabled' => true]); $set(5, 'whatsapp_orders_enabled', '1');
 PaymentGateway::updateOrCreate(['business_id' => 5, 'provider' => 'paymob'], ['mode' => 'test', 'active' => true, 'public_key' => 'omn_pk_test_x', 'secret_key' => 'omn_sk_test_x', 'hmac_secret' => 'hmac', 'api_key' => 'apikey', 'card_integration_id' => '1234']);
@@ -132,5 +135,7 @@ $id['ig_verify'] = App\Support\InstagramPlatform::verifyToken();
 // حمولةُ كلّ مهمّةٍ كما يكتبها Laravel، بمعرّفٍ يُبدَّل في السيناريو
 Illuminate\Support\Facades\Queue::setDefaultDriver('database');
 foreach (['SendWhatsAppMessage' => 'whatsapp', 'AnswerInstagramEvent' => 'default', 'RequestWhatsAppCoexistenceSync' => 'whatsapp', 'IssueWhatsAppOrderPayment' => 'whatsapp'] as $k => $q) { $n = "App\\Jobs\\$k"; app('queue')->connection('database')->pushOn($q, new $n(424242)); $id['jobs'][$k] = DB::table('jobs')->orderByDesc('id')->value('payload'); DB::table('jobs')->orderByDesc('id')->limit(1)->delete(); }
+$id['invoice_type'] = (new CustomerInvoice)->getMorphClass();
+$id['app_url'] = rtrim((string) config('app.url'), '/');
 $id['cache_prefix'] = config('cache.prefix');
 echo json_encode($id, JSON_UNESCAPED_UNICODE)."\n";

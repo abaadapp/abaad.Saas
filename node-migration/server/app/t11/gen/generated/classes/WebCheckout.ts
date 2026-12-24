@@ -20,9 +20,9 @@ import { R, F, ValidationException } from '../../runtime/index.js'
 export class WebCheckout {
   static fqcn = "App\\Support\\Store\\WebCheckout"
   static get BOUTIQUE_PRICES(): any { return R.once(this, 'BOUTIQUE_PRICES', () => "_boutique_prices") }
-  static get MAX_ADDONS(): any { return R.once(this, 'MAX_ADDONS', () => 20) }
   static get MAX_LINES(): any { return R.once(this, 'MAX_LINES', () => 40) }
   static get MAX_QTY(): any { return R.once(this, 'MAX_QTY', () => 50) }
+  static get MAX_ADDONS(): any { return R.once(this, 'MAX_ADDONS', () => 20) }
   static get MAX_ADDON_QTY(): any { return R.once(this, 'MAX_ADDON_QTY', () => 20) }
 
   static async addons($raw: any): Promise<any> {

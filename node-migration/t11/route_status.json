@@ -17,19 +17,19 @@
  ],
  "POST admin/integrations/instagram/automations/{automation}/status": [
   "complete",
-  "1 سيناريو"
+  "4 سيناريو"
  ],
  "DELETE admin/integrations/instagram/automations/{automation}": [
   "complete",
-  "1 سيناريو"
+  "3 سيناريو"
  ],
  "PUT admin/integrations/instagram/automations/{automation}": [
   "complete",
-  "1 سيناريو"
+  "2 سيناريو"
  ],
  "GET admin/integrations/instagram/automations": [
   "complete",
-  "76 طلب صفحة"
+  "10 سيناريو · 76 طلب صفحة"
  ],
  "POST admin/integrations/instagram/automations": [
   "complete",
@@ -49,11 +49,11 @@
  ],
  "GET admin/integrations/instagram": [
   "complete",
-  "76 طلب صفحة"
+  "9 سيناريو · 76 طلب صفحة"
  ],
  "GET admin/integrations/whatsapp-business": [
   "complete",
-  "148 طلب صفحة"
+  "26 سيناريو · 148 طلب صفحة"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
   "complete",
@@ -73,7 +73,7 @@
  ],
  "GET admin/integrations/whatsapp/automations": [
   "complete",
-  "56 طلب صفحة"
+  "10 سيناريو · 56 طلب صفحة"
  ],
  "POST admin/integrations/whatsapp/automations": [
   "complete",
@@ -81,11 +81,11 @@
  ],
  "POST admin/integrations/whatsapp/billing/request": [
   "complete",
-  "6 سيناريو · منها تزامن"
+  "22 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/billing/retry": [
   "complete",
-  "3 سيناريو"
+  "12 سيناريو"
  ],
  "DELETE admin/integrations/whatsapp/connect": [
   "complete",
@@ -93,11 +93,11 @@
  ],
  "POST admin/integrations/whatsapp/connect": [
   "complete",
-  "35 سيناريو"
+  "56 سيناريو"
  ],
  "POST admin/integrations/whatsapp/embedded-signup/callback": [
   "complete",
-  "17 سيناريو · منها تزامن"
+  "59 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/guided-orders": [
   "complete",
@@ -121,15 +121,15 @@
  ],
  "POST admin/integrations/whatsapp/test": [
   "complete",
-  "7 سيناريو"
+  "67 سيناريو"
  ],
  "GET admin/integrations/whatsapp": [
   "complete",
-  "148 طلب صفحة"
+  "61 سيناريو · 148 طلب صفحة"
  ],
  "GET admin/integrations": [
   "complete",
-  "148 طلب صفحة"
+  "27 سيناريو · 148 طلب صفحة"
  ],
  "POST admin/marketing/whatsapp/campaigns/optouts": [
   "deferred",
@@ -193,7 +193,7 @@
  ],
  "GET admin/whatsapp-inbox/poll": [
   "complete",
-  "56 طلب صفحة"
+  "3 سيناريو · 56 طلب صفحة"
  ],
  "POST admin/whatsapp-inbox/{chat}/follow-up": [
   "complete",
@@ -205,7 +205,7 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/order/close": [
   "complete",
-  "5 سيناريو · منها تزامن"
+  "8 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-link": [
   "partial501",
@@ -213,19 +213,19 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-paid": [
   "complete",
-  "4 سيناريو"
+  "9 سيناريو"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/take-over": [
   "complete",
-  "6 سيناريو · منها تزامن"
+  "7 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/reply": [
   "complete",
-  "43 سيناريو · منها تزامن"
+  "51 سيناريو · منها تزامن"
  ],
  "GET admin/whatsapp-inbox": [
   "complete",
-  "6 سيناريو · 310 طلب صفحة"
+  "29 سيناريو · 310 طلب صفحة"
  ],
  "POST connect/whatsapp/register": [
   "complete",
@@ -233,15 +233,15 @@
  ],
  "GET connect/whatsapp/{token}": [
   "complete",
-  "11 سيناريو"
+  "18 سيناريو"
  ],
  "GET connect/whatsapp": [
   "complete",
-  "7 سيناريو"
+  "20 سيناريو"
  ],
  "POST connect/whatsapp": [
   "complete",
-  "7 سيناريو · منها تزامن"
+  "20 سيناريو · منها تزامن"
  ],
  "GET instagram/deletion/{code}": [
   "complete",
@@ -249,11 +249,11 @@
  ],
  "POST webhooks/instagram/deauthorize": [
   "complete",
-  "14 سيناريو"
+  "16 سيناريو"
  ],
  "POST webhooks/instagram/deletion": [
   "complete",
-  "14 سيناريو"
+  "19 سيناريو"
  ],
  "GET webhooks/instagram": [
   "complete",
@@ -261,7 +261,7 @@
  ],
  "POST webhooks/instagram": [
   "complete",
-  "13 سيناريو · منها تزامن"
+  "31 سيناريو · منها تزامن"
  ],
  "GET webhooks/whatsapp/m/{key}": [
   "complete",
@@ -269,7 +269,7 @@
  ],
  "POST webhooks/whatsapp/m/{key}": [
   "complete",
-  "8 سيناريو"
+  "14 سيناريو"
  ],
  "GET webhooks/whatsapp": [
   "complete",
@@ -277,6 +277,6 @@
  ],
  "POST webhooks/whatsapp": [
   "complete",
-  "253 سيناريو · منها تزامن"
+  "395 سيناريو · منها تزامن"
  ]
 }

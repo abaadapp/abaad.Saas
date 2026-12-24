@@ -363,7 +363,7 @@ const to = (u: any, st: any = 302) => { const r = new Redirect('', int(st)); r.h
 export const X = {
   redirect: (u: any = null, st: any = 302): any =>
     u === null ? { away: (x: any, c: any = 302) => to(x, c), to: (x: any, c: any = 302) => to(conf.absolute(s(x)), c), route: (n: any, p: any = null, c: any = 302) => to(route_(s(n), p), c), back: () => X.back() } : to(conf.absolute(s(u)), st),
-  back: (st: any = 302) => { const r = to(ctx().session?.get('_previous.url') ?? conf.absolute('/'), st); r.isBack = true; return r },
+  back: (st: any = 302) => { const r = to(((ctx().request as any)?.http?.request?.header?.('referer') || null) /* ‎UrlGenerator::previous‎: الترويسةُ ثمّ الجلسة */ ?? ctx().session?.get('_previous.url') ?? conf.absolute('/'), st); r.isBack = true; return r },
   csrf_token: () => ctx().session!.get('_token') ?? '',
   env: (k: any, d: any = null) => {
     // ‎APP_KEY‎ في عمليّة Node مفتاحُ Adonis لا مفتاحُ Laravel

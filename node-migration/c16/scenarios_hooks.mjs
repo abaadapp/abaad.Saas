@@ -211,6 +211,7 @@ export default (id) => {
     ...[['deauthorize', 'instagram_connections'], ['deletion', 'instagram_data_deletions']].flatMap(([p, table]) => [
       h(`ig ${p} حسابٌ مربوط`, true, { raw: 'signed_request=' + signed({ algorithm: 'HMAC-SHA256', user_id: '99000000000000001', issued_at: 1 }), type: 'application/x-www-form-urlencoded', path: `${IG}/${p}`, must: table }),
       h(`ig ${p} بمعرّف الحساب`, true, { raw: 'signed_request=' + signed({ algorithm: 'hmac-sha256', user_id: IG1 }), type: 'application/x-www-form-urlencoded', path: `${IG}/${p}`, must: table }),
+      ...['99000000000000001', IG1].map((u, i) => h(`ig ${p} multipart ${i}`, true, { raw: `--zz\r\nContent-Disposition: form-data; name="signed_request"\r\n\r\n${signed({ algorithm: 'HMAC-SHA256', user_id: u, issued_at: 1 })}\r\n--zz--\r\n`, type: 'multipart/form-data; boundary=zz', path: `${IG}/${p}`, must: table })),
       h(`ig ${p} JSON`, { signed_request: signed({ algorithm: 'HMAC-SHA256', user_id: '1' }) }, { path: `${IG}/${p}`, expect: 200 }),
       h(`ig ${p} بلا معرّف`, { signed_request: signed({ algorithm: 'HMAC-SHA256' }) }, { path: `${IG}/${p}`, expect: 200 }),
       h(`ig ${p} خوارزميّةٌ أخرى`, { signed_request: signed({ algorithm: 'none', user_id: IG1 }) }, { path: `${IG}/${p}`, expect: 400 }),

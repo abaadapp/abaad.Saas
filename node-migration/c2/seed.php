@@ -10,6 +10,7 @@
 //   متجر «كبير»: DemoStore (مولّد Laravel نفسه) — أكثر من 500 صفّ في تقاريره (اختبار السقف).
 //
 // يُشغَّل مرّةً على قاعدةٍ نظيفة (c2/db.sh seed يأخذ لقطةً ويعيدها).
+putenv('INERTIA_DEVTOOLS_ENABLED=false'); $_ENV['INERTIA_DEVTOOLS_ENABLED'] = $_SERVER['INERTIA_DEVTOOLS_ENABLED'] = 'false'; // كما في servers.sh: فهرسُ الأداة يكبر مع كلّ بذر حتّى تنفد الذاكرة
 require dirname(__DIR__).'/t4/boot.php';
 
 use App\Models\{Addon, BankAccount, BankStatementLine, Boutique, BoutiqueSettlement, Branch, BranchStock, BranchTransfer, BranchSupplyRequest, Business, Category, Coupon, Currency, Customer, CustomerInvoice, CustomerPayment, Expense, FixedAsset, GoodsReceiptNote, Order, OrderItem, PayrollRun, Product, PurchaseOrder, Season, Setting, StockTransfer, Supplier, SupplierInvoice, User};
@@ -164,6 +165,11 @@ $sell = function (User $u, Branch $b, string $when, array $lines, string $method
     if ($res->getStatusCode() === 422 && preg_match('/والصحيح ([\d,.]+)/u', (string) (json_decode($res->getContent(), true)['message'] ?? ''), $m)) { $res = $call($u, 'POST', '/pos/checkout', ['expected_total' => (float) str_replace(',', '', rtrim($m[1], '.'))] + $body, $must, ['current_branch' => $b->id]); }
     return $res->getStatusCode() < 400 ? Order::where('business_id', $u->business_id)->where('is_held', false)->latest('id')->first() : null;
 };
+// موظّفٌ ترك العمل وله بيع، وهدفٌ شهريّ، وعميلٌ حُذف كان راكدًا ورقمُه ناقص، والعميلُ النقديّ العامّ بلا رقم، ومهلةُ ركودٍ لمتجر أ وحده
+$leaver = User::create(['business_id' => 1, 'name' => 'موظّف غادر', 'email' => 'c2-left@poc.test', 'password' => 'x', 'role' => 'cashier', 'status' => 'نشط']);
+DB::table('users')->whereIn('id', [$owner->id, $cashier->id])->update(['monthly_target' => 333.333]);
+$C['stale'] = $cust(1, 'عميل راكد حُذف', '9211'); $cust(1, 'عميل نقدي', null); $set(1, ['dormant_customer_days' => '10']);
+$sell($leaver, $main, '2025-03-10 11:00:00', [[$P['ROSE'], 40]], 'نقدي', ['customer_id' => $C['stale']->id], false); $sell($leaver, $main, $now0->copy()->startOfMonth()->addHours(11)->toDateTimeString(), [[$P['ROSE'], 60]], 'نقدي', [], false);
 $sellers = [$cashier, $sales, $owner]; $branches = [$main, $second, $third]; $methods = ['نقدي', 'بطاقة', 'تحويل بنكي', 'نقدي'];
 $skus = ['ROSE', 'BAISA', 'CANDLE', 'DISC', 'TEN', 'EXEMPT', 'SERVICE', 'NOCOST', 'STEM', 'TIE1', 'TIE2', 'BAG', 'SCARF'];
 $people = [null, $C['salem'], $C['sara'], null, $C['renamed']];
@@ -353,6 +359,8 @@ foreach (['2026-01', '2026-02', $now0->copy()->subMonth()->format('Y-m')] as $pe
 foreach (['2025-02-03', '2026-01-01', $now0->toDateString()] as $day) { $at(Carbon::parse($day.' 10:10:00')->min($now0)); $call($owner, 'POST', '/admin/finance/transactions', ['kind' => 'cash_to_bank', 'amount' => 50.25], false); $call($owner, 'POST', '/admin/finance/transactions', ['kind' => 'bank_to_cash', 'amount' => 20], false); }
 foreach ([['2025-01-31', 'إيداع', 'R1', '150.125', BankStatementLine::MATCHED], ['2025-02-01', 'رسوم', null, '-2.500', BankStatementLine::UNMATCHED], ['2026-01-01', 'تحويل', 'R3', '99.999', BankStatementLine::UNMATCHED], [$now0->toDateString(), 'إيداع اليوم', 'R4', '10', BankStatementLine::MATCHED], [$now0->copy()->startOfMonth()->toDateString(), 'إيداع', 'R5', '20.005', BankStatementLine::UNMATCHED]] as [$d, $t, $r, $a, $s]) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => $d, 'description' => $t, 'reference' => $r, 'amount' => $a, 'match_status' => $s]); }
 
+// الفواتيرُ التالية تأخذ أرقامَ طلباتٍ قائمة: ساعةُ الطلب لا تُنسب إلى فاتورةٍ برقمه (الوصلُ بالنوع لا بالرقم وحده)
+$same = DB::table('orders')->where('business_id', 1)->where('id', '>', DB::table('customer_invoices')->max('id'))->whereRaw('extract(hour from ordered_at) > 0')->min('id'); if ($same) { DB::statement("select setval(pg_get_serial_sequence('customer_invoices', 'id'), ?, false)", [$same]); }
 // متساوون في التاريخ: يفصلهم المعرّف
 foreach ([1, 2] as $k) { $sell($owner, $main, $now0->copy()->subMinutes(30)->toDateTimeString(), [[$P['ROSE'], $k]], 'نقدي', ['customer_id' => $C['sara']->id], false); $invoice($C['ministry'], $main, $now0->copy()->subDays(1)->toDateString(), [['توريد متساوٍ '.$k, $k, 11.5]]); }
 foreach ([1, 2] as $k) { BankStatementLine::create(['business_id' => 1, 'bank_account_id' => $bank->id, 'date' => '2025-02-01', 'description' => 'سطر متساوٍ '.$k, 'amount' => $k, 'match_status' => BankStatementLine::UNMATCHED]); $season(['name' => 'موسم متساوٍ '.$k, 'starts_at' => '2025-06-01', 'ends_at' => '2025-06-0'.(3 + $k)]);
@@ -373,11 +381,45 @@ foreach (['2026-02-01', '2026-03-01', '2026-03-01', '2026-04-01'] as $k => $day)
 
 // يومٌ كلُّ بيعه بلا ثمن، وصنفٌ بيع بكلفةٍ صفرٍ مكتوبة ثمّ كُتبت كلفتُه، وصنفٌ هالكُه عُشر استهلاكه بالضبط
 $free = Product::create(['business_id' => 1, 'sku' => 'C2-FREE', 'name' => 'بطاقة إهداء', 'price' => 0, 'cost' => 0, 'quantity' => 2400, 'alert_qty' => 0, 'active' => true, 'published' => true]); foreach ($branches as $b) { BranchStock::create(['business_id' => 1, 'branch_id' => $b->id, 'product_id' => $free->id, 'quantity' => 800]); }
-$sell($owner, $main, '2024-06-10 12:00:00', [[$free, 2]], 'نقدي', [], false); $sell($owner, $main, '2025-02-15 13:00:00', [[$free, 4], [$P['ROSE'], 1]], 'نقدي', [], false);
+$sell($owner, $main, '2024-06-10 12:00:00', [[$free, 2]], 'نقدي', [], false); $seasons['val']->products()->attach([$free->id]); $sell($owner, $main, '2025-02-15 13:00:00', [[$free, 4, ['season_id' => $seasons['val']->id]], [$P['ROSE'], 1]], 'نقدي', [], false);
+// طلبٌ بكوبونٍ أُلغي: لا يُحسب في التسويق
+if ($coupon = DB::table('coupons')->where('business_id', 1)->value('code')) { if ($co = $sell($owner, $main, '2026-04-18 12:00:00', [[$P['ROSE'], 9]], 'نقدي', ['coupon_code' => $coupon], false)) { DB::table('orders')->where('id', $co->id)->whereNull('coupon_code')->update(['coupon_code' => $coupon]); $at('2026-04-18 12:30:00'); $call($owner, 'DELETE', '/admin/orders/'.$co->number, ['reason' => 'اختبار'], false); } }
 $sell($owner, $main, '2024-05-05 12:00:00', [[$P['NOCOST'], 10]], 'نقدي', [], false); $at('2024-05-06 11:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $main->id, 'product_id' => $P['STEM']->id, 'quantity_delta' => -3, 'reason' => 'تلف', 'adjusted_at' => '2024-05-06'], false); $at('2024-05-06 12:00:00'); $call($owner, 'POST', '/admin/inventory/adjustments', ['branch_id' => $main->id, 'product_id' => $W[1]->id, 'quantity_delta' => -3, 'reason' => 'تلف', 'adjusted_at' => '2024-05-06'], false);
+// ───── روابطُ دفعٍ لمتجر أ: الرابطُ كما يُحفظ بعد إنشائه (الإنشاءُ نفسُه يتّصل بـPaymob فلا يُطلب)، والدفعُ بإشعارٍ موقَّعٍ بسرٍّ وهميّ يقرؤه Laravel نفسُه — كما في c6/seed.php
+// عقدٌ مع C8 (PROGRESS-C2 §7): روابطُ متجر أ المدفوعةُ من C2 وحده؛ وc8/world.mjs يربط أوّل 12 سندًا غير ملغى من المتجر نفسه، فتسبقُها هنا 12 سندًا بلا رابط — لا سندَ يحمل رابطين (customer_payment_id فريد)
+$bare = fn () => CustomerPayment::where('business_id', 1)->whereNull('cancelled_at')->count();
+foreach ([['2025-10-05', 10.005, 'salem', 'نقدي'], ['2025-12-31', 7.335, 'sara', 'بطاقة'], ['2026-01-01', 0.005, 'salem', 'نقدي'], ['2026-02-28', 33.333, 'sara', 'نقدي'], ['2026-06-30', 100, 'ministry', 'بطاقة'], ['2026-07-01', 1.001, 'hotel', 'نقدي']] as [$day, $sum, $who, $how]) { $prepaid($sum, $day, ['customer_id' => $C[$who]->id, 'method' => $how]); }
+if ($bare() < 12) { fwrite(STDERR, 'سنداتُ متجر أ بلا رابط: '.$bare()." < 12 — سيتعارض c8/world.mjs مع روابط C2\n".json_encode(array_slice($refused, -6), JSON_UNESCAPED_UNICODE)); exit(1); }
+App\Models\PaymentGateway::create(['business_id' => 1, 'provider' => 'paymob', 'public_key' => 'pk_fake', 'secret_key' => 'sk_fake', 'hmac_secret' => 'c2-hmac', 'api_key' => 'ak_fake', 'card_integration_id' => '1', 'mode' => 'live', 'active' => true]);
+App\Models\PaymentGateway::create(['business_id' => 2, 'provider' => 'paymob', 'public_key' => 'pk_fake', 'secret_key' => 'sk_fake', 'hmac_secret' => 'x', 'api_key' => 'ak_fake', 'card_integration_id' => '1', 'mode' => 'live', 'active' => false]); // كاملةُ المفاتيح ومطفأة: ليست جاهزة
+$link = fn (string $key, Customer $cu, ?CustomerInvoice $v, float $amount, array $more = []) => App\Models\CustomerPaymentLink::create($more + ['business_id' => 1, 'customer_id' => $cu->id, 'customer_invoice_id' => $v?->id, 'reference' => 'pay-c2-'.$key, 'provider_order_id' => '9'.crc32($key), 'provider_link_id' => 'L'.$key, 'amount' => $amount, 'currency' => 'OMR', 'status' => 'pending', 'is_live' => true, 'expires_at' => $now0->copy()->addDays(5), 'created_by' => $owner->id, 'meta' => ['state' => 'created']]);
+$notice = function (App\Models\CustomerPaymentLink $l, string $when, array $more = []) use ($http, $at, &$stats, &$refused) {
+    static $txn = 7000; $at($when); Auth::guard('web')->forgetUser();
+    $obj = $more + ['id' => ++$txn, 'amount_cents' => (int) round($l->amount * 1000), 'currency' => 'OMR', 'created_at' => Carbon::now()->format('Y-m-d\TH:i:s.000000'), 'error_occured' => false, 'has_parent_transaction' => false, 'integration_id' => 1, 'is_3d_secure' => true, 'is_auth' => false, 'is_capture' => false, 'is_refunded' => false, 'is_standalone_payment' => true, 'is_voided' => false, 'is_live' => true, 'owner' => 5, 'pending' => false, 'success' => true, 'order' => ['id' => (int) $l->provider_order_id, 'merchant_order_id' => $l->reference], 'source_data' => ['pan' => '2346', 'sub_type' => 'MasterCard', 'type' => 'card'], 'data' => ['message' => 'Approved']];
+    $flat = implode('', array_map(function ($f) use ($obj) { $v = data_get($obj, $f); return is_bool($v) ? ($v ? 'true' : 'false') : (string) $v; }, ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']));
+    $r = Request::create('/webhooks/paymob?hmac='.hash_hmac('sha512', $flat, 'c2-hmac'), 'POST', [], [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '127.0.0.1'], json_encode(['type' => 'TRANSACTION', 'obj' => $obj]));
+    Cache::flush(); app()->forgetScopedInstances(); $r->setLaravelSession(app('session')->driver()); $res = $http->handle($r); $ok = $res->getStatusCode() < 400; $stats['paymob notice'][$ok ? 'ok' : 'refused'] = ($stats['paymob notice'][$ok ? 'ok' : 'refused'] ?? 0) + 1;
+    if (! $ok) { $refused[] = [$when, 'paymob '.$l->reference, $res->getStatusCode(), $res->getContent(), '']; } $l->refresh();
+};
+$open = CustomerInvoice::where('business_id', 1)->where('status', CustomerInvoice::ISSUED)->orderByDesc('id')->get()->filter(fn ($i) => $i->outstanding() > 30)->values(); $fromOrder = $fo ?? null;
+$paid = ['inv' => $link('inv', $open[0]->customer, $open[0], 25.125), 'free' => $link('free', $C['salem'], null, 12.345), 'inv2' => $link('inv2', $open[1]->customer, $open[1], 10, ['created_by' => $manager->id]), 'part' => $link('part', $C['sara'], null, 40), 'void' => $link('void', $C['sara'], null, 7.5, ['created_by' => null]), 'odd' => $link('odd', $open[2]->customer, $open[2], 9), 'twice' => $link('twice', $C['salem'], null, 3.3), 'dead' => $link('dead', $C['salem'], null, 6)];
+if ($fromOrder && $fromOrder->fresh()->outstanding() > 1) { $paid['order'] = $link('order', $fromOrder->customer, $fromOrder, 1); }
+$days = ['inv' => '2026-05-04 10:00:00', 'free' => '2026-05-04 10:00:00', 'inv2' => '2026-02-28 23:59:59', 'part' => '2026-03-01 00:00:00', 'void' => '2025-12-31 23:59:59', 'odd' => $now0->copy()->subHours(2)->toDateTimeString(), 'twice' => $now0->copy()->startOfMonth()->addHours(3)->toDateTimeString(), 'dead' => '2026-04-15 12:00:00', 'order' => '2025-11-04 09:30:00'];
+foreach ($paid as $k => $l) { $notice($l, $days[$k]); }
+$later = $now0->copy()->subHour()->toDateTimeString();
+$notice($paid['part'], $later, ['has_parent_transaction' => true, 'amount_cents' => 15250]); $notice($paid['void'], $later, ['id' => (int) $paid['void']->provider_transaction_id, 'is_voided' => true]); $notice($paid['twice'], $later);
+$notice($paid['odd'], $later, ['id' => (int) $paid['odd']->provider_transaction_id, 'is_refunded' => true]);
+if ($p = CustomerPayment::find($paid['dead']->customer_payment_id)) { $at($later); $call($owner, 'POST', '/admin/customer-payments/'.$p->id.'/cancel', ['reason' => 'خطأ'], false); }
+$pendingInvoice = $open[3] ?? $open[0]; $link('wait1', $C['ministry'], $pendingInvoice, 5.5); $link('wait2', $C['ministry'], $pendingInvoice, 9999.5); $link('wait3', $C['salem'], null, 8.25, ['expires_at' => null]); $link('late', $C['salem'], null, 77, ['expires_at' => $now0->copy()->subDay()]); $link('trial', $C['salem'], null, 66, ['is_live' => false]);
+if ($void = CustomerInvoice::where('business_id', 1)->where('status', CustomerInvoice::CANCELLED)->first()) { $link('gone', $C['hotel'], $void, 11); }
+// تجهيزٌ على فاتورة: فرعُه وموعدُه يظهران في صفّ التحصيل حين لا فرعَ للفاتورة
+DB::table('customer_invoice_preparations')->insert(['business_id' => 1, 'customer_invoice_id' => $open[2]->id, 'branch_id' => $second->id, 'fulfillment_type' => 'pickup', 'scheduled_for' => '2026-12-28 16:30:00', 'created_at' => $now0, 'updated_at' => $now0]);
+// دفعُ طلبٍ إلكترونيّ أُرسل ردُّه إلى البوّابة: طلبٌ قائم وآخرُ ملغى
+foreach ([['!=', 'a'], ['=', 'b']] as [$op, $k]) { if ($oid = DB::table('orders')->where('business_id', 1)->where('branch_id', $main->id)->where('status', $op, Order::CANCELLED)->max('id')) { DB::table('store_payment_intents')->insert(['business_id' => 1, 'order_id' => $oid, 'reference' => 'C2-R'.$k, 'payload' => '{}', 'refund_status' => App\Models\StorePaymentIntent::REFUND_SENT, 'created_at' => $now0, 'updated_at' => $now0]); } }
+
 // ───── آخر اللمسات: عميلٌ حُذف، وآخر أُعيدت تسميته، وفرعٌ له تاريخ ثمّ حُذف، وفترةٌ مقفلة ─────
 $at($now0);
-$C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete();
+$C['renamed']->update(['name' => 'اسم جديد']); $C['gone']->delete(); $C['stale']->delete(); $leaver->delete();
 // محذوفاتٌ ناعمة: لا تُقرأ في القوائم ويبقى تاريخُها — مصروفٌ مدفوع (من بابه)، وحركةٌ ماليّة، وصنفٌ، وفرع، وموظّفٌ باع
 $gone = $expense($owner, $now0->toDateString(), ['type' => 'إيجار', 'amount' => 777.777, 'method' => 'نقدي', 'branch_id' => $main->id]); $at($now0); if ($gone) { $call($owner, 'DELETE', '/admin/expenses/'.$gone->id, [], false); }
 $loose = $expense($owner, '2024-11-15', ['type' => 'نوعٌ حُذف', 'amount' => 55.5, 'method' => 'نقدي', 'status' => 'غير مدفوع']); $at($now0); if ($loose) { $loose->delete(); }
@@ -473,7 +515,7 @@ foreach (App\Support\BoutiqueAccess::ACTIVITY_SUBJECTS as $subject) { App\Suppor
 $pc = Customer::create(['business_id' => 3, 'name' => 'عميل رابط', 'phone' => '92444444']);
 DB::table('customer_payment_links')->insert(['business_id' => 3, 'customer_id' => $pc->id, 'reference' => 'C2-LINK', 'amount' => 5, 'currency' => 'OMR', 'is_live' => true, 'created_at' => $now0, 'updated_at' => $now0]);
 DB::table('store_payment_intents')->insert(['business_id' => 3, 'reference' => 'C2-INTENT', 'payload' => '{}', 'refund_status' => App\Models\StorePaymentIntent::REFUND_SENT, 'created_at' => $now0, 'updated_at' => $now0]);
-DB::table('payment_gateways')->insert(['business_id' => 3, 'provider' => 'paymob', 'public_key' => 'synthetic', 'secret_key' => 'synthetic', 'hmac_secret' => 'synthetic', 'card_integration_id' => '1', 'api_key' => 'synthetic', 'mode' => 'test', 'active' => true, 'created_at' => $now0, 'updated_at' => $now0]);
+DB::table('payment_gateways')->insert(['business_id' => 3, 'provider' => 'paymob', 'public_key' => 'synthetic', 'secret_key' => encrypt('synthetic', false), 'hmac_secret' => encrypt('synthetic', false), 'card_integration_id' => '1', 'api_key' => encrypt('synthetic', false), 'mode' => 'test', 'active' => true, 'created_at' => $now0, 'updated_at' => $now0]);
 
 
 Carbon::setTestNow();
@@ -486,6 +528,7 @@ Branch::create(['business_id' => $Z->id, 'name' => 'فرع حُذف'])->delete()
 $zo = User::create(['business_id' => $Z->id, 'name' => 'مالك الفرع الواحد', 'email' => 'c2-one@poc.test', 'password' => 'x', 'role' => 'admin', 'status' => 'نشط']); $zo->forceFill(['password' => $owner->password])->saveQuietly();
 $zc = Customer::create(['business_id' => $Z->id, 'name' => 'عميل الفرع الواحد', 'phone' => '92333333', 'allow_credit_sales' => true]);
 foreach ([['2026-03-05', 30.5, 12], ['2026-03-06', 18.25, 0]] as [$day, $sum, $paid]) { $at($day.' 10:00:00'); Auth::guard('web')->setUser($zo->fresh()); try { $zi = CustomerInvoices::issue(CustomerInvoices::create($Z->id, $zc, [], [['description' => 'خدمة', 'quantity' => 1, 'unit_price' => $sum]], $zo->id), $zo->id); if ($paid) { $call($zo, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $zc->id, 'customer_invoice_id' => $zi->id, 'amount' => $paid, 'method' => 'نقدي'], false); } } catch (Throwable $e) { $refused[] = ['', 'one-branch invoice', 0, $e->getMessage(), '']; } }
+require __DIR__.'/seed_plans.php'; // متاجرُ أنواع الاشتراك: بعد كلّ ما سبق فلا يتغيّر رقمُ متجر
 Carbon::setTestNow();
 
 $tb = [1 => Ledger::trialBalance(1)['balanced'], 2 => Ledger::trialBalance(2)['balanced']];

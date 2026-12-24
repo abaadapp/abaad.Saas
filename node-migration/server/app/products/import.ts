@@ -2,8 +2,8 @@
  * C14 — ProductImportExportController: رفعُ ملفّ المنتجات، ومطابقةُ أعمدته، ومعاينتُه، وتطبيقُه دفعةً واحدة، والتراجعُ عن آخر دفعة.
  * الملفُّ يعيش في الجلسة بين الخطوات (ImportSession)؛ والكمّيّاتُ تكتب رفوفَها وقيودَها كحفظ المنتج، ويحمل سجلُّ الدفعة ما يلزم لردّها.
  */
-import { now, stamp } from '../console/clock.js'
-import { fit, LedgerRefused, post } from '../console/support/ledger.js'
+import { reverse } from '../console/support/ledger_reverse.js'
+import { LedgerRefused } from '../console/support/ledger.js'
 import * as V from '../core/validation/generated/admin_product_import_export_controller.js'
 import { isArr, jsonDecode, PhpArray, str, toJs, type PhpValue } from '../core/validation/php.js'
 import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
@@ -261,29 +261,11 @@ export const confirm: Handler = async (c) => {
 }
 
 // ───────── التراجع ─────────
-/** Ledger::reverse — قيدٌ معاكس يحمل مرجعَ الأصل، والأصلُ يُختم معكوسًا */
-async function reverse(c: Ctx, tx: Q, entryId: unknown, reason: string): Promise<void> {
-  const original = await first(tx, 'select * from journal_entries where id = $1 for update', [entryId])
-  if (!original || original.reversed_at) return
-  const rows = await all(tx, 'select l.debit, l.credit, l.memo, l.account_id from journal_lines l where l.journal_entry_id = $1 order by l.id', [original.id])
-  if (rows.length < 2) return
-  const accounts = new Map((await all(tx, 'select * from accounts where id = any($1::bigint[])', [rows.map((l) => l.account_id)])).map((a) => [a.id, a]))
-  const tail = reason ? ` — ${reason}` : ''
-  const source = original.sourceable_id === null ? null : { type: original.sourceable_type, id: Number(original.sourceable_id), business_id: c.bid }
-  const made = await post(Stock.ledgerOn(c, tx), {
-    bid: c.bid,
-    description: fit(fit(c.t('عكس: ') + original.description, Math.max(0, 255 - [...tail].length)) + tail),
-    lines: rows.map((l) => ({ account: accounts.get(l.account_id)!, debit: Number(l.credit), credit: Number(l.debit), memo: l.memo })),
-    date: now(), source: fit(c.t('عكس ') + original.source, 30), branchId: original.branch_id, userId: Number(c.user.id), from: source, unwinding: true,
-  })
-  await run(tx, 'update journal_entries set reverses_id = $2, updated_at = $3 where id = $1', [made.id, original.id, stamp()])
-  await run(tx, 'update journal_entries set reversed_at = $2, updated_at = $2 where id = $1', [original.id, stamp()])
-}
 async function reverseEntriesOf(c: Ctx, tx: Q, movements: unknown[], reason: string): Promise<void> {
   const chosen = movements.map(phpInt).filter(Boolean)
   if (!chosen.length) return
   const entries = await all(tx, "select id from journal_entries where business_id = $1 and sourceable_type = 'App\\Models\\InventoryMovement' and sourceable_id = any($2::bigint[]) and reversed_at is null and reverses_id is null order by id", [c.bid, chosen])
-  for (const e of entries) await reverse(c, tx, e.id, reason)
+  for (const e of entries) await reverse(Stock.ledgerOn(c, tx), Number(e.id), null, Number(c.user.id), reason)
 }
 const shelvesOf = (u: Row): [number, number][] => Object.entries(u.deltas ?? {}).map(([k, v]) => [Number(k), phpInt(v)])
 const movedStock = (u: Row) => phpInt(u.moved) !== 0 || shelvesOf(u).some(([, d]) => d !== 0)

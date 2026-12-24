@@ -23,3 +23,7 @@ for line, name in OLD.items():
 if 'routes_c14' not in s:
     s += "\nimport './routes_c14.js'\n"
 routes.write_text(s)
+# حملُ خادم الاختبار يتقلّب بين النظامين، فيؤجَّل عملُ الصور في أحدهما دون الآخر: يُفتح الحارسُ في المرجع (تُقرأ عند تشغيل servers.sh start)
+env = root.parent / 'laravel-ref/.env'
+if env.exists() and 'IMAGES_GATE_MAX_LOAD' not in env.read_text():
+    env.write_text(env.read_text().rstrip('\n') + '\nIMAGES_GATE_MAX_LOAD=100000\nIMAGES_GATE_AVAILABLE_MB=1\nIMAGES_GATE_MIN_DISK_MB=0\nIMAGES_RESERVE_MB=0\n')

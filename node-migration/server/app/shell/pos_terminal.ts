@@ -12,14 +12,19 @@ export type Device = {
   branch_id: number | null
   name: string
   branch: string | null
+  bank_account_id: number | null
+  last_seen_at: string | null
 }
 /** الجهازُ المفعَّل على هذا المتصفّح؛ وجلسةُ الدعم لا جهازَ لها */
-export async function currentDevice(w: Web): Promise<Device | null> {
-  const raw = w.cookies.get(COOKIE) ?? ''
+export const currentDevice = async (w: Web): Promise<Device | null> =>
+  w.supporting ? null : deviceOf(w.cookies.get(COOKIE))
+/** الجهازُ من قيمة كعكته المفكوكة وحدها: لمن لا يحمل ‎Web‎ (صندوقُ C5) */
+export async function deviceOf(value: string | null | undefined): Promise<Device | null> {
+  const raw = value ?? ''
   const at = raw.indexOf('|')
-  if (w.supporting || at < 0) return null
+  if (at < 0) return null
   const row = await first(
-    `select d.*, b.name as branch from pos_devices d
+    `select d.*, d.last_seen_at::text as last_seen_at, b.name as branch from pos_devices d
        left join branches b on b.id = d.branch_id and b.deleted_at is null where d.id = $1`,
     [phpInt(raw.slice(0, at))]
   )
@@ -37,6 +42,8 @@ export async function currentDevice(w: Web): Promise<Device | null> {
     branch_id: row!.branch_id === null ? null : Number(row!.branch_id),
     name: row!.name,
     branch: row!.branch,
+    bank_account_id: row!.bank_account_id === null ? null : Number(row!.bank_account_id),
+    last_seen_at: row!.last_seen_at,
   }
 }
 /** المتجرُ الذي يعرفه الجهاز: من تفعيله، وإلّا من آخر دخول */

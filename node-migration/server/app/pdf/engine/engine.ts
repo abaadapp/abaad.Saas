@@ -20,14 +20,18 @@ export type EngineOptions = {
   /** عمليّةٌ خاملةٌ تُغلق بعد (ميلّي ثانية؛ 0 = تبقى) */
   idleMs?: number
   args?: string[]
+  /** بدلَ وسائط التشغيل كلِّها — للقياس وحده */
+  base?: string[]
 }
 export class EngineBusy extends Error {}
 export class EngineTimeout extends Error {}
 
-/** كلُّ وسيطٍ هنا مقيسُ الأثر في docs/PDF-CUTOVER.md §الذاكرة */
-const ARGS = [
+/**
+ * أثرُ كلّ وسيطٍ مقيسٌ في docs/PDF-CUTOVER.md §الذاكرة. ولا ‎--renderer-process-limit‎ عمدًا: به تتقاسم الأوراقُ عمليّةَ عرضٍ واحدةً
+ * تتراكم ذاكرتُها (ذروة ~400 MB)، وبلاه تموت عمليّةُ كلّ ورقةٍ معها (~237 MB)
+ */
+export const ARGS = [
   '--headless',
-  '--no-sandbox-and-elevated',
   '--disable-gpu',
   '--disable-extensions',
   '--disable-background-networking',
@@ -43,9 +47,8 @@ const ARGS = [
   '--proxy-server=127.0.0.1:9',
   '--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,PaintHolding,SpareRendererForSitePerProcess,site-per-process,IsolateOrigins,AudioServiceOutOfProcess',
   '--js-flags=--max-old-space-size=128 --jitless',
-  '--renderer-process-limit=2',
   '--font-render-hinting=none',
-].filter((a) => a !== '--no-sandbox-and-elevated')
+]
 
 const defaultBin = () => {
   const c = [process.env.ABAAD_PDF_CHROMIUM, '/usr/bin/chromium-headless-shell', '/usr/bin/chromium', '/opt/pw-browsers/chromium_headless_shell', '/opt/pw-browsers/chromium'].filter(Boolean) as string[]
@@ -65,7 +68,7 @@ export class PdfEngine {
   stats = { drawn: 0, failed: 0, restarts: 0, launches: 0 }
 
   constructor(o: EngineOptions = {}) {
-    this.o = { bin: o.bin ?? defaultBin(), parallel: o.parallel ?? 2, queue: o.queue ?? 20, timeoutMs: o.timeoutMs ?? 20000, recycle: o.recycle ?? 500, idleMs: o.idleMs ?? 0, args: o.args ?? [] }
+    this.o = { bin: o.bin ?? defaultBin(), parallel: o.parallel ?? 2, queue: o.queue ?? 20, timeoutMs: o.timeoutMs ?? 20000, recycle: o.recycle ?? 500, idleMs: o.idleMs ?? 0, args: o.args ?? [], base: o.base ?? ARGS }
   }
   get pid() {
     return this.cdp?.pid
@@ -75,11 +78,21 @@ export class PdfEngine {
     if (this.cdp?.alive) return this.cdp
     return (this.starting ??= (async () => {
       try {
-        const c = new Cdp(this.o.bin, [...ARGS, ...this.o.args])
-        await Promise.race([c.send('Browser.getVersion'), new Promise((_, no) => setTimeout(() => no(new EngineTimeout('إقلاع المتصفّح')), 15000).unref())]).catch(async (e) => {
+        const c = new Cdp(this.o.bin, [...this.o.base, ...this.o.args])
+        let timer: NodeJS.Timeout | undefined
+        try {
+          await Promise.race([
+            c.send('Browser.getVersion'),
+            new Promise((_, no) => {
+              timer = setTimeout(() => no(new EngineTimeout('إقلاع المتصفّح')), 15000)
+            }),
+          ])
+        } catch (e) {
           await c.kill()
           throw e
-        })
+        } finally {
+          clearTimeout(timer)
+        }
         this.stats.launches++
         this.cdp = c
         this.drawn = 0
@@ -187,7 +200,8 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   await js('document.fonts.ready.then(()=>Promise.all([...document.images].map(i=>i.decode().catch(()=>0)))).then(()=>1)')
   await js(LAYOUT)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
-  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
+  // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
+  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
   if (job.kind === 'strip') {
     const px = await js('document.getElementById("abaad-strip").getBoundingClientRect().height')
     // ‎max(60, round(المحتوى + 4, 1))‎ كما في MpdfDriver::stripHeight

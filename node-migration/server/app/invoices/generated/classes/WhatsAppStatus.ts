@@ -7,6 +7,9 @@ export class WhatsAppStatus {
   static get QUEUED(): any {
     return R.once(this, 'QUEUED', () => 'queued')
   }
+  static get SKIP_NO_CONNECTION(): any {
+    return R.once(this, 'SKIP_NO_CONNECTION', () => 'no_connection')
+  }
   static get LABELS(): any {
     return R.once(this, 'LABELS', () =>
       R.m(
@@ -60,9 +63,6 @@ export class WhatsAppStatus {
       )
     )
   }
-  static get SKIP_NO_CONNECTION(): any {
-    return R.once(this, 'SKIP_NO_CONNECTION', () => 'no_connection')
-  }
   static get SENT(): any {
     return R.once(this, 'SENT', () => 'sent')
   }
@@ -72,32 +72,41 @@ export class WhatsAppStatus {
   static get READ(): any {
     return R.once(this, 'READ', () => 'read')
   }
-  static get FAILED(): any {
-    return R.once(this, 'FAILED', () => 'failed')
+  static get SKIP_NO_RECIPIENT(): any {
+    return R.once(this, 'SKIP_NO_RECIPIENT', () => 'no_recipient')
+  }
+  static get SKIP_NO_TEMPLATE(): any {
+    return R.once(this, 'SKIP_NO_TEMPLATE', () => 'no_template')
   }
   static get SKIPPED(): any {
     return R.once(this, 'SKIPPED', () => 'skipped')
   }
-  static get QUOTA_EXCEEDED(): any {
-    return R.once(this, 'QUOTA_EXCEEDED', () => 'quota_exceeded')
+  static get SKIP_BILLING(): any {
+    return R.once(this, 'SKIP_BILLING', () => 'billing_stopped')
   }
   static get SKIP_AUTOMATION_OFF(): any {
     return R.once(this, 'SKIP_AUTOMATION_OFF', () => 'automation_disabled')
   }
+  static get SKIP_PLAN(): any {
+    return R.once(this, 'SKIP_PLAN', () => 'plan_excluded')
+  }
+  static get SKIP_DEMO(): any {
+    return R.once(this, 'SKIP_DEMO', () => 'demo_shop')
+  }
+  static get SKIP_OWN_NOT_ALLOWED(): any {
+    return R.once(this, 'SKIP_OWN_NOT_ALLOWED', () => 'own_mode_not_entitled')
+  }
+  static get FAILED(): any {
+    return R.once(this, 'FAILED', () => 'failed')
+  }
+  static get QUOTA_EXCEEDED(): any {
+    return R.once(this, 'QUOTA_EXCEEDED', () => 'quota_exceeded')
+  }
   static get SKIP_EVENT_OFF(): any {
     return R.once(this, 'SKIP_EVENT_OFF', () => 'event_disabled')
   }
-  static get SKIP_NO_RECIPIENT(): any {
-    return R.once(this, 'SKIP_NO_RECIPIENT', () => 'no_recipient')
-  }
   static get SKIP_INVALID_PHONE(): any {
     return R.once(this, 'SKIP_INVALID_PHONE', () => 'invalid_phone')
-  }
-  static get SKIP_BILLING(): any {
-    return R.once(this, 'SKIP_BILLING', () => 'billing_stopped')
-  }
-  static get SKIP_NO_TEMPLATE(): any {
-    return R.once(this, 'SKIP_NO_TEMPLATE', () => 'no_template')
   }
   static get SKIP_NO_SUBJECT(): any {
     return R.once(this, 'SKIP_NO_SUBJECT', () => 'no_subject')
@@ -107,15 +116,6 @@ export class WhatsAppStatus {
   }
   static get SKIP_QUOTA(): any {
     return R.once(this, 'SKIP_QUOTA', () => 'quota_exceeded')
-  }
-  static get SKIP_OWN_NOT_ALLOWED(): any {
-    return R.once(this, 'SKIP_OWN_NOT_ALLOWED', () => 'own_mode_not_entitled')
-  }
-  static get SKIP_PLAN(): any {
-    return R.once(this, 'SKIP_PLAN', () => 'plan_excluded')
-  }
-  static get SKIP_DEMO(): any {
-    return R.once(this, 'SKIP_DEMO', () => 'demo_shop')
   }
 
   static label($status: any): any {

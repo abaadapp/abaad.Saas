@@ -6,8 +6,10 @@ routes = root / 'start/routes.ts'
 s = routes.read_text()
 # نسخةُ T3C من تسجيل التحصيل جزئيّة (501 مع حساب بنك أو فاتورةٍ بلا طلب أو إشعارٍ مدين أو تجهيز)؛ نسخةُ C6 تغطّيها
 s = s.replace("router.post('/admin/customer-payments', [T3cController, 'pay'])\n", '')
-if 'routes_c6' not in s:
-    s += "\nimport './routes_c6.js'\n"
+# وأوراقُ القسم (PDF) مسجَّلةٌ عند C15 بمُصيّره: تُربط هنا فلا تبقى 501
+for name in ['routes_c6', 'routes_c15']:
+    if name not in s:
+        s += f"\nimport './{name}.js'\n"
 routes.write_text(s)
 # الملفّاتُ المرفوعة يقرؤها محرّك C1 (أقواس PHP وأخطاء الرفع)
 body = root / 'config/bodyparser.ts'

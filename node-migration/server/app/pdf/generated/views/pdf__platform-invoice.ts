@@ -100,7 +100,7 @@ export default async function (env: any, v: any): Promise<void> {
         env.w('</span>\n                            ')
       }
       env.w('                        </td>\n                        <td class="amt">')
-      env.w(F.e(await v.money(R.at(v.line, 'total'))))
+      env.w(F.e(v.money(R.at(v.line, 'total'))))
       env.w('</td>\n                    </tr>\n                ')
     }
     env.popLoop()
@@ -114,7 +114,7 @@ export default async function (env: any, v: any): Promise<void> {
       env.w(F.e(F.__(R.prop(await R.prop(v.invoice, 'plan'), 'name'))))
     }
     env.w('</td>\n                    <td class="amt">')
-    env.w(F.e(await v.money(R.prop(v.invoice, 'amount'))))
+    env.w(F.e(v.money(R.prop(v.invoice, 'amount'))))
     env.w('</td>\n                </tr>\n            ')
   }
   env.w('        </tbody>\n        <tfoot>\n            ')
@@ -122,13 +122,13 @@ export default async function (env: any, v: any): Promise<void> {
     env.w('                <tr>\n                    <td>')
     env.w(F.e(F.__('المجموع قبل الخصم')))
     env.w('</td>\n                    <td class="amt">')
-    env.w(F.e(await v.money(R.at(v.quote, 'subtotal'))))
+    env.w(F.e(v.money(R.at(v.quote, 'subtotal'))))
     env.w('</td>\n                </tr>\n                ')
     if (R.cmp(R.at(R.at(v.quote, 'discount'), 'amount') ?? 0, 0) > 0) {
       env.w('                    <tr>\n                        <td>')
       env.w(F.e(F.__('الخصم')))
       env.w('</td>\n                        <td class="amt">− ')
-      env.w(F.e(await v.money(R.at(R.at(v.quote, 'discount'), 'amount'))))
+      env.w(F.e(v.money(R.at(R.at(v.quote, 'discount'), 'amount'))))
       env.w('</td>\n                    </tr>\n                ')
     }
     env.w('                ')
@@ -142,7 +142,7 @@ export default async function (env: any, v: any): Promise<void> {
         )
       )
       env.w('%</span></td>\n                        <td class="amt">')
-      env.w(F.e(await v.money(R.at(R.at(v.quote, 'tax'), 'amount'))))
+      env.w(F.e(v.money(R.at(R.at(v.quote, 'tax'), 'amount'))))
       env.w('</td>\n                    </tr>\n                ')
     }
     env.w('            ')
@@ -150,7 +150,7 @@ export default async function (env: any, v: any): Promise<void> {
   env.w('            <tr>\n                <td>')
   env.w(F.e(F.__('الإجمالي')))
   env.w('</td>\n                <td class="amt">')
-  env.w(F.e(await v.money(R.prop(v.invoice, 'amount'))))
+  env.w(F.e(v.money(R.prop(v.invoice, 'amount'))))
   env.w('</td>\n            </tr>\n        </tfoot>\n    </table>\n\n    ')
   if (R.t(v.lines) && R.t(v.quote)) {
     env.w('        <div class="muted small" style="margin-top:8pt">\n            ')
@@ -162,7 +162,7 @@ export default async function (env: any, v: any): Promise<void> {
       env.w('                — ')
       env.w(F.e(F.__('مبلغ التجديد القادم')))
       env.w(': ')
-      env.w(F.e(await v.money(R.at(v.quote, 'renewal'))))
+      env.w(F.e(v.money(R.at(v.quote, 'renewal'))))
       env.w('\n                (')
       env.w(F.e(Catalog.cycleLabel(R.at(v.quote, 'cycle') ?? null)))
       env.w(')\n            ')
@@ -179,7 +179,7 @@ export default async function (env: any, v: any): Promise<void> {
       env.w(' «')
       env.w(F.e(R.at(v.u, 'name')))
       env.w('»: ')
-      env.w(F.e(await v.money(R.at(v.u, 'rate'))))
+      env.w(F.e(v.money(R.at(v.u, 'rate'))))
       if (R.t(R.at(v.u, 'per'))) {
         env.w(' / ')
         env.w(F.e(R.at(v.u, 'per')))

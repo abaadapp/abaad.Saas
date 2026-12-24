@@ -18,7 +18,7 @@ import {
   ymd,
 } from './php.js'
 import { one, q, type Ctx } from './context.js'
-import { list, NONE, raw, sql, when, type Frag } from './sql.js'
+import { type Frag, list, NONE, pluck, raw, sql, when } from './sql.js'
 import { datesLabel, type Filters, type Report } from './common.js'
 import { previousWindow } from './waste.js'
 
@@ -124,23 +124,23 @@ type Amount = {
 }
 const amounts = async (c: Ctx, s: Scope): Promise<Map<string, Amount>> =>
   new Map(
-    (
-      await q(
-        c,
-        sql`select x.category, x.account_id, x.code, x.name, x.name_en, SUM(x.net) as amount${lines(c, s)}
+    await q(
+      c,
+      sql`select x.category, x.account_id, x.code, x.name, x.name_en, SUM(x.net) as amount${lines(c, s)}
     group by x.category, x.account_id, x.code, x.name, x.name_en`
-      )
-    ).map((r) => [
-      `${r.category}:${r.account_id}`,
-      {
-        category: r.category,
-        account_id: r.account_id,
-        code: String(r.code ?? ''),
-        name: String(r.name ?? ''),
-        name_en: r.name_en,
-        amount: r3(fl(r.amount)),
-      },
-    ])
+    ).then((found) =>
+      found.map((r) => [
+        `${r.category}:${r.account_id}`,
+        {
+          category: r.category,
+          account_id: r.account_id,
+          code: String(r.code ?? ''),
+          name: String(r.name ?? ''),
+          name_en: r.name_en,
+          amount: r3(fl(r.amount)),
+        },
+      ])
+    )
   )
 const accountName = (c: Ctx, name: string, en: string | null) =>
   c.locale === 'en' && filled(en) ? en : t(c.locale, name)
@@ -235,8 +235,10 @@ export async function costs(c: Ctx, f: Filters): Promise<Report> {
   const l = c.locale
   const name =
     s.branch_id !== null
-      ? ((await one(c, sql`select name from branches where branches.id = ${s.branch_id} limit 1`))
-          ?.name ?? null)
+      ? ((await pluck(
+          one(c, sql`select name from branches where branches.id = ${s.branch_id} limit 1`),
+          'name'
+        )) ?? null)
       : null
   const allowed = await allowedBranches(c)
   const scopeName =
@@ -259,16 +261,14 @@ export async function costs(c: Ctx, f: Filters): Promise<Report> {
     reconciliation: await reconciliation(c, s),
     periodLabel: `${datesLabel(c, f, s.from, s.to)} — ${scopeName}`,
     options: {
-      branches: (
-        await q(
-          c,
-          sql`select id, name
+      branches: await q(
+        c,
+        sql`select id, name
       from branches
       where business_id = ${c.bid}${inBranches('id', allowed)}
       and branches.deleted_at is null
       order by id asc`
-        )
-      ).map((b) => ({ value: String(b.id), label: b.name })),
+      ).then((found) => found.map((b) => ({ value: String(b.id), label: b.name }))),
       categories: KEYS.map((k) => ({ value: k, label: t(l, CATS[k]) })),
     },
   }

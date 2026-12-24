@@ -1,0 +1,179 @@
+--- a/Emitter.php
++++ b/Emitter.php
+@@ -41,6 +41,7 @@
+ 
+     public static function js(string $s): string
+     {
++        if (! mb_check_encoding($s, 'UTF-8')) { return 'R.bin("'.implode('', array_map(fn ($c) => sprintf('\\x%02x', ord($c)), str_split($s))).'")'; }
+         return str_replace(["\u{2028}", "\u{2029}"], ['\u2028', '\u2029'], json_encode($s, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+     }
+ 
+@@ -177,9 +178,10 @@
+                 return '('.implode(' && ', array_map(fn ($x) => $this->e($x).' != null', $e->vars)).')';
+             case $e instanceof Expr\Empty_: return '!'.$this->T($e->expr);
+             case $e instanceof Expr\Assign: return $this->valued($e->var) ? '('.$this->assign($e->var, $e->expr).')' : $this->assigned1($e->var, $this->copy($e->expr, true));
+-            case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
+-                if (! $e->var instanceof Expr\Variable || ! $e->expr instanceof Expr\ArrayDimFetch || ! $e->expr->var instanceof Expr\Variable || $e->expr->dim === null) { $this->fail('assign by ref', $e); }
+-                $this->declare($e->var->name); return '('.$this->v($e->var->name).' = R.ref('.$this->v($e->expr->var->name).', '.$this->e($e->expr->dim).'))';
++            case $e instanceof Expr\AssignRef: // ‎$at = &$out[$k][0]‎: المصفوفةُ الداخليّةُ نفسُها تُكتب في مكانها
++                $keys = []; $b = $e->expr; while ($b instanceof Expr\ArrayDimFetch && $b->dim !== null) { array_unshift($keys, $this->e($b->dim)); $b = $b->var; }
++                if (! $e->var instanceof Expr\Variable || ! $b instanceof Expr\Variable || ! $keys) { $this->fail('assign by ref', $e); }
++                $this->declare($e->var->name); return '('.$this->v($e->var->name).' = '.array_reduce($keys, fn ($x, $k) => "R.ref($x, $k)", $this->v($b->name)).')';
+             case $e instanceof Expr\AssignOp: return '('.$this->assignOp($e, true).')';
+             case $e instanceof Expr\PreInc: case $e instanceof Expr\PostInc: case $e instanceof Expr\PreDec: case $e instanceof Expr\PostDec:
+                 $d = $e instanceof Expr\PreInc || $e instanceof Expr\PostInc ? 1 : -1;
+@@ -399,6 +401,7 @@
+         for ($b = $e->var; $b instanceof Expr\MethodCall || $b instanceof Expr\PropertyFetch || $b instanceof Expr\ArrayDimFetch || $b instanceof Expr\NullsafeMethodCall || $b instanceof Expr\NullsafePropertyFetch; $b = $b->var) { $ns = $ns || $b instanceof Expr\NullsafeMethodCall || $b instanceof Expr\NullsafePropertyFetch; } // ‎?->‎ يقطع السلسلةَ كلَّها
+         if ($e->name instanceof Expr) { return $this->await('R.calld('.$this->e($e->var).', '.$this->e($e->name).', ['.$this->args($e->args).'])'); }
+         $m = $e->name->toString();
++        if ($d = $this->dispatched($e)) { return $d; }
+         // قالبُ Blade المترجَم: ‎$__env->make('x', …)->render()‎
+         if ($this->s->view && $e->var instanceof Expr\Variable && $e->var->name === '__env') { return $this->env($m, $e); }
+         if ($m === 'render' && $e->var instanceof Expr\MethodCall && $e->var->var instanceof Expr\Variable && $e->var->var->name === '__env') { return $this->await('env.render('.$this->envArgs($e->var).')'); }
+@@ -436,11 +439,28 @@
+         return "env.$m(".implode(', ', array_map(fn ($a) => $this->e($a->value), $e->args)).')';
+     }
+ 
++    /** ‎Job::dispatch(…)->onQueue(…)->delay(…)‎: يُدرَج حين تنتهي السلسلة */
++    private function dispatched(Expr $e): ?string
++    {
++        for ($b = $e; $b instanceof Expr\MethodCall; $b = $b->var) {} if (! $b instanceof Expr\StaticCall || ! $b->name instanceof Node\Identifier || $b->name->toString() !== 'dispatch') { return null; } // قبل ترجمة الوسائط: ما يُترجَم مرّتين يُرقَّم شرطُه مرّتين
++        $chain = []; while ($e instanceof Expr\MethodCall && $e->name instanceof Node\Identifier) { array_unshift($chain, '['.self::js($e->name->toString()).', ['.$this->args($e->args).']]'); $e = $e->var; }
++        if (! $e instanceof Expr\StaticCall || ! $e->class instanceof Node\Name || ! $e->name instanceof Node\Identifier || $e->name->toString() !== 'dispatch') { return null; }
++        $c = $this->fqcn($e->class); if (! is_subclass_of($c, Illuminate\Contracts\Queue\ShouldQueue::class)) { return null; }
++        $this->p->useNew($c, $this->where);
++        return $this->await('R.dispatch(new '.$this->cls($e->class).'('.$this->args($e->args, $this->p->methodSig($c, '__construct')).'), ['.implode(', ', $chain).'])');
++    }
++
+     private function staticCall(Expr\StaticCall $e): string
+     {
++        if ($d = $this->dispatched($e)) { return $d; }
+         if ($e->class instanceof Expr && $e->name instanceof Node\Identifier) { $this->p->useName($e->name->toString()); return $this->await('R.dyn('.$this->e($e->class).', '.self::js($e->name->toString()).', ['.$this->args($e->args).'])'); }
+         if (! $e->name instanceof Node\Identifier) { return $this->await($this->cls($e->class).'['.$this->e($e->name).']('.$this->args($e->args).')'); }
+         $c = $this->fqcn($e->class); $m = $e->name->toString(); $this->relNames($m, $e->args);
++        // ‎static::saving(fn)‎ في booted: يُسجَّل حدثًا على الصنف
++        if (str_ends_with($this->where, '::booted')) {
++            if ($m === 'addGlobalScope') { return 'void 0'; }
++            if (in_array($m, ['creating', 'created', 'updating', 'updated', 'saving', 'saved', 'deleting', 'deleted', 'restored', 'restoring'], true)) { return "R.on(this, '$m', ".$this->args($e->args).')'; }
++        }
+         $async = false;
+         if (strtolower($e->class->toString()) === 'parent') { return "super.$m(".$this->args($e->args, null, $async).')'; }
+         $kind = $this->p->useStatic($c, $m, $this->where.':'.$e->getStartLine());
+@@ -537,6 +557,8 @@
+         $decl = self::decls($s).self::unread($s, $body);
+         $this->s = $outer;
+         $a = $s->await ? 'async ' : '';
++        $idle = implode('', array_map(fn ($p) => 'void $'.$p->var->name.'; ', array_filter($e->params, fn ($p) => ! $p->variadic && ! preg_match('/\$'.$p->var->name.'(?![\w$])/', $pre.$body))));
++        if ($e instanceof Expr\ArrowFunction && $idle !== '' && $decl === '' && $pre === '') { $body = 'return ('.str_replace('; ', ', ', $idle).substr($body, 7).')'; } else { $decl .= $idle; }
+         $js = $e instanceof Expr\ArrowFunction && $decl === '' && $pre === '' ? "($a($ps)".($s->await ? '' : ': any').' => '.substr($body, 7).')' : "($a($ps)".($s->await ? '' : ': any').' => { '.$decl.$pre.$body.' })';
+         if ($e->params && $e->params[0]->byRef) { if (count($e->params) !== 1) { $this->fail('by-ref closure', $e); } $js = 'R.byref('.preg_replace('/ \}\)$/', '; return $'.$e->params[0]->var->name.' })', $js).')'; }
+         if ($wrap) { $js = '(('.implode(', ', array_map(fn ($w) => '$'.$w.'$0: any', array_keys($wrap)))."): any => $js)(".implode(', ', array_map(fn ($x) => "R.cp($x)", $wrap)).')'; }
+@@ -639,9 +661,9 @@
+         $src = $this->e($s->expr); $l = $this->enter(false); $id = $this->label;
+         $k = $s->keyVar ? $this->write($s->keyVar, "k$id").";\n" : '';
+         if ($s->byRef) {
+-            $w = $this->write(new Expr\ArrayDimFetch($s->expr, new Expr\Variable("\0k")), $this->v($s->valueVar->name));
+-            $this->declare($s->valueVar->name); $val = $this->v($s->valueVar->name); $base = $this->v($s->expr->name);
+-            $r = "$l: for (const [k$id] of R.each($src)) {\n$val = R.cp(R.at($base, k$id))\n{$k}try {\n".$this->stmts($s->stmts)."\n} finally { $base = R.put($base, [k$id], $val) }\n}";
++            $this->declare($s->valueVar->name); $val = $this->v($s->valueVar->name); $base = $this->e($s->expr);
++            $back = str_replace(self::js('@@k'), "k$id", $this->write(new Expr\ArrayDimFetch($s->expr, new Scalar\String_('@@k')), $val));
++            $r = "$l: for (const [k$id] of R.each($src)) {\n$val = R.cp(R.at($base, k$id))\n{$k}try {\n".$this->stmts($s->stmts)."\n} finally { $back }\n}";
+             array_pop($this->loop); return $r;
+         }
+         $v = $s->valueVar;
+@@ -660,7 +682,7 @@
+                 $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
+                 $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
+                 $o .= ($first ? '' : ' else ').($any ? ($first ? '{' : '{') : 'if ('.implode(' || ', array_map(fn ($n) => 'R.isA(err, '.self::js($n).')', $names)).') {')."\n";
+-                if ($c->var) { $o .= $this->write($c->var, 'err')."\n"; }
++                if ($c->var) { $o .= $this->write($c->var, 'err').";\n"; }
+                 $o .= $this->stmts($c->stmts)."\n}"; $first = false;
+             }
+             $o .= ($all ? '' : ' else throw err')."\n}";
+@@ -681,9 +703,10 @@
+                 $n instanceof Stmt\Unset_ => $n->vars[0], default => null,
+             };
+             if ($target instanceof Expr\ArrayDimFetch) { while ($target instanceof Expr\ArrayDimFetch) { $target = $target->var; } if ($target instanceof Expr\Variable && is_string($target->name)) { $out[$target->name] = true; } }
++            if ($n instanceof Expr\AssignRef) { $b = $n->expr; while ($b instanceof Expr\ArrayDimFetch) { $b = $b->var; } if ($b instanceof Expr\Variable && is_string($b->name)) { $out[$b->name] = true; } }
+             if ($n instanceof Expr\AssignOp\Plus && $n->var instanceof Expr\Variable) { $out[$n->var->name] = true; }
+             if ($n instanceof Expr\FuncCall && $n->name instanceof Node\Name && in_array(strtolower($n->name->getLast()), ['sort', 'rsort', 'usort', 'uasort', 'uksort', 'ksort', 'krsort', 'asort', 'arsort', 'array_shift', 'array_unshift', 'array_push', 'array_pop', 'array_splice', 'array_walk_recursive', 'shuffle'], true) && $n->args[0]->value instanceof Expr\Variable) { $out[$n->args[0]->value->name] = true; }
+-            if ($n instanceof Stmt\Foreach_ && $n->byRef) { $out[$n->expr->name] = true; $out[$n->valueVar->name] = true; }
++            if ($n instanceof Stmt\Foreach_ && $n->byRef) { $b = $n->expr; while ($b instanceof Expr\ArrayDimFetch || $b instanceof Expr\PropertyFetch) { $b = $b->var; } if ($b instanceof Expr\Variable && is_string($b->name)) { $out[$b->name] = true; } $out[$n->valueVar->name] = true; }
+         });
+         return $out;
+     }
+--- a/Program.php
++++ b/Program.php
+@@ -101,7 +101,7 @@
+         return $this->local[$fqcn] = $n;
+     }
+ 
+-    public function phpConst(string $n): ?string { return $this->cfg['consts'][$n] ?? null; }
++    public function phpConst(string $n): ?string { return $this->cfg['consts'][$n] ?? (defined($n) && is_scalar(constant($n)) ? json_encode(constant($n)) : null); }
+ 
+     public function useConst(string $c, string $name): void
+     {
+@@ -251,7 +251,13 @@
+         $l = $this->localName($c, ''); $em = new Emitter($this); $em->class = $c; $em->parentClass = get_parent_class($c) ?: null;
+         $r = new ReflectionClass($c); $body = '';
+         $ext = $this->isModel($c) ? (get_parent_class($c) !== Illuminate\Database\Eloquent\Model::class && $this->isApp(get_parent_class($c)) ? $em->cls(get_parent_class($c)) : 'R.Model') : (($p = get_parent_class($c)) && $this->isApp($p) ? $em->cls($p) : ($p && isset($this->cfg['externals'][$p]) ? $em->cls($p) : ''));
++        $queued = is_subclass_of($c, Illuminate\Contracts\Queue\ShouldQueue::class);
++        if ($queued) { $ext = $ext ?: 'R.Job'; $body .= '  static own = '.json_encode(array_values(array_map(fn ($p) => $p->getName(), array_filter($r->getProperties(), fn ($p) => ! $p->isStatic() && ! $p->hasDefaultValue() && $p->getDeclaringClass()->getName() === $c && ! in_array($p->getName(), ['connection', 'queue', 'delay', 'afterCommit', 'middleware', 'job'], true) && (new ReflectionClass($c))->getConstructor() && in_array($p->getName(), array_map(fn ($x) => $x->getName(), array_filter((new ReflectionClass($c))->getConstructor()->getParameters(), fn ($x) => $x->isPromoted())), true)))))."\n"; }
+         $body .= '  static fqcn = '.Emitter::js($c)."\n";
++        if (str_ends_with($c, 'Controller')) { // وسائطُ كلّ فعلٍ كما يحقنها Laravel: الطلبُ بنوعه، وما سواه من معاملات المسار بترتيبها
++            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : $p->getName(), $m->getParameters()); } }
++            $body .= '  static sig: Record<string, string[]> = '.json_encode((object) $sig)."\n";
++        }
+         if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
+         if (enum_exists($c)) { foreach ($c::cases() as $k) { $body .= "  static get {$k->name}() { return R.enumCase(this, '{$k->name}', ".json_encode($k->value ?? null, JSON_UNESCAPED_UNICODE).") }\n"; } $body .= "  static cases() { return R.l(".implode(', ', array_map(fn ($k) => "this.{$k->name}", $c::cases())).") }\n  name: any; value: any\n"; }
+         foreach ($this->consts[$c] ?? [] as $n => $_) {
+@@ -262,6 +268,7 @@
+         if (! $this->isModel($c) && ! enum_exists($c)) {
+             foreach ($r->getProperties() as $p) { if (! $p->isStatic() && $p->getDeclaringClass()->getName() === $c) { $em->s = new Scope; $em->where = "$c->{$p->getName()}"; $v = $this->part($c, 'p', $p->getName()); $body .= "  {$this->propName($c, $p->getName())}: any".($v && $v[0] ? ' = '.$em->e($v[0]) : '')."\n"; } }
+         }
++        if ($this->isModel($c) && ($m = $this->part($c, 'm', 'booted'))) { $em->where = "$c::booted"; $em->s = new Scope; $em->loop = []; $b = $em->stmts($m->stmts); $body .= "\n  static boot$() {\n".Emitter::decls($em->s)."\n$b\n  }\n"; }
+         $ms = array_filter(array_keys($this->methods), fn ($k) => str_starts_with($k, "$c::")); sort($ms);
+         foreach ($ms as $k) {
+             $n = substr($k, strlen($c) + 2); $m = $this->part($c, 'm', $n);
+@@ -270,7 +277,7 @@
+             [$ps, $pre] = $em->params($m->params);
+             if ($n === '__construct') { foreach ($m->params as $p) { if ($p->flags) { $pre .= "this.{$this->propName($c, $p->var->name)} = \${$p->var->name}; "; } } }
+             $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
+-            } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
++            } catch (RuntimeException $x) { $named = $this->cfg['stubs'][$k] ?? null; if ($named === null) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; } $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = $named ?? 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
+             $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
+             if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
+             if ($async) { if ($m->isStatic()) { $this->asyncStatic["$c::".strtolower($n)] = true; } else { $this->asyncNames[$n] = true; $this->asyncStatic["$c::".strtolower($n)] = true; } }
+@@ -280,6 +287,24 @@
+         return $this->head($em->imports, $c, '../../', "$body $ext R.")."\nexport class $l".($ext ? " extends $ext" : '')." {\n$body}\n"."R.register($l)\n";
+     }
+ 
++    /** قيمةُ config بمسارها ← عبارتُها في config/*.php، فتقرأ البيئةَ وقتَ التشغيل لا وقتَ التوليد */
++    public function configs(): string
++    {
++        $em = new Emitter($this); $out = '';
++        foreach (array_keys($this->configKeys) as $key) {
++            $parts = explode('.', $key); $f = config_path(array_shift($parts).'.php'); if (! is_file($f)) { continue; }
++            $n = null; foreach ($this->parse(file_get_contents($f)) as $s) { if ($s instanceof Stmt\Return_) { $n = $s->expr; } }
++            $rest = $parts;
++            while ($rest && $n instanceof Node\Expr\Array_) { $k = array_shift($rest); $hit = null; foreach ($n->items as $i) { if ($i->key instanceof Node\Scalar\String_ && $i->key->value === $k) { $hit = $i->value; } } $n = $hit; }
++            if ($n === null) { continue; }
++            $em->s = new Scope; $em->where = "config:$key"; $x = $em->e($n);
++            foreach ($rest as $k) { $x = "R.at($x, ".Emitter::js($k).')'; }
++            $out .= '  '.Emitter::js($key).": () => { ".Emitter::decls($em->s)."return $x },\n";
++        }
++        $h = $this->head($em->imports, '', '../', $out);
++        return "$h\nexport const configs: Record<string, () => any> = {\n$out}\n";
++    }
++
+     /** ‎static::addGlobalScope('x', fn)‎ في booted ← ‎static globalScopes‎ */
+     private function scopes(string $c, Emitter $em): string
+     {
+@@ -294,6 +319,6 @@
+     private function meta(string $c): string
+     {
+         $o = new $c; $s = in_array(Illuminate\Database\Eloquent\SoftDeletes::class, class_uses_recursive($c), true);
+-        return json_encode(['table' => $o->getTable(), 'key' => $o->getKeyName(), 'incrementing' => $o->getIncrementing(), 'timestamps' => $o->usesTimestamps(), 'casts' => (object) array_map('strval', $o->getCasts()), 'defaults' => (object) $o->getAttributes(), 'softDeletes' => $s, 'morph' => $o->getMorphClass(), 'foreign' => $o->getForeignKey(), 'fillable' => $o->getFillable(), 'with' => (new ReflectionProperty($o, 'with'))->getValue($o), 'appends' => $o->getAppends(), 'events' => ($b = $this->part($c, 'm', 'booted')) && array_filter((new PhpParser\NodeFinder)->findInstanceOf($b->stmts, Node\Expr\StaticCall::class), fn ($x) => in_array($x->name->toString(), ['creating', 'created', 'saving', 'saved', 'updating', 'updated', 'observe'], true))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
++        return json_encode(['table' => $o->getTable(), 'key' => $o->getKeyName(), 'incrementing' => $o->getIncrementing(), 'timestamps' => $o->usesTimestamps(), 'stamps' => [$o->getCreatedAtColumn(), $o->getUpdatedAtColumn()], 'casts' => (object) array_map('strval', $o->getCasts()), 'defaults' => (object) $o->getAttributes(), 'softDeletes' => $s, 'morph' => $o->getMorphClass(), 'foreign' => $o->getForeignKey(), 'fillable' => $o->getFillable(), 'with' => (new ReflectionProperty($o, 'with'))->getValue($o), 'appends' => $o->getAppends(), 'events' => ($b = $this->part($c, 'm', 'booted')) && array_filter((new PhpParser\NodeFinder)->findInstanceOf($b->stmts, Node\Expr\StaticCall::class), fn ($x) => in_array($x->name->toString(), ['creating', 'created', 'saving', 'saved', 'updating', 'updated', 'observe'], true))], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+     }
+ }

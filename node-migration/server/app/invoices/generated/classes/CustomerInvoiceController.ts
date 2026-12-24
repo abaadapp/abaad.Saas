@@ -2161,7 +2161,7 @@ export class CustomerInvoiceController extends Controller {
         )
       )
     }
-    $effect = null
+    $effect = R.l()
     await CustomerInvoicePreparations.save($invoice, $data, R.call(F.auth(), 'id', []), $effect)
     return R.call(F.back(), 'with', [
       'toast',
@@ -3096,47 +3096,56 @@ export class CustomerInvoiceController extends Controller {
     }
     $uploaded = R.l()
     try {
-      $invoice = await DB.transaction(async () => {
-        let $items: any, $invoice: any, $file: any
-        $items = await InvoiceLineDetails.expand(await this.bid(), R.at($data, 'items'))
-        $invoice = await CustomerInvoices.create(
-          await this.bid(),
-          $customer,
-          R.cp($data),
-          $items,
-          R.call(F.auth(), 'id', [])
-        )
-        if ($token != null) {
-          await R.call(R.call($invoice, 'forceFill', [R.m(['form_token', $token])]), 'save', [])
-        }
-        if ($preparation != null) {
-          await CustomerInvoicePreparations.save($invoice, $preparation, R.call(F.auth(), 'id', []))
-        }
-        L3: for (const [, v3] of R.each(R.call($request, 'file', ['attachments']) ?? R.l())) {
-          $file = v3
-          $uploaded = R.put(
-            $uploaded,
-            [R.NEXT],
-            R.cp(
-              R.prop(
-                await InvoiceAttachments.store($invoice, $file, R.call(F.auth(), 'id', [])),
-                'path'
-              )
+      $invoice = await DB.transaction(
+        (
+          ($data: any, $preparation: any): any =>
+          async () => {
+            let $items: any, $invoice: any, $file: any
+            $items = await InvoiceLineDetails.expand(await this.bid(), R.at($data, 'items'))
+            $invoice = await CustomerInvoices.create(
+              await this.bid(),
+              $customer,
+              R.cp($data),
+              $items,
+              R.call(F.auth(), 'id', [])
             )
-          )
-        }
-        if (R.t(R.call($request, 'boolean', ['issue']))) {
-          $invoice = await CustomerInvoices.issue(
-            $invoice,
-            R.call(F.auth(), 'id', []),
-            R.call($request, 'input', ['stock_decision'])
-          )
-        }
-        if (!R.same($method, CustomerInvoices.CREDIT)) {
-          await this.collect($invoice, $customer, $method, R.cp($data))
-        }
-        return $invoice
-      })
+            if ($token != null) {
+              await R.call(R.call($invoice, 'forceFill', [R.m(['form_token', $token])]), 'save', [])
+            }
+            if ($preparation != null) {
+              await CustomerInvoicePreparations.save(
+                $invoice,
+                $preparation,
+                R.call(F.auth(), 'id', [])
+              )
+            }
+            L3: for (const [, v3] of R.each(R.call($request, 'file', ['attachments']) ?? R.l())) {
+              $file = v3
+              $uploaded = R.put(
+                $uploaded,
+                [R.NEXT],
+                R.cp(
+                  R.prop(
+                    await InvoiceAttachments.store($invoice, $file, R.call(F.auth(), 'id', [])),
+                    'path'
+                  )
+                )
+              )
+            }
+            if (R.t(R.call($request, 'boolean', ['issue']))) {
+              $invoice = await CustomerInvoices.issue(
+                $invoice,
+                R.call(F.auth(), 'id', []),
+                R.call($request, 'input', ['stock_decision'])
+              )
+            }
+            if (!R.same($method, CustomerInvoices.CREDIT)) {
+              await this.collect($invoice, $customer, $method, R.cp($data))
+            }
+            return $invoice
+          }
+        )(R.cp($data), $preparation)
+      )
     } catch (err: any) {
       if (R.isA(err, 'Illuminate\\Database\\QueryException')) {
         $e = err

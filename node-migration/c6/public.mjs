@@ -1,11 +1,12 @@
 // C6 — الصفحاتُ العامّة على مستوى الكعكة بمشغّل C10 (c10/runner.mjs): زائرٌ بلا جلسة يفتح ويوقّع ويقيّم على Laravel ثمّ Node من لقطةٍ واحدة؛ الردُّ وكلُّ كعكةٍ بعد فكّها وصفُّ الجلسة وكلُّ جدولٍ والكاش.
-//   node c6/public.mjs [جزء من الاسم]
+//   node c6/public.mjs [جزء من الاسم | --mutants]
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { OUT, POC } from './lib.mjs'
-import { q, state, world } from './world.mjs'
+import { mutate } from './node.mjs'
+import { L, N, q, state, world } from './world.mjs'
 // اسما ملفّي التوقيع والورقة عشوائيّان، وبايتاتُ PDF محرّكان: يُسمّيان في مشغّل C10 كما يُسمّي سائر العشوائيّ
 const source = readFileSync(resolve(POC, 'c10/runner.mjs'), 'utf8'), anchor = "    .replace(/\\$2[aby]\\$"
 if (!source.includes(anchor)) throw new Error('تبدّل c10/runner.mjs')
@@ -14,7 +15,7 @@ const file = resolve(OUT, 'visitor.mjs')
 const mine = createHash('sha1').update('127.0.0.1|127.0.0.1').digest('hex'), theirs = createHash('sha1').update('|127.0.0.1').digest('hex')
 writeFileSync(file, source.replace(anchor, `    .replace(/${mine}|${theirs}/g, '«عدّاد»')\n` + "    .replace(/(signature|signed)-[A-Za-z0-9]{16,24}/g, '$1-«ملف»')\n" + anchor).replace(/(from |import\()'(\.\.?\/)/g, (_, a, b) => `${a}'${b === './' ? '../../c10/' : '../../'}`))
 const { run } = await import(file)
-const want = process.argv[2] ?? '', { deflateSync, crc32 } = await import('node:zlib')
+const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '', { deflateSync, crc32 } = await import('node:zlib')
 /** PNG صحيحٌ بأبعادٍ مطلوبة */
 function png(width, height) {
   const chunk = (type, data) => { const head = Buffer.from(type), size = Buffer.alloc(4), sum = Buffer.alloc(4); size.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(Buffer.concat([head, data]))); return Buffer.concat([size, head, data, sum]) }
@@ -53,13 +54,16 @@ const scenarios = (id) => {
   }
   const page = `/sign/${id.ar.token}`, whole = { 'client[name]': 'سالم', 'signer_role': 'المالك', 'agree': 'on', 'signature': SIGN }
   add('sign/يوقَّع هنا ويصدّقه Laravel', [open(page), post(page, whole), open(page, { on: 'laravel' }), { sql: "delete from cache where key like '%sign-%'" }])
-  add('sign/توقيعٌ لا يصحّ', [open(page), ...['نصّ', 'data:image/png;base64,AAAA', 'data:image/jpeg;base64,' + SIGN.slice(22), png(10, 10), png(4100, 20), 'data:image/png;base64,***'].flatMap((signature) => [post(page, { ...whole, signature }), post(page, { ...whole, signature }, { headers: json })])])
+  // حدُّ التوقيع عشرةٌ في الدقيقة: كلُّ أربعةٍ في سيناريو كي لا يجيب عنها 429
+  for (const [n, some] of [['نصٌّ وصيغة', ['نصّ', 'data:image/png;base64,AAAA', 'data:image/jpeg;base64,' + SIGN.slice(22), 'data:image/png;base64,***']], ['أبعادٌ وبتر', [png(10, 10), png(4100, 20), png(200, 10), SIGN.slice(0, 22 + 80)]]])
+    add(`sign/توقيعٌ لا يصحّ: ${n}`, [open(page), ...some.flatMap((signature) => [post(page, { ...whole, signature }), post(page, { ...whole, signature }, { headers: json })])])
   add('sign/منتهيةٌ وملغاة', [{ sql: `update platform_documents set expires_at = now() - interval '1 day' where id = ${id.ar.id}` }, open(page), post(page, whole), { sql: `update platform_documents set expires_at = null, status = 'ملغى', cancelled_at = now() where id = ${id.ar.id}` }, open(page), post(page, whole, { headers: json })])
   add('sign/بلا رمز CSRF ورمزٌ لا يُعرف', [post(page, whole, { csrf: false }), open(`/sign/${'x'.repeat(32)}`), open(page), post(`/sign/${'x'.repeat(32)}`, whole)])
   add('sign/توقيعان معًا', [open(page), { parallel: [post(page, whole, { headers: json }), post(page, whole, { headers: json })] }], { invariant: async ({ q: ask, replies }) => { const s = replies.slice(1).map((r) => r.status).sort().join(), [{ n }] = await ask(`select count(*) n from activity_logs where subject_id = ${id.ar.id} and description like 'وقّع العميل%'`); return s === '200,409' && Number(n) === 1 ? null : `${s} ${n}` } })
   // ── بابُ الرأي ──
   const R = (k) => `/r/${id.orders[k].token}`, [one, two] = id.orders.done.items
   add('r/طلبٌ بصنفين: رأيٌ لكلّ صنف', [open(R('done')), post(R('done'), { rating: 5, comment: 'جميل & <b>', order_item_id: one }), open(R('done')), post(R('done'), { rating: 1, order_item_id: one }), post(R('done'), { rating: 2, comment: '', order_item_id: two }), open(R('done')), open(R('done'))])
+  add('r/ينتهي بالكتابة', [open(R('done')), post(R('done'), { rating: 5, order_item_id: one })])
   add('r/رأيٌ في الطلب كلِّه', [open(R('bare')), post(R('bare'), { rating: 4, comment: 'شكرًا' }), open(R('bare')), post(R('bare'), { rating: 3 }), open(R('bare'))])
   add('r/خاطئة', [open(R('done')), post(R('done'), { rating: 9, comment: 'x'.repeat(2001), order_item_id: one }), open(R('done')), post(R('done'), {}), open(R('done')), post(R('done'), { rating: 'x', order_item_id: 'y' }, { headers: json }), post(R('done'), { rating: 3, order_item_id: 999999 }), post(R('bare'), { rating: 0 }), open(R('bare'))])
   add('r/لم يصل ورمزٌ لا يُعرف', [open(R('open')), post(R('open'), { rating: 5 }), open(`/r/${'z'.repeat(22)}`), open('/r/short')])
@@ -67,18 +71,39 @@ const scenarios = (id) => {
   add('r/حدُّ الكتابة', [open(R('bare')), post(R('bare'), { rating: 5 }), { sql: "update cache set value = 'i:10;' where value ~ '^i:[0-9]{1,2};$'" }, post(R('bare'), { rating: 5 }), post(R('bare'), { rating: 5 }, { headers: json })])
   return S
 }
+const F = 'public.ts', MUTANTS = [
+  [F, 'for (const c of cookies) set(w, c)', '', 'JSON'], [F, "'httponly', 'samesite=lax'", "'samesite=lax'", 'عاديّ'], [F, '`path=${path}`', "'path=/'", 'عاديّ'], [F, '{ [PlatformDocument.COPY_COOKIE]: copy }', '{}', 'عاديّ'],
+  [F, "view.with('errors', errors)", "view.with('errors', new ErrorBag({}))", 'خاطئة'], [F, 'for (const [k, v] of Object.entries(flashed)) w.session.flash(k, v)', '', 'JSON'], [F, 'const kept = { ...flashed,', 'const kept = {', 'عاديّ'], [F, '...out.flash, ', '', 'r/ينتهي'],
+  [F, "...(out.input && {", '...(false && {', 'ناقصٌ'], [F, '...(messages && {', '...(false && {', 'ناقصة'], [F, 'flashed = request.flashed ?? {}', '', 'عاديّ'], [F, "...headers, 'content-type': type", "'content-type': type", 'الترويسات'],
+  ['render/request.ts', "Buffer.from(agent, 'latin1').toString('utf8')", 'agent', 'عاديّ'], ['render/request.ts', 'return this.real.expectsJson()', 'return false', 'JSON'],
+  ['render/runtime.ts', "if (!(at instanceof R.PArr) || !at.has(part)) return fallback\n      at = at.get(part)", "if (!(at instanceof R.PArr) || !at.has(part)) return fallback\n      at = at.get(part) ?? fallback", 'ناقصٌ'], ['render/runtime.ts', 'width < 50 || height < 20 ||', '', 'توقيعٌ لا'], ['render/runtime.ts', '|| width > 4000 || height > 2000', '', 'توقيعٌ لا'], ['render/runtime.ts', 'png.length < 100 ||', '', 'توقيعٌ لا'],
+  ['render/runtime.ts', "if (Object.hasOwn(p, 'fqcn') && p.fqcn === name) return true", '', 'JSON'], ['render/runtime.ts', "Object.hasOwn(this.messages, R.s(field))", 'false', 'خاطئة'], ['render/contention.ts', "e?.code === '23505'", 'false', 'r/رأيان,r/طلبٌ'], ['render/runtime.ts', 'autocomplete="off">`', '>`', 'تُفتح'],
+]
+/** كلُّ ترويسةٍ كما وصلت، عدا ما يضيفه خادمُ PHP التطويريّ وإطارُ Adonis (‎x-request-id‎) والنقلُ نفسُه والكعكات (تُقارَن في السيناريوهات) */
+const SKIP = new Set(['date', 'server', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-powered-by', 'x-request-id', 'set-cookie', 'etag', 'vary'])
+const pagesOf = (id) => [['q', `/q/${'Q'.repeat(48)}`], ['q مجهول', `/q/${'z'.repeat(48)}`], ['pi', `/pi/${id.invoices[0].token}`], ['sign', `/sign/${id.forms['store-setup'].token}`], ['sign موحَّدة', `/sign/${id.ar.token}`], ['sign مجهول', `/sign/${'z'.repeat(32)}`], ['r', `/r/${id.orders.done.token}`]]
+async function headers(path) {
+  const [l, m] = await Promise.all([L, N].map(async (b) => { await q("delete from cache where key like '%:timer' or value ~ '^i:'"); const r = await fetch(b + path); await r.arrayBuffer(); return Object.fromEntries([...r.headers].filter(([k]) => !SKIP.has(k) && !k.startsWith('x-ratelimit')).map(([k, v]) => [k, v.toLowerCase()])) }))
+  return [...new Set([...Object.keys(l), ...Object.keys(m)])].filter((k) => l[k] !== m[k]).map((k) => `${k}: L=${l[k]} N=${m[k]}`)
+}
 let bad = 0, n = 0
 await world([], async () => {
   const p = spawnSync('php', [resolve(POC, 'c6/seed_public.php')], { encoding: 'utf8', maxBuffer: 1 << 27 })
   if (p.status !== 0) throw new Error('c6/seed_public.php: ' + (p.stderr + p.stdout).slice(-2500))
   await state.dropBaseline(); await state.createBaseline()
-  void q
-  for (const def of scenarios(JSON.parse(p.stdout.trim().split('\n').at(-1))).filter((d) => d.name.includes(want))) {
+  const ids = JSON.parse(p.stdout.trim().split('\n').at(-1)), all = scenarios(ids)
+  if (process.argv.includes('--mutants')) return void (bad = await mutate(MUTANTS, async (scope) => { for (const def of all.filter((d) => scope.split(',').some((w) => d.name.includes(w)))) if ((await run(def)).diffs.length) return def.name; if (scope === 'الترويسات') for (const [name, path] of pagesOf(ids)) if ((await headers(path)).length) return 'ترويسات ' + name; return false }))
+  for (const def of all.filter((d) => d.name.includes(want))) {
     const r = await run(def); n++; if (r.diffs.length) bad++
     console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  ${def.name} [${r.status}]`)
     if (process.argv.includes('--html')) for (const d of r.diffs.filter((x) => x.path === 'body-html')) { const [a, b] = [r.l, r.n].map((x) => x.replies[d.step].text.replace(/127\.0\.0\.1:\d+/g, 'H').replace(/[A-Za-z0-9]{40}/g, 'T')); let i = 0; while (a[i] === b[i]) i++; console.log('   html', JSON.stringify([a.slice(i - 80, i + 160), b.slice(i - 80, i + 160)])) }
     for (const d of r.diffs.slice(0, 4)) console.log(`   ✗ ${d.step !== undefined ? `#${d.step} ` : ''}${d.path}\n      L ${String(d.laravel).slice(0, 500)}\n      N ${String(d.node).slice(0, 500)}`)
   }
+  if (!want || 'الترويسات'.includes(want)) for (const [name, path] of pagesOf(ids)) {
+    const d = await headers(path)
+    n++; if (d.length) bad++
+    console.log(`${d.length ? 'FAIL' : 'PASS'}  الترويسات ${name}${d.map((x) => '\n   ✗ ' + x).join('')}`)
+  }
 })
-console.log(`${bad ? 'FAIL' : 'PASS'}  [c6] الصفحاتُ العامّة — ${n} سيناريو، ${bad} مختلف`)
+if (!process.argv.includes('--mutants')) console.log(`${bad ? 'FAIL' : 'PASS'}  [c6] الصفحاتُ العامّة — ${n} سيناريو، ${bad} مختلف`)
 process.exit(bad ? 1 : 0)

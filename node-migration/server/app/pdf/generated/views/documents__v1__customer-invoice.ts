@@ -68,11 +68,7 @@ export default async function (env: any, v: any): Promise<void> {
   v.totals = R.put(
     v.totals,
     [R.NEXT],
-    R.m(
-      ['label', 'الإجمالي'],
-      ['value', await v.money(R.prop(v.invoice, 'total'))],
-      ['grand', true]
-    )
+    R.m(['label', 'الإجمالي'], ['value', v.money(R.prop(v.invoice, 'total'))], ['grand', true])
   )
   v.after = R.same(R.prop(v.invoice, 'status'), CustomerInvoice.DRAFT)
     ? null
@@ -100,7 +96,7 @@ export default async function (env: any, v: any): Promise<void> {
       [R.NEXT],
       R.m(
         ['label', 'صافي الفاتورة بعد الإشعارات'],
-        ['value', await v.money(R.at(v.after, 'net'))],
+        ['value', v.money(R.at(v.after, 'net'))],
         ['grand', true]
       )
     )
@@ -119,7 +115,7 @@ export default async function (env: any, v: any): Promise<void> {
       [R.NEXT],
       R.m(
         ['label', 'الباقي على العميل'],
-        ['value', await v.money(R.at(v.after, 'outstanding'))],
+        ['value', v.money(R.at(v.after, 'outstanding'))],
         ['due', R.cmp(R.at(v.after, 'outstanding'), 0) > 0]
       )
     )
@@ -129,7 +125,7 @@ export default async function (env: any, v: any): Promise<void> {
         [R.NEXT],
         R.m(
           ['label', 'رصيد دائن نشأ عن هذه الفاتورة'],
-          ['value', await v.money(R.at(v.after, 'customer_credit'))],
+          ['value', v.money(R.at(v.after, 'customer_credit'))],
           ['due', true]
         )
       )
@@ -142,7 +138,7 @@ export default async function (env: any, v: any): Promise<void> {
           ['label', 'رصيد العميل الدائن الكلّي'],
           ['hint', F.__('حتى تاريخ الطباعة')],
           ['hint_date', R.at(v.after, 'as_of')],
-          ['value', await v.money(R.at(v.after, 'customer_credit_total'))]
+          ['value', v.money(R.at(v.after, 'customer_credit_total'))]
         )
       )
     }
@@ -154,7 +150,7 @@ export default async function (env: any, v: any): Promise<void> {
           ['label', 'المستحق على العميل في غير هذه الفاتورة'],
           ['hint', F.__('حتى تاريخ الطباعة')],
           ['hint_date', R.at(v.after, 'as_of')],
-          ['value', await v.money(R.at(v.after, 'owed_elsewhere'))]
+          ['value', v.money(R.at(v.after, 'owed_elsewhere'))]
         )
       )
     }
@@ -200,7 +196,7 @@ export default async function (env: any, v: any): Promise<void> {
     v.totals = R.put(
       v.totals,
       [R.NEXT],
-      R.m(['label', 'الباقي'], ['value', await v.money(v.outstanding)], ['due', true])
+      R.m(['label', 'الباقي'], ['value', v.money(v.outstanding)], ['due', true])
     )
   }
   v.doc = R.m(
@@ -303,10 +299,10 @@ export default async function (env: any, v: any): Promise<void> {
           [
             'value',
             v.after != null
-              ? await v.money(R.prop(v.invoice, 'total'))
+              ? v.money(R.prop(v.invoice, 'total'))
               : R.num(v.outstanding) > 0
-                ? await v.money(v.outstanding)
-                : await v.money(R.prop(v.invoice, 'total')),
+                ? v.money(v.outstanding)
+                : v.money(R.prop(v.invoice, 'total')),
           ],
           ['status', R.at(v.doc, 'status')]
         ),

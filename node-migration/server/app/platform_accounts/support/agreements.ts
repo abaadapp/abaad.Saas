@@ -21,7 +21,7 @@ export function templateContent(t: Row): Record<string, any> {
   return {
     ...(t.service_code === null ? {} : { service_code: t.service_code, terms_en: Object.values(json(t.terms_en) ?? []) }),
     service: t.service, title: t.title, title_en: t.title_en, terms: Object.values(json(t.terms) ?? []), form: form !== null && Object.keys(form).length ? form : null,
-    includes_plan: Boolean(t.includes_plan), includes_amount: Boolean(t.includes_amount), default_amount: t.default_amount === null ? null : plain3(num(t.default_amount)),
+    includes_plan: truthy(t.includes_plan), includes_amount: truthy(t.includes_amount), default_amount: (t.default_amount ?? null) === null ? null : plain3(num(t.default_amount)),
     default_amount_label: t.default_amount_label, amount_rule: t.amount_rule,
   }
 }
@@ -65,10 +65,10 @@ const flatTerms = (sections: Section[]) => sections.filter((s) => s.type === 'te
 /** الاتفاقيةُ الموحّدة من لقطة الوثيقة المبدئيّة — أقسامٌ مهيكلة لا HTML */
 export function compose(x: P, snap: any, lang: string): Promise<Section[]> {
   return x.inLanguage(lang, async () => {
-    const q = snap.quote ?? {}, p = snap.provider ?? {}, c = snap.customer ?? {}, plan = q.plan ?? {}, lines = list(q.lines), planLine = lines.find((l) => l.type === 'plan')
+    const q = snap.quote ?? {}, p = snap.provider ?? {}, c = snap.customer ?? {}, plan = q.plan ?? {}, lines: Row[] = list(q.lines).map((l) => (l !== null && typeof l === 'object' ? l : {})), planLine = lines.find((l) => l.type === 'plan')
     const seen = new Set<string>(), src: Record<string, string> = { plan: x.__('ضمن الباقة'), custom: x.__('اتفاق مخصّص'), addon: x.__('إضافة مدفوعة') }
     const features: [string, any][] = []
-    for (const f of list(q.features)) { const k = str(f.key) + '|' + str(f.label); if (seen.has(k)) continue; seen.add(k); features.push([str(f.label ?? f.key ?? ''), src[f.source ?? ''] ?? str(f.source ?? '')]) }
+    for (const raw of list(q.features)) { const f: Row = raw !== null && typeof raw === 'object' ? raw : {}, k = str(f.key) + '|' + str(f.label); if (seen.has(k)) continue; seen.add(k); features.push([str(f.label ?? f.key ?? ''), src[f.source ?? ''] ?? str(f.source ?? '')]) }
     const tax = q.tax ?? {}, foot: [string, string][] = []
     if (num(q.discount?.amount) > 0 || truthy(tax.applicable)) foot.push([x.__('المجموع'), money(x, q.subtotal ?? 0)])
     if (truthy(tax.applicable)) foot.push([x.__('الضريبة') + ' (' + str(tax.rate ?? 0) + '%)', money(x, tax.amount ?? 0)])
@@ -117,6 +117,8 @@ async function termsBlockers(x: P, codes: string[], lang: string): Promise<strin
   return out
 }
 /** SignupDocuments::languageOf */
+/** compose(SignupRequestDocument) */
+export const composeFor = (x: P, doc: Row): Promise<Section[]> => compose(x, json(doc.snapshot) ?? {}, languageOf(doc))
 export function languageOf(document: Row | null): string {
   const snap = document ? (json(document.snapshot) ?? {}) : {}
   if (['ar', 'en'].includes(snap.language)) return snap.language

@@ -12,8 +12,9 @@ import { bankLeaf, post, reverse } from './ledger.js'
 import { reversePayment } from './loyalty.js'
 import { afterPayment, assertPortable } from './preparation.js'
 
-export const MODEL = 'App\\Models\\CustomerPayment', SOURCE = 'تحصيل عميل'
-const CASH = 'نقدي', CHEQUE = 'شيك', TRANSFER = 'تحويل', PENDING = 'تحت التحصيل', BOUNCED = 'مرتجع'
+export const PAYMOB = 'Paymob'
+const MODEL = 'App\\Models\\CustomerPayment', SOURCE = 'تحصيل عميل'
+const CASH = 'نقدي', CHEQUE = 'شيك', TRANSFER = 'تحويل', PENDING = 'تحت التحصيل', BOUNCED = 'مرتجع', BANK_TRANSFER = 'تحويل بنكي'
 const NEAR = 0.0005, REPEAT_WINDOW = 600
 
 /** ‎CollectionLooksRepeated‎ — يُسأل الموظّف قبل أن يُكتب ثانيةً */
@@ -37,26 +38,29 @@ export async function receiptNumber({ x, bid }: Api): Promise<string> {
   const last = (await x.one("select number from customer_payments where business_id = $1 and number like 'RCPT-%' order by id desc limit 1", [bid]))?.number
   return 'RCPT-' + String((last ? Math.trunc(num(last.slice(5))) : 0) + 1).padStart(6, '0')
 }
-/** الأقدمُ استحقاقًا أوّلًا؛ أو الفاتورةُ المسمّاة وحدها ولا يُحصَّل عليها فوق ما بقي */
-async function allocate({ x, bid }: Api, payment: Row, amount: number, invoiceId: number | null, leaveExcess: boolean): Promise<number[]> {
-  const ids = invoiceId !== null ? [invoiceId]
-    : (await x.q('select id from customer_invoices where business_id = $1 and customer_id = $2 and status = $3 order by due_at, id', [bid, payment.customer_id, ISSUED])).map((r) => r.id)
+/** ‎allocate‎ — ما سُمّي بنصيبه، وإلّا فالأقدمُ استحقاقًا أوّلًا. `exact` يرفض ما لا يُطابق؛ وبلاه يُتخطّى ما لا يُخصَّص له ويبقى المالُ رصيدًا */
+async function allocate({ x, bid }: Api, payment: Row, { amount, shares, auto = true, exact = false, leaveExcess = false }: Collection): Promise<number[]> {
+  const named = new Map(shares)
+  if (!named.size && !auto) return []
+  const ids = named.size ? [...named.keys()]
+    : (await x.q('select id from customer_invoices where business_id = $1 and customer_id = $2 and status = $3 order by due_at, id', [bid, payment.customer_id, ISSUED])).map((r) => r.id as number)
   let left = amount
   const paid: number[] = []
   for (const id of ids) {
+    if (left <= 0) break
     await x.q('select id from customer_invoices where business_id = $1 and id = $2 for update', [bid, id])
     const invoice = await x.one(`select i.*, ${SUMS} from customer_invoices i where i.business_id = $1 and i.id = $2`, [bid, id])
     if (!invoice || invoice.status !== ISSUED) {
-      if (invoiceId === null) continue
+      if (!exact) continue
       throw new Refused(invoice ? x.__('الفاتورة :n ليست صادرة — لا يُحصَّل عليها.', { n: invoice.number || invoice.id }) : x.__('هذه الفاتورة ليست من فواتير متجرك.'))
     }
     const n = invoice.number
     if (invoice.customer_id !== payment.customer_id) throw new Refused(x.__('الفاتورة :n ليست على هذا العميل.', { n }))
-    const due = outstanding(invoice)
+    const due = outstanding(invoice), wanted = named.has(id) ? round3(named.get(id)!) : due
     if (leaveExcess && due <= NEAR) throw new Refused(x.__('الفاتورة :n مدفوعة بالكامل — لا يُترك عليها زائدٌ رصيدًا. لدفعةٍ مقدّمة سجّل «تحصيلًا على حساب العميل».', { n }))
-    if (invoiceId !== null && !leaveExcess && amount > due + NEAR)
+    if (exact && !leaveExcess && wanted > due + NEAR)
       throw new Refused(due <= NEAR ? x.__('الفاتورة :n مدفوعة بالكامل — لا يُحصَّل عليها شيء.', { n }) : x.__('المتبقي على الفاتورة :n هو :left — لا يُحصَّل عليها أكثر منه.', { n, left: amount3(due) }))
-    const share = round3(Math.min(due, left))
+    const share = round3(Math.min(wanted, due, left))
     if (share <= 0) continue
     await x.insert('customer_payment_allocations', { customer_payment_id: payment.id, customer_invoice_id: id, amount: share })
     paid.push(id)
@@ -78,36 +82,59 @@ export async function incomeRow(a: Api, payment: Row, entryId: number): Promise<
   const description = `${a.t('تحصيل فاتورة')} ${[...new Set(direct.map((r) => r.number).filter(Boolean))].join('، ')}${name ? ' — ' + name : ''}${empty(reference) ? '' : ` — ${a.t('مرجع')} ${reference}`}`
   await x.insert('transactions', {
     business_id: bid, customer_payment_id: payment.id, reference: payment.number, description: [...description].slice(0, 255).join(''), kind: 'customer_collection', type: 'دخل',
-    method: payment.method === TRANSFER ? 'تحويل بنكي' : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: a.c.user.id === null ? null : a.c.user.name,
+    method: payment.method === TRANSFER ? BANK_TRANSFER : payment.method, bank_account_id: payment.bank_account_id, amount, tax_amount: 0, employee_name: a.c.user.id === null ? null : a.c.user.name,
     // يومُ اليوم يأخذ ساعتَه، وما قبله منتصفُ ليله
     occurred_at: payment.occurred_at === day(now()) ? stamp() : payment.occurred_at, journal_entry_id: entryId,
   })
 }
 
-type Ask = { customer: Row; amount: number; data: Row; invoiceId: number | null; leaveExcess: boolean; confirmed: boolean }
-async function write(a: Api, { customer, amount, data, invoiceId, leaveExcess, confirmed }: Ask, prints_: ReturnType<typeof prints>, requestKey: string): Promise<Row> {
-  const { x, bid, c } = a
-  const { method } = data
-  const bank = method === CASH ? null
-    : filled(data.bank_account_id) ? key(data.bank_account_id)
-    : ((await x.one('select id from bank_accounts where business_id = $1 and active = true and is_primary = true limit 1', [bid]))?.id ?? null)
+/** ما يأخذه ‎CustomerPayments::record‎ */
+export type Collection = {
+  customer: Row
+  amount: number
+  /** نقدي، بطاقة، تحويل (أو «تحويل بنكي» كما يسمّيها الطلب)، شيك، Paymob — وما سواها «نقدي» */
+  method: string
+  bankAccountId?: number | null
+  /** اليومُ إن لم يُذكر */
+  occurredAt?: string | null
+  chequeDueAt?: string | null
+  reference?: string | null
+  notes?: string | null
+  /** [الفاتورة، نصيبُها]؛ وفارغةً مع `auto` يُوزَّع على الأقدم */
+  shares: [number, number][]
+  auto?: boolean
+  exact?: boolean
+  leaveExcess?: boolean
+  userId: number | null
+  attempt?: { key: string; fingerprint: string; signature: string }
+  /** يُسأل قبل تكرار تحصيلٍ مطابقٍ قريب */
+  askIfRepeated?: boolean
+}
+/**
+ * ‎CustomerPayments::write‎ — التحصيلُ وتخصيصُه وقيدُه ودخلُه وسجلُّه في معاملةٍ واحدة (نقطةُ حفظٍ إن كان المنادي في معاملة).
+ * **على المنادي** `afterPayment(a, payment.id)` من preparation.ts بعد تثبيت معاملته هو (‎DB::afterCommit‎).
+ */
+export function collect(a: Api, ask: Collection): Promise<Row> {
+  const { x, bid } = a, { customer, amount, userId, attempt } = ask
+  const asked = ask.method === BANK_TRANSFER ? TRANSFER : ask.method, method = [CASH, 'بطاقة', TRANSFER, CHEQUE, PAYMOB].includes(asked) ? asked : CASH, cheque = method === CHEQUE
   return x.tx(async () => {
-    if (!confirmed) {
+    if (ask.askIfRepeated) {
       await x.q('select id from businesses where id = $1 for update', [bid])
       await x.q('select id from customers where id = $1 and business_id = $2 for update', [customer.id, bid])
     }
+    const bank = method === CASH || method === PAYMOB ? null
+      : (ask.bankAccountId ?? (await x.one('select id from bank_accounts where business_id = $1 and active = true and is_primary = true limit 1', [bid]))?.id ?? null)
     const payment = await x.insert('customer_payments', {
-      business_id: bid, customer_id: customer.id, request_key: requestKey, request_fingerprint: prints_.fingerprint, request_signature: prints_.signature, number: await receiptNumber(a), amount, method,
-      bank_account_id: bank, occurred_at: (data.occurred_at ?? null) === null ? day(now()) : dateOf(data.occurred_at), external_reference: data.external_reference ?? null, notes: data.notes ?? null, created_by: c.user.id,
-      cheque_status: method === CHEQUE ? PENDING : null, cheque_due_at: method === CHEQUE && filled(data.cheque_due_at) ? dateOf(data.cheque_due_at) : null,
+      business_id: bid, customer_id: customer.id, request_key: attempt?.key ?? null, request_fingerprint: attempt?.fingerprint ?? null, request_signature: attempt?.signature ?? null, number: await receiptNumber(a), amount, method,
+      bank_account_id: bank, occurred_at: ask.occurredAt ?? day(now()), external_reference: ask.reference ?? null, notes: ask.notes ?? null, created_by: userId, cheque_status: cheque ? PENDING : null, cheque_due_at: cheque ? (ask.chequeDueAt ?? null) : null,
     })
-    const paid = await allocate(a, payment, amount, invoiceId, leaveExcess)
-    if (!confirmed) {
+    const paid = await allocate(a, payment, ask)
+    if (ask.askIfRepeated && attempt) {
       const earlier = await x.one(
         `select p.number, p.created_at, p.created_by, u.name from customer_payments p left join users u on u.id = p.created_by and u.deleted_at is null
           where p.business_id = $1 and p.customer_id = $2 and p.request_signature = $3 and p.id <> $4 and p.cancelled_at is null
             and (p.cheque_status is null or p.cheque_status <> $5) and p.created_at >= $6 order by p.id desc limit 1`,
-        [bid, customer.id, prints_.signature, payment.id, BOUNCED, stamp(now().minus({ seconds: REPEAT_WINDOW }))])
+        [bid, customer.id, attempt.signature, payment.id, BOUNCED, stamp(now().minus({ seconds: REPEAT_WINDOW }))])
       if (earlier)
         throw new LooksRepeated(x.__('سُجّل قبل قليل تحصيلٌ مطابق: :n الساعة :time بيد :who — بالمبلغ والوسيلة نفسيهما. لم يُكتب شيء. إن كان هذا تحصيلًا جديدًا فاختر «هذا تحصيل جديد».', {
           n: earlier.number, time: earlier.created_at.slice(11, 16), who: earlier.name ?? x.__('مستخدم'),
@@ -115,10 +142,10 @@ async function write(a: Api, { customer, amount, data, invoiceId, leaveExcess, c
     }
     await assertNoBoutique(x, paid)
     await assertPortable(x, bid, paid)
-    const account = method === CASH ? 'cash' : method === CHEQUE ? 'cheques_receivable' : ((await bankLeaf(x, bid, bank)) ?? 'bank')
+    const account = method === CASH ? 'cash' : cheque ? 'cheques_receivable' : method === PAYMOB ? 'paymob_clearing' : ((await bankLeaf(x, bid, bank)) ?? 'bank')
     const entry = await post(x, {
       bid, description: x.__('تحصيل ') + payment.number, lines: [{ account, debit: amount }, { account: 'receivable', credit: amount }], date: parse(payment.occurred_at), source: SOURCE,
-      userId: c.user.id, from: { type: MODEL, id: payment.id, business_id: bid },
+      userId, from: { type: MODEL, id: payment.id, business_id: bid },
     })
     await incomeRow(a, payment, entry.id)
     await a.log('created', `سجّل تحصيلًا ${payment.number} من ${customer.name} بمبلغ ${amount}`, payment.id, 'customer_payment')
@@ -133,6 +160,7 @@ async function written({ x, bid, c }: Api, requestKey: string, fingerprint: stri
   if (p.request_fingerprint !== null && p.request_fingerprint !== fingerprint) throw new Refused(x.__('مفتاح هذا التحصيل استُعمل لتحصيلٍ بتفاصيل أخرى — لم يُكتب شيء. افتح نافذة التحصيل من جديد.'))
   return p
 }
+type Ask = { customer: Row; amount: number; data: Row; invoiceId: number | null; leaveExcess: boolean; confirmed: boolean }
 async function record(a: Api, ask: Ask): Promise<{ payment: Row; replayed: boolean }> {
   if (ask.amount <= 0) throw new Refused(a.t('مبلغ التحصيل يجب أن يكون أكبر من صفر.'))
   const requestKey = String(ask.data.request_key).trim()
@@ -141,7 +169,12 @@ async function record(a: Api, ask: Ask): Promise<{ payment: Row; replayed: boole
   if (before) return { payment: before, replayed: true }
   let payment: Row
   try {
-    payment = await write(a, ask, both, requestKey)
+    const { data, amount, invoiceId } = ask
+    payment = await collect(a, {
+      customer: ask.customer, amount, method: data.method, bankAccountId: filled(data.bank_account_id) ? key(data.bank_account_id) : null, occurredAt: (data.occurred_at ?? null) === null ? null : dateOf(data.occurred_at),
+      chequeDueAt: filled(data.cheque_due_at) ? dateOf(data.cheque_due_at) : null, reference: data.external_reference, notes: data.notes, shares: invoiceId === null ? [] : [[invoiceId, amount]], exact: invoiceId !== null,
+      leaveExcess: ask.leaveExcess, userId: a.c.user.id, attempt: { key: requestKey, ...both }, askIfRepeated: !ask.confirmed,
+    })
   } catch (e: any) {
     if (e?.code !== '23505') throw e
     // سبقه توأمُه بالمفتاح نفسه وهو ينتظر

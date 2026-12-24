@@ -1,10 +1,11 @@
 // C3 — مشغّل سيناريوهات الأوامر: القاعدةُ نفسُها والساعةُ المجمَّدة نفسُها، `php artisan <أمر>` ثمّ `node ace <أمر>`، ثمّ فرقُ القاعدة كلّها (كلّ جدولٍ وعمود) والمخرجُ ورمزُ الخروج.
 //   node c3/run-scenarios.mjs [--only <بادئة>] [--file <ملفّ>] [--quiet]
+// defect: '<PR>': السيناريو يثبّت عيبًا في Laravel قُرّر إصلاحُه هناك (laravel-defect-pending-fix) — يُبدَّل حين يصل الإصلاحُ إلى المرجع، وليس سلوكًا نهائيًّا
 // يبني على auto/state.mjs (اللقطة والاستعادة) وauto/ledger.mjs (فحوص الدفتر). الفرقُ عن auto/scenario.mjs: عمليّاتٌ لا طلبات HTTP، والساعةُ مجمَّدةٌ في الجانبين
 // فتُقارَن الأوقاتُ حرفيًّا — لا مطبِّعَ «الآن».
 // تعريف السيناريو: { name, now, setup?: async (h) => {}, after?: (كذلك، لإزالة ما لا تعيده اللقطة كمشغّلٍ في القاعدة), run: [['cmd','--opt'], …] | {parallel:[[…],[…]]}, locale?, policies?, env?, writes?: false, expect?: (delta, outs) => string|null, unordered?, mask?:[{table,column,regex,replace}] }
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, POC, db } from '../t2/lib.mjs'
 import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf } from '../auto/state.mjs'
@@ -20,15 +21,20 @@ const template = `${process.env.ABAAD_POC_DB}_tpl`
 const cloneName = (i) => `${process.env.ABAAD_POC_DB}_w${i}`
 if (SHARD !== null) db.options.database = cloneName(SHARD)
 if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ الطفرات: نسخةٌ له وحده
+// لكلّ عاملٍ مجلّدُ storage وحدَه (storage_path في Laravel، وABAAD_LARAVEL_STORAGE في Node): مجلّدُ مساحات عمل الأرشيف يكنسه كلُّ تشغيلٍ بساعته المجمَّدة، فلا يلتقي فيه عاملان
+const STORE = process.env.C3_STORAGE = resolve(POC, 'results/c3-storage', db.options.database)
+if (SHARD !== null || process.env.C3_DB || JOBS === 1) {
+  rmSync(STORE, { recursive: true, force: true }); for (const d of ['app/public', 'app/private', 'logs']) mkdirSync(resolve(STORE, d), { recursive: true })
+  symlinkSync(resolve(POC, 'laravel-ref/storage/framework'), resolve(STORE, 'framework')) // القوالبُ المترجَمة وحدَها مشتركة
+}
 const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
 const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
 const CACHE = process.env.C3_LARAVEL_CACHE ?? null // نتيجةُ Laravel لا تتبدّل بين طفرةٍ وأخرى: تُقرأ إن وُجدت (للطفرات وحدها، لا لتشغيل الإثبات)
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
 // ما لا يمكن أن يتطابق: قيمةُ ختم التغيّر (microtime + رقمٌ عشوائيّ) وUUID. وما عداه حرفيّ.
-// ومجلّدُ العامل على القرص (كلٌّ وله مجلّدُه: c3tN وc3aN)
 const norm = (t, r, def) => Object.fromEntries(Object.entries(r).map(([c, v]) => {
   if (typeof v === 'number' && (def.mask ?? []).some((m) => m.table === t && m.column === c)) v = String(v)
-  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»').replace(/\bc3([ta])[a-z0-9_]*\//g, 'c3$1/'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
+  if (typeof v === 'string') { v = v.replace(UUID, '«uuid»'); if (t === 'cache' && c === 'value' && /live-stamp/.test(r.key)) v = v.replace(/^s:\d+:"\d+";$/, '«stamp»')
     for (const m of def.mask ?? []) if (m.table === t && m.column === c) v = v.replace(new RegExp(m.regex, 'g'), m.replace) }
   return [c, v]
 }))
@@ -36,7 +42,7 @@ const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) 
 
 function exec(side, step, def) {
   const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
-  const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
+  const env = { ...(INPROC?.BASE ?? process.env), ABAAD_POC_DB: db.options.database, DB_DATABASE: db.options.database, LARAVEL_STORAGE_PATH: STORE, ABAAD_LARAVEL_STORAGE: resolve(STORE, 'app'), C3_NOW: args.now ?? def.now ?? '', APP_LOCALE: def.locale ?? 'en', C3_POLICIES: (def.policies ?? []).join(','), ...(def.env ?? {}), ...(side === 'laravel' ? def.phpEnv ?? {} : def.nodeEnv ?? {}) }
   if (INPROC && side === 'node' && !args.artisan) { INPROC.enter(env); return INPROC.run(args) }
   // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {call:[…]}: دالّةُ خدمةٍ مباشرةً. {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
   const php = side === 'laravel' || args.artisan
@@ -48,10 +54,23 @@ function exec(side, step, def) {
 }
 // البريد: من وإلى والموضوعُ حرفيًّا، والمتنُ بعد ضمّ المسافات حول الوسوم (Blade يترك مسافاتِ سطوره)
 const tidy = (h) => h.replace(/\s+/g, ' ').replace(/> /g, '>').replace(/ </g, '<').trim()
+/** {held: [sql…], run: خطوة}: جلسةٌ أخرى تكتب ولم تلتزم بعد؛ يبدأ الأمرُ فيقف على قفلها (يُنتظر حتّى يُرى واقفًا فعلًا)، ثمّ تلتزم. من قرأ بلا قفلٍ يمضي بما قرأه قديمًا — فيُكشف */
+async function held(side, step, def) {
+  const other = await db.connect()
+  try {
+    await other.query('begin'); for (const s of step.held) await other.query(s)
+    let ended = false; const run = exec(side, step.run, def).finally(() => { ended = true }); let waited = false
+    for (let i = 0; i < 400 && !ended && !waited; i++) { waited = (await q(`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)).length > 0; if (!waited) await new Promise((r) => setTimeout(r, 25)) }
+    await other.query('commit'); const out = await run
+    out.neverWaited = !waited
+    return out
+  } finally { await other.query('rollback').catch(() => {}); other.release() }
+}
 async function runSide(side, def) {
   const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box, C3_HTTP_LOG: box + '.http' } }; rmSync(box + '.http', { force: true })
   for (const step of def.run) {
     if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(side, a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
+    else if (step.held) outs.push(await held(side, step, def))
     else if (typeof step === 'function') await step(helpers)
     else outs.push(await exec(side, step, def))
   }
@@ -93,6 +112,7 @@ function diff(a, b, unordered) {
 }
 /** الاستعادةُ ثمّ إعادةُ رصّ ما تبدّل بترتيب مفتاحه: PostgreSQL يعيد استعمال فراغ الصفوف الميتة، فيبدّل ترتيبَ استعلامٍ بلا ORDER BY بين الجانبين (وLaravel فيه منه كثير) */
 let pkeys = null
+const dump = () => dumpState(['migrations'])
 async function restore() {
   pkeys ??= Object.fromEntries((await q(`select c.relname t, i.relname k from pg_index x join pg_class c on c.oid = x.indrelid join pg_class i on i.oid = x.indexrelid where x.indisprimary and c.relnamespace = 'public'::regnamespace`)).map((r) => [r.t, r.k]))
   for (const t of (await restoreBaseline()).restored) await q(pkeys[t] ? `cluster "${t}" using "${pkeys[t]}"` : `vacuum full "${t}"`)
@@ -105,8 +125,8 @@ export async function runOne(def) {
   for (const side of ['laravel', 'node']) {
     if (s[side]) continue
     if (side === 'laravel' && def.nodeOnly) { s.laravel = { outs: [], mail: [], http: [], st: null, d: {} }; continue } // دَينٌ لا يُشغَّل عليه Laravel (كان سيخاطب Meta)
-    await restore(); await def.setup?.(helpers); base ??= await dumpState(['migrations'])
-    const outs = await runSide(side, def); const st = await dumpState(['migrations'])
+    await restore(); await def.setup?.(helpers); base ??= await dump()
+    const outs = await runSide(side, def); const st = await dump()
     await def.after?.(helpers)
     s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
@@ -123,6 +143,7 @@ export async function runOne(def) {
   if (def.mails !== undefined && s.laravel.mail.length !== def.mails) bad.push(`expected ${def.mails} mails from Laravel, got ${s.laravel.mail.length}`)
   s.laravel.outs.forEach((o, i) => {
     const n = s.node.outs[i]; const cut = def.maskOut ?? ((x) => x)
+    for (const [side, z] of [['laravel', o], ['node', n]]) if (z.neverWaited) bad.push(`${side} never waited for the other session`)
     if (o.code !== n.code) bad.push(`exit[${i}]: laravel=${o.code} node=${n.code} ${short(n.err.slice(-300))} ${short(o.err.slice(0, 200))}`)
     if (cut(o.out) !== cut(n.out)) bad.push(`stdout[${i}]: laravel=${short(o.out)} node=${short(n.out)} ${short(n.err.slice(-300))}`)
   })
@@ -133,7 +154,7 @@ export async function runOne(def) {
   if (def.writes !== false && !own.length) bad.push('vacuous: Laravel wrote nothing (declare writes:false if intended)')
   if (def.writes === false && own.length) bad.push('declared writes:false but Laravel wrote ' + own)
   const e = def.expect?.(s.laravel.d, s.laravel.outs); if (e) bad.push('expectation on Laravel itself: ' + e)
-  return { name: def.name, ok: !bad.length, bad, rows, tables: Object.keys(s.laravel.d), out: s.laravel.outs.map((o) => o.out), ms: Date.now() - t0 }
+  return { name: def.name, defect: def.defect, ok: !bad.length, bad, rows, tables: Object.keys(s.laravel.d), out: s.laravel.outs.map((o) => o.out), ms: Date.now() - t0 }
 }
 
 if (process.argv[1] === import.meta.filename) {
@@ -159,13 +180,13 @@ if (process.argv[1] === import.meta.filename) {
         let r; try { r = await runOne(d) } catch (e) { r = { name: d.name, ok: false, bad: ['runner: ' + e.message], rows: 0, tables: [], ms: 0 } }
         all.push(r)
         if (!r.ok && A.includes('--bail')) { console.log(`KILLED by ${r.name}: ${r.bad[0].slice(0, 200)}`); break }
-        if (!quiet || !r.ok || r.debt) console.log(`${r.ok ? (r.debt ? 'DEBT' : 'PASS') : 'FAIL'}  [c3] ${r.name}${r.debt ? ' — ' + r.debt : ''} — rows=${r.rows} ${r.tables.join(',')} (${r.ms} ms)` + r.bad.slice(0, 12).map((b) => '\n   ✗ ' + b).join('') + (A.includes('--show') ? '\n' + r.out?.join('\n---\n') : ''))
+        if (!quiet || !r.ok || r.debt || r.defect) console.log(`${r.ok ? (r.debt ? 'DEBT' : 'PASS') : 'FAIL'}  [c3] ${r.name}${r.debt ? ' — ' + r.debt : ''}${r.defect ? ` — laravel-defect-pending-fix (${r.defect})` : ''} — rows=${r.rows} ${r.tables.join(',')} (${r.ms} ms)` + r.bad.slice(0, 12).map((b) => '\n   ✗ ' + b).join('') + (A.includes('--show') ? '\n' + r.out?.join('\n---\n') : ''))
       }
     } finally { await restoreBaseline(); await dropBaseline() }
     await INPROC?.close(); if (SHARD !== null) { writeFileSync(resolve(out, `c3-scenarios-${SHARD}.json`), JSON.stringify(all)); process.exit(0) }
   }
   if (!process.env.C3_DB) writeFileSync(resolve(out, 'c3-scenarios.json'), JSON.stringify(all, null, 1))
   const failed = all.filter((r) => !r.ok).length
-  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed, ${all.filter((r) => r.debt).length} of them declared debt${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
+  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed, ${all.filter((r) => r.debt).length} of them declared debt, ${all.filter((r) => r.defect).length} assert a laravel-defect-pending-fix${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
   process.exit(failed || all.length !== sel.length ? 1 : 0)
 }

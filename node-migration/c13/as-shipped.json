@@ -1,0 +1,13 @@
+{
+ "_doc": "Routes that answer 403/404 exactly as Laravel ships them because their screen or policy is switched off in code; the open state is not ported. Neither a 501 nor complete (coordinator, 2026-12-24 08:45). By route name.",
+ "names": {
+  "admin.boutiques.invoiceReview": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.sales.invoice": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.holds.pay": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.holds.release": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.holds.review": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.agreements.store": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.agreements.end": "boutique accounting policy, available=false — PROGRESS-C14 §4",
+  "admin.boutiques.movements": "boutique accounting policy, available=false — PROGRESS-C14 §4"
+ }
+}

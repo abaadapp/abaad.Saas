@@ -6,8 +6,13 @@ import { ValidationException as Failed } from '../../core/validation/index.js'
 import { Rule as Rules } from '../../core/validation/rule.js'
 import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
+import { disposition } from '../../t11/gen/ascii.js'
+import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
-import { noticesOn } from '../notices.js'
+import { whenReleased } from '../guided.js'
+import { env } from '../../console/ctx.js'
+import { acquireLock, push, releaseLock } from '../../console/laravel_queue.js'
+import { PhpObject } from '../../console/php_serialize.js'
 export * from '../../pdf/runtime/index.js'
 export { list } from '../../pdf/runtime/core.js'
 export { Response, View } from '../../pdf/runtime/facades.js'
@@ -144,13 +149,14 @@ export const Storage = {
     return {
       ...disk,
       /** ‎FilesystemAdapter::response‎ */
-      response: (path: any, _name: any = null, headers: any = null) => {
+      response: (path: any, name: any = null, headers: any = null, how: any = 'inline') => {
         const bytes: Buffer = disk.get(path)!
-        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], R.spread(headers ?? R.l())))
+        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], ['Content-Disposition', disposition(R.s(name ?? R.s(path).split('/').at(-1)), R.s(how))], R.spread(headers ?? R.l())))
       },
     }
   },
 }
+const SEND = 'App\\Jobs\\SendWhatsAppMessage'
 const refuse = (message: string): never => {
   throw new RuntimeException(message)
 }
@@ -203,11 +209,21 @@ export const DB = {
     }
   },
 }
-/** قفلُ إرسال الفاتورة بواتساب وحده يسأل عنه: الإرسالُ لـT11 */
 export const Cache = {
   ...base.Cache,
-  lock: (..._: any[]): any => {
-    throw new NotPorted('WhatsAppAutomation::sendInvoiceNow')
+  /** ‎DatabaseLock‎: صفُّ cache_locks نفسُه، فيمنع كلٌّ من النظامين الآخر. ‎block‎ ينتظر ربعَ ثانيةٍ بعد ربع ثمّ يرمي */
+  lock(key: any, seconds: any) {
+    const name = R.s(key)
+    let owner: string | null = null
+    return {
+      async block(wait: any): Promise<boolean> {
+        for (const until = Date.now() + Number(wait) * 1000; ; await new Promise((r) => setTimeout(r, 250))) {
+          if ((owner = await acquireLock(ctx().db as any, name, Number(seconds))) !== null) return true
+          if (Date.now() + 250 >= until) throw new base.R.PhpError('Illuminate\\Contracts\\Cache\\LockTimeoutException', '')
+        }
+      },
+      release: async (): Promise<void> => void (owner !== null && (await releaseLock(ctx().db as any, name, owner))),
+    }
   },
 }
 export const F = {
@@ -227,6 +243,12 @@ export const F = {
   /** ‎session()->flash()‎ يُحمل مع الردّ */
   session: (key: any = null, fallback: any = null): any =>
     key === null ? { ...base.F.session(), flash: (name: any, value: any) => void ((ctx().request.flashed ??= {})[R.s(name)] = value) } : base.F.session(key, fallback),
+  /** معاملٌ بالمرجع: المصفوفةُ التي مرّرها المنادي تُملأ هي نفسُها */
+  refill: (given: any) => (...entries: [any, any][]) => {
+    if (!(given instanceof R.PArr)) return R.m(...entries)
+    for (const [k, v] of entries) given.set(k, v)
+    return given
+  },
   back: () => new Redirect(),
   redirect: (to: any = null) => new Redirect(to === null ? null : R.s(to)),
   cookie: (name: any, value: any, minutes: any, path: any, _domain: any, secure: any, ..._more: any[]): Cookie => ({ name: R.s(name), value: R.s(value), minutes: Number(minutes), path: R.s(path), secure: R.t(secure) }),
@@ -249,24 +271,23 @@ export const F = {
     if (width < 50 || height < 20 || width > 4000 || height > 2000) refuse(why)
     return png
   },
-  /** ‎StoreImageUpload::storeShrunk‎: ما تعيد GD كتابتَه (JPEG وPNG وWebP) لم يُنقل، وما سواه يُحفظ كما رُفع */
-  store_image(file: Upload, folder: any): string {
-    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.file.mimeType() ?? '')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
-    return file.store(folder, 'public')
-  },
+  /** ‎StoreImageUpload::storeShrunk‎ من نقل C4 */
+  store_image: (file: Upload, folder: any, side: any): Promise<string> => storeShrunk(file.file, R.s(folder), R.int(side)),
   payment_link: (invoice: any) => wires.link(invoice),
-  /** لا يُبلغ: ‎Cache.lock‎ يسبقه */
-  whatsapp_dispatch: (_id: any): any => {
-    throw new NotPorted('SendWhatsAppMessage')
+  /** ‎report()‎ في ‎catch‎ يبتلع: وما لم يُنقل لا يُبتلع، وإلّا قيل «تمّ» وقد نقص الأثر */
+  report(e: any): void {
+    if (e instanceof NotPorted) throw e
+    console.error('report()', e)
   },
-  async whatsapp_order(invoice: any): Promise<null> {
-    if ((await ctx().db.query('select 1 from whatsapp_order_sessions where customer_invoice_id = $1 limit 1', [invoice])).rows.length) throw new NotPorted('WhatsAppOrders::prepared')
+  /** ‎SendWhatsAppMessage::dispatch()->onQueue()‎: صفٌّ في jobs على اتّصال المعاملة نفسِه — يُثبَّت معها أو لا يكون (‎afterCommit‎)، وعاملُ الطابور (C16) يرسل. لا إرسالَ من هنا */
+  async whatsapp_dispatch(id: any, queue: any): Promise<null> {
+    if (env('QUEUE_CONNECTION', 'database') !== 'database') throw new NotPorted('SendWhatsAppMessage على طابورٍ غير database')
+    const messageId = Number(id), name = R.s(queue)
+    await push(ctx().db as any, { name: SEND, tries: 3, backoff: [60, 300, 900], timeout: null, queue: name, command: new PhpObject(SEND, [['messageId', messageId], ['queue', name], ['afterCommit', true]]) })
     return null
   },
-  async whatsapp_task(bid: any): Promise<null> {
-    if (noticesOn(Number(bid))) throw new NotPorted('WhatsAppAutomation::handlePreparation')
-    return null
-  },
+  /** بعد التثبيت وتحرير الاتّصال (guided.ts) */
+  whatsapp_order: (invoice: any): Promise<void> => whenReleased(Number(invoice), ctx().locale),
 }
 
 /** ‎BigInteger::toInt‎: ما يفيض عن 64 بتًّا استثناءٌ (من ‎RuntimeException‎) لا عددٌ مبتور */

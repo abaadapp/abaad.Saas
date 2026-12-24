@@ -16,6 +16,8 @@ $fns = [
     'cleanKey' => fn ($k) => app(Illuminate\Cache\RateLimiter::class)->cleanRateLimiterKey($k),
     'mask' => fn ($e) => RecoveryEmail::mask($e),
     'normalize' => fn ($e) => RecoveryEmail::normalize($e),
+    // العمودُ كما يُقرأ، وكما يُكتب بعد أن يُستعاد
+    'permissions' => fn ($raw) => [(new App\Casts\PermissionList)->get(new App\Models\User, 'permissions', $raw, []), (new App\Casts\PermissionList)->set(new App\Models\User, 'permissions', $raw, [])],
     'ascii' => fn ($s) => Illuminate\Support\Str::ascii($s),
     'disposition' => $disposition,
     'window' => $window,

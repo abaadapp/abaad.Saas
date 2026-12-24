@@ -1,9 +1,5 @@
 {
   "boutiques.recognise": "issue",
-  "whatsapp.api_version": "v26.0",
-  "whatsapp.invoice_send_enabled": false,
-  "whatsapp.messaging_account_param": true,
   "whatsapp.messaging_account_since": "v22.0",
-  "whatsapp.queue": "whatsapp",
   "whatsapp.ribbon_businesses": [5]
 }

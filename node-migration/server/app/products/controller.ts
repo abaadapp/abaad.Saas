@@ -1,6 +1,8 @@
 /** C14 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c14.ts) */
+import * as boutiques from './boutiques.js'
 import * as catalog from './catalog.js'
 import * as composition from './composition.js'
+import { exportXlsx } from './export.js'
 import { behind } from './http.js'
 import * as images from './images.js'
 import * as imports from './import.js'
@@ -27,11 +29,13 @@ export default class ProductsController {
   restore = behind(trash.restore)
   purge = behind(trash.purge)
 
+  imagesStore = behind(images.storeImages)
   imagesOrder = behind(images.order)
   imagesPromote = behind(images.promote)
   imagesDestroy = behind(images.destroy)
   imagesDestroyMain = behind(images.destroyMain)
 
+  exportXlsx = exportXlsx
   importUpload = behind(imports.upload)
   importPreview = behind(imports.preview)
   importRemap = behind(imports.remap)
@@ -53,10 +57,33 @@ export default class ProductsController {
   seasonAcknowledgeReminder = behind(seasons.acknowledgeReminder)
   seasonDestroyReminder = behind(seasons.destroyReminder)
 
+  boutiqueIndex = behind(boutiques.index)
+  boutiqueSales = behind(boutiques.sales)
+  boutiqueSalesSummary = behind(boutiques.salesSummary)
+  boutiqueSalesOrder = behind(boutiques.salesOrder)
+  boutiqueShow = behind(boutiques.show)
+  boutiqueSettle = behind(boutiques.settle)
+  boutiquePayComponents = behind(boutiques.payComponents)
+  boutiqueRefund = behind(boutiques.refund)
+  boutiqueReviewReturn = behind(boutiques.reviewReturn)
+  boutiqueReturnReceipt = behind(boutiques.returnReceipt)
+  boutiqueReturnOffset = behind(boutiques.returnOffset)
+  boutiqueSalesInvoice = behind(boutiques.salesInvoice)
+  boutiqueInvoiceReview = behind(boutiques.invoiceReview)
+  boutiqueHoldPay = behind(boutiques.holdPay)
+  boutiqueHoldRelease = behind(boutiques.holdRelease)
+  boutiqueHoldReview = behind(boutiques.holdReview)
+  boutiqueStore = behind(boutiques.store)
+  boutiqueUpdate = behind(boutiques.update)
+  boutiqueDestroy = behind(boutiques.destroy)
+  boutiqueAttach = behind(boutiques.attach)
+  boutiqueUnavailable = behind(boutiques.unavailable)
+
   storeCategory = behind(catalog.storeCategory)
   updateCategory = behind(catalog.updateCategory)
   destroyCategory = behind(catalog.destroyCategory)
   categoryCard = behind(catalog.categoryCard)
+  categoryCardImage = behind(catalog.categoryCardImage)
   clearCategoryCardImage = behind(catalog.clearCategoryCardImage)
   orderCategories = behind(catalog.orderCategories)
   storeAddon = behind(catalog.storeAddon)

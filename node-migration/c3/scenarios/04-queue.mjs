@@ -10,7 +10,7 @@ const def = (name, setup, run, extra = {}) => ({ name: 'queue/' + name, now: '20
 const LEAD = { name: 'سعيد', business_name: 'متجر', phone: '96890000000', email: 's@poc.test', activity: 'ورد', message: 'مرحبا\nسطر', locale: 'العربية', received_at: '2026-03-01 09:00', source: 'الموقع', lead_url: 'http://127.0.0.1/x' }
 // ملفُّ zip فيه أوقاتُ الحائط: بصمتُه وحجمُه يتبدّلان بين تشغيلين لـLaravel نفسه
 const ARCHIVE = ['file_size', 'checksum'].map((column) => ({ table: 'business_archives', column, regex: '.+', replace: '«zip»' }))
-const WORKER = (now) => ({ work: WORK.artisan, now })
+const WORKER = (now, ...more) => ({ work: [...WORK.artisan.filter((a) => !more.some((m) => m.split('=')[0] === a.split('=')[0])), ...more], now })
 const dead = (kind, id, attempts) => async (h) => { await h.q(`update jobs set attempts=$1, reserved_at=$2`, [attempts, Date.parse('2026-03-01T05:58:30Z') / 1000]) }
 const purge = (h, o = {}) => h.ins('business_purges', { id: 700, business_id: 4, business_name: 'م', status: 'running', stage: 'archiving', ...o })
 export default [
@@ -30,6 +30,9 @@ def('lead-mail-encrypted', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3,
   ...['جاهز', 'منتهي'].map((status) => def('node-worker/archive-already-' + (status === 'جاهز' ? 'ready' : 'expired'), async (h) => { await archive(h, { id: 701, business_id: 2 }); await archive(h, { status }) }, [{ push: [{ kind: 'archive', id: 700 }] }, WORKER()], { writes: false, maskOut: () => '' })),
   def('node-worker/backoff-then-failure', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00'), WORKER('2026-03-01 10:00:59'), WORKER('2026-03-01 10:01:00')],
     { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', expect: (d) => (d.jobs.inserted[0].attempts === 2 && d.jobs.inserted[0].available_at - d.jobs.inserted[0].created_at === 300 ? null : 'second release waits 300 s') }),
+  // مهمّةٌ لا تحمل محاولاتِها ولا تراجعَها: خيارا العامل يحكمان (0 = بلا حدّ)
+  ...[['--tries=0'], ['--tries=0', '--backoff=7'], ['--tries=1', '--backoff=7']].map((o) => def('node-worker/options' + o.join(''), async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, async (h) => h.q(`update jobs set payload = (payload::jsonb || '{"maxTries":null,"backoff":null}')::text`), WORKER('2026-03-01 10:00:00', ...o)],
+    { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', mask: [...mask, { table: 'failed_jobs', column: 'exception', regex: '^[\\s\\S]*$', replace: '«view error / boom»' }, { table: 'failed_jobs', column: 'payload', regex: '^[\\s\\S]*$', replace: '«payload»' }, { table: 'jobs', column: 'payload', regex: '"command": ?"[^"]*"', replace: '"command":"«encrypted»"' }] })),
   def('node-worker/third-failure-is-recorded', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00'), WORKER('2026-03-01 10:01:00'), WORKER('2026-03-01 10:06:00')],
     { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', mask: [...mask, { table: 'failed_jobs', column: 'exception', regex: '^[\\s\\S]*$', replace: '«view error / boom»' }, { table: 'failed_jobs', column: 'payload', regex: '"command":"eyJ[^"]*"', replace: '«encrypted»' }], expect: (d) => (d.failed_jobs?.inserted.length === 1 && !d.jobs ? null : 'recorded and gone') }),
   ...[['archive', archive, 'business_archives', 'فشل'], ['purge', purge, 'business_purges', 'failed']].flatMap(([kind, seed, table, status]) => ['en', 'ar'].map((locale) =>

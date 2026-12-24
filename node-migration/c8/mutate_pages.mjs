@@ -12,11 +12,13 @@ const code = (f) => readFileSync(resolve(DIR, f), 'utf8')
 /** [الملفّ، الموضع، الطول، البديل، وصف] */
 function automatic(file) {
   const s = code(file), out = [], add = (re, to) => { for (const m of s.matchAll(re)) out.push([file, m.index, m[0].length, typeof to === 'function' ? to(m[0]) : to]) }
-  add(/\band\b(?=[^`\n]*[\w)])/g, 'or'); add(/(?<=\w )desc\b/g, 'asc'); add(/ 0\.0005/g, ' 5'); add(/\blimit 50\b/g, 'limit 5')
+  add(/\band\b(?=[^`\n]*[\w)])/g, 'or'); add(/(?<=\w )desc\b/g, 'asc'); add(/ 0\.0005/g, ' 5000'); add(/\blimit 50\b/g, 'limit 5')
   return out
 }
 const FILES = Object.keys(PATHS)
-const all = [...FILES.flatMap(automatic), ...MANUAL.map(([file, from, to]) => { const s = code(file), at = s.indexOf(from); if (at < 0 || s.indexOf(from, at + 1) >= 0) throw new Error(`ليس في موضعٍ واحد: ${file} «${from}»`); return [file, at, from.length, to] })]
+/** ما فيه أفعالٌ لا صفحات: شروطُه في ‎mutate_http.mjs --auto‎ */
+const ACTIONS = ['preparation.ts', 'support/portal.ts']
+const all = [...FILES.filter((f) => !ACTIONS.includes(f)).flatMap(automatic), ...MANUAL.map(([file, from, to]) => { const s = code(file), at = s.indexOf(from); if (at < 0 || s.indexOf(from, at + 1) >= 0) throw new Error(`ليس في موضعٍ واحد: ${file} «${from}»`); return [file, at, from.length, to] })]
 const line = (f, at) => code(f).slice(0, at).split('\n').length, around = (f, at) => code(f).slice(Math.max(0, at - 45), at + 45).replace(/\s+/g, ' ')
 const list = all.filter((m) => m[0].includes(want)).filter((_, i) => i % parts === part - 1)
 const mine = () => execSync('pgrep -f "ace serve|bin/server.ts" || true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(POC) } catch { return false } })

@@ -53,7 +53,7 @@ step t4b  85 env ABAAD_TEST_DIAGNOSTICS=1 node t4b/run.mjs
 
 any_wanted t4c && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t4c  28 env ABAAD_TEST_DIAGNOSTICS=1 node t4c/run.mjs merge
-any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 c13hdr c13bytes c13route c13head c13worker c13pol c13door c13plan auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16 c13hdr c13bytes c13route c13head c13worker c13pol c13door c13plan auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
@@ -72,7 +72,7 @@ step c1 - bash c1/run.sh
 step c2 - bash c13/suite.sh c2
 step c3 - bash c3/run.sh
 step c4 - bash c4/run.sh
-for w in c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16; do step $w - bash c13/suite.sh $w; done
+for w in c5 c6 c7 c8 c9 c10 c11 c12 c14 c14conv c15 c16; do step $w - bash c13/suite.sh $w; done
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
 KA=""; command -v caffeinate >/dev/null 2>&1 && KA="caffeinate -i"   # سكون الجهاز أوقف auto-get في التشغيل الأوّل
 step c13hdr - node c13/headers_check.mjs   # ترويساتُ الأمان ومنعُ التخزين على مسارات الكتابة المرفوضة (419) والصفحة الغائبة

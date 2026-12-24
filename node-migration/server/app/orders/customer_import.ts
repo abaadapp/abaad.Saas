@@ -5,7 +5,7 @@
 import * as rules from '../core/validation/generated/admin_customer_import_export_controller.js'
 import type { LaravelRequest } from '../core/validation/index.js'
 import { phpInt } from '../products/support/db.js'
-import { readSheet, Unreadable, type Sheet } from '../products/support/sheet/index.js'
+import { LIMITS, readSheet, TooLarge, Unreadable, type Sheet } from '../products/support/sheet/index.js'
 import { logActivity } from '../settings/activity.js'
 import { back, routeUrl, type Ctx, type Reply } from '../settings/http.js'
 import { all, first, insertRow, saveRow, transaction } from '../settings/rows.js'
@@ -53,6 +53,7 @@ export async function upload(c: Ctx, request: LaravelRequest): Promise<Reply> {
   try {
     sheet = readSheet(file.bytes())
   } catch (e) {
+    if (e instanceof TooLarge) return back({ msg: c.t(e.message, LIMITS), type: 'danger' })
     if (!(e instanceof Unreadable)) throw e
     return back({ msg: c.t('تعذّر قراءة الملف. تأكد أنه ملف صالح.'), type: 'danger' })
   }

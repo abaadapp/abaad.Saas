@@ -250,7 +250,7 @@ export default [
   ['backup_panel.ts', 'downloadable: ready && why === null', 'downloadable: ready', 'index/النسخ ممّن'],
   // ‎`if (!lacking.length) return null`‎ اختصارٌ لا حارس: بلا نقصٍ لا ورقةَ تُطابق، فنزعُه مكافئ
   ['backup_panel.ts', "'select period_start::text from business_archives where business_id = $1 and archive_type = $2'", "'select period_start::text from business_archives where business_id = $1 and $2::text is not null and false'", 'index/النسخ والأرشيف'],
-  ['templates.ts', "if (field.startsWith('show_')) data[field] = request.boolean(field)\n  const thermal", 'void field\n  const thermal', 'preview/'],
+  // ‎data[field] = request.boolean(field)‎ في المعاينة مكافئٌ نزعُها: قاعدةُ boolean لا تُمرّر إلّا true/false/1/0، و‎DocumentTemplates::cast‎ تقرؤها كما تقرأ المحوَّلة
   ['templates.ts', "data.strip ?? saved.strip ?? STRIPS[0]", 'data.strip ?? STRIPS[0]', 'preview/بما'],
   ['templates.ts', "data.paper ?? C.TEMPLATES.PAPER_DEFAULT", 'C.TEMPLATES.PAPER_DEFAULT', 'preview/'],
   ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "(asked === 'ar' || asked === 'en')", 'preview/'],

@@ -575,6 +575,7 @@ export default function (id) {
   add('block/اشتراك منتهٍ وعميل JSON', 'admin_c', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }))
   add('block/مدير المنصّة بلا متجر', 'super', post(B, { name: 'x' }))
   add('block/مبيعات المنصّة', 'psales', post(B, { name: 'x' }))
+  for (const s of S) if (s.name.startsWith('preview/')) s.clock = true
   return S.filter((s) => !s.skip && Boolean(s.mail) === (process.env.C4_MAIL === '1'))
 }
 /** كلُّ فاعلٍ يرد في السيناريوهات: يُدخَل قبل اللقطة */

@@ -98,16 +98,16 @@ if (REPLAY) {
     const cases = [...ids.map((id) => ({ id, locale: pick(['ar', 'en']), field: pick(['name', 'x']) })), { id: null, locale: 'ar', field: 'name' }, { id: null, locale: 'en', field: 'name' }]
     const saved = { cases, shops: {}, used: {} }
     for (const id of [...ids, null]) { saved.shops[id ?? 'null'] = await B.loadShop(id, db); if (id) saved.used[id] = Object.fromEntries(await Promise.all(['branches', 'employees', 'products'].map(async (k) => [k, await B.limitUsed(db, id, k)]))) }
-    // plan_port.ts: توقيعاتُ t5/plan.ts على المتاجر نفسها. يُقاس على business.ts، وهي مقيسةٌ أدناه على Laravel
-    const Port = await M('plan_port.ts'); let ported = 0, off = 0
+    // t5/plan.ts ‏(L-T5B) تفوّض إلى business.ts: تُسأل على المتاجر نفسها. يُقاس على business.ts، وهي مقيسةٌ أدناه على Laravel
+    const Port = await M('../t5/plan.ts'); let ported = 0, off = 0
     for (const id of [...ids, null]) {
       const b = id && { id }, shop = saved.shops[id ?? 'null'], LK = ['branches', 'employees', 'products']
       const got = [await Port.featureMap(b), await Port.allows(b, 'website'), ...await Promise.all(LK.map(async (k) => [await Port.cap(b, k), await Port.reached(b, k), id ? await Port.used(id, k) : null]))]
-      const want = [B.featureMap(shop), B.featureAllowed(shop, 'website'), ...LK.map((k) => { const cap = B.limitCap(shop, k), n = id ? saved.used[id][k] : null; return [cap, cap !== null && n >= cap, n] })]
-      ported++; if (JSON.stringify(got) !== JSON.stringify(want)) { off++; console.log('  ✗ plan_port', id, JSON.stringify(got).slice(0, 300), JSON.stringify(want).slice(0, 300)) }
+      const want = [B.featureMap(shop), B.featureMap(shop).website, ...LK.map((k) => { const cap = B.limitCap(shop, k), n = id ? saved.used[id][k] : null; return [cap, cap !== null && n >= cap, n] })]
+      ported++; if (JSON.stringify(got) !== JSON.stringify(want)) { off++; console.log('  ✗ t5/plan', id, JSON.stringify(got).slice(0, 300), JSON.stringify(want).slice(0, 300)) }
     }
     if (off) failed = true
-    console.log(`${off ? 'FAIL' : 'PASS'}  [c4] plan_port = business — ${ported} متجرًا، ${off} فرق`)
+    console.log(`${off ? 'FAIL' : 'PASS'}  [c4] t5/plan = business — ${ported} متجرًا، ${off} فرق`)
     writeFileSync(`${POC}/c4/results/shops.json`, JSON.stringify(saved))
     await shops(cases, async (c) => saved.shops[c.id ?? 'null'], (key, id) => saved.used[id][key])
   } finally { await S.restoreBaseline(); await S.dropBaseline(); await db.end() }

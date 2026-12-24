@@ -7,7 +7,7 @@
    | الفرع | الرأس | الحال |
    |---|---|---|
    | `migration/c7-finance` | آخرُ إيداعٍ عليه | **جاهزٌ للجولة القادمة** |
-   | `fix/payroll-run-lines-recheck-under-lock` | `059ad0343` | Laravel، من main. ينتظر اعتمادَ المالك للدمج |
+   | `fix/payroll-run-lines-recheck-under-lock` | `059ad0343` | Laravel، من main: طلبُ الدمج abaadapp/abaad.saas#487 مفتوحٌ بأمر المالك، ولم يُدمج |
    | `migration/c7-payroll-lock-port` | آخرُ إيداعٍ عليه | لا يدخل الجولة قبل دمج السابق في main |
    | `migration/c7-hide-db-errors-port` | آخرُ إيداعٍ عليه | لا يدخل قبل دمج إصلاح C6 ‏(`work/c6-hide-db-errors-and-gateway-secrets`) |
 

@@ -17,7 +17,7 @@ export async function jarOf(key) {
 }
 const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta.dirname, 'results'); mkdirSync(copy, { recursive: true })
 function patched(name, edits) {
-  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
+  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger|moments|links)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
   writeFileSync(resolve(copy, name), `import { db as pool } from '${auto}/lib.mjs'\nimport { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\nimport { stub as gate, reset as resetGate } from '${resolve(auto, '../c6/stub.mjs')}'\n` + s); return import(resolve(copy, name))
 }
@@ -43,8 +43,8 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
   ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.gate) (states.gate ??= {})[side] = JSON.stringify(def.steps.some((x) => x.parallel) ? [...new Set(gate.seen.map((x) => JSON.stringify(x)))].sort() : gate.seen); if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
-  ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (def.gate) states.gate.laravel = replay.gate; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
-  ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
+  ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; live.laravel = replay.live; states.stamp.laravel = replay.stamp; if (def.gate) states.gate.laravel = replay.gate; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
+  ['const unordered = def.unordered', "record?.({ res: res.laravel, live: live.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
   // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق (بمضيفٍ واحد)
   // نصوصُ الأخطاء لا مفاتيحُها وحدها، وخطأُ القاعدة منها: Laravel المُصلَح يقول «أعد المحاولة» (Refusal)
@@ -69,7 +69,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
 export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
-export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'together', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {

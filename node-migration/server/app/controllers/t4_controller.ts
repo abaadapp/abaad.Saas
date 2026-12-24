@@ -16,6 +16,7 @@ import { T } from '../t3c/consts.js'
 import { translations, tr } from '../t5/lang.js'
 import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
+import { sealHeaders } from '../settings/headers.js'
 import { T5C } from '../t5/validate.js'
 
 const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
@@ -59,9 +60,12 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
+  let trusted = false
+  sealHeaders(ctx, () => trusted && user !== null) // ترويساتُ الأمان نفسُها التي يكتبها بابُ C4
 
   // مجموعة web في Laravel: ValidateCsrfToken يسبق auth — فالكتابة بلا رمز صحيح 419 حتى للضيف
   if (write && !csrfOk(ctx, session)) return { stop: ctx.response.status(419).send('Page Expired') }
+  trusted = true
 
   if (user && auth.via === 'remember') {
     if (OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُنشئ الجلسة ويطلق حدث الدخول

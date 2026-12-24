@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { unzip } from '../c2/unzip.mjs'
+export { moments, recordedClock } from './moments.mjs'
+export { compareLinked } from './links.mjs'
 export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })

@@ -84,6 +84,8 @@ export type ExpenseInput = {
   spent_at: string | null; due_date: string | null; branch_id: number | null
   /** #464 — مفتاح الطلب وبصمته (null بلا مفتاح) */
   request_key: string | null; fingerprint: string | null
+  /** إقرار تنبيه التكرار (يضعه المتحكّم بعد overlapSuspects): JSON نصّيّ لعمود overlap_ack */
+  overlap_ack?: string | null
 }
 
 /** التحقّق كما في `$request->validate` + `ExpenseScope::read` (المفاتيح الساقطة هي ما يُقارَن؛ نصوص الرسائل لم تُنقل) */
@@ -181,19 +183,7 @@ export async function written(client: pg.PoolClient, bid: number, key: string, f
   return { id: Number(r.id), reference: r.reference, deleted: r.deleted }
 }
 
-/** SupplierBillOverlap::applies ثمّ suspects — لا يُنقل إلّا غيابُ المشتبَه (بلا سندات معتمدة في شهر المصروف) */
-async function assertNoOverlap(client: pg.PoolClient, bid: number, input: ExpenseInput) {
-  if (!(Number(input.amount) > 0)) return
-  const mode = (await client.query(`select value from settings where business_id = $1 and key = 'supplier_bills.mode' order by id desc limit 1`, [bid])).rows[0]?.value
-  let chosen = false
-  try { const m = JSON.parse(mode ?? 'null')?.mode; chosen = m === 'monthly' || m === 'direct' } catch { chosen = false }
-  const applies = chosen || (E.SAUD_BUSINESSES ?? []).map(Number).includes(Number(bid))
-  if (!applies) return
-  const day = input.spent_at ?? (await client.query(`select ((now() at time zone '${K.APP_TZ}')::date)::text d`)).rows[0].d
-  const hit = (await client.query(`select 1 from supplier_invoices where business_id = $1 and approval_status = $2 and approved_at is not null and issued_at >= date_trunc('month', $3::date)::date and issued_at < (date_trunc('month', $3::date) + interval '1 month')::date limit 1`, [bid, E.SUPPLIER_APPROVED, day])).rowCount
-  if (hit) throw new NotPorted('supplier-bill overlap check (approved supplier bills in the month of a store using supplier-bill modes)')
-}
-export { assertNoOverlap }
+
 
 export type Stored = { replayed: { id: number; reference: string; deleted: boolean } } | { replayed: null; expenseId: number; transactionId: number | null; entryId: number | null; amount: string; type: string }
 
@@ -217,9 +207,9 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
   const reference = 'EXP-' + (tail ? Number(tail[1]) + 1 : 1001)
 
   const expense = (await client.query(
-    `insert into expenses (type, description, amount, method, spent_at, due_date, status, bank_account_id, business_id, employee_name, reference, attachment, attachment_name, branch_id, prepaid_months, request_key, request_fingerprint, updated_at, created_at)
-     values ($1,$2,$3::numeric,$4,coalesce($5::date, (now() at time zone '${K.APP_TZ}')::date),$6::date,$7,null,$8,$9,$10,null,null,$11,null,$12,$13,${STAMP},${STAMP}) returning *`,
-    [input.type, input.description, input.amount, input.method, input.spent_at, input.due_date, input.status, bid, user.name, reference, input.branch_id, input.request_key, input.fingerprint]
+    `insert into expenses (type, description, amount, method, spent_at, due_date, status, bank_account_id, business_id, employee_name, reference, attachment, attachment_name, branch_id, prepaid_months, request_key, request_fingerprint, overlap_ack, updated_at, created_at)
+     values ($1,$2,$3::numeric,$4,coalesce($5::date, (now() at time zone '${K.APP_TZ}')::date),$6::date,$7,null,$8,$9,$10,null,null,$11,null,$12,$13,$14,${STAMP},${STAMP}) returning *`,
+    [input.type, input.description, input.amount, input.method, input.spent_at, input.due_date, input.status, bid, user.name, reference, input.branch_id, input.request_key, input.fingerprint, input.overlap_ack ?? null]
   )).rows[0]
 
   const paid = expense.status === E.PAID

@@ -32,6 +32,7 @@ $config['stubs'] += [
 ];
 array_push($config['asyncStatics'], 'App\Support\Store\StoreImageUpload::storeShrunk', 'App\Support\PaymentLinks::forInvoice', 'App\Support\WhatsAppOrders::prepared');
 $config['natives']['App\Support\Contention'] = 'render/contention.js';
+$config['natives']['App\Support\SafeAttachment'] = $config['natives']['App\Rules\RealAttachment'] = 'render/attachment.js';
 $roots = require "$gen/roots.php";
 $C = 'App\\Http\\Controllers\\';
 $mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation']);

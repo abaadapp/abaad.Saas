@@ -104,6 +104,8 @@ export async function run(def, { cached = false } = {}) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
+    // ملفٌّ يُقدَّم: باسمه وطريقته ونوعه
+    for (const h of ['content-disposition', 'x-content-type-options', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
     // صفحةٌ فيها رابطٌ بمضيف النظام نفسه لا تختلف إلّا به
     const host = (t) => t?.replace(/127\.0\.0\.1:\d+/g, 'مضيف')
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })

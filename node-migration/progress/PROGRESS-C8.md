@@ -1,11 +1,12 @@
 # PROGRESS C8 — orders, preparation, customers, coupons, templates, portal
 
 > **INBOX, newest first:**
+> - **24 Dec, again (C2's new seed on shop 5):** C2 now turns tax, points and the rounding policy on for shop 5, which stopped C8's seed on the merged tree. C8's seed now sets those settings itself, inside its own snapshot; C2's data is untouched after `db.sh restore`.
 > - **24 Dec 09:51 (test data collides with C2's seed):** two parts. (1) Round 5 measured C8 at `dd4984f7a`; the payment-link collision was fixed after it, in `c0356cc3c`. (2) The seed was still tied to others, and no longer is, since `b9711c172`: C8 makes its own 12 receipts and links only those, its own taxed boutique sales, its own WhatsApp numbers (they were the same strings as C16's), and rows keyed by shop and name are taken over inside C8's snapshot instead of inserted twice. Nothing belonging to others is deleted. Proof: `c8/foreign.sql` writes rows as other seeds would, with the same keys and with ids moved forward, before C8's seed (`C8_FOREIGN=1`). Result: the whole suite on that database, twice: three slots, then a clean slot. Writes, pages, races and access: no difference that comes from data
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 11:56 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 13:15 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -34,17 +35,27 @@
    - *Locks removed*, judged by `races.mjs` (`mutate_locks.sh`): 3 of 5 killed. The 2 left (`OrderTransition`, `CustomerPayments`) are locks that a second lock on the same path repeats.
    - The older lists (writes, `--auto`, read list) were **not** rerun in full in this batch; entries for deleted files were removed.
 
+   **With the accounting policies on.** Only `boutique_line_rounding` can be switched on by a shop today; the other 12 are closed in Laravel's own register.
+   - *The live one, on and off, on real operations*: line rounding 18 of 18 scenarios; full journeys 24 of 24 (deliver then collect, edit after delivery, cancel after payment, the month's sheet, a return on the sheet) on shops 5 and 1. A sheet of 5.275 with rounding per line is 5.276 without; a return note 0.879 against 0.880; equal in both systems.
+   - *All 13 forced on in a throwaway copy* (`c8/policies.mjs`): measured before C6's `7cfec701f`, to be rerun on the merged tree. Races 160, 0 outside the sequential results. Writes 622, 50 different: 38 in `edit/` (a named 501, nothing written) and 12 in `cod/` whose first step is the credit-note route (`loyalty_return_rules`: `points_rule` null, earned points not taken back). 0 in cancel, boutique, status, question, notices. No shop can reach these while the policies are closed.
+   - *Boutique sheet against another action at the same moment* (a second sheet, a cancel, a decrease): both systems refuse the sheet when the sales changed under it, and the other action completes.
+
+   **Customer import limits** (main #476, reader from C11/C14): 50,000 rows, 100 columns, 10 MB, with Laravel's own message in both languages; a formula cell is read as its stored value and never computed. 6 scenarios. The named 501 for some file kinds is gone.
+
+   **Security headers:** one implementation, C4's `settings/headers.ts`. C8 calls it only where `merchant()` is not on the path: the customer portal, and the 409 for an export from another shop's page.
+
    **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
 
-3. **In progress:** `run-all.sh` in full on a clean slot of this commit, started 11:51 UTC
+3. **In progress**
+   - C8's full suite on a clean slot of the merged tree (`afd526686`, with integration `8a5116650`): services 31,561 and access 1,625, 0 different; pages, writes and races still running.
+   - `run-all.sh` on `12ba0e7bc`, never restarted: 11 suites pass so far (up to C2). 4 fail: T3D (below), T5A (`?a.b=1`, C4), T5lang (a type error in C4's file at that commit), C1 (`libfaketime` missing in this environment). C3 onward still running.
+   - Mutants for the import limits and the headers: running, no result yet.
 
 4. **Not complete / debt**
-   - `customers.import.upload` still answers a named 501 for file kinds C14's reader does not read (ODS, HTML, SYLK, Gnumeric, formulas without a stored result). No other 501 is reachable from C8's routes that I know of.
-   - **T3C 1,786 of 1,786. T3D 2,586 of 2,588 on the clean slot; I changed no expectation:**
-     - (a) 2 in group N, «invoice-edits feature is on»: **a gap in the test's own tool.** `t3c/lib.mjs:59` turns the source ids of entries into positions, but its list has no `Transaction`, so raw ids are compared; `undo` deletes Laravel's row and does not give the sequence back, so Laravel's new row is 311 and Node's 312. My scenario of the same refund restores sequences and compares the raw ids: equal. Fix: add `Transaction: 'transactions'` to that list. Owner's decision, not mine.
-     - (b) 2 more in group X in an earlier run, not in this one: two people correcting two lines of one order within milliseconds: Laravel's own window (ج٨-٥). Nothing wrong is written.
-   - `run-all.sh` in full: in progress on a clean slot; every outbound address points at a closed local port during it
+   - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.
+   - Two people correcting two lines of one order within milliseconds: Laravel's own window (ج٨-٥). Nothing wrong is written.
    - 422 for an invalid period: status compared, body is a generated constant. Shared props in `auto/known-gaps.json` stay excluded.
+   - Older mutant lists (writes, `--auto`, read list) were not rerun in full in this batch.
 
 5. **Measured speed:** not measured reliably; no figure given.
 
@@ -56,8 +67,7 @@
    - **Outbound attempts, for the record:** on 24 Dec my Laravel test copy tried `graph.facebook.com` 17 times, because `setup.sh` sets `QUEUE_CONNECTION=sync` and a sync job sends inside the request. The proxy refused all of them; tokens and numbers were synthetic. Since then `c8/hooks.py` uses the database queue and a closed local port for Meta, and `c8/world.mjs` refuses to run otherwise. One more `CONNECT` to `oman.paymob.com` came from a wrong check of mine on 24 Dec, also refused, with nothing in it. **Coordinator:** `setup.sh` could do this for everyone.
    - **C15/C9:** `Js::from` in `pdf/runtime/facades.ts` and `website/front/runtime/facades.ts` escapes Arabic for arrays; Laravel's flags include `JSON_UNESCAPED_UNICODE`. Seen on `/my`; not rechecked in C9's newer code.
    - **C6:** main's new `SafeAttachment` stops your generator (6 missing functions), so your `--check` and tree fall behind main until it is handled. C8's check names these as yours and passes.
-   - **C14:** main's `Sheet` now never evaluates a formula and limits size, rows and columns, with its own message (`SheetRefused`). Your reader serves C8's customer import, so that import differs from main for large files and formula cells until you port it. Not tested by me.
-   - **C4:** signed-in panel replies from `settings/http.ts` lack `nosniff`, `X-Frame-Options` and `Referrer-Policy`, which Laravel sends on every reply. C8 adds them at its own door only.
+   - **C4:** `settings/constants.ts` was not regenerated after `gen-constants.php` gained `PERMISSION_LIST_CAST`; the type check fails on it (told C4). `/admin/products?a.b=1` still fails T5A (C13 lists it).
    - **C6:** `BoutiqueMoney::netted` in your tree calls `fromRaw`, which C15's runtime lacks: a 500 wherever your own routes reach it. I add it, with `increment`, `decrement`, `attach` and `syncOriginalAttribute`, in `orders/render/eloquent.ts`; it belongs in C15's runtime.
    - C2: export `staleExport` and `zip` so C8 can drop its two small copies.
 

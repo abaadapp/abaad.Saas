@@ -148,7 +148,7 @@ class EveryClickInPurchasesAnswersTest extends TestCase
         $po = $this->order();
 
         $this->actingAs($this->owner)->post(route('admin.purchases.receipt', $po->id), [
-            'receipt' => UploadedFile::fake()->create('إيصال.pdf', 20, 'application/pdf'),
+            'receipt' => UploadedFile::fake()->createWithContent('إيصال.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($this->owner)
@@ -198,7 +198,7 @@ class EveryClickInPurchasesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post(route('admin.purchases.receive', $po->id), [
             'items' => [['id' => $line, 'quantity' => 10]],
-            'attachment' => UploadedFile::fake()->create('بوليصة.pdf', 20, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('بوليصة.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $note = GoodsReceiptNote::firstOrFail();
@@ -246,7 +246,7 @@ class EveryClickInPurchasesAnswersTest extends TestCase
             'supplier_ref' => 'S-1001',
             'issued_at' => now()->toDateString(),
             'subtotal' => 900, 'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('فاتورة.pdf', 20, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('فاتورة.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $invoice = SupplierInvoice::firstOrFail();

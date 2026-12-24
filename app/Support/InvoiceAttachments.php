@@ -38,7 +38,7 @@ final class InvoiceAttachments
     {
         return [
             $field => ['nullable', 'array', 'max:'.self::MAX_FILES],
-            $field.'.*' => ['file', 'max:'.self::MAX_KB, 'extensions:'.implode(',', self::EXTENSIONS)],
+            $field.'.*' => ['file', 'max:'.self::MAX_KB, 'extensions:'.implode(',', self::EXTENSIONS), new \App\Rules\RealAttachment],
         ];
     }
 

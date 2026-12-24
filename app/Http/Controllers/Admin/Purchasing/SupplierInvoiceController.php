@@ -414,7 +414,7 @@ class SupplierInvoiceController extends Controller
             'subtotal' => ['required', 'numeric', 'min:0'],
             'tax' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
             'approve_now' => ['nullable', 'boolean'],
             'override_reason' => ['nullable', 'string', 'max:200'],
         ] + $this->natureRules($bid), [
@@ -867,6 +867,16 @@ class SupplierInvoiceController extends Controller
                 }
                 if ($written === true) {
                     return true;
+                }
+
+                /*
+                 * والاعتمادُ يُسأل ثانيةً تحت القفل — كما يُسأل في `SupplierPayments::postPayment`.
+                 *
+                 * الفحصُ أعلاه على نسخةٍ قُرئت قبل المعاملة: فإلغاءٌ يمسك المتجرَ والسندَ ويُثبَّت بينهما
+                 * يُمضي هذا السدادَ بعده — مالٌ يخرج مقابل سندٍ ملغًى عُكس قيدُه، ولا شاشةَ هنا تعكس الدفعة.
+                 */
+                if ($locked->approval_status !== SupplierInvoices::APPROVED) {
+                    throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
                 }
 
                 if ($amount - $locked->outstanding() > 0.0005) {

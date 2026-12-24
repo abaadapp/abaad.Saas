@@ -1,7 +1,7 @@
 // C9 — طفراتُ ما لا تبلغه mutate_hand:   node c9/mutate_live.mjs guards|front
 //   guards  لكلّ مسارٍ في اللوحة يُنزع حارسُه (الصلاحيّة، الباقة، may) وحده ⇒ يجب أن يتبدّل قرارُ فاعلٍ من فاعلي matrix.mjs
 //   front   بابُ واجهة المتجر وجلستُها والأصيلُ منها: يُقلب شرطٌ ويُعاد ما بلغه من صفحات الزبون وطلباته
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const PW = readFileSync(new URL('../secrets/test-user-password.txt', import.meta.url), 'utf8').trim()
 import { PATHS } from './front_paths.mjs'
@@ -37,8 +37,10 @@ if (SET === 'guards') {
       ['website/base.ts', "const key = featureFor(c.http.route!.name!)\n", "const key = (globalThis as any).__c9drop === c.http.route!.name! + '|plan' ? null : featureFor(c.http.route!.name!)\n"],
       ['website/base.ts', "const action = actionOf(c.http.route!.name!)\n", "const action = (globalThis as any).__c9drop === c.http.route!.name! + '|may' ? undefined : actionOf(c.http.route!.name!)\n"]])
   })
-} else if (SET === 'front') {
-  const F = ['door', 'serve', 'session', 'conf', 'admin', 'native/books', 'native/site_texts', 'native/events'].map((f) => `website/front/${f}.ts`)
+} else if (SET === 'front' || SET === 'gen') {
+  // gen: المتحكّماتُ المولَّدة وما يبلغانه، بالحالات كلِّها عبر HTTP وبأمر الطلبات المدفوعة
+  const GEN = 'WebCheckout SaleLines CouponLimits StorefrontController RibbonController GiftCard GiftCardProduct GiftOrders CardIdentity StoreTerms DeliverySchedule StoreBranches CheckoutFields OrderWindow PaidReceipt PaidIntents WebsiteSoldOut Domains Storefront'.split(' ')
+  const F = SET === 'gen' ? GEN.map((c) => `website/front/generated/classes/${c}.ts`).filter((f) => existsSync(resolve(POC, 'server/app', f))) : ['door', 'serve', 'session', 'conf', 'admin', 'native/books', 'native/site_texts', 'native/events'].map((f) => `website/front/${f}.ts`)
   const writes = (i) => scenarios(i).filter((d) => /^(checkout|wa|pre|contact)\//.test(d.name) && !d.steps.some((s) => s.parallel))
   await world([...new Set(['admin_e', 'admin_a', ...actorsOf(writes({}))])], async () => {
     // المتجرُ بما يفتح أبوابه: إيصالٌ ونطاقٌ خاصّ
@@ -65,7 +67,7 @@ if (SET === 'guards') {
       S('كرتُ هديّة', home, P('/gift-card', {})), S('HEAD', home, { path: '/shop', host: R, method: 'HEAD' }), S('زيارتان', home, { path: '/shop?cat=1', host: R }), S('AJAX', home, { path: '/shop', host: R, headers: { 'X-Requested-With': 'XMLHttpRequest' } }), S('منفذٌ في المضيف', { path: '/', host: R + ':80' }), S('مضيفٌ بحروفٍ كبيرة', { path: '/', host: 'RIBBON.abaadapp.om' }),
       S('بوّابة: دخولٌ وحساب', { path: '/my', host: R }, P('/my/session', { phone: '91112233' }), { path: '/my', host: R }), S('بوّابة: ورقةٌ ليست له', { path: '/my', host: R }, P('/my/session', { phone: '91112233' }), { path: '/my/paper/order/999999', host: R }), S('بوّابة: ورقته', { path: '/my', host: R }, P('/my/session', { phone: '91112233' }), { path: `/my/paper/order/${id.s_order}`, host: R }), S('بوّابة JSON', { path: '/my', host: R }, P('/my/session', { phone: '91112233' }), { path: '/my/paper/order/999999', host: R, headers: { 'Accept': 'application/json' } }),
       ...['/admin/marketing/whatsapp', '/admin/marketing/whatsapp?page=2', `/admin/marketing/whatsapp/campaigns/${id.wc0}`, `/admin/marketing/whatsapp/campaigns/999999`, '/admin/website/legal/privacy/preview', '/admin/store/preview'].map((path) => get({ path, as: 'admin_a' })), ...['/admin/store/preview', '/admin/website/legal/privacy/preview', '/admin/store/preview?page=shop'].map((path) => get({ path, as: 'admin_e' }))]
-    await live(F, async (h) => { const r = await hunt(h, cases, same, { limit: 9999, only: process.argv[3], note: (x, a, b) => console.log('  · ' + x + (a?.ran ? ' ' + spot(JSON.stringify(b.ran), JSON.stringify(a.ran)) : a ? ' ' + [differ(a, b).join('؛ '), a.row === b.row ? '' : `${b.row} ⇄ ${a.row}`, a.stamps === b.stamps ? '' : 'الختم'].join(' ') : '')) }); await state.restoreBaseline(); done(`INFO  [c9] طفراتُ باب الواجهة — ${r.killed}/${r.hit} قُتلت · ${r.alive.length} نجت · ${r.missed.length} لم تُبلَغ · ${r.cases} حالة (${r.shaky} غيرُ ثابتة)`, r) })
+    await live(F, async (h) => { const r = await hunt(h, cases, same, { limit: SET === 'gen' ? 60 : 9999, only: process.argv[3], note: (x, a, b) => console.log('  · ' + x + (a?.ran ? ' ' + spot(JSON.stringify(b.ran), JSON.stringify(a.ran)) : a ? ' ' + [differ(a, b).join('؛ '), a.row === b.row ? '' : `${b.row} ⇄ ${a.row}`, a.stamps === b.stamps ? '' : 'الختم'].join(' ') : '')) }); await state.restoreBaseline(); done(`INFO  [c9] طفراتُ ${SET === 'gen' ? 'المولَّد حيًّا' : 'باب الواجهة'} — ${r.killed}/${r.hit} قُتلت · ${r.alive.length} نجت · ${r.missed.length} لم تُبلَغ · ${r.cases} حالة (${r.shaky} غيرُ ثابتة)`, r) })
   })
 } else { console.log('guards | front'); code = 2 }
 process.exit(code)

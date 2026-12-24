@@ -24,7 +24,7 @@ process.on('SIGTERM', () => { for (const [f, x] of keep) writeFileSync(f, x); pr
 try {
   restart(); await set(-1)
   const all = (i) => scenarios(i).filter((d) => !/^(checkout|wa|pre|contact)\//.test(d.name) && !d.steps.some((s) => s.parallel) && d.name.startsWith(arg('scenarios', '')))
-  const PAGES = ['/admin/marketing', '/admin/marketing/loyalty', '/admin/marketing/loyalty?period=year&year=2024', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/reviews?q=a&status=x&rating=5&sort=rating&dir=asc&page=2', '/admin/marketing/reviews?status[]=x&rating[]=5', '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', '/admin/integrations/google-business?stars=5&unanswered=1', ...['', '/editor', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products'].map((p) => '/admin/website' + p)], WHO = ['admin_a', 'admin_b', 'admin_e', 'c9_web', 'c9_bound']
+  const PAGES = ['/admin/marketing', '/admin/marketing/loyalty', '/admin/marketing/loyalty?period=year&year=2024', '/admin/marketing/coupons', '/admin/marketing/reviews', '/admin/marketing/reviews?q=a&status=x&rating=5&sort=rating&dir=asc&page=2', '/admin/marketing/reviews?status[]=x&rating[]=5', ...['q=ممتاز', 'q=0', 'q=%25', 'status=منشور&rating=5', 'rating[]=3', 'type=product', 'per_page=0', 'per_page=2&page=2'].map((x) => '/admin/marketing/reviews?' + x), '/admin/marketing/seo', '/admin/integrations/google', '/admin/integrations/google-business', '/admin/integrations/google-business?stars=5&unanswered=1', ...['', '/editor', '/pages', '/design', '/domain', '/settings', '/shop', '/seo', '/seo/store', '/legal', '/products'].map((p) => '/admin/website' + p)], WHO = ['admin_a', 'admin_b', 'admin_e', 'c9_web', 'c9_bound']
   let hit = 0, killed = 0, cases = 0, wobbly = 0; const alive = [], reached = new Set()
   await world([...new Set([...actorsOf(all({})), ...WHO])], async () => {
     const page = async (p, who) => { const r = await fetchPage(N, await actor(who), p, { xhr: true }); return { page: r } }, gp = gaps()
@@ -42,8 +42,9 @@ try {
     const order = [...by].filter(([m]) => !AGAIN || AGAIN.has(LIST[m])).sort((a, b) => a[0] - b[0])
     for (const [m, xs] of order) {
       reached.add(m); hit++
-      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)).slice(0, AGAIN ? 99 : TRIES * 3), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = AGAIN ? 1 : Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
-      for (let j = 0; j < use.length && !dead; j += step) { await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (!same(got, again)) dead = true; else { wobbly++; base[use[j]] = again } } /* الأساسُ يبتعد زمنُه («قبل كذا دقيقة»): يُقاس بجوارها */ } }
+      // عيّنةٌ أوّلًا، ثمّ كلُّ حالةٍ بلغت الشرط قبل أن يُقال «نجت»
+      const use = [...xs.filter((i) => runs[i].get && !shaky.has(i)), ...xs.filter((i) => !runs[i].get).sort((a, b) => weight[a] - weight[b])], step = Math.max(1, Math.ceil(use.length / (TRIES * 4))); let dead = false
+      for (const rest of AGAIN ? [true, false] : [false, true]) for (let j = 0; j < use.length && !dead; j++) { if ((j % step === 0) === rest) continue; await set(m); let got; try { got = strip(await runs[use[j]].go()) } catch (e) { got = { broke: String(e) } } await set(-1); if (!same(got, base[use[j]])) { if (runs[use[j]].get) dead = true; else { const again = strip(await runs[use[j]].go()); if (!same(got, again)) dead = true; else { wobbly++; base[use[j]] = again } } /* الأساسُ يبتعد زمنُه («قبل كذا دقيقة»): يُقاس بجوارها */ } }
       if (hit % 25 === 0) writeFileSync(resolve(OUT, 'mutants_hand.progress'), `${hit}/${order.length} قُتل ${killed} · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
       if (dead) killed++; else alive.push(LIST[m] + ` (${xs.length})`)
     }

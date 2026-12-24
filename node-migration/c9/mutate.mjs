@@ -95,7 +95,8 @@ if (shaky.size) console.error(`غيرُ ثابتة: ${[...shaky].slice(0, 5).map
 const mine = inScope.filter((m) => hit.has(m)).filter((_, i) => i % n === k), alive = []; let killed = 0
 for (const m of mine) {
   const xs = hit.get(m).filter((i) => !shaky.has(i)), step = Math.max(1, Math.floor(xs.length / 60)); let dead = false
-  for (let j = 0; j < xs.length && !dead; j += step) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
+  // عيّنةٌ أوّلًا، ثمّ كلُّ ما بقي قبل أن يُقال «نجت»
+  for (const rest of [false, true]) for (let j = 0; j < xs.length && !dead; j++) if ((j % step === 0) !== rest) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
   if (dead) killed++; else alive.push(`${LIST[m]} #${m} (${xs.length})`)
 }
 console.log(JSON.stringify({ hit: mine.length, killed, alive, cases: cases.length, shaky: shaky.size, missed: k === 0 ? inScope.filter((m) => !hit.has(m)).map((m) => LIST[m]) : undefined }))

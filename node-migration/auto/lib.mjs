@@ -106,9 +106,9 @@ function sheetDiff(a, b) {
 }
 /** مرجعُ الاختبار يعمل بـAPP_DEBUG=true فيزيد Laravel هذه الحقول على JSON الخطأ؛ ليست في الإنتاج (LARAVEL-DIFFERENCES، T5A و). الحالةُ والرسالةُ وما عداها يُقارَن */
 const undebug = (r) => { if (r.status < 400 || !r.json?.exception || !Array.isArray(r.json.trace)) return r.json; const { exception, file, line, trace, previous, ...rest } = r.json; return rest }
-/** فرقٌ مقصودٌ بقرار المالك (2026-12-24، ج٤-٩): Node يكتب ترويسات الأمان على ما يخرج من Laravel قبل وسيطها — 419 و429 و401 وتحويلُ الزائر، و404 لعنوانٍ لا يطابق مسارًا — وبقيمتها حرفًا. وما نقص عند Node، أو خالف القيمة، أو كان في ردٍّ آخر، يبقى فرقًا */
+/** فرقٌ مقصودٌ بقرار المالك (2026-12-24، ج٤-٩): Node يكتب ترويسات الأمان على ما يخرج من Laravel قبل وسيطها — 419 و429 و401 وتحويلُ الزائر (303 مع PUT وPATCH وDELETE: وسيطُ Inertia)، و404 لعنوانٍ لا يطابق مسارًا — وبقيمتها حرفًا. وما نقص عند Node، أو خالف القيمة، أو كان في ردٍّ آخر، يبقى فرقًا */
 export const EVERYWHERE = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
-export const beforeTheMiddleware = (l) => [401, 404, 419, 429].includes(l.status) || (l.status === 302 && /^\/(login)?$/.test(l.location ?? "x"))
+export const beforeTheMiddleware = (l) => [401, 404, 419, 429].includes(l.status) || ([302, 303].includes(l.status) && /^\/(login)?$/.test(l.location ?? "x"))
 export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const g = noGaps ? { props: [] } : gp
   const diffs = []

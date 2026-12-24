@@ -32,7 +32,7 @@ try {
   const sites = instrument(DIR)
   await restart()
   await world(actorsOf(PAGES ? everyPage({}) : [...scenarios({}), ...reads({})]), async () => {
-    const defs = PAGES ? everyPage(id) : [...reads(id), ...scenarios(id)].filter((d) => d.steps.some((s) => s.parallel) === LOCKS), at = new Map()
+    const defs = PAGES ? everyPage(id) : [...reads(id), ...scenarios(id)].filter((d) => (d.steps.some((s) => s.parallel) && !d.held) === LOCKS), at = new Map()
     let run = 0
     for (const d of defs) {
       d.l = await side(L, d)

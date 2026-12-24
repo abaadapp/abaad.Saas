@@ -132,10 +132,13 @@ import { execFileSync } from 'node:child_process'
 export const reportNow = () => execFileSync('php', [resolve(POC, 't3c/report.php')], { maxBuffer: 64 * 1024 * 1024, env: process.env }).toString()
 export async function both(group, name, run, { keep = 'node', expect, notPorted = false, raw = [] } = {}) {
   const b0 = await snapshot()
+  // Node يبدأ من المتسلسلات نفسها التي بدأ منها Laravel، فتُقارَن المعرّفاتُ الجديدة حرفيًّا (أثبتها C8: c8/t3d-sequences.patch)
+  const seqs = await q("select sequencename n, last_value v, start_value s from pg_sequences where schemaname = 'public'")
   const lr = await run(L); const lch = await changes(b0)
   const lrep = Object.keys(lch).length ? reportNow() : null
   const lraw = await Promise.all(raw.map(([t, c]) => rawText(lch, t, c)))
   await undo(lch, b0)
+  for (const x of seqs) await q(`select setval('public."${x.n}"', ${x.v ?? x.s}, ${x.v != null})`)
   const clean = await changes(b0)
   check(group, name + ' — undo restores the database exactly', Object.keys(clean).length === 0, clean)
   const nr = await run(N); const nch = await changes(b0); const nrep = Object.keys(nch).length ? reportNow() : null

@@ -1,5 +1,8 @@
 // C6 — صحّةُ المبالغ بحكمٍ مستقلّ لا بمقارنة النظامين: كلُّ ما كتبته السيناريوهاتُ يُعاد حسابُه هنا بالبيسة (أعدادٌ صحيحة) من القواعد، ويُسأل عنه الدفتر. خطأٌ يقع فيه النظامان معًا يظهر هنا.
-//   node c6/amounts.mjs [بادئات] [--quiet] [--self]        --self: يُفسد الصفوفَ عمدًا ويتأكّد أنّ المدقّقَ يراها
+//   node c6/amounts.mjs [بادئات] [--quiet] [--self]        --self: يُفسد الصفوفَ عمدًا ويتأكّد أنّ المدقّقَ يراها   --vectors: نواتجُ PHP في c6/results ‏(بعد c6/vectors.mjs)
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { OUT } from './lib.mjs'
 import { q } from './world.mjs'
 const M = (c) => `round(${c} * 1000)::bigint::text as ${c.split('.').at(-1)}`, B = (v) => BigInt(v ?? 0)
 /** القسمةُ إلى أقرب بيسة، والنصفُ إلى أعلى */
@@ -74,6 +77,30 @@ export async function audit(rows) {
     no(B(l.returned_quantity) <= B(l.quantity) && B(l.returned_net) <= B(l.net) && B(l.returned_commission) <= B(l.commission) && B(l.returned_commission) + B(l.returned_net) === B(l.returned_gross), `حصّة ${l.id}: المرتجع ${l.returned_quantity}/${l.quantity}، ${l.returned_commission} + ${l.returned_net} ≠ ${l.returned_gross}`)
   }
   return bad
+}
+/** نواتجُ ‎CustomerInvoices::compute‎ من PHP ‏(c6/vectors.mjs: ‏12,000 فاتورةٍ عشوائيّة) بالحكم نفسِه */
+export function vectors(inputs, outputs) {
+  const b = (v) => BigInt(Math.round(Number(v) * 1000)), out = { invoices: 0, lines: 0, bad: [] }
+  inputs.forEach((text, k) => {
+    const { fn, args: [, , inclusive] } = JSON.parse(text)
+    if (fn !== 'compute') return
+    const o = JSON.parse(outputs[k]), t = { gross: 0n, discount: 0n, tax: 0n, total: 0n }, faults = []
+    out.invoices++
+    for (const i of o.items) {
+      out.lines++
+      const gross = half(b(i.quantity) * b(i.unit_price), 1000n), net = gross - b(i.discount), rate = BigInt(Math.round(i.tax_rate * 1000)), tax = rate < 0n ? b(i.tax_amount) : inclusive ? half(net * rate, 100000n + rate) : half(net * rate, 100000n)
+      if (b(i.discount) > gross || tax !== b(i.tax_amount) || b(i.line_total) !== (inclusive ? net : net + b(i.tax_amount))) faults.push(i.description)
+      t.gross += gross; t.discount += b(i.discount); t.tax += b(i.tax_amount); t.total += b(i.line_total)
+    }
+    if (b(o.subtotal) !== (inclusive ? t.gross - t.tax : t.gross) || b(o.discount) !== t.discount || b(o.tax) !== t.tax || b(o.total) !== t.total || b(o.subtotal) - b(o.discount) + b(o.tax) !== b(o.total)) faults.push('المجاميع')
+    if (faults.length) out.bad.push(`${k}: ${faults}`)
+  })
+  return out
+}
+if (process.argv.includes('--vectors')) {
+  const read = (f) => readFileSync(resolve(OUT, f), 'utf8').trim().split('\n'), r = vectors(read('vectors.in.jsonl'), read('vectors.out.jsonl'))
+  console.log(`${r.bad.length ? 'FAIL' : 'PASS'}  [c6] حسابُ الفاتورة بالأعداد الصحيحة — ${r.invoices} فاتورة، ${r.lines} بندًا، ${r.bad.length} مخالف ${r.bad.slice(0, 5)}`)
+  process.exit(r.bad.length ? 1 : 0)
 }
 if (process.argv[1]?.endsWith('amounts.mjs')) {
   const [{ run }, { default: scenarios, actorsOf }, { id, world }] = await Promise.all([import('./runner.mjs'), import('./scenarios.mjs'), import('./world.mjs')])

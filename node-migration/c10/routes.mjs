@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), APP = process.env.LARAVEL_SRC ?? resolve(POC, '..')
 const all = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes
-const MINE = /^\/$|^\/(login|logout|register|forgot-password|reset-password\/.*|reset-password|recovery\/.*|demo-login\/.*|forget-device|stop-impersonating|subscription-expired|language|health)$|^\/admin\/(subscription|setup|search|notifications|help|backup|archives|dashboard|live|currency|goals|addons|export)(\/|$)/
+const MINE = /^\/app$|^\/super-admin\/(crm\/)?(notifications\/.*|language)$|^\/super-admin\/search$|^\/$|^\/(login|logout|register|forgot-password|reset-password\/.*|reset-password|recovery\/.*|demo-login\/.*|forget-device|stop-impersonating|subscription-expired|language|health)$|^\/admin\/(subscription|setup|search|notifications|help|backup|archives|dashboard|live|currency|goals|addons|export)(\/|$)/
 const rows = all.filter((r) => MINE.test(r.uri) && !r.domain && !r.ref_patch && !/^store\./.test(r.name ?? ''))
 const registered = readFileSync(resolve(POC, 'server/start/routes_c10.ts'), 'utf8')
 const elsewhere = { ...Object.fromEntries(['products', 'orders', 'customers', 'suppliers', 'transactions', 'expenses', 'inventory', 'reports'].map((k) => [`admin.export.${k}`, 'C2'])), 'admin.dashboard.stats': 'C2', 'admin.addons.index': 'L-T5B (t5a)', 'language.guest': 'C10 (يحلّ محلّ باب C4)' }

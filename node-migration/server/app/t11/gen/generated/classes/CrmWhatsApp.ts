@@ -20,6 +20,11 @@ import { R, F, Str, Storage } from '../../runtime/index.js'
 export class CrmWhatsApp {
   static fqcn = "App\\Support\\CrmWhatsApp"
 
+  static async connected(): Promise<any> {
+
+return ((await CrmWhatsApp.line()) != null);
+  }
+
   static contactsText($contacts: any): any {
 let $lines: any, $c: any, $name: any, $phone: any; 
 $lines = R.l();
@@ -163,6 +168,12 @@ $profileName = CrmWhatsApp.profileName($message);
   static async shared(): Promise<any> {
 
 return (R.s((await R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", "crm_whatsapp_shared"]), "value", ["value"]))) === "1");
+  }
+
+  static async sharingNoticeLine(): Promise<any> {
+let $line: any; 
+$line = (await CrmWhatsApp.line());
+return (($line != null) && R.same(R.prop($line, "purpose"), WhatsAppMode.PURPOSE_NOTIFICATIONS));
   }
 
   static async store($from: any, $profileName: any, $body: any, $mediaType: any, $file: any, $wamid: any): Promise<any> {

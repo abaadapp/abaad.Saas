@@ -26,7 +26,7 @@ const TESTS = {
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
 const POLICIES = process.env.C7_SET === 'policies'
 if (POLICIES) for (const f of Object.keys(TESTS)) if (/payroll/.test(f) && TESTS[f] !== 'vectors') TESTS[f] = [/payroll/, /^policies/]; else delete TESTS[f]
-const OURS = { '../t2/expense.ts': [/for \(const key of E\.POLICY_KEYS\)[^]*?\n/, /const M = E\.MESSAGES[^]*?return \{ replayed: null/], '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
+const OURS = { '../t2/expense.ts': [/for \(const key of E\.POLICY_KEYS\)[^]*?\n/, /const M = E\.MESSAGES\[input[^]*?return \{ replayed: null/], '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
 function mutants() {
   const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), list = []
   const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '-': '+' }

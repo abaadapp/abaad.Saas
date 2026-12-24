@@ -414,6 +414,8 @@ export default function scenarios(id, { lab = false } = {}) {
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   forms(id, add, { post, put, del, get, en })
+  // جلسةٌ فيها موظّفُ صندوقٍ لم يعد موجودًا: ما ينساه Laravel من الجلسة يُنسى
+  add('cashier/حُذف وبقي في الجلسة', 'admin_a', [credit('today', 10, 0.4), collect('today', 5), deliver('fresh', { [id.fresh[0]]: 1 }), cancel('draft')], { before: folded, session: { pos_cashier_id: 999999 } })
   rounding(add, { post, get })
   if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S

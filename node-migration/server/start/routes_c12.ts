@@ -8,9 +8,27 @@ const Businesses = () => import('../app/platform_accounts/controllers/businesses
 const Documents = () => import('../app/platform_accounts/controllers/documents.js')
 const Pages = () => import('../app/platform_accounts/controllers/pages.js')
 const Exports = () => import('../app/platform_accounts/controllers/exports.js')
+const Users = () => import('../app/platform_accounts/controllers/users.js')
+const Settings = () => import('../app/platform_accounts/controllers/settings.js')
+const Sectors = () => import('../app/platform_accounts/controllers/sectors.js')
 const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
+  'super-admin.settings.index': [Settings, 'index'],
+  'super-admin.settings.update': [Settings, 'update'],
+  'super-admin.settings.testEmail': [Settings, 'testEmail'],
+  'super-admin.settings.billingLogo': [Settings, 'billingLogo'],
+  'super-admin.pos-catalog.update': [Settings, 'posCatalog'],
+  'super-admin.payroll-expenses.update': [Settings, 'payrollExpenses'],
+  'super-admin.activity.index': [Settings, 'activity'],
+  'super-admin.sectors.store': [Sectors, 'store'],
+  'super-admin.sectors.update': [Sectors, 'update'],
+  'super-admin.users.store': [Users, 'store'],
+  'super-admin.users.update': [Users, 'update'],
+  'super-admin.users.destroy': [Users, 'destroy'],
+  'super-admin.users.restore': [Users, 'restore'],
+  'super-admin.users.toggle': [Users, 'toggle'],
+  'super-admin.users.impersonate': [Users, 'impersonate'],
   'super-admin.plans.store': [Plans, 'storePlan'],
   'super-admin.plans.update': [Plans, 'updatePlan'],
   'super-admin.subscriptions.update': [Plans, 'updateSubscription'],
@@ -21,6 +39,7 @@ registerFromManifest({
   'super-admin.businesses.activate': [Businesses, 'activate'],
   'super-admin.businesses.account': [Businesses, 'account'],
   'super-admin.businesses.purge': [Businesses, 'purge'],
+  'super-admin.businesses.purgeDownload': [Businesses, 'purgeDownload'],
   'super-admin.businesses.purgeStatus': [Businesses, 'purgeStatus'],
   'super-admin.businesses.recovery.set': [Businesses, 'setRecovery'],
   'super-admin.businesses.recovery.resend': [Businesses, 'resendRecovery'],

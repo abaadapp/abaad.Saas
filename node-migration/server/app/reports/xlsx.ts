@@ -65,7 +65,7 @@ export function column(index: number): string {
 const WIDE =
   /[\u1100-\u115F\u2E80-\u303E\u3041-\uA4CF\uA960-\uA97C\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE6F\uFF01-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1F64F}\u{1F680}-\u{1F6FF}\u{1F900}-\u{1F9FF}\u{20000}-\u{3FFFD}]/u
 /** mb_strwidth */
-const strWidth = (s: string) => [...s].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0)
+export const strWidth = (s: string) => [...s].reduce((n, ch) => n + (WIDE.test(ch) ? 2 : 1), 0)
 
 const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 /** نصٌّ يُقرأ عددًا في الخانات «التلقائيّة»: لا صفرَ بادئًا (هاتف، رمز) ولا علامةً موجبة ولا أطولَ من ١٥ */
@@ -335,7 +335,7 @@ export class Workbook {
 }
 
 /** حاوية ZIP (deflate) — أسماءٌ لاتينيّة وتاريخٌ ثابت */
-function zip(parts: [string, string][]): Buffer {
+export function zip(parts: [string, string][]): Buffer {
   const files: Buffer[] = []
   const directory: Buffer[] = []
   let offset = 0

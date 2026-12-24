@@ -35,7 +35,8 @@ $tt = App\Support\TenantTables::class; $iso = App\Support\RestoreIsolation::clas
 $out['TENANT'] = ['ORDER' => $tt::ORDER, 'DEFERRED' => $tt::DEFERRED, 'THROUGH' => $tt::THROUGH, 'SECRETS' => $tt::SECRETS, 'UNDECLARED' => $iso::UNDECLARED, 'FILES' => $iso::FILES, 'FILE_SETTINGS' => $iso::FILE_SETTINGS, 'USER_FIELDS' => $iso::USER_FIELDS, 'PLATFORM_ROLE' => $iso::PLATFORM_ROLE];
 $out['BACKUP'] = ['VERSION' => $bk::VERSION, 'MAX_JSON_BYTES' => $bk::MAX_JSON_BYTES, 'FREQUENCY' => $bk::FREQUENCY, 'FIELDS' => App\Models\Business::BACKUP_FIELDS];
 $nt = App\Support\Notifications::class; $ws = App\Support\WhatsAppStatus::class; $wh = App\Support\WhatsAppHealth::class;
-$out['BELL'] = ['MAP' => $nt::MAP, 'TASK' => $nt::TASK, 'INFO' => $nt::INFO, 'AUTO' => $nt::AUTO, 'MANUAL' => $nt::MANUAL, 'ROWS' => App\Support\Demo::BELL_ROWS, 'CEILING' => App\Support\Demo::BELL_COUNT_CEILING,
+$out['APP_LINKS'] = (new ReflectionClassConstant(App\Http\Controllers\DashboardController::class, 'APP_LINKS'))->getValue();
+$out['BELL'] = ['SIGNUP_DAYS' => App\Support\Lists\SelfSignupsList::BELL_DAYS, 'MAP' => $nt::MAP, 'TASK' => $nt::TASK, 'INFO' => $nt::INFO, 'AUTO' => $nt::AUTO, 'MANUAL' => $nt::MANUAL, 'ROWS' => App\Support\Demo::BELL_ROWS, 'CEILING' => App\Support\Demo::BELL_COUNT_CEILING,
     'WA' => ['SENT' => $ws::SENT, 'ARRIVED' => $wh::ARRIVED, 'FAILED' => $ws::FAILED, 'OURS' => $private($wh, 'OURS')],
     'RECEIPT_PENDING' => App\Support\GoodsReceipts::PENDING, 'ALERT_ROUTES' => App\Models\CustomAlert::URL_OVERRIDES, 'WEBSITE' => App\Support\SalesChannel::WEBSITE];
 $snd = App\Support\WhatsAppSender::class; $ado = App\Models\WhatsAppSenderAdoption::class;

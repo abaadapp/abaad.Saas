@@ -113,6 +113,8 @@ export class P extends Ctx {
   /** وصلةُ هذا الطلب لمن ينتظر مجمعًا (أصنافُ C15): لا يُطلب من المجمع ثانيةٌ والأولى في اليد */
   get own(): { query: any; connect: () => Promise<any> } { const query = (...a: any[]) => (this.client.query as any)(...a); return { query, connect: async () => ({ query, release: () => {} }) } }
   get inTx(): boolean { return this.level > 0 }
+  /** كُتب على الوصلة من خارج هذا السياق (أصنافُ C16) في جدولٍ يراه كلُّ المتاجر */
+  heard(): void { this.loud = true }
   /** DB::afterCommit — فورًا إن لم تكن معاملة */
   async afterCommit(fn: () => Promise<void>): Promise<void> { if (this.level > 0) this.later.push(fn); else await fn() }
 

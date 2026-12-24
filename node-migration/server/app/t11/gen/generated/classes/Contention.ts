@@ -16,6 +16,18 @@ return null;
 }
   }
 
+  static async attemptOr($write: any, $collided: any): Promise<any> {
+let $e: any; 
+try {
+return (await DB.transaction($write, 1));
+} catch (err: any) {
+if (R.isA(err, "Illuminate\\Database\\UniqueConstraintViolationException")) {
+$e = err;
+return (await R.fn($collided)($e));
+} else throw err
+}
+  }
+
   static async retry($write: any, $times: any = 5): Promise<any> {
 let $attempt: any, $e: any; $times = R.int($times); 
 L1: for (($attempt = 1); (R.cmp($attempt, $times) <= 0); (($attempt = R.num($attempt) + 1) - 1)) {

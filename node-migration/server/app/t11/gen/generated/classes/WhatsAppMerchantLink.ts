@@ -115,7 +115,7 @@ return (await R.call(R.call(R.call(Setting.query().whereNull("business_id"), "wh
   static async state(): Promise<any> {
 let $readable: any, $autoRow: any, $pilotRow: any, $coexistRow: any, $configRow: any, $modeRow: any, $e: any, $fromScreen: any, $ids: any, $history: any, $log: any, $configId: any; 
 $readable = true;
-$modeRow = ($configRow = ($coexistRow = ($pilotRow = ($autoRow = null))));
+$modeRow = R.cp(($configRow = R.cp(($coexistRow = R.cp(($pilotRow = R.cp(($autoRow = null))))))));
 try {
 $modeRow = (await WhatsAppMerchantLink.row(WhatsAppMerchantLink.KEY));
 $configRow = (await WhatsAppMerchantLink.row(WhatsAppMerchantLink.CONFIG_KEY));

@@ -53,7 +53,7 @@ return R.call(R.call(R.call((await R.call(R.call(R.call(R.call(R.call(R.call(Wha
 
   static async platform(): Promise<any> {
 
-return (await R.call(R.call(R.call(R.call(R.call(WhatsAppConnection.query(), "platform", []), "where", ["purpose", WhatsAppMode.PURPOSE_NOTIFICATIONS]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));
+return (await R.call(R.call(R.call(R.call((await R.call(WhatsAppConnection.query(), "platform", [])), "where", ["purpose", WhatsAppMode.PURPOSE_NOTIFICATIONS]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));
   }
 
   static async publicView($c: any, $withIds: any = false): Promise<any> {

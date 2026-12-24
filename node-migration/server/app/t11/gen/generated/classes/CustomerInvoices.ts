@@ -130,7 +130,7 @@ if (!R.same(R.int(R.prop($customer, "business_id")), $businessId)) {
 R.raise(new RuntimeException(F.__("هذا العميل ليس من عملاء متجرك.")));
 }
 (await CustomerInvoices.assertLinesBelong($businessId, $lines));
-return (await DB.transaction((($lines: any): any => (async () => { let $loyalty: any, $requested: any, $agreed: any, $fresh: any, $quote: any, $now: any, $currency: any, $totals: any, $invoice: any; (await StockLedger.lockShelves($businessId, (await InvoiceStock.shelvesOf($businessId, $lines))));
+return (await DB.transaction((($lines$0: any): any => (async () => { let $loyalty: any, $requested: any, $agreed: any, $fresh: any, $quote: any, $now: any, $currency: any, $totals: any, $invoice: any; let $lines: any = R.cp($lines$0); (await StockLedger.lockShelves($businessId, (await InvoiceStock.shelvesOf($businessId, $lines))));
 $loyalty = R.m(["points", 0], ["discount", 0]);
 $requested = R.int((R.at($data, "redeem_points") ?? 0));
 $agreed = (((R.at($data, "redeem_discount") != null) && (R.at($data, "redeem_discount") !== "")) ? F.round(R.num(R.at($data, "redeem_discount")), 3) : null);
@@ -283,9 +283,9 @@ if ((F.abs((R.num($shares) - R.num(R.prop($invoice, "loyalty_discount")))) > 0.0
 R.raise(new RuntimeException(F.__("تغيّرت بنود المسودّة بعد اختيار النقاط فلم تعد تحمل خصمها — ألغِ المسودّة وأنشئ فاتورةً جديدة.")));
 }
 $rules = (await Loyalty.rules(R.int(R.prop($invoice, "business_id"))));
-$refuse = (async () => { let $balance: any, $now: any; $balance = R.int(R.prop((await R.call($customer, "fresh", [])), "points"));
+$refuse = (($base: any, $other: any): any => (async () => { let $balance: any, $now: any; $balance = R.int(R.prop((await R.call($customer, "fresh", [])), "points"));
 $now = (await Loyalty.quote($rules, $balance, $base, $other, null));
-return new RuntimeException(((R.cmp(R.at($now, "points"), 0) > 0) ? F.__("تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، والخصم المتاح الآن :discount مقابل :points نقطة. ألغِ المسودّة وأنشئ فاتورةً جديدة.", R.m(["balance", $balance], ["discount", Money.format(R.at($now, "discount"), (await Money.of(R.int(R.prop($invoice, "business_id")))))], ["points", R.at($now, "points")])) : F.__("تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، ولا خصمَ بالنقاط عليها الآن. ألغِ المسودّة وأنشئ فاتورةً جديدة.", R.m(["balance", $balance])))); });
+return new RuntimeException(((R.cmp(R.at($now, "points"), 0) > 0) ? F.__("تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، والخصم المتاح الآن :discount مقابل :points نقطة. ألغِ المسودّة وأنشئ فاتورةً جديدة.", R.m(["balance", $balance], ["discount", Money.format(R.at($now, "discount"), (await Money.of(R.int(R.prop($invoice, "business_id")))))], ["points", R.at($now, "points")])) : F.__("تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، ولا خصمَ بالنقاط عليها الآن. ألغِ المسودّة وأنشئ فاتورةً جديدة.", R.m(["balance", $balance])))); }))($base, $other);
 $quote = (await Loyalty.quote($rules, R.int(R.prop($customer, "points")), $base, $other, $points));
 if ((!R.same(R.at($quote, "points"), $points) || (F.abs((R.num(R.at($quote, "discount")) - R.num(R.prop($invoice, "loyalty_discount")))) > 0.0005))) {
 R.raise((await $refuse()));

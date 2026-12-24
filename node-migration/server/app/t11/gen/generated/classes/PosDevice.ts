@@ -7,6 +7,11 @@ export class PosDevice extends R.Model {
   static meta = {"table":"pos_devices","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","last_seen_at":"datetime","activated_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\PosDevice","foreign":"pos_device_id","fillable":[],"with":[],"appends":[],"events":false}
   static get ACTIVE(): any { return R.once(this, 'ACTIVE', () => "نشط") }
 
+  branch(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);

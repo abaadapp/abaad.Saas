@@ -11,9 +11,14 @@ const Exports = () => import('../app/platform_accounts/controllers/exports.js')
 const Users = () => import('../app/platform_accounts/controllers/users.js')
 const Settings = () => import('../app/platform_accounts/controllers/settings.js')
 const Sectors = () => import('../app/platform_accounts/controllers/sectors.js')
+const Demo = () => import('../app/platform_accounts/controllers/demo.js')
 const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
+  'super-admin.demo.index': [Demo, 'index'],
+  'super-admin.demo.store': [Demo, 'store'],
+  'super-admin.demo.reseed': [Demo, 'reseed'],
+  'super-admin.demo.destroy': [Demo, 'destroy'],
   'super-admin.settings.index': [Settings, 'index'],
   'super-admin.settings.update': [Settings, 'update'],
   'super-admin.settings.testEmail': [Settings, 'testEmail'],

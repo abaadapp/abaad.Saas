@@ -1488,6 +1488,14 @@ export class Model {
   offsetSet(k: any, v: any) {
     this.setAttribute(s(k), v)
   }
+  /** ‎SoftDeletes::trashed‎ */
+  trashed() {
+    return this.getAttribute('deleted_at') != null
+  }
+  /** ‎Authenticatable‎: البصمةُ المحفوظة */
+  getAuthPassword() {
+    return this.getAttribute('password')
+  }
   getKey() {
     return this.getAttribute((this.constructor as any).meta.key)
   }

@@ -1,7 +1,7 @@
 // C16 (عن c15/lint.mjs) — كلُّ دالّةِ كائنٍ يناديها المولَّد لها تعريفٌ في المكتبة أو في صنفٍ مولَّد؛ فلا يُكتشف اسمٌ ناقصٌ عند أوّل ورقةٍ تبلغه
 import './ts.mjs'
 import { readdirSync, readFileSync } from 'node:fs'
-const G = import.meta.dirname + '/../server/app/t11/gen/', rt = await import('../server/app/t11/gen/runtime/index.js'), extra = await Promise.all(['request', 'facades', 'eloquent', 'core', 'env', 'ext'].map((n) => import(`../server/app/t11/gen/runtime/${n}.js`)))
+const G = import.meta.dirname + '/../server/app/t11/gen/', rt = await import('../server/app/t11/gen/runtime/index.js'), extra = await Promise.all(['request', 'paginator', 'facades', 'eloquent', 'core', 'env', 'ext'].map((n) => import(`../server/app/t11/gen/runtime/${n}.js`)))
 const have = new Set(), take = (o) => { for (let p = o; p && p !== Object.prototype && p !== Function.prototype; p = Object.getPrototypeOf(p)) Object.getOwnPropertyNames(p).forEach((n) => have.add(n)) }
 for (const M of [rt, ...extra]) for (const v of Object.values(M)) { if (typeof v === 'function') { take(v); if (v.prototype) take(v.prototype) } else if (v && typeof v === 'object') take(v) }
 take(rt.Storage.disk('public')); take(rt.F.app()); take(rt.F.session()); take(new rt.Req().route()); take(rt.Http.timeout(1)); take(rt.F.redirect()); for (const n of ['successful', 'serverError', 'body', 'currentPage', 'lastPage', 'firstItem', 'lastItem', 'previousPageUrl', 'nextPageUrl', 'withQueryString', 'setCollection', 'getContent', 'join', 'cursor', 'json']) have.add(n)

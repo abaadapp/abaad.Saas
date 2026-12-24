@@ -25,7 +25,7 @@ $id = v2;
 $parts = R.put($parts, [R.NEXT], R.m(["name", "payment_methods"], ["contents", R.s($id)]));
 }
 $parts = R.put($parts, [R.NEXT], R.m(["name", "is_live"], ["contents", (R.t(R.call($gateway, "isLive", [])) ? "true" : "false")]));
-$response = (await QuickLink.send((async () => (await R.call(R.call(R.call(R.call(Http.withToken($token), "acceptJson", []), "asMultipart", []), "timeout", [QuickLink.TIMEOUT]), "post", [(R.s(Paymob.BASE) + "/api/ecommerce/payment-links"), R.cp($parts)]))), undefined, true));
+$response = (await QuickLink.send((($parts: any): any => (async () => (await R.call(R.call(R.call(R.call(Http.withToken($token), "acceptJson", []), "asMultipart", []), "timeout", [QuickLink.TIMEOUT]), "post", [(R.s(Paymob.BASE) + "/api/ecommerce/payment-links"), R.cp($parts)]))))(R.cp($parts)), undefined, true));
 $id = F.trim(R.s(R.call($response, "json", ["id", ""])));
 $url = F.trim(R.s(R.call($response, "json", ["shorten_url", ""])));
 if ((($id === "") || !R.t(F.filter_var($url, 273)))) {

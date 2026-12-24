@@ -71,7 +71,7 @@ if ((($row == null) || !R.same(R.int(R.prop($row, "whatsapp_connection_id")), R.
 return null;
 }
 $at = (((R.at($status, "timestamp") != null) && F.is_numeric(R.at($status, "timestamp"))) ? R.call(F.now(), "setTimestamp", [R.int(R.at($status, "timestamp"))]) : F.now());
-(await R.call(R.call($row, "fill", [R.add((await F.array_filter($said, (async ($v: any, $k: any) => (void $v, ((await R.propd($row, $k)) == null))), 1)), R.m(["last_status", $state], ["delivered_at", (R.prop($row, "delivered_at") ?? (F.in_array($state, R.l("delivered", "read"), true) ? $at : null))]))]), "save", []));
+(await R.call((await R.call($row, "fill", [R.add((await F.array_filter($said, (($row: any): any => (async ($v: any, $k: any) => (void $v, ((await R.propd($row, $k)) == null))))($row), 1)), R.m(["last_status", $state], ["delivered_at", (R.prop($row, "delivered_at") ?? (F.in_array($state, R.l("delivered", "read"), true) ? $at : null))]))])), "save", []));
 } catch (err: any) {
 {
 $e = err;

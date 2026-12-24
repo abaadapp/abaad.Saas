@@ -21,6 +21,11 @@ return false;
 return $allowed;
   }
 
+  branches(): any {
+
+return R.call(this, "belongsToMany", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);

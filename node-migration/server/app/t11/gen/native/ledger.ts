@@ -3,13 +3,19 @@
  * يُكتب على وصلة الطلب نفسِها وداخل معاملتها: ما يفتحه الدفترُ نقطةُ حفظٍ في معاملة الفاتورة، لا ‎begin/commit‎ يُثبّتها قبل أوانها.
  */
 import type { PoolClient } from 'pg'
-import { parse } from '../../../console/clock.js'
+import { askClock, DateTime, APP_TZ, day, parse } from '../../../console/clock.js'
 import { Ctx } from '../../../console/ctx.js'
 import * as C3 from '../../../console/support/ledger.js'
+import { reverse } from '../../../console/support/ledger_reverse.js'
 import { arr, call, prop, s } from '../runtime/core.js'
-import { ctx } from '../runtime/ctx.js'
-import { DB } from '../runtime/eloquent.js'
+import { Carbon } from '../runtime/carbon.js'
+import { ctx, testNow } from '../runtime/ctx.js'
+import { classOf, DB } from '../runtime/eloquent.js'
 import { RuntimeException } from '../runtime/facades.js'
+import { round } from '../runtime/lib.js'
+
+// ساعةُ ‎setTestNow‎ في هذا الطلب ساعةُ الدفتر أيضًا (بذرُ متجرٍ تجريبيٍّ بتواريخ سنةٍ مضت)
+askClock(() => { const at = testNow(); return at === null ? null : DateTime.fromISO(new Date(at).toISOString().slice(0, 23), { zone: APP_TZ }) })
 
 /** ما يمسّه الدفتر من الجداول: يُسمع لختم المتجر الحيّ كما تسمع LiveStamp استعلاماته */
 const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
@@ -44,26 +50,58 @@ const refusing = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 }
 const when = (date: any) => (date === null || date === undefined ? null : parse(s(call(date, 'toDateTimeString', []))))
+/** الحسابُ باسمه في الشجرة، أو نموذجُه نفسُه */
+const named = (a: any): string | Record<string, any> => (typeof a === 'string' ? a : { id: Number(prop(a, 'id')), name: prop(a, 'name'), active: Boolean(prop(a, 'active')) })
 const int = (x: any) => (x === null || x === undefined ? null : Number(x))
 
 export class Ledger {
   static fqcn = 'App\\Support\\Ledger'
-  /** لا أحدَ في هذا القسم يقرأ القيدَ المعاد */
-  static async post(bid: any, description: any, lines: any, date: any = null, source: any = 'يدوي', branchId: any = null, userId: any = null, from: any = null, unwinding: any = false): Promise<void> {
-    await refusing(() =>
+  /** يعيد القيدَ نموذجًا: ‎Books‎ يربطه بحركته */
+  static async post(bid: any, description: any, lines: any, date: any = null, source: any = 'يدوي', branchId: any = null, userId: any = null, from: any = null, unwinding: any = false): Promise<any> {
+    const made = await refusing(() =>
       DB.transaction(async () => {
-        const rows: C3.Line[] = arr(lines).vals().map((l: any) => ({ account: s(l.get('account')), debit: Number(l.get('debit') ?? 0), credit: Number(l.get('credit') ?? 0), memo: l.get('memo') ?? null }))
+        const rows: C3.Line[] = arr(lines).vals().map((l: any) => ({ account: named(l.get('account')), debit: Number(l.get('debit') ?? 0), credit: Number(l.get('credit') ?? 0), memo: l.get('memo') ?? null }))
         return C3.post(new Within(), {
           bid: Number(bid), description: s(description), lines: rows, date: when(date), source: s(source), branchId: int(branchId), userId: int(userId), unwinding: Boolean(unwinding),
           from: from ? { type: (from.constructor as any).fqcn, id: Number(prop(from, 'id')), business_id: int(prop(from, 'business_id')) } : null,
         })
       })
     )
+    return classOf('App\\Models\\JournalEntry').query().find(Number((made as any).id))
+  }
+  static async seedChart(bid: any): Promise<void> {
+    const x = new Within()
+    if (!(await x.one('select 1 from accounts where business_id = $1 limit 1', [Number(bid)]))) await C3.ensureSystemAccounts(x, Number(bid))
+  }
+  static async ensureSystemAccounts(bid: any): Promise<void> { await C3.ensureSystemAccounts(new Within(), Number(bid)) }
+  static async account(bid: any, key: any): Promise<any> {
+    const a = await C3.account(new Within(), Number(bid), s(key))
+    return a && classOf('App\\Models\\Account').query().find(Number(a.id))
+  }
+  static async reverse(entry: any, date: any = null, userId: any = null, reason: any = null): Promise<any> {
+    const made = await refusing(() => DB.transaction(() => reverse(new Within(), Number(prop(entry, 'id')), when(date), int(userId), reason === null ? null : s(reason))))
+    return made && classOf('App\\Models\\JournalEntry').query().find(Number((made as any).id))
+  }
+  static async balance(bid: any, key: any, through: any = null): Promise<number> {
+    const x = new Within(), a = await C3.account(x, Number(bid), s(key))
+    if (!a) return 0
+    const until = through ? day(when(through)!.plus({ days: 1 })) : null
+    const sums = (await x.one(`select coalesce(sum(l.debit), 0) d, coalesce(sum(l.credit), 0) c from journal_lines l ${until ? 'join journal_entries e on e.id = l.journal_entry_id' : ''} where l.account_id = $1 ${until ? 'and e.entry_date < $2' : ''}`, until ? [a.id, until] : [a.id]))!
+    const diff = Number(sums.d) - Number(sums.c)
+    return round(a.normal_side === 'credit' ? -diff : diff, 3)
   }
 }
 export class BooksPeriod {
   static fqcn = 'App\\Support\\BooksPeriod'
   static async assertOpen(bid: any, date: any): Promise<void> {
     await refusing(() => C3.assertOpen(new Within(), Number(bid), when(date)!))
+  }
+  static async openOr(bid: any, date: any): Promise<any> {
+    const at = when(date)!
+    return (await C3.openOr(new Within(), Number(bid), at)) === at ? date : Carbon.now()
+  }
+  static fit(head: any, tail: any = null, max: any = 255): string {
+    const end = tail !== null && s(tail) !== '' ? ' — ' + s(tail) : '', cut = (v: string, n: number) => [...v].slice(0, n).join('')
+    return cut(cut(s(head), Math.max(0, Number(max) - [...end].length)) + end, Number(max))
   }
 }

@@ -118,6 +118,11 @@ return null;
 (await BoutiqueHolds.sync($invoiceId, $done, $payment)); })));
   }
 
+  static async syncPayment($payment: any): Promise<any> {
+
+(await R.call(R.call(R.call((await R.call(R.call($payment, "allocations", []), "pluck", ["customer_invoice_id"])), "unique", []), "sort", []), "each", [(async ($id: any) => (await BoutiqueInvoiceDues.sync(R.int($id), $payment)))]));
+  }
+
   static vatInside($item: any, $rule: any): any {
 $rule = R.s($rule); 
 return ((R.same($rule, BoutiqueMoney.BEFORE_VAT) && R.t(BoutiqueInvoiceDues.inclusive($item))) ? BoutiqueMoney.rate(R.prop($item, "tax_rate")) : 0);

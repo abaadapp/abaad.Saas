@@ -425,12 +425,12 @@ return WhatsAppInbox.DUPLICATE;
 $at = ((R.at($message, "timestamp") != null) ? R.call(F.now(), "setTimestamp", [R.int(R.at($message, "timestamp"))]) : F.now());
 $at = (R.t(R.call($at, "isFuture", [])) ? F.now() : $at);
 $chat = (await Contention.retry((async () => (await WhatsAppChat.query().firstOrCreate(R.m(["business_id", R.prop($business, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["customer_phone", $from]), R.m(["whatsapp_connection_id", R.prop($connection, "id")], ["source_mode", $mode]))))));
-$row = (await Contention.attempt((async () => { let $row: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", WhatsAppChatMessage.IN], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($connection, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["status", WhatsAppChatMessage.RECEIVED], ["received_at", $at])));
+$row = (await Contention.attempt((($at: any): any => (async () => { let $row: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", WhatsAppChatMessage.IN], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($connection, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["status", WhatsAppChatMessage.RECEIVED], ["received_at", $at])));
 if (($file != null)) {
 (await WhatsAppInbox.keep($row, R.at($file, "contents"), R.at($file, "mime"), R.at($file, "name")));
 }
 (await R.call(R.call($chat, "forceFill", [F.array_filter(R.m(["whatsapp_connection_id", R.prop($connection, "id")], ["profile_name", (F.filled($profileName) ? F.mb_substr(R.s($profileName), 0, 150) : null)], ["last_inbound_at", ((R.t(R.prop($chat, "last_inbound_at")) && R.t(R.call(R.prop($chat, "last_inbound_at"), "gt", [$at]))) ? null : $at)], ["last_message_at", F.now()], ["last_preview", WhatsAppInbox.preview($body)], ["last_direction", WhatsAppChatMessage.IN], ["customer_id", (R.prop($chat, "customer_id") ?? (await WhatsAppInbox.customerFor(R.prop($business, "id"), R.s(R.prop($chat, "customer_phone")))))]), (($v: any): any => ($v != null)))]), "save", []));
-return $row; })));
+return $row; }))($at)));
 return (($row == null) ? WhatsAppInbox.DUPLICATE : null);
   }
 

@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { dirname, resolve } from 'node:path'
-import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
+import { arr, each, fn, int, l, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
 import { ctx, clock } from './ctx.js'
 import * as F from './lib.js'
 import { Carbon } from './carbon.js'
@@ -259,6 +259,9 @@ export const Auth = {
   id: () => ctx().user?.getKey() ?? null,
   check: () => ctx().user != null,
   guard: () => Auth,
+  /** لهذا الطلب وحدَه، ولا تُمسّ الجلسة */
+  setUser: (u: any) => { ctx().user = u; return Auth },
+  forgetUser: () => { ctx().user = null; return Auth },
 }
 const quiet = (..._: any[]) => {}
 export const Log = { info: quiet, warning: quiet, error: quiet, debug: quiet }
@@ -347,6 +350,8 @@ const colsOf = async (x: string) => {
   return cols.get(x)!
 }
 export const Schema = {
+  /** أسماءُ جداول التطبيق بترتيب أسمائها */
+  getTableListing: async () => l(...(await query(`select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') order by relname`)).map((r: any) => 'public.' + r.relname)),
   hasTable: async (x: any) => (await colsOf(s(x))).size > 0,
   hasColumn: async (x: any, c: any) => (await colsOf(s(x))).has(s(c)),
   hasColumns: async (x: any, c: any) => {

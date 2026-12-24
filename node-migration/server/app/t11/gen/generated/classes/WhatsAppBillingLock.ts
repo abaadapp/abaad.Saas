@@ -352,9 +352,9 @@ return R.m(["account", null], ["problem", (($reach === 1) ? null : WhatsAppOwnAp
 
   static async settle($row: any, $c: any, $billing: any): Promise<any> {
 
-return (await DB.transaction((($row: any): any => (async () => { let $why: any; $row = (await R.call(R.call(WhatsAppBilling.query().whereKey(R.prop($row, "id")), "lockForUpdate", []), "firstOrFail", []));
+return (await DB.transaction((($row$0: any): any => (async () => { let $why: any; let $row: any = R.cp($row$0); $row = (await R.call(R.call(WhatsAppBilling.query().whereKey(R.prop($row, "id")), "lockForUpdate", []), "firstOrFail", []));
 $why = (await WhatsAppBillingLock.refuted($c, $billing, R.arr(R.prop($row, "evidence"))));
-(await R.call(R.call($row, "fill", [R.m(["facts", R.add(R.at($billing, "facts"), F.array_intersect_key(R.arr(R.prop($row, "facts")), R.m(["estimate", 1])))], ["owner_id", (R.at($billing, "owner_id") ?? R.prop($row, "owner_id"))], ["owner_name", ((R.at($billing, "owner_name") != null) ? F.mb_substr(R.s(R.at($billing, "owner_name")), 0, 150) : R.prop($row, "owner_name"))], ["checked_at", F.now()])]), "save", []));
+(await R.call((await R.call($row, "fill", [R.m(["facts", R.add(R.at($billing, "facts"), F.array_intersect_key(R.arr(R.prop($row, "facts")), R.m(["estimate", 1])))], ["owner_id", (R.at($billing, "owner_id") ?? R.prop($row, "owner_id"))], ["owner_name", ((R.at($billing, "owner_name") != null) ? F.mb_substr(R.s(R.at($billing, "owner_name")), 0, 150) : R.prop($row, "owner_name"))], ["checked_at", F.now()])])), "save", []));
 if (($why != null)) {
 (await WhatsAppBillingLock.halt($row, $why, $c));
 } else if ((R.same(R.prop($row, "state"), WhatsAppBillingLock.PROBLEM) && R.t(WhatsAppBillingLock.lifted(R.s(R.prop($row, "code")), $billing)))) {

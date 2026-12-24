@@ -50,6 +50,7 @@ export const configs: Record<string, () => any> = {
   "storefront.domain": () => { return F.env("STOREFRONT_DOMAIN", "abaadapp.om") },
   "storefront.ribbon_free_gift_card_message_businesses": () => { return R.l() },
   "storefront.ribbon_shelf_order_businesses": () => { return R.l(5) },
+  "storefront.supplier_bill_modes_enabled": () => { return true },
   "storefront.subdomain_businesses": () => { return R.m([5, "ribbon"]) },
   "services.google_business.client_id": () => { return F.env("GOOGLE_BUSINESS_CLIENT_ID") },
   "services.google_business.client_secret": () => { return F.env("GOOGLE_BUSINESS_CLIENT_SECRET") },

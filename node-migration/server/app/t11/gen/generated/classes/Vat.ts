@@ -45,5 +45,14 @@ return 0;
 $default = (await Vat.rate($businessId));
 return (R.t($product) ? R.call($product, "taxRate", [$default]) : $default);
   }
+
+  static async rateForEach($businessId: any): Promise<any> {
+let $default: any; $businessId = R.int($businessId); 
+if (!R.t((await Vat.enabled($businessId)))) {
+return (($product: any): any => (void $product, 0));
+}
+$default = (await Vat.rate($businessId));
+return (($product: any): any => (R.t($product) ? R.call($product, "taxRate", [$default]) : $default));
+  }
 }
 R.register(Vat)

@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { Expense } from './Expense.js'
 import { R } from '../../runtime/index.js'
 
 export class BoutiqueSettlement extends R.Model {
@@ -14,6 +15,18 @@ return R.call(this, "belongsTo", ["App\\Models\\Boutique"]);
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
+  }
+
+  expense(): any {
+
+return R.call(R.call(this, "belongsTo", ["App\\Models\\Expense"]), "withTrashed", []);
+  }
+
+  async paid(): Promise<any> {
+let $standalone: any, $components: any; 
+$standalone = ((R.int(R.prop(this, "lines_count")) === 0) || (((await R.prop(this, "expense")) != null) && R.same(R.prop((await R.prop(this, "expense")), "status"), Expense.PAID)));
+$components = ((R.num(R.prop(this, "components_due")) <= 0) || (R.prop(this, "components_paid_at") != null));
+return (R.t($standalone) && R.t($components));
   }
 }
 R.register(BoutiqueSettlement)

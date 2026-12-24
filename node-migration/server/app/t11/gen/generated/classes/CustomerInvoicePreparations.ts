@@ -8,9 +8,13 @@ import { PrintJobs } from './PrintJobs.js'
 import { Activity } from './Activity.js'
 import { WhatsAppOrders } from './WhatsAppOrders.js'
 import { WhatsAppAutomation } from './WhatsAppAutomation.js'
+import { CustomerPayment } from './CustomerPayment.js'
+import { CustomerPayments } from './CustomerPayments.js'
+import { CustomerPaymentAllocation } from './CustomerPaymentAllocation.js'
 import { Customer } from './Customer.js'
 import { CardIdentity } from './CardIdentity.js'
 import { Business } from './Business.js'
+import { Cheques } from './Cheques.js'
 import { PrintJob } from './PrintJob.js'
 import { R, F, DB, Carbon, ValidationException, Log, Rule } from '../../runtime/index.js'
 
@@ -56,6 +60,27 @@ $invoiceId = R.int($invoiceId); if ($userId != null) $userId = R.int($userId);
 (await CustomerInvoicePreparations.settled($invoiceId, null, $userId));
   }
 
+  static async afterPayment($paymentId: any): Promise<any> {
+let $payment: any, $waiting: any, $e: any, $invoiceId: any; $paymentId = R.int($paymentId); 
+try {
+$payment = (await CustomerPayment.query().find($paymentId));
+if (((!R.t($payment) || R.same(R.prop($payment, "method"), CustomerPayments.PAYMOB)) || !R.t((await CustomerInvoicePreparations.paymentCounts($payment))))) {
+return null;
+}
+$waiting = (await R.call(R.call(R.call(R.call(CustomerInvoicePreparation.query().where("business_id", R.prop($payment, "business_id")), "whereNull", ["activated_at"]), "whereIn", ["customer_invoice_id", R.call(CustomerPaymentAllocation.query().where("customer_payment_id", R.prop($payment, "id")), "select", ["customer_invoice_id"])]), "orderBy", ["id"]), "pluck", ["customer_invoice_id"]));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+return null;
+}
+}
+L1: for (const [, v1] of R.each($waiting)) {
+$invoiceId = v1;
+(await CustomerInvoicePreparations.settled(R.int($invoiceId), R.int(R.prop($payment, "id")), (R.t(R.prop($payment, "created_by")) ? R.int(R.prop($payment, "created_by")) : null)));
+}
+  }
+
   static attributes($prefix: any = "preparation."): any {
 $prefix = R.s($prefix); 
 return R.m([(R.s($prefix) + "fulfillment_type"), F.__("نوع التسليم")], [(R.s($prefix) + "branch_id"), F.__("فرع التجهيز")], [(R.s($prefix) + "scheduled_for"), F.__("موعد التسليم")], [(R.s($prefix) + "recipient_name"), F.__("اسم المستلم")], [(R.s($prefix) + "recipient_phone"), F.__("هاتف المستلم")], [(R.s($prefix) + "delivery_address"), F.__("عنوان التوصيل")], [(R.s($prefix) + "delivery_notes"), F.__("تعليمات التوصيل")], [(R.s($prefix) + "internal_notes"), F.__("ملاحظات التجهيز")], [(R.s($prefix) + "occasion_type"), F.__("المناسبة")], [(R.s($prefix) + "occasion_text"), F.__("المناسبة")], [(R.s($prefix) + "card_message"), F.__("رسالة البطاقة")], [(R.s($prefix) + "sender_name"), F.__("اسم المرسل")]);
@@ -69,8 +94,8 @@ return ((!R.same(R.int(R.prop($invoice, "business_id")), R.int(R.prop($prep, "bu
   static comparable($prep: any): any {
 let $out: any, $field: any, $value: any; 
 $out = R.l();
-L1: for (const [, v1] of R.each(CustomerInvoicePreparations.FIELDS)) {
-$field = v1;
+L2: for (const [, v2] of R.each(CustomerInvoicePreparations.FIELDS)) {
+$field = v2;
 $value = R.call($prep, "getAttribute", [$field]);
 $out = R.put($out, [$field], R.cp(((R.isA($value, "DateTimeInterface")) ? R.call($value, "format", ["Y-m-d H:i"]) : (R.t(F.is_bool($value))) ? (R.t($value) ? "1" : "0") : F.trim(R.s($value)))));
 }
@@ -88,8 +113,8 @@ if ((R.t($hide) && F.filled(R.at($data, "card_message")))) {
 $customer = (await R.call(Customer.query().withTrashed(), "find", [R.prop($invoice, "customer_id")]));
 $names = F.array_filter(R.l(R.at($data, "sender_name"), R.prop($invoice, "customer_name"), R.prop($customer, "name")));
 $reveals = false;
-L2: for (const [, v2] of R.each($names)) {
-$name = v2;
+L3: for (const [, v3] of R.each($names)) {
+$name = v3;
 $reveals = (R.t($reveals) || R.t(CardIdentity.reveals(R.s(R.at($data, "card_message")), R.s($name), R.s((R.prop($customer, "phone") ?? "")), R.s(R.at($data, "recipient_name")))));
 }
 $reveals = (R.t($reveals) || R.t(CardIdentity.reveals(R.s(R.at($data, "card_message")), "", R.s((R.prop($customer, "phone") ?? "")))));
@@ -107,6 +132,11 @@ return $data;
   static async on($businessId: any): Promise<any> {
 $businessId = R.int($businessId); 
 return R.t((await R.call(Business.query().whereKey($businessId), "value", ["customer_invoice_preparation_enabled"])));
+  }
+
+  static async paymentCounts($payment: any): Promise<any> {
+
+return (((R.prop($payment, "cancelled_at") == null) && !R.same(R.prop($payment, "cheque_status"), Cheques.BOUNCED)) && R.t((await CustomerInvoicePreparations.sinceOpened(R.int(R.prop($payment, "business_id")), R.prop($payment, "created_at")))));
   }
 
   static async remember($invoiceId: any, $e: any): Promise<any> {
@@ -191,6 +221,12 @@ F.report($e);
 (await CustomerInvoicePreparations.remember($invoiceId, $e));
 }
 }
+  }
+
+  static async sinceOpened($businessId: any, $at: any): Promise<any> {
+let $since: any; $businessId = R.int($businessId); 
+$since = (await R.call(Business.query().whereKey($businessId), "value", ["customer_invoice_preparation_enabled_at"]));
+return (($since == null) || (($at != null) && !R.t(R.call(Carbon.instance($at), "lessThan", [Carbon.parse($since)]))));
   }
 }
 R.register(CustomerInvoicePreparations)

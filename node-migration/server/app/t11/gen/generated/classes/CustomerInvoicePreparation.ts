@@ -6,6 +6,11 @@ export class CustomerInvoicePreparation extends R.Model {
   static fqcn = "App\\Models\\CustomerInvoicePreparation"
   static meta = {"table":"customer_invoice_preparations","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","scheduled_for":"datetime","is_gift":"boolean","hide_sender":"boolean","card_identity_confirmed_at":"datetime","status_changed_at":"datetime","activated_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomerInvoicePreparation","foreign":"customer_invoice_preparation_id","fillable":[],"with":[],"appends":[],"events":false}
 
+  branch(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);

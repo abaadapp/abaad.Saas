@@ -4,9 +4,9 @@ import { Money } from './Money.js'
 import { Recipe } from './Recipe.js'
 import { Product } from './Product.js'
 import { Boutique } from './Boutique.js'
+import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { SaleLines } from './SaleLines.js'
 import { Vat } from './Vat.js'
-import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { AddonStock } from './AddonStock.js'
 import { R, F, DB, ValidationException } from '../../runtime/index.js'
 
@@ -58,6 +58,11 @@ return R.m(["source", $source], ["recipe_item_id", $recipeItemId], ["addon_id", 
   static materialId($component: any): any {
 
 return R.int((R.prop((R.at($component, "product") ?? null), "id") ?? (R.at($component, "product_id") ?? 0)));
+  }
+
+  static async owedFor($order: any): Promise<any> {
+
+return F.round(R.num((await R.call(BoutiqueComponentDue.query().where("order_id", R.prop($order, "id")), "sum", ["amount"]))), 3);
   }
 
   static async owned($businessId: any, $lines: any, $pinnedIds: any = R.l()): Promise<any> {

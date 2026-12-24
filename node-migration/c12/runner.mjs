@@ -12,7 +12,7 @@ const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.jso
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), reference: (v) => v.replace(/^(SHR-\d{14})-\d{3}$/, '$1-«random3»'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -20,7 +20,10 @@ const DAY = 86400000
  */
 let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
-const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
+/** `hourly` ‏(سيناريو العرض التجريبيّ): لحظةٌ كُتبت «الآن ناقص ن ساعة» */
+let hourly = false
+const hour = (v) => { const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 24 * 30 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
+const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
 const ARCHIVE = (v) => v.replace(/(business-purges\/\d+)-\d{8}-\d{6}\.zip checksum [0-9a-f]{16}/, '$1-«وقت».zip checksum «بصمة»')
@@ -87,6 +90,7 @@ async function posted() {
 }
 // `{ sql }` خطوةٌ بين طلبين: ما يفعله عاملٌ أو شاشةٌ أخرى بينهما
 export async function side(baseUrl, def) {
+  hourly = Boolean(def.hourly)
   await state.restoreBaseline()
   // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
   await q('vacuum full addon_orders')

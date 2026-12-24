@@ -15,10 +15,14 @@ $c['externals'] += [
 $c['externals'] += ['Illuminate\Support\Facades\Bus' => 'Bus', 'Illuminate\Support\Facades\Mail' => 'Mail', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Inertia\Inertia' => 'Inertia'];
 array_push($c['asyncStatics'], 'Illuminate\Support\Facades\DB::afterCommit', 'Illuminate\Support\Facades\Bus::dispatch', 'App\Events\OrderStatusChanged::dispatch', ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\Cache::$m", ['get', 'has', 'put', 'forever', 'forget']), ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\RateLimiter::$m", ['attempts', 'tooManyAttempts', 'hit', 'availableIn', 'clear']));
 array_push($c['asyncRuntime'], 'post', 'queue', 'validate', 'fails', 'passes');
+// العرضُ التجريبيّ (C12): كلمةُ مرورٍ وطابورُ أيّام
+$c['externals'] += ['Illuminate\Support\Facades\Hash' => 'Hash', 'SplPriorityQueue' => 'SplPriorityQueue'];
+$c['asyncStatics'][] = 'Illuminate\Support\Facades\Hash::make';
 $c['natives'] = require __DIR__.'/natives.php';
 $c['stubs'] = [...$c['stubs'], ...require __DIR__.'/stubs.php'];
 array_push($c['asyncStatics'], ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\Cache::$m", ['add', 'pull']));
 array_push($c['asyncRuntime'], 'block', 'release');
 // دالّةٌ أصليّةٌ غيرُ متزامنة لا يعرفها المولّد تُنادى بلا await: يحرسها c16/lint.mjs
-array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen');
+array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen', 'App\Support\BooksPeriod::openOr', 'Illuminate\Support\Facades\Schema::getTableListing',
+    ...array_map(fn ($m) => "App\\Support\\Ledger::$m", ['seedChart', 'ensureSystemAccounts', 'account', 'reverse', 'balance']));
 return $c;

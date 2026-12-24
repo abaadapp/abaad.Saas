@@ -36,4 +36,6 @@ export function ctx(): Ctx {
   if (!c) throw new Unsupported('C15: رسمٌ بلا سياق — لُفَّه بـwithCtx')
   return c
 }
+/** ساعةُ ‎setTestNow‎ لهذا الطلب، أو null */
+export const testNow = (): number | null => als.getStore()?.now ?? null
 export const clock = (): number => ctx().now ?? Date.now() + 4 * 3600 * 1000

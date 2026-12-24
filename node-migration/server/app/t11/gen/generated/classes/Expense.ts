@@ -18,6 +18,16 @@ R.raise(new DomainException(Expense.sheetRefusal($sheet)));
 } }));
   }
 
+  allocations(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\ExpenseBranchAllocation"]);
+  }
+
+  branch(): any {
+
+return R.call(R.call(this, "belongsTo", ["App\\Models\\Branch"]), "withTrashed", []);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
@@ -38,6 +48,11 @@ return (R.prop(this, "payroll_key") != null);
 return F.__("هذا مصروف راتب موظّف: يُسدَّد من شاشة صرف الرواتب ولا يُحذف ولا يُعدَّل من المصروفات.");
   }
 
+  scopePaid($query: any): any {
+
+return R.call($query, "where", [(($w: any): any => R.call(R.call($w, "whereNull", ["status"]), "orWhere", ["status", Expense.PAID]))]);
+  }
+
   async sheetItSettles(): Promise<any> {
 
 return (await R.call(R.call(BoutiqueSettlement.query().where("business_id", R.prop(this, "business_id")), "where", ["expense_id", R.prop(this, "id")]), "first", []));
@@ -46,6 +61,11 @@ return (await R.call(R.call(BoutiqueSettlement.query().where("business_id", R.pr
   static sheetRefusal($sheet: any): any {
 
 return F.__("هذا مصروف ورقة تسوية البوتيك :number، فلا يُحذف: حذفُه لا يُلغي الورقة، ويُظهر مستحقَّها كأنّه لم يُدفع.", R.m(["number", R.prop($sheet, "number")]));
+  }
+
+  transaction(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Transaction"]);
   }
 }
 R.register(Expense)

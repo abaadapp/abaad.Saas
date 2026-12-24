@@ -10,7 +10,8 @@ import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 // ‎C5_MUT=crm‎: ‎server/app/crm‎ بعالَم C12 وسيناريوهات crm.mjs؛ وإلّا فالصندوق
 const CRM = process.env.C5_MUT === 'crm', W = await import(CRM ? '../c12/world.mjs' : './world.mjs')
-const { id, N, POC, world } = W, limit = W.limit ?? {}, OUT = CRM ? resolve(POC, 'c5/results/crm') : W.OUT, PRE = CRM ? 'crm/' : ''
+const { N, POC, world } = W, // ‎W.id‎ لا نسخةٌ منه: البذرةُ تعيد إسناده
+  limit = W.limit ?? {}, OUT = CRM ? resolve(POC, 'c5/results/crm') : W.OUT, PRE = CRM ? 'crm/' : ''
 if (CRM) mkdirSync(OUT, { recursive: true })
 const [mode] = process.argv.slice(2), opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
 const [part, of] = opt('--shard', '1/1').split('/').map(Number), LIST = resolve(OUT, 'mutants.json'), DIR = resolve(POC, 'server/app', CRM ? 'crm' : 'pos')
@@ -62,12 +63,12 @@ function build() {
   console.log(`${list.length} طفرة`, JSON.stringify(by))
 }
 
-const crmIds = async () => { id.crm_users ??= Object.fromEntries((await W.q('select id, email from users')).map((u) => [u.email.split('@')[0], u.id])); id.crm_doc ??= (await W.q('select max(id) as id from signup_request_documents where signup_request_id = $1', [id.sr_issued ?? 0]))[0].id }
+const crmIds = async () => { W.id.crm_users ??= Object.fromEntries((await W.q('select id, email from users')).map((u) => [u.email.split('@')[0], u.id])); W.id.crm_doc ??= (await W.q('select max(id) as id from signup_request_documents where signup_request_id = $1', [W.id.sr_issued ?? 0]))[0].id }
 const set = async (n) => (await fetch(`${N}/__mut/${[n].flat().join(',')}`, { signal: AbortSignal.timeout(5000) })).json()
 const restart = () => { const r = spawnSync('bash', [resolve(POC, 'c5/node-up.sh')], { cwd: POC, encoding: 'utf8' }); if (r.stdout.includes('node 000')) throw new Error(r.stdout) }
 async function defs() {
-  if (CRM) { await crmIds(); return (await import('./scenarios/crm.mjs')).default(id) }
-  const all = (await import('./scenarios/index.mjs')).default(id), pages = (await import('./scenarios/pages.mjs')).default(id)
+  if (CRM) { await crmIds(); return (await import('./scenarios/crm.mjs')).default(W.id) }
+  const all = (await import('./scenarios/index.mjs')).default(W.id), pages = (await import('./scenarios/pages.mjs')).default(W.id)
   const WHO = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', /* cashier_a@tillb: تهدم Laravel جلستَه (T4C) فتختلف كلُّ صفحةٍ بلا طفرة */ 'c5_set@tilloff', 'admin_g', 'support:admin_a']
   for (const path of pages) for (const locale of ['ar', 'en']) all.push({ name: `page/${locale}${path}`, as: 'admin_a', steps: WHO.map((as) => ({ method: 'GET', path, as, xhr: locale === 'en' })), before: locale === 'en' ? "update users set locale = 'en'" : undefined })
   return all.filter((d) => !d.outcomes) // سباقٌ له مآلان صحيحان لا يُثبت قتلًا

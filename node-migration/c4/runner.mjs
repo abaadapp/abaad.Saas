@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { M, POC } from './lib.mjs'
-import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { canon, compareResponses, gaps, hostUnify } from '../auto/lib.mjs'
 import { actor, db, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const { encryptLaravelCookie } = await M('../t4/laravel_cookie.ts')
 const KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
@@ -101,6 +101,11 @@ const asJson = (r) => (r.page && !r.page.component ? { ...r, page: null, json: r
 const plain = (r) => (r.page?.props?.employee?.branches?.sort((a, b) => a - b), r) // فروعُ الموظّف في Laravel بلا ORDER BY
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+/** كلُّ ما يلتقطه auto/lib.mjs من الترويسات بقيمته كاملةً، في كلّ حالة — التحويلُ والنجاحُ منها: compareResponses لا تنظر في ترويسات 3xx */
+const allHeaders = (r) => Object.fromEntries(Object.entries(r.headers).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, hostUnify(v).replace(/'nonce-[^']+'/g, "'nonce-«n»'")]))
+/** ترويساتُ الأمان في كلّ ردّ (قرارُ المالك 2026-12-24، ج٤-٩): ما يخرج من Laravel قبل وسيطها يحملها Node بقيمتها، ولا يُغفَر غيرُه */
+export const ALWAYS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'strict-origin-when-cross-origin' }
+const beforeSecurityHeaders = (l) => [401, 419, 429].includes(l.status) || ([302, 303].includes(l.status) && /^\/(login)?$/.test(l.location ?? ''))
 /** «منذ 3 دقائق» يصير 4 إن انقضت الدقيقةُ بين الجانبين: إن كان الفرقُ كلُّه عمرًا نسبيًّا أُعيد الزوجُ كلُّه. والخللُ في الحساب يبقى في كلّ إعادة فيُكشف */
 export async function run(def) {
   for (let i = 0; ; i++) {
@@ -123,9 +128,11 @@ async function judge(def) {
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
-    if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (Array.isArray(a)) { eq(`ترويسات ${i}`, a.map((r) => JSON.stringify(allHeaders(r))).sort(), b.map((r) => JSON.stringify(allHeaders(r))).sort()); return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort()) }
+    const [h, m] = [allHeaders(a), allHeaders(b)]
+    for (const k of new Set([...Object.keys(h), ...Object.keys(m)])) if (h[k] !== m[k] && !(h[k] === undefined && m[k] === ALWAYS[k] && beforeSecurityHeaders(a))) diffs.push({ what: `ردّ ${i} header.${k}`, laravel: h[k] ?? '«غائبة»', node: m[k] ?? '«غائبة»' })
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !d.path.startsWith('header.')) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   // استعلامُ Laravel بلا ORDER BY: الصفوفُ نفسُها بترتيبٍ آخر

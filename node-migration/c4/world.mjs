@@ -97,6 +97,8 @@ export async function world(actors, work) {
   try {
     await seed()
     for (const a of actors) await actor(a) // الدخولُ قبل اللقطة: جلساتُهم منها
+    // كلُّ دخولٍ يكتب سطرَ نشاط، فتتوزّع السطورُ على عشرات الثواني وينتقل واحدٌ منها من دقيقةٍ إلى أخرى في كلّ زوج: تُوحَّد ثانيتُها بثانية السطور المزروعة
+    await q("update activity_logs set created_at = z.t from (select created_at + interval '1 minute' as t from activity_logs where description like 'حركة 0 %' order by id desc limit 1) z where activity_logs.created_at > z.t")
     await state.createBaseline()
     return await work()
   } finally {

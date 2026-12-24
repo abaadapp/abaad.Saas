@@ -16,7 +16,8 @@ const world = [
 const R = '/admin/finance/receivables', bill = (ids, more = {}, c = 1) => ({ method: 'POST', path: `${R}/${c}/bill`, body: { order_ids: ids, ...more }, referer: R })
 const S = (name, prep, ...steps) => ({ name: 'billing/' + name, actor: 'admin_a', prep: [...world, ...prep], steps }), as = (actor, s) => ({ ...s, actor, name: `${s.name}@${actor}` })
 const PAPER = '/admin/finance/transactions/901/paper', sale = (o) => ins('transactions', { business_id: 1, type: 'دخل', kind: 'sale', method: 'نقدي', amount: 5, occurred_at: '2026-12-10 10:00:00', ...at }, { id: 901, reference: 'B-T1', order_id: o })
-// رمزُ الرابط العامّ عشوائيّ
+// رمزُ الرابط العامّ محفوظٌ من قبل: الورقةُ تُقارَن بصورة رمزها
+const token = (o) => ins('document_links', { business_id: 1, ...at }, { token: `c7Fixed0000000000000${o}`, linkable_id: o, linkable_type: 'App\\Models\\Order' })
 const sheet = (d) => ({ ...d, normalise: { ignoreColumns: { document_links: ['token'] }, reason: 'رمزُ الرابط العامّ عشوائيّ' } })
 export default [
   S('طلبان', [], bill([901, 902], { due_at: '2027-01-31', po_number: 'PO-1', notes: 'م' })), S('طلبٌ-بلا-إضافات', [], bill(['905'])), S('كتالوجٌ-وإضافةٌ-مستقلّة-ومجّانيّة', [], bill([909])), as('accountant_a', S('ماليّةٌ-بلا-إصدار', [`update users set role = 'cashier', permissions = '["finance","orders"]', permissions_known = null where email = 'accountant_a@poc.test'`], bill([905]))), S('إعادةُ-المفوتَر', [], bill([901]), bill([901, 905])), S('فاتورتُه-الأولى-ملغاة', [], bill([908])),
@@ -27,7 +28,9 @@ export default [
   as('accountant_a', S('طلبان', [], bill([901, 902]))), as('manager_a', S('طلبان', [], bill([901, 902]))), as('cashier_a', S('طلبان', [], bill([901, 902]))),
   S('تزامن', [], { parallel: [1, 2, 3].map(() => bill([901, 902])) }),
   // ورقةُ البيع وراء حركةٍ ماليّة
-  ...[['طلبٌ-بإضافات', 901, []], ['رمزُ-رابطها-محفوظ', 901, ins('document_links', { business_id: 1, ...at }, { token: 'c7Fixed0000000000000001', linkable_id: 901, linkable_type: 'App\\Models\\Order' })], ['مخصَّص', 902, []], ['لعميلٍ-بلا-رقمٍ-ضريبيّ', 905, []], ['بلا-عميل', 905, [`update orders set customer_id = null, customer_name = 'عابر' where id = 905`]], ['بالإنجليزيّة', 901, [`update users set locale = 'en' where email = 'admin_a@poc.test'`]], ['ورقٌ-آخر', 901, [`insert into settings (business_id, key, value, created_at, updated_at) values (1, 'vat_number', 'OM1', now(), now())`]]].map(([n, o, p]) => sheet(S(`ورقة/${n}`, [...p, ...sale(o)], { method: 'GET', path: PAPER }, { method: 'GET', path: PAPER }))),
+  // ورقةٌ لم يُنشأ رابطُها: يُكتب رمزٌ عشوائيّ، وصورةُ الرمز في HTML تتبعه
+  { ...sheet(S('ورقة/رمزُ-رابطها-يُنشأ', sale(901), { method: 'GET', path: PAPER }, { method: 'GET', path: PAPER })), random: '$.html' },
+  ...[['طلبٌ-بإضافات', 901, []], ['مخصَّص', 902, []], ['لعميلٍ-بلا-رقمٍ-ضريبيّ', 905, []], ['بلا-عميل', 905, [`update orders set customer_id = null, customer_name = 'عابر' where id = 905`]], ['بالإنجليزيّة', 901, [`update users set locale = 'en' where email = 'admin_a@poc.test'`]], ['ورقٌ-آخر', 901, [`insert into settings (business_id, key, value, created_at, updated_at) values (1, 'vat_number', 'OM1', now(), now())`]]].map(([n, o, p]) => sheet(S(`ورقة/${n}`, [...token(o), ...p, ...sale(o)], { method: 'GET', path: PAPER }, { method: 'GET', path: PAPER }))),
   S('ورقة/بلا-طلب', sale(null), { method: 'GET', path: PAPER }), S('ورقة/طلبُ-متجرٍ-آخر', [...ins('orders', order, { id: 950, number: 'B-950', business_id: 2, customer_id: null, subtotal: 1, total: 1 }), ...sale(950)], { method: 'GET', path: PAPER }), as('admin_b', S('ورقة/متجرٌ-آخر', sale(901), { method: 'GET', path: PAPER })),
-  as('accountant_a', sheet(S('ورقة', sale(901), { method: 'GET', path: PAPER }))), as('cashier_a', S('ورقة', sale(901), { method: 'GET', path: PAPER })),
+  as('accountant_a', sheet(S('ورقة', [...token(901), ...sale(901)], { method: 'GET', path: PAPER }))), as('cashier_a', S('ورقة', sale(901), { method: 'GET', path: PAPER })),
 ]

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { instrument } from './instrument.mjs'
-import { N, POC } from './world.mjs'
+import { N, OUT, POC } from './world.mjs'
 const APP = resolve(POC, 'server/app'), ROUTES = resolve(POC, 'server/start/routes_c9.ts')
 /** `edits`: تبديلاتٌ نصّيّة أخرى [ملفّ، من، إلى] تُركّب مع الترقيم */
 export async function live(files, work, edits = []) {
@@ -20,7 +20,8 @@ export async function live(files, work, edits = []) {
     writeFileSync(ROUTES, "const G = globalThis as any\nG.__c9hits = new Set(); G.__c9id = -1; G.__c9drop = ''\nG.__c9 = (i: number, x: any) => { G.__c9hits.add(i); return i === G.__c9id ? !x : x }\n// طلبُ التحكّم يمرّ بلا طفرةٍ ولا يُعدّ ما بلغه، ولو كانت الطفرةُ في الوسيط الذي يعبره\n(await import('node:diagnostics_channel')).subscribe('http.server.request.start', ({ request, response }: any) => { const m = /^\\/__c9mut\\/(-?\\d+)$/.exec(request.url); if (!m) return; request.__c9 = [...G.__c9hits]; G.__c9id = -1; response.on('finish', () => { G.__c9hits.clear(); G.__c9id = Number(m[1]) }) })\n" + src.replace(hook, hook + "router.get('/__c9mut/:id', ({ request }: any) => request.request.__c9)\nrouter.get('/__c9drop/:what', ({ params }: any) => { G.__c9drop = decodeURIComponent(params.what); return G.__c9drop })\n"))
     restart()
     const get = async (p) => { const r = await fetch(N + p); if (r.status !== 200) throw new Error(`${p}: ${r.status} ${(await r.text()).slice(0, 300)}`); return r }
-    const set = async (i) => (await get(`/__c9mut/${i}`)).json(), drop = async (w) => (await get(`/__c9drop/${encodeURIComponent(w || '-')}`)).text()
+    const HITS = resolve(OUT, 'hits'); writeFileSync(HITS, ''); process.env.C9_HITS = HITS
+    const set = async (i) => { const a = await (await get(`/__c9mut/${i}`)).json(), b = readFileSync(HITS, 'utf8').split(' ').filter(Boolean).map(Number); if (b.length) writeFileSync(HITS, ''); process.env.C9_MUT = String(i); return [...new Set([...a, ...b])] }, drop = async (w) => (await get(`/__c9drop/${encodeURIComponent(w || '-')}`)).text()
     // وصلاتٌ محفوظةٌ إلى الخادم السابق تسقط أوّلَ مرّة
     for (let i = 0; ; i++) { try { await set(-1); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 250)) } }
     return await work({ set, drop, LIST })

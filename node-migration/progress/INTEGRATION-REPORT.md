@@ -5,9 +5,9 @@
 ## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
 
 **For the owner**
-1. Routes with code in Node: **84.5 %** (859 of 1,016; round 5: 81.9 %).
+1. Routes with code in Node: **84.5 %** (859 of 1,016; round 5: 81.9 %). *Corrected 14:10 UTC: 86.8 % (882). The count does not see 23 rows bound to a shop's own host; earlier rounds are 23 too low as well. See `OWNERS.md`.*
 2. Strictly complete: **17.7 %** (180 of 1,016; round 5: 8.8 %).
-3. Rows remaining: **836**, of which 157 have no row in Node's route table (12 of those are answered by C9's host middleware).
+3. Rows remaining: **836**, of which 157 have no row in Node's route table (23 of those are bound to a host and do have code).
 4. Critical findings: **closed 2, 8, 9** · **open 7, 10** and **new 12, 13, 14, 15** · 11 and 12 are closed on round 7's code, not on this one.
 5. Wall time: **3 h 40 min** (09:58–13:38 UTC), re-runs included. Some of it was my fault: a side command of mine looped for about half an hour on one of four processors.
 

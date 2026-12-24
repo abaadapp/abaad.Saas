@@ -108,6 +108,15 @@ export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', 
   return SCHEDULE.filter((e) => names.includes(e.command))
 }
 /**
+ * القفلُ لا يحمي إلّا إن كان مكانًا واحدًا يراه الطرفان: مخزنُ الكاش في Laravel قاعدةُ البيانات نفسُها، بجدول الأقفال واتّصاله الافتراضيّين.
+ * وغيرُ ذلك (Redis، ملفّ، جدولٌ آخر) يعني أنّ كلَّ طرفٍ يقفل بابَه: يُرفض التشغيل، ولا يُشغَّل بلا حارس.
+ */
+export function assertSharedLocks(): void {
+  const store = env('CACHE_STORE', 'database') || 'database'
+  if (store !== 'database') throw new Error(`schedule: CACHE_STORE is "${store}", not "database" — Laravel and Node would not see each other's locks`)
+  for (const k of ['DB_CACHE_CONNECTION', 'DB_CACHE_LOCK_CONNECTION', 'DB_CACHE_LOCK_TABLE']) if (env(k)) throw new Error(`schedule: ${k} is set — Node takes its locks in cache_locks on the main connection`)
+}
+/**
  * CacheSchedulingMutex (`onOneServer` عند Laravel) — مطالبةٌ واحدةٌ لكلّ أمرٍ وموعد، على cache_locks نفسِه، ولا تُحرَّر بعد التشغيل بل تنقضي بعد ساعة.
  * قفلُ التداخل يمنع أن يجري الطرفان معًا؛ وهذه تمنع أن يجري أحدُهما **بعد** الآخر في الموعد نفسِه. لا تحمي إلّا إن طالب الطرفان: يلزمها `->onOneServer()` في routes/console.php.
  */
@@ -115,6 +124,7 @@ export const claimRun = async (q: Querier, e: Entry, t: DateTime): Promise<boole
 /** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. لا يناديها شيءٌ في التشغيل */
 export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'already-ran' | 'overlapping' | 'ran'> {
   if (!owned.includes(e)) return 'not-ours'
+  assertSharedLocks()
   if (!(await claimRun(q, e, t))) return 'already-ran'
   return (await withoutOverlapping(q, e, work)) ? 'ran' : 'overlapping'
 }

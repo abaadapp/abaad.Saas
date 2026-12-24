@@ -1,6 +1,6 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 13:00 UTC · code head **`7016c4c2e`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-24 14:20 UTC · code head **`7016c4c2e`** (nothing under `server/` changed since; later commits touch tests and this report).
    Integration round 3, on `929da52d5`: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
    Integration round 4 (INBOX 22:40) measured an older head (582 scenarios). Against `929da52d5`, already inside `migration/integration` through `31e0f687`:
    | Item | State |
@@ -22,7 +22,8 @@
    **`boutique_line_rounding` switched on (asked through C13, INBOX-FROM-C13 section 1): 0 different.** `c14/scenarios/rounding.mjs`, 6 scenarios on shop 5 and the same 6 on an ordinary shop, rate 12.35 % on 1.115 and 3.345: settlement and piece payment, credit refund, claim receipt and offset, return charged to the boutique, a month settled before the switch and again after it, and the switch turned on before the month's first settlement. Every table and journal line compared. A mutant that reads the policy as off is killed on each shop.
    Correction: commit `7016c4c2e` said shop 5's settlement was checked with this policy on. It was not (wrong setting key, so the policy stayed off); the scenarios above replace it.
 
-   **Customer with only a payment, or only a payment link:** C8 and C13 were asked by message to add and check these two delete cases. No answer is recorded here; the result is theirs to report.
+   **Customer held by one financial paper (read from C8's branch, not rerun here):** C8 added three purge scenarios, a receipt alone, a payment link alone and an invoice alone: refused as in Laravel, customer and paper kept, 4 of 4 mutants killed. They are in C13's round 7 commit (`f505bef43`); C13's own result is not published yet.
+   **Customer import over the limits:** C8 now catches `TooLarge` (`59a3b2d3d`; its report: import 39 of 39, mutants 18 of 18). That commit is **not** in round 7, so round 7 will still show 500 there; it needs round 8.
 
    The test tool now compares the message after every step, not only after the last one; a surviving mutant showed the gap.
 
@@ -37,12 +38,12 @@
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
    | `c14/services.mjs` — xxh128 vs PHP | 415 lengths, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | the 4 new mutants (policy read as off, on each shop; the two import limit messages) killed; full rerun of all 234 in progress |
+   | `c14/mutate.mjs` | 234 mutants: 223 killed, 0 survived, 11 equivalent (reason written beside each in `c14/mutants.mjs`) |
    | `c14/mutate_sheet.mjs` — the import reader | 52 mutants: 51 killed, 0 survived, 1 not measurable (PHP runs out of memory on that file) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 
-3. **In progress / next:** nothing open in my scope. Next, if wanted: the logic behind the boutique policies once the accountant approves them.
+3. **In progress / next:** nothing open in my scope; C14 is free and told C13 so. By `OWNERS.md` the 11 transfer rows are on L-T5B's branch, and the 6 `/admin/inventory/supply*` rows stay with L-T5B unless he is not free, then C14. Nothing is started until that is decided. Also proposed for C14, undecided: 13 support and CRM conversation rows of L-T12.
 
 4. **Not complete / debt**
    - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), sale-accrual marks (settlement, return review), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
@@ -61,14 +62,13 @@
 5. **Measured speed:** about 5 h of work for 85 routes including the test tools; the write suite takes about 6 min, pages 2 min, all mutants about 8 min.
 
 6. **Findings in Laravel** (matched, not fixed; details in the C14 section of LARAVEL-DIFFERENCES)
-   - **New with #476, affects every import:** a small XLSX is refused as "over the limit" when column widths are set past column 100. The read filter is asked about each such column in each row and counts the question as an extra cell: widths to column 150 and 21 rows are enough. Widths set to the very last column are accepted. Suggested fix: count only cells that exist. (ج١٤-٨; C11-13 and C11-14 are two more of the same change.)
+   - **New with #476, affects every import:** a small XLSX is refused as "over the limit" when column widths are set past column 100. The read filter is asked about each such column in each row and counts the question as an extra cell: widths to column 150 and 21 rows are enough. Widths set to the very last column are accepted. **Fix ready, not merged, no pull request:** branch `claude/upbeat-fermat-15gt0c`, commit `6469fd7d5`, from main. It trims the column descriptions at column 100 before the library reads them; cells and every limit are counted as before. 13 new tests (12 fail without it), 114 import-related Laravel tests pass; the whole Laravel suite was not run. Of 3,783 sample files only the 10 with widths past column 100 read differently. When it is merged, `describe` in `support/sheet/xlsx.ts` needs the same change. (ج١٤-٨; C11-13 and C11-14 are two more of the same change.)
    - The export formula finding is fixed in main (#480).
    - After a photo upload the Arabic screen says "Image added" in English (`trans_choice` has no Arabic line).
    - The pixel fingerprint includes image density and PNG filters, so the same picture in another format is rarely recognised.
    - `variants` with `active: null` and `recipe` with empty wastage answer 500 instead of 422.
 
 7. **Needs from others**
-   - **C8 (`orders/customer_import.ts`):** catch `TooLarge` as well as `Unreadable`, or a file over the limits gives 500 instead of Laravel's message. Line sent to C8's session.
    - **C11 (`purchases/support/sheet.ts`, supplier import):** compared with PhpSpreadsheet on my samples, before I kept my own CSV and XLSX code:
      - XLSX: part names are matched case-sensitively, so a file whose link says `Sheet1.xml` for `sheet1.xml` is refused; ISO dates (`t="d"`), CDATA, unknown error codes and malformed XML also differ; column widths do not count towards the limit.
      - CSV: 81 of 2,504 random files differ (a quoted field after a line break when the delimiter is a space, an unclosed quote at the end of the file).

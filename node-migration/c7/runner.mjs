@@ -17,7 +17,7 @@ export async function jarOf(key) {
 }
 const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta.dirname, 'results'); mkdirSync(copy, { recursive: true })
 function patched(name, edits) {
-  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
+  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger|moments|links)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
   writeFileSync(resolve(copy, name), `import { db as pool } from '${auto}/lib.mjs'\nimport { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\nimport { stub as gate, reset as resetGate } from '${resolve(auto, '../c6/stub.mjs')}'\n` + s); return import(resolve(copy, name))
 }
@@ -27,7 +27,7 @@ const state = await patched('state.mjs', [
   // استعلاماتٌ في Laravel بلا ORDER BY ترتيبُها موضعُ الصفّ في الملفّ؛ والاستعادةُ تترك صفوفًا ميتةً يُعاد استعمالُ مكانها متى شاءت القاعدة ⇒ يُرصّ الجدول فيبدأ النظامان من الموضع نفسه
   ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
 ])
-export const { dropBaseline, dumpState, restoreBaseline } = state
+export const { deltaOf, dropBaseline, dumpState, restoreBaseline } = state
 let packed = false
 /** أوّلُ لقطةٍ في التشغيل تبدأ بجداولَ مرصوصة: وإلّا قرأ أوّلُ سيناريو صفوفَه بترتيبٍ غير ترتيب ما بعده */
 export async function createBaseline() {
@@ -43,14 +43,16 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
   ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.gate) (states.gate ??= {})[side] = JSON.stringify(def.steps.some((x) => x.parallel) ? [...new Set(gate.seen.map((x) => JSON.stringify(x)))].sort() : gate.seen); if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
-  ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (def.gate) states.gate.laravel = replay.gate; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
-  ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
+  ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; live.laravel = replay.live; states.stamp.laravel = replay.stamp; if (def.gate) states.gate.laravel = replay.gate; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
+  ['const unordered = def.unordered', "record?.({ res: res.laravel, live: live.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
   // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق (بمضيفٍ واحد)
   // نصوصُ الأخطاء لا مفاتيحُها وحدها — إلّا خطأَ القاعدة: نصُّه في Laravel يحمل الاستعلامَ كلَّه (ج٧-٢)
   ['return { errors: textsOf(messages), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
   // قوائمُ بلا ORDER BY في Laravel: مجموعةٌ لا ترتيب (unordered.mjs)
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
+  // المبلغُ «#» كان بكسرٍ أو بلا كسر: إضافةُ 20.5 ثمّ 35 تمرّ بـ20.5، والعكسُ يمرّ بـ35 — بحسب من سبق
+  ["replace(/\\d+/g, '#')", "replace(/\\d+(\\.\\d+)?/g, '#')"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p); if (def.gate) resetGate(def.gate);"],
   // `gate`: ما طُلب من Paymob (بديلٌ محلّيّ، c6/stub.mjs) يُقارَن كما تُقارَن القاعدة، وللخطوة أن تبدّل حالَه؛ ومرجعُ الرابط عشوائيّ، ودقيقةُ إنشائه قد تنقلب بين الطرفين (ts-now في الأداة الأصل). والمتزامنةُ مجموعةٌ: أيُّ طلبٍ سبق فلم يَسأل البوّابةَ ثانيه؟ يتبع التوقيت
@@ -67,7 +69,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
 export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
-export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'together', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {
@@ -76,6 +78,8 @@ export function verdict(d, r) {
   // وضعُ التصحيح في المرجع يضيف إلى ردّ JSON المرفوض أثرَه (LARAVEL-DIFFERENCES، T5A و): ليس في الإنتاج
   const debug = r.respDiffs.filter((x) => ['$.exception', '$.file', '$.line', '$.trace', '$.previous'].includes(x.path) && x.node === '«absent»')
   if (debug.length) { r.respDiffs = r.respDiffs.filter((x) => !debug.includes(x)); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
+  // `random`: موضعٌ في الردّ يتبع رمزًا عشوائيًّا — وما سواه والقاعدةُ يُقارَنان
+  if (d.random) { r.respDiffs = r.respDiffs.filter((x) => x.path !== d.random); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
   if (d.crash) { r.respDiffs = r.respDiffs.filter((x) => x.path !== 'body-html'); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
   return r.ok && r.nodeStatuses.flat().every((s) => s !== 501 && (s !== 500 || d.crash))
 }

@@ -24,6 +24,7 @@ import { displayMoney } from '../reports/money.js'
 import {
   csv,
   csvLines,
+  filename,
   has,
   reportFile,
   reportWorkbook,
@@ -41,6 +42,7 @@ import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
 import { expensesList, expensesMonth, ordersList } from '../reports/sale_lists.js'
 import * as Sales from '../reports/sales.js'
+import { salesBook } from '../reports/sales_book.js'
 import { channelLabel } from '../reports/report_data.js'
 
 const FEATURE = C.FEATURE_OF as Record<string, string>
@@ -413,6 +415,18 @@ export default class C2Controller {
       })
   }
   /** GET /admin/export/reports — ExportController::reports: ملخّصُ المبيعات CSV. لا يكتب شيئًا */
+  /** ReportExportController::xlsx — ورقةُ تقرير المبيعات */
+  salesXlsx(ctx: HttpContext) {
+    const gate = { feature: C.SALES_EXPORT_FEATURE, export: true }
+    return open(ctx, 'admin.reports.xlsx', gate, async (e) => {
+      const { p, report } = await salesReport(e)
+      const body = await salesBook(e.c, p, report, String(e.user.business?.name ?? ''))
+      await logActivity(ctx, e, 'report', 'صدّر تقرير المبيعات (Excel)')
+      signal(ctx, e)
+      const parts = [...p.fileParts(), ...(p.preset ? [ymd(e.c.now)] : [])]
+      return file(ctx, filename('sales-report', parts, 'xlsx'), body)
+    })
+  }
   exportSales(ctx: HttpContext) {
     return open(
       ctx,

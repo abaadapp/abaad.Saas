@@ -9,7 +9,7 @@ import { C } from './constants.js'
 import * as P from '../settings/permissions.js'
 import { open, queryOf } from '../reports/http.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { secureHeaders, unlessBefore } from './support/secure.js'
+import { bareHeaders, secureHeaders } from './support/secure.js'
 import { throttled } from './support/throttle.js'
 
 /** PlanFeatures::enforce */
@@ -48,10 +48,18 @@ async function strayExport(ctx: HttpContext): Promise<boolean> {
 }
 export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpContext) => {
   const { feature, may, throttle } = guards
-  secureHeaders(ctx)
-  if (guards.export && (await strayExport(ctx)))
+  if (guards.export && (await strayExport(ctx))) {
+    secureHeaders(ctx)
     return open(ctx, ctx.route!.name!, { export: true }, () => Promise.reject(new Error('stray export')))
+  }
   let raw: Raw | null = null
+  // ThrottleRequests يسبق SecurityHeaders في ترتيب Laravel: ردُّه ‎429‎ بلا ترويسات الأمان، وسلسلةُ التاجر تكتبها لحظةَ الإرسال
+  let held = false
+  const flush = ctx.response.writeHead.bind(ctx.response)
+  ctx.response.writeHead = (status?: number) => {
+    if (held) bareHeaders(ctx)
+    return flush(status)
+  }
   const handler: Handler = async (c, request) => {
     if (feature) enforceFeature(c, feature)
     // RequireAction (`may:`)
@@ -61,6 +69,7 @@ export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpC
         const wait = await throttled(throttle[0], String(c.user.id), throttle[1])
         if (wait !== null) {
           c.http.response.header('Retry-After', String(wait))
+          held = true
           throw new Abort(429, 'Too Many Attempts.')
         }
       }
@@ -77,7 +86,6 @@ export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpC
     return { json: null }
   }
   const sent = await merchant(ctx, handler)
-  unlessBefore(ctx)
   if (raw === null) return sent
   const { raw: body, type, status = 200, headers = {} } = raw as Raw
   for (const [k, v] of Object.entries(headers)) ctx.response.header(k, v)

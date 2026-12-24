@@ -1,14 +1,14 @@
-/** C8 — وسيطُ SecurityHeaders: على كلّ ردّ، الصفحةِ والملفِّ والمنع */
+/**
+ * C8 — ترويساتُ الأمان على ما يُكتب خارج سلسلة لوحة التاجر (`merchant` تكتبها بنفسها): بوّابةُ العميل، وردُّ «تغيّر المتجر» قبل التصدير.
+ * نصُّها واحدٌ في `settings/headers.ts` (C4).
+ */
 import type { HttpContext } from '@adonisjs/core/http'
+import { securityHeaders } from '../../settings/headers.js'
 
 export function secureHeaders({ request, response }: HttpContext): void {
-  response.header('X-Content-Type-Options', 'nosniff')
-  response.header('Referrer-Policy', 'strict-origin-when-cross-origin')
-  if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors')) response.header('X-Frame-Options', 'SAMEORIGIN')
-  if (request.secure()) response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+  const policy = String(response.getHeader('content-security-policy') ?? '')
+  for (const [name, value] of Object.entries(securityHeaders(request.secure(), policy))) response.header(name, value)
 }
-/** ما يردّه وسيطا المصادقة وCSRF قبله (زائرٌ إلى صفحة الدخول، و419) لا يحملها */
-export function unlessBefore({ response }: HttpContext): void {
-  const login = /:\/\/[^/]+\/(login)?$/.test(String(response.getHeader('location') ?? ''))
-  if (login || response.getStatus() === 419) for (const h of ['X-Content-Type-Options', 'Referrer-Policy', 'X-Frame-Options', 'Strict-Transport-Security']) response.removeHeader(h)
+export function bareHeaders({ response }: HttpContext): void {
+  for (const name of Object.keys(securityHeaders(true, ''))) response.removeHeader(name)
 }

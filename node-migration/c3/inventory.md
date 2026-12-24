@@ -82,9 +82,9 @@
 | `finance:backfill-collections` | --business=، --apply، --dry-run | 116 | — | manual | customer_payments ← transactions | — | صفوف حركةٍ للتحصيلات |
 | `finance:backfill-sales` | --business= | 51 | — | manual | orders ← transactions | — | صفوف دخلٍ قديمة |
 | `finance:money-once-audit` | --business=، --sample= | 126 | — | manual | قراءة | — | تدقيق |
-| `finance:post-missing-goods-receipts` | --business=، --dry-run | 188 | — | manual | purchase_orders ← journal_* | — | قيود بضاعةٍ مستلمة |
+| `finance:post-missing-goods-receipts` | --business=، --dry-run | 211 | — | manual | purchase_orders ← journal_* | — | قيود بضاعةٍ مستلمة |
 | `finance:post-missing-sales` | --business=، --dry-run، --force | 161 | نعم | pure-db | orders ← journal_entries، journal_lines | — | قيودُ بيعٍ وتكلفة ناقصة في الدفتر |
-| `finance:post-missing-stock-losses` | --business=، --dry-run | 133 | — | manual | expenses ← journal_* | — | قيود فاقد |
+| `finance:post-missing-stock-losses` | --business=، --dry-run | 156 | — | manual | expenses ← journal_* | — | قيود فاقد |
 | `finance:repair-order-income` | --business=، --dry-run | 92 | — | manual | orders ← transactions | — | صفوف دخلٍ ناقصة |
 | `google:sync-reviews` | --business= | 98 | نعم | external | google_* ← مراجعات، إشعارات | Google API | — |
 | `images:optimize` | --apply، --limit=، --business=، --sample=، --retry-failed، --swap، --rollback=، --recover، --retire-plan، --path=، --backlog، --halt، --resume | 990 | نعم | server-ops | صور المنتجات على القرص ← نسخٌ أصغر | القرص وأدوات الصور وحملُ الخادم | — |

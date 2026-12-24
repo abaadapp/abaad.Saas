@@ -126,15 +126,21 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
       ? ctx.response.status(409).send('C5: session state mismatch')
       : ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
   if (row && via === 'remember') return resume()
+  let alive = false
   if (sid) {
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` // ‎fullUrl()‎: الاستعلامُ مرتَّبًا كما تكتبه Symfony
-    const alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
+    alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
     if (!alive) row = null
     else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)
     else refreshCookies(ctx, auth.cookies)
   }
-  if (!row || !sid) return wantsJson ? sendJson(ctx, 401, { message: 'Unauthenticated.' }) : redirect(ctx, routeUrl('login'))
+  if (!row || !sid) {
+    if (wantsJson) return sendJson(ctx, 401, { message: 'Unauthenticated.' })
+    // ‎redirect()->guest()‎: جلسةٌ حيّةٌ بلا مستخدم (خرج، أو حُذف حسابُه) تحفظ وجهتَه ليعود إليها بعد الدخول؛ والكتابةُ تحفظ الصفحةَ السابقة
+    if (alive) await amendSession(sid!, { put: { url: { ...(session.url ?? {}), intended: write ? (ctx.request.header('referer') ?? session._previous?.url ?? laravelBase) : `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` } } })
+    return redirect(ctx, routeUrl('login'))
+  }
   if (gate.throttle && (await throttled(ctx, Number(row.id), gate.throttle))) return
 
   const shop = await loadShop(row.business_id === null ? null : Number(row.business_id))

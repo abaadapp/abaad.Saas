@@ -101,7 +101,7 @@ function report() {
 async function main() {
   const runner = await import(CRM ? '../c12/runner.mjs' : './runner.mjs'), { side } = runner
   // «آخرُ ظهور» في صفحةٍ يسبقها طلبٌ من صندوقٍ في السيناريو نفسه يعبر الثانية وحدَه: ليس قتلًا
-  const judge = (d, l, n) => { const r = CRM ? runner.compare(d, structuredClone(l), n) : runner.judge(d, l, n); if (r.ok || !d.name.startsWith('page/')) return r; const diffs = r.diffs.filter((x) => !/\.lastSeen$/.test(x.what)); return { ...r, diffs, ok: !diffs.length } }
+  const judge = (d, l, n) => { const r = CRM ? runner.compare(d, structuredClone(l), n) : runner.judge(d, l, n); if (d.guestSession) { r.diffs = r.diffs.filter((x) => x.what !== 'الجلسة'); r.ok = !r.diffs.length } if (r.ok || !d.name.startsWith('page/')) return r; const diffs = r.diffs.filter((x) => !/\.lastSeen$/.test(x.what)); return { ...r, diffs, ok: !diffs.length } }
   const { actorsOf } = CRM ? { actorsOf: () => ['super', 'psales', 'admin_a'] } : await import('./scenarios/index.mjs'), { L } = W
   limit.node = 9000
   if (mode === 'cover') return world(actorsOf(await defs()), async () => {

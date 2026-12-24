@@ -29,6 +29,7 @@ const kept = async (jar) => {
   const { _previous, _token, ...rest } = p
   // الصفحةُ السابقة بلا مضيفها: لكلّ نظامٍ منفذُه
   if (_previous) rest._previous = { ..._previous, url: _previous.url && String(_previous.url).replace(/^https?:\/\/[^/]+/, '') }
+  if (rest.url?.intended) rest.url = { ...rest.url, intended: rest.url.intended.replace(/^https?:\/\/[^/]+/, '') }
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest))
 }

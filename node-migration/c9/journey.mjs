@@ -5,7 +5,9 @@
 import { createHmac } from 'node:crypto'
 import { compareResponses, gaps } from '../auto/lib.mjs'
 import { differ, raw } from './front.mjs'
-import { actor, calls, fetchPage, id, L, N, q, state, stub, world } from './world.mjs'
+import { actor, calls, fetchPage, id, L, N as SLOT, q, state, stub, world } from './world.mjs'
+/** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
+const N = process.env.C9_NODE_BASE ?? SLOT
 const HOST = 'ribbon.abaadapp.om', SECRET = 'hm_synthetic', PHONE = '91112277', SHOW = process.argv.includes('--show')
 const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 let failed = 0, n = 0

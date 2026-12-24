@@ -52,6 +52,7 @@ export async function cases(db) {
     for (const q of [{}, { range: 'all' }, { from: '2026-03-01', to: '2026-05-31' }]) act(A('ReportDownloadController'), 'pdf', [REQ, r], { query: q })
   await matrix(out, rows, act, add, uid)
   await (await import('./vectors.mjs')).vectors({ rows, ids, add, uid })
+  await (await import('./money.mjs')).money({ rows, ids, add, uid })
   await reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 })
   return out
 }

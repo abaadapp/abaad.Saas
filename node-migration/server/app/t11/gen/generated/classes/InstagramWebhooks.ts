@@ -136,7 +136,7 @@ $events = R.put($events, [R.NEXT], R.l($field, ((("m:" + R.s($field)) + ":") + R
 }
 L6: for (const [, v6] of R.each($events)) {
 $field = R.at(v6, 0); $key = R.at(v6, 1); $body = R.at(v6, 2);
-$row = (await Contention.attempt((async () => (await InstagramEvent.query().create(R.m(["business_id", R.prop($connection, "business_id")], ["instagram_connection_id", R.prop($connection, "id")], ["event_key", F.mb_substr($key, 0, 191)], ["field", F.mb_substr($field, 0, 40)], ["counterpart", InstagramAutomations.counterpart($field, R.arr($body))], ["payload", R.add(R.m(["account", $account], ["time", (R.at($entry, "time") ?? null)]), R.arr($body))], ["received_at", F.now()]))))));
+$row = (await Contention.attempt((($connection: any, $key: any, $field: any, $body: any, $account: any, $entry: any): any => (async () => (await InstagramEvent.query().create(R.m(["business_id", R.prop($connection, "business_id")], ["instagram_connection_id", R.prop($connection, "id")], ["event_key", F.mb_substr($key, 0, 191)], ["field", F.mb_substr($field, 0, 40)], ["counterpart", InstagramAutomations.counterpart($field, R.arr($body))], ["payload", R.add(R.m(["account", $account], ["time", (R.at($entry, "time") ?? null)]), R.arr($body))], ["received_at", F.now()])))))($connection, $key, $field, $body, $account, $entry)));
 if (!R.isA($row, "App\\Models\\InstagramEvent")) {
 continue L6;
 }

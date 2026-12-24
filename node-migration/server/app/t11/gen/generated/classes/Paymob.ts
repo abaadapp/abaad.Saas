@@ -4,6 +4,6 @@ import { R } from '../../runtime/index.js'
 
 export class Paymob {
   static fqcn = "App\\Support\\Store\\Paymob"
-  static get BASE(): any { return R.once(this, 'BASE', () => "http://127.0.0.1:9") }
+  static get BASE(): any { return R.once(this, 'BASE', () => "https://oman.paymob.com") }
 }
 R.register(Paymob)

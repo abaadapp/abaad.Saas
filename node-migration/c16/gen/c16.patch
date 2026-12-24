@@ -1,3 +1,14 @@
+--- a/Emitter.php
++++ b/Emitter.php
+@@ -569,7 +569,7 @@
+             $this->s->params[$n] = in_array($tn, ['callable', 'closure'], true) ? 'callable' : 'p';
+             $x = '$'.$n.': any';
+             // وسيطٌ بالمرجع يضيع أثرُه على المنادي: يُرفض عند التوليد ولا يُخمَّن (الإغلاقاتُ لها R.byref)
+-            if ($p->byRef && ! $closure) { $this->fail('by-ref parameter', $p); }
++            if ($p->byRef && ! $closure && ! ($p->default && in_array($n, $this->p->cfg['byRefOut'] ?? [], true))) { $this->fail('by-ref parameter', $p); }
+             if ($p->variadic) { $ps[] = '...$'.$n.'$: any[]'; $pre .= "let \$$n: any = R.l(...\$$n\$); "; continue; }
+             if ($p->default) { $x .= ' = '.$this->e($p->default); }
+             $ps[] = $x;
 --- a/Program.php
 +++ b/Program.php
 @@ -254,7 +254,7 @@
@@ -5,7 +16,7 @@
          $body .= '  static fqcn = '.Emitter::js($c)."\n";
          if (str_ends_with($c, 'Controller')) { // وسائطُ كلّ فعلٍ كما يحقنها Laravel: الطلبُ بنوعه، وما سواه من معاملات المسار بترتيبها
 -            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : $p->getName(), $m->getParameters()); } }
-+            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : ($p->getType() instanceof ReflectionNamedType && $p->getType()->getName() === 'int' ? '#' : '').$p->getName(), $m->getParameters()); } }
++            $sig = []; foreach ($r->getMethods(ReflectionMethod::IS_PUBLIC) as $m) { if ($m->getDeclaringClass()->getName() === $c && ! $m->isStatic()) { $sig[$m->getName()] = array_map(fn ($p) => $p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Http\Request::class, true) ? '*request' : ($p->getType() instanceof ReflectionNamedType && $p->getType()->getName() === 'int' ? '#'.$p->getName() : ($p->getType() instanceof ReflectionNamedType && is_a($p->getType()->getName(), Illuminate\Database\Eloquent\Model::class, true) ? '@'.$p->getType()->getName() : $p->getName())), $m->getParameters()); } }
              $body .= '  static sig: Record<string, string[]> = '.json_encode((object) $sig)."\n";
          }
          if ($this->isModel($c)) { $body .= '  static meta = '.$this->meta($c)."\n"; $body .= $this->scopes($c, $em); }
@@ -13,7 +24,7 @@
              $b = isset($this->cfg['stubs'][$k]) ? $this->cfg['stubs'][$k] : $em->stmts($m->stmts ?? []);
              } catch (RuntimeException $x) { $this->missing['untranslatable '.$x->getMessage()][] = $this->methods[$k]; $em->s = new Scope; $ps = '..._: any[]'; $pre = ''; $b = 'return R.raise(new Error('.Emitter::js("C15: $k لم يُترجَم").'))'; }
              $decl = Emitter::decls($em->s).Emitter::unread($em->s, $b); $async = $em->s->await;
-+            if ($r->hasMethod($n = substr($k, strlen($c) + 2)) && ! $this->isModel($c)) { foreach ($r->getMethod($n)->getParameters() as $q) { if (! preg_match('/\\$'.$q->getName().'(?![\\w$])/', $b)) { $decl .= 'void $'.$q->getName().'; '; } } } // C16: وسيطٌ لا يُقرأ (dynamic في PHP مباح)
++            if (! isset($this->cfg['stubs'][$k]) && $r->hasMethod($n = substr($k, strlen($c) + 2)) && ! $this->isModel($c)) { foreach ($r->getMethod($n)->getParameters() as $q) { if (! preg_match('/\\$'.$q->getName().'(?![\\w$])/', $b)) { $decl .= 'void $'.$q->getName().'; '; } } } // C16: وسيطٌ لا يُقرأ (dynamic في PHP مباح)
              if ($em->s->statics) { $bag = implode(', ', array_map(fn ($k, $x) => "\$$k: $x", array_keys($em->s->statics), $em->s->statics)); foreach (array_keys($em->s->statics) as $x) { $b = preg_replace('/(?<![\w.])\$'.$x.'(?!\w)/', "_s.\$$x", $b); $decl = str_replace("\$$x: any", '_unused: any', $decl); } $pre .= "const _s = R.bag('$k', () => ({ $bag })); "; }
              if ($async) { if ($m->isStatic()) { $this->asyncStatic["$c::".strtolower($n)] = true; } else { $this->asyncNames[$n] = true; $this->asyncStatic["$c::".strtolower($n)] = true; } }
              $name = $n === '__construct' ? 'constructor' : ($m->isStatic() ? 'static ' : '').($async ? 'async ' : '').$n;

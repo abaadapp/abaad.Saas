@@ -29,6 +29,23 @@ $code = R.s($code); $message = R.s($message); $retryable = R.t($retryable);
 return R.m(["ok", false], ["id", null], ["code", $code], ["message", $message], ["retryable", $retryable]);
   }
 
+  static async graph($connection: any, $method: any, $path: any, $data: any = R.l()): Promise<any> {
+let $url: any, $response: any, $e: any, $body: any, $error: any; void $e; $method = R.s($method); $path = R.s($path); 
+$url = ((((F.rtrim(R.s(F.config("whatsapp.graph_url")), "/") + "/") + R.s(F.config("whatsapp.api_version"))) + "/") + R.s($path));
+try {
+$response = (await R.calld(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), $method, [$url, $data]));
+} catch (err: any) {
+R.fatal(err);
+{
+$e = err;
+return R.m(["ok", false], ["body", R.l()], ["code", "network_error"], ["message", F.__("تعذّر الاتصال بواتساب — حاول بعد قليل.")]);
+}
+}
+$body = R.arr((R.call($response, "json", []) ?? R.l()));
+$error = R.arr((R.at($body, "error") ?? R.l()));
+return R.m(["ok", (R.t(R.call($response, "successful", [])) && R.same($error, R.l()))], ["body", $body], ["code", ((R.same($error, R.l()) && R.t(R.call($response, "successful", []))) ? null : R.s((R.at($error, "code") ?? (await R.call($response, "status", [])))))], ["message", ((R.same($error, R.l()) && R.t(R.call($response, "successful", []))) ? null : F.mb_substr(R.s((R.at($error, "error_user_msg") ?? (R.at($error, "message") ?? ("HTTP " + R.s((await R.call($response, "status", []))))))), 0, 300))]);
+  }
+
   static async interpret($response: any): Promise<any> {
 let $payload: any, $id: any, $error: any; 
 $payload = (R.call($response, "json", []) ?? R.l());
@@ -38,6 +55,21 @@ return (R.t($id) ? R.m(["ok", true], ["id", $id], ["code", null], ["message", nu
 }
 $error = (R.at($payload, "error") ?? R.l());
 return MetaWhatsAppClient.failure(R.s((R.at($error, "code") ?? (await R.call($response, "status", [])))), R.s((R.at($error, "message") ?? F.__("تعذّر الإرسال."))), (((await R.call($response, "status", [])) === 429) || R.t(R.call($response, "serverError", []))));
+  }
+
+  static async pricingAnalytics($connection: any, $from: any, $to: any): Promise<any> {
+let $r: any, $points: any, $set: any, $p: any; $from = R.int($from); $to = R.int($to); 
+$r = (await MetaWhatsAppClient.graph($connection, "get", R.s(R.prop($connection, "waba_id")), R.m(["fields", (((("pricing_analytics.start(" + R.s($from)) + ").end(") + R.s($to)) + ").granularity(DAILY).dimensions(PRICING_CATEGORY,PRICING_TYPE)")])));
+$points = R.l();
+L1: for (const [, v1] of R.each(R.arr((R.at(R.at(R.at($r, "body"), "pricing_analytics"), "data") ?? R.l())))) {
+$set = v1;
+L2: for (const [, v2] of R.each(R.arr((R.at(R.arr($set), "data_points") ?? R.l())))) {
+$p = v2;
+$p = R.arr($p);
+$points = R.put($points, [R.NEXT], R.m(["category", (F.is_string((R.at($p, "pricing_category") ?? null)) ? F.mb_substr(R.at($p, "pricing_category"), 0, 40) : null)], ["type", (F.is_string((R.at($p, "pricing_type") ?? null)) ? F.mb_substr(R.at($p, "pricing_type"), 0, 40) : null)], ["volume", (F.is_numeric((R.at($p, "volume") ?? null)) ? R.int(R.at($p, "volume")) : 0)], ["cost", (F.is_numeric((R.at($p, "cost") ?? null)) ? R.num(R.at($p, "cost")) : null)]));
+}
+}
+return R.m(["ok", R.at($r, "ok")], ["code", R.at($r, "code")], ["points", R.cp($points)]);
   }
 
   static async sendInteractive($connection: any, $to: any, $interactive: any): Promise<any> {
@@ -50,6 +82,7 @@ $url = (((((F.rtrim(R.s(F.config("whatsapp.graph_url")), "/") + "/") + R.s(F.con
 try {
 $response = (await R.call(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), "post", [$url, R.add(R.m(["messaging_product", "whatsapp"], ["recipient_type", "individual"], ["to", $to], ["type", "interactive"], ["interactive", $interactive]), R.at($account, "field"))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return MetaWhatsAppClient.failure("network_error", R.call($e, "getMessage", []), true);
@@ -78,6 +111,7 @@ $url = (((((F.rtrim(R.s(F.config("whatsapp.graph_url")), "/") + "/") + R.s(F.con
 try {
 $response = (await R.call(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), "post", [$url, R.add(R.m(["messaging_product", "whatsapp"], ["recipient_type", "individual"], ["to", $to], ["type", $kind], [$kind, R.cp($media)]), R.at($account, "field"))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return MetaWhatsAppClient.failure("network_error", R.call($e, "getMessage", []), true);
@@ -107,6 +141,7 @@ $payload = R.put($payload, ["template", "components"], R.cp($components));
 try {
 $response = (await R.call(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), "post", [$url, R.add($payload, R.at($account, "field"))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return MetaWhatsAppClient.failure("network_error", R.call($e, "getMessage", []), true);
@@ -125,6 +160,7 @@ $url = (((((F.rtrim(R.s(F.config("whatsapp.graph_url")), "/") + "/") + R.s(F.con
 try {
 $response = (await R.call(R.call(R.call(Http.withToken(R.prop($connection, "access_token")), "timeout", [R.int(F.config("whatsapp.timeout", 15))]), "acceptJson", []), "post", [$url, R.add(R.m(["messaging_product", "whatsapp"], ["recipient_type", "individual"], ["to", $to], ["type", "text"], ["text", R.m(["preview_url", false], ["body", $body])]), R.at($account, "field"))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return MetaWhatsAppClient.failure("network_error", R.call($e, "getMessage", []), true);

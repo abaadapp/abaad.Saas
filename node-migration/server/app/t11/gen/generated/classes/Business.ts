@@ -2,7 +2,7 @@
 /* eslint-disable */
 import { Sectors } from './Sectors.js'
 import { PricingPolicy } from './PricingPolicy.js'
-import { R, F, ValidationException } from '../../runtime/index.js'
+import { R, F, ValidationException, Storage } from '../../runtime/index.js'
 
 export class Business extends R.Model {
   static fqcn = "App\\Models\\Business"
@@ -23,6 +23,17 @@ R.setProp($business, "pricing_policy", (await PricingPolicy.forNewMerchant()));
 if (F.blank(R.prop($business, "sector_id"))) {
 R.setProp($business, "sector_id", (await Sectors.forNew(R.prop($business, "plan_id"))));
 } }));
+  }
+
+  getLogoAttribute($value: any): any {
+
+if (!R.t($value)) {
+return null;
+}
+if (F.str_starts_with($value, "http")) {
+return $value;
+}
+return Storage.url($value);
   }
 
   orders(): any {

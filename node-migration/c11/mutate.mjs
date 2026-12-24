@@ -63,6 +63,6 @@ try {
 } finally {
   cpSync(KEEP, DIR, { recursive: true }); await restart()
 }
-writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched }, null, 1))
+writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched, ...(LOCKS ? { list } : {}) }, null, 1))
 console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length} — ${secs()}s`)
 process.exit(0)

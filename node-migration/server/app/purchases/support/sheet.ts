@@ -37,7 +37,7 @@ function read(file: Buffer): Cell[][] {
   if (isXml2003(text)) return readXml2003(text, unentity)
   if (isSylk(file)) return readSylk(file)
   const plain = file[0] === 0x1f && file[1] === 0x8b ? gunzipSync(file, { maxOutputLength: LIMIT }) : file
-  if (isGnumeric(plain.toString('latin1'))) return readGnumeric(plain === file ? text : scan(plain))
+  if (isGnumeric(plain.toString('latin1'))) return readGnumeric(scan(plain))
   if (isHtml(file)) return readHtml(scan(file, '<!ENTITY'))
   if (file.length && (sniffMime(file) !== null || !readable(file))) throw new Unreadable('not a spreadsheet')
   return csv(file)
@@ -163,7 +163,6 @@ function typed(v: string): Cell | Formula {
 function unzip(file: Buffer): Map<string, () => Buffer> {
   const out = new Map<string, () => Buffer>()
   const at = file.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
-  if (at < 0) throw new Unreadable('zip')
   let p = file.readUInt32LE(at + 16)
   for (let n = file.readUInt16LE(at + 10); n > 0; n--) {
     if (file.readUInt32LE(p) !== 0x02014b50) throw new Unreadable('zip directory')

@@ -12,7 +12,7 @@ const png = { bytes: PNG, type: 'image/png', name: 'صورة.png' }, pdf = { byt
 const JSON_ = { Accept: 'application/json' }
 
 export default function scenarios(id) {
-  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, mask, ...step } = extra; return { name, as, before, says, session, pub, mask, steps: [{ path, body, ...step }] } }
+  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, mask, expect, intended, ...step } = extra; return { name, as, before, says, session, pub, mask, expect, intended, steps: [{ path, body, ...step }] } }
   const seq = (name, as, steps, extra = {}) => ({ name, as, steps, ...extra })
   const item = (o = {}) => ({ product_id: 1, name: 'ورد أحمر (تجريبي)', cost: '1.250', quantity: 4, ...o })
   const po = (o = {}) => ({ branch_id: 1, supplier_id: id.s1, ordered_at: T.today, payment_method: 'آجل', items: [item()], ...o })
@@ -185,6 +185,8 @@ export default function scenarios(id) {
         ...[['نصّ', Buffer.from('مجرّد نصّ\n'), 'a.pdf'], ['مجهول', Buffer.from([1, 2, 3, 0, 255, 254, 7]), 'b.heic']].map(([n, bytes, file]) => seq('bill/مرفقٌ محتواه ' + n, 'admin_a', [{ path: INV, body: bill(), files: { attachment: { bytes, type: 'application/pdf', name: file } } }, { path: `${INV}/${id.e2 + 1}/attachment`, method: 'GET', xhr: false }])),
         seq('import/مقتبسٌ ومهرَّب', 'admin_a', up(csv('الاسم,الهاتف,ملاحظات\n"شركة ""الورد"", فرع",955,"سطر\nثانٍ"\n"a\\"b",1,x\n"آخر" ذيل,2,"بلا نهاية'))), seq('import/عمودٌ واحدٌ لمورّدٍ قائم', 'admin_a', up(csv('مزارع الجبل\n'))),
         // ── ما بقي بعد الجولة الثالثة
+        see('فترةٌ باطلةٌ في المتصفّح', 'admin_a', P + '?period=nope', undefined, { expect: ({ replies: [r] }) => (r.status === 422 && r.text !== '' && !/[{<]/.test(r.text) ? null : `${r.status} ${r.text.slice(0, 80)}`) }),
+        ...[['HTML', '<!DOCTYPE html><html><body><script>1</script></body></html>'], ['HTML بلا ترويسة', ' <p>س</p><script>1</script>'], ['HTML بعلامة ترميز', '\ufeff<b>س</b>'], ['SVG', '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'], ['XML', '<?xml version="1.0"?><x/>']].map(([n, t]) => seq('bill/مرفقٌ حيّ ' + n, 'admin_a', [{ path: INV, body: bill(), files: { attachment: { bytes: Buffer.from(t), type: 'application/pdf', name: 'a.pdf' } } }, { path: `${INV}/${id.e2 + 1}/attachment`, method: 'GET', xhr: false }], { intended: 'C11-9', expect: ({ replies: [, r] }) => (r.status === 200 && r.text === t && r.headers['content-type'] === 'application/octet-stream' ? null : `${r.status} ${r.headers['content-type']}`) })),
         ...[['قبل تاريخ الإطفاء', "'2026-10-24 23:59:59'"], ['في لحظته', "'2026-10-25 00:00:00'"], ['بلا تاريخ', 'null']].map(([n, at]) => see('ضريبةٌ لم تُكتب ' + n, 'admin_a', P + '/create', [drop(1, 'vat_enabled'), `update businesses set created_at = ${at} where id = 1`])),
         see('تسويةٌ جاهزةٌ بلا سندات', 'admin_b', P + '/settlements', `update supplier_invoices set approval_status = 'ملغاة' where settlement_id = ${id.set_more}`),
         seq('approve/غيرُ مسجَّلٍ استلم بضريبته ثمّ جاء سندُه', 'admin_a', [{ path: `${P}/${id.po_open}/receive`, body: {} }, { path: `/admin/inventory/receipts/${id.grn_e + 1}/approve`, body: {} }, { path: INV, body: bill({ purchase_order_id: id.po_open, subtotal: '40', tax: '2.125', approve_now: 1, override_reason: 'م' }) }], { before: [drop(1, 'vat_enabled'), `update purchase_orders set tax = 2.125 where id = ${id.po_open}`], says: 'واعتُمد' }),

@@ -4,7 +4,7 @@ const EBCDIC = /^[\x05\x0b-\x0d\x15\x16\x25\x27\x2f\x40-\xe0\xe2-\xff]+$/
 const control = (c: number) => c < 128 && !PLAIN.test(String.fromCharCode(c))
 export function isText(bytes: Buffer): boolean {
   let n = Math.min(bytes.length, 65536)
-  while (n > 1 && bytes[n - 1] === 0) n--
+  while (bytes[n - 1] === 0) n--
   if (n % 2 && bytes.length % 2 === 0) n++ // ملفٌّ زوجيُّ الطول قد يكون UTF-16
   if (n < 2) return false
   const s = bytes.toString('latin1', 0, n)

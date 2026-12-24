@@ -61,10 +61,10 @@ export function xls(sheets, { old = false, active = 0, page = null, encode = (s)
 }
 const O = 'urn:oasis:names:tc:opendocument:xmlns:', NS = ['office', 'table', 'text', 'config', 'style', 'fo', 'number', 'meta', 'manifest'].map((n) => `xmlns:${n}="${O}${n === 'fo' ? 'xsl-fo-compatible' : n === 'number' ? 'datastyle' : n}:1.0"`).join(' ')
 /** `cells` نصُّ ‎<table:table-row>‎ جاهزًا */
-export const ods = (tables, { active = null, mime = 'application/vnd.oasis.opendocument.spreadsheet', manifest = false, drop = null } = {}) => zip([
-  ...(mime ? [['mimetype', mime, true]] : []), ...(manifest ? [['META-INF/manifest.xml', `<?xml version="1.0"?><manifest:manifest xmlns:manifest="${O}manifest:1.0"><manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/></manifest:manifest>`]] : []),
+export const ods = (tables, { active = null, mime = 'application/vnd.oasis.opendocument.spreadsheet', manifest = false, drop = null, before = '' } = {}) => zip([
+  ...(mime ? [['mimetype', mime, true]] : []), ...(manifest ? [['META-INF/manifest.xml', `<?xml version="1.0"?><manifest:manifest xmlns:manifest="${O}manifest:1.0">${manifest === 'late' ? '<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>' : ''}<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/></manifest:manifest>`]] : []),
   ['meta.xml', `<?xml version="1.0" encoding="UTF-8"?><office:document-meta ${NS}><office:meta/></office:document-meta>`], ['styles.xml', `<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${NS}><office:styles/></office:document-styles>`],
-  ['content.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ${NS}><office:body><office:spreadsheet>${tables.map((t, i) => `<table:table table:name="ورقة${i + 1}">${t}</table:table>`).join('')}</office:spreadsheet></office:body></office:document-content>`],
+  ['content.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<office:document-content ${NS}>${before}<office:body><office:spreadsheet>${tables.map((t, i) => `<table:table table:name="ورقة${i + 1}">${t}</table:table>`).join('')}</office:spreadsheet></office:body></office:document-content>`],
   ...(active === null ? [] : [['settings.xml', `<?xml version="1.0" encoding="UTF-8"?><office:document-settings ${NS}><office:settings><config:config-item config:name="ActiveTable" config:type="string">ورقة${active + 1}</config:config-item></office:settings></office:document-settings>`]]),
 ].filter(([n]) => n !== drop))
 const SS = 'urn:schemas-microsoft-com:office:spreadsheet'

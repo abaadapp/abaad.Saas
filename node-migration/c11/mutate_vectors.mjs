@@ -16,14 +16,14 @@ try {
   // ترقيمُ الطفرات يتبدّل بتبدّل ملفٍّ آخر: يُعثر عليها بملفّها ونصّها وناتجها
   const taken = new Set()
   for (const m of left) {
-    m.n = sites.findIndex((s, n) => !taken.has(n) && s.file === m.file && s.line === m.line && s.kind === m.kind && s.text === m.text && s.to === m.to)
+    m.n = sites.findIndex((s, n) => !taken.has(n) && s?.file === m.file && s.line === m.line && s.kind === m.kind && s.text === m.text && s.to === m.to)
     if (m.n < 0) throw new Error(`المصدرُ تغيّر بعد تشغيل الطفرات: ${m.file}:${m.line}`)
     taken.add(m.n)
   }
   left.sort((a, b) => a.n - b.n)
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {
-      const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'ignore'] })
+      const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
       let on = null, buf = '', timer, stopped = false
       // طفرةٌ تدور بلا نهاية: قُتلت، ويُستأنف بما بعدها
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } stopped = true; p.kill('SIGKILL') }, 40000) }

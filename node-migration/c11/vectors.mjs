@@ -19,7 +19,9 @@ const M = (f) => import(pathToFileURL(resolve(SRC, f)).href)
 const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, http] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'http.js'].map(M))
 const { trans } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/translator.js')).href)
 const { amount3, round3 } = await import(pathToFileURL(resolve(POC, 'server/app/t3/money.js')).href)
-const r = mulberry32(20261223), int = (n) => Math.floor(r() * n), pick = (a) => a[int(a.length)], times = (n, f) => Array.from({ length: n }, (_, i) => f(i))
+// بذرةٌ لكلّ نوع: تشغيلُ نوعٍ وحده يعطي حالاتِه نفسَها
+let next = mulberry32(20261223)
+const r = () => next(), int = (n) => Math.floor(r() * n), pick = (a) => a[int(a.length)], times = (n, f) => Array.from({ length: n }, (_, i) => f(i))
 const money = (max = 200) => { const k = int(6); return k === 0 ? int(max) : k === 1 ? (int(max * 1000) / 1000) : k === 2 ? (int(max * 2000) + 1) / 2000 : k === 3 ? r() * max : k === 4 ? int(40) / 1000 : int(max * 100) / 100 }
 const dec = (v) => Number(v).toFixed(3)
 const maybe = (v, p = 0.3) => (r() < p ? null : v)
@@ -58,12 +60,13 @@ const KINDS = {
   displayName: [() => times(400, () => ({ label: pick([null, '', '0', 'الجاري']), bank_name: pick([null, '', 'بنك']), iban: pick([null, '', 'OM12', 'OM000123456', '0']), account_name: pick([null, '', 'توفير', '0']) })).flatMap((c) => [c, { __en: c }]), (c, l) => payments.displayName({ __: (s) => trans(l, s) }, c)],
   dirOf: [() => times(600, () => [pick(['', '123', 'شركة A', 'A شركة', '٤٥ abc', '— «', 'é', '12 ب', '\u200f1', null]), pick([null, 'ltr'])]).flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.dirOf(...c)],
   tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],
-  // بلا توقيعاتِ أنواعٍ أخرى (0x1a أوّلُ ملفّ ARC): تلك لـsniffMime
+  // بلا توقيعاتِ أنواعٍ أخرى (ARC بـ1a، وJXL بـff0a، وPCX بـ0a00): تلك لـsniffMime
   fileKind: [() => {
     const chars = [[97, 98, 32, 10, 13, 0xd8, 0xb3], [7, 8, 11, 12, 27, 0xe9, 128, 133], [0], [127], [1, 6, 14, 24, 31], [0x40, 0xc1, 0x15, 0x25, 0x16, 0x2f, 5, 0xe1, 0xff]], some = () => { const kinds = [chars[0], ...(r() < 0.5 ? [pick(chars)] : []), ...(r() < 0.3 ? [pick(chars)] : [])]; return Buffer.from(times(1 + int(9), () => pick(r() < 0.6 ? kinds[0] : pick(kinds)))) }
     const utf16 = () => { const le = r() < 0.5, b = Buffer.from('\ufeff' + times(int(5), () => pick(['a', 'س', '\n', ...(r() < 0.3 ? ['\x01', '\x7f', '\ufffe', '\0', '\ud83d'] : [])])).join(''), 'utf16le'); return Buffer.concat([le ? b : b.swap16(), Buffer.from(r() < 0.3 ? 'a' : '')]) }
+    const utf32 = () => { const le = r() < 0.5, b = Buffer.concat(['\ufeff', ...times(int(4), () => pick(['a', '\n', 'س', '😀', ...(r() < 0.3 ? ['\x01', '\x7f'] : [])]))].map((c) => { const u = Buffer.alloc(4); le ? u.writeUInt32LE(c.codePointAt(0)) : u.writeUInt32BE(c.codePointAt(0)); return u })); return Buffer.concat([b, Buffer.from(r() < 0.3 ? 'a' : '')]) }
     const zeros = () => Buffer.concat([some(), Buffer.alloc(int(4))]), ebcdic = () => Buffer.from(times(1 + int(6), () => pick([...chars[5], 127, 0xc2, 0x81])))
-    return [...times(2500, some), ...times(600, zeros), ...times(500, utf16), ...times(400, ebcdic), ...[65535, 65536, 65537, 70000].flatMap((n) => [Buffer.concat([Buffer.alloc(n, 97), Buffer.from([1])]), Buffer.concat([Buffer.alloc(n - 1, 97), Buffer.from([1, 97])])])].map((b) => b.toString('base64'))
+    return [...times(2500, some), ...times(600, zeros), ...times(500, utf16), ...times(300, utf32), ...times(400, ebcdic), ...[65535, 65536, 65537, 70000].flatMap((n) => [Buffer.concat([Buffer.alloc(n, 97), Buffer.from([1])]), Buffer.concat([Buffer.alloc(n - 1, 97), Buffer.from([1, 97])])])].filter((b) => !(b[0] === 0xff && b[1] === 10) && !(b[0] === 10 && b[1] < 6)).map((b) => b.toString('base64'))
   }, (c) => http.kindOf(Buffer.from(c, 'base64')).mime],
   quantity: [() => times(500, () => pick([int(99), money(), dec(money()), null, '5.000'])), (c) => documents.quantity(c)],
   detect: [() => times(2500, () => times(1 + int(6), () => pick(HEAD))), (c) => imports.detectColumns(c)],
@@ -75,7 +78,7 @@ const KINDS = {
 }
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? (Object.keys(v).length ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : []) : v)
 const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), kinds = Object.entries(KINDS).filter(([k]) => !want.length || want.includes(k))
-const built = kinds.map(([k, [make, fn]]) => [k, make(), fn])
+const built = kinds.map(([k, [make, fn]]) => { next = mulberry32(20261223 + Object.keys(KINDS).indexOf(k)); return [k, make(), fn] })
 if (!REPLAY) { // ستّةٌ معًا: كلُّ نوعٍ عمليّةُ PHP
   const queue = [...built]
   await Promise.all(times(4, async () => { for (let j; (j = queue.shift()); ) await new Promise((ok, no) => {

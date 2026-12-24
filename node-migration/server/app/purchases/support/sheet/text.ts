@@ -134,18 +134,16 @@ function dom(source: string): El {
   }
   const implied = (name: string) => {
     if (name === 'html') return
-    if (at === doc) push('html') // ولا يُغلق html بعد فتحه
+    if (at === doc) push('html')
     if (name === 'body' || name === 'head') return
     if (open().length <= 1 && ['script', 'style', 'meta', 'link', 'title', 'base'].includes(name)) {
       if (!seen.has('head') && !seen.has('body')) push('head')
     } else if (!['noframes', 'frame', 'frameset'].includes(name) && !seen.has('body') && !open().includes('head')) push('body')
   }
   const text = (s: string) => {
-    if (['#document', 'html', 'head'].includes(at.name)) {
-      if (s.trim() === '') return
-      if (at.name === 'head') at = at.up!
-      implied('p')
-    }
+    if (s.trim() === '') return
+    if (at.name === 'head') at = at.up!
+    implied('p')
     const last = at.children.length - 1
     if (typeof at.children[last] === 'string') at.children[last] += s
     else at.children.push(s)
@@ -157,11 +155,6 @@ function dom(source: string): El {
       const names = open()
       // خطأُ libxml يصير في Laravel استثناءً يردّ الملفّ: نهايةٌ بلا بداية، ونهايةٌ تقفز فوق ما تجب نهايتُه
       if (!names.includes(name)) throw new Unreadable(`unexpected </${name}>`)
-      if (name === 'body' || name === 'html') {
-        const keep = names.length - 1 - (names.includes('body') ? names.lastIndexOf('body') : names.length - 1)
-        while (open().length > keep + 1) at = at.up! // والعنصران يبقيان مفتوحين إلى آخر المستند
-        continue
-      }
       const depth = names.indexOf(name)
       if (names.slice(0, depth).some((n) => priority(n) > priority(name))) throw new Unreadable(`misplaced </${name}>`)
       if (names.slice(0, depth).some((n) => STRICT.has(n))) throw new Unreadable(`</${name}> mismatch`)

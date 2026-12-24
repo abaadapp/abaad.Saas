@@ -188,7 +188,6 @@ function parse(text: string): Expr {
         const end = peek()
         at++
         if (end === ')') break
-        if (end !== ',') throw new Refused("expecting ')'")
       }
     const count = FUNCTIONS[name]
     if (count !== undefined && !accepts(count, args.length)) throw new Refused(`arguments of ${name}`)
@@ -201,7 +200,6 @@ function parse(text: string): Expr {
     at++
     out = union(binary(0, out))
   }
-  if (peek() !== undefined) throw new Refused(`unexpected ${peek()}`)
   if (broken) throw new Refused('operand after operand')
   if (joined) throw new Unsupported('union')
   return out
@@ -334,8 +332,9 @@ const slice = (s: string, from: number, n?: number) => [...s].slice(from, n === 
 const find = (needle: string, hay: string, from: number): number => {
   const [n, h] = [[...needle], [...hay]]
   if (h.length < from) throw new Failed('#VALUE!')
-  for (let i = from - 1; i <= h.length; i++) if (n.every((c, k) => c === h[i + k])) return i + 1
-  throw new Failed('#VALUE!')
+  const at = h.findIndex((_, i) => i >= from - 1 && n.every((c, k) => c === h[i + k]))
+  if (at < 0) throw new Failed('#VALUE!')
+  return at + 1
 }
 const replace = (old: string, start: number, count: number, by: string) => limited(slice(old, 0, start - 1) + by + slice(old, start + count - 1))
 /** دوالُّ القيمة الواحدة: تُطبَّق على كلّ خليّةٍ من نطاقٍ يُعطى لها */

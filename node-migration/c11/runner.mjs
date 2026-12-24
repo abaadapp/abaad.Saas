@@ -113,6 +113,9 @@ export function compare(def, l, n) {
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
   if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
+  // فرقٌ مقصودٌ موثَّق لا يُقارَن بـLaravel: ما يجب أن يقوله Node نفسُه
+  if (def.intended) diffs.length = 0
+  const wrong = def.expect?.(n); if (wrong) diffs.push({ what: 'المتوقَّع من Node', laravel: null, node: wrong })
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   const said = (r) => Object.values(r.sessions).map((s) => s?.errors?.default?.messages ? Object.values(s.errors.default.messages).flat()[0] : s?.toast?.msg ?? '').join(' | ')
   if (def.says && !said(l).includes(def.says)) diffs.push({ what: 'المتوقَّع من Laravel', laravel: said(l), node: def.says })

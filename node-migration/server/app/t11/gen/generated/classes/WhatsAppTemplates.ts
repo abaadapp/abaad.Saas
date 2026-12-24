@@ -4,8 +4,8 @@ import { WhatsAppInbox } from './WhatsAppInbox.js'
 import { WhatsAppTemplateMapping } from './WhatsAppTemplateMapping.js'
 import { PublicDocument } from './PublicDocument.js'
 import { Money } from './Money.js'
-import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppEvent } from './WhatsAppEvent.js'
+import { WhatsAppMode } from './WhatsAppMode.js'
 import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppTemplates {
@@ -35,6 +35,12 @@ return R.l(R.s((R.t(_t1 = R.prop($business, "name")) ? _t1 : F.__("متجر"))),
   static async paidVariables($business: any, $invoice: any, $amount: any): Promise<any> {
 $amount = R.num($amount); 
 return R.m(R.spread(WhatsAppTemplates.invoiceVariables($business, $invoice)), [R.NEXT, Money.format($amount, (await Money.of(R.int(R.prop($business, "id")))))]);
+  }
+
+  static async platformStatus(): Promise<any> {
+let $rows: any; 
+$rows = (await R.call(R.call(R.call(WhatsAppTemplateMapping.query(), "platform", []), "orderBy", ["id"]), "get", []));
+return R.m(["synced_at", R.call(F.optional((await R.call($rows, "max", ["meta_synced_at"]))), "format", ["Y-m-d H:i"])], ["approved", (await R.call(R.call($rows, "where", ["meta_status", WhatsAppTemplates.APPROVED]), "count", []))], ["total", (await R.call($rows, "count", []))], ["rows", R.call(R.call($rows, "map", [(($m: any): any => R.m(["event", WhatsAppEvent.label(R.prop($m, "event_type"))], ["name", R.prop($m, "template_name")], ["status", R.prop($m, "meta_status")]))]), "all", [])]);
   }
 
   static async resolve($business: any, $event: any, $mode: any, $wantedLanguage: any = null): Promise<any> {

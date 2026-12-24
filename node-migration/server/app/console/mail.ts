@@ -5,7 +5,7 @@
 import type { Ctx } from './ctx.js'
 import { env } from './ctx.js'
 
-export type Message = { to: string; from: { address: string; name: string }; subject: string; html: string }
+export type Message = { to: string; from: { address: string; name: string }; subject: string; html: string; /** ‎Mail::raw‎: المتنُ نصٌّ لا HTML */ plain?: true }
 export type Transport = (m: Message) => Promise<void>
 let transport: Transport = async () => { throw new Error('no mail transport is configured in Node') }
 export const setTransport = (t: Transport) => { transport = t }

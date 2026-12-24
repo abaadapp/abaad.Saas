@@ -22,6 +22,17 @@ export class CustomerCreditNote extends R.Model {
   static get RETURN(): any {
     return R.once(this, 'RETURN', () => 'return')
   }
+  static get BASES(): any {
+    return R.once(this, 'BASES', () =>
+      R.l(CustomerCreditNote.ERROR, CustomerCreditNote.RETURN, CustomerCreditNote.DISCOUNT)
+    )
+  }
+  static get ERROR(): any {
+    return R.once(this, 'ERROR', () => 'error')
+  }
+  static get DISCOUNT(): any {
+    return R.once(this, 'DISCOUNT', () => 'discount')
+  }
   static get BASIS_LABELS(): any {
     return R.once(this, 'BASIS_LABELS', () =>
       R.m(
@@ -31,12 +42,6 @@ export class CustomerCreditNote extends R.Model {
       )
     )
   }
-  static get ERROR(): any {
-    return R.once(this, 'ERROR', () => 'error')
-  }
-  static get DISCOUNT(): any {
-    return R.once(this, 'DISCOUNT', () => 'discount')
-  }
   static get POINTS_BY_LINES(): any {
     return R.once(this, 'POINTS_BY_LINES', () => 'lines')
   }
@@ -45,11 +50,6 @@ export class CustomerCreditNote extends R.Model {
   }
   static get POINTS_NONE(): any {
     return R.once(this, 'POINTS_NONE', () => 'none')
-  }
-  static get BASES(): any {
-    return R.once(this, 'BASES', () =>
-      R.l(CustomerCreditNote.ERROR, CustomerCreditNote.RETURN, CustomerCreditNote.DISCOUNT)
-    )
   }
 
   invoice(): any {

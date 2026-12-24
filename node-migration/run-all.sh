@@ -74,5 +74,6 @@ step auto-fn  - node auto/fn-parity.mjs
 step auto-scn - node auto/scenario.mjs
 step auto-get - $KA node auto/get-parity.mjs --full
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
+node manifest/names.mjs > results/names.log 2>&1
 node manifest/report.mjs --md > results/manifest-report.txt 2>&1
 exit $fail

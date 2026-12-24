@@ -39,6 +39,14 @@ const T5bController = () => import('#controllers/t5b_controller')
 router.post('/admin/inventory/adjustments', [T5bController, 'adjustmentStore'])
 router.post('/admin/inventory/stocktake', [T5bController, 'stocktakeApply'])
 router.post('/admin/inventory/movements', [T5bController, 'movementStore'])
+registerFromManifest({
+  'admin.inventory.stockCount': [T5bController, 'stockCountShow'],
+  'admin.inventory.stockCount.start': [T5bController, 'stockCountStart'],
+  'admin.inventory.stockCount.lines': [T5bController, 'stockCountLines'],
+  'admin.inventory.stockCount.empty': [T5bController, 'stockCountEmpty'],
+  'admin.inventory.stockCount.approve': [T5bController, 'stockCountApprove'],
+  'admin.inventory.stockCount.void': [T5bController, 'stockCountVoid'],
+})
 
 // T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
 await import('./routes_t12.js')

@@ -528,6 +528,7 @@ Branch::create(['business_id' => $Z->id, 'name' => 'فرع حُذف'])->delete()
 $zo = User::create(['business_id' => $Z->id, 'name' => 'مالك الفرع الواحد', 'email' => 'c2-one@poc.test', 'password' => 'x', 'role' => 'admin', 'status' => 'نشط']); $zo->forceFill(['password' => $owner->password])->saveQuietly();
 $zc = Customer::create(['business_id' => $Z->id, 'name' => 'عميل الفرع الواحد', 'phone' => '92333333', 'allow_credit_sales' => true]);
 foreach ([['2026-03-05', 30.5, 12], ['2026-03-06', 18.25, 0]] as [$day, $sum, $paid]) { $at($day.' 10:00:00'); Auth::guard('web')->setUser($zo->fresh()); try { $zi = CustomerInvoices::issue(CustomerInvoices::create($Z->id, $zc, [], [['description' => 'خدمة', 'quantity' => 1, 'unit_price' => $sum]], $zo->id), $zo->id); if ($paid) { $call($zo, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $zc->id, 'customer_invoice_id' => $zi->id, 'amount' => $paid, 'method' => 'نقدي'], false); } } catch (Throwable $e) { $refused[] = ['', 'one-branch invoice', 0, $e->getMessage(), '']; } }
+require __DIR__.'/seed_saud.php'; // المتجر 5: سنداتُ الموردين، والسياسةُ المتاحة، وفواتيرُ النقاط
 require __DIR__.'/seed_plans.php'; // متاجرُ أنواع الاشتراك: بعد كلّ ما سبق فلا يتغيّر رقمُ متجر
 Carbon::setTestNow();
 

@@ -1,7 +1,7 @@
 # PROGRESS C2 — Report data services and PDF replacement study
 
 ## 1. Updated
-2026-12-24 10:17 UTC · head: last commit of `migration/c2-reports` · inbox read up to 2026-12-24 09:51 UTC. **Everything asked of C2 in that inbox is done and pushed.** To resume: read section 3, then the inbox.
+2026-12-24 12:37 UTC · head: last commit of `migration/c2-reports` · inbox read up to 2026-12-24 09:51 UTC; the owner's message of 24 December (afternoon) is answered at the top of section 3. To resume: read section 3, then the inbox.
 
 ## 2. Done (verified)
 Measured on a local merge that is never pushed: `migration/integration` + `migration/c15-pdf` (`13130a7cd`) + `migration/nodejs` (`b9bf84606`) + this branch + `c2/hooks.py`. `laravel-ref` is taken from the same commit; Laravel's own code is unchanged since `f5ead077c`.
@@ -17,6 +17,16 @@ Measured on a local merge that is never pushed: `migration/integration` + `migra
 | C8's whole step on my seed | `c13/suite.sh c8`, three times | **PASS** each time |
 
 ## 3. In progress · Next
+**Owner's message of 24 December, afternoon** (run on a local merge of `integration` `60dbc19db` and this branch, with Laravel after #479 and #480)
+
+A. **Supplier purchases of Saud (shop 5): proven.** `c2/seed_saud.php` makes 12 supplier bills through Laravel's own screens: waiting, on credit, paid at once from the chosen bank, paid in parts from cash and bank, a payment reversed, cancelled, refused, one baisa payment, month edges. The shop is now in the function vectors and in the HTTP actors.
+B. **Invoice paid fully by loyalty points: proven.** Five issued invoices with total 0 and no ledger entry, one cancelled, one partly covered, and a till sale of 0. A customer whose only purchase is such an invoice appears in the customers report with 1 purchase.
+C. **Boutiques and accounting policies.** In Laravel's registry (`AccountingPolicies::REGISTRY`) **only `boutique_line_rounding` is available; the other boutique policies are `available: false` and cannot be switched on by any shop.** Whether a real shop has switched it on is not visible to me (no production access). It is switched on here through its real screen, with sales before, in the same minute, and after, and with commission rates of 33.33 % and 12.5 %. The sheet made before keeps its old rule, the sheet after uses the new one. The branches of the unavailable policies stay as reported before (4 mutants).
+D. **Third calculation, without Laravel's or Node's code:** `c2/check_money.mjs` recomputes A, B and C from the rows in whole baisas and compares with Laravel, with Node and with the ledger: **136 comparisons, 0 differences** (supplier payables in the ledger = remaining purchases in the file, 219.912). It also fails if the data could not reveal an error. Now a step of `c2/run.sh`.
+E. Counts: functions 30,778 vectors, 271,976 rows, **0 mismatches**; HTTP groups `PL` and `PX` with shop 5: **8,173 passed, 0 failed**; new mutants on these lines: **10 of 10 killed**. A supplier named `=HYPERLINK(…)` is written as text in the files (#480); my writer never made formulas. Not repeated: the other HTTP groups, all other mutants, the hostile database, `run-all.sh`; no file under `server/app` changed since they passed.
+F. **PDF page count: accepted by the owner in principle, on condition that content, amounts and printing are right.** Checked on the two real files of `orders/export-pdf` for the shop with Paymob on, C15 at `13130a7cd`: Arabic and English, month and all: the same 280 amounts and 267 document numbers in both systems, A4, nothing outside the page, no empty page, fonts embedded, no row cut between pages (seen by eye on 8 pages). Only the place of the page breaks differs. Laravel's amounts were read from its English file, because the Arabic mPDF file does not give its text back. **For C15:** please record the owner's condition as the rule for page differences.
+G. **`t3d`: cause fixed in a proposal, waiting for its owner.** See section 7.
+
 **Answer to the inbox of 22:40 and to the owner's list**
 
 1. **Finding 8 (501 for add-ons, agreements, `addons_v1`): fixed.** `server/app/reports/http.ts` asks C4's `settings/business.ts` (`loadShop`, `featureMap`, `featureAllowed`, `featureRefusal`, `flagsOf`); `t5/plan` is no longer used by reports. C13's `probe_addon_shop.mjs` on a local merge of `integration`, C15 (`13130a7cd`), `nodejs` (`b9bf84606`) and this branch: 160 pages asked, **0 answer 501** (33 before).
@@ -61,7 +71,6 @@ The steps of C1, C3 to C7, C9 to C12, C14 and C16 were not run by me. `c2/run.sh
 - Excel files with an array-shaped sort keep Laravel's 500; the owner's decision named the CSV files only.
 - Not ported: PhpSpreadsheet import/export templates, `admin.reports.xlsx`.
 - "Equivalent" mutants are a judgement with a written reason, not a measurement. One such rule turned out to be wrong (section 6).
-- Supplier-purchase figures for the one shop named in `config/storefront.php`, and an invoice paid fully by loyalty points, are ported but unproven.
 - Seed rows written directly, on purpose: unposted journal entries, "legacy" values no door writes today, soft-deleted rows, payment links in the state Laravel stores after creating them, one invoice preparation, two store payment intents, dummy gateway keys. The policy shop uses `AccountingPolicies::fake`.
 - Laravel caches the phone-review list for ten minutes; Node computes it on every request.
 - History: commit `834117de` contains `c2/pdf/node_modules` (24 MB) by my mistake; the coordinator handles it at merge.
@@ -78,7 +87,13 @@ Mistakes of mine found in this round, both invisible to the earlier "0 failed":
 
 ## 7. Needs from others / questions for the coordinator
 - **C8 and C13, payment links: who creates them.** C2 creates the paid links of shop 1, through Laravel's own signed webhook. C8 creates its rows in shops 1 and 7 for payments that carry no link. `c8/world.mjs` takes the first 12 payments of shop 1 that are not cancelled; `c2/seed.php` now makes sure that at least 12 without a link come before its own, and stops the seed if not. No constraint is relaxed, no duplicate is skipped silently, C8 changes nothing. C8 may still add `and not exists (select 1 from customer_payment_links l where l.customer_payment_id = p.id)` to be independent of the order. The dummy keys of shop 3 are now stored encrypted, so C8's re-sealing is no longer needed (harmless).
-- **T3D owner (L-T5B/T3D), failure in group X, "two lines of one order together": please treat it as an open FAIL.** Cause: `app/Support/OrderCorrection.php:67` compares the tax of the order as it was loaded with lines read fresh from the database, before the transaction and the lock (line 98). If the other request commits in between, Laravel refuses a valid correction with "VAT settings have changed". Nothing wrong is written and a retry succeeds. Proof without a race: `php c2/stale_tax.php`. The check expects both requests to pass every time, which Laravel does not guarantee. Your decision: accept "one refused with exactly this message, nothing written" as a named case, or raise the Laravel fault with the owner. I changed neither the test nor Laravel.
+- **T3D owner (L-T5B/T3D) and coordinator: the owner of the product wants the race fixed in Laravel on a branch of its own, then in Node, without weakening tests.** Everything is ready to take; I may not push to another branch or change Laravel or `server/app/t3d`, so it is in `c2/proposals/`:
+  1. `t3d-laravel.patch` (applies on this branch's Laravel, the same as main at #480): `OrderCorrection::assertTaxStands` reads the tax and the lines together under the lock of the order. One function, so all four doors are covered (quantity, add-on quantity, add line, replace line). With a new test, `TwoLinesOfOneSaleCorrectedAtOnceBothStandTest`, that fails before and passes after, and checks that a real change of the tax setting is still refused. Suggested branch: `fix/order-correction-tax-under-lock` from main.
+  2. `t3d-node.patch`: the same in `server/app/t3d/ret.ts`. Node had copied the fault. Apply it only together with 1, otherwise the systems differ.
+  - Proof: `c2/t3d_race.mjs` forces the race over HTTP on both live servers. Before: 0 of 6 second corrections accepted. After: 6 of 6, books balanced. With both patches: the whole `t3d` step 2,520 checks, 0 failed; 217 related Laravel tests pass (4 skipped, they need PostgreSQL). No test was changed.
+  - After the fix `c2/stale_tax.php` ends with FAIL: it proves the fault exists.
+  - Seen on the way: for a `PUT` without the `X-Inertia` header Laravel answers 302 and Node 303. Browsers send the header, so users do not see it.
+  - Until both are merged, `t3d` stays an open FAIL.
 - **C13, `auto-get`:** you already took the single query plan into `servers.sh` (round 6), thank you; `c2/hooks.py` then changes nothing.
 - **C15:** switch shop 1's gateway on in `c15/seed.php`, or add a shop that has it on.
 - For C3: `cogsFor`, `operatingExpenses`, `netRevenue` need only a plain `Ctx` object (`db, bid, locale, user: null, now, cap: null`), no HTTP context; the function oracle calls them that way.

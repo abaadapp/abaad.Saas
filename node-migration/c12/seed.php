@@ -166,5 +166,6 @@ $doc('expired', 'plain', ['client' => ['name' => 'قديم', 'phone' => '9222333
 $doc('cancelled', 'plain', ['client' => ['name' => 'ملغى', 'phone' => '92223337'], 'amount' => 3]); DB::table('platform_documents')->where('id', $id['pd_cancelled'])->update(['status' => 'cancelled', 'cancelled_at' => '2026-11-02 10:00:00', 'cancel_reason' => 'سبب']);
 foreach (User::where('email', 'like', '%@poc.test')->pluck('id', 'email') as $e => $u) { $id['user_'.strtok($e, '@')] = $u; }
 foreach (['approved', 'issued', 'draft', 'trial'] as $k) { $id['payload_'.$k] = App\Models\SignupRequest::find($id['sr_'.$k])->payload; }
+$sql = []; foreach (PlatformDocumentTemplate::withoutGlobalScopes()->get() as $t) { $t->terms_en = []; $sql[] = "update platform_document_templates set terms_en = '[]', legal_approved_hash = case when legal_approved_hash is null then null else '".$t->contentHash()."' end where id = {$t->id}"; } $id['no_english'] = $sql; // نصٌّ إنجليزيٌّ أُفرغ والاعتمادُ قائم
 $id['enc_blank'] = Illuminate\Support\Facades\Crypt::encryptString(' '); $id['enc_token'] = Illuminate\Support\Facades\Crypt::encryptString('c12-synthetic-token'); // رمزٌ اصطناعيّ لخطّ المنصّة الموصول في السيناريوهات
 echo "\n@@".json_encode($id->getArrayCopy())."\n";

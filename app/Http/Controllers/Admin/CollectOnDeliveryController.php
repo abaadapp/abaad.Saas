@@ -9,6 +9,7 @@ use App\Support\CollectOnDelivery;
 use App\Support\CustomerPayments;
 use App\Support\Demo;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -56,7 +57,7 @@ class CollectOnDeliveryController extends Controller
             // كنافذة التحصيل: الرسالةُ على حقلها، والشاشةُ تعرض «هذا تحصيل جديد»
             throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+            throw ValidationException::withMessages(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', $payment->replayed

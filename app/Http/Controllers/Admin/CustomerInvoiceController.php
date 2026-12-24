@@ -65,6 +65,7 @@ use App\Support\Lists\CustomerInvoiceList;
 use App\Support\Vat;
 use App\Support\InvoiceWhatsAppSend;
 use App\Support\PublicDocument;
+use App\Support\Refusal;
 use App\Support\WhatsAppAutomation;
 use App\Support\WhatsAppPhone;
 use App\Support\WhatsAppStatus;
@@ -1763,7 +1764,7 @@ class CustomerInvoiceController extends Controller
         } catch (RuntimeException $e) {
             InvoiceAttachments::discard($uploaded);
 
-            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            throw ValidationException::withMessages(['items' => Refusal::message($e)]);
         } catch (\Throwable $e) {
             InvoiceAttachments::discard($uploaded);
 
@@ -1795,7 +1796,7 @@ class CustomerInvoiceController extends Controller
                 [$link] = PaymentLinks::forInvoice($invoice, auth()->id());
             } catch (RuntimeException $e) {
                 return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
-                    'msg' => __('أُصدرت الفاتورة :n — وتعذّر إنشاء رابط الدفع: :why', ['n' => $invoice->number, 'why' => $e->getMessage()]),
+                    'msg' => __('أُصدرت الفاتورة :n — وتعذّر إنشاء رابط الدفع: :why', ['n' => $invoice->number, 'why' => Refusal::message($e)]),
                     'type' => 'warning',
                 ]);
             }
@@ -1940,7 +1941,7 @@ class CustomerInvoiceController extends Controller
         try {
             $invoice = CustomerInvoices::issue($this->find($id), auth()->id(), request()->input('stock_decision'));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['invoice' => $e->getMessage()]);
+            return back()->withErrors(['invoice' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -1982,8 +1983,8 @@ class CustomerInvoiceController extends Controller
              * إلى الشاشة بلا كلمة. التنبيهُ المشترك نفسُه الذي تعرضه سائرُ الشاشات.
              */
             return back()
-                ->withErrors(['invoice' => $e->getMessage()])
-                ->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+                ->withErrors(['invoice' => Refusal::message($e)])
+                ->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغيت الفاتورة'), 'type' => 'success']);
@@ -2134,7 +2135,7 @@ class CustomerInvoiceController extends Controller
         } catch (CreditNoteOrderRefused $e) {
             return back()->withErrors(['order_id' => $e->getMessage()]);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         } finally {
             $lock->release();
         }
@@ -2326,7 +2327,7 @@ class CustomerInvoiceController extends Controller
         try {
             $plan = CustomerInvoiceEdits::plan($invoice, $data, $user);
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['items' => $e->getMessage()]);
+            throw ValidationException::withMessages(['items' => Refusal::message($e)]);
         }
 
         $labels = Permissions::actionLabels();
@@ -2367,7 +2368,7 @@ class CustomerInvoiceController extends Controller
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['edit' => $e->getMessage()]);
+            throw ValidationException::withMessages(['edit' => Refusal::message($e)]);
         }
 
         $documents = collect([$revision->debitNote()->value('number'), $revision->creditNote()->value('number')])->filter()->implode('، ');
@@ -2475,7 +2476,7 @@ class CustomerInvoiceController extends Controller
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['replace' => $e->getMessage()]);
+            throw ValidationException::withMessages(['replace' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.customerInvoices.show', $draft->id)->with('toast', [
@@ -2523,7 +2524,7 @@ class CustomerInvoiceController extends Controller
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages([$field => $e->getMessage()]);
+            throw ValidationException::withMessages([$field => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
@@ -2703,7 +2704,7 @@ class CustomerInvoiceController extends Controller
             // وطلبٌ بـJSON يقرأ 409، وInertia يقرأ الرسالةَ على حقلها ويعرض «هذا تحصيل جديد»
             throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+            throw ValidationException::withMessages(['amount' => Refusal::message($e)]);
         }
 
         if ($payment->replayed) {

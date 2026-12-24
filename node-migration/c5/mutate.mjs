@@ -65,7 +65,7 @@ async function defs() {
   const all = (await import('./scenarios/index.mjs')).default(id), pages = (await import('./scenarios/pages.mjs')).default(id)
   const WHO = ['admin_a', 'cashier_a', 'c5_fin@till1', 'c5_b2@till2', /* cashier_a@tillb: تهدم Laravel جلستَه (T4C) فتختلف كلُّ صفحةٍ بلا طفرة */ 'c5_set@tilloff', 'admin_g', 'support:admin_a']
   for (const path of pages) for (const locale of ['ar', 'en']) all.push({ name: `page/${locale}${path}`, as: 'admin_a', steps: WHO.map((as) => ({ method: 'GET', path, as, xhr: locale === 'en' })), before: locale === 'en' ? "update users set locale = 'en'" : undefined })
-  return all
+  return all.filter((d) => !d.outcomes) // سباقٌ له مآلان صحيحان لا يُثبت قتلًا
 }
 /** بعد تعديلٍ في المصدر تتبدّل الأرقام: ‎carry <قديم/mutants.json> <قديم/killed…>‎ ينقل ما قُتل في ملفٍّ لم يتغيّر، بنصّ الطفرة وترتيبها فيه */
 function carry() {
@@ -93,7 +93,10 @@ function report() {
   process.exit(left.length ? 1 : 0)
 }
 async function main() {
-  const { judge, side } = await import('./runner.mjs'), { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
+  const runner = await import('./runner.mjs'), { side } = runner
+  // «آخرُ ظهور» في صفحةٍ يسبقها طلبٌ من صندوقٍ في السيناريو نفسه يعبر الثانية وحدَه: ليس قتلًا
+  const judge = (d, l, n) => { const r = runner.judge(d, l, n); if (r.ok || !d.name.startsWith('page/')) return r; const diffs = r.diffs.filter((x) => !/\.lastSeen$/.test(x.what)); return { ...r, diffs, ok: !diffs.length } }
+  const { actorsOf } = await import('./scenarios/index.mjs'), { L } = await import('./world.mjs')
   limit.node = 9000
   if (mode === 'cover') return world(actorsOf(await defs()), async () => {
     const out = {}, bad = [], mine = (await defs()).filter((d) => !opt('--only') || opt('--only').split(',').some((w) => d.name.startsWith(w))).filter((_, i) => i % of === part - 1)
@@ -107,7 +110,9 @@ async function main() {
   const store = resolve(OUT, `killed.${part}.json`), done = existsSync(store) && !process.argv.includes('--fresh') ? JSON.parse(readFileSync(store, 'utf8')) : {}
   // ما قتلته المتّجهات أو نُقل من تشغيلٍ سابق لا يُعاد
   const before = Object.assign({}, ...['killed.vectors.json', 'killed.carried.json'].map((f) => resolve(OUT, f)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8'))))
-  const want = list.filter((m) => (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id] && !before[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
+  // --unexplained: ما شُرح في mutants-equivalent.json جُرّب من قبلُ على كلّ سيناريو يبلغه، فلا يُعاد
+  const told = process.argv.includes('--unexplained') ? JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants-equivalent.json'), 'utf8')) : {}
+  const want = list.filter((m) => !told[`${m.file} | ${m.kind} | ${m.code} ⇒ ${m.to}`] && (ids ? ids.includes(m.id) : m.id % of === part - 1 && !done[m.id] && !before[m.id]) && (!files || files.some((f) => m.file.includes(f)))), plan = new Map()
   for (const m of want) {
     const c = by.get(m.id); if (!c.length) { done[m.id] = 'غير مغطّاة'; continue }
     for (const n of c) plan.set(n, [...(plan.get(n) ?? []), m.id])

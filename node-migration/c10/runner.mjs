@@ -53,6 +53,7 @@ export function namer(now = Date.now()) {
   const name = (kind, v) => { if (!seen.has(v)) { counts[kind] = (counts[kind] ?? 0) + 1; seen.set(v, `«${kind}#${counts[kind]}»`) } return seen.get(v) }
   return (s) => hostUnify(s.replaceAll('127.0.0.1:' + new URL(N).port, '127.0.0.1:' + new URL(L).port))
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, (v) => name('uuid', v)).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/"owner": "[\w-]{16}"/g, '"owner": "«owner»"')
+    .replace(/(recovery:door:)[0-9a-f]{64}/g, '$1«door»') // أبوابٌ تنتهي في الثانية نفسها لا ترتيبَ بينها
     .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
     .replace(/(?<![A-Za-z0-9])(?:[0-9a-f]{64}|[A-Za-z0-9]{60}|[A-Za-z0-9]{48}|[A-Za-z0-9]{40})(?![A-Za-z0-9])/g, (v) => (/^(login_web|remember_web)/.test(v) || /^(.)\1+$/.test(v) || // ما كتبه السيناريو بيده يبقى كما هو: يُرى أبقي أم تبدّل
        v === K.LOGIN_KEY.slice(10) ? v : name(`r${v.length}`, v)))

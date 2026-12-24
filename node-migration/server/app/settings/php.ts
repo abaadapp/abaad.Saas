@@ -1,8 +1,18 @@
 /** C4 — ما يلزم القسمَ من PHP: ترميزُ الاستعلام وصيغُ الأعداد والتواريخ */
-import { fromBytes, isArr, PhpArray, smartCompare, str, toBytes, type PhpValue } from '../core/validation/php.js'
+import { fromBytes, isArr, PhpArray, smartCompare, str, toBytes, validUtf8, type PhpValue } from '../core/validation/php.js'
 import { parseStr as parse, urldecode } from '../core/validation/normalise.js'
-import { rawurlencode } from '../t5/php.js'
-export { rawurlencode }
+import { rawurlencode as encode } from '../t5/php.js'
+
+/** ‎rawurlencode‎: بايتًا بايتًا إن حمل النصُّ ما ليس UTF-8 (‎encodeURIComponent‎ ترميه) */
+export const rawurlencode = (s: string): string =>
+  validUtf8(s)
+    ? encode(s)
+    : [...toBytes(s)]
+        .map((b) => {
+          const c = String.fromCharCode(b)
+          return /[\w.~-]/.test(c) ? c : `%${b.toString(16).toUpperCase().padStart(2, '0')}`
+        })
+        .join('')
 
 /** ‎http_build_query($data, '', '&', PHP_QUERY_RFC3986)‎ — null يسقط والمصفوفاتُ بأقواسها */
 export function httpBuildQuery(data: PhpArray, prefix = ''): string {

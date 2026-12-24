@@ -1,6 +1,6 @@
 // C9 — التكلفةُ تتبدّل بين قراءتها وقفل الرفّ: استلامُ بضاعةٍ يعيد تسعيرَ البطاقة والزبونُ يضغط «أرسل الطلب» في اللحظة نفسها. Laravel يقرؤها ثانيةً بعد القفل (`SaleLines::recost`)،
 // فلا يخرج من المخزون بتكلفةٍ قديمة. تُمسك هنا بطاقةُ الصنف بتحديثٍ لم يُودَع، ويُنتظر حتى يقف الطلبُ على القفل، ثمّ يُودَع: بنودُ الطلب وإضافاتُها وقيدُ تكلفته على النظامين.
-//   node c9/recost.mjs [--mutants]      الطفرات: شروطُ `recost` و`shelvesOf` في SaleLines المولَّدة
+//   node c9/recost.mjs [--mutants]      الطفرات: شروطُ `recost` و`shelvesOf` في SaleLines المولَّدة، والقفلُ نفسُه في WebCheckout
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { raw } from './front.mjs'
@@ -31,8 +31,8 @@ await world([], async () => {
     const { hunt, live } = await import('./mutlive.mjs'), F = 'website/front/generated/classes/SaleLines.ts', src = readFileSync(resolve(POC, 'server/app', F), 'utf8').split('\n')
     // أسطرُ الدالّتين وحدها
     const span = (m) => { const a = src.findIndex((l) => new RegExp(`^\\s*(static )?(async )?${m}\\(`).test(l)); let b = a + 1; while (b < src.length && !/^ {2}\}/.test(src[b])) b++; return [a + 1, b + 1] }, spans = ['recost', 'shelvesOf'].map(span), at = Array.from({ length: src.length }, (_, i) => i + 1).filter((l) => spans.some(([a, b]) => l >= a && l <= b))
-    await live([F], async (h) => {
-      const r = await hunt(h, CASES.map((c) => ({ name: c[0], go: () => go(N, c) })), (a, b) => JSON.stringify(a) === JSON.stringify(b), { limit: 99, only: `:(${at.join('|')}) `, note: (x) => console.log('  · ' + x) })
+    await live([F, 'website/front/generated/classes/WebCheckout.ts'], async (h) => {
+      const r = await hunt(h, CASES.map((c) => ({ name: c[0], go: () => go(N, c) })), (a, b) => JSON.stringify(a) === JSON.stringify(b), { limit: 99, only: `SaleLines.ts:(${at.join('|')}) |WebCheckout.ts:\\d+ R.t\\(\\$lock\\)`, note: (x) => console.log('  · ' + x) })
       for (const x of r.alive) console.log('  ✗ نجت: ' + x)
       console.log(`INFO  [c9] طفراتُ إعادة التسعير — ${r.killed}/${r.hit} قُتلت · ${r.alive.length} نجت`)
     }); return

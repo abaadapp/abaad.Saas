@@ -40,7 +40,7 @@ if (SET === 'guards') {
 } else if (SET === 'front' || SET === 'gen') {
   // gen: المتحكّماتُ المولَّدة وما يبلغانه، بالحالات كلِّها عبر HTTP وبأمر الطلبات المدفوعة
   const GEN = 'WebCheckout SaleLines CouponLimits StorefrontController RibbonController GiftCard GiftCardProduct GiftOrders CardIdentity StoreTerms DeliverySchedule StoreBranches CheckoutFields OrderWindow PaidReceipt PaidIntents WebsiteSoldOut Domains Storefront'.split(' ')
-  const F = SET === 'gen' ? GEN.map((c) => `website/front/generated/classes/${c}.ts`).filter((f) => existsSync(resolve(POC, 'server/app', f))) : ['door', 'serve', 'session', 'conf', 'admin', 'native/books', 'native/site_texts', 'native/events'].map((f) => `website/front/${f}.ts`)
+  const F = SET === 'gen' ? GEN.map((c) => `website/front/generated/classes/${c}.ts`).filter((f) => existsSync(resolve(POC, 'server/app', f))) : ['door', 'serve', 'session', 'conf', 'admin', 'native/books', 'native/site_texts', 'native/events'].map((f) => `website/front/${f}.ts`).concat('website/domains.ts')
   const writes = (i) => scenarios(i).filter((d) => /^(checkout|wa|pre|contact)\//.test(d.name) && !d.steps.some((s) => s.parallel))
   await world([...new Set(['admin_e', 'admin_a', ...actorsOf(writes({}))])], async () => {
     // المتجرُ بما يفتح أبوابه: إيصالٌ ونطاقٌ خاصّ

@@ -1,4 +1,9 @@
 {
  "App\\Support\\CrmSignals::read:143": "التسميةُ التي يختارها هذا الشرط تُبدَّل في السطر الذي يليه (objectionLabel)",
- "App\\Support\\Crm::lostReasonLabel:174": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها"
+ "App\\Support\\Crm::lostReasonLabel:174": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها",
+ "App\\Support\\Crm::lostReasonLabel:175": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها",
+ "App\\Support\\Crm::lostReasonLabel:176": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها",
+ "App\\Support\\Crm::lostReasonLabel:177": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها",
+ "App\\Support\\Crm::lostReasonLabel:178": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها",
+ "App\\Support\\Crm::lostReasonLabel:179": "لا يناديها هذا القسم إلّا من CrmSignals::read:143، ونتيجتُها تُبدَّل بعدها"
 }

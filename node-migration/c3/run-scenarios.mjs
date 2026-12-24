@@ -13,6 +13,9 @@ import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 
 const A = process.argv.slice(2); const opt = (f) => { const i = A.indexOf(f); return i >= 0 ? A[i + 1] : undefined }
 const quiet = A.includes('--quiet')
+// التسليم: --handover ln|nl — جانبُ Node يصير خليطًا: التشغيلةُ الأولى لطرفٍ والثانيةُ للآخر (ln: Laravel ثمّ Node)، والمتزامنتان واحدةٌ لكلّ طرفٍ في اللحظة نفسها.
+// ويُقارَن بـLaravel وحدَه في الاثنتين: نقلُ الأمر من طرفٍ إلى طرفٍ في أيّ لحظةٍ لا يكتب قيدًا ولا يرسل رسالةً زيادة. ولا يُشغَّل إلّا ما فيه تشغيلتان
+const HANDOVER = opt('--handover') ?? null
 // العمّال: كلُّ شريحةٍ على نسخةٍ من القاعدة (CREATE DATABASE … TEMPLATE) لها وحدها، فلا يلتقي سيناريوان. حارسُ الفتحة (.slot) يبقى على القاعدة الأمّ.
 const SHARD = process.env.C3_SHARD ? Number(process.env.C3_SHARD) : null
 const JOBS = Number(opt('--jobs') ?? 4)
@@ -68,11 +71,12 @@ async function held(side, step, def) {
 }
 async function runSide(side, def) {
   const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box, C3_HTTP_LOG: box + '.http' } }; rmSync(box + '.http', { force: true })
+  let turn = 0; const hand = () => (side === 'node' && HANDOVER ? (turn++ % 2 === (HANDOVER === 'ln' ? 0 : 1) ? 'laravel' : 'node') : side)
   for (const step of def.run) {
-    if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(side, a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
-    else if (step.held) outs.push(await held(side, step, def))
+    if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(hand(), a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
+    else if (step.held) outs.push(await held(hand(), step, def))
     else if (typeof step === 'function') await step(helpers)
-    else outs.push(await exec(side, step, def))
+    else outs.push(await exec(!Array.isArray(step) && (step.push || step.artisan) ? side : hand(), step, def))
   }
   outs.mail = existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((l) => { const m = JSON.parse(l); return { ...m, html: tidy(m.html) } }) : []; rmSync(box, { force: true })
   outs.http = existsSync(box + '.http') ? readFileSync(box + '.http', 'utf8').trim().split('\n') : []; rmSync(box + '.http', { force: true })
@@ -161,7 +165,8 @@ if (process.argv[1] === import.meta.filename) {
   const dir = resolve(import.meta.dirname, 'scenarios'); const files = opt('--file') ? opt('--file').split(',').map((f) => resolve(dir, f)) : readdirSync(dir).filter((f) => f.endsWith('.mjs')).sort().map((f) => resolve(dir, f))
   const defs = []; for (const f of files) defs.push(...(await import(f)).default)
   const names = new Set(); for (const d of defs) { if (names.has(d.name)) throw new Error('duplicate scenario ' + d.name); names.add(d.name) }
-  const sel = defs.filter((d) => !opt('--only') || opt('--only').split(',').some((o) => d.name.startsWith(o)))
+  const twice = (d) => !d.debt && !d.nodeEnv && d.run.reduce((n, s) => n + (s.parallel ? s.parallel.length : typeof s === 'function' || (!Array.isArray(s) && (s.push || s.artisan)) ? 0 : 1), 0) > 1
+  const sel = defs.filter((d) => !HANDOVER || twice(d)).filter((d) => !opt('--only') || opt('--only').split(',').some((o) => d.name.startsWith(o)))
   if (!sel.length) { console.log('no scenario matches'); process.exit(1) }
   const out = resolve(POC, 'results'); mkdirSync(out, { recursive: true })
   const all = []
@@ -187,6 +192,6 @@ if (process.argv[1] === import.meta.filename) {
   }
   if (!process.env.C3_DB) writeFileSync(resolve(out, 'c3-scenarios.json'), JSON.stringify(all, null, 1))
   const failed = all.filter((r) => !r.ok).length
-  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed, ${all.filter((r) => r.debt).length} of them declared debt, ${all.filter((r) => r.defect).length} assert a laravel-defect-pending-fix${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
+  console.log(`${all.length} checks — C3 scenarios: ${all.length - failed} passed, ${failed} failed, ${all.filter((r) => r.debt).length} of them declared debt${HANDOVER ? `, handover ${HANDOVER}` : ''}, ${all.filter((r) => r.defect).length} assert a laravel-defect-pending-fix${all.length === sel.length ? '' : ` (MISSING ${sel.length - all.length})`}`)
   process.exit(failed || all.length !== sel.length ? 1 : 0)
 }

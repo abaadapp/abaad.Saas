@@ -1,6 +1,6 @@
 // C8 — التحصيلُ والإلغاءُ وقطعُ البوتيك والسياساتُ المحاسبيّةُ مشغَّلة. السجلُّ على main يغلقها إلّا تقريبَ البند، ويبقى كذلك:
 // تُفتح في نسختين مؤقّتتين (laravel-ref وserver) بقاعدةٍ منسوخة، وتُبذر عليهما طلباتُ القسم وهي مشغَّلة، ثمّ تُشغَّل السيناريوهاتُ والتزامنُ أنفسُها.
-//   node c8/policies.mjs [بادئات السيناريوهات] [--keep]     من مسارٍ لم تُبذر فيه C8؛ لا يمسّ قاعدتَه ولا شيفرتَه
+//   node c8/policies.mjs [بادئات السيناريوهات] [--only=writes,races,effect] [--keep]     من مسارٍ لم تُبذر فيه C8؛ لا يمسّ قاعدتَه ولا شيفرتَه
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -24,13 +24,14 @@ function open(file, off, on) {
   writeFileSync(path, s)
 }
 let bad = 0
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7) // writes,races,effect
 try {
   open('laravel-ref/app/Support/AccountingPolicies.php', "'available' => false", "'available' => true")
   for (const t of ['invoices/generated', 'pdf/generated', 't11/gen/generated', 'website/front/generated']) { const f = `server/app/${t}/classes/AccountingPolicies.ts`, q = readFileSync(resolve(box.dir, f), 'utf8').includes("'available'") ? "'" : '"'; open(f, `[${q}available${q}, false]`, `[${q}available${q}, true]`) }
   { const p = resolve(box.dir, 'server/app/console/support/policies.ts'), s = readFileSync(p, 'utf8'), a = "available: k === 'boutique_line_rounding'"; if (!s.includes(a)) throw new Error('policies.ts'); writeFileSync(p, s.replace(a, `available: ${JSON.stringify(KEYS)}.includes(k)`)) }
   const seed = run('bash', ['c8/db.sh', 'seed']); if (seed.status || !/laravel 200 \| adonis 419/.test(seed.stdout)) throw new Error('البذور: ' + (seed.stdout + seed.stderr).slice(-2500))
   console.log(seed.stdout.split('\n').filter((x) => x.includes('c8 seed')).join())
-  for (const args of [['c8/writes.mjs', want, '--quiet'], ['c8/races.mjs']]) { const r = run('node', args); process.stdout.write(r.stdout + r.stderr.slice(-1500)); if (r.status) bad++ }
+  for (const args of [['c8/writes.mjs', want, '--quiet'], ['c8/races.mjs'], ['c8/policy_effect.mjs']].filter(([f]) => !only || only.split(',').some((o) => f.includes(o)))) { const r = run('node', args); process.stdout.write(r.stdout + r.stderr.slice(-1500)); if (r.status) bad++ }
 } finally {
   run('bash', ['servers.sh', 'stop-keep-db'])
   if (!process.argv.includes('--keep')) { dropDatabase(database); dropDatabase(`${database}_c8keep`); box.remove() }

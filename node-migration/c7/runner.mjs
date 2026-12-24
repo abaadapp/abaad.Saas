@@ -51,6 +51,8 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['return { errors: textsOf(messages), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
   // قوائمُ بلا ORDER BY في Laravel: مجموعةٌ لا ترتيب (unordered.mjs)
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
+  // المبلغُ «#» كان بكسرٍ أو بلا كسر: إضافةُ 20.5 ثمّ 35 تمرّ بـ20.5، والعكسُ يمرّ بـ35 — بحسب من سبق
+  ["replace(/\\d+/g, '#')", "replace(/\\d+(\\.\\d+)?/g, '#')"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p); if (def.gate) resetGate(def.gate);"],
   // `gate`: ما طُلب من Paymob (بديلٌ محلّيّ، c6/stub.mjs) يُقارَن كما تُقارَن القاعدة، وللخطوة أن تبدّل حالَه؛ ومرجعُ الرابط عشوائيّ، ودقيقةُ إنشائه قد تنقلب بين الطرفين (ts-now في الأداة الأصل). والمتزامنةُ مجموعةٌ: أيُّ طلبٍ سبق فلم يَسأل البوّابةَ ثانيه؟ يتبع التوقيت
@@ -76,6 +78,8 @@ export function verdict(d, r) {
   // وضعُ التصحيح في المرجع يضيف إلى ردّ JSON المرفوض أثرَه (LARAVEL-DIFFERENCES، T5A و): ليس في الإنتاج
   const debug = r.respDiffs.filter((x) => ['$.exception', '$.file', '$.line', '$.trace', '$.previous'].includes(x.path) && x.node === '«absent»')
   if (debug.length) { r.respDiffs = r.respDiffs.filter((x) => !debug.includes(x)); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
+  // `random`: موضعٌ في الردّ يتبع رمزًا عشوائيًّا — وما سواه والقاعدةُ يُقارَنان
+  if (d.random) { r.respDiffs = r.respDiffs.filter((x) => x.path !== d.random); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
   if (d.crash) { r.respDiffs = r.respDiffs.filter((x) => x.path !== 'body-html'); r.ok = !r.respDiffs.length && !r.rowDiffs.length }
   return r.ok && r.nodeStatuses.flat().every((s) => s !== 501 && (s !== 500 || d.crash))
 }

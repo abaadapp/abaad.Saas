@@ -267,6 +267,7 @@ import { Quotations } from './classes/Quotations.js'
 import { ReceiptTemplate } from './classes/ReceiptTemplate.js'
 import { Receivables } from './classes/Receivables.js'
 import { Recipe } from './classes/Recipe.js'
+import { Refusal } from './classes/Refusal.js'
 import { ReportColumns } from './classes/ReportColumns.js'
 import { ReportingPeriod } from './classes/ReportingPeriod.js'
 import { Reports } from './classes/Reports.js'
@@ -593,6 +594,7 @@ export const all: any[] = [
   ReceiptTemplate,
   Receivables,
   Recipe,
+  Refusal,
   ReportColumns,
   ReportingPeriod,
   Reports,

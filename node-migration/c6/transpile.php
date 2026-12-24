@@ -25,6 +25,8 @@ $config['stubs'] += [
     'App\Support\PlatformDocuments::decodeSignature' => 'return F.signature_bytes($dataUrl)',
     'App\Support\Store\StoreImageUpload::storeShrunk' => 'return F.store_image($file, $folder, $side)',
     'App\Support\PaymentLinks::forInvoice' => 'return F.payment_link($invoice)',
+    // خطأُ القاعدة يُقيَّد ولا يُعرض نصُّه (kit.ts)
+    'App\Support\Refusal::message' => 'return F.refusal($e)',
     // جوابُ طلب واتساب الآليّ (C16): يبتلع خطأه في Laravel، فيُسأل قبله أثمّ طلبٌ
     'App\Support\WhatsAppOrders::prepared' => 'return F.whatsapp_order($invoiceId)',
     // تحصيلُ الصندوق منقولٌ بيد (payments.ts)، ولا يبلغه فعلٌ مولَّد

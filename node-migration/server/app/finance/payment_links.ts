@@ -26,7 +26,7 @@ export const createLink = action(async (a): Promise<Reply> => {
     const toast = reused ? { msg: t('على الفاتورة رابطٌ قائم بالمبلغ نفسه — لم يُنشأ رابطٌ ثانٍ'), type: 'info' } : { msg: t(MADE), type: 'success' }
     return { back: true, flash: { paymentLink: await shown(a, link) }, toast }
   } catch (e) {
-    const why = refusal(e)
+    const why = refusal(e, t)
     if (why === null) throw e
     throw new Invalid('amount', why)
   }
@@ -40,7 +40,7 @@ export const cancelLink = action(async (a): Promise<Reply> => {
   try {
     await cancel(a, link)
   } catch (e) {
-    const why = refusal(e)
+    const why = refusal(e, a.t)
     if (why === null) throw e
     return { back: true, toast: { msg: why, type: 'danger' } }
   }

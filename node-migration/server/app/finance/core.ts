@@ -6,6 +6,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import type { PoolClient } from 'pg'
 import { Ctx as Base, type Row } from '../console/ctx.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
+import { failed, isDatabase } from '../invoices/kit.js'
 import type { LaravelRequest } from '../core/validation/index.js'
 import { isArr, str, trim } from '../core/validation/php.js'
 import { logActivity } from '../settings/activity.js'
@@ -123,12 +124,10 @@ export const fin =
       }
     }, action ? { may: action } : {})(http)
 
-/** ما يلتقطه ‎`catch (RuntimeException)`‎: رفضُ الدفتر، وخطأُ القاعدة أيضًا (QueryException منه) — ونصُّ الثاني في Laravel يحمل SQL كاملًا (LARAVEL-DIFFERENCES ج٧) */
-export function runtimeMessage(e: unknown): string {
-  if (e instanceof LedgerRefused) return e.message
-  if (e instanceof Error && e.constructor === Error) return e.message
-  const pg = e as { code?: string; message?: string; severity?: string }
-  if (pg?.severity && pg.code) return `SQLSTATE[${pg.code}]: ${pg.message}`
+/** ما يلتقطه ‎`catch (RuntimeException)`‎: رفضُ الدفتر برسالته، وخطأُ القاعدة (QueryException منه) يُقيَّد ويُقال «أعد المحاولة» لا نصُّه — ‎Refusal::message‎ من C6 */
+export function runtimeMessage(e: unknown, t: F['t']): string {
+  if (e instanceof LedgerRefused || (e instanceof Error && e.constructor === Error)) return e.message
+  if (isDatabase(e)) return failed(e, t)
   throw e
 }
 

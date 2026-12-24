@@ -82,18 +82,22 @@ export const action =
       throw e
     }
   }
-/**
- * رسالةُ ما يلتقطه ‎catch (RuntimeException)‎ في Laravel، أو null لما لا يلتقطه. خطأُ القاعدة QueryException منه (نصُّه في LARAVEL-DIFFERENCES ج٦-١)،
- * و‎abort()‎ كذلك: HttpException من RuntimeException فرسالتُها (الفارغةُ غالبًا) تحت الحقل.
- */
-export const refusal = (e: unknown): string | null =>
-  e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort || /^[0-9A-Z]{5}$/.test(String((e as any)?.code)) ? (e as Error).message : null
+/** ‎App\Support\Refusal‎ — خطأُ القاعدة يُقيَّد في السجلّ ويُقال لصاحبه «أعد المحاولة»، لا نصُّه */
+const FAILED = 'تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.'
+export const isDatabase = (e: unknown): boolean => /^[0-9A-Z]{5}$/.test(String((e as any)?.code))
+export function failed(e: unknown, t: (key: string) => string): string {
+  console.error('report()', e)
+  return t(FAILED)
+}
+/** رسالةُ ما يلتقطه ‎catch (RuntimeException)‎ في Laravel، أو null لما لا يلتقطه. و‎abort()‎ منه: HttpException فرسالتُها (الفارغةُ غالبًا) تحت الحقل */
+export const refusal = (e: unknown, t: (key: string) => string): string | null =>
+  isDatabase(e) ? failed(e, t) : e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort ? (e as Error).message : null
 /** ‎try { … } catch (RuntimeException $e) { return back()->withErrors([$field => $e->getMessage()]) }‎ */
-export async function guarded(field: string, work: () => Promise<Reply>): Promise<Reply> {
+export async function guarded(t: Api['t'], field: string, work: () => Promise<Reply>): Promise<Reply> {
   try {
     return await work()
   } catch (e) {
-    const message = refusal(e)
+    const message = refusal(e, t)
     if (message === null) throw e
     return { back: true, errors: { [field]: message }, input: false }
   }

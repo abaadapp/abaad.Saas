@@ -6,7 +6,7 @@ import { action, empty, filled, goTo, guarded, num, Refused } from './kit.js'
 import { find, INVOICED, REJECTED } from './quotations.js'
 
 export const convert = action((a) =>
-  guarded('quotation', async () => {
+  guarded(a.t, 'quotation', async () => {
     const { x, t } = a
     const { id } = await find(a)
     const invoice = await x.tx(async () => {

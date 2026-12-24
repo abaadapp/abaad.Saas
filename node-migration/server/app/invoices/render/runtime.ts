@@ -8,6 +8,7 @@ import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
 import { disposition } from '../../t11/gen/ascii.js'
 import { storeShrunk } from '../../settings/images.js'
+import { failed, isDatabase } from '../kit.js'
 import { NotPorted } from '../../t3/sale.js'
 import { whenReleased } from '../guided.js'
 import { env } from '../../console/ctx.js'
@@ -275,6 +276,7 @@ export const F = {
   store_image: (file: Upload, folder: any, side: any): Promise<string> => storeShrunk(file.file, R.s(folder), R.int(side)),
   payment_link: (invoice: any) => wires.link(invoice),
   /** ‎report()‎ في ‎catch‎ يبتلع: وما لم يُنقل لا يُبتلع، وإلّا قيل «تمّ» وقد نقص الأثر */
+  refusal: (e: any): string => (isDatabase(e) ? failed(e, (key) => base.F.__(key)) : R.s(e.getMessage())),
   report(e: any): void {
     if (e instanceof NotPorted) throw e
     console.error('report()', e)

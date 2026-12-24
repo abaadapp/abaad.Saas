@@ -40,6 +40,7 @@ import { CustomerInvoiceAttachment } from './CustomerInvoiceAttachment.js'
 import { CustomerInvoiceEdits } from './CustomerInvoiceEdits.js'
 import { CustomerInvoiceRevision } from './CustomerInvoiceRevision.js'
 import { Branch } from './Branch.js'
+import { Refusal } from './Refusal.js'
 import { InvoiceLineDetails } from './InvoiceLineDetails.js'
 import { Loyalty } from './Loyalty.js'
 import { InvoiceLoyalty } from './InvoiceLoyalty.js'
@@ -1262,7 +1263,7 @@ export class CustomerInvoiceController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['items', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['items', Refusal.message($e)])))
       } else throw err
     }
     $labels = Permissions.actionLabels()
@@ -1909,7 +1910,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['replace', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['replace', Refusal.message($e)])))
       } else throw err
     }
     return R.call(
@@ -1948,7 +1949,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m([$field, R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m([$field, Refusal.message($e)])))
       } else throw err
     }
     return R.call(
@@ -3157,7 +3158,7 @@ export class CustomerInvoiceController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         await InvoiceAttachments.discard(R.cp($uploaded))
-        R.raise(ValidationException.withMessages(R.m(['items', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['items', Refusal.message($e)])))
       } else {
         $e = err
         await InvoiceAttachments.discard(R.cp($uploaded))
@@ -3205,7 +3206,7 @@ export class CustomerInvoiceController extends Controller {
                   'msg',
                   F.__(
                     'أُصدرت الفاتورة :n — وتعذّر إنشاء رابط الدفع: :why',
-                    R.m(['n', R.prop($invoice, 'number')], ['why', R.call($e, 'getMessage', [])])
+                    R.m(['n', R.prop($invoice, 'number')], ['why', Refusal.message($e)])
                   ),
                 ],
                 ['type', 'warning']
@@ -3275,7 +3276,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['edit', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['edit', Refusal.message($e)])))
       } else throw err
     }
     $documents = R.call(

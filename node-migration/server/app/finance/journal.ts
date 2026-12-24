@@ -92,7 +92,7 @@ export async function store(f: F): Promise<Reply> {
       userId: f.uid,
     })
   } catch (e) {
-    return { back: true, errors: { lines: runtimeMessage(e) } }
+    return { back: true, errors: { lines: runtimeMessage(e, f.t) } }
   }
   await x.log('created', 'قيّد: ' + data.description)
   return toast(f.t('رُحّل القيد'))

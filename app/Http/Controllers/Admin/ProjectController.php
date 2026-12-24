@@ -11,6 +11,7 @@ use App\Models\Quotation;
 use App\Support\Demo;
 use App\Support\InvoiceDeliveries;
 use App\Support\Projects;
+use App\Support\Refusal;
 use App\Support\Search;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -98,7 +99,7 @@ class ProjectController extends Controller
         try {
             $project = Projects::save($this->bid(), null, $this->validated($request), auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['name' => $e->getMessage()]);
+            return back()->withErrors(['name' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.projects.show', $project->id)->with('toast', [
@@ -111,7 +112,7 @@ class ProjectController extends Controller
         try {
             Projects::save($this->bid(), $this->find($id), $this->validated($request), auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['name' => $e->getMessage()]);
+            return back()->withErrors(['name' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('حُفظ المشروع'), 'type' => 'success']);
@@ -122,7 +123,7 @@ class ProjectController extends Controller
         try {
             Projects::delete($this->find($id));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['project' => $e->getMessage()]);
+            return back()->withErrors(['project' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.projects.index')->with('toast', ['msg' => __('حُذف المشروع'), 'type' => 'success']);
@@ -190,7 +191,7 @@ class ProjectController extends Controller
                 Projects::attachInvoice($invoice, $project);
             }
         } catch (RuntimeException $e) {
-            return back()->withErrors(['invoice_id' => $e->getMessage()]);
+            return back()->withErrors(['invoice_id' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('حُدّثت فواتير المشروع'), 'type' => 'success']);

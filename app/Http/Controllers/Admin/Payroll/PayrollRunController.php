@@ -20,6 +20,7 @@ use App\Support\PayrollMoney;
 use App\Support\PayrollSwitches;
 use App\Support\PenaltyRules;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\ReportingPeriod;
 use App\Support\SocialProtection;
 use Illuminate\Http\Request;
@@ -648,7 +649,7 @@ class PayrollRunController extends Controller
                 return true;
             });
         } catch (RuntimeException $e) {
-            return $this->refuseApproval($e->getMessage());
+            return $this->refuseApproval(Refusal::message($e));
         }
 
         // ومن سبقه غيرُه لا يُكتب له اعتماد: الردُّ ردُّ «معتمدةٌ أصلًا» نفسُه

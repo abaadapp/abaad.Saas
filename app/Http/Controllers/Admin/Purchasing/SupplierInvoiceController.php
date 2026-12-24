@@ -17,6 +17,7 @@ use App\Support\DocumentRenderer;
 use App\Support\Ledger;
 use App\Support\Pagination;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\SaudPurchases;
 use App\Support\Search;
 use App\Support\Sort;
@@ -426,7 +427,7 @@ class SupplierInvoiceController extends Controller
         try {
             $data = $this->natureData($bid, $data);
         } catch (RuntimeException $e) {
-            return back()->withInput()->withErrors(['purchase_nature' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['purchase_nature' => Refusal::message($e)]);
         }
 
         /*
@@ -502,7 +503,7 @@ class SupplierInvoiceController extends Controller
                 Storage::disk('local')->delete($stored);
             }
 
-            return back()->withInput()->withErrors(['subtotal' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['subtotal' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -553,7 +554,7 @@ class SupplierInvoiceController extends Controller
         try {
             $invoice = StockPurchases::create($bid, $data, auth()->user());
         } catch (RuntimeException $e) {
-            return back()->withInput()->withErrors(['items' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['items' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -617,7 +618,7 @@ class SupplierInvoiceController extends Controller
             try {
                 $classified = $this->natureData($this->bid(), $data + ['purchase_order_id' => $invoice->purchase_order_id]);
             } catch (RuntimeException $e) {
-                return back()->withErrors(['approve' => $e->getMessage()]);
+                return back()->withErrors(['approve' => Refusal::message($e)]);
             }
 
             $invoice->update([
@@ -635,7 +636,7 @@ class SupplierInvoiceController extends Controller
             try {
                 SupplierPayments::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay, $replayed);
             } catch (RuntimeException $e) {
-                return back()->withErrors(['approve' => $e->getMessage()]);
+                return back()->withErrors(['approve' => Refusal::message($e)]);
             }
 
             if ($replayed) {
@@ -652,7 +653,7 @@ class SupplierInvoiceController extends Controller
         try {
             SupplierInvoices::approve($invoice, auth()->user(), $data['override_reason'] ?? null);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['approve' => $e->getMessage()]);
+            return back()->withErrors(['approve' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -680,7 +681,7 @@ class SupplierInvoiceController extends Controller
         try {
             SupplierInvoices::reject($invoice, $data['reason'], auth()->user());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['approve' => $e->getMessage()]);
+            return back()->withErrors(['approve' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('رُفض السند'), 'type' => 'warning']);
@@ -702,7 +703,7 @@ class SupplierInvoiceController extends Controller
         try {
             SupplierInvoices::cancel($invoice, $data['reason'], auth()->user());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['approve' => $e->getMessage()]);
+            return back()->withErrors(['approve' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('أُلغي السند وعُكس قيده'), 'type' => 'warning']);
@@ -810,7 +811,7 @@ class SupplierInvoiceController extends Controller
                 $entry = SupplierPayments::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
                     $saudBank, auth()->user(), $requestKey, $replayed);
             } catch (RuntimeException $e) {
-                return back()->withErrors(['amount' => $e->getMessage()]);
+                return back()->withErrors(['amount' => Refusal::message($e)]);
             }
 
             if ($replayed) {
@@ -909,7 +910,7 @@ class SupplierInvoiceController extends Controller
                 return false;
             });
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         if ($repeated) {
@@ -949,7 +950,7 @@ class SupplierInvoiceController extends Controller
         try {
             SupplierPayments::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('عُكست الدفعة وعاد المبلغ إلى مصدره'), 'type' => 'warning']);

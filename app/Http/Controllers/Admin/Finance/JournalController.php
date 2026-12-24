@@ -10,6 +10,7 @@ use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\Pagination;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\Search;
 use App\Support\Sort;
 use Illuminate\Http\Request;
@@ -163,7 +164,7 @@ class JournalController extends Controller
              * «تعذّر الحفظ» وحدها تجعل التاجر يعيد الضغط عشر مرّات: هو لا يرى
              * الفرق بين مدينه ودائنه، والرسالة تحمله («المدين ١٠٠ والدائن ٩٠»).
              */
-            return back()->withInput()->withErrors(['lines' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['lines' => Refusal::message($e)]);
         }
 
         Activity::log('created', 'قيّد: '.$data['description']);

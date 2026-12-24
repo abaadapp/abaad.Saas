@@ -16,15 +16,15 @@ async function onItems<A>(f: F, step: () => Promise<A>): Promise<A> {
   try {
     return await step()
   } catch (e) {
-    throw ValidationException.withMessages({ items: runtimeMessage(e) }, f.c.locale)
+    throw ValidationException.withMessages({ items: runtimeMessage(e, f.t) }, f.c.locale)
   }
 }
 /** وما رُفض في زرٍّ يُقال بتنبيه */
-async function orToast(step: () => Promise<Reply>): Promise<Reply> {
+async function orToast(f: F, step: () => Promise<Reply>): Promise<Reply> {
   try {
     return await step()
   } catch (e) {
-    return toast(runtimeMessage(e), 'danger')
+    return toast(runtimeMessage(e, f.t), 'danger')
   }
 }
 const own = (f: F) => findOrFail(f, 'PaymobSettlement', id(f))
@@ -71,11 +71,11 @@ export async function store(f: F): Promise<Reply> {
 }
 export async function retry(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  return orToast(async () => ((await S.retry(f, key)).status === S.POSTED ? toast(f.t('رُحّلت التسوية')) : toast(f.t('ما زالت التسوية معلّقة — انظر السبب'), 'warning')))
+  return orToast(f, async () => ((await S.retry(f, key)).status === S.POSTED ? toast(f.t('رُحّلت التسوية')) : toast(f.t('ما زالت التسوية معلّقة — انظر السبب'), 'warning')))
 }
 export async function cancel(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  return orToast(async () => {
+  return orToast(f, async () => {
     await S.cancel(f, key)
     return toast(f.t('أُلغيت التسوية المعلّقة'))
   })
@@ -108,14 +108,14 @@ export async function removeFromDraft(f: F): Promise<Reply> {
 }
 export async function dropUnsure(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  return orToast(async () => {
+  return orToast(f, async () => {
     await S.dropUnsureFromDraft(f, key)
     return toast(f.t('أُخرجت المدفوعات غير المؤكّدة من التحويل — تعود لتنتظر'))
   })
 }
 export async function postDraft(f: F): Promise<Reply> {
   const { id: key } = await own(f)
-  return orToast(async () => ((await S.postDraft(f, key)).status === S.POSTED ? toast(f.t('سُجّلت تسوية Paymob')) : toast(f.t('لم يُرحَّل التحويل — بقي مسوّدة، انظر السبب'), 'warning')))
+  return orToast(f, async () => ((await S.postDraft(f, key)).status === S.POSTED ? toast(f.t('سُجّلت تسوية Paymob')) : toast(f.t('لم يُرحَّل التحويل — بقي مسوّدة، انظر السبب'), 'warning')))
 }
 export async function attribute(f: F): Promise<Reply> {
   const { id: key } = await own(f)
@@ -125,7 +125,7 @@ export async function attribute(f: F): Promise<Reply> {
 }
 export async function unattribute(f: F): Promise<Reply> {
   const { id: key } = await findOrFail(f, 'PaymobSettlementItem', id(f))
-  return orToast(async () => {
+  return orToast(f, async () => {
     await S.unattribute(f, key)
     return toast(f.t('تُرك التحديد — عادت المدفوعة إلى المراجعة'))
   })

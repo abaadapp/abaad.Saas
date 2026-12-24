@@ -435,4 +435,8 @@ export default [
   [RT, 'whenReleased(Number(invoice), ctx().locale)', 'Promise.resolve()', 'prep/البدءُ وطلبُ'],
   ['guided.ts', 'withCtx({ db, locale,', "withCtx({ db, locale: 'en',", 'paymob/طلبٌ آليّ'],
   ['guided.ts', 'if (!rows.length) return', 'if (rows.length) return', 'paymob/طلبٌ آليّ'],
+  // خطأُ القاعدة لا يُعرض، وأسرارُ الربط لا تُكتب في الجلسة
+  [K, 'isDatabase(e) ? failed(e, t) :', 'isDatabase(e) ? (e as Error).message :', 'quote/مبلغٌ'],
+  [RT, 'isDatabase(e) ? failed(e, (key) => base.F.__(key)) :', '', 'save/ومعها رابطٌ والقاعدةُ'],
+  ['../core/validation/http.ts', "'secret_key', 'hmac_secret', 'api_key', ", '', 'gateway/خاطئ'],
 ]

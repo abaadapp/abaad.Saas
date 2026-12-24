@@ -134,12 +134,12 @@ const approveRow = (a: Api, id: number, said: string | null): Promise<boolean> =
   })
 
 /** ‎decide‎ — الرفضُ وميضٌ تحت `correction` وإشعارٌ أحمر؛ والممنوعُ 403 */
-async function decide(row: Row, said: string, work: () => Promise<unknown>): Promise<Reply> {
+async function decide(t: Api['t'], row: Row, said: string, work: () => Promise<unknown>): Promise<Reply> {
   try {
     await work()
   } catch (e) {
     if (e instanceof Forbidden) throw new Abort(403, e.message)
-    const msg = e instanceof Invalid ? e.message : refusal(e)
+    const msg = e instanceof Invalid ? e.message : refusal(e, t)
     if (msg === null) throw e
     return { back: true, errors: { correction: msg }, input: false, toast: { msg, type: 'danger' } }
   }
@@ -156,7 +156,7 @@ export const approve = action(async (a) => {
   mayOr403(a, APPROVE)
   const row = await find(a)
   const data = await a.request.validateSet(approveRules())
-  return decide(row, a.t('اعتُمد التصحيح ونُفّذ على الفاتورة.'), async () => {
+  return decide(a.t, row, a.t('اعتُمد التصحيح ونُفّذ على الفاتورة.'), async () => {
     if (!(await approveRow(a, row.id, data.note ?? null)))
       throw new Refused(a.t('تغيّرت الفاتورة بعد طلب التصحيح (تحصيل أو إشعار أو رابط دفع أو تعديل آخر) — لم يُنفَّذ، وأُغلق الطلب. يُطلب التصحيح من جديد على الفاتورة كما هي الآن.'))
   })
@@ -165,7 +165,7 @@ export const reject = action(async (a) => {
   mayOr403(a, APPROVE)
   const found = await find(a)
   const { reason } = await a.request.validateSet(rejectRules())
-  return decide(found, a.t('رُفض طلب التصحيح، ولم تتغيّر الفاتورة.'), () =>
+  return decide(a.t, found, a.t('رُفض طلب التصحيح، ولم تتغيّر الفاتورة.'), () =>
     a.x.tx(async () => {
       const row = await lockPending(a, found.id)
       assertNotMine(a, row)
@@ -176,7 +176,7 @@ export const reject = action(async (a) => {
 export const withdraw = action(async (a) => {
   mayOr403(a, 'customerInvoice.editIssued', 'customerInvoice.editPaid')
   const found = await find(a)
-  return decide(found, a.t('سُحب طلب التصحيح، ولم تتغيّر الفاتورة.'), () =>
+  return decide(a.t, found, a.t('سُحب طلب التصحيح، ولم تتغيّر الفاتورة.'), () =>
     a.x.tx(async () => {
       const row = await lockPending(a, found.id)
       if (row.requested_by !== a.c.user.id) throw new Forbidden(a.t('يسحب الطلبَ مقدّمُه وحده — والمعتمدُ يرفضه بسبب.'))

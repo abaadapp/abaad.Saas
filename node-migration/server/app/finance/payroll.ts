@@ -238,7 +238,7 @@ export async function approve(f: F): Promise<Reply> {
   try {
     approved = await x.tx(() => approveLocked(f, run))
   } catch (e) {
-    return refused(runtimeMessage(e))
+    return refused(runtimeMessage(e, f.t))
   }
   if (!approved) return already()
   await Pay.mirror(x, bid, run.period)

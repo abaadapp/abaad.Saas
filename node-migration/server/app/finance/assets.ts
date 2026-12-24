@@ -146,7 +146,7 @@ export async function store(f: F): Promise<Reply> {
         from: { type: ASSET, id: asset.id, business_id: bid },
       })
     } catch (e) {
-      return toast(runtimeMessage(e), 'warning')
+      return toast(runtimeMessage(e, f.t), 'warning')
     }
   }
   await x.log('created', 'سجّل أصلًا ثابتًا: ' + asset.name)
@@ -182,7 +182,7 @@ export async function depreciate(f: F): Promise<Reply> {
       return { count: moved.length, total }
     })
   } catch (e) {
-    return errors({ depreciate: runtimeMessage(e) })
+    return errors({ depreciate: runtimeMessage(e, f.t) })
   }
   if (done.count === 0) return toast(f.t('لا إهلاك مستحقّ حتى هذا الشهر'), 'info')
   await x.log('created', `رحّل إهلاك ${end.toFormat('yyyy-MM')} بقيمة ${flt(done.total)}`)
@@ -222,7 +222,7 @@ export async function dispose(f: F): Promise<Reply> {
       return a
     })
   } catch (e) {
-    return errors({ dispose: runtimeMessage(e) })
+    return errors({ dispose: runtimeMessage(e, f.t) })
   }
   if (!asset) return toast(f.t('الأصل مستبعدٌ أصلًا'), 'info')
   await x.log('updated', 'استبعد الأصل: ' + asset.name, { subjectId: asset.id })

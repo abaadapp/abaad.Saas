@@ -140,11 +140,11 @@ export async function shown({ x }: Api, l: Row): Promise<Row> {
   }
 }
 export const guard = (a: Api) => { if (!may(a.c.user, 'paymentLink.create')) throw new Abort(403) }
-async function answered<T>(work: () => Promise<T>): Promise<T> {
+async function answered<T>(t: Api['t'], work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (e) {
-    const why = refusal(e)
+    const why = refusal(e, t)
     if (why === null) throw e
     throw new Invalid(e instanceof Uncertain ? 'payment_link' : 'amount', why)
   }
@@ -155,7 +155,7 @@ export const invoiceLink = action(async (a): Promise<Reply> => {
   const data = await a.request.validateSet(invoiceRules())
   const id = key(a.c.http.params.id)
   if (!(await a.x.one('select 1 from customer_invoices where business_id = $1 and id = $2', [a.bid, id]))) throw new Missing('CustomerInvoice', a.c.http.params.id)
-  const { link, reused } = await answered(() => forInvoice(a, id, (data.amount ?? null) === null ? null : num(data.amount), data.description ?? null, a.request.boolean('replace_uncertain')))
+  const { link, reused } = await answered(a.t, () => forInvoice(a, id, (data.amount ?? null) === null ? null : num(data.amount), data.description ?? null, a.request.boolean('replace_uncertain')))
   return { back: true, flash: { paymentLink: await shown(a, link) }, toast: reused ? { msg: a.t('على الفاتورة رابطٌ قائم بالمبلغ نفسه — لم يُنشأ رابطٌ ثانٍ'), type: 'info' } : { msg: a.t(MADE), type: 'success' } }
 })
 export const customerLink = action(async (a): Promise<Reply> => {
@@ -163,6 +163,6 @@ export const customerLink = action(async (a): Promise<Reply> => {
   const data = await a.request.validateSet(customerRules())
   const customer = await a.x.one('select * from customers where business_id = $1 and id = $2 and deleted_at is null', [a.bid, key(a.c.http.params.id)])
   if (!customer) throw new Missing('Customer', a.c.http.params.id)
-  const link = await answered(() => create(a, { customer, invoice: null, amount: num(data.amount), description: data.description ?? null }))
+  const link = await answered(a.t, () => create(a, { customer, invoice: null, amount: num(data.amount), description: data.description ?? null }))
   return { back: true, flash: { paymentLink: await shown(a, link) }, toast: { msg: a.t(MADE), type: 'success' } }
 })

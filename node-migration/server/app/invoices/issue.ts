@@ -73,7 +73,7 @@ export async function find({ x, bid, c }: Api): Promise<Row> {
 }
 export const issueInvoice = action(async (a) => {
   if (!may(a.c.user, 'customerInvoice.issue')) throw new Abort(403)
-  return guarded('invoice', async () => {
+  return guarded(a.t, 'invoice', async () => {
     const i = await issue(a, (await find(a)).id)
     return done(a.t('صدرت الفاتورة :n', { n: i.number }))
   })

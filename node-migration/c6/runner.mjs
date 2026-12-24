@@ -38,13 +38,13 @@ const kept = async (jar) => {
 /** ساعةُ ما سُجّل «قبل قليل» دقيقةٌ قد تنقلب بين تشغيل النظامين */
 /** وكذا «‎2026-12-23 18:40‎» (ساعةُ مسقط) إن كانت من هذه الدقائق */
 const recent = (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + ':00+04:00') - Date.now()) < 180000 ? '«الآن»' : m)
-const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
+const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (m) => (Math.abs(Date.parse(m) - Date.now()) < 180000 ? '«الآن»' : m)).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
   if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{payment}', (await q('select max(id) as id from customer_payments'))[0].id).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   // خطوةٌ يُبنى جسمُها ممّا تعرضه شاشةُ هذا النظام (نموذجُ التعديل)
-  if (step.make) step = { ...step, ...(await step.make((path) => fetchPage(baseUrl, jar, path, { xhr: true }))) }
+  if (step.make) step = { ...step, ...(await step.make((path) => fetchPage(baseUrl, jar, path, { xhr: true }), q)) }
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
   let body = step.body
@@ -125,12 +125,13 @@ export async function run(def, { cached = false } = {}) {
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   // ما يجب أن يكتبه السيناريو (‎must: 'customer_debit_notes customer_invoices'‎): ما لم يُكتب لم يُختبر
-  for (const t of def.must?.split(' ') ?? []) if (!l.rows[t]) diffs.push({ what: 'لم يبلغ ما يدّعيه', laravel: t, node: [...new Set(l.sessions.flatMap((x) => [x?.toast?.msg, ...Object.values(x?.errors?.default?.messages ?? {}).flat()]).filter(Boolean))] })
+  const said = [...new Set(l.sessions.flatMap((x) => [x?.toast?.msg, ...Object.values(x?.errors?.default?.messages ?? {}).flat()]).filter(Boolean))]
+  for (const t of def.must?.split(' ') ?? []) if (!l.rows[t]) diffs.push({ what: 'لم يبلغ ما يدّعيه', laravel: t, node: said })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   // خطأُ خادمٍ عندنا وحدنا: نصُّه يغني عن سائر الفروق
   const fell = diffs.length && n.replies.flat().find((r, i) => r.status >= 500 && statuses[i] < 500)
   const crash = fell ? fell.text.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 420) : null
-  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, crash }
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, crash, said, broke: n.replies.flat().filter((r) => r.status >= 500).map((r) => '500: ' + r.text.replace(/<(style|script)[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').slice(0, 330)) }
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }

@@ -2,8 +2,10 @@
 import { cachePrefix } from '../../console/ctx.js'
 import { ctx } from '../../pdf/runtime/ctx.js'
 import { R } from '../../pdf/runtime/index.js'
+import { BoutiqueInvoiceLine } from '../generated/classes/BoutiqueInvoiceLine.js'
 import { Business } from '../generated/classes/Business.js'
 import { Customer } from '../generated/classes/Customer.js'
+import { CustomerCreditNoteOrder } from '../generated/classes/CustomerCreditNoteOrder.js'
 import { CustomerDebitNote } from '../generated/classes/CustomerDebitNote.js'
 import { CustomerInvoice } from '../generated/classes/CustomerInvoice.js'
 import { CustomerInvoiceRevision } from '../generated/classes/CustomerInvoiceRevision.js'
@@ -26,6 +28,8 @@ function on(model: any, { updating, saving, saved }: Hook): void {
 }
 /** ‎PlatformDocument::SIGNED_KIND_MAY_CHANGE‎ */
 const MAY_CHANGE = ['client_business_id', 'invoice_id', 'viewed_at', 'shared_via', 'shared_at', 'pdf_path', 'pdf_hash', 'updated_at']
+/** ‎BoutiqueInvoiceLine::SNAPSHOT‎ */
+const SNAPSHOT = ['business_id', 'boutique_id', 'boutique_name', 'customer_invoice_id', 'customer_invoice_item_id', 'product_id', 'name', 'quantity', 'unit_price', 'list_price', 'gross', 'discount', 'tax_rate', 'tax_inclusive', 'tax_amount', 'rule', 'base', 'rate', 'commission', 'net', 'issued_at', 'agreed_price', 'price_agreement_id', 'kind', 'piece_key', 'source', 'recipe_item_id', 'addon_id', 'parent_name', 'unit_quantity']
 const never = (message: string) => (): never => {
   throw new LogicException(message)
 }
@@ -39,6 +43,12 @@ on(Customer, { saved: async (x) => { if (R.t(R.prop(x, 'business_id'))) await ct
 on(CustomerInvoiceRevision, { updating: never('سجلُّ تعديل الفاتورة لا يُعدَّل — التعديلُ التالي سجلٌّ جديد.') })
 on(CustomerDebitNote, { updating: never('الإشعار المدين لا يُعدَّل بعد صدوره — التصحيحُ مستندٌ جديد.') })
 on(FinancialCorrection, {})
+on(CustomerCreditNoteOrder, { updating: () => { throw new LogicException(F.__('تسميةُ طلب الإشعار سجلُّ تدقيق — لا تُعدَّل.')) } })
+on(BoutiqueInvoiceLine, {
+  updating: (x) => {
+    if (Object.keys(x.dirty()).some((k) => SNAPSHOT.includes(k)) || (x.isDirty('accrued_on') && x.getRawOriginal('accrued_on') !== null)) throw new LogicException('لقطةُ مستحقّ البوتيك لا تُعدَّل بعد الإصدار.')
+  },
+})
 on(Setting, {}) // ‎MarketingSettings::forget‎: ذاكرةُ العمليّة وحدها
 on(PlatformDocument, {
   updating: (x) => {

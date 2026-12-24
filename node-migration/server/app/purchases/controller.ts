@@ -1,6 +1,8 @@
 /** C11 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c11.ts): كلُّ فعلٍ دالّةٌ في وحدته */
 import { behind } from './http.js'
+import * as expenseActions from './expenses/actions.js'
 import * as expenses from './expenses/index.js'
+import * as expenseTypes from './expenses/types.js'
 import * as imports from './import.js'
 import * as invoices from './invoices.js'
 import * as orders from './orders.js'
@@ -56,6 +58,15 @@ export default class PurchasesController {
   suppliersDestroy = behind(suppliers.destroy)
 
   expensesIndex = behind(expenses.index)
+  expensesPaid = behind(expenseActions.pay)
+  expensesScope = behind(expenseActions.scope)
+  expensesDestroy = behind(expenseActions.destroy)
+  expensesRestore = behind(expenseActions.restore)
+  expensesPurge = behind(expenseActions.purge)
+  expensesAttachment = behind(expenseActions.attachment, file)
+  expenseTypesStore = behind(expenseTypes.store)
+  expenseTypesUpdate = behind(expenseTypes.update)
+  expenseTypesDestroy = behind(expenseTypes.destroy)
 
   importUpload = behind(imports.upload)
   importPreview = behind(imports.preview)

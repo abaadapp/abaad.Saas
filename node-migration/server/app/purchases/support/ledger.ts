@@ -7,7 +7,8 @@ import type { Row, Tx } from '../ctx.js'
 export const INVOICE = 'App\\Models\\SupplierInvoice'
 export const NOTE = 'App\\Models\\GoodsReceiptNote'
 export const ORDER = 'App\\Models\\PurchaseOrder'
-const TABLES: Record<string, string> = { [INVOICE]: 'supplier_invoices', [NOTE]: 'goods_receipt_notes', [ORDER]: 'purchase_orders' }
+export const EXPENSE = 'App\\Models\\Expense'
+const TABLES: Record<string, string> = { [INVOICE]: 'supplier_invoices', [NOTE]: 'goods_receipt_notes', [ORDER]: 'purchase_orders', [EXPENSE]: 'expenses' }
 
 /** قيدٌ يقلب أطرافَ الأصل؛ null إن عُكس من قبل أو لم يكن له سطران */
 export async function reverse(x: Tx, entryId: number, date: DateTime | null, userId: number | null, reason: string | null): Promise<Row | null> {
@@ -20,10 +21,10 @@ export async function reverse(x: Tx, entryId: number, date: DateTime | null, use
       lines.push({ account: account!, debit: num(l.credit), credit: num(l.debit), memo: l.memo })
     }
     if (lines.length < 2) return null
-    const tail = reason ? ' — ' + reason : ''
+    const tail = reason && reason !== '0' ? ' — ' + reason : ''
     // المستندُ الذي حُذف لا يُحمل على العكس (`$original->sourceable` يصير null)
     const table = TABLES[original.sourceable_type ?? '']
-    const doc = table ? await x.one(`select id, business_id from ${table} where id = $1`, [original.sourceable_id]) : null
+    const doc = table ? await x.one(`select id, business_id from ${table} where id = $1${table === 'expenses' ? ' and deleted_at is null' : ''}`, [original.sourceable_id]) : null
     const reversal = await post(x, {
       bid: Number(original.business_id),
       description: fit(fit(x.__('عكس: ') + original.description, Math.max(0, 255 - [...tail].length)) + tail),

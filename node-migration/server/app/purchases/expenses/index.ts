@@ -8,13 +8,13 @@ import { num, PERM, today, type Row, type Tx } from '../ctx.js'
 import { meta, only, pageNumber, perPage, query, reading, routeUrl, text, type LaravelRequest, type Reply } from '../http.js'
 import { periodSql, term } from '../orders.js'
 import { chosen } from '../support/bill_mode.js'
+import { EXPENSE } from '../support/ledger.js'
 import { displayName } from '../support/supplier_payments.js'
 import * as Books from './books_period.js'
 import { heldOn, payNow, sheetOf } from './sheets.js'
 import { billTotals, isSaud, saudTotals, supplierPurchases } from './supplier_purchases.js'
 
 const E = K.EXPENSES
-export const EXPENSE = 'App\\Models\\Expense'
 const PAID = `(status is null or status = '${E.PAID}')`
 const UNPAID = `(status is not null and status <> '${E.PAID}')`
 export const isPaid = (e: Row): boolean => e.status === null || e.status === E.PAID

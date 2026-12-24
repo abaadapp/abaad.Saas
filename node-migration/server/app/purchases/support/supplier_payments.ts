@@ -148,7 +148,7 @@ export async function stampKey(x: Tx, entry: Row, requestKey: string, print: str
   await x.q('update journal_entries set request_key = $2, request_fingerprint = $3, updated_at = $4 where id = $1', [entry.id, requestKey, print, stamp()])
 }
 /** Transaction::nextReference */
-async function nextReference(x: Tx): Promise<string> {
+export async function nextReference(x: Tx): Promise<string> {
   await lockShop(x)
   const last = await x.scalar(`select reference from transactions where business_id = $1 and reference like 'TRX-%' order by id desc limit 1`, [x.bid])
   return 'TRX-' + String((last ? int(String(last).slice(4)) : 0) + 1).padStart(6, '0')

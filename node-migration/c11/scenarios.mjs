@@ -1,6 +1,7 @@
 // C11 — كتاباتُ القسم: اسمُها «باب/حال». `says` رسالةُ Laravel المتوقَّعة: بها يُعلم أنّ السيناريو بلغ الفرعَ الذي كُتب له لا غيره.
 import { PDF, PNG, T } from './world.mjs'
 import { xlsx } from './samples.mjs'
+import expenses from './scenarios_expenses.mjs'
 import { book } from './samples_limits.mjs'
 import { gnumeric, ods, xls, xml2003 } from './samples_formats.mjs'
 const P = '/admin/purchases', INV = P + '/invoices', S = '/admin/suppliers'
@@ -21,7 +22,7 @@ const uploads = [
 ]
 
 export default function scenarios(id) {
-  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, disk, mask, expect, intended, ...step } = extra; return { name, as, before, says, session, pub, disk, mask, expect, intended, steps: [{ path, body, ...step }] } }
+  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, disk, net, mask, expect, intended, ...step } = extra; return { name, as, before, says, session, pub, disk, net, mask, expect, intended, steps: [{ path, body, ...step }] } }
   const seq = (name, as, steps, extra = {}) => ({ name, as, steps, ...extra })
   const item = (o = {}) => ({ product_id: 1, name: 'ورد أحمر (تجريبي)', cost: '1.250', quantity: 4, ...o })
   const po = (o = {}) => ({ branch_id: 1, supplier_id: id.s1, ordered_at: T.today, payment_method: 'آجل', items: [item()], ...o })
@@ -277,6 +278,7 @@ export default function scenarios(id) {
         pair('اعتمادٌ وسدادٌ بمفتاحٍ واحد', E, many(3, () => inv('e1', 'approve', { pay_now: true, pay_amount: '3', request_key: 'q1' }))), pair('الطريقةُ مرّتين', A, many(2, () => ({ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } })), { before: mode(1, null) }), pair('طريقتان', A, [{ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } }, { path: P + '/settings/bill-mode', body: { mode: 'direct', confirm: true } }], { before: mode(1, null) }),
       ]
     })(),
+    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }),
   ]
 }
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

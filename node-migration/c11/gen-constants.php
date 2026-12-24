@@ -25,6 +25,8 @@ $out = [
         'ACCOUNTS' => App\Support\Books::expenseAccountOptions(), 'SORTS' => App\Support\Lists\ExpensesList::SORTS, 'PAID' => App\Models\Expense::PAID,
         'SHEET_TYPE' => App\Support\Boutiques::EXPENSE_TYPE, 'LOSS_METHOD' => App\Support\StockLosses::EXPENSE_METHOD, 'METHODS' => PaymentMethods::ALL,
         'PREPAID' => App\Support\Books::PREPAID_KEY, 'BANK_CHOICE' => App\Support\Books::BANK_CHOICE_KEY, 'CORRECTIONS' => App\Support\BooksPeriod::MODES, 'REASON_MAX' => App\Support\BooksPeriod::REASON_MAX,
+        'CASH_ROWS' => App\Support\BoutiqueSwitches::CASH_ROWS, 'SHEET_KIND' => App\Models\Transaction::BOUTIQUE_SHEET, 'SHEET_ACCRUAL' => App\Support\Boutiques::ACCRUAL, 'BANK_METHODS' => PaymentMethods::BANK_METHODS,
+        'SOURCE' => App\Support\Books::EXPENSE, 'ACCRUAL' => App\Support\Books::EXPENSE_ACCRUAL, 'RELEASE' => App\Support\Books::EXPENSE_RELEASE,
         'EVERYTHING' => App\Support\ReportingPeriod::EVERYTHING, 'PROFIT_NATURES' => SupplierBillRows::PROFIT_NATURES,
     ],
     'HOLDS' => ['DECIDED' => $c(App\Support\BoutiqueHolds::class)['DECIDED'], 'PENDING' => [App\Models\BoutiqueReturn::AWAITING, App\Models\BoutiqueReturn::REVIEW],

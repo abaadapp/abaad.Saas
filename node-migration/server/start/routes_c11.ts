@@ -47,6 +47,15 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.inventory.receipts.attachment': [C, 'receiptAttachment'],
 
   'admin.expenses.index': [C, 'expensesIndex'],
+  'admin.expenses.paid': [C, 'expensesPaid'],
+  'admin.expenses.scope': [C, 'expensesScope'],
+  'admin.expenses.attachment': [C, 'expensesAttachment'],
+  'admin.expenses.destroy': [C, 'expensesDestroy'],
+  'admin.expenses.restore': [C, 'expensesRestore'],
+  'admin.expenses.purge': [C, 'expensesPurge'],
+  'admin.expenseTypes.store': [C, 'expenseTypesStore'],
+  'admin.expenseTypes.update': [C, 'expenseTypesUpdate'],
+  'admin.expenseTypes.destroy': [C, 'expenseTypesDestroy'],
 
   'admin.suppliers.index': [C, 'suppliersIndex'],
   'admin.suppliers.export.xlsx': [C, 'suppliersXlsx'],

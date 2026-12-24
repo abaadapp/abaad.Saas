@@ -14,7 +14,7 @@ export async function expenses({ id, put, q, laravel, last, scalar, T, pdf, at }
   await add('x_today', 'admin_a', { type: 'إيجار', amount: '1', status: 'غير مدفوع', due_date: T.today }); await add('x_far', 'admin_a', { type: 'إيجار', amount: '2', status: 'غير مدفوع', due_date: eight })
   await add('x_gone', 'admin_a', { type: 'إيجار', amount: '9.990' }); await laravel('admin_a', 'DELETE', `/admin/expenses/${id.x_gone}`)
   await add('x_gone_due', 'admin_a', { type: 'إيجار', amount: '4', status: 'غير مدفوع' }, { attachment: pdf }); await laravel('admin_a', 'DELETE', `/admin/expenses/${id.x_gone_due}`)
-  id.x_loss = await put('expenses', { business_id: 1, type: 'هالك مخزون', amount: '1.234', method: 'مخزون', reference: 'EXP-1900', spent_at: T.today, created_at: at, updated_at: at })
+  id.x_loss = await put('expenses', { business_id: 1, type: 'هالك مخزون', amount: '1.234', method: 'قيد داخلي', reference: 'EXP-1900', spent_at: T.today, created_at: at, updated_at: at })
   await add('x_b', 'admin_b', { type: 'إيجار', amount: '45.5', spent_at: T.prev5, scope: 'branch', branch_id: 3 }); await add('x_b_due', 'admin_b', { type: 'قرطاسية', amount: '6', status: 'غير مدفوع', due_date: T.yesterday })
   await add('x_e', 'admin_e', { type: 'إيجار', amount: '60', spent_at: T.today }); await add('x_e_due', 'admin_e', { type: 'إيجار', amount: '11.110', status: 'غير مدفوع', due_date: five })
 

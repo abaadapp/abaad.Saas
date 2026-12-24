@@ -137,7 +137,7 @@ export function compare(def, l, n) {
     const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
     return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
   }
-  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
+  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))), rows: JSON.parse(def.mask(JSON.stringify(l.rows))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = !def.held && def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
@@ -152,6 +152,8 @@ export function compare(def, l, n) {
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
+  // ورقةُ البوتيك تُسدَّد بصافيها: مبلغُ المصروف غيرُ قيده في الجانبين (والقيدُ نفسُه مقارَنٌ في الصفوف)
+  if (def.net) for (const r of [l, n]) r.broken = r.broken.filter((b) => !b.startsWith('doc≠entry expenses'))
   if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
   // فرقٌ مقصودٌ موثَّق لا يُقارَن بـLaravel: ما يجب أن يقوله Node نفسُه
   if (def.intended) diffs.length = 0

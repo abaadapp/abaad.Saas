@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fetchPage, jarOf as plain, L, login, q } from '../auto/lib.mjs'
-export { start as openGate, stop as closeGate } from '../c6/stub.mjs'
+export { BASE as GATE, start as openGate, stop as closeGate } from '../c6/stub.mjs'
 /** جلسةُ الفاعل: ‎`admin_a:2`‎ جلسةٌ مستقلّة بدّل صاحبُها فرعَه إلى 2 بمسار Laravel (المسارُ لـC4، والجلسةُ مشتركة) */
 const branched = new Map()
 export async function jarOf(key) {
@@ -42,7 +42,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const jar = await jarOf(def.actor)', 'const jar = await jarFor(def.actor)'],
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
-  ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.gate) (states.gate ??= {})[side] = JSON.stringify(gate.seen); if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
+  ['states[side] = await dumpState(exclude);', `states[side] = await dumpState(exclude); (states.stamp ??= {})[side] = (await q(\`${STAMP}\`))[0].s; if (def.gate) (states.gate ??= {})[side] = JSON.stringify(def.steps.some((x) => x.parallel) ? [...new Set(gate.seen.map((x) => JSON.stringify(x)))].sort() : gate.seen); if (def.invariant) (states.prop ??= {})[side] = JSON.stringify(await q(def.invariant));`],
   ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (def.gate) states.gate.laravel = replay.gate; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
   ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
@@ -53,9 +53,9 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p); if (def.gate) resetGate(def.gate);"],
-  // `gate`: ما طُلب من Paymob (بديلٌ محلّيّ، c6/stub.mjs) يُقارَن كما تُقارَن القاعدة، وللخطوة أن تبدّل حالَه؛ ومرجعُ الرابط عشوائيّ
+  // `gate`: ما طُلب من Paymob (بديلٌ محلّيّ، c6/stub.mjs) يُقارَن كما تُقارَن القاعدة، وللخطوة أن تبدّل حالَه؛ ومرجعُ الرابط عشوائيّ، ودقيقةُ إنشائه قد تنقلب بين الطرفين (ts-now في الأداة الأصل). والمتزامنةُ مجموعةٌ: أيُّ طلبٍ سبق فلم يَسأل البوّابةَ ثانيه؟ يتبع التوقيت
   ['const s = subst(step, vars);', 'if (step.gate) gate.mode = step.gate; const s = subst(step, vars);'],
-  ["where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}", "where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}; if (r.paymentLink?.reference) r.paymentLink.reference = r.paymentLink.reference.replace(/^pay-[a-z0-9]{32}$/, '«مرجع»')"],
+  ["where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}", "where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}; if (r.paymentLink?.reference) r.paymentLink.reference = r.paymentLink.reference.replace(/^pay-[a-z0-9]{32}$/, '«مرجع»'); if (Math.abs(Date.parse((r.paymentLink?.created_at ?? '') + '+04:00') - Date.now()) < 432e5) r.paymentLink.created_at = 'now'"],
   // `hold`: سباقٌ حتميّ — معاملةٌ تمسك الصفوفَ وتبدّلها والطلبُ ينتظرها، ثمّ تُثبَّت: أيعيد الطلبُ الفحصَ بعد القفل؟
   ['if (st.parallel) {', `if (st.hold) {
       const c = await pool.connect()

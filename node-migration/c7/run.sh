@@ -18,7 +18,7 @@ step get-parity node c7/get-parity.mjs
 # روابطُ الدفع تكلّم بديلَ Paymob المحلّيّ وحده (c6/stub.mjs)؛ وبعدها يعود الخادمُ بلا عنوان بوّابة
 export ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"; bash servers.sh restart-node > /dev/null
 step scenarios node c7/run-scenarios.mjs
-unset ABAAD_PAYMOB_BASE; bash servers.sh restart-node > /dev/null
 step policies node c7/policies.mjs
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c7/mutate.mjs; step mutants-policies node c7/policies.mjs --mutants; fi
+unset ABAAD_PAYMOB_BASE; bash servers.sh restart-node > /dev/null
 exit $fail

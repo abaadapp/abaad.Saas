@@ -11,6 +11,7 @@ import { Collection } from './collection.js'
 import { snake, studly, query } from './eloquent.js'
 import { sniffMime } from '../../../core/validation/mime.js'
 import { conf } from '../conf.js'
+import { disposition } from '../ascii.js'
 
 export class HtmlString {
   static phpName = 'HtmlString'
@@ -300,6 +301,7 @@ const disk = (name: string) => {
     /** ‎FilesystemAdapter::download‎ */
     download: (x: any, name: any = null, h: any = null) => {
       const file = s(name ?? dirname(s(x)))
+      disposition(file) // اسمٌ فيه شرطةٌ يرفضه Symfony عند بناء الردّ، قبل أن يُنظر في الطلب
       const plain = s(F.preg_replace('/[^\\x20-\\x7e]/', '', file.normalize('NFC')))
       const r = new Response(readFileSync(p(x)), 200, h)
       r.stream = { file, plain }

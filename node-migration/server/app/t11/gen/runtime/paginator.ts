@@ -37,4 +37,25 @@ export class Paginator {
   }
   previousPageUrl() { return this.page > 1 ? this.url(this.page - 1) : null }
   nextPageUrl() { return this.page < this.lastPage() ? this.url(this.page + 1) : null }
+  /** ‎UrlWindow‎ بثلاثٍ على الجانبين: الصفحاتُ وبينها فراغُ «...» */
+  private window(): (number | null)[] {
+    const last = this.lastPage(), range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+    if (last < 14) return range(1, last)
+    if (this.page <= 7) return [...range(1, 10), null, last - 1, last]
+    if (this.page > last - 7) return [1, 2, null, ...range(last - 9, last)]
+    return [1, 2, null, ...range(this.page - 3, this.page + 3), null, last - 1, last]
+  }
+  /** ‎toArray()‎: ما يخرج حين يُعطى المقسِّمُ نفسُه للصفحة (C14). ونصّا السابق والتالي من ملفّ Laravel الإنجليزيّ في اللغتين: لا ترجمةَ لهما في التطبيق */
+  toArr(): PArr {
+    const last = this.lastPage(), link = (url: any, label: any, page: any, active: boolean) => m(['url', url], ['label', label], ['page', page], ['active', active])
+    return m(
+      ['current_page', this.page], ['data', this.c], ['first_page_url', this.url(1)], ['from', this.firstItem()], ['last_page', last], ['last_page_url', this.url(last)],
+      ['links', l(
+        link(this.previousPageUrl(), '&laquo; Previous', this.page > 1 ? this.page - 1 : null, false),
+        ...this.window().map((p) => (p === null ? m(['url', null], ['label', '...'], ['active', false]) : link(this.url(p), String(p), p, p === this.page))),
+        link(this.nextPageUrl(), 'Next &raquo;', this.page < last ? this.page + 1 : null, false)
+      )],
+      ['next_page_url', this.nextPageUrl()], ['path', ctx().request.url()], ['per_page', this.per], ['prev_page_url', this.previousPageUrl()], ['to', this.lastItem()], ['total', this.n]
+    )
+  }
 }

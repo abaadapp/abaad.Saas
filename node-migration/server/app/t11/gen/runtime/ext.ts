@@ -1,4 +1,5 @@
 /** C9 — ما تلمسه الواجهةُ العامّة ولا تلمسه الأوراق: التحقّق (محرّك C1)، والذاكرةُ المؤقّتة وحدودُ المحاولات (جدول cache)، والشبكة، والتحويل، والملفّاتُ المرفوعة، وإدراجُ المهامّ (C3) */
+import { isText } from '../../../purchases/support/plain_text.js'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { domainToASCII } from 'node:url'
 import { resolve } from 'node:path'
@@ -221,7 +222,8 @@ class Pending {
   private raw: { body: Buffer; type: string } | null = null
   private parts: { name: string; body: Buffer; file: string | null; type: string | null }[] = []
   constructor(h: any = null) { if (h) this.withHeaders(h) }
-  withHeaders(h: any) { for (const [k, v] of each(h)) this.h[String(k)] = s(v); return this }
+  /** ترويسةُ النوع واحدةٌ مهما كُتبت حروفُها: ما يضعه الجسمُ يغلبها (Guzzle) */
+  withHeaders(h: any) { for (const [k, v] of each(h)) this.h[/^content-type$/i.test(String(k)) ? 'Content-Type' : String(k)] = s(v); return this }
   withToken(x: any, type: any = 'Bearer') { this.h.Authorization = `${s(type)} ${s(x)}`.trim(); return this }
   acceptJson() { this.h.Accept = 'application/json'; return this }
   asJson() { this.kind = 'json'; return this }
@@ -325,7 +327,7 @@ export class UploadedFile {
   get() { return this.f.bytes() }
   /** ‎store‎: اسمٌ عشوائيٌّ وامتدادٌ من البايتات */
   store(dir: any = '', disk: any = 'local') {
-    const e = this.f.guessExtension()
+    const e = this.f.guessExtension() ?? (isText(this.f.bytes()) ? 'txt' : null) // نصٌّ باسم صورة: القاعدةُ تنظر في اسمه لا في بايتاته
     return this.storeAs(dir, Str.random(40) + (e ? '.' + e : ''), disk)
   }
   storeAs(dir: any, name: any, disk: any = 'local') {

@@ -344,6 +344,7 @@ final class Sites
         app()->instance('request', $request);
         $request->setLaravelSession(app('session')->driver('array'));
 
+        (new \ReflectionProperty(\App\Support\AccountingPolicies::class, 'fake'))->setValue(null, null);
         if (isset($ctx['setup'])) {
             $ctx['setup']();
         }

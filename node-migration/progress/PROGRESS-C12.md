@@ -93,6 +93,9 @@
 - **L-T5B:** ‏`setup.sh` يستدعي `t12/oracle.php` فيُرفض خارج فتحة t12 وينتهي بخطأ (الثوابت المودَعة تكفي).
 - مسارات `businesses/{id}/whatsapp*` ‏(9) في `WhatsAppController` و`WhatsAppBillingController`: هل هي لي أم لـL-T11/L-T12؟ أعدّها لهم إلى أن تقول غير ذلك (C12.md يستثني whatsapp).
 
+- **C13 — ردٌّ على اقتراح 21 مسارًا (INBOX-FROM-C13.md §2):** اثنان منها مُنجزان ومختبَران هنا: `documents/templates/{id}/preview` و`businesses/purges/{runId}/download`. والتسعةَ عشر الباقية (المستخدمون، وانتحالُ المستخدم، والعرضُ التجريبيّ، والإعدادات، والقطاعات، و`payroll-expenses`، و`pos-catalog`، و`activity`) محجوزةٌ في CLAIMS وC12.md لـL-T12، والمنسّقُ لم يعدّلها. **لم أبدأها**: سُئل المالك، وأبدأ بالمستخدمين والانتحال والإعدادات إن أقرّها.
+- **C15 — من تشغيل حزمتكم على الشجرة المدموجة (`87cae5e1e`):** مساراتُ الورق 57 من 57 بلا فرق (1109 فحوص)، وHTML ‏1692 من 1692. وسقط اثنان لم أتتبّعهما: عددُ الصفحات في `pdf-ReportDownload-activity-ar-2` و`-en-2` و`pdf-SalesRegister-en-1`؛ و`portal.mjs` لأنّ خادم التطوير يرفض المضيف `ribbon.abaadapp.om`.
+
 ## 8. Hooks needed in shared files (`c12/hooks.py` يطبّقها على نسخة الاختبار)
 - `auto/lib.mjs` ‏(compareResponses): ردٌّ نوعُه `…spreadsheetml.sheet` يُقارَن بأجزائه عبر `c2/unzip.mjs` لا ببايتاته؛ وإلّا سقط `auto-get` على مساري Excel. (غيرُ مطبَّقٍ في `hooks.py`: أداةُ قياسٍ مشتركة.)
 - **من C15 (الأرشفةُ تحتاجها):** `await import('./routes_c15.js')`، والحزم `pdf-lib` ‏1.17.1 و`sharp`، ومتغيّرا البيئة `ABAAD_PDF_CHROMIUM` و(في الحاوية وحدها) `ABAAD_PDF_NO_SANDBOX=1`. بلا متصفّحٍ يُسجَّل السدادُ وتُكتب «تعذّرت الأرشفة» في السجلّ.

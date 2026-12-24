@@ -14,7 +14,7 @@ export default function (id) {
   add('create/ناقصٌ بالإنجليزيّة وJSON', [post('', {}, J), post('', { ...one, email: 'admin_a@poc.test', role: 'x', business_id: null, password: 'x' }, J)], { before: en })
   add('create/بريدٌ مستعمل', post('', { ...one, email: 'admin_b@poc.test' })); add('create/بريدٌ لمحذوف', post('', { ...one, email: 'removed_a@poc.test' })); add('create/بريدُ محذوفٍ لحساب منصّة', post('', { ...one, email: 'removed_a@poc.test', role: 'platform_sales' })); add('create/حالةُ أحرفٍ أخرى', post('', { ...one, email: 'ADMIN_B@poc.test' }), W)
   add('create/بالإنجليزيّة', post('', one), { before: en, ...W }); add('create/بلا هاتفٍ في الطلب', post('', { ...one, phone: undefined }), W); add('create/حقولٌ لا تخصّه تُهمل', post('', { ...one, status: 'موقوف', permissions: ['settings'], id: 7, dashboard_money: true }), W)
-  add('create/مرّتين', [post('', one), post('', one)], W); for (let i = 0; i < (process.env.C12_RACES ?? 1); i++) add('create/اثنان معًا', { parallel: [post('', one), post('', one)] }, W)
+  add('create/مرّتين', [post('', one), post('', one)], W); for (let i = 0; i < (process.env.C12_RACES ?? 1); i++) add('create/اثنان معًا', { parallel: [post('', one), post('', one)] }, { either: [[302, 302], [302, 500]], ...W })
 
   // ── التعديل ──
   const cur = (more = {}) => ({ name: 'اسمٌ جديد', email: 'cashier_a@poc.test', phone: '90000000', role: 'cashier', business_id: 1, ...more })

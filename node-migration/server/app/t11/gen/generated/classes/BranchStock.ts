@@ -23,6 +23,14 @@ if (($created == null)) {
 }
   }
 
+  static async draw($branchId: any, $productId: any, $amount: any): Promise<any> {
+$branchId = R.int($branchId); $productId = R.int($productId); $amount = R.int($amount); 
+if ((R.cmp($amount, 0) <= 0)) {
+return true;
+}
+return (R.cmp((await R.call(R.call(R.call(BranchStock.query().where("branch_id", $branchId), "where", ["product_id", $productId]), "where", ["quantity", ">=", $amount]), "update", [R.m(["quantity", DB.raw(("quantity - " + R.s($amount)))], ["updated_at", F.now()])])), 0) > 0);
+  }
+
   static async ensureAllocated($businessId: any, $productId: any, $quantity: any): Promise<any> {
 let $mainBranch: any; $businessId = R.int($businessId); $productId = R.int($productId); $quantity = R.int($quantity); 
 if (R.t((await R.call(BranchStock.query().where("product_id", $productId), "exists", [])))) {

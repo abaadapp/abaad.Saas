@@ -6,12 +6,13 @@ import { MessageBag, Rule as Rules1, Validator as Validator1, ValidationExceptio
 import { PhpArray } from '../../../core/validation/php.js'
 import { UploadedFile as Upload1 } from '../../../core/validation/files.js'
 import { cachePrefix, env as envText } from '../../../console/ctx.js'
+import { hashPassword } from '../../../settings/password.js'
 import { acquireLock, push, releaseLock, websiteLeadMail, type Job } from '../../../console/laravel_queue.js'
 import { PhpObject, serialize } from '../../../console/php_serialize.js'
 import { cacheForget, cacheGet, cachePut } from '../../../website/base.js'
 import { imageSize } from '../../../website/image_size.js'
 import { target } from '../../../website/outbound.js'
-import { arr, cls, each, fn, fromJs, int, l, m, PArr, PhpError, s, t } from './core.js'
+import { arr, cls, each, fn, fromJs, int, l, m, num, PArr, PhpError, s, t, Unsupported } from './core.js'
 import { ctx } from './ctx.js'
 import { appKey } from '../../../t4/env.js'
 import { conf } from '../conf.js'
@@ -395,3 +396,25 @@ export const X = {
   app: null as any,
 }
 export { exec, fn, HtmlString, query, resolve, t, View }
+
+/** ‎Hash‎ — ‏bcrypt بكلفة Laravel */
+export const Hash = { make: (plain: any): Promise<string> => hashPassword(s(plain)) }
+/** ‎SplPriorityQueue‎ لأولويّاتٍ لا تتساوى (المتساوي ترتيبُه في PHP غيرُ معرَّف، فيُرفض ولا يُخمَّن) */
+export class SplPriorityQueue {
+  private heap: [number, any][] = []
+  isEmpty(): boolean { return this.heap.length === 0 }
+  count(): number { return this.heap.length }
+  insert(value: any, priority: any): true {
+    const h = this.heap, p = num(priority)
+    let i = h.push([p, value]) - 1
+    while (i > 0) { const up = (i - 1) >> 1; if (h[up][0] === p) throw new Unsupported('SplPriorityQueue: أولويّتان متساويتان'); if (h[up][0] > p) break; [h[up], h[i]] = [h[i], h[up]]; i = up }
+    return true
+  }
+  extract(): any {
+    const h = this.heap
+    if (!h.length) throw new PhpError('RuntimeException', "Can't extract from an empty heap")
+    const top = h[0][1], last = h.pop()!
+    if (h.length) { h[0] = last; for (let i = 0; ;) { let k = 2 * i + 1; if (k >= h.length) break; if (k + 1 < h.length && h[k + 1][0] > h[k][0]) k++; if (h[k][0] <= h[i][0]) break; [h[k], h[i]] = [h[i], h[k]]; i = k } }
+    return top
+  }
+}

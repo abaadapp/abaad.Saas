@@ -106,7 +106,7 @@ return (await CrmAttachment.query().create(R.m(["message_id", R.prop($message, "
 
   static async line(): Promise<any> {
 let $connection: any, $notices: any; 
-$connection = (await R.call(R.call(R.call(R.call(R.call(WhatsAppConnection.query(), "platform", []), "where", ["purpose", WhatsAppMode.PURPOSE_CRM_SALES]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));
+$connection = (await R.call(R.call(R.call(R.call((await R.call(WhatsAppConnection.query(), "platform", [])), "where", ["purpose", WhatsAppMode.PURPOSE_CRM_SALES]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));
 if ((R.t($connection) && R.t((await R.call($connection, "isUsable", []))))) {
 return $connection;
 }

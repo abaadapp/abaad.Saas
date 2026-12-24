@@ -63,6 +63,7 @@ return $empty;
 try {
 return OrderWindow.normalize($data);
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 return $empty;
 } else throw err

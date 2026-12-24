@@ -22,6 +22,7 @@ return R.add($none, R.m(["code", "not_configured"], ["message", "app id or app s
 try {
 $response = (await R.call(R.call(R.call(Http.withToken(((R.s($appId) + "|") + R.s($appSecret))), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($appId)) + "/subscriptions")]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.add($none, R.m(["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]));
@@ -57,6 +58,7 @@ L1: for (($page = 0); ((R.cmp($page, 20) < 0) && R.t($url)); (($page = R.num($pa
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [$url, $query]));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }
@@ -92,6 +94,7 @@ let $response: any, $e: any, $token: any, $seconds: any; $code = R.s($code);
 try {
 $response = (await R.call(R.call(Http.timeout(WhatsAppEmbeddedSignup.timeout()), "acceptJson", []), "get", [(R.s(WhatsAppEmbeddedSignup.base()) + "/oauth/access_token"), R.m(["client_id", F.config("whatsapp.app_id")], ["client_secret", F.config("whatsapp.app_secret")], ["code", $code])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return WhatsAppEmbeddedSignup.no("network_error", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", [])));
@@ -113,6 +116,7 @@ let $response: any, $id: any; $wabaId = R.s($wabaId); $token = R.s($token);
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)), R.m(["fields", "primary_funding_id"])]));
 } catch (err: any) {
+R.fatal(err);
 {
 return R.m(["state", "unreadable"], ["mark", null], ["code", "network_error"]);
 }
@@ -130,6 +134,7 @@ $app = ((R.s(($appId ?? F.config("whatsapp.app_id"))) + "|") + R.s(($appSecret ?
 try {
 $response = (await R.call(R.call(Http.timeout(WhatsAppEmbeddedSignup.timeout()), "acceptJson", []), "get", [(R.s(WhatsAppEmbeddedSignup.base()) + "/debug_token"), R.m(["input_token", $token], ["access_token", $app])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["app_id", null], ["scopes", R.l()], ["waba_ids", R.l()], ["messaging_waba_ids", R.l()], ["expires_at", null], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -181,6 +186,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any; $phoneNumberId
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)), R.m(["fields", "display_phone_number,verified_name,quality_rating,platform_type"])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["display_phone_number", null], ["verified_name", null], ["quality_rating", null], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -203,6 +209,7 @@ let $response: any, $flag: any; $phoneNumberId = R.s($phoneNumberId); $token = R
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)), R.m(["fields", "is_on_biz_app,platform_type"])]));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }
@@ -214,7 +221,7 @@ if (R.same(R.call($response, "json", ["platform_type"]), WhatsAppEmbeddedSignup.
 return true;
 }
 $flag = R.call($response, "json", ["is_on_biz_app"]);
-return (R.t(F.is_bool($flag)) ? $flag : null);
+return (R.t((await F.is_bool($flag))) ? $flag : null);
   }
 
   static async ownerBusinessId($wabaId: any, $token: any): Promise<any> {
@@ -222,6 +229,7 @@ let $response: any, $id: any; $wabaId = R.s($wabaId); $token = R.s($token);
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)), R.m(["fields", "id,name,owner_business_info"])]));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }
@@ -235,6 +243,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any; $wabaId = R.s(
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)) + "/phone_numbers"), R.m(["fields", "id,display_phone_number,verified_name,platform_type,code_verification_status,quality_rating"], ["limit", 50])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["numbers", R.l()], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -257,6 +266,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any; $phoneNumberId
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "post", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)) + "/register"), R.m(["messaging_product", "whatsapp"], ["pin", $pin])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -275,6 +285,7 @@ $none = R.m(["enabled", null], ["roles", R.l()], ["standby", false]);
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)) + "/routing_roles")]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.add(R.add(R.m(["ok", false]), $none), R.m(["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]));
@@ -312,6 +323,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any; $phoneNumberId
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "post", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)) + "/smb_app_data"), R.m(["messaging_product", "whatsapp"], ["sync_type", $syncType])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["request_id", null], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -329,6 +341,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any; $wabaId = R.s(
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "post", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)) + "/subscribed_apps")]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -346,6 +359,7 @@ let $response: any, $e: any, _t1: any, $code: any, $message: any, $data: any, $a
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [(((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)) + "/subscribed_apps")]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["apps", R.l()], ["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]);
@@ -383,6 +397,7 @@ $none = R.m(["ok", false], ["owner_id", null], ["owner_name", null], ["on_behalf
 try {
 $response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($wabaId)), R.m(["fields", "owner_business_info,on_behalf_of_business_info,ownership_type"])]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.add($none, R.m(["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]));

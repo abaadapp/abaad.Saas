@@ -6,7 +6,7 @@ import { InstagramDataDeletion } from './InstagramDataDeletion.js'
 import { InstagramPlatform } from './InstagramPlatform.js'
 import { R, F, Log } from '../../runtime/index.js'
 
-export class Http_Controllers_Instagram_WebhookController extends Controller {
+export class Instagram_WebhookController extends Controller {
   static fqcn = "App\\Http\\Controllers\\Instagram\\WebhookController"
   static sig: Record<string, string[]> = {"verify":["*request"],"handle":["*request"],"deauthorize":["*request"],"deletion":["*request"],"status":["code"]}
 
@@ -40,6 +40,7 @@ return F.response("", 403);
 try {
 (await InstagramWebhooks.store(R.arr(F.json_decode($raw, true))));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -61,4 +62,4 @@ $ok = ((R.call($request, "query", ["hub_mode"]) === "subscribe") && R.t(F.hash_e
 return (R.t($ok) ? (await R.call(F.response(R.s(R.call($request, "query", ["hub_challenge"])), 200), "header", ["Content-Type", "text/plain"])) : F.response("", 403));
   }
 }
-R.register(Http_Controllers_Instagram_WebhookController)
+R.register(Instagram_WebhookController)

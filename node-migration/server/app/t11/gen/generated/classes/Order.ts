@@ -15,6 +15,11 @@ R.setProp($order, "left_shop_at", F.now());
 } }));
   }
 
+  branch(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);

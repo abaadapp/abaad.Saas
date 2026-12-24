@@ -42,6 +42,7 @@ return InstagramAutomations.TAKEN;
 try {
 return (await InstagramAutomations.take($event));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

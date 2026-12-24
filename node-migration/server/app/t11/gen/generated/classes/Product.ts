@@ -26,6 +26,11 @@ return R.call(this, "belongsTo", ["App\\Models\\Category"]);
 return F.max(0, F.min(100, R.num(R.prop(this, "discount"))));
   }
 
+  getQtyAttribute(): any {
+
+return R.prop(this, "quantity");
+  }
+
   recipeItems(): any {
 
 return R.call(R.call(this, "hasMany", ["App\\Models\\RecipeItem"]), "orderBy", ["id"]);

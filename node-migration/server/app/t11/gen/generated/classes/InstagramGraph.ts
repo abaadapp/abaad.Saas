@@ -12,6 +12,7 @@ let $e: any; void $e;
 try {
 return (await InstagramGraph.read((await R.fn($request)())));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 return R.m(["ok", false], ["status", 0], ["body", R.l()], ["error", "network_error"], ["code", null], ["type", null], ["later", false]);

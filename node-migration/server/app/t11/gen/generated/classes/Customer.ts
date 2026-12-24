@@ -15,6 +15,11 @@ R.on(this, 'deleted', $forget);
 R.on(this, 'restored', $forget);
   }
 
+  branch(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);

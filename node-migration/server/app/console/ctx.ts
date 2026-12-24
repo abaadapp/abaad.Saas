@@ -41,7 +41,7 @@ export const num = (v: any): number => { if (v === null || v === undefined || v 
 
 export class Ctx {
   private depth = 0
-  private loud = false
+  protected loud = false
   errors: { message: string }[] = []
   constructor(private c: pg.PoolClient, readonly locale: string, readonly write: (s: string) => void) {}
 

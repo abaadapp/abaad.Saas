@@ -355,6 +355,7 @@ return (R.t((await this.go("card_confirm"))) || R.t(true));
 try {
 $preview = (await WhatsAppOrderCheckout.preview(this.business, this.s));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 $e = err;
 this.say("cart_problem", R.m(["why", (await WhatsAppOrderCheckout.reason($e))]));
@@ -404,6 +405,7 @@ this.context(R.m(["draft", null]));
 try {
 (await WhatsAppOrderCheckout.quote(this.business, R.cp($cart), this.details()));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 this.say("unavailable_line", R.m(["product", WhatsAppOrderCatalog.productName($product, this.lang)]));
 (await this.go("cart"));
@@ -431,6 +433,7 @@ return (await this.checkout());
 try {
 $preview = (await WhatsAppOrderCheckout.preview(this.business, this.s));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 $e = err;
 this.say("cart_problem", R.m(["why", (await WhatsAppOrderCheckout.reason($e))]));
@@ -544,7 +547,7 @@ if (R.same(R.prop(this.s, "state"), WhatsAppOrderSession.AWAITING_PAYMENT)) {
 return this.result();
 }
 if ((($value === "cancel") || (($value == null) && F.in_array($word, WhatsAppOrderFlow.CANCEL_WORDS, true)))) {
-this.close(WhatsAppOrderSession.CANCELLED);
+(await this.close(WhatsAppOrderSession.CANCELLED));
 this.say("cancelled");
 return this.result();
 }

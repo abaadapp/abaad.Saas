@@ -1,0 +1,8 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { R, RuntimeException } from '../../runtime/index.js'
+
+export class CollectionRefused extends RuntimeException {
+  static fqcn = "App\\Exceptions\\CollectionRefused"
+}
+R.register(CollectionRefused)

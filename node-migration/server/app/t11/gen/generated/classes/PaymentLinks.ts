@@ -57,6 +57,7 @@ $base = R.m(["business_id", $businessId], ["customer_id", R.prop($customer, "id"
 try {
 $made = (await QuickLink.create($gateway, R.m(["amount_cents", Amount.toMinor($amount, $currency)], ["currency", $currency], ["reference_id", $reference], ["expires_at", R.call($expires, "format", ["Y-m-d\\TH:i:s"])], ["notification_url", PaymobSettings.webhook()], ["full_name", Str.limit(F.trim(R.s(R.prop($customer, "name"))), 100, "")], ["email", (R.t(_t2 = F.filter_var(F.trim(R.s(R.prop($customer, "email"))), 274)) ? _t2 : null)], ["phone_number", PaymentLinks.phone(R.s(R.prop($customer, "phone")))], ["description", ($description ?? (R.t($invoice) ? F.__("فاتورة :n", R.m(["n", R.prop($invoice, "number")])) : null))])));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "App\\Support\\Paymob\\QuickLinkFailed")) {
 $e = err;
 (await CustomerPaymentLink.query().create(R.add($base, R.m(["status", CustomerPaymentLink.FAILED], ["error", Str.limit(R.call($e, "getMessage", []), 500)], ["expires_at", $expires], ["meta", (R.t(R.prop($e, "uncertain")) ? R.m(["uncertain", true]) : null)]))));
@@ -90,6 +91,7 @@ return null;
 try {
 return Carbon.parse($raw);
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }

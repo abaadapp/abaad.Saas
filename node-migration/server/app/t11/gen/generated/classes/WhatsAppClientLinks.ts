@@ -5,24 +5,25 @@ import { WhatsAppOnboarding } from './WhatsAppOnboarding.js'
 import { WhatsAppClientLink } from './WhatsAppClientLink.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { Activity } from './Activity.js'
+import { Business } from './Business.js'
 import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { WhatsAppEmbeddedSignup } from './WhatsAppEmbeddedSignup.js'
-import { Business } from './Business.js'
 import { Tenancy } from './Tenancy.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
-import { R, F, Cache } from '../../runtime/index.js'
+import { R, F, Cache, Str, DB } from '../../runtime/index.js'
 
 export class WhatsAppClientLinks {
   static fqcn = "App\\Support\\WhatsAppClientLinks"
   static get MISSING(): any { return R.once(this, 'MISSING', () => "missing") }
   static get OPEN(): any { return R.once(this, 'OPEN', () => "open") }
   static get PIN_HOURS(): any { return R.once(this, 'PIN_HOURS', () => 24) }
+  static get TOKEN_LENGTH(): any { return R.once(this, 'TOKEN_LENGTH', () => 40) }
+  static get HOURS(): any { return R.once(this, 'HOURS', () => 72) }
   static get PREVIEW_AGENTS(): any { return R.once(this, 'PREVIEW_AGENTS', () => "/whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview/i") }
   static get CLOSED(): any { return R.once(this, 'CLOSED', () => "closed") }
   static get BELL_DAYS(): any { return R.once(this, 'BELL_DAYS', () => 7) }
-  static get HOURS(): any { return R.once(this, 'HOURS', () => 72) }
   static get LABELS(): any { return R.once(this, 'LABELS', () => R.m([WhatsAppClientLinks.OPEN, "ينتظر العميل"], [WhatsAppClientLinks.USED, "رُبط الرقم"], [WhatsAppClientLinks.EXPIRED, "انتهت مدّته"], [WhatsAppClientLinks.REVOKED, "أُلغي"], [WhatsAppClientLinks.EXHAUSTED, "استُنفدت محاولاته"])) }
   static get USED(): any { return R.once(this, 'USED', () => "used") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
@@ -37,6 +38,11 @@ return false;
 }
 $connection = (R.t(R.prop($link, "whatsapp_connection_id")) ? (await R.call(R.call(WhatsAppConnection.query(), "forBusiness", [R.int(R.prop($link, "business_id"))]), "find", [R.prop($link, "whatsapp_connection_id")])) : null);
 return (($connection != null) && R.t(WhatsAppOnboarding.awaitsRegistration($connection)));
+  }
+
+  static async close($businessId: any, $by: any): Promise<any> {
+$businessId = R.int($businessId); $by = R.s($by); 
+return (await R.call(R.call(R.call(R.call(WhatsAppClientLink.query().where("business_id", $businessId), "whereNull", ["connected_at"]), "whereNull", ["revoked_at"]), "where", ["expires_at", ">", F.now()]), "update", [R.m(["revoked_at", F.now()], ["revoked_by_name", F.mb_substr($by, 0, 120)], ["updated_at", F.now()])]));
   }
 
   static async connect($link: any, $code: any, $wabaId: any, $phoneId: any, $type: any, $ip: any): Promise<any> {
@@ -76,6 +82,19 @@ return R.m(["ok", true], ["field", ""], ["message", R.s(R.at($result, "message")
 }
   }
 
+  static async create($business: any, $staff: any): Promise<any> {
+
+return (await DB.transaction((($business$0: any): any => (async () => { let $why: any, $token: any, $link: any; let $business: any = R.cp($business$0); $business = (await R.call(R.call(Business.query().whereKey(R.prop($business, "id")), "lockForUpdate", []), "firstOrFail", []));
+if (R.t(($why = (await WhatsAppClientLinks.refusal($business))))) {
+return R.m(["ok", false], ["message", $why], ["link", null], ["url", null]);
+}
+(await WhatsAppClientLinks.close(R.int(R.prop($business, "id")), R.s(R.prop($staff, "name"))));
+$token = Str.random(WhatsAppClientLinks.TOKEN_LENGTH);
+$link = (await WhatsAppClientLink.query().create(R.m(["business_id", R.prop($business, "id")], ["token_hash", WhatsAppClientLinks.hash($token)], ["created_by", R.prop($staff, "id")], ["created_by_name", F.mb_substr(R.s(R.prop($staff, "name")), 0, 120)], ["expires_at", R.call(F.now(), "addHours", [WhatsAppClientLinks.HOURS])])));
+(await Activity.log("settings", ((("واتساب — أنشأ رابط ربطٍ لصاحب «" + R.s(R.prop($business, "name"))) + "» صالحًا حتى ") + R.s(WhatsAppClientLinks.stamp(R.prop($link, "expires_at")))), R.m(["business_id", R.prop($business, "id")])));
+return R.m(["ok", true], ["message", null], ["link", $link], ["url", F.route("clientLink.open", $token)]); }))(R.cp($business))));
+  }
+
   static async find($token: any): Promise<any> {
 $token = R.s($token); 
 return (await R.call(WhatsAppClientLink.query().where("token_hash", WhatsAppClientLinks.hash($token)), "first", []));
@@ -98,6 +117,11 @@ if ((R.t(R.call($existing, "isConnected", [], true)) && !R.t((await WhatsAppSend
 return (((await WhatsAppBillingLock.stop($existing)) == null) ? F.__("رقم المتجر مربوط ويعمل — لا يبدّله رابط. إن أراد رقمًا آخر فليفصله من حسابه أوّلًا.") : F.__("رقم المتجر مربوط وينتظر إثبات جهة رسومه — لا يبدّله رابط. إن أراد رقمًا آخر فليفصله من حسابه أوّلًا."));
 }
 return null;
+  }
+
+  static async message($link: any, $url: any): Promise<any> {
+$url = R.s($url); 
+return F.implode("\n", R.l(F.__("مرحبًا،"), F.__("هذا رابط ربط واتساب متجر «:shop» بنظام أبعاد:", R.m(["shop", R.s(R.prop((await R.prop($link, "business")), "name"))])), $url, F.__("افتحه وسجّل الدخول بحساب فيسبوك نشاطك. يعمل مرّة واحدة، وينتهي في :date.", R.m(["date", R.s(WhatsAppClientLinks.stamp(R.prop($link, "expires_at")))])), F.__("لا نطلب منك كلمة مرور، فلا ترسلها لأحد.")));
   }
 
   static no($field: any, $message: any): any {
@@ -157,6 +181,16 @@ if ((((await R.prop($link, "business")) == null) || !R.t((await WhatsAppClientLi
 return R.m(["ok", false], ["message", F.__("لا رقم ينتظر التفعيل من هذه الصفحة — فعّله من حساب متجرك في أبعاد.")]);
 }
 return (await WhatsAppOnboarding.register((await R.prop($link, "business")), $pin));
+  }
+
+  static async revoke($business: any, $staff: any): Promise<any> {
+let $closed: any; 
+$closed = (await DB.transaction((async () => { (await R.call(R.call(Business.query().whereKey(R.prop($business, "id")), "lockForUpdate", []), "first", []));
+return (await WhatsAppClientLinks.close(R.int(R.prop($business, "id")), R.s(R.prop($staff, "name")))); })));
+if ((R.cmp($closed, 0) > 0)) {
+(await Activity.log("settings", (("واتساب — ألغى رابط الربط المرسل لصاحب «" + R.s(R.prop($business, "name"))) + "»"), R.m(["business_id", R.prop($business, "id")])));
+}
+return (R.cmp($closed, 0) > 0);
   }
 
   static stamp($at: any): any {

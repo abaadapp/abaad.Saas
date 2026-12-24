@@ -82,6 +82,11 @@ return (Demo._displayCur = Demo.withFormat(R.m(["code", R.prop($c, "code")], ["s
 return (Demo._displayCur = (await Demo.baseCurrency()));
   }
 
+  static image($seed: any, $w: any = 400, $h: any = 400): any {
+$seed = R.s($seed); $w = R.int($w); $h = R.int($h); 
+return ("" + "https://picsum.photos/seed/" + R.s($seed) + "/" + R.s($w) + "/" + R.s($h));
+  }
+
   static ln($ar: any, $en: any): any {
 if ($ar != null) $ar = R.s($ar); if ($en != null) $en = R.s($en); 
 return (((R.call(F.app(), "getLocale", []) === "en") && F.filled($en)) ? $en : R.s($ar));

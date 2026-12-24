@@ -80,6 +80,11 @@ let _t1: any; if ($locale != null) $locale = R.s($locale);
 return ((($locale ?? R.call(F.app(), "getLocale", [])) === "en") ? (R.t(_t1 = R.prop(this, "name_en")) ? _t1 : R.prop(this, "name")) : R.prop(this, "name"));
   }
 
+  products(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Product"]);
+  }
+
   async refreshClassification(): Promise<any> {
 
 R.setProp(this, "accrual_class", (await R.call(this, "deriveClassification", [])));

@@ -1220,3 +1220,40 @@ export const basename = (x: any, suffix: any = ''): string => {
   const e = s(suffix)
   return e !== '' && v !== e && v.endsWith(e) ? v.slice(0, -e.length) : v
 }
+
+/** ‎mt_srand/mt_rand‎: مولِّدُ MT19937 كما يبذره PHP 7.1 فما فوق ويقصره على مدًى بلا انحياز. حالتُه تموت مع الطلب */
+type Twister = { s: Uint32Array; i: number }
+const twister = (): Twister => {
+  const memo = ctx().memo!
+  if (!memo.has('mt')) memo.set('mt', seeded(randomInt(0x100000000)))
+  return memo.get('mt')
+}
+const seeded = (seed: number): Twister => {
+  const a = new Uint32Array(624)
+  a[0] = seed
+  for (let i = 1; i < 624; i++) a[i] = Math.imul(1812433253, a[i - 1] ^ (a[i - 1] >>> 30)) + i
+  return { s: a, i: 624 }
+}
+const draw = (m: Twister): number => {
+  if (m.i >= 624) {
+    const a = m.s
+    for (let k = 0; k < 624; k++) { const y = (a[k] & 0x80000000) | (a[(k + 1) % 624] & 0x7fffffff); a[k] = a[(k + 397) % 624] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0) }
+    m.i = 0
+  }
+  let y = m.s[m.i++]
+  y ^= y >>> 11; y ^= (y << 7) & 0x9d2c5680; y ^= (y << 15) & 0xefc60000; y ^= y >>> 18
+  return y >>> 0
+}
+export const mt_srand = (seed: any = null): void => void ctx().memo!.set('mt', seeded(Number(BigInt.asUintN(32, BigInt(int(seed))))))
+export const mt_rand = (min: any = null, max: any = null): number => {
+  const m = twister()
+  if (min === null) return draw(m) >>> 1
+  const from = int(min), size = int(max) - from + 1
+  if (size < 1) throw new PhpError('ValueError', 'mt_rand(): Argument #2 ($max) must be greater than or equal to argument #1 ($min)')
+  if (size > 0xffffffff) throw new PhpError('Error', 'mt_rand over 32 bits is not ported')
+  let r = draw(m)
+  if (Number.isInteger(Math.log2(size))) return from + (r % size)
+  const limit = 0xffffffff - (0xffffffff % size) - 1
+  while (r > limit) r = draw(m)
+  return from + (r % size)
+}

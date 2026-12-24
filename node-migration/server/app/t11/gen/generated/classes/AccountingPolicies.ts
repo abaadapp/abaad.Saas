@@ -30,6 +30,7 @@ let $e: any; $key = R.s($key);
 try {
 return R.at((await AccountingPolicies.killedMany(R.l($key), AccountingPolicies.registry())), $key);
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -62,6 +63,7 @@ return null;
 try {
 $at = Carbon.createFromFormat("Y-m-d\\TH:i:sP", F.str_replace("Z", "+00:00", $value));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }
@@ -95,6 +97,7 @@ try {
 $rows = (await R.call(R.call(R.call(R.call(DB.table("settings"), "where", ["business_id", $businessId]), "whereIn", ["key", F.array_map((($k: any): any => { $k = R.s($k); return (R.s(AccountingPolicies.PREFIX) + R.s($k)) }), $keys)]), "orderBy", ["id"]), "pluck", ["value", "key"]));
 $killed = (await AccountingPolicies.killedMany($keys, $registry));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

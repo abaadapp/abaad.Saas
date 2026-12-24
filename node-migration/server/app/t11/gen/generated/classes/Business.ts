@@ -25,6 +25,31 @@ R.setProp($business, "sector_id", (await Sectors.forNew(R.prop($business, "plan_
 } }));
   }
 
+  addons(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\BusinessAddon"]);
+  }
+
+  branches(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Branch"]);
+  }
+
+  customers(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Customer"]);
+  }
+
+  expenses(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Expense"]);
+  }
+
+  invoices(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Invoice"]);
+  }
+
   orders(): any {
 
 return R.call(this, "hasMany", ["App\\Models\\Order"]);
@@ -33,6 +58,16 @@ return R.call(this, "hasMany", ["App\\Models\\Order"]);
   plan(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Plan"]);
+  }
+
+  products(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Product"]);
+  }
+
+  scopeDemo($query: any): any {
+
+return R.call($query, "where", ["is_demo", true]);
   }
 
   scopeLive($query: any): any {
@@ -48,6 +83,11 @@ return R.call($query, "where", ["is_demo", false]);
   storefrontTheme(): any {
 
 return (F.in_array(R.prop(this, "storefront_theme"), Business.THEMES, true) ? R.prop(this, "storefront_theme") : null);
+  }
+
+  users(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\User"]);
   }
 }
 R.register(Business)

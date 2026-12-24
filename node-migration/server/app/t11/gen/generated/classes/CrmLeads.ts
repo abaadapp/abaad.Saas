@@ -26,7 +26,7 @@ if (!R.t($lead)) {
 return R.m(["lead", (await R.call(CrmLead.query().where("phone", $normalized), "firstOrFail", []))], ["created", false]);
 }
 (await CrmStageEvent.query().create(R.m(["lead_id", R.prop($lead, "id")], ["from_stage", null], ["to_stage", Crm.NEW], ["user_id", R.call(F.auth(), "id", [])], ["user_name", (R.prop(R.call(F.auth(), "user", []), "name") ?? F.__("النظام"))], ["created_at", F.now()])));
-(await Activity.log("created", ("أضاف عميلًا محتملًا " + R.s(R.call($lead, "displayName", [])))));
+(await Activity.log("created", ("أضاف عميلًا محتملًا " + R.s((await R.call($lead, "displayName", []))))));
 return R.m(["lead", $lead], ["created", true]);
   }
 }

@@ -22,7 +22,6 @@ export function offeredTo(shop: Shop | null, addon: Row): boolean {
   return C.INTEGRATIONS.includes(addon.capability) ? strict(shop) : addon.capability === C.OWN_NUMBER ? !strict(shop) : true
 }
 export const separateIntegration = (shop: Shop | null, addon: Row): boolean => C.INTEGRATIONS.includes(addon.capability) && strict(shop)
-export const quoteOnly = (shop: Shop | null, addon: Row): boolean => addon.pricing === C.QUOTE && separateIntegration(shop, addon)
 export const activeFor = (x: P, businessId: any, addonId: any): Promise<Row | null> => x.one(`select * from business_addons where business_id = $1 and subscription_addon_id = $2 and cancelled_at is null
   and starts_at <= $3 and (ends_at is null or ends_at >= $3) order by ends_at desc limit 1`, [businessId, addonId, day()])
 const findOpen = (x: P, key: string) => x.one('select * from addon_orders where open_key = $1 limit 1', [key])

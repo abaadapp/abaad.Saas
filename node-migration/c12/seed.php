@@ -165,5 +165,6 @@ $doc('website', 'website-customization', ['client' => ['biz' => 'متجر', 'pho
 $doc('expired', 'plain', ['client' => ['name' => 'قديم', 'phone' => '92223336'], 'amount' => 0]); DB::table('platform_documents')->where('id', $id['pd_expired'])->update(['expires_at' => '2026-11-01 23:59:59', 'viewed_at' => '2026-10-20 10:00:00']);
 $doc('cancelled', 'plain', ['client' => ['name' => 'ملغى', 'phone' => '92223337'], 'amount' => 3]); DB::table('platform_documents')->where('id', $id['pd_cancelled'])->update(['status' => 'cancelled', 'cancelled_at' => '2026-11-02 10:00:00', 'cancel_reason' => 'سبب']);
 foreach (User::where('email', 'like', '%@poc.test')->pluck('id', 'email') as $e => $u) { $id['user_'.strtok($e, '@')] = $u; }
+foreach (['approved', 'issued', 'draft', 'trial'] as $k) { $id['payload_'.$k] = App\Models\SignupRequest::find($id['sr_'.$k])->payload; }
 $id['enc_blank'] = Illuminate\Support\Facades\Crypt::encryptString(' '); $id['enc_token'] = Illuminate\Support\Facades\Crypt::encryptString('c12-synthetic-token'); // رمزٌ اصطناعيّ لخطّ المنصّة الموصول في السيناريوهات
 echo "\n@@".json_encode($id->getArrayCopy())."\n";

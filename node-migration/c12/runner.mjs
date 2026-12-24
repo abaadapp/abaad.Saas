@@ -62,6 +62,7 @@ async function send(baseUrl, step, dflt) {
 const plantFault = ({ table, on = 'insert', when = '', times = 1e9, code = '23514' }) => q(`create sequence c12_faults;
   create function c12_fault() returns trigger language plpgsql as $$ begin if nextval('c12_faults') <= ${times} then raise exception 'c12 fault' using errcode = '${code}'; end if; return new; end $$;
   create trigger c12_fault before ${on} on "${table}" for each row ${when ? `when (${when})` : ''} execute function c12_fault()`)
+// `{ sql }` خطوةٌ بين طلبين: ما يفعله عاملٌ أو شاشةٌ أخرى بينهما
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
@@ -75,14 +76,14 @@ export async function side(baseUrl, def) {
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   if (def.fault) await plantFault(def.fault)
-  try { for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
+  try { for (const step of def.steps) if (step.sql) await q(step.sql); else replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
   for (const r of replies.flat()) settle(r)
   if (def.logoOf) { // `logoOf`: شعارُ الشركة على القرص — أبعادُه، وهل بقي ملفُّه السابق (logos/c12-old.png)
     const disk = resolve(import.meta.dirname, '../laravel-ref/storage/app/public'), { logo } = (await q(`select logo from businesses where id = ${def.logoOf}`))[0], f = logo && resolve(disk, logo), png = f && existsSync(f) ? readFileSync(f) : null
     replies.push({ status: 200, headers: {}, text: '', page: null, json: { kept: existsSync(resolve(disk, 'logos/c12-old.png')), size: png && png.subarray(1, 4).toString() === 'PNG' ? [png.readUInt32BE(16), png.readUInt32BE(20)] : png && 'غيرُ PNG' } })
   }
   const sessions = {}
-  for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  for (const who of new Set(def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
@@ -104,7 +105,7 @@ const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : 
 /** C12-1 وC12-6: سطرا سجلٍّ يكتبهما Laravel أو لا يكتبهما بحسب سباق الأرشفة — يُحذفان من الجانبين في السيناريو الذي يصرّح بـ`archiveRace` وحده */
 const ARCHIVE_RACE = /^أصلُ الفاتورة .* المحفوظ ضاع|^تعذّرت أرشفة ملفّ الوثيقة/
 /** `sets`: مصفوفاتٌ يقرؤها Laravel بلا ORDER BY (C12-2) — تُقارَن مجموعةً، بأعضائها كلِّها */
-const sorted = (v, keys) => (Array.isArray(v) ? v.map((x) => sorted(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) && Array.isArray(x) ? [...x].sort((a, b) => a - b) : sorted(x, keys)])) : v)
+const sorted = (v, keys) => (Array.isArray(v) ? v.map((x) => sorted(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) && Array.isArray(x) ? [...x].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : sorted(x, keys)])) : v)
 export function compare(def, l, n) {
   if (def.sets) for (const r of [...l.replies, ...n.replies].flat()) if (r.page) r.page = sorted(r.page, def.sets)
   if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) { if (r.json) r.json = masked(r.json, def.mask); if (r.page) r.page = masked(r.page, def.mask) } }
@@ -126,7 +127,7 @@ export function compare(def, l, n) {
   // دَينٌ في متحكّم T12 (PROGRESS-C12 §7): لا يستهلك inertia.clear_history. يُستثنى المفتاحُ وحده حيث يُصرَّح به
   if (def.t12ClearHistory) for (const s of [l, n]) for (const p of Object.values(s.sessions)) if (p) delete p.inertia
   // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
-  const secrets = def.steps.flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
+  const secrets = def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
   for (const p of Object.values(l.sessions)) if (p?._old_input) delete p._old_input.login_password
   if (secrets.length) {
     for (const p of Object.values(l.sessions)) { if (p?.toast?.msg) for (const v of secrets) p.toast.msg = p.toast.msg.replace(new RegExp(` · [^·]*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') }

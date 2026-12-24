@@ -41,6 +41,7 @@ export default [
   S('شيك/تحصيل', clear('c60', { cleared_on: '2026-12-20' })),
   S('شيك/تحصيل-اليوم-وبنكٍ-مسمّى', clear('c50', { bank_account_id: '{{b2}}' })),
   S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: TODAY })),
+  S('شيك/تحصيل-اليومَ-بساعته', clear('c105', { cleared_on: TODAY + ' 03:15:00' })),
   S('شيك/تحصيل-بلا-فاتورة', clear('c7')),
   S('شيك/تحصيل-بنك-متجر-آخر', clear('c50', { bank_account_id: '{{bx}}' })),
   S('شيك/تحصيل-محصَّل', clear('cleared')),

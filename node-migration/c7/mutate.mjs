@@ -17,8 +17,8 @@ const TESTS = {
   'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان/],
   'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob/],
-  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/بنك/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
-  '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
+  'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/(بنك|كشف)/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
+  '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات|بوتيك/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
 }
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
@@ -54,6 +54,8 @@ function mutants() {
   for (const m of list) { const k = (seen[m.id] = (seen[m.id] ?? 0) + 1); if (k > 1) m.id += ` #${k}` }
   return list
 }
+/** اسمُ الفحص الذي قتل */
+const nameOf = (by) => (/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
 const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
@@ -91,7 +93,11 @@ if (worker === null) {
     let out = '', seen = 0; p.stdout.on('data', (b) => { out += b; const n = out.split('\n{').length; if (n - seen >= 50) { seen = n; console.log(`# عامل ${w}: ${n}`) } for (const l of String(b).split('\n')) if (/نجت|خطأ/.test(l)) console.log(l) }); p.stderr.on('data', (b) => process.stdout.write(b)); p.on('exit', (code) => ok({ code, out }))
   })))
   names.forEach((n, w) => { dropDatabase(n); boxes[w].remove() })
-  const rows = done.flatMap((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
+  const said = done.map((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
+  // ما قتله فحصٌ يسقط على السليمة في العامل نفسه لم يُحكم عليه: يُعاد بـ‎--from results/void.txt‎
+  const voided = said.flatMap((l) => { const v = new Set(l.filter((r) => r.void).map((r) => r.void)); return l.filter((r) => r.by && v.has(nameOf(r.by))) }), gone = new Set(voided.map((r) => r.id))
+  const rows = said.flat().filter((r) => r.id && !gone.has(r.id)); writeFileSync(resolve(OUT, 'void.txt'), [...gone].join('\n') + '\n')
+  for (const w of new Map(said.flat().filter((r) => r.void).map((r) => [r.void, r.why])).values()) console.log('فحصٌ لا يُعتمد عليه: ' + w)
   const file = resolve(import.meta.dirname, 'equivalent-mutants.json'), known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   const lived = rows.filter((r) => !r.by), open = lived.filter((r) => !known[r.id])
   // فروعُ الرواتب خلف سياساتٍ مغلقة: ما نجا منها هنا يُحكم عليه وهي مفتوحة (c7/policies.mjs --mutants)
@@ -154,12 +160,16 @@ try {
     const path = resolve(POC, 'server/app/finance', m.file), code = readFileSync(path, 'utf8')
     writeFileSync(path, code.slice(0, m.a) + m.to + code.slice(m.b))
     let by; try { by = await Promise.race([judge(m), new Promise((r) => setTimeout(() => r('مهلة'), 300000))]) } finally { writeFileSync(path, code) }
-    if (by) killers.add(/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
+    if (by) killers.add(nameOf(by))
     console.log(JSON.stringify({ id: m.id, by })); if (!by) console.log(`  نجت: ${m.id}`)
     // ما تجاوز المهلة لم يُحكم عليه: يتوقّف العاملُ بوضوح ولا يُعدّ قتلًا
     if (by === 'مهلة') throw new Error('خطأ: تجاوزت المهلة: ' + m.id)
   }
   // قد يتبدّل في القاعدة ما لا تراه المقارنةُ في أوّل الدورة: كلُّ فحصٍ قَتل يُعاد على النسخة السليمة، فإن سقط عليها بطلت أحكامُه
-  const by = await judge({ file: 'journal.ts' }, killers); if (by) throw new Error(`خطأ: فحصٌ قاتلٌ يسقط على النسخة السليمة في العامل ${w}: ${by}`)
+  const names = new Set(killers)
+  for (let by; names.size && (by = await judge({ file: 'journal.ts' }, names)); ) {
+    const name = nameOf(by); if (!names.delete(name)) throw new Error(`خطأ: لا يُعرف الفحصُ الساقط على السليمة: ${by}`)
+    console.log(JSON.stringify({ void: name, why: by.slice(0, 300) }))
+  }
 } finally { server?.kill('SIGKILL') }
 await db.end().catch(() => {}); process.exit(0)

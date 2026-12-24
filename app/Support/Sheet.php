@@ -77,7 +77,9 @@ class Sheet
     {
         self::guard($path);
 
-        $reader = IOFactory::createReader(IOFactory::identify($path, self::FORMATS));
+        $format = IOFactory::identify($path, self::FORMATS);
+        // عرضُ عمودٍ بعد السقف ليس خليّةً — انظر `SheetXlsxReader`
+        $reader = $format === 'Xlsx' ? new SheetXlsxReader : IOFactory::createReader($format);
         $reader->setReadDataOnly(true);
         $reader->setReadFilter($filter ?? self::filter());
 

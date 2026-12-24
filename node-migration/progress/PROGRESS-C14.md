@@ -2,6 +2,8 @@
 
 1. **Updated:** 2026-12-24 18:00 UTC · code head **`37935c880`** (nothing under `server/` changed since; later commits touch tests and this report).
 
+   **Monthly boutique sheet when shares were booked on the day of sale (owner, 12-24): ported, policy still closed.** `boutique_sale_accrual` is not opened anywhere. The sheet and the return note read the marks the policy leaves on the rows, so both are checked by writing those marks in the test database. `c14/scenarios/accrual.mjs`: ACCR. The three named 501 (`boutique sale accrual`, `boutique invoice accrual`) are gone. C8 runs its journeys with all 13 policies open in a throwaway copy.
+
    **Platform conversations, 13 rows (owner, 12-24): done, 528 scenarios, 0 different, 1 declared.** 217 conditions in the generated code flipped one by one: 210 killed, 0 survived, 7 without effect (`c14/conversations/equivalents.json`); the last ones after a rerun of the classes that had survivors. Support: `/super-admin/conversations*` ×7. Sales: `/super-admin/crm/conversations*` ×6. Controllers and services are generated from Laravel with C16's generator into `server/app/t11/gen/generated`; registered in `start/routes_c14.ts` behind the platform chain of C12 and C16. Checked with `c14/conversations/run.sh`; WhatsApp and the paid assistant are a stub on 127.0.0.1 with a synthetic key, nothing leaves the machine.
    - Access first: every route × super admin, sales staff, shop owner, manager, cashier, visitor, support session × page and JSON. Sales staff open the sales threads and their files only; a file is read only through its own thread; suspended staff are refused.
    - One declared difference: `assign` without its field (ج١٤-٩).
@@ -54,7 +56,7 @@
 3. **In progress / next:** nothing open.
 
 4. **Not complete / debt**
-   - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), sale-accrual marks (settlement, return review), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
+   - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
    - Reachable 501, by name: Excel export from a support session (limit of C2 `open`). The import formats that answered 501 no longer do.
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.

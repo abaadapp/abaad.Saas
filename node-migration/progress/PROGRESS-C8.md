@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 20:05 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 22:34 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -55,7 +55,13 @@
    - Headers: `c8/runner.mjs` used to ignore header differences on successful panel replies (found by C6). Corrected; all 1,375 writes ran again, no header difference on a successful reply.
    - Full suite on `f6b08ba40`: services 31,561, access 1,625, pages 3,016, races 248: 0 unexplained.
    - **`run-all.sh` in full on the old commit `12ba0e7bc`, never stopped or restarted, ended:** 16 pass (C8 among them), 16 fail, 1 skipped (T12). Fail: T3D (below), T5A, T5lang, C1, C3 to C6, C9 to C12, C14 to C16, auto-get. auto-get: 72,761 requests over 337 routes, 40 differences, none on a route C8 registers. Several failures come from this environment or from the age of the commit; C13's round 9 runs on current code.
-   - **Still running:** mutants of the generated edit code.
+   - **Mutants of the generated code, ended:** every condition of 17 generated classes flipped one by one, 216. 195 killed, **21 left**. The run was cut three times by a time limit and continued from the same place; four classes were judged again because their scenario list had been written before order edits were generated. The 21, none claimed equivalent:
+     - 6 only choose what to lock (`OrderCorrection.shelvesOf` ×4, the coupon lock on cancel, the shop lock in `TillRedemption.giveBack`): invisible to one request after another; no race here covers them.
+     - 5 in `EarnedPointsOnReturn` (points held after a return; two of them ask for the closed policy `loyalty_return_rules`).
+     - 4 in `BoutiqueDues` (resizing a bouquet's pieces on a correction, writing the same due twice).
+     - 2 in `Books.paymobDebit` (correcting a sale paid through Paymob: no such sale in the seed), 1 in `CustomerInvoices`, 1 in `OrderLineRemovals` (a removed add-on that carries a boutique due).
+     - 2 in `CollectOnDelivery.offer`, which only the order page uses; not judged here against the page comparisons.
+   - Closing that list added 15 edit scenarios, all equal: more than the shelf holds in each door that takes stock, and correcting a sale paid with points before its basis was stored.
 
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.

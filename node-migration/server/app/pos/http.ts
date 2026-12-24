@@ -6,6 +6,7 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { flashInvalid, handle, trans, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
@@ -30,8 +31,8 @@ import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
 import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
+import { availableIn, hit, tooMany } from '../shell/rate_limiter.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
-import { hit, tooMany } from './support/throttle.js'
 
 export type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Ctx = {
@@ -98,15 +99,16 @@ export const till =
 
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
 async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
-  const retry = await tooMany(db, prefix, userId, max)
-  if (retry !== null) {
+  const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
+  if (await tooMany(key, max)) {
+    const retry = await availableIn(key)
     ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', '0')
     ctx.response.header('Retry-After', String(retry)).header('X-RateLimit-Reset', String(Math.floor(Date.now() / 1000) + retry))
     if (isJson(ctx)) sendJson(ctx, 429, { message: 'Too Many Attempts.' })
     else ctx.response.status(429).header('content-type', 'text/html; charset=utf-8').send(C.ERROR_429)
     return true
   }
-  const left = max - (await hit(db, prefix, userId))
+  const left = max - (await hit(key, 60))
   ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', String(Math.max(0, left)))
   return false
 }

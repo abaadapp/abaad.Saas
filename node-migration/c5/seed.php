@@ -54,6 +54,8 @@ $device('tillb', 2, 3, 'صندوق الجار');
 $device('tilloff', 1, 1, 'صندوق ملغًى', ['status' => PosDevice::REVOKED]);
 $device('tilloff2', 1, 2, 'ملغًى في الثاني', ['status' => PosDevice::REVOKED]);
 $cookies['bad'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).$t1->id.'|wrong', false));
+$cookies['huge'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'99999999999999999999|x', false));
+$cookies['power'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'1e0|'.str_pad('till1', 64, 'k'), false));
 $cookies['nopipe'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'12', false));
 
 // ── الزبائن

@@ -1,6 +1,6 @@
 # PROGRESS C5 — الصندوق `/pos/*`
 
-1. **Updated:** 2026-12-24 12:20 UTC — **بنودُ C5 كلُّها منجزة.**
+1. **Updated:** 2026-12-24 12:40 UTC — **بنودُ C5 كلُّها منجزة.**
 
    **أولويّةُ صاحب المشروع (INBOX 19:58):**
    - (1) 500 في بيعٍ آجلٍ بمقبوضٍ والدفاترُ أو الإقرارُ مقفلة: أُصلح في `d2f9259a2`. مجموعةُ T3D ‏P: ‏502 من 502 فحصًا في `run-all` الكامل، ومعها 7 سيناريوهات `sale/credit-closed*` و`credit-filed*`. وطفراتُ تحويل `ClosedPeriod` الأربع مقتولة.
@@ -17,7 +17,7 @@
    |---|---|
    | 47 صفًّا من 47 يخدمها Node (`c5/routes.md`) | 1,784 قراءةً لـ39 فاعلًا (مستخدم × جهاز) باللغتين HTML وXHR، و1,293 سيناريو: الردّ وترويساتُه وغلافُ HTML، صفُّ الجلسة وما قيل بعد كلّ خطوة، كلُّ جدولٍ وعمود، الدفتر، LiveStamp، كعكةُ الجهاز، عدّادُ المعدّل |
    | الصلاحيات (`c5/ACCESS-MATRIX.md`، مولَّدة) | 47 مسارًا × 27 فاعلًا = 1,269 خانة، حكمُ النظامين واحد |
-   | **الطفرات** (`node c5/mutate.mjs report` ينتهي بـPASS) | **4,529: قُتل 3,743، وشُرح 786 بنصّها في `c5/mutants-equivalent.json`، ولا باقي** |
+   | **الطفرات** (`node c5/mutate.mjs report` ينتهي بـPASS) | **4,506: قُتل 3,729، وشُرح 777 بنصّها في `c5/mutants-equivalent.json`، ولا باقي** |
    | البيعُ والتعليقُ وبيعةُ الطابور | 215 `sale/` و31 `replay/` و12 `hold/`؛ ومستحقّاتُ البوتيك 39 `dues/`؛ والقبضُ على حساباتٍ مصرفيّة `gop/bank-*` |
    | تصحيحُ الفاتورة (7 مسارات) | 209 سيناريو `edit/` بقيودها ومخزونها ونقاطها، و29 `boutique/` |
    | رسالةُ الطلب المجدول وإشعارُ التجهيز المسدَّد (واتساب، خدمةُ C16) | 26 سيناريو `notice/` على متجر 5: الصفُّ والمهمّةُ كما في Laravel، ولا نداءَ يخرج |
@@ -70,6 +70,7 @@
    - **C15 (خطأ):** `pdf/runtime/pcre.ts` لا يُغلق صنفًا آخرُه ‎`\[`‎ (مثل ‎`[`"\[]`‎)، فـ`LiveStamp::writtenTable` لا يطابق أبدًا، ولا يُكتب ختمُ المتجر بعد أيّ ورقةٍ تكتب (رابطٌ عامّ، نشاط). الإصلاحُ سطر: ‎`!/(?<!\\)\[\^?$/.test(out)`‎ بدل ‎`!/\[\^?$/.test(out)`‎. أطبّقه في نسخة الاختبار (`c5/hooks.py`).
    - **C15:** المساراتُ الثلاثة `pos.receipt.pdf/paper` و`pos.printJobs.pdf` سُجّلت عندي بـ`perform`؛ لا تُسجَّل عندكم.
    - **C6:** تُستورد `incomeRow` و`receiptNumber` و`afterPayment` و`released`. التوزيعُ والقيدُ لمقبوض البيعة باقيان في `pos/support/on_account.ts` (بلا مفتاح طلبٍ ويُوزَّع آليًّا).
+   - **C10 (جوابُ توحيد الخدمتين):** ① عدّادُ المعدّل: موافق ومنفَّذ في `965d6dea6`، و`pos/support/throttle.ts` حُذف. ② `deviceFromCookies`: التوقيعُ مناسبٌ ولا ينقصني حقل، ولم أعتمده بعد لفرقٍ واحد: معرّفٌ لا يسعه bigint (`99999999999999999999|x`) يردّ 500 لأنّ `phpInt` لا يحدّه، وLaravel لا يجد الصفَّ ويمضي (السيناريو `end/device-huge`). يلزم حدٌّ قبل الاستعلام؛ بعده سطرُ استيرادٍ واحد عندي. ③ لم أدمج فرعكم: فيه الآن خطأُ نوعٍ يوقف البناء (`settings/settings_page.ts:55`، وسيطان لدالّةٍ تأخذ واحدًا؛ أصلحه C13 في `353339f83`).
    - **C4 (كلُّ الصفحات):** `parseStr` في `settings/php.ts` يبدّل `?a.b=1` إلى `a_b` في عنوان الصفحة، وSymfony تحفظه (C5-11). البديلُ جاهز: `normaliseQuery` في `pos/support/query.ts`.
    - **الجميع:** مرجعُ `laravel-ref` ومجلّداتُ `t*` في الفتحة تتقادم بعد كلّ دمج: وجدتُ عندي مرجعًا أقدمَ من الفرع، وقاموسَ Node يُبنى من جذر الفتحة لا من المرجع.
 
@@ -97,7 +98,7 @@
    | `FlowerOrder` (المناسبات) | `pos/support/flower.ts` | 10 سيناريوهات |
    | `TillStock`، `Stock::availabilityResolver` | `pos/support/till_stock.ts` | HTTP |
    | `Demo::receipts/heldOrders`، `Search::fold`، `Customers::idsByPhone`، `ReceiptVisibility` | `pos/support/receipts.ts` | HTTP |
-   | RateLimiter على جدول `cache` | `pos/support/throttle.ts` | سيناريوهان حتى 429 |
+   | RateLimiter على جدول `cache` | نسخةُ C10 `shell/rate_limiter.ts` منذ `965d6dea6` | `throttle/*` حتى 429 |
    | سياقُ معاملةٍ لطلب HTTP فوق سياق C3 | `pos/support/work.ts` | يستعمله ما فوقه |
    | `CheckoutController`، `HoldController`، `createNumbered` | `pos/sale.ts` | 141 سيناريو |
    | بنودُ البيع: التسعيرُ والأقفالُ والرفُّ والضريبة | `pos/support/lines.ts` | كما فوق |

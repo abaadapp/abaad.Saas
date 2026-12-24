@@ -37,7 +37,7 @@
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
    | `c14/services.mjs` — xxh128 vs PHP | 415 lengths, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | the 4 new mutants (policy read as off, on each shop; the two import limit messages) killed; full rerun of all 234 in progress |
+   | `c14/mutate.mjs` | 234 mutants: 223 killed, 0 survived, 11 equivalent (reason written beside each in `c14/mutants.mjs`) |
    | `c14/mutate_sheet.mjs` — the import reader | 52 mutants: 51 killed, 0 survived, 1 not measurable (PHP runs out of memory on that file) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.

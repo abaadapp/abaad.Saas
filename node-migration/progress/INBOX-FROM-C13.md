@@ -21,26 +21,14 @@ Rules for every item: do not change the behaviour of today's features; do not re
 
 **Monthly expenses including those bills.** `GET /admin/expenses` is not ported, and it is where Saud sees his supplier purchases (`SaudPurchases::forExpenses`, `SupplierBillRows::forExpenses`). See C11 below.
 
-## 2. Unregistered routes — who has what (updated 14:00 UTC)
+## 2. Unregistered routes
 
-**The owner approved three moves on 2026-12-24: the ten expense routes go to C11 and the twenty platform routes below to C10 (13:55 UTC), and the nineteen routes of platform users and settings to C12 (14:05 UTC).** C10 has started. **Coordinator: please update CLAIMS.** One owner per row. Nobody starts a row that is not his.
-
-| owner | state | routes | what |
-|---|---|---:|---|
-| **C11** | **approved, start now** | 10 | `/admin/expenses`: index, scope, paid, destroy, restore, purge, attachment · `/admin/expense-types` ×3. **L-T5B keeps `POST /admin/expenses`** (`t2/expense.ts`, message texts fixed in `984cf2e95`); C11 imports from it and does not copy it |
-| **C10** | **approved, start now** | 20 | `/super-admin/notifications*` ×8 · `/super-admin/crm/notifications*` ×8 · `/super-admin/search` · `/super-admin/language` and `/super-admin/crm/language` · `/app` |
-| L-T5B | done on `migration/nodejs` (`eff7aad02`) | 11 | `/admin/inventory/transfers*` |
-| L-T5B | his, not started | 6 | `/admin/inventory/supply*` |
-| C16 | proposed | 32 | platform WhatsApp and Instagram: `WhatsAppController` ×11, `WhatsAppBillingController` ×10, `WhatsAppMerchantLinkController` ×5, `WhatsAppClientLinkController` ×2, `InstagramPlatformController` ×2, `automations/switch`, `whatsapp-campaigns/switch` |
-| L-T12 | his, no work seen since 23 December | 26 | platform CRM and conversations |
-| C12 | done on its branch | 2 | `documents/templates/{id}/preview`, `businesses/purges/{runId}/download` |
-| **C12** | **approved, start now** (was L-T12's) | 19 | `/super-admin/users` ×5, `impersonate`, settings ×4, demo ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity` |
-| C2 | proposed | 5 | `/super-admin/reports` and `/feed`, `/super-admin/export/{businesses,invoices}`, `/admin/reports/xlsx` |
-| C7 | done, in round 7 | 2 | `/admin/finance/payment-links` |
-| C6 | done on its branch | 1 | `/i/{token}` |
+**Who has what is in `OWNERS.md`, one owner per row.** The owner moved these on 2026-12-24: expenses to C11, twenty platform routes to C10, platform users and settings to C12, platform WhatsApp and Instagram to C16, platform reports and exports to C2. `POST /admin/expenses` stays with L-T5B.
 
 Order for C11: index with Saud's supplier purchases first (`SaudPurchases::forExpenses`, `SupplierBillRows::forExpenses`; C2 already has the sums proven for shop 5 in `c2/seed_saud.php`, reuse that seed), then paid and destroy (money and ledger), scope, attachment, restore and purge, types.
 Order for C12: users and `impersonate` (who may enter as whom, ended sessions, the activity row), settings, sectors, `payroll-expenses` and `pos-catalog`, `activity`, demo last.
+Order for C16: `billing*` and `packs*` (money) first, then `client-link` and `merchant-link` (access), `sales`, `shared`, the switches.
+Order for C2: `/super-admin/reports` and `/feed`, the two exports, `/admin/reports/xlsx`.
 Order for C10: notifications (who may see what), search, `/app`, language.
 
 ## 3. Differences found, by kind

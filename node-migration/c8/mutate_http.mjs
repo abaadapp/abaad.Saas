@@ -38,7 +38,7 @@ if (process.argv.includes('--generated')) {
   }
 }
 const after = Number(process.argv.find((a) => a.startsWith('--after='))?.slice(8) ?? 0) // يُستأنف بعد ما حُكم به
-const list = MUTANTS.filter((m) => m.join(' ').includes(want)).slice(after).filter((_, i) => i % parts === part - 1)
+const list = MUTANTS.filter((m) => m.join(' ').includes(want)).slice(after).filter((_, i) => i % parts === part - 1).slice(Number(process.argv.find((a) => a.startsWith('--skip='))?.slice(7) ?? 0)) // ‎--skip‎: ما حُكم به من الحصّة
 const text = (path) => readFileSync(path, 'utf8')
 // كلُّ طفرةٍ تطابق موضعًا واحدًا: يُفحص قبل البدء لا في وسطه
 for (const [f, from] of MUTANTS) { const n = text(resolve(DIR, f)).split(from).length - 1; if (n !== 1) throw new Error(`الطفرة في ${n} موضع: ${f} «${from}»`) }

@@ -6,7 +6,7 @@ import * as state from '../auto/state.mjs'
 import { Client, PASSWORD, SID } from './runner.mjs'
 import { world } from './world.mjs'
 const PORT = Number(process.env.ABAAD_NODE_PORT ?? 3333) + 60, N = `http://127.0.0.1:${PORT}`, env = { ...process.env, PORT: String(PORT), T4_SESSION_OWNER: 'laravel', NODE_OPTIONS: '--import=@poppinss/ts-exec' }
-delete env.C10_NODE_ENDS_SESSIONS
+delete env.C10_NODE_ENDS_SESSIONS; delete env.POS_TILL_HEALTH_BELL
 const kid = spawn('node', ['bin/server.ts'], { cwd: resolve(POC, 'server'), env, stdio: 'ignore', detached: true }); let bad = 0, n = 0
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); n++; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'}  [handover] ${name}${ok ? '' : `\n   L ${JSON.stringify(want)}\n   N ${JSON.stringify(got)}`}`) }
 try {
@@ -16,6 +16,9 @@ try {
     const ask = async (jar, base, path, more = {}) => { const r = await fetch(base + path, { redirect: 'manual', ...more, headers: { Cookie: jar.ck(), ...(jar.c['XSRF-TOKEN'] && { 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']) }), ...more.headers } }); jar.take({ setCookie: r.headers.getSetCookie() }); return { status: r.status, to: r.headers.get('location'), cookies: r.headers.getSetCookie().length, text: await r.text() } }
     const enter = async () => { const jar = new Client(); await ask(jar, L, '/login'); await ask(jar, L, '/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: 'sales_a@poc.test', password: PASSWORD }).toString() }); return jar }
     await state.createBaseline()
+    { const jar = new Client(), admin = 'admin_a@poc.test'; await ask(jar, L, '/login'); await ask(jar, L, '/login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: admin, password: PASSWORD }).toString() })
+      await q(`insert into pos_peripherals (business_id, pos_device_id, name, type, connection, address, active, is_receipt_printer) values (1, ${ids.device}, 'x', 'طابعة', 'network', 'bad address', true, true)`)
+      const feed = await ask(jar, N, '/admin/notifications/feed', { headers: { Accept: 'application/json' } }); check('till alerts are off by default', [feed.status, /till-printer/.test(feed.text)], [200, false]) }
     for (const [why, sql] of [['suspended', `update users set status = 'موقوف' where id = ${uid}`], ['shop disabled', "update businesses set status = 'معطل' where id = 1"]]) {
       await state.restoreBaseline(); const jar = await enter(), sid = jar.open(SID)
       check(`${why}: open before`, (await ask(jar, N, '/admin/help')).status, 200)

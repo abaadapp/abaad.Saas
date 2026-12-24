@@ -66,7 +66,7 @@ The feed is the one page where Node is not faster; caching it as Laravel does is
 
 ## 6. Findings in Laravel
 ### Security: fixed on a branch, waiting for the owner's approval to merge
-Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (`18b8e2f8b`, from main `aa9ac6794`; no PR opened, nothing merged or deployed). **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
+Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (head `4c6099537`: the fix is `18b8e2f8b`, with main `768068b8e` merged into the branch; no PR opened, nothing merged into main or deployed). **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
 
 | # | Problem | Fix | Test that fails on main and passes on the branch |
 |---|---|---|---|
@@ -80,7 +80,7 @@ Compatibility: old backups need no conversion, including those taken after a dam
 
 Behaviour the owner will notice: the code screen no longer shows the masked mailbox; the text says "if this account has a verified recovery email". Recovery attempts open during the deploy must be started again.
 
-Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. **The whole Laravel suite was not run.**
+Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. After merging the newest main: 129 tests of these parts again, on SQLite and on PostgreSQL, all pass. **The whole Laravel suite was not run.**
 
 ### Other
 In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter (10 live-stamp reads make the first archive or addon request 429), support ticket number race gives 500, `identity_confirmed_at` moves 4 hours after a restore, a race can open two cycles of one bell task, an expired session can be lost while it is renewed.

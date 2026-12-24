@@ -32,7 +32,7 @@ Counted on `migration/integration` `c780555ea` from the running route table, 1,0
 | C16 | 32 | platform WhatsApp: `WhatsAppController` ×11, `WhatsAppBillingController` ×10, `WhatsAppMerchantLinkController` ×5, `WhatsAppClientLinkController` ×2, `InstagramPlatformController` ×2, `automations/switch`, `whatsapp-campaigns/switch` |
 | L-T12 | 26 | `CrmController` ×12, `ConversationController` ×6, `CrmConversationController` ×5, two attachment downloads, `signup-documents/{doc}/send` |
 | C12 | 21 | `/super-admin/users` ×5 and `impersonate`, demo ×4, settings ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity`, `documents/templates/{id}/preview`, `businesses/purges/{runId}/download` |
-| C10 | 20 | `/super-admin/notifications*` and `/super-admin/crm/notifications*` ×16, `/super-admin/search`, language ×2, `/app` |
+| C10 (**not accepted yet**: CLAIMS reserves them for L-T12, C10 asks the owner first) | 20 | `/super-admin/notifications*` and `/super-admin/crm/notifications*` ×16, `/super-admin/search`, language ×2, `/app` |
 | C2 | 5 | `/super-admin/reports` and `/feed`, `/super-admin/export/{businesses,invoices}`, `/admin/reports/xlsx` |
 | C6 | 3 | `/admin/finance/payment-links` ×2 (C7 and C6 each left them to the other; the service is C6's), `/i/{token}` |
 

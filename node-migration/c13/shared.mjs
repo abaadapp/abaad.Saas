@@ -39,6 +39,7 @@ const page = async (base, jar, path, partial) => {
 const diff = (a, b, at = '') => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = diff(a[k], b[k], `${at}.${k}`); if (d) return d } return `${at} (ترتيبُ المفاتيح)` } return `${at}: ${JSON.stringify(a)?.slice(0, 110)} | ${JSON.stringify(b)?.slice(0, 110)}` }
 /** ساعةُ الطلب نفسِه (liveStamp.at): ثوانٍ بين السؤالين؛ وما بعُد يبقى فرقًا */
 const secs = (v) => { const m = /^(\d\d):(\d\d):(\d\d)$/.exec(v ?? ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : NaN }
+// وصندوقُ جهازٍ مفعَّل يُصدر تذكرةً لكلّ فتحةٍ كاملة في النظامين (pos_till_tickets): ختمُه (v) يتبدّل بين السؤالين، ولا يُقارَن في هذه الصفحة وحدها
 const sameClock = (p, q) => { if (p?.at && q?.at && Math.abs(secs(p.at) - secs(q.at)) <= 20) q.at = p.at; if (p?.now && q?.now && Math.abs(Date.parse(p.now) - Date.parse(q.now)) <= 20000) q.now = p.now }
 const unhost = (x) => JSON.parse(JSON.stringify(x ?? null).replaceAll(L, 'H').replaceAll(N, 'H'))
 let n = 0; const bad = {}, seen = new Set()
@@ -48,7 +49,7 @@ await Promise.all(WHO.map(async (who) => {
   for (const path of PAGES[/^(super|sales_p)/.test(who) ? 'super' : 'admin']) {
     const l = await page(L, jar, path), x = await page(N, jar, path); if (!l.page) continue
     const visits = [[l, x, 'كاملة']]; if (x.page) { const only = 'notifications,context'; visits.push([await page(L, jar, path, { first: l.page, only }), await page(N, jar, path, { first: x.page, only }), 'جزئيّة']) }
-    for (const [a, b, kind] of visits) for (const k of KEYS) { n++; const p = unhost(a.page?.props), q = unhost(b.page?.props), d = (k === 'liveStamp' && sameClock(p?.[k], q?.[k]), !b.page) ? `لا صفحة (${b.status})` : k in p !== k in q ? `موجودٌ في ${k in p ? 'Laravel' : 'Node'} وحده` : diff(p[k], q[k], k); if (d) (bad[`${kind} ${k} ${d}`] ??= []).push(`${who} ${path}`) }
+    for (const [a, b, kind] of visits) for (const k of KEYS) { n++; const p = unhost(a.page?.props), q = unhost(b.page?.props), d = (k === 'liveStamp' && (sameClock(p?.[k], q?.[k]), path === '/pos' && who.includes('till') && p?.[k] && q?.[k] && (q[k].v = p[k].v)), !b.page) ? `لا صفحة (${b.status})` : k in p !== k in q ? `موجودٌ في ${k in p ? 'Laravel' : 'Node'} وحده` : diff(p[k], q[k], k); if (d) (bad[`${kind} ${k} ${d}`] ??= []).push(`${who} ${path}`) }
   }
 }))
 for (const [d, l] of Object.entries(bad).sort((a, b) => b[1].length - a[1].length).slice(0, 40)) console.log(`FAIL  ${l.length}×  ${d.slice(0, 330)}\n        ${l.slice(0, 4).join(' · ')}`)

@@ -40,8 +40,13 @@ async function locked(x: Tx, trashed = false): Promise<Row> {
   return e
 }
 /** ExpenseController::postingFailed — سببُ السقوط يُقيَّد خارج المعاملة الساقطة */
-async function failed(x: Tx, e: unknown, fallback = 'تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'): Promise<string> {
+export async function failed(x: Tx, e: unknown, fallback = 'تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'): Promise<string> {
   let message: string | null = null
+  // ‎ValidationException‎ ليست RuntimeException: نصُّها في السجلّ، والاحتياطيُّ على الشاشة
+  if (e instanceof Invalid) {
+    await x.log('updated', fit('تعذّر ترحيل قيد مصروف: ' + e.message, null), { type: 'expense' })
+    return x.__(fallback)
+  }
   try {
     message = runtimeMessage(x, e)
   } catch {

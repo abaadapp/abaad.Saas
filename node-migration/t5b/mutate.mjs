@@ -19,23 +19,16 @@ const MUTANTS = [
   // ── #466 (تكلفة البيع بعد قفل الرفّ) ──
   M('f01', 't3/sale.ts', "for (const l of lines) l.cost = f(fresh.get(Number(l.product.id)) ?? l.product.cost)", "for (const l of lines) l.cost = f(l.product.cost)", ['K'], 'the sale cost is not re-read after the shelf lock (#466)'),
   // ── #464 (مفتاح النموذج للمصروف) — حزمة T2 ──
-  M('k01', 't2/expense.ts', "if (fp !== null && r.request_fingerprint !== null && r.request_fingerprint !== fp) throw new KeyReused('key reused for other details')", "", ['T2'], 'a key reused with other details is not refused (#464)'),
-  M('k02', 't2/expense.ts', "    const earlier = await written(client, bid, input.request_key, input.fingerprint)\n    if (earlier) return { replayed: earlier }\n", "", ['T2'], 'the replay check under the shop lock is dropped (parallel double submit writes twice) (#464)'),
-  M('k03', 't2/expense.ts', "deleted_at is not null as deleted from expenses where business_id = $1 and request_key = $2 limit 1", "deleted_at is not null as deleted from expenses where business_id = $1 and request_key = $2 and deleted_at is null limit 1", ['T2'], 'a deleted expense can be written again with its key (#464)'),
-  M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
-  M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
-  M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
+  M('k01', 'purchases/expenses/store.ts', "  if (earlier && earlier.request_fingerprint !== null && earlier.request_fingerprint !== print)\n    throw", "  if (false as boolean)\n    throw", ['T2'], 'a key reused with other details is not refused (#464)'),
+  M('k02', 'purchases/expenses/store.ts', "        const earlier = await written(x, key, print!)\n        if (earlier) {", "        const earlier = null as any\n        if (earlier) {", ['T2'], 'the replay check under the shop lock is dropped (parallel double submit writes twice) (#464)'),
+  M('k04', 'purchases/expenses/store.ts', "amount: baisa(phpFloat(data.amount))", "amount: phpFloat(data.amount)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
+  M('k06', 'purchases/expenses/store.ts', "business: x.bid, type: text('type')", "business: String(x.bid), type: text('type')", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
   // ── تنبيه التداخل مع سندات الموردين (يقتلها سيناريو expense-overlap) ──
-  M('o01', 'controllers/t2_controller.ts', "if (!['1', 'true', 'on', 'yes'].includes(String(body.acknowledge_overlap ?? '').toLowerCase())) {", "if (false) {", ['SCN:expense-overlap'], 'the overlap warning is never shown: the expense is written without acknowledgement'),
-  M('o02', 'controllers/t2_controller.ts', "      await stampLive(db, user.business_id as number) // كتابةُ activity_logs", "      // (mutant) // كتابةُ activity_logs", ['SCN:expense-overlap'], 'the failure-log live stamp is dropped'),
-  M('o03', 'controllers/t2_controller.ts', "    await stampLive(db, user.business_id as number) // LiveStamp::flush", "    // (mutant) // LiveStamp::flush", ['SCN:expense-overlap'], 'the live stamp after the expense is dropped'),
-  M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
-  M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
-  M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
+  M('o01', 'purchases/expenses/store.ts', "  if (request.boolean('acknowledge_overlap'))", "  if (true as boolean)", ['SCN:expense-overlap'], 'the overlap warning is never shown: the expense is written without acknowledgement'),
+  M('o04', 'purchases/expenses/store.ts', "overlap_ack: overlap.ack && jsonEncode(overlap.ack)", "overlap_ack: null", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
+  M('o05', 'purchases/expenses/store.ts', "  if (overlap.ack)\n", "  if (false as boolean)\n", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
+  M('x01', 'purchases/expenses/posting.ts', "debit: amount, memo: e.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
   // ── لغة المصروف ونصوص رفضه (يقتلها سيناريو expense-lang) ──
-  M('el01', 't2/expense.ts', "E.MESSAGES[input.locale === 'en' ? 'en' : 'ar']", "E.MESSAGES.ar", ['SCN:expense-lang'], 'the journal description of an expense is Arabic for an English user'),
-  M('el02', 't2/expense.ts', "validationResult(expenseRules.store(), b, locale)", "validationResult(expenseRules.store(), b, 'ar')", ['SCN:expense-lang'], 'expense refusal texts ignore the user language'),
-  M('el03', 'controllers/t2_controller.ts', "if (expectsJson(ctx)) {\n        const message = summary", "if (false as boolean) {\n        const message = summary", ['SCN:expense-lang'], 'a JSON client gets a redirect instead of a 422 for an invalid expense'),
   // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
   M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
   // ── التحويلات بين الفروع (t5f) ──

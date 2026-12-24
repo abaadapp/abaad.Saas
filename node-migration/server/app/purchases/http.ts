@@ -56,6 +56,11 @@ function failed(ctx: HttpContext, status: number, message: string): never {
     .send(json ? phpJson({ message }) : message.replace(/</g, '&lt;'))
   throw new Sent()
 }
+/** جوابُ JSON بنصّه كما يرمّزه PHP: ‎5.0‎ لا ‎5‎ */
+export function jsonText(x: Tx, status: number, body: string): never {
+  x.http.http.response.status(status).header('content-type', 'application/json').send(body)
+  throw new Sent()
+}
 /** ClosedPeriod::render — ما لم يلتقطه المتحكّم */
 const closedPeriod = (ctx: HttpContext, message: string): Reply =>
   expectsJson((n) => ctx.request.header(n))

@@ -16,8 +16,6 @@ if (DIAGNOSTICS) {
 }
 
 // T2 — عمليّة ماليّة واحدة منقولة
-const T2Controller = () => import('#controllers/t2_controller')
-router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 
 
 // T3C — تحصيلٌ لاحق على فاتورة عميل (شاشة الذمم) وإلغاء بيعةٍ نقديّة بردّ نقاطها

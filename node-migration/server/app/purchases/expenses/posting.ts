@@ -54,7 +54,7 @@ export async function record(x: Tx, e: Row, at: DateTime | null = null, userId: 
       { account: due ? 'boutique_payable' : settles ? 'accrued_expenses' : await expenseAccount(x, e.type, x.bid), debit: amount, memo: e.description },
       { account: await payingLeaf(x, e), credit: amount },
     ],
-    date: at ?? now(), // السدادُ يومُه اليوم، وما استُحقّ من قبل يُطفأ اليوم كذلك
+    date: at ?? (due || settles || !e.spent_at ? now() : parse(String(e.spent_at))), // يومُ المصروف (وعند السداد يومُه اليوم)، وما استُحقّ من قبل يُطفأ اليوم
     source: E.SOURCE,
     branchId: e.branch_id,
     userId,

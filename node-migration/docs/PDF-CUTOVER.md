@@ -117,7 +117,7 @@
 
 ## 5) ما يمنع إطفاء mPDF اليوم
 
-1. **ما يطبع خارج طلب الويب** يبقى على PHP حتّى ينقله قسمُه، وهو في `app/Support`: ‏`WhatsAppInvoicePdf`، و`Signup/SignupQuoteWhatsApp`، و`Platform/InvoiceSends`، و`Archive/Builder`، و`PlatformDocuments::archive`، و`Billing` و`Signup/SignupRequests` ‏(`SubscriptionFile::archiveInvoice`). حصرتُها ببحثٍ في الشيفرة ولم أنقلها؛ أفعالُ الرسم مولَّدة، ونداؤها `drawOffline` في `server/app/pdf/draw.ts`.
+1. **ما يطبع خارج طلب الويب** يبقى على PHP حتّى ينقله قسمُه، وهو في `app/Support`: ‏`Signup/SignupQuoteWhatsApp`، و`Platform/InvoiceSends`، و`Archive/Builder`، و`PlatformDocuments::archive`، و`Billing` و`Signup/SignupRequests` ‏(`SubscriptionFile::archiveInvoice`). حصرتُها ببحثٍ في الشيفرة ولم أنقلها؛ أفعالُ الرسم مولَّدة، ونداؤها `drawOffline` في `server/app/pdf/draw.ts`. وفاتورةُ رسالة «وصلت دفعتك» (`WhatsAppInvoicePdf`، C16) موصولةٌ بالمحرّك ومختبَرة، ويبقى طابورُها عند Laravel حتّى التحويل.
 2. **صفحتا البوّابة** (`my.index` و`my.paper`) أنهاهما C9 في فرعه، وتنتظران الدمج. الورقتان داخلهما جاهزتان ومختبرتان مع فرعه.
 3. **البناء** يمرّ بلا تجاهل أخطاء بعد دمج فرع C16، ويلزمه سطران في `metaFiles`: بدونهما يمرّ وتسقط صفحاتُ فواتير العملاء وعروض الأسعار وويبهوك واتساب بـ500. التفصيلُ في PROGRESS-C15 §7.
 4. أسماءُ الملفّات العربيّة تعمل كما في Laravel بايتًا ببايت (`c15/names.mjs`).

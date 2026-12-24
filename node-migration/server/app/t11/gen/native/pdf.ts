@@ -6,16 +6,12 @@ import { MpdfDriver } from '../generated/classes/MpdfDriver.js'
 import { PaperSize } from '../generated/classes/PaperSize.js'
 import type { Job, Preset } from '../../../pdf/engine/types.js'
 import { ctx } from '../runtime/ctx.js'
-let engine: ((job: Job) => Promise<Buffer>) | null = null
-let merger: ((files: Buffer[]) => Promise<Buffer>) | null = null
-export const setEngine = (f: typeof engine, m: typeof merger = null) => {
-  engine = f
-  merger = m
-}
+/** المحرّكُ الواحدُ في العمليّة محرّكُ C15 (Chromium)؛ ‎pdf/draw.ts‎ يُحمَّل عند أوّل ورقة. لا ورقةَ وهميّة تخرج إلى عميل: عطبُه يُرمى، والمهمّةُ تُعاد */
+const draw = () => import('../../../pdf/draw.js')
 /** الردُّ كما يبنيه MpdfDriver::respond: ملفٌّ يُعرض باسمه، وعليه ما رُسم به (job) */
 const out = async (job: Job, name: any): Promise<Response> => {
   const file = MpdfDriver.filename(s(name)) + '.pdf'
-  const r = new Response(engine ? await engine(job) : Buffer.from('%PDF-'), 200, m(['Content-Type', 'application/pdf'], ['Content-Disposition', `inline; filename="${file}"; filename*=UTF-8''${rawurlencode(MpdfDriver.original(s(name)) + '.pdf')}`]))
+  const r = new Response(await (await draw()).pdfEngine().render(job), 200, m(['Content-Type', 'application/pdf'], ['Content-Disposition', `inline; filename="${file}"; filename*=UTF-8''${rawurlencode(MpdfDriver.original(s(name)) + '.pdf')}`]))
   r.job = job
   return r
 }
@@ -32,7 +28,6 @@ export class Pdf {
     return out({ kind: 'strip', html: s(html), widthMm: int(widthMm), locale: ctx().locale }, name)
   }
   static async merge(files: PArr): Promise<any> {
-    if (!merger) throw new Error('C15: لا محرّك')
-    return merger(files.vals())
+    return (await import('../../../pdf/engine/merge.js')).mergePdf(files.vals() as Buffer[])
   }
 }

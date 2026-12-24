@@ -358,6 +358,7 @@ export class AccountingPolicies {
     try {
       $at = Carbon.createFromFormat('Y-m-d\\TH:i:sP', F.str_replace('Z', '+00:00', $value))
     } catch (err: any) {
+      err = R.caught(err)
       {
         return null
       }
@@ -410,6 +411,7 @@ export class AccountingPolicies {
       )
       $killed = await AccountingPolicies.killedMany($keys, $registry)
     } catch (err: any) {
+      err = R.caught(err)
       {
         $e = err
         F.report($e)

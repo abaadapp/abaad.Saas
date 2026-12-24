@@ -1,5 +1,14 @@
 /** C4 — ما يلزم القسمَ من PHP: ترميزُ الاستعلام وصيغُ الأعداد والتواريخ */
-import { fromBytes, isArr, PhpArray, smartCompare, str, toBytes, validUtf8, type PhpValue } from '../core/validation/php.js'
+import {
+  fromBytes,
+  isArr,
+  PhpArray,
+  smartCompare,
+  str,
+  toBytes,
+  validUtf8,
+  type PhpValue,
+} from '../core/validation/php.js'
 import { parseStr as parse, urldecode } from '../core/validation/normalise.js'
 import { rawurlencode as encode } from '../t5/php.js'
 

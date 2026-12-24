@@ -2,6 +2,7 @@
 import { PDF, PNG, T } from './world.mjs'
 import { xlsx } from './samples.mjs'
 import expenses from './scenarios_expenses.mjs'
+import saud from './scenarios_saud.mjs'
 import { book } from './samples_limits.mjs'
 import { gnumeric, ods, xls, xml2003 } from './samples_formats.mjs'
 const P = '/admin/purchases', INV = P + '/invoices', S = '/admin/suppliers'
@@ -278,6 +279,7 @@ export default function scenarios(id) {
         pair('اعتمادٌ وسدادٌ بمفتاحٍ واحد', E, many(3, () => inv('e1', 'approve', { pay_now: true, pay_amount: '3', request_key: 'q1' }))), pair('الطريقةُ مرّتين', A, many(2, () => ({ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } })), { before: mode(1, null) }), pair('طريقتان', A, [{ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } }, { path: P + '/settings/bill-mode', body: { mode: 'direct', confirm: true } }], { before: mode(1, null) }),
       ]
     })(),
+    ...saud(id, { seq, set, drop, pay, mode }),
     ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }),
   ]
 }

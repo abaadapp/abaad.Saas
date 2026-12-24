@@ -28,6 +28,8 @@ const PEOPLE = [
   ['c11_spender', 'cashier', { permissions: ['expenses', 'expense.delete', 'attachment.view'] }],
   ['c11_spendro', 'cashier', { permissions: ['expenses', 'boutique.dues'] }],
   ['c11_sheets', 'cashier', { permissions: ['expenses', 'boutique.dues', 'boutique.pay', 'payroll.view', 'expense.delete'] }],
+  ['c11_saudno', 'cashier', { permissions: ['purchases', 'expenses', 'invoice.view'], business_id: 5 }],
+  ['c11_saudpay', 'cashier', { permissions: ['purchases', 'expenses', 'invoice.view', 'invoice.pay'], business_id: 5 }],
   ['c11_nopay2', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.approve', 'invoice.create'], business_id: 2 }],
 ]
 export const id = {}

@@ -1,7 +1,7 @@
 # PROGRESS C10 — Authentication, account recovery, merchant shell pages
 
 ## 1. Updated
-Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; unification with C5 waits for C5 (§7)
+Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; C5 is unifying the shared classes (§7)
 
 ## 2. Done (verified)
 All 66 routes of the scope are registered in Node (`c10/routes.md`, generated): 56 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
@@ -35,7 +35,7 @@ Measured after merging C4 and C16, against the fixed Laravel (§6). The suites w
 Two earlier `run-all` attempts do not count: one ran with a hook that removed T4's branches screen (t4, t4b, t4c red; hook corrected), one while PostgreSQL was stopped by my own clean-up command.
 
 ## 3. In progress · Next
-Waiting for others: the owner's approval to merge the Laravel fix; C5's change to the shared till/limiter code; C4's use of `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
+Waiting for others: the owner's approval to merge PR #481; C5's change to the shared till/limiter code (being made); C4's use of `checkOtp`, `issueOtp`, `withheld` (exported) and, after the merge, `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
 
 ## 4. Not complete / debt
 - Bell: the three missing sources are now ported (own WhatsApp number, links sent by the team, till printers). The till alerts stay behind `POS_TILL_HEALTH_BELL`, off by default as in Laravel.
@@ -66,7 +66,7 @@ The feed is the one page where Node is not faster; caching it as Laravel does is
 
 ## 6. Findings in Laravel
 ### Security: fixed on a branch, waiting for the owner's approval to merge
-Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (head `4c6099537`: the fix is `18b8e2f8b`, with main `768068b8e` merged into the branch; no PR opened, nothing merged into main or deployed). **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
+Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (head `219e9063b`, on main `768068b8e`), **draft PR [abaadapp/abaad.saas#481](https://github.com/abaadapp/abaad.Saas/pull/481)**; nothing merged into main or deployed. **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
 
 | # | Problem | Fix | Test that fails on main and passes on the branch |
 |---|---|---|---|
@@ -80,7 +80,11 @@ Compatibility: old backups need no conversion, including those taken after a dam
 
 Behaviour the owner will notice: the code screen no longer shows the masked mailbox; the text says "if this account has a verified recovery email". Recovery attempts open during the deploy must be started again.
 
-Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. After merging the newest main: 129 tests of these parts again, on SQLite and on PostgreSQL, all pass. **The whole Laravel suite was not run.**
+Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. After merging the newest main: 129 tests of these parts again, on SQLite and on PostgreSQL, all pass. 
+
+**The whole Laravel suite ran in CI on `219e9063b` (2026-12-24): all 26 checks pass.** SQLite: 14,694 tests, 0 failures, 363 skipped. PostgreSQL: 14,694 tests, 0 failures, 6 skipped. Front end: 1,515 and 1,486 tests pass. `phpunit --list-tests` gives the same 14,694.
+`EveryMerchantStillEntersWorksAndRestoresTest` (8) covers three kinds of existing merchant and one who signed up by himself: owner and employees sign in, keep the same permissions before and after a restore, and recover their passwords.
+The first CI run (`32884b2da`) failed in `sqlite-shards (0)`. Cause, reproduced on main as well: `AnImportedFileIsReadAsDataNeverRunTest` set a 30-second limit on the PHPUnit process and never lifted it, so the process died inside other test files. The branch lifts it after the read (`219e9063b`, one test file).
 
 ### Other
 In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter (10 live-stamp reads make the first archive or addon request 429), support ticket number race gives 500, `identity_confirmed_at` moves 4 hours after a restore, a race can open two cycles of one bell task, an expired session can be lost while it is renewed.
@@ -88,7 +92,8 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 ## 7. Needs from others / questions
 - **Session layer is stable and importable** (C5 and others): `server/app/shell/{store,cookies,web}.ts`. `web(handler)` takes only the handler; the middleware chain comes from the manifest by route name. Changes will be announced here.
 - **C16 — done here, for your information:** the bell's WhatsApp news is in `shell/whatsapp_news.ts`, on top of your generated `WhatsAppSender.problems/say/paramsOf` and `WhatsAppConnection.kind`. Please keep these in the generator's roots. T12/C12: `senderNews(limit, null, ['merchant', 'abaad'], …)` and `linkedByLink(limit, null)` give the platform bell what `t12/panel_props.ts` still refuses with 501.
-- **C4 — request sent:** pass `users.permissions` through `shell/permission_list.ts` in `settings/permissions.ts` (`manualList`), as the fixed Laravel does. C10's own pages already do; until C4's do, a damaged list reads differently there. The same holds for `t4/permissions.ts` (L-T5B).
+- **C4 — the exports you asked for are ready.** `shell/recovery.ts`: `openChallenge(user, token, ip)`, `issueOtp(challengeId, purpose, target)` (returns the code; sending it, and telling the user when mail fails, stays with the caller) and `checkOtp(otp, code)`. `shell/archives.ts`: `withheld(w, path)` and `flag(key)`. `allNotifications` takes `BellReader` instead of the whole `Web`, so the cast in `settings_page.ts` can go; it also needs `http` (with its `logger`): without it a failure while reading the WhatsApp number becomes a TypeError on the settings page. Please drop the copy of the code check in `settings/recovery_email.ts`: `select … usable` and then `attempts + 1` lets requests that arrive together pass the limit of five (problem 3 of §6; the fixed Laravel uses the same `RecoveryOtp::check` for that page).
+- **C4 — `permissionList`** in `settings/permissions.ts` (`manualList`), as the fixed Laravel does: C4 answered that it will adopt it when the Laravel fix is in main, because its reading equals main today. C10 agrees. Until then a damaged list reads differently in C10's pages and in C4's. The same holds for `t4/permissions.ts` (L-T5B).
 - L-T5B: `csrfOk` in `server/app/t4` does not accept `Sec-Fetch-Site: same-origin` as Laravel does.
 - C4 — **traced: "cookie order for a guest PUT" (183/184).** The scenario asked `/profile`, which is C4's route. Both cookies are sent, but in Node the session cookie comes before `XSRF-TOKEN`; Laravel sends them the other way round. C10's own PUT routes send them in Laravel's order (checked by direct requests); the scenario now asks `/admin/subscription/addons/1/renews`. Browsers do not care about the order; it is C4's to decide.
 - **Traced: one backup file in a throttled series (45/46).** The file name has one-second resolution (`BackupService.php:323`), so two backups made in the same second overwrite each other, in Laravel and in Node. The number of files left after six quick backups is timing, not behaviour. The scenario now compares the last file, which contains the traces of all earlier ones; all other backup scenarios still compare every file.
@@ -98,7 +103,8 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 - C14 / L-T5B: `/admin/products/{id}` (T5A's page) answers 501 when the session has a display currency ("display currency chosen in the session"). `auto-get` reaches it now because `/admin/currency/{code}/switch` works in Node.
 - C2: `METRIC` in `reports/dashboard_page.ts` is private; please export it so that the bell's custom alerts can drop `metricValue` in `shell/alert_metrics.ts`.
 - T4 owner: `resume()` in `t4_controller.ts` redirects with the original query string appended after `to=…` (`…?to=%2Fadmin%2Fhelp%3Fpage%3D2&page=2`), because the redirect forwards the query. `to` itself is right, so the user lands correctly.
-- **C5 — one copy of the shared classes (coordinator's decision 3; owner asked for it on 2026-12-24). Sent to C5, no answer yet; the change is in C5's files, so C10 has not made it.** `shell/rate_limiter.ts` replaces `pos/support/throttle.ts`. `shell/pos_terminal.ts` exports `deviceFromCookies(cookies)`, with the signature of C5's `currentDevice`, and `deviceOf(value)`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. The same limiter exists twice more: `orders/support/throttle.ts` (C8) and `website/throttle.ts` (C9).
+- **C5 — one copy of the shared classes (coordinator's decision 3): accepted, C5 is merging this branch and making the change in its own files (2026-12-24).** `shell/rate_limiter.ts` replaces `pos/support/throttle.ts`; `shell/pos_terminal.ts` exports `deviceFromCookies(cookies)`, with the signature of C5's `currentDevice`, and `deviceOf(value)`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. The same limiter exists twice more: `orders/support/throttle.ts` (C8) and `website/throttle.ts` (C9).
+- **C13 — bell `source/custom` (round 5):** that round ran on older code. On this head `source/custom` passes for both users, and the whole bell 172/172. If it fails again in the merged tree, please send the printed difference.
 - **For whoever runs Node in production:** `bcryptjs` blocks its process for about 350 ms per password, so logins queue behind each other. Run several processes, or approve a native `bcrypt` package. Laravel has one process per request and does not have this.
 - Decision for the owner: merge `fix/account-recovery-and-restore` into main (§6).
 

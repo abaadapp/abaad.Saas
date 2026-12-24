@@ -17,7 +17,8 @@ export function securityHeaders(secure: boolean, policy: string): Record<string,
 
 /**
  * ‎`inside`‎ أبلغ الطلبُ وسيطَ الأمان؟ مجموعةُ web تفحص رمز CSRF قبله، وLaravel يقدّم `auth` عليه بالأولويّة: فردُّ ‎419‎ وردُّ الزائر
- * (تحويلًا و‎401‎) يخرجان بلا هذه الترويسات. وكذلك ‎429‎: ‎`throttle`‎ يسبقه في كلّ مسارٍ له حدّ. وما سوى ذلك — والمنعُ والخطأُ منه — يحملها.
+ * (تحويلًا و‎401‎) يخرجان بلا هذه الترويسات، وما سواهما — والمنعُ والخطأُ منه — يحملها.
+ * و‎429‎ يحملها هنا ولا يحملها في Laravel (‎`throttle`‎ يسبق الوسيط): فرقٌ في جهة الحماية، معلَّقٌ على قرار المالك (PROGRESS-C4 §7).
  */
 export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
   const { response, request } = ctx
@@ -35,7 +36,7 @@ export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
     else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
     response.removeHeader('Vary')
-    if (inside() && response.getStatus() !== 429) {
+    if (inside()) {
       if (!reload) response.header('Vary', 'X-Inertia')
       const policy = has('content-security-policy')
       for (const [name, value] of Object.entries(securityHeaders(request.secure(), policy)))

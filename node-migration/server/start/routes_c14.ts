@@ -100,6 +100,14 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.websiteStatus': [C, 'websiteStatus'],
   'admin.products.update': [C, 'update'],
   'admin.products.destroy': [C, 'destroy'],
+
+  // طلباتُ التزويد بين الفروع (بقرار المالك، 12-24)
+  'admin.inventory.supply': [C, 'supplyIndex'],
+  'admin.inventory.supply.store': [C, 'supplyStore'],
+  'admin.inventory.supply.show': [C, 'supplyShow'],
+  'admin.inventory.supply.approve': [C, 'supplyApprove'],
+  'admin.inventory.supply.reject': [C, 'supplyReject'],
+  'admin.inventory.supply.cancel': [C, 'supplyCancel'],
 }
 registerFromManifest(ROUTES)
 

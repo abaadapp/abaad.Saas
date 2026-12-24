@@ -14,4 +14,6 @@ bash node-migration/setup.sh > node-migration/results/setup.log 2>&1 || { echo "
 git rev-parse HEAD:composer.lock > node-migration/laravel-ref/.composer-lock
 cd node-migration; rm -rf server/node_modules/hash-wasm   # not approved (INBOX-C13)
 [ -d server/node_modules/sharp ] || (cd server && npm install --no-save --no-audit --no-fund --silent sharp@0.35)   # approved for the isolated environment only
+# No test may leave the machine: Meta's address points at a closed local port, for Laravel and for Node (which reads this file)
+grep -q '^META_GRAPH_URL=' laravel-ref/.env || printf '\nMETA_GRAPH_URL=http://127.0.0.1:9\nINSTAGRAM_UNIFIED_GRAPH_URL=http://127.0.0.1:9\n' >> laravel-ref/.env
 node manifest/ingest.mjs --refresh-registration; bash servers.sh start; echo "$(git log --oneline -1 | cut -c1-70)"

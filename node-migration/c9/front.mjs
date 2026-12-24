@@ -1,6 +1,7 @@
 // C9 — صفحاتُ الزبون: بالمضيف وبـ/s/، لغتان، زائرٌ جديد وزائرٌ بجلسة وتاجرٌ داخل. الجسمُ بايتًا ببايت (عدا رمز CSRF)، والترويسات، والكعكات بخصائصها، وصفُّ الجلسة.
 //   node c9/front.mjs [--only نمط] [--show N]
 import http from 'node:http'
+import { beforeTheMiddleware, EVERYWHERE } from '../auto/lib.mjs'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { actor, db, id, L as REF, N as SLOT, OUT, payload, q, world } from './world.mjs'
@@ -26,7 +27,7 @@ const spot = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; c
 export function differ(a, b) {
   const out = []
   if (a.status !== b.status) out.push(`status ${a.status} ≠ ${b.status}`)
-  for (const h of HEAD) { const [x, y] = [a, b].map((r) => (r.headers[h] === undefined ? undefined : norm(Buffer.from(String(r.headers[h]), 'latin1')))); if (x !== y) out.push(`${h}: ${x} ≠ ${y}`) }
+  for (const h of HEAD) { if (a.headers[h] === undefined && EVERYWHERE[h] !== undefined && b.headers[h] === EVERYWHERE[h] && beforeTheMiddleware({ status: a.status })) continue /* ترويساتُ الأمان على كلّ ردّ: فرقٌ مقصود (ج٤-٩) */; const [x, y] = [a, b].map((r) => (r.headers[h] === undefined ? undefined : norm(Buffer.from(String(r.headers[h]), 'latin1')))); if (x !== y) out.push(`${h}: ${x} ≠ ${y}`) }
   const [x, y] = [cookies(a), cookies(b)].map((c) => c.join(' | ')); if (x !== y) out.push(`cookies ${x} ≠ ${y}`)
   const debug = (x) => (a.status >= 400 && /json/.test(a.headers['content-type']) ? JSON.stringify({ message: JSON.parse(x).message }) : x) // APP_DEBUG في المرجع يزيد أثر الاستثناء
   if (/pdf/.test(a.headers['content-type'] ?? '') && /pdf/.test(b.headers['content-type'] ?? '')) { // ورقةُ mPDF وورقةُ Chromium: المقاسُ وعددُ الصفحات هنا، ومحتواها قيسَ عند C15

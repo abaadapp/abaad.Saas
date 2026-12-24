@@ -114,6 +114,7 @@ async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [numbe
 }
 
 async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: Entered): Promise<unknown> {
+  ctx.response.header('cache-control', 'no-cache, private') // افتراضيُّ Symfony لكلّ ردٍّ؛ والتغذياتُ والورقُ تكتب فوقه
   const route = ctx.route!.name!.split(':')[0]
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = isJson(ctx)

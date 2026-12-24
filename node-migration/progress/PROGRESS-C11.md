@@ -1,9 +1,35 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 15:32 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-24 17:56 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
+**Expenses (from `CLAIMS.md`, 2026-12-24)**: ten routes in `server/app/purchases/expenses/`: `GET /admin/expenses` with Saud's supplier purchases, `scope`, `paid`, `DELETE`, `restore`, `purge`, `attachment`, and `/admin/expense-types` x3. `POST /admin/expenses` stays with L-T5B and is not served here.
+
+| step, final code | result |
+|---|---|
+| constants, views, xlsx parts | PASS |
+| `c11/writes.mjs` (all scenarios of the section, expenses and Saud's bills included) | 996 scenarios, 0 differences |
+| `c11/pages.mjs` (all pages, all actors) | 5 682 comparisons, 0 differences |
+| `c11/matrix.mjs` | 1 512 decisions, 0 different |
+| `c11/clock.mjs` | 3 moments, 0 differences |
+| `c11/vectors.mjs` | 57 150 vectors in 37 functions, 0 differences |
+
+The steps are those of `run.sh`, run on two test copies side by side, not as one `run.sh`. `run-all.sh` was not run: it needs the merge (§8). The other sections' own tests were not run here.
+
+Mutants of `expenses/`: 513; 477 killed, 36 left, each with a reason in `c11/MUTANTS.md`. The files changed for it (`http.ts`, `support/ledger.ts`, `support/supplier_payments.ts`) were counted again: 272, 248 killed, 24 left with reasons. Whole section: 3 966 mutants, 250 left.
+
+**Supplier bills of shop 5 (C13's list in `INBOX-FROM-C13.md`)**: 82 scenarios in `c11/scenarios_saud.mjs`, 0 different; after each money step the expenses screen is compared too. Added, each in the legacy, monthly and direct mode (26 per mode):
+- approve; approve and pay from the bank; approve and pay from cash
+- pay from the bank, from cash, the whole rest, more than the rest, from a neighbour's bank account
+- the same request key twice; one key for bank and then cash
+- reverse; reverse twice; pay after a reverse; cancel after a reverse; cancel a paid bill
+- refusals: pay, reverse and approve without the permission; reverse with the pay permission only; pay with it is accepted
+- a bill of another shop, and another shop on this bill
+- at once: two payments with one key, two payments with two keys, a payment and its reverse
+
+And four across a switch: approved before monthly or direct, then paid and reversed; paid in monthly or direct, then back to legacy and reversed.
+
 **INBOX 2026-12-24 09:57 and 10:19**: `migration/nodejs` merged (`9b357720f`, Laravel v6.753 `768068b8e`), `laravel-ref` re-synced in the three test copies before any comparison. Node now follows the fixed behaviour:
 
 | fix | in Node | proof (Laravel and Node side by side) | mutant |
@@ -29,23 +55,25 @@
 
 `c11/intended.mjs` is gone: its two differences (C11-2, C11-9) no longer exist. `run-all.sh` was **not** run again after this merge: only files of this section changed.
 
-**Mutants**: 3 448; 3 236 killed, 212 left, each with its own reason in `c11/MUTANTS.md`. Only the files changed in this round were counted again; the 142 left in the other files are those of the last round, whose code did not change. The count for the import reader was first too good: a mutant that survived needed more than the 20-second limit and was booked as killed. The tool now sees a slow run from a stuck one, retries a crash, and records what killed each mutant; the whole reader was counted again.
+**Mutants in that round**: 3 448; 3 236 killed, 212 left, each with its own reason in `c11/MUTANTS.md`. Only the files changed in this round were counted again; the 142 left in the other files are those of the last round, whose code did not change. The count for the import reader was first too good: a mutant that survived needed more than the 20-second limit and was booked as killed. The tool now sees a slow run from a stuck one, retries a crash, and records what killed each mutant; the whole reader was counted again.
 
 Defects of mine found by the mutants and fixed: formula text in ODS files (`;` outside brackets, FLOOR/CEILING, matrix separators), an empty numeric cell without a type in XLSX, and an ODS row repeated a million times that kept the server busy for nothing.
 
 
 **Before this round** (against v6.747): merge, converter reading, the `auto/params.mjs` fix (§8), clock test, C7's `reverse` tried (43 of 43 scenarios equal, waits for its merge), one full `run-all.sh`: 15 steps PASS, t12 SKIP, t3d FAIL 2 of 2 510 (Laravel's own check before its transaction, `OrderCorrection::assertTaxStands`; t3d passes alone).
 
-Route list with middleware, services and handler: `c11/routes.md`: 49 routes, 44 served by Node; the other 5 are the PDF routes (C15) and `admin.suppliers.xlsx` (C2).
+Route list with middleware, services and handler: `c11/routes.md`: 62 routes, 54 served by Node; the other 8 belong to C15 (PDF), C2 (XLSX) and L-T5B (`POST /admin/expenses`).
 
 Seed (`c11/world.mjs`) is built through Laravel's own HTTP routes. No ledger row is inserted by hand.
 
 ## 3. In progress · Next
-**Next: the ten expense routes** that `CLAIMS.md` gave to this section today (`/admin/expenses` index, scope, paid, destroy, restore, purge, attachment; `/admin/expense-types` x3), index with Saud's supplier purchases first; and the missing scenarios for supplier bills of shop 5 (C13's message, `INBOX-FROM-C13.md`). Not started. Four newer commits of `migration/nodejs` (transfers, shared refusal texts) are not merged here yet; they touch no file of this section.
+**Next**: wait for the merge of the expense routes, then `run-all.sh` with the hooks of §8. `migration/nodejs` is merged up to `2fdd0405e`.
 
 The switch to C7's `reverse` waits for its merge.
 
 ## 4. Not complete / debt
+- **Expense policies that Laravel does not offer** (`expense_prepaid`, `outflow_bank_choice`, `expense_accrual`, `boutique_cash_rows`: marked unavailable in its registry, so no shop can turn them on). Their branches are written only where they are a line or two and are **not proven**. A prepaid expense throws on purpose instead of posting a wrong entry. Port and test them if a policy opens.
+- **Boutique sheet paid from the expenses screen**: `expenses/sheets.ts` holds my own copy of the read side of `BoutiqueHolds`/`BoutiqueReturns`. C14 has `products/support/boutique_sheets.ts` on `migration/integration`; one copy should go after the merge.
 - XLS "protected" with Excel's default password is refused (C11-8); Laravel opens it.
 - File types are known as far as the rules here ask (C11-10): a file of a rare type with `%PDF-` inside its first kilobyte may be taken for a PDF where libmagic names it otherwise. It is then shown as a PDF with nosniff.
 - A CSV cell that starts with `=`, ends with a comma and holds a function call with a wrong number of arguments, or two operands without an operator, may be judged differently (C11-7): Node may refuse the file where Laravel reads the text, or the reverse.
@@ -80,12 +108,17 @@ Older findings, unchanged:
 ## 8. Hooks needed in shared files
 - `server/start/routes.ts`: add `import './routes_c11.js'` (applied to a test copy by `c11/hooks.py`).
 - **`auto/params.mjs`, for C13**: `schema()` sets the module variable `cols = {}` and then awaits the query that fills it. Actors run in parallel, so a second caller sees the empty object, takes it for the finished schema and drops the variants of its route: the first route with a parameter loses checks at random. Fix: fill a local `const all = {}` and write `cols = all` after the query. `c11/hooks.py` applies exactly this to a test copy; with it `auto-get` passes and the 16 missing checks of `/admin/products/{id}` are back.
-- **`reverse`, when `console/support/ledger_reverse.ts` (C7) is merged**: in `purchases/support/ledger.ts` replace the function by `export { reverse } from '../../console/support/ledger_reverse.js'` and keep the three document names. Tried, see §2.8.
+- **`reverse`, when `console/support/ledger_reverse.ts` (C7) is merged**: in `purchases/support/ledger.ts` replace the function by `export { reverse } from '../../console/support/ledger_reverse.js'` and keep the document names (`EXPENSE` is now the fourth). On `migration/integration` the function is already replaced: at the merge check that a soft-deleted expense gives no source, as Laravel does.
 - `run.sh` needs `libfaketime` on the machine (`apt-get install libfaketime`, or `C11_FAKETIME=<path>`); without it the step fails by name, it is not skipped.
 
 ## 9. Ported services
 | PHP | TypeScript (`server/app/purchases/`) | proof |
 |---|---|---|
+| `ExpenseController::{index,markPaid,destroy,updateScope}`, `TrashController::{restore,purge}` for expenses, `FinancialAttachmentController::expense`, `ExpenseTypeController::*` | `expenses/index.ts`, `expenses/actions.ts`, `expenses/types.ts` | scenarios, pages |
+| `ExpenseTotals`, `ExpenseScope`, `Books::recordExpense` and its reversal | `expenses/index.ts`, `expenses/scope.ts`, `expenses/posting.ts` | scenarios, pages |
+| `BooksPeriod::{describe,resolve,reason}` for expense corrections | `expenses/books_period.ts` | scenarios, pages |
+| `SaudPurchases`, `SupplierBillRows`, `SupplierBillOverlap` | `expenses/supplier_purchases.ts` | pages, scenarios |
+| `BoutiqueHolds::{heldOn,payNow,paying,withhold}` (for paying a sheet) | `expenses/sheets.ts` | scenarios |
 | `PurchaseOrderTotals::*` | `support/totals.ts` | 12 500 vectors + scenarios |
 | `PurchaseOrders::{nextNumber,defaultSupplierId}`, `PurchaseUnits::*`, `Vat::{enabled,rate}` | `support/purchase_orders.ts`, `support/settings.ts` | scenarios, pages |
 | `StockPurchases::create` | `support/purchase_orders.ts` | scenarios |
@@ -104,4 +137,4 @@ Older findings, unchanged:
 | `Demo::{suppliers,products,reorderSuggestions}`, `ImageVariants::url` | `suppliers.ts`, `products.ts`, `orders.ts` | pages |
 | `ImportSession`, `Pagination::meta`, `Storage::store/response` for the private disk | `import.ts`, `http.ts` | scenarios |
 
-Not ported (belong to the expenses screens, L-T5B): `SupplierBillRows`, `SupplierBillOverlap`, `SaudPurchases::forExpenses`.
+Not ported here: `ExpenseController::store` (L-T5B, `t2/expense.ts`) and `admin.expenses.xlsx` (C2).

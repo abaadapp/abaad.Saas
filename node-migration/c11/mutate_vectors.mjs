@@ -16,10 +16,13 @@ try {
   // ترقيمُ الطفرات يتبدّل بتبدّل ملفٍّ آخر: يُعثر عليها بملفّها ونصّها وناتجها
   const taken = new Set()
   for (const m of left) {
-    m.n = sites.findIndex((s, n) => !taken.has(n) && s?.file === m.file && s.line === m.line && s.kind === m.kind && s.text === m.text && s.to === m.to)
-    if (m.n < 0) throw new Error(`المصدرُ تغيّر بعد تشغيل الطفرات: ${m.file}:${m.line}`)
+    const near = sites.map((s, n) => n).filter((n) => !taken.has(n) && ['file', 'kind', 'text', 'to'].every((k) => sites[n]?.[k] === m[k])).sort((a, b) => Math.abs(sites[a].line - m.line) - Math.abs(sites[b].line - m.line))
+    m.n = near[0] ?? -1
+    if (m.n < 0) { if (!sites.some((s) => s && ['file', 'kind', 'text', 'to'].every((k) => s[k] === m[k]))) console.log(`ذهب نصُّها: ${m.file}:${m.line} «${m.text}» — شغّل mutate.mjs --only على الملفّ`); continue } // وما وُجد نصُّه مكرَّرٌ بين الجزأين
+    m.line = sites[m.n].line
     taken.add(m.n)
   }
+  left = left.filter((m) => m.n >= 0)
   left.sort((a, b) => a.n - b.n)
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {

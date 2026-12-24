@@ -60,8 +60,9 @@ const KINDS = {
   localName: [() => times(3000, () => ({ name: times(1 + int(3), () => pick(words)).join(pick([' ', '  ', '-'])), ...(r() < 0.6 ? { name_en: pick([null, '', ' ', 'Given', 'اسم']) } : {}), phone: '1' })), (c) => names.localName(c)],
   toArabic: [() => times(2000, () => times(int(5), () => pick(words)).join(pick([' ', '\u00a0', '-', ' - ']))), (c) => names.toArabic(c)],
   displayName: [() => times(400, () => ({ label: pick([null, '', '0', 'الجاري']), bank_name: pick([null, '', 'بنك']), iban: pick([null, '', 'OM12', 'OM000123456', '0']), account_name: pick([null, '', 'توفير', '0']) })).flatMap((c) => [c, { __en: c }]), (c, l) => payments.displayName({ __: (s) => trans(l, s) }, c)],
+  pair: [() => ['الاسم', 'المورد', 'الهاتف', 'الإجمالي', 'لا ترجمةَ له', 'PDF', '', 'سند مورّد', 'أمر شراء'].flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.pair(c)],
   dirOf: [() => times(600, () => [pick(['', '123', 'شركة A', 'A شركة', '٤٥ abc', '— «', 'é', '12 ب', '\u200f1', null]), pick([null, 'ltr'])]).flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.dirOf(...c)],
-  tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],
+  tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1]), times(600, () => [...times(2, () => '#' + times(3, () => int(pick([13, 40, 256])).toString(16).padStart(2, '0')).join('')), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],
   // بلا توقيعاتِ أنواعٍ أخرى (ARC بـ1a، وJXL بـff0a، وPCX بـ0a00): تلك لـsniffMime
   fileKind: [() => {
     const chars = [[97, 98, 32, 10, 13, 0xd8, 0xb3], [7, 8, 11, 12, 27, 0xe9, 128, 133], [0], [127], [1, 6, 14, 24, 31], [0x40, 0xc1, 0x15, 0x25, 0x16, 0x2f, 5, 0xe1, 0xff]], some = () => { const kinds = [chars[0], ...(r() < 0.5 ? [pick(chars)] : []), ...(r() < 0.3 ? [pick(chars)] : [])]; return Buffer.from(times(1 + int(9), () => pick(r() < 0.6 ? kinds[0] : pick(kinds)))) }
@@ -75,7 +76,7 @@ const KINDS = {
   sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
   formats: [() => formats(mulberry32(7)).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
   formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
-  columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
+  columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000', '2026-02-30', '2026-11-31', '2026-12-20 23:59:59', '2026-1-5 1:2:3', '2024-02-29', '0001-01-01', '9999-12-31', '2026-12-20 24:00:00', '2026-06-31 10:00:00'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
   parseDate: [() => DATES.filter((d) => CLOCK || !/now|monday|tomorrow|yesterday/.test(d)), (c) => { const d = ctx.parseDate(c); return [d.toFormat('yyyy-MM-dd'), d.toFormat('HH:mm:ss'), Math.floor(d.toSeconds())] }],
 }
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? (Object.keys(v).length ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : []) : v)

@@ -1,5 +1,4 @@
 // C11 — حكمُ كلّ طفرةٍ لم تُقتل: لماذا لا أثرَ لها. [الملفّ، أوّلُ النصّ، الناتج أو null لأيّ ناتج، السبب]. ما لا سطرَ له هنا يخرج في التقرير «غيرُ مثبَت».
-const POOL = 'Sequential requests: the session write that follows takes the same pooled connection and ends the transaction. Killed or not by the parallel run is stated in the table header.'
 export const VERDICTS = [
   // ── ctx.ts
   ['ctx.ts', 'e instanceof Abort && e.status === 404', 'true', 'Services called inside these catch blocks throw no Abort but the 404 of find().'],
@@ -122,7 +121,52 @@ export const VERDICTS = [
   ['support/supplier_payments.ts', '!seen', 'true', 'The entry was created three statements above; no transaction can point to it yet.'],
   ['support/supplier_payments.ts', 'supplier', 'true', 'supplier_id is not null and a supplier with bills cannot be deleted.'],
   ['support/supplier_payments.ts', 'last', 'true', "For a shop without transactions int('') + 1 is 1 as well."],
-  // ── صيغةُ الملفّات
-  ['support/sheet/xls.ts', 'root', null, null],
+  // ── عزلُ المتجر في قراءةٍ ثانية: من أين جاء المعرّف
+  ['import.ts', "'select * from suppliers where business_id = $1 and id = $2", null, 'targetId was read a request earlier from suppliers of this shop and kept in the server-side session row; the preview is refused for another shop or user.'],
+  ['invoices.ts', "'select 1 from journal_entries where business_id = $1 and sourceable_type", null, 'invoice.id comes from find(), limited to the shop; post() writes the shop of the bill on every entry.'],
+  ['invoices.ts', "'select 1 from supplier_invoices where business_id = $1 and supplier_id", null, 'supplier_id passed the rule exists:suppliers,id,business_id, and every bill carries the shop of its supplier.'],
+  ['orders.ts', "'select * from goods_receipt_notes where business_id = $1 and purchase_order_id", null, 'po comes from find(), limited to the shop; record() writes the shop of the order on every note.'],
+  ['support/bill_mode.ts', "'select name, cost from products where business_id = $1", null, 'product_id passed the rule exists:products,id,business_id.'],
+  ['support/goods_receipts.ts', "'select * from purchase_orders where business_id = $1", null, 'The id comes from a row already read with the shop filter: the order of find(), or the order of a note or bill of the shop.'],
+  ['support/goods_receipts.ts', "'select * from goods_receipt_notes where business_id = $1", null, 'note.id comes from find(), limited to the shop.'],
+  ['support/goods_receipts.ts', "'select * from products where business_id = $1", null, 'product_id of an order line was kept by lines() only if the product belongs to the shop.'],
+  ['support/purchase_orders.ts', "'select 1 from supplier_invoices where business_id = $1", null, 'supplier.id was read with the shop filter above, and every bill carries the shop of its supplier.'],
+  ['support/settlements.ts', "'select * from supplier_settlements where business_id = $1", null, 'settlements.ts one() has just read the same id with the shop filter.'],
+  ['support/settlements.ts', "'select * from supplier_settlement_payments where business_id = $1 and settlement_id", null, 's.id was read with the shop filter, and a payment carries the shop of its settlement.'],
+  ['support/settlements.ts', "'select * from supplier_invoices where business_id = $1 and id = any", null, 'The ids come from the lines of a payment of this shop.'],
+  ['support/settlements.ts', "'select * from bank_accounts where business_id = $1'", null, 'Only a map from id to name; it is read with the account ids of this shop\'s own payments.'],
+  ['support/supplier_invoices.ts', "'select * from supplier_invoices where business_id = $1 and id", null, 'The caller read the same id with the shop filter.'],
+  ['support/supplier_invoices.ts', "`select id from journal_entries where business_id = $1", null, 'i.id was read with the shop filter; post() writes the shop of the bill on every entry.'],
+  ['support/supplier_payments.ts', "'select id from transactions where business_id = $1", null, 'entry.id was created three statements above in this shop.'],
+  ['support/supplier_payments.ts', "'select * from journal_entries where business_id = $1 and sourceable_type", null, 'i.id was read with the shop filter; post() writes the shop of the bill on every entry.'],
+  // ── قواعدُ الطلب تسبق
+  ['orders.ts', '!items.length', 'false', 'items: min:1 and items.*.quantity: integer, min:1 leave at least one line; lines() drops only quantities below 1.'],
+  ['orders.ts', 'per > 0', 'true', 'items.*.units_per_purchase_unit: min:0.001; null is 1.'],
+  ['support/settings.ts', "name === ''", 'false', "unit: required, string, after TrimStrings: '' never reaches it."],
+  ['orders.ts', '!(e instanceof ReceiveRefused)', 'false', 'reject() reads a row that find() has just read and updates it: ReceiveRefused is the only error it throws while the database answers.'],
+  ['ctx.ts', 'outer', 'true', 'An error of a nested transaction always reaches the outer one (no catch between them, except the retry in settlement_open.ts that the shop lock excludes), which rolls everything back.'],
+  // ── قارئاتُ الجداول
+  ['support/plain_text.ts', 'c < 128', null, 'Character 128 is not a control character for the pattern that follows.'],
+  ['support/sheet.ts', '256 * 1024', null, 'Memory limit for a decompressed part; the upload is limited to 5 MB. Read once when the module loads, before a mutant can be chosen.'],
+  ['support/sheet.ts', 'i < lines.length', null, 'One more turn adds the word undefined, which holds no quote, so the open quote still ends the loop and the line is dropped the same way.'],
+  ['support/sheet/cell.ts', 'this.height * this.width', null, 'Memory limit of the reader, above every file that the upload limit allows to fill.'],
+  ['support/sheet/cell.ts', 'MAX * 4', null, 'Memory limit of the reader.'],
+  ['support/sheet/cell.ts', '++this.count > MAX', null, 'Memory limit of the reader: one cell more or less.'],
+  ['support/sheet/cell.ts', 'row < 0 || column < 0', null, 'column < 0 never happens: every reader refuses or skips such a cell before set().'],
+  ['support/sheet/formula.ts', "c > '\\x7f'", null, 'Differs for the character DEL only, which starts no token: the first half of the condition refuses it.'],
+  ['support/sheet/formula.ts', 'Number(x) < Number(y)', null, 'Equal numbers have same = true, and less is ANDed with !same.'],
+  ['support/sheet/formula.ts', 'text(s).length * Number(n) > 200_000', null, 'Avoids building a long string; limited() refuses everything above 32 767 with the same code.'],
+  ['support/sheet/formula.ts', 'r2 - r1', null, 'Size limit of a range: a formula above it is reported as not calculated (C11-7), never with another value.'],
+  ['support/sheet/formula.ts', 'c2 - c1', null, 'Size limit of a range: a formula above it is reported as not calculated (C11-7), never with another value.'],
+  ['support/sheet/formula.ts', '(r2 - r1 + 1) * (c2 - c1 + 1)', null, 'Size limit of a range: a formula above it is reported as not calculated (C11-7), never with another value.'],
+  ['support/sheet/text.ts', 'n > 0', null, "name.slice(0, 0) is '' and no entity has an empty name."],
+  ['support/sheet/text.ts', 'end < 0', 'false', 'The script then runs to the end of the file, and text after the last flush is never written to a cell.'],
+  ['support/sheet/xls.ts', 'b.length < 512', null, 'A file of 512 bytes is a header without sectors: no workbook is found either way.'],
+  ['support/sheet/xls.ts', 'left > 0', null, 'Only files with more than 109 FAT sectors (above 7 MB, over the upload limit) have a DIFAT chain; its count and its end marker agree.'],
+  ['support/sheet/xls.ts', 'next < FREE', null, 'Only files with more than 109 FAT sectors (above 7 MB, over the upload limit) have a DIFAT chain.'],
+  ['support/sheet/xls.ts', 'table.push(...part)', null, 'Only files with more than 109 FAT sectors (above 7 MB, over the upload limit) have a DIFAT chain.'],
+  ['support/sheet/xls.ts', 'n < FREE', null, 'No sector has the number 0xFFFFFFF0; past the end mark a read returns an empty buffer.'],
+  ['support/sheet/xls.ts', 'out.length <= links.length', null, 'Guard against a chain that points back to itself; a valid chain is never longer than the table.'],
+  ['support/sheet/xls.ts', 'p + 4 <= b.length', null, 'A last record without data is EOF, and the end of the stream ends the loop as well.'],
+  ['support/sheet/xls.ts', 'r.id === 0x0a', 'false', 'The globals end there; the records read after it in the sheets are none of the five kinds used here.'],
 ]
-export const POOLED = POOL

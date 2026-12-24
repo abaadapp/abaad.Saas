@@ -6,7 +6,7 @@ import pg, { type PoolClient } from 'pg'
 import { Ctx as Console, type Row } from '../console/ctx.js'
 import { LedgerRefused } from '../console/support/ledger.js'
 import { DateTime, now, APP_TZ } from '../console/clock.js'
-import { carbonParse, createFromFormat, parseTime, tzOffset } from '../core/validation/timelib.js'
+import { carbonParse, formatTime, parseTime, tzOffset } from '../core/validation/timelib.js'
 import { isNumericStr, str, type PhpValue } from '../core/validation/php.js'
 import { C } from '../settings/constants.js'
 import { logActivity } from '../settings/activity.js'
@@ -167,20 +167,15 @@ export function parseDate(v: unknown): DateTime {
 export function columnDate(v: unknown): string | null {
   if (v === null || v === undefined || v === '') return null
   const s = str(v as PhpValue)
-  let d: DateTime
-  if (isNumericStr(s)) d = DateTime.fromSeconds(Math.floor(Number(s)), { zone: APP_TZ })
-  else if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(s)) {
-    const at = createFromFormat('Y-m-d', s)
-    d = at ? wall(at.sse, null).startOf('day') : parseDate(s)
-  } else {
-    const at = createFromFormat('Y-m-d H:i:s', s)
-    d = at ? wall(at.sse, null) : parseDate(s)
-  }
-  return d.toFormat('yyyy-MM-dd HH:mm:ss')
+  // ‎createFromFormat‎ بالصيغتين اللتين يجرّبهما Laravel قبل parse يعطي ما يعطيه parse نفسُه لكلّ ما تقبله قاعدةُ date
+  if (isNumericStr(s)) return formatTime({ sse: Math.floor(Number(s)), us: 0 }, 'Y-m-d H:i:s')
+  if (parseTime(s)?.haveZone) return parseDate(s).toFormat('yyyy-MM-dd HH:mm:ss')
+  const at = carbonParse(s)
+  if (!at) throw new Error(`Could not parse '${s}'`)
+  return formatTime(at, 'Y-m-d H:i:s') // بجدول مناطق PHP: مسقطُ قبل 1920 فيه غيرُها في ICU
 }
 /** ‎now()->toDateString()‎ */
 export const today = (): string => now().toFormat('yyyy-MM-dd')
-export const dayOf = (v: string | null): string | null => (v === null ? null : v.slice(0, 10))
 /** ‎$s ?: null‎ */
 export const orNull = <T>(v: T): T | null =>
   v === undefined || v === null || (v as unknown) === '' || (v as unknown) === '0' || (v as unknown) === 0 || (v as unknown) === false

@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { canon as same } from './canon.mjs'
 import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
+const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', 'supplier_settlement_payments', 'supplier_settlements', 'journal_entries', 'suppliers', 'products']
 const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
@@ -68,13 +69,17 @@ async function send(base, step, dflt) {
   return r
 }
 let start = null
+const orders = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])))
 export async function side(base, def) {
+  // متزامنٌ يقرّر ترتيبُه نتيجتَه (either): مرجعُه كلُّ ترتيبٍ ممكنٍ في Laravel واحدًا بعد واحد، ويجب أن يساوي Node أحدَها
+  if (def.either && base === L) { const alts = []; for (const order of orders(def.steps[0].parallel)) alts.push(await side(L, { ...def, either: false, steps: order.map((s) => ({ ...s })) })); return { alts } }
   if (def.read) return { replies: [await send(base, def.steps[0], def.as)], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   const placed = Object.entries(def.pub ?? {}).map(([f, b]) => { const at = resolve(PUBLIC, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
   start = await state.dumpState(NOISE)
+  const [{ first }] = await q('select pg_current_xact_id()::text as first')
   const began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
@@ -82,21 +87,35 @@ export async function side(base, def) {
   for (const f of placed) rmSync(f, { force: true })
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  // معاملةٌ تُركت بلا commit يختمها ما بعدها على الاتّصال نفسه: صفوفُها عندئذٍ برقم معاملة كتابةِ الجلسة
+  const open = base !== N ? [] : (await q(`select distinct t from (${TABLES.map((t) => `select '${t}' as t, xmin::text as at from ${t}`).join(' union all ')}) w where at::bigint > ${first} and at in (select xmin::text from sessions)`)).map((r) => `كُتب ${r.t} في معاملة الجلسة`)
   const end = await state.dumpState(NOISE), after = disk()
   const name = (f) => f.replace(FILE, '$1«name»$2')
+  // أرقامٌ لا قيدَ فرادةٍ عليها: لا تتكرّر ولو تزامن أصحابُها
+  const twice = (await q(`select what from (select 'رقمُ أمر ' || number as what, business_id from purchase_orders union all select 'مرجعُ معاملة ' || reference, business_id from transactions where reference is not null union all select 'إعداد ' || key, business_id from settings where business_id is not null) w group by business_id, what having count(*) > 1`)).map((r) => 'تكرّر ' + r.what)
   return {
     replies, sessions, rows: await delta(start, end, began),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
-    broken: [...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
+    broken: [...open, ...(def.steps.some((s) => s.parallel) ? twice : []), ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
   }
 }
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
+const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
 export function compare(def, l, n) {
+  if (l.alts) {
+    const tries = l.alts.map((a) => {
+      const diffs = [], eq = (what, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) diffs.push({ what, laravel: x, node: y }) }
+      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken])
+      return diffs
+    })
+    const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
+    return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
+  }
   if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }

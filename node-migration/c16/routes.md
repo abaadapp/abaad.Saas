@@ -19,7 +19,7 @@
 | POST | `/admin/integrations/instagram/connect` | complete | 4 سيناريو |
 | POST | `/admin/integrations/instagram/disconnect` | complete | 4 سيناريو |
 | GET | `/admin/integrations/instagram` | complete | 9 سيناريو · 76 طلب صفحة |
-| GET | `/admin/integrations/whatsapp-business` | complete | 26 سيناريو · 148 طلب صفحة |
+| GET | `/admin/integrations/whatsapp-business` | complete | 28 سيناريو · 148 طلب صفحة |
 | POST | `/admin/integrations/whatsapp/auto-reply` | complete | 26 سيناريو |
 | POST | `/admin/integrations/whatsapp/automations/{automation}/status` | complete | 6 سيناريو |
 | DELETE | `/admin/integrations/whatsapp/automations/{automation}` | complete | 4 سيناريو |
@@ -29,15 +29,15 @@
 | POST | `/admin/integrations/whatsapp/billing/request` | complete | 22 سيناريو · منها تزامن |
 | POST | `/admin/integrations/whatsapp/billing/retry` | complete | 12 سيناريو |
 | DELETE | `/admin/integrations/whatsapp/connect` | complete | 4 سيناريو |
-| POST | `/admin/integrations/whatsapp/connect` | complete | 56 سيناريو |
+| POST | `/admin/integrations/whatsapp/connect` | complete | 61 سيناريو |
 | POST | `/admin/integrations/whatsapp/embedded-signup/callback` | complete | 59 سيناريو · منها تزامن |
 | POST | `/admin/integrations/whatsapp/guided-orders` | complete | 4 سيناريو |
 | POST | `/admin/integrations/whatsapp/mode` | complete | 11 سيناريو |
 | POST | `/admin/integrations/whatsapp/numbers` | complete | 6 سيناريو |
 | POST | `/admin/integrations/whatsapp/packs` | complete | 3 سيناريو |
 | POST | `/admin/integrations/whatsapp/register` | complete | 5 سيناريو |
-| POST | `/admin/integrations/whatsapp/test` | complete | 67 سيناريو |
-| GET | `/admin/integrations/whatsapp` | complete | 81 سيناريو · 148 طلب صفحة |
+| POST | `/admin/integrations/whatsapp/test` | complete | 71 سيناريو |
+| GET | `/admin/integrations/whatsapp` | complete | 83 سيناريو · 148 طلب صفحة |
 | GET | `/admin/integrations` | complete | 27 سيناريو · 148 طلب صفحة |
 | POST | `/admin/marketing/whatsapp/campaigns/optouts` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
 | POST | `/admin/marketing/whatsapp/campaigns/preview` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
@@ -58,7 +58,7 @@
 | POST | `/admin/whatsapp-inbox/{chat}/follow-up` | complete | 30 سيناريو |
 | GET | `/admin/whatsapp-inbox/{chat}/older` | complete | 20 سيناريو · 28 طلب صفحة |
 | POST | `/admin/whatsapp-inbox/{chat}/order/close` | complete | 28 سيناريو · منها تزامن |
-| POST | `/admin/whatsapp-inbox/{chat}/order/resend-link` | complete | 40 سيناريو |
+| POST | `/admin/whatsapp-inbox/{chat}/order/resend-link` | complete | 42 سيناريو · منها تزامن |
 | POST | `/admin/whatsapp-inbox/{chat}/order/resend-paid` | complete | 29 سيناريو |
 | POST | `/admin/whatsapp-inbox/{chat}/order/take-over` | complete | 27 سيناريو · منها تزامن |
 | POST | `/admin/whatsapp-inbox/{chat}/reply` | complete | 71 سيناريو · منها تزامن |
@@ -75,4 +75,4 @@
 | GET | `/webhooks/whatsapp/m/{key}` | complete | 5 سيناريو |
 | POST | `/webhooks/whatsapp/m/{key}` | complete | 14 سيناريو |
 | GET | `/webhooks/whatsapp` | complete | 5 سيناريو |
-| POST | `/webhooks/whatsapp` | complete | 413 سيناريو · منها تزامن |
+| POST | `/webhooks/whatsapp` | complete | 434 سيناريو · منها تزامن |

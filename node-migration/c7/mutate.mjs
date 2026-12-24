@@ -15,7 +15,7 @@ mkdirSync(OUT, { recursive: true })
 const TESTS = {
   'chart.ts': [/finance\/chart/, /ledger\/chart|edges\/(شجرة|بلا)/], 'journal.ts': [/finance\/journal/, /ledger\/journal|closed\/(قيد|عكس)|edges\/(?!بنك)/], 'banks.ts': [/finance$|statement\/?\d*$/, /ledger\/banks|closed\/(بنك|ledger\/banks)|edges\/(بنك|شجرة|بلا)/],
   'assets.ts': [/finance\/assets/, /ledger\/assets|closed\/(أصل|إهلاك|استبعاد)|edges\/شجرة/], 'overview.ts': [/balance-sheet|summary|dues/, /views\/(المستحقّات|الملخّص)|edges\/شجرة/], 'movements.ts': [/transactions/, /receivables\/حركة|views\/الحركات|edges\/(مبلغ|بلا)/], 'receivables.ts': [/receivables/, /ائتمان|الذمم/],
-  'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة)|edges\/شجرة/],
+  'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة|عالَم\/صرف)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة|عالَم\/(صرف|صفحات|سباق))|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob/],
   'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/(بنك|كشف)/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
   '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص|الذمم)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات|بوتيك/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
@@ -63,7 +63,10 @@ if (worker === null) {
   const { q, db, fetchPage, gaps, L } = await import('../auto/lib.mjs')
   const R = await import('./runner.mjs'), jarOf = R.jarOf, { jobs, settle } = await import('./page-list.mjs')
   const from = opt('--from', null), asked = from && new Set(readFileSync(from, 'utf8').split('\n'))
-  const list = mutants().filter((m) => only.test(m.id) && (!asked || asked.has(m.id))), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
+  // ‎--since <نتيجة دورةٍ صالحة>‎: ما قُتل فيها ولم يتبدّل سطرُه يبقى حكمُه، ويُحكم على الباقي (الناجي والجديد)، والجدولُ للكلّ
+  const since = opt('--since', null), before = new Map(since ? JSON.parse(readFileSync(since, 'utf8')).filter((r) => r.by).map((r) => [r.id, r]) : [])
+  const all = mutants(), kept = all.filter((m) => before.has(m.id)).map((m) => before.get(m.id))
+  const list = all.filter((m) => !before.has(m.id) && only.test(m.id) && (!asked || asked.has(m.id))), slim = (r) => ({ status: r.status, location: r.location, ctype: r.ctype, headers: r.headers, page: r.page, json: r.json, text: r.page || r.json ? '' : r.text, bytes: r.bytes })
   const cache = { jars: {}, scenarios: {}, pages: [] }
   if (!A.includes('--reuse')) {
   const actors = new Set(jobs('ar').map((j) => j.a)); for (const f of FILES) for (const d of await R.load(f)) actors.add(d.actor)
@@ -96,18 +99,18 @@ if (worker === null) {
   const said = done.map((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
   // ما قتله فحصٌ يسقط على السليمة في العامل نفسه لم يُحكم عليه: يُعاد بـ‎--from results/void.txt‎
   const voided = said.flatMap((l) => { const v = new Set(l.filter((r) => r.void).map((r) => r.void)); return l.filter((r) => r.by && v.has(nameOf(r.by))) }), gone = new Set(voided.map((r) => r.id))
-  const rows = said.flat().filter((r) => r.id && !gone.has(r.id)); writeFileSync(resolve(OUT, 'void.txt'), [...gone].join('\n') + '\n')
+  const judged = said.flat().filter((r) => r.id && !gone.has(r.id)), rows = [...judged, ...kept]; writeFileSync(resolve(OUT, 'void.txt'), [...gone].join('\n') + '\n')
   for (const w of new Map(said.flat().filter((r) => r.void).map((r) => [r.void, r.why])).values()) console.log('فحصٌ لا يُعتمد عليه: ' + w)
   const file = resolve(import.meta.dirname, 'equivalent-mutants.json'), known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   const lived = rows.filter((r) => !r.by), open = lived.filter((r) => !known[r.id])
   // فروعُ الرواتب خلف سياساتٍ مغلقة: ما نجا منها هنا يُحكم عليه وهي مفتوحة (c7/policies.mjs --mutants)
   const later = POLICIES ? [] : open.filter((r) => /payroll/.test(r.id.split(' ')[0])), left = open.filter((r) => !later.includes(r))
   writeFileSync(resolve(OUT, 'mutants-result.json'), JSON.stringify(rows, null, 1)); writeFileSync(resolve(OUT, 'survivors.txt'), (POLICIES ? left : later).map((r) => r.id).join('\n') + '\n')
-  const complete = rows.length === list.length && done.every((d) => d.code === 0), table = {}
+  const complete = judged.length === list.length && done.every((d) => d.code === 0), table = {}
   for (const r of rows) { const t = (table[r.id.split(' ')[0]] ??= [0, 0, 0, 0]); t[0]++; t[r.by ? 1 : known[r.id] ? 2 : 3]++ }
   for (const [f, t] of Object.entries(table)) console.log(`| ${f} | ${t.join(' | ')} |`)
   for (const r of left) console.log(`ناجية: ${r.id}`)
-  console.log(`${left.length || !complete ? 'FAIL' : 'ok'} mutants${POLICIES ? ' (السياساتُ مفتوحة)' : ''}: ${list.length} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، تنتظر السياسات ${later.length}، ناجية ${left.length}${complete ? '' : `، لم يُحكم على ${list.length - rows.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
+  console.log(`${left.length || !complete ? 'FAIL' : 'ok'} mutants${POLICIES ? ' (السياساتُ مفتوحة)' : ''}: ${list.length + kept.length}${kept.length ? ` (${list.length} الآن و${kept.length} من دورةٍ سابقة)` : ''} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، تنتظر السياسات ${later.length}، ناجية ${left.length}${complete ? '' : `، لم يُحكم على ${list.length - judged.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
   process.exit(left.length || !complete ? 1 : 0)
 }
 

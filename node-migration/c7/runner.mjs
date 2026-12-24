@@ -18,7 +18,7 @@ const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta
 function patched(name, edits) {
   let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
-  writeFileSync(resolve(copy, name), `import { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
+  writeFileSync(resolve(copy, name), `import { db as pool } from '${auto}/lib.mjs'\nimport { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
 }
 const state = await patched('state.mjs', [
   // صفوفُ الفرق تُرتَّب بمعرّفها لا بموضعها في ملفّ الجدول
@@ -52,6 +52,11 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p);"],
+  // `hold`: سباقٌ حتميّ — معاملةٌ تمسك الصفوفَ وتبدّلها والطلبُ ينتظرها، ثمّ تُثبَّت: أيعيد الطلبُ الفحصَ بعد القفل؟
+  ['if (st.parallel) {', `if (st.hold) {
+      const c = await pool.connect()
+      try { await c.query('begin'); for (const s of st.hold) await c.query(s); const r = runStep(base, jar, st, vars); await new Promise((ok) => setTimeout(ok, 700)); await c.query('commit'); out.push({ r: await r, flash: await flashOf(jar) }) } finally { c.release() }
+    } else if (st.parallel) {`],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
   ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],

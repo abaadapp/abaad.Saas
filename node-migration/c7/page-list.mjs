@@ -24,7 +24,7 @@ add(cheap, `${P}?period=month&month=2026-11`, `${P}?period=year&year=2026`, `${P
   `${P}?period=custom&from=2026-10-01&to=2026-11-15`, `${P}?period=previous_month&run=${runs[1]}`)
 if (customers.length) {
   const S = (c) => `/admin/finance/receivables/${c}/statement`
-  add(some, ...customers.map(S)); add(cheap, S(foreign[0] ?? 999999), S('abc'), `${S(customers[0])}?from=2026-10-01&to=2026-11-30`, `${S(customers[0])}?from=2027-01-01`, `${S(customers[0])}?to=2026-10-31`)
+  add(some, ...customers.map(S)); add(cheap, S(foreign[0] ?? 999999), S('abc'), `${S(customers[0])}?from=2026-10-01&to=2026-11-30`, `${S(customers[0])}?from=2026-10-05`, `${S(customers[0])}?from=2026-10-06&to=2026-11-12`, `${S(customers[0])}?from=2027-01-01`, `${S(customers[0])}?to=2026-10-31`)
 }
 const T = '/admin/finance/transactions'
 add(cheap, T, `${T}?page=2&per_page=4`, `${T}?q=${encodeURIComponent('تعويض')}`, `${T}?q=TRX&sort=amount&dir=asc`, `${T}?kind=expense`, `${T}?kind=zzz`, `${T}?sort=date&dir=asc`, `${T}?sort=reference`, `${T}?sort=description&dir=asc`, `${T}?from=2026-11-01`, `${T}?to=2026-10-31`, `${T}?from=2026-10-01&to=2026-10-31`,

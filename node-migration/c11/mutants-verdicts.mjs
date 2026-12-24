@@ -117,7 +117,6 @@ export const VERDICTS = [
   ['support/supplier_payments.ts', 'amount <= 0', 'false', 'The rule min:0.001 of the request refuses it.'],
   ['support/supplier_payments.ts', 'prior === false', 'false', 'Second check of the key, under the lock: only a parallel request can change the answer.'],
   ['support/supplier_payments.ts', 'prior', 'false', 'Second check of the key, under the lock: only a parallel request can change the answer.'],
-  ['support/supplier_payments.ts', 'i.approval_status !== K.INVOICES.APPROVED', 'false', 'Each caller has refused a bill that is not approved.'],
   ['support/supplier_payments.ts', '!seen', 'true', 'The entry was created three statements above; no transaction can point to it yet.'],
   ['support/supplier_payments.ts', 'supplier', 'true', 'supplier_id is not null and a supplier with bills cannot be deleted.'],
   ['support/supplier_payments.ts', 'last', 'true', "For a shop without transactions int('') + 1 is 1 as well."],

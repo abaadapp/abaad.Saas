@@ -54,7 +54,11 @@ const baseDump = await dumpState(gaps().db_noise.map((x) => x.table))
 let failed = false
 async function prove(title, scenario, cases) {
   const clean = await runScenario(scenario, { baseDump })
-  if (!clean.ok || !clean.writtenTables.includes('journal_lines')) { console.log(`${title}: الأساس بلا حقنٍ مختلف — لا معنى لما بعده`, JSON.stringify({ rows: clean.rowDiffs, resp: clean.respDiffs, ledger: clean.ledger, stock: clean.stock }).slice(0, 1500)); failed = true; return clean }
+  // البرهانُ على الصفوف: فرقُ ترويسةٍ في الردّ يُقال ولا يُبطله، وكلُّ فرقٍ آخر يُبطله
+  const other = clean.respDiffs.filter((d) => !d.path.startsWith('header.')), headers = clean.respDiffs.length - other.length
+  if (headers) console.log(`# ${title}: ${headers} ترويسةً مختلفة في الردّ (${[...new Set(clean.respDiffs.map((d) => d.path))].join(' ')})`)
+  const same = !clean.rowDiffs.length && !other.length && !clean.ledger.laravel.length && !clean.ledger.node.length && !clean.stock.laravel.violations.length && !clean.stock.node.violations.length
+  if (!same || !clean.writtenTables.includes('journal_lines')) { console.log(`${title}: الأساس بلا حقنٍ مختلف — لا معنى لما بعده`, JSON.stringify({ rows: clean.rowDiffs, resp: clean.respDiffs, ledger: clean.ledger, stock: clean.stock }).slice(0, 1500)); failed = true; return clean }
   let caught = 0; const idle = [], missed = []
   for (const [name, table, sql] of cases) {
     const before = `do $$ declare h text; g text; begin set local session_replication_role = replica; select md5(string_agg(x::text, '|' order by id)) into h from "${table}" x; ${sql}; select md5(string_agg(x::text, '|' order by id)) into g from "${table}" x; if h = g then raise exception 'c1-idle'; end if; end $$`

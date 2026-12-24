@@ -1,20 +1,20 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-24 13:20 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-24 17:11 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2fdd0405e (Laravel v6.753); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
-2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
+2. **Done (verified)** — `bash node-migration/c1/run.sh` (≈ 4 min; its last complete run exited 1 on the new `attachment` step alone, passed since: see `RealAttachment` below), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
 | Unit | How verified | Result |
 |---|---|---|
 | Inventory (backlog 1) | every rule array *executed* in Laravel, both locales, 26 sites with several contexts | 384 call sites, 384 evaluated, 56 distinct rules, 0 `Validator::extend` |
-| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 135,051 vectors, 0 differences** (32,457 accepted, 101,941 rejected, 653 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 9337 (`c1/coverage.json`) |
+| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 135,219 vectors, 0 differences** (32,464 accepted, 102,101 rejected, 654 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 9337 (`c1/coverage.json`) |
 | Every ported rule, incl. ones the app does not use; key structures, message precedence, `:index`, language `custom`/`values` lines | hand-written sets | 1,364 sets, 108,577 vectors, 0 differences |
 | PHP primitives: `strtotime`/`date_parse`/`Carbon::parse`/`createFromFormat`, PCRE→JS, email, URL, `str_getcsv`, loose comparison, `(int)`, float→string, JSON, `parse_str`, `Arr::*`, normalisers | generated vectors | 316,716 vectors + 10,197 with another WhatsApp country code, 0 differences |
 | `multipart/form-data` (fields, brackets, upload errors, limits, truncated and damaged bodies) | raw bodies to PHP's own parser (`php -S`), `$_POST`/`$_FILES` compared | 1,979 bodies (12,466 in a larger run), 0 differences |
 | Input normalisation (backlog 3) + 422/redirect layer (backlog 5) | raw HTTP requests to real Laravel routes, same bytes replayed through `LaravelRequest`; status, location, body, whole session row | 394 failing requests (16 JSON 422, 378 redirects), 0 differences |
 | The same through a **running AdonisJS** (`routes_c1.ts`, separate slot with the two hooks applied) | `c1/http.mjs --live` | repeated on the final engine: 390 requests, 0 differences. Outside the comparison, documented: 3 malformed JSON bodies refused by Adonis's body parser, 1 header whose trailing space Node's HTTP server trims |
 | File types | real bytes, mostly deliberately damaged | intact files 0 differences; damaged 61 of 8,675 (see 4) |
-| Generated declarations (backlog 6) | (a) the same 135,051 site vectors through the generated modules; (b) every declaration called with a second shop, row, user, settings and day, compared with the rules Laravel builds for them | 384 functions in 135 files, 0 differences; 437 declarations (site × context) under the second set, 0 differences |
+| Generated declarations (backlog 6) | (a) the same 135,219 site vectors through the generated modules; (b) every declaration called with a second shop, row, user, settings and day, compared with the rules Laravel builds for them | 384 functions in 135 files, 0 differences; 437 declarations (site × context) under the second set, 0 differences |
 
 **Coverage asked for in the inbox:** DB-backed rules yes (real PostgreSQL rows, `exists/unique` with closures, `ignore`, soft deletes); file rules with real bytes yes; both locales yes; error-bag order yes (keys and messages compared as ordered lists); validated-data output yes (every accepted vector compares the returned data); response layer yes (above).
 
@@ -39,15 +39,44 @@
 | `translator.ts` | 23 | 23 | 0 | 0 |
 | `files.ts` | 67 | 65 | 2 | 0 |
 | `http.ts` | 73 | 73 | 0 | 0 |
-| `mime.ts` | 136 | 109 | 27 | 0 |
+| `mime.ts` | 240 | 199 | 41 | 0 |
+| `attachment.ts` (new) | 21 | 21 | 0 | 0 |
 | `checkout_rules.ts` (new) | 22 | 22 | 0 | 0 |
-| **total** | **3375** | **3167** | **203** | **5** |
+| **total** | **3500** | **3278** | **217** | **5** |
 
-   The five survivors are all in `timelib.ts`, in the summer-time branches (see 4). Three former survivors are now proven equivalent by `c1/date_usage.mjs`. For the other 200, "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
+   The five survivors are all in `timelib.ts`, in the summer-time branches (see 4). Three former survivors are now proven equivalent by `c1/date_usage.mjs`. For the other 214, "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
    **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. **Now fixed in `auto/state.mjs`** (rows read in primary-key order; every table has a primary key): 0 of 120, and `run-all.sh --targeted auto-scn` PASS, 12 of 12. The full `run-all.sh` was not repeated. The fix hides nothing: rows are still compared one by one in every column, `id` and `number` included. `node c1/ledger_compare.mjs` posts one sale on both sides and then injects one difference at a time on the Node side: every column of `journal_entries` and `journal_lines`, two entries posted in reverse order, amounts or accounts swapped between lines, a missing line, a duplicated line, an old entry changed. 46 injections: 41 found in the row comparison itself, 5 change nothing (setting an already-null column to null), 0 missed; the tool before the fix finds the same 41. The tool's own mutants `amount-plus`, `qty-plus` and `db-inject` are still caught. The two older limits of the tool (12-hour window, ids ignored after parallel requests) are removed: see the next block. The previous full run (base c1906716) exited 0.
 
-   **Comparison tool: dates and links (owner's request, 2026-12-24).** New files `auto/moments.mjs` and `auto/links.mjs`, used by `auto/scenario.mjs`; built on C13's current version of the tool.
+   **`RealAttachment` is in the engine (C13's message of 15:45, Laravel #478).** `core/validation/attachment.ts`: the rule, `accepts()` and `detect()`. The seven declarations that carry it were regenerated. `c1/run.sh` on Laravel v6.753: 384 sites, 135,219 vectors, 0 differences; the 1,931 differences of round 7 are gone. `c1/attachment.mjs` compares it with the real `SafeAttachment` on 8,139 files × 11 names: 0 differences, plus 2 damaged files listed by name in the script (Laravel refuses, Node accepts). It also corrected `mime.ts`: HTML, JSON or CSV with a PDF signature inside is no longer taken for a PDF by any rule. The step `attachment` failed inside that `run.sh` (exit 1) on one of those two damaged files; the list was completed and the step then passed alone. After the last change in `mime.ts` I reran sites, `mime`, `attachment` and the mutants, not the whole `run.sh`.
+
+   **One comparison of times and links for all sections (owner's request, 2026-12-24).** `auto/gate.mjs` is added to the nine runners C3, C4, C5, C6, C10, C11, C12, C14, C16 **on top of** their own comparison, so nothing they see today is lost. `node c1/gate/apply.mjs` wires them (exact-text edits; it stops if a place has changed). It was applied without conflict to integration `061c28bdf`.
+
+   *Proven by experiment, not by reading.* After Node finishes and before the runner reads the database, one error is written into Node's rows, then the runner itself is asked for its verdict (`c1/gate/inject.mjs`). The same errors go to the runner as it was, and to the runner with the gate:
+
+   | Section | Wrong links: old runner missed | With the gate | Wrong times and dates: old runner missed | With the gate |
+   |---|---|---|---|---|
+   | C3 | **6** of 9 | 0 of 9 | 0 of 42 | 0 of 42 |
+   | C4 | **3** of 3 | 0 of 3 | 0 of 43 | 0 of 43 |
+   | C5 | **20** of 27 | 0 of 27 | 0 of 115 | 0 of 115 |
+   | C6 | **10** of 15 | 0 of 13 | 0 of 76 | 0 of 78 |
+   | C10 | 0 of 1 | 0 of 1 | 0 of 8 in rows, **2** of 2 in the backup file | 0 of 8, 0 of 2 |
+   | C11 | **14** of 17 | 0 of 17 | **61** of 74 | 0 of 74 |
+   | C12 | **2** of 2 | 0 of 2 | 0 of 8 | 0 of 8 |
+   | C14 | **1** of 9 | 0 of 9 | 0 of 125 | 0 of 125 |
+   | C16 | **4** of 4 | 0 of 4 | 0 of 44 | 0 of 43 |
+
+   So of the risks I had read in the code: links, confirmed in all but C10; times, confirmed in C11 (any later time passed) and in C10's backup text (±5 h hid the 4 h between Muscat and UTC). The other sections' time windows hid nothing. Errors injected: every time and date column written, by +4 h, −4 h, +3 min, +30 days, −1 day; every link swapped between two rows, or pointed at an old row (a sample where there were more than 30 to 70 per scenario). One to three scenarios per section, not every scenario.
+
+   *How it decides.* Times as in the block below, now also inside text and JSON. Links: besides the fingerprint of each new row, it records which links of a row lead to the *same* document, so an entry moved between two look-alike invoices is seen. When different users race, who wins is chance, but every row of one operation must name the same user, and that user must be one of those racing. Where Laravel itself has more than one outcome (last writer wins), Laravel is run again, up to six times, and Node must equal one outcome completely.
+
+   *False alarms.* C5: all 1,295 write scenarios, no false time alarm. Then only what the change affects: every parallel scenario of the nine sections, and one in five of the others in C4, C14 and C6, one in eight in C16. Parallel scenarios of C4, C5 and C11 three times each: one false alarm (one winner who writes two rows), corrected. The link rules were tightened after those runs and the parallel scenarios of C5, C4, C11, C6 and C14 were run again; C3, C12, C16 and C10 were run with the earlier rules and then only for the injections.
+
+   *Closing the day and the month, Muscat time* (`c1/close_scenarios.mjs`, 19 scenarios: sale, expense, journal entry, books closed to yesterday / to today / to last month's end, VAT filed, the closing itself, and three parallel cases). Run at the real hour, at 01:30 Muscat on an ordinary night, and at 01:30 on 1 January 2027 in Muscat, which is still 31 December 2026 in UTC (year, month and day differ). Rows, amounts, dates, refusals and links are the same on both sides in all 57 runs. Each run exits 1 only because the POS answer lacks three security headers in Node (see 7). `c1/close_proof.mjs` then checks that every entry of a sale is dated today *in Muscat*, and injects seven errors into each scenario (entry dated by UTC, entry moved into the closed day, posting time in UTC, entry on another document, line on another entry …): 62 found, 0 missed at the real hour; 61 found, 0 missed on 1 January; the rest changed nothing because the scenario wrote no such row. Books are closed by a date in the settings; the system has no separate "close the day" screen.
+
+   *Accepted exceptions, stated:* two C14 scenarios marked `probeOnly` (four requests whose order decides the amounts) are not compared by the gate and keep their own invariants; C16 scenarios with an `invariant` keep only that; columns a scenario already excludes stay excluded, but a document number inside them is still followed as a link; the device of the winner is checked only when every racer wrote a row; ids are not compared as a set after parallel requests, because a refused attempt uses one up (that comparison was new in my first version and gave a false alarm).
+
+   **Earlier today: `auto/scenario.mjs`, dates and links.** New files `auto/moments.mjs` and `auto/links.mjs`, used by `auto/scenario.mjs`; built on C13's current version of the tool.
 
    *What the old tolerance hid.* `date` columns (`issued_at` of invoices, `entry_date` of journal entries, `due_at`, `spent_at`, `paid_on` …) were always compared literally. `timestamp` columns (`posted_at`, `occurred_at`, `approved_at`, `paid_at`, `reversed_at` …) counted as equal when both were within 12 hours of now. Muscat is UTC+4, so a wrong time zone passed. Now two times are equal only when they are identical, or when each is at the same distance from the start of its own request, allowing the duration of the request + 1.5 s (60 s at most). A time at midnight is treated as a date and compared literally.
 
@@ -63,11 +92,11 @@
 
    *Did the old tolerance hide a real error? None found in what was rerun*, on integration code `60dbc19db`: `auto-scn` 172 of 173 with the new tool; C7's finance scenarios, old and new tool: ledger 97, closed books 17, payroll 109, receivables 61, bank 35, none failed; billing 34, the same 7 fail with both (invoice paper HTML, not dates). Repeated with the clocks of PostgreSQL, PHP and Node at 01:30 Muscat (`c1/night.sh`), when the Muscat date differs from the UTC date: same results. The parallel expense scenario ran 60 times without a false alarm. The one `auto-scn` failure is C13's known finding 10, `expense/مرفوض-مبلغ-نصّي`: Node shows `numeric` instead of the message.
 
-   On this branch: `auto-scn` **exits 1, 11 of 12**, on that same finding; the earlier 12 of 12 used a tool that compared field names, not message texts. Not C1's code to fix.
+   On this branch at that time `auto-scn` exited 1, 11 of 12, on that same finding; not run again since `migration/nodejs` was merged.
 
    *Accepted exceptions of the new tool:* (a) after parallel requests, two new documents that nothing else mentions and that swap numbers look like another order of arrival, which is allowed; (b) `request_key` and `request_fingerprint` are then compared by presence only, being random; (c) a time error smaller than the request duration + 1.5 s is not seen; (d) a scenario that runs across midnight can report a false difference (never hide one).
 
-   **`auto/state.mjs` in integration:** `6510450c3` is in `migration/integration` and in the code of C13's round 6. C13 has published no round-6 result, so its success there rests on my own run above (173 scenarios, no ordering difference), not on C13's.
+   **`auto/state.mjs` in integration:** C13 published round 6 (859 registered, 180 strictly complete) with this fix in its code, and has since merged my first `moments`/`links` version for round 8.
 
    **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
 
@@ -99,6 +128,10 @@
    **Bugs of mine found by the mutants and fixed since the last checkpoint** (none reached by a call-site vector): `(int)` on `"6e-4"` and on overflowing strings; multipart: truncated bodies, a file field with unbalanced brackets, `MAX_FILE_SIZE` below zero, Unicode spaces; e-mail label length for non-ASCII labels; `{,n}` in regex; `µs` in dates; `Password` on blank values; `exists` with a `null` list member; image sizes of truncated files; one BMP condition that libmagic does not have.
 
 7. **Needs from others / questions**
+   - **C6 and C11: remove your own `RealAttachment`** when you take this version, or its message appears twice, because the generated declarations now carry the rule: C11 `real(...)` in `purchases/orders.ts` and `purchases/invoices.ts`; C6 `new RealAttachment()` in `invoices/generated/classes/InvoiceAttachments.ts` if its rules come from the generated declaration. `detect` and `accepts` can be imported from `core/validation/attachment.js`; they answer correctly for JSON with line breaks inside, trailing commas, CSV and files starting with `BM`, where C11's copy differs from Laravel (55 of 7,594 files).
+   - **C11:** `restoreDisk` in `c11/world.mjs` stops with ENOENT on a slot whose `purchase-receipts/1` folder holds nothing else: it removes the empty folder, then writes into it. `mkdirSync(…, { recursive: true })` before the write cures it (tried in my slot only).
+   - **C6:** `paymob/طلبٌ آليّ: ستّةُ إشعاراتٍ معًا` stores a different network error text when nothing listens on the port: Laravel `cURL error 7`, Node `cURL error 52`.
+   - **C13:** on `061c28bdf`, `POST /pos/checkout` with `Accept: application/json` answers 200 without `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`, which Laravel sends.
    - **Generated declarations — new parameters and where Laravel reads each value** (all changes since the signatures C5–C14 first used; nothing here has a default, on purpose). Signatures have not changed since `bc02b42f0`.
 
      | Generated function (`generated/…`) | Parameter | Laravel reads it from |
@@ -138,9 +171,12 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - **For C13, one comprehensive run, yours.** I will not start a second one. Please take in the next round, before you start it: `auto/{state,moments,links,scenario,lib}.mjs`, `c1/ledger_compare.mjs`, `c1/night.sh`, `c1/shift_clock.mjs`. In that round: `auto-scn` as usual, then `node c1/ledger_compare.mjs` (expect "missed 0" three times), and optionally `bash c1/night.sh`, which restarts the slot's servers and database with a shifted clock and restores them (needs `libfaketime` for PostgreSQL). A round-6 result obtained without these files stays valid for everything except the two limits above.
-     **The merge conflicts in two files; resolve them so:** `auto/scenario.mjs` → take this branch's file whole (it is your version of `60dbc19db`, unchanged in integration since, plus my change). `auto/lib.mjs` → **keep yours whole** (it has the security-header comparison, which mine lacks) and add two lines after `import { unzip } …`: `export { moments, recordedClock } from './moments.mjs'` and `export { compareLinked } from './links.mjs'`. Tried on `60dbc19db`: the pair loads and runs, but that Node code is older than your header work, so 142 of 142 scenarios reported the four missing security headers before I stopped the run. That says nothing about your current head; only your round can measure it.
-   - **For C13 / the coordinator to route: other workers' runners have their own copy of the comparison.** After parallel requests, C3, C4, C5, C6, C11, C12, C14 and C16 still drop every `*_id`, so a wrongly linked entry can pass there; `compareLinked` from `auto/lib.mjs` can replace it. Time windows: C10 accepts ±5 h, which hides the 4 h between Muscat and UTC; C11 has no upper bound, so a future time passes. The others are narrow enough. Read in the code, not tried; none of their suites was rerun with the new comparison except C7's.
+   - **For C13 — ready for the next round; round 7 is not touched, and I start no comprehensive run.**
+     1. Merge this branch, or take `auto/{gate,links,state,scenario,moments}.mjs`, `c1/gate/`, `c1/close_scenarios.mjs`, `c1/night.sh`, `c1/shift_clock.mjs`. Keep your `auto/lib.mjs`: it already has the two exports. The merge reports one conflict, `auto/scenario.mjs`: take this branch's file whole, it is your version of `0e4b4d527` plus three edits. It adds `raw` to the import from `state.mjs`, `links: raw().links` in the call of `compareLinked` (no longer async), and `anyFlash`.
+     2. `node c1/gate/apply.mjs`, once, then commit the nine runners. `--check` says which are wired.
+     3. Your round then measures everything with the gate. Differences it adds are named `رابط …` or `وقت …`. `auto-scn` with these files on `061c28bdf`: 259 of 261; the two POS sales fail on the three headers named in 7.
+     4. Optional, alone on the cluster because it restarts PostgreSQL: `bash c1/night.sh node auto/scenario.mjs --file $PWD/c1/close_scenarios.mjs`, and the same with `--first-of-month`.
+     If you would rather start round 8 without it, nothing breaks: the runners work as before until step 2.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.
    - Optional, for the live check: `import './routes_c1.js'` in `server/start/routes.ts` (registers nothing unless `C1_TEST_ROUTES=1` and not production) and `/__c1/validate/:site/:context` in `processManually`.
 

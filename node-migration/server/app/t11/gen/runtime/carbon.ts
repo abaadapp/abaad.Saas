@@ -129,10 +129,13 @@ export class Carbon {
       G: '(\\d{1,2})',
       i: '(\\d{2})',
       s: '(\\d{2})',
+      P: '([+-]\\d{2}:\\d{2})',
     }
     let rx = ''
-    for (const c of f) {
-      if (tok[c]) {
+    for (let k = 0; k < f.length; k++) {
+      const c = f[k]
+      if (c === '\\') rx += (f[++k] ?? '').replace(/[^A-Za-z0-9]/g, '\\$&')
+      else if (tok[c]) {
         names.push(c)
         rx += tok[c]
       } else rx += c === '!' || c === '|' ? '' : c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
@@ -141,7 +144,11 @@ export class Carbon {
     if (!r)
       throw new PhpError('InvalidArgumentException', 'Not enough data available to satisfy format')
     const g: Record<string, number> = {}
-    names.forEach((n, i) => (g[n] = +r[i + 1]))
+    let zone = OFF
+    names.forEach((n, i) => {
+      if (n === 'P') zone = (r[i + 1][0] === '-' ? -1 : 1) * (+r[i + 1].slice(1, 3) * 60 + +r[i + 1].slice(4)) * 60000
+      else g[n] = +r[i + 1]
+    })
     const reset = /[!|]/.test(f)
     const now = new Date(clock())
     const time = 'H' in g || 'G' in g || 'i' in g || 's' in g
@@ -163,7 +170,8 @@ export class Carbon {
         g.H ?? g.G ?? base[3],
         g.i ?? base[4],
         g.s ?? base[5]
-      )
+      ),
+      zone
     )
   }
   static createFromTimestamp(n: any) {

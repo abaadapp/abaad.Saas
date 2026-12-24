@@ -10,8 +10,6 @@ const registered = (n) => n && [n, short(n), short(n).replace(/^integrations\.wh
 /** النطاقُ كما حدّده t11/routes_table.py (69)، ومعه صفحةُ التكاملات التي لا تُعدّ فيه */
 const inScope = (u) => /^\/admin\/(whatsapp-inbox|integrations\/(whatsapp|instagram)|marketing\/whatsapp)(\/|-business$|$)/.test(u) || u === '/admin/integrations/connect/{tool}' || /^\/(webhooks\/(whatsapp|instagram)|instagram\/deletion|connect\/whatsapp)(\/|$)/.test(u) || ['/admin/employees/whatsapp-inbox', '/admin/customer-invoices/{id}/whatsapp-send'].includes(u)
 const OTHER = [[/marketing\/whatsapp/, 'C9'], [/customer-invoices/, 'C6'], [/employees\/whatsapp-inbox/, 'C4']]
-/** ما لا يُعدّ مكتملًا وإن طابق، وسببُه */
-const HELD = { 'POST /admin/whatsapp-inbox/{chat}/order/resend-link': 'مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7)' }
 const any = new Proxy({}, { get: (_, k) => (k === 'jobs' ? new Proxy({}, { get: () => 'x' }) : typeof k === 'string' ? '1' : undefined) })
 const rows = JSON.parse(read('manifest/routes.json')).routes.filter((r) => r.method && !r.ref_patch && (inScope(r.uri) || r.uri === '/admin/integrations'))
 const rx = (u) => new RegExp('^' + u.replace(/[.]/g, '\\.').replace(/\{[^}]+\}/g, '[^/]+') + '$'), count = new Map(rows.map((r) => [r.key, { scenarios: new Set(), races: 0, pages: 0 }]))
@@ -21,9 +19,9 @@ for (const c of cases()) { const k = find('GET', c.path); if (k) count.get(k).pa
 const out = [], status = {}, sum = {}, blank = []
 for (const r of rows.sort((a, b) => (a.uri + a.method < b.uri + b.method ? -1 : 1))) {
   const by = OTHER.find(([x]) => x.test(r.uri))?.[1], n = count.get(r.key), own = registered(r.name)
-  const st = by ? `عند ${by}` : HELD[r.key] ? 'مطابقٌ موقوف' : own && (n.scenarios.size || n.pages) ? 'complete' : own ? 'مسجَّلٌ بلا إثبات' : '501'
-  if (!by && st !== 'complete' && !HELD[r.key]) blank.push(`${r.key} ${st}`)
-  const why = by ? `سجّله ${by}، وحكمُه في PROGRESS-${by}.md — لم أقسه ولا أعدّه` : HELD[r.key] ?? [n.scenarios.size && `${n.scenarios.size} سيناريو`, n.races && 'منها تزامن', n.pages && `${n.pages} طلب صفحة`].filter(Boolean).join(' · ')
+  const st = by ? `عند ${by}` : own && (n.scenarios.size || n.pages) ? 'complete' : own ? 'مسجَّلٌ بلا إثبات' : '501'
+  if (!by && st !== 'complete') blank.push(`${r.key} ${st}`)
+  const why = by ? `سجّله ${by}، وحكمُه في PROGRESS-${by}.md — لم أقسه ولا أعدّه` : [n.scenarios.size && `${n.scenarios.size} سيناريو`, n.races && 'منها تزامن', n.pages && `${n.pages} طلب صفحة`].filter(Boolean).join(' · ')
   if (r.uri !== '/admin/integrations') sum[st] = (sum[st] ?? 0) + 1
   out.push(`| ${r.method} | \`${r.uri}\` | ${st} | ${why} |`)
   status[`${r.method} ${r.uri.slice(1)}`] = [by ? 'deferred' : st === 'complete' ? 'complete' : 'partial501', why]

@@ -4,7 +4,6 @@ import { StockCounts } from './StockCounts.js'
 import { SaleLines } from './SaleLines.js'
 import { User } from './User.js'
 import { StockLedger } from './StockLedger.js'
-import { Ledger } from './Ledger.js'
 import { BoutiqueInvoicePieces } from './BoutiqueInvoicePieces.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { InventoryMovement } from './InventoryMovement.js'
@@ -22,6 +21,7 @@ import { Boutiques } from './Boutiques.js'
 import { RecipeItem } from './RecipeItem.js'
 import { Addon } from './Addon.js'
 import { R, F, ValidationException, Carbon, DB, RuntimeException } from '../../runtime/index.js'
+import { Ledger } from '../../native/ledger.js'
 
 export class InvoiceStock {
   static fqcn = "App\\Support\\InvoiceStock"

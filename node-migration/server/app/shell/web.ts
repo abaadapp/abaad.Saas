@@ -647,7 +647,7 @@ export const web =
   async (ctx: HttpContext): Promise<unknown> => {
     const cookies = new Cookies(ctx)
     const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
-    // ‎SecurityHeaders‎ بعد CSRF و`auth` و`throttle`: ما ردّته هذه الثلاثةُ (419، والزائر، و429) يخرج بلا ترويساته
+    // ترويساتُ الأمان على كلّ ردّ (ج٤-٩)؛ و`inside` لـVary وحدها: وسيطُ Inertia بعد CSRF و`auth` و`throttle`
     let inside = false
     sealHeaders(ctx, () => inside)
     let out: unknown

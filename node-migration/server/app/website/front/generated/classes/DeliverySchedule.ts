@@ -95,6 +95,7 @@ return $empty;
 try {
 return DeliverySchedule.normalize($data, false);
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 return $empty;
 } else throw err

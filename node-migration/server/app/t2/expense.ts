@@ -37,14 +37,8 @@ export class Refused extends Error {}
 export type Invalid = { invalid: Record<string, string[]> }
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
-const len = (v: string) => [...v].length
 const norm = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
 
-/** is_numeric في PHP 8 للنصوص (بعد TrimStrings) وللأعداد */
-function isNumeric(v: any): boolean {
-  if (typeof v === 'number') return Number.isFinite(v)
-  return typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v)
-}
 /** نصّ float كما تكتبه PHP عند ضمّه إلى نصّ (precision=14) — لوصف سجلّ النشاط حين يصل المبلغ عددًا لا نصًّا */
 export function phpFloatString(v: number): string {
   if (v === 0) return Object.is(v, -0) ? '-0' : '0'
@@ -76,13 +70,6 @@ export function normalizeNumbers(input: any, key = ''): any {
   const ascii = toAscii(input)
   return E.NUMBER_FIELDS.includes(key) ? normalizeNumber(ascii) : ascii
 }
-function isDate(v: any): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const [y, m, d] = v.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1, d))
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
-}
-const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typeof v === 'string' && /^-?\d+$/.test(v))
 
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
@@ -206,7 +193,7 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
       // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
-      const M = E.MESSAGES.ar // وصف القيد يُكتب بلغة الطلب في Laravel؛ التجربة عربيّة
+      const M = E.MESSAGES[input.locale === 'en' ? 'en' : 'ar'] // وصف القيد بلغة المستخدم كما `__('مصروف: ')` في Laravel
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
       const chosen = (await client.query('select account_key from expense_types where business_id = $1 and name = $2 limit 1', [bid, input.type.trim()])).rows[0]?.account_key
       const debitKey = E.EXPENSE_ACCOUNTS.includes(chosen) ? chosen : (Object.hasOwn(E.TYPE_ACCOUNTS, input.type.trim()) ? E.TYPE_ACCOUNTS[input.type.trim()] : 'other_expenses')

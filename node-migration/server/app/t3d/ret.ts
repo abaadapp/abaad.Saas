@@ -6,6 +6,8 @@
  * ما لم يُنقل (501 بلا كتابة): زيادة الكمّيّة، ميزة «تعديل أصناف الفاتورة» حين تُفتح للنشاط (تسوية الفرق بتحصيلٍ أو ردّ)، قواعد نقاط الإرجاع، بوتيك/مقاسات/إضافات/وصفات،
  *   بيعةٌ بحسابٍ بنكيّ أو رصيدٍ مستحقّ أو مسدَّد بعد البيع، قاعدة ضريبةٍ قديمة (vat_rounding غير line)، بابُ الصندوق /pos/orders/.. (device branch).
  */
+import { realMessages } from '../shared/validation_messages.js'
+import * as editRules from '../core/validation/generated/pos_order_edit_controller.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as T5 from '../t5/stock.js'
 import { db, K, laravelBase } from '../t4/env.js'
@@ -135,7 +137,7 @@ export async function setQuantity(ctx: HttpContext, routeName: string) {
   if (!need('settle') && !['collected', 'due', 'refunded'].includes(String(b.settle))) bad.settle = ['in']
   if (!need('payment_method')) { if (typeof b.payment_method !== 'string') bad.payment_method = ['string']; else if (len(b.payment_method) > 50) bad.payment_method = ['max'] }
   if (need('payment_method') && ['collected', 'refunded'].includes(String(b.settle))) bad.payment_method = ['required_if']
-  if (Object.keys(bad).length) return await fail(bad, !(custom && Object.keys(bad).length === 1))
+  if (Object.keys(bad).length) return await fail(custom && Object.keys(bad).length === 1 ? bad : (await realMessages(editRules.update(), b, loc, bad)).errors, !(custom && Object.keys(bad).length === 1))
 
   // ── الطلب والبند (404) ثمّ mayEdit ──
   const number = ctx.params.number as string

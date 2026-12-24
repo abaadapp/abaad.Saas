@@ -13,10 +13,28 @@ const { default: MUTANTS } = await import('./mutants.mjs')
 const [part, parts] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number)
 mkdirSync(OUT, { recursive: true })
 /** ‎--auto‎: كلُّ «and» في SQL ملفّاتِ الأفعال تصير «or»، وتُشغَّل عليها سيناريوهاتُ قسمها كلُّها حتّى يختلف واحد. المبدَّلُ سطرٌ كامل بموضعه */
-const AUTO = { 'preparation.ts': 'prep/', 'support/portal.ts': 'portal/,my/', 'transition.ts': 'status/,prep/', 'support/cancel.ts': 'cancel/', 'support/line_stock.ts': 'cancel/', 'customer_import.ts': 'import/', 'order_files.ts': 'file/', 'coupons.ts': 'coupon/', 'custom_templates.ts': 'template/', 'customers.ts': 'customer/', 'support/print_jobs.ts': 'prep/,slip/' }
+const AUTO = { 'preparation.ts': 'prep/', 'support/portal.ts': 'portal/,my/', 'support/line_stock.ts': 'cancel/', 'customer_import.ts': 'import/', 'order_files.ts': 'file/', 'coupons.ts': 'coupon/', 'custom_templates.ts': 'template/', 'customers.ts': 'customer/', 'support/print_jobs.ts': 'prep/,slip/' }
 if (process.argv.includes('--auto')) {
   MUTANTS.length = 0
   for (const [file, names] of Object.entries(AUTO)) { const s = readFileSync(resolve(DIR, file), 'utf8'); for (const m of s.matchAll(/\band\b(?=[^`\n]*[\w)])/g)) { if (/^\s*(\*|\/\/|\/\*)/.test(s.slice(s.lastIndexOf('\n', m.index) + 1, m.index))) continue; let from = 40; const cut = () => s.slice(Math.max(0, m.index - from), m.index + 3 + from); while (s.split(cut()).length !== 2) from += 20; const text = cut(), at = Math.min(m.index, from); MUTANTS.push([file, text, text.slice(0, at) + 'or' + text.slice(at + 3), names]) } }
+}
+/** ‎--generated‎: كلُّ شرطٍ في الأفعال المولَّدة التي يقودها هذا القسم يُقلب، وتُشغَّل سيناريوهاتُ فعله حتّى يختلف واحد. صبُّ نوع المعامل عند الدخول (‎$x != null‎) لا يُرى فيُستثنى */
+const GENERATED = {
+  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'cancel/,boutique/,cod/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/', Books: 'cod/,cancel/',
+  EarnedPointsOnReturn: 'cancel/,boutique/', WhatsAppAutomation: 'wa/', WhatsAppEvent: 'wa/', OrderDetailController: 'status/,boutique/', OrderController: 'cancel/,boutique/', PreparationController: 'prep/نقل,boutique/جوابٌ,question/', CustomerInvoicePreparations: 'prep/نقل', CouponLimits: 'cancel/', WebsiteConfirmPrint: 'status/',
+}
+if (process.argv.includes('--generated')) {
+  MUTANTS.length = 0
+  const close = (s, i) => { let depth = 0, quote = ''; for (; i < s.length; i++) { const c = s[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if ("'\"`".includes(c)) quote = c; else if (c === '(') depth++; else if (c === ')' && --depth === 0) return i } return -1 }
+  for (const [name, names] of Object.entries(GENERATED)) {
+    const file = `generated/classes/${name}.ts`, s = readFileSync(resolve(DIR, file), 'utf8')
+    for (const m of s.matchAll(/\bif \(/g)) {
+      const open = m.index + 3, end = close(s, open), cond = s.slice(open, end + 1)
+      if (/^\(\$\w+ != null\)$/.test(cond) || cond.startsWith('(R.isA(err')) continue
+      let from = open, to = end + 1; while (s.split(s.slice(from, to)).length !== 2) { from = Math.max(0, from - 20); to = Math.min(s.length, to + 20) }
+      MUTANTS.push([file, s.slice(from, to), `${s.slice(from, open)}(!${cond})${s.slice(end + 1, to)}`, names])
+    }
+  }
 }
 const list = MUTANTS.filter((m) => m.join(' ').includes(want)).filter((_, i) => i % parts === part - 1)
 const text = (path) => readFileSync(path, 'utf8')

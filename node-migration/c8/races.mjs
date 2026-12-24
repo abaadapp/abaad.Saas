@@ -1,5 +1,5 @@
 // C8 — التزامنُ على المال: كلُّ زوجٍ يُرسل معًا مرّاتٍ، ونتيجتُه (كلُّ جدولٍ وحالاتُ الردود) يجب أن تساوي نتيجةَ أحد الترتيبين المتتابعين على النظام نفسِه؛
-// ومعها ما لا يُكسر أبدًا: لا قبضَ فوق الفاتورة، ولا قيدان لمصدرٍ حيّ، ولا دخلَ ثانٍ، والدفترُ متوازن.   node c8/races.mjs [بادئة] [--rounds=6] [--shard=1/3]
+// ومعها ما لا يُكسر أبدًا: لا قبضَ فوق الفاتورة، ولا قيدان لمصدرٍ حيّ، ولا دخلَ ثانٍ، والدفترُ متوازن.   node c8/races.mjs [بادئة] [--rounds=6] [--shard=1/3] [--node: بلا Laravel]
 import { loose, side } from './runner.mjs'
 import { collectOf, UNBILLED } from './scenarios_money.mjs'
 import { id, L, N, q, world } from './world.mjs'
@@ -27,7 +27,7 @@ await world(['admin_a'], async () => {
   const lawful = async () => { const bad = []; for (const [name, sql] of Object.entries(LAWS)) { const rows = await q(sql); if (rows.length > (known[name] ?? 0)) bad.push(`${name}: ${JSON.stringify(rows.slice(-2))}`) } return bad }
   const known = {}; for (const [name, sql] of Object.entries(LAWS)) known[name] = (await q(sql)).length
   for (const [name, [a, b], before] of pairs()) {
-    for (const [system, url] of [['Laravel', L], ['Node', N]]) {
+    for (const [system, url] of [['Laravel', L], ['Node', N]].slice(process.argv.includes('--node') ? 1 : 0)) {
       const shape = (r) => JSON.stringify([r.replies.flat().map((x) => x.status).sort(), loose(r.rows)]), def = (steps) => ({ name, as: 'admin_a', steps, before }), bad = []
       const orders = [shape(await side(url, def([a, b]))), shape(await side(url, def([b, a])))], got = [0, 0]
       for (let i = 0; i < (system === 'Node' ? rounds : 2); i++) {

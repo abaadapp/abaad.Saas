@@ -1,11 +1,13 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
+import { crc32, inflateRawSync } from 'node:zlib'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { canon as same } from './canon.mjs'
 import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
+const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', 'supplier_settlement_payments', 'supplier_settlements', 'journal_entries', 'suppliers', 'products']
 const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
@@ -27,6 +29,24 @@ async function kept(jar) {
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest))
 }
+/** حقولُ الحاوية التي لا يقرؤها unzip ويقرؤها Excel: ما خالف المواصفة منها */
+function badZip(buf) {
+  const end = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1')), bad = [], want = (what, a, b) => { if (a !== b) bad.push(`${what}: ${a} ≠ ${b}`) }
+  let at = buf.readUInt32LE(end + 16); const from = at, count = buf.readUInt16LE(end + 10); let n = 0
+  for (; buf.readUInt32LE(at) === 0x02014b50; n++) {
+    const off = buf.readUInt32LE(at + 42), name = buf.toString('utf8', at + 46, at + 46 + buf.readUInt16LE(at + 28)), start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28)
+    const body = inflateRawSync(buf.subarray(start, start + buf.readUInt32LE(at + 20)))
+    want('توقيع ' + name, buf.readUInt32LE(off), 0x04034b50)
+    if (!buf.readUInt16LE(at + 14)) bad.push('تاريخ ' + name) // يومٌ صفرٌ ليس تاريخًا
+    for (const [what, a, b] of [['إصدار', 20, 20], ['طريقة', 8, 8], ['مجموع', crc32(body), null], ['مضغوط', buf.readUInt32LE(at + 20), null], ['حجم', body.length, null]]) {
+      const [local, dir, size] = { إصدار: [4, 6, 2], طريقة: [8, 10, 2], مجموع: [14, 16, 4], مضغوط: [18, 20, 4], حجم: [22, 24, 4] }[what]
+      want(`${what} ${name}`, buf.readUIntLE(off + local, size), a); want(`${what} ${name} في الفهرس`, buf.readUIntLE(at + dir, size), b ?? a)
+    }
+    at += 46 + buf.readUInt16LE(at + 28) + buf.readUInt16LE(at + 30) + buf.readUInt16LE(at + 32)
+  }
+  want('عدد', count, n); want('عددُ القرص', buf.readUInt16LE(end + 8), n); want('طولُ الفهرس', buf.readUInt32LE(end + 12), at - from); want('آخرُه', at, end)
+  return bad
+}
 /** ترويساتٌ تُزاد على طلبات Node (اختيارُ الطفرة) */
 export const NODE = { headers: null }
 async function send(base, step, dflt) {
@@ -41,18 +61,31 @@ async function send(base, step, dflt) {
   } else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   if (base === N && NODE.headers) Object.assign(headers, NODE.headers)
   const r = same(await fetchPage(base, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers }))
-  if (r.status === 200 && /export\/xlsx/.test(step.path)) r.parts = [...unzip(Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer()))].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
-  else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = sha(r.text)
+  if (r.status === 200 && /export\/xlsx/.test(step.path)) {
+    const file = Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer())
+    if (base === N) r.bad = badZip(file)
+    r.parts = [...unzip(file)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
+  } else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = [sha(r.text), (r.headers?.['content-type'] ?? '').toLowerCase().replace(/\s/g, '')]
   return r
 }
 let start = null
+const repeated = async () => (await q(`select what from (select 'رقمُ أمر ' || number as what, business_id from purchase_orders union all select 'مرجعُ معاملة ' || reference, business_id from transactions where reference is not null union all select 'إعداد ' || key, business_id from settings where business_id is not null) w group by business_id, what having count(*) > 1`)).map((r) => 'تكرّر ' + r.what)
+const orders = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])))
 export async function side(base, def) {
-  if (def.read) return { replies: [await send(base, def.steps[0], def.as)], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
+  // متزامنٌ يقرّر ترتيبُه نتيجتَه (either): مرجعُه كلُّ ترتيبٍ ممكنٍ في Laravel واحدًا بعد واحد، ويجب أن يساوي Node أحدَها
+  if (def.either && base === L) { const alts = []; for (const order of orders(def.steps[0].parallel)) alts.push(await side(L, { ...def, either: false, steps: order.map((s) => ({ ...s })) })); return { alts } }
+  if (def.read) {
+    const reply = await send(base, def.steps[0], def.as)
+    if (reply.status === 302 && def.as) await fetchPage(L, await actor(def.as), '/admin/suppliers') // وميضُ التحويل لا يُترك للصفحة التالية
+    return { replies: [reply], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
+  }
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   const placed = Object.entries(def.pub ?? {}).map(([f, b]) => { const at = resolve(PUBLIC, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
   start = await state.dumpState(NOISE)
+  const [{ first }] = await q('select pg_current_xact_id()::text as first')
+  const had = def.steps.some((s) => s.parallel) ? await repeated() : [] // ومنها ما في البذرة نفسها
   const began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
@@ -60,21 +93,37 @@ export async function side(base, def) {
   for (const f of placed) rmSync(f, { force: true })
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  // معاملةٌ تُركت بلا commit يختمها ما بعدها على الاتّصال نفسه: صفوفُها عندئذٍ برقم معاملة كتابةِ الجلسة
+  const open = base !== N ? [] : (await q(`select distinct t from (${TABLES.map((t) => `select '${t}' as t, xmin::text as at from ${t}`).join(' union all ')}) w where at::bigint > ${first} and at in (select xmin::text from sessions)`)).map((r) => `كُتب ${r.t} في معاملة الجلسة`)
   const end = await state.dumpState(NOISE), after = disk()
   const name = (f) => f.replace(FILE, '$1«name»$2')
+  // أرقامٌ لا قيدَ فرادةٍ عليها: لا تتكرّر ولو تزامن أصحابُها
+  const twice = def.steps.some((s) => s.parallel) ? (await repeated()).filter((x) => !had.includes(x)) : []
   return {
     replies, sessions, rows: await delta(start, end, began),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
-    broken: [...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
+    broken: [...open, ...twice, ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
   }
 }
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
+const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
 export function compare(def, l, n) {
+  if (l.alts) {
+    const tries = l.alts.map((a) => {
+      const diffs = [], eq = (what, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) diffs.push({ what, laravel: x, node: y }) }
+      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken])
+      return diffs
+    })
+    // خللٌ في Laravel نفسه يقع بالتزامن وحده فلا يظهر في أيّ ترتيب: يُقبل بعينه متى خلا من خطأ
+    const known = def.known?.(n) && !n.broken.length && n.replies.flat().every((r) => r.status === 302) && !JSON.stringify(n.sessions).includes('SQLSTATE')
+    const diffs = known ? [] : tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
+    return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
+  }
   if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
@@ -85,11 +134,15 @@ export function compare(def, l, n) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400 && !(a.parts && d.path === 'header.content-type')) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
+    if (b.bad?.length) diffs.push({ what: `حاويةُ الملفّ ${i}`, laravel: null, node: b.bad })
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
   if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
+  // فرقٌ مقصودٌ موثَّق لا يُقارَن بـLaravel: ما يجب أن يقوله Node نفسُه
+  if (def.intended) diffs.length = 0
+  const wrong = def.expect?.(n); if (wrong) diffs.push({ what: 'المتوقَّع من Node', laravel: null, node: wrong })
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   const said = (r) => Object.values(r.sessions).map((s) => s?.errors?.default?.messages ? Object.values(s.errors.default.messages).flat()[0] : s?.toast?.msg ?? '').join(' | ')
   if (def.says && !said(l).includes(def.says)) diffs.push({ what: 'المتوقَّع من Laravel', laravel: said(l), node: def.says })

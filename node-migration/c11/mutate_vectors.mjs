@@ -13,10 +13,20 @@ const verdict = new Map()
 try {
   const sites = instrument(COPY)
   if (only) left = sites.map((m, n) => ({ ...m, n, was: 'untouched' })).filter((m) => m.file && only.test(m.file))
-  for (const m of left) if (sites[m.n]?.text !== m.text || sites[m.n].line !== m.line) throw new Error('المصدرُ تغيّر بعد تشغيل الطفرات')
+  // ترقيمُ الطفرات يتبدّل بتبدّل ملفٍّ آخر: يُعثر عليها بملفّها ونصّها وناتجها
+  const taken = new Set()
+  for (const m of left) {
+    const near = sites.map((s, n) => n).filter((n) => !taken.has(n) && ['file', 'kind', 'text', 'to'].every((k) => sites[n]?.[k] === m[k])).sort((a, b) => Math.abs(sites[a].line - m.line) - Math.abs(sites[b].line - m.line))
+    m.n = near[0] ?? -1
+    if (m.n < 0) { if (!sites.some((s) => s && ['file', 'kind', 'text', 'to'].every((k) => s[k] === m[k]))) console.log(`ذهب نصُّها: ${m.file}:${m.line} «${m.text}» — شغّل mutate.mjs --only على الملفّ`); continue } // وما وُجد نصُّه مكرَّرٌ بين الجزأين
+    m.line = sites[m.n].line
+    taken.add(m.n)
+  }
+  left = left.filter((m) => m.n >= 0)
+  left.sort((a, b) => a.n - b.n)
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {
-      const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'ignore'] })
+      const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants'], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
       let on = null, buf = '', timer, stopped = false
       // طفرةٌ تدور بلا نهاية: قُتلت، ويُستأنف بما بعدها
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } stopped = true; p.kill('SIGKILL') }, 40000) }

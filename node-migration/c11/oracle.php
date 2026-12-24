@@ -11,6 +11,8 @@ $private = function (string $class, string $method) { $m = new ReflectionMethod(
 $items = fn (array $rows) => collect($rows)->map(fn ($r) => (new PurchaseOrderItem)->forceFill($r))->keyBy('id');
 $lines = fn (array $rows) => collect($rows)->map(fn ($r) => (new GoodsReceiptNoteItem)->forceFill($r));
 $invoice = fn (array $r) => (new SupplierInvoice)->forceFill($r);
+// «الآن» ظهرُ اليوم لئلّا يختلف الجانبان بثانية؛ ومع ساعةٍ مثبَّتة (clock.mjs) هي الساعةُ نفسُها
+$noon = fn () => getenv('C11_CLOCK') ? null : Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->setTime(10, 11, 12));
 $run = [
     'compute' => fn ($c) => PurchaseOrderTotals::compute($c[0], (float) $c[1], (float) $c[2], (float) $c[3]),
     'line' => fn ($c) => PurchaseOrderTotals::line($c),
@@ -30,17 +32,20 @@ $run = [
     'localName' => fn ($c) => LocalName::apply($c),
     'toArabic' => fn ($c) => NameTransliterator::toArabic($c),
     'displayName' => fn ($c) => (new BankAccount)->forceFill($c)->displayName(),
+    'pair' => fn ($c) => Paper::pair($c),
     'dirOf' => fn ($c) => Paper::dirOf($c[0], $c[1]),
     'tokens' => fn ($c) => Theme::tokens(['primary' => $c[0], 'accent' => $c[1]], (float) $c[2]),
+    'fileKind' => fn ($c) => (new finfo(FILEINFO_MIME_TYPE))->buffer(base64_decode($c)),
     'quantity' => fn ($c) => DocumentPaper::qty($c),
     'packing' => fn ($c) => $private(DocumentPaper::class, 'packing')($c[0], $c[1]),
     'detect' => fn ($c) => $private(SupplierExportController::class, 'detectColumns')($c),
     'sheet' => function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return Sheet::rows($f); } catch (Throwable) { return 'unreadable'; } finally { unlink($f); } },
     // قيمُ الجدول بنصّها كما يقرؤها الاستيراد
     'formats' => $text = function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return array_map(fn ($r) => array_map(fn ($v) => $v === null || is_bool($v) ? $v : (str_starts_with($pruned = (string) $v, 'Pruned branch') ? throw new Exception('خللٌ في المكتبة: نصُّ الفرع المقلَّم') : $pruned), $r), Sheet::rows($f)); } catch (Throwable $e) { return getenv('C11_WHY') ? 'unreadable: '.$e->getMessage() : 'unreadable'; } finally { unlink($f); } },
+    'limits' => $text = function ($c) { $f = tempnam(sys_get_temp_dir(), 'c11'); file_put_contents($f, base64_decode($c)); try { return array_map(fn ($r) => array_map(fn ($v) => $v === null || is_bool($v) ? $v : (str_starts_with($pruned = (string) $v, 'Pruned branch') ? throw new Exception('خللٌ في المكتبة: نصُّ الفرع المقلَّم') : $pruned), $r), Sheet::rows($f)); } catch (Throwable $e) { return getenv('C11_WHY') ? 'unreadable: '.$e->getMessage() : 'unreadable'; } finally { unlink($f); } },
     'formulas' => fn ($c) => $text(base64_encode($c)),
-    'columnDate' => function ($c) { Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->setTime(10, 11, 12)); $m = (new PurchaseOrder)->forceFill([]); $m->ordered_at = $c; return $m->getAttributes()['ordered_at']; },
-    'parseDate' => function ($c) { Illuminate\Support\Carbon::setTestNow(Illuminate\Support\Carbon::now()->setTime(10, 11, 12)); $d = Illuminate\Support\Carbon::parse($c); return [$d->toDateString(), $d->format('H:i:s'), $d->getTimestamp()]; },
+    'columnDate' => function ($c) use ($noon) { $noon(); $m = (new PurchaseOrder)->forceFill([]); $m->ordered_at = $c; return $m->getAttributes()['ordered_at']; },
+    'parseDate' => function ($c) use ($noon) { $noon(); $d = Illuminate\Support\Carbon::parse($c); return [$d->toDateString(), $d->format('H:i:s'), $d->getTimestamp()]; },
 ];
 if ($kind === 'taxShares') { // متجران لا وجودَ لهما في القاعدة: أحدُهما مسجَّلٌ في الضريبة بإعداده — في معاملةٍ لا تُلتزم
     DB::beginTransaction(); DB::statement('set local session_replication_role = replica');

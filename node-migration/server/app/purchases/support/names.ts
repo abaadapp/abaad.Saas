@@ -37,7 +37,7 @@ export function toArabic(name: string): string | null {
 }
 function glued(key: string): string | null {
   for (const [latin, arabic] of GLUED) {
-    const rest = key.startsWith(latin) && key.length > latin.length ? known(key.slice(latin.length)) : null
+    const rest = key.startsWith(latin) ? known(key.slice(latin.length)) : null
     if (rest !== null) return join(arabic, rest)
   }
   return null

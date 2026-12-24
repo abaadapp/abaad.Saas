@@ -27,7 +27,7 @@ const state = await patched('state.mjs', [
   // استعلاماتٌ في Laravel بلا ORDER BY ترتيبُها موضعُ الصفّ في الملفّ؛ والاستعادةُ تترك صفوفًا ميتةً يُعاد استعمالُ مكانها متى شاءت القاعدة ⇒ يُرصّ الجدول فيبدأ النظامان من الموضع نفسه
   ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
 ])
-export const { dropBaseline, dumpState, restoreBaseline } = state
+export const { deltaOf, dropBaseline, dumpState, restoreBaseline } = state
 let packed = false
 /** أوّلُ لقطةٍ في التشغيل تبدأ بجداولَ مرصوصة: وإلّا قرأ أوّلُ سيناريو صفوفَه بترتيبٍ غير ترتيب ما بعده */
 export async function createBaseline() {

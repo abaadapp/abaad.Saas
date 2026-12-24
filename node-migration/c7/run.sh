@@ -15,6 +15,7 @@ step vectors node c7/vectors.mjs
 step matrix node c7/matrix.mjs --check
 step pages node c7/pages.mjs
 step get-parity node c7/get-parity.mjs
+step baisa node c7/baisa.mjs
 # روابطُ الدفع تكلّم بديلَ Paymob المحلّيّ وحده (c6/stub.mjs)؛ وبعدها يعود الخادمُ بلا عنوان بوّابة
 export ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"; bash servers.sh restart-node > /dev/null
 step scenarios node c7/run-scenarios.mjs

@@ -12,7 +12,7 @@ const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.jso
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), reference: (v) => v.replace(/^(SHR-\d{14})-\d{3}$/, '$1-«random3»'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), reference: (v) => (!hourly ? v : v.replace(/^(SHR-\d{14}|EXP)-\d{3}$/, '$1-«random3»')), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -22,7 +22,7 @@ let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
 /** `hourly` ‏(سيناريو العرض التجريبيّ): لحظةٌ كُتبت «الآن ناقص ن ساعة» */
 let hourly = false
-const hour = (v) => { const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 24 * 30 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
+const hour = (v) => { const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 72 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
@@ -151,6 +151,7 @@ export function compare(def, l, n) {
   if (def.archiveRace) for (const s of [l, n]) if (s.rows.activity_logs) s.rows.activity_logs.inserted = s.rows.activity_logs.inserted.filter((r) => !ARCHIVE_RACE.test(r.description))
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
+    if (Array.isArray(a) && Array.isArray(def.either)) { for (const [who, r] of [['laravel', a], ['node', b]]) { const got = String(r.map((x) => x.status).sort()); if (!def.either.some((e) => String(e) === got)) diffs.push({ what: `حالاتٌ لا تُقبل (${who})`, laravel: def.either, node: got }) } return } // `either`: سباقٌ جوابُه واحدٌ من هذه عند النظامين؛ والصفوفُ تُقارَن كما هي
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
@@ -167,7 +168,7 @@ export function compare(def, l, n) {
     const plain = (w, cut) => JSON.stringify(w && cut && w.toast?.msg ? { ...w, toast: { ...w.toast, msg: secrets.reduce((m, v) => (m.endsWith(v) ? m.slice(0, m.lastIndexOf(' · ')) : m), w.toast.msg) } } : w)?.replace(/SQLSTATE\[(\w+)\](?:[^"\\]|\\.)*/g, 'SQLSTATE[$1]')
     if (plain(a, true) !== plain(n.said[i], false)) diffs.push({ what: `ما قيل ${i}`, laravel: a, node: n.said[i] })
   }
-  if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
+  if (!def.anyOrder && !def.either) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('الجلسةُ الجديدة', l.entered, n.entered)

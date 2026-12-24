@@ -15,6 +15,6 @@ for (const f of readdirSync(G + 'native')) for (const c of readFileSync(G + 'nat
 // ‎CustomerInvoicePreparations::save‎ وسيطُه الرابع بالمرجع (config.php › byRefOut): من مرّره ضاع عليه ما وقع
 for (const [g, t] of src) for (const m of t.matchAll(/CustomerInvoicePreparations\.save\(([^;]*)\);/g)) if (m[1].split(',').length > 3) miss.set('وسيطٌ بالمرجع: CustomerInvoicePreparations.save', new Set([g]))
 // عنوانُ اختبارٍ تسرّب من المرجع المرقَّع إلى المولَّد
-for (const [g, t] of src) if (/127\.0\.0\.1|localhost:\d/.test(t)) miss.set('عنوانُ اختبارٍ في المولَّد', new Set([g]))
+for (const [g, t] of src) if (g !== 'DemoStore.ts' /* عنوانُ سطور السجلّ المبذورة، من المصدر نفسه */ && /127\.0\.0\.1|localhost:\d/.test(t)) miss.set('عنوانُ اختبارٍ في المولَّد', new Set([g]))
 for (const [n, f] of [...miss].filter(([n]) => n.startsWith('بلا'))) console.log(`✗ ${n}  ← ${[...f]}`)
 console.log(`C16-LINT ${miss.size ? 'FAIL ' + miss.size : 'ok'}`); process.exit(miss.size ? 1 : 0)

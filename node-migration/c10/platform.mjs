@@ -36,7 +36,7 @@ const failed = await world(async (ids) => {
   add('support/not for sales', 'psales', chats, seen(0))
   // ───── التسجيل من الموقع ─────
   const shop = (n, o = {}) => ins('businesses', { name: `محلّ ${n}`, owner_name: `صاحبُه ${n}`, status: 'نشط', is_demo: false, registration_source: panel.selfSignup, created_at: ago(`${n} hours`), ...o })
-  const shops = [shop(1, { ends_at: '2027-03-09', plan_id: s('(select min(id) from plans)') }), shop(2, { owner_name: null }), shop(3, { owner_name: '0', ends_at: '2027-03-09' }), shop(4, { is_demo: true }), shop(5, { registration_source: null }), shop(200), shop(160, { plan_id: s('(select max(id) from plans)') })]
+  const shops = [shop(1, { ends_at: '2027-03-09', plan_id: s('(select min(id) from plans)') }), shop(2, { owner_name: null }), shop(3, { owner_name: '0', ends_at: '2027-03-09' }), shop(4, { is_demo: true }), shop(5, { registration_source: null }), shop(180), shop(160, { plan_id: s('(select max(id) from plans)') })]
   add('signup/week', 'super', shops, seen(4)); add('signup/en', 'super', [...shops, en('super')])
   // ───── النسخُ الاحتياطيّ ─────
   const old = utc(50)
@@ -84,6 +84,7 @@ const failed = await world(async (ids) => {
     // ───── اللغة ─────
     const speak = (locale) => post(`${DOOR[u]}/language`, { locale })
     add('language/change', u, [], { steps: [speak('en'), speak('en'), speak('fr'), speak(''), json(speak('xx')), feed(u), speak('ar'), xhr(speak('en'))] })
+    add('language/same again', u, [en(u)], { steps: [{ sql: `update users set updated_at = '2026-01-01' where id = ${uid(u)}` }, speak('en')] })
   }
   add('door/sales at the manager door', 'psales', [], { steps: [get('/super-admin/notifications/feed'), json(get('/super-admin/search?q=ab')), post('/super-admin/language', { locale: 'en' }), post('/super-admin/notifications/clear')] })
   add('door/manager at the sales door', 'super', leads, { steps: [json(get('/super-admin/crm/notifications/feed')), post('/super-admin/crm/language', { locale: 'en' }), json(post('/super-admin/crm/notifications/clear'))] })

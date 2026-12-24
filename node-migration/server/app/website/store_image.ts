@@ -56,14 +56,14 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 // ───── البصمات: storage/app/private/image-fingerprints/{المتجر}/index.json ─────
 const indexOf = (bid: number) => resolve(conf.storage('local'), `image-fingerprints/${bid}/index.json`)
 function rowsOf(bid: number): Record<string, Entry> {
-  try { const v = JSON.parse(readFileSync(indexOf(bid), 'utf8')); return v && typeof v === 'object' && !Array.isArray(v) ? v : {} } catch { return {} }
+  try { const v = JSON.parse(readFileSync(indexOf(bid), 'utf8')); return v && typeof v === 'object' ? { ...v } : {} } catch { return {} }
 }
 /** كتابةٌ بملفٍّ مؤقّتٍ ثمّ تسمية: قارئٌ معه يرى فهرسًا كاملًا. ولا flock في Node، فكتابتان في اللحظة نفسها قد تُضيع إحداهما بصمتَها (لا صورتَها) */
 function writeRows(bid: number, rows: Record<string, Entry>): void {
   const file = indexOf(bid), tmp = `${dirname(file)}/.index.${randomBytes(6).toString('hex')}`
   mkdirSync(dirname(file), { recursive: true }); writeFileSync(tmp, JSON.stringify(rows)); renameSync(tmp, file)
 }
-const usable = (path: string) => { try { const b = readFileSync(disk(path)); return b.length > 0 && kindOf(b) !== null } catch { return false } }
+const usable = (path: string) => { try { const b = readFileSync(disk(path)); return b.length > 0 && kindOf(b) !== null && imageSize(b) !== null } catch { return false } }
 function same(r: Entry, p: Pick<Print, 'px'> & Partial<Print>): Saved['found'] | null {
   if (p.sha && r.sha === p.sha) return 'exact'
   if (p.orig && [r.orig, r.sha].includes(p.orig) && (r.w ?? 0) === p.w && (r.h ?? 0) === p.h) return 'exact'
@@ -73,7 +73,7 @@ export function find(bid: number, p: Pick<Print, 'px'> & Partial<Print>): { path
   const rows = rowsOf(bid), gone: string[] = []
   let hit: { path: string; kind: 'exact' | 'pixels' } | null = null
   for (const [path, r] of Object.entries(rows)) {
-    const kind = same(r, p)
+    const kind = r && same(r, p)
     if (!kind || !path.startsWith(`website/${bid}/`)) continue
     if (!usable(path)) { gone.push(path); continue }
     hit = { path, kind }

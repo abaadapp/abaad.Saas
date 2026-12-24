@@ -27,12 +27,15 @@ split -n r/4 -d --additional-suffix=.jsonl $O/pdf/jobs.jsonl $O/pdf/part-
 for i in 00 01 02 03; do php c15/mpdf.php $O/pdf/part-$i.jsonl $O/pdf > $O/mpdf-$i.log 2>&1 & done; wait
 node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 "$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
+# قاعدةُ المالك في كسر الصفحات: الأوراقُ نفسُها بوسوم البنية، وضابطٌ أُذن فيه بقطع الصفوف
+node --no-warnings c15/draw_pdf.mjs --tagged 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --tagged 1 --cut 1 --only '^(ordersReport|salesReport|pdf-ReportDownload)-.*en-1' > /dev/null && "$PY" c15/rule.py $O/pdf || bad 'قاعدةُ كسر الصفحات'
 "$PY" c15/digits.py $O/pdf || bad 'أرقامُ mPDF أمام أرقام Chromium'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
 if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi
 node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
 node --no-warnings c15/names.mjs > $O/names.log 2>&1 || { grep '✗' $O/names.log | head -14 | cut -c1-400; bad 'أسماءُ الملفّات'; }; tail -1 $O/names.log
 node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal.log | head -14 | cut -c1-500; bad 'بوّابةُ العملاء'; }; tail -1 $O/portal.log
+"$PY" c15/rule.py $O/pdf --edge $O/edge | tail -12 | grep -v '^457' ; [ "${PIPESTATUS[0]}" = 0 ] || bad 'أوراقُ الخادمين التي اختلف عددُ صفحاتها'
 node --no-warnings c15/policy.mjs > $O/policy.log 2>&1 || { grep '✗' $O/policy.log | head -10 | cut -c1-500; bad 'السياساتُ المحاسبيّة'; }; tail -1 $O/policy.log
 node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
 rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'

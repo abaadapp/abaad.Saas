@@ -84,16 +84,23 @@ const behind =
     response.header('Cache-Control', 'no-cache, private')
     const web = await open(ctx)
     try {
-      if (write && !csrfOk(ctx, web.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+      // ردّا ‎419‎ و‎429‎ يحملان ترويسات الأمان وإن خلا منها Laravel (ج٨-٧)
+      if (write && !csrfOk(ctx, web.session)) {
+        secureHeaders(ctx)
+        return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+      }
       // throttle يسبق البوّابة (ترتيبُ أولويّات Laravel)، فلا يحمل ردُّه ترويساتِها
       const who = web.user ? String(web.user.id) : `${C.PORTAL.HOST}|${request.ip()}`
       const verdict = await throttle(who, `ribbon-portal-${name}`, max, 1)
-      if (verdict.limited) return tooManyRequests(ctx, verdict, 'ar')
+      if (verdict.limited) {
+        secureHeaders(ctx)
+        return tooManyRequests(ctx, verdict, 'ar')
+      }
       response.header('X-RateLimit-Limit', String(verdict.limit))
       response.header('X-RateLimit-Remaining', String(verdict.remaining))
       const reply = await admitted(ctx, web, worker)
       response.header('Vary', 'X-Inertia')
-      secureHeaders(ctx) // بعد CSRF وthrottle في الترتيب، فلا يحملها ردُّهما
+      secureHeaders(ctx) // بعد أن تُعرف سياسةُ المحتوى
       return reply
     } finally {
       await close(ctx, web, !write && !request.ajax() ? { url, route: ctx.route!.name! } : null)

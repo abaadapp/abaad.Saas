@@ -25,6 +25,7 @@ C. **Boutiques and accounting policies.** In Laravel's registry (`AccountingPoli
 D. **Third calculation, without Laravel's or Node's code:** `c2/check_money.mjs` recomputes A, B and C from the rows in whole baisas and compares with Laravel, with Node and with the ledger: **136 comparisons, 0 differences** (supplier payables in the ledger = remaining purchases in the file, 219.912). It also fails if the data could not reveal an error. Now a step of `c2/run.sh`.
 E. Counts: functions 30,778 vectors, 271,976 rows, **0 mismatches**; HTTP groups `PL` and `PX` with shop 5: **8,173 passed, 0 failed**; new mutants on these lines: **10 of 10 killed**. A supplier named `=HYPERLINK(…)` is written as text in the files (#480); my writer never made formulas. Not repeated: the other HTTP groups, all other mutants, the hostile database, `run-all.sh`; no file under `server/app` changed since they passed.
 F. **PDF page count: accepted by the owner in principle, on condition that content, amounts and printing are right.** Checked on the two real files of `orders/export-pdf` for the shop with Paymob on, C15 at `13130a7cd`: Arabic and English, month and all: the same 280 amounts and 267 document numbers in both systems, A4, nothing outside the page, no empty page, fonts embedded, no row cut between pages (seen by eye on 8 pages). Only the place of the page breaks differs. Laravel's amounts were read from its English file, because the Arabic mPDF file does not give its text back. **For C15:** please record the owner's condition as the rule for page differences.
+   One mistake of mine found and fixed before this push: the first version left VAT on in shop 5 and stopped C8's seed. The seed now puts the shop's settings and plan back; only the money rows and the policy stay. After it: functions 30,778 vectors, 272,117 rows, 0 mismatches; `check_money` 136, 0; mutants 10 of 10.
 G. **`t3d`: cause fixed in a proposal, waiting for its owner.** See section 7.
 
 **Answer to the inbox of 22:40 and to the owner's list**
@@ -95,6 +96,10 @@ Mistakes of mine found in this round, both invisible to the earlier "0 failed":
   - Seen on the way: for a `PUT` without the `X-Inertia` header Laravel answers 302 and Node 303. Browsers send the header, so users do not see it.
   - Until both are merged, `t3d` stays an open FAIL.
 - **C13, `auto-get`:** you already took the single query plan into `servers.sh` (round 6), thank you; `c2/hooks.py` then changes nothing.
+- **C8 and C13: C8's step on `integration` `60dbc19db` is red, and not because of C2's seed.** Seed, services, matrix (1,550) and pages (3,052) pass; writes: 31 of 1,297 different. I ran the failing groups again **without** my shop-5 seed: the same.
+  - 28 in `my/`: Node does not send the cookie `rb_my` that Laravel sends. That commit says "NOT TESTED YET, portal cookies of C8 and C9 (finding 12)"; I take that change as the likely cause and did not prove it.
+  - 1 in `export/` (texts that begin with `=`): the scenario declares a deliberate difference, "Laravel writes formulas". Since #480 Laravel writes text too, so the declaration must go.
+  - 2 in `cod/` (two collectors at once): only `request_key` differs, that is, which of the two came first. It fails with and without my seed (2 of 4 runs without). `anyOrder` does not cover the stored key. One payment is written in both systems.
 - **C15:** switch shop 1's gateway on in `c15/seed.php`, or add a shop that has it on.
 - For C3: `cogsFor`, `operatingExpenses`, `netRevenue` need only a plain `Ctx` object (`db, bid, locale, user: null, now, cap: null`), no HTTP context; the function oracle calls them that way.
 - Owner decisions listed at the end of the PDF study.

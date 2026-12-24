@@ -1,0 +1,89 @@
+--- a/node-migration/server/app/shell/web.ts
++++ b/node-migration/server/app/shell/web.ts
+@@ -5,6 +5,7 @@
+  * بخلاف باب التاجر (settings/http.ts) هذه السلسلةُ تملك دورةَ الجلسة: تُنشئها وتجدّد معرّفها وتهدمها كما يفعل SessionGuard، على الصفّ نفسه
+  * وبالكعكات نفسها، فيكمل Laravel ما بدأه Node والعكس.
+  */
++import { sealHeaders } from '../settings/headers.js'
+ import type { HttpContext } from '@adonisjs/core/http'
+ import app from '@adonisjs/core/services/app'
+ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+@@ -646,10 +647,9 @@
+   async (ctx: HttpContext): Promise<unknown> => {
+     const cookies = new Cookies(ctx)
+     const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
+-    ctx.response.header('x-content-type-options', 'nosniff')
+-    ctx.response.header('x-frame-options', 'SAMEORIGIN')
+-    ctx.response.header('referrer-policy', 'strict-origin-when-cross-origin')
+-    ctx.response.header('cache-control', 'no-cache, private')
++    // ترويساتُ الأمان على كلّ ردّ (ج٤-٩)؛ و`inside` لـVary وحدها: وسيطُ Inertia بعد CSRF و`auth` و`throttle`
++    let inside = false
++    sealHeaders(ctx, () => inside)
+     let out: unknown
+     if (!csrfPasses(w)) sendError(ctx, C.LOCALES[0], 419, 'CSRF token mismatch.')
+     else {
+@@ -663,10 +663,15 @@
+         currentPassword: (plain) => checkPassword(plain, w.user!.password),
+       })
+       const chain = chainOf(ctx).reduceRight<Next>(
+-        (next, { gate, arg }) =>
+-          () =>
+-            caught(w, () => gate(w, next, arg)),
+-        () => caught(w, () => handler(w))
++        (next, { gate, arg, name }) =>
++          () => {
++            if (name !== 'auth' && name !== 'throttle') inside = true
++            return caught(w, () => gate(w, next, arg))
++          },
++        () => {
++          inside = true
++          return caught(w, () => handler(w))
++        }
+       )
+       try {
+         const reply = await chain()
+--- a/node-migration/server/app/exceptions/handler.ts
++++ b/node-migration/server/app/exceptions/handler.ts
+@@ -2,6 +2,7 @@
+ import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
+ import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
+ import { applyErrorPage, hasErrorPage } from '../core/error_page.js'
++import { securityHeaders } from '../settings/headers.js'
+ 
+ export default class HttpExceptionHandler extends ExceptionHandler {
+   /**
+@@ -33,6 +34,9 @@
+   async handle(error: unknown, ctx: HttpContext) {
+     // استثناءات HTTP (مسار غير موجود 404 …) تُعرض بصفحة Laravel بدل صفحة التصحيح؛ ولا نكشف نصّ الاستثناء إلا في 403 (رسالة abort)
+     const status = (error as any)?.status
++    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: ترويساتُ الأمان على كلّ ردّ (ج٤-٩)، و‎Cache-Control‎ كما تكتبها Symfony
++    if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')
++    if (!ctx.response.getHeader('x-content-type-options')) for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(name, value)
+     if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
+       ctx.response.status(status).removeHeader('content-type')
+       ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')
+--- a/node-migration/server/app/settings/headers.ts
++++ b/node-migration/server/app/settings/headers.ts
+@@ -32,7 +32,10 @@
+     // ‎url('/')‎ في Laravel بلا شرطةٍ أخيرة
+     if (has('location'))
+       response.header('Location', has('location').replace(/^(\w+:\/\/[^/]+)\/$/, '$1'))
+-    if (has('cache-control') === '') response.header('Cache-Control', 'no-cache, private')
++    // ‎ResponseHeaderBag::computeCacheControlValue‎: الغائبُ «no-cache, private»، وما لم يُسمِّ نطاقَه يُزاد له «private»
++    const cache = has('cache-control')
++    if (cache === '') response.header('Cache-Control', 'no-cache, private')
++    else if (!/(^|[\s,])(public|private|s-maxage)\b/.test(cache)) response.header('Cache-Control', `${cache}, private`)
+     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
+     else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
+     response.removeHeader('Vary')
+--- a/node-migration/server/app/purchases/http.ts
++++ b/node-migration/server/app/purchases/http.ts
+@@ -88,7 +88,7 @@
+   else
+     ctx.response
+       .status(409)
+-      .header('Cache-Control', 'no-store')
++      .header('Cache-Control', 'no-store, private')
+       .header('content-type', 'text/html; charset=UTF-8')
+       .send(stalePage(locale, message, reason, routeUrl('admin.dashboard')))
+   return true

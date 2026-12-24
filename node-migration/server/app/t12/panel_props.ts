@@ -11,6 +11,7 @@ import { blockReason } from '../t4/tenancy.js'
 import { tr } from '../t5/lang.js'
 import { platformWhatsAppNews } from '../t11/gen/platform_bell.js'
 import { C12 } from './shared.js'
+import { platformFeed } from '../shell/platform_feed.js'
 import { diffForHumans } from './human.js'
 
 const LIMIT = 10 // BELL_COUNT_CEILING + 1
@@ -238,6 +239,6 @@ export async function platformShared(ctx: any, user: any, locale: string): Promi
     supportBadge: user.role === 'platform_sales' ? 0 : await supportBadge(user),
     crmBadge: reads ? await crmBadge(user) : 0,
     crmLeadsBadge: reads ? await crmLeadsBadge(user) : 0,
-    notifications: reads ? await bellFeed(ctx, user, locale) : null,
+    notifications: reads ? await platformFeed(ctx, user, locale) : null,
   }
 }

@@ -6,15 +6,23 @@
  */
 import { stamp } from './clock.js'
 import { has } from './generated.js'
-import type { Handler } from './queue_worker.js'
+import type { Ctx } from './ctx.js'
+import { type Handler, type Options, type Outcome, processNext } from './queue_worker.js'
 
 export class NotPortedJob extends Error {}
-/** معالجاتُنا ومعالجاتُ C16 (واتساب وإنستقرام) حيث توجد شيفرتُه. ما ليس هنا لا يأخذه عاملُ Node */
-export async function allHandlers(): Promise<Record<string, Handler>> {
-  if (!has('whatsapp', 'WhatsAppAutomation')) return HANDLERS
+/**
+ * ما يجوز لعاملِ Node أن يأخذه إن عمل بجوار عامل Laravel: معالجاتُ C16 حيث توجد شيفرتُه، ولا شيءَ منّا. `HANDLERS` أدناه للبرهان وحده ولا تُعطى لعاملٍ يعمل:
+ *  - ما لم يُنقل عملُه يرمي، فيُحسب على المهمّة محاولةً أو فشلًا وهي بخيرٍ عند Laravel؛
+ *  - وPurgeBusiness يعمل إلى ساعةٍ بمحاولةٍ واحدة ومهلةُ إعادة الأخذ (DB_QUEUE_RETRY_AFTER) 90 ثانية: عاملٌ ثانٍ يعرفها يأخذها وهي جارية فيسجّلها «فشلت» ويحذف صفّها.
+ */
+export async function runnable(): Promise<Record<string, Handler>> {
+  if (!has('whatsapp', 'WhatsAppAutomation')) return {}
   const jobs = '../t11/gen/jobs.js'
-  return { ...(await import(jobs)).HANDLERS, ...HANDLERS }
+  return (await import(jobs)).HANDLERS
 }
+/** مهمّةٌ واحدة كما يجوز لعاملٍ يعمل بجوار Laravel: ما نملكه وحدَه، وما مهلتُه أقصرُ من مهلة إعادة الأخذ، وبقاطعِ زمن. لا يناديها شيءٌ في التشغيل */
+export const workNext = async (x: Ctx, o: Omit<Options, 'beside'> = {}, handlers?: Record<string, Handler>): Promise<Outcome> => processNext(x, handlers ?? (await runnable()), { ...o, beside: true })
+
 export const HANDLERS: Record<string, Handler> = {
   'App\\Jobs\\BuildBusinessArchive': {
     async handle(x, job) {

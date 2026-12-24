@@ -1,7 +1,7 @@
 // C12 — أسطرُ المال والحرّاس التي بقيت طفراتُها مفتوحة: لقطاتٌ وصفوفٌ تُفرض في القاعدة ليُبلَغ كلُّ فرع
 export default function (id) {
   const S = [], J = { headers: { Accept: 'application/json' } }, W = { writes: true }
-  const add = (name, steps, more = {}) => S.push({ name: `money/${name}`, as: 'super', steps: [steps].flat(), mask: ['clientKey'], ...more })
+  const add = (name, steps, more = {}) => S.push({ name: `money/${name}`, as: 'super', steps: [steps].flat(), mask: ['clientKey'], sets: ['plan_ids'], ...more })
   const post = (path, body = {}, more = {}) => ({ path: '/super-admin' + path, body, from: '/super-admin/subscriptions/addons', ...more }), put = (path, body) => ({ ...post(path, body), method: 'PUT' }), get = (path, more) => ({ method: 'GET', path: '/super-admin' + path, ...more }), B = (k) => `/businesses/${id['shop_' + k]}`
   const set = (t, v, key) => `update ${t} set ${v} where id = ${id[key]}`, snap = (sr, path, v) => `update signup_request_documents set snapshot = jsonb_set(snapshot::jsonb, '{${path}}', '${JSON.stringify(v)}', true)::json where signup_request_id = ${id[sr]} and is_current = true`
   const setting = (k, v) => [`delete from settings where business_id is null and key = '${k}'`, `insert into settings (business_id, key, value) values (null, '${k}', '${v}')`], SIGN = setting('signup_agreement_required', '1'), en = "update users set locale = 'en'"

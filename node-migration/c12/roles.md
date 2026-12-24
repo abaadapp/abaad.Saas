@@ -1,6 +1,6 @@
 # C12 — مسار × فاعل (مولَّد: `node c12/roles.mjs`، لا يُحرَّر بيد)
 
-87 مسارًا × 8 فاعلين، بمعرّفاتٍ موجودة وجسمٍ فارغ. الحالةُ حالةُ Laravel، وNode يطابقها.
+92 مسارًا × 8 فاعلين، بمعرّفاتٍ موجودة وجسمٍ فارغ. الحالةُ حالةُ Laravel، وNode يطابقها.
 
 | | المسار | guest | super | psales | admin_a | manager_a | accountant_a | cashier_a | manualempty_a |
 |---|---|---|---|---|---|---|---|---|---|
@@ -17,6 +17,7 @@
 | GET | `/businesses/xlsx` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{business}/addendum` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{business}/invoices/{invoice}/addendum` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/businesses/{business}/invoices/{invoice}/archive` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{business}/invoices/{invoice}/link/reissue` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{business}/invoices/{invoice}/link/revoke` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/{business}/send-documents` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
@@ -52,19 +53,22 @@
 | POST | `/invoice-corrections` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/invoices/{id}/cancel` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/invoices/{id}/pay` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET | `/invoices/{number}/paper` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/plans` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/plans/{id}` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/plans/{id}/policy-price` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
-| DELETE | `/platform-attachments/{attachment}` | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 |
-| GET | `/platform-attachments/{attachment}` | 302 → / | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
+| DELETE | `/platform-attachments/{attachment}` | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET | `/platform-attachments/{attachment}` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/platform-invoice-design` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/platform-invoice-design` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/platform-invoice-design/preview` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/service-terms/{id}` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/service-terms/{id}/approve` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/service-terms/{id}/preview` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/signup-requests` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/signup-requests/new` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/signup-requests/preview-paper` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/quote` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/signup-requests/{id}` | 419 | 422 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/{id}/account` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
@@ -74,6 +78,7 @@
 | POST | `/signup-requests/{id}/approve` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/{id}/attachments` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/{id}/cancel` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
+| POST | `/signup-requests/{id}/documents/{docId}/archive` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/signup-requests/{id}/edit` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/{id}/issue` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/signup-requests/{id}/link` | 419 | 200 | 403 | 403 | 403 | 403 | 403 | 403 |

@@ -29,11 +29,12 @@ async function delta() {
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort((a, b) => a.id - b.id).map((r) => stable(r, now)), updated: d.updated.sort((a, b) => a.after.id - b.after.id).map((u) => ({ before: stable(u.before, now), after: stable(u.after, now) })), deleted: d.deleted.sort((a, b) => a.id - b.id) }
   return out
 }
-/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
+/** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها؛ والصفحةُ السابقة بمضيفٍ واحد */
 const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return '«لا جلسة»' // أُنهيت (خروجٌ أو إبطال) — تظهر في الفرق إن خالف نظامٌ الآخر
-  const { _previous, _token, ...rest } = p
+  const { _token, ...rest } = p
+  if (rest._previous?.url) rest._previous = { ...rest._previous, url: rest._previous.url.replaceAll(new URL(N).host, new URL(L).host).replace(/(\/admin\/[^?]*\?)(.*)$/, (_, a, b) => a + b.split('&').sort().join('&')) } // سلسلةُ C4 لا ترتّب مفاتيحَ الاستعلام كما يرتّبها Symfony (PROGRESS §7)
   if (rest.issued_password) rest.issued_password = /^[a-zA-Z2-9]{10}$/.test(rest.issued_password) ? '«password»' : rest.issued_password
   if (rest.google_business_state?.at) rest.google_business_state = { ...rest.google_business_state, state: /^\w{40}$/.test(rest.google_business_state.state) ? '«state»' : rest.google_business_state.state, at: '«at»' }
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
@@ -44,6 +45,8 @@ export const SECRET_APP = 't11-synthetic-platform-app-secret', sign = (body, sec
 /** multipart إلى غير Meta: الأجزاءُ بأسمائها بلا حدٍّ عشوائيّ ولا ترويساتِ Guzzle */
 const unbound = (c) => /multipart/.test(c.type ?? '') ? { ...c, type: 'multipart/form-data', body: [...c.body.matchAll(/name="([^"]+)"[\s\S]*?\r\n\r\n([\s\S]*?)\r\n--/g)].map((m) => [m[1], m[2].replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»')]) } : c
 const slug = (c) => JSON.parse(JSON.stringify(c).replace(/\/i\/[A-Za-z0-9]{22}(?=")/g, '/i/«ورقة»')) // رابطُ الورقة العامّ: رمزُه عشوائيّ
+// ‎WhatsAppOwnApp::abaadAccess‎ يأخذ أوّلَ وصلةٍ للمنصّة بلا ORDER BY: أيُّ الرمزين يخرج يتبدّل بترتيب الصفوف في القرص، في النظامين (LARAVEL-DIFFERENCES C16-ز)
+const line = (c) => (/^Bearer synthetic-token-71000000000000[12]$/.test(c.auth ?? '') && /_whatsapp_business_accounts/.test(c.url) ? { ...c, auth: 'Bearer «منصّة»' } : c)
 /** بايتاتُ الـPDF حكمُها لـC15 (المحرّكُ مختلف): هنا أنّه PDF، وبقيّةُ النداء */
 const paper = (c) => (Array.isArray(c.body) ? { ...c, body: c.body.map((p) => (/^JVBERi/.test(p?.body ?? '') ? { ...p, body: '«pdf»' } : p)) } : c)
 let turn = 0
@@ -54,8 +57,8 @@ async function typed(step) {
   else {
     const last = (await peek()).filter((c) => c.body?.type === 'interactive' && c.body.to === from).at(-1)?.body.interactive
     const all = last?.type === 'button' ? last.action.buttons.map((b) => ({ ...b.reply, kind: 'button_reply' })) : (last?.action?.sections ?? []).flatMap((s) => s.rows.map((r) => ({ id: r.id, title: r.title, kind: 'list_reply' })))
-    const o = typeof step.press === 'number' ? all.at(step.press) : all.find((x) => x.title.includes(step.press))
-    if (!o) throw new Error(`لا خيارَ «${step.press}». آخرُ ما خرج: ${(await peek()).slice(-3).map((c) => JSON.stringify(c.body?.text?.body ?? c.body?.interactive?.body?.text ?? c.body)).join(' ⏎ ').slice(0, 900)}`)
+    const o = step.press?.id ? all.find((x) => x.id.endsWith(':' + step.press.id)) : typeof step.press === 'number' ? all.at(step.press) : all.find((x) => x.title.includes(step.press))
+    if (!o) throw new Error(`لا خيارَ «${step.press?.id ?? step.press}» بين ${all.map((x) => x.id)}. آخرُ ما خرج: ${(await peek()).slice(-3).map((c) => JSON.stringify(c.body?.text?.body ?? c.body?.interactive?.body?.text ?? c.body)).join(' ⏎ ').slice(0, 900)}`)
     if (process.env.C16_JOB) console.log('press', o.title, '/', all.map((x) => x.title).join(' | '))
     Object.assign(m, { type: 'interactive', interactive: { type: o.kind, [o.kind]: { id: step.as_id ?? o.id, title: o.title } } })
   }
@@ -118,7 +121,7 @@ export async function side(baseUrl, def) {
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 /** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
@@ -169,6 +172,7 @@ export async function run(def) {
   if (!def.anyDisk) eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)
   if (!parallel) eq('النداءات الخارجيّة', l.calls, n.calls)
+  if (process.env.C16_SHOW) console.log(def.name, JSON.stringify(Object.values(l.sessions).map((x) => x?.errors?.default?.messages ?? x?.toast)), Object.keys(l.rows).join())
   if (process.env.C16_ROWS) console.log(JSON.stringify(l.rows[process.env.C16_ROWS]))
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

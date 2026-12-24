@@ -100,7 +100,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const opt = { locale, db, base: rootOf(ctx), session: { sid: v.sid, data: v.session } }
   const all = raw ? (new (LaravelRequest as any)(ctx, rawInput(ctx, raw), opt) as LaravelRequest) : await LaravelRequest.from(ctx, opt)
   const req = await reqOf(ctx, all, call.route)
-  if (raw) { req.content = raw.body; req.headers_('content-type', raw.contentType) }
+  if (raw) { req.content = /^multipart\/form-data/i.test(raw.contentType) ? Buffer.alloc(0) : raw.body; /* ‎php://input‎ فارغٌ مع multipart: التوقيعُ يُحسب على فراغ */ req.headers_('content-type', raw.contentType) }
   const c = context(ctx, req, { locale, user: v.user, session: v.session })
   // الجلسةُ القائمة تُعمَّر قبل المتحكّم (كما في سلسلة C4): فما يومضه لا يُمحى بتعمير ما قبله. والجديدةُ تُكتب بعده بما وضعه فيها
   if (!v.fresh) await done()

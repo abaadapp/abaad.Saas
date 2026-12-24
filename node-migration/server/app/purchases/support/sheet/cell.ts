@@ -1,12 +1,11 @@
-/** C11 — خليّةُ PhpSpreadsheet: قيمتُها كما تصل من ‎toArray(null, true, false)‎، والجدولُ الذي تُجمع فيه ثمّ تُحسب صيغُه */
+/** C11 — خليّةُ PhpSpreadsheet: قيمتُها كما تصل من ‎toArray(null, true, false)‎، والجدولُ الذي تُجمع فيه بحدوده */
 import { float14 } from '../../../t3/money.js'
-import { evaluate, parses, Unsupported } from './formula.js'
 
 export type Cell = string | number | boolean | null
 /** ما يرميه القارئُ في Laravel فيُردّ «تعذّر قراءة الملف» */
 export class Unreadable extends Error {}
-/** صيغةٌ يحسبها Laravel ولا يحسبها هذا القارئ، ولا نتيجةَ محفوظةً لها: تُردّ بالرسالة نفسها (LARAVEL-DIFFERENCES، C11-7) */
-export class Uncalculated extends Unreadable {}
+/** SheetRefused: ملفٌّ يُردّ بسببه */
+export class TooLarge extends Error {}
 
 const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/A', '#CALC!']
 export const errorCode = (v: string): string => (ERRORS.includes(v) ? v : '#NULL!')
@@ -39,67 +38,61 @@ export function bind(v: string): string | number {
   return string(v)
 }
 
-/** صيغةٌ لم تُحسب بعد، ومعها القيمةُ التي حفظها الملفّ لها إن وُجدت */
-export class Formula {
-  constructor(
-    readonly text: string,
-    readonly saved?: Cell
-  ) {}
-}
-/** ‎`setValue`‎: نصٌّ يبدأ بـ«=» صيغةٌ ما دام المحلّلُ يقرؤه */
-export const typed = (v: string, saved?: Cell): Cell | Formula => (v[0] === '=' && parses(v) ? new Formula(v, saved) : bind(v))
+/** خليّةُ صيغة: قيمتُها المحفوظةُ في الملفّ، وإلّا فنصُّها — ولا يُحسب شيء */
+export const stored = (literal: string, saved: Cell | undefined): Cell => (saved === null || saved === undefined || saved === '' ? string(literal) : saved)
 
-const MAX = 2_000_000
+/** حدودُ Sheet في Laravel: ما خارجها يُقبل منه ألفُ خليّةٍ تُفحص قيمتُها، وما زاد يردّ الملفّ */
+export const LIMITS = { rows: 50_000, columns: 100, probes: 1000 }
+export class Bounds {
+  private probes = 0
+  private filled = false
+  /** ‎SheetFilter::readCell‎ */
+  allow(row: number, column: number): boolean {
+    if (row < LIMITS.rows && column < LIMITS.columns) return true
+    return ++this.probes <= LIMITS.probes
+  }
+  seen(row: number, column: number, value: Cell): void {
+    if ((row >= LIMITS.rows || column >= LIMITS.columns) && value !== null && value !== false && String(value).replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '') !== '') this.filled = true
+  }
+  get broken(): boolean {
+    return this.filled || this.probes > LIMITS.probes
+  }
+}
+
+const MAX = 8_000_000
 export class Grid {
-  private readonly rows: (Cell | Formula | undefined)[][] = []
+  private readonly rows: Cell[][] = []
   private width = 1
   private height = 1
-  private count = 0
-  /** بُعدُ عمودٍ يُضبط بلا خليّةٍ فيه يمدّ الجدول */
-  widen(columns: number): void {
-    if (columns > 16_384) throw new Unreadable('column out of range')
-    this.width = Math.max(this.width, columns)
+  private readonly formulas = new Set<number>()
+  constructor(private readonly bounds: Bounds) {}
+  /** يُسأل قبل كلّ خليّةٍ كما يسأل قارئُها: من لم يُقبل لا يُكتب */
+  allow(row: number, column: number): boolean {
+    return this.bounds.allow(row, column)
   }
-  set(row: number, column: number, value: Cell | Formula): void {
-    if (row < 0 || column < 0 || row >= 1_048_576 || column >= 16_384 || ++this.count > MAX) throw new Unreadable('cell out of range')
+  /** خليّةُ صيغةٍ تُكتب بنتيجتها، والحدودُ ترى نصَّ الصيغة */
+  formula(row: number, column: number, literal: string, saved: Cell | undefined): void {
+    this.set(row, column, stored(literal, saved), literal)
+    this.formulas.add(row * 16_384 + column)
+  }
+  set(row: number, column: number, value: Cell, written = value): void {
+    if (row < 0 || column < 0 || row >= 1_048_576 || column >= 16_384) throw new Unreadable('cell out of range')
     ;(this.rows[row] ??= [])[column] = value
     this.width = Math.max(this.width, column + 1)
     this.height = Math.max(this.height, row + 1)
+    this.bounds.seen(row, column, written)
+    this.formulas.delete(row * 16_384 + column)
   }
   /** تنسيقُ خليّةٍ يُنشئها فارغة */
   mark(row: number, column: number): void {
-    if (this.get(row, column) === undefined) this.set(row, column, null)
+    if (this.rows[row]?.[column] === undefined) this.set(row, column, null)
   }
-  get(row: number, column: number): Cell | Formula | undefined {
-    return this.rows[row]?.[column]
-  }
-  /** أبعدُ صفٍّ فيه قيمة — لنطاق الأعمدة ‎A:A‎ */
-  get size(): [number, number] {
-    return [this.height, this.width]
+  /** استبدالُ الصيغ في Laravel (‎Sheet::neutralise‎) ينشّط كلَّ ورقةٍ فيها صيغة: فآخرُها هي ما يُعاد، ولو كان النشطُ غيرها */
+  static chosen(tables: Grid[], active: Grid): Cell[][] {
+    return (tables.findLast((t) => t.formulas.size > 0) ?? active).toArray()
   }
   toArray(): Cell[][] {
-    if (this.height * this.width > MAX * 4) throw new Unreadable('too many cells')
-    const values = new Map<string, Cell>()
-    const open = new Set<string>()
-    const value = (r: number, c: number): Cell => {
-      const cell = this.rows[r]?.[c]
-      if (!(cell instanceof Formula)) return cell ?? null
-      const key = `${r},${c}`
-      if (values.has(key)) return values.get(key)!
-      if (open.has(key)) return 0 // مرجعٌ يدور: PhpSpreadsheet يعيد ما لم يُحسب بعد صفرًا
-      open.add(key)
-      let out: Cell
-      try {
-        out = evaluate(cell.text, r, c, value, () => this.size)
-      } catch (e) {
-        if (!(e instanceof Unsupported)) throw new Unreadable((e as Error).message)
-        // دالّةٌ لا يحسبها هذا القارئ: القيمةُ المحفوظةُ في الملفّ، وإلّا رُدّ الملفّ كما يُردّ ما لا يُقرأ
-        if (cell.saved === undefined) throw new Uncalculated(`formula: ${e.message}`)
-        out = cell.saved
-      }
-      values.set(key, out)
-      return out
-    }
-    return Array.from({ length: this.height }, (_, r) => Array.from({ length: this.width }, (_x, c) => value(r, c)))
+    if (this.height * this.width > MAX) throw new Unreadable('too many cells')
+    return Array.from({ length: this.height }, (_, r) => Array.from({ length: this.width }, (_x, c) => this.rows[r]?.[c] ?? null))
   }
 }

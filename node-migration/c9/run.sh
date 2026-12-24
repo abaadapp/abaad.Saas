@@ -20,6 +20,7 @@ step https-variants node c9/https.mjs --variants "كما بُذر|قائمة|ه�
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step posted-once node c9/posted_once.mjs
 step policies node c9/policies.mjs   # السياساتُ المحاسبيّة مفتوحةً، وطفرتا المحلّل
+step gift-files node c9/gift_files.mjs   # القرص: كنسُ المعلَّق ونقلُه مع الطلب
 step recost node c9/recost.mjs   # التكلفةُ تتبدّل والطلبُ واقفٌ على القفل
 step posted-once-mutant node c9/posted_once.mjs --mutant
 step images node c9/images.mjs
@@ -29,5 +30,5 @@ step contact-mail bash c9/contact_mail.sh
 step matrix node c9/matrix.mjs
 grep -q routes_c6 server/start/routes.ts && grep -q routes_c8 server/start/routes.ts && grep -q routes_c15 server/start/routes.ts && step journey node c9/journey.mjs   # في الشجرة المدموجة وحدها
 step build node c9/build.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-guards node c9/mutate_live.mjs guards; step mutants-front node c9/mutate_live.mjs front; step mutants-gen node c9/mutate_live.mjs gen; step mutants-images node c9/images.mjs --mutants; step mutants-recost node c9/recost.mjs --mutants; step mutants-vectors node c9/services.mjs --mutants; for o in 'marketing|reviews|google|seo\.ts|domains|outbound' 'site_|legal|store_seo' 'store_[^s]|catalog|schedule|storefront|base|throttle|controller|html'; do step "mutants-hand-${o:0:5}" node c9/mutate_hand.mjs --tries 3 --only "$o"; done; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c9/mutate.mjs; step mutants-guards node c9/mutate_live.mjs guards; step mutants-front node c9/mutate_live.mjs front; step mutants-gen node c9/mutate_live.mjs gen; step mutants-images node c9/images.mjs --mutants; step mutants-gift node c9/gift_files.mjs --mutants; step mutants-recost node c9/recost.mjs --mutants; step mutants-vectors node c9/services.mjs --mutants; for o in 'marketing|reviews|google|seo\.ts|domains|outbound' 'site_|legal|store_seo' 'store_[^s]|catalog|schedule|storefront|base|throttle|controller|html'; do step "mutants-hand-${o:0:5}" node c9/mutate_hand.mjs --tries 3 --only "$o"; done; fi
 exit $fail

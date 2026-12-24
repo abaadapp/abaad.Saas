@@ -78,7 +78,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const get = ctx.request.method() === 'GET'
   const write = !get && ctx.request.method() !== 'HEAD'
   const done = async () => call.bare ? undefined : close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
-  if (write && !call.bare && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
+  if (write && !call.bare && !csrfOk(ctx, v.session)) { await done(); ctx.response.header('cache-control', 'no-cache, private'); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])

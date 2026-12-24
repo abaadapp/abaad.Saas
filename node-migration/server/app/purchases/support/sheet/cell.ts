@@ -1,5 +1,4 @@
 /** C11 — خليّةُ PhpSpreadsheet: قيمتُها كما تصل من ‎toArray(null, true, false)‎، والجدولُ الذي تُجمع فيه بحدوده */
-import { float14 } from '../../../t3/money.js'
 
 export type Cell = string | number | boolean | null
 /** ما يرميه القارئُ في Laravel فيُردّ «تعذّر قراءة الملف» */
@@ -11,8 +10,21 @@ const ERRORS = ['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM!', '#N/
 export const errorCode = (v: string): string => (ERRORS.includes(v) ? v : '#NULL!')
 const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 export const isNumeric = (v: string): boolean => NUMERIC.test(v)
-/** عددٌ عشريٌّ في PHP: ما بلغ 1e15 يُكتب بالأُسّ ولو كان صحيحًا، فيُحفظ بنصّه */
-export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e15 ? float14(n) : n)
+/** ‎(string) $float‎ بدقّة 14 كاملةً — وfloat14 في T3 للمبالغ وحدها: لا يكتب ما بلغ 1e14 ولا ما دون 1e-4 بالأُسّ */
+export function float14(v: number): string {
+  if (v === 0) return Object.is(v, -0) ? '-0' : '0'
+  let [mantissa, exp] = v.toExponential(13).split('e')
+  // النصفُ التامّ يُقرَّب في PHP إلى الزوجيّ، وفي JS إلى الأعلى
+  const exact = v.toExponential(100).replace(/e.*$/, '').replace(/0+$/, '')
+  if (/\.\d{13}5$/.test(exact) && Number(exact.at(-2)) % 2 === 0) [mantissa, exp] = [exact.slice(0, -1), v.toExponential(100).split('e')[1]]
+  const e = Number(exp)
+  const trimmed = mantissa.replace(/\.?0+$/, '')
+  if (e < -4 || e >= 14) return `${trimmed.includes('.') ? trimmed : trimmed + '.0'}E${e < 0 ? '-' : '+'}${Math.abs(e)}`
+  const s = v.toFixed(Math.max(0, 13 - e))
+  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+}
+/** عددٌ عشريٌّ في PHP: ما بلغ 1e14 (15 خانة، ودقّةُ PHP ‏14) يُكتب بالأُسّ ولو كان صحيحًا، فيُحفظ بنصّه */
+export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e14 ? float14(n) : n)
 /** ‎(int) $float‎ لعددٍ صحيح القيمة: ما فوق دقّة JS يُحفظ بأرقامه نصًّا */
 export const integral = (n: number): Cell => (Number.isInteger(n) && n >= -(2 ** 63) && n < 2 ** 63 ? digits(BigInt(n)) : real(n))
 const digits = (n: bigint): Cell => (Number.isSafeInteger(Number(n)) ? Number(n) : String(n))
@@ -33,7 +45,8 @@ export function bind(v: string): string | number {
     const digits = v.replace(/^[+-]+/, '')
     if (digits.length > 1 && digits[0] === '0' && digits[1] !== '.') return v
     if (!/[eE.]/.test(v) && Math.abs(Number(v)) > 999_999_999_999_999) return v
-    return Number.isFinite(Number(v)) ? (real(Number(v)) as string | number) : v
+    // أرقامٌ وحدها عددٌ صحيح، وما كُتب بفاصلةٍ أو أُسٍّ عشريّ
+    return Number.isFinite(Number(v)) ? ((/[eE.]/.test(v) ? real(Number(v)) : Number(v) || 0) as string | number) : v
   }
   return string(v)
 }

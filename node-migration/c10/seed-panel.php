@@ -36,4 +36,9 @@ foreach ([['monthly', '2026-10-01', '2026-10-31', 'READY', $zip('sales.zip', ['S
 $add = [];
 foreach ([['بطاقة تهنئة', 1, true, null], ['تغليف', 1, false, 'selected'], ['إضافة الجار', 2, true, null]] as [$n, $b, $on, $sc]) $add[] = App\Models\Addon::create(['business_id' => $b, 'name' => $n, 'name_en' => null, 'price' => 1.25, 'active' => $on, 'scope' => $sc])->id;
 $files = DB::table('support_attachments')->orderBy('id')->pluck('id')->all();
-echo json_encode(['conv' => $ids, 'foreign' => $foreign->id, 'files' => $files, 'arch' => $arch, 'add' => $add]), "\n";
+$said = new ReflectionMethod(App\Support\WhatsAppSender::class, 'say');
+$text = implode('', array_slice(file($said->getFileName()), $said->getStartLine(), $said->getEndLine() - $said->getStartLine()));
+preg_match_all("/=== '([a-z0-9_]+)'/", $text, $codes);
+$line = new ReflectionClass(App\Models\WhatsAppConnection::class);
+echo json_encode(['codes' => [...array_unique($codes[1]), 'link_connecting', 'send_999', 'unknown_thing'], 'sends' => (new ReflectionClassConstant(App\Support\WhatsAppSender::class, 'SEND_BROKEN'))->getValue(),
+    'lines' => array_map(fn ($k) => $line->getConstant($k), ['ACTIVE', 'REAUTH', 'EXPIRED', 'REVOKED', 'PENDING', 'ERROR', 'INACTIVE']), 'secret' => Illuminate\Support\Facades\Crypt::encryptString('synthetic-token'), 'conv' => $ids, 'foreign' => $foreign->id, 'files' => $files, 'arch' => $arch, 'add' => $add]), "\n";

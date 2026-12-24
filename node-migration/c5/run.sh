@@ -13,11 +13,13 @@ step matrix node c5/matrix.mjs $shard
 [ -n "$shard" ] || step matrix-file node c5/matrix.mjs --check
 step pages node c5/pages.mjs $shard
 step writes node c5/writes.mjs --quiet $shard
+[ -n "$shard" ] || step policy node c5/policy.mjs   # السياسةُ مشغّلة: بيعٌ ومردودٌ وإلغاءٌ وورقة
 # الطفراتُ تفخّخ نسخةَ الخادم ثمّ تعيدها
 if [[ " $* " == *" --mutants "* ]]; then
   keep=$(mktemp -d); cp -a server/app/pos server/start/routes_c5.ts "$keep/"
   step mutants-build node c5/mutate.mjs build; bash c5/node-up.sh
   step mutants-vectors node c5/vectors.mjs --mutants; step mutants-cover node c5/mutate.mjs cover; step mutants-kill node c5/mutate.mjs kill --seconds "${C5_MUTANT_SECONDS:-5400}"; step mutants-report node c5/mutate.mjs report
+  rm -rf server/app/pos; cp -a "$keep/pos" server/app/; step mutants-policy bash c5/policy-mutants.sh
   rm -rf server/app/pos; cp -a "$keep/pos" server/app/; cp -a "$keep/routes_c5.ts" server/start/; rm -rf "$keep"; bash c5/node-up.sh
 fi
 exit $fail

@@ -4,6 +4,7 @@
  * مرّةً لكلّ طلب في business.ts ويصل في `flags`.
  */
 import { trans } from '../core/validation/translator.js'
+import { permissionList } from '../shell/permission_list.js'
 import { C } from './constants.js'
 
 const P = C.PERMISSIONS
@@ -36,9 +37,14 @@ export type User = {
   [column: string]: any
 }
 
-/** cast ‎`array`‎: كائن JSON مصفوفةٌ في PHP أيضًا؛ وغيره (نصّ، رقم) ليس قائمةً يدويّة */
+/**
+ * العمودُ كما يقرؤه cast النموذج في Laravel **المرجع**: ‎`PermissionList`‎ (تفكّ ما رُمِّز أكثر من مرّة، وما لا يُفهم قائمةٌ فارغة) متى دخلت main،
+ * و‎`array`‎ قبلها. والثابتُ يُولَّد من Laravel فلا يتبدّل المعنى هنا قبله ولا يتأخّر عنه: ‎`gen-constants --check`‎ يسقط إن افترقا.
+ */
+const stored = (value: unknown): unknown => (C.PERMISSION_LIST_CAST ? permissionList(value) : value)
+/** كائن JSON مصفوفةٌ في PHP أيضًا؛ وغيره (نصّ، رقم) ليس قائمةً يدويّة */
 export function manualList(u: Pick<User, 'permissions'>): unknown[] | null {
-  const v = u.permissions
+  const v = stored(u.permissions)
   return v !== null && typeof v === 'object' ? Object.values(v) : null
 }
 /** ‎array_unique‎ لقوائم المفاتيح: الأوّل يبقى في موضعه */
@@ -192,7 +198,7 @@ export function permissionsPlan(
   submitted: string[] | null
 ): PermissionsPlan {
   const before = shownList(employee) ?? shownRoleGrants(employee)
-  let permissions: unknown = employee.permissions
+  let permissions: unknown = stored(employee.permissions)
   let known = employee.permissions_known
   let writes = false
   if (submittedPresent && permissionsChange(employee, submitted)) {

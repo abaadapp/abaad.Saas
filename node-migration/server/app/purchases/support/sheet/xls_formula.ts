@@ -43,6 +43,8 @@ export function formulaText(structure: Buffer, links: Links, number: (b: Buffer)
     const range = (from === to ? from : `${from}:${to}`).replaceAll("'", "''")
     return `${/[ !"@#£$%&{()}<>=+'|^,;-]/u.test(range) ? `'${range}'` : range}!${reference}`
   }
+  /** ثابتٌ لا يُعرف نوعُه يُسقط الصيغةَ بعد قراءة رموزها كلِّها */
+  let unknown = false
   const constant = (): string => {
     const kind = extra.readUInt8(0)
     if (kind === 0x02) {
@@ -50,7 +52,7 @@ export function formulaText(structure: Buffer, links: Links, number: (b: Buffer)
       extra = extra.subarray(3 + s.size)
       return `"${s.value}"`
     }
-    if (![0x00, 0x01, 0x04, 0x10].includes(kind)) throw new NoFormula('constant')
+    unknown ||= ![0x00, 0x01, 0x04, 0x10].includes(kind)
     const v = kind === 0x00 ? '' : kind === 0x01 ? float14(number(extra.subarray(1, 9))) : kind === 0x04 ? (extra.readUInt8(1) ? 'TRUE' : 'FALSE') : errorName(extra.readUInt8(1))
     extra = extra.subarray(9)
     return v
@@ -147,5 +149,7 @@ export function formulaText(structure: Buffer, links: Links, number: (b: Buffer)
     }
     return stack[0] ?? ''
   }
-  return read(structure.subarray(2, 2 + size))
+  const text = read(structure.subarray(2, 2 + size))
+  if (unknown) throw new NoFormula('constant')
+  return text
 }

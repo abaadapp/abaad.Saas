@@ -96,12 +96,14 @@ function infer(lines: string[]): string {
 function record(lines: string[], start: number, delimiter: string): [string[], number] {
   let i = start
   let s = lines[i++]
-  const end = () => s.length - (/\r?\n$|\r$/.exec(s)?.[0].length ?? 0)
+  // نهايةُ السطر تُقصّ منه، ثمّ من كلّ حقلٍ بلا اقتباس (فـ‎\r\r‎ في آخره تُقصّ مرّتين)
+  const bare = (v: string) => v.replace(/\r?\n$|\r$/, '')
+  const end = () => bare(s).length
   const out: string[] = []
   let p = 0
   for (;;) {
     let q = p
-    while (s[q] !== delimiter && /[ \t\v\f]/.test(s[q])) q++
+    while (s[q] !== delimiter && /[ \t\v\f\r\n]/.test(s[q])) q++
     if (s[q] === '"') {
       let field = ''
       q++
@@ -132,7 +134,7 @@ function record(lines: string[], start: number, delimiter: string): [string[], n
       p = next + 1
     } else {
       const next = s.indexOf(delimiter, p)
-      out.push(s.slice(p, next < 0 ? end() : next))
+      out.push(bare(s.slice(p, next < 0 ? end() : next)))
       if (next < 0) return [out, i]
       p = next + 1
     }
@@ -243,12 +245,14 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
     if (shared[Number(text)] === undefined) throw new Unreadable('shared string')
     return newlines(shared[Number(text)])
   }
-  if (type === 'b') return text === '1' || text.toLowerCase() === 'true'
+  // ‎castToBoolean‎: ما ساوى صفرًا لا، وكلُّ ما سواه نعم — والفارغُ كذلك
+  if (type === 'b') return !(isNumeric(text) && Number(text) === 0)
   if (type === '' || type === 'n') {
-    if (text === '') return null
+    if (text === '') return type === 'n' ? null : ''
     if (isNumeric(text)) return whole(text)
     if (type === 'n') throw new Unreadable('not a number') // قيل إنّه عددٌ وليس به
     return text
   }
+  if (type === 'e' && text === '') return '#NULL!'
   return newlines(text)
 }

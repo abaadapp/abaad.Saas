@@ -58,6 +58,11 @@ export function kindOf(item: Pick<Item, 'key' | 'kind' | 'resolve'>): { kind: st
   return { kind: item.kind ?? kind, resolve: item.resolve ?? resolve }
 }
 
+/** ما يقرؤه الجرسُ من الطلب. والسجلُّ منه: عطلُ قراءة الرقم يُكتب ولا يُسقط الصفحة */
+export type BellReader = Pick<Web, 'user' | 'shop' | 'bid' | 'locale' | 't' | 'supporting' | 'ip'> & {
+  session: { get(key: string): any }
+  http: { logger: { error(what: object, text: string): void } }
+}
 /** يجمع التنبيهات بترتيب Laravel (وما لا ORDER BY فيه عنده — البوتيكات وأصنافُ الفروع والتنبيهاتُ المخصّصة — يُرتَّب هنا بالرقم). ‎`unfiltered`‎: كلُّ ما هو قائمٌ بلا نظرٍ إلى من يراه — لمعرفة ما زال سببُه */
 class Bell {
   readonly items: Item[] = []
@@ -65,7 +70,7 @@ class Bell {
   private sender?: SenderNews
   private readonly u: P.User
   constructor(
-    private readonly w: Web,
+    private readonly w: BellReader,
     private readonly limit: number,
     private readonly unfiltered: boolean,
     dismissed: string[]
@@ -104,8 +109,9 @@ class Bell {
     await this.receipts()
     await this.monthStart()
     await this.lowStock()
-    if (/^\(?true\)?$|^[1-9]/i.test(env('POS_TILL_HEALTH_BELL') ?? '') && this.settingsReader())
-      await this.tills()
+    // ‎(bool) env()‎: كلُّ نصٍّ صدقٌ إلّا هذه
+    const off = /^(0|\(?(false|null|empty)\)?)?$/i.test(env('POS_TILL_HEALTH_BELL') ?? '')
+    if (!off && this.settingsReader()) await this.tills()
     await this.boutiques()
     if (featureAllowed(this.w.shop, 'enterprise_alerts')) await this.branches()
     await this.dormant()
@@ -185,6 +191,8 @@ class Bell {
       this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger')
     for (const r of this.sender.waiting)
       this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning')
+    // وعلّةُ الرقم المعروضةُ تُغني: سببُ ما لم يصل واحد
+    if (this.sender.broken.length) return
     const d = await this.delivery()
     if (!d) return
     const { failed, customers, ours, failing } = d
@@ -871,7 +879,7 @@ export function refundedOf(amount: number, currency: string, meta: Row): number 
 }
 
 const describe = (item: Item): Item => ({ ...item, ...kindOf(item) })
-async function dismissedKeys(w: Web): Promise<string[]> {
+async function dismissedKeys(w: BellReader): Promise<string[]> {
   const rows = await all(
     `select notif_key from dismissed_notifications where user_id = $1 and created_at >= ${DAY} - interval '30 days'`,
     [w.user!.id]
@@ -879,13 +887,13 @@ async function dismissedKeys(w: Web): Promise<string[]> {
   return rows.map((r) => r.notif_key)
 }
 /** Demo::allNotifications */
-export async function allNotifications(w: Web): Promise<Item[]> {
+export async function allNotifications(w: BellReader): Promise<Item[]> {
   const items = await new Bell(w, 100, false, await dismissedKeys(w)).collect()
   return items.map(describe)
 }
 const ISO = (column: string) => `to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS"+04:00"')`
 /** Demo::notificationFeed: ما هو قائمٌ الآن مفروزًا بحالات صاحبه — نشطٌ ومؤجَّلٌ ومنجَز. وما زال سببُه تُغلق حالتُه */
-export async function notificationFeed(w: Web) {
+export async function notificationFeed(w: BellReader) {
   const { ROWS, CEILING } = S.BELL
   const items = await new Bell(w, CEILING + 1, false, await dismissedKeys(w)).collect()
   const rows = items.map(describe)
@@ -915,7 +923,7 @@ const resolve = (ids: unknown[]) =>
     `update notification_states set resolved_at = ${NOW}, updated_at = ${NOW} where id = any($1)`,
     [ids]
   )
-async function closeGone(w: Web, states: Map<string, Row>, rows: Item[]): Promise<void> {
+async function closeGone(w: BellReader, states: Map<string, Row>, rows: Item[]): Promise<void> {
   const shown = new Set(rows.map((r) => r.key))
   const missing = [...states.keys()].filter((k) => !shown.has(k))
   if (!missing.length) return

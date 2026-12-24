@@ -5,9 +5,16 @@
  * وما لم يُنقل يرمي NotPortedJob، فلا يُسجَّل «تمّ» لعملٍ لم يجرِ.
  */
 import { stamp } from './clock.js'
+import { has } from './generated.js'
 import type { Handler } from './queue_worker.js'
 
 export class NotPortedJob extends Error {}
+/** معالجاتُنا ومعالجاتُ C16 (واتساب وإنستقرام) حيث توجد شيفرتُه. ما ليس هنا لا يأخذه عاملُ Node */
+export async function allHandlers(): Promise<Record<string, Handler>> {
+  if (!has('whatsapp', 'WhatsAppAutomation')) return HANDLERS
+  const jobs = '../t11/gen/jobs.js'
+  return { ...(await import(jobs)).HANDLERS, ...HANDLERS }
+}
 export const HANDLERS: Record<string, Handler> = {
   'App\\Jobs\\BuildBusinessArchive': {
     async handle(x, job) {

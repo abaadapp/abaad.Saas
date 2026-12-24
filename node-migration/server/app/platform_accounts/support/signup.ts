@@ -26,6 +26,7 @@ import { numberFormat, plain3, round3 } from './money.js'
 import { sha, shareUrl } from './paper.js'
 import { assertPlanFits, forNewMerchant, onlySector } from './pricing.js'
 import { build, obj, rowsOf } from './quote.js'
+import { hasSalesLine } from './whatsapp.js'
 import * as Sends from './sends.js'
 const S = K.SignupRequests, N = K.NewMerchantSubscription, D = K.SignupDocuments, W = K.SignupQuoteWhatsApp, A = K.Agreement, DOC = K.PlatformDocument
 type By = { id: number; name: string }
@@ -401,7 +402,7 @@ async function unavailable(x: P, d: Row, phone: string | null, link: string | nu
   const why = after ? await afterPaymentBlocker(x, d, kind) : null
   if (why !== null) return why
   if (kind === W.PDF && archived(d) === null) return x.__('ملفُّ الوثيقة لم يُؤرشف — أعد أرشفته من ملفّ الطلب ثمّ أرسله، أو أرسل الرابط.')
-  if ((await Sends.crmLine(x)) === null) return x.__('رقم مبيعات أبعاد غير موصول — شارك الرابط يدويًّا.')
+  if (!(await hasSalesLine(x))) return x.__('رقم مبيعات أبعاد غير موصول — شارك الرابط يدويًّا.')
   const lead = await x.find('crm_leads', await x.value('select crm_lead_id from signup_requests where id = $1', [d.signup_request_id]))
   if (lead?.whatsapp_window_at && parse(lead.whatsapp_window_at) > now().minus({ hours: 24 })) return null
   return x.__('نافذة محادثة واتساب مع العميل مغلقة (لم يكتب لرقم أبعاد خلال 24 ساعة) — شارك الملفّ أو الرابط يدويًّا.')

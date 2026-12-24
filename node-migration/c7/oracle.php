@@ -13,7 +13,7 @@ use App\Support\Sheet;
 use App\Support\SocialProtection;
 use Illuminate\Support\Carbon;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 $private = fn ($name) => fn (...$a) => (new ReflectionMethod(BankStatementController::class, $name))->invoke(new BankStatementController, ...$a);
 $file = function (string $bytes) { $p = tempnam(sys_get_temp_dir(), 'c7'); file_put_contents($p, $bytes); return $p; };
@@ -39,11 +39,11 @@ $fns = [
     'date' => $private('parseDate'),
     'print' => $private('fingerprint'),
     'csv' => fn ($b64) => $sheet($file(base64_decode($b64))),
-    // ملفُّ XLSX يكتبه PhpSpreadsheet: يُعاد مع قراءة Laravel له
-    'xlsx' => function ($rows) use ($file, $sheet) {
+    // ملفٌّ يكتبه PhpSpreadsheet (XLSX وXLS وODS): يُعاد مع قراءة Laravel له
+    'written' => function ($rows, $as) use ($file, $sheet) {
         $book = new Spreadsheet;
         foreach ($rows as $r => $row) foreach ($row as $c => $v) if ($v !== null) $book->getActiveSheet()->getCell([$c + 1, $r + 1])->setValue($v);
-        $p = $file(''); (new Xlsx($book))->save($p); $bytes = file_get_contents($p);
+        $p = $file(''); IOFactory::createWriter($book, $as)->save($p); $bytes = file_get_contents($p);
         return ['file' => base64_encode($bytes), 'rows' => $sheet($p)];
     },
 ];

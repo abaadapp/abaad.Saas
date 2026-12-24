@@ -3,6 +3,7 @@
 #   bash c15/run.sh                 يبذر ويختبر ويعيد القاعدة        C15_KEEP=1  القاعدة مبذورة وتبقى
 #   C15_MUTANTS=1                   الطفرات أيضًا (3 دقائق)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow fonttools
 #   C15_BUILD=1                     مساراتُ الورق من نسخة البناء (build.sh) بدل خادم التطوير
+#   C15_WHATSAPP=1                  ملفُّ الفاتورة في رسالة «وصلت دفعتك» (بعد c16/hooks.py وc16/up.sh start)
 #   ABAAD_PDF_NO_SANDBOX=1          في حاويةٍ تمنع صندوقَ Chromium وحدها؛ والأصلُ أنّه مفتوح
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
@@ -32,8 +33,11 @@ if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad
 node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
 node --no-warnings c15/names.mjs > $O/names.log 2>&1 || { grep '✗' $O/names.log | head -14 | cut -c1-400; bad 'أسماءُ الملفّات'; }; tail -1 $O/names.log
 node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal.log | head -14 | cut -c1-500; bad 'بوّابةُ العملاء'; }; tail -1 $O/portal.log
+node --no-warnings c15/policy.mjs > $O/policy.log 2>&1 || { grep '✗' $O/policy.log | head -10 | cut -c1-500; bad 'السياساتُ المحاسبيّة'; }; tail -1 $O/policy.log
 node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
 rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'
+# رسالةُ «وصلت دفعتك» بملفّها: يلزمها c16/hooks.py وc16/up.sh start
+if [ -n "${C15_WHATSAPP:-}" ]; then node --no-warnings c15/whatsapp.mjs $O/whatsapp | tail -2 && "$PY" c15/whatsapp.py $O/whatsapp || bad 'ملفُّ وصلت دفعتك'; fi
 [ -z "${C15_NODE_VERSION:-}" ] || bash c15/build.sh stop
 [ -n "${C15_KEEP:-}" ] || bash c15/db.sh restore > /dev/null || bad 'إعادةُ القاعدة'
 [ $fail = 0 ] && echo "PASS  c15 ($((SECONDS - t0))ث)" || echo "FAIL  c15 ($((SECONDS - t0))ث)"

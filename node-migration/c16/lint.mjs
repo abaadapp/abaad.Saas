@@ -10,4 +10,7 @@ for (const [, t] of src) for (const m of t.matchAll(/^ {2}(?:static )?(?:async )
 const miss = new Map(); for (const [f, t] of src) for (const m of t.matchAll(/R\.call\(\s*(?:[\s\S]*?)/g)) void m
 for (const [f, t] of src) { let i = 0; while ((i = t.indexOf('R.call(', i)) >= 0) { i += 7; let d = 0, q = '', j = i; for (; j < t.length; j++) { const c = t[j]; if (q) { if (c === '\\') j++; else if (c === q) q = '' } else if (c === "'" || c === '"' || c === '`') q = c; else if ('([{'.includes(c)) d++; else if (')]}'.includes(c)) d--; else if (c === ',' && d === 0) break } const n = /^,\s*['"](\w+)['"]/.exec(t.slice(j, j + 90))?.[1]; if (n && !have.has(n)) (miss.get(n) ?? miss.set(n, new Set()).get(n)).add(f) } }
 for (const [n, f] of miss) console.log(`✗ ${n}  ← ${[...f].slice(0, 4).join(' ')}`)
+// نداءٌ غيرُ متزامنٍ بلا await على ما كُتب بيد (native/): قيدٌ يُكتب بعد تثبيت معاملته
+for (const f of readdirSync(G + 'native')) for (const c of readFileSync(G + 'native/' + f, 'utf8').split(/^export class /m).slice(1)) { const k = /^\w+/.exec(c)[0]; for (const m of c.matchAll(/^ {2}static async (\w+)\(/gm)) for (const [g, t] of src) for (const x of t.matchAll(new RegExp(`(await )?\\b${k}\\.${m[1]}\\(`, 'g'))) if (!x[1]) miss.set(`بلا await: ${k}.${m[1]}`, new Set([g])) }
+for (const [n, f] of [...miss].filter(([n]) => n.startsWith('بلا'))) console.log(`✗ ${n}  ← ${[...f]}`)
 console.log(`C16-LINT ${miss.size ? 'FAIL ' + miss.size : 'ok'}`); process.exit(miss.size ? 1 : 0)

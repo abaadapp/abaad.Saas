@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { M, POC } from './lib.mjs'
 const P = await M('permissions.ts')
-const { TEMPLATES, CATALOG } = (await M('constants.ts')).C, TYPES = Object.keys(TEMPLATES.TYPES)
+const { TEMPLATES, CATALOG, PERMISSION_LIST_CAST } = (await M('constants.ts')).C, TYPES = Object.keys(TEMPLATES.TYPES)
 /** ‎ZIP‎ بلا ضغط: ما يقرؤه ZipArchive وzipEntry */
 const zip = (entries) => {
   const local = [], central = []; let at = 0
@@ -405,6 +405,21 @@ export default function (id) {
   add('index/النسخ والأرشيفُ على القرص نفسه', 'admin_a', B1, { files, before: platform({ archive_remote_disk: 'local', backup_remote_enabled: '1' }) })
   add('index/النسخ والأرشيفُ على بعيدٍ مطفأ', 'admin_a', B1, { before: platform({ archive_remote_disk: 's3', backup_remote_enabled: '0' }) })
   add('index/النسخ والأرشيفُ مطفأ', 'admin_a', B1, { files: { ...files, 'backups/state/1.json': 'x' }, before: [...ARCHIVES, ...platform({ archive_enabled: '0', archive_retention_months: '', archive_remote_disk: 'nowhere', backup_remote_enabled: '1' })] })
+
+  for (const who of ['admin_a', 'c4_settings']) add(`index/أرشيفٌ على قرصٍ بعيد ← ${who}`, who, B1, { files, before: [archive(1, 'monthly', '2026-11-01', 'جاهز', 'wages.zip', { storage_disk: "'s3'", file_size: 5000000 }), `update users set permissions = '["settings","business.export"]' where id = ${id.c4_settings}`] })
+  // واتساب في الجرس (C10 فوق أصناف C16): رقمُ المتجر بعلّته، وانتظارُه، واعتمادُه، ورابطُ الربط
+  const own1 = `insert into whatsapp_connections (id, owner_type, business_id, provider, waba_id, phone_number_id, display_phone_number, status, connected_at, last_error_at, created_at, updated_at) values (900, 'business', 1, 'meta', 'W1', 'P1', '+968 9000 0000', 'STATUS', ${R}, ${DAY}, ${R}, ${R})`
+  const adopt = (state, more = 'null') => `insert into whatsapp_sender_adoptions (business_id, whatsapp_connection_id, phone_number_id, phone, via, state, code, adopted_at, created_at, updated_at) values (1, 900, 'P1', '+968 9000 0000', 'manual', '${state}', ${more}, ${DAY}, ${DAY} - interval '5 hours', ${DAY})`
+  const wa = ["update businesses set whatsapp_enabled = true, whatsapp_own_allowed = true, whatsapp_mode = 'business_own' where id = 1", "update plans set capabilities = null"], seen = [page(G), { ...page(G), as: 'c4_settings' }]
+  for (const status of ['active', 'error', 'inactive', 'pending']) add(`index/واتساب ← رقمٌ ${status}`, 'admin_a', seen, { before: [...wa, own1.replace('STATUS', status)] })
+  add('index/واتساب ← رقمٌ يُعتمد', 'admin_a', seen, { before: [...wa, own1.replace('STATUS', 'active'), adopt('checking', "'billing_missing'")] })
+  add('index/واتساب ← رقمٌ اعتُمد', 'admin_a', seen, { before: [en, ...wa, own1.replace('STATUS', 'active'), adopt('adopted')] })
+  add('index/واتساب ← رابطٌ استُعمل', 'admin_a', seen, { before: `insert into whatsapp_client_links (business_id, token_hash, expires_at, connected_at, connected_phone, created_at, updated_at) values (1, '${'h'.repeat(64)}', '2099-01-01', ${DAY}, '+968 9111 1111', ${R}, ${R})` })
+
+  // ── قائمةُ صلاحياتٍ أتلفتها استعادة (PR #481): يُقرأ العمودُ كما يقرؤه المرجعُ الحاليّ ──
+  // laravel-defect-pending-fix: قبل الإصلاح تردّ صفحةُ الإعدادات 500 لكلّ من في المتجر (ج٤-٨)، وNode تعرضها؛ فلا تُسأل إلّا بعده
+  for (const [kind, value] of Object.entries({ 'مرمَّزةٌ مرّتين': '"[\\"settings\\"]"', 'مرمَّزةٌ ثلاثًا': JSON.stringify(JSON.stringify('["settings"]')), 'لا تُفهم': '"xx"', رقم: '7' }))
+    add(`damaged/${kind}`, 'c4_mgr', [page(E), page(`${E}/${id.c4_settings}/edit`), page(B), page('/admin/activity'), ...(PERMISSION_LIST_CAST ? [page(G)] : []), post(B, { name: 'فرعُ التالف' }), { ...page(`${E}/${id.c4_mgr}`), as: 'admin_a' }, { ...page(`${E}/${id.c4_mgr}/edit`), as: 'admin_a' }], { before: `update users set permissions = '${value}' where id = ${id.c4_mgr}` })
 
   // ── بريد الاستعادة ──
   const V = `${G}/recovery-email`, ask = (body = {}, more) => post(V, { recovery_email: ' New@Box.test ', current_password: PASSWORD, ...body }, more), seal = (body) => post(`${V}/confirm`, body)

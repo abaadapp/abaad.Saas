@@ -7,6 +7,7 @@ import { DateTime } from 'luxon'
 export const APP_TZ = process.env.APP_TIMEZONE ?? 'Asia/Muscat'
 let frozen: DateTime | null = null
 export const freeze = (local: string | null) => { frozen = local === null ? null : parse(local) }
+export const isFrozen = () => frozen !== null
 export const now = (): DateTime => frozen ?? DateTime.now().setZone(APP_TZ)
 /** نصّ القاعدة (timestamp بلا منطقة أو date) → وقتٌ بمنطقة التطبيق — Carbon::parse */
 export function parse(s: string): DateTime {

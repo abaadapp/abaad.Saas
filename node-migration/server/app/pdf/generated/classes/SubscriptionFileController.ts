@@ -60,6 +60,7 @@ export class SubscriptionFileController extends Controller {
     try {
       ;((_t1 = await R.fn($make)()), ($body = R.at(_t1, 0)), ($name = R.at(_t1, 1)), _t1)
     } catch (err: any) {
+      err = R.caught(err)
       if (R.isA(err, 'DomainException')) {
         $e = err
         return F.response(

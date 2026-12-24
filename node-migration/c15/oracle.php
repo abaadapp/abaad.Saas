@@ -24,6 +24,7 @@ while (($line = fgets($in)) !== false) {
     $u = isset($v['user']) ? App\Models\User::find($v['user']) : null; $u ? auth()->setUser($u) : auth()->guard()->forgetUser();
     Illuminate\Support\Facades\Facade::clearResolvedInstance('request'); app()->instance('request', $r = Illuminate\Http\Request::create(config('app.url').'/', 'GET', $v['query'] ?? [])); $r->setLaravelSession(app('session')->driver()); $r->setUserResolver(fn () => auth()->user()); session()->flush(); url()->setRequest($r);
     foreach ($v['session'] ?? [] as $k => $x) { session()->put($k, $x); }
+    if ($v['policies'] ?? false) { (new ReflectionProperty(App\Support\AccountingPolicies::class, 'fake'))->setValue(null, array_map(fn ($e) => ['available' => true] + $e, App\Support\AccountingPolicies::REGISTRY)); } // كلُّ سياسةٍ كأنّها أُتيحت: ما ليس متاحًا اليوم يُختبر قبل يومه
     $rnd = 0; Illuminate\Support\Str::createRandomStringsUsing(function ($n) use (&$rnd) { return str_pad('R'.(++$rnd), $n, 'x'); });
     DB::beginTransaction();
     if ($v['sql'] ?? []) { DB::statement('select pg_advisory_xact_lock(15)'); } // كما في draw.mjs

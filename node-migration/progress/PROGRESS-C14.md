@@ -1,6 +1,8 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 18:00 UTC · code head **`37935c880`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-24 21:15 UTC · code head: this commit.
+
+   **Excel export from a support session (C2, 12-24):** it already worked; my "reachable 501" note was out of date. One real difference is fixed: the activity line now names the platform manager (`e.impersonator`, C2's `open`). `node c2/support_exports.mjs --only products.export.xlsx`: 72 checks, 0 wrong. Import formats: no 501 left since `7016c4c2e`.
 
    **Monthly boutique sheet when shares were booked on the day of sale (owner, 12-24): ported, policy still closed.** `boutique_sale_accrual` is not opened anywhere. The sheet and the return note read the marks the policy leaves on the rows, so both are checked by writing those marks in the test database. `c14/scenarios/accrual.mjs`: 124 scenarios (shop 5 and an ordinary shop, both roundings), 0 different; 18 mutants, 17 killed, 1 equivalent. The 166 older boutique, rounding and shop 5 scenarios were run again: 0 different in behaviour; two showed a clock that ticked between the two systems, and the runner now allows that for the moment of writing only. The three named 501 (`boutique sale accrual`, `boutique invoice accrual`) are gone. C8 runs its journeys with all 13 policies open in a throwaway copy.
 
@@ -57,7 +59,6 @@
 
 4. **Not complete / debt**
    - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
-   - Reachable 501, by name: Excel export from a support session (limit of C2 `open`). The import formats that answered 501 no longer do.
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
    - Image parity is proven against system libgd 2.3.3. PHP's bundled GD may give other bytes and other fingerprints: check `gd_info()` on production before cut-over.

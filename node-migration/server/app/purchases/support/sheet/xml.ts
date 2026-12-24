@@ -313,7 +313,9 @@ export function readGnumeric(text: string): Cell[][] {
         }
         return new Formula(body) // وما ليس صيغةً يعود نصُّه
       }
-      grid.set(row, column, value())
+      const got = value()
+      if (row === -1 && column >= 0) continue // الصفُّ صفر لا يظهر في الجدول
+      grid.set(row, column, got)
     }
   return grid.toArray()
 }

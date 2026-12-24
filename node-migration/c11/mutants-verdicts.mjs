@@ -144,7 +144,6 @@ export const VERDICTS = [
   ['support/sheet/cell.ts', 'this.height * this.width', null, 'Memory limit of the reader, above every file that the upload limit allows to fill.'],
   ['support/sheet/cell.ts', 'MAX * 4', null, 'Memory limit of the reader.'],
   ['support/sheet/cell.ts', '++this.count > MAX', null, 'Memory limit of the reader: one cell more or less.'],
-  ['support/sheet/cell.ts', 'row < 0 || column < 0', null, 'column < 0 never happens: every reader refuses or skips such a cell before set().'],
   ['support/sheet/formula.ts', "c > '\\x7f'", null, 'Differs for the character DEL only, which starts no token: the first half of the condition refuses it.'],
   ['support/sheet/formula.ts', 'Number(x) < Number(y)', null, 'Equal numbers have same = true, and less is ANDed with !same.'],
   ['support/sheet/formula.ts', 'text(s).length * Number(n) > 200_000', null, 'Avoids building a long string; limited() refuses everything above 32 767 with the same code.'],

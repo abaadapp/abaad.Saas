@@ -1,4 +1,4 @@
-/** C8 — App\Support\SafeAttachment::respond: نوعُ الملفّ المخزَّن من بايتاته لا من اسمه. الصورُ المسطّحة وPDF تُعرض، وما سواها تنزيلٌ بنوعٍ بلا معنى، وnosniff دائمًا */
+/** C8 — App\Support\SafeAttachment::respond: نوعُ الملفّ المخزَّن من بايتاته لا من اسمه. الصورُ المسطّحة وPDF تُعرض، وما سواها تنزيلٌ بنوعٍ بلا معنى، وnosniff من بابنا على كلّ ردّ (secure.ts) */
 import { sniffMime } from '../../core/validation/mime.js'
 import { disposition } from '../../t11/gen/ascii.js'
 import type { Raw } from '../gate.js'
@@ -17,6 +17,6 @@ export function safeAttachment(bytes: Buffer, name: string): Raw {
     raw: bytes,
     type: type ?? 'application/octet-stream',
     stream: true,
-    headers: { 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': disposition(name, type === null ? 'attachment' : 'inline') },
+    headers: { 'Content-Disposition': disposition(name, type === null ? 'attachment' : 'inline') },
   }
 }

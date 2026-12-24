@@ -1,0 +1,1753 @@
+# t3c: 1752 فحصًا، 0 ساقطًا
+A	over the limit by open invoices — refused on «credit»	ok
+A	over the limit by open invoices — refused on «credit»	ok
+A	refusal writes nothing on either system	ok
+A	refusal writes nothing on either system	ok
+A	refusal writes nothing on either system	ok
+A	refusal writes nothing on either system	ok
+A	shop 1 no due — the sale went through on both	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — same customer_invoices.document_snapshot text	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — same orders.document_snapshot text	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — same response body, byte for byte	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — same rows written, column for column	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — same status	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — a coupon spreads the discount over several lines, with notes and delivery — undo restores the database exactly	ok
+A	shop 1 — a customer with full billing details — same customer_invoices.document_snapshot text	ok
+A	shop 1 — a customer with full billing details — same orders.document_snapshot text	ok
+A	shop 1 — a customer with full billing details — same response body, byte for byte	ok
+A	shop 1 — a customer with full billing details — same rows written, column for column	ok
+A	shop 1 — a customer with full billing details — same status	ok
+A	shop 1 — a customer with full billing details — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — a customer with full billing details — undo restores the database exactly	ok
+A	shop 1 — a customer with no payment terms and no due date — same customer_invoices.document_snapshot text	ok
+A	shop 1 — a customer with no payment terms and no due date — same orders.document_snapshot text	ok
+A	shop 1 — a customer with no payment terms and no due date — same response body, byte for byte	ok
+A	shop 1 — a customer with no payment terms and no due date — same rows written, column for column	ok
+A	shop 1 — a customer with no payment terms and no due date — same status	ok
+A	shop 1 — a customer with no payment terms and no due date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — a customer with no payment terms and no due date — undo restores the database exactly	ok
+A	shop 1 — a due date given at checkout — same customer_invoices.document_snapshot text	ok
+A	shop 1 — a due date given at checkout — same orders.document_snapshot text	ok
+A	shop 1 — a due date given at checkout — same response body, byte for byte	ok
+A	shop 1 — a due date given at checkout — same rows written, column for column	ok
+A	shop 1 — a due date given at checkout — same status	ok
+A	shop 1 — a due date given at checkout — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — a due date given at checkout — undo restores the database exactly	ok
+A	shop 1 — a fixed coupon — same customer_invoices.document_snapshot text	ok
+A	shop 1 — a fixed coupon — same orders.document_snapshot text	ok
+A	shop 1 — a fixed coupon — same response body, byte for byte	ok
+A	shop 1 — a fixed coupon — same rows written, column for column	ok
+A	shop 1 — a fixed coupon — same status	ok
+A	shop 1 — a fixed coupon — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — a fixed coupon — undo restores the database exactly	ok
+A	shop 1 — a receipt and an allocation were written	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same customer_invoices.document_snapshot text	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same orders.document_snapshot text	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same response body, byte for byte	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same rows written, column for column	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — same status	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — credit sale with an invoice, no due date (terms 15 days) — undo restores the database exactly	ok
+A	shop 1 — due_at "tomorrow" (a format that is not ported) — undo restores the database exactly	ok
+A	shop 1 — due_at 2026-02-30 (not a calendar date) — same failing fields	ok
+A	shop 1 — due_at 2026-02-30 (not a calendar date) — same rows written, column for column	ok
+A	shop 1 — due_at 2026-02-30 (not a calendar date) — same status	ok
+A	shop 1 — due_at 2026-02-30 (not a calendar date) — undo restores the database exactly	ok
+A	shop 1 — due_at 2026-02-30 (not a calendar date): refused on due_at	ok
+A	shop 1 — due_at 31/12/2026 (a format that is not ported) — undo restores the database exactly	ok
+A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same response body, byte for byte	ok
+A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same rows written, column for column	ok
+A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — same status	ok
+A	shop 1 — limit 20: a sale that passes the limit because of open invoices is refused — undo restores the database exactly	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — same customer_invoices.document_snapshot text	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — same orders.document_snapshot text	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — same response body, byte for byte	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — same rows written, column for column	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — same status	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — limit 20: first sale on credit (5.250) — undo restores the database exactly	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same customer_invoices.document_snapshot text	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same orders.document_snapshot text	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same response body, byte for byte	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same rows written, column for column	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same status	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — undo restores the database exactly	ok
+A	shop 1 — limit 20: the owner overrides with a reason — same customer_invoices.document_snapshot text	ok
+A	shop 1 — limit 20: the owner overrides with a reason — same orders.document_snapshot text	ok
+A	shop 1 — limit 20: the owner overrides with a reason — same response body, byte for byte	ok
+A	shop 1 — limit 20: the owner overrides with a reason — same rows written, column for column	ok
+A	shop 1 — limit 20: the owner overrides with a reason — same status	ok
+A	shop 1 — limit 20: the owner overrides with a reason — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — limit 20: the owner overrides with a reason — undo restores the database exactly	ok
+A	shop 1 — paid now exactly the total — same customer_invoices.document_snapshot text	ok
+A	shop 1 — paid now exactly the total — same orders.document_snapshot text	ok
+A	shop 1 — paid now exactly the total — same response body, byte for byte	ok
+A	shop 1 — paid now exactly the total — same rows written, column for column	ok
+A	shop 1 — paid now exactly the total — same status	ok
+A	shop 1 — paid now exactly the total — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — paid now exactly the total — undo restores the database exactly	ok
+A	shop 1 — paid now more than the total — same customer_invoices.document_snapshot text	ok
+A	shop 1 — paid now more than the total — same orders.document_snapshot text	ok
+A	shop 1 — paid now more than the total — same response body, byte for byte	ok
+A	shop 1 — paid now more than the total — same rows written, column for column	ok
+A	shop 1 — paid now more than the total — same status	ok
+A	shop 1 — paid now more than the total — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — paid now more than the total — undo restores the database exactly	ok
+A	shop 1 — part paid now by bank transfer — same customer_invoices.document_snapshot text	ok
+A	shop 1 — part paid now by bank transfer — same orders.document_snapshot text	ok
+A	shop 1 — part paid now by bank transfer — same response body, byte for byte	ok
+A	shop 1 — part paid now by bank transfer — same rows written, column for column	ok
+A	shop 1 — part paid now by bank transfer — same status	ok
+A	shop 1 — part paid now by bank transfer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — part paid now by bank transfer — undo restores the database exactly	ok
+A	shop 1 — part paid now by card — same customer_invoices.document_snapshot text	ok
+A	shop 1 — part paid now by card — same orders.document_snapshot text	ok
+A	shop 1 — part paid now by card — same response body, byte for byte	ok
+A	shop 1 — part paid now by card — same rows written, column for column	ok
+A	shop 1 — part paid now by card — same status	ok
+A	shop 1 — part paid now by card — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — part paid now by card — undo restores the database exactly	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — same customer_invoices.document_snapshot text	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — same orders.document_snapshot text	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — same response body, byte for byte	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — same rows written, column for column	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — same status	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — part paid now in cash (allocated to the invoice) — undo restores the database exactly	ok
+A	shop 1 — service line (no stock) on credit — same customer_invoices.document_snapshot text	ok
+A	shop 1 — service line (no stock) on credit — same orders.document_snapshot text	ok
+A	shop 1 — service line (no stock) on credit — same response body, byte for byte	ok
+A	shop 1 — service line (no stock) on credit — same rows written, column for column	ok
+A	shop 1 — service line (no stock) on credit — same status	ok
+A	shop 1 — service line (no stock) on credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — service line (no stock) on credit — undo restores the database exactly	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same customer_invoices.document_snapshot text	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same orders.document_snapshot text	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same response body, byte for byte	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same rows written, column for column	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same status	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — undo restores the database exactly	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — same status	ok
+A	shop 1 — tax exclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — same status	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — tax inclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — same status	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — tax inclusive: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — same status	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — tax off: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 1 — the invoice is issued, linked to the order and unpaid	ok
+A	shop 1 — two items of the same product — same customer_invoices.document_snapshot text	ok
+A	shop 1 — two items of the same product — same orders.document_snapshot text	ok
+A	shop 1 — two items of the same product — same response body, byte for byte	ok
+A	shop 1 — two items of the same product — same rows written, column for column	ok
+A	shop 1 — two items of the same product — same status	ok
+A	shop 1 — two items of the same product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 1 — two items of the same product — undo restores the database exactly	ok
+A	shop 2 no due — the sale went through on both	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — same customer_invoices.document_snapshot text	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — same orders.document_snapshot text	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — same response body, byte for byte	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — same rows written, column for column	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — same status	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — a coupon spreads the discount over several lines, with notes and delivery — undo restores the database exactly	ok
+A	shop 2 — a customer with full billing details — same customer_invoices.document_snapshot text	ok
+A	shop 2 — a customer with full billing details — same orders.document_snapshot text	ok
+A	shop 2 — a customer with full billing details — same response body, byte for byte	ok
+A	shop 2 — a customer with full billing details — same rows written, column for column	ok
+A	shop 2 — a customer with full billing details — same status	ok
+A	shop 2 — a customer with full billing details — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — a customer with full billing details — undo restores the database exactly	ok
+A	shop 2 — a customer with no payment terms and no due date — same customer_invoices.document_snapshot text	ok
+A	shop 2 — a customer with no payment terms and no due date — same orders.document_snapshot text	ok
+A	shop 2 — a customer with no payment terms and no due date — same response body, byte for byte	ok
+A	shop 2 — a customer with no payment terms and no due date — same rows written, column for column	ok
+A	shop 2 — a customer with no payment terms and no due date — same status	ok
+A	shop 2 — a customer with no payment terms and no due date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — a customer with no payment terms and no due date — undo restores the database exactly	ok
+A	shop 2 — a due date given at checkout — same customer_invoices.document_snapshot text	ok
+A	shop 2 — a due date given at checkout — same orders.document_snapshot text	ok
+A	shop 2 — a due date given at checkout — same response body, byte for byte	ok
+A	shop 2 — a due date given at checkout — same rows written, column for column	ok
+A	shop 2 — a due date given at checkout — same status	ok
+A	shop 2 — a due date given at checkout — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — a due date given at checkout — undo restores the database exactly	ok
+A	shop 2 — a fixed coupon — same customer_invoices.document_snapshot text	ok
+A	shop 2 — a fixed coupon — same orders.document_snapshot text	ok
+A	shop 2 — a fixed coupon — same response body, byte for byte	ok
+A	shop 2 — a fixed coupon — same rows written, column for column	ok
+A	shop 2 — a fixed coupon — same status	ok
+A	shop 2 — a fixed coupon — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — a fixed coupon — undo restores the database exactly	ok
+A	shop 2 — a receipt and an allocation were written	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same customer_invoices.document_snapshot text	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same orders.document_snapshot text	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same response body, byte for byte	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same rows written, column for column	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — same status	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — credit sale with an invoice, no due date (terms 15 days) — undo restores the database exactly	ok
+A	shop 2 — due_at "tomorrow" (a format that is not ported) — undo restores the database exactly	ok
+A	shop 2 — due_at 2026-02-30 (not a calendar date) — same failing fields	ok
+A	shop 2 — due_at 2026-02-30 (not a calendar date) — same rows written, column for column	ok
+A	shop 2 — due_at 2026-02-30 (not a calendar date) — same status	ok
+A	shop 2 — due_at 2026-02-30 (not a calendar date) — undo restores the database exactly	ok
+A	shop 2 — due_at 2026-02-30 (not a calendar date): refused on due_at	ok
+A	shop 2 — due_at 31/12/2026 (a format that is not ported) — undo restores the database exactly	ok
+A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same response body, byte for byte	ok
+A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same rows written, column for column	ok
+A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — same status	ok
+A	shop 2 — limit 20: a sale that passes the limit because of open invoices is refused — undo restores the database exactly	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — same customer_invoices.document_snapshot text	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — same orders.document_snapshot text	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — same response body, byte for byte	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — same rows written, column for column	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — same status	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — limit 20: first sale on credit (5.250) — undo restores the database exactly	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same customer_invoices.document_snapshot text	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same orders.document_snapshot text	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same response body, byte for byte	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same rows written, column for column	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — same status	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — limit 20: open invoices count (second 5.250 + 5.250 + 5.250 passes) — undo restores the database exactly	ok
+A	shop 2 — limit 20: the owner overrides with a reason — same customer_invoices.document_snapshot text	ok
+A	shop 2 — limit 20: the owner overrides with a reason — same orders.document_snapshot text	ok
+A	shop 2 — limit 20: the owner overrides with a reason — same response body, byte for byte	ok
+A	shop 2 — limit 20: the owner overrides with a reason — same rows written, column for column	ok
+A	shop 2 — limit 20: the owner overrides with a reason — same status	ok
+A	shop 2 — limit 20: the owner overrides with a reason — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — limit 20: the owner overrides with a reason — undo restores the database exactly	ok
+A	shop 2 — paid now exactly the total — same customer_invoices.document_snapshot text	ok
+A	shop 2 — paid now exactly the total — same orders.document_snapshot text	ok
+A	shop 2 — paid now exactly the total — same response body, byte for byte	ok
+A	shop 2 — paid now exactly the total — same rows written, column for column	ok
+A	shop 2 — paid now exactly the total — same status	ok
+A	shop 2 — paid now exactly the total — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — paid now exactly the total — undo restores the database exactly	ok
+A	shop 2 — paid now more than the total — same customer_invoices.document_snapshot text	ok
+A	shop 2 — paid now more than the total — same orders.document_snapshot text	ok
+A	shop 2 — paid now more than the total — same response body, byte for byte	ok
+A	shop 2 — paid now more than the total — same rows written, column for column	ok
+A	shop 2 — paid now more than the total — same status	ok
+A	shop 2 — paid now more than the total — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — paid now more than the total — undo restores the database exactly	ok
+A	shop 2 — part paid now by bank transfer — same customer_invoices.document_snapshot text	ok
+A	shop 2 — part paid now by bank transfer — same orders.document_snapshot text	ok
+A	shop 2 — part paid now by bank transfer — same response body, byte for byte	ok
+A	shop 2 — part paid now by bank transfer — same rows written, column for column	ok
+A	shop 2 — part paid now by bank transfer — same status	ok
+A	shop 2 — part paid now by bank transfer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — part paid now by bank transfer — undo restores the database exactly	ok
+A	shop 2 — part paid now by card — same customer_invoices.document_snapshot text	ok
+A	shop 2 — part paid now by card — same orders.document_snapshot text	ok
+A	shop 2 — part paid now by card — same response body, byte for byte	ok
+A	shop 2 — part paid now by card — same rows written, column for column	ok
+A	shop 2 — part paid now by card — same status	ok
+A	shop 2 — part paid now by card — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — part paid now by card — undo restores the database exactly	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — same customer_invoices.document_snapshot text	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — same orders.document_snapshot text	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — same response body, byte for byte	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — same rows written, column for column	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — same status	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — part paid now in cash (allocated to the invoice) — undo restores the database exactly	ok
+A	shop 2 — service line (no stock) on credit — same customer_invoices.document_snapshot text	ok
+A	shop 2 — service line (no stock) on credit — same orders.document_snapshot text	ok
+A	shop 2 — service line (no stock) on credit — same response body, byte for byte	ok
+A	shop 2 — service line (no stock) on credit — same rows written, column for column	ok
+A	shop 2 — service line (no stock) on credit — same status	ok
+A	shop 2 — service line (no stock) on credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — service line (no stock) on credit — undo restores the database exactly	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same customer_invoices.document_snapshot text	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same orders.document_snapshot text	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same response body, byte for byte	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same rows written, column for column	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — same status	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid (with screen total) — undo restores the database exactly	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — same status	ok
+A	shop 2 — tax exclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — same status	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — tax inclusive-7.5: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — same status	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — tax inclusive: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — same customer_invoices.document_snapshot text	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — same orders.document_snapshot text	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — same response body, byte for byte	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — same rows written, column for column	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — same status	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — tax off: several lines with a coupon and part paid — undo restores the database exactly	ok
+A	shop 2 — the invoice is issued, linked to the order and unpaid	ok
+A	shop 2 — two items of the same product — same customer_invoices.document_snapshot text	ok
+A	shop 2 — two items of the same product — same orders.document_snapshot text	ok
+A	shop 2 — two items of the same product — same response body, byte for byte	ok
+A	shop 2 — two items of the same product — same rows written, column for column	ok
+A	shop 2 — two items of the same product — same status	ok
+A	shop 2 — two items of the same product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop 2 — two items of the same product — undo restores the database exactly	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	setup shop 1 — created last but due first (allocation order) — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — created last but due first (allocation order) — same orders.document_snapshot text	ok
+B	setup shop 1 — created last but due first (allocation order) — same response body, byte for byte	ok
+B	setup shop 1 — created last but due first (allocation order) — same rows written, column for column	ok
+B	setup shop 1 — created last but due first (allocation order) — same status	ok
+B	setup shop 1 — created last but due first (allocation order) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — created last but due first (allocation order) — undo restores the database exactly	ok
+B	setup shop 1 — created last but due first (allocation order): invoice exists	ok
+B	setup shop 1 — invoice of another customer — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — invoice of another customer — same orders.document_snapshot text	ok
+B	setup shop 1 — invoice of another customer — same response body, byte for byte	ok
+B	setup shop 1 — invoice of another customer — same rows written, column for column	ok
+B	setup shop 1 — invoice of another customer — same status	ok
+B	setup shop 1 — invoice of another customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — invoice of another customer — undo restores the database exactly	ok
+B	setup shop 1 — invoice of another customer: invoice exists	ok
+B	setup shop 1 — invoice on branch 2 — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — invoice on branch 2 — same orders.document_snapshot text	ok
+B	setup shop 1 — invoice on branch 2 — same response body, byte for byte	ok
+B	setup shop 1 — invoice on branch 2 — same rows written, column for column	ok
+B	setup shop 1 — invoice on branch 2 — same status	ok
+B	setup shop 1 — invoice on branch 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — invoice on branch 2 — undo restores the database exactly	ok
+B	setup shop 1 — invoice on branch 2: invoice exists	ok
+B	setup shop 1 — invoice with no due date — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — invoice with no due date — same orders.document_snapshot text	ok
+B	setup shop 1 — invoice with no due date — same response body, byte for byte	ok
+B	setup shop 1 — invoice with no due date — same rows written, column for column	ok
+B	setup shop 1 — invoice with no due date — same status	ok
+B	setup shop 1 — invoice with no due date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — invoice with no due date — undo restores the database exactly	ok
+B	setup shop 1 — invoice with no due date: invoice exists	ok
+B	setup shop 1 — overdue invoice 5.250 — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — overdue invoice 5.250 — same orders.document_snapshot text	ok
+B	setup shop 1 — overdue invoice 5.250 — same response body, byte for byte	ok
+B	setup shop 1 — overdue invoice 5.250 — same rows written, column for column	ok
+B	setup shop 1 — overdue invoice 5.250 — same status	ok
+B	setup shop 1 — overdue invoice 5.250 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — overdue invoice 5.250 — undo restores the database exactly	ok
+B	setup shop 1 — overdue invoice 5.250: invoice exists	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — same orders.document_snapshot text	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — same response body, byte for byte	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — same rows written, column for column	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — same status	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — race invoice (both on AdonisJS) — undo restores the database exactly	ok
+B	setup shop 1 — race invoice (both on AdonisJS): invoice exists	ok
+B	setup shop 1 — race invoice (both on Laravel) — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — race invoice (both on Laravel) — same orders.document_snapshot text	ok
+B	setup shop 1 — race invoice (both on Laravel) — same response body, byte for byte	ok
+B	setup shop 1 — race invoice (both on Laravel) — same rows written, column for column	ok
+B	setup shop 1 — race invoice (both on Laravel) — same status	ok
+B	setup shop 1 — race invoice (both on Laravel) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — race invoice (both on Laravel) — undo restores the database exactly	ok
+B	setup shop 1 — race invoice (both on Laravel): invoice exists	ok
+B	setup shop 1 — race invoice (one on each) — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — race invoice (one on each) — same orders.document_snapshot text	ok
+B	setup shop 1 — race invoice (one on each) — same response body, byte for byte	ok
+B	setup shop 1 — race invoice (one on each) — same rows written, column for column	ok
+B	setup shop 1 — race invoice (one on each) — same status	ok
+B	setup shop 1 — race invoice (one on each) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — race invoice (one on each) — undo restores the database exactly	ok
+B	setup shop 1 — race invoice (one on each): invoice exists	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — same customer_invoices.document_snapshot text	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — same orders.document_snapshot text	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — same response body, byte for byte	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — same rows written, column for column	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — same status	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 1 — second invoice for the same customer (with screen total) — undo restores the database exactly	ok
+B	setup shop 1 — second invoice for the same customer — same response body, byte for byte	ok
+B	setup shop 1 — second invoice for the same customer — same rows written, column for column	ok
+B	setup shop 1 — second invoice for the same customer — same status	ok
+B	setup shop 1 — second invoice for the same customer — undo restores the database exactly	ok
+B	setup shop 1 — second invoice for the same customer: invoice exists	ok
+B	setup shop 2 — created last but due first (allocation order) — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — created last but due first (allocation order) — same orders.document_snapshot text	ok
+B	setup shop 2 — created last but due first (allocation order) — same response body, byte for byte	ok
+B	setup shop 2 — created last but due first (allocation order) — same rows written, column for column	ok
+B	setup shop 2 — created last but due first (allocation order) — same status	ok
+B	setup shop 2 — created last but due first (allocation order) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — created last but due first (allocation order) — undo restores the database exactly	ok
+B	setup shop 2 — created last but due first (allocation order): invoice exists	ok
+B	setup shop 2 — invoice of another customer — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — invoice of another customer — same orders.document_snapshot text	ok
+B	setup shop 2 — invoice of another customer — same response body, byte for byte	ok
+B	setup shop 2 — invoice of another customer — same rows written, column for column	ok
+B	setup shop 2 — invoice of another customer — same status	ok
+B	setup shop 2 — invoice of another customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — invoice of another customer — undo restores the database exactly	ok
+B	setup shop 2 — invoice of another customer: invoice exists	ok
+B	setup shop 2 — invoice with no due date — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — invoice with no due date — same orders.document_snapshot text	ok
+B	setup shop 2 — invoice with no due date — same response body, byte for byte	ok
+B	setup shop 2 — invoice with no due date — same rows written, column for column	ok
+B	setup shop 2 — invoice with no due date — same status	ok
+B	setup shop 2 — invoice with no due date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — invoice with no due date — undo restores the database exactly	ok
+B	setup shop 2 — invoice with no due date: invoice exists	ok
+B	setup shop 2 — overdue invoice 5.250 — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — overdue invoice 5.250 — same orders.document_snapshot text	ok
+B	setup shop 2 — overdue invoice 5.250 — same response body, byte for byte	ok
+B	setup shop 2 — overdue invoice 5.250 — same rows written, column for column	ok
+B	setup shop 2 — overdue invoice 5.250 — same status	ok
+B	setup shop 2 — overdue invoice 5.250 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — overdue invoice 5.250 — undo restores the database exactly	ok
+B	setup shop 2 — overdue invoice 5.250: invoice exists	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — same orders.document_snapshot text	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — same response body, byte for byte	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — same rows written, column for column	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — same status	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — race invoice (both on AdonisJS) — undo restores the database exactly	ok
+B	setup shop 2 — race invoice (both on AdonisJS): invoice exists	ok
+B	setup shop 2 — race invoice (both on Laravel) — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — race invoice (both on Laravel) — same orders.document_snapshot text	ok
+B	setup shop 2 — race invoice (both on Laravel) — same response body, byte for byte	ok
+B	setup shop 2 — race invoice (both on Laravel) — same rows written, column for column	ok
+B	setup shop 2 — race invoice (both on Laravel) — same status	ok
+B	setup shop 2 — race invoice (both on Laravel) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — race invoice (both on Laravel) — undo restores the database exactly	ok
+B	setup shop 2 — race invoice (both on Laravel): invoice exists	ok
+B	setup shop 2 — race invoice (one on each) — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — race invoice (one on each) — same orders.document_snapshot text	ok
+B	setup shop 2 — race invoice (one on each) — same response body, byte for byte	ok
+B	setup shop 2 — race invoice (one on each) — same rows written, column for column	ok
+B	setup shop 2 — race invoice (one on each) — same status	ok
+B	setup shop 2 — race invoice (one on each) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — race invoice (one on each) — undo restores the database exactly	ok
+B	setup shop 2 — race invoice (one on each): invoice exists	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — same customer_invoices.document_snapshot text	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — same orders.document_snapshot text	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — same response body, byte for byte	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — same rows written, column for column	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — same status	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	setup shop 2 — second invoice for the same customer (with screen total) — undo restores the database exactly	ok
+B	setup shop 2 — second invoice for the same customer — same response body, byte for byte	ok
+B	setup shop 2 — second invoice for the same customer — same rows written, column for column	ok
+B	setup shop 2 — second invoice for the same customer — same status	ok
+B	setup shop 2 — second invoice for the same customer — undo restores the database exactly	ok
+B	setup shop 2 — second invoice for the same customer: invoice exists	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — same error messages	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — same redirect	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — same rows written, column for column	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — same status	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — same toast	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — a collection that covers the first-due invoice and part of the next — undo restores the database exactly	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — same error messages	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — same redirect	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — same rows written, column for column	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — same status	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — same toast	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — a collection with no invoice larger than all that is owed leaves a credit — undo restores the database exactly	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — same error messages	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — same redirect	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — same rows written, column for column	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — same status	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — same toast	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — a collection with no invoice spreads over the oldest due first — undo restores the database exactly	ok
+B	shop 1 — a collection with the date given — same error messages	ok
+B	shop 1 — a collection with the date given — same redirect	ok
+B	shop 1 — a collection with the date given — same rows written, column for column	ok
+B	shop 1 — a collection with the date given — same status	ok
+B	shop 1 — a collection with the date given — same toast	ok
+B	shop 1 — a collection with the date given — undo restores the database exactly	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — same error messages	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — same redirect	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — same rows written, column for column	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — same status	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — same toast	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — a customer with nothing owed: the whole collection is a credit — undo restores the database exactly	ok
+B	shop 1 — a receipt, an allocation and an entry, and no transactions row	ok
+B	shop 1 — a second partial collection by card — same error messages	ok
+B	shop 1 — a second partial collection by card — same redirect	ok
+B	shop 1 — a second partial collection by card — same rows written, column for column	ok
+B	shop 1 — a second partial collection by card — same status	ok
+B	shop 1 — a second partial collection by card — same toast	ok
+B	shop 1 — a second partial collection by card — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — a second partial collection by card — undo restores the database exactly	ok
+B	shop 1 — allocated only the remainder	ok
+B	shop 1 — amount below one baisa — same error messages	ok
+B	shop 1 — amount below one baisa — same redirect	ok
+B	shop 1 — amount below one baisa — same rows written, column for column	ok
+B	shop 1 — amount below one baisa — same status	ok
+B	shop 1 — amount below one baisa — same toast	ok
+B	shop 1 — amount below one baisa — undo restores the database exactly	ok
+B	shop 1 — amount zero — same failing fields	ok
+B	shop 1 — amount zero — same redirect	ok
+B	shop 1 — amount zero — same rows written, column for column	ok
+B	shop 1 — amount zero — same status	ok
+B	shop 1 — amount zero — same toast	ok
+B	shop 1 — amount zero — undo restores the database exactly	ok
+B	shop 1 — auto allocation wrote allocations	ok
+B	shop 1 — bad occurred_at calendar date — same failing fields	ok
+B	shop 1 — bad occurred_at calendar date — same redirect	ok
+B	shop 1 — bad occurred_at calendar date — same rows written, column for column	ok
+B	shop 1 — bad occurred_at calendar date — same status	ok
+B	shop 1 — bad occurred_at calendar date — same toast	ok
+B	shop 1 — bad occurred_at calendar date — undo restores the database exactly	ok
+B	shop 1 — collecting more than what is left is refused — same error messages	ok
+B	shop 1 — collecting more than what is left is refused — same redirect	ok
+B	shop 1 — collecting more than what is left is refused — same rows written, column for column	ok
+B	shop 1 — collecting more than what is left is refused — same status	ok
+B	shop 1 — collecting more than what is left is refused — same toast	ok
+B	shop 1 — collecting more than what is left is refused — undo restores the database exactly	ok
+B	shop 1 — collecting on a paid invoice is refused — same error messages	ok
+B	shop 1 — collecting on a paid invoice is refused — same redirect	ok
+B	shop 1 — collecting on a paid invoice is refused — same rows written, column for column	ok
+B	shop 1 — collecting on a paid invoice is refused — same status	ok
+B	shop 1 — collecting on a paid invoice is refused — same toast	ok
+B	shop 1 — collecting on a paid invoice is refused — undo restores the database exactly	ok
+B	shop 1 — collecting the exact remainder closes the invoice — same error messages	ok
+B	shop 1 — collecting the exact remainder closes the invoice — same redirect	ok
+B	shop 1 — collecting the exact remainder closes the invoice — same rows written, column for column	ok
+B	shop 1 — collecting the exact remainder closes the invoice — same status	ok
+B	shop 1 — collecting the exact remainder closes the invoice — same toast	ok
+B	shop 1 — collecting the exact remainder closes the invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — collecting the exact remainder closes the invoice — undo restores the database exactly	ok
+B	shop 1 — collection by transfer with a reference and notes — same error messages	ok
+B	shop 1 — collection by transfer with a reference and notes — same redirect	ok
+B	shop 1 — collection by transfer with a reference and notes — same rows written, column for column	ok
+B	shop 1 — collection by transfer with a reference and notes — same status	ok
+B	shop 1 — collection by transfer with a reference and notes — same toast	ok
+B	shop 1 — collection by transfer with a reference and notes — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — collection by transfer with a reference and notes — undo restores the database exactly	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — same error messages	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — same redirect	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — same rows written, column for column	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — same status	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — same toast	ok
+B	shop 1 — collection on an invoice of another customer (second customer) — undo restores the database exactly	ok
+B	shop 1 — customer of another shop — same error messages	ok
+B	shop 1 — customer of another shop — same redirect	ok
+B	shop 1 — customer of another shop — same rows written, column for column	ok
+B	shop 1 — customer of another shop — same status	ok
+B	shop 1 — customer of another shop — same toast	ok
+B	shop 1 — customer of another shop — undo restores the database exactly	ok
+B	shop 1 — invoice of another shop — same error messages	ok
+B	shop 1 — invoice of another shop — same redirect	ok
+B	shop 1 — invoice of another shop — same rows written, column for column	ok
+B	shop 1 — invoice of another shop — same status	ok
+B	shop 1 — invoice of another shop — same toast	ok
+B	shop 1 — invoice of another shop — undo restores the database exactly	ok
+B	shop 1 — invoice that does not exist — same error messages	ok
+B	shop 1 — invoice that does not exist — same redirect	ok
+B	shop 1 — invoice that does not exist — same rows written, column for column	ok
+B	shop 1 — invoice that does not exist — same status	ok
+B	shop 1 — invoice that does not exist — same toast	ok
+B	shop 1 — invoice that does not exist — undo restores the database exactly	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — same error messages	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — same redirect	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — same rows written, column for column	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — same status	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — same toast	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — leave-excess keeps the extra as a credit for the customer — undo restores the database exactly	ok
+B	shop 1 — leave-excess on a paid invoice is refused — same error messages	ok
+B	shop 1 — leave-excess on a paid invoice is refused — same redirect	ok
+B	shop 1 — leave-excess on a paid invoice is refused — same rows written, column for column	ok
+B	shop 1 — leave-excess on a paid invoice is refused — same status	ok
+B	shop 1 — leave-excess on a paid invoice is refused — same toast	ok
+B	shop 1 — leave-excess on a paid invoice is refused — undo restores the database exactly	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same error messages	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same redirect	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same rows written, column for column	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same status	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — same toast	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — leave-excess without an invoice is ignored (written like a plain collection) — undo restores the database exactly	ok
+B	shop 1 — missing customer — same failing fields	ok
+B	shop 1 — missing customer — same redirect	ok
+B	shop 1 — missing customer — same rows written, column for column	ok
+B	shop 1 — missing customer — same status	ok
+B	shop 1 — missing customer — same toast	ok
+B	shop 1 — missing customer — undo restores the database exactly	ok
+B	shop 1 — negative amount — same failing fields	ok
+B	shop 1 — negative amount — same redirect	ok
+B	shop 1 — negative amount — same rows written, column for column	ok
+B	shop 1 — negative amount — same status	ok
+B	shop 1 — negative amount — same toast	ok
+B	shop 1 — negative amount — undo restores the database exactly	ok
+B	shop 1 — no request key — same failing fields	ok
+B	shop 1 — no request key — same redirect	ok
+B	shop 1 — no request key — same rows written, column for column	ok
+B	shop 1 — no request key — same status	ok
+B	shop 1 — no request key — same toast	ok
+B	shop 1 — no request key — undo restores the database exactly	ok
+B	shop 1 — non-boolean leave_excess — same failing fields	ok
+B	shop 1 — non-boolean leave_excess — same redirect	ok
+B	shop 1 — non-boolean leave_excess — same rows written, column for column	ok
+B	shop 1 — non-boolean leave_excess — same status	ok
+B	shop 1 — non-boolean leave_excess — same toast	ok
+B	shop 1 — non-boolean leave_excess — undo restores the database exactly	ok
+B	shop 1 — non-numeric amount — same failing fields	ok
+B	shop 1 — non-numeric amount — same redirect	ok
+B	shop 1 — non-numeric amount — same rows written, column for column	ok
+B	shop 1 — non-numeric amount — same status	ok
+B	shop 1 — non-numeric amount — same toast	ok
+B	shop 1 — non-numeric amount — undo restores the database exactly	ok
+B	shop 1 — notes too long — same failing fields	ok
+B	shop 1 — notes too long — same redirect	ok
+B	shop 1 — notes too long — same rows written, column for column	ok
+B	shop 1 — notes too long — same status	ok
+B	shop 1 — notes too long — same toast	ok
+B	shop 1 — notes too long — undo restores the database exactly	ok
+B	shop 1 — partial collection on an overdue invoice — same error messages	ok
+B	shop 1 — partial collection on an overdue invoice — same redirect	ok
+B	shop 1 — partial collection on an overdue invoice — same rows written, column for column	ok
+B	shop 1 — partial collection on an overdue invoice — same status	ok
+B	shop 1 — partial collection on an overdue invoice — same toast	ok
+B	shop 1 — partial collection on an overdue invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 1 — partial collection on an overdue invoice — undo restores the database exactly	ok
+B	shop 1 — reference too long — same failing fields	ok
+B	shop 1 — reference too long — same redirect	ok
+B	shop 1 — reference too long — same rows written, column for column	ok
+B	shop 1 — reference too long — same status	ok
+B	shop 1 — reference too long — same toast	ok
+B	shop 1 — reference too long — undo restores the database exactly	ok
+B	shop 1 — request key too long — same failing fields	ok
+B	shop 1 — request key too long — same redirect	ok
+B	shop 1 — request key too long — same rows written, column for column	ok
+B	shop 1 — request key too long — same status	ok
+B	shop 1 — request key too long — same toast	ok
+B	shop 1 — request key too long — undo restores the database exactly	ok
+B	shop 1 — the invoice is fully paid	ok
+B	shop 1 — the toast lists the allocations by allocation id ascending, explicitly (not by plan)	ok
+B	shop 1 — two allocations written	ok
+B	shop 1 — unknown bank account — same failing fields	ok
+B	shop 1 — unknown bank account — same redirect	ok
+B	shop 1 — unknown bank account — same rows written, column for column	ok
+B	shop 1 — unknown bank account — same status	ok
+B	shop 1 — unknown bank account — same toast	ok
+B	shop 1 — unknown bank account — undo restores the database exactly	ok
+B	shop 1 — unknown method — same failing fields	ok
+B	shop 1 — unknown method — same redirect	ok
+B	shop 1 — unknown method — same rows written, column for column	ok
+B	shop 1 — unknown method — same status	ok
+B	shop 1 — unknown method — same toast	ok
+B	shop 1 — unknown method — undo restores the database exactly	ok
+B	shop 1 — without the CSRF token — same error messages	ok
+B	shop 1 — without the CSRF token — same redirect	ok
+B	shop 1 — without the CSRF token — same rows written, column for column	ok
+B	shop 1 — without the CSRF token — same status	ok
+B	shop 1 — without the CSRF token — same toast	ok
+B	shop 1 — without the CSRF token — undo restores the database exactly	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — same error messages	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — same redirect	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — same rows written, column for column	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — same status	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — same toast	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — a collection that covers the first-due invoice and part of the next — undo restores the database exactly	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — same error messages	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — same redirect	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — same rows written, column for column	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — same status	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — same toast	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — a collection with no invoice larger than all that is owed leaves a credit — undo restores the database exactly	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — same error messages	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — same redirect	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — same rows written, column for column	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — same status	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — same toast	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — a collection with no invoice spreads over the oldest due first — undo restores the database exactly	ok
+B	shop 2 — a collection with the date given — same error messages	ok
+B	shop 2 — a collection with the date given — same redirect	ok
+B	shop 2 — a collection with the date given — same rows written, column for column	ok
+B	shop 2 — a collection with the date given — same status	ok
+B	shop 2 — a collection with the date given — same toast	ok
+B	shop 2 — a collection with the date given — undo restores the database exactly	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — same error messages	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — same redirect	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — same rows written, column for column	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — same status	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — same toast	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — a customer with nothing owed: the whole collection is a credit — undo restores the database exactly	ok
+B	shop 2 — a receipt, an allocation and an entry, and no transactions row	ok
+B	shop 2 — a second partial collection by card — same error messages	ok
+B	shop 2 — a second partial collection by card — same redirect	ok
+B	shop 2 — a second partial collection by card — same rows written, column for column	ok
+B	shop 2 — a second partial collection by card — same status	ok
+B	shop 2 — a second partial collection by card — same toast	ok
+B	shop 2 — a second partial collection by card — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — a second partial collection by card — undo restores the database exactly	ok
+B	shop 2 — allocated only the remainder	ok
+B	shop 2 — amount below one baisa — same error messages	ok
+B	shop 2 — amount below one baisa — same redirect	ok
+B	shop 2 — amount below one baisa — same rows written, column for column	ok
+B	shop 2 — amount below one baisa — same status	ok
+B	shop 2 — amount below one baisa — same toast	ok
+B	shop 2 — amount below one baisa — undo restores the database exactly	ok
+B	shop 2 — amount zero — same failing fields	ok
+B	shop 2 — amount zero — same redirect	ok
+B	shop 2 — amount zero — same rows written, column for column	ok
+B	shop 2 — amount zero — same status	ok
+B	shop 2 — amount zero — same toast	ok
+B	shop 2 — amount zero — undo restores the database exactly	ok
+B	shop 2 — auto allocation wrote allocations	ok
+B	shop 2 — bad occurred_at calendar date — same failing fields	ok
+B	shop 2 — bad occurred_at calendar date — same redirect	ok
+B	shop 2 — bad occurred_at calendar date — same rows written, column for column	ok
+B	shop 2 — bad occurred_at calendar date — same status	ok
+B	shop 2 — bad occurred_at calendar date — same toast	ok
+B	shop 2 — bad occurred_at calendar date — undo restores the database exactly	ok
+B	shop 2 — collecting more than what is left is refused — same error messages	ok
+B	shop 2 — collecting more than what is left is refused — same redirect	ok
+B	shop 2 — collecting more than what is left is refused — same rows written, column for column	ok
+B	shop 2 — collecting more than what is left is refused — same status	ok
+B	shop 2 — collecting more than what is left is refused — same toast	ok
+B	shop 2 — collecting more than what is left is refused — undo restores the database exactly	ok
+B	shop 2 — collecting on a paid invoice is refused — same error messages	ok
+B	shop 2 — collecting on a paid invoice is refused — same redirect	ok
+B	shop 2 — collecting on a paid invoice is refused — same rows written, column for column	ok
+B	shop 2 — collecting on a paid invoice is refused — same status	ok
+B	shop 2 — collecting on a paid invoice is refused — same toast	ok
+B	shop 2 — collecting on a paid invoice is refused — undo restores the database exactly	ok
+B	shop 2 — collecting the exact remainder closes the invoice — same error messages	ok
+B	shop 2 — collecting the exact remainder closes the invoice — same redirect	ok
+B	shop 2 — collecting the exact remainder closes the invoice — same rows written, column for column	ok
+B	shop 2 — collecting the exact remainder closes the invoice — same status	ok
+B	shop 2 — collecting the exact remainder closes the invoice — same toast	ok
+B	shop 2 — collecting the exact remainder closes the invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — collecting the exact remainder closes the invoice — undo restores the database exactly	ok
+B	shop 2 — collection by transfer with a reference and notes — same error messages	ok
+B	shop 2 — collection by transfer with a reference and notes — same redirect	ok
+B	shop 2 — collection by transfer with a reference and notes — same rows written, column for column	ok
+B	shop 2 — collection by transfer with a reference and notes — same status	ok
+B	shop 2 — collection by transfer with a reference and notes — same toast	ok
+B	shop 2 — collection by transfer with a reference and notes — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — collection by transfer with a reference and notes — undo restores the database exactly	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — same error messages	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — same redirect	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — same rows written, column for column	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — same status	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — same toast	ok
+B	shop 2 — collection on an invoice of another customer (second customer) — undo restores the database exactly	ok
+B	shop 2 — customer of another shop — same error messages	ok
+B	shop 2 — customer of another shop — same redirect	ok
+B	shop 2 — customer of another shop — same rows written, column for column	ok
+B	shop 2 — customer of another shop — same status	ok
+B	shop 2 — customer of another shop — same toast	ok
+B	shop 2 — customer of another shop — undo restores the database exactly	ok
+B	shop 2 — invoice of another shop — same error messages	ok
+B	shop 2 — invoice of another shop — same redirect	ok
+B	shop 2 — invoice of another shop — same rows written, column for column	ok
+B	shop 2 — invoice of another shop — same status	ok
+B	shop 2 — invoice of another shop — same toast	ok
+B	shop 2 — invoice of another shop — undo restores the database exactly	ok
+B	shop 2 — invoice that does not exist — same error messages	ok
+B	shop 2 — invoice that does not exist — same redirect	ok
+B	shop 2 — invoice that does not exist — same rows written, column for column	ok
+B	shop 2 — invoice that does not exist — same status	ok
+B	shop 2 — invoice that does not exist — same toast	ok
+B	shop 2 — invoice that does not exist — undo restores the database exactly	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — same error messages	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — same redirect	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — same rows written, column for column	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — same status	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — same toast	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — leave-excess keeps the extra as a credit for the customer — undo restores the database exactly	ok
+B	shop 2 — leave-excess on a paid invoice is refused — same error messages	ok
+B	shop 2 — leave-excess on a paid invoice is refused — same redirect	ok
+B	shop 2 — leave-excess on a paid invoice is refused — same rows written, column for column	ok
+B	shop 2 — leave-excess on a paid invoice is refused — same status	ok
+B	shop 2 — leave-excess on a paid invoice is refused — same toast	ok
+B	shop 2 — leave-excess on a paid invoice is refused — undo restores the database exactly	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same error messages	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same redirect	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same rows written, column for column	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same status	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same toast	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — undo restores the database exactly	ok
+B	shop 2 — missing customer — same failing fields	ok
+B	shop 2 — missing customer — same redirect	ok
+B	shop 2 — missing customer — same rows written, column for column	ok
+B	shop 2 — missing customer — same status	ok
+B	shop 2 — missing customer — same toast	ok
+B	shop 2 — missing customer — undo restores the database exactly	ok
+B	shop 2 — negative amount — same failing fields	ok
+B	shop 2 — negative amount — same redirect	ok
+B	shop 2 — negative amount — same rows written, column for column	ok
+B	shop 2 — negative amount — same status	ok
+B	shop 2 — negative amount — same toast	ok
+B	shop 2 — negative amount — undo restores the database exactly	ok
+B	shop 2 — no request key — same failing fields	ok
+B	shop 2 — no request key — same redirect	ok
+B	shop 2 — no request key — same rows written, column for column	ok
+B	shop 2 — no request key — same status	ok
+B	shop 2 — no request key — same toast	ok
+B	shop 2 — no request key — undo restores the database exactly	ok
+B	shop 2 — non-boolean leave_excess — same failing fields	ok
+B	shop 2 — non-boolean leave_excess — same redirect	ok
+B	shop 2 — non-boolean leave_excess — same rows written, column for column	ok
+B	shop 2 — non-boolean leave_excess — same status	ok
+B	shop 2 — non-boolean leave_excess — same toast	ok
+B	shop 2 — non-boolean leave_excess — undo restores the database exactly	ok
+B	shop 2 — non-numeric amount — same failing fields	ok
+B	shop 2 — non-numeric amount — same redirect	ok
+B	shop 2 — non-numeric amount — same rows written, column for column	ok
+B	shop 2 — non-numeric amount — same status	ok
+B	shop 2 — non-numeric amount — same toast	ok
+B	shop 2 — non-numeric amount — undo restores the database exactly	ok
+B	shop 2 — notes too long — same failing fields	ok
+B	shop 2 — notes too long — same redirect	ok
+B	shop 2 — notes too long — same rows written, column for column	ok
+B	shop 2 — notes too long — same status	ok
+B	shop 2 — notes too long — same toast	ok
+B	shop 2 — notes too long — undo restores the database exactly	ok
+B	shop 2 — partial collection on an overdue invoice — same error messages	ok
+B	shop 2 — partial collection on an overdue invoice — same redirect	ok
+B	shop 2 — partial collection on an overdue invoice — same rows written, column for column	ok
+B	shop 2 — partial collection on an overdue invoice — same status	ok
+B	shop 2 — partial collection on an overdue invoice — same toast	ok
+B	shop 2 — partial collection on an overdue invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+B	shop 2 — partial collection on an overdue invoice — undo restores the database exactly	ok
+B	shop 2 — reference too long — same failing fields	ok
+B	shop 2 — reference too long — same redirect	ok
+B	shop 2 — reference too long — same rows written, column for column	ok
+B	shop 2 — reference too long — same status	ok
+B	shop 2 — reference too long — same toast	ok
+B	shop 2 — reference too long — undo restores the database exactly	ok
+B	shop 2 — request key too long — same failing fields	ok
+B	shop 2 — request key too long — same redirect	ok
+B	shop 2 — request key too long — same rows written, column for column	ok
+B	shop 2 — request key too long — same status	ok
+B	shop 2 — request key too long — same toast	ok
+B	shop 2 — request key too long — undo restores the database exactly	ok
+B	shop 2 — the invoice is fully paid	ok
+B	shop 2 — the toast lists the allocations by allocation id ascending, explicitly (not by plan)	ok
+B	shop 2 — two allocations written	ok
+B	shop 2 — unknown bank account — same failing fields	ok
+B	shop 2 — unknown bank account — same redirect	ok
+B	shop 2 — unknown bank account — same rows written, column for column	ok
+B	shop 2 — unknown bank account — same status	ok
+B	shop 2 — unknown bank account — same toast	ok
+B	shop 2 — unknown bank account — undo restores the database exactly	ok
+B	shop 2 — unknown method — same failing fields	ok
+B	shop 2 — unknown method — same redirect	ok
+B	shop 2 — unknown method — same rows written, column for column	ok
+B	shop 2 — unknown method — same status	ok
+B	shop 2 — unknown method — same toast	ok
+B	shop 2 — unknown method — undo restores the database exactly	ok
+B	shop 2 — without the CSRF token — same error messages	ok
+B	shop 2 — without the CSRF token — same redirect	ok
+B	shop 2 — without the CSRF token — same rows written, column for column	ok
+B	shop 2 — without the CSRF token — same status	ok
+B	shop 2 — without the CSRF token — same toast	ok
+B	shop 2 — without the CSRF token — undo restores the database exactly	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	refusal writes nothing on either system	ok
+D	shop 1 again — cancelled with a success toast	ok
+D	shop 1 coupon — cancelled with a success toast	ok
+D	shop 1 earned points — cancelled with a success toast	ok
+D	shop 1 plain — cancelled with a success toast	ok
+D	shop 1 redeemed — cancelled with a success toast	ok
+D	shop 1 spent points — cancelled with a success toast	ok
+D	shop 1 — a cash sale to cancel — same orders.document_snapshot text	ok
+D	shop 1 — a cash sale to cancel — same response body, byte for byte	ok
+D	shop 1 — a cash sale to cancel — same rows written, column for column	ok
+D	shop 1 — a cash sale to cancel — same status	ok
+D	shop 1 — a cash sale to cancel — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a cash sale to cancel — undo restores the database exactly	ok
+D	shop 1 — a credit sale with an invoice — same customer_invoices.document_snapshot text	ok
+D	shop 1 — a credit sale with an invoice — same orders.document_snapshot text	ok
+D	shop 1 — a credit sale with an invoice — same response body, byte for byte	ok
+D	shop 1 — a credit sale with an invoice — same rows written, column for column	ok
+D	shop 1 — a credit sale with an invoice — same status	ok
+D	shop 1 — a credit sale with an invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a credit sale with an invoice — undo restores the database exactly	ok
+D	shop 1 — a sale for the points customer (with screen total) — same orders.document_snapshot text	ok
+D	shop 1 — a sale for the points customer (with screen total) — same response body, byte for byte	ok
+D	shop 1 — a sale for the points customer (with screen total) — same rows written, column for column	ok
+D	shop 1 — a sale for the points customer (with screen total) — same status	ok
+D	shop 1 — a sale for the points customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a sale for the points customer (with screen total) — undo restores the database exactly	ok
+D	shop 1 — a sale for the points customer — same response body, byte for byte	ok
+D	shop 1 — a sale for the points customer — same rows written, column for column	ok
+D	shop 1 — a sale for the points customer — same status	ok
+D	shop 1 — a sale for the points customer — undo restores the database exactly	ok
+D	shop 1 — a sale kept for the role checks — same orders.document_snapshot text	ok
+D	shop 1 — a sale kept for the role checks — same response body, byte for byte	ok
+D	shop 1 — a sale kept for the role checks — same rows written, column for column	ok
+D	shop 1 — a sale kept for the role checks — same status	ok
+D	shop 1 — a sale kept for the role checks — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a sale kept for the role checks — undo restores the database exactly	ok
+D	shop 1 — a sale redeeming 691 points — same orders.document_snapshot text	ok
+D	shop 1 — a sale redeeming 691 points — same response body, byte for byte	ok
+D	shop 1 — a sale redeeming 691 points — same rows written, column for column	ok
+D	shop 1 — a sale redeeming 691 points — same status	ok
+D	shop 1 — a sale redeeming 691 points — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a sale redeeming 691 points — undo restores the database exactly	ok
+D	shop 1 — a sale to the points customer who then spends the points — same orders.document_snapshot text	ok
+D	shop 1 — a sale to the points customer who then spends the points — same response body, byte for byte	ok
+D	shop 1 — a sale to the points customer who then spends the points — same rows written, column for column	ok
+D	shop 1 — a sale to the points customer who then spends the points — same status	ok
+D	shop 1 — a sale to the points customer who then spends the points — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a sale to the points customer who then spends the points — undo restores the database exactly	ok
+D	shop 1 — a sale with a coupon and the points customer — same orders.document_snapshot text	ok
+D	shop 1 — a sale with a coupon and the points customer — same response body, byte for byte	ok
+D	shop 1 — a sale with a coupon and the points customer — same rows written, column for column	ok
+D	shop 1 — a sale with a coupon and the points customer — same status	ok
+D	shop 1 — a sale with a coupon and the points customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — a sale with a coupon and the points customer — undo restores the database exactly	ok
+D	shop 1 — accountant_a cannot cancel — same error messages	ok
+D	shop 1 — accountant_a cannot cancel — same redirect	ok
+D	shop 1 — accountant_a cannot cancel — same rows written, column for column	ok
+D	shop 1 — accountant_a cannot cancel — same status	ok
+D	shop 1 — accountant_a cannot cancel — same toast	ok
+D	shop 1 — accountant_a cannot cancel — undo restores the database exactly	ok
+D	shop 1 — an unknown number is 404 — same error messages	ok
+D	shop 1 — an unknown number is 404 — same redirect	ok
+D	shop 1 — an unknown number is 404 — same rows written, column for column	ok
+D	shop 1 — an unknown number is 404 — same status	ok
+D	shop 1 — an unknown number is 404 — same toast	ok
+D	shop 1 — an unknown number is 404 — undo restores the database exactly	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — same error messages	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — same redirect	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — same rows written, column for column	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — same status	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — same toast	ok
+D	shop 1 — cancelling again is a no-op on the cancelled order — undo restores the database exactly	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same error messages	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same redirect	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same rows written, column for column	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same status	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same toast	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — undo restores the database exactly	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — same error messages	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — same redirect	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — same rows written, column for column	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — same status	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — same toast	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — cancelling frees the coupon use and the redemption — undo restores the database exactly	ok
+D	shop 1 — cancelling gives the redeemed points back — same error messages	ok
+D	shop 1 — cancelling gives the redeemed points back — same redirect	ok
+D	shop 1 — cancelling gives the redeemed points back — same rows written, column for column	ok
+D	shop 1 — cancelling gives the redeemed points back — same status	ok
+D	shop 1 — cancelling gives the redeemed points back — same toast	ok
+D	shop 1 — cancelling gives the redeemed points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — cancelling gives the redeemed points back — undo restores the database exactly	ok
+D	shop 1 — cancelling takes the earned points back — same error messages	ok
+D	shop 1 — cancelling takes the earned points back — same redirect	ok
+D	shop 1 — cancelling takes the earned points back — same rows written, column for column	ok
+D	shop 1 — cancelling takes the earned points back — same status	ok
+D	shop 1 — cancelling takes the earned points back — same toast	ok
+D	shop 1 — cancelling takes the earned points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — cancelling takes the earned points back — undo restores the database exactly	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same error messages	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same redirect	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same rows written, column for column	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same status	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same toast	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — cancelling when the customer already spent the points: only what is left is taken back — undo restores the database exactly	ok
+D	shop 1 — cashier_a cannot cancel — same error messages	ok
+D	shop 1 — cashier_a cannot cancel — same redirect	ok
+D	shop 1 — cashier_a cannot cancel — same rows written, column for column	ok
+D	shop 1 — cashier_a cannot cancel — same status	ok
+D	shop 1 — cashier_a cannot cancel — same toast	ok
+D	shop 1 — cashier_a cannot cancel — undo restores the database exactly	ok
+D	shop 1 — inventory_a cannot cancel — same error messages	ok
+D	shop 1 — inventory_a cannot cancel — same redirect	ok
+D	shop 1 — inventory_a cannot cancel — same rows written, column for column	ok
+D	shop 1 — inventory_a cannot cancel — same status	ok
+D	shop 1 — inventory_a cannot cancel — same toast	ok
+D	shop 1 — inventory_a cannot cancel — undo restores the database exactly	ok
+D	shop 1 — manager_a cannot cancel — same error messages	ok
+D	shop 1 — manager_a cannot cancel — same redirect	ok
+D	shop 1 — manager_a cannot cancel — same rows written, column for column	ok
+D	shop 1 — manager_a cannot cancel — same status	ok
+D	shop 1 — manager_a cannot cancel — same toast	ok
+D	shop 1 — manager_a cannot cancel — undo restores the database exactly	ok
+D	shop 1 — owner cancels a plain cash sale — same error messages	ok
+D	shop 1 — owner cancels a plain cash sale — same redirect	ok
+D	shop 1 — owner cancels a plain cash sale — same rows written, column for column	ok
+D	shop 1 — owner cancels a plain cash sale — same status	ok
+D	shop 1 — owner cancels a plain cash sale — same toast	ok
+D	shop 1 — owner cancels a plain cash sale — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 1 — owner cancels a plain cash sale — undo restores the database exactly	ok
+D	shop 1 — redemption offer — same response body, byte for byte	ok
+D	shop 1 — redemption offer — same rows written, column for column	ok
+D	shop 1 — redemption offer — same status	ok
+D	shop 1 — redemption offer — undo restores the database exactly	ok
+D	shop 1 — sales_a cannot cancel — same error messages	ok
+D	shop 1 — sales_a cannot cancel — same redirect	ok
+D	shop 1 — sales_a cannot cancel — same rows written, column for column	ok
+D	shop 1 — sales_a cannot cancel — same status	ok
+D	shop 1 — sales_a cannot cancel — same toast	ok
+D	shop 1 — sales_a cannot cancel — undo restores the database exactly	ok
+D	shop 1 — the other shop's owner gets 404 — same error messages	ok
+D	shop 1 — the other shop's owner gets 404 — same redirect	ok
+D	shop 1 — the other shop's owner gets 404 — same rows written, column for column	ok
+D	shop 1 — the other shop's owner gets 404 — same status	ok
+D	shop 1 — the other shop's owner gets 404 — same toast	ok
+D	shop 1 — the other shop's owner gets 404 — undo restores the database exactly	ok
+D	shop 1 — without the CSRF token — same error messages	ok
+D	shop 1 — without the CSRF token — same redirect	ok
+D	shop 1 — without the CSRF token — same rows written, column for column	ok
+D	shop 1 — without the CSRF token — same status	ok
+D	shop 1 — without the CSRF token — same toast	ok
+D	shop 1 — without the CSRF token — undo restores the database exactly	ok
+D	shop 2 again — cancelled with a success toast	ok
+D	shop 2 coupon — cancelled with a success toast	ok
+D	shop 2 earned points — cancelled with a success toast	ok
+D	shop 2 plain — cancelled with a success toast	ok
+D	shop 2 redeemed — cancelled with a success toast	ok
+D	shop 2 spent points — cancelled with a success toast	ok
+D	shop 2 — a cash sale to cancel — same orders.document_snapshot text	ok
+D	shop 2 — a cash sale to cancel — same response body, byte for byte	ok
+D	shop 2 — a cash sale to cancel — same rows written, column for column	ok
+D	shop 2 — a cash sale to cancel — same status	ok
+D	shop 2 — a cash sale to cancel — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a cash sale to cancel — undo restores the database exactly	ok
+D	shop 2 — a credit sale with an invoice — same customer_invoices.document_snapshot text	ok
+D	shop 2 — a credit sale with an invoice — same orders.document_snapshot text	ok
+D	shop 2 — a credit sale with an invoice — same response body, byte for byte	ok
+D	shop 2 — a credit sale with an invoice — same rows written, column for column	ok
+D	shop 2 — a credit sale with an invoice — same status	ok
+D	shop 2 — a credit sale with an invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a credit sale with an invoice — undo restores the database exactly	ok
+D	shop 2 — a sale for the points customer (with screen total) — same orders.document_snapshot text	ok
+D	shop 2 — a sale for the points customer (with screen total) — same response body, byte for byte	ok
+D	shop 2 — a sale for the points customer (with screen total) — same rows written, column for column	ok
+D	shop 2 — a sale for the points customer (with screen total) — same status	ok
+D	shop 2 — a sale for the points customer (with screen total) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a sale for the points customer (with screen total) — undo restores the database exactly	ok
+D	shop 2 — a sale for the points customer — same response body, byte for byte	ok
+D	shop 2 — a sale for the points customer — same rows written, column for column	ok
+D	shop 2 — a sale for the points customer — same status	ok
+D	shop 2 — a sale for the points customer — undo restores the database exactly	ok
+D	shop 2 — a sale kept for the role checks — same orders.document_snapshot text	ok
+D	shop 2 — a sale kept for the role checks — same response body, byte for byte	ok
+D	shop 2 — a sale kept for the role checks — same rows written, column for column	ok
+D	shop 2 — a sale kept for the role checks — same status	ok
+D	shop 2 — a sale kept for the role checks — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a sale kept for the role checks — undo restores the database exactly	ok
+D	shop 2 — a sale redeeming 691 points — same orders.document_snapshot text	ok
+D	shop 2 — a sale redeeming 691 points — same response body, byte for byte	ok
+D	shop 2 — a sale redeeming 691 points — same rows written, column for column	ok
+D	shop 2 — a sale redeeming 691 points — same status	ok
+D	shop 2 — a sale redeeming 691 points — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a sale redeeming 691 points — undo restores the database exactly	ok
+D	shop 2 — a sale to the points customer who then spends the points — same orders.document_snapshot text	ok
+D	shop 2 — a sale to the points customer who then spends the points — same response body, byte for byte	ok
+D	shop 2 — a sale to the points customer who then spends the points — same rows written, column for column	ok
+D	shop 2 — a sale to the points customer who then spends the points — same status	ok
+D	shop 2 — a sale to the points customer who then spends the points — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a sale to the points customer who then spends the points — undo restores the database exactly	ok
+D	shop 2 — a sale with a coupon and the points customer — same orders.document_snapshot text	ok
+D	shop 2 — a sale with a coupon and the points customer — same response body, byte for byte	ok
+D	shop 2 — a sale with a coupon and the points customer — same rows written, column for column	ok
+D	shop 2 — a sale with a coupon and the points customer — same status	ok
+D	shop 2 — a sale with a coupon and the points customer — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — a sale with a coupon and the points customer — undo restores the database exactly	ok
+D	shop 2 — an unknown number is 404 — same error messages	ok
+D	shop 2 — an unknown number is 404 — same redirect	ok
+D	shop 2 — an unknown number is 404 — same rows written, column for column	ok
+D	shop 2 — an unknown number is 404 — same status	ok
+D	shop 2 — an unknown number is 404 — same toast	ok
+D	shop 2 — an unknown number is 404 — undo restores the database exactly	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — same error messages	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — same redirect	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — same rows written, column for column	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — same status	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — same toast	ok
+D	shop 2 — cancelling again is a no-op on the cancelled order — undo restores the database exactly	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same error messages	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same redirect	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same rows written, column for column	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same status	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same toast	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — undo restores the database exactly	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — same error messages	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — same redirect	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — same rows written, column for column	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — same status	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — same toast	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — cancelling frees the coupon use and the redemption — undo restores the database exactly	ok
+D	shop 2 — cancelling gives the redeemed points back — same error messages	ok
+D	shop 2 — cancelling gives the redeemed points back — same redirect	ok
+D	shop 2 — cancelling gives the redeemed points back — same rows written, column for column	ok
+D	shop 2 — cancelling gives the redeemed points back — same status	ok
+D	shop 2 — cancelling gives the redeemed points back — same toast	ok
+D	shop 2 — cancelling gives the redeemed points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — cancelling gives the redeemed points back — undo restores the database exactly	ok
+D	shop 2 — cancelling takes the earned points back — same error messages	ok
+D	shop 2 — cancelling takes the earned points back — same redirect	ok
+D	shop 2 — cancelling takes the earned points back — same rows written, column for column	ok
+D	shop 2 — cancelling takes the earned points back — same status	ok
+D	shop 2 — cancelling takes the earned points back — same toast	ok
+D	shop 2 — cancelling takes the earned points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — cancelling takes the earned points back — undo restores the database exactly	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same error messages	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same redirect	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same rows written, column for column	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same status	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same toast	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — cancelling when the customer already spent the points: only what is left is taken back — undo restores the database exactly	ok
+D	shop 2 — cashier_b cannot cancel — same error messages	ok
+D	shop 2 — cashier_b cannot cancel — same redirect	ok
+D	shop 2 — cashier_b cannot cancel — same rows written, column for column	ok
+D	shop 2 — cashier_b cannot cancel — same status	ok
+D	shop 2 — cashier_b cannot cancel — same toast	ok
+D	shop 2 — cashier_b cannot cancel — undo restores the database exactly	ok
+D	shop 2 — owner cancels a plain cash sale — same error messages	ok
+D	shop 2 — owner cancels a plain cash sale — same redirect	ok
+D	shop 2 — owner cancels a plain cash sale — same rows written, column for column	ok
+D	shop 2 — owner cancels a plain cash sale — same status	ok
+D	shop 2 — owner cancels a plain cash sale — same toast	ok
+D	shop 2 — owner cancels a plain cash sale — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+D	shop 2 — owner cancels a plain cash sale — undo restores the database exactly	ok
+D	shop 2 — redemption offer — same response body, byte for byte	ok
+D	shop 2 — redemption offer — same rows written, column for column	ok
+D	shop 2 — redemption offer — same status	ok
+D	shop 2 — redemption offer — undo restores the database exactly	ok
+D	shop 2 — without the CSRF token — same error messages	ok
+D	shop 2 — without the CSRF token — same redirect	ok
+D	shop 2 — without the CSRF token — same rows written, column for column	ok
+D	shop 2 — without the CSRF token — same status	ok
+D	shop 2 — without the CSRF token — same toast	ok
+D	shop 2 — without the CSRF token — undo restores the database exactly	ok
+J	role accountant_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role accountant_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role accountant_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role accountant_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role accountant_a — credit sale with an invoice and part paid — same status	ok
+J	role accountant_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role accountant_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role admin_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role admin_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role admin_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role admin_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role admin_a — credit sale with an invoice and part paid — same status	ok
+J	role admin_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role admin_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role admin_b — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role admin_b — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role admin_b — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role admin_b — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role admin_b — credit sale with an invoice and part paid — same status	ok
+J	role admin_b — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role admin_b — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role admin_e — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role admin_e — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role admin_e — credit sale with an invoice and part paid — same status	ok
+J	role admin_e — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role bound_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role bound_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role bound_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role bound_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role bound_a — credit sale with an invoice and part paid — same status	ok
+J	role bound_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role bound_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role delivery_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role delivery_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role delivery_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role delivery_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role delivery_a — credit sale with an invoice and part paid — same status	ok
+J	role delivery_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role delivery_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role inventory_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role inventory_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role inventory_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role inventory_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role inventory_a — credit sale with an invoice and part paid — same status	ok
+J	role inventory_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role inventory_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role manager_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role manager_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role manager_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role manager_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role manager_a — credit sale with an invoice and part paid — same status	ok
+J	role manager_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role manager_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role manual_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role manual_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role manual_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role manual_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role manual_a — credit sale with an invoice and part paid — same status	ok
+J	role manual_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role manual_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role manualempty_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role manualempty_a — credit sale with an invoice and part paid — same status	ok
+J	role manualempty_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role psales — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role psales — credit sale with an invoice and part paid — same status	ok
+J	role psales — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role sales_a — credit sale with an invoice and part paid — same customer_invoices.document_snapshot text	ok
+J	role sales_a — credit sale with an invoice and part paid — same orders.document_snapshot text	ok
+J	role sales_a — credit sale with an invoice and part paid — same response body, byte for byte	ok
+J	role sales_a — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role sales_a — credit sale with an invoice and part paid — same status	ok
+J	role sales_a — credit sale with an invoice and part paid — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+J	role sales_a — credit sale with an invoice and part paid — undo restores the database exactly	ok
+J	role super — credit sale with an invoice and part paid — same redirect	ok
+J	role super — credit sale with an invoice and part paid — same rows written, column for column	ok
+J	role super — credit sale with an invoice and part paid — same status	ok
+J	role super — credit sale with an invoice and part paid — undo restores the database exactly	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	refusal writes nothing on either system	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same error messages	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same redirect	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same rows written, column for column	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same status	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same toast	ok
+K	shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — undo restores the database exactly	ok
+K	shop 1 — a key first used by another user — same error messages	ok
+K	shop 1 — a key first used by another user — same redirect	ok
+K	shop 1 — a key first used by another user — same rows written, column for column	ok
+K	shop 1 — a key first used by another user — same status	ok
+K	shop 1 — a key first used by another user — same toast	ok
+K	shop 1 — a key first used by another user — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 1 — a key first used by another user — undo restores the database exactly	ok
+K	shop 1 — first collection with a request key — same error messages	ok
+K	shop 1 — first collection with a request key — same redirect	ok
+K	shop 1 — first collection with a request key — same rows written, column for column	ok
+K	shop 1 — first collection with a request key — same status	ok
+K	shop 1 — first collection with a request key — same toast	ok
+K	shop 1 — first collection with a request key — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 1 — first collection with a request key — undo restores the database exactly	ok
+K	shop 1 — first credit-invoice sale with a client key — same customer_invoices.document_snapshot text	ok
+K	shop 1 — first credit-invoice sale with a client key — same orders.document_snapshot text	ok
+K	shop 1 — first credit-invoice sale with a client key — same response body, byte for byte	ok
+K	shop 1 — first credit-invoice sale with a client key — same rows written, column for column	ok
+K	shop 1 — first credit-invoice sale with a client key — same status	ok
+K	shop 1 — first credit-invoice sale with a client key — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 1 — first credit-invoice sale with a client key — undo restores the database exactly	ok
+K	shop 1 — the repeat names the first invoice	ok
+K	shop 1 — the same key again writes no second invoice or receipt — same response body, byte for byte	ok
+K	shop 1 — the same key again writes no second invoice or receipt — same rows written, column for column	ok
+K	shop 1 — the same key again writes no second invoice or receipt — same status	ok
+K	shop 1 — the same key again writes no second invoice or receipt — undo restores the database exactly	ok
+K	shop 1 — the same key used by another user is refused — same error messages	ok
+K	shop 1 — the same key used by another user is refused — same redirect	ok
+K	shop 1 — the same key used by another user is refused — same rows written, column for column	ok
+K	shop 1 — the same key used by another user is refused — same status	ok
+K	shop 1 — the same key used by another user is refused — same toast	ok
+K	shop 1 — the same key used by another user is refused — undo restores the database exactly	ok
+K	shop 1 — the same key with other details is refused — same error messages	ok
+K	shop 1 — the same key with other details is refused — same redirect	ok
+K	shop 1 — the same key with other details is refused — same rows written, column for column	ok
+K	shop 1 — the same key with other details is refused — same status	ok
+K	shop 1 — the same key with other details is refused — same toast	ok
+K	shop 1 — the same key with other details is refused — undo restores the database exactly	ok
+K	shop 1 — the same request again is not written twice — same error messages	ok
+K	shop 1 — the same request again is not written twice — same redirect	ok
+K	shop 1 — the same request again is not written twice — same rows written, column for column	ok
+K	shop 1 — the same request again is not written twice — same status	ok
+K	shop 1 — the same request again is not written twice — same toast	ok
+K	shop 1 — the same request again is not written twice — undo restores the database exactly	ok
+K	shop 1 — «this is a new collection» writes it — same error messages	ok
+K	shop 1 — «this is a new collection» writes it — same redirect	ok
+K	shop 1 — «this is a new collection» writes it — same rows written, column for column	ok
+K	shop 1 — «this is a new collection» writes it — same status	ok
+K	shop 1 — «this is a new collection» writes it — same toast	ok
+K	shop 1 — «this is a new collection» writes it — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 1 — «this is a new collection» writes it — undo restores the database exactly	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — same error messages	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — same redirect	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — same rows written, column for column	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — same status	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — same toast	ok
+K	shop 2 — a different key with the same details within ten minutes asks first (409 → duplicate) — undo restores the database exactly	ok
+K	shop 2 — a key first used by another user — same error messages	ok
+K	shop 2 — a key first used by another user — same redirect	ok
+K	shop 2 — a key first used by another user — same rows written, column for column	ok
+K	shop 2 — a key first used by another user — same status	ok
+K	shop 2 — a key first used by another user — same toast	ok
+K	shop 2 — a key first used by another user — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 2 — a key first used by another user — undo restores the database exactly	ok
+K	shop 2 — first collection with a request key — same error messages	ok
+K	shop 2 — first collection with a request key — same redirect	ok
+K	shop 2 — first collection with a request key — same rows written, column for column	ok
+K	shop 2 — first collection with a request key — same status	ok
+K	shop 2 — first collection with a request key — same toast	ok
+K	shop 2 — first collection with a request key — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 2 — first collection with a request key — undo restores the database exactly	ok
+K	shop 2 — first credit-invoice sale with a client key — same customer_invoices.document_snapshot text	ok
+K	shop 2 — first credit-invoice sale with a client key — same orders.document_snapshot text	ok
+K	shop 2 — first credit-invoice sale with a client key — same response body, byte for byte	ok
+K	shop 2 — first credit-invoice sale with a client key — same rows written, column for column	ok
+K	shop 2 — first credit-invoice sale with a client key — same status	ok
+K	shop 2 — first credit-invoice sale with a client key — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 2 — first credit-invoice sale with a client key — undo restores the database exactly	ok
+K	shop 2 — the repeat names the first invoice	ok
+K	shop 2 — the same key again writes no second invoice or receipt — same response body, byte for byte	ok
+K	shop 2 — the same key again writes no second invoice or receipt — same rows written, column for column	ok
+K	shop 2 — the same key again writes no second invoice or receipt — same status	ok
+K	shop 2 — the same key again writes no second invoice or receipt — undo restores the database exactly	ok
+K	shop 2 — the same key used by another user is refused — same error messages	ok
+K	shop 2 — the same key used by another user is refused — same redirect	ok
+K	shop 2 — the same key used by another user is refused — same rows written, column for column	ok
+K	shop 2 — the same key used by another user is refused — same status	ok
+K	shop 2 — the same key used by another user is refused — same toast	ok
+K	shop 2 — the same key used by another user is refused — undo restores the database exactly	ok
+K	shop 2 — the same key with other details is refused — same error messages	ok
+K	shop 2 — the same key with other details is refused — same redirect	ok
+K	shop 2 — the same key with other details is refused — same rows written, column for column	ok
+K	shop 2 — the same key with other details is refused — same status	ok
+K	shop 2 — the same key with other details is refused — same toast	ok
+K	shop 2 — the same key with other details is refused — undo restores the database exactly	ok
+K	shop 2 — the same request again is not written twice — same error messages	ok
+K	shop 2 — the same request again is not written twice — same redirect	ok
+K	shop 2 — the same request again is not written twice — same rows written, column for column	ok
+K	shop 2 — the same request again is not written twice — same status	ok
+K	shop 2 — the same request again is not written twice — same toast	ok
+K	shop 2 — the same request again is not written twice — undo restores the database exactly	ok
+K	shop 2 — «this is a new collection» writes it — same error messages	ok
+K	shop 2 — «this is a new collection» writes it — same redirect	ok
+K	shop 2 — «this is a new collection» writes it — same rows written, column for column	ok
+K	shop 2 — «this is a new collection» writes it — same status	ok
+K	shop 2 — «this is a new collection» writes it — same toast	ok
+K	shop 2 — «this is a new collection» writes it — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	shop 2 — «this is a new collection» writes it — undo restores the database exactly	ok
+L	a cancel and a collection together, both on AdonisJS, shop 1 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, both on AdonisJS, shop 1 — every entry balances on its own	ok
+L	a cancel and a collection together, both on AdonisJS, shop 1 — no negative points	ok
+L	a cancel and a collection together, both on AdonisJS, shop 1 — trial balance balances to the baisa	ok
+L	a cancel and a collection together, both on AdonisJS, shop 2 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, both on AdonisJS, shop 2 — every entry balances on its own	ok
+L	a cancel and a collection together, both on AdonisJS, shop 2 — no negative points	ok
+L	a cancel and a collection together, both on AdonisJS, shop 2 — trial balance balances to the baisa	ok
+L	a cancel and a collection together, both on Laravel, shop 1 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, both on Laravel, shop 1 — every entry balances on its own	ok
+L	a cancel and a collection together, both on Laravel, shop 1 — no negative points	ok
+L	a cancel and a collection together, both on Laravel, shop 1 — trial balance balances to the baisa	ok
+L	a cancel and a collection together, both on Laravel, shop 2 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, both on Laravel, shop 2 — every entry balances on its own	ok
+L	a cancel and a collection together, both on Laravel, shop 2 — no negative points	ok
+L	a cancel and a collection together, both on Laravel, shop 2 — trial balance balances to the baisa	ok
+L	a cancel and a collection together, one on each, shop 1 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, one on each, shop 1 — every entry balances on its own	ok
+L	a cancel and a collection together, one on each, shop 1 — no negative points	ok
+L	a cancel and a collection together, one on each, shop 1 — trial balance balances to the baisa	ok
+L	a cancel and a collection together, one on each, shop 2 — both finish cleanly (no 5xx)	ok
+L	a cancel and a collection together, one on each, shop 2 — every entry balances on its own	ok
+L	a cancel and a collection together, one on each, shop 2 — no negative points	ok
+L	a cancel and a collection together, one on each, shop 2 — trial balance balances to the baisa	ok
+L	after the races, shop 1: the receivables reconciliation ties out	ok
+L	after the races, shop 2: the receivables reconciliation ties out	ok
+L	race sale (both on AdonisJS, shop 1) — same orders.document_snapshot text	ok
+L	race sale (both on AdonisJS, shop 1) — same response body, byte for byte	ok
+L	race sale (both on AdonisJS, shop 1) — same rows written, column for column	ok
+L	race sale (both on AdonisJS, shop 1) — same status	ok
+L	race sale (both on AdonisJS, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (both on AdonisJS, shop 1) — undo restores the database exactly	ok
+L	race sale (both on AdonisJS, shop 2) — same orders.document_snapshot text	ok
+L	race sale (both on AdonisJS, shop 2) — same response body, byte for byte	ok
+L	race sale (both on AdonisJS, shop 2) — same rows written, column for column	ok
+L	race sale (both on AdonisJS, shop 2) — same status	ok
+L	race sale (both on AdonisJS, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (both on AdonisJS, shop 2) — undo restores the database exactly	ok
+L	race sale (both on Laravel, shop 1) — same orders.document_snapshot text	ok
+L	race sale (both on Laravel, shop 1) — same response body, byte for byte	ok
+L	race sale (both on Laravel, shop 1) — same rows written, column for column	ok
+L	race sale (both on Laravel, shop 1) — same status	ok
+L	race sale (both on Laravel, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (both on Laravel, shop 1) — undo restores the database exactly	ok
+L	race sale (both on Laravel, shop 2) — same orders.document_snapshot text	ok
+L	race sale (both on Laravel, shop 2) — same response body, byte for byte	ok
+L	race sale (both on Laravel, shop 2) — same rows written, column for column	ok
+L	race sale (both on Laravel, shop 2) — same status	ok
+L	race sale (both on Laravel, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (both on Laravel, shop 2) — undo restores the database exactly	ok
+L	race sale (one on each, shop 1) — same orders.document_snapshot text	ok
+L	race sale (one on each, shop 1) — same response body, byte for byte	ok
+L	race sale (one on each, shop 1) — same rows written, column for column	ok
+L	race sale (one on each, shop 1) — same status	ok
+L	race sale (one on each, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (one on each, shop 1) — undo restores the database exactly	ok
+L	race sale (one on each, shop 2) — same orders.document_snapshot text	ok
+L	race sale (one on each, shop 2) — same response body, byte for byte	ok
+L	race sale (one on each, shop 2) — same rows written, column for column	ok
+L	race sale (one on each, shop 2) — same status	ok
+L	race sale (one on each, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale (one on each, shop 2) — undo restores the database exactly	ok
+L	race sale 2 (both on AdonisJS, shop 1) — same orders.document_snapshot text	ok
+L	race sale 2 (both on AdonisJS, shop 1) — same response body, byte for byte	ok
+L	race sale 2 (both on AdonisJS, shop 1) — same rows written, column for column	ok
+L	race sale 2 (both on AdonisJS, shop 1) — same status	ok
+L	race sale 2 (both on AdonisJS, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (both on AdonisJS, shop 1) — undo restores the database exactly	ok
+L	race sale 2 (both on AdonisJS, shop 2) — same orders.document_snapshot text	ok
+L	race sale 2 (both on AdonisJS, shop 2) — same response body, byte for byte	ok
+L	race sale 2 (both on AdonisJS, shop 2) — same rows written, column for column	ok
+L	race sale 2 (both on AdonisJS, shop 2) — same status	ok
+L	race sale 2 (both on AdonisJS, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (both on AdonisJS, shop 2) — undo restores the database exactly	ok
+L	race sale 2 (both on Laravel, shop 1) — same orders.document_snapshot text	ok
+L	race sale 2 (both on Laravel, shop 1) — same response body, byte for byte	ok
+L	race sale 2 (both on Laravel, shop 1) — same rows written, column for column	ok
+L	race sale 2 (both on Laravel, shop 1) — same status	ok
+L	race sale 2 (both on Laravel, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (both on Laravel, shop 1) — undo restores the database exactly	ok
+L	race sale 2 (both on Laravel, shop 2) — same orders.document_snapshot text	ok
+L	race sale 2 (both on Laravel, shop 2) — same response body, byte for byte	ok
+L	race sale 2 (both on Laravel, shop 2) — same rows written, column for column	ok
+L	race sale 2 (both on Laravel, shop 2) — same status	ok
+L	race sale 2 (both on Laravel, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (both on Laravel, shop 2) — undo restores the database exactly	ok
+L	race sale 2 (one on each, shop 1) — same orders.document_snapshot text	ok
+L	race sale 2 (one on each, shop 1) — same response body, byte for byte	ok
+L	race sale 2 (one on each, shop 1) — same rows written, column for column	ok
+L	race sale 2 (one on each, shop 1) — same status	ok
+L	race sale 2 (one on each, shop 1) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (one on each, shop 1) — undo restores the database exactly	ok
+L	race sale 2 (one on each, shop 2) — same orders.document_snapshot text	ok
+L	race sale 2 (one on each, shop 2) — same response body, byte for byte	ok
+L	race sale 2 (one on each, shop 2) — same rows written, column for column	ok
+L	race sale 2 (one on each, shop 2) — same status	ok
+L	race sale 2 (one on each, shop 2) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	race sale 2 (one on each, shop 2) — undo restores the database exactly	ok
+L	timings recorded	ok
+L	two cancels of one sale, both on AdonisJS, shop 1 — both answer with success and no error	ok
+L	two cancels of one sale, both on AdonisJS, shop 2 — both answer with success and no error	ok
+L	two cancels of one sale, both on Laravel, shop 1 — both answer with success and no error	ok
+L	two cancels of one sale, both on Laravel, shop 2 — both answer with success and no error	ok
+L	two cancels of one sale, one on each, shop 1 — both answer with success and no error	ok
+L	two cancels of one sale, one on each, shop 2 — both answer with success and no error	ok
+L	two cancels, both on AdonisJS, shop 1 — every entry balances on its own	ok
+L	two cancels, both on AdonisJS, shop 1 — every sale entry is reversed exactly once	ok
+L	two cancels, both on AdonisJS, shop 1 — stock came back once (+3)	ok
+L	two cancels, both on AdonisJS, shop 1 — the earned points were taken back once	ok
+L	two cancels, both on AdonisJS, shop 1 — trial balance balances to the baisa	ok
+L	two cancels, both on AdonisJS, shop 2 — every entry balances on its own	ok
+L	two cancels, both on AdonisJS, shop 2 — every sale entry is reversed exactly once	ok
+L	two cancels, both on AdonisJS, shop 2 — stock came back once (+3)	ok
+L	two cancels, both on AdonisJS, shop 2 — the earned points were taken back once	ok
+L	two cancels, both on AdonisJS, shop 2 — trial balance balances to the baisa	ok
+L	two cancels, both on Laravel, shop 1 — every entry balances on its own	ok
+L	two cancels, both on Laravel, shop 1 — every sale entry is reversed exactly once	ok
+L	two cancels, both on Laravel, shop 1 — stock came back once (+3)	ok
+L	two cancels, both on Laravel, shop 1 — the earned points were taken back once	ok
+L	two cancels, both on Laravel, shop 1 — trial balance balances to the baisa	ok
+L	two cancels, both on Laravel, shop 2 — every entry balances on its own	ok
+L	two cancels, both on Laravel, shop 2 — every sale entry is reversed exactly once	ok
+L	two cancels, both on Laravel, shop 2 — stock came back once (+3)	ok
+L	two cancels, both on Laravel, shop 2 — the earned points were taken back once	ok
+L	two cancels, both on Laravel, shop 2 — trial balance balances to the baisa	ok
+L	two cancels, one on each, shop 1 — every entry balances on its own	ok
+L	two cancels, one on each, shop 1 — every sale entry is reversed exactly once	ok
+L	two cancels, one on each, shop 1 — stock came back once (+3)	ok
+L	two cancels, one on each, shop 1 — the earned points were taken back once	ok
+L	two cancels, one on each, shop 1 — trial balance balances to the baisa	ok
+L	two cancels, one on each, shop 2 — every entry balances on its own	ok
+L	two cancels, one on each, shop 2 — every sale entry is reversed exactly once	ok
+L	two cancels, one on each, shop 2 — stock came back once (+3)	ok
+L	two cancels, one on each, shop 2 — the earned points were taken back once	ok
+L	two cancels, one on each, shop 2 — trial balance balances to the baisa	ok
+L	two collections on one invoice's remainder, both on AdonisJS, shop 1 — exactly one is written, the other is refused	ok
+L	two collections on one invoice's remainder, both on AdonisJS, shop 2 — exactly one is written, the other is refused	ok
+L	two collections on one invoice's remainder, both on Laravel, shop 1 — exactly one is written, the other is refused	ok
+L	two collections on one invoice's remainder, both on Laravel, shop 2 — exactly one is written, the other is refused	ok
+L	two collections on one invoice's remainder, one on each, shop 1 — exactly one is written, the other is refused	ok
+L	two collections on one invoice's remainder, one on each, shop 2 — exactly one is written, the other is refused	ok
+L	two collections, both on AdonisJS, shop 1 — every entry balances on its own	ok
+L	two collections, both on AdonisJS, shop 1 — the invoice is paid once, never twice	ok
+L	two collections, both on AdonisJS, shop 1 — trial balance balances to the baisa	ok
+L	two collections, both on AdonisJS, shop 2 — every entry balances on its own	ok
+L	two collections, both on AdonisJS, shop 2 — the invoice is paid once, never twice	ok
+L	two collections, both on AdonisJS, shop 2 — trial balance balances to the baisa	ok
+L	two collections, both on Laravel, shop 1 — every entry balances on its own	ok
+L	two collections, both on Laravel, shop 1 — the invoice is paid once, never twice	ok
+L	two collections, both on Laravel, shop 1 — trial balance balances to the baisa	ok
+L	two collections, both on Laravel, shop 2 — every entry balances on its own	ok
+L	two collections, both on Laravel, shop 2 — the invoice is paid once, never twice	ok
+L	two collections, both on Laravel, shop 2 — trial balance balances to the baisa	ok
+L	two collections, one on each, shop 1 — every entry balances on its own	ok
+L	two collections, one on each, shop 1 — the invoice is paid once, never twice	ok
+L	two collections, one on each, shop 1 — trial balance balances to the baisa	ok
+L	two collections, one on each, shop 2 — every entry balances on its own	ok
+L	two collections, one on each, shop 2 — the invoice is paid once, never twice	ok
+L	two collections, one on each, shop 2 — trial balance balances to the baisa	ok
+N	shop 1 — cancel with piece answers (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 1 — cancel with piece answers (not ported) — undo restores the database exactly	ok
+N	shop 1 — cheque collection (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 1 — cheque collection (not ported) — undo restores the database exactly	ok
+N	shop 1 — due_at "tomorrow" (a format that is not ported) — refused as not ported (501) and nothing written	ok
+N	shop 1 — due_at 31/12/2026 (a format that is not ported) — refused as not ported (501) and nothing written	ok
+N	shop 1 — occurred_at in another format (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 1 — occurred_at in another format (not ported) — undo restores the database exactly	ok
+N	shop 2 — cancel with piece answers (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 2 — cancel with piece answers (not ported) — undo restores the database exactly	ok
+N	shop 2 — cheque collection (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 2 — cheque collection (not ported) — undo restores the database exactly	ok
+N	shop 2 — due_at "tomorrow" (a format that is not ported) — refused as not ported (501) and nothing written	ok
+N	shop 2 — due_at 31/12/2026 (a format that is not ported) — refused as not ported (501) and nothing written	ok
+N	shop 2 — occurred_at in another format (not ported) — refused as not ported (501) and nothing written	ok
+N	shop 2 — occurred_at in another format (not ported) — undo restores the database exactly	ok
+P	a cashier is refused (403) and an owner collects (success)	ok
+P	an unrestricted owner collects on the branch-2 invoice — same error messages	ok
+P	an unrestricted owner collects on the branch-2 invoice — same redirect	ok
+P	an unrestricted owner collects on the branch-2 invoice — same rows written, column for column	ok
+P	an unrestricted owner collects on the branch-2 invoice — same status	ok
+P	an unrestricted owner collects on the branch-2 invoice — same toast	ok
+P	an unrestricted owner collects on the branch-2 invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	an unrestricted owner collects on the branch-2 invoice — undo restores the database exactly	ok
+P	bound user on another branch: refused on amount	ok
+P	bound user on own branch: success	ok
+P	branch-bound user collects on an invoice of his own branch — same error messages	ok
+P	branch-bound user collects on an invoice of his own branch — same redirect	ok
+P	branch-bound user collects on an invoice of his own branch — same rows written, column for column	ok
+P	branch-bound user collects on an invoice of his own branch — same status	ok
+P	branch-bound user collects on an invoice of his own branch — same toast	ok
+P	branch-bound user collects on an invoice of his own branch — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	branch-bound user collects on an invoice of his own branch — undo restores the database exactly	ok
+P	branch-bound user is refused on an invoice of another branch — same error messages	ok
+P	branch-bound user is refused on an invoice of another branch — same redirect	ok
+P	branch-bound user is refused on an invoice of another branch — same rows written, column for column	ok
+P	branch-bound user is refused on an invoice of another branch — same status	ok
+P	branch-bound user is refused on an invoice of another branch — same toast	ok
+P	branch-bound user is refused on an invoice of another branch — undo restores the database exactly	ok
+P	refusal writes nothing on either system	ok
+P	refusal writes nothing on either system	ok
+P	refusal writes nothing on either system	ok
+P	role accountant_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role accountant_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role accountant_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role accountant_a — collects on account for a customer of shop 1 — same status	ok
+P	role accountant_a — collects on account for a customer of shop 1 — same toast	ok
+P	role accountant_a — collects on account for a customer of shop 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	role accountant_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role accountant_a — outcome is the same on both	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — same error messages	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — same redirect	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — same rows written, column for column	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — same status	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — same toast	ok
+P	role admin_a — collecting on an invoice of another shop (shop 2) is refused — undo restores the database exactly	ok
+P	role admin_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role admin_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role admin_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role admin_a — collects on account for a customer of shop 1 — same status	ok
+P	role admin_a — collects on account for a customer of shop 1 — same toast	ok
+P	role admin_a — collects on account for a customer of shop 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	role admin_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role admin_a — outcome is the same on both	ok
+P	role admin_b — collects on account for a customer of shop 2 — same error messages	ok
+P	role admin_b — collects on account for a customer of shop 2 — same redirect	ok
+P	role admin_b — collects on account for a customer of shop 2 — same rows written, column for column	ok
+P	role admin_b — collects on account for a customer of shop 2 — same status	ok
+P	role admin_b — collects on account for a customer of shop 2 — same toast	ok
+P	role admin_b — collects on account for a customer of shop 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	role admin_b — collects on account for a customer of shop 2 — undo restores the database exactly	ok
+P	role admin_b — outcome is the same on both	ok
+P	role admin_e — collects on account for a customer of shop 1 — same error messages	ok
+P	role admin_e — collects on account for a customer of shop 1 — same redirect	ok
+P	role admin_e — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role admin_e — collects on account for a customer of shop 1 — same status	ok
+P	role admin_e — collects on account for a customer of shop 1 — same toast	ok
+P	role admin_e — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role admin_e — outcome is the same on both	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — same error messages	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — same redirect	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — same rows written, column for column	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — same status	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — same toast	ok
+P	role bound_a — collecting on an invoice of another shop (shop 2) is refused — undo restores the database exactly	ok
+P	role bound_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role bound_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role bound_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role bound_a — collects on account for a customer of shop 1 — same status	ok
+P	role bound_a — collects on account for a customer of shop 1 — same toast	ok
+P	role bound_a — collects on account for a customer of shop 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	role bound_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role bound_a — outcome is the same on both	ok
+P	role cashier_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role cashier_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role cashier_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role cashier_a — collects on account for a customer of shop 1 — same status	ok
+P	role cashier_a — collects on account for a customer of shop 1 — same toast	ok
+P	role cashier_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role cashier_a — outcome is the same on both	ok
+P	role cashier_b — collects on account for a customer of shop 2 — same error messages	ok
+P	role cashier_b — collects on account for a customer of shop 2 — same redirect	ok
+P	role cashier_b — collects on account for a customer of shop 2 — same rows written, column for column	ok
+P	role cashier_b — collects on account for a customer of shop 2 — same status	ok
+P	role cashier_b — collects on account for a customer of shop 2 — same toast	ok
+P	role cashier_b — collects on account for a customer of shop 2 — undo restores the database exactly	ok
+P	role cashier_b — outcome is the same on both	ok
+P	role delivery_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role delivery_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role delivery_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role delivery_a — collects on account for a customer of shop 1 — same status	ok
+P	role delivery_a — collects on account for a customer of shop 1 — same toast	ok
+P	role delivery_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role delivery_a — outcome is the same on both	ok
+P	role inventory_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role inventory_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role inventory_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role inventory_a — collects on account for a customer of shop 1 — same status	ok
+P	role inventory_a — collects on account for a customer of shop 1 — same toast	ok
+P	role inventory_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role inventory_a — outcome is the same on both	ok
+P	role manager_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role manager_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role manager_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role manager_a — collects on account for a customer of shop 1 — same status	ok
+P	role manager_a — collects on account for a customer of shop 1 — same toast	ok
+P	role manager_a — collects on account for a customer of shop 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	role manager_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role manager_a — outcome is the same on both	ok
+P	role manual_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role manual_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role manual_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role manual_a — collects on account for a customer of shop 1 — same status	ok
+P	role manual_a — collects on account for a customer of shop 1 — same toast	ok
+P	role manual_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role manual_a — outcome is the same on both	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — same status	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — same toast	ok
+P	role manualempty_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role manualempty_a — outcome is the same on both	ok
+P	role psales — collects on account for a customer of shop 1 — same error messages	ok
+P	role psales — collects on account for a customer of shop 1 — same redirect	ok
+P	role psales — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role psales — collects on account for a customer of shop 1 — same status	ok
+P	role psales — collects on account for a customer of shop 1 — same toast	ok
+P	role psales — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role psales — outcome is the same on both	ok
+P	role removed_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role removed_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role removed_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role removed_a — collects on account for a customer of shop 1 — same status	ok
+P	role removed_a — collects on account for a customer of shop 1 — same toast	ok
+P	role removed_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role removed_a — outcome is the same on both	ok
+P	role sales_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role sales_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role sales_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role sales_a — collects on account for a customer of shop 1 — same status	ok
+P	role sales_a — collects on account for a customer of shop 1 — same toast	ok
+P	role sales_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role sales_a — outcome is the same on both	ok
+P	role super — collects on account for a customer of shop 1 — same error messages	ok
+P	role super — collects on account for a customer of shop 1 — same redirect	ok
+P	role super — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role super — collects on account for a customer of shop 1 — same status	ok
+P	role super — collects on account for a customer of shop 1 — same toast	ok
+P	role super — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role super — outcome is the same on both	ok
+P	role suspended_a — collects on account for a customer of shop 1 — same error messages	ok
+P	role suspended_a — collects on account for a customer of shop 1 — same redirect	ok
+P	role suspended_a — collects on account for a customer of shop 1 — same rows written, column for column	ok
+P	role suspended_a — collects on account for a customer of shop 1 — same status	ok
+P	role suspended_a — collects on account for a customer of shop 1 — same toast	ok
+P	role suspended_a — collects on account for a customer of shop 1 — undo restores the database exactly	ok
+P	role suspended_a — outcome is the same on both	ok
+P	unrestricted owner: success	ok

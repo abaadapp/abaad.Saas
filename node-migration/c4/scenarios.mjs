@@ -377,6 +377,7 @@ export default function (id) {
   for (const who of ['admin_a', 'c4_settings', 'c4_books', 'c4_hrold', 'manager_a', 'admin_b', 'admin_e', 'support:admin_a']) add(`index/الجرس ← ${who}`, who, page(G), { before: noisy })
   add('index/الجرسُ بالإنجليزيّة وما أُخفي منه', 'admin_a', page(G), { before: [en, ...noisy, `insert into dismissed_notifications (user_id, notif_key, created_at) select ${id.admin_a}, 'custom-' || id, ${R} from custom_alerts where message = 'حان'`] })
   add('index/الجرسُ بعملةٍ معروضة', 'admin_a', page(G), { session: { display_currency: 'USD' }, before: [...noisy, "insert into currencies (business_id, code, name, symbol, rate, is_base, active) values (1, 'USD', '$', '$', 2.6, false, true)"] })
+  add('index/الجرسُ وتقييماتُ Google', 'admin_a', [page(G), { ...page(G), as: 'support:admin_a' }], { before: `insert into google_business_reviews (branch_id, review_id, rating, reviewed_at, first_seen_at) values (${id.b1}, 'c4', 1, ${R}, ${R})` })
   // شجرةُ الحسابات: فتحُها يُنشئ حساباتِ النظام الناقصة
   add('index/شجرة الحسابات', 'admin_a', page(`${G}?section=chart`))
   add('index/شجرة الحسابات تُكمَّل', 'admin_a', page(`${G}?section=chart`), { before: 'delete from accounts a where business_id = 1 and not exists (select 1 from journal_lines l where l.account_id = a.id) and not exists (select 1 from accounts b where b.parent_id = a.id)' })
@@ -439,6 +440,7 @@ export default function (id) {
     add(`preview/${type}`, 'admin_a', [see(type), see(type, { thermal: true }), see(type, { lang: 'en', header: 'أهلًا <b>', footer: 'س', header_en: 'Hi & bye', footer_en: 'F' }), see(type, { thermal: '1', lang: 'en', strip: '58mm', font: 'كبير', show_logo: false, show_qr: 'yes' }), see(type, { paper: 'A5', lang: 'fr' })])
     add(`preview/${type} بلا مستندات`, 'admin_b', [see(type), see(type, { thermal: 1 })], { before: [en, `delete from orders where business_id = 2 and not exists (select 1 from journal_entries e where e.sourceable_id = orders.id)`] })
   }
+  add('preview/لغةٌ مجهولة لمن لغتُه الإنجليزيّة', 'admin_a', [see('sale', { lang: 'fr' }), see('sale', { lang: ['ar'] })], { before: en })
   add('preview/بما حُفظ', 'c4_settings', [see('sale', { thermal: true }), see('sale')], { before: kv({ tpl_strip: '58mm', tpl_header: 'محفوظ', document_primary: '#112233', document_accent: '#445566' }) })
   add('preview/نوعٌ مجهولٌ ومدخلٌ فاسد', 'admin_a', [see('x'), see('sale', { font: 'ضخم', header: 'x'.repeat(121) }), post(`${T}/sale/preview`, { paper: 'x' }, { headers: { Accept: 'application/json' } })])
   add('preview/بلا قسم الإعدادات', 'accountant_a', see('sale'))

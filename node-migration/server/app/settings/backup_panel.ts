@@ -21,16 +21,14 @@ import { readSetting } from './settings.js'
 
 type Type = Period['type']
 const { SHOWN, OFFERED, RETENTION, FREQUENCIES, FREQUENCY, FREQUENCY_DEFAULT, DISKS } = C.BACKUP
-/** ‎Policy::flag‎: الفارغُ كالغائب */
+/** ‎Policy::flag‎. الفارغُ كالغائب: تردّه ‎platform‎ null */
 async function flag(key: string, dflt: boolean): Promise<boolean> {
   const value = await platform(key)
-  return value === null || value === ''
-    ? dflt
-    : /^[ \t\n\r\v\f]*(1|true|on|yes)[ \t\n\r\v\f]*$/i.test(value)
+  return value === null ? dflt : /^[ \t\n\r\v\f]*(1|true|on|yes)[ \t\n\r\v\f]*$/i.test(value)
 }
 async function retention(key: string, dflt: number): Promise<number> {
   const value = await platform(key)
-  return value === null || value === '' ? dflt : Math.max(0, Number(toInt(value)))
+  return value === null ? dflt : Math.max(0, Number(toInt(value)))
 }
 
 // ───── النسخ ─────

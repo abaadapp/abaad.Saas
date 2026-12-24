@@ -229,7 +229,7 @@ export default [
   // صفحةُ الإعدادات: الجرسُ والأقسام
   ['settings_page.ts', 'c.session[key] ?? null', 'null', 'index/الجرسُ بعملة'],
   ['settings_page.ts', "P.allows(c.user, 'finance') ? chart(c) : {}", 'chart(c)', 'index/شجرة الحسابات بلا'],
-  ['settings_page.ts', "Object.hasOwn(c.session, 'impersonator_id')", 'true', 'index/الجرس'],
+  ['settings_page.ts', "Object.hasOwn(c.session, 'impersonator_id')", 'true', 'index/الجرسُ وتقييمات'],
   // النسخُ والأرشيف
   ['backup_panel.ts', '(FREQUENCIES as string[]).includes(frequency!) ? frequency', 'frequency ? frequency', 'index/النسخ بالإنجليزيّة'],
   ['backup_panel.ts', "!['', 'local', 'public'].includes(remote) &&", '', 'index/النسخ والأرشيفُ على'],
@@ -241,7 +241,7 @@ export default [
   ['backup_panel.ts', "const weekly = enabled && (await", 'const weekly = (await', 'index/النسخ والأرشيفُ مطفأ'],
   ['backup_panel.ts', "(await flag('archive_manual_enabled', true)) && may", 'may', 'index/النسخ وحالُها'],
   ['backup_panel.ts', "(await flag('archive_manual_enabled', true)) && may", "await flag('archive_manual_enabled', true)", 'index/النسخ بالإنجليزيّة'],
-  ['backup_panel.ts', "value === null || value === '' ? dflt : Math.max(0, Number(toInt(value)))", "value === null ? dflt : Math.max(0, Number(toInt(value)))", 'index/النسخ والأرشيفُ مطفأ'],
+  ['backup_panel.ts', 'value === null ? dflt : Math', 'false ? dflt : Math', 'index/النسخ والأرشيفُ مطفأ'],
   ['backup_panel.ts', 'Math.max(0, Number(toInt(value)))', 'Number(toInt(value))', 'index/النسخ وحالُها'],
   ['backup_panel.ts', 'where business_id = $1 and archive_type = $2 order by period_start desc limit $3', 'where $1::bigint > 0 and archive_type = $2 order by period_start desc limit $3', 'index/النسخ والأرشيف'],
   ['backup_panel.ts', 'order by period_start desc limit $3', 'order by period_start desc limit $3 + 5', 'index/النسخ والأرشيف'],
@@ -254,7 +254,7 @@ export default [
   ['templates.ts', "data.strip ?? saved.strip ?? STRIPS[0]", 'data.strip ?? STRIPS[0]', 'preview/بما'],
   ['templates.ts', "data.paper ?? C.TEMPLATES.PAPER_DEFAULT", 'C.TEMPLATES.PAPER_DEFAULT', 'preview/'],
   ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "(asked === 'ar' || asked === 'en')", 'preview/'],
-  ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "TYPES[type].localized && asked", 'preview/'],
+  ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "TYPES[type].localized && asked", 'preview/لغةٌ'],
   ['templates.ts', "DocumentRenderer.preview(c.bid, type, fromJs(data), thermal)", "DocumentRenderer.preview(c.bid, type, fromJs(data), false)", 'preview/'],
   // بريدُ الاستعادة
   ['recovery_email.ts', "await Limit.tooMany(key, max)", 'false', 'recovery/كثرةُ البدء'],

@@ -64,5 +64,5 @@ export async function gateRace(l, n, o, again, tries = 6) {
 /** معرّفاتُ المتسابقين إن اختلف فاعلو الخطوة المتزامنة، وإلّا null: «‎cashier_a@till1‎» و«‎second:cashier_a‎» صاحبُهما cashier_a@poc.test */
 function racers(def, people) {
   const who = (def?.steps ?? []).flatMap((s) => (s?.parallel ?? []).map((x) => x.as ?? s.as ?? def.as)).filter((x) => typeof x === 'string')
-  return new Set(who).size > 1 ? [...new Set(who.map((x) => people[x.split('@')[0].split(':').pop()]).filter((x) => x != null))] : null
+  return new Set(who).size > 1 ? { ids: [...new Set(who.map((x) => people[x.split('@')[0].split(':').pop()]).filter((x) => x != null))], count: who.length } : null
 }

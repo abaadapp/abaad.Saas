@@ -1,4 +1,5 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { RealAttachment } from '../attachment.js'
 import { type RuleSet } from '../rule_set.js'
 
 /** Admin\ExpenseController@store#1 — app/Http/Controllers/Admin/ExpenseController.php:228 */
@@ -13,7 +14,13 @@ export const store = (): RuleSet => ({
     status: ['nullable', 'string', 'max:50'],
     prepaid_months: ['nullable', 'integer', 'min:2', 'max:60'],
     bank_account_id: ['nullable', 'integer'],
-    attachment: ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    attachment: [
+      'nullable',
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
     acknowledge_overlap: ['nullable', 'boolean'],
     overlap_reason: ['nullable', 'string', 'max:255'],
     request_key: ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],

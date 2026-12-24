@@ -17,9 +17,9 @@ function target(t, c, row, meta, keys) {
 }
 /** نقطةٌ لكلّ صفٍّ تغيّر على جانبٍ واحد */
 function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, racers }) {
-  const nodes = [], index = new Map(), unresolved = new Set(), dangling = []
+  const done = {}, nodes = [], index = new Map(), unresolved = new Set(), dangling = []
   for (const [t, d] of Object.entries(delta)) for (const kind of ['inserted', 'updated', 'deleted']) for (const r of d[kind]) {
-    const row = r.after ?? r, n = { t, kind, row, was: kind === 'updated' ? r.before : null, flat: {}, out: [], in: [] }
+    const row = r.after ?? r, n = { t, kind, row, was: kind === 'updated' ? r.before : null, flat: {}, loose: [], out: [], in: [] }
     nodes.push(n); if (kind === 'inserted') index.set(`${t}#${row.id}`, n)
   }
   // رقمُ مستندٍ جديد ⇒ صاحبُه: جدولٌ عمودُه number أولى من reference منقولة
@@ -39,21 +39,25 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
         const to = target(n.t, c, n.row, meta, keys)
         const hit = to && index.get(`${to}#${v}`)
         if (hit) { n.out.push([c, hit]); hit.in.push([`${n.t}.${c}`, n]) }
-        else if (!to) { unresolved.add(`${n.t}.${c}`); n.flat[c] = fresh.has(v) ? '«رابطٌ إلى صفٍّ جديد بلا جدولٍ معروف»' : v }
+        else if (!to) { unresolved.add(`${n.t}.${c}`); fresh.has(v) ? n.loose.push([c, v]) : (n.flat[c] = v) }
         else { n.flat[c] = v; if (n.kind !== 'deleted' && !exists(to, v)) dangling.push(`${n.t}#${n.row.id}.${c} → ${to}#${v} غير موجود`) }
       } else if (typeof v === 'string' && re && !/timestamp/.test(meta[n.t]?.cols[c] ?? '')) {
         n.flat[c] = v.split(re).map((s, i) => { if (i % 2 === 0) return s; const hit = owner.get(s); if (hit === n) return '«رقمه»'; n.out.push([`${c}~`, hit]); return '«رقم»' }).join('')
       } else n.flat[c] = token(side, n.t, c, v, known)
     }
   }
+  // رابطٌ بلا جدولٍ معروف (activity_logs.subject_id بلا نوع) إلى صفٍّ جديد: أهو المستندُ الذي يذكره نصُّ الصفّ نفسه؟
+  for (const n of nodes) for (const [c, v] of n.loose) n.flat[c] = n.out.some(([k, x]) => k.endsWith('~') && x.row.id === v) ? '«المستندُ المذكور في نصّه»' : '«رابطٌ إلى صفٍّ جديد بلا جدولٍ معروف»'
   // سباقٌ بين فاعلين مختلفين: أيُّهم سبق صدفة. ما كُتب في عمليّةٍ واحدة (صفوفٌ يصل بينها رابط) يجب أن يحمل فاعلًا واحدًا في المواضع نفسها، وأن يكون من المتسابقين
   if (racers) {
     const root = new Map(nodes.map((n) => [n, n])), find = (n) => { while (root.get(n) !== n) n = root.get(n); return n }, seen = new Map()
     for (const n of nodes) for (const [, x] of n.out) root.set(find(x), find(n))
     const each = (f) => { for (const n of nodes) for (const [c, v] of Object.entries(n.flat)) if (typeof v === 'number' && n.was?.[c] !== v && actor(n.t, c, keys)) f(n, c, `${actor(n.t, c, keys)}|${v}`, (seen.get(find(n)) ?? seen.set(find(n), new Map()).get(find(n)))) }
+    // من فعل ومن أيّ جهاز معًا، بأرقامهما
+    for (const n of nodes) if (n.kind === 'inserted') { const who = Object.entries(n.flat).filter(([c, v]) => typeof v === 'number' && actor(n.t, c, keys)); if (who.length) (done[n.t] ??= []).push(JSON.stringify(who.sort())) }
     each((n, c, v, m) => m.set(v, (m.get(v) ?? new Set()).add(`${n.t}.${c}`)))
     const names = []
-    each((n, c, v, m) => names.push([n, c, `«${actor(n.t, c, keys) === 'device' || racers.includes(n.flat[c]) ? 'متسابق' : `غريبٌ ${n.flat[c]}`} في ${[...m.get(v)].sort().join('+')}»`]))
+    each((n, c, v, m) => names.push([n, c, `«${actor(n.t, c, keys) === 'device' || racers.ids.includes(n.flat[c]) ? 'متسابق' : `غريبٌ ${n.flat[c]}`} في ${[...m.get(v)].sort().join('+')}»`]))
     for (const [n, c, v] of names) n.flat[c] = v
   }
   for (const n of nodes) n.seed = n.label = hash([n.t, n.kind, Object.entries(n.flat).sort()])
@@ -61,11 +65,11 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
     const next = nodes.map((n) => hash([n.seed, n.out.map(([c, x]) => [c, x.label]).sort(), n.in.map(([c, x]) => [c, x.label]).sort()]))
     nodes.forEach((n, k) => { n.label = next[k] })
   }
-  return { nodes, unresolved, dangling }
+  return { nodes, unresolved, dangling, done }
 }
 const show = (n) => JSON.stringify({ ...n.flat, ...Object.fromEntries(n.out.map(([c, x]) => [c, `→${x.t}#${x.row.id}`])), id: n.row.id })
 /** @returns {{diffs: object[], unresolved: string[]}} */
-// racers: معرّفاتُ المستخدمين المتسابقين حين يختلفون
+// racers: { ids: معرّفاتُ المستخدمين المتسابقين حين يختلفون، count: عددُ الطلبات }
 // ignore: أعمدةٌ يقرّرها أيُّ الطلبين سبق، يصرّح بها السيناريو؛ shape: قناعُ العشوائيّ في النصوص (auto/gate.mjs)
 export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, ids = true, racers = null }) {
   const keys = new Map(links), literal = (d) => new Set(Object.values(d).flatMap((x) => [...x.inserted, ...x.updated.map((u) => u.after ?? u), ...x.deleted]).flatMap((r) => Object.values(r)))
@@ -84,6 +88,11 @@ export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore 
       for (const n of pick('laravel')) { const i = left.findIndex((x) => x[by] === n[by]); i < 0 ? extra.push(n) : left.splice(i, 1) }
       for (let i = 0; i < Math.max(extra.length, left.length); i++) found[by].push({ table: t, what: by === 'seed' ? 'محتوى صفٍّ غير مطابق' : 'رابطُ صفٍّ غير مطابق', laravel: extra[i] && show(extra[i]), node: left[i] && show(left[i]) })
     }
+  }
+  // كتب كلُّ متسابقٍ صفَّه على الجانبين ⇒ لا فائزَ ولا خاسر، فالفاعلون وأجهزتُهم يجب أن يكونوا هم أنفسَهم
+  if (racers) for (const t of Object.keys(g.laravel.done)) {
+    const [x, y] = [g.laravel, g.node].map((s) => (s.done[t] ?? []).sort())
+    if (x.length === racers.count && y.length === racers.count && x.join() !== y.join()) diffs.push({ table: t, what: 'الفاعلون وأجهزتهم', laravel: x.join(' '), node: y.join(' ') })
   }
   diffs.push(...(found.seed.length ? found.seed : found.label))
   return { diffs, unresolved: [...new Set([...g.laravel.unresolved, ...g.node.unresolved])] }

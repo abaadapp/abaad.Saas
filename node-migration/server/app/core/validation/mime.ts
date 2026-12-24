@@ -95,6 +95,112 @@ function oleEntries(b: Buffer): Array<[number, string]> | undefined {
     ])
   )
 }
+
+// ───── نصٌّ فيه توقيعُ PDF: ما يسمّيه libmagic قبله ─────
+const BOM = '(?:\\xef\\xbb\\xbf)?'
+const starts = (prefix: string, words: string, flags = '') =>
+  new RegExp(`^${prefix}(?:${words})`, flags)
+/**
+ * ‎is_json.c‎: قائمةٌ أو كائنٌ تامّ. أرخى من JSON.parse: محارفُ التحكّم داخل النصوص مقبولة (إلّا الصفر)، والأعدادُ والثوابتُ بأوّلها.
+ */
+function isJson(b: Buffer): boolean {
+  const s = b.toString('latin1')
+  let i = 0
+  const space = () => {
+    while (i < s.length && ' \n\r\t'.includes(s[i])) i++
+  }
+  const string = (): boolean => {
+    while (i < s.length) {
+      const c = s[i++]
+      if (c === '\0') return false
+      if (c === '"') return true
+      if (c !== '\\') continue
+      const e = s[i++]
+      if (e === 'u') {
+        if (!/^[0-9a-f]{4}$/i.test(s.slice(i, i + 4))) return false
+        i += 4
+      } else if (e === undefined || !'"\\/bfnrt'.includes(e)) return false
+    }
+    return false
+  }
+  const value = (depth: number): boolean => {
+    if (depth > 500) return false
+    space()
+    const c = s[i]
+    if (c === undefined) return false
+    let ok = false
+    if (c === '"') {
+      i++
+      ok = string()
+    } else if (c === '[' || c === '{') {
+      i++
+      ok = members(c === '[' ? ']' : '}', depth)
+    } else {
+      const m = /^(?:true|false|null|-?\d*(?:\.\d*)?(?:[eE][+-]?\d+)?)/.exec(s.slice(i, i + 400))
+      ok = m !== null && m[0] !== '' && m[0] !== '-'
+      if (ok) i += m![0].length
+    }
+    space()
+    return ok
+  }
+  const members = (end: string, depth: number): boolean => {
+    space()
+    if (s[i] === end) {
+      i++
+      return true
+    }
+    while (i < s.length) {
+      if (end === '}') {
+        space()
+        if (s[i++] !== '"' || !string()) return false
+        space()
+        if (s[i++] !== ':') return false
+      }
+      if (!value(depth + 1)) return false
+      const c = s[i++]
+      if (c === end) return true
+      if (c !== ',') return false
+    }
+    return false
+  }
+  return /^\s*[[{]/.test(s.slice(0, 256)) && value(0) && i >= s.length
+}
+/** ‎is_csv‎: سطران فأكثر في كلٍّ منها عددُ الفواصل نفسُه، ولا يُنظر بعد العاشر */
+function isCsv(file: Buffer): boolean {
+  const s = file.toString('latin1')
+  let [fields, first, lines] = [0, 0, 0]
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '"') {
+      // إلى الاقتباس الذي يغلقه، والمزدوجُ منه
+      let closing = false
+      for (i++; i < s.length; i++) {
+        if (s[i] === '"') closing = !closing
+        else if (closing) break
+      }
+      i--
+    } else if (s[i] === ',') fields++
+    else if (s[i] === '\n') {
+      if (++lines === 10) return first === fields
+      if (first === 0) first = fields
+      if (fields === 0 || fields !== first) return false
+      fields = 0
+    }
+  }
+  return lines >= 2
+}
+/** وأنواعٌ أقوى من توقيع PDF في داخل النصّ */
+const STRONGER = [
+  starts(BOM, '<html>|<!doctype\\s+html|<!--[^]*?(?:<html>|<!doctype\\s+html)', 'i'),
+  starts(`${BOM}\\s*`, '<!DOCTYPE svg'),
+  starts(BOM, '<\\?xml version="|(?:Received|Return-Path|Relay-Version):|Article|#!/bin/(?:ba)?sh\\s|#!/usr/bin/env node'),
+  starts('', 'BEGIN:VCARD', 'i'),
+  starts('', '%!|\\{\\\\rtf[^]|BEGIN:VCALENDAR\\n|ID;P'),
+  starts(`${BOM}\\s*`, 'P[23]\\s'),
+]
+/** أيسبق نوعٌ نصّيٌّ آخر توقيعَ PDF الذي في داخله؟ */
+const otherText = (b: Buffer): boolean =>
+  isJson(b) || isCsv(b) || STRONGER.some((r) => r.test(b.toString('latin1', 0, 4096)))
+
 export function sniffMime(b: Buffer): string | null {
   if (b.length < 2) return null
   const ole = oleEntries(b)
@@ -127,17 +233,19 @@ export function sniffMime(b: Buffer): string | null {
           : null
   }
   if (at(b, 0, 'RIFF')) return at(b, 8, 'WEBP') ? 'image/webp' : null
-  if (at(b, 0, 'BM')) {
-    return b.length >= 18 && [12, 16, 40, 52, 56, 64, 108, 124].includes(b.readUInt32LE(14))
-      ? 'image/bmp'
-      : null
-  }
+  if (
+    at(b, 0, 'BM') &&
+    b.length >= 18 &&
+    [12, 16, 40, 52, 56, 64, 108, 124].includes(b.readUInt32LE(14))
+  )
+    return 'image/bmp'
   if (at(b, 0, '\0\0\x01\0') && b[9] === 0 && b.readUInt16LE(4) > 0)
     return 'image/vnd.microsoft.icon'
+  if (at(b, 0, '<svg') && search(b, 0, 1025, '%PDF-') >= 0 && !isCsv(b)) return 'application/pdf'
   if (at(b, 0, '<svg') || (at(b, 0, '<?xml version=') && search(b, 0, 4096, '<svg') >= 0))
     return 'image/svg+xml'
   // آخرها قاعدةٌ للنصوص وحدها: ملفٌّ بلا بايتات تحكّم (والأصفار في آخره تُقصّ) وفي أوّل 1024 موضعًا منه توقيع PDF
-  if (search(b, 0, 1025, '%PDF-') >= 0) {
+  if (search(b, at(b, 0, '\xef\xbb\xbf') ? 3 : 0, 1025, '%PDF-') >= 0 && !otherText(b)) {
     let n = Math.min(b.length, 65536)
     while (n > 1 && b[n - 1] === 0) n--
     if (n % 2 && n < b.length) n++ // القصّ إلى طولٍ زوجيّ، احتمالَ UTF-16

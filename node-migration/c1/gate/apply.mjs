@@ -16,7 +16,7 @@ const EDITS = {
     before("  eq('الملفّات', l.disk, n.disk)", '  diffs.push(...await gateRace(l.raw, n.raw, { parallel: parallel || !!def.unordered, def, ignore: def.ignore }, async () => (await side(L, def)).raw))')]],
   'c5/runner.mjs': ["import { canon, gaps } from '../auto/lib.mjs'\n", [rows,
     before('  if (def.steps.some((s) => s.parallel)) eq(\'الصفوف\'', '  diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))')]],
-  'c6/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [rows,
+  'c6/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [['  const rows = await delta()\n', '  const rows = await delta(), raw = state.raw()\n'], ['moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, ', 'moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, raw, '],
     before("  eq('LiveStamp', l.live, n.live)", '  if (!def.race) diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))')]],
   'c10/runner.mjs': ["import { compareResponses, fetchPage, gaps, hostUnify, L, N, POC, q } from '../auto/lib.mjs'\n", [
     ['  const d = await delta(before)\n', '  const d = await delta(before), kept = state.raw()\n'],

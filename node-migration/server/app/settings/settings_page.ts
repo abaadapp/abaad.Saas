@@ -8,7 +8,6 @@ import { X } from '../finance/core.js'
 import { panelData as chartData } from '../finance/chart.js'
 import { allNotifications } from '../shell/bell.js'
 import { mailConfigured } from '../shell/mail.js'
-import type { Web } from '../shell/web.js'
 import { db } from '../t4/env.js'
 import { blockReason } from '../t4/tenancy.js'
 import { activityData } from './activity_page.js'
@@ -45,8 +44,7 @@ function notifications(c: Ctx) {
   const { user, shop, bid, locale, t } = c
   const supporting = Object.hasOwn(c.session, 'impersonator_id')
   const session = { get: (key: string) => c.session[key] ?? null }
-  const reader = { user, shop, bid, locale, t, supporting, session, ip: c.http.request.ip() }
-  return allNotifications(reader as unknown as Web)
+  return allNotifications({ user, shop, bid, locale, t, supporting, session, http: c.http })
 }
 /** تُنشئ حساباتِ النظام الناقصة كما يفعل Laravel عند فتح الشجرة */
 async function chart(c: Ctx) {

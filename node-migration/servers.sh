@@ -22,9 +22,11 @@ PIN="-c enable_indexscan=off"
 # إن بدا تالفًا ⇒ استنفاد ذاكرة (128MB) وردّ 500 فارغ من Laravel أو بطء شديد — ليس سلوك الإنتاج (DevTools لا يعمل خارج البيئة المحلّيّة)؛ يُطفأ في المرجع
 laravel_up() { (cd "$POC/laravel-ref" && PGOPTIONS="$PIN" INERTIA_DEVTOOLS_ENABLED=false SESSION_MERGE="${SESSION_MERGE:-1}" PHP_CLI_SERVER_WORKERS=6 exec nohup php artisan serve --no-reload --host=127.0.0.1 --port=$LP > "$POC/results/laravel-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
 pg_up() { "$PGBIN/pg_ctl" -D "$POC/pg-data" status >/dev/null 2>&1 || "$PGBIN/pg_ctl" -D "$POC/pg-data" -l "$POC/results/postgres.log" start >/dev/null; }
+# تسعُ ثوانٍ لا تكفي على جهازٍ مثقل، فيقرأ أوّلُ فحصٍ خادمًا لم يُقلع بعد: يُنتظر أن يردّ الخادمان (90 ثانية حدًّا أعلى)
+ready() { local i; for i in $(seq 1 90); do curl -s -m 5 -o /dev/null http://127.0.0.1:$NP/ && curl -s -m 5 -o /dev/null http://127.0.0.1:$LP/login && return; sleep 1; done; }
 case "$1" in
-  start)        mine "ace serve|bin/server.ts|artisan serve.*--port=$LP|php -S 127.0.0.1:$LP"; sleep 2; pg_up; sleep 1; laravel_up; node_up; sleep 9 ;;
-  restart-node) mine "ace serve|bin/server.ts"; sleep 2; node_up; sleep 9 ;;
+  start)        mine "ace serve|bin/server.ts|artisan serve.*--port=$LP|php -S 127.0.0.1:$LP"; sleep 2; pg_up; sleep 1; laravel_up; node_up; sleep 9; ready ;;
+  restart-node) mine "ace serve|bin/server.ts"; sleep 2; node_up; sleep 9; ready ;;
   stop)         mine "ace serve|bin/server.ts|artisan serve.*--port=$LP|php -S 127.0.0.1:$LP"; sleep 2; "$PGBIN/pg_ctl" -D "$POC/pg-data" stop -m fast 2>&1 | tail -1 ;;
   stop-keep-db) mine "ace serve|bin/server.ts|artisan serve.*--port=$LP|php -S 127.0.0.1:$LP"; sleep 2 ;;
   status)       ;;

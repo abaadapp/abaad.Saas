@@ -27,8 +27,8 @@ use Illuminate\Validation\ValidationException;
 use App\Support\Pdf;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use App\Support\Sheet;
+use App\Support\SheetRefused;
 use App\Support\TenantExportGuard;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -98,7 +98,7 @@ class ProductImportExportController extends Controller
     /* ============================ تصدير Excel ============================ */
     public function exportXlsx()
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = \App\Support\Exports\TextOnlyBinder::spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setRightToLeft(true);
         $sheet->setTitle(__('المنتجات'));
@@ -206,6 +206,8 @@ class ProductImportExportController extends Controller
             $spreadsheet = Sheet::spreadsheet($file->getRealPath());
             $sheets = $spreadsheet->getSheetNames();
             $data = $spreadsheet->getActiveSheet()->toArray(null, true, false, false);
+        } catch (SheetRefused $e) {
+            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         } catch (\Throwable $e) {
             return back()->with('toast', ['msg' => __('تعذّر قراءة الملف. تأكد أنه ملف صالح.'), 'type' => 'danger']);
         }

@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Business;
 use App\Models\PaymentGateway;
+use App\Models\Sector;
 use App\Models\User;
+use App\Support\MerchantAccount;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Testing\TestResponse;
@@ -72,6 +75,38 @@ class AGatewaySecretIsNeverLeftInTheSessionTest extends TestCase
         $this->actingAs($this->owner('super_admin'));
         $this->kept($this->post(route('super-admin.whatsapp.shared.connect'), ['waba_id' => '123', 'access_token' => 'EAA-synthetic-token-0123456789']),
             'phone_number_id', ['access_token' => 'EAA-synthetic-token-0123456789'], 'waba_id');
+    }
+
+    /** `back()->withInput()` في المتحكّم لا تسأل `dontFlash` — فنموذجُ شركةٍ رُدّ لباقتها كان يترك كلمةَ مالكها */
+    public function test_an_owners_password_is_not_left_in_the_platform_managers_session(): void
+    {
+        $this->actingAs($this->owner('super_admin'));
+        $sector = Sector::query()->value('id') ?? Sector::create(['name' => 'ورود', 'slug' => 'flowers'])->id;
+        $this->kept($this->post(route('super-admin.businesses.store'), [
+            'name' => 'زهرة مسقط', 'type' => 'محل ورود', 'status' => 'نشط', 'sector_id' => $sector, 'subscription_mode' => 'paid', 'cycle' => 'monthly',
+            'login_username' => 'zahra', 'login_password' => 'synthetic-owner-pass-1',
+        ]), 'plan_id', ['login_password' => 'synthetic-owner-pass-1'], 'name');
+        $this->assertSame(0, Business::where('name', 'زهرة مسقط')->count());
+    }
+
+    /** وكذلك كلمةُ موظّفٍ رُدّ نموذجُه لاسمٍ محجوز، وكلمةُ مستخدمٍ في المنصّة */
+    public function test_an_employees_password_is_not_left_in_his_managers_session(): void
+    {
+        $this->merchant();
+        User::create(['name' => 'سابق', 'email' => MerchantAccount::email('taken'), 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->kept($this->post(route('admin.employees.store'), [
+            'name' => 'موظّف', 'login_username' => 'taken', 'job_title' => 'كاشير', 'password' => 'Synthetic-staff-1', 'status' => 'نشط',
+        ]), 'login_username', ['password' => 'Synthetic-staff-1'], 'name');
+    }
+
+    /** والمدخلُ المتداخل كالمستوي، وما ليس سرًّا يعود كاملًا */
+    public function test_a_nested_secret_goes_and_the_rest_comes_back(): void
+    {
+        $this->app['router']->middleware('web')->post('/__probe', fn () => back()->withInput());
+        $this->withoutMiddleware(ValidateCsrfToken::class)->post('/__probe', [
+            'gateway' => ['public_key' => 'pk', 'secret_key' => 'synthetic-nested'], 'items' => [['description' => 'بند']], 'note' => null,
+        ]);
+        $this->assertSame(['gateway' => ['public_key' => 'pk'], 'items' => [['description' => 'بند']], 'note' => null], session()->get('_old_input'));
     }
 
     /**

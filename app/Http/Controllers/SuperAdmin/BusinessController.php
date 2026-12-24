@@ -582,8 +582,9 @@ class BusinessController extends Controller
      * والحالة لتغيير كلمة مرورٍ نسيها تاجر عملٌ زائد يُخطئ فيه المشغّل، وأيّ
      * حقلٍ يسقط من الطلب يمحو ما في القاعدة.
      *
-     * وكلمة المرور تُعاد في الرسالة مرّةً واحدة: هي مجزَّأة في القاعدة فلا
-     * تُقرأ بعدها أبدًا — وبلا عرضها هنا لا سبيل لإبلاغ التاجر بها.
+     * وكلمة المرور لا تُعاد في الرسالة: الرسالةُ تُكتب في صفّ الجلسة نصًّا صريحًا.
+     * والشاشةُ تعرضها مرّةً واحدة ممّا كُتب فيها هي (`AccountCard`) — فهي مجزَّأةٌ في
+     * القاعدة لا تُقرأ بعدها.
      */
     public function account(Request $request, $id)
     {
@@ -594,12 +595,8 @@ class BusinessController extends Controller
             return back()->with('toast', ['msg' => __('لم يتغيّر شيء'), 'type' => 'info']);
         }
 
-        $shown = filled($request->input('login_password'))
-            ? __(' · كلمة المرور: :password', ['password' => $request->input('login_password')])
-            : '';
-
         return back()->with('toast', [
-            'msg' => __('تم تحديث حساب الدخول').$extra.$shown,
+            'msg' => __('تم تحديث حساب الدخول').$extra,
             'type' => 'success',
         ]);
     }

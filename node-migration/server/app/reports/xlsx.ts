@@ -1,6 +1,7 @@
 /**
  * C2 — XlsxWriter وWorkbook: ملفّ Excel كما يكتبه Laravel. أجزاء XML مطابقةٌ بايتًا بايتًا؛ والحاوية (zip) تختلف بالضغط والتاريخ وحدهما.
  */
+import { phpTrim } from '../t5/php.js'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { DAY, numberFormat, parse, r3, round, t, type Locale } from './php.js'
 import { baseCurrency } from './money.js'
@@ -34,8 +35,12 @@ const esc = (s: string) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 /** ما لا يقبله XML يُحذف */
-const clean = (s: string) =>
-  s.replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+const inXml = (code: number) =>
+  [0x9, 0xa, 0xd].includes(code) ||
+  (code >= 0x20 && code <= 0xd7ff) ||
+  (code >= 0xe000 && code <= 0xfffd) ||
+  code >= 0x10000
+const clean = (s: string) => [...s].filter((ch) => inXml(ch.codePointAt(0)!)).join('')
 
 /** var_export لعددٍ عشريّ: أقصرُ كتابةٍ تعيد العدد، و«.0» للصحيح */
 export function floatText(x: number): string {
@@ -116,7 +121,7 @@ export class Workbook {
   }
   private uniqueName(title: string): string {
     const cut = [...title.replace(/[*:/\\?[\]]/g, ' ')].slice(0, 28).join('')
-    const base = cut.replace(/^[ \t\n\r\0\u000B]+|[ \t\n\r\0\u000B]+$/g, '') || 'Sheet'
+    const base = phpTrim(cut) || 'Sheet'
     const taken = new Set(this.sheets.map((s) => s.name.toLowerCase()))
     let name = base
     for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`

@@ -1,0 +1,92 @@
+/**
+ * C14 — ما يفعله حفظُ المنتج بالمخزون والدفتر: StockLedger::note وStockLosses وBranchStock::refuseOverdraw، على رفوف T5 ودفتر C3
+ * (نسخةُ الدفتر الكاملة: تُكمل شجرةَ الحسابات متى نقصت، وتقرأ حسابات البوتيك). كلُّها داخل معاملة المستدعي.
+ */
+import { DateTime, now, stamp } from '../../console/clock.js'
+import { Ctx as LedgerCtx } from '../../console/ctx.js'
+import { post, type Line } from '../../console/support/ledger.js'
+import type { Ctx } from '../../settings/http.js'
+import { currentBranchId } from '../../t5/shared.js'
+import { roundN } from '../../t5/round.js'
+import { create, first, phpInt, refuse, value, type Q, type Row } from './db.js'
+import { baisaRound, rateH, split } from './boutique_money.js'
+
+export const OPENING = 'رصيد افتتاحي', MANUAL = 'تعديل يدوي'
+const LOSS_SOURCE = 'تعديل مخزون', LOSS_METHOD = 'قيد داخلي', CONSIGNED_LOSS = 'فقد قطعة أمانة'
+const MOVEMENT = 'App\\Models\\InventoryMovement'
+
+/** Demo::activeBranchId — الفرعُ المختار في الجلسة، أو أوّلُ فروع المتجر */
+export async function activeBranch(c: Ctx, q: Q): Promise<number | null> {
+  const chosen = await currentBranchId(c.bid, c.session)
+  if (chosen !== null) return chosen
+  const main = await value(q, 'select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [c.bid])
+  return main === null ? null : Number(main)
+}
+/** سياقُ دفتر C3 على معاملةٍ مفتوحة: ما يفتحه نقطةُ حفظ */
+export function ledgerOn(c: Ctx, tx: Q): LedgerCtx {
+  const x = new LedgerCtx(tx, c.locale, () => {})
+  ;(x as unknown as { depth: number }).depth = 1
+  return x
+}
+/** BranchStock::refuseOverdraw */
+export async function refuseOverdraw(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number): Promise<void> {
+  if (!branchId || delta >= 0) return
+  const have = phpInt(await value(tx, 'select quantity from branch_stocks where branch_id = $1 and product_id = $2', [branchId, product.id]))
+  if (have + delta >= 0) return
+  const branch = await value(tx, 'select name from branches where business_id = $1 and id = $2 and deleted_at is null', [c.bid, branchId])
+  throw refuse(c, {
+    quantity: c.t(
+      'لا يكفي رصيد الفرع «:branch» للمنتج «:product»: فيه :have وهذا التعديل ينقص :need. غيّر الفرع الحالي إلى فرعٍ يحوي الكمية أو انقل المخزون بين الفروع أوّلًا.',
+      { branch: branch ?? '', product: product.name, have, need: -delta }
+    ),
+  })
+}
+
+type Entry = { tx: Q; description: string; at: DateTime; branchId: number | null; movementId: number }
+const write = (c: Ctx, e: Entry, source: string, lines: Line[]) =>
+  post(ledgerOn(c, e.tx), {
+    bid: c.bid, description: e.description, lines, date: e.at, source, branchId: e.branchId, userId: Number(c.user.id),
+    from: { type: MOVEMENT, id: e.movementId, business_id: c.bid },
+  })
+const expense = (c: Ctx, e: Entry, amount: number, type: string) =>
+  create(e.tx, 'expenses', {
+    business_id: c.bid, branch_id: e.branchId, type, description: e.description, amount, method: LOSS_METHOD, employee_name: c.user.name,
+    reference: `SHR-${stamp(e.at).replace(/[-: ]/g, '')}-${100 + Math.floor(Math.random() * 900)}`,
+    spent_at: e.at.toFormat('yyyy-MM-dd'),
+  })
+/** StockLosses::consigned — قطعةُ البوتيك ليست أصلًا للمتجر: نقصُها دَينٌ لصاحبها إن كان شرطُه على المتجر، وإلّا فلا قيد */
+async function consigned(c: Ctx, e: Entry, product: Row, delta: number): Promise<boolean> {
+  if (!product.boutique_id) return false
+  if (delta >= 0) return true
+  const boutique = await first(e.tx, 'select * from boutiques where business_id = $1 and id = $2', [c.bid, product.boutique_id])
+  if (!boutique?.shop_bears_loss) return true
+  const { net } = split(baisaRound(product.price), rateH(boutique.commission_rate))
+  const owed = (net * Math.abs(delta)) / 1000
+  if (owed <= 0) return true
+  await write(c, e, LOSS_SOURCE, [{ account: 'stock_loss', debit: owed }, { account: 'boutique_payable', credit: owed }])
+  await expense(c, e, owed, CONSIGNED_LOSS)
+  return true
+}
+/** StockLedger::note بلا ملاحظة — الحركةُ ثمّ قيدُها: افتتاحيٌّ على رأس المال، أو تعديلٌ يدويٌّ فاقدًا أو زيادة */
+export async function note(c: Ctx, tx: Q, branchId: number | null, product: Row, delta: number, type: typeof OPENING | typeof MANUAL): Promise<void> {
+  if (delta === 0 || !(product.tracks_stock ?? true)) return
+  const movement = await create(tx, 'inventory_movements', {
+    business_id: c.bid, branch_id: branchId, product_id: product.id, product_name: product.name, sku: product.sku, type,
+    quantity: (delta > 0 ? '+' : '') + delta, employee_name: c.user.name, note: null,
+  })
+  const label = type === OPENING ? 'رصيد افتتاحي: ' : 'تعديل يدوي: '
+  const e: Entry = { tx, description: c.t(label) + product.name, at: now(), branchId, movementId: Number(movement.id) }
+  if (type === MANUAL && (await consigned(c, e, product, delta))) return
+  const worth = roundN(Math.abs(delta) * Number(product.cost), 3)
+  if (worth <= 0) return
+  if (type === OPENING) {
+    await write(c, e, OPENING, [{ account: 'inventory', debit: worth }, { account: 'capital', credit: worth }])
+    return
+  }
+  if (delta > 0) {
+    await write(c, e, LOSS_SOURCE, [{ account: 'inventory', debit: worth }, { account: 'cogs', credit: worth }])
+    return
+  }
+  await write(c, e, LOSS_SOURCE, [{ account: 'other_expenses', debit: worth }, { account: 'inventory', credit: worth }])
+  await expense(c, e, worth, MANUAL)
+}

@@ -27,8 +27,8 @@ if (res.length) process.exit(2); if (only) { console.log(M.length, 'طفرة ص�
 const pick = process.argv.includes('--only') ? new RegExp(process.argv[process.argv.indexOf('--only') + 1]) : null // --only <نمط>: بعضُها باسمها
 for (const [name, f, from, to, groups] of M.filter((m) => !pick || pick.test(m[0]))) {
   const file = resolve(POC, f), src = readFileSync(file, 'utf8')
-  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', '--bail', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); res.push({ name, groups, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
-  const x = res.at(-1); console.log(`${x.killed ? 'KILLED  ' : 'SURVIVED'} ${name} — ${x.failed} فحوص ساقطة (${groups})${x.booted ? '' : ' — لم يُقلع'}`)
+  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', '--bail', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); const why = (/✗?.*\[(\w+)\].*/.exec(r.stdout)?.[0] ?? '').slice(0, 220); res.push({ name, groups, why, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0 && !why.includes('وإلّا فالفحصُ لا يثبت شيئًا') /* سقوطُ فحص الفحص ليس قتلًا */, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
+  const x = res.at(-1); console.log(`${x.killed ? 'KILLED  ' : 'SURVIVED'} ${name} — ${x.failed} فحوص ساقطة (${groups})${x.booted ? '' : ' — لم يُقلع'}\n         ${x.why}`)
 }
 up(); writeFileSync(resolve(POC, 'results/c2/mutants-http.json'), JSON.stringify(res, null, 1)); const left = res.filter((r) => !r.killed).length
 console.log(`\nC2-MUTANTS-HTTP total=${res.length} killed=${res.length - left} survived=${left}`); process.exit(left ? 1 : 0)

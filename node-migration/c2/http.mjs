@@ -16,8 +16,8 @@ let locale0 = 'ar', pass = 0, fail = 0, compared = 0, order = 0; const byGroup =
 function check(group, name, ok, detail) { (byGroup[group] ??= [0, 0])[ok ? 0 : 1]++; if (ok) pass++; else { fail++; if (fails.length < 60) fails.push(`✗ [${group}] ${name}: ${detail}`); if (BAIL && fail === 1) bail() } }
 /** --bail: يقف عند أوّل فحصٍ ساقط (للطفرات) بعد أن يعيد لغاتِ المستخدمين */
 const BAIL = process.argv.includes('--bail')
-let planOf2 = null
-async function bail() { if (planOf2) await q('update businesses set plan_id = $1 where id = 2', [planOf2]); for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]); console.log(fails[0].replace(/\s+/g, ' ').slice(0, 300), '\nC2-HTTP BAIL failed=1'); process.exit(1) }
+let planOf2 = null, undo = null // ما بُدِّل مؤقّتًا يُعاد ولو خرجنا عند أوّل سقوط
+async function bail() { if (undo) await undo(); if (planOf2) await q('update businesses set plan_id = $1 where id = 2', [planOf2]); for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]); console.log(fails[0].replace(/\s+/g, ' ').slice(0, 300), '\nC2-HTTP BAIL failed=1'); process.exit(1) }
 const qs = (o) => { const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined)).toString(); return s ? '?' + s : '' }
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 /** الرفضُ: صفحةُ خطأ Laravel لا تُنقل حرفيًّا (دَينٌ مشترك) — لكنّ الحالةَ ونصَّ السبب يجب أن يطابقا */
@@ -168,8 +168,9 @@ try {
   if (run('PL')) { const [bid] = [PLANS.find(([k]) => k === 'c2-p-addon')[1]], who = ['c2-p-addon', 'c2-p-addon-inbox', 'c2-p-addon-shelf', 'c2-p-tobasic'], seen = []
     const look = async (why) => { for (const k of who) for (const path of ['/admin/reports', '/admin/dashboard/stats', ...(PAGE ? ['/admin/dashboard'] : [])]) { const r = await pair('PL', `${k} (${why})`, jars[k], path); seen.push(`${why} ${k} ${path} ${r?.[0].status} ${r?.[0].text.length}`) } }
     await look('قبل'); const was = await q('select id from business_addons where business_id = $1 and cancelled_at is null', [bid])
+    undo = async () => { await q("update plans set code = 'c2-p-basic' where code = 'basic'"); await q('update business_addons set cancelled_at = null where id = any($1)', [was.map((r) => r.id)]); await q('update businesses set boutiques_enabled = false where id = $1', [bid]) }
     try { await q('update business_addons set cancelled_at = now() where business_id = $1 and cancelled_at is null', [bid]); await q('update businesses set boutiques_enabled = true where id = $1', [bid]); await q("update plans set code = 'basic' where code = 'c2-p-basic'"); await look('بعد') }
-    finally { await q("update plans set code = 'c2-p-basic' where code = 'basic'"); await q('update business_addons set cancelled_at = null where id = any($1)', [was.map((r) => r.id)]); await q('update businesses set boutiques_enabled = false where id = $1', [bid]) }
+    finally { await undo(); undo = null }
     const strip = (w) => seen.filter((x) => x.startsWith(w)).map((x) => x.slice(w.length)); check('PL', 'التبدّلُ يغيّر الردَّ فعلًا (وإلّا فالفحصُ لا يثبت شيئًا)', who.filter((k) => k !== 'c2-p-addon-inbox' /* 403 نفسُه في الحالين: التقاريرُ تحتاج قسمًا لا صندوقًا */).every((k) => JSON.stringify(strip('قبل').filter((x) => x.startsWith(` ${k} `))) !== JSON.stringify(strip('بعد').filter((x) => x.startsWith(` ${k} `)))), seen.join(' | ')) }
   // تنبيهُ الهواتف أُغلق في الجلسة
   if (PAGE && run('D')) { dropJar('manager_a'); const j = await jarOf('manager_a'); await post(j, '/admin/dashboard/phone-review/dismiss'); await pair('D', 'manager_a بعد إغلاق التنبيه', j, '/admin/dashboard') }

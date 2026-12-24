@@ -80,7 +80,8 @@ async function send(baseUrl, step, dflt, prev = []) {
     return { status: 0, page: null, headers: {}, location: null }
   }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
-    const arg = JSON.stringify(step.call), out = baseUrl === L ? spawnSync('php', ['c16/call.php', arg], { cwd: POC, encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } }) : spawnSync('node', ['c16/call.mjs', arg], { cwd: POC, encoding: 'utf8' })
+    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
+    const arg = JSON.stringify({ ...step.call, args }), out = baseUrl === L ? spawnSync('php', ['c16/call.php', arg], { cwd: POC, encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } }) : spawnSync('node', ['c16/call.mjs', arg], { cwd: POC, encoding: 'utf8' })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, json: JSON.parse(out.stdout.trim().split('\n').at(-1)) }
   }

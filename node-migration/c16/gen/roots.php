@@ -11,7 +11,7 @@ return [
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
         $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
         // الإشعاراتُ التي يطلقها غيرُ هذا القسم (طلبٌ، تجهيزٌ، فاتورة، رابطٌ دُفع): خدمةٌ تُنادى من C5 وC6 وC8 والمجدول
-        ...array_map(fn ($m) => "App\\Support\\WhatsAppAutomation::$m", ['handle', 'handleInvoice', 'handlePaidLink', 'handlePreparation']),
+        ...array_map(fn ($m) => "App\\Support\\WhatsAppAutomation::$m", ['handle', 'handleInvoice', 'handlePaidLink', 'handlePreparation']), 'App\\Support\\WhatsAppOrders::prepared',
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
         ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']), 'App\\Jobs\\SendWhatsAppMessage::failed',
     ],

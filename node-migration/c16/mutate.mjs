@@ -22,7 +22,7 @@ const page = async (c) => {
   for (const s of [c.before ?? []].flat()) await q(s)
   await q("delete from cache where key like '%whatsapp-inbox-%'")
   const r = stateless(await fetchPage(N, c.who === null ? null : await actor(c.who), c.path, { xhr: !c.raw && !c.json && !c.html, headers: c.json ? { Accept: 'application/json' } : {} }))
-  return { status: r.status, page: r.page, json: r.json, location: r.location, text: c.raw || c.html ? r.text : null, headers: HAND ? Object.fromEntries(Object.entries(r.headers ?? {}).filter(([h]) => /^(cache-control|content-type|content-length|location|link|vary|x-ratelimit|retry-after)/.test(h))) : 0, disposition: r.headers?.['content-disposition'] ?? null }
+  return { status: r.status, page: r.page, json: r.json, location: r.location, text: c.raw || c.html ? r.text : null, headers: HAND ? Object.fromEntries(Object.entries(r.headers ?? {}).filter(([h]) => /^(cache-control|content-type|content-length|location|link|vary|x-ratelimit|retry-after)/.test(h))) : 0, disposition: r.headers?.['content-disposition'] ?? null, type: r.headers?.['content-type'] ?? null }
 }
 /** الجداولُ مرتَّبةً بأسمائها، والمعدَّلُ بأعمدته التي تبدّلت وحدها (وقتُ البذرة يشيخ أثناء التشغيل) */
 const lean = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, { ...d, updated: d.updated.map(({ before, after }) => ({ id: after.id, ...Object.fromEntries(Object.entries(after).filter(([c, v]) => !alike(v, before[c]) || c === 'updated_at')) })) }]))
@@ -47,7 +47,7 @@ await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
   for (let i = 0; i < all.length; i++) { base[i] = await once(all[i], -1); const h = await reached(); size[i] = h.size; for (const m of h) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }
   // حالةٌ لا يتطابق تشغيلان متتاليان منها (رمزٌ عشوائيّ) لا تقتل طفرة؛ وما افترق عن أساسٍ قديم يُقاس بأساسٍ أُخذ الآن
   const steady = new Map(), firm = async (i) => { if (!steady.has(i)) { const a = await once(all[i], -1), d = first(a, await once(all[i], -1)); if (d) console.error(`# لا يثبت: ${all[i].name} — ${d}`); steady.set(i, !d) } return steady.get(i) }
-  const differs = async (i, m) => { const x = await once(all[i], m); if (process.env.C16_DEBUG) console.error(`? ${LIST[m]} | ${all[i].name} | ${first(x, base[i])} | ${JSON.stringify(x).slice(0, 700)}`); if (alike(x, base[i])) return false; base[i] = await once(all[i], -1); return !alike(x, base[i]) && firm(i) }
+  const differs = async (i, m) => { if (/^config/.test(LIST[m]) && !all[i].cost) revive(); const x = await once(all[i], m); if (process.env.C16_DEBUG) console.error(`? ${LIST[m]} | ${all[i].name} | ${first(x, base[i])} | ${JSON.stringify(x).slice(0, 700)}`); if (alike(x, base[i])) return false; base[i] = await once(all[i], -1); return !alike(x, base[i]) && firm(i) }
   const dead = base.filter((b) => b.broke); if (dead.length) { console.error('# أساسٌ معطوب', dead.length, dead[0]); process.exitCode = 1; return }
   if (process.env.C16_FIRM) { for (let i = 0; i < all.length; i++) await firm(i); return }
   console.error(`# الأساس ${all.length} حالة ${sec()}ث`)
@@ -57,6 +57,7 @@ await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
   const mine = scope.filter((m) => hit.has(m) && (!ids || ids.has(m))).filter((_, i) => i % n === k)
   for (const m of mine) {
     const xs = hit.get(m).sort((a, b) => all[a].cost - all[b].cost || size[a] - size[b]), pick = xs.length <= CAP ? xs : [...xs.slice(0, CAP / 2), ...xs.slice(CAP / 2).filter((_, i, r) => i % Math.ceil(r.length / (CAP / 2)) === 0)]
+    if (/^config/.test(LIST[m])) pick.sort((a, b) => all[b].cost - all[a].cost).splice(6) // الإعدادُ يُقرأ مرّةً في عمر العمليّة: المهامُّ (عمليّةٌ جديدة) أوّلًا، وغيرُها بإقلاعٍ جديد
     let by = null
     for (const i of pick) if (await differs(i, m)) { by = all[i].name; break }
     appendFileSync(DONE, JSON.stringify({ m, at: LIST[m], by, reached: xs.length, tried: pick.length }) + '\n')

@@ -5158,6 +5158,27 @@ export const K: Record<string, any> = {
             ]
         }
     },
+    "cors": {
+        "paths": [
+            "website/contact"
+        ],
+        "allowed_methods": [
+            "POST"
+        ],
+        "allowed_origins": [
+            "https://abaadapp.om"
+        ],
+        "allowed_origins_patterns": [],
+        "allowed_headers": [
+            "Content-Type",
+            "Accept"
+        ],
+        "exposed_headers": [
+            "Retry-After"
+        ],
+        "max_age": 3600,
+        "supports_credentials": false
+    },
     "APP_TZ": "Asia/Muscat",
     "CACHE_PREFIX": "abad-pos-cache-"
 }

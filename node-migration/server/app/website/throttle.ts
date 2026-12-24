@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { expectsJson } from '../core/validation/http.js'
 import { db } from '../t4/env.js'
-import { csrfOk } from '../t4/session_write.js'
+import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { phpJson } from '../t5/php.js'
@@ -70,6 +70,7 @@ export function limitIn(middleware: string[]): [number, number, string] | null {
 export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }, locale: string) {
   const h = { 'X-RateLimit-Limit': v.limit, 'X-RateLimit-Remaining': 0, 'Retry-After': v.retryAfter, 'X-RateLimit-Reset': now() + v.retryAfter }
   for (const [k, x] of Object.entries(h)) ctx.response.header(k, String(x))
+  ctx.response.header('Cache-Control', 'no-cache, private')
   const json = expectsJson((n) => ctx.request.header(n))
   return ctx.response.status(429).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: 'Too Many Attempts.' }) : (K.TOO_MANY as any)[locale])
 }
@@ -77,10 +78,15 @@ export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number
 export async function throttled(ctx: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
   const limit = limitOf(ctx.route!.name!)
   if (!limit) return next()
-  const { user, session, via } = await resolveLaravelAuth(ctx.request.header('cookie'))
+  const { user, session, via, sid, cookies } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!user || via === 'remember' || (ctx.request.method() !== 'GET' && !csrfOk(ctx, session))) return next()
   const v = await throttle(Number(user.id), limit[2], limit[0], limit[1])
-  if (v.limited) return tooMany(ctx, v, await localeFor(user, session))
+  if (v.limited) {
+    // الجلسةُ تُحفظ بعد الرفض أيضًا: يُعمَّر وميضُها وتُجدَّد كعكتاها
+    const f = session._flash ?? {}
+    if (sid && (await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, null))) refreshCookies(ctx, cookies)
+    return tooMany(ctx, v, await localeFor(user, session))
+  }
   ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))
   return next()
 }

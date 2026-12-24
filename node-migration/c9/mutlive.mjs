@@ -1,0 +1,45 @@
+// C9 — طفراتٌ على الخادم الحيّ في نسخة اختبار: شروطُ الملفّات تُرقَّم، ويُقلب واحدٌ منها بـ‎/__c9mut/:id‎، وتعود الملفّاتُ كما كانت مهما حدث.
+//   live([...ملفّاتٌ تحت server/app], async ({ set, LIST }) => …)      set(-1) بلا طفرة ويعيد أرقامَ ما بلغه ما سبقها
+import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { instrument } from './instrument.mjs'
+import { N, POC } from './world.mjs'
+const APP = resolve(POC, 'server/app'), ROUTES = resolve(POC, 'server/start/routes_c9.ts')
+/** `edits`: تبديلاتٌ نصّيّة أخرى [ملفّ، من، إلى] تُركّب مع الترقيم */
+export async function live(files, work, edits = []) {
+  if (!existsSync(resolve(POC, '.slot'))) throw new Error('نسخةُ اختبارٍ (فتحة) فقط: يكتب على server/app')
+  const LIST = [], paths = [...new Set([ROUTES, ...files.map((f) => resolve(APP, f)), ...edits.map(([f]) => resolve(APP, f))])], keep = new Map(paths.map((f) => [f, readFileSync(f, 'utf8')]))
+  const back = () => { for (const [f, x] of keep) writeFileSync(f, x) }, restart = () => spawnSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, encoding: 'utf8' })
+  process.on('SIGTERM', () => { back(); process.exit(1) }); process.on('SIGINT', () => { back(); process.exit(1) })
+  try {
+    for (const f of files) writeFileSync(resolve(APP, f), instrument(f, keep.get(resolve(APP, f)), LIST))
+    for (const [f, from, to] of edits) { const p = resolve(APP, f), t = readFileSync(p, 'utf8'); if (t.split(from).length !== 2) throw new Error(`${f}: «${from.slice(0, 60)}» ليس فيه مرّةً واحدة`); writeFileSync(p, t.replace(from, () => to)) }
+    const src = keep.get(ROUTES), hook = 'registerFromManifest(ROUTES)\n'
+    if (src.split(hook).length !== 2) throw new Error('routes_c9.ts تبدّل')
+    writeFileSync(ROUTES, "const G = globalThis as any\nG.__c9hits = new Set(); G.__c9id = -1; G.__c9drop = ''\nG.__c9 = (i: number, x: any) => { G.__c9hits.add(i); return i === G.__c9id ? !x : x }\n" + src.replace(hook, hook + "router.get('/__c9mut/:id', ({ params }: any) => { const h = [...G.__c9hits]; G.__c9hits.clear(); G.__c9id = Number(params.id); return h })\nrouter.get('/__c9drop/:what', ({ params }: any) => { G.__c9drop = decodeURIComponent(params.what); return G.__c9drop })\n"))
+    restart()
+    const get = async (p) => { const r = await fetch(N + p); if (r.status !== 200) throw new Error(`${p}: ${r.status} ${(await r.text()).slice(0, 300)}`); return r }
+    const set = async (i) => (await get(`/__c9mut/${i}`)).json(), drop = async (w) => (await get(`/__c9drop/${encodeURIComponent(w || '-')}`)).text()
+    // وصلاتٌ محفوظةٌ إلى الخادم السابق تسقط أوّلَ مرّة
+    for (let i = 0; ; i++) { try { await set(-1); break } catch (e) { if (i > 40) throw e; await new Promise((r) => setTimeout(r, 250)) } }
+    return await work({ set, drop, LIST })
+  } finally { back(); restart(); for (let i = 0; i < 40; i++) { try { await fetch(N + '/login', { redirect: 'manual' }); break } catch { await new Promise((r) => setTimeout(r, 250)) } } }
+}
+/** حالاتٌ [{name, go}] ومقارِن؛ كلُّ شرطٍ بلغته حالةٌ يُقلب وتُعاد حالاتُه الأدقُّ أوّلًا حتّى تتبدّل نتيجةٌ ثابتة */
+export async function hunt({ set, LIST }, cases, same, { limit = 60, note = () => {} } = {}) {
+  const base = [], by = new Map(), weight = []; let shaky = 0
+  await set(-1)
+  for (const [i, c] of cases.entries()) { await set(-1); base[i] = await c.go(); const hs = await set(-1); weight[i] = hs.length; for (const h of hs) (by.get(h) ?? by.set(h, []).get(h)).push(i) }
+  const firm = []; for (const [i, c] of cases.entries()) { firm[i] = same(await c.go(), base[i]); if (!firm[i]) { shaky++; note(`غيرُ ثابتة: ${c.name}`) } }
+  const alive = []
+  for (const [m, xs] of [...by].sort((a, b) => a[0] - b[0])) {
+    let dead = false
+    for (const i of xs.filter((k) => firm[k]).sort((a, b) => weight[a] - weight[b]).slice(0, limit)) {
+      await set(m); let got; try { got = await cases[i].go() } catch (e) { got = { broke: String(e) } } await set(-1)
+      if (!same(got, base[i]) && same(await cases[i].go(), base[i])) { dead = true; break }
+    }
+    if (!dead) alive.push(`${LIST[m]} (${xs.length})`)
+  }
+  return { hit: by.size, killed: by.size - alive.length, alive, missed: LIST.filter((_, i) => !by.has(i)), cases: cases.length, shaky }
+}

@@ -288,6 +288,16 @@ export function same(a: any, b: any): boolean {
 }
 
 // ── الكائنات
+/** ما لا تعرفه هذه المكتبة من PHP: عيبٌ في النقل لا استثناءٌ في Laravel، فلا يلتقطه ‎catch (\\Throwable)‎ مولَّد */
+export class Unsupported extends Error {}
+const ENGINE = new Set<any>([Error, TypeError, ReferenceError, RangeError, SyntaxError, Unsupported])
+/**
+ * أوّلُ سطرٍ في كلّ ‎catch‎ مولَّد: عطبُ JS نفسِه (دالّةٌ غائبة، صيغةٌ لا تُفهم) يمضي بصوته. كان ‎AccountingPolicies::parse‎ يبتلعه فتُقرأ كلُّ
+ * سياسةٍ محاسبيّة «مطفأة» بصمت. وما له رمزٌ أو سبب (القاعدة، الشبكة، القرص) يبقى كما يلتقطه Laravel.
+ */
+export function fatal(e: any): void {
+  if (e instanceof Error && ENGINE.has(e.constructor) && (e as any).code === undefined && (e as any).cause === undefined) throw e
+}
 export class PhpError extends Error {
   constructor(
     public kind: string,

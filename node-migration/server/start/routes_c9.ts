@@ -129,6 +129,9 @@ router.post('/admin/store/preview', [C, 'storePreviewDraft']).as('admin.store.pr
 // المتجرُ بنطاقه: وسيطُ خادمٍ يسبق جدول المسارات (front/door.ts)
 server.use([() => import('../app/website/front/door.js')])
 
+// CORS في Laravel لمسارٍ واحد (config/cors.php) ينفّذه front/door.ts؛ ووسيطُ Adonis العامّ كان يفتح كلَّ أصلٍ في التطوير ولا يأذن لأحدٍ في الإنتاج
+config.set('cors.enabled', false)
+
 // جسمُ multipart يقرؤه محرّكُ التحقّق كما تقرؤه PHP (القائمةُ أنماطٌ حرفيّة)
 const manual = config.get<string[]>('bodyparser.multipart.processManually')
 for (const { pattern, method, name } of registeredFromManifest()) if (method !== 'GET' && name in ROUTES) manual.push(pattern)

@@ -33,7 +33,7 @@ function prints(a: Api, customer: Row, amount: number, data: Row, invoiceId: num
 }
 
 /** ‎nextNumber‎ — بعد آخر صفٍّ لا أكبر رقم، تحت قفل المتجر */
-async function receiptNumber({ x, bid }: Api): Promise<string> {
+export async function receiptNumber({ x, bid }: Api): Promise<string> {
   await x.q('select id from businesses where id = $1 for update', [bid])
   const last = (await x.one("select number from customer_payments where business_id = $1 and number like 'RCPT-%' order by id desc limit 1", [bid]))?.number
   return 'RCPT-' + String((last ? Math.trunc(num(last.slice(5))) : 0) + 1).padStart(6, '0')
@@ -69,7 +69,7 @@ async function allocate({ x, bid }: Api, payment: Row, { amount, shares, auto = 
   return paid
 }
 /** ‎CollectionRows::record‎ — دخلٌ في «الحركات» لما ليس بيعَ طلبٍ سبق أن دخل؛ والشيكُ يدخل يومَ يُحصَّل */
-async function incomeRow(a: Api, payment: Row, entryId: number): Promise<void> {
+export async function incomeRow(a: Api, payment: Row, entryId: number): Promise<void> {
   const { x, bid } = a
   if (payment.method === CHEQUE) return
   const direct = await x.q(

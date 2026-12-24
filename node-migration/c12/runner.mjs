@@ -1,4 +1,5 @@
 // C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
+import { again } from '../auto/again.mjs'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -124,7 +125,7 @@ export async function side(baseUrl, def) {
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
-export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
 /** رموزُ الروابط والمعرّفاتُ العشوائيّة ووقتُ «الآن» في ردود JSON: يُقارَن موضعُها وطولُها لا قيمتُها */
 function settle(r) {
   if (r?.page?.props?.notifications?.items) for (const i of r.page.props.notifications.items) i.time = String(i.time).replace(/^(منذ|قبل)[^·]*|^[^·]* ago/, '«منذ»') // وقتُ الجرس النسبيّ يبرهنه T12، وثوانيه لا تتطابق بين تشغيلين

@@ -1,4 +1,5 @@
 // C9 — (عن c4/runner.mjs، بزيادة بديل الشبكة ونداءاته) سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, calls, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
@@ -90,7 +91,8 @@ const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).map((x) => x.replace(/91112(277|288)/g, '«أحدُهما»')).sort().map((x) => JSON.parse(x))]))]))
 /** المتزامنُ له أكثرُ من مآلٍ صحيح (أيُّ الطلبين كتب آخرًا): يُعاد حتّى خمسًا، ويُشترط أن يبلغ النظامان المآلَ نفسَه كاملًا في مرّةٍ منها */
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   let r
   for (let i = 0; i < (def.steps.some((s) => s.parallel) ? 5 : 1); i++) if ((r = await once(def)).ok) break
   return r

@@ -1,4 +1,5 @@
 // C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
@@ -96,7 +97,8 @@ const VOLATILE = /^(id|.*_id)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c)))).replace(/(messageId[^;]*;i:)\d+/g, '$1«id»')).sort()]))]))
 const kept0 = new Map()
 /** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
-export async function run(def, { cached = false, audit = null } = {}) {
+export const run = again(judge)
+async function judge(def, { cached = false, audit = null } = {}) {
   if (cached && !kept0.has(def.name)) kept0.set(def.name, await side(L, def))
   const l = cached ? kept0.get(def.name) : await side(L, def, audit), n = await side(N, def, audit), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)

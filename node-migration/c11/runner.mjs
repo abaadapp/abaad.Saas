@@ -1,4 +1,5 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
 import { crc32, inflateRawSync } from 'node:zlib'
@@ -126,7 +127,7 @@ const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|de
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
-export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
 export function compare(def, l, n) {
   if (l.alts) {
     const tries = l.alts.map((a) => {

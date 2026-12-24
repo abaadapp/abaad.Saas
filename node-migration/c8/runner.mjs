@@ -1,5 +1,6 @@
 // C8 — نسخةُ مشغّل C4 (c4/runner.mjs) وفيها ترتيبُ الصفوف بمفتاحها: ترتيبُها على القرص ليس سلوكًا.
 // سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { request } from 'node:http'
 import { inflateRawSync } from 'node:zlib'
@@ -129,7 +130,8 @@ export function harden(a, b) {
   }
   return [...missing]
 }
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {

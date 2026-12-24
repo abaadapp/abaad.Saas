@@ -1,4 +1,5 @@
 // C4 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { M, POC } from './lib.mjs'
@@ -101,13 +102,7 @@ const asJson = (r) => (r.page && !r.page.component ? { ...r, page: null, json: r
 const plain = (r) => (r.page?.props?.employee?.branches?.sort((a, b) => a - b), r) // فروعُ الموظّف في Laravel بلا ORDER BY
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
-/** «منذ 3 دقائق» يصير 4 إن انقضت الدقيقةُ بين الجانبين: إن كان الفرقُ كلُّه عمرًا نسبيًّا أُعيد الزوجُ كلُّه. والخللُ في الحساب يبقى في كلّ إعادة فيُكشف */
-export async function run(def) {
-  for (let i = 0; ; i++) {
-    const r = await judge(def)
-    if (r.ok || i === 2 || !r.diffs.length || !r.diffs.every((d) => /^ردّ \d+ \.props\..*\.ago$/.test(d.what))) return r
-  }
-}
+export const run = again(judge)
 async function judge(def) {
   // ورقةٌ تطبع «الآن» بالدقيقة (`clock`): إن بدأ الجانبُ الأوّل في دقيقةٍ وانتهى الثاني في غيرها أُعيد الزوجُ كلُّه — أيًّا كانت نتيجتُه — ولا يُحجب الوقت
   const minute = () => Math.floor(Date.now() / 60000)

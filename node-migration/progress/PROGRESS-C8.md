@@ -40,7 +40,7 @@
    - *All 13 forced on in a throwaway copy* (`c8/policies.mjs`): measured before C6's `7cfec701f`, to be rerun on the merged tree. Races 160, 0 outside the sequential results. Writes 622, 50 different: 38 in `edit/` (a named 501, nothing written) and 12 in `cod/` whose first step is the credit-note route (`loyalty_return_rules`: `points_rule` null, earned points not taken back). 0 in cancel, boutique, status, question, notices. No shop can reach these while the policies are closed.
    - *Boutique sheet against another action at the same moment* (a second sheet, a cancel, a decrease): both systems refuse the sheet when the sales changed under it, and the other action completes.
 
-   **Customer import limits** (main #476, reader from C11/C14): 50,000 rows, 100 columns, 10 MB, with Laravel's own message in both languages; a formula cell is read as its stored value and never computed. 6 scenarios. The named 501 for some file kinds is gone.
+   **Customer import limits** (main #476, reader from C11/C14): 50,000 rows, 100 columns, 10 MB, with Laravel's own message in both languages; a formula cell is read as its stored value and never computed. 7 scenarios; import 39 of 39. Mutants: 18 of 18 in the import and 1 of 1 in the headers. One had survived because a later step overwrote the message; those scenarios now end at the upload. Not compared: a plain file above 10 MB, because PHP's own upload limit in the test server answers first (an archive that unpacks above 200 MB is compared). The named 501 for some file kinds is gone.
 
    **Security headers:** one implementation, C4's `settings/headers.ts`. C8 calls it only where `merchant()` is not on the path: the customer portal, and the 409 for an export from another shop's page.
 
@@ -49,7 +49,6 @@
 3. **In progress**
    - C8's full suite on a clean slot of the merged tree (`afd526686`, with integration `8a5116650`): services 31,561 and access 1,625, 0 different; pages, writes and races still running.
    - `run-all.sh` on `12ba0e7bc`, never restarted: 11 suites pass so far (up to C2). 4 fail: T3D (below), T5A (`?a.b=1`, C4), T5lang (a type error in C4's file at that commit), C1 (`libfaketime` missing in this environment). C3 onward still running.
-   - Mutants for the import limits and the headers: running, no result yet.
 
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.

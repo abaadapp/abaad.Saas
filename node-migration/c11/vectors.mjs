@@ -26,7 +26,7 @@ const money = (max = 200) => { const k = int(6); return k === 0 ? int(max) : k =
 const dec = (v) => Number(v).toFixed(3)
 const maybe = (v, p = 0.3) => (r() < p ? null : v)
 const day = () => `2026-${String(1 + int(12)).padStart(2, '0')}-${String(1 + int(28)).padStart(2, '0')}`
-const orderItem = (id) => { const q = r() < 0.04 ? 0 : 1 + int(60), cost = money(50); return { id, product_id: maybe(1 + int(9), 0.2), cost: dec(cost), quantity: q, received_quantity: int(q + 1), discount: r() < 0.4 ? dec(r() < 0.1 ? 0 : Math.min(cost * q, money(20))) : null } }
+const orderItem = (id) => { const q = r() < 0.04 ? 0 : 1 + int(60), cost = money(50); return { id, product_id: maybe(1 + int(9), 0.2), cost: dec(cost), quantity: q, received_quantity: int(q + 1), discount: r() < 0.4 ? dec(r() < 0.1 ? 0 : q ? Math.min(cost * q, money(20)) : money(20)) : null } }
 const noteLine = (id, items) => { const it = r() < 0.85 ? pick(items) : null; return { id, product_id: maybe(1 + int(9), 0.15), purchase_order_item_id: it?.id ?? null, quantity: dec(int(12)), cost: it ? dec(totals.netUnitCost(Number(it.cost), it.quantity, it.discount === null ? null : Number(it.discount))) : dec(money(50)) } }
 const map = (items) => new Map(items.map((i) => [i.id, i]))
 const bill = (i) => { const total = money(300); return { id: i + 1, total: dec(total), paid: dec(r() < 0.5 ? 0 : r() < 0.3 ? total : money(total || 1)), due_at: r() < 0.2 ? '2026-06-01' : maybe(day()), issued_at: r() < 0.3 ? '2026-05-01' : day(), approval_status: 'معتمد' } }

@@ -122,6 +122,11 @@ export const VERDICTS = [
   ['support/settlements.ts', 'await lockShop(x)', null, 'approve(): find() locks the settlement row and members() its bills, and settlement_open.ts locks the same settlement row before it adds a bill. pay() and reverse() are killed by the parallel run.'],
   ['support/supplier_payments.ts', 'await lockShop(x)', null, 'nextReference(): post() has taken the same lock earlier in the same transaction. The other calls are killed by the parallel run.'],
   ['support/goods_receipts.ts', 'await lockShelves(x.conn, x.bid, (await orderItems', null, 'record() writes no product; the order row that it locks next serialises the receipts of one order.'],
+  // ── قيمةٌ لا يقرؤها أحدٌ في الفرع الآخر
+  ['support/goods_receipts.ts', 'num(item.discount) > 0', null, 'Without a discount a note line takes its cost from the order line, and no route changes either afterwards: both forms multiply the same three-decimal cost by the same whole number.'],
+  ['support/supplier_payments.ts', 'settle', 'true', 'The amount is read only when settle is true, or for the fingerprint of a request key, which is null then.'],
+  ['paper/runtime.ts', "re.slice(re.lastIndexOf('/') + 1).includes('u')", 'true', 'The patterns without the flag split at line ends only, where the flag changes nothing.'],
+  ['suppliers.ts', 'byBytes', 'false', 'false already in this configuration; the other order is run by t5a (collator).'],
   // ── قواعدُ الطلب تسبق
   ['ctx.ts', 'Number.isNaN(n)', 'false', 'int() turns NaN into 0 itself, and what is given to float() directly is null or has passed the numeric rule.'],
   ['orders.ts', '!items.length', 'false', 'items: min:1 and items.*.quantity: integer, min:1 leave at least one line; lines() drops only quantities below 1.'],

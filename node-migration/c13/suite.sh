@@ -33,6 +33,7 @@ hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/Man
   restart bash servers.sh start; }
 # servers.sh waits a fixed nine seconds; on a loaded machine that is too short and the owner's first check says «not registered»
 ready() { for i in $(seq 1 60); do [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/admin/expenses")" = 419 ] && [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ABAAD_LARAVEL_PORT/login")" = 200 ] && return; sleep 2; done; echo "# servers not ready after two minutes"; }
+export NODE_OPTIONS="${NODE_OPTIONS:-} --import $POC/c13/net_retry.mjs"   # every suite's client: no idle socket left to go stale (c2 and c7 stopped on that); it leaves the server's own process alone
 own() { ready; run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
   c8) python3 c8/hooks.py; restart bash servers.sh start; own ;;
@@ -46,7 +47,8 @@ case "$ID" in
   c16) export C16_PYTHON="${C16_PYTHON:-$HOME/venv/bin/python}" ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1; hook_c9; python3 c16/hooks.py; restart true; bash c16/up.sh start; own; bash c16/up.sh stop > /dev/null 2>&1 ;;
   c12) cp server/.env "$OUT/server.env.keep"; export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1; python3 c12/hooks.py; restart bash servers.sh start; own ;;   # the queue, Meta's closed port and the synthetic keys its scenarios expect
   c10) tar czf "$OUT/laravel.tgz" -C laravel-ref app lang; cp ../lang/en.json "$OUT/en.keep"; python3 c10/hooks.py; own ;;   # compares with Laravel PLUS C10's four security fixes (c10/laravel-fix.patch, not in main): only inside this step
-  c11) [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
+  c11) F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1; [ -f $F ] && export C11_FAKETIME="${C11_FAKETIME:-$F}"   # the system's own: the harness copy is built for another C library and `node` refuses it
+    [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

@@ -80,7 +80,7 @@ export function restoreDisk(files) {
     rmSync(resolve(DISK, f))
     try { rmdirSync(resolve(DISK, f, '..')) } catch { /* فيه غيرُه */ } // مجلّدٌ لم يكن: يُنشئه أوّلُ مرفقٍ في كلّ مرّة
   }
-  for (const [f, b] of Object.entries(files)) if (!existsSync(resolve(DISK, f))) writeFileSync(resolve(DISK, f), Buffer.from(b, 'base64'))
+  for (const [f, b] of Object.entries(files)) if (!existsSync(resolve(DISK, f))) { mkdirSync(resolve(DISK, f, '..'), { recursive: true }); writeFileSync(resolve(DISK, f), Buffer.from(b, 'base64')) }
 }
 
 // ───── البناء بمسارات Laravel ─────

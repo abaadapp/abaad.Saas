@@ -72,6 +72,10 @@ export function normalizeNumbers(input: any, key = ''): any {
   const ascii = toAscii(input)
   return E.NUMBER_FIELDS.includes(key) ? normalizeNumber(ascii) : ascii
 }
+<<<<<<< HEAD
+=======
+
+>>>>>>> origin/migration/nodejs
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
   spent_at: string | null; due_date: string | null; branch_id: number | null
@@ -185,7 +189,11 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
       // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
+<<<<<<< HEAD
       const M = E.MESSAGES[input.locale ?? 'ar'] ?? E.MESSAGES.ar // وصفُ القيد بلغة الطلب
+=======
+      const M = E.MESSAGES[input.locale === 'en' ? 'en' : 'ar'] // وصف القيد بلغة المستخدم كما `__('مصروف: ')` في Laravel
+>>>>>>> origin/migration/nodejs
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
       // ‎Books::payingAccount‎: «bank» تحلّها post إلى ورقة البنك الرئيسيّ (Bank::leaf)، وما غاب من حسابات النظام تُنشئه
       const credit = E.BANK_METHODS.includes(input.method.trim()) ? 'bank' : 'cash'

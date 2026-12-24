@@ -9,8 +9,8 @@ const T4Controller = () => import('#controllers/t4_controller')
 
 router.get('/admin/branches', [T4Controller, 'branches'])
 router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
-router.put('/admin/branches/:id', [T4Controller, 'branchUpdate'])
-router.get('/route-groups/:group', [T4Controller, 'routeGroup'])
+router.put('/admin/branches/:id', [T4Controller, 'branchUpdate']).where('id', router.matchers.number())
+router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
 router.get('/__t4/decisions', [T4Controller, 'decisions'])
 router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
 
@@ -42,16 +42,27 @@ router.get('/admin/inventory/adjustments', [T5aController, 'adjustments'])
 registerFromManifest({ 'admin.addons.index': [T5aController, 'addons'] })
 router.get('/admin/products', [T5aController, 'productsIndex'])
 router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')
-router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')
-router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')
+router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show').where('id', router.matchers.number())
+router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit').where('id', router.matchers.number())
 
 // T5B — كتابة المخزون الفوريّة (تعديلات، جرد، حركة يدويّة) والمنتج بلا صور/وصفات/مقاسات
 const T5bController = () => import('#controllers/t5b_controller')
 router.post('/admin/inventory/adjustments', [T5bController, 'adjustmentStore'])
 router.post('/admin/inventory/stocktake', [T5bController, 'stocktakeApply'])
 router.post('/admin/inventory/movements', [T5bController, 'movementStore'])
+registerFromManifest({
+  'admin.inventory.stockCount': [T5bController, 'stockCountShow'],
+  'admin.inventory.stockCount.start': [T5bController, 'stockCountStart'],
+  'admin.inventory.stockCount.lines': [T5bController, 'stockCountLines'],
+  'admin.inventory.stockCount.empty': [T5bController, 'stockCountEmpty'],
+  'admin.inventory.stockCount.approve': [T5bController, 'stockCountApprove'],
+  'admin.inventory.stockCount.void': [T5bController, 'stockCountVoid'],
+})
 router.post('/admin/products', [T5bController, 'productStore'])
 router.put('/admin/products/:id', [T5bController, 'productUpdate']).where('id', router.matchers.number())
 router.patch('/admin/products/:id/quick', [T5bController, 'productQuick']).where('id', router.matchers.number())
 router.post('/admin/products/:id/toggle', [T5bController, 'productToggle']).where('id', router.matchers.number())
 router.delete('/admin/products/:id', [T5bController, 'productDestroy']).where('id', router.matchers.number())
+
+// T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
+await import('./routes_t12.js')

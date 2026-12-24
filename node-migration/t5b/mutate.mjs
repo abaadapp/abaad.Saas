@@ -25,15 +25,31 @@ const MUTANTS = [
   M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
   M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
   M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
+  // ── تنبيه التداخل مع سندات الموردين (يقتلها سيناريو expense-overlap) ──
+  M('o01', 'controllers/t2_controller.ts', "if (!['1', 'true', 'on', 'yes'].includes(String(body.acknowledge_overlap ?? '').toLowerCase())) {", "if (false) {", ['SCN:expense-overlap'], 'the overlap warning is never shown: the expense is written without acknowledgement'),
+  M('o02', 'controllers/t2_controller.ts', "      await stampLive(db, user.business_id as number) // كتابةُ activity_logs", "      // (mutant) // كتابةُ activity_logs", ['SCN:expense-overlap'], 'the failure-log live stamp is dropped'),
+  M('o03', 'controllers/t2_controller.ts', "    await stampLive(db, user.business_id as number) // LiveStamp::flush", "    // (mutant) // LiveStamp::flush", ['SCN:expense-overlap'], 'the live stamp after the expense is dropped'),
+  M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
+  M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
+  M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
+  // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
+  M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
   // ── حارس T4 المشترك: ضيف ن١/ن٢ ──
   M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
   M('g03', 'controllers/t4_controller.ts', "return /[\\/+]json$/.test(accept) || (ajax && !ctx.request.header('x-pjax') && any)", "return /[\\/+]json$/.test(accept)", ['G'], 'a bare XHR (Accept */*) is not treated as a JSON client'),
+  // ── صفحة الخطأ (errors::minimal) وقيود المعرّف ──
+  M('e01', 't12/error_page.ts', "403: 'Forbidden', 404:", "403: 'Forbiden', 404:", ['EP'], 'the 403 page title is wrong'),
+  M('e02', 'core/error_page.ts', "419: 'Page Expired', ", "", ['EP'], 'a 419 answer stays a bare text instead of the Laravel page'),
+  M('e03', 'core/error_page.ts', "status === 403 && message ? message : null", "null", ['EP'], 'the 403 page loses the abort message'),
+  M('e04', '../start/routes.ts', ".as('t5a.products.edit').where('id', router.matchers.number())", ".as('t5a.products.edit')", ['EP'], 'the numeric id constraint is dropped: a non-numeric id reaches the guard first'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
-  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'quick edit changes the quantity without stock.adjust'),
-  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'the product form changes the quantity without stock.adjust'),
+  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'quick edit changes the quantity without stock.adjust'),
+  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'the product form changes the quantity without stock.adjust'),
+  M('q01', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'quick edit changes the quantity without stock.adjust'),
+  M('q02', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'the product form changes the quantity without stock.adjust'),
   // ── عزل المتجر والفرع ──
   M('t01', 't5b/inventory.ts', "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null'", "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null or id = $2'", ['P', 'A'], 'a branch of another shop is accepted'),
   M('t02', 't5b/inventory.ts', "`select * from products where business_id = $1 and id = $2${withTrashed ? '' : ' and deleted_at is null'}`", "`select * from products where id = $2 or business_id = $1${withTrashed ? '' : ' and deleted_at is null'}`", ['P', 'A'], 'a product of another shop is found'),
@@ -44,20 +60,21 @@ const MUTANTS = [
   M('a01', 't5b/inventory.ts', "(WASTE.includes(reason) ? -Math.abs(delta) : delta)", "delta", ['A'], 'a waste reason with a positive number adds stock'),
   M('a02', 't5b/inventory.ts', "const WASTE = ['تلف', 'فقد']", "const WASTE = ['تلف']", ['A'], 'the loss reason does not reduce stock'),
   M('a03', 't5b/inventory.ts', "if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {\n        // RuntimeException", "if (false) {\n        // RuntimeException", ['A', 'C'], 'an adjustment may take more than the branch holds (negative shelf)'),
-  M('a04', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", ['C'], 'the shelf lock is dropped in adjustments'),
-  M('a05', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      await T5.lockShelves(c, bid, [Number(product.id)])\n      const last", ['C'], 'lock order reversed: the shop before the shelf (deadlock risk)'),
-  M('a06', 't5b/inventory.ts', "      await c.query('select id from businesses where id = $1 for update', [bid])\n      const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number\n      const n =", "      const last = (await c.query('select number from stock_adjustments where business_id = $1 order by id desc limit 1', [bid])).rows[0]?.number\n      const n =", ['C'], 'the SA number is computed without the shop lock (duplicates)'),
+  M('a04', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      // الرفّ", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      // الرفّ", ['LO', 'C'], 'the shelf lock is dropped in adjustments'),
+  M('a05', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, [Number(product.id)])\n      await c.query('select id from businesses where id = $1 for update', [bid])\n      // الرفّ", "      await c.query('select id from businesses where id = $1 for update', [bid])\n      await T5.lockShelves(c, bid, [Number(product.id)])\n      // الرفّ", ['LO'], 'lock order reversed: the shop before the shelf (deadlock risk)'),
+  M('a06', 't5b/inventory.ts', "      await c.query('select id from businesses where id = $1 for update', [bid])\n      // الرفّ", "      // الرفّ", ['C'], 'the SA number is computed without the shop lock (duplicates)'),
   M('a07', 't5b/inventory.ts', "const value = round3(Math.abs(delta) * cost)", "const value = Math.round(Math.abs(delta) * cost * 100) / 100", ['A'], 'the loss value is rounded to hundredths'),
-  M('a08', 't5b/inventory.ts', "const cost = round3(f(product.cost))\n    const value", "const cost = 0\n    const value", ['A'], 'cost_at_time is not copied'),
+  M('a08', 't5b/inventory.ts', "const cost = round3(f(product.cost))\n      const value", "const cost = 0\n      const value", ['A'], 'cost_at_time is not copied'),
   M('a09', 't5b/inventory.ts', "      await T5.ensureAllocated(c, bid, product.id, Number(product.quantity))\n      if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {", "      if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {", ['A'], 'the allocation of an unallocated product is skipped'),
   M('a10', 't5b/inventory.ts', "bid, value, loss: delta < 0, description: M.adj_desc", "bid, value, loss: delta > 0, description: M.adj_desc", ['A'], 'loss and gain accounts are swapped in adjustments'),
   M('a11', 't5b/inventory.ts', "if (delta > 0) await T5.adjust(c, bid, branch.id, product.id, delta)\n      await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [product.id, delta])\n      await T5.note(c, { bid, branchId: branch.id, product, type: delta > 0", "await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [product.id, delta])\n      await T5.note(c, { bid, branchId: branch.id, product, type: delta > 0", ['A'], 'a gain does not reach the branch shelf'),
+  M('a13', 't5b/inventory.ts', "      product = fresh\n", "", ['CR'], 'the cost and quantity are read before the shelf lock, not after (ف١)'),
   M('a12', 't5b/inventory.ts', "      shop_bears_loss: ['sometimes', 'nullable', 'boolean'],", "", ['A'], 'the shop_bears_loss rule is dropped'),
   M('a13', 't5b/inventory.ts', "quantity_delta: ['required', 'integer', 'not_in:0'],", "quantity_delta: ['required', 'integer'],", ['A'], 'a zero adjustment is accepted'),
   // ── الجرد ──
   M('s01', 't5b/inventory.ts', "const delta = loss ? -counted : counted - book", "const delta = loss ? counted : counted - book", ['S'], 'loss mode adds the counted quantity instead of removing it'),
   M('s02', 't5b/inventory.ts', "if (delta < 0) shortage += Math.abs(delta) * cost; else surplus += delta * cost", "if (delta < 0) shortage += Math.abs(delta) * cost; else shortage += delta * cost", ['S'], 'surplus is booked as a shortage'),
-  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))\n", "", ['C'], 'the stocktake does not lock the shelves'),
+  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))\n", "", ['LO', 'C'], 'the stocktake does not lock the shelves'),
   M('s04', 't5b/inventory.ts', "counts: ['required', 'array'],", "counts: ['nullable', 'array'],", ['S'], 'an empty stocktake is accepted'),
   M('s05', 't5b/inventory.ts', "const book = Number(books[Number(product.id)]?.[Number(branch.id)] ?? 0)", "const book = Number(product.quantity)", ['S'], 'the stocktake compares with the company total instead of the branch book'),
   M('s06', 't5b/inventory.ts', "await recordLoss(c, { ...base, value: surplus, loss: false,", "await recordLoss(c, { ...base, value: 0, loss: false,", ['S'], 'the surplus entry is not booked'),
@@ -67,7 +84,6 @@ const MUTANTS = [
   M('m02', 't5b/inventory.ts', "if (delta === 0) return { noDiff: true } as const", "", ['M'], 'a zero-difference movement is recorded'),
   // ── القيد ──
   M('l01', 't5b/kit.ts', "? [{ account: 'other_expenses', debit: value }, { account: 'inventory', credit: value }]", "? [{ account: 'other_expenses', credit: value }, { account: 'inventory', debit: value }]", ['A', 'S'], 'the loss entry has debit and credit flipped'),
-  M('l02', 't5b/kit.ts', "  if (!o.loss) return\n  const ref", "  const ref", ['A', 'S'], 'a gain also writes an expense row'),
   M('l03', 't5b/kit.ts', "  if (value <= 0) return\n  const lines", "  const lines", ['A'], 'a zero-value loss still writes an empty entry'),
   // ── المنتج ──
   M('r01', 't5b/product.ts', "if (onHand !== 0 && !phpBool(e.body.ack_stock)) {", "if (false) {", ['R'], 'a product with stock is deleted without the acknowledgement'),
@@ -105,10 +121,18 @@ try {
       reseed(); restartNode()
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         const isT2 = m.groups[0] === 'T2'
+        const gp = m.groups[0].startsWith('GET:') ? m.groups[0].slice(4) : null // طفرةٌ تقتلها مقارنة GET الآليّة على مساراتٍ مطابقة للتعبير
+        const scn = m.groups[0].startsWith('SCN:') ? m.groups[0].slice(4) : null // طفرةٌ يقتلها سيناريو مطابقة (auto/scenario.mjs)
         if (isT2) sh('php', ['t2/seed.php'])
-        const r = isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
+        const r = gp ? sh('node', ['auto/get-parity.mjs', '--routes', gp, '--full', '--actors', 'all'], { timeout: 600000 }) : scn ? sh('node', ['auto/scenario.mjs', '--file', resolve(POC, 'auto/scenarios', scn + '.mjs')], { timeout: 600000 }) : isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
         const out = (r.stdout ?? '') + (r.stderr ?? '')
-        if (isT2) {
+        if (gp) {
+          const bad = /diffs=(\d+)/.exec(out); const n501 = /node501=(\d+)/.exec(out)
+          if (bad && (Number(bad[1]) > 0 || Number(n501?.[1] ?? 0) > 0)) { status = 'killed'; by = `auto-get ${gp}: diffs=${bad[1]} node501=${n501?.[1]}` } else if (!bad) { status = 'killed'; by = `auto-get ${gp}: crashed (exit ${r.status})` }
+        } else if (scn) {
+          const bad = /failed=(\d+)/.exec(out)
+          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `scenario ${scn}: ${bad[1]} failed` } else if (!bad) { status = 'killed'; by = `scenario ${scn}: crashed (exit ${r.status})` }
+        } else if (isT2) {
           const bad = /(\d+) ساقط/.exec(out)
           if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = r.status !== 0 ? 'killed' : 'invalid'; by = `T2: crashed or no summary (exit ${r.status})` }
         } else {

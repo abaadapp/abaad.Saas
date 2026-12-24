@@ -36,7 +36,16 @@ export async function page(base, jar, method, path, body, opts = {}) {
   const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
   return { status: r.status, location: r.headers.get('location'), text, json, generic: r.headers.get('x-t3-generic') === '1', flash: await flashOf(jar) }
 }
-export async function sidOf(jar) { return (await q('select id from sessions where user_id = $1 order by last_activity desc, id limit 1', [jar.id]))[0]?.id }
+// last_activity بالثواني: جلستان لمستخدمٍ واحد في الثانية نفسها كانتا تُحلّان إلى جلسةٍ واحدة فيُقرأ الوميض من جلسةٍ غير جلسة الجار
+// (سبب فشل R-update-perm/R-quick المتقطّع: قُرئ توست نجاحٍ قديم من جلسة inventory_a الأولى بينما كان الردّ الفعليّ رفضًا ولم يُكتب شيء).
+// الآن: لا تُعطى جلسةٌ سبق أن نُسبت إلى جارٍ آخر.
+const CLAIMED = new Set()
+export async function sidOf(jar) {
+  const rows = await q('select id from sessions where user_id = $1 order by last_activity desc, id desc', [jar.id])
+  const sid = rows.find((r) => !CLAIMED.has(r.id))?.id ?? rows[0]?.id
+  if (sid) CLAIMED.add(sid)
+  return sid
+}
 async function flashOf(jar) {
   const sid = jar.sid ?? await sidOf(jar)
   const row = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where id = $1`, [sid]))[0]?.p ?? {}
@@ -131,7 +140,8 @@ export async function both(group, name, run, { keep = 'node', expect, notPorted 
   const nraw = await Promise.all(raw.map(([t, c]) => rawText(nch, t, c)))
   if (keep === 'none') await undo(nch, b0)
 
-  if (notPorted) {
+  // notPorted: 501 مسمّى بلا كتابة حيث المسار ما زال غير منقول على هذا الفرع؛ وحيث نُقل (الشجرة المدموجة) لا يُقبل «أيّ شيء» بل تُقارَن الحالة بـLaravel كاملةً كأيّ حالة منقولة
+  if (notPorted && nr.status === 501) {
     check('N', name + ' — refused as not ported (501) and nothing written', nr.status === 501 && Object.keys(nch).length === 0, { status: nr.status, text: nr.text.slice(0, 200), wrote: Object.keys(nch) })
     if (keep !== 'none' && Object.keys(nch).length) await undo(nch, b0)
     return { lr, nr, lch, nch }

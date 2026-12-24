@@ -83,7 +83,8 @@ async function both(group, name, jar, body, { keep = 'node', opts = {}, expect, 
   const nr = await post(N, jar, body, opts); const nch = await changes(b0); const nsnap = await rawSnapshot(nch); const nbasis = await rawBasis(nch)
   if (keep === 'none') await undo(nch)
 
-  if (notPorted) {
+  // notPorted: 501 مسمّى بلا كتابة حيث المسار ما زال غير منقول على هذا الفرع؛ وحيث نُقل (الشجرة المدموجة) لا يُقبل «أيّ شيء» بل تُقارَن الحالة بـLaravel كاملةً كأيّ حالة منقولة
+  if (notPorted && nr.status === 501) {
     check('N', name + ' — refused as not ported (501) and nothing written', nr.status === 501 && Object.keys(nch).length === 0, { status: nr.status, text: nr.text.slice(0, 200), wrote: Object.keys(nch) })
     if (keep !== 'none' && Object.keys(nch).length) await undo(nch)
     return { lr, nr, lch, nch }

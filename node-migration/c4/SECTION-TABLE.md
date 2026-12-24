@@ -1,6 +1,6 @@
 # C4 — جدول القسم (مولَّد: node c4/section-table.mjs)
 
-المسارات: 63 · مسجَّلة في Node: 48
+المسارات: 63 · مسجَّلة في Node: 52
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan
 
@@ -10,9 +10,9 @@
 | POST | /admin/alerts | admin.alerts.store | CustomAlertController@store (app/Http/Controllers/Admin/CustomAlertController.php:19) | كتابة غير ماليّة | مسجَّل |  |
 | DELETE | /admin/alerts/{id} | admin.alerts.destroy | CustomAlertController@destroy (app/Http/Controllers/Admin/CustomAlertController.php:48) | كتابة غير ماليّة | مسجَّل |  |
 | PUT | /admin/alerts/{id} | admin.alerts.update | CustomAlertController@update (app/Http/Controllers/Admin/CustomAlertController.php:32) | كتابة غير ماليّة | مسجَّل |  |
-| POST | /admin/backup/frequency | admin.backup.frequency | BackupController@frequency (app/Http/Controllers/BackupController.php:91) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
-| POST | /admin/backup/latest/restore | admin.backup.latest.restore | BackupController@restoreLatest (app/Http/Controllers/BackupController.php:163) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
-| POST | /admin/backup/restore | admin.backup.restore | BackupController@restore (app/Http/Controllers/BackupController.php:198) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| POST | /admin/backup/frequency | admin.backup.frequency | BackupController@frequency (app/Http/Controllers/BackupController.php:91) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| POST | /admin/backup/latest/restore | admin.backup.latest.restore | BackupController@restoreLatest (app/Http/Controllers/BackupController.php:163) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| POST | /admin/backup/restore | admin.backup.restore | BackupController@restore (app/Http/Controllers/BackupController.php:198) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
 | GET | /admin/branch/{branch}/switch | admin.branch.switch | BranchController@switch (app/Http/Controllers/Admin/BranchController.php:26) | قراءة | مسجَّل |  |
 | GET | /admin/branches | admin.branches.index | PageController@branchesIndex (app/Http/Controllers/Admin/PageController.php:244) | قراءة | مسجَّل |  |
 | POST | /admin/branches | admin.branches.store | BranchController@store (app/Http/Controllers/Admin/BranchController.php:48) | كتابة غير ماليّة | مسجَّل |  |
@@ -39,7 +39,7 @@
 | DELETE | /admin/job-titles/{id} | admin.jobTitles.destroy | JobTitleController@destroy (app/Http/Controllers/Admin/JobTitleController.php:141) | كتابة غير ماليّة | مسجَّل |  |
 | PUT | /admin/job-titles/{id} | admin.jobTitles.update | JobTitleController@update (app/Http/Controllers/Admin/JobTitleController.php:103) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/language | admin.language.update | LanguageController@update (app/Http/Controllers/Admin/LanguageController.php:33) | كتابة غير ماليّة | مسجَّل |  |
-| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | — |  |
+| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | مسجَّل | **غير مكتمل**: ‎501‎ لمتجرٍ له رقمُ واتساب خاصّ أو رابطُ ربطٍ حديث (مصادرُ الجرس الثلاثة في shell/bell.ts: C10/C16) |
 | POST | /admin/settings | admin.settings.update | SettingController@update (app/Http/Controllers/Admin/SettingController.php:332) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/accounting-policies | admin.settings.accountingPolicies.update | AccountingPolicyController@update (app/Http/Controllers/Admin/AccountingPolicyController.php:21) | مال/باقة | مسجَّل | يكتب صفَّ إعدادٍ وسطرَ سجلّ؛ وأثرُه على قيود ما يصدر بعده لمسار الدفتر |
 | GET | /admin/settings/customer-portal | admin.settings.portal.index | RibbonPortalController@settings (app/Http/Controllers/Admin/RibbonPortalController.php:76) | قراءة | مسجَّل |  |
@@ -50,42 +50,42 @@
 | POST | /admin/settings/documents/brand | admin.settings.documents.brand | TemplateController@brand (app/Http/Controllers/Admin/TemplateController.php:80) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/documents/cover | admin.settings.documents.cover | TemplateController@cover (app/Http/Controllers/Admin/TemplateController.php:104) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/logo | admin.settings.logo | SettingController@logo (app/Http/Controllers/Admin/SettingController.php:583) | كتابة غير ماليّة | مسجَّل |  |
-| POST | /admin/settings/recovery-email | admin.settings.recovery.start | RecoveryEmailController@start (app/Http/Controllers/Admin/RecoveryEmailController.php:54) | كتابة غير ماليّة | — |  |
-| POST | /admin/settings/recovery-email/confirm | admin.settings.recovery.confirm | RecoveryEmailController@confirm (app/Http/Controllers/Admin/RecoveryEmailController.php:113) | كتابة غير ماليّة | — |  |
+| POST | /admin/settings/recovery-email | admin.settings.recovery.start | RecoveryEmailController@start (app/Http/Controllers/Admin/RecoveryEmailController.php:54) | كتابة غير ماليّة | مسجَّل |  |
+| POST | /admin/settings/recovery-email/confirm | admin.settings.recovery.confirm | RecoveryEmailController@confirm (app/Http/Controllers/Admin/RecoveryEmailController.php:113) | كتابة غير ماليّة | مسجَّل |  |
 | GET | /admin/settings/templates/{type} | admin.settings.templates.edit | TemplateController@edit (app/Http/Controllers/Admin/TemplateController.php:31) | قراءة | مسجَّل |  |
 | POST | /admin/settings/templates/{type} | admin.settings.templates.update | TemplateController@update (app/Http/Controllers/Admin/TemplateController.php:49) | كتابة غير ماليّة | مسجَّل |  |
-| POST | /admin/settings/templates/{type}/preview | admin.settings.templates.preview | TemplateController@preview (app/Http/Controllers/Admin/TemplateController.php:133) | كتابة غير ماليّة | — |  |
+| POST | /admin/settings/templates/{type}/preview | admin.settings.templates.preview | TemplateController@preview (app/Http/Controllers/Admin/TemplateController.php:133) | كتابة غير ماليّة | مسجَّل |  |
 | GET | /admin/settings/trash | admin.settings.trash | TrashController@index (app/Http/Controllers/Admin/TrashController.php:77) | قراءة | مسجَّل |  |
 | GET | /admin/setup | admin.setup.index | SetupController@index (app/Http/Controllers/Admin/SetupController.php:29) | قراءة | مسجَّل |  |
 | POST | /admin/setup/confirm | admin.setup.confirm | SetupController@confirm (app/Http/Controllers/Admin/SetupController.php:64) | كتابة غير ماليّة | مسجَّل |  |
-| GET | /admin/subscription/addons | admin.subscription.addons | SubscriptionAddonController@index (app/Http/Controllers/Admin/SubscriptionAddonController.php:49) | مال/باقة | — | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
-| PUT | /admin/subscription/addons/{id}/renews | admin.subscription.addons.renews | SubscriptionAddonController@renews (app/Http/Controllers/Admin/SubscriptionAddonController.php:94) | مال/باقة | — | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
+| GET | /admin/subscription/addons | admin.subscription.addons | SubscriptionAddonController@index (app/Http/Controllers/Admin/SubscriptionAddonController.php:49) | مال/باقة | عند C10 | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
+| PUT | /admin/subscription/addons/{id}/renews | admin.subscription.addons.renews | SubscriptionAddonController@renews (app/Http/Controllers/Admin/SubscriptionAddonController.php:94) | مال/باقة | عند C10 | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan → may:business.export → throttle:10,1
 
 | الطريقة | المسار | الاسم | المتحكّم | الصنف | في Node | ملاحظة |
 |---|---|---|---|---|---|---|
-| POST | /admin/archives | admin.archives.store | BusinessArchiveController@store (app/Http/Controllers/Admin/BusinessArchiveController.php:155) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| POST | /admin/archives | admin.archives.store | BusinessArchiveController@store (app/Http/Controllers/Admin/BusinessArchiveController.php:155) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan → may:business.export
 
 | الطريقة | المسار | الاسم | المتحكّم | الصنف | في Node | ملاحظة |
 |---|---|---|---|---|---|---|
-| GET | /admin/archives/{archive}/download | admin.archives.download | BusinessArchiveController@download (app/Http/Controllers/Admin/BusinessArchiveController.php:215) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
-| GET | /admin/backup/download | admin.backup.download | BackupController@download (app/Http/Controllers/BackupController.php:45) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
-| GET | /admin/backup/latest/download | admin.backup.latest.download | BackupController@downloadLatest (app/Http/Controllers/BackupController.php:126) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| GET | /admin/archives/{archive}/download | admin.archives.download | BusinessArchiveController@download (app/Http/Controllers/Admin/BusinessArchiveController.php:215) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| GET | /admin/backup/download | admin.backup.download | BackupController@download (app/Http/Controllers/BackupController.php:45) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| GET | /admin/backup/latest/download | admin.backup.latest.download | BackupController@downloadLatest (app/Http/Controllers/BackupController.php:126) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan → throttle:6,1
 
 | الطريقة | المسار | الاسم | المتحكّم | الصنف | في Node | ملاحظة |
 |---|---|---|---|---|---|---|
-| POST | /admin/backup/create | admin.backup.create | BackupController@create (app/Http/Controllers/BackupController.php:110) | خارج الدفعة | — | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
+| POST | /admin/backup/create | admin.backup.create | BackupController@create (app/Http/Controllers/BackupController.php:110) | خارج الدفعة | عند C10 | نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها |
 
 ## web → auth → export.tenant → tenant → business → panel → ability → plan → throttle:10,1
 
 | الطريقة | المسار | الاسم | المتحكّم | الصنف | في Node | ملاحظة |
 |---|---|---|---|---|---|---|
-| POST | /admin/subscription/addons | admin.subscription.addons.request | SubscriptionAddonController@request (app/Http/Controllers/Admin/SubscriptionAddonController.php:59) | مال/باقة | — | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
+| POST | /admin/subscription/addons | admin.subscription.addons.request | SubscriptionAddonController@request (app/Http/Controllers/Admin/SubscriptionAddonController.php:59) | مال/باقة | عند C10 | طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك |
 
 ## web
 

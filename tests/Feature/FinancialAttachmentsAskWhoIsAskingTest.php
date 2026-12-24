@@ -63,7 +63,7 @@ class FinancialAttachmentsAskWhoIsAskingTest extends TestCase
         $this->actingAs($this->owner)->post(route('admin.purchases.invoices.store'), [
             'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-1',
             'issued_at' => now()->toDateString(), 'subtotal' => 100, 'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('فاتورة سبتمبر.pdf', 20, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('فاتورة سبتمبر.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $invoice = SupplierInvoice::firstOrFail();
@@ -82,7 +82,7 @@ class FinancialAttachmentsAskWhoIsAskingTest extends TestCase
         $this->actingAs($this->owner)->post(route('admin.purchases.invoices.store'), [
             'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-1',
             'issued_at' => now()->toDateString(), 'subtotal' => 100, 'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('ورقة.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('ورقة.pdf', "%PDF-1.4\n%%EOF\n"),
         ]);
 
         $this->actingAs($this->owner)
@@ -115,7 +115,7 @@ class FinancialAttachmentsAskWhoIsAskingTest extends TestCase
         $this->actingAs($this->owner)->post(route('admin.purchases.invoices.store'), [
             'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-1',
             'issued_at' => now()->toDateString(), 'subtotal' => 100, 'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('ورقة.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('ورقة.pdf', "%PDF-1.4\n%%EOF\n"),
         ]);
 
         $id = SupplierInvoice::firstOrFail()->id;
@@ -151,7 +151,7 @@ class FinancialAttachmentsAskWhoIsAskingTest extends TestCase
         $po->items()->create(['name' => 'باقة', 'cost' => 9, 'quantity' => 10]);
 
         $this->actingAs($this->owner)->post(route('admin.purchases.receive', $po->id), [
-            'attachment' => UploadedFile::fake()->create('بوليصة.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('بوليصة.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $note = GoodsReceiptNote::firstOrFail();
@@ -178,7 +178,7 @@ class FinancialAttachmentsAskWhoIsAskingTest extends TestCase
         $this->actingAs($this->owner)->post(route('admin.purchases.invoices.store'), [
             'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-جديد',
             'issued_at' => now()->toDateString(), 'subtotal' => 0, 'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('ورقة.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('ورقة.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasErrors('subtotal');
 
         $this->assertSame(0, SupplierInvoice::count());

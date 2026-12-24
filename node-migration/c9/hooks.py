@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """C9 — يطبّق على نسخة اختبارٍ ما يطلبه PROGRESS-C9 §8 من الملفّات المشتركة، ويوجّه نداءات الطرفين الخارجيّة إلى بديلٍ محلّيّ. لا يُودَع ناتجُه. آمنُ الإعادة."""
-import pathlib
+import pathlib, re
 poc = pathlib.Path(__file__).resolve().parent.parent
 routes = poc / 'server/start/routes.ts'
 s = routes.read_text()
+# مسارا الفروع صارا في routes_c4؛ وسطرُ c4/hooks.py لا يطابق صيغة nodejs الأحدث (‎.where‎)
+if 'routes_c4' in s:
+    s = re.sub(r"^router\.(?:get|put)\('/admin/branches(?:/:id)?', \[T4Controller.*\n", '', s, flags=re.M)
+    routes.write_text(s)
 if 'routes_c9' not in s:
     routes.write_text(s + "\nimport './routes_c9.js'\n")
 # Laravel المرجعيّ: كلُّ Http يمرّ إلى http://127.0.0.1:C9_STUB/المضيف/المسار
@@ -63,3 +67,18 @@ s = e.read_text()
 if 'IMAGES_LOADAVG' not in s:
     load = poc / 'c9/results/loadavg'; load.parent.mkdir(exist_ok=True); load.write_text('0.10 0.10 0.10 1/100 1\n')
     e.write_text(s.rstrip('\n') + f"\nIMAGES_LOADAVG={load}\n")
+
+# خادمُ Vite التطويريّ يردّ 403 على مضيفٍ لا يعرفه متى لم يلتقط بابُنا المسار؛ لا أثرَ له في النسخة المبنيّة (كما في c8/hooks.py)
+vite = poc / 'server/vite.config.ts'
+s = vite.read_text()
+if 'c9-hosts' not in s:
+    s = re.sub(r"^  server: \{ allowedHosts: .*\n", '', s, flags=re.M)
+    assert '  resolve: {\n' in s
+    vite.write_text(s.replace('  resolve: {\n', "  server: { allowedHosts: true }, // c9-hosts\n  resolve: {\n", 1))
+
+# بناءُ الإنتاج ينسخ خطوطَ C15 وملفّات إعداده (PROGRESS-C15 §8): منها إيصالُ المتجر
+a = poc / 'server/adonisrc.ts'
+s = a.read_text()
+if 'app/pdf/fonts' not in s:
+    assert s.count('  metaFiles: [\n') == 1
+    a.write_text(s.replace('  metaFiles: [\n', "  metaFiles: [\n    { pattern: 'app/pdf/fonts/*.ttf', reloadServer: false },\n    { pattern: 'app/pdf/generated/*.json', reloadServer: false },\n", 1))

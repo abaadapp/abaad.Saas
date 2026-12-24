@@ -56,7 +56,9 @@ export async function tableMeta() {
 export async function dumpState(exclude = []) {
   const m = await tableMeta(); const out = {}
   const ts = Object.keys(m).filter((t) => !exclude.includes(t))
-  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
+  // بترتيب المفتاح الأساسيّ: الترتيب الفيزيائيّ يختلف بين الجانبين لصفوفٍ متطابقة (8 من 120 بيعة)؛ والمقارنة بعده صفًّا بصفّ بكلّ أعمدته والمعرّف منها
+  const order = (t) => (m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : '')
+  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)${order(t)}), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
   for (const r of await q(sql)) out[r.t] = r.rows
   return out
 }

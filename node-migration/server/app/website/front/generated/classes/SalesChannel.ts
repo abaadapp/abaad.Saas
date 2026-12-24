@@ -5,5 +5,7 @@ import { R } from '../../runtime/index.js'
 export class SalesChannel {
   static fqcn = "App\\Support\\SalesChannel"
   static get WEBSITE(): any { return R.once(this, 'WEBSITE', () => "website") }
+  static get POS(): any { return R.once(this, 'POS', () => "pos") }
+  static get UNKNOWN(): any { return R.once(this, 'UNKNOWN', () => "unknown") }
 }
 R.register(SalesChannel)

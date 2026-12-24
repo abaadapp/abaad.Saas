@@ -1,9 +1,7 @@
 /** C16 — ‎Str::ascii()‎ (جدولُها مولَّدٌ من PHP: c16/gen-constants.php) وترويسةُ التنزيل كما يبنيها ‎HeaderUtils::makeDisposition‎ */
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { rawurlencode } from '../../settings/php.js'
-const table = JSON.parse(readFileSync(resolve(import.meta.dirname, 'ascii.json'), 'utf8')) as Record<string, string>
-export const ascii = (s: string): string => [...s].map((c) => (c <= '\x7f' ? c : (table[c] ?? ''))).join('')
+import { ASCII } from './tables.js'
+export const ascii = (s: string): string => [...s].map((c) => (c <= '\x7f' ? c : (ASCII[c] ?? ''))).join('')
 const quoted = (s: string) => (/^[a-z0-9!#$%&'*.^_`|~-]+$/i.test(s) ? s : `"${s.replace(/["\\]/g, '\\$&')}"`)
 export function disposition(name: string, kind = 'attachment'): string {
   const fallback = ascii(name).replaceAll('%', '')

@@ -772,7 +772,7 @@ export class CustomerInvoiceEdits {
     }
     $removed = R.call(
       R.call(
-        R.call(R.call($current, 'keys', []), 'reject', [
+        await R.call(R.call($current, 'keys', []), 'reject', [
           (
             ($seen: any): any =>
             ($k: any): any =>
@@ -1181,7 +1181,7 @@ export class CustomerInvoiceEdits {
     $removed = R.call(
       R.call(
         R.call(
-          R.call(R.call($existing, 'keys', []), 'reject', [
+          await R.call(R.call($existing, 'keys', []), 'reject', [
             (
               ($seen: any): any =>
               ($id: any): any =>
@@ -1247,7 +1247,7 @@ export class CustomerInvoiceEdits {
       $order,
       R.call(
         R.call(
-          R.call(
+          await R.call(
             R.call(R.call($existing, 'keys', []), 'map', [($id: any): any => R.int($id)]),
             'reject',
             [($id: any): any => F.in_array($id, $removed, true)]

@@ -2,16 +2,20 @@
 import * as assets from './assets.js'
 import * as lines from './bank_lines.js'
 import * as banks from './banks.js'
+import { bill } from './billing.js'
 import * as cheques from './cheques.js'
 import * as chart from './chart.js'
 import { fin } from './core.js'
 import * as journal from './journal.js'
 import * as movements from './movements.js'
 import * as overview from './overview.js'
+import { paper } from './paper.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
+import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
+import { behind } from '../orders/gate.js'
 
 export default class FinanceController {
   banksIndex = fin(banks.index)
@@ -46,14 +50,31 @@ export default class FinanceController {
   dues = fin(overview.dues)
 
   movementsIndex = fin(movements.index)
+  transactionPaper = fin(paper)
   movementsStore = fin(movements.store)
   receivablesIndex = fin(receivables.index)
   customerStatement = fin(receivables.statement)
+  customerBill = behind(bill)
   customerCredit = fin(receivables.credit)
   chequesIndex = fin(cheques.index)
   chequesClear = fin(cheques.clear)
   chequesBounce = fin(cheques.bounce)
   uncollected = fin(uncollected.index, 'receivables.uncollected.view')
+
+  paymentLinks = fin(settlements.links)
+  settlementCandidates = fin(settlements.candidates)
+  customerInvoices = fin(settlements.invoices)
+  settlementStore = fin(settlements.store, 'paymob.settle')
+  settlementRetry = fin(settlements.retry, 'paymob.settle')
+  settlementCancel = fin(settlements.cancel, 'paymob.settle')
+  settlementOpenDraft = fin(settlements.openDraft, 'paymob.settle')
+  settlementAdd = fin(settlements.addToDraft, 'paymob.settle')
+  settlementAddWaiting = fin(settlements.addWaiting, 'paymob.settle')
+  settlementRemove = fin(settlements.removeFromDraft, 'paymob.settle')
+  settlementDropUnsure = fin(settlements.dropUnsure, 'paymob.settle')
+  settlementPost = fin(settlements.postDraft, 'paymob.settle')
+  settlementAttribute = fin(settlements.attribute, 'paymob.settle')
+  settlementUnattribute = fin(settlements.unattribute, 'paymob.settle')
 
   payrollIndex = fin(payroll.index)
   payrollStore = fin(payroll.store)

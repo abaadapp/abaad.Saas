@@ -115,7 +115,7 @@ export async function hideCategory(f: F): Promise<Reply> {
 export async function store(f: F): Promise<Reply> {
   const { x, bid } = f
   const data = await f.r.validateSet(rules.store())
-  const paid = data.paid_from && data.paid_from !== '0' ? (data.paid_from as string) : null
+  const paid: string | null = data.paid_from ?? null
   if (paid) await assertOpen(x, bid, carbon(data.purchased_at))
   const asset = await x.insert('fixed_assets', {
     business_id: bid,

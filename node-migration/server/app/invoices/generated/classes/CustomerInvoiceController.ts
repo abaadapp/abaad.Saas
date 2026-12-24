@@ -11,6 +11,9 @@ import { DocumentTemplates } from './DocumentTemplates.js'
 import { InvoiceBranding } from './InvoiceBranding.js'
 import { Business } from './Business.js'
 import { Activity } from './Activity.js'
+import { FinancialCorrection } from './FinancialCorrection.js'
+import { CustomerInvoices } from './CustomerInvoices.js'
+import { FinancialCorrections } from './FinancialCorrections.js'
 import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
 import { Addon } from './Addon.js'
@@ -20,14 +23,15 @@ import { BoutiqueAccess } from './BoutiqueAccess.js'
 import { BoutiqueSwitches } from './BoutiqueSwitches.js'
 import { CustomerPayments } from './CustomerPayments.js'
 import { PaidLinksList } from './PaidLinksList.js'
-import { FinancialCorrections } from './FinancialCorrections.js'
-import { FinancialCorrection } from './FinancialCorrection.js'
 import { Customers } from './Customers.js'
 import { Customer } from './Customer.js'
 import { Vat } from './Vat.js'
 import { PaymentLinks } from './PaymentLinks.js'
-import { CustomerInvoices } from './CustomerInvoices.js'
 import { CustomerCreditNote } from './CustomerCreditNote.js'
+import { BoutiqueAmountCap } from './BoutiqueAmountCap.js'
+import { AccountingPolicies } from './AccountingPolicies.js'
+import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
+import { CreditNoteOrders } from './CreditNoteOrders.js'
 import { Money } from './Money.js'
 import { DocumentPaper } from './DocumentPaper.js'
 import { DocumentRenderer } from './DocumentRenderer.js'
@@ -58,12 +62,21 @@ import { InvoiceWhatsAppSend } from './InvoiceWhatsAppSend.js'
 import { PublicDocument } from './PublicDocument.js'
 import { InvoiceStock } from './InvoiceStock.js'
 import { Quotations } from './Quotations.js'
-import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
 import { CustomerCreditNoteOrder } from './CustomerCreditNoteOrder.js'
-import { CreditNoteOrders } from './CreditNoteOrders.js'
 import { BoutiquePartialReturns } from './BoutiquePartialReturns.js'
 import { CustomerFlags } from './CustomerFlags.js'
-import { R, F, Rule, ValidationException, Str, Inertia, Arr, DB } from '../../render/runtime.js'
+import {
+  R,
+  F,
+  Rule,
+  ValidationException,
+  Str,
+  Inertia,
+  Cache,
+  Arr,
+  DB,
+} from '../../render/runtime.js'
+import { Contention } from '../../render/contention.js'
 
 export class CustomerInvoiceController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\Admin\\CustomerInvoiceController'
@@ -292,6 +305,101 @@ export class CustomerInvoiceController extends Controller {
     return R.call(F.back(), 'with', [
       'toast',
       R.m(['msg', F.__('حُفظ تصميم الفاتورة')], ['type', 'success']),
+    ])
+  }
+
+  async cancel($request: any, $id: any): Promise<any> {
+    let $data: any, $invoice: any, $e: any
+    F.abort_if(
+      !R.t(
+        await R.call(
+          R.call(F.auth(), 'user', []),
+          'may',
+          [Permissions.CUSTOMER_INVOICE_CANCEL],
+          true
+        )
+      ),
+      403
+    )
+    $data = await R.call($request, 'validate', [
+      R.m(['reason', R.l('required', 'string', 'max:200')]),
+      R.l(),
+      R.m(['reason', F.__('سبب الإلغاء')]),
+    ])
+    $invoice = await this.find($id)
+    if (
+      R.t(
+        await R.call(
+          R.call(
+            R.call(
+              R.call(
+                R.call(
+                  FinancialCorrection.query().where('business_id', await this.bid()),
+                  'where',
+                  ['customer_invoice_id', R.prop($invoice, 'id')]
+                ),
+                'where',
+                ['kind', FinancialCorrection.INVOICE_CANCEL]
+              ),
+              'where',
+              ['status', FinancialCorrection.PENDING]
+            ),
+            'where',
+            ['requested_by', R.call(F.auth(), 'id', [])]
+          ),
+          'exists',
+          []
+        )
+      )
+    ) {
+      return R.call(
+        R.call(F.redirect(), 'route', ['admin.customerInvoices.show', R.prop($invoice, 'id')]),
+        'with',
+        [
+          'toast',
+          R.m(
+            [
+              'msg',
+              F.__(
+                'أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.',
+                R.m(['n', R.prop($invoice, 'number')])
+              ),
+            ],
+            ['type', 'info']
+          ),
+        ]
+      )
+    }
+    try {
+      await CustomerInvoices.cancel($invoice, R.at($data, 'reason'), R.call(F.auth(), 'id', []))
+    } catch (err: any) {
+      if (R.isA(err, 'App\\Support\\NeedsApproval')) {
+        return await this.requestCorrection(
+          async () =>
+            await FinancialCorrections.requestCancel(
+              $invoice,
+              R.at($data, 'reason'),
+              R.call(F.auth(), 'user', [])
+            ),
+          $invoice,
+          'invoice',
+          F.__(
+            'أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.',
+            R.m(['n', R.prop($invoice, 'number')])
+          )
+        )
+      } else if (R.isA(err, 'RuntimeException')) {
+        $e = err
+        return R.call(
+          R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])]),
+          'with',
+          ['toast', R.m(['msg', R.call($e, 'getMessage', [])], ['type', 'danger'])]
+        )
+      } else throw err
+    }
+    return R.call(F.back(), 'with', [
+      'toast',
+      R.m(['msg', F.__('أُلغيت الفاتورة')], ['type', 'success']),
     ])
   }
 
@@ -669,6 +777,322 @@ export class CustomerInvoiceController extends Controller {
     )
   }
 
+  async creditNote($request: any, $id: any): Promise<any> {
+    let $data: any,
+      _t1: any,
+      $returnLines: any,
+      $invoice: any,
+      $requestKey: any,
+      $fingerprint: any,
+      $written: any,
+      $why: any,
+      $key: any,
+      $lock: any,
+      $number: any,
+      $items: any,
+      $collision: any,
+      $note: any,
+      $e: any
+    F.abort_if(
+      !R.t(
+        await R.call(R.call(F.auth(), 'user', []), 'may', [Permissions.CUSTOMER_CREDIT_NOTE], true)
+      ),
+      403
+    )
+    $data = R.cp(
+      await R.call($request, 'validate', [
+        R.m(
+          ['amount', R.l('required_without_all:lines,pieces', 'nullable', 'numeric', 'gt:0')],
+          ['tax_amount', R.l('nullable', 'numeric', 'min:0', 'lte:amount')],
+          [
+            'lines',
+            R.l(
+              'nullable',
+              'array',
+              'max:200',
+              'prohibited_unless:basis,' + R.s(CustomerCreditNote.RETURN)
+            ),
+          ],
+          ['lines.*.key', R.l('required', 'string', 'max:40')],
+          ['lines.*.quantity', R.l('required', 'numeric', 'min:0', 'max:999999')],
+          ['lines.*.pieces', R.l('nullable', 'array', 'max:50')],
+          ['lines.*.pieces.*.due', R.l('nullable', 'integer')],
+          ['lines.*.pieces.*.back', R.l('nullable', 'integer', 'min:0', 'max:999999')],
+          ['lines.*.pieces.*.damaged', R.l('nullable', 'integer', 'min:0', 'max:999999')],
+          ['lines.*.pieces.*.lost', R.l('nullable', 'integer', 'min:0', 'max:999999')],
+          ['reason', R.l('required', 'string', 'max:200')],
+          ['basis', R.l('required', Rule.in(CustomerCreditNote.BASES))],
+          ['pieces', R.l('nullable', 'array', 'max:200')],
+          ['pieces.*.quantity', R.l('nullable', 'numeric', 'min:0', 'max:100000')],
+          ['pieces.*.sellable', R.l('nullable', 'numeric', 'min:0', 'max:100000')],
+          ['pieces.*.damaged', R.l('nullable', 'numeric', 'min:0', 'max:100000')],
+          ['token', R.l('required', 'string', 'max:64')],
+          [
+            'order_id',
+            R.m(
+              [R.NEXT, 'nullable'],
+              [R.NEXT, 'integer'],
+              R.spread(
+                R.t(await AccountingPolicies.on(await this.bid(), BoutiqueAmountCap.POLICY))
+                  ? R.l()
+                  : R.l('prohibited_unless:basis,' + R.s(CustomerCreditNote.RETURN))
+              )
+            ),
+          ]
+        ),
+        R.m(
+          ['tax_amount.lte', F.__('الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.')],
+          ['order_id.prohibited_unless', F.__('يُسمّى الطلبُ في إشعار الإرجاع وحده.')],
+          ['lines.prohibited_unless', F.__('البنود المُرجَعة لإشعار إرجاع يدوي وحده.')]
+        ),
+        R.m(
+          ['basis', F.__('سبب الإشعار')],
+          ['pieces', F.__('قطع البوتيك المرتجعة')],
+          ['pieces.*.quantity', F.__('الكمية المرتجعة')],
+          ['pieces.*.sellable', F.__('عاد سليمًا')],
+          ['pieces.*.damaged', F.__('تالف أو لن يعود')],
+          ['lines', F.__('البنود المُرجَعة')],
+          ['lines.*.key', F.__('البند')],
+          ['lines.*.quantity', F.__('الكمية المُرجَعة')],
+          ['lines.*.pieces', F.__('قطع البوتيك')],
+          ['lines.*.pieces.*.due', F.__('قطعة البوتيك')],
+          ['lines.*.pieces.*.back', F.__('ما عاد إلى المخزون')],
+          ['lines.*.pieces.*.damaged', F.__('ما تلف')],
+          ['lines.*.pieces.*.lost', F.__('ما لم يعد')]
+        ),
+      ])
+    )
+    $returnLines = R.t(
+      (_t1 = F.array_values(
+        F.array_filter(
+          R.at($data, 'lines') ?? R.l(),
+          ($l: any): any => R.num(R.at($l, 'quantity')) > 0
+        )
+      ))
+    )
+      ? _t1
+      : null
+    $data = R.put($data, ['lines'], R.cp($returnLines))
+    $invoice = await this.find($id)
+    $requestKey = F.trim(R.s(R.at($data, 'token')))
+    $fingerprint = CustomerInvoices.creditNoteFingerprint(
+      await this.bid(),
+      R.int(R.prop($invoice, 'id')),
+      R.cp($data)
+    )
+    if (
+      ($written = await CustomerInvoices.writtenByKey(
+        await this.bid(),
+        $requestKey,
+        $fingerprint
+      )) != null
+    ) {
+      return await this.creditNoteWritten($requestKey, $written)
+    }
+    if (R.same(R.at($data, 'basis'), CustomerCreditNote.RETURN)) {
+      if (
+        R.t(
+          ($why = await BoutiqueInvoiceDues.returnRefusal(
+            $invoice,
+            R.arr(R.at($data, 'pieces') ?? R.l()),
+            R.at($data, 'amount') != null ? R.num(R.at($data, 'amount')) : null
+          ))
+        )
+      ) {
+        return R.call(R.call(F.back(), 'withErrors', [R.m(['pieces', $why])]), 'withInput', [])
+      }
+    }
+    $key = 'credit-note:' + R.s(await this.bid()) + ':' + R.s(R.at($data, 'token'))
+    $lock = Cache.lock(R.s($key) + ':lock', 30)
+    try {
+      await R.call($lock, 'block', [10])
+      if (R.t(($number = Cache.get($key)))) {
+        return R.call(F.back(), 'with', [
+          'toast',
+          R.m(['msg', F.__('أُصدر إشعار الدائن :n', R.m(['n', $number]))], ['type', 'success']),
+        ])
+      }
+      if (
+        R.t(
+          await R.call(
+            R.call(
+              R.call(FinancialCorrection.query().where('business_id', await this.bid()), 'where', [
+                'customer_invoice_id',
+                R.prop($invoice, 'id'),
+              ]),
+              'where',
+              ['edit_token', FinancialCorrections.creditNoteToken(R.s(R.at($data, 'token')))]
+            ),
+            'exists',
+            []
+          )
+        )
+      ) {
+        return R.call(
+          R.call(F.redirect(), 'route', ['admin.customerInvoices.show', R.prop($invoice, 'id')]),
+          'with',
+          [
+            'toast',
+            R.m(
+              [
+                'msg',
+                F.__(
+                  'أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.',
+                  R.m(['n', R.prop($invoice, 'number')])
+                ),
+              ],
+              ['type', 'info']
+            ),
+          ]
+        )
+      }
+      $items = R.same(R.at($data, 'basis'), CustomerCreditNote.RETURN)
+        ? await BoutiqueInvoiceDues.noteItems($invoice, R.at($data, 'pieces') ?? R.l())
+        : R.l()
+      $collision = null
+      $note = await Contention.attemptOr(
+        (
+          ($data: any): any =>
+          async () =>
+            await CustomerInvoices.creditNote(
+              $invoice,
+              R.num(R.at($data, 'amount') ?? 0),
+              R.num(R.at($data, 'tax_amount') ?? 0),
+              R.at($data, 'reason'),
+              R.call(F.auth(), 'id', []),
+              undefined,
+              undefined,
+              R.at($data, 'basis'),
+              R.same($items, R.l()) ? null : $items,
+              R.at($data, 'order_id') != null ? R.int(R.at($data, 'order_id')) : null,
+              undefined,
+              $returnLines,
+              R.same(R.at($data, 'basis'), CustomerCreditNote.RETURN)
+                ? R.arr(R.at($data, 'pieces') ?? R.l())
+                : null,
+              $requestKey,
+              $fingerprint
+            )
+        )(R.cp($data)),
+        ($e: any): any => {
+          $collision = $e
+          return null
+        }
+      )
+      if ($note != null) {
+        Cache.put($key, R.prop($note, 'number'), R.call(F.now(), 'addDay', []))
+      }
+    } catch (err: any) {
+      if (R.isA(err, 'App\\Support\\NeedsApproval')) {
+        return await this.requestCorrection(
+          (
+            ($data: any): any =>
+            async () =>
+              await FinancialCorrections.requestCreditNote(
+                $invoice,
+                R.cp($data),
+                R.call(F.auth(), 'user', [])
+              )
+          )(R.cp($data)),
+          $invoice,
+          'amount',
+          F.__(
+            'أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.',
+            R.m(['n', R.prop($invoice, 'number')])
+          )
+        )
+      } else if (R.isA(err, 'Illuminate\\Contracts\\Cache\\LockTimeoutException')) {
+        return R.call(F.back(), 'withErrors', [
+          R.m(['amount', F.__('يُصدر هذا الإشعار الآن — انتظر لحظة ثم أعد فتح الفاتورة.')]),
+        ])
+      } else if (R.isA(err, 'App\\Support\\CreditNoteOrderRefused')) {
+        $e = err
+        return R.call(F.back(), 'withErrors', [R.m(['order_id', R.call($e, 'getMessage', [])])])
+      } else if (R.isA(err, 'RuntimeException')) {
+        $e = err
+        return R.call(F.back(), 'withErrors', [R.m(['amount', R.call($e, 'getMessage', [])])])
+      } else throw err
+    } finally {
+      await R.call($lock, 'release', [])
+    }
+    if ($collision != null) {
+      if (
+        ($written = await CustomerInvoices.writtenByKey(
+          await this.bid(),
+          $requestKey,
+          $fingerprint
+        )) == null
+      ) {
+        R.raise($collision)
+      }
+      return await this.creditNoteWritten($requestKey, $written)
+    }
+    return R.call(F.back(), 'with', [
+      'toast',
+      R.m(
+        ['msg', F.__('أُصدر إشعار الدائن :n', R.m(['n', R.prop($note, 'number')]))],
+        ['type', 'success']
+      ),
+    ])
+  }
+
+  async creditNoteOrder($request: any, $note: any): Promise<any> {
+    let $data: any, $link: any, $e: any
+    F.abort_if(
+      !R.t(
+        await R.call(
+          R.call(F.auth(), 'user', []),
+          'may',
+          [Permissions.CUSTOMER_CREDIT_NOTE_LINK],
+          true
+        )
+      ),
+      403
+    )
+    $data = await R.call($request, 'validate', [
+      R.m(
+        ['order_id', R.l('required', 'integer')],
+        ['reason', R.l('required', 'string', 'max:200')]
+      ),
+    ])
+    $note = await R.call(
+      R.call(CustomerCreditNote.query().where('business_id', await this.bid()), 'whereKey', [
+        $note,
+      ]),
+      'firstOrFail',
+      []
+    )
+    try {
+      $link = await CreditNoteOrders.link(
+        $note,
+        R.int(R.at($data, 'order_id')),
+        R.at($data, 'reason'),
+        R.call(F.auth(), 'id', [])
+      )
+    } catch (err: any) {
+      if (R.isA(err, 'App\\Support\\CreditNoteOrderRefused')) {
+        $e = err
+        return R.call(F.back(), 'withErrors', [R.m(['order_id', R.call($e, 'getMessage', [])])])
+      } else throw err
+    }
+    return R.call(F.back(), 'with', [
+      'toast',
+      R.m(
+        [
+          'msg',
+          F.__(
+            'سُمّي الإشعار :note عن الطلب :order',
+            R.m(
+              ['note', R.prop($note, 'number')],
+              ['order', R.prop(await R.prop($link, 'order'), 'number')]
+            )
+          ),
+        ],
+        ['type', 'success']
+      ),
+    ])
+  }
+
   async creditNoteShow($note: any): Promise<any> {
     let $bid: any
     $bid = await this.bid()
@@ -728,6 +1152,32 @@ export class CustomerInvoiceController extends Controller {
         ]
       )
     )
+  }
+
+  async creditNoteWritten($requestKey: any, $same: any): Promise<any> {
+    let $number: any
+    $requestKey = R.s($requestKey)
+    $same = R.t($same)
+    if (!R.t($same)) {
+      return R.call(F.back(), 'withErrors', [
+        R.m([
+          'amount',
+          F.__('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.'),
+        ]),
+      ])
+    }
+    $number = await R.call(
+      R.call(CustomerCreditNote.query().where('business_id', await this.bid()), 'where', [
+        'request_key',
+        $requestKey,
+      ]),
+      'value',
+      ['number']
+    )
+    return R.call(F.back(), 'with', [
+      'toast',
+      R.m(['msg', F.__('أُصدر إشعار الدائن :n', R.m(['n', $number]))], ['type', 'success']),
+    ])
   }
 
   async debitNoteShow($note: any): Promise<any> {
@@ -1311,6 +1761,40 @@ export class CustomerInvoiceController extends Controller {
       'first',
       []
     )
+  }
+
+  async issue($id: any): Promise<any> {
+    let $invoice: any, $e: any
+    F.abort_if(
+      !R.t(
+        await R.call(
+          R.call(F.auth(), 'user', []),
+          'may',
+          [Permissions.CUSTOMER_INVOICE_ISSUE],
+          true
+        )
+      ),
+      403
+    )
+    try {
+      $invoice = await CustomerInvoices.issue(
+        await this.find($id),
+        R.call(F.auth(), 'id', []),
+        R.call(F.request(), 'input', ['stock_decision'])
+      )
+    } catch (err: any) {
+      if (R.isA(err, 'RuntimeException')) {
+        $e = err
+        return R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])])
+      } else throw err
+    }
+    return R.call(F.back(), 'with', [
+      'toast',
+      R.m(
+        ['msg', F.__('صدرت الفاتورة :n', R.m(['n', R.prop($invoice, 'number')]))],
+        ['type', 'success']
+      ),
+    ])
   }
 
   async lineDetails($item: any): Promise<any> {

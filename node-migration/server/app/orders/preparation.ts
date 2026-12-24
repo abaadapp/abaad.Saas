@@ -3,13 +3,11 @@ import type { LaravelRequest } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_preparation_controller.js'
 import { iso8601 } from '../reports/php.js'
 import { sql } from '../reports/sql.js'
-import { NotPorted } from '../t3/sale.js'
 import { db } from '../t4/env.js'
-import { logActivity, NOW } from '../settings/activity.js'
-import { featureAllowed } from '../settings/business.js'
+import { NOW } from '../settings/activity.js'
 import { Abort, back, type Ctx, type Reply } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
-import { all, exists, first, idParam, rowCount, scalar, transaction } from '../settings/rows.js'
+import { all, exists, first, idParam, rowCount } from '../settings/rows.js'
 import { C } from './constants.js'
 import { customOccasions } from './order_detail.js'
 import * as B from './support/board.js'
@@ -113,15 +111,17 @@ async function taskOptions(c: Ctx) {
 // ───── الطلب على اللوحة ─────
 const scoped = (scope: Scope) => [scope.allowed, scope.chosen]
 const IN_SCOPE = '($3::bigint[] is null or branch_id = any($3)) and ($4::bigint is null or branch_id = $4)'
-async function waitingOrder(c: Ctx): Promise<Row> {
+/** ‎scope()->orders()->toPrepare()‎ */
+export async function preparable(c: Ctx, waiting = false): Promise<Row> {
   const o = await first(
     `select * from orders where business_id = $1 and number = $2 and ${IN_SCOPE} and is_held = false
       and (scheduled_for is not null or fulfillment_type is not null) and not (status = any($5)) limit 1`,
-    [c.bid, numberOf(c), ...scoped(await scopeOf(c)), C.STATUS.CLOSED]
+    [c.bid, numberOf(c), ...scoped(await scopeOf(c)), waiting ? C.STATUS.CLOSED : []]
   )
   if (!o) throw new Abort(404, 'No query results for model [App\\Models\\Order].')
   return o
 }
+const waitingOrder = (c: Ctx): Promise<Row> => preparable(c, true)
 /** PrepChecklist: التغليفُ والتعليماتُ وكلُّ بندٍ وإضافةٍ في الطلب نفسه */
 async function checkable(o: Row, key: string): Promise<boolean> {
   if (key === 'task:packaging' || key === 'task:instructions') return true
@@ -203,50 +203,4 @@ export async function invoicePrintConfirm(c: Ctx): Promise<Reply> {
   if (!job || !(await Jobs.confirmPrinted(c, job)))
     return danger(c, 'الورقة تُطبع الآن أو خرجت أو لم تُكتب بعد.')
   return back({ msg: c.t('سُجّل خروج الورقة — لن تُطبع على الصندوق'), type: 'success' })
-}
-/** إشعارُ الزبون بحال مهمّته (WhatsAppAutomation::handlePreparation) لمتجرٍ يسمّيه الإعداد: صفُّه في الطابور لمسار T11 */
-function refuseNotice(c: Ctx, from: string, to: string): void {
-  if (from === to || !(C.BOARD.NOTICES as number[]).includes(c.bid)) return
-  const telling =
-    ['مؤكّد', 'جاهز', 'خرج للتوصيل'].includes(to) || (from === 'جديد' && to === 'قيد التجهيز')
-  if (telling && c.shop.business.whatsapp_enabled && featureAllowed(c.shop, 'whatsapp'))
-    throw new NotPorted('WhatsAppAutomation::handlePreparation (T11)')
-}
-export async function invoiceMove(c: Ctx, request: LaravelRequest): Promise<Reply> {
-  if (!invoicesOn(c)) throw new Abort(404)
-  const { status: to } = await request.validateSet(rules.invoiceMove())
-  const args = await taskArgs(c)
-  let from = ''
-  const error = await transaction(async (tx) => {
-    const p = await first(`${TASK} for update`, args, tx)
-    if (!p) return c.t('المهمّة غير موجودة في لوحة التجهيز.')
-    from = p.status
-    if (!B.nextTask(p).includes(to))
-      return c.t('لا يمكن نقل المهمّة من «:from» إلى «:to».', { from, to })
-    refuseNotice(c, from, to)
-    await tx.query(
-      `update customer_invoice_preparations set status = $2, status_changed_at = ${NOW}, updated_at = ${NOW} where id = $1`,
-      [p.id, to]
-    )
-    return null
-  })
-  if (error)
-    return {
-      back: true,
-      toast: { msg: error, type: 'danger' },
-      errors: { status: error },
-      input: false,
-    }
-  const number = await scalar(
-    'select i.number from customer_invoice_preparations p join customer_invoices i on i.id = p.customer_invoice_id where p.id = $1',
-    [args[1]]
-  )
-  await logActivity(
-    db,
-    c,
-    'status',
-    `التجهيز: نقل مهمّة الفاتورة ${number ?? ''} من «${from}» إلى «${to}»`,
-    { subjectId: Number(args[1]), subjectType: SUBJECT }
-  )
-  return back({ msg: c.t('حالة المهمّة: :status', { status: to }), type: 'success' })
 }

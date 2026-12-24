@@ -35,7 +35,7 @@ import {
   type T,
 } from './php.js'
 import { categoryName, one, q, type Ctx } from './context.js'
-import { list, NONE, raw, sql, when, type Frag, type Row } from './sql.js'
+import { type Frag, list, NONE, pluck, raw, type Row, sql, when } from './sql.js'
 import {
   boutiqueShares,
   channelScope,
@@ -109,10 +109,11 @@ export async function reportSummary(
   const whole = !byChannel && branch === null
   const expenses = whole ? await operatingExpenses(c, w) : 0
   const cogs = await cogsFor(c, w, channel)
-  const n = async (f: Frag) => (await one(c, sql`select count(*) as n from ${f}`)).n as number
+  const n = async (f: Frag) =>
+    (await pluck(one(c, sql`select count(*) as n from ${f}`), 'n')) as number
   return {
     sales,
-    addons: (await Addons.totals(c, base)).revenue,
+    addons: await pluck(Addons.totals(c, base), 'revenue'),
     profit: r3(net - cogs - expenses),
     profit_kind: whole ? 'net' : 'gross',
     net_revenue: r3(net),
@@ -129,8 +130,10 @@ export async function reportSummary(
       sql`users where business_id = ${c.bid} and role != 'super_admin' and deleted_at is null`
     ),
     customers: await n(sql`customers where business_id = ${c.bid} and deleted_at is null`),
-    payment_methods: (await one(c, sql`select count(distinct payment_method) as n${base}`))
-      .n as number,
+    payment_methods: (await pluck(
+      one(c, sql`select count(distinct payment_method) as n${base}`),
+      'n'
+    )) as number,
   }
 }
 
@@ -345,14 +348,12 @@ export async function topSelling(
     from order_items
     where exists (select *${orders(c, p, channel, branch)} and order_items.order_id = orders.id)`
       : soldLines(c, boutique, p.start, until, branch, channel)
-  let rows: { name: string; sold: number; revenue: number }[] = (
-    await q(
-      c,
-      sql`select name, SUM(quantity) as sold, SUM(total) as revenue${from}
+  let rows: { name: string; sold: number; revenue: number }[] = await q(
+    c,
+    sql`select name, SUM(quantity) as sold, SUM(total) as revenue${from}
     group by name
     order by revenue desc, name asc${one0 ? NONE : raw(` limit ${limit}`)}`
-    )
-  ).map((r) => ({ name: r.name, sold: fl(r.sold), revenue: fl(r.revenue) }))
+  ).then((found) => found.map((r) => ({ name: r.name, sold: fl(r.sold), revenue: fl(r.revenue) })))
   if (one0) {
     const more =
       channel !== null && channel !== ''
@@ -378,8 +379,8 @@ export async function topSelling(
   const out = []
   for (const r of rows) {
     // القسمُ باسم الصنف: أوّلُ صفٍّ يطابقه (بلا ترتيبٍ في Laravel — LARAVEL-DIFFERENCES، C2-2)
-    const cat = (
-      await one(
+    const cat = await pluck(
+      one(
         c,
         sql`select category_id
       from products
@@ -387,8 +388,9 @@ export async function topSelling(
       and name = ${r.name}
       and products.deleted_at is null
       limit 1`
-      )
-    )?.category_id
+      ),
+      'category_id'
+    )
     const k = cat
       ? await one(c, sql`select name, name_en from categories where id = ${cat} limit 1`)
       : null
@@ -411,8 +413,10 @@ async function holds(c: Ctx): Promise<boolean> {
   return (
     b !== undefined &&
     (Boolean(b.boutiques_enabled) ||
-      (await q(c, sql`select 1 as x from boutiques where business_id = ${c.bid} limit 1`)).length >
-        0)
+      (await pluck(
+        q(c, sql`select 1 as x from boutiques where business_id = ${c.bid} limit 1`),
+        'length'
+      )) > 0)
   )
 }
 export async function boutiqueScope(c: Ctx, given: unknown): Promise<Scope> {
@@ -440,21 +444,23 @@ export const scopeLabel = (c: Ctx, s: Scope) =>
       : t(c.locale, 'بوتيك: :name', { name: boutiqueName(c, s) })
 export const boutiqueOptions = async (c: Ctx) =>
   (await holds(c))
-    ? (
-        await q(
-          c,
-          sql`select id, name, name_en, active
+    ? await q(
+        c,
+        sql`select id, name, name_en, active
   from boutiques
   where business_id = ${c.bid}
   order by name asc, id asc`
-        )
-      ).map((b) => ({ value: b.id, label: boutiqueName(c, b), active: Boolean(b.active) }))
+      ).then((found) =>
+        found.map((b) => ({ value: b.id, label: boutiqueName(c, b), active: Boolean(b.active) }))
+      )
     : []
 
 /** سياسةُ «تقريب حصّة البوتيك على كلّ بند» — الوحيدةُ المتاحةُ في السجلّ على main ممّا يمسّ هذا الملخّص */
 async function lineRounding(c: Ctx): Promise<boolean> {
   const get = async (f: Frag) =>
-    (await q(c, sql`select value from settings where ${f} order by id desc limit 1`))[0]?.value
+    await q(c, sql`select value from settings where ${f} order by id desc limit 1`).then(
+      (found) => found[0]?.value
+    )
   const v = await get(
     sql`business_id = ${c.bid} and key = ${'accounting_policy.' + STR.LINE_ROUNDING}`
   )
@@ -543,26 +549,25 @@ export async function soldTotals(
   // «مستحقّ الفواتير» يُقرأ متى وُجد له سطر (السياسةُ نفسُها موقوفةٌ في السجلّ)
   const reads =
     !own &&
-    (
-      await q(
-        c,
-        sql`select 1 as x from boutique_invoice_lines where business_id = ${c.bid} limit 1`
-      )
-    ).length > 0
+    (await pluck(
+      q(c, sql`select 1 as x from boutique_invoice_lines where business_id = ${c.bid} limit 1`),
+      'length'
+    )) > 0
   const inv =
     reads && (channel === null || channel === '')
       ? invoicedLines(c, (scope as Boutique).id, start, end, branch)
       : null
   const got = inv ? await invoicedTotals(c, inv) : null
   const awaiting = inv
-    ? (
-        await invoicedTotals(
+    ? await pluck(
+        invoicedTotals(
           c,
           sql`${inv}
     and boutique_invoice_lines.boutique_settlement_id is null
     and boutique_invoice_lines.collected_at is null`
-        )
-      ).net
+        ),
+        'net'
+      )
     : 0
   gross = r3(gross + (got?.gross ?? 0))
   commission = r3(commission + (got?.commission ?? 0))

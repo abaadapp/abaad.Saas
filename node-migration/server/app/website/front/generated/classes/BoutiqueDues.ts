@@ -77,11 +77,6 @@ $key = (R.same(R.at($d, "source"), BoutiqueComponentDue.RECIPE) ? ("" + "i" + R.
 return R.int((R.prop((R.at($component, "product") ?? null), "id") ?? (R.at($component, "product_id") ?? 0)));
   }
 
-  static async owedFor($order: any): Promise<any> {
-
-return F.round(R.num((await R.call(BoutiqueComponentDue.query().where("order_id", R.prop($order, "id")), "sum", ["amount"]))), 3);
-  }
-
   static async owned($businessId: any, $lines: any, $pinnedIds: any = R.l()): Promise<any> {
 let $ids: any, $l: any, $r: any, $a: any, $s: any, $c: any; $businessId = R.int($businessId); 
 $ids = R.l();

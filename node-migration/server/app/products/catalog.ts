@@ -5,7 +5,8 @@ import type { Ctx, Handler } from '../settings/http.js'
 import { isOwner } from '../settings/permissions.js'
 import { json } from './http.js'
 import { addonPayload, fillEnglish, SCOPE_ALL, SCOPE_SELECTED, scopeName } from './support/catalog.js'
-import { refuseNewLink, ruleOf, type RuleSet } from './support/validation.js'
+import { putWebsite } from './support/image_store.js'
+import { type RuleSet } from './support/validation.js'
 import {
   create, exists, findOrFail, first, forbid, idOf, ids, intParam, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
   productOf, refuse, run, save, transaction, value, type Row,
@@ -53,6 +54,13 @@ export const categoryCard: Handler = async (c, request) => {
   await logActivity(pool(c), c, 'updated', `${m.card_hidden ? 'أخفى' : 'أظهر'} بطاقة قسم «${m.name}» في «تسوّق حسب الفئة»`, { subjectId: Number(m.id) })
   return card(m)
 }
+export const categoryCardImage: Handler = async (c, request) => {
+  const model = await categoryOf(c)
+  await request.validateSet(V.categoryCardImage())
+  const m = await save(pool(c), 'categories', model, { card_image: await putWebsite(c, request.file('image')!) })
+  await logActivity(pool(c), c, 'updated', `وضع صورةً لبطاقة قسم «${m.name}»`, { subjectId: Number(m.id) })
+  return card(m)
+}
 export const clearCategoryCardImage: Handler = async (c) => {
   const m = await save(pool(c), 'categories', await categoryOf(c), { card_image: null })
   await logActivity(pool(c), c, 'updated', `أزال صورة بطاقة قسم «${m.name}»`, { subjectId: Number(m.id) })
@@ -76,25 +84,9 @@ export const orderCategories: Handler = async (c, request) => {
 }
 
 // ───────── الإضافات ─────────
-/** قواعدُ التعديل: المولَّدةُ لإضافة المتجر؛ والخاصّةُ بمنتجها لا يُغيَّر نطاقُها واسمُها فريدٌ فيه */
-function addonRules(c: Ctx, model: Row): RuleSet {
-  const set = V.updateAddon({ bid: c.bid, id: Number(model.id) })
-  const kept = model.inventory_product_id === null ? null : Number(model.inventory_product_id)
-  const link = ruleOf(set, 'inventory_product_id').slice(0, 2)
-  const rules: any = { ...set.rules, inventory_product_id: [...link, refuseNewLink(c.bid, kept)] }
-  if (model.product_id === null) return { ...set, rules }
-  const { product_id: own, scope: _s, product_ids: _p, name: _n, ...others } = rules
-  return {
-    ...set,
-    rules: {
-      product_id: own,
-      scope: ['prohibited'],
-      product_ids: ['prohibited'],
-      name: ['required', 'string', 'max:100', `unique:addons,name,"${model.id}",id,business_id,"${c.bid}",product_id,"${model.product_id}"`],
-      ...others,
-    },
-  }
-}
+/** قواعدُ التعديل: إضافةُ المتجر، أو الخاصّةُ بمنتجها لا يُغيَّر نطاقُها واسمُها فريدٌ فيه */
+const addonRules = (c: Ctx, m: Row): RuleSet =>
+  V.updateAddon({ context: m.product_id === null ? 'shared' : 'owned', bid: c.bid, id: Number(m.id), linkedProductId: m.inventory_product_id === null ? null : Number(m.inventory_product_id), ownerProductId: Number(m.product_id ?? 0) })
 const given = (data: Row, key: string) => Object.hasOwn(data, key) && data[key] !== null
 /** ما يُكتب من المدخل: المنفذان والمخزون والنطاق */
 function addonColumns(data: Row, current: Row | null): Row {

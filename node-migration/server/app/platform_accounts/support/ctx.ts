@@ -20,9 +20,12 @@ export class DomainException extends Error {}
 /** \RuntimeException */
 export class RuntimeException extends Error {}
 /** ما يصير 404 (findOrFail) */
-export class NotFound extends Error {}
+export class NotFound extends Error { constructor(table: string, readonly id: unknown = undefined) { super(table) } }
 /** abort(403) */
 export class Forbidden extends Error {}
+
+/** abort($status, $message) */
+export class HttpAbort extends Error { constructor(readonly status: number, message: string) { super(message) } }
 
 export type User = { id: number; name: string; business_id: number | null; role: string; [k: string]: any }
 
@@ -107,6 +110,9 @@ export class P extends Ctx {
     if (this.level === 0) { const run = this.later.splice(0); for (const f of run) await f() }
     return out
   }
+  /** وصلةُ هذا الطلب لمن ينتظر مجمعًا (أصنافُ C15): لا يُطلب من المجمع ثانيةٌ والأولى في اليد */
+  get own(): { query: any; connect: () => Promise<any> } { const query = (...a: any[]) => (this.client.query as any)(...a); return { query, connect: async () => ({ query, release: () => {} }) } }
+  get inTx(): boolean { return this.level > 0 }
   /** DB::afterCommit — فورًا إن لم تكن معاملة */
   async afterCommit(fn: () => Promise<void>): Promise<void> { if (this.level > 0) this.later.push(fn); else await fn() }
 
@@ -119,7 +125,7 @@ export class P extends Ctx {
   }
   async findOrFail(table: string, id: any): Promise<Row> {
     const r = await this.find(table, id)
-    if (!r) throw new NotFound(table)
+    if (!r) throw new NotFound(table, id)
     return r
   }
   async lock(table: string, id: any): Promise<Row | null> { return this.one(`select * from "${table}" where id = $1 for update`, [id]) }
@@ -176,10 +182,23 @@ const bindValue = (v: any) => (typeof v === 'number' && !Number.isInteger(v) ? S
 
 /** قاعدةٌ واحدة لطلبٍ واحد. ختمُ LiveStamp العامّ يُكتب عند الانتهاء كما يفعل AppServiceProvider */
 export async function withP<T>(user: User | null, ip: string, locale: string, impersonator: P['impersonator'], fn: (x: P) => Promise<T>): Promise<T> {
-  const c = await db.connect()
-  const x = new P(c, user, ip, locale, impersonator)
-  try { return await fn(x) } finally { await x.flush(); c.release() }
+  await seat()
+  try {
+    const c = await db.connect(), x = new P(c, user, ip, locale, impersonator)
+    try { return await fn(x) } finally { try { await x.flush() } finally { c.release() } }
+  } finally { leave() }
 }
+/**
+ * من يمسك وصلةً قد يحتاج ثانيةً من المجمع نفسه (قراءاتُ T12 وC4، وإنشاءُ جلسة الدخول كتاجر). لو أمسكها كلُّهم معًا لانتظر بعضُهم بعضًا بلا نهاية؛
+ * فتبقى وصلةٌ خارج أيديهم دائمًا.
+ */
+const SEATS = Math.max(1, Number(db.options.max ?? 10) - 1), queue: (() => void)[] = []
+let seated = 0
+const seat = async (): Promise<void> => { if (seated < SEATS) seated++; else await new Promise<void>((go) => queue.push(go)) }
+const leave = (): void => { const next = queue.shift(); if (next) next(); else seated-- }
+
+/** معاملُ مسارٍ نوعُه int في PHP: ما جاوز 64 بتًّا TypeError ‏(500) لا 404 */
+export function intId(v: any): string { if (BigInt(v) > 9223372036854775807n) throw new TypeError('Argument ($id) must be of type int, string given'); return String(v) }
 
 /** رمزُ PostgreSQL لمخالفة قيدٍ فريد */
 export const isUnique = (e: any) => e?.code === '23505'

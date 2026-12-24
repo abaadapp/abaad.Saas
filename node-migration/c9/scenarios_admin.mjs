@@ -27,6 +27,8 @@ export default (id) => {
   const W = '/website/contact', o = { headers: { Accept: 'application/json', Origin: 'https://abaadapp.om' } }, lead = (x = {}) => ({ name: 'سالم', business_name: 'ورود', phone: '91234567', email: 'a@example.com', activity_type: 'retail', message: 'أريد تجربة النظام', locale: 'ar', ...x })
   const w = (n, b, more = {}, m = {}) => add(`contact/${n}`, post(W, b, { ...o, ...more }), { as: 'visitor', ...m })
   w('رسالة', lead()); w('نشاطٌ مجهول', lead({ activity_type: 'x' })); w('ناقصة', {}); w('هاتفٌ لا يصلح', lead({ phone: 'abcd' })); w('مصيدة', lead({ contact_hp: 'x' })); w('مصدرٌ غريب', lead(), { headers: { Accept: 'application/json', Origin: 'https://evil.test' } }); w('بلا مصدر', lead(), json); w('كبيرة', lead({ message: 'x'.repeat(20000) })); w('طويلة', lead({ message: 'x'.repeat(3001), name: 'ا' }))
+  // بناقلِ بريدٍ مضبوط (c9/contact_mail.sh): الإخطارُ مهمّةٌ في jobs، بلغتين، ولا يُدرَج لمصيدةٍ ولا لمكرّر
+  if (process.env.C9_MAIL) for (const [n, x] of [['بالعربيّة', {}], ['بالإنجليزيّة', { locale: 'en', name: 'Salim', message: 'I want a <b>trial</b> & "demo"' }], ['بأسطرٍ وإيموجي', { message: 'سطر\nسطر 🎁' }]]) w(`بريد ${n}`, lead(x), {}, { must: 'jobs' })
   add('contact/مرّتين', [post(W, lead(), o), post(W, lead({ message: 'رسالةٌ ثانية' }), o)], { as: 'visitor' }); add('contact/سيل', Array.from({ length: 7 }, (_, i) => post(W, lead({ phone: `9123450${i}` }), o)), { as: 'visitor' })
   return out
 }

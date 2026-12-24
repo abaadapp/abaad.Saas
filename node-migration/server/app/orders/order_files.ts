@@ -14,7 +14,7 @@ function serve(c: Ctx, order: Record<string, any> | null): Raw {
   if (file === null || !existsSync(file)) throw new Abort(404)
   const bytes = readFileSync(file)
   const type = sniffMime(bytes) ?? 'application/octet-stream'
-  return { raw: bytes, type, headers: { 'Content-Disposition': 'inline' } }
+  return { raw: bytes, type, stream: true, headers: { 'Content-Disposition': 'inline' } }
 }
 export async function orderCard(c: Ctx): Promise<Raw> {
   const order = await first('select card_file from orders where business_id = $1 and id = $2', [

@@ -7,10 +7,9 @@ import { appNow } from '../reports/context.js'
 import { baseCurrency } from '../reports/money.js'
 import { roundN } from '../t5/round.js'
 import { db } from '../t4/env.js'
-import { falsy, iso, nowText, rows, value, type Row } from './base.js'
+import { falsy, nowText, rows, value, type Row } from './base.js'
 import { absolute, availability, catName, describe, imageUrl, lighter, otherName, productName, SHOWN, srcset } from './catalog.js'
 import { K } from './constants.js'
-import { resolve as hostOwner } from './domains.js'
 import { trim } from './json.js'
 import { identity } from './merchant_data.js'
 import * as W from './site_builder.js'
@@ -134,19 +133,6 @@ export async function resolve(t: T, snapshot: Row, bid: number): Promise<Row> {
   return { ...doc, seo: seoUrls(doc.seo), data: bag, brand: await brand(bid, doc, lang), currency: await currencyFor(bid), locale: lang, dir: lang === 'en' ? 'ltr' : 'rtl', commerce: await W.commerceFor(doc.goal, bid) }
 }
 export const document = async (t: T, w: W.Site) => resolve(t, await W.compile(w), w.business_id)
-
-// ───── Published ─────
-const PB = K.SitePublished
-export async function published(t: T, bid: number): Promise<Row> {
-  const w = await W.siteOf(bid), v = w && (await W.publishedVersion(w))
-  if (!w || !v) return { state: PB.NOT_PUBLISHED }
-  if (w.maintenance)
-    return { state: PB.MAINTENANCE, business_id: bid, maintenance: true, name: w.name, message: falsy(w.maintenance_message) ? 'نعود قريبًا' : w.maintenance_message, tokens: W.tokens(w), brand: await brand(bid, { name: w.name }), locale: 'ar', dir: 'rtl' }
-  const payload = S.isArray(v.payload) ? { ...v.payload } : {}
-  if (W.seoIsLive(w)) payload.seo = W.seo(w)
-  return { state: PB.OK, business_id: bid, published_at: iso(v.published_at), version: v.number, site: visible(await resolve(t, payload, bid)) }
-}
-export async function publishedFor(t: T, host: string): Promise<Row> { const bid = await hostOwner(host); return bid ? published(t, bid) : { state: PB.NOT_FOUND } }
 /** ما أخفاه التاجر لا يصل المتصفّح */
 export const visible = (doc: Row): Row => ({
   ...doc, globals: doc.globals.filter((s: Row) => s.visible !== false),
@@ -170,17 +156,3 @@ export function head(t: T, site: Row, page: Row | null = null) {
   const name = trim(String(site.name ?? '')), image = trim(String(seo.image ?? '')), title = trim(String(seo.title ?? ''))
   return { title: !falsy(title) ? title : falsy(name) ? t('متجر') : name, description: trim(String(seo.description ?? '')), image: image !== '' ? image : null, robots: (seo.index ?? true) ? 'index, follow' : 'noindex, nofollow' }
 }
-/** نصوصُ الأقسام الظاهرة: لمن يقرأ الصفحةَ بلا متصفّح */
-export function outline(site: Row, onlyPage: Row | null = null): string[] {
-  const out: string[] = []
-  const texts = (s: Row) => { if (s.visible === false) return; for (const [k, f] of S.textFields(String(s.type ?? ''))) if (f) { const v = trim(String(s.data?.[k] ?? '')); if (v !== '') out.push(v) } }
-  for (const p of onlyPage !== null ? [onlyPage] : S.isArray(site.pages) ? (Object.values(site.pages) as Row[]) : []) if (String(p.status ?? 'published') === 'published') for (const s of Object.values((p.sections ?? {}) as Row)) texts(s)
-  for (const s of Object.values((site.globals ?? {}) as Row)) if (S.isArray(s)) texts(s)
-  return [...new Set(out)]
-}
-export function rebase(site: any, base: string): any {
-  if (base === '') return site
-  const walk = (v: any): any => (Array.isArray(v) ? v.map(walk) : S.isArray(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, typeof x === 'string' && (k === 'href' || k.endsWith('_href')) ? rebased(x, base) : walk(x)])) : v)
-  return walk(site)
-}
-const rebased = (href: string, base: string) => (href === '' || !href.startsWith('/') || href.startsWith('//') ? href : href === '/' ? base : base + href)

@@ -9,11 +9,13 @@ return [
     'methods' => [
         ...array_merge(...array_map(fn ($c) => $own($C.$c), ['Store\\StorefrontController', 'Store\\RibbonController', 'Store\\StoreOldCartBridgeController', 'Store\\SitemapController', 'PublishedSiteController', 'WebsiteContactController', 'Admin\\WhatsAppCampaignsController'])),
         $C.'Admin\\Marketing\\MarketingController::whatsapp', $C.'Admin\\WhatsAppController::log', $C.'Admin\\Website\\LegalPagesController::preview',
+        // بوّابةُ عملاء RIBBON: صفحتاها بواجهة المتجر (الدخولُ والبياناتُ عند C8، والورقةُ وPDF عند C15)، وحارسُها
+        $C.'Store\\RibbonPortalController::index', $C.'Store\\RibbonPortalController::paper', 'App\\Http\\Middleware\\RibbonPortalGate::handle',
         // لـC3 (`store:fulfil-paid-intents`) ولـC6 (إشعارُ Paymob)
         ...$own('App\\Support\\Store\\PaidIntents'), 'App\\Support\\Store\\WebCheckout::place', 'App\\Observers\\OrderObserver::created', 'App\\Observers\\OrderObserver::updated', 'App\\Listeners\\SendWhatsAppOnOrderStatus::handle',
         'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
     // وإيصالُ الدفع: اسمُ قالبه يُركَّب وقتَ التشغيل (DocumentRenderer)
-    'views' => array_merge(['documents.v1.thermal'], $views('store'), $views('store/ribbon'), $views('store/ribbon/sections'), $views('site')),
+    'views' => array_merge(['documents.v1.thermal'], $views('store'), $views('store/ribbon'), $views('store/ribbon/sections'), $views('site'), array_diff($views('portal/ribbon'), ['portal.ribbon.poster'])),
 ];

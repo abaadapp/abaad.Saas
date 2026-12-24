@@ -29,9 +29,12 @@ import {
   sectioned,
   title,
 } from '../reports/columns.js'
-import { raw, sql } from '../reports/sql.js'
+import { pluck, raw, sql } from '../reports/sql.js'
 import * as Costs from '../reports/costs.js'
 import * as Dashboard from '../reports/dashboard.js'
+import { dashboardPage } from '../reports/dashboard_page.js'
+import { ziggy } from '../t4/env.js'
+import T4Controller from './t4_controller.js'
 import * as Waste from '../reports/waste.js'
 import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
@@ -140,6 +143,45 @@ function exportReport(
   })
 }
 
+/** ملفّاتٌ يرسلها Laravel صفًّا صفًّا: ما يقع بعد الرأس لا يُرى */
+const STREAMED: string[] = ['orders', 'expenses', 'transactions']
+/** نصٌّ ليس في Laravel فلا مفتاحَ له في lang/en.json (ملفُّ Laravel لا يُعدَّل من هنا) — ترجمتُه معه */
+const SORT_REFUSED = {
+  ar: 'ترتيب القائمة في الرابط غير صالح، فلم يُصدَّر الملف. ارجع إلى القائمة واختر الترتيب منها ثم أعد التصدير.',
+  en: 'The sort order in this link is not valid, so the file was not exported. Go back to the list, choose the sort order there, then export again.',
+}
+const LINKS_LOG = 'صدّر تحصيلات روابط الدفع (Excel)'
+const LIST_FILTERS: Record<keyof typeof LISTS, string[]> = {
+  inventory: ['stock'],
+  suppliers: [],
+  transactions: ['kind'],
+  products: ['status', 'stock', 'boutique'],
+  customers: ['missing'],
+  orders: ['status', 'payment', 'channel', 'when'],
+  expenses: ['status'],
+}
+/**
+ * مرشِّحٌ على شكل مصفوفة (`status[]=x`) ينتهي في Laravel بـ500 (C2-9). ويُستثنى: نوعُ المصروف وقسمُ المنتج في CSV
+ * (أوّلُ عنصر؛ وفي Excel يفشل سطرُ المرشِّح فـ500)، والبوتيك في متجرٍ بلا بوتيكات (لا يُقرأ).
+ */
+async function plainFilters(e: Entered, name: keyof typeof LISTS, excel: boolean) {
+  const query = { ...e.query }
+  if (Array.isArray(query.boutique)) {
+    const shown = await Sales.boutiqueOptions(e.c)
+    if (!shown.length) query.boutique = null
+  }
+  // قرارُ المالك 2026-12-23 (C2-10): Laravel ينزّل هنا ملفًّا ناقصًا بلا تنبيه؛ Node يرفض برسالة كرفضه الفترةَ غير الصالحة
+  if (!excel && STREAMED.includes(name) && Array.isArray(query.sort))
+    throw new Abort(422, SORT_REFUSED[e.c.locale])
+  if (['q', 'sort', ...LIST_FILTERS[name]].some((k) => Array.isArray(query[k])))
+    throw new Abort(500)
+  const first = { expenses: 'type', products: 'category' }[name as string]
+  const given = first ? query[first] : null
+  if (!first || !Array.isArray(given)) return query
+  if (excel) throw new Abort(500)
+  return { ...query, [first]: given[0] ?? null }
+}
+
 export default class C2Controller {
   /** GET /admin/reports/<key> — ReportPageController::<key> */
   static screen(key: string) {
@@ -149,9 +191,9 @@ export default class C2Controller {
         mayRead(e, key)
         const c = e.c
         const f = filtersFor(c, key, e.query)
-        const p = f._period ?? null
         const data = await DATA[key](c, f)
-        const { _period, ...filters } = f
+        const { _period: chosen, ...filters } = f
+        const p = chosen ?? null
         const shell = p
           ? { range: p.range(), rangeLabel: p.label(), period: await periodProp(c, key, p) }
           : {
@@ -185,15 +227,36 @@ export default class C2Controller {
   }
   sales(ctx: HttpContext) {
     return open(ctx, 'admin.reports.sales', {}, async (e) =>
-      page(ctx, e, 'Admin/Reports/Sales', (await salesReport(e)).report)
+      page(ctx, e, 'Admin/Reports/Sales', await pluck(salesReport(e), 'report'))
     )
   }
   feed(ctx: HttpContext) {
     return open(ctx, 'admin.reports.feed', {}, async (e) =>
-      json(ctx, 200, { ...(await salesReport(e)).report, updated_at: his(e.c.now) })
+      json(ctx, 200, { ...(await pluck(salesReport(e), 'report')), updated_at: his(e.c.now) })
     )
   }
 
+  /** GET /admin/dashboard — DashboardController::admin */
+  dashboard(ctx: HttpContext) {
+    // اختبارُ الشريط الجانبيّ (t4) يطلب جسمًا ملتقَطًا من Laravel بترويسةٍ صريحة
+    if (ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
+    return open(ctx, 'admin.dashboard', {}, async (e) => {
+      const { branch } = await Sales.tillOf(e.c, e.session.current_branch)
+      const base = `${ctx.request.protocol()}://${ctx.request.host()}/`
+      const dismissed = e.session.phone_review_dismissed?.[e.c.bid]?.[e.user.id] ?? null
+      return page(
+        ctx,
+        e,
+        'Admin/Dashboard',
+        await dashboardPage(e.c, e.query, {
+          branch,
+          display: e.session.display_currency ?? null,
+          phoneReviewDismissed: dismissed !== null,
+          link: (route) => base + String(ziggy.routes[route]?.uri ?? '').replace(/^\//, ''),
+        })
+      )
+    })
+  }
   /** GET /admin/dashboard/stats — DashboardController::adminStats */
   dashboardStats(ctx: HttpContext) {
     return open(ctx, 'admin.dashboard.stats', {}, async (e) => {
@@ -274,15 +337,13 @@ export default class C2Controller {
           ? await Waste.totals(c, { ...filters, ...Waste.previousWindow(from, to) })
           : null
       const opt = async (table: string, order: string, name: (r: any) => string) =>
-        (
-          await q(
-            c,
-            sql`select *
+        await q(
+          c,
+          sql`select *
       from ${raw(table)}
       where business_id = ${c.bid}${raw(table === 'categories' ? '' : ' and deleted_at is null')}
       order by ${raw(order)} asc`
-          )
-        ).map((r) => ({ value: r.id, label: name(r) }))
+        ).then((found) => found.map((r) => ({ value: r.id, label: name(r) })))
       return page(ctx, e, 'Admin/Reports/Waste', {
         totals,
         previous,
@@ -329,11 +390,23 @@ export default class C2Controller {
   static list(name: keyof typeof LISTS, route: string, log: string | null) {
     return (ctx: HttpContext) =>
       open(ctx, route, { export: true }, async (e) => {
-        const data = await LISTS[name](e)
+        const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
+        const record = async () => {
+          if (log === null) return
+          const links = name === 'orders' && e.query.channel === C.SALE.LINK_SOURCE
+          await logActivity(ctx, e, 'report', links ? LINKS_LOG : log + month)
+        }
+        let data: Lists.Dataset
+        try {
+          data = await LISTS[name]({ ...e, query: await plainFilters(e, name, log !== null) })
+        } catch (err) {
+          // Laravel يكتب سطرَ السجلّ قبل بناء الملفّ، فيبقى وإن رُفض الرابط
+          if (err instanceof Abort) await record()
+          throw err
+        }
         signal(ctx, e)
         if (log === null) return file(ctx, Lists.listFile(data, 'csv'), Lists.listCsv(data))
-        const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
-        await logActivity(ctx, e, 'report', log + month)
+        await record()
         const book = await Lists.listXlsx(e.c, data, String(e.user.business?.name ?? ''))
         return file(ctx, Lists.listFile(data, 'xlsx'), book)
       })

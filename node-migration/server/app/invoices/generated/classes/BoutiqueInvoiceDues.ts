@@ -733,7 +733,7 @@ export class BoutiqueInvoiceDues {
       ($l: any): any =>
         F.round(R.num(R.prop($l, 'quantity')) - R.num(R.prop($l, 'returned_quantity')), 3) > 0,
     ])
-    $unnamed = R.call($live, 'reject', [
+    $unnamed = await R.call($live, 'reject', [
       ($l: any): any => F.in_array(R.int(R.prop($l, 'customer_invoice_item_id')), $named, true),
     ])
     if (R.t(R.call($unnamed, 'isNotEmpty', []))) {

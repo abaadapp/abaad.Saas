@@ -11,9 +11,11 @@ const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : 
 /** رمزُ رأي الزبون عشوائيّ (Str::random 22): يُقارَن شكلُه، والثابتُ في البذور يبقى حرفيًّا */
 const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
 for (const k of ['token_hash', 'phone_hash_', 'nonce']) SECRET[k] = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hex»' : v)
+// مهمّةُ الطابور: معرّفُها عشوائيّ وساعتُها ثوانٍ
+SECRET.payload = (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d+/, '"createdAt":«now»')
 SECRET.review_token = (v) => (v === FIXED_TOKEN ? v : /^[A-Za-z0-9]{22}$/.test(v) ? '«review»' : v)
 const maskReview = (s) => s.replace(/(%2F)([A-Za-z0-9]{22})(?![A-Za-z0-9%])/g, (m, a, t) => (t === FIXED_TOKEN ? m : a + '«review»'))
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : v]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, ['available_at', 'created_at'].includes(k) && typeof v === 'number' && Math.abs(v * 1000 - now) < 60000 ? '«now»' : typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : k === 'snapshot' ? v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => (Math.abs(Date.parse(t.replace(' ', 'T') + '+04:00') - now) < 60000 ? '«now»' : t)) : v]))
 const byId = (a, b) => (a.id ?? 0) - (b.id ?? 0)
 /** صفوفُ جداولَ بعينها من مخطّط: القاعدةُ كلُّها تُقارَن بتجزئتها، ولا يُقرأ إلّا ما تبدّل */
 async function rowsOf(schema, tables) {
@@ -33,7 +35,7 @@ async function delta() {
   const now = Date.now(), out = {}, hashes = await state.tableHashes()
   const changed = Object.keys(hashes).filter((t) => hashes[t] !== base.hashes[t] && !NOISE.includes(t))
   const before = { ...(await rowsOf('fnd_base', changed.filter((t) => !base.kept[t]))), ...base.kept }
-  for (const [t, d] of Object.entries(await state.deltaOf(before, await rowsOf('public', changed)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted.toSorted(byId) }
+  for (const [t, d] of Object.entries(await state.deltaOf(before, await rowsOf('public', changed)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: { ...u.after, ...stable(Object.fromEntries(Object.entries(u.after).filter(([k, v]) => v !== u.before[k])), now) } })), deleted: d.deleted.toSorted(byId) }
   return out
 }
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
@@ -46,6 +48,8 @@ const kept = async (jar) => {
   return JSON.parse(maskReview(canon(rest))) // ترتيبُ مفاتيح الجلسة لا معنى له
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
+/** ما يحقّ له أن يختلف في صفحةٍ: رمزُ CSRF ورمزُ الصفحة ومنفذُ الخادم وساعةُ القراءة */
+const plain = (t) => t.replaceAll(new URL(L).host, '«host»').replaceAll(new URL(N).host, '«host»').replace(/(csrf-token" content="|name="_token" value=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"').replace(/\b\d\d:\d\d:\d\d\b/g, '«now»')
 /** طلبٌ على نطاق بوّابة العملاء: ومن الردّ كعكةُ الجهاز وترويساتُه الأمنيّة */
 async function portal(baseUrl, step, jar, headers, body) {
   delete headers.Referer
@@ -57,8 +61,10 @@ async function portal(baseUrl, step, jar, headers, body) {
   if (json?.trace) for (const k of ['exception', 'file', 'line', 'trace']) delete json[k] // وضعُ التصحيح
   if (json?.updated) json.updated = /^\d\d:\d\d:\d\d$/.test(json.updated) ? '«now»' : json.updated
   if (json?.wait) json.wait = json.wait > 0
-  const cookies = (h['set-cookie'] ?? []).filter((x) => /^(__Host-)?rb_my=/.test(x)).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^[0-9a-f]{64}$/.test(v) ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase())).toSorted()] })
-  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : text, bytes: text.length, page: null, json: null, portal: { body: json, cookies, robots: h['x-robots-tag'], cache: h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
+  // كلُّ كعكة: الجهازُ والجلسةُ ورمزُها، بصفاتها؛ وقيمتُها تُفكّ ويُقنَّع العشوائيُّ منها
+  const cookies = (h['set-cookie'] ?? []).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^([0-9a-f]{64}|[A-Za-z0-9]{40})$/.test(v ?? '') ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase().replace(/^max-age=(7775|31535|7)(999|199)$/, (m, a, b) => ({ 7775999: 'max-age=7776000', 31535999: 'max-age=31536000', 7199: 'max-age=7200' })[a + b] ?? m))).toSorted()] }).toSorted((a, b) => (a[0] < b[0] ? -1 : 1))
+  const secure = Object.fromEntries(['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security', 'vary', 'link', 'content-type', 'pragma', 'x-ratelimit-limit', 'x-ratelimit-remaining'].map((k) => [k, h[k] ?? null])), waits = [Number(h['retry-after'] ?? 0) > 0, Number(h['x-ratelimit-reset'] ?? 0) > 0]
+  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : plain(text), bytes: text.length, page: null, json: null, portal: { html: json ? null : plain(text), body: json, cookies, secure, waits, robots: h['x-robots-tag'], /* 404 لعنوانٍ لا مسارَ له يردّه الإطارُ لا البوّابة (C9)، وهو بلا هذه الترويسة */ cache: status === 404 && !h['x-robots-tag'] ? null : h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
 }
 /** ملفُّ Excel: أجزاؤه كلُّها بنصّها — الحاويةُ (الضغط) ليست سلوكًا، وساعةُ إنشائه تُقنَّع */
 function partsOf(b) {
@@ -88,7 +94,9 @@ async function send(baseUrl, step, dflt) {
   if (step.host) return portal(baseUrl, step, jar, headers, body)
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
-async function side(baseUrl, def) {
+export async function side(baseUrl, def) {
+  // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
+  if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
@@ -102,7 +110,7 @@ async function side(baseUrl, def) {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+export const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -110,10 +118,14 @@ export async function run(def) {
     const got = n.replies.map((r) => r.status), ok = got.every((x) => x === def.node) && !Object.keys(n.rows).length
     return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node: got }], statuses: l.replies.map((r) => r.status), node: got, wrote: '' }
   }
+  // مستمعُ الحال مسجَّلٌ مرّتين في Laravel (ج٨-٦): الثاني يردّه المفتاحُ الفريد ويستهلك رقمًا من التسلسل. فتُقارَن رسائلُ الواتساب بترتيبها لا بأرقامها، في ما يُسمّى وحده
+  if (def.gaps) for (const { rows } of [l, n]) { const at = new Map((rows.whatsapp_messages?.inserted ?? []).map((r, i) => [r.id, i + 1])); for (const r of rows.whatsapp_messages?.inserted ?? []) r.id = at.get(r.id); for (const r of rows.jobs?.inserted ?? []) r.payload = r.payload.replace(/(messageId\\+";i:)(\d+)/, (_, a, b) => `${a}«${at.get(Number(b))}»`) }
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
+    // فرقٌ مقصودٌ أقرّه المالك: يُثبت ما في الطرفين كلُّه، ولا يُتجاوز
+    if (def.deliberate) { for (const wrong of def.deliberate(a, b)) diffs.push({ what: 'الفرقُ المقصود', laravel: wrong, node: '' }); return }
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     eq(`بوّابة ${i}`, a.portal, b.portal)

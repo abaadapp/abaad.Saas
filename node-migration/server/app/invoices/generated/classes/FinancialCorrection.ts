@@ -34,11 +34,23 @@ export class FinancialCorrection extends R.Model {
   static get CREDIT_NOTE(): any {
     return R.once(this, 'CREDIT_NOTE', () => 'customer_credit_note')
   }
-  static get INVOICE_EDIT(): any {
-    return R.once(this, 'INVOICE_EDIT', () => 'customer_invoice_edit')
+  static get STALE(): any {
+    return R.once(this, 'STALE', () => 'stale')
   }
   static get INVOICE_REPLACE(): any {
     return R.once(this, 'INVOICE_REPLACE', () => 'customer_invoice_replace')
+  }
+  static get APPROVED(): any {
+    return R.once(this, 'APPROVED', () => 'approved')
+  }
+  static get REJECTED(): any {
+    return R.once(this, 'REJECTED', () => 'rejected')
+  }
+  static get INVOICE_EDIT(): any {
+    return R.once(this, 'INVOICE_EDIT', () => 'customer_invoice_edit')
+  }
+  static get WITHDRAWN(): any {
+    return R.once(this, 'WITHDRAWN', () => 'withdrawn')
   }
 
   creditNote(): any {

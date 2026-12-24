@@ -36,8 +36,11 @@ $out['TENANT'] = ['ORDER' => $tt::ORDER, 'DEFERRED' => $tt::DEFERRED, 'THROUGH' 
 $out['BACKUP'] = ['VERSION' => $bk::VERSION, 'MAX_JSON_BYTES' => $bk::MAX_JSON_BYTES, 'FREQUENCY' => $bk::FREQUENCY, 'FIELDS' => App\Models\Business::BACKUP_FIELDS];
 $nt = App\Support\Notifications::class; $ws = App\Support\WhatsAppStatus::class; $wh = App\Support\WhatsAppHealth::class;
 $out['BELL'] = ['MAP' => $nt::MAP, 'TASK' => $nt::TASK, 'INFO' => $nt::INFO, 'AUTO' => $nt::AUTO, 'MANUAL' => $nt::MANUAL, 'ROWS' => App\Support\Demo::BELL_ROWS, 'CEILING' => App\Support\Demo::BELL_COUNT_CEILING,
-    'WA' => ['SENT' => $ws::SENT, 'ARRIVED' => $wh::ARRIVED, 'FAILED' => $ws::FAILED, 'OURS' => $private($wh, 'OURS')], 'WA_INACTIVE' => App\Models\WhatsAppConnection::INACTIVE,
+    'WA' => ['SENT' => $ws::SENT, 'ARRIVED' => $wh::ARRIVED, 'FAILED' => $ws::FAILED, 'OURS' => $private($wh, 'OURS')],
     'RECEIPT_PENDING' => App\Support\GoodsReceipts::PENDING, 'ALERT_ROUTES' => App\Models\CustomAlert::URL_OVERRIDES, 'WEBSITE' => App\Support\SalesChannel::WEBSITE];
+$snd = App\Support\WhatsAppSender::class; $ado = App\Models\WhatsAppSenderAdoption::class;
+$out['WA_NEWS'] = ['SENDER_DAYS' => $snd::BELL_DAYS, 'LINK_DAYS' => (new ReflectionClassConstant(App\Support\WhatsAppClientLinks::class, 'BELL_DAYS'))->getValue(), 'TELL_AFTER' => (new ReflectionClassConstant($snd, 'TELL_AFTER_MINUTES'))->getValue(),
+    'ADOPTED' => $ado::ADOPTED, 'CHECKING' => $ado::CHECKING, 'INACTIVE' => App\Models\WhatsAppConnection::INACTIVE, 'OWNER' => App\Support\WhatsAppMode::OWNER_BUSINESS];
 $looks = file_get_contents((new ReflectionClass(App\Support\AlertMetrics::class))->getFileName()); // أيقوناتُ البطاقات وألوانُها محلّيّةٌ في الدالّة
 preg_match_all("/'(\w+)' => '([\w-]+)'/", explode('return collect', explode('function catalog', $looks)[1])[0], $m, PREG_SET_ORDER);
 foreach ($m as [, $k, $v]) $out['METRIC_LOOKS'][$k][isset($out['METRIC_LOOKS'][$k]['icon']) ? 'color' : 'icon'] = $v;

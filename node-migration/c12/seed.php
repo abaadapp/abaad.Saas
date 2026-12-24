@@ -66,7 +66,9 @@ foreach (PlatformDocumentTemplate::serviceTerms()->whereIn('service_code', ['gen
 }
 // اتفاقيةٌ أصليّة موقّعة لمتجر «addons»
 $png = (function () { $im = imagecreatetruecolor(200, 80); imagefill($im, 0, 0, imagecolorallocate($im, 255, 255, 255)); imageline($im, 5, 5, 190, 70, imagecolorallocate($im, 0, 0, 0)); imageline($im, 5, 70, 190, 5, imagecolorallocate($im, 0, 0, 0)); ob_start(); imagepng($im); return 'data:image/png;base64,'.base64_encode(ob_get_clean()); })();
-$sign = fn (PlatformDocument $d) => PlatformDocuments::sign($d->fresh(), ['name' => 'موقّع تجريبيّ'], $png, '10.0.0.9', 'agent/1.0', null, [], 'المالك');
+// كلُّ توقيعٍ في دقيقته: الجرسُ يرتّب بوقت التوقيع، والمتعادلُ لا ترتيبَ له
+$minute = 90; $apart = function (callable $do) use (&$minute) { Illuminate\Support\Carbon::setTestNow(now()->subMinutes($minute--)); try { return $do(); } finally { Illuminate\Support\Carbon::setTestNow(); } };
+$sign = fn (PlatformDocument $d) => $apart(fn () => PlatformDocuments::sign($d->fresh(), ['name' => 'موقّع تجريبيّ'], $png, '10.0.0.9', 'agent/1.0', null, [], 'المالك'));
 [$parent] = PlatformDocuments::issueComposed($super, ['kind' => 'agreement', 'title' => 'اتفاقية اشتراك وخدمات', 'title_en' => 'Agreement', 'language' => 'ar', 'composed' => [['key' => 'x', 'type' => 'text', 'title' => 'ع', 'text' => 'نصّ']], 'terms' => [], 'terms_versions' => [], 'source_hash' => null,
     'provider' => PlatformDocuments::provider(), 'client' => ['name' => 'مالك أصليّ', 'biz' => 'متجر C12 addons', 'phone' => '91234567', 'addr' => 'عنوان'], 'client_business_id' => $id['shop_addons'], 'amount' => 25.5, 'amount_label' => 'الإجمالي']);
 $sign($parent); $id['doc_parent'] = $parent->id;
@@ -99,7 +101,71 @@ $id['ent_grant'] = AddonOrders::grant($b('addons2'), $addon('instagram'), 1, now
 $id['ent_cancelled'] = AddonOrders::end(AddonOrders::grant($b('addons2'), $usage, 2, now()->addMonth()->toDateString(), 'منحة تُنهى', $super), 'انتهت التجربة')->id;
 $o = AddonOrders::orderFor($b('addons'), $addon('website'), 'monthly', 1, $super); $id['inv_consent'] = $o->invoice_id; $id['order_consent'] = $o->id;
 $id['doc_addendum'] = Invoice::find($o->invoice_id)->agreement_document_id;
+// متجرٌ وقّع عميلُه ملحقَ إضافته: السدادُ بعد التوقيع
+$shop('consent', 'pro', ['pricing_policy' => 'addons_v1']);
+$o = AddonOrders::orderFor($b('consent'), $addon('gift_orders'), 'monthly', 1, $super); $id['inv_signed'] = $o->invoice_id; $id['order_signed'] = $o->id;
+$a = UnifiedAgreement::invoiceAddendum(Invoice::find($o->invoice_id), $super); $sign($a); $id['doc_signed_addendum'] = $a->id;
 // حزمةُ رسائل صدرت فاتورتُها
 $pack = WhatsAppPacks::request($b('legacy'), 'مالك')['pack']; $id['inv_pack'] = WhatsAppPacks::approve($pack)->invoice_id;
+// ── طلباتُ التسجيل في كلّ مرحلة ──
+use App\Models\{SignupRequest, SignupRequestDocument};
+use App\Support\Signup\{SignupRequests, SignupDocuments};
+$payload = fn (string $k, array $a = []) => array_replace_recursive([
+    'business' => ['name' => "شركة $k", 'type' => 'كافيه', 'sector_id' => 1, 'city' => 'مسقط', 'address' => 'شارع/2'],
+    'owner' => ['name' => "صاحب $k", 'phone' => '9'.str_pad((string) (crc32('s'.$k) % 10000000), 7, '0', STR_PAD_LEFT), 'email' => "$k@example.com"],
+    'subscription' => ['mode' => 'paid', 'plan_id' => $id['plan_pro'], 'cycle' => 'yearly'],
+    'agreement' => ['custom' => true, 'reason' => 'اتفاقٌ خاصّ', 'internal_notes' => 'داخليّ', 'features' => ['website' => true, 'marketing_tools' => false], 'limits' => ['branches' => ['mode' => 'custom', 'value' => 4], 'products' => ['mode' => 'unlimited']]],
+    'pricing' => ['setup_fee' => 10, 'discount' => ['type' => 'percent', 'value' => 7.5], 'custom_lines' => [['name' => 'تدريب', 'quantity' => 2, 'unit' => 12.345]]],
+    'addons' => [['addon_id' => $id['addon_gift_orders'], 'setup_fee' => 3.5], ['addon_id' => $id['addon_extra_branch'], 'quantity' => 2, 'unit_price' => 4.25, 'usage_fee' => 0.05, 'usage_unit' => 'رسالة']],
+    'document' => ['valid_days' => 15, 'public_notes' => 'ملاحظةٌ للعميل'],
+], $a);
+$make = function (string $k, string $stage, array $a = []) use (&$id, $payload, $super) {
+    $r = SignupRequests::save($payload($k, $a), $super); $id["sr_$k"] = $r->id;
+    if ($stage === 'draft') { return $r; }
+    $d = SignupDocuments::issue($r, $super); $id["srd_$k"] = $d->id; $r = $r->fresh();
+    if ($stage === 'issued') { return $r; }
+    $r = SignupRequests::approve($r, $super);
+    if ($stage === 'approved') { return $r; }
+    $r = SignupRequests::recordPayment($r, (float) $d->total + ($stage === 'over' ? 5 : 0), 'تحويل', 'REF-1', $super, true);
+    if ($stage !== 'done') { return $r; }
+    SignupRequests::create($r, 'done.'.$k, 'password-1', $super);
+    return $r->fresh();
+};
+$plain = ['agreement' => ['custom' => false], 'addons' => [], 'pricing' => ['custom_lines' => [], 'setup_fee' => null, 'discount' => null]];
+$make('draft', 'draft'); $make('issued', 'issued'); $make('approved', 'approved'); $make('paid', 'paid'); $make('over', 'over'); $make('done', 'done'); $id['shop_signup'] = SignupRequest::find($id['sr_done'])->business_id;
+$r = $make('sealed', 'paid'); UnifiedAgreement::issue(SignupRequestDocument::find($id['srd_sealed']), $super); $sign(PlatformDocument::where('signup_document_id', $id['srd_sealed'])->first()); $id['inv_signup'] = Invoice::where('business_id', $id['shop_signup'])->value('id');
+$r = $make('outdated', 'approved'); SignupRequests::save($payload('outdated', ['pricing' => ['setup_fee' => 11]]), $super, $r);
+$r = $make('revised', 'issued'); SignupRequests::save($payload('revised', ['pricing' => ['setup_fee' => 20]]), $super, $r); SignupDocuments::issue($r->fresh(), $super, 'تغيّر السعر');
+$r = $make('cancelled', 'paid'); SignupRequests::cancel($r, 'عدل عن رأيه', $super);
+$make('trial', 'draft', ['subscription' => ['mode' => 'trial', 'plan_id' => null, 'cycle' => null]]);
+$make('grant', 'draft', ['subscription' => ['mode' => 'grant', 'grant_until' => now()->addMonths(2)->toDateString(), 'grant_reason' => 'شريكٌ تجريبيّ', 'grant_paid_cycle' => true]]);
+$make('bare', 'draft', ['business' => ['type' => null, 'sector_id' => null], 'owner' => ['email' => null], 'subscription' => ['mode' => null, 'plan_id' => null, 'cycle' => null]]);
+$r = $make('unified', 'issued'); $id['doc_unified'] = UnifiedAgreement::issue(SignupRequestDocument::find($id['srd_unified']), $super)->id;
+$id['attachment'] = App\Models\PlatformAttachment::create(['signup_request_id' => $id['sr_paid'], 'name' => 'سجلّ.pdf', 'path' => 'c12/none.pdf', 'size' => 5, 'mime' => 'application/pdf', 'uploaded_by_name' => 'x'])->id;
+// نموذجٌ يملؤه الفريق: كلُّ نوع خانةٍ وحدودُها
+$t = PlatformDocumentTemplate::create(['name' => 'نموذجُ الفريق', 'title' => 'فريق', 'terms' => [], 'version' => 1, 'form' => ['intro' => null, 'highlights' => null, 'footer' => null, 'consent' => 'أقرّ', 'agree' => 'أوافق', 'sections' => [['title' => 'ف', 'after' => false, 'parts' => [
+    ['kind' => 'table', 'by' => 'team', 'k' => 'tt', 'head' => ['a', 'b', 'c', 'd'], 'types' => ['check', 'pick', 'text'], 'ph' => ['', '', ''], 'rows' => ['r1', 'r2'], 'picks' => ['p1', 'p2']], ['kind' => 'field', 'by' => 'team', 'k' => 'long', 'label' => 'ل', 'req' => false, 'type' => 'textarea', 'dir' => 'rtl', 'ph' => ''], ['kind' => 'field', 'by' => 'team', 'k' => 'short', 'label' => 'ق', 'req' => false, 'dir' => 'rtl', 'ph' => ''],
+    ['kind' => 'checks', 'by' => 'team', 'k' => 'cc', 'head' => '', 'items' => ['x', 'y', 'z']], ['kind' => 'yesno', 'by' => 'team', 'k' => 'yn', 'label' => 'س؟'], ['kind' => 'field', 'by' => 'client', 'k' => 'mine', 'label' => 'ع', 'req' => false, 'type' => 'text', 'dir' => 'rtl', 'ph' => '']]]]]])->refresh(); $id['tpl_team'] = $t->id; $id['hash_team'] = $t->contentHash();
+// ── مستنداتٌ من القوالب في كلّ حال ──
+foreach (PlatformDocumentTemplate::orderBy('id')->get() as $t) { $k = $t->seed_key ?? ($t->includes_plan ? 'contract' : 'plain'); $id["tpl_$k"] = $t->id; $id["hash_$k"] = $t->contentHash(); }
+$plainTpl = PlatformDocumentTemplate::create(['name' => 'إفادةٌ بسيطة', 'service' => null, 'title' => 'إفادة', 'title_en' => null, 'terms' => [['h' => 'أوّلًا', 'b' => 'نصّ <b>أوّل</b> & ثانٍ'], ['h' => '', 'b' => 'بلا عنوان']], 'includes_amount' => true, 'version' => 1]); $plainTpl->refresh()->recordVersion($super); $id['tpl_plain'] = $plainTpl->id; $id['hash_plain'] = $plainTpl->contentHash();
+$bad = PlatformDocumentTemplate::create(['name' => 'ناقص', 'title' => 'ناقص', 'terms' => [['h' => 'عنوانٌ وحده', 'b' => ' ']], 'version' => 1])->refresh(); $id['tpl_bad'] = $bad->id; $id['hash_bad'] = $bad->contentHash();
+$same = ['intro' => 'مقدّمة', 'agree' => 'أوافق', 'consent' => 'أقرّ', 'highlights' => [['text' => '{fee} ر.ع', 'label' => 'الرسوم']], 'footer' => null, 'sections' => [['title' => 'بيانات', 'after' => false, 'parts' => [['kind' => 'field', 'by' => 'client', 'k' => 'org', 'label' => 'المؤسسة', 'req' => true, 'type' => 'text', 'dir' => 'ltr', 'ph' => ''], ['kind' => 'p', 'text' => 'نصّ {fee_short}'], ['kind' => 'list', 'items' => ['أ', 'ب']], ['kind' => 'cols', 'cols' => [['head' => 'ر', 'items' => ['1']]]], ['kind' => 'amount', 'label' => 'المبلغ'], ['kind' => 'checks', 'by' => 'team', 'k' => 'c1', 'head' => '', 'items' => ['x']], ['kind' => 'table', 'by' => 'client', 'k' => 't1', 'head' => ['a', '', '', ''], 'types' => ['text', 'pick', 'check'], 'ph' => ['', '', ''], 'rows' => ['r1'], 'picks' => ['p1']], ['kind' => 'yesno', 'by' => 'client', 'k' => 'y1', 'label' => 'س؟'], ['kind' => 'note', 'text' => 'ملاحظة']]], ['parts' => [], 'after' => true, 'title' => 'بعد']]];
+$t = PlatformDocumentTemplate::create(['name' => 'نموذجٌ خاصّ', 'title' => 'نموذج', 'terms' => [], 'form' => $same, 'default_amount' => 7.5, 'includes_amount' => true, 'version' => 1])->refresh(); $id['tpl_same'] = $t->id; $id['hash_same'] = $t->contentHash();
+foreach (PlatformDocumentTemplate::serviceTerms()->get() as $t) { $id['terms_'.$t->service_code] = $t->id; }
+$doc = function (string $k, string $tpl, array $a) use (&$id, $super) { $d = PlatformDocuments::issue($super, ['template_id' => $id["tpl_$tpl"], 'template_hash' => $id["hash_$tpl"]] + $a); $id["pd_$k"] = $d->id; return $d; };
+$full = ['name' => 'منى سالم', 'biz' => 'ورد منى', 'cr' => '1234567', 'civil' => '99887766', 'phone' => '91112223', 'email' => 'mona@example.com', 'addr' => 'مسقط'];
+$ink = fn (PlatformDocument $d, array $client = [], array $answers = []) => $apart(fn () => PlatformDocuments::sign($d->fresh(), $client, $png, '10.0.0.8', 'agent/2.0', null, $answers));
+$answers = function (PlatformDocument $d) { $o = []; foreach (App\Support\DocumentForms::inputs($d->form, 'client') as $p) { $o[$p['k']] = match ($p['kind']) { 'field' => ($p['type'] ?? '') === 'email' ? 'a@example.com' : 'قيمة', 'checks' => [0], 'yesno' => 'yes', default => [['1', 'x', 'y']] }; } return $o; };
+$ink($doc('signed', 'contract', ['client' => $full, 'plan_id' => $id['plan_pro'], 'cycle' => 'yearly', 'business_id' => $id['shop_expired'], 'term_starts_on' => '2027-01-31', 'notes' => 'ملاحظة']), $full);
+$ink($doc('renewed', 'contract', ['client' => $full, 'plan_id' => $id['plan_basic']]), $full); $doc('renewal', 'contract', ['renews_document_id' => $id['pd_renewed']]);
+$d = $doc('form', 'store-setup', ['client' => $full, 'team' => ['extra' => ' 5 '], 'business_id' => $id['shop_legacy']]); $ink($d, [], $answers($d));
+$doc('sent', 'plain', ['client' => ['name' => 'خالد', 'phone' => '92223334'], 'amount' => 1234.5, 'amount_label' => ' رسوم ', 'days' => 30, 'business_id' => $id['shop_expired']]);
+$doc('website', 'website-customization', ['client' => ['biz' => 'متجر', 'phone' => '92223335'], 'amount' => 75.25]); PlatformDocuments::share(PlatformDocument::find($id['pd_website']), 'whatsapp');
+$doc('expired', 'plain', ['client' => ['name' => 'قديم', 'phone' => '92223336'], 'amount' => 0]); DB::table('platform_documents')->where('id', $id['pd_expired'])->update(['expires_at' => '2026-11-01 23:59:59', 'viewed_at' => '2026-10-20 10:00:00']);
+$doc('cancelled', 'plain', ['client' => ['name' => 'ملغى', 'phone' => '92223337'], 'amount' => 3]); DB::table('platform_documents')->where('id', $id['pd_cancelled'])->update(['status' => 'cancelled', 'cancelled_at' => '2026-11-02 10:00:00', 'cancel_reason' => 'سبب']);
 foreach (User::where('email', 'like', '%@poc.test')->pluck('id', 'email') as $e => $u) { $id['user_'.strtok($e, '@')] = $u; }
+foreach (['approved', 'issued', 'draft', 'trial'] as $k) { $id['payload_'.$k] = App\Models\SignupRequest::find($id['sr_'.$k])->payload; }
+$sql = []; foreach (PlatformDocumentTemplate::withoutGlobalScopes()->get() as $t) { $t->terms_en = []; $sql[] = "update platform_document_templates set terms_en = '[]', legal_approved_hash = case when legal_approved_hash is null then null else '".$t->contentHash()."' end where id = {$t->id}"; } $id['no_english'] = $sql; // نصٌّ إنجليزيٌّ أُفرغ والاعتمادُ قائم
+$id['enc_blank'] = Illuminate\Support\Facades\Crypt::encryptString(' '); $id['enc_token'] = Illuminate\Support\Facades\Crypt::encryptString('c12-synthetic-token'); // رمزٌ اصطناعيّ لخطّ المنصّة الموصول في السيناريوهات
 echo "\n@@".json_encode($id->getArrayCopy())."\n";

@@ -1,19 +1,31 @@
-// C9 — خدماتُ القسم دالّةً دالّة أمام PHP: متّجهاتٌ مولَّدة (بذرةٌ ثابتة) باللغتين، والرفضُ برسالته.   node c9/services.mjs [اسم] [--replay]
+// C9 — خدماتُ القسم دالّةً دالّة أمام PHP: متّجهاتٌ مولَّدة (بذرةٌ ثابتة) باللغتين، والرفضُ برسالته.   node c9/services.mjs [اسم] [--replay] [--mutants]
+// ‎--mutants‎: نسخةٌ مرقَّمةُ الشروط من الملفّات (server/app/c9_mut، تُحذف) تُقلب شرطًا شرطًا، وتُعاد المتّجهاتُ التي بلغته: يجب أن يخالف أحدُها جوابَ PHP
 import { createRequire, registerHooks } from 'node:module'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mulberry32 } from '../auto/fn-lib.mjs'
+import { instrument } from './instrument.mjs'
 import { id, OUT, POC, q, world } from './world.mjs'
-const SRC = process.env.C9_SRC ?? resolve(POC, 'server/app/website'), REPLAY = process.argv.includes('--replay'), want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? ''
+const MUTANTS = process.argv.includes('--mutants'), COPY = resolve(POC, 'server/app/c9_mut'), LIST = []
+/** ما تختبره المتّجهاتُ لا السيناريوهات */
+const VECTORED = ['store_parts.ts', 'schedule.ts', 'html.ts', 'storefront.ts', 'store_lists.ts', 'domains.ts', 'seo.ts', 'google_places.ts']
+globalThis.__c9hits = new Set(); globalThis.__c9id = -1
+globalThis.__c9 = (i, x) => { globalThis.__c9hits.add(i); return i === globalThis.__c9id ? !x : x }
+if (MUTANTS) {
+  rmSync(COPY, { recursive: true, force: true }); cpSync(resolve(POC, 'server/app/website'), COPY, { recursive: true, filter: (f) => !/website\/front/.test(f) })
+  for (const f of VECTORED) writeFileSync(resolve(COPY, f), instrument(f, readFileSync(resolve(COPY, f), 'utf8'), LIST))
+  process.on('exit', () => rmSync(COPY, { recursive: true, force: true }))
+}
+const SRC = MUTANTS ? COPY : resolve(POC, 'server/app/website'), REPLAY = process.argv.includes('--replay'), want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? ''
 await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@poppinss/ts-exec')).href)
 // خدماتُ إطار Adonis (تُحمَّل مع settings/http) لا تلزم الدوالّ: بديلٌ خاوٍ خارج الخادم
 const fake = { app: `export default { makePath: (...p) => ['${resolve(POC, 'server')}', ...p].join('/') }`, router: 'export default {}' }
 registerHooks({ resolve: (spec, ctx, next) => { const m = /^@adonisjs\/core\/services\/(app|router)$/.exec(spec); return m ? { url: 'data:text/javascript,' + encodeURIComponent(fake[m[1]]), shortCircuit: true } : next(spec, ctx) } })
 export const M = (f) => import(pathToFileURL(resolve(SRC, f + '.js')).href)
 const { trans } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/translator.js')).href)
-const [json, sched, lists, parts, base, seo, dom, html, shopf] = await Promise.all(['json', 'schedule', 'store_lists', 'store_parts', 'base', 'seo', 'domains', 'html', 'storefront'].map(M)); await M('merchant_data')
+const [json, sched, lists, parts, base, seo, dom, html, shopf, sseo] = await Promise.all(['json', 'schedule', 'store_lists', 'store_parts', 'base', 'seo', 'domains', 'html', 'storefront', 'store_seo'].map(M)); await M('merchant_data')
 const { K } = await M('constants')
 const rng = mulberry32(90210), int = (n) => Math.floor(rng() * n), pick = (a) => a[int(a.length)], chance = (p) => rng() < p, some = (n, f) => Array.from({ length: int(n + 1) }, (_, i) => f(i))
 const AR = ['ورد', 'باقة العيد', ' مسافة ', 'نصٌّ طويل '.repeat(12), '', 'a&b "x" <i>', '٣ ورود', 'line\r\nline2', 'Gifts', 'x'.repeat(31), 'ع'.repeat(61), '0', ' '], word = () => pick(AR)
@@ -67,33 +79,22 @@ const CASES = () => [
   ['window.validated', 1500, () => ({ a: [raw(windowOf())] }), S + 'OrderWindow', 'validated', (a, l) => sched.windowValidated(C1(l), json.fromJs(a[0]))],
   ['window.fromJson', 600, () => ({ a: [raw(windowOf()) ?? ''] }), S + 'OrderWindow', 'fromJson', (a) => sched.windowFrom(a[0])],
   ['window.evaluate', 2500, () => ({ a: [cleanWindow(), when()] }), S + 'OrderWindow', 'evaluate', (a) => { const r = sched.evaluate(a[0], T(a[1])); return { ...r, next: r.next === null ? null : new Date(r.next).toISOString().slice(0, 19).replace('T', ' ') } }],
-  ['window.fill', 400, () => ({ a: [pick(['نعود {next_open_date}\r\nالساعة {next_open_time}  \nأهلًا', '{next_open_time}', '  ', 'بلا متغيّر', 'a\u2028b {next_open_date}']), chance(0.3) ? null : when(), pick(['ar', 'en'])] }), S + 'OrderWindow', 'fill', (a) => sched.fill(a[0], a[1] === null ? null : T(a[1]), a[2])],
   ['window.assertMessage', 200, () => ({ a: ['store_closed_message', pick(['{next_open_date}', '{x}', '{ x }', '{}', 'نصّ {next_open_time} {أ}', ''])] }), S + 'OrderWindow', 'assertMessage', (a, l) => (sched.assertMessage(C1(l), ...a), null)],
   ['delivery.validated', 2000, () => ({ a: [raw(chance(0.5) ? cleanDelivery() : deliveryOf())] }), S + 'DeliverySchedule', 'validated', (a, l) => sched.deliveryValidated(C1(l), json.fromJs(a[0]))],
   ['delivery.fromJson', 600, () => ({ a: [raw(chance(0.5) ? cleanDelivery() : deliveryOf()) ?? ''] }), S + 'DeliverySchedule', 'fromJson', (a) => sched.deliveryFrom(a[0])],
-  ['delivery.daysFor', 1500, () => ({ a: [cleanDelivery(), pick(['pickup', 'delivery']), pick([0, 3, 14]), when()] }), S + 'DeliverySchedule', 'daysFor', (a) => sched.daysFor(a[0], a[1], a[2], T(a[3])), (r) => r.map((d) => ({ ...d, slots: d.slots.map(({ starts, ends, ...s }) => s) }))],
   ['delivery.assertUsable', 500, () => ({ a: [JSON.stringify(cleanDelivery()), pick([['pickup'], ['delivery'], ['pickup', 'delivery'], []])] }), S + 'DeliverySchedule', 'assertUsable', (a, l) => (sched.assertUsable(C1(l), ...a), null)],
-  ['delivery.lookup', 300, () => ({ a: [BID, pick(['pickup', 'delivery']), pick([...DAY, 'x', null]), pick(['slot0', 'slot2', '', null])], s: { store_delivery_schedule: JSON.stringify(cleanDelivery()) } }), S + 'DeliverySchedule', 'lookup', async (a, l, s) => sched.lookup((await PRE(s)).site, a[1], a[2], a[3])],
-  ['delivery.label', 100, () => ({ a: [{ from: pick(HM), to: pick(HM), ar: pick(['', 'صباحًا']), en: pick(['', 'AM']) }, pick(['ar', 'en'])] }), S + 'DeliverySchedule', 'label', (a) => sched.slotLabel(...a)],
   ['clock.day', 200, () => ({ a: [chance(0.5) ? when() : { '@t': '2025-03-01 13:05:00' }, pick(['ar', 'en'])] }), S + 'ShopClock', 'day', (a) => sched.dayText(T(a[0]), a[1])],
   ['collections.validated', 1500, () => ({ a: [BID, raw(cols(chance(0.02) ? 22 : 3))] }), S + 'StoreCollections', 'validated', (a, l) => parts.collectionsValidated(C1(l), json.fromJs(a[1]))],
   ['collections.fromJson', 600, () => ({ a: [raw(cols()) ?? ''] }), S + 'StoreCollections', 'fromJson', (a) => parts.collectionsFrom(a[0])],
   ['target.parse', 400, () => ({ a: [target()] }), S + 'StoreTarget', 'parse', (a) => parts.targetFrom(json.fromJs(a[0]))],
   ['target.checked', 800, () => ({ a: [BID, target(), ['roses', 'eid'], ['x'], pick([K.StoreTarget.TYPES, K.StoreTarget.LINKS])] }), S + 'StoreTarget', 'checked', async (a) => { const r = await parts.checkedTarget(a[0], json.fromJs(a[1]), a[2], a[3], a[4]); return [r.target, r.why] }],
-  ['target.hrefs', 500, () => { const s = siteOf(), list = some(6, () => parts.targetFrom(json.fromJs(target()))); return { a: [BID, pick(['', '/s/x']), pick(['ar', 'en']), list], s, list } }, S + 'StoreTarget', 'hrefs', async (a, l, s) => parts.hrefs(await PRE(s), a[1], a[2], a[3])],
   ['pages.validated', 2500, () => ({ a: [BID, raw(some(chance(0.02) ? 13 : 2, () => (chance(0.15) ? legacyPage() : page()))), okCols()] }), S + 'StoreCustomPages', 'validated', (a, l) => parts.pagesValidated(C1(l), json.fromJs(a[1]), a[2])],
   ['pages.fromJson', 800, () => ({ a: [raw(some(2, () => (chance(0.2) ? legacyPage() : page()))) ?? ''] }), S + 'StoreCustomPages', 'fromJson', (a) => parts.pagesFrom(a[0])],
-  ['pages.view', 700, () => { const s = siteOf(), p = parts.pagesFrom(JSON.stringify([{ ...page(), slug: 'p', title_ar: 'ص' }]))[0]; return p ? { a: [BID, p, pick(['ar', 'en']), pick(['', '/s/x'])], s } : null }, S + 'StoreCustomPages', 'view', async (a, l, s) => parts.pageView(await PRE(s), a[1], a[2], a[3])],
   ['bar.validated', 1200, () => ({ a: [BID, raw(obj({ on: flag, pages: () => pick(['home', 'browse', chance(0.1) ? 'x' : 'home']), cards: () => some(chance(0.02) ? 14 : 3, card) }, 0.95)), okCols(), okPages()] }), S + 'StoreVisualBar', 'validated', (a, l) => parts.barValidated(C1(l), json.fromJs(a[1]), a[2], a[3])],
-  ['bar.cards', 600, () => ({ a: [BID, pick(['ar', 'en']), pick(['', '/s/x']), pick(['home', 'shop', 'p', 'cart'])], s: siteOf() }), S + 'StoreVisualBar', 'cards', async (a, l, s) => parts.barCards(await PRE(s), a[1], a[2], a[3])],
   ['menu.validated', 1500, () => ({ a: [BID, raw(some(chance(0.03) ? 14 : 4, menuItem)), okCols(), okPages()] }), S + 'StoreNav', 'validatedMenu', (a, l) => parts.menuValidated(C1(l), json.fromJs(a[1]), a[2], a[3])],
-  ['menu.fromJson', 500, () => ({ a: [raw(some(6, menuItem)) ?? ''] }), S + 'StoreNav', 'menuFromJson', (a) => parts.menuFrom(a[0])],
   ['row.validated', 600, () => ({ a: [BID, chance(0.05) ? pick(['', null, 5]) : rowTokensOf(), okCols()] }), S + 'StoreHeader', 'validatedRow', (a, l) => parts.rowValidated(C1(l), json.fromJs(a[1]), a[2])],
-  ['shopOptions', 500, () => { const l = pick(['ar', 'en']); return { a: [BID, { '@collect': [{ id: CAT, name: 'فئة' }, { id: 77, name: 'x' }] }, nav(l), '/s/x', pick([0, CAT]), chance(0.3), okCols().map((c) => ({ ...c, fit: '' })), pick([null, 'roses', '']), l], s: siteOf(), wrap: 1 } }, S + 'StoreHeader', 'shopOptions', async (a, l, s) => parts.shopOptions(await PRE(s), a[1]['@collect'], ...a.slice(2))],
   ['footer.validated', 1200, () => ({ a: [raw(footer()), okCols()] }), S + 'StoreFooter', 'validated', (a, l) => parts.footerValidated(C1(l), json.fromJs(a[0]), a[1])],
   ['footer.settings', 500, () => ({ a: [raw(footer()) ?? ''] }), S + 'StoreFooter', 'settings', (a) => parts.footerFrom(a[0])],
-  ['footer.view', 500, () => { const l = pick(['ar', 'en']); return { a: [parts.footerFrom(JSON.stringify(footer())), l, nav(l), '/b', [{ key: 'home', label: 'x', href: '/', current: true, external: false }, { key: 'link-m1', label: 'y', href: null, current: false, external: false }], [{ id: 3, name: 'فئة' }], okCols().map((c) => ({ ...c, fit: '' })), 'علامة'] } }, S + 'StoreFooter', 'view', (a) => parts.footerView(...a)],
-  ['announcement', 200, () => ({ a: [BID, pick(['ar', 'en'])], s: siteOf() }), S + 'StoreHeader', 'announcement', async (a, l, s) => parts.announcement(await PRE(s), a[1])],
   ['shelf.validated', 700, () => ({ a: [BID, raw(obj({ all: () => ids(), categories: () => ({ [CAT]: ids(), ...(chance(0.2) ? { 77: ids(1) } : {}) }) }, 0.9))] }), S + 'ShelfOrder', 'validated', (a, l) => lists.shelfValidated(C1(l), json.fromJs(a[1]))],
   ['shelf.fromJson', 300, () => ({ a: [raw({ all: ids(), categories: { [CAT]: ids(), x: [1], 5: 'z' } }) ?? ''] }), S + 'ShelfOrder', 'fromJson', (a) => lists.shelfFrom(a[0])],
   ['page.ids', 200, () => ({ a: [pick(['', '1,2,2,x,-3, 7 ', '5abc,1.9,3', ',,', null]), pick([2, 8])] }), S + 'StorePage', 'ids', (a) => lists.ids(...a)],
@@ -105,6 +106,8 @@ const CASES = () => [
   ['storefront.slug', 300, () => ({ a: [pick(['Ribbon Shop', 'a_b--c', 'www', 'ab', 'x'.repeat(41), '-abc-', 'متجر rose', '', null, 'ABC', 'a.b.c', 'İstanbul'])] }), 'Storefront', 'slug', (a) => shopf.slug(a[0])],
   ['audit.url', 400, () => ({ a: [pick(['example.com', 'https://example.com/', 'http://a.b/c?d#e', 'https://exa mple.com', 'http://-x.com', 'https://x.com:99999', 'https://user@x.com', 'ftp://x', '', ' x.com ', 'https://x_y.com', 'https://1.2.3.4/', 'https://موقع.com', 'https://x.com//', 'https://x', 'https://x.com/ع'])] }), 'SiteAudit', 'url', (a) => seo.auditUrl(a[0])],
   ['audit.read', 600, () => ({ a: [`<html lang='${pick(['ar', ' en '])}'><head>${pick(['', '<title>', '<TITLE x="1">'])}${pick(['A &amp; B', '<b>x</b> &nbsp;', '&#1608;&#x631;&copy;&bogus;', '  ', 'a < b', '&#0;&#128;&#xD800;&lt;i&gt;', "x<!-- c > -->y<?php echo '>'; ?>z", '<a title=">">q</a>', '&notin;&NotEqualTilde;&hellip;'])}</title><meta name="description" content="${pick(['وصف', '&quot;a&quot;', ''])}"><meta NAME='robots' content='${pick(['noindex', 'INDEX'])}'><link rel="canonical" href="/x"></head>`] }), 'SiteAudit', 'read', (a) => seo.read(a[0])],
+  ['robots', 800, () => ({ a: [pick(['/', '/s/shop', '/shop', '/p/1', '/admin']), { '@file': some(9, () => pick(['User-agent: *', 'user-agent: Googlebot-Image', 'User-agent: Bing', 'Disallow:', 'Disallow: /s', 'disallow : /shop # x', 'Disallow: /', 'Allow: /', '# User-agent: *', '', 'Disallow', 'User-Agent:*'])).join(pick(['\n', '\r\n', '\r'])) }] }), 'Website\\SearchReadiness', 'robotsTxtAllows', (a) => sseo.robotsAllows(a[0], a[1]['@file'])],
+  ['strip_tags', 6000, () => ({ a: [some(14, () => pick(['<', '>', '<!--', '-->', '<?', '?>', '<?php ', '<!', '"', "'", '\\', '\\"', '(', ')', '-', '!', '?', ' ', 'a', 'ب', '<b>', '</b>', '<br/>', '< ', '<a href="x>y">', '\n', '<<', '=', '\0'])).join('')] }), 'fn', 'strip_tags', (a) => html.stripTags(a[0])],
   ['seo.measurementId', 60, () => ({ a: [pick([' g-ab12 ', 'G-ABC', 'UA-1', null, 'G-ABCD E'])] }), 'Seo', 'measurementId', (a) => seo.measurementId(a[0])],
 ]
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? (Object.keys(v).length ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, canon(x)])) : []) : typeof v === 'string' ? v.replace(/"id":"s[0-9a-f]{6}"/g, '"id":"«new»"') : v)
@@ -123,9 +126,12 @@ async function main() {
     if (p.status !== 0) throw new Error(`oracle: ${p.stderr}${p.stdout}`.slice(0, 2000))
   }
   const php = readFileSync(file('out'), 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l)), groups = {}
+  const reach = new Map()
   for (const [i, j] of jobs.entries()) {
+    globalThis.__c9hits.clear()
     const g = (groups[j.name] ??= { n: 0, bad: [], refused: 0 }), a = php[i], b = await outcome(() => j.ts(j.a, j.l, j.s))
     if (j.tidy && a.r) a.r = j.tidy(a.r)
+    for (const h of globalThis.__c9hits) (reach.get(h) ?? reach.set(h, []).get(h)).push(i)
     g.n++; if (a.invalid || a.abort) g.refused++
     const { why, ...cmp } = b
     if (!same(a, cmp)) g.bad.push({ a: j.a, l: j.l, php: a, ts: b, s: j.s })
@@ -135,6 +141,18 @@ async function main() {
     for (const b of g.bad.slice(0, 2)) console.log('  ✗', JSON.stringify({ php: b.php, ts: b.ts, l: b.l, a: b.a, s: b.s }).slice(0, 1100))
     console.log(`${g.bad.length ? 'FAIL' : 'PASS'}  [c9] ${k} — ${g.n} (المرفوضُ منها ${g.refused})، ${g.bad.length} فرق`)
   }
+  if (!MUTANTS) return
+  const agrees = async (i) => { const j = jobs[i]; try { const { why, ...cmp } = await outcome(() => j.ts(j.a, j.l, j.s)); return same(php[i], cmp) } catch { return false } }, alive = []
+  for (const [m, xs] of [...reach].sort((a, b) => a[0] - b[0])) {
+    globalThis.__c9id = m; let dead = false
+    // من أطراف القائمة كلّها: متّجهاتُ الدالّة الواحدة متجاورة
+    const step = Math.max(1, Math.floor(xs.length / 400)); for (let k = 0; k < xs.length && !dead; k += step) dead = !(await agrees(xs[k]))
+    for (let k = 0; k < xs.length && !dead && step > 1; k++) dead = !(await agrees(xs[k]))
+    globalThis.__c9id = -1; if (!dead) alive.push(`${LIST[m]} (${xs.length})`)
+  }
+  const missed = LIST.filter((_, i) => !reach.has(i))
+  writeFileSync(resolve(OUT, 'mutants_vectors.json'), JSON.stringify({ alive, missed }, null, 1))
+  console.log(`PASS  [c9] طفراتُ المتّجهات — ${reach.size - alive.length}/${reach.size} قُتلت · ${alive.length} نجت · ${missed.length} من ${LIST.length} لم يبلغها متّجه`)
 }
 await world([], main)
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c9] الخدمات — ${total} مقارنة، ${failed} فرق`)

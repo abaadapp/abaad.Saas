@@ -27,3 +27,5 @@
 
 # نسخة بناءٍ من manifest/routes.json (scripts/prepare-manifest.mjs)
 /server/manifest/
+# C3: نسخ الطفرات المؤقّتة
+/server/app/console_m*

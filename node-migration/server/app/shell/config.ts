@@ -4,6 +4,12 @@ import { env } from '../console/ctx.js'
 import { scalar } from '../settings/rows.js'
 import { S } from './constants.js'
 
+/**
+ * من ينهي جلسةَ من أُوقف (أو زال متجرُه، أو بطلت جلسةُ دعمه)؟ مالكُ الجلسة أثناء النقل Laravel (T4C)، فالأصلُ أن يُحوَّل إليه
+ * ‏(/session/resume) فيُخرجه برسالته. و‎C10_NODE_ENDS_SESSIONS=1‎ ينهيها Node بنفسه — لِما بعد إزالة PHP (docs/SESSION-OWNERSHIP-CUTOVER.md).
+ */
+export const NODE_ENDS_SESSIONS = process.env.C10_NODE_ENDS_SESSIONS === '1'
+
 /** ProductionGuard::reason */
 export const production = (): boolean =>
   env('APP_ENV', 'production') === 'production' ||

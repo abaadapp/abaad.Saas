@@ -91,12 +91,10 @@ export async function pendingSeo(bid: number): Promise<Settings> {
 }
 
 // ───── StoreTerms ─────
-const T = K.StoreTerms
 export type Terms = { id: number; version: number; body_ar: string; body_en: string; hash_ar: string; hash_en: string; created_at: string }
 export const currentTerms = async (bid: number, on?: Queryable) => (await row('select * from store_terms_versions where business_id = $1 order by version desc limit 1', [bid], on)) as Terms | null
 export const cleanTerms = (s: string | null | undefined): string => trim((s ?? '').replaceAll('\r\n', '\n').replaceAll('\r', '\n'))
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
-export const termsBody = (v: Terms, lang: string) => (lang === 'en' ? v.body_en : v.body_ar)
 export async function reviseTerms(bid: number, arabic: string | null, english: string | null, userId: number, on?: Queryable): Promise<Terms | null> {
   const ar = cleanTerms(arabic), en = cleanTerms(english)
   const work = async (tx: Queryable) => {
@@ -107,8 +105,4 @@ export async function reviseTerms(bid: number, arabic: string | null, english: s
     return currentTerms(bid, tx)
   }
   return on ? work(on) : transaction(work)
-}
-export async function termsRequired(bid: number, site: Settings): Promise<Terms | null> {
-  const v = site[T.ON] === '1' ? await currentTerms(bid) : null
-  return v !== null && trim(v.body_ar) !== '' && trim(v.body_en) !== '' ? v : null
 }

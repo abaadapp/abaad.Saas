@@ -10,12 +10,6 @@ const C = K.Catalog, PP = K.PricingPolicy
 export const unitPrice = (addon: Row, cycle: string): number =>
   cycle === 'yearly' ? num(addon.yearly_price) : cycle === 'semiannual' ? round3(num(addon.monthly_price) * 6) : num(addon.monthly_price)
 export const cycleLabel = (cycle: string | null): string => (cycle === 'yearly' ? 'سنويًّا' : cycle === 'semiannual' ? 'نصف سنويًّا' : 'شهريًّا')
-export function describe(x: P, addon: Row, en: boolean): string | null {
-  const own = en && filled(addon.description_en) ? addon.description_en : addon.description
-  if (filled(own)) return own
-  const fallback = C.DESCRIPTIONS[addon.capability ?? ''] ?? null
-  return fallback === null ? null : x.__(fallback)
-}
 export const counted = (unit: string): boolean => unit !== C.UNIT_STORE
 export const capabilityOptions = (x: P) => Object.keys(C.CAPABILITIES).map((key) => ({ key, label: x.__(C.CAPABILITIES[key]) }))
 /** Str::ulid — 48 بت للوقت و80 عشوائيّة بأبجديّة كروكفورد */

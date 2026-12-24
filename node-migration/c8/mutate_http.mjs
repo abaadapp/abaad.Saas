@@ -12,6 +12,12 @@ const DIR = resolve(POC, 'server/app/orders'), PORT = process.env.ABAAD_NODE_POR
 const { default: MUTANTS } = await import('./mutants.mjs')
 const [part, parts] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number)
 mkdirSync(OUT, { recursive: true })
+/** ‎--auto‎: كلُّ «and» في SQL ملفّاتِ الأفعال تصير «or»، وتُشغَّل عليها سيناريوهاتُ قسمها كلُّها حتّى يختلف واحد. المبدَّلُ سطرٌ كامل بموضعه */
+const AUTO = { 'preparation.ts': 'prep/', 'support/portal.ts': 'portal/,my/', 'transition.ts': 'status/,prep/', 'support/cancel.ts': 'cancel/', 'support/line_stock.ts': 'cancel/', 'customer_import.ts': 'import/', 'order_files.ts': 'file/', 'coupons.ts': 'coupon/', 'custom_templates.ts': 'template/', 'customers.ts': 'customer/', 'support/print_jobs.ts': 'prep/,slip/' }
+if (process.argv.includes('--auto')) {
+  MUTANTS.length = 0
+  for (const [file, names] of Object.entries(AUTO)) { const s = readFileSync(resolve(DIR, file), 'utf8'); for (const m of s.matchAll(/\band\b(?=[^`\n]*[\w)])/g)) { if (/^\s*(\*|\/\/|\/\*)/.test(s.slice(s.lastIndexOf('\n', m.index) + 1, m.index))) continue; let from = 40; const cut = () => s.slice(Math.max(0, m.index - from), m.index + 3 + from); while (s.split(cut()).length !== 2) from += 20; const text = cut(), at = Math.min(m.index, from); MUTANTS.push([file, text, text.slice(0, at) + 'or' + text.slice(at + 3), names]) } }
+}
 const list = MUTANTS.filter((m) => m.join(' ').includes(want)).filter((_, i) => i % parts === part - 1)
 const text = (path) => readFileSync(path, 'utf8')
 // كلُّ طفرةٍ تطابق موضعًا واحدًا: يُفحص قبل البدء لا في وسطه
@@ -39,7 +45,7 @@ await world(actorsOf(scenarios({})), async () => {
       const chosen = all.filter((d) => names.split(',').some((n) => d.name.startsWith(n)))
       if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)
       for (const d of chosen) if (!dead) { const r = await run(d); if (!r.ok) dead = d.name }
-      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${file} «${from.trim().slice(0, 70)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : `(${names})`} ${Math.round((Date.now() - t0) / 1000)}s`)
+      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${file} «${from.replace(/\s+/g, ' ').trim().slice(0, 90)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : `(${names})`} ${Math.round((Date.now() - t0) / 1000)}s`)
       if (!dead) survived.push([file, from, to])
       writeFileSync(path, original[path])
     }

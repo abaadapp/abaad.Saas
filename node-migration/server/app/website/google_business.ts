@@ -209,8 +209,9 @@ export function time(v: unknown): string | null {
   if (blank(v)) return null
   const s = String(v), n = carbonParse(s)
   if (n === null) return null
-  const zone = /([+-]\d\d:?\d\d|Z)\s*$/i.exec(s)?.[1]
-  return formatTime(n, 'Y-m-d H:i:s', zone === undefined ? TZ : /z/i.test(zone) ? 'UTC' : zone.length === 5 ? `${zone.slice(0, 3)}:${zone.slice(3)}` : zone)
+  const zone = /([+-])(\d\d):?(\d\d)\s*$/.exec(s.replace(/^\d{4}-\d\d-\d\d/, ''))
+  if (zone) return formatTime({ sse: n.sse + (zone[1] === '-' ? -60 : 60) * (Number(zone[2]) * 60 + Number(zone[3])), us: n.us }, 'Y-m-d H:i:s', 'UTC')
+  return formatTime(n, 'Y-m-d H:i:s', /z\s*$/i.test(s) ? 'UTC' : TZ)
 }
 async function pull(c: Pick<Ctx, 'bid' | 't'>, branch: Row, { a, place, base }: { a: Row; place: Row; base: string }): Promise<Synced> {
   const { t } = c, first = place.gbp_synced_at === null, seen: string[] = []

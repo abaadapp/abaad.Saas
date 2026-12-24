@@ -1,13 +1,17 @@
 /**
- * C4 — صفحةُ الإعدادات: PageController::settingsIndex وأقسامُها.
- * غيرُ مسجَّلة بعد: خاصّيّةُ `notificationsAll` (‎Demo::allNotifications‎) لمسار T12، فلا تُخدم الصفحةُ من Node حتى تُنقل. تُفتح للمقارنة وحدها بـC4_SETTINGS_PAGE=1.
+ * C4 — صفحةُ الإعدادات: PageController::settingsIndex وأقسامُها. الجرسُ من C10 (shell/bell.ts)، وشجرةُ الحسابات من C7 (finance/chart.ts).
  */
 import type { LaravelRequest } from '../core/validation/index.js'
 import { trim } from '../core/validation/php.js'
 import { env } from '../console/ctx.js'
+import { X } from '../finance/core.js'
+import { panelData as chartData } from '../finance/chart.js'
+import { allNotifications } from '../shell/bell.js'
+import { mailConfigured } from '../shell/mail.js'
+import type { Web } from '../shell/web.js'
 import { blockReason } from '../t4/tenancy.js'
-import { NotPorted } from '../t3/sale.js'
 import { activityData } from './activity_page.js'
+import * as panel from './backup_panel.js'
 import { branchList } from './branches.js'
 import { featureAllowed } from './business.js'
 import { C } from './constants.js'
@@ -26,17 +30,6 @@ import { templateList } from './templates.js'
 import { trashData } from './trash.js'
 
 const text = (v: unknown) => String(v ?? '')
-/** ‎Mailer::configured‎: أللخادم ناقلُ بريدٍ حقيقيّ */
-function mailConfigured(): boolean {
-  const driver = env('MAIL_MAILER', 'log')!
-  if (['log', 'array', 'null'].includes(driver)) return false
-  const needs: Record<string, string> = {
-    smtp: 'MAIL_HOST',
-    resend: 'RESEND_API_KEY',
-    postmark: 'POSTMARK_API_KEY',
-  }
-  return !needs[driver] || trim(env(needs[driver], '') ?? '') !== ''
-}
 /** أسماءُ الحقول في كلّ قسمٍ من الشاشة */
 function fieldsBySection(): Record<string, string[]> {
   const out: Record<string, string[]> = {}
@@ -46,6 +39,16 @@ function fieldsBySection(): Record<string, string[]> {
     (out[section] ??= []).push(key)
   return out
 }
+/** ‎Demo::allNotifications‎ يقرأ من الطلب صاحبَه ومتجرَه ولغتَه وعملةَ العرض وحدها؛ فيُعطاها من سياقنا */
+function notifications(c: Ctx) {
+  const { user, shop, bid, locale, t } = c
+  const supporting = Object.hasOwn(c.session, 'impersonator_id')
+  const session = { get: (key: string) => c.session[key] ?? null }
+  const reader = { user, shop, bid, locale, t, supporting, session, ip: c.http.request.ip() }
+  return allNotifications(reader as unknown as Web)
+}
+/** تُنشئ حساباتِ النظام الناقصة كما يفعل Laravel عند فتح الشجرة */
+const chart = (c: Ctx) => chartData({ x: new X(c), bid: c.bid })
 async function sectionProps(
   c: Ctx,
   name: string | null,
@@ -67,10 +70,9 @@ async function sectionProps(
     case 'policies':
       return { accountingPolicies: await policiesPanel(c) }
     case 'backup':
-      throw new NotPorted('BackupController::panel')
+      return { archive: await panel.archives(c), backups: await panel.backups(c) }
     case 'chart':
-      if (P.allows(c.user, 'finance')) throw new NotPorted('ChartController::panelData')
-      return {}
+      return P.allows(c.user, 'finance') ? chart(c) : {}
     default:
       return {}
   }
@@ -172,6 +174,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
         verified_at: recovery,
         mail_ready: mailConfigured(),
       },
+      notificationsAll: await notifications(c),
       customAlerts: alerts.map((a) => ({
         ...a,
         threshold: a.threshold === null ? null : Number(a.threshold),

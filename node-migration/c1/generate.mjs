@@ -2,7 +2,7 @@
 //   php c1/inventory.php && C1_ENV=2 php c1/inventory.php && node c1/generate.mjs
 // ما يختلف بين البيئتين يصير معاملًا: bid للمتجر، وid للصفّ، وuserId للمستخدم، وtoday لليوم (بمنطقة التطبيق)، وما سمّاه c1/contexts.php في params.
 // ولا تُجمَّد قيمةٌ من بيانات الاختبار: يفشل التوليد إن (1) اختلفت قيمةٌ ولا معامل لها، أو (2) قرأت القواعد جدولًا أو مدخلًا أو حقلَ مستخدمٍ لم يُراجَع في c1/reads.php،
-// أو (3) بقي في الناتج معرّفٌ رقميّ حرفيّ داخل قاعدة، أو نصٌّ من البذور.
+// أو تطابق سياقان لموضعٍ واحد بلا سببٍ مكتوب، أو (3) بقي في الناتج معرّفٌ رقميّ حرفيّ داخل قاعدة، أو نصٌّ من البذور.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -92,6 +92,8 @@ A.forEach((s, i) => {
   const file = files.get(f)
   where = s.id
   for (const x of s.sets) for (const [k, l] of Object.entries(x.reads ?? {})) for (const v of l) if (!s.reviewed?.[`${k}:${v}`]) refuse(`تقرأ ${k}:${v} ولم تُراجَع في c1/reads.php`)
+  const twins = new Map()
+  for (const x of s.sets) { const k = JSON.stringify([x.rules, x.messages, x.attributes]); if (twins.has(k) && !s.reviewed?.same) refuse(`السياقان ${twins.get(k)} و${x.context} متطابقان: أأثّر الثاني أصلًا؟`); twins.set(k, x.context) }
   const hand = HAND[s.id]
   if (hand) { (file.hand ??= []).push(`/** ${s.id} — ${s.at} (مكتوبةٌ يدًا: أكثرُها إعدادات) */\nexport { ${hand[1]} as ${safe(name)} } from '../${hand[0]}.js'\n`); file.ids.push([s.id, safe(name)]); return }
   used = file.used; params = new Map()

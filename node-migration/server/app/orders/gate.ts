@@ -16,7 +16,14 @@ export function enforceFeature(c: Ctx, key: string): void {
   if (!featureAllowed(c.shop, key)) throw new Abort(403, featureRefusal(c.locale, c.shop, key))
 }
 /** ردٌّ بنصّه لا بصفحة Inertia: ورقةٌ أو ملفّ أو صفحةُ خطأ */
-export type Raw = { raw: string | Buffer; type: string; status?: number; headers?: Record<string, string> }
+export type Raw = {
+  raw: string | Buffer
+  type: string
+  status?: number
+  headers?: Record<string, string>
+  /** ملفٌّ يتدفّق: لا جسمَ له عند وسيط Inertia */
+  stream?: true
+}
 type Worker = (c: Ctx, request: LaravelRequest) => Promise<Reply | Raw>
 const NATIVE = [403, 404, 419]
 /** 429 بصفحة الإطار، وما لا صفحةَ له فيه (422 لفترةٍ غير صالحة) بصفحة Symfony العامّة؛ ولعميل JSON الرسالة */
@@ -62,6 +69,8 @@ export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpC
       throw e
     })
     if (!('raw' in reply)) return reply
+    // Inertia\Middleware::onEmptyResponse: الملفُّ المتدفّق لطلب Inertia يصير عودةً إلى الصفحة السابقة
+    if (reply.stream && c.http.request.header('x-inertia')) return { back: true }
     raw = reply
     return { json: null }
   }

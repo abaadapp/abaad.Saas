@@ -22,11 +22,18 @@ use Symfony\Component\HttpFoundation\Response;
  * ويُستثنى انتحالُ المنصة من الطرد: مدير المنصة يدخل حساب تاجرٍ معطَّل ليرى
  * ما يشكو منه — ومنعُه هناك يمنع الإصلاح نفسه. لكنّه يدخل **قارئًا**: انظر
  * `support`.
+ *
+ * و`tenant:hard` للأبواب التي تبقى لمنتهي الاشتراك (الملفّ الشخصيّ): يُسأل عمّن يُطرد وحده
+ * (`Tenancy::isHard`) وعن مدير الدعم الموقوف — ولا يحجز لاشتراكٍ ولا صيانةٍ ولا يقيّد الدعم.
  */
 class CheckTenantStatus
 {
-    public function handle(Request $request, Closure $next): Response
+    /** لا يُسأل إلّا عمّا يُنهي الجلسة */
+    public const HARD = 'hard';
+
+    public function handle(Request $request, Closure $next, ?string $only = null): Response
     {
+        $hardOnly = $only === self::HARD;
         $user = $request->user();
 
         if ($request->session()->has('impersonator_id')) {
@@ -47,7 +54,7 @@ class CheckTenantStatus
                 return $this->refuse($request, $reason);
             }
 
-            return $this->support($request, $next, $user);
+            return $hardOnly ? $next($request) : $this->support($request, $next, $user);
         }
 
         /*
@@ -57,7 +64,7 @@ class CheckTenantStatus
          * يعود ليكتب كلمة سرّه بعد ترقيةٍ استغرقت دقيقتين. و503 مقصود:
          * يقول للمتصفّح وللمراقبة «موقوف مؤقّتًا» لا «تعطّل».
          */
-        if ($user && ! $user->isSuperAdmin() && Tenancy::maintenance()) {
+        if (! $hardOnly && $user && ! $user->isSuperAdmin() && Tenancy::maintenance()) {
             $message = __('النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل.');
 
             if ($request->expectsJson()) {
@@ -69,7 +76,7 @@ class CheckTenantStatus
         }
 
         $reason = Tenancy::blockReason($user);
-        if (! $reason) {
+        if (! $reason || ($hardOnly && ! Tenancy::isHard($reason))) {
             return $next($request);
         }
 

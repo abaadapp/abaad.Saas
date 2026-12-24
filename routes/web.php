@@ -318,7 +318,11 @@ Route::get('/subscription-expired', SubscriptionExpiredController::class)
     ->middleware('auth')->name('subscription.expired');
 
 /* ------------------------- الملف الشخصي (كل الأدوار) ------------------------- */
-Route::middleware('auth')->group(function () {
+/*
+ * و`tenant:hard`: الموقوفُ والمحذوفُ ومن عُطّل متجرُه لا يبدّل بريدَ دخوله وكلمةَ مروره من جلسةٍ بقيت حيّة.
+ * ومنتهي الاشتراك يبقى له ملفُّه — محجوزٌ عن العمل لا عن حسابه.
+ */
+Route::middleware(['auth', 'tenant:hard'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::put('/profile', [ProfileController::class, 'update'])->name('profile.update');
 });

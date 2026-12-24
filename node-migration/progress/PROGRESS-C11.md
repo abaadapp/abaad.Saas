@@ -1,9 +1,22 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 17:56 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-24 19:25 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
+**Correction: response headers were not fully compared (C13's message of 17:40 UTC).** Every "0 differences" for writes written here before this entry left out header differences on answers below 400. Three gaps, all closed in `c11/`:
+- `runner.mjs` skipped them on purpose (the line C13 named).
+- `auto/lib.mjs` (shared) skips `content-type` and other plain headers on 3xx, and most writes answer 302.
+- `auto/lib.mjs` keeps only a list of headers. On this branch `x-content-type-options` is not in it, so the `nosniff` comparison that this file claimed for #478 compared nothing with nothing. It is a real comparison now, and equal.
+
+`c11/world.mjs` now takes every header of the answer except transport and session ones, and writes and pages compare each value in full. Results on this branch: writes 996 scenarios, pages 5 682 comparisons, 0 differences that belong to this section. What the shared layer lacks on this branch is matched by exact value, counted, and printed as `NOTE` lines in every run; anything else fails.
+
+Found and fixed in this section: the 409 of a stale export was sent without `Vary` and, as JSON, without `Cache-Control: no-cache, private`; as HTML it had `no-store` instead of `no-store, private` and `UTF-8` for `utf-8`.
+
+Mutants judged again: 243 run, among them every survivor outside the spreadsheet and text readers. One of those is killed now (`ctx.ts` `lock` to `true`, by a `held/` scenario, not by a header). No verdict rested on a header.
+
+**Tried on the merged tree**: this branch merged with `migration/integration` (`2c7ce4163`) in a temporary copy, not committed or pushed; reference still Laravel v6.753. Writes 996, pages 5 682, matrix 1 512: 0 different, the ten expense routes included. The security and cache headers are there. What stays, counted in the `NOTE` lines: `link` (Laravel preloads the front-end files), `x-request-id` (Node adds it), `vary` on 302 answers of pages and files, and the security headers that Node adds on 419 and guest redirects by the owner's decision (4-9). The merge has two conflicts, both in files of this section: `c11/runner.mjs` (keep both sides: `again(...)` from integration, `headerDiffs` from here) and `purchases/http.ts` (keep `charset=utf-8`; Laravel sends it in lower case).
+
 **Expenses (from `CLAIMS.md`, 2026-12-24)**: ten routes in `server/app/purchases/expenses/`: `GET /admin/expenses` with Saud's supplier purchases, `scope`, `paid`, `DELETE`, `restore`, `purge`, `attachment`, and `/admin/expense-types` x3. `POST /admin/expenses` stays with L-T5B and is not served here.
 
 | step, final code | result |
@@ -15,9 +28,9 @@
 | `c11/clock.mjs` | 3 moments, 0 differences |
 | `c11/vectors.mjs` | 57 150 vectors in 37 functions, 0 differences |
 
-The steps are those of `run.sh`, run on two test copies side by side, not as one `run.sh`. `run-all.sh` was not run: it needs the merge (§8). The other sections' own tests were not run here.
+The steps are those of `run.sh`, run on two test copies side by side, not as one `run.sh`. `run-all.sh` was not run. The other sections' own tests were not run here.
 
-Mutants of `expenses/`: 513; 477 killed, 36 left, each with a reason in `c11/MUTANTS.md`. The files changed for it (`http.ts`, `support/ledger.ts`, `support/supplier_payments.ts`) were counted again: 272, 248 killed, 24 left with reasons. Whole section: 3 966 mutants, 250 left.
+Mutants of `expenses/`: 513; 477 killed, 36 left, each with a reason in `c11/MUTANTS.md`. The files changed for it (`http.ts`, `support/ledger.ts`, `support/supplier_payments.ts`) were counted again: 272, 248 killed, 24 left with reasons. Whole section now: 3 967 mutants, 249 left.
 
 **Supplier bills of shop 5 (C13's list in `INBOX-FROM-C13.md`)**: 82 scenarios in `c11/scenarios_saud.mjs`, 0 different; after each money step the expenses screen is compared too. Added, each in the legacy, monthly and direct mode (26 per mode):
 - approve; approve and pay from the bank; approve and pay from cash
@@ -106,6 +119,9 @@ Older findings, unchanged:
 - `reports/http.ts` keeps `stalePage`/`staleExport` private and has only the "required" policy; I copied the page into `purchases/stale_export.ts` for the "documents" policy. Please export it so the copy can go.
 
 ## 8. Hooks needed in shared files
+- **Response headers**: on this branch Node sends no `X-Frame-Options`, `X-Content-Type-Options` (files excepted), `Referrer-Policy` or `Cache-Control` for the merchant's pages. `sealHeaders` (C4) on `migration/integration` adds them. This branch must not be served without that merge.
+- **`auto/lib.mjs`, for C13**: line `if (a !== b && (l.status < 300 || l.status >= 400))` still skips `content-type` on redirects, on `migration/integration` too, and `vary` is never compared. `c11/world.mjs` and `headerDiffs` in `c11/runner.mjs` show one way to take all headers.
+- **`t4/data/ziggy.json`, for C13**: the tracked file is old (1 009 routes; `php t4/oracle.php` gives 1 016) and lacks `admin.purchases.settlements.show`. `setup.sh` rebuilds it. A server started without that step answers 500 on `/admin/expenses` for a shop with settlements.
 - `server/start/routes.ts`: add `import './routes_c11.js'` (applied to a test copy by `c11/hooks.py`).
 - **`auto/params.mjs`, for C13**: `schema()` sets the module variable `cols = {}` and then awaits the query that fills it. Actors run in parallel, so a second caller sees the empty object, takes it for the finished schema and drops the variants of its route: the first route with a parameter loses checks at random. Fix: fill a local `const all = {}` and write `cols = all` after the query. `c11/hooks.py` applies exactly this to a test copy; with it `auto-get` passes and the 16 missing checks of `/admin/products/{id}` are back.
 - **`reverse`, when `console/support/ledger_reverse.ts` (C7) is merged**: in `purchases/support/ledger.ts` replace the function by `export { reverse } from '../../console/support/ledger_reverse.js'` and keep the document names (`EXPENSE` is now the fourth). On `migration/integration` the function is already replaced: at the merge check that a soft-deleted expense gives no source, as Laravel does.

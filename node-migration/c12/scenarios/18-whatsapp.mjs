@@ -34,5 +34,12 @@ export default function (id) {
   // ── معاينةُ قالب المستند كما يوقّعه العميل ──
   for (const k of Object.keys(id).filter((k) => /^tpl_/.test(k))) add(`معاينةُ القالب ${k}`, { ...get(`/documents/templates/${id[k]}/preview`), headers: { Accept: 'text/html' }, xhr: false })
   add('معاينةُ القالب بالإنجليزيّة', { ...get(`/documents/templates/${id.tpl_contract}/preview`), headers: { Accept: 'text/html' }, xhr: false }, "update users set locale = 'en'"); for (const [n, t] of [['غير موجود', 999999], ['شروطُ خدمة', id.terms_general]]) add(`معاينةُ قالبٍ ${n}`, { ...get(`/documents/templates/${t}/preview`), ...J })
+  add('معاينةُ القالب وفي الجلسة أخطاء', [{ ...post('/documents', {}), headers: {} }, { ...get(`/documents/templates/${id.tpl_contract}/preview`), headers: { Accept: 'text/html' }, xhr: false }])
+
+  // ── إطفاءُ تجهيز الفاتورة وفي الصندوق أوراقٌ لم تُطبع: تُلغى ويُكتب لكلٍّ سطرُها ──
+  const ready = `update businesses set customer_invoice_preparation_enabled = true where id = ${L}`, paper = (n) => [row('customers', { business_id: L, name: 'عميلُ C12', phone: '9111000' + n }), row('customer_invoices', { business_id: L, customer_id: 'sql:(select max(id) from customers)', number: 'C12-CI-' + n, status: 'issued', customer_name: 'عميلُ C12' }), row('customer_invoice_preparations', { business_id: L, customer_invoice_id: 'sql:(select max(id) from customer_invoices)', fulfillment_type: 'pickup', scheduled_for: '2026-12-30' })], job = (n, o = {}) => row('print_jobs', { business_id: L, kind: 'invoice_internal', subject_type: 'customer_invoice_preparation', subject_id: 'sql:(select max(id) from customer_invoice_preparations)', dedupe_key: 'c12-' + n, status: 'pending', ...o })
+  const off = { ...post(B('legacy'), { name: 'متجر', type: 'كافيه', status: 'نشط', customer_invoice_preparation_enabled: false }), method: 'PUT', headers: {} }
+  add('تجهيزٌ يُطفأ وله ورقتان', off, [ready, ...paper(1), job(1), ...paper(2), job(2)]); add('تجهيزٌ يُطفأ وورقتُه بلا فاتورة', off, [ready, job(1, { subject_id: 999999 })]); add('تجهيزٌ يُطفأ وأوراقُه انتهت', off, [ready, ...paper(1), job(1, { status: 'printed' }), job(2, { status: 'claimed' }), job(3, { business_id: id.shop_big })]); S.push({ name: 'wa/تجهيزٌ يُطفأ والورقةُ لا تُلغى', as: 'super', steps: [off], before: [ready, ...paper(1), job(1)], fault: { table: 'print_jobs', on: 'update' } })
+  add('أرشيفُ الحذف والميزةُ مقفلة', [get('/businesses/purges'), get('/businesses/purges/1/download'), get(B('legacy') + '/purge-status')])
   return S
 }

@@ -21,6 +21,7 @@ registerFromManifest({
   'super-admin.businesses.activate': [Businesses, 'activate'],
   'super-admin.businesses.account': [Businesses, 'account'],
   'super-admin.businesses.purge': [Businesses, 'purge'],
+  'super-admin.businesses.purgeDownload': [Businesses, 'purgeDownload'],
   'super-admin.businesses.purgeStatus': [Businesses, 'purgeStatus'],
   'super-admin.businesses.recovery.set': [Businesses, 'setRecovery'],
   'super-admin.businesses.recovery.resend': [Businesses, 'resendRecovery'],

@@ -1,13 +1,18 @@
 // C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { mails, sink } from '../c10/sink.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.json'))('bcryptjs')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -17,6 +22,8 @@ let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
+/** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
+const ARCHIVE = (v) => v.replace(/(business-purges\/\d+)-\d{8}-\d{6}\.zip checksum [0-9a-f]{16}/, '$1-«وقت».zip checksum «بصمة»')
 const stable = (r) => { const row = 'reserved_at' in r && 'available_at' in r ? { ...r, available_at: '«unix»', created_at: '«unix»' } : r; return Object.fromEntries(Object.entries(row.mime === 'application/pdf' && row.kind ? { ...row, size: '«bytes»' } : row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v])) }
 let jsonCols = null
 /** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
@@ -42,16 +49,18 @@ const clean = (p) => {
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
+  if (step.run) step = { ...step, path: step.path.replace('{run}', (await q('select ' + step.run + ' v'))[0].v ?? 0) } // رقمُ صفٍّ كُتب في خطوةٍ سابقة
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/super-admin/businesses'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
   if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  if (step.digest) { const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer()); return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: r.headers.get('x-t5-not-ported'), json: r.status === 200 ? { body_sha: createHash('sha256').update(buf).digest('hex'), body_size: buf.length, name: r.headers.get('content-disposition') } : null } }
   if (step.sheet) { // ملفُّ Excel: أجزاؤه نصًّا (الضغطُ وتاريخُ الحاوية وحدهما يختلفان) وترويساتُه وكعكةُ التنزيل
     const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer())
-    const parts = r.status === 200 ? Object.fromEntries([...unzip(buf)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\d(T| )\d\d:\d\d(:\d\dZ)?/g, '«الآن»')])) : null, h = (k) => r.headers.get(k)
-    return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: h('x-t5-not-ported'), json: { parts, type: h('content-type'), name: h('content-disposition'), length: Number(h('content-length')) === buf.length, cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).map((c) => c.replace(/expires=[^;]+/i, 'expires=«»').toLowerCase().split('; ').sort().join('; ')) } }
+    const parts = r.status === 200 ? Object.fromEntries([...unzip(buf)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\d(T| )\d\d:\d\d(:\d\d(Z|\+04:00)?)?/g, '«الآن»')])) : null, h = (k) => r.headers.get(k)
+    return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: h('x-t5-not-ported'), json: { parts, type: parts && h('content-type'), name: h('content-disposition'), length: parts && Number(h('content-length')) === buf.length, cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).map((c) => c.replace(/expires=[^;]+/i, 'expires=«»').toLowerCase().split('; ').sort().join('; ')) } }
   }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
@@ -62,6 +71,20 @@ async function send(baseUrl, step, dflt) {
 const plantFault = ({ table, on = 'insert', when = '', times = 1e9, code = '23514' }) => q(`create sequence c12_faults;
   create function c12_fault() returns trigger language plpgsql as $$ begin if nextval('c12_faults') <= ${times} then raise exception 'c12 fault' using errcode = '${code}'; end if; return new; end $$;
   create trigger c12_fault before ${on} on "${table}" for each row ${when ? `when (${when})` : ''} execute function c12_fault()`)
+/** ما قيل بعد هذه الخطوة نفسِها (شريطٌ وأخطاء): الخطوةُ التالية تمحوه من الجلسة فلا يظهر في مقارنتها الأخيرة */
+async function words(step, def) {
+  const as = step.as ?? def.as
+  if (step.parallel || !as) return null
+  const p = await payload((await actor(as)).sid)
+  return p && { toast: p.toast ?? null, errors: p.errors?.default?.messages ?? null, link: p.agreement_link ? 1 : 0 }
+}
+/** عاملُ الطابور الحقيقيّ عند Laravel، مهمّةً واحدة: الصفُّ كتبه أيُّ النظامين، والتنفيذُ واحد */
+const worker = () => execFileSync('php', ['artisan', 'queue:work', '--once', '--queue=default', '--tries=1'], { cwd: resolve(import.meta.dirname, '../laravel-ref'), stdio: 'ignore', timeout: 120000 })
+/** ما وصل المستقبِل: الرمزُ يُحجب بعد أن يُطابَق ببصمته المحفوظة */
+async function posted() {
+  const [otp] = await q('select otp_hash from password_recovery_otps order by id desc limit 1')
+  return mails.map((m) => { const code = />(\d{6})</.exec(m.html)?.[1]; return { ...m, html: m.html.replace(code ?? '\0', '«code»'), opens: Boolean(code && otp && bcrypt.compareSync(code, otp.otp_hash.replace(/^\$2y/, '$2b'))) } })
+}
 // `{ sql }` خطوةٌ بين طلبين: ما يفعله عاملٌ أو شاشةٌ أخرى بينهما
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
@@ -74,17 +97,19 @@ export async function side(baseUrl, def) {
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
   if (def.logoOf) { const d = resolve(import.meta.dirname, '../laravel-ref/storage/app/public/logos'); mkdirSync(d, { recursive: true }); writeFileSync(resolve(d, 'c12-old.png'), 'x') }
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
-  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
+  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = [], said = []
   if (def.fault) await plantFault(def.fault)
-  try { for (const step of def.steps) if (step.sql) await q(step.sql); else replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
+  const mail = def.mail === 'taken' ? await sink(Number(process.env.C12_SMTP)) : null; mails.length = 0 // `mail`: ‏'taken' يستقبله مستقبِلٌ على هذا الجهاز، و'refused' لا أحدَ على المنفذ
+  try { for (const step of def.steps) if (step.sql) await q(step.sql); else if (step.do) await step.do(q); else if (step.work) worker(); else { replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)); said.push(await words(step, def)) } } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
   for (const r of replies.flat()) settle(r)
+  if (def.mail) { mail?.close(); replies.push({ status: 200, headers: {}, text: '', page: null, json: await posted() }) }
   if (def.logoOf) { // `logoOf`: شعارُ الشركة على القرص — أبعادُه، وهل بقي ملفُّه السابق (logos/c12-old.png)
     const disk = resolve(import.meta.dirname, '../laravel-ref/storage/app/public'), { logo } = (await q(`select logo from businesses where id = ${def.logoOf}`))[0], f = logo && resolve(disk, logo), png = f && existsSync(f) ? readFileSync(f) : null
     replies.push({ status: 200, headers: {}, text: '', page: null, json: { kept: existsSync(resolve(disk, 'logos/c12-old.png')), size: png && png.subarray(1, 4).toString() === 'PNG' ? [png.readUInt32BE(16), png.readUInt32BE(20)] : png && 'غيرُ PNG' } })
   }
   const sessions = {}
-  for (const who of new Set(def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
+  for (const who of new Set(def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  return { replies, said, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -124,15 +149,17 @@ export function compare(def, l, n) {
     if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
-  // دَينٌ في متحكّم T12 (PROGRESS-C12 §7): لا يستهلك inertia.clear_history. يُستثنى المفتاحُ وحده حيث يُصرَّح به
-  if (def.t12ClearHistory) for (const s of [l, n]) for (const p of Object.values(s.sessions)) if (p) delete p.inertia
   // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
-  const secrets = def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
+  const secrets = def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
   for (const p of Object.values(l.sessions)) if (p?._old_input) delete p._old_input.login_password
   if (secrets.length) {
     for (const p of Object.values(l.sessions)) { if (p?.toast?.msg) for (const v of secrets) p.toast.msg = p.toast.msg.replace(new RegExp(` · [^·]*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') }
     const seen = JSON.stringify([n.sessions, n.entered, n.replies.flat().map((r) => [r.json, r.page?.props])])
     for (const v of secrets) if (seen.includes(JSON.stringify(v).slice(1, -1))) diffs.push({ what: 'C12-3 كلمةُ المرور في جلسة Node أو ردّه', laravel: null, node: '«موجودة»' })
+  }
+  if (!def.anyOrder) for (const [i, a] of l.said.entries()) { // C12-3: Laravel يُلحق كلمةَ المرور بالشريط؛ C12-9: نصُّ الاستعلام
+    const plain = (w, cut) => JSON.stringify(w && cut && w.toast?.msg ? { ...w, toast: { ...w.toast, msg: secrets.reduce((m, v) => (m.endsWith(v) ? m.slice(0, m.lastIndexOf(' · ')) : m), w.toast.msg) } } : w)?.replace(/SQLSTATE\[(\w+)\](?:[^"\\]|\\.)*/g, 'SQLSTATE[$1]')
+    if (plain(a, true) !== plain(n.said[i], false)) diffs.push({ what: `ما قيل ${i}`, laravel: a, node: n.said[i] })
   }
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))

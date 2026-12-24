@@ -414,7 +414,7 @@ class SupplierInvoiceController extends Controller
             'subtotal' => ['required', 'numeric', 'min:0'],
             'tax' => ['nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
             'approve_now' => ['nullable', 'boolean'],
             'override_reason' => ['nullable', 'string', 'max:200'],
         ] + $this->natureRules($bid), [

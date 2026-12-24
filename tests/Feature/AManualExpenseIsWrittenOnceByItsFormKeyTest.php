@@ -101,7 +101,7 @@ class AManualExpenseIsWrittenOnceByItsFormKeyTest extends TestCase
 
     public function test_a_response_lost_after_success_then_resent_whole_with_its_attachment_writes_nothing_twice(): void
     {
-        $file = fn () => UploadedFile::fake()->create('bill.pdf', 20, 'application/pdf');
+        $file = fn () => UploadedFile::fake()->createWithContent('bill.pdf', "%PDF-1.4\n%%EOF\n");
         $this->save(['request_key' => self::KEY, 'attachment' => $file()])->assertSessionHasNoErrors();
         $files = Storage::disk('local')->allFiles();
         $this->assertCount(1, $files);

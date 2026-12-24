@@ -8,7 +8,7 @@
  import type { HttpContext } from '@adonisjs/core/http'
  import app from '@adonisjs/core/services/app'
  import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-@@ -636,10 +637,9 @@
+@@ -646,10 +647,9 @@
    async (ctx: HttpContext): Promise<unknown> => {
      const cookies = new Cookies(ctx)
      const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
@@ -16,13 +16,13 @@
 -    ctx.response.header('x-frame-options', 'SAMEORIGIN')
 -    ctx.response.header('referrer-policy', 'strict-origin-when-cross-origin')
 -    ctx.response.header('cache-control', 'no-cache, private')
-+    // ‎SecurityHeaders‎ بعد CSRF و`auth` و`throttle`: ما ردّته هذه الثلاثةُ (419، والزائر، و429) يخرج بلا ترويساته
++    // ترويساتُ الأمان على كلّ ردّ (ج٤-٩)؛ و`inside` لـVary وحدها: وسيطُ Inertia بعد CSRF و`auth` و`throttle`
 +    let inside = false
 +    sealHeaders(ctx, () => inside)
      let out: unknown
      if (!csrfPasses(w)) sendError(ctx, C.LOCALES[0], 419, 'CSRF token mismatch.')
      else {
-@@ -653,10 +653,15 @@
+@@ -663,10 +663,15 @@
          currentPassword: (plain) => checkPassword(plain, w.user!.password),
        })
        const chain = chainOf(ctx).reduceRight<Next>(
@@ -42,31 +42,29 @@
        )
        try {
          const reply = await chain()
---- a/node-migration/server/app/reports/http.ts
-+++ b/node-migration/server/app/reports/http.ts
-@@ -169,7 +169,7 @@
-         ? json(ctx, 409, { message, reason: bad.reason })
-         : ctx.response
-             .status(409)
--            .header('Cache-Control', 'no-store')
-+            .header('Cache-Control', 'no-store, private')
-             .header('content-type', 'text/html; charset=UTF-8')
-             .send(
-               stalePage(
 --- a/node-migration/server/app/exceptions/handler.ts
 +++ b/node-migration/server/app/exceptions/handler.ts
-@@ -33,6 +33,8 @@
+@@ -2,6 +2,7 @@
+ import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
+ import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
+ import { applyErrorPage, hasErrorPage } from '../core/error_page.js'
++import { securityHeaders } from '../settings/headers.js'
+ 
+ export default class HttpExceptionHandler extends ExceptionHandler {
+   /**
+@@ -33,6 +34,9 @@
    async handle(error: unknown, ctx: HttpContext) {
      // استثناءات HTTP (مسار غير موجود 404 …) تُعرض بصفحة Laravel بدل صفحة التصحيح؛ ولا نكشف نصّ الاستثناء إلا في 403 (رسالة abort)
      const status = (error as any)?.status
-+    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: Symfony تكتبها على كلّ ردّ
++    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: ترويساتُ الأمان على كلّ ردّ (ج٤-٩)، و‎Cache-Control‎ كما تكتبها Symfony
 +    if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')
++    if (!ctx.response.getHeader('x-content-type-options')) for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(name, value)
      if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
        ctx.response.status(status).removeHeader('content-type')
        ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')
 --- a/node-migration/server/app/settings/headers.ts
 +++ b/node-migration/server/app/settings/headers.ts
-@@ -31,7 +31,10 @@
+@@ -32,7 +32,10 @@
      // ‎url('/')‎ في Laravel بلا شرطةٍ أخيرة
      if (has('location'))
        response.header('Location', has('location').replace(/^(\w+:\/\/[^/]+)\/$/, '$1'))

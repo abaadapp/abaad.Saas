@@ -25,7 +25,7 @@ export default (id) => {
   const many = Array.from({ length: 45 }, (_, i) => lead(1100 + i, { next_follow_up_at: i % 3 ? null : `2027-01-${String((i % 28) + 1).padStart(2, '0')} 08:00:00`, name: 'ص ' + i }))
   add('pages', 'psales', ['?page=1', '?page=2', '?page=3', '?page=4', '?page=2&assignment=unassigned&x[]=1&q=%D8%B5'].map((q) => get('/leads' + q)), many)
   const seen = (l, n) => row('crm_website_inquiry_reads', { user_id: user('psales'), lead_id: l, last_read_note_id: n, ...D })
-  add('unread', 'psales', get('/leads'), [seen(1001, 501), seen(1004, 505)]); add('unread-after', 'psales', get('/leads'), `insert into settings (business_id, key, value) values (null, 'crm_website_inquiries_unread_after_note_id', '502') on conflict do nothing`); add('list-english', 'psales', get('/leads'), en)
+  add('unread', 'psales', get('/leads'), [seen(1001, 501), seen(1004, 505)]); add('unread-after', 'psales', get('/leads'), [`delete from settings where key = 'crm_website_inquiries_unread_after_note_id'`, `insert into settings (business_id, key, value) values (null, 'crm_website_inquiries_unread_after_note_id', '502')`]); add('list-english', 'psales', get('/leads'), en)
 
   // ── الملفّ ──
   for (const n of [1001, 1002, 1003, 1004, 1005, 1006, 1007]) both('file/' + n, get('/leads/' + n))
@@ -83,6 +83,6 @@ export default (id) => {
   // ── الأبواب: زائرٌ، وموظّفُ متجر، وبلا رمز، وصيانة ──
   const doors = [get('/leads'), get('/leads/1001'), post('/leads', base), put('/leads/1001', full), ...['stage', 'lose', 'reopen', 'assign', 'notes', 'convert', 'tasks'].map((k) => post(`/leads/1001/${k}`)), post('/tasks/601', { status: 'done' }), post(U)]
   add('door/merchant', 'admin_a', doors); add('door/merchant-json', 'admin_a', doors.map((d) => ({ ...d, ...JS }))); add('door/nocsrf', 'psales', doors.map((d) => ({ ...d, csrf: false }))); add('door/guest', 'psales', doors.map((d) => ({ ...d, as: null }))); add('door/guest-json', 'psales', doors.map((d) => ({ ...d, ...JS, as: null })))
-  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`, { t12ClearHistory: true })
+  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`, { session: { inertia: {} } }) // صفحةُ الصيانة لا تستهلك علمَ clear_history بعد الدخول: حارسُ T12 المشترك (PROGRESS-C5 §7)
   return S
 }

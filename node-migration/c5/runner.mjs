@@ -122,7 +122,7 @@ export function judge(def, l, n) {
   const heard = (s) => (def.mask ? mask(JSON.stringify(s)) : def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
   eq('الجلسة', heard(l.sessions), heard(n.sessions))
   // سطورُ الإضافات في فاتورة العميل: Laravel يقرأ إضافات البند بلا ORDER BY (C5-9)، فترتيبُها ترتيبُ القاعدة. السطرُ الأوّل في موضعه وما بعده مجموعةً
-  const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))] }
+  const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, sort_order, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)), { ترتيب: d.inserted.map((r) => r.sort_order).sort((a, b) => a - b) }] }
   lined(l.rows); lined(n.rows)
   // المستمعُ مسجَّلٌ مرّتين في Laravel (C5-10): محاولتُه الثانية يردّها الفهرسُ الفريد وتستهلك رقمًا من التسلسل
   for (const side of [l, n]) side.rows.whatsapp_messages?.inserted.forEach((r) => delete r.id)

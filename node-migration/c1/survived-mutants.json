@@ -1,0 +1,37 @@
+[
+ {
+  "file": "server/app/core/validation/timelib.ts",
+  "line": "1199 (a)",
+  "mutation": "first && → ||",
+  "reached_by": "a local time beside a clock change, in a string that names a zone with summer time",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
+ },
+ {
+  "file": "server/app/core/validation/timelib.ts",
+  "line": "1199 (b)",
+  "mutation": "second && → ||",
+  "reached_by": "same",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
+ },
+ {
+  "file": "server/app/core/validation/timelib.ts",
+  "line": "1199 (c)",
+  "mutation": "third && → ||",
+  "reached_by": "same",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
+ },
+ {
+  "file": "server/app/core/validation/timelib.ts",
+  "line": "1207",
+  "mutation": "< → <=",
+  "reached_by": "same, exactly one second at the end of the skipped hour",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
+ },
+ {
+  "file": "server/app/core/validation/timelib.ts",
+  "line": "1213",
+  "mutation": "< → <=",
+  "reached_by": "same, exactly one second at the change",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
+ }
+]

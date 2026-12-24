@@ -16,6 +16,7 @@ import {
   s,
   StdClass,
   t,
+  Gap,
 } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection, dig } from './collection.js'
@@ -99,7 +100,7 @@ const REG = new Map<string, any>()
 export const register = (c: any) => void REG.set(c.fqcn, c)
 export const classOf = (n: any): any => {
   const c = typeof n === 'string' ? REG.get(n.replace(/^\\/, '')) : n
-  if (!c) throw new Error('C15: نموذجٌ خارج النطاق ' + n)
+  if (!c) throw new Gap('C15: نموذجٌ خارج النطاق ' + n)
   return c
 }
 /** ‎$model::where(…)‎ والصنفُ في متغيّر */
@@ -250,7 +251,7 @@ export class Builder {
         not
       )
     if (typeof c === 'function') return this.nested(b, c, not)
-    if (a.length === 1) throw new Error('where(1)')
+    if (a.length === 1) throw new Gap('where(1)')
     if (
       a.length === 2 ||
       !(
@@ -499,7 +500,7 @@ export class Builder {
     return this.agg([r], `max($t.${id(s(c))})`, `max_${s(c)}`)
   }
   withExists(...x: any[]): this {
-    throw new Error('withExists ' + x)
+    throw new Gap('withExists ' + x)
   }
   withTrashed(): this {
     this.trashed = 'with'
@@ -1391,7 +1392,7 @@ export class Model {
     }
     const E = REG.get(c)
     if (E?.from) return E.from(v)
-    throw new Error(`C15: cast ${c} (${k})`)
+    throw new Gap(`C15: cast ${c} (${k})`)
   }
   setAttribute(k: string, v: any): this {
     const c = ((this.constructor as any).castOf(k) ?? '').split(':')[0]
@@ -1454,6 +1455,10 @@ export class Model {
       ...(k[0] instanceof PArr ? k[0].vals() : k).map((x: any) => [x, this.getAttribute(s(x))])
     )
   }
+  /** ‎(string) $model‎ في Laravel: ‎toJson()‎ */
+  __toString(): string {
+    return json_encode(this.toArray()) as string
+  }
   toArray(): PArr {
     const o = new PArr()
     const C = this.constructor as any
@@ -1515,7 +1520,7 @@ export class Model {
   async save(): Promise<boolean> {
     const C = this.constructor as any
     const M = C.meta
-    if (M.events && !C.eventsSafe) throw new Error(`C15: كتابةُ ${C.fqcn} لها أحداثُ نموذجٍ لم تُنقل`)
+    if (M.events && !C.eventsSafe) throw new Gap(`C15: كتابةُ ${C.fqcn} لها أحداثُ نموذجٍ لم تُنقل`)
     const stamp = Carbon.now().toDateTimeString()
     if (this.exists) {
       const d = this.dirty()

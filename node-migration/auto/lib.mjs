@@ -3,6 +3,9 @@ import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import { unzip } from '../c2/unzip.mjs'
+export { moments, recordedClock } from './moments.mjs'
+export { compareLinked } from './links.mjs'
 export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
@@ -16,7 +19,10 @@ export const dropJar = (k) => jars.delete(k)
 let ver = null
 async function inertiaVersion() { if (!ver) { const t = await (await fetch(L + '/login')).text(); ver = JSON.parse(t.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version } return ver }
 
-const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language']
+const SECURITY = new Set(['x-frame-options', 'x-content-type-options', 'referrer-policy', 'permissions-policy', 'content-security-policy', 'strict-transport-security', 'x-robots-tag', 'cross-origin-opener-policy', 'cache-control'])
+const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language',
+  // ما يكتبه وسيطُ الترويسات في Laravel وما يحمي الردّ (طلبها C16 وC8): تُقارَن قيمتُها كاملةً وفي كلّ حالة، والتحويلُ منها
+  ...SECURITY]
 /** طلب GET بصيغة html أو XHR (Inertia). الجار اختياريّ (زائر). */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
@@ -31,7 +37,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   let page = null, json = null
   const ct = (r.headers.get('content-type') ?? '').split(';')[0]
   if (xhr || ct === 'text/html') {
-    if (xhr && ct === 'application/json') { try { page = JSON.parse(text) } catch {} }
+    if (xhr && ct === 'application/json') { try { page = JSON.parse(text) } catch {}; if (page && !page.component) page = null } // جسمُ JSON ليس صفحةَ Inertia: يُقارَن كلُّه أدناه، وكان لا يُقارَن منه إلّا props (رصدها C8)
     else if (ct === 'text/html') {
       const m = text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s) ?? text.match(/data-page="([^"]*)"/s)
       if (m) { try { page = JSON.parse(m[0].startsWith('<script') ? m[1] : m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')) } catch {} }
@@ -40,7 +46,9 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   if (!page && ct === 'application/json') { try { json = JSON.parse(text) } catch {} }
   const loc = r.headers.get('location')
   const hdr = {}; for (const k of KEEP_HEADERS) { const v = r.headers.get(k); if (v != null) hdr[k] = v }
-  return { status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
+  // جدولُ Excel حاويةُ ZIP فيها ختمُ الدقيقة: تُقارَن أجزاؤه لا بايتاتُ الحاوية (طلبها C12)
+  const sheet = r.status === 200 && ct.endsWith('spreadsheetml.sheet') ? buf : null
+  return { sheet, status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
 }
 const unify = (s) => s
 export const hostUnify = (s) => s.replaceAll(`127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`)
@@ -88,6 +96,19 @@ export function pageForCompare(page, gp) {
   return JSON.parse(hostUnify(JSON.stringify(p)))
 }
 /** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
+/** أجزاءُ ملفّ Excel كلُّها؛ وختما الإنشاء والتعديل في docProps/core.xml لحظةُ التوليد في كلّ نظام */
+const STAMPS = /(<dcterms:(created|modified)[^>]*>)[^<]*/g
+function sheetDiff(a, b) {
+  const [x, y] = [unzip(a), unzip(b)]
+  if ([...x.keys()].join() !== [...y.keys()].join()) return `parts ${[...x.keys()]} ≠ ${[...y.keys()]}`
+  for (const [k, v] of x) { const c = k === 'docProps/core.xml' ? (t) => t.replace(STAMPS, '$1«now»') : (t) => t, p = c(v), q = c(y.get(k)); if (p !== q) { let i = 0; while (p[i] === q[i]) i++; return `${k}@${i} «${p.slice(Math.max(0, i - 60), i + 60)}» ≠ «${q.slice(Math.max(0, i - 60), i + 60)}»` } }
+  return null
+}
+/** مرجعُ الاختبار يعمل بـAPP_DEBUG=true فيزيد Laravel هذه الحقول على JSON الخطأ؛ ليست في الإنتاج (LARAVEL-DIFFERENCES، T5A و). الحالةُ والرسالةُ وما عداها يُقارَن */
+const undebug = (r) => { if (r.status < 400 || !r.json?.exception || !Array.isArray(r.json.trace)) return r.json; const { exception, file, line, trace, previous, ...rest } = r.json; return rest }
+/** فرقٌ مقصودٌ بقرار المالك (2026-12-24، ج٤-٩): Node يكتب ترويسات الأمان على ما يخرج من Laravel قبل وسيطها — 419 و429 و401 وتحويلُ الزائر — وبقيمتها حرفًا. وما نقص عند Node، أو خالف القيمة، أو كان في ردٍّ آخر، يبقى فرقًا */
+export const EVERYWHERE = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
+export const beforeTheMiddleware = (l) => [401, 419, 429].includes(l.status) || (l.status === 302 && /^\/login$/.test(l.location ?? ''))
 export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const g = noGaps ? { props: [] } : gp
   const diffs = []
@@ -95,7 +116,9 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   if ((l.location ?? null) !== (n.location ?? null) && (l.status !== n.status || true)) { if (hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) diffs.push({ path: 'location', laravel: l.location, node: n.location }) }
   const ign = new Set(gp.headers_ignored.map((x) => x.name))
   for (const k of new Set([...Object.keys(l.headers), ...Object.keys(n.headers)])) {
-    if (ign.has(k) || k === 'vary' || k === 'cache-control') continue
+    if (ign.has(k) || k === 'vary') continue
+    if (l.headers[k] == null && EVERYWHERE[k] !== undefined && n.headers[k] === EVERYWHERE[k] && beforeTheMiddleware(l)) continue
+    if (SECURITY.has(k)) { const f = (h) => (h[k] ?? '').replace(/'nonce-[^']+'/g, "'nonce-«n»'").split(k === 'cache-control' ? /,\s*/ : '\0').sort().join(', '); if (f(l.headers) !== f(n.headers)) diffs.push({ path: `header.${k}`, laravel: l.headers[k] ?? '«absent»', node: n.headers[k] ?? '«absent»' }); continue }
     const a = hostUnify((l.headers[k] ?? '').split(';')[0].trim()), b = hostUnify((n.headers[k] ?? '').split(';')[0].trim())
     if (a !== b && (l.status < 300 || l.status >= 400)) diffs.push({ path: `header.${k}`, laravel: l.headers[k], node: n.headers[k] })
   }
@@ -105,11 +128,14 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     deepDiff(a, b, '', diffs)
     if (!diffs.length && a && b && keyOrderDiffers(a, b)) orderOnly.push('page-key-order')
   } else if (l.json || n.json) {
-    deepDiff(l.json, n.json, '$', diffs)
-    if (!diffs.length && keyOrderDiffers(l.json, n.json)) orderOnly.push('json-key-order')
+    const a = JSON.parse(hostUnify(JSON.stringify(undebug(l)))), b = JSON.parse(hostUnify(JSON.stringify(n.json)))
+    deepDiff(a, b, '$', diffs)
+    if (!diffs.length && keyOrderDiffers(a, b)) orderOnly.push('json-key-order')
   } else if (l.status < 300 || l.status >= 400) {
-    const norm = (t) => t.replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
-    if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
+    // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
+    const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
+    if (l.sheet && n.sheet) { const d = sheetDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
+    else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }
 }

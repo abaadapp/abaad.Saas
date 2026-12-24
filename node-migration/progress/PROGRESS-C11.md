@@ -1,0 +1,107 @@
+# PROGRESS C11 — Purchases, suppliers, supplier bills
+
+## 1. Updated
+2026-12-24 15:32 UTC · head: see `git log -1` on `migration/c11-purchases`.
+
+## 2. Done (verified)
+**INBOX 2026-12-24 09:57 and 10:19**: `migration/nodejs` merged (`9b357720f`, Laravel v6.753 `768068b8e`), `laravel-ref` re-synced in the three test copies before any comparison. Node now follows the fixed behaviour:
+
+| fix | in Node | proof (Laravel and Node side by side) | mutant |
+|---|---|---|---|
+| #477 pay re-checks approval under the lock | `invoices.ts` `pay()` | `held/سدادٌ بعد إلغاء` (legacy) and `held/سدادٌ شهريٌّ بعد إلغاء` (monthly); free races `either/سدادٌ وإلغاء…`, `either/سدادٌ شهريٌّ…` | `locked.approval_status !== APPROVED` removed: killed by `held/` |
+| #478 attachments by bytes | `support/attachment.ts`, `support/text_type.ts`, `http.ts` | 24 contents × names on the bill, two of them on the order, the receipt note and the receipt; 24 files already stored; nosniff, type and disposition compared; 1 231 + 1 564 vectors | every mutant of `support/attachment.ts`: killed |
+| #476 imports never evaluate, limits | `support/sheet.ts`, `support/sheet/*` | `limits`, `xlsFormulas`, `xlsxFormulas`, `named`, `trailing` and `formats` vectors, 18 import scenarios (HTML, SYLK, Gnumeric, 100/101 columns, 50 000/50 001 rows) | see below |
+| #479 delete asks again under the locks | `invoices.ts` `destroy()` | `held/حذفٌ بعد اعتماد`, `held/حذفٌ بعد اعتمادٍ وسداد`, `gone/سندٌ يُعتمد ويُحذف`; every write scenario now also fails on a supplier-bill entry without its bill | second question, each lock and the delete: killed by `held/` |
+| #480 exports write `=` as text | `support/plain_sheet.ts` | `see/تصديرٌ بنصوصٍ تبدأ بـ=`: every XML part equal, so cell types and the quote-prefix style too | quote style and text type: killed |
+
+`held/` is new: the test holds a lock, sends the requests one after another until each waits at it, then lets go. The later request has passed its first check before the earlier one writes, so the race no longer depends on luck.
+
+`bash c11/run.sh` on the final server code, 14:32 to 14:45 UTC: **exit 1**, every step green except pages, 4 of 4 758 different. Cause found, not in the port: the bill list sorted by date or status has no tie-breaker in Laravel (C11-4), and PostgreSQL's automatic vacuum changed the query plan between Laravel's request and Node's; reading the table through its index gives exactly the order Node had returned. `pages.mjs` now runs `vacuum analyze` before it compares. The pages step was then run on three test copies, 0 differences in each. The whole of `run.sh` was not run again after that change to the test. The run before it (14:11 to 14:24, same code except two rules for empty cells and row 0 in the import reader) ended with exit 0.
+
+| step | what | result |
+|---|---|---|
+| constants, views, xlsx parts | generated files match Laravel's source | PASS |
+| `c11/clock.mjs` | dates with the clock frozen at three moments | 3 moments, 0 differences |
+| `c11/vectors.mjs` | functions against PHP | 57 150 vectors in 37 functions, 0 differences |
+| `c11/writes.mjs` | Laravel then Node from one snapshot: response, whole session row, every table and column, files, LiveStamp, ledger and stock checks | 703 scenarios, 0 differences |
+| `c11/pages.mjs` (three times, see above) | 23 actors + guest, ar/en, own / neighbour / missing ids, filters; props deep, document HTML and attachments byte for byte with their headers, XLSX part by part | 4 758 comparisons, 0 differences |
+| `c11/matrix.mjs` | route × actor (`c11/ACCESS-MATRIX.md`) | 1 100 decisions, 0 different |
+
+`c11/intended.mjs` is gone: its two differences (C11-2, C11-9) no longer exist. `run-all.sh` was **not** run again after this merge: only files of this section changed.
+
+**Mutants**: 3 448; 3 236 killed, 212 left, each with its own reason in `c11/MUTANTS.md`. Only the files changed in this round were counted again; the 142 left in the other files are those of the last round, whose code did not change. The count for the import reader was first too good: a mutant that survived needed more than the 20-second limit and was booked as killed. The tool now sees a slow run from a stuck one, retries a crash, and records what killed each mutant; the whole reader was counted again.
+
+Defects of mine found by the mutants and fixed: formula text in ODS files (`;` outside brackets, FLOOR/CEILING, matrix separators), an empty numeric cell without a type in XLSX, and an ODS row repeated a million times that kept the server busy for nothing.
+
+
+**Before this round** (against v6.747): merge, converter reading, the `auto/params.mjs` fix (§8), clock test, C7's `reverse` tried (43 of 43 scenarios equal, waits for its merge), one full `run-all.sh`: 15 steps PASS, t12 SKIP, t3d FAIL 2 of 2 510 (Laravel's own check before its transaction, `OrderCorrection::assertTaxStands`; t3d passes alone).
+
+Route list with middleware, services and handler: `c11/routes.md`: 49 routes, 44 served by Node; the other 5 are the PDF routes (C15) and `admin.suppliers.xlsx` (C2).
+
+Seed (`c11/world.mjs`) is built through Laravel's own HTTP routes. No ledger row is inserted by hand.
+
+## 3. In progress · Next
+**Next: the ten expense routes** that `CLAIMS.md` gave to this section today (`/admin/expenses` index, scope, paid, destroy, restore, purge, attachment; `/admin/expense-types` x3), index with Saud's supplier purchases first; and the missing scenarios for supplier bills of shop 5 (C13's message, `INBOX-FROM-C13.md`). Not started. Four newer commits of `migration/nodejs` (transfers, shared refusal texts) are not merged here yet; they touch no file of this section.
+
+The switch to C7's `reverse` waits for its merge.
+
+## 4. Not complete / debt
+- XLS "protected" with Excel's default password is refused (C11-8); Laravel opens it.
+- File types are known as far as the rules here ask (C11-10): a file of a rare type with `%PDF-` inside its first kilobyte may be taken for a PDF where libmagic names it otherwise. It is then shown as a PDF with nosniff.
+- A CSV cell that starts with `=`, ends with a comma and holds a function call with a wrong number of arguments, or two operands without an operator, may be judged differently (C11-7): Node may refuse the file where Laravel reads the text, or the reverse.
+- PDF routes (`admin.purchases.pdf`, `admin.purchases.invoices.pdf`, `admin.suppliers.export.pdf`): not registered, C15 owns them. `admin.suppliers.xlsx`: C2 serves it.
+- 422 page for an invalid period link: status, type and JSON message compared; the HTML body is checked on Node alone (the reference runs with APP_DEBUG=true and shows its debug page).
+- Shared props listed in `auto/known-gaps.json` are excluded from page comparison, as for everyone.
+
+## 5. Measured speed
+≈ 5 900 lines of PHP (controllers + services, comments included); 44 routes. First port and comparison ≈ 75 minutes; mutants, the runs above and their fixes came after.
+
+## 6. Findings in Laravel
+**New, both came with #476 and concern every import that uses `Support\Sheet`** (matched in Node, not fixed; for the owner):
+- **Wrong sheet imported (C11-13)**: if any later sheet of a workbook holds a formula, that sheet is imported instead of the first one. `Sheet::neutralise` asks `isFormula()` for every cell, which makes the cell's sheet the active one, and `rows()` then reads the active sheet. A supplier list with a totals sheet behind it is enough. Fix: keep the active index before the loop and restore it.
+- **Ordinary LibreOffice file refused (C11-14)**: an `.ods` with a whole row formatted (bold heading) ends that row with one empty cell repeated 16 382 times; each repeat counts against the 1 000 probes, so the file is refused as "over the limit". Proven with a file of 3 rows and 2 columns saved by LibreOffice itself. An unformatted one is read. Fix: do not count empty cells.
+- Low (C11-15): one CSV cell such as `"=1,"` makes the whole file unreadable (the formula parser reads past the end of the text).
+- **Denial of service, still open after #476 (C11-17, low)**: an `.ods` of 1.1 KB with one row repeated 1 048 576 times keeps a PHP worker busy for 35 s and then ends it with "Allowed memory size exhausted": the filter is asked for the first row only. **Not matched**: Node stops at what the limits allow, in under a second. Needs only an import permission. Fix: ask the filter for every repeated row.
+- Low (C11-16, came with #478): an attachment without a saved name on a document whose number holds `/` answers 500. Uploads always save the name, so only old rows can reach it.
+
+**Asked by the INBOX, delete racing an approval**: proven fixed by #479. `c11/race_probe.mjs 20` ran the free races on both sides: legacy, monthly and direct pay against cancel, and approve against delete: 80 runs on Laravel and 80 on Node, no money on a cancelled bill, no entry without its bill. The order that used to fail is forced in `held/حذفٌ بعد اعتماد`: the delete is refused.
+
+Older findings, unchanged:
+- **Information leak (low)**: `catch (RuntimeException $e)` in the supplier-bill controllers also catches `QueryException`, so a database error (for example an amount above numeric(14,3)) is flashed to the user with the SQL text, host and database name. Node returns only `SQLSTATE[code]`. Not matched on purpose. Checked live with an amount of 999999999999: both answer 302 and write nothing.
+- Two concurrent submits of one purchase-order form (`form_token`) can both miss the row: the loser gets a 500 from the unique index instead of the first order. No duplicate is written. Matched.
+- `PurchaseRegisterController` orders by date only; rows of one day come out in planner order. Matched by issuing the same query shape.
+
+## 7. Needs from others / questions for the coordinator
+- **Converter (INBOX 20:10)**: `c11/blade2ts.php` has nothing that C15's generator lacks. C15's own reading (PROGRESS-C15) lists what mine lacks: data-builder classes, views that query the database, `match`, `try`, composite loop keys. Mine stays only until C15's generated `DocumentRenderer` is merged; then `purchases/paper/*` and the converter go.
+- **Spreadsheet readers**: `purchases/support/sheet*` is `Support\Sheet` as of v6.753 (no evaluation, limits, five formats) and depends on nothing in this section. C14 has its own XLS reader; one copy is enough. Mine can move to a shared folder if you choose it.
+- **Connection-pool deadlock risk for everyone**: the pool has 4 connections (`ABAAD_DB_POOL`). A request that keeps a client and then calls a module that uses the pool (`t5/shared`, `reports/*`, `settings/*`) stops the whole server when 4 such requests run together. It happened here with 4 parallel orders. My `Tx` now holds a client only while a transaction is open and never reads through the pool inside one. Other sections should be checked for the same pattern.
+- `reports/http.ts` keeps `stalePage`/`staleExport` private and has only the "required" policy; I copied the page into `purchases/stale_export.ts` for the "documents" policy. Please export it so the copy can go.
+
+## 8. Hooks needed in shared files
+- `server/start/routes.ts`: add `import './routes_c11.js'` (applied to a test copy by `c11/hooks.py`).
+- **`auto/params.mjs`, for C13**: `schema()` sets the module variable `cols = {}` and then awaits the query that fills it. Actors run in parallel, so a second caller sees the empty object, takes it for the finished schema and drops the variants of its route: the first route with a parameter loses checks at random. Fix: fill a local `const all = {}` and write `cols = all` after the query. `c11/hooks.py` applies exactly this to a test copy; with it `auto-get` passes and the 16 missing checks of `/admin/products/{id}` are back.
+- **`reverse`, when `console/support/ledger_reverse.ts` (C7) is merged**: in `purchases/support/ledger.ts` replace the function by `export { reverse } from '../../console/support/ledger_reverse.js'` and keep the three document names. Tried, see §2.8.
+- `run.sh` needs `libfaketime` on the machine (`apt-get install libfaketime`, or `C11_FAKETIME=<path>`); without it the step fails by name, it is not skipped.
+
+## 9. Ported services
+| PHP | TypeScript (`server/app/purchases/`) | proof |
+|---|---|---|
+| `PurchaseOrderTotals::*` | `support/totals.ts` | 12 500 vectors + scenarios |
+| `PurchaseOrders::{nextNumber,defaultSupplierId}`, `PurchaseUnits::*`, `Vat::{enabled,rate}` | `support/purchase_orders.ts`, `support/settings.ts` | scenarios, pages |
+| `StockPurchases::create` | `support/purchase_orders.ts` | scenarios |
+| `GoodsReceipts::*` | `support/goods_receipts.ts` | 9 000 vectors + scenarios |
+| `SupplierInvoices::*`, `SupplierInvoice` model methods | `support/supplier_invoices.ts` | scenarios |
+| `SupplierPayments::*` | `support/supplier_payments.ts` | vectors + scenarios |
+| `SupplierSettlements::*` | `support/settlements.ts`, `support/settlement_open.ts` | vectors + scenarios |
+| `SupplierBillMode::*`, `SupplierBillNature::*` | `support/bill_mode.ts` | vectors + scenarios |
+| `SupplierBillState::{of,scope}`, `SupplierBillView::*` | `support/bill_view.ts` | pages |
+| `Ledger::reverse` (on C3's `post`) | `support/ledger.ts` | scenarios |
+| `LocalName::apply`, `NameTransliterator::{isLatin,toArabic}` | `support/names.ts` | 5 000 vectors |
+| `Sheet::rows` with PhpSpreadsheet's readers | `support/sheet.ts`, `support/sheet/*` | 5 455 files + 2 613 CSV formulas |
+| `SafeAttachment::*`, `RealAttachment` | `support/attachment.ts`, `support/text_type.ts` | 2 795 vectors + scenarios |
+| libmagic's test for text | `support/plain_text.ts` | about 4 200 vectors |
+| `DocumentRenderer::generic`, `DocumentPaper::{forPurchase,forGrn,forSupplierInvoice}`, `Theme`, `Color`, `Paper`, `Digits::western` | `paper/*` | HTML byte-equal |
+| `Demo::{suppliers,products,reorderSuggestions}`, `ImageVariants::url` | `suppliers.ts`, `products.ts`, `orders.ts` | pages |
+| `ImportSession`, `Pagination::meta`, `Storage::store/response` for the private disk | `import.ts`, `http.ts` | scenarios |
+
+Not ported (belong to the expenses screens, L-T5B): `SupplierBillRows`, `SupplierBillOverlap`, `SaudPurchases::forExpenses`.

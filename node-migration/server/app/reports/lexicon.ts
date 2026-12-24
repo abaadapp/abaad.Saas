@@ -1,4 +1,5 @@
 /** Lexicon::translate — ترجمةُ أسماء الأقسام كلمةً كلمة، أو null متى جُهلت كلمة. */
+import { phpTrim } from '../t5/php.js'
 import { C } from './constants.js'
 
 type Entry = string | readonly string[]
@@ -18,7 +19,6 @@ function foldedMap() {
   }
   return folded
 }
-const phpTrim = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
 /** \s في PCRE مع /u بلا UCP: مسافات ASCII وحدها */
 const S = '[ \\t\\n\\v\\f\\r]'
 const strip = (w: string) => {

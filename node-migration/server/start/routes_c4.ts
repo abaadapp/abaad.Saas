@@ -28,7 +28,19 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.jobTitles.update': [C, 'titlesUpdate'],
   'admin.jobTitles.destroy': [C, 'titlesDestroy'],
 
+  'admin.settings.portal.index': [C, 'portalIndex'],
+  'admin.settings.portal.staff': [C, 'portalStaff'],
+  'admin.settings.portal.signOut': [C, 'portalSignOut'],
+  'admin.settings.portal.link': [C, 'portalStop'],
+  'admin.settings.portal.allow': [C, 'portalAllow'],
+  'admin.settings.trash': [C, 'trashIndex'],
+  'admin.settings.index': [C, 'settingsIndex'],
+  'admin.settings.recovery.start': [C, 'recoveryStart'],
+  'admin.settings.recovery.confirm': [C, 'recoveryConfirm'],
+  'admin.settings.templates.preview': [C, 'templatePreview'],
   'admin.settings.update': [C, 'settingsUpdate'],
+  'admin.settings.accountingPolicies.update': [C, 'policiesUpdate'],
+  'admin.settings.logo': [C, 'settingsLogo'],
   'admin.settings.templates.edit': [C, 'templateEdit'],
   'admin.settings.templates.update': [C, 'templateUpdate'],
   'admin.settings.documents.brand': [C, 'documentsBrand'],
@@ -37,11 +49,18 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.alerts.update': [C, 'alertsUpdate'],
   'admin.alerts.destroy': [C, 'alertsDestroy'],
 
+  'admin.devices.index': [C, 'devicesIndex'],
+  'admin.devices.update': [C, 'devicesUpdate'],
+  'admin.devices.revoke': [C, 'devicesRevoke'],
+  'admin.devices.destroy': [C, 'devicesDestroy'],
+  'admin.devices.peripherals.store': [C, 'peripheralsStore'],
+  'admin.devices.peripherals.update': [C, 'peripheralsUpdate'],
+  'admin.devices.peripherals.destroy': [C, 'peripheralsDestroy'],
+
   'admin.activity.index': [C, 'activityIndex'],
   'profile.edit': [C, 'profileEdit'],
   'profile.update': [C, 'profileUpdate'],
   'admin.language.update': [C, 'language'],
-  'language.guest': [C, 'guestLanguage'],
 }
 registerFromManifest(ROUTES)
 

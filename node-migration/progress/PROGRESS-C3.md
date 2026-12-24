@@ -1,46 +1,46 @@
 # PROGRESS C3
 
-Updated: 2026-12-24 07:45 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
+Updated: 2026-12-24 14:05 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10 (nothing newer) · base: `migration/nodejs` `8ea362d19` (Laravel v6.748+)
 
 ## 2. Done (verified)
 
-`bash c3/run.sh` on 2026-12-23 against the synced reference (Laravel with #471 and #472): **exit 0**.
+`bash c3/run.sh` on 2026-12-24 against the resynced reference (with #471, #472, #474): **exit 0**.
 
 | Part | Result |
 |---|---|
-| Scenarios: same cloned DB, `php artisan X` vs `node ace X` at the same frozen clock; whole-DB diff incl. the `cache` table (LiveStamp row compared, only its random value masked), stdout, exit code, files, captured mail and HTTP, ledger/stock invariants | **483 passed, 0 failed**; of these 3 are declared debt (no comparison with Laravel) and 2 assert a Laravel defect (C3-9) |
-| Function vectors vs PHP 8.4, incl. `mb_strwidth` on every code point | 38,603 passed |
-| Queue rows (`laravel_queue.ts`, both directions) and constants | passed |
-| Schedule definition, 400 days minute by minute vs `Schedule::dueEvents` | 576,397 checks, 1,658,110 firings, 0 differences |
-| Inventory | 36 schedule entries, 56 commands, 11 queued classes; matches the code |
+| Scenarios, Laravel vs Node, whole-DB diff incl. `cache` | **487 passed, 0 failed**, 3 of them declared debt; none asserts a Laravel defect any more |
+| **Handover** (new, `--handover ln` / `nl`): the first run by one system and the second by the other, simultaneous runs one each; result must equal Laravel alone | 241 + 241, 0 failed |
+| **Two owners** (new, `c3/two-owners.mjs`): one run per due time; two Laravel and two Node workers on 120 jobs released at one instant | 29 passed: no job taken twice, both sides took some |
+| Queue rows · constants · functions · inventory | 8,292 · pass · 38,603 · pass |
+| Schedule, 400 days | 576,397 checks, 0 differences |
 
-Commands ported: `subscriptions:expire`, `subscriptions:notify`, `payment-links:expire`, `cache:prune-expired`, `queue:prune-failed`, `finance:post-missing-sales` (**#472**), `expenses:release-prepaid`, `payroll:accrue-expenses`, `payroll:open-drafts`, `customer-invoices:reconcile-loyalty`, `customer-invoices:reconcile-preparations`, `trash:purge` (**#471**), `archive:monthly`, `archive:weekly`, `alerts:low-stock`, `alerts:smart`, `reports:email`, `report:daily-summary`, `domains:check`, `google:sync-reviews`; by hand: `finance:backfill-sales`, `finance:repair-order-income`, `finance:backfill-collections`, `finance:post-missing-stock-losses`, `finance:post-missing-goods-receipts`, `inventory:repair-balance`.
+**In a merged tree** (local only, never pushed: `integration` `e2119f8e7` + C9 `e2a54b005` + this branch):
+- C3 scenarios: 488 of 488. 439 passed in the full run; the 49 `domains:`/`google:` ones failed there only because `c9/hooks.py` had patched that tree's `laravel-ref`, and passed on a clean reference (see §7, C13).
+- `customer-invoices:reconcile-preparations` with real WhatsApp code (C16): both former debts equal Laravel, and one message per task is queued, also with two commands at once and across the two systems.
+- `store:fulfil-paid-intents`: C9's 21 paid-order scenarios with **my command** in place of `c9/fulfil.mjs`: 0 differences. C9's race (two Node commands and Laravel's on one intent): one order, one pair of entries.
+
+Commands ported: `subscriptions:expire`, `subscriptions:notify`, `payment-links:expire`, `cache:prune-expired`, `queue:prune-failed`, `finance:post-missing-sales` (**#472**), `expenses:release-prepaid`, `payroll:accrue-expenses`, `payroll:open-drafts`, `customer-invoices:reconcile-loyalty`, `customer-invoices:reconcile-preparations`, `trash:purge` (**#471**), `archive:monthly`, `archive:weekly`, `alerts:low-stock`, `alerts:smart`, `reports:email`, `report:daily-summary`, `domains:check`, `google:sync-reviews`, `store:fulfil-paid-intents` (C9's code); by hand: `finance:backfill-sales`, `finance:repair-order-income`, `finance:backfill-collections`, `finance:post-missing-stock-losses`, `finance:post-missing-goods-receipts`, `inventory:repair-balance`.
 Also: queue worker semantics and `failed()` hooks, `docs/QUEUE-COMPAT-HOWTO.md`, `docs/SCHEDULER-CUTOVER-PLAN.md` (document only).
 
-**#471 / #472**: covered by kept customers and recipe components, rows restored before their turn, an unexpected error that does not stop the rest (exit 1), two commands at once (24 entries for 12 sales), and sales posted / cancelled / held / corrected by another open session while the command waits on the shop lock. I did not run the two new Laravel PHP tests themselves; they served as reading reference.
+**#471 / #472 / #474**: covered incl. rows posted, deleted, changed, cancelled or restored by another open session while the command waits on the shop lock, and two commands at once. I read the new Laravel PHP tests as reference; I did not run them against Node.
 
-**Mutation** (`c3/mutate.mjs`, table in `c3/mutants.json`, reasons in `c3/mutants-equivalent.json`): 1558 mutants — **1428 killed, 125 survived — equivalent (reason per id), 3 survived — not covered, 2 do not compile**. Files unchanged since the first pass were not run again after the merge. Not covered:
-- `domains_check.ts:9` the real DNS resolver (only a stub is exercised);
-- `support/files.ts:34` a claim exactly 600 s old on the real clock;
-- `support/payroll.ts:10` telling a lost connection from a SQL error.
+**Mutation**: 1571 mutants — **1441 killed, 125 survived — equivalent (reason per id), 3 survived — not covered, 2 do not compile**. Not covered: `domains_check.ts:9` (real DNS), `support/files.ts:34` (a claim exactly 600 s old), `support/payroll.ts:10` (a lost connection). **Not mutated yet:** today's new code in `generated.ts`, `schedule.ts` (`ownedByNode`, `claimRun`, `runOwned`), `store_fulfil_paid_intents.ts` and the WhatsApp part of `invoices_reconcile_preparations.ts`.
 
 Nothing is switched on: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
-- **`run-all.sh`, all steps, once** (20 h UTC, base before `d6a67039`): exit 1. 13 steps passed (t4, t4b, t4c, t2, t3, t3b, t3d, t5-0, t5b, t5lang, auto-fn, auto-scn, auto-get) plus the manifest check; 3 failed, none in C3 code:
-  - `t3c` 2 of 1752: the run crossed midnight in Muscat (20:00 UTC), Laravel wrote 23 December and Node the 24th. Re-run alone: 1752 of 1752.
-  - `t5a` 4 of 1209: two routes not registered in Node (`products/seasons`, `xlsx`); the check was corrected by its owner in `d6a67039`. After merging it: 1209 of 1209.
-  - `t12`: refuses any slot but its own; now a declared SKIP. **Not run here.**
-  My own step is not in this branch's `run-all.sh` (hook in §8); `c3/run.sh` was run by itself.
-- Nothing in progress. Idle until the INBOX says otherwise.
-- Backlog items 1–6 are done except what §4 lists as blocked.
+- Full `run-all.sh` was last run on 2026-12-23 (13 steps passed; t3c and t5a passed on re-run; t12 not run here). **Not repeated** after today's merge.
+- `tsc --noEmit` over the whole server: 0 errors.
+- Next: mutation of today's code; `SubscriptionWhatsApp` when C16 has it; port of C3-7 when #483 is merged and synced.
 
 ## 4. Not complete / debt
-- `customer-invoices:reconcile-preparations`: for a shop with invoice-task WhatsApp notices, or an invoice born from a WhatsApp order, Node refuses and leaves the row for Laravel (needs T11 `handlePreparation`, `WhatsAppOrders::prepared`).
+- `customer-invoices:reconcile-preparations`: complete in the merged tree; in this branch alone (no C16 code) Node still refuses what would send WhatsApp and leaves it to Laravel.
 - `subscriptions:notify`: refuses to start when the platform has an active WhatsApp line (Meta half belongs to T11).
 - Mail: content is proven, **delivery is not** — there is no SMTP client in the project.
 - `report:daily-summary` is ported with my own copy of three ledger readers (`support/day_figures.ts`); swap to C2's when merged.
-- `store:fulfil-paid-intents`: not ported; needs `WebCheckout::place` and Paymob refund.
+- `store:fulfil-paid-intents`: works where C9's code is present; in this branch alone it exits 1 and writes nothing. A real Paymob refund was never exercised (local stub).
+- Node's queue worker has no time limit per job (Laravel cuts at 60 s). A send longer than `retry_after` (90 s) would be taken by the other worker and sent twice: **must be built before a Node worker runs**.
+- No Node counterpart of `DeployHold`.
 - `domains:check`, `google:sync-reviews`: proven against local stubs on both sides; real DNS/HTTP never exercised.
 - `BuildBusinessArchive`, `PurgeBusiness` handlers: only the no-work exits and `failed()` are ported; the rest throws.
 - `expenses:release-prepaid`, `payroll:open-drafts`, proration: Laravel ships those policies as unavailable, so both sides were tested with the registry opened for the test only.
@@ -51,20 +51,19 @@ Nothing is switched on: no scheduler, no worker, no mail transport.
 One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, worker, schedule. More than half of the time went to the mutation runs and the scenarios they called for. Full `c3/run.sh`: ~14 minutes (4 cores); scenarios alone ~4.
 
 ## 6. Findings in Laravel
-`docs/LARAVEL-DIFFERENCES.md` § C3. Fixed in Laravel and ported: C3-1, C3-2, C3-3. Open:
-- **C3-9** (new, same class as #472): **fixed in Laravel at the owner's request: PR #474, merged as `aa9ac679` and deployed (v6.748) on 2026-12-24**. Node still matches the old behaviour, with its two tagged scenarios, until the fix is synced into `migration/nodejs`; then I port it. `finance:post-missing-stock-losses` and `finance:post-missing-goods-receipts` ask "is it posted?" before the shop lock; a second hand waiting on the lock posts again. Proven deterministically on both sides; Node matches it. Manual commands, nothing schedules them.
-- **C3-7**: the "7 days of grace left" notice can never fire with the default grace.
-- C3-6 (`reports:email --month` on the 31st), C3-8 (Google review times kept in UTC), C3-4, C3-5: see the document.
-- C3-10 (new, cosmetic): two archive runs sweeping the workspace folder at the same instant; from reading the code, not reproduced. The `abandoned-workspaces` failure of integration round 1 was a race in **my suite** (workers with different frozen clocks on one folder); each worker now has its own `storage`.
+`docs/LARAVEL-DIFFERENCES.md` § C3. Fixed and ported: C3-1, C3-2, C3-3, C3-9. Open:
+- **C3-7** the "7 days of grace left" notice never fires with the default grace: draft PR [abaadapp/abaad.saas#483](https://github.com/abaadapp/abaad.Saas/pull/483), CI 26 of 26. **Not merged, not deployed**; Node keeps the old behaviour until then.
+- **C3-11** (new): scheduled **mail** has no guard against a second run on the same day; WhatsApp notices have one.
+- **Queue** (new, `SCHEDULER-CUTOVER-PLAN.md` §6): `PurgeBusiness` and `BuildBusinessArchive` may run for an hour while `retry_after` is 90 s. Safe today only because there is one worker. A second worker that knows them, Laravel's or Node's, would take a running purge and record it as failed.
+- C3-4, C3-5, C3-6, C3-8, C3-10: see the document.
 
 ## 7. Needs from others / questions
-- Owner: decide on C3-7.
-- Coordinator: please sync `main` (v6.748, #474) into `migration/nodejs` and announce it in the INBOX.
-- C4: `syncMonth(x, businessId, month)` in `console/support/payroll.ts` is unchanged and callable outside a command (`test_call.ts` does it).
-- Everyone who posts a sale: `recordSale` in `console/support/books.ts` now takes the shop lock first and asks under it (#472). Any other track's own copy needs the same.
-- C2: `support/day_figures.ts` duplicates your ledger readers; swap after the merge.
-- T11: `WhatsAppAutomation::handlePreparation`, `WhatsAppOrders::prepared`, `SubscriptionWhatsApp::send`.
-- Correction to the T11 design doc: `PasswordResetMail` is not queued — two queued mails, not three.
+- **Owner**: (1) deploy decision on #483; (2) review of draft PR [abaadapp/abaad.saas#486](https://github.com/abaadapp/abaad.Saas/pull/486) (`28394d930`): `onOneServer()` on every schedule entry. Not merged, not deployed. Until it is deployed nothing in Laravel honours the one-run-per-due-time claim, and Node must own no command.
+- **C13**: (a) take this branch; the adapters switch on by themselves when C9 and C16 code is in the tree. (b) Run `c3/run.sh` on a `laravel-ref` that `c9/hooks.py` has **not** patched: its DNS and HTTP stubs collide with C3's and 49 scenarios fail for that reason only. (c) `abandoned-workspaces` is fixed (own storage per worker).
+- **C9**: `store:fulfil-paid-intents` is now `console/commands/store_fulfil_paid_intents.ts` and calls your `PaidIntents`; `c9/runner.mjs:51` and `c9/posted_once.mjs` can call it instead of `c9/fulfil.mjs`. No change needed in your classes.
+- **C16**: (a) please generate `App\Support\SubscriptionWhatsApp` (`line`, `statuses`, `send`, `phone`, `tail`), the only WhatsApp half still missing for `subscriptions:notify`. (b) `SendPlatformInvoiceWhatsApp`, `SendSignupQuoteWhatsApp`, `SendWebsiteLeadWhatsAppAlert` are not among your four handlers: yours or C12's? (c) `runnable()` in `console/job_handlers.ts` gives a worker your handlers only.
+- C4: `syncMonth(x, businessId, month)` unchanged. C2: `support/day_figures.ts` still duplicates your ledger readers.
+- None of these requests has been answered yet.
 
 ## 8. Hooks needed in shared files
 - `server/adonisrc.ts`, `commands: [ … ]` add: `() => import('./app/console/ace.js'),`

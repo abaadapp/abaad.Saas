@@ -4,6 +4,9 @@
  * c3/schedule-check.mjs يطابقه بمدخلات Laravel حقلًا حقلًا، ثمّ دقيقةً دقيقةً على 400 يوم.
  */
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { pocRoot } from '../t4/env.js'
 import { APP_TZ, type DateTime, now } from './clock.js'
 import { env } from './ctx.js'
 import { type Querier, acquireLock, releaseLock } from './laravel_queue.js'
@@ -98,4 +101,39 @@ export async function withoutOverlapping(q: Querier, e: Entry, work: () => Promi
   if ((await acquireLock(q, mutexName(e), e.overlap * 60)) === null) return false
   try { await work() } finally { await releaseLock(q, mutexName(e)) }
   return true
+}
+
+// ── المالكُ أثناء التحويل ──
+/** ما يملكه Node من المجدول (SCHEDULE_OWNED_BY_NODE، أسماءٌ بفواصل). الفارغُ أو الغائبُ = لا شيء. واسمٌ لا يعرفه المجدولُ يرمي: خطأُ إملاءٍ لا يصير أمرًا لا يشغّله أحد */
+export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', '')): Entry[] {
+  const names = (list ?? '').split(',').map((v) => v.trim()).filter(Boolean)
+  for (const n of names) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`SCHEDULE_OWNED_BY_NODE: no such schedule entry: ${n}`)
+  return SCHEDULE.filter((e) => names.includes(e.command))
+}
+/**
+ * القفلُ لا يحمي إلّا إن كان مكانًا واحدًا يراه الطرفان: مخزنُ الكاش في Laravel قاعدةُ البيانات نفسُها، بجدول الأقفال واتّصاله الافتراضيّين.
+ * وغيرُ ذلك (Redis، ملفّ، جدولٌ آخر) يعني أنّ كلَّ طرفٍ يقفل بابَه: يُرفض التشغيل، ولا يُشغَّل بلا حارس.
+ */
+export function assertSharedLocks(): void {
+  const store = env('CACHE_STORE', 'database') || 'database'
+  if (store !== 'database') throw new Error(`schedule: CACHE_STORE is "${store}", not "database" — Laravel and Node would not see each other's locks`)
+  for (const k of ['DB_CACHE_CONNECTION', 'DB_CACHE_LOCK_CONNECTION', 'DB_CACHE_LOCK_TABLE']) if (env(k)) throw new Error(`schedule: ${k} is set — Node takes its locks in cache_locks on the main connection`)
+}
+/**
+ * CacheSchedulingMutex (`onOneServer` عند Laravel) — مطالبةٌ واحدةٌ لكلّ أمرٍ وموعد، على cache_locks نفسِه، ولا تُحرَّر بعد التشغيل بل تنقضي بعد ساعة.
+ * قفلُ التداخل يمنع أن يجري الطرفان معًا؛ وهذه تمنع أن يجري أحدُهما **بعد** الآخر في الموعد نفسِه. لا تحمي إلّا إن طالب الطرفان: يلزمها `->onOneServer()` في routes/console.php.
+ */
+export const claimRun = async (q: Querier, e: Entry, t: DateTime): Promise<boolean> => (await acquireLock(q, mutexName(e) + t.setZone(APP_TZ).toFormat('HHmm'), 3600)) !== null
+/**
+ * DeployHold — ملفٌّ يكتبه حسابُ النشر في جذر Laravel ما دام يبدّل الكود (`.deploy-hold`، أو `DEPLOY_HOLD_FILE`). يُسأل قبل المطالبة، فلا يُستهلك موعدٌ أمسكه النشر.
+ * وLaravel يتجاهل ملفًّا جاوز نصفَ ساعةٍ إن كان الكودُ على قاعدته؛ وNode لا يعرف ذلك فيبقى ممسكًا ما بقي الملفّ: يقف ولا يخمّن.
+ */
+export const deployHolds = (): boolean => existsSync(env('DEPLOY_HOLD_FILE') || resolve(process.env.ABAAD_LARAVEL_ENV ? dirname(process.env.ABAAD_LARAVEL_ENV) : resolve(pocRoot, 'laravel-ref'), '.deploy-hold'))
+/** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. لا يناديها شيءٌ في التشغيل */
+export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'held' | 'already-ran' | 'overlapping' | 'ran'> {
+  if (!owned.includes(e)) return 'not-ours'
+  assertSharedLocks()
+  if (deployHolds()) return 'held'
+  if (!(await claimRun(q, e, t))) return 'already-ran'
+  return (await withoutOverlapping(q, e, work)) ? 'ran' : 'overlapping'
 }

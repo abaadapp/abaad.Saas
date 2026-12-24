@@ -228,6 +228,7 @@ export class ReportingPeriod {
       $key = 'period-first-year:' + R.s($bid) + ':' + R.s(LiveStamp.current($bid))
       $kept = Cache.get($key)
     } catch (err: any) {
+      err = R.caught(err)
       {
         return await ReportingPeriod.readFirstYear($bid)
       }
@@ -239,6 +240,7 @@ export class ReportingPeriod {
     try {
       Cache.put($key, R.l($year), ReportingPeriod.FIRST_YEAR_SECONDS)
     } catch (err: any) {
+      err = R.caught(err)
       {
       }
     }

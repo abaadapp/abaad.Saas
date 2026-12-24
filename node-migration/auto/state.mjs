@@ -56,7 +56,9 @@ export async function tableMeta() {
 export async function dumpState(exclude = []) {
   const m = await tableMeta(); const out = {}
   const ts = Object.keys(m).filter((t) => !exclude.includes(t))
-  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
+  // بترتيب المفتاح الأساسيّ: الترتيب الفيزيائيّ يختلف بين الجانبين لصفوفٍ متطابقة (8 من 120 بيعة)؛ والمقارنة بعده صفًّا بصفّ بكلّ أعمدته والمعرّف منها
+  const order = (t) => (m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : '')
+  const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)${order(t)}), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
   for (const r of await q(sql)) out[r.t] = r.rows
   return out
 }
@@ -67,8 +69,9 @@ export async function deltaOf(base, now) {
     const pk = m[t].pk; const keyOf = (r) => (pk.length ? pk.map((c) => r[c]).join('|') : JSON.stringify(r))
     const b = new Map((base[t] ?? []).map((r) => [keyOf(r), r])); const n = new Map(now[t].map((r) => [keyOf(r), r]))
     const d = { inserted: [], updated: [], deleted: [] }
-    for (const [k, r] of n) { if (!b.has(k)) d.inserted.push(r); else if (JSON.stringify(b.get(k)) !== JSON.stringify(r)) d.updated.push({ key: k, before: b.get(k), after: r }) }
-    for (const [k, r] of b) if (!n.has(k)) d.deleted.push(r)
+    const byKey = (x, y) => String(x.k).localeCompare(String(y.k), 'en', { numeric: true }) // ترتيب حتميّ بالمفتاح لا بترتيب الكومة الماديّ
+    for (const [k, r] of [...n].sort((x, y) => byKey({ k: x[0] }, { k: y[0] }))) { if (!b.has(k)) d.inserted.push(r); else if (JSON.stringify(b.get(k)) !== JSON.stringify(r)) d.updated.push({ key: k, before: b.get(k), after: r }) }
+    for (const [k, r] of [...b].sort((x, y) => byKey({ k: x[0] }, { k: y[0] }))) if (!n.has(k)) d.deleted.push(r)
     if (d.inserted.length || d.updated.length || d.deleted.length) out[t] = d
   }
   return out

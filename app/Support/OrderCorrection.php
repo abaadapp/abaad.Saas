@@ -771,9 +771,19 @@ class OrderCorrection
      */
     private static function assertTaxStands(Order $order): void
     {
-        $now = self::totals($order, $order->items()->get())['tax'];
+        /*
+         * والمقارنةُ على لحظةٍ واحدة: ضريبةُ الفاتورة وبنودُها يُقرآن معًا تحت قفلها.
+         *
+         * كانت الضريبةُ من النسخة التي في اليد والبنودُ من القاعدة الآن: فتصحيحٌ لبندٍ آخر يُثبَّت بينهما
+         * يجعل القديمةَ لا توافق الجديدة، فيُرفض تصحيحٌ سليم بحجّة ضريبةٍ لم يتغيّر إعدادُها.
+         */
+        [$now, $sold] = DB::transaction(function () use ($order) {
+            $current = Order::whereKey($order->id)->lockForUpdate()->first() ?? $order;
 
-        if (abs($now - round((float) $order->tax, 3)) < 0.0005) {
+            return [self::totals($current, $current->items()->get())['tax'], round((float) $current->tax, 3)];
+        });
+
+        if (abs($now - $sold) < 0.0005) {
             return;
         }
 

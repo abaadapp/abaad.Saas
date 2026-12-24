@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { dirname, resolve } from 'node:path'
-import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
+import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t, Gap } from './core.js'
 import { ctx, clock } from './ctx.js'
 import * as F from './lib.js'
 import { Carbon } from './carbon.js'
@@ -47,7 +47,15 @@ export const InvalidArgumentException = mkErr('InvalidArgumentException')
 export const LogicException = mkErr('LogicException')
 export const Exception = mkErr('Exception')
 export const DomainException = mkErr('DomainException')
-export const ValidationException = mkErr('Illuminate\\Validation\\ValidationException') as any
+/** ‎withMessages‎: الرسالةُ أوّلُ خطأٍ (ومعه عددُ ما بعده بالإنجليزيّة كما في Laravel) والأخطاءُ كلُّها في extra */
+export const ValidationException = {
+  withMessages(x: any): PhpError {
+    const all: string[] = []
+    for (const [, v] of x) for (const y of v instanceof PArr ? v.vals() : [v]) all.push(s(y))
+    const more = all.length - 1
+    return new PhpError('Illuminate\\Validation\\ValidationException', (all[0] ?? F.__('The given data was invalid.')) + (more > 0 ? ` (and ${more} more ${more === 1 ? 'error' : 'errors'})` : ''), x)
+  },
+} as any
 export class NotFoundHttpException extends HttpException {
   constructor(msg: any = '') {
     super(404, s(msg))
@@ -127,8 +135,8 @@ export const Str = {
     return o.slice(0, int(n))
   },
   uuid: () => crypto.randomUUID(),
-  /** اللاتينيُّ كما هو؛ وتحويلُ غيره (voku/portable-ascii) لم يُنقل — لا يبلغه إلّا اسمُ ملفّ تقريرٍ كُتبت فترتُه في الرابط بغير اللاتينيّة */
-  ascii: (x: any) => { if (/[^\x00-\x7f]/.test(s(x))) throw new Error('C15: Str::ascii لغير اللاتينيّ'); return s(x) },
+  /** ‎voku/portable-ascii‎ بجدوله المولَّد من PHP (c15/transpile.php): السطرُ والجدولةُ مسافة، وما لا يُطبع يُحذف */
+  ascii: (x: any) => { const t = s(x); return /^[\x20-\x7e]*$/.test(t) ? t : t.replace(/[^\x00-\x7f]/gu, (c) => conf.ascii()[c] ?? '').replace(/\r\n|[\n\r\t]/g, ' ').replace(/[^\x10\x13\x20-\x7e]/g, '') },
   snake: (x: any) => snake(s(x)),
   studly: (x: any) => studly(s(x)),
   camel: (x: any) => F.lcfirst(studly(s(x))),
@@ -382,7 +390,7 @@ export const URL = {
   to: url_,
   route: route_,
   signedRoute: () => {
-    throw new Error('signedRoute')
+    throw new Gap('signedRoute')
   },
 }
 export const config_ = (k: string, d: any) => {
@@ -405,7 +413,7 @@ export const Crypt = new Proxy(
   {},
   {
     get: () => {
-      throw new Error('C15: Crypt')
+      throw new Gap('C15: Crypt')
     },
   }
 ) as any

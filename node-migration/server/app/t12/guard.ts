@@ -5,10 +5,12 @@
  * الترتيب في Laravel: جلسة/CSRF (مجموعة web) ← auth ← role ← tenant. حارس التاجر (guard في t4_controller) لا يُمدَّد: سلسلته مختلفة (business/panel/ability).
  * ملاحظة موثَّقة (LARAVEL-DIFFERENCES): مجموعة super لا تمرّ بـtenant، فلا يُفحص فيها إيقاف مدير المنصّة ولا الصيانة — كما في Laravel.
  */
+import { sealHeaders } from '../settings/headers.js'
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { laravelBase, ziggy } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ejectUser, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { localeFor, renderShell, resume } from '../controllers/t4_controller.js'
 import { platformShared } from './panel_props.js'
@@ -38,11 +40,15 @@ export const FORBIDDEN = 'ليس لديك صلاحية الوصول إلى هذ�
 
 export async function platformGuard(ctx: HttpContext, routeName: string, kind: Kind, write = false) {
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
-  ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
+  if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
+  // C13: ترويساتُ وسيط SecurityHeaders ومنعُ التخزين على كلّ ردٍّ من هذا الباب — دالّةُ C4 نفسُها؛ و419 والزائرُ قبل الوسيط فلا يحملانها
+  let trusted = false
+  sealHeaders(ctx, () => trusted && user !== null)
 
   // ValidateCsrfToken في مجموعة web يسبق auth: الكتابة بلا رمز صحيح 419 حتى للضيف
   if (write && !csrfOk(ctx, session)) return { stop: ctx.response.status(419).send('Page Expired') }
+  trusted = true
 
   if (user && auth.via === 'remember') {
     if (OWNER === 'laravel') return { stop: resume(ctx, session) }
@@ -50,16 +56,15 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     sid = created.sid
     session = created.session
   } else if (sid) {
-    const f = session._flash ?? {}
     const full = ctx.request.method() === 'GET' && !ctx.request.ajax() && user
     const previous = full ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: routeName } : null
-    const live = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, previous)
+    const live = await touchAndAge(sid, seenFlash(session), previous)
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }
   // الوسيط auth: من يتوقّع JSON يأخذ 401 لا تحويلًا
-  if (!user && expectsJson(ctx)) return { stop: ctx.response.status(401).header('Content-Type', 'application/json').send(phpJson({ message: 'Unauthenticated.' })) }
-  if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
+  if (!user && expectsJson(ctx)) return { stop: ctx.response.status(401).header('Content-Type', 'application/json').send(phpJson({ message: 'Unauthenticated.' })), guest: true }
+  if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')), guest: true }
 
   // CheckRole: super_admin يمرّ دائمًا؛ وإلّا الدور المذكور فقط
   const roles = kind === 'sales' ? ['platform_sales'] : ['super_admin']
@@ -81,7 +86,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     if (Object.hasOwn(session, 'impersonator_id')) {
       const why = await supportRefusal(session)
       if (why) {
-        ctx.response.header('X-T4-Block', why)
+        if (DIAGNOSTICS) ctx.response.header('X-T4-Block', why)
         if (OWNER === 'laravel') return { stop: resume(ctx, session) }
         await ejectUser(sid, user)
         return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
@@ -97,7 +102,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
       }
       const reason = await blockReason(user)
       if (reason) {
-        ctx.response.header('X-T4-Block', reason)
+        if (DIAGNOSTICS) ctx.response.header('X-T4-Block', reason)
         if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) }
         if (isHard(reason)) await ejectUser(sid, user)
         return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }

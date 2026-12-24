@@ -35,6 +35,7 @@ import {
   type Key,
   NUMERIC,
   prop,
+  Gap,
 } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
@@ -304,7 +305,7 @@ export const strtr = (x: any, a: any, b: any = null): string => {
   if (b !== null) {
     const f = s(a)
     const g = s(b)
-    if (!isAscii(f + g)) throw new Error('strtr على بايتاتٍ متعدّدة')
+    if (!isAscii(f + g)) throw new Gap('strtr على بايتاتٍ متعدّدة')
     return [...s(x)]
       .map((c) => (f.lastIndexOf(c) >= 0 && f.lastIndexOf(c) < g.length ? g[f.lastIndexOf(c)] : c))
       .join('')
@@ -343,7 +344,7 @@ export const str_pad = (x: any, n: any, pad: any = ' ', side: any = 1): string =
 export const str_split = (x: any, n: any = 1): PArr => {
   const v = s(x)
   const k = int(n)
-  if (!isAscii(v)) throw new Error('str_split على بايتات')
+  if (!isAscii(v)) throw new Gap('str_split على بايتات')
   if (v === '') return l('')
   return list(v.match(new RegExp(`[\\s\\S]{1,${k}}`, 'g'))!)
 }
@@ -354,7 +355,7 @@ export const mb_str_split = (x: any, n: any = 1): PArr => {
   return list(out)
 }
 export const wordwrap = (x: any, w: any = 75, br: any = '\n', cut: any = false): string => {
-  if (cut) throw new Error('wordwrap cut')
+  if (cut) throw new Gap('wordwrap cut')
   const out: string[] = []
   let line = ''
   for (const word of s(x).split(' ')) {
@@ -411,7 +412,7 @@ export function sprintf(f: any, ...a: any[]): string {
       else if (c === 'X') r = int(v).toString(16).toUpperCase()
       else if (c === 'b') r = int(v).toString(2)
       else if (c === 'c') r = String.fromCharCode(int(v))
-      else throw new Error('sprintf %' + c)
+      else throw new Gap('sprintf %' + c)
       if (flags.includes('+') && /[dfF]/.test(c) && !r.startsWith('-')) r = '+' + r
       const pad = /'(.)/.exec(flags)?.[1] ?? (/(^|[^'])0/.test(flags) ? '0' : ' ')
       const need = Number(width ?? 0) - strlen(r)
@@ -480,7 +481,7 @@ export const crc32 = (x: any): number => {
 }
 export const hash = (a: any, x: any): string => createHash(s(a)).update(bytes(x)).digest('hex')
 export const hash_hmac = (a: any, x: any, k: any, raw: any = false): any => {
-  const h = createHmac(s(a), s(k)).update(bytes(x))
+  const h = createHmac(s(a), bytes(k)).update(bytes(x))
   return t(raw) ? h.digest() : h.digest('hex')
 }
 export const hash_equals = (a: any, b: any): boolean =>
@@ -499,7 +500,7 @@ export const unlink = (x: any): boolean => { unlinkSync(s(x)); return true }
 export const sys_get_temp_dir = (): string => tmpdir()
 export const tempnam = (d: any, p: any): string => pjoin(mkdtempSync(pjoin(s(d), s(p))), 'f')
 export const class_exists = (_: any): boolean => true
-export const pathinfo = (x: any, w: any = null): any => { const b = s(x).split('/').pop()!; const i = b.lastIndexOf('.'); if (int(w) === 8) return i < 0 ? b : b.slice(0, i); if (int(w) === 4) return i < 0 ? '' : b.slice(i + 1); throw new Error('pathinfo') }
+export const pathinfo = (x: any, w: any = null): any => { const b = s(x).split('/').pop()!; const i = b.lastIndexOf('.'); if (int(w) === 8) return i < 0 ? b : b.slice(0, i); if (int(w) === 4) return i < 0 ? '' : b.slice(i + 1); throw new Gap('pathinfo') }
 export const nullish = (x: any) => x ?? null
 
 // ── الأنماط
@@ -997,7 +998,7 @@ export const filter_var = (x: any, f: any = 516, o: any = null): any => {
   if (f === 257) return /^[+-]?(0|[1-9]\d*)$/.test(v) ? Number(v) : false
   if (f === 273) return /^[a-zA-Z][\w+.-]*:\/\/[^\s/?#]+[^\s]*$/.test(v) && isAscii(v) ? v : false
   if (f === 274) return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : false
-  throw new Error('filter_var ' + f)
+  throw new Gap('filter_var ' + f)
 }
 
 // ── JSON
@@ -1053,7 +1054,7 @@ export function json_encode(x: any, flags: any = 0): string {
       const y = v.toArr()
       return y.size ? w(y, d) : '{}'
     }
-    if (!(v instanceof PArr)) throw new Error('json_encode')
+    if (!(v instanceof PArr)) throw new Gap('json_encode')
     const nl = pretty ? '\n' + '    '.repeat(d + 1) : ''
     const end = pretty ? '\n' + '    '.repeat(d) : ''
     if (!v.size) return '[]'

@@ -10,7 +10,8 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 foreach (['Program', 'Emitter'] as $f) { require __DIR__."/gen/$f.php"; }
 $o = getopt('', ['mutants', 'out:', 'force']);
 $out = $o['out'] ?? dirname(__DIR__).'/server/app/pdf/generated';
-$p = new Program(require __DIR__.'/gen/config.php'); $p->mutate = isset($o['mutants']);
+// caught: عجزُ المترجم لا يبلعه catch منقول (caught وGap في runtime/core.ts). من يشارك المولّدَ بمكتبةٍ أخرى يضيفهما إليها ثمّ يفتحه عنده
+$p = new Program(['caught' => true] + require __DIR__.'/gen/config.php'); $p->mutate = isset($o['mutants']);
 $roots = require __DIR__.'/gen/roots.php';
 foreach ($roots['consts'] as [$c, $n]) { $p->useConst($c, $n); }
 $r = $p->run($roots['methods'], $roots['views'], $roots['classes']);
@@ -37,9 +38,12 @@ $fromEnv = function (string $key) use ($parser, $find): mixed {
 
     return ['$env' => $e->args[0]->value->value, 'default' => $lit] + ($cast ? ['cast' => $cast] : []);
 };
-$derived = ['app.url', 'filesystems.disks.public.url']; // من APP_URL في conf.ts
-$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (preg_match('/key|secret|password|token/i', $k) || in_array($k, $derived, true)) { continue; } $v = $fromEnv($k); if ($v === null && config($k) !== null) { $p->missing["config $k"][] = 'تعبيرُ بيئةٍ لا يُعرف شكلُه'; } $cfg[$k] = $v; } ksort($cfg);
+$derived = ['app.url', 'app.key', 'filesystems.disks.public.url']; // من ملفّ البيئة في conf.ts
+$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (in_array($k, $derived, true)) { continue; } if (preg_match('/key|secret|password|token/i', $k)) { $p->missing["config $k"][] = 'سرٌّ لا يُكتب في المولَّد ولا يُقرأ بصمتٍ فارغًا: له سطرٌ في conf.ts'; continue; } $v = $fromEnv($k); if ($v === null && config($k) !== null) { $p->missing["config $k"][] = 'تعبيرُ بيئةٍ لا يُعرف شكلُه'; } $cfg[$k] = $v; } ksort($cfg);
 file_put_contents("$out/config.json", json_encode((object) $cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
+// Str::ascii: ما له مقابلٌ لاتينيّ من جدول voku/portable-ascii، محرفًا محرفًا
+$asc = []; for ($c = 0x80; $c < 0x110000; $c++) { if ($c >= 0xD800 && $c <= 0xDFFF) continue; $x = mb_chr($c); if (($y = Illuminate\Support\Str::ascii($x)) !== '') $asc[$x] = $y; }
+file_put_contents("$out/ascii.json", json_encode($asc, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)."\n");
 $st = []; foreach ($p->statics as $c => $ns) { foreach (array_keys($ns) as $n) { $st[] = [$c, $n]; } } sort($st); file_put_contents("$out/statics.json", json_encode($st));
 if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }
 $loc2 = 0; foreach ($r as $g) { foreach ($g as $ts) { $loc2 += substr_count($ts, "\n"); } }

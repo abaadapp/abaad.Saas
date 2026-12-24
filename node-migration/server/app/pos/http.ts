@@ -15,9 +15,9 @@ import { logActivity, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Shop } from '../settings/business.js'
 import { C as SC } from '../settings/constants.js'
 import { Abort, authProps, redirect, routeUrl, sendError, userOf } from '../settings/http.js'
-import { parseStr } from '../settings/php.js'
 import * as P from '../settings/permissions.js'
 import { exists } from './support/conn.js'
+import { normaliseQuery } from './support/query.js'
 import { amendSession } from '../settings/session.js'
 import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -313,7 +313,7 @@ const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js')
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)
   const at = url.indexOf('?')
-  const qs = at < 0 ? '' : parseStr(url.slice(at + 1))
+  const qs = at < 0 ? '' : normaliseQuery(url.slice(at + 1))
   return (at < 0 ? url : url.slice(0, at)) + (qs && '?' + qs)
 }
 async function render(c: Ctx, component: string, props: Record<string, any>) {

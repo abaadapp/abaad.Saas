@@ -6,13 +6,15 @@
 >
 > **Node لا يفعلهما (فرقٌ مقصود بقرار المالك):** تُنزع من المدخل المحفوظ، ويقول الشريطُ «تم تغيير كلمة المرور» بلا قيمتها. وكلُّ سيناريو يرسل كلمةَ مرورٍ يُفتَّش فيه عنها في جلسة Node وردوده. **المقترح لـLaravel (لم أمسّه):** إضافةُ `login_password` إلى `dontFlash`، وحذفُ `$shown` من `account()`، والنظرُ في مسح الجلسات القائمة. ومثلُها عند الموظّفين: `issued_password` في `EmployeeController` ‏(240، 1310) — لـC4.
 
+> **🔴 لـC13 وكلّ من يمسك وصلةَ قاعدة — 2026-12-24.** خمسةُ سداداتٍ متزامنة كانت **تُجمّد خادم Node كلَّه** حتى إعادة تشغيله (كلُّ طلبٍ بعدها ينتظر بلا نهاية). السبب عندي، منذ رُبطت الأرشفة (`a52df42f1`…`0a6e47cee`): الطلبُ يمسك وصلةً، والأرشفةُ تطلب ثانيةً من المجمع نفسه (`ABAAD_DB_POOL` = 4)، فأمسك أربعةٌ وانتظر كلٌّ الآخر. المالُ كان مودَعًا قبلها، فلم يُكتب خطأ. **أُصلح في `edb234f9f`** (الأرشفة على وصلة الطلب، ولا يمسك القسمُ آخرَ وصلةٍ في المجمع) وله أربعةُ سيناريوهات متزامنة فوق سعة المجمع. **لا يُدمج فرعي بأقدمَ منه.** والنمطُ قد يوجد عند غيري: كلُّ شيفرةٍ تنادي `db.query`/`db.connect` من المجمع وفي يدها `client` — يُفحص بعد الدمج، فالمجمعُ واحدٌ للجميع وصمّامي لا يحمي إلّا طلباتِ C12.
+
 ## 1. Updated
 2026-12-24 · الرأس: انظر آخر commit على الفرع. القاعدة وقت القياس: `base-2` + `t12-platform` + `c4-settings`.
 القاعدة: `base-2` + دمج `migration/t12-platform` (حارس المنصّة وخصائصها المشتركة تُستورد ولا تُعدَّل).
 
 ## 2. Done (verified)
 الإثبات: `c12/writes.mjs` — السيناريو نفسه على Laravel ثمّ Node من لقطة قاعدة واحدة؛ يُقارَن الردّ، وصفّ الجلسة، و**كلّ جدول وعمود** (ومنه `activity_logs`)، ونصّ أعمدة JSON حرفًا بحرف، وختم LiveStamp. البذور عبر خدمات Laravel نفسها (`c12/seed.php`).
-آخرُ تشغيلٍ كامل: **960 سيناريو، 0 ساقط** (على نسختين: `--shard 1/2` ‏480 و`2/2` ‏480) — كتاباتٌ وصفحاتٌ وحدودُ مبالغ وExcel. التشغيلُ الذي قبله أسقط 17، كلُّها نقصُ حتميّةٍ في الاختبار لا فرقُ سلوك: `plan_ids` بلا ORDER BY في Laravel (تُقارَن مجموعةً بتصريح)، ومفتاحُ إعدادٍ مكرّرٌ في سيناريو، وتوقيعاتُ بذرةٍ في ثانيةٍ واحدة.
+**آخرُ تشغيلٍ كامل مجتمعًا (2026-12-24، المجموعاتُ 01–14 كلُّها، نسختان `--shard`): 1365 سيناريو، 2 سقطا، و3 محجوبةٌ على C16 لا تُعدّ.** السقوطان من الاختبار لا من السلوك، وأُصلح سببُهما ونجحا بعده على النسختين (وحدهما؛ لم يُعَد التشغيلُ الكامل بعد): `send/قبل لحظات` كان ينقصه `ago` كنظيره في 03-files (صفٌّ عمرُه 20 ثانية يُبذر لكلّ جهةٍ بساعتها)؛ وباقاتٌ متساويةُ السعر يرتّبها Laravel بـ`monthly_price` وحدَه فيتبع ترتيبُها الصفحة (C12-2)، فتُثبَّت الصفحةُ قبل كلّ سيناريو.
 **`get-parity`** لصفحات القسم: 20 مسارًا، 675 فحصًا (كلُّ الأدوار، عربيّ/إنجليزيّ، HTML/XHR)، **0 فروق، 0 ردود 501**؛ غيرُ الحتميّ الوحيد `clientKey` ‏(UUID عشوائيّ).
 **الأدوار** (`c12/roles.md`، مولَّدةٌ بمعرّفاتٍ موجودة): 87 مسارًا مسجَّلًا × 8 فاعلين، 0 فروق، ولم يكتب أيُّ دورٍ مرفوضٍ صفًّا.
 وأُضيف بعد التشغيل الكامل، بمجموعاتها وحدها وكلُّها 0 ساقط: 6 للقائمة (`09-list`)، و134 لحرّاس التسجيل والمنح (`10-guards`)، و57 لما كشفته الطفرات (`11-gaps`)؛ **ولم يُشغَّل الجميعُ معًا بعدها إلّا أساسًا لجولة الطفرات (ما عدا المتزامنة).** وفحصُ النصوص `c12/strings.py`: ‏699 نصًّا عربيًّا كلُّها حرفًا من مصدر Laravel.
@@ -80,6 +82,7 @@
 - **C12-3…C12-7:** في `docs/LARAVEL-DIFFERENCES.md` (قسم C12). الأهمّ أمنيًّا: C12-3 — كلمةُ مرور المالك تُحفظ نصًّا في الجلسة عند رفض النموذج.
 
 ## 7. Needs from others / questions
+- **C16 — عائقٌ كبير لي: متى رُبط خطُّ المنصّة نفسُه (وهو مربوطٌ في الإنتاج على الأرجح) ردّت كلُّ صفحات `/super-admin` ‏501.** يكفيه جذران في `c16/gen/roots.php`: ‏`WhatsAppSender::bell` و`WhatsAppClientLinks::recent`؛ وT12 متوقّف فأربطهما أنا في `panel_props.ts` فور وصولهما. ثلاثةُ سيناريوهاتٍ عندي تنتظرهما بعلامة `BLOCKED` (لا تُعدّ ناجحة، وتسقط متى زال الـ501).
 - **C16 — صفحةُ الشركة (`GET /super-admin/businesses/{id}`) لمتجرٍ له رقمٌ مربوط ما زالت 501.** أصنافُكم المولَّدة جهةُ التاجر وحدها. أحتاج في `c16/gen/roots.php`: ‏`App\Http\Controllers\SuperAdmin\WhatsAppController::businessView` (وهي تجرّ `WhatsAppBillingLock::{brief,platformView,stateOf}`، `WhatsAppClientLinks::view`، `WhatsAppOwnApp::reviewView`، `WhatsAppPrices::{estimateView,summary}`)؛ ثمّ أناديها بـ`call('WhatsAppController', 'businessView', [{model:'Business', id}])` مكان الرفض في `support/connections.ts`. **ولـL-T12 معكم:** ‏`WhatsAppSender::bell` و`WhatsAppClientLinks::recent` لجرس اللوحة، وإلّا بقيت 501 على **كلّ** صفحات `/super-admin` متى وُجد صفُّ ربط.
 - **C6 — معاينةُ القالب (`super-admin.documents.templates.preview`)** ترسم `public.sign` وقد ولّدتموها: إمّا أن تسجّلوا المسار، أو تصدّروا دالّةً ترسمها وأسجّله. هو آخرُ مسارٍ في القسم بلا صاحب.
 - **C15 — استُعملت أصنافُكم للأرشفة** (`SubscriptionFile.invoicePdf`، `SignupDocuments.archive`، `PlatformPaper.html`) بعد دمج فرعكم في فرعي؛ الجسرُ `platform_accounts/support/archive.ts`. المحرّكُ يرفض Chromium الكامل («Target position can only be set for new windows») ويقبل `headless_shell` وحده: يُذكر في `PDF-CUTOVER.md`.
@@ -95,6 +98,8 @@
 - `auto/lib.mjs` ‏(compareResponses): ردٌّ نوعُه `…spreadsheetml.sheet` يُقارَن بأجزائه عبر `c2/unzip.mjs` لا ببايتاته؛ وإلّا سقط `auto-get` على مساري Excel. (غيرُ مطبَّقٍ في `hooks.py`: أداةُ قياسٍ مشتركة.)
 - `server/start/routes.ts`: ‏`await import('./routes_c12.js')` بعد `routes_t12`.
 - `server/config/bodyparser.ts` ‏`multipart.processManually`: ‏`/super-admin/businesses/:id/attachments`، `/super-admin/signup-requests/:id/attachments`، `/super-admin/businesses`، `/super-admin/businesses/:id`.
+
+- **C10/C13:** عنوانٌ موجودٌ بفعلٍ آخر (`GET /super-admin/plans`): Laravel يردّ 405 وNode ‏404 — لا يوجد 405 في الخادم أصلًا، فهو لكلّ الأقسام.
 
 ## 9. Ported services
 | PHP | TypeScript (`server/app/platform_accounts/support/`) |

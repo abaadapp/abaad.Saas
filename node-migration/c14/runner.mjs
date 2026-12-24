@@ -77,7 +77,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); eq('رسائلُ الخطوات', l.said, n.said) }
   if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها

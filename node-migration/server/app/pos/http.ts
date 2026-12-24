@@ -4,10 +4,9 @@
  * نظيرُ `settings/http.ts` (C4) لمجموعةٍ وسائطُها غيرُ وسائط اللوحة: لا `panel`، والباقةُ تُسأل في كلّ مسار، والفرعُ من جهاز
  * الصندوق (كعكة pos_device). الجلسةُ يملكها Laravel (T4C): ما يهدمها هناك يُحوَّل إلى ‎/session/resume‎ في GET ويُردّ 409 في الكتابة.
  */
+import { ziggyFn } from '../core/ziggy_fn.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { flashInvalid, handle, trans, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
 import { ClosedPeriod } from '../console/support/ledger.js'
@@ -311,7 +310,6 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply, resume: () =>
   return redirect(c.http, 'to' in reply ? (reply.to as string) : request.previous())
 }
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)
   const at = url.indexOf('?')

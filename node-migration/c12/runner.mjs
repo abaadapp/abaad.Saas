@@ -149,7 +149,7 @@ export function compare(def, l, n) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs)  diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
   const secrets = def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password, s.body?.password]).filter((v) => typeof v === 'string' && v.length > 3)

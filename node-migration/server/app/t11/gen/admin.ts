@@ -1,9 +1,8 @@
 /** C16 (عن C9 front/admin.ts) — مساراتُ اللوحة: سلسلةُ التاجر عند C4 كما هي، والمتحكّمُ مولَّدٌ من Laravel (t11/gen/generated)، وردُّه إلى ردّها */
+import { ziggyFn } from '../../core/ziggy_fn.js'
 import './runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import './generated/models.js'
 import { ValidationException as Invalid } from '../../core/validation/index.js'
-import { readFileSync } from 'node:fs'
-import app from '@adonisjs/core/services/app'
 import { Abort, authProps, type Ctx, type Handler, type Reply, userOf } from '../../settings/http.js'
 import { featureMap, loadShop } from '../../settings/business.js'
 import { parseStr as normalQuery } from '../../settings/php.js'
@@ -54,7 +53,6 @@ export const generated = (cls: string, method: string, params: string[] = []): H
 }
 
 // ───── صفحةُ Inertia في بابٍ عامّ (ربطُ العميل) — عن C10 shell/web.ts › render
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const GUEST = { auth: null, context: null, posCashier: null, reportPages: null, notifications: null, supportBadge: 0, crmBadge: 0, crmLeadsBadge: 0, whatsappInboxBadge: 0, liveStamp: null }
 const first = (bag: any) => Object.fromEntries(Object.entries(bag?.messages ?? {}).map(([k, v]) => [k, (v as string[])[0]]))
 /** RouteGroups: مجلّدُ الصفحة، و`Auth` للزائر — ومديرُ المنصّة وجلسةُ الدعم يأخذان الجدولَ كلَّه */

@@ -11,7 +11,6 @@ import { latestBackup } from '../shell/backup_service.js'
 import { platform } from '../shell/config.js'
 import { S } from '../shell/constants.js'
 import { readDisk } from '../shell/download.js'
-import { NotPorted } from '../t3/sale.js'
 import { toInt } from '../core/validation/php.js'
 import { C } from './constants.js'
 import type { Ctx } from './http.js'
@@ -91,9 +90,9 @@ async function rows(c: Ctx, type: Type) {
   return found.map((a) => {
     const period = periodOf(type, a.from_day)
     const ready = a.status === STATUS.READY && a.storage_path !== null && !a.gone
-    if (ready && (a.storage_disk ?? 'local') !== 'local')
-      throw new NotPorted(`archive disk «${a.storage_disk}»`)
-    const why = ready ? withheld(c, a.storage_path) : null
+    // ‎BusinessArchive::sheets‎ لا تقرأ إلّا ملفًّا على الخادم: ما على قرصٍ بعيد لا تُعرف أوراقُه فلا يُحجب
+    const here = (a.storage_disk ?? 'local') === 'local'
+    const why = ready && here ? withheld(c, a.storage_path) : null
     return {
       id: Number(a.id),
       period: periodKey(period),

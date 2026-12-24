@@ -43,7 +43,17 @@ function notifications(c: Ctx) {
   const { user, shop, bid, locale, t } = c
   const supporting = Object.hasOwn(c.session, 'impersonator_id')
   const session = { get: (key: string) => c.session[key] ?? null }
-  return allNotifications({ user, shop, bid, locale, t, supporting, session, http: c.http, ip: c.http.request.ip() })
+  return allNotifications({
+    user,
+    shop,
+    bid,
+    locale,
+    t,
+    supporting,
+    session,
+    http: c.http,
+    ip: c.http.request.ip(),
+  })
 }
 /** تُنشئ حساباتِ النظام الناقصة كما يفعل Laravel عند فتح الشجرة */
 const chart = (c: Ctx) => chartData({ x: new X(c), bid: c.bid })

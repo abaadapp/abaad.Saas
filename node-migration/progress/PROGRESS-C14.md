@@ -1,6 +1,8 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 14:20 UTC · code head **`7016c4c2e`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-24 14:50 UTC · code head **`727aa6bed`** (nothing under `server/` changed since; later commits touch tests and this report).
+
+   **Branch supply requests, `/admin/inventory/supply*` (6 rows, given to C14 by the owner on 12-24): done.** `server/app/products/supply.ts`, registered in `start/routes_c14.ts`, on L-T5B's `t5f/transfers.ts` (`create`, `linesOf`). Index, page, request, approve (one approved transfer per supplying branch), reject, cancel. `c14/scenarios/supply.mjs`: 68 scenarios, 0 different: roles and branch assignment, plans without the feature, filters, every refusal, two presses with one key, two requests and two approvals at once. 49 mutants: 48 killed, 0 survived, 1 equivalent.
    Integration round 3, on `929da52d5`: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
    Integration round 4 (INBOX 22:40) measured an older head (582 scenarios). Against `929da52d5`, already inside `migration/integration` through `31e0f687`:
    | Item | State |
@@ -31,7 +33,7 @@
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
    | Check (live Laravel vs Node, one DB snapshot) | Result |
    |---|---|
-   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 636 scenarios, 0 different |
+   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 636 scenarios, 0 different, before supply; full rerun with supply in progress |
    | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,494 comparisons, 0 different |
    | `c14/exports.mjs` — Excel round-trip file, every XML part byte by byte | 72 requests, 0 different |
    | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 6,286 files, 0 different (147 of them hold a number of 1e15 or more that Node carries as text) |
@@ -43,7 +45,7 @@
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 
-3. **In progress / next:** nothing open in my scope; C14 is free and told C13 so. By `OWNERS.md` the 11 transfer rows are on L-T5B's branch, and the 6 `/admin/inventory/supply*` rows stay with L-T5B unless he is not free, then C14. Nothing is started until that is decided. Also proposed for C14, undecided: 13 support and CRM conversation rows of L-T12.
+3. **In progress / next:** `CLAIMS.md` (0a0e74d06) gives C14 the 13 conversation rows after supply: `/super-admin/conversations*` ×7 and `/super-admin/crm/conversations*` ×6. Read, not started. They need C5's lead functions (`CrmLeads::findOrCreateByPhone`, `displayName`) and C16's senders (`SupportWhatsApp`, `CrmWhatsApp`, `WhatsAppMedia`).
 
 4. **Not complete / debt**
    - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), sale-accrual marks (settlement, return review), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
@@ -69,6 +71,11 @@
    - `variants` with `active: null` and `recipe` with empty wastage answer 500 instead of 422.
 
 7. **Needs from others**
+   - **L-T5B (`t5f/transfers.ts`), found while building on it; not edited by me:**
+     - A plan without `enterprise_transfers`: Laravel's `plan` middleware answers 403 before the controller on store, approve, prepare and dispatch. C4's `merchant` does not run that middleware, so Node goes on to the controller and redirects. I put the check in my own handlers; the general place would be C4's `merchant` with `CheckPlanFeature::ROUTES`.
+     - `?status[]=x` and `?branch[]=1`: array values reach the page as `{"m":{},"next":1}`, and `(int) ['1']` is 1 in PHP.
+     - A refused store asked as JSON: Laravel redirects and still keeps the old input; Node drops it.
+     - The first two are read from the code (same lines as mine before I fixed them), not measured on the transfer routes.
    - **C11 (`purchases/support/sheet.ts`, supplier import):** compared with PhpSpreadsheet on my samples, before I kept my own CSV and XLSX code:
      - XLSX: part names are matched case-sensitively, so a file whose link says `Sheet1.xml` for `sheet1.xml` is refused; ISO dates (`t="d"`), CDATA, unknown error codes and malformed XML also differ; column widths do not count towards the limit.
      - CSV: 81 of 2,504 random files differ (a quoted field after a line break when the delimiter is a space, an unclosed quote at the end of the file).
@@ -91,4 +98,4 @@
 9. **Ported services** (`server/app/products/`)
    - `support/gd.ts` GD 2.3.3 operations · `support/image_store.ts` ImageFingerprints, ImageVariants, ImageGate, ImageMemory, ImageState, StoreImageUpload · `images.ts` ProductImages.
    - `support/sheet/*` Sheet reader (CSV, XLSX; XLS, ODS and XML 2003 through C11's) · `support/import_plan.ts`, `import.ts` ProductImportExport · `export.ts`.
-   - `support/stock.ts` StockLedger::note, StockLosses · `support/catalog.ts` ProductAddons · `support/boutique_money.ts` BoutiqueMoney · `support/boutique_history.ts` BoutiqueHistory · `support/boutique_sales.ts`, `support/boutique_report.ts` BoutiqueSales · `support/boutique_sheets.ts` Boutiques::statement/settle, BoutiqueDues::statement/pay/refund/credits, BoutiqueReturns::review/receipt/offset · `support/season_cycle.ts`, `support/season_sales.ts` Seasons.
+   - `support/stock.ts` StockLedger::note, StockLosses · `support/catalog.ts` ProductAddons · `support/boutique_money.ts` BoutiqueMoney · `support/boutique_history.ts` BoutiqueHistory · `support/boutique_sales.ts`, `support/boutique_report.ts` BoutiqueSales · `support/boutique_sheets.ts` Boutiques::statement/settle, BoutiqueDues::statement/pay/refund/credits, BoutiqueReturns::review/receipt/offset · `support/season_cycle.ts`, `support/season_sales.ts` Seasons · `supply.ts` BranchSupply, SupplyRequestController.

@@ -20,7 +20,7 @@ export default function ({ id, add, get, post, json, en }) {
     `insert into branch_operation_events (id, business_id, subject_type, subject_id, action, from_status, to_status, user_id, user_name, note, data, created_at) values (9201, 1, 'supply', 9003, 'requested', null, 'pending', 4, 'x', null, null, ${when}), (9202, 1, 'supply', 9003, 'approved', 'pending', 'approved', 3, 'y', 'نصّ', '{"transfers":["TRF-009101","TRF-009102"]}', ${when}), (9203, 1, 'transfer', 9003, 'x', null, null, 3, 'y', null, null, ${when})`,
     ...['branch_supply_requests', 'branch_transfers'].map((t) => `select setval(pg_get_serial_sequence('${t}', 'id'), 9500)`)]
   /** المديرُ بأفعالٍ زائدة أو ناقصة، ومسنَدًا إلى فروع */
-  const role = (user, more = [], less = [], branches = []) => [...base, `update users set permissions = '${JSON.stringify([...manager.filter((a) => !less.includes(a)), ...more])}' where id = ${user}`, ...branches.map((b) => `insert into branch_user (user_id, branch_id, created_at, updated_at) values (${user}, ${b}, now(), now())`)]
+  const role = (user, more = [], less = [], branches = []) => [...base, `update users set permissions = '${JSON.stringify([...manager.filter((a) => !less.includes(a)), ...more])}', permissions_known = '2027-01' where id = ${user}`, ...branches.map((b) => `insert into branch_user (user_id, branch_id, created_at, updated_at) values (${user}, ${b}, now(), now())`)]
   const approver = (...branches) => role(4, ['transfer.approve'], [], branches), M = (n, i) => n * 10 + i
   const give = (n, ...lines) => ({ supply: Object.fromEntries(lines.map(([source_branch_id, quantity], i) => [M(n, i), { source_branch_id, quantity }])) })
   const items = (...l) => l.map(([product_id, quantity]) => ({ product_id, quantity })), S = (name, as, steps, before = base, more = {}) => add('supply/' + name, as, steps, { before, ...more })
@@ -31,13 +31,14 @@ export default function ({ id, add, get, post, json, en }) {
   S('الشاشتان بالإنجليزيّة', 'admin_a', [get(U), get(at(9004))], [...base, en])
   S('كلُّ حال', 'admin_a', [9002, 9003, 9004, 9005, 9006, 9007, 9008, 9009].map((n) => get(at(n))))
   S('المرشّحات', 'admin_a', ['status=approved', 'status=0', 'status[]=pending', `branch=${id.b1}`, 'branch=x', 'branch[]=1', 'branch=99999999999999999999', 'q=SUP-009003', 'q=%25', 'q=0', 'q=صنف 1', 'q=SKU-1', 'per_page=2', 'per_page=2&page=2&status=pending', 'per_page=500', 'per_page=-1', 'per_page=x', 'page=99', 'page=0', `q=صنف&status=pending&branch=${id.b2}&per_page=1&page=2`].map((s) => get(`${U}?${s}`)))
+  S('أكثرُ من مئة طلب', 'admin_a', [get(`${U}?per_page=500`), get(`${U}?per_page=100&page=2`)], [plan(), `insert into branch_supply_requests (business_id, number, branch_name, status, created_at, updated_at) select 1, 'SUP-' || n, 'ف', 'pending', ${when}, ${when} from generate_series(100001, 100120) n`])
   S('ما ليس له', 'admin_a', [get(at(9010)), get(at(9999)), get(at('999999999999999999')), get(at('x')), post(at(9010, 'cancel'), reason, json), post(at(9999, 'approve'), give(9999, [id.b1, 1]), json)])
   S('مسنَدٌ إلى الفرع الطالب', 'manager_a', [get(U), get(at(9001)), get(at(9008)), get(at(9007)), get(at(9002))], role(4, [], [], [id.b2]))
   S('مسنَدٌ إلى فرعٍ آخر يرى طلبَه وحده', 'manager_a', [get(U), get(at(9001)), get(at(9002)), get(at(9007))], role(4, [], ['transfer.viewAll'], [9301]))
-  S('إسنادُه إلى فرعٍ محذوف', 'manager_a', [get(U), get(at(9002))], role(4, [], ['transfer.viewAll'], [9302]))
+  S('إسنادُه إلى فرعٍ محذوف', 'manager_a', [get(U), get(at(9002)), get(at(9011))], [...role(4, [], ['transfer.viewAll'], [9302]), ...ask(9011, 'pending', 6, two, { branch: 9302 })])
   S('المعتمدُ يرى كلَّ فرع', 'manager_a', [get(U), get(at(9002))], role(4, ['transfer.approve'], ['transfer.viewAll'], [9301]))
   S('يرى الكلَّ بفعله', 'manager_a', [get(U), get(at(9002))], role(4, ['transfer.viewAll'], [], [9301]))
-  const none = ['transfer.viewAll', 'transfer.create', 'transfer.approve', 'transfer.dispatch', 'transfer.receive', 'transfer.resolve', 'supply.create']
+  const none = ['transfer.view', 'transfer.viewAll', 'transfer.create', 'transfer.approve', 'transfer.dispatch', 'transfer.receive', 'transfer.resolve', 'supply.create']
   S('بلا أيّ فعل', 'manager_a', [get(U, undefined, json), get(at(9001), undefined, json), send({ items: items([id.rose, 1]) }, json)], role(4, [], none))
   for (const [name, off] of [['التزويد', ['enterprise_replenishment']], ['النقل', ['enterprise_transfers']], ['الاثنين', ['enterprise_replenishment', 'enterprise_transfers']]])
     S(`باقةٌ بلا ${name}`, 'admin_a', [get(U), get(at(9001)), send({ items: items([id.rose, 1]) }), post(at(9001, 'approve'), give(9001, [id.b1, 1], [null, 0])), post(at(9001, 'reject'), reason)], [...base, plan(off)])
@@ -58,7 +59,7 @@ export default function ({ id, add, get, post, json, en }) {
   // ── الاعتماد ──
   S('اعتمادٌ من فرعٍ واحد', 'admin_a', [post(at(9001, 'approve'), give(9001, [id.b1, 5], [id.b1, 1])), post(at(9001, 'approve'), give(9001, [id.b1, 5], [id.b1, 1])), get(at(9001)), get(U)])
   S('اعتمادٌ من فرعين', 'admin_a', [post(at(9001, 'approve'), give(9001, [9301, 2], [id.b1, 3])), get(at(9001))], [...base, en])
-  S('اعتمادُ بعضه', 'admin_a', post(at(9001, 'approve'), { supply: { [M(9001, 0)]: { source_branch_id: String(id.b1), quantity: '3' }, [M(9001, 1)]: { quantity: 0 }, 77: { source_branch_id: id.b1, quantity: 9 } } }))
+  S('اعتمادُ بعضه', 'admin_a', post(at(9001, 'approve'), { supply: { [M(9001, 0)]: { source_branch_id: String(id.b1), quantity: '3' }, [M(9001, 1)]: { source_branch_id: id.b1, quantity: 0 }, 77: { source_branch_id: id.b1, quantity: 9 } } }))
   S('سطرٌ لم يُذكر صفر', 'admin_a', post(at(9001, 'approve'), { supply: { [M(9001, 1)]: { source_branch_id: id.b1, quantity: 1 } } }))
   S('المالكُ يعتمد طلبَه', 'admin_a', [post(at(9002, 'approve'), give(9002, [id.b1, 1], [null, 0])), post(at(9002, 'approve'), { ...give(9002, [id.b1, 1], [null, 0]), self_approve: '1' })])
   S('صاحبُه غيرُ المالك لا يعتمده', 'manager_a', post(at(9001, 'approve'), { ...give(9001, [id.b1, 1], [null, 0]), self_approve: true }), approver())

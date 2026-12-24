@@ -28,6 +28,18 @@ export type Entered = {
   /** المتجرُ بباقته واتفاقه وإضافاته السارية (خدمةُ C4) */
   shop: Shop
   features: () => Promise<Record<string, boolean>>
+  /** جلسةُ دعم: مديرُ المنصّة الذي دخل باسم المستخدم — يُكتب معه في سجلّ النشاط (Activity::log) */
+  impersonator: { id: number; name: string } | null
+}
+
+/** User::find: المحذوفُ لا يُسمّى */
+async function impersonatorOf(session: Record<string, any>): Promise<Entered['impersonator']> {
+  if (!session.impersonator_id) return null
+  const { rows } = await db.query(
+    'select id, name from users where id = $1 and deleted_at is null',
+    [session.impersonator_id]
+  )
+  return rows[0] ? { id: Number(rows[0].id), name: rows[0].name } : null
 }
 
 const rawQuery = (ctx: HttpContext) => {
@@ -170,7 +182,7 @@ export async function open(
         : ctx.response
             .status(409)
             .header('Cache-Control', 'no-store, private')
-            .header('content-type', 'text/html; charset=UTF-8')
+            .header('content-type', 'text/html; charset=utf-8')
             .send(
               stalePage(
                 bad.locale,
@@ -200,6 +212,7 @@ export async function open(
     query: queryOf(ctx),
     shop: shop!,
     features: async () => featureMap(shop),
+    impersonator: await impersonatorOf(g.session),
     c: { db, bid: Number(g.user.business_id), locale, user: g.user, now: appNow(), cap: C.LIMIT },
   }
   try {

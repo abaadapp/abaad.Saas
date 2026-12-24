@@ -19,5 +19,6 @@ for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,f
 for p in integrations whatsapp-inbox; do step "pages-$p" node c16/pages.mjs "/admin/$p" --quiet; done
 step headers node c16/headers.mjs
 step ids node c16/ids.mjs
+step built bash c16/built.sh
 if [[ " $* " == *" --mutants "* ]]; then step mutants bash c16/mutate.sh; C16_HAND=1 step mutants-hand bash c16/mutate.sh; fi
 exit $fail

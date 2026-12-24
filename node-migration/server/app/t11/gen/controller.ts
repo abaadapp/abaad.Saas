@@ -1,6 +1,6 @@
 /** C16 — متحكّمُ مسارات واتساب وإنستقرام (start/routes_c16.ts): كلُّ مسارٍ يناديه متحكّمُه المولَّد من Laravel، خلف سلسلته كما في المانيفست */
 import type { HttpContext } from '@adonisjs/core/http'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { C } from '../../settings/constants.js'
 import { expectsJson } from '../../core/validation/http.js'
@@ -9,7 +9,7 @@ import { Abort, back, merchant, routeUrl, type Ctx, type Handler, type Reply } f
 import * as P from '../../settings/permissions.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
 import { touchAndAge } from '../../t4/session_write.js'
-import { db, laravelBase, pocRoot } from '../../t4/env.js'
+import { db, laravelBase } from '../../t4/env.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../../t4/tenancy.js'
 import { planned } from '../../website/base.js'
 import { throttled } from '../../website/throttle.js'
@@ -17,7 +17,10 @@ import { generated, Sent } from './admin.js'
 import { injected, secure, serve } from './serve.js'
 
 type Entry = { method: string; name: string; action: string; middleware_resolved: string[]; parameters: { name: string }[] }
-const byName = new Map((JSON.parse(readFileSync(resolve(pocRoot, 'manifest/routes.json'), 'utf8')).routes as Entry[]).filter((e) => e.name).map((e) => [e.name, e]))
+/** حيث يبحث app/manifest/register.ts وبترتيبه: مانيفستُ البناء ثمّ المصدر */
+const file = [process.env.MANIFEST_ROUTES, resolve(import.meta.dirname, '../../../manifest/routes.json'), resolve(import.meta.dirname, '../../../../manifest/routes.json'), resolve(process.cwd(), 'manifest/routes.json')].find((f) => f && existsSync(f))
+if (!file) throw new Error('manifest/routes.json غير موجود — شغّل node manifest/generate.mjs أو scripts/prepare-manifest.mjs')
+const byName = new Map((JSON.parse(readFileSync(file, 'utf8')).routes as Entry[]).filter((e) => e.name).map((e) => [e.name, e]))
 const of = (ctx: HttpContext) => { const e = byName.get(ctx.route!.name!)!; const [cls, method] = e.action.split('@'); return { e, cls, method, params: e.parameters.map((p) => p.name) } }
 
 /**

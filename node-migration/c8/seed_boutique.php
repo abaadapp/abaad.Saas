@@ -1,0 +1,38 @@
+<?php
+
+/**
+ * C8 — طلباتٌ فيها قطعُ بوتيك (المتجر 5، بلا ضريبة: القطعةُ داخل باقةٍ لا تُباع في متجرٍ يحتسبها؛ ومنفردةً بضريبةٍ في المتجر 1)، من مسارات Laravel: قبل ورقة المستحقّات وبعدها ومسدَّدةً، منفردةً وفي باقة، آجلةً وملغاةً تنتظر قطعتُها جوابًا.
+ * يُضمَّن من seed.php بمتغيّراته.
+ */
+use App\Models\{Boutique, BoutiqueSettlement, Product, RecipeItem};
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+DB::table('businesses')->where('id', 5)->update(['boutiques_enabled' => true, 'boutique_components_enabled' => true]);
+$lama = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 لمى', 'commission_rate' => 20, 'active' => true]);
+$reem = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 ريم', 'commission_rate' => 10, 'active' => true]);
+$lama->update(['returns_terms' => App\Support\BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'ع 1']);
+$piece = function (string $name, float $price, Boutique $of) use ($call, $ownerE, $be) { $call($ownerE, 'POST', '/admin/products', ['name' => $name, 'price' => $price, 'sku' => null, 'barcode' => null, 'category_id' => null, 'cost' => 0, 'quantity' => 200, 'tracks_stock' => true], $be); $p = Product::where('business_id', 5)->where('name', $name)->firstOrFail(); $p->update(['boutique_id' => $of->id]); return $p->fresh(); };
+$perfume = $piece('C8 عطر لمى', 50, $lama); $silver = $piece('C8 فضّة لمى', 7, $lama); $scarf = $piece('C8 وشاح ريم', 12, $reem);
+$bouquet = function (string $name, float $price, array $of) use ($product) {
+    $p = $product(5, $name, $price); foreach ($of as [$part, $n]) { RecipeItem::create(['business_id' => 5, 'product_id' => $p->id, 'component_product_id' => $part->id, 'quantity' => $n, 'wastage_percent' => 0]); } return $p->fresh();
+};
+$duo = $bouquet('C8 باقة البوتيكين', 30, [[$silver, 1], [$scarf, 1]]); $pair = $bouquet('C8 باقة الفضّتين', 25, [[$silver, 2]]);
+$put = fn (string $key, string $status, array $lines, array $more = []) => $sell($key, $status, $lines, $more + ['customer_id' => null, 'customer' => 'زائر'], $ownerE, $be);
+// الشهرُ الماضي: ورقتان، سُدّدت الثانية
+$then = Carbon::now()->subMonthNoOverflow()->startOfMonth()->addDays(9)->setTime(11, 0); Carbon::setTestNow($then);
+$put('b-sheet', 'مكتمل', [[$perfume, 3]]); $put('b-sheetpart', 'مكتمل', [[$perfume, 2], [$rose, 1]]); $put('b-sheetbouquet', 'مكتمل', [[$duo, 1]]); $put('b-sheetgone', 'مكتمل', [[$perfume, 2]]); $put('b-sheetgone2', 'مكتمل', [[$perfume, 3]]);
+$put('b-paid', 'مكتمل', [[$scarf, 2]]); $put('b-paidgone', 'مكتمل', [[$scarf, 2]]);
+$sheet = function (Boutique $b) use ($call, $ownerE, $then) { $call($ownerE, 'POST', "/admin/products/boutiques/{$b->id}/settle", ['period' => $then->format('Y-m')]); return BoutiqueSettlement::where('boutique_id', $b->id)->latest('id')->firstOrFail(); };
+Carbon::setTestNow($then->copy()->addMonthNoOverflow()->startOfMonth()->setTime(9, 0)); $sheet($lama); $paid = $sheet($reem); $call($ownerE, 'POST', "/admin/expenses/{$paid->expense_id}/paid", ['method' => 'نقدي'], $be); Carbon::setTestNow();
+// هذا الشهر: قبل ورقتها
+$put('b-done', 'مكتمل', [[$perfume, 3]]); $put('b-ready', 'جاهز', [[$perfume, 2], [$rose, 1]]); $put('b-out', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-duo', 'مكتمل', [[$duo, 1]]); $put('b-pair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-new', 'جديد', [[$pair, 1], [$scarf, 1]]);
+$put('b-credit', 'مؤكّد', [[$perfume, 2], [$rose, 1]], ['credit' => true, 'paid_now' => 0, 'customer_id' => $member->id, 'customer' => $member->name]);
+// ملغاةٌ تنتظر قطعتُها جوابًا: لم يُتحقَّق منها، وإشعارٌ على ورقةٍ أو على ما سُدّد
+$put('b-unsure', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-unsurepair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-unsureduo', 'مكتمل', [[$duo, 1]]);
+foreach (['b-unsure', 'b-unsurepair', 'b-unsureduo', 'b-sheetgone', 'b-sheetgone2', 'b-paidgone'] as $k) {
+    $done = $made[$k]->status === 'مكتمل'; $call($ownerE, $done ? 'DELETE' : 'POST', '/admin/orders/'.$made[$k]->number.($done ? '' : '/status'), $done ? [] : ['status' => 'ملغي'], $be);
+}
+// ومنفردةً في متجرٍ يحتسب الضريبة (المتجر 1)
+$bag = $make('C8 حقيبة ريم', 20, ['cost' => 0, 'quantity' => 50]); $bag->update(['boutique_id' => Boutique::create(['business_id' => 1, 'name' => 'بوتيك C8 بضريبة', 'commission_rate' => 15, 'active' => true])->id]); $bag = $bag->fresh();
+$sell('v-one', 'مكتمل', [[$bag, 1]]); $sell('v-many', 'مكتمل', [[$bag, 3]]);

@@ -36,6 +36,8 @@ export default class DocumentsController {
       } catch (e) {
         // ModelNotFoundException ترث RuntimeException في Laravel: قالبٌ خارج النطاق (شروطُ خدمة) تعود رسالتُه خطأً لا 404
         if (e instanceof RuntimeException || e instanceof NotFound) return { back: true, input: true, errors: { document: e instanceof NotFound ? missing(e) : e.message } }
+        // QueryException ترث RuntimeException كذلك: يعود الخطأُ إلى النموذج لا 500. وLaravel يعرض معه نصَّ الاستعلام وقيمَه؛ هنا رسالةُ القاعدة وحدها (C12-9)
+        if ((e as any)?.severity) return { back: true, input: true, errors: { document: `SQLSTATE[${(e as any).code}]: ${(e as any).message}` } }
         throw e
       }
     })

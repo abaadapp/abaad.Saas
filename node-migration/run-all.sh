@@ -23,6 +23,7 @@ step() {
   wanted "$name" || return 0
   # ط0: شريحة أدلّة هذه الخطوة من سجلّ Node (بالأسطر قبل/بعد) تُدخَل في manifest/status.json بنتيجتها
   local EV="results/evidence/node-hits.jsonl"; mkdir -p results/evidence; touch "$EV"; local ev0; ev0=$(wc -l < "$EV")
+  local out0; out0=$(wc -l < "$ABAAD_OUTBOUND_LOG")
   local t0=$SECONDS; "$@" > "results/$name.log" 2>&1; local code=$?; echo "$name $((SECONDS - t0)) $code" >> "$ARCH/wall.txt"   # C13: زمن كلّ خطوة
   [ -f results/adonis-serve.log ] && cp results/adonis-serve.log "results/$name-adonis-serve.log" 2>/dev/null
   cp "results/$name.log" "$ARCH/" 2>/dev/null; for f in results/$name-*; do [ -f "$f" ] && cp "$f" "$ARCH/"; done
@@ -31,8 +32,10 @@ step() {
     if [ $code -eq 0 ]; then echo "PASS  $name"; else echo "FAIL  $name  (results/$name.log)"; fail=1; fi
   elif [ "$got" = "$want" ]; then echo "PASS  $name  ($got كما المتوقَّع)"
   else echo "FAIL  $name  (نجح $got والمتوقَّع $want — results/$name.log)"; fail=1; fi
+  # محاولةُ اتّصالٍ بمضيفٍ خارجيّ تُسقط الخطوة ولو نجحت فحوصُها (رُفضت محلّيًّا ولم يخرج شيء)
+  local out=""; if [ "$(wc -l < "$ABAAD_OUTBOUND_LOG")" != "$out0" ]; then out=$(tail -n +$((out0 + 1)) "$ABAAD_OUTBOUND_LOG" | sed -E 's/.*"target":"([^"]*)".*/\1/' | sort | uniq -c | tr -s ' ' | tr '\n' ';'); echo "FAIL  $name  outbound attempt refused:$out"; fail=1; fi
   tail -n +$((ev0 + 1)) "$EV" > "results/evidence/$name.jsonl"
-  local okflag=0; if [ "$want" = "-" ]; then [ $code -eq 0 ] && okflag=1; else [ "$got" = "$want" ] && okflag=1; fi
+  local okflag=0; if [ "$want" = "-" ]; then [ $code -eq 0 ] && okflag=1; else [ "$got" = "$want" ] && okflag=1; fi; [ -n "$out" ] && okflag=0
   if [ "$got" = "0" ]; then got=$(grep -ohE '^[0-9]+ checks' "results/$name.log" | awk '{s+=$1} END{print s+0}'); [ "$got" = "0" ] && got=$(grep -cE '^(PASS|✓|CAUGHT)' "results/$name.log"); fi
   node manifest/ingest.mjs "$name" "$okflag" "$got" "results/evidence/$name.jsonl" "$(basename "$ARCH")" > /dev/null 2>&1 || echo "WARN manifest ingest failed for $name"
 }
@@ -43,12 +46,14 @@ step() {
 (cd server && node scripts/prepare-lang.mjs) || { echo "FAIL  prereq  (server/scripts/prepare-lang.mjs)"; exit 1; }
 php t5/oracle.php > /dev/null 2>&1 && [ -s t5/data/constants.json ] || { echo "FAIL  prereq  (t5/oracle.php لم يولِّد t5/data/constants.json)"; exit 1; }
 psql -qAtc 'drop schema if exists fnd_base cascade' >/dev/null 2>&1 # لقطة أدوات ط0 لا تبقى بين الخطوات (t2 يعدّ الجداول بلا مخطّط)
-any_wanted t4 t4b && T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
-step t4   71 node t4/run.mjs
-step t4b  85 node t4b/run.mjs
+# ABAAD_TEST_DIAGNOSTICS: أبوابُ التشخيص (server/app/core/diagnostics.ts) لخطوات T4 وحدها؛ وما بعدها يُختبر وهي مغلقةٌ كالإنتاج
+any_wanted t4 t4b && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
+step t4   71 env ABAAD_TEST_DIAGNOSTICS=1 node t4/run.mjs
+step t4b  85 env ABAAD_TEST_DIAGNOSTICS=1 node t4b/run.mjs
 
-any_wanted t4c t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
-step t4c  28 node t4c/run.mjs merge
+any_wanted t4c && ABAAD_TEST_DIAGNOSTICS=1 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+step t4c  28 env ABAAD_TEST_DIAGNOSTICS=1 node t4c/run.mjs merge
+any_wanted t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
@@ -74,5 +79,6 @@ step auto-fn  - node auto/fn-parity.mjs
 step auto-scn - node auto/scenario.mjs
 step auto-get - $KA node auto/get-parity.mjs --full
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
+node manifest/names.mjs > results/names.log 2>&1
 node manifest/report.mjs --md > results/manifest-report.txt 2>&1
 exit $fail

@@ -1,68 +1,54 @@
 /**
  * C11 — App\Support\Sheet::rows: صفوفُ الورقة النشطة من ملفٍّ مرفوع كما يعيدها PhpSpreadsheet 5.9 ‏(‎toArray(null, true, false, false)‎ بقراءة البيانات وحدها).
- * القارئُ يُعرف من محتوى الملفّ لا من امتداده، بترتيب IOFactory: Xlsx، Xls، Xml ‏2003، Ods، Slk، Gnumeric، Html، ثمّ Csv.
+ * القارئُ يُعرف من محتوى الملفّ لا من امتداده، بترتيب IOFactory: Xlsx، Xls، Xml ‏2003، Ods، ثمّ Csv. ولا تُحسب صيغة، وللحجم حدود.
  */
 import { isUtf8 } from 'node:buffer'
-import { gunzipSync, inflateRawSync } from 'node:zlib'
-import { sniffMime } from '../../core/validation/mime.js'
-import { bind, Formula, Grid, string as newlines, typed as bound, Uncalculated, Unreadable, whole, type Cell } from './sheet/cell.js'
+import { inflateRawSync } from 'node:zlib'
+import { csvReadable } from './text_type.js'
+import { bind, Bounds, Grid, isNumeric, string as newlines, TooLarge, Unreadable, whole, type Cell } from './sheet/cell.js'
+import { shift } from './sheet/shift.js'
 import { HTML_ENTITIES } from './sheet/tables.js'
-import { isHtml, isSylk, readHtml, readSylk } from './sheet/text.js'
+import { breaksParser } from './sheet/trailing_comma.js'
 import { readXls, workbookStream } from './sheet/xls.js'
-import { isGnumeric, isOds, isXml2003, readGnumeric, readOds, readXml2003, scan } from './sheet/xml.js'
+import { entities, isOds, isXml2003, readOds, readXml2003, scan } from './sheet/xml.js'
 
-export { bind, Uncalculated, Unreadable, type Cell }
+export { bind, TooLarge, Unreadable, type Cell }
 
-const LIMIT = 256 * 1024 * 1024
+/** مجموعُ ما يُفكّ من أرشيف، كما تعلنه فهرستُه */
+const MAX_UNZIPPED = 200 * 1024 * 1024
 export function rows(file: Buffer): Cell[][] {
+  const bounds = new Bounds()
+  let out: Cell[][]
   try {
-    return read(file)
+    out = read(file, bounds)
   } catch (e) {
     // أرشيفٌ أو سجلٌّ مبتور: خطأُ قراءةٍ في القارئ نفسه
     if (e instanceof RangeError || (e as NodeJS.ErrnoException).code?.startsWith('Z_')) throw new Unreadable('truncated file')
     throw e
   }
+  if (bounds.broken) throw new TooLarge('الملفّ أكبر من الحدّ المسموح: :rows صفٍّ و:cols عمودًا.')
+  return out
 }
-function read(file: Buffer): Cell[][] {
+function read(file: Buffer, bounds: Bounds): Cell[][] {
   if (file.toString('latin1', 0, 4) === 'PK\x03\x04') {
     const zip = unzip(file)
-    if (isOds(zip)) return readOds(zip)
-    return xlsx(zip)
+    return isOds(zip) ? readOds(zip, bounds) : xlsx(zip, bounds)
   }
   const book = workbookStream(file)
-  if (book) return readXls(book)
-  // قارئا XML 2003 وGnumeric يفحصان كلَّ ملفٍّ قبل غيرهما، فيُرفض ما فيه «<!DOCTYPE» ولو كان صفحةَ HTML
+  if (book) return readXls(book, bounds)
+  // قارئُ XML 2003 يفحص كلَّ ملفٍّ قبل CSV، فيُرفض ما فيه «<!DOCTYPE»
   const text = scan(file)
-  if (isXml2003(text)) return readXml2003(text, unentity)
-  if (isSylk(file)) return readSylk(file)
-  const plain = file[0] === 0x1f && file[1] === 0x8b ? gunzipSync(file, { maxOutputLength: LIMIT }) : file
-  if (isGnumeric(plain.toString('latin1'))) return readGnumeric(plain === file ? text : scan(plain))
-  if (isHtml(file)) return readHtml(scan(file, '<!ENTITY'))
-  // ما بدأ بعلامة UTF-16 نصٌّ عند libmagic، ويُقرأ بعدها بايتًا بايتًا
-  const wide = /^(fffe|feff)/.test(file.toString('hex', 0, 2))
-  if (file.length === 1 || (!wide && (sniffMime(file) !== null || !isText(file)))) throw new Unreadable('not a spreadsheet')
-  return csv(file)
+  if (isXml2003(text)) return readXml2003(text, unentity, bounds)
+  if (file.length && !csvReadable(file)) throw new Unreadable('not a spreadsheet')
+  return csv(file, bounds)
 }
 /** Reader\Xml::unentity — كياناتُ HTML إلى محارفها، عدا الخمسة التي يعرفها XML */
 const unentity = (s: string) =>
   s.trim().replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, k: string) => (['amp', 'lt', 'gt', 'quot', 'apos'].includes(k) || k[0] === '#' ? m : (HTML_ENTITIES[k] ?? m)))
 
-/** ما تسمّيه libmagic نصًّا: بلا محارف تحكّمٍ غير المألوفة؛ وJSON عندها نوعٌ آخر لا يُقرأ جدولًا */
-function isText(file: Buffer): boolean {
-  if (file.some((b) => (b < 32 && !(b >= 7 && b <= 13) && b !== 27) || b === 127)) return false
-  if (/^(\xef\xbb\xbf)?[^]?\\"/.test(file.toString('latin1', 0, 6))) return false // ‎\"‎ في أوّله: text/troff
-  if (!/^\s*[[{]/.test(file.toString('latin1', 0, 256))) return true
-  try {
-    JSON.parse(file.toString('utf8'))
-    return false
-  } catch {
-    return true
-  }
-}
-
 // ───── CSV ─────
 const DELIMITERS = [',', ';', '\t', '|', ':', ' ', '~']
-function csv(file: Buffer): Cell[][] {
+function csv(file: Buffer, bounds: Bounds): Cell[][] {
   const text = (isUtf8(file) ? file.toString('utf8') : new TextDecoder('windows-1256').decode(file)).replace(/^\uFEFF/, '')
   let lines = text.split(/(?<=\n)/).filter((l) => l !== '')
   let delimiter: string | null = null
@@ -71,13 +57,13 @@ function csv(file: Buffer): Cell[][] {
     lines = lines.slice(1)
   }
   delimiter ??= infer(lines)
-  const grid = new Grid()
+  const grid = new Grid(bounds)
   for (let i = 0, row = 0; i < lines.length; row++) {
     const [fields, next] = record(lines, i, delimiter)
     i = next
     fields.forEach((f, column) => {
       const value = typed(f)
-      if (value !== null) grid.set(row, column, value)
+      if (value !== null && grid.allow(row, column)) grid.set(row, column, value)
     })
   }
   return grid.toArray()
@@ -94,8 +80,6 @@ function infer(lines: string[]): string {
     if (/(?<!\\)"/.test(line) || line === '' || ++n >= 1000) break
     DELIMITERS.forEach((d, k) => counts[k].push(line.split(d).length - 1))
   }
-  if (!n) return ','
-  const size = counts[0].length
   let best = ','
   let min = Infinity
   DELIMITERS.forEach((d, k) => {
@@ -103,7 +87,7 @@ function infer(lines: string[]): string {
     const mid = Math.floor((n - 1) / 2)
     const median = n % 2 ? s[mid] : (s[mid] + s[mid + 1]) / 2
     if (median === 0) return
-    const spread = s.reduce((t, v) => t + (v - median) ** 2, 0) / size
+    const spread = s.reduce((t, v) => t + (v - median) ** 2, 0)
     if (spread < min) [min, best] = [spread, d]
   })
   return best
@@ -117,8 +101,8 @@ function record(lines: string[], start: number, delimiter: string): [string[], n
   let p = 0
   for (;;) {
     let q = p
-    while (q < end() && s[q] !== delimiter && /[ \t\v\f]/.test(s[q])) q++
-    if (s[q] === '"' && q < end()) {
+    while (s[q] !== delimiter && /[ \t\v\f]/.test(s[q])) q++
+    if (s[q] === '"') {
       let field = ''
       q++
       for (;;) {
@@ -155,18 +139,20 @@ function record(lines: string[], start: number, delimiter: string): [string[], n
   }
 }
 /** ‎Csv::convertBoolean‎ ثمّ الرابط: «TRUE» قيمةٌ منطقيّة، والفارغُ لا يُكتب */
-function typed(v: string): Cell | Formula {
+function typed(v: string): Cell {
   if (v === '') return null
   if (/^true$/i.test(v)) return true
   if (/^false$/i.test(v)) return false
-  return bound(v)
+  if (v[0] !== '=') return bind(v)
+  if (breaksParser(v)) throw new Unreadable('formula')
+  return newlines(v) // والصيغةُ نصُّها: لا نتيجةَ محفوظةً في CSV
 }
 
 // ───── XLSX ─────
 function unzip(file: Buffer): Map<string, () => Buffer> {
+  let total = 0
   const out = new Map<string, () => Buffer>()
   const at = file.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'))
-  if (at < 0) throw new Unreadable('zip')
   let p = file.readUInt32LE(at + 16)
   for (let n = file.readUInt16LE(at + 10); n > 0; n--) {
     if (file.readUInt32LE(p) !== 0x02014b50) throw new Unreadable('zip directory')
@@ -175,24 +161,23 @@ function unzip(file: Buffer): Map<string, () => Buffer> {
     out.set(name.replace(/^\/+/, ''), () => {
       const data = local + 30 + file.readUInt16LE(local + 26) + file.readUInt16LE(local + 28)
       const raw = file.subarray(data, data + size)
-      return method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: LIMIT })
+      return method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: MAX_UNZIPPED })
     })
+    total += file.readUInt32LE(p + 24)
     p += 46 + nameLength + extra + comment
   }
+  if (total > MAX_UNZIPPED) throw new TooLarge('الملفّ أكبر من الحدّ المسموح للاستيراد.')
   return out
 }
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const decode = (s: string) =>
-  s
-    .replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (m, hex, dec, name) => (hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : dec ? String.fromCodePoint(Number(dec)) : (NAMED[name] ?? m)))
-    .replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(Number.parseInt(h, 16)))
+  entities(s).replace(/_x([0-9A-F]{4})_/g, (_, h) => String.fromCharCode(Number.parseInt(h, 16)))
 const attributes = (tag: string) => Object.fromEntries([...tag.matchAll(/([\w:]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((m) => [m[1], decode(m[2] ?? m[3])]))
 const elements = (xml: string, name: string) =>
   [...xml.matchAll(new RegExp(`<(?:\\w+:)?${name}(\\s[^>]*?)?(?:/>|>([^]*?)</(?:\\w+:)?${name}>)`, 'g'))].map((m) => ({ attr: attributes(m[1] ?? ''), body: m[2] ?? '' }))
 /** نصُّ ‎<si>‎ أو ‎<is>‎: قطعُه متّصلةً بلا النطق الصوتيّ */
 const richText = (xml: string) => elements(xml.replace(/<(?:\w+:)?rPh[\s>][^]*?<\/(?:\w+:)?rPh>/g, ''), 't').map((t) => decode(t.body)).join('')
 
-function xlsx(zip: Map<string, () => Buffer>): Cell[][] {
+function xlsx(zip: Map<string, () => Buffer>, bounds: Bounds): Cell[][] {
   const read = (path: string) => zip.get(path)?.().toString('utf8') ?? null
   const target = (rels: string | null, test: (a: Record<string, string>) => boolean, base: string) => {
     const t = elements(rels ?? '', 'Relationship').find((r) => test(r.attr))?.attr.Target
@@ -204,24 +189,50 @@ function xlsx(zip: Map<string, () => Buffer>): Cell[][] {
   const dir = main.slice(0, main.lastIndexOf('/') + 1)
   const rels = read(`${dir}_rels/${main.slice(dir.length)}.rels`)
   const shared = elements(read(target(rels, (a) => a.Type.endsWith('/sharedStrings'), dir) ?? '') ?? '', 'si').map((s) => richText(s.body))
-  const sheet = elements(book, 'sheet')[0] // القارئُ بـreadDataOnly لا ينظر إلى activeTab
-  const path = sheet && target(rels, (a) => a.Id === sheet.attr['r:id'], dir)
-  const xml = path && read(path)
-  if (!xml) throw new Unreadable('no sheet')
-  const grid = new Grid()
+  // كلُّ الأوراق تُقرأ وتُعدّ في الحدود، والأولى تُعاد: القارئُ بـreadDataOnly لا ينظر إلى activeTab
+  const sheets = elements(book, 'sheet').map((s) => {
+    const path = target(rels, (a) => a.Id === s.attr['r:id'], dir)
+    return path === null ? null : read(path)
+  })
+  if (!sheets[0]) throw new Unreadable('no sheet')
+  const grids = sheets.map((xml) => table(xml ?? '', shared, bounds))
+  return Grid.chosen(grids, grids[0])
+}
+function table(xml: string, strings: string[], bounds: Bounds): Grid {
+  const grid = new Grid(bounds)
+  const masters = new Map<string, { y: number; x: number; formula: string }>()
   for (const [line, row] of elements(xml, 'row').entries()) {
     for (const [n, c] of elements(row.body, 'c').entries()) {
-// موضعُ الخليّة من عنوانها؛ وبلا عنوانٍ من ترتيبها وترتيب صفّها، ولو قال الصفُّ غيره
+      // موضعُ الخليّة من عنوانها؛ وبلا عنوانٍ من ترتيبها وترتيب صفّها، ولو قال الصفُّ غيره
       const at = /^([A-Z]+)(\d+)$/.exec(c.attr.r ?? '')
       const y = at ? Number(at[2]) - 1 : line
       const x = at ? [...at[1]].reduce((k, l) => k * 26 + l.charCodeAt(0) - 64, 0) - 1 : n
-      const formula = elements(c.body, 'f')[0]
-      const value = cellValue(c.attr.t ?? 'n', c.body, shared)
-      // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول. والصيغةُ نتيجتُها المحفوظة، وما حُفظ بلا نتيجةٍ يُحسب
-      grid.set(y, x, formula && value === null && formula.body !== '' ? new Formula(`=${decode(formula.body)}`) : value)
+      const type = c.attr.t ?? ''
+      const f = type === 's' ? undefined : elements(c.body, 'f')[0]
+      const sharing = f?.attr.t?.toLowerCase() === 'shared'
+      let literal = f && (f.body !== '' || sharing) ? `=${decode(f.body).replace(/_xlfn\.|_xlws\./g, '')}` : null
+      const allowed = grid.allow(y, x)
+      if (sharing && literal !== null) {
+        const master = masters.get(f!.attr.si ?? '')
+        if (!master) masters.set(f!.attr.si ?? '', { y, x, formula: literal })
+        else if (allowed) literal = shift(master.formula, y - master.y, x - master.x)
+      }
+      if (!allowed) continue
+      // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول. والصيغةُ نتيجتُها المحفوظة، وما حُفظ بلا نتيجةٍ فنصُّها
+      if (literal === null) grid.set(y, x, cellValue(type, c.body, strings))
+      else grid.formula(y, x, literal, savedValue(type, c))
     }
   }
-  return grid.toArray()
+  return grid
+}
+/** نتيجةُ الصيغة المحفوظة في ‎<v>‎ */
+function savedValue(type: string, c: { attr: Record<string, string>; body: string }): Cell {
+  const v = elements(c.body, 'v')[0]
+  const text = v ? decode(v.body) : ''
+  if (type === 'b') return text !== '' && text !== '0'
+  if (type === 'e') return text === '#VALUE!' && c.attr.vm !== undefined ? '#SPILL!' : text
+  if (type === 'str' || type === 'inlineStr') return newlines(text)
+  return isNumeric(text) ? whole(text) : newlines(text)
 }
 function cellValue(type: string, body: string, shared: string[]): Cell {
   if (type === 'inlineStr') return newlines(richText(body))
@@ -233,6 +244,11 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
     return newlines(shared[Number(text)])
   }
   if (type === 'b') return text === '1' || text.toLowerCase() === 'true'
-  if (type === 'n') return text === '' ? null : Number.isFinite(Number(text)) ? whole(text) : text
+  if (type === '' || type === 'n') {
+    if (text === '') return null
+    if (isNumeric(text)) return whole(text)
+    if (type === 'n') throw new Unreadable('not a number') // قيل إنّه عددٌ وليس به
+    return text
+  }
   return newlines(text)
 }

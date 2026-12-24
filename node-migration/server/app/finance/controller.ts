@@ -15,8 +15,7 @@ import * as payments from './payroll_payments.js'
 import * as receivables from './receivables.js'
 import * as settlements from './settlements.js'
 import * as uncollected from './uncollected.js'
-import { merchant } from '../settings/http.js'
-import type { HttpContext } from '@adonisjs/core/http'
+import { behind } from '../orders/gate.js'
 
 export default class FinanceController {
   banksIndex = fin(banks.index)
@@ -55,7 +54,7 @@ export default class FinanceController {
   movementsStore = fin(movements.store)
   receivablesIndex = fin(receivables.index)
   customerStatement = fin(receivables.statement)
-  customerBill = (http: HttpContext) => merchant(http, bill)
+  customerBill = behind(bill)
   customerCredit = fin(receivables.credit)
   chequesIndex = fin(cheques.index)
   chequesClear = fin(cheques.clear)

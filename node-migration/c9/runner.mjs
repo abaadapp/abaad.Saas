@@ -29,6 +29,8 @@ const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v])
 async function delta() {
   const now = Date.now(), out = {}
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort((a, b) => a.id - b.id).map((r) => stable(r, now)), updated: d.updated.sort((a, b) => a.after.id - b.after.id).map((u) => ({ before: stable(u.before, now), after: stable(u.after, now) })), deleted: d.deleted.sort((a, b) => a.id - b.id) }
+  // رابطُ اللوحة في مهمّة البريد يحمل عنوانَ الخادم الذي كتبها
+  if (out.jobs) out.jobs = JSON.parse(JSON.stringify(out.jobs).replaceAll(new URL(N).host, new URL(L).host))
   return out
 }
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
@@ -124,6 +126,7 @@ async function once(def) {
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  if (typeof a === 'string' && typeof b === 'string' && a.length > 260) { let i = 0; while (i < a.length && a[i] === b[i]) i++; if (i > 200) return `${path} @${i}: L=…${JSON.stringify(a.slice(i - 60, i + 200))} N=…${JSON.stringify(b.slice(i - 60, i + 200))}` }
   return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`
 }
 export function print(r) {

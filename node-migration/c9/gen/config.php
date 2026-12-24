@@ -12,9 +12,14 @@ $c['externals'] += [
     'Illuminate\Validation\Rule' => 'Rule', 'Illuminate\Http\Request' => 'Req', 'Illuminate\Http\UploadedFile' => 'UploadedFile', 'Illuminate\Http\JsonResponse' => 'Response', 'Illuminate\Http\RedirectResponse' => 'Response',
     'Illuminate\Support\Facades\RateLimiter' => 'RateLimiter', 'Str' => 'Str', 'Throwable' => 'Exception', 'Illuminate\Contracts\Cache\LockTimeoutException' => 'LockTimeoutException', 'Illuminate\Database\QueryException' => 'QueryException',
 ];
-$c['externals'] += ['Illuminate\Support\Facades\Bus' => 'Bus', 'Illuminate\Support\Facades\Mail' => 'Mail', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Inertia\Inertia' => 'Inertia'];
+$c['externals'] += ['Illuminate\Support\Facades\Bus' => 'Bus', 'Illuminate\Support\Facades\Mail' => 'Mail', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Inertia\Inertia' => 'Inertia', 'Illuminate\Support\Facades\Cookie' => 'CookieJar', 'Symfony\Component\HttpFoundation\Cookie' => 'Cookie'];
 array_push($c['asyncStatics'], 'Illuminate\Support\Facades\DB::afterCommit', 'Illuminate\Support\Facades\Bus::dispatch', 'App\Events\OrderStatusChanged::dispatch', ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\Cache::$m", ['get', 'has', 'put', 'forever', 'forget']), ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\RateLimiter::$m", ['attempts', 'tooManyAttempts', 'hit', 'availableIn', 'clear']));
 array_push($c['asyncRuntime'], 'post', 'queue', 'validate', 'fails', 'passes');
 $c['natives'] = require __DIR__.'/natives.php';
+// كلُّ ‎static async‎ في ملفٍّ أصيل يُنادى بـawait: من الملفّ نفسه لا من قائمةٍ تُنسى (قيدُ البيعة نُودي مرّةً بلا انتظار)
+foreach ($c['natives'] as $class => $file) {
+    preg_match_all('/^  static async (\w+)\(/m', file_get_contents(dirname(__DIR__, 2).'/server/app/website/front/'.preg_replace('/\.js$/', '.ts', $file)), $m);
+    array_push($c['asyncStatics'], ...array_map(fn ($x) => "$class::$x", $m[1]));
+}
 $c['stubs'] = [...$c['stubs'], ...require __DIR__.'/stubs.php'];
 return $c;

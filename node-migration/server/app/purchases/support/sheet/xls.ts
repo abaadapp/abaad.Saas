@@ -3,7 +3,8 @@
  * أصلُه قارئُ C14 ‏(products/support/sheet/xls.ts)، وزيد عليه BIFF5. نتيجةُ الصيغة هي المحفوظةُ في الملفّ.
  */
 import { DOS_PAGES } from './tables.js'
-import { errorCode, Grid, real, string, Unreadable, type Cell } from './cell.js'
+import { errorName, formulaText, NoFormula, unicode, type Links } from './xls_formula.js'
+import { type Bounds, errorCode, Grid, real, string, Unreadable, type Cell } from './cell.js'
 
 const FREE = 0xfffffff0
 /** OLERead: تيّارُ ‎Workbook‎ أو ‎Book‎، أو null لما ليس حاويةً أو لا مصنّف فيه */
@@ -32,10 +33,10 @@ export function workbookStream(b: Buffer): Buffer | null {
     start: e.readUInt32LE(116),
     size: e.readUInt32LE(120),
   }))
-  const book = entries.find((e) => e.type === 2 && (e.name === 'WORKBOOK' || e.name === 'BOOK'))
+  const book = entries.findLast((e) => e.name === 'WORKBOOK' || e.name === 'BOOK')
   if (!book) return null
   if (book.size >= b.readUInt32LE(56)) return chain(book.start, fat, sector).subarray(0, book.size)
-  const root = entries.find((e) => e.type === 5)
+  const root = entries.findLast((e) => e.name === 'ROOT ENTRY' || e.name === 'R')
   if (!root) return null
   const store = chain(root.start, fat, sector)
   const mini = words(chain(b.readUInt32LE(60), fat, sector))
@@ -85,7 +86,7 @@ function sharedStrings(parts: Buffer[]): string[] {
       s += chars(parts[part].subarray(p, p + take * unit), wide)
       p += take * unit
       count -= take
-      if (take === 0 && count > 0) p = parts[part].length
+      if (count > 0 && p < parts[part].length) throw new Unreadable('half a character')
     }
     p += runs * 4 + extra
     out.push(s)
@@ -113,7 +114,6 @@ function double(b: Buffer): number {
   v += (low & 0x7fffffff) / 2 ** (52 - exp)
   return high >= 0x80000000 ? -v : v
 }
-const ERROR: Record<number, string> = { 0x00: '#NULL!', 0x07: '#DIV/0!', 0x0f: '#VALUE!', 0x17: '#REF!', 0x1d: '#NAME?', 0x24: '#NUM!', 0x2a: '#N/A' }
 /** CodePage::numberToName ثمّ StringHelper::decodeCodepage */
 function decoder(page: number): (b: Buffer) => string {
   const dos = DOS_PAGES[page]
@@ -141,8 +141,9 @@ function isActive(b: Buffer, from: number): boolean {
   }
   return false
 }
-export function readXls(b: Buffer): Cell[][] {
+export function readXls(b: Buffer, bounds: Bounds): Cell[][] {
   const sheets: { at: number; type: number }[] = []
+  const links: Links = { names: [], external: [], books: [], refs: [], sheets: [] }
   let strings: string[] = []
   let sst: Buffer[] | null = null
   let old = false
@@ -159,7 +160,11 @@ export function readXls(b: Buffer): Cell[][] {
     }
     if (r.id === 0x2f) throw new Unreadable('encrypted workbook')
     if (r.id === 0x42) decode = decoder(r.data.readUInt16LE(0))
-    if (r.id === 0x85) sheets.push({ at: r.data.readUInt32LE(0), type: r.data[5] })
+    if (r.id === 0x85) {
+      sheets.push({ at: r.data.readUInt32LE(0), type: r.data[5] })
+      links.sheets.push(old ? '' : unicode(r.data.subarray(7), r.data.readUInt8(6)).value)
+    }
+    if (!old) linkOf(r, links)
     if (r.id === 0xfc) sst = [r.data]
     else if (r.id === 0x3c && sst) sst.push(r.data)
     if (r.id === 0x0a) break
@@ -175,10 +180,20 @@ export function readXls(b: Buffer): Cell[][] {
     const wide = (d[2] & 1) === 1
     return chars(d.subarray(3, 3 + n * (wide ? 2 : 1)), wide)
   }
-  const grid = new Grid()
-  let pending: [number, number] | null = null
+  // كلُّ الأوراق تُقرأ وتُعدّ في الحدود، والنشطةُ وحدها تُعاد
+  const grids = tables.map((s) => xlsTable(s.at))
+  return Grid.chosen(grids, grids[tables.indexOf(active)])
+
+  function xlsTable(from: number): Grid {
+  const grid = new Grid(bounds)
+  /** صيغةٌ تنتظر نصَّ نتيجتها في السجلّ التالي */
+  let pending: ((saved: string) => void) | null = null
+  /** صيغٌ مشتركة: رموزُها عند خليّةِ أوّلها، ونصوصُها تُكتب بعد الورقة */
+  const shared = new Map<string, Buffer>()
+  const parts: { row: number; column: number; base: string; saved: Cell }[] = []
+  let base = ''
   let depth = 0
-  for (const { id, data: d } of records(b, active.at)) {
+  for (const { id, data: d } of records(b, from)) {
     if (id === 0x809) {
       depth++
       continue
@@ -190,37 +205,83 @@ export function readXls(b: Buffer): Cell[][] {
     if (depth !== 1) continue // رسمٌ مضمَّن له BOF خاصّ
     const row = d.length >= 4 ? d.readUInt16LE(0) : 0
     const col = d.length >= 4 ? d.readUInt16LE(2) : 0
+    const put = (value: Cell, column = col) => {
+      if (grid.allow(row, column)) grid.set(row, column, value)
+    }
     switch (id) {
       case 0x27e:
-        grid.set(row, col, real(rk(d.readInt32LE(6))))
+        put(real(rk(d.readInt32LE(6))))
         break
       case 0xbd:
-        for (let i = 0; col + i <= d.readUInt16LE(d.length - 2); i++) grid.set(row, col + i, real(rk(d.readInt32LE(6 + i * 6))))
+        for (let i = 0; col + i <= d.readUInt16LE(d.length - 2); i++) put(real(rk(d.readInt32LE(6 + i * 6))), col + i)
         break
       case 0x203:
-        grid.set(row, col, real(double(d.subarray(6, 14))))
+        put(real(double(d.subarray(6, 14))))
         break
       case 0xfd:
-        grid.set(row, col, string(strings[d.readUInt32LE(6)] ?? ''))
+        put(string(strings[d.readUInt32LE(6)] ?? ''))
         break
       case 0x204:
-        grid.set(row, col, string(long(d.subarray(6))))
+        put(string(long(d.subarray(6))))
         break
       case 0x205:
-        grid.set(row, col, d[7] === 1 ? errorCode(ERROR[d[6]] ?? '') : d[6] !== 0)
+        put(d[7] === 1 ? errorCode(errorName(d[6])) : d[6] !== 0)
         break
-      case 0x06:
-        if (d[12] !== 255 || d[13] !== 255) grid.set(row, col, real(double(d.subarray(6, 14))))
-        else if (d[6] === 0) pending = [row, col]
-        else if (d[6] === 1) grid.set(row, col, d[8] !== 0)
-        else if (d[6] === 2) grid.set(row, col, errorCode(ERROR[d[8]] ?? ''))
-        else grid.set(row, col, old ? null : '')
+      case 0x201:
+        grid.allow(row, col) // الفارغةُ تُعدّ ولا تُكتب
+        break
+      case 0x06: {
+        const structure = d.subarray(20)
+        const sharing = (d.readUInt16LE(14) & 8) !== 0 && structure[2] === 0x01
+        if (sharing) base = `${structure.readUInt16LE(3)},${structure.readUInt16LE(5)}`
+        if (!grid.allow(row, col)) break
+        const at = base
+        const write = (saved: Cell) => {
+          if (old) grid.set(row, col, saved)
+          else if (sharing) parts.push({ row, column: col, base: at, saved })
+          else {
+            // الصيغةُ تُقرأ ولو حُفظت نتيجتُها: ما لا يُفكّ منها يترك النتيجةَ وحدها، وما ينكسر يردّ الملفّ
+            const literal = text(structure)
+            if (literal === null) grid.set(row, col, saved)
+            else grid.formula(row, col, literal, saved)
+          }
+        }
+        if (d[12] !== 255 || d[13] !== 255) write(real(double(d.subarray(6, 14))))
+        else if (d[6] === 0) pending = write
+        else if (d[6] === 1) write(d[8] !== 0)
+        else if (d[6] === 2) write(errorCode(errorName(d[8])))
+        else write(null)
+        break
+      }
+      case 0x4bc:
+        shared.set(base, d.subarray(8))
         break
       case 0x207:
-        if (pending) grid.set(...pending, string(long(d)))
+        pending?.(string(long(d)))
         pending = null
         break
     }
   }
-  return grid.toArray()
+  for (const p of parts)
+    if (grid.allow(p.row, p.column)) grid.formula(p.row, p.column, text(shared.get(p.base) ?? Buffer.alloc(0), p) ?? unknown(), p.saved)
+  return grid
+  }
+  function text(structure: Buffer, at?: { row: number; column: number }): string | null {
+    try {
+      return `=${formulaText(structure, links, double, at)}`
+    } catch (e) {
+      if (e instanceof NoFormula) return null
+      throw e
+    }
+  }
+  function unknown(): never {
+    throw new Unreadable('shared formula')
+  }
+}
+/** سجلّاتُ الروابط في مطلع المصنّف: الأسماءُ، والمصنّفاتُ المشارُ إليها، ومراجعُ الأوراق */
+function linkOf({ id, data: d }: Rec, links: Links): void {
+  if (id === 0x18) links.names.push(unicode(d.subarray(14), d.readUInt8(3)).value)
+  else if (id === 0x23) links.external.push(unicode(d.subarray(7), d.readUInt8(6)).value)
+  else if (id === 0x1ae) links.books.push(d.length <= 4 && d[2] === 0x01 && d[3] === 0x04 ? 'internal' : 'other')
+  else if (id === 0x17) for (let i = 0; i < d.readUInt16LE(0); i++) links.refs.push([d.readUInt16LE(2 + 6 * i), d.readUInt16LE(4 + 6 * i), d.readUInt16LE(6 + 6 * i)])
 }

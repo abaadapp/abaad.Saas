@@ -126,7 +126,7 @@ class ReportExportController extends Controller
         $range = Reports::period('sales', request()->query());
         // الورقة تُبنى من حمولة الشاشة نفسها — انظر Support\Reports::salesReport
         $report = Reports::salesReport($range, request()->query('channel'), request()->query('boutique'));
-        $spreadsheet = new Spreadsheet;
+        $spreadsheet = \App\Support\Exports\TextOnlyBinder::spreadsheet();
         // `perBranch: true` — صارت أرقامُ هذه الورقة تُرشَّح بالفرع المختار
         // فعلًا، فترويستُها تقول اسمَه. وبقيّةُ الأوراق على حالها.
         [$sheet, $title, $head] = $this->sheet($spreadsheet, __('تقرير المبيعات'), $range, perBranch: true);

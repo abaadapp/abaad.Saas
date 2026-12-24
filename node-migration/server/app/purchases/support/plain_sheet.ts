@@ -1,6 +1,6 @@
 /**
  * C11 — ملفُّ Excel البسيط الذي تكتبه أبعاد بـPhpSpreadsheet: رأسٌ أسود وصفوفٌ تحته بأعمدةٍ على قدر نصّها. أجزاءُ XML كما يكتبها حرفًا بحرف.
- * خليّةٌ تبدأ بـ«=» يكتبها PhpSpreadsheet صيغةً حيّةً تعمل عند فتح الملفّ؛ وهنا تُكتب نصًّا بقرار صاحب العمل (LARAVEL-DIFFERENCES، C11-2).
+ * ونصٌّ يبدأ بـ«=» يبقى نصًّا كما كُتب (TextOnlyBinder)، بنمطٍ ثالثٍ يحمل علامةَ الاقتباس التي يضعها PhpSpreadsheet.
  */
 import { crc32, deflateRawSync } from 'node:zlib'
 import { column } from '../../reports/xlsx.js'
@@ -22,12 +22,15 @@ function width(text: string, centred: boolean): number {
 export function plainSheet(title: string, heads: string[], rows: (string | number)[][]): Buffer {
   const strings = new Map<string, number>()
   const widths: number[] = heads.map(() => -1)
+  let quoted = false
   const cell = (raw: string | number, x: number, y: number): string => {
     // ‎fromArray(…, null)‎: ما يساوي null مقارنةً رخوةً لا يُكتب، ومنه الصفر
     if (raw === '' || raw === 0) return ''
     const v: Cell = typeof raw === 'number' || raw[0] === '=' ? raw : bind(raw)
     widths[x] = Math.max(widths[x], width(String(v), y === 1))
-    const ref = `<c r="${column(x + 1)}${y}"${y === 1 ? ' s="1"' : ''}`
+    const quote = typeof v === 'string' && v.length > 1 && v[0] === '='
+    quoted ||= quote
+    const ref = `<c r="${column(x + 1)}${y}"${quote ? ' s="2"' : y === 1 ? ' s="1"' : ''}`
     if (typeof v === 'number') return `${ref}><v>${v}</v></c>`
     if (ERRORS.includes(v as string)) return `${ref} t="e"><v>${v}</v></c>`
     if (!strings.has(v as string)) strings.set(v as string, strings.size)
@@ -51,7 +54,11 @@ export function plainSheet(title: string, heads: string[], rows: (string | numbe
     STRINGS: () =>
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="${strings.size}">${[...strings.keys()].map(text).join('')}</sst>`,
   }
-  return zip(PARTS.map(([name, body]) => [name, body.replace(/TITLE|NOW|DIMENSION|SELECTION|COLS|DATA|STRINGS/g, (k) => fill[k]())]))
+  const styled = (body: string) =>
+    quoted
+      ? body.replace('<cellXfs count="2">', '<cellXfs count="3">').replace('</cellXfs>', '<xf xfId="0" fontId="0" quotePrefix="1" numFmtId="0" fillId="0" borderId="0" applyFont="0" applyNumberFormat="0" applyFill="0" applyBorder="0" applyAlignment="0"/></cellXfs>')
+      : body
+  return zip(PARTS.map(([name, body]) => [name, (name === 'xl/styles.xml' ? styled(body) : body).replace(/TITLE|NOW|DIMENSION|SELECTION|COLS|DATA|STRINGS/g, (k) => fill[k]())]))
 }
 
 function zip(parts: [string, string][]): Buffer {

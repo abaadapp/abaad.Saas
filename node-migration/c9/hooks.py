@@ -4,6 +4,10 @@ import pathlib, re
 poc = pathlib.Path(__file__).resolve().parent.parent
 routes = poc / 'server/start/routes.ts'
 s = routes.read_text()
+# مسارا الفروع صارا في routes_c4؛ وسطرُ c4/hooks.py لا يطابق صيغة nodejs الأحدث (‎.where‎)
+if 'routes_c4' in s:
+    s = re.sub(r"^router\.(?:get|put)\('/admin/branches(?:/:id)?', \[T4Controller.*\n", '', s, flags=re.M)
+    routes.write_text(s)
 if 'routes_c9' not in s:
     routes.write_text(s + "\nimport './routes_c9.js'\n")
 # Laravel المرجعيّ: كلُّ Http يمرّ إلى http://127.0.0.1:C9_STUB/المضيف/المسار

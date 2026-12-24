@@ -420,12 +420,12 @@ export const Crypt = new Proxy(
   }
 ) as any
 export const Js = { from: (x: any) => new HtmlString(jsFrom(x)) }
-const jsFrom = (x: any): string =>
-  typeof x === 'string'
-    ? `'${F.json_encode(x, 15 | 4194304).slice(1, -1)}'`
-    : typeof x === 'number' || typeof x === 'boolean' || x === null
-      ? F.json_encode(x)
-      : `JSON.parse('${F.json_encode(x, 15).slice(0).replace(/\\/g, '\\\\').replace(/"/g, '\\u0022')}')`
+/** ‎Js::REQUIRED_FLAGS‎: رموزُ HTML مهرَّبةٌ والعربيّةُ كما هي؛ والمركَّبُ يُرمَّز مرّتين داخل JSON.parse */
+const jsFrom = (x: any): string => {
+  const json = F.json_encode(x, 15 | 256)
+  if (typeof x === 'string') return `'${json.slice(1, -1)}'`
+  return json === '[]' || json === '{}' || !/^["{[]/.test(json) ? json : `JSON.parse('${F.json_encode(json, 15 | 256).slice(1, -1)}')`
+}
 
 /** view('name', data) */
 export class View {
@@ -462,6 +462,9 @@ export class Headers {
   get(k: any, d: any = null) {
     return this.h.get(s(k).toLowerCase()) ?? d
   }
+  remove(k: any) {
+    this.h.delete(s(k).toLowerCase())
+  }
   has(k: any) {
     return this.h.has(s(k).toLowerCase())
   }
@@ -495,6 +498,12 @@ export class Response {
   cookies: [string, string, number, boolean][] = []
   cookie(n: any, v: any, minutes: any = 0, _path: any = null, _domain: any = null, _secure: any = null, httpOnly: any = true) {
     this.cookies.push([s(n), s(v), int(minutes), t(httpOnly)])
+    return this
+  }
+  /** كعكةٌ بكائنها (`Cookie` في ext.ts) */
+  jar: any[] = []
+  withCookie(c: any) {
+    this.jar.push(c)
     return this
   }
   withHeaders(h: any) {

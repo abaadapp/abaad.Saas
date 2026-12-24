@@ -1,6 +1,6 @@
 // C11 — عالمُ الاختبار: القاعدةُ تُلتقط كما هي (مخطّط c11_base)، ثمّ تُبنى بيانات القسم بمسارات Laravel نفسها (لا قيدَ يُكتب باليد)، وتُلتقط أساسًا للسيناريوهات، وتعود كما كانت عند الانتهاء.
 import { createHmac } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { db, fetchPage, jarOf, L, N, POC, q } from '../auto/lib.mjs'
 import { login } from '../t2/lib.mjs'
@@ -70,7 +70,10 @@ export function disk() {
   return out
 }
 export function restoreDisk(files) {
-  for (const f of Object.keys(disk())) if (!(f in files)) rmSync(resolve(DISK, f))
+  for (const f of Object.keys(disk())) if (!(f in files)) {
+    rmSync(resolve(DISK, f))
+    try { rmdirSync(resolve(DISK, f, '..')) } catch { /* فيه غيرُه */ } // مجلّدٌ لم يكن: يُنشئه أوّلُ مرفقٍ في كلّ مرّة
+  }
   for (const [f, b] of Object.entries(files)) if (!existsSync(resolve(DISK, f))) writeFileSync(resolve(DISK, f), Buffer.from(b, 'base64'))
 }
 

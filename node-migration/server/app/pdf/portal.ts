@@ -14,7 +14,7 @@ import { randomToken } from '../settings/activity.js'
 import { appKey } from '../t4/env.js'
 import { decryptLaravelCookie } from '../t4/laravel_cookie.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { wantsJson } from './http.js'
 import { paper } from './papers.js'
 
@@ -27,9 +27,8 @@ const refuse = (http: HttpContext, status: number, message = '') =>
 export const portalPaper = (name: 'my.paper.sheet' | 'my.paper.pdf') => async (http: HttpContext) => {
   const a = await resolveLaravelAuth(http.request.header('cookie'))
   if (a.sid) {
-    const f = a.session._flash ?? {}
     const url = `${http.request.protocol()}://${http.request.host()}${http.request.url(true)}`
-    await touchAndAge(a.sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, http.request.ajax() ? null : { url, route: name })
+    await touchAndAge(a.sid, seenFlash(a.session), http.request.ajax() ? null : { url, route: name })
     refreshCookies(http, a.cookies)
   }
   // العدّادُ يسبق البوّابة (ترتيبُ أولويّات Laravel) فلا يحمل ردُّه ترويساتِها

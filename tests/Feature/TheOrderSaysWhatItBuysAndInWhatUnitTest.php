@@ -492,7 +492,7 @@ class TheOrderSaysWhatItBuysAndInWhatUnitTest extends TestCase
     public function test_the_order_attachment_is_private(): void
     {
         $this->actingAs($this->owner)->post(route('admin.purchases.store'), $this->payload([
-            'attachment' => UploadedFile::fake()->create('عرض سعر.pdf', 30, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('عرض سعر.pdf', "%PDF-1.4\n%%EOF\n"),
         ]))->assertRedirect();
 
         $po = PurchaseOrder::firstOrFail();
@@ -532,7 +532,7 @@ class TheOrderSaysWhatItBuysAndInWhatUnitTest extends TestCase
     public function test_payment_proof_is_no_longer_taken_at_order_time(): void
     {
         $this->actingAs($this->owner)->post(route('admin.purchases.store'), $this->payload([
-            'receipt' => UploadedFile::fake()->create('إيصال.pdf', 20, 'application/pdf'),
+            'receipt' => UploadedFile::fake()->createWithContent('إيصال.pdf', "%PDF-1.4\n%%EOF\n"),
         ]))->assertRedirect();
 
         $po = PurchaseOrder::firstOrFail();

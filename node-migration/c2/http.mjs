@@ -6,7 +6,8 @@ import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import { xlsxDiff } from './unzip.mjs'
 import { periods, REFUSED, filtersOf } from './vectors.mjs'
-const only = process.argv.find((a) => a.startsWith('--groups='))?.slice(9).split(','), run = (g) => !only || only.includes(g)
+let only = process.argv.find((a) => a.startsWith('--groups='))?.slice(9).split(',')
+const run = (g) => !only || only.includes(g)
 const QUICK = process.argv.includes('--quick'), rng = mulberry32(7), pickOf = (a) => a[Math.floor(rng() * a.length)], gp = gaps()
 const KEYS = { vat: 'vat', payments: 'payments', staff: 'staff', customers: 'customers', finance: 'finance', expenses: 'expenses', profit: 'profit', branches: 'branches', branchesWeekly: 'branches-weekly', transfers: 'transfers', bank: 'bank', orders: 'orders', addons: 'addons', products: 'products', inventory: 'inventory', purchases: 'purchases', suppliers: 'suppliers', activity: 'activity', stocktake: 'stocktake', seasons: 'seasons', marketing: 'marketing', costs: 'costs', waste: 'waste' }
 const EXPORTS = [...Object.keys(KEYS)]
@@ -15,8 +16,8 @@ let locale0 = 'ar', pass = 0, fail = 0, compared = 0, order = 0; const byGroup =
 function check(group, name, ok, detail) { (byGroup[group] ??= [0, 0])[ok ? 0 : 1]++; if (ok) pass++; else { fail++; if (fails.length < 60) fails.push(`✗ [${group}] ${name}: ${detail}`); if (BAIL && fail === 1) bail() } }
 /** --bail: يقف عند أوّل فحصٍ ساقط (للطفرات) بعد أن يعيد لغاتِ المستخدمين */
 const BAIL = process.argv.includes('--bail')
-let planOf2 = null
-async function bail() { if (planOf2) await q('update businesses set plan_id = $1 where id = 2', [planOf2]); for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]); console.log(fails[0].replace(/\s+/g, ' ').slice(0, 300), '\nC2-HTTP BAIL failed=1'); process.exit(1) }
+let planOf2 = null, undo = null // ما بُدِّل مؤقّتًا يُعاد ولو خرجنا عند أوّل سقوط
+async function bail() { if (undo) await undo(); if (planOf2) await q('update businesses set plan_id = $1 where id = 2', [planOf2]); for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]); console.log(fails[0].replace(/\s+/g, ' ').slice(0, 300), '\nC2-HTTP BAIL failed=1'); process.exit(1) }
 const qs = (o) => { const s = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined)).toString(); return s ? '?' + s : '' }
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 /** الرفضُ: صفحةُ خطأ Laravel لا تُنقل حرفيًّا (دَينٌ مشترك) — لكنّ الحالةَ ونصَّ السبب يجب أن يطابقا */
@@ -57,6 +58,10 @@ const post = async (jar, path) => { const r = await fetch(L + path, { method: 'P
 const jars = {}; for (const [k] of ACTORS) if (k !== 'guest') { dropJar(k); jars[k] = await jarOf(k) }
 const orig = await q(`select email, locale from users where email like '%@poc.test'`)
 const F = { 1: await filtersOf(1), 2: await filtersOf(2) }
+/** متاجرُ أنواع الاشتراك (c2/seed_plans.php): باقةٌ وإضافةٌ واتفاقٌ موقَّعٌ وسياسةُ addons_v1، قائمةً وجديدة */
+const PLANS = (await q(`select split_part(email, '@', 1) k, business_id bid from users where email like 'c2-p-%' order by id`)).map((r) => [r.k, Number(r.bid)])
+if (PLANS.length < 30) { console.log('C2-HTTP FAIL لا متاجرَ لأنواع الاشتراك — أعد البذر'); process.exit(1) }
+if (run('PL') || run('PX')) for (const [k] of PLANS) { dropJar(k); jars[k] = await jarOf(k) }
 const t0 = Date.now()
 try {
   for (const locale of ['ar', 'en']) {
@@ -66,6 +71,9 @@ try {
     for (const [k, bid] of ACTORS) for (const path of [...(PAGE ? ['/admin/dashboard', '/admin/dashboard?range=all'] : []), '/admin/dashboard/stats', '/admin/dashboard/stats?range=year', '/admin/reports', '/admin/reports/sales', '/admin/reports/feed', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => '/admin/reports/' + u)]) tasks.push(() => pair('R', k, jars[k], path, { xhr: k !== 'guest' && locale === 'en' }))
     // J: عميل JSON (الرفوضُ أشكالُها أخرى)
     for (const k of ['guest', 'sales_a', 'admin_b', 'admin_a']) for (const path of ['/admin/reports/branches', '/admin/reports/transfers', '/admin/reports/feed', '/admin/reports/costs/lines?account_id=abc', '/admin/reports/vat?period=x']) tasks.push(() => pair('J', k, jars[k], path, { headers: { Accept: 'application/json' } }))
+    // PL: كلُّ صفحةٍ لكلّ نوع اشتراك — الميزاتُ والرفضُ ونصُّه والأرقام
+    for (const [k] of PLANS) for (const path of [...(PAGE ? ['/admin/dashboard'] : []), '/admin/dashboard/stats?range=all', '/admin/reports', '/admin/reports/sales?range=all', '/admin/reports/feed?range=all', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => `/admin/reports/${u}?range=all`)]) tasks.push(() => pair('PL', k, jars[k], path, { xhr: locale === 'en' }))
+    for (const [k] of PLANS) for (const u of ['branches', 'branches-weekly', 'transfers']) tasks.push(() => pair('PL', k, jars[k], '/admin/reports/' + u, { headers: { Accept: 'application/json' } }))
     // Q: روابطُ بمرشِّحات وفترات، لصاحب كلّ متجر
     for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) for (const [key, uri] of Object.entries(KEYS)) {
       if (bid === 2 && ['branches', 'branchesWeekly', 'transfers'].includes(key)) continue
@@ -101,16 +109,16 @@ try {
       if (!run('C')) return
       if (path.startsWith('/admin/export/')) { quiet.push(async () => { const [l, n] = await Promise.all([fetchPage(L, jars[k], path), fetchPage(N, jars[k], path)]); compared++; compareCsv(k, path, l, n) }); return }
       // سطرُ السجلّ الذي كتبه Laravel يُقرأ ثمّ يُزال قبل طلب Node — وإلّا عدّه تقريرُ النشاط
-      // والختمُ معه (live-stamp في cache): يُمحى قبل كلّ طلب ثمّ يُسأل أكُتب، ولأيّ متجر. ويُكتب بعد الردّ في Laravel فيُنتظر قليلًا
-      const wipe = () => q("delete from cache where key like '%live-stamp:%'"), stamps = async () => { await new Promise((z) => setTimeout(z, 15)); return JSON.stringify((await q("select key from cache where key like '%live-stamp:%' order by 1")).map((r) => r.key)) }
-      await wipe(); const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from), sl = await stamps(); await q('delete from activity_logs where id > $1', [from]); await wipe()
-      const n = await fetchPage(N, jars[k], path), b = await logs(from), sn = await stamps(); await q('delete from activity_logs where id > $1', [from]); compared++
+      // والختمُ معه (live-stamp في cache): يُمحى قبل كلّ طلب ثمّ يُسأل أكُتب، ولأيّ متجر. ويُكتب بعد الردّ في Laravel: متى كُتب سطرٌ في السجلّ وجب الختمُ فيُنتظر حتى ٣ ثوانٍ (وغيابُه بعدها فرق)، وإلّا فانتظارٌ قصير
+      const wipe = () => q("delete from cache where key like '%live-stamp:%'"), stamps = async (wrote) => { for (const end = Date.now() + (wrote ? 3000 : 15); ; ) { await new Promise((z) => setTimeout(z, 15)); const got = (await q("select key from cache where key like '%live-stamp:%' order by 1")).map((r) => r.key); if (got.length || Date.now() >= end) return JSON.stringify(got) } }
+      await wipe(); const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from), sl = await stamps(a.length); await q('delete from activity_logs where id > $1', [from]); await wipe()
+      const n = await fetchPage(N, jars[k], path), b = await logs(from), sn = await stamps(b.length); await q('delete from activity_logs where id > $1', [from]); compared++
       check('LS', `${k} ${path}`, sl === sn, `ختم ${sl} ≠ ${sn}`)
       if (l.status >= 400) { const why = l.status === 409 ? (n.status === 409 && hostUnify(l.text) === hostUnify(n.text) ? null : `409 body ${n.status}`) : refusal(l, n); check('C', `${k} ${path}`, why === null && a.length === b.length, why ?? 'logs'); return }
       if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
       if (/[/-]xlsx(\?|$)/.test(path)) {
         // النصُّ يفسد الثنائيّ: يُعاد الطلبُ بايتاتٍ (وسطرُه في السجلّ يُزال)
-        const get = async (b) => { const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); await q('delete from activity_logs where id > $1', [from]); return x }
+        const get = async (b) => { await wipe(); const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); if (r.status === 200) await stamps(1) /* ختمُه المتأخّر لا يتسرّب إلى الفحص التالي */; await q('delete from activity_logs where id > $1', [from]); return x }
         let d = `status ${n.status}`
         // في الملفّ «تاريخ التصدير» بالدقيقة: إن تبدّلت الدقيقةُ بين الطلبين أُعيدا
         if (l.status === n.status) for (let i = 0; i < 3; i++) { const m = Math.floor(Date.now() / 60000); d = xlsxDiff(await get(L), await get(N)); if (Math.floor(Date.now() / 60000) === m) break }
@@ -130,6 +138,9 @@ try {
     await pool(quiet.splice(0)) // ما سبق يُقارَن على باقته هو
     { const had = (await q('select plan_id from businesses where id = 2'))[0].plan_id; planOf2 = had; await q("update businesses set plan_id = (select id from plans where code = 'c2-basic') where id = 2")
       try { for (const u of ['reports/finance/export/csv', 'reports/finance/export/xlsx', 'reports/vat/export/csv', 'reports/vat/export/xlsx', 'export/reports', 'export/orders']) await csv('admin_b', 2, `/admin/${u}?expected_business_id=2`); await pool(quiet.splice(0)) } finally { await q('update businesses set plan_id = $1 where id = 2', [had]) } }
+    // PX: تصديرُ كلّ نوع اشتراك — المفتوحُ يُنزَّل مطابقًا، والمغلقُ يُرفض بنصّه (اسمُ الباقة أو «ليست ضمن اشتراكك») ولا يُكتب له سطر
+    if (run('PX')) { const was = only; only = null; try { for (const [k, bid] of PLANS) { for (const key of locale === 'ar' ? EXPORTS : ['finance', 'vat', 'branches']) for (const ext of ['csv', 'xlsx']) await csv(k, bid, `/admin/reports/${key}/export/${ext}?range=all&expected_business_id=${bid}`)
+      for (const u of ['export/reports?range=all&', 'export/orders?', 'export/expenses?', 'export/inventory?', 'inventory/xlsx?']) await csv(k, bid, `/admin/${u}expected_business_id=${bid}`) } } finally { only = was } }
     // قوائمُ المخزون والموردين والمعاملات: CSV (بلا سطرٍ في السجلّ) وExcel (بسطر)
     const LISTS = { 'export/inventory': ['', 'stock=نفد المخزون', 'q=ورد', 'sort=value', 'sort=name&dir=asc', 'q=ROSE&stock=متوفر'], 'inventory/xlsx': ['', 'stock=منخفض', 'q=zzz'], 'export/suppliers': ['', 'sort=orders_count', 'sort=name&dir=asc', 'q=هدايا', 'q=9333'], 'suppliers/xlsx': ['', 'q=%25'], 'export/transactions': ['', 'kind[]=sale', 'q[]=x', 'range=year', 'kind=sale', 'kind=expense&range=all', 'q=INV&sort=amount', 'from=2025-02-01&to=2025-02-28', 'period=x', 'sort=date&dir=asc&range=month'], 'export/products': ['', 'boutique[]=own', 'q[]=x', 'category[]=x', 'stock[]=x', 'q=%D9%A1', 'q=ورد احمر', 'q=C2-ROSE', 'q=صنف', 'category=هدايا', 'status=active', 'status=x', 'stock=نفد المخزون', 'stock=منخفض', 'stock=متوفر', 'stock=راكد', 'stock=zz', 'boutique=own', 'boutique=1', 'boutique=99', 'sort=price&dir=asc', 'sort=qty', 'q=%25_!'], 'products/xlsx': ['', 'category[]=هدايا', 'boutique[]=own', 'stock=راكد&q=صنف', 'boutique=1&category=هدايا'], 'export/customers': ['', 'q=سالم', 'q=9211', 'missing=language', 'sort=orders', 'sort=total_spent&dir=asc', 'sort=last_order', 'sort=points', 'sort=name&dir=asc'], 'customers/xlsx': ['', 'missing[]=language', 'missing=phone', 'missing=language', 'q=Sara'], 'export/orders': ['', 'channel=payment_link', 'channel=payment_link&q=Sara&range=all', 'channel=payment_link&sort=total&dir=asc', 'sort=total&dir=asc', 'q=Sara', 'q=%D9%A0%D9%A0%D9%A1', 'q[]=x', 'status[]=x', 'status=ملغي', 'status=جديد', 'payment=آجل', 'payment=بطاقة', 'channel=pos', 'channel=website', 'channel=unknown', 'when=today', 'when=tomorrow', 'when=upcoming', 'when=overdue', 'when=zz', 'q=INV', 'q=سالم', 'q=%25', 'from=2025-03-01&to=2025-03-31', 'from=2026-01-01', 'range=month', 'period=zz', 'sort=total', 'sort=items_count&dir=asc', 'sort=customer&dir=asc&channel=pos', 'sort=scheduled', 'sort=nope'], 'orders/export-xlsx': ['', 'channel=payment_link', 'range=month', 'channel=payment_link&period=x', 'period=x', 'status[]=x', 'status=ملغي&range=year', 'q=INV&sort=date&dir=asc', 'when=overdue'], 'export/expenses': ['', 'month[]=2026-03', 'type[]=x&range=all', 'q[]=a&range=all', 'range=all', 'month=2026-03', 'month=2025-02&type=إيجار', 'range=all&status=مدفوع', 'range=all&status=غير مدفوع', 'range=all&q=إيجار', 'range=all&sort=amount', 'range=all&sort=due_date&dir=asc', 'range=all&sort=type&dir=asc', 'range=year', 'from=2025-02-01&to=2025-02-28', 'month=x'], 'expenses/xlsx': ['', 'period=x', 'q[]=x', 'type[]=إيجار&range=all', 'range=all', 'month=2026-01', 'range=previous_month', 'period=previous_month', 'range=all&status=غير مدفوع', 'range=all&type=رواتب', 'period=year&year=2025'], 'finance/xlsx': ['period=x', 'kind[]=sale', 'range=month', 'kind=nope', 'period=month&month=2026-03'] }
     for (const [u, qs0] of Object.entries(LISTS)) for (const x of qs0) for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) await csv(k, bid, `/admin/${u}?expected_business_id=${bid}&${x}`)
@@ -153,6 +164,14 @@ try {
     }
     dropJar('super')
   }
+  // PL: اشتراكٌ تبدّل والخادمان يعملان — إضافةٌ أُلغيت وبوتيكٌ فُتح وباقةٌ صار رمزُها ‎basic‎ (لا نقطةَ بيعٍ فيها): ما يُقرأ من القاعدة لا من ملفّ الإعداد
+  if (run('PL')) { const [bid] = [PLANS.find(([k]) => k === 'c2-p-addon')[1]], who = ['c2-p-addon', 'c2-p-addon-inbox', 'c2-p-addon-shelf', 'c2-p-tobasic'], seen = []
+    const look = async (why) => { for (const k of who) for (const path of ['/admin/reports', '/admin/dashboard/stats', ...(PAGE ? ['/admin/dashboard'] : [])]) { const r = await pair('PL', `${k} (${why})`, jars[k], path); seen.push(`${why} ${k} ${path} ${r?.[0].status} ${r?.[0].text.length}`) } }
+    await look('قبل'); const was = await q('select id from business_addons where business_id = $1 and cancelled_at is null', [bid])
+    undo = async () => { await q("update plans set code = 'c2-p-basic' where code = 'basic'"); await q('update business_addons set cancelled_at = null where id = any($1)', [was.map((r) => r.id)]); await q('update businesses set boutiques_enabled = false where id = $1', [bid]) }
+    try { await q('update business_addons set cancelled_at = now() where business_id = $1 and cancelled_at is null', [bid]); await q('update businesses set boutiques_enabled = true where id = $1', [bid]); await q("update plans set code = 'basic' where code = 'c2-p-basic'"); await look('بعد') }
+    finally { await undo(); undo = null }
+    const strip = (w) => seen.filter((x) => x.startsWith(w)).map((x) => x.slice(w.length)); check('PL', 'التبدّلُ يغيّر الردَّ فعلًا (وإلّا فالفحصُ لا يثبت شيئًا)', who.filter((k) => k !== 'c2-p-addon-inbox' /* 403 نفسُه في الحالين: التقاريرُ تحتاج قسمًا لا صندوقًا */).every((k) => JSON.stringify(strip('قبل').filter((x) => x.startsWith(` ${k} `))) !== JSON.stringify(strip('بعد').filter((x) => x.startsWith(` ${k} `)))), seen.join(' | ')) }
   // تنبيهُ الهواتف أُغلق في الجلسة
   if (PAGE && run('D')) { dropJar('manager_a'); const j = await jarOf('manager_a'); await post(j, '/admin/dashboard/phone-review/dismiss'); await pair('D', 'manager_a بعد إغلاق التنبيه', j, '/admin/dashboard') }
   // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ

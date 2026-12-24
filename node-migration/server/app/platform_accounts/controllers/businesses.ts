@@ -1,8 +1,8 @@
 /** C12 — BusinessController (الكتابة) · RecoveryController · ImpersonationController::start */
+import { randomInt } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as Rules from '../../core/validation/generated/super_admin_business_controller.js'
 import * as RecoveryRules from '../../core/validation/generated/super_admin_recovery_controller.js'
-import { env } from '../../console/ctx.js'
 import { purgeBusiness, push } from '../../console/laravel_queue.js'
 import { accountEmail, onAccountDomain } from '../../settings/account.js'
 import { loadShop } from '../../settings/business.js'
@@ -11,17 +11,20 @@ import { storeShrunk } from '../../settings/images.js'
 import { hashPassword } from '../../settings/password.js'
 import { homeFor } from '../../settings/permissions.js'
 import { db, laravelBase } from '../../t4/env.js'
+import { seconds } from '../../shell/config.js'
+import { S } from '../../shell/constants.js'
+import { mailConfigured, recoveryOtpMail, sendMail } from '../../shell/mail.js'
 import { createSession } from '../../t4/session_write.js'
 import { supportFingerprint } from '../../t4/tenancy.js'
-import { NotPortedData } from '../../t12/panel_props.js'
 import { purgeEnabled } from '../../t12/businesses.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
 import { BUSINESS, saveBusiness } from '../support/billing.js'
 import * as Co from '../support/companies.js'
-import { attempt, castDate, DomainException, filled, Forbidden, HttpAbort, invalid, NotFound, RuntimeException, routeUrl, stamp, str, trim, truthy, type P, type Row } from '../support/ctx.js'
+import { attempt, castDate, DomainException, filled, Forbidden, HttpAbort, invalid, NotFound, now, random, RuntimeException, routeUrl, stamp, str, trim, truthy, type P, type Row } from '../support/ctx.js'
 import { seal } from '../support/editor.js'
 import * as Files from '../support/files.js'
+import * as Purge from '../support/purge.js'
 import { assertPlanFits, authorizeGrant, exceededBy, isAddons, onlySector } from '../support/pricing.js'
 const N = K.NewMerchantSubscription, INDEX = () => routeUrl('super-admin.businesses.index')
 const FLAGS = ['boutiques_enabled', 'boutique_components_enabled', 'gift_orders_enabled', 'order_notes_and_edits_enabled', 'thermal_delivery_note_enabled', 'customer_invoice_preparation_enabled']
@@ -152,9 +155,11 @@ export default class BusinessesController {
   purge(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
       if (!purgeEnabled()) throw new NotFound('')
-      const b = await x.findOrFail('businesses', ctx.params.id), squeeze = (s: any) => trim(str(s)).replace(/\s+/gu, ' '), typed = squeeze(r.input('confirm'))
+      const b = await x.findOrFail('businesses', ctx.params.id), squeeze = (s: any) => trim(str(s)).replace(/\s+/gu, ' '), given = r.input('confirm')
+      if (given !== null && typeof given === 'object') throw new TypeError('Array to string conversion') // 500 كما في Laravel
+      const typed = squeeze(given)
       if (typed === '' || typed !== squeeze(b.name)) throw invalid(x, { confirm: x.__('اكتب اسم الشركة كما هو مكتوب أعلاه — لم يُحذف شيء.') })
-      try { gate(x) } catch (e) { if (e instanceof RuntimeException) return { back: true, errors: { confirm: e.message } }; throw e }
+      try { await Purge.gate(x) } catch (e) { if (e instanceof RuntimeException) return { back: true, errors: { confirm: e.message } }; throw e }
       const busy: Reply = { back: true, errors: { confirm: x.__('حذفُ هذه الشركة جارٍ الآن — انتظر حتّى ينتهي.') } }
       let run = await x.one('select * from business_purges where business_id = $1 limit 1', [b.id])
       if (run && ['pending', 'running'].includes(run.status)) return busy
@@ -169,7 +174,18 @@ export default class BusinessesController {
       if (!purgeEnabled()) throw new NotFound('')
       const run = await x.one('select * from business_purges where business_id = $1 limit 1', [/^\d{1,18}$/.test(String(ctx.params.id)) ? ctx.params.id : 0])
       if (run === null) return { json: { status: null } }
-      return { json: { status: run.status, stage: run.stage, label: purgeLabel(x, run), rows: run.rows_total, users: run.users_deleted, files: run.files_deleted, verified: run.verified_at !== null, failures: Object.keys(JSON.parse(run.failures ?? '[]') ?? []).length, error: run.error, done: run.status === 'done' } }
+      return { json: { status: run.status, stage: run.stage, label: Purge.label(x, run), rows: run.rows_total, users: run.users_deleted, files: run.files_deleted, verified: run.verified_at !== null, failures: Object.keys(JSON.parse(run.failures ?? '[]') ?? []).length, error: run.error, done: run.status === 'done' } }
+    })
+  }
+
+  purgeDownload(ctx: HttpContext) {
+    return platform(ctx, async (x) => {
+      if (!purgeEnabled()) throw new NotFound('')
+      const run = await x.findOrFail('business_purges', ctx.params.runId)
+      let tmp: string
+      try { tmp = await Purge.open(x, run) } catch (e) { if (e instanceof RuntimeException) return { back: true, errors: { archive: e.message } }; throw e }
+      await x.log('downloaded', x.__('نزّل أرشيف الحذف النهائي: :name (#:id)', { name: run.business_name, id: run.business_id }), { business_id: null, subject_type: 'App\\Models\\PurgeRun', subject_id: run.id, icon: 'download', color: 'warning' })
+      return { download: tmp, type: 'application/zip', name: `purge-${run.business_id}-${run.created_at.slice(0, 10).replaceAll('-', '')}.zip`, sent: () => Purge.forget(tmp) }
     })
   }
 
@@ -182,7 +198,7 @@ export default class BusinessesController {
       const previous = owner.recovery_email, about = { business_id: b.id, subject_id: b.id, subject_type: 'business' }
       await x.save('users', owner, { recovery_email: email, recovery_email_verified_at: null })
       await x.log('settings', 'مدير المنصة ضبط بريد استعادة (غير موثّق بعد) لمتجر «' + b.name + '»', { ...about, icon: 'mail' })
-      const sent = sendVerification()
+      const sent = await sendVerification(x, owner, email)
       if (filled(previous) && previous !== email) await x.log('settings', 'مدير المنصة استبدل بريد استعادةٍ سابقًا لمتجر «' + b.name + '»', { ...about, icon: 'shield-alert', color: 'warning' })
       return back(sent ? x.__('حُفظ البريد وأُرسل رمز التحقق — يُوثَّق حين يؤكده صاحب المتجر') : x.__('حُفظ البريد، وتعذّر إرسال الرمز الآن'), sent ? 'success' : 'error')
     })
@@ -191,7 +207,7 @@ export default class BusinessesController {
     return platform(ctx, async (x) => {
       const b = await x.findOrFail('businesses', ctx.params.id), owner = await Co.ownerOf(x, b.id)
       if (!owner || !filled(owner.recovery_email)) throw new HttpAbort(422, x.__('لا بريد استعادة محفوظ.'))
-      const sent = sendVerification()
+      const sent = await sendVerification(x, owner, owner.recovery_email)
       return back(sent ? x.__('أُرسل رمز التحقق') : x.__('تعذّر إرسال الرمز الآن'), sent ? 'success' : 'error')
     })
   }
@@ -266,23 +282,21 @@ async function destroyBusiness(ctx: HttpContext, x: P): Promise<Reply> {
   return { to: INDEX(), toast: { msg: x.__('تم تعطيل الشركة'), type: 'warning' } }
 }
 async function ownerOr422(x: P, b: Row): Promise<Row> { const o = await Co.ownerOf(x, b.id); if (!o) throw new HttpAbort(422, x.__('هذه الشركة بلا حساب دخول.')); return o }
-/** Mailer::configured — وإرسالُ الرمز نفسُه غيرُ منقول: لا ناقلَ بريدٍ في Node (قرار المالك)، فحين يُضبط البريد يُردّ 501 مسمّى ولا يُدّعى الإرسال */
-export function mailConfigured(): boolean { return !['log', 'array', 'null'].includes(env('MAIL_MAILER', 'log') ?? 'null') }
-function sendVerification(): boolean { if (mailConfigured()) throw new NotPortedData('RecoveryOtpMail: no mail transport in Node'); return false }
+/** RecoveryController::sendVerification — الناقلُ والقالبُ من C10 ‏(shell/mail.ts)؛ وفشلُ الإرسال يُقال في الشريط ويُكتب في السجلّ، والرمزُ يبقى كما في Laravel */
+async function sendVerification(x: P, owner: Row, email: string): Promise<boolean> {
+  if (!mailConfigured()) return false
+  const { OTP_SENT, USED, VERIFY } = S.RECOVERY, lasts = seconds('PASSWORD_RECOVERY_OTP_TTL', 600), code = String(randomInt(100000, 1000000)), after = (n: number) => stamp(now().plus({ seconds: n }))
+  await x.exec('update password_recovery_challenges set used_at = $2, state = $3, updated_at = $2 where user_id = $1 and used_at is null', [owner.id, stamp(), USED])
+  const challenge = await x.create('password_recovery_challenges', { token: random(48), user_id: owner.id, business_id: owner.business_id, state: OTP_SENT, expires_at: after(seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800)), ip_address: x.ip })
+  await x.create('password_recovery_otps', { challenge_id: challenge.id, purpose: VERIFY, target_email: email, otp_hash: await hashPassword(code), attempts: 0, max_attempts: seconds('PASSWORD_RECOVERY_OTP_MAX_ATTEMPTS', 5), expires_at: after(lasts) })
+  try { await sendMail(email, recoveryOtpMail(x.locale, code, Math.ceil(lasts / 60), false)); return true } catch (e: any) { x.note('error', 'recovery mail failed', { error: e?.message }); return false }
+}
 /** PrintJobs::cancelPending */
 async function cancelPendingPrints(x: P, b: Row): Promise<void> {
   for (const job of await x.q(`select * from print_jobs where business_id = $1 and status = 'pending' order by id`, [b.id])) {
     const n = (await x.exec(`update print_jobs set status = 'cancelled', cancelled_at = $1, last_error = $2, updated_at = $1 where id = $3 and status = 'pending'`, [stamp(), x.__('أُغلق التجهيز بعد السداد لهذا النشاط قبل أن تُطبع.'), job.id])).count
-    if (n === 1) throw new NotPortedData('PrintJobs::numberOf (audit of a cancelled print job)')
+    if (n !== 1) continue // أخذها صندوقٌ بينهما
+    const number = await x.value('select i.number from customer_invoice_preparations p join customer_invoices i on i.id = p.customer_invoice_id and i.business_id = p.business_id where p.business_id = $1 and p.id = $2', [b.id, job.subject_id])
+    await x.log('status', 'ورقة الصندوق' + (truthy(number) ? ' للفاتورة ' + number : '') + ': أُلغيت قبل أن تُطبع — أُغلق التجهيز بعد السداد لهذا النشاط', { subject_id: Number(job.subject_id), subject_type: str(job.subject_type), business_id: Number(job.business_id) })
   }
 }
-/** BusinessPurge::gate حتى التخزين المستقلّ: الطابورُ ليس sync وعاملُه يعمل. وفحصُ القرص المستقلّ غيرُ منقول */
-function gate(x: P): void {
-  if (env('QUEUE_CONNECTION', 'database') === 'sync') throw new RuntimeException(x.__('الطابور مضبوط على sync — لا تعمل المهامّ في الخلفية. لم يبدأ الحذف.'))
-  throw new NotPortedData('BusinessPurge::gate: Worker::running and Offsite::assertReady')
-}
-export function purgeLabel(x: P, run: Row): string {
-  const stage = () => x.__(({ archiving: 'أرشفة الدفاتر', uploading: 'رفع النسخة المشفَّرة', verifying: 'التحقّق من استعادة النسخة', deleting: 'حذف البيانات', files: 'حذف الملفات', done: 'مكتملة' } as Record<string, string>)[run.stage] ?? 'في الطابور')
-  return run.status === 'done' ? x.__('مكتملة') : run.status === 'failed' ? x.__('فشلت عند: :stage', { stage: stage() }) : run.status === 'pending' ? x.__('في الطابور — بانتظار عامل') : stage()
-}
-

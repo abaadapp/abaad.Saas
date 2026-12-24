@@ -10,6 +10,7 @@ step constants php c12/gen-constants.php --check
 step routes node c12/routes.mjs --check
 step strings python3 c12/strings.py
 step scenarios node c12/writes.mjs --quiet
+step profiles node c12/profiles.mjs --quiet
 step roles node c12/roles.mjs --check
 step get node auto/get-parity.mjs --out c12 --routes '^/super-admin/(businesses/(create|purges|self-signups|\{id\}|\{id\}/edit|\{id\}/purge.*|\{business\}/send-documents)|subscriptions|subscriptions/(plans|invoices|addons)|signup-requests|signup-requests/(new|\{id\}/edit|\{id\}/agreement)|documents|documents/(templates|\{id\})|service-terms/\{id\}/preview|platform-invoice-design)$'
 if [[ " $* " == *" --mutants "* ]]; then echo "الطفرات تُزرع في نسخة اختبارٍ مستقلّة: node c12/mutate.mjs --plant ثمّ servers.sh restart-node ثمّ --run"; fi

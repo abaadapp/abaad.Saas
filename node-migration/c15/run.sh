@@ -30,6 +30,7 @@ node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
 if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi
 node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
+node --no-warnings c15/names.mjs > $O/names.log 2>&1 || { grep '✗' $O/names.log | head -14 | cut -c1-400; bad 'أسماءُ الملفّات'; }; tail -1 $O/names.log
 node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal.log | head -14 | cut -c1-500; bad 'بوّابةُ العملاء'; }; tail -1 $O/portal.log
 node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
 rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'

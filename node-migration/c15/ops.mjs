@@ -32,15 +32,17 @@ const { setEngine } = await import('../server/app/pdf/native/pdf.ts')
 setEngine(async (j) => { (ctx().request.drawn ??= []).push(j); return Buffer.from('%PDF-') })
 const { BigInteger, Carbon } = await import('../server/app/pdf/runtime/index.ts')
 const { classOf } = await import('../server/app/pdf/runtime/eloquent.ts')
-const arg = async (a) => !a || typeof a !== 'object' ? a : a.$model ? await classOf('App\\Models\\' + a.$model).query().withoutGlobalScopes().findOrFail(a.id) : a.$big ? BigInteger.of(a.$big) : a.$date ? Carbon.parse(a.$date) : a.$items ? await classOf('App\\Models\\' + a.$items).query().whereIn('id', R.fromJs(a.ids)).orderBy('id').get() : R.fromJs(a)
-/** كما في flat من ops.php */
-const flat = (x) => x === undefined ? null : x instanceof BigInteger ? 'big ' + x : x instanceof Carbon ? x.format('Y-m-d H:i:s') : x?.attributes && x.getKey ? `${x.constructor.phpName ?? x.constructor.fqcn.split('\\').pop()}#${x.getKey() ?? ''}` : x instanceof R.PArr ? (() => { const o = new R.PArr(); for (const [k, v] of x) o.set(k, flat(v)); return o })() : x?.all && x.a instanceof R.PArr ? flat(x.a) : x
+const { Collection: COLL } = await import('../server/app/pdf/runtime/collection.ts')
+const arg = async (a) => !a || typeof a !== 'object' ? a : a.$model ? await classOf('App\\Models\\' + a.$model).query().withoutGlobalScopes().findOrFail(a.id) : a.$big ? BigInteger.of(a.$big) : a.$date ? Carbon.parse(a.$date) : a.$obj ? R.StdClass.of(a.$obj) : a.$rows ? new COLL(R.l(...a.$rows.map((r) => R.StdClass.of(r)))) : a.$query ? classOf('App\\Models\\' + a.$query).query() : a.$period ? (await load('ReportingPeriod'))[a.$period[0]](...a.$period.slice(1).map((x) => R.fromJs(x))) : a.$items ? await classOf('App\\Models\\' + a.$items).query().whereIn('id', R.fromJs(a.ids)).orderBy('id').get() : R.fromJs(a)
+const bag = (o) => R.m(...Object.entries(o))
+/** كما في flat من ops.php: المحفوظُ برقمه، وغيرُ المحفوظ بحقوله كلِّها */
+const flat = (x) => x === undefined ? null : x instanceof BigInteger ? 'big ' + x : x instanceof Carbon ? x.format('Y-m-d H:i:s') : x?.attributes && x.getKey ? !x.exists ? flat(R.m(['new', x.constructor.phpName ?? x.constructor.fqcn.split('\\').pop()], ['attributes', bag(x.attributes)], ['relations', bag(Object.fromEntries(x.rel))])) : `${x.constructor.phpName ?? x.constructor.fqcn.split('\\').pop()}#${x.getKey() ?? ''}` : x instanceof R.PArr ? (() => { const o = new R.PArr(); for (const [k, v] of x) o.set(k, flat(v)); return o })() : x?.all && x.a instanceof R.PArr ? flat(x.a) : x
 export const ops = {
   fn: async (v) => {
     const out = []
     for (const [c, m, args, on] of v.calls) {
       const K = await load(c.includes('\\') ? FILE[c] ?? c.split('\\').pop() : c), a = await Promise.all(args.map(arg))
-      try { out.push(flat(await (typeof K[m] === 'function' ? K[m](...a) : (await arg(on))[m](...a)))) } catch (e) { if (e.code || !e.kind) throw e; out.push(R.fromJs({ throws: e.kind.split('\\').pop(), message: String(e.message) })) }
+      try { let x = await (typeof K[m] === 'function' ? K[m](...a) : m.startsWith('scope') ? new K()[m](...a) : (await arg(on))[m](...a)); if (x?.constructor?.name === 'Builder') x = await x.reorder().orderBy('id').pluck('id'); out.push(flat(x)) } catch (e) { if (e.code || !e.kind) throw e; out.push(R.fromJs({ throws: e.kind.split('\\').pop(), message: String(e.message) })) }
     }
     return R.fromJs(out)
   },

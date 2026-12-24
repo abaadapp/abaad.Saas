@@ -135,8 +135,8 @@ export const Str = {
     return o.slice(0, int(n))
   },
   uuid: () => crypto.randomUUID(),
-  /** اللاتينيُّ كما هو؛ وتحويلُ غيره (voku/portable-ascii) لم يُنقل — لا يبلغه إلّا اسمُ ملفّ تقريرٍ كُتبت فترتُه في الرابط بغير اللاتينيّة */
-  ascii: (x: any) => { if (/[^\x00-\x7f]/.test(s(x))) throw new Error('C15: Str::ascii لغير اللاتينيّ'); return s(x) },
+  /** ‎voku/portable-ascii‎ بجدوله المولَّد من PHP (c15/transpile.php): السطرُ والجدولةُ مسافة، وما لا يُطبع يُحذف */
+  ascii: (x: any) => { const t = s(x); return /^[\x20-\x7e]*$/.test(t) ? t : t.replace(/[^\x00-\x7f]/gu, (c) => conf.ascii()[c] ?? '').replace(/\r\n|[\n\r\t]/g, ' ').replace(/[^\x10\x13\x20-\x7e]/g, '') },
   snake: (x: any) => snake(s(x)),
   studly: (x: any) => studly(s(x)),
   camel: (x: any) => F.lcfirst(studly(s(x))),

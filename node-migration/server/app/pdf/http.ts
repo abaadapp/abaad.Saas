@@ -61,7 +61,7 @@ export async function perform(http: HttpContext, e: Reader, controller: () => Pr
       return new C()[method](...args(http, req))
     })
     const out = http.response.status(res.getStatusCode())
-    for (const [k, v] of res.headers.h) out.header(k, s(v))
+    sendHeaders(http, res)
     let body = res.getContent()
     if (body instanceof View) body = await withCtx(c, () => body.render())
     return out.send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
@@ -69,6 +69,16 @@ export async function perform(http: HttpContext, e: Reader, controller: () => Pr
     throw asAbort(http, err)
   } finally {
     if (wrote) await stampLive(db, e.c.bid)
+  }
+}
+/**
+ * ترويساتُ الورقة ببايتات UTF-8 كما يرسلها PHP (رقمُ مستندٍ عربيٌّ في اسم الملفّ). محرفٌ فوق 0xFF كما هو يرمي من داخل Node
+ * بعد خروج الردّ من الموجّه، فلا يلتقطه أحد ويسقط الخادمُ كلُّه. وما فيه محرفُ تحكّمٍ لا يُرسل.
+ */
+export const sendHeaders = (http: HttpContext, res: any): void => {
+  for (const [k, v] of res.headers.h) {
+    const bytes = Buffer.from(s(v), 'utf8').toString('latin1')
+    if (!/[\x00-\x08\x0a-\x1f\x7f]/.test(bytes)) http.response.header(k, bytes)
   }
 }
 /** مسارٌ في لوحة التاجر. رقمُ النشاط في الرابط: شرطٌ في ملفّات القوائم، ويُفحص إن حُمل في المستندات (TenantExportGuard::policyFor) */

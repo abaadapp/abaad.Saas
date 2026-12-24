@@ -1,5 +1,5 @@
 // C15 — الطفرات: يُقلب كلُّ شرطٍ في القوالب وبُناة الورق واحدًا واحدًا، ويجب أن يتغيّر ناتجُ حالةٍ واحدةٍ على الأقلّ ممّا يمرّ به.
-//   php c15/transpile.php --mutants --out server/app/pdf/generated-mut ; node c15/mutate.mjs [--only re] [--views] [--verbose]
+//   php c15/transpile.php --mutants --out server/app/pdf/generated-mut ; node c15/mutate.mjs [--only re] [--cases re] [--views] [--verbose]
 // ما بقي حيًّا: إمّا مكافئٌ مسمًّى في mutants-equivalent.json بسببه، وإمّا فشل. وما لا تبلغه حالةٌ يُسرد وحده.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from 'node:fs'
@@ -28,7 +28,7 @@ if (!role) {
 }
 await import('./ts.mjs')
 const { db } = await import('../server/app/t4/env.ts'), { cases } = await import('./cases.mjs'), { draw } = await import('./draw.mjs'), core = await import('../server/app/pdf/runtime/core.ts')
-const all = await cases(db), sig = (g) => createHash('md5').update(JSON.stringify(g.throws ? [g.throws, g.status, g.message] : core.toJs(g.out)) ?? '').digest('hex')
+const all = (await cases(db)).filter((c) => new RegExp(arg('cases', '')).test(c.name)), sig = (g) => createHash('md5').update(JSON.stringify(g.throws ? [g.throws, g.status, g.message] : core.toJs(g.out)) ?? '').digest('hex')
 if (role === 'base') {
   const f = `${OUT}/base${sh}.jsonl`
   for (const [i, c] of all.entries()) { if (i % N !== sh) continue; core.hits.clear(); const t = performance.now(), h = sig(await draw(c)); appendFileSync(f, JSON.stringify({ i, op: c.op, ms: Math.round(performance.now() - t), h, hits: [...core.hits] }) + '\n') }

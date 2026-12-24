@@ -174,7 +174,7 @@ export function orderBy(f: F, allowed: Record<string, string | string[]>, fallba
 /** ‎Pagination::perPage‎ */
 export function perPage(f: F, fallback: number, max = 100): number {
   const raw = query(f, 'per_page')
-  if (raw === null || raw === '' || !/^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i.test(raw)) return fallback
+  if (raw === null || !/^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i.test(raw)) return fallback
   const asked = Math.trunc(Number(raw))
   return asked < 1 ? fallback : Math.min(max, asked)
 }

@@ -42,6 +42,8 @@ export default [
   S('شيك/تحصيل-اليوم-وبنكٍ-مسمّى', clear('c50', { bank_account_id: '{{b2}}' })),
   S('شيك/تحصيل-اليومَ-بتاريخه', clear('c105', { cleared_on: TODAY })),
   S('شيك/تحصيل-اليومَ-بساعته', clear('c105', { cleared_on: TODAY + ' 03:15:00' })),
+  // ساعةُ الحركة نفسُها: منتصفُ ليل اليوم يصير «الآن»، والساعةُ المكتوبة تبقى (المقارنةُ العامّة تسوّي ما قارب الآن)
+  ...[['منتصف-ليله', '', `<> '00:00:00'`], ['ساعته', ' 03:15:00', `= '03:15:00'`]].map(([n, h, is]) => ({ ...S(`شيك/تحصيل-اليومَ-وساعةُ-الحركة-${n}`, clear('c105', { cleared_on: TODAY + h })), invariant: `select t.occurred_at::time ${is} as held from transactions t join customer_payments p on p.id = t.customer_payment_id where p.external_reference = 'CH-10.500'` })),
   S('شيك/تحصيل-بلا-فاتورة', clear('c7')),
   S('شيك/تحصيل-بنك-متجر-آخر', clear('c50', { bank_account_id: '{{bx}}' })),
   S('شيك/تحصيل-محصَّل', clear('cleared')),

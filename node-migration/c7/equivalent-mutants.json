@@ -62,5 +62,16 @@
  "support/sheet.ts «v && !(v in shared)»⇒«false» @if (v && !(v in shared)) throw new Error(`Undefined array key ${v}`)": "بدونه يرمي السطرُ التالي، والملفُّ التالف يُردّ بالخطأ نفسه (500 كما في Laravel)",
  "support/sheet.ts «n === 0»⇒«false» @if (n === 0) return ','": "بلا أسطرٍ لا يفوز فاصل فيبقى «,»",
  "support/sheet.ts «>»⇒«>=» @const text = (bare.length > 1 && bare[0] === '0' && bare[1] !== '.') || (!/[eE.]/.test(s)  #2": "العددُ على الحدّ يُكتب بأرقامه نفسها نصًّا كان أو عددًا",
- "support/sheet.ts «!rel»⇒«false» @if (!rel) throw new Error('Unable to identify a reader for this file')": "بدونه يرمي السطرُ التالي، والملفُّ التالف يُردّ بالخطأ نفسه (500 كما في Laravel)"
+ "support/sheet.ts «!rel»⇒«false» @if (!rel) throw new Error('Unable to identify a reader for this file')": "بدونه يرمي السطرُ التالي، والملفُّ التالف يُردّ بالخطأ نفسه (500 كما في Laravel)",
+ "support/paymob_settlements.ts «===»⇒«!==» @if ((e as any)?.code === '23505') throw refuse(f.t('مدفوعةٌ هنا حُجزت للتوّ من نافذةٍ أخرى": "لا يُبلغ وقفلُ المتجر قائم: الفحصُ قبله يردّ ما حُجز",
+ "support/paymob_settlements.ts «paused()»⇒«false» @if (paused()) throw refuse(f.t('تسجيلُ تسويات Paymob موقوفٌ مؤقّتًا من المنصّة — لم يُكتب": "مفحوصٌ على خادمين بالمفتاح مفتوحًا (scenarios/paused.mjs)",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f)": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f) #2": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f) #3": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده",
+ "support/paymob_settlements.ts «(e as any)?.code === '23505'»⇒«false» @if ((e as any)?.code === '23505') throw refuse(f.t('مدفوعةٌ هنا حُجزت للتوّ من نافذةٍ أخرى": "لا يُبلغ وقفلُ المتجر قائم: الفحصُ قبله يردّ ما حُجز",
+ "support/paymob_settlements.ts «<»⇒«<=» @if ([...note].length < 5) throw refuse(f.t('اكتب ما استندتَ إليه — رقمَ كشف Paymob أو تاري": "قاعدةُ التحقّق min:5 بعد القصّ تردّه قبله",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f) #4": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f) #6": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده",
+ "support/paymob_settlements.ts «[...note].length < 5»⇒«false» @if ([...note].length < 5) throw refuse(f.t('اكتب ما استندتَ إليه — رقمَ كشف Paymob أو تاري": "قاعدةُ التحقّق min:5 بعد القصّ تردّه قبله",
+ "support/paymob_settlements.ts «await lockShop(f)»⇒«;» @await lockShop(f) #7": "الفهرسُ الفريد على المدفوعة وقفلُ صفّ التسوية يمنعان التكرار؛ القفلُ يبدّل نصَّ الرفض بين متزامنين وحده"
 }

@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 19:05 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 20:05 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -46,13 +46,15 @@
 
    **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
 
-3. **In progress**
-   - **A real fault in Node, found with the policies on and fixed:** correcting a boutique line after delivery answered 500 (`syncOriginalAttributes`, called by `BoutiqueMoney`, was missing from the library). The transaction rolled back, nothing was written; no shop can reach it while the policies are closed. My earlier «608, 0 different» with all 13 on did not contain the full journeys, which is why it was not seen. Rerun on C13's shared copy: that journey no longer fails; the full count is still to come.
-   - **With the policies on, issuing the month's sheet answers C14's named 501** (`products/support/boutique_sheets.ts:207`, «boutique sale accrual»). Refused, nothing written. So with all 13 on, sheets are not equal in Node, only refused, and the three sheet races under the policies prove nothing for Node there (both orders are refused alike). With today's policies the sheets are equal and those races are real.
-   - **A fault in my comparison, found by C6:** `c8/runner.mjs` ignored every header difference on panel replies below 400. Removed. So «writes 0 different» above did not cover those headers; all writes ran again with it: 1,375 scenarios, no header difference on any successful reply. 12 boutique journeys failed with a 500 because that slot lacked the `sharp` package; with it installed the 24 journeys give 0 differences. File, export and portal replies compared their headers separately and are not affected.
-   - C8's full suite on `f6b08ba40` (clean slot, merged tree): services 31,561, access 1,625, pages 3,016, writes 1,363: 0 different. Races 248: one pair, two corrections of one line; it is Laravel's own guard (the second is refused, nothing written). More rounds then found **ج٨-٨, a fault in live Laravel**: a correction and a cancel at the same moment take too many points from the customer, or give back too many when they paid with points. Fix approved by the owner: draft abaadapp/abaad.Saas#489 (`0b748c862`), not merged; tested with #488 merged. Races again with the improved report: 248, 0 unexplained. Pages again after `5c87097a1`: 3,016, 0 different. Sent to C13 as `82e11c0dd`.
-   - Mutants of the generated edit code: running.
-   - `run-all.sh` on `12ba0e7bc`, never restarted. Pass: 13 suites (11 up to C2, C7 and C8). Fail: T3D (below), T5A and T5lang (C4), C1 (`libfaketime` missing), C3, C4, C5, C6 and C9 (owners told), with the note that the commit is older than their newest code. C10 onward still running.
+3. **Closing results, 2026-12-24 20:05 UTC**
+   - **Loyalty fix (ج٨-٨):** Laravel merged by C13 as abaadapp/abaad.Saas#489 (`bc80cea84`). Node half generated from it, `b93a1e877`: cancel, edit and status writes 293, 0 different; eight correction races, 256 rounds, 0 unexplained, with no exception for the points fault; C2's forced cases 97 right, 0 wrong.
+   - **Policies as they are today** (C14's `f21789078`): journeys, boutique, collect on delivery, cancel, edit: 499 scenarios, 0 different; boutique races 72 rounds, 0.
+   - **All 13 policies open** (same code, throwaway copy): 24 journeys and 100 edits, 0 different, the month's sheet issued on both sides; sheet races 30 rounds, 0. Boutique, collect on delivery, cancel, status, question: 520, 0 different, measured before `f21789078`.
+   - Two real Node faults were found this way and fixed: correcting a boutique line answered 500 (`syncOriginalAttributes`, now in the shared runtime), and the month's sheet answered a named 501 (C14).
+   - **Exercised: 5 of 13 policies** (sale accrual, agreed price, line rounding, loyalty return rules, cash rows). The other eight change nothing in C8's scenarios and are **not proven here**: commission before VAT, invoice dues, invoice pieces, order-scoped notes, partial returns, return netting, invoice corrections, invoice stock.
+   - Headers: `c8/runner.mjs` used to ignore header differences on successful panel replies (found by C6). Corrected; all 1,375 writes ran again, no header difference on a successful reply.
+   - Full suite on `f6b08ba40`: services 31,561, access 1,625, pages 3,016, races 248: 0 unexplained.
+   - **Still running:** mutants of the generated edit code, and the last step of `run-all.sh` on the old commit `12ba0e7bc`: 14 pass (C8 among them), 16 fail, 1 skipped. The failures are T3D (below), T5A, T5lang, C1, C3 to C6, C9 to C12, C14 to C16; several come from this environment or from the age of the commit.
 
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.

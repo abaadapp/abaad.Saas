@@ -9,6 +9,8 @@ import { compare, NODE, side } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { reads } from './reads.mjs'
 import { id, L, N, OUT, POC, world } from './world.mjs'
+// الجزءُ من نصّ الطفرة لا من رقمها: الرقمُ يتبدّل بتبدّل أيّ ملفّ، فتسقط طفراتٌ بين جزأين شُغّلا على نسختين
+const share = (m) => [...`${m.file}:${m.kind}:${m.text}:${m.to}`].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % parts
 const opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
 const [part, parts] = opt('--part', '0/1').split('/').map(Number), only = new RegExp(opt('--only', '.'))
 const LOCKS = process.argv.includes('--locks'), LINE = opt('--line', null), LEFT = process.argv.includes('--left') && new Set(JSON.parse(readFileSync(resolve(OUT, 'mutants-left.json'))).map((m) => `${m.file}:${m.kind}:${m.text}:${m.to}`))
@@ -39,7 +41,7 @@ try {
       for (const h of await (await fetch(`${N}/admin/suppliers`, { headers: { 'x-c11-hits': '1' } })).json()) at.set(h, [...(at.get(h) ?? []), d])
     }
     console.log(`# ${defs.length} سيناريو وصفحة، ${sites.length - 1} طفرة، ${secs()}s`)
-    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && s.n % parts === part && (!LEFT || LEFT.has(`${s.file}:${s.kind}:${s.text}:${s.to}`)) && (!LINE || s.line === Number(LINE)) && (!LOCKS || LEFT || (/lock/i.test(s.text) && s.kind === 'نداء')))
+    list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => only.test(s.file) && share(s) === part && (!LEFT || LEFT.has(`${s.file}:${s.kind}:${s.text}:${s.to}`)) && (!LINE || s.line === Number(LINE)) && (!LOCKS || LEFT || (/lock/i.test(s.text) && s.kind === 'نداء')))
     const day = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10), began = day()
     for (const m of list) {
       if (day() !== began) throw new Error('انقلب يومُ مسقط أثناء التشغيل: الأحكامُ بعده باطلة — أعد التشغيل')

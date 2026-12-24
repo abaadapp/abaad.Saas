@@ -74,7 +74,7 @@ try {
     }
   }
   // الترتيبُ المجبَر: إلغاءٌ حُمّلت فاتورتُه ثمّ انتظر قفلَها حتّى ثُبّت تعديلُ بند. لا يقع بالصدفة إلّا نادرًا (بلّغ عنه C8، ج٨-٨)
-  if (ONLY.test('إلغاءٌ ينتظر تعديلًا')) for (const [name, base] of [['Laravel', L], ['Node', N]]) for (const kind of KINDS) {
+  if (ONLY.test('إلغاءٌ ينتظر تعديلًا')) for (const [name, base] of [['Laravel', L], ['Node', N]]) for (const kind of [...KINDS, 'allpoints']) {
     await setMode('exclusive'); const [o, twin] = JSON.parse(execFileSync('php', [PHPF, 'batch', JSON.stringify([kind, kind])], { encoding: 'utf8' })), tag = `${name} ${kind} «إلغاءٌ ينتظر تعديلًا» ${o.number}`
     const w0 = await wallet(), hold = spawn('php', [PHPF, 'holdorder', o.number, String(o.items[1]), '2']); let said = ''; await new Promise((ok) => hold.stdout.on('data', (x) => { said += x; if (said.includes('held')) ok() })); const done = new Promise((ok) => hold.on('close', ok)), x = await send(base, jars[1], o, X()); await done; await sleep(50)
     const w1 = await wallet(); check(`${tag} وقعا`, x.ok && said.includes('ok'), [x, said]); for (const op of [Q(1, 2), X()]) { const r = await send(L, jars[0], twin, op); check(`${tag} المرجع ${op.name}`, r.ok, r) } ; await sleep(50)

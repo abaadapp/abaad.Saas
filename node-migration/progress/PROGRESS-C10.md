@@ -1,7 +1,25 @@
 # PROGRESS C10 — Authentication, account recovery, merchant shell pages
 
+## 0. FINAL READINESS (2026-12-24, on the owner's order: finish, hand over, do not widen the scope)
+**C10's part is complete and handed to C13. No work is open in C10.**
+
+| Item | State |
+|---|---|
+| 86 routes of C10 (66 + the 20 platform routes the owner moved from L-T12) | in Node, merged by C13 into `migration/integration` |
+| Platform bell in the platform pages, 501 with a WhatsApp connection (finding 11) | closed: `c13/probe_platform_wa.mjs super`, 50 pages, 0 answer 501 |
+| Shared security-header policy (C4-9, owner's decision) | adopted: `shell/web.ts` calls C4's `sealHeaders`; every answer carries the headers, `inside` decides only `Vary`; C6's correction (`private`) is in the shared file |
+| Requests between C4, C5, C6 and C10 | closed: C4 uses `checkOtp`, `issueOtp`, `openChallenge`, `withheld`, `flag`; C5 uses `shell/rate_limiter.ts` |
+| Laravel PR [abaadapp/abaad.saas#481](https://github.com/abaadapp/abaad.Saas/pull/481) | ready for review, 26 checks pass, **not merged, not deployed: the owner decides** |
+
+**Run on the merged tree (`7c791beed` + C10's test hook), Laravel with the four fixes, strict header comparison. Affected parts only:**
+auth 176/176 · platform 105/105 · panel 194/194 (191 in the whole run; two failed because the test copy of Laravel had lost the fixes, cause fixed in `c10/hooks.py`; one is a visitor's redirect after PUT, 303, that C13's comparator did not know and now does; all `roles/` 29/29 afterwards) · dashboard and `/app` 38/38 · bell: actors, actions and races 39/39 · access matrix 1413 decisions, 0 different · guards 12/12 · handover 13/13 · quiet 12/12 · `c13/headers_check.mjs` 514 write routes, 1548 answers: 3 differed, all from the old test hook, 0 after it was corrected.
+
+**Not run after this merge:** the backup suite, the rest of the bell suite, the mutants, the alternating sessions (`--mix`) and `run-all.sh`. C13's next round runs C10's whole suite.
+
+**Left for others or later:** after PR #481 is merged, resync `laravel-ref`, delete `c10/laravel-fix.patch` and `c10/hooks.py`, and regenerate C4's constants (`PERMISSION_LIST_CAST`). `/super-admin/crm/leads` (L-T12) is not in Node, so the sales bell inside a page is not measured. The CLAIMS board belongs to the coordinator.
+
 ## 1. Updated
-Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the 20 platform routes the owner gave to C10 are done; the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; C5 is unifying the shared classes (§7)
+Updated: 2026-12-24 · `migration/integration` is merged into this branch · status: complete (§0)
 
 ## 2. Done (verified)
 All 86 routes of the scope are registered in Node (`c10/routes.md`, generated): 76 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
@@ -39,7 +57,7 @@ Two earlier `run-all` attempts do not count: one ran with a hook that removed T4
 ## 3. In progress · Next
 **Platform routes (2026-12-24, owner's approval in this session; the CLAIMS board still names L-T12):** `/super-admin/notifications/*` (8), `/super-admin/crm/notifications/*` (8), `/super-admin/search`, `/super-admin/language`, `/super-admin/crm/language`, `/app`: registered and equal to Laravel (§2). After this change the merchant bell, the dashboard page, guards and handover were run whole; of panel and auth only the parts it can reach (115/115 and 24/24). `run-all.sh` was not repeated.
 
-Waiting for others: the owner's approval to merge PR #481; C5's change to the shared till/limiter code (being made); C4's use of `checkOtp`, `issueOtp`, `withheld` (exported) and, after the merge, `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
+Nothing in progress. See §0.
 
 ## 4. Not complete / debt
 - Bell: the three missing sources are now ported (own WhatsApp number, links sent by the team, till printers). The till alerts stay behind `POS_TILL_HEALTH_BELL`, off by default as in Laravel.
@@ -107,7 +125,7 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 - C14 / L-T5B: `/admin/products/{id}` (T5A's page) answers 501 when the session has a display currency ("display currency chosen in the session"). `auto-get` reaches it now because `/admin/currency/{code}/switch` works in Node.
 - C2: `METRIC` in `reports/dashboard_page.ts` is private; please export it so that the bell's custom alerts can drop `metricValue` in `shell/alert_metrics.ts`.
 - T4 owner: `resume()` in `t4_controller.ts` redirects with the original query string appended after `to=…` (`…?to=%2Fadmin%2Fhelp%3Fpage%3D2&page=2`), because the redirect forwards the query. `to` itself is right, so the user lands correctly.
-- **T12 / C12 / C13 — one line in `t12/panel_props.ts`:** `notifications: reads ? await platformFeed(ctx, user, locale) : null`, with `import { platformFeed } from '../shell/platform_feed.js'` (`c10/hooks.py` applies it to a test copy). The bell in the shared props of the platform pages is then the same as `/super-admin/notifications/feed`: it carries the WhatsApp news (a shop's number down, waiting, adopted, linked) that made 22 pages answer 501 once one connection existed (C13's finding 11). `bellFeed` can be deleted; `backupProblem` and `backupDocuments` are still used. Checked on `/super-admin/dashboard` and `/super-admin/businesses`, Arabic and English: props equal to Laravel. Not checked on `/super-admin/crm/leads`, which Node does not serve yet.
+- **Done — the platform bell line in `t12/panel_props.ts`** was put in by C13.
 - **T12 — session layer of the platform pages (seen while testing the line above, not changed):** the two cookies are sent in the other order than Laravel, and `inertia.clear_history` stays in the session after the first page, where Laravel removes it. Harmless to look at, but every later page keeps clearing the browser's history state. `shell/web.ts` shows how it is taken out (`session.pull`).
 - **C2 — small request:** `/app` takes today's cards from `snapshot({ range: 'today' })`, so nothing is copied, but it also computes profit, expenses and the chart, which `/app` does not show. Exporting `cards` from `reports/dashboard.ts` would let it ask for less.
 - **C5 — one copy of the shared classes (coordinator's decision 3): accepted, C5 is merging this branch and making the change in its own files (2026-12-24).** `shell/rate_limiter.ts` replaces `pos/support/throttle.ts`; `shell/pos_terminal.ts` exports `deviceFromCookies(cookies)`, with the signature of C5's `currentDevice`, and `deviceOf(value)`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. The same limiter exists twice more: `orders/support/throttle.ts` (C8) and `website/throttle.ts` (C9).
@@ -116,13 +134,7 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 - Decision for the owner: merge `fix/account-recovery-and-restore` into main (§6).
 
 ## 8. Hooks needed in shared files
-- `server/start/routes.ts`: `import './routes_c10.js'` (after `routes_c2`, `routes_c4`), and remove the `t4.entry.dashboard` line (`/admin/dashboard` is served by C10).
-- `server/start/routes_c4.ts`: drop `'language.guest': …`; C10 registers `/language` because it owns the visitor's session.
-- `server/app/t12/panel_props.ts`: the `platformFeed` line of §7.
-- `server/package.json`: `bcryptjs@^3` (same request as C4).
-- `run-all.sh`: `[ -f c10/run.sh ] && step c10 - bash c10/run.sh`.
-- `server/start/routes_c4.ts`: also drop `admin.setup.*` (C10 owns the page); T11's `POST /admin/employees/whatsapp-inbox` line in `routes.ts` goes (C4's stays).
-- `c10/hooks.py` applies these to a test copy, and the Laravel fix to `laravel-ref`. `c10/servers.sh` starts both servers with mail to 127.0.0.1, `QUEUE_CONNECTION=database` and `C10_NODE_ENDS_SESSIONS=1`, which the suites need. Do not import `routes_c2_dashboard`: C10 keeps `/admin/dashboard` and calls C2's `dashboardPage`.
+None. All of them are in `migration/integration`. `c10/hooks.py` now only applies the four Laravel fixes to a test copy of `laravel-ref`; `c10/servers.sh` starts both servers with mail to 127.0.0.1, `QUEUE_CONNECTION=database` and `C10_NODE_ENDS_SESSIONS=1`, which the suites need.
 
 ## 9. Ported services
 | PHP | TypeScript | proof |

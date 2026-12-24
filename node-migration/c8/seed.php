@@ -115,6 +115,10 @@ foreach (['q-cut' => 1.05, 'q-cutall' => 6.3] as $k => $off) {
     $note = $its->creditNotes()->firstOrFail(); DB::table('customer_credit_note_orders')->insert(['business_id' => 1, 'customer_credit_note_id' => $note->id, 'customer_invoice_id' => $its->id, 'order_id' => $made[$k]->id, 'mode' => 'issue', 'amount' => $note->amount, 'tax_amount' => $note->tax_amount, 'reason' => 'خصم', 'linked_by' => $owner->id, 'created_at' => now(), 'updated_at' => now()]);
 }
 foreach (range(1, 14) as $i) { $bill($owner, $full, 10 + $i, $b1); }
+// سنداتُ القسم نفسِه، ريالٌ على كلّ فاتورةٍ منها: عليها تُعلَّق روابطُ الدفع في world.mjs فلا تمسّ سنداتِ بذور غيرنا
+foreach (App\Models\CustomerInvoice::where('customer_id', $full->id)->whereDoesntHave('orders')->orderBy('id')->limit(12)->get() as $i => $mine) {
+    $call($owner, 'POST', '/admin/customer-payments', ['request_key' => "c8-link-$i", 'customer_id' => $full->id, 'customer_invoice_id' => $mine->id, 'amount' => 1 + $i / 10, 'method' => 'بطاقة'], $b1);
+}
 
 // ───── النقاط: من باب تصحيحها، إلى رصيدٍ معلوم ─────
 $balance = function (User $by, Customer $c, int $want) use ($call) {

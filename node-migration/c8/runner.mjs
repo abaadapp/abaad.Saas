@@ -98,6 +98,7 @@ export async function side(baseUrl, def) {
   // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
   if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
+  pristine ??= await state.tableHashes() // قبل ‎before‎: وإلّا حُسبت تهيئةُ أوّل سيناريو كتابةً
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await mark(def)

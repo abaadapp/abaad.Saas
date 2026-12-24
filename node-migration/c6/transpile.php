@@ -38,9 +38,9 @@ $C = 'App\\Http\\Controllers\\';
 $mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show', 'create', 'creditNoteShow', 'debitNoteShow', 'paymentShow', 'store', 'preview', 'edit', 'update', 'editPreview', 'replace', 'branding', 'attach', 'detach', 'boutiquePieces', 'remind', 'sendWhatsApp', 'savePreparation', 'removePreparation', 'activatePreparation', 'issue', 'cancel', 'creditNote', 'creditNoteOrder']);
 // علاقةٌ تُطلب بالنصّ (‎load('orderLink.order')‎) لا يراها المولّد
 array_push($mine, ...array_map(fn ($m) => $C.'Admin\\FinancialCorrectionController::'.$m, ['approve', 'reject', 'withdraw']));
-array_push($mine, 'App\\Support\\WhatsAppAutomation::handlePaidLink', 'App\\Support\\WhatsAppAutomation::handlePreparation', 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
+array_push($mine, 'App\\Support\\WhatsAppAutomation::handlePaidLink', 'App\\Support\\WhatsAppAutomation::handlePreparation', 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'PublicDocumentController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
 $p = new Program($config);
-$r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review']), $roots['classes']);
+$r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review', 'public.paper', 'public.verify']), $roots['classes']);
 $name = fn (string $v) => str_replace(['.', '/'], '__', $v);
 $local = (new ReflectionProperty($p, 'local'))->getValue($p);
 // الشجرةُ أعمقُ بمجلّد، ومكتبتُها مكتبةُ C15 بإضافات render/runtime.ts

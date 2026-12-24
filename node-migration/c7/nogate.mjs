@@ -6,7 +6,7 @@ await createBaseline()
 try {
   for (const name of names) {
     const d = defs.find((x) => x.name === name), st = d.steps[0]; await restoreBaseline(); for (const p of d.prep) await q(p)
-    await q('delete from customer_payment_links where status = 'pending' and expires_at < now()') // ما فات أجلُه يُختم منتهيًا قبل أيّ نداء
+    await q(`delete from customer_payment_links where status = 'pending' and expires_at < now()`) // ما فات أجلُه يُختم منتهيًا قبل أيّ نداء
     const before = await dumpState(noise), r = await fetchPage(N, jar, st.path, { method: 'POST', body: JSON.stringify(st.body), headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN'] ?? '') } }), moved = Object.keys(await deltaOf(before, await dumpState(noise)))
     const ok = r.status === 501 && !moved.length; if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'} ${name}: ${r.status} ${moved.join(',')}`)
   }

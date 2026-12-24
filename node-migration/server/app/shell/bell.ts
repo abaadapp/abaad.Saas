@@ -1,6 +1,6 @@
 /**
  * C10 — جرسُ التاجر: فرعُ المتجر من Demo::buildNotifications وما يجمعه من مصادره، وNotifications (النوع والفرز والحالات).
- * فرعُ مدير المنصّة ومبيعاتها عند L-T12 ‏(t12/panel_props.ts). وما لم يُنقل من واتساب يُرمى باسمه متى وُجدت صفوفُه، ولا يسقط صامتًا.
+ * فرعُ مدير المنصّة ومبيعاتها عند L-T12 ‏(t12/panel_props.ts). وأخبارُ رقم واتساب من أصناف C16 ‏(whatsapp_news.ts)، وصناديقُ البيع من C4.
  */
 import { dailySummary } from '../console/support/day_figures.js'
 import { now as clock } from '../console/clock.js'
@@ -16,7 +16,7 @@ import { C } from '../settings/constants.js'
 import { diffForHumans } from '../settings/human.js'
 import * as P from '../settings/permissions.js'
 import { all, exists, scalar } from '../settings/rows.js'
-import { NotPorted } from '../t3/sale.js'
+import { assess } from '../settings/till_health.js'
 import { db, K } from '../t4/env.js'
 import { dormantCustomers, dormantDays, metricValue, METRICS } from './alert_metrics.js'
 import { periodLabel, periodOf } from './archives.js'
@@ -27,6 +27,7 @@ import { money, reading } from './pages.js'
 import { rawRows } from './tenant_tables.js'
 import { httpQuery } from './urls.js'
 import type { Web } from './web.js'
+import { linkedByLink, senderNews, type SenderNews } from './whatsapp_news.js'
 
 type Row = Record<string, any>
 export type Item = {
@@ -61,6 +62,7 @@ export function kindOf(item: Pick<Item, 'key' | 'kind' | 'resolve'>): { kind: st
 class Bell {
   readonly items: Item[] = []
   private readonly dismissed: Set<string>
+  private sender?: SenderNews
   private readonly u: P.User
   constructor(
     private readonly w: Web,
@@ -102,8 +104,8 @@ class Bell {
     await this.receipts()
     await this.monthStart()
     await this.lowStock()
-    if (/^(1|true|on|yes)$/i.test(env('POS_TILL_HEALTH_BELL') ?? '') && this.settingsReader())
-      throw new NotPorted('TillHealth::bellItems (POS_TILL_HEALTH_BELL)')
+    if (/^\(?true\)?$|^[1-9]/i.test(env('POS_TILL_HEALTH_BELL') ?? '') && this.settingsReader())
+      await this.tills()
     await this.boutiques()
     if (featureAllowed(this.w.shop, 'enterprise_alerts')) await this.branches()
     await this.dormant()
@@ -111,6 +113,7 @@ class Bell {
     await this.payments()
     await this.loyalty()
     await this.paidLinks()
+    await this.numberNews()
     await this.refundedLinks()
     await this.pendingOrders()
     return this.items
@@ -164,13 +167,24 @@ class Bell {
       })
     }
   }
-  /** تسليمُ الرسائل منقول؛ وحالُ رقم المتجر (WhatsAppSender) عند L-T11 */
+  /** خبرٌ عن رقم المتجر: لمن يفتح «التكاملات» */
+  private number(key: string, text: string, r: Row, time: string | null, color: string) {
+    this.add(key, {
+      text: this.t(text, r),
+      time,
+      section: 'integrations',
+      icon: 'message-circle',
+      color,
+      url: route('admin.integrations.whatsapp'),
+    })
+  }
   private async whatsapp() {
-    const numbers = `select 1 from whatsapp_connections where business_id = $1 and owner_type = 'business' and status <> $2 limit 1`
-    if (await exists(numbers, [this.w.bid, S.BELL.WA_INACTIVE]))
-      throw new NotPorted('WhatsAppSender::bell (رقم إرسال المتجر)')
-    const adoptions = 'select 1 from whatsapp_sender_adoptions where business_id = $1 limit 1'
-    if (await exists(adoptions, [this.w.bid])) throw new NotPorted('WhatsAppSender::news')
+    const report = (e: unknown) => this.w.http.logger.error({ err: e }, 'WhatsAppSender::bell')
+    this.sender = await senderNews(this.limit, this.w.bid, ['merchant'], this.w.locale, report)
+    for (const b of this.sender.broken)
+      this.number(`wa-sender-down-${b.id}`, 'رسائل واتساب متجرك لا تخرج: :why', b, b.since ?? this.t('الآن'), 'danger')
+    for (const r of this.sender.waiting)
+      this.number(`wa-sender-wait-${r.id}`, 'رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', r, r.at, 'warning')
     const d = await this.delivery()
     if (!d) return
     const { failed, customers, ours, failing } = d
@@ -190,6 +204,36 @@ class Bell {
       color: failing ? 'danger' : 'warning',
       url: route('admin.marketing.whatsapp.log') + httpQuery({ filter: 'failed' }),
     })
+  }
+  /** وما هو خبرٌ لا علّة: اعتُمد رقمُه، أو رُبط من رابطٍ أُرسل إليه */
+  private async numberNews() {
+    for (const r of this.sender!.adopted)
+      this.number(`wa-sender-on-${r.id}`, 'رسائل متجرك تخرج الآن من رقمك :phone', { phone: r.phone || '—' }, r.at, 'success')
+    for (const l of await linkedByLink(this.limit, this.w.bid)) {
+      const text = 'رُبط رقم واتساب :phone بمتجرك من رابطٍ أرسله فريق أبعاد — إن لم يكن منك فافصله وراسلنا'
+      this.number(`wa-client-link-${l.id}`, text, { phone: l.connected_phone || '—' }, l.at, 'info')
+    }
+  }
+  /** TillHealth::bellItems — صفٌّ لكلّ صندوقٍ ثبت خللُه (الحكمُ عند C4) */
+  private async tills() {
+    const devices = await this.rows('select id, branch_id, name, status, activated_at, last_seen_at from pos_devices where business_id = $1 order by id')
+    const peripherals = await this.rows('select id, pos_device_id, name, type, connection, address, port, active, auto_print, is_receipt_printer from pos_peripherals where business_id = $1 order by id')
+    const { MESSAGES, CONFIRMED } = C.TILL_HEALTH
+    for (const [id, issues] of assess(devices, peripherals)) {
+      const first = issues.find((i) => i.level === CONFIRMED)
+      if (!first) continue
+      this.add(`till-printer-${id}`, {
+        text: this.t('صندوق «:till»: :what', {
+          till: devices.find((d) => d.id === id)?.name ?? '—',
+          what: this.t((MESSAGES as Record<string, string>)[first.code]),
+        }),
+        time: this.t('تنبيه طباعة'),
+        section: 'settings',
+        icon: 'printer',
+        color: 'warning',
+        url: route('admin.devices.index'),
+      })
+    }
   }
   /** WhatsAppHealth::delivery: أسقطت الرسائلُ كلُّها (failing)، أم بعضُ الأرقام وحدَها؟ ‏null لما لا يُنبَّه عليه */
   private async delivery() {
@@ -745,8 +789,6 @@ class Bell {
         url: this.linkUrl(l.invoice_id),
       })
     }
-    const links = `select 1 from whatsapp_client_links where business_id = $1 and connected_at >= ${DAY} - interval '7 days' limit 1`
-    if (await exists(links, [this.w.bid])) throw new NotPorted('WhatsAppClientLinks::recent')
   }
   /** PaymobRefunds::linkCases — أبلغت البوّابةُ بردٍّ والتحصيلُ عندنا قائم */
   private async refundedLinks() {

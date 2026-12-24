@@ -6,6 +6,7 @@ import { ValidationException as Failed } from '../../core/validation/index.js'
 import { Rule as Rules } from '../../core/validation/rule.js'
 import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
+import { disposition } from '../../t11/gen/ascii.js'
 import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
 import { whenReleased } from '../guided.js'
@@ -148,9 +149,9 @@ export const Storage = {
     return {
       ...disk,
       /** ‎FilesystemAdapter::response‎ */
-      response: (path: any, _name: any = null, headers: any = null) => {
+      response: (path: any, name: any = null, headers: any = null, how: any = 'inline') => {
         const bytes: Buffer = disk.get(path)!
-        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], R.spread(headers ?? R.l())))
+        return new base.Response(bytes, 200, R.m(['Content-Type', sniffMime(bytes) ?? 'application/octet-stream'], ['Content-Length', String(bytes.length)], ['Content-Disposition', disposition(R.s(name ?? R.s(path).split('/').at(-1)), R.s(how))], R.spread(headers ?? R.l())))
       },
     }
   },

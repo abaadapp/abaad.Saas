@@ -9,9 +9,11 @@ for d in $("$PGBIN/psql" -d postgres -Atc "select datname from pg_database where
 for i in 1 2 3 4 5 6; do git fetch -q origin migration/integration 2>/dev/null && break; sleep 2; done; git checkout -q -f -- .; git clean -fdq c13; git merge -q --ff-only FETCH_HEAD
 [ "$(cat laravel-ref/.composer-lock 2>/dev/null)" = "$(git rev-parse HEAD:composer.lock)" ] || rm -rf laravel-ref/vendor
 if ! diff -q <(git show HEAD:node-migration/server/package-lock.json) results/server-lock.json > /dev/null 2>&1; then rm -rf server/node_modules; cp server/package-lock.json results/server-lock.json; fi
-rm -rf results/runs results/c13; cd ..; F=/opt/abaad-harness/bunny-local.mjs; [ -f $F ] && export NODE_OPTIONS="--import $F"   # cloud: the fonts host is blocked (cloud-bootstrap.sh)
+rm -rf results/runs results/c13 laravel-ref/storage/app/private/image-fingerprints; cd ..;   # fingerprints a previous suite left on the test disk stop c9/images
+ F=/opt/abaad-harness/bunny-local.mjs; [ -f $F ] && export NODE_OPTIONS="--import $F"   # cloud: the fonts host is blocked (cloud-bootstrap.sh)
 bash node-migration/setup.sh > node-migration/results/setup.log 2>&1 || { echo "SETUP FAILED"; tail -5 node-migration/results/setup.log; exit 1; }; unset NODE_OPTIONS
 git rev-parse HEAD:composer.lock > node-migration/laravel-ref/.composer-lock
 cd node-migration; rm -rf server/node_modules/hash-wasm   # not approved (INBOX-C13)
-[ -d server/node_modules/sharp ] || (cd server && npm install --no-save --no-audit --no-fund --silent sharp@0.35)   # approved for the isolated environment only
+# No test may leave the machine: Meta's address points at a closed local port, for Laravel and for Node (which reads this file)
+grep -q '^META_GRAPH_URL=' laravel-ref/.env || printf '\nMETA_GRAPH_URL=http://127.0.0.1:9\nINSTAGRAM_UNIFIED_GRAPH_URL=http://127.0.0.1:9\n' >> laravel-ref/.env
 node manifest/ingest.mjs --refresh-registration; bash servers.sh start; echo "$(git log --oneline -1 | cut -c1-70)"

@@ -74,10 +74,7 @@ const filled = (v: unknown) => phpTrim(v) !== ''
 const truthy = (v: unknown) => v !== null && v !== undefined && v !== '' && v !== '0'
 const day = (v: unknown) => (v === null || v === undefined ? null : String(v).slice(0, 10))
 /** الكمّيّةُ بلا أصفارٍ زائدة */
-export function quantity(v: unknown): string {
-  const n = num(v)
-  return Number.isInteger(n) ? String(n) : round3(n).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
-}
+export const quantity = (v: unknown): string => round3(num(v)).toFixed(3).replace(/\.?0+$/, '')
 const packing = (unit: unknown, per: unknown) => {
   const name = phpTrim(unit)
   return name === '' ? '' : num(per) > 1 ? `${name} × ${quantity(per)}` : name

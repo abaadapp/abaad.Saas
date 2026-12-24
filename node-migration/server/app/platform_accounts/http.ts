@@ -11,6 +11,7 @@ import { redirect, sendError } from '../settings/http.js'
 import { amendSession } from '../settings/session.js'
 import { db, laravelBase } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
+import { PhpArray } from '../core/validation/php.js'
 import { csrfOk } from '../t4/session_write.js'
 import { phpJson } from '../t5/php.js'
 import { abortPage, platformGuard, type Kind } from '../t12/guard.js'
@@ -34,7 +35,13 @@ export const back = (msg?: string, type = 'success', errors?: Record<string, str
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
 const MODEL: Record<string, string> = {
   businesses: 'Business', plans: 'Plan', invoices: 'Invoice', subscriptions: 'Subscription', subscription_addons: 'SubscriptionAddon', addon_orders: 'AddonOrder', business_addons: 'BusinessAddon',
-  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
+  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
+}
+/** C12-3 — فرقٌ مقصودٌ عن Laravel: كلمةُ مرور المالك لا تُكتب في الجلسة. Laravel يحفظها نصًّا في `_old_input` عند رفض النموذج (dontFlash لا يعرف `login_password`) */
+const SECRETS = ['login_password']
+function withoutSecrets(request: Req): void {
+  const plain = request.oldInput.bind(request)
+  request.oldInput = () => { const kept = new PhpArray(); for (const [k, v] of plain().entries()) if (!SECRETS.includes(String(k))) kept.set(k, v); return kept }
 }
 /** رسالةُ ModelNotFoundException */
 export const missing = (e: NotFound): string => { const id = e.id ?? ''; return `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}` }
@@ -48,6 +55,7 @@ export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 
   if (!write && !pinNormalizedUrl(ctx)) return notPorted(ctx, 'unbalanced brackets in a query key (parse_str)')
   try {
     return await handle(ctx, { locale, db, base: laravelBase, session: { sid, data: session } }, async (request) => {
+      withoutSecrets(request)
       const reply = await withP(actor, ctx.request.ip(), locale, null, (x) => handler(x, request, ctx, session))
       return send(ctx, request, reply, { user, session, sid, locale })
     })

@@ -14,7 +14,7 @@ import { googleView, whatsappView } from '../support/connections.js'
 import { round3 } from '../support/money.js'
 import * as Agreements from '../support/agreements.js'
 import { trialDays, ownerOf } from '../support/companies.js'
-import { json, NotFound, num, parse, routeUrl, stamp, str, truthy, type P, type Row } from '../support/ctx.js'
+import { intId, json, NotFound, num, parse, routeUrl, stamp, str, truthy, type P, type Row } from '../support/ctx.js'
 import { provider } from '../support/design.js'
 import * as Docs from '../support/documents.js'
 import * as Editor from '../support/editor.js'
@@ -221,7 +221,7 @@ export default class PagesController {
   }
   document(ctx: HttpContext) {
     return page(ctx, 'Platform/Documents/Show', async (x, _bag, session) => {
-      const d = await x.one(`${V.DOCS} where d.id = $1`, [/^\d{1,18}$/.test(String(ctx.params.id)) ? ctx.params.id : 0])
+      const d = await x.one(`${V.DOCS} where d.id = $1`, [intId(ctx.params.id)])
       if (!d) throw new NotFound('platform_documents', ctx.params.id)
       const link = d.kind === null ? Docs.signUrl(d.token) : (session.agreement_link ?? null), b = await x.find('businesses', d.client_business_id), pending = b ? await pendingRenewal(x, b.id) : null, renewals = await Docs.renewalsOf(x, d), renews = await x.find('platform_documents', d.renews_document_id)
       const show = (r: Row) => ({ id: r.id, number: r.number, url: routeUrl('super-admin.documents.show', { id: r.id }) }), signed = d.status === DOC.SIGNED, plan = json(d.plan)

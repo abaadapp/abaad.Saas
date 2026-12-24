@@ -30,8 +30,6 @@ export function tokens(form: Form | null): string[] {
 /** أجزاءُ الإدخال لطرفٍ بعينه — وأقسامُ «بعد التوقيع» لا تُسأل */
 export const inputs = (form: Form | null, by: string): Part[] =>
   vals(form?.sections).filter((s) => !truthy(s.after)).flatMap((s) => vals(s.parts)).filter((p) => F.INPUTS.includes(p.kind ?? '') && (p.by ?? '') === by)
-export const asksClient = (form: Form | null): boolean => inputs(form, 'client').some((p) => p.kind === 'field')
-export const showsAmount = (form: Form | null): boolean => vals(form?.sections).some((s) => vals(s.parts).some((p) => (p.kind ?? '') === 'amount'))
 
 const text = (v: any, max: number): string | null => { if (!scalar(v)) return null; const t = trim(v); return t === '' ? null : mbSub(t, max) }
 function picked(v: any, count: number): number[] {

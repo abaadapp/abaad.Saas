@@ -65,10 +65,10 @@ const flatTerms = (sections: Section[]) => sections.filter((s) => s.type === 'te
 /** الاتفاقيةُ الموحّدة من لقطة الوثيقة المبدئيّة — أقسامٌ مهيكلة لا HTML */
 export function compose(x: P, snap: any, lang: string): Promise<Section[]> {
   return x.inLanguage(lang, async () => {
-    const q = snap.quote ?? {}, p = snap.provider ?? {}, c = snap.customer ?? {}, plan = q.plan ?? {}, lines = list(q.lines), planLine = lines.find((l) => l.type === 'plan')
+    const q = snap.quote ?? {}, p = snap.provider ?? {}, c = snap.customer ?? {}, plan = q.plan ?? {}, lines: Row[] = list(q.lines).map((l) => (l !== null && typeof l === 'object' ? l : {})), planLine = lines.find((l) => l.type === 'plan')
     const seen = new Set<string>(), src: Record<string, string> = { plan: x.__('ضمن الباقة'), custom: x.__('اتفاق مخصّص'), addon: x.__('إضافة مدفوعة') }
     const features: [string, any][] = []
-    for (const f of list(q.features)) { const k = str(f.key) + '|' + str(f.label); if (seen.has(k)) continue; seen.add(k); features.push([str(f.label ?? f.key ?? ''), src[f.source ?? ''] ?? str(f.source ?? '')]) }
+    for (const raw of list(q.features)) { const f: Row = raw !== null && typeof raw === 'object' ? raw : {}, k = str(f.key) + '|' + str(f.label); if (seen.has(k)) continue; seen.add(k); features.push([str(f.label ?? f.key ?? ''), src[f.source ?? ''] ?? str(f.source ?? '')]) }
     const tax = q.tax ?? {}, foot: [string, string][] = []
     if (num(q.discount?.amount) > 0 || truthy(tax.applicable)) foot.push([x.__('المجموع'), money(x, q.subtotal ?? 0)])
     if (truthy(tax.applicable)) foot.push([x.__('الضريبة') + ' (' + str(tax.rate ?? 0) + '%)', money(x, tax.amount ?? 0)])

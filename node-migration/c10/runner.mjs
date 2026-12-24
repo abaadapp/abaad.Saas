@@ -62,6 +62,7 @@ export function namer(now = Date.now()) {
     .replace(/(?<!support-reply-\d{1,6}-)\b1[789]\d{8}\b/g, (v) => { const d = Number(v) - now / 1000; return Math.abs(d) < 4e8 ? `«unix${d >= 0 ? '+' : ''}${Math.round(d / 60)}m»` : v })
     .replace(/\b2[01]\d{8}\b/g, '«forever»')
     .replace(/(بعد |after |in |انتظر |Wait )\d+( ثانية| ثوانٍ| second)/gi, '$1«n»$2')
+    .replace(/((?:\\+u0638\\+u0631|Wait) )\d+( (?:\\+u062b|second))/g, '$1«n»$2')
     .replace(/((?:\\+u062f|after|in) )\d+( (?:\\+u062b|second))/g, '$1«n»$2')
 }
 /** حقولُ التتبّع التي يضيفها APP_DEBUG إلى خطأ JSON — لا وجودَ لها في الإنتاج */
@@ -76,7 +77,9 @@ async function delta(base) {
   // ذاكرتان لا أثرَ لهما في الجواب: الجرس (bell-feed) يكتبه رسمُ `notifications` المشتركة (known-gaps)، وأوّلُ سنةٍ فيها بيع (period-first-year) يحسبها C2 كلَّ مرّة
   const masked = (r) => JSON.stringify({ ...r, id: 0, payload: r.payload && Buffer.from(r.payload, 'base64').toString('utf8').replace(/[A-Za-z0-9]{40}/g, '') })
   const order = (t, rows) => rows.sort((a, b) => (typeof a.id === 'number' ? a.id - b.id : masked(a) < masked(b) ? -1 : 1))
-  const mine = (t, rows) => (t === 'cache' ? rows.filter((r) => !/bell-feed:|period-first-year:/.test(r.key)).sort((a, b) => (a.key < b.key ? -1 : 1)) : order(t, rows))
+  // أبوابُ الاستعادة مفاتيحُها بصماتُ رموزٍ عشوائيّة: تُرتَّب بنوعها ووقتها لا ببصمتها
+  const door = (r) => r.key.replace(/(recovery:\w+):[0-9a-f]{64}(.*)/, (_, k, turn) => `${k}${turn}:${r.expiration}`)
+  const mine = (t, rows) => (t === 'cache' ? rows.filter((r) => !/bell-feed:|period-first-year:/.test(r.key)).sort((a, b) => (door(a) < door(b) ? -1 : 1)) : order(t, rows))
   for (const t of Object.keys(d).sort()) out[t] = { inserted: mine(t, d[t].inserted), updated: d[t].updated.map((u) => Object.fromEntries(Object.keys(u.after).filter((k) => JSON.stringify(u.after[k]) !== JSON.stringify(u.before[k])).map((k) => [k, u.after[k]]).concat([['·key', u.key]]))).sort((a, b) => (String(a['·key']) < String(b['·key']) ? -1 : 1)), deleted: d[t].deleted.map((r) => r.id ?? r.key ?? r) }
   for (const t of Object.keys(out)) if (!Object.values(out[t]).some((x) => x.length)) delete out[t]
   return out
@@ -125,6 +128,8 @@ async function once(base, def) {
     const mixed = MIX !== undefined && base === N ? (turn++ % 2 === Number(MIX) ? L : N) : base
     const res = await send(step.on ? { laravel: L, node: N }[step.on] : mixed, who, step)
     who.take(res); cookies.push(who.set); replies.push(res)
+    // البحثُ والإرسالُ يقعان في Node بعد الردّ (وخادمُ المرجع لا يُنهي الاتّصال قبل أن يفرغ): يُنتظران قبل الخطوة التالية
+    if (step.method === 'POST' && /^\/(recovery\/(start|resend)|forgot-password)$/.test(step.path)) await settled(mixed === N && !step.on)
     if (step.keep) ctx[step.keep] = res
   }
   await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
@@ -136,6 +141,12 @@ async function once(base, def) {
   const at_ = Date.now(), raw = JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)
   const record = (phase) => live(namer(at_ - phase)(raw))
   return { files, broken, replies, record, seen: { d, sent, client } }
+}
+/** ينتظر حتى يهدأ عملُ ما بعد الردّ: لا جملةَ جاريةً في القاعدة ولا جديدَ في البريد طوال 400 ميلّي */
+async function settled(node) {
+  if (!node) return
+  const seen = async () => JSON.stringify([mails.length, await q("select (select max(id) from activity_logs) a, (select max(id) from password_recovery_otps) o, (select string_agg(token, ',') from password_reset_tokens) t").catch(() => [])])
+  for (let last = '', same = 0; same < 4; ) { await new Promise((r) => setTimeout(r, 150)); const now = await seen(); same = now === last ? same + 1 : 0; last = now }
 }
 let warm = false
 export async function run(def) {

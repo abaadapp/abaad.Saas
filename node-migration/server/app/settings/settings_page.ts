@@ -9,7 +9,6 @@ import { panelData as chartData } from '../finance/chart.js'
 import { allNotifications } from '../shell/bell.js'
 import { mailConfigured } from '../shell/mail.js'
 import type { Web } from '../shell/web.js'
-import { db } from '../t4/env.js'
 import { blockReason } from '../t4/tenancy.js'
 import { activityData } from './activity_page.js'
 import * as panel from './backup_panel.js'
@@ -49,14 +48,7 @@ function notifications(c: Ctx) {
   return allNotifications(reader as unknown as Web)
 }
 /** تُنشئ حساباتِ النظام الناقصة كما يفعل Laravel عند فتح الشجرة */
-async function chart(c: Ctx) {
-  const client = await db.connect()
-  try {
-    return await chartData({ x: new X(client, c), bid: c.bid })
-  } finally {
-    client.release()
-  }
-}
+const chart = (c: Ctx) => chartData({ x: new X(c), bid: c.bid })
 async function sectionProps(
   c: Ctx,
   name: string | null,

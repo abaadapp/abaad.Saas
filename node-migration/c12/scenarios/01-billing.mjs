@@ -1,5 +1,5 @@
 // C12 — الباقات والاشتراكات والفوترة
-const PDF_ARCHIVE = ['platform_attachments'] // أصلُ الفاتورة PDF يُحفظ بعد السداد في Laravel؛ المحرّك غير منقول (دَين مُصرَّح به في PROGRESS §4)
+const PDF_ARCHIVE = [] // الأرشفةُ في الجانبين (C15)
 export default function (id) {
   const S = [], add = (name, steps, more = {}) => S.push({ name, as: 'super', steps: [steps].flat(), ...more })
   const post = (path, body = {}, more) => ({ path: '/super-admin' + path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path: '/super-admin' + path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path: '/super-admin' + path, ...more })
@@ -66,8 +66,8 @@ export default function (id) {
   add('pay/التوقيعُ مطلوبٌ وتجديدٌ لا يحتاجه', post(`/invoices/${id.inv_renewal}/pay`), { before: "insert into settings (business_id, key, value) values (null, 'signup_agreement_required', 'on')", without: PDF_ARCHIVE, ...W })
   add('pay/التوقيعُ مطلوبٌ وترقيةٌ بلا ملحق بالإنجليزيّة', post(`/invoices/${id.inv_upgrade}/pay`), { before: [en, "insert into settings (business_id, key, value) values (null, 'signup_agreement_required', 'true')"], without: PDF_ARCHIVE })
   add('pay/فاتورةٌ غير موجودة', post('/invoices/999999/pay'))
-  add('pay/خمسةٌ معًا لا تمدّ إلّا مرّة', { parallel: Array.from({ length: 5 }, () => post(`/invoices/${id.inv_renewal}/pay`)) }, { anyOrder: true, archiveRace: true, without: PDF_ARCHIVE, probe: `select ends_at from businesses where id = ${id.shop_legacy}`, ...W })
-  add('pay/إضافاتٌ معًا', { parallel: Array.from({ length: 4 }, () => post(`/invoices/${id.inv_many}/pay`)) }, { anyOrder: true, archiveRace: true, without: PDF_ARCHIVE, probe: `select count(*)::int n from business_addons where business_id = ${id.shop_addons2}`, ...W })
+  add('pay/خمسةٌ معًا لا تمدّ إلّا مرّة', { parallel: Array.from({ length: 5 }, () => post(`/invoices/${id.inv_renewal}/pay`)) }, { anyOrder: true, archiveRace: true, without: ['platform_attachments'], probe: `select ends_at from businesses where id = ${id.shop_legacy}`, ...W })
+  add('pay/إضافاتٌ معًا', { parallel: Array.from({ length: 4 }, () => post(`/invoices/${id.inv_many}/pay`)) }, { anyOrder: true, archiveRace: true, without: ['platform_attachments'], probe: `select count(*)::int n from business_addons where business_id = ${id.shop_addons2}`, ...W })
   add('pay/ثمّ تجديدٌ من نهاية الدورة', [post(`/invoices/${id.inv_leap}/pay`), post(`/businesses/${id.shop_leap}/renew`, { cycle: 'yearly' })], { without: PDF_ARCHIVE, ...W })
 
   for (const i of ['inv_renewal', 'inv_upgrade', 'inv_upgrade_agreed']) add(`cancel/${i}`, post(`/invoices/${id[i]}/cancel`), W)

@@ -13,6 +13,7 @@ import * as Mode from './support/bill_mode.js'
 import * as View from './support/bill_view.js'
 import { INVOICE } from './support/ledger.js'
 import { createStockBill } from './support/purchase_orders.js'
+import { real } from './support/attachment.js'
 import * as Invoices from './support/supplier_invoices.js'
 import * as Payments from './support/supplier_payments.js'
 
@@ -256,7 +257,7 @@ const reasonText = (request: LaravelRequest) => text(request, 'override_reason')
 export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'INVOICE_CREATE')
   const supplierId = request.input('supplier_id')
-  const set = rules.store({ context: supplierId === null ? 'default' : 'supplier', bid: x.bid, id: supplierId as string })
+  const set = real(rules.store({ context: supplierId === null ? 'default' : 'supplier', bid: x.bid, id: supplierId as string }), 'attachment')
   let data = await request.validateSet(set)
   try {
     data = await natureData(x, data)
@@ -390,6 +391,8 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
       const prior = await Payments.replayed(x, requestKey, print)
       if (prior === false) throw new Refused(stale)
       if (prior) return true
+      // إلغاءٌ ثُبّت بين القراءة والقفل: لا يخرج مالٌ مقابل سندٍ ملغًى
+      if (locked.approval_status !== I.APPROVED) throw new Refused(x.__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'))
       if (amount - Invoices.outstanding(locked) > 0.0005) throw Payments.tooMuch(x, locked)
       const memo = await x.scalar('select name from suppliers where id = $1', [invoice.supplier_id])
       const entry = await post(x, {
@@ -433,12 +436,23 @@ export async function reversePayment(x: Tx, request: LaravelRequest): Promise<Re
 export async function destroy(x: Tx): Promise<Reply> {
   allow(x, 'INVOICE_CREATE')
   const invoice = await find(x, 'supplier_invoices', 'SupplierInvoice', x.http.http.params.id)
-  const kept = (msg: string) => back({ msg: x.__(msg), type: 'warning' })
-  if (invoice.approval_status === I.APPROVED) return kept('سندٌ معتمَد لا يُحذف — أَلغِه فيُعكس قيدُه')
-  if (num(invoice.paid) > 0) return kept('سُدّد من هذا السند — لا يُحذف بعد أن خرج مقابله مال')
-  if (await x.one('select 1 from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 limit 1', [x.bid, INVOICE, invoice.id]))
-    return kept('لهذا السند قيدٌ في الدفتر — لا يُمحى، ويبقى مقروءًا بتاريخه')
-  await x.q('delete from supplier_invoices where id = $1', [invoice.id])
+  /** الأسئلةُ الثلاثة: قبل القفل ردًّا سريعًا، وتحته لأنّ اعتمادًا أو سدادًا قد يقع بينهما */
+  const refusal = async (bill: Row): Promise<string | null> => {
+    if (bill.approval_status === I.APPROVED) return 'سندٌ معتمَد لا يُحذف — أَلغِه فيُعكس قيدُه'
+    if (num(bill.paid) > 0) return 'سُدّد من هذا السند — لا يُحذف بعد أن خرج مقابله مال'
+    const posted = await x.one('select 1 from journal_entries where business_id = $1 and sourceable_type = $2 and sourceable_id = $3 limit 1', [x.bid, INVOICE, bill.id])
+    return posted ? 'لهذا السند قيدٌ في الدفتر — لا يُمحى، ويبقى مقروءًا بتاريخه' : null
+  }
+  const why =
+    (await refusal(invoice)) ??
+    (await x.tx(async () => {
+      await lockShop(x)
+      const locked = await Invoices.lockInvoice(x, invoice.id)
+      const late = await refusal(locked)
+      if (late === null) await x.q('delete from supplier_invoices where id = $1', [locked.id])
+      return late
+    }))
+  if (why !== null) return back({ msg: x.__(why), type: 'warning' })
   forgetFile(invoice.attachment)
   await x.log('deleted', `حذف السند: ${invoice.supplier_ref}`, { id: invoice.id })
   return back({ msg: x.__('حُذف السند'), type: 'warning' })

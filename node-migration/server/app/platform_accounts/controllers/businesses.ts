@@ -123,7 +123,7 @@ export default class BusinessesController {
   spoofed(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
       const method = str(r.input('_method') as any).toUpperCase()
-      if (method !== 'PUT' && method !== 'DELETE') throw new HttpAbort(405, `The POST method is not supported for route ${ctx.request.url().replace(/^\//, '')}. Supported methods: GET, HEAD, PUT, DELETE.`)
+      if (method !== 'PUT' && method !== 'DELETE') throw new HttpAbort(405, `The ${method || 'POST'} method is not supported for route ${ctx.request.url().replace(/^\//, '')}. Supported methods: GET, HEAD, PUT, DELETE.`)
       ctx.request.method = () => method // وسيطُ Inertia يحوّل 302 إلى 303 لطريقة الطلب المقصودة
       return method === 'PUT' ? updateBusiness(ctx, x, r) : destroyBusiness(ctx, x)
     })
@@ -143,8 +143,8 @@ export default class BusinessesController {
     return platform(ctx, async (x, r) => {
       const extra = await syncAccount(x, r, await x.findOrFail('businesses', ctx.params.id))
       if (extra === '') return back(x.__('لم يتغيّر شيء'), 'info')
-      const password = r.input('login_password') as any
-      return back(x.__('تم تحديث حساب الدخول') + extra + (filled(password) ? x.__(' · كلمة المرور: :password', { password: str(password) }) : ''))
+      // C12-3: Laravel يُلحق كلمةَ المرور نصًّا بالشريط، والشريطُ يُحفظ في الجلسة. هنا يكفي «تم تغيير كلمة المرور» وهو في extra
+      return back(x.__('تم تحديث حساب الدخول') + extra)
     })
   }
 

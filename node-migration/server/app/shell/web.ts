@@ -34,6 +34,7 @@ import { phpInt, phpJson } from '../t5/php.js'
 import { NODE_ENDS_SESSIONS } from './config.js'
 import { Cookies } from './cookies.js'
 import { S } from './constants.js'
+import { permissionList } from './permission_list.js'
 import * as Limit from './rate_limiter.js'
 import { SessionStore } from './store.js'
 import { revokeSessionTickets, revokeTickets } from './till.js'
@@ -279,6 +280,18 @@ export class Web {
     this.request.opt.session!.data = this.session.data()
     return this.request.previous()
   }
+  // ───── ما بعد الردّ ─────
+  private readonly afterwards: (() => Promise<void>)[] = []
+  /** ‎defer()‎: يُعمل بعد أن يخرج الردّ إلى صاحبه، فلا يُقاس أثرُه بزمنه؛ وما تعثّر يُبلَّغ عنه ولا يراه */
+  later(work: () => Promise<void>): void {
+    this.afterwards.push(work)
+  }
+  private async finish(): Promise<void> {
+    this.dirty.clear()
+    for (const work of this.afterwards)
+      await work().catch((err) => this.http.logger.error({ err }, 'after the response'))
+    for (const bid of this.dirty) await stampLive(db, bid)
+  }
   async close(): Promise<void> {
     const { request } = this.http
     const prefetch = [request.header('x-moz'), request.header('purpose'), request.header('sec-purpose')]
@@ -297,13 +310,16 @@ export class Web {
       agent: request.header('user-agent'),
     })
     for (const bid of this.dirty) await stampLive(db, bid)
+    if (this.afterwards.length)
+      this.http.response.response.once('close', () => void this.finish().catch((err) => this.http.logger.error({ err }, 'after the response')))
   }
 }
 export const userRow = (where: string, params: unknown[]): Promise<Row | null> =>
   first(`select * from users where ${where} and deleted_at is null limit 1`, params)
 export async function loadUser(row: Row): Promise<{ user: P.User; shop: Shop | null }> {
   const shop = await loadShop(row.business_id === null ? null : Number(row.business_id))
-  return { user: userOf({ ...row, business: shop?.business ?? null }, shop), shop }
+  const permissions = permissionList(row.permissions)
+  return { user: userOf({ ...row, permissions, business: shop?.business ?? null }, shop), shop }
 }
 
 // ───── الوسائط ─────

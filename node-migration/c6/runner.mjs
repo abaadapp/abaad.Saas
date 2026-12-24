@@ -43,6 +43,8 @@ export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['X
 async function send(baseUrl, step, dflt) {
   if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{payment}', (await q('select max(id) as id from customer_payments'))[0].id).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  // خطوةٌ يُبنى جسمُها ممّا تعرضه شاشةُ هذا النظام (نموذجُ التعديل)
+  if (step.make) step = { ...step, ...(await step.make((path) => fetchPage(baseUrl, jar, path, { xhr: true }))) }
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
   let body = step.body
@@ -104,6 +106,8 @@ export async function run(def, { cached = false } = {}) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
+    // ملفٌّ يُقدَّم: باسمه وطريقته ونوعه
+    for (const h of ['content-disposition', 'x-content-type-options', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
     // صفحةٌ فيها رابطٌ بمضيف النظام نفسه لا تختلف إلّا به
     const host = (t) => t?.replace(/127\.0\.0\.1:\d+/g, 'مضيف')
     for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
@@ -120,6 +124,8 @@ export async function run(def, { cached = false } = {}) {
   eq('ما طُلب من Paymob', l.asked, n.asked)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
+  // ما يجب أن يكتبه السيناريو (‎must: 'customer_debit_notes customer_invoices'‎): ما لم يُكتب لم يُختبر
+  for (const t of def.must?.split(' ') ?? []) if (!l.rows[t]) diffs.push({ what: 'لم يبلغ ما يدّعيه', laravel: t, node: [...new Set(l.sessions.flatMap((x) => [x?.toast?.msg, ...Object.values(x?.errors?.default?.messages ?? {}).flat()]).filter(Boolean))] })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   // خطأُ خادمٍ عندنا وحدنا: نصُّه يغني عن سائر الفروق
   const fell = diffs.length && n.replies.flat().find((r, i) => r.status >= 500 && statuses[i] < 500)

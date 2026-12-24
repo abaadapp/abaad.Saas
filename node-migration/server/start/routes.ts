@@ -19,9 +19,7 @@ router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 
 // T3C — تحصيلٌ لاحق على فاتورة عميل (شاشة الذمم) وإلغاء بيعةٍ نقديّة بردّ نقاطها
 
-// T3D — المرتجع الجزئيّ لبند (إنقاص الكمّيّة أو حذفه) من شاشة المبيعات؛ بابُ الصندوق نفسُه يبقى 501
-const T3dController = () => import('#controllers/t3d_controller')
-router.put('/admin/orders/:number/items/:item', [T3dController, 'returnLine'])
+// T3D — المرتجع الجزئيّ: ‎admin.orders.items.update‎ صار من C8
 
 // T5A — قراءة المنتجات والمخزون والإضافات (قراءة فقط)
 const T5aController = () => import('#controllers/t5a_controller')

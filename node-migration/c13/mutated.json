@@ -5,7 +5,7 @@
   "routes_c4.ts": "PROGRESS-C4 §2: services 348 (345 killed, 3 equivalent); guards and writes 193/193",
   "routes_c1.ts": "engine only, no routes",
   "routes_t12.ts": "commit messages d72b9a83, b70958a0, 7d9dde24: mutants m1–m177, survivors named as equivalent (m164, m165, m167, m175)",
-  "routes_c14.ts": "PROGRESS-C14 §2: 228 mutants, 218 killed, 0 survived, 10 equivalent with a written reason"
+  "routes_c14.ts": "PROGRESS-C14 §2: 230 mutants, 219 killed, 0 survived, 11 equivalent with a written reason"
  },
  "files": [
   "routes_c2.ts",

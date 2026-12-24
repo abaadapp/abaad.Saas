@@ -1,7 +1,7 @@
 /** C12 — ما يلزم طلبَ التسجيل من CRM: CrmLeads::{findOrCreateByPhone, convert, moveStage} (الباقي في L-T12) */
 import { whatsappPhone } from '../../core/validation/custom_rules.js'
 import { K } from '../constants.js'
-import { attempt, mbSub, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
+import { attempt, mbSub, NotFound, stamp, str, trim, truthy, type P, type Row } from './ctx.js'
 const C = K.Crm
 const LABELS: Record<string, string> = { new: 'جديد', contacted: 'تم التواصل', interested: 'مهتم', qualified: 'مؤهل', trial: 'تجربة', quotation: 'عرض سعر', decision: 'قرار', won: 'تم الاشتراك', lost: 'مفقود' }
 export const displayName = (l: Row): string => str(truthy(l.name) ? l.name : truthy(l.business_name) ? l.business_name : truthy(l.phone_raw) ? l.phone_raw : l.phone)
@@ -12,7 +12,7 @@ export async function leadByPhone(x: P, raw: string, name: string | null): Promi
   const phone = whatsappPhone(raw)!, existing = await byPhone(x, phone)
   if (existing) return existing
   const lead = await attempt(x, () => x.create('crm_leads', { phone, phone_raw: mbSub(trim(raw), 40), name: truthy(name) ? mbSub(trim(name), 150) : null, source: C.SOURCE_MANUAL, status: C.ACTIVE, stage: C.NEW, first_contact_at: stamp(), last_contact_at: stamp() }))
-  if (!lead) return (await byPhone(x, phone))!
+  if (!lead) { const other = await byPhone(x, phone); if (!other) throw new NotFound('crm_leads', ''); return other } // firstOrFail
   await stage(x, lead, null, C.NEW)
   await x.log('created', 'أضاف عميلًا محتملًا ' + displayName(lead))
   return lead

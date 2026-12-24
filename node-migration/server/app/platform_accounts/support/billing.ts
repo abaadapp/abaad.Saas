@@ -1,6 +1,7 @@
 /** C12 — app/Support/Billing.php: فاتورةُ التجديد والترقية، والسدادُ وما يمنحه، والإلغاء. ومعها WhatsAppPacks::settle وInvoiceCorrectionsSwitch */
 import { loadShop } from '../../settings/business.js'
 import { K } from '../constants.js'
+import { archiveInvoice } from './archive.js'
 import * as AddonOrders from './addon_orders.js'
 import * as Agreements from './agreements.js'
 import { extend, nextNumber } from './cycle.js'
@@ -73,7 +74,9 @@ export async function markPaid(x: P, given: Row): Promise<Row> {
     await AddonOrders.settle(x, invoice)
     await x.log('created', 'سجّل سداد الفاتورة: ' + invoice.number, { business_id: null, subject_id: invoice.id })
   })
-  return (await x.find('invoices', given.id))!
+  const paid = (await x.find('invoices', given.id))!
+  if (paid.status === B.PAID) await x.afterCommit(async () => void (await archiveInvoice(x, paid.id))) // نسخةُ الفاتورة النهائيّة بعد الإيداع
+  return paid
 }
 async function start(x: P, invoice: Row, renewal: Row): Promise<void> {
   if (Number(renewal.business_id) !== Number(invoice.business_id)) throw new DomainException(x.__('تجديد هذه الفاتورة لمتجرٍ آخر، فلم يُسجَّل السداد.'))

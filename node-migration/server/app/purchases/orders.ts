@@ -13,6 +13,7 @@ import { Abort, allow, back, forgetFile, query, reading, routeUrl, storeFile, st
 import { forPurchase, generic } from './paper/documents.js'
 import { screenOf } from './period.js'
 import { productRows } from './products.js'
+import { real } from './support/attachment.js'
 import * as Receipts from './support/goods_receipts.js'
 import { chosen } from './support/bill_mode.js'
 import * as Settings from './support/settings.js'
@@ -323,7 +324,7 @@ export async function lines(x: Tx, rows: Row[]): Promise<Row[]> {
 
 export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
   if (!request.filled('ordered_at') || request.input('ordered_at') === '0') request.all.set('ordered_at', today())
-  const data = await request.validateSet(rules.store())
+  const data = await request.validateSet(real(rules.store(), 'attachment'))
   const refuse = (field: string, message: string): Reply => ({ back: true, errors: { [field]: x.__(message) } })
   const branch = await x.one('select * from branches where business_id = $1 and id = $2 and deleted_at is null limit 1', [x.bid, key(data.branch_id)])
   const supplier = await x.one('select * from suppliers where business_id = $1 and id = $2 limit 1', [x.bid, key(data.supplier_id)])
@@ -398,7 +399,7 @@ const refused = (e: unknown): Reply =>
 export async function receive(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'RECEIPT_CREATE')
   const po = await find(x, 'purchase_orders', 'PurchaseOrder', x.http.http.params.id)
-  const data = await request.validateSet(rules.receive({ id: po.id }))
+  const data = await request.validateSet(real(rules.receive({ id: po.id }), 'attachment'))
   // ‎keyBy('id')‎: المكرَّرُ يغلب آخرُه
   const asked = new Map((data.items ?? []).map((i: Row) => [int(i.id), int(i.quantity)]))
   const pending = await Receipts.pendingQuantities(x, po.id)
@@ -444,7 +445,7 @@ export async function rejectReceipt(x: Tx, request: LaravelRequest): Promise<Rep
 
 export async function uploadReceipt(x: Tx, request: LaravelRequest): Promise<Reply> {
   const po = await find(x, 'purchase_orders', 'PurchaseOrder', x.http.http.params.id)
-  await request.validateSet(rules.uploadReceipt())
+  await request.validateSet(real(rules.uploadReceipt(), 'receipt'))
   forgetFile(po.receipt)
   const file = request.file('receipt')!
   await x.update('purchase_orders', po, { receipt: storeFile(file, `purchase-receipts/${x.bid}`), receipt_name: file.name }, DATES)
@@ -465,11 +466,12 @@ export async function destroy(x: Tx): Promise<Reply> {
   return { to: routeUrl('admin.purchases.orders'), toast: { msg: x.__('تم حذف أمر الشراء'), type: 'warning' } }
 }
 
-const file = (table: string, model: string, column: string) => async (x: Tx): Promise<Reply> => {
+const file = (table: string, model: string, column: string, named: string) => async (x: Tx): Promise<Reply> => {
   allow(x, 'ATTACHMENT_VIEW')
-  return streamFile(x, (await find(x, table, model, x.http.http.params.id))[column])
+  const row = await find(x, table, model, x.http.http.params.id)
+  return streamFile(x, row[column], row[`${column}_name`], String(row[named] ?? ''))
 }
-export const attachment = file('purchase_orders', 'PurchaseOrder', 'attachment')
-export const receiptFile = file('purchase_orders', 'PurchaseOrder', 'receipt')
-export const invoiceAttachment = file('supplier_invoices', 'SupplierInvoice', 'attachment')
-export const noteAttachment = file('goods_receipt_notes', 'GoodsReceiptNote', 'attachment')
+export const attachment = file('purchase_orders', 'PurchaseOrder', 'attachment', 'number')
+export const receiptFile = file('purchase_orders', 'PurchaseOrder', 'receipt', 'number')
+export const invoiceAttachment = file('supplier_invoices', 'SupplierInvoice', 'attachment', 'supplier_ref')
+export const noteAttachment = file('goods_receipt_notes', 'GoodsReceiptNote', 'attachment', 'number')

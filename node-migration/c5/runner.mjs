@@ -11,9 +11,7 @@ const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
 // ما في البذور من لحظاتٍ قريبة واحدٌ للنظامين (القاعدةُ تُستعاد): يُقارَن بنصّه فلا تعبر به الدقيقة. وما كُتب بتوقيت UTC (‎now()‎ بلا منطقة) يظهر أقدمَ بأربع ساعات فيبقى بُعدًا عن الآن
 let seeded = 0
 const moment = (v, now) => { const at = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')), d = at - now, m = Math.round(d / 60000); if (at < seeded - 2000 && (m > -200 || m < -10000)) return v; return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
-// ‎queued_at‎ وقتٌ أرسله الصندوقُ لا ساعةُ الخادم: يُقابَل بما أُرسل ثانيةً بثانية. وكان بُعدُه عن الآن يُقرَّب إلى الدقيقة فيقع أحدُ النظامين قبل نصفها والآخر بعده (replay/points-norules)
-const sent = new Set(), asSent = (k, v) => k === 'queued_at' && typeof v === 'string' && AT.test(v) && sent.has(Math.trunc(Date.parse(v) / 1000))
-const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, asSent(k, x) ? '«كما أُرسل»' : deep(x, now)])) : v)
+const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 /** حمولةُ مهمّةٍ في الطابور: معرّفُها ولحظتُها وحدهما يختلفان */
 const job = (v, now) => { try { const p = JSON.parse(v); return p.uuid ? { ...p, uuid: '«uuid»', createdAt: Math.abs(p.createdAt * 1000 - now) < 60000 ? '«now»' : p.createdAt } : v } catch { return v } }
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, SECRET[k] && typeof v === 'string' ? SECRET[k](v, now) : k === 'payload' ? job(v, now) : /^(available|created)_at$/.test(k) && Number.isInteger(v) ? Math.abs(v * 1000 - now) < 60000 ? '«now»' : v : deep(v, now)]))
@@ -22,8 +20,19 @@ let base = null
 const byId = (k) => (a, b) => (Number(k(a).id ?? 0) - Number(k(b).id ?? 0)) || (JSON.stringify(k(a)) < JSON.stringify(k(b)) ? -1 : 1)
 async function delta() {
   const now = Date.now(), out = {}
-  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort(byId((r) => r)).map((r) => stable(r, now)), updated: d.updated.sort(byId((u) => u.before)).map((u) => ({ before: u.before, after: stable(Object.fromEntries(Object.entries(u.after).map(([k, v]) => [k, JSON.stringify(v) === JSON.stringify(u.before[k]) ? '«كما كان»' : v])), now) })), deleted: d.deleted.sort(byId((r) => r)) }
+  const asWritten = {}
+  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort(byId((r) => r)).map((r) => stable(r, now)), updated: d.updated.sort(byId((u) => u.before)).map((u) => ({ before: u.before, after: stable(Object.fromEntries(Object.entries(u.after).map(([k, v]) => [k, JSON.stringify(v) === JSON.stringify(u.before[k]) ? '«كما كان»' : v])), now) })), deleted: d.deleted.sort(byId((r) => r)) }, asWritten[t] = { inserted: d.inserted, updated: d.updated.map((u) => u.after) }
+  for (const [t, d] of Object.entries(out)) for (const k of ['inserted', 'updated']) d[k].forEach((r, i) => plain.set(k === 'updated' ? r.after : r, asWritten[t][k][i]))
   return out
+}
+/**
+ * وقتٌ جاء من الطلب واحدٌ في النظامين (موعدٌ في 2027): بُعدُه عن الآن يُقرَّب إلى الدقيقة فيعبر نصفَها أحدُهما وحده.
+ * فما اختلف بُعدُه وتطابق نصُّه في القاعدة متطابق. وما كتبته ساعةُ كلٍّ منهما لا يتطابق نصُّه فيُحكم ببُعده.
+ */
+const plain = new WeakMap()
+function level(a, b, x, y) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || !x || !y) return
+  for (const k of Object.keys(a)) if (typeof a[k] === 'string' && typeof b[k] === 'string') { if (a[k] !== b[k] && a[k].startsWith('«now') && b[k].startsWith('«now') && typeof x[k] === 'string' && x[k] === y[k]) a[k] = b[k] = x[k] } else level(a[k], b[k], x[k], y[k])
 }
 /** ما بقي في الجلسة بعد الطلب بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
 const kept = async (jar) => {
@@ -71,12 +80,10 @@ export async function side(url, def) {
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
-  sent.clear()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) {
     const s = typeof step === 'function' ? await step(replies) : step.lazy ? { ...(await step.lazy(replies)), as: step.as } : step
-    for (const one of s.parallel ?? [s]) if (Number(one.body?.queued_at)) sent.add(Math.trunc(Number(one.body.queued_at) / 1000))
     if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else if (s.parallel) replies.push(await together(url, s.parallel, def.as, replies))
     else {
       const r = await (s.held ? held : hit)(url, s, def.as), who = s.as === undefined ? def.as : s.as
@@ -130,6 +137,7 @@ export function judge(def, l, n) {
   // سطورُ الإضافات في فاتورة العميل: Laravel يقرأ إضافات البند بلا ORDER BY (C5-9)، فترتيبُها ترتيبُ القاعدة. السطرُ الأوّل في موضعه وما بعده مجموعةً
   const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, sort_order, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)), { ترتيب: d.inserted.map((r) => r.sort_order).sort((a, b) => a - b) }] }
   lined(l.rows); lined(n.rows)
+  for (const [t, d] of Object.entries(l.rows)) for (const k of ['inserted', 'updated']) d[k].forEach((r, i) => { const a = k === 'updated' ? r.after : r, o = n.rows[t]?.[k][i], b = k === 'updated' ? o?.after : o; if (b) level(a, b, plain.get(a), plain.get(b)) })
   // المستمعُ مسجَّلٌ مرّتين في Laravel (C5-10): محاولتُه الثانية يردّها الفهرسُ الفريد وتستهلك رقمًا من التسلسل
   for (const side of [l, n]) side.rows.whatsapp_messages?.inserted.forEach((r) => delete r.id)
   diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))

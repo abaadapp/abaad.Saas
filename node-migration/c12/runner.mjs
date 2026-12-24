@@ -154,7 +154,8 @@ export function compare(def, l, n) {
     if (Array.isArray(a) && Array.isArray(def.either)) { for (const [who, r] of [['laravel', a], ['node', b]]) { const got = String(r.map((x) => x.status).sort()); if (!def.either.some((e) => String(e) === got)) diffs.push({ what: `حالاتٌ لا تُقبل (${who})`, laravel: def.either, node: got }) } return } // `either`: سباقٌ جوابُه واحدٌ من هذه عند النظامين؛ والصفوفُ تُقارَن كما هي
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (b.notPorted) diffs.push({ what: `501 ${i}`, laravel: a.status, node: decodeURIComponent(b.notPorted) })
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && (a.status < 400 || (a.status === 405 && /^header\.(x-frame-options|x-content-type-options|referrer-policy)$/.test(d.path) && d.laravel === '«absent»')))) // ج٤-٩ (قرارُ المالك): ترويساتُ الأمان في Node على ما يخرج من Laravel قبل وسيطها؛ و405 من الموجِّه منه ولا تعرفها auto/lib
+      diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
   const secrets = def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password, s.body?.password]).filter((v) => typeof v === 'string' && v.length > 3)

@@ -7,7 +7,7 @@ export default function (id) {
   add('بناءٌ بلا نوعٍ وبالإنجليزيّة', go('POST', '', { name: 'Demo', size: 'صغير' }), { before: en, ...W }); add('بناءٌ مرفوض', [go('POST', '', {}), go('POST', '', { name: 'x'.repeat(121), size: 'ضخم', profile: 'x' }), go('POST', '', { name: '', size: ['صغير'] }, J)])
   add('يُعاد بناؤه', go('POST', '/2/reseed', { size: 'صغير' }), { before: DEMO, ...W }); add('إعادةٌ مرفوضة', [go('POST', '/1/reseed', { size: 'صغير' }), go('POST', '/99999/reseed', { size: 'صغير' }), go('POST', '/2/reseed', { size: 'x' }), go('POST', '/2/reseed', {}, J)])
   add('يُحذف', go('DELETE', '/2'), { before: DEMO, ...W }); add('حذفُ متجرٍ حقيقيّ يُرفض', [go('DELETE', '/1'), go('DELETE', '/99999')]); add('حذفُ متجرٍ حقيقيّ بالإنجليزيّة', go('DELETE', '/1'), { before: en })
-  add('عليه رسائلُ خرجت إلى Meta', [go('DELETE', '/2'), go('POST', '/2/reseed', { size: 'صغير' })], { before: [DEMO, "insert into whatsapp_messages (business_id, provider_message_id, created_at, updated_at) values (2, 'wamid.x', now(), now())"] })
+  add('عليه رسائلُ خرجت إلى Meta', [go('DELETE', '/2'), go('POST', '/2/reseed', { size: 'صغير' })], { before: [DEMO, "insert into whatsapp_messages (business_id, source_mode, event_type, dedupe_key, provider_message_id, created_at, updated_at) values (2, 'platform_shared', 'x', 'c12-demo', 'wamid.x', now(), now())"] })
   for (const who of ['psales', 'admin_a']) add(`guard/${who}`, [go('GET'), go('POST', '', { name: 'x', size: 'صغير' }), go('POST', '/2/reseed', { size: 'صغير' }), go('DELETE', '/2')], { as: who, before: DEMO })
   return S
 }

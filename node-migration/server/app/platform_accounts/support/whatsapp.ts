@@ -48,7 +48,7 @@ export const act = (x: P, ctx: HttpContext, request: Req, cls: keyof typeof CONT
   try {
     const r = await withCtx({ ...now(), request: req, user, wrote } as any, async () => (new (C as any)())[method](...((C as any).sig[method].includes('*request') ? [req] : []), ...params))
     if (r instanceof Page) return { page: r.page, props: JSON.parse(json_encode(r.props)), currency: false }
-    if (!(r instanceof Redirect) || !r.isBack) throw new Error(`${cls}::${method}: ردٌّ لا يُعرف`)
+    if (!(r instanceof Redirect) || !r.isBack) throw new Error(`${cls}::${method}: unexpected reply`)
     return { back: true, flash: Object.fromEntries([...r.flash].map(([k, v]) => [k, toJs(v)])), ...(r.errors ? { errors: Object.fromEntries([...r.errors].map(([k, v]) => [String(k), [toJs(v)].flat()])) as Record<string, string[]> } : {}) }
   } catch (e) {
     if (e instanceof ValidationException) throw new Invalid(e.bag.b, x.locale)

@@ -30,7 +30,9 @@ use Illuminate\Support\Facades\DB;
  * وصفرٌ أو أقلُّ يعني أنّ الدفتر يعرفه — فلا يُلمس.
  *
  * وكلُّ قيدٍ يُكتب مشيرًا إلى أمر الشراء (`sourceable`)، فمن استُدرك مرّةً
- * لا يُستدرك ثانيةً ولو نُودي الأمرُ كلَّ ليلة.
+ * لا يُستدرك ثانيةً ولو نُودي الأمرُ كلَّ ليلة. والفارقُ يُقاس ثانيةً تحت قفل
+ * المتجر قبل كلّ ترحيل: تشغيلان معًا كانا يقيسانه قبل أن يكتب أيٌّ منهما،
+ * فيُرحَّل الاستلامُ مرّتين.
  *
  * ═══ ويُشغَّل بعد النشر لا قبله ═══
  *
@@ -85,22 +87,43 @@ class PostMissingGoodsReceipts extends Command
                 continue;
             }
 
-            foreach ($rows as [$po, $gap]) {
-                Ledger::post(
-                    (int) $business->id,
-                    __('استدراك استلام — أمر ').$po->number,
-                    [
-                        ['account' => 'inventory', 'debit' => $gap],
-                        ['account' => 'goods_received_not_invoiced', 'credit' => $gap,
-                            'memo' => $po->supplier_name ?: $po->supplier?->name],
-                    ],
-                    /* بتاريخ آخر استلامٍ لا تاريخِ اليوم: القيدُ يخصّ يومَ وصلت البضاعة */
-                    $this->receivedAt($po),
-                    self::SOURCE,
-                    $po->branch_id,
-                    null,
-                    $po,
-                );
+            foreach ($rows as [$listed]) {
+                /*
+                 * والفارقُ يُقاس ثانيةً تحت قفل المتجر — لا من القائمة: ما قيّدته يدٌ أخرى منذ قُرئت
+                 * (تشغيلٌ ثانٍ، أو سندُ مورّد) يُنقص منه، ويُرحَّل الباقي وحدَه. واعتمادُ الاستلام يأخذ
+                 * القفلَ نفسَه أوّلًا (`GoodsReceipts::approve`) فلا ترتيبَ جديد.
+                 */
+                $gap = DB::transaction(function () use ($business, $listed) {
+                    Business::whereKey($business->id)->lockForUpdate()->first();
+                    $po = PurchaseOrder::whereKey($listed->id)->first();
+                    $gap = $po ? $this->gap($po) : 0.0;
+
+                    if ($gap <= 0) {
+                        return null;
+                    }
+
+                    Ledger::post(
+                        (int) $business->id,
+                        __('استدراك استلام — أمر ').$po->number,
+                        [
+                            ['account' => 'inventory', 'debit' => $gap],
+                            ['account' => 'goods_received_not_invoiced', 'credit' => $gap,
+                                'memo' => $po->supplier_name ?: $po->supplier?->name],
+                        ],
+                        /* بتاريخ آخر استلامٍ لا تاريخِ اليوم: القيدُ يخصّ يومَ وصلت البضاعة */
+                        $this->receivedAt($po),
+                        self::SOURCE,
+                        $po->branch_id,
+                        null,
+                        $po,
+                    );
+
+                    return $gap;
+                });
+
+                if ($gap === null) {
+                    continue;
+                }
 
                 $posted++;
                 $value += $gap;

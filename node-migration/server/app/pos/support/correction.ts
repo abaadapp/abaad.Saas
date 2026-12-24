@@ -391,7 +391,9 @@ async function recordRemoval({ x, c, reason }: Fix, o: Row, r: Captured, kind: s
 }
 async function nettedRefusal({ x, c }: Fix, o: Row, itemId: number) {
   const row = await x.one('select name, customer_credit_note_id from boutique_return_nettings where business_id = $1 and order_id = $2 and order_item_id = $3 order by id limit 1', [o.business_id, o.id, itemId])
-  if (row) throw new NotPorted('BoutiquePartialReturns::nettedRefusal: ' + c.bid)
+  if (!row) return
+  const note = (await x.one('select number from customer_credit_notes where id = $1', [row.customer_credit_note_id]))?.number ?? ''
+  throw new Refused(c.t('«:n» رُدّ من الطلب :order بإشعار الإرجاع :note قبل ورقة تسويته، وخُصم من مستحق صاحبه — إلغاء الطلب أو تغيير البند يعكسه مرة ثانية. ما بقي منه يُرَدّ بإشعار إرجاع آخر.', { n: row.name, order: o.number, note }))
 }
 
 // ── الأبواب ──

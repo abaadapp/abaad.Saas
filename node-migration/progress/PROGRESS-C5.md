@@ -1,11 +1,15 @@
 # PROGRESS C5 — الصندوق `/pos/*`
 
-1. **Updated:** 2026-12-23 21:05 UTC
+1. **Updated:** 2026-12-24 06:20 UTC
 
    **أولويّةُ صاحب المشروع (INBOX 19:58):**
    - (1) 500 في بيعٍ آجلٍ بمقبوضٍ والدفاترُ أو الإقرارُ مقفلة: أُصلح في `d2f9259a2`. مجموعةُ T3D ‏P: ‏502 من 502 فحصًا في `run-all` الكامل، ومعها 7 سيناريوهات `sale/credit-closed*` و`credit-filed*`. وطفراتُ تحويل `ClosedPeriod` الأربع مقتولة.
    - (2) تواقيعُ C1 الجديدة: دُمج في `31a3d6a81` والمنادون في `b8d892b23` (مناسباتُ المتجر، أنواعُ المصروف). `tsc` نظيفٌ في `app/pos`؛ والباقي خطأٌ واحد عند C6: ‏`invoices/credit_note.ts:122`.
    - (3) بريدُ الطلب الجديد يتبع `QUEUE_CONNECTION`: ‏`ba5fc5574`. جُرّب بالوضعين، والفرقُ صفر. في `sync` لا يُرسل البريدُ فعلًا (قالبُه غيرُ منقول)؛ يُكتب في سجلّ الأخطاء ولا تسقط البيعة.
+
+   **ردٌّ على INBOX 22:40:**
+   - البندان (500 البيع الآجل، والمناديان `pos/sale.ts` و`pos/writes.ts`) منجزان ومدفوعان: `d2f9259a2` و`31a3d6a81` + `b8d892b23`، والثلاثةُ داخل `origin/migration/integration` (e5f285093). إن بقي الفشلُ عندكم فالبناءُ من نسخةٍ أقدم.
+   - عنوانُ الرمز في ورقة الإيصال: Laravel لا يأخذه من إعداد؛ `PublicDocument::url` ‏= `route()` من مضيف الطلب، وNode كذلك (`pdf/http.ts:67`). اختلافُ العنوان في الاختبار من اختلاف المنفذين وحده. طُلبت الورقةُ بمضيفٍ واحد (`Host: till.localhost`، سيناريو `paper/html-public-host`) فتطابقت بايتًا ببايت بلا توحيد. لم يُغيَّر الكود: أخذُه من `APP_URL` كان سيُحدث فرقًا لمتجرٍ على نطاقٍ آخر. وخلف nginx يلزم أن يمرّ `Host` و`X-Forwarded-Proto` (موجودان في `deploy/app2`).
 
 2. **Done (verified)** — أمام Laravel الحيّ، الفرقُ صفر (الطفراتُ لم تكتمل، انظر §3):
 
@@ -60,6 +64,8 @@
    - `server/start/routes.ts`: أضف `import './routes_c5.js'`، واحذف سطرَي T3/T3D: ‎`/pos/checkout`‎ و‎`/pos/orders/:number/items/:item`‎ كلاهما مسجَّلٌ في C5 الآن.
    - `server/start/routes.ts`: واحذف معهما ‎`const T3Controller = …`‎ (لا يبقى له استعمال، و‎`npm run build`‎ يرفضه).
    - `server/app/pdf/runtime/pcre.ts`: سطرُ C15 أعلاه.
+   - `server/resources/views/inertia_layout.edge` (T4، لكلّ الصفحات — C5-8): ينقصه من `app.blade.php` الأيقوناتُ الأربع، و`manifest` ووسومُ التطبيق حين يكون المضيفُ مضيفَ `APP_URL`. بلا ذلك لا يُثبَّت الصندوقُ تطبيقًا على الجهاز. لا يُقارَن عندي حتى يُدمج (`SHARED` في `c5/world.mjs`).
+   - من ينقل صفحةً من غير `Admin/*` و`Profile/*`: مجموعةُ المسارات من مجلّد المكوّن (`RouteGroups::FOLDERS`)، لا `merchant` دائمًا. كان الصندوقُ يرسل جدولَ اللوحة كلَّه (131KB بدل 30KB في الصفحة)، ولم يكشفه أيّ اختبار: `compareResponses` في `auto/lib.mjs` لا يقارن من صفحة HTML إلّا خصائصَ Inertia. دالّةُ `shell()` في `c5/world.mjs` تقارن الغلاف، وتصلح لغيري.
    - `t12/data/constants.json` يلزم الورقَ (يولّده `php t12/oracle.php`، و`run-all.sh` يشغّله قبل T12).
    - `server/package.json`: ‏`sharp@0.35` (من C14)، و‎`bcryptjs@^3`‎ (يلزم C4، ويُستورد عبر `settings/http.ts`).
 

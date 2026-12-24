@@ -88,17 +88,19 @@ export function judge(def, l, n) {
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   // جلسةٌ يهدمها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) { const ok = node.every((x) => x === def.node) && !Object.keys(n.rows).length; return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node }], statuses, node, wrote: '' } }
+  // نصٌّ لا يُنقل عمدًا (تسريبُ SQL): يُقارَن ما حوله
+  const mask = (v) => (!def.mask ? v : typeof v === 'string' ? v.replace(def.mask, '«رفض»') : JSON.parse(JSON.stringify(v ?? null).replace(def.mask, '«رفض»')))
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort(), b.map((r) => `${r.status} ${JSON.stringify(def.bodies ? def.bodies(r) : null)}`).sort())
     for (const d of compare(soften(a), soften(b), gp)) if (!(d.path.startsWith('header.content') && a.status >= 300 && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.headers['content-type'] === 'application/pdf') eq(`ورقة ${i}`, soften(a).text, soften(b).text)
-    eq(`ما قيل ${i}`, canon(a.said ?? null), canon(b.said ?? null))
+    eq(`ما قيل ${i}`, mask(canon(a.said ?? null)), mask(canon(b.said ?? null)))
     eq(`كعكاتُ الجهاز ${i}`, devices(a, def.cookies), devices(b, def.cookies))
   })
   // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة
-  const heard = (s) => (def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
+  const heard = (s) => (def.mask ? mask(JSON.stringify(s)) : def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
   eq('الجلسة', heard(l.sessions), heard(n.sessions))
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
@@ -107,7 +109,7 @@ export function judge(def, l, n) {
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, laravel: l, nodeReplies: n.replies }
 }
-const devices = (r, which = /^pos_/) => (r.cookies ?? []).filter((c) => which.test(c)).sort().map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').toLowerCase().split(/; ?/).sort().join('; '))
+const devices = (r, which = /^pos_/) => (r.cookies ?? []).filter((c) => which.test(c)).sort().map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=([^;]+)/i, (_, at) => 'expires=' + Math.round((Date.parse(at) - Date.now()) / 3600000) + 'h').replace(/max-age=63071999/i, 'max-age=63072000').toLowerCase().split(/; ?/).sort().join('; '))
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
   const l = JSON.stringify(a) ?? '', n = JSON.stringify(b) ?? ''

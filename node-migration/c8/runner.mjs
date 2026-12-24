@@ -157,7 +157,7 @@ export async function run(def) {
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   // ما رُفض يُسمّى في السطر: اتّفاقُ النظامين على الرفض لا يُثبت الكتابة
   const refused = Object.values(l.sessions).flatMap((s) => Object.keys(s?.errors?.default?.messages ?? {}))
-  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote: wrote || (refused.length ? `رُفض: ${refused}` : '') }
+  return { laravel: l, name: def.name, ok: !diffs.length, diffs, statuses, node, wrote: wrote || (refused.length ? `رُفض: ${refused}` : '') }
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }

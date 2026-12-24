@@ -32,6 +32,14 @@ const pairs = () => {
     })((k) => id[`n_b-${k}`], (k) => id[`i_b-${k}`][0], id['back_b-sheetgone2'][0], id['check_b-unsure'][0]),
   ].filter(([name], i) => name.startsWith(want) && i % parts === part - 1)
 }
+/** أقربُ الترتيبين وما يفترق عنه: صفًّا صفًّا */
+const nearest = (orders, out) => orders.map((o, i) => { const a = JSON.parse(o)[1], b = JSON.parse(out)[1], d = []; for (const t of new Set([...Object.keys(a), ...Object.keys(b)])) for (const kind of ['inserted', 'updated', 'deleted']) { const x = a[t]?.[kind] ?? [], y = b[t]?.[kind] ?? []; for (const v of y) if (!x.includes(v)) d.push([t, `+ ${t}.${kind} ${v}`]); for (const v of x) if (!y.includes(v)) d.push([t, `- ${t}.${kind} ${v}`]) } return { i, d } }).sort((a, b) => a.d.length - b.d.length)[0]
+/**
+ * عيبٌ في Laravel نفسه ينتظر قرارَ المالك (ج٨-٨): الإلغاءُ يقرأ إجماليَّ الطلب ونقاطَه قبل القفل، فيسحب نقاطَ ما رُدّ من قبل. يُعدّ وحدَه وبجداوله هذه لا غيرها،
+ * ويُطبع كلَّ مرّة؛ وأيُّ جدولٍ آخر (القيودُ والمخزونُ والمعاملات) يُسقط.
+ */
+// [الاسم، الجداول، الترتيبُ الذي وقع فعلًا]؛ وفي الثاني أثرٌ في سجلّ التصحيح وحده: إجماليٌّ قديم بلا مال
+const KNOWN = { 'تصحيح: إنقاصٌ وحذفُ الطلب': ['ج٨-٨', ['activity_logs', 'customers', 'order_edits', 'point_transactions'], 0], 'تصحيح: وسيلةٌ وإنقاص': ['ج٨-٨', ['order_edits'], 1] }
 let failed = 0, seen = 0
 await world(['admin_a', 'admin_e'], async () => {
   const lawful = async () => { const bad = []; for (const [name, sql] of Object.entries(LAWS)) { const rows = await q(sql); if (rows.length > (known[name] ?? 0)) bad.push(`${name}: ${JSON.stringify(rows.slice(-2))}`) } return bad }
@@ -39,16 +47,23 @@ await world(['admin_a', 'admin_e'], async () => {
   for (const [name, [a, b], before, as = 'admin_a', yields = false] of pairs()) {
     for (const [system, url] of [['Laravel', L], ['Node', N]].slice(process.argv.includes('--node') ? 1 : 0)) {
       const shape = (r) => JSON.stringify([r.replies.flat().map((x) => x.status).sort(), loose(r.rows)]), def = (steps) => ({ name, as, steps, before }), bad = []
-      const orders = [shape(await side(url, def([a, b]))), shape(await side(url, def([b, a])))], got = [0, 0, 0]
+      const orders = [shape(await side(url, def([a, b]))), shape(await side(url, def([b, a])))], got = [0, 0, 0, 0]
       // ورقةٌ تُصدر وبنودُها تتغيّر تحتها: يردّها Laravel بلا كتابة ليُعاد إصدارُها، فالنتيجةُ الفعلُ الآخر وحده — بكلّ صفوفه، ومعه حالةُ الردّ المرفوض
       const alone = yields ? (({ replies, rows }) => JSON.stringify([[...replies.flat().map((x) => x.status), 302].sort(), loose(rows)]))(await side(url, def([b]))) : null
+      // تصحيحان للبند نفسه: الثاني يجد البندَ تغيّر بعد أن فُتح، فيُردّ بلا كتابة وبهذه الرسالة وحدها؛ فالنتيجةُ أحدُهما وحده. ورفضٌ بغيرها (إعدادُ الضريبة مثلًا) ليس مقبولًا
+      const first = /^تصحيح:/.test(name) ? await side(url, def([a, b])) : null, statuses = first?.replies.flat().map((x) => x.status).sort(), lone = first ? [JSON.stringify([statuses, loose((await side(url, def([a]))).rows)]), JSON.stringify([statuses, loose((await side(url, def([b]))).rows)])] : []
+      const told = (r) => Object.values(r.sessions).flatMap((x) => Object.values(x?.errors?.default?.messages ?? {}).flat()).join(' | ')
       for (let i = 0; i < (system === 'Node' ? rounds : 2); i++) {
-        const out = shape(await side(url, def([{ parallel: i % 2 ? [b, a] : [a, b] }]))), at = orders.indexOf(out) >= 0 ? orders.indexOf(out) : alone !== null && out === alone ? 2 : -1; seen++
-        if (at < 0) bad.push(`نتيجةٌ ليست أيًّا من الترتيبين: ${out.slice(0, 700)}`); else got[at]++
+        const reply = await side(url, def([{ parallel: i % 2 ? [b, a] : [a, b] }])), out = shape(reply), at = orders.indexOf(out) >= 0 ? orders.indexOf(out) : (alone !== null && out === alone) || (lone.includes(out) && told(reply).startsWith('تغيّر هذا البند من جهازٍ آخر')) ? 2 : -1; seen++
+        if (at < 0) {
+          const near = nearest(orders, out), mark = KNOWN[name]
+          if (mark && near.i === mark[2] && near.d.length && near.d.every(([t]) => mark[1].includes(t))) got[3]++
+          else bad.push(`نتيجةٌ ليست أيًّا من الترتيبين${told(reply) ? ` «${told(reply)}»` : ''}، أقربُها الـ${near.i ? 'ثاني' : 'أوّل'}:\n       ${near.d.map(([, x]) => x.slice(0, 520)).join('\n       ')}`)
+        } else got[at]++
         bad.push(...(await lawful()))
       }
       if (bad.length) failed++
-      console.log(`${bad.length ? 'FAIL' : 'PASS'}  race/${name} — ${system}: ${got[0]} بالأوّل، ${got[1]} بالثاني${got[2] ? `، ${got[2]} رُدّت الورقة` : ''}`); for (const x of [...new Set(bad)].slice(0, 3)) console.log(`   ✗ ${x}`)
+      console.log(`${bad.length ? 'FAIL' : 'PASS'}  race/${name} — ${system}: ${got[0]} بالأوّل، ${got[1]} بالثاني${got[2] ? `، ${got[2]} بواحدٍ ورُدّ الآخر` : ''}${got[3] ? `، ${got[3]} بعيب Laravel المعلوم ${KNOWN[name][0]}` : ''}`); for (const x of [...new Set(bad)].slice(0, 3)) console.log(`   ✗ ${x}`)
     }
   }
 })

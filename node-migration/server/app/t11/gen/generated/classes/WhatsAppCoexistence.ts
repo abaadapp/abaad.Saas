@@ -38,6 +38,7 @@ export class WhatsAppCoexistence {
   static get SYNC_HOURS(): any { return R.once(this, 'SYNC_HOURS', () => 24) }
   static get CLAIM_MINUTES(): any { return R.once(this, 'CLAIM_MINUTES', () => 10) }
   static get CALLED(): any { return R.once(this, 'CALLED', () => "called") }
+  static get FIELDS(): any { return R.once(this, 'FIELDS', () => R.l(WhatsAppCoexistence.ACCOUNT_UPDATE, WhatsAppCoexistence.HISTORY, WhatsAppCoexistence.CONTACTS, WhatsAppCoexistence.ECHOES)) }
   static get KEY(): any { return R.once(this, 'KEY', () => "coexistence_sync") }
   static get PHONE_SENDER(): any { return R.once(this, 'PHONE_SENDER', () => "تطبيق واتساب للأعمال") }
   static get REASONS(): any { return R.once(this, 'REASONS', () => R.m(["PRIMARY_INACTIVITY", "لم يُفتح تطبيق واتساب للأعمال على الهاتف نحو 14 يومًا"], ["COMPANION_INACTIVITY", "لم يُستعمل جهازٌ مرتبطٌ نحو 30 يومًا"], ["ACCOUNT_DISCONNECTED", "فُصل الحساب من التطبيق أو حُذف"], ["BUSINESS_DOWNGRADE", "سُجّل الرقم في واتساب العاديّ بدل واتساب للأعمال"], ["CHANGE_NUMBER", "تغيّر رقم الحساب في التطبيق"], ["USER_RE_REGISTERED", "أُعيد تسجيل الرقم على جهازٍ آخر"])) }

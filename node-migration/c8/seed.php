@@ -31,6 +31,9 @@ $user = fn (string $k) => User::where('email', $k.'@poc.test')->firstOrFail();
 $owner = $user('admin_a'); $ownerB = $user('admin_b'); $ownerE = $user('admin_e');
 [$b1, $b2] = Branch::where('business_id', 1)->orderBy('id')->limit(2)->pluck('id')->all(); $bb = Branch::where('business_id', 2)->orderBy('id')->value('id');
 
+// المتجر 5 بلا ضريبةٍ ولا نقاطٍ ولا سياسةٍ محاسبيّة، أيًّا كان من بذره قبلنا (C2 يشغّلها كلَّها: seed_saud.php). في لقطتنا وحدها، و`db.sh restore` يعيدها.
+DB::table('settings')->where('business_id', 5)->where(fn ($q) => $q->whereIn('key', ['vat_enabled', 'vat_rate', 'vat_number', 'pay_credit', 'pay_card'])->orWhere('key', 'like', 'loyalty\_%')->orWhere('key', 'like', 'accounting\_policy.%'))->delete();
+
 // ───── C8_POLICIES (c8/policies.mjs): السياساتُ مشغَّلةٌ في متجرَي القسم من أوّل السنة، والبوتيكاتُ مصنَّفةٌ بجواب المالك كما في اختبارات Laravel ─────
 if ($policies = array_filter(explode(',', (string) getenv('C8_POLICIES')))) {
     foreach ([1, 5] as $bid) { foreach ($policies as $key) {

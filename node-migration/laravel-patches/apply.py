@@ -76,11 +76,3 @@ def routes(s):
 edit('app/Providers/AppServiceProvider.php', provider)
 edit('bootstrap/app.php', bootstrap)
 edit('routes/web.php', routes)
-
-
-def paymob(s):
-    # عنوانُ Paymob ثابتٌ في Laravel لا إعداد: في مرجع الاختبار منفذٌ مغلق، وبديلُ C6 يضع عنوانه مكانه ويعيده. لا اتّصالَ بالمزوّد الحقيقيّ
-    return s.replace(once(s, "public const BASE = 'https://oman.paymob.com';"), "public const BASE = 'http://127.0.0.1:9'; // T4C: مرجع الاختبار")
-
-
-edit('app/Support/Store/Paymob.php', paymob)

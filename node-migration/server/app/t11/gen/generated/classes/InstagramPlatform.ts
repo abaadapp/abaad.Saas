@@ -1,5 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { InstagramLink } from './InstagramLink.js'
 import { Setting } from './Setting.js'
 import { R, F } from '../../runtime/index.js'
 
@@ -8,9 +9,10 @@ export class InstagramPlatform {
   static get ALL(): any { return R.once(this, 'ALL', () => "all") }
   static get PILOT(): any { return R.once(this, 'PILOT', () => "pilot") }
   static get CONFIG_KEY(): any { return R.once(this, 'CONFIG_KEY', () => "instagram_config_id") }
-  static get MODE_KEY(): any { return R.once(this, 'MODE_KEY', () => "instagram_link") }
   static get MODES(): any { return R.once(this, 'MODES', () => R.l(InstagramPlatform.OFF, InstagramPlatform.PILOT, InstagramPlatform.ALL)) }
+  static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
+  static get MODE_KEY(): any { return R.once(this, 'MODE_KEY', () => "instagram_link") }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "instagram_link_pilot") }
 
   static async allows($businessId: any): Promise<any> {
@@ -61,6 +63,11 @@ return InstagramPlatform.ids(R.s((await InstagramPlatform.value(InstagramPlatfor
   static signingSecrets(): any {
 
 return F.array_values(F.array_filter(R.l(InstagramPlatform.appSecret()), (($s: any): any => ($s !== ""))));
+  }
+
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await InstagramPlatform.mode())], ["pilot", (await InstagramPlatform.pilot())], ["modes", InstagramPlatform.MODES], ["pilot_max", InstagramPlatform.PILOT_MAX], ["config_id", (await InstagramPlatform.configId())], ["app_ready", ((InstagramPlatform.appId() !== "") && (InstagramPlatform.appSecret() !== ""))], ["configured", (await InstagramPlatform.configured())], ["redirect_uri", InstagramLink.redirectUri()], ["webhook_url", F.route("webhooks.instagram")], ["verify_token", InstagramPlatform.verifyToken()], ["deauthorize_url", F.route("webhooks.instagram.deauthorize")], ["deletion_url", F.route("webhooks.instagram.deletion")], ["scopes", InstagramLink.SCOPES], ["fields", InstagramLink.FIELDS]);
   }
 
   static async value($key: any): Promise<any> {

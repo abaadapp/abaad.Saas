@@ -2,6 +2,7 @@
  * C9 — بابُ الواجهة العامّة: ما بين الطلب والمتحكّم المولَّد من Laravel (front/generated).
  * الترتيبُ ترتيبُ مجموعة web: جلسةٌ (ولو لزائر) ← CSRF ← throttle ← اللغة ← المتحكّم، ثمّ الردُّ بترويساته وكعكاته، وختمُ التغيّر آخرًا.
  */
+import { securityHeaders } from '../../settings/headers.js'
 import './runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
@@ -78,11 +79,13 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const get = ctx.request.method() === 'GET'
   const write = !get && ctx.request.method() !== 'HEAD'
   const done = async () => call.bare ? undefined : close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
-  if (write && !call.bare && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
+  // ما يُردّ قبل الصفحة (419 و429): ترويساتُ الأمان عليه أيضًا (ج٤-٩)، و‎Cache-Control‎ كما تكتبها Symfony
+  const early = () => { ctx.response.header('Cache-Control', 'no-cache, private'); for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(name, value) }
+  if (write && !call.bare && !csrfOk(ctx, v.session)) { early(); await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
-    if (h.limited) { await done(); return tooMany(ctx, h, 'ar') }
+    if (h.limited) { early(); await done(); return tooMany(ctx, h, 'ar') }
     ctx.response.header('X-RateLimit-Limit', String(h.limit)).header('X-RateLimit-Remaining', String(h.remaining))
   }
   const locale = await localeFor(v.user, v.session)

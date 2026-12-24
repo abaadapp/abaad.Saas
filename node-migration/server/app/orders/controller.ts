@@ -11,7 +11,6 @@ import * as preparation from './preparation.js'
 import * as task from './task_details.js'
 import { behind, type Guards } from './gate.js'
 import * as files from './order_files.js'
-import * as edit from './order_edit.js'
 import * as acts from './acts.js'
 import * as portal from './portal_admin.js'
 
@@ -59,13 +58,13 @@ export default class OrdersController {
   ordersStatusNotice = behind(orderDetail.statusNotice)
   ordersDetails = behind(orderDetail.updateDetails)
 
-  ordersItemUpdate = behind(edit.update)
-  ordersItemAddon = behind(edit.addon)
-  ordersItemStore = behind(edit.store)
-  ordersItemReplace = behind(edit.replace)
-  ordersItemNote = behind(edit.note)
-  ordersPayment = behind(edit.payment)
-  ordersBalance = behind(edit.collect)
+  ordersItemUpdate = behind(acts.editItem)
+  ordersItemAddon = behind(acts.editAddon)
+  ordersItemStore = behind(acts.editStore)
+  ordersItemReplace = behind(acts.editReplace)
+  ordersItemNote = behind(acts.editNote)
+  ordersPayment = behind(acts.editPayment)
+  ordersBalance = behind(acts.editCollect)
 
   ordersStatus = behind(acts.status)
   ordersDestroy = behind(acts.destroy)

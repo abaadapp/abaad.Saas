@@ -1,6 +1,6 @@
 /** C4 — ما يلزم القسمَ من PHP: ترميزُ الاستعلام وصيغُ الأعداد والتواريخ */
-import { isArr, PhpArray, str } from '../core/validation/php.js'
-import { parseStr as parse } from '../core/validation/normalise.js'
+import { fromBytes, isArr, PhpArray, smartCompare, str, toBytes, type PhpValue } from '../core/validation/php.js'
+import { parseStr as parse, urldecode } from '../core/validation/normalise.js'
 import { rawurlencode } from '../t5/php.js'
 export { rawurlencode }
 
@@ -15,14 +15,31 @@ export function httpBuildQuery(data: PhpArray, prefix = ''): string {
   }
   return out.join('&')
 }
-/** Symfony Request::normalizeQueryString: ‎parse_str‎ ثمّ ‎ksort‎ ثمّ ‎http_build_query‎ */
+/** ‎ksort‎: مفتاحان رقميّان يُقارَنان عددًا (صحيحين كانا أو نصّين)، وما سواهما حرفًا */
+const byKey = ([a]: [string, unknown], [b]: [string, unknown]) => smartCompare(a, b)
+/**
+ * Symfony ‎Request::normalizeQueryString‎: ‎HeaderUtils::parseQuery‎ ثمّ ‎ksort‎ ثمّ ‎http_build_query‎.
+ * ‎parse_str‎ وحدها تجعل النقطةَ والمسافةَ في أوّل المفتاح شرطةً سفليّة؛ وSymfony تُرمّز أوّلَه بالستّ عشريّ قبلها وتفكّه بعدها فيبقى كما كُتب.
+ */
 export function parseStr(raw: string): string {
-  const data = parse(raw)
-  const keys = [...data.entries()]
-    .map(([k]) => k)
-    .sort((a, b) => Buffer.compare(Buffer.from(String(a)), Buffer.from(String(b))))
-  return keys
-    .map((k) => httpBuildQuery(PhpArray.of([[k, data.get(k)!]])))
+  const cut = (s: string) => (s.includes('\0') ? s.slice(0, s.indexOf('\0')) : s)
+  const parts = raw.split('&').map((part) => {
+    const text = cut(part)
+    const eq = text.indexOf('=')
+    const key = cut(urldecode(eq < 0 ? text : text.slice(0, eq))).replace(/^ +/, '')
+    const at = key.indexOf('[')
+    const head = toBytes(at < 0 ? key : key.slice(0, at)).toString('hex')
+    return head + (at < 0 ? '' : rawurlencode(key.slice(at))) + (eq < 0 ? '' : text.slice(eq))
+  })
+  const plain = (hex: string) => fromBytes(Buffer.from(hex, 'hex'))
+  return [...parse(parts.join('&')).entries()]
+    .map(([k, v]): [string, PhpValue] => {
+      const key = String(k)
+      const at = key.indexOf('_') // قوسٌ لم يُغلق: كتبته parse_str شرطةً
+      return [at < 0 ? plain(key) : `${plain(key.slice(0, at))}[${key.slice(at + 1)}`, v]
+    })
+    .sort(byKey)
+    .map(([k, v]) => httpBuildQuery(PhpArray.of([[k, v]])))
     .filter(Boolean)
     .join('&')
 }

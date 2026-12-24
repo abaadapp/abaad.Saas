@@ -163,6 +163,16 @@ export const guestLanguage: Handler = async (w) => {
   return { back: true }
 }
 
+/** لغةُ الداخل: تفضيلُه هو لا إعدادُ متجر */
+export const language: Handler = async (w) => {
+  const { locale } = await w.request.validateSet(languageRules.update())
+  w.session.put('locale', locale)
+  await db.query(`update users set locale = $2, updated_at = ${NOW} where id = $1 and locale is distinct from $2`, [w.user!.id, locale])
+  await w.log('updated', 'غيّر لغة النظام إلى: ' + locale)
+  const msg = locale === 'ar' ? 'تم تغيير اللغة إلى العربية' : 'Language changed to English'
+  return { back: true, toast: { msg, type: 'success' } }
+}
+
 export const subscriptionExpired: Handler = async (w) => {
   if ((await blockReason(w.user)) !== 'subscription_expired')
     return { to: route(P.isSuperAdmin(w.user!) ? 'super-admin.dashboard' : 'admin.dashboard') }

@@ -2,7 +2,7 @@
 //   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--left: ما بقي في results/mutants-left.json على كلّ ما يمرّ به] [--left --pages: ما بقي على كلّ صفحةٍ وفاعل] [--left --locks: ما بقي على السيناريوهات المتزامنة] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
 // حكمُ Laravel يُحسب مرّةً لكلّ سيناريو، ثمّ يُعاد Node وحده بكلّ طفرةٍ على ما يمرّ بها من سيناريوهات حتى يختلف.
 import { execSync, spawn, spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { instrument } from './instrument.mjs'
 import { compare, NODE, side } from './runner.mjs'
@@ -26,7 +26,7 @@ async function restart() {
   for (let i = 0; i < 200; i++) { if ((await fetch(`http://127.0.0.1:${PORT}/admin/suppliers`, { method: 'POST' }).catch(() => null))?.status === 419) return true; await new Promise((r) => setTimeout(r, 100)) }
   throw new Error('لم يُقلع الخادم: ' + readFileSync(resolve(POC, 'results/adonis-serve.log'), 'utf8').slice(-1500))
 }
-mkdirSync(KEEP, { recursive: true }); cpSync(DIR, KEEP, { recursive: true })
+rmSync(KEEP, { recursive: true, force: true }); cpSync(DIR, KEEP, { recursive: true })
 const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), survived = [], untouched = []; let killed = 0, flaky = 0, dirty = true, list = []
 try {
   const sites = instrument(DIR)

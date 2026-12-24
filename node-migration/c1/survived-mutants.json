@@ -1,50 +1,37 @@
 [
  {
   "file": "server/app/core/validation/timelib.ts",
-  "line": "685",
-  "mutation": "if (!u) return → never returns",
-  "reached_by": "a relative number followed by a word that is not a unit (5 foo)"
- },
- {
-  "file": "server/app/core/validation/timelib.ts",
-  "line": "986",
-  "mutation": "haveSp && type is weekday → ||",
-  "reached_by": "ago after a special weekday form (last fri of … ago)"
- },
- {
-  "file": "server/app/core/validation/timelib.ts",
-  "line": "1152",
-  "mutation": "diff < 0 → <= 0",
-  "reached_by": "a weekday name together with a negative day offset, when both fall on the same weekday"
- },
- {
-  "file": "server/app/core/validation/timelib.ts",
   "line": "1199 (a)",
   "mutation": "first && → ||",
-  "reached_by": "a local time beside a clock change, in a string that names a zone with summer time"
+  "reached_by": "a local time beside a clock change, in a string that names a zone with summer time",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
  },
  {
   "file": "server/app/core/validation/timelib.ts",
   "line": "1199 (b)",
   "mutation": "second && → ||",
-  "reached_by": "same"
+  "reached_by": "same",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
  },
  {
   "file": "server/app/core/validation/timelib.ts",
   "line": "1199 (c)",
   "mutation": "third && → ||",
-  "reached_by": "same"
+  "reached_by": "same",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
  },
  {
   "file": "server/app/core/validation/timelib.ts",
   "line": "1207",
   "mutation": "< → <=",
-  "reached_by": "same, exactly one second at the end of the skipped hour"
+  "reached_by": "same, exactly one second at the end of the skipped hour",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
  },
  {
   "file": "server/app/core/validation/timelib.ts",
   "line": "1213",
   "mutation": "< → <=",
-  "reached_by": "same, exactly one second at the change"
+  "reached_by": "same, exactly one second at the change",
+  "why_accepted": "needs free text that names a zone with summer time; no screen or client of the system sends one, and Asia/Muscat has none (c1/date_usage.mjs: 0 of 17,781 real-format strings change)"
  }
 ]

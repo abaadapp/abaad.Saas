@@ -189,10 +189,11 @@ function odsTable(table: Node, bounds: Bounds): Grid {
       const formula = attr(cell, TABLE, 'formula')
       const literal = formula === null ? null : excelFormula(formula.slice(Math.max(formula.indexOf(':='), 0) + 1))
       for (const c of columns) {
-        if (!grid.allow(row, c)) continue
+        // الفارغةُ تُسأل عنها الحدودُ ولا تُكتب، ولو تكرّر صفُّها مليون مرّة
+        if (!grid.allow(row, c) || (literal === null && value === undefined)) continue
         for (let r = 0; r < repeat; r++) {
           if (literal !== null) grid.formula(row + r, c, literal, value)
-          else if (value !== undefined) grid.set(row + r, c, value)
+          else grid.set(row + r, c, value!)
         }
       }
     }

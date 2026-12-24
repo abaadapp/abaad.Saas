@@ -1,6 +1,6 @@
 # مسارات C12 — مولَّد: `node c12/routes.mjs` (لا يُحرَّر بيد)
 
-113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 93. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
+113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 94. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
 
 | الطريقة | المسار | الاسم | المتحكّم | الوسائط | الخدمات (مسح ثابت) | النوع | Node |
 |---|---|---|---|---|---|---|---|
@@ -15,7 +15,7 @@
 | GET | `/businesses/create` | businesses.create | PageController@businessesCreate | auth → role:super_admin → tenant | BusinessTypes, Sectors, NewMerchantSubscription, Roles, Business, Plan, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
 | GET | `/businesses/export-pdf` | businesses.exportPdf | PdfController@businessesReport | auth → role:super_admin → tenant | PdfRows, BusinessesList, Activity, Pdf, Invoice, PlatformPaper, Setting, SignupRequestDocument | pdf · money | — |
 | GET | `/businesses/purges` | businesses.purges | PageController@businessesPurges | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Activity, Offsite, Stages, Vault, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
-| GET | `/businesses/purges/{runId}/download` | businesses.purgeDownload | BusinessController@purgeDownload | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Vault, Activity | read | — |
+| GET | `/businesses/purges/{runId}/download` | businesses.purgeDownload | BusinessController@purgeDownload | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Vault, Activity | read | node |
 | GET | `/businesses/self-signups` | businesses.self-signups.index | SelfSignupController@index | auth → role:super_admin → tenant | SelfSignupsList, Pagination, Search | read | node |
 | GET | `/businesses/xlsx` | businesses.xlsx | ReportExportController@businessesXlsx | auth → role:super_admin → tenant | Activity, Exports, BusinessesList | read | node |
 | POST | `/businesses/{business}/addendum` | businesses.addendum | UnifiedAgreementController@addendum | auth → role:super_admin → tenant → throttle:20,1 | Business, AddonOrder, UnifiedAgreement | write | node |

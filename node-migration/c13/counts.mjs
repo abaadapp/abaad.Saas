@@ -30,7 +30,9 @@ const ST = ['complete', 'partial501', 'registered-untested', 'not-ported']
 const SEEN_501 = JSON.parse(readFileSync(new URL('./seen-501.json', import.meta.url)))
 /** answers as Laravel ships it today; the switched-off state is not ported */
 const SHIPPED = JSON.parse(readFileSync(new URL('./as-shipped.json', import.meta.url))).names
-const strict = (r) => { const e = st.routes[rkey(r)]; if (e.status === 'complete' && SHIPPED[r.name]) return 'closed as shipped'; if (['complete', 'registered-untested'].includes(e.status) && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
+/** a reachable 501 the owner names himself */
+const DECLARED = JSON.parse(readFileSync(new URL('./declared-501.json', import.meta.url))).names
+const strict = (r) => { const e = st.routes[rkey(r)]; if (['complete', 'registered-untested'].includes(e.status) && DECLARED[r.name]) return 'partial501'; if (e.status === 'complete' && SHIPPED[r.name]) return 'closed as shipped'; if (['complete', 'registered-untested'].includes(e.status) && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
 const rows = man.routes.filter((r) => r.method && !r.ref_patch)
 const count = (list, f) => { const c = {}; for (const r of list) { const s = f(r); c[s] = (c[s] ?? 0) + 1 } return c }
 const tool = (r) => st.routes[rkey(r)].status

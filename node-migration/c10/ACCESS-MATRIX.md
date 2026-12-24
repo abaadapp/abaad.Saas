@@ -1,6 +1,6 @@
 # C10 — مصفوفة الدخول (مولَّدة: `node c10/matrix.mjs`)
 
-56 مسارًا، 1039 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`≠` حيث يختلفان. الكتابةُ بمدخلٍ فارغ، والمعرّفُ 999999 لا وجودَ له.
+76 مسارًا، 1413 قرارًا، المختلف: 0. القيمةُ حالةُ Laravel وNode معًا، و`≠` حيث يختلفان. الكتابةُ بمدخلٍ فارغ، والمعرّفُ 999999 لا وجودَ له.
 «بلا رمز»: داخلٌ (admin_a) بلا رمز CSRF · «support:»: مديرُ المنصّة داخلًا باسم المستخدم (متجرُ admin_c منتهي الاشتراك) · «suspended:»: أُوقف وجلستُه مفتوحة.
 
 | المسار | guest | بلا رمز | admin_a | manager_a | accountant_a | inventory_a | sales_a | delivery_a | cashier_a | manual_a | manualempty_a | admin_b | admin_c | admin_e | super | psales | support:admin_a | support:admin_c | suspended:sales_a |
@@ -39,6 +39,7 @@
 | GET /admin/subscription/addons | 302 / | — | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 200 | 302 /subscription-expired | 200 | 302 /super-admin/dashboard | 403 | 200 | 200 | 302 / |
 | POST /admin/subscription/addons | 302 / | 419 | 302 /admin/dashboard | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /subscription-expired | 302 /admin/dashboard | 302 /super-admin/dashboard | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 302 / |
 | PUT /admin/subscription/addons/{id}/renews | 302 / | 419 | 302 /admin/dashboard | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /subscription-expired | 302 /admin/dashboard | 302 /super-admin/dashboard | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 302 / |
+| GET /app | 302 / | — | 200 | 200 | 200 | 200 | 200 | 200 | 302 /pos | 302 /pos | 403 | 200 | 302 /subscription-expired | 200 | 302 /super-admin/dashboard | 403 | 200 | 200 | 302 / |
 | GET /demo-login/{role} | 302 / | — | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / |
 | POST /forget-device | 302 / | 419 | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 / | 302 /pos | 302 /pos | 302 /pos | 302 /pos | 302 /super-admin/crm/leads | 302 /pos | 302 /pos | 302 /pos |
 | GET /forgot-password | 200 | — | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
@@ -61,3 +62,22 @@
 | GET /reset-password/{token} | 200 | — | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 | 200 |
 | POST /stop-impersonating | 302 / | 419 | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 / | 302 /super-admin/businesses | 302 /super-admin/businesses | 302 / |
 | GET /subscription-expired | 302 / | — | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 200 | 302 /admin/dashboard | 302 /super-admin/dashboard | 302 /admin/dashboard | 302 /admin/dashboard | 200 | 302 /admin/dashboard |
+| POST /super-admin/crm/language | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/clear | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/dismiss | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/done | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| GET /super-admin/crm/notifications/feed | 302 / | — | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | 403 | 403 |
+| GET /super-admin/crm/notifications/history | 302 / | — | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/open | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/reopen | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| POST /super-admin/crm/notifications/snooze | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 302 /admin/dashboard | 403 | 403 | 403 |
+| POST /super-admin/language | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/clear | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/dismiss | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/done | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| GET /super-admin/notifications/feed | 302 / | — | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 403 | 403 | 403 |
+| GET /super-admin/notifications/history | 302 / | — | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/open | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/reopen | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| POST /super-admin/notifications/snooze | 302 / | 419 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 /admin/dashboard | 403 | 403 | 403 | 403 |
+| GET /super-admin/search | 302 / | — | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 403 | 403 | 403 | 403 |

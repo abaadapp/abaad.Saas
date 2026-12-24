@@ -63,6 +63,28 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.help.store': [C, 'helpStore'],
   'admin.help.reply': [C, 'helpReply'],
   'admin.help.attachment': [C, 'helpFile'],
+
+  // المنصّة: مديرُها وموظّفُ مبيعاتها
+  'admin.dashboard.app': [C, 'appHome'],
+  'super-admin.search': [C, 'platformSearch'],
+  'super-admin.language.update': [C, 'language'],
+  'super-admin.notifications.feed': [C, 'bellFeed'],
+  'super-admin.notifications.dismiss': [C, 'bellDismiss'],
+  'super-admin.notifications.clear': [C, 'bellClear'],
+  'super-admin.notifications.open': [C, 'bellOpen'],
+  'super-admin.notifications.done': [C, 'bellDone'],
+  'super-admin.notifications.snooze': [C, 'bellSnooze'],
+  'super-admin.notifications.reopen': [C, 'bellReopen'],
+  'super-admin.notifications.history': [C, 'bellHistory'],
+  'super-admin.crm.language.update': [C, 'language'],
+  'super-admin.crm.notifications.feed': [C, 'bellFeed'],
+  'super-admin.crm.notifications.dismiss': [C, 'bellDismiss'],
+  'super-admin.crm.notifications.clear': [C, 'bellClear'],
+  'super-admin.crm.notifications.open': [C, 'bellOpen'],
+  'super-admin.crm.notifications.done': [C, 'bellDone'],
+  'super-admin.crm.notifications.snooze': [C, 'bellSnooze'],
+  'super-admin.crm.notifications.reopen': [C, 'bellReopen'],
+  'super-admin.crm.notifications.history': [C, 'bellHistory'],
 }
 registerFromManifest(ROUTES)
 registerFromManifest({ logout: [C, 'logout'] }, { onlyMethods: ['GET'] })

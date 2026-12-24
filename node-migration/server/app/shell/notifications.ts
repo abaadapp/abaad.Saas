@@ -21,15 +21,17 @@ const refused = (outcome: string, status: number, reason: string, more: Row = {}
   status,
 })
 
-export const feed: Handler = async (w) => {
-  const hidden = w.user!.flags.boutiquesHold && P.productsOnly(w.user!)
+async function lastOrder(w: Web): Promise<Row | null> {
   const { branch } = await tillOf(reading(w), w.session.get('current_branch'))
-  const latest = hidden
-    ? null
-    : await first(
-        `select id, number, customer_name, total from orders where business_id = $1 and is_held = false and status <> $2 and ($3::bigint is null or branch_id = $3) order by id desc limit 1`,
-        [w.bid, C.ORDER_CANCELLED, branch]
-      )
+  return first(
+    `select id, number, customer_name, total from orders where business_id = $1 and is_held = false and status <> $2 and ($3::bigint is null or branch_id = $3) order by id desc limit 1`,
+    [w.bid, C.ORDER_CANCELLED, branch]
+  )
+}
+export const feed: Handler = async (w) => {
+  // ومن لا متجرَ له فلا آخرَ طلبٍ له
+  const hidden = !w.bid || (w.user!.flags.boutiquesHold && P.productsOnly(w.user!))
+  const latest = hidden ? null : await lastOrder(w)
   const { count, items, snoozed, done } = await notificationFeed(w)
   return {
     json: {
@@ -56,8 +58,9 @@ const dismissKey = async (w: Web, key: string): Promise<void> => {
     [w.user!.id, key]
   )
 }
+/** أخبارُ من لا متجرَ له لا تُتابَع: لا يُبحث له عن صفّ، فلا يُكتب صفٌّ بلا متجر */
 const mine = async (w: Web, key: string): Promise<Item | null> =>
-  (await allNotifications(w)).find((i) => i.key === key) ?? null
+  !w.bid ? null : (await allNotifications(w)).find((i) => i.key === key) ?? null
 export const dismiss: Handler = async (w) => {
   const { key } = await w.request.validateSet(rules.dismiss())
   const item = await mine(w, key)

@@ -5,6 +5,8 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { renderShell } from './t4_controller.js'
+import { sealHeaders } from '../settings/headers.js'
+import { amendSession } from '../settings/session.js'
 import { abortPage, platformGuard, type Kind } from '../t12/guard.js'
 import { C12, featureMapNoBusiness, paginateBag, pinNormalizedUrl, platformCurrency, queryBag } from '../t12/shared.js'
 import { leavesOf, phpValue, scalarOf } from '../t12/query.js'
@@ -21,7 +23,10 @@ import { diffForHumans } from '../t12/human.js'
 import { phpJson } from '../t5/php.js'
 
 async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any> | null>) {
+  let inside = false
+  sealHeaders(ctx, () => inside)
   const g = await platformGuard(ctx, route, kind)
+  inside = !('guest' in g)
   if ('stop' in g) return g.stop
   if (!pinNormalizedUrl(ctx)) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('unbalanced brackets in a query key (parse_str)')).send('T12: not ported')
   const props = await build(g as any)
@@ -30,6 +35,12 @@ async function page(ctx: HttpContext, route: string, kind: Kind, component: stri
   try { shared = await platformShared(ctx, g.user, await localeFor(g.user, g.session)) } catch (e) {
     if (e instanceof NotPortedData) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent(e.message)).send('T12: not ported')
     throw e
+  }
+  // Inertia::clearHistory() مرّةً بعد الدخول: العلامةُ تُستهلك من الجلسة كما يفعل Laravel، وإلّا مُحي سجلُّ المتصفّح في كلّ صفحة
+  const { clear_history: clear, ...inertia } = g.session.inertia ?? {}
+  if (clear && g.sid) {
+    ctx.inertia.clearHistory()
+    await amendSession(g.sid, { put: { inertia: Object.keys(inertia).length ? inertia : [] } })
   }
   return renderShell(ctx, g.user, g.session, component, { ...props, ...shared }, null, featureMapNoBusiness())
 }

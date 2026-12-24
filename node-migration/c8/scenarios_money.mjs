@@ -9,6 +9,7 @@ export default function money(id, add, { set, EN }) {
   const cod = (name, steps, { as = 'admin_a', ...more } = {}) => add(`cod/${name}`, as, steps, more), C = collectOf(id), key = (n) => `key-${n}`
   const cancel = (k) => ({ path: `/admin/orders/${id[`n_p-${k}`]}`, method: 'DELETE', from: '/admin/orders' }), to = (k, status) => ({ path: `/admin/orders/${id[`n_p-${k}`]}/status`, method: 'POST', body: { status }, from: '/admin/orders' })
   cod('نقدًا كاملًا', C('credit'), { expect: 302 }); cod('بعضُه', C('credit', { amount: 1.1 })); cod('بعضُه ثمّ باقيه ثمّ زيادة', [C('credit', { amount: 1 }), C('credit', { amount: 2.15, request_key: key(2) }), C('credit', { amount: 0.5, request_key: key(3) })])
+  cod('بكاشيرٍ زال', C('credit'), { session: { pos_cashier_id: 999999 } }); cod('بكاشيرٍ مختار', C('credit'), { session: { pos_cashier_id: id.cashier_a } })
   cod('أكثرُ من الباقي', C('credit', { amount: 5 })); cod('والزائدُ رصيد', C('credit', { amount: 5, leave_excess: true })); cod('والزائدُ رصيدٌ على مسدَّدة', [C('credit'), C('credit', { amount: 5, leave_excess: true, request_key: key(2) })])
   for (const m of ['بطاقة', 'تحويل', 'شيك', 'تحويل بنكي', 'Paymob', 'ذهب', '']) cod(`وسيلة ${m || 'فارغة'}`, C('credit', { method: m }))
   const [bank, theirs] = [id.bank_a, id.bank_b]

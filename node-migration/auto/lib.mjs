@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { unzip } from '../c2/unzip.mjs'
+export { moments, recordedClock } from './moments.mjs'
+export { compareLinked } from './links.mjs'
 export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
@@ -104,6 +106,9 @@ function sheetDiff(a, b) {
 }
 /** مرجعُ الاختبار يعمل بـAPP_DEBUG=true فيزيد Laravel هذه الحقول على JSON الخطأ؛ ليست في الإنتاج (LARAVEL-DIFFERENCES، T5A و). الحالةُ والرسالةُ وما عداها يُقارَن */
 const undebug = (r) => { if (r.status < 400 || !r.json?.exception || !Array.isArray(r.json.trace)) return r.json; const { exception, file, line, trace, previous, ...rest } = r.json; return rest }
+/** فرقٌ مقصودٌ بقرار المالك (2026-12-24، ج٤-٩): Node يكتب ترويسات الأمان على ما يخرج من Laravel قبل وسيطها — 419 و429 و401 وتحويلُ الزائر، و404 لعنوانٍ لا يطابق مسارًا — وبقيمتها حرفًا. وما نقص عند Node، أو خالف القيمة، أو كان في ردٍّ آخر، يبقى فرقًا */
+export const EVERYWHERE = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000; includeSubDomains' }
+export const beforeTheMiddleware = (l) => [401, 404, 419, 429].includes(l.status) || (l.status === 302 && /^\/(login)?$/.test(l.location ?? "x"))
 export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const g = noGaps ? { props: [] } : gp
   const diffs = []
@@ -112,6 +117,7 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const ign = new Set(gp.headers_ignored.map((x) => x.name))
   for (const k of new Set([...Object.keys(l.headers), ...Object.keys(n.headers)])) {
     if (ign.has(k) || k === 'vary') continue
+    if (l.headers[k] == null && EVERYWHERE[k] !== undefined && n.headers[k] === EVERYWHERE[k] && beforeTheMiddleware(l)) continue
     if (SECURITY.has(k)) { const f = (h) => (h[k] ?? '').replace(/'nonce-[^']+'/g, "'nonce-«n»'").split(k === 'cache-control' ? /,\s*/ : '\0').sort().join(', '); if (f(l.headers) !== f(n.headers)) diffs.push({ path: `header.${k}`, laravel: l.headers[k] ?? '«absent»', node: n.headers[k] ?? '«absent»' }); continue }
     const a = hostUnify((l.headers[k] ?? '').split(';')[0].trim()), b = hostUnify((n.headers[k] ?? '').split(';')[0].trim())
     if (a !== b && (l.status < 300 || l.status >= 400)) diffs.push({ path: `header.${k}`, laravel: l.headers[k], node: n.headers[k] })

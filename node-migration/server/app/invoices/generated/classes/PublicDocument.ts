@@ -17,6 +17,15 @@ export class PublicDocument {
     return $document != null && F.in_array(R.cls($document), PublicDocument.PUBLIC, true)
   }
 
+  static async find($token: any): Promise<any> {
+    $token = R.s($token)
+    return await R.call(
+      R.call(DocumentLink.query().with('linkable', 'business'), 'where', ['token', $token]),
+      'first',
+      []
+    )
+  }
+
   static async token($document: any): Promise<any> {
     let $businessId: any, $link: any
     if (

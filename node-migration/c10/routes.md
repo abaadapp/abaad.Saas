@@ -1,6 +1,6 @@
 # C10 — المسارات والخدمات (مولَّد: `node c10/routes.mjs`)
 
-66 مسارًا؛ مسجَّلٌ في Node 66. عمودُ الخدمات مسحٌ نصّيّ لجسم الدالّة.
+86 مسارًا؛ مسجَّلٌ في Node 86. عمودُ الخدمات مسحٌ نصّيّ لجسم الدالّة.
 
 | الطريقة | المسار | الاسم | الوسائط بعد web | الدالّة | الخدمات | النوع | المال | في Node |
 |---|---|---|---|---|---|---|---|---|
@@ -48,6 +48,7 @@
 | GET | `/admin/subscription/addons` | admin.subscription.addons | auth export.tenant tenant business panel ability plan | SubscriptionAddonController@index | AddonViews::forMerchant، Demo::displayCurrency، Permissions::isOwner | قراءة | مبالغ | C10 |
 | POST | `/admin/subscription/addons` | admin.subscription.addons.request | auth export.tenant tenant business panel ability plan throttle:10,1 | SubscriptionAddonController@request | Permissions::isOwner، SubscriptionAddon::where، AddonOrders::request | كتابة | مبالغ | C10 |
 | PUT | `/admin/subscription/addons/{id}/renews` | admin.subscription.addons.renews | auth export.tenant tenant business panel ability plan | SubscriptionAddonController@renews | BusinessAddon::where، AddonOrders::setRenews | كتابة | مبالغ | C10 |
+| GET | `/app` | admin.dashboard.app | auth export.tenant tenant business plan | DashboardController@app | Permissions::entersBySections، Permissions::homeFor، Permissions::routeAction، Permissions::sectionFromRoute، Permissions::seesDashboardMoney، Demo::todayCards | قراءة | — | C10 |
 | GET | `/demo-login/{role}` | demo.login | — | LoginController@demo | User::where، PosTerminal::rememberBusiness | كتابة | — | C10 |
 | POST | `/forget-device` | device.forget | — | LoginController@forgetDevice | PosTerminal::forget، Permissions::homeFor | كتابة | — | C10 |
 | GET | `/forgot-password` | password.request | — | PasswordResetController@request |  | قراءة | — | C10 |
@@ -70,3 +71,22 @@
 | GET | `/reset-password/{token}` | password.reset | — | PasswordResetController@reset |  | قراءة | — | C10 |
 | POST | `/stop-impersonating` | impersonate.stop | auth | ImpersonationController@stop | User::find، TenantSwitch::reset، Tenancy::blockReason، UserSessions::supportStillValid، Activity::log | كتابة | — | C10 |
 | GET | `/subscription-expired` | subscription.expired | auth | SubscriptionExpiredController@__invoke | Tenancy::blockReason، Setting::whereNull | قراءة | مبالغ | C10 |
+| POST | `/super-admin/crm/language` | super-admin.crm.language.update | auth role:platform_sales tenant | LanguageController@update | Activity::log | كتابة | — | C10 |
+| POST | `/super-admin/crm/notifications/clear` | super-admin.crm.notifications.clear | auth role:platform_sales tenant | NotificationController@clear | Demo::allNotifications، Notifications::kindOfItem، DismissedNotification::firstOrCreate | كتابة | — | C10 |
+| POST | `/super-admin/crm/notifications/dismiss` | super-admin.crm.notifications.dismiss | auth role:platform_sales tenant | NotificationController@dismiss | Notifications::resolveOf، Notifications::kindOfItem، DismissedNotification::firstOrCreate | كتابة | — | C10 |
+| POST | `/super-admin/crm/notifications/done` | super-admin.crm.notifications.done | auth role:platform_sales tenant | NotificationController@done | Notifications::kindOfItem، Notifications::resolveOf | كتابة | — | C10 |
+| GET | `/super-admin/crm/notifications/feed` | super-admin.crm.notifications.feed | auth role:platform_sales tenant | NotificationController@feed | Demo::bid، BoutiqueAccess::hidesSales، Order::where، Demo::currentBranchId، Demo::notificationFeed، Demo::customerLabel | قراءة | — | C10 |
+| GET | `/super-admin/crm/notifications/history` | super-admin.crm.notifications.history | auth role:platform_sales tenant | NotificationController@history | NotificationState::where | قراءة | — | C10 |
+| POST | `/super-admin/crm/notifications/open` | super-admin.crm.notifications.open | auth role:platform_sales tenant | NotificationController@open | Notifications::kindOfItem | كتابة | — | C10 |
+| POST | `/super-admin/crm/notifications/reopen` | super-admin.crm.notifications.reopen | auth role:platform_sales tenant | NotificationController@reopen |  | كتابة | — | C10 |
+| POST | `/super-admin/crm/notifications/snooze` | super-admin.crm.notifications.snooze | auth role:platform_sales tenant | NotificationController@snooze | Notifications::kindOfItem | كتابة | — | C10 |
+| POST | `/super-admin/language` | super-admin.language.update | auth role:super_admin tenant | LanguageController@update | Activity::log | كتابة | — | C10 |
+| POST | `/super-admin/notifications/clear` | super-admin.notifications.clear | auth role:super_admin tenant | NotificationController@clear | Demo::allNotifications، Notifications::kindOfItem، DismissedNotification::firstOrCreate | كتابة | — | C10 |
+| POST | `/super-admin/notifications/dismiss` | super-admin.notifications.dismiss | auth role:super_admin tenant | NotificationController@dismiss | Notifications::resolveOf، Notifications::kindOfItem، DismissedNotification::firstOrCreate | كتابة | — | C10 |
+| POST | `/super-admin/notifications/done` | super-admin.notifications.done | auth role:super_admin tenant | NotificationController@done | Notifications::kindOfItem، Notifications::resolveOf | كتابة | — | C10 |
+| GET | `/super-admin/notifications/feed` | super-admin.notifications.feed | auth role:super_admin tenant | NotificationController@feed | Demo::bid، BoutiqueAccess::hidesSales، Order::where، Demo::currentBranchId، Demo::notificationFeed، Demo::customerLabel | قراءة | — | C10 |
+| GET | `/super-admin/notifications/history` | super-admin.notifications.history | auth role:super_admin tenant | NotificationController@history | NotificationState::where | قراءة | — | C10 |
+| POST | `/super-admin/notifications/open` | super-admin.notifications.open | auth role:super_admin tenant | NotificationController@open | Notifications::kindOfItem | كتابة | — | C10 |
+| POST | `/super-admin/notifications/reopen` | super-admin.notifications.reopen | auth role:super_admin tenant | NotificationController@reopen |  | كتابة | — | C10 |
+| POST | `/super-admin/notifications/snooze` | super-admin.notifications.snooze | auth role:super_admin tenant | NotificationController@snooze | Notifications::kindOfItem | كتابة | — | C10 |
+| GET | `/super-admin/search` | super-admin.search | auth role:super_admin tenant | SearchController@super | Search::term، Search::like، Business::where، User::where | قراءة | — | C10 |

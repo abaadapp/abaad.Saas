@@ -56,8 +56,12 @@ async function assertNotFiled({ x, c, order }: Fix) {
   throw new Refused(c.t('هذه الفاتورة داخلةٌ في إقرارٍ ضريبيّ قُدِّم في :date — لا تُلغى. وتصحيحُها يكون بإشعارِ دائنٍ في فترةٍ مفتوحة.', { date: day(parse(value)) }))
 }
 async function assertTaxStands({ x, c, order }: Fix) {
-  const today = (await totals(x, order, await itemsOf(x, order.id))).tax
-  if (Math.abs(today - r3(fl(order.tax))) >= 0.0005)
+  // الضريبةُ وبنودُها من لحظةٍ واحدة، تحت قفل الفاتورة: تصحيحٌ لبندٍ آخر يُثبَّت بين القراءتين لا يُحسب تغيّرًا في إعداد الضريبة
+  const [today, sold] = await x.tx(async () => {
+    const o = (await x.one('select * from orders where id = $1 for update', [order.id])) ?? order
+    return [(await totals(x, o, await itemsOf(x, o.id))).tax, r3(fl(o.tax))]
+  })
+  if (Math.abs(today - sold) >= 0.0005)
     throw new Refused(c.t('تغيّر إعداد الضريبة منذ بيعت هذه الفاتورة، وتصحيحُ بندٍ فيها يُعيد حسابَ ضريبتها كلِّها بإعداد اليوم فتتغيّر ضريبةُ ما لم يُصحَّح. لا تُصحَّح بنودُها — ويبقى إلغاؤها كاملةً وبيعُها من جديد.'))
 }
 async function assertNotBilled({ x, c, order }: Fix) {

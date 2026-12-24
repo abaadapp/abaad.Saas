@@ -2,13 +2,15 @@
  * T12 — مستخدمو المنصّة (قراءة): UserController::index وblockedReason وImpersonationController::refusal وPermissions::homeFor وPosTerminal::supportBranchId.
  * كلّ دالّة تقابل دالّتها في Laravel بالاسم.
  */
-import { db, K, laravelBase, ziggy } from '../t4/env.js'
-import { allows, entersBySections, may, panelEntry } from '../t4/permissions.js'
+import { db, K } from '../t4/env.js'
+import { allows } from '../t4/permissions.js'
+import { loadShop } from '../settings/business.js'
+import { userOf } from '../settings/http.js'
+import { homeFor } from '../settings/permissions.js'
 import { blockReason, loadBusiness } from '../t4/tenancy.js'
 import { holdsBoutiques } from '../t5/product_view.js'
 import { tr } from '../t5/lang.js'
 import { leavesOf, scalarOf, type Ent } from './query.js'
-import { NotPortedData } from './panel_props.js'
 import { strOf } from './businesses.js'
 
 const num = (v: any) => Number(v)
@@ -25,8 +27,6 @@ export const roleLabel = (locale: string, role: string | null) => (role !== null
 /** Roles::options */
 export const roleOptions = (locale: string) => Object.keys(ROLE_LABELS).map((k) => ({ label: roleLabel(locale, k), value: k }))
 
-const route = (name: string) => laravelBase + '/' + String(ziggy.routes[name].uri).replace(/^\//, '')
-
 /** User::worksAt */
 async function worksAt(u: any, branchId: number | null): Promise<boolean> {
   if (!branchId) return false
@@ -42,36 +42,24 @@ async function supportBranchId(u: any): Promise<number | null> {
   return null
 }
 
-/** Permissions::homeFor — يُقارَن ناتجه بـlogin وpos.index فقط */
-async function homeFor(u: any): Promise<string> {
-  if (u.role === 'super_admin') return route('super-admin.dashboard')
-  if (u.role === 'platform_sales') return route('super-admin.crm.leads.index')
-  // الأعلام غير المنقولة في t4 مفتاحُها معرّف المتجر: تُحسب هنا من القاعدة (Boutiques::holds)
-  const flags = (K.UNPORTED_BUSINESS_FLAGS ??= {})
-  const prev = flags[String(u.business_id)]
-  flags[String(u.business_id)] = { inboxAvailable: false, boutiquesHold: u.business ? await holdsBoutiques(num(u.business_id), u.business) : false }
-  try {
-    const sections = entersBySections(u)
-    // WhatsAppInbox::canView ← available() ← WhatsAppFeature::servicePurchased (اتّفاقيّات/إضافات) غير منقولة: تُسأل فقط حين تُغيّر الجواب
-    if (!sections && u.business_id !== null && may(u, K.INBOX_VIEW)) throw new NotPortedData('WhatsAppInbox::available (WhatsAppFeature::servicePurchased) في homeFor')
-    if (sections && allows(u, 'dashboard')) return route('admin.dashboard')
-    if (allows(u, 'pos')) return route('pos.index')
-    return (sections ? panelEntry(u) : null) ?? route('login')
-  } finally { if (prev === undefined) delete flags[String(u.business_id)]; else flags[String(u.business_id)] = prev }
-}
-
-/** ImpersonationController::refusal — null = يُدخَل إليه */
-export async function refusal(u: any): Promise<boolean> {
-  if (u.deleted_at) return true
-  if (u.role === 'super_admin') return true
+/** ImpersonationController::refusal — لماذا لا يُدخَل هذا الحساب (نصُّه في Laravel)، أو null إن جاز. قاعدةٌ واحدة للقائمة والملفّ والدخول نفسه */
+export async function refusalReason(u: any): Promise<string | null> {
+  if (u.deleted_at) return 'حساب محذوف — يُستعاد أولًا ثم يُدخل إليه.'
+  if (u.role === 'super_admin') return 'حساب مدير منصة — لا يُدخل باسمه.'
   u.business = await loadBusiness(u)
   const why = await blockReason(u)
-  if (why === 'user_suspended' || why === 'user_removed') return true
-  if (!u.business_id || !u.business) return true
-  const home = await homeFor(u)
-  if (home === route('login')) return true
-  if (home === route('pos.index') && (await supportBranchId(u)) === null && (await db.query('select 1 from branches where business_id = $1 and deleted_at is null', [u.business_id])).rowCount) return true
-  return false
+  if (why === 'user_suspended' || why === 'user_removed') return 'حساب موقوف — صاحبه لا يدخله، فلا يُدخل باسمه.'
+  if (!u.business_id || !u.business) return 'حساب غير مربوط بنشاط تجاري — لا متجر يُدخل إليه.'
+  const home = await homeOf(u)
+  if (home === 'login') return 'حساب بلا صلاحية تفتح له شاشة — صاحبه نفسه لا يرى شيئًا بعد دخوله. أعطه صلاحية أولًا.'
+  if (home === 'pos.index' && (await supportBranchId(u)) === null && (await db.query('select 1 from branches where business_id = $1 and deleted_at is null', [u.business_id])).rowCount) return 'حساب غير مُسنَد إلى أي فرع في متجره — أسنده إلى فرع أولًا.'
+  return null
+}
+export const refusal = async (u: any): Promise<boolean> => (await refusalReason(u)) !== null
+/** Permissions::homeFor — اسمُ المسار، بقاعدة C4 وأعلامِ المتجر كما تُحسب لصاحبه */
+export async function homeOf(u: any): Promise<string> {
+  const shop = await loadShop(u.business_id === null ? null : num(u.business_id))
+  return homeFor(userOf({ ...u, permissions: typeof u.permissions === 'string' ? JSON.parse(u.permissions) : u.permissions, business: shop?.business ?? null }, shop))
 }
 
 /** UserController::blockedReason */

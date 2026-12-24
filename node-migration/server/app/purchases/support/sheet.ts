@@ -194,7 +194,7 @@ function xlsx(zip: Map<string, () => Buffer>, bounds: Bounds): Cell[][] {
   // كلُّ الأوراق تُقرأ وتُعدّ في الحدود، والأولى تُعاد: القارئُ بـreadDataOnly لا ينظر إلى activeTab
   const sheets = elements(book, 'sheet').map((s) => {
     const path = target(rels, (a) => a.Id === s.attr['r:id'], dir)
-    return path === null ? null : read(path)
+    return read(path ?? '')
   })
   if (!sheets[0]) throw new Unreadable('no sheet')
   const grids = sheets.map((xml) => table(xml ?? '', shared, bounds))
@@ -248,8 +248,8 @@ function cellValue(type: string, body: string, shared: string[]): Cell {
   // ‎castToBoolean‎: ما ساوى صفرًا لا، وكلُّ ما سواه نعم — والفارغُ كذلك
   if (type === 'b') return !(isNumeric(text) && Number(text) === 0)
   if (type === '' || type === 'n') {
-    if (text === '') return type === 'n' ? null : ''
     if (isNumeric(text)) return whole(text)
+    if (text === '') return type === 'n' ? null : ''
     if (type === 'n') throw new Unreadable('not a number') // قيل إنّه عددٌ وليس به
     return text
   }

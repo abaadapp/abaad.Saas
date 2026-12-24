@@ -30,8 +30,8 @@ try {
     while (queue.length) await new Promise((done, no) => {
       const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants', ...kinds], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
       let on = null, buf = '', timer, stopped = false
-      // طفرةٌ تدور بلا نهاية: قُتلت، ويُستأنف بما بعدها
-      const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } stopped = true; p.kill('SIGKILL') }, on === null ? 60000 : 20000) }
+      // طفرةٌ تدور بلا نهاية (لا نبضةَ منها): قُتلت، ويُستأنف بما بعدها
+      const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } stopped = true; p.kill('SIGKILL') }, on === null ? 120000 : 40000) }
       watch(); p.stdin.end(JSON.stringify(queue))
       p.stdout.on('data', (d) => { watch(); buf += d; const lines = buf.split('\n'); buf = lines.pop(); for (const l of lines) { if (l.startsWith('> ')) on = Number(l.slice(2)); else { const [n, ...v] = l.split(' '); if (/^\d+$/.test(n)) { verdict.set(Number(n), v.join(' ')); if (verdict.size % 100 === 0) console.log(`# ${verdict.size} من ${left.length}`); queue.splice(0, queue.indexOf(Number(n)) + 1); on = null } } } })
       p.on('close', (code) => { clearTimeout(timer); if (stopped) done(); else if (code !== 0 && on !== null) { /* سقوطٌ مرّتين في عمليّتين: من الطفرة لا من ذاكرةٍ تراكمت */ if (fell.has(on)) { verdict.set(on, 'killed (أسقط العمليّة)'); queue.splice(0, queue.indexOf(on) + 1) } else { fell.add(on); queue.splice(0, queue.indexOf(on)) } done() } else if (code !== 0) no(new Error('توقّفت المتّجهات قبل تمامها — شغّل node c11/vectors.mjs كاملًا أوّلًا')); else done() })
@@ -40,6 +40,7 @@ try {
   const all = left.map((m) => m.n), lanes = Number(process.env.C11_LANES ?? 3)
   await Promise.all(Array.from({ length: lanes }, (_, i) => lane(all.filter((_m, j) => j % lanes === i))))
 } finally { rmSync(COPY, { recursive: true, force: true }) }
+writeFileSync(resolve(OUT, 'mutants-verdicts.json'), JSON.stringify(left.map((m) => [m.file, m.line, m.text, m.to, verdict.get(m.n)]), null, 1))
 const rest = left.filter((m) => !verdict.get(m.n)?.startsWith('killed'))
 writeFileSync(resolve(OUT, only ? 'mutants-vectors.json' : 'mutants-left.json'), JSON.stringify(rest, null, 1))
 for (const m of rest) console.log(`${m.was === 'untouched' && verdict.get(m.n) === 'untouched' ? 'لم تُبلغ' : 'نجت'}  ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to}`)

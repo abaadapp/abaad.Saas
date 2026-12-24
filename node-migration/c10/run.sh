@@ -18,6 +18,7 @@ step auth node c10/auth.mjs
 for m in 0 1; do step "auth-mix$m" node c10/auth.mjs --mix=$m --only='^(session|remember|logout|support|language|attempt|login|demo)/'; done
 step panel node c10/panel.mjs
 step bell node c10/bell.mjs
+step platform node c10/platform.mjs
 step money node c10/money.mjs
 step backup node c10/backup.mjs
 step matrix node c10/matrix.mjs

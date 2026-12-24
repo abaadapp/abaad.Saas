@@ -5,6 +5,7 @@
  * بخلاف باب التاجر (settings/http.ts) هذه السلسلةُ تملك دورةَ الجلسة: تُنشئها وتجدّد معرّفها وتهدمها كما يفعل SessionGuard، على الصفّ نفسه
  * وبالكعكات نفسها، فيكمل Laravel ما بدأه Node والعكس.
  */
+import { sealHeaders } from '../settings/headers.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
@@ -469,6 +470,16 @@ const GATES: Record<string, Gate> = {
     return refused ? abort(403, refused) : next()
   },
   plan,
+  /** CheckRole: مديرُ المنصّة يدخل كلَّ باب. وموظّفُ مبيعاتٍ تبدّل دورُه وصفحتُه مفتوحة يُعاد تحميلُها */
+  'role': async (w, next, arg) => {
+    const roles = arg.split(',')
+    if (P.isSuperAdmin(w.user!) || roles.includes(w.user!.role as string)) return next()
+    if (!roles.includes('platform_sales') || !w.http.request.header('x-inertia'))
+      return abort(403, w.t('ليس لديك صلاحية الوصول إلى هذه الصفحة.'))
+    const at = w.http.request.method() === 'GET' ? w.fullUrl : w.previous()
+    const headers = { 'x-inertia-location': at, 'content-type': 'text/html; charset=utf-8' }
+    return { raw: '', status: 409, headers }
+  },
   'may': async (w, next, action) =>
     P.may(w.user!, action) ? next() : abort(403, w.t('ليس لديك صلاحية لهذا الإجراء.')),
 }
@@ -636,10 +647,9 @@ export const web =
   async (ctx: HttpContext): Promise<unknown> => {
     const cookies = new Cookies(ctx)
     const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
-    ctx.response.header('x-content-type-options', 'nosniff')
-    ctx.response.header('x-frame-options', 'SAMEORIGIN')
-    ctx.response.header('referrer-policy', 'strict-origin-when-cross-origin')
-    ctx.response.header('cache-control', 'no-cache, private')
+    // ‎SecurityHeaders‎ بعد CSRF و`auth` و`throttle`: ما ردّته هذه الثلاثةُ (419، والزائر، و429) يخرج بلا ترويساته
+    let inside = false
+    sealHeaders(ctx, () => inside)
     let out: unknown
     if (!csrfPasses(w)) sendError(ctx, C.LOCALES[0], 419, 'CSRF token mismatch.')
     else {
@@ -653,10 +663,15 @@ export const web =
         currentPassword: (plain) => checkPassword(plain, w.user!.password),
       })
       const chain = chainOf(ctx).reduceRight<Next>(
-        (next, { gate, arg }) =>
-          () =>
-            caught(w, () => gate(w, next, arg)),
-        () => caught(w, () => handler(w))
+        (next, { gate, arg, name }) =>
+          () => {
+            if (name !== 'auth' && name !== 'throttle') inside = true
+            return caught(w, () => gate(w, next, arg))
+          },
+        () => {
+          inside = true
+          return caught(w, () => handler(w))
+        }
       )
       try {
         const reply = await chain()

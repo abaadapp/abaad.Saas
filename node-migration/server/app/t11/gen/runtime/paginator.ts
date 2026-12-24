@@ -22,6 +22,8 @@ export class Paginator {
   withQueryString() { this.q = ctx().request?.query() ?? null; return this }
   items() { return this.c.all() }
   setCollection(c: any) { this.c = c; return this }
+  /** ‎AbstractPaginator::through‎ */
+  async through(f: any) { this.c = await this.c.map(f); return this }
   getCollection() { return this.c }
   total() { return this.n }
   perPage() { return this.per }

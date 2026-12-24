@@ -1,7 +1,6 @@
 // C11 — حكمُ كلّ طفرةٍ لم تُقتل: لماذا لا أثرَ لها. [الملفّ، أوّلُ النصّ، الناتج أو null لأيّ ناتج، السبب]. ما لا سطرَ له هنا يخرج في التقرير «غيرُ مثبَت».
 export const VERDICTS = [
   // ── ctx.ts
-  ['ctx.ts', 'e instanceof Abort && e.status === 404', 'true', 'Services called inside these catch blocks throw no Abort but the 404 of find().'],
   ['ctx.ts', "typeof code === 'string'", 'true', 'Every other error that reaches this line comes from PostgreSQL and has a five-character code; anything else is a bug and is rethrown.'],
   ['ctx.ts', '!this.client', 'false', 'Assertion: conn is read only inside tx().'],
   ['ctx.ts', 'this.level + 1', null, 'Name of a savepoint only; nested levels stay distinct and nested the same way.'],
@@ -12,7 +11,6 @@ export const VERDICTS = [
   ['ctx.ts', "v === undefined || v === null || (v as unknown) === ''", null, "null, undefined and '' all end as null."],
   ['ctx.ts', 'lock', null, 'Adds a row lock to a read outside or inside a transaction; no value changes.'],
   // ── http.ts
-  ['http.ts', '!(e instanceof Sent)', 'false', 'merchant() turns every other error into a response itself; only Sent reaches this catch.'],
   ['http.ts', 'bid <= 0', null, 'Followed by given !== String(bid): given is a positive integer here, so bid 0 fails that test too.'],
   ['http.ts', "raw === null || raw === ''", null, 'The number pattern that follows refuses the empty string, and text of null is the word null.'],
   // ── import.ts
@@ -29,6 +27,7 @@ export const VERDICTS = [
   ['invoices.ts', 'mode !== null', null, 'payments() returns the same list for a shop with a mode; without one it returns [].'],
   ['invoices.ts', 'supplierId === null', 'false', 'Only picks the message set; without a supplier the required rule fails either way.'],
   ['invoices.ts', 'written !== null', 'false', 'First of two checks of one key: the second, under the lock, gives the same answer.'],
+  ['invoices.ts', 'invoice.approval_status !== I.APPROVED', 'false', 'First of two checks: the second, on the locked row, gives the same message (#477).'],
   ['invoices.ts', 'amount - Invoices.outstanding(invoice) > 0.0005', 'false', 'First of two checks: the second, on the locked row, throws the same message.'],
   // ── orders.ts
   ['orders.ts', 'data.supplier_id', 'true', 'key(null) is 0 and no supplier has id 0.'],
@@ -59,7 +58,6 @@ export const VERDICTS = [
   ['support/settlement_open.ts', "(e as { code?: string }).code !== '23505'", null, 'The insert fails only by a unique violation, which the shop lock held by the caller excludes.'],
   // ── bill mode and view
   ['support/bill_mode.ts', 'mode !== null', null, 'MODES_ENABLED is true in the configuration, so the condition is false either way.'],
-  ['support/bill_mode.ts', 'mode !== null && !K.MODES_ENABLED', 'false', 'MODES_ENABLED is true in the configuration.'],
   ['support/bill_mode.ts', "v === null || v === undefined || v === ''", null, "Laravel turns '' into null before validation, and the exists rule refuses '0', 0 and false."],
   ['support/bill_mode.ts', '!(N.SUPPORTED', 'false', 'purchase_nature is limited to N.ALL, and what N.ALL has beyond N.SUPPORTED (boutique, fixed_asset) is refused two lines above.'],
   ['support/bill_mode.ts', "refuse('طبيعة الشراء غير معروفة.')", null, 'purchase_nature is limited to N.ALL, and what N.ALL has beyond N.SUPPORTED (boutique, fixed_asset) is refused two lines above.'],
@@ -70,7 +68,6 @@ export const VERDICTS = [
   ['support/goods_receipts.ts', 'last', 'true', "For a shop without receipts int('') + 1 is 1 as well."],
   ['support/goods_receipts.ts', '!locked', 'false', 'For a note: the controller has just read the same row, and no route deletes a note. For an order: killed by gone/ in the parallel run.'],
   ['support/goods_receipts.ts', 'item.discount !== null', 'true', 'num(null) is 0 and a discount of 0 gives the same cost.'],
-  ['support/goods_receipts.ts', 'locked.purchase_order_id', 'true', 'A comparison with null finds no order.'],
   ['support/goods_receipts.ts', 'line.purchase_order_item_id', 'true', 'The map holds no key null.'],
   ['support/goods_receipts.ts', '!inventory', 'false', 'ensureSystemAccounts() ran before: the account exists.'],
   ['support/goods_receipts.ts', '!acc', 'false', 'ensureSystemAccounts() ran before: the account exists.'],
@@ -82,7 +79,6 @@ export const VERDICTS = [
   ['support/ledger.ts', 'lines.length < 2', 'false', 'Every posted entry has two lines or more (post() refuses fewer).'],
   ['support/ledger.ts', 'reason', 'true', 'Every caller passes a reason that is not empty.'],
   ['support/ledger.ts', 'table', 'true', 'Callers reverse entries of a bill only, and its type is in the table.'],
-  ['support/names.ts', 'key.length > latin.length', null, "known('') is null, so an equal length finds nothing."],
   ['support/purchase_orders.ts', 'numbers.length', null, 'For a shop without orders both forms give 1; with orders the highest number is not below 0 nor below the last.'],
   ['support/purchase_orders.ts', '!wanted.length', 'false', 'The rule items: required, min:1 refuses it.'],
   ['support/purchase_orders.ts', "refuse('أضف صنفًا", null, 'The rule items: required, min:1 refuses it.'],
@@ -166,7 +162,6 @@ export const VERDICTS = [
   ['support/supplier_payments.ts', "'select * from bank_accounts where business_id = $1 and account_id is not null'", null, "Only a map from ledger account to bank; it is read with the accounts of this shop's own entries."],
   ['support/supplier_payments.ts', 'e.account_id === null', 'false', 'A payment entry always has a credit line (post() refuses an unbalanced entry), and a used account cannot be deleted.'],
   // ── قواعدُ الطلب تسبق
-  ['ctx.ts', 'Number.isNaN(n)', 'false', 'int() turns NaN into 0 itself, and what is given to float() directly is null or has passed the numeric rule.'],
   ['orders.ts', '!items.length', 'false', 'items: min:1 and items.*.quantity: integer, min:1 leave at least one line; lines() drops only quantities below 1.'],
   ['orders.ts', 'per > 0', 'true', 'items.*.units_per_purchase_unit: min:0.001; null is 1.'],
   ['support/settings.ts', "name === ''", 'false', "unit: required, string, after TrimStrings: '' never reaches it."],
@@ -175,11 +170,21 @@ export const VERDICTS = [
   // ── قارئاتُ الجداول
   ['support/plain_text.ts', 'c < 0', null, 'Character 0 is a control character for the second half of the condition.'],
   ['support/plain_text.ts', 'c < 128', null, 'Character 128 is not a control character for the pattern that follows.'],
-  ['support/sheet.ts', '256 * 1024', null, 'Memory limit for a decompressed part; the upload is limited to 5 MB. Read once when the module loads, before a mutant can be chosen.'],
   ['support/sheet.ts', 'i < lines.length', null, 'One more turn adds the word undefined, which holds no quote, so the open quote still ends the loop and the line is dropped the same way.'],
+  ['support/sheet.ts', '200 * 1024', null, 'Size limit of an unpacked archive, read once when the module loads, before a mutant can be chosen.'],
+  ['support/sheet/shift.ts', '10_000_000 + Number(a', null, 'Order of moved row ranges only: a moved range is written with an escaped colon until the end, so no later pattern finds it.'],
+  ['support/sheet/shift.ts', "index(a.replace('$', '')) + 100_000", null, 'Order of moved column ranges only: a moved range is written with an escaped colon until the end, so no later pattern finds it.'],
+  ['support/sheet/cell.ts', 'digits.length > 1', null, "Only '0' differs: it stays the text 0 instead of the number 0, and every value is used as text."],
+  ['support/sheet/cell.ts', 'Math.abs(Number(v)) > 999', null, 'Only 999999999999999 differs: the same digits as text or as a number, and every value is used as text.'],
+  ['support/sheet/cell.ts', 'LIMITS.rows * LIMITS.columns', null, 'Memory limit for repeated ODS rows (C11-17): Laravel runs out of memory there, so there is no answer to compare.'],
+  ['support/sheet/cell.ts', '++this.cells >', null, 'Memory limit for repeated ODS rows (C11-17): Laravel runs out of memory there, so there is no answer to compare.'],
+  ['support/sheet/cell.ts', 'line[column] === undefined', null, 'Memory limit for repeated ODS rows (C11-17): Laravel runs out of memory there, so there is no answer to compare.'],
+  ['support/sheet/cell.ts', 'this.bounds.add()', null, 'Memory limit for repeated ODS rows (C11-17): Laravel runs out of memory there, so there is no answer to compare.'],
+  ['support/sheet/xls.ts', 'old', 'false', 'Sheet names are used by formulas only, and formulas are read in BIFF8 only.'],
+  ['support/sheet/xls.ts', '!old', 'true', 'Names and links are used by formulas only, and formulas are read in BIFF8 only.'],
+  ['support/sheet/xls.ts', 'grid.allow(row, column)', 'true', 'A cell that is not allowed has already marked the file as refused.'],
+  ['support/text_type.ts', 'i < s.length', null, 'One more turn reads undefined, which is neither a quote, a comma nor a line end.'],
   ['support/sheet/cell.ts', 'this.height * this.width', null, 'Memory limit of the reader, above every file that the upload limit allows to fill.'],
-  ['support/sheet/cell.ts', 'MAX * 4', null, 'Memory limit of the reader.'],
-  ['support/sheet/cell.ts', '++this.count > MAX', null, 'Memory limit of the reader: one cell more or less.'],
   ['support/sheet/xls.ts', 'b.length < 512', null, 'A file of 512 bytes is a header without sectors: no workbook is found either way.'],
   ['support/sheet/xls.ts', 'left > 0', null, 'Only files with more than 109 FAT sectors (above 7 MB, over the upload limit) have a DIFAT chain; its count and its end marker agree.'],
   ['support/sheet/xls.ts', 'next < FREE', null, 'Only files with more than 109 FAT sectors (above 7 MB, over the upload limit) have a DIFAT chain.'],

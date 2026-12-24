@@ -11,7 +11,8 @@ import { amount3 } from '../t3/money.js'
 import { laravelBase } from '../t4/env.js'
 import { phpJson } from '../t5/php.js'
 import { invoices, ISSUED, outstanding } from './figures.js'
-import { action, blank, empty, Invalid, key, Missing, num, Refused, refusal, round3, type Api, type Row } from './kit.js'
+import { action, blank, Invalid, key, Missing, num, Refused, refusal, round3, type Api, type Row } from './kit.js'
+import { LINK_FIELDS, LINK_JOINS, linkRow } from './link_row.js'
 import { decrypt, toMinor } from './paymob_webhook.js'
 import { cancelLink as cancelAtPaymob, LinkFailed, requestLink } from './paymob_api.js'
 
@@ -129,16 +130,8 @@ export async function cancel(a: Api, link: Row): Promise<void> {
   await a.log('deleted', `ألغى رابط دفع بمبلغ ${amount3(num(link.amount))} ${link.currency}`, link.id, LINK)
 }
 
-/** ‎PaymentLinks::row‎ */
-export async function shown({ x }: Api, l: Row): Promise<Row> {
-  const customer = await x.one('select name from customers where id = $1 and deleted_at is null', [l.customer_id])
-  const invoice = l.customer_invoice_id === null ? null : await x.one('select id, number from customer_invoices where id = $1', [l.customer_invoice_id])
-  const meta: Row = l.meta ? JSON.parse(l.meta) : {}, at = (v: string | null) => v?.slice(0, 16) ?? null
-  return {
-    id: l.id, reference: l.reference, customer: { id: l.customer_id, name: customer?.name ?? '—' }, invoice, description: l.description, amount: num(l.amount), currency: l.currency, status: l.status, is_live: l.is_live, url: l.short_url,
-    created_at: at(l.created_at), expires_at: at(l.expires_at), paid_at: at(l.paid_at), payment: null, error: l.error, review: !empty(meta.extra_transactions) || !empty(meta.provider_refund) || Object.keys(meta.provider_refunds ?? {}).length > 0 || num(meta.excess) > 0.0005,
-  }
-}
+/** ‎PaymentLinks::row‎ لرابطٍ كُتب الآن */
+export const shown = async ({ x }: Api, l: Row): Promise<Row> => linkRow((await x.one(`select ${LINK_FIELDS} from customer_payment_links l ${LINK_JOINS} where l.id = $1`, [l.id]))!)
 export const guard = (a: Api) => { if (!may(a.c.user, 'paymentLink.create')) throw new Abort(403) }
 async function answered<T>(t: Api['t'], work: () => Promise<T>): Promise<T> {
   try {

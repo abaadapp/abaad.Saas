@@ -3,17 +3,25 @@
  * معرَّفةٌ ومبرهنةٌ لا أكثر: لا شيء يناديها في التشغيل، وعاملُ Laravel هو المالك (قرار المالك 2026-12-22).
  * ولا تأخذ إلّا صفًّا لمهمّةٍ لها معالجٌ هنا (`handlers`) — فلا تخطف من Laravel ما لا تعرفه.
  */
-import type { Ctx } from './ctx.js'
-import { env } from './ctx.js'
+import { type Ctx, env, withCtx } from './ctx.js'
 import { now, unix } from './clock.js'
 import { type Parsed, parsePayload, releaseLock } from './laravel_queue.js'
 
 export type Handler = { handle: (x: Ctx, job: Parsed) => Promise<void>; failed?: (x: Ctx, job: Parsed, e: Error) => Promise<void> }
-export type Options = { queues?: string[]; tries?: number; backoff?: number; retryAfter?: number; connection?: string }
+export type Options = { queues?: string[]; tries?: number; backoff?: number; retryAfter?: number; connection?: string
+  /** بجوار عاملٍ آخر على الجدول نفسه: لا تُؤخذ مهمّةٌ مهلتُها تبلغ مهلةَ إعادة الأخذ — فلا يأخذها الآخرُ وهي جارية */
+  beside?: boolean
+  /** ثواني المهمّة التي لا تعلن مهلتَها (queue:work --timeout، 60). وعند انقضائها يُنادى `kill` (process.exit) كما يقتل Laravel عمليّتَه */
+  timeout?: number; kill?: (code: number) => void }
 export type Outcome = { id: number; name: string; result: 'done' | 'released' | 'failed'; delay?: number; error?: string } | null
 
 /** Illuminate\Queue\MaxAttemptsExceededException */
 export class MaxAttempts extends Error { phpClass = 'Illuminate\\Queue\\MaxAttemptsExceededException' }
+
+/** Illuminate\\Queue\\TimeoutExceededException */
+export class TimedOut extends Error { phpClass = 'Illuminate\\Queue\\TimeoutExceededException' }
+const retryAfter = (o: Options) => o.retryAfter ?? Number(env('DB_QUEUE_RETRY_AFTER', '90'))
+const DEFAULT_TIMEOUT = 60
 
 /** Worker::calculateBackoff — ما للمحاولة هذه، وآخرُ القائمة لما بعدها */
 export const backoffFor = (list: number[] | null, attempts: number, fallback = 0): number => { const l = list ?? [fallback]; return Math.trunc(l[attempts - 1] ?? l[l.length - 1]) }
@@ -23,8 +31,8 @@ async function reserve(x: Ctx, names: string[], o: Options) {
   const at = unix(now())
   for (const queue of o.queues ?? ['default']) {
     const row = await x.tx(async () => {
-      const r = await x.one(`select * from jobs where queue = $1 and ((reserved_at is null and available_at <= $2) or reserved_at <= $3) and payload::json->>'displayName' = any($4) order by id asc limit 1 for update skip locked`,
-        [queue, at, at - (o.retryAfter ?? Number(env('DB_QUEUE_RETRY_AFTER', '90'))), names])
+      const r = await x.one(`select * from jobs where queue = $1 and ((reserved_at is null and available_at <= $2) or reserved_at <= $3) and payload::json->>'displayName' = any($4)${o.beside ? ` and coalesce(nullif(payload::json->>'timeout', '')::int, $5) between 1 and $6` : ''} order by id asc limit 1 for update skip locked`,
+        [queue, at, at - retryAfter(o), names, ...(o.beside ? [o.timeout ?? DEFAULT_TIMEOUT, retryAfter(o) - 1] : [])])
       return r ? x.one('update jobs set reserved_at = $2, attempts = attempts + 1 where id = $1 returning *', [r.id, at]) : null
     })
     if (row) return row
@@ -38,23 +46,34 @@ export async function processNext(x: Ctx, handlers: Record<string, Handler>, o: 
   if (!row) return null
   const id = Number(row.id), attempts = Number(row.attempts); const job = parsePayload(row.payload); const handler = handlers[job.name]
   const max = job.maxTries ?? o.tries ?? 1
-  const unlock = async () => { if (job.uniqueKey) await releaseLock({ query: async (t, v) => ({ rows: await x.q(t, v) }) }, job.uniqueKey) }
-  const fail = async (e: any): Promise<Outcome> => {
-    await drop(x, id); await unlock()
+  const unlock = async (y: Ctx = x) => { if (job.uniqueKey) await releaseLock({ query: async (t, v) => ({ rows: await y.q(t, v) }) }, job.uniqueKey) }
+  const fail = async (e: any, y: Ctx = x): Promise<Outcome> => {
+    await drop(y, id); await unlock(y)
     let error = e
-    try { await handler.failed?.(x, job, e) } catch (second) { error = second }
-    await x.q('insert into failed_jobs (uuid, connection, queue, payload, exception, failed_at) values ($1, $2, $3, $4, $5, $6)',
+    try { await handler.failed?.(y, job, e) } catch (second) { error = second }
+    await y.q('insert into failed_jobs (uuid, connection, queue, payload, exception, failed_at) values ($1, $2, $3, $4, $5, $6)',
       [job.uuid, o.connection ?? env('QUEUE_CONNECTION', 'database'), row.queue, row.payload, `${e.phpClass ?? e.name}: ${e.message} in ${e.stack ?? 'node'}`, now().toFormat('yyyy-MM-dd HH:mm:ss')])
-    if (error !== e) x.report(error)
+    if (error !== e) y.report(error)
     return { id, name: job.name, result: 'failed', error: e.message }
   }
   // محاولاتٌ نفدت قبل أن يبدأ: عاملٌ مات وهو يحملها
   if (max !== 0 && attempts > max) return fail(new MaxAttempts(`${job.name} has been attempted too many times.`))
+  // registerTimeoutHandler: انقضت المهلة ⇒ آخرُ محاولةٍ تُكتب فشلًا، وغيرُها يبقى صفُّها مأخوذًا فيُعاد بعد مهلته؛ ثمّ تُقتل العمليّةُ فلا يكمل العملُ من ورائها
+  const seconds = job.timeout ?? o.timeout ?? DEFAULT_TIMEOUT
+  let over = false
+  const alarm = seconds > 0 ? setTimeout(async () => {
+    over = true
+    try { if (max > 0 && attempts >= max) await withCtx(async (y) => { await fail(new TimedOut(`${job.name} has timed out.`), y); return 0 }) } catch (e) { x.report(e, { job: job.name, attempts }) } finally { (o.kill ?? ((c) => process.exit(c)))(1) }
+  }, seconds * 1000) : undefined
   try {
     await handler.handle(x, job)
+    if (over) return null
+    clearTimeout(alarm)
     await unlock(); await drop(x, id)
     return { id, name: job.name, result: 'done' }
   } catch (e: any) {
+    if (over) return null
+    clearTimeout(alarm)
     x.report(e, { job: job.name, attempts })
     if (max > 0 && attempts >= max) return fail(e)
     const delay = backoffFor(job.backoff, attempts, o.backoff ?? 0), at = unix(now())

@@ -10,7 +10,7 @@ import { instrument } from './instrument.mjs'
 import { id, OUT, POC, q, world } from './world.mjs'
 const MUTANTS = process.argv.includes('--mutants'), COPY = resolve(POC, 'server/app/c9_mut'), LIST = []
 /** ما تختبره المتّجهاتُ لا السيناريوهات */
-const VECTORED = ['store_parts.ts', 'schedule.ts', 'html.ts', 'storefront.ts', 'store_lists.ts', 'domains.ts', 'seo.ts', 'google_places.ts']
+const VECTORED = ['store_parts.ts', 'schedule.ts', 'html.ts', 'storefront.ts', 'store_lists.ts', 'domains.ts', 'seo.ts', 'store_seo.ts', 'google_places.ts']
 globalThis.__c9hits = new Set(); globalThis.__c9id = -1
 globalThis.__c9 = (i, x) => { globalThis.__c9hits.add(i); return i === globalThis.__c9id ? !x : x }
 if (MUTANTS) {

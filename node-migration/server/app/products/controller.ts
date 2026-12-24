@@ -9,6 +9,7 @@ import * as imports from './import.js'
 import * as products from './products.js'
 import * as reads from './reads.js'
 import * as seasons from './seasons.js'
+import * as supply from './supply.js'
 import * as trash from './trash.js'
 
 export default class ProductsController {
@@ -102,4 +103,11 @@ export default class ProductsController {
   destroyAddon = behind(composition.destroyAddon)
   storeBoutiquePart = behind(composition.storeBoutiquePart)
   destroyBoutiquePart = behind(composition.destroyBoutiquePart)
+
+  supplyIndex = behind(supply.supplyIndex)
+  supplyStore = behind(supply.supplyStore)
+  supplyShow = behind(supply.supplyShow)
+  supplyApprove = behind(supply.supplyApprove)
+  supplyReject = behind(supply.supplyReject)
+  supplyCancel = behind(supply.supplyCancel)
 }

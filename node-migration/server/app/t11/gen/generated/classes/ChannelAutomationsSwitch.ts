@@ -7,9 +7,10 @@ export class ChannelAutomationsSwitch {
   static fqcn = "App\\Support\\ChannelAutomationsSwitch"
   static get ALL(): any { return R.once(this, 'ALL', () => "all") }
   static get PILOT(): any { return R.once(this, 'PILOT', () => "pilot") }
-  static get KEY(): any { return R.once(this, 'KEY', () => "channel_automations") }
   static get MODES(): any { return R.once(this, 'MODES', () => R.l(ChannelAutomationsSwitch.OFF, ChannelAutomationsSwitch.PILOT, ChannelAutomationsSwitch.ALL)) }
+  static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
+  static get KEY(): any { return R.once(this, 'KEY', () => "channel_automations") }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "channel_automations_pilot") }
 
   static async allows($businessId: any): Promise<any> {
@@ -57,6 +58,11 @@ return ChannelAutomationsSwitch.ids($value);
   static async row($key: any): Promise<any> {
 $key = R.s($key); 
 return (await R.call(R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", $key]), "orderByDesc", ["id"]), "first", [R.l("id", "value")]));
+  }
+
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await ChannelAutomationsSwitch.mode())], ["pilot", (await ChannelAutomationsSwitch.pilot())], ["modes", ChannelAutomationsSwitch.MODES], ["pilot_max", ChannelAutomationsSwitch.PILOT_MAX]);
   }
 }
 R.register(ChannelAutomationsSwitch)

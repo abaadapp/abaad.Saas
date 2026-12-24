@@ -13,6 +13,8 @@ const wanted = opt('--actors')?.split(',')
 let n = 0; const bad = [], gp = gaps(), kinds = {}, why501 = {}
 const actors = [...DEEP, ...WIDE].filter((a) => !wanted || wanted.includes(a))
 await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:' + a)], async () => {
+  // فرزٌ بلا كاسر تعادل (C11-4) يتبع خطّةَ القاعدة: تنظيفٌ تلقائيٌّ بين طلب Laravel وطلب Node يبدّلها. فتُثبَّت الإحصاءات قبل المقارنة، ولا كتابةَ بعدها تستدعيه
+  await q('vacuum analyze')
   const { plain, queries } = pages(id, only), orig = await q('select id, locale from users')
   for (const locale of ['ar', 'en']) {
     await q('update users set locale = $1', [locale])

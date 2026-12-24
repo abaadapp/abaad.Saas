@@ -1,6 +1,6 @@
 /**
  * C10 — جرسُ التاجر: فرعُ المتجر من Demo::buildNotifications وما يجمعه من مصادره، وNotifications (النوع والفرز والحالات).
- * فرعُ مدير المنصّة ومبيعاتها عند L-T12 ‏(t12/panel_props.ts). وأخبارُ رقم واتساب من أصناف C16 ‏(whatsapp_news.ts)، وصناديقُ البيع من C4.
+ * وفرعا مدير المنصّة ومبيعاتها في platform_bell.ts. وأخبارُ رقم واتساب من أصناف C16 ‏(whatsapp_news.ts)، وصناديقُ البيع من C4.
  */
 import { dailySummary } from '../console/support/day_figures.js'
 import { now as clock } from '../console/clock.js'
@@ -24,6 +24,7 @@ import { route } from './auth.js'
 import { env } from './config.js'
 import { S } from './constants.js'
 import { money, reading } from './pages.js'
+import { platformNews } from './platform_bell.js'
 import { rawRows } from './tenant_tables.js'
 import { httpQuery } from './urls.js'
 import type { Web } from './web.js'
@@ -42,7 +43,7 @@ export type Item = {
   kind?: string
   [state: string]: unknown
 }
-type Draft = Omit<Item, 'key'> & { section?: string | null; action?: string | null }
+export type Draft = Omit<Item, 'key'> & { section?: string | null; action?: string | null }
 const { MAP, TASK, INFO, AUTO, MANUAL } = S.BELL
 const PERMISSION = C.PERMISSIONS
 const DAY = `(now() at time zone '${K.APP_TZ}')`
@@ -58,6 +59,15 @@ export function kindOf(item: Pick<Item, 'key' | 'kind' | 'resolve'>): { kind: st
   return { kind: item.kind ?? kind, resolve: item.resolve ?? resolve }
 }
 
+/** مديرُ المنصّة وموظّفُ مبيعاتها: جرسُهما ليس جرسَ متجر */
+const offMerchants = (u: P.User) => P.isSuperAdmin(u) || u.role === 'platform_sales'
+/** Demo::bellDoor */
+const doorOf = (w: BellReader) =>
+  w.bid || !offMerchants(w.user!)
+    ? '/admin/notifications'
+    : P.isSuperAdmin(w.user!)
+      ? '/super-admin/notifications'
+      : '/super-admin/crm/notifications'
 /** ما يقرؤه الجرسُ من الطلب. والسجلُّ منه: عطلُ قراءة الرقم يُكتب ولا يُسقط الصفحة */
 export type BellReader = Pick<Web, 'user' | 'shop' | 'bid' | 'locale' | 't' | 'supporting' | 'ip'> & {
   session: { get(key: string): any }
@@ -101,6 +111,11 @@ class Bell {
   }
 
   async collect(): Promise<Item[]> {
+    if (offMerchants(this.u)) {
+      const [add, ago] = [this.add.bind(this), this.ago.bind(this)]
+      await platformNews({ w: this.w, limit: this.limit, add, ago })
+      return this.items
+    }
     await this.support()
     await this.google()
     await this.whatsapp()
@@ -916,7 +931,7 @@ export async function notificationFeed(w: BellReader) {
     else if (s.done_at !== null) done.push({ ...row, done_at: s.finished })
     else active.push({ ...row, seen: s.seen_at !== null })
   }
-  return { items: active.slice(0, ROWS), count: active.length, snoozed, done, at: '/admin/notifications' }
+  return { items: active.slice(0, ROWS), count: active.length, snoozed, done, at: doorOf(w) }
 }
 const resolve = (ids: unknown[]) =>
   db.query(

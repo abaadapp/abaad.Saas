@@ -1,6 +1,7 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
 import { clock, ctx } from './ctx.js'
 import { m, num, PhpError, Unsupported } from './core.js'
+import { diffForHumans } from '../t12/human.js'
 const DAY = 86400000
 const OFF = 4 * 3600 * 1000
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -597,6 +598,10 @@ export class Carbon {
   subSecond(): this { return this.addSeconds(-1) }
   addWeek(): this { return this.addWeeks(1) }
   subWeek(): this { return this.addWeeks(-1) }
+  /** ‎diffForHumans‎ بلا وسائط، بلغة الطلب — من T12 (متّجهاتُها من Carbon نفسه) */
+  diffForHumans(): string {
+    return diffForHumans(this.format('Y-m-d H:i:s'), Carbon.now().format('Y-m-d H:i:s'), carbonLocale())
+  }
   isStartOfDay() { return this.t % DAY === 0 }
   diffInSeconds(o: any = null, abs: any = false) {
     return this.diffInDays(o, abs) * 86400

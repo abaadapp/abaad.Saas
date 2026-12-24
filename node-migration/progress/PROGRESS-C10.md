@@ -1,10 +1,10 @@
 # PROGRESS C10 — Authentication, account recovery, merchant shell pages
 
 ## 1. Updated
-Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; C5 is unifying the shared classes (§7)
+Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the 20 platform routes the owner gave to C10 are done; the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; C5 is unifying the shared classes (§7)
 
 ## 2. Done (verified)
-All 66 routes of the scope are registered in Node (`c10/routes.md`, generated): 56 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
+All 86 routes of the scope are registered in Node (`c10/routes.md`, generated): 76 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
 
 Every scenario runs on live Laravel, then on Node, from one database snapshot, with real cookies. It compares status, location, every Inertia prop / JSON / HTML body, every Set-Cookie (attributes and decrypted value), the session row payload as text, every table, the cache rows and the captured e-mails.
 
@@ -16,13 +16,15 @@ Every scenario runs on live Laravel, then on Node, from one database snapshot, w
 | `c10/handover.mjs` switches off (default): a suspended user is handed to Laravel, session row untouched; no till alerts | 13/13 |
 | `c10/panel.mjs` setup, goals, currency, live stamp, search, help, archives, subscription addons, addon switch, damaged permission lists | 193/193 |
 | `c10/bell.mjs` merchant bell: every source, own WhatsApp number (each state and each waiting reason), till printers, 13 actors, task life cycle, parallel open/dismiss | 172/172 |
-| `c10/money.mjs` dashboard page on C2's ledger data | 9/9 |
+| `c10/money.mjs` dashboard page on C2's ledger data (with `/app`: 38/38) | 9/9 |
+| `c10/platform.mjs` **platform routes (20, given to C10 by the owner on 2026-12-24; were L-T12's):** bell of the platform manager and of platform sales, every source, both sets of 8 doors, who may enter, search, language | 105/105 |
+| `c10/money.mjs --only=^app/` `/app`: today's cards, buttons, money hidden, branch, currency, 13 actors, 7 permission lists | 29/29 |
 | `c10/backup.mjs` backup create/download/restore/upload, files on disk compared, tenant isolation, permission lists of old backups | 66/66 |
-| `c10/matrix.mjs` route × actor (`ACCESS-MATRIX.md`) | 1039 decisions, 0 different |
+| `c10/matrix.mjs` route × actor (`ACCESS-MATRIX.md`) | 1413 decisions, 0 different |
 | `c10/vectors.mjs` PHP vectors (backup cipher in both directions, permission lists) | 15049/15049 |
 | `c10/guards.mjs` `APP_ENV=production`, no mail: demo login and recovery stay closed | 12/12 |
 | `c10/gen-constants.php --check` | equal to Laravel |
-| `c10/mutate.mjs` | 254 mutants, 0 surviving without a written reason. Not one run: the parts whose code or scenarios did not change were last run on 2026-12-23/24 before the merges; the 58 of recovery, reset, restore and the new bell sources were run now |
+| `c10/mutate.mjs` | 309 mutants (55 new for the platform routes and `/app`, run now: 53 killed; 2 not killed, with a written reason: no `/app` button has an action rule today, and the bell address of platform sales is only in page props, which Node does not serve to them yet), 0 surviving without a written reason. Not one run: the parts whose code or scenarios did not change were last run on 2026-12-23/24 before the merges; the 58 of recovery, reset, restore and the new bell sources were run now |
 
 Measured after merging C4 and C16, against the fixed Laravel (§6). The suites were run split over isolated slots (`--shard=i/n`); the sums are of complete runs. **`c10/run.sh` end to end and the full `run-all.sh` were not repeated after today's work (owner: targeted tests only)**; `t4c` 28/28 and `manifest` were. Before it, on the morning of 2026-12-24: `c10/run.sh` end to end in one slot, at `b61dc8e2e`: **exit 0**, every step above with the same numbers (about 45 minutes). `run-all.sh`, one full run in one slot at the same commit (56 minutes): **exit 1, one step red.**
 
@@ -35,6 +37,8 @@ Measured after merging C4 and C16, against the fixed Laravel (§6). The suites w
 Two earlier `run-all` attempts do not count: one ran with a hook that removed T4's branches screen (t4, t4b, t4c red; hook corrected), one while PostgreSQL was stopped by my own clean-up command.
 
 ## 3. In progress · Next
+**Platform routes (2026-12-24, owner's approval in this session; the CLAIMS board still names L-T12):** `/super-admin/notifications/*` (8), `/super-admin/crm/notifications/*` (8), `/super-admin/search`, `/super-admin/language`, `/super-admin/crm/language`, `/app`: registered and equal to Laravel (§2). After this change the merchant bell, the dashboard page, guards and handover were run whole; of panel and auth only the parts it can reach (115/115 and 24/24). `run-all.sh` was not repeated.
+
 Waiting for others: the owner's approval to merge PR #481; C5's change to the shared till/limiter code (being made); C4's use of `checkOtp`, `issueOtp`, `withheld` (exported) and, after the merge, `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
 
 ## 4. Not complete / debt
@@ -103,6 +107,9 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 - C14 / L-T5B: `/admin/products/{id}` (T5A's page) answers 501 when the session has a display currency ("display currency chosen in the session"). `auto-get` reaches it now because `/admin/currency/{code}/switch` works in Node.
 - C2: `METRIC` in `reports/dashboard_page.ts` is private; please export it so that the bell's custom alerts can drop `metricValue` in `shell/alert_metrics.ts`.
 - T4 owner: `resume()` in `t4_controller.ts` redirects with the original query string appended after `to=…` (`…?to=%2Fadmin%2Fhelp%3Fpage%3D2&page=2`), because the redirect forwards the query. `to` itself is right, so the user lands correctly.
+- **T12 / C12 / C13 — one line in `t12/panel_props.ts`:** `notifications: reads ? await platformFeed(ctx, user, locale) : null`, with `import { platformFeed } from '../shell/platform_feed.js'` (`c10/hooks.py` applies it to a test copy). The bell in the shared props of the platform pages is then the same as `/super-admin/notifications/feed`: it carries the WhatsApp news (a shop's number down, waiting, adopted, linked) that made 22 pages answer 501 once one connection existed (C13's finding 11). `bellFeed` can be deleted; `backupProblem` and `backupDocuments` are still used. Checked on `/super-admin/dashboard` and `/super-admin/businesses`, Arabic and English: props equal to Laravel. Not checked on `/super-admin/crm/leads`, which Node does not serve yet.
+- **T12 — session layer of the platform pages (seen while testing the line above, not changed):** the two cookies are sent in the other order than Laravel, and `inertia.clear_history` stays in the session after the first page, where Laravel removes it. Harmless to look at, but every later page keeps clearing the browser's history state. `shell/web.ts` shows how it is taken out (`session.pull`).
+- **C2 — small request:** `/app` takes today's cards from `snapshot({ range: 'today' })`, so nothing is copied, but it also computes profit, expenses and the chart, which `/app` does not show. Exporting `cards` from `reports/dashboard.ts` would let it ask for less.
 - **C5 — one copy of the shared classes (coordinator's decision 3): accepted, C5 is merging this branch and making the change in its own files (2026-12-24).** `shell/rate_limiter.ts` replaces `pos/support/throttle.ts`; `shell/pos_terminal.ts` exports `deviceFromCookies(cookies)`, with the signature of C5's `currentDevice`, and `deviceOf(value)`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. The same limiter exists twice more: `orders/support/throttle.ts` (C8) and `website/throttle.ts` (C9).
 - **C13 — bell `source/custom` (round 5):** that round ran on older code. On this head `source/custom` passes for both users, and the whole bell 172/172. If it fails again in the merged tree, please send the printed difference.
 - **For whoever runs Node in production:** `bcryptjs` blocks its process for about 350 ms per password, so logins queue behind each other. Run several processes, or approve a native `bcrypt` package. Laravel has one process per request and does not have this.
@@ -111,6 +118,7 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 ## 8. Hooks needed in shared files
 - `server/start/routes.ts`: `import './routes_c10.js'` (after `routes_c2`, `routes_c4`), and remove the `t4.entry.dashboard` line (`/admin/dashboard` is served by C10).
 - `server/start/routes_c4.ts`: drop `'language.guest': …`; C10 registers `/language` because it owns the visitor's session.
+- `server/app/t12/panel_props.ts`: the `platformFeed` line of §7.
 - `server/package.json`: `bcryptjs@^3` (same request as C4).
 - `run-all.sh`: `[ -f c10/run.sh ] && step c10 - bash c10/run.sh`.
 - `server/start/routes_c4.ts`: also drop `admin.setup.*` (C10 owns the page); T11's `POST /admin/employees/whatsapp-inbox` line in `routes.ts` goes (C4's stays).
@@ -128,6 +136,9 @@ In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter 
 | `RecoveryOtp`, `RecoveryEmail`, `AccountRecoveryController`, password broker | `shell/recovery.ts` | auth |
 | `Mailer::configured`, SMTP transport, two mail templates | `shell/mail.ts` | auth |
 | `Notifications` (kindOf, sift, states), `Demo::buildNotifications` (merchant branch), `notificationFeed`, `BranchAlerts`, `BoutiqueReminders`, `WhatsAppHealth::delivery`, `PaymobRefunds::linkCases`, `NotificationController` | `shell/bell.ts`, `shell/notifications.ts` | bell, mutants |
+| `Demo::buildNotifications` (platform manager and sales), `CrmWebsiteInquiries::unreadLeads` | `shell/platform_bell.ts`, `shell/platform_feed.ts` | platform, mutants |
+| `SearchController::super`, `LanguageController::update`, `CheckRole` | `shell/search.ts`, `shell/auth.ts`, `shell/web.ts` | platform, matrix |
+| `DashboardController::app`, `Demo::todayCards` (on C2's figures) | `shell/app_home.ts` | money |
 | `AlertMetrics`, dormant customers | `shell/alert_metrics.ts` | money, bell |
 | `DashboardController::{admin,dismissPhoneReview}` (numbers: C2's `dashboardPage`, no copy; phone review: C8's `reviewIds`) | `shell/dashboard.ts`, `shell/pages.ts` | money, panel |
 | `Support` (merchant side), `HelpController`, `SupportAttachmentController` | `shell/help.ts`, `shell/download.ts` | panel |

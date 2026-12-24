@@ -20,8 +20,9 @@ if (process.argv.includes('--auto')) {
 }
 /** ‎--generated‎: كلُّ شرطٍ في الأفعال المولَّدة التي يقودها هذا القسم يُقلب، وتُشغَّل سيناريوهاتُ فعله حتّى يختلف واحد. صبُّ نوع المعامل عند الدخول (‎$x != null‎) لا يُرى فيُستثنى */
 const GENERATED = {
-  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'cancel/,boutique/,cod/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/', Books: 'cod/,cancel/',
+  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'cancel/,boutique/,cod/,edit/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/', Books: 'cod/,cancel/',
   EarnedPointsOnReturn: 'cancel/,boutique/', WhatsAppAutomation: 'wa/', WhatsAppEvent: 'wa/', OrderDetailController: 'status/,boutique/', OrderController: 'cancel/,boutique/', PreparationController: 'prep/نقل,boutique/جوابٌ,question/', CustomerInvoicePreparations: 'prep/نقل', CouponLimits: 'cancel/', WebsiteConfirmPrint: 'status/',
+  OrderEditController: 'edit/', OrderLineRemovals: 'edit/', TillRedemption: 'edit/',
 }
 if (process.argv.includes('--generated')) {
   MUTANTS.length = 0

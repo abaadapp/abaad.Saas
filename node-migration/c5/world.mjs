@@ -158,6 +158,8 @@ export async function world(actors, work) {
   try {
     const p = spawnSync('php', [resolve(POC, 'c5/seed.php')], { encoding: 'utf8', maxBuffer: 1 << 26 })
     if (p.status !== 0) throw new Error('seed: ' + (p.stderr + p.stdout).slice(0, 1500))
+    // خرج بصفرٍ بلا JSON (وجدها C8 في فتحةٍ نظيفة): يُقال السببُ بدل خطأ التحليل
+    if (!p.stdout.includes('{')) throw new Error(`seed: خرج بصفرٍ بلا JSON — stderr: ${p.stderr.slice(0, 1500) || '«فارغ»'} stdout: ${p.stdout.slice(0, 300) || '«فارغ»'}`)
     ;({ id, cookies } = JSON.parse(p.stdout.slice(p.stdout.indexOf('{'))))
     lap('seed')
     await history()

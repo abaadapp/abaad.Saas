@@ -9,6 +9,9 @@ export class FlowerOrder {
   static get DELIVERY(): any {
     return R.once(this, 'DELIVERY', () => 'delivery')
   }
+  static get PICKUP(): any {
+    return R.once(this, 'PICKUP', () => 'pickup')
+  }
   static get FULFILLMENT(): any {
     return R.once(this, 'FULFILLMENT', () => R.l(FlowerOrder.PICKUP, FlowerOrder.DELIVERY))
   }
@@ -19,12 +22,6 @@ export class FlowerOrder {
   }
   static get CARD_MAX(): any {
     return R.once(this, 'CARD_MAX', () => 500)
-  }
-  static get PICKUP(): any {
-    return R.once(this, 'PICKUP', () => 'pickup')
-  }
-  static get WALK_IN(): any {
-    return R.once(this, 'WALK_IN', () => 'عميل نقدي')
   }
   static get OCCASIONS(): any {
     return R.once(this, 'OCCASIONS', () =>
@@ -57,6 +54,9 @@ export class FlowerOrder {
         ['other', 'أخرى']
       )
     )
+  }
+  static get WALK_IN(): any {
+    return R.once(this, 'WALK_IN', () => 'عميل نقدي')
   }
   static get CUSTOM_KEY(): any {
     return R.once(this, 'CUSTOM_KEY', () => 'custom_occasions')

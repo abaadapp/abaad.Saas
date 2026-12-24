@@ -43,7 +43,11 @@ export class Refused extends Error {}
 /** ClosedPeriod (LedgerRefused): دفترٌ مقفلٌ عن تاريخ القيد */
 export class ClosedPeriod extends Refused {}
 /** عدد float في JSON كما تكتبه PHP: أقصر نصٍّ يعيد العدد نفسه، والصحيح بلا «.0» (لا JSON_PRESERVE_ZERO_FRACTION) */
-export class PhpFloat { constructor(public v: number) {} }
+export class PhpFloat {
+  constructor(public v: number) {}
+  /** ما يُحفظ في الجلسة رقمٌ لا كائن */
+  toJSON() { return this.v }
+}
 
 export const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 const len = (v: string) => [...v].length

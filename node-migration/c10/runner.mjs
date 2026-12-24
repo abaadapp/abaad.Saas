@@ -162,7 +162,8 @@ export async function run(def) {
     for (const d of c.diffs) if (!(crashed && /body-html|^\$/.test(d.path))) diffs.push({ step: i, ...d })
   })
   // الجهتان تُقاسان بعد ثوانٍ إحداهما من الأخرى، فوقتٌ واحدٌ قد يقع على جهتَي حدّ الطيّ: يكفي أن يتطابق السجلّان في طورٍ من أربعة
-  if ([0, 30000, 60000, 90000].every((p) => l.record(p) !== n.record(p))) {
+  // ‎`def.foreign`‎: صفحةُ عاملٍ آخر تُقرأ لخاصّيّةٍ من هنا — يُقارَن ردُّها كلُّه، وطبقةُ جلستها لصاحبها
+  if (!def.foreign && [0, 30000, 60000, 90000].every((p) => l.record(p) !== n.record(p))) {
     const a = l.record(0).split('\n'), b = n.record(0).split('\n'); let shown = 0
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }

@@ -93,6 +93,8 @@ class AnAttachmentIsCheckedByItsBytesAndServedSafelyTest extends TestCase
             'html as heic' => ['photo.heic', self::HTML],
             'empty as pdf' => ['empty.pdf', ''],
             'png named pdf' => ['scan.pdf', ''], // يُستبدل أدناه
+            'pdf named png' => ['scan.png', ''], // يُستبدل أدناه
+            'pdf named jpg' => ['scan.jpg', ''], // يُستبدل أدناه
         ];
     }
 
@@ -100,6 +102,8 @@ class AnAttachmentIsCheckedByItsBytesAndServedSafelyTest extends TestCase
     {
         if ($name === 'scan.pdf') {
             $content = self::realBytes()['png'];
+        } elseif (str_starts_with($name, 'scan.')) {
+            $content = self::realBytes()['pdf'];
         }
 
         return UploadedFile::fake()->createWithContent($name, $content);
@@ -200,6 +204,22 @@ class AnAttachmentIsCheckedByItsBytesAndServedSafelyTest extends TestCase
 
         $this->assertSame(6, SupplierInvoice::count());
         $this->assertSame(6, Expense::count());
+    }
+
+    /** وصورةٌ حقيقيّة باسم صورةٍ أخرى (png باسم jpg) تُقبل وتُخدَم بنوعها من المحتوى */
+    public function test_a_real_image_under_another_image_extension_is_accepted_and_served_by_its_content(): void
+    {
+        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.store'), [
+            'supplier_id' => $this->supplier->id, 'supplier_ref' => 'X-1',
+            'issued_at' => now()->toDateString(), 'subtotal' => 100, 'tax' => 0,
+            'attachment' => UploadedFile::fake()->createWithContent('scan.jpg', self::realBytes()['png']),
+        ])->assertSessionHasNoErrors();
+
+        $r = $this->actingAs($this->owner)
+            ->get(route('admin.purchases.invoices.attachment', SupplierInvoice::firstOrFail()->id))->assertOk();
+
+        $this->assertSame('image/png', $r->headers->get('Content-Type'));
+        $this->assertStringStartsWith('inline', (string) $r->headers->get('Content-Disposition'));
     }
 
     /** والكشفُ عن HEIC لا يتوقّف على إصدار libmagic في الخادم */

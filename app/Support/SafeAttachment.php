@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * يكون صاحبَ المتجر والرافعُ موظفًا يملك تعديلَ السند وحده.
  *
  * فللرفع: النوعُ المكتشَف من البايتات يجب أن يكون من القائمة **وأن يوافق
- * الامتداد**. وللتقديم (وهو خطُّ الدفاع الثاني، ويحمي ما رُفع قبل هذا الإصلاح):
+ * الامتداد** (PDF صارم، والصور تتبادل). وللتقديم (وهو خطُّ الدفاع الثاني، ويحمي ما رُفع قبل هذا الإصلاح):
  * الصورُ المسطّحة وPDF وحدها `inline` وبنوعٍ من القائمة لا من التخمين، وكلُّ
  * ما سواها تنزيلٌ بنوعٍ بلا معنى — و`nosniff` دائمًا.
  */
@@ -57,7 +57,7 @@ final class SafeAttachment
         return null;
     }
 
-    /** هل محتوى هذا الملفّ المرفوع من القائمة ويوافق امتدادَ اسمه؟ */
+    /** هل محتوى هذا الملفّ المرفوع من القائمة، وPDF⇔pdf، والصورة بأيّ امتداد صورة؟ */
     public static function accepts(UploadedFile $file): bool
     {
         $ext = strtolower($file->getClientOriginalExtension());
@@ -70,7 +70,12 @@ final class SafeAttachment
         $head = (string) file_get_contents($path, false, null, 0, 8192);
         $type = self::detect($head);
 
-        return $type !== null && in_array($type, self::TYPES[$ext], true);
+        if ($type === null) {
+            return false;
+        }
+
+        // ‏PDF صارمٌ في الاتجاهين؛ والصورةُ تُقبل بأيّ امتدادِ صورةٍ مسموح (png يُحفظ باسم jpg كثيرًا)
+        return ($ext === 'pdf') === ($type === 'application/pdf');
     }
 
     /** يقدّم ملفًّا مخزَّنًا بأمان — انظر وصفَ الصنف */

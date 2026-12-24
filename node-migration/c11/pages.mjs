@@ -5,13 +5,13 @@ import { resolve } from 'node:path'
 import { compareResponses, gaps, sha } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
 import { canon } from './canon.mjs'
-import { DEEP, pages, WIDE } from './pages_list.mjs'
+import { DEEP, pages, WIDE, SPEND, visits } from './pages_list.mjs'
 import { actor, fetchPage, id, L, N, OUT, q, world } from './world.mjs'
 const opt = (f) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : null }
 const only = new RegExp(opt('--only') ?? '.'), FULL = process.argv.includes('--full')
 const wanted = opt('--actors')?.split(',')
 let n = 0; const bad = [], gp = gaps(), kinds = {}, why501 = {}
-const actors = [...DEEP, ...WIDE].filter((a) => !wanted || wanted.includes(a))
+const actors = [...DEEP, ...SPEND, ...WIDE].filter((a) => !wanted || wanted.includes(a))
 await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:' + a)], async () => {
   // فرزٌ بلا كاسر تعادل (C11-4) يتبع خطّةَ القاعدة: تنظيفٌ تلقائيٌّ بين طلب Laravel وطلب Node يبدّلها. فتُثبَّت الإحصاءات قبل المقارنة، ولا كتابةَ بعدها تستدعيه
   await q('vacuum analyze')
@@ -20,7 +20,7 @@ await world([...actors, ...actors.filter((a) => a === 'super').map((a) => 'node:
     await q('update users set locale = $1', [locale])
     const one = async (who) => {
       const jar = who === 'guest' ? null : await actor(who), node = who === 'super' ? await actor('node:super') : jar // وميضُ المنع يُستهلك في الطلب التالي
-      for (const path of DEEP.includes(who) ? [...plain, ...queries] : plain) for (const xhr of [false, true]) {
+      for (const path of (DEEP.includes(who) || SPEND.includes(who) ? [...plain, ...queries] : plain).filter((p) => visits(who, p))) for (const xhr of [false, true]) {
         if (!FULL && xhr !== (locale === 'en')) continue
         const a = canon(await fetchPage(L, jar, path, { xhr })), b = canon(await fetchPage(N, node, path, { xhr }))
         n++

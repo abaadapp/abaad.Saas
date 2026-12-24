@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { resolve } from 'node:path'
 import { db, fetchPage, jarOf, L, N, POC, q } from '../auto/lib.mjs'
 import { login } from '../t2/lib.mjs'
+import { expenses } from './world_expenses.mjs'
 import * as state from '../auto/state.mjs'
 export { db, fetchPage, L, N, POC, q, state }
 export const OUT = resolve(POC, 'c11/results')
@@ -24,6 +25,9 @@ const PEOPLE = [
   ['c11_reverser', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.pay', 'journal.reverse'] }],
   ['c11_hidden', 'cashier', { permissions: ['purchases', 'invoice.approve', 'invoice.create'] }],
   ['c11_boss2', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.approve', 'invoice.create', 'invoice.pay'], business_id: 2 }],
+  ['c11_spender', 'cashier', { permissions: ['expenses', 'expense.delete', 'attachment.view'] }],
+  ['c11_spendro', 'cashier', { permissions: ['expenses', 'boutique.dues'] }],
+  ['c11_sheets', 'cashier', { permissions: ['expenses', 'boutique.dues', 'boutique.pay', 'payroll.view', 'expense.delete'] }],
   ['c11_nopay2', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.approve', 'invoice.create'], business_id: 2 }],
 ]
 export const id = {}
@@ -60,7 +64,7 @@ export const payload = async (sid) => {
 
 // ───── القرص: ما كُتب وما حُذف في storage/app/private ─────
 export const DISK = resolve(POC, 'laravel-ref/storage/app/private')
-const DIRS = ['purchase-orders', 'purchase-receipts', 'receipts', 'supplier-invoices']
+const DIRS = ['purchase-orders', 'purchase-receipts', 'receipts', 'supplier-invoices', 'expenses']
 export function disk() {
   const out = {}
   for (const d of DIRS) {
@@ -218,6 +222,7 @@ async function seed() {
   await bill('e1', 'admin_e', { supplier_id: id.s5, purchase_order_id: id.po_e, supplier_ref: 'E-1', subtotal: '14' })
   await bill('e2', 'admin_e', { supplier_id: id.s5, supplier_ref: 'E-2', subtotal: '6.5' }); await settle('admin_e', 'approve', 'e2', { pay_now: true, pay_from: 'cash', pay_amount: '2.5', request_key: 'seed-e2' })
   id.e2_entry = Number(await scalar("select max(id) from journal_entries where source = 'سداد مورّد'"))
+  await expenses({ id, put, q, laravel, last, scalar, T, pdf, at })
 }
 
 let files = null

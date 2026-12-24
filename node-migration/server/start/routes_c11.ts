@@ -46,6 +46,8 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.inventory.receipts.reject': [C, 'receiptReject'],
   'admin.inventory.receipts.attachment': [C, 'receiptAttachment'],
 
+  'admin.expenses.index': [C, 'expensesIndex'],
+
   'admin.suppliers.index': [C, 'suppliersIndex'],
   'admin.suppliers.export.xlsx': [C, 'suppliersXlsx'],
   'admin.suppliers.store': [C, 'suppliersStore'],

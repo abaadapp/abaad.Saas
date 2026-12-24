@@ -21,6 +21,14 @@ $out = [
     'THEME' => ['DEFAULTS' => App\Support\Document\Theme::DEFAULTS, 'GEOMETRY' => App\Support\Document\Theme::GEOMETRY, 'PRINT_CONTRAST' => App\Support\Document\Theme::PRINT_CONTRAST],
     'PAPER_CSS' => array_map(fn (array $p) => App\Support\Document\PaperSize::css($p), App\Support\Document\PaperSize::PRESETS),
     'NAME_MAP' => $map->invoke(null),
+    'EXPENSES' => [
+        'ACCOUNTS' => App\Support\Books::expenseAccountOptions(), 'SORTS' => App\Support\Lists\ExpensesList::SORTS, 'PAID' => App\Models\Expense::PAID,
+        'SHEET_TYPE' => App\Support\Boutiques::EXPENSE_TYPE, 'LOSS_METHOD' => App\Support\StockLosses::EXPENSE_METHOD, 'METHODS' => PaymentMethods::ALL,
+        'PREPAID' => App\Support\Books::PREPAID_KEY, 'BANK_CHOICE' => App\Support\Books::BANK_CHOICE_KEY, 'CORRECTIONS' => App\Support\BooksPeriod::MODES, 'REASON_MAX' => App\Support\BooksPeriod::REASON_MAX,
+        'EVERYTHING' => App\Support\ReportingPeriod::EVERYTHING, 'PROFIT_NATURES' => SupplierBillRows::PROFIT_NATURES,
+    ],
+    'HOLDS' => ['DECIDED' => $c(App\Support\BoutiqueHolds::class)['DECIDED'], 'PENDING' => [App\Models\BoutiqueReturn::AWAITING, App\Models\BoutiqueReturn::REVIEW],
+        'REDUCED' => App\Models\BoutiqueReturn::REDUCED, 'OFFSET' => App\Models\BoutiqueReturnRecovery::OFFSET, 'COLLECTED_SQL' => App\Support\BoutiqueInvoiceDues::collectedSql()],
 ];
 $entities = []; foreach (get_html_translation_table(HTML_ENTITIES, ENT_QUOTES | ENT_HTML401, 'UTF-8') as $char => $entity) if ($entity[1] !== '#') $entities[substr($entity, 1, -1)] = $char;
 ksort($entities);

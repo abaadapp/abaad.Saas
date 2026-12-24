@@ -34,7 +34,7 @@ export default function ({ id, add, get, post, json, en }) {
   S('ما ليس له', 'admin_a', [get(at(9010)), get(at(9999)), get(at('999999999999999999')), get(at('x')), post(at(9010, 'cancel'), reason, json), post(at(9999, 'approve'), give(9999, [id.b1, 1]), json)])
   S('مسنَدٌ إلى الفرع الطالب', 'manager_a', [get(U), get(at(9001)), get(at(9008)), get(at(9007)), get(at(9002))], role(4, [], [], [id.b2]))
   S('مسنَدٌ إلى فرعٍ آخر يرى طلبَه وحده', 'manager_a', [get(U), get(at(9001)), get(at(9002)), get(at(9007))], role(4, [], ['transfer.viewAll'], [9301]))
-  S('إسنادُه إلى فرعٍ محذوف', 'manager_a', [get(U), get(at(9002))], role(4, [], ['transfer.viewAll'], [9302]))
+  S('إسنادُه إلى فرعٍ محذوف', 'manager_a', [get(U), get(at(9002)), get(at(9011))], [...role(4, [], ['transfer.viewAll'], [9302]), ...ask(9011, 'pending', 6, two, { branch: 9302 })])
   S('المعتمدُ يرى كلَّ فرع', 'manager_a', [get(U), get(at(9002))], role(4, ['transfer.approve'], ['transfer.viewAll'], [9301]))
   S('يرى الكلَّ بفعله', 'manager_a', [get(U), get(at(9002))], role(4, ['transfer.viewAll'], [], [9301]))
   const none = ['transfer.viewAll', 'transfer.create', 'transfer.approve', 'transfer.dispatch', 'transfer.receive', 'transfer.resolve', 'supply.create']

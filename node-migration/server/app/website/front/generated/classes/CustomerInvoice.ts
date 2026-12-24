@@ -6,9 +6,9 @@ import { R, F, RuntimeException, DB } from '../../runtime/index.js'
 export class CustomerInvoice extends R.Model {
   static fqcn = "App\\Models\\CustomerInvoice"
   static meta = {"table":"customer_invoices","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","document_snapshot":"array","issued_at":"date","due_at":"date","issued_by_at":"datetime","cancelled_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\CustomerInvoice","foreign":"customer_invoice_id","fillable":[],"with":[],"appends":[],"events":true}
-  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
-  static get DRAFT(): any { return R.once(this, 'DRAFT', () => "مسودة") }
   static get ISSUED(): any { return R.once(this, 'ISSUED', () => "صادرة") }
+  static get DRAFT(): any { return R.once(this, 'DRAFT', () => "مسودة") }
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
 
   static boot$() {
 

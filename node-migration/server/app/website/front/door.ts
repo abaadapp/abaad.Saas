@@ -8,6 +8,10 @@ import { resolve } from 'node:path'
 import { canonical, pinnedBusiness } from '../domains.js'
 import * as storefront from '../storefront.js'
 import { crashed, injected, serve } from './serve.js'
+import { expectsJson } from '../../core/validation/http.js'
+import { laravelErrorPage } from '../../t12/error_page.js'
+import { classOf } from './runtime/eloquent.js'
+import { HttpException, Response } from './runtime/facades.js'
 import { X } from './runtime/ext.js'
 import type { Req } from './runtime/request.js'
 
@@ -60,13 +64,33 @@ const open = (e: Entry) => /^(\{slug\}|\{host\})/.test(e.domain ?? '')
 const compiled = all.filter((e) => (e.domain ? open(e) : INLINE.includes(e.name))).map(compile)
 /** ما قُيِّد بمضيفٍ بعينه (بوّابة عملاء RIBBON: /my على نطاقها) سُجِّل في Laravel قبل {slug} فيسبقه: يُترك لصاحبه */
 const named = all.filter((e) => e.domain && !open(e)).map(compile)
+/** وصفحتا البوّابة بواجهة المتجر منّا (C8 الدخولُ والبيانات، وC15 الورقةُ وPDF): الفعلُ خلف حارسه كما في Laravel */
+const PORTAL = ['my.index', 'my.paper']
+const portal = (ctx: HttpContext, e: Entry, params: Record<string, string>) => {
+  const { cls, method } = action(e)
+  return serve(ctx, { route: e.name, middleware: e.middleware_resolved, domain: e.domain ?? '', make: (r: Req) => {
+    Object.assign(r.params, params)
+    // ما يرميه الفعلُ يصير ردًّا قبل أن يعود إلى الحارس، فيحمل ترويساتِه (Illuminate\\Routing\\Pipeline)
+    const act = async () => {
+      try { return await new (classOf(cls))()[method](...injected(cls, method, r, e.parameters.map((p) => params[p.name]))) } catch (x) {
+        if (!(x instanceof HttpException) || expectsJson((n) => ctx.request.header(n))) throw x
+        return new Response(laravelErrorPage(x.status), x.status, null)
+      }
+    }
+    return new (classOf('App\\Http\\Middleware\\RibbonPortalGate'))().handle(r, act)
+  } })
+}
 const decode = (p: string) => { try { return decodeURIComponent(p) } catch { return p } }
 export default class Host {
   async handle(ctx: HttpContext, next: () => Promise<void>) {
     const host = String(ctx.request.header('host') ?? '').toLowerCase().replace(/:\d+$/, '')
     const method = ctx.request.method() === 'HEAD' ? 'GET' : ctx.request.method()
     const path = decode(ctx.request.url())
-    if (named.some((c) => c.e.method === method && c.host!.test(host) && c.path.test(path))) return next()
+    const owned = named.find((c) => c.e.method === method && c.host!.test(host) && c.path.test(path))
+    if (owned && !PORTAL.includes(owned.e.name)) return next()
+    if (owned) {
+      try { return await portal(ctx, owned.e, { ...owned.path.exec(path)!.groups } as Record<string, string>) } catch (e) { return crashed(ctx, e) }
+    }
     for (const c of compiled) {
       if (c.e.method !== method) continue
       const h = c.host ? c.host.exec(host) : null

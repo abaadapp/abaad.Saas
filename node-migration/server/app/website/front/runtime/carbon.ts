@@ -117,6 +117,11 @@ export class Carbon {
   static instance(x: any): any {
     return this.parse(x)
   }
+  /** ‎Carbon::hasFormat‎ لصيغة التاريخ وحدها (ما تسأل عنه البوّابة)؛ وغيرُها يُرمى */
+  static hasFormat(v: any, f: any): boolean {
+    if (f !== 'Y-m-d') throw new Error(`Carbon.hasFormat: ${f}`)
+    return /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(String(v))
+  }
   static createFromFormat(f: string, x: any, _tz: any = null): Carbon | null {
     const names: string[] = []
     const tok: Record<string, string> = {

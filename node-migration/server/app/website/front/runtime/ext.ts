@@ -203,6 +203,20 @@ export const Http: any = {
 // ── المهامّ: تُدرج في jobs كما يدرجها Laravel، بعد تثبيت المعاملة
 const scalar = (x: any) => (x instanceof PArr ? js(x) : (x ?? null))
 /** ‎Queueable‎: أصلُ كلّ مهمّةٍ مولَّدة */
+/** ‎Symfony\Component\HttpFoundation\Cookie‎ — كعكةٌ بكلّ خصائصها، يكتبها `serve` معمّاةً */
+export class Cookie {
+  static SAMESITE_LAX = 'lax'
+  constructor(public name: string, public value: string, /** Unix بالثواني، أو 0 لعمر الجلسة */ public until: number, public path: string, public secure: boolean, public httpOnly: boolean, public sameSite: string | null) {}
+  static create(name: any, value: any = null, expire: any = 0, path: any = '/', _domain: any = null, secure: any = null, httpOnly: any = true, _raw: any = false, sameSite: any = 'lax') {
+    return new Cookie(s(name), s(value), expire instanceof Carbon ? int(R_unix(expire)) : int(expire), s(path), t(secure), t(httpOnly), sameSite === null ? null : s(sameSite))
+  }
+}
+const R_unix = (c: any): any => c.getTimestamp()
+/** ‎Cookie::make‎ (واجهةُ Laravel): العمرُ بالدقائق */
+export const CookieJar = {
+  make: (name: any, value: any, minutes: any = 0, path: any = null, domain: any = null, secure: any = null, httpOnly: any = true, raw: any = false, sameSite: any = null) =>
+    Cookie.create(name, value, int(minutes) === 0 ? 0 : Math.floor(Date.now() / 1000) + int(minutes) * 60, path ?? '/', domain, secure, httpOnly, raw, sameSite ?? 'lax'),
+}
 export class QueueJob {
   onQueue(q: any) { (this as any).queue = s(q); return this }
   delay(x: any) { (this as any).p$delay = x; return this }
@@ -268,6 +282,7 @@ export const X = {
     u === null ? { away: (x: any, c: any = 302) => to(x, c), to: (x: any, c: any = 302) => to(conf.absolute(s(x)), c), route: (n: any, p: any = null, c: any = 302) => to(route_(s(n), p), c), back: () => X.back() } : to(conf.absolute(s(u)), st),
   back: (st: any = 302) => { const r = to(ctx().session?.get('_previous.url') ?? conf.absolute('/'), st); r.isBack = true; return r },
   csrf_token: () => ctx().session!.get('_token') ?? '',
+  csrf_field: () => new HtmlString(`<input type="hidden" name="_token" value="${s(ctx().session!.get('_token') ?? '')}" autocomplete="off">`),
   env: (k: any, d: any = null) => {
     // ‎APP_KEY‎ في عمليّة Node مفتاحُ Adonis لا مفتاحُ Laravel
     const v = s(k) === 'APP_KEY' ? `base64:${appKey.toString('base64')}` : envText(s(k), '\0')

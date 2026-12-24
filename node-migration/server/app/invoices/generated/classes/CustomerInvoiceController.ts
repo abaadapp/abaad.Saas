@@ -14,6 +14,7 @@ import { Activity } from './Activity.js'
 import { FinancialCorrection } from './FinancialCorrection.js'
 import { CustomerInvoices } from './CustomerInvoices.js'
 import { FinancialCorrections } from './FinancialCorrections.js'
+import { Refusal } from './Refusal.js'
 import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
 import { Addon } from './Addon.js'
@@ -44,7 +45,6 @@ import { CustomerInvoiceAttachment } from './CustomerInvoiceAttachment.js'
 import { CustomerInvoiceEdits } from './CustomerInvoiceEdits.js'
 import { CustomerInvoiceRevision } from './CustomerInvoiceRevision.js'
 import { Branch } from './Branch.js'
-import { Refusal } from './Refusal.js'
 import { InvoiceLineDetails } from './InvoiceLineDetails.js'
 import { Loyalty } from './Loyalty.js'
 import { InvoiceLoyalty } from './InvoiceLoyalty.js'
@@ -391,9 +391,9 @@ export class CustomerInvoiceController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         return R.call(
-          R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])]),
+          R.call(F.back(), 'withErrors', [R.m(['invoice', Refusal.message($e)])]),
           'with',
-          ['toast', R.m(['msg', R.call($e, 'getMessage', [])], ['type', 'danger'])]
+          ['toast', R.m(['msg', Refusal.message($e)], ['type', 'danger'])]
         )
       } else throw err
     }
@@ -1010,7 +1010,7 @@ export class CustomerInvoiceController extends Controller {
         return R.call(F.back(), 'withErrors', [R.m(['order_id', R.call($e, 'getMessage', [])])])
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['amount', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['amount', Refusal.message($e)])])
       } else throw err
     } finally {
       await R.call($lock, 'release', [])
@@ -1785,7 +1785,7 @@ export class CustomerInvoiceController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['invoice', Refusal.message($e)])])
       } else throw err
     }
     return R.call(F.back(), 'with', [

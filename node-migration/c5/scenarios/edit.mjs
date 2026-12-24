@@ -135,11 +135,17 @@ export default (id) => {
   const race = { race: true, bodies: (r) => r.status, ignore: ['updated_at', 'user_name', 'employee_name', 'description', 'note', 'balance_after', 'source_key'] }
   const par = (name, list, before = [], x = {}) => out.push({ name: 'parallel/edit-' + name, as: FIN, steps: [{ parallel: list }], before: [ON, before].flat(), ...race, ...x })
   out.push({ name: 'parallel/edit-same-line', as: FIN, steps: [{ parallel: [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ lazy: qty(rich, disc, 1, BACK), as })) }], before: [ON], ...race, ignore: [...race.ignore, 'created_by'],
-    // المسبوقُ يُرفض في كلّ حال، ونصُّ الرفض يتبع لحظةَ قراءته: قبل التزام السابق، أو بعده، أو بينهما (فاتورةٌ قديمة وبنودٌ جديدة: «تغيّر إعداد الضريبة» — LARAVEL-DIFFERENCES C5-3)
-    late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\.|تغيّر إعداد الضريبة منذ بيعت [^"]*/, '«سبقه غيره»') })
+    // المسبوقُ يُرفض في كلّ حال، ونصُّ الرفض يتبع لحظةَ قراءته: قبل التزام السابق أو بعده
+    late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\./, '«سبقه غيره»') })
   par('collect', [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ ...due(rich, 'نقدي')([]), as })), upd('balance_due = 6'))
   // «لم تتغيّر» تُفحص قبل القفل: المتأخّرُ لحظةً يُرفض، ومن قرأ مع السابق يُصحّح ثانيةً (C5-4) — مآلان
   par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 15, ignore: [...race.ignore, 'created_by'] })
+  // تصحيحٌ آخر يُثبَّت بين قراءة الفاتورة وقراءة بنودها (إصلاحُ C2): الطلبُ يحمل ضريبةً قديمةً والبنودُ جديدة، فلا يُقال «تغيّر إعداد الضريبة». و‎still‎: تغيّرٌ حقيقيّ يبقى مرفوضًا
+  const between = (then) => ({ lock: [`select id from orders where number = '${rich}' for update`, 'lock table order_items in access exclusive mode'], then }), stale = [ON, upd('tax = tax + 0.5')], fresh = between([upd('tax = tax - 0.5')])
+  const wait = (step, hold = fresh) => async (r) => ({ ...(await step(r)), held: hold })
+  for (const [k, step] of [['qty', qty(rich, disc, 1, BACK)], ['up', qty(rich, disc, 9, CASH)], ['addon', extra(rich, box, wrap, 1, BACK)], ['line', line(rich, 'p_rose', 1, CASH)], ['swap', swap(rich, disc, 'p_vase', 1, BACK)]]) {
+    out.push({ name: 'parallel/tax-between-' + k, as: FIN, steps: [wait(step)], before: stale }); out.push({ name: 'parallel/tax-still-' + k, as: FIN, steps: [wait(step, between([]))], before: stale })
+  }
 // فاتورتان متماثلتان تتنازعان آخرَ قطعتين
   const twin = sale(p('p_rose')), second = sale(p('p_rose')).map((st, i) => (i ? (r) => ({ ...st([r[2]]) }) : st))
   out.push({ name: 'parallel/edit-last-piece', as: FIN, before: [ON], ...race, ignore: [...race.ignore, 'number', 'reference', 'subject', 'client_uuid', 'created_by'], steps: [...twin, ...second, { parallel: [[1, FIN], [3, ADMIN]].map(([k, as]) => ({ lazy: line('$' + k, 'p_low', 2, CASH), as })) }] })

@@ -17,6 +17,9 @@ step map node c6/map.mjs --check
 step vectors node c6/vectors.mjs
 step pages node c6/pages.mjs
 step writes node c6/writes.mjs
+step amounts-vectors node c6/amounts.mjs --vectors
+step amounts node c6/amounts.mjs --quiet --self
+step paymob-twice node c6/paymob_twice.mjs
 step register node c6/register.mjs
 step papers node c6/papers.mjs
 step public node c6/public.mjs

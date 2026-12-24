@@ -86,9 +86,11 @@ Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` chan
 | `GET /admin/inventory`, `/stocktake`, `/admin/addons` | support session; a shop with boutiques (addons); bracketed query keys | fixed |
 | `POST /admin/inventory/adjustments`, `/stocktake` | a boutique piece; support session; a date with a time | fixed |
 | `POST /admin/inventory/movements` | support session | fixed |
-| `POST /admin/expenses` | **an attached file, or an expense split over branches** | **open, asked C11** |
+| `POST /admin/expenses` | an attached file, or an expense split over branches | fixed (`purchases/expenses/store.ts`) |
 
-Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 different; `t5b` 2,697 checks, 3 different: only the text of a refused database error, because that reference was older than #482, which changed it. The hand-written validator of the inventory is gone, as the owner approved: C1's engine and generated rules take its place. Quantities, amounts and journal entries were compared row by row.
+Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 different; `t5b` 2,697 checks, 3 different: only the text of a refused database error, because that reference was older than #482, which changed it. The hand-written validator of the inventory is gone, as the owner approved: C1's engine and generated rules take its place. Quantities, amounts and journal entries were compared row by row. On a reference with #482 the 917 adjustment checks have 0 different. The expense: 82 new scenarios in `c11/scenarios_expenses.mjs` (files, split, request key, closed books, two at once), 0 different; `t2` 142 checks, `expense-lang` 9 and `expense-overlap` 5, all pass. It also stops reusing the number of a deleted expense, as Laravel does now. **Not rerun:** the mutants of t5a, t5b and t2 that I moved to the new files, and the full `run-all.sh` on this head.
+
+**What can still answer 501, read from the code, not measured:** boutique customer invoices and held sheets (no shop has rows; their policies are closed), redeeming points on a customer invoice, archives stored on S3, purge on S3, and a query key with unbalanced brackets on 16 platform pages.
 
 **Finding 24, an activated till was not recognised.** On a browser activated as a till, every Node screen lacked the device's name, and the POS screens its branch, because the shared props never received the cookies. Found by round 9's `c4`. Fixed; `c13/shared.mjs` now has till actors.
 

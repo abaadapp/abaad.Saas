@@ -1,13 +1,14 @@
 // C7 — يشغّل سيناريوهات القسم: فرقُ القاعدة كلِّها، ووميضُ الجلسة، وفحوصُ الدفتر، وختمُ LiveStamp.
 //   node c7/run-scenarios.mjs [ملفّ…] [--only <regex>]       (الافتراضيّ: كلُّها)
 import { q, db, gaps } from '../auto/lib.mjs'
-import { books, CLOSED, createBaseline, dropBaseline, dumpState, FILES, jarOf, load, restoreBaseline, runScenario, verdict } from './runner.mjs'
+import { books, CLOSED, closeGate, createBaseline, dropBaseline, dumpState, FILES, jarOf, load, openGate, restoreBaseline, runScenario, verdict } from './runner.mjs'
 const A = process.argv.slice(2), at = A.indexOf('--only'), only = new RegExp(at < 0 ? '.' : A.splice(at, 2)[1])
 let bad = 0
 for (const name of A.length ? A : FILES) {
   const defs = (await load(name)).filter((d) => only.test(d.name)); let failed = 0
   for (const d of defs) await jarOf(d.actor)
   if (name === 'closed') await books(q, CLOSED)
+  if (name === 'links') await openGate()
   try {
     await createBaseline()
     const baseDump = await dumpState(gaps().db_noise.map((x) => x.table))
@@ -23,6 +24,7 @@ for (const name of A.length ? A : FILES) {
   } finally {
     await restoreBaseline().finally(dropBaseline)
     if (name === 'closed') await books(q, null)
+    if (name === 'links') await closeGate()
   }
   bad += failed
   console.log(`${failed ? 'FAIL' : 'ok'} ${name}: ${defs.length} سيناريو، ${failed} ساقط`)

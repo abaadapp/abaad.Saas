@@ -5,10 +5,11 @@
 import pg, { type PoolClient } from 'pg'
 import { Ctx as Console, type Row } from '../console/ctx.js'
 import { LedgerRefused } from '../console/support/ledger.js'
-import { DateTime, now, APP_TZ } from '../console/clock.js'
-import { carbonParse, formatTime, parseTime, tzOffset } from '../core/validation/timelib.js'
+import { DateTime, now } from '../console/clock.js'
+import { carbonParse, formatTime, parseTime } from '../core/validation/timelib.js'
 import { isNumericStr, str, type PhpValue } from '../core/validation/php.js'
 import { C } from '../settings/constants.js'
+import { parseDate } from './support/parse_date.js'
 import { logActivity } from '../settings/activity.js'
 import { Abort, type Ctx as Http } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
@@ -147,22 +148,10 @@ export const float = (v: unknown): number => {
 }
 /** ‎(int) $v‎ لما اجتاز قاعدة integer/numeric */
 export const int = (v: unknown): number => Math.trunc(float(v)) || 0
+export { parseDate }
 export const phpTrim = (s: unknown) =>
   String(s ?? '').replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
 
-const wall = (sse: number, input: string): DateTime => {
-  const t = parseTime(input)
-  if (!t || !t.haveZone) return DateTime.fromSeconds(sse, { zone: APP_TZ })
-  const offset = t.zone === 3 && t.tz ? tzOffset(t.tz, sse) : t.z + (t.zone === 2 ? t.dst * 3600 : 0)
-  return DateTime.fromSeconds(sse, { zone: `UTC${offset < 0 ? '-' : '+'}${Math.floor(Math.abs(offset) / 3600)}:${String(Math.floor((Math.abs(offset) % 3600) / 60)).padStart(2, '0')}` })
-}
-/** ‎Carbon::parse($v)‎ — والوقتُ يبقى بمنطقة النصّ إن كتبها، فيومُه يومُها */
-export function parseDate(v: unknown): DateTime {
-  const s = str(v as PhpValue)
-  const at = carbonParse(s)
-  if (!at) throw new Error(`Could not parse '${s}'`)
-  return wall(at.sse, s)
-}
 /** ‎Model::asDateTime‎ لعمودٍ تاريخيّ: العددُ ختمٌ زمنيّ، و‎Y-m-d‎ أوّلُ يومه، وما سواه Carbon::parse. يعيد نصَّ ما يُكتب */
 export function columnDate(v: unknown): string | null {
   if (v === null || v === undefined || v === '') return null

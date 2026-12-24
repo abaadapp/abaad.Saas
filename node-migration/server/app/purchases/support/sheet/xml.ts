@@ -1,6 +1,6 @@
 /** C11 — قارئاتُ PhpSpreadsheet المبنيّةُ على XML: ODS وجدولُ XML 2003. بوضع «البيانات وحدها» */
 import type { DateTime } from 'luxon'
-import { parseDate } from '../../ctx.js'
+import { parseDate } from '../parse_date.js'
 import { type Bounds, errorCode, Grid, integral, isNumeric, real, string, Unreadable, wrapped, type Cell } from './cell.js'
 import { columnName } from './shift.js'
 

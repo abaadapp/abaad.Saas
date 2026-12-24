@@ -59,7 +59,7 @@ add(2500, 'csv', (i) => {
   const s = pick(['', '', '\uFEFF', `sep=${d}${eol}`]) + rows.join(eol).replace(/^a\\/, 'x') + pick(['', eol]) // «a\\» في أوّل الملفّ توقيعُ مكتبةٍ في libmagic فيرفضه Laravel: استثناءٌ معلَن (PROGRESS §4)
   return [(i % 7 === 0 && !s.startsWith('\uFEFF') ? encode1256(s) : Buffer.from(s)).toString('base64')]
 })
-add(120, 'xlsx', () => [Array.from({ length: int(1, 6) }, () => Array.from({ length: int(1, 5) }, () => pick(['التاريخ', '2026-10-06', 650.5, -120, 46301, 46301.25, 0.1 + 0.2, 1234567.891, '007', null, '', ' x ', 'أ&ب<ج>', 'سطر\nثانٍ', true, false, 1e21, 12])))])
+add(240, 'written', (i) => [Array.from({ length: int(1, 6) }, () => Array.from({ length: int(1, 5) }, () => pick(['التاريخ', '2026-10-06', 650.5, -120, 46301, 46301.25, 0.1 + 0.2, 1234567.891, '007', null, '', ' x ', 'أ&ب<ج>', 'سطر\nثانٍ', true, false, 1e21, 12, -0.0001, 1e-7, 123456789012345, 0.001]))), ['Xlsx', 'Xls', 'Ods'][i % 3]])
 
 // حدودُ القارئ: بايتاتُ التحكّم، وأرقامٌ على حدّ الصيغة الأُسّيّة، وأسطرٌ فارغة، واقتباسٌ لا يُغلق، والألفُ سطرٍ التي يُستنتج منها الفاصل، وصناديقُ ليست جداول
 const b64 = (x) => (Buffer.isBuffer(x) ? x : Buffer.from(x)).toString('base64'), thousand = (n) => 'a,b;c\n'.repeat(n - 1) + 'a,b,c,d;e\n' + 'a,b;c\n'.repeat(3)
@@ -67,7 +67,10 @@ const near = ['0.0001', '0.00012', '0.00099', '99999999999999.5', '1000000000000
 fixed('csv', ...['A', '7', '\n', ' ', ...['\x01', '\x06', '\x07', '\x08', '\x0b', '\x0c', '\x0e', '\x1a', '\x1b', '\x1c', '\x1f', '\x7f'].map((c) => `a${c}b,c\nd,e\n`), ...near.map((x) => `x,${x}\n`), '\n\n', '\r\n\r\n', ',\n,\n', 'a,b\n\n\n', 'a\n\nb\n', '\r\n', 'a,"b', 'a,"b\n', 'a,"b\nc,d\n', 'a,"b\n",c\n', '"a"\n,b\n', '"a\n",b\n', ',a\n', '"",a\n', '"a"x,b\n', '<a\n', 'a>\n', '\uFEFFa,b\n', '\uFEFF\uFEFFa,b\n', 'sep=;\na;b,c\n', 'sep=;', 'SEP=|\na|b\n', ...[998, 999, 1000, 1001, 1002].map(thousand)].map((x) => [b64(x)]),
   [b64(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'))], [b64('%PDF-1.4\n1 0 obj\n')], [b64(Buffer.concat([Buffer.from('504b0506', 'hex'), Buffer.alloc(18)]))], [b64('PK,a\nb,c\n')])
 const cells = ['<c r="A1"/>', '<c r="A1" s="0"/><c r="B1"><v>5</v></c>', '<c r="A1" t="str"><f>"12"</f><v>12</v></c>', '<c r="A1" t="str"><v>1e3</v></c>', '<c r="A1" t="e"><v>#DIV/0!</v></c>', '<c r="A1" t="inlineStr"><is><t>&#1575;&#x628;&amp;&quot;</t></is></c>', '<c r="A1" t="inlineStr"><is><r><t>a</t></r><r><t> b</t></r></is></c>', '<c r="A1" t="b"><v>1</v></c><c r="B1" t="b"><v>0</v></c>',
-  '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c>', '<c r="A1" t="s"><v></v></c><c r="B1" t="s"/><c r="C1" t="s"><v>9</v></c><c r="D1"><v>1</v></c>', '<c r="A1"><v>1.5E+3</v></c>', '<c r="A1"><v>0.30000000000000004</v></c>', '<c r="A1"><v>-12.5</v></c>', '<c r="C1"><v>7</v></c>', '<c r="AA1"><v>7</v></c>', '<c r="A1"><f>1+2</f><v>3</v></c>', '<c r="A1" t="str"><v></v></c><c r="B1"><v>1</v></c>', '<c r="A1" t="inlineStr"><is><t></t></is></c><c r="B1"><v>1</v></c>', '<c r="A1"><v>abc</v></c>', '<c r="A1"><v></v></c><c r="B1"><v>1</v></c>']
+  '<c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c>', '<c r="A1" t="s"><v></v></c><c r="B1" t="s"/><c r="C1" t="s"><v>9</v></c><c r="D1"><v>1</v></c>', '<c r="A1"><v>1.5E+3</v></c>', '<c r="A1"><v>0.30000000000000004</v></c>', '<c r="A1"><v>-12.5</v></c>', '<c r="C1"><v>7</v></c>', '<c r="AA1"><v>7</v></c>', '<c r="A1"><f>1+2</f><v>3</v></c>', '<c r="A1" t="str"><v></v></c><c r="B1"><v>1</v></c>', '<c r="A1" t="inlineStr"><is><t></t></is></c><c r="B1"><v>1</v></c>', '<c r="A1"><v>abc</v></c>', '<c r="A1"><v></v></c><c r="B1"><v>1</v></c>', ...['n', 'b', 'e'].map((t) => `<c r="A1" t="${t}"><v></v></c><c r="B1"><v>1</v></c>`), ...['0.0', 'false', 'TRUE', '2', '00', ' '].map((v) => `<c r="A1" t="b"><v>${v}</v></c>`)]
+// ما كان يُردّ 501: الصيغُ الأخرى والمعادلاتُ بلا قيمة — تُقرأ أو تُرفض كما في Laravel
+fixed('csv', ...[Buffer.from('d0cf11e0a1b11ae1', 'hex'), ' <table><tr><td>1</td></tr></table>\n', 'ID;PWXL;N;E\nC;Y1;X1;K"a"\nE\n', 'a,=1+2\nb,c\n', '=A1,=\n', workbook('<row r="1"><c r="A1"><f>1+2</f></c><c r="B1"><f>1+2</f><v>3</v></c></row>'), zip({ '_rels/.rels': '<a/>', 'word/document.xml': '<a/>' }), zip({ 'xl/workbook.xml': '<a/>' }), zip({ mimetype: 'application/vnd.oasis.opendocument.spreadsheet', 'content.xml': '<a/>' }),
+  '<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="س"><Table><Row><Cell><Data ss:Type="String">التاريخ</Data></Cell><Cell><Data ss:Type="Number">12.345</Data></Cell></Row></Table></Worksheet></Workbook>', '0,'.repeat(100) + 'x\n', '0,'.repeat(99) + 'x\n', '1\n'.repeat(50001), '1\n'.repeat(50000)].map((x) => [Buffer.from(x).toString('base64')]))
 fixed('csv', ...cells.map((c) => [b64(workbook(`<row r="1">${c}</row>`, '<si><t>نصّ</t></si><si><t></t></si><si><r><t>a</t></r><rPh sb="0" eb="1"><t>x</t></rPh><r><t>_x000D_b</t></r></si>'))]), [b64(workbook('<row r="3"><c r="B3"><v>1</v></c></row>'))], [b64(workbook('<row><c><v>1</v></c><c><v>2</v></c></row>'))], [b64(workbook(''))])
 
 const same = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a === b : JSON.stringify(a) === JSON.stringify(b))
@@ -82,7 +85,7 @@ const { C7_RECORD, C7_REPLAY } = process.env // يحفظ أجوبة PHP، أو �
 let stdout
 if (C7_REPLAY) stdout = readFileSync(C7_REPLAY, 'utf8')
 else {
-  const p = spawnSync('php', [resolve(import.meta.dirname, 'oracle.php')], { input: V.map(([f, a]) => JSON.stringify({ f, a })).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 })
+  const p = spawnSync('php', ['-d', 'memory_limit=1G', resolve(import.meta.dirname, 'oracle.php')], { input: V.map(([f, a]) => JSON.stringify({ f, a })).join('\n') + '\n', encoding: 'utf8', maxBuffer: 1 << 28 })
   if (p.status !== 0) { console.log('FAIL oracle: ' + (p.stderr + p.stdout).slice(-600)); process.exit(1) }
   stdout = p.stdout
 }
@@ -92,18 +95,13 @@ if (out.length !== V.length) { console.log(`FAIL oracle: ${out.length} جواب�
 V.forEach(([f, a], i) => {
   const s = (sum[f] ??= { n: 0, bad: 0, named: 0 }); s.n++
   let got, threw, want = out[i].o
-  try { got = f === 'xlsx' ? Sheet.readSheet(Buffer.from(want.file, 'base64')) : TS[f](...a) } catch (e) { threw = e }
-  if (f === 'xlsx') want = want.rows
+  try { got = f === 'written' ? Sheet.readSheet(Buffer.from(want.file, 'base64')) : TS[f](...a) } catch (e) { threw = e }
+  if (f === 'written') want = want.rows
   if (threw?.constructor?.name === 'NotPorted') { s.named++; return }
-  if (out[i].t !== undefined ? threw === undefined : threw !== undefined || !same(want, got)) { if (s.bad++ < 4) console.log(`   ✗ ${f}(${f === 'csv' ? JSON.stringify(Buffer.from(a[0], 'base64').toString()) : JSON.stringify(a).slice(0, 300)})\n      php ${out[i].t ?? JSON.stringify(want)?.slice(0, 400)}\n      ts  ${threw ? String(threw).slice(0, 200) : JSON.stringify(got)?.slice(0, 400)}`) }
+  if (out[i].t !== undefined ? threw === undefined : threw !== undefined || !same(want, got)) { if (s.bad++ < 4) console.log(`   ✗ ${f}(${f === 'csv' ? JSON.stringify(Buffer.from(a[0], 'base64').toString()) : JSON.stringify(a).slice(0, 300)})\n      php ${out[i].t ?? JSON.stringify(want)?.slice(0, 400)}\n      عيّنة ${i} ts  ${threw ? String(threw).slice(0, 200) : JSON.stringify(got)?.slice(0, 400)}`) }
 })
-// المعلَنُ رفضُه وحدَه يُرفض، وبالاسم (501) لا بخطأٍ آخر
-const NAMED = {}
 let bad = 0
-const refused = { 'XLS الثنائيّ': Buffer.from('d0cf11e0a1b11ae1', 'hex'), 'HTML': ' <table><tr><td>1</td></tr></table>\n', 'SYLK': 'ID;PWXL;N;E\n', 'معادلةُ CSV': 'a,=1+2\nb,c\n', 'معادلةٌ بلا قيمة': workbook('<row r="1"><c r="A1"><f>1+2</f></c></row>'), 'صندوقٌ بلا مصنّف': zip({ '_rels/.rels': '<a/>', 'word/document.xml': '<a/>' }), 'مصنّفٌ بلا علاقات': zip({ 'xl/workbook.xml': '<a/>' }), 'ODS': zip({ mimetype: 'application/vnd.oasis.opendocument.spreadsheet', 'content.xml': '<a/>' }) }
-if (!only) for (const [name, file] of Object.entries(refused)) { let e = null; try { Sheet.readSheet(Buffer.from(file)) } catch (x) { e = x } if (e?.constructor?.name !== 'NotPorted') { bad++; console.log(`   ✗ ${name}: لم يُرفض بالاسم — ${e}`) } }
-if (!only) console.log(`${bad ? 'FAIL' : 'PASS'} مرفوضٌ بالاسم: ${Object.keys(refused).length} صيغ`)
- for (const [f, s] of Object.entries(sum)) if (s.named !== (NAMED[f] ?? 0)) s.bad += Math.abs(s.named - (NAMED[f] ?? 0))
+ for (const s of Object.values(sum)) s.bad += s.named // لا صيغةَ تُردّ 501
 for (const [f, s] of Object.entries(sum)) { bad += s.bad; console.log(`${s.bad ? 'FAIL' : 'PASS'} ${f}: ${s.n} متّجهًا، ${s.bad} فروق${s.named ? `، ${s.named} مرفوضٌ بالاسم (501)` : ''}`) }
 console.log(`${bad ? 'FAIL' : 'ok'} vectors: ${V.length} متّجهًا في ${Object.keys(sum).length} دالّة، ${bad} فروق`)
 process.exit(bad ? 1 : 0)

@@ -14,6 +14,8 @@ const ANSWERS = {
   bare: () => [200, { id: 7, shorten_url: 'https://pay.test/y' }], nourl: () => [200, { id: 7, shorten_url: 'x' }], noid: () => [200, { shorten_url: 'https://pay.test/x' }], text: () => [200, 'ليس JSON'], down: () => [503, 'x'], missing: () => [404, {}],
   detail: () => [400, { detail: '<b>مبلغٌ</b> مرفوض' }], fields: () => [422, { amount: ['قليلٌ جدًّا'] }], silent: () => [400, {}], denied: () => [403, {}],
 }
+// جوابُ الإلغاء (C7): «نعم» صريحةٌ وحدها إلغاء؛ وما عدا هذه الأحوال فمن ANSWERS
+const CANCELS = { ok: () => [200, { success: true }], no: () => [200, { success: false }], word: () => [200, { success: 'true' }], one: () => [200, { success: 1 }], list: () => [200, { success: ['true'] }], empty: () => [200, {}], nil: () => [200, []] }
 const file = resolve(POC, 'laravel-ref/app/Support/Store/Paymob.php'), REAL = "public const BASE = 'http://127.0.0.1:9'" // C13: بعد البديل منفذٌ مغلق لا عنوانُ المزوّد
 export async function start() {
   const source = readFileSync(file, 'utf8')
@@ -30,7 +32,7 @@ export async function start() {
       if (req.url.startsWith('/graph/')) return send(stub.mode === 'nograph' ? [400, { error: { message: 'recipient not allowed', type: 'OAuthException', code: 131030 } }] : [200, { messaging_product: 'whatsapp', contacts: [{ input: 'x', wa_id: 'x' }], messages: [{ id: `wamid.STUB.${++n}` }] }])
       if (req.url === '/api/auth/tokens') return send(stub.mode === 'badkey' ? [401, {}] : stub.mode === 'notoken' ? [200, {}] : [201, { token: 'tok' }])
       if (stub.mode === 'cut') return req.socket.destroy()
-      send((ANSWERS[stub.mode] ?? ANSWERS.ok)())
+      send(((req.url.endsWith('/payment-links/cancel') && CANCELS[stub.mode]) || ANSWERS[stub.mode] || ANSWERS.ok)())
     })
   })
   await new Promise((ok, no) => server.on('error', no).listen(PORT, '127.0.0.1', ok))

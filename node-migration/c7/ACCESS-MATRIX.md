@@ -42,6 +42,8 @@
 | POST /admin/finance/cheques/{id}/bounce | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/uncollected | 302 / | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 403 | 403 | 200 |
 | GET /admin/finance/payment-links | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
+| POST /admin/finance/payment-links | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/payment-links/{id}/cancel | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/payment-links/invoices | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | GET /admin/finance/paymob-settlements/candidates | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | POST /admin/finance/paymob-settlements | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |

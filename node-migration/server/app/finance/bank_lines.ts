@@ -6,7 +6,7 @@ import { diffDays, parse, stamp } from '../console/clock.js'
 import type { Reply } from '../settings/http.js'
 import { toast, type F } from './core.js'
 import * as Bank from './support/bank.js'
-import { readSheet } from './support/sheet.js'
+import { readSheet, TooLarge, type Cells } from './support/sheet.js'
 import { detectColumns, fingerprint, parseDate, rowAmount } from './support/statement_file.js'
 
 const AMOUNT_TOLERANCE = 0.005
@@ -27,7 +27,14 @@ const noAccount = (f: F) => toast(f.t('أضف حسابك البنكي أوّلً
 export async function importLines(f: F): Promise<Reply> {
   const { x, bid } = f
   await f.r.validateSet(rules.importRules())
-  const rows = readSheet(f.r.file('statement')!.bytes())
+  let rows: Cells
+  try {
+    rows = readSheet(f.r.file('statement')!.bytes())
+  } catch (e) {
+    // SheetRefused
+    if (e instanceof TooLarge) return toast(f.t(e.message, { rows: '50,000', cols: 100 }), 'danger')
+    throw e
+  }
   if (rows.length < 2) return toast(f.t('الملف فارغ أو لا يحتوي بيانات.'), 'danger')
   const cols = detectColumns(rows[0])
   if (cols.date === null || (cols.amount === null && cols.debit === null && cols.credit === null))

@@ -96,6 +96,8 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **Finding 25 (C6): a permission list encoded twice** (left by an old restore) was read in Node as "no list", so the employee got the permissions of the role instead of their own. Fixed in the four readers and in the generated code.
 
+**C8's last item ended (`0e3956c8a`, tests only).** Mutants of the generated order code: 216, killed 195, left 21. C8 counts these as not proven: points held after a return (5), resizing boutique pieces on a correction (4), correcting a sale paid through Paymob (2), `CustomerInvoices` (1), `OrderLineRemovals` (1), the collect-on-delivery offer (2), and 6 that only choose what to lock. Its 15 new edit scenarios are equal, but round 9's pin does not contain them.
+
 ## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), no numbers yet
 
 **Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.

@@ -13,6 +13,11 @@ const M = [
   ['الحساب من متجرٍ آخر يُقبل', K, 'from accounts where business_id = ${e.c.bid}', 'from accounts where business_id is not null', 'Q'], ['الفهرس يعرض ما لا يُفتح (صلاحيّة)', K, 'P.allows(e.user, r.section) &&', 'true &&', 'R'], ['الفهرس يعرض ما لا يُفتح (باقة)', K, '(!FEATURE[r.key] || on[FEATURE[r.key]])', 'true', 'R'],
   ['الملخّص يتجاهل الفرع المختار', K, 'await Sales.tillOf(e.c, e.session.current_branch)', 'await Sales.tillOf(e.c, null)', 'B'], ['عملة العرض تُتجاهل', K, 'e.session.display_currency ?? null', 'null', 'B'], ['سقف الشاشة يبقى على الملفّ', K, 'const c = { ...e.c, cap: null }', 'const c = { ...e.c, cap: 100 }', 'C'],
   ['الأقواسُ والأرقامُ العربيّة لا تُعالج كما في Laravel', H, 'const seen = requestAll({ method: \'GET\', query: parseStr(rawQuery(ctx)) })', 'const seen = parseStr(rawQuery(ctx))', 'N'], ['الرفضُ بلا JSON', H, 'return expectsJson(ctx)\n    ? json(ctx, status, { message })', 'return false\n    ? json(ctx, status, { message })', 'J'],
+  // بوّابةُ الاشتراك (c2/seed_plans.php): كلُّ مصدرٍ من مصادر الميزة يُغفل وحده
+  ['الإضافةُ السارية لا تُقرأ', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, addons: [] })', 'PL'], ['الاتفاقُ الموقَّع لا يُقرأ في الخصائص', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, agreement: null })', 'PL'],
+  ['الاتفاقُ الموقَّع لا يُقرأ عند الباب', H, 'if (!featureAllowed(e.shop, key))', 'if (!featureAllowed({ ...e.shop, agreement: null }, key))', 'PL'], ['ما تشمله الباقة في السياسة الجديدة', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, included: [] })', 'PL'],
+  ['السياسةُ الجديدة تُعامل كالسابقة', H, 'features: async () => featureMap(shop)', "features: async () => featureMap({ ...shop!, business: { ...shop!.business, pricing_policy: 'legacy' } })", 'PL'], ['نصُّ الرفض بلا اسم الباقة', H, 'featureRefusal(e.c.locale, e.shop, key)', 'featureRefusal(e.c.locale, null, key)', 'PL'],
+  ['علما الصندوق والبوتيك من ملفّ الإعداد لا من القاعدة', H, 'if (shop) K.UNPORTED_BUSINESS_FLAGS', 'if (false) K.UNPORTED_BUSINESS_FLAGS', 'PL'],
 ]
 const only = process.argv.includes('--check'), res = []
 const sh = (c, args, env = {}) => spawnSync(c, args, { cwd: POC, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 400000 })

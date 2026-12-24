@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\{Auth, DB};
 
 $super = User::where('email', 'super@poc.test')->firstOrFail();
 $all = array_keys(PlanFeatures::CAPABILITIES);
-$mkPlan = fn (string $code, string $name, ?array $caps) => Plan::firstOrCreate(['code' => $code], ['name' => $name, 'monthly_price' => 9.9, 'yearly_price' => 99, 'max_branches' => 3, 'max_employees' => 5, 'max_products' => 100, 'features' => [], 'capabilities' => $caps, 'color' => 'info', 'is_popular' => false]);
-$plans = ['ent' => $plan, 'cut' => $basic, 'open' => $mkPlan('c2-open', 'باقة C2 بلا تحديد', null), 'shut' => $mkPlan('c2-shut', 'باقة C2 «المغلقة» & الصغرى', []), 'basic' => $mkPlan(Plan::CODE_BASIC, 'الأساسيّة', ['reports_advanced'])];
+$mkPlan = fn (string $code, string $name, ?array $caps) => Plan::create(['code' => $code, 'name' => $name, 'monthly_price' => 9.9, 'yearly_price' => 99, 'max_branches' => 3, 'max_employees' => 5, 'max_products' => 100, 'features' => [], 'capabilities' => $caps, 'color' => 'info', 'is_popular' => false]);
+$plans = ['ent' => $plan, 'cut' => $basic, 'open' => $mkPlan('c2-open', 'باقة C2 بلا تحديد', null), 'shut' => $mkPlan('c2-shut', 'باقة C2 «المغلقة» & الصغرى', []), 'basic' => $mkPlan('c2-p-basic', 'الأساسيّة', ['reports_advanced'])]; // رموزُ C2 وحدها: ‎basic‎ يصنعه C10 وC12 وC15 في بذورهم؛ وفحصُ PL يعيره لها لحظةً ثمّ يعيده
 // ما تشمله باقةُ المؤسّسات وحدها في السياسة الجديدة: نقطةُ البيع والموقعُ مشمولان، والولاءُ معروضٌ للشراء
 foreach ([['pos', 'included'], ['website', 'included'], ['loyalty', 'eligible']] as [$code, $mode]) { DB::table('subscription_addon_plans')->updateOrInsert(['subscription_addon_id' => SubscriptionAddon::where('code', $code)->value('id'), 'plan_id' => $plan->id], ['mode' => $mode, 'created_at' => $now0, 'updated_at' => $now0]); }
 
@@ -53,6 +53,9 @@ $to($small('open'), 'open'); $to($small('noplan'), ''); $to($small('shut'), 'shu
 $b = $small('addon'); $to($b, 'shut'); $grant($b, 'whatsapp', '2026-11-01'); $grant($b, 'extra_branch', '2026-11-01', null, 2); $grant($b, 'loyalty', $now0->toDateTimeString(), $now0->toDateString()); // تنتهي اليوم: سارية
 $b = $small('ended'); $to($b, 'shut'); $grant($b, 'website', '2026-05-01', '2026-06-01'); $grant($b, 'marketing', $now0->copy()->subDays(9)->toDateTimeString(), $now0->copy()->subDay()->toDateString()); $x = $grant($b, 'whatsapp', '2026-11-01'); AddonOrders::end($x, 'أُنهيت للاختبار');
 $x = $grant($b, 'loyalty', '2026-11-01'); $x->update(['starts_at' => $now0->copy()->addDays(3)->toDateString()]);
+// موظّفان في متجر «addon» يدخلان بما يتبدّل مع الاشتراك: صندوقُ واتساب وحده (يدخل ما دام واتساب مشترًى)، واللوحةُ مع المنتجات (تُحجب حين يمسك المتجرُ بوتيكًا)
+$inboxOnly = User::create(['business_id' => $shops['addon']->id, 'name' => 'موظّف صندوق', 'email' => 'c2-p-addon-inbox@poc.test', 'password' => 'x', 'role' => 'cashier', 'status' => 'نشط']); $inboxOnly->forceFill(['password' => $owner->password, 'permissions' => [], 'whatsapp_inbox' => App\Support\WhatsAppInbox::VIEW, 'permissions_known' => '2027-01'])->saveQuietly();
+$shelf = User::create(['business_id' => $shops['addon']->id, 'name' => 'موظّف رفوف', 'email' => 'c2-p-addon-shelf@poc.test', 'password' => 'x', 'role' => 'cashier', 'status' => 'نشط']); $shelf->forceFill(['password' => $owner->password, 'permissions' => ['dashboard', 'products'], 'permissions_known' => '2027-01'])->saveQuietly();
 // ── الاتفاقُ الموقَّع على شركةٍ قائمة: يفتح ما أغلقته الباقة، ويغلق ما فتحته
 $b = $small('opened'); $to($b, 'shut'); $agree($b, ['reports_advanced' => 'on', 'enterprise_transfers' => 'on', 'enterprise_branch_analytics' => 'on', 'enterprise_weekly_report' => 'on', 'whatsapp' => 'on'], ['branches' => ['mode' => 'custom', 'value' => 7]]);
 $b = $small('closed'); $agree($b, ['reports_advanced' => 'off', 'enterprise_transfers' => 'off', 'enterprise_branch_analytics' => 'off', 'enterprise_weekly_report' => 'off', 'whatsapp' => 'off', 'pos' => 'off'], ['employees' => ['mode' => 'unlimited']]); $grant($b, 'whatsapp', '2026-11-01'); // المشترى لا يسحبه الاتفاق
@@ -60,6 +63,7 @@ $b = $small('closed'); $agree($b, ['reports_advanced' => 'off', 'enterprise_tran
 $b = $small('new', ['starts_at' => $now0->toDateString(), 'registration_source' => Business::SOURCE_PLATFORM_MANUAL], false); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super);
 $b = $small('upgraded'); $to($b, 'shut'); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super); $to($b, 'ent');
 $b = $small('downgraded'); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super); $agree($b, ['enterprise_branch_analytics' => 'on']); $agree($b, ['loyalty' => 'off']); $to($b, 'cut');
+$b = $small('tobasic'); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super); $to($b, 'basic');
 // ── السياسةُ الجديدة: باقةٌ تشمل، وباقةٌ لا تشمل ومعها مشترى، وجديدةٌ مختومة على الأساسيّة بلا نقطة بيع، ومعها اتفاق
 $modern($small('v1ent')); $b = $small('v1shut'); $to($b, 'shut'); $modern($b); $grant($b, 'pos', '2026-11-01'); $grant($b, 'whatsapp_own_number', '2026-11-01'); $b->forceFill(['whatsapp_own_allowed' => true])->save();
 $b = $small('v1new', ['starts_at' => $now0->toDateString()], false); $to($b, 'basic'); $modern($b); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super);

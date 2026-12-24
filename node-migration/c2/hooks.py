@@ -25,3 +25,11 @@ for name in wanted:
     if line not in s:
         s += ('' if s.endswith('\n') else '\n') + line + '\n'
 routes.write_text(s)
+# خطّةُ PostgreSQL واحدةٌ للخادمين: servers.sh يثبّت enable_indexscan=off لمرجع Laravel وحده، فيخرج ما لا ORDER BY له (distinct في خيارات الترشيح، C2-2) بترتيبٍ آخر في Laravel المثبَّت.
+# في الإنتاج لا تثبيتَ في أيّهما. والاستعلامُ نفسُه بالخطّة نفسها ترتيبُه واحد، فتبقى المقارنةُ مرتَّبةً لا مجموعات.
+servers = here.parent / 'servers.sh'
+s = servers.read_text()
+bare = 'exec nohup node ace serve'
+if 'PGOPTIONS="$PIN" PORT="$NP"' not in s and bare in s:
+    s = s.replace('PORT="$NP" T4_SESSION_OWNER', 'PGOPTIONS="$PIN" PORT="$NP" T4_SESSION_OWNER', 1)
+    servers.write_text(s)

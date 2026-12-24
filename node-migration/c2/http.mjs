@@ -164,6 +164,13 @@ try {
     }
     dropJar('super')
   }
+  // PL: اشتراكٌ تبدّل والخادمان يعملان — إضافةٌ أُلغيت وبوتيكٌ فُتح وباقةٌ صار رمزُها ‎basic‎ (لا نقطةَ بيعٍ فيها): ما يُقرأ من القاعدة لا من ملفّ الإعداد
+  if (run('PL')) { const [bid] = [PLANS.find(([k]) => k === 'c2-p-addon')[1]], who = ['c2-p-addon', 'c2-p-addon-inbox', 'c2-p-addon-shelf', 'c2-p-tobasic'], seen = []
+    const look = async (why) => { for (const k of who) for (const path of ['/admin/reports', '/admin/dashboard/stats', ...(PAGE ? ['/admin/dashboard'] : [])]) { const r = await pair('PL', `${k} (${why})`, jars[k], path); seen.push(`${why} ${k} ${path} ${r?.[0].status} ${r?.[0].text.length}`) } }
+    await look('قبل'); const was = await q('select id from business_addons where business_id = $1 and cancelled_at is null', [bid])
+    try { await q('update business_addons set cancelled_at = now() where business_id = $1 and cancelled_at is null', [bid]); await q('update businesses set boutiques_enabled = true where id = $1', [bid]); await q("update plans set code = 'basic' where code = 'c2-p-basic'"); await look('بعد') }
+    finally { await q("update plans set code = 'c2-p-basic' where code = 'basic'"); await q('update business_addons set cancelled_at = null where id = any($1)', [was.map((r) => r.id)]); await q('update businesses set boutiques_enabled = false where id = $1', [bid]) }
+    const strip = (w) => seen.filter((x) => x.startsWith(w)).map((x) => x.slice(w.length)); check('PL', 'التبدّلُ يغيّر الردَّ فعلًا (وإلّا فالفحصُ لا يثبت شيئًا)', who.every((k) => JSON.stringify(strip('قبل').filter((x) => x.startsWith(` ${k} `))) !== JSON.stringify(strip('بعد').filter((x) => x.startsWith(` ${k} `)))), seen.join(' | ')) }
   // تنبيهُ الهواتف أُغلق في الجلسة
   if (PAGE && run('D')) { dropJar('manager_a'); const j = await jarOf('manager_a'); await post(j, '/admin/dashboard/phone-review/dismiss'); await pair('D', 'manager_a بعد إغلاق التنبيه', j, '/admin/dashboard') }
   // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ

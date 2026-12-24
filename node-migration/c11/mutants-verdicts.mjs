@@ -179,6 +179,8 @@ export const VERDICTS = [
   ['support/sheet.ts', '256 * 1024', null, 'Memory limit for a decompressed part; the upload is limited to 5 MB. Read once when the module loads, before a mutant can be chosen.'],
   ['support/sheet.ts', 'i < lines.length', null, 'One more turn adds the word undefined, which holds no quote, so the open quote still ends the loop and the line is dropped the same way.'],
   ['support/sheet.ts', '200 * 1024', null, 'Size limit of an unpacked archive, read once when the module loads, before a mutant can be chosen.'],
+  ['support/sheet/shift.ts', '10_000_000 + Number(a', null, 'Order of moved row ranges only: a moved range is written with an escaped colon until the end, so no later pattern finds it.'],
+  ['support/sheet/shift.ts', "index(a.replace('$', '')) + 100_000", null, 'Order of moved column ranges only: a moved range is written with an escaped colon until the end, so no later pattern finds it.'],
   ['support/text_type.ts', 'i < s.length', null, 'One more turn reads undefined, which is neither a quote, a comma nor a line end.'],
   ['support/sheet/cell.ts', 'this.height * this.width', null, 'Memory limit of the reader, above every file that the upload limit allows to fill.'],
   ['support/sheet/cell.ts', 'MAX * 4', null, 'Memory limit of the reader.'],

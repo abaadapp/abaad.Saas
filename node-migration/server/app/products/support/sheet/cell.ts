@@ -1,11 +1,7 @@
-/** C14 — قيمةُ الخانة في PhpSpreadsheet: النوعُ من النصّ (DefaultValueBinder) والعددُ كما يحسبه ‎`0 + $value`‎ */
+/** C14 — قيمةُ الخانة في PhpSpreadsheet: النوعُ من النصّ (DefaultValueBinder) والعددُ كما يحسبه ‎`0 + $value`‎. وما يبدأ بـ«=» نصُّه: لا تُحسب صيغةٌ في استيراد، وتصديرُنا يكتبها نصًّا */
 import { float, type PhpFloat } from '../../../core/validation/php.js'
-import { NotPorted } from '../../../t3/sale.js'
 
 export type Cell = null | boolean | number | bigint | PhpFloat | string
-/** ما يردّه Laravel «تعذّر قراءة الملف» */
-export class Unreadable extends Error {}
-
 const INT = /^[ \t\n\r\v\f]*[+-]?\d+[ \t\n\r\v\f]*$/
 const NUMERIC = /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/
 export const isNumericText = (s: string) => NUMERIC.test(s)
@@ -26,7 +22,6 @@ const ERRORS = new Set(['#NULL!', '#DIV/0!', '#VALUE!', '#REF!', '#NAME?', '#NUM
 export const errorCode = (s: string | null) => (s !== null && ERRORS.has(s) ? s : '#NULL!')
 /** DefaultValueBinder::dataTypeForValue ثمّ setValueExplicit */
 export function bindText(value: string): Cell {
-  if (value.length > 1 && value[0] === '=') throw new NotPorted('spreadsheet formula without a stored result')
   if (/^[+-]?(\d+\.?\d*|\d*\.?\d+)([Ee][+-]?[0-2]?\d{1,3})?\n?$/.test(value)) {
     const digits = value.replace(/^[+-]+/, '')
     const code = digits.length > 1 && digits[0] === '0' && digits[1] !== '.' // رمزٌ بصفرٍ بادئ

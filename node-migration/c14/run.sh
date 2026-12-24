@@ -10,5 +10,5 @@ step pages node c14/pages.mjs
 step services node c14/services.mjs
 step exports node c14/exports.mjs
 step writes node c14/writes.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c14/mutate.mjs; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants-sheet node c14/mutate_sheet.mjs; step mutants node c14/mutate.mjs; fi
 exit $fail

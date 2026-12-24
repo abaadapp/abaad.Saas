@@ -234,4 +234,7 @@ export default [
   [O, 'existingComponentId: linked ? asked : null', 'existingComponentId: null', 'recipe/قطعة بوتيك'],
   [P, 'currentBoutiqueId: own', 'currentBoutiqueId: null', 'update/بوتيكُه الموقوف'],
   [T, 'and deleted_at is not null for update', 'for update', 'purge/', 'يُبلغ حين يُستعاد المنتجُ بين القراءة والقفل وحدَه'],
+  // ── حدودُ الملفّ (قارئُه نفسه في mutate_sheet.mjs) ──
+  [M, "if (e instanceof TooLarge) return", 'if (false) return', 'import/فوق ٥٠,import/أرشيفٌ'],
+  [M, 'c.t(e.message, LIMITS)', 'c.t(e.message)', 'import/فوق مئة'],
 ]

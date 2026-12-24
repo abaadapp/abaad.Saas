@@ -1,5 +1,5 @@
 /** C11 — ExpenseScope: للنشاط كلِّه، أو لفرع، أو موزَّعٌ على فروع */
-import { PhpArray, type PhpValue } from '../../core/validation/php.js'
+import { PhpArray, PhpFloat, type PhpValue } from '../../core/validation/php.js'
 import { amount3 } from '../../t3/money.js'
 import { num, orNull, type Row, type Tx } from '../ctx.js'
 import type { LaravelRequest } from '../http.js'
@@ -8,11 +8,11 @@ import { Invalid } from './books_period.js'
 export type Scope = { branch_id: number | null; allocations: { branch_id: number; amount: number }[] }
 /** ‎filter_var($v, FILTER_VALIDATE_INT)‎ */
 const wholeOf = (v: PhpValue | undefined): number | null => {
-  const s = v === true ? '1' : v === null || v === undefined || v === false || v instanceof PhpArray ? '' : String(v).trim()
+  const s = v === true ? '1' : String(v).trim()
   return /^[+-]?(0|[1-9]\d*)$/.test(s) && Number.isSafeInteger(Number(s)) ? Number(s) : null
 }
 const milli = (n: number) => Math.round(Number((n * 1000).toPrecision(15)))
-const isNumber = (v: PhpValue | undefined): boolean => typeof v === 'number' || (typeof v === 'string' && /^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)) || (v !== null && typeof v === 'object' && !(v instanceof PhpArray))
+const isNumber = (v: PhpValue | undefined): boolean => typeof v === 'number' || (typeof v === 'string' && /^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/.test(v)) || v instanceof PhpFloat
 
 export async function read(x: Tx, request: LaravelRequest, amount: number): Promise<Scope> {
   const no = (field: string, message: string, vars = {}): never => {

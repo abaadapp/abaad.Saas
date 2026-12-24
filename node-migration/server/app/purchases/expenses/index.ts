@@ -52,7 +52,7 @@ async function totals(x: Tx, period: Period) {
 async function payroll(x: Tx, e: Row) {
   const net = round3(num(e.amount))
   const paid = round3(Math.min(net, num(e.payroll_paid)))
-  const run = e.payroll_run_id ? await x.one('select id, number, status from payroll_runs where business_id = $1 and id = $2', [x.bid, e.payroll_run_id]) : null
+  const run = await x.one('select id, number, status from payroll_runs where business_id = $1 and id = $2', [x.bid, e.payroll_run_id])
   return {
     employee: e.employee_name,
     period: e.payroll_period === null ? null : String(e.payroll_period).slice(0, 7),
@@ -153,7 +153,6 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
     Number(await x.scalar(`select count(*) from expenses where business_id = $1 and deleted_at is null and payroll_key is null and ${UNPAID} and ${dates}`, [x.bid, ...more]))
   const months = (await x.q(`select distinct to_char(spent_at, 'YYYY-MM') as m from expenses where business_id = $1 and deleted_at is null and spent_at is not null`, [x.bid])).map((r) => r.m as string)
   const purchases = await supplierPurchases(x, period)
-  const overlap = x.http.session.overlap
   return {
     page: 'Admin/Expenses/Index',
     props: {
@@ -185,7 +184,7 @@ export async function index(x: Tx, request: LaravelRequest): Promise<Reply> {
           }
         : {}),
       ...(purchases ? { supplierPurchases: purchases } : {}),
-      ...(overlap !== undefined && overlap !== null ? { overlapSuspects: overlap } : {}),
+      overlapSuspects: x.http.session.overlap ?? undefined, // لا تُرسل حين تغيب
     },
   }
 }

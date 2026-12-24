@@ -50,7 +50,7 @@ async function failed(x: Tx, e: unknown, fallback = 'تعذّر ترحيل ال�
   await x.log('updated', fit('تعذّر ترحيل قيد مصروف: ' + (message ?? 'error'), null), { type: 'expense' })
   return message ?? x.__(fallback)
 }
-const pass = (e: unknown) => e instanceof Invalid || (e instanceof Abort && e.status === 404)
+const pass = (e: unknown) => e instanceof Invalid || e instanceof Abort
 const correctionOf = async (request: LaravelRequest, set = rules.correction()): Promise<Correction> => {
   const data = await request.validateSet(set)
   return { mode: data.correction ?? null, reason: data.correction_reason ?? null }
@@ -120,7 +120,7 @@ export async function destroy(x: Tx, request: LaravelRequest): Promise<Reply> {
       if (e.method === E.LOSS_METHOD) no(x.__('هذا هالكُ مخزونٍ قُيّد من الجرد، وقيدُه على المخزون لا على الصندوق — فلا يُحذف من شاشة المصروفات، كي لا يختفي من هنا ويبقى في الدفتر.'))
       const entry = await Posting.entryDate(x, e)
       const when = entry && (await resolve(x, entry, correction))
-      const text = entry ? reason(x, plain, entry, when, correction.reason) : plain
+      const text = reason(x, plain, entry, when, correction.reason)
       await x.q('update transactions set deleted_at = $2, updated_at = $2 where id = $1 and deleted_at is null', [e.transaction_id, stamp()])
       await Posting.unpost(x, e, text, when)
       await x.q('update expenses set deleted_at = $2, updated_at = $2 where id = $1', [e.id, stamp()])
@@ -187,7 +187,7 @@ export async function restore(x: Tx, request: LaravelRequest): Promise<Reply> {
       if (e.method === E.LOSS_METHOD && posting.reversed)
         throw new Invalid('expense', x.__('هذا هالكُ مخزونٍ عُكس قيدُه في الدفتر، فلا يُعاد من هنا: قيدُه على المخزون لا على الصندوق، واستعادتُه من المصروفات تكتبه على الصندوق.'))
       const at = posting.at && (await resolve(x, posting.at, correction))
-      const text = posting.at ? reason(x, plain, posting.at, at, correction.reason) : plain
+      const text = reason(x, plain, posting.at, at, correction.reason)
       await x.q('update expenses set deleted_at = null, updated_at = $2 where id = $1', [e.id, stamp()])
       await x.q('update transactions set deleted_at = null, updated_at = $2 where id = $1', [e.transaction_id, stamp()])
       if (posting.at) await Posting.record(x, e, at ?? (await openOr(x, x.bid, posting.at)), Number(x.user.id), text)
@@ -220,8 +220,7 @@ export async function purge(x: Tx): Promise<Reply> {
     return null
   })
   if (why !== null) return no(x.__(why))
-  // رابطٌ خارجيّ ليس ملفًّا على قرصنا
-  if (!String(row.attachment ?? '').startsWith('http')) forgetFile(row.attachment)
+  forgetFile(row.attachment)
   const label = labelOf(row)
   await x.log('deleted', 'محا المصروف نهائيًّا: ' + label, { id: row.id, type: 'expense' })
   return back({ msg: x.__('تم المحو النهائي: :name', { name: label }), type: 'warning' })

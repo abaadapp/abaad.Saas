@@ -41,8 +41,8 @@ export async function resolve(x: Tx, entryDate: DateTime, c: Correction): Promis
   return entryDate
 }
 /** ما يُكتب مع القيد وفي السجلّ حين يعبر التصحيحُ حدَّ شهر */
-export const reason = (x: Tx, action: string, entryDate: DateTime, at: DateTime | null, why: string | null): string =>
-  at === null ? action : `${action} — ${x.__('تصحيح فترة سابقة (القيد :entry، التصحيح :at): :why', { entry: day(entryDate), at: day(at), why: phpTrim(why) })}`
+export const reason = (x: Tx, action: string, entryDate: DateTime | null, at: DateTime | null, why: string | null): string =>
+  at === null || entryDate === null ? action : `${action} — ${x.__('تصحيح فترة سابقة (القيد :entry، التصحيح :at): :why', { entry: day(entryDate), at: day(at), why: phpTrim(why) })}`
 /** يُقصَّر الصدرُ ويبقى السبب */
 export function fit(head: string, tail: string | null, max = 255): string {
   const t = tail ? [...` — ${tail}`] : []

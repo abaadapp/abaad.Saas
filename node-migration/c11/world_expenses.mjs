@@ -23,7 +23,7 @@ export async function expenses({ id, put, q, laravel, last, scalar, T, pdf, at }
   id.run_ok = await run('PAY-1', 'معتمدة', 0); id.run_draft = await run('PAY-2', 'مسودة', 1)
   const wage = (name, key, row) => put('expenses', { business_id: 1, type: 'رواتب', method: 'نقدي', status: 'غير مدفوع', employee_name: name, payroll_key: key, payroll_period: T.this1, spent_at: T.this1, reference: 'EXP-19' + key.length, created_at: at, updated_at: at, ...row })
   id.x_wage = await wage('سالم', `1:1:${month}`, { amount: '300', payroll_paid: '120.5', payroll_basic: '280', payroll_allowances: '30', payroll_deductions: '10', payroll_run_id: id.run_ok })
-  await wage('خالد', `1:22:${month}`, { amount: '250.005', payroll_paid: '250.005', status: 'مدفوع', payroll_basic: '250.005', payroll_run_id: id.run_draft, spent_at: T.prev28 }); await wage('متوقَّع', `1:333:${month}`, { amount: '99' })
+  await wage('خالد', `1:22:${month}`, { amount: '250.005', payroll_paid: '250.005', status: 'مدفوع', payroll_basic: '250.005', payroll_run_id: id.run_draft, spent_at: T.prev28 }); await wage('متوقَّع', `1:333:${month}`, { amount: '99', payroll_period: null })
 
   // ورقتا بوتيك لم تُسدَّدا: إحداهما خفّضها مرتجعٌ وخصمٌ وعُلّق بعضُها، والأخرى كما صدرت
   id.boutique_a = await put('boutiques', { business_id: 1, name: 'بوتيك ليلى', created_at: at, updated_at: at })
@@ -42,7 +42,7 @@ export async function expenses({ id, put, q, laravel, last, scalar, T, pdf, at }
   const piece = await put('customer_invoice_items', { customer_invoice_id: owed, description: 'بند', created_at: at, updated_at: at })
   const line = await put('boutique_invoice_lines', { business_id: 1, boutique_id: id.boutique_a, boutique_settlement_id: id.sheet, customer_invoice_id: owed, boutique_name: 'بوتيك ليلى', customer_invoice_item_id: piece, name: 'بند', quantity: 1, unit_price: '15', gross: '15', rule: 'rate', base: '15', rate: '10', commission: '1.5', net: '13.5', issued_at: at, created_at: at, updated_at: at })
   let n = 0; const hold = (sheetId, amount, row) => put('boutique_sheet_holds', { business_id: 1, boutique_id: id.boutique_a, boutique_settlement_id: sheetId, amount, why: 'أُلغي التحصيل', opened_at: at, live_key: 'k' + ++n, created_at: at, updated_at: at, ...row })
-  await hold(id.sheet, '12.5', { boutique_invoice_line_id: line, customer_invoice_id: owed }); await hold(id.sheet, '6', { customer_invoice_id: owed, order_item_id: item, decided_base: '1' }); await hold(id.sheet, '3', { customer_invoice_id: free, order_item_id: item })
+  await hold(id.sheet, '12.5', { boutique_invoice_line_id: line, customer_invoice_id: owed }); await hold(id.sheet, '6', { customer_invoice_id: owed, order_item_id: item, decided_base: '1' }); await hold(id.sheet, '9', { customer_invoice_id: free, order_item_id: item }); await hold(id.sheet, '1.250', { customer_invoice_id: owed, boutique_invoice_line_id: line, order_item_id: item, decided_base: '0.5' })
   await hold(id.sheet, '2', { boutique_invoice_line_id: line, customer_invoice_id: owed, paid_before: true }); await hold(id.sheet, '2', { boutique_invoice_line_id: line, customer_invoice_id: owed, live_key: null }); await hold(id.sheet, '2', { boutique_invoice_line_id: line, customer_invoice_id: owed, withheld_at: at }); await hold(id.sheet, '2', { boutique_invoice_line_id: line, customer_invoice_id: owed, closed_at: at })
   await hold(id.sheet_full, '8', { boutique_invoice_line_id: line, customer_invoice_id: owed })
 }

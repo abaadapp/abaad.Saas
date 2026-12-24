@@ -16,15 +16,12 @@ import { PhpObject } from '../../console/php_serialize.js'
 export * from '../../pdf/runtime/index.js'
 export { list } from '../../pdf/runtime/core.js'
 export { Response, View } from '../../pdf/runtime/facades.js'
-/** استثناءاتُ App تُسأل بأصنافها: مكتبةُ C15 تسأل ‎kind‎ وحده فتقع ‎catch (AlreadySigned)‎ على ‎RuntimeException‎ */
+/** ما تزيده أفعالُ القسم على ‎isA‎ و‎call‎ المشتركتين */
 export const R = {
   ...base.R,
   isA(x: any, name: string): boolean {
     // ما ترميه مكتبةُ C1 (‎withMessages‎): بلا هذا لا يلتقطه ‎catch (ValidationException)‎ في المولَّد فيصير ردًّا 422
     if (x instanceof Failed) return name === 'Illuminate\\Validation\\ValidationException' || name === 'Throwable' || name === 'Exception'
-    if (x instanceof base.R.PhpError) for (let p: any = x.constructor; p && p !== base.R.PhpError; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'fqcn') && p.fqcn === name) return true
-    // ‎ModelNotFoundException‎ من ‎RuntimeException‎: ‎findOrFail‎ داخل ‎try‎ يلتقطه ‎catch (RuntimeException)‎ فيصير رسالةً لا 404
-    if (x instanceof base.R.PhpError && name === 'RuntimeException' && /(ModelNotFound|RecordsNotFound|MultipleRecordsFound)Exception$/.test(x.kind)) return true
     return base.R.isA(x, name)
   },
   call(x: any, name: string, args: any[] = [], nullsafe = false): any {

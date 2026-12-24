@@ -392,12 +392,11 @@ export default [
   // لا يُبلغ اليوم فلا طفرةَ له: ‎ClosedPeriod::render‎ من فعلٍ مولَّد، وتبديلُ عميل مسودّةٍ عليها نقاط (كلاهما خلف سياسة التعديل المطفأة)، ونقطةُ حفظٍ تفشل ثمّ تُكمل المعاملة؛ وفكُّ مفتاح Paymob يُسأل عن وجوده وحده
   // ── الأفعالُ المولَّدة: الجسرُ والأحداثُ والأبواب ──
   [BR, 'if (table && !QUIET.has(table)) asker.wrote()', '', 'save/مسودّة'],
-  [BR, 'throw Object.assign(', 'throw e; Object.assign(', 'save/ومعها رابطٌ وعطبٌ'],
+  // أُزيلت طفرةُ ‎throw e‎ في ‎wrapped‎: المكتبةُ المشتركة صارت تعرف خطأَ PostgreSQL من ‎RuntimeException‎ بنفسها، فاللفُّ والرميُ سواء
   [BR, 'input.door = c', '', 'save/ومعها رابط'],
   [BR, "if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) throw new Abort(404)", '', 'remind/كلُّ'],
   [BR, '...(errors && !input && { input: false as const })', '', 'prep/'],
   [BR, "if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)", '', 'save/ومعها رابطٌ رُفض'],
-  [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
   [RT, 'if (!(given instanceof R.PArr))', 'if (true)', 'prep/تعديلُ'],
   // أُزيلت طفرةُ ‎NotPorted‎ بعد التثبيت: لم يعد ما بعده يرميه وطابورُ الاختبار في القاعدة (قتلتها ‎prep/البدء‎ يوم كان جوابُ واتساب الآليّ 501)
   [RT, 'await base.DB.transaction(queue[i])', 'await Promise.resolve()', 'prep/مع الحفظ والتحصيل'],
@@ -448,5 +447,5 @@ export default [
   ['link_row.ts', "v?.slice(0, 16) ?? null", 'v ?? null', 'link/'],
   ['link_row.ts', "Number(l.amount)", 'l.amount + 1', 'link/'],
   // ترويساتُ الأمان على جواب إشعار Paymob
-  ['paymob_webhook.ts', 'sealHeaders(ctx, () => true)', 'sealHeaders(ctx, () => false)', 'paymob/دفعةٌ على فاتورة'],
+  ['paymob_webhook.ts', 'sealHeaders(ctx, () => true)', '', 'paymob/دفعةٌ على فاتورة'],
 ]

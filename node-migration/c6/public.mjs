@@ -89,7 +89,7 @@ const F = 'public.ts', MUTANTS = [
   [F, 'new PublicDocumentController().show(token)', "new PublicDocumentController().show(token.replace(/^O/, 'I'))", 'i/الطلبات'],
   ['render/request.ts', "Buffer.from(agent, 'latin1').toString('utf8')", 'agent', 'عاديّ'], ['render/request.ts', 'return this.real.expectsJson()', 'return false', 'JSON'],
   ['render/runtime.ts', "if (!(at instanceof R.PArr) || !at.has(part)) return fallback\n      at = at.get(part)", "if (!(at instanceof R.PArr) || !at.has(part)) return fallback\n      at = at.get(part) ?? fallback", 'ناقصٌ'], ['render/runtime.ts', 'width < 50 || height < 20 ||', '', 'توقيعٌ لا'], ['render/runtime.ts', '|| width > 4000 || height > 2000', '', 'توقيعٌ لا'], ['render/runtime.ts', 'png.length < 100 ||', '', 'توقيعٌ لا'],
-  ['render/runtime.ts', "if (Object.hasOwn(p, 'fqcn') && p.fqcn === name) return true", '', 'JSON'], ['render/runtime.ts', "Object.hasOwn(this.messages, R.s(field))", 'false', 'خاطئة'], ['render/contention.ts', "e?.code === '23505'", 'false', 'r/رأيان,r/طلبٌ'], ['render/runtime.ts', 'autocomplete="off">`', '>`', 'تُفتح'],
+  ['render/runtime.ts', "Object.hasOwn(this.messages, R.s(field))", 'false', 'خاطئة'], ['render/contention.ts', "e?.code === '23505'", 'false', 'r/رأيان,r/طلبٌ'], ['render/runtime.ts', 'autocomplete="off">`', '>`', 'تُفتح'],
 ]
 /** كلُّ ترويسةٍ كما وصلت، عدا ما يضيفه خادمُ PHP التطويريّ وإطارُ Adonis (‎x-request-id‎) والنقلُ نفسُه والكعكات (تُقارَن في السيناريوهات) */
 const SKIP = new Set(['date', 'server', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-powered-by', 'x-request-id', 'set-cookie', 'etag', 'vary'])

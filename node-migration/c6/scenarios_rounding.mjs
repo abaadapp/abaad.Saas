@@ -25,6 +25,7 @@ export default function rounding(add, { post, get }) {
     add(`${title}: إصدارٌ وإشعارٌ جزئيّ وتحصيلٌ وورقة`, as, [save, newest, note({ basis: 'discount', amount: 1.115, tax_amount: 0 }), pay(5.005), pay(null), newest, ...sheets], { before, must })
     add(`${title}: وعليها لقطةُ حصصٍ سابقة`, as, [save, ...traces, newest, note(pieces), pay(5.005), pay(null), cancelPay, pay(null), newest, ...sheets], { before, must: must + ' boutique_invoice_lines boutique_settlements' })
     if (on) add(`${title}: وموظّفُ الصندوق المختارُ حُذف`, as, [save, ...traces, note(pieces), pay(null)], { before, session: { pos_cashier_id: 999999 }, must: 'customer_credit_notes customer_payments' })
+    add(`${title}: يُلغى تحصيلُها فيعود المستحقُّ بانتظاره`, as, [save, ...traces, pay(null), cancelPay, newest], { before, must: 'customer_payments boutique_invoice_lines' })
     add(`${title}: تُلغى`, as, [save, ...traces, last(post(`${I}/{invoice}/cancel`, { reason: 'خطأ' })), newest, sheets[0]], { before, must: 'customer_invoices journal_entries' })
   }
 }

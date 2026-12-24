@@ -1,13 +1,12 @@
 // C4 — ترويساتُ الردّ كلُّها أمام Laravel، في كلّ حالٍ تخرج به السلسلة: صفحة، XHR، تحويل، 401/403/404/409/419/422/503، وHTTPS.
 // ‎Link‎ (تحميلٌ مسبق لملفّات الواجهة باسم بناء Laravel) لا يكتبها Node: ليست أمنًا، ومذكورةٌ في PROGRESS.
-// auto/lib.mjs يقارن سبعَ ترويساتٍ فقط. هنا تُقارَن كلُّ ترويسةٍ إلّا ما تتبدّل قيمتُه بين خادمين (IGNORED)، وغيابُ ترويسةٍ أو زيادتُها فرق.
+// auto/lib.mjs تلتقط بعضَ الترويسات. هنا تُقارَن كلُّ ترويسةٍ إلّا ما تتبدّل قيمتُه بين خادمين (IGNORED)، وغيابُ ترويسةٍ أو زيادتُها فرق.
 //   node c4/headers.mjs [جزء من الاسم]
 import { actor, id, L, N, q, state, world } from './world.mjs'
-import { xsrf } from './runner.mjs'
+import { ALWAYS, xsrf } from './runner.mjs'
 import { execFileSync } from 'node:child_process'
 import { M, POC } from './lib.mjs'
 // ترويساتُ الأمان في كلّ ردّ (قرارُ المالك 2026-12-24، ج٤-٩): ما أغفله Laravel — ‎419‎ والزائر — يجب أن يحملها Node بقيمتها، وما كتبه يُقارَن به
-const ALWAYS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'strict-origin-when-cross-origin' }
 const IGNORED = new Set(['date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'host', 'server', 'x-powered-by', 'set-cookie', 'x-t4-auth', 'x-t4-block', 'x-request-id', 'link'])
 const only = process.argv[2] ?? '', S = '/admin/settings', B = '/admin/branches', E = '/admin/employees'
 const HTML = { Accept: 'text/html' }, XHR = { Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest' }, JSON_ = { Accept: 'application/json' }

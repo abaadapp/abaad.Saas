@@ -11,10 +11,10 @@ export class Boutique extends R.Model {
   static meta = {"table":"boutiques","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","commission_rate":"decimal:2","active":"boolean"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\Boutique","foreign":"boutique_id","fillable":[],"with":[],"appends":[],"events":true}
   static get CLASSIFICATION_FIELDS(): any { return R.once(this, 'CLASSIFICATION_FIELDS', () => R.l("contract_ref", "accrual_q1", "accrual_q2", "accrual_q3", "accrual_q4", "accrual_q5", "accrual_q6", "accrual_q7", "accrual_q8", "tax_registration_no", "tax_registered_on", "accrual_signoff_ref")) }
   static get CLASS_UNCLASSIFIED(): any { return R.once(this, 'CLASS_UNCLASSIFIED', () => "unclassified") }
-  static get CLASS_AGENT(): any { return R.once(this, 'CLASS_AGENT', () => "agent") }
-  static get CLASS_PRINCIPAL(): any { return R.once(this, 'CLASS_PRINCIPAL', () => "principal") }
   static get YES(): any { return R.once(this, 'YES', () => "yes") }
   static get NO(): any { return R.once(this, 'NO', () => "no") }
+  static get CLASS_AGENT(): any { return R.once(this, 'CLASS_AGENT', () => "agent") }
+  static get CLASS_PRINCIPAL(): any { return R.once(this, 'CLASS_PRINCIPAL', () => "principal") }
 
   static boot$() {
 
@@ -43,12 +43,6 @@ return null;
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
-  }
-
-  async classAt($at: any = null): Promise<any> {
-let $row: any; 
-$row = (await R.call(R.call(R.call(R.call(BoutiqueClassification.query().where("boutique_id", R.prop(this, "id")), "where", ["effective_from", "<=", R.call(($at ?? F.now()), "toDateString", [])]), "orderByDesc", ["effective_from"]), "orderByDesc", ["id"]), "first", [R.l("accrual_class")]));
-return (R.prop($row, "accrual_class") ?? Boutique.CLASS_UNCLASSIFIED);
   }
 
   async deriveClassification(): Promise<any> {

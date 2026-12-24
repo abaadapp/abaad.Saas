@@ -13,6 +13,9 @@ const acc = async (h, bid, key) => (await h.q('select id from accounts where bus
 const bank = async (h, bid, o = {}, a = {}) => { const leaf = await h.ins('accounts', { business_id: bid, parent_id: await acc(h, bid, 'bank'), code: '1200-' + Math.trunc((await h.q('select count(*) n from accounts'))[0].n), name: 'بنك مسقط', type: 'أصل', normal_side: 'debit', active: true, ...a }); return h.ins('bank_accounts', { business_id: bid, account_id: leaf.id, opening_balance: 0, active: true, is_primary: false, ...o }) }
 const bar = (s) => s.replace(/^.*\[[=>-]*\].*$/gm, '').replace(/\n{2,}/g, '\n')
 const post = (name, setup, extra = {}) => ({ name: `${POST}/${name}`, now: '2026-03-11 01:30:00', maskOut: bar, run: [[POST], [POST]], setup: async (h) => { await clean(h); await setup(h) }, ...extra })
+/** قيدٌ متوازنٌ لبيعةٍ تكتبه جلسةٌ أخرى */
+const byOther = (id) => [`insert into journal_entries (id, business_id, number, entry_date, description, source, sourceable_type, sourceable_id, posted, created_at, updated_at) values (90000, 1, 'JV-000500', '2026-03-10', 'x', 'مبيعات', 'App\\Models\\Order', ${id}, true, '2026-01-01', '2026-01-01')`,
+  ...[['cash', 10, 0], ['sales', 0, 10]].map(([key, d, c]) => `insert into journal_lines (journal_entry_id, account_id, debit, credit, created_at, updated_at) select 90000, id, ${d}, ${c}, '2026-01-01', '2026-01-01' from accounts where business_id = 1 and system_key = '${key}'`)]
 const entries = (n) => (d) => ((d.journal_entries?.inserted.length ?? 0) === n ? null : `expected ${n} entries, got ${d.journal_entries?.inserted.length ?? 0}`)
 
 const prepaid = async (h, o = {}, months = ['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01'], amt = '25.000', live = true) => {
@@ -47,6 +50,8 @@ export default [
   post('zero-total-zero-cost', async (h) => { await order(h, { subtotal: 0, total: 0 }, [{ cost: 0 }]) }, { writes: false }),
   post('cost-from-card', async (h) => { const p = await h.ins('products', { business_id: 1, name: 'ورد', cost: '2.345', price: 5, quantity: 0 }); const gone = await h.ins('products', { business_id: 1, name: 'محذوف', cost: '9.000', price: 5, quantity: 0, deleted_at: '2026-01-01' }); const other = await h.ins('products', { business_id: 2, name: 'لغيره', cost: '7.000', price: 5, quantity: 0 }); await order(h, {}, [{ product_id: p.id, cost: 0, quantity: 3 }, { product_id: gone.id, cost: 0 }, { product_id: other.id, cost: 0 }]) }),
   post('boutique-component-dues', async (h) => { const o = await order(h, {}, [{ cost: '6.000' }]); const b = await h.ins('boutiques', { business_id: 1, name: 'بوتيك' }); const p = await h.ins('products', { business_id: 1, name: 'قطعة', price: 1, cost: 1, quantity: 0 }); await h.ins('boutique_component_dues', { business_id: 1, order_id: o.id, boutique_id: b.id, source: 'recipe', product_id: p.id, product_name: 'قطعة', unit_price: 1, unit_quantity: 1, quantity: 1, amount: '2.250', occurred_at: '2026-03-10 14:00:00' }) }),
+  post('tax-only-order', async (h) => { await order(h, { subtotal: 0, tax: '1.000', total: '1.000' }, []) }),
+  post('all-cost-is-owed-to-the-boutique', async (h) => { const o = await order(h, {}, [{ cost: '6.000' }]); const b = await h.ins('boutiques', { business_id: 1, name: 'بوتيك' }); const p = await h.ins('products', { business_id: 1, name: 'قطعة', price: 1, cost: 1, quantity: 0 }); await h.ins('boutique_component_dues', { business_id: 1, order_id: o.id, boutique_id: b.id, source: 'recipe', product_id: p.id, product_name: 'قطعة', unit_price: 1, unit_quantity: 1, quantity: 1, amount: '6.000', occurred_at: '2026-03-10 14:00:00' }) }),
   post('boutique-item-policy-closed', async (h) => { const b = await h.ins('boutiques', { business_id: 1, name: 'بوتيك' }); await order(h, {}, [{ boutique_id: b.id, boutique_name: 'بوتيك', boutique_rate: 10, cost: 0 }]) }),
   post('held-and-cancelled-skipped', async (h) => { await order(h, { is_held: true }); await order(h, { status: 'ملغي' }); await order(h, {}) }, { expect: entries(2) }),
   post('reversed-entry-counts-as-posted', async (h) => { const o = await order(h, {}); await h.ins('journal_entries', { business_id: 1, number: 'JV-000001', entry_date: '2026-03-10', description: 'x', source: 'مبيعات', sourceable_type: ORDER, sourceable_id: o.id, posted: true, reversed_at: '2026-03-10 15:00:00' }) }, { writes: false }),
@@ -71,10 +76,17 @@ export default [
   post('utc-day-differs', async (h) => { await order(h, { ordered_at: '2026-03-01 01:00:00' }) }),
   post('branch-and-seller', async (h) => { const b = (await h.q('select id from branches where business_id=1 limit 1'))[0]; const u = (await h.q('select id from users where business_id=1 limit 1'))[0]; await order(h, { branch_id: b?.id ?? null, user_id: u.id }) }),
   post('many', async (h) => { for (let i = 0; i < 25; i++) await order(h, { subtotal: (i * 1.111 + 0.5).toFixed(3), total: (i * 1.111 + 0.5).toFixed(3), payment_method: i % 2 ? 'نقدي' : 'بطاقة' }, [{ cost: (i * 0.337).toFixed(3), quantity: (i % 4) + 1 }]) }, { expect: entries(50 - 1) }),
-  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { run: [{ parallel: [[POST], [POST]] }], maskOut: () => '', expect: (d) => (d.journal_entries.inserted.length >= 24 ? null : 'at least 24'),
-    // Laravel يفحص «أله قيد؟» قبل القفل: تشغيلان معًا يرحّلان البيعةَ مرّتين (LARAVEL-DIFFERENCES — C3). يحرسه withoutOverlapping وحدَه، فلا يُقارَن العدد بل أنّ كلّ بيعةٍ رُحّلت بقيديها
-    race: (d) => [...new Set(d.journal_entries.inserted.map((e) => e.sourceable_id + e.source))].sort() }),
+  // #472: «أله قيد؟» تحت قفل المتجر، والطلبُ يُقرأ ثانيةً تحته — بيعةٌ واحدةٌ في الدفتر ولو رحّلتها أيدٍ معًا
+  post('two-at-once', async (h) => { for (let i = 0; i < 12; i++) await order(h, {}) }, { run: [{ parallel: [[POST], [POST]] }], unordered: true, maskOut: () => '', expect: (d) => { const s = d.journal_entries.inserted.map((e) => e.sourceable_id + e.source); return s.length === 24 && new Set(s).size === 24 ? null : 'each sale once, got ' + s.length } }),
+  ...Object.entries({
+    'posted-by-another-hand': [byOther(900), 1],
+    'cancelled': [["update orders set status = 'ملغي' where id = 900"], 2],
+    'put-on-hold': [['update orders set is_held = true where id = 900'], 2],
+    'corrected': [["update orders set subtotal = 7, total = 7 where id = 900"], 4],
+  }).map(([n, [sql, want]]) => post('while-we-wait-' + n, async (h) => { await order(h, { id: 900 }); await order(h, { id: 901 }) }, { allow: [/unbalanced|empty|no lines/], run: [{ held: ['select id from businesses where id = 1 for update', ...sql], run: [POST] }], expect: (d, o) => (d.journal_entries.inserted.length === (n === 'posted-by-another-hand' ? 3 : want) ? null : 'entries: ' + d.journal_entries.inserted.length + o[0].out) })),
 
+  // والبابُ نفسُه بلا الأمر: قيدٌ كتبته يدٌ أخرى ونحن ننتظر القفل
+  { ...sale('posted-while-we-wait', async () => {}), run: [{ held: ['select id from businesses where id = 1 for update', ...byOther(900)], run: { call: ['record-sale', 900] } }], expect: entries(1) },
   // ما لا يبلغه الأمر (بيعةٌ لها قيودٌ سابقة لا يختارها): Books::recordSale مباشرةً
   sale('again-does-nothing', async (h, o) => { await sold(h, o, 'cash') }, {}, { writes: false }),
   sale('after-a-reversal', async (h, o) => { await sold(h, o, 'cash', { reversed_at: V }) }),
@@ -89,7 +101,7 @@ export default [
   sale('website-card-closed-and-no-bank', async (h, o) => { await intent(h, o); await sold(h, o, 'cash', { reversed_at: V }); await h.q(`update accounts set active=false where business_id=1 and system_key='cash'`) }, WEB),
   sale('website-card-paid-by-hand', async (h, o) => { await bank(h, 1, { is_primary: true }); await sold(h, o, 'cash', { reversed_at: V }); await intent(h, o, { status: 'pending' }); await intent(h, await order(h, {})); await intent(h, o, { business_id: 2 }) }, WEB),
   sale('website-card-paid-by-hand-no-bank', async (h, o) => { await sold(h, o, 'cash', { reversed_at: V }) }, WEB),
-  sale('addon-of-another-line', async (h, o) => { await h.q('delete from order_items'); const a = await h.ins('order_items', { order_id: o.id, name: 'أ', quantity: 1, cost: '1.000' }), b = await h.ins('order_items', { order_id: o.id, name: 'ب', quantity: 1, cost: '2.000', product_id: null }); await h.ins('order_item_addons', { order_item_id: a.id, name: 'إ', unit_price: 1, total: 1, quantity: 2, cost: '0.700' }) }),
+  sale('addon-of-another-line', async (h, o) => { await h.q('delete from order_items'); const a = await h.ins('order_items', { order_id: o.id, name: 'أ', quantity: 1, cost: '1.000' }), b = await h.ins('order_items', { order_id: o.id, name: 'ب', quantity: 1, cost: '2.000', product_id: null }); await h.ins('order_items', { order_id: o.id, name: 'ج', quantity: 1, cost: '0.300' }); await h.ins('order_item_addons', { order_item_id: a.id, name: 'إ', unit_price: 1, total: 1, quantity: 2, cost: '0.700' }) }),
 
   rel('nothing', async () => {}, { writes: false, run: [[REL]] }),
   rel('three-due-one-waits', async (h) => { await prepaid(h) }, { expect: entries(3) }),
@@ -97,6 +109,7 @@ export default [
   rel('last-day-of-previous-month', async (h) => { await prepaid(h) }, { now: '2026-02-28 23:59:59', expect: entries(2) }),
   rel('leap-february', async (h) => { await prepaid(h, {}, ['2028-01-01', '2028-02-01', '2028-03-01']) }, { now: '2028-02-29 05:30:00', expect: entries(2) }),
   rel('dry', async (h) => { await prepaid(h); await prepaid(h, { business_id: 2 }) }, { run: [[REL, '--dry']], writes: false }),
+  rel('dry-names-only-what-is-due', async (h) => { const e = await prepaid(h); await h.q('update expense_prepaid_releases set journal_entry_id=(select max(id) from journal_entries) where expense_id=$1', [e.id]); await prepaid(h, {}, ['2026-04-01']); await prepaid(h) }, { run: [[REL, '--dry']], writes: false }),
   rel('closed-month-moves-to-today', async (h) => { await h.setting(1, 'books_closed_through', '2026-02-28'); await prepaid(h) }),
   rel('mid-month-run-keeps-open-months-on-their-day', async (h) => { await h.setting(1, 'books_closed_through', '2026-01-31'); await prepaid(h) }, { now: '2026-03-15 05:30:00' }),
   // قفلُ المتجر في الترحيل: أمران يرقّمان قيودَ متجرٍ واحد معًا — بلا القفل يتكرّر رقمُ القيد فيسقط أحدُهما
@@ -105,6 +118,7 @@ export default [
   rel('today-closed-too-fails', async (h) => { await h.setting(1, 'books_closed_through', '2026-03-31'); await prepaid(h); await prepaid(h, { business_id: 2 }) }, { expect: (d, o) => (o[0].code === 1 ? null : 'exit 1') }),
   rel('expense-deleted-drops-shares', async (h) => { await prepaid(h, { deleted_at: '2026-02-01 00:00:00' }) }, { expect: (d) => (d.expense_prepaid_releases.deleted.length === 4 ? null : 'four') }),
   rel('no-prepaid-entry-drops-shares', async (h) => { await prepaid(h, {}, undefined, undefined, false) }),
+  rel('prepaid-account-on-the-credit-side-is-not-prepaid', async (h) => { await prepaid(h); const e = await prepaid(h, {}, undefined, undefined, false); const j = await h.ins('journal_entries', { business_id: 1, number: 'JV-000999', entry_date: '2026-01-05', description: 'x', source: 'مصروف', sourceable_type: EXPENSE, sourceable_id: e.id, posted: true }); await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, 1, 'cash'), debit: '100.000', credit: 0 }); await h.ins('journal_lines', { journal_entry_id: j.id, account_id: await acc(h, 1, 'prepaid_expenses'), debit: 0, credit: '100.000' }) }, { expect: entries(3) }),
   rel('entry-reversed-drops-shares', async (h) => { await prepaid(h); await h.q(`update journal_entries set reversed_at='2026-02-02' where sourceable_type=$1`, [EXPENSE]) }),
   rel('accrual-entry-is-not-payment', async (h) => { await prepaid(h); await h.q(`update journal_entries set source='مصروف مستحق' where sourceable_type=$1`, [EXPENSE]) }),
   rel('type-account-chosen-and-fallbacks', async (h) => { await h.ins('expense_types', { business_id: 1, name: 'اشتراكات', account_key: 'marketing' }); await h.ins('expense_types', { business_id: 1, name: 'غريب', account_key: 'cash' }); for (const t of ['اشتراكات', 'غريب', ' صيانة ', 'كهرباء وماء', 'شيء آخر']) await prepaid(h, { type: t }) }),

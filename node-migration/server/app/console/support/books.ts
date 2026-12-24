@@ -56,10 +56,16 @@ async function paymobDebit(x: Ctx, order: Row): Promise<string | Row> {
   return (await postable(x, took)) ? took : bank()
 }
 
-/** Books::recordSale — قيدُ البيعة وقيدُ تكلفتها في معاملةٍ واحدة */
+/** Books::recordSale — «أله قيد؟» يُسأل تحت قفل المتجر (#472): الثانيةُ تنتظر الأولى حتّى تلتزم، ثمّ تقرأ قيدَها فتنصرف */
 export async function recordSale(x: Ctx, order: Row): Promise<void> {
+  await x.tx(async () => {
+    await x.q('select id from businesses where id = $1 for update', [order.business_id])
+    if (!(await liveEntries(x, ORDER, Number(order.id))).length) await writeSale(x, order)
+  })
+}
+/** Books::writeSale — قيدُ البيعة وقيدُ تكلفتها في معاملةٍ واحدة */
+async function writeSale(x: Ctx, order: Row): Promise<void> {
   const bid = Number(order.business_id), id = Number(order.id)
-  if ((await liveEntries(x, ORDER, id)).length) return
   const subtotal = round3(num(order.subtotal) - num(order.discount) + num(order.delivery_fee))
   const tax = round3(num(order.tax)), total = round3(num(order.total))
   const at = order.ordered_at ?? order.created_at ? parse(order.ordered_at ?? order.created_at) : now()

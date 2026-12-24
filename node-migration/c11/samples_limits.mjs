@@ -19,6 +19,12 @@ export function limits() {
   const oc = (v, extra = '') => `<table:table-cell office:value-type="string"${extra}><text:p>${v}</text:p></table:table-cell>`, or = (inner, extra = '') => `<table:table-row${extra}>${inner}</table:table-row>`, blank = (n) => `<table:table-cell table:number-columns-repeated="${n}"/>`
   const xc = (v, extra = '') => `<Cell${extra}><Data ss:Type="String">${v}</Data></Cell>`
   return [
+    // ما بعد الألف لا يُحمَّل فلا يُقرأ خطؤه، وصيغةٌ كُتب فوقها، وعناوينُ خارج الورقة، وقيمةٌ فارغة
+    book([far(1001, null) + row(c('A60000', 'zz', ' t="n"'))]), book([far(999, null) + row(c('A60000', 'zz', ' t="n"'))]), ods([or(oc('a') + blank(1300) + '<table:table-cell office:value-type="nope"><text:p>x</text:p></table:table-cell>')]),
+    book([row(c('A1', 1)), row('<c r="B3"><f>1+1</f><v>2</v></c>') + row(c('B3', 5))]), book([row(c('A1', 1)), row('<c r="B3"><f>1+1</f><v>2</v></c>', '<c r="C3"><f>1+1</f></c>') + row(c('B3', 5))]),
+    ...['A1048576', 'A1048577', 'XFD1', 'XFE1', 'A0'].flatMap((r) => [book([row(c(r, 1))]), book([row(c('A1', 1), c(r, null))])]), ...['', ' t="n"', ' t="str"'].map((t) => book([row(c('A1', '', t), c('B1', 5))])),
+    ...[[50000, 1001], [50001, 1000], [50001, 1001], [50002, 1000]].map(([from, n]) => xml2003(times(n, (i) => `<Row ss:Index="${from + i}"><Cell/></Row>`).join(''))), ...[1099, 1100, 1101].map((n) => xml2003(`<Row>${'<Cell/>'.repeat(n)}</Row>`)),
+
     // XML 2003 وODS: نصُّ الصيغة حيث لا نتيجة، وآخرُ صفٍّ في الورقة، ودمجٌ بلا قيمة
     ...['of:=[.A1]&amp;&quot;[.x]:.y&quot;&amp;[.B1:.C2]', '=RC[-1]&amp;&quot;RC[1]&quot;', 'of:=1', '=R1C1:R[2]C', '=SUM(R[-9]C)', 'x', '=r2c3'].map((v) => xml2003(`<Row><Cell ss:Index="3" ss:Formula="${v}"><Data ss:Type="String"></Data></Cell></Row>`)),
     ...[1048575, 1048576, 1048577].map((n) => xml2003(`<Row><Cell><Data ss:Type="String">أ</Data></Cell></Row><Row ss:Index="${n}"><Cell><Data ss:Type="String">ب</Data></Cell></Row>`)),

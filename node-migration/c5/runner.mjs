@@ -1,6 +1,6 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
 import { canon, gaps } from '../auto/lib.mjs'
-import { actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
+import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
   // نصُّ JSON كما كُتب (الترميزُ يُقارَن)، ولحظاتُه وحدها بُعدًا عن الآن
@@ -44,6 +44,20 @@ async function together(url, list, as, replies) {
   const ready = await Promise.all(list.map(async (x) => (x.lazy ? { ...(await x.lazy(replies)), as: x.as } : x)))
   return Promise.all(ready.map((x) => hit(url, x, as)))
 }
+/** سباقٌ محسوم: يُقفل ما يقفله ‎held.lock‎، ثمّ ينطلق الطلبُ ويقرأ ما قبل القفل ويقف عنده، فيُثبَّت ‎held.then‎ ويمضي */
+async function held(url, s, as) {
+  const c = await db.connect()
+  try {
+    await c.query('begin'); for (const sql of s.held.lock) await c.query(sql)
+    const going = hit(url, s, as)
+    for (let i = 0; ; i++) {
+      if ((await q("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).length) break
+      if (i > 400) throw new Error('الطلبُ لم يقف عند القفل'); await new Promise((ok) => setTimeout(ok, 25))
+    }
+    for (const sql of s.held.then) await c.query(sql)
+    await c.query('commit'); return await going
+  } catch (e) { await c.query('rollback'); throw e } finally { c.release() }
+}
 export async function side(url, def) {
   seeded ||= Date.now()
   await state.restoreBaseline(); await rewind()
@@ -57,7 +71,7 @@ export async function side(url, def) {
     const s = typeof step === 'function' ? await step(replies) : step.lazy ? { ...(await step.lazy(replies)), as: step.as } : step
     if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else if (s.parallel) replies.push(await together(url, s.parallel, def.as, replies))
     else {
-      const r = await hit(url, s, def.as), who = s.as === undefined ? def.as : s.as
+      const r = await (s.held ? held : hit)(url, s, def.as), who = s.as === undefined ? def.as : s.as
       // ما قيل للمستخدم بعد كلّ خطوة: الخطوةُ التالية تمحوه من الجلسة
       const p = who && def.steps.length > 1 ? await payload((await actor(who)).sid) : null
       replies.push({ ...r, path: s.path, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })

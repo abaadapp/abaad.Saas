@@ -125,17 +125,3 @@ async function settlePack(x: P, invoice: Row): Promise<void> {
   await x.log('created', 'أُضيفت ' + pack.messages + ' رسالة إلى رصيد «' + business.name + '»', { business_id: null, subject_id: business.id, subject_type: 'business' })
 }
 
-/** InvoiceCorrectionsSwitch::set */
-export async function setCorrections(x: P, on: boolean): Promise<{ changed: boolean; now: boolean }> {
-  const S = K.InvoiceCorrectionsSwitch, subject = 'App\\Models\\Setting'
-  return x.tx(async () => {
-    let row = await x.one('select * from settings where business_id is null and key = $1 order by id desc limit 1 for update', [S.KEY])
-    const was = row?.value !== '0'
-    if (was === on) return { changed: false, now: on }
-    const value = on ? '1' : '0'
-    if (row) await x.save('settings', row, { value })
-    else row = await x.create('settings', { business_id: null, key: S.KEY, value })
-    await x.log('settings', (on ? S.TURNED_ON : S.TURNED_OFF) + ' — كان ' + (was ? 'مشغّلًا' : 'موقوفًا') + ' وصار ' + (on ? 'مشغّلًا' : 'موقوفًا'), { subject_type: subject, subject_id: row.id })
-    return { changed: true, now: on }
-  })
-}

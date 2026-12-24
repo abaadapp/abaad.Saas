@@ -5,17 +5,11 @@ import * as Rules from '../../core/validation/generated/super_admin_business_con
 import * as RecoveryRules from '../../core/validation/generated/super_admin_recovery_controller.js'
 import { purgeBusiness, push } from '../../console/laravel_queue.js'
 import { accountEmail, onAccountDomain } from '../../settings/account.js'
-import { loadShop } from '../../settings/business.js'
-import { userOf } from '../../settings/http.js'
 import { storeShrunk } from '../../settings/images.js'
 import { hashPassword } from '../../settings/password.js'
-import { homeFor } from '../../settings/permissions.js'
-import { db, laravelBase } from '../../t4/env.js'
 import { seconds } from '../../shell/config.js'
 import { S } from '../../shell/constants.js'
 import { mailConfigured, recoveryOtpMail, sendMail } from '../../shell/mail.js'
-import { createSession } from '../../t4/session_write.js'
-import { supportFingerprint } from '../../t4/tenancy.js'
 import { purgeEnabled } from '../../t12/businesses.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
@@ -24,6 +18,7 @@ import * as Co from '../support/companies.js'
 import { attempt, castDate, DomainException, filled, Forbidden, HttpAbort, invalid, NotFound, now, random, RuntimeException, routeUrl, stamp, str, trim, truthy, type P, type Row } from '../support/ctx.js'
 import { seal } from '../support/editor.js'
 import * as Files from '../support/files.js'
+import { enter } from '../support/impersonation.js'
 import * as Purge from '../support/purge.js'
 import { assertPlanFits, authorizeGrant, exceededBy, isAddons, onlySector } from '../support/pricing.js'
 const N = K.NewMerchantSubscription, INDEX = () => routeUrl('super-admin.businesses.index')
@@ -220,10 +215,7 @@ export default class BusinessesController {
     })
   }
 
-  /**
-   * الدخولُ باسم التاجر: جلسةٌ جديدةٌ برقمٍ ورمزٍ جديدين لا تحمل من جلسة المدير إلّا اللغة، ومعها رقمُه وبصمتُه (‎#470‎).
-   * صفُّ جلسة المدير القديمة يبقى كما يتركه Laravel (regenerate بلا حذف)، ويفقد المتصفّح كعكتها.
-   */
+  /** الدخولُ باسم التاجر — الجلسةُ الجديدة في support/impersonation.ts */
   impersonate(ctx: HttpContext) {
     return platform(ctx, async (x, r, _c, session) => {
       const b = await x.findOrFail('businesses', ctx.params.id)
@@ -231,15 +223,7 @@ export default class BusinessesController {
       if (!target) return back(x.__('لا يوجد مستخدم في هذا المتجر للدخول به.'), 'warning')
       if (target.role === 'super_admin') throw new Forbidden('')
       await x.log('login', 'دخل كتاجر: ' + b.name, { business_id: null, subject_id: b.id })
-      const from = r.previous(), shop = await loadShop(Number(b.id), x.plain), home = homeFor(userOf({ ...target, permissions: target.permissions === null ? null : JSON.parse(target.permissions), business: shop?.business ?? null }, shop)), admin = (await x.find('users', x.user!.id))!
-      ctx.response.removeHeader('set-cookie')
-      const made = await createSession(ctx, target)
-      const payload = {
-        ...(Object.hasOwn(session, 'locale') ? { locale: session.locale } : {}), ...made.session, inertia: { clear_history: true }, impersonator_id: Number(admin.id), impersonator_fp: supportFingerprint(admin.id, admin.remember_token),
-        impersonate_return: from.startsWith(laravelBase + '/super-admin') ? from : INDEX(), toast: { msg: x.__('تدخل الآن باسم :name', { name: target.name }), type: 'info' }, _flash: { old: ['toast'], new: [] },
-      }
-      await db.query('update sessions set payload = $2 where id = $1', [made.sid, Buffer.from(JSON.stringify(payload)).toString('base64')])
-      return { to: routeUrl(home) }
+      return enter(ctx, x, r, session, target, INDEX())
     })
   }
 }

@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, db, POC } from '../t2/lib.mjs'
+const CON = process.env.C3_CONSOLE ?? 'console' // نسخةٌ فيها طفرة (c3/two-owners-mutants.mjs)
 const parent = process.env.ABAAD_POC_DB, name = parent + '_own'; let bad = 0, n = 0
 const ok = (what, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  [c3-owners] ${what}${c ? '' : ' — ' + info}`) }
 await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${parent}_tpl"`); db.options.database = name
@@ -11,7 +12,7 @@ await Promise.all([...Array(12)].map(() => q('select 1'))) // وصلاتُ ال�
 const env = { ...process.env, ABAAD_POC_DB: name, DB_DATABASE: name, QUEUE_CONNECTION: 'database' }
 const pg = (await import('../server/node_modules/pg/lib/index.js')).default; const pool = new pg.Pool({ ...db.options, database: name, max: 8 }); const Q = async (s, p = []) => (await pool.query(s, p)).rows
 if ((await Q('select current_database() d'))[0].d !== name) throw new Error('not on the copy')
-const S = await import(resolve(POC, 'server/app/console/schedule.js')), { DateTime, APP_TZ, freeze } = await import(resolve(POC, 'server/app/console/clock.js'))
+const S = await import(resolve(POC, `server/app/${CON}/schedule.js`)), { DateTime, APP_TZ, freeze } = await import(resolve(POC, `server/app/${CON}/clock.js`))
 const oracle = (...a) => execFileSync('php', [resolve(import.meta.dirname, 'schedule-oracle.php'), ...a], { encoding: 'utf8', env })
 const T = '2026-03-10 01:30', at = DateTime.fromSQL(T, { zone: APP_TZ }), entry = (c) => S.SCHEDULE.find((e) => e.command === c), idx = (c) => S.SCHEDULE.indexOf(entry(c))
 const owned = (c) => S.ownedByNode(c)
@@ -29,6 +30,8 @@ try {
   { const c = RISKY[0], next = at.plus({ minutes: 5 }); ok('the next due time is a new run on both sides', (await S.runOwned(pool, entry(c), next, async () => {}, owned(c))) === 'ran' && oracle(`--claim=${idx(c)}:2026-03-10 01:40`) === 'true') }
   { await Q('delete from cache_locks'); let ran = 0; const c = RISKY[0], r = await Promise.all([...Array(8)].map(() => S.runOwned(pool, entry(c), at, async () => { ran++; await new Promise((x) => setTimeout(x, 50)) }, owned(c)))); ok('eight at the same instant: one runs', ran === 1 && r.filter((x) => x === 'ran').length === 1, r.join()) }
   { await Q('delete from cache_locks'); const c = RISKY[0]; oracle(`--mutex=${idx(c)}:take`); let ran = 0; ok('Laravel still busy with the previous run: Node stays out', (await S.runOwned(pool, entry(c), at, async () => { ran++ }, owned(c))) === 'overlapping' && ran === 0) }
+  { await Q('delete from cache_locks'); const c = RISKY[0], f = process.env.DEPLOY_HOLD_FILE = resolve(POC, 'results/c3-deploy-hold'); let ran = 0; const go = () => S.runOwned(pool, entry(c), at, async () => { ran++ }, owned(c)); writeFileSync(f, 'نشر\n'); const r = await go(), claims = (await Q('select 1 from cache_locks')).length
+    ok('a deploy is swapping the code: Node waits and does not use up the due time', r === 'held' && ran === 0 && claims === 0, `${r} ${claims}`); rmSync(f); ok('  and runs it once the file is gone', (await go()) === 'ran' && ran === 1); delete process.env.DEPLOY_HOLD_FILE }
   ok('nothing is owned by default', S.ownedByNode('').length === 0 && S.ownedByNode(null).length === 0 && (await S.runOwned(pool, entry(RISKY[0]), at, async () => { throw new Error('ran') }, S.ownedByNode(''))) === 'not-ours')
   { let e = null; try { S.ownedByNode('finance:post-missing-sale') } catch (x) { e = x }; ok('a misspelt name is refused', /no such schedule entry/.test(e?.message ?? '')) }
 
@@ -72,11 +75,21 @@ try {
   ok('both sides really worked at the same time', (by.node?.length ?? 0) > 0 && (by.laravel?.length ?? 0) > 0, JSON.stringify(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length]))))
   ok('nothing left and nothing failed', Number((await Q('select count(*) n from jobs'))[0].n) === 0 && Number((await Q('select count(*) n from failed_jobs'))[0].n) === 0)
   // ── محوٌ جارٍ عند Laravel منذ 91 ثانية: مهلةُ الأخذ انقضت وهو حيّ ──
-  const { runnable, HANDLERS } = await import(resolve(POC, 'server/app/console/job_handlers.js')), { processNext } = await import(resolve(POC, 'server/app/console/queue_worker.js'))
+  const { runnable, HANDLERS } = await import(resolve(POC, `server/app/${CON}/job_handlers.js`)), { processNext } = await import(resolve(POC, `server/app/${CON}/queue_worker.js`))
   const x = { q: (t, p) => Q(t, p), one: async (t, p) => (await Q(t, p))[0] ?? null, tx: (f) => f(), report() {}, __: (s) => s, insert: async () => ({}), update: async () => ({}) }
   const live = async () => { await Q('delete from jobs'); await run('php', ['c3/queue-push.php', JSON.stringify([{ kind: 'purge', id: 910000 + n }])], { C3_NOW: NOW }); await Q("update jobs set attempts = 1, reserved_at = extract(epoch from now())::int - 91"); return Q('select id, attempts, reserved_at from jobs') }
   { const before = await live(); await processNext(x, await runnable(), { queues: ['whatsapp', 'default'], tries: 3 }); ok('a purge still running at Laravel is not touched by a Node worker', before.length === 1 && JSON.stringify(before) === JSON.stringify(await Q('select id, attempts, reserved_at from jobs'))) }
   { await live(); await processNext(x, HANDLERS, { queues: ['whatsapp', 'default'], tries: 3 }).catch(() => {}); ok('(control) with the proof-only handlers it would have been taken', (await Q('select 1 from jobs')).length === 0) }
+  // ── قاطعُ الزمن: عمليّةٌ حقيقيّة عالقة تُقتل عند مهلتها، ولا يكمل عملُها من ورائها ──
+  const MAIL = 'App\\Mail\\WebsiteLeadMail', queueOne = async (kind, attempts = 0) => { await Q('delete from jobs'); await Q('delete from failed_jobs'); await Q("delete from c3_taken where job = -1"); await run('php', ['c3/queue-push.php', JSON.stringify([kind === 'mail' ? { kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } } : { kind, id: 920000 + n }])], { C3_NOW: NOW }); await Q('update jobs set attempts = $1', [attempts]) }
+  const hang = (tries, name) => run('node', ['--import', TS, 'c3/two-owners-hang.ts', String(tries), name], {})
+  for (const [label, attempts, failed] of [['first try: the row stays reserved for a later retry', 0, 0], ['last try (the job declares three): recorded as failed', 2, 1]]) {
+    await queueOne('mail', attempts); const t0 = Date.now(), r = await hang(2, MAIL), took = Date.now() - t0; await new Promise((x) => setTimeout(x, 3200))
+    const left = await Q('select attempts, reserved_at from jobs'), f = await Q('select exception from failed_jobs')
+    ok(`a hung job is cut — ${label}`, r.code === 1 && f.length === failed && left.length === 1 - failed && (failed ? f[0].exception.startsWith('Illuminate\\Queue\\TimeoutExceededException: ' + MAIL + ' has timed out.') : left[0].reserved_at !== null && left[0].attempts === 1), `code ${r.code} ${took} ms left ${JSON.stringify(left)} failed ${f.length} ${r.out.slice(-200)}`)
+    ok('  and its work did not finish behind it', (await Q('select 1 from c3_taken where job = -1')).length === 0)
+  }
+  for (const kind of ['archive', 'purge']) { await queueOne(kind); await hang(3, kind === 'archive' ? 'App\\Jobs\\BuildBusinessArchive' : 'App\\Jobs\\PurgeBusiness'); ok(`a job allowed an hour is not taken beside another worker (${kind})`, (await Q('select 1 from jobs where attempts = 0 and reserved_at is null')).length === 1) }
   console.log(`      taken: ${Object.entries(by).map(([k, v]) => `${k} ${v.length}`).join(', ')}`)
 } finally { await pool.end(); await db.end(); const c = new pg.Client({ ...db.options, database: 'postgres' }); await c.connect(); await c.query(`drop database if exists "${name}" with (force)`); await c.end() }
 console.log(`${n} checks — C3 two owners: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0)

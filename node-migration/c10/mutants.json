@@ -2927,7 +2927,8 @@
   "by": [
    "platform",
    "^inquiry/unread psales"
-  ]
+  ],
+  "equivalent": "العنوانُ في خصائص الصفحة وحدَها، وNode لا يخدم صفحةً لموظّف المبيعات بعد: يُقتل حين تُنقل /super-admin/crm/leads"
  },
  {
   "id": "role/any",
@@ -3037,7 +3038,8 @@
   "by": [
    "money",
    "^app/"
-  ]
+  ],
+  "equivalent": "لا زرَّ في APP_LINKS لمساره فعلٌ يحرسه (ACTION_ROUTES فيها whatsappInbox وحدَها)، فلا يُبلَغ السطرُ اليوم"
  },
  {
   "id": "app/who sees",

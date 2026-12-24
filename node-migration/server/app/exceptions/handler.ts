@@ -2,6 +2,7 @@ import app from '@adonisjs/core/services/app'
 import { type HttpContext, ExceptionHandler } from '@adonisjs/core/http'
 import type { StatusPageRange, StatusPageRenderer } from '@adonisjs/core/types/http'
 import { applyErrorPage, hasErrorPage } from '../core/error_page.js'
+import { securityHeaders } from '../settings/headers.js'
 
 export default class HttpExceptionHandler extends ExceptionHandler {
   /**
@@ -33,8 +34,9 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   async handle(error: unknown, ctx: HttpContext) {
     // استثناءات HTTP (مسار غير موجود 404 …) تُعرض بصفحة Laravel بدل صفحة التصحيح؛ ولا نكشف نصّ الاستثناء إلا في 403 (رسالة abort)
     const status = (error as any)?.status
-    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: Symfony تكتبها على كلّ ردّ
+    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: ترويساتُ الأمان على كلّ ردّ (ج٤-٩)، و‎Cache-Control‎ كما تكتبها Symfony
     if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')
+    if (!ctx.response.getHeader('x-content-type-options')) for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(name, value)
     if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
       ctx.response.status(status).removeHeader('content-type')
       ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')

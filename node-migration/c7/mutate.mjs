@@ -18,7 +18,7 @@ const TESTS = {
   'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة|عالَم\/صرف)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة|عالَم\/(صرف|صفحات|سباق))|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob|closed\/مسوّدة/],
   'payment_links.ts': [null, /^links\//], '../invoices/links.ts': [null, /^links\//], '../invoices/paymob_api.ts': [null, /^links\//],
-  '../t2/expense.ts': [null, /^together\/(مصروف|عاديّ)/],
+  '../t2/expense.ts': [null, /^together\/مصروف/],
   'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/(بنك|كشف)/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
   '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص|الذمم)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات|بوتيك/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
@@ -26,7 +26,7 @@ const TESTS = {
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
 const POLICIES = process.env.C7_SET === 'policies'
 if (POLICIES) for (const f of Object.keys(TESTS)) if (/payroll/.test(f) && TESTS[f] !== 'vectors') TESTS[f] = [/payroll/, /^policies/]; else delete TESTS[f]
-const OURS = { '../t2/expense.ts': [/for \(const key of E\.POLICY_KEYS\)[^]*?\n/, /const M = E\.MESSAGES[^]*?return \{ replayed: null/], '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
+const OURS = { '../t2/expense.ts': [/for \(const key of E\.POLICY_KEYS\)[^]*?\n/, /const M = E\.MESSAGES\[input[^]*?return \{ replayed: null/], '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
 function mutants() {
   const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), list = []
   const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '-': '+' }

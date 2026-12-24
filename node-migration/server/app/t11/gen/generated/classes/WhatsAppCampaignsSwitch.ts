@@ -7,9 +7,10 @@ export class WhatsAppCampaignsSwitch {
   static fqcn = "App\\Support\\WhatsAppCampaignsSwitch"
   static get ALL(): any { return R.once(this, 'ALL', () => "all") }
   static get PILOT(): any { return R.once(this, 'PILOT', () => "pilot") }
-  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_campaigns") }
   static get MODES(): any { return R.once(this, 'MODES', () => R.l(WhatsAppCampaignsSwitch.OFF, WhatsAppCampaignsSwitch.PILOT, WhatsAppCampaignsSwitch.ALL)) }
+  static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
+  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_campaigns") }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "whatsapp_campaigns_pilot") }
 
   static async allows($businessId: any): Promise<any> {
@@ -57,6 +58,11 @@ return WhatsAppCampaignsSwitch.ids($value);
   static async row($key: any): Promise<any> {
 $key = R.s($key); 
 return (await R.call(R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", $key]), "orderByDesc", ["id"]), "first", [R.l("id", "value")]));
+  }
+
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await WhatsAppCampaignsSwitch.mode())], ["pilot", (await WhatsAppCampaignsSwitch.pilot())], ["modes", WhatsAppCampaignsSwitch.MODES], ["pilot_max", WhatsAppCampaignsSwitch.PILOT_MAX]);
   }
 }
 R.register(WhatsAppCampaignsSwitch)

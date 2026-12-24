@@ -1,7 +1,7 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 06:29 UTC · code head **`929da52d5`** (nothing under `server/` changed since; later commits touch the test tool and this report).
-   Integration round 3, all on that sha: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
+1. **Updated:** 2026-12-24 13:00 UTC · code head **`7016c4c2e`** (nothing under `server/` changed since; later commits touch tests and this report).
+   Integration round 3, on `929da52d5`: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
    Integration round 4 (INBOX 22:40) measured an older head (582 scenarios). Against `929da52d5`, already inside `migration/integration` through `31e0f687`:
    | Item | State |
    |---|---|
@@ -19,22 +19,26 @@
 
    **Owner's request (shop 5, boutiques open): checked with synthetic data only, 0 different.** `c14/scenarios/shop5.mjs`, 15 scenarios as shop 5's admin with `boutiques_enabled` and `boutique_components_enabled` on: boutique create, edit, delete and its refusal, linking products, pages, sales list, summary and order, settlement, piece payment twice, another shop sees nothing; import of XLSX, XLS and CSV with a boutique piece, then undo, and into the second branch; photo upload and removal; stock by quick edit and by the form. The routes behind unapproved accounting policies answer 404, as in Laravel. No policy was enabled. **Production was not read:** which switches shop 5 has there is taken from the code and the owner's message, not verified.
 
-   **`boutique_line_rounding` switched on (asked through C13):** `c14/scenarios/rounding.mjs`, written, result pending. Correction: commit `7016c4c2e` said shop 5's settlement was checked with this policy on. It was not: that scenario used a wrong setting key, so the policy stayed off. It is removed and replaced by these.
+   **`boutique_line_rounding` switched on (asked through C13, INBOX-FROM-C13 section 1): 0 different.** `c14/scenarios/rounding.mjs`, 6 scenarios on shop 5 and the same 6 on an ordinary shop, rate 12.35 % on 1.115 and 3.345: settlement and piece payment, credit refund, claim receipt and offset, return charged to the boutique, a month settled before the switch and again after it, and the switch turned on before the month's first settlement. Every table and journal line compared. A mutant that reads the policy as off is killed on each shop.
+   Correction: commit `7016c4c2e` said shop 5's settlement was checked with this policy on. It was not (wrong setting key, so the policy stayed off); the scenarios above replace it.
 
    **Customer with only a payment, or only a payment link:** C8 and C13 were asked by message to add and check these two delete cases. No answer is recorded here; the result is theirs to report.
+
+   The test tool now compares the message after every step, not only after the last one; a surviving mutant showed the gap.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
    | Check (live Laravel vs Node, one DB snapshot) | Result |
    |---|---|
-   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 591 scenarios, 0 different |
+   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 636 scenarios, 0 different |
    | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,494 comparisons, 0 different |
    | `c14/exports.mjs` — Excel round-trip file, every XML part byte by byte | 72 requests, 0 different |
-   | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 2,839 files, 0 different |
+   | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 6,286 files, 0 different (147 of them hold a number of 1e15 or more that Node carries as text) |
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
    | `c14/services.mjs` — xxh128 vs PHP | 415 lengths, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | 230 mutants: 219 killed, 0 survived, 11 equivalent (reason written beside each in `c14/mutants.mjs`) |
+   | `c14/mutate.mjs` | the 4 new mutants (policy read as off, on each shop; the two import limit messages) killed; full rerun of all 234 in progress |
+   | `c14/mutate_sheet.mjs` — the import reader | 52 mutants: 51 killed, 0 survived, 1 not measurable (PHP runs out of memory on that file) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 

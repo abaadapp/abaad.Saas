@@ -1,7 +1,7 @@
 // C2 — مقارنة HTTP لمسارات التقارير وملفّات CSV: كلّ مسار × كلّ دور × لغتين × روابطَ بمرشِّحاتٍ وفترات، بجلسة Laravel واحدة على النظامين.
 //   node c2/http.mjs [--quick]     يخرج 1 عند أيّ فرق. الخصائص المشتركة غير المنقولة (auto/known-gaps.json) وحدها مستثناة.
 import { L, N, q, db, jarOf, dropJar, fetchPage, gaps, compareResponses, dbSnapshot, snapDiff, hostUnify, keyOrderDiffers, pageForCompare } from '../auto/lib.mjs'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import { xlsxDiff } from './unzip.mjs'
@@ -47,6 +47,15 @@ async function pair(group, who, jar, path, { xhr = false, headers = {} } = {}) {
   if (!d.length && l.page && keyOrderDiffers(pageForCompare(l.page, gp).props?.rows ?? null, pageForCompare(n.page, gp).props?.rows ?? null)) order++
   check(group, name, !d.length, JSON.stringify(d.slice(0, 3)).slice(0, 500)); return [l, n]
 }
+const PLATFORM = existsSync(resolve(import.meta.dirname, '../server/start/routes_c2_platform.ts')), GUARDED = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' }
+async function platformPair(k, path, o) {
+  if (!run('PT')) return
+  const jar = jars[k] ?? null, [l, n] = await Promise.all([fetchPage(L, jar, path, o), fetchPage(N, jar, path, o)]), name = `${k} ${path} ${JSON.stringify(o)}`; compared++
+  if (l.json?.updated_at && /^\d\d:\d\d:\d\d$/.test(n.json?.updated_at)) n.json.updated_at = l.json.updated_at
+  // قرارُ المالك 2026-12-24 (ج٤-٩): ترويساتُ الأمان على ردّ الزائر أيضًا، وLaravel لا يرسلها له — يُشترط وجودُها ثمّ يُقارَن ما بقي
+  if (k === 'guest') { check('PT', name + ' ترويساتُ الأمان', Object.entries(GUARDED).every(([h, v]) => n.headers[h] === v), JSON.stringify(n.headers)); for (const h of Object.keys(GUARDED)) if (!(h in l.headers)) delete n.headers[h] }
+  const d = compareResponses(l, n, gp).diffs; check('PT', name, !d.length && l.headers['content-disposition'] === n.headers['content-disposition'] && (l.headers['content-disposition'] ? l.text === n.text : true), JSON.stringify(d.slice(0, 3)).slice(0, 500) + ` ${l.headers['content-disposition']} ${n.headers['content-disposition']}`)
+}
 const pool = async (tasks, k = 5) => { let i = 0; await Promise.all(Array.from({ length: k }, async () => { while (i < tasks.length) await tasks[i++]() })) }
 const setLocale = (l) => q(`update users set locale = $1 where email like '%@poc.test'`, [l])
 
@@ -55,7 +64,7 @@ const PAGE = readFileSync(resolve(import.meta.dirname, '../server/start/routes.t
 if (!PAGE) console.log('تنبيه: /admin/dashboard غير مربوطة في routes.ts — لا تُقارَن في هذا التشغيل')
 /** كتابةُ جلسةٍ على Laravel (انتحال، إغلاق تنبيه) وتُحفظ كعكاتُها */
 const post = async (jar, path) => { const r = await fetch(L + path, { method: 'POST', redirect: 'manual', headers: { Cookie: jar.ck(), Referer: L + '/admin/dashboard', 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN']) } }); jar.ab(r); return r.status }
-const jars = {}; for (const [k] of ACTORS) if (k !== 'guest') { dropJar(k); jars[k] = await jarOf(k) }
+const jars = {}; for (const k of [...ACTORS.map(([x]) => x), 'psales']) if (k !== 'guest') { dropJar(k); jars[k] = await jarOf(k) }
 const orig = await q(`select email, locale from users where email like '%@poc.test'`)
 const F = { 1: await filtersOf(1), 2: await filtersOf(2) }
 /** متاجرُ أنواع الاشتراك (c2/seed_plans.php) ومعها سعود (c2/seed_saud.php): باقةٌ وإضافةٌ واتفاقٌ موقَّعٌ وسياسةُ addons_v1، قائمةً وجديدة */
@@ -74,6 +83,9 @@ try {
     // PL: كلُّ صفحةٍ لكلّ نوع اشتراك — الميزاتُ والرفضُ ونصُّه والأرقام
     for (const [k] of PLANS) for (const path of [...(PAGE ? ['/admin/dashboard'] : []), '/admin/dashboard/stats?range=all', '/admin/reports', '/admin/reports/sales?range=all', '/admin/reports/feed?range=all', '/admin/reports/costs/lines', ...Object.values(KEYS).map((u) => `/admin/reports/${u}?range=all`)]) tasks.push(() => pair('PL', k, jars[k], path, { xhr: locale === 'en' }))
     for (const [k] of PLANS) for (const u of ['branches', 'branches-weekly', 'transfers']) tasks.push(() => pair('PL', k, jars[k], '/admin/reports/' + u, { headers: { Accept: 'application/json' } }))
+    // PT: تقاريرُ المنصّة وملفّا CSV (c2/wiring/platform_reports.ts، حيث C12) — كلُّ دورٍ وصيغة، والمرشِّحاتُ والترتيبُ لمدير المنصّة
+    if (PLATFORM) { const lists = ['', 'q=متجر', 'q=C2', 'q=%25', 'q=zzz', 'type=محل ورد', 'plan=باقة C2 للمؤسّسات', 'status=نشط', 'status=معطل', 'status=مدفوعة', 'status=غير مدفوعة', 'status=x', 'sort=name&dir=asc', 'sort=owner', 'sort=registered&dir=asc', 'sort=expires', 'sort=branches', 'sort=amount', 'sort=date&dir=asc', 'sort=number', 'sort=zzz', 'sector=1', 'page=2', 'download_token=abc123XYZ']
+      for (const k of ['super', 'psales', 'admin_a', 'guest']) for (const [u, all] of [['reports', ['', 'x=1&a=2']], ['reports/feed', ['']], ['export/businesses', k === 'super' ? lists : ['']], ['export/invoices', k === 'super' ? lists : ['']]]) for (const x of all) for (const o of [{}, { xhr: true }, { headers: { Accept: 'application/json' } }]) await platformPair(k, `/super-admin/${u}${x && '?' + encodeURI(x)}`, o) /* واحدًا بعد واحد: طلبُ Inertia لملفٍّ يعيد إلى «السابقة» من الجلسة */ }
     // Q: روابطُ بمرشِّحات وفترات، لصاحب كلّ متجر
     for (const [k, bid] of [['admin_a', 1], ['admin_b', 2]]) for (const [key, uri] of Object.entries(KEYS)) {
       if (bid === 2 && ['branches', 'branchesWeekly', 'transfers'].includes(key)) continue

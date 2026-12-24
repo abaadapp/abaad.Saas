@@ -7,6 +7,7 @@ import { Contention } from './Contention.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { Setting } from './Setting.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
+import { Business } from './Business.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppChatMessage } from './WhatsAppChatMessage.js'
 import { WhatsAppCampaignRecipient } from './WhatsAppCampaignRecipient.js'
@@ -71,6 +72,21 @@ return null;
 return R.m(["state", R.s(R.at($e, "state"))], ["cost", ((R.at($e, "cost") != null) ? R.num(R.at($e, "cost")) : null)], ["volume", R.int((R.at($e, "volume") ?? 0))], ["charged", R.int((R.at($e, "charged") ?? 0))], ["rows", F.array_map((($r: any): any => R.m(["category", WhatsAppPrices.category(F.strtolower(R.s((R.at($r, "category") ?? ""))))], ["charged", R.same(F.strtolower(R.s((R.at($r, "type") ?? ""))), WhatsAppPrices.REGULAR)], ["volume", R.int((R.at($r, "volume") ?? 0))], ["cost", ((R.at($r, "cost") != null) ? R.num(R.at($r, "cost")) : null)])), R.arr((R.at($e, "rows") ?? R.l())))], ["from", R.s((R.at($e, "from") ?? ""))], ["to", R.s((R.at($e, "to") ?? ""))], ["read_at", ((R.at($e, "read_at") != null) ? WhatsAppBillingLock.stamp(Carbon.parse(R.s(R.at($e, "read_at")))) : null)]);
   }
 
+  static free($type: any): any {
+let _t1: any; if ($type != null) $type = R.s($type); 
+return (_t1 = $type, (_t1 === "free_customer_service") ? F.__("مجانية داخل نافذة الخدمة") : (_t1 === "free_entry_point") ? F.__("مجانية: بدأ العميل من إعلان أو صفحة") : (_t1 === "free_tier") ? F.__("ضمن الردود المجانية الشهرية") : (_t1 === "paid_exempt") ? F.__("معفاة عند Meta") : F.__("مجانية عند Meta"));
+  }
+
+  static kind($kind: any): any {
+let _t1: any; $kind = R.s($kind); 
+return (_t1 = $kind, (_t1 === "notice") ? F.__("إشعار من النظام") : (_t1 === "campaign") ? F.__("حملة") : (_t1 === "chat") ? F.__("محادثة") : (_t1 === "crm") ? F.__("مبيعات أبعاد") : F.__("أخرى"));
+  }
+
+  static async line($m: any): Promise<any> {
+let _t1: any; 
+return R.m(["id", R.int(R.prop($m, "id"))], ["tail", F.mb_substr(R.prop($m, "wamid"), (-8))], ["at", WhatsAppBillingLock.stamp(R.prop($m, "created_at"))], ["kind", WhatsAppPrices.kind(R.prop($m, "kind"))], ["category", WhatsAppPrices.category((await R.prop($m, "category")))], ["status", R.prop($m, "last_status")], ["delivered", (R.prop($m, "delivered_at") != null)], ["charged", WhatsAppPrices.charged($m)], ["why_free", ((WhatsAppPrices.charged($m) === false) ? WhatsAppPrices.free((R.t(_t1 = R.prop($m, "subtype")) ? _t1 : R.prop($m, "pricing_type"))) : null)]);
+  }
+
   static async record($c: any, $status: any): Promise<any> {
 let $id: any, $state: any, $said: any, $row: any, $at: any, $e: any; 
 $id = F.mb_substr(R.s((R.at($status, "id") ?? "")), 0, 191);
@@ -131,6 +147,15 @@ return $estimate;
 let $word: any; 
 $word = (($key: any, $max: any): any => { $key = R.s($key); $max = R.int($max); return ((F.is_string((R.at($pricing, $key) ?? null)) && R.t(F.preg_match((("/^[A-Za-z0-9_\\-]{1," + R.s($max)) + "}$/"), R.at($pricing, $key)))) ? R.at($pricing, $key) : null) });
 return F.array_filter(R.m(["billable", (R.t(F.is_bool((R.at($pricing, "billable") ?? null))) ? R.at($pricing, "billable") : null)], ["pricing_model", $word("pricing_model", 20)], ["pricing_type", $word("type", 40)], ["category", $word("category", 40)], ["subtype", $word("subtype", 40)]), (($v: any): any => ($v != null)));
+  }
+
+  static async sharedView(): Promise<any> {
+let $c: any, $saved: any, $rows: any, $names: any; 
+$c = (await WhatsAppConnections.platform());
+$saved = (await R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", WhatsAppPrices.SHARED_KEY]), "value", ["value"]));
+$rows = (await R.call(R.call(R.call(R.call(R.call(WhatsAppMessagePrice.query().where("owner_type", WhatsAppMode.OWNER_PLATFORM), "whereNotNull", ["delivered_at"]), "where", ["delivered_at", ">=", R.call(F.now(), "subDays", [WhatsAppPrices.DAYS])]), "selectRaw", ["business_id, kind, category, pricing_type, billable, count(*) as n"]), "groupBy", ["business_id", "kind", "category", "pricing_type", "billable"]), "get", []));
+$names = (await R.call(Business.query().whereIn("id", R.call(R.call((await R.call($rows, "pluck", ["business_id"])), "filter", []), "unique", [])), "pluck", ["name", "id"]));
+return R.m(["linked", ($c != null)], ["days", WhatsAppPrices.DAYS], ["estimate", WhatsAppPrices.estimateView((F.is_string($saved) ? F.json_decode($saved, true) : null))], ["classified", (await WhatsAppPrices.summary($c))], ["by_category", R.call(R.call(R.call((await R.call((await R.call(R.call($rows, "filter", [(($m: any): any => (WhatsAppPrices.charged($m) === true))]), "groupBy", [(async ($m: any) => WhatsAppPrices.category((await R.prop($m, "category"))))])), "map", [(async ($g: any, $label: any) => R.m(["label", R.s($label)], ["n", R.int((await R.call($g, "sum", ["n"])))]))])), "sortByDesc", ["n"]), "values", []), "all", [])], ["by_shop", R.call(R.call(R.call(R.call((await R.call(R.call(R.call($rows, "filter", [(($m: any): any => (WhatsAppPrices.charged($m) === true))]), "groupBy", [(($m: any): any => R.int(R.prop($m, "business_id")))]), "map", [(async ($g: any, $id: any) => R.m(["business", ((R.cmp($id, 0) > 0) ? R.s((R.at($names, $id) ?? "—")) : F.__("غير منسوبة لمتجر"))], ["n", R.int((await R.call($g, "sum", ["n"])))]))])), "sortByDesc", ["n"]), "take", [10]), "values", []), "all", [])]);
   }
 
   static async summary($c: any, $days: any = WhatsAppPrices.DAYS): Promise<any> {

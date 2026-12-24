@@ -83,7 +83,7 @@ async function both(group, name, jar, body, { keep = 'node', opts = {}, expect }
 
   if (nr.status === 501) { check(group, name + ' — ported', false, nr.text); return { lr, nr, lch, nch } }
   check(group, name + ' — same status', lr.status === nr.status, { laravel: lr.status, node: nr.status, lt: lr.text.slice(0, 300), nt: nr.text.slice(0, 300) })
-  if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(Object.keys(lr.json?.errors ?? {}).sort()) === JSON.stringify(Object.keys(nr.json?.errors ?? {}).sort()), { laravel: lr.json?.errors, node: nr.json?.errors })
+  if (lr.json?.errors || nr.json?.errors) check(group, name + ' — same error messages and body (JSON)', JSON.stringify(lr.json ?? null) === JSON.stringify(nr.json ?? null), { laravel: lr.json, node: nr.json })
   else if (lr.status === 302) check(group, name + ' — same redirect', lr.location === nr.location, { laravel: lr.location, node: nr.location })
   else if (lr.status !== 419 && lr.status !== 403 && lr.status !== 500) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 500), node: nr.text.slice(0, 500) })
   const d = diff(shape(lch), shape(nch))

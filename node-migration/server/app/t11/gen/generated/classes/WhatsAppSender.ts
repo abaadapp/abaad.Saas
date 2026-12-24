@@ -6,11 +6,11 @@ import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppSenderAdoption } from './WhatsAppSenderAdoption.js'
+import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { Setting } from './Setting.js'
 import { WhatsAppSenderReadiness } from './WhatsAppSenderReadiness.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { Business } from './Business.js'
-import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppLink } from './WhatsAppLink.js'
@@ -25,6 +25,7 @@ export class WhatsAppSender {
   static get SEND_BROKEN(): any { return R.once(this, 'SEND_BROKEN', () => R.l("190", "10", "200", "131005", "131042", "131031", "368", "133010")) }
   static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get CLOSED_UNLINKED(): any { return R.once(this, 'CLOSED_UNLINKED', () => "unlinked") }
+  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get VIA_CLIENT_LINK(): any { return R.once(this, 'VIA_CLIENT_LINK', () => "client_link") }
   static get VIA_EMBEDDED(): any { return R.once(this, 'VIA_EMBEDDED', () => "embedded") }
   static get VIA_REGISTERED(): any { return R.once(this, 'VIA_REGISTERED', () => "registered") }
@@ -66,6 +67,13 @@ F.report($e);
 return R.m(["adopted", F.collect()], ["waiting", F.collect()], ["broken", R.l()]);
 }
 }
+  }
+
+  static async brief($business: any, $c: any): Promise<any> {
+let $row: any, $problem: any; 
+$row = (await WhatsAppSender.open(R.int(R.prop($business, "id"))));
+$problem = (($row == null) ? (await WhatsAppSender.problem($business, $c)) : null);
+return ((($row != null)) ? R.m(["state", "checking"], ["text", (R.s(F.__("قيد التحقّق قبل اعتماده")) + R.s(((R.prop($row, "code") != null) ? (": " + R.s(R.at(WhatsAppSender.waitingFor($row), "text"))) : "")))]) : (($problem != null)) ? R.m(["state", "problem"], ["text", R.at(WhatsAppSender.say(R.at($problem, "code"), R.at($problem, "params")), "text")]) : (!R.same((await WhatsAppFeature.effectiveMode($business)), WhatsAppMode.BUSINESS_OWN)) ? R.m(["state", "shared"], ["text", F.__("رسائله تخرج من رقم أبعاد")]) : (((await WhatsAppSender.adopted($c)) != null)) ? R.m(["state", "adopted"], ["text", F.__("رسائله تخرج من رقمه — اعتُمد تلقائيًّا")]) : R.m(["state", "own"], ["text", F.__("رسائله تخرج من رقمه")]));
   }
 
   static async checking($businessId: any): Promise<any> {

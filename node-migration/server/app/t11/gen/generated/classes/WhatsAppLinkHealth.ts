@@ -1,7 +1,10 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
 import { WhatsAppInbox } from './WhatsAppInbox.js'
+import { WhatsAppSender } from './WhatsAppSender.js'
+import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
+import { WhatsAppConnections } from './WhatsAppConnections.js'
+import { WhatsAppLinkCheck } from './WhatsAppLinkCheck.js'
 import { WhatsAppLink } from './WhatsAppLink.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { R, F } from '../../runtime/index.js'
@@ -22,6 +25,11 @@ export class WhatsAppLinkHealth {
   static get SUBSCRIBED(): any { return R.once(this, 'SUBSCRIBED', () => "app_subscribed") }
   static get INBOUND_REFUSED(): any { return R.once(this, 'INBOUND_REFUSED', () => "inbound_refused") }
   static get REPAIR(): any { return R.once(this, 'REPAIR', () => "needs_repair") }
+
+  static async fleet(): Promise<any> {
+
+return R.call((await R.call((await WhatsAppConnections.ownNumbers()), "map", [(async ($c: any) => R.m(["business_id", R.int(R.prop($c, "business_id"))], ["business", R.s(R.prop((await R.prop($c, "business")), "name"))], ["phone", R.prop($c, "display_phone_number")], ["inbox", (await WhatsAppInbox.available((await R.prop($c, "business"))))], ["health", (await WhatsAppLinkHealth.view($c))], ["sender", (R.t((await R.prop($c, "business"))) ? (await WhatsAppSender.brief((await R.prop($c, "business")), $c)) : null)], ["billing", (await WhatsAppBillingLock.brief($c))]))])), "all", []);
+  }
 
   static hint($state: any, $c: any): any {
 let _t1: any, _t2: any, _t3: any, $hint: any; $state = R.s($state); 

@@ -12,7 +12,7 @@ routes.write_text(s)
 # الملفّات المرفوعة يقرؤها محرّك C1 (أقواس PHP وأخطاء الرفع)
 body = root / 'config/bodyparser.ts'
 b = body.read_text()
-for pattern in ['/super-admin/businesses/:id/attachments', '/super-admin/signup-requests/:id/attachments', '/super-admin/businesses', '/super-admin/businesses/:id']:
+for pattern in ['/super-admin/businesses/:id/attachments', '/super-admin/signup-requests/:id/attachments', '/super-admin/businesses', '/super-admin/businesses/:id', '/super-admin/settings/billing-logo']:
     if f"'{pattern}'" not in b:
         b = b.replace('processManually: [', f"processManually: ['{pattern}', ", 1)
 body.write_text(b)

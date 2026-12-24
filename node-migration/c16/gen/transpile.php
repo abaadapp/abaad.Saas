@@ -25,6 +25,7 @@ file_put_contents("$out/models.ts", "// مولَّد — كلُّ صنفٍ في 
 $idx = "// مولَّد — لا يُحرَّر بيد.\n"; $map = '';
 foreach ($r['views'] as $v => $ts) { file_put_contents("$out/views/{$file($v)}.ts", $ts); $idx .= "import {$id($v)} from './{$file($v)}.js'\n"; $map .= '  '.json_encode($v).": {$id($v)},\n"; }
 file_put_contents("$out/views/index.ts", "$idx\nexport const views: Record<string, (env: any, v: any) => Promise<void>> = {\n$map}\n");
+$keys = new ReflectionProperty($p, 'configKeys'); $keys->setValue($p, $keys->getValue($p) + array_fill_keys($roots['config'] ?? [], true));
 file_put_contents("$out/config.ts", $p->configs());
 if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }
 $n = 0; foreach ($r as $g) { foreach ($g as $ts) { $n += substr_count($ts, "\n"); } }

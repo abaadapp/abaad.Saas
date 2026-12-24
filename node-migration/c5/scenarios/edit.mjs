@@ -135,11 +135,32 @@ export default (id) => {
   const race = { race: true, bodies: (r) => r.status, ignore: ['updated_at', 'user_name', 'employee_name', 'description', 'note', 'balance_after', 'source_key'] }
   const par = (name, list, before = [], x = {}) => out.push({ name: 'parallel/edit-' + name, as: FIN, steps: [{ parallel: list }], before: [ON, before].flat(), ...race, ...x })
   out.push({ name: 'parallel/edit-same-line', as: FIN, steps: [{ parallel: [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ lazy: qty(rich, disc, 1, BACK), as })) }], before: [ON], ...race, ignore: [...race.ignore, 'created_by'],
-    // المسبوقُ يُرفض في كلّ حال، ونصُّ الرفض يتبع لحظةَ قراءته: قبل التزام السابق، أو بعده، أو بينهما (فاتورةٌ قديمة وبنودٌ جديدة: «تغيّر إعداد الضريبة» — LARAVEL-DIFFERENCES C5-3)
-    late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\.|تغيّر إعداد الضريبة منذ بيعت [^"]*/, '«سبقه غيره»') })
+    // المسبوقُ يُرفض في كلّ حال، ونصُّ الرفض يتبع لحظةَ قراءته: قبل التزام السابق أو بعده
+    late: (t) => t.replace(/لم تتغيّر الكمية\.|تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها\./, '«سبقه غيره»') })
   par('collect', [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ ...due(rich, 'نقدي')([]), as })), upd('balance_due = 6'))
   // «لم تتغيّر» تُفحص قبل القفل: المتأخّرُ لحظةً يُرفض، ومن قرأ مع السابق يُصحّح ثانيةً (C5-4) — مآلان
   par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 15, ignore: [...race.ignore, 'created_by'] })
+  // ما أبقته الطفراتُ بعد ترتيب صفوف المقارنة: لكلٍّ منها حالةٌ تفرّقها
+  const NOVAT = set({ vat_enabled: '0' }), wide = (name, step, before = []) => out.push({ name: 'edit/kept-' + name, as: FIN, steps: [step].flat(), before: [ON, before].flat() }), lineOf = (n, name) => `(select i.id from order_items i join orders o on o.id = i.order_id where o.number = '${n}' and i.name = '${name}' order by i.id desc limit 1)`
+  wide('other-billed', qty(rich, disc, 1, BACK), [`insert into customer_invoices (id, business_id, customer_id, number, status, total) values (9001, 1, ${id.cu_plain}, 'CINV-9', 'صادرة', 5)`, `insert into customer_invoice_orders (customer_invoice_id, order_id) select 9001, id from orders where number = '${one}'`])
+  wide('spent-basis', [qty(rich, disc, 1, BACK), qty(rich, box, 1, BACK)], [...NOVAT, upd(`tax = 0, discount = 2, coupon_discount = 0, redeemed_points = 0, loyalty_basis = '{"points":100,"discount_baisa":1500,"gross_baisa":20000}'`)])
+  wide('plain-discount', qty(rich, disc, 1, BACK), [...NOVAT, upd('tax = 0, discount = 2, coupon_discount = 0.5, redeemed_points = 0, loyalty_basis = null')])
+  for (const rule of ['null', 'vat_rounding']) wide('free-' + (rule === 'null' ? 'old' : 'new'), qty(one, ribbon, 1, BACK), [`update order_items set price = 0, total = 0, addons_total = 0 where order_id = (select id from orders where number = '${one}')`, upd(`tax = 0, subtotal = 0, discount = 0, coupon_discount = 0, total = 0, balance_due = 0, vat_rounding = ${rule}`, one)])
+  wide('free-delivered', qty(one, ribbon, 1, BACK), [`update order_items set price = 0, total = 0, addons_total = 0 where order_id = (select id from orders where number = '${one}')`, upd('tax = 0, subtotal = 0, discount = 0, coupon_discount = 0, delivery_fee = 1.5, total = 1.5, balance_due = 0, vat_rounding = null', one)])
+  wide('product-with-details', [qty(rich, disc, 1, BACK), qty(rich, disc, 2, CASH)], `update order_items set custom_details = '{"note":"x"}' where id = ${lineOf(rich, disc)}`)
+  const bare = ['update products set quantity = 0 where business_id = 1', 'update branch_stocks set quantity = 0 where product_id in (select id from products where business_id = 1)']
+  wide('back-empty-shelf', [qty(rich, disc, 1, BACK), qty(rich, vase, 0, BACK), qty(one, ribbon, 1, BACK)], bare); wide('below-empty-shelf', qty(one, ribbon, 1, BACK), ['update products set quantity = -5 where business_id = 1', 'update branch_stocks set quantity = -5 where product_id in (select id from products where business_id = 1)'])
+  wide('rate-negative', qty(rich, disc, 1, BACK), set({ loyalty_earn_rate: '-3' })); wide('customer-in-debt', qty(rich, disc, 1, BACK), [...set({ loyalty_enabled: '0' }), upd('points_earned = 0'), `update customers set points = -7 where id = (select customer_id from orders where number = '${rich}')`])
+  wide('removed-before', qty(rich, disc, 0, BACK), `insert into order_line_removals (business_id, order_id, kind, removed_table, removed_id, snapshot) select 1, i.order_id, 'line', 'order_items', i.id, '{}' from order_items i where i.id = ${lineOf(rich, disc)}`)
+  wide('sheet-no-boutique', qty(rich, disc, 1, BACK), [`insert into boutiques (id, business_id, name, commission_rate) values (9701, 1, 'محذوف', 10)`, `insert into boutique_settlements (id, business_id, boutique_id, number, period, gross, commission, net) values (9701, 1, 9701, 'BS-9701', '2026-12', 1, 0.1, 0.9)`, `update order_items set boutique_settlement_id = 9701, boutique_id = null where id = ${lineOf(rich, disc)}`])
+  // الإضافةُ يغيّرها جهازٌ آخر بعد أن قرأها هذا
+  out.push({ name: 'parallel/addon-moved', as: FIN, before: [ON], steps: [async (r) => ({ ...(await extra(rich, box, wrap, 1, BACK)(r)), held: { lock: [`select id from order_item_addons where order_item_id = ${lineOf(rich, box)} for update`], then: [`update order_item_addons set quantity = quantity + 1 where order_item_id = ${lineOf(rich, box)}`] } })] })
+  // تصحيحٌ آخر يُثبَّت بين قراءة الفاتورة وقراءة بنودها (إصلاحُ C2): الطلبُ يحمل ضريبةً قديمةً والبنودُ جديدة، فلا يُقال «تغيّر إعداد الضريبة». و‎still‎: تغيّرٌ حقيقيّ يبقى مرفوضًا
+  const between = (then) => ({ lock: [`select id from orders where number = '${rich}' for update`, 'lock table order_items in access exclusive mode'], then }), stale = [ON, upd('tax = tax + 0.5')], fresh = between([upd('tax = tax - 0.5')])
+  const wait = (step, hold = fresh) => async (r) => ({ ...(await step(r)), held: hold })
+  for (const [k, step] of [['qty', qty(rich, disc, 1, BACK)], ['up', qty(rich, disc, 9, CASH)], ['addon', extra(rich, box, wrap, 1, BACK)], ['line', line(rich, 'p_rose', 1, CASH)], ['swap', swap(rich, disc, 'p_vase', 1, BACK)]]) {
+    out.push({ name: 'parallel/tax-between-' + k, as: FIN, steps: [wait(step)], before: stale }); out.push({ name: 'parallel/tax-still-' + k, as: FIN, steps: [wait(step, between([]))], before: stale })
+  }
 // فاتورتان متماثلتان تتنازعان آخرَ قطعتين
   const twin = sale(p('p_rose')), second = sale(p('p_rose')).map((st, i) => (i ? (r) => ({ ...st([r[2]]) }) : st))
   out.push({ name: 'parallel/edit-last-piece', as: FIN, before: [ON], ...race, ignore: [...race.ignore, 'number', 'reference', 'subject', 'client_uuid', 'created_by'], steps: [...twin, ...second, { parallel: [[1, FIN], [3, ADMIN]].map(([k, as]) => ({ lazy: line('$' + k, 'p_low', 2, CASH), as })) }] })

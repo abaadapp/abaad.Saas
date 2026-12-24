@@ -1,7 +1,7 @@
 /**
  * C10 — ما يقوله الجرسُ عن واتساب: ‎WhatsAppSender::bell‎ (علّةُ الرقم، وانتظارُه، واعتمادُه) و‎WhatsAppClientLinks::recent‎.
  * الحكمُ على الرقم وكلماتُه من أصناف C16 المولَّدة (`problems` و`say` و`paramsOf`)؛ وهنا الاختيارُ والترتيبُ وحدَهما.
- * ‎`bid = null`‎ لجرس الفريق عن كلّ متجر (t12/panel_props.ts).
+ * ‎`bid = null`‎ لجرس الفريق عن كلّ متجر (platform_bell.ts).
  */
 import '../t11/gen/runtime/index.js' // أوّلًا: دائرةُ conf ← config المولَّد ← index
 import '../t11/gen/generated/models.js'
@@ -17,8 +17,8 @@ import { rawRows } from './tenant_tables.js'
 type Row = Record<string, any>
 export type SenderNews = {
   broken: { id: number; business_id: number; since: string | null; why: string }[]
-  waiting: { id: number; business_id: number; at: string | null; why: string }[]
-  adopted: { id: number; business_id: number; at: string | null; phone: string | null }[]
+  waiting: { id: number; business_id: number; at: string | null; stamp: string | null; why: string }[]
+  adopted: { id: number; business_id: number; at: string | null; stamp: string | null; phone: string | null }[]
 }
 const NONE: SenderNews = { broken: [], waiting: [], adopted: [] }
 const { SENDER_DAYS, LINK_DAYS, TELL_AFTER, ADOPTED, CHECKING, INACTIVE, OWNER } = S.WA_NEWS
@@ -76,11 +76,11 @@ async function news(limit: number, bid: number | null, who: string[]): Promise<S
     .map((r) => ({ r, ...said(String(r.code), WhatsAppSender.paramsOf(Adoption.hydrate(r))) }))
     .filter((x) => who.includes(x.who))
     .slice(0, limit)
-    .map(({ r, why }) => ({ id: r.id, business_id: r.business_id, at: r.created_minute, why }))
+    .map(({ r, why }) => ({ id: r.id, business_id: r.business_id, at: r.created_minute, stamp: r.created_at, why }))
   const adopted = rows
     .filter((r) => r.state === ADOPTED)
     .slice(0, limit)
-    .map((r) => ({ id: r.id, business_id: r.business_id, at: r.adopted_minute, phone: r.phone }))
+    .map((r) => ({ id: r.id, business_id: r.business_id, at: r.adopted_minute, stamp: r.adopted_at, phone: r.phone }))
   return { broken, waiting, adopted }
 }
 /** صفٌّ لا يُقرأ (رمزٌ تلف) لا يُسقط الجرس: يُبلَّغ عنه ويخلو مكانُه، كما في Laravel */
@@ -113,7 +113,7 @@ export async function senderNews(
 export const linkedByLink = (limit: number, bid: number | null): Promise<Row[]> =>
   rawRows(
     db,
-    `select id, business_id, connected_phone, to_char(connected_at, '${MINUTE}') as at from whatsapp_client_links
+    `select id, business_id, connected_phone, to_char(connected_at, '${MINUTE}') as at, connected_at as stamp from whatsapp_client_links
       where ($1::bigint is null or business_id = $1) and connected_at >= ${DAY} - $2 * interval '1 day' order by connected_at desc limit $3`,
     [bid, LINK_DAYS, limit]
   )

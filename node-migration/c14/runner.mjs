@@ -49,7 +49,8 @@ async function side(baseUrl, def) {
     if (step.parallel) { replies.push(await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as)))); continue }
     replies.push(await send(baseUrl, step, def.as))
     const who = step.as === null ? null : step.as ?? def.as
-    said.push(who ? ((await kept(await actor(who)))?.toast ?? null) : null)
+    const left = who ? await kept(await actor(who)) : null
+    said.push(left && [left.toast ?? null, left.errors ?? null])
   }
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))

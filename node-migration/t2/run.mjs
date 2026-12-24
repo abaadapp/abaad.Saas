@@ -22,7 +22,9 @@ async function flashOf(jar) {
   const row = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where id = $1`, [jar.sid]))[0]?.p ?? {}
   const bag = row.errors?.default ?? row.errors ?? null
   const messages = bag?.messages ?? bag ?? {}
-  return { errorKeys: Object.keys(messages ?? {}).sort(), toast: row.toast ?? null }
+  const reduce = (t) => /^SQLSTATE\[\w+\]/.exec(String(t))?.[0] ?? t // خطأ القاعدة يضمّ الاستعلام وقيمه: يُردّ إلى رمزه
+  const errors = Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, [v].flat().map(reduce)]))
+  return { errorKeys: Object.keys(messages ?? {}).sort(), errors, toast: row.toast ?? null }
 }
 const accounts = {}; for (const a of await q('select id, business_id, system_key, code from accounts where business_id = any($1)', [SHOPS])) accounts[a.id] = `${a.system_key ?? '-'}/${a.code}`
 const branches = {}; for (const b of await q('select id, business_id from branches where business_id = any($1) and deleted_at is null order by id', [SHOPS])) (branches[b.business_id] ??= []).push(b.id)
@@ -117,13 +119,13 @@ const bodyFor = (body, shop) => { const o = { ...body }; const other = shop === 
 async function one(base, shop, body) {
   const m = await mark(); const r = await send(base, 'POST', '/admin/expenses', jars[shop], bodyFor(body, shop))
   const d = await since(m); const f = await flashOf(jars[shop])
-  return { status: r.status, to: r.location ? new URL(r.location, L).pathname : null, errorKeys: f.errorKeys, toast: f.toast?.msg ?? null, rows: normalise(d, shop), raw: d, notPorted: r.status === 501 ? r.text : null }
+  return { status: r.status, to: r.location ? new URL(r.location, L).pathname : null, errorKeys: f.errorKeys, errors: f.errors, toast: f.toast?.msg ?? null, rows: normalise(d, shop), raw: d, notPorted: r.status === 501 ? r.text : null }
 }
 let i = 0; let amountsWritten = 0
 for (const [name, body] of CASES) {
   const [lShop, nShop] = i++ % 2 === 0 ? [1, 2] : [2, 1]
   const viaL = await one(L, lShop, body); const viaN = await one(N, nShop, body)
-  const d = diff({ status: viaL.status, to: viaL.to, errorKeys: viaL.errorKeys, toast: viaL.toast, rows: viaL.rows }, { status: viaN.status, to: viaN.to, errorKeys: viaN.errorKeys, toast: viaN.toast, rows: viaN.rows })
+  const d = diff({ status: viaL.status, to: viaL.to, errorKeys: viaL.errorKeys, errors: viaL.errors, toast: viaL.toast, rows: viaL.rows }, { status: viaN.status, to: viaN.to, errorKeys: viaN.errorKeys, errors: viaN.errors, toast: viaN.toast, rows: viaN.rows })
   const wrote = `${viaL.rows.expenses.length}م/${viaL.rows.transactions.length}ح/${viaL.rows.journal_entries.length}ق`
   amountsWritten += viaL.rows.expenses.length
   const e = viaL.rows.expenses[0]; const t = viaL.rows.transactions[0]; const l = viaL.rows.journal_lines[0]

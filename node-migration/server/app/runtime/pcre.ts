@@ -1,3 +1,4 @@
+import { Unsupported } from './core.js'
 /** C15 — أنماطُ PCRE كما كُتبت في Laravel ← RegExp. ما لا مقابل له يرمي ولا يُقارَب. */
 const cache = new Map<string, RegExp>()
 export function re(p: string, global = true): RegExp {
@@ -12,7 +13,7 @@ export function re(p: string, global = true): RegExp {
   const end = p.lastIndexOf(close)
   const flags = p.slice(end + 1)
   const src = p.slice(1, end)
-  if (/[^uimsDx]/.test(flags)) throw new Error('pcre flags: ' + p)
+  if (/[^uimsDx]/.test(flags)) throw new Unsupported('pcre flags: ' + p)
   const u = flags.includes('u')
   const x = flags.includes('x')
   const multi = flags.includes('m')
@@ -30,7 +31,7 @@ export function re(p: string, global = true): RegExp {
       if (set) out += cls ? set : `[${set}]`
       else if ({ S: 1, D: 1, W: 1, H: 1 }[n]) {
         const neg = { S, D, W, H: ' \\t\\xA0' }[n as 'S']
-        if (cls) throw new Error('pcre negated class in class: ' + p)
+        if (cls) throw new Unsupported('pcre negated class in class: ' + p)
         out += `[^${neg}]`
       } else if (n === 'R') out += '(?:\\r\\n|\\n|\\r|\\f|\\v|\\x85|\\u2028|\\u2029)'
       else if (n === 'A') out += '(?<![\\s\\S])'
@@ -41,7 +42,7 @@ export function re(p: string, global = true): RegExp {
         out += `\\u{${src.slice(i + 2, e)}}`
         i = e
       } else if (n === 'b' && u && !cls) out += `(?:(?<=[${W}])(?![${W}])|(?<![${W}])(?=[${W}]))`
-      else if (n === 'X') throw new Error('pcre \\X: ' + p)
+      else if (n === 'X') throw new Unsupported('pcre \\X: ' + p)
       else if (/[A-Za-z0-9]/.test(n)) {
         out += '\\' + n
         if ((n === 'p' || n === 'P') && src[i + 1] === '{') {
@@ -73,7 +74,7 @@ export function re(p: string, global = true): RegExp {
     else if (c === '(' && src.startsWith('(?P<', i)) {
       out += '(?<'
       i += 3
-    } else if (/[+*?}]/.test(c) && src[i + 1] === '+') throw new Error('pcre possessive: ' + p)
+    } else if (/[+*?}]/.test(c) && src[i + 1] === '+') throw new Unsupported('pcre possessive: ' + p)
     else if ((c === '}' || c === ']') && !/\{\d*,?\d*$/.test(out)) out += '\\' + c
     else if (c === '{' && !/^\{\d+(,\d*)?\}/.test(src.slice(i))) out += '\\{'
     else out += c

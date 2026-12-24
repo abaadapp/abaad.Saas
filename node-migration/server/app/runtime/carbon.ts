@@ -325,7 +325,7 @@ export class Carbon {
           out += `${this.format('Y-m-d\\TH:i:s')}${off}`
           break
         default:
-          if (/[A-Za-z]/.test(c)) throw new Error('date format ' + c)
+          if (/[A-Za-z]/.test(c)) throw new Unsupported('date format ' + c)
           out += c
       }
     }

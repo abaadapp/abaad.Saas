@@ -65,6 +65,7 @@ export class InvoiceBranding {
         )
       }
     } catch (err: any) {
+      err = R.caught(err)
       {
       }
     }

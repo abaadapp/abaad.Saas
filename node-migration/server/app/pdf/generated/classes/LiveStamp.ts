@@ -102,6 +102,7 @@ export class LiveStamp {
         R.l(R.s(LiveStamp.PREFIX) + R.s($businessId), R.s(LiveStamp.PREFIX) + '0')
       )
     } catch (err: any) {
+      err = R.caught(err)
       {
         return '0.0'
       }

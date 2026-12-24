@@ -19,13 +19,14 @@ if (SET === 'guards') {
   const probe = new Set(WHO); const known = async (w) => { try { return await actor(w) } catch { probe.delete(w) } }
   await world(['admin_a'], async () => {
     for (const w of WHO) await known(w); await state.createBaseline()
-    const act = async (r) => { const out = {}; for (const w of probe) { const jar = await actor(w), get = r.method === 'GET', x = await fetchPage(N, jar, fill(r.uri), { xhr: true, method: r.method, body: get ? undefined : '{}', headers: { Referer: L + '/admin/dashboard', ...(get ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(jar) }) } }); out[w] = `${x.status}${x.location ? '→' + hostUnify(x.location).replace(/\?.*$/, '') : ''}` } return out }
+    const act = async (r) => { const out = {}; for (const w of probe) { const jar = await actor(w), get = r.method === 'GET', x = await fetchPage(N, jar, fill(r.uri), { xhr: true, method: r.method, body: get ? undefined : '{}', headers: { Referer: L + '/admin/dashboard', ...(get ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(jar) }) } }); out[w] = `${x.status}${x.location ? '→' + hostUnify(x.location).replace(/\?.*$/, '') : ''}${x.status >= 400 ? JSON.stringify(x.json ?? x.page ?? x.text) : ''}` } return out }
     await live([], async ({ drop }) => {
       const alive = []; let n = 0
       for (const r of rows) {
         const kinds = ['perm', ...(r.middleware.some((m) => m.startsWith('may:')) ? ['may'] : []), 'plan']
-        await state.restoreBaseline(); await stub([]); await drop(''); const base = await act(r)
-        for (const k of kinds) { await state.restoreBaseline(); await drop(`${r.name}|${k}`); const got = await act(r); n++; if (!Object.keys(base).some((w) => base[w] !== got[w])) alive.push(`${k} ${r.method} ${r.name}`) }
+        const world0 = async (k) => { await state.restoreBaseline(); if (k === 'plan') await q("update plans set capabilities = '[]'") } // الباقةُ لا تَمنع إلّا إن نقصت
+        await stub([]); await drop(''); 
+        for (const k of kinds) { await drop(''); await world0(k); const base = await act(r); await world0(k); await drop(`${r.name}|${k}`); const got = await act(r); n++; if (!Object.keys(base).some((w) => base[w] !== got[w])) alive.push(`${k} ${r.method} ${r.name}`) }
         await drop('')
       }
       done(`${alive.length ? 'INFO' : 'PASS'}  [c9] حرّاسُ المسارات — ${n - alive.length}/${n} نزعُها يُكتشف`, { alive, actors: [...probe] })

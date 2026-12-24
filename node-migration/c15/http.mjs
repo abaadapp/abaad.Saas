@@ -1,7 +1,8 @@
 // C15 — مساراتُ الورق على الخادمين الحيّين: كلُّ مسار × أدوار × لغتين × HTML/XHR، ومتجرٌ آخر، ومعرّفٌ مفقود، ورابطٌ قديم الجلسة.
 // يُقارَن: الحالة، التحويل، نوعُ المحتوى واسمُ الملفّ والتخزين، ونصُّ الرفض، وعددُ الصفحات ومقاسُها، وما كُتب (activity_logs، document_links، ختم المتجر).
 //   node c15/http.mjs [--only re]
-import { L, N, q, db, jarOf, dropJar, fetchPage, hostUnify } from '../auto/lib.mjs'
+import { L, N, q, db, jarOf, dropJar, hostUnify } from '../auto/lib.mjs'
+import { fetchPage, headerDiff } from './headers.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }, ONLY = new RegExp(arg('only', ''))
 const one = async (s, d = 1) => Object.values((await q(s))[0] ?? { x: d })[0], num = await one("select number from orders where number = 'C15-0001'"), I = (t, w = '') => one(`select id from ${t} where business_id = 1 ${w} order by id desc limit 1`)
 const R = [
@@ -46,7 +47,7 @@ async function flush() {
 }
 const count = (path, name, d) => {
   const k = path.replace(/^\/(admin|super-admin)\//, '').replace(/\?.*/, '').replace(/\/(\d+|C15-\d+)(?=\/|$)/g, '/{id}'); (per[k] ??= [0, 0])[d.length ? 1 : 0]++
-  if (d.length) { fail++; if (fails.length < 40) fails.push(`✗ ${name}: ${d.join(' | ').slice(0, 900)}`) } else pass++
+  if (d.length) { fail++; if (fails.length < Number(process.env.C15_SHOW ?? 40)) fails.push(`✗ ${name}: ${d.join(' | ').slice(0, 900)}`) } else pass++
 }
 function compare([who, path, o], l, n) {
   const name = `${who} ${path}${o.xhr ? ' (xhr)' : ''}${o.tag ?? ''}`, d = []
@@ -59,8 +60,12 @@ function compare([who, path, o], l, n) {
     else if (pages(l.text) !== pages(n.text)) d.push(`صفحات ${pages(l.text)} ≠ ${pages(n.text)}`)
     if (box(l.text).split('×')[0] !== box(n.text).split('×')[0]) d.push(`مقاس ${box(l.text)} ≠ ${box(n.text)}`)
   } else if (l.status >= 400 && !l.json && !n.json) { shown++; const [a, b] = [hostUnify(l.text), hostUnify(n.text)]; if (a !== b) { let i = 0; while (a[i] === b[i]) i++; d.push(`صفحةُ ${l.status} (${a.length}/${b.length}) @${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} ≠ ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`) } } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
+  // عنوانٌ لا مسارَ له يردّه معالجُ الأخطاء العامّ لا مسارٌ من مساراتي (ينقصه cache-control، وجده C9)
+  if (l.status === n.status && !(l.status === 404 && !l.all['x-content-type-options'] && !n.all['x-content-type-options'])) for (const h of headerDiff(l.all, n.all)) { if (h.startsWith('x-ratelimit-remaining: ') && !/undefined/.test(h)) continue // عدّادٌ واحد في القاعدة يزيده الخادمان معًا؛ وقيمتُه يقارنها portal.mjs
+    const k = h.split(':')[0]; heads[k] = (heads[k] ?? 0) + 1; d.push(h) }
   count(path, name, d)
 }
+const heads = {}
 const orig = await q("select email, locale from users where email like '%@poc.test'")
 const first = await mark()
 try {
@@ -91,4 +96,5 @@ try {
   for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
 if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }
+if (Object.keys(heads).length) console.log('ترويساتٌ اختلفت: ' + JSON.stringify(heads))
 console.log(`C15-HTTP pass=${pass} fail=${fail} · صفحاتُ رفضٍ متطابقةٌ كاملةً: ${shown} · قوائمُ طويلة تفرق صفحةً: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)

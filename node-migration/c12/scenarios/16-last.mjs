@@ -31,5 +31,7 @@ export default function (id) {
   add('شروطٌ حُفظت كما هي', put(`/service-terms/${terms}`, body), { before: T }); add('شروطٌ تغيّرت كلمةٌ منها', put(`/service-terms/${terms}`, { ...body, terms: [{ h: 'أ', b: 'ج' }] }), { before: T })
   const part = (o) => post('/documents/templates', { name: 'ن', title: 'ع', form: { sections: [{ title: 'ق', parts: [o].flat() }], consent: 'أ', agree: 'ب' } }); add('قالبٌ بجزءٍ ناقص', part({ kind: 'p', text: '' })); add('قالبٌ بمفتاحٍ مكرّر', part([{ kind: 'yesno', by: 'team', k: 'a', label: 'س' }, { kind: 'yesno', by: 'team', k: 'a', label: 'ص' }])); add('قالبٌ يذكر رسومًا بلا رسوم', post('/documents/templates', { name: 'ن', title: 'ع', terms: [{ h: 'أ', b: '' }, { h: '', b: 'ب' }] }))
   add('ملحقُ ترقيةٍ وموافقتُها بلا توقيع', [post(`${B('self')}/invoices/${id.inv_upgrade}/addendum`, {}, J), post(`/invoices/${id.inv_upgrade}/pay`)], { before: SIGN })
+  // معرّفٌ ليس رقمًا: لا مسارَ له في أيّ طريقة (‎Route::pattern('id')‎) فالجوابُ 404 لا 405
+  S.push({ name: 'last/معرّفٌ ليس رقمًا', as: 'super', steps: ['GET', 'POST', 'PUT', 'DELETE'].map((method) => ({ method, path: '/super-admin/businesses/abc-zzz', from: '/super-admin/businesses', ...(method === 'GET' ? {} : { body: { name: 'x' } }) })) })
   return S
 }

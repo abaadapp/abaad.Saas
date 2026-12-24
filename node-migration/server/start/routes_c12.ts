@@ -130,4 +130,4 @@ registerFromManifest({
   'super-admin.platform-invoice-design.save': [Files, 'saveDesign'],
 })
 // نموذجُ الشركة يُرسل POST ومعه ‎_method=put‎ ليرفع الشعار (Laravel يقرأ ‎_method‎ من الجسم)
-router.post('/super-admin/businesses/:id', [Businesses, 'spoofed']).as('super-admin.businesses.update.spoofed')
+router.post('/super-admin/businesses/:id', [Businesses, 'spoofed']).where('id', { match: /^[0-9]+$/ }).as('super-admin.businesses.update.spoofed')

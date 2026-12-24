@@ -114,6 +114,7 @@ function typedAs(ctx: HttpContext, out: unknown) {
 /** ردُّ المتحكّم المولَّد بشكل سلسلة C12 */
 function replied(r: Reply): PlatformReply {
   if ('back' in r) return { back: true, flash: (r as any).flash, ...((r as any).errors ? { errors: (r as any).errors } : {}) } as PlatformReply
+  if ('page' in r) return { ...r, currency: false } // خصائصُ الصفحة كلُّها من متحكّمها: لا تُزاد عملةُ لوحات T12
   return r as PlatformReply
 }
 /** ‎SubstituteBindings‎ في مجموعة web يسبق ‎role‎: من لا صفَّ له 404 لأيّ داخل، ولو لم يكن مديرَ المنصّة */
@@ -151,7 +152,8 @@ export default class C16Controller {
   }
   /** مسارُ لوحة المنصّة: auth ← throttle ← ربطُ النموذج ← role ← tenant (سلسلةُ C12 وT12) ← المتحكّم. مديرُ المنصّة لا متجرَ له: الختمُ بالجداول التي كُتبت */
   async platform(ctx: HttpContext) {
-    const { cls, method, params } = of(ctx)
+    const { e, cls, method, params } = of(ctx)
+    const kind = e.middleware_resolved.some((m) => m.startsWith('role:') && m.includes('platform_sales')) ? 'sales' : 'super' // محادثاتُ المبيعات (C14) يفتحها موظّفُها أيضًا
     let inside = false // الزائرُ و419 و429 وصفٌّ لا وجودَ له (ربطُ النموذج) يخرجون قبل وسيط الأمان
     sealHeaders(ctx, () => inside)
     const json = expectsJson((n) => ctx.request.header(n))
@@ -166,8 +168,9 @@ export default class C16Controller {
         return await platformChain(ctx, async (x, request, _, session): Promise<PlatformReply> => {
           Object.assign(c, { locale: x.locale, user: x.user, session })
           return replied(await generated(cls, method, params)(c, request))
-        })
+        }, kind)
       } catch (e) {
+        if (e instanceof Sent) return // ملفٌّ كُتب ردُّه
         if (e instanceof Abort) return e.status === 404 ? absent((e as any).missing ?? e.message) : json ? sendError(ctx, c.locale, e.status as 403, e.message) : abortPage(ctx, e.status, e.message)
         if (json) ctx.response.header('content-type', 'application/json')
         throw e

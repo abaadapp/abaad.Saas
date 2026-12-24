@@ -2,7 +2,7 @@
 /* eslint-disable */
 import { Sectors } from './Sectors.js'
 import { PricingPolicy } from './PricingPolicy.js'
-import { R, F, ValidationException } from '../../runtime/index.js'
+import { R, F, ValidationException, Storage } from '../../runtime/index.js'
 
 export class Business extends R.Model {
   static fqcn = "App\\Models\\Business"
@@ -43,6 +43,17 @@ return R.call(this, "hasMany", ["App\\Models\\Customer"]);
   expenses(): any {
 
 return R.call(this, "hasMany", ["App\\Models\\Expense"]);
+  }
+
+  getLogoAttribute($value: any): any {
+
+if (!R.t($value)) {
+return null;
+}
+if (F.str_starts_with($value, "http")) {
+return $value;
+}
+return Storage.url($value);
   }
 
   invoices(): any {

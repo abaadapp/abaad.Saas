@@ -10,5 +10,10 @@ export class SupportMessage extends R.Model {
 
 return R.call(this, "hasMany", ["App\\Models\\SupportAttachment", "message_id"]);
   }
+
+  sender(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\User", "sender_id"]);
+  }
 }
 R.register(SupportMessage)

@@ -26,6 +26,7 @@ import { withCtx, type Ctx } from './runtime/ctx.js'
 import { fromC1, Page, Redirect, ValidationException, X } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
 import { disposition } from './ascii.js'
+import { js_ } from './runtime/lib.js'
 import { Req } from './runtime/request.js'
 import { cookie, close, open, type Visit } from '../../website/front/session.js'
 import { classOf } from './runtime/eloquent.js'
@@ -72,7 +73,7 @@ const typed = (x: any) => { if (typeof x === 'string' && (!/^\s*[+-]?\d+\s*$/.te
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
 export const context = (ctx: HttpContext, req: Req, o: { locale: string; user?: any; session: Record<string, any> }): Ctx => ({
   db, locale: o.locale, request: req, put: new Set(), baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],
-  session: new Map([...Object.entries(o.session), ['_previous.url', o.session._previous?.url]]),
+  session: new Map([...Object.entries(o.session).map(([k, v]): [string, any] => [k, v !== null && typeof v === 'object' ? js_(v) : v]), ['_previous.url', o.session._previous?.url]]),
 })
 /** ‎LiveStamp::flush‎: ختمُ متجر الداخل، وما لا يُعرف متجرُه لا يحرّك العامَّ إلّا بجدولٍ في GLOBAL_LOUD */
 export async function stamp(wrote: Set<string>, bid: number): Promise<void> {

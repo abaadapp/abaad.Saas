@@ -1,11 +1,12 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { CrmAttachment } from './CrmAttachment.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
-import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { CrmMessage } from './CrmMessage.js'
+import { CrmRead } from './CrmRead.js'
 import { WhatsAppPhone } from './WhatsAppPhone.js'
 import { WebsiteLeadWhatsAppAlert } from './WebsiteLeadWhatsAppAlert.js'
 import { Contention } from './Contention.js'
@@ -19,6 +20,24 @@ import { R, F, Str, Storage } from '../../runtime/index.js'
 
 export class CrmWhatsApp {
   static fqcn = "App\\Support\\CrmWhatsApp"
+  static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
+
+  static async blockedReason($lead: any, $sender: any = null): Promise<any> {
+
+if (!R.t((await CrmWhatsApp.connected()))) {
+return F.__("رقم مبيعات أبعاد غير موصول — يُربط من إعدادات واتساب.");
+}
+if (((($sender != null) && !R.t(R.call($sender, "isSuperAdmin", []))) && !R.same(R.prop((await CrmWhatsApp.line()), "purpose"), WhatsAppMode.PURPOSE_CRM_SALES))) {
+return F.__("لا يُرسل موظّف المبيعات إلّا من رقم مبيعات أبعاد — وهو غير موصول، والمتاح رقم الإشعارات.");
+}
+if ((R.prop($lead, "whatsapp_window_at") == null)) {
+return F.__("لم تصلنا رسالةٌ منه على واتساب — ولا يبدأ واتساب محادثةً بنصٍّ حرّ.");
+}
+if (!R.t(CrmWhatsApp.windowOpen($lead))) {
+return F.__("نافذةُ واتساب مغلقة — لم تصل رسالةٌ منه منذ أكثر من :h ساعة.", R.m(["h", CrmWhatsApp.WINDOW_HOURS]));
+}
+return null;
+  }
 
   static async connected(): Promise<any> {
 
@@ -37,6 +56,11 @@ $lines = R.put($lines, [R.NEXT], (("👤 " + F.mb_substr($name, 0, 100)) + R.s((
 }
 }
 return (R.same($lines, R.l()) ? null : F.mb_substr(F.implode("\n", R.cp($lines)), 0, 1000));
+  }
+
+  static deliveryLabel($state: any): any {
+let _t1: any; if ($state != null) $state = R.s($state); 
+return (_t1 = $state, (_t1 === "sent") ? F.__("أُرسلت") : (_t1 === "partial") ? F.__("خرج النصّ ولم يخرج المرفق") : (_t1 === "delivered") ? F.__("سُلّمت") : (_t1 === "read") ? F.__("قُرئت") : (_t1 === "failed") ? F.__("لم تُرسل") : (_t1 === "blocked") ? F.__("لم تخرج — النافذة مغلقة") : null);
   }
 
   static describe($type: any): any {
@@ -128,6 +152,17 @@ $label = F.trim(F.implode(" — ", F.array_filter(R.l(F.trim(R.s((R.at($loc, "na
 return F.mb_substr(((((("📍 " + R.s((($label !== "") ? (R.s($label) + "\n") : ""))) + "https://www.google.com/maps?q=") + R.s(R.num($lat))) + ",") + R.s(R.num($lng))), 0, 1000);
   }
 
+  static async markRead($lead: any, $user: any): Promise<any> {
+let $last: any; 
+$last = R.int((await R.call(CrmMessage.query().where("lead_id", R.prop($lead, "id")), "max", ["id"])));
+(await CrmRead.query().updateOrCreate(R.m(["lead_id", R.prop($lead, "id")], ["user_id", R.prop($user, "id")]), R.m(["last_read_message_id", $last])));
+  }
+
+  static async outboundFiles($message: any): Promise<any> {
+
+return R.call(R.call(R.call((await R.call(R.call(R.call($message, "attachments", []), "orderBy", ["id"]), "get", [])), "map", [(($a: any): any => R.m(["disk", R.s(R.prop($a, "disk"))], ["path", R.s(R.prop($a, "path"))], ["mime", R.s(R.prop($a, "mime"))], ["name", R.s(R.prop($a, "name"))]))]), "values", []), "all", []);
+  }
+
   static profileName($message: any): any {
 let $name: any; 
 $name = F.trim(R.s((R.at(R.at($message, "profile"), "name") ?? "")));
@@ -165,6 +200,29 @@ $profileName = CrmWhatsApp.profileName($message);
 (await Contention.attempt((async () => (await CrmWhatsApp.store($from, $profileName, $body, $mediaType, $file, $wamid)))));
   }
 
+  static async send($lead: any, $sender: any, $body: any, $files: any = R.l()): Promise<any> {
+let $message: any, $file: any, $reason: any, $line: any, $out: any; $body = R.s($body); 
+$message = (await CrmMessage.query().create(R.m(["lead_id", R.prop($lead, "id")], ["direction", CrmMessage.OUT], ["body", F.mb_substr(F.trim($body), 0, 4000)], ["sender_id", R.prop($sender, "id")], ["sender_name", R.prop($sender, "name")])));
+L2: for (const [, v2] of R.each($files)) {
+$file = v2;
+(await CrmWhatsApp.keep($message, R.s(F.file_get_contents(R.call($file, "getRealPath", []))), R.s(R.call($file, "getClientMimeType", [])), R.s(R.call($file, "getClientOriginalName", []))));
+}
+$reason = (await CrmWhatsApp.blockedReason($lead, $sender));
+if (($reason != null)) {
+return (await CrmWhatsApp.stamp($message, "blocked", $reason));
+}
+$line = (await CrmWhatsApp.line());
+$out = (await WhatsAppMedia.deliver($line, R.s(R.prop($lead, "phone")), R.s(R.prop($message, "body")), (await CrmWhatsApp.outboundFiles($message))));
+(await R.call(R.call($message, "forceFill", [R.m(["delivery", R.at($out, "state")], ["delivery_error", ((R.at($out, "message") == null) ? null : F.mb_substr(R.s(R.at($out, "message")), 0, 200))])]), "save", []));
+if (F.filled(R.at($out, "id"))) {
+(await R.call(R.call($message, "forceFill", [R.m(["external_message_id", R.at($out, "id")])]), "save", []));
+}
+if ((R.cmp(R.at($out, "sent"), 0) > 0)) {
+(await R.call(R.call($lead, "forceFill", [R.m(["last_contact_at", F.now()])]), "save", []));
+}
+return $message;
+  }
+
   static async shared(): Promise<any> {
 
 return (R.s((await R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", "crm_whatsapp_shared"]), "value", ["value"]))) === "1");
@@ -174,6 +232,12 @@ return (R.s((await R.call(R.call(Setting.query().whereNull("business_id"), "wher
 let $line: any; 
 $line = (await CrmWhatsApp.line());
 return (($line != null) && R.same(R.prop($line, "purpose"), WhatsAppMode.PURPOSE_NOTIFICATIONS));
+  }
+
+  static async stamp($message: any, $state: any, $reason: any): Promise<any> {
+$state = R.s($state); $reason = R.s($reason); 
+(await R.call(R.call($message, "forceFill", [R.m(["delivery", $state], ["delivery_error", $reason])]), "save", []));
+return $message;
   }
 
   static async store($from: any, $profileName: any, $body: any, $mediaType: any, $file: any, $wamid: any): Promise<any> {
@@ -200,8 +264,8 @@ return false;
 if (R.t((await R.call(WhatsAppMessage.query().where("recipient_phone", $phone), "exists", [])))) {
 return false;
 }
-L2: for (const [, v2] of R.each((await R.call(R.call(R.call(User.query(), "whereNotNull", ["business_id"]), "whereNotNull", ["phone"]), "cursor", [])))) {
-$user = v2;
+L3: for (const [, v3] of R.each((await R.call(R.call(R.call(User.query(), "whereNotNull", ["business_id"]), "whereNotNull", ["phone"]), "cursor", [])))) {
+$user = v3;
 if (R.same(WhatsAppPhone.normalize(R.prop($user, "phone")), $phone)) {
 return false;
 }
@@ -212,6 +276,33 @@ return true;
   static typeWord($type: any): any {
 let _t1: any; $type = R.s($type); 
 return (_t1 = $type, (_t1 === "image") ? F.__("صورة") : (_t1 === "audio") ? F.__("رسالة صوتية") : (_t1 === "video") ? F.__("مقطعًا") : (_t1 === "sticker") ? F.__("ملصقًا") : F.__("ملفّ"));
+  }
+
+  static async unreadMap($leadIds: any, $user: any): Promise<any> {
+let $read: any, $rows: any, $out: any, $row: any; 
+if (R.same($leadIds, R.l())) {
+return R.l();
+}
+$read = (await R.call(R.call(CrmRead.query().whereIn("lead_id", $leadIds), "where", ["user_id", R.prop($user, "id")]), "pluck", ["last_read_message_id", "lead_id"]));
+$rows = (await R.call(R.call(R.call(CrmMessage.query().whereIn("lead_id", $leadIds), "where", ["direction", CrmMessage.IN]), "selectRaw", ["lead_id, id"]), "get", []));
+$out = R.cp(F.array_fill_keys($leadIds, 0));
+L4: for (const [, v4] of R.each($rows)) {
+$row = v4;
+if ((R.cmp(R.prop($row, "id"), R.int((R.at($read, R.prop($row, "lead_id")) ?? 0))) > 0)) {
+$out = R.put($out, [R.prop($row, "lead_id")], R.num(R.at($out, R.prop($row, "lead_id"))) + 1);
+}
+}
+return $out;
+  }
+
+  static windowEndsAt($lead: any): any {
+
+return (R.t(R.prop($lead, "whatsapp_window_at")) ? R.call(R.call(R.prop($lead, "whatsapp_window_at"), "addHours", [CrmWhatsApp.WINDOW_HOURS]), "toIso8601String", []) : null);
+  }
+
+  static windowOpen($lead: any): any {
+
+return ((R.prop($lead, "whatsapp_window_at") != null) && R.t(R.call(R.prop($lead, "whatsapp_window_at"), "gt", [R.call(F.now(), "subHours", [CrmWhatsApp.WINDOW_HOURS])])));
   }
 }
 R.register(CrmWhatsApp)

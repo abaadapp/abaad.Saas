@@ -78,6 +78,7 @@ export class Permissions {
   static get BOUTIQUE_PAY(): any { return R.once(this, 'BOUTIQUE_PAY', () => "boutique.pay") }
   static get BOUTIQUE_RETURNS(): any { return R.once(this, 'BOUTIQUE_RETURNS', () => "boutique.returns") }
   static get RECEIVABLES_UNCOLLECTED_VIEW(): any { return R.once(this, 'RECEIVABLES_UNCOLLECTED_VIEW', () => "receivables.uncollected.view") }
+  static get SECTIONS(): any { return R.once(this, 'SECTIONS', () => R.l("dashboard", "customers", "products", "orders", "marketing", "inventory", "finance", "expenses", "settings", "website", "integrations", "suppliers", "purchases", "employees", "pos", "reports", "preparation")) }
 
   static abilities($role: any): any {
 if ($role != null) $role = R.s($role); 
@@ -142,6 +143,12 @@ return ((($actor != null) && (R.prop($actor, "role") === "admin")) && !R.t(R.cal
   static savedBefore($known: any, $since: any): any {
 if ($known != null) $known = R.s($known); $since = R.s($since); 
 return ((($known == null) || ($known === "")) || (R.cmp(F.strcmp($known, $since), 0) < 0));
+  }
+
+  static sectionLabels(): any {
+let $labels: any; 
+$labels = R.m(["dashboard", "لوحة التحكم"], ["customers", "العملاء"], ["products", "المنتجات"], ["orders", "المبيعات"], ["marketing", "أدوات التسويق"], ["inventory", "المخزون"], ["finance", "المالية"], ["expenses", "مصاريف شهرية"], ["settings", "الإعدادات"], ["website", "الموقع الإلكتروني"], ["integrations", "التطبيقات التكاملية"], ["suppliers", "الموردين"], ["purchases", "المشتريات"], ["employees", "الرواتب والموظفين"], ["pos", "نقطة البيع"], ["reports", "التقارير"], ["preparation", "لوحة التجهيز"]);
+return R.call(R.call(F.collect(Permissions.SECTIONS), "mapWithKeys", [(($s: any): any => R.m([$s, F.__((R.at($labels, $s) ?? $s))]))]), "all", []);
   }
 }
 R.register(Permissions)

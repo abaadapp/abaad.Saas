@@ -152,6 +152,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
+    if (def.steps[i].call) return eq(`مُعادُ النداء ${i}`, slug(a.json), slug(JSON.parse(JSON.stringify(b.json).replaceAll(new URL(N).host, new URL(L).host))))
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
@@ -176,6 +177,7 @@ export async function run(def) {
 }
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
+  if (typeof a === 'string' && typeof b === 'string' && a.length > 260 && a !== b) { let k = 0; while (a[k] === b[k]) k++; a = '…' + a.slice(Math.max(0, k - 60), k + 160); b = '…' + b.slice(Math.max(0, k - 60), k + 160) } // موضعُ الاختلاف لا مطلعُ النصّ
   return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`
 }
 export function print(r) {

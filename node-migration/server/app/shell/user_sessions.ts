@@ -3,9 +3,10 @@ import type { Queryable } from '../settings/business.js'
 import { endUserSessions } from '../settings/activity.js'
 import { seconds } from './config.js'
 
-export async function endSessions(on: Queryable, user: { id: number; role: string }): Promise<void> {
-  if (user.role === 'super_admin') await endSupportSessions(on, user.id)
-  await endUserSessions(on, user.id)
+export async function endSessions(on: Queryable, user: { id: number | string; role: string }): Promise<void> {
+  const id = Number(user.id) // عمودُ bigint يصل نصًّا
+  if (user.role === 'super_admin') await endSupportSessions(on, id)
+  await endUserSessions(on, id)
 }
 /** الحِملُ base64 لنصٍّ JSON؛ والحيّةُ وحدها. وما لا يُقرأ يُترك: البصمةُ تقطعه في أوّل طلب */
 async function endSupportSessions(on: Queryable, admin: number): Promise<void> {

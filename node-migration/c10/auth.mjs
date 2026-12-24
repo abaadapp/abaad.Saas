@@ -131,6 +131,7 @@ const failed = await world(async (ids) => {
   const token = async (q) => (await q('select token from password_recovery_challenges order by id desc limit 1'))[0]?.token ?? 'x'.repeat(48)
   // رمزٌ معروف: تُستبدل بصمتُه بعد الإرسال ببصمة «123456» من Laravel
   const known = { sql: `update password_recovery_otps set otp_hash = '${ids.code}'` }
+  const turn = { sql: "delete from cache where key like '%:turn'" } // مضت المهلة
   const step = (path, form = {}) => async ({ q }) => post(path, { challenge: await token(q), ...form }, { referer: '/recovery/verify/x' })
   const open = (path) => async ({ q }) => get(path + (await token(q)))
   add('recovery/forgot page', [get('/forgot-password'), xhr(get('/forgot-password'))])
@@ -156,11 +157,18 @@ const failed = await world(async (ids) => {
   add('recovery/closes every session', [{ ...page, client: 'desk' }, { ...login('sales_a'), client: 'desk' }, ...verified, set, { path: '/subscription-expired', client: 'desk' }])
   add('recovery/while logged in', [page, login('sales_a'), ...verified.slice(1), set, { path: '/subscription-expired' }, page])
   add('recovery/resend cooldown', [page, start('sales_a@poc.test'), step('/recovery/resend'), open('/recovery/verify/')])
-  add('recovery/resend', [page, start('sales_a@poc.test'), { sql: "update password_recovery_otps set created_at = created_at - interval '61 seconds'" }, step('/recovery/resend'), open('/recovery/verify/')])
-  add('recovery/resend after burn', [page, start('inventory_a@poc.test'), { sql: 'update password_recovery_otps set used_at = now()' }, step('/recovery/resend')])
-  add('recovery/resend no target', [page, start('sales_a@poc.test'), { sql: `update password_recovery_otps set used_at = now(); update users set recovery_email = null` }, step('/recovery/resend')])
+  add('recovery/resend', [page, start('sales_a@poc.test'), turn, step('/recovery/resend'), open('/recovery/verify/')])
+  add('recovery/resend after burn', [page, start('inventory_a@poc.test'), turn, { sql: 'update password_recovery_otps set used_at = now()' }, step('/recovery/resend')])
+  add('recovery/resend no target', [page, start('sales_a@poc.test'), turn, { sql: `update password_recovery_otps set used_at = now(); update users set recovery_email = null` }, step('/recovery/resend')])
   add('recovery/resend unknown', [page, post('/recovery/resend', { challenge: 'q'.repeat(48) }), post('/recovery/resend', {})])
-  add('recovery/resend throttle', [page, start('sales_a@poc.test'), ...Array(6).fill(0).flatMap(() => [{ sql: "update password_recovery_otps set created_at = created_at - interval '61 seconds'" }, step('/recovery/resend')])])
+  add('recovery/resend throttle', [page, start('sales_a@poc.test'), ...Array(6).fill(0).flatMap(() => [turn, step('/recovery/resend')])])
+  // من لا حسابَ له يمشي الطريقَ نفسَه: شاشةُ الرمز، والرفضُ، والمهلة، والإعادة، ثمّ الانتهاء
+  const door = (path, form) => (ctx) => { const t = /[A-Za-z0-9]{48}$/.exec(ctx.door.location ?? '')?.[0] ?? 'x'.repeat(48); return form ? post(path, { challenge: t, ...form }, { referer: '/recovery/verify/x' }) : get(path + t) }
+  for (const who of ['nobody', 'sales_a', 'admin_a', 'suspended_a']) add(`recovery/walk ${who}`, [page, { ...start(`${who}@poc.test`), keep: 'door' }, door('/recovery/verify/'), ...Array(6).fill(door('/recovery/verify', { code: '000000' })), door('/recovery/resend', {}), turn, door('/recovery/resend', {}), door('/recovery/password/'), { sql: "delete from cache where key like '%recovery:door:%'" }, door('/recovery/verify/'), door('/recovery/verify', { code: '000000' }), door('/recovery/resend', {})])
+  // تخميناتٌ معًا: خمسٌ تُعدّ أيًّا كان ترتيبُها، والسادسةُ لا تُقبل ولو صحّت؛ والرمزُ الصحيح مرّتين يفتح مرّة
+  const guesses = (n, code) => async ({ q }) => { const one = post('/recovery/verify', { challenge: await token(q), code }, { referer: '/recovery/verify/x' }); return { parallel: Array(n).fill(one) } }
+  add('recovery/parallel guesses count as five', [page, start('sales_a@poc.test'), known, guesses(10, '000000')], { invariant: async ({ q }) => { const [o] = await q('select attempts, used_at is not null as dead, verified_at is null as shut from password_recovery_otps'); return o.attempts === 5 && o.dead && o.shut ? null : JSON.stringify(o) } })
+  add('recovery/a right code twice together opens once', [page, start('sales_a@poc.test'), known, guesses(4, '123456')], { invariant: async ({ q, replies }) => { const [o] = await q('select verified_at is not null as open from password_recovery_otps'); const opened = replies.filter((r) => /recovery\/password/.test(r.location ?? '')).length; return o.open && opened === 1 ? null : JSON.stringify({ ...o, opened }) } })
   // ───── الاستعادة بالرابط ─────
   const ask = (email) => post('/forgot-password', { email }, { referer: '/forgot-password' })
   for (const who of ['admin_a@poc.test', 'ADMIN_a@poc.test', 'suspended_a@poc.test', 'admin_c@poc.test', 'shop_a@abaadapp.om', 'shop_b@abaadapp.om', 'nobody@poc.test', 'super@poc.test']) add(`link/ask ${who}`, [get('/forgot-password'), ask(who), get('/forgot-password')])
@@ -177,7 +185,9 @@ const failed = await world(async (ids) => {
   add('link/reset wrong email', [page, put({ email: 'admin_b@poc.test' }), put({ email: 'nobody@poc.test' }), put({ email: 'Admin_a@poc.test' })], { before: record })
   add('link/reset expired', [page, put()], { before: record.replace("'Asia/Muscat')", "'Asia/Muscat') - interval '61 minutes'") })
   add('link/reset invalid', [page, put({ password: 'short', password_confirmation: 'x', token: '' })], { before: record })
-  add('link/reset keeps other sessions', [{ ...page, client: 'desk' }, { ...login('admin_a'), client: 'desk' }, page, put(), { path: '/subscription-expired', client: 'desk' }], { before: record })
+  add('link/reset ends other sessions', [{ ...page, client: 'desk' }, { ...login('admin_a'), client: 'desk' }, page, put(), { path: '/subscription-expired', client: 'desk' }], { before: record })
+  const held = (id, data) => `insert into sessions (id, user_id, ip_address, user_agent, payload, last_activity) values ('${id.repeat(40)}', ${uid('admin_b')}, '1.1.1.1', 'x', '${Buffer.from(JSON.stringify(data)).toString('base64')}', extract(epoch from now())::int)`
+  add('link/support sessions end with their admin', [page, put({ email: 'super@poc.test' })], { before: [record.replace('admin_a@', 'super@'), held('u', { _token: 't', impersonator_id: uid('super') }), held('v', { _token: 't' }), held('w', { impersonator_id: String(uid('psales')) })] })
   // ───── الصحّة ─────
   add('health', [get('/health')])
   return main('auth', L, run)

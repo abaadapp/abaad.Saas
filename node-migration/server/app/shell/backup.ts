@@ -267,7 +267,7 @@ async function restoreUsers(
     const [old] = await rawRows(tx, 'select * from users where email = $1 limit 1', [email])
     if (old && old.business_id !== bid) continue
     const fields = Object.fromEntries(
-      USER_FIELDS.filter((f) => Object.hasOwn(row, f)).map((f) => [f, scalarValue(row[f])])
+      USER_FIELDS.filter((f) => Object.hasOwn(row, f)).map((f) => [f, f === 'permissions' ? null : scalarValue(row[f])])
     )
     if (fields.role === PLATFORM_ROLE) delete fields.role
     if (filled(fields.avatar) && !paths.has(String(fields.avatar))) fields.avatar = null

@@ -724,8 +724,8 @@
  {
   "id": "recovery/start limit",
   "file": "recovery.ts",
-  "from": "5, 900)\n  const row = await userRow('lower(email) = $1 and password",
-  "to": "6, 900)\n  const row = await userRow('lower(email) = $1 and password",
+  "from": "5, 900)\n  // الجوابُ قبل البحث",
+  "to": "50, 900)\n  // الجوابُ قبل البحث",
   "by": [
    "auth",
    "^recovery/start throttle"
@@ -774,8 +774,8 @@
  {
   "id": "recovery/expired code",
   "file": "recovery.ts",
-  "from": "(expires_at > ${NOW_US} and attempts < max_attempts)",
-  "to": "(attempts < max_attempts)",
+  "from": " and used_at is null and expires_at > ${NOW_US}`",
+  "to": " and used_at is null`",
   "by": [
    "auth",
    "^recovery/check expired otp"
@@ -784,8 +784,8 @@
  {
   "id": "recovery/attempts",
   "file": "recovery.ts",
-  "from": "if (right || attempts >= otp.max_attempts)",
-  "to": "if (right)",
+  "from": " and attempts >= max_attempts')",
+  "to": " and attempts > max_attempts')",
   "by": [
    "auth",
    "^recovery/check burns"
@@ -794,8 +794,8 @@
  {
   "id": "recovery/any code",
   "file": "recovery.ts",
-  "from": "const right = await checkPassword(trim(code), otp.otp_hash)",
-  "to": "const right = true",
+  "from": "if (await checkPassword(trim(code), otp.otp_hash)) return",
+  "to": "if (true) return",
   "by": [
    "auth",
    "^recovery/check wrong"
@@ -824,7 +824,7 @@
  {
   "id": "recovery/sessions live",
   "file": "recovery.ts",
-  "from": "await tx.query('delete from sessions where user_id = $1', [user.id])",
+  "from": "    await endSessions(tx, user as any)\n",
   "to": "",
   "by": [
    "auth",
@@ -834,8 +834,8 @@
  {
   "id": "recovery/cooldown",
   "file": "recovery.ts",
-  "from": "if (previous && previous.wait > 0)",
-  "to": "if (false)",
+  "from": "  if (wait) refuseField(w, 'code', w.t('انتظر",
+  "to": "  if (false) refuseField(w, 'code', w.t('انتظر",
   "by": [
    "auth",
    "^recovery/resend cooldown"
@@ -854,8 +854,8 @@
  {
   "id": "link/blocked",
   "file": "recovery.ts",
-  "from": "if (row && !(await hardBlocked(row))) {",
-  "to": "if (row) {",
+  "from": "  if (!row || (await hardBlocked(row))) return\n  const { shop }",
+  "to": "  if (!row) return\n  const { shop }",
   "by": [
    "auth",
    "^link/ask suspended"
@@ -904,8 +904,8 @@
  {
   "id": "link/tickets live",
   "file": "recovery.ts",
-  "from": "  await revokeTickets(user.id, 'password')\n  w.wrote()",
-  "to": "  w.wrote()",
+  "from": "  await revokeTickets(user.id, 'password')\n  await endSessions(db",
+  "to": "  await endSessions(db",
   "by": [
    "auth",
    "^link/reset$"
@@ -2184,6 +2184,116 @@
   "by": [
    "panel",
    "^setup/setting stored twice"
+  ]
+ },
+ {
+  "id": "recovery/attempts not atomic",
+  "file": "recovery.ts",
+  "from": "'attempts = attempts + 1', ' and attempts < max_attempts'",
+  "to": "'attempts = attempts + 1', ''",
+  "by": [
+   "auth",
+   "^recovery/(parallel|check burns)"
+  ]
+ },
+ {
+  "id": "recovery/right code twice",
+  "file": "recovery.ts",
+  "from": "return set(`verified_at = ${NOW}, used_at = ${NOW}`)",
+  "to": "return (await set(`verified_at = ${NOW}, used_at = ${NOW}`)) || true",
+  "by": [
+   "auth",
+   "^recovery/a right code"
+  ]
+ },
+ {
+  "id": "recovery/door of the first start",
+  "file": "recovery_door.ts",
+  "from": "  if (previous) await closeDoor(previous)\n",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/restart"
+  ]
+ },
+ {
+  "id": "recovery/door left open",
+  "file": "recovery.ts",
+  "from": "  await closeDoor(challenge.token)\n",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/(full|used)"
+  ]
+ },
+ {
+  "id": "recovery/door for accounts only",
+  "file": "recovery.ts",
+  "from": "  return { to: route('recovery.verify', { challenge: token }), with: { status: w.t(GENERIC) } }",
+  "to": "  if (!(await userRow('lower(email) = $1', [identifier]))) return { back: true, with: { status: w.t(GENERIC) } }\n  return { to: route('recovery.verify', { challenge: token }), with: { status: w.t(GENERIC) } }",
+  "by": [
+   "auth",
+   "^recovery/start nobody"
+  ]
+ },
+ {
+  "id": "link/sessions live",
+  "file": "recovery.ts",
+  "from": "  await endSessions(db, user as any)\n",
+  "to": "",
+  "by": [
+   "auth",
+   "^link/reset ends"
+  ]
+ },
+ {
+  "id": "link/support sessions live",
+  "file": "user_sessions.ts",
+  "from": "if (user.role === 'super_admin') await endSupportSessions(on, id)",
+  "to": "",
+  "by": [
+   "auth",
+   "^link/support"
+  ]
+ },
+ {
+  "id": "restore/permissions layers",
+  "file": "permission_list.ts",
+  "from": "i < LAYERS",
+  "to": "i < 1",
+  "by": [
+   "backup",
+   "^upload/users/permissions t"
+  ]
+ },
+ {
+  "id": "restore/junk opens the role",
+  "file": "permission_list.ts",
+  "from": "    } catch {\n      return []",
+  "to": "    } catch {\n      return null",
+  "by": [
+   "backup",
+   "^upload/users/permissions junk"
+  ]
+ },
+ {
+  "id": "restore/scalar opens the role",
+  "file": "permission_list.ts",
+  "from": "(v as unknown[]) : []",
+  "to": "(v as unknown[]) : null",
+  "by": [
+   "backup",
+   "^upload/users/permissions (scalar|number)"
+  ]
+ },
+ {
+  "id": "gate/damaged permissions",
+  "file": "web.ts",
+  "from": "const permissions = permissionList(row.permissions)",
+  "to": "const permissions = row.permissions",
+  "by": [
+   "panel",
+   "^roles/damaged"
   ]
  }
 ]

@@ -11,6 +11,7 @@ use App\Support\Demo;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use App\Support\Sheet;
+use App\Support\SheetRefused;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 
 /**
@@ -76,8 +77,12 @@ class BankStatementController extends Controller
         ], ['statement' => __('ملف الكشف')]);
 
         // والترميز يُقرأ لا يُفترض — انظر `Sheet`: كشوف البنوك تُحفظ CSV كما تُحفظ الجداول
-        $rows = Sheet::spreadsheet($request->file('statement')->getRealPath())
-            ->getActiveSheet()->toArray(null, true, true, false);
+        try {
+            $rows = Sheet::spreadsheet($request->file('statement')->getRealPath())
+                ->getActiveSheet()->toArray(null, true, true, false);
+        } catch (SheetRefused $e) {
+            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+        }
 
         if (count($rows) < 2) {
             return back()->with('toast', ['msg' => __('الملف فارغ أو لا يحتوي بيانات.'), 'type' => 'danger']);

@@ -10,6 +10,8 @@ registerFromManifest({
   'super-admin.dashboard': [T12Controller, 'dashboard'],
   'super-admin.dashboard.stats': [T12Controller, 'dashboardStats'],
   'super-admin.businesses.index': [T12Controller, 'businessesIndex'],
+  'super-admin.users.index': [T12Controller, 'usersIndex'],
+  'super-admin.users.show': [T12Controller, 'usersShow'],
   'super-admin.sectors.index': [T12Controller, 'sectorsIndex'],
   'super-admin.sectors.show': [T12Controller, 'sectorsShow'],
   'super-admin.crm.dashboard': [T12Controller, 'crmDashboard'],

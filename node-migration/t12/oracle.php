@@ -1,6 +1,5 @@
 <?php
 // T12 — ثوابت لوحة المنصّة من شيفرة Laravel نفسها (لا تُكتب باليد) → t12/data/constants.json
-if (getenv('ABAAD_POC_DB') !== 'abaad_t12') { fwrite(STDERR, "REFUSED: هذا السكربت يعمل على فتحة t12 فقط (ABAAD_POC_DB=abaad_t12)\n"); exit(2); }
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\Sector;
 use App\Support\Crm;

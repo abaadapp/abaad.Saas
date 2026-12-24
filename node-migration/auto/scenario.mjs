@@ -116,10 +116,15 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const vars = {}; await restoreBaseline()
   for (const [k, sql] of Object.entries(def.vars ?? {})) { const row = (await q(sql))[0]; if (!row) throw new Error('vars.' + k + ' لم يُرجع صفًّا'); vars[k] = String(Object.values(row)[0]) }
   const timing = {}
-  const res = {}, states = {}
+  const res = {}, states = {}, live = {}
+  // ختم LiveStamp (جدول cache مستثنى كضجيج): المفاتيح التي تحرّكت بين بداية الجانب ونهايته، بطول قيمتها لا بقيمتها العشوائيّة
+  const stamps = async () => new Map((await q("select key, value from cache where key like '%live-stamp:%'")).map((r) => [r.key, r.value]))
   for (const side of ['laravel', 'node']) {
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
+    for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
+    const s0 = await stamps()
     res[side] = await runSide(side, def, vars, jar, mutate)
+    const s1 = await stamps(); live[side] = [...s1].filter(([k, v]) => s0.get(k) !== v).map(([k, v]) => `${k} ${/^s:(\d+):/.exec(v)?.[1]}`).sort()
     if (side === 'node' && afterNode) await q(afterNode)
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
   }
@@ -135,6 +140,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }) }
     if (a.flash && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })
+  if (JSON.stringify(live.laravel) !== JSON.stringify(live.node)) respDiffs.push({ step: -1, path: 'live-stamp', laravel: live.laravel, node: live.node })
   const led = { laravel: ledgerNew(baseDump, states.laravel), node: ledgerNew(baseDump, states.node) }
   const stk = { laravel: stockNew(baseDump, states.laravel), node: stockNew(baseDump, states.node) }
   const expectFail = def.expect?.status != null ? res.laravel.filter((s) => !s.parallel && s.r.status !== def.expect.status).length : 0

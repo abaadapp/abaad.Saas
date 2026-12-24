@@ -56,7 +56,9 @@ step t3   -  bash t3/run.sh t3-run
 [ -f t3d/run.sh ] && step t3d - bash t3d/run.sh t3d-run
 [ -f t5/run0.sh ] && step t5-0 - bash t5/run0.sh
 [ -f t5a/run.sh ] && step t5a - bash t5a/run.sh t5a-run
-[ -f t12/run.mjs ] && step t12 - node t12/run.mjs
+# ترتيب إلزاميّ: t5a وt5b ينتهيان بـ`t5/seed.php --clean` عمدًا (لا تبقى أصناف T5 لاختبارات T4)، فبعد run-all كامل لا بذرة t5 في القاعدة؛ قبل أيّ تشغيل منفرد لمجموعات t5b شغّل: php t5/oracle.php && php t5/seed.php && php t3b/oracle.php && php t5b/seed.php && php t5b/oracle.php && php t4/oracle.php
+# t12 يعمل على فتحته وحدها (يرفض أيّ قاعدة غير abaad_t12): خارجها يُعلَن التخطّي صراحةً ولا يُحسب نجاحًا ولا فشلًا — شغّله في فتحة t12
+if [ -f t12/run.mjs ]; then if [ "${ABAAD_POC_DB:-}" = "abaad_t12" ]; then step t12 - node t12/run.mjs; else echo "SKIP  t12  (يعمل على فتحة t12 فقط؛ لم يُشغَّل هنا)"; fi; fi
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
@@ -65,5 +67,6 @@ step auto-fn  - node auto/fn-parity.mjs
 step auto-scn - node auto/scenario.mjs
 step auto-get - $KA node auto/get-parity.mjs --full
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
+node manifest/names.mjs > results/names.log 2>&1
 node manifest/report.mjs --md > results/manifest-report.txt 2>&1
 exit $fail

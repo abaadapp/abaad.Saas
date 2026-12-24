@@ -198,8 +198,12 @@ if (want('R')) {
   await q(`update users set permissions = $1, permissions_known = '2027-01' where email = 'inventory_a@poc.test'`, [JSON.stringify(['dashboard', 'products', 'inventory'])])
   try {
     const IM = await login('inventory_a')
+    // تشخيص فشلٍ متقطّع (R-update-perm/R-quick: «رُفض» فنجحا على النظامين): حالة الكمّيّة والصلاحيات لحظة الاختبار، تُطبع في السجلّ دائمًا
+    const dg = async (w) => console.log('R-diag', w, JSON.stringify({ qty: (await cur(N0)).quantity, shelf: (await q('select branch_id, quantity from branch_stocks where product_id = $1 order by branch_id', [N0])), user: (await q(`select permissions, permissions_known from users where email = 'inventory_a@poc.test'`))[0] }))
+    await dg('before-update-perm')
     await both('R-update-perm', 'manual permissions: changed quantity is refused', put(IM, N0, await same(N0, { quantity: 61 })), { ...keep, expect: refusedOn('R-update-perm', 'no stock.adjust', 'quantity') })
     await both('R-update-perm', 'manual permissions: unchanged quantity passes', put(IM, N0, await same(N0, { price: '3.800' })), keep)
+    await dg('before-quick')
     await both('R-quick', 'manual permissions: quick quantity refused', patch(IM, N0, { quantity: 61 }), { ...keep, expect: refusedOn('R-quick', 'no stock.adjust', 'quantity') })
     await both('R-quick', 'manual permissions: quick price passes', patch(IM, N0, { price: '3.9' }), keep)
   } finally { await q(`update users set permissions = null, permissions_known = null where email = 'inventory_a@poc.test'`) }
@@ -416,6 +420,62 @@ if (want('LO')) {
     await hold(`${label} adjustment`, () => adj(A, base({ quantity_delta: -1 }))(base0), P1.NORMAL)
     await hold(`${label} stocktake`, () => count(A, { branch_id: b1, counts: { [P1.NORMAL]: 7 } })(base0), P1.NORMAL)
     const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
+if (want('CR')) {
+  // ف١ (أُصلح في Laravel #473): التكلفة والكمّيّة تُقرآن بعد قفل الرفّ لا قبله. حتميًّا: نمسك قفل رفّ الصنف من اتصالٍ خارجيّ، نُطلق التعديل، وننتظر حتى يقف على القفل
+  // (يكون قد قرأ البطاقة بتكلفتها القديمة)، ثمّ نغيّر التكلفة كما يفعل اعتماد استلام ونُودِع، فيُمضي الطلب. الصحيح: cost_at_time وقيمة قيد الفاقد بالتكلفة الجديدة على النظامين.
+  for (const [label, base0] of [['AdonisJS', N], ['Laravel', L]]) {
+    const b0 = await snapshot()
+    const oldCost = Number((await q(`select cost from products where id = $1`, [P1.NORMAL]))[0].cost)
+    const newCost = oldCost + 1.25
+    const holder = await db.connect()
+    let p, waiting = 0
+    try {
+      await holder.query('begin')
+      await holder.query('select id from products where id = $1 for update', [P1.NORMAL])
+      const pid = (await holder.query('select pg_backend_pid() p')).rows[0].p
+      p = adj(A, base({ quantity_delta: -2 }))(base0)
+      for (let i = 0; i < 200 && !waiting; i++) { await sleep(50); waiting = Number((await q(`select count(*)::int c from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> $1`, [pid]))[0].c) }
+      await holder.query('update products set cost = $2 where id = $1', [P1.NORMAL, String(newCost)])
+      await holder.query('commit')
+    } catch (e) { await holder.query('rollback').catch(() => {}); throw e } finally { holder.release() }
+    const r = await p
+    check('CR', `${label}: the adjustment was waiting on the shelf lock when the cost changed`, waiting > 0 && r?.status === 302, { waiting, status: r?.status })
+    const row = (await q(`select cost_at_time, quantity_delta from stock_adjustments where product_id = $1 order by id desc limit 1`, [P1.NORMAL]))[0]
+    check('CR', `${label}: cost_at_time is the cost read after the lock (${newCost})`, Number(row?.cost_at_time) === newCost, { row, newCost })
+    const loss = Number((await q(`select coalesce(sum(debit),0) d from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.sourceable_type like '%StockAdjustment%' and e.sourceable_id = (select id from stock_adjustments where product_id = $1 order by id desc limit 1)`, [P1.NORMAL]))[0].d)
+    check('CR', `${label}: the loss entry equals 2 × the new cost (${2 * newCost})`, Math.abs(loss - 2 * newCost) < 0.0005, { loss, expected: 2 * newCost })
+    const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+  }
+}
+
+if (want('PQ')) {
+  // صلاحيّة stock.adjust لتعديل الكمّيّة (update وquick) — حتميّ لا يعتمد على حالةٍ سابقة: الكمّيّة الحاليّة تُقرأ من القاعدة داخل كلّ طلب،
+  // ثمّ تُرسَل (أ) مساويةً لها فلا تغيير مخزون فيُقبل، و(ب) مختلفةً حتمًا (+1) فيُرفض على «quantity». مستخدم بصلاحيّات يدويّة بلا stock.adjust، على النظامين.
+  const N0 = P1.NORMAL
+  const cur = async () => (await q('select * from products where id = $1', [N0]))[0]
+  const same = async (o = {}) => { const p = await cur(); return { name: p.name, name_en: p.name_en, price: p.price, cost: p.cost, quantity: p.quantity, alert_qty: p.alert_qty, tax: p.tax, discount: p.discount, sku: p.sku, barcode: p.barcode, category_id: p.category_id, tracks_stock: p.tracks_stock, ...o } }
+  const put = (jar, delta) => async (base) => { const p = await cur(); return send(jar, 'PUT', REF.products + '/' + N0, await same({ quantity: Number(p.quantity) + delta }), { referer: `/admin/products/${N0}/edit` })(base) }
+  const patch = (jar, delta) => async (base) => { const p = await cur(); return send(jar, 'PATCH', REF.products + '/' + N0 + '/quick', { quantity: Number(p.quantity) + delta }, { referer: '/admin/products' })(base) }
+  const STOCK = ['products', 'branch_stocks', 'inventory_movements', 'stock_adjustments', 'journal_entries', 'journal_lines', 'expenses']
+  const noStockEffect = (name) => ({ lch, nch }) => check('PQ', name + ' — no stock, ledger or expense row written on either system', [lch, nch].every((c) => STOCK.every((t) => !c[t])), { laravel: Object.keys(lch), node: Object.keys(nch) })
+  const saved = (await q(`select permissions, permissions_known from users where email = 'inventory_a@poc.test'`))[0]
+  await q(`update users set permissions = $1, permissions_known = '2027-01' where email = 'inventory_a@poc.test'`, [JSON.stringify(['dashboard', 'products', 'inventory'])])
+  try {
+    const IM = await login('inventory_a')
+    const before = await cur()
+    check('PQ', 'the user really lacks stock.adjust (manual permissions without it)', JSON.stringify((await q(`select permissions from users where email = 'inventory_a@poc.test'`))[0].permissions) === JSON.stringify(['dashboard', 'products', 'inventory']), {})
+    for (const [kind, fn] of [['update', put], ['quick', patch]]) {
+      await both('PQ', `${kind}: quantity equal to the current one is accepted with no stock effect`, fn(IM, 0), { keep: 'none', expect: (r) => { noStockEffect(`${kind} equal`)(r); check('PQ', `${kind} equal — accepted (no refusal) on both`, !r.lr.flash?.errorKeys?.length && !r.nr.flash?.errorKeys?.length, { lr: r.lr.flash, nr: r.nr.flash }) } })
+      await both('PQ', `${kind}: quantity different (+1) is refused`, fn(IM, 1), { keep: 'none', expect: refusedOn('PQ', `${kind} +1 without stock.adjust`, 'quantity') })
+      await both('PQ', `${kind}: quantity different (-1) is refused`, fn(IM, -1), { keep: 'none', expect: refusedOn('PQ', `${kind} -1 without stock.adjust`, 'quantity') })
+    }
+    const after = await cur()
+    check('PQ', 'the product quantity is exactly as it was before the group', String(before.quantity) === String(after.quantity), { before: before.quantity, after: after.quantity })
+  } finally {
+    await q(`update users set permissions = $1, permissions_known = $2 where email = 'inventory_a@poc.test'`, [saved.permissions === null ? null : JSON.stringify(saved.permissions), saved.permissions_known])
   }
 }
 

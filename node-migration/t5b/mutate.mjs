@@ -63,7 +63,7 @@ const MUTANTS = [
   M('e04', '../start/routes.ts', ".as('t5a.products.edit').where('id', router.matchers.number())", ".as('t5a.products.edit')", ['EP'], 'the numeric id constraint is dropped: a non-numeric id reaches the guard first'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
-  M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
+  M('p02', 't5b/kit.ts', "support?.id ?? null, support?.name ?? null", "null, null", ['P'], 'the log line of a support session does not carry who wrote it'),
   M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'quick edit changes the quantity without stock.adjust'),
   M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'the product form changes the quantity without stock.adjust'),
   M('q01', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'quick edit changes the quantity without stock.adjust'),
@@ -84,21 +84,25 @@ const MUTANTS = [
   M('a07', 't5b/inventory.ts', "const value = round3(Math.abs(delta) * cost)", "const value = Math.round(Math.abs(delta) * cost * 100) / 100", ['A'], 'the loss value is rounded to hundredths'),
   M('a08', 't5b/inventory.ts', "const cost = round3(f(product.cost))\n      const value", "const cost = 0\n      const value", ['A'], 'cost_at_time is not copied'),
   M('a09', 't5b/inventory.ts', "      await T5.ensureAllocated(c, bid, product.id, Number(product.quantity))\n      if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {", "      if (!(await T5.draw(c, branch.id, product.id, Math.max(0, -delta)))) {", ['A'], 'the allocation of an unallocated product is skipped'),
-  M('a10', 't5b/inventory.ts', "bid, value, loss: delta < 0, description: M.adj_desc", "bid, value, loss: delta > 0, description: M.adj_desc", ['A'], 'loss and gain accounts are swapped in adjustments'),
+  M('a10', 't5b/inventory.ts', "bid, value, loss: delta < 0, description: description", "bid, value, loss: delta > 0, description: description", ['A'], 'loss and gain accounts are swapped in adjustments'),
   M('a11', 't5b/inventory.ts', "if (delta > 0) await T5.adjust(c, bid, branch.id, product.id, delta)\n      await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [product.id, delta])\n      await T5.note(c, { bid, branchId: branch.id, product, type: delta > 0", "await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [product.id, delta])\n      await T5.note(c, { bid, branchId: branch.id, product, type: delta > 0", ['A'], 'a gain does not reach the branch shelf'),
   M('a13', 't5b/inventory.ts', "      product = fresh\n", "", ['CR'], 'the cost and quantity are read before the shelf lock, not after (ف١)'),
-  M('a12', 't5b/inventory.ts', "      shop_bears_loss: ['sometimes', 'nullable', 'boolean'],", "", ['A'], 'the shop_bears_loss rule is dropped'),
-  M('a13', 't5b/inventory.ts', "quantity_delta: ['required', 'integer', 'not_in:0'],", "quantity_delta: ['required', 'integer'],", ['A'], 'a zero adjustment is accepted'),
+  M('a12', 't5b/inventory.ts', "toInt(data.shop_bears_loss) !== 0", "false", ['A'], 'the employee choice «the shop bears the loss» is ignored on a consigned piece'),
+  M('a14', 't5b/inventory.ts', "if (await refusals(() => consigned(e, { tx: c, description: description", "if (false && await refusals(() => consigned(e, { tx: c, description: description", ['A'], 'a consigned piece is written off from the shop stock account'),
+  M('a15', 't5b/inventory.ts', "const at = columnDate(data.adjusted_at)!", "const at = String(data.adjusted_at) + ' 00:00:00'", ['A'], 'the time part of the adjustment date is lost'),
+  M('a16', 't5b/inventory.ts', "await request.validateSet(adjustmentRules({ bid }))", "{ ...adjustmentRules({ bid }), ...Object.fromEntries((request.input ? ['branch_id', 'product_id', 'quantity_delta', 'reason', 'notes', 'adjusted_at'] : []).map((k) => [k, request.input(k)])) } as any", ['A'], 'the adjustment input is not validated'),
   // ── الجرد ──
   M('s01', 't5b/inventory.ts', "const delta = loss ? -counted : counted - book", "const delta = loss ? counted : counted - book", ['S'], 'loss mode adds the counted quantity instead of removing it'),
   M('s02', 't5b/inventory.ts', "if (delta < 0) shortage += Math.abs(delta) * cost; else surplus += delta * cost", "if (delta < 0) shortage += Math.abs(delta) * cost; else shortage += delta * cost", ['S'], 'surplus is booked as a shortage'),
-  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => toInt(k)))\n", "", ['LO', 'C'], 'the stocktake does not lock the shelves'),
-  M('s04', 't5b/inventory.ts', "counts: ['required', 'array'],", "counts: ['nullable', 'array'],", ['S'], 'an empty stocktake is accepted'),
+  M('s03', 't5b/inventory.ts', "      await T5.lockShelves(c, bid, entries.map(([k]) => idOf(k)))\n", "", ['LO', 'C'], 'the stocktake does not lock the shelves'),
+  M('s04', 't5b/inventory.ts', "await request.validateSet(Stock.applyStocktake())", "({ branch_id: request.input('branch_id'), mode: request.input('mode') } as any)", ['S'], 'the stocktake input is not validated'),
+  M('s08', 't5b/inventory.ts', "[...counts.entries()]", "[...counts.entries()].sort((a, b) => Number(a[0]) - Number(b[0]))", ['S'], 'the SA numbers follow the product id instead of the order sent'),
+  M('s09', 't5b/inventory.ts', "if (await refusals(() => consigned(e, { tx: c, description: fill(", "if (false && await refusals(() => consigned(e, { tx: c, description: fill(", ['S'], 'a consigned piece enters the stocktake loss of the shop'),
   M('s05', 't5b/inventory.ts', "const book = Number(books[Number(product.id)]?.[Number(branch.id)] ?? 0)", "const book = Number(product.quantity)", ['S'], 'the stocktake compares with the company total instead of the branch book'),
   M('s06', 't5b/inventory.ts', "await recordLoss(c, { ...base, value: surplus, loss: false,", "await recordLoss(c, { ...base, value: 0, loss: false,", ['S'], 'the surplus entry is not booked'),
   M('s07', 't5b/inventory.ts', "      for (const r of rows) {\n        await c.query(\n          `insert into stock_adjustments", "      for (const r of rows.slice(0, 1)) {\n        await c.query(\n          `insert into stock_adjustments", ['S'], 'only the first stocktake line gets an adjustment row'),
   // ── الحركة اليدويّة ──
-  M('m01', 't5b/inventory.ts', "const delta = body.type === 'تعديل يدوي' ? Math.abs(qty) - book", "const delta = body.type === 'تعديل يدوي' ? Math.abs(qty)", ['M'], 'a manual movement sets the delta from zero instead of the book'),
+  M('m01', 't5b/inventory.ts', "const delta = data.type === 'تعديل يدوي' ? Math.abs(qty) - book", "const delta = data.type === 'تعديل يدوي' ? Math.abs(qty)", ['M'], 'a manual movement sets the delta from zero instead of the book'),
   M('m02', 't5b/inventory.ts', "if (delta === 0) return { noDiff: true } as const", "", ['M'], 'a zero-difference movement is recorded'),
   // ── القيد ──
   M('l01', 't5b/kit.ts', "? [{ account: 'other_expenses', debit: value }, { account: 'inventory', credit: value }]", "? [{ account: 'other_expenses', credit: value }, { account: 'inventory', debit: value }]", ['A', 'S'], 'the loss entry has debit and credit flipped'),
@@ -109,8 +113,6 @@ const MUTANTS = [
   M('r03', 't5b/product.ts', "if (type === C.OPENING) {", "if (false) {", ['R'], 'the opening balance posts no inventory/capital entry'),
   M('r04', 't5b/product.ts', "await e.log('deleted', 'حذف المنتج: ' + p.name,", "await e.log('deleted', 'حذف: ' + p.name,", ['R'], 'the delete activity text differs'),
   M('r05', 't5b/product.ts', "if (err instanceof ClosedPeriod) return await e.closed(err.message)\n    if (err instanceof NotPorted) return notPorted(ctx, err.message)\n    throw err\n  }\n}\n\n// ═══ PUT", "if (err instanceof NotPorted) return notPorted(ctx, err.message)\n    throw err\n  }\n}\n\n// ═══ PUT", ['R'], 'a closed period on the store route is not rendered as a refusal'),
-  M('r06', 't5b/kit.ts', "const wild = field.replace(/\\.[^.]+$/, '.*')", "const wild = field", ['S'], 'the counts.* attribute name is lost in validation messages'),
-  M('r07', 't5b/kit.ts', "(Array.isArray(value) && value.length === 0) ||", "", ['S'], 'required accepts an empty array'),
 ]
 
 // ── الحماية: لا تُترك طفرةٌ في الشجرة ──

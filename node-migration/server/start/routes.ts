@@ -24,22 +24,19 @@ router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 
 // T3D — المرتجع الجزئيّ: ‎admin.orders.items.update‎ صار من C8
 
-// T5A — قراءة المنتجات والمخزون والإضافات (قراءة فقط)
-const T5aController = () => import('#controllers/t5a_controller')
-router.get('/admin/inventory', [T5aController, 'inventoryIndex'])
-router.get('/admin/inventory/stocktake', [T5aController, 'stocktake'])
-router.get('/admin/inventory/adjustments', [T5aController, 'adjustments'])
-// ط0: مثالٌ أوّل على التسجيل من المانيفست (المسار والطريقة والوسائط من manifest/routes.json باسم مسار Laravel) — بقيّة المسارات أدناه تبقى كما كانت
-registerFromManifest({ 'admin.addons.index': [T5aController, 'addons'] })
-
-
-
-
-// T5B — كتابة المخزون الفوريّة (تعديلات، جرد، حركة يدويّة) والمنتج بلا صور/وصفات/مقاسات
+// المخزون والإضافات: قراءتُها وكتابتُها الفوريّة خلف باب قسم المنتجات (products/http.ts)
+const ProductsController = () => import('../app/products/controller.js')
+registerFromManifest({
+  'admin.inventory.index': [ProductsController, 'inventoryIndex'],
+  'admin.inventory.stocktake': [ProductsController, 'stocktake'],
+  'admin.inventory.adjustments': [ProductsController, 'adjustments'],
+  'admin.addons.index': [ProductsController, 'addonsIndex'],
+  'admin.inventory.adjustments.store': [ProductsController, 'adjustmentStore'],
+  'admin.inventory.stocktake.apply': [ProductsController, 'stocktakeApply'],
+  'admin.inventory.store': [ProductsController, 'movementStore'],
+})
+// الجردُ المعتمد: أبوابُه مغلقةٌ بسياسةٍ لا تُفتح
 const T5bController = () => import('#controllers/t5b_controller')
-router.post('/admin/inventory/adjustments', [T5bController, 'adjustmentStore'])
-router.post('/admin/inventory/stocktake', [T5bController, 'stocktakeApply'])
-router.post('/admin/inventory/movements', [T5bController, 'movementStore'])
 registerFromManifest({
   'admin.inventory.stockCount': [T5bController, 'stockCountShow'],
   'admin.inventory.stockCount.start': [T5bController, 'stockCountStart'],

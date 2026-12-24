@@ -3,6 +3,10 @@ import type { LaravelRequest } from '../core/validation/index.js'
 import { logo as logoRules } from '../core/validation/generated/admin_setting_controller.js'
 import * as rules from '../core/validation/generated/admin_template_controller.js'
 import { trim } from '../core/validation/php.js'
+import '../pdf/generated/models.js'
+import { fromJs, s as text } from '../pdf/runtime/core.js'
+import { withCtx } from '../pdf/runtime/ctx.js'
+import { Req } from '../pdf/runtime/request.js'
 import { db, laravelBase } from '../t4/env.js'
 import { logActivity } from './activity.js'
 import { C } from './constants.js'
@@ -80,12 +84,14 @@ export const templateList = (c: Ctx) =>
     desc: c.t(desc),
     section: c.t(section),
   }))
-async function describe(c: Ctx, type: string) {
-  const spec = TYPES[type]
-  const saved = await pluckSettings(
-    c.bid,
+const savedValues = (bid: number, type: string) =>
+  pluckSettings(
+    bid,
     Object.keys(DEFAULTS[type]).map((f) => settingKey(type, f))
   )
+async function describe(c: Ctx, type: string) {
+  const spec = TYPES[type]
+  const saved = await savedValues(c.bid, type)
   return {
     key: type,
     label: c.t(spec.label),
@@ -155,6 +161,27 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
     await logActivity(tx, c, 'updated', 'عدّل قالب: ' + TYPES[type].label)
   })
   return back({ msg: c.t('حُفظ القالب'), type: 'success' })
+}
+/** الورقةُ كما ستُطبع بما على الشاشة، بلا حفظ. رسمُها من مولَّد C15 */
+export async function preview(c: Ctx, request: LaravelRequest): Promise<Reply> {
+  const type = typeOf(c)
+  const data = await request.validate(templateRules(type))
+  for (const field of Object.keys(data))
+    if (field.startsWith('show_')) data[field] = request.boolean(field)
+  const thermal = request.boolean('thermal')
+  const saved = templateValues(type, await savedValues(c.bid, type))
+  const size = thermal
+    ? (data.strip ?? saved.strip ?? STRIPS[0])
+    : (data.paper ?? C.TEMPLATES.PAPER_DEFAULT)
+  const asked = request.input('lang')
+  const locale =
+    TYPES[type].localized && (asked === 'ar' || asked === 'en') ? (asked as string) : c.locale
+  const { DocumentRenderer } = await import('../pdf/generated/classes/DocumentRenderer.js')
+  const html = await withCtx(
+    { db, locale, baseUrl: laravelBase, request: new Req() },
+    async () => text(await DocumentRenderer.preview(c.bid, type, fromJs(data), thermal))
+  )
+  return { json: { html, size: String(size) } }
 }
 export async function saveBrand(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const data = await request.validateSet(rules.brand())

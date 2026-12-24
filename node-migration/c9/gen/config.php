@@ -12,7 +12,7 @@ $c['externals'] += [
     'Illuminate\Validation\Rule' => 'Rule', 'Illuminate\Http\Request' => 'Req', 'Illuminate\Http\UploadedFile' => 'UploadedFile', 'Illuminate\Http\JsonResponse' => 'Response', 'Illuminate\Http\RedirectResponse' => 'Response',
     'Illuminate\Support\Facades\RateLimiter' => 'RateLimiter', 'Str' => 'Str', 'Throwable' => 'Exception', 'Illuminate\Contracts\Cache\LockTimeoutException' => 'LockTimeoutException', 'Illuminate\Database\QueryException' => 'QueryException',
 ];
-$c['externals'] += ['Illuminate\Support\Facades\Bus' => 'Bus', 'Illuminate\Support\Facades\Mail' => 'Mail', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Inertia\Inertia' => 'Inertia'];
+$c['externals'] += ['Illuminate\Support\Facades\Bus' => 'Bus', 'Illuminate\Support\Facades\Mail' => 'Mail', 'Illuminate\Support\Facades\Validator' => 'Validator', 'Inertia\Inertia' => 'Inertia', 'Illuminate\Support\Facades\Cookie' => 'CookieJar', 'Symfony\Component\HttpFoundation\Cookie' => 'Cookie'];
 array_push($c['asyncStatics'], 'Illuminate\Support\Facades\DB::afterCommit', 'Illuminate\Support\Facades\Bus::dispatch', 'App\Events\OrderStatusChanged::dispatch', ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\Cache::$m", ['get', 'has', 'put', 'forever', 'forget']), ...array_map(fn ($m) => "Illuminate\\Support\\Facades\\RateLimiter::$m", ['attempts', 'tooManyAttempts', 'hit', 'availableIn', 'clear']));
 array_push($c['asyncRuntime'], 'post', 'queue', 'validate', 'fails', 'passes');
 $c['natives'] = require __DIR__.'/natives.php';

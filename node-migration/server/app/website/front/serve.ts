@@ -23,7 +23,7 @@ import { fromC1, Page, Redirect, ValidationException } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
 import { json_encode } from './runtime/lib.js'
 import { Req } from './runtime/request.js'
-import { cookie, close, open, type Visit } from './session.js'
+import { cookie, cookieOf, cookiesOf, close, open, type Visit } from './session.js'
 import { preloaded } from './vite.js'
 import { classOf, observe } from './runtime/eloquent.js'
 import './generated/models.js'
@@ -38,7 +38,7 @@ boot()
 const QUIET = new Set(K.LiveStamp.QUIET as string[])
 const LOUD = new Set(K.LiveStamp.GLOBAL_LOUD as string[])
 
-export type Call = { route: string; domain?: string; middleware: string[] } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: () => any })
+export type Call = { route: string; domain?: string; middleware: string[] } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: (r: Req) => any })
 const rootOf = (ctx: HttpContext) => `${ctx.request.protocol()}://${ctx.request.host()}`
 
 /** ‎$request->fullUrl()‎ */
@@ -88,13 +88,14 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const locale = await localeFor(v.user, v.session)
   const all = await LaravelRequest.from(ctx, { locale, db, session: { sid: v.sid, data: v.session } })
   const req = await reqOf(ctx, all, call.route)
+  req.cookies = cookiesOf(v)
   const c = context(ctx, req, { locale, user: v.user, session: v.session })
   try {
     return await withCtx(c, async () => {
       try {
         for (const [k, x] of SECURE) ctx.response.header(k, x)
         if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
-        await answer(ctx, v, 'make' in call ? call.make() : await new (classOf(call.cls))()[call.method](...(await call.args(req))))
+        await answer(ctx, v, 'make' in call ? await call.make(req) : await new (classOf(call.cls))()[call.method](...(await call.args(req))))
       } catch (e) { await refused(ctx, v, e, c.locale) }
       await done()
     })
@@ -126,6 +127,7 @@ const head = (ctx: HttpContext, r: any) => {
   if (!s(r.headers.get('content-security-policy')).includes('frame-ancestors')) ctx.response.header('X-Frame-Options', 'SAMEORIGIN')
   for (const [k, x] of r.headers.h) if (k !== 'location') ctx.response.header(k, s(x))
   for (const [n, x, minutes, http] of r.cookies ?? []) cookie(ctx, n, x, minutes, http)
+  for (const c of r.jar ?? []) cookieOf(ctx, c)
 }
 export const bagged = (e: PArr) => ({ default: { format: ':message', messages: Object.fromEntries([...e].map(([k, x]) => [k, arr(x).vals()])) } })
 const esc = (x: string) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[c]!)

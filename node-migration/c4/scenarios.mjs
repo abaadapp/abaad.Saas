@@ -1,8 +1,23 @@
 // C4 — سيناريوهات الكتابة (تصريحيّة). `as` الفاعل؛ `before` جملٌ تُهيّئ الحال على الجانبين؛ `probe` ما يُسأل عنه بعدها ممّا لا يظهر في فرق الجداول (الجلسات).
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { crc32 } from 'node:zlib'
 import { M, POC } from './lib.mjs'
 const P = await M('permissions.ts')
+const TYPES = Object.keys((await M('constants.ts')).C.TEMPLATES.TYPES)
+/** ‎ZIP‎ بلا ضغط: ما يقرؤه ZipArchive وzipEntry */
+const zip = (entries) => {
+  const local = [], central = []; let at = 0
+  for (const [name, text] of Object.entries(entries)) {
+    const n = Buffer.from(name), data = Buffer.from(text), crc = crc32(data), h = Buffer.alloc(30), c = Buffer.alloc(46)
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(n.length, 26)
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42)
+    local.push(h, n, data); central.push(c, n); at += 30 + n.length + data.length
+  }
+  const dir = Buffer.concat(central), end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16)
+  return Buffer.concat([...local, dir, end])
+}
 const FP = { salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
 const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const SESSIONS = (uid) => `select count(*)::int as sessions from sessions where user_id = ${uid}`
@@ -342,20 +357,72 @@ export default function (id) {
   add('policy/ممّن مُنحها', 'c4_settings', turn(LINE, false), { before: [...was(LINE), `update users set permissions = '["settings","accountingPolicy.toggle"]' where id = ${id.c4_settings}`] })
   add('policy/اثنان معًا', 'admin_a', { parallel: [turn(LINE, true), turn(LINE, true, { as: 'c4_owner2' })].map((s, i) => (i ? { ...s, as: 'c4_owner2' } : s)) }, { anyOrder: true, ignore: ['user_name', 'value', 'description'] })
 
-  // ── صفحة الإعدادات (C4_SETTINGS_PAGE=1 على خادم Node، بلا notificationsAll) ──
+  // ── صفحة الإعدادات ──
   const themed = "update businesses set storefront_theme = 'ribbon' where id = 1"
   const web = kv({ store_fulfil: 'استلام من المحل, x', store_sections: 'new, cats,picks,new', store_field_area: 'off', store_field_promo: 'zz', store_delivery_areas: 'مسقط', store_delivery_schedule_on: '1', site_path: 'zz', site_domain: 'shop.om', store_on: '1' })
   const PAYMOB = (o) => `insert into payment_gateways (business_id, provider, active, public_key, card_integration_id, apple_pay_integration_id, omannet_integration_id) values (1, 'paymob', ${o.active ?? false}, ${o.key ?? "''"}, ${o.card ?? "''"}, ${o.apple ?? 'null'}, null)`
-  add('index/المالك', 'admin_a', [page(G), page(`${G}?section=branches`), page(`${G}?section=employees&x=1`), page(`${G}?section=devices`), page(`${G}?section=activity&q=خصم`), page(`${G}?section=trash`), page(`${G}?section=zz`)], { index: true, before: [...TRASHED, own(), "insert into custom_alerts (id, business_id, type, message, section, due_at, active) values (901, 1, 'reminder', 'ت', 'finance', '2027-02-03 04:05', false)"] })
-  add('index/بالإنجليزيّة وغير المالك', 'c4_settings', [page(G), page(`${G}?section[]=x`), page(`${G}?section=chart`)], { index: true, before: [en, ...web, "update businesses set name = 'Rose & Co_Shop  ', email = 'a@b.om', logo = 'logos/a.png' where id = 1", "update products set image = 'products/a.jpg' where id = (select min(id) from products where business_id = 1)", PAYMOB({ key: "'pk'" })] })
-  add('index/السياسات', 'admin_a', [page(`${G}?section=policies`)], { index: true, before: [...was(LINE), ...was('boutique_partial_returns'), ...was('boutique_return_netting'), count(500), count(501, { branch_id: id.b2, status: "'counting'" }), "insert into settings (key, value) values ('customer_invoice_corrections', '0')"] })
-  add('index/السياسات بالإنجليزيّة وممّن لا يراها', 'c4_owner2', [page(`${G}?section=policies`), { ...page(`${G}?section=policies`), as: 'c4_settings' }], { index: true, before: [en, 'update businesses set boutique_components_enabled = true'] })
-  add('index/ما يُخدم من الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose', status = 'نشط' where id = 1", PAYMOB({ apple: "'12'" })] })
-  add('index/والباقةُ لا تفتح الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose' where id = 1", "update plans set capabilities = '[]'"] })
-  add('index/واجهةٌ خاصّة', 'admin_a', [page(G)], { index: true, before: [themed, ...web, "update businesses set site_slug = 'rose', phone = ' ' where id = 1", ...kv({ store_pay_transfer: '1', store_bank: 'ب', store_hero_image: 'x', store_about: 'ن', store_hours: ' ' })] })
-  add('index/واجهةٌ خاصّة بلا شيء', 'c4_hrold', [page(G)], { index: true, before: [themed, en, ...kv({ store_pay_cod: '0', site_path: 'new' })] })
-  add('index/صاحبُ البوّابة', 'admin_e', [page(G)], { index: true, before: `update users set recovery_email = 'r@x.om', recovery_email_verified_at = '2026-05-06 07:08:09' where id = ${id.admin_e}` })
-  add('index/جلسةُ دعمٍ لمتجرٍ منتهٍ', 'support:admin_c', [page(G)], { index: true, before: "update businesses set site_slug = 'c', storefront_theme = 'ribbon' where id = 3" })
+  add('index/المالك', 'admin_a', [page(G), page(`${G}?section=branches`), page(`${G}?section=employees&x=1`), page(`${G}?section=devices`), page(`${G}?section=activity&q=خصم`), page(`${G}?section=trash`), page(`${G}?section=zz`)], { before: [...TRASHED, own(), "insert into custom_alerts (id, business_id, type, message, section, due_at, active) values (901, 1, 'reminder', 'ت', 'finance', '2027-02-03 04:05', false)"] })
+  add('index/بالإنجليزيّة وغير المالك', 'c4_settings', [page(G), page(`${G}?section[]=x`), page(`${G}?section=chart`)], { before: [en, ...web, "update businesses set name = 'Rose & Co_Shop  ', email = 'a@b.om', logo = 'logos/a.png' where id = 1", "update products set image = 'products/a.jpg' where id = (select min(id) from products where business_id = 1)", PAYMOB({ key: "'pk'" })] })
+  add('index/السياسات', 'admin_a', [page(`${G}?section=policies`)], { before: [...was(LINE), ...was('boutique_partial_returns'), ...was('boutique_return_netting'), count(500), count(501, { branch_id: id.b2, status: "'counting'" }), "insert into settings (key, value) values ('customer_invoice_corrections', '0')"] })
+  add('index/السياسات بالإنجليزيّة وممّن لا يراها', 'c4_owner2', [page(`${G}?section=policies`), { ...page(`${G}?section=policies`), as: 'c4_settings' }], { before: [en, 'update businesses set boutique_components_enabled = true'] })
+  add('index/ما يُخدم من الموقع', 'admin_a', [page(G)], { before: [...web, "update businesses set site_slug = 'rose', status = 'نشط' where id = 1", PAYMOB({ apple: "'12'" })] })
+  add('index/والباقةُ لا تفتح الموقع', 'admin_a', [page(G)], { before: [...web, "update businesses set site_slug = 'rose' where id = 1", "update plans set capabilities = '[]'"] })
+  add('index/واجهةٌ خاصّة', 'admin_a', [page(G)], { before: [themed, ...web, "update businesses set site_slug = 'rose', phone = ' ' where id = 1", ...kv({ store_pay_transfer: '1', store_bank: 'ب', store_hero_image: 'x', store_about: 'ن', store_hours: ' ' })] })
+  add('index/واجهةٌ خاصّة بلا شيء', 'c4_hrold', [page(G)], { before: [themed, en, ...kv({ store_pay_cod: '0', site_path: 'new' })] })
+  add('index/صاحبُ البوّابة', 'admin_e', [page(G)], { before: `update users set recovery_email = 'r@x.om', recovery_email_verified_at = '2026-05-06 07:08:09' where id = ${id.admin_e}` })
+  add('index/جلسةُ دعمٍ لمتجرٍ منتهٍ', 'support:admin_c', [page(G)], { before: "update businesses set site_slug = 'c', storefront_theme = 'ribbon' where id = 3" })
+
+  // جرسُ C10 داخل الصفحة: ما يراه كلٌّ بصلاحيته، وما أُخفي
+  const noisy = [...TRASHED, `insert into custom_alerts (business_id, type, message, section, due_at, active) values (1, 'reminder', 'حان', 'finance', '2026-01-02 03:04', true), (1, 'reminder', 'إعدادات', 'settings', '2026-01-02 03:04', true)`, 'update products set quantity = 0 where business_id = 1 and deleted_at is null and id in (select id from products where business_id = 1 and deleted_at is null order by id limit 2)']
+  for (const who of ['admin_a', 'c4_settings', 'c4_books', 'c4_hrold', 'manager_a', 'admin_b', 'admin_e', 'support:admin_a']) add(`index/الجرس ← ${who}`, who, page(G), { before: noisy })
+  add('index/الجرسُ بالإنجليزيّة وما أُخفي منه', 'admin_a', page(G), { before: [en, ...noisy, `insert into dismissed_notifications (user_id, notif_key, created_at) select ${id.admin_a}, 'custom-' || id, ${R} from custom_alerts where message = 'حان'`] })
+  add('index/الجرسُ بعملةٍ معروضة', 'admin_a', page(G), { session: { display_currency: 'USD' }, before: [...noisy, "insert into currencies (business_id, code, name, symbol, rate, is_base, active) values (1, 'USD', '$', '$', 2.6, false, true)"] })
+  // شجرةُ الحسابات: فتحُها يُنشئ حساباتِ النظام الناقصة
+  add('index/شجرة الحسابات', 'admin_a', page(`${G}?section=chart`))
+  add('index/شجرة الحسابات تُكمَّل', 'admin_a', page(`${G}?section=chart`), { before: 'delete from accounts a where business_id = 1 and not exists (select 1 from journal_lines l where l.account_id = a.id) and not exists (select 1 from accounts b where b.parent_id = a.id)' })
+  add('index/شجرة الحسابات بلا «الماليّة»', 'c4_settings', page(`${G}?section=chart`))
+  // النسخُ والأرشيف: الملفّاتُ على قرص private
+  const archive = (n, type, from, status, path, more = {}) => { const r = { id: n, business_id: 1, archive_type: `'${type}'`, period_start: `'${from}'`, period_end: `'${from}'`, status: `'${status}'`, storage_disk: "'local'", storage_path: path ? `'archives/1/${path}'` : 'null', archive_version: 1, created_at: "'2026-12-01 10:00:00'", ...(status === 'جاهز' ? { completed_at: `'2026-12-02 01:00:0${n % 10}'` } : {}), ...more }; return `insert into business_archives (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const ARCHIVES = [archive(1, 'monthly', '2026-11-01', 'جاهز', 'wages.zip', { file_size: 26011238 }), archive(2, 'monthly', '2026-10-01', 'جاهز', 'sales.zip', { file_size: 30000 }), archive(3, 'monthly', '2026-09-01', 'جاهز', 'none.zip', { file_size: 0 }), archive(4, 'monthly', '2026-08-01', 'جاهز', 'wages.zip', { expires_at: "'2026-01-01'" }), archive(5, 'monthly', '2026-07-01', 'فشل', null, { failure_reason: "'سبب'" }), archive(6, 'monthly', '2026-06-01', 'بانتظار', null), archive(7, 'weekly', '2026-12-07', 'جاهز', 'broken.zip', { expires_at: "'2099-01-01'" }), archive(8, 'weekly', '2025-12-29', 'جاهز', null), archive(9, 'monthly', '2026-11-01', 'جاهز', 'wages.zip', { business_id: 2 }), ...Array.from({ length: 25 }, (_, i) => archive(20 + i, 'monthly', `${2024 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}-01`, 'منتهي', null))]
+  const backup = (at, bid = 1, kind = 'backup', ext = '.json.gz') => `backups/${at.slice(0, 10)}/abadpos-${kind}-${bid}-${at}${ext}`, LAST = backup('2026-12-20-101112')
+  const files = { 'archives/1/wages.zip': zip({ 'manifest.json': '{"sections":{"Sales":3,"Payroll":2}}' }), 'archives/1/sales.zip': zip({ 'manifest.json': '{"sections":{"Sales":3}}' }), 'archives/1/broken.zip': 'not a zip', [backup('2026-12-19-235959')]: 'x', [LAST]: 'y'.repeat(1234), [backup('2026-12-21-000000', 2)]: 'z', [backup('2026-12-21-000001', 1, 'safety')]: 'z' }
+  const state = (o) => ({ ...files, 'backups/state/1.json': JSON.stringify(o) })
+  const platform = (o) => Object.entries(o).map(([k, v]) => `insert into settings (key, value) values ('${k}', '${v}')`), B1 = page(`${G}?section=backup`)
+  add('index/النسخ فارغة', 'admin_a', B1)
+  add('index/النسخ والأرشيف', 'admin_a', B1, { files, before: [...ARCHIVES, ...kv({ backup_frequency: 'weekly' })] })
+  add('index/النسخ بالإنجليزيّة وما حُجب', 'c4_settings', B1, { files: state({ backup: { path: LAST, offsite: true } }), before: [en, ...ARCHIVES, ...kv({ backup_frequency: 'zz' })] })
+  add('index/النسخ ممّن مُنح التنزيل', 'c4_settings', B1, { files: state({ backup: { path: LAST } }), before: [...ARCHIVES, `update users set permissions = '["settings","business.export"]' where id = ${id.c4_settings}`] })
+  add('index/النسخ وحالُها لنسخةٍ أخرى', 'admin_a', B1, { files: state({ backup: { path: 'x', offsite: true } }), before: platform({ archive_weekly_enabled: '0', archive_manual_enabled: 'off', archive_retention_months: '-3', archive_weekly_retention_weeks: '7x', archive_remote_disk: 's3', backup_remote_enabled: ' true ' }) })
+  add('index/النسخ والأرشيفُ على القرص نفسه', 'admin_a', B1, { files, before: platform({ archive_remote_disk: 'local', backup_remote_enabled: '1' }) })
+  add('index/النسخ والأرشيفُ على بعيدٍ مطفأ', 'admin_a', B1, { before: platform({ archive_remote_disk: 's3', backup_remote_enabled: '0' }) })
+  add('index/النسخ والأرشيفُ مطفأ', 'admin_a', B1, { files: { ...files, 'backups/state/1.json': 'x' }, before: [...ARCHIVES, ...platform({ archive_enabled: '0', archive_retention_months: '', archive_remote_disk: 'nowhere', backup_remote_enabled: '1' })] })
+
+  // ── بريد الاستعادة ──
+  const V = `${G}/recovery-email`, ask = (body = {}, more) => post(V, { recovery_email: ' New@Box.test ', current_password: PASSWORD, ...body }, more), seal = (body) => post(`${V}/confirm`, body)
+  add('recovery/بلا بريدٍ مضبوط', 'admin_a', ask())
+  add('recovery/بلا بريدٍ مضبوط بالإنجليزيّة', 'admin_a', ask(), { before: en })
+  add('recovery/تأكيدٌ بلا محاولة', 'admin_a', [seal({}), seal({ code: '123456' })])
+  add('recovery/بلا قسم الإعدادات', 'accountant_a', [ask(), seal({ code: '1' })])
+  const mail = { mail: true }, right = seal((code) => ({ code: ` ${code} ` })), wrong = seal((code) => ({ code: code === '111111' ? '222222' : '111111' })), known = (e, who = 'admin_a') => `update users set recovery_email = '${e}', recovery_email_verified_at = '2026-05-06 07:08:09' where id = ${id[who]}`
+  add('recovery/يبدأ ويُوثَّق', 'admin_a', [ask(), right, right], mail)
+  add('recovery/يُغيَّر فيُخبَر القديم', 'c4_settings', [ask(), right], { ...mail, before: [en, known('old@box.test', 'c4_settings')] })
+  add('recovery/يُعاد توثيقُه نفسُه', 'admin_a', [ask(), right], { ...mail, before: known('new@box.test') })
+  add('recovery/القديمُ داخليّ لا يُخبَر', 'admin_a', [ask(), right], { ...mail, before: known('x@abaadapp.om') })
+  add('recovery/كلمةٌ خاطئة', 'admin_a', ask({ current_password: 'x' }), mail)
+  add('recovery/عنوانٌ داخليّ', 'admin_a', ask({ recovery_email: 'a@abaadapp.om' }), mail)
+  add('recovery/مدخلٌ فاسد', 'admin_a', [ask({ recovery_email: 'x' }), ask({ recovery_email: null, current_password: '' })], { ...mail, before: en })
+  add('recovery/رمزٌ خاطئ حتى يحترق', 'admin_a', [ask(), ...Array(5).fill(wrong), right], mail)
+  add('recovery/محاولةٌ ثانية تُبطل الأولى', 'admin_a', [ask(), ask({ recovery_email: 'second@box.test' }), right], mail)
+  add('recovery/كثرةُ البدء', 'admin_a', Array(6).fill(ask({ current_password: 'x' })), mail)
+  add('recovery/كثرةُ التأكيد', 'admin_a', [ask(), ...Array(11).fill(wrong)], mail)
+  add('recovery/محاولةُ غيري لا تُكمَل', 'admin_a', [ask({}, { as: 'c4_owner2' }), right], mail)
+  add('recovery/انتهت', 'admin_a', right, { ...mail, before: `insert into password_recovery_challenges (token, user_id, business_id, state, expires_at) values ('c4', ${id.admin_a}, 1, 'otp_sent', '2026-01-01')` })
+  const attempt = (o) => [`insert into password_recovery_challenges (id, token, user_id, business_id, state, expires_at) values (700, 'c4', ${id.admin_a}, 1, 'otp_sent', '2099-01-01')`, `insert into password_recovery_otps (challenge_id, purpose, target_email, otp_hash, attempts, max_attempts, expires_at) select 700, '${o.purpose ?? 'recovery_email_verification'}', 'n@box.test', '$2y$04$cbEJSA8vGn8cYX4lJyOGPekMBzSOTlQAUZrinxLoFV1eFuTEtg4Ci', 0, 5, '${o.until ?? '2099-01-01'}'`], typed = seal({ code: '123456' }) // بصمةُ ‎123456‎ اصطناعيّة
+  add('recovery/رمزٌ انقضى', 'admin_a', typed, { ...mail, before: attempt({ until: '2026-01-01' }) })
+  add('recovery/رمزٌ لغرضٍ آخر', 'admin_a', typed, { ...mail, before: attempt({ purpose: 'password_reset' }) })
+  add('recovery/رمزٌ مزروعٌ صحيح', 'admin_a', typed, { ...mail, before: attempt({}) })
+  add('recovery/جلسةُ دعم', 'support:admin_a', ask(), mail)
+  add('recovery/صفحةُ الإعدادات والبريدُ مضبوط', 'admin_a', page(G), mail)
 
   // ── القوالب والهويّة ──
   const T = `${G}/templates`
@@ -366,6 +433,15 @@ export default function (id) {
   add('template/حفظ نوعٍ آخر', 'admin_a', post(`${T}/delivery`, { show_prices: 'yes', show_signature: true, footer: 'س', paper: 'A5' }))
   add('template/مدخل فاسد', 'admin_a', post(`${T}/sale`, { show_logo: 'x', font: 'ضخم', paper: '58mm', strip: 'A4', header: 'x'.repeat(121), footer: 'x'.repeat(501) }))
   add('template/حفظ بلا تغيير', 'admin_a', post(`${T}/sale`, { show_logo: true }), { before: kv({ tpl_show_logo: '1' }) })
+  // المعاينة: كلُّ نوعٍ بوجهيه ولغتيه، ومتجرٌ له مستنداتٌ وآخرُ بلا شيء
+  const see = (type, body = {}) => post(`${T}/${type}/preview`, body)
+  for (const type of TYPES) {
+    add(`preview/${type}`, 'admin_a', [see(type), see(type, { thermal: true }), see(type, { lang: 'en', header: 'أهلًا <b>', footer: 'س', header_en: 'Hi & bye', footer_en: 'F' }), see(type, { thermal: '1', lang: 'en', strip: '58mm', font: 'كبير', show_logo: false, show_qr: 'yes' }), see(type, { paper: 'A5', lang: 'fr' })])
+    add(`preview/${type} بلا مستندات`, 'admin_b', [see(type), see(type, { thermal: 1 })], { before: [en, `delete from orders where business_id = 2 and not exists (select 1 from journal_entries e where e.sourceable_id = orders.id)`] })
+  }
+  add('preview/بما حُفظ', 'c4_settings', [see('sale', { thermal: true }), see('sale')], { before: kv({ tpl_strip: '58mm', tpl_header: 'محفوظ', document_primary: '#112233', document_accent: '#445566' }) })
+  add('preview/نوعٌ مجهولٌ ومدخلٌ فاسد', 'admin_a', [see('x'), see('sale', { font: 'ضخم', header: 'x'.repeat(121) }), post(`${T}/sale/preview`, { paper: 'x' }, { headers: { Accept: 'application/json' } })])
+  add('preview/بلا قسم الإعدادات', 'accountant_a', see('sale'))
   add('brand/لونان', 'admin_a', post(`${G}/documents/brand`, { primary: ' #1A2B3C ', accent: '#fff' }))
   add('brand/لونان لا يُقرآن', 'admin_a', post(`${G}/documents/brand`, { primary: 'red', accent: 'abc' }), { before: kv({ document_primary: '#010203' }) })
   add('brand/لونٌ بصفّين', 'admin_a', [{ method: 'GET', path: `${T}/sale` }, post(`${G}/documents/brand`, { primary: 'red' })], { before: twice({ document_primary: '#010203', document_accent: '#111111', document_cover: 'covers/1.jpg', tpl_header: 'أ' }, { document_primary: '#040506', document_accent: '#222222', document_cover: 'covers/2.jpg', tpl_header: 'ب' }) })
@@ -483,7 +559,7 @@ export default function (id) {
   add('block/اشتراك منتهٍ وعميل JSON', 'admin_c', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }))
   add('block/مدير المنصّة بلا متجر', 'super', post(B, { name: 'x' }))
   add('block/مبيعات المنصّة', 'psales', post(B, { name: 'x' }))
-  return S.filter((s) => !s.skip && Boolean(s.index) === (process.env.C4_SETTINGS_PAGE === '1'))
+  return S.filter((s) => !s.skip && Boolean(s.mail) === (process.env.C4_MAIL === '1'))
 }
 /** كلُّ فاعلٍ يرد في السيناريوهات: يُدخَل قبل اللقطة */
 export const actorsOf = (list) => [...new Set(list.flatMap((d) => [d.as, ...d.steps.flatMap((x) => x.parallel ?? [x]).map((x) => x.as)]).filter(Boolean))]

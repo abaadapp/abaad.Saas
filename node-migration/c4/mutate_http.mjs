@@ -10,7 +10,8 @@ import scenarios, { actorsOf } from './scenarios.mjs'
 const DIR = resolve(POC, 'server/app/settings'), PORT = process.env.ABAAD_NODE_PORT ?? 3333, want = process.argv[2] ?? ''
 /** [الملفّ، ما يُبدَّل (مرّةً واحدة فيه)، البديل، بادئاتُ السيناريوهات] */
 const { default: MUTANTS } = await import('./mutants.mjs')
-const list = MUTANTS.filter((m) => m.join(' ').includes(want))
+// طفراتُ بريد الاستعادة تلزمها خوادمُ بالبريد: bash c4/mail.sh --mutants
+const list = MUTANTS.filter((m) => m.join(' ').includes(want) && (m[0] === 'recovery_email.ts') === (process.env.C4_MAIL === '1'))
 const mine = () => execSync('pgrep -f "ace serve|bin/server.ts" || true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(POC) } catch { return false } })
 const up = async () => { const r = await fetch(`http://127.0.0.1:${PORT}/admin/job-titles`, { method: 'POST' }).catch(() => null); return r?.status === 419 }
 async function restart() {

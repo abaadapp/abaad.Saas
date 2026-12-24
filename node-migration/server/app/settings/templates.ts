@@ -4,7 +4,7 @@ import { logo as logoRules } from '../core/validation/generated/admin_setting_co
 import * as rules from '../core/validation/generated/admin_template_controller.js'
 import { trim } from '../core/validation/php.js'
 import '../pdf/generated/models.js'
-import { fromJs, s as text } from '../pdf/runtime/core.js'
+import { fromJs, s as phpString } from '../pdf/runtime/core.js'
 import { withCtx } from '../pdf/runtime/ctx.js'
 import { Req } from '../pdf/runtime/request.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -177,9 +177,8 @@ export async function preview(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const locale =
     TYPES[type].localized && (asked === 'ar' || asked === 'en') ? (asked as string) : c.locale
   const { DocumentRenderer } = await import('../pdf/generated/classes/DocumentRenderer.js')
-  const html = await withCtx(
-    { db, locale, baseUrl: laravelBase, request: new Req() },
-    async () => text(await DocumentRenderer.preview(c.bid, type, fromJs(data), thermal))
+  const html = await withCtx({ db, locale, baseUrl: laravelBase, request: new Req() }, async () =>
+    phpString(await DocumentRenderer.preview(c.bid, type, fromJs(data), thermal))
   )
   return { json: { html, size: String(size) } }
 }

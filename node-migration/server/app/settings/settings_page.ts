@@ -182,6 +182,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
         verified_at: recovery,
         mail_ready: mailConfigured(),
       },
+      notificationsAll: await notifications(c),
       customAlerts: alerts.map((a) => ({
         ...a,
         threshold: a.threshold === null ? null : Number(a.threshold),

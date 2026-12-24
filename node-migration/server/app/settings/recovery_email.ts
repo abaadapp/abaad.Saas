@@ -144,13 +144,9 @@ export async function confirm(c: Ctx, request: LaravelRequest): Promise<Reply> {
     } catch (e) {
       c.http.logger.error({ err: e }, 'recovery mail failed') // أُنجزت وخُتمت: فشلُ التنبيه لا يردّها
     }
-  await logActivity(
-    db,
-    c,
-    'settings',
-    had ? 'غيّر بريد الاستعادة ووثّقه' : 'وثّق بريد الاستعادة',
-    { icon: 'shield-check' }
-  )
+  await logActivity(db, c, 'settings', had ? 'غيّر بريد الاستعادة ووثّقه' : 'وثّق بريد الاستعادة', {
+    icon: 'shield-check',
+  })
   return back({ msg: c.t('تم توثيق بريد الاستعادة'), type: 'success' })
 }
 

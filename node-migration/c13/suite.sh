@@ -28,7 +28,9 @@ hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/Man
   # Vite's development server refuses every host it does not know; c9/front.mjs asks as the shops' own domains. Put back in finish().
   python3 -c "p='server/vite.config.ts'; s=open(p).read(); open(p,'w').write(s if 'allowedHosts' in s else s.replace('  resolve: {\n', '  server: { allowedHosts: true },\n  resolve: {\n', 1))"
   restart bash servers.sh start; }
-own() { run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
+# servers.sh waits a fixed nine seconds; on a loaded machine that is too short and the owner's first check says «not registered»
+ready() { for i in $(seq 1 60); do [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/admin/expenses")" = 419 ] && [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$ABAAD_LARAVEL_PORT/login")" = 200 ] && return; sleep 2; done; echo "# servers not ready after two minutes"; }
+own() { ready; run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
   c8) python3 c8/hooks.py; restart bash servers.sh start; own ;;
   c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end

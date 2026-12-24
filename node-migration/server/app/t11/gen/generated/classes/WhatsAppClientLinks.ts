@@ -22,11 +22,13 @@ export class WhatsAppClientLinks {
   static get PREVIEW_AGENTS(): any { return R.once(this, 'PREVIEW_AGENTS', () => "/whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview/i") }
   static get CLOSED(): any { return R.once(this, 'CLOSED', () => "closed") }
   static get BELL_DAYS(): any { return R.once(this, 'BELL_DAYS', () => 7) }
+  static get HOURS(): any { return R.once(this, 'HOURS', () => 72) }
+  static get LABELS(): any { return R.once(this, 'LABELS', () => R.m([WhatsAppClientLinks.OPEN, "ينتظر العميل"], [WhatsAppClientLinks.USED, "رُبط الرقم"], [WhatsAppClientLinks.EXPIRED, "انتهت مدّته"], [WhatsAppClientLinks.REVOKED, "أُلغي"], [WhatsAppClientLinks.EXHAUSTED, "استُنفدت محاولاته"])) }
   static get USED(): any { return R.once(this, 'USED', () => "used") }
-  static get REVOKED(): any { return R.once(this, 'REVOKED', () => "revoked") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
-  static get MAX_ATTEMPTS(): any { return R.once(this, 'MAX_ATTEMPTS', () => 10) }
+  static get REVOKED(): any { return R.once(this, 'REVOKED', () => "revoked") }
   static get EXHAUSTED(): any { return R.once(this, 'EXHAUSTED', () => "exhausted") }
+  static get MAX_ATTEMPTS(): any { return R.once(this, 'MAX_ATTEMPTS', () => 10) }
 
   static async awaitsPin($link: any): Promise<any> {
 let $connection: any; 
@@ -157,9 +159,22 @@ return R.m(["ok", false], ["message", F.__("لا رقم ينتظر التفعي�
 return (await WhatsAppOnboarding.register((await R.prop($link, "business")), $pin));
   }
 
+  static stamp($at: any): any {
+
+return R.call(R.call(R.call($at, "copy", [], true), "timezone", [F.config("app.timezone")], true), "format", ["Y-m-d H:i"], true);
+  }
+
   static state($link: any): any {
 
 return (((R.prop($link, "connected_at") != null)) ? WhatsAppClientLinks.USED : ((R.prop($link, "revoked_at") != null)) ? WhatsAppClientLinks.REVOKED : (R.t(R.call(R.prop($link, "expires_at"), "isPast", []))) ? WhatsAppClientLinks.EXPIRED : ((R.cmp(R.prop($link, "attempts"), WhatsAppClientLinks.MAX_ATTEMPTS) >= 0)) ? WhatsAppClientLinks.EXHAUSTED : WhatsAppClientLinks.OPEN);
+  }
+
+  static async view($business: any): Promise<any> {
+let $link: any, $why: any, $state: any; 
+$link = (await R.call(R.call(WhatsAppClientLink.query().where("business_id", R.prop($business, "id")), "orderByDesc", ["id"]), "first", []));
+$why = (await WhatsAppClientLinks.refusal($business));
+$state = (R.t($link) ? WhatsAppClientLinks.state($link) : null);
+return R.m(["can", ($why == null)], ["why", $why], ["hours", WhatsAppClientLinks.HOURS], ["link", (R.t($link) ? R.m(["state", $state], ["label", F.__((R.at(WhatsAppClientLinks.LABELS, $state) ?? $state))], ["created_by", R.prop($link, "created_by_name")], ["created_at", WhatsAppClientLinks.stamp(R.prop($link, "created_at"))], ["expires_at", WhatsAppClientLinks.stamp(R.prop($link, "expires_at"))], ["opened_at", WhatsAppClientLinks.stamp(R.prop($link, "opened_at"))], ["attempts", R.prop($link, "attempts")], ["problem", R.prop($link, "last_problem")], ["connected_at", WhatsAppClientLinks.stamp(R.prop($link, "connected_at"))], ["phone", R.prop($link, "connected_phone")]) : null)]);
   }
 }
 R.register(WhatsAppClientLinks)

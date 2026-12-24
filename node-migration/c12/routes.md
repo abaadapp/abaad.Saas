@@ -1,6 +1,6 @@
 # مسارات C12 — مولَّد: `node c12/routes.mjs` (لا يُحرَّر بيد)
 
-113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 92. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
+113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 93. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
 
 | الطريقة | المسار | الاسم | المتحكّم | الوسائط | الخدمات (مسح ثابت) | النوع | Node |
 |---|---|---|---|---|---|---|---|
@@ -61,7 +61,7 @@
 | GET | `/documents/templates` | documents.templates | DocumentTemplateController@index | auth → role:super_admin → tenant | PlatformDocuments, PlatformDocumentTemplate | read | node |
 | POST | `/documents/templates` | documents.templates.store | DocumentTemplateController@store | auth → role:super_admin → tenant | Activity, PlatformDocumentTemplate, DocumentForms | write | node |
 | PUT | `/documents/templates/{id}` | documents.templates.update | DocumentTemplateController@update | auth → role:super_admin → tenant | PlatformDocumentTemplate, DocumentForms, Activity | write | node |
-| GET | `/documents/templates/{id}/preview` | documents.templates.preview | DocumentTemplateController@preview | auth → role:super_admin → tenant | PlatformDocumentTemplate, PlatformDocuments, DocumentForms, Plan, PlatformDocument | read | — |
+| GET | `/documents/templates/{id}/preview` | documents.templates.preview | DocumentTemplateController@preview | auth → role:super_admin → tenant | PlatformDocumentTemplate, PlatformDocuments, DocumentForms, Plan, PlatformDocument | read | node |
 | GET | `/documents/templates/{id}/preview.pdf` | documents.templates.preview-pdf | DocumentTemplateController@previewPdf | auth → role:super_admin → tenant | PlatformDocuments, PlatformDocumentTemplate, Plan, DocumentForms, PlatformDocument | pdf | — |
 | GET | `/documents/{id}` | documents.show | DocumentController@show | auth → role:super_admin → tenant | PlatformDocument, Billing, PlatformDocuments | read | node |
 | POST | `/documents/{id}/cancel` | documents.cancel | DocumentController@cancel | auth → role:super_admin → tenant | PlatformDocument, Activity | write | node |

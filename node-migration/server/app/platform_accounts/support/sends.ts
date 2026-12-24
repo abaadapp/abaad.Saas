@@ -5,12 +5,11 @@ import { env } from '../../console/ctx.js'
 import { push, type Job } from '../../console/laravel_queue.js'
 import { PhpObject } from '../../console/php_serialize.js'
 import { K } from '../constants.js'
-import { NotPortedData } from '../../t12/panel_props.js'
 import * as Agreements from './agreements.js'
-import { filled, json, now, parse, routeUrl, stamp, str, truthy, type P, type Row } from './ctx.js'
-import { decryptString } from './crypt.js'
+import { json, now, parse, routeUrl, stamp, str, truthy, type P, type Row } from './ctx.js'
 import * as Docs from './documents.js'
 import * as Files from './files.js'
+import { hasSalesLine } from './whatsapp.js'
 import { linkDays, shareBlocker, shareState, shareUrl, snapshotOf } from './paper.js'
 const B = K.Billing, DOC = K.PlatformDocument, SF = K.SubscriptionFile, IS = K.InvoiceSends, R = 'super-admin.businesses.'
 
@@ -83,19 +82,6 @@ async function lead(x: P, b: Row): Promise<Row | null> {
   return (via ? await x.find('crm_leads', via) : null) ?? (await x.one('select * from crm_leads where converted_business_id = $1 order by id desc limit 1', [b.id])) ?? (phone ? await x.one('select * from crm_leads where phone = $1 order by id desc limit 1', [phone]) : null)
 }
 export const windowOpen = async (x: P, b: Row): Promise<boolean> => { const l = await lead(x, b); return l !== null && l.whatsapp_window_at !== null && parse(l.whatsapp_window_at) > now().minus({ hours: 24 }) }
-/** WhatsAppConnection::isUsable لخطٍّ تملكه المنصّة: موصولٌ برمزٍ لم ينتهِ. قفلُ الفوترة لأرقام المتاجر وحدها (WhatsAppBillingLock::applies) */
-function usable(c: Row): boolean {
-  if (c.link_type === 'own_app') throw new NotPortedData('platform line linked as own_app (WhatsAppOwnApp::sendAccount) — C16')
-  return ['active', 'reauthorization_required'].includes(c.status) && filled(c.phone_number_id) && filled(c.access_token) && filled(decryptString(c.access_token)) && (c.token_expires_at === null || parse(c.token_expires_at) > now())
-}
-/** CrmWhatsApp::line — رقمُ مبيعات أبعاد الموصول، أو رقمُ الإشعارات إن سُمح بمشاركته */
-export async function crmLine(x: P): Promise<Row | null> {
-  const line = (purpose: string) => x.one(`select * from whatsapp_connections where owner_type = 'platform' and purpose = $1 and status = 'active' order by id desc limit 1`, [purpose]), own = await line('crm_sales')
-  if (own && usable(own)) return own
-  if (String((await x.value("select value from settings where business_id is null and key = 'crm_whatsapp_shared' limit 1")) ?? '') !== '1') return null
-  const notices = await line('notifications')
-  return notices && usable(notices) ? notices : null
-}
 export async function contentBlocker(x: P, i: Row, kind: string): Promise<string | null> {
   if (i.status === B.CANCELLED) return x.__('الفاتورة ملغاة.')
   if (i.status !== B.PAID) return x.__('الفاتورة :n لم تُسدَّد بعد — الإرسالُ للعميل بعد تأكيد السداد. قبلَه حمّل الملفَّ أو شارك الوثيقةَ المبدئيّة يدويًّا.', { n: i.number })
@@ -108,7 +94,7 @@ export async function unavailable(x: P, b: Row, i: Row, kind: string): Promise<s
   const why = await contentBlocker(x, i, kind)
   if (why !== null) return why
   if (phoneOf(b) === null) return x.__('رقمُ العميل غيرُ صالح.')
-  if ((await crmLine(x)) === null) return x.__('رقم مبيعات أبعاد غير موصول — شارك الملفّ أو الرابط يدويًّا.')
+  if (!(await hasSalesLine(x))) return x.__('رقم مبيعات أبعاد غير موصول — شارك الملفّ أو الرابط يدويًّا.')
   return (await windowOpen(x, b)) ? null : x.__('نافذة محادثة واتساب مع العميل مغلقة (لم يكتب لرقم أبعاد خلال 24 ساعة) — شارك الملفّ أو الرابط يدويًّا.')
 }
 /** SendPlatformInvoiceWhatsApp::dispatch — صفُّ طابور Laravel نفسُه، يعالجه عاملُه */
@@ -134,7 +120,7 @@ export async function sendsState(x: P, b: Row, i: Row | null): Promise<Record<st
   for (const k of IS.KINDS) { blocked[k] = i ? await unavailable(x, b, i, k) : x.__('لا فاتورةَ لهذه الشركة.'); if (i) has[k] = (await contentBlocker(x, i, k)) === null }
   const link = i ? await shareUrl(x, i) : null
   return {
-    line: (await crmLine(x)) !== null, window_open: await windowOpen(x, b), blocked, paid: i?.status === B.PAID, has: i ? has : [], chat_url: phone ? 'https://wa.me/' + phone : null, link_url: link,
+    line: await hasSalesLine(x), window_open: await windowOpen(x, b), blocked, paid: i?.status === B.PAID, has: i ? has : [], chat_url: phone ? 'https://wa.me/' + phone : null, link_url: link,
     link: i ? { state: await shareState(x, i), expires_at: link ? (i.share_expires_at?.slice(0, 10) ?? null) : null, days: await linkDays(x) } : null,
     sends: (await x.q('select s.*, i.number as invoice_number from platform_invoice_sends s left join invoices i on i.id = s.invoice_id where s.business_id = $1 order by s.id desc limit 12', [b.id])).map((s) => ({
       id: s.id, kind: s.kind, status: s.status, error: s.error, invoice: s.invoice_number, at: s.created_at === null ? null : s.created_at.slice(0, 16) })),

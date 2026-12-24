@@ -95,6 +95,11 @@ return (R.same(R.prop($business, "whatsapp_mode"), WhatsAppMode.BUSINESS_OWN) ? 
 return (await WhatsAppFeature.platformFlag(WhatsAppFeature.GLOBAL_KEY, false));
   }
 
+  static async needsOwnNumberAddon($business: any): Promise<any> {
+
+return (R.t(PricingPolicy.isAddons($business)) && !R.t((await WhatsAppFeature.servicePurchased($business))));
+  }
+
   static async platformFlag($key: any, $default: any): Promise<any> {
 let $raw: any; $key = R.s($key); $default = R.t($default); 
 $raw = (await R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", $key]), "value", ["value"]));

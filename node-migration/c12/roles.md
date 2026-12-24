@@ -57,7 +57,7 @@
 | POST | `/plans` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/plans/{id}` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/plans/{id}/policy-price` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
-| DELETE | `/platform-attachments/{attachment}` | 419 | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
+| DELETE | `/platform-attachments/{attachment}` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/platform-attachments/{attachment}` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/platform-invoice-design` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/platform-invoice-design` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |

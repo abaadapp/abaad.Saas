@@ -4,6 +4,7 @@ import pathlib
 routes = pathlib.Path(__file__).resolve().parent.parent / 'server/start/routes.ts'
 s = routes.read_text()
 s = s.replace("router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])\n", '')  # admin.orders.destroy في routes_c8
+s = s.replace("router.put('/admin/orders/:number/items/:item', [T3dController, 'returnLine'])\n", '')  # admin.orders.items.update
 if 'routes_c8' not in s:
     s += "\nimport './routes_c8.js'\n"
 routes.write_text(s)
@@ -11,5 +12,5 @@ routes.write_text(s)
 vite = routes.parent.parent / 'vite.config.ts'
 s = vite.read_text()
 if 'allowedHosts' not in s:
-    assert '  resolve: {\n' in s
-    vite.write_text(s.replace('  resolve: {\n', "  server: { allowedHosts: ['ribbon.abaadapp.om'] },\n  resolve: {\n", 1))
+    assert 'export default defineConfig({\n' in s
+    vite.write_text(s.replace('export default defineConfig({\n', "export default defineConfig({\n  server: { allowedHosts: ['ribbon.abaadapp.om'] },\n", 1))

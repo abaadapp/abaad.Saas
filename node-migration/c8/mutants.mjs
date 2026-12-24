@@ -86,7 +86,6 @@ export default [
   [U, 'const next = address.is_default\n', 'const next = true\n', 'customer/حذف غير'],
   [U, 'order by id limit 1', 'order by id desc limit 1', 'customer/حذف الافتراضيّ'],
   [U, "if (!P.allows(c.user, 'settings'))", 'if (false)', 'customer/محو بلا'],
-  [U, "await db.query('delete from customers where id = $1', [customer.id])\n  await forgetPhoneReview(c.bid)", "await db.query('delete from customers where id = $1', [customer.id])", 'customer/محو'],
   [U, 'set deleted_at = null, updated_at = ${NOW} where id = $1`, [\n    customer.id,\n  ])\n  await forgetPhoneReview(c.bid)', 'set deleted_at = null, updated_at = ${NOW} where id = $1`, [\n    customer.id,\n  ])', 'customer/استعادة'],
   [U, 'set deleted_at = null, updated_at = ${NOW}', 'set deleted_at = null', 'customer/استعادة'],
   [P, "db.query('delete from cache where key = $1', [key(businessId)])", "db.query('select 1')", 'customer/إضافة'],
@@ -366,4 +365,10 @@ export default [
   ['transition.ts', 'left_shop: !cancelled && left', 'left_shop: left', 'question/خرج ثمّ أُلغي'],
   ['transition.ts', '  if (!P.may(c.user, MAY_CANCEL)) throw new Abort(403)\n}', '}', 'question/بلا,question/اللوحة بلا'],
   ['transition.ts', 'return question(await preparable(c))', 'return question(await findOrder(c))', 'question/ما لا'],
+  // تصحيحُ الفاتورة من اللوحة (الخدمةُ وطفراتُها عند C5)، ومحوُ العميل
+  ['order_edit.ts', '      branchId,\n', '      branchId: null,\n', 'edit/من فرعٍ مختار'],
+  ['order_edit.ts', 'c.wrote ||= x.wrote', '', 'edit/ملاحظة,edit/كمّيّةٌ تزيد وتبقى'],
+  ['order_edit.ts', 'for (const write of x.later) await write()', '', 'edit/بكاشيرٍ زال'],
+  [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", 'const PAPERS: string[] = []', 'customer/محو من له'],
+  [U, "await tx.query('delete from customers where id = $1', [fresh.id])", '', 'customer/محو'],
 ]

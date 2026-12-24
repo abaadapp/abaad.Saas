@@ -13,7 +13,7 @@ const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
 for (const k of ['token_hash', 'phone_hash_', 'nonce']) SECRET[k] = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hex»' : v)
 SECRET.review_token = (v) => (v === FIXED_TOKEN ? v : /^[A-Za-z0-9]{22}$/.test(v) ? '«review»' : v)
 const maskReview = (s) => s.replace(/(%2F)([A-Za-z0-9]{22})(?![A-Za-z0-9%])/g, (m, a, t) => (t === FIXED_TOKEN ? m : a + '«review»'))
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : v]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : k === 'snapshot' ? v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => (Math.abs(Date.parse(t.replace(' ', 'T') + '+04:00') - now) < 60000 ? '«now»' : t)) : v]))
 const byId = (a, b) => (a.id ?? 0) - (b.id ?? 0)
 /** صفوفُ جداولَ بعينها من مخطّط: القاعدةُ كلُّها تُقارَن بتجزئتها، ولا يُقرأ إلّا ما تبدّل */
 async function rowsOf(schema, tables) {

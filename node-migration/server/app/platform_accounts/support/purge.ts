@@ -30,11 +30,11 @@ const prefix = (): string => (env('BUSINESS_PURGE_OFFSITE_PREFIX', 'business-pur
 export const onSameServer = (): boolean => (diskName() ?? '') in LOCAL
 const fault = (x: P, type: string) => no(x, 'تعذّر الوصول إلى التخزين المستقلّ (:type) — أُلغي الحذف ولم يُمسّ شيء.', { type })
 function assertIndependent(x: P, name: string): void {
-  if (name === 'local') throw no(x, 'قرص النسخة الاحتياطية هو قرص الأرشيف نفسه — هذه ليست نسخة مستقلة. أُلغي الحذف ولم يُمسّ شيء.')
+  if (name === 'local') throw no(x, 'قرص النسخة الاحتياطية هو قرص الأرشيف نفسه — هذه ليست نسخة مستقلة. أُلغي الحذف.')
   if (!(name in LOCAL)) return
-  if (env('APP_ENV', 'production') === 'production' && !flag(env('BUSINESS_PURGE_ALLOW_LOCAL', 'false'))) throw no(x, 'قرص النسخة الاحتياطية محلّي على هذا الخادم — ليس تخزينًا مستقلًّا. أُلغي الحذف ولم يُمسّ شيء.')
+  if (env('APP_ENV', 'production') === 'production' && !flag(env('BUSINESS_PURGE_ALLOW_LOCAL', 'false'))) throw no(x, 'قرص النسخة الاحتياطية محلّي على هذا الخادم — ليس تخزينًا مستقلًّا. أُلغي الحذف.')
   const mine = LOCAL.local().replace(/\/+$/, ''), theirs = LOCAL[name]().replace(/\/+$/, '')
-  if (theirs !== '' && (mine === theirs || (mine + '/').startsWith(theirs + '/') || (theirs + '/').startsWith(mine + '/'))) throw no(x, 'قرص النسخة الاحتياطية يشترك في مجلّد الأرشيف نفسه — هذه ليست نسخة مستقلة. أُلغي الحذف ولم يُمسّ شيء.')
+  if (theirs !== '' && (mine === theirs || (mine + '/').startsWith(theirs + '/') || (theirs + '/').startsWith(mine + '/'))) throw no(x, 'قرص النسخة الاحتياطية يشترك في مجلّد الأرشيف نفسه — هذه ليست نسخة مستقلة. أُلغي الحذف.')
 }
 function assertOffsite(x: P): void {
   const name = diskName()
@@ -60,7 +60,7 @@ export async function gate(x: P): Promise<void> {
   if (env('QUEUE_CONNECTION', 'database') === 'sync') throw no(x, 'الطابور مضبوط على sync — لا تعمل المهامّ في الخلفية. لم يبدأ الحذف.')
   const on = await working()
   if (on === false) throw no(x, 'لا عامل طابور يعمل على هذا الخادم — لم يبدأ الحذف. شغّله ثمّ أعد المحاولة.')
-  if (on === null) throw no(x, 'تعذّر التحقّق من عامل الطابور على هذا الخادم — لم يبدأ الحذف. تحقّق بنفسك: pgrep -af "artisan queue:work"')
+  if (on === null) throw no(x, 'تعذّر التحقّق من عامل الطابور على هذا الخادم — لم يبدأ الحذف. تحقّق بنفسك: pgrep -fa "artisan queue:work"')
   assertOffsite(x)
 }
 

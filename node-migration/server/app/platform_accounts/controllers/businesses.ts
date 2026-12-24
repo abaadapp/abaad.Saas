@@ -297,6 +297,6 @@ async function cancelPendingPrints(x: P, b: Row): Promise<void> {
     const n = (await x.exec(`update print_jobs set status = 'cancelled', cancelled_at = $1, last_error = $2, updated_at = $1 where id = $3 and status = 'pending'`, [stamp(), x.__('أُغلق التجهيز بعد السداد لهذا النشاط قبل أن تُطبع.'), job.id])).count
     if (n !== 1) continue // أخذها صندوقٌ بينهما
     const number = await x.value('select i.number from customer_invoice_preparations p join customer_invoices i on i.id = p.customer_invoice_id and i.business_id = p.business_id where p.business_id = $1 and p.id = $2', [b.id, job.subject_id])
-    await x.log('status', 'ورقة الصندوق' + (truthy(number) ? ' للفاتورة ' + number : '') + ': أُلغيت قبل أن تُطبع — أُغلق التجهيز بعد السداد لهذا النشاط', { subject_id: Number(job.subject_id), subject_type: str(job.subject_type), business_id: Number(job.business_id) })
+    await x.log('status', 'ورقة الصندوق' + (truthy(number) ? ' للفاتورة ' + number : '') + ': ' + 'أُلغيت قبل أن تُطبع — أُغلق التجهيز بعد السداد لهذا النشاط', { subject_id: Number(job.subject_id), subject_type: str(job.subject_type), business_id: Number(job.business_id) })
   }
 }

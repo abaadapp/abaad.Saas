@@ -13,7 +13,7 @@ const PROFILES = {
   ready, 'بلا عامل': { BUSINESS_PURGE_ASSUME_WORKER: 'false' }, 'العاملُ يُسأل عنه الجهاز': { BUSINESS_PURGE_ASSUME_WORKER: null }, sync: { QUEUE_CONNECTION: 'sync' }, 'بلا قرص': { BUSINESS_PURGE_OFFSITE_DISK: null }, 'قرصٌ مجهول': { BUSINESS_PURGE_OFFSITE_DISK: 'nope' }, 'القرصُ نفسُه': { BUSINESS_PURGE_OFFSITE_DISK: 'local' }, 'قرصٌ يشترك في المجلّد': { BUSINESS_PURGE_LOCAL_ROOT: resolve(POC, 'laravel-ref/storage/app/private/copies') }, 'قرصٌ لا يُكتب فيه': { BUSINESS_PURGE_LOCAL_ROOT: '/proc/c12' },
   'بلا مفتاح': { BUSINESS_PURGE_ARCHIVE_KEY: null }, 'مفتاحٌ قصير': { BUSINESS_PURGE_ARCHIVE_KEY: 'base64:YWJj' }, 'مفتاحُ التطبيق': { BUSINESS_PURGE_ARCHIVE_KEY: app },
 }
-const at = process.argv.indexOf('--only'), only = at > 0 ? process.argv[at + 1] : null, but = process.argv.includes('--gate'), mutants = process.argv.includes('--run') // --only ready --run --ids … --out …: الطفراتُ تحت هذا الإعداد, servers = (a) => spawnSync('bash', [resolve(POC, 'servers.sh'), a], { stdio: 'ignore' })
+const at = process.argv.indexOf('--only'), only = at > 0 ? process.argv[at + 1] : null, but = process.argv.includes('--gate'), mutants = process.argv.includes('--run'), servers = (a) => spawnSync('bash', [resolve(POC, 'servers.sh'), a], { stdio: 'ignore' }) // --only ready --run --ids … --out …: الطفراتُ تحت هذا الإعداد
 if (existsSync(KEPT)) renameSync(KEPT, FILE) // تشغيلٌ سابقٌ قُطع
 copyFileSync(FILE, KEPT); let bad = 0
 const back = () => { if (existsSync(KEPT)) renameSync(KEPT, FILE); rmSync(copies, { recursive: true, force: true }); servers('stop-keep-db'); servers('start') }

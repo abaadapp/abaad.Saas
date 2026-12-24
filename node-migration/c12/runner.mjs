@@ -69,6 +69,13 @@ async function send(baseUrl, step, dflt) {
 const plantFault = ({ table, on = 'insert', when = '', times = 1e9, code = '23514' }) => q(`create sequence c12_faults;
   create function c12_fault() returns trigger language plpgsql as $$ begin if nextval('c12_faults') <= ${times} then raise exception 'c12 fault' using errcode = '${code}'; end if; return new; end $$;
   create trigger c12_fault before ${on} on "${table}" for each row ${when ? `when (${when})` : ''} execute function c12_fault()`)
+/** ما قيل بعد هذه الخطوة نفسِها (شريطٌ وأخطاء): الخطوةُ التالية تمحوه من الجلسة فلا يظهر في مقارنتها الأخيرة */
+async function words(step, def) {
+  const as = step.as ?? def.as
+  if (step.parallel || !as) return null
+  const p = await payload((await actor(as)).sid)
+  return p && { toast: p.toast ?? null, errors: p.errors?.default?.messages ?? null, link: p.agreement_link ? 1 : 0 }
+}
 /** عاملُ الطابور الحقيقيّ عند Laravel، مهمّةً واحدة: الصفُّ كتبه أيُّ النظامين، والتنفيذُ واحد */
 const worker = () => execFileSync('php', ['artisan', 'queue:work', '--once', '--queue=default', '--tries=1'], { cwd: resolve(import.meta.dirname, '../laravel-ref'), stdio: 'ignore', timeout: 120000 })
 /** ما وصل المستقبِل: الرمزُ يُحجب بعد أن يُطابَق ببصمته المحفوظة */
@@ -88,10 +95,10 @@ export async function side(baseUrl, def) {
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
   if (def.logoOf) { const d = resolve(import.meta.dirname, '../laravel-ref/storage/app/public/logos'); mkdirSync(d, { recursive: true }); writeFileSync(resolve(d, 'c12-old.png'), 'x') }
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
-  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
+  const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = [], said = []
   if (def.fault) await plantFault(def.fault)
   const mail = def.mail === 'taken' ? await sink(Number(process.env.C12_SMTP)) : null; mails.length = 0 // `mail`: ‏'taken' يستقبله مستقبِلٌ على هذا الجهاز، و'refused' لا أحدَ على المنفذ
-  try { for (const step of def.steps) if (step.sql) await q(step.sql); else if (step.do) await step.do(q); else if (step.work) worker(); else replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
+  try { for (const step of def.steps) if (step.sql) await q(step.sql); else if (step.do) await step.do(q); else if (step.work) worker(); else { replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)); said.push(await words(step, def)) } } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
   for (const r of replies.flat()) settle(r)
   if (def.mail) { mail?.close(); replies.push({ status: 200, headers: {}, text: '', page: null, json: await posted() }) }
   if (def.logoOf) { // `logoOf`: شعارُ الشركة على القرص — أبعادُه، وهل بقي ملفُّه السابق (logos/c12-old.png)
@@ -100,7 +107,7 @@ export async function side(baseUrl, def) {
   }
   const sessions = {}
   for (const who of new Set(def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
+  return { replies, said, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -147,6 +154,10 @@ export function compare(def, l, n) {
     for (const p of Object.values(l.sessions)) { if (p?.toast?.msg) for (const v of secrets) p.toast.msg = p.toast.msg.replace(new RegExp(` · [^·]*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') }
     const seen = JSON.stringify([n.sessions, n.entered, n.replies.flat().map((r) => [r.json, r.page?.props])])
     for (const v of secrets) if (seen.includes(JSON.stringify(v).slice(1, -1))) diffs.push({ what: 'C12-3 كلمةُ المرور في جلسة Node أو ردّه', laravel: null, node: '«موجودة»' })
+  }
+  if (!def.anyOrder) for (const [i, a] of l.said.entries()) { // C12-3: Laravel يُلحق كلمةَ المرور بالشريط؛ C12-9: نصُّ الاستعلام
+    const plain = (w, cut) => JSON.stringify(w && cut && w.toast?.msg ? { ...w, toast: { ...w.toast, msg: secrets.reduce((m, v) => (m.endsWith(v) ? m.slice(0, m.lastIndexOf(' · ')) : m), w.toast.msg) } } : w)?.replace(/SQLSTATE\[(\w+)\](?:[^"\\]|\\.)*/g, 'SQLSTATE[$1]')
+    if (plain(a, true) !== plain(n.said[i], false)) diffs.push({ what: `ما قيل ${i}`, laravel: a, node: n.said[i] })
   }
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))

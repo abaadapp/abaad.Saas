@@ -239,3 +239,19 @@ Schedule::command('images:optimize', ['--apply', '--limit='.(int) config('images
 Schedule::command('images:optimize', ['--backlog', '--limit='.(int) config('images.backlog_batch', 10)])
     ->everyTenMinutes()->withoutOverlapping()->runInBackground()
     ->when(fn () => (bool) config('images.backlog', true) && (\App\Support\ImageState::waiting() !== [] || \App\Support\ImageState::missed() !== null));
+
+/*
+ * ═══ ومهمّةٌ واحدةٌ لكلّ موعد — لكلّ ما كُتب أعلاه ═══
+ *
+ * ‏`withoutOverlapping` يمنع أن يجري تشغيلان **معًا**، ويحرّر قفلَه حين ينتهي أوّلُهما:
+ * فتشغيلٌ ثانٍ في الدقيقة نفسها بعده بثانيةٍ يجري كاملًا — بريدٌ مرّتين. و`onOneServer`
+ * يكتب صفًّا في `cache_locks` باسم المهمّة ودقيقتها ولا يحرّره: من سبق شغّلها، والآخرُ يتخطّى.
+ *
+ * ويقع ذلك حين يعمل مجدولان معًا: سطرُ cron مكرّر، أو خادمٌ ثانٍ، أو مجدولُ Node أثناء
+ * النقل — وهو يطالب بالصفّ نفسِه (`node-migration/docs/SCHEDULER-CUTOVER-PLAN.md`).
+ *
+ * في آخر الملفّ قصدًا: يشمل كلَّ سطرٍ فوقه، فمهمّةٌ تُضاف غدًا تُكتب قبله (يحرسه اختبار).
+ */
+foreach (Schedule::events() as $event) {
+    $event->onOneServer();
+}

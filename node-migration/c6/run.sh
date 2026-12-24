@@ -22,7 +22,7 @@ step papers node c6/papers.mjs
 step public node c6/public.mjs
 step pdfs node c6/pdfs.mjs
 # عالمُ C9 (بذورُه وبديلُه) لإشعار دفع طلب المتجر: يعدّل ثلاثة ملفّاتٍ في laravel-ref وتُعاد كما كانت ولو قُطع
-touched=(laravel-ref/.env laravel-ref/app/Providers/AppServiceProvider.php laravel-ref/app/Support/Website/Domain/ManualDnsProvider.php)
+touched=(laravel-ref/.env laravel-ref/app/Providers/AppServiceProvider.php laravel-ref/app/Support/Website/Domain/ManualDnsProvider.php laravel-ref/app/Support/Store/Paymob.php)
 stub=
 undo() { [ -z "$stub" ] || kill "$stub" 2>/dev/null; for f in "${touched[@]}"; do [ ! -f "c6/results/kept/$(basename "$f")" ] || cat "c6/results/kept/$(basename "$f")" > "$f"; done; rm -rf c6/results/kept; }
 [ ! -d c6/results/kept ] || undo # بقيت من تشغيلٍ قُتل
@@ -30,6 +30,8 @@ mkdir -m 700 c6/results/kept
 for f in "${touched[@]}"; do cp -p "$f" "c6/results/kept/$(basename "$f")"; done
 trap undo EXIT
 python3 c9/hooks.py
+# ثابتُ عنوان Paymob منفذٌ مغلقٌ في المرجع (C13): هنا بديلُ C9 المحلّيّ، ويُعاد مع ما أُعيد
+sed -i "s#'http://127.0.0.1:9'#'http://127.0.0.1:8980/oman.paymob.com'#" laravel-ref/app/Support/Store/Paymob.php
 curl -s -m 2 -o /dev/null http://127.0.0.1:8980/__calls || { node c9/stub.mjs > c6/results/c9-stub.log 2>&1 & stub=$!; sleep 1; }
 bash c6/servers.sh start > /dev/null
 step store-intents node c6/store_intents.mjs

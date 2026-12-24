@@ -222,6 +222,62 @@ class SubscriptionGraceTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    /**
+     * كلُّ ما يُرسل لمتجرٍ لم يجدّد، يومًا بيوم — كما يجري الأمرُ في 07:30.
+     *
+     * @return array<int, string> اليومُ بعد الانتهاء ← «المرحلة:العدد»
+     */
+    private function noticesByDay(int $graceDays): array
+    {
+        $this->travelTo(now()->startOfDay()->setTime(7, 30));
+        $this->tenant(now()->toDateString(), $graceDays);
+        $start = now()->copy();
+        $sent = [];
+
+        foreach (range(0, $graceDays + 3) as $day) {
+            $this->travelTo($start->copy()->addDays($day));
+            Mail::fake();
+            $this->artisan('subscriptions:notify')->assertSuccessful();
+            foreach (Mail::sent(SubscriptionNoticeMail::class) as $mail) {
+                $sent[$day] = $mail->stage.':'.$mail->days;
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * بمهلة أسبوعٍ (الافتراضيّ) كان إنذارُ «قبل الإقفال بأسبوع» لا يقع أبدًا: أسبوعٌ قبل الإقفال
+     * هو يومُ الانتهاء نفسُه وله رسالتُه، وأوّلُ يومٍ بعده يقول «بقي ٦». فلا يصل التاجرَ شيءٌ حتى
+     * آخر يوم. فصار يُرسل في أوّل أيّام المهلة — بالعدد الصحيح.
+     */
+    public function test_the_default_week_of_grace_is_announced_on_its_first_day(): void
+    {
+        $this->assertSame([0 => 'today:0', 1 => 'grace:6', 6 => 'grace:1', 8 => 'locked:0'], $this->noticesByDay(7));
+    }
+
+    public function test_a_longer_grace_is_announced_a_week_before_the_lock_as_before(): void
+    {
+        $this->assertSame([0 => 'today:0', 1 => 'grace:7', 7 => 'grace:1', 9 => 'locked:0'], $this->noticesByDay(8));
+    }
+
+    public function test_a_two_week_grace_says_nothing_on_its_first_day(): void
+    {
+        $this->assertSame([0 => 'today:0', 7 => 'grace:7', 13 => 'grace:1', 15 => 'locked:0'], $this->noticesByDay(14));
+    }
+
+    /** ومهلةٌ أقصرُ من أسبوعٍ كما كانت: يومٌ قبل الإقفال وحدَه — لا رسالةَ كلَّ يوم */
+    public function test_a_grace_shorter_than_a_week_keeps_its_single_notice(): void
+    {
+        $this->assertSame([0 => 'today:0', 5 => 'grace:1', 7 => 'locked:0'], $this->noticesByDay(6));
+    }
+
+    /** ومهلةُ يومٍ واحد: يومُ الانتهاء ثمّ الإقفال — لا «يتوقّف بعد ٠ يومًا» */
+    public function test_a_one_day_grace_never_says_zero_days(): void
+    {
+        $this->assertSame([0 => 'today:0', 2 => 'locked:0'], $this->noticesByDay(1));
+    }
+
     public function test_a_disabled_business_gets_no_renewal_notice(): void
     {
         // إنذارُ تجديدٍ لمن عُطّل بقرارٍ تضليل: التجديد لن يفتح بابه

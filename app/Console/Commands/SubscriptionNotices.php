@@ -41,7 +41,7 @@ class SubscriptionNotices extends Command
      */
     private const BEFORE = [14, 7, 1];
 
-    /** أيّامٌ قبل الإقفال في المهلة — المهلةُ أسبوعٌ افتراضًا */
+    /** أيّامٌ قبل الإقفال في المهلة — والأسبوعُ منها يُضبط على طول المهلة: `graceNotices` */
     private const GRACE = [7, 1];
 
     public function handle(): int
@@ -162,7 +162,22 @@ class SubscriptionNotices extends Command
             return $this->lockedToday($business) ? ['locked', 0] : null;
         }
 
-        return in_array($graceLeft, self::GRACE, true) ? ['grace', $graceLeft] : null;
+        return in_array($graceLeft, $this->graceNotices($business), true) ? ['grace', $graceLeft] : null;
+    }
+
+    /**
+     * الأيّامُ الباقيةُ من المهلة التي يُنذَر فيها هذا المتجر.
+     *
+     * بمهلةِ أسبوعٍ — وهي الافتراض — يقع «قبل الإقفال بأسبوع» على يوم الانتهاء
+     * نفسِه، وله رسالتُه (`today`)، وأوّلُ يومٍ بعده يبقى منه ستّة. فكان إنذارُ
+     * الأسبوع لا يخرج أبدًا، ولا يصل التاجرَ شيءٌ حتى آخر يوم. فيُرسل في أوّل
+     * أيّام المهلة. وما طال عن أسبوعٍ أو قصُر عنه فكما كان.
+     *
+     * @return list<int>
+     */
+    private function graceNotices(Business $business): array
+    {
+        return Tenancy::graceDaysFor($business) === 7 ? [6, 1] : self::GRACE;
     }
 
     /**

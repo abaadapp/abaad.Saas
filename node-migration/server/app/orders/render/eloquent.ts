@@ -1,4 +1,4 @@
-/** C8 — ما تكتبه أفعالُ القسم من Eloquent ولا تعرفه مكتبةُ C15: ‎increment/decrement‎ (بمنطق نقل C9 ‏website/front/runtime) و‎attach‎ و‎syncOriginalAttribute‎ */
+/** C8 — ما تكتبه أفعالُ القسم من Eloquent ولا تعرفه مكتبةُ C15: ‎increment/decrement/fromRaw‎ (بمنطق نقل C9 ‏website/front/runtime) و‎attach‎ و‎syncOriginalAttribute‎ */
 import { Builder, exec, Raw, Relation } from '../../pdf/runtime/eloquent.js'
 import { R } from '../../pdf/runtime/index.js'
 import { Model } from '../../invoices/render/runtime.js'
@@ -15,6 +15,10 @@ Object.assign(Builder.prototype, {
   },
   decrement(this: any, c: any, by: any = 1, extra: any = null): Promise<number> {
     return this.update(R.m([R.s(c), new Raw(`${column(c)} - ${amount(by)}`)], ...R.arr(extra)))
+  },
+  fromRaw(this: any, text: any, values: any = null) {
+    this.subFrom = { t: R.s(text), v: R.vals(R.arr(values)) }
+    return this
   },
 })
 /** ‎Model::incrementOrDecrement‎: الصفُّ يُزاد في القاعدة ولو كان محذوفًا (بلا نطاقات)، والنموذجُ في الذاكرة معه */

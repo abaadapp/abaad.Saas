@@ -132,6 +132,7 @@ Carbon::setTestNow($old->copy()->subDays(2)); $member->update(['allow_credit_sal
 $bill($ownerE, $member, 30, $be); $call($ownerE, 'POST', '/admin/customer-invoices/'.App\Models\CustomerInvoice::where('customer_id', $member->id)->latest('id')->value('id').'/credit-note', ['amount' => 4.5, 'tax_amount' => 0, 'reason' => 'تصحيح', 'basis' => App\Models\CustomerCreditNote::ERROR, 'token' => 'c8-credit'], $be); Carbon::setTestNow($old);
 $call($ownerE, 'DELETE', '/admin/orders/'.$made['m5']->number, [], $be); // تُردّ نقاطُه المستبدَلة وتُسحب المكتسبة
 $sell('twin1', 'مكتمل', [[$rose, 1]], ['customer_id' => $newer->id, 'customer' => $newer->name], $ownerE, $be); Carbon::setTestNow($old->copy()->subDays(90)); $sell('twin2', 'مكتمل', [[$rose, 1]], ['customer_id' => $older->id, 'customer' => $older->name], $ownerE, $be); Carbon::setTestNow();
+require __DIR__.'/seed_boutique.php';
 $off = DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.posted', true)->whereIn('e.business_id', [1, 2, 5])->selectRaw('sum(l.debit) - sum(l.credit) as d')->value('d');
 if (abs((float) $off) > 0.0005) { fwrite(STDERR, "الميزان: $off\n"); exit(1); }
 echo 'c8 seed: '.(count($made) + 2)." طلبًا، $calls طلب HTTP، والدفترُ متوازن\n";

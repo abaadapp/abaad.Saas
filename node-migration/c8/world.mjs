@@ -148,6 +148,10 @@ async function orders() {
   id.g_theirs = Number((await q("select id from products where business_id = 2 and name = 'C8 صنف الجار'"))[0].id); id.g_rose = Number((await q("select id from products where business_id = 5 and name = 'C8 وردة البوّابة'"))[0].id)
   id.g_big = Number((await q('select id from product_variants where product_id = $1 order by id', [id.g_rich]))[0].id); id.g_bear = Number((await q("select id from addons where name = 'C8 دبدوب'"))[0].id); id.g_candle = Number((await q("select id from addons where name = 'C8 شمعة'"))[0].id)
   // طلباتُ الإلغاء كما باعها الصندوق: لا يُبدَّل فيها شيء
+  // قطعُ البوتيك: لكلّ طلبٍ رقمُه، ومستحقّاتُ مكوّناته، وما ينتظر جوابًا من صفوف حاله وإشعاراته
+  for (const [table, key] of [['boutique_component_dues', 'due'], ['boutique_piece_checks', 'check'], ['boutique_returns', 'back']]) for (const r of await q(`select o.client_uuid as u, x.id from ${table} x join orders o on o.id = x.order_id where o.client_uuid like 'c8-b-%' order by x.id`)) (id[`${key}_${r.u.slice(3)}`] ??= []).push(Number(r.id))
+  for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-b-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
+  for (const [k, qty] of [['c2-done', 1], ['c2-gone', 3]]) { const [r] = await q("select o.number, i.id from orders o join order_items i on i.order_id = o.id where o.business_id = 1 and o.status = 'مكتمل' and i.boutique_id is not null and i.quantity = $1 and o.client_uuid like 'c2-%' order by o.id desc limit 1", [qty]); id[`n_${k}`] = r.number; id[`i_${k}`] = Number(r.id) }
   for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit', 'q-due', 'q-cheque']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }
   await order('neighbour', { number: 'C8-NB1' }) // رقمٌ لا يحمله طلبٌ في المتجر الأوّل
   await order('nobranch', { branch_id: null })

@@ -3,7 +3,8 @@
  "rules": [
   { "match": " @", "owner": "C9", "by": "C", "why": "answered by C9's host middleware (front/door.ts), not by a row of the route table" },
   { "match": "Admin\\\\ExpenseController|Admin\\\\ExpenseTypeController|FinancialAttachmentController|admin/expenses", "owner": "C11", "by": "O" },
-  { "match": "BranchTransferController|SupplyRequestController", "owner": "L-T5B", "by": "C" },
+  { "match": "SupplyRequestController", "owner": "C14", "by": "O" },
+  { "match": "BranchTransferController", "owner": "L-T5B", "by": "C" },
   { "match": "StockCountController", "owner": "L-T5B", "by": "C" },
   { "match": "PaymentLinkController", "owner": "C7", "by": "C" },
   { "match": "PublicDocumentController", "owner": "C6", "by": "C" },
@@ -12,6 +13,7 @@
   { "match": "DocumentTemplateController|SuperAdmin\\\\BusinessController", "owner": "C12", "by": "C" },
   { "match": "SuperAdmin\\\\(WhatsApp|Instagram|ChannelAutomations)", "owner": "C16", "by": "O" },
   { "match": "PageController|^ExportController|ReportExportController", "owner": "C2", "by": "O" },
-  { "match": "Crm|ConversationController|SupportAttachmentController", "owner": "L-T12", "by": "C" }
+  { "match": "ConversationController|SupportAttachmentController|CrmAttachmentController", "owner": "C14", "by": "O" },
+  { "match": "CrmController|CrmSignupDocumentController", "owner": "C5", "by": "O" }
  ]
 }

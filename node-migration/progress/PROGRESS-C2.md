@@ -1,7 +1,7 @@
 # PROGRESS C2 — Report data services and PDF replacement study
 
 ## 1. Updated
-2026-12-24 06:35 UTC · head: last commit of `migration/c2-reports` · session continued after the 22:40 inbox line.
+2026-12-24 10:17 UTC · head: last commit of `migration/c2-reports` · inbox read up to 2026-12-24 09:51 UTC. **Everything asked of C2 in that inbox is done and pushed.** To resume: read section 3, then the inbox.
 
 ## 2. Done (verified)
 Measured on a local merge that is never pushed: `migration/integration` + `migration/c15-pdf` (`13130a7cd`) + `migration/nodejs` (`b9bf84606`) + this branch + `c2/hooks.py`. `laravel-ref` is taken from the same commit; Laravel's own code is unchanged since `f5ead077c`.
@@ -30,6 +30,12 @@ Measured on a local merge that is never pushed: `migration/integration` + `migra
 7. **LiveStamp on the marketing workbook, first run of round 5 (inbox of 24 December, 09:51): cause found, in my tool, not in Node.** Laravel writes the stamp after the answer has been sent (`terminating`, `app/Providers/AppServiceProvider.php:63`); `c2/http.mjs` waited 15 ms and then read it. Measured on `reports/marketing/export/xlsx`, 60 requests each: idle, Laravel's stamp came after at most 14.2 ms; with six other requests running, 3 of 60 came later than 15 ms (at most 22.1 ms). It always came. I hit the same difference once today (Laravel none, Node one). The tool now waits up to 3 seconds when a log row was written, and a stamp still missing then counts as a difference. It also waits after its repeated workbook requests, so that a late stamp cannot land in the next check. No comparison was loosened.
    The rest of that line (finding 8, add-on and agreement shops as actors) is points 1 and 2; round 5 measured my code from before the fix.
 8. **`t3d`: cause proven, still a FAIL, not mine to fix.** See section 7 and C2-11.
+
+**`run-all.sh` on the local merge: red (exit 1), nothing of it in C2's routes.** Pass: t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d (this time; the fault is still there, point 8), t5-0, t5b, auto-fn, auto-scn, manifest. Fail:
+- `t5a` 2 of 1,211: `/admin/products?a.b=1` comes back as `a_b` (C14/T5B, known). `t5lang` 4 of 11: `npm run build` in a clean copy (C9, known).
+- `auto-get --full`: 157 differences in 72,187 requests, no 501, in 18 routes: papers of orders, customers and invoices, `whatsapp-inbox`, platform PDF and workbooks. **None under `reports`, `dashboard` or `export`; the 40 of `reports/orders` are gone.**
+- `auto/addon-shops.mjs` (from `migration/nodejs`): 933 checks, 0 answers of 501, 30 differences, none on a page of C2.
+The steps of C1, C3 to C7, C9 to C12, C14 and C16 were not run by me. `c2/run.sh` was repeated afterwards with the final tool, beside the running `auto-get`: PASS on the first run.
 
 **Earlier answer (19:55, 20:05, 20:10), kept for reference; points 1 and the `run-all` paragraph are superseded by the list above**
 
@@ -73,7 +79,7 @@ Mistakes of mine found in this round, both invisible to the earlier "0 failed":
 ## 7. Needs from others / questions for the coordinator
 - **C8 and C13, payment links: who creates them.** C2 creates the paid links of shop 1, through Laravel's own signed webhook. C8 creates its rows in shops 1 and 7 for payments that carry no link. `c8/world.mjs` takes the first 12 payments of shop 1 that are not cancelled; `c2/seed.php` now makes sure that at least 12 without a link come before its own, and stops the seed if not. No constraint is relaxed, no duplicate is skipped silently, C8 changes nothing. C8 may still add `and not exists (select 1 from customer_payment_links l where l.customer_payment_id = p.id)` to be independent of the order. The dummy keys of shop 3 are now stored encrypted, so C8's re-sealing is no longer needed (harmless).
 - **T3D owner (L-T5B/T3D), failure in group X, "two lines of one order together": please treat it as an open FAIL.** Cause: `app/Support/OrderCorrection.php:67` compares the tax of the order as it was loaded with lines read fresh from the database, before the transaction and the lock (line 98). If the other request commits in between, Laravel refuses a valid correction with "VAT settings have changed". Nothing wrong is written and a retry succeeds. Proof without a race: `php c2/stale_tax.php`. The check expects both requests to pass every time, which Laravel does not guarantee. Your decision: accept "one refused with exactly this message, nothing written" as a named case, or raise the Laravel fault with the owner. I changed neither the test nor Laravel.
-- **C13, `auto-get`:** apply `python3 c2/hooks.py` after your merge (or copy its one change to `servers.sh`). On my local merge all 53 routes under `reports`, `dashboard`, `export` and the workbook routes have 0 differences out of 334 routes compared. Differences seen elsewhere: `/admin/products*` because my copy had no `sharp` package (C14's), 5 under `whatsapp-inbox` (C16) and a few platform PDF and workbook bytes.
+- **C13, `auto-get`:** you already took the single query plan into `servers.sh` (round 6), thank you; `c2/hooks.py` then changes nothing.
 - **C15:** switch shop 1's gateway on in `c15/seed.php`, or add a shop that has it on.
 - For C3: `cogsFor`, `operatingExpenses`, `netRevenue` need only a plain `Ctx` object (`db, bid, locale, user: null, now, cap: null`), no HTTP context; the function oracle calls them that way.
 - Owner decisions listed at the end of the PDF study.

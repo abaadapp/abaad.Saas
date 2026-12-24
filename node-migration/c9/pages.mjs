@@ -26,7 +26,7 @@ function untie(path, a, b) {
   if (key) { p.reviews = ties(before[0], key, before[1], cut); r.reviews = ties(before[1], key, before[0], cut) }
   for (const k of ['products', 'customers']) { const was = [p[k], r[k]]; p[k] = ties(was[0], (o) => o.label ?? o.name, was[1], { tail: true }); r[k] = ties(was[1], (o) => o.label ?? o.name, was[0], { tail: true }) }
 }
-let n = 0; const bad = [], gp = gaps()
+let n = 0; const bad = [], gp = gaps(); if (process.argv.includes('--shared')) gp.props = gp.props.filter((x) => x.path === 'liveStamp') /* والمشتركاتُ الثماني معها */
 await world([...ACTORS, 'node:super'], async () => {
   await stub(GOOGLE)
   // ما تكتبه القراءةُ أوّلَ مرّةٍ (ختمُ المزامنة والذاكرة) لا يُنسب لمن سبق: تُسخَّن مرّةً لكلّ متجر

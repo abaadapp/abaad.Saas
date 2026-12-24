@@ -1,6 +1,7 @@
 // C3 — أثناء التحويل قد يعمل الطرفان معًا خطأً: لا أمرَ مجدولًا يجري مرّتين في موعده، ولا مهمّةَ طابورٍ يأخذها عاملان. على نسخةٍ من القاعدة؛ لا مجدولَ ولا عاملَ دائم
 //   node --import …/ts-exec c3/two-owners.mjs
 import { execFileSync, spawn } from 'node:child_process'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, db, POC } from '../t2/lib.mjs'
 const parent = process.env.ABAAD_POC_DB, name = parent + '_own'; let bad = 0, n = 0
@@ -10,7 +11,7 @@ await Promise.all([...Array(12)].map(() => q('select 1'))) // وصلاتُ ال�
 const env = { ...process.env, ABAAD_POC_DB: name, DB_DATABASE: name, QUEUE_CONNECTION: 'database' }
 const pg = (await import('../server/node_modules/pg/lib/index.js')).default; const pool = new pg.Pool({ ...db.options, database: name, max: 8 }); const Q = async (s, p = []) => (await pool.query(s, p)).rows
 if ((await Q('select current_database() d'))[0].d !== name) throw new Error('not on the copy')
-const S = await import(resolve(POC, 'server/app/console/schedule.js')), { DateTime, APP_TZ } = await import(resolve(POC, 'server/app/console/clock.js'))
+const S = await import(resolve(POC, 'server/app/console/schedule.js')), { DateTime, APP_TZ, freeze } = await import(resolve(POC, 'server/app/console/clock.js'))
 const oracle = (...a) => execFileSync('php', [resolve(import.meta.dirname, 'schedule-oracle.php'), ...a], { encoding: 'utf8', env })
 const T = '2026-03-10 01:30', at = DateTime.fromSQL(T, { zone: APP_TZ }), entry = (c) => S.SCHEDULE.find((e) => e.command === c), idx = (c) => S.SCHEDULE.indexOf(entry(c))
 const owned = (c) => S.ownedByNode(c)
@@ -30,6 +31,30 @@ try {
   { await Q('delete from cache_locks'); const c = RISKY[0]; oracle(`--mutex=${idx(c)}:take`); let ran = 0; ok('Laravel still busy with the previous run: Node stays out', (await S.runOwned(pool, entry(c), at, async () => { ran++ }, owned(c))) === 'overlapping' && ran === 0) }
   ok('nothing is owned by default', S.ownedByNode('').length === 0 && S.ownedByNode(null).length === 0 && (await S.runOwned(pool, entry(RISKY[0]), at, async () => { throw new Error('ran') }, S.ownedByNode(''))) === 'not-ours')
   { let e = null; try { S.ownedByNode('finance:post-missing-sale') } catch (x) { e = x }; ok('a misspelt name is refused', /no such schedule entry/.test(e?.message ?? '')) }
+
+  // ── الجدولُ كلُّه بـ`schedule:run` الحقيقيّ: كلُّ مدخلٍ عند موعده، يسبق Node مرّةً ويسبق Laravel مرّة. لا أمرَ يجري: البديلُ يكتب سطرَه ──
+  { const fake = resolve(POC, 'results/c3-fake-php'), log = resolve(POC, 'results/c3-fake-php.log'); writeFileSync(fake, `#!/bin/sh\nshift\necho "$*" >> "${log}"\n`); chmodSync(fake, 0o755)
+    const variants = { default: {}, 'own prefix': { CACHE_PREFIX: 'shop_' }, 'app name with spaces and marks': { CACHE_PREFIX: undefined, APP_NAME: 'Abaad POS! 2' } }
+    const php = (t, extra) => { rmSync(log, { force: true }); execFileSync('php', [resolve(import.meta.dirname, 'schedule-run.php'), t], { encoding: 'utf8', env: { ...env, ...extra, PHP_BINARY: fake } }); return existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((l) => l.replace(/['"]/g, '')) : [] }
+    // أقلُّ دقائقَ تغطّي كلَّ مدخل: أوّلُ شهرٍ ويومُ اثنين
+    const left = new Set(S.SCHEDULE), minutes = []; for (let t = DateTime.fromISO('2026-06-01T00:00', { zone: APP_TZ }); left.size && t.day < 9; t = t.plus({ minutes: 5 })) { const due = S.dueAt(t); if (due.some((e) => left.has(e))) { due.forEach((e) => left.delete(e)); minutes.push(t) } }
+    ok('the chosen minutes cover all 36 entries', left.size === 0 && S.SCHEDULE.length === 36, `${left.size} left`)
+    for (const [label, extra] of Object.entries(variants)) {
+      const was = {}; for (const [k, v] of Object.entries(extra)) { was[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v }
+      const some = label === 'default' ? minutes : minutes.slice(0, 3); let twice = 0, none = 0, seen = 0
+      for (const [i, t] of some.entries()) {
+        await Q('delete from cache_locks'); const at = t.toFormat('yyyy-MM-dd HH:mm:') + '07', due = S.dueAt(t); freeze(at); const ran = Object.fromEntries(due.map((e) => [e.command, 0])), node = async () => { for (const e of due) await S.runOwned(pool, e, t, async () => { ran[e.command]++ }, S.SCHEDULE) }, laravel = () => php(at, extra).forEach((c) => { ran[c] = (ran[c] ?? 0) + 1 })
+        if (i % 2) { laravel(); await node() } else { await node(); laravel() }
+        // والأوّلُ يُنسى ويُسأل ثانيةً في الدقيقة نفسها، بعد أن انتهى الاثنان
+        if (i % 2) await node(); else laravel()
+        for (const [c, k] of Object.entries(ran)) { seen++; if (k > 1) { twice++; console.log(`      twice: ${c} at ${at}`) } if (k === 0) { none++; console.log(`      never: ${c} at ${at}`) } }
+      }
+      ok(`schedule:run and Node, ${label}: ${seen} due runs, each exactly once`, seen > 0 && !twice && !none, `twice ${twice}, never ${none}`)
+      for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v
+    }
+    { await Q('delete from cache_locks'); const t = minutes[1], due = S.dueAt(t); freeze(t.toFormat('yyyy-MM-dd HH:mm:') + '07'); let n = 0; for (const e of due) await S.runOwned(pool, e, t, async () => { n++ }, S.SCHEDULE); ok('(control) without a shared claim Laravel would run them again', n === due.length && (await Q('delete from cache_locks returning 1')).length > 0 && php(t.toFormat('yyyy-MM-dd HH:mm:') + '07', {}).length === due.length); freeze(null) }
+  }
+  for (const [k, v] of [['CACHE_STORE', 'redis'], ['CACHE_STORE', 'file'], ['DB_CACHE_LOCK_TABLE', 'other_locks'], ['DB_CACHE_LOCK_CONNECTION', 'other']]) { const was = process.env[k]; process.env[k] = v; let e = null, ran = false; await Q('delete from cache_locks'); try { await S.runOwned(pool, entry(RISKY[0]), at, async () => { ran = true }, owned(RISKY[0])) } catch (x) { e = x } if (was === undefined) delete process.env[k]; else process.env[k] = was; ok(`${k}=${v}: Node refuses to run`, e !== null && !ran) }
 
   // ── الطابور: عاملا Laravel وعاملا Node على الصفوف نفسِها معًا. مشغّلٌ يقيّد كلَّ أخذٍ ومن أخذه ──
   await Q(`create table c3_taken (job bigint, app text, at timestamptz default clock_timestamp())`)

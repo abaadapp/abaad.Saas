@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 15:58 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 17:40 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -47,7 +47,7 @@
    **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
 
 3. **In progress**
-   - C8's full suite on `f6b08ba40` (clean slot, merged tree): services 31,561, access 1,625, pages 3,016, writes 1,363: 0 different. Races 248: one pair, two corrections of one line; it is Laravel's own guard (the second is refused, nothing written). More rounds then found **ج٨-٨, a fault in live Laravel**: a correction and a cancel at the same moment take too many points from the customer. Owner's decision. Races again with the improved report: 248, 0 unexplained. Pages again after `5c87097a1`: 3,016, 0 different. Sent to C13 as `82e11c0dd`.
+   - C8's full suite on `f6b08ba40` (clean slot, merged tree): services 31,561, access 1,625, pages 3,016, writes 1,363: 0 different. Races 248: one pair, two corrections of one line; it is Laravel's own guard (the second is refused, nothing written). More rounds then found **ج٨-٨, a fault in live Laravel**: a correction and a cancel at the same moment take too many points from the customer, or give back too many when they paid with points. Fix approved by the owner: draft abaadapp/abaad.Saas#489 (`0b748c862`), not merged; tested with #488 merged. Races again with the improved report: 248, 0 unexplained. Pages again after `5c87097a1`: 3,016, 0 different. Sent to C13 as `82e11c0dd`.
    - Mutants of the generated edit code: running.
    - `run-all.sh` on `12ba0e7bc`, never restarted. Pass: 13 suites (11 up to C2, C7 and C8). Fail: T3D (below), T5A and T5lang (C4), C1 (`libfaketime` missing), C3, C4, C5, C6 and C9 (owners told), with the note that the commit is older than their newest code. C10 onward still running.
 

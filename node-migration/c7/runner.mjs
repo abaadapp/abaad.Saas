@@ -64,7 +64,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
       try { await c.query('begin'); for (const s of st.hold) await c.query(s); const r = runStep(base, jar, st, vars); await new Promise((ok) => setTimeout(ok, 700)); await c.query('commit'); out.push({ r: await r, flash: await flashOf(jar) }) } finally { c.release() }
     } else if (st.parallel) {`],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
-  ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
+  ['if (a.flash && !(a.parallel && def.steps[i].anyFlash) && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.gate && states.gate.laravel !== states.gate.node) respDiffs.push({ path: 'paymob', laravel: states.gate.laravel, node: states.gate.node })\n  if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])

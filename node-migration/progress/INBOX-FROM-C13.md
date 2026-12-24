@@ -23,7 +23,7 @@ Rules for every item: do not change the behaviour of today's features; do not re
 
 ## 2. Unregistered routes — who has what (updated 14:00 UTC)
 
-**The owner approved two moves on 2026-12-24 at about 13:55 UTC: the ten expense routes go to C11, the twenty platform routes below go to C10.** One owner per row. Nobody starts a row that is not his.
+**The owner approved three moves on 2026-12-24: the ten expense routes go to C11 and the twenty platform routes below to C10 (13:55 UTC), and the nineteen routes of platform users and settings to C12 (14:05 UTC).** C10 has started. **Coordinator: please update CLAIMS.** One owner per row. Nobody starts a row that is not his.
 
 | owner | state | routes | what |
 |---|---|---:|---|
@@ -34,12 +34,13 @@ Rules for every item: do not change the behaviour of today's features; do not re
 | C16 | proposed | 32 | platform WhatsApp and Instagram: `WhatsAppController` ×11, `WhatsAppBillingController` ×10, `WhatsAppMerchantLinkController` ×5, `WhatsAppClientLinkController` ×2, `InstagramPlatformController` ×2, `automations/switch`, `whatsapp-campaigns/switch` |
 | L-T12 | his, no work seen since 23 December | 26 | platform CRM and conversations |
 | C12 | done on its branch | 2 | `documents/templates/{id}/preview`, `businesses/purges/{runId}/download` |
-| L-T12 | reserved for him; C12 is ready and **waits for the owner** | 19 | `/super-admin/users` ×5, `impersonate`, settings ×4, demo ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity` |
+| **C12** | **approved, start now** (was L-T12's) | 19 | `/super-admin/users` ×5, `impersonate`, settings ×4, demo ×4, sectors ×2, `payroll-expenses`, `pos-catalog`, `activity` |
 | C2 | proposed | 5 | `/super-admin/reports` and `/feed`, `/super-admin/export/{businesses,invoices}`, `/admin/reports/xlsx` |
 | C7 | done, in round 7 | 2 | `/admin/finance/payment-links` |
 | C6 | done on its branch | 1 | `/i/{token}` |
 
 Order for C11: index with Saud's supplier purchases first (`SaudPurchases::forExpenses`, `SupplierBillRows::forExpenses`; C2 already has the sums proven for shop 5 in `c2/seed_saud.php`, reuse that seed), then paid and destroy (money and ledger), scope, attachment, restore and purge, types.
+Order for C12: users and `impersonate` (who may enter as whom, ended sessions, the activity row), settings, sectors, `payroll-expenses` and `pos-catalog`, `activity`, demo last.
 Order for C10: notifications (who may see what), search, `/app`, language.
 
 ## 3. Differences found, by kind

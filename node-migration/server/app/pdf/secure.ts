@@ -24,8 +24,8 @@ function stamp(http: HttpContext, inertia: boolean) {
   else if (!/\b(?:public|private|s-maxage)\b/.test(cache)) r.header('cache-control', `${cache}, private`)
   if (turned) r.header('content-type', 'text/html; charset=utf-8')
   if (r.getStatus() === 429) return // العدّادُ يسبق ترويسات الحماية في ترتيب Laravel
-  // ردُّ حارس الدخول: ‎401‎ أو تحويلٌ إلى الدخول — ولا يُسأل عنه ‎X-T4-Auth‎ فهي مطفأةٌ خارج التشخيص (C13)
-  if (r.getStatus() === 401 || (turned && (/\/login$/.test(get('location')) || !http.request.header('cookie')))) return
+  // ردُّ حارس الدخول: ‎401‎ أو تحويلٌ إلى الدخول (‎/‎)، وترويساتُ من أُخرج من جلسته يكتبها البابُ نفسُه (sealHeaders) — ولا يُسأل عنه ‎X-T4-Auth‎ فهي مطفأةٌ خارج التشخيص (C13)
+  if (r.getStatus() === 401 || (turned && (/^(https?:\/\/[^/]+)?\/?(login)?$/.test(get('location')) || !http.request.header('cookie')))) return
   r.header('X-Content-Type-Options', 'nosniff').header('Referrer-Policy', 'strict-origin-when-cross-origin')
   if (!get('content-security-policy').includes('frame-ancestors')) r.header('X-Frame-Options', 'SAMEORIGIN')
   if (http.request.secure()) r.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')

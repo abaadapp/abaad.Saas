@@ -7,8 +7,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; mkdir -p c7/results; fail=0
 step() { local n=$1; shift; if "$@" > "c7/results/$n.log" 2>&1; then tail -1 "c7/results/$n.log"; else echo "FAIL c7/$n"; grep -v '^PASS' "c7/results/$n.log" | tail -40 | cut -c1-900; fail=1; fi; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/admin/finance/journal")" = 419 ] || { echo "FAIL c7: مسارات C7 غير مسجَّلة في الخادم (PROGRESS-C7 §8)"; exit 1; }
-# الخطواتُ حتّى nogate بلا عنوان بوّابة، ولو جاء في بيئة المنادي
-[ -z "${ABAAD_PAYMOB_BASE:-}" ] || { unset ABAAD_PAYMOB_BASE; bash servers.sh restart-node > /dev/null; }
 step constants php c7/gen-constants.php --check
 step routes node c7/routes.mjs --check
 step seed node c7/seed.mjs

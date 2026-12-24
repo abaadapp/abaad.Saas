@@ -1,20 +1,20 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-23 18:52 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to c1906716.
+1. **Updated:** 2026-12-24 06:53 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
 | Unit | How verified | Result |
 |---|---|---|
 | Inventory (backlog 1) | every rule array *executed* in Laravel, both locales, 26 sites with several contexts | 384 call sites, 384 evaluated, 56 distinct rules, 0 `Validator::extend` |
-| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 135,055 vectors, 0 differences** (32,438 accepted, 101,964 rejected, 653 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 9337 (`c1/coverage.json`) |
+| Engine (backlog 2) on every call site | rules taken live from the PHP controller, data generated per rule-set, both locales | **384/384 sites, 135,051 vectors, 0 differences** (32,457 accepted, 101,941 rejected, 653 where Laravel itself answers 500 — same exception class). Per site: min 58, median 144, max 9337 (`c1/coverage.json`) |
 | Every ported rule, incl. ones the app does not use; key structures, message precedence, `:index`, language `custom`/`values` lines | hand-written sets | 1,364 sets, 108,577 vectors, 0 differences |
 | PHP primitives: `strtotime`/`date_parse`/`Carbon::parse`/`createFromFormat`, PCRE→JS, email, URL, `str_getcsv`, loose comparison, `(int)`, float→string, JSON, `parse_str`, `Arr::*`, normalisers | generated vectors | 316,716 vectors + 10,197 with another WhatsApp country code, 0 differences |
 | `multipart/form-data` (fields, brackets, upload errors, limits, truncated and damaged bodies) | raw bodies to PHP's own parser (`php -S`), `$_POST`/`$_FILES` compared | 1,979 bodies (12,466 in a larger run), 0 differences |
 | Input normalisation (backlog 3) + 422/redirect layer (backlog 5) | raw HTTP requests to real Laravel routes, same bytes replayed through `LaravelRequest`; status, location, body, whole session row | 394 failing requests (16 JSON 422, 378 redirects), 0 differences |
 | The same through a **running AdonisJS** (`routes_c1.ts`, separate slot with the two hooks applied) | `c1/http.mjs --live` | repeated on the final engine: 390 requests, 0 differences. Outside the comparison, documented: 3 malformed JSON bodies refused by Adonis's body parser, 1 header whose trailing space Node's HTTP server trims |
 | File types | real bytes, mostly deliberately damaged | intact files 0 differences; damaged 61 of 8,675 (see 4) |
-| Generated declarations (backlog 6) | (a) the same 135,055 site vectors through the generated modules; (b) every declaration called with a second shop, row, user, settings and day, compared with the rules Laravel builds for them | 384 functions in 135 files, 0 differences; 437 declarations (site × context) under the second set, 0 differences |
+| Generated declarations (backlog 6) | (a) the same 135,051 site vectors through the generated modules; (b) every declaration called with a second shop, row, user, settings and day, compared with the rules Laravel builds for them | 384 functions in 135 files, 0 differences; 437 declarations (site × context) under the second set, 0 differences |
 
 **Coverage asked for in the inbox:** DB-backed rules yes (real PostgreSQL rows, `exists/unique` with closures, `ignore`, soft deletes); file rules with real bytes yes; both locales yes; error-bag order yes (keys and messages compared as ordered lists); validated-data output yes (every accepted vector compares the returned data); response layer yes (above).
 
@@ -45,11 +45,15 @@
 
    The survivors are all in `timelib.ts`: five in the DST-gap branches for strings that carry a named zone, three in relative-weekday edge cases. No vector separates them from the original in ≈ 16,000 targeted date strings, and I have no proof that they are equivalent. "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
-   **Full `run-all.sh`** (once, after merging `origin/migration/nodejs` at c1906716 and re-running `setup.sh`): **exit 0** — t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-scn, auto-get, manifest all PASS. It ran before the generated-declarations fix below, which touches only `core/validation/` and `c1/`; `c1/run.sh` was repeated after it. Commits on `migration/nodejs` after c1906716 are not merged here yet.
+   **Full `run-all.sh`** on this base: running now; t4, t4b, t4c, t2, t3, t3b, t3c, t3d and t5-0 have passed so far. The previous full run (base c1906716) exited 0.
 
    **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
 
-3. **In progress:** nothing. **Next:** waiting for the inbox; backlog items 1–6 are done.
+   **Fixture race (inbox 20:10): reproduced and fixed.** Every process rewrote the shared files in `c1/results/files`, and a reader could see one while it was empty. With writers looping beside the comparison, the old code gave 9 differences in 26,311 file vectors (size 0 on one side, the real size on the other); the new code, which writes only changed files and swaps them in with a rename, gave 0 in the same test. That explains how 1 in 108,577 can fail in a loaded run. I cannot prove it for that exact vector, because its log is not in the integration report: if it returns after this commit, please send me the `DIFF` lines.
+
+   **Found while writing the table in 7:** the context `scoped-notes-on` of `creditNote` did not switch the policy on, so it repeated the rules of `off`, and the comparison could not see it because both sides used the same context. Fixed; generation now also fails when two contexts of one site give identical rules without a written reason. That check found no other case except the two template types that really are the same.
+
+3. **In progress:** the full `run-all.sh` after this merge. **Next:** its result, then the inbox.
 
 4. **Not complete / debt**
    - Rules no call site uses are not ported and throw an explicit error (as agreed): `active_url ascii encoding in_array in_array_keys ip ipv4 ipv6 mac_address missing_if/unless/with/with_all multiple_of present_if/unless/with_all timezone ulid any_of`; also `email:dns|spoof|filter|strict`, `Password::uncompromised()`, `dimensions` on SVG, `date_format` with zone letters (`e T P O p c r …`).
@@ -64,8 +68,39 @@
    **Bugs of mine found by the mutants and fixed since the last checkpoint** (none reached by a call-site vector): `(int)` on `"6e-4"` and on overflowing strings; multipart: truncated bodies, a file field with unbalanced brackets, `MAX_FILE_SIZE` below zero, Unicode spaces; e-mail label length for non-ASCII labels; `{,n}` in regex; `µs` in dates; `Password` on blank values; `exists` with a `null` list member; image sizes of truncated files; one BMP condition that libmagic does not have.
 
 7. **Needs from others / questions**
-   - **C4 and anyone using `generated/`: signatures changed (TypeScript reports each one).** The engine API is unchanged. Now required:
-     `template update/preview` → `context` = the document type · `customAlert validated` → `context: rule | reminder` · `product store`, `productImage store`, `uploadStoreImage` → `maxKb`, `maxMb` · `product update` → `currentBoutiqueId` · `updateAddon` → `context`, `linkedProductId`, `ownerProductId` · `storeRecipeItem` → `existingComponentId` · `saveLoyalty` → `context` and five values · `creditNote` → `context` · `store2`, `savePreparation`, `orderDetail update`, `invoiceDetails`, `pos checkout`, `whatsapp preparation` → `customOccasions` · `movement store` → `expenseTypes` · `sector update` → `code` · super-admin `user store/update` → new context `platform-trashed-email` (and `trashed-email` on update) · automations → new context `whatsapp-comment` · `profile update2` → same signature, `userId` now used in both contexts · web checkout → `CheckoutParams` in `core/validation/checkout_rules.ts` (its rules are mostly merchant settings, so it is written by hand).
+   - **Generated declarations — new parameters and where Laravel reads each value** (all changes since the signatures C5–C14 first used; nothing here has a default, on purpose). Signatures have not changed since `bc02b42f0`.
+
+     | Generated function (`generated/…`) | Parameter | Laravel reads it from |
+     |---|---|---|
+     | `pos_pos_controller.checkout`, `admin_order_detail_controller.update`, `admin_preparation_controller.invoiceDetails`, `admin_customer_invoice_controller.store2` and `.savePreparation`, `support_whats_app_order_checkout.preparation` | `customOccasions` | `settings.value`, key `custom_occasions` of the shop: a JSON list, each item trimmed (PHP `trim`), empty and repeated items dropped, first 20 kept (`FlowerOrder::customOccasions`). `[]` when absent. Only the merchant's own list; the fixed occasions are already in the rule |
+     | `pos_movement_controller.store` | `expenseTypes` | `expense_types.name` of the shop, `order by name` |
+     | `admin_customer_invoice_controller.creditNote` | `context` | `scoped-notes-on` when `AccountingPolicies::on(bid, 'boutique_order_scoped_notes')`: `settings` key `accounting_policy.boutique_order_scoped_notes` holds a valid timestamp, the policy is `available` in the registry (it is **not** today) and the platform has not stopped it. Otherwise `scoped-notes-off` |
+     | `admin_catalog_quick_add_controller.updateAddon` | `context` | `addons.product_id` of the row: null → `shared`, else `owned` |
+     | 〃 | `ownerProductId` | `addons.product_id`; not read with `shared` (pass anything) |
+     | 〃 | `linkedProductId` | `addons.inventory_product_id` as stored, before the edit; null when empty |
+     | `admin_product_composition_controller.storeRecipeItem` | `existingComponentId` | `(int)` of request key `component_product_id` when a `recipe_items` row (`business_id`, `product_id` = the product, `component_product_id` = it) exists, else null |
+     | `admin_product_controller.update` | `currentBoutiqueId` | `products.boutique_id` as stored, before the edit |
+     | `admin_product_controller.store`, `admin_product_image_controller.store` | `maxKb` | `ProductImages::uploadLimits()['perFile']`: the smallest of 4096, PHP `upload_max_filesize` in KB, and `post_max_size` in KB − 512 (not below 1) |
+     | 〃 | `maxMb` | `round(maxKb / 1024, 1)`, printed as PHP prints a float |
+     | `admin_marketing_marketing_controller.uploadStoreImage` | `maxKb` | **A different limit:** `floor(StoreImageUpload::maxBytes() / 1024)` — the smallest of 10 MiB, `upload_max_filesize`, and `post_max_size` − 64 KiB |
+     | 〃 | `maxMb` | `number_format(maxKb / 1024, 1)` without trailing zeros or point |
+     | `admin_marketing_marketing_controller.saveLoyalty` | `context` | request key `loyalty_redeem_mode`, or when it is absent or null the saved `settings` key of the same name (default `fixed`): `percent` or `fixed`. The other five are read with `fixed` only |
+     | 〃 | `points` | `(int)` of request key `loyalty_redeem_points`, or when it is empty the saved setting (default 100, at least 1) |
+     | 〃 | `pointsValue` | request key `loyalty_redeem_value`, or when it is empty the saved setting (default 1): three decimals, trailing zeros and point removed |
+     | 〃 | `maxRate` | `Loyalty::maxEarnRate(max(1, points), max(0.001, value))` |
+     | 〃 | `earnRate` | request key `loyalty_earn_rate` as text |
+     | 〃 | `cashbackPercent` | `Loyalty::cashbackPercent((float) earnRate, max(1, points), value)` |
+     | `admin_template_controller.update`, `.preview` | `context` | the route parameter `type`; 404 before validation when it is not a known type |
+     | `admin_custom_alert_controller.validated` | `context` | request key `type`: exactly `rule` → `rule`, anything else → `reminder` |
+     | `admin_automations_controller.validated` | `context` | the controller's channel, and `-comment` when request key `trigger` is exactly `comment` |
+     | `super_admin_sector_controller.update` | `code` | `sectors.code` of the row |
+     | `super_admin_user_controller.store`, `.update` | `context` | request key `role` is a platform role → `platform`, else `merchant`; and when a soft-deleted `users` row holds the request key `email` → `platform-trashed-email` / `trashed-email` |
+     | `profile_controller.update2` | `userId` | the signed-in user's `users.id`, now used in both contexts |
+     | 〃 | `context` | `platform-new-email` when the user has CRM access (`usesCrm()`) **and** request key `email` differs from `users.email`; else `merchant` |
+     | `support_store_web_checkout.validated` | `CheckoutParams` | each field names its Laravel method in `core/validation/checkout_rules.ts`; most are `settings` keys of the group `website` |
+
+     For C5 and C8: `customOccasions` exists twice (`pos/support/flower.ts`, `orders/order_detail.ts`). The second uses JavaScript `trim()`, which also removes no-break and other Unicode spaces that PHP keeps; the first is exact.
+     For C6: until this round `creditNote({ context: 'scoped-notes-on' })` returned the same rules as `off` (my mistake: the test context did not switch the policy on). It now drops `prohibited_unless` from `order_id`, as Laravel does. Your call needs no change.
    - L-T5B: `flash()` in `server/app/t4/session_write.ts` goes through `jsonb`, which reorders `errors` keys (shortest first) and rejects `\u0000`. `flashInvalid()` in `core/validation/http.ts` keeps Laravel's order; worth using for validation failures.
    - L-T12: `server/app/t12/query.ts` and `core/validation/normalise.ts` both port PHP bracket parsing. Mine covers bytes, `a[` / `a[b` forms, negative indexes and the 1000-variable limit; unify on it when convenient.
    - `cloud-bootstrap.sh` could also install `libfaketime` from the same Nix pin (`c1/run.sh` builds it when missing).

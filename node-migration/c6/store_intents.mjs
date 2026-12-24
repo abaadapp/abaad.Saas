@@ -10,8 +10,11 @@ import { id, q, world } from '../c9/world.mjs'
 // خطوةُ C9 نصٌّ ثابت، وتوقيعُ الإشعار من النيّة التي أنشأها ما قبله: يُضاف إليها ما يُحسب وقتَه
 const source = readFileSync(resolve(POC, 'c9/runner.mjs'), 'utf8'), anchor = 'async function send(baseUrl, step, dflt, prev = []) {'
 if (!source.includes(anchor)) throw new Error('تبدّل c9/runner.mjs')
+const SHOWN = "async function shown(...a) { const r = await fetchPage(...a); if (r.json) r.json = JSON.parse(JSON.stringify(r.json).replaceAll('http://127.0.0.1:8980/oman.paymob.com', 'https://oman.paymob.com')); return r }\n"
 const file = resolve(OUT, 'buyer.mjs')
-writeFileSync(file, source.replace(anchor, anchor + '\n  if (step.make) step = { ...step, ...(await step.make()) }')
+writeFileSync(file, source.replace(anchor, SHOWN + anchor + '\n  if (step.make) step = { ...step, ...(await step.make()) }')
+  // عنوانُ صفحة الدفع في Laravel المرجعيّ عنوانُ البديل (run.sh): يُقرأ كما يكتبه الإنتاج
+  .replace('return fetchPage(', 'return shown(')
   .replaceAll('import.meta.dirname', JSON.stringify(resolve(POC, 'c9')))
   .replace(/(from |import\()'(\.\.?\/)/g, (_, a, b) => `${a}'${b === './' ? '../../c9/' : '../../'}`))
 const { run, print } = await import(file)

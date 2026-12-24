@@ -45,6 +45,7 @@ case "$ID" in
   c16) hook_c9; python3 c16/hooks.py; restart true; bash c16/up.sh start; own; bash c16/up.sh stop > /dev/null 2>&1 ;;
   c12) cp server/.env "$OUT/server.env.keep"; export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1; python3 c12/hooks.py; restart bash servers.sh start; own ;;   # the queue, Meta's closed port and the synthetic keys its scenarios expect
   c10) tar czf "$OUT/laravel.tgz" -C laravel-ref app lang; cp ../lang/en.json "$OUT/en.keep"; python3 c10/hooks.py; own ;;   # compares with Laravel PLUS C10's four security fixes (c10/laravel-fix.patch, not in main): only inside this step
+  c11) [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

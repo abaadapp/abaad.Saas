@@ -1,15 +1,75 @@
 # Integration report (C13) — newest round first
 
-## Round 6 — RUNNING since 09:58 UTC on 2026-12-24 (code `353339f83`), no numbers yet
+## Round 7 — RUNNING since 13:08 UTC on 2026-12-24 (fixed code `f505bef43`), no numbers yet
 
-- In: every branch at its head **except `c6-security-port`**. C6 says it must wait until its Laravel fix is in main; otherwise Node would differ from its reference. **Laravel's owner decides that merge.**
-- Gate: typecheck clean, 0 routes registered twice, 219 pages without a 500 or 501.
-- **Finding 2 closed: the production build passes 31 of 31**, as merged, nothing removed by hand.
-- **Finding 8 closed for add-on and `addons_v1` shops:** 170 pages asked, none answers 501. The signed-agreement shop is checked with `auto/addon-shops.mjs` in this round.
-- **Finding 11 still open:** 22 of 50 platform pages answer 501 with one WhatsApp connection in the database.
-- Two callers broken by the merge, repaired here: C7's `X` takes one argument now (C4's settings page passed two), and C12 dropped `quoteOnly` as unused while C10 calls it. C4 and C12 should take both lines.
-- C10 now compares with Laravel **plus** four security fixes that are not in main (`c10/laravel-fix.patch`). The patch is applied only inside the c10 step. Until main has it, Node is ahead of Laravel on password reset, account recovery, restore isolation and the permissions cast.
-- c7, repeated on round 5's code with the stricter scenario tool: **passes**. Round 5's count is not changed for it.
+## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
+
+**For the owner**
+1. Routes with code in Node: **84.5 %** (859 of 1,016; round 5: 81.9 %).
+2. Strictly complete: **17.7 %** (180 of 1,016; round 5: 8.8 %).
+3. Rows remaining: **836**, of which 157 have no row in Node's route table (12 of those are answered by C9's host middleware).
+4. Critical findings: **closed 2, 8, 9** · **open 7, 10** and **new 12, 13, 14, 15** · 11 and 12 are closed on round 7's code, not on this one.
+5. Wall time: **3 h 40 min** (09:58–13:38 UTC), re-runs included. Some of it was my fault: a side command of mine looped for about half an hour on one of four processors.
+
+Code: `353339f83`, five databases, assembled from slots. Not one sequential `run-all.sh`.
+
+**Limit of this number.** The comparison did not yet look at security headers. C16 showed that panel pages outside its own section left out `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`, which Laravel sends. Most of the 180 share that door, so they would not have passed today's stricter tool. C4's port of those headers and the stricter comparison are both in round 7. **Use round 7's number for decisions.**
+
+### Strict count
+
+| | round 5 | round 6 |
+|---|---:|---:|
+| **complete** (strict) | 89 | **180** |
+| complete, but shared Inertia props are cut out | 10 | 20 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 49 | 34 |
+| closed as shipped | 8 | 8 |
+| partial501 | 63 | 35 |
+| registered, not proven (its step is red) | 613 | 582 |
+| no row in Node's table | 184 | 157 |
+
+- By owner: C12 72, C14 66, C4 and T4 37, T12 5.
+- **c6 passed on its re-run**, after this table was made. Its routes would move from "registered" to "reached, not proven"; the 180 does not change, because its run over the generated conditions is not reported as finished.
+- The tool alone says 273. The first strict calculation gave 183; I took out `businesses/{id}` update (a named 501 when a print job waits) and two platform pages that fall to the WhatsApp bell.
+- **C2's 17 routes are missing** because its step was red twice for a connection closed while idle: a test-tool fault, repaired for round 7.
+- The routes of C5, C6, C7, C9, C10, C11, C15 and C16 are all "registered, not proven" here, because one red scenario voids a step.
+
+| method | complete | props excluded | reached, not proven | closed as shipped | partial501 | registered-untested | not in table | total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| POST | 100 | 0 | 17 | 5 | 5 | 253 | 96 | 476 |
+| GET | 19 | 20 | 16 | 3 | 28 | 259 | 45 | 390 |
+| PUT | 29 | 0 | 0 | 0 | 1 | 36 | 6 | 72 |
+| DELETE | 27 | 0 | 1 | 0 | 1 | 33 | 10 | 72 |
+| PATCH | 5 | 0 | 0 | 0 | 0 | 1 | 0 | 6 |
+
+### Critical findings
+
+| # | state | what | owner |
+|---|---|---|---|
+| 2 | **closed** | production build 31 of 31 as merged | |
+| 8 | **closed** for add-on and `addons_v1` shops | 170 pages, no 501. The signed-agreement shop is not measured yet | C13 |
+| 9 | **closed** | expired shop and the WhatsApp inbox: 0 differences in `auto-get` | |
+| 7 | open here | sale posted before the shop lock. C9's fix is in this code; I close it when round 7 measures C9 | C9 |
+| 10 | open | expense refusal shows `numeric` instead of the message | L-T5B |
+| 11 | closed in round 7's code | platform pages with a WhatsApp connection: 51 asked, 0 answer 501 | |
+| 12 | **new**; round 7's code | portal pages lost their sign-in cookie, because C8 and C9 each ported them. One copy now | C8, C9 |
+| 13 | **new**, text only | English user: the journal description of an expense is Arabic in Node | L-T5B |
+| 14 | **new, security**; closed in round 7's code | `/__t4/decisions` gave every user's e-mail, role and permissions without a session. Node is not deployed, so nobody was exposed | C13 |
+| 15 | **new, money**; closed in round 7's code | the copies of C9 and C16 read every accounting policy as off. 12 wrong answers of 229 before, 0 after | C13 |
+
+### What was red, by kind
+
+| kind | steps |
+|---|---|
+| **code** | auto-scn (10, 13) · t5a (`?a.b=1`, C4) · c8 (12) · c15 (page count of 6 papers of 457, `platformReport` 1) · c7 (7 invoice papers differ in the HTML; not traced) |
+| **test expectation** | t3d: 2 of 2,588, the raw id of a new row. C8 is preparing the proof |
+| **clock** | c5 (`1 second ago`), c16 (a minute boundary, 2) |
+| **test data** | c5 (3 coupon scenarios with a missing order), c10 (1 bell scenario; C10 cannot reproduce it) |
+| **environment or tool** | c2 (idle connection, twice) · c6 (server not up) · c9 (old image index on the disk; everything else in C9's step passes) · c11 (clock library, a missing receipt file) · t4b on a used database (85 of 85 on a fresh one) · auto-get (10 differences, all PDF bytes; round 5: 140) |
+| **not settled** | t4c 27 of 28 on a fresh database, one message lost under load. Round 7: 28 of 28 |
+
+### Outbound connections
+
+Blocked for the test user in the kernel since 12:10 UTC, for IPv4 and IPv6, whether or not a proxy is used. Direct attempts from curl, PHP, Node and UDP were refused and logged. Since the log was switched on at 12:17 it holds only those four probes. The seven minutes before it have 12 refused packets without a name; my own first probes ran in that time, so I cannot say that all 12 were mine.
 
 ## Round 5 — 2026-12-24 09:50 UTC — COMPLETE
 

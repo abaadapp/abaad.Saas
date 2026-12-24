@@ -1,5 +1,12 @@
 # Integration report (C13) — newest round first
 
+## Round 5 — RUNNING since 06:17 UTC on 2026-12-24 (code `e5f285093`), no numbers yet
+
+- In: every branch at its head, `c16-whatsapp` instead of `t11-whatsapp`, **C1's new rule sets are back** (no caller is missing: the server typechecks against them), no `hash-wasm`. (The container was reclaimed overnight; nothing pushed was lost.)
+- **Finding 2 is one line from closed.** C9's fix works: with C16's unused `const name_ = name` (`app/t11/gen/runtime/facades.ts:281`) removed in a test slot, the production build passes 31 of 31. As merged the build still stops on that line (TS6133). Owner C16.
+- **Merge damage repaired here:** C6's later edit dropped the word `export` from `receiptNumber` and `incomeRow` in `invoices/payments.ts`; C5 imports both, so all of `/pos` answered 500. I kept C6's code and the two exports. C6 should add them on its branch, or the next merge can lose them again.
+- Gate: 0 routes registered twice, 216 pages without a 500 or 501.
+
 ## Round 4 — 2026-12-23 22:00 UTC — COMPLETE
 
 **For the owner**

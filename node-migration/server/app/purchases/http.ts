@@ -143,7 +143,7 @@ const SEQUENCES: Record<string, string> = { ftyphevc: 'heics', ftyphevx: 'heics'
 export function storeFile(file: UploadedFile, dir: string): string {
   const brand = file.bytes().toString('latin1', 4, 12)
   const ext = SEQUENCES[brand] ?? file.guessExtension()
-  const path = `${dir}/${randomToken(40)}${ext ? '.' + ext : ''}`
+  const path = `${dir}/${randomToken(40)}.${ext}` // المرفقُ بلغ هنا ونوعُه من القائمة: له امتداد
   const full = diskPath('private', path)
   mkdirSync(dirname(full), { recursive: true })
   writeFileSync(full, file.bytes())

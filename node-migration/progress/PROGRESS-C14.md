@@ -33,14 +33,14 @@
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
    | Check (live Laravel vs Node, one DB snapshot) | Result |
    |---|---|
-   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 636 scenarios, 0 different, before supply; full rerun with supply in progress |
+   | `c14/writes.mjs` — reply incl. JSON body, session row, every table and column (ledger, stock, `activity_logs`), LiveStamp key, files on disk | 704 scenarios (68 of them supply), 0 different |
    | `c14/pages.mjs` — index, create, show, edit, stock-feed, seasons, boutiques (index, page, sales, summary); 18 actors, ar/en, HTML/XHR | 1,494 comparisons, 0 different |
    | `c14/exports.mjs` — Excel round-trip file, every XML part byte by byte | 72 requests, 0 different |
    | `c14/services.mjs` — spreadsheet reader vs PhpSpreadsheet | 6,286 files, 0 different (147 of them hold a number of 1e15 or more that Node carries as text) |
    | `c14/services.mjs` — image engine vs GD (pixels, resize, orientation, WebP/JPEG bytes, pixel fingerprint) | 114 images, 0 different |
    | `c14/services.mjs` — xxh128 vs PHP | 415 lengths, 0 different |
    | `c14/services.mjs` — constants and accounting policies still as shipped | 0 different |
-   | `c14/mutate.mjs` | 234 mutants: 223 killed, 0 survived, 11 equivalent (reason written beside each in `c14/mutants.mjs`) |
+   | `c14/mutate.mjs` | 283 mutants: 271 killed, 0 survived, 12 equivalent; the 234 older ones were not rerun after supply (reason written beside each in `c14/mutants.mjs`) |
    | `c14/mutate_sheet.mjs` — the import reader | 52 mutants: 51 killed, 0 survived, 1 not measurable (PHP runs out of memory on that file) |
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.

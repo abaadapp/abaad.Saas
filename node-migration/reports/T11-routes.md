@@ -29,7 +29,7 @@
 | POST | `webhooks/instagram/deauthorize` | Instagram\WebhookController@deauthorize | throttle:30,1,instagram-meta | complete | 16 سيناريو |
 | POST | `webhooks/instagram/deletion` | Instagram\WebhookController@deletion | throttle:30,1,instagram-meta | complete | 19 سيناريو |
 | GET | `webhooks/whatsapp` | WhatsApp\WebhookController@verify |  | complete | 5 سيناريو |
-| POST | `webhooks/whatsapp` | WhatsApp\WebhookController@handle |  | complete | 434 سيناريو · منها تزامن |
+| POST | `webhooks/whatsapp` | WhatsApp\WebhookController@handle |  | complete | 438 سيناريو · منها تزامن |
 | GET | `webhooks/whatsapp/m/{key}` | WhatsApp\WebhookController@verifyOwn |  | complete | 5 سيناريو |
 | POST | `webhooks/whatsapp/m/{key}` | WhatsApp\WebhookController@handleOwn |  | complete | 14 سيناريو |
 

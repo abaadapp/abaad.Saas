@@ -75,4 +75,4 @@
 | GET | `/webhooks/whatsapp/m/{key}` | complete | 5 سيناريو |
 | POST | `/webhooks/whatsapp/m/{key}` | complete | 14 سيناريو |
 | GET | `/webhooks/whatsapp` | complete | 5 سيناريو |
-| POST | `/webhooks/whatsapp` | complete | 434 سيناريو · منها تزامن |
+| POST | `/webhooks/whatsapp` | complete | 438 سيناريو · منها تزامن |

@@ -8,7 +8,7 @@ if 'routes_c7' not in s:
 # الخطوةُ في آخر run-all: بذورُها تُضيف إلى القاعدة ما لا تتوقّعه الخطواتُ قبلها
 run = routes.parent.parent.parent / 'run-all.sh'
 r = run.read_text()
-if 'c7/run.sh' not in r:
+if 'c7/run.sh' not in r and 'c13/suite.sh' not in r:   # c13/suite.sh يشغّلها أصلًا
     at = 'if wanted manifest; then'
     assert at in r
     run.write_text(r.replace(at, '[ -f c7/run.sh ] && step c7 - bash c7/run.sh\n' + at, 1))

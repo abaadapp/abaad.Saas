@@ -46,7 +46,7 @@ async function check(side, base) {
   const month = await val(`select sum(((l.debit - l.credit) * 1000)::bigint)::text from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id where e.business_id = 1 and a.type = 'مصروف' and coalesce(a.system_key, '') not in ('cogs') and e.entry_date between '2026-12-01' and '2026-12-31'`)
   const summary = await props('/admin/finance/summary?range=month')
   say(side, 'مصروفُ الشهر زاد بما كُتب، والمكرَّرُ مرّةً', [B(summary.period.expenses) - was, await balance('cash') - cash], [14345, -14345]); say(side, 'مصروفُ الشهر على الشاشة هو الدفتر', B(summary.period.expenses), month)
-  say(side, 'الربحُ = المبيعات − الكلفة − المصروف', B(summary.period.profit), B(summary.period.sales) - B(summary.period.cogs) - B(summary.period.expenses))
+  { const p = summary.period; say(side, 'الربحُ = المبيعات − ضريبتُها − الكلفة − المصروف', [B(p.gross_profit), B(p.profit)], [B(p.sales) - B(p.tax) - B(p.cogs), B(p.gross_profit) - B(p.expenses)]) }
 
   // ── عكسُ القيد: كلُّ حسابٍ يعود كما كان، والعكسُ مرّةً واحدة
   const [a, b] = (await q(`select id from accounts where business_id = 1 and system_key in ('cash', 'capital') order by id`)).map((r) => Number(r.id)), start = await ledger()

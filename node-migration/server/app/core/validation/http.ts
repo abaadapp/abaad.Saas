@@ -14,8 +14,8 @@ import type { Rules } from './rule.js'
 import type { RuleSet } from './rule_set.js'
 import { ValidationException, Validator, type Messages } from './validator.js'
 
-/** Handler::$dontFlash ومعه أسرارُ الربط (bootstrap/app.php): مفتاحُ Google، ومفاتيحُ Paymob، ورمزُ واتساب وسرُّ تطبيقه، وكلمةُ مرور المالك من لوحة المنصّة */
-const DONT_FLASH = ['current_password', 'password', 'password_confirmation', 'google_api_key', 'secret_key', 'hmac_secret', 'api_key', 'access_token', 'app_secret', 'pin', 'login_password']
+/** ‎KeepSecretsOutOfTheSession::FIELDS‎ — لا يُكتب في الجلسة بأيّ عمق: كلماتُ المرور، ومفتاحُ Google، ومفاتيحُ Paymob، ورمزُ واتساب وسرُّ تطبيقه */
+const DONT_FLASH = ['password', 'password_confirmation', 'current_password', 'login_password', 'google_api_key', 'secret_key', 'hmac_secret', 'api_key', 'access_token', 'app_secret', 'pin']
 /** php.ini: «2M» ⇒ بايتات */
 const bytes = (v: string | undefined, dflt: number) => {
   const m = /^\s*(\d+)\s*([kmg])?/i.exec(v ?? '')
@@ -202,12 +202,10 @@ export class LaravelRequest {
     const strip = (a: PhpArray): PhpArray => {
       const o = new PhpArray()
       for (const [k, v] of a.entries())
-        if (!(v instanceof UploadedFile)) o.set(k, isArr(v) ? strip(v) : v)
+        if (!(v instanceof UploadedFile) && !DONT_FLASH.includes(String(k))) o.set(k, isArr(v) ? strip(v) : v)
       return o
     }
-    const out = strip(this.all)
-    for (const k of DONT_FLASH) out.delete(k)
-    return out
+    return strip(this.all)
   }
 }
 

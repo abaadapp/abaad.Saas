@@ -8,6 +8,7 @@ import { resolve } from 'node:path'
 import { mulberry32 } from '../auto/fn-lib.mjs'
 import { samples } from './samples.mjs'
 import { formats, formulas } from './samples_formats.mjs'
+import { limits, named, TAILS, xlsFormulas, xlsxFormulas } from './samples_limits.mjs'
 process.env.APP_KEY ??= 'c11'.padEnd(32, '0')
 const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c11/results/vectors'); mkdirSync(OUT, { recursive: true })
 const SRC = process.env.C11_SRC ?? resolve(POC, 'server/app/purchases'), REPLAY = process.argv.includes('--replay')
@@ -16,7 +17,7 @@ await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).re
 const { Ignitor } = await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core')).href)
 await new Ignitor(pathToFileURL(resolve(POC, 'server') + '/')).createApp('console').init()
 const M = (f) => import(pathToFileURL(resolve(SRC, f)).href)
-const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, http] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'http.js'].map(M))
+const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, attachment, plain] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'support/attachment.js', 'support/plain_text.js'].map(M))
 const { trans } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/translator.js')).href)
 const { amount3, round3 } = await import(pathToFileURL(resolve(POC, 'server/app/t3/money.js')).href)
 // بذرةٌ من اسم كلّ نوع: إضافةُ نوعٍ لا تبدّل غيره، وتشغيلُ نوعٍ وحده يعطي حالاتِه نفسَها
@@ -39,7 +40,7 @@ const DATES = ['2026-12-20', '2026-1-5', '2026-12-20 10:20', '2026-12-20 10:20:3
 /** صيغةٌ يعرفها PhpSpreadsheet ولا تُحسب في Node: تُعدّ وحدها ولا تُخفى */
 const UNPORTED = '«غير محسوبة»', skipped = {}
 /** صفوفُ ملفٍّ بنصوصها كما يقرؤها الاستيراد */
-const texts = (b) => { try { return sheet.rows(b).map((r) => r.map((v) => (v === null || typeof v === 'boolean' ? v : imports.text(v)))) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' + (process.env.C11_WHY ? ': ' + e.message : '') : 'threw ' + e.message } }
+const texts = (b) => { try { return sheet.rows(b).map((r) => r.map((v) => (v === null || typeof v === 'boolean' ? v : imports.text(v)))) } catch (e) { return e instanceof sheet.TooLarge ? 'refused: ' + trans('ar', e.message, { rows: '50,000', cols: 100 }) : e instanceof sheet.Unreadable ? 'unreadable' + (process.env.C11_WHY ? ': ' + e.message : '') : 'threw ' + e.message } }
 /** النوع: [الحالات، الدالّة، ما يُستثنى سببُه مكتوب] */
 const KINDS = {
   compute: [() => times(4000, () => [times(int(6), () => ({ cost: money(), quantity: r() < 0.9 ? int(80) : money(5), ...(r() < 0.3 ? { discount: money(30) } : {}) })), r() < 0.3 ? 0 : money(60) - 5, r() < 0.3 ? 0 : money(30) - 3, pick([0, 5, 15, 7.5, 12.5, 33.333, -2, 0.005])]), (c) => totals.compute(...c)],
@@ -93,16 +94,29 @@ const KINDS = {
     const utf32 = () => { const le = r() < 0.5, b = Buffer.concat(['\ufeff', ...times(int(4), () => pick(['a', '\n', 'س', '😀', ...(r() < 0.3 ? ['\x01', '\x7f'] : [])]))].map((c) => { const u = Buffer.alloc(4); le ? u.writeUInt32LE(c.codePointAt(0)) : u.writeUInt32BE(c.codePointAt(0)); return u })); return Buffer.concat([b, Buffer.from(r() < 0.3 ? 'a' : '')]) }
     const zeros = () => Buffer.concat([some(), Buffer.alloc(int(4))]), ebcdic = () => Buffer.from(times(1 + int(6), () => pick([...chars[5], 127, 0xc2, 0x81])))
     return [...times(2500, some), ...times(600, zeros), ...times(500, utf16), ...times(300, utf32), ...times(400, ebcdic), ...[65535, 65536, 65537, 70000].flatMap((n) => [Buffer.concat([Buffer.alloc(n, 97), Buffer.from([1])]), Buffer.concat([Buffer.alloc(n - 1, 97), Buffer.from([1, 97])])])].filter((b) => !(b[0] === 0xff && b[1] === 10) && !(b[0] === 10 && b[1] < 6) && !(b[2] === 13 && b[3] === 10) && !(b[0] === 0 && b[2] === 0 && b[3] === 0)).map((b) => b.toString('base64'))
-  }, (c) => http.kindOf(Buffer.from(c, 'base64')).mime],
+  }, (c) => (plain.isText(Buffer.from(c, 'base64')) ? 'text/plain' : 'application/octet-stream')],
   quantity: [() => times(500, () => pick([int(99), money(), dec(money()), null, '5.000'])), (c) => documents.quantity(c)],
   detect: [() => times(2500, () => times(1 + int(6), () => pick(HEAD))), (c) => imports.detectColumns(c)],
-  sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
+  sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.TooLarge ? 'refused: ' + trans('ar', e.message, { rows: '50,000', cols: 100 }) : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
   formats: [() => formats(mulberry32(7)).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  trailing: [() => { // صيغةٌ تنتهي بفاصلة: في وسائط دالّةٍ أو خارجها، تامّةً أو يسبقها خطأ
+    const term = (d) => pick([() => pick(['1', '1.5', 'A1', 'A1:B2', '$A$1', '"a,b"', '"x"', 'TRUE', '#N/A', '{1,2}', 'اسم', 'abc', 'A:A', '-1', '+2', '5%', ' 7 ']), () => (d ? `(${list(d - 1)})` : '3'), () => (d ? `${pick(['SUM', 'sum'])}(${list(d - 1)})` : 'B2')])()
+    const list = (d) => times(1 + int(3), () => times(1 + int(2), () => term(d)).join(pick(['+', '-', '*', '&', '=', '<>', '>=', '^']))).join(',')
+    return [...['=,', '=,,', '=(,', '=SUM(,', '=SUM(1,,', '=(1),', '=1+,', '=*1,', '=)1,', '=SUM(1,)', '=1,2', '=;,', '=1;,', '=@1,', '=1,)', '=SUM((1,', '=(SUM(1,', '=SUM(1),', '=$,'], ...times(1500, () => '=' + list(int(3)) + pick(['', ...Array(5).fill(','), ', ', '),', '+(1,', '+SUM(1,', '+SUM((2,']))].map((v) => `"${v.replaceAll('"', '""')}",x\n`)
+  }, (c) => texts(Buffer.from(c))],
   formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
   columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000', '2026-02-30', '2026-11-31', '2026-12-20 23:59:59', '2026-1-5 1:2:3', '2024-02-29', '0001-01-01', '9999-12-31', '2026-12-20 24:00:00', '2026-06-31 10:00:00'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
   parseDate: [() => DATES.filter((d) => CLOCK || !/now|monday|tomorrow|yesterday/.test(d)), (c) => { const d = ctx.parseDate(c); return [d.toFormat('yyyy-MM-dd'), d.toFormat('HH:mm:ss'), Math.floor(d.toSeconds())] }],
-  // حدودُ الجدول: آخرُ صفٍّ وما بعده. وحدَها وفي الختام لأنّ نتيجتَها سبعةُ ملايين حرف
-  limits: [() => [`ID;P\nC;Y1048577;X1;K1\nE\n`, ...[1048576, 1048577].map((n) => `<?xml version="1.0"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="A"><Table><Row ss:Index="${n}"><Cell><Data ss:Type="Number">1</Data></Cell></Row></Table></Worksheet></Workbook>`)].map((t) => Buffer.from(t).toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  limits: [() => limits().map((b) => b.toString('base64')), (c) => { const v = texts(Buffer.from(c, 'base64')); return Array.isArray(v) && v.length > 200 ? [v.length, v[0].length, v[0], v.slice(-3)] : v }],
+  named: [() => named(TAILS).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  xlsFormulas: [() => xlsFormulas(r).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  xlsxFormulas: [() => xlsxFormulas().map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  detect8: [() => {
+    const ftyp = (b, at = 4) => Buffer.concat([Buffer.alloc(at), Buffer.from('ftyp' + b), Buffer.alloc(12)]), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+    return [...['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'avif', 'avis', 'avic', 'isom', 'mp42', 'HEIC'].flatMap((b) => [ftyp(b), ftyp(b, 3), ftyp(b).subarray(0, 12), ftyp(b).subarray(0, 11)]), png, png.subarray(0, 8), png.subarray(0, 24), Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.from('ffd8', 'hex'), Buffer.from('ffd8ffdb', 'hex'), Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.from('RIFF\0\0\0\0WAVE'),
+      ...['%PDF-1.4\n', '%PDF-', '\n%PDF-1.7', ' %PDF-1.7', '\ufeff%PDF-1.4', 'x\n%PDF-1.4', 'a'.repeat(1000) + '%PDF-1.4', 'a'.repeat(2000) + '%PDF-1.4', '<html>%PDF-1.4', 'GIF89a', '<svg xmlns="http://www.w3.org/2000/svg"/>', '<!DOCTYPE html><p>', '<?xml version="1.0"?><x/>', '', 'x', '{"a":1}', 'BM', 'MZ', 'a'.repeat(9000) + '%PDF-1.4'].map((t) => Buffer.from(t)), ...named([' %PDF-1.4', ' \n%PDF-1.4\n', ',a\n%PDF-1.4,b\n', ',a\n%PDF-1.4,b', 'a'.repeat(300) + '%PDF-1.4'])].map((b) => b.toString('base64'))
+  }, (c) => attachment.detect(Buffer.from(c, 'base64'))],
+  disposition: [() => { const parts = ['فاتورة', ' ', 'a', 'é', 'ß', '٥', '%', '"', '\\', '/', ';', "'", '(1)', '😀', '商', 'لا', 'ؤ', 'ـ', '،', '\u200f', 'Ł', 'æ', '€', '–', 'َ', 'ی', 'گ', 'Ω', 'Ж', '\u00a0', '+', '*'], all = parts.flatMap((p) => [p + '.pdf', 'x' + p]); return [...all, ...times(1500, () => times(1 + int(6), () => pick(parts)).join('') + pick(['.pdf', '.png', '']))].map((n) => [pick(['inline', 'attachment']), n]) }, (c) => { try { return attachment.disposition(...c) } catch { return 'threw' } }],
 }
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? (Object.keys(v).length ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : []) : v)
 const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), kinds = Object.entries(KINDS).filter(([k]) => !want.length || want.includes(k))

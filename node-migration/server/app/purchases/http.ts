@@ -8,7 +8,6 @@ import { localeFor } from '../controllers/t4_controller.js'
 import { expectsJson } from '../core/validation/http.js'
 import { UploadedFile, type LaravelRequest } from '../core/validation/index.js'
 import { PhpArray, str, type PhpValue } from '../core/validation/php.js'
-import { sniffMime } from '../core/validation/mime.js'
 import { trans } from '../core/validation/translator.js'
 import { queryOf } from '../reports/http.js'
 import type { Ctx as ReportCtx } from '../reports/context.js'
@@ -23,7 +22,7 @@ import { resolveLaravelAuth } from '../t4/session.js'
 import { K } from './constants.js'
 import { Forbidden, PERM, runtimeMessage, Tx } from './ctx.js'
 import { stalePage } from './stale_export.js'
-import { isText } from './support/plain_text.js'
+import { detect, disposition } from './support/attachment.js'
 
 export { back, routeUrl, Abort }
 export type { Reply, LaravelRequest }
@@ -138,21 +137,9 @@ export function meta(x: Tx, request: LaravelRequest, total: number, per: number,
 }
 
 // ───── القرص المحلّيّ (storage/app/private) ─────
-/**
- * نوعُ ما لا يعرفه sniffMime كما تسمّيه libmagic: نصٌّ أو مجهول. والمرفقُ يُقبل بامتداده لا بمحتواه، فيبلغ هنا أيُّ ملفّ.
- * وما قد يكون صفحةً حيّة (وسمٌ في أوّله) لا يُسمّى باسمه ولا يُعرض: Laravel يعرضه text/html في نطاق اللوحة (LARAVEL-DIFFERENCES، C11-9).
- */
-export function kindOf(bytes: Buffer): { mime: string | null; ext: string | null } {
-  const known = sniffMime(bytes)
-  if (known && !/html|xml|svg/.test(known)) return { mime: known, ext: null }
-  if (!bytes.length) return { mime: null, ext: null }
-  const text = isText(bytes)
-  if (known || (text && /^\s*(\xef\xbb\xbf)?\s*</.test(bytes.toString('latin1', 0, 1024)))) return { mime: 'application/octet-stream', ext: null }
-  return text ? { mime: 'text/plain', ext: 'txt' } : { mime: 'application/octet-stream', ext: 'bin' }
-}
 /** ‎$file->store($dir, 'local')‎ */
 export function storeFile(file: UploadedFile, dir: string): string {
-  const ext = file.guessExtension() ?? kindOf(file.bytes()).ext
+  const ext = file.guessExtension()
   const path = `${dir}/${randomToken(40)}${ext ? '.' + ext : ''}`
   const full = diskPath('private', path)
   mkdirSync(dirname(full), { recursive: true })
@@ -162,23 +149,20 @@ export function storeFile(file: UploadedFile, dir: string): string {
 export const forgetFile = (path: string | null | undefined): void => {
   if (path) deleteFile('private', path)
 }
-/** FinancialAttachmentController::stream — معروضًا في الصفحة لا منزَّلًا؛ والاسمُ لا يُرسل لأنّ الترويسةَ مضبوطة */
 export function download(x: Tx, bytes: Buffer, type: string, name: string): Reply {
   if (x.http.http.request.header('x-inertia')) return { back: true }
   x.http.http.response.status(200).header('content-type', type).header('content-disposition', `attachment; filename=${name}`).header('cache-control', 'no-cache, private').send(bytes)
   throw new Sent()
 }
-export function streamFile(x: Tx, path: string | null): Reply {
+export function streamFile(x: Tx, path: string | null, name: string | null, fallback: string): Reply {
   const full = path === null ? null : diskPath('private', path)
   if (full === null || !existsSync(full)) throw new Abort(404)
+  const shown = name && name !== '0' ? name : `${fallback}.${/\.([^./]*)$/.exec(path!)?.[1] ?? ''}`
+  const bytes = readFileSync(full)
+  const type = detect(bytes)
+  const header = disposition(type === null ? 'attachment' : 'inline', shown)
   // وسيطُ Inertia: ردٌّ يُبثّ لا محتوى له عنده ⇒ onEmptyResponse يعيد إلى الخلف
   if (x.http.http.request.header('x-inertia')) return { back: true }
-  const bytes = readFileSync(full)
-  const { mime } = kindOf(bytes)
-  x.http.http.response
-    .status(200)
-    .header('content-type', mime === 'text/plain' ? `${mime}; charset=utf-8` : (mime ?? ''))
-    .header('content-disposition', 'inline')
-    .send(bytes)
+  x.http.http.response.status(200).header('content-type', type ?? 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-disposition', header).send(bytes)
   throw new Sent()
 }

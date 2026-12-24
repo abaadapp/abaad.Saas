@@ -7,6 +7,7 @@ import lock from './lock.mjs'
 import paper from './paper.mjs'
 import guards from './guards.mjs'
 import gaps from './gaps.mjs'
-const ALL = [small, till, orders, sale, edit, lock, paper, guards, gaps]
+import gaps2 from './gaps2.mjs'
+const ALL = [small, till, orders, sale, edit, lock, paper, guards, gaps, gaps2]
 export default (id) => ALL.flatMap((f) => f(id))
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)]).filter(Boolean))]

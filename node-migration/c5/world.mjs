@@ -108,7 +108,24 @@ export function compare(l, n, gp) {
   if (l.status === 500 && n.status === 500) return []
   if (l.json?.trace && l.json.exception) { const { exception, file, line, trace, ...rest } = l.json; l = { ...l, json: rest } }
   const read = (r) => ({ ...r, json: r.json ? open(r.json) : r.json, page: r.page?.props ? { ...r.page, props: open(r.page.props) } : r.page })
-  return compareResponses(read(l), read(n), gp).diffs
+  return [...compareResponses(read(l), read(n), gp).diffs, ...(l.page && n.page && l.text[0] === '<' && n.text[0] === '<' ? deepDiff(shell(l.text), shell(n.text)).map((d) => ({ ...d, path: 'الغلاف' + d.path })) : [])]
+}
+/**
+ * غلافُ صفحة HTML (compareResponses يقارن خصائصَ الصفحة وحدها): اللغةُ والاتّجاه والعنوان والوسومُ ورمزُ CSRF ومجموعةُ المسارات وجدولُها.
+ * SHARED: ما ينقص القالبَ المشترك `resources/views/inertia_layout.edge` (الأيقوناتُ وتطبيقُ الشاشة الرئيسيّة) — مكتوبٌ في C5-8 والسطرُ المطلوب في PROGRESS §8؛ لا يُقارَن حتى يُدمج.
+ */
+const SHARED = new Set(['theme-color', 'mobile-web-app-capable', 'apple-mobile-web-app-capable', 'apple-mobile-web-app-title', 'apple-mobile-web-app-status-bar-style'])
+export function shell(html) {
+  const head = html.slice(0, html.indexOf('</head>')), at = head.indexOf('const Ziggy'), open = head.indexOf('{', at)
+  let end = open, depth = 0, inside = false
+  for (; at >= 0; end++) { const ch = head[end]; if (inside) { if (ch === '\\') end++; else if (ch === '"') inside = false } else if (ch === '"') inside = true; else if (ch === '{') depth++; else if (ch === '}' && !--depth) break }
+  const ziggy = at < 0 ? null : JSON.parse(head.slice(open, end + 1))
+  if (ziggy) Object.assign(ziggy, { url: ziggy.url.replace(/:\d+$/, ''), port: typeof ziggy.port })
+  return {
+    html: head.match(/<html[^>]*>/)?.[0], title: head.match(/<title[^>]*>([^<]*)/)?.[1], charset: head.match(/<meta charset="([^"]+)"/)?.[1],
+    meta: Object.fromEntries([...head.matchAll(/<meta name="([^"]+)" content="([^"]*)"/g)].filter((m) => !SHARED.has(m[1])).map((m) => [m[1], m[2]])), names: ziggy && Object.keys(ziggy.routes).join(' '), ziggy,
+    body: html.match(/<body[^>]*>/)?.[0], root: html.match(/<div id="app"[^>]*>/)?.[0],
+  }
 }
 /** ما يُبنى فوق البذور من مسارات Laravel نفسها */
 async function history() {

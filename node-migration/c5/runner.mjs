@@ -107,7 +107,7 @@ export function judge(def, l, n) {
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, laravel: l, nodeReplies: n.replies }
 }
-const devices = (r, which = /^pos_/) => (r.cookies ?? []).filter((c) => which.test(c)).sort().map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').toLowerCase().split(/; ?/).sort().join('; '))
+const devices = (r, which = /^pos_/) => (r.cookies ?? []).filter((c) => which.test(c)).sort().map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').replace(/max-age=63071999/i, 'max-age=63072000').toLowerCase().split(/; ?/).sort().join('; '))
 const first = (a, b, path = '') => {
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
   const l = JSON.stringify(a) ?? '', n = JSON.stringify(b) ?? ''

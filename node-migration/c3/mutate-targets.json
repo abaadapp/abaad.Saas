@@ -1,0 +1,123 @@
+{
+ "commands/subscriptions_expire.ts": [
+  "subscriptions:expire"
+ ],
+ "commands/payment_links_expire.ts": [
+  "payment-links:expire"
+ ],
+ "commands/cache_prune_expired.ts": [
+  "cache:prune-expired"
+ ],
+ "commands/queue_prune_failed.ts": [
+  "queue:prune-failed"
+ ],
+ "commands/invoices_reconcile_loyalty.ts": [
+  "customer-invoices:reconcile-loyalty"
+ ],
+ "commands/payroll_accrue_expenses.ts": [
+  "payroll:accrue-expenses"
+ ],
+ "commands/payroll_open_drafts.ts": [
+  "payroll:open-drafts"
+ ],
+ "commands/expenses_release_prepaid.ts": [
+  "expenses:release-prepaid"
+ ],
+ "commands/finance_post_missing_sales.ts": [
+  "finance:post-missing-sales"
+ ],
+ "support/ledger.ts": [
+  "books:",
+  "finance:post-missing-sales",
+  "expenses:release-prepaid"
+ ],
+ "support/books.ts": [
+  "books:",
+  "finance:post-missing-sales",
+  "expenses:release-prepaid"
+ ],
+ "support/loyalty.ts": [
+  "customer-invoices:reconcile-loyalty",
+  "fn"
+ ],
+ "support/features.ts": [
+  "features:",
+  "customer-invoices:reconcile-loyalty/feature"
+ ],
+ "support/payroll.ts": [
+  "payroll:accrue-expenses",
+  "payroll:open-drafts",
+  "fn"
+ ],
+ "support/policies.ts": [
+  "payroll:accrue-expenses",
+  "payroll:open-drafts",
+  "fn"
+ ],
+ "support/activity.ts": [
+  "subscriptions:expire",
+  "archive:monthly/typical"
+ ],
+ "support/eloquent.ts": [
+  "subscriptions:expire",
+  "finance:backfill-collections/pages",
+  "domains:check/more"
+ ],
+ "commands/trash_purge.ts": [
+  "trash:purge"
+ ],
+ "support/files.ts": [
+  "trash:purge"
+ ],
+ "queue_worker.ts": [
+  "queue/node-worker"
+ ],
+ "job_handlers.ts": [
+  "queue/node-worker"
+ ],
+ "commands/invoices_reconcile_preparations.ts": [
+  "customer-invoices:reconcile-preparations"
+ ],
+ "commands/archive_run.ts": [
+  "archive:"
+ ],
+ "commands/mail_reports.ts": [
+  "alerts:",
+  "reports:email",
+  "report:daily"
+ ],
+ "commands/subscriptions_notify.ts": [
+  "subscriptions:notify",
+  "fn"
+ ],
+ "mail_templates.ts": [
+  "alerts:",
+  "reports:email",
+  "subscriptions:notify",
+  "report:daily"
+ ],
+ "support/money.ts": [
+  "reports:email",
+  "fn"
+ ],
+ "commands/manual_finance.ts": [
+  "finance:backfill",
+  "finance:repair",
+  "finance:post-missing-stock",
+  "finance:post-missing-goods",
+  "inventory:"
+ ],
+ "commands/domains_check.ts": [
+  "domains:check"
+ ],
+ "support/day_figures.ts": [
+  "report:daily"
+ ],
+ "commands/google_sync_reviews.ts": [
+  "google:"
+ ],
+ "support/str.ts": [
+  "customer-invoices:reconcile-loyalty/meta",
+  "fn"
+ ]
+}

@@ -132,6 +132,9 @@ class TrashController extends Controller
             } elseif ($type === 'product') {
                 // وصنفٌ بِيع لبوتيك لا يُمحى (`BoutiqueHistory::productRefusal`) — فلا يُخفى بانقضاء المهلة
                 $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(\App\Support\BoutiqueHistory::productSoldSql())->orWhereRaw(self::productKeptSql()));
+            } elseif ($type === 'customer') {
+                // وعميلٌ له مستندٌ ماليّ لا يُمحى (`customerPurgeRefusal`) — فلا يُخفى بانقضاء المهلة
+                $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(self::customerKeptSql()));
             } elseif (in_array($type, self::PURGEABLE, true)) {
                 $q->where('deleted_at', '>=', $since);
             }
@@ -496,10 +499,10 @@ class TrashController extends Controller
             DB::transaction(function () use ($row) {
                 // قفلُ الرفّ العاديّ (`StockLedger::lockShelves`) لا يرى المحذوفات (`SoftDeletes`) — فيُقفل صفُّ الصنف هنا بعينه،
                 // ولا يُمسّ المتجر: المحوُ لا يكتب قيدًا، فلا تقاطعَ مع ترتيب الأقفال (الرفوف ← المتجر)
-                $fresh = Product::withTrashed()->where('business_id', $row->business_id)->whereKey($row->id)->lockForUpdate()->first();
-                if (! $fresh) {
-                    return;
-                }
+                // ‏`onlyTrashed` لا `withTrashed`: صنفٌ استُعيد بين قراءة القائمة ودوره صار حيًّا — كان يُمحى نهائيًّا هو وصورُه
+                // ورصيدُ فروعه وهو معروضٌ للبيع. فمن لم يعد في المحذوفات يُرفض هنا، ولا يُمسّ ملفٌّ ولا صفّ (والمصروفُ كذلك)
+                $fresh = Product::onlyTrashed()->where('business_id', $row->business_id)->whereKey($row->id)->lockForUpdate()->first()
+                    ?? throw new DomainException(__('لم يعد هذا المنتج في المحذوفات — استُعيد قبل لحظة.'));
                 if ($why = self::productPurgeRefusal($fresh)) {
                     throw new DomainException($why);
                 }
@@ -509,7 +512,47 @@ class TrashController extends Controller
             return;
         }
 
-        self::eraseRow($type, $row);
+        /*
+         * والعميلُ يُسأل عنه تحت قفل صفِّه كذلك — وما له مستندٌ ماليّ لا يُمحى.
+         *
+         * فاتورتُه وتحصيلُه ورابطُ دفعه تشير إليه بمفتاحٍ لا يسمح بحذفه (`RESTRICT`): كان المحوُ يسقط بخطأ قاعدةٍ
+         * لا يلتقطه أحد — الزرُّ يردّ ٥٠٠، والأمرُ المجدول يسقط **كلَّ ليلة** عند الصفّ نفسه فلا يُكنس ما بعده
+         * لكلّ المتاجر. فمن له مستندٌ يبقى في المحذوفات بسجلّه كمصروفٍ كُتب له قيد، ويُمحى الباقي.
+         */
+        DB::transaction(function () use ($row) {
+            $fresh = Customer::onlyTrashed()->where('business_id', $row->business_id)->whereKey($row->id)->lockForUpdate()->first()
+                ?? throw new DomainException(__('لم يعد هذا العميل في المحذوفات — استُعيد قبل لحظة.'));
+
+            if ($why = self::customerPurgeRefusal($fresh)) {
+                throw new DomainException($why);
+            }
+
+            self::eraseRow('customer', $fresh);
+        });
+    }
+
+    /** الجداولُ التي تمنع محوَ العميل: مفتاحُها إليه `RESTRICT` — مستنداتٌ ماليّة تبقى بصاحبها */
+    public const CUSTOMER_PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links'];
+
+    /** لماذا لا يُمحى هذا العميلُ نهائيًّا؟ — null إن جاز محوُه */
+    public static function customerPurgeRefusal(Customer $customer): ?string
+    {
+        foreach (self::CUSTOMER_PAPERS as $table) {
+            if (DB::table($table)->where('customer_id', $customer->id)->exists()) {
+                return __('«:name» له فواتير أو تحصيلات أو روابط دفع — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', ['name' => $customer->name]);
+            }
+        }
+
+        return null;
+    }
+
+    /** الشرطُ نفسُه في استعلام — لشاشة المحذوفات: ما لا يُمحى لا يُخفى بانقضاء المهلة */
+    public static function customerKeptSql(string $alias = 'customers'): string
+    {
+        return '('.implode(' OR ', array_map(
+            fn (string $table) => "EXISTS (SELECT 1 FROM {$table} cp WHERE cp.customer_id = {$alias}.id)",
+            self::CUSTOMER_PAPERS,
+        )).')';
     }
 
     /** لماذا لا يُمحى هذا الصنفُ نهائيًّا الآن؟ — null إن جاز محوُه */
@@ -526,6 +569,12 @@ class TrashController extends Controller
             return __('«:name» له سجلُّ تسويات مخزونٍ بقيودها ومصروفاتها — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', ['name' => $product->name]);
         }
 
+        // ومكوّنُ وصفةٍ قائمة: `recipe_items.component_product_id` لا يسمح بحذفه (`RESTRICT`) — كان المحوُ يسقط بخطأ
+        // قاعدة، والأصنافُ أوّلُ ما يمرّ به الأمرُ المجدول فيقف قبل المصروفات والعملاء. يبقى حتى يُرفع من الوصفة
+        if (DB::table('recipe_items')->where('component_product_id', $product->id)->exists()) {
+            return __('«:name» مكوّنٌ في وصفة منتجٍ آخر — لا يُمحى نهائيًّا. استعدْه وارفعه من الوصفة أولًا، ثمّ احذفه ومُحَه.', ['name' => $product->name]);
+        }
+
         return null;
     }
 
@@ -534,7 +583,8 @@ class TrashController extends Controller
     {
         return "({$alias}.quantity <> 0"
             ." OR EXISTS (SELECT 1 FROM branch_stocks bs WHERE bs.product_id = {$alias}.id AND bs.quantity <> 0)"
-            ." OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = {$alias}.id))";
+            ." OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = {$alias}.id)"
+            ." OR EXISTS (SELECT 1 FROM recipe_items ri WHERE ri.component_product_id = {$alias}.id))";
     }
 
     /** المحوُ الفعليّ بعد أن تقرّر جوازُه — ملفّاتُ الصنف ورصيدُه ثمّ الصفّ */

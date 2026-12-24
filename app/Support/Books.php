@@ -64,13 +64,38 @@ class Books
      *
      * ولا يُكتبان مرّتين — `sourceable` هو الشاهد، فإعادةُ النداء (من أمر
      * الاستدراك، أو من محاولةٍ ثانية) لا تُضاعف الدفتر.
+     *
+     * ═══ والسؤالُ «أله قيد؟» تحت قفل المتجر — لا قبله ═══
+     *
+     * كان يُسأل قبل أيّ قفل، والقفلُ يُؤخذ بعده في `Ledger::post`. فيدان معًا
+     * — أمرُ الليل المجدول وآخرُ شُغّل بيدٍ، أو الأمرُ وتصحيحُ فاتورةٍ لم
+     * تُرحَّل — تسألان فتجيب كلٌّ «لا»، ثمّ تصطفّان على القفل وتكتب كلٌّ
+     * قيدَيها: الإيرادُ والضريبةُ والتكلفةُ مرّتين، والميزانُ متوازنٌ لا يشي.
+     * فصار يُسأل تحت القفل نفسِه الذي يُصفّ كلَّ قيدٍ في هذا المتجر: الثانية
+     * تنتظر الأولى حتّى تلتزم، ثمّ تقرأ قيدَها فتنصرف (والقراءةُ بعد الانتظار
+     * ترى ما التزم: PostgreSQL على READ COMMITTED، ولا يُغيَّر في هذا المستودع).
+     *
+     * والقفلُ أوّلُ ما يُؤخذ هنا — قبله لا شيء يُقفل، وبعده ما كان يُؤخذ بعده.
+     * فلا ترتيبَ جديد: من يحمل الرفوفَ أو الطلبَ (الصندوق، التصحيح) يحملها
+     * قبل المتجر كما كان، وما يحمل المتجرَ أصلًا (الصندوق، الموقع) يعيده
+     * لنفسه بلا انتظار. انظر `ASaleIsPostedOnceWhateverPostsItAtOnceTest`.
      */
     public static function recordSale(Order $order): void
     {
-        if (self::hasEntry($order)) {
-            return;
-        }
+        DB::transaction(function () use ($order) {
+            Business::whereKey($order->business_id)->lockForUpdate()->first();
 
+            if (self::hasEntry($order)) {
+                return;
+            }
+
+            self::writeSale($order);
+        });
+    }
+
+    /** قيدا البيعة كما كانا يُكتبان — لا يُنادى إلّا من `recordSale` تحت القفل وبعد السؤال */
+    private static function writeSale(Order $order): void
+    {
         $subtotal = round((float) $order->subtotal - (float) $order->discount + (float) $order->delivery_fee, 3);
         $tax = round((float) $order->tax, 3);
         $total = round((float) $order->total, 3);

@@ -1,0 +1,1919 @@
+{
+    "schedule": [
+        {
+            "command": "subscriptions:expire",
+            "expression": "10 0 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "instagram:refresh-tokens",
+            "expression": "30 4 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:run-campaigns",
+            "expression": "* * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 10,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:run-campaigns --templates",
+            "expression": "40 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:adopt-numbers",
+            "expression": "* * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 10,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:adopt-numbers --watch",
+            "expression": "25 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "instagram:answer-pending",
+            "expression": "*/5 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "payment-links:expire",
+            "expression": "0 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "customer-invoices:reconcile-preparations",
+            "expression": "*/10 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "customer-invoices:reconcile-loyalty",
+            "expression": "*/10 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "backup:run",
+            "expression": "0 2 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "payroll:open-drafts",
+            "expression": "0 6 1 * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "payroll:accrue-expenses",
+            "expression": "20 6 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "expenses:release-prepaid",
+            "expression": "30 5 1 * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "archive:monthly",
+            "expression": "0 3 1 * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "archive:weekly",
+            "expression": "0 4 * * 1",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "trash:purge",
+            "expression": "30 2 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "queue:prune-failed --hours=720",
+            "expression": "30 3 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "cache:prune-expired",
+            "expression": "40 3 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "subscriptions:notify",
+            "expression": "30 7 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "domains:check",
+            "expression": "0 5 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "invoices:remind",
+            "expression": "0 9 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:sync-templates",
+            "expression": "0 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "crm:sync-website-lead-alert",
+            "expression": "0 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "whatsapp:own-billing",
+            "expression": "30 6 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "google:sync-reviews",
+            "expression": "25 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "alerts:low-stock",
+            "expression": "0 8 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "pos:printing-watch",
+            "expression": "20 6 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": false,
+            "overlap_minutes": null,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 0
+        },
+        {
+            "command": "reports:email",
+            "expression": "0 7 1 * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "alerts:smart",
+            "expression": "30 8 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "report:daily-summary",
+            "expression": "55 23 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "finance:post-missing-sales",
+            "expression": "30 1 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "store:fulfil-paid-intents",
+            "expression": "*/5 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "purge:check",
+            "expression": "10 6 * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": false,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 0,
+            "reject_filters": 1
+        },
+        {
+            "command": "images:optimize --apply --limit=10",
+            "expression": "*/15 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        },
+        {
+            "command": "images:optimize --backlog --limit=10",
+            "expression": "*/10 * * * *",
+            "timezone": "Asia/Muscat",
+            "without_overlapping": true,
+            "overlap_minutes": 1440,
+            "on_one_server": false,
+            "background": true,
+            "environments": [],
+            "maintenance": false,
+            "when_filters": 1,
+            "reject_filters": 1
+        }
+    ],
+    "commands": {
+        "abaad:deploy-state": {
+            "class": "App\\Console\\Commands\\DeployStateCommand",
+            "file": "app/Console/Commands/DeployStateCommand.php",
+            "lines": 99,
+            "scheduled": false,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\DeployState"
+            ],
+            "touches": [],
+            "class_c3": "server-ops",
+            "data": "jobs، migrations",
+            "external": "—",
+            "impact": "يسأله النشر"
+        },
+        "abaad:preflight": {
+            "class": "App\\Console\\Commands\\Preflight",
+            "file": "app/Console/Commands/Preflight.php",
+            "lines": 514,
+            "scheduled": false,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Models\\Business",
+                "Models\\BusinessArchive",
+                "Models\\User",
+                "Rules\\PlatformEmailDomain",
+                "Support\\Archive\\Policy",
+                "Support\\Mailer",
+                "Support\\PaymobSettlements",
+                "Support\\WhatsAppHealth"
+            ],
+            "touches": [
+                "storage",
+                "shell"
+            ],
+            "class_c3": "server-ops",
+            "data": "إعدادات الخادم والقاعدة",
+            "external": "القرص، العمليّات",
+            "impact": "فحصُ ما قبل الإطلاق"
+        },
+        "abaad:queue-alert": {
+            "class": "App\\Console\\Commands\\QueueAlert",
+            "file": "app/Console/Commands/QueueAlert.php",
+            "lines": 70,
+            "scheduled": false,
+            "arguments": [
+                "unit?"
+            ],
+            "options": [],
+            "uses": [
+                "Mail\\QueueDownMail",
+                "Models\\User",
+                "Support\\Mailer"
+            ],
+            "touches": [
+                "mail",
+                "log"
+            ],
+            "class_c3": "server-ops",
+            "data": "users (super_admin)",
+            "external": "بريد (يناديه systemd عند سقوط العامل)",
+            "impact": "—"
+        },
+        "alerts:low-stock": {
+            "class": "App\\Console\\Commands\\LowStockAlerts",
+            "file": "app/Console/Commands/LowStockAlerts.php",
+            "lines": 72,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Mail\\LowStockMail",
+                "Models\\Business",
+                "Models\\Product",
+                "Models\\Setting"
+            ],
+            "touches": [
+                "mail"
+            ],
+            "class_c3": "external",
+            "data": "businesses، products، settings ← لا شيء",
+            "external": "بريد",
+            "impact": "—"
+        },
+        "alerts:smart": {
+            "class": "App\\Console\\Commands\\SmartAlerts",
+            "file": "app/Console/Commands/SmartAlerts.php",
+            "lines": 48,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Mail\\SmartAlertMail",
+                "Models\\Business",
+                "Models\\Setting",
+                "Support\\Demo"
+            ],
+            "touches": [
+                "mail"
+            ],
+            "class_c3": "external",
+            "data": "Demo::smartAlertsFor ← لا شيء",
+            "external": "بريد",
+            "impact": "—"
+        },
+        "archive:monthly": {
+            "class": "App\\Console\\Commands\\ArchiveMonthly",
+            "file": "app/Console/Commands/ArchiveMonthly.php",
+            "lines": 31,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--month="
+            ],
+            "uses": [
+                "Support\\Archive\\Period"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "businesses، platform settings ← business_archives، jobs، والمنتهي يُحذف ملفُّه",
+            "external": "قرصُ الأرشيف (حذف المنتهي)",
+            "impact": "طلبُ نسخة المستندات؛ البناءُ في BuildBusinessArchive"
+        },
+        "archive:weekly": {
+            "class": "App\\Console\\Commands\\ArchiveWeekly",
+            "file": "app/Console/Commands/ArchiveWeekly.php",
+            "lines": 41,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--week="
+            ],
+            "uses": [
+                "Support\\Archive\\Period"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "كالشهريّ",
+            "external": "قرصُ الأرشيف (حذف المنتهي)",
+            "impact": "كالشهريّ"
+        },
+        "backup:run": {
+            "class": "App\\Console\\Commands\\BackupRun",
+            "file": "app/Console/Commands/BackupRun.php",
+            "lines": 215,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--keep=",
+                "--force"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\Archive\\Policy",
+                "Support\\BackupService"
+            ],
+            "touches": [
+                "storage"
+            ],
+            "class_c3": "server-ops",
+            "data": "كلّ جداول التاجر ← backups",
+            "external": "القرص/التخزين",
+            "impact": "النسخة الاحتياطيّة اليوميّة"
+        },
+        "boutiques:holds": {
+            "class": "App\\Console\\Commands\\BoutiqueHoldsCheck",
+            "file": "app/Console/Commands/BoutiqueHoldsCheck.php",
+            "lines": 69,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--resync",
+                "--json"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\BoutiqueHolds",
+                "Support\\BoutiqueInvoiceDues",
+                "Support\\BoutiqueReturns"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "boutique_settlements (و--resync يكتب)",
+            "external": "—",
+            "impact": "مستحقّات بوتيك"
+        },
+        "boutiques:old-invoices": {
+            "class": "App\\Console\\Commands\\BoutiqueOldInvoices",
+            "file": "app/Console/Commands/BoutiqueOldInvoices.php",
+            "lines": 87,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--json"
+            ],
+            "uses": [
+                "Models\\Boutique",
+                "Models\\Business",
+                "Support\\BoutiqueInvoiceReview"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "قراءة",
+            "external": "—",
+            "impact": "تدقيق"
+        },
+        "boutiques:policy": {
+            "class": "App\\Console\\Commands\\BoutiquePolicyCheck",
+            "file": "app/Console/Commands/BoutiquePolicyCheck.php",
+            "lines": 67,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--json"
+            ],
+            "uses": [
+                "Models\\Product",
+                "Support\\AccountingPolicies",
+                "Support\\BoutiquePolicy",
+                "Support\\BoutiqueSwitches"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "قراءة",
+            "external": "—",
+            "impact": "تدقيق"
+        },
+        "cache:prune-expired": {
+            "class": "App\\Console\\Commands\\CachePruneExpired",
+            "file": "app/Console/Commands/CachePruneExpired.php",
+            "lines": 67,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry-run"
+            ],
+            "uses": [],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "cache ← حذف",
+            "external": "—",
+            "impact": "—"
+        },
+        "catalog:translate-names": {
+            "class": "App\\Console\\Commands\\TranslateCatalogNames",
+            "file": "app/Console/Commands/TranslateCatalogNames.php",
+            "lines": 83,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Category",
+                "Models\\ProductVariant",
+                "Support\\Lexicon"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "categories، product_variants ← name_en",
+            "external": "—",
+            "impact": "—"
+        },
+        "clock:shift": {
+            "class": "App\\Console\\Commands\\ShiftStoredClock",
+            "file": "app/Console/Commands/ShiftStoredClock.php",
+            "lines": 125,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--hours=",
+                "--before=",
+                "--dry-run",
+                "--force"
+            ],
+            "uses": [],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "أوقاتُ 12 جدولًا",
+            "external": "—",
+            "impact": "مرّةٌ واحدة قديمة — لا يُنقل"
+        },
+        "crm:sync-website-lead-alert": {
+            "class": "App\\Console\\Commands\\SyncWebsiteLeadAlertTemplate",
+            "file": "app/Console/Commands/SyncWebsiteLeadAlertTemplate.php",
+            "lines": 37,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\WebsiteLeadWhatsAppAlert"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "settings (قالب التنبيه)",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "customer-invoices:reconcile-loyalty": {
+            "class": "App\\Console\\Commands\\ReconcileInvoiceLinkLoyalty",
+            "file": "app/Console/Commands/ReconcileInvoiceLinkLoyalty.php",
+            "lines": 27,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\InvoiceLoyalty"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "customer_payment_links.meta، customer_payment_allocations ← customers.points، point_transactions",
+            "external": "—",
+            "impact": "نقاط ولاء (قيمة ماليّة للزبون)"
+        },
+        "customer-invoices:reconcile-preparations": {
+            "class": "App\\Console\\Commands\\ReconcileCustomerInvoicePreparations",
+            "file": "app/Console/Commands/ReconcileCustomerInvoicePreparations.php",
+            "lines": 47,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--history",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\CustomerInvoicePreparations"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "customer_invoices، customer_payments ← orders/order_items (مهامّ تجهيز)، وقد تدفع إشعار واتساب",
+            "external": "طابورُ واتساب عبر OrderObserver لما فُعّل له الإشعار",
+            "impact": "مهامّ تجهيز فواتير مدفوعة؛ لا قيد"
+        },
+        "demo:seed-sales": {
+            "class": "App\\Console\\Commands\\SeedSalesHistory",
+            "file": "app/Console/Commands/SeedSalesHistory.php",
+            "lines": 251,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--fresh",
+                "--months=",
+                "--email=",
+                "--shop-name=",
+                "--purge"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\Category",
+                "Models\\Customer",
+                "Models\\Order",
+                "Models\\OrderItem",
+                "Models\\Product",
+                "Models\\Transaction",
+                "Models\\User",
+                "Support\\Demo",
+                "Support\\ProductionGuard",
+                "Support\\SeedData"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "بيانات عرض",
+            "external": "—",
+            "impact": "عرضٌ فقط — لا يُنقل"
+        },
+        "domains:check": {
+            "class": "App\\Console\\Commands\\DomainsCheck",
+            "file": "app/Console/Commands/DomainsCheck.php",
+            "lines": 62,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Models\\WebsiteDomain",
+                "Support\\Website\\Domains"
+            ],
+            "touches": [],
+            "class_c3": "external",
+            "data": "website_domains",
+            "external": "DNS/HTTP",
+            "impact": "ظهورُ موقع التاجر"
+        },
+        "expenses:release-prepaid": {
+            "class": "App\\Console\\Commands\\ReleasePrepaidExpenses",
+            "file": "app/Console/Commands/ReleasePrepaidExpenses.php",
+            "lines": 55,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry"
+            ],
+            "uses": [
+                "Models\\Expense",
+                "Models\\ExpensePrepaidRelease",
+                "Support\\Books"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "expense_prepaid_releases ← journal_entries، journal_lines",
+            "external": "—",
+            "impact": "قيدٌ يوميّ في دفتر التاجر"
+        },
+        "finance:backfill-collections": {
+            "class": "App\\Console\\Commands\\BackfillCustomerCollections",
+            "file": "app/Console/Commands/BackfillCustomerCollections.php",
+            "lines": 116,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--apply",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\CustomerPayment",
+                "Models\\Transaction",
+                "Support\\CollectionRows"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "customer_payments ← transactions",
+            "external": "—",
+            "impact": "صفوف حركةٍ للتحصيلات"
+        },
+        "finance:backfill-sales": {
+            "class": "App\\Console\\Commands\\BackfillSalesTransactions",
+            "file": "app/Console/Commands/BackfillSalesTransactions.php",
+            "lines": 51,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business="
+            ],
+            "uses": [
+                "Models\\Order",
+                "Models\\Transaction"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "orders ← transactions",
+            "external": "—",
+            "impact": "صفوف دخلٍ قديمة"
+        },
+        "finance:money-once-audit": {
+            "class": "App\\Console\\Commands\\MoneyOnceAudit",
+            "file": "app/Console/Commands/MoneyOnceAudit.php",
+            "lines": 126,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--sample="
+            ],
+            "uses": [
+                "Models\\CustomerPaymentLink",
+                "Models\\Order",
+                "Models\\StorePaymentIntent",
+                "Support\\Books"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "قراءة",
+            "external": "—",
+            "impact": "تدقيق"
+        },
+        "finance:post-missing-goods-receipts": {
+            "class": "App\\Console\\Commands\\PostMissingGoodsReceipts",
+            "file": "app/Console/Commands/PostMissingGoodsReceipts.php",
+            "lines": 188,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\PurchaseOrder",
+                "Support\\GoodsReceipts",
+                "Support\\Ledger"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "purchase_orders ← journal_*",
+            "external": "—",
+            "impact": "قيود بضاعةٍ مستلمة"
+        },
+        "finance:post-missing-sales": {
+            "class": "App\\Console\\Commands\\PostMissingSales",
+            "file": "app/Console/Commands/PostMissingSales.php",
+            "lines": 136,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run",
+                "--force"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\JournalEntry",
+                "Models\\Order",
+                "Support\\Books",
+                "Support\\Ledger",
+                "Support\\OrderStatus"
+            ],
+            "touches": [
+                "log"
+            ],
+            "class_c3": "pure-db",
+            "data": "orders ← journal_entries، journal_lines",
+            "external": "—",
+            "impact": "قيودُ بيعٍ وتكلفة ناقصة في الدفتر"
+        },
+        "finance:post-missing-stock-losses": {
+            "class": "App\\Console\\Commands\\PostMissingStockLosses",
+            "file": "app/Console/Commands/PostMissingStockLosses.php",
+            "lines": 133,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\Expense",
+                "Models\\JournalEntry",
+                "Models\\JournalLine",
+                "Models\\StockAdjustment",
+                "Support\\Ledger",
+                "Support\\StockLosses"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "expenses ← journal_*",
+            "external": "—",
+            "impact": "قيود فاقد"
+        },
+        "finance:repair-order-income": {
+            "class": "App\\Console\\Commands\\RepairOrderIncome",
+            "file": "app/Console/Commands/RepairOrderIncome.php",
+            "lines": 92,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Order",
+                "Models\\Transaction",
+                "Support\\OrderStatus"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "orders ← transactions",
+            "external": "—",
+            "impact": "صفوف دخلٍ ناقصة"
+        },
+        "google:sync-reviews": {
+            "class": "App\\Console\\Commands\\SyncGoogleReviews",
+            "file": "app/Console/Commands/SyncGoogleReviews.php",
+            "lines": 98,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business="
+            ],
+            "uses": [
+                "Models\\Branch",
+                "Models\\GoogleBusinessAccount",
+                "Support\\GoogleBusiness",
+                "Support\\PlanFeatures"
+            ],
+            "touches": [
+                "log"
+            ],
+            "class_c3": "external",
+            "data": "google_* ← مراجعات، إشعارات",
+            "external": "Google API",
+            "impact": "—"
+        },
+        "images:optimize": {
+            "class": "App\\Console\\Commands\\ImagesOptimize",
+            "file": "app/Console/Commands/ImagesOptimize.php",
+            "lines": 990,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--apply",
+                "--limit=",
+                "--business=",
+                "--sample=",
+                "--retry-failed",
+                "--swap",
+                "--rollback=",
+                "--recover",
+                "--retire-plan",
+                "--path=",
+                "--backlog",
+                "--halt",
+                "--resume"
+            ],
+            "uses": [
+                "Support\\ImageGate",
+                "Support\\ImageMemory",
+                "Support\\ImageReferences",
+                "Support\\ImageState",
+                "Support\\ImageSwap",
+                "Support\\ImageVariants"
+            ],
+            "touches": [
+                "storage",
+                "shell",
+                "cache",
+                "log"
+            ],
+            "class_c3": "server-ops",
+            "data": "صور المنتجات على القرص ← نسخٌ أصغر",
+            "external": "القرص وأدوات الصور وحملُ الخادم",
+            "impact": "—"
+        },
+        "instagram:answer-pending": {
+            "class": "App\\Console\\Commands\\AnswerPendingInstagramEvents",
+            "file": "app/Console/Commands/AnswerPendingInstagramEvents.php",
+            "lines": 26,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\InstagramAutomations"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "instagram_events",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "instagram:refresh-tokens": {
+            "class": "App\\Console\\Commands\\RefreshInstagramTokens",
+            "file": "app/Console/Commands/RefreshInstagramTokens.php",
+            "lines": 29,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\InstagramWebhooks"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "instagram_connections",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "inventory:repair-balance": {
+            "class": "App\\Console\\Commands\\RepairBranchBalance",
+            "file": "app/Console/Commands/RepairBranchBalance.php",
+            "lines": 125,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Models\\Branch",
+                "Models\\BranchStock",
+                "Models\\InventoryMovement",
+                "Models\\Product"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "products، branch_stocks ← branch_stocks، inventory_movements",
+            "external": "—",
+            "impact": "مخزون"
+        },
+        "invoices:remind": {
+            "class": "App\\Console\\Commands\\RemindUnpaidInvoices",
+            "file": "app/Console/Commands/RemindUnpaidInvoices.php",
+            "lines": 70,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--business="
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\Receivables",
+                "Support\\WhatsAppAutomation",
+                "Support\\WhatsAppEvent"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "customer_invoices ← whatsapp_messages، jobs",
+            "external": "طابور واتساب",
+            "impact": "تذكيرُ سداد لزبائن التاجر"
+        },
+        "payment-links:expire": {
+            "class": "App\\Console\\Commands\\ExpirePaymentLinks",
+            "file": "app/Console/Commands/ExpirePaymentLinks.php",
+            "lines": 27,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\PaymentLinks"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "customer_payment_links",
+            "external": "—",
+            "impact": "حالةُ رابط دفعٍ فقط؛ لا مال"
+        },
+        "payroll:accrue-expenses": {
+            "class": "App\\Console\\Commands\\AccruePayrollExpenses",
+            "file": "app/Console/Commands/AccruePayrollExpenses.php",
+            "lines": 67,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry",
+                "--period="
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\PayrollRun",
+                "Support\\PayrollAccruals",
+                "Support\\PayrollExpenseSwitch"
+            ],
+            "touches": [
+                "log"
+            ],
+            "class_c3": "pure-db",
+            "data": "users، payroll_* ← expenses، expense_types",
+            "external": "—",
+            "impact": "مصروف راتب غير مدفوع بلا قيد"
+        },
+        "payroll:open-drafts": {
+            "class": "App\\Console\\Commands\\OpenPayrollDrafts",
+            "file": "app/Console/Commands/OpenPayrollDrafts.php",
+            "lines": 54,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry",
+                "--period="
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\PayrollDraft"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "users، settings ← payroll_runs، payroll_lines، expenses",
+            "external": "—",
+            "impact": "مسودّة رواتب بلا قيد؛ السياسةُ غيرُ متاحة اليوم (available=false) فالأمر لا يفتح شيئًا"
+        },
+        "pos:printing-audit": {
+            "class": "App\\Console\\Commands\\PrintingAudit",
+            "file": "app/Console/Commands/PrintingAudit.php",
+            "lines": 283,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--detail",
+                "--json"
+            ],
+            "uses": [
+                "Models\\PosDevice",
+                "Models\\PosPeripheral",
+                "Models\\PrintJob",
+                "Support\\PrintJobs",
+                "Support\\TillHealth"
+            ],
+            "touches": [],
+            "class_c3": "server-ops",
+            "data": "pos_devices، print_jobs (READ ONLY)",
+            "external": "—",
+            "impact": "قراءةٌ بيد"
+        },
+        "pos:printing-watch": {
+            "class": "App\\Console\\Commands\\PrintingWatch",
+            "file": "app/Console/Commands/PrintingWatch.php",
+            "lines": 110,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\TillHealth"
+            ],
+            "touches": [
+                "cache",
+                "log"
+            ],
+            "class_c3": "server-ops",
+            "data": "pos_devices، print_jobs (READ ONLY) ← ملفُّ بصمةٍ وسجلّ",
+            "external": "ملفٌّ على الخادم",
+            "impact": "مطفأ (POS_PRINTING_AUDIT_ENABLED)"
+        },
+        "purge:check": {
+            "class": "App\\Console\\Commands\\PurgeCheck",
+            "file": "app/Console/Commands/PurgeCheck.php",
+            "lines": 384,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Models\\PurgeRun",
+                "Support\\BusinessPurge",
+                "Support\\Purge\\Cipher",
+                "Support\\Purge\\Offsite",
+                "Support\\Purge\\Worker"
+            ],
+            "touches": [
+                "http",
+                "storage",
+                "log"
+            ],
+            "class_c3": "server-ops",
+            "data": "business_purges",
+            "external": "التخزين المستقلّ (كتابةُ جسم فحصٍ وقراءتُه وحذفُه)، HTTP، عمليّات الخادم",
+            "impact": "جاهزيّة الحذف النهائيّ"
+        },
+        "purge:restore": {
+            "class": "App\\Console\\Commands\\PurgeRestore",
+            "file": "app/Console/Commands/PurgeRestore.php",
+            "lines": 372,
+            "scheduled": false,
+            "arguments": [
+                "run?"
+            ],
+            "options": [
+                "--archive=",
+                "--into=",
+                "--keep"
+            ],
+            "uses": [
+                "Models\\PurgeRun",
+                "Support\\Purge\\Cipher",
+                "Support\\Purge\\Reader",
+                "Support\\Purge\\Vault"
+            ],
+            "touches": [],
+            "class_c3": "server-ops",
+            "data": "أرشيفُ شركةٍ محذوفة ← قاعدةٌ فارغة",
+            "external": "التخزين المستقلّ",
+            "impact": "استعادة"
+        },
+        "queue:prune-failed": {
+            "class": "Illuminate\\Queue\\Console\\PruneFailedJobsCommand",
+            "file": "vendor (framework)",
+            "lines": null,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--hours="
+            ],
+            "uses": [],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "failed_jobs ← حذف (أمرُ الإطار)",
+            "external": "—",
+            "impact": "—"
+        },
+        "report:daily-summary": {
+            "class": "App\\Console\\Commands\\DailySummary",
+            "file": "app/Console/Commands/DailySummary.php",
+            "lines": 59,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--date="
+            ],
+            "uses": [
+                "Mail\\DailySummaryMail",
+                "Models\\Business",
+                "Models\\Setting",
+                "Support\\Demo",
+                "Support\\Money"
+            ],
+            "touches": [
+                "mail"
+            ],
+            "class_c3": "external",
+            "data": "Demo::dailySummaryFor ← لا شيء",
+            "external": "بريد",
+            "impact": "أرقامُ يوم التاجر"
+        },
+        "reports:email": {
+            "class": "App\\Console\\Commands\\EmailMonthlyReports",
+            "file": "app/Console/Commands/EmailMonthlyReports.php",
+            "lines": 66,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--month="
+            ],
+            "uses": [
+                "Mail\\MonthlyReportMail",
+                "Models\\Business",
+                "Models\\Order",
+                "Models\\OrderItem",
+                "Support\\Money"
+            ],
+            "touches": [
+                "mail"
+            ],
+            "class_c3": "external",
+            "data": "orders، order_items ← لا شيء",
+            "external": "بريد",
+            "impact": "أرقامُ شهر التاجر"
+        },
+        "stock:invoice-reconcile": {
+            "class": "App\\Console\\Commands\\InvoiceStockReconcile",
+            "file": "app/Console/Commands/InvoiceStockReconcile.php",
+            "lines": 135,
+            "scheduled": false,
+            "arguments": [
+                "business"
+            ],
+            "options": [],
+            "uses": [
+                "Models\\CustomerInvoice",
+                "Models\\StockCount",
+                "Support\\AccountingPolicies",
+                "Support\\InvoiceStock"
+            ],
+            "touches": [
+                "log"
+            ],
+            "class_c3": "manual",
+            "data": "قراءة",
+            "external": "—",
+            "impact": "تدقيق"
+        },
+        "store:fulfil-paid-intents": {
+            "class": "App\\Console\\Commands\\FulfilPaidIntents",
+            "file": "app/Console/Commands/FulfilPaidIntents.php",
+            "lines": 35,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Support\\Store\\PaidIntents"
+            ],
+            "touches": [],
+            "class_c3": "external",
+            "data": "store_payment_intents ← orders وكلّ ما تكتبه البيعة",
+            "external": "Paymob::refund (HTTP) إن تبدّل السعر بعد الدفع؛ طابور واتساب",
+            "impact": "يحوّل دفعةً مقبوضة إلى طلب، أو يردّ المال"
+        },
+        "store:publishing": {
+            "class": "App\\Console\\Commands\\OpenStorePublishing",
+            "file": "app/Console/Commands/OpenStorePublishing.php",
+            "lines": 99,
+            "scheduled": false,
+            "arguments": [
+                "business"
+            ],
+            "options": [
+                "--undo"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\StoreSite",
+                "Support\\Store\\StoreContent",
+                "Support\\Store\\ThemePublisher"
+            ],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "store_sites، store_* ← نشرةٌ أولى",
+            "external": "—",
+            "impact": "واجهة متجر"
+        },
+        "subscriptions:expire": {
+            "class": "App\\Console\\Commands\\ExpireSubscriptions",
+            "file": "app/Console/Commands/ExpireSubscriptions.php",
+            "lines": 59,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Support\\Activity",
+                "Support\\Tenancy"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "businesses.ends_at ← businesses.status، activity_logs",
+            "external": "—",
+            "impact": "يقلب حالة اشتراك التاجر إلى «منتهي»"
+        },
+        "subscriptions:notify": {
+            "class": "App\\Console\\Commands\\SubscriptionNotices",
+            "file": "app/Console/Commands/SubscriptionNotices.php",
+            "lines": 180,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--dry"
+            ],
+            "uses": [
+                "Mail\\SubscriptionNoticeMail",
+                "Models\\Business",
+                "Models\\Setting",
+                "Support\\SubscriptionWhatsApp",
+                "Support\\Tenancy"
+            ],
+            "touches": [
+                "mail",
+                "log"
+            ],
+            "class_c3": "external",
+            "data": "businesses، settings ← لا شيء (وواتساب المنصّة)",
+            "external": "بريد + Meta Graph",
+            "impact": "إنذارُ التاجر قبل الإقفال"
+        },
+        "subscriptions:whatsapp-templates": {
+            "class": "App\\Console\\Commands\\SubscriptionWhatsAppTemplates",
+            "file": "app/Console/Commands/SubscriptionWhatsAppTemplates.php",
+            "lines": 66,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--create"
+            ],
+            "uses": [
+                "Support\\SubscriptionWhatsApp"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "قوالب إنذار الاشتراك",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "translations:check": {
+            "class": "App\\Console\\Commands\\TranslationsCheck",
+            "file": "app/Console/Commands/TranslationsCheck.php",
+            "lines": 228,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--stub"
+            ],
+            "uses": [],
+            "touches": [],
+            "class_c3": "manual",
+            "data": "ملفّات الكود وlang/en.json",
+            "external": "القرص",
+            "impact": "أداةُ مطوّر — لا تُنقل"
+        },
+        "trash:purge": {
+            "class": "App\\Console\\Commands\\TrashPurge",
+            "file": "app/Console/Commands/TrashPurge.php",
+            "lines": 180,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--days=",
+                "--dry-run"
+            ],
+            "uses": [
+                "Http\\Controllers\\Admin\\TrashController",
+                "Models\\DismissedNotification",
+                "Models\\NotificationState",
+                "Support\\Books",
+                "Support\\Demo",
+                "Support\\Notifications"
+            ],
+            "touches": [],
+            "class_c3": "pure-db",
+            "data": "كلُّ جدولٍ في TrashController::PURGEABLE، dismissed_notifications، notification_states ← حذفٌ نهائيّ",
+            "external": "ملفّات صور ما يُمحى (التخزين العامّ)",
+            "impact": "محوٌ لا رجعة فيه لبيانات التاجر"
+        },
+        "whatsapp:adopt-numbers": {
+            "class": "App\\Console\\Commands\\AdoptWhatsAppNumbers",
+            "file": "app/Console/Commands/AdoptWhatsAppNumbers.php",
+            "lines": 33,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--watch"
+            ],
+            "uses": [
+                "Support\\WhatsAppSender"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "whatsapp_connections",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "whatsapp:own-billing": {
+            "class": "App\\Console\\Commands\\RecheckWhatsAppOwnBilling",
+            "file": "app/Console/Commands/RecheckWhatsAppOwnBilling.php",
+            "lines": 65,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Models\\WhatsAppBilling",
+                "Models\\WhatsAppConnection",
+                "Support\\WhatsAppBillingLock",
+                "Support\\WhatsAppConnections",
+                "Support\\WhatsAppOwnApp"
+            ],
+            "touches": [
+                "log"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "whatsapp_connections، whatsapp_billings",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "whatsapp:own-numbers": {
+            "class": "App\\Console\\Commands\\WhatsAppOwnNumbers",
+            "file": "app/Console/Commands/WhatsAppOwnNumbers.php",
+            "lines": 116,
+            "scheduled": false,
+            "arguments": [],
+            "options": [
+                "--business=",
+                "--record",
+                "--json"
+            ],
+            "uses": [
+                "Models\\WhatsAppConnection",
+                "Support\\WhatsAppConnections",
+                "Support\\WhatsAppLinkCheck",
+                "Support\\WhatsAppLinkHealth"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "whatsapp_connections",
+            "external": "Meta Graph",
+            "impact": "—"
+        },
+        "whatsapp:run-campaigns": {
+            "class": "App\\Console\\Commands\\RunWhatsAppCampaigns",
+            "file": "app/Console/Commands/RunWhatsAppCampaigns.php",
+            "lines": 41,
+            "scheduled": true,
+            "arguments": [],
+            "options": [
+                "--templates"
+            ],
+            "uses": [
+                "Models\\Business",
+                "Models\\WhatsAppCampaignTemplate",
+                "Support\\WhatsAppCampaignTemplates",
+                "Support\\WhatsAppCampaigns"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "whatsapp_campaigns*",
+            "external": "Meta Graph",
+            "impact": "رسائلُ مدفوعة"
+        },
+        "whatsapp:sync-templates": {
+            "class": "App\\Console\\Commands\\SyncWhatsAppTemplates",
+            "file": "app/Console/Commands/SyncWhatsAppTemplates.php",
+            "lines": 70,
+            "scheduled": true,
+            "arguments": [],
+            "options": [],
+            "uses": [
+                "Models\\WhatsAppConnection",
+                "Support\\WhatsAppMode",
+                "Support\\WhatsAppTemplates"
+            ],
+            "touches": [],
+            "class_c3": "whatsapp-instagram",
+            "data": "whatsapp_templates",
+            "external": "Meta Graph",
+            "impact": "—"
+        }
+    },
+    "jobs": {
+        "App\\Jobs\\AnswerInstagramEvent": {
+            "file": "app/Jobs/AnswerInstagramEvent.php",
+            "tries": 1,
+            "backoff": null,
+            "timeout": 60,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": false,
+            "failed_hook": false,
+            "constructor": [
+                "int $eventId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Support/InstagramAutomations.php:105"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "يردّ على تعليق أو رسالة إنستقرام"
+        },
+        "App\\Jobs\\BuildBusinessArchive": {
+            "file": "app/Jobs/BuildBusinessArchive.php",
+            "tries": 2,
+            "backoff": [
+                120
+            ],
+            "timeout": 3600,
+            "unique_for": 3900,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": true,
+            "constructor": [
+                "int $archiveId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Support/Archive/Archives.php:100",
+                "app/Support/Archive/Archives.php:140"
+            ],
+            "class_c3": "external",
+            "data": "يبني ملفّ أرشيف المتجر (12 ورقة إكسل وفواتير PDF) على قرص الأرشيف، ويحدّث business_archives"
+        },
+        "App\\Jobs\\IssueWhatsAppOrderPayment": {
+            "file": "app/Jobs/IssueWhatsAppOrderPayment.php",
+            "tries": 1,
+            "backoff": null,
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": false,
+            "constructor": [
+                "int $sessionId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Support/WhatsAppOrders.php:287"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "ينشئ فاتورةً ورابط دفع بعد موافقة الزبون في واتساب"
+        },
+        "App\\Jobs\\PurgeBusiness": {
+            "file": "app/Jobs/PurgeBusiness.php",
+            "tries": 1,
+            "backoff": null,
+            "timeout": 3600,
+            "unique_for": 3900,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": true,
+            "constructor": [
+                "int $runId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Http/Controllers/SuperAdmin/BusinessController.php:459"
+            ],
+            "class_c3": "server-ops",
+            "data": "يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED"
+        },
+        "App\\Jobs\\RequestWhatsAppCoexistenceSync": {
+            "file": "app/Jobs/RequestWhatsAppCoexistenceSync.php",
+            "tries": 8,
+            "backoff": [
+                60,
+                300,
+                900,
+                1800,
+                3600,
+                7200,
+                14400
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": false,
+            "constructor": [
+                "int $connectionId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Support/WhatsAppCoexistence.php:116"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "يطلب من Meta مزامنة جهات الاتصال والمحادثات"
+        },
+        "App\\Jobs\\SendPlatformInvoiceWhatsApp": {
+            "file": "app/Jobs/SendPlatformInvoiceWhatsApp.php",
+            "tries": 3,
+            "backoff": [
+                30,
+                120
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": false,
+            "constructor": [
+                "int $sendId"
+            ],
+            "touches": [
+                "cache"
+            ],
+            "dispatched_from": [
+                "app/Support/Platform/InvoiceSends.php:160"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "يرسل فاتورة المنصّة"
+        },
+        "App\\Jobs\\SendSignupQuoteWhatsApp": {
+            "file": "app/Jobs/SendSignupQuoteWhatsApp.php",
+            "tries": 3,
+            "backoff": [
+                30,
+                120
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": false,
+            "constructor": [
+                "int $sendId",
+                "string $language"
+            ],
+            "touches": [
+                "cache",
+                "log"
+            ],
+            "dispatched_from": [
+                "app/Support/Signup/SignupQuoteWhatsApp.php:183"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "يرسل وثيقة طلب التسجيل"
+        },
+        "App\\Jobs\\SendWebsiteLeadWhatsAppAlert": {
+            "file": "app/Jobs/SendWebsiteLeadWhatsAppAlert.php",
+            "tries": 3,
+            "backoff": [
+                60,
+                300
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": true,
+            "constructor": [
+                "int $leadId",
+                "int $noteId"
+            ],
+            "touches": [
+                "cache",
+                "log"
+            ],
+            "dispatched_from": [
+                "app/Support/WebsiteLeadWhatsAppAlert.php:85"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "ينبّه فريق أبعاد بطلبٍ من الموقع"
+        },
+        "App\\Jobs\\SendWhatsAppMessage": {
+            "file": "app/Jobs/SendWhatsAppMessage.php",
+            "tries": 3,
+            "backoff": [
+                60,
+                300,
+                900
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": true,
+            "failed_hook": true,
+            "constructor": [
+                "int $messageId"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Support/WhatsAppOrders.php:562",
+                "app/Support/WhatsAppAutomation.php:136",
+                "app/Support/WhatsAppAutomation.php:444"
+            ],
+            "class_c3": "whatsapp-instagram",
+            "data": "يُخرج رسالة واتساب إلى Graph"
+        },
+        "App\\Mail\\NewOrderMail": {
+            "file": "app/Mail/NewOrderMail.php",
+            "tries": null,
+            "backoff": null,
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": false,
+            "after_commit": false,
+            "failed_hook": false,
+            "constructor": [
+                "App\\Models\\Order $order"
+            ],
+            "touches": [],
+            "dispatched_from": [
+                "app/Http/Controllers/Pos/PosController.php:1915"
+            ],
+            "class_c3": "external",
+            "data": "بريدُ طلبٍ جديد"
+        },
+        "App\\Mail\\WebsiteLeadMail": {
+            "file": "app/Mail/WebsiteLeadMail.php",
+            "tries": 3,
+            "backoff": [
+                60,
+                300
+            ],
+            "timeout": null,
+            "unique_for": null,
+            "encrypted": true,
+            "after_commit": true,
+            "failed_hook": true,
+            "constructor": [
+                "int $leadId",
+                "array $inquiry"
+            ],
+            "touches": [
+                "log"
+            ],
+            "dispatched_from": [
+                "app/Support/CrmWebsiteInquiries.php:139"
+            ],
+            "class_c3": "external",
+            "data": "بريدُ طلب تواصلٍ من الموقع"
+        }
+    }
+}

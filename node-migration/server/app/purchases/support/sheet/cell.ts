@@ -59,6 +59,7 @@ export const LIMITS = { rows: 50_000, columns: 100, probes: 1000 }
 export class Bounds {
   private probes = 0
   private filled = false
+  private cells = 0
   /** ‎SheetFilter::readCell‎ */
   allow(row: number, column: number): boolean {
     if (row < LIMITS.rows && column < LIMITS.columns) return true
@@ -66,6 +67,10 @@ export class Bounds {
   }
   seen(row: number, column: number, value: Cell): void {
     if ((row >= LIMITS.rows || column >= LIMITS.columns) && value !== null && value !== false && String(value).replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '') !== '') this.filled = true
+  }
+  /** خليّةٌ جديدةٌ في الذاكرة: لا تزيد على ما تسعه الحدود، ولو قال الملفُّ إنّ صفَّها مكرَّرٌ مليون مرّة */
+  add(): void {
+    if (++this.cells > LIMITS.rows * LIMITS.columns + LIMITS.probes) throw new TooLarge('الملفّ أكبر من الحدّ المسموح للاستيراد.')
   }
   get broken(): boolean {
     return this.filled || this.probes > LIMITS.probes
@@ -90,7 +95,9 @@ export class Grid {
   }
   set(row: number, column: number, value: Cell, written = value): void {
     if (row < 0 || column < 0 || row >= 1_048_576 || column >= 16_384) throw new Unreadable('cell out of range')
-    ;(this.rows[row] ??= [])[column] = value
+    const line = (this.rows[row] ??= [])
+    if (line[column] === undefined) this.bounds.add()
+    line[column] = value
     this.width = Math.max(this.width, column + 1)
     this.height = Math.max(this.height, row + 1)
     this.bounds.seen(row, column, written)

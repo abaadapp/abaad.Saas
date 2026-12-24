@@ -382,6 +382,7 @@ export default function scenarios(id, { lab = false } = {}) {
   const ask = (k, body = {}, step) => post(`${I}/${invoice[k]}/payment-link`, body, step), askOf = (who, body, step) => post(`/admin/customers/${customer[who]}/payment-link`, body, step), none = 'delete from customer_payment_links'
   add('link/لباقي الفاتورة ثمّ يُعاد القائم', 'admin_a', [ask('today'), ask('today'), ask('today', { amount: 50 })], { before: none })
   add('link/بمبلغٍ ووصفٍ بالإنجليزيّة', 'accountant_a', ask('part', { amount: '10.125', description: ' وصفٌ ' }), { before: [none, en, `update customers set email = 'shop@x.test', phone = '+968 9100 0001' where id = ${customer.hotel}`] })
+  add('link/فاتورةُ عميلٍ حُذف: اسمُه باقٍ على رابطها', 'admin_a', ask('gone'), { before: 'update customers set deleted_at = now() where id = ' + customer.gone })
   add('link/لعميلٍ بلا فاتورة', 'admin_a', [askOf('plain', { amount: 5 }), askOf('plain', { amount: 5, description: 'x'.repeat(251) }), askOf('plain', {}), askOf('other', { amount: 5 }), askOf('gone', { amount: 5 })], { before: none })
   add('link/بلا هاتفٍ ولا بريد', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = null, email = 'x' where id = ${customer.plain}`] })
   add('link/رقمٌ أجنبيّ وتجربةٌ بلا Apple Pay', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = '0097150123456' where id = ${customer.plain}`, "update payment_gateways set mode = 'test', omannet_integration_id = '2', apple_pay_integration_id = '3'"] })

@@ -1,0 +1,66 @@
+--- a/node-migration/server/app/shell/web.ts
++++ b/node-migration/server/app/shell/web.ts
+@@ -5,6 +5,7 @@
+  * بخلاف باب التاجر (settings/http.ts) هذه السلسلةُ تملك دورةَ الجلسة: تُنشئها وتجدّد معرّفها وتهدمها كما يفعل SessionGuard، على الصفّ نفسه
+  * وبالكعكات نفسها، فيكمل Laravel ما بدأه Node والعكس.
+  */
++import { sealHeaders } from '../settings/headers.js'
+ import type { HttpContext } from '@adonisjs/core/http'
+ import app from '@adonisjs/core/services/app'
+ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+@@ -636,10 +637,9 @@
+   async (ctx: HttpContext): Promise<unknown> => {
+     const cookies = new Cookies(ctx)
+     const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
+-    ctx.response.header('x-content-type-options', 'nosniff')
+-    ctx.response.header('x-frame-options', 'SAMEORIGIN')
+-    ctx.response.header('referrer-policy', 'strict-origin-when-cross-origin')
+-    ctx.response.header('cache-control', 'no-cache, private')
++    // ‎SecurityHeaders‎ بعد CSRF و`auth` و`throttle`: ما ردّته هذه الثلاثةُ (419، والزائر، و429) يخرج بلا ترويساته
++    let inside = false
++    sealHeaders(ctx, () => inside)
+     let out: unknown
+     if (!csrfPasses(w)) sendError(ctx, C.LOCALES[0], 419, 'CSRF token mismatch.')
+     else {
+@@ -653,10 +653,15 @@
+         currentPassword: (plain) => checkPassword(plain, w.user!.password),
+       })
+       const chain = chainOf(ctx).reduceRight<Next>(
+-        (next, { gate, arg }) =>
+-          () =>
+-            caught(w, () => gate(w, next, arg)),
+-        () => caught(w, () => handler(w))
++        (next, { gate, arg, name }) =>
++          () => {
++            if (name !== 'auth' && name !== 'throttle') inside = true
++            return caught(w, () => gate(w, next, arg))
++          },
++        () => {
++          inside = true
++          return caught(w, () => handler(w))
++        }
+       )
+       try {
+         const reply = await chain()
+--- a/node-migration/server/app/reports/http.ts
++++ b/node-migration/server/app/reports/http.ts
+@@ -169,7 +169,7 @@
+         ? json(ctx, 409, { message, reason: bad.reason })
+         : ctx.response
+             .status(409)
+-            .header('Cache-Control', 'no-store')
++            .header('Cache-Control', 'no-store, private')
+             .header('content-type', 'text/html; charset=UTF-8')
+             .send(
+               stalePage(
+--- a/node-migration/server/app/exceptions/handler.ts
++++ b/node-migration/server/app/exceptions/handler.ts
+@@ -33,6 +33,8 @@
+   async handle(error: unknown, ctx: HttpContext) {
+     // استثناءات HTTP (مسار غير موجود 404 …) تُعرض بصفحة Laravel بدل صفحة التصحيح؛ ولا نكشف نصّ الاستثناء إلا في 403 (رسالة abort)
+     const status = (error as any)?.status
++    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: Symfony تكتبها على كلّ ردّ
++    if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')
+     if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
+       ctx.response.status(status).removeHeader('content-type')
+       ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')

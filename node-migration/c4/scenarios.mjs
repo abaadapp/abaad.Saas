@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { M, POC } from './lib.mjs'
 const P = await M('permissions.ts')
-const TYPES = Object.keys((await M('constants.ts')).C.TEMPLATES.TYPES)
+const { TEMPLATES, CATALOG } = (await M('constants.ts')).C, TYPES = Object.keys(TEMPLATES.TYPES)
 /** ‎ZIP‎ بلا ضغط: ما يقرؤه ZipArchive وzipEntry */
 const zip = (entries) => {
   const local = [], central = []; let at = 0
@@ -21,6 +21,13 @@ const zip = (entries) => {
 const FP = { salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
 const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const SESSIONS = (uid) => `select count(*)::int as sessions from sessions where user_id = ${uid}`
+const addonOf = (capability, code) => [`insert into subscription_addons (code, name, capability) values ('${code}', '${code}', '${capability}') on conflict do nothing`, `insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at) select 1, id, 2, 'grant', '2026-01-01' from subscription_addons where capability = '${capability}' order by id limit 1`]
+const CAPPED = 'update plans set max_branches = (select count(*) from branches where business_id = 1 and deleted_at is null), max_employees = 1 where id = (select plan_id from businesses where id = 1)'
+export const SHOP_KINDS = {
+  'إضافةُ فروع': [CAPPED, ...addonOf(CATALOG.BRANCHES, 'c4_b'), ...addonOf('website', 'c4_w')],
+  addons_v1: [CAPPED, "update businesses set pricing_policy = 'addons_v1' where id = 1", ...addonOf('website', 'c4_w')],
+  'اتفاقٌ موقَّع': [CAPPED, `insert into subscription_agreements (business_id, features, limits, terms) values (1, '{"website":false,"loyalty":true,"enterprise_alerts":true}', '{"branches":{"mode":"limited","value":4},"employees":{"mode":"unlimited"}}', '{}')`],
+}
 export default function (id) {
   const S = [], add = (name, as, steps, more = {}) => S.push({ name, as, steps: [steps].flat(), ...more })
   const post = (path, body, more) => ({ path, body, ...more }), put = (path, body, more) => ({ method: 'PUT', path, body, ...more }), del = (path, more) => ({ method: 'DELETE', path, ...more })
@@ -372,6 +379,7 @@ export default function (id) {
   add('index/صاحبُ البوّابة', 'admin_e', [page(G)], { before: `update users set recovery_email = 'r@x.om', recovery_email_verified_at = '2026-05-06 07:08:09' where id = ${id.admin_e}` })
   add('index/جلسةُ دعمٍ لمتجرٍ منتهٍ', 'support:admin_c', [page(G)], { before: "update businesses set site_slug = 'c', storefront_theme = 'ribbon' where id = 3" })
 
+  const T0 = `${G}/templates`
   // جرسُ C10 داخل الصفحة: ما يراه كلٌّ بصلاحيته، وما أُخفي
   const noisy = [...TRASHED, `insert into custom_alerts (business_id, type, message, section, due_at, active) values (1, 'reminder', 'حان', 'finance', '2026-01-02 03:04', true), (1, 'reminder', 'إعدادات', 'settings', '2026-01-02 03:04', true)`, 'update products set quantity = 0 where business_id = 1 and deleted_at is null and id in (select id from products where business_id = 1 and deleted_at is null order by id limit 2)']
   for (const who of ['admin_a', 'c4_settings', 'c4_books', 'c4_hrold', 'manager_a', 'admin_b', 'admin_e', 'support:admin_a']) add(`index/الجرس ← ${who}`, who, page(G), { before: noisy })
@@ -424,6 +432,12 @@ export default function (id) {
   add('recovery/رمزٌ مزروعٌ صحيح', 'admin_a', typed, { ...mail, before: attempt({}) })
   add('recovery/جلسةُ دعم', 'support:admin_a', ask(), mail)
   add('recovery/صفحةُ الإعدادات والبريدُ مضبوط', 'admin_a', page(G), mail)
+
+  // ── متجرٌ بإضافةٍ مشتراة، وبسياسة addons_v1، وباتفاقٍ موقَّع ── (ملاحظةُ C13 رقم 8: لا 501 لها في صفحة)
+  for (const [kind, before] of Object.entries(SHOP_KINDS)) {
+    add(`shop/${kind} — القراءة`, 'admin_a', [B, E, `${E}/create`, '/admin/devices', '/admin/activity', '/admin/setup', '/profile', `${T0}/sale`, G, ...['branches', 'employees', 'devices', 'activity', 'trash', 'policies', 'backup', 'chart'].map((x) => `${G}?section=${x}`)].map(page), { before })
+    add(`shop/${kind} — فرعٌ وموظّف`, 'admin_a', [post(B, { name: 'فرعُ حدّ 1' }), post(B, { name: 'فرعُ حدّ 2' }), post(B, { name: 'فرعُ حدّ 3' }), post(`${E}/${id.c4_off}/toggle`)], { before, unordered: true })
+  }
 
   // ── القوالب والهويّة ──
   const T = `${G}/templates`

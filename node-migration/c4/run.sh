@@ -13,6 +13,7 @@ step images node c4/images.mjs
 step matrix node c4/matrix.mjs
 step pages node c4/pages.mjs
 step writes node c4/writes.mjs
+step findings node c4/findings.mjs
 step mail bash c4/mail.sh recovery
 if [[ " $* " == *" --mutants "* ]]; then step mutants-services node c4/mutate_services.mjs; step mutants-http node c4/mutate_http.mjs; step mutants-mail bash c4/mail.sh --mutants; fi
 exit $fail

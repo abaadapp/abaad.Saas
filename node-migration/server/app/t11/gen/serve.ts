@@ -10,6 +10,7 @@ import { parseStr, requestAll } from '../../core/validation/normalise.js'
 import { localeFor } from '../../controllers/t4_controller.js'
 import { stampLive } from '../../settings/activity.js'
 import { sendError } from '../../settings/http.js'
+import { securityHeaders } from '../../settings/headers.js'
 import { amendSession } from '../../settings/session.js'
 import { parseStr as normalQuery } from '../../settings/php.js'
 import { db } from '../../t4/env.js'
@@ -92,13 +93,14 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
     const set = [ctx.response.getHeader('set-cookie') ?? []].flat() as string[]
     ctx.response.removeHeader('set-cookie')
     for (const x of set) if (!String(x).startsWith('XSRF-TOKEN=')) ctx.response.append('set-cookie', String(x))
+    sealed(ctx)
     ctx.response.header('cache-control', 'no-cache, private')
     return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
   }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
-    if (h.limited) { await done(); ctx.response.header('cache-control', 'no-cache, private'); return tooMany(ctx, h, 'ar') }
+    if (h.limited) { await done(); sealed(ctx); ctx.response.header('cache-control', 'no-cache, private'); return tooMany(ctx, h, 'ar') }
     ctx.response.header('X-RateLimit-Limit', String(h.limit)).header('X-RateLimit-Remaining', String(h.remaining))
   }
   const locale = await localeFor(v.user, v.session)
@@ -124,6 +126,8 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
 }
 /** ‎SecurityHeaders‎ وVary من وسيط Inertia */
 const SECURE = [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'strict-origin-when-cross-origin'], ['Vary', 'X-Inertia']]
+/** قرارُ المالك (ج٤-٩): ترويساتُ الأمان على كلّ ردّ، ولو خرج في Laravel قبل وسيطها (419 و429) — بلا Vary */
+const sealed = (ctx: HttpContext) => { for (const [k, x] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(k, x) }
 export function secure(ctx: HttpContext) {
   for (const [k, x] of SECURE) ctx.response.header(k, x)
   if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')

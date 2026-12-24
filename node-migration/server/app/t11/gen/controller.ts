@@ -103,17 +103,8 @@ async function limited(ctx: HttpContext): Promise<void> {
   await touchAndAge(sid, seenFlash(session), ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null)
 }
 
-/** نوعُ المحتوى كما يكتبه Laravel: JSON بلا charset، والتحويلُ صفحةُ HTML — السلسلةُ المشتركة تتركهما لـAdonis */
-function typedAs(ctx: HttpContext, out: unknown) {
-  if (ctx.response.getHeader('content-type')) return
-  const body = ctx.response.content?.[0] ?? out, status = ctx.response.getStatus()
-  if (status >= 300 && status < 400) ctx.response.header('content-type', 'text/html; charset=utf-8')
-  else if (body && typeof body === 'object' && !(body instanceof Uint8Array)) ctx.response.header('content-type', 'application/json')
-}
-
 /** ردُّ المتحكّم المولَّد بشكل سلسلة C12 */
 function replied(r: Reply): PlatformReply {
-  if ('back' in r) return { back: true, flash: (r as any).flash, ...((r as any).errors ? { errors: (r as any).errors } : {}) } as PlatformReply
   if ('page' in r) return { ...r, currency: false } // خصائصُ الصفحة كلُّها من متحكّمها: لا تُزاد عملةُ لوحات T12
   return r as PlatformReply
 }
@@ -147,7 +138,6 @@ export default class C16Controller {
     })
     if (!ran) await limited(ctx)
     await supported(ctx, held)
-    typedAs(ctx, out)
     return out
   }
   /** مسارُ لوحة المنصّة: auth ← throttle ← ربطُ النموذج ← role ← tenant (سلسلةُ C12 وT12) ← المتحكّم. مديرُ المنصّة لا متجرَ له: الختمُ بالجداول التي كُتبت */
@@ -179,7 +169,6 @@ export default class C16Controller {
       }
     })
     await limited(ctx)
-    typedAs(ctx, out)
     return out
   }
   /** بابٌ عامّ: إشعاراتُ Meta وصفحاتُ الزائر */

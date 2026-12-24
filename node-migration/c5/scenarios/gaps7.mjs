@@ -17,7 +17,7 @@ export default (id) => {
   add('device-branch-gone', OWNER + '@till2', [get('/pos/orders'), post('/pos/stock-feed', {})], `update branches set deleted_at = '2026-12-02 10:00:00' where id = 2`)
   add('device-word', OWNER + '@word', [get('/pos/me', J), get('/pos/setup')])
   // رقمُ البند في العنوان: ما يقبله PHP معاملًا صحيحًا
-  for (const [k, s] of Object.entries({ exp: '1e0', dot: '1.0', half: '1.5', space: '%201', trail: '1%20', plus: '+1', hex: '0x1', none: '1e30', far: '9223372036854775808' })) add('item-' + k, 'c5_fin@till1', { method: 'PUT', from: '/pos/orders', path: `/pos/orders/C5-000001/items/${s}`, body: { quantity: 1, reason: 'سببٌ واضح' } })
+  for (const [k, s] of Object.entries({ exp: '1e0', dot: '1.0', half: '1.5', space: '%201', trail: '1%20', plus: '+1', hex: '0x1', none: '1e30', far: '9223372036854775808', edge: '9223372036854775807' })) add('item-' + k, 'c5_fin@till1', { method: 'PUT', from: '/pos/orders', path: `/pos/orders/C5-000001/items/${s}`, body: { quantity: 1, reason: 'سببٌ واضح' } })
   // الضريبةُ حين يغيب إعدادُ المتجر: المنصّة، ثمّ الافتراضيّ، وتاريخُ المتجر
   const rose = sell(p('p_disc', 2))
   add('vat-old-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2020-01-01' where id = 1`]); add('vat-new-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2026-12-20' where id = 1`]); add('vat-default', T1, rose, none('vat_rate')); add('vat-platform', T1, rose, [...none('vat_rate'), all('vat_rate', '7')]); add('vat-word', T1, rose, [...none('vat_rate'), `insert into settings (business_id, key, value) values (1, 'vat_rate', 'abc')`]); add('mode-platform', T1, rose, [...none('tax_mode'), all('tax_mode', 'inclusive')])

@@ -48,7 +48,12 @@ const taskRow = (x: P, t: Row): Row => ({
 })
 
 /** وسيطُ NormalizeNumbers على الاستعلام: الأرقامُ العربيّة تصير لاتينيّةً في المرشّحات وروابطِ الصفحات */
-const ascii = (bag: Ent[]): Ent[] => bag.map(([k, v]) => [k, typeof v === 'string' ? (normalizeNumbers(new PhpArray().set(k, v)).get(k) as string) : v && ascii(v)] as Ent)
+const ascii = (bag: Ent[]): Ent[] => bag.map(([k, v]): Ent => {
+  if (typeof v !== 'string') return [k, v && ascii(v)]
+  const one = new PhpArray()
+  one.set(k, v)
+  return [k, normalizeNumbers(one).get(k) as string]
+})
 /** Eloquent يكتب الساعةَ كما كُتبت بمنطقتها هي: ‎10:00Z‎ تُحفظ ‎10:00‎ لا ‎14:00‎ */
 const ZONE = /[ \t]*\(?(z|utc|gmt|[a-z]+(\/[a-z_]+)+|(gmt|utc)?[+-]\d{1,2}(:?\d{2})?)\)?[ \t]*$/i
 function wallClock(v: any): string | null {
@@ -196,6 +201,7 @@ export default class CrmController {
   updateTask(ctx: HttpContext) { return platform(ctx, updateTask, 'sales') }
   /** ‎throttle:10,1‎ بعد الرمز والدخول وقبل الدور، كما ترتّبها Laravel */
   async send(ctx: HttpContext) {
+    ctx.response.header('cache-control', 'no-cache, private')
     const { user, session } = await resolveLaravelAuth(ctx.request.header('cookie'))
     if (user && csrfOk(ctx, session) && (await throttled(ctx, Number(user.id), [10, '']))) return
     return platform(ctx, send, 'sales')

@@ -31,7 +31,7 @@ export default (id) => {
   for (const n of [1001, 1002, 1003, 1004, 1005, 1006, 1007]) both('file/' + n, get('/leads/' + n))
   add('file/english', 'psales', get('/leads/1001'), en); add('file/twice', 'psales', [get('/leads/1001'), get('/leads'), get('/leads/1001')]); add('file/read-older', 'psales', get('/leads/1001'), seen(1001, 501)); add('file/read-ahead', 'psales', get('/leads/1001'), seen(1001, 900))
   add('file/opened-at-once', 'psales', { parallel: [get('/leads/1001'), get('/leads/1001'), get('/leads/1001')] })
-  for (const [k, s] of Object.entries({ none: '999', word: 'abc', exp: '1001e0', dot: '1001.7', big: '99999999999999999999', edge: '9223372036854775807', neg: '-1' })) add('file/id-' + k, 'super', [get('/leads/' + s), get('/leads/' + s, JS)], [], { crash: k === 'big' })
+  for (const [k, s] of Object.entries({ none: '999', word: 'abc', exp: '1001e0', dot: '1001.7', big: '99999999999999999999', edge: '9223372036854775807', neg: '-1' })) add('file/id-' + k, 'super', ['none', 'big', 'edge'].includes(k) ? [get('/leads/' + s), get('/leads/' + s, JS)] : get('/leads/' + s), [], { crash: k === 'big' }) // JSON لمسارٍ لا يُطابَق: ردُّ المسجِّل المشترك (PROGRESS-C5 §7)
   const merchant = (phone, k = 'admin_a') => `update users set phone = '${phone}' where email = '${k}@poc.test'`
   both('file/merchant', get('/leads/1001'), merchant('+968 9500-1001')); add('file/two-merchants', 'super', get('/leads/1001'), [merchant('95001001'), merchant('0096895001001', 'cashier_a')]); add('file/gone-merchant', 'super', get('/leads/1001'), [merchant('95001001'), merchant('95001001', 'cashier_a'), "update users set deleted_at = '2026-12-01' where email = 'cashier_a@poc.test'"])
   add('file/people-gone', 'super', [get('/leads/1001'), get('/leads')], "update users set deleted_at = '2026-12-01' where email in ('psales@poc.test')")
@@ -83,6 +83,6 @@ export default (id) => {
   // ── الأبواب: زائرٌ، وموظّفُ متجر، وبلا رمز، وصيانة ──
   const doors = [get('/leads'), get('/leads/1001'), post('/leads', base), put('/leads/1001', full), ...['stage', 'lose', 'reopen', 'assign', 'notes', 'convert', 'tasks'].map((k) => post(`/leads/1001/${k}`)), post('/tasks/601', { status: 'done' }), post(U)]
   add('door/merchant', 'admin_a', doors); add('door/merchant-json', 'admin_a', doors.map((d) => ({ ...d, ...JS }))); add('door/nocsrf', 'psales', doors.map((d) => ({ ...d, csrf: false }))); add('door/guest', 'psales', doors.map((d) => ({ ...d, as: null }))); add('door/guest-json', 'psales', doors.map((d) => ({ ...d, ...JS, as: null })))
-  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`)
+  add('door/maintenance', 'psales', [get('/leads'), post('/leads/1001/notes', { body: 'x' })], `insert into settings (business_id, key, value) values (null, 'maintenance_mode', '1')`, { t12ClearHistory: true })
   return S
 }

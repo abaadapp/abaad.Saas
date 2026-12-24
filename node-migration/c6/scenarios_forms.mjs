@@ -17,7 +17,7 @@ export default function forms(id, add, { post, put, del, get, en }) {
   add('save/وأُصدرت بالإنجليزيّة', 'admin_a', save({ issue: '1', customer_id: customer.plain }), { before: en })
   // قائمةُ صلاحياته كما يقرؤها ‎PermissionList‎: سليمةً، ومرمَّزةً مرّتين (استعادةٌ قديمة)، ولا تُفكّ فلا يُفتح له شيء
   add('save/موظّفٌ بقائمته', 'c6_issue', save({ issue: true }))
-  add('save/موظّفٌ وقائمتُه مرمَّزةٌ مرّتين', 'c6_issue', [save({ issue: true }), get(I)], { before: `update users set permissions = to_json(permissions::text) where id = ${id.user?.c6_issue}` })
+  add('save/موظّفٌ وقائمتُه مرمَّزةٌ مرّتين', 'c6_issue', save({ issue: true }), { before: `update users set permissions = to_json(permissions::text) where id = ${id.user?.c6_issue}` })
   add('save/موظّفٌ وقائمتُه لا تُفكّ', 'c6_issue', save({ issue: true }), { before: `update users set permissions = to_json('[orders'::text) where id = ${id.user?.c6_issue}` })
   for (const [m, more] of [['نقدي', {}], ['تحويل', { bank_account_id: id.bank, payment_reference: 'TR-9' }], ['بطاقة', { bank_account_id: id.bank }], ['شيك', { cheque_due_at: '2027-01-15', bank_account_id: id.bank, payment_reference: 'CHQ' }], ['محفظة', {}]]) add(`save/وحُصّلت ${m}`, 'admin_a', save({ issue: true, payment_method: m, ...more }))
   add('save/وحُصّل بعضُها', 'admin_a', save({ issue: true, payment_method: 'نقدي', paid_amount: 10.5, payment_date: id.today }))

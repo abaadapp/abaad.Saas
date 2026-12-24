@@ -1001,19 +1001,30 @@ class SupplierInvoiceController extends Controller
          * وسندٌ اعتُمد لا يُحذف: قيدُه في الدفتر، ومحوُه يمحو الذمّة ويترك
          * تكلفةَ المخزون مرحَّلةً بلا ما يقابلها. والملغى يُعكس لا يُمحى.
          */
-        if ($invoice->approval_status === SupplierInvoices::APPROVED) {
-            return back()->with('toast', [
-                'msg' => __('سندٌ معتمَد لا يُحذف — أَلغِه فيُعكس قيدُه'),
-                'type' => 'warning',
-            ]);
-        }
+        /*
+         * ═══ والأسئلةُ الثلاثة تُسأل مرّتين: قبل القفل وتحته ═══
+         *
+         * كانت تُسأل على نسخةٍ قُرئت بلا معاملةٍ ولا قفل، ثمّ يُحذف الصفّ. فاعتمادٌ
+         * يقع بين السؤال والحذف يرحّل قيدَ السند ثمّ يُمحى السندُ من تحته: ذمّةٌ
+         * للمورّد في الدفتر بلا ورقةٍ تفسّرها، ولا شاشةَ تعكسها. فتُسأل أوّلًا كما
+         * كانت (ردٌّ سريعٌ بلا قفل)، ثمّ تُعاد تحت قفل المتجر فالسند — وهو ترتيبُ
+         * `SupplierInvoices::approve` نفسُه — فلا يمرّ بينهما اعتمادٌ ولا سداد.
+         */
+        $refusal = function (SupplierInvoice $bill) use ($bid): ?string {
+            if ($bill->approval_status === SupplierInvoices::APPROVED) {
+                return __('سندٌ معتمَد لا يُحذف — أَلغِه فيُعكس قيدُه');
+            }
 
-        if ((float) $invoice->paid > 0) {
-            return back()->with('toast', [
-                'msg' => __('سُدّد من هذا السند — لا يُحذف بعد أن خرج مقابله مال'),
-                'type' => 'warning',
-            ]);
-        }
+            if ((float) $bill->paid > 0) {
+                return __('سُدّد من هذا السند — لا يُحذف بعد أن خرج مقابله مال');
+            }
+
+            $posted = JournalEntry::where('business_id', $bid)
+                ->where('sourceable_type', SupplierInvoice::class)
+                ->where('sourceable_id', $bill->id)->exists();
+
+            return $posted ? __('لهذا السند قيدٌ في الدفتر — لا يُمحى، ويبقى مقروءًا بتاريخه') : null;
+        };
 
         /*
          * ═══ وما بلغ الدفترَ مرّةً لا يُمحى منه ═══
@@ -1028,15 +1039,8 @@ class SupplierInvoiceController extends Controller
          * والسؤالُ عن **الواقعة** لا عن الاسم: أثمّة قيدٌ يشير إلى هذا السند؟
          * فيحرس كذلك سنداتٍ قديمةً رُحّلت يوم كانت الكتابةُ ترحّل.
          */
-        $posted = JournalEntry::where('business_id', $bid)
-            ->where('sourceable_type', SupplierInvoice::class)
-            ->where('sourceable_id', $invoice->id)->exists();
-
-        if ($posted) {
-            return back()->with('toast', [
-                'msg' => __('لهذا السند قيدٌ في الدفتر — لا يُمحى، ويبقى مقروءًا بتاريخه'),
-                'type' => 'warning',
-            ]);
+        if (($why = $refusal($invoice)) !== null) {
+            return back()->with('toast', ['msg' => $why, 'type' => 'warning']);
         }
 
         /*
@@ -1051,7 +1055,25 @@ class SupplierInvoiceController extends Controller
          * من صفِّها، والعكسُ يترك صفًّا يعِد بملفٍّ لا وجود له.
          */
         $paper = $invoice->attachment;
-        $invoice->delete();
+
+        $why = DB::transaction(function () use ($bid, $invoice, $refusal) {
+            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد
+            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+
+            $locked = SupplierInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
+
+            if (($why = $refusal($locked)) !== null) {
+                return $why;
+            }
+
+            $locked->delete();
+
+            return null;
+        });
+
+        if ($why !== null) {
+            return back()->with('toast', ['msg' => $why, 'type' => 'warning']);
+        }
 
         if ($paper) {
             Storage::disk('local')->delete($paper);

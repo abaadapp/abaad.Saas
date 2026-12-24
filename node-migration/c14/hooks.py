@@ -14,8 +14,8 @@ OLD = {  # السطرُ القديم ⇒ الاسمُ الذي يحلّ محلّ
     "router.get('/admin/products/stock-feed', [T5aController, 'stockFeed'])\n": 'admin.products.stockFeed',
     "router.get('/admin/products', [T5aController, 'productsIndex'])\n": 'admin.products.index',
     "router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')\n": 'admin.products.create',
-    "router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')\n": 'admin.products.show',
-    "router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')\n": 'admin.products.edit',
+    "router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show').where('id', router.matchers.number())\n": 'admin.products.show',
+    "router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit').where('id', router.matchers.number())\n": 'admin.products.edit',
 }
 for line, name in OLD.items():
     if f"'{name}'" in names:

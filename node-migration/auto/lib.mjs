@@ -3,7 +3,7 @@ import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { xlsxDiff } from '../c2/unzip.mjs'
+import { unzip } from '../c2/unzip.mjs'
 export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
@@ -91,6 +91,16 @@ export function pageForCompare(page, gp) {
   return JSON.parse(hostUnify(JSON.stringify(p)))
 }
 /** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
+/** أجزاءُ ملفّ Excel كلُّها؛ وختما الإنشاء والتعديل في docProps/core.xml لحظةُ التوليد في كلّ نظام */
+const STAMPS = /(<dcterms:(created|modified)[^>]*>)[^<]*/g
+function sheetDiff(a, b) {
+  const [x, y] = [unzip(a), unzip(b)]
+  if ([...x.keys()].join() !== [...y.keys()].join()) return `parts ${[...x.keys()]} ≠ ${[...y.keys()]}`
+  for (const [k, v] of x) { const c = k === 'docProps/core.xml' ? (t) => t.replace(STAMPS, '$1«now»') : (t) => t, p = c(v), q = c(y.get(k)); if (p !== q) { let i = 0; while (p[i] === q[i]) i++; return `${k}@${i} «${p.slice(Math.max(0, i - 60), i + 60)}» ≠ «${q.slice(Math.max(0, i - 60), i + 60)}»` } }
+  return null
+}
+/** مرجعُ الاختبار يعمل بـAPP_DEBUG=true فيزيد Laravel هذه الحقول على JSON الخطأ؛ ليست في الإنتاج (LARAVEL-DIFFERENCES، T5A و). الحالةُ والرسالةُ وما عداها يُقارَن */
+const undebug = (r) => { if (r.status < 400 || !r.json?.exception || !Array.isArray(r.json.trace)) return r.json; const { exception, file, line, trace, previous, ...rest } = r.json; return rest }
 export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   const g = noGaps ? { props: [] } : gp
   const diffs = []
@@ -108,13 +118,13 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     deepDiff(a, b, '', diffs)
     if (!diffs.length && a && b && keyOrderDiffers(a, b)) orderOnly.push('page-key-order')
   } else if (l.json || n.json) {
-    const a = JSON.parse(hostUnify(JSON.stringify(l.json))), b = JSON.parse(hostUnify(JSON.stringify(n.json)))
+    const a = JSON.parse(hostUnify(JSON.stringify(undebug(l)))), b = JSON.parse(hostUnify(JSON.stringify(n.json)))
     deepDiff(a, b, '$', diffs)
     if (!diffs.length && keyOrderDiffers(a, b)) orderOnly.push('json-key-order')
   } else if (l.status < 300 || l.status >= 400) {
     // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
-    if (l.sheet && n.sheet) { const d = xlsxDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
+    if (l.sheet && n.sheet) { const d = sheetDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
     else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }

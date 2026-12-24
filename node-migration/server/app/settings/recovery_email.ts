@@ -51,7 +51,15 @@ export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const challenge = await openChallenge(row, token, c.http.request.ip())
   const code = await issueOtp(challenge.id, VERIFY, email)
   try {
-    await sendMail(email, recoveryOtpMail(c.locale, code, Math.ceil(seconds('PASSWORD_RECOVERY_OTP_TTL', 600) / 60), false))
+    await sendMail(
+      email,
+      recoveryOtpMail(
+        c.locale,
+        code,
+        Math.ceil(seconds('PASSWORD_RECOVERY_OTP_TTL', 600) / 60),
+        false
+      )
+    )
   } catch (e) {
     c.http.logger.error({ err: e }, 'recovery mail failed')
     const why = c.t('تعذّر إرسال الرمز الآن. حاول بعد قليل.')

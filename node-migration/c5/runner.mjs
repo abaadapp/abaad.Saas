@@ -60,7 +60,7 @@ export async function side(url, def) {
       const r = await hit(url, s, def.as), who = s.as === undefined ? def.as : s.as
       // ما قيل للمستخدم بعد كلّ خطوة: الخطوةُ التالية تمحوه من الجلسة
       const p = who && def.steps.length > 1 ? await payload((await actor(who)).sid) : null
-      replies.push({ ...r, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
+      replies.push({ ...r, path: s.path, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
     }
   }
   const sessions = {}

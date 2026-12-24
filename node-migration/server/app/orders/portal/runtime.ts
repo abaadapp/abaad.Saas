@@ -22,7 +22,9 @@ export const jars = new WeakMap<object, Cookie[]>()
 for (const Reply of [Response, Redirect])
   Object.assign(Reply.prototype, {
     withCookie(this: any, cookie: Cookie) {
-      jars.set(this, [...(jars.get(this) ?? []), cookie])
+      // الصنفان مشتركان مع C9، وصفحتاه للبوّابة تقرآن `jar`: كعكتُه (صنفُ Cookie في ext.ts) تُترك له وإلّا لا تُكتب
+      if (cookie instanceof base.Cookie) this.jar.push(cookie)
+      else jars.set(this, [...(jars.get(this) ?? []), cookie])
       return this
     },
   })

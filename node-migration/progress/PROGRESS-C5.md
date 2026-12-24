@@ -64,6 +64,8 @@
    - `server/start/routes.ts`: أضف `import './routes_c5.js'`، واحذف سطرَي T3/T3D: ‎`/pos/checkout`‎ و‎`/pos/orders/:number/items/:item`‎ كلاهما مسجَّلٌ في C5 الآن.
    - `server/start/routes.ts`: واحذف معهما ‎`const T3Controller = …`‎ (لا يبقى له استعمال، و‎`npm run build`‎ يرفضه).
    - `server/app/pdf/runtime/pcre.ts`: سطرُ C15 أعلاه.
+   - `server/resources/views/inertia_layout.edge` (T4، لكلّ الصفحات — C5-8): ينقصه من `app.blade.php` الأيقوناتُ الأربع، و`manifest` ووسومُ التطبيق حين يكون المضيفُ مضيفَ `APP_URL`. بلا ذلك لا يُثبَّت الصندوقُ تطبيقًا على الجهاز. لا يُقارَن عندي حتى يُدمج (`SHARED` في `c5/world.mjs`).
+   - من ينقل صفحةً من غير `Admin/*` و`Profile/*`: مجموعةُ المسارات من مجلّد المكوّن (`RouteGroups::FOLDERS`)، لا `merchant` دائمًا. كان الصندوقُ يرسل جدولَ اللوحة كلَّه (131KB بدل 30KB في الصفحة)، ولم يكشفه أيّ اختبار: `compareResponses` في `auto/lib.mjs` لا يقارن من صفحة HTML إلّا خصائصَ Inertia. دالّةُ `shell()` في `c5/world.mjs` تقارن الغلاف، وتصلح لغيري.
    - `t12/data/constants.json` يلزم الورقَ (يولّده `php t12/oracle.php`، و`run-all.sh` يشغّله قبل T12).
    - `server/package.json`: ‏`sharp@0.35` (من C14)، و‎`bcryptjs@^3`‎ (يلزم C4، ويُستورد عبر `settings/http.ts`).
 

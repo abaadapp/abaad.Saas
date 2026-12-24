@@ -1,7 +1,7 @@
 // C7 — مشغّلُ السيناريوهات: نسخةٌ من أداتَي ط0 (auto/scenario.mjs وstate.mjs) بتعديلاتٍ مسمّاة (مطلوبةٌ من L-FND في PROGRESS §7). إن تبدّل الأصلُ توقّف التشغيل بوضوح.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fetchPage, jarOf as plain, L, login } from '../auto/lib.mjs'
+import { fetchPage, jarOf as plain, L, login, q } from '../auto/lib.mjs'
 /** جلسةُ الفاعل: ‎`admin_a:2`‎ جلسةٌ مستقلّة بدّل صاحبُها فرعَه إلى 2 بمسار Laravel (المسارُ لـC4، والجلسةُ مشتركة) */
 const branched = new Map()
 export async function jarOf(key) {
@@ -20,12 +20,20 @@ function patched(name, edits) {
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
   writeFileSync(resolve(copy, name), `import { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
 }
-export const { createBaseline, dropBaseline, dumpState, restoreBaseline } = await patched('state.mjs', [
+const state = await patched('state.mjs', [
   // صفوفُ الفرق تُرتَّب بمعرّفها لا بموضعها في ملفّ الجدول
   ['if (d.inserted.length ||', "const by = (f) => (a, b) => (f(a) < f(b) ? -1 : 1), num = (r) => (typeof r.id === 'number' ? r.id : keyOf(r)); d.inserted.sort(by(num)); d.deleted.sort(by(num)); d.updated.sort(by((u) => num(u.after)))\n    if (d.inserted.length ||"],
   // استعلاماتٌ في Laravel بلا ORDER BY ترتيبُها موضعُ الصفّ في الملفّ؛ والاستعادةُ تترك صفوفًا ميتةً يُعاد استعمالُ مكانها متى شاءت القاعدة ⇒ يُرصّ الجدول فيبدأ النظامان من الموضع نفسه
   ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
 ])
+export const { dropBaseline, dumpState, restoreBaseline } = state
+let packed = false
+/** أوّلُ لقطةٍ في التشغيل تبدأ بجداولَ مرصوصة: وإلّا قرأ أوّلُ سيناريو صفوفَه بترتيبٍ غير ترتيب ما بعده */
+export async function createBaseline() {
+  if (!packed) for (const { t } of await q(`select tablename as t from pg_tables where schemaname = 'public'`)) await q(`vacuum full public."${t}"`)
+  packed = true
+  return state.createBaseline()
+}
 const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
 const { runScenario: run } = await patched('scenario.mjs', [
   // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)

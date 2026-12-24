@@ -1,0 +1,19 @@
+--- a/node-migration/server/app/t3d/ret.ts
++++ b/node-migration/server/app/t3d/ret.ts
+@@ -164,9 +164,13 @@
+     if (!order0.same_day) return await refuse(DM.not_same_day)
+     const items0 = (await client.query('select * from order_items where order_id = $1 order by id', [order0.id])).rows
+     try {
+-      const now = await totals(client, order0, items0)
+-      if (!(Math.abs(now.tax - round3(f(order0.tax))) < 0.0005)) return await refuse(DM.tax_changed)
+-    } catch (e) { if (e instanceof NotPorted) return notPorted(e.message); throw e }
++      // ضريبةُ الفاتورة وبنودُها يُقرآن معًا تحت قفلها (كما في OrderCorrection::assertTaxStands بعد إصلاحه): تصحيحٌ لبندٍ آخر يُثبَّت بينهما لا يُحسب تغيّرًا في الضريبة
++      await client.query('begin')
++      const current = (await client.query('select * from orders where id = $1 for update', [order0.id])).rows[0] ?? order0
++      const now = await totals(client, current, (await client.query('select * from order_items where order_id = $1 order by id', [order0.id])).rows)
++      await client.query('commit')
++      if (!(Math.abs(now.tax - round3(f(current.tax))) < 0.0005)) return await refuse(DM.tax_changed)
++    } catch (e) { await client.query('rollback'); if (e instanceof NotPorted) return notPorted(e.message); throw e }
+     const billed = async (c: any) => (await c.query(`select 1 from customer_invoices i join customer_invoice_orders x on x.customer_invoice_id = i.id where x.order_id = $1 and i.status <> 'ملغاة'`, [order0.id])).rowCount > 0
+     if (await billed(client)) return await refuse(DM.billed)
+     const oldQty = Number(item0.quantity)

@@ -17,7 +17,7 @@ export function periods(k) {
   return out
 }
 export const REFUSED = [{ period: 'x' }, { period: 'month' }, { period: 'month', month: '2025-13' }, { period: 'month', month: 'أ' }, { period: 'year' }, { period: 'year', year: '1969' }, { period: 'year', year: '3000' }, { period: 'custom', from: '2025-02-30', to: '2025-03-01' }, { period: 'custom', from: '2025-02-01' }, { period: 'custom', to: '2025-02-01' }, { period: 'custom', from: '2025-03-01', to: '2025-02-01' }, { period: 'month_range', month_from: '2025-03', month_to: '2025-01' }, { period: 'month_range', month_from: '1970-01', month_to: '2999-01' }, { period: 'month_range', month_to: '2025-01' }, { period: 'custom', from: 'لا تاريخ هنا البتّة مهما طال النصّ', to: '2025-01-01' }, { from: '2025-05-05', to: '2025-01-01' }, { from: 'zz' }, { period: ' month ', month: ' 2025-02 ' }, { range: ' week ' }]
-const SHOPS = [[1, 'admin_a@poc.test'], [2, 'admin_b@poc.test'], [6, 'c2-pol@poc.test'], [7, 'c2-big@poc.test']]
+const SHOPS = [[1, 'admin_a@poc.test'], [2, 'admin_b@poc.test'], [6, 'c2-pol@poc.test'], [7, 'c2-big@poc.test'], [5, 'admin_e@poc.test']]
 export async function filtersOf(bid) {
   const other = bid === 1 ? 2 : 1, ids = (t, b = bid, n = 3) => col(`select id from ${t} where business_id = $1 order by id limit ${n}`, [b]), vals = (t, c) => col(`select distinct ${c} from ${t} where business_id = $1 and ${c} is not null order by 1 limit 8`, [bid])
   const br = [...await ids('branches'), (await ids('branches', other, 1))[0]], cats = [...await ids('categories', bid, 5), (await ids('categories', other, 1))[0]].filter(Boolean)

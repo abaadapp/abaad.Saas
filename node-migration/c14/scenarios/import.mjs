@@ -2,6 +2,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { OUT } from '../lib.mjs'
+import { xlsx, zip } from '../../c11/samples.mjs'
+import { ods, xls, xml2003 } from '../../c11/samples_formats.mjs'
+import { book as sheets } from '../../c11/samples_limits.mjs'
 
 export default function ({ id, add, get, post, P, en }) {
   const I = `${P}/import`
@@ -58,6 +61,28 @@ export default function ({ id, add, get, post, P, en }) {
   add('import/ملفٌّ طويل يُقصّ', 'admin_a', [upload('name,price\n' + Array.from({ length: 2005 }, (_, i) => `ص${i},1\n`).join('')), preview])
   const book = resolve(OUT, 'sheets/02507.xlsx')
   add('import/مصنّفٌ بأوراق', 'admin_a', [upload(existsSync(book) ? readFileSync(book) : 'x', {}, 'Book.XLSX'), preview])
+  // ── حدودُ القراءة والصيغ (‎#476‎) ──
+  const f = (formula, v, t = '') => ({ raw: `<c r="@"${t}><f>${formula}</f>${v === null ? '' : `<v>${v}</v>`}</c>` })
+  add('import/صيغٌ في CSV نصوصُها', 'admin_a', [upload('name,sku,price\n=1+2,"=HYPERLINK(""http://x.test"",""y"")",1\n=cmd|x!A1,F-2,=2*3\n'), preview, confirm])
+  add('import/صيغٌ في XLSX', 'admin_a', [upload(xlsx([['name', 'sku', 'price'], ['محفوظة', 'F-1', f('1+1', 7.5)], ['بلا نتيجة', 'F-2', f('A1*2', null)], [f('UPPER(&quot;a&quot;)', 'AB', ' t="str"'), 'F-3', 4], [f('B2&amp;&quot;x&quot;', null), 'F-4', 5]]), {}, 'صيغ.xlsx'), preview, confirm])
+  add('import/صيغٌ في XLS', 'admin_a', [upload(xls([[['name', 'sku', 'price'], ['محفوظة', 'F-1', { f: '1+1', v: 7.5 }], [{ f: 'x', v: 'نصٌّ' }, 'F-2', 3]]]), {}, 'صيغ.xls'), preview, confirm])
+  const long = (n) => Buffer.from('name,price\n' + 'x,1\n'.repeat(n)), across = (n) => Buffer.from(Array.from({ length: n }, (_, i) => (i ? `c${i}` : 'name')).join(',') + '\nx,1\n')
+  for (const [name, before] of [['', []], [' بالإنجليزيّة', en]]) {
+    add(`import/فوق ٥٠ ألف صفّ${name}`, 'admin_a', [upload(long(50000)), preview], { before })
+    add(`import/فوق مئة عمود${name}`, 'admin_a', [upload(across(101)), preview], { before })
+    add(`import/أرشيفٌ يتمدّد${name}`, 'admin_a', [upload(zip([['xl/a.xml', Buffer.alloc(201 * 1024 * 1024)]]), {}, 'x.xlsx'), preview], { before })
+  }
+  add('import/خمسون ألف صفٍّ تمامًا', 'admin_a', [upload(long(49999)), preview])
+  add('import/مئةُ عمودٍ تمامًا', 'admin_a', [upload(across(100)), preview])
+  add('import/صفٌّ بعيد في ورقةٍ أخرى', 'admin_a', upload(sheets(['<row><c r="A1"><v>1</v></c></row>', '<row r="50001"><c r="A50001"><v>1</v></c></row>']), {}, 'x.xlsx'))
+  const width = (cols) => zip([['_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'], ['xl/workbook.xml', '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="a"/></sheets></workbook>'], ['xl/_rels/workbook.xml.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="a" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
+    ['xl/worksheets/sheet1.xml', `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${Array.from({ length: 21 }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="inlineStr"><is><t>${i ? 'ص' + i : 'name'}</t></is></c></row>`).join('')}</sheetData></worksheet>`]])
+  add('import/عرضُ أعمدةٍ بعد المئة يردّ الملفّ', 'admin_a', upload(width('<col min="1" max="150" width="12"/>'), {}, 'x.xlsx'))
+  add('import/عرضُ الأعمدة إلى آخرها', 'admin_a', [upload(width('<col min="3" max="16384" width="12"/>'), {}, 'x.xlsx'), preview])
+  add('import/أوبن أوفيس باسم xlsx', 'admin_a', [upload(ods(['<table:table-row><table:table-cell office:value-type="string"><text:p>name</text:p></table:table-cell></table:table-row>']), {}, 'x.xlsx'), preview])
+  add('import/XML 2003 باسم xls', 'admin_a', [upload(xml2003('<Row><Cell><Data ss:Type="String">name</Data></Cell><Cell><Data ss:Type="String">price</Data></Cell></Row><Row><Cell><Data ss:Type="String">أ</Data></Cell><Cell><Data ss:Type="Number">2.5</Data></Cell></Row>'), {}, 'x.xls'), preview])
+  add('import/HTML باسم xls يُقرأ نصًّا', 'admin_a', upload('<html><body><table><tr><td>name</td></tr></table></body></html>', {}, 'x.xls'))
+  add('import/SYLK باسم xls يُردّ', 'admin_a', upload('ID;PWXL;N;E\nC;Y1;X1;K"name"\nE\n', {}, 'x.xls'))
   // ── التراجع ──
   const old = (payload, extra = '') => `insert into import_batches (business_id, user_id, file, added, updated, payload, undone_at) values (1, 3, 'قديم.csv', 1, 1, '${JSON.stringify(payload)}', ${extra || 'null'})`
   add('undo/تراجعان متزامنان', 'admin_a', [upload(branches, { branch_mode: 'columns' }), confirm, { parallel: [undo, undo] }], { anyOrder: true })

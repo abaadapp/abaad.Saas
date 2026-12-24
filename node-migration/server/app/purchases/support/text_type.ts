@@ -35,7 +35,7 @@ export function isCsv(file: Buffer): boolean {
       fields = 0
     }
   }
-  return first > 0 && lines >= 2
+  return lines >= 2
 }
 /** أنواعٌ لا يقبلها قارئُ CSV */
 const NAMED = [
@@ -46,7 +46,8 @@ const NAMED = [
   starts(BOM, '(?:[^]*?\\n)?(?:#include|from \\w+ import )'),
   starts('', 'BEGIN:VCARD', 'i'),
   starts('', '%!|\\{\\\\rtf[^]|BEGIN:VCALENDAR\\n|ID;P[^]{2}'),
-  starts(`${BOM}\\s*`, '[^]?\\\\"'),
+  // ‎search/1‎: في أوّل حرفٍ أو ثانيه، لا بعد كلّ فراغ
+  starts(BOM, "[^]?'?\\.?\\\\\""),
 ]
 /** وأنواعٌ أقوى من توقيع PDF في داخل النصّ */
 const STRONGER = [

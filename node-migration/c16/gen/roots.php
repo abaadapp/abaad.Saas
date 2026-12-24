@@ -9,9 +9,12 @@ return [
         ...array_merge(...array_map(fn ($c) => $own($C.$c), ['WhatsApp\\WebhookController', 'WhatsApp\\ClientLinkController', 'Instagram\\WebhookController', 'Admin\\WhatsAppInboxController', 'Admin\\WhatsAppController', 'Admin\\WhatsAppOnboardingController', 'Admin\\WhatsAppBusinessController', 'Admin\\AutomationsController', 'Admin\\WhatsAppAutomationsController', 'Admin\\InstagramController', 'Admin\\InstagramAutomationsController'])),
         // أفعالُه موروثةٌ من AutomationsController، وله منها ما يجيب عن القناة
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
+        $C.'SuperAdmin\\WhatsAppController::businessView', // صفحةُ الشركة عند C12 (platform_accounts/support/connections.ts)
         $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
         // الإشعاراتُ التي يطلقها غيرُ هذا القسم (طلبٌ، تجهيزٌ، فاتورة، رابطٌ دُفع): خدمةٌ تُنادى من C5 وC6 وC8 والمجدول
         ...array_map(fn ($m) => "App\\Support\\WhatsAppAutomation::$m", ['handle', 'handleInvoice', 'handlePaidLink', 'handlePreparation']), 'App\\Support\\WhatsAppOrders::prepared',
+        // جرسُ المنصّة (gen/platform_bell.ts)، وجرسُ التاجر عند C10 (shell/whatsapp_news.ts) يناديها من خارج القسم
+        ...array_map(fn ($m) => "App\\Support\\WhatsAppSender::$m", ['bell', 'waitingFor', 'problems', 'say', 'paramsOf']), 'App\\Support\\WhatsAppClientLinks::recent', 'App\\Models\\WhatsAppConnection::kind',
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
         ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']), 'App\\Jobs\\SendWhatsAppMessage::failed',
     ],

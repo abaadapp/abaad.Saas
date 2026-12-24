@@ -19,7 +19,9 @@ import { cacheGet } from './rate_limiter.js'
 import { abort, type Handler, type Web } from './web.js'
 
 /** سياقُ قراءة التقارير (C2) من طلبنا */
-export const reading = (w: Web, cap: number | null = R.LIMIT): Reading => ({
+/** ما يُقرأ من الطلب: فلا يحتاج غيرُ C10 إلى Web كاملٍ ليسأل */
+export type Reader = Pick<Web, 'user' | 'bid' | 'locale'>
+export const reading = (w: Reader, cap: number | null = R.LIMIT): Reading => ({
   db,
   bid: w.bid,
   locale: w.locale as Locale,
@@ -27,7 +29,7 @@ export const reading = (w: Web, cap: number | null = R.LIMIT): Reading => ({
   now: appNow(),
   cap,
 })
-export const money = (w: Web) => displayMoney(reading(w), w.session.get('display_currency'))
+export const money = (w: Reader & { session: { get(key: string): any } }) => displayMoney(reading(w), w.session.get('display_currency'))
 
 // ───── ShopIdentity وVat ─────
 const settingsOf = async (bid: number, keys: string[]): Promise<Record<string, string | null>> => {

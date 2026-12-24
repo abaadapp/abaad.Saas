@@ -31,6 +31,7 @@ let $value: any, $e: any;
 try {
 $value = R.prop((await WhatsAppCampaignsSwitch.row(WhatsAppCampaignsSwitch.KEY)), "value");
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -45,6 +46,7 @@ let $value: any, $e: any;
 try {
 $value = R.s(R.prop((await WhatsAppCampaignsSwitch.row(WhatsAppCampaignsSwitch.PILOT_KEY)), "value"));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

@@ -1,5 +1,6 @@
 /** T4 — قراءة فقط. /login وما سواه يبقى عند Laravel (كما سيكون خلف nginx). */
 import router from '@adonisjs/core/services/router'
+import { DIAGNOSTICS } from '../app/core/diagnostics.js'
 import { assertLang } from '../app/t5/lang.js'
 import { registerFromManifest } from '../app/manifest/register.js'
 
@@ -9,8 +10,10 @@ assertLang()
 const T4Controller = () => import('#controllers/t4_controller')
 
 router.get('/route-groups/:group', [T4Controller, 'routeGroup']).where('group', /^[a-z]+$/)
-router.get('/__t4/decisions', [T4Controller, 'decisions'])
-router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
+if (DIAGNOSTICS) {
+  router.get('/__t4/decisions', [T4Controller, 'decisions'])
+  router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
+}
 
 // T2 — عمليّة ماليّة واحدة منقولة
 const T2Controller = () => import('#controllers/t2_controller')

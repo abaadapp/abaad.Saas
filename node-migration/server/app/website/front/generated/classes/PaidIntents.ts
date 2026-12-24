@@ -29,6 +29,7 @@ $order = (await WebCheckout.place($business, R.arr(R.prop($locked, "payload")), 
 (await R.call(R.call($locked, "fill", [R.m(["order_id", R.prop($order, "id")], ["error", null])]), "save", []));
 return $order; })));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "App\\Support\\Store\\PriceMovedAfterPayment")) {
 $e = err;
 Log.warning("paymob: تبدّل المبلغ بعد الدفع — يُردّ المال", R.m(["intent", R.prop($intent, "id")], ["charged", R.prop($e, "charged")], ["now", R.prop($e, "now")]));

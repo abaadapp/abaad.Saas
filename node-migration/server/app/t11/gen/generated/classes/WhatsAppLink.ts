@@ -11,12 +11,12 @@ export class WhatsAppLink {
   static fqcn = "App\\Support\\WhatsAppLink"
   static get CONNECTED(): any { return R.once(this, 'CONNECTED', () => "connected") }
   static get BILLING_UNPROVEN(): any { return R.once(this, 'BILLING_UNPROVEN', () => "billing_unproven") }
-  static get DISCONNECTED(): any { return R.once(this, 'DISCONNECTED', () => "disconnected") }
+  static get CONNECTING(): any { return R.once(this, 'CONNECTING', () => "connecting") }
+  static get NEEDS_REGISTRATION(): any { return R.once(this, 'NEEDS_REGISTRATION', () => "needs_registration") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
   static get REAUTH(): any { return R.once(this, 'REAUTH', () => "reauthorization_required") }
-  static get NEEDS_REGISTRATION(): any { return R.once(this, 'NEEDS_REGISTRATION', () => "needs_registration") }
-  static get CONNECTING(): any { return R.once(this, 'CONNECTING', () => "connecting") }
   static get ERROR(): any { return R.once(this, 'ERROR', () => "error") }
+  static get DISCONNECTED(): any { return R.once(this, 'DISCONNECTED', () => "disconnected") }
   static get ALERT_DAYS(): any { return R.once(this, 'ALERT_DAYS', () => R.l(14, 7, 3)) }
 
   static alert($c: any): any {

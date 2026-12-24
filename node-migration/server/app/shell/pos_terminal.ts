@@ -2,6 +2,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { phpInt } from '../t5/php.js'
 import { exists, first, scalar } from '../settings/rows.js'
+import { appKey } from '../t4/env.js'
+import { decryptLaravelCookie } from '../t4/laravel_cookie.js'
 import { S } from './constants.js'
 import type { Web } from './web.js'
 
@@ -11,6 +13,8 @@ export type Device = {
   business_id: number
   branch_id: number | null
   name: string
+  status: string
+  token_hash: string
   branch: string | null
   bank_account_id: number | null
   last_seen_at: string | null
@@ -41,11 +45,16 @@ export async function deviceOf(value: string | null | undefined): Promise<Device
     business_id: Number(row!.business_id),
     branch_id: row!.branch_id === null ? null : Number(row!.branch_id),
     name: row!.name,
+    status: row!.status,
+    token_hash: row!.token_hash,
     branch: row!.branch,
     bank_account_id: row!.bank_account_id === null ? null : Number(row!.bank_account_id),
     last_seen_at: row!.last_seen_at,
   }
 }
+/** ومن كعكات الطلب كما وصلت: توقيعُ ‎currentDevice‎ عند الصندوق (C5) نفسُه */
+export const deviceFromCookies = (cookies: Record<string, string>): Promise<Device | null> =>
+  deviceOf(decryptLaravelCookie(COOKIE, cookies[COOKIE], appKey))
 /** المتجرُ الذي يعرفه الجهاز: من تفعيله، وإلّا من آخر دخول */
 export async function rememberedBusiness(w: Web, device: Device | null): Promise<number | null> {
   if (device) return device.business_id

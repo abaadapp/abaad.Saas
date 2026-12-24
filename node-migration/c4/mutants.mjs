@@ -1,6 +1,8 @@
 // C4 — كلُّ حارسٍ وكتابةٍ في المتحكّمات والباب: [الملفّ، النصّ، البديل، بادئاتُ السيناريوهات التي يجب أن تكشفه]
 const H = 'http.ts', B = 'branches.ts', X = 'settings.ts', T = 'templates.ts', N = 'alerts.ts', D = 'devices.ts', E = 'employees.ts', J = 'job_titles.ts', F = 'profile.ts', A = 'activity_page.ts', L = 'activity.ts', R = 'rows.ts', S = 'session.ts', G = 'payroll_sync.ts'
 export default [
+  // قراءةُ عمود الصلاحيات كما في المرجع
+  ['permissions.ts', '(C.PERMISSION_LIST_CAST ? permissionList(value) : value)', '(C.PERMISSION_LIST_CAST ? value : permissionList(value))', 'damaged/'],
   // الباب
   [H, 'if (write && !csrfOk(ctx, session))', 'if (false)', 'branch/بلا رمز'],
   [H, 'if (!P.entersPanel(user)) return', 'if (false) return', 'language/من كاشير'],
@@ -234,13 +236,13 @@ export default [
   ['backup_panel.ts', '(FREQUENCIES as string[]).includes(frequency!) ? frequency', 'frequency ? frequency', 'index/النسخ بالإنجليزيّة'],
   ['backup_panel.ts', "!['', 'local', 'public'].includes(remote) &&", '', 'index/النسخ والأرشيفُ على'],
   ['backup_panel.ts', '(DISKS as string[]).includes(remote) &&', '', 'index/النسخ والأرشيفُ مطفأ'],
-  ['backup_panel.ts', "(await flag('backup_remote_enabled', false)),", 'true,', 'index/النسخ والأرشيفُ على'],
+  ['backup_panel.ts', "/^\\s*(1|true|on|yes)\\s*$/i.test((await platform('backup_remote_enabled')) ?? ''),", 'true,', 'index/النسخ والأرشيفُ على'],
   ['backup_panel.ts', 'can_restore: P.isOwner(c.user)', 'can_restore: true', 'index/النسخ ممّن'],
   ['backup_panel.ts', 'can_download: P.may(c.user, C.PERMISSIONS.BUSINESS_EXPORT)', 'can_download: true', 'index/النسخ بالإنجليزيّة'],
   ['backup_panel.ts', 'known?.path === path ? Boolean(known.offsite ?? false) : null', 'Boolean(known?.offsite ?? false)', 'index/النسخ وحالُها'],
   ['backup_panel.ts', "const weekly = enabled && (await", 'const weekly = (await', 'index/النسخ والأرشيفُ مطفأ'],
-  ['backup_panel.ts', "(await flag('archive_manual_enabled', true)) && may", 'may', 'index/النسخ وحالُها'],
-  ['backup_panel.ts', "(await flag('archive_manual_enabled', true)) && may", "await flag('archive_manual_enabled', true)", 'index/النسخ بالإنجليزيّة'],
+  ['backup_panel.ts', "(await flag('archive_manual_enabled')) && may", 'may', 'index/النسخ وحالُها'],
+  ['backup_panel.ts', "(await flag('archive_manual_enabled')) && may", "await flag('archive_manual_enabled')", 'index/النسخ بالإنجليزيّة'],
   ['backup_panel.ts', 'value === null ? dflt : Math', 'false ? dflt : Math', 'index/النسخ والأرشيفُ مطفأ'],
   ['backup_panel.ts', 'Math.max(0, Number(toInt(value)))', 'Number(toInt(value))', 'index/النسخ وحالُها'],
   ['backup_panel.ts', 'where business_id = $1 and archive_type = $2 order by period_start desc limit $3', 'where $1::bigint > 0 and archive_type = $2 order by period_start desc limit $3', 'index/النسخ والأرشيف'],
@@ -256,17 +258,15 @@ export default [
   ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "(asked === 'ar' || asked === 'en')", 'preview/'],
   ['templates.ts', "TYPES[type].localized && (asked === 'ar' || asked === 'en')", "TYPES[type].localized && asked", 'preview/لغةٌ'],
   ['templates.ts', "DocumentRenderer.preview(c.bid, type, fromJs(data), thermal)", "DocumentRenderer.preview(c.bid, type, fromJs(data), false)", 'preview/'],
-  // بريدُ الاستعادة
+  ['backup_panel.ts', 'ready && here ? withheld', 'ready ? withheld', 'index/أرشيفٌ على'],
+  // بريدُ الاستعادة (الرمزُ نفسُه وطفراتُه في shell/recovery.ts عند C10)
   ['recovery_email.ts', "await Limit.tooMany(key, max)", 'false', 'recovery/كثرةُ البدء'],
   ['recovery_email.ts', "c, `recovery-email:confirm:${c.user.id}`, 10", "c, `recovery-email:confirm:${c.user.id}`, 99", 'recovery/كثرةُ التأكيد'],
   ['recovery_email.ts', "if (!(await checkPassword(data.current_password, c.user.password ?? '')))", 'if (false)', 'recovery/كلمةٌ'],
   ['recovery_email.ts', 'if (onAccountDomain(email))', 'if (false)', 'recovery/عنوانٌ داخليّ'],
-  ['recovery_email.ts', 'where user_id = $1 and used_at is null`', 'where user_id = $1 and used_at is null and false`', 'recovery/محاولةٌ ثانية'],
   ['recovery_email.ts', 'where user_id = $1 and used_at is null and expires_at', 'where $1::bigint > 0 and used_at is null and expires_at', 'recovery/محاولةُ غيري'],
   ['recovery_email.ts', "used_at is null and expires_at > ${NOW} order", 'used_at is null order', 'recovery/انتهت'],
-  ['recovery_email.ts', 'if (!otp.usable) return false', '', 'recovery/رمزٌ انقضى'],
-  ['recovery_email.ts', 'if (right || attempts >= otp.max_attempts)', 'if (right)', 'recovery/رمزٌ خاطئ'],
-  ['recovery_email.ts', '!(await correct(otp, code))', 'false', 'recovery/رمزٌ خاطئ'],
+  ['recovery_email.ts', '!(await checkOtp(otp, code))', 'false', 'recovery/رمزٌ خاطئ'],
   ['recovery_email.ts', 'challenge_id = $1 and purpose = $2 and used_at', "challenge_id = $1 and $2::text <> '' and used_at", 'recovery/رمزٌ لغرضٍ'],
   ['recovery_email.ts', "had && previous !== email && !onAccountDomain(previous!)", 'had && !onAccountDomain(previous!)', 'recovery/يُعاد'],
   ['recovery_email.ts', "had && previous !== email && !onAccountDomain(previous!)", 'had && previous !== email', 'recovery/القديمُ داخليّ'],

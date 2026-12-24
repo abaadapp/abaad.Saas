@@ -15,5 +15,8 @@ run constants node --import "$TS" c3/constants-check.mjs
 run fn node --import "$TS" c3/fn.mjs
 run scenarios node c3/run-scenarios.mjs --quiet
 run queue-vectors node --import "$TS" c3/queue-vectors.mjs
+run two-owners node --import "$TS" c3/two-owners.mjs
+run handover-ln node c3/run-scenarios.mjs --handover ln --quiet
+run handover-nl node c3/run-scenarios.mjs --handover nl --quiet
 run schedule node --import "$TS" c3/schedule-check.mjs --days "${C3_DAYS:-400}" $C3_FULL
 exit $fail

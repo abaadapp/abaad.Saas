@@ -9,7 +9,7 @@ const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
 /** لحظةٌ من هذا التشغيل: تُكتب بُعدًا عن الآن بالدقائق (الثواني بين تشغيل النظامين تختلف) */
 // ما في البذور من لحظاتٍ قريبة واحدٌ للنظامين (القاعدةُ تُستعاد): يُقارَن بنصّه فلا تعبر به الدقيقة. وما كُتب بتوقيت UTC (‎now()‎ بلا منطقة) يظهر أقدمَ بأربع ساعات فيبقى بُعدًا عن الآن
 let seeded = 0
-const moment = (v, now) => { const at = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')), d = at - now, m = Math.round(d / 60000); if (at < seeded - 2000 && m > -200) return v; return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
+const moment = (v, now) => { const at = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')), d = at - now, m = Math.round(d / 60000); if (at < seeded - 2000 && (m > -200 || m < -10000)) return v; return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
 const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 /** حمولةُ مهمّةٍ في الطابور: معرّفُها ولحظتُها وحدهما يختلفان */
 const job = (v, now) => { try { const p = JSON.parse(v); return p.uuid ? { ...p, uuid: '«uuid»', createdAt: Math.abs(p.createdAt * 1000 - now) < 60000 ? '«now»' : p.createdAt } : v } catch { return v } }
@@ -105,6 +105,9 @@ export function judge(def, l, n) {
   // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة
   const heard = (s) => (def.mask ? mask(JSON.stringify(s)) : def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
   eq('الجلسة', heard(l.sessions), heard(n.sessions))
+  // سطورُ الإضافات في فاتورة العميل: Laravel يقرأ إضافات البند بلا ORDER BY (C5-9)، فترتيبُها ترتيبُ القاعدة. السطرُ الأوّل في موضعه وما بعده مجموعةً
+  const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))] }
+  lined(l.rows); lined(n.rows)
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })

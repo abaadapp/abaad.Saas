@@ -62,15 +62,17 @@
 | t12 | لم تعمل | ‏`t12/run.mjs` يرفض أيَّ فتحةٍ غير `abaad_t12` | **لم تُختبر هنا** |
 
 ## 3. In progress · Next
-قتلُ ما بقي من الطفرات أو تبريرُه مكتوبًا ← دمجُ ما يصل من C15 لمسارات PDF ← تشغيلٌ كاملٌ أخير.
+جولةُ الطفرات الجديدة (4388 بعد الأرشفة والإصلاح) جاريةٌ على النسختين ← تبريرُ ما بقي كتابةً أو قتلُه ← `c12/run.sh` كاملًا ← ربطُ أصناف C16 متى وصلت.
 
 ## 4. Not complete / debt
-- **`invoices/{id}/pay` جزئيّ:** المال والدورة والاستحقاق مطابقة، لكنّ Laravel يحفظ بعد الإيداع نسخة PDF من الفاتورة (صفّ في `platform_attachments` وملفّ)؛ محرّك PDF غير منقول، فيستثني السيناريو هذا الجدول تصريحًا. أثرُه: حال الأرشيف «missing»، وتُعاد من زرّ الأرشفة في Laravel.
-- `businesses/{b}/send-documents` ‏(GET/POST): مطابق ما دام رقم المنصّة غير موصول؛ ومع رقمٍ موصول 501 مسمّى (`WhatsAppConnection::isUsable` في L-T11).
-- `signup-requests/{id}/agreement` و`/agreement/link` ‏POST : مثبتةٌ الآن بسيناريوهات طلبات التسجيل، و`platform-attachments/{id}` ‏GET بملفٍّ محفوظٍ وضائعٍ وبطلب Inertia.
-- **PDF وورقُ الطباعة لـC15** (CLAIMS)، غيرُ مسجَّلةٍ هنا فتبقى عند Laravel، ومعها معاينتا الورق (`signup-requests/preview-paper`، `invoices/{n}/paper`، `platform-invoice-design/preview`، `documents/templates/{id}/preview`، `service-terms/book`): `businesses/export-pdf`، `final-invoice`، `subscription-file`، `invoices/{n}/pdf`، `subscriptions/invoices/pdf`، `documents/{id}/pdf`، `templates/{id}/preview.pdf`، `signup-requests/…/pdf` و`/archive`، `invoices/{i}/archive`.
-- `businesses/{id}` ‏GET: مطابقٌ لمتجرٍ بلا رقمٍ مربوط؛ ومتجرٌ له صفٌّ في `whatsapp_connections` أو `whatsapp_sender_adoptions` أو `whatsapp_client_links` ⇒ 501 مسمّى (L-T11).
-- `businesses/purges` ‏GET: ‏404 مطابقٌ والميزةُ مطفأة؛ و501 مسمّى حين تُفعَّل.
+**ردودُ 501 المسمّاة الباقية (لا يُعدّ مسارُها مكتملًا):**
+- **كلُّ صفحات القسم حين يكون في القاعدة صفُّ `whatsapp_connections` أو `whatsapp_sender_adoptions` أو `whatsapp_client_links`، ومنه خطُّ المنصّة نفسِه** (جرسُ T12) — ينتظر C16 (§7). هذا أكبرُ عائقٍ قبل أيّ تحويل.
+- `businesses/{id}` ‏GET لمتجرٍ له رقمٌ أو تبنٍّ أو رابطُ عميل، ووضعُ ربط التجّار `abaad_app` — ينتظر C16.
+- `businesses/purges` و`purge*` حين تُفعَّل ميزةُ الحذف النهائيّ (مطفأةٌ في المرجع)، والبريدُ حين يُضبط، وسجلُّ مهمّة الطباعة الملغاة.
+
+**أُغلق منذ التقرير السابق:** أرشفةُ أصل الفاتورة PDF بعد السداد، وأرشفةُ وثيقة التسجيل، ومعايناتُ الورق وزرّا الأرشفة (بأصناف C15)؛ و`send-documents` مع خطّ المنصّة الموصول.
+**قيدٌ على ما أُثبت في الأرشفة:** يُقارَن صفُّ المرفق ومسارُه ووقتُه؛ وبصمةُ الملفّ وحجمُه يختلفان حتمًا (mPDF أمام Chromium)، ومطابقةُ شكل الورقة إثباتُها عند C15. وفي السدادين المتزامنين يُستثنى جدولُ `platform_attachments` تصريحًا (C12-1).
+- **مساراتُ PDF العشرة** بعلامة «—» في `c12/routes.md` مسجَّلةٌ عند C15؛ و`documents/templates/{id}/preview` بلا صاحبٍ حتى يصل `public.sign` من C6؛ و`purges/{runId}/download` خلف الميزة المطفأة.
 
 ## 5. Measured speed
 ≈ 3,000 سطر PHP من الخدمات والمتحكّمات و31 مسارًا في ≈ 2.5 ساعة (بلا الطفرات).

@@ -143,8 +143,8 @@ export default class BusinessesController {
     return platform(ctx, async (x, r) => {
       const extra = await syncAccount(x, r, await x.findOrFail('businesses', ctx.params.id))
       if (extra === '') return back(x.__('لم يتغيّر شيء'), 'info')
-      const password = r.input('login_password') as any
-      return back(x.__('تم تحديث حساب الدخول') + extra + (filled(password) ? x.__(' · كلمة المرور: :password', { password: str(password) }) : ''))
+      // C12-3: Laravel يُلحق كلمةَ المرور نصًّا بالشريط، والشريطُ يُحفظ في الجلسة. هنا يكفي «تم تغيير كلمة المرور» وهو في extra
+      return back(x.__('تم تحديث حساب الدخول') + extra)
     })
   }
 

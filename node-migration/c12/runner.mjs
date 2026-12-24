@@ -106,6 +106,14 @@ export function compare(def, l, n) {
   })
   // دَينٌ في متحكّم T12 (PROGRESS-C12 §7): لا يستهلك inertia.clear_history. يُستثنى المفتاحُ وحده حيث يُصرَّح به
   if (def.t12ClearHistory) for (const s of [l, n]) for (const p of Object.values(s.sessions)) if (p) delete p.inertia
+  // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
+  const secrets = def.steps.flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
+  for (const p of Object.values(l.sessions)) if (p?._old_input) delete p._old_input.login_password
+  if (secrets.length) {
+    for (const p of Object.values(l.sessions)) { if (p?.toast?.msg) for (const v of secrets) p.toast.msg = p.toast.msg.replace(new RegExp(` · [^·]*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') }
+    const seen = JSON.stringify([n.sessions, n.entered, n.replies.flat().map((r) => [r.json, r.page?.props])])
+    for (const v of secrets) if (seen.includes(JSON.stringify(v).slice(1, -1))) diffs.push({ what: 'C12-3 كلمةُ المرور في جلسة Node أو ردّه', laravel: null, node: '«موجودة»' })
+  }
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }

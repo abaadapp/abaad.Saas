@@ -82,7 +82,11 @@ async function side(baseUrl, def) {
     if (who) after.push(await kept(await actor(who)))
   }
   const sessions = after
-  for (const r of replies.flat()) { r.json = clock(r.json); r.page = clock(r.page) }
+  for (const r of replies.flat()) {
+    r.json = clock(r.json); r.page = clock(r.page)
+    // ‎creditNotes()/debitNotes()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
+    for (const k of ['credit_notes', 'debit_notes']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
+  }
   return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
 }
 const VOLATILE = /^(id|.*_id)$/

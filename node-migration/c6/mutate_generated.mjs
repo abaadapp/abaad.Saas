@@ -46,14 +46,17 @@ await world(actorsOf((d) => prefixes.some((p) => d.name.startsWith(p)), lab), as
   const all = scenarios(id, { lab })
   let n = 0
   try {
+    // بلا طفرةٍ أوّلًا وبعد إعادة تشغيلٍ مثلِها: ما لا ينجح هنا لا يشهد على طفرة
+    await restart()
+    for (const d of all.filter((x) => prefixes.some((p) => x.name.startsWith(p)))) { const r = await run(d, { cached: true }); if (!r.ok) throw new Error(`لا يمرّ بلا طفرة: ${d.name} ${r.crash ?? JSON.stringify(r.diffs[0])}`.slice(0, 600)) }
     for (const target of chosen) for (const c of conditions(target).filter((_, i) => i % step === from)) {
       const s = original[c.file]
       writeFileSync(c.file, `${s.slice(0, c.open)}(!${s.slice(c.open, c.end + 1)})${s.slice(c.end + 1)}`)
-      let dead = !(await restart()) && 'لم يُقلع'
-      for (const prefix of target[2].split(',')) for (const d of dead ? [] : all.filter((x) => x.name.startsWith(prefix))) if (!(await run(d, { cached: true })).ok) { dead = d.name; break }
+      let how = '', dead = !(await restart()) && 'لم يُقلع'
+      for (const prefix of target[2].split(',')) for (const d of dead ? [] : all.filter((x) => x.name.startsWith(prefix))) { const r = await run(d, { cached: true }); if (!r.ok) { dead = d.name; how = r.crash ?? JSON.stringify(r.diffs[0]); break } }
       writeFileSync(c.file, s)
       n++
-      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${c.name}.${c.method}:${c.line} ${c.text.slice(0, 110)} ${dead ? '← ' + dead : ''} ${Math.round((Date.now() - t0) / 1000)}s`)
+      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${c.name}.${c.method}:${c.line} ${c.text.slice(0, 110)} ${dead ? '← ' + dead : ''} ${Math.round((Date.now() - t0) / 1000)}s`); if (how) console.log('   ' + how.slice(0, 260))
       if (!dead) alive.push(`${c.name}.${c.method}:${c.line} ${c.text}`)
     }
   } finally {

@@ -1,6 +1,6 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-24 09:11 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-24 13:20 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
@@ -35,17 +35,39 @@
 | `strings.ts` | 154 | 138 | 16 | 0 |
 | `pcre.ts` | 132 | 126 | 6 | 0 |
 | `php.ts` | 528 | 497 | 31 | 0 |
-| `timelib.ts` | 679 | 593 | 78 | 8 |
+| `timelib.ts` | 679 | 593 | 81 | 5 |
 | `translator.ts` | 23 | 23 | 0 | 0 |
 | `files.ts` | 67 | 65 | 2 | 0 |
 | `http.ts` | 73 | 73 | 0 | 0 |
 | `mime.ts` | 136 | 109 | 27 | 0 |
 | `checkout_rules.ts` (new) | 22 | 22 | 0 | 0 |
-| **total** | **3375** | **3167** | **200** | **8** |
+| **total** | **3375** | **3167** | **203** | **5** |
 
-   The survivors are all in `timelib.ts`: five in the DST-gap branches for strings that carry a named zone, three in relative-weekday edge cases. No vector separates them from the original in ≈ 16,000 targeted date strings, and I have no proof that they are equivalent. "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
+   The five survivors are all in `timelib.ts`, in the summer-time branches (see 4). Three former survivors are now proven equivalent by `c1/date_usage.mjs`. For the other 200, "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
-   **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. **Now fixed in `auto/state.mjs`** (rows read in primary-key order; every table has a primary key): 0 of 120, and `run-all.sh --targeted auto-scn` PASS, 12 of 12. The full `run-all.sh` was not repeated. The fix hides nothing: rows are still compared one by one in every column, `id` and `number` included. `node c1/ledger_compare.mjs` posts one sale on both sides and then injects one difference at a time on the Node side: every column of `journal_entries` and `journal_lines`, two entries posted in reverse order, amounts or accounts swapped between lines, a missing line, a duplicated line, an old entry changed. 46 injections: 41 found in the row comparison itself, 5 change nothing (setting an already-null column to null), 0 missed; the tool before the fix finds the same 41. The tool's own mutants `amount-plus`, `qty-plus` and `db-inject` are still caught. Two older limits of the tool are unchanged: timestamps within 12 hours of now count as equal, and scenarios with parallel requests ignore ids and numbers. The previous full run (base c1906716) exited 0.
+   **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. **Now fixed in `auto/state.mjs`** (rows read in primary-key order; every table has a primary key): 0 of 120, and `run-all.sh --targeted auto-scn` PASS, 12 of 12. The full `run-all.sh` was not repeated. The fix hides nothing: rows are still compared one by one in every column, `id` and `number` included. `node c1/ledger_compare.mjs` posts one sale on both sides and then injects one difference at a time on the Node side: every column of `journal_entries` and `journal_lines`, two entries posted in reverse order, amounts or accounts swapped between lines, a missing line, a duplicated line, an old entry changed. 46 injections: 41 found in the row comparison itself, 5 change nothing (setting an already-null column to null), 0 missed; the tool before the fix finds the same 41. The tool's own mutants `amount-plus`, `qty-plus` and `db-inject` are still caught. The two older limits of the tool (12-hour window, ids ignored after parallel requests) are removed: see the next block. The previous full run (base c1906716) exited 0.
+
+   **Comparison tool: dates and links (owner's request, 2026-12-24).** New files `auto/moments.mjs` and `auto/links.mjs`, used by `auto/scenario.mjs`; built on C13's current version of the tool.
+
+   *What the old tolerance hid.* `date` columns (`issued_at` of invoices, `entry_date` of journal entries, `due_at`, `spent_at`, `paid_on` …) were always compared literally. `timestamp` columns (`posted_at`, `occurred_at`, `approved_at`, `paid_at`, `reversed_at` …) counted as equal when both were within 12 hours of now. Muscat is UTC+4, so a wrong time zone passed. Now two times are equal only when they are identical, or when each is at the same distance from the start of its own request, allowing the duration of the request + 1.5 s (60 s at most). A time at midnight is treated as a date and compared literally.
+
+   *What parallel scenarios hid.* Every id and number was dropped, so an entry linked to the wrong document passed. Now each link to a new row is replaced by a fingerprint of that row (its content, its own links, who points at it); links to old rows, and document numbers inside descriptions, are compared too; a link to a missing row is reported.
+
+   | Differences injected on the Node side (`node c1/ledger_compare.mjs`, ≈ 4 min) | Injected | No effect | Old tool: found / missed | New tool: found / missed |
+   |---|---|---|---|---|
+   | every column of `journal_entries` and `journal_lines`, swapped, missing and repeated rows | 46 | 5 | 41 / 0 | 41 / 0 |
+   | every time and date column written by a sale, shifted by ±4 h, 1 h, −11 h, 3 min, −1 day | 192 | 59 | 43 / **90** | 133 / 0 |
+   | links broken after five parallel expenses | 16 | 1 | 5 / **11** (of 16) | 15 / 0 |
+
+   "No effect" = the injected value equals the old one, or the column is empty.
+
+   *Did the old tolerance hide a real error? None found in what was rerun*, on integration code `60dbc19db`: `auto-scn` 172 of 173 with the new tool; C7's finance scenarios, old and new tool: ledger 97, closed books 17, payroll 109, receivables 61, bank 35, none failed; billing 34, the same 7 fail with both (invoice paper HTML, not dates). Repeated with the clocks of PostgreSQL, PHP and Node at 01:30 Muscat (`c1/night.sh`), when the Muscat date differs from the UTC date: same results. The parallel expense scenario ran 60 times without a false alarm. The one `auto-scn` failure is C13's known finding 10, `expense/مرفوض-مبلغ-نصّي`: Node shows `numeric` instead of the message.
+
+   On this branch: `auto-scn` **exits 1, 11 of 12**, on that same finding; the earlier 12 of 12 used a tool that compared field names, not message texts. Not C1's code to fix.
+
+   *Accepted exceptions of the new tool:* (a) after parallel requests, two new documents that nothing else mentions and that swap numbers look like another order of arrival, which is allowed; (b) `request_key` and `request_fingerprint` are then compared by presence only, being random; (c) a time error smaller than the request duration + 1.5 s is not seen; (d) a scenario that runs across midnight can report a false difference (never hide one).
+
+   **`auto/state.mjs` in integration:** `6510450c3` is in `migration/integration` and in the code of C13's round 6. C13 has published no round-6 result, so its success there rests on my own run above (173 scenarios, no ordering difference), not on C13's.
 
    **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
 
@@ -58,18 +80,14 @@
 4. **Not complete / debt**
    - Rules no call site uses are not ported and throw an explicit error (as agreed): `active_url ascii encoding in_array in_array_keys ip ipv4 ipv6 mac_address missing_if/unless/with/with_all multiple_of present_if/unless/with_all timezone ulid any_of`; also `email:dns|spoof|filter|strict`, `Password::uncompromised()`, `dimensions` on SVG, `date_format` with zone letters (`e T P O p c r …`).
    - File type detection implements libmagic's rules only for the types the app's rules ask about. Of the 61 differences on damaged files, 4 are in a type a rule asks about (OLE header with a corrupt short-sector size: PHP accepts, Node refuses).
-   - **Eight date mutants that no test detects** (`server/app/core/validation/timelib.ts`, the port of PHP's date parser). Each line is ported from PHP and agrees with it on all ≈ 16,000 targeted strings; what is missing is a string that proves the line is needed, so a mistake exactly there would go unseen. All need free text in a date field; the app's date pickers send `Y-m-d`, and `Asia/Muscat` has no summer time. Also in `c1/survived-mutants.json`.
+   - **The eight date mutants** (`server/app/core/validation/timelib.ts`), tested against what the system really sends: `date`, `datetime-local`, `month` and `time` inputs, ISO times with `Z` or `+04:00`, day-first dates typed by hand, `today`/`now`. `c1/date_usage.mjs`: 17,781 such strings, 0 differences from PHP, and none of the eight changes one answer (a deliberate control error changes 13,439).
 
-     | Line | Change not detected | Input that would reach it |
+     | Line | Change not detected | Verdict |
      |---|---|---|
-     | 685 | `if (!u) return` → never returns | a relative number followed by a word that is not a unit (`5 foo`) |
-     | 986 | `haveSp && type is weekday` → `\|\|` | `ago` after a special weekday form (`last fri of … ago`) |
-     | 1152 | `diff < 0` → `<= 0` | a weekday name together with a negative day offset, when both fall on the same weekday |
-     | 1199 (a) | first `&&` → `\|\|` | a local time beside a clock change, in a string that names a zone with summer time |
-     | 1199 (b) | second `&&` → `\|\|` | same |
-     | 1199 (c) | third `&&` → `\|\|` | same |
-     | 1207 | `<` → `<=` | same, exactly one second at the end of the skipped hour |
-     | 1213 | `<` → `<=` | same, exactly one second at the change |
+     | 685 | `if (!u) return` → never returns | equivalent: all 57 units the grammar accepts are known, so the guard is never reached |
+     | 986 | `haveSp && type is weekday` → `\|\|` | equivalent: the value it changes is read only when the type is weekday |
+     | 1152 | `r.d < 0` → `<= 0` (this table named `diff` before; that was wrong) | equivalent: at `r.d = 0` the two conditions agree in all 26 cases |
+     | 1199 (three), 1207, 1213 | `&&` → `\|\|`, `<` → `<=` | **accepted exception, not equivalent**: needs free text naming a zone with summer time, beside its clock change. No screen sends that and Muscat has no summer time. Revisit if the system is ever used in such a zone |
 
    - Dates beyond 2^53 seconds lose precision; accept/reject still matches.
    - A generated function lists the parameters of all its contexts, so one that a context does not use must still be passed (e.g. `ownerProductId` with `shared`). Rules added after `validate()` (`after` hooks) are the porter's job.
@@ -120,7 +138,8 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - `auto/state.mjs`: **applied on this branch with the owner's approval (2026-12-24)**, nothing to wire. **For C13:** take this version in the next integration round and run `auto-scn` there; until that round reports it, the fix is verified on this branch only.
+   - **For C13, one comprehensive run, yours.** I will not start a second one. Please take in the next round, before you start it: `auto/{state,moments,links,scenario,lib}.mjs`, `c1/ledger_compare.mjs`, `c1/night.sh`, `c1/shift_clock.mjs`. In that round: `auto-scn` as usual, then `node c1/ledger_compare.mjs` (expect "missed 0" three times), and optionally `bash c1/night.sh`, which restarts the slot's servers and database with a shifted clock and restores them (needs `libfaketime` for PostgreSQL). A round-6 result obtained without these files stays valid for everything except the two limits above.
+   - **For C13 / the coordinator to route: other workers' runners have their own copy of the comparison.** After parallel requests, C3, C4, C5, C6, C11, C12, C14 and C16 still drop every `*_id`, so a wrongly linked entry can pass there; `compareLinked` from `auto/lib.mjs` can replace it. Time windows: C10 accepts ±5 h, which hides the 4 h between Muscat and UTC; C11 has no upper bound, so a future time passes. The others are narrow enough. Read in the code, not tried; none of their suites was rerun with the new comparison except C7's.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.
    - Optional, for the live check: `import './routes_c1.js'` in `server/start/routes.ts` (registers nothing unless `C1_TEST_ROUTES=1` and not production) and `/__c1/validate/:site/:context` in `processManually`.
 

@@ -1,17 +1,111 @@
 # Integration report (C13) — newest round first
 
-## Round 5 — RUNNING since 06:17 UTC on 2026-12-24 (code `e5f285093`), no numbers yet
+## Round 5 — 2026-12-24 09:50 UTC — COMPLETE
 
-- In: every branch at its head, `c16-whatsapp` instead of `t11-whatsapp`, **C1's new rule sets are back** (no caller is missing: the server typechecks against them), no `hash-wasm`. (The container was reclaimed overnight; nothing pushed was lost.)
-- **Finding 2 is one line from closed.** C9's fix works: with C16's unused `const name_ = name` (`app/t11/gen/runtime/facades.ts:281`) removed in a test slot, the production build passes 31 of 31. As merged the build still stops on that line (TS6133). Owner C16.
-- **Merge damage repaired here:** C6's later edit dropped the word `export` from `receiptNumber` and `incomeRow` in `invoices/payments.ts`; C5 imports both, so all of `/pos` answered 500. I kept C6's code and the two exports. C6 should add them on its branch, or the next merge can lose them again.
-- Gate: 0 routes registered twice, 216 pages without a 500 or 501.
+**For the owner**
+1. Routes with code in Node: **81.9 %** (832 of 1,016; round 4: 78.4 %).
+2. Strictly complete: **8.8 %** (89 of 1,016). Round 4's 33 was too high: **the right number was 23** (finding 11).
+3. Rows remaining: **927**, of which 184 have no code in Node yet (round 4: 219).
+4. Critical findings: **closed 1, 3, 4, 5** · **open 2, 7, 8, 9, 10, 11** (9, 10 and 11 are new).
+5. Wall time: **3 h 26 min** (06:16–09:42 UTC), re-runs included.
+
+Code: `e5f285093`, five fresh databases, assembled from slots, not one sequential `run-all.sh`. Only test tools changed during the round. Round 6 has not started; 17 branches have moved since.
+
+### Correction to rounds 3 and 4
+
+I counted platform pages that answer **501 as soon as the database holds one WhatsApp connection**. `t12/panel_props.ts:157` refuses the whole page; no test database had such a row. Any shop that linked a number has one. Measured today with one row: **22 of 48** `/super-admin` pages answer 501 where Laravel answers 200 (`node c13/probe_platform_wa.mjs super`). C12's PROGRESS already said so (line 55) and I missed it. Ten of round 4's 33 were such pages.
+
+### Strict count
+
+| | round 4 as published | round 5 |
+|---|---:|---:|
+| **complete** (strict) | 33 (correct: 23) | **89** |
+| complete, but shared Inertia props are cut out | 1 | 10 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 102 | 49 |
+| closed as shipped (Laravel answers 403/404, the open state is not ported) | not separated | 8 |
+| partial501 | 41 | 63 |
+| registered, not proven (its step is red) | 620 | 613 |
+| not ported | 219 | 184 |
+
+- 66 of the 89 are C14's products, 17 C2's, 5 T12's (`dashboard/stats` and the four `flower-shops`), 1 T4B's (`PUT branches/{id}`).
+- The first calculation gave 109. I took out 10 platform pages (above), C14's 8 boutique routes that are only "closed as shipped" (your stock-count rule), and 2 for which C14 names a reachable 501 (`import` with ODS and other old formats, `export/xlsx` in a support session).
+- C14 keeps a named 501 for rows that only an unapproved boutique policy can write. I treat it as unreachable while those policies are off.
+- The tool alone says 198. It is not the number to give.
+- c2, whose routes are counted, passed on its **second** run; the first had one LiveStamp difference on the marketing workbook that I did not trace.
+
+| method | complete | props excluded | reached, not proven | closed as shipped | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| POST | 29 | 0 | 25 | 5 | 4 | 298 | 115 | 476 |
+| GET | 27 | 10 | 18 | 3 | 57 | 225 | 50 | 390 |
+| PUT | 13 | 0 | 2 | 0 | 1 | 47 | 9 | 72 |
+| DELETE | 15 | 0 | 4 | 0 | 1 | 42 | 10 | 72 |
+| PATCH | 5 | 0 | 0 | 0 | 0 | 1 | 0 | 6 |
+
+### Critical findings
+
+| # | state | what | owner |
+|---|---|---|---|
+| 1 | **closed** | Paymob payment lost: every `paymob/` scenario of `c6/writes` passes | |
+| 2 | open, one line | production build stops on an unused `const name_ = name` (`app/t11/gen/runtime/facades.ts:281`, TS6133). With that line removed in a slot: 31 of 31 | C16 |
+| 3 | **closed in behaviour** | customer portal behind C9's host middleware: 826 writes, 0 different. That run used C2's older seed; the c8 step itself is red because C2's new seed collides with C8's test data | C8 (seed) |
+| 4 | **closed** | till refusal with closed books or VAT return: t3d green | |
+| 5 | **closed** | Laravel owns the session: t4c 28 of 28 | |
+| 7 | open, money | C9's generated `Books.recordSale` still asks "is there an entry?" before the shop lock. By your note `t3/sale.ts` does not have this pattern | C9 |
+| 8 | open here | shop with an add-on or `addons_v1`: 34 of 168 pages still 501. L-T5B's fix (`b9bf84606`) came after this round's code; the probe has no signed-agreement shop yet | L-T5B, C2 |
+| 9 | **new, access** | a shop whose subscription has expired: Laravel sends `/admin/whatsapp-inbox*` to `/subscription-expired`; Node opens it (200, sub-routes 404). 5 routes, 20 requests | C16 |
+| 10 | **new, visible to users** | a refused expense shows the rule's name instead of the message: `numeric`, `required`, `max`, `min`, `date` where Laravel says «يجب أن يكون حقل المبلغ رقمًا.» 9 of the t2 cases. The same bare names are in the code of `t3/sale.ts`, `t3c_controller.ts`, `t3d/ret.ts` and `t5b/{inventory,kit,product}.ts`; not measured there | L-T5B |
+| 11 | **new, scope** | platform pages 501 with one WhatsApp connection (see the correction) | L-T12, C16 |
+
+### Your two tool gaps (06:30 and 08:45)
+
+- **Error texts:** `auto/scenario.mjs` now compares the message texts, not only the field names. A database error is reduced to its SQLSTATE code, because Laravel's text carries the whole query. It found finding 10 on its first run: `auto-scn` is **11 of 12**.
+- **JSON bodies:** already fixed this morning in `auto/lib.mjs` (C8 and C14 had reported it). New today: parallel requests compare their bodies too, as a set, with numbers masked. The GET comparison was repeated in full: **no route has a new kind of difference**.
+- **Routes that change state: 0 of the strict ones.** The write routes counted there come from C14's runner, which compares the whole session row and JSON bodies, and from t4b, which compares error texts. `POST /admin/expenses` was already not counted.
+- **Same gap, not mine to change:** `t2/run.mjs` compares only field names, and `t3`, `t3b`, `t3c` do the same whenever Node sends `X-T3-Generic: 1`. With texts compared, t2 fails 11 cases (9 real, 2 are SQLSTATE texts). Owner L-T5B.
+- `c7/runner.mjs`: one line changed, because it patches the line I edited. Its repeat with the new tool was still running when this was written.
+
+### Steps
+
+| step | result | time | cause of the red | owner |
+|---|---|---:|---|---|
+| t4 · t4b · **t4c 28/28** · t2 · t3 · t5-0 · auto-fn · c1 · c3 | PASS | 60 · 123 · 195 · 126 · 324 · 97 · 4 · 1,436 · 2,542 s | t2 has finding 10 behind it | |
+| **t3b · t3c · t3d · t5b · c11 · c14** | PASS, newly green | 602 · 1,355 · 899 · 782 · 1,995 · 1,661 s | | |
+| t12, c2 | PASS on the second run | 688 · 1,501 s | first runs: one "minutes ago" under load; one LiveStamp | |
+| t5a | 2 | 484 s | `GET /admin/products?a.b=1`: Laravel keeps `a.b` in the page `url`, Node writes `a_b`. `parseStr` in C4's `settings/http.ts`, reached through C14's page. L-T5B's branch has neither, so it cannot see it | C4 |
+| t5lang | stops | 118 s | finding 2 | C16 |
+| t11 | 1 | 328 s | 20 deliveries at once: `whatsapp_connections.updated_at` | C16 |
+| auto-scn | 11/12 | 15 s | finding 10 | L-T5B |
+| auto-get | **140** differences in 71,663 requests, no 501 | 1,811 s | 100: bytes of PDFs and workbooks (22 in the first run, so they vary between runs); 20: finding 9; 20: order of `reports/orders` statuses | C15, C16, C2 |
+| c12 | 1 of 1,154, second run | 2,073 s | a one-second clock | C12 |
+| c15 | 33 path checks, 5 HTML, 5 of 455 page counts | 1,707 s | the 33 are all `subscription-file`, which is registered only with `pdf-lib`; HTML: 4 deadlocks inside Laravel while the suite draws in parallel, 1 `platformReport` | C15 |
+| c6 | 2 + `routes.md`, second run | 1,000 s | simultaneous WhatsApp by employees (test expects 1/0, got neither), `sign/` page body 1 | C6 |
+| c7 | 5 of 101 payroll scenarios | 1,425 s | same rows and amounts, other insert order: Laravel's query has no ORDER BY | C7 |
+| c4 | 2 | 1,033 s | one-second clock; `setup` with a setting stored twice: Laravel false, Node true | C10 |
+| c5 | 2 of 991 | 1,875 s | catalog hash; a fixture with a missing foreign key | C5 |
+| c8 | seed | 219 s | finding 3 | C8 |
+| c9 | 3 | 2,644 s | generated `Books.ts`, `Boutique.ts` older than main (finding 7); leftover image index on the reference disk; finding 2 | C9 |
+| c10 | 1 | 2,730 s | bell `source/custom` | C10 |
+| c16 | 3 | 2,383 s | generator reports untranslatable methods; `routes.md`; 2 of 436 pages differ in the 500 content type | C16 |
+
+### Outbound attempts, for the record
+
+During the suites the sandbox proxy **refused** connections to `oman.paymob.com` (20, seen twice) and `graph.facebook.com` (5). Nothing left the machine, and only test data and test keys exist here. Paymob: C6's suite reaches Laravel's real base address in some step outside its stub; C6 should stub it in every step. Meta: the test copies had no local address; `c13/fresh.sh` now points them at a closed local port, and the hosts are also blocked in `/etc/hosts`.
+
+### Merge notes
+
+- C6's later edit had dropped `export` from `receiptNumber` and `incomeRow` (`invoices/payments.ts`); C5 imports both, and all of `/pos` answered 500. I kept C6's code with the two exports. C6 should add them on its branch.
+- Ledger copies (`c13/ledger_copies.mjs`, 97 calls): the invoices copy now equals Laravel. Purchases still differs in 8 cases (C11) and `t3` post in 5 (T3).
+- C1's `bc02b42f0` is in; no caller is missing.
+
+### What still blocks adoption
+
+2 (one line), 7, 8, 9, 10, 11 and the red steps above. No decision is needed from you; `pdf-lib` goes into the slots for round 6.
 
 ## Round 4 — 2026-12-23 22:00 UTC — COMPLETE
 
 **For the owner**
 1. Routes with code in Node: **78.4 %** (797 of 1,016; round 3: 66 %).
-2. Strictly complete: **3.2 %** (33 of 1,016; round 3: 16).
+2. Strictly complete: **3.2 %** (33 of 1,016; round 3: 16). *Corrected 2026-12-24: 23. See round 5.*
 3. Rows remaining: **983**, of which 219 have no code in Node yet (round 3: 346).
 4. Critical findings: **open 1, 2, 3, 4, 5, 7, 8** (7 and 8 are new) · **closed: none of round 3's.**
 5. Wall time: **1 h 54 min** (19:53–21:47 UTC), re-runs included.

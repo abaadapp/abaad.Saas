@@ -18,6 +18,7 @@ export const NORMALISERS = {
   'unix-now': 'أعداد صحيحة في أعمدة jobs (available_at/created_at/reserved_at) قرب الآن → «now»: ختم زمن Unix',
   'secret-columns': 'password/remember_token/api_token: تُقارَن بالوجود فقط — bcrypt/عشوائيّ بملح مختلف في كلّ تشغيل',
   'unordered-ids': 'سيناريو فيه خطوة parallel: ترتيب وصول الطلبات المتزامنة غير حتميّ، فتُقارَن المعرّفات كمجموعة وباقي الأعمدة كمتعدّد صفوف بعد إفراغ id/reference/number/*_id؛ سلامة الربط بين القيد ومستنده تُفحَص بفحوص الدفتر العامّة على الجانبين',
+  'sqlstate': 'نصُّ خطأ القاعدة في الوميض → رمزُه وحده: Laravel يضمّ الاستعلام وقيمَه في النصّ',
   'sequence-ids': 'لا مطبِّع: كلا التشغيلين يبدآن من المتسلسلات نفسها (الأساس يعيدها)، فالمعرّفات تُقارَن حرفيًّا — اختلاف ترتيب الإدراج بين النظامين يظهر فرقًا حقيقيًّا',
 }
 const SECRET = new Set(['password', 'remember_token', 'api_token'])
@@ -77,11 +78,13 @@ function diffDeltas(a, b) {
 const short = (x) => { const s = JSON.stringify(x); return s.length > 400 ? s.slice(0, 400) + '…' : s }
 const colDiff = (x, y) => { const a = x.after ?? x, b = y.after ?? y; return Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) }
 
+/** نصوصُ الأخطاء كاملةً لا أسماءُ حقولها (كانت الأسماءُ وحدها تُقارَن فينجو رفضٌ بنصٍّ آخر — رصدها L-T5B). تُقارَن حرفيًّا: الجانبان يبدآن من الأساس نفسه. وحدَه خطأُ القاعدة يُردّ إلى رمزه (sqlstate) */
+const textsOf = (m) => Object.fromEntries(Object.entries(m ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, [v].flat().map((t) => /^SQLSTATE\[\w+\]/.exec(String(t))?.[0] ?? t)]))
 async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }
+  return { errors: textsOf(messages), toast: r.toast ?? null }
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }
@@ -107,6 +110,8 @@ async function runSide(side, def, vars, jar, mutate) {
   }
   return out
 }
+/** ردُّ طلبٍ متزامن للمقارنة كمجموعة: الموقع وجسمُ JSON، والأعدادُ الصحيحة «#» لأنّ المعرّفات تتبع ترتيب الوصول */
+const answer = (r) => `${r.status} ${r.location ?? ''} ${r.json ? JSON.stringify(r.json) : ''}`.replace(/\d+/g, '#')
 const ro = (x) => ({ status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
@@ -136,6 +141,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]
     if (a.parallel) { // ترتيب الإنهاء غير حتميّ: تُقارَن مجموعة الحالات كمتعدّدة
       const sa = a.parallel.map((x) => x.status).sort().join(','), sb = b.parallel.map((x) => x.status).sort().join(','); if (sa !== sb) respDiffs.push({ step: i, path: 'parallel-statuses', laravel: sa, node: sb })
+      const ba = a.parallel.map((x) => answer(x.r)).sort(), bb = b.parallel.map((x) => answer(x.r)).sort(), at = ba.findIndex((x, k) => x !== bb[k]); if (sa === sb && at >= 0) respDiffs.push({ step: i, path: 'parallel-bodies', laravel: short(ba[at]), node: short(bb[at]) })
     } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }) }
     if (a.flash && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })

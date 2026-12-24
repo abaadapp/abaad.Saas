@@ -1,7 +1,7 @@
 /**
  * T2 — «تسجيل مصروف» منقولًا من Laravel (ExpenseController::store + Books::recordExpense + Ledger::post).
  *
- * المنقول: المسار الافتراضيّ — السياسات المحاسبيّة مطفأة، نطاق «النشاط» أو «فرع»، نقد أو بنك بلا حساب بنكيّ مختار، بلا مرفق.
+ * المنقول: المسار الافتراضيّ — السياسات المحاسبيّة مطفأة، نطاق «النشاط» أو «فرع»، نقد أو بنك (من ورقة البنك الرئيسيّ)، بلا مرفق.
  * غير المنقول يُرفض صراحةً (NotPorted) ولا يُخمَّن: المقدَّم، الاستحقاق، اختيار البنك، التوزيع على فروع، المرفقات.
  *
  * المال: المبلغ لا يمرّ بعدد JavaScript عشريّ في طريقه إلى القاعدة — يُرسل نصًّا وتقرّبه PostgreSQL إلى numeric(…,3)،
@@ -19,6 +19,8 @@ import { baisa } from '../t3/money.js'
 import { Ctx, num } from '../console/ctx.js'
 import { parse } from '../console/clock.js'
 import { LedgerRefused, post as ledgerPost } from '../console/support/ledger.js'
+import { expenseAccount } from '../console/support/books.js'
+import { policyOn } from '../console/support/policies.js'
 
 export const E = JSON.parse(readFileSync(resolve(pocRoot, 't2/data/constants.json'), 'utf8'))
 
@@ -37,14 +39,8 @@ export class Refused extends Error {}
 export type Invalid = { invalid: Record<string, string[]> }
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
-const len = (v: string) => [...v].length
 const norm = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
 
-/** is_numeric في PHP 8 للنصوص (بعد TrimStrings) وللأعداد */
-function isNumeric(v: any): boolean {
-  if (typeof v === 'number') return Number.isFinite(v)
-  return typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v)
-}
 /** نصّ float كما تكتبه PHP عند ضمّه إلى نصّ (precision=14) — لوصف سجلّ النشاط حين يصل المبلغ عددًا لا نصًّا */
 export function phpFloatString(v: number): string {
   if (v === 0) return Object.is(v, -0) ? '-0' : '0'
@@ -76,14 +72,6 @@ export function normalizeNumbers(input: any, key = ''): any {
   const ascii = toAscii(input)
   return E.NUMBER_FIELDS.includes(key) ? normalizeNumber(ascii) : ascii
 }
-function isDate(v: any): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const [y, m, d] = v.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1, d))
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
-}
-const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typeof v === 'string' && /^-?\d+$/.test(v))
-
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
   spent_at: string | null; due_date: string | null; branch_id: number | null
@@ -137,14 +125,6 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   }
 }
 
-async function account(client: pg.PoolClient, businessId: number, key: string) {
-  const row = (await client.query('select id, name, active from accounts where business_id = $1 and system_key = $2 order by id limit 1', [businessId, key])).rows[0]
-  if (!row) throw new NotPorted(`system account ${key} missing (Laravel creates it lazily)`)
-  const children = (await client.query('select 1 from accounts where parent_id = $1 limit 1', [row.id])).rowCount
-  if (!row.active || children) throw new Refused(`لا يُرحَّل إلى «${row.name}»: حسابٌ مغلق أو له حسابات فرعية`)
-  return row
-}
-
 /**
  * الكتابة كلّها في معاملة واحدة. ترتيب الأقفال يخالف Laravel عمدًا: صفّ المتجر يُقفل أوّلًا (FOR UPDATE)،
  * ثمّ تُحسب المراجع وتُكتب الصفوف — فلا تتقاطع عمليّتان (Laravel يُدرج المصروف ثمّ يطلب القفل فيقع deadlock بين طلبين).
@@ -171,11 +151,10 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     if (earlier) return { replayed: earlier }
   }
 
-  // السياسات المطفأة افتراضًا: إن وُجد لأيٍّ منها صفّ إعداد فالمسار غير منقول
-  const policies = (await client.query('select key from settings where business_id = $1 and key = any($2)', [bid, E.POLICY_KEYS])).rowCount
-  if (policies) throw new NotPorted('accounting policy switched on')
-  const bank = E.BANK_METHODS.includes(input.method.trim())
-  if (bank && (await client.query('select 1 from bank_accounts where business_id = $1 limit 1', [bid])).rowCount) throw new NotPorted('bank accounts present')
+  const x = new Ctx(client, input.locale ?? 'ar', () => {})
+  ;(x as any).depth = 1 // المعاملةُ قائمة: tx() داخل post نقطةُ حفظ لا begin جديد
+  // المقدَّمُ والاستحقاقُ والبنكُ المختار غيرُ متاحةٍ في سجلّ السياسات؛ وإن أُتيحت وشُغّلت فالمسار غير منقول
+  for (const key of E.POLICY_KEYS) if (await policyOn(x, bid, key)) throw new NotPorted('accounting policy switched on')
 
   const last = (await client.query('select reference from expenses where business_id = $1 and reference is not null and deleted_at is null order by id desc limit 1', [bid])).rows[0]?.reference
   const tail = last ? /(\d+)$/.exec(last) : null
@@ -206,20 +185,16 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
       // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
-      const M = E.MESSAGES.ar // وصف القيد يُكتب بلغة الطلب في Laravel؛ التجربة عربيّة
+      const M = E.MESSAGES[input.locale ?? 'ar'] ?? E.MESSAGES.ar // وصفُ القيد بلغة الطلب
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
-      const chosen = (await client.query('select account_key from expense_types where business_id = $1 and name = $2 limit 1', [bid, input.type.trim()])).rows[0]?.account_key
-      const debitKey = E.EXPENSE_ACCOUNTS.includes(chosen) ? chosen : (Object.hasOwn(E.TYPE_ACCOUNTS, input.type.trim()) ? E.TYPE_ACCOUNTS[input.type.trim()] : 'other_expenses')
-      const debit = await account(client, bid, debitKey) // غيابُ الحساب = NotPorted (Laravel يُنشئه كسولًا)
-      const credit = await account(client, bid, bank ? 'bank' : 'cash')
-      const x = new Ctx(client, input.locale ?? 'ar', () => {})
-      ;(x as any).depth = 1 // المعاملةُ قائمة: tx() داخل post نقطةُ حفظ لا begin جديد
+      // ‎Books::payingAccount‎: «bank» تحلّها post إلى ورقة البنك الرئيسيّ (Bank::leaf)، وما غاب من حسابات النظام تُنشئه
+      const credit = E.BANK_METHODS.includes(input.method.trim()) ? 'bank' : 'cash'
       const saved = (await client.query("select amount::text as amount, to_char(spent_at, 'YYYY-MM-DD') as day from expenses where id = $1", [expense.id])).rows[0]
       const amount = num(saved.amount)
       try {
         const entry = await ledgerPost(x, {
           bid, description: head, date: parse(saved.day), source: E.SOURCE, branchId: input.branch_id, from: { type: E.SOURCEABLE, id: Number(expense.id), business_id: bid },
-          lines: [{ account: debit, debit: amount, memo: input.description }, { account: credit, credit: amount }],
+          lines: [{ account: await expenseAccount(x, input.type, bid), debit: amount, memo: input.description }, { account: credit, credit: amount }],
         })
         entryId = Number(entry.id)
       } catch (e) {

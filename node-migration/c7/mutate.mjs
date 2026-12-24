@@ -18,6 +18,7 @@ const TESTS = {
   'billing.ts': [null, /^billing\/(?!ورقة)/], 'paper.ts': [null, /^billing\/ورقة/], 'cheques.ts': [/cheques/, /شيك/], 'uncollected.ts': [/uncollected/, /views\/ما-لم/], 'bank_lines.ts': [null, /^bank\//], 'payroll.ts': [/payroll/, /payroll\/(?!صرف|سلفة|نهاية|نسبة|عالَم\/صرف)|edges\/شجرة/], 'payroll_payments.ts': [/payroll/, /payroll\/(صرف|سلفة|نهاية|نسبة|عالَم\/(صرف|صفحات|سباق))|edges\/شجرة/],
   'settlements.ts': [/paymob|payment-links/, /^paymob/], 'support/paymob_settlements.ts': [/paymob/, /^paymob|closed\/مسوّدة/],
   'payment_links.ts': [null, /^links\//], '../invoices/links.ts': [null, /^links\//], '../invoices/paymob_api.ts': [null, /^links\//],
+  '../t2/expense.ts': [null, /^together\/(مصروف|عاديّ)/],
   'core.ts': [/finance\/(journal|transactions)|payroll/, /ledger\/(journal|chart)|closed\/|edges\//], 'support/bank.ts': [/finance$|statement\/?\d*$|summary|cheques/, /ledger\/banks|^bank\/|edges\/(بنك|كشف)/], 'support/ledger.ts': [/chart|balance|finance$|summary|receivables$/, /ledger\/(journal|banks|assets)|شيك|edges\//],
   '../console/support/ledger_reverse.ts': [null, /عكس|ارتداد|banks\/تعديل/], 'support/receivables.ts': [/receivables|uncollected|summary/, /views\/(ما-لم|الملخّص|الذمم)/], 'support/payroll.ts': [/payroll/, /payroll\//], 'support/boutique.ts': [/dues|summary/, /شيك\/تحصيل$|views\/المستحقّات|بوتيك/], 'support/reports.ts': [/payroll|transactions|summary/, /payroll\/سطر/],
   'support/payroll_rules.ts': 'vectors', 'support/depreciation.ts': 'vectors', 'support/statement_file.ts': 'vectors', 'support/sheet.ts': 'vectors', 'support/dates.ts': 'vectors',
@@ -25,7 +26,7 @@ const TESTS = {
 // C7_SET=policies: داخل نسخة السياسات المفتوحة (c7/policies.mjs --mutants) — ملفّاتُ الرواتب على سيناريوهاتها
 const POLICIES = process.env.C7_SET === 'policies'
 if (POLICIES) for (const f of Object.keys(TESTS)) if (/payroll/.test(f) && TESTS[f] !== 'vectors') TESTS[f] = [/payroll/, /^policies/]; else delete TESTS[f]
-const OURS = { '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
+const OURS = { '../t2/expense.ts': [/for \(const key of E\.POLICY_KEYS\)[^]*?\n/, /const M = E\.MESSAGES[^]*?return \{ replayed: null/], '../invoices/links.ts': [/export async function cancel\([^]*?\n}\n/, /days \?\? DAYS/], '../invoices/paymob_api.ts': [/export async function cancelLink[^]*?\n}\n/] }
 function mutants() {
   const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), list = []
   const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '-': '+' }
@@ -60,7 +61,7 @@ function mutants() {
 }
 /** اسمُ الفحص الذي قتل */
 const nameOf = (by) => (/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
-const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'together', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {
@@ -96,7 +97,7 @@ if (worker === null) {
   writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify(list))
   // قاعدةٌ ومجلّدٌ لكلّ عامل
   await db.end(); const names = Array.from({ length: W }, (_, w) => `${process.env.ABAAD_POC_DB}_m${w}`), t0 = Date.now(); cloneDatabase(names)
-  const boxes = names.map((database, w) => sandbox(`c7_mut${w}`, { database, laravelPort: process.env.ABAAD_LARAVEL_PORT ?? 8000, nodePort: 3341 + w }))
+  const boxes = names.map((database, w) => sandbox(`c7_${database}`, { database, laravelPort: process.env.ABAAD_LARAVEL_PORT ?? 8000, nodePort: Number(process.env.ABAAD_NODE_PORT ?? 3333) + 10 + w }))
   const done = await Promise.all(boxes.map((box, w) => new Promise((ok) => {
     const p = spawn('node', ['c7/mutate.mjs', '--worker', `${w}/${W}`], { cwd: box.dir, env: box.env, stdio: ['ignore', 'pipe', 'pipe'] })
     let out = '', seen = 0; p.stdout.on('data', (b) => { out += b; const n = out.split('\n{').length; if (n - seen >= 50) { seen = n; console.log(`# عامل ${w}: ${n}`) } for (const l of String(b).split('\n')) if (/نجت|خطأ/.test(l)) console.log(l) }); p.stderr.on('data', (b) => process.stdout.write(b)); p.on('exit', (code) => ok({ code, out }))

@@ -5,18 +5,18 @@
 import { stamp } from '../console/clock.js'
 import { noticesOn } from './notices.js'
 import { ISSUED, outstanding, SUMS } from './figures.js'
+import { whenReleased } from './guided.js'
 import { announce, queues } from './render/announce.js'
 import { NotPorted, type Api, type Books, type Row } from './kit.js'
 
 const PAYMOB = 'Paymob', BOUNCED = 'مرتجع', KIND = 'customer_invoice_preparation'
 
-/** جوابُ طلب واتساب الآليّ بعد الظهور على اللوحة لـC16: يُسأل عنه داخل معاملة المال قبل أن تُثبَّت، فلا يُكتب نصفُ الأثر */
+/** رسالةُ حال المهمّة تحتاج طابور القاعدة: يُسأل عنه داخل معاملة المال قبل أن تُثبَّت، فلا يُكتب نصفُ الأثر */
 export async function assertPortable(x: Books, bid: number, invoiceIds: number[]): Promise<void> {
   const waiting = await x.one(
-    `select p.id, exists (select 1 from whatsapp_order_sessions w where w.customer_invoice_id = p.customer_invoice_id) as whatsapp
+    `select p.id
        from customer_invoice_preparations p join businesses b on b.id = p.business_id
-      where p.business_id = $1 and p.activated_at is null and b.customer_invoice_preparation_enabled and p.customer_invoice_id = any($2) order by whatsapp desc limit 1`, [bid, invoiceIds])
-  if (waiting?.whatsapp) throw new NotPorted('WhatsAppOrders::prepared')
+      where p.business_id = $1 and p.activated_at is null and b.customer_invoice_preparation_enabled and p.customer_invoice_id = any($2) limit 1`, [bid, invoiceIds])
   if (waiting && noticesOn(bid) && !queues()) throw new NotPorted('SendWhatsAppMessage على طابورٍ غير database')
 }
 
@@ -45,7 +45,9 @@ async function activate(a: Api, invoiceId: number, paymentId: number | null, use
     await a.log('created', `وصلت الفاتورة ${invoice.number ?? ''} إلى لوحة التجهيز بعد سدادها`, prep.id, KIND)
     return prep
   })
-  if (prep) await announce(a, prep.business_id, prep.id, null, 'مؤكّد')
+  if (!prep) return
+  await whenReleased(invoiceId, a.c.locale)
+  await announce(a, prep.business_id, prep.id, null, 'مؤكّد')
 }
 async function settled(a: Api, invoiceId: number, paymentId: number | null, userId: number | null, source = 'payment'): Promise<void> {
   try {

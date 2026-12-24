@@ -19,6 +19,7 @@ import { all } from '../generated/models.js'
 import { CustomerPaymentLink } from '../generated/classes/CustomerPaymentLink.js'
 import { User } from '../generated/classes/User.js'
 import { views } from '../generated/views/index.js'
+import { released } from '../guided.js'
 import { inside, QUIET, Refused, WRITES } from '../kit.js'
 import { forInvoice } from '../links.js'
 import { decrypt } from '../paymob_webhook.js'
@@ -50,7 +51,8 @@ wires.link = async (invoice) => {
     const link = await inside(door!, (ctx().request as Input).real, (a) => forInvoice(a, Number(invoice.getKey()), null, null, false))
     return list([await CustomerPaymentLink.query().find(Number(link.link.id))])
   } catch (e) {
-    throw e instanceof Refused ? new PhpError('RuntimeException', e.message) : e
+    if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)
+    throw wrapped(e) // خطأُ قاعدةٍ من نقل links.ts يلتقطه ‎catch (RuntimeException)‎ كما في Laravel
   }
 }
 /** من يطلب: داخلٌ إلى متجره، أو زائرُ صفحةٍ عامّة */
@@ -71,7 +73,7 @@ export async function acting<A>(asker: Asker, request: LaravelRequest, work: (re
   const spy = { query: heard(db as any), connect: async () => { const client = await db.connect(); return { query: heard(client as any), release: () => client.release() } } }
   const input = new Input(request, { url: http.request.url(), ip: http.request.ip(), params: http.params, route: http.route?.name ?? null, headers: http.request.headers(), cookies: asker.cookies, query: queryOf(request) })
   const paint: Drawing = { db: spy as any, locale: asker.locale, baseUrl: `${http.request.protocol()}://${http.request.host()}`, request: input, session: new Map(Object.entries(asker.session).map(([k, v]) => [k, fromJs(v)])) }
-  return withCtx(paint, async () => {
+  return released(() => withCtx(paint, async () => {
     if (asker.user !== null) ctx().user = paint.user = await User.query().find(asker.user)
     try {
       return await work(input)
@@ -83,7 +85,7 @@ export async function acting<A>(asker: Asker, request: LaravelRequest, work: (re
       if (e instanceof PhpError && e.kind.endsWith('AuthorizationException')) throw new Abort(403, e.message)
       throw e
     }
-  })
+  }))
 }
 export async function raw(out: Response, render: (view: View) => Promise<string>): Promise<Raw> {
   const { body } = out

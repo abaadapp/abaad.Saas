@@ -232,7 +232,7 @@
 | SalesRegister | 797 | 5 |
 | WhatsAppOrders | 1070 | 5 |
 | Amount | 51 | 4 |
-| Books | 1308 | 4 |
+| Books | 1333 | 4 |
 | Boutiques | 1416 | 4 |
 | Branding | 219 | 4 |
 | CreditNoteOrders | 254 | 4 |

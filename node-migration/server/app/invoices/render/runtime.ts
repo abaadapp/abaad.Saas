@@ -8,6 +8,7 @@ import type { UploadedFile } from '../../core/validation/files.js'
 import { sniffMime } from '../../core/validation/mime.js'
 import { storeShrunk } from '../../settings/images.js'
 import { NotPorted } from '../../t3/sale.js'
+import { whenReleased } from '../guided.js'
 import { env } from '../../console/ctx.js'
 import { acquireLock, push, releaseLock } from '../../console/laravel_queue.js'
 import { PhpObject } from '../../console/php_serialize.js'
@@ -284,10 +285,8 @@ export const F = {
     await push(ctx().db as any, { name: SEND, tries: 3, backoff: [60, 300, 900], timeout: null, queue: name, command: new PhpObject(SEND, [['messageId', messageId], ['queue', name], ['afterCommit', true]]) })
     return null
   },
-  async whatsapp_order(invoice: any): Promise<null> {
-    if ((await ctx().db.query('select 1 from whatsapp_order_sessions where customer_invoice_id = $1 limit 1', [invoice])).rows.length) throw new NotPorted('WhatsAppOrders::prepared')
-    return null
-  },
+  /** بعد التثبيت وتحرير الاتّصال (guided.ts) */
+  whatsapp_order: (invoice: any): Promise<void> => whenReleased(Number(invoice), ctx().locale),
 }
 
 /** ‎BigInteger::toInt‎: ما يفيض عن 64 بتًّا استثناءٌ (من ‎RuntimeException‎) لا عددٌ مبتور */

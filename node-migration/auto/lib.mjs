@@ -3,6 +3,7 @@ import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
+import { xlsxDiff } from '../c2/unzip.mjs'
 export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
@@ -40,7 +41,9 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   if (!page && ct === 'application/json') { try { json = JSON.parse(text) } catch {} }
   const loc = r.headers.get('location')
   const hdr = {}; for (const k of KEEP_HEADERS) { const v = r.headers.get(k); if (v != null) hdr[k] = v }
-  return { status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
+  // جدولُ Excel حاويةُ ZIP فيها ختمُ الدقيقة: تُقارَن أجزاؤه لا بايتاتُ الحاوية (طلبها C12)
+  const sheet = r.status === 200 && ct.endsWith('spreadsheetml.sheet') ? buf : null
+  return { sheet, status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
 }
 const unify = (s) => s
 export const hostUnify = (s) => s.replaceAll(`127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`)
@@ -111,7 +114,8 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
   } else if (l.status < 300 || l.status >= 400) {
     // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
-    if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
+    if (l.sheet && n.sheet) { const d = xlsxDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
+    else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }
 }

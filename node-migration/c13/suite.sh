@@ -18,7 +18,10 @@ cp laravel-ref/.env "$OUT/env.keep"; chmod 600 "$OUT/env.keep"
 finish() { bash servers.sh stop-keep-db > /dev/null; kick; sql "drop database \"$DB\"" && sql "alter database \"$KEEP\" rename to \"$DB\""
   cat "$OUT/env.keep" > laravel-ref/.env; rm -f "$OUT/env.keep"
   for f in AppServiceProvider.php ManualDnsProvider.php; do [ -f "$OUT/$f" ] && cp "$OUT/$f" "$(cat "$OUT/$f.path")"; done
-  git checkout -q server/vite.config.ts 2> /dev/null
+  [ -f "$OUT/laravel.tgz" ] && { rm -f laravel-ref/app/Support/RecoveryDoor.php laravel-ref/app/Support/RestoreIsolation.php laravel-ref/app/Casts/PermissionList.php; tar xzf "$OUT/laravel.tgz" -C laravel-ref; (cd laravel-ref && composer dump-autoload -q 2> /dev/null); rm -f "$OUT/laravel.tgz"; }
+  [ -f "$OUT/en.keep" ] && { cat "$OUT/en.keep" > ../lang/en.json; rm -f "$OUT/en.keep"; (cd server && node scripts/prepare-lang.mjs > /dev/null); }
+  [ -f "$OUT/server.env.keep" ] && mv "$OUT/server.env.keep" server/.env
+  git checkout -q server/vite.config.ts server/start server/config 2> /dev/null
   bash servers.sh start > /dev/null; }
 trap finish EXIT
 bash servers.sh start > /dev/null
@@ -36,10 +39,12 @@ case "$ID" in
   c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
   c6) export QUEUE_CONNECTION=database ABAAD_PAYMOB_BASE=http://127.0.0.1:$((ABAAD_NODE_PORT + 1000)); restart bash servers.sh start; own ;;   # c6/run.sh asks for it: the local stub of Paymob
-  c15) export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1 C15_PYTHON="${C15_PYTHON:-$HOME/venv/bin/python}"; restart bash servers.sh start; own; bash c15/db.sh restore > /dev/null 2>&1 ;;
+  c15) export ABAAD_PDF_PARALLEL=1 ABAAD_PDF_IDLE_MS=300000 ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1 C15_PYTHON="${C15_PYTHON:-$HOME/venv/bin/python}"; restart bash servers.sh start; own; bash c15/db.sh restore > /dev/null 2>&1 ;;
   c5) export QUEUE_CONNECTION=database; restart bash servers.sh start; own ;;   # production's setting (.env.example); setup.sh puts sync in the reference, where the mail job leaves no row
   c2) export NODE_OPTIONS=--experimental-transform-types; own ;;   # links_c2 imports C15's runtime, whose classes use parameter properties: plain `node` cannot load them
   c16) hook_c9; python3 c16/hooks.py; restart true; bash c16/up.sh start; own; bash c16/up.sh stop > /dev/null 2>&1 ;;
+  c12) cp server/.env "$OUT/server.env.keep"; export ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1; python3 c12/hooks.py; restart bash servers.sh start; own ;;   # the queue, Meta's closed port and the synthetic keys its scenarios expect
+  c10) tar czf "$OUT/laravel.tgz" -C laravel-ref app lang; cp ../lang/en.json "$OUT/en.keep"; python3 c10/hooks.py; own ;;   # compares with Laravel PLUS C10's four security fixes (c10/laravel-fix.patch, not in main): only inside this step
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

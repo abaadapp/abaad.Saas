@@ -119,6 +119,9 @@ export default defineConfig({
     // C15: خطوطُ المحرّك وإعداداتُ المولَّد
     { pattern: 'app/pdf/fonts/*.ttf', reloadServer: false },
     { pattern: 'app/pdf/generated/*.json', reloadServer: false },
+    // C16 وC6 (PROGRESS-C15 §8)
+    { pattern: 'app/t11/gen/*.json', reloadServer: false },
+    { pattern: 'app/invoices/generated/*.json', reloadServer: false },
     {
       // T5A: قاموس الإنجليزيّة (يجهّزه scripts/prepare-lang.mjs) يُنسخ إلى build/lang — يقرؤه app/t5/lang.ts وقت التشغيل
       pattern: 'lang/*.json',

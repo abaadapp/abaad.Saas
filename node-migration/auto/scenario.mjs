@@ -112,7 +112,7 @@ async function runSide(side, def, vars, jar, mutate) {
 }
 /** ردُّ طلبٍ متزامن للمقارنة كمجموعة: الموقع وجسمُ JSON، والأعدادُ الصحيحة «#» لأنّ المعرّفات تتبع ترتيب الوصول */
 const answer = (r) => `${r.status} ${r.location ?? ''} ${r.json ? JSON.stringify(r.json) : ''}`.replace(/\d+/g, '#')
-const ro = (x) => ({ status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
+const ro = (x) => ({ sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
 export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {

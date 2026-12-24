@@ -12,7 +12,7 @@ mine() { for p in $(pgrep -f "$1"); do c=$({ readlink "/proc/$p/cwd" 2>/dev/null
 export T5_PHP_UPLOAD_MAX_FILESIZE="${T5_PHP_UPLOAD_MAX_FILESIZE-$(php -r 'echo ini_get("upload_max_filesize");' 2>/dev/null)}"
 export T5_PHP_POST_MAX_SIZE="${T5_PHP_POST_MAX_SIZE-$(php -r 'echo ini_get("post_max_size");' 2>/dev/null)}"
 # ط0: MANIFEST_EVIDENCE_FILE يُصدَّر من env.sh
-node_up() { (cd "$POC/server" && PORT="$NP" T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
+node_up() { (cd "$POC/server" && PGOPTIONS="$PIN" PORT="$NP" T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
 # تثبيت خطّة PostgreSQL لمرجع Laravel وحده (Node لا يحتاجه: ترتيبه صريح، وفحص التعادل يقارن مجموعات المتعادلين — LARAVEL-DIFFERENCES ع٢):
 # استعلام Laravel بلا ORDER BY لتفصيل التوزيع في رسالة التحصيل يخرج بترتيب الخطّة (Bitmap/Seq = ترتيب الإدراج، Index Scan = رقم الفاتورة)؛ التثبيت على
 # الأوّل يجعل T3C حتميًّا إلى أن يُدمج PR #460 (ORDER BY id) ويُزامَن، فيُزال هذا السطر.

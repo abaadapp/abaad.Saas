@@ -196,6 +196,8 @@ export default [
   ['order_files.ts', "where business_id = $1 and id = $2'", "where $1::bigint > 0 and id = $2'", 'file/الطلب neighbour'],
   ['order_files.ts', 'or branch_id = any($3))', 'or true)', 'file/اللوحة من فرعٍ'],
   ['order_files.ts', 'and (scheduled_for is not null or fulfillment_type is not null)', '', 'file/اللوحة لطلبٍ'],
+  ['support/safe_attachment.ts', "type === null ? 'attachment' : 'inline'", "'inline'", 'file/محتوى'], ['support/safe_attachment.ts', "'X-Content-Type-Options': 'nosniff',", '', 'file/الطلب png'], ['support/safe_attachment.ts', "HEIF.includes(head.toString('latin1', 8, 12))", 'false', 'file/محتوى'],
+  ['support/safe_attachment.ts', "mime !== null && INLINE.includes(mime) ? mime : null", 'mime', 'file/محتوى'], ['order_files.ts', "'', '0'].includes", "''].includes", 'file/اسمُه صفر'],
   ['order_files.ts', '|| !existsSync(file)', '', 'file/الطلب missing'],
   // بوّابةُ العملاء
   ['portal_admin.ts', 'if (!(await Portal.portalOn(c.user.business_id))) throw new Abort(404)', '', 'portal/إيقاف في متجرٍ,portal/الملصق admin_a'],

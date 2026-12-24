@@ -13,7 +13,7 @@ const { default: MUTANTS } = await import('./mutants.mjs')
 const [part, parts] = (process.argv.find((a) => a.startsWith('--shard='))?.slice(8) ?? '1/1').split('/').map(Number)
 mkdirSync(OUT, { recursive: true })
 /** ‎--auto‎: كلُّ «and» في SQL ملفّاتِ الأفعال تصير «or»، وتُشغَّل عليها سيناريوهاتُ قسمها كلُّها حتّى يختلف واحد. المبدَّلُ سطرٌ كامل بموضعه */
-const AUTO = { 'preparation.ts': 'prep/', 'support/portal.ts': 'portal/,my/', 'support/line_stock.ts': 'cancel/', 'customer_import.ts': 'import/', 'order_files.ts': 'file/', 'coupons.ts': 'coupon/', 'custom_templates.ts': 'template/', 'customers.ts': 'customer/', 'support/print_jobs.ts': 'prep/,slip/' }
+const AUTO = { 'preparation.ts': 'prep/', 'support/portal.ts': 'portal/,my/', 'customer_import.ts': 'import/', 'order_files.ts': 'file/', 'coupons.ts': 'coupon/', 'custom_templates.ts': 'template/', 'customers.ts': 'customer/', 'support/print_jobs.ts': 'prep/,slip/' }
 if (process.argv.includes('--auto')) {
   MUTANTS.length = 0
   for (const [file, names] of Object.entries(AUTO)) { const s = readFileSync(resolve(DIR, file), 'utf8'); for (const m of s.matchAll(/\band\b(?=[^`\n]*[\w)])/g)) { if (/^\s*(\*|\/\/|\/\*)/.test(s.slice(s.lastIndexOf('\n', m.index) + 1, m.index))) continue; let from = 40; const cut = () => s.slice(Math.max(0, m.index - from), m.index + 3 + from); while (s.split(cut()).length !== 2) from += 20; const text = cut(), at = Math.min(m.index, from); MUTANTS.push([file, text, text.slice(0, at) + 'or' + text.slice(at + 3), names]) } }

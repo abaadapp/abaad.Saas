@@ -77,11 +77,13 @@ function diffDeltas(a, b) {
 const short = (x) => { const s = JSON.stringify(x); return s.length > 400 ? s.slice(0, 400) + '…' : s }
 const colDiff = (x, y) => { const a = x.after ?? x, b = y.after ?? y; return Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) }
 
+/** نصوصُ الأخطاء كاملةً لا أسماءُ حقولها؛ وحدَه خطأُ القاعدة يُردّ إلى رمزه (sqlstate) — كما في C13 */
+const textsOf = (m) => Object.fromEntries(Object.entries(m ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, [v].flat().map((t) => /^SQLSTATE\[\w+\]/.exec(String(t))?.[0] ?? t)]))
 async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }
+  return { errors: textsOf(messages), toast: r.toast ?? null }
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }

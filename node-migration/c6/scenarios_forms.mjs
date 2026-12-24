@@ -45,8 +45,9 @@ export default function forms(id, add, { post, put, del, get, en }) {
   add('save/خاطئ', 'admin_a', [save({ items: [] }), save({ items: 'x' }), save({ items: [{}], payment_method: 'ذهب', paid_amount: 0, bank_account_id: 999, notes: 'x'.repeat(2001), form_token: 'x'.repeat(65), payment_terms_days: 366, redeem_points: -1 }), save({ items: [item('x'.repeat(256), 0, -1, { discount: -1, tax_rate: 101, options: [1], addons: [{}] })] }), save({ items: [item('أ', 'x', '1e3')] }), post(I, {})])
   add('save/خاطئٌ بالإنجليزيّة', 'admin_a', [save({ items: [{}], payment_method: 'ذهب' }), post(I, {}, { headers: { Accept: 'application/json' } })], { before: en })
   add('save/مالٌ يفيض', 'admin_a', save({ items: [item('أ', 999999999, 999999999)] }))
-  // ما يسعه حسابُ البيسة ولا يسعه عمودُه: خطأُ قاعدةٍ يُقال «أعد المحاولة» بلا نصّ SQL
-  add('save/مبلغٌ لا يسعه عمودُه', 'admin_a', save({ items: [item('أ', 99999, 9999999)] }))
+  // عطبُ قاعدةٍ لحظةَ كتابة رابط الدفع: الفاتورةُ صدرت، ويُقال «أعد المحاولة» بلا نصّ SQL (‎Refusal::message‎)
+  const broken = ["create or replace function c6_down() returns trigger as $$ begin raise exception 'c6: معطّل عمدًا'; end $$ language plpgsql", 'create trigger c6_down before insert on customer_payment_links for each row execute function c6_down()'], mended = { sql: 'drop trigger c6_down on customer_payment_links; drop function c6_down()' }
+  add('save/ومعها رابطٌ والقاعدةُ معطّلة', 'admin_a', [save({ issue: true, payment_link: true }), mended], { before: broken })
   add('save/بلا صلاحيّات', 'c6_view', [save(), save({ issue: true }), get(`${I}/create`)])
   add('save/يُصدر ولا يحصّل، ولا رابط', 'c6_issue', [save({ issue: true }), save({ issue: true, payment_method: 'نقدي' }), save({ issue: true, payment_link: true })])
   add('save/متجرٌ آخر', 'admin_b', post(I, { customer_id: customer.other, payment_method: 'آجل', issue: true, items: [item('x', 1, 5, { product_id: product.OTHER })] }))

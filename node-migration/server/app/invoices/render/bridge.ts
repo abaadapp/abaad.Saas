@@ -51,7 +51,8 @@ wires.link = async (invoice) => {
     const link = await inside(door!, (ctx().request as Input).real, (a) => forInvoice(a, Number(invoice.getKey()), null, null, false))
     return list([await CustomerPaymentLink.query().find(Number(link.link.id))])
   } catch (e) {
-    throw e instanceof Refused ? new PhpError('RuntimeException', e.message) : e
+    if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)
+    throw wrapped(e) // خطأُ قاعدةٍ من نقل links.ts يلتقطه ‎catch (RuntimeException)‎ كما في Laravel
   }
 }
 /** من يطلب: داخلٌ إلى متجره، أو زائرُ صفحةٍ عامّة */

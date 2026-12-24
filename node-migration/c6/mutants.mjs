@@ -437,6 +437,6 @@ export default [
   ['guided.ts', 'if (!rows.length) return', 'if (rows.length) return', 'paymob/طلبٌ آليّ'],
   // خطأُ القاعدة لا يُعرض، وأسرارُ الربط لا تُكتب في الجلسة
   [K, 'isDatabase(e) ? failed(e, t) :', 'isDatabase(e) ? (e as Error).message :', 'quote/مبلغٌ'],
-  [RT, 'isDatabase(e) ? failed(e, (key) => base.F.__(key)) :', '', 'save/مبلغٌ لا'],
+  [RT, 'isDatabase(e) ? failed(e, (key) => base.F.__(key)) :', '', 'save/ومعها رابطٌ والقاعدةُ'],
   ['../core/validation/http.ts', "'secret_key', 'hmac_secret', 'api_key', ", '', 'gateway/خاطئ'],
 ]

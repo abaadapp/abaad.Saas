@@ -77,7 +77,26 @@ Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` chan
 
 **Not generated yet, so still a 501 where they are called:** `CrmWhatsApp::send`, `SupportWhatsApp::deliver`, `SignupQuoteWhatsApp::send`, `InvoiceSends::send` (C16's generator; C5 and C14 need them).
 
+**Finding 22, money shown wrong; found by C2, fixed after round 9's pin.** The daily line in the merchant's bell subtracted the cost of goods twice: 294.696 against Laravel's 311.762 for the same day. Only this displayed figure was wrong; no entry, invoice or report was affected. **My own comparison had passed it**: both systems share a 20-second cache, so Node was reading Laravel's answer. The tools now clear that cache before every page. With the old code 148 of 1,638 comparisons differ; with the fix, 1, the request's clock. The test package delivered earlier today still has the wrong figure.
+
+**Finding 23, my "no reachable 501" was wrong.** The tools accept a 501 that names its reason, and no test visited the states that cause it. Five old routes still refused real work in Node, all of it working in Laravel:
+| route | refused when | state |
+|---|---|---|
+| `GET /admin/inventory/adjustments` | any period filter except "all"; support session; chart of accounts incomplete | fixed |
+| `GET /admin/inventory`, `/stocktake`, `/admin/addons` | support session; a shop with boutiques (addons); bracketed query keys | fixed |
+| `POST /admin/inventory/adjustments`, `/stocktake` | a boutique piece; support session; a date with a time | fixed |
+| `POST /admin/inventory/movements` | support session | fixed |
+| `POST /admin/expenses` | **an attached file, or an expense split over branches** | **open, asked C11** |
+
+Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 different; `t5b` 2,697 checks, 3 different: only the text of a refused database error, because that reference was older than #482, which changed it. The hand-written validator of the inventory is gone, as the owner approved: C1's engine and generated rules take its place. Quantities, amounts and journal entries were compared row by row.
+
+**Finding 24, an activated till was not recognised.** On a browser activated as a till, every Node screen lacked the device's name, and the POS screens its branch, because the shared props never received the cookies. Found by round 9's `c4`. Fixed; `c13/shared.mjs` now has till actors.
+
+**Finding 25 (C6): a permission list encoded twice** (left by an old restore) was read in Node as "no list", so the employee got the permissions of the role instead of their own. Fixed in the four readers and in the generated code.
+
 ## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), no numbers yet
+
+**Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.
 
 Pinned a second time: opening the standalone build in a browser showed 11 of 19 screens blank while the server answered 200, because nine shared props were never ported and were left out of every comparison (`auto/known-gaps.json`). They are generated now (`shell/shared_props.ts`), compared in every section, and `c13shared` checks them: 2,304 comparisons, 14 users, equal apart from the clock of the request. **Every earlier "0 different" page result, mine and the workers', did not cover these nine props.**
 Laravel's reference is `main` `bc80cea84` plus #488's fix, so parity is not final. C8's own runs on the loyalty fix have ended: 293 writes, 256 race rounds and 97 forced cases, no fault. C5's mutation run has ended and its file joins `c13/mutated.json`.

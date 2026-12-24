@@ -29,6 +29,7 @@ export const VERDICTS = [
   ['invoices.ts', 'mode !== null', null, 'payments() returns the same list for a shop with a mode; without one it returns [].'],
   ['invoices.ts', 'supplierId === null', 'false', 'Only picks the message set; without a supplier the required rule fails either way.'],
   ['invoices.ts', 'written !== null', 'false', 'First of two checks of one key: the second, under the lock, gives the same answer.'],
+  ['invoices.ts', 'invoice.approval_status !== I.APPROVED', 'false', 'First of two checks: the second, on the locked row, gives the same message (#477).'],
   ['invoices.ts', 'amount - Invoices.outstanding(invoice) > 0.0005', 'false', 'First of two checks: the second, on the locked row, throws the same message.'],
   // ── orders.ts
   ['orders.ts', 'data.supplier_id', 'true', 'key(null) is 0 and no supplier has id 0.'],
@@ -177,6 +178,8 @@ export const VERDICTS = [
   ['support/plain_text.ts', 'c < 128', null, 'Character 128 is not a control character for the pattern that follows.'],
   ['support/sheet.ts', '256 * 1024', null, 'Memory limit for a decompressed part; the upload is limited to 5 MB. Read once when the module loads, before a mutant can be chosen.'],
   ['support/sheet.ts', 'i < lines.length', null, 'One more turn adds the word undefined, which holds no quote, so the open quote still ends the loop and the line is dropped the same way.'],
+  ['support/sheet.ts', '200 * 1024', null, 'Size limit of an unpacked archive, read once when the module loads, before a mutant can be chosen.'],
+  ['support/text_type.ts', 'i < s.length', null, 'One more turn reads undefined, which is neither a quote, a comma nor a line end.'],
   ['support/sheet/cell.ts', 'this.height * this.width', null, 'Memory limit of the reader, above every file that the upload limit allows to fill.'],
   ['support/sheet/cell.ts', 'MAX * 4', null, 'Memory limit of the reader.'],
   ['support/sheet/cell.ts', '++this.count > MAX', null, 'Memory limit of the reader: one cell more or less.'],

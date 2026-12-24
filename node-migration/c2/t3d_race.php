@@ -34,6 +34,11 @@ if ($argv[1] === 'sell') {
     $res = app(Illuminate\Contracts\Http\Kernel::class)->handle($r); if ($res->getStatusCode() >= 400) { fwrite(STDERR, $res->getStatusCode().' '.mb_substr($res->getContent(), 0, 400)); exit(1); }
     $o = Order::where('business_id', 1)->latest('id')->first(); echo json_encode(['number' => $o->number, 'items' => $o->items()->orderBy('id')->pluck('id')]); exit(0);
 }
+if ($argv[1] === 'holdorder') { // يمسك صفَّ الفاتورة وحده: الطلبُ الآخر حمّلها ثمّ وقف على قفلها؛ ثمّ يُصحَّح بندٌ ويُثبَّت
+    DB::beginTransaction(); $o = Order::where('business_id', 1)->where('number', $argv[2])->lockForUpdate()->firstOrFail(); echo "held\n"; fflush(STDOUT);
+    for ($i = 0; $i < 200 && ! DB::selectOne('select 1 as x from pg_locks where not granted'); $i++) { usleep(50000); }
+    OrderCorrection::setQuantity($o, OrderItem::findOrFail((int) $argv[3]), (int) $argv[4], 'تصحيحٌ في سباق', 'refunded', 'نقدي'); DB::commit(); echo $i < 200 ? "ok\n" : "nobody waited\n"; exit(0);
+}
 DB::beginTransaction(); DB::statement('LOCK TABLE order_items IN ACCESS EXCLUSIVE MODE'); echo "held\n"; fflush(STDOUT);
 // حتّى يقف الطلبُ الآخر على الجدول: قرأ الفاتورةَ ولم يقرأ البنود
 for ($i = 0; $i < 200 && ! DB::selectOne("select 1 as x from pg_locks where relation = 'order_items'::regclass and not granted"); $i++) { usleep(50000); }

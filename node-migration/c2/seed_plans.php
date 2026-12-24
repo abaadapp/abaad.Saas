@@ -72,4 +72,12 @@ $b = $small('v1agreed'); $to($b, 'cut'); $modern($b); $agree($b, ['reports_advan
 $b = $small('grace', ['ends_at' => $now0->copy()->subDays(2)->toDateString()]); NewCompanyAgreement::seal($b->fresh(), 'manual', null, $super); $grant($b, 'extra_branch', '2026-11-01');
 // ── صفٌّ قديمُ الشكل: قيمٌ غيرُ منطقيّة لا يُؤخذ بها، ومصادرُ مجهولة، وسياسةٌ غير معروفة
 $b = $small('odd'); $to($b, 'cut'); SubscriptionAgreement::create(['business_id' => $b->id, 'reference_plan_id' => null, 'features' => ['reports_advanced' => 1, 'enterprise_transfers' => 'false', 'enterprise_branch_analytics' => false, 'nothing' => true], 'limits' => [], 'terms' => ['sources' => ['enterprise_branch_analytics' => 'plan', 'enterprise_weekly_report' => 'plan']]]); DB::table('businesses')->where('id', $b->id)->update(['pricing_policy' => 'addons_v9']);
+// ── دفاترُ المنصّة: فواتيرُ واشتراكاتٌ بكلّ حال، على أشهرٍ وسنتين، وبباقةٍ وبلا باقة، وبمبالغَ بيساتُها فرديّة — تقرؤها تقاريرُ المنصّة وملفُّ الفواتير
+$year = $now0->year;
+foreach ([['open', 'مدفوعة', "$year-01-15", 9.9], ['basic', 'مدفوعة', "$year-01-31", 25.555], ['addon', 'غير مدفوعة', "$year-02-10", 60.125], ['opened', 'مدفوعة', "$year-06-30", 0.005], ['closed', 'ملغاة', "$year-07-01", 77.7], ['v1ent', 'مدفوعة', $now0->toDateString(), 600.125], ['v1ent', 'غير مدفوعة', $now0->toDateString(), 33.333], ['grace', 'مدفوعة', $now0->copy()->endOfMonth()->toDateString(), 12.345], ['shut', 'مدفوعة', ($year - 1).'-12-31', 99], ['noplan', 'مدفوعة', "$year-03-05", 5.5]] as $k => [$shop, $status, $day, $sum]) {
+    App\Models\Invoice::create(['number' => sprintf('AB-C2-%04d', $k + 1), 'business_id' => $shops[$shop]->id, 'plan_id' => $shop === 'noplan' ? null : $shops[$shop]->fresh()->plan_id, 'amount' => $sum, 'status' => $status, 'issued_at' => $day, 'note' => $shop === 'noplan' ? '=خدمةٌ بلا باقة' : null]);
+}
+foreach ([['open', 'نشط', 9.9], ['basic', 'نشط', 25.555], ['basic', 'منتهي', 11.1], ['v1ent', 'نشط', 60.125], ['upgraded', 'نشط', 60.125], ['closed', 'ملغى', 60], ['noplan', 'نشط', 3.335], ['addon', 'نشط', 0.115]] as $k => [$shop, $status, $sum]) { // نهايةٌ لكلٍّ في يومها: الجرسُ يرتّب بها وحدها
+    App\Models\Subscription::create(['business_id' => $shops[$shop]->id, 'plan_id' => $shop === 'noplan' ? null : $shops[$shop]->fresh()->plan_id, 'status' => $status, 'amount' => $sum, 'starts_at' => "$year-01-01", 'ends_at' => $now0->copy()->addDays(5 + 4 * $k)->toDateString()]);
+}
 $at($now0); $stats['plan shops'] = array_map(fn ($b) => $b->id, $shops);

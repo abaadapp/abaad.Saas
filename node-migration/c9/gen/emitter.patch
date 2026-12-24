@@ -81,7 +81,13 @@
              array_pop($this->loop); return $r;
          }
          $v = $s->valueVar;
-@@ -660,7 +682,7 @@
+@@ -655,12 +677,12 @@
+     {
+         $o = "try {\n".$this->stmts($s->stmts)."\n}";
+         if ($s->catches) {
+-            $o .= ' catch (err: any) {'."\n"; $first = true; $all = false;
++            $o .= ' catch (err: any) {'."\nR.fatal(err);\n"; $first = true; $all = false;
+             foreach ($s->catches as $c) {
                  $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
                  $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;
                  $o .= ($first ? '' : ' else ').($any ? ($first ? '{' : '{') : 'if ('.implode(' || ', array_map(fn ($n) => 'R.isA(err, '.self::js($n).')', $names)).') {')."\n";

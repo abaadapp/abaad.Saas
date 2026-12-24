@@ -1,0 +1,11 @@
+Proposed to the owner of t3c/lib.mjs (used by T3C and T3D). Not applied here. It makes the check stricter, and changes no expectation:
+Node starts from the same sequence values as Laravel, so raw ids of new rows can be compared.
+Evidence, 24 Dec, group R/N on abaad_c8_fresh: 1,316 checks, 2 failed without it, 0 with it.
+--- a/node-migration/t3c/lib.mjs
++++ b/node-migration/t3c/lib.mjs
+@@ export async function both
+   const b0 = await snapshot()
++  const seqs = await q("select sequencename n, last_value v, start_value s from pg_sequences where schemaname = 'public'")
+@@
+   await undo(lch, b0)
++  for (const x of seqs) await q(`select setval('public."${x.n}"', ${x.v ?? x.s}, ${x.v != null})`)

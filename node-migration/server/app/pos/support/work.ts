@@ -15,7 +15,7 @@ const QUIET = new Set<string>(C.QUIET)
 export { num, type Row } from '../../console/ctx.js'
 
 export class Work extends Base {
-  constructor(private conn: PoolClient, readonly req: Ctx) { super(conn, req.locale, () => {}) }
+  constructor(readonly conn: PoolClient, readonly req: Ctx) { super(conn, req.locale, () => {}) }
   override async exec(text: string, values: any[] = []) {
     const out = await super.exec(text, values)
     const table = WRITES.exec(text)?.[1]?.toLowerCase()

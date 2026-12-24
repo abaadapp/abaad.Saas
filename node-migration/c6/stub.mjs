@@ -16,7 +16,7 @@ const ANSWERS = {
 }
 // جوابُ الإلغاء (C7): «نعم» صريحةٌ وحدها إلغاء؛ وما عدا هذه الأحوال فمن ANSWERS
 const CANCELS = { ok: () => [200, { success: true }], no: () => [200, { success: false }], word: () => [200, { success: 'true' }], one: () => [200, { success: 1 }], list: () => [200, { success: ['true'] }], empty: () => [200, {}], nil: () => [200, []] }
-const file = resolve(POC, 'laravel-ref/app/Support/Store/Paymob.php'), REAL = /public const BASE = '([^']*)'/.exec(readFileSync(resolve(POC, '../app/Support/Store/Paymob.php'), 'utf8'))[0]
+const file = resolve(POC, 'laravel-ref/app/Support/Store/Paymob.php'), REAL = "public const BASE = 'http://127.0.0.1:9'" // C13: بعد البديل منفذٌ مغلق لا عنوانُ المزوّد
 export async function start() {
   const source = readFileSync(file, 'utf8')
   const patched = source.replace(/public const BASE = '[^']*'/, `public const BASE = '${BASE}'`)

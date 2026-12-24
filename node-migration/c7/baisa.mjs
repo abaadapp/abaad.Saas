@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { db, fetchPage, gaps, jarOf, L, N, q } from '../auto/lib.mjs'
+import { ids, SAUD, saud } from './together_world.mjs'
 import { createBaseline, deltaOf, dropBaseline, dumpState, restoreBaseline } from './runner.mjs'
 let bad = 0, n = 0
 const say = (side, name, got, want) => { n++; const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'} [${side}] ${name}: ${JSON.stringify(got)}${ok ? '' : ` ≠ ${JSON.stringify(want)}`}`) }
@@ -71,6 +72,42 @@ async function check(side, base) {
   say(side, 'الدفتر: لا قيدَ غيرُ متوازن', await val(`select count(*)::text from (select 1 from journal_lines group by journal_entry_id having sum(debit) <> sum(credit)) x`), 0)
 }
 
+/** متجرُ سعود: الأقسامُ الأربعة على بنكين وصندوق. كلُّ رقمٍ متوقَّعٍ هنا مكتوبٌ بيدٍ بالبيسة لا مقروءٌ من النظام */
+async function together(side, base) {
+  for (const p of saud) await q(p)
+  const jar = await jarOf(SAUD), key = (k) => 'c7-saud-' + k
+  const go = async (method, path, body) => { const r = await fetchPage(base, jar, path, { method, xhr: true, body: body && JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': decodeURIComponent(jar.c['XSRF-TOKEN'] ?? ''), 'Referer': L + '/admin/finance' } }); if (r.status >= 500) say(side, `سعود: ${method} ${path}`, r.status, '<500'); return r }
+  const post = (path, body = {}) => go('POST', path, body), together = (n, path, body) => Promise.all(Array.from({ length: n }, () => post(path, body)))
+  const sum = (key) => val(`select coalesce(sum(((l.debit - l.credit) * 1000)::bigint), 0)::text from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id where e.business_id = 5 and a.system_key = $1`, [key])
+  const entries = (type, at, source) => val(`select count(*)::text from journal_entries where business_id = 5 and sourceable_type = $1 and sourceable_id = $2 and ($3::text is null or source = $3)`, ['App\\Models\\' + type, at, source ?? null])
+  for (const [name, opening] of [['بنك سعود', '5000'], ['بنك ثانٍ', '1000.5']]) await post('/admin/finance/banks', { bank_name: name, opening_balance: opening, opening_date: '2026-01-01' })
+  const [b1, b2] = (await q('select id::int as id from bank_accounts where business_id = 5 order by id')).map((r) => r.id)
+  await post('/admin/finance/transactions', { kind: 'owner_deposit', amount: '700.007', side: 'cash', description: 'إيداع', occurred_at: '2026-12-01' })
+  // سندان: 315.006 يُدفع كلُّه من الثاني لحظةَ اعتماده (ثلاثُ ضغطاتٍ معًا)، و105.110 على دفعتين من الأوّل والصندوق
+  const bills = []; for (const [ref, subtotal, tax] of [['Z-1', '300.005', '15.001'], ['Z-2', '100.105', '5.005']]) { await post('/admin/purchases/invoices', { supplier_id: ids.supplier, supplier_ref: ref, issued_at: '2026-12-03', subtotal, tax }); bills.push(await val(`select id::text from supplier_invoices where business_id = 5 and supplier_ref = $1`, [ref])) }
+  const U = (i, what) => `/admin/purchases/invoices/${bills[i]}/${what}`
+  await together(3, U(0, 'approve'), { pay_now: 1, pay_from: 'bank', bank_account_id: b2 }); await together(3, U(1, 'approve'), { pay_now: 0 })
+  await together(3, U(1, 'pay'), { request_key: key('pay-1'), amount: '40.001', paid_at: '2026-12-14', from: 'bank', bank_account_id: b1 }); await post(U(1, 'pay'), { request_key: key('pay-2'), amount: '0.001', paid_at: '2026-12-14', from: 'cash' }); await together(2, U(1, 'pay'), { request_key: key('pay-3'), amount: '999', paid_at: '2026-12-14', from: 'cash' })
+  say(side, 'سعود: السندان — المدفوعُ وحالُ الاعتماد', (await q(`select (total * 1000)::bigint::int as total, (paid * 1000)::bigint::int as paid, approval_status as st from supplier_invoices where business_id = 5 order by id`)).map((x) => [x.total, x.paid, x.st]), [[315006, 315006, 'معتمد'], [105110, 40002, 'معتمد']])
+  // مصروفان: 45.505 تحويلًا من البنك الرئيسيّ (أربعُ ضغطاتٍ بمفتاحٍ واحد)، و3.001 من الصندوق
+  await together(4, '/admin/expenses', { type: 'إيجار', amount: '45.505', method: 'تحويل بنكي', spent_at: '2026-12-13', request_key: key('exp-1') }); await post('/admin/expenses', { type: 'صيانة', amount: '3.001', method: 'نقدي', spent_at: '2026-12-13' })
+  const spent = await q(`select id::int as id, (amount * 1000)::bigint::int as a from expenses where business_id = 5 and payroll_key is null and deleted_at is null order by id`)
+  say(side, 'سعود: مصروفان لا ستّة', spent.map((x) => x.a), [45505, 3001]); say(side, 'سعود: لكلّ مصروفٍ قيدٌ واحد', await Promise.all(spent.map((x) => entries('Expense', x.id))), [1, 1])
+  // الرواتب: 333.334 + 260.115، تُعتمد ثلاثًا وتُصرف ثلاثًا معًا من البنك
+  await post('/admin/payroll', { period: '2026-12' }); const run = await val(`select id::text from payroll_runs where business_id = 5`), staff = (await q(`select id::int as id from payroll_lines where payroll_run_id = ${run} order by id`)).map((x) => x.id)
+  await together(3, `/admin/payroll/${run}/approve`); await together(3, `/admin/payroll/${run}/pay`, { lines: staff, paid_at: '2026-12-20', from: 'bank' })
+  say(side, 'سعود: قيدُ استحقاقٍ واحدٌ وصرفٌ لا يتكرّر', [await entries('PayrollRun', run, 'رواتب'), await val(`select sum((paid_amount * 1000)::bigint)::text from payroll_lines where payroll_run_id = ${run}`), await sum('salaries_payable')], [1, 593449, 0])
+  const shown = async () => { const p = (await go('GET', '/admin/finance')).page.props.accounts, sm = (await go('GET', '/admin/finance/summary?range=month')).page.props; return { banks: p.map((x) => B(x.balance)), bank: B(sm.bank), cash: B(sm.cash), expenses: B(sm.period.expenses), dues: B(sm.dues.invoices) } }
+  const all = { banks: [5000000 - 40001 - 45505 - 593449, 1000500 - 315006], cash: 700007 - 1 - 3001, dues: 105110 - 40002 }
+  say(side, 'سعود: البنكان والصندوقُ والمستحقُّ على الشاشة', await shown(), { banks: all.banks, bank: all.banks[0] + all.banks[1], cash: all.cash, expenses: 593449 + 45505 + 3001, dues: all.dues })
+  say(side, 'سعود: ذمّةُ الموردين في الدفتر = باقي السندات، والرواتبُ والإيجارُ في حسابيهما', [await sum('payable'), await sum('salaries'), await sum('rent')], [-all.dues, 593449, 45505])
+  // عكسُ دفعةٍ مرّتين معًا: يعود المالُ إلى بنكه وتعود الذمّة، ومرّةً واحدة
+  const paidEntry = await val(`select min(id)::text from journal_entries where business_id = 5 and sourceable_type = 'App\\Models\\SupplierInvoice' and sourceable_id = ${bills[0]} and exists (select 1 from journal_lines l join bank_accounts b on b.account_id = l.account_id where l.journal_entry_id = journal_entries.id)`)
+  await together(2, `/admin/purchases/invoices/${bills[0]}/payments/${paidEntry}/reverse`, { reason: 'دُفع خطأً' })
+  const after = await shown(); say(side, 'سعود: بعد عكس الدفعة', [after.banks, after.dues, await sum('payable'), await val(`select count(*)::text from journal_entries where reverses_id = ${paidEntry}`)], [[all.banks[0], 1000500], all.dues + 315006, -(all.dues + 315006), 1])
+  say(side, 'سعود: الدفترُ متوازن قيدًا قيدًا', await val(`select count(*)::text from (select 1 from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.business_id = 5 group by e.id having sum(l.debit) <> sum(l.credit)) x`), 0)
+  say(side, 'سعود: لم يتحرّك دفترُ متجرٍ آخر', await val(`select count(*)::text from journal_entries e where e.business_id <> 5 and not exists (select 1 from fnd_base.journal_entries b where b.id = e.id)`), 0)
+}
 /** كلُّ مسارٍ له معرّف: صاحبُ المتجر 2 يطلبه بمعرّفٍ من المتجر 1 بمدخلٍ سليم، فلا يُجاب ولا يتبدّل صفّ */
 async function isolation(side, base) {
   await q(`insert into paymob_settlement_items (business_id, paymob_settlement_id, source, amount, booked, created_at, updated_at) select 1, id, 'link', 1, 1, now(), now() from paymob_settlements where business_id = 1 order by id limit 1`)
@@ -97,10 +134,10 @@ async function isolation(side, base) {
   for (const u of pages) { const r = await fetchPage(base, jar, u, { xhr: true }), text = JSON.stringify(r.page?.props ?? r.json ?? r.text ?? ''); for (const x of names) if (text.includes(JSON.stringify(x).slice(1, -1))) leaks.push(`${u}: ${x}`) }
   say(side, `عزل: ${names.length} اسمًا ومرجعًا من المتجر 1 في ${pages.length} صفحةً للمتجر 2`, leaks, [])
 }
-for (const a of ['admin_a', 'admin_b']) await jarOf(a)
+for (const a of ['admin_a', 'admin_b', SAUD]) await jarOf(a)
 await createBaseline()
 try {
-  for (const [side, base] of [['Laravel', L], ['Node', N]]) { await restoreBaseline(); await check(side, base); await restoreBaseline(); await isolation(side, base) }
+  for (const [side, base] of [['Laravel', L], ['Node', N]]) { await restoreBaseline(); await check(side, base); await restoreBaseline(); await together(side, base); await restoreBaseline(); await isolation(side, base) }
 } finally { await restoreBaseline().finally(dropBaseline) }
 console.log(`${bad ? 'FAIL' : 'ok'} baisa: ${n} حكمًا على النظامين، ${bad} ساقط`)
 await db.end(); process.exit(bad ? 1 : 0)

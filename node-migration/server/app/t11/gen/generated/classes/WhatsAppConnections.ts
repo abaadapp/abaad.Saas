@@ -46,6 +46,11 @@ $sameNumber = (F.filled($phoneNumberId) ? (await R.call(R.call(R.call(R.call(Wha
 return ($sameNumber ?? (await WhatsAppConnections.forBusinessKind($businessId, $kind)));
   }
 
+  static async ownNumbers($businessId: any = null): Promise<any> {
+if ($businessId != null) $businessId = R.int($businessId); 
+return R.call(R.call(R.call((await R.call(R.call(R.call(R.call(R.call(R.call(WhatsAppConnection.query(), "where", ["owner_type", WhatsAppMode.OWNER_BUSINESS]), "whereNotNull", ["business_id"]), "when", [$businessId, (($q: any): any => R.call($q, "where", ["business_id", $businessId]))]), "with", ["business", "billings"]), "orderByDesc", ["id"]), "get", [])), "unique", [(($c: any): any => ((R.s(R.prop($c, "business_id")) + "|") + R.s(R.call($c, "kind", []))))]), "reject", [(($c: any): any => R.same(R.prop($c, "status"), WhatsAppConnection.INACTIVE))]), "values", []);
+  }
+
   static async platform(): Promise<any> {
 
 return (await R.call(R.call(R.call(R.call(R.call(WhatsAppConnection.query(), "platform", []), "where", ["purpose", WhatsAppMode.PURPOSE_NOTIFICATIONS]), "where", ["status", WhatsAppConnection.ACTIVE]), "orderByDesc", ["id"]), "first", []));

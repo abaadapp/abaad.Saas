@@ -1,4 +1,5 @@
 /** C2 — صفحات التقارير وتغذيتُها وملفُّ CSV. الأرقامُ من server/app/reports (مُثبَتة بأوراكل Laravel)؛ وهنا الحرّاسُ وشكلُ الردّ. */
+import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import * as P from '../t4/permissions.js'
 import { logActivity } from '../reports/activity_log.js'
@@ -239,7 +240,7 @@ export default class C2Controller {
   /** GET /admin/dashboard — DashboardController::admin */
   dashboard(ctx: HttpContext) {
     // اختبارُ الشريط الجانبيّ (t4) يطلب جسمًا ملتقَطًا من Laravel بترويسةٍ صريحة
-    if (ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
+    if (DIAGNOSTICS && ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
     return open(ctx, 'admin.dashboard', {}, async (e) => {
       const { branch } = await Sales.tillOf(e.c, e.session.current_branch)
       const base = `${ctx.request.protocol()}://${ctx.request.host()}/`

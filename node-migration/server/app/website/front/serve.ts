@@ -38,7 +38,7 @@ boot()
 const QUIET = new Set(K.LiveStamp.QUIET as string[])
 const LOUD = new Set(K.LiveStamp.GLOBAL_LOUD as string[])
 
-export type Call = { route: string; domain?: string; middleware: string[] } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: (r: Req) => any })
+export type Call = { route: string; domain?: string; middleware: string[]; /** بلا جلسةٍ ولا CSRF ولا Inertia (‎withoutMiddleware‎) */ bare?: boolean } & ({ cls: string; method: string; args: (r: Req) => any[] | Promise<any[]> } | { make: (r: Req) => any })
 const rootOf = (ctx: HttpContext) => `${ctx.request.protocol()}://${ctx.request.host()}`
 
 /** ‎$request->fullUrl()‎ */
@@ -74,11 +74,11 @@ export async function stamp(wrote: Set<string>, bid: number): Promise<void> {
   if ([...wrote].some((x) => !QUIET.has(x) && (bid || LOUD.has(x)))) await stampLive(db, bid)
 }
 export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
-  const v = await open(ctx)
+  const v: Visit = call.bare ? { user: null, session: {}, sid: '', fresh: false, cookies: {} } : await open(ctx)
   const get = ctx.request.method() === 'GET'
   const write = !get && ctx.request.method() !== 'HEAD'
-  const done = () => close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
-  if (write && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
+  const done = async () => call.bare ? undefined : close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
+  if (write && !call.bare && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
@@ -93,7 +93,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   try {
     return await withCtx(c, async () => {
       try {
-        for (const [k, x] of SECURE) ctx.response.header(k, x)
+        for (const [k, x] of SECURE) if (k !== 'Vary' || !call.bare) ctx.response.header(k, x)
         if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
         await answer(ctx, v, 'make' in call ? await call.make(req) : await new (classOf(call.cls))()[call.method](...(await call.args(req))))
       } catch (e) { await refused(ctx, v, e, c.locale) }

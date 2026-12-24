@@ -22,6 +22,7 @@ let $e: any;
 try {
 return (R.t((await R.call(R.call(WhatsAppBillingTrial.query().where("state", WhatsAppBillingTrial.PASSED), "whereNull", ["revoked_at"]), "exists", []))) || ((await WhatsAppBillingTrials.decision()) != null));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

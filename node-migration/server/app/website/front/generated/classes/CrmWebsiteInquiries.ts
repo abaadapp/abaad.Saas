@@ -51,6 +51,7 @@ $data = CrmWebsiteInquiries.clean($data);
 try {
 (await R.call(Mail.to($to), "queue", [new WebsiteLeadMail(R.prop($lead, "id"), R.m(["name", R.at($data, "name")], ["business_name", R.at($data, "business_name")], ["phone", R.at($data, "phone")], ["email", R.at($data, "email")], ["activity", R.at(CrmWebsiteInquiries.ACTIVITY_TYPES, R.at($data, "activity_type"))], ["message", R.at($data, "message")], ["locale", R.at(CrmWebsiteInquiries.LOCALES, R.at($data, "locale"))], ["received_at", R.call(R.prop($note, "created_at"), "format", ["Y-m-d H:i"])], ["source", Crm.sourceLabel(Crm.SOURCE_WEBSITE)], ["lead_url", F.route("super-admin.crm.leads.show", R.prop($lead, "id"))]))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 Log.error("website contact: notification could not be queued", R.m(["lead", R.prop($lead, "id")], ["error", F.class_basename($e)]));

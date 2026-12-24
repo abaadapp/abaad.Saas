@@ -2292,5 +2292,6 @@ export const C = {
             "purge-copy",
             "spaces"
         ]
-    }
+    },
+    "PERMISSION_LIST_CAST": false
 }

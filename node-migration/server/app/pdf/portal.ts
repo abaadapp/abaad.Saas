@@ -7,16 +7,16 @@ import { localeFor } from '../controllers/t4_controller.js'
 import { errorPageHtml } from '../core/error_page.js'
 import { C } from '../orders/constants.js'
 import { portalOn } from '../orders/support/portal.js'
-import { throttled } from '../orders/support/throttle.js'
 import { queryOf } from '../reports/http.js'
 import { Abort } from '../reports/php.js'
 import { randomToken } from '../settings/activity.js'
 import { appKey } from '../t4/env.js'
 import { decryptLaravelCookie } from '../t4/laravel_cookie.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { wantsJson } from './http.js'
 import { paper } from './papers.js'
+import { exceeded } from './throttle.js'
 
 const COOKIES = ['__Host-rb_my', 'rb_my', 'rb_my_lang']
 const refuse = (http: HttpContext, status: number, message = '') =>
@@ -27,17 +27,12 @@ const refuse = (http: HttpContext, status: number, message = '') =>
 export const portalPaper = (name: 'my.paper.sheet' | 'my.paper.pdf') => async (http: HttpContext) => {
   const a = await resolveLaravelAuth(http.request.header('cookie'))
   if (a.sid) {
-    const f = a.session._flash ?? {}
     const url = `${http.request.protocol()}://${http.request.host()}${http.request.url(true)}`
-    await touchAndAge(a.sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, http.request.ajax() ? null : { url, route: name })
+    await touchAndAge(a.sid, seenFlash(a.session), http.request.ajax() ? null : { url, route: name })
     refreshCookies(http, a.cookies)
   }
   // العدّادُ يسبق البوّابة (ترتيبُ أولويّات Laravel) فلا يحمل ردُّه ترويساتِها
-  const wait = await throttled('ribbon-portal-paper', a.user ? String(a.user.id) : `${C.PORTAL.HOST}|${http.request.ip()}`, 120)
-  if (wait !== null) {
-    http.response.header('Retry-After', String(wait))
-    return refuse(http, 429, wantsJson(http) ? 'Too Many Attempts.' : '')
-  }
+  if (await exceeded(http, a.user?.id, 120, 'ribbon-portal-paper', C.PORTAL.HOST)) return refuse(http, 429, wantsJson(http) ? 'Too Many Attempts.' : '')
   const bid = C.PORTAL.BUSINESS
   if (!(await portalOn(bid))) return refuse(http, 404)
   const nonce = randomToken(24)

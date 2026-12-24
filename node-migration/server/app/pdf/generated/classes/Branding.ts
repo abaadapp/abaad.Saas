@@ -63,6 +63,7 @@ export class Branding {
         )
       }
     } catch (err: any) {
+      err = R.caught(err)
       {
       }
     }

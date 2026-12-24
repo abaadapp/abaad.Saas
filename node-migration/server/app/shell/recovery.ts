@@ -63,7 +63,8 @@ async function targetFor(row: Row | null): Promise<[target: string | null, purpo
 }
 
 // ───── RecoveryOtp ─────
-async function openChallenge(row: Row, token: string, ip: string): Promise<Row> {
+/** هذه الثلاثُ (openChallenge وissueOtp وcheckOtp) لبابَي الاستعادة: الدخول هنا، وتوثيقُ البريد من الإعدادات (C4) */
+export async function openChallenge(row: Row, token: string, ip: string): Promise<Row> {
   return transaction(async (tx) => {
     await tx.query(
       `update password_recovery_challenges set used_at = ${NOW}, state = $2, updated_at = ${NOW} where user_id = $1 and used_at is null`,
@@ -94,7 +95,8 @@ const useOtps = (challengeId: number, on: { query: typeof db.query } = db) =>
     `update password_recovery_otps set used_at = ${NOW}, updated_at = ${NOW} where challenge_id = $1 and used_at is null`,
     [challengeId]
   )
-async function dispatchOtp(w: Web, challengeId: number, purpose: string, target: string) {
+/** يُبطل ما سبقه ويكتب الجديد، ويردّ الرمزَ ليُرسَل: من فشل بريدُه يقرّر بابُه أيقوله */
+export async function issueOtp(challengeId: number, purpose: string, target: string): Promise<string> {
   await useOtps(challengeId)
   const code = String(randomInt(100000, 1000000))
   await db.query(
@@ -109,6 +111,10 @@ async function dispatchOtp(w: Web, challengeId: number, purpose: string, target:
       otpTtl(),
     ]
   )
+  return code
+}
+async function dispatchOtp(w: Web, challengeId: number, purpose: string, target: string) {
+  const code = await issueOtp(challengeId, purpose, target)
   try {
     const minutes = Math.ceil(otpTtl() / 60)
     await sendMail(target, recoveryOtpMail(w.locale, code, minutes, purpose === RESET))
@@ -117,7 +123,7 @@ async function dispatchOtp(w: Web, challengeId: number, purpose: string, target:
   }
 }
 /** «أبقي محاولة؟» وعدُّها جملةٌ واحدة، والقبولُ مرّةٌ واحدة؛ وبلا رمزٍ صالح تُحسب بصمةٌ لا يُنظر إليها فلا يدلّ الزمن */
-async function checkOtp(otp: Row | null, code: string): Promise<boolean> {
+export async function checkOtp(otp: Row | null, code: string): Promise<boolean> {
   const live = `id = $1 and used_at is null and expires_at > ${NOW_US}`
   const set = async (what: string, more = '') =>
     (await db.query(`update password_recovery_otps set ${what}, updated_at = ${NOW} where ${live}${more}`, [otp!.id])).rowCount === 1

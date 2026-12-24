@@ -177,7 +177,7 @@ export class BoutiqueReturns {
     $group = R.num(
       await R.call(
         R.call(
-          R.call($items, 'reject', [
+          await R.call($items, 'reject', [
             ($i: any): any => F.in_array(R.prop($i, 'id'), $ruledIds, true),
           ]),
           'filter',

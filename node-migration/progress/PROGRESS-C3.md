@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-24 17:15 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
+Updated: 2026-12-24 17:02 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
 
 ## 2. Done (verified)
 
@@ -60,9 +60,9 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 - C3-4, C3-5, C3-6, C3-8, C3-10: see the document.
 
 ## 7. Needs from others / questions
-- **Owner**: (1) deploy decision on #483; (2) done: PR #486 (`onOneServer()` on every schedule entry) merged as `b6b4a34e` and deployed (v6.754) on 2026-12-24 with the owner's approval. Not yet confirmed on the server that claim rows appear in `cache_locks`. Node still owns no command.
+- **Owner**: (1) deploy decision on #483; (2) done: PR #486 (`onOneServer()` on every schedule entry) merged as `b6b4a34e` and deployed (v6.754) on 2026-12-24 with the owner's approval. **Confirmed on production by the owner (2026-12-24, read only): 8 `framework/schedule-…` rows in `cache_locks`**, so Laravel's scheduler runs and claims its due times. Owner's order: **Node's scheduler stays off for now, and #483 is not to be merged.** Node owns no command.
 - **C13**, to keep any task from running twice during the move:
-  0. Laravel now claims every due time (v6.754). After `main` is synced into `migration/nodejs`, resync `laravel-ref` before running `c3`.
+  0. Laravel now claims every due time (v6.754); confirmed on production, 8 claim rows. The guard being live is **not** permission to start Node's scheduler: the owner keeps it off. After `main` is synced into `migration/nodejs`, resync `laravel-ref` before running `c3`.
   1. Take this branch. The adapters switch on by themselves when C9 and C16 code is in the tree.
   2. Add to the round, after `bash c3/run.sh`: `node c3/bridge-mutants.mjs --in-place` (writes into `server/app/console` and restores it: throwaway tree only).
   3. Run `c3/run.sh` on a `laravel-ref` that `c9/hooks.py` has **not** patched; its DNS and HTTP stubs collide with C3's and 49 scenarios fail for that reason only.

@@ -2,11 +2,20 @@
 import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { db, fetchPage, jarOf, L, N, POC, q } from '../auto/lib.mjs'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { db, fetchPage as libFetch, jarOf, L, N, POC, q } from '../auto/lib.mjs'
 import { login } from '../t2/lib.mjs'
 import { expenses } from './world_expenses.mjs'
 import * as state from '../auto/state.mjs'
-export { db, fetchPage, L, N, POC, q, state }
+export { db, L, N, POC, q, state }
+// fetchPage المشتركة تُبقي سبعَ ترويساتٍ وتُسقط ما سواها (ومنها nosniff): هنا كلُّ ترويسةٍ إلّا ما يضعه الناقلُ أو الجلسة، وlocation يُقارن وحدَه
+const SKIP_HEADERS = new Set(['date', 'set-cookie', 'connection', 'keep-alive', 'host', 'x-powered-by', 'server', 'content-length', 'transfer-encoding', 'location'])
+const seenHeaders = new AsyncLocalStorage(), rawFetch = globalThis.fetch
+globalThis.fetch = async (...a) => { const r = await rawFetch(...a), s = seenHeaders.getStore(); if (s) s.headers = r.headers; return r }
+export async function fetchPage(...a) {
+  const store = {}, r = await seenHeaders.run(store, () => libFetch(...a))
+  return { ...r, headers: Object.fromEntries([...store.headers].filter(([k]) => !SKIP_HEADERS.has(k))) }
+}
 export const OUT = resolve(POC, 'c11/results')
 mkdirSync(OUT, { recursive: true })
 

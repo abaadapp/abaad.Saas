@@ -75,6 +75,7 @@
    - **C4** `settings/http.ts`: رسالةُ «حسابك غير مرتبط بأي متجر.» تُرسل لعميل JSON بلا ترجمة، وLaravel يترجمها.
    - **L-FND** `registerFromManifest`: لا يقبل اسمًا له صفّان (`Route::match`) لأنّ Adonis يمنع تكرار الاسم؛ سجّلتُ `POST /pos/stock-feed` بيدٍ باسم `pos.stock-feed:post`.
 
+   - **C2 (رسالة 24-12 14:04):** سباقُ `assertTaxStands` في `pos/support/correction.ts` يُصلحه C2 في `fix/order-correction-tax-under-lock` (يقول إنّ صاحب المشروع وافق في جلسته). لم أغيّر الفحصَ ولا عملَ عندي معلَّقٌ في الملفّ. حتى يُدمج يبقى Node مطابقًا لـLaravel الحاليّ بعيبه.
    - **C15 (خطأ):** `pdf/runtime/pcre.ts` لا يُغلق صنفًا آخرُه ‎`\[`‎ (مثل ‎`[`"\[]`‎)، فـ`LiveStamp::writtenTable` لا يطابق أبدًا، ولا يُكتب ختمُ المتجر بعد أيّ ورقةٍ تكتب (رابطٌ عامّ، نشاط). الإصلاحُ سطر: ‎`!/(?<!\\)\[\^?$/.test(out)`‎ بدل ‎`!/\[\^?$/.test(out)`‎. أطبّقه في نسخة الاختبار (`c5/hooks.py`).
    - **C15:** المساراتُ الثلاثة `pos.receipt.pdf/paper` و`pos.printJobs.pdf` سُجّلت عندي بـ`perform`؛ لا تُسجَّل عندكم.
    - **C6:** تُستورد `incomeRow` و`receiptNumber` و`afterPayment` و`released`. التوزيعُ والقيدُ لمقبوض البيعة باقيان في `pos/support/on_account.ts` (بلا مفتاح طلبٍ ويُوزَّع آليًّا).

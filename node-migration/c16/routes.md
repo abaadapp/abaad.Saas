@@ -2,7 +2,7 @@
 
 النطاقُ 69 مسارًا كما عدّها L-T11 (بلا `GET /admin/integrations`، وهي منقولةٌ هنا زيادةً). «complete»: مسجَّلٌ من المانيفست، لا 501 يُبلَغ فيه، وكلُّ سيناريو له مطابقٌ لـLaravel ردًّا وجلسةً وكلَّ جدولٍ ونداءً خارجًا.
 
-**عند C6: 1** · **عند C4: 1** · **complete: 53** · **عند C9: 13** · **مطابقٌ موقوف: 1** · المجموع 69
+**عند C6: 1** · **عند C4: 1** · **complete: 54** · **عند C9: 13** · المجموع 69
 
 | الطريقة | المسار | الحالة | ما قورن |
 |---|---|---|---|
@@ -58,7 +58,7 @@
 | POST | `/admin/whatsapp-inbox/{chat}/follow-up` | complete | 30 سيناريو |
 | GET | `/admin/whatsapp-inbox/{chat}/older` | complete | 20 سيناريو · 28 طلب صفحة |
 | POST | `/admin/whatsapp-inbox/{chat}/order/close` | complete | 28 سيناريو · منها تزامن |
-| POST | `/admin/whatsapp-inbox/{chat}/order/resend-link` | مطابقٌ موقوف | مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7) |
+| POST | `/admin/whatsapp-inbox/{chat}/order/resend-link` | complete | 40 سيناريو |
 | POST | `/admin/whatsapp-inbox/{chat}/order/resend-paid` | complete | 29 سيناريو |
 | POST | `/admin/whatsapp-inbox/{chat}/order/take-over` | complete | 27 سيناريو · منها تزامن |
 | POST | `/admin/whatsapp-inbox/{chat}/reply` | complete | 71 سيناريو · منها تزامن |
@@ -75,4 +75,4 @@
 | GET | `/webhooks/whatsapp/m/{key}` | complete | 5 سيناريو |
 | POST | `/webhooks/whatsapp/m/{key}` | complete | 14 سيناريو |
 | GET | `/webhooks/whatsapp` | complete | 5 سيناريو |
-| POST | `/webhooks/whatsapp` | complete | 395 سيناريو · منها تزامن |
+| POST | `/webhooks/whatsapp` | complete | 413 سيناريو · منها تزامن |

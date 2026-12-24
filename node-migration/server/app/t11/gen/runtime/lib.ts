@@ -35,6 +35,7 @@ import {
   t,
   type Key,
   NUMERIC,
+  cls,
   prop, call as callOn } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
@@ -1184,7 +1185,7 @@ export const throw_unless = (c: any, err: any): void => {
   if (!t(c)) throw err
 }
 export const class_basename = (x: any): string =>
-  (typeof x === 'string' ? x : (x.constructor.fqcn ?? '')).split('\\').pop()!
+  (typeof x === 'string' ? x : cls(x)).split('\\').pop()!
 export const str = (x: any): any => Str.of(x)
 export const response = (body: any = undefined, status: any = 200, headers: any = null): any => (body === undefined ? responses : new Response(body instanceof View ? body : Buffer.isBuffer(body) ? body : s(body), status, headers))
 export const spl_object_id = (x: any): number => {

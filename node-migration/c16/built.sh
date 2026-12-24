@@ -14,5 +14,5 @@ for p in $(pgrep -f 'ace serve|bin/server.ts'); do case "$(readlink /proc/$p/cwd
 (cd "$B" && PORT=$P NODE_ENV=production MANIFEST_EVIDENCE_FILE= ABAAD_DATA_DIR="$POC" T4_SESSION_OWNER=laravel exec node bin/server.js > "$POC/c16/results/built.log" 2>&1) & S=$!
 for i in $(seq 40); do curl -s -m 2 -o /dev/null "http://127.0.0.1:$P/webhooks/whatsapp" && break; sleep 1; done
 fail=0; run() { node "$@" > c16/results/built-run.log 2>&1 && tail -1 c16/results/built-run.log || { grep -v '^PASS' c16/results/built-run.log | tail -20 | cut -c1-500; fail=1; }; }
-run c16/headers.mjs; run c16/writes.mjs verify,in,client,read,order --quiet; run c16/pages.mjs /admin/integrations/instagram --quiet
+run c16/headers.mjs; run c16/writes.mjs verify,in,client,read,order,ledger --quiet; run c16/pages.mjs /admin/integrations/instagram --quiet; run c16/pages.mjs 'جرس: معطّل' --quiet
 exit $fail

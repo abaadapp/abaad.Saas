@@ -1,6 +1,6 @@
 #!/bin/bash
 # C16 — إثباتُ قسم واتساب وإنستقرام أمام Laravel الحيّ. يخرج بـ1 عند أيّ فرقٍ ويطبع الفروق.
-#   bash node-migration/c16/run.sh [--mutants]     (≈ 25 دقيقة؛ ومع الطفرات نحو ساعتين ونصفٍ أخرى على مسارٍ واحد) — يلزمه: python3 c4/hooks.py; python3 c9/hooks.py; python3 c16/hooks.py ثمّ bash c16/up.sh start (PROGRESS-C16 §8)
+#   bash node-migration/c16/run.sh [--mutants]     (≈ 30 دقيقة؛ ومع الطفرات نحو ساعتين ونصفٍ أخرى على مسارٍ واحد) — يلزمه: python3 c4/hooks.py; python3 c9/hooks.py; python3 c16/hooks.py ثمّ bash c16/up.sh start (PROGRESS-C16 §8)
 # الخطواتُ على قاعدةٍ واحدة فتتوالى. ولتسريعها: نسختان بفتحتين (T11_STUB_PORT وC9_STUB_PORT مختلفان) تقتسمان البادئات.
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
@@ -15,8 +15,10 @@ step lint node c16/lint.mjs
 step guard node c16/guard.mjs
 step rawbody node t11/raw_body.mjs
 step routes node c16/routes.mjs --check
-for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race more-panel more-hook more-svc,more-job,more-paper more-pay,more-go tenant; do step "writes-${p%%,*}" node c16/writes.mjs "$p" --quiet; done
+for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race ledger more-panel more-hook more-svc,more-job,more-paper more-pay,more-go tenant; do step "writes-${p%%,*}" node c16/writes.mjs "$p" --quiet; done
 for p in integrations whatsapp-inbox; do step "pages-$p" node c16/pages.mjs "/admin/$p" --quiet; done
+step policies bash c16/policies.sh
+step pages-platform node c16/pages.mjs /super-admin --quiet
 step headers node c16/headers.mjs
 step ids node c16/ids.mjs
 step built bash c16/built.sh

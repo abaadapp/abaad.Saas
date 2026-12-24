@@ -19,16 +19,18 @@ import { R, F, DB, EloquentCollection, Carbon } from '../../runtime/index.js'
 export class WhatsAppSender {
   static fqcn = "App\\Support\\WhatsAppSender"
   static get VIA_MANUAL(): any { return R.once(this, 'VIA_MANUAL', () => "manual") }
+  static get CLOSED_CHOSE_SHARED(): any { return R.once(this, 'CLOSED_CHOSE_SHARED', () => "chose_shared") }
+  static get CLOSED_REPLACED(): any { return R.once(this, 'CLOSED_REPLACED', () => "replaced") }
+  static get SEND_BROKEN(): any { return R.once(this, 'SEND_BROKEN', () => R.l("190", "10", "200", "131005", "131042", "131031", "368", "133010")) }
+  static get CLOSED_UNLINKED(): any { return R.once(this, 'CLOSED_UNLINKED', () => "unlinked") }
   static get VIA_CLIENT_LINK(): any { return R.once(this, 'VIA_CLIENT_LINK', () => "client_link") }
   static get VIA_EMBEDDED(): any { return R.once(this, 'VIA_EMBEDDED', () => "embedded") }
   static get VIA_REGISTERED(): any { return R.once(this, 'VIA_REGISTERED', () => "registered") }
-  static get CLOSED_CHOSE_SHARED(): any { return R.once(this, 'CLOSED_CHOSE_SHARED', () => "chose_shared") }
-  static get CLOSED_REPLACED(): any { return R.once(this, 'CLOSED_REPLACED', () => "replaced") }
-  static get CLOSED_UNLINKED(): any { return R.once(this, 'CLOSED_UNLINKED', () => "unlinked") }
   static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
-  static get RELINK(): any { return R.once(this, 'RELINK', () => R.l(WhatsAppLinkCheck.INVALID_TOKEN, WhatsAppLinkCheck.WRONG_APP, WhatsAppLinkCheck.MISSING_SCOPES, WhatsAppLinkCheck.WABA_NOT_GRANTED, WhatsAppBillingLock.LINK_LOST, WhatsAppBillingLock.NO_ACCOUNT, WhatsAppOwnApp.BILLED_TO_ABAAD, WhatsAppOwnApp.PARTNER_OWNED, WhatsAppOwnApp.ACCOUNT_TAKEN, WhatsAppOwnApp.ACCOUNT_UNBOUND, "webhook_missing", "send_190", "send_10", "send_200", "send_131005", "send_133010")) }
-  static get SEND_BROKEN(): any { return R.once(this, 'SEND_BROKEN', () => R.l("190", "10", "200", "131005", "131042", "131031", "368", "133010")) }
+  static get TELL_AFTER_MINUTES(): any { return R.once(this, 'TELL_AFTER_MINUTES', () => 60) }
+  static get BELL_DAYS(): any { return R.once(this, 'BELL_DAYS', () => 7) }
   static get TELL_AFTER_SEEN(): any { return R.once(this, 'TELL_AFTER_SEEN', () => 2) }
+  static get RELINK(): any { return R.once(this, 'RELINK', () => R.l(WhatsAppLinkCheck.INVALID_TOKEN, WhatsAppLinkCheck.WRONG_APP, WhatsAppLinkCheck.MISSING_SCOPES, WhatsAppLinkCheck.WABA_NOT_GRANTED, WhatsAppBillingLock.LINK_LOST, WhatsAppBillingLock.NO_ACCOUNT, WhatsAppOwnApp.BILLED_TO_ABAAD, WhatsAppOwnApp.PARTNER_OWNED, WhatsAppOwnApp.ACCOUNT_TAKEN, WhatsAppOwnApp.ACCOUNT_UNBOUND, "webhook_missing", "send_190", "send_10", "send_200", "send_131005", "send_133010")) }
 
   static async accountChanged($waba: any): Promise<any> {
 let $e: any; $waba = R.s($waba); 
@@ -48,6 +50,19 @@ F.report($e);
   static async adopted($c: any): Promise<any> {
 
 return (($c == null) ? null : (await R.call(R.call(R.call(R.call(WhatsAppSenderAdoption.query().where("whatsapp_connection_id", R.prop($c, "id")), "where", ["phone_number_id", R.s(R.prop($c, "phone_number_id"))]), "where", ["state", WhatsAppSenderAdoption.ADOPTED]), "orderByDesc", ["id"]), "first", [])));
+  }
+
+  static async bell($limit: any, $businessId: any, $who: any): Promise<any> {
+let $e: any; $limit = R.int($limit); if ($businessId != null) $businessId = R.int($businessId); 
+try {
+return (await WhatsAppSender.news($limit, $businessId, $who));
+} catch (err: any) {
+{
+$e = err;
+F.report($e);
+return R.m(["adopted", F.collect()], ["waiting", F.collect()], ["broken", R.l()]);
+}
+}
   }
 
   static async checking($businessId: any): Promise<any> {
@@ -128,6 +143,14 @@ return (R.t((await WhatsAppSender.proven($c))) || R.t((await WhatsAppOwnApp.read
   static async needsRelink($business: any, $c: any): Promise<any> {
 
 return (R.t(WhatsAppSender.tracks($c)) && F.in_array((R.at((await WhatsAppSender.problem($business, $c)), "code") ?? null), WhatsAppSender.RELINK, true));
+  }
+
+  static async news($limit: any, $businessId: any, $who: any): Promise<any> {
+let $numbers: any, $problems: any, $rows: any; $limit = R.int($limit); if ($businessId != null) $businessId = R.int($businessId); 
+$numbers = (await WhatsAppConnections.ownNumbers($businessId));
+$problems = (await WhatsAppSender.problems($numbers));
+$rows = (await R.call(R.call(R.call(R.call(WhatsAppSenderAdoption.query().with("business:id,name"), "when", [$businessId, (($q: any): any => R.call($q, "where", ["business_id", $businessId]))]), "where", [(($q: any): any => R.call(R.call($q, "where", [(($q: any): any => R.call(R.call($q, "where", ["state", WhatsAppSenderAdoption.ADOPTED]), "where", ["adopted_at", ">=", R.call(F.now(), "subDays", [WhatsAppSender.BELL_DAYS])]))]), "orWhere", [(($q: any): any => R.call(R.call(R.call($q, "where", ["state", WhatsAppSenderAdoption.CHECKING]), "whereNotNull", ["code"]), "where", ["created_at", "<=", R.call(F.now(), "subMinutes", [WhatsAppSender.TELL_AFTER_MINUTES])]))]))]), "orderByDesc", ["id"]), "get", []));
+return R.m(["adopted", R.call(R.call(R.call($rows, "where", ["state", WhatsAppSenderAdoption.ADOPTED]), "take", [$limit]), "values", [])], ["waiting", R.call(R.call(R.call(R.call($rows, "where", ["state", WhatsAppSenderAdoption.CHECKING]), "filter", [(($r: any): any => F.in_array(R.at(WhatsAppSender.waitingFor($r), "who"), $who, true))]), "take", [$limit]), "values", [])], ["broken", R.call(R.call((await R.call(R.call(R.call($numbers, "filter", [(($c: any): any => (R.at($problems, R.prop($c, "id")) != null))]), "take", [$limit]), "map", [(async ($c: any) => R.m(["business", (await R.prop($c, "business"))], ["connection", $c], ["problem", R.at($problems, R.prop($c, "id"))]))])), "values", []), "all", [])]);
   }
 
   static async open($businessId: any): Promise<any> {
@@ -233,6 +256,11 @@ $row = (await WhatsAppSender.open(R.int(R.prop($business, "id"))));
 $problem = (await WhatsAppSender.problem($business, $c));
 $adopted = (($row == null) ? (await WhatsAppSender.adopted($c)) : null);
 return R.m(["sends_from", (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? "own" : "shared")], ["billing", (await WhatsAppBillingLock.merchantView($business))], ["phone", ((($c != null) && !R.same(R.prop($c, "status"), WhatsAppConnection.INACTIVE)) ? (R.t(_t1 = R.prop($c, "display_phone_number")) ? _t1 : null) : null)], ["own_app", WhatsAppOwnApp.holds($c)], ["state", ((($row != null)) ? "checking" : (($problem != null)) ? "problem" : ((($adopted != null) && R.same($mode, WhatsAppMode.BUSINESS_OWN))) ? "adopted" : "none")], ["steps", (($row != null) ? (await WhatsAppSender.steps($row)) : R.l())], ["code", R.prop($row, "code")], ["blocking", ((($row == null)) ? null : (!R.t((await WhatsAppSender.enabled()))) ? WhatsAppSender.say("auto_off") : ((R.prop($row, "code") != null)) ? WhatsAppSender.say(R.prop($row, "code"), WhatsAppSender.paramsOf($row)) : null)], ["checked_at", WhatsAppSender.stamp((R.prop($row, "checked_at") ?? R.prop($adopted, "health_checked_at")))], ["adopted_at", WhatsAppSender.stamp(R.prop($adopted, "adopted_at"))], ["problem", (($problem != null) ? R.add(WhatsAppSender.say(R.at($problem, "code"), R.at($problem, "params")), R.m(["since", R.at($problem, "since")])) : null)], ["shared_possible", ((R.t(WhatsAppFeature.canUseShared($business)) && R.t((await WhatsAppFeature.sharedEnabled()))) && ((await WhatsAppConnections.platform()) != null))], ["history", (await WhatsAppSender.history(R.int(R.prop($business, "id"))))], ["lines", (await WhatsAppSender.lines($business))]);
+  }
+
+  static waitingFor($row: any): any {
+
+return WhatsAppSender.say(R.s(R.prop($row, "code")), WhatsAppSender.paramsOf($row));
   }
 }
 R.register(WhatsAppSender)

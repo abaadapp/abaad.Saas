@@ -1,6 +1,6 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-24 06:53 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-24 07:18 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
@@ -45,7 +45,7 @@
 
    The survivors are all in `timelib.ts`: five in the DST-gap branches for strings that carry a named zone, three in relative-weekday edge cases. No vector separates them from the original in ≈ 16,000 targeted date strings, and I have no proof that they are equivalent. "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
-   **Full `run-all.sh`** on this base: running now; t4, t4b, t4c, t2, t3, t3b, t3c, t3d and t5-0 have passed so far. The previous full run (base c1906716) exited 0.
+   **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. The hook is in 8. Until it is applied this step can fail for any worker. The previous full run (base c1906716) exited 0.
 
    **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
 
@@ -53,7 +53,7 @@
 
    **Found while writing the table in 7:** the context `scoped-notes-on` of `creditNote` did not switch the policy on, so it repeated the rules of `off`, and the comparison could not see it because both sides used the same context. Fixed; generation now also fails when two contexts of one site give identical rules without a written reason. That check found no other case except the two template types that really are the same.
 
-3. **In progress:** the full `run-all.sh` after this merge. **Next:** its result, then the inbox.
+3. **In progress:** nothing. **Next:** the inbox.
 
 4. **Not complete / debt**
    - Rules no call site uses are not ported and throw an explicit error (as agreed): `active_url ascii encoding in_array in_array_keys ip ipv4 ipv6 mac_address missing_if/unless/with/with_all multiple_of present_if/unless/with_all timezone ulid any_of`; also `email:dns|spoof|filter|strict`, `Password::uncompromised()`, `dimensions` on SVG, `date_format` with zone letters (`e T P O p c r …`).
@@ -107,6 +107,7 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
+   - `auto/state.mjs`, `dumpState` (owner: L-FND / coordinator): `jsonb_agg(to_jsonb(x))` → `jsonb_agg(to_jsonb(x) order by <primary key columns>)`, with no `order by` for tables without a primary key. In code: ``jsonb_agg(to_jsonb(x)${m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : ''})``.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.
    - Optional, for the live check: `import './routes_c1.js'` in `server/start/routes.ts` (registers nothing unless `C1_TEST_ROUTES=1` and not production) and `/__c1/validate/:site/:context` in `processManually`.
 

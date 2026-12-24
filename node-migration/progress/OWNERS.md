@@ -1,6 +1,6 @@
 # Who owns what — one table for the coordinator and the cloud sessions
 
-Made by `c13/owners.mjs` from the manifest, two route tables and the start files of every worker branch, 2026-12-24 14:10 UTC. Every row has exactly one owner; `c13/owners.json` holds the rules. **Coordinator: where CLAIMS differs, this table has the owner's later decisions** (C10, C11, C12, C16, C2).
+Made by `c13/owners.mjs` from the manifest, two route tables and the start files of every worker branch, 2026-12-24 14:10 UTC. Every row has exactly one owner; `c13/owners.json` holds the rules. **Coordinator: where CLAIMS differs, this table has the owner's later decisions** (C10, C11, C12, C16, C2, and C14 for `/admin/inventory/supply*`, as C14 reported it at 14:12 UTC). **L-T5B: please do not start the six supply rows; if you have unpushed work on them, push it or say so.**
 
 ## The 157 rows without code in round 6
 
@@ -21,13 +21,14 @@ The same gap makes "routes with code" 23 too low in every round so far: round 6 
 | C10 | 0 | 0 | 0 | 20 | 20 |
 | C11 | 0 | 0 | 0 | 10 | 10 |
 | C12 | 0 | 1 | 1 | 19 | 21 |
+| C14 | 0 | 0 | 0 | 6 | 6 |
 | C16 | 0 | 0 | 0 | 32 | 32 |
 | C2 | 0 | 0 | 0 | 5 | 5 |
 | C6 | 0 | 0 | 1 | 0 | 1 |
 | C7 | 0 | 2 | 0 | 0 | 2 |
 | C9 | 23 | 0 | 0 | 0 | 23 |
 | L-T12 | 0 | 0 | 0 | 26 | 26 |
-| L-T5B | 0 | 0 | 11 | 6 | 17 |
+| L-T5B | 0 | 0 | 11 | 0 | 11 |
 | **all** | 23 | 3 | 13 | 118 | 157 |
 
 **C10 — to do (20)**
@@ -44,6 +45,9 @@ GET /super-admin/businesses/purges/{runId}/download
 
 **C12 — to do (19)**
 GET /super-admin/activity · GET /super-admin/demo · POST /super-admin/demo · DELETE /super-admin/demo/{id} · POST /super-admin/demo/{id}/reseed · POST /super-admin/payroll-expenses · POST /super-admin/pos-catalog · POST /super-admin/sectors · PUT /super-admin/sectors/{id} · GET /super-admin/settings · POST /super-admin/settings · POST /super-admin/settings/billing-logo · POST /super-admin/settings/test-email · POST /super-admin/users · DELETE /super-admin/users/{id} · PUT /super-admin/users/{id} · POST /super-admin/users/{id}/impersonate · POST /super-admin/users/{id}/restore · POST /super-admin/users/{id}/toggle
+
+**C14 — to do (6)**
+GET /admin/inventory/supply · POST /admin/inventory/supply · GET /admin/inventory/supply/{id} · POST /admin/inventory/supply/{id}/approve · POST /admin/inventory/supply/{id}/cancel · POST /admin/inventory/supply/{id}/reject
 
 **C16 — to do (32)**
 POST /super-admin/automations/switch · PUT /super-admin/businesses/{id}/whatsapp · POST /super-admin/businesses/{id}/whatsapp/billing · POST /super-admin/businesses/{id}/whatsapp/billing/estimate · POST /super-admin/businesses/{id}/whatsapp/billing/read · POST /super-admin/businesses/{id}/whatsapp/billing/reopen · POST /super-admin/businesses/{id}/whatsapp/billing/retry · POST /super-admin/businesses/{id}/whatsapp/check · DELETE /super-admin/businesses/{id}/whatsapp/client-link · POST /super-admin/businesses/{id}/whatsapp/client-link · POST /super-admin/instagram/credentials · POST /super-admin/instagram/mode · POST /super-admin/whatsapp-campaigns/switch · POST /super-admin/whatsapp/app-webhook/check · POST /super-admin/whatsapp/billing-lock/launch · POST /super-admin/whatsapp/billing-lock/relock · POST /super-admin/whatsapp/billing-trial · DELETE /super-admin/whatsapp/billing-trial/{trial} · POST /super-admin/whatsapp/billing-trial/{trial}/pass · POST /super-admin/whatsapp/merchant-link · POST /super-admin/whatsapp/merchant-link/auto-sender · POST /super-admin/whatsapp/merchant-link/coexistence · POST /super-admin/whatsapp/merchant-link/config · POST /super-admin/whatsapp/merchant-link/pilot · DELETE /super-admin/whatsapp/packs/{id} · POST /super-admin/whatsapp/packs/{id}/approve · DELETE /super-admin/whatsapp/sales · POST /super-admin/whatsapp/sales · DELETE /super-admin/whatsapp/shared · POST /super-admin/whatsapp/shared · POST /super-admin/whatsapp/shared-cost · POST /super-admin/whatsapp/support-inbox
@@ -63,19 +67,14 @@ GET /super-admin/conversations · POST /super-admin/conversations/{id}/assign ·
 **L-T5B — on a branch (11)** nodejs
 GET /admin/inventory/transfers · POST /admin/inventory/transfers · GET /admin/inventory/transfers/products · GET /admin/inventory/transfers/{id} · POST /admin/inventory/transfers/{id}/approve · POST /admin/inventory/transfers/{id}/cancel · POST /admin/inventory/transfers/{id}/dispatch · POST /admin/inventory/transfers/{id}/prepare · POST /admin/inventory/transfers/{id}/receive · POST /admin/inventory/transfers/{id}/reject · POST /admin/inventory/transfers/{id}/resolve
 
-**L-T5B — to do (6)**
-GET /admin/inventory/supply · POST /admin/inventory/supply · GET /admin/inventory/supply/{id} · POST /admin/inventory/supply/{id}/approve · POST /admin/inventory/supply/{id}/cancel · POST /admin/inventory/supply/{id}/reject
-
-
 ## Rows nobody has started
 
 | rows | owner now | what I checked | proposal, **not decided** |
 |---|---|---|---|
 | 13 | L-T12 | last commit of `migration/t12-platform` 23 December 15:42 UTC; no branch registers a row | C5: leads, tasks, `signup-documents/{doc}/send` |
 | 13 | L-T12 | the same | C14: support and CRM conversations with their files. Replies go through C16's senders; `suggest` calls a paid AI service, so only against a stub |
-| 6 | L-T5B | active: transfers pushed at 13:55 UTC today; no supply row registered | stay with L-T5B, whose transfer code is the base. If he is not free: C14 |
 
-C5, C14, C3 and C1 have finished their work and are free. L-T12 and L-T5B run on the owner's computer; I see only what they push.
+C5, C3 and C1 have finished their work and are free; C14 has started the supply rows. L-T12 and L-T5B run on the owner's computer; I see only what they push.
 
 ## Shared code: one owner each
 

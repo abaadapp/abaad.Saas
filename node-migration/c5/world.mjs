@@ -2,6 +2,7 @@
 // للسيناريوهات، وتعود كما كانت عند الانتهاء. الفاعل: ‎مستخدم‎ أو ‎مستخدم@جهاز‎، و«support:مستخدم» جلسةُ دعم.
 import { createHmac } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
+import http from 'node:http'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compareResponses, deepDiff, q, db, login, L, N, POC } from '../auto/lib.mjs'
@@ -35,6 +36,11 @@ function lighten(base, text) {
 export const dictDiffs = () => ['', ' html'].flatMap((k) => (dict[L + k] && dict[N + k] ? deepDiff(JSON.parse(`{${dict[L + k]}}`), JSON.parse(`{${dict[N + k]}}`)) : []))
 let version = null
 export const limit = { node: 60000 }
+/** ‎fetch‎ يُسقط ترويسة Host بصمت: ما يُطلب بمضيفٍ بعينه يُرسل بـnode:http */
+const named = (url, { method, body, headers }) => new Promise((done, fail) => {
+  const r = http.request(url, { method, headers }, async (res) => { try { const all = []; for await (const b of res) all.push(b); done(new Response([204, 304].includes(res.statusCode) ? null : Buffer.concat(all), { status: res.statusCode, headers: Object.entries(res.headersDistinct).flatMap(([k, v]) => v.map((x) => [k, x])) })) } catch (e) { fail(e) } })
+  r.on('error', fail); r.end(body)
+})
 /** كـfetchPage في auto/lib بالشكل نفسه، بقاموسٍ مخفَّف */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...(jar ? { Cookie: jar.ck() } : {}), ...headers }
@@ -42,7 +48,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
     if (base === L) version ??= JSON.parse((await (await fetch(L + '/login')).text()).match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version
     Object.assign(h, { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': base === L ? version : '1' })
   }
-  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(base === N ? limit.node : 60000), headers: h })
+  const r = await (headers.Host ? named : fetch)(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(base === N ? limit.node : 60000), headers: h })
   const text = lighten(base, await r.text()), ct = (r.headers.get('content-type') ?? '').split(';')[0]
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const page = xhr && ct === 'application/json' ? parse(text) : ct === 'text/html' ? parse(text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'x') : null

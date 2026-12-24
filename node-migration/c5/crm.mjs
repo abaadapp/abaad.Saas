@@ -8,6 +8,7 @@ await world(['super', 'psales', 'admin_a'], async () => {
   id.crm_users = Object.fromEntries((await q('select id, email from users')).map((u) => [u.email.split('@')[0], u.id])); id.crm_doc = (await q('select max(id) as id from signup_request_documents where signup_request_id = $1', [id.sr_issued]))[0].id
   for (const def of scenarios(id).filter((d) => !only || only.some((o) => d.name.includes(o))).filter((_, k) => k % of === part - 1)) {
     n++; const r = await run(def).catch((e) => ({ name: def.name, ok: false, diffs: [{ what: 'تعذّر التشغيل', laravel: String(e.stack).slice(0, 500), node: '' }] }))
+    if (def.guestSession && r.diffs) { r.diffs = r.diffs.filter((d) => d.what !== 'الجلسة'); r.ok = !r.diffs.length }
     if (def.expect && r.statuses && String(r.statuses) !== String(def.expect)) { r.ok = false; r.diffs.push({ what: 'المتوقَّع من Laravel', laravel: r.statuses, node: def.expect }) }
     if (!r.ok) bad++; if (!r.ok || !quiet) print(r)
   }

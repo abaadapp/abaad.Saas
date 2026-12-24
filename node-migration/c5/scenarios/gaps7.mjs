@@ -9,6 +9,9 @@ export default (id) => {
   // البابُ: زائرٌ يقرأ (لا يُسأل عن رمز CSRF)، و«تذكّرني» بلا جلسة يُعاد إلى Laravel ليفتحها، وصيانةٌ يدخلها المدير
   add('guest-reads', null, [get('/pos'), get('/pos/orders', J), get('/pos/me', J), get('/pos/print-jobs', J)])
   add('remembered', null, get('/pos/orders', { headers: { Cookie: cookies.remember } }), undefined, { node: 302, nodeTo: /^\/session\/resume\?to=/ })
+  const gone = "update users set deleted_at = '2026-12-01' where email = 'cashier_a@poc.test'"
+  const out_ = { session: { login_web_59ba36addc2b2f9401580f014c7f58ea4e30989d: null } } // جلسةٌ حيّةٌ خرج صاحبُها
+  add('signed-out', T1, [get('/pos/orders?b=1&a=2')], undefined, out_); add('signed-out-writes', T1, post('/pos/language', { locale: 'en' }, { json: false, from: '/pos/receipts' }), undefined, out_); add('signed-out-json', T1, get('/pos/me', J), undefined, out_); add('user-gone-json', T1, get('/pos/me', J), gone)
   add('super-maintenance', 'super', post('/pos/language', { locale: 'en' }), all('maintenance_mode', '1'))
   add('export-param', T1, [get('/pos/orders?expected_business_id=2'), get('/pos/me?expected_business_id=x', J)])
   add('previous-page', T1, [get('/pos/orders'), get('/pos/me', J), post('/pos/language', { locale: 'en' }, { json: false }), get('/pos/receipts')])

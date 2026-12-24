@@ -60,3 +60,12 @@ const manual = config.get<string[]>('bodyparser.multipart.processManually')
 for (const { pattern, method, name } of registeredFromManifest())
   if (method !== 'GET' && name in ROUTES) manual.push(pattern)
 manual.push('/pos/stock-feed')
+
+// ── العملاءُ المحتملون في لوحة المنصّة (CLAIMS 24-12: من L-T12 إلى C5). المحادثاتُ عند C14
+const Crm = () => import('../app/crm/controller.js')
+registerFromManifest(
+  Object.fromEntries(
+    Object.entries({ index: 'index', show: 'show', store: 'store', update: 'update', stage: 'stage', lose: 'lose', reopen: 'reopen', assign: 'assign', note: 'note', convert: 'convert', 'tasks.store': 'storeTask', 'signup-documents.send': 'send' }).map(([k, m]) => ['super-admin.crm.leads.' + k, [Crm, m]])
+  ) as Parameters<typeof registerFromManifest>[0]
+)
+registerFromManifest({ 'super-admin.crm.tasks.update': [Crm, 'updateTask'] })

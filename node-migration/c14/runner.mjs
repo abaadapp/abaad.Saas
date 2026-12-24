@@ -6,6 +6,12 @@ const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 /** ما يولَّد عشوائيًّا في النظامين: يُقارَن شكلُه لا حرفُه */
+/** وقتُ الكتابة نفسِها يُعرض في الردّ، وبين النظامين ثوانٍ: يُقبل فرقٌ دون خمس ثوانٍ، أو دقيقةٌ واحدة لما يُعرض بالدقيقة، وكلاهما قربَ الآن */
+const ticked = (d) => {
+  const t = (x) => { const m = /^"(?:(\d{4}-\d\d-\d\d) )?(\d\d:\d\d)(:\d\d)?"$/.exec(String(x)); return m && { at: Date.parse(`${m[1] ?? new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 10)}T${m[2]}${m[3] ?? ':00'}+04:00`), slack: m[3] ? 5e3 : 6e4 } }
+  const a = t(d.laravel), b = t(d.node)
+  return Boolean(a && b && a.slack === b.slack && Math.abs(a.at - b.at) <= a.slack && Math.abs(Date.now() - a.at) < 12e4)
+}
 const RANDOM = [[/^628\d{10}$/, '«628+10»'], [/^([A-Z]{2,5})-\d{5}$/, '$1-«5»'], [/^SHR-\d{14}-\d{3}$/, '«SHR»'], [/(?<![A-Za-z0-9])[A-Za-z0-9]{40}(?=[.@ ]|$)/g, '«40»']]
 const masked = (v) => RANDOM.reduce((s, [re, to]) => s.replace(re, to), v)
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? (v && typeof v === 'object' ? JSON.parse(masked(JSON.stringify(v))) : v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : masked(v)]))
@@ -77,7 +83,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!ticked(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); eq('رسائلُ الخطوات', l.said, n.said) }
   if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها

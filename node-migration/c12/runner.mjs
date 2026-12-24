@@ -12,7 +12,7 @@ const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.jso
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), reference: (v) => (!hourly ? v : v.replace(/^(SHR-\d{14}|EXP)-\d{3}$/, '$1-«random3»')), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => ARCHIVE(v).replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), value: (v) => v.replace(/^platform\/[0-9A-Za-z]{40}\./, 'platform/«random40».'), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), reference: (v) => (!hourly ? v : v.replace(/^(SHR-\d{14}|EXP)-\d{3,4}$/, '$1-«random3»')), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -101,6 +101,9 @@ export async function side(baseUrl, def) {
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
   if (def.logoOf) { const d = resolve(import.meta.dirname, '../laravel-ref/storage/app/public/logos'); mkdirSync(d, { recursive: true }); writeFileSync(resolve(d, 'c12-old.png'), 'x') }
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
+  // `old`: ملفٌّ على القرص العامّ قبل الطلب، ويُقال أبقي بعده
+  const oldFile = def.old && resolve(import.meta.dirname, '../laravel-ref/storage/app/public', def.old)
+  if (oldFile) { mkdirSync(resolve(oldFile, '..'), { recursive: true }); writeFileSync(oldFile, 'x') }
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = [], said = []
   if (def.fault) await plantFault(def.fault)
   const mail = def.mail === 'taken' ? await sink(Number(process.env.C12_SMTP)) : null; mails.length = 0 // `mail`: ‏'taken' يستقبله مستقبِلٌ على هذا الجهاز، و'refused' لا أحدَ على المنفذ
@@ -111,6 +114,7 @@ export async function side(baseUrl, def) {
     const disk = resolve(import.meta.dirname, '../laravel-ref/storage/app/public'), { logo } = (await q(`select logo from businesses where id = ${def.logoOf}`))[0], f = logo && resolve(disk, logo), png = f && existsSync(f) ? readFileSync(f) : null
     replies.push({ status: 200, headers: {}, text: '', page: null, json: { kept: existsSync(resolve(disk, 'logos/c12-old.png')), size: png && png.subarray(1, 4).toString() === 'PNG' ? [png.readUInt32BE(16), png.readUInt32BE(20)] : png && 'غيرُ PNG' } })
   }
+  if (oldFile) replies.push({ status: 200, headers: {}, text: '', page: null, json: { kept: existsSync(oldFile) } })
   // `opens`: كلمةُ المرور المكتوبة تفتح الحسابَ فعلًا (البصمةُ نفسُها محجوبةٌ في مقارنة الصفوف)
   if (def.opens) { const [u] = await q('select password from users where email = $1', [def.opens[0]]); replies.push({ status: 200, headers: {}, text: '', page: null, json: { opens: bcrypt.compareSync(def.opens[1], u.password.replace(/^\$2y/, '$2b')) } }) }
   const sessions = {}

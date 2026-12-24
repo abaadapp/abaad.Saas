@@ -13,7 +13,7 @@
 | GET | `admin/whatsapp-inbox/poll` | Admin\WhatsAppInboxController@poll | may:whatsapp.inbox.view,throttle:60,1,whatsapp-inbox-poll | complete | 3 سيناريو · 56 طلب صفحة |
 | POST | `admin/whatsapp-inbox/{chat}/follow-up` | Admin\WhatsAppInboxController@followUp | may:whatsapp.inbox.view,may:whatsapp.inbox.reply,throttle:10,1,whatsapp-inbox-follow-up | complete | 10 سيناريو |
 | GET | `admin/whatsapp-inbox/{chat}/older` | Admin\WhatsAppInboxController@older | may:whatsapp.inbox.view | complete | 28 طلب صفحة |
-| POST | `admin/whatsapp-inbox/{chat}/order/close` | Admin\WhatsAppInboxController@closeOrder | may:whatsapp.inbox.view,may:whatsapp.inbox.reply | complete | 7 سيناريو · منها تزامن |
+| POST | `admin/whatsapp-inbox/{chat}/order/close` | Admin\WhatsAppInboxController@closeOrder | may:whatsapp.inbox.view,may:whatsapp.inbox.reply | complete | 8 سيناريو · منها تزامن |
 | POST | `admin/whatsapp-inbox/{chat}/order/resend-link` | Admin\WhatsAppInboxController@resendOrderLink | may:whatsapp.inbox.view,may:whatsapp.inbox.reply,throttle:10,1,whatsapp-order-resend | partial501 | مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7) |
 | POST | `admin/whatsapp-inbox/{chat}/order/resend-paid` | Admin\WhatsAppInboxController@resendOrderPaid | may:whatsapp.inbox.view,may:whatsapp.inbox.reply,throttle:10,1,whatsapp-order-resend | complete | 9 سيناريو |
 | POST | `admin/whatsapp-inbox/{chat}/order/take-over` | Admin\WhatsAppInboxController@takeOverOrder | may:whatsapp.inbox.view,may:whatsapp.inbox.reply | complete | 7 سيناريو · منها تزامن |
@@ -26,10 +26,10 @@
 | GET | `instagram/deletion/{code}` | Instagram\WebhookController@status | throttle:30,1,instagram-meta | complete | 3 سيناريو |
 | GET | `webhooks/instagram` | Instagram\WebhookController@verify |  | complete | 5 سيناريو |
 | POST | `webhooks/instagram` | Instagram\WebhookController@handle |  | complete | 31 سيناريو · منها تزامن |
-| POST | `webhooks/instagram/deauthorize` | Instagram\WebhookController@deauthorize | throttle:30,1,instagram-meta | complete | 14 سيناريو |
-| POST | `webhooks/instagram/deletion` | Instagram\WebhookController@deletion | throttle:30,1,instagram-meta | complete | 17 سيناريو |
+| POST | `webhooks/instagram/deauthorize` | Instagram\WebhookController@deauthorize | throttle:30,1,instagram-meta | complete | 16 سيناريو |
+| POST | `webhooks/instagram/deletion` | Instagram\WebhookController@deletion | throttle:30,1,instagram-meta | complete | 19 سيناريو |
 | GET | `webhooks/whatsapp` | WhatsApp\WebhookController@verify |  | complete | 5 سيناريو |
-| POST | `webhooks/whatsapp` | WhatsApp\WebhookController@handle |  | complete | 384 سيناريو · منها تزامن |
+| POST | `webhooks/whatsapp` | WhatsApp\WebhookController@handle |  | complete | 395 سيناريو · منها تزامن |
 | GET | `webhooks/whatsapp/m/{key}` | WhatsApp\WebhookController@verifyOwn |  | complete | 5 سيناريو |
 | POST | `webhooks/whatsapp/m/{key}` | WhatsApp\WebhookController@handleOwn |  | complete | 14 سيناريو |
 
@@ -57,8 +57,8 @@
 | GET | `admin/integrations/instagram/callback` | Admin\InstagramController@callback | throttle:10,1,instagram-link | complete | 13 سيناريو |
 | POST | `admin/integrations/instagram/connect` | Admin\InstagramController@connect | throttle:10,1,instagram-link | complete | 4 سيناريو |
 | POST | `admin/integrations/instagram/disconnect` | Admin\InstagramController@disconnect |  | complete | 4 سيناريو |
-| GET | `admin/integrations/whatsapp` | Admin\IntegrationsController@whatsapp |  | complete | 27 سيناريو · 148 طلب صفحة |
-| GET | `admin/integrations/whatsapp-business` | Admin\WhatsAppBusinessController@show |  | complete | 16 سيناريو · 148 طلب صفحة |
+| GET | `admin/integrations/whatsapp` | Admin\IntegrationsController@whatsapp |  | complete | 61 سيناريو · 148 طلب صفحة |
+| GET | `admin/integrations/whatsapp-business` | Admin\WhatsAppBusinessController@show |  | complete | 26 سيناريو · 148 طلب صفحة |
 | POST | `admin/integrations/whatsapp/auto-reply` | Admin\WhatsAppOnboardingController@autoReply |  | complete | 6 سيناريو |
 | GET | `admin/integrations/whatsapp/automations` | Admin\WhatsAppAutomationsController@index |  | complete | 10 سيناريو · 56 طلب صفحة |
 | POST | `admin/integrations/whatsapp/automations` | Admin\WhatsAppAutomationsController@store | throttle:30,1,whatsapp-automations | complete | 17 سيناريو · منها تزامن |
@@ -69,13 +69,13 @@
 | POST | `admin/integrations/whatsapp/billing/retry` | Admin\WhatsAppOnboardingController@billingRetry | throttle:5,10,whatsapp-billing-retry | complete | 12 سيناريو |
 | POST | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@connect |  | complete | 56 سيناريو |
 | DELETE | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@disconnect |  | complete | 4 سيناريو |
-| POST | `admin/integrations/whatsapp/embedded-signup/callback` | Admin\WhatsAppOnboardingController@callback | throttle:10,1 | complete | 57 سيناريو · منها تزامن |
+| POST | `admin/integrations/whatsapp/embedded-signup/callback` | Admin\WhatsAppOnboardingController@callback | throttle:10,1 | complete | 59 سيناريو · منها تزامن |
 | POST | `admin/integrations/whatsapp/guided-orders` | Admin\WhatsAppOnboardingController@guidedOrders |  | complete | 4 سيناريو |
 | POST | `admin/integrations/whatsapp/mode` | Admin\WhatsAppController@mode |  | complete | 11 سيناريو |
 | POST | `admin/integrations/whatsapp/numbers` | Admin\WhatsAppController@numbers |  | complete | 6 سيناريو |
 | POST | `admin/integrations/whatsapp/packs` | Admin\WhatsAppController@requestPack | throttle:5,60 | complete | 3 سيناريو |
 | POST | `admin/integrations/whatsapp/register` | Admin\WhatsAppOnboardingController@register | throttle:5,10,whatsapp-register | complete | 5 سيناريو |
-| POST | `admin/integrations/whatsapp/test` | Admin\WhatsAppOnboardingController@test | throttle:20,1 | complete | 38 سيناريو |
+| POST | `admin/integrations/whatsapp/test` | Admin\WhatsAppOnboardingController@test | throttle:20,1 | complete | 67 سيناريو |
 
 ## تسويق واتساب (مؤجَّل: إرسال جماعيّ)
 

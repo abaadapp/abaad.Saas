@@ -5,7 +5,12 @@ poc = pathlib.Path(__file__).resolve().parent.parent
 routes = poc / 'server/start/routes.ts'
 s = routes.read_text()
 # أسطرُ T11 المكتوبة بيد (webhooks وadmin/whatsapp-inbox وadmin/integrations وinstagram) تحلّ محلَّها مساراتُ المانيفست؛ و/admin/employees/whatsapp-inbox و/admin/branches عند C4
-s = '\n'.join(l for l in s.split('\n') if not re.search(r'\[T11\w*, |T11\w* = \(\) => import|/admin/branches', l))
+s = '\n'.join(l for l in s.split('\n') if not re.search(r'\[T11\w*, |T11\w* = \(\) => import', l))
+# شاشةُ الفروع تبقى لـT4 (t4 وt4b وt4c تقيسها: C10 §2) وتُحذف نسختُها من C4؛ وc4/hooks.py يحذف سطرَ القراءة من T4 فيُعاد
+if "router.get('/admin/branches'" not in s:
+    s = s.replace("router.put('/admin/branches/:id'", "router.get('/admin/branches', [T4Controller, 'branches'])\nrouter.put('/admin/branches/:id'", 1)
+c4 = poc / 'server/start/routes_c4.ts'
+c4.write_text(re.sub(r"  'admin\.branches\.(index|update)': \[C, '\w+'\],\n", '', c4.read_text()))
 if 'routes_c16' not in s:
     s += "\nimport './routes_c16.js'\n"
 routes.write_text(s)

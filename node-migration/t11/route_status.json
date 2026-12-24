@@ -53,7 +53,7 @@
  ],
  "GET admin/integrations/whatsapp-business": [
   "complete",
-  "16 سيناريو · 148 طلب صفحة"
+  "26 سيناريو · 148 طلب صفحة"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
   "complete",
@@ -97,7 +97,7 @@
  ],
  "POST admin/integrations/whatsapp/embedded-signup/callback": [
   "complete",
-  "57 سيناريو · منها تزامن"
+  "59 سيناريو · منها تزامن"
  ],
  "POST admin/integrations/whatsapp/guided-orders": [
   "complete",
@@ -121,15 +121,15 @@
  ],
  "POST admin/integrations/whatsapp/test": [
   "complete",
-  "38 سيناريو"
+  "67 سيناريو"
  ],
  "GET admin/integrations/whatsapp": [
   "complete",
-  "27 سيناريو · 148 طلب صفحة"
+  "61 سيناريو · 148 طلب صفحة"
  ],
  "GET admin/integrations": [
   "complete",
-  "17 سيناريو · 148 طلب صفحة"
+  "27 سيناريو · 148 طلب صفحة"
  ],
  "POST admin/marketing/whatsapp/campaigns/optouts": [
   "deferred",
@@ -205,7 +205,7 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/order/close": [
   "complete",
-  "7 سيناريو · منها تزامن"
+  "8 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-link": [
   "partial501",
@@ -249,11 +249,11 @@
  ],
  "POST webhooks/instagram/deauthorize": [
   "complete",
-  "14 سيناريو"
+  "16 سيناريو"
  ],
  "POST webhooks/instagram/deletion": [
   "complete",
-  "17 سيناريو"
+  "19 سيناريو"
  ],
  "GET webhooks/instagram": [
   "complete",
@@ -277,6 +277,6 @@
  ],
  "POST webhooks/whatsapp": [
   "complete",
-  "384 سيناريو · منها تزامن"
+  "395 سيناريو · منها تزامن"
  ]
 }

@@ -278,7 +278,6 @@ const declared = (b: Buffer, path: string): string => {
 }
 /** القرصُ العامّ والمحلّيّ — القراءةُ من نظام الملفّات كما في Laravel */
 const disk = (name: string) => {
-  const name_ = name
   const root = conf.storage(name)
   const p = (x: any) => resolve(root, s(x).replace(/^\/+/, ''))
   return {

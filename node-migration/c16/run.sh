@@ -15,7 +15,7 @@ step lint node c16/lint.mjs
 step guard node c16/guard.mjs
 step rawbody node t11/raw_body.mjs
 step routes node c16/routes.mjs --check
-for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race more-panel more-hook more-svc,more-job,more-paper more-pay,more-go; do step "writes-${p%%,*}" node c16/writes.mjs "$p" --quiet; done
+for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race more-panel more-hook more-svc,more-job,more-paper more-pay,more-go tenant; do step "writes-${p%%,*}" node c16/writes.mjs "$p" --quiet; done
 for p in integrations whatsapp-inbox; do step "pages-$p" node c16/pages.mjs "/admin/$p" --quiet; done
 step headers node c16/headers.mjs
 step ids node c16/ids.mjs

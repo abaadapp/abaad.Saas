@@ -19,7 +19,7 @@
 | POST | `/admin/integrations/instagram/connect` | complete | 4 سيناريو |
 | POST | `/admin/integrations/instagram/disconnect` | complete | 4 سيناريو |
 | GET | `/admin/integrations/instagram` | complete | 9 سيناريو · 76 طلب صفحة |
-| GET | `/admin/integrations/whatsapp-business` | complete | 16 سيناريو · 148 طلب صفحة |
+| GET | `/admin/integrations/whatsapp-business` | complete | 26 سيناريو · 148 طلب صفحة |
 | POST | `/admin/integrations/whatsapp/auto-reply` | complete | 6 سيناريو |
 | POST | `/admin/integrations/whatsapp/automations/{automation}/status` | complete | 6 سيناريو |
 | DELETE | `/admin/integrations/whatsapp/automations/{automation}` | complete | 4 سيناريو |
@@ -30,15 +30,15 @@
 | POST | `/admin/integrations/whatsapp/billing/retry` | complete | 12 سيناريو |
 | DELETE | `/admin/integrations/whatsapp/connect` | complete | 4 سيناريو |
 | POST | `/admin/integrations/whatsapp/connect` | complete | 56 سيناريو |
-| POST | `/admin/integrations/whatsapp/embedded-signup/callback` | complete | 57 سيناريو · منها تزامن |
+| POST | `/admin/integrations/whatsapp/embedded-signup/callback` | complete | 59 سيناريو · منها تزامن |
 | POST | `/admin/integrations/whatsapp/guided-orders` | complete | 4 سيناريو |
 | POST | `/admin/integrations/whatsapp/mode` | complete | 11 سيناريو |
 | POST | `/admin/integrations/whatsapp/numbers` | complete | 6 سيناريو |
 | POST | `/admin/integrations/whatsapp/packs` | complete | 3 سيناريو |
 | POST | `/admin/integrations/whatsapp/register` | complete | 5 سيناريو |
-| POST | `/admin/integrations/whatsapp/test` | complete | 38 سيناريو |
-| GET | `/admin/integrations/whatsapp` | complete | 27 سيناريو · 148 طلب صفحة |
-| GET | `/admin/integrations` | complete | 17 سيناريو · 148 طلب صفحة |
+| POST | `/admin/integrations/whatsapp/test` | complete | 67 سيناريو |
+| GET | `/admin/integrations/whatsapp` | complete | 61 سيناريو · 148 طلب صفحة |
+| GET | `/admin/integrations` | complete | 27 سيناريو · 148 طلب صفحة |
 | POST | `/admin/marketing/whatsapp/campaigns/optouts` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
 | POST | `/admin/marketing/whatsapp/campaigns/preview` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
 | POST | `/admin/marketing/whatsapp/campaigns/templates/sync` | عند C9 | سجّله C9، وحكمُه في PROGRESS-C9.md — لم أقسه ولا أعدّه |
@@ -57,7 +57,7 @@
 | GET | `/admin/whatsapp-inbox/poll` | complete | 3 سيناريو · 56 طلب صفحة |
 | POST | `/admin/whatsapp-inbox/{chat}/follow-up` | complete | 10 سيناريو |
 | GET | `/admin/whatsapp-inbox/{chat}/older` | complete | 28 طلب صفحة |
-| POST | `/admin/whatsapp-inbox/{chat}/order/close` | complete | 7 سيناريو · منها تزامن |
+| POST | `/admin/whatsapp-inbox/{chat}/order/close` | complete | 8 سيناريو · منها تزامن |
 | POST | `/admin/whatsapp-inbox/{chat}/order/resend-link` | مطابقٌ موقوف | مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7) |
 | POST | `/admin/whatsapp-inbox/{chat}/order/resend-paid` | complete | 9 سيناريو |
 | POST | `/admin/whatsapp-inbox/{chat}/order/take-over` | complete | 7 سيناريو · منها تزامن |
@@ -68,11 +68,11 @@
 | GET | `/connect/whatsapp` | complete | 20 سيناريو |
 | POST | `/connect/whatsapp` | complete | 20 سيناريو · منها تزامن |
 | GET | `/instagram/deletion/{code}` | complete | 3 سيناريو |
-| POST | `/webhooks/instagram/deauthorize` | complete | 14 سيناريو |
-| POST | `/webhooks/instagram/deletion` | complete | 17 سيناريو |
+| POST | `/webhooks/instagram/deauthorize` | complete | 16 سيناريو |
+| POST | `/webhooks/instagram/deletion` | complete | 19 سيناريو |
 | GET | `/webhooks/instagram` | complete | 5 سيناريو |
 | POST | `/webhooks/instagram` | complete | 31 سيناريو · منها تزامن |
 | GET | `/webhooks/whatsapp/m/{key}` | complete | 5 سيناريو |
 | POST | `/webhooks/whatsapp/m/{key}` | complete | 14 سيناريو |
 | GET | `/webhooks/whatsapp` | complete | 5 سيناريو |
-| POST | `/webhooks/whatsapp` | complete | 384 سيناريو · منها تزامن |
+| POST | `/webhooks/whatsapp` | complete | 395 سيناريو · منها تزامن |

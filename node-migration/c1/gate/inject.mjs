@@ -85,13 +85,14 @@ registerHooks({ load(url, ctx, next) {
     if (rel.startsWith('c3/')) P.end = 2
     let s = readFileSync(OLD ? resolve(OLD, rel) : file, 'utf8'), k = 0
     s = s.replace(/^export async function (run|runOne)\(def/m, (_, f) => { k++; return `export const ${f} = (def) => globalThis.__gateRun(def, __run)\nasync function __run(def` })
+    if (!k) s = s.replace(/^export const run = (again\(.*\))$/m, (_, f) => { k++; return `const __run = ${f}\nexport const run = (def) => globalThis.__gateRun(def, __run)` })
     if (!k) s = s.replace(/^export const run = async \(def\) =>/m, () => { k++; return 'export const run = (def) => globalThis.__gateRun(def, __run)\nconst __run = async (def) =>' })
     if (rel === 'c10/runner.mjs') s = s.replace('const onDisk = () => (', 'const onDisk = () => globalThis.__gateFiles(')
     if (k !== 1) throw new Error('inject: لا دالّة run في ' + rel)
     return { format: 'module', shortCircuit: true, source: s }
   }
   if (rel === 'c11/writes.mjs') { // يستدعي side وcompare بنفسه لا run
-    const s = readFileSync(file, 'utf8').replace("import { compare, print, side } from", "import { compare, print, run, side } from").replace(/const l = await side\(L, def\); for \(.*?\) \{ const r = compare\(.*?await side\(N, def\)\);/, '{ const r = await run(def);')
+    const s = readFileSync(file, 'utf8').replace(/import \{ (compare, print.*?side) \} from/, 'import { $1, run } from').replace(/const l = await side\(L, def\); for \(.*?\) \{ const r = compare\(.*?await side\(N, def\)\);/, '{ const r = await run(def);')
     if (!s.includes('await run(def)')) throw new Error('inject: c11/writes.mjs تغيّر')
     return { format: 'module', shortCircuit: true, source: s }
   }

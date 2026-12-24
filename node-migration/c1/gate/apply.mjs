@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '../..'), check = process.argv.includes('--check')
-const IMPORT = "import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام\n"
+const IMPORT = "import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام\n"
 const rows = ['rows: await delta(), ', 'rows: await delta(), raw: state.raw(), ']
 /** يضيف سطر البوّابة قبل النصّ المعطى */
 const before = (at, line) => [at, `${line}\n${at}`]
@@ -15,6 +15,7 @@ const EDITS = {
   'c4/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [rows,
     before("  eq('الملفّات', l.disk, n.disk)", '  diffs.push(...await gateRace(l.raw, n.raw, { parallel: parallel || !!def.unordered, def, ignore: def.ignore }, async () => (await side(L, def)).raw))')]],
   'c5/runner.mjs': ["import { canon, gaps } from '../auto/lib.mjs'\n", [rows,
+    ['  let r = judge(def, l, n)\n', '  let r = await raced(def, judge(def, l, n), async () => judge(def, await side(L, def), n))\n'],
     before('  if (def.steps.some((s) => s.parallel)) eq(\'الصفوف\'', '  diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))')]],
   'c6/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [['  const rows = await delta()\n', '  const rows = await delta(), raw = state.raw()\n'], ['moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, ', 'moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, raw, '],
     before("  eq('LiveStamp', l.live, n.live)", '  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))')]],
@@ -35,6 +36,7 @@ const EDITS = {
     before("  eq('الملفّات', l.files, n.files); eq('LiveStamp'", '  if (l.raw && n.raw) diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: def.ignore, tables: def.race }))')]],
   'c12/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [
     ['...(await delta()), live:', '...(await delta()), raw: state.raw(), live:'],
+    ['async (def) => compare(def, await side(L, def), await side(N, def))', 'async (def) => { const l = await side(L, def), n = await side(N, def); return raced(def, compare(def, l, n), async () => compare(def, await side(L, def), n)) }'],
     before("  eq('LiveStamp', l.live, n.live); eq('probe'", "  diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: [...(def.ignore ?? []), ...(def.mask ?? [])], without: def.without, drop: def.archiveRace ? (t, r) => t === 'activity_logs' && ARCHIVE_RACE.test(r.description) : null, mask: (t, r) => (r.mime === 'application/pdf' && r.kind ? { ...r, size: 0, sha256: '«بصمة»', path: r.path?.replace(/-[0-9a-f]{16}-[0-9a-f]{8}(?=\\.pdf$)/, '-«بصمة»') } : r) }))")]],
   'c14/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [rows,
     // probeOnly: أربعةُ طلباتٍ يقرّر ترتيبُها المبالغَ نفسَها (أربعٌ وعشرون مآلًا)؛ يفحص السيناريو ثوابتَه بنفسه
@@ -45,7 +47,7 @@ const EDITS = {
 let missing = 0
 for (const [file, [after, edits]] of Object.entries(EDITS)) {
   const path = resolve(POC, file); let s = readFileSync(path, 'utf8')
-  if (s.includes(IMPORT)) { console.log(`موصول  ${file}`); continue }
+  if (s.includes("from '../auto/gate.mjs'")) { console.log(`موصول  ${file}`); continue }
   if (check) { missing++; console.log(`غير موصول  ${file}`); continue }
   for (const [a, b] of [[after, after + IMPORT], ...edits]) { if (s.split(a).length !== 2) throw new Error(`${file}: الموضع «${a.slice(0, 90)}» ورد ${s.split(a).length - 1} مرّة — لم يُكتب شيء في هذا الملفّ`); s = s.replace(a, () => b) }
   writeFileSync(path, s); console.log(`وُصل  ${file}`)

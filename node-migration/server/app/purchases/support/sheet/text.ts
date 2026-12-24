@@ -141,9 +141,11 @@ function dom(source: string): El {
     } else if (!['noframes', 'frame', 'frameset'].includes(name) && !seen.has('body') && !open().includes('head')) push('body')
   }
   const text = (s: string) => {
-    if (s.trim() === '') return
-    if (at.name === 'head') at = at.up!
-    implied('p')
+    if (['#document', 'html', 'head'].includes(at.name)) {
+      if (s.trim() === '') return
+      if (at.name === 'head') at = at.up!
+      implied('p')
+    }
     const last = at.children.length - 1
     if (typeof at.children[last] === 'string') at.children[last] += s
     else at.children.push(s)

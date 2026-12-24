@@ -69,6 +69,7 @@ async function send(base, step, dflt) {
   return r
 }
 let start = null
+const repeated = async () => (await q(`select what from (select 'رقمُ أمر ' || number as what, business_id from purchase_orders union all select 'مرجعُ معاملة ' || reference, business_id from transactions where reference is not null union all select 'إعداد ' || key, business_id from settings where business_id is not null) w group by business_id, what having count(*) > 1`)).map((r) => 'تكرّر ' + r.what)
 const orders = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])))
 export async function side(base, def) {
   // متزامنٌ يقرّر ترتيبُه نتيجتَه (either): مرجعُه كلُّ ترتيبٍ ممكنٍ في Laravel واحدًا بعد واحد، ويجب أن يساوي Node أحدَها
@@ -80,6 +81,7 @@ export async function side(base, def) {
   const placed = Object.entries(def.pub ?? {}).map(([f, b]) => { const at = resolve(PUBLIC, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
   start = await state.dumpState(NOISE)
   const [{ first }] = await q('select pg_current_xact_id()::text as first')
+  const had = def.steps.some((s) => s.parallel) ? await repeated() : [] // ومنها ما في البذرة نفسها
   const began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
@@ -92,13 +94,13 @@ export async function side(base, def) {
   const end = await state.dumpState(NOISE), after = disk()
   const name = (f) => f.replace(FILE, '$1«name»$2')
   // أرقامٌ لا قيدَ فرادةٍ عليها: لا تتكرّر ولو تزامن أصحابُها
-  const twice = (await q(`select what from (select 'رقمُ أمر ' || number as what, business_id from purchase_orders union all select 'مرجعُ معاملة ' || reference, business_id from transactions where reference is not null union all select 'إعداد ' || key, business_id from settings where business_id is not null) w group by business_id, what having count(*) > 1`)).map((r) => 'تكرّر ' + r.what)
+  const twice = def.steps.some((s) => s.parallel) ? (await repeated()).filter((x) => !had.includes(x)) : []
   return {
     replies, sessions, rows: await delta(start, end, began),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
-    broken: [...open, ...(def.steps.some((s) => s.parallel) ? twice : []), ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
+    broken: [...open, ...twice, ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
   }
 }
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/

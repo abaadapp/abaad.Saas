@@ -13,13 +13,8 @@ export const VERDICTS = [
   ['ctx.ts', 'lock', 'true', 'Adds a row lock to a read outside or inside a transaction; no value changes.'],
   // ── http.ts
   ['http.ts', '!(e instanceof Sent)', 'false', 'merchant() turns every other error into a response itself; only Sent reaches this catch.'],
-  ['http.ts', "e instanceof Forbidden", 'false', null],
   ['http.ts', 'bid <= 0', null, 'Followed by given !== String(bid): given is a positive integer here, so bid 0 fails that test too.'],
-  ['http.ts', 'Number(given) <= 0', null, null],
-  ['http.ts', 'ext', 'true', null],
-  ['http.ts', "mime.startsWith('text/')", null, null],
   ['http.ts', "raw === null || raw === ''", null, 'The number pattern that follows refuses the empty string, and text of null is the word null.'],
-  ['http.ts', "raw === null || raw === '' || !/^", 'false', null],
   // ── import.ts
   ['import.ts', 'v === null || v === undefined', null, 'undefined never reaches it: the grid is rectangular and filled with null.'],
   ['import.ts', "low === ''", 'false', "No alias is a part of '', so an empty heading matches nothing."],
@@ -43,8 +38,6 @@ export const VERDICTS = [
   ['orders.ts', 'data.supplier_id', 'true', 'key(null) is 0 and no supplier has id 0.'],
   ['orders.ts', 'v !== null && v !== undefined', null, "key() turns null, undefined, '' and 0 into 0, which no product has."],
   ['orders.ts', 'ids.length', 'true', 'any(empty array) returns no rows.'],
-  ['orders.ts', '!(e instanceof ReceiveRefused)', 'false', null],
-  ['orders.ts', '!items.length', 'false', null],
   // ── paper
   ['paper/runtime.ts', 'Number.parseFloat(str(v)) || 0', null, 'num() of a string: every number the papers pass is already a number.'],
   ['paper/runtime.ts', 'i?.[key] === value', null, 'firstWhere is called with a boolean value only.'],
@@ -56,7 +49,6 @@ export const VERDICTS = [
   ['suppliers.ts', "process.env.T5_SORT_ORDER === 'bytes'", null, 'Read once when the module loads, before a mutant can be chosen. The other order is run by t5a (collator).'],
   ['register.ts', 'Object.keys(filters).length', 'true', 'Both sides give the same object when no filter is set.'],
   // ── settlements
-  ['settlements.ts', "allow(x, 'INVOICE_PAY')", null, null],
   ['support/settlements.ts', '!x.may(PERM.INVOICE_VIEW) || !x.may(PERM.INVOICE_APPROVE)', 'false', 'settlements.ts approve() has asked for the same two abilities.'],
   ['support/settlements.ts', '!x.may(PERM.INVOICE_PAY) || !x.may(PERM.JOURNAL_REVERSE)', 'false', 'settlements.ts reverse() has asked for the same two abilities.'],
   ['support/settlements.ts', '!x.may(PERM.INVOICE_PAY)', 'false', 'settlements.ts pay() has asked for the same ability.'],
@@ -67,7 +59,6 @@ export const VERDICTS = [
   ['support/settlements.ts', 'p.reversed_at !== null', 'false', 'reverse() of the first entry returns null for a reversed entry, and the same message is thrown.'],
   ['support/settlements.ts', 'n < 3', null, 'There are three keys; the fourth is undefined on both sides and equal.'],
   ['support/settlements.ts', 'Invoices.outstanding(p) > 0.0005', null, 'outstanding() is rounded to three decimals and is never 0.0005.'],
-  ['support/settlements.ts', 't.count > 0', null, null],
   ['support/settlement_open.ts', 'attempt < 3', null, 'A second attempt needs a unique violation, which the shop lock held by the caller excludes.'],
   ['support/settlement_open.ts', "(e as { code?: string }).code !== '23505'", null, 'The insert fails only by a unique violation, which the shop lock held by the caller excludes.'],
   // ── bill mode and view
@@ -85,9 +76,6 @@ export const VERDICTS = [
   ['support/goods_receipts.ts', 'item.discount !== null', 'true', 'num(null) is 0 and a discount of 0 gives the same cost.'],
   ['support/goods_receipts.ts', 'locked.purchase_order_id', 'true', 'A comparison with null finds no order.'],
   ['support/goods_receipts.ts', 'line.purchase_order_item_id', 'true', 'The map holds no key null.'],
-  ['support/goods_receipts.ts', 'covered > 0', null, null],
-  ['support/goods_receipts.ts', 'num(item.discount) > 0', null, null],
-  ['support/goods_receipts.ts', 'quantity <= 0', null, null],
   ['support/goods_receipts.ts', '!inventory', 'false', 'ensureSystemAccounts() ran before: the account exists.'],
   ['support/goods_receipts.ts', '!acc', 'false', 'ensureSystemAccounts() ran before: the account exists.'],
   ['support/goods_receipts.ts', 'poTax <= 0', null, 'With a tax of 0 the total share is 0 and the next check returns the same empty map.'],
@@ -112,7 +100,6 @@ export const VERDICTS = [
   ['support/supplier_payments.ts', 'requestKey === null', 'false', 'request_key = null finds no row.'],
   ['support/supplier_payments.ts', '!(await paysFromChosenAccount(x))', 'false', 'The controllers call this service only when the same test is true.'],
   ['support/supplier_payments.ts', '!(await canReversePayments(x))', 'false', 'invoices.ts reversePayment() has answered 404 for the same test.'],
-  ['support/supplier_payments.ts', 'settle', 'true', null],
   ['support/supplier_payments.ts', 'given(pay.paid_at)', 'true', 'parseDate(null) is now.'],
   ['support/supplier_payments.ts', 'amount <= 0', 'false', 'The rule min:0.001 of the request refuses it.'],
   ['support/supplier_payments.ts', 'prior === false', 'false', 'Second check of the key, under the lock: only a parallel request can change the answer.'],
@@ -138,13 +125,19 @@ export const VERDICTS = [
   ['support/supplier_invoices.ts', "`select id from journal_entries where business_id = $1", null, 'i.id was read with the shop filter; post() writes the shop of the bill on every entry.'],
   ['support/supplier_payments.ts', "'select id from transactions where business_id = $1", null, 'entry.id was created three statements above in this shop.'],
   ['support/supplier_payments.ts', "'select * from journal_entries where business_id = $1 and sourceable_type", null, 'i.id was read with the shop filter; post() writes the shop of the bill on every entry.'],
+  // ── أقفالٌ وراء أقفال
+  ['support/settlements.ts', 'await lockShop(x)', null, 'approve(): find() locks the settlement row and members() its bills, and settlement_open.ts locks the same settlement row before it adds a bill. pay() and reverse() are killed by the parallel run.'],
+  ['support/supplier_payments.ts', 'await lockShop(x)', null, 'nextReference(): post() has taken the same lock earlier in the same transaction. The other calls are killed by the parallel run.'],
+  ['support/goods_receipts.ts', 'await lockShelves(x.conn, x.bid, (await orderItems', null, 'record() writes no product; the order row that it locks next serialises the receipts of one order.'],
   // ── قواعدُ الطلب تسبق
+  ['ctx.ts', 'Number.isNaN(n)', 'false', 'int() turns NaN into 0 itself, and what is given to float() directly is null or has passed the numeric rule.'],
   ['orders.ts', '!items.length', 'false', 'items: min:1 and items.*.quantity: integer, min:1 leave at least one line; lines() drops only quantities below 1.'],
   ['orders.ts', 'per > 0', 'true', 'items.*.units_per_purchase_unit: min:0.001; null is 1.'],
   ['support/settings.ts', "name === ''", 'false', "unit: required, string, after TrimStrings: '' never reaches it."],
   ['orders.ts', '!(e instanceof ReceiveRefused)', 'false', 'reject() reads a row that find() has just read and updates it: ReceiveRefused is the only error it throws while the database answers.'],
   ['ctx.ts', 'outer', 'true', 'An error of a nested transaction always reaches the outer one (no catch between them, except the retry in settlement_open.ts that the shop lock excludes), which rolls everything back.'],
   // ── قارئاتُ الجداول
+  ['support/plain_text.ts', 'c < 0', null, 'Character 0 is a control character for the second half of the condition.'],
   ['support/plain_text.ts', 'c < 128', null, 'Character 128 is not a control character for the pattern that follows.'],
   ['support/sheet.ts', '256 * 1024', null, 'Memory limit for a decompressed part; the upload is limited to 5 MB. Read once when the module loads, before a mutant can be chosen.'],
   ['support/sheet.ts', 'i < lines.length', null, 'One more turn adds the word undefined, which holds no quote, so the open quote still ends the loop and the line is dropped the same way.'],

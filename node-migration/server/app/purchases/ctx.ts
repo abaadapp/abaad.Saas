@@ -150,8 +150,8 @@ export const int = (v: unknown): number => Math.trunc(float(v)) || 0
 export const phpTrim = (s: unknown) =>
   String(s ?? '').replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
 
-const wall = (sse: number, input: string | null): DateTime => {
-  const t = input === null ? null : parseTime(input)
+const wall = (sse: number, input: string): DateTime => {
+  const t = parseTime(input)
   if (!t || !t.haveZone) return DateTime.fromSeconds(sse, { zone: APP_TZ })
   const offset = t.zone === 3 && t.tz ? tzOffset(t.tz, sse) : t.z + (t.zone === 2 ? t.dst * 3600 : 0)
   return DateTime.fromSeconds(sse, { zone: `UTC${offset < 0 ? '-' : '+'}${Math.floor(Math.abs(offset) / 3600)}:${String(Math.floor((Math.abs(offset) % 3600) / 60)).padStart(2, '0')}` })

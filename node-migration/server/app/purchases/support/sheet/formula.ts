@@ -331,7 +331,6 @@ const limited = (s: string): string => {
 const slice = (s: string, from: number, n?: number) => [...s].slice(from, n === undefined ? undefined : from + n).join('')
 const find = (needle: string, hay: string, from: number): number => {
   const [n, h] = [[...needle], [...hay]]
-  if (h.length < from) throw new Failed('#VALUE!')
   const at = h.findIndex((_, i) => i >= from - 1 && n.every((c, k) => c === h[i + k]))
   if (at < 0) throw new Failed('#VALUE!')
   return at + 1

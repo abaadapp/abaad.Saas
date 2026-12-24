@@ -283,7 +283,7 @@ export default [
   ['supply.ts', "cut(reason, 500)", "reason", "supply/السبب", "التحقّقُ يردّ ما فوق 500 حرفٍ قبله"],
   ['supply.ts', "r.moves?.every", "r.moves?.some", "supply/كلُّ حال"],
   ['supply.ts', "r.number ilike ${like} or ", "", "supply/المرشّحات"],
-  ['supply.ts', "Math.min(100, int(asked))", "int(asked)", "supply/المرشّحات"],
+  ['supply.ts', "Math.min(100, int(asked))", "int(asked)", "supply/أكثرُ من مئة"],
   ['supply.ts', "order by r.id desc", "order by r.id", "supply/المرشّحات"],
   ['supply.ts', "if (branch > 0) where", "if (branch > 1) where", "supply/المرشّحات"],
   ['supply.ts', "where subject_type = 'supply' and", "where", "supply/كلُّ حال"],

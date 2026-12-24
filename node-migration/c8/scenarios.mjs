@@ -1,7 +1,7 @@
 // C8 — سيناريوهاتُ الكتابة. كلُّ واحدٍ يُشغَّل على Laravel ثمّ Node من لقطةٍ واحدة (c4/runner.mjs): الردّ والجلسة وكلُّ جدولٍ وختمُ المتجر و`probe`.
 import { existsSync, readFileSync } from 'node:fs'
 const BOOK_FILE = new URL('./customers.xlsx', import.meta.url), BOOK = existsSync(BOOK_FILE) ? readFileSync(BOOK_FILE) : Buffer.alloc(0) // مولَّد: c8/gen-workbook.php
-import money, { boutique, portalPages } from './scenarios_money.mjs'
+import money, { boutique, notices, portalPages } from './scenarios_money.mjs'
 const post = (path, body) => ({ path, body, method: 'POST' }), putTo = (path, body) => ({ path, body, method: 'PUT' })
 const patchTo = (path, body) => ({ path, body, method: 'PATCH' }), del = (path) => ({ path, method: 'DELETE' })
 const GONE = 999999, get = (path) => ({ path, method: 'GET', body: undefined })
@@ -264,7 +264,7 @@ export default function scenarios(id) {
   rid('وفيه قطعةُ بوتيك', 'admin_a', gone('s-box'), { before: "update order_items set boutique_policy = '{}' where order_id = (select id from orders where client_uuid = 'c8-s-box')" })
   for (const k of ['new', 'out', 'delivered', 'cancelled', 's-rich', 'credit', 'neighbour', 'held']) add(`question/${k}`, 'admin_a', get(`/admin/orders/${num(k)}/cancel-question`)); for (const k of ['late', 'tomorrow', 'closed', 'cancelled', 'neighbour', 'held']) add(`question/اللوحة ${k}`, 'admin_a', get(Q(k, 'cancel-question')))
   add('question/خرج ثمّ أُلغي', 'admin_a', get(`/admin/orders/${num('cancelled')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-cancelled'" }); add('question/خرج ثمّ عاد', 'admin_a', get(`/admin/orders/${num('new')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-new'" }); add('question/بلا صلاحيّته', 'c8_orders', get(`/admin/orders/${num('new')}/cancel-question`)); add('question/اللوحة بلا صلاحيّته', 'c8_prep', get(Q('late', 'cancel-question'))); add('question/من فرعٍ مختار', 'c8_branch', get(`/admin/orders/${num('b2')}/cancel-question`)); add('question/ما لا يُجهَّز', 'admin_a', get(`/admin/preparation/${num('s-box')}/cancel-question`))
-  money(id, add, { set, EN }); boutique(id, add, { set, EN })
+  money(id, add, { set, EN }); boutique(id, add, { set, EN }); notices(id, add, { set, V })
   // ───── تصحيحُ الفاتورة من صفحة الطلب ─────
   // التصحيحُ في يوم البيع وحده: يومُ البيع يُجعل يومَ التشغيل، فلا يرفض النظامان معًا بعد منتصف الليل
   const WHY = 'سببٌ واضح', TODAY = "update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-%'", ed = (name, steps, { before = [], as = 'admin_a', ...more } = {}) => add(`edit/${name}`, as, steps, { before: [TODAY, before].flat(), ...more })

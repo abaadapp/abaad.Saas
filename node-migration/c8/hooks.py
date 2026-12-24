@@ -16,3 +16,9 @@ s = vite.read_text()
 if 'allowedHosts' not in s:
     assert 'export default defineConfig({\n' in s
     vite.write_text(s.replace('export default defineConfig({\n', "export default defineConfig({\n  server: { allowedHosts: ['ribbon.abaadapp.om'] },\n", 1))
+# لا إرسالَ من مرجع Laravel: ‎sync‎ (إعدادُ setup.sh) يرسل في الطلب نفسِه، فالمهمّةُ صفٌّ في jobs كالإنتاج ولا عاملَ هنا، وعناوينُ Meta منفذٌ محلّيٌّ مغلق. world.mjs يرفض التشغيل بغير ذلك
+env = routes.parent.parent.parent / 'laravel-ref/.env'
+s = env.read_text()
+for key, value in {'QUEUE_CONNECTION': 'database', 'META_GRAPH_URL': 'http://127.0.0.1:9', 'INSTAGRAM_UNIFIED_GRAPH_URL': 'http://127.0.0.1:9'}.items():
+    s = re.sub(rf'^{key}=.*$\n?', '', s, flags=re.M).rstrip('\n') + f'\n{key}={value}\n'
+env.write_text(s)

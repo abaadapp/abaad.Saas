@@ -11,9 +11,11 @@ const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : 
 /** رمزُ رأي الزبون عشوائيّ (Str::random 22): يُقارَن شكلُه، والثابتُ في البذور يبقى حرفيًّا */
 const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
 for (const k of ['token_hash', 'phone_hash_', 'nonce']) SECRET[k] = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hex»' : v)
+// مهمّةُ الطابور: معرّفُها عشوائيّ وساعتُها ثوانٍ
+SECRET.payload = (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d+/, '"createdAt":«now»')
 SECRET.review_token = (v) => (v === FIXED_TOKEN ? v : /^[A-Za-z0-9]{22}$/.test(v) ? '«review»' : v)
 const maskReview = (s) => s.replace(/(%2F)([A-Za-z0-9]{22})(?![A-Za-z0-9%])/g, (m, a, t) => (t === FIXED_TOKEN ? m : a + '«review»'))
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : k === 'snapshot' ? v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => (Math.abs(Date.parse(t.replace(' ', 'T') + '+04:00') - now) < 60000 ? '«now»' : t)) : v]))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, ['available_at', 'created_at'].includes(k) && typeof v === 'number' && Math.abs(v * 1000 - now) < 60000 ? '«now»' : typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : k === 'expires_at' && Math.abs(Date.parse(v + '+04:00') - now - 90 * 86400e3) < 60000 ? '«+90d»' : k === 'snapshot' ? v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => (Math.abs(Date.parse(t.replace(' ', 'T') + '+04:00') - now) < 60000 ? '«now»' : t)) : v]))
 const byId = (a, b) => (a.id ?? 0) - (b.id ?? 0)
 /** صفوفُ جداولَ بعينها من مخطّط: القاعدةُ كلُّها تُقارَن بتجزئتها، ولا يُقرأ إلّا ما تبدّل */
 async function rowsOf(schema, tables) {
@@ -116,6 +118,8 @@ export async function run(def) {
     const got = n.replies.map((r) => r.status), ok = got.every((x) => x === def.node) && !Object.keys(n.rows).length
     return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node: got }], statuses: l.replies.map((r) => r.status), node: got, wrote: '' }
   }
+  // مستمعُ الحال مسجَّلٌ مرّتين في Laravel (ج٨-٦): الثاني يردّه المفتاحُ الفريد ويستهلك رقمًا من التسلسل. فتُقارَن رسائلُ الواتساب بترتيبها لا بأرقامها، في ما يُسمّى وحده
+  if (def.gaps) for (const { rows } of [l, n]) { const at = new Map((rows.whatsapp_messages?.inserted ?? []).map((r, i) => [r.id, i + 1])); for (const r of rows.whatsapp_messages?.inserted ?? []) r.id = at.get(r.id); for (const r of rows.jobs?.inserted ?? []) r.payload = r.payload.replace(/(messageId\\+";i:)(\d+)/, (_, a, b) => `${a}«${at.get(Number(b))}»`) }
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {

@@ -24,7 +24,6 @@ const pairs = () => {
 }
 let failed = 0, seen = 0
 await world(['admin_a'], async () => {
-  const [cover] = await q("select l.customer_invoice_id as invoice, o.customer_id as customer from customer_invoice_orders l join orders o on o.id = l.order_id where o.client_uuid = 'c8-p-credit'"); id.credit_invoice = Number(cover.invoice); id.credit_customer = Number(cover.customer)
   const lawful = async () => { const bad = []; for (const [name, sql] of Object.entries(LAWS)) { const rows = await q(sql); if (rows.length > (known[name] ?? 0)) bad.push(`${name}: ${JSON.stringify(rows.slice(-2))}`) } return bad }
   const known = {}; for (const [name, sql] of Object.entries(LAWS)) known[name] = (await q(sql)).length
   for (const [name, [a, b], before] of pairs()) {

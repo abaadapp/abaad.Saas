@@ -10,6 +10,7 @@ step() { local n=$1; shift; if "$@" > "c11/results/$n.log" 2>&1; then tail -1 "c
 step constants php c11/gen-constants.php --check
 step views php c11/blade2ts.php --check
 step xlsx-parts php c11/gen-xlsx.php --check
+step clock node c11/clock.mjs
 step vectors node c11/vectors.mjs
 step writes node c11/writes.mjs
 step pages node c11/pages.mjs

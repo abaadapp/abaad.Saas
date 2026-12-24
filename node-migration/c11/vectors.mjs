@@ -33,6 +33,8 @@ const bill = (i) => { const total = money(300); return { id: i + 1, total: dec(t
 const words = ['Saadi', 'alsaadi', 'Balushi', 'Ahmed', 'al-khalid', 'Abdul', 'abd', 'Rahman', 'AlRashid', 'elhassan', 'abdulaziz', 'Omar', 'bin', 'X', '', '-', "O'mar", 'شركة', 'Farms', 'El', 'al', 'nour', 'Al-', 'aziz.', 'abdelkarim', 'ali3', 'سالم Ali', 'Xxahmed', 'Zyomar', 'abdel', 'abdal']
 const colors = ['#fff', '#000000', '#E91E63', ' #0f766e ', '#ffeb3b', 'red', '', null, '#12345', '#ABCDEF']
 const HEAD = ['الاسم', 'اسم المورد', 'Phone', 'رقم الجوال', 'البريد الإلكتروني', 'E-MAIL', 'مسؤول التواصل', 'ملاحظات', 'notes', 'شيء', '', null, 12, 1.5, true, 'Supplier Name', 'المورّد']
+/** ساعةٌ مثبَّتةٌ على الجانبين (clock.mjs): تُقارَن حتى «now» */
+const CLOCK = Boolean(process.env.C11_CLOCK)
 const DATES = ['2026-12-20', '2026-1-5', '2026-12-20 10:20', '2026-12-20 10:20:30', '2026-12-20T22:30:00Z', '2026-12-20T01:00:00+09:00', '20-12-2026', '12/20/2026', 'tomorrow', 'yesterday noon', '3 December 2026', '@1790000000', '2026-12-20 10:00 PM', 'last monday', '2026-12-20T10:00:00.123456Z', '2026-12-20 EST', '2026-12-20 05:00 Europe/London', '1st January 2027', 'now']
 /** صيغةٌ يعرفها PhpSpreadsheet ولا تُحسب في Node: تُعدّ وحدها ولا تُخفى */
 const UNPORTED = '«غير محسوبة»', skipped = {}
@@ -73,8 +75,8 @@ const KINDS = {
   sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.Uncalculated ? UNPORTED : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],
   formats: [() => formats(mulberry32(7)).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
   formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
-  columnDate: [() => [...DATES.filter((d) => !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
-  parseDate: [() => DATES.filter((d) => !/now|monday|tomorrow|yesterday/.test(d)), (c) => { const d = ctx.parseDate(c); return [d.toFormat('yyyy-MM-dd'), d.toFormat('HH:mm:ss'), Math.floor(d.toSeconds())] }],
+  columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
+  parseDate: [() => DATES.filter((d) => CLOCK || !/now|monday|tomorrow|yesterday/.test(d)), (c) => { const d = ctx.parseDate(c); return [d.toFormat('yyyy-MM-dd'), d.toFormat('HH:mm:ss'), Math.floor(d.toSeconds())] }],
 }
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? (Object.keys(v).length ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, canon(x)])) : []) : v)
 const want = process.argv.slice(2).filter((a) => !a.startsWith('--')), kinds = Object.entries(KINDS).filter(([k]) => !want.length || want.includes(k))

@@ -67,7 +67,7 @@ await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
     appendFileSync(DONE, JSON.stringify({ m, at: LIST[m], by, reached: xs.length, tried: pick.length }) + '\n')
   }
   // ناجيةٌ لا يفسّرها c16/equivalents.json (الموضعُ ← السبب) تُسقط الخطوة
-  const why = JSON.parse(readFileSync(resolve(import.meta.dirname, 'equivalents.json'))), left = readFileSync(DONE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => !r.by && !why[r.at.replace(/^(hand\/\S+).*/, '$1')])
+  const why = Object.keys(JSON.parse(readFileSync(resolve(import.meta.dirname, 'equivalents.json')))), excused = (at) => why.some((w) => (w.endsWith('*') ? at.startsWith(w.slice(0, -1)) : at === w || at.startsWith(w + ' '))), left = readFileSync(DONE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => !r.by && !excused(r.at))
   for (const r of left) console.log(`   ✗ نجت بلا سبب: ${r.at} (${r.reached})`)
   if (left.length) process.exitCode = 1
   console.log(JSON.stringify({ shard: k, scope: scope.length, mine: mine.length, shaky: [...steady].filter(([, v]) => !v).map(([i]) => all[i].name), sec: sec() }))

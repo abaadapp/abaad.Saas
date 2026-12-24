@@ -16,6 +16,7 @@ step pages node c9/pages.mjs
 step front node c9/front.mjs
 step variants node c9/front.mjs --variants
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
+step posted-once node c9/posted_once.mjs
 step images node c9/images.mjs
 step matrix node c9/matrix.mjs
 step build node c9/build.mjs

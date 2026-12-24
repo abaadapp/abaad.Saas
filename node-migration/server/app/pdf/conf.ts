@@ -1,7 +1,7 @@
 /** C15 — ما تقرؤه الأوراقُ من إعداد التطبيق: المساراتُ بأسمائها، وقيمُ config المولَّدة، ومجلّداتُ القرص */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { laravelBase, laravelEnvValue, pocRoot, ziggy } from '../t4/env.js'
+import { appKeyRaw, laravelBase, laravelEnvValue, pocRoot, ziggy } from '../t4/env.js'
 import { fromJs } from './runtime/core.js'
 let cfg: Record<string, any> | null = null
 /** ‎env($name, $default)‎ كما يقرؤها Laravel من ملفّه: «true» و«(empty)» وأخواتُها قيمٌ لا نصوص */
@@ -18,6 +18,7 @@ export const conf = {
   publicUrl: (): string => laravelBase.replace(/\/+$/, '') + '/storage',
   config: (k: string): any => {
     if (k === 'app.url') return laravelBase
+    if (k === 'app.key') return appKeyRaw
     if (k === 'filesystems.disks.public.url') return conf.publicUrl()
     cfg ??= JSON.parse(readFileSync(resolve(import.meta.dirname, 'generated/config.json'), 'utf8'))
     if (!(k in cfg!)) return undefined

@@ -15,7 +15,10 @@ async function pagesOf(who) {
   const links = await ids(`select id from customer_payment_links where business_id = ${bid} order by id limit ${deep ? 20 : 2}`)
   const C = '/admin/customers', O = '/admin/orders', B = '/admin/preparation'
   const wide = [C, `${C}?missing=phone`, O, `${O}?channel=payment_link`, ...customers.map((n) => `${C}/${n}`), ...links.map((n) => `${O}/collections/${n}`), `${C}/999999`, `${C}/99999999999999999999`, `${O}/collections/999999`, B, `${B}?when=today`, `${C}/${id['u_جار']}`, `${C}/${id['u_محذوف']}`]
-  if (!deep) return wide
+  // صفحةُ الطلب: كلُّ طلبات القسم في متجره (بوتيك، آجل، مصحَّح، ملغى، مخصَّص…) وعيّنةٌ من بيع C2، وما ليس له
+  const orders = async (where, limit) => (await q(`select number from orders where business_id = ${bid} and ${where} order by id desc limit ${limit}`)).map((r) => `${O}/${encodeURIComponent(r.number)}`)
+  wide.push(...(await orders("client_uuid like 'c8-%'", deep ? 200 : bid === 5 && who === 'admin_e' ? 75 : 6)), ...(await orders("client_uuid not like 'c8-%' or client_uuid is null", deep ? 60 : 3)), ...(await orders("exists (select 1 from order_items i where i.order_id = orders.id and i.boutique_id is not null)", deep ? 25 : 3)), ...(await orders("exists (select 1 from customer_invoice_orders l where l.order_id = orders.id)", deep ? 25 : 2)), ...(await orders("branch_id is distinct from (select min(id) from branches where business_id = orders.business_id)", deep ? 10 : 2)), `${O}/${id.n_neighbour}`, `${O}/INV-999999`, `${O}/x`)
+  if (!deep) return [...new Set(wide)]
   const names = (await q(`select name from customers where business_id = ${bid} order by id limit 2`)).map((r) => encodeURIComponent(r.name.slice(0, 5)))
   const numbers = (await q(`select number from orders where business_id = ${bid} order by id desc limit 1`)).map((r) => encodeURIComponent(r.number))
   const boards = ['overdue', 'today', 'tomorrow', 'upcoming', 'x', ''].flatMap((w) => [`${B}?when=${w}`, `${B}?when=${w}&type=delivery`]).concat(['pickup', 'z'].map((t) => `${B}?type=${t}`), [id.b1, id.b2, id.bother, 'x', '0'].flatMap((b) => [`${B}?branch=${b}`, `${B}?branch=${b}&type=pickup&when=upcoming`]), [`${B}?show=500`, `${B}?show=5000`, `${B}?from=400`, `${B}?show=x&from=-3`])

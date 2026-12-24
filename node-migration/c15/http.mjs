@@ -17,12 +17,15 @@ const T48 = 'c5'.repeat(24), T32 = 'c5'.repeat(16)
 const PUB = [`/pi/${T48}/pdf`, `/pi/${'x'.repeat(48)}/pdf`, `/q/${T48}/pdf`, `/q/${'x'.repeat(48)}/pdf`, '/q/short/pdf', `/sign/${T32}/pdf`, `/sign/${'x'.repeat(32)}/pdf`].filter((p) => ONLY.test(p))
 const ACTORS = ['guest', 'super', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'cashier_a', 'delivery_a', 'manual_a', 'bound_a', 'admin_b', 'suspended_a'].filter(() => R.length), bidOf = (k) => (k === 'admin_b' ? 2 : 1)
 const pages = (b) => (b.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, box = (b) => ((m) => (m ? [m[3] - m[1], m[4] - m[2]].map((x) => Math.round((x * 25.4) / 72)).join('×') : 'بلا'))(/\/MediaBox\s*\[\s*([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)/.exec(b))
+let shown = 0
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')) })
 const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d]))])
-let pass = 0, fail = 0, debt = 0; const fails = [], per = {}
+let pass = 0, fail = 0, debt = 0, edge = 0; const fails = [], per = {}
 /** مجموعةُ طلباتٍ على رابطٍ واحد: كلُّ نظامٍ على حدة — أوّلُها وحده (هو من يُنشئ رمزَ الرابط)، ثمّ الباقي ستّةً ستّة؛ وما كُتب يُقارن مجموعةً واحدة */
 let queue = []
+// نسخةُ البناء لها رقمُ واجهتها (بصمةُ manifest) لا ‎1‎ التطوير الذي ترسله المكتبةُ المشتركة؛ وما خالفه 409 كما في Laravel
+const VER = process.env.C15_NODE_VERSION, built = (base, o) => (VER && base === N && o.xhr ? { ...o, xhr: false, headers: { ...o.headers, Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': VER } } : o)
 const pair = async (who, path, o = {}) => void queue.push([who, path, o])
 async function flush() {
   const g = queue; queue = []; if (!g.length) return
@@ -30,7 +33,7 @@ async function flush() {
   const jars = await Promise.all(g.map(([w]) => (w === 'guest' ? null : jarOf(w)))), got = [], w = [], st = []
   for (const base of [L, N]) {
     await q('delete from document_links'); await q("delete from cache where key like '%live-stamp:%'")
-    const m = await mark(), out = Array(g.length), go = async (i) => (out[i] = await fetchPage(base, jars[i], g[i][1], g[i][2])); let k = 1
+    const m = await mark(), out = Array(g.length), go = async (i) => (out[i] = await fetchPage(base, jars[i], g[i][1], built(base, g[i][2]))); let k = 1
     // المستندُ العامّ محدودٌ بالعدد، وتقريرُ النشاط يطول بما يكتبه غيرُه: كلاهما متتابع
     await go(0); await Promise.all(Array.from({ length: g.some(([, p]) => /^\/(pi|q|sign)\/|reports\/activity/.test(p)) ? 1 : 6 }, async () => { while (k < g.length) await go(k++) }))
     got.push(out); await new Promise((z) => setTimeout(z, 60)) // الختمُ يُكتب بعد الردّ
@@ -51,9 +54,11 @@ function compare([who, path, o], l, n) {
   else if (l.location !== n.location && hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) d.push(`التحويل ${l.location} ≠ ${n.location}`)
   else if (l.ctype === 'application/pdf' || n.ctype === 'application/pdf') {
     for (const h of ['content-type', 'content-disposition', 'cache-control']) if ((l.headers[h] ?? null) !== (n.headers[h] ?? null)) d.push(`${h}: ${l.headers[h]} ≠ ${n.headers[h]}`)
-    if (pages(l.text) !== pages(n.text)) d.push(`صفحات ${pages(l.text)} ≠ ${pages(n.text)}`)
+    // قائمةٌ طويلة تقف نهايتُها على حافّة صفحة: بطاقاتُ المؤشّرات في Chromium أعلى ببضع نقاط (PDF-CUTOVER §3) فقد تزيد صفحةً أو تنقص. يُعدّ ويُطبع، والمحتوى يثبته digits.py
+    if (Math.abs(pages(l.text) - pages(n.text)) === 1 && pages(l.text) >= 5 && /export\/pdf|export-pdf|finance\/pdf/.test(path)) edge++
+    else if (pages(l.text) !== pages(n.text)) d.push(`صفحات ${pages(l.text)} ≠ ${pages(n.text)}`)
     if (box(l.text).split('×')[0] !== box(n.text).split('×')[0]) d.push(`مقاس ${box(l.text)} ≠ ${box(n.text)}`)
-  } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
+  } else if (l.status >= 400 && !l.json && !n.json) { shown++; const [a, b] = [hostUnify(l.text), hostUnify(n.text)]; if (a !== b) { let i = 0; while (a[i] === b[i]) i++; d.push(`صفحةُ ${l.status} (${a.length}/${b.length}) @${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} ≠ ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`) } } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
   count(path, name, d)
 }
 const orig = await q("select email, locale from users where email like '%@poc.test'")
@@ -76,7 +81,7 @@ try {
     await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null where id = (select max(id) from invoices)`)
     await q(`update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc1.id}`)
     await q(`update platform_documents set token = '${T32}', token_hash = ${H(T32)}, copy_key_hash = ${H('copy-key')} where id = (select max(id) from platform_documents)`)
-    const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encodeURIComponent(encryptLaravelCookie('abaad_signed_copy', v, appKey)) })
+    const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encryptLaravelCookie('abaad_signed_copy', v, appKey) })
     for (const p of PUB) { await pair('guest', p); await pair('admin_a', p); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
     for (let i = 0; i < 3 && PUB.some((p) => p.startsWith('/sign')); i++) { await q("update cache set value = 'i:30;' where key like '%sign-paper%' and key not like '%:timer'"); await pair('guest', `/sign/${T32}/pdf`, { tag: ' بلغ الحدّ' }); await flush() }
     await q("delete from cache where key like '%sign-paper%' or key like '%signup-quote%' or key like '%platform-invoice%'")
@@ -85,4 +90,5 @@ try {
   await q('delete from activity_logs where id > $1', [first.a])
   for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
-console.log(`C15-HTTP pass=${pass} fail=${fail} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)
+if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }
+console.log(`C15-HTTP pass=${pass} fail=${fail} · صفحاتُ رفضٍ متطابقةٌ كاملةً: ${shown} · قوائمُ طويلة تفرق صفحةً: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)

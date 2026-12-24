@@ -24,15 +24,18 @@ const jars = new Map()
 export async function actor(key) {
   if (jars.has(key)) return jars.get(key)
   const [kind, who] = key.includes(':') ? key.split(':') : [null, key]
+  // الجلسةُ هي التي أنشأها هذا الدخولُ نفسُه: ‏last_activity بالثواني، فدخولان في ثانيةٍ واحدة لا يُميَّزان به ويُقرأ وميضُ جلسةٍ أخرى
+  const before = new Set((await q('select id from sessions')).map((r) => r.id)), taken = () => [...jars.values()].map((j) => j.sid)
   const jar = kind ? { ...(await (await import('../t2/lib.mjs')).login(who)) } : await jarOf(who)
   jar.id = id[who]
+  const mine = (await q('select id from sessions where user_id = $1 order by last_activity desc, id', [jar.id])).map((r) => r.id).filter((sid) => !taken().includes(sid))
+  jar.sid = mine.find((sid) => !before.has(sid)) ?? mine[0]
   if (kind === 'support') {
     const env = readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim()
     const [admin] = await q("select id, remember_token from users where email = 'super@poc.test'")
     const fp = createHmac('sha256', env).update(`${admin.id}|${admin.remember_token ?? ''}`).digest('hex')
-    jar.sid = (await q('select id from sessions where user_id = $1 order by last_activity desc, id limit 50', [jar.id])).map((r) => r.id).find((sid) => ![...jars.values()].some((j) => j.sid === sid))
     await patch(jar.sid, { impersonator_id: Number(admin.id), impersonator_fp: fp })
-  } else jar.sid = (await q('select id from sessions where user_id = $1 order by last_activity desc limit 1', [jar.id]))[0]?.id
+  }
   jars.set(key, jar)
   return jar
 }

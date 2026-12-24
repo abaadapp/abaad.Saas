@@ -1,6 +1,6 @@
 # C8 — جدولُ المسارات (مولَّد: node c8/routes.mjs)
 
-94 مسارًا؛ المسجَّل في Node من هذا الفرع: 58. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
+94 مسارًا؛ المسجَّل في Node من هذا الفرع: 65. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
 
 | المسار | الاسم | الوسائط | المتحكّم | الخدمات | النوع | الحال |
 |---|---|---|---|---|---|---|
@@ -45,7 +45,7 @@
 | GET /admin/orders/{id}/gift-card | admin.orders.giftcard | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderAttachmentController@giftCard | PreparationScope | قراءة | مسجَّل في Node |
 | DELETE /admin/orders/{number} | admin.orders.destroy | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderController@destroy | OrderCorrection، OrderTransition | كتابة · مال/مخزون | مسجَّل في Node |
 | GET /admin/orders/{number} | admin.orders.show | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PageController@ordersShow | BoutiqueAccess، CollectOnDelivery، DeliveryPaper، Demo، NotesAndEdits، OrderNotice، ShopIdentity | قراءة · PDF | — |
-| POST /admin/orders/{number}/balance | admin.orders.balance.collect | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@collect | OrderCorrection | كتابة · مال/مخزون | — |
+| POST /admin/orders/{number}/balance | admin.orders.balance.collect | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@collect | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
 | POST /admin/orders/{number}/boutique-checks | admin.orders.boutique-checks | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueChecks | BoutiqueReturns، Permissions | كتابة | — |
 | POST /admin/orders/{number}/boutique-pieces | admin.orders.boutique-pieces | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiquePieces | BoutiqueDues، Permissions | كتابة | — |
 | POST /admin/orders/{number}/boutique-returns | admin.orders.boutique-returns | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueReturns | BoutiqueReturns، Permissions | كتابة · مال/مخزون | — |
@@ -55,12 +55,12 @@
 | GET /admin/orders/{number}/delivery-note | admin.orders.deliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\DocumentPrintController@delivery | DeliveryPaper | قراءة | — |
 | GET /admin/orders/{number}/delivery-note/thermal | admin.orders.deliveryNoteThermal | auth → export.tenant → tenant → business → panel → ability → plan | Admin\DocumentPrintController@deliveryThermal | DeliveryPaper | قراءة · PDF | — |
 | PUT /admin/orders/{number}/details | admin.orders.details.update | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@update | FlowerOrder | كتابة | مسجَّل في Node |
-| POST /admin/orders/{number}/items | admin.orders.items.store | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@store | OrderCorrection | كتابة · مال/مخزون | — |
-| PUT /admin/orders/{number}/items/{item} | admin.orders.items.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@update | OrderCorrection | كتابة · مال/مخزون | — |
-| PUT /admin/orders/{number}/items/{item}/addons/{addon} | admin.orders.items.addons.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@addon | OrderCorrection | كتابة · مال/مخزون | — |
-| PUT /admin/orders/{number}/items/{item}/note | admin.orders.items.note | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@note | NotesAndEdits، OrderCorrection | كتابة · مال/مخزون | — |
-| POST /admin/orders/{number}/items/{item}/replace | admin.orders.items.replace | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@replace | OrderCorrection | كتابة · مال/مخزون | — |
-| PUT /admin/orders/{number}/payment | admin.orders.payment.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@payment | OrderCorrection | كتابة · مال/مخزون | — |
+| POST /admin/orders/{number}/items | admin.orders.items.store | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@store | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
+| PUT /admin/orders/{number}/items/{item} | admin.orders.items.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@update | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
+| PUT /admin/orders/{number}/items/{item}/addons/{addon} | admin.orders.items.addons.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@addon | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
+| PUT /admin/orders/{number}/items/{item}/note | admin.orders.items.note | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@note | NotesAndEdits، OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
+| POST /admin/orders/{number}/items/{item}/replace | admin.orders.items.replace | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@replace | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
+| PUT /admin/orders/{number}/payment | admin.orders.payment.update | auth → export.tenant → tenant → business → panel → ability → plan | Pos\OrderEditController@payment | OrderCorrection | كتابة · مال/مخزون | مسجَّل في Node |
 | GET /admin/orders/{number}/pdf | admin.orders.pdf | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@orderReceipt | TenantExportGuard | قراءة | — |
 | GET /admin/orders/{number}/receipt | admin.orders.receipt | auth → export.tenant → tenant → business → panel → ability → plan | PdfController@orderThermal | TenantExportGuard | قراءة | — |
 | POST /admin/orders/{number}/review-invite | admin.orders.reviewInvite | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@reviewInvite | Activity، Demo، OrderNotice، ReviewInvite | كتابة | مسجَّل في Node |

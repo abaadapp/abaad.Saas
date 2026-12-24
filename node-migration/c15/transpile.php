@@ -37,8 +37,8 @@ $fromEnv = function (string $key) use ($parser, $find): mixed {
 
     return ['$env' => $e->args[0]->value->value, 'default' => $lit] + ($cast ? ['cast' => $cast] : []);
 };
-$derived = ['app.url', 'filesystems.disks.public.url']; // من APP_URL في conf.ts
-$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (preg_match('/key|secret|password|token/i', $k) || in_array($k, $derived, true)) { continue; } $v = $fromEnv($k); if ($v === null && config($k) !== null) { $p->missing["config $k"][] = 'تعبيرُ بيئةٍ لا يُعرف شكلُه'; } $cfg[$k] = $v; } ksort($cfg);
+$derived = ['app.url', 'app.key', 'filesystems.disks.public.url']; // من ملفّ البيئة في conf.ts
+$cfg = []; foreach (array_keys($p->configKeys) as $k) { if (in_array($k, $derived, true)) { continue; } if (preg_match('/key|secret|password|token/i', $k)) { $p->missing["config $k"][] = 'سرٌّ لا يُكتب في المولَّد ولا يُقرأ بصمتٍ فارغًا: له سطرٌ في conf.ts'; continue; } $v = $fromEnv($k); if ($v === null && config($k) !== null) { $p->missing["config $k"][] = 'تعبيرُ بيئةٍ لا يُعرف شكلُه'; } $cfg[$k] = $v; } ksort($cfg);
 file_put_contents("$out/config.json", json_encode((object) $cfg, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
 $st = []; foreach ($p->statics as $c => $ns) { foreach (array_keys($ns) as $n) { $st[] = [$c, $n]; } } sort($st); file_put_contents("$out/statics.json", json_encode($st));
 if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }

@@ -46,7 +46,9 @@ function footer(job: Extract<Job, { kind: 'sheet' }>): string {
   const rtl = job.locale !== 'en'
   const ctx = (job.context ?? '').trim()
   const base = `font-family:ibmplexsansarabic;vertical-align:bottom;padding-bottom:${job.preset.footer}mm;white-space:pre;direction:ltr;`
-  if (ctx === '') return `@bottom-center{content:counter(page) " / " counter(pages);${base}font-size:8pt;color:#9ca3af;width:100%;text-align:center}`
+  // والخطُّ فوقه بعرض الورقة: حشوُ التذييل 2 مم فوق سطرٍ بخطّ 8 نقاط (15.5 نقطة فوق هامش التذييل)
+  const rule = `background:linear-gradient(#e5e7eb,#e5e7eb) 0 calc(100% - ${job.preset.footer}mm - 15.1pt)/100% 0.75px no-repeat;-webkit-print-color-adjust:exact;`
+  if (ctx === '') return `@bottom-center{content:counter(page) " / " counter(pages);${base}${rule}font-size:8pt;color:#9ca3af;width:100%;text-align:center}`
   const cut = ctx.indexOf(' · ')
   const number = (cut < 0 ? ctx : ctx.slice(0, cut)).trim()
   const name = cut < 0 ? '' : ctx.slice(cut + 3).trim()

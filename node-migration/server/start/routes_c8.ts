@@ -48,6 +48,18 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.orders.reviewInvite': [C, 'ordersReviewInvite'],
   'admin.orders.statusNotice': [C, 'ordersStatusNotice'],
   'admin.orders.details.update': [C, 'ordersDetails'],
+  'admin.orders.items.update': [C, 'ordersItemUpdate'],
+  'admin.orders.items.addons.update': [C, 'ordersItemAddon'],
+  'admin.orders.items.store': [C, 'ordersItemStore'],
+  'admin.orders.items.replace': [C, 'ordersItemReplace'],
+  'admin.orders.items.note': [C, 'ordersItemNote'],
+  'admin.orders.payment.update': [C, 'ordersPayment'],
+  'admin.orders.balance.collect': [C, 'ordersBalance'],
+  'admin.orders.show': [C, 'ordersShow'],
+  'admin.orders.collectOnDelivery': [C, 'ordersCollectOnDelivery'],
+  'admin.orders.boutique-pieces': [C, 'ordersBoutiquePieces'],
+  'admin.orders.boutique-returns': [C, 'ordersBoutiqueReturns'],
+  'admin.orders.boutique-checks': [C, 'ordersBoutiqueChecks'],
   'admin.orders.status': [C, 'ordersStatus'],
   'admin.orders.cancelQuestion': [C, 'ordersQuestion'],
   'admin.orders.destroy': [C, 'ordersDestroy'],
@@ -74,11 +86,17 @@ for (const { pattern, method, name } of registeredFromManifest())
 
 /**
  * «بوابة عملاء RIBBON»: مساراتُها على نطاقها وحده (Route::domain) ومانيفستُ التسجيل يتركُ ما له نطاق.
- * الصفحةُ نفسُها (my.index) وأوراقُها (my.paper*) عند Laravel — PROGRESS-C8 §4.
+ * الورقتان (my.paper.sheet وmy.paper.pdf) في routes_c15.
  */
 const P = () => import('../app/orders/customer_portal.js')
 router
   .group(() => {
+    router.get('/my', [P, 'index']).as('my.index')
+    router
+      .get('/my/paper/:kind/:id', [P, 'paper'])
+      .where('kind', /^(?:order|invoice)$/)
+      .where('id', /^[1-9][0-9]{0,9}$/)
+      .as('my.paper')
     router.post('/my/session', [P, 'login']).as('my.login')
     router.post('/my/logout', [P, 'logout']).as('my.logout')
     router.get('/my/data', [P, 'data']).as('my.data')

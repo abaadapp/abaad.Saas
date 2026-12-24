@@ -11,7 +11,8 @@ import * as preparation from './preparation.js'
 import * as task from './task_details.js'
 import { behind, type Guards } from './gate.js'
 import * as files from './order_files.js'
-import * as transition from './transition.js'
+import * as edit from './order_edit.js'
+import * as acts from './acts.js'
 import * as portal from './portal_admin.js'
 
 /** CheckPlanFeature::ROUTES: ‎admin.coupons.*‎ */
@@ -58,11 +59,24 @@ export default class OrdersController {
   ordersStatusNotice = behind(orderDetail.statusNotice)
   ordersDetails = behind(orderDetail.updateDetails)
 
-  ordersStatus = behind(transition.status)
-  ordersDestroy = behind(transition.destroy)
-  preparationMove = behind(transition.move)
-  ordersQuestion = behind(transition.pageQuestion)
-  preparationQuestion = behind(transition.boardQuestion)
+  ordersItemUpdate = behind(edit.update)
+  ordersItemAddon = behind(edit.addon)
+  ordersItemStore = behind(edit.store)
+  ordersItemReplace = behind(edit.replace)
+  ordersItemNote = behind(edit.note)
+  ordersPayment = behind(edit.payment)
+  ordersBalance = behind(edit.collect)
+
+  ordersStatus = behind(acts.status)
+  ordersDestroy = behind(acts.destroy)
+  preparationMove = behind(acts.move)
+  ordersQuestion = behind(acts.pageQuestion)
+  preparationQuestion = behind(acts.boardQuestion)
+  ordersCollectOnDelivery = behind(acts.collectOnDelivery)
+  ordersBoutiquePieces = behind(acts.boutiquePieces)
+  ordersBoutiqueReturns = behind(acts.boutiqueReturns)
+  ordersBoutiqueChecks = behind(acts.boutiqueChecks)
+  ordersShow = behind(acts.show)
 
   preparationIndex = behind(preparation.index)
   preparationCheck = behind(preparation.check)
@@ -70,7 +84,7 @@ export default class OrdersController {
   taskTimeline = behind(preparation.invoiceTimeline)
   taskRequeue = behind(preparation.invoiceRequeue)
   taskPrintConfirm = behind(preparation.invoicePrintConfirm)
-  taskMove = behind(preparation.invoiceMove)
+  taskMove = behind(acts.invoiceMove)
 
   portalStop = behind(portal.stop, PORTAL)
   portalAllow = behind(portal.allow, PORTAL)

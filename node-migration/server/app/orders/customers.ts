@@ -274,17 +274,35 @@ export async function restore(c: Ctx): Promise<Reply> {
   })
   return back(ok(c.t('تمت الاستعادة: :name', { name: customer.name })))
 }
-/** المحوُ النهائيّ لمن يملك الإعدادات؛ وعميلٌ له فاتورةٌ أو تحصيلٌ يردّه قيدُ القاعدة خطأَ خادمٍ كما في Laravel (C3-1) */
+const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']
+/** المحوُ النهائيّ لمن يملك الإعدادات. ومن له مستندٌ ماليّ يبقى في المحذوفات بسجلّه (customerPurgeRefusal) */
 export async function purge(c: Ctx): Promise<Reply> {
   if (!P.allows(c.user, 'settings'))
     throw new Abort(403, c.t('ليس لديك صلاحية للمحو النهائي — وهو في الإعدادات.'))
   const customer = await findCustomer(c, true)
-  c.wrote = true
-  await db.query('delete from customers where id = $1', [customer.id])
+  const name = customer.name
+  const refusal = await transaction(async (tx) => {
+    const fresh = await first(
+      'select id from customers where business_id = $1 and id = $2 and deleted_at is not null for update',
+      [c.bid, customer.id],
+      tx
+    )
+    if (!fresh) return c.t('لم يعد هذا العميل في المحذوفات — استُعيد قبل لحظة.')
+    for (const table of PAPERS)
+      if (await exists(`select 1 from ${table} where customer_id = $1 limit 1`, [fresh.id], tx))
+        return c.t(
+          '«:name» له فواتير أو تحصيلات أو روابط دفع — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.',
+          { name }
+        )
+    c.wrote = true
+    await tx.query('delete from customers where id = $1', [fresh.id])
+    return null
+  })
+  if (refusal !== null) return back({ msg: refusal, type: 'danger' })
   await forgetPhoneReview(c.bid)
-  await logActivity(db, c, 'deleted', 'محا العميل نهائيًّا: ' + customer.name, {
+  await logActivity(db, c, 'deleted', 'محا العميل نهائيًّا: ' + name, {
     subjectId: Number(customer.id),
     subjectType: 'customer',
   })
-  return back({ msg: c.t('تم المحو النهائي: :name', { name: customer.name }), type: 'warning' })
+  return back({ msg: c.t('تم المحو النهائي: :name', { name }), type: 'warning' })
 }

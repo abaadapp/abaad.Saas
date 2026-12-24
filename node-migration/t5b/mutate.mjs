@@ -32,6 +32,8 @@ const MUTANTS = [
   M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
   M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
   M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
+  // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
+  M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
   // ── حارس T4 المشترك: ضيف ن١/ن٢ ──
   M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
@@ -119,11 +121,15 @@ try {
       reseed(); restartNode()
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         const isT2 = m.groups[0] === 'T2'
+        const gp = m.groups[0].startsWith('GET:') ? m.groups[0].slice(4) : null // طفرةٌ تقتلها مقارنة GET الآليّة على مساراتٍ مطابقة للتعبير
         const scn = m.groups[0].startsWith('SCN:') ? m.groups[0].slice(4) : null // طفرةٌ يقتلها سيناريو مطابقة (auto/scenario.mjs)
         if (isT2) sh('php', ['t2/seed.php'])
-        const r = scn ? sh('node', ['auto/scenario.mjs', '--file', resolve(POC, 'auto/scenarios', scn + '.mjs')], { timeout: 600000 }) : isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
+        const r = gp ? sh('node', ['auto/get-parity.mjs', '--routes', gp, '--full', '--actors', 'all'], { timeout: 600000 }) : scn ? sh('node', ['auto/scenario.mjs', '--file', resolve(POC, 'auto/scenarios', scn + '.mjs')], { timeout: 600000 }) : isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
         const out = (r.stdout ?? '') + (r.stderr ?? '')
-        if (scn) {
+        if (gp) {
+          const bad = /diffs=(\d+)/.exec(out); const n501 = /node501=(\d+)/.exec(out)
+          if (bad && (Number(bad[1]) > 0 || Number(n501?.[1] ?? 0) > 0)) { status = 'killed'; by = `auto-get ${gp}: diffs=${bad[1]} node501=${n501?.[1]}` } else if (!bad) { status = 'killed'; by = `auto-get ${gp}: crashed (exit ${r.status})` }
+        } else if (scn) {
           const bad = /failed=(\d+)/.exec(out)
           if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `scenario ${scn}: ${bad[1]} failed` } else if (!bad) { status = 'killed'; by = `scenario ${scn}: crashed (exit ${r.status})` }
         } else if (isT2) {

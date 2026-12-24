@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use App\Support\ImportSession;
 use App\Support\Pdf;
 use App\Support\Sheet;
+use App\Support\SheetRefused;
 use App\Support\TenantExportGuard;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -138,6 +139,8 @@ class SupplierExportController extends Controller
         try {
             // والترميز يُقرأ لا يُفترض — انظر `Sheet`
             $data = Sheet::rows($file->getRealPath());
+        } catch (SheetRefused $e) {
+            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         } catch (\Throwable $e) {
             return back()->with('toast', ['msg' => __('تعذّر قراءة الملف. تأكد أنه ملف صالح.'), 'type' => 'danger']);
         }

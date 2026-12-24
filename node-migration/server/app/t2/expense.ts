@@ -14,6 +14,9 @@ import { K, pocRoot } from '../t4/env.js'
 import { createHash } from 'node:crypto'
 import type { LaravelUser } from '../t4/session.js'
 import { baisa } from '../t3/money.js'
+import { Ctx, num } from '../console/ctx.js'
+import { parse } from '../console/clock.js'
+import { LedgerRefused, post as ledgerPost } from '../console/support/ledger.js'
 
 export const E = JSON.parse(readFileSync(resolve(pocRoot, 't2/data/constants.json'), 'utf8'))
 
@@ -82,6 +85,7 @@ const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typ
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
   spent_at: string | null; due_date: string | null; branch_id: number | null
+  locale?: string
   /** #464 — مفتاح الطلب وبصمته (null بلا مفتاح) */
   request_key: string | null; fingerprint: string | null
   /** إقرار تنبيه التكرار (يضعه المتحكّم بعد overlapSuspects): JSON نصّيّ لعمود overlap_ack */
@@ -158,7 +162,7 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
 
   return {
     type: b.type, description: b.description ?? null, amount: String(b.amount), amountText: typeof b.amount === 'number' ? phpFloatString(b.amount) : String(b.amount), method: b.method ?? 'نقدي', status: b.status ?? E.PAID,
-    spent_at: b.spent_at ?? null, due_date: b.due_date ?? null, branch_id: branchId, request_key: requestKey, fingerprint,
+    spent_at: b.spent_at ?? null, due_date: b.due_date ?? null, branch_id: branchId, request_key: requestKey, fingerprint, locale,
   }
 }
 
@@ -230,35 +234,27 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     // Books::recordExpense: المبلغ كما حفظته القاعدة (ثلاث خانات)؛ والصفر لا قيدَ له
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
-      // BooksPeriod::assertOpen
-      const closed = (await client.query(`select max(value::date) as d from settings where business_id = $1 and key = any($2) and value is not null and value <> ''`, [bid, [E.CLOSED_SETTING, 'vat_filed_through']])).rows[0].d
-      if (closed && (await client.query('select ($1::date <= $2::date) as c', [expense.spent_at, closed])).rows[0].c) throw new Refused('closed period')
-
-      const numbers = (await client.query(`select coalesce(max(substr(number, 4)::int), 0) as n from journal_entries where business_id = $1 and number like 'JV-%' and substr(number, 4) ~ '^[0-9]+$'`, [bid])).rows[0].n
-      const number = 'JV-' + String(Number(numbers) + 1).padStart(6, '0')
+      // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
       const M = E.MESSAGES.ar // وصف القيد يُكتب بلغة الطلب في Laravel؛ التجربة عربيّة
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
-      entryId = (await client.query(
-        `insert into journal_entries (business_id, branch_id, number, entry_date, description, source, sourceable_type, sourceable_id, created_by, updated_at, created_at)
-         values ($1,$2,$3,$4::date,$5,$6,$7,$8,null,${STAMP},${STAMP}) returning id`,
-        [bid, input.branch_id, number, expense.spent_at, head, E.SOURCE, E.SOURCEABLE, expense.id]
-      )).rows[0].id
-
       const chosen = (await client.query('select account_key from expense_types where business_id = $1 and name = $2 limit 1', [bid, input.type.trim()])).rows[0]?.account_key
       const debitKey = E.EXPENSE_ACCOUNTS.includes(chosen) ? chosen : (Object.hasOwn(E.TYPE_ACCOUNTS, input.type.trim()) ? E.TYPE_ACCOUNTS[input.type.trim()] : 'other_expenses')
-      const debit = await account(client, bid, debitKey)
+      const debit = await account(client, bid, debitKey) // غيابُ الحساب = NotPorted (Laravel يُنشئه كسولًا)
       const credit = await account(client, bid, bank ? 'bank' : 'cash')
-      if (debit.id === credit.id) throw new Refused('same account on both sides')
-      await client.query(
-        `insert into journal_lines (journal_entry_id, account_id, debit, credit, memo, updated_at, created_at)
-         select $1, $2, e.amount, 0, $4, ${STAMP}, ${STAMP} from expenses e where e.id = $3`, [entryId, debit.id, expense.id, input.description])
-      await client.query(
-        `insert into journal_lines (journal_entry_id, account_id, debit, credit, memo, updated_at, created_at)
-         select $1, $2, 0, e.amount, null, ${STAMP}, ${STAMP} from expenses e where e.id = $3`, [entryId, credit.id, expense.id])
-      // JournalEntry::post — سطران على الأقلّ ومتوازن، وإلّا سقطت المعاملة كلّها
-      const sum = (await client.query('select count(*)::int as n, sum(debit) = sum(credit) as balanced from journal_lines where journal_entry_id = $1', [entryId])).rows[0]
-      if (sum.n < 2 || !sum.balanced) throw new Refused('unbalanced entry')
-      await client.query(`update journal_entries set posted = true, posted_at = ${STAMP}, updated_at = ${STAMP} where id = $1`, [entryId])
+      const x = new Ctx(client, input.locale ?? 'ar', () => {})
+      ;(x as any).depth = 1 // المعاملةُ قائمة: tx() داخل post نقطةُ حفظ لا begin جديد
+      const saved = (await client.query("select amount::text as amount, to_char(spent_at, 'YYYY-MM-DD') as day from expenses where id = $1", [expense.id])).rows[0]
+      const amount = num(saved.amount)
+      try {
+        const entry = await ledgerPost(x, {
+          bid, description: head, date: parse(saved.day), source: E.SOURCE, branchId: input.branch_id, from: { type: E.SOURCEABLE, id: Number(expense.id), business_id: bid },
+          lines: [{ account: debit, debit: amount, memo: input.description }, { account: credit, credit: amount }],
+        })
+        entryId = Number(entry.id)
+      } catch (e) {
+        if (e instanceof LedgerRefused) throw new Refused(e.message)
+        throw e
+      }
     }
   }
   return { replayed: null, expenseId: Number(expense.id), transactionId, entryId, amount: input.amountText, type: input.type }

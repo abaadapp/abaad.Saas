@@ -37,7 +37,14 @@ const version = async (base) => (versions[base] ??= JSON.parse((await (await fet
 let n = 0; const kinds = {}
 // HTTPS لا يُبلغ على خادم الاختبار: الوسيطُ نفسُه في PHP أمام دالّته
 const { securityHeaders } = await M('headers.ts')
-for (const { secure, policy, headers } of JSON.parse(execFileSync('php', [`${POC}/c4/headers.php`], { encoding: 'utf8' }))) {
+const { cases, order } = JSON.parse(execFileSync('php', [`${POC}/c4/headers.php`], { encoding: 'utf8' }))
+// ما تقوم عليه ‎`inside`‎ في settings/headers.ts: من يردّ قبل SecurityHeaders في كلّ مسارات Laravel
+for (const [name, want] of Object.entries({ PreventRequestForgery: 'before', Authenticate: 'before', ThrottleRequests: 'before', CheckTenantStatus: 'after', EntersPanel: 'after', CheckAbility: 'after' })) { n++; if (order[name] !== want) (kinds[`ترتيبُ الوسائط: ${name} ${order[name]} لا ${want}`] ??= []).push('الوسائط') }
+{ // و‎429‎ لا يبلغه مسارٌ في القسم: تُسأل الدالّةُ نفسُها
+  const { sealHeaders } = await M('headers.ts')
+  for (const [status, want] of [[429, false], [200, true]]) { const h = {}, response = { writeHead: () => {}, getHeader: (k) => h[k.toLowerCase()], header: (k, v) => (h[k.toLowerCase()] = v), removeHeader: (k) => delete h[k.toLowerCase()], getStatus: () => status }; sealHeaders({ response, request: { secure: () => false } }, () => true); response.writeHead(); n++; if (Boolean(h['x-frame-options']) !== want || h['cache-control'] !== 'no-cache, private') (kinds[`ردّ ${status}: ${JSON.stringify(h)}`] ??= []).push(String(status)) }
+}
+for (const { secure, policy, headers } of cases) {
   const mine = Object.fromEntries(Object.entries(securityHeaders(secure, policy)).map(([k, v]) => [k.toLowerCase(), v]).sort(([x], [y]) => (x < y ? -1 : 1))); n++
   if (JSON.stringify(mine) !== JSON.stringify(headers)) (kinds[`SecurityHeaders: Laravel ${JSON.stringify(headers)} ← Node ${JSON.stringify(mine)}`] ??= []).push(`${secure ? 'https' : 'http'} «${policy}»`)
 }

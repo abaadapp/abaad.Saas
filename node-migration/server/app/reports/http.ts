@@ -169,7 +169,7 @@ export async function open(
         ? json(ctx, 409, { message, reason: bad.reason })
         : ctx.response
             .status(409)
-            .header('Cache-Control', 'no-store')
+            .header('Cache-Control', 'no-store, private')
             .header('content-type', 'text/html; charset=UTF-8')
             .send(
               stalePage(

@@ -404,7 +404,6 @@ export default [
   [RT, 'if (this.n !== BigInt.asIntN(64, this.n))', 'if (false)', 'save/مالٌ'],
   [RT, "this.file.guessExtension(), path", "'bin', path", 'files/رفعٌ'],
   [RT, 'base.Storage.disk(disk).put(path, this.file.bytes())', '', 'files/رفعٌ'],
-  [RT, "throw new NotPorted('WhatsAppOrders::prepared')", '', 'prep/البدءُ وطلبُ'],
   [RQ, 'return v instanceof PhpFloat ? v.value : v', 'return v', 'save/أعدادٌ'],
   [PG, "if (request.file('attachments') === null)", 'if (false)', 'files/بلا ملفّات'],
   [PG, "request.header('x-inertia') ? F.back() : out", 'out', 'files/رفعٌ'],
@@ -417,8 +416,7 @@ export default [
   ['customers.ts', "  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])", '', 'save/العميلُ'],
   // «سُدّدت فاتورتك» ورسالةُ لوحة التجهيز: صفٌّ ومهمّةٌ في معاملة التحصيل
   ['paymob_webhook.ts', 'if (l.customer_invoice_id !== null) await paidLink(a, l.id)', '', 'paymob/واتساب'],
-  ['preparation.ts', "if (prep) await announce(a, prep.business_id, prep.id, null, 'مؤكّد')", '', 'paymob/واتساب: لوحةُ'],
-  ['preparation.ts', "if (waiting?.whatsapp) throw new NotPorted('WhatsAppOrders::prepared')", '', 'paymob/واتساب: فاتورةُ'],
+  ['preparation.ts', "await announce(a, prep.business_id, prep.id, null, 'مؤكّد')", '', 'paymob/واتساب: لوحةُ'],
   [RT, "['afterCommit', true]", "['afterCommit', false]", 'paymob/واتساب: جاهز'],
   [RT, 'backoff: [60, 300, 900]', 'backoff: [60, 300]', 'paymob/واتساب: جاهز'],
   [RT, 'tries: 3', 'tries: 1', 'paymob/واتساب: جاهز'],
@@ -432,4 +430,9 @@ export default [
   // قفلُ «إرسال عبر واتساب»
   [RT, '(await releaseLock(ctx().db as any, name, owner))', 'true', 'wa/'],
   [RT, 'Number(seconds))) !== null) return true', "Number(seconds))) !== '') return true", 'wa/طلبٌ آخر'],
+  // جوابُ الطلب الآليّ
+  ['preparation.ts', 'await whenReleased(invoiceId, a.c.locale)', '', 'paymob/طلبٌ آليّ'],
+  [RT, 'whenReleased(Number(invoice), ctx().locale)', 'Promise.resolve()', 'prep/البدءُ وطلبُ'],
+  ['guided.ts', 'withCtx({ db, locale,', "withCtx({ db, locale: 'en',", 'paymob/طلبٌ آليّ'],
+  ['guided.ts', 'if (!rows.length) return', 'if (rows.length) return', 'paymob/طلبٌ آليّ'],
 ]

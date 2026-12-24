@@ -21,6 +21,7 @@ import { ClosedPeriod } from './ledger.js'
 import { collect, PAYMOB } from './payments.js'
 import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 import { afterLinkPaid, assertPortable } from './preparation.js'
+import { released } from './guided.js'
 import { paidLink } from './render/announce.js'
 import { storeNotice } from './store_intents.js'
 
@@ -64,7 +65,7 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
         await assertNoBoutique(x, [l.customer_invoice_id])
         await assertPortable(x, bid, [l.customer_invoice_id])
       }
-      const { payment, excess } = await received(a, l, amount, transaction)
+      const { payment, excess } = await income(a, l, amount, transaction)
       const meta: Row | null = l.customer_invoice_id === null ? (l.meta === null ? null : metaOf(l)) : { loyalty: 'pending', ...metaOf(l) }
       await x.update('customer_payment_links', l, { ...paid, customer_payment_id: payment.id, meta: excess > 0.0005 ? phpJson({ ...meta, excess }) : meta && phpJson(meta) }, CASTS)
       if (excess > 0.0005) await log('warning', `دفعة Paymob على الرابط ${l.reference} زادت على باقي الفاتورة بـ${amount3(excess)} — بقيت رصيدًا للعميل في التحصيل ${payment.number} وتحتاج مراجعة`)
@@ -78,7 +79,7 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
   }
 }
 /** تحصيلُ الرابط: يُخصَّص للفاتورة ما بقي عليها، والزائدُ رصيدٌ للعميل. والتجهيزُ بعده ‎afterLinkPaid‎ لا ‎afterPayment‎ (الذي يتخطّى Paymob) */
-async function received(a: Api, l: Row, amount: number, transaction: string): Promise<{ payment: Row; excess: number }> {
+async function income(a: Api, l: Row, amount: number, transaction: string): Promise<{ payment: Row; excess: number }> {
   const customer = (await a.x.one('select * from customers where business_id = $1 and id = $2', [a.bid, l.customer_id]))!, invoice = l.customer_invoice_id as number | null
   const payment = await collect(a, {
     customer, amount, method: PAYMOB, reference: strLimit(transaction, 80, ''), notes: strLimit(`${a.x.__('رابط دفع')} ${l.reference}`, 500, ''), auto: false, shares: invoice === null ? [] : [[invoice, amount]], userId: null,
@@ -148,7 +149,8 @@ function readable(ctx: HttpContext): boolean {
     return false
   }
 }
-export async function webhook(ctx: HttpContext): Promise<unknown> {
+export const webhook = (ctx: HttpContext): Promise<unknown> => released(() => received(ctx))
+async function received(ctx: HttpContext): Promise<unknown> {
   unveil(ctx)
   if (!readable(ctx)) {
     ctx.logger.error({ bytes: ctx.request.raw()?.length ?? 0, type: ctx.request.header('content-type') ?? null }, 'paymob: إشعارٌ وصل فارغًا أو لا يُقرأ — لم يُسجَّل شيء')

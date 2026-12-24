@@ -52,8 +52,22 @@ export default function once(id, add, { post, notice }) {
     add(`paymob/واتساب: لوحةُ التجهيز ${name}`, null, [notice(pl.late), notice(pl.late)], { before: [...board, ...more, `update customer_payment_links set status = 'pending', expires_at = '2027-06-01 10:00' where id = ${pl.late?.id}`], probe: told('late') })
     add(`pay/واتساب: لوحةُ التجهيز بالنقد ${name}`, 'admin_a', hand('today', 210), { before: [...board, ...more] })
   }
-  // وفاتورةُ طلب واتساب الآليّ: جوابُها محادثةٌ من C16 — ‏501 وتُعاد المعاملةُ كلُّها، فلا مالَ بلا أثره ولا نجاحَ بلا مال
-  add('paymob/واتساب: فاتورةُ طلبٍ آليّ', null, [notice(pl.late)], { node: 501, before: [...board, ...wa, "insert into whatsapp_chats (id, business_id, phone_number_id, source_mode, customer_phone) values (77, 1, 'p1', 'shared', '96891000001')", `insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, customer_invoice_id, customer_id, state) values (1, 77, '96891000001', ${invoice.today}, ${customer.hotel}, 'awaiting_payment')`, `update customer_payment_links set status = 'pending', expires_at = '2027-06-01 10:00' where id = ${pl.late?.id}`] })
+  // ── وفاتورةُ طلب واتساب الآليّ: يُختم الطلبُ «مدفوعًا» مرّةً ويُجاب زبونُه مرّةً (‎WhatsAppOrders::prepared‎ من C16) بعد تثبيت المال — إلى بديلٍ محلّيّ
+  const chat = (inbound = "date_trunc('hour', now())") => `insert into whatsapp_chats (id, business_id, phone_number_id, source_mode, customer_phone, last_inbound_at) values (77, 1, '800009', 'abaad_shared', '96891000001', ${inbound})`, order = (state = 'awaiting_payment', lang = 'ar') => `insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, customer_invoice_id, customer_id, state, open_key, language, details) values (1, 77, '96891000001', ${invoice.today}, ${customer.hotel}, '${state}', 77, '${lang}', '{"name":"سالم","fulfil":"pickup","date":"2026-12-30","slot":"morning"}')`
+  const alive = `update customer_payment_links set status = 'pending', expires_at = '2027-06-01 10:00' where id = ${pl.late?.id}`, sold = [...board, alive]
+  const closing = `${money('late').replace(/ from customer_payment_links l where/, ", (select state || ':' || coalesce(context->'sends'->'paid'->>'state', '-') || ':' || coalesce(context->'sends'->'paid'->>'via', '-') || ':' || coalesce(context->'sends'->'paid'->>'n', '-') from whatsapp_order_sessions) as session from customer_payment_links l where")}`
+  const guided = (name, before, session, steps = [notice(pl.late), notice(pl.late)], more = {}) => add(`paymob/طلبٌ آليّ: ${name}`, null, steps, { before: [...sold, ...before], probe: closing, sure: [{ ...exactly('late')[0], session }], ...more })
+  guided('يُجاب في محادثته', [...ready, chat(), order()], 'paid:done:chat:1')
+  guided('بالإنجليزيّة', [...ready, chat(), order('awaiting_payment', 'en')], 'paid:done:chat:1')
+  guided('ستّةُ إشعاراتٍ معًا', [...ready, chat(), order()], 'paid:done:chat:1', { parallel: Array.from({ length: 6 }, () => notice(pl.late)) })
+  guided('واليومُ مقفل ثمّ فُتح', [...ready, chat(), order(), closed], 'paid:done:chat:1', [notice(pl.late), opened, notice(pl.late), notice(pl.late)], { expect: [422, 200, 200] })
+  guided('رفضته Meta', [...ready, chat(), order()], 'paid:failed:chat:1', undefined, { stub: 'nograph' })
+  guided('أُغلقت النافذةُ فالقالب', [...ready, template('wa_order_paid'), chat("'2026-12-01'"), order()], 'paid:done:log:1')
+  guided('أُغلقت النافذةُ ولا قالب', [...ready, chat("'2026-12-01'"), order()], 'paid:failed:log:1')
+  guided('بلا وصلة', [...wa, chat(), order()], 'paid:failed:log:1')
+  guided('عند الموظّف', [...ready, chat(), order('needs_human')], 'paid:done:chat:1')
+  guided('أُلغي قبل الدفع', [...ready, chat(), order('cancelled')], 'cancelled:-:-:-')
+  add('pay/طلبٌ آليّ: سُدّد نقدًا', 'admin_a', hand('today', 210), { before: [...board, ...ready, chat(), order()] })
   // جسمٌ فارغٌ أو لا يُقرأ: فشلٌ صريح (400) ولا كتابة — وLaravel يجيبه 200 بلا أثر (فرقٌ معلَن بأمر المنسّق)
   for (const [name, raw, type] of [['فارغ', ''], ['معطوب', '{"type":"TRANSACTION","obj":{'], ['فارغٌ بلا نوع JSON', '', 'text/plain']]) add(`paymob/جسمٌ ${name}`, null, { as: null, csrf: false, path: '/webhooks/paymob?hmac=x', raw, type }, { node: 400 })
 }

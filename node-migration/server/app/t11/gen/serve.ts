@@ -23,7 +23,7 @@ import { showPage } from './admin.js'
 import { ValidationException as Invalid } from '../../core/validation/index.js'
 import { arr, PArr, s, toJs } from './runtime/core.js'
 import { withCtx, type Ctx } from './runtime/ctx.js'
-import { fromC1, Page, Redirect, ValidationException } from './runtime/ext.js'
+import { fromC1, Page, Redirect, ValidationException, X } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
 import { disposition } from './ascii.js'
 import { Req } from './runtime/request.js'
@@ -81,7 +81,15 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   const done = () => close(ctx, v, get && !ctx.request.ajax() ? { url: fullUrl(ctx), route: call.route } : null)
   const raw = (ctx as any)[RAW] as { body: Buffer; contentType: string } | undefined
   // ‎validateCsrfTokens(except: webhooks/…)‎
-  if (write && !raw && !csrfOk(ctx, v.session)) { await done(); return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
+  if (write && !raw && !csrfOk(ctx, v.session)) {
+    await done()
+    // الوسيطُ يرمي قبل ‎addCookieToResponse‎: لا كعكةَ XSRF مع 419
+    const set = [ctx.response.getHeader('set-cookie') ?? []].flat() as string[]
+    ctx.response.removeHeader('set-cookie')
+    for (const x of set) if (!String(x).startsWith('XSRF-TOKEN=')) ctx.response.append('set-cookie', String(x))
+    ctx.response.header('cache-control', 'no-cache, private')
+    return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+  }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
@@ -99,8 +107,7 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
   try {
     return await withCtx(c, async () => {
       try {
-        for (const [k, x] of SECURE) ctx.response.header(k, x)
-        if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+        secure(ctx)
         const out = 'make' in call ? call.make() : await new (classOf(call.cls))()[call.method](...(await call.args(req)))
         // ‎session()->put‎ في المتحكّم: مع الصفّ الجديد، أو على صفّ الجلسة القائمة
         if (c.put?.size) { const put = Object.fromEntries([...c.put].map((k) => [k, toJs(c.session!.get(k) ?? null)])); if (v.fresh) Object.assign(v.session, put); else await amendSession(v.sid, { put }) }
@@ -112,6 +119,10 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
 }
 /** ‎SecurityHeaders‎ وVary من وسيط Inertia */
 const SECURE = [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'strict-origin-when-cross-origin'], ['Vary', 'X-Inertia']]
+export function secure(ctx: HttpContext) {
+  for (const [k, x] of SECURE) ctx.response.header(k, x)
+  if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+}
 const bodyOf = async (b: any) => (b instanceof View ? b.render() : b)
 /** ما يعيده المتحكّم ← ردّ HTTP */
 export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise<unknown> {
@@ -125,6 +136,7 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
     return ctx.response.send(redirectPage(to))
   }
   if (r instanceof Page) return showPage(ctx, v, r)
+  if (r.stream && ctx.request.header('x-inertia')) return answer(ctx, v, X.back()) // ‎Middleware::onEmptyResponse‎ في Inertia: ملفٌّ لا يُعرض داخلها فيُرجَع
   const body = await bodyOf(r.body)
   head(ctx, r)
   const type = String(r.headers.get('content-type') ?? 'text/html')

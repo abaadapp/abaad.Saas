@@ -10,7 +10,7 @@ import { pocRoot } from '../../t4/env.js'
 import { planned } from '../../website/base.js'
 import { throttled } from '../../website/throttle.js'
 import { generated, Sent } from './admin.js'
-import { injected, serve } from './serve.js'
+import { injected, secure, serve } from './serve.js'
 
 type Entry = { method: string; name: string; action: string; middleware_resolved: string[]; parameters: { name: string }[] }
 const byName = new Map((JSON.parse(readFileSync(resolve(pocRoot, 'manifest/routes.json'), 'utf8')).routes as Entry[]).filter((e) => e.name).map((e) => [e.name, e]))
@@ -59,6 +59,8 @@ export default class C16Controller {
     const { e, cls, method, params } = of(ctx)
     const mays = e.middleware_resolved.filter((m) => m.startsWith('may:')).map((m) => m.slice(4))
     const go = planned(allowed(mays, generated(cls, method, params)))
+    secure(ctx) // السلسلةُ المشتركة لا تكتب ترويساتِ الأمان (PROGRESS §7)
+    ctx.response.header('X-Frame-Options', 'SAMEORIGIN').header('Cache-Control', 'no-cache, private')
     let ran = false
     const out = await throttled(ctx, () => {
       ran = true
@@ -66,6 +68,8 @@ export default class C16Controller {
     })
     if (!ran) await limited(ctx)
     typedAs(ctx, out)
+    // الضيفُ يردّه Authenticate قبل أن يبلغ الردُّ وسيطَ الأمان: بلا ترويساته
+    if ([302, 401].includes(ctx.response.getStatus()) && !(await resolveLaravelAuth(ctx.request.header('cookie'))).user) for (const h of ['X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Vary', 'Strict-Transport-Security']) ctx.response.removeHeader(h)
     return out
   }
   /** بابٌ عامّ: إشعاراتُ Meta وصفحاتُ الزائر */

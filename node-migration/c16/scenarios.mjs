@@ -5,6 +5,6 @@ import orders from './scenarios_orders.mjs'
 import races from './scenarios_race.mjs'
 import more from './scenarios_more.mjs'
 // يدخلون قبل لقطة الأساس وإلّا مُحيت جلساتُهم عند أوّل استعادة
-const ALWAYS = ['admin_a', 'admin_b', 'admin_c', 'admin_d', 'admin_e', 'c16_integ']
+const ALWAYS = ['admin_a', 'admin_b', 'admin_c', 'admin_d', 'admin_e', 'c16_integ', 'visitor']
 export const actorsOf = (defs) => [...new Set(ALWAYS.concat(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)]).filter(Boolean)))]
 export default (id) => [...hooks(id), ...panel(id), ...(id.jobs ? orders(id) : []), ...races(id), ...(id.jobs ? more(id) : [])]

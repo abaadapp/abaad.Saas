@@ -2,7 +2,7 @@
  * C12 ← C15 — ورقُ المنصّة: أصنافُ C15 المولَّدة (SubscriptionFile، SignupDocuments، PlatformPaper) تُنادى في سياقها. لا نقلَ هنا.
  * الأرشفةُ بعد الإيداع كما في Laravel: فشلُها لا يُسقط السداد، ويُقال في السجلّ، وتُعاد من زرّها.
  */
-import { db, laravelBase } from '../../t4/env.js'
+import { laravelBase } from '../../t4/env.js'
 import { type P, type Row } from './ctx.js'
 import { sampleSnapshot } from './sample.js'
 
@@ -13,7 +13,7 @@ async function paper<T>(x: P, work: (c: { [k: string]: any }) => Promise<T>, loc
     import('../../pdf/runtime/ctx.js'), import('../../pdf/runtime/request.js'), import('../../pdf/runtime/core.js'), import('../../pdf/generated/classes/User.js'), import('../../pdf/generated/classes/Invoice.js'),
     import('../../pdf/generated/classes/SubscriptionFile.js'), import('../../pdf/generated/classes/SignupDocuments.js'), import('../../pdf/generated/classes/SignupRequestDocument.js'), import('../../pdf/generated/classes/PlatformPaper.js'),
   ])
-  return withCtx({ db, locale, baseUrl: laravelBase, request: new Req() }, async () => {
+  return withCtx({ db: x.own, tx: x.inTx, locale, baseUrl: laravelBase, request: new Req() }, async () => {
     if (x.user) ctx().user = await User.query().find(x.user.id)
     return work({ core, Invoice, SubscriptionFile, SignupDocuments, SignupRequestDocument, PlatformPaper })
   })

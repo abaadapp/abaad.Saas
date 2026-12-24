@@ -27,4 +27,6 @@ def setenv(path, want):
     for k in want: e = re.sub(rf'^{k}=.*$\n?', '', e, flags=re.M)
     path.write_text(e.rstrip('\n') + '\n' + ''.join(f'{k}={v}\n' for k, v in want.items()))
 setenv(root / '.env', {'ABAAD_PDF_CHROMIUM': '/opt/pw-browsers/chromium_headless_shell', 'ABAAD_PDF_NO_SANDBOX': '1'})
-setenv(root.parent / 'laravel-ref/.env', {'QUEUE_CONNECTION': 'database', 'META_GRAPH_URL': 'http://127.0.0.1:9', 'INSTAGRAM_UNIFIED_GRAPH_URL': 'http://127.0.0.1:9/ig'})
+setenv(root.parent / 'laravel-ref/.env', {'QUEUE_CONNECTION': 'database', 'META_GRAPH_URL': 'http://127.0.0.1:9', 'INSTAGRAM_UNIFIED_GRAPH_URL': 'http://127.0.0.1:9/ig',
+    # قيمٌ اصطناعيّة تفتح ما وراء «غير مضبوط»؛ ورقمُ إعداد Meta يُضبط في السيناريو فيُختبر الحالان
+    'META_WHATSAPP_APP_ID': '700100200300', 'META_WHATSAPP_APP_SECRET': 'c12-synthetic', 'GOOGLE_BUSINESS_CLIENT_ID': 'c12-synthetic', 'GOOGLE_BUSINESS_CLIENT_SECRET': 'c12-synthetic', 'GOOGLE_BUSINESS_REDIRECT': 'http://127.0.0.1:9/cb'})

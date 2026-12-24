@@ -23,13 +23,13 @@ Every scenario runs on live Laravel, then on Node, from one database snapshot, w
 | `c10/gen-constants.php --check` | equal to Laravel |
 | `c10/mutate.mjs` | 218 mutants: 212 killed, 6 equivalent (reason written in `mutants.json`), 0 survived. Sum of three runs: the full table, the bell part again after its scenarios were strengthened, and the new `setup` mutant |
 
-The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` in one slot: running now. `run-all.sh`: running now.
+The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` end to end in one slot, at `b61dc8e2e`: **exit 0**, every step above with the same numbers (about 45 minutes). `run-all.sh`: running now.
 
 ## 3. In progress · Next
 Nothing in progress. Backlog finished except the blocked items in §4.
 
 ## 4. Not complete / debt
-- **Bell, partial:** three sources stop with a named 501 (`NotPorted`), only when their data exists: the shop's own WhatsApp number (`WhatsAppSender::bell/news`), `WhatsAppClientLinks::recent`, `TillHealth::bellItems` (switch `POS_TILL_HEALTH_BELL`, off by default). They belong to L-T11. **So `/admin/notifications/*` is not complete for a shop with its own WhatsApp number.**
+- **Bell, partial:** three sources stop with a named 501 (`NotPorted`), only when their data exists: the shop's own WhatsApp number (`WhatsAppSender::bell/news`), `WhatsAppClientLinks::recent`, `TillHealth::bellItems` (switch `POS_TILL_HEALTH_BELL`, off by default). The two WhatsApp ones belong to C16 (took over from L-T11; not ported on any branch today). `TillHealth` is ported by C4 on a newer commit than the one merged here (`settings/till_health.ts`); wiring it is a small step once both are in one tree. **So `/admin/notifications/*` is not complete for a shop with its own WhatsApp number.**
 - Archives on a storage disk other than `local`: named 501.
 - Off-site copy of a backup is not ported: the backup is made, the log records `offsite=false`.
 - Mail: SMTP only; any other driver fails loudly (owner decision).
@@ -37,7 +37,6 @@ Nothing in progress. Backlog finished except the blocked items in §4.
 - 404 for URLs that are not registered in Node stays with Laravel.
 - Node does not delete expired session rows (Laravel does it by lottery); expired rows are ignored on both sides by the runner.
 - `bell-feed` cache row is not written by Node (LARAVEL-DIFFERENCES C10-7).
-
 - **Session ending (coordinator's decision 1):** `C10_NODE_ENDS_SESSIONS` is off by default. Off: Node hands a suspended user to Laravel (`/session/resume`) and writes nothing; a write gets 409 as in T4C. On (`=1`): Node ends the session itself; the suspended/disabled/support scenarios run with it on.
 
 ## 5. Measured speed
@@ -67,7 +66,7 @@ Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-8): shared unnamed throttle 
 
 ## 7. Needs from others / questions
 - **Session layer is stable and importable** (C5 and others): `server/app/shell/{store,cookies,web}.ts`. `web(handler)` takes only the handler; the middleware chain comes from the manifest by route name. Changes will be announced here.
-- L-T11: the three WhatsApp / till-health bell sources in §4; add them in `shell/bell.ts` where `NotPorted` is thrown.
+- C16: `WhatsAppSender::bell/news` and `WhatsAppClientLinks::recent`; add them in `shell/bell.ts` where `NotPorted` is thrown (`t12/panel_props.ts` needs the same ones).
 - L-T5B: `csrfOk` in `server/app/t4` does not accept `Sec-Fetch-Site: same-origin` as Laravel does.
 - C4 — **traced: "cookie order for a guest PUT" (183/184).** The scenario asked `/profile`, which is C4's route. Both cookies are sent, but in Node the session cookie comes before `XSRF-TOKEN`; Laravel sends them the other way round. C10's own PUT routes send them in Laravel's order (checked by direct requests); the scenario now asks `/admin/subscription/addons/1/renews`. Browsers do not care about the order; it is C4's to decide.
 - **Traced: one backup file in a throttled series (45/46).** The file name has one-second resolution (`BackupService.php:323`), so two backups made in the same second overwrite each other, in Laravel and in Node. The number of files left after six quick backups is timing, not behaviour. The scenario now compares the last file, which contains the traces of all earlier ones; all other backup scenarios still compare every file.

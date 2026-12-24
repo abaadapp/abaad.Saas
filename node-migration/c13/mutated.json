@@ -1,5 +1,5 @@
 {
- "_doc": "Whose routes may be counted as strictly complete: the owner reports the RESULT of a finished mutation run. Source quoted; change only with a new source.",
+ "_doc": "Whose routes may be counted as strictly complete: the owner reports the RESULT of a finished mutation run. Source quoted; change only with a new source. A run that used auto/state.mjs before 6510450c3 without sorting the rows itself does not count (C5, 2026-12-24).",
  "sources": {
   "routes_c2.ts": "PROGRESS-C2 §2: services 968 (739 killed, 223 judged equivalent, 6 survived in policies switched off on main); route guards 24/24",
   "routes_c4.ts": "PROGRESS-C4 §2: services 348 (345 killed, 3 equivalent); guards and writes 193/193",

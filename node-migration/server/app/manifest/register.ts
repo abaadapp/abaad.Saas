@@ -57,7 +57,7 @@ export function registerFromManifest(declared: Record<string, Handler>, opts: { 
         if (b in MIDDLEWARE_EQUIVALENT) eq[m] = MIDDLEWARE_EQUIVALENT[b]
       }
       const pattern = toAdonis(r.uri)
-      const route = router.route(pattern, [r.method as any], handler as any).as(name)
+      const route = router.route(pattern, (r.method === 'GET' ? ['GET', 'HEAD'] : [r.method]) as any, handler as any).as(name) // ‏Laravel يسجّل HEAD مع كلّ GET (Router::get)؛ وبدونه 404 لأدوات المراقبة ومعاينة الروابط
       for (const p of r.parameters) if (p.where) route.where(p.name, new RegExp(`^(?:${p.where})$`))
       audit.push({ name, method: r.method, pattern, laravelMiddleware: r.middleware, nodeEquivalent: eq })
     }

@@ -5,7 +5,7 @@ import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -14,7 +14,8 @@ const DAY = 86400000
 let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
-const stable = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v]))
+/** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
+const stable = (r) => { const row = 'reserved_at' in r && 'available_at' in r ? { ...r, available_at: '«unix»', created_at: '«unix»' } : r; return Object.fromEntries(Object.entries(row.mime === 'application/pdf' && row.kind ? { ...row, size: '«bytes»' } : row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v])) }
 let jsonCols = null
 /** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
 async function texts(delta) {

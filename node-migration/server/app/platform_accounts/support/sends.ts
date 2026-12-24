@@ -7,7 +7,8 @@ import { PhpObject } from '../../console/php_serialize.js'
 import { K } from '../constants.js'
 import { NotPortedData } from '../../t12/panel_props.js'
 import * as Agreements from './agreements.js'
-import { json, now, parse, routeUrl, stamp, str, truthy, type P, type Row } from './ctx.js'
+import { filled, json, now, parse, routeUrl, stamp, str, truthy, type P, type Row } from './ctx.js'
+import { decryptString } from './crypt.js'
 import * as Docs from './documents.js'
 import * as Files from './files.js'
 import { linkDays, shareBlocker, shareState, shareUrl, snapshotOf } from './paper.js'
@@ -82,15 +83,18 @@ async function lead(x: P, b: Row): Promise<Row | null> {
   return (via ? await x.find('crm_leads', via) : null) ?? (await x.one('select * from crm_leads where converted_business_id = $1 order by id desc limit 1', [b.id])) ?? (phone ? await x.one('select * from crm_leads where phone = $1 order by id desc limit 1', [phone]) : null)
 }
 export const windowOpen = async (x: P, b: Row): Promise<boolean> => { const l = await lead(x, b); return l !== null && l.whatsapp_window_at !== null && parse(l.whatsapp_window_at) > now().minus({ hours: 24 }) }
-/**
- * CrmWhatsApp::line — رقمُ مبيعات أبعاد الموصول، أو رقمُ الإشعارات إن سُمح بمشاركته. بلا اتّصالٍ للمنصّة: لا رقم.
- * وحالُ الرقم الموصول (WhatsAppConnection::isUsable وسلسلة الفوترة) في مسار L-T11 (t11/inbox.ts): ترفضه هنا 501 مسمّى إلى أن يُدمج الفرعان.
- */
+/** WhatsAppConnection::isUsable لخطٍّ تملكه المنصّة: موصولٌ برمزٍ لم ينتهِ. قفلُ الفوترة لأرقام المتاجر وحدها (WhatsAppBillingLock::applies) */
+function usable(c: Row): boolean {
+  if (c.link_type === 'own_app') throw new NotPortedData('platform line linked as own_app (WhatsAppOwnApp::sendAccount) — C16')
+  return ['active', 'reauthorization_required'].includes(c.status) && filled(c.phone_number_id) && filled(c.access_token) && filled(decryptString(c.access_token)) && (c.token_expires_at === null || parse(c.token_expires_at) > now())
+}
+/** CrmWhatsApp::line — رقمُ مبيعات أبعاد الموصول، أو رقمُ الإشعارات إن سُمح بمشاركته */
 export async function crmLine(x: P): Promise<Row | null> {
-  const own = await x.exists(`select 1 from whatsapp_connections where owner_type = 'platform' and purpose = 'crm_sales' and status = 'active' limit 1`)
-  const shared = String((await x.value("select value from settings where business_id is null and key = 'crm_whatsapp_shared' limit 1")) ?? '') === '1' && (await x.exists(`select 1 from whatsapp_connections where owner_type = 'platform' and purpose = 'notifications' and status = 'active' limit 1`))
-  if (own || shared) throw new NotPortedData('platform WhatsApp line state (WhatsAppConnection::isUsable) — L-T11')
-  return null
+  const line = (purpose: string) => x.one(`select * from whatsapp_connections where owner_type = 'platform' and purpose = $1 and status = 'active' order by id desc limit 1`, [purpose]), own = await line('crm_sales')
+  if (own && usable(own)) return own
+  if (String((await x.value("select value from settings where business_id is null and key = 'crm_whatsapp_shared' limit 1")) ?? '') !== '1') return null
+  const notices = await line('notifications')
+  return notices && usable(notices) ? notices : null
 }
 export async function contentBlocker(x: P, i: Row, kind: string): Promise<string | null> {
   if (i.status === B.CANCELLED) return x.__('الفاتورة ملغاة.')

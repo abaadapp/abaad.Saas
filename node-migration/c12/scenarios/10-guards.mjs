@@ -1,7 +1,7 @@
 // C12 — حرّاسُ طلب التسجيل والمنح: كلُّ حالٍ تُفرض في القاعدة قبل الطلب (سباقٌ أو قاعدةٌ قديمة)، فيُبلَغ الحارسُ الذي لا توصل إليه الشاشة
 export default function (id) {
-  const PDF = ['pdf_status', 'pdf_path', 'pdf_sha256', 'pdf_error', 'pdf_archived_at', 'pdf'], S = []
-  const J = { headers: { Accept: 'application/json' } }, add = (name, steps, more = {}) => S.push({ name: `guard/${name}`, as: 'super', steps: [steps].flat(), mask: [...PDF, 'archive'], without: ['platform_attachments'], ...more })
+  const S = []
+  const J = { headers: { Accept: 'application/json' } }, add = (name, steps, more = {}) => S.push({ name: `guard/${name}`, as: 'super', steps: [steps].flat(), ...more })
   const post = (k, verb, body = {}) => ({ path: `/super-admin/signup-requests/${id['sr_' + k]}/${verb}`, body, from: '/super-admin/signup-requests', ...J }), put = (k, payload) => ({ method: 'PUT', path: `/super-admin/signup-requests/${id['sr_' + k]}`, body: { payload }, from: '/super-admin/signup-requests', ...J })
   const force = (k, sql) => `update signup_requests set ${sql} where id = ${id['sr_' + k]}`, doc = (k, sql) => `update signup_request_documents set ${sql} where signup_request_id = ${id['sr_' + k]} and is_current = true`, W = { writes: true }
   const en = "update users set locale = 'en'", patch = (k, path, v) => force(k, `payload = jsonb_set(payload::jsonb, '{${path}}', '${JSON.stringify(v)}', true)::json`)

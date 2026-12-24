@@ -10,6 +10,7 @@ import { PhpObject } from '../../console/php_serialize.js'
 import { rawurlencode } from '../../t5/php.js'
 import { roundN } from '../../t5/round.js'
 import { K } from '../constants.js'
+import { archiveDocument, archiveInvoice } from './archive.js'
 import * as Orders from './addon_orders.js'
 import * as Agreements from './agreements.js'
 import * as Billing from './billing.js'
@@ -127,16 +128,16 @@ export async function snapshot(x: P, payload: any, quote: any, revision: number,
   }
 }
 const comparable = ({ revision: _r, issued_at: _i, valid_until: _v, language: _l, paper: _p, ...rest }: Row) => rest
-async function quoteFor(x: P, payload: any, language: string): Promise<any> {
+export async function quoteFor(x: P, payload: any, language: string): Promise<any> {
   try { return await x.inLanguage(language, () => build(x, payload)) } catch (e) { if (e instanceof DomainException) throw invalid(x, { 'subscription.plan_id': e.message }); throw e }
 }
-const nextNumber = async (x: P): Promise<string> => { const last = await x.value(`select number from signup_request_documents where number like 'QT-P-%' order by length(number) desc, number desc limit 1`); return 'QT-P-' + String((last ? int(String(last).slice(5)) : 0) + 1).padStart(4, '0') }
+export const nextNumber = async (x: P): Promise<string> => { const last = await x.value(`select number from signup_request_documents where number like 'QT-P-%' order by length(number) desc, number desc limit 1`); return 'QT-P-' + String((last ? int(String(last).slice(5)) : 0) + 1).padStart(4, '0') }
 export async function issue(x: P, given: Row, by: By, reason: string | null): Promise<Row> {
   const request = await linkLead(x, given)
   let doc: Row | null = null
   for (let i = 0; i < 5 && doc === null; i++) doc = await attempt(x, () => issueUnderLock(x, request.id, by, reason))
   if (doc === null) throw new DomainException(x.__('تعذّر إصدار رقمٍ للوثيقة — أعد المحاولة.'))
-  return doc
+  return doc.pdf_status === D.PDF_ARCHIVED ? doc : archiveDocument(x, doc.id)
 }
 async function issueUnderLock(x: P, id: any, by: By, reason: string | null): Promise<Row> {
   const r = await locked(x, id), payload = json(r.payload) ?? {}
@@ -258,6 +259,7 @@ export async function create(x: P, given: Row, username: string, password: strin
   if (await Companies.usernameTaken(x, username)) throw invalid(x, { login_username: x.__('اسم المستخدم محجوز — اختر غيره.') })
   const out = await attempt(x, () => createUnderLock(x, given.id, username, password, by))
   if (out === null) throw invalid(x, { login_username: x.__('أُضيفت شركةٌ بهذا الحساب للتوّ — لم يُكرَّر شيء.') })
+  if (out.invoice) await archiveInvoice(x, out.invoice.id)
   return out
 }
 async function createUnderLock(x: P, id: any, username: string, password: string, by: By): Promise<{ business: Row; invoice: Row | null }> {

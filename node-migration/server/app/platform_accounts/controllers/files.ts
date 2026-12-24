@@ -9,6 +9,7 @@ import { ValidationException, UploadedFile } from '../../core/validation/index.j
 import { toJs } from '../../core/validation/php.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
+import * as Archive from '../support/archive.js'
 import * as Agreements from '../support/agreements.js'
 import { DomainException, Forbidden, int, invalid, mbSub, NotFound, random, routeUrl, truthy, type P, type Row } from '../support/ctx.js'
 import * as Design from '../support/design.js'
@@ -54,6 +55,26 @@ export default class FilesController {
       const b = await x.findOrFail('businesses', ctx.params.id), input = await agreementInput(r), meta = await r.validateSet(AgreementRules.update())
       return jsonGuard(async () => { await Editor.apply(x, b, input, meta.reason, x.user!, int(meta.version)); return { agreement: await Editor.state(x, (await x.find('businesses', b.id))!) } })
     })
+  }
+
+  // ───── الأرشيفُ وورقُ المنصّة (أصنافُ C15) ─────
+  archiveInvoice(ctx: HttpContext) {
+    return platform(ctx, async (x) => {
+      const [shop, row] = await shopInvoice(x, ctx), ok = await Archive.archiveInvoice(x, row.id)
+      return { status: ok ? 200 : 422, json: { ok, archive: await Sends.archiveState(x, row), message: ok ? x.__('حُفظت نسخةُ الفاتورة في ملفّ الشركة.') : x.__('تعذّر حفظُ نسخة الفاتورة — أعد المحاولة، والسببُ في سجلّ النظام.'), ...(await fileState(x, shop, row)) } }
+    })
+  }
+  invoicePaper(ctx: HttpContext) {
+    return platform(ctx, async (x) => {
+      const invoice = await x.one('select * from invoices where number = $1 limit 1', [String(ctx.params.number)])
+      if (!invoice) throw new NotFound('invoices')
+      const html = await Archive.invoiceHtml(x, invoice)
+      if (html === null) throw new NotFound('')
+      return { json: { html, size: 'A4' } }
+    })
+  }
+  designPreview(ctx: HttpContext) {
+    return platform(ctx, async (x, r) => ({ json: { html: await Archive.sampleHtml(x, await r.validateSet(PaperRules.designPreview())), size: 'A4' } }))
   }
 
   // ───── ملفُّ الاشتراك ─────

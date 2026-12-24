@@ -10,7 +10,7 @@ const at = process.argv.indexOf('--only'), only = at > 0 ? new RegExp(process.ar
 const ACTORS = ['super', 'psales', 'admin_a', 'manager_a', 'accountant_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'c4_hr', 'c4_hrpay', 'c4_hrold', 'c4_settings', 'c4_mgr', 'c4_mgrview', 'c4_inbox', 'c4_admin2', 'c4_boutique', 'c4_nobiz', 'support:admin_a', 'support:admin_c']
 const PAGES = () => {
   const people = ['admin_a', 'manager_a', 'manual_a', 'c4_hr', 'c4_hrold', 'c4_mgr', 'c4_admin2', 'c4_sales', 'c4_off', 'removed_a', 'admin_b', 'super']
-  return ['/admin/branches', '/admin/branches?b=2&a=1&c[]=x&c[]=y%20z', '/admin/employees', '/admin/employees/create', ...people.flatMap((p) => [`/admin/employees/${id[p]}`, `/admin/employees/${id[p]}/edit`]), '/admin/employees/999999', '/admin/employees/99999999999999999999',
+  return ['/admin/branches', '/admin/branches?b=2&a=1&c[]=x&c[]=y%20z', '/admin/branches?a.b=1&a b=2&10=x&9=y', '/admin/employees', '/admin/employees/create', ...people.flatMap((p) => [`/admin/employees/${id[p]}`, `/admin/employees/${id[p]}/edit`]), '/admin/employees/999999', '/admin/employees/99999999999999999999',
     '/admin/activity', '/admin/activity?q=100%25', '/admin/activity?q=%20خصم_خاص%20', '/admin/activity?q=بمبلغ', '/admin/activity?q=موظف&page=2', '/admin/activity?action=updated', '/admin/activity?action=&q=', '/admin/activity?page=99', '/admin/activity?page=-1&q=0', '/profile', ...(EXTRA ?? [])].filter((p) => only.test(p))
 }
 const EXTRA = ['/admin/devices', '/admin/settings/templates/sale', '/admin/settings', ...['branches', 'employees', 'devices', 'activity', 'trash', 'policies', 'backup', 'chart'].map((x) => `/admin/settings?section=${x}`)]

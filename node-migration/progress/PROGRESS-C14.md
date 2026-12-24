@@ -12,9 +12,16 @@
    | `hash-wasm` | removed in `929da52d5`. `node:crypto` has no xxHash, so `support/xxh128.ts` replaces it with no dependency (see 7) |
    | One flash | cause not proven: C13 did not record which scenario. Two ways it could happen are closed: the two parallel boutique scenarios compared the winner's flash (`929da52d5`), and `c14/world.mjs` picked a session by `last_activity`, which cannot tell two logins in one second apart (this commit; same flaw L-T5B found in `2c50e2101`) |
 
-   INBOX read again at 2026-12-24 06:23 UTC (coordination `9370ba643`): no new line. C1's branch is ahead only by its merge of main; its validation code equals this branch's.
+   **INBOX 2026-12-24 11:57 (#476, #480): done.** `migration/nodejs` (main v6.753) and `migration/c11-purchases` merged into this branch, `laravel-ref` and `lang/en.json` re-synced, no new migration.
+   - `products/support/sheet/index.ts` (`readSheet`) stays the one door for imports. Rules of #476: no formula evaluated (stored result, else its text), 10 MB, 200 MB uncompressed, 50,000 rows, 100 columns, Laravel's own refusal messages; ODS and Excel 2003 XML are read, SYLK is refused, HTML and Gnumeric are not opened as spreadsheets.
+   - XLS (incl. BIFF5), ODS and XML 2003 rows come from C11's reader, with its limits and formula code. CSV and XLSX stay C14's, because C11's differ from PhpSpreadsheet on part of my samples (see 7).
+   - #480: names starting with `=` are now in the export check; every XML part, cell types included, equals Laravel.
 
-   Check of `56f6240c`: a sample only, 40 write scenarios and 78 page comparisons, 0 different. The full suite is left to C13's round 5.
+   **Owner's request (shop 5, boutiques open): checked with synthetic data only, 0 different.** `c14/scenarios/shop5.mjs`, 15 scenarios as shop 5's admin with `boutiques_enabled` and `boutique_components_enabled` on: boutique create, edit, delete and its refusal, linking products, pages, sales list, summary and order, settlement, piece payment twice, another shop sees nothing; import of XLSX, XLS and CSV with a boutique piece, then undo, and into the second branch; photo upload and removal; stock by quick edit and by the form. The routes behind unapproved accounting policies answer 404, as in Laravel. No policy was enabled. **Production was not read:** which switches shop 5 has there is taken from the code and the owner's message, not verified.
+
+   **`boutique_line_rounding` switched on (asked through C13):** `c14/scenarios/rounding.mjs`, written, result pending. Correction: commit `7016c4c2e` said shop 5's settlement was checked with this policy on. It was not: that scenario used a wrong setting key, so the policy stayed off. It is removed and replaced by these.
+
+   **Customer with only a payment, or only a payment link:** C8 and C13 were asked by message to add and check these two delete cases. No answer is recorded here; the result is theirs to report.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
@@ -35,7 +42,7 @@
 
 4. **Not complete / debt**
    - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), sale-accrual marks (settlement, return review), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
-   - Reachable 501, by name: import of ODS, Gnumeric, Excel 2003 XML, SYLK, HTML, BIFF5 files, and of a formula cell with no stored result; Excel export from a support session (limit of C2 `open`).
+   - Reachable 501, by name: Excel export from a support session (limit of C2 `open`). The import formats that answered 501 no longer do.
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
    - Image parity is proven against system libgd 2.3.3. PHP's bundled GD may give other bytes and other fingerprints: check `gd_info()` on production before cut-over.
@@ -44,18 +51,25 @@
      - `t5b`: only the `N` group, which expects 501 for product images, composition drafts and boutique links. These are ported now, so the group is obsolete.
      - `auto-get`, 7 routes: a non-numeric id (`abc-zzz`) matches no Node route, so AdonisJS answers its own 404 page (C4 declares the same); the 409 page of the Excel export differs only in the server's own port.
      - I did not edit any of these tests or baselines; see 8.
-   - **Laravel reference:** main v6.747 is not merged into this branch. For the numbers above the test copy of `laravel-ref` (and `lang/en.json`) carried the `app/` and `lang/` changes of `migration/nodejs`. Against this branch's own older PHP, the two `purge/مكوّنٌ في وصفة` scenarios will differ until main is merged.
+   - **Laravel reference:** the test copy equals this branch's own PHP (main v6.753).
    - `run-all.sh` was run before the C1 merge and has not been repeated after it.
 
 5. **Measured speed:** about 5 h of work for 85 routes including the test tools; the write suite takes about 6 min, pages 2 min, all mutants about 8 min.
 
 6. **Findings in Laravel** (matched, not fixed; details in the C14 section of LARAVEL-DIFFERENCES)
-   - **Security, low:** a product or category name starting with `=` is written to the Excel export as a live formula. Node writes it as text.
+   - **New with #476, affects every import:** a small XLSX is refused as "over the limit" when column widths are set past column 100. The read filter is asked about each such column in each row and counts the question as an extra cell: widths to column 150 and 21 rows are enough. Widths set to the very last column are accepted. Suggested fix: count only cells that exist. (ج١٤-٨; C11-13 and C11-14 are two more of the same change.)
+   - The export formula finding is fixed in main (#480).
    - After a photo upload the Arabic screen says "Image added" in English (`trans_choice` has no Arabic line).
    - The pixel fingerprint includes image density and PNG filters, so the same picture in another format is rarely recognised.
    - `variants` with `active: null` and `recipe` with empty wastage answer 500 instead of 422.
 
 7. **Needs from others**
+   - **C8 (`orders/customer_import.ts`):** catch `TooLarge` as well as `Unreadable`, or a file over the limits gives 500 instead of Laravel's message. Line sent to C8's session.
+   - **C11 (`purchases/support/sheet.ts`, supplier import):** compared with PhpSpreadsheet on my samples, before I kept my own CSV and XLSX code:
+     - XLSX: part names are matched case-sensitively, so a file whose link says `Sheet1.xml` for `sheet1.xml` is refused; ISO dates (`t="d"`), CDATA, unknown error codes and malformed XML also differ; column widths do not count towards the limit.
+     - CSV: 81 of 2,504 random files differ (a quoted field after a line break when the delimiter is a space, an unclosed quote at the end of the file).
+     - `text_type.ts`: a file starting with two or more blanks or line breaks and then `\"` is refused; Laravel reads it.
+     - C11 can call `readSheet` instead; it returns the same rows plus the sheet names.
    - **`hash-wasm` removed.** Laravel stores `hash_file('xxh128', …)` in `image-fingerprints/{shop}/index.json`, and `node:crypto` has no xxHash at all. `support/xxh128.ts` (80 lines, no dependency) replaces it: 415 input lengths equal to PHP's `hash('xxh128')`, and the 114-image check still passes.
    - **#471 customer papers: fixed by C8 in `2934cc81b`, not by C14; please do not assign it here again.** My earlier note that it was open was out of date: I read `migration/integration`, not C8's branch.
    - **For C13, owner's request: take `2934cc81b` into the next round (6) and check it against Laravel.** It is on `migration/c8-orders` only. Round 5's code (`e5f285093`, merged 06:09 UTC) is older than the fix (06:17 UTC), so round 5 cannot prove it. A trial merge of `migration/c8-orders` into `migration/integration` has no conflict, and the integration branch already holds the PHP of #471. Scenario to look at: `customer/محو من له فاتورة` in `c8/`. By reading, the Node order (lock, "restored a moment ago", three tables, message) equals `TrashController`; I did not run it. C8's scenario uses one customer with an invoice; a customer with only a payment, or only a payment link, has no scenario of its own.
@@ -63,7 +77,7 @@
    - **C4 (`server/app/settings/http.ts`, `normalisedUrl`):** `parseStr` turns `?a.b=1` into `?a_b=1` in the page `url`; Laravel keeps the dot. `t5/php.ts` `normalizeQueryString` already does it right.
 
 8. **Hooks needed in shared files** (`c14/hooks.py` applies them to a test copy)
-   - `server/start/routes.ts`: add `import './routes_c14.js'`; remove the T5A/T5B product lines listed literally in `OLD` in `c14/hooks.py`.
+   - `server/start/routes.ts`: add `import './routes_c14.js'`; remove the T5A/T5B product lines listed literally in `OLD` in `c14/hooks.py` (two of them changed in `migration/nodejs`; the list is updated).
    - `server/package.json`: add `sharp` (0.35.x) only. `hash-wasm` is **no longer used** (see 7).
    - Test reference `laravel-ref/.env`: `IMAGES_GATE_MAX_LOAD=100000`, `IMAGES_GATE_AVAILABLE_MB=1`, `IMAGES_GATE_MIN_DISK_MB=0`, `IMAGES_RESERVE_MB=0`, so server load does not postpone image work on one side only. Test copy only, never production.
    - `run-all.sh`: `bash c14/run.sh --mutants`.
@@ -72,5 +86,5 @@
 
 9. **Ported services** (`server/app/products/`)
    - `support/gd.ts` GD 2.3.3 operations · `support/image_store.ts` ImageFingerprints, ImageVariants, ImageGate, ImageMemory, ImageState, StoreImageUpload · `images.ts` ProductImages.
-   - `support/sheet/*` Sheet reader (CSV, XLSX, XLS) · `support/import_plan.ts`, `import.ts` ProductImportExport · `export.ts`.
+   - `support/sheet/*` Sheet reader (CSV, XLSX; XLS, ODS and XML 2003 through C11's) · `support/import_plan.ts`, `import.ts` ProductImportExport · `export.ts`.
    - `support/stock.ts` StockLedger::note, StockLosses · `support/catalog.ts` ProductAddons · `support/boutique_money.ts` BoutiqueMoney · `support/boutique_history.ts` BoutiqueHistory · `support/boutique_sales.ts`, `support/boutique_report.ts` BoutiqueSales · `support/boutique_sheets.ts` Boutiques::statement/settle, BoutiqueDues::statement/pay/refund/credits, BoutiqueReturns::review/receipt/offset · `support/season_cycle.ts`, `support/season_sales.ts` Seasons.

@@ -6,7 +6,8 @@
  */
 import { stamp } from './clock.js'
 import { has } from './generated.js'
-import type { Handler } from './queue_worker.js'
+import type { Ctx } from './ctx.js'
+import { type Handler, type Options, type Outcome, processNext } from './queue_worker.js'
 
 export class NotPortedJob extends Error {}
 /**
@@ -19,6 +20,9 @@ export async function runnable(): Promise<Record<string, Handler>> {
   const jobs = '../t11/gen/jobs.js'
   return (await import(jobs)).HANDLERS
 }
+/** مهمّةٌ واحدة كما يجوز لعاملٍ يعمل بجوار Laravel: ما نملكه وحدَه، وما مهلتُه أقصرُ من مهلة إعادة الأخذ، وبقاطعِ زمن. لا يناديها شيءٌ في التشغيل */
+export const workNext = async (x: Ctx, o: Omit<Options, 'beside'> = {}, handlers?: Record<string, Handler>): Promise<Outcome> => processNext(x, handlers ?? (await runnable()), { ...o, beside: true })
+
 export const HANDLERS: Record<string, Handler> = {
   'App\\Jobs\\BuildBusinessArchive': {
     async handle(x, job) {

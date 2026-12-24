@@ -4,6 +4,9 @@
  * c3/schedule-check.mjs يطابقه بمدخلات Laravel حقلًا حقلًا، ثمّ دقيقةً دقيقةً على 400 يوم.
  */
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { pocRoot } from '../t4/env.js'
 import { APP_TZ, type DateTime, now } from './clock.js'
 import { env } from './ctx.js'
 import { type Querier, acquireLock, releaseLock } from './laravel_queue.js'
@@ -121,10 +124,16 @@ export function assertSharedLocks(): void {
  * قفلُ التداخل يمنع أن يجري الطرفان معًا؛ وهذه تمنع أن يجري أحدُهما **بعد** الآخر في الموعد نفسِه. لا تحمي إلّا إن طالب الطرفان: يلزمها `->onOneServer()` في routes/console.php.
  */
 export const claimRun = async (q: Querier, e: Entry, t: DateTime): Promise<boolean> => (await acquireLock(q, mutexName(e) + t.setZone(APP_TZ).toFormat('HHmm'), 3600)) !== null
+/**
+ * DeployHold — ملفٌّ يكتبه حسابُ النشر في جذر Laravel ما دام يبدّل الكود (`.deploy-hold`، أو `DEPLOY_HOLD_FILE`). يُسأل قبل المطالبة، فلا يُستهلك موعدٌ أمسكه النشر.
+ * وLaravel يتجاهل ملفًّا جاوز نصفَ ساعةٍ إن كان الكودُ على قاعدته؛ وNode لا يعرف ذلك فيبقى ممسكًا ما بقي الملفّ: يقف ولا يخمّن.
+ */
+export const deployHolds = (): boolean => existsSync(env('DEPLOY_HOLD_FILE') || resolve(process.env.ABAAD_LARAVEL_ENV ? dirname(process.env.ABAAD_LARAVEL_ENV) : resolve(pocRoot, 'laravel-ref'), '.deploy-hold'))
 /** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. لا يناديها شيءٌ في التشغيل */
-export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'already-ran' | 'overlapping' | 'ran'> {
+export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'held' | 'already-ran' | 'overlapping' | 'ran'> {
   if (!owned.includes(e)) return 'not-ours'
   assertSharedLocks()
+  if (deployHolds()) return 'held'
   if (!(await claimRun(q, e, t))) return 'already-ran'
   return (await withoutOverlapping(q, e, work)) ? 'ran' : 'overlapping'
 }

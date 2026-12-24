@@ -14,7 +14,6 @@ use App\Support\Pdf;
 use App\Support\Sheet;
 use App\Support\SheetRefused;
 use App\Support\TenantExportGuard;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -91,7 +90,7 @@ class CustomerImportExportController extends Controller
     /* ============================ تصدير Excel ============================ */
     public function exportXlsx()
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = \App\Support\Exports\TextOnlyBinder::spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setRightToLeft(true);
         $sheet->setTitle(__('العملاء'));

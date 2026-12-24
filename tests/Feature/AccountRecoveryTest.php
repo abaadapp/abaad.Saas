@@ -9,7 +9,6 @@ use App\Models\PasswordRecoveryChallenge;
 use App\Models\PasswordRecoveryOtp;
 use App\Models\PosDevice;
 use App\Models\User;
-use App\Support\RecoveryEmail;
 use App\Support\RecoveryOtp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -198,9 +197,9 @@ class AccountRecoveryTest extends TestCase
             ->viewData('page')['props'];
 
         $this->assertStringNotContainsString($code, json_encode($props));
-        // والعنوان مُقنَّع لا كامل
-        $this->assertSame(RecoveryEmail::mask('owner@gmail.com'), $props['masked']);
-        $this->assertStringNotContainsString('owner@gmail.com', json_encode($props));
+        // ولا العنوانُ، ولو مُقنَّعًا: ظهورُه وحده يقول إنّ الحساب موجود (`RecoveryNeverSaysWhichAccountsExistTest`)
+        $this->assertArrayNotHasKey('masked', $props);
+        $this->assertStringNotContainsString('@gmail.com', json_encode($props));
     }
 
     /** وخمس محاولاتٍ خاطئة تُبطله */
@@ -226,9 +225,8 @@ class AccountRecoveryTest extends TestCase
         $challenge = $this->startFor($this->owner);
         $first = $this->codeFromMail();
 
-        // المهلة تُقاس من زمن الرمز — نُقدّمه إلى الماضي بدل الانتظار
-        PasswordRecoveryOtp::where('challenge_id', $challenge->id)
-            ->update(['created_at' => now()->subMinutes(5)]);
+        // بعد أن تمضي المهلة
+        $this->travel(61)->seconds();
         Mail::fake();
 
         $this->post(route('recovery.resend'), ['challenge' => $challenge->token])->assertRedirect();

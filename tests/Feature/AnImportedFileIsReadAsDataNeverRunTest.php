@@ -86,12 +86,18 @@ class AnImportedFileIsReadAsDataNeverRunTest extends TestCase
     /** يقيس الزمنَ والذاكرةَ حول قراءةٍ — بسقفٍ كريم لا يتزعزع على جهازٍ بطيء */
     private function measured(callable $read): mixed
     {
+        $limit = (int) ini_get('max_execution_time');
         set_time_limit(30);
         memory_reset_peak_usage();
         $before = memory_get_peak_usage();
         $t = microtime(true);
 
-        $out = $read();
+        try {
+            $out = $read();
+        } finally {
+            // الحدُّ على العمليّة كلِّها لا على هذا الاختبار: لو بقي لقتل ما يأتي بعده من اختبارٍ طويل (طباعةُ PDF)
+            set_time_limit($limit);
+        }
 
         $this->assertLessThan(5.0, microtime(true) - $t, 'القراءةُ تأخّرت');
         $this->assertLessThan(64 * 1024 * 1024, memory_get_peak_usage() - $before, 'القراءةُ استهلكت ذاكرةً كثيرة');

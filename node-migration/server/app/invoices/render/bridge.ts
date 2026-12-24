@@ -62,6 +62,9 @@ const wrapped = (e: any): never => {
   if (e instanceof PhpError || typeof e?.code !== 'string' || !/^[0-9A-Z]{5}$/.test(e.code)) throw e
   throw Object.assign(new PhpError('Illuminate\\Database\\QueryException', e.message), { code: e.code })
 }
+/** الطلبُ كما يقرؤه المولَّد: عنوانُه وترويساتُه ومعاملاتُ مساره */
+export const inputOf = (http: HttpContext, request: LaravelRequest, cookies?: Record<string, string>): Input =>
+  new Input(request, { url: http.request.url(), ip: http.request.ip(), params: http.params, route: http.route?.name ?? null, headers: http.request.headers(), cookies, query: queryOf(request) })
 /** سياقُ الفعل: المستخدمُ والجلسةُ والطلبُ وقاعدةٌ تسمع ما يُكتب */
 export async function acting<A>(asker: Asker, request: LaravelRequest, work: (request: Input) => Promise<A>): Promise<A | Redirect | Response> {
   const { http } = asker
@@ -71,7 +74,7 @@ export async function acting<A>(asker: Asker, request: LaravelRequest, work: (re
     return out
   }
   const spy = { query: heard(db as any), connect: async () => { const client = await db.connect(); return { query: heard(client as any), release: () => client.release() } } }
-  const input = new Input(request, { url: http.request.url(), ip: http.request.ip(), params: http.params, route: http.route?.name ?? null, headers: http.request.headers(), cookies: asker.cookies, query: queryOf(request) })
+  const input = inputOf(http, request, asker.cookies)
   const paint: Drawing = { db: spy as any, locale: asker.locale, baseUrl: `${http.request.protocol()}://${http.request.host()}`, request: input, session: new Map(Object.entries(asker.session).map(([k, v]) => [k, fromJs(v)])) }
   return released(() => withCtx(paint, async () => {
     if (asker.user !== null) ctx().user = paint.user = await User.query().find(asker.user)

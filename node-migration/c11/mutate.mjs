@@ -1,5 +1,5 @@
 // C11 — الطفرات: كلُّ شرطٍ وعاملِ حسابٍ وعمودٍ مكتوبٍ ونداءٍ وعزلِ متجرٍ في server/app/purchases يُفسَد وحده، ويجب أن يكشفه سيناريو أو صفحة.
-//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--left: ما بقي في results/mutants-left.json على كلّ ما يمرّ به] [--left --locks: ما بقي على السيناريوهات المتزامنة] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
+//   node c11/mutate.mjs [--part 0/2] [--only <نمطُ ملفّ>] [--line n] [--left: ما بقي في results/mutants-left.json على كلّ ما يمرّ به] [--left --pages: ما بقي على كلّ صفحةٍ وفاعل] [--left --locks: ما بقي على السيناريوهات المتزامنة] [--locks: نزعُ الأقفال وحده على السيناريوهات المتزامنة، ثلاثًا لكلٍّ]      (نسخةُ اختبارٍ وحدها؛ يعيد الملفّات والخادم كما كانا)
 // حكمُ Laravel يُحسب مرّةً لكلّ سيناريو، ثمّ يُعاد Node وحده بكلّ طفرةٍ على ما يمرّ بها من سيناريوهات حتى يختلف.
 import { execSync, spawn, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
@@ -8,12 +8,13 @@ import { instrument } from './instrument.mjs'
 import { compare, NODE, side } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { reads } from './reads.mjs'
+import { everyPage } from './pages_list.mjs'
 import { id, L, N, OUT, POC, rewind, world } from './world.mjs'
 // الجزءُ من نصّ الطفرة لا من رقمها: الرقمُ يتبدّل بتبدّل أيّ ملفّ، فتسقط طفراتٌ بين جزأين شُغّلا على نسختين
 const share = (m) => [...`${m.file}:${m.kind}:${m.text}:${m.to}`].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % parts
 const opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
 const [part, parts] = opt('--part', '0/1').split('/').map(Number), only = new RegExp(opt('--only', '.'))
-const LOCKS = process.argv.includes('--locks'), LINE = opt('--line', null), LEFT = process.argv.includes('--left') && new Set(JSON.parse(readFileSync(resolve(OUT, 'mutants-left.json'))).map((m) => `${m.file}:${m.kind}:${m.text}:${m.to}`))
+const PAGES = process.argv.includes('--pages'), LOCKS = process.argv.includes('--locks'), LINE = opt('--line', null), LEFT = process.argv.includes('--left') && new Set(JSON.parse(readFileSync(resolve(OUT, 'mutants-left.json'))).map((m) => `${m.file}:${m.kind}:${m.text}:${m.to}`))
 const DIR = resolve(POC, 'server/app/purchases'), KEEP = resolve(OUT, 'purchases-original'), PORT = process.env.ABAAD_NODE_PORT ?? 3333
 if (existsSync('/home/user') && DIR.startsWith('/home/user')) throw new Error('هذه نسخةُ العمل لا نسخةُ الاختبار')
 const mine = () => execSync('pgrep -u "$(id -u)" node; pgrep -u "$(id -u)" MainThread; true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(resolve(POC, 'server')) && /ace|bin\/server/.test(readFileSync(`/proc/${p}/cmdline`, 'utf8')) } catch { return false } })
@@ -30,8 +31,8 @@ const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), surviv
 try {
   const sites = instrument(DIR)
   await restart()
-  await world(actorsOf([...scenarios({}), ...reads({})]), async () => {
-    const defs = [...reads(id), ...scenarios(id)].filter((d) => d.steps.some((s) => s.parallel) === LOCKS), at = new Map()
+  await world(actorsOf(PAGES ? everyPage({}) : [...scenarios({}), ...reads({})]), async () => {
+    const defs = PAGES ? everyPage(id) : [...reads(id), ...scenarios(id)].filter((d) => d.steps.some((s) => s.parallel) === LOCKS), at = new Map()
     let run = 0
     for (const d of defs) {
       d.l = await side(L, d)
@@ -73,6 +74,6 @@ try {
 } finally {
   cpSync(KEEP, DIR, { recursive: true }); await restart()
 }
-writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched, ...(LOCKS ? { list } : {}) }, null, 1))
+writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (PAGES ? 'pages-' : LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched, ...(LOCKS ? { list } : {}) }, null, 1))
 console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length}، متقلّب ${flaky} — ${secs()}s`)
 process.exit(0)

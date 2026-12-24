@@ -74,7 +74,11 @@ const orders = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.sli
 export async function side(base, def) {
   // متزامنٌ يقرّر ترتيبُه نتيجتَه (either): مرجعُه كلُّ ترتيبٍ ممكنٍ في Laravel واحدًا بعد واحد، ويجب أن يساوي Node أحدَها
   if (def.either && base === L) { const alts = []; for (const order of orders(def.steps[0].parallel)) alts.push(await side(L, { ...def, either: false, steps: order.map((s) => ({ ...s })) })); return { alts } }
-  if (def.read) return { replies: [await send(base, def.steps[0], def.as)], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
+  if (def.read) {
+    const reply = await send(base, def.steps[0], def.as)
+    if (reply.status === 302 && def.as) await fetchPage(L, await actor(def.as), '/admin/suppliers') // وميضُ التحويل لا يُترك للصفحة التالية
+    return { replies: [reply], sessions: {}, rows: {}, files: {}, live: [], broken: [] }
+  }
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)

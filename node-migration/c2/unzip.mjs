@@ -16,6 +16,9 @@ export function unzip(buf) {
 export function xlsxDiff(a, b) {
   const [x, y] = [unzip(a), unzip(b)]
   if ([...x.keys()].join() !== [...y.keys()].join()) return `الأجزاء ${[...x.keys()]} ≠ ${[...y.keys()]}`
+  // وقتُ إنشاء الملفّ بالثانية: وجودُه وشكلُه ومنطقتُه يُقارَن، وفرقُه لا يتجاوز دقيقة؛ ثمّ يُوحَّد كي لا يحجب ما بعده
+  const core = 'docProps/core.xml', AT = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00<)/g
+  if (x.has(core)) { const [s, t] = [x, y].map((m) => (m.get(core).match(AT) ?? []).map((v) => Date.parse(v + 'Z'))); if (s.length !== 2 || t.length !== 2 || s.some((v, i) => Math.abs(v - t[i]) > 60000)) return `وقتُ الإنشاء ${x.get(core).slice(-400)} ≠ ${y.get(core).slice(-400)}`; for (const m of [x, y]) m.set(core, m.get(core).replace(AT, 'T')) }
   for (const [k, v] of x) if (v !== y.get(k)) { let i = 0; const w = y.get(k); while (v[i] === w[i]) i++; return `${k}@${i} «${v.slice(Math.max(0, i - 60), i + 60)}» ≠ «${w.slice(Math.max(0, i - 60), i + 60)}»` }
   return null
 }

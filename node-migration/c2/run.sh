@@ -14,6 +14,7 @@ grep -q "routes_c2" server/start/routes.ts || { echo "FAIL  c2: أسطرُ PROGR
 PGOPTIONS="-c enable_indexscan=off" bash servers.sh restart-node > /dev/null
 node c2/map.mjs --check || fail=1
 php c2/constants.php --check || fail=1
+php c2/plain_parts.php --check || fail=1
 node c2/fn.mjs --scale "${C2_SCALE:-1}" --jobs 4 > results/c2/fn.log 2>&1 || fail=1
 grep -E "^FAIL|✗|^C2-FN" -A2 results/c2/fn.log | head -40
 node --no-warnings c2/check_money.mjs || fail=1   # حسابٌ ثالث مستقلّ لمتجر سعود

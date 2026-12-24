@@ -76,7 +76,7 @@ try {
     await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null where id = (select max(id) from invoices)`)
     await q(`update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc1.id}`)
     await q(`update platform_documents set token = '${T32}', token_hash = ${H(T32)}, copy_key_hash = ${H('copy-key')} where id = (select max(id) from platform_documents)`)
-    const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encodeURIComponent(encryptLaravelCookie('abaad_signed_copy', v, appKey)) })
+    const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encryptLaravelCookie('abaad_signed_copy', v, appKey) })
     for (const p of PUB) { await pair('guest', p); await pair('admin_a', p); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
     for (let i = 0; i < 3 && PUB.some((p) => p.startsWith('/sign')); i++) { await q("update cache set value = 'i:30;' where key like '%sign-paper%' and key not like '%:timer'"); await pair('guest', `/sign/${T32}/pdf`, { tag: ' بلغ الحدّ' }); await flush() }
     await q("delete from cache where key like '%sign-paper%' or key like '%signup-quote%' or key like '%platform-invoice%'")

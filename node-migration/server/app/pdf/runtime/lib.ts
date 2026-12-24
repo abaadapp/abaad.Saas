@@ -480,7 +480,7 @@ export const crc32 = (x: any): number => {
 }
 export const hash = (a: any, x: any): string => createHash(s(a)).update(bytes(x)).digest('hex')
 export const hash_hmac = (a: any, x: any, k: any, raw: any = false): any => {
-  const h = createHmac(s(a), s(k)).update(bytes(x))
+  const h = createHmac(s(a), bytes(k)).update(bytes(x))
   return t(raw) ? h.digest() : h.digest('hex')
 }
 export const hash_equals = (a: any, b: any): boolean =>

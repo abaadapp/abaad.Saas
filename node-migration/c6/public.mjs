@@ -98,6 +98,7 @@ async function headers(path) {
   const [l, m] = await Promise.all([L, N].map(async (b) => { await q("delete from cache where key like '%:timer' or value ~ '^i:'"); const r = await fetch(b + path); await r.arrayBuffer(); return Object.fromEntries([...r.headers].filter(([k]) => !SKIP.has(k) && !k.startsWith('x-ratelimit')).map(([k, v]) => [k, v.toLowerCase()])) }))
   return [...new Set([...Object.keys(l), ...Object.keys(m)])].filter((k) => l[k] !== m[k]).map((k) => `${k}: L=${l[k]} N=${m[k]}`)
 }
+const SEAL = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' }
 let bad = 0, n = 0
 await world([], async () => {
   const p = spawnSync('php', [resolve(POC, 'c6/seed_public.php')], { encoding: 'utf8', maxBuffer: 1 << 27 })
@@ -108,7 +109,11 @@ await world([], async () => {
   const all = scenarios(ids)
   if (process.argv.includes('--mutants')) return void (bad = await mutate(MUTANTS, async (scope) => { for (const def of all.filter((d) => scope.split(',').some((w) => d.name.includes(w)))) if ((await run(def)).diffs.length) return def.name; if (scope === 'الترويسات') for (const [name, path] of pagesOf(ids)) if ((await headers(path)).length) return 'ترويسات ' + name; return false }))
   for (const def of all.filter((d) => d.name.includes(want))) {
-    const r = await run(def); n++; if (r.diffs.length) bad++
+    const r = await run(def); n++
+    // ترويساتُ الأمان على كلّ ردٍّ بلا استثناء (قرارُ المالك 2026-12-24، ج٤-٩): ما يغفله Laravel في 419 و429 يجب أن يحمله Node
+    r.diffs = r.diffs.filter((d) => !(SEAL[d.path?.replace('header.', '')] && d.laravel === '«absent»' && d.node === SEAL[d.path.replace('header.', '')]))
+    r.n?.replies.flat().forEach((x) => { for (const [k, v] of Object.entries(SEAL)) if (x.headers && x.headers[k] !== v) r.diffs.push({ path: `${x.status} بلا ترويسة الأمان ${k}`, laravel: v, node: x.headers[k] }) })
+    if (r.diffs.length) bad++
     console.log(`${r.diffs.length ? 'FAIL' : 'PASS'}  ${def.name} [${r.status}]`)
     if (process.argv.includes('--html')) for (const d of r.diffs.filter((x) => x.path === 'body-html')) { const [a, b] = [r.l, r.n].map((x) => x.replies[d.step].text.replace(/127\.0\.0\.1:\d+/g, 'H').replace(/[A-Za-z0-9]{40}/g, 'T')); let i = 0; while (a[i] === b[i]) i++; console.log('   html', JSON.stringify([a.slice(i - 80, i + 160), b.slice(i - 80, i + 160)])) }
     for (const d of r.diffs.slice(0, 4)) console.log(`   ✗ ${d.step !== undefined ? `#${d.step} ` : ''}${d.path}\n      L ${String(d.laravel).slice(0, 500)}\n      N ${String(d.node).slice(0, 500)}`)

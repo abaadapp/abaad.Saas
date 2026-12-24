@@ -26,6 +26,7 @@ while (($line = fgets($in)) !== false) {
     foreach ($v['session'] ?? [] as $k => $x) { session()->put($k, $x); }
     $rnd = 0; Illuminate\Support\Str::createRandomStringsUsing(function ($n) use (&$rnd) { return str_pad('R'.(++$rnd), $n, 'x'); });
     DB::beginTransaction();
+    if ($v['sql'] ?? []) { DB::statement('select pg_advisory_xact_lock(15)'); } // كما في draw.mjs
     try {
         foreach ($v['sql'] ?? [] as $s) { try { DB::transaction(fn () => DB::statement($s)); } catch (Illuminate\Database\QueryException $q) { if ($q->getCode() === '40P01') { throw $q; } } } // ما ترفضه القاعدةُ يُترك في الطرفين
         $res = ['out' => $ops[$v['op']]($v)];

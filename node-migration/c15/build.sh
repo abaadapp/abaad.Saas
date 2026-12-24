@@ -3,7 +3,7 @@
 #   bash c15/build.sh build|start|stop      (بعد start: ‎C15_NODE_VERSION=$(bash c15/build.sh version) node c15/http.mjs‎ وnode c15/portal.mjs)
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
-B="${C15_BUILD:-$HOME/build-$ABAAD_POC_DB}"; cd "$POC"
+B="${C15_BUILD_DIR:-$HOME/build-$ABAAD_POC_DB}"; cd "$POC"
 case "${1:-}" in
   build)
     (cd server && node scripts/prepare-lang.mjs && node scripts/prepare-manifest.mjs && node ace build ${C15_BUILD_FLAGS:-}) > results/c15/build.log 2>&1 || { grep "error TS" results/c15/build.log; echo "FAIL  c15 build"; exit 1; }

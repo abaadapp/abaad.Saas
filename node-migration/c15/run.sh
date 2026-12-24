@@ -1,14 +1,15 @@
 #!/bin/bash
 # C15 — الأوراقُ كاملةً: المولَّد كما في مصدره، HTML بايتًا ببايت، QR، المحرّكُ أمام mPDF، صلابتُه، والمساراتُ على الخادمين. يخرج بـ1 عند أيّ سقوط.
 #   bash c15/run.sh                 يبذر ويختبر ويعيد القاعدة        C15_KEEP=1  القاعدة مبذورة وتبقى
-#   C15_MUTANTS=1                   الطفرات أيضًا (3 دقائق)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow
-#   ABAAD_PDF_NO_SANDBOX=1          في حاويةٍ تمنع صندوقَ Chromium وحدها
+#   C15_MUTANTS=1                   الطفرات أيضًا (3 دقائق)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow fonttools
+#   C15_BUILD=1                     مساراتُ الورق من نسخة البناء (build.sh) بدل خادم التطوير
+#   ABAAD_PDF_NO_SANDBOX=1          في حاويةٍ تمنع صندوقَ Chromium وحدها؛ والأصلُ أنّه مفتوح
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; fail=0; O=results/c15; mkdir -p $O/pdf; PY="${C15_PYTHON:-python3}"; t0=$SECONDS
 bad() { echo "FAIL  c15: $1"; fail=1; }
 grep -q "routes_c15" server/start/routes.ts || { echo "FAIL  c15: السطر import './routes_c15.js' غائبٌ من server/start/routes.ts"; exit 1; }
-"$PY" -c 'import pymupdf, pypdf, zxingcpp, numpy, PIL' 2>/dev/null || { echo "FAIL  c15: مكتباتُ المقارنة غائبة — C15_PYTHON (pip install pymupdf pypdf zxing-cpp numpy pillow)"; exit 1; }
+"$PY" -c 'import pymupdf, pypdf, zxingcpp, numpy, PIL, fontTools' 2>/dev/null || { echo "FAIL  c15: مكتباتُ المقارنة غائبة — C15_PYTHON (pip install pymupdf pypdf zxing-cpp numpy pillow fonttools)"; exit 1; }
 [ -n "${C15_KEEP:-}" ] || bash c15/db.sh seed > $O/seed.log 2>&1 || { tail -20 $O/seed.log; echo "FAIL  c15: البذور"; exit 1; }
 bash c15/generate.sh --check > $O/generate.log 2>&1 || { tail -5 $O/generate.log; bad 'المولَّد يخالف مصدره'; }
 node --no-warnings c15/lint.mjs || bad 'دالّةٌ مجهولة'
@@ -18,14 +19,21 @@ bash c15/envs.sh > $O/envs.log 2>&1 || { grep -A3 '✗' $O/envs.log | head -20 |
 node --no-warnings c15/qr.mjs || bad 'QR'
 node --no-warnings c15/offline.mjs > $O/offline.log 2>&1 || { cat $O/offline.log | head -10; bad 'الرسمُ بلا طلب'; }; tail -1 $O/offline.log
 node --no-warnings c15/engine.mjs > $O/engine.log 2>&1 || { grep '✗' $O/engine.log; bad 'صلابةُ المحرّك'; }; tail -1 $O/engine.log
+[ "${ABAAD_PDF_NO_SANDBOX:-}" = 1 ] || node --no-warnings c15/sandbox.mjs | tail -1 | grep . || bad 'عزلُ Chromium'
 # الطبقة B: mPDF على أربع عمليّات، ثمّ المحرّك، ثمّ المقارنة
 rm -f $O/pdf/*; node --no-warnings c15/jobs.mjs || bad 'المهمّات'
 split -n r/4 -d --additional-suffix=.jsonl $O/pdf/jobs.jsonl $O/pdf/part-
 for i in 00 01 02 03; do php c15/mpdf.php $O/pdf/part-$i.jsonl $O/pdf > $O/mpdf-$i.log 2>&1 & done; wait
 node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 "$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
+"$PY" c15/digits.py $O/pdf || bad 'أرقامُ mPDF أمام أرقام Chromium'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
-bash servers.sh start > /dev/null; node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
+if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi
+node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
+node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal.log | head -14 | cut -c1-500; bad 'بوّابةُ العملاء'; }; tail -1 $O/portal.log
+node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
+rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'
+[ -z "${C15_NODE_VERSION:-}" ] || bash c15/build.sh stop
 [ -n "${C15_KEEP:-}" ] || bash c15/db.sh restore > /dev/null || bad 'إعادةُ القاعدة'
 [ $fail = 0 ] && echo "PASS  c15 ($((SECONDS - t0))ث)" || echo "FAIL  c15 ($((SECONDS - t0))ث)"
 exit $fail

@@ -8,7 +8,8 @@ export async function draw(c) {
   let rnd = 0; F.setRandomBytes((n) => Buffer.alloc(n, 7)); setRandom((n) => `R${++rnd}`.padEnd(n, 'x'))
   const client = await db.connect()
   try {
-    await client.query('begin'); for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch (e) { await client.query('rollback to savepoint q'); if (e.code === '40P01') throw e } }
+    await client.query('begin'); if (c.sql?.length) await client.query('select pg_advisory_xact_lock(15)') // من يعدّل صفوفًا يدخل وحده: لا تتعارك عمليّاتُ الاختبار
+    for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch (e) { await client.query('rollback to savepoint q'); if (e.code === '40P01') throw e } }
     return await withCtx({ db: client, tx: true, locale: c.locale ?? 'ar', now: c.now ? nowOf(c.now) : null, baseUrl: laravelBase, console: true, request: new Req(R.fromJs(c.query ?? {}) ), session: new Map(Object.entries(c.session ?? {})) }, async () => {
       const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
       if (c.user) ctx().user = await (await import('../server/app/pdf/generated/classes/User.ts')).User.query().find(c.user)

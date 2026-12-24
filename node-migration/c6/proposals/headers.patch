@@ -64,3 +64,28 @@
      if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
        ctx.response.status(status).removeHeader('content-type')
        ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')
+--- a/node-migration/server/app/settings/headers.ts
++++ b/node-migration/server/app/settings/headers.ts
+@@ -31,7 +31,10 @@
+     // ‎url('/')‎ في Laravel بلا شرطةٍ أخيرة
+     if (has('location'))
+       response.header('Location', has('location').replace(/^(\w+:\/\/[^/]+)\/$/, '$1'))
+-    if (has('cache-control') === '') response.header('Cache-Control', 'no-cache, private')
++    // ‎ResponseHeaderBag::computeCacheControlValue‎: الغائبُ «no-cache, private»، وما لم يُسمِّ نطاقَه يُزاد له «private»
++    const cache = has('cache-control')
++    if (cache === '') response.header('Cache-Control', 'no-cache, private')
++    else if (!/(^|[\s,])(public|private|s-maxage)\b/.test(cache)) response.header('Cache-Control', `${cache}, private`)
+     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
+     else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
+     response.removeHeader('Vary')
+--- a/node-migration/server/app/purchases/http.ts
++++ b/node-migration/server/app/purchases/http.ts
+@@ -88,7 +88,7 @@
+   else
+     ctx.response
+       .status(409)
+-      .header('Cache-Control', 'no-store')
++      .header('Cache-Control', 'no-store, private')
+       .header('content-type', 'text/html; charset=UTF-8')
+       .send(stalePage(locale, message, reason, routeUrl('admin.dashboard')))
+   return true

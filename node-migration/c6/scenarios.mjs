@@ -6,7 +6,7 @@ import rounding from './scenarios_rounding.mjs'
 import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
-function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
+export function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
   const obj = { id: 7001, amount_cents: link?.cents, currency: 'OMR', created_at: '2026-12-23T10:00:00.000000', error_occured: false, has_parent_transaction: false, integration_id: 1, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false,
     is_live: true, owner: 5, pending: false, success: true, order: { id: Number(link?.order ?? 0), merchant_order_id: link?.reference }, source_data: { pan: '2346', sub_type: 'MasterCard', type: 'card' }, data: { message: 'Approved' }, ...more }
   const flat = FIELDS.map((f) => f.split('.').reduce((v, k) => v?.[k], obj)).map((v) => (v === undefined || v === null ? '' : String(v))).join('')

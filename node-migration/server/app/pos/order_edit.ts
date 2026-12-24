@@ -13,8 +13,10 @@ import { working, type Row, type Work } from './support/work.js'
 
 /** معاملٌ معلنٌ ‎`int`‎ في الدالّة: غيرُ العدد TypeError ‏(500) */
 function intParam(v: unknown): number {
-  if (!/^\s*[+-]?\d{1,18}\s*$/.test(String(v))) throw new TypeError('Argument must be of type int, string given')
-  return Number(v)
+  const s = String(v), n = Math.trunc(Number(s))
+  // نصٌّ عشريّ يُقبل ويُقطع كسرُه (‎1.0‎ و‎1e0‎ و‎1.5‎)
+  if (!/^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/.test(s) || Math.abs(n) >= 2 ** 63) throw new TypeError('Argument must be of type int, string given')
+  return n
 }
 async function find(x: Work, c: Ctx): Promise<Row> {
   const o = await x.one('select * from orders where business_id = $1 and is_held = false and ($2::bigint is null or branch_id = $2) and number = $3 limit 1', [c.bid, c.branchId, String(c.http.params.number)])

@@ -56,6 +56,10 @@ $device('tilloff2', 1, 2, 'ملغًى في الثاني', ['status' => PosDevice
 $cookies['bad'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).$t1->id.'|wrong', false));
 $cookies['huge'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'99999999999999999999|x', false));
 $cookies['power'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'1e0|'.str_pad('till1', 64, 'k'), false));
+$cookies['word'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'abc|x', false));
+// «تذكّرني» بلا جلسة: كعكةُ الحارس كما يكتبها SessionGuard
+$recall = App\Models\User::withoutGlobalScopes()->findOrFail($id['cashier_a']); DB::table('users')->where('id', $recall->id)->update(['remember_token' => str_repeat('r', 60)]);
+$cookies['remember'] = ($name = auth()->guard('web')->getRecallerName()).'='.urlencode(app('encrypter')->encrypt(CookieValuePrefix::create($name, app('encrypter')->getKey()).$recall->id.'|'.str_repeat('r', 60).'|'.$recall->password, false));
 $cookies['nopipe'] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).'12', false));
 
 // ── الزبائن

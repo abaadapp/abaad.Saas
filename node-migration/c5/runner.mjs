@@ -27,6 +27,8 @@ const kept = async (jar) => {
   const p = jar?.sid ? await payload(jar.sid) : null
   if (!p) return p
   const { _previous, _token, ...rest } = p
+  // الصفحةُ السابقة بلا مضيفها: لكلّ نظامٍ منفذُه
+  if (_previous) rest._previous = { ..._previous, url: _previous.url && String(_previous.url).replace(/^https?:\/\/[^/]+/, '') }
   if (rest._flash) rest._flash = { ...rest._flash, old: [...(rest._flash.old ?? []), ...(rest._flash.new ?? [])].sort(), new: [] }
   return JSON.parse(canon(rest))
 }
@@ -104,7 +106,7 @@ export function judge(def, l, n) {
   const diffs = []
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   // جلسةٌ يهدمها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
-  if (def.node) { const ok = node.every((x) => x === def.node) && !Object.keys(n.rows).length; return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node }], statuses, node, wrote: '' } }
+  if (def.node) { const ok = node.every((x) => x === def.node) && (!def.nodeTo || n.replies.flat().every((r) => def.nodeTo.test(r.location ?? ''))) && !Object.keys(n.rows).length; return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node }], statuses, node, wrote: '' } }
   // نصٌّ لا يُنقل عمدًا (تسريبُ SQL): يُقارَن ما حوله
   const mask = (v) => (!def.mask ? v : typeof v === 'string' ? v.replace(def.mask, '«رفض»') : JSON.parse(JSON.stringify(v ?? null).replace(def.mask, '«رفض»')))
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }

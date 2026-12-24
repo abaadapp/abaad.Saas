@@ -11,7 +11,7 @@ await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).re
 const core = createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core/services/app')
 const { setApp } = await import(pathToFileURL(core).href); setApp({ makePath: (...p) => resolve(POC, 'server', ...p), booted: () => {}, container: { make: async () => ({}) } })
 const M = (f) => import(pathToFileURL(resolve(POC, 'server/app', f)).href)
-const [Receipts, Loyalty, Stock, Flags, Coupons, Custom, Lines, Money, Round, Quote, Php, Ret] = await Promise.all(['pos/support/receipts.js', 'pos/support/loyalty.js', 'pos/support/till_stock.js', 'pos/support/flags.js', 'pos/support/coupons.js', 'pos/support/custom.js', 'pos/support/lines.js', 't3/money.js', 't5/round.js', 't3/loyalty.js', 'reports/php.js', 't3d/ret.js'].map(M))
+const [Receipts, Loyalty, Stock, Flags, Coupons, Custom, Lines, Money, Round, Quote, Php, Ret, Json] = await Promise.all(['pos/support/receipts.js', 'pos/support/loyalty.js', 'pos/support/till_stock.js', 'pos/support/flags.js', 'pos/support/coupons.js', 'pos/support/custom.js', 'pos/support/lines.js', 't3/money.js', 't5/round.js', 't3/loyalty.js', 'reports/php.js', 't3d/ret.js', 'pos/support/json.js'].map(M))
 const rng = mulberry32(5), pick = (a) => a[Math.floor(rng() * a.length)], chance = (p) => rng() < p, int = (a, b) => a + Math.floor(rng() * (b - a + 1))
 const money = (max = 200) => (chance(0.1) ? 0 : chance(0.3) ? int(0, max) : Math.round(rng() * max * 1000) / 1000)
 const times = (n, fn) => Array.from({ length: n }, fn)
@@ -55,6 +55,8 @@ const S = {
   units: [() => times(3000, () => [pick([money(50), rng() * 9, 3.00004, 3.00005, 2.99999, 0])]), Round.units],
   view: [() => ['ar', 'en'].flatMap((l) => times(800, () => [l, details()])), (d, l) => Custom.view({ locale: l }, d)],
   resumeFields: [() => times(1500, () => [details()]), Custom.resumeFields],
+  // النصُّ نفسُه لا معناه: ‎5.0‎ و‎1.0e+15‎ و‎-0.0‎ و‎\/‎ وحدودُ العلمَين
+  json: [() => { const f = (x) => ({ $f: String(x) }), all = ['-0', 0, 5, -5, 1.5, 0.0001, 0.00009999, 0.00001, -0.00002, 1e14, 999999999999999, 1e15, 1.5e15, 1.25e20, -1e16, 123456.789, 0.1, 1 / 3].map(f), ints = [0, 7, -3, 1e15, 9007199254740991, -9007199254740991]; return [{}, { u: 1 }, { s: 1 }, { z: 1 }, { u: 1, s: 1, z: 1 }].flatMap((o) => [...all, ...ints, null, true, false, 'أ/ب "ج"\n\u2028é😀', '', [], all, [ints, [all[2]]], { 'ا/x': all[2], b: [null, { c: all[11] }] }].map((v) => [v, o])) }, (v, o) => { const real = (x) => (Array.isArray(x) ? x.map(real) : x && typeof x === 'object' ? ('$f' in x ? Json.float(Number(x.$f)) : Object.fromEntries(Object.entries(x).map(([k, y]) => [k, real(y)]))) : x); return Json.json(real(v), { unicode: Boolean(o.u), slashes: Boolean(o.s), zero: Boolean(o.z) }) }],
 }
 const cases = []
 for (const [f, [make]] of Object.entries(S)) if (!process.argv[2] || process.argv[2].startsWith('--') || process.argv[2] === f) for (const a of make()) cases.push(f === 'view' ? { f, a: [a[1]], l: a[0] } : { f, a })

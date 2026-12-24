@@ -17,6 +17,7 @@ $F = [
     'discountFor' => fn ($k, $s) => (new Coupon)->forceFill($k)->discountFor($s), 'identity' => fn ($c, $p) => CouponLimits::identity($c === null ? null : $customer($c), $p),
     'kept' => fn (...$a) => TillRedemption::kept(...$a), 'document' => fn (...$a) => VatLines::document(...$a)['tax'], 'baisa' => fn ($x) => Baisa::of($x),
     'effective' => fn ($q, $w) => (new RecipeItem)->forceFill(['quantity' => $q, 'wastage_percent' => $w])->effectiveQuantity(), 'units' => fn ($q) => Recipe::units($q),
+    'json' => fn ($v, $o) => json_encode($v, (empty($o['u']) ? 0 : JSON_UNESCAPED_UNICODE) | (empty($o['s']) ? 0 : JSON_UNESCAPED_SLASHES) | (empty($o['z']) ? 0 : JSON_PRESERVE_ZERO_FRACTION)),
     'view' => fn ($d) => CustomArrangement::view($d), 'resumeFields' => fn ($d) => CustomArrangement::resumeFields($d),
 ];
 $in = fopen($argv[1], 'r'); $out = fopen($argv[2], 'w');

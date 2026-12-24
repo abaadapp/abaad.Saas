@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 DB::table('businesses')->where('id', 5)->update(['boutiques_enabled' => true, 'boutique_components_enabled' => true]);
 $lama = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 لمى', 'commission_rate' => 20, 'active' => true]);
-$reem = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 ريم', 'commission_rate' => 10, 'active' => true]);
+$reem = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 ريم', 'commission_rate' => 10, 'active' => true] + (getenv('C8_POLICIES') ? ['presentation' => Boutique::CLASS_PRINCIPAL] : []));
 $lama->update(['returns_terms' => App\Support\BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'ع 1']);
 $piece = function (string $name, float $price, Boutique $of) use ($call, $ownerE, $be) { $call($ownerE, 'POST', '/admin/products', ['name' => $name, 'price' => $price, 'sku' => null, 'barcode' => null, 'category_id' => null, 'cost' => 0, 'quantity' => 200, 'tracks_stock' => true], $be); $p = Product::where('business_id', 5)->where('name', $name)->firstOrFail(); $p->update(['boutique_id' => $of->id]); return $p->fresh(); };
 $perfume = $piece('C8 عطر لمى', 50, $lama); $silver = $piece('C8 فضّة لمى', 7, $lama); $scarf = $piece('C8 وشاح ريم', 12, $reem);

@@ -70,6 +70,7 @@ export function limitIn(middleware: string[]): [number, number, string] | null {
 export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }, locale: string) {
   const h = { 'X-RateLimit-Limit': v.limit, 'X-RateLimit-Remaining': 0, 'Retry-After': v.retryAfter, 'X-RateLimit-Reset': now() + v.retryAfter }
   for (const [k, x] of Object.entries(h)) ctx.response.header(k, String(x))
+  ctx.response.header('Cache-Control', 'no-cache, private')
   const json = expectsJson((n) => ctx.request.header(n))
   return ctx.response.status(429).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: 'Too Many Attempts.' }) : (K.TOO_MANY as any)[locale])
 }

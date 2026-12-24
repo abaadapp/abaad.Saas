@@ -5,8 +5,7 @@ import { mbStrlen, trim } from '../core/validation/php.js'
 import { strLimit } from '../console/support/str.js'
 import type { Ctx } from '../settings/http.js'
 import { laravelBase, pocRoot } from '../t4/env.js'
-import { falsy, group, rows, count, type Row, type Settings } from './base.js'
-import { SHOWN } from './catalog.js'
+import { falsy, group, type Row, type Settings } from './base.js'
 import { K } from './constants.js'
 import { canonical } from './domains.js'
 import type { Identity } from './merchant_data.js'
@@ -16,8 +15,6 @@ import { serves, theme, url as platformUrl, fallbackUrl, cfg } from './storefron
 import * as W from './site_builder.js'
 import * as P from './site_preview.js'
 import { heroImage } from './store_lists.js'
-import { customPages, hasPage } from './store_parts.js'
-import type { Site } from './json.js'
 
 type T = Ctx['t']
 const S = K.StoreSeo, X = K.Seo, F = K.Storefront
@@ -25,80 +22,28 @@ const S = K.StoreSeo, X = K.Seo, F = K.Storefront
 /** ‎Storefront::canonical($slug)‎ بلا رقم المتجر: صفحتُه البسيطة عند أبعاد لا نطاقُه */
 const slugUrl = (s: string | null) => (s === null ? null : cfg.subdomains() ? platformUrl(s) : fallbackUrl(s))
 export function simple(b: Row, site: Settings) {
-  const saved = site[S.SAVED_AT] !== '', headline = falsy(trim(site.store_headline)) ? (b.name ?? '') : trim(site.store_headline), about = trim(site.store_about)
-  const mine = (k: string) => (saved ? trim(site[k]) : ''), desc = mine('store_seo_desc'), title = mine('store_seo_title')
-  return { title: falsy(title) ? headline : title, description: strLimit(falsy(desc) ? (about !== '' ? about : headline) : desc, 155), index: !saved || site.store_seo_index === '1', canonical: slugUrl(b.site_slug) }
+  const saved = site[S.SAVED_AT] !== '', headline = falsy(trim(site.store_headline)) ? (b.name ?? '') : trim(site.store_headline)
+  const title = saved ? trim(site.store_seo_title) : ''
+  return { title: falsy(title) ? headline : title, index: !saved || site.store_seo_index === '1', canonical: slugUrl(b.site_slug) }
 }
 export function simpleUnsaved(site: Settings): Settings {
   if (site[S.SAVED_AT] !== '') return {}
   return Object.fromEntries(Object.entries({ store_seo_title: trim(site.store_seo_title), store_seo_desc: trim(site.store_seo_desc), store_seo_index: site.store_seo_index === '0' ? '0' : '' }).filter(([, v]) => v !== ''))
 }
-export const join = (root: string, base: string, p: string) => root.replace(/\/+$/, '') + (base !== '' && p.startsWith(base) ? p.slice(base.length) : p).replace(/\/+$/, '')
+const join = (root: string, p: string) => root.replace(/\/+$/, '') + p.replace(/\/+$/, '')
 const absolute = (u: string | null) => (u === null || trim(u) === '' ? null : /^https?:\/\//.test(u) ? u : `${laravelBase}/${u.replace(/^\/+/, '')}`)
-export async function head(b: Row, site: Settings, page: string, t: Texts, i: Pick<Identity, 'about'>, base = '', p = '/', lang = 'ar') {
+export async function head(b: Row, site: Settings, page: string, t: Texts, i: Pick<Identity, 'about'>, p = '/', lang = 'ar') {
   const sfx = lang === 'en' ? '_en' : '', name = b.name ?? '', written = trim(site[`store_seo_title${sfx}`]), label = page === K.StoreNav.HOME ? '' : (t[K.StoreNav.LABELS[page] ?? ''] ?? ''), brand = written !== '' ? written : name
-  const own = trim(site[`store_seo_desc${sfx}`]), root = await canonical(b.id, b.site_slug), at = root === null ? null : join(root, base, p)
+  const own = trim(site[`store_seo_desc${sfx}`]), root = await canonical(b.id, b.site_slug), at = root === null ? null : join(root, p)
   return {
     brand, title: label === '' ? brand : `${label} — ${brand}`, description: strLimit(own !== '' ? own : i.about !== '' ? i.about : name, 155), index: site.store_seo_index === '1' && !S.PRIVATE_PAGES.includes(page),
     canonical: at === null ? null : lang === 'en' ? `${at}?lang=en` : at, alternates: at === null ? null : { ar: at, en: `${at}?lang=en` }, image: absolute(heroImage({ bid: b.id, site }) ?? (falsy(b.logo) ? null : b.logo)),
   }
 }
 
-// ───── Sitemap ─────
-type Url = { loc: string; alternates: Record<string, string> }
-const M = K.SiteSitemap, PER_THEME = Math.floor(M.PER_FILE / 2)
+// ───── Sitemap: عنوانُ الخريطة وحدَه للوحة؛ والخرائطُ نفسُها في front/generated ─────
 const root = async (b: Row, site: Settings, kind: string) => { const r = kind === F.SERVES_SIMPLE ? simple(b, site).canonical : await canonical(b.id, b.site_slug); return r === null ? null : r.replace(/\/+$/, '') }
-async function themeItems(b: Row, site: Settings) {
-  if (site.store_seo_index !== '1') return null
-  const at = await canonical(b.id, b.site_slug)
-  if (at === null) return null
-  const s: Site = { bid: b.id, site }, fixed: [string, boolean][] = [['/', true]]
-  if (await hasPage(s, 'shop')) fixed.push(['/shop', true])
-  for (const p of K.StoreNav.OPTIONAL) if (await hasPage(s, p, 'ar')) fixed.push([`/${p}`, await hasPage(s, p, 'en')])
-  for (const p of customPages(s)) fixed.push([`/${K.StoreCustomPages.PATH}/${p.slug}`, true])
-  return { root: at, fixed, total: fixed.length + (await count(`select count(*) from products where business_id = $1 and ${SHOWN}`, [b.id])) }
-}
-async function small(t: T, b: Row, site: Settings, kind: string, customHost: boolean): Promise<Url[] | null> {
-  if (kind === F.SERVES_SIMPLE) { const h = simple(b, site); return !customHost && h.index && h.canonical !== null ? [{ loc: h.canonical, alternates: {} }] : null }
-  if (kind !== F.SERVES_BUILT) return null
-  const doc = await P.published(t, b.id), at = await canonical(b.id, b.site_slug)
-  if (doc.state !== K.SitePublished.OK || at === null || P.head(t, doc.site).robots.startsWith('noindex')) return null
-  return doc.site.pages.filter((p: Row) => !P.head(t, doc.site, p).robots.startsWith('noindex')).map((p: Row) => ({ loc: P.canonicalFor(at, p)!, alternates: {} }))
-}
-export async function parts(t: T, b: Row, customHost = false): Promise<number | null> {
-  const site = await group(b.id, 'website'), kind = await serves(b)
-  if (kind === F.SERVES_THEME) { const i = await themeItems(b, site); return i && Math.max(1, Math.ceil(i.total / PER_THEME)) }
-  const urls = await small(t, b, site, kind, customHost)
-  return urls && Math.max(1, Math.ceil(urls.length / M.PER_FILE))
-}
-export async function urls(t: T, b: Row, customHost = false, part = 1): Promise<Url[] | null> {
-  if (part < 1) return null
-  const site = await group(b.id, 'website'), kind = await serves(b)
-  if (kind !== F.SERVES_THEME) { const all = await small(t, b, site, kind, customHost), slice = all?.slice((part - 1) * M.PER_FILE, part * M.PER_FILE) ?? []; return all === null || (!slice.length && part > 1) ? null : slice }
-  const i = await themeItems(b, site), start = (part - 1) * PER_THEME
-  if (i === null || (part > 1 && start >= i.total)) return null
-  const paths = i.fixed.slice(start, start + PER_THEME), take = PER_THEME - paths.length
-  if (take > 0) for (const p of await rows(`select id from products where business_id = $1 and ${SHOWN} order by id limit ${take} offset ${Math.max(0, start - i.fixed.length)}`, [b.id])) paths.push([`/p/${p.id}`, true])
-  return paths.flatMap(([p, english]) => {
-    const ar = join(i.root, '', p), alternates: Record<string, string> = english ? { ar, en: `${ar}?lang=en`, 'x-default': ar } : {}
-    return [{ loc: ar, alternates }, ...(english ? [{ loc: `${ar}?lang=en`, alternates }] : [])]
-  })
-}
 export async function sitemapUrl(b: Row): Promise<string | null> { const r = await root(b, await group(b.id, 'website'), await serves(b)); return r === null ? null : `${r}/sitemap.xml` }
-export async function files(t: T, b: Row): Promise<string[]> {
-  const r = await root(b, await group(b.id, 'website'), await serves(b)), n = r === null ? null : await parts(t, b)
-  return n === null ? [] : n === 1 ? [`${r}/sitemap.xml`] : Array.from({ length: n }, (_, i) => `${r}/sitemap-${i + 1}.xml`)
-}
-const hostOf = (u: string) => /^[a-z]+:\/\/(?:[^/@]*@)?([^/:?#]+)/i.exec(u)?.[1] ?? null
-export async function platform(t: T, host: string): Promise<string[]> {
-  const out: string[] = []
-  for (const b of await rows('select * from businesses where site_slug is not null order by id')) { out.push(...(await files(t, b)).filter((f) => hostOf(f) === host)); if (out.length >= M.INDEX_MAX) return out.slice(0, M.INDEX_MAX) }
-  return out
-}
-const xe = (s: string) => s.replace(/[&"'<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', "'": '&#039;', '<': '&lt;', '>': '&gt;' })[c]!)
-export const index = (list: string[]) => `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${list.map((f) => `  <sitemap><loc>${xe(f)}</loc></sitemap>\n`).join('')}</sitemapindex>\n`
-export const xml = (list: Url[]) =>
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${list.map((u) => `  <url>\n    <loc>${xe(u.loc)}</loc>\n${Object.entries(u.alternates).map(([l, h]) => `    <xhtml:link rel="alternate" hreflang="${xe(l)}" href="${xe(h)}"/>\n`).join('')}  </url>\n`).join('')}</urlset>\n`
 
 // ───── SearchReadiness ─────
 type Item = { key: string; label: string; state: string; detail: string | null; fix: string | null }
@@ -150,7 +95,7 @@ async function report(t: T, b: Row, s: State) {
 export async function searchReadiness(t: T, b: Row, simplePage = false) {
   const site = await group(b.id, 'website'), kind = await serves(b)
   if (theme(b) !== null) {
-    const i = await identity(b.id), ar = await head(b, site, 'home', texts('ar'), i), en = await head(b, site, 'home', texts('en'), i, '', '/', 'en'), published = kind === F.SERVES_THEME
+    const i = await identity(b.id), ar = await head(b, site, 'home', texts('ar'), i), en = await head(b, site, 'home', texts('en'), i, '/', 'en'), published = kind === F.SERVES_THEME
     return report(t, b, { published, indexable: ar.index, canonical: published ? ar.canonical : null, texts: [
       titleItem(t, 'title', 'عنوان المتجر في البحث', trim(site.store_seo_title), ar.title), descItem(t, 'description', 'الوصف تحت العنوان', trim(site.store_seo_desc)),
       titleItem(t, 'title_en', 'English search title', trim(site.store_seo_title_en), en.title), descItem(t, 'description_en', 'English search description', trim(site.store_seo_desc_en)),

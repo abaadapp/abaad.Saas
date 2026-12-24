@@ -428,7 +428,7 @@ async function searchState(c: Ctx, b: Row, savedAt: string, pending: Row, simple
   return { limits: { title: L.TITLE_MAX, desc: L.DESC_MAX, titleMin: L.TITLE_MIN, descMin: L.DESC_MIN }, savedAt: savedAt === '' ? null : text(at + 4 * 3600000).slice(0, 16), pending: S.php(pending), readiness: await seo.searchReadiness(c.t, b, simplePage) }
 }
 async function themedSeo(c: Ctx, b: Row): Promise<Reply> {
-  const i = await identity(c.bid), site = await group(c.bid, 'website'), head = (l: string) => seo.head(b, site, 'home', texts(l), i, '', '/', l)
+  const i = await identity(c.bid), site = await group(c.bid, 'website'), head = (l: string) => seo.head(b, site, 'home', texts(l), i, '/', l)
   return { page: 'Admin/Website/ThemeSeo', props: { ...(await themeShell(b)), ...(await themeSeed(b)), fallback: await head('ar'), fallbackEn: await head('en'), ...(await searchState(c, b, site[K.StoreSeo.SAVED_AT], await content.pendingSeo(c.bid))) } }
 }
 async function simpleSeo(c: Ctx, b: Row, w: B.Site | null): Promise<Reply> {

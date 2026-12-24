@@ -121,12 +121,15 @@ export class Search {
     L3: for (const [, v3] of R.each(Search.words($term))) {
       $word = v3
       await R.call($query, 'where', [
-        async ($w: any) => {
-          Search.any($w, $columns, $word)
-          if ($also != null) {
-            await R.fn($also)($w, $word)
+        (
+          ($word: any): any =>
+          async ($w: any) => {
+            Search.any($w, $columns, $word)
+            if ($also != null) {
+              await R.fn($also)($w, $word)
+            }
           }
-        },
+        )($word),
       ])
     }
     return $query

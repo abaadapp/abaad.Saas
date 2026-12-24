@@ -3,17 +3,20 @@
  * يقدّم Laravel المسارَ المقيَّد بنطاق على المطلق — وما بقي يُسجَّل بـregisterFromManifest ويمرّ من `door`.
  */
 import type { HttpContext } from '@adonisjs/core/http'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { pocRoot } from '../../t4/env.js'
 import { canonical, pinnedBusiness } from '../domains.js'
 import * as storefront from '../storefront.js'
-import { injected, serve } from './serve.js'
+import { crashed, injected, serve } from './serve.js'
 import { X } from './runtime/ext.js'
 import type { Req } from './runtime/request.js'
 
 type Entry = { method: string; uri: string; name: string; domain: string | null; action: string; middleware_resolved: string[]; parameters: { name: string; where: string | null }[] }
-const all: Entry[] = JSON.parse(readFileSync(resolve(pocRoot, 'manifest/routes.json'), 'utf8')).routes
+// الأماكنُ نفسُها وبترتيبها كما في app/manifest/register.ts: مانيفستُ البناء (build/manifest) ثمّ المصدر (node-migration/manifest)
+const here = import.meta.dirname
+const file = [process.env.MANIFEST_ROUTES, resolve(here, '../../../manifest/routes.json'), resolve(here, '../../../../manifest/routes.json'), resolve(process.cwd(), 'manifest/routes.json')].find((f) => f && existsSync(f))
+if (!file) throw new Error('manifest/routes.json غير موجود — شغّل node manifest/generate.mjs أو scripts/prepare-manifest.mjs')
+const all: Entry[] = JSON.parse(readFileSync(file, 'utf8')).routes
 const action = (e: Entry) => { const [cls, m] = e.action.split('@'); return { cls, method: m ?? '__invoke' } }
 const run = (ctx: HttpContext, e: Entry, params: Record<string, string>) => {
   const { cls, method } = action(e)
@@ -46,28 +49,35 @@ export async function door(ctx: HttpContext): Promise<unknown> {
 // ── بالمضيف
 /** ومعها مسارا /s/ اللذان لا يكتبهما جدولُ Adonis: قيدٌ عربيّ (u) بمقطعين، ومعاملٌ داخل المقطع */
 const INLINE = ['store.show.page', 'store.show.sitemap.part']
-const compiled = all.filter((e) => (e.domain ? /^(\{slug\}|\{host\})/.test(e.domain) : INLINE.includes(e.name))).map((e) => {
+const compile = (e: Entry) => {
   const where = (n: string) => e.parameters.find((p) => p.name === n)?.where ?? '[^/]+'
   const re = (t: string) => t.split(/(\{\w+\})/).map((x) => (/^\{\w+\}$/.test(x) ? `(?<${x.slice(1, -1)}>${where(x.slice(1, -1))})` : x.replace(/[.\\+*?^${}()|[\]]/g, '\\$&'))).join('')
   // قيودُ المانيفست بصيغة PCRE: الشرطةُ المهرَّبة خارج الأقواس لا يقبلها علَمُ u
   const js = (x: string) => x.replace(/super\\-admin/g, 'super-admin').replace(/\\p\{Arabic\}/g, '\\p{Script=Arabic}')
   return { e, host: e.domain ? new RegExp(`^${js(re(e.domain))}$`, 'iu') : null, path: new RegExp(`^${js(re(e.uri))}$`, 'u') }
-})
+}
+const open = (e: Entry) => /^(\{slug\}|\{host\})/.test(e.domain ?? '')
+const compiled = all.filter((e) => (e.domain ? open(e) : INLINE.includes(e.name))).map(compile)
+/** ما قُيِّد بمضيفٍ بعينه (بوّابة عملاء RIBBON: /my على نطاقها) سُجِّل في Laravel قبل {slug} فيسبقه: يُترك لصاحبه */
+const named = all.filter((e) => e.domain && !open(e)).map(compile)
 const decode = (p: string) => { try { return decodeURIComponent(p) } catch { return p } }
 export default class Host {
   async handle(ctx: HttpContext, next: () => Promise<void>) {
     const host = String(ctx.request.header('host') ?? '').toLowerCase().replace(/:\d+$/, '')
     const method = ctx.request.method() === 'HEAD' ? 'GET' : ctx.request.method()
     const path = decode(ctx.request.url())
+    if (named.some((c) => c.e.method === method && c.host!.test(host) && c.path.test(path))) return next()
     for (const c of compiled) {
       if (c.e.method !== method) continue
       const h = c.host ? c.host.exec(host) : null
       const p = c.host && !h ? null : c.path.exec(path)
       if (!p) continue
-      if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
-      const params = { ...h?.groups, ...p.groups } as Record<string, string>
-      const to = await moved(ctx, c.e, params)
-      return to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name, middleware: c.e.middleware_resolved }) : run(ctx, c.e, params)
+      try {
+        if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
+        const params = { ...h?.groups, ...p.groups } as Record<string, string>
+        const to = await moved(ctx, c.e, params)
+        return await (to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name, middleware: c.e.middleware_resolved }) : run(ctx, c.e, params))
+      } catch (e) { return crashed(ctx, e) }
     }
     return next()
   }

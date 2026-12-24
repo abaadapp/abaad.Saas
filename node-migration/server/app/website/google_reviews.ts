@@ -80,13 +80,6 @@ export async function forBusiness(bid: number) {
     review_url: reviewUrl(id), place_url: falsy(place?.maps_url) ? placeUrl(id) : place!.maps_url,
   }
 }
-/** رمزُ التقييم على الإيصال: لفرعه، أو لأوّل فرعٍ مربوط */
-export async function onReceipt(bid: number, branchId: number | null = null): Promise<string | null> {
-  if ((await group(bid, 'google')).google_review_on_receipt !== '1') return null
-  if (branchId === null) return reviewUrl((await primaryFor(bid))?.place_id)
-  const branch = await row('select id from branches where business_id = $1 and id = $2', [bid, branchId])
-  return branch ? reviewUrl((await linkedPlace(branch.id))?.place_id) : null
-}
 function open(stored: string): string | null {
   const s = trim(stored)
   if (s === '') return null

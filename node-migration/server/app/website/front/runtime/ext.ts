@@ -14,7 +14,7 @@ import { target } from '../../outbound.js'
 import { arr, cls, each, fn, fromJs, int, l, m, PArr, PhpError, s, t } from './core.js'
 import { ctx } from './ctx.js'
 import { appKey } from '../../../t4/env.js'
-import { conf } from '../conf.js'
+import { conf, resource } from '../conf.js'
 import { exec, query } from './eloquent.js'
 import { HtmlString, Response, route_, Storage, View } from './facades.js'
 import { json_decode, json_encode, value } from './lib.js'
@@ -281,7 +281,7 @@ export const X = {
   resource_path: (p: any = '') => conf.resourcePath(s(p)),
   base_path: (p: any = '') => conf.resourcePath('../' + s(p)),
   filemtime: (p: any) => { try { return Math.floor(statSync(s(p)).mtimeMs / 1000) } catch { return false } },
-  file_get_contents: (p: any) => (existsSync(s(p)) ? readFileSync(s(p), 'utf8') : false),
+  file_get_contents: (p: any) => resource(s(p)) ?? (existsSync(s(p)) ? readFileSync(s(p), 'utf8') : false),
   getimagesize: (p: any) => {
     try { const z = imageSize(readFileSync(s(p))); return z ? l(z.w, z.h) : false } catch { return false }
   },

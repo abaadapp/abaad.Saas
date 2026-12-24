@@ -3,11 +3,13 @@
 import http from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { actor, db, id, L, N, OUT, payload, q, world } from './world.mjs'
+import { actor, db, id, L, N as SLOT, OUT, payload, q, world } from './world.mjs'
 import { PAGES, PATHS } from './front_paths.mjs'
 import variants from './front_variants.mjs'
 import { state } from './world.mjs'
-const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }
+/** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
+const N = process.env.C9_NODE_BASE ?? SLOT
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] ?? d : d }
 const VAR = process.argv.includes('--variants') ? arg('variants', '.').replace(/^--.*/, '.') : null, only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
 export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
   const u = new URL(base)
@@ -40,7 +42,7 @@ if (process.argv[1] === import.meta.filename) {
     const one = async (x) => {
       if (x.as) x.headers = { ...x.headers, Cookie: Object.entries((await actor(x.as)).c).map(([k, v]) => `${k}=${v}`).join('; ') }
       const [a, b] = await Promise.all([raw(L, x), raw(N, x)]); n++; bytes += a.body.length; status[a.status] = (status[a.status] ?? 0) + 1
-      const d = differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
+      /* صفحةُ عاملٍ آخر على مضيفنا: يُقاس أنّ الباب تركها له (الحالةُ والجسم)، وترويساتُها في فحصه */ const d = x.theirs ? (a.status === b.status && a.body.equals(b.body) ? [] : [`${a.status} ≠ ${b.status}`]) : differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
     }
     const go = async (xs) => { for (let i = 0; i < xs.length; i += 6) await Promise.all(xs.slice(i, i + 6).map(one)) }
     await go(list)

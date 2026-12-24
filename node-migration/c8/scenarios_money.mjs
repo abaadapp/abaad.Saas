@@ -3,7 +3,8 @@
 export const collectOf = (id) => (k, body) => ({ path: `/admin/orders/${id[`n_p-${k}`] ?? id[`n_${k}`]}/collect-on-delivery`, method: 'POST', body: { amount: 3.15, method: 'نقدي', request_key: 'key-1', ...body }, from: '/admin/orders' })
 const orderOf = (uuid) => `(select id from orders where client_uuid = 'c8-${uuid}')`, coverOf = (uuid) => `(select customer_invoice_id from customer_invoice_orders where order_id = ${orderOf(uuid)} order by 1 limit 1)`
 /** لا فاتورةَ له: أُلغيت، فيُصدرها القبض */
-export const UNBILLED = `update customer_invoices set status = 'ملغاة', cancelled_at = now() where id = ${coverOf('p-credit')}`
+const unbilled = (uuid) => `update customer_invoices set status = 'ملغاة', cancelled_at = now() where id = ${coverOf(uuid)}`
+export const UNBILLED = unbilled('p-credit')
 export default function money(id, add, { set, EN }) {
   const cod = (name, steps, { as = 'admin_a', ...more } = {}) => add(`cod/${name}`, as, steps, more), C = collectOf(id), key = (n) => `key-${n}`
   const cancel = (k) => ({ path: `/admin/orders/${id[`n_p-${k}`]}`, method: 'DELETE', from: '/admin/orders' }), to = (k, status) => ({ path: `/admin/orders/${id[`n_p-${k}`]}/status`, method: 'POST', body: { status }, from: '/admin/orders' })
@@ -20,6 +21,7 @@ export default function money(id, add, { set, EN }) {
   cod('مطابقٌ يُسأل عنه JSON', [C('credit', { amount: 1 }), { ...C('credit', { amount: 1, request_key: key(2) }), headers: { Accept: 'application/json' } }]); cod('مطابقٌ بعد عشر دقائق', C('credit', { amount: 1, request_key: key(2) }), { before: `insert into customer_payments (business_id, customer_id, request_key, request_fingerprint, request_signature, number, amount, method, occurred_at, created_at, updated_at) select business_id, customer_id, 'old', 'x', 'x', 'RCPT-000900', 1, 'نقدي', '2026-12-01', now() - interval '11 minutes', now() from orders where client_uuid = 'c8-p-credit'` })
   // بلا فاتورة: يُصدرها مرّةً ولا يكتب دخلًا ثانيًا
   cod('بلا فاتورة', C('credit'), { before: UNBILLED }); cod('بلا فاتورة بعضُه ثمّ باقيه', [C('credit', { amount: 1 }), C('credit', { amount: 2.15, request_key: key(2) })], { before: UNBILLED }); cod('بلا فاتورة مرّتين', [C('credit'), C('credit')], { before: UNBILLED }); cod('بلا فاتورة وأكثرُ من الباقي', C('credit', { amount: 5 }), { before: UNBILLED }); cod('بلا فاتورة ممّن لا يُصدر', C('credit'), { as: 'c8_prepb1', before: UNBILLED })
+  cod('بلا فاتورة وبنودُه بإضافات', [C('q-addon', { amount: 1 }), C('q-addon', { amount: 2, request_key: key(2) })], { before: unbilled('q-addon') })
   cod('مسودّةُ فاتورة', C('credit'), { before: `update customer_invoices set status = 'مسودة' where id = ${coverOf('p-credit')}` }); cod('فاتورةٌ تجمعه بغيره', C('credit'), { before: `insert into customer_invoice_orders (customer_invoice_id, order_id) values (${coverOf('p-credit')}, ${orderOf('p-creditwalk')})` }); cod('فاتورةٌ تجمعه بملغى', C('credit'), { before: `insert into customer_invoice_orders (customer_invoice_id, order_id) values (${coverOf('p-credit')}, ${orderOf('cancelled')})` })
   cod('شيكٌ لم يُحصَّل', C('q-cheque', { amount: 6.3 })); cod('مدفوعٌ عند بيعه', C('s-box')); cod('وعليه باقٍ من تصحيح', C('q-due')); cod('ملغى', C('cancelled')); cod('معلَّق', C('held')); cod('طلبُ الجار', C('neighbour')); cod('طلبٌ لا وجودَ له', { ...C('credit'), path: '/admin/orders/INV-999999/collect-on-delivery' })
   cod('بلا عميل', C('credit'), { before: ["update orders set customer_id = null where client_uuid = 'c8-p-credit'"] }); cod('والعميلُ محذوف', C('credit'), { before: `update customers set deleted_at = now() where id = (select customer_id from orders where client_uuid = 'c8-p-credit')` })
@@ -35,7 +37,9 @@ export default function money(id, add, { set, EN }) {
   cod('قبضٌ ثمّ إشعارٌ مسمّى ثمّ إلغاء', [C('credit'), cut(1.05, 'return', named), cancel('credit')]); cod('إشعاران مسمّيان ثمّ إلغاء', [cut(1.05, 'return', named), cut(1.05, 'return', { ...named, token: 'cut-2' }), cancel('credit')]); cod('إشعارٌ بكامله ثمّ إلغاء', [cut(3.15, 'return', { ...named, tax_amount: 0.15 }), cancel('credit')]); cod('إشعارٌ مسمّى ثمّ إلغاءٌ بالإنجليزيّة', [cut(1.05, 'return', named), to('credit', 'ملغي')], EN)
   for (const k of ['q-cut', 'q-cutall']) { const its = { ...cancel('credit'), path: `/admin/orders/${id[`n_${k}`]}` }; cod(`خصمٌ مسمّى ${k} ثمّ إلغاء`, [its, its]); cod(`خصمٌ مسمّى ${k} ثمّ قبضٌ ثمّ إلغاء`, [C(k, { amount: 2 }), its]); cod(`خصمٌ مسمّى ${k} ثمّ إلغاءٌ من صفحته`, { ...to('credit', 'ملغي'), path: `/admin/orders/${id[`n_${k}`]}/status` }) }
   cod('إلغاءٌ بكاشيرٍ مختار', [cancel('credit')], { session: { pos_cashier_id: id.cashier_a } }); cod('قبضٌ بكاشيرٍ مختار', C('credit'), { session: { pos_cashier_id: id.cashier_a } }); cod('إلغاءُ بيعةٍ بكاشيرٍ مختار', { ...cancel('credit'), path: `/admin/orders/${id['n_s-rich']}` }, { session: { pos_cashier_id: id.cashier_a } })
-  cod('ضغطتان معًا', { parallel: [C('credit'), C('credit')] }, { anyOrder: true }); cod('قابضان معًا', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { anyOrder: true }); cod('قابضان معًا بلا فاتورة', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { before: UNBILLED, anyOrder: true })
+  // أيُّ المفتاحين سبق ليس سلوكًا؛ وأنّ النتيجةَ إحدى المتتابعتين كاملةً (بالمفتاح) يثبته races.mjs
+  const WON = { anyOrder: true, ignore: ['request_key', 'request_fingerprint'] }
+  cod('ضغطتان معًا', { parallel: [C('credit'), C('credit')] }, { anyOrder: true }); cod('قابضان معًا', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, WON); cod('قابضان معًا بلا فاتورة', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { before: UNBILLED, ...WON })
 }
 
 /** قطعُ البوتيك: إلغاءٌ بجوابٍ عن كلّ قطعة أو بلا جواب، قبل الورقة وبعدها ومسدَّدةً، وما يُجاب عنه بعد الإلغاء */
@@ -66,8 +70,8 @@ export function boutique(id, add, { set, EN }) {
   bt('آجلٌ يُقبض', cod()); bt('آجلٌ يُقبض ثمّ يُلغى', [cod(), to('credit', 'ملغي', { lines: { [line('credit')]: { sellable: 1, damaged: 1 } } })]); bt('آجلٌ يُقبض بعضُه ثمّ يُلغى', [cod({ amount: 10 }), gone('credit')]); bt('آجلٌ خرج ثمّ أُلغي', [to('credit', 'جاهز'), to('credit', 'خرج للتوصيل'), to('credit', 'ملغي')])
   bt('إلغاءان معًا', { parallel: [gone('sheet'), gone('sheet')] }, { anyOrder: true }); bt('استلامان معًا', { parallel: [returns('sheetgone', 2, 0), returns('sheetgone', 2, 0)] }, { anyOrder: true }); bt('جوابان معًا', { parallel: [checks('unsure', 3, 3, 0, 0), checks('unsure', 3, 3, 0, 0)] }, { anyOrder: true })
   for (const who of ['admin_a', 'c8_noportal', 'support:admin_e']) bt(`بوتيك ${who}`, [returns('sheetgone', 1, 0), checks('unsure', 3, 1, 0, 0), pieces('unsurepair', 'lost', { [due('unsurepair')]: 1 }), ask('duo')], { as: who }); bt('إلغاءٌ والدفاترُ مقفلة', [gone('done'), gone('duo'), gone('sheet')], { before: set('books_closed_through', '2099-01-01', 5) })
-  // بضريبة: قطعةٌ منفردةٌ من بيع C2
-  for (const k of ['c2-done', 'c2-gone']) add(`boutique/بضريبة ${k}`, 'admin_a', [{ path: `/admin/orders/${id[`n_${k}`]}/cancel-question`, method: 'GET' }, { path: `/admin/orders/${id[`n_${k}`]}`, method: 'DELETE', body: { lines: { [id[`i_${k}`]]: { sellable: 1 } } }, from: '/admin/orders' }])
+  // بضريبة: قطعةٌ منفردةٌ في المتجر 1
+  for (const k of ['v-one', 'v-many']) add(`boutique/بضريبة ${k}`, 'admin_a', [{ path: `/admin/orders/${id[`n_${k}`]}/cancel-question`, method: 'GET' }, { path: `/admin/orders/${id[`n_${k}`]}`, method: 'DELETE', body: { lines: { [id[`i_${k}`]]: { sellable: 1 } } }, from: '/admin/orders' }])
 }
 
 /** صفحتا البوّابة ‎/my‎ و‎/my/paper‎: قائمةٌ بذاتها حين لا واجهةَ للمتجر، وداخل واجهة RIBBON حين تُنشر */

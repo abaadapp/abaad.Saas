@@ -1,7 +1,7 @@
 <?php
 
 /**
- * C8 — طلباتٌ فيها قطعُ بوتيك (المتجر 5، بلا ضريبة: القطعةُ داخل باقةٍ لا تُباع في متجرٍ يحتسبها؛ ومنفردةً بضريبةٍ من بذور C2)، من مسارات Laravel: قبل ورقة المستحقّات وبعدها ومسدَّدةً، منفردةً وفي باقة، آجلةً وملغاةً تنتظر قطعتُها جوابًا.
+ * C8 — طلباتٌ فيها قطعُ بوتيك (المتجر 5، بلا ضريبة: القطعةُ داخل باقةٍ لا تُباع في متجرٍ يحتسبها؛ ومنفردةً بضريبةٍ في المتجر 1)، من مسارات Laravel: قبل ورقة المستحقّات وبعدها ومسدَّدةً، منفردةً وفي باقة، آجلةً وملغاةً تنتظر قطعتُها جوابًا.
  * يُضمَّن من seed.php بمتغيّراته.
  */
 use App\Models\{Boutique, BoutiqueSettlement, Product, RecipeItem};
@@ -33,3 +33,6 @@ $put('b-unsure', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-unsurepair',
 foreach (['b-unsure', 'b-unsurepair', 'b-unsureduo', 'b-sheetgone', 'b-sheetgone2', 'b-paidgone'] as $k) {
     $done = $made[$k]->status === 'مكتمل'; $call($ownerE, $done ? 'DELETE' : 'POST', '/admin/orders/'.$made[$k]->number.($done ? '' : '/status'), $done ? [] : ['status' => 'ملغي'], $be);
 }
+// ومنفردةً في متجرٍ يحتسب الضريبة (المتجر 1)
+$bag = $make('C8 حقيبة ريم', 20, ['cost' => 0, 'quantity' => 50]); $bag->update(['boutique_id' => Boutique::create(['business_id' => 1, 'name' => 'بوتيك C8 بضريبة', 'commission_rate' => 15, 'active' => true])->id]); $bag = $bag->fresh();
+$sell('v-one', 'مكتمل', [[$bag, 1]]); $sell('v-many', 'مكتمل', [[$bag, 3]]);

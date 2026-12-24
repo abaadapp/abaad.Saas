@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, id, L, N, POC, q, world } from './world.mjs'
 import { xsrf } from './runner.mjs'
-const names = [...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/^ {2}'([\w.]+)': \[C/gm)].map((m) => m[1])
+const names = [...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/^ {2}'([\w.-]+)': \[C/gm)].map((m) => m[1])
 const all = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes, routes = names.flatMap((n) => all.filter((r) => r.name === n && !r.domain))
 const ACTORS = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'super', 'psales', 'c8_cust', 'c8_custset', 'c8_mkt', 'c8_orders', 'c8_prep', 'c8_prepb1', 'c4_nobiz', 'support:admin_a', 'support:admin_c']
 const SUSPENDED = 'c4_sales' // دخل ثمّ أُوقف: Laravel يُخرجه، وNode يحيل القراءة إلى ‎/session/resume‎ ويردّ الكتابة 409 (T4C)

@@ -43,7 +43,8 @@ class ProfileController extends Controller
          * البريدُ هنا يتبدّل بلا كلمة المرور الحاليّة — فمن دخل حسابَ موظّفٍ
          * من لوحة المنصّة كان يستطيع أن يضع بريدَه هو، ثمّ يطلب «نسيتُ كلمة
          * المرور» فيملك الحساب بعد خروجه. هويّةُ صاحب الحساب له وحده. وهذا
-         * المسار خارج `CheckTenantStatus`، فيُحرس هنا ويُقيَّد مثله.
+         * المسار لا يمرّ بقيد الدعم في `CheckTenantStatus` (`tenant:hard`)،
+         * فيُحرس هنا ويُقيَّد مثله.
          */
         if ($request->session()->has('impersonator_id')) {
             Activity::log('support', 'طلب عبر الدعم: '.$request->method().' profile.update → مرفوض (الملف الشخصي لصاحبه)');

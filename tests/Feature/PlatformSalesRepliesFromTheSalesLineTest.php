@@ -520,6 +520,8 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
     {
         $lead = $this->lead();
         $lead->forceFill(['name' => 'محل الياسمين'])->save();
+        // صفحةٌ خلف `auth` وحدها: لم تبقَ في النظام واحدةٌ تُرسَم لموقوف، والقاعدةُ تحرس ما قد يُضاف
+        Route::middleware(['web', 'auth'])->get('/_probe/unguarded', fn () => \Inertia\Inertia::render('Profile/Edit'));
 
         $this->openSession();
         $before = $this->get(route('profile.edit'), $this->inertia())->assertOk()->json('props');
@@ -528,14 +530,18 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
         User::whereKey($this->seller->id)->update(['status' => 'موقوف']);
         auth()->forgetGuards();
 
-        // الملفُّ الشخصيّ بلا `tenant` — يُفتح، لكن لا يُحمَل معه من CRM شيء
-        $page = $this->get(route('profile.edit'), $this->inertia())->assertOk();
+        // بلا `tenant` تُفتح، لكن لا يُحمَل معها من CRM شيء
+        $page = $this->get('/_probe/unguarded', $this->inertia())->assertOk();
         $props = $page->json('props');
         $this->assertNull($props['notifications']);
         $this->assertSame(0, $props['crmBadge']);
         $this->assertSame(0, $props['crmLeadsBadge']);
         $this->assertStringNotContainsString('محل الياسمين', (string) $page->getContent());
         $this->assertStringNotContainsString('96893334444', (string) $page->getContent());
+
+        // والملفُّ الشخصيّ صار يُخرجه (`tenant:hard`)
+        $this->get(route('profile.edit'))->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     public function test_a_reply_meta_refuses_is_never_shown_as_sent(): void

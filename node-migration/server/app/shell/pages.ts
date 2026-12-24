@@ -37,8 +37,12 @@ const settingsOf = async (bid: number, keys: string[]): Promise<Record<string, s
 }
 /** Vat::enabled — المفتاحُ، وبلا مفتاحٍ يُحكم بيوم فتح المتجر */
 export async function vatEnabled(bid: number): Promise<boolean> {
-  const { vat_enabled: value } = await settingsOf(bid, ['vat_enabled'])
-  if (value !== undefined && value !== null) return value === '1'
+  // مفتاحٌ مخزَّنٌ مرّتين: هذه تقرأ أوّلَ صفٍّ (value)، والخطواتُ تقرأ آخرَه (pluck) — كما في Laravel
+  const value = await scalar(
+    "select value from settings where business_id = $1 and key = 'vat_enabled' order by id limit 1",
+    [bid]
+  )
+  if (value !== null) return value === '1'
   return (await scalar('select coalesce(created_at < $2::timestamp, false) from businesses where id = $1', [
     bid,
     S.VAT_OFF_FROM,

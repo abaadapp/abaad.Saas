@@ -9,7 +9,7 @@ const mix = [...SETS['فاتورة/إيصال A4'], ...SETS['شريط حراري
 /** PSS لكلّ عمليّات المتصفّح (المشترك لا يُعدّ مرّتين) */
 const pss = (pid) => { const kids = {}; for (const p of readdirSync('/proc')) if (/^\d+$/.test(p)) try { const s = readFileSync(`/proc/${p}/stat`, 'utf8'); (kids[s.slice(s.lastIndexOf(')') + 2).split(' ')[1]] ??= []).push(p) } catch {} ; let t = 0, n = 0; const go = (p) => { try { t += Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))[1]); n++ } catch {} ; (kids[p] ?? []).forEach(go) }; go(String(pid)); return [Math.round(t / 1024), n] }
 const q = (v, p) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * p))], ms = (x) => x.toFixed(0) + 'ms'
-const extra = (arg('args', '') || '').split(' ').filter(Boolean), mk = (o = {}) => new PdfEngine({ queue: 1e6, recycle: 0, args: ['--no-sandbox', ...extra], ...o })
+const extra = (arg('args', '') || '').split(' ').filter(Boolean), mk = (o = {}) => new PdfEngine({ queue: 1e6, recycle: 0, args: [...(process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : []), ...extra], ...o })
 const watch = (e) => { let peak = 0; const t = setInterval(() => { if (e.pid) peak = Math.max(peak, pss(e.pid)[0]) }, 60); return () => { clearInterval(t); return peak } }
 const part = arg('part', 'time')
 if (part === 'time') {

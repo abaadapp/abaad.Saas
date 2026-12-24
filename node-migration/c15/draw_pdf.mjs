@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }
 const OUT = import.meta.dirname + '/../results/c15/pdf', { PdfEngine, probe } = await import('../server/app/pdf/engine/engine.ts')
 const jobs = readFileSync(`${OUT}/jobs.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((j) => new RegExp(arg('only', '')).test(j.id))
-const e = new PdfEngine({ parallel: Number(arg('parallel', 3)), queue: 1e6, args: ['--no-sandbox'], ...(arg('bin') ? { bin: arg('bin') } : {}) }), t0 = Date.now(), ms = {}
+const e = new PdfEngine({ parallel: Number(arg('parallel', 3)), queue: 1e6, args: process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : [], ...(arg('bin') ? { bin: arg('bin') } : {}) }), t0 = Date.now(), ms = {}
 // نصٌّ ركب على جاره: خليّةٌ محتواها أعرضُ منها بعد توزيع الأعمدة — لا يراه عددُ الصفحات ولا نصُّ الملفّ
 let over = 0
 probe.expr = `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')+'\\u0002'+[...document.querySelectorAll('td,th')].filter(c=>c.scrollWidth>c.clientWidth+2&&c.innerText.trim()&&!c.querySelector('table')).map(c=>c.innerText.trim().slice(0,40)+' '+c.scrollWidth+'>'+c.clientWidth).slice(0,3).join(' ¦ ')`

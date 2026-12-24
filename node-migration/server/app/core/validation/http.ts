@@ -14,8 +14,8 @@ import type { Rules } from './rule.js'
 import type { RuleSet } from './rule_set.js'
 import { ValidationException, Validator, type Messages } from './validator.js'
 
-/** Handler::$dontFlash ومعه مفتاح Google (bootstrap/app.php) */
-const DONT_FLASH = ['current_password', 'password', 'password_confirmation', 'google_api_key']
+/** Handler::$dontFlash ومعه أسرارُ الربط (bootstrap/app.php): مفتاحُ Google، ومفاتيحُ Paymob، ورمزُ واتساب وسرُّ تطبيقه، وكلمةُ مرور المالك من لوحة المنصّة */
+const DONT_FLASH = ['current_password', 'password', 'password_confirmation', 'google_api_key', 'secret_key', 'hmac_secret', 'api_key', 'access_token', 'app_secret', 'pin', 'login_password']
 /** php.ini: «2M» ⇒ بايتات */
 const bytes = (v: string | undefined, dflt: number) => {
   const m = /^\s*(\d+)\s*([kmg])?/i.exec(v ?? '')

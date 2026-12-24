@@ -41,7 +41,7 @@ export const num = (v: any): number => { if (v === null || v === undefined || v 
 
 export class Ctx {
   private depth = 0
-  private loud = false
+  protected loud = false
   errors: { message: string }[] = []
   constructor(private c: pg.PoolClient, readonly locale: string, readonly write: (s: string) => void) {}
 
@@ -102,6 +102,8 @@ export class Ctx {
     process.stderr.write(JSON.stringify({ level: 'error', at: stamp(), message, ...context }) + '\n')
   }
 
+  /** جداولُ كتبتها شيفرةُ غيرنا على وصلتها (`generated.ts`) — تُختم مع ما كتبه الأمرُ مرّةً في آخره */
+  heard(tables: Iterable<string>) { for (const t of tables) if (GLOBAL_LOUD.has(t)) this.loud = true }
   /** LiveStamp::flush — ختمُ المنصّة في مخزن الكاش (قاعدة البيانات)، مرّةً عند انتهاء الأمر */
   async flush() {
     if (!this.loud) return

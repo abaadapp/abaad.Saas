@@ -4,10 +4,9 @@
  * نظيرُ `settings/http.ts` (C4) لمجموعةٍ وسائطُها غيرُ وسائط اللوحة: لا `panel`، والباقةُ تُسأل في كلّ مسار، والفرعُ من جهاز
  * الصندوق (كعكة pos_device). الجلسةُ يملكها Laravel (T4C): ما يهدمها هناك يُحوَّل إلى ‎/session/resume‎ في GET ويُردّ 409 في الكتابة.
  */
+import { ziggyFn } from '../core/ziggy_fn.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { flashInvalid, handle, trans, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
 import { ClosedPeriod } from '../console/support/ledger.js'
@@ -98,7 +97,7 @@ export const till =
   }
 
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
-async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
+export async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
   const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
   if (await tooMany(key, max)) {
     const retry = await availableIn(key)
@@ -127,15 +126,21 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
       ? ctx.response.status(409).send('C5: session state mismatch')
       : ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
   if (row && via === 'remember') return resume()
+  let alive = false
   if (sid) {
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
-    const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
-    const alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
+    const url = `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` // ‎fullUrl()‎: الاستعلامُ مرتَّبًا كما تكتبه Symfony
+    alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
     if (!alive) row = null
     else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)
     else refreshCookies(ctx, auth.cookies)
   }
-  if (!row || !sid) return wantsJson ? sendJson(ctx, 401, { message: 'Unauthenticated.' }) : redirect(ctx, routeUrl('login'))
+  if (!row || !sid) {
+    if (wantsJson) return sendJson(ctx, 401, { message: 'Unauthenticated.' })
+    // ‎redirect()->guest()‎: جلسةٌ حيّةٌ بلا مستخدم (خرج، أو حُذف حسابُه) تحفظ وجهتَه ليعود إليها بعد الدخول؛ والكتابةُ تحفظ الصفحةَ السابقة
+    if (alive) await amendSession(sid!, { put: { url: { ...(session.url ?? {}), intended: write ? (ctx.request.header('referer') ?? session._previous?.url ?? laravelBase) : `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` } } })
+    return redirect(ctx, routeUrl('login'))
+  }
   if (gate.throttle && (await throttled(ctx, Number(row.id), gate.throttle))) return
 
   const shop = await loadShop(row.business_id === null ? null : Number(row.business_id))
@@ -311,7 +316,6 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply, resume: () =>
   return redirect(c.http, 'to' in reply ? (reply.to as string) : request.previous())
 }
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)
   const at = url.indexOf('?')

@@ -31,8 +31,8 @@ return R.at($features, $key);
   }
 
   static flush(): any {
-let _t1: any; 
-(_t1 = R.num(Agreement._epoch), Agreement._epoch = _t1 + 1, _t1);
+
+Agreement._epoch = R.num(Agreement._epoch) + 1;
   }
 
   static async of($business: any): Promise<any> {
@@ -43,7 +43,7 @@ return null;
 (Agreement._memo ?? (_t1 = new PhpWeakMap(), Agreement._memo = _t1, _t1));
 $hit = (R.at(Agreement._memo, $business) ?? null);
 if ((($hit == null) || !R.same(R.at($hit, "epoch"), Agreement._epoch))) {
-$hit = (_t2 = R.m(["epoch", Agreement._epoch], ["row", (await R.call(SubscriptionAgreement.query().where("business_id", R.prop($business, "id")), "first", []))]), Agreement._memo = R.put(Agreement._memo, [$business], _t2), _t2);
+$hit = R.cp((_t2 = R.m(["epoch", Agreement._epoch], ["row", (await R.call(SubscriptionAgreement.query().where("business_id", R.prop($business, "id")), "first", []))]), Agreement._memo = R.put(Agreement._memo, [$business], _t2), _t2));
 }
 return R.at($hit, "row");
   }

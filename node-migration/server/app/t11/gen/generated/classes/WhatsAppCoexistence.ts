@@ -21,6 +21,7 @@ import { R, F, DB, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppCoexistence {
   static fqcn = "App\\Support\\WhatsAppCoexistence"
+  static get FIELDS(): any { return R.once(this, 'FIELDS', () => R.l(WhatsAppCoexistence.ACCOUNT_UPDATE, WhatsAppCoexistence.HISTORY, WhatsAppCoexistence.CONTACTS, WhatsAppCoexistence.ECHOES)) }
   static get ACCOUNT_UPDATE(): any { return R.once(this, 'ACCOUNT_UPDATE', () => "account_update") }
   static get SYNC_ORDER(): any { return R.once(this, 'SYNC_ORDER', () => R.l(WhatsAppCoexistence.CONTACTS, WhatsAppCoexistence.HISTORY)) }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
@@ -38,7 +39,6 @@ export class WhatsAppCoexistence {
   static get SYNC_HOURS(): any { return R.once(this, 'SYNC_HOURS', () => 24) }
   static get CLAIM_MINUTES(): any { return R.once(this, 'CLAIM_MINUTES', () => 10) }
   static get CALLED(): any { return R.once(this, 'CALLED', () => "called") }
-  static get FIELDS(): any { return R.once(this, 'FIELDS', () => R.l(WhatsAppCoexistence.ACCOUNT_UPDATE, WhatsAppCoexistence.HISTORY, WhatsAppCoexistence.CONTACTS, WhatsAppCoexistence.ECHOES)) }
   static get KEY(): any { return R.once(this, 'KEY', () => "coexistence_sync") }
   static get PHONE_SENDER(): any { return R.once(this, 'PHONE_SENDER', () => "تطبيق واتساب للأعمال") }
   static get REASONS(): any { return R.once(this, 'REASONS', () => R.m(["PRIMARY_INACTIVITY", "لم يُفتح تطبيق واتساب للأعمال على الهاتف نحو 14 يومًا"], ["COMPANION_INACTIVITY", "لم يُستعمل جهازٌ مرتبطٌ نحو 30 يومًا"], ["ACCOUNT_DISCONNECTED", "فُصل الحساب من التطبيق أو حُذف"], ["BUSINESS_DOWNGRADE", "سُجّل الرقم في واتساب العاديّ بدل واتساب للأعمال"], ["CHANGE_NUMBER", "تغيّر رقم الحساب في التطبيق"], ["USER_RE_REGISTERED", "أُعيد تسجيل الرقم على جهازٍ آخر"])) }
@@ -58,8 +58,8 @@ if (R.t(WhatsAppOwnApp.is($c))) {
 continue L1;
 }
 $reason = R.s((R.at(R.at($value, "disconnection_info"), "reason") ?? ""));
-(await WhatsAppCoexistence.patch($c, (($s: any): any => { $s = R.cp($s); $s = R.put($s, ["account_event"], R.m(["event", $event], ["reason", (($reason !== "") ? F.mb_substr($reason, 0, 60) : null)], ["by", (F.filled((R.at(R.at($value, "disconnection_info"), "initiated_by") ?? null)) ? F.mb_substr(R.s(R.at(R.at($value, "disconnection_info"), "initiated_by")), 0, 20) : null)], ["at", R.call(F.now(), "toIso8601String", [])]));
-return $s; })));
+(await WhatsAppCoexistence.patch($c, (($reason: any): any => (($s: any): any => { $s = R.cp($s); $s = R.put($s, ["account_event"], R.m(["event", $event], ["reason", (($reason !== "") ? F.mb_substr($reason, 0, 60) : null)], ["by", (F.filled((R.at(R.at($value, "disconnection_info"), "initiated_by") ?? null)) ? F.mb_substr(R.s(R.at(R.at($value, "disconnection_info"), "initiated_by")), 0, 20) : null)], ["at", R.call(F.now(), "toIso8601String", [])]));
+return $s; }))($reason)));
 if (!R.same($event, WhatsAppCoexistence.RECONNECTED)) {
 (await R.call(WhatsAppConnection.query().whereKey(R.prop($c, "id")), "update", [R.m(["status", WhatsAppConnection.ERROR], ["last_error_code", WhatsAppCoexistence.UNLINKED], ["last_error_message", F.mb_substr((R.s($event) + R.s((($reason !== "") ? (" · " + R.s($reason)) : ""))), 0, 500)], ["last_error_at", F.now()])]));
 (await Activity.log("settings", ((("واتساب — انفصل رقم المتجر عن أبعاد من جهة التطبيق (" + R.s($event)) + R.s((($reason !== "") ? (" · " + R.s($reason)) : ""))) + ")"), R.m(["business_id", R.int(R.prop($c, "business_id"))])));
@@ -113,7 +113,7 @@ if (((R.at($item, "action") ?? "") === "remove")) {
 $changed = R.add($changed, (await R.call(R.call(WhatsAppContact.query().where($key), "whereNull", ["removed_at"]), "update", [R.m(["removed_at", F.now()], ["updated_at", F.now()])])));
 continue L2;
 }
-(await Contention.retry((async () => (await WhatsAppContact.query().updateOrCreate($key, R.m(["whatsapp_connection_id", R.prop($c, "id")], ["phone", WhatsAppPhone.normalize((R.at($contact, "phone_number") ?? null))], ["full_name", (F.filled((R.at($contact, "full_name") ?? null)) ? F.mb_substr(R.s(R.at($contact, "full_name")), 0, 150) : null)], ["first_name", (F.filled((R.at($contact, "first_name") ?? null)) ? F.mb_substr(R.s(R.at($contact, "first_name")), 0, 100) : null)], ["removed_at", null], ["synced_at", F.now()]))))));
+(await Contention.retry((($key: any, $contact: any): any => (async () => (await WhatsAppContact.query().updateOrCreate($key, R.m(["whatsapp_connection_id", R.prop($c, "id")], ["phone", WhatsAppPhone.normalize((R.at($contact, "phone_number") ?? null))], ["full_name", (F.filled((R.at($contact, "full_name") ?? null)) ? F.mb_substr(R.s(R.at($contact, "full_name")), 0, 150) : null)], ["first_name", (F.filled((R.at($contact, "first_name") ?? null)) ? F.mb_substr(R.s(R.at($contact, "first_name")), 0, 100) : null)], ["removed_at", null], ["synced_at", F.now()])))))($key, $contact)));
 (($changed = R.num($changed) + 1) - 1);
 }
 return $changed;
@@ -155,10 +155,10 @@ return $s; })));
 $meta = R.arr((R.at($block, "metadata") ?? R.l()));
 if ((R.at($meta, "progress") != null)) {
 $progress = F.max(0, F.min(100, R.int(R.at($meta, "progress"))));
-(await WhatsAppCoexistence.patch($c, (($s: any): any => { $s = R.cp($s); $s = R.put($s, ["history_progress"], R.cp(F.max(R.int((R.at($s, "history_progress") ?? 0)), $progress)));
+(await WhatsAppCoexistence.patch($c, (($progress: any, $meta: any): any => (($s: any): any => { $s = R.cp($s); $s = R.put($s, ["history_progress"], R.cp(F.max(R.int((R.at($s, "history_progress") ?? 0)), $progress)));
 $s = R.put($s, ["history_phase"], R.int((R.at($meta, "phase") ?? 0)));
 $s = R.put($s, ["history_at"], R.cp(R.call(F.now(), "toIso8601String", [])));
-return $s; })));
+return $s; }))($progress, $meta)));
 }
 if (($business == null)) {
 continue L4;
@@ -316,13 +316,13 @@ return false;
 $at = ((R.at($m, "timestamp") != null) ? R.call(F.now(), "setTimestamp", [R.int(R.at($m, "timestamp"))]) : F.now());
 $at = (R.t(R.call($at, "isFuture", [])) ? F.now() : $at);
 $chat = (await Contention.retry((async () => (await WhatsAppChat.query().firstOrCreate(R.m(["business_id", R.prop($business, "id")], ["phone_number_id", R.s(R.prop($c, "phone_number_id"))], ["customer_phone", $phone]), R.m(["whatsapp_connection_id", R.prop($c, "id")], ["source_mode", WhatsAppMode.BUSINESS_OWN]))))));
-$row = (await Contention.attempt((async () => { let $row: any, $newer: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", $direction], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($c, "id")], ["phone_number_id", R.s(R.prop($c, "phone_number_id"))], ["sender_name", (R.same($direction, WhatsAppChatMessage.OUT) ? WhatsAppCoexistence.PHONE_SENDER : null)], ["status", $status], ["received_at", (R.same($direction, WhatsAppChatMessage.IN) ? $at : null)], ["sent_at", (R.same($direction, WhatsAppChatMessage.OUT) ? $at : null)], ["created_at", $at])));
+$row = (await Contention.attempt((($at: any): any => (async () => { let $row: any, $newer: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", $direction], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($c, "id")], ["phone_number_id", R.s(R.prop($c, "phone_number_id"))], ["sender_name", (R.same($direction, WhatsAppChatMessage.OUT) ? WhatsAppCoexistence.PHONE_SENDER : null)], ["status", $status], ["received_at", (R.same($direction, WhatsAppChatMessage.IN) ? $at : null)], ["sent_at", (R.same($direction, WhatsAppChatMessage.OUT) ? $at : null)], ["created_at", $at])));
 if (($file != null)) {
 (await WhatsAppInbox.keep($row, R.at($file, "contents"), R.at($file, "mime"), R.at($file, "name")));
 }
 $newer = ((R.prop($chat, "last_message_at") == null) || R.t(R.call(R.prop($chat, "last_message_at"), "lte", [$at])));
 (await R.call(R.call($chat, "forceFill", [F.array_filter(R.m(["whatsapp_connection_id", R.prop($c, "id")], ["profile_name", ((F.blank(R.prop($chat, "profile_name")) && F.filled($profileName)) ? F.mb_substr(R.s($profileName), 0, 150) : null)], ["last_message_at", (R.t($newer) ? $at : null)], ["last_preview", (R.t($newer) ? WhatsAppInbox.preview($body) : null)], ["last_direction", (R.t($newer) ? $direction : null)], ["customer_id", (R.prop($chat, "customer_id") ?? (await WhatsAppInbox.customerFor(R.prop($business, "id"), R.s(R.prop($chat, "customer_phone")))))]), (($v: any): any => ($v != null)))]), "save", []));
-return $row; })));
+return $row; }))($at)));
 return ($row != null);
   }
 }

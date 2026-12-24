@@ -1,6 +1,8 @@
 // C8 — نسخةُ مشغّل C4 (c4/runner.mjs) وفيها ترتيبُ الصفوف بمفتاحها: ترتيبُها على القرص ليس سلوكًا.
 // سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { request } from 'node:http'
 import { inflateRawSync } from 'node:zlib'
 import { actor, fetchPage, L, N, openCookie, patch, payload, q, state } from './world.mjs'
@@ -107,7 +109,7 @@ export async function side(baseUrl, def) {
   for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -129,7 +131,8 @@ export function harden(a, b) {
   }
   return [...missing]
 }
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {
@@ -146,10 +149,11 @@ export async function run(def) {
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   eq('LiveStamp', l.live, n.live)
   eq('probe', l.probe, n.probe)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)

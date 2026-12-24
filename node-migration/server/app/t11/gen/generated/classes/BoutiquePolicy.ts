@@ -31,7 +31,7 @@ if (((await R.prop($r, "ending")) != null)) {
 $days = R.put($days, [R.NEXT], R.cp(R.call(R.call(R.call(R.prop((await R.prop($r, "ending")), "effective_on"), "copy", []), "subDay", []), "toDateString", [])));
 }
 if ((R.prop($r, "ends_on") == null)) {
-$next = (await R.call(R.call(R.call($rows, "filter", [(($o: any): any => (((R.prop($o, "ends_on") == null) && R.same(((R.prop($o, "variant_id") == null) ? null : R.int(R.prop($o, "variant_id"))), ((R.prop($r, "variant_id") == null) ? null : R.int(R.prop($r, "variant_id"))))) && (R.cmp(R.call(R.prop($o, "starts_on"), "toDateString", []), R.call(R.prop($r, "starts_on"), "toDateString", [])) > 0)))]), "map", [(($o: any): any => R.call(R.prop($o, "starts_on"), "toDateString", []))]), "min", []));
+$next = (await R.call(R.call(R.call($rows, "filter", [(($r: any): any => (($o: any): any => (((R.prop($o, "ends_on") == null) && R.same(((R.prop($o, "variant_id") == null) ? null : R.int(R.prop($o, "variant_id"))), ((R.prop($r, "variant_id") == null) ? null : R.int(R.prop($r, "variant_id"))))) && (R.cmp(R.call(R.prop($o, "starts_on"), "toDateString", []), R.call(R.prop($r, "starts_on"), "toDateString", [])) > 0))))($r)]), "map", [(($o: any): any => R.call(R.prop($o, "starts_on"), "toDateString", []))]), "min", []));
 if (($next != null)) {
 $days = R.put($days, [R.NEXT], R.cp(R.call(R.call(Carbon.parse($next), "subDay", []), "toDateString", [])));
 }

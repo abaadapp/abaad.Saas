@@ -26,7 +26,7 @@ async store(ctx: HttpContext) {
 - **المدخل** `request.all` / `input(key)` / `filled` / `boolean` / `file(key)` هو ما بعد وسائط Laravel كلّها: أقواس PHP، TrimStrings، الفارغ ⇒ null، الأرقام العربيّة وفواصل الآلاف. لا تقرأ `ctx.request.all()` معه.
 - **مكتبةٌ لا طلب:** ‏`new Validator(data, rules, messages, attributes, { locale, db }).validate()` (نظير `Validator::make`)؛ ومعه `.after((v) => v.addFailure(…))` و`v.messages.add(key, msg)`.
 - **الملفّات:** أضف نمط المسار إلى `multipart.processManually` في `config/bodyparser.ts` (الجسم يقرؤه المحرّك ليفسّر الأقواس وأخطاء الرفع كما في PHP). الحدّ من `T5_PHP_UPLOAD_MAX_FILESIZE`. `UploadedFile`: ‏`bytes()`، `name`، `size()`، `mimeType()`.
-- **`Rule`:** ‏`exists unique in notIn when requiredIf`. **`Password.min(8).letters().numbers()`**. أصناف أبعاد: `SafeLink` `PrinterAddress` `PlatformEmailDomain`، والإغلاقات المشتركة `customerPhone(bid, id)` `refuseNewLink(bid, kept)` `archivedBoutique(bid, keep)`.
+- **`Rule`:** ‏`exists unique in notIn when requiredIf`. **`Password.min(8).letters().numbers()`**. أصناف أبعاد: `SafeLink` `PrinterAddress` `PlatformEmailDomain` `RealAttachment` (المرفقُ من محتواه لا من اسمه؛ والإعلاناتُ المولَّدة السبعة تحمله فلا يُزاد عليها، و`detect()` لنوع الملفّ عند التقديم)، والإغلاقات المشتركة `customerPhone(bid, id)` `refuseNewLink(bid, kept)` `archivedBoutique(bid, keep)`.
 - **إغلاقٌ خاصّ:** ‏`(attribute, value, fail, validator) => { if (…) fail(trans(validator.locale, '…')) }` — يجوز أن يكون async و`validator.opt.db` اتّصاله.
 - `trans(locale, 'النصّ', { name })` هي ‎`__()`‎.
 - `current_password`: مرّر `currentPassword: (plain) => …` في الخيارات.

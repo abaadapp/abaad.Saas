@@ -260,7 +260,7 @@ $price = (R.t($variant) ? F.round(R.num(R.prop($variant, "price")), 3) : R.call(
 $lines = R.put($lines, [R.NEXT], R.m(["product", $product], ["variant", $variant], ["name", R.prop($product, "name")], ["price", $price], ["list_price", (R.t($variant) ? R.num(R.prop($variant, "price")) : R.num(R.prop($product, "price")))], ["cost", $cost], ["has_recipe", $hasRecipe], ["recipe", $preloaded], ["qty", $qty], ["note", (R.at($i, "note") ?? null)], ["addons", $chosen], ["addons_total", F.round((await R.call(F.collect($chosen), "sum", ["total"])), 3)], ["season_id", (R.at($i, "season_id") ?? null)]));
 continue L11;
 }
-$addon = (!!R.t(R.at($i, "addon_id")) ? R.call($addons, "firstWhere", ["id", R.int(R.at($i, "addon_id"))]) : (await R.call($addons, "first", [(($a: any): any => (R.same(R.prop($a, "name"), (R.at($i, "name") ?? null)) || R.same(R.prop($a, "name_en"), (R.at($i, "name") ?? null))))])));
+$addon = (!!R.t(R.at($i, "addon_id")) ? R.call($addons, "firstWhere", ["id", R.int(R.at($i, "addon_id"))]) : (await R.call($addons, "first", [(($i: any): any => (($a: any): any => (R.same(R.prop($a, "name"), (R.at($i, "name") ?? null)) || R.same(R.prop($a, "name_en"), (R.at($i, "name") ?? null)))))($i)])));
 if ((!R.t($addon) || !R.t(ProductAddons.sells($addon, $channel)))) {
 $errors = R.put($errors, [("" + "items." + R.s($idx) + ".name")], R.cp(F.__("صنف غير متاح للبيع.")));
 continue L11;

@@ -1,5 +1,7 @@
 // C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -84,19 +86,20 @@ async function side(baseUrl, def, audit = null) {
   const sessions = after
   for (const r of replies.flat()) {
     r.json = clock(r.json); r.page = clock(r.page)
-    // ‎creditNotes()/debitNotes()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
-    for (const k of ['credit_notes', 'debit_notes']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
+    // ‎creditNotes()/debitNotes()/allocations()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
+    for (const k of ['credit_notes', 'debit_notes', 'payments']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
   }
-  const rows = await delta()
+  const rows = await delta(), raw = state.raw()
   if (audit) await audit(baseUrl === L ? 'Laravel' : 'Node', rows)
-  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
+  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, raw, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c)))).replace(/(messageId[^;]*;i:)\d+/g, '$1«id»')).sort()]))]))
 const kept0 = new Map()
 /** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
-export async function run(def, { cached = false, audit = null } = {}) {
+export const run = again(judge)
+async function judge(def, { cached = false, audit = null } = {}) {
   if (cached && !kept0.has(def.name)) kept0.set(def.name, await side(L, def))
   const l = cached ? kept0.get(def.name) : await side(L, def, audit), n = await side(N, def, audit), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -113,13 +116,14 @@ export async function run(def, { cached = false, audit = null } = {}) {
     if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     // ملفٌّ يُقدَّم: باسمه وطريقته ونوعه
-    for (const h of ['content-disposition', 'x-content-type-options', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
+    for (const h of ['content-disposition', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
     // صفحةٌ فيها رابطٌ بمضيف النظام نفسه لا تختلف إلّا به
     const host = (t) => t?.replace(/127\.0\.0\.1:\d+/g, 'مضيف')
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))
   eq('LiveStamp', l.live, n.live)
   eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)

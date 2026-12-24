@@ -379,12 +379,30 @@ export class OrderCorrection {
   }
 
   static async assertTaxStands($order: any): Promise<any> {
-    let $now: any
-    $now = R.at(
-      await OrderCorrection.totals($order, await R.call(R.call($order, 'items', []), 'get', [])),
-      'tax'
-    )
-    if (F.abs(R.num($now) - F.round(R.num(R.prop($order, 'tax')), 3)) < 0.0005) {
+    let _t1: any, $now: any, $sold: any
+    ;((_t1 = await DB.transaction(async () => {
+      let $current: any
+      $current =
+        (await R.call(
+          R.call(Order.query().whereKey(R.prop($order, 'id')), 'lockForUpdate', []),
+          'first',
+          []
+        )) ?? $order
+      return R.l(
+        R.at(
+          await OrderCorrection.totals(
+            $current,
+            await R.call(R.call($current, 'items', []), 'get', [])
+          ),
+          'tax'
+        ),
+        F.round(R.num(R.prop($current, 'tax')), 3)
+      )
+    })),
+      ($now = R.at(_t1, 0)),
+      ($sold = R.at(_t1, 1)),
+      _t1)
+    if (F.abs(R.num($now) - R.num($sold)) < 0.0005) {
       return null
     }
     R.raise(
@@ -433,7 +451,7 @@ export class OrderCorrection {
         return null
       }
       $leftShop = R.call($fresh, 'hasLeftShop', [])
-      $totalBefore = R.num(R.prop($order, 'total'))
+      $totalBefore = R.num(R.prop($fresh, 'total'))
       await R.call($order, 'loadMissing', ['items.addons.addon', 'items.components'])
       await StockLedger.lockShelves(
         R.int(R.prop($order, 'business_id')),
@@ -466,7 +484,7 @@ export class OrderCorrection {
       }
       await OrderCorrection.returnGathered($order, $gather)
       await OrderCorrection.releaseCoupon($order)
-      await OrderCorrection.reverseLoyalty($order)
+      await OrderCorrection.reverseLoyalty($fresh)
       await BilledOrderCancel.assertUnderLock($fresh)
       await R.call(
         await R.call(

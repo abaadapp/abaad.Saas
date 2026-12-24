@@ -1,6 +1,6 @@
 /** C14 — بابُ القسم: سلسلةُ C4 ‏(merchant) ومعها وسيطُ ‎`may:`‎ من المانيفست، واستثناءُ الفترة المقفلة كما يرسمه Laravel */
 import type { HttpContext } from '@adonisjs/core/http'
-import { registeredFromManifest } from '../manifest/register.js'
+import { registeredFromManifest } from '../manifest/registered.js'
 import { Abort, merchant, type Handler, type Reply } from '../settings/http.js'
 import { MAX_ID } from './support/db.js'
 import { may } from '../settings/permissions.js'

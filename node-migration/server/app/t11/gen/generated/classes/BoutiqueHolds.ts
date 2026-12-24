@@ -1,14 +1,16 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { BoutiqueReturn } from './BoutiqueReturn.js'
+import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
+import { BoutiqueSheetHold } from './BoutiqueSheetHold.js'
 import { BoutiqueSettlement } from './BoutiqueSettlement.js'
 import { Expense } from './Expense.js'
-import { BoutiqueSheetHold } from './BoutiqueSheetHold.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { Activity } from './Activity.js'
 import { BoutiqueMoney } from './BoutiqueMoney.js'
 import { Baisa } from './Baisa.js'
 import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
+import { BoutiqueReturns } from './BoutiqueReturns.js'
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
 import { OrderItem } from './OrderItem.js'
 import { R, F, DB } from '../../runtime/index.js'
@@ -20,6 +22,20 @@ export class BoutiqueHolds {
   static async close($hold: any, $as: any, $note: any, $collected: any): Promise<any> {
 $as = R.s($as); if ($note != null) $note = R.s($note); $collected = R.t($collected); 
 (await R.call($hold, "update", [R.m(["closed_at", F.now()], ["closed_as", $as], ["closed_by", R.call(F.auth(), "id", [])], ["note", $note], ["recollected_at", (R.t($collected) ? F.now() : null)], ["live_key", null])]));
+  }
+
+  static async held($hold: any): Promise<any> {
+let $left: any; 
+if (((R.prop($hold, "closed_at") != null) || R.t(R.prop($hold, "paid_before")))) {
+return 0;
+}
+$left = (await BoutiqueHolds.left($hold));
+return (R.t((await BoutiqueInvoiceDues.collected(R.int(R.prop($hold, "customer_invoice_id"))))) ? F.min($left, (await BoutiqueHolds.pending(BoutiqueHolds.target($hold)))) : $left);
+  }
+
+  static async heldOn($sheetId: any): Promise<any> {
+if ($sheetId != null) $sheetId = R.int($sheetId); 
+return (($sheetId == null) ? 0 : F.round((await R.call((await R.call(R.call(R.call(R.call(R.call(BoutiqueSheetHold.query().where("boutique_settlement_id", $sheetId), "whereNull", ["boutique_component_due_id"]), "whereNotNull", ["live_key"]), "where", ["paid_before", false]), "whereNull", ["withheld_at"]), "get", [])), "sum", [(async ($h: any) => (await BoutiqueHolds.held($h)))])), 3));
   }
 
   static key($line: any): any {
@@ -54,6 +70,11 @@ return null;
 $components = R.isA($row, "App\\Models\\BoutiqueComponentDue");
 (await BoutiqueSheetHold.query().create(R.add($target, R.m(["business_id", R.prop($sheet, "business_id")], ["boutique_id", R.prop($row, "boutique_id")], ["boutique_settlement_id", R.prop($sheet, "id")], ["customer_invoice_id", $invoiceId], ["customer_payment_id", R.prop($payment, "id")], ["amount", $amount], ["decided_base", (await BoutiqueHolds.sumOf($target, BoutiqueHolds.DECIDED))], ["why", BoutiqueHolds.why($payment)], ["paid_before", (R.t($components) ? (R.prop($sheet, "components_paid_at") != null) : ((R.prop($sheet, "expense_id") != null) && (R.call((await R.call(Expense.query().withTrashed(), "find", [R.prop($sheet, "expense_id")])), "isPaid", [], true) === true)))], ["opened_at", F.now()], ["live_key", $key]))));
 (await Activity.log("updated", ((("علّق سداد جزءٍ من ورقة البوتيك " + R.s(R.prop($sheet, "number"))) + " — أُلغي تحصيل الفاتورة ") + R.s((await R.call(CustomerInvoice.query().whereKey($invoiceId), "value", ["number"])))), R.m(["business_id", R.prop($sheet, "business_id")], ["subject_id", R.prop($sheet, "id")], ["subject_type", "boutique_settlement"])));
+  }
+
+  static async payNow($expense: any): Promise<any> {
+
+return F.max(0, F.round((R.num((await BoutiqueReturns.payable($expense))) - R.num((await BoutiqueHolds.heldOn(R.prop((await BoutiqueReturns.sheetOf($expense)), "id"))))), 3));
   }
 
   static async pending($target: any): Promise<any> {

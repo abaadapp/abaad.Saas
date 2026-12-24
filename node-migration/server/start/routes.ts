@@ -69,3 +69,4 @@ import './links_c2.js' // C2: نسخة c2/wiring/paid_links.ts
 await import('./routes_c12.js')
 // T5F — نقل المخزون بين الفروع
 await import('./routes_t5f.js')
+import './routes_c2_platform.js'

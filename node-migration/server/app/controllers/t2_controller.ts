@@ -1,3 +1,4 @@
+import { ValidationException } from '../core/validation/index.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
 import { stampLive } from '../settings/activity.js'
@@ -38,7 +39,12 @@ export default class T2Controller {
        values ($1,$2,$3,$4,$5,$6,$7,null,$8,$9,$10,$11,${STAMP},${STAMP})`,
       [user.business_id, user.id, user.name, imp?.id ?? null, imp?.name ?? null, action, subject, description, icon, color, ctx.request.ip()]
     )
-    const fail = async (messages: Record<string, string[]>) => {
+    const fail = async (messages: Record<string, string[]>, summary?: string) => {
+      // ValidationException لعميل JSON: 422 {message, errors} (الرسالة = أوّل نصٍّ + «(and N more error[s])» كما summarize)
+      if (expectsJson(ctx)) {
+        const message = summary ?? ValidationException.withMessages(messages, locale).message
+        return ctx.response.status(422).header('Content-Type', 'application/json').send(phpJson({ message, errors: messages }))
+      }
       if (sid) await flash(sid, { errors: { default: { format: ':message', messages } }, _old_input: body })
       ctx.response.header('X-T2-Invalid', Object.keys(messages).join(','))
       return ctx.response.redirect().toPath(back)
@@ -49,7 +55,7 @@ export default class T2Controller {
     let overlapIds: number[] | null = null
     try {
       const input = await readInput(client, user, body, locale)
-      if ('invalid' in input) return await fail(input.invalid)
+      if ('invalid' in input) return await fail(input.invalid, input.message)
       const replay = async (r: { reference: string; deleted: boolean }) => ({ __replay: r, sid, M })
       // #464: مفتاحٌ سُجّل من قبل يُعاد سجلّه قبل أيّ تنبيه تداخل أو كتابة
       if (input.request_key !== null) {

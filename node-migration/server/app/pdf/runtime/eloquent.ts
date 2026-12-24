@@ -1307,6 +1307,14 @@ export class Model {
   getRawOriginal(k: any = null): any {
     return this.original[s(k)] ?? null
   }
+  syncOriginalAttribute(k: any): any {
+    this.original[s(k)] = this.attributes[s(k)] ?? null
+    return this
+  }
+  syncOriginalAttributes(names: any): any {
+    for (const k of arr(names).vals()) this.syncOriginalAttribute(k)
+    return this
+  }
   getOriginal(k: any): any {
     const x = (this.constructor as any).hydrate(this.original)
     return x.getAttribute(s(k))

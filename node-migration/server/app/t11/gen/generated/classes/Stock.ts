@@ -21,10 +21,10 @@ if (R.same(R.int(R.prop($row, "branch_id")), $branchId)) {
 $here = R.put($here, [R.prop($row, "product_id")], R.int(R.prop($row, "quantity")));
 }
 }
-return (($productId: any, $total: any): any => { $productId = R.int($productId); $total = R.int($total); if (!(R.at($allocated, $productId) != null)) {
+return (($here: any, $allocated: any): any => (($productId: any, $total: any): any => { $productId = R.int($productId); $total = R.int($total); if (!(R.at($allocated, $productId) != null)) {
 return $total;
 }
-return (R.at($here, $productId) ?? 0); });
+return (R.at($here, $productId) ?? 0); }))(R.cp($here), R.cp($allocated));
   }
 }
 R.register(Stock)

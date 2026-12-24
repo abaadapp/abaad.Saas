@@ -11,6 +11,11 @@ export class Category extends R.Model {
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   }
 
+  products(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\Product"]);
+  }
+
   scopeInStoreOrder($query: any): any {
 
 return R.call(R.call(R.call($query, "orderByRaw", ["CASE WHEN sort_order IS NULL THEN 1 ELSE 0 END"]), "orderBy", ["sort_order"]), "orderBy", ["name"]);

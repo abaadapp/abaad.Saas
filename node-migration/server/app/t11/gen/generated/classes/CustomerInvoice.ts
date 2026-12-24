@@ -17,6 +17,11 @@ R.raise(new RuntimeException(F.__("على المسودّة نقاطُ ولاءٍ
 } }));
   }
 
+  allocations(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CustomerPaymentAllocation"]);
+  }
+
   attachments(): any {
 
 return R.call(this, "hasMany", ["App\\Models\\CustomerInvoiceAttachment"]);

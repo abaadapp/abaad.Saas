@@ -24,6 +24,7 @@ return null;
 try {
 $key = F.trim(Crypt.decryptString($stored));
 } catch (err: any) {
+R.fatal(err);
 {
 return null;
 }

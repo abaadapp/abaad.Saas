@@ -12,7 +12,7 @@ import { back, platform } from '../http.js'
 import { filled, random, str, trim, truthy, type P } from '../support/ctx.js'
 import * as Files from '../support/files.js'
 import { setPayrollExpenses, setTillCatalog } from '../support/switches.js'
-import { pageOf } from '../support/whatsapp.js'
+import { act } from '../support/whatsapp.js'
 
 const LOGO: string = K.PlatformBilling.LOGO
 /** ‎Setting::updateOrCreate‎ لمفتاحٍ عامّ؛ والفارغُ يُكتب null */
@@ -23,8 +23,8 @@ async function put(x: P, key: string, value: any): Promise<void> {
 }
 
 export default class SettingsController {
-  index(ctx: HttpContext) { return platform(ctx, (x, r) => pageOf(x, ctx, r, 'PageController', 'settings')) }
-  activity(ctx: HttpContext) { return platform(ctx, (x, r) => pageOf(x, ctx, r, 'ActivityController', 'superIndex')) }
+  index(ctx: HttpContext) { return platform(ctx, (x, r) => act(x, ctx, r, 'PageController', 'settings')) }
+  activity(ctx: HttpContext) { return platform(ctx, (x, r) => act(x, ctx, r, 'ActivityController', 'superIndex')) }
   update(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
       const d = await r.validateSet(Rules.update())

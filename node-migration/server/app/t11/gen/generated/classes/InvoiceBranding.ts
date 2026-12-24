@@ -34,6 +34,7 @@ if ((R.t((await R.call($disk, "exists", [$raw]))) && (R.cmp(R.call($disk, "size"
 return ((("data:" + R.s((R.t(_t1 = R.call($disk, "mimeType", [$raw])) ? _t1 : "image/png"))) + ";base64,") + R.s(F.base64_encode((await R.call($disk, "get", [$raw])))));
 }
 } catch (err: any) {
+R.fatal(err);
 {
 
 }

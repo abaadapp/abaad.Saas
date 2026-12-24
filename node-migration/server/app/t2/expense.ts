@@ -7,7 +7,7 @@
  * المال: المبلغ لا يمرّ بعدد JavaScript عشريّ في طريقه إلى القاعدة — يُرسل نصًّا وتقرّبه PostgreSQL إلى numeric(…,3)،
  * كما يقع في Laravel فعلًا (عمود المصروف، وcast «decimal:3» لمبلغ الحركة، وقراءة القيد من الصفّ المحفوظ).
  */
-import { validationMessages } from '../shared/validation_messages.js'
+import { validationResult } from '../shared/validation_messages.js'
 import * as expenseRules from '../core/validation/generated/admin_expense_controller.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -36,7 +36,7 @@ function phpJson(v: any): string {
   return '{' + Object.entries(v).map(([k, x]) => phpJson(k) + ':' + phpJson(x)).join(',') + '}'
 }
 export class Refused extends Error {}
-export type Invalid = { invalid: Record<string, string[]> }
+export type Invalid = { invalid: Record<string, string[]>; message?: string }
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 const norm = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
@@ -93,8 +93,8 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   for (const k of Object.keys(normal)) b[k] = normal[k]
   if (b.attachment !== undefined && b.attachment !== null) throw new NotPorted('attachment')
   // التحقّق بنصوص Laravel نفسها (محرّك C1 عبر المساعد المشترك) لا بأسماء القواعد العارية
-  const bad = await validationMessages(expenseRules.store(), b, locale)
-  if (bad) return { invalid: bad }
+  const bad = await validationResult(expenseRules.store(), b, locale)
+  if (bad) return { invalid: bad.errors, message: bad.message }
 
   // ExpenseScope::read — بعد التحقّق وقبل أيّ كتابة
   const scope = (b.scope === undefined || b.scope === null || b.scope === '' ? '' : String(b.scope)) || E.SCOPE_BUSINESS

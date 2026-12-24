@@ -43,7 +43,7 @@ if (!process.argv.includes('--replay') || !existsSync(resolve(dir, 'expected.jso
     const odd = [raw('', [['x1', zeros(201)]]), raw('', [['x1', zeros(110)], ['x2', zeros(95)]]), raw('', [['x1', zeros(100)], ['x2', zeros(99)]]), raw(farCells + '<c r="DA1002" t="n"><v>abc</v></c>'), raw('<c r="DA1" t="str"><f>A1</f><v> </v></c>'), raw('<c r="DA1" t="b"><f>A1</f><v>0</v></c>'),
       spoil(raw(''), (b, at) => b.fill(0xff, at + 24, at + 40)), spoil(raw(''), (b, _at, end) => b.writeUInt32LE(0x7fffffff, end - 4)), chart, Buffer.from('name,price\n"=A1,",1\n'), Buffer.from('name,price\n"=SUM(1,",1\n')]
     const csv = ['=1+2', '=HYPERLINK("http://x","y")', '=cmd|\'/c calc\'!A1', '=SUM(A1:A2)', '=', '==', '+1+2', '-1+2', '@SUM(1)', '=وردة'].map((f) => Buffer.from(`name,price\n"${f.replaceAll('"', '""')}",1\n`))
-    const extra = [big(MB10 - 1), big(MB10), big(MB10 + 1), ...csv, ...columns, ...odd, ...limits(), ...xlsxFormulas(), ...xlsFormulas(mulberry32(5)), ...formats(mulberry32(7)), ...samples(mulberry32(3)), ...named]
+    const extra = [big(MB10 - 1), big(MB10), big(MB10 + 1), ...csv, ...columns, ...odd, ...limits(), ...xlsxFormulas(mulberry32(11)), ...xlsFormulas(mulberry32(5)), ...formats(mulberry32(7)), ...samples(mulberry32(3)), ...named]
     extra.forEach((b, i) => writeFileSync(resolve(dir, `extra-${String(i).padStart(4, '0')}`), b))
     php('sheet_oracle.php', dir)
   }

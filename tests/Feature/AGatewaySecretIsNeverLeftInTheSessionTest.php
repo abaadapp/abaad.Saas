@@ -70,6 +70,15 @@ class AGatewaySecretIsNeverLeftInTheSessionTest extends TestCase
         $this->kept($this->post(route('admin.integrations.paymob.save'), ['active' => '1', ...self::SECRETS]), 'active', self::SECRETS, 'active');
     }
 
+    /** كلمةٌ جديدةٌ رُفضت: رمزُ الاستعادة ما زال صالحًا، فلا يبقى بجانب البريد في الجلسة */
+    public function test_a_refused_new_password_does_not_leave_the_reset_token_in_the_session(): void
+    {
+        $token = str_repeat('r', 64);
+        $this->kept($this->post(route('password.update'), [
+            'token' => $token, 'email' => 'owner@shop.test', 'password' => 'قصيرة', 'password_confirmation' => 'أخرى',
+        ]), 'password', ['token' => $token], 'email');
+    }
+
     public function test_a_whatsapp_token_is_not_left_in_the_session(): void
     {
         $this->actingAs($this->owner('super_admin'));

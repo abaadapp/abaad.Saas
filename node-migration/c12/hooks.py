@@ -30,3 +30,7 @@ setenv(root / '.env', {'ABAAD_PDF_CHROMIUM': '/opt/pw-browsers/chromium_headless
 setenv(root.parent / 'laravel-ref/.env', {'QUEUE_CONNECTION': 'database', 'META_GRAPH_URL': 'http://127.0.0.1:9', 'INSTAGRAM_UNIFIED_GRAPH_URL': 'http://127.0.0.1:9/ig',
     # قيمٌ اصطناعيّة تفتح ما وراء «غير مضبوط»؛ ورقمُ إعداد Meta يُضبط في السيناريو فيُختبر الحالان
     'META_WHATSAPP_APP_ID': '700100200300', 'META_WHATSAPP_APP_SECRET': 'c12-synthetic', 'GOOGLE_BUSINESS_CLIENT_ID': 'c12-synthetic', 'GOOGLE_BUSINESS_CLIENT_SECRET': 'c12-synthetic', 'GOOGLE_BUSINESS_REDIRECT': 'http://127.0.0.1:9/cb'})
+# ‎Collection::shuffle‎ عشوائيٌّ حقًّا في النظامين (DemoChemicals يمرّر بذرةً يهملها Laravel): يُثبَّت على ترتيبه في نسختَي الاختبار وحدهما، وإلّا لم يُقارَن متجرُ الكيماويات صفًّا صفًّا
+for path, was, now in [(root.parent / 'laravel-ref/vendor/laravel/framework/src/Illuminate/Collections/Arr.php', 'return (new Randomizer)->shuffleArray($array);', 'return array_values($array); // C12 (اختبار)'), (root / 'app/runtime/collection.ts', 'const k = randomInt(i + 1);', 'const k = i; void randomInt; // C12 (اختبار)\n     ')]:
+    text = path.read_text()
+    if was in text: path.write_text(text.replace(was, now))

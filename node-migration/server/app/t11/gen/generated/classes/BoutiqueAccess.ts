@@ -22,6 +22,11 @@ return R.s(F.preg_replace(R.l("/ بمبلغ .*$/us", "/^(شرط مرتجع ال�
 return (R.t((await BoutiqueAccess.productsOnly($user))) && R.t((await Boutiques.holds($business))));
   }
 
+  static async issue($user: any): Promise<any> {
+
+return (R.t((await BoutiqueAccess.read($user))) && R.t((await R.call($user, "may", [Permissions.BOUTIQUE_SETTLE]))));
+  }
+
   static async productsOnly($user: any): Promise<any> {
 
 return (($user != null) && !R.t((await R.call(F.collect(R.l("orders", "inventory", "expenses", "finance", "reports")), "contains", [(async ($section: any) => { $section = R.s($section); return (await R.call($user, "allows", [$section])) })]))));

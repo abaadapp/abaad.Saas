@@ -2,11 +2,11 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), REPO = existsSync(resolve(POC, 'laravel-ref/app')) ? resolve(POC, 'laravel-ref') : resolve(POC, '..')
-export const SECTIONS = ['businesses', 'signup-requests', 'subscriptions', 'plans', 'business-addons', 'addon-orders', 'agreements', 'invoices', 'invoice-corrections', 'documents', 'service-terms', 'platform-invoice-design', 'platform-attachments']
+export const SECTIONS = ['businesses', 'signup-requests', 'subscriptions', 'plans', 'business-addons', 'addon-orders', 'agreements', 'invoices', 'invoice-corrections', 'documents', 'service-terms', 'platform-invoice-design', 'platform-attachments', 'users', 'settings', 'sectors', 'demo', 'activity', 'pos-catalog', 'payroll-expenses']
 export const routes = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes.filter((r) => SECTIONS.some((s) => r.uri === '/super-admin/' + s || r.uri.startsWith('/super-admin/' + s + '/')))
 const registered = new Set([...readFileSync(resolve(POC, 'server/start/routes_c12.ts'), 'utf8').matchAll(/'(super-admin\.[^']+)':/g)].map((m) => m[1]))
 /** خارج القسم وإن كان مسارُه تحته: يملكه غيرُنا في CLAIMS */
-const OTHERS = { 'WhatsAppController': 'L-T12/L-T11 (واتساب)', 'WhatsAppBillingController': 'L-T12/L-T11 (واتساب)', 'WhatsAppClientLinkController': 'L-T12/L-T11 (واتساب)', 'BusinessController@index': 'L-T12 (منقول في t12)' }
+const OTHERS = { 'WhatsAppController': 'C16 (منقول في t11/gen)', 'WhatsAppBillingController': 'C16 (منقول في t11/gen)', 'WhatsAppClientLinkController': 'C16 (منقول في t11/gen)', 'UserController@index': 'L-T12 (منقول في t12)', 'PageController@usersShow': 'L-T12 (منقول في t12)', 'SectorController@index': 'L-T12 (منقول في t12)', 'SectorController@show': 'L-T12 (منقول في t12)', 'BusinessController@index': 'L-T12 (منقول في t12)' }
 const MONEY = /Billing|AddonOrders|markPaid|Invoice|Subscription(?!WhatsApp)|PricingPolicy|settle|payment/
 function body(action) {
   const [cls, m] = action.split('@'), file = resolve(REPO, cls.replace(/^App\\/, 'app/').replaceAll('\\', '/') + '.php')

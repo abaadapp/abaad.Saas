@@ -104,14 +104,25 @@ async function lineOf(f: F): Promise<{ line: Row; run: Row }> {
   if (!line) throw modelNotFound('PayrollLine', id(f))
   return { line, run: (await f.x.one('select * from payroll_runs where id = $1', [line.payroll_run_id]))! }
 }
+/** PayrollRunController::lockedDraft — المسيرةُ مقفولةً ما دامت مسودة، وnull إن اعتُمدت منذ فُتحت الشاشة. الاعتمادُ يقفل الصفَّ نفسَه ثمّ يقرأ السطور، فكلُّ من يمسّها يمرّ من هنا داخل معاملته */
+async function lockedDraft(f: F, runId: unknown): Promise<Row | null> {
+  const run = await findOrFail(f, 'PayrollRun', runId, true)
+  return editable(run) ? run : null
+}
+/** والسطرُ يُقرأ ثانيةً تحت القفل: نسخةٌ سبقته تُسقط من الكتابة ما ظنّته لم يتغيّر، ومن حُذف سطرُه فـ404 */
+async function freshLine(f: F, line: Row): Promise<Row> {
+  const row = await f.x.one('select * from payroll_lines where id = $1', [line.id])
+  if (!row) throw modelNotFound('PayrollLine', line.id)
+  return row
+}
 const own = (f: F, userId: number) => Number(userId) === f.uid && !P.isOwner(f.c.user)
 
 export async function updateLine(f: F): Promise<Reply> {
   need(f, VIEW)
   const { x, bid } = f
-  const { line, run } = await lineOf(f)
+  const { line: read, run } = await lineOf(f)
   // لا يعدّل أحدٌ راتبَ نفسه إلّا صاحبُ النشاط
-  if (own(f, line.user_id)) throw new Abort(403)
+  if (own(f, read.user_id)) throw new Abort(403)
   if (!editable(run)) return toast(f.t(CLOSED), 'warning')
   const { items: given_, ...data } = await f.r.validateSet(rules.updateLine())
   const items: Row[] = Object.values(given_ ?? {})
@@ -120,10 +131,11 @@ export async function updateLine(f: F): Promise<Reply> {
   const shown = await money(f)
   const earned = round3(num(data.basic) + num(data.allowances) + num(data.overtime))
   if (round3(num(data.deductions)) > earned)
-    throw refuse(f, { deductions: f.t('الخصم أكبر من مستحقّ :name (:earned) — لا يُخصم أكثر ممّا استحقّ.', { name: line.employee_name, earned: shown(earned) }) })
+    throw refuse(f, { deductions: f.t('الخصم أكبر من مستحقّ :name (:earned) — لا يُخصم أكثر ممّا استحقّ.', { name: read.employee_name, earned: shown(earned) }) })
   const saved = await x.tx(async () => {
-    const fresh = await x.one('select * from payroll_runs where business_id = $1 and id = $2 limit 1 for update', [bid, line.payroll_run_id])
-    if (!fresh || !editable(fresh)) return false
+    const fresh = await lockedDraft(f, read.payroll_run_id)
+    if (!fresh) return false
+    const line = await freshLine(f, read)
     const installments = items.filter((i) => i.type === 'advance_installment')
     const advanceIds = [...new Set(installments.map((i) => Number(i.employee_advance_id ?? 0)).filter(Boolean))]
     if (advanceIds.length) await x.q('select * from employee_advances where id = any($1) order by id asc for update', [advanceIds])
@@ -184,10 +196,15 @@ export async function addLine(f: F): Promise<Reply> {
   const employee = await x.one('select * from users where business_id = $1 and id = $2 and deleted_at is null limit 1', [bid, data.user_id])
   if (!employee) throw refuse(f, { user_id: f.t('اختر موظّفًا من المتجر.') })
   if (own(f, employee.id)) throw new Abort(403)
-  if (await x.has('select 1 from payroll_lines where payroll_run_id = $1 and user_id = $2 limit 1', [run.id, employee.id]))
-    throw refuse(f, { user_id: f.t('للموظّف سطرٌ في هذه المسيرة أصلًا.') })
+  const once = async () => {
+    if (await x.has('select 1 from payroll_lines where payroll_run_id = $1 and user_id = $2 limit 1', [run.id, employee.id])) throw refuse(f, { user_id: f.t('للموظّف سطرٌ في هذه المسيرة أصلًا.') })
+  }
+  await once()
   if (round3(num(data.basic) + num(data.allowances) + num(data.overtime)) <= 0) throw refuse(f, { basic: f.t('سطرٌ بلا مستحقّ لا يُضاف.') })
-  await x.tx(async () => {
+  const added = await x.tx(async () => {
+    const fresh = await lockedDraft(f, run.id)
+    if (!fresh) return false
+    await once()
     const line = {
       payroll_run_id: run.id,
       user_id: employee.id,
@@ -198,8 +215,10 @@ export async function addLine(f: F): Promise<Reply> {
       notes: data.notes ?? null,
     }
     await x.insert('payroll_lines', { ...line, net: Pay.computeNet(line) })
-    await Pay.recalculate(x, run)
+    await Pay.recalculate(x, fresh)
+    return true
   })
+  if (!added) return toast(f.t(CLOSED), 'warning')
   await Pay.mirror(x, bid, run.period)
   return toast(f.t('أُضيف السطر'))
 }
@@ -207,17 +226,27 @@ export async function destroyLine(f: F): Promise<Reply> {
   need(f, VIEW)
   const { line, run } = await lineOf(f)
   if (!editable(run)) return toast(f.t(CLOSED), 'warning')
-  await f.x.q('delete from payroll_lines where id = $1', [line.id])
-  await Pay.recalculate(f.x, run)
+  const deleted = await f.x.tx(async () => {
+    const fresh = await lockedDraft(f, run.id)
+    if (!fresh) return false
+    await f.x.q('delete from payroll_lines where id = $1', [(await freshLine(f, line)).id])
+    await Pay.recalculate(f.x, fresh)
+    return true
+  })
+  if (!deleted) return toast(f.t(CLOSED), 'warning')
   await Pay.mirror(f.x, f.bid, run.period)
   return toast(f.t('حُذف السطر'), 'warning')
 }
 export async function destroy(f: F): Promise<Reply> {
   need(f, VIEW)
   const run = await findOrFail(f, 'PayrollRun', id(f))
-  if (!editable(run)) return toast(f.t('المسيرة دخلت الدفتر — لا تُحذف'), 'warning')
-  await f.x.log('deleted', 'حذف مسيرة ' + Pay.ym(run.period), { subjectId: run.id })
-  await f.x.q('delete from payroll_runs where id = $1', [run.id])
+  const deleted = await f.x.tx(async () => {
+    if (!(await lockedDraft(f, run.id))) return false
+    await f.x.log('deleted', 'حذف مسيرة ' + Pay.ym(run.period), { subjectId: run.id })
+    await f.x.q('delete from payroll_runs where id = $1', [run.id])
+    return true
+  })
+  if (!deleted) return toast(f.t('المسيرة دخلت الدفتر — لا تُحذف'), 'warning')
   await Pay.mirror(f.x, f.bid, run.period)
   return { to: routeUrl('admin.payroll.index'), toast: { msg: f.t('حُذفت المسيرة'), type: 'warning' } }
 }
@@ -251,6 +280,8 @@ async function approveLocked(f: F, run: Row): Promise<boolean> {
   const fresh = await x.one('select * from payroll_runs where business_id = $1 and id = $2 limit 1 for update', [bid, run.id])
   if (!fresh || !editable(fresh)) return false
   const rows = await Pay.linesOf(x, run.id)
+  // مسيرةٌ أُفرغت من سطورها والاعتمادُ ينتظر القفل
+  if (!rows.length || num(fresh.net) <= 0) throw new LedgerRefused(f.t('مسيرةٌ بلا صافٍ لا تُعتمد'))
   const ids = rows.map((l) => l.id)
   const items = await x.q('select * from payroll_deductions where payroll_line_id = any($1)', [ids])
   const advanceIds = [...new Set(items.filter((i) => i.type === 'advance_installment' && i.employee_advance_id).map((i) => i.employee_advance_id))]
@@ -344,8 +375,8 @@ async function approveLocked(f: F, run: Row): Promise<boolean> {
     from: { type: Pay.RUN, id: run.id, business_id: bid },
   })
   for (const l of rows) if (extra.has(l.id)) await x.update('payroll_lines', l, extra.get(l.id)!, Pay.LINE_CASTS)
-  if (extra.size) await Pay.recalculate(x, run)
-  await x.update('payroll_runs', run, { status: Pay.APPROVED, approved_at: stamp() }, Pay.RUN_CASTS)
+  if (extra.size) await Pay.recalculate(x, fresh)
+  await x.update('payroll_runs', fresh, { status: Pay.APPROVED, approved_at: stamp() }, Pay.RUN_CASTS)
   return true
 }
 /** SocialProtection::assertUnambiguous */

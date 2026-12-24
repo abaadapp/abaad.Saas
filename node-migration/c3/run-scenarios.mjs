@@ -8,7 +8,8 @@ import { spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, POC, db } from '../t2/lib.mjs'
-import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf } from '../auto/state.mjs'
+import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, raw } from '../auto/state.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 
 const A = process.argv.slice(2); const opt = (f) => { const i = A.indexOf(f); return i >= 0 ? A[i + 1] : undefined }
@@ -132,13 +133,14 @@ export async function runOne(def) {
     await restore(); await def.setup?.(helpers); base ??= await dump()
     const outs = await runSide(side, def); const st = await dump()
     await def.after?.(helpers)
-    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
+    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def), raw: def.unordered ? raw() : null }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
   // دَينٌ معلَن: ما يرفضه Node عمدًا لأنّ تابعَه لم يُنقل. لا يُقارَن، ويُفحص أنّ Node رفض بلا أثر، ويُطبع DEBT لا PASS
   if (def.debt) { const e = def.debt.node(s.node.d, s.node.outs, s.node.mail); return { name: def.name, ok: !e, debt: def.debt.why, bad: e ? ['debt guard: ' + e] : [], rows: 0, tables: [], out: [], ms: Date.now() - t0 } }
   const bad = def.race ? (JSON.stringify(def.race(s.laravel.d)) === JSON.stringify(def.race(s.node.d)) ? [] : [`race property: laravel=${short(def.race(s.laravel.d))} node=${short(def.race(s.node.d))}`]) : diff(s.laravel.d, s.node.d, def.unordered)
+  if (def.unordered && !def.race) for (const x of gate(s.laravel.raw, s.node.raw, { parallel: true, frozen: true, without: ["cache", "cache_locks"], ignore: (def.mask ?? []).map((m) => m.column) })) bad.push(`${x.what}: laravel=${short(x.laravel)} node=${short(x.node)}`)
   if (JSON.stringify(s.laravel.probe) !== JSON.stringify(s.node.probe)) bad.push(`probe (files): laravel=${short(s.laravel.probe)} node=${short(s.node.probe)}`)
   if (JSON.stringify(s.laravel.http ?? []) !== JSON.stringify(s.node.http)) bad.push(`http calls: laravel=${short(s.laravel.http)} node=${short(s.node.http)}`)
   if (def.calls !== undefined && s.laravel.http.length !== def.calls) bad.push(`expected ${def.calls} http calls from Laravel, got ${s.laravel.http.length}`)

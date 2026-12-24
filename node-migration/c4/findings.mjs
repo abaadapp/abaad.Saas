@@ -1,5 +1,5 @@
-// C4 — إثباتُ ج٤-١…ج٤-٧ على Laravel الحيّ (وعلى Node التي تطابقه)، في القاعدة المعزولة وحدها. يخرج بـ0 حين تقع الملاحظاتُ كلُّها كما وُصفت؛
-// وبعد أن يُصلَح شيءٌ في Laravel يصير سطرُه «لم تقع»، فيُعرف أنّ النقل يلزمه التحديث.   node c4/findings.mjs [رقم]
+// C4 — إثباتُ ج٤-١…ج٤-٧ على Laravel الحيّ (وعلى Node التي تطابقه)، في القاعدة المعزولة وحدها. يخرج بـ0 حين يقع ما لم يُصلَح كما وُصف، ولا يقع ما أُصلح في main في أيّ الجانبين؛
+// وبعد أن يُصلَح شيءٌ في Laravel يصير سطرُه «لم تقع» فيفشل الفحص: يُحدَّث النقلُ ويُوسَم سطرُه برقم الطلب.   node c4/findings.mjs [رقم]
 import { fetchPage, id, L, N, actor, q, state, world } from './world.mjs'
 import { xsrf } from './runner.mjs'
 import { POC } from './lib.mjs'
@@ -41,14 +41,14 @@ const FINDINGS = [
     const r = await Promise.all([send('admin_a', 'POST', `/admin/employees/${id.c4_owner2}/toggle`), send('c4_owner2', 'POST', `/admin/employees/${id.admin_a}/toggle`)])
     const active = await one("select count(*)::int from users where business_id = 1 and role = 'admin' and permissions is null and status = 'نشط' and deleted_at is null")
     return { happened: active === 0, detail: `أصحابٌ نشطون: ${active} (${r.map((x) => x.status)})`, race: true }
-  }],
+  }, 'PR #485'],
   ['ج٤-٦', 'الموقوفُ بجلسةٍ حيّة يبدّل بريدَ دخوله وكلمةَ مروره', async (send) => {
     const u = id.c4_owner2, was = await one(`select password from users where id = ${u}`)
     await q(`update users set status = 'موقوف' where id = ${u}`)
     const r = await send('c4_owner2', 'PUT', '/profile', { name: 'س', email: 'moved@poc.test', phone: '1', current_password: PASSWORD, password: 'Synthetic-9x!', password_confirmation: 'Synthetic-9x!' })
     const [now] = await q(`select email, password <> '${was}' as changed, status from users where id = ${u}`)
     return { happened: now.status === 'موقوف' && now.email === 'moved@poc.test' && now.changed, detail: `الردّ ${r.status}، الحال «${now.status}»، البريد ${now.email}، الكلمة ${now.changed ? 'تبدّلت' : 'كما هي'}` }
-  }],
+  }, 'PR #475'],
   ['ج٤-٧', 'مفتاحُ الإعداد يتكرّر بحفظين متزامنين', async (send) => {
     await q("delete from settings where business_id = 1 and key in ('pay_cash', 'pay_card', 'grace_days', 'inv_prefix')")
     await Promise.all([1, 2, 3, 4].map((n) => send(n % 2 ? 'admin_a' : 'c4_owner2', 'POST', '/admin/settings', { pay_cash: n % 2 === 0, pay_card: true, inv_prefix: `P${n}` })))
@@ -64,14 +64,15 @@ const FINDINGS = [
 ]
 let failed = 0
 await world(['admin_a', 'c4_owner2', 'c4_mgrview', 'c4_sales'], async () => {
-  for (const [no, what, prove] of FINDINGS.filter(([n]) => !only || n.startsWith(only))) for (const [name, base] of [['Laravel', L], ['Node', N]]) {
+  for (const [no, what, prove, fixed] of FINDINGS.filter(([n]) => !only || n.startsWith(only))) for (const [name, base] of [['Laravel', L], ['Node', N]]) {
     const send = async (who, method, path, body) => { const jar = await actor(who); return fetchPage(base, jar, path, { method, xhr: true, body: body && JSON.stringify(body), headers: { Referer: L + '/admin/dashboard', 'X-XSRF-TOKEN': xsrf(jar), ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }) } }) }
     let r, n = 0
     do { await state.restoreBaseline(); r = await prove(send); n++ } while (!r.happened && r.race && n < TRIES)
-    if (!r.happened) failed++
-    console.log(`${r.happened ? 'وقعت  ' : 'لم تقع'} ${no} [${name}] ${what} — ${r.detail}${r.race ? ` (المحاولة ${n})` : ''}`)
+    // ما أُصلح في main لا يقع في أيّ الجانبين، وما لم يُصلَح يقع كما وُصف
+    if (r.happened === Boolean(fixed)) failed++
+    console.log(`${r.happened ? 'وقعت  ' : fixed ? 'أُصلحت' : 'لم تقع'} ${no} [${name}] ${what} — ${r.detail}${r.race ? ` (المحاولة ${n})` : ''}`)
   }
   await state.restoreBaseline()
 })
-console.log(`${failed ? 'FAIL' : 'PASS'}  [c4] ملاحظاتُ Laravel — ${failed} لم تقع كما وُصفت`)
+console.log(`${failed ? 'FAIL' : 'PASS'}  [c4] ملاحظاتُ Laravel — ${failed} على غير ما وُصف`)
 process.exit(failed ? 1 : 0)

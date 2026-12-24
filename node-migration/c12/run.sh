@@ -13,6 +13,6 @@ step scenarios node c12/writes.mjs --quiet
 step profiles node c12/profiles.mjs --quiet
 step roles node c12/roles.mjs --check
 step impersonation node c12/impersonation.mjs
-step get node auto/get-parity.mjs --out c12 --routes '^/super-admin/(settings|activity|businesses/(create|purges|self-signups|\{id\}|\{id\}/edit|\{id\}/purge.*|\{business\}/send-documents)|subscriptions|subscriptions/(plans|invoices|addons)|signup-requests|signup-requests/(new|\{id\}/edit|\{id\}/agreement)|documents|documents/(templates|\{id\})|service-terms/\{id\}/preview|platform-invoice-design)$'
+step get node auto/get-parity.mjs --out c12 --routes '^/super-admin/(settings|activity|demo|users|users/\{id\}|sectors|sectors/\{id\}|businesses/(create|purges|self-signups|\{id\}|\{id\}/edit|\{id\}/purge.*|\{business\}/send-documents)|subscriptions|subscriptions/(plans|invoices|addons)|signup-requests|signup-requests/(new|\{id\}/edit|\{id\}/agreement)|documents|documents/(templates|\{id\})|service-terms/\{id\}/preview|platform-invoice-design)$'
 if [[ " $* " == *" --mutants "* ]]; then echo "الطفرات تُزرع في نسخة اختبارٍ مستقلّة: node c12/mutate.mjs --plant ثمّ servers.sh restart-node ثمّ --run"; fi
 exit $fail

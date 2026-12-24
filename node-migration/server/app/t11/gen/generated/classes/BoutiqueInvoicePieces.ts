@@ -4,6 +4,8 @@ import { AddonStock } from './AddonStock.js'
 import { BoutiqueMoney } from './BoutiqueMoney.js'
 import { Money } from './Money.js'
 import { Baisa } from './Baisa.js'
+import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
+import { BoutiqueReturns } from './BoutiqueReturns.js'
 import { CustomerInvoiceItem } from './CustomerInvoiceItem.js'
 import { Product } from './Product.js'
 import { RecipeItem } from './RecipeItem.js'
@@ -15,8 +17,7 @@ import { BoutiqueSwitches } from './BoutiqueSwitches.js'
 import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { Boutique } from './Boutique.js'
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
-import { BoutiqueInvoiceDues } from './BoutiqueInvoiceDues.js'
-import { R, F, ValidationException, RuntimeException } from '../../runtime/index.js'
+import { R, F, ValidationException, DB, RuntimeException } from '../../runtime/index.js'
 
 export class BoutiqueInvoicePieces {
   static fqcn = "App\\Support\\BoutiqueInvoicePieces"
@@ -50,6 +51,11 @@ $has = Baisa.of(F.max(0, F.round((R.num(R.prop($invoice, "subtotal")) - R.num(R.
 if ((R.cmp($has, $due) < 0)) {
 R.raise(ValidationException.withMessages(R.m(["items", F.__("ما يبقى من الطلب بعد الخصم (:left) أقلّ ممّا يُستحقّ للبوتيكات عن أصنافها فيه (:due). خفّف الخصم أو راجع الأسعار.", R.m(["left", $left($has)], ["due", $left($due)]))])));
 }
+  }
+
+  static cost($businessId: any, $start: any, $end: any, $branchId: any): any {
+$businessId = R.int($businessId); if ($branchId != null) $branchId = R.int($branchId); 
+return R.call(R.call(R.call(R.call(R.call(R.call(R.call(R.call(R.call(DB.table("journal_lines"), "join", ["journal_entries", "journal_entries.id", "=", "journal_lines.journal_entry_id"]), "join", ["accounts", "accounts.id", "=", "journal_lines.account_id"]), "where", ["journal_entries.business_id", $businessId]), "where", ["journal_entries.posted", true]), "where", ["accounts.system_key", "cogs"]), "whereIn", ["journal_entries.source", R.l(BoutiqueInvoiceDues.PIECE_ACCRUAL, BoutiqueReturns.SOURCE)]), "when", [$start, (($q: any): any => R.call($q, "where", ["journal_entries.entry_date", ">=", R.call($start, "toDateString", [])]))]), "when", [$end, (($q: any): any => R.call($q, "where", ["journal_entries.entry_date", "<", R.call($end, "toDateString", [])]))]), "when", [$branchId, (($q: any): any => R.call($q, "where", ["journal_entries.branch_id", $branchId]))]);
   }
 
   static async lines($invoice: any, $items: any = null): Promise<any> {
@@ -88,16 +94,16 @@ return R.l();
 $out = R.l();
 L3: for (const [, v3] of R.each((await BoutiqueDues.price(R.int(R.prop($invoice, "business_id")), (await BoutiqueInvoicePieces.lines($invoice, $items)))))) {
 $l = v3;
-$add = (($d: any, $times: any, $key: any, $itemId: any): any => { $times = R.num($times); $key = R.s($key); $itemId = R.int($itemId); $out = R.put($out, [R.NEXT], R.m(["item_id", $itemId], ["line", R.at($l, "item_id")], ["parent", R.at($l, "description")], ["key", $key], ["due", $d], ["quantity", BoutiqueInvoicePieces.whole($d, $times)])); });
+$add = (($l: any): any => (($d: any, $times: any, $key: any, $itemId: any): any => { $times = R.num($times); $key = R.s($key); $itemId = R.int($itemId); $out = R.put($out, [R.NEXT], R.m(["item_id", $itemId], ["line", R.at($l, "item_id")], ["parent", R.at($l, "description")], ["key", $key], ["due", $d], ["quantity", BoutiqueInvoicePieces.whole($d, $times)])); }))($l);
 L4: for (const [, v4] of R.each((R.at($l, "boutique_dues") ?? R.l()))) {
 $d = v4;
-$add($d, R.num(R.at($l, "qty")), (R.same(R.at($d, "source"), BoutiqueComponentDue.RECIPE) ? ("r" + R.s(R.at($d, "recipe_item_id"))) : ("s" + R.s(R.at($d, "addon_id")))), R.at($l, "item_id"));
+(await $add($d, R.num(R.at($l, "qty")), (R.same(R.at($d, "source"), BoutiqueComponentDue.RECIPE) ? ("r" + R.s(R.at($d, "recipe_item_id"))) : ("s" + R.s(R.at($d, "addon_id")))), R.at($l, "item_id")));
 }
 L5: for (const [k5, v5] of R.each((R.at($l, "addons") ?? R.l()))) {
 $n = k5;
 $a = v5;
 if (R.t(($d = (R.at($a, "boutique_due") ?? null)))) {
-$add($d, R.num(R.at($a, "qty")), (("a" + R.s(R.at($d, "addon_id"))) + R.s(((R.at($a, "item_id") == null) ? (":" + R.s($n)) : ""))), (R.at($a, "item_id") ?? R.at($l, "item_id")));
+(await $add($d, R.num(R.at($a, "qty")), (("a" + R.s(R.at($d, "addon_id"))) + R.s(((R.at($a, "item_id") == null) ? (":" + R.s($n)) : ""))), (R.at($a, "item_id") ?? R.at($l, "item_id"))));
 }
 }
 }
@@ -118,6 +124,7 @@ return null;
 }
 (await BoutiqueInvoicePieces.assertCovered($invoice, $pieces));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 $e = err;
 R.raise(new RuntimeException(R.s((await R.call(R.call(F.collect(R.call($e, "errors", [])), "flatten", []), "first", []))), 0, $e));

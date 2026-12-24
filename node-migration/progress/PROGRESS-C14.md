@@ -1,6 +1,13 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 14:50 UTC · code head **`727aa6bed`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-24 18:00 UTC · code head **`37935c880`** (nothing under `server/` changed since; later commits touch tests and this report).
+
+   **Monthly boutique sheet when shares were booked on the day of sale (owner, 12-24): ported, policy still closed.** `boutique_sale_accrual` is not opened anywhere. The sheet and the return note read the marks the policy leaves on the rows, so both are checked by writing those marks in the test database. `c14/scenarios/accrual.mjs`: 124 scenarios (shop 5 and an ordinary shop, both roundings), 0 different; 18 mutants, 17 killed, 1 equivalent. The 166 older boutique, rounding and shop 5 scenarios were run again: 0 different in behaviour; two showed a clock that ticked between the two systems, and the runner now allows that for the moment of writing only. The three named 501 (`boutique sale accrual`, `boutique invoice accrual`) are gone. C8 runs its journeys with all 13 policies open in a throwaway copy.
+
+   **Platform conversations, 13 rows (owner, 12-24): done, 528 scenarios, 0 different, 1 declared.** 217 conditions in the generated code flipped one by one: 210 killed, 0 survived, 7 without effect (`c14/conversations/equivalents.json`); the last ones after a rerun of the classes that had survivors. Support: `/super-admin/conversations*` ×7. Sales: `/super-admin/crm/conversations*` ×6. Controllers and services are generated from Laravel with C16's generator into `server/app/t11/gen/generated`; registered in `start/routes_c14.ts` behind the platform chain of C12 and C16. Checked with `c14/conversations/run.sh`; WhatsApp and the paid assistant are a stub on 127.0.0.1 with a synthetic key, nothing leaves the machine.
+   - Access first: every route × super admin, sales staff, shop owner, manager, cashier, visitor, support session × page and JSON. Sales staff open the sales threads and their files only; a file is read only through its own thread; suspended staff are refused.
+   - One declared difference: `assign` without its field (ج١٤-٩).
+   - Based on `migration/integration` `7c791beed` plus C16's `9172510ae`, merged into this branch.
 
    **Branch supply requests, `/admin/inventory/supply*` (6 rows, given to C14 by the owner on 12-24): done.** `server/app/products/supply.ts`, registered in `start/routes_c14.ts`, on L-T5B's `t5f/transfers.ts` (`create`, `linesOf`). Index, page, request, approve (one approved transfer per supplying branch), reject, cancel. `c14/scenarios/supply.mjs`: 68 scenarios, 0 different: roles and branch assignment, plans without the feature, filters, every refusal, two presses with one key, two requests and two approvals at once. 49 mutants: 48 killed, 0 survived, 1 equivalent.
    Integration round 3, on `929da52d5`: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
@@ -27,6 +34,7 @@
    **Customer held by one financial paper (read from C8's branch, not rerun here):** C8 added three purge scenarios, a receipt alone, a payment link alone and an invoice alone: refused as in Laravel, customer and paper kept, 4 of 4 mutants killed. They are in C13's round 7 commit (`f505bef43`); C13's own result is not published yet.
    **Customer import over the limits:** C8 now catches `TooLarge` (`59a3b2d3d`; its report: import 39 of 39, mutants 18 of 18). That commit is **not** in round 7, so round 7 will still show 500 there; it needs round 8.
 
+   **C13, 24 Dec 17:40 (headers ignored on successful writes):** correct, my runner did that. The exception is removed; all 704 write scenarios run again with headers compared: 0 different. The check was tried with a changed `Cache-Control` in Node and it fails, as it should. No mutant had been excused because only a header changed.
    The test tool now compares the message after every step, not only after the last one; a surviving mutant showed the gap.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
@@ -45,10 +53,10 @@
    - Categories (incl. card image), add-ons, variants, recipes, boutique parts, product create/update/quick/bulk/duplicate/toggle/delete/restore/purge, gallery uploads, seasons and reminders, import (upload, preview, remap, confirm, cancel, undo), Excel export, boutiques (list, page with statement and ledger, create, edit, delete, product links, sales list, summary, order detail, settlement, piece payment, credit refund, return review, claim receipt, claim offset).
    - Concurrency: two edits of one product, edit versus two sales (shelves, total, movements and ledger agree), two settlements of one month, two refunds, two claim receipts, two uploads to the last gallery slot, two import undos.
 
-3. **In progress / next:** `CLAIMS.md` (0a0e74d06) gives C14 the 13 conversation rows after supply: `/super-admin/conversations*` ×7 and `/super-admin/crm/conversations*` ×6. Read, not started. They need C5's lead functions (`CrmLeads::findOrCreateByPhone`, `displayName`) and C16's senders (`SupportWhatsApp`, `CrmWhatsApp`, `WhatsAppMedia`).
+3. **In progress / next:** nothing open.
 
 4. **Not complete / debt**
-   - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), sale-accrual marks (settlement, return review), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
+   - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
    - Reachable 501, by name: Excel export from a support session (limit of C2 `open`). The import formats that answered 501 no longer do.
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
@@ -71,6 +79,9 @@
    - `variants` with `active: null` and `recipe` with empty wastage answer 500 instead of 422.
 
 7. **Needs from others**
+   - **C16 / C13, edits in C16's folder** (needed to serve these rows; C16 was told): `c16/gen/roots.php`, `t11/gen/controller.ts`, `serve.ts`, `runtime/{paginator,ext,facades}.ts`, and `generated/` rebuilt. On a merge conflict in `generated/`, join `roots.php` and run `bash c16/gen/generate.sh`; do not merge the generated files by hand.
+   - **T12 guard:** the maintenance page for sales staff right after login does not send `clearHistory` and keeps the mark in the session; Laravel clears it once.
+   - **Shared error handler:** a URL no route matches, asked as JSON, answers AdonisJS's own JSON (`E_ROUTE_NOT_FOUND` with a stack in development); Laravel answers `The route … could not be found.`
    - **L-T5B (`t5f/transfers.ts`), found while building on it; not edited by me:**
      - A plan without `enterprise_transfers`: Laravel's `plan` middleware answers 403 before the controller on store, approve, prepare and dispatch. C4's `merchant` does not run that middleware, so Node goes on to the controller and redirects. I put the check in my own handlers; the general place would be C4's `merchant` with `CheckPlanFeature::ROUTES`.
      - `?status[]=x` and `?branch[]=1`: array values reach the page as `{"m":{},"next":1}`, and `(int) ['1']` is 1 in PHP.
@@ -87,7 +98,7 @@
    - **All workers using `auto/lib.mjs`:** a plain JSON reply to an XHR request is parsed as an Inertia page with no component, and nothing in it is compared. C14 had this hole and closed it in `c14/world.mjs` (`fetchPage`); suites that compare JSON endpoints should check for the same.
    - **C4 (`server/app/settings/http.ts`, `normalisedUrl`):** `parseStr` turns `?a.b=1` into `?a_b=1` in the page `url`; Laravel keeps the dot. `t5/php.ts` `normalizeQueryString` already does it right.
 
-8. **Hooks needed in shared files** (`c14/hooks.py` applies them to a test copy)
+8. **Hooks needed in shared files** — `c14/conversations/run.sh` needs c4, c9 and c16 hooks and C16's stubs, so it is a step of its own beside `c14/run.sh`; it runs the hooks itself — (`c14/hooks.py` applies them to a test copy)
    - `server/start/routes.ts`: add `import './routes_c14.js'`; remove the T5A/T5B product lines listed literally in `OLD` in `c14/hooks.py` (two of them changed in `migration/nodejs`; the list is updated).
    - `server/package.json`: add `sharp` (0.35.x) only. `hash-wasm` is **no longer used** (see 7).
    - Test reference `laravel-ref/.env`: `IMAGES_GATE_MAX_LOAD=100000`, `IMAGES_GATE_AVAILABLE_MB=1`, `IMAGES_GATE_MIN_DISK_MB=0`, `IMAGES_RESERVE_MB=0`, so server load does not postpone image work on one side only. Test copy only, never production.

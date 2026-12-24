@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class StorePaymentIntent extends R.Model {
   static fqcn = "App\\Models\\StorePaymentIntent"
@@ -10,6 +10,11 @@ export class StorePaymentIntent extends R.Model {
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
+  }
+
+  expired($at: any = null): any {
+
+return ((R.prop(this, "expires_at") != null) && R.t(R.call(R.prop(this, "expires_at"), "lt", [($at ?? F.now())])));
   }
 
   order(): any {

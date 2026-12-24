@@ -5,10 +5,11 @@ import { R, F } from '../../runtime/index.js'
 
 export class Billing {
   static fqcn = "App\\Support\\Billing"
+  static get PAID(): any { return R.once(this, 'PAID', () => "مدفوعة") }
   static get UNPAID(): any { return R.once(this, 'UNPAID', () => "غير مدفوعة") }
   static get KIND_MESSAGES(): any { return R.once(this, 'KIND_MESSAGES', () => "رسائل") }
+  static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
   static get KIND_SUBSCRIPTION(): any { return R.once(this, 'KIND_SUBSCRIPTION', () => "اشتراك") }
-  static get PAID(): any { return R.once(this, 'PAID', () => "مدفوعة") }
 
   static async hasPaidSubscription($business: any): Promise<any> {
 

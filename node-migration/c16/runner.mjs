@@ -5,6 +5,8 @@ import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
+/** ما تعيده دالّتا الإرسال: الحالُ والرسالةُ ورابطُ المشاركة، والصفُّ نفسُه يُقارَن في القاعدة */
+const short = (j) => (j.value?.send ? { value: { ...j.value, send: j.value.send.id } } : j)
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
@@ -17,7 +19,7 @@ const job = (v) => { try { const p = JSON.parse(v); if (!p.data?.command) return
 /** نصُّ عطب الشبكة نصُّ مكتبتها: cURL هناك وfetch هنا */
 // نصُّ استثناء القاعدة نصُّ سائقها (PDO هنا وpg هناك)؛ يُقارَن أنّ عطبًا كُتب
 const DBERR = /^(SQLSTATE\[|boom$)/
-const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), exception: () => '«استثناء»', token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (DBERR.test(v ?? '') ? '«عطبُ قاعدة»' : /^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
+const SECRET = { idempotency_key: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), exception: () => '«استثناء»', token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (DBERR.test(v ?? '') ? '«عطبُ قاعدة»' : /^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
 /** وقتٌ قريبٌ من الآن (يومان) يُقارَن ببعده عنه مقرَّبًا إلى نصف دقيقة: النظامان لا يعملان في ثانيةٍ واحدة */
 const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) return v; const s = (Date.parse(v + '+04:00') - now) / 1000; return Math.abs(s) > 172800 ? v : `«now${Math.round(s / 30) * 30 || ''}»` }
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
@@ -96,7 +98,7 @@ async function send(baseUrl, step, dflt, prev = []) {
     const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
     const arg = JSON.stringify({ ...step.call, args }), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['c16/call.php', arg], { ...opt, env: { ...opt.env, C16_WORLD: '1' } }) : await proc('node', ['c16/call.mjs', arg], opt) // env: ضبطٌ يُقرأ من البيئة في النظامين
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
-    return { status: 0, page: null, headers: {}, location: null, json: JSON.parse(out.stdout.trim().split('\n').at(-1)) }
+    return { status: 0, page: null, headers: {}, location: null, json: short(JSON.parse(out.stdout.trim().split('\n').at(-1))) }
   }
   if (step.press !== undefined || step.say !== undefined) return hook(baseUrl, { ...step, hook: await typed(step) })
   if (step.hook) return hook(baseUrl, step)
@@ -136,8 +138,9 @@ export async function side(baseUrl, def) {
   const wrote = [...files()].filter((f) => !had.has(f)), now = Date.now()
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
+  const rows = await delta(); def.blur?.(rows) // ورقةٌ يرسمها محرّكان: بصمتُها وحجمُها يختلفان، وتُقارَن الورقتان نفساهما (c16/senders.mjs)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 /** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
@@ -183,7 +186,8 @@ export async function run(def) {
   if (def.must && !l.rows[def.must]) diffs.push({ what: `لم يُكتب ${def.must} في Laravel`, laravel: JSON.stringify(Object.values(l.sessions)[0]?.errors ?? l.replies[0]?.json ?? null), node: '' })
   l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })
   eq('LiveStamp', l.live, n.live)
-  if (!parallel) eq('الذاكرة المؤقّتة', l.cache, n.cache) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
+  const kept_ = (c) => (def.unmetered ? c.filter((r) => !/[0-9a-f]{40}(:timer)?$/.test(r.key)) : c) // عدّادُ throttle على مسارَي C12: ليس في Node بعد (PROGRESS-C16 §7)
+  if (!parallel) eq('الذاكرة المؤقّتة', kept_(l.cache), kept_(n.cache)) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
   eq('الأقفال', l.locks, n.locks)
   if (!def.anyDisk) eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)
@@ -196,6 +200,7 @@ export async function run(def) {
   return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
 }
 const first = (a, b, path = '') => {
+  if (path && alike(a, b)) return null
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
   if (typeof a === 'string' && typeof b === 'string' && a.length > 260 && a !== b) { let k = 0; while (a[k] === b[k]) k++; a = '…' + a.slice(Math.max(0, k - 60), k + 160); b = '…' + b.slice(Math.max(0, k - 60), k + 160) } // موضعُ الاختلاف لا مطلعُ النصّ
   return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`

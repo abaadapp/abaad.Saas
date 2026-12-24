@@ -21,6 +21,7 @@ $row = null;
 try {
 $row = (await PayrollExpenseSwitch.row());
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

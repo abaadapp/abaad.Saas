@@ -14,7 +14,7 @@ import { WhatsAppOwnApp } from './WhatsAppOwnApp.js'
 import { Contention } from './Contention.js'
 import { WhatsAppSender } from './WhatsAppSender.js'
 import { WhatsAppBilling } from './WhatsAppBilling.js'
-import { R, F, DB } from '../../runtime/index.js'
+import { R, F, DB, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppBillingTrials {
   static fqcn = "App\\Support\\WhatsAppBillingTrials"
@@ -27,6 +27,8 @@ export class WhatsAppBillingTrials {
   static get MAX_PHONES(): any { return R.once(this, 'MAX_PHONES', () => 5) }
   static get PROOF_DAYS(): any { return R.once(this, 'PROOF_DAYS', () => 120) }
   static get RECIPIENT_CODES(): any { return R.once(this, 'RECIPIENT_CODES', () => R.l(WhatsAppBillingTrials.NOT_A_TEST_NUMBER, WhatsAppBillingTrials.DEMO_SENDS_NOTHING)) }
+  static get DEFAULT_MESSAGES(): any { return R.once(this, 'DEFAULT_MESSAGES', () => 15) }
+  static get DEFAULT_HOURS(): any { return R.once(this, 'DEFAULT_HOURS', () => 72) }
 
   static chargeable($trial: any): any {
 
@@ -240,6 +242,14 @@ return null;
 $proven = (await WhatsAppBillingLock.proven($c));
 $counted = (await R.call(R.call(R.call(R.call(R.call(R.call(WhatsAppBillingTrial.query().where("state", WhatsAppBillingTrial.OPEN), "where", ["expires_at", ">", F.now()]), "where", ["business_id", R.prop($c, "business_id")]), "where", ["waba_id", R.s(R.prop($c, "waba_id"))]), "where", ["phone_number_id", R.s(R.prop($c, "phone_number_id"))]), "whereColumn", ["messages_used", "<", "message_limit"]), "update", [R.m(["messages_used", DB.raw("messages_used + 1")], ["updated_at", F.now()])]));
 return ((R.t($proven) || ($counted === 1)) ? null : WhatsAppBillingLock.TRIAL_SPENT);
+  }
+
+  static async state(): Promise<any> {
+let $trial: any, $passed: any, $open: any, $d: any; 
+$trial = (await R.call(R.call(WhatsAppBillingTrial.query().with("business:id,name"), "orderByDesc", ["id"]), "first", []));
+$passed = (await R.call(R.call(R.call(R.call(WhatsAppBillingTrial.query().with("business:id,name"), "where", ["state", WhatsAppBillingTrial.PASSED]), "whereNull", ["revoked_at"]), "orderByDesc", ["id"]), "first", []));
+$open = ((($trial != null) && R.same(R.prop($trial, "state"), WhatsAppBillingTrial.OPEN)) && R.t(R.call(R.prop($trial, "expires_at"), "isFuture", [])));
+return R.m(["launched", (($passed != null) || ((await WhatsAppBillingTrials.decision()) != null))], ["decision", ((($d = (await WhatsAppBillingTrials.decision())) == null) ? null : R.m(["by", R.at($d, "by")], ["at", WhatsAppBillingLock.stamp(Carbon.parse(R.at($d, "at")))], ["why", R.at($d, "why")]))], ["passed", (($passed == null) ? null : R.m(["business", R.s(R.prop((await R.prop($passed, "business")), "name"))], ["at", WhatsAppBillingLock.stamp(R.prop($passed, "passed_at"))], ["by", (R.at(R.prop($passed, "proof"), "by") ?? null)], ["kind", F.__((R.at(WhatsAppBillingTrials.PROOF_KINDS, (R.at(R.prop($passed, "proof"), "kind") ?? "")) ?? "—"))], ["reference", (R.at(R.prop($passed, "proof"), "reference") ?? null)], ["amount", ((R.at(R.prop($passed, "proof"), "amount") != null) ? F.trim(((R.s(R.at(R.prop($passed, "proof"), "amount")) + " ") + R.s((R.at(R.prop($passed, "proof"), "currency") ?? "")))) : null)]))], ["trial", ((($trial == null) || R.same(R.prop($trial, "state"), WhatsAppBillingTrial.PASSED)) ? null : R.m(["id", R.int(R.prop($trial, "id"))], ["business_id", R.int(R.prop($trial, "business_id"))], ["business", R.s(R.prop((await R.prop($trial, "business")), "name"))], ["waba_id", R.prop($trial, "waba_id")], ["open", $open], ["used", R.prop($trial, "messages_used")], ["limit", R.prop($trial, "message_limit")], ["until", WhatsAppBillingLock.stamp(R.prop($trial, "expires_at"))], ["opened_by", R.prop($trial, "opened_by_name")], ["phones", F.array_values((R.prop($trial, "allowed_phones") ?? R.l()))], ["may_pass", !R.t(R.call(R.call(R.call(R.prop($trial, "opened_at"), "copy", []), "addDays", [WhatsAppBillingTrials.PROOF_DAYS]), "isPast", []))], ["messages", R.call((await R.call((await R.call(R.call(R.call(WhatsAppBillingTrials.messages($trial), "orderByDesc", ["id"]), "limit", [30]), "get", [])), "map", [(async ($m: any) => (await WhatsAppPrices.line($m)))])), "all", [])]))], ["kinds", R.call(R.call(R.call(F.collect(WhatsAppBillingTrials.PROOF_KINDS), "map", [(($label: any, $key: any): any => { $label = R.s($label); $key = R.s($key); return R.m(["key", $key], ["label", F.__($label)]) })]), "values", []), "all", [])], ["defaults", R.m(["messages", WhatsAppBillingTrials.DEFAULT_MESSAGES], ["hours", WhatsAppBillingTrials.DEFAULT_HOURS], ["max_messages", WhatsAppBillingTrials.MAX_MESSAGES], ["max_hours", WhatsAppBillingTrials.MAX_HOURS], ["max_phones", WhatsAppBillingTrials.MAX_PHONES])]);
   }
 }
 R.register(WhatsAppBillingTrials)

@@ -10,7 +10,7 @@ cp c15/gen/{Emitter,Program}.php $W/
 python3 - $W/Emitter.php <<'PY'
 import sys
 p = sys.argv[1]; s = open(p, encoding='utf-8').read()
-open(p, 'w', encoding='utf-8').write(s.replace(""".((\$this->p->cfg['caught'] ?? false) ? "err = R.caught(err)\\n" : '')""".replace('\\$', '$'), ''))
+open(p, 'w', encoding='utf-8').write(s.replace(""".(($this->p->cfg['caught'] ?? false) ? "err = R.caught(err)\\n" : '')""", ''))
 PY
 for p in c9/gen/emitter.patch c16/gen/c16.patch; do patch -s -d $W -p1 < $p; done
 if [ "${1:-}" = --check ]; then T=$(mktemp -d); php c16/gen/transpile.php --out "$T/now"; diff -rq "$T/now" "$G" && echo "PASS  c16 generated = source" || { echo "FAIL  c16: المولَّد يخالف المودَع"; exit 1; }

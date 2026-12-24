@@ -98,6 +98,11 @@ $row = (await ChannelAutomationsSwitch.write($modeRow, ChannelAutomationsSwitch.
 return R.m(["ok", true], ["changed", true], ["message", null]); })));
   }
 
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await ChannelAutomationsSwitch.mode())], ["pilot", (await ChannelAutomationsSwitch.pilot())], ["modes", ChannelAutomationsSwitch.MODES], ["pilot_max", ChannelAutomationsSwitch.PILOT_MAX]);
+  }
+
   static async write($row: any, $key: any, $value: any): Promise<any> {
 $key = R.s($key); $value = R.s($value); 
 if (R.t($row)) {

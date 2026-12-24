@@ -6,9 +6,9 @@ import { R, F, Storage } from '../../runtime/index.js'
 
 export class PlatformBilling {
   static fqcn = "App\\Support\\PlatformBilling"
-  static get INLINE_MAX(): any { return R.once(this, 'INLINE_MAX', () => (1024 * 1024)) }
   static get LOGO(): any { return R.once(this, 'LOGO', () => "billing_logo") }
   static get RULES(): any { return R.once(this, 'RULES', () => R.m(["platform_vat_rate", R.l("nullable", "numeric", "min:0", "max:100")], ["billing_vat_number", R.l("nullable", "string", "max:40")], ["invoice_payment_methods", R.l("nullable", "string", "max:1000")], ["billing_bank_name", R.l("nullable", "string", "max:120")], ["billing_bank_account_name", R.l("nullable", "string", "max:150")], ["billing_bank_account_number", R.l("nullable", "string", "max:40")], ["billing_bank_iban", R.l("nullable", "string", "max:40")], ["signup_quote_valid_days", R.l("nullable", "integer", "min:1", "max:90")], ["signup_quote_language", R.l("nullable", "in:ar,en")], ["signup_quote_footer", R.l("nullable", "string", "max:500")], ["signup_agreement_required", R.l("nullable", "in:0,1")])) }
+  static get INLINE_MAX(): any { return R.once(this, 'INLINE_MAX', () => (1024 * 1024)) }
 
   static async logoData($path: any): Promise<any> {
 let $disk: any, _t1: any; if ($path != null) $path = R.s($path); 
@@ -31,6 +31,12 @@ R.fatal(err);
 }
 }
 return null;
+  }
+
+  static async logoUrl(): Promise<any> {
+let $path: any; 
+$path = R.at((await PlatformBilling.settings()), PlatformBilling.LOGO);
+return (R.t($path) ? R.call(Storage.disk("public"), "url", [$path]) : null);
   }
 
   static async settings(): Promise<any> {

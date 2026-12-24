@@ -25,7 +25,6 @@ export class WhatsAppSender {
   static get SEND_BROKEN(): any { return R.once(this, 'SEND_BROKEN', () => R.l("190", "10", "200", "131005", "131042", "131031", "368", "133010")) }
   static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get CLOSED_UNLINKED(): any { return R.once(this, 'CLOSED_UNLINKED', () => "unlinked") }
-  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get VIA_CLIENT_LINK(): any { return R.once(this, 'VIA_CLIENT_LINK', () => "client_link") }
   static get VIA_EMBEDDED(): any { return R.once(this, 'VIA_EMBEDDED', () => "embedded") }
   static get VIA_REGISTERED(): any { return R.once(this, 'VIA_REGISTERED', () => "registered") }

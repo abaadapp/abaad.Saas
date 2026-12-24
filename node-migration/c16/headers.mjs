@@ -1,4 +1,5 @@
 // C16 — ترويساتُ الردّ كلُّها وكعكاتُه بسماتها، لكلّ نوعٍ من ردود القسم (auto/lib يحتفظ بسبع ترويساتٍ وحدها).   node c16/headers.mjs
+import { beforeTheMiddleware, EVERYWHERE } from '../auto/lib.mjs'
 import { createHash } from 'node:crypto'
 import { sign } from './runner.mjs'
 import { inbound, text } from './scenarios_hooks.mjs'
@@ -38,6 +39,8 @@ if (process.argv[1] === import.meta.filename) {
     for (const c of cases()) {
       const [l, k] = []; const run = async (b) => { await state.restoreBaseline(); await stub([]); await q("delete from cache where key like '%whatsapp-inbox-%'"); return shape(b, c) }
       const a = await run(L), b = await run(N); n++
+      // قرارُ المالك (ج٤-٩): ترويساتُ الأمان على كلّ ردّ. فحيث يخرج ردُّ Laravel قبل وسيطها تُطلب من Node بقيمتها، ولا يُكتفى بقبولها
+      if (beforeTheMiddleware({ status: a.status, location: a.headers.location ? new URL(a.headers.location, L).pathname : 'x' /* بابُ الدخول هو ‎/‎ */ })) for (const [h, v] of Object.entries(EVERYWHERE)) if (h !== 'strict-transport-security') a.headers[h] ??= v
       const ks = [...new Set([...Object.keys(a.headers), ...Object.keys(b.headers)])].filter((x) => a.headers[x] !== b.headers[x] && !(x === 'link' && b.headers[x] === undefined && /app-/.test(a.headers[x])) && !(x === 'vary' && a.headers[x] === undefined && b.headers[x] === 'x-inertia')), diffs = [...(a.status === b.status ? [] : [`status ${a.status}≠${b.status}`]), ...ks.map((x) => `${x}: L=${a.headers[x]} N=${b.headers[x]}`), ...(c.path.startsWith('/admin') || String(a.cookies) === String(b.cookies) ? [] : [`cookies: L=${a.cookies.join(' | ')} N=${b.cookies.join(' | ')}`])]
       if (diffs.length) { bad++; console.log(`FAIL  ${c.method ?? 'GET'} ${c.path.slice(0, 60)} [${c.as ?? ''}] ${Object.keys(c.headers ?? {}).join()} (${a.status})`); for (const d of diffs) console.log('   ✗ ' + d.slice(0, 400)) }
     }

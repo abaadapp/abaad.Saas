@@ -2,6 +2,7 @@
 /* eslint-disable */
 import { Setting } from './Setting.js'
 import { Activity } from './Activity.js'
+import { InstagramLink } from './InstagramLink.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class InstagramPlatform {
@@ -116,6 +117,11 @@ return R.m(["ok", true], ["changed", true], ["message", null]); })));
   static signingSecrets(): any {
 
 return F.array_values(F.array_filter(R.l(InstagramPlatform.appSecret()), (($s: any): any => ($s !== ""))));
+  }
+
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await InstagramPlatform.mode())], ["pilot", (await InstagramPlatform.pilot())], ["modes", InstagramPlatform.MODES], ["pilot_max", InstagramPlatform.PILOT_MAX], ["config_id", (await InstagramPlatform.configId())], ["app_ready", ((InstagramPlatform.appId() !== "") && (InstagramPlatform.appSecret() !== ""))], ["configured", (await InstagramPlatform.configured())], ["redirect_uri", InstagramLink.redirectUri()], ["webhook_url", F.route("webhooks.instagram")], ["verify_token", InstagramPlatform.verifyToken()], ["deauthorize_url", F.route("webhooks.instagram.deauthorize")], ["deletion_url", F.route("webhooks.instagram.deletion")], ["scopes", InstagramLink.SCOPES], ["fields", InstagramLink.FIELDS]);
   }
 
   static async value($key: any): Promise<any> {

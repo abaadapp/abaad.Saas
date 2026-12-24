@@ -98,6 +98,11 @@ $row = (await WhatsAppCampaignsSwitch.write($modeRow, WhatsAppCampaignsSwitch.KE
 return R.m(["ok", true], ["changed", true], ["message", null]); })));
   }
 
+  static async state(): Promise<any> {
+
+return R.m(["mode", (await WhatsAppCampaignsSwitch.mode())], ["pilot", (await WhatsAppCampaignsSwitch.pilot())], ["modes", WhatsAppCampaignsSwitch.MODES], ["pilot_max", WhatsAppCampaignsSwitch.PILOT_MAX]);
+  }
+
   static async write($row: any, $key: any, $value: any): Promise<any> {
 $key = R.s($key); $value = R.s($value); 
 if (R.t($row)) {

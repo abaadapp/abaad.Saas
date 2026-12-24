@@ -1099,7 +1099,8 @@ export const S = {
             "basic_salary",
             "allowances",
             "deleted_at",
-            "dashboard_money"
+            "dashboard_money",
+            "permissions_known"
         ],
         "PLATFORM_ROLE": "super_admin"
     },
@@ -1290,13 +1291,21 @@ export const S = {
                 "131042"
             ]
         },
-        "WA_INACTIVE": "inactive",
         "RECEIPT_PENDING": "بانتظار الاعتماد",
         "ALERT_ROUTES": {
             "reports": "admin.reports.sales",
             "profitability": "admin.profitability.index"
         },
         "WEBSITE": "website"
+    },
+    "WA_NEWS": {
+        "SENDER_DAYS": 7,
+        "LINK_DAYS": 7,
+        "TELL_AFTER": 60,
+        "ADOPTED": "adopted",
+        "CHECKING": "checking",
+        "INACTIVE": "inactive",
+        "OWNER": "business"
     },
     "METRIC_LOOKS": {
         "daily_sales": {

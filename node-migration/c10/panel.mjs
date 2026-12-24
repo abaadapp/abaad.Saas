@@ -10,6 +10,8 @@ const failed = await world(async (ids) => {
   for (const who of ROLES) add(`roles/${who}`, [...enter(who), ...READS.map((p) => get(p)), xhr(get('/admin/setup')), post('/admin/setup/confirm'), post('/admin/goals', { monthly_target: '1,200.5' }), post('/admin/dashboard/phone-review/dismiss'), post('/admin/help', { subject: 'سؤال', category: 'المالية', body: 'نصّ' }), json(get('/admin/help'))])
   add('roles/guest', [...READS.map((p) => get(p)), json(get('/admin/help')), xhr(get('/admin/setup')), post('/admin/goals', {}, { csrf: false })])
   add('roles/guest writes', [get('/login'), post('/admin/goals', { monthly_target: 5 }), json(post('/admin/goals', { monthly_target: 5 })), xhr({ method: 'PUT', path: '/admin/goals', json: {} })].slice(0, 3))
+  // قائمةٌ أفسدتها استعادةٌ قديمة تُقرأ كما كانت، وما لا يُفهم يُغلق
+  for (const [n, raw] of [['twice', JSON.stringify('["orders"]')], ['junk', '"orders"'], ['none', 'null']]) add(`roles/damaged list ${n}`, [...enter('manager_a'), ...READS.map((p) => get(p)), post('/admin/goals', { monthly_target: 3 })], { before: `update users set permissions = '${raw}' where id = ${uid('manager_a')}` })
   add('roles/suspended while in', [...enter('sales_a'), { sql: `update users set status = 'موقوف', remember_token = repeat('k', 60) where id = ${uid('sales_a')}` }, get('/admin/help'), get('/login')])
   add('roles/suspended json', [...enter('sales_a'), { sql: `update users set status = 'موقوف' where id = ${uid('sales_a')}` }, json(get('/admin/help')), get('/login')])
   add('roles/deleted while in', [...enter('sales_a'), { sql: `update users set deleted_at = now() where id = ${uid('sales_a')}` }, get('/admin/help')])

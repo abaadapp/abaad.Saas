@@ -31,7 +31,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   let page = null, json = null
   const ct = (r.headers.get('content-type') ?? '').split(';')[0]
   if (xhr || ct === 'text/html') {
-    if (xhr && ct === 'application/json') { try { page = JSON.parse(text) } catch {} }
+    if (xhr && ct === 'application/json') { try { page = JSON.parse(text) } catch {}; if (page && !page.component) page = null } // جسمُ JSON ليس صفحةَ Inertia: يُقارَن كلُّه أدناه، وكان لا يُقارَن منه إلّا props (رصدها C8)
     else if (ct === 'text/html') {
       const m = text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s) ?? text.match(/data-page="([^"]*)"/s)
       if (m) { try { page = JSON.parse(m[0].startsWith('<script') ? m[1] : m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')) } catch {} }
@@ -105,8 +105,9 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     deepDiff(a, b, '', diffs)
     if (!diffs.length && a && b && keyOrderDiffers(a, b)) orderOnly.push('page-key-order')
   } else if (l.json || n.json) {
-    deepDiff(l.json, n.json, '$', diffs)
-    if (!diffs.length && keyOrderDiffers(l.json, n.json)) orderOnly.push('json-key-order')
+    const a = JSON.parse(hostUnify(JSON.stringify(l.json))), b = JSON.parse(hostUnify(JSON.stringify(n.json)))
+    deepDiff(a, b, '$', diffs)
+    if (!diffs.length && keyOrderDiffers(a, b)) orderOnly.push('json-key-order')
   } else if (l.status < 300 || l.status >= 400) {
     // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')

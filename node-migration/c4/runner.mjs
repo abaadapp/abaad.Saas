@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, resolve } from 'node:path'
 import { M, POC } from './lib.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
-import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
+import { actor, db, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const { encryptLaravelCookie } = await M('../t4/laravel_cookie.ts')
 const KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -56,7 +56,30 @@ async function send(baseUrl, step, dflt) {
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, sent, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
+/** معًا. و‎`hold`‎: قفلٌ يمسكه المختبِر حتى تقف عنده الطلباتُ كلُّها — فتكون قد قرأت ما قبله — ثمّ يُفلت: التداخلُ مفروضٌ لا مصادفة */
+async function together(step, go) {
+  if (!step.hold) return Promise.all(step.parallel.map(go))
+  const tx = await db.connect()
+  let sent = []
+  try {
+    await tx.query('begin'); await tx.query(step.hold)
+    const until = Date.now() + 4000, waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
+    let early = null
+    sent = step.parallel.map((s) => go(s).then((r) => (early ??= r, r)))
+    while (await waiting() < step.parallel.length) {
+      if (early) throw new Error(`لم تقف الطلباتُ عند القفل: ${early.status} ${early.location}`)
+      if (Date.now() > until) throw Object.assign(new Error('لم تقف الطلباتُ عند القفل: معلَّقة'), { queued: true })
+      await new Promise((r) => setTimeout(r, 20))
+    }
+    await tx.query('commit')
+    return await Promise.all(sent)
+  } finally { await tx.query('rollback'); tx.release(); await Promise.allSettled(sent) } // ولا يبقى طلبٌ يلوّث ما بعده
+}
+/** وعاملُ ‎`php -S`‎ يخدم اتّصالاته واحدًا واحدًا: قد يقع الطلبان على عاملٍ واحد فلا يتداخلان — يُعاد التهيُّؤ (لا الحكم) حتى يتداخلا */
 async function side(baseUrl, def) {
+  for (let i = 0; ; i++) try { return await once(baseUrl, def) } catch (e) { if (!e.queued || i === 5) throw e }
+}
+async function once(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
@@ -66,7 +89,7 @@ async function side(baseUrl, def) {
   for (const [f, bytes] of Object.entries(def.files ?? {})) { mkdirSync(dirname(resolve(PRIVATE, f)), { recursive: true }); writeFileSync(resolve(PRIVATE, f), bytes) }
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  for (const step of def.steps) replies.push(step.parallel ? await together(step, (s) => send(baseUrl, s, def.as)) : await send(baseUrl, step, def.as))
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   for (const f of Object.keys(def.files ?? {})) rmSync(resolve(PRIVATE, f), { force: true })
@@ -77,8 +100,15 @@ const VOLATILE = /^(id|.*_id)$/
 const asJson = (r) => (r.page && !r.page.component ? { ...r, page: null, json: r.page } : r)
 const plain = (r) => (r.page?.props?.employee?.branches?.sort((a, b) => a - b), r) // فروعُ الموظّف في Laravel بلا ORDER BY
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+/** «منذ 3 دقائق» يصير 4 إن انقضت الدقيقةُ بين الجانبين: إن كان الفرقُ كلُّه عمرًا نسبيًّا أُعيد الزوجُ كلُّه. والخللُ في الحساب يبقى في كلّ إعادة فيُكشف */
 export async function run(def) {
+  for (let i = 0; ; i++) {
+    const r = await judge(def)
+    if (r.ok || i === 2 || !r.diffs.length || !r.diffs.every((d) => /^ردّ \d+ \.props\..*\.ago$/.test(d.what))) return r
+  }
+}
+async function judge(def) {
   // ورقةٌ تطبع «الآن» بالدقيقة (`clock`): إن بدأ الجانبُ الأوّل في دقيقةٍ وانتهى الثاني في غيرها أُعيد الزوجُ كلُّه — أيًّا كانت نتيجتُه — ولا يُحجب الوقت
   const minute = () => Math.floor(Date.now() / 60000)
   let from = minute(), l = await side(L, def), n = await side(N, def)
@@ -102,6 +132,9 @@ export async function run(def) {
   const sorted = (rows) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map(({ id, ...r }) => JSON.stringify(r.after ? { ...r, before: { ...r.before }, after: r.after } : r)).sort()]))]))
   if (def.unordered) eq('الصفوف', sorted(l.rows), sorted(n.rows))
   else if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  // المتزامنُ لا يُعرف أيُّهما رُدّ: يُقارَن ما قيل لهما مجموعةً
+  const said = (x) => Object.values(x.sessions).map((v) => JSON.stringify([v?.toast ?? null, v?.errors ?? null])).sort()
+  if (def.said) eq('ما قيل', said(l), said(n))
   eq('الملفّات', l.disk, n.disk)
   eq('البريد', l.mails, n.mails)
   eq('LiveStamp', l.live, n.live)

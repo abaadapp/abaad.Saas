@@ -18,7 +18,7 @@ const zip = (entries) => {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(central.length / 2, 8); end.writeUInt16LE(central.length / 2, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16)
   return Buffer.concat([...local, dir, end])
 }
-const FP = { salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
+const FP = { ownerToManual: P.permissionsPlan({ id: 0, role: 'admin', permissions: null, permissions_known: '2027-01', flags: { inboxAvailable: true, boutiquesHold: false } }, 'admin', true, ['dashboard']).fingerprint, salesToCashier: P.permissionsChangeFingerprint(P.roleGrants('sales'), P.roleGrants('cashier')) }
 const PASSWORD = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const SESSIONS = (uid) => `select count(*)::int as sessions from sessions where user_id = ${uid}`
 const addonOf = (capability, code) => [`insert into subscription_addons (code, name, capability) values ('${code}', '${code}', '${capability}') on conflict do nothing`, `insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at) select 1, id, 2, 'grant', '2026-01-01' from subscription_addons where capability = '${capability}' order by id limit 1`]
@@ -107,7 +107,7 @@ export default function (id) {
   // ── الموظّفون: إضافة ──
   const hire = { name: 'جديد', login_username: 'new.one', job_title: 'كاشير' }
   add('hire/بكلمة مولَّدة', 'admin_a', post(E, hire))
-  add('hire/بكلمة وفروع وهاتف', 'admin_a', post(E, { ...hire, login_username: ' NEW_2 ', password: 'secret123', phone: '99', branch: 'فرع', branches: [id.b2, id.b1, id.bother, id.bdead, String(id.b2)] }))
+  add('hire/بكلمة وفروع وهاتف', 'admin_a', post(E, { ...hire, login_username: ' NEW_2 ', password: 'secret123', phone: '99', branch: 'فرع', branches: [id.b2, id.b1, id.bother, id.bdead, String(id.b2)] }), { unordered: true }) // الفروعُ في Laravel بلا ORDER BY: ترتيبُ إدراجها ترتيبُ القرص
   add('hire/اسمٌ مأخوذ من محذوف', 'admin_a', post(E, { ...hire, login_username: 'Taken' }))
   add('hire/وظيفة غير موجودة', 'admin_a', post(E, { ...hire, job_title: 'وظيفة الجار' }))
   add('hire/مدخل فاسد', 'admin_a', post(E, { name: '', login_username: '-x', password: 'abc', basic_salary: 'x', branches: ['a'], hired_on: 'zz', permissions: 'x' }))
@@ -238,6 +238,17 @@ export default function (id) {
   add('reset/نفسي', 'admin_a', post(`${E}/${id.admin_a}/reset-password`))
   add('reset/فوقي', 'c4_hr', post(`${E}/${id.admin_a}/reset-password`))
   add('reset/بلا قسم الموظّفين', 'c4_settings', post(`${e}/reset-password`))
+
+  // ── لا يبقى المتجرُ بلا صاحب نشاطٍ يعمل (PR #485) ──
+  const twins = `delete from pos_till_tickets; update users set created_at = '2026-01-01 00:00:00', last_login_at = null, job_title = 'مدير نشاط' where id in (${id.admin_a}, ${id.c4_owner2})`, others = `${twins}; update users set status = 'معطل' where business_id = 1 and role = 'admin' and id not in (${id.admin_a}, ${id.c4_owner2})`, hold = 'select id from businesses where id = 1 for update'
+  const [first, second] = ['admin_a', 'c4_owner2'], flip = (as, to) => post(`${E}/${id[to]}/toggle`, undefined, { as }), card = (as, to) => put(`${E}/${id[to]}`, { name: 'صاحب', job_title: 'مدير نشاط', status: '0' }, { as })
+  const limit = (as, to) => put(`${E}/${id[to]}`, { name: 'صاحب', job_title: 'مدير نشاط', manual_permissions: '1', permissions: ['dashboard'], permissions_change_confirmed: '1', permissions_change_fingerprint: FP.ownerToManual }, { as })
+  const LEFT = "select count(*)::int as n from users where business_id = 1 and role = 'admin' and status = 'نشط' and permissions is null and deleted_at is null", race = { anyOrder: true, said: true, probe: LEFT, ignore: ['name', 'email', 'user_name', 'description', 'password', 'remember_token', 'job_title', 'permissions_known', 'locale', 'avatar', 'phone'] }
+  for (const [name, one, two] of [['زرٌّ وزرّ', flip, flip], ['بطاقةٌ وبطاقة', card, card], ['صلاحيّاتٌ وصلاحيّات', limit, limit]]) add(`owner/${name}`, first, { hold, parallel: [one(first, second), two(second, first)] }, { ...race, before: others })
+  add('owner/بالإنجليزيّة', first, { hold, parallel: [flip(first, second), flip(second, first)] }, { ...race, before: [en, others] })
+  add('owner/وثالثٌ يعمل', first, { hold, parallel: [flip(first, second), flip(second, first)] }, { ...race, before: twins })
+  add('owner/تعطيلُ شريكٍ ويبقى الفاعل', first, flip(first, second), { before: others, probe: LEFT })
+  add('owner/مديرٌ مقيَّد ليس صاحبًا', first, [flip(first, 'c4_admin2'), flip(first, 'c4_admin2')], { before: others.replace(`${id.c4_owner2})`, `${id.c4_owner2}, ${id.c4_admin2})`), probe: LEFT })
 
   // ── واتساب للموظّفين ──
   const levels = (o) => post(`${E}/whatsapp-inbox`, { levels: o })
@@ -582,8 +593,16 @@ export default function (id) {
   add('support/حذف', 'support:admin_a', del(`${B}/${id.b3}`))
   add('support/بصمةٌ لا تصحّ', 'support:c4_owner2', post(B, { name: 'x' }), { session: { impersonator_fp: 'x' }, node: 409 })
   add('support/صيانة', 'support:admin_a', put(e, base), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
-  // خلف auth وحدها في Laravel (ج٤-٦): الموقوفُ بجلسةٍ حيّة يبلغ ملفّه
-  add('profile/موقوفٌ بجلسةٍ حيّة', 'c4_owner2', [page('/profile'), put('/profile', { name: 'x', email: 'c4_owner2@poc.test', phone: '1' })], { before: `update users set status = 'موقوف' where id = ${id.c4_owner2}`, expect: [200, 303] })
+  // ‎tenant:hard‎ على الملفّ الشخصيّ (PR #475): الممنوعُ يُخرَج — بيد Laravel مالكِ الجلسة — ولا يُكتب شيء؛ والمنتهي والصيانةُ والدعمُ السليم كما كانوا
+  const change = put('/profile', { name: 'x', email: 'moved@poc.test', phone: '1' })
+  for (const [why, before] of Object.entries({ موقوف: `update users set status = 'موقوف' where id = ${id.c4_owner2}`, 'متجرُه معطَّل': "update businesses set status = 'معطل' where id = 1", 'بانتظار السداد': "update businesses set status = 'بانتظار السداد' where id = 1" })) {
+    add(`profile/ممنوع يقرأ ← ${why}`, 'c4_owner2', page('/profile'), { before, node: 302 })
+    add(`profile/ممنوع يكتب ← ${why}`, 'c4_owner2', change, { before, node: 409 })
+  }
+  add('profile/منتهي الاشتراك', 'admin_c', [page('/profile'), put('/profile', { name: 'x', email: 'admin_c@poc.test', phone: '1' })], { expect: [200, 303] })
+  add('profile/في الصيانة', 'c4_owner2', [page('/profile'), change], { before: "insert into settings (key, value) values ('maintenance_mode', '1')", expect: [200, 303] })
+  add('profile/دعمٌ لموقوف', 'support:c4_owner2', [page('/profile'), change], { before: `update users set status = 'موقوف' where id = ${id.c4_owner2}`, expect: [200, 303] })
+  add('profile/دعمٌ لا تصحّ بصمتُه', 'support:c4_owner2', page('/profile'), { session: { impersonator_fp: 'x' }, node: 302 })
   add('block/صيانة', 'admin_a', post(B, { name: 'x' }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/صيانة وعميل JSON', 'admin_a', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/اشتراك منتهٍ', 'admin_c', post(B, { name: 'x' }))

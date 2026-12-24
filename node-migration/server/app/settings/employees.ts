@@ -603,7 +603,8 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
   if (data.password) next.password = await hashPassword(data.password)
 
   const name = next.name
-  await transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
+    if (await leavesNoOwner(tx, c, e, next)) return false
     const changed = await saveRow(tx, 'users', e, next)
     await revokeTillTickets(tx, e, changed)
     await logActivity(tx, c, 'updated', 'عدّل بيانات الموظف: ' + name, { subjectId: e.id })
@@ -611,7 +612,13 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
     await logMoneyGrant(tx, c, e.id, name, e.dashboard_money, moneySent ? money : e.dashboard_money)
     if (!mine && ((e.status === ACTIVE && (next.status ?? e.status) !== ACTIVE) || next.password))
       await endUserSessions(tx, e.id)
+    return true
   })
+  if (!saved)
+    return {
+      back: true,
+      errors: { [next.status === 'معطل' ? 'status' : 'permissions']: c.t(LAST_OWNER) },
+    }
   await syncEmployee(c.bid, e.id, c.locale)
   return {
     to: routeUrl('admin.employees.show', { id: e.id }),
@@ -651,6 +658,24 @@ async function revokeTillTickets(tx: Tx, before: Row, changed: Row) {
     )
 }
 
+const LAST_OWNER = 'لا يبقى المتجر بلا صاحب نشاطٍ يعمل — هذا آخرهم. فعّل صاحبًا آخر أوّلًا.'
+/**
+ * ‎EmployeeController::saveKeepingAnOwner‎: أينزع هذا الحفظُ آخرَ صاحب نشاطٍ يعمل؟ يُسأل تحت قفل المتجر: صاحبان يعطّل كلٌّ منهما الآخرَ معًا
+ * ينتظر ثانيهما الأوّلَ ثمّ يرى ما كتبه.
+ */
+async function leavesNoOwner(tx: Tx, c: Ctx, e: P.User, next: Row): Promise<boolean> {
+  const works = (u: Row) => u.status === ACTIVE && P.isOwner(u as P.User)
+  if (e.role !== 'admin' || works({ ...e, ...next })) return false
+  await tx.query('select id from businesses where id = $1 for update', [c.bid])
+  const admins = await all(
+    `select id::int as id, role, status, permissions from users where business_id = $1 and role = 'admin' and deleted_at is null`,
+    [c.bid],
+    tx
+  )
+  const working = admins.filter(works)
+  return working.length === 1 && working[0].id === e.id
+}
+
 export async function toggle(c: Ctx): Promise<Reply> {
   const e = await find(c)
   refuseTouchingAbove(c, e)
@@ -665,13 +690,16 @@ export async function toggle(c: Ctx): Promise<Reply> {
     })
   const on = e.status !== ACTIVE
   const status = on ? ACTIVE : 'معطل'
-  await transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
+    if (await leavesNoOwner(tx, c, e, { status })) return false
     await revokeTillTickets(tx, e, await saveRow(tx, 'users', e, { status }))
     if (!on) await endUserSessions(tx, e.id)
     await logActivity(tx, c, 'status', `${on ? 'فعّل' : 'عطّل'} حساب الموظف: ${e.name}`, {
       subjectId: e.id,
     })
+    return true
   })
+  if (!saved) return back({ msg: c.t(LAST_OWNER), type: 'danger' })
   await syncEmployee(c.bid, e.id, c.locale)
   return back({
     msg: c.t(on ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب'),

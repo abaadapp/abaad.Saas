@@ -228,6 +228,18 @@ export default [
   [D, 'data.is_receipt_printer = true', '', 'peripheral/أوّل'],
   [D, 'if (c.impersonator) return null', '', 'device/جلسة الدعم'],
   [D, 'timingSafeEqual(stored, given)', 'true', 'device/كعكة'],
+  // العمرُ النسبيّ خطأٌ ثابت: يبقى في كلّ إعادةٍ للزوج فيُكشف
+  [A, 'diffForHumans(l.at, l.now, c.locale)', 'diffForHumans(l.at, l.now, c.locale)?.replace(/\\d+/, (n) => String(Number(n) + 1))', 'shop/addons_v1'],
+  // ‎tenant:hard‎ على الملفّ الشخصيّ
+  ['http.ts', 'why !== null && isHard(why) ? eject(why) : run()', 'run()', 'profile/ممنوع'],
+  ['http.ts', 'why !== null && isHard(why) ? eject(why) : run()', 'why !== null ? eject(why) : run()', 'profile/منتهي'],
+  ['http.ts', 'supporting ? await supportRefusal(session) : await blockReason(user)', 'await blockReason(user)', 'profile/دعم'],
+  // آخرُ صاحب نشاطٍ يعمل
+  [E, "await tx.query('select id from businesses where id = $1 for update', [c.bid])", '', 'owner/'],
+  [E, "e.role !== 'admin' || works({ ...e, ...next })", 'true', 'owner/'],
+  [E, 'working.length === 1 && working[0].id === e.id', 'working.length >= 1', 'owner/'],
+  [E, 'u.status === ACTIVE && P.isOwner(u as P.User)', "u.status === ACTIVE && u.role === 'admin'", 'owner/'],
+  [E, "next.status === 'معطل' ? 'status' : 'permissions'", "'status'", 'owner/صلاحيّات'],
   // صفحةُ الإعدادات: الجرسُ والأقسام
   ['settings_page.ts', 'c.session[key] ?? null', 'null', 'index/الجرسُ بعملة'],
   ['settings_page.ts', "P.allows(c.user, 'finance') ? chart(c) : {}", 'chart(c)', 'index/شجرة الحسابات بلا'],

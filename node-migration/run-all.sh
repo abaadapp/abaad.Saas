@@ -23,6 +23,7 @@ step() {
   wanted "$name" || return 0
   # ط0: شريحة أدلّة هذه الخطوة من سجلّ Node (بالأسطر قبل/بعد) تُدخَل في manifest/status.json بنتيجتها
   local EV="results/evidence/node-hits.jsonl"; mkdir -p results/evidence; touch "$EV"; local ev0; ev0=$(wc -l < "$EV")
+  local out0; out0=$(wc -l < "$ABAAD_OUTBOUND_LOG")
   local t0=$SECONDS; "$@" > "results/$name.log" 2>&1; local code=$?; echo "$name $((SECONDS - t0)) $code" >> "$ARCH/wall.txt"   # C13: زمن كلّ خطوة
   [ -f results/adonis-serve.log ] && cp results/adonis-serve.log "results/$name-adonis-serve.log" 2>/dev/null
   cp "results/$name.log" "$ARCH/" 2>/dev/null; for f in results/$name-*; do [ -f "$f" ] && cp "$f" "$ARCH/"; done
@@ -31,8 +32,10 @@ step() {
     if [ $code -eq 0 ]; then echo "PASS  $name"; else echo "FAIL  $name  (results/$name.log)"; fail=1; fi
   elif [ "$got" = "$want" ]; then echo "PASS  $name  ($got كما المتوقَّع)"
   else echo "FAIL  $name  (نجح $got والمتوقَّع $want — results/$name.log)"; fail=1; fi
+  # محاولةُ اتّصالٍ بمضيفٍ خارجيّ تُسقط الخطوة ولو نجحت فحوصُها (رُفضت محلّيًّا ولم يخرج شيء)
+  local out=""; if [ "$(wc -l < "$ABAAD_OUTBOUND_LOG")" != "$out0" ]; then out=$(tail -n +$((out0 + 1)) "$ABAAD_OUTBOUND_LOG" | sed -E 's/.*"target":"([^"]*)".*/\1/' | sort | uniq -c | tr -s ' ' | tr '\n' ';'); echo "FAIL  $name  outbound attempt refused:$out"; fail=1; fi
   tail -n +$((ev0 + 1)) "$EV" > "results/evidence/$name.jsonl"
-  local okflag=0; if [ "$want" = "-" ]; then [ $code -eq 0 ] && okflag=1; else [ "$got" = "$want" ] && okflag=1; fi
+  local okflag=0; if [ "$want" = "-" ]; then [ $code -eq 0 ] && okflag=1; else [ "$got" = "$want" ] && okflag=1; fi; [ -n "$out" ] && okflag=0
   if [ "$got" = "0" ]; then got=$(grep -ohE '^[0-9]+ checks' "results/$name.log" | awk '{s+=$1} END{print s+0}'); [ "$got" = "0" ] && got=$(grep -cE '^(PASS|✓|CAUGHT)' "results/$name.log"); fi
   node manifest/ingest.mjs "$name" "$okflag" "$got" "results/evidence/$name.jsonl" "$(basename "$ARCH")" > /dev/null 2>&1 || echo "WARN manifest ingest failed for $name"
 }

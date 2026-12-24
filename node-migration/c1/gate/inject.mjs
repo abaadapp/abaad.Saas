@@ -34,7 +34,7 @@ function planOf(now, meta) {
 }
 /** التفريغُ الرابع في كلّ مقارنة هو نهايةُ جانب Node */
 globalThis.__gateDump = async (orig, q, meta, exclude) => {
-  const n = P.calls++ // لا باقي قسمة: إعادةُ جانب Laravel (gateRace) تفريغاتٌ بعد الرابع، ولا تُفسَد
+  const n = P.side ? { laravel: 0, node: 2 }[P.side] + P.at++ : P.calls++ // c8 وc9: الجانبُ معلومٌ من نداء side، فيُحقن في كلّ تشغيلٍ لـNode ولا يُحقن في Laravel. وما سواهما بالعدّ: لا باقي قسمة: إعادةُ جانب Laravel (gateRace) تفريغاتٌ بعد الرابع، ولا تُفسَد
   if (P.mode && n === P.end && P.inject?.kind !== 'file') {
     if (P.mode === 'record') { const now = await orig(exclude); P.plan = planOf(now, await meta()); return now }
     const c = await q.connect()
@@ -88,6 +88,9 @@ registerHooks({ load(url, ctx, next) {
     if (!k) s = s.replace(/^export const run = (again\(.*\))$/m, (_, f) => { k++; return `const __run = ${f}\nexport const run = (def) => globalThis.__gateRun(def, __run)` })
     if (!k) s = s.replace(/^export const run = async \(def\) =>/m, () => { k++; return 'export const run = (def) => globalThis.__gateRun(def, __run)\nconst __run = async (def) =>' })
     if (rel === 'c10/runner.mjs') s = s.replace('const onDisk = () => (', 'const onDisk = () => globalThis.__gateFiles(')
+    if (/^c[89]\//.test(rel)) { const was = s; s = s.replace('export async function side(baseUrl, def) {\n', "export async function side(baseUrl, def) {\n  Object.assign(globalThis.__gate, { side: baseUrl === N ? 'node' : 'laravel', at: 0 })\n"); if (s === was) throw new Error('inject: side في ' + rel) }
+    // c8 لا يفرّغ القاعدة كلّها: يُفرَّغ هنا في الموضعين نفسيهما كي يُزرع الخطأُ قبل أن يقرأ
+    if (rel === 'c8/runner.mjs') s = s.replace('  base = await mark(def)\n', '  base = await mark(def); await state.dumpState()\n').replace('async function delta() {\n', 'async function delta() {\n  await state.dumpState()\n')
     if (k !== 1) throw new Error('inject: لا دالّة run في ' + rel)
     return { format: 'module', shortCircuit: true, source: s }
   }

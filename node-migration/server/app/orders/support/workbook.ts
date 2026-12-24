@@ -27,12 +27,9 @@ function width(text: string, centred: boolean): number {
   return Math.round(((px * 9.140625) / 64) * 1000) / 1000
 }
 
-/**
- * نصٌّ يبدأ بـ«=» يعدّه PhpSpreadsheet صيغةً (‎<f>‎) فتعمل على جهاز من يفتح الملفّ. هنا نصٌّ صريح لا صيغة، وبعلامة ‎quotePrefix‎
- * فلا يصير صيغةً حتّى لو حُرّرت الخانة. فرقٌ مقصودٌ عن Laravel أقرّه المالك (LARAVEL-DIFFERENCES ج٨-١).
- */
+/** ‎TextOnlyBinder‎ (main #480): نصٌّ يبدأ بـ«=» يُكتب نصًّا كما أُدخل لا صيغةً، وبعلامة ‎quotePrefix‎ فلا يصير صيغةً ولو حُرّرت الخانة */
 const formula = (raw: string | number): raw is string => typeof raw === 'string' && raw.length > 1 && raw[0] === '='
-/** النمطُ نفسُه الذي يكتبه PhpSpreadsheet لصيغةٍ لا تُقرأ */
+/** النمطُ الذي يكتبه PhpSpreadsheet لنصٍّ صريحٍ يبدأ بـ«=» */
 const QUOTED = '<xf xfId="0" fontId="0" quotePrefix="1" numFmtId="0" fillId="0" borderId="0" applyFont="0" applyNumberFormat="0" applyFill="0" applyBorder="0" applyAlignment="0"/>'
 function quoted(styles: string): string {
   const [all, count, inner] = styles.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/)!

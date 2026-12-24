@@ -206,6 +206,7 @@ export class PlatformDocuments {
         try {
           await PlatformDocuments.archive($doc)
         } catch (err: any) {
+          err = R.caught(err)
           {
             $e = err
             Log.warning(

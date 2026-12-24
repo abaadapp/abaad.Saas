@@ -9,7 +9,7 @@ $opt = getopt('', ['out:', 'only:']);
 $POC = dirname(__DIR__);
 $C = 'App\\Http\\Controllers\\'; $list = fn (string $c, string ...$m) => array_map(fn ($x) => "$C$c::$x", $m);
 /**
- * الشجرتان: الأولى فوق شجرة C6 (لوحةُ التاجر)، والثانيةُ فوق شجرة C9 (واجهةُ المتجر: إطارُها ترويستُها وتذييلُها يحيطان بصفحتَي البوّابة).
+ * الشجرةُ فوق شجرة C6 (لوحةُ التاجر).
  * ‎from‎: الأساسُ كما تراه شجرتُنا من مجلّدها؛ و‎edits‎: ما يُبدَّل في سكربت صاحبه ليأخذ جذورَنا (نصٌّ يُطابَق مرّةً وإلّا سقط التوليد).
  */
 $TREES = [
@@ -24,14 +24,6 @@ $TREES = [
         'roots' => ['App\\Listeners\\SendWhatsAppOnOrderStatus::handle', ...$list('Admin\\OrderDetailController', 'boutiquePieces', 'boutiqueReturns', 'boutiqueChecks', 'cancelQuestion', 'status'), ...$list('Admin\\PreparationController', 'move', 'cancelQuestion', 'invoiceMove'), ...$list('Admin\\OrderController', 'destroy'), ...$list('Admin\\CollectOnDeliveryController', 'store'), ...$list('Admin\\PageController', 'ordersShow')],
         'views' => [],
     ],
-    'portal' => [
-        'script' => "$POC/c9/gen/transpile.php", 'out' => "$POC/server/app/orders/portal/generated", 'from' => '../../../../website/front/generated/classes/', 'extend' => '../../../render/extend.js', 'command' => 'php c15/transpile.php',
-        'paths' => ["'../../runtime/index.js'" => "'../../runtime.js'", "'../../native/" => "'../../../../website/front/native/"],
-        'output' => "\$out = \$o['out'] ?? dirname(__DIR__, 2).'/server/app/website/front/generated';",
-        'edits' => ["\$p = new Program(require __DIR__.'/config.php');" => "\$p = new Program(c8_portal_config(require __DIR__.'/config.php'));", "\$roots = require __DIR__.'/roots.php';" => "\$roots = require __DIR__.'/roots.php'; array_push(\$roots['methods'], ...C8_ROOTS); array_push(\$roots['views'], ...C8_VIEWS);"],
-        'roots' => [...$list('Store\\RibbonPortalController', 'index', 'paper'), ...array_map(fn ($m) => "App\\Support\\RibbonPortal\\SiteTexts::$m", ['__invoke', 'offsetGet', 'offsetExists'])],
-        'views' => array_map(fn ($v) => "portal.ribbon.$v", ['account', 'door', 'paper', 'layout', 'site', '_point', '_points', '_row', '_summary']),
-    ],
 ];
 $put = function (string $s, string $from, string $to): string { if (substr_count($s, $from) !== 1) { fwrite(STDERR, "تغيّر سكربتُ صاحب الشجرة: $from\n"); exit(1); } return str_replace($from, $to, $s); };
 // يُشغَّل سكربتُ صاحب الشجرة مرّتين: كما هو (الأساس)، ثمّ بجذورنا؛ كلٌّ في عمليّته لأنّه يعرّف أصنافًا
@@ -41,24 +33,24 @@ if ($job = getenv('C8_GEN')) {
     $src = file_get_contents($T['script']);
     if ($mode === 'wide') { foreach ($T['edits'] as $from => $to) { $src = $put($src, $from, $to); } }
     $src = $put($src, $T['output'], "\$out = '".getenv('C8_GEN_OUT')."';");
-    if ($name === 'portal') { // مولّدُ C9: مولّدُ C15 وفوقه رقعتُه (c9/gen/generate.sh)
-        $work = getenv('C8_GEN_OUT').'/work'; mkdir($work); foreach (['Emitter', 'Program'] as $f) { copy("$POC/c15/gen/$f.php", "$work/$f.php"); }
-        exec('patch -s -d '.escapeshellarg($work).' -p1 < '.escapeshellarg("$dir/emitter.patch"), $_, $code); if ($code) { fwrite(STDERR, "emitter.patch\n"); exit(1); }
-        $src = $put($src, '__DIR__."/work/$f.php"', "'$work/'.\$f.'.php'");
-        if ($mode === 'wide') { file_put_contents("$work/Program.php", $put(file_get_contents("$work/Program.php"), '$ast = $this->parser->parse($code);', '$ast = $this->parser->parse(c8_source($code));')); }
-    }
     eval('?>'.strtr($src, ['dirname(__DIR__, 2)' => "'".dirname($dir, 2)."'", 'dirname(__DIR__)' => "'".dirname($dir)."'", '__DIR__' => "'$dir'"]));
     exit;
 }
 $base = sys_get_temp_dir().'/c8-gen-'.getmypid(); $names = isset($opt['only']) ? [$opt['only']] : array_keys($TREES);
-$fail = false; $runs = [];
+$fail = false; $runs = []; $told = [];
 foreach ($names as $name) {
     foreach (['base', 'wide'] as $m) {
         @mkdir("$base/$name/$m", 0777, true);
-        $runs[] = proc_open(['php', __FILE__], [1 => STDOUT, 2 => STDERR], $pipes, null, ['C8_GEN' => "$name:$m", 'C8_GEN_OUT' => "$base/$name/$m"] + getenv());
+        $runs["$name:$m"] = proc_open(['php', __FILE__], [1 => ['file', "$base/$name/$m.log", 'w'], 2 => STDERR], $pipes, null, ['C8_GEN' => "$name:$m", 'C8_GEN_OUT' => "$base/$name/$m"] + getenv());
     }
 }
-foreach ($runs as $run) { $fail = proc_close($run) !== 0 || $fail; }
+foreach ($runs as $job => $run) { proc_close($run); $log = file("$base/".strtr($job, ':', '/').'.log', FILE_IGNORE_NEW_LINES); $told[$job] = preg_grep('/^MISSING /', $log); echo implode("\n", array_diff($log, $told[$job])), "\n"; }
+// ما يعجز عنه الأساسُ وحده نقصُ صاحبه، ويسقط عنده؛ ويُسقط هنا ما زادته جذورُنا، وما لم يكتمل
+foreach ($names as $name) {
+    $key = fn (string $l) => preg_replace('/  ← .*/', '', $l); $theirs = array_map($key, $told["$name:base"]);
+    foreach ($told["$name:wide"] as $l) { $mine = ! in_array($key($l), $theirs, true); echo $mine ? "$l\n" : "عند صاحب الشجرة: $l\n"; $fail = $fail || $mine; }
+    foreach (['base', 'wide'] as $m) { if (! is_file("$base/$name/$m/config.json")) { echo "لم يكتمل: $name $m\n"; $fail = true; } }
+}
 /** أعضاءُ الصنف: [توقيعُه ← نصُّه]، وما قبله (الاستيراد) وترويستُه */
 $parts = function (string $ts): array {
     if (! preg_match('/^(.*?)^(export class (\w+)[^\n]*\{)\n(.*)^\}\n?(.*)$/ms', $ts, $m)) { return [$ts, '', '', [], '']; }
@@ -115,9 +107,6 @@ file_put_contents("$out/views/index.ts", "$index\nexport const views: Record<str
 if (is_file("$tmp/wide/config.json")) {
     $a = json_decode(file_get_contents("$tmp/wide/config.json"), true); $b = json_decode(file_get_contents("$tmp/base/config.json"), true);
     file_put_contents("$out/config.json", json_encode((object) array_diff_key($a, $b), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
-} else { // شجرةُ C9: قيمةُ كلّ مفتاحٍ دالّةٌ في سطر
-    $more = array_diff(file("$tmp/wide/config.ts"), file("$tmp/base/config.ts"));
-foreach ($more as $line) { $odd[] = 'إعدادٌ لا تعرفه الشجرةُ الأساس: '.trim($line); }
 }
 echo count(array_filter($files, fn ($f) => $f[0] === 'new')).' new, '.count(array_filter($files, fn ($f) => $f[0] === 'more'))." extended\n";
 if ($odd) { echo 'تغيّر نصُّ دوالَّ عند صاحب الشجرة: '.implode(' · ', $odd)."\n"; }

@@ -1,17 +1,16 @@
 /**
  * C4 — قسمُ «النسخ الاحتياطيّ» من صفحة الإعدادات: BackupController::panel وBusinessArchiveController::panel. قراءةٌ وحدها.
- * الملفّاتُ والفتراتُ وحجبُ الأوراق من خدمات C10 (shell/)؛ وما هو غيرُ مصدَّرٍ منها مذكورٌ في PROGRESS-C4 §7.
+ * الملفّاتُ والفتراتُ وحجبُ الأوراق من خدمات C10 (shell/).
  */
 import { statSync } from 'node:fs'
 import { DateTime } from 'luxon'
 import { diskPath } from '../console/support/files.js'
 import type { Locale } from '../reports/php.js'
-import { periodKey, periodLabel, periodOf, zipEntry, type Period } from '../shell/archives.js'
+import { flag, periodKey, periodLabel, periodOf, withheld, type Period } from '../shell/archives.js'
 import { latestBackup } from '../shell/backup_service.js'
 import { platform } from '../shell/config.js'
 import { S } from '../shell/constants.js'
-import { onDisk, readDisk } from '../shell/download.js'
-import { NotPorted } from '../t3/sale.js'
+import { readDisk } from '../shell/download.js'
 import { toInt } from '../core/validation/php.js'
 import { C } from './constants.js'
 import type { Ctx } from './http.js'
@@ -21,11 +20,6 @@ import { readSetting } from './settings.js'
 
 type Type = Period['type']
 const { SHOWN, OFFERED, RETENTION, FREQUENCIES, FREQUENCY, FREQUENCY_DEFAULT, DISKS } = C.BACKUP
-/** ‎Policy::flag‎. الفارغُ كالغائب: تردّه ‎platform‎ null */
-async function flag(key: string, dflt: boolean): Promise<boolean> {
-  const value = await platform(key)
-  return value === null ? dflt : /^[ \t\n\r\v\f]*(1|true|on|yes)[ \t\n\r\v\f]*$/i.test(value)
-}
 async function retention(key: string, dflt: number): Promise<number> {
   const value = await platform(key)
   return value === null ? dflt : Math.max(0, Number(toInt(value)))
@@ -42,7 +36,7 @@ export async function backups(c: Ctx) {
     offsite_enabled:
       !['', 'local', 'public'].includes(remote) &&
       (DISKS as string[]).includes(remote) &&
-      (await flag('backup_remote_enabled', false)),
+      /^\s*(1|true|on|yes)\s*$/i.test((await platform('backup_remote_enabled')) ?? ''),
     can_restore: P.isOwner(c.user),
     can_download: P.may(c.user, C.PERMISSIONS.BUSINESS_EXPORT),
     latest: latest && {
@@ -68,15 +62,15 @@ function offsite(bid: number, path: string): boolean | null {
 }
 
 // ───── الأرشيف ─────
-const { STATUS, GATED, FILES } = S.ARCHIVE
+const { STATUS } = S.ARCHIVE
 export async function archives(c: Ctx) {
-  const enabled = await flag('archive_enabled', true)
-  const weekly = enabled && (await flag('archive_weekly_enabled', true))
+  const enabled = await flag('archive_enabled')
+  const weekly = enabled && (await flag('archive_weekly_enabled'))
   const may = P.may(c.user, C.PERMISSIONS.BUSINESS_EXPORT)
   return {
     enabled,
     weekly_enabled: weekly,
-    may_generate: (await flag('archive_manual_enabled', true)) && may,
+    may_generate: (await flag('archive_manual_enabled')) && may,
     may_download: may,
     retention_months: await retention('archive_retention_months', RETENTION.monthly),
     retention_weeks: await retention('archive_weekly_retention_weeks', RETENTION.weekly),
@@ -96,7 +90,9 @@ async function rows(c: Ctx, type: Type) {
   return found.map((a) => {
     const period = periodOf(type, a.from_day)
     const ready = a.status === STATUS.READY && a.storage_path !== null && !a.gone
-    const why = ready ? withheld(c, a) : null
+    // ‎BusinessArchive::sheets‎ لا تقرأ إلّا ملفًّا على الخادم: ما على قرصٍ بعيد لا تُعرف أوراقُه فلا يُحجب
+    const here = (a.storage_disk ?? 'local') === 'local'
+    const why = ready && here ? withheld(c, a.storage_path) : null
     return {
       id: Number(a.id),
       period: periodKey(period),
@@ -109,29 +105,6 @@ async function rows(c: Ctx, type: Type) {
       failure_reason: a.failure_reason,
     }
   })
-}
-/** ‎BusinessArchive::withheldFrom‎: في الملفّ ورقةٌ لا يقرؤها هذا المستخدم */
-function withheld(c: Ctx, a: Record<string, any>): string | null {
-  const gated = GATED as Record<string, string>
-  const lacking = Object.keys(gated).filter((sheet) => !P.may(c.user, gated[sheet]))
-  if (!lacking.length) return null
-  if ((a.storage_disk ?? 'local') !== 'local')
-    throw new NotPorted(`archive disk «${a.storage_disk}»`)
-  const sheet = sheets(a.storage_path).find((s) => lacking.includes(s))
-  if (sheet === undefined) return null
-  return c.t('يحوي :sheet — يُنزّله من يملك «:action».', {
-    sheet: c.t((FILES as Record<string, string>)[sheet] ?? sheet),
-    action: P.actionLabels(c.locale)[gated[sheet]] ?? gated[sheet],
-  })
-}
-function sheets(path: string): string[] {
-  if (!onDisk(path)) return []
-  try {
-    const manifest = JSON.parse(String(zipEntry(readDisk(path), 'manifest.json')))
-    return Object.keys(manifest?.sections ?? {})
-  } catch {
-    return []
-  }
 }
 /** الفتراتُ المنتهية التي لا أرشيفَ لها بعد */
 async function offered(c: Ctx, type: Type) {

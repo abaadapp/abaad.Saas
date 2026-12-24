@@ -33,6 +33,12 @@ export const put = async (table, row) => {
 }
 /** قيمةٌ معمّاة كما يعمّيها Laravel (‎Crypt‎) */
 const seal = (text) => { const iv = randomBytes(16), c = createCipheriv('aes-256-cbc', Buffer.from(KEY.replace('base64:', ''), 'base64'), iv), value = Buffer.concat([c.update(text, 'utf8'), c.final()]).toString('base64'), i = iv.toString('base64'); return Buffer.from(JSON.stringify({ iv: i, value, mac: createHmac('sha256', Buffer.from(KEY.replace('base64:', ''), 'base64')).update(i + value).digest('hex'), tag: '' })).toString('base64') }
+/** صفٌّ بمفتاحه: إن كتبته بذرةُ غيرنا أُخذ وكُتبت عليه قيمُنا (في اللقطة التي تُعاد بعد التشغيل)، وإلّا أُدرج. ‎settings‎ بلا مفتاحٍ فريد، فكلُّ صفوف المفتاح بقيمةٍ واحدة */
+const upsert = async (table, keys, row) => {
+  const k = Object.entries(keys), v = Object.entries(row)
+  const found = await q(`update ${table} set ${v.map(([c], i) => `${c} = $${i + 1}`).join(', ')} where ${k.map(([c], i) => `${c} = $${v.length + i + 1}`).join(' and ')} returning id`, [...v, ...k].map(([, x]) => (x !== null && typeof x === 'object' ? JSON.stringify(x) : x)))
+  return found.length ? Number(found[0].id) : put(table, { ...keys, ...row })
+}
 /** أعمدةٌ لا يكتبها إلّا Laravel: مبلغٌ أو نقطةٌ أو حالُ سداد */
 const MONEY = /^((total|subtotal|discount|tax|delivery_fee|balance_due|points|price|cost|quantity|is_held|status)$|paid_|points_|redeemed|payment_|coupon)/
 async function describe(table, rowId, row) {
@@ -104,11 +110,11 @@ async function seed() {
 async function links() {
   const link = (key, row) => put('customer_payment_links', { business_id: 1, reference: `pay-c8-${key}`, amount: '1.000', currency: 'OMR', status: 'pending', is_live: true, ...stamps, ...row }).then((n) => (id[`l_${key}`] = n))
   for (const bid of [1, 7]) {
-    const payments = await q('select p.id, p.customer_id, p.amount, p.occurred_at::text as at, (select min(customer_invoice_id) from customer_payment_allocations a where a.customer_payment_id = p.id) as invoice from customer_payments p where p.business_id = $1 and p.cancelled_at is null and not exists (select 1 from customer_payment_links l where l.customer_payment_id = p.id) order by p.id limit 12', [bid])
-    // السندُ يدفعه رابطٌ واحد (مفتاحٌ فريد). ما ربطه C2 بإشعارٍ موقَّع يبقى له كما هو، ولا يُربط هنا إلّا سندٌ بلا رابط؛ وستّةٌ أقلُّ ما يحمل أحوالَ meta كلَّها (والمتجر 7 لا سندَ له في البذور)
-    if (bid === 1 && payments.length < 6) throw new Error(`c8: سنداتٌ بلا رابط في المتجر ${bid}: ${payments.length}، والمطلوب 6`)
+    // سنداتُ القسم وحدها (c8/seed.php): السندُ يدفعه رابطٌ واحد (مفتاحٌ فريد)، وروابطُ سندات غيرنا لأصحابها. والمتجر 7 لا سندَ لنا فيه
+    const payments = await q("select p.id, p.customer_id, p.amount, p.occurred_at::text as at, (select min(customer_invoice_id) from customer_payment_allocations a where a.customer_payment_id = p.id) as invoice from customer_payments p where p.business_id = $1 and p.request_key like 'c8-link-%' order by p.id", [bid])
+    if (bid === 1 && payments.length !== 12) throw new Error(`c8: سنداتُ القسم ${payments.length}، والمطلوب 12 — شغّل php c8/seed.php`)
     const owner = bid === 1 ? id.admin_a : id['c2-big']
-    for (const [i, p] of payments.entries()) await link(`${bid}-${i}`, { business_id: bid, customer_id: p.customer_id, customer_invoice_id: i % 4 === 3 ? null : p.invoice, customer_payment_id: p.id, amount: p.amount, status: 'paid', paid_at: `2026-1${i % 2}-0${(i % 9) + 1} 1${i % 10}:15:30`, provider_transaction_id: `TX${bid}${i}`, short_url: 'https://pay.example.test/x', created_by: i % 3 ? owner : null, description: i % 2 ? 'وصف' : null, meta: [null, { extra_transactions: ['9'] }, { provider_refund: 'refunded' }, { provider_refunds: { 5: 100 } }, { excess: 0.5 }, {}][i % 6] })
+    for (const [i, p] of payments.entries()) await link(`${bid}-${i}`, { business_id: bid, customer_id: p.customer_id, customer_invoice_id: i % 4 === 3 ? null : p.invoice, customer_payment_id: p.id, amount: p.amount, status: 'paid', paid_at: `2026-1${i % 2}-0${(i % 9) + 1} 1${i % 10}:15:30`, provider_transaction_id: `C8-TX${bid}${i}`, short_url: 'https://pay.example.test/x', created_by: i % 3 ? owner : null, description: i % 2 ? 'وصف' : null, meta: [null, { extra_transactions: ['9'] }, { provider_refund: 'refunded' }, { provider_refunds: { 5: 100 } }, { excess: 0.5 }, {}][i % 6] })
     const [one] = await q('select id from customers where business_id = $1 order by id limit 1', [bid])
     await link(`${bid}-open`, { business_id: bid, customer_id: one.id, expires_at: '2030-01-01 00:00:00', short_url: 'https://pay.example.test/y' })
     await link(`${bid}-late`, { business_id: bid, customer_id: one.id, expires_at: '2026-12-01 00:00:00' })
@@ -116,7 +122,7 @@ async function links() {
     await link(`${bid}-failed`, { business_id: bid, customer_id: one.id, status: 'failed' })
   }
   // روابطُ الدفع مفتوحةٌ في الكبير وحده: فيه تُدمج التحصيلات بالطلبات. الأسرارُ معمّاة كما يعمّيها Laravel (قيمٌ وهميّة)
-  await put('payment_gateways', { business_id: 7, provider: 'paymob', active: true, mode: 'test', public_key: 'pk_dummy', card_integration_id: '1', secret_key: seal('sk_dummy'), hmac_secret: seal('hmac_dummy'), api_key: seal('api_dummy'), ...stamps })
+  await upsert('payment_gateways', { business_id: 7, provider: 'paymob' }, { active: true, mode: 'test', public_key: 'pk_dummy', card_integration_id: '1', secret_key: seal('sk_dummy'), hmac_secret: seal('hmac_dummy'), api_key: seal('api_dummy'), ...stamps })
   await q('update payment_gateways set secret_key = $1, hmac_secret = $1, api_key = $1 where business_id = 3', [seal('dummy')]) // بذرةُ C2 كتبتها بلا تعمية فيسقط Laravel عند قراءتها
 }
 export const sha = (s) => createHash('sha256').update(s).digest('hex')
@@ -125,7 +131,7 @@ async function portal() {
   const secret = createHmac('sha256', KEY).update('ribbon-customer-portal').digest(), phoneHash = (p) => createHmac('sha256', secret).update('phone|' + p).digest('hex')
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   for (const k of ['c8_share', 'c8_manage', 'c8_noportal']) id[k] = await put('users', { business_id: 5, name: k, email: `${k}@poc.test`, role: 'cashier', status: 'نشط', password: me.password, permissions: ['customers'], permissions_known: '2027-01', ...stamps })
-  await put('settings', { business_id: 5, key: 'ribbon_portal_staff', value: JSON.stringify({ share: [id.c8_share], manage: [id.c8_manage] }) })
+  await upsert('settings', { business_id: 5, key: 'ribbon_portal_staff' }, { value: JSON.stringify({ share: [id.c8_share], manage: [id.c8_manage] }) })
   for (const [k, uuid] of [['n_m1', 'c8-m1'], ['m_day', 'c8-m7']]) { const [o] = await q('select number, ordered_at::date::text as day from orders where client_uuid = $1', [uuid]); id[k] = k === 'm_day' ? o.day : o.number }
   const customer = async (k, phone, row = {}) => { const [made] = await q('select id from customers where business_id = 5 and name = $1', [`زبون ${k}`]); id[`r_${k}`] = made ? Number(made.id) : await put('customers', { business_id: 5, name: `زبون ${k}`, phone, language: 'ar', ...stamps, ...row }) }
   const link = (k, who, phone, row = {}) => put('customer_portal_links', { business_id: 5, customer_id: id[`r_${who}`], token_hash: sha('t' + k), nonce: sha('n' + k), phone_hash: phoneHash(phone), ...stamps, ...row }).then((n) => (id[`g_${k}`] = n))
@@ -154,8 +160,11 @@ async function orders() {
   // قطعُ البوتيك: لكلّ طلبٍ رقمُه، ومستحقّاتُ مكوّناته، وما ينتظر جوابًا من صفوف حاله وإشعاراته
   for (const [table, key] of [['boutique_component_dues', 'due'], ['boutique_piece_checks', 'check'], ['boutique_returns', 'back']]) for (const r of await q(`select o.client_uuid as u, x.id from ${table} x join orders o on o.id = x.order_id where o.client_uuid like 'c8-b-%' order by x.id`)) (id[`${key}_${r.u.slice(3)}`] ??= []).push(Number(r.id))
   for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-b-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
-  for (const [k, qty] of [['c2-done', 1], ['c2-gone', 3]]) { const [r] = await q("select o.number, i.id from orders o join order_items i on i.order_id = o.id where o.business_id = 1 and o.status = 'مكتمل' and i.boutique_id is not null and i.quantity = $1 and o.client_uuid like 'c2-%' order by o.id desc limit 1", [qty]); id[`n_${k}`] = r.number; id[`i_${k}`] = Number(r.id) }
-  for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit', 'q-due', 'q-cheque', 'q-cut', 'q-cutall']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }
+  for (const o of await q("select client_uuid as u, number, total from orders where client_uuid in ('c8-b-trip', 'c8-v-trip')")) id[`total_${o.u.slice(3)}`] = Number(o.total)
+  for (const [k, name] of [['bq_b', 'بوتيك C8 بالبند'], ['bq_v', 'بوتيك C8 رحلة']]) id[k] = Number((await q('select id from boutiques where name = $1', [name]))[0].id)
+  { const [s] = await q("select last_value::int + 1 as next from boutique_returns_id_seq"); id.next_back = s.next } // الأساسُ يعيد التسلسل، فالإشعارُ الأوّل رقمُه معلوم
+  for (const k of ['v-one', 'v-many', 'v-trip', 'v-tripcut', 'v-tripgone', 'v-tripstay']) { const [r] = await q('select o.number, i.id from orders o join order_items i on i.order_id = o.id where o.client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = r.number; id[`i_${k}`] = Number(r.id) }
+  for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit', 'q-due', 'q-cheque', 'q-cut', 'q-cutall', 'q-addon', 's-twotoy']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }
   await order('neighbour', { number: 'C8-NB1' }) // رقمٌ لا يحمله طلبٌ في المتجر الأوّل
   await order('nobranch', { branch_id: null })
   const phoneless = { customer_id: null, recipient_phone: '٩٣٣٣ ٤٤٤٤' }; await order('recipient', phoneless)
@@ -172,8 +181,8 @@ async function orders() {
   for (const i of [half, whole]) await review({ order_item_id: i.id, type: 'product', product_id: i.product_id })
   await review({ order_item_id: other.id, type: 'order', product_id: other.product_id }) // نوعٌ آخر لا يُحسب
   await q(`insert into branch_google_places (branch_id, place_id, place_name, unlinked_at) values ($1, 'ChIJ-c8-0123456789abcdef', 'مكان', null), ($2, 'ChIJ-c8-unlinked-0123456', 'مكان', $3)`, [id.b1, id.b2, at])
-  await put('settings', { business_id: 1, key: 'custom_occasions', value: JSON.stringify(['يوم "المعلم"', ' ', 'عيد']) })
-  await put('settings', { business_id: 1, key: 'wa_on_out_for_delivery', value: '0' })
+  await upsert('settings', { business_id: 1, key: 'custom_occasions' }, { value: JSON.stringify(['يوم "المعلم"', ' ', 'عيد']) })
+  await upsert('settings', { business_id: 1, key: 'wa_on_out_for_delivery' }, { value: '0' })
 }
 /** لوحةُ التجهيز: طلباتٌ بمواعيدَ حول الآن وبنودٍ بأنواعها، ومهامُّ فواتيرَ على فواتير C2 القائمة، وأوراقُها */
 async function board() {
@@ -189,7 +198,7 @@ async function board() {
   await order('odd', { scheduled_for: when(2, '09:00') }); await q("update orders set status = 'حالةٌ قديمة' where id = $1", [id.p_odd]) // حالٌ من زمنٍ مضى لا بابَ يكتبها اليوم
   await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled']) await order(k)
   await order('neighbour', { number: 'C8-NB2' })
-  const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64'))
+  const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64')); for (const [name, body] of [['c8-page.pdf', '<html><script>alert(1)</script></html>'], ['c8-draw.png', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], ['c8-phone.heic', '\0\0\0\x18ftyphevc\0\0\0\0'], ['c8-empty.pdf', ''], ['c8-noext', 'GIF89a......']]) writeFileSync(resolve(cards, name), body)
   await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await q("update orders set card_file = 'gift-cards/c8.pdf' where id = $1", [id.p_neighbour]); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
   // آجلٌ لم يُدفع: يُعرض قبضُه لمن له، ومبيعةٌ فُقد عميلُها، وعلى فرعٍ آخر
   await order('credit', { fulfillment_type: 'delivery', scheduled_for: when(0, '23:50') }); await order('creditwalk', { customer_id: null }); await order('creditb2')
@@ -214,8 +223,9 @@ async function board() {
   if (theirs[0]) await task('neighbour', { business_id: 2, customer_invoice_id: theirs[0].id, branch_id: id.bother })
   // واتساب: رقمٌ وقوالبُ وهميّة للمتجرين 1 و5، ومهمّةٌ في متجر RIBBON. لا أثرَ لها ما لم يُضئ السيناريو الخدمة، والرسالةُ مهمّةٌ في الطابور لا تُرسل من هنا
   for (const bid of [1, 5]) {
-    id[`w_${bid}`] = await put('whatsapp_connections', { owner_type: 'business', business_id: bid, provider: 'meta_cloud', purpose: 'notifications', status: 'active', waba_id: `60000000000000${bid}`, phone_number_id: `61000000000000${bid}`, display_phone_number: '+968 6000 0001', access_token: seal('synthetic'), connected_at: at, billing_exempt: true, ...stamps })
-    for (const event of ['order_received', 'order_confirmed', 'order_ready', 'order_out_for_delivery', 'order_delivered']) await put('whatsapp_template_mappings', { scope_type: 'business', business_id: bid, event_type: event, template_name: `c8_${event}`, language_code: 'ar', enabled: true, meta_status: 'APPROVED', approved_languages: ['ar', 'en'], ...stamps })
+    await q("update whatsapp_connections set status = 'inactive' where business_id = $1", [bid]) // يختار Laravel من كلّ أرقام المتجر
+    id[`w_${bid}`] = await put('whatsapp_connections', { owner_type: 'business', business_id: bid, provider: 'meta_cloud', purpose: 'notifications', status: 'active', waba_id: `c8-waba-${bid}`, phone_number_id: `c8-phone-${bid}`, display_phone_number: '+968 6000 0001', access_token: seal('synthetic'), connected_at: at, billing_exempt: true, ...stamps })
+    for (const event of ['order_received', 'order_confirmed', 'order_ready', 'order_out_for_delivery', 'order_delivered']) await upsert('whatsapp_template_mappings', { scope_type: 'business', business_id: bid, event_type: event }, { template_name: `c8_${event}`, language_code: 'ar', enabled: true, meta_status: 'APPROVED', approved_languages: ['ar', 'en'], ...stamps })
   }
   const [ribbon] = await q('select id, branch_id from customer_invoices i where business_id = 5 and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id) order by id limit 1')
   await task('ribbon', { business_id: 5, customer_invoice_id: ribbon.id, branch_id: ribbon.branch_id, status: 'جديد' })

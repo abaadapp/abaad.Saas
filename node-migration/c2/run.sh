@@ -16,6 +16,7 @@ node c2/map.mjs --check || fail=1
 php c2/constants.php --check || fail=1
 node c2/fn.mjs --scale "${C2_SCALE:-1}" --jobs 4 > results/c2/fn.log 2>&1 || fail=1
 grep -E "^FAIL|✗|^C2-FN" -A2 results/c2/fn.log | head -40
+node --no-warnings c2/check_money.mjs || fail=1   # حسابٌ ثالث مستقلّ لمتجر سعود
 node c2/http.mjs > results/c2/http.log 2>&1 || fail=1
 grep -E "✗|^C2-HTTP|Error" results/c2/http.log | cut -c1-600 | head -40
 if [ -n "${C2_MUTANTS:-}" ]; then node c2/mutate.mjs > results/c2/mutants.log 2>&1 || fail=1; grep -E "SURVIVED|^C2-MUTANTS" results/c2/mutants.log; fi

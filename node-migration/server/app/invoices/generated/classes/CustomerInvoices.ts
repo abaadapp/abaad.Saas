@@ -1095,6 +1095,44 @@ export class CustomerInvoices {
     )
   }
 
+  static creditNoteFingerprint($businessId: any, $invoiceId: any, $data: any): any {
+    let $baisa: any, $canon: any
+    $businessId = R.int($businessId)
+    $invoiceId = R.int($invoiceId)
+    $baisa = ($v: any): any => ($v == null || $v === '' ? null : R.int(F.round(R.num($v) * 1000)))
+    $canon = ($v: any): any => {
+      let $out: any, $k: any, $x: any
+      if (!F.is_array($v)) {
+        return F.is_numeric($v) ? F.round(R.num($v), 3) : $v
+      }
+      $out = R.l()
+      L4: for (const [k4, v4] of R.each($v)) {
+        $k = k4
+        $x = v4
+        $out = R.put($out, [R.s($k)], R.cp($canon($x)))
+      }
+      F.ksort($out, 2)
+      return $out
+    }
+    return F.hash(
+      'sha256',
+      F.json_encode(
+        R.l(
+          $businessId,
+          $invoiceId,
+          R.s(R.at($data, 'basis') ?? ''),
+          $baisa(R.at($data, 'amount') ?? null),
+          $baisa(R.at($data, 'tax_amount') ?? null),
+          R.at($data, 'order_id') != null && R.at($data, 'order_id') !== ''
+            ? R.int(R.at($data, 'order_id'))
+            : null,
+          $canon(F.array_values(R.arr(R.at($data, 'lines') ?? R.l()))),
+          $canon(R.arr(R.at($data, 'pieces') ?? R.l()))
+        )
+      )
+    )
+  }
+
   static async debitNote(
     $invoice: any,
     $amount: any,
@@ -1389,11 +1427,11 @@ export class CustomerInvoices {
     let $base: any, $other: any, $line: any, $qty: any, $gross: any
     $base = 0
     $other = 0
-    L4: for (const [, v4] of R.each($lines)) {
-      $line = v4
+    L5: for (const [, v5] of R.each($lines)) {
+      $line = v5
       $qty = F.round(R.num(R.at($line, 'quantity') ?? 1), 3)
       if (R.cmp($qty, 0) <= 0) {
-        continue L4
+        continue L5
       }
       $gross = F.round(R.num($qty) * F.round(R.num(R.at($line, 'unit_price') ?? 0), 3), 3)
       $base = F.round(R.add($base, $gross), 3)
@@ -1431,14 +1469,14 @@ export class CustomerInvoices {
     let $taken: any, $out: any, $row: any, $qty: any, $last: any
     $taken = F.array_column($lineItems, 'key')
     $out = R.cp($lineItems)
-    L5: for (const [, v5] of R.each($pieceItems ?? R.l())) {
-      $row = v5
+    L6: for (const [, v6] of R.each($pieceItems ?? R.l())) {
+      $row = v6
       if (
         !!R.t(R.at($row, 'piece_item')) ||
         !R.t(F.preg_match('/^i\\d+$/', R.s(R.at($row, 'key') ?? '')))
       ) {
         $out = R.put($out, [R.NEXT], R.cp($row))
-        continue L5
+        continue L6
       }
       if (F.in_array(R.at($row, 'key'), $taken, true)) {
         R.raise(
@@ -1699,12 +1737,12 @@ export class CustomerInvoices {
     $returned = await CustomerInvoices.returnedQuantities($invoice)
     $items = R.l()
     $seen = R.l()
-    L6: for (const [, v6] of R.each($wanted)) {
-      $w = v6
+    L7: for (const [, v7] of R.each($wanted)) {
+      $w = v7
       $key = R.s(R.at($w, 'key') ?? '')
       $q = F.round(R.num(R.at($w, 'quantity') ?? 0), 3)
       if (R.cmp($q, 0) <= 0) {
-        continue L6
+        continue L7
       }
       $line = await R.call($state, 'get', [$key])
       if (!R.t($line) || R.at($seen, $key) != null) {
@@ -1965,13 +2003,13 @@ export class CustomerInvoices {
     ])
     $returned = await CustomerInvoices.returnedQuantities($locked)
     $shareB = 0
-    L7: for (const [k7, v7] of R.each($returned)) {
-      $key = k7
-      $q = v7
+    L8: for (const [k8, v8] of R.each($returned)) {
+      $key = k8
+      $q = v8
       $line = await R.call($state, 'get', [$key])
       $qty = F.round(R.num(R.at($line, 'quantity') ?? 0), 3)
       if (!R.t($line) || R.cmp($qty, 0) <= 0) {
-        continue L7
+        continue L8
       }
       $share = R.num(R.at($line, 'loyalty_discount') ?? 0)
       $shareB = R.add(
@@ -2055,12 +2093,12 @@ export class CustomerInvoices {
   static async returnedQuantities($invoice: any): Promise<any> {
     let $out: any, $rows: any, $row: any
     $out = R.l()
-    L8: for (const [, v8] of R.each(
+    L9: for (const [, v9] of R.each(
       await R.call(await CustomerInvoices.returnNotes($invoice), 'pluck', ['items'])
     )) {
-      $rows = v8
-      L9: for (const [, v9] of R.each(R.arr($rows))) {
-        $row = v9
+      $rows = v9
+      L10: for (const [, v10] of R.each(R.arr($rows))) {
+        $row = v10
         if ((R.at($row, 'change') ?? null) === 'returned') {
           $out = R.put(
             $out,
@@ -2155,8 +2193,8 @@ export class CustomerInvoices {
     $base = 0
     $other = 0
     $shares = 0
-    L10: for (const [, v10] of R.each(await R.call(R.call($invoice, 'items', []), 'get', []))) {
-      $item = v10
+    L11: for (const [, v11] of R.each(await R.call(R.call($invoice, 'items', []), 'get', []))) {
+      $item = v11
       $gross = F.round(R.num(R.prop($item, 'quantity')) * R.num(R.prop($item, 'unit_price')), 3)
       $base = F.round(R.add($base, $gross), 3)
       $other = F.round(
@@ -2249,12 +2287,12 @@ export class CustomerInvoices {
       return $lines
     }
     $nets = R.l()
-    L11: for (const [k11, v11] of R.each($lines)) {
-      $i = k11
-      $line = v11
+    L12: for (const [k12, v12] of R.each($lines)) {
+      $i = k12
+      $line = v12
       $qty = F.round(R.num(R.at($line, 'quantity') ?? 1), 3)
       if (R.cmp($qty, 0) <= 0) {
-        continue L11
+        continue L12
       }
       $grossB = R.call(
         Baisa.halfUp(
@@ -2282,9 +2320,9 @@ export class CustomerInvoices {
       )
     }
     $shares = await Baisa.spread($d, $cents)
-    L12: for (const [k12, v12] of R.each($shares)) {
-      $i = k12
-      $share = v12
+    L13: for (const [k13, v13] of R.each($shares)) {
+      $i = k13
+      $share = v13
       $lines = R.put(
         $lines,
         [$i, 'discount'],
@@ -2298,8 +2336,8 @@ export class CustomerInvoices {
   static async writeItems($invoice: any, $items: any): Promise<any> {
     let $written: any, $item: any, $group: any, $parent: any, $row: any
     $written = R.l()
-    L13: for (const [, v13] of R.each($items)) {
-      $item = R.cp(v13)
+    L14: for (const [, v14] of R.each($items)) {
+      $item = R.cp(v14)
       $group = R.at($item, 'group') ?? null
       $parent = R.at($item, 'parent') ?? null
       R.unset($item, ['group'])

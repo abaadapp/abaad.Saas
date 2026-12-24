@@ -412,7 +412,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   forms(id, add, { post, put, del, get, en })
-  if (lab) { S.length = 0; policies(id, add, { post, put, get }) } // ما خلف السياسات وحده (policies.mjs)
+  if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S
 }
 /** الفاعلون المذكورون في السيناريوهات المختارة — تُسأل قبل البذر بمعرّفاتٍ وهميّة */

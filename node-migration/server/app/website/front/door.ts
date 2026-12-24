@@ -6,6 +6,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { canonical, pinnedBusiness } from '../domains.js'
+import { K } from '../constants.js'
 import * as storefront from '../storefront.js'
 import { crashed, injected, serve } from './serve.js'
 import { expectsJson } from '../../core/validation/http.js'
@@ -24,8 +25,10 @@ const all: Entry[] = JSON.parse(readFileSync(file, 'utf8')).routes
 const action = (e: Entry) => { const [cls, m] = e.action.split('@'); return { cls, method: m ?? '__invoke' } }
 const run = (ctx: HttpContext, e: Entry, params: Record<string, string>) => {
   const { cls, method } = action(e)
-  return serve(ctx, { cls, method, route: e.name, middleware: e.middleware_resolved, domain: e.domain ?? '', args: (r: Req) => { Object.assign(r.params, params); return injected(cls, method, r, e.parameters.map((p) => params[p.name])) } })
+  return serve(ctx, { cls, method, route: e.name, bare: e.name === BARE, middleware: e.middleware_resolved, domain: e.domain ?? '', args: (r: Req) => { Object.assign(r.params, params); return injected(cls, method, r, e.parameters.map((p) => params[p.name])) } })
 }
+/** ‎withoutMiddleware([StartSession, ShareErrors, PreventRequestForgery, HandleInertia])‎ في routes/web.php — وحيدٌ في التطبيق، ولا يذكره المانيفست */
+const BARE = 'website.contact'
 const byName = new Map(all.filter((e) => e.name).map((e) => [e.name, e]))
 /** ‎StoreLivesOnItsSubdomain‎: متجرٌ نُقل إلى نطاقه يُحوَّل إليه من /s/ */
 async function moved(ctx: HttpContext, e: Entry, params: Record<string, string>): Promise<string | null> {
@@ -81,8 +84,21 @@ const portal = (ctx: HttpContext, e: Entry, params: Record<string, string>) => {
   } })
 }
 const decode = (p: string) => { try { return decodeURIComponent(p) } catch { return p } }
+/** ‎HandleCors‎ بإعداد config/cors.php: مسارٌ واحدٌ لأصلٍ واحد، بلا كعكات. نموذجُ «تواصل معنا» في https://abaadapp.om */
+const CORS = K.cors as { paths: string[]; allowed_methods: string[]; allowed_origins: string[]; allowed_headers: string[]; exposed_headers: string[]; max_age: number }
+function cors(ctx: HttpContext): boolean {
+  const { request, response } = ctx
+  if (!CORS.paths.includes(request.url().replace(/^\/+/, ''))) return false
+  response.header('Access-Control-Allow-Origin', CORS.allowed_origins[0])
+  if (request.method() === 'OPTIONS') response.header('Vary', 'Access-Control-Request-Method')
+  if (request.method() !== 'OPTIONS' || !request.header('access-control-request-method')) { response.header('Access-Control-Expose-Headers', CORS.exposed_headers.join(', ')); return false }
+  response.header('Cache-Control', 'no-cache, private').header('Access-Control-Allow-Methods', CORS.allowed_methods.join(', ')).header('Access-Control-Allow-Headers', CORS.allowed_headers.join(', ').toLowerCase()).header('Access-Control-Max-Age', String(CORS.max_age))
+  response.status(204).send(null)
+  return true
+}
 export default class Host {
   async handle(ctx: HttpContext, next: () => Promise<void>) {
+    if (cors(ctx)) return
     const host = String(ctx.request.header('host') ?? '').toLowerCase().replace(/:\d+$/, '')
     const method = ctx.request.method() === 'HEAD' ? 'GET' : ctx.request.method()
     const path = decode(ctx.request.url())

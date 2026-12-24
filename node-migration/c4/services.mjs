@@ -11,7 +11,7 @@ const KNOWN = [null, '', '2026-11', '2026-12', '2026-12-31', '2027-01', '2027-02
 const list = () => { const n = pick([0, 1, 2, 5, 12, 40]); const o = Array.from({ length: n }, () => pick(chance(0.6) ? P.SECTIONS : KEYS)); return chance(0.1) ? [...o, ...o.slice(0, 2)] : o }
 let id = 0
 const user = () => { const u = anyUser(); if (u.business_id === null) u.flags = { inboxAvailable: false, boutiquesHold: false }; return u } // بلا متجر: لا راية
-const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : chance(0.04) ? pick([{ a: 'pos', b: 'orders' }, 'pos', 7, true]) : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
+const anyUser = () => ({ id: chance(0.05) ? 1 : ++id, business_id: chance(0.05) ? null : 1, role: pick(ROLES), permissions: chance(0.5) ? null : chance(0.08) ? pick([{ a: 'pos', b: 'orders' }, 'pos', 7, true, '["pos","settings"]', '"[\\"orders\\"]"', '[]', 'null', '{"a":"pos"}', '["pos"']) : list(), permissions_known: pick(KNOWN), whatsapp_inbox: pick([null, 'view', 'reply', 'none', '']), dashboard_money: pick([null, true, false]), flags: { inboxAvailable: chance(0.6), boutiquesHold: chance(0.4) } })
 const TEXTS = ['سدّد ورقة البوتيك بمبلغ 12.500 ر.ع', 'شرط مرتجع البوتيك «أ»: على البوتيك\nسطر', 'حركة عاديّة', 'بمبلغ 5 بمبلغ 6', null, '']
 let failed = 0
 const check = (name, kind, cases, ts) => {

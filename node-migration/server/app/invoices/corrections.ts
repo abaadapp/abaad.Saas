@@ -12,7 +12,8 @@ import { actionLabels, may, type User } from '../settings/permissions.js'
 import { cancelInvoice } from './cancel.js'
 import { issueCreditNote, noteFingerprint } from './credit_note.js'
 import { creditedTotal, lockInvoice, paidTotal } from './figures.js'
-import { action, fit, Invalid, key, Missing, NotPorted, num, Refused, refusal, round3, sha, type Api, type Books, type Row } from './kit.js'
+import { NeedsWhole } from './boutique.js'
+import { action, fit, Invalid, key, Missing, num, Refused, refusal, round3, sha, type Api, type Books, type Row } from './kit.js'
 
 export const CREDIT_NOTE = 'customer_credit_note', INVOICE_CANCEL = 'customer_invoice_cancel', PENDING = 'pending'
 const APPROVE = 'financialCorrection.approve', DISABLED = 'معطل'
@@ -117,7 +118,7 @@ const approveRow = (a: Api, id: number, said: string | null): Promise<boolean> =
     if (!who || who.status === DISABLED) throw new Refused(x.__('مقدّم الطلب لم يعد موظفًا نشطًا في النشاط — ارفض الطلب، ويُطلب التصحيح من جديد.'))
     const payload = json(row.payload)
     const need = row.kind === INVOICE_CANCEL ? 'customerInvoice.cancel' : row.kind === CREDIT_NOTE ? 'customerCreditNote.create' : null
-    if (need === null) throw new NotPorted('CustomerInvoiceEdits (طلبُ تعديلٍ أو استبدال، خلف سياسةٍ غير متاحة)')
+    if (need === null) throw new NeedsWhole('CustomerInvoiceEdits (طلبُ تعديلٍ أو استبدال)')
     const requester = await person(x, who)
     if (!may(requester, need)) throw new Forbidden(x.__('مقدّم الطلب لم يعد يملك هذا التعديل — :why', { why: actionLabels(a.c.locale)[need] ?? need }))
     let what = 'إلغاء فاتورة عميل ' + invoice.number, credit: Row | null = null

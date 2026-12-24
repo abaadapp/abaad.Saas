@@ -655,7 +655,7 @@ final class Emitter
     {
         $o = "try {\n".$this->stmts($s->stmts)."\n}";
         if ($s->catches) {
-            $o .= ' catch (err: any) {'."\n"; $first = true; $all = false;
+            $o .= ' catch (err: any) {'."\n".(($this->p->cfg['caught'] ?? false) ? "err = R.caught(err)\n" : ''); $first = true; $all = false;
             foreach ($s->catches as $c) {
                 $names = array_map(fn ($t) => $this->fqcn($t), $c->types);
                 $any = in_array('Throwable', $names, true) || in_array('Exception', $names, true); $all = $all || $any;

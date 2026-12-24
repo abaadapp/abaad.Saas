@@ -5,6 +5,7 @@ import { C } from '../app/orders/constants.js'
 import { admin, platform, shared } from '../app/pdf/http.js'
 import { PAPERS, type Paper } from '../app/pdf/papers.js'
 import { portalPaper } from '../app/pdf/portal.js'
+import { secured } from '../app/pdf/secure.js'
 
 /** ضمُّ ملفّ الاشتراك يحتاج pdf-lib؛ وما لم تُثبَّت فالمسارُ يبقى عند Laravel */
 const merges = (() => {
@@ -25,7 +26,7 @@ const all = (papers: Record<string, Paper>, wrap: (name: string, p: Paper) => Ru
     Object.entries(papers)
       .filter(([n]) => merges || n !== 'super-admin.businesses.subscription-file')
       .map(([n, p]) => {
-        const run = wrap(n, p)
+        const run = secured(wrap(n, p))
         return [n, [async () => ({ default: class { run = run } }), 'run'] as [() => Promise<any>, string]]
       })
   )
@@ -39,7 +40,7 @@ router
   .group(() => {
     for (const kind of ['sheet', 'pdf'] as const) {
       const name = `my.paper.${kind}` as const
-      const run = portalPaper(name)
+      const run = secured(portalPaper(name))
       router.get(`/my/paper/:kind/:id/${kind}`, [async () => ({ default: class { run = run } }), 'run'] as any).where('kind', /^(?:order|invoice)$/).where('id', /^[1-9][0-9]{0,9}$/).as(name)
     }
   })

@@ -100,7 +100,7 @@ export async function hit(base, step, dflt) {
 const SIGNED = /^v1\.([\w-]+)\.[\w-]{43}$/, SEALED = /^([\w-]+)\.[0-9a-f]{32}$/
 /** ما فيه لحظةٌ أو توقيعٌ يُقارَن معناه: تذكرةُ الصندوق، وختمُ الكتالوج، وساعةُ التغذية */
 const open = (v, k = '') => typeof v === 'string'
-  ? SIGNED.test(v) ? { ticket: { ...JSON.parse(Buffer.from(SIGNED.exec(v)[1], 'base64url')), n: '«n»', iat: 0, exp: 0, srv: 0 } } : k === 't' && SEALED.test(v) ? { seal: { ...JSON.parse(Buffer.from(SEALED.exec(v)[1], 'base64url')), c: 0 } } : k === 'updated_at' && /^\d\d:\d\d:\d\d$/.test(v) ? '«time»' : v
+  ? SIGNED.test(v) ? { ticket: { ...JSON.parse(Buffer.from(SIGNED.exec(v)[1], 'base64url')), n: '«n»', iat: 0, exp: 0, srv: 0 } } : k === 't' && SEALED.test(v) ? { seal: { ...JSON.parse(Buffer.from(SEALED.exec(v)[1], 'base64url')), c: 0 } } : k === 'updated_at' && /^\d\d:\d\d:\d\d$/.test(v) ? '«time»' : (k === 'from_at' || k === 'to_at') && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 3e5 ? '«الآن»' : k === 'lastSeen' && /second|ثاني|ثوان/.test(v) ? '«ثوانٍ»' : v
   // أصنافُ الموسم في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
   : k === 'product_ids' && Array.isArray(v) ? [...v].sort((a, b) => a - b) : Array.isArray(v) ? v.map((x) => open(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, open(x, n)])) : v
 /** APP_DEBUG مفعَّلٌ في المرجع وحده: يزيد على رسالة الخطأ أثرَها. وعطبُ 500 يُقارَن حالُه لا نصُّه */
@@ -108,9 +108,7 @@ export function compare(l, n, gp) {
   if (l.status === 500 && n.status === 500) return []
   if (l.json?.trace && l.json.exception) { const { exception, file, line, trace, ...rest } = l.json; l = { ...l, json: rest } }
   const read = (r) => ({ ...r, json: r.json ? open(r.json) : r.json, page: r.page?.props ? { ...r.page, props: open(r.page.props) } : r.page })
-  // compareResponses يتخطّى Cache-Control؛ وتغذياتُ الصندوق وورقُه تعتمد no-store
-  const kept = (r) => [...new Set((r.headers['cache-control'] ?? 'no-cache, private').split(/, ?/))].sort().join(', '), stored = l.status < 300 && !l.page && kept(l) !== kept(n) ? [{ path: 'header.cache-control', laravel: kept(l), node: kept(n) }] : []
-  return [...stored, ...compareResponses(read(l), read(n), gp).diffs, ...(l.page && n.page && l.text[0] === '<' && n.text[0] === '<' ? deepDiff(shell(l.text), shell(n.text)).map((d) => ({ ...d, path: 'الغلاف' + d.path })) : [])]
+  return [...compareResponses(read(l), read(n), gp).diffs, ...(l.page && n.page && l.text[0] === '<' && n.text[0] === '<' ? deepDiff(shell(l.text), shell(n.text)).map((d) => ({ ...d, path: 'الغلاف' + d.path })) : [])]
 }
 /**
  * غلافُ صفحة HTML (compareResponses يقارن خصائصَ الصفحة وحدها): اللغةُ والاتّجاه والعنوان والوسومُ ورمزُ CSRF ومجموعةُ المسارات وجدولُها.

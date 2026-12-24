@@ -8,6 +8,7 @@ use App\Http\Middleware\CheckTenantStatus;
 use App\Http\Middleware\EntersPanel;
 use App\Http\Middleware\GuardsTenantExport;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepSecretsOutOfTheSession;
 use App\Http\Middleware\NormalizeNumbers;
 use App\Http\Middleware\RequireAction;
 use App\Http\Middleware\RequiresBusiness;
@@ -48,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'export.tenant' => GuardsTenantExport::class,
         ]);
         $middleware->web(append: [
+            KeepSecretsOutOfTheSession::class,
             SecurityHeaders::class,
             SetLocale::class,
             NormalizeNumbers::class,
@@ -78,19 +80,8 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         /*
-         * وأسرارُ الربط لا تُحفظ في الجلسة حين يُرفض حقلٌ معها.
-         *
-         * Laravel يحفظ المدخَلات في الجلسة عند كلّ رفضٍ ليعيدها إلى الحقول، ولا يستثني إلّا
-         * كلماتِ السرّ بأسمائها المعتادة. وهذه تُخزَّن عندنا معمّاةً، فرقمُ تكاملٍ خاطئ كان يترك
-         * مفتاحَ Paymob السرّيّ نصًّا صريحًا في صفّ `sessions`. وشاشاتُها Inertia تحفظ ما كُتب
-         * في المتصفّح، فلا يضيع على من يصحّح.
-         *
-         * وحقلٌ سرّيٌّ جديدٌ يُضاف هنا — يحرسه `AGatewaySecretIsNeverLeftInTheSessionTest`.
+         * والأسرارُ لا تُحفظ في الجلسة حين يُرفض حقلٌ معها — القائمةُ وسببُها في الوسيط، وهو
+         * يسدّ البابَ الآخر (`back()->withInput()`).
          */
-        $exceptions->dontFlash([
-            'google_api_key',
-            'secret_key', 'hmac_secret', 'api_key', // Paymob
-            'access_token', 'app_secret', 'pin', // واتساب
-            'login_password', // كلمةُ مرور مالك متجرٍ يفتحه مديرُ المنصّة
-        ]);
+        $exceptions->dontFlash(KeepSecretsOutOfTheSession::FIELDS);
     })->create();

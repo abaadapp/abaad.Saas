@@ -13,6 +13,7 @@ export async function draw(c) {
     return await withCtx({ db: client, tx: true, locale: c.locale ?? 'ar', now: c.now ? nowOf(c.now) : null, baseUrl: laravelBase, console: true, request: new Req(R.fromJs(c.query ?? {}) ), session: new Map(Object.entries(c.session ?? {})) }, async () => {
       const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
       if (c.user) ctx().user = await (await import('../server/app/pdf/generated/classes/User.ts')).User.query().find(c.user)
+      if (c.policies) { const { AccountingPolicies: P } = await import('../server/app/pdf/generated/classes/AccountingPolicies.ts'), all = P.REGISTRY.copy(); for (const [k, e] of all) { const x = e.copy(); x.set('available', true); all.set(k, x) } P._fake = all }
       const out = await ops[c.op](c); return { out, jobs: ctx().request.drawn ?? jobOf(c, out) }
     })
   } catch (e) { if (e.code === '40P01') return await (await client.query('rollback'), draw(c)) // تعاركُ أقفالٍ بين عمليّات الاختبار: تُعاد الحالة

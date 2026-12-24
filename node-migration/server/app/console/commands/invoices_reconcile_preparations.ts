@@ -1,3 +1,4 @@
+import { generated, has } from '../generated.js'
 import { command, OK } from '../define.js'
 import { type Ctx, type Row, env, num } from '../ctx.js'
 import { now, parse, stamp, type DateTime } from '../clock.js'
@@ -53,7 +54,9 @@ async function due(x: Ctx, history: boolean, each: (prep: Row, d: Door) => Promi
 
 /** ما بعد الظهور في Laravel رسالتا واتساب: إغلاقُ جلسة طلبٍ (WhatsAppOrders::prepared)، وإشعارُ الحال (handlePreparation). كلاهما لمسار T11 ولم يُنقل بعد */
 class NeedsWhatsApp extends Error {}
+const whatsappHere = has('whatsapp', 'WhatsAppAutomation') && has('whatsapp', 'WhatsAppOrders')
 async function assertNoWhatsApp(x: Ctx, prep: Row) {
+  if (whatsappHere) return
   if (await x.one('select 1 from whatsapp_order_sessions where customer_invoice_id = $1 limit 1', [prep.customer_invoice_id])) throw new NeedsWhatsApp('WhatsAppOrders::prepared is not ported')
   if (noticesOn(Number(prep.business_id))) throw new NeedsWhatsApp('WhatsAppAutomation::handlePreparation is not ported')
 }
@@ -62,7 +65,8 @@ const noticesOn = (bid: number) => (env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSE
 
 /** CustomerInvoicePreparations::activate */
 async function activate(x: Ctx, invoiceId: number, d: Door, quiet: boolean): Promise<boolean> {
-  return x.tx(async () => {
+  let shown: { bid: number; id: number } | null = null
+  const done = await x.tx(async () => {
     const prep = await x.one('select * from customer_invoice_preparations where customer_invoice_id = $1 limit 1 for update', [invoiceId])
     if (!prep || prep.activated_at !== null) return false
     const invoice = (await x.one('select * from customer_invoices where id = $1 limit 1 for update', [invoiceId]))!
@@ -76,8 +80,16 @@ async function activate(x: Ctx, invoiceId: number, d: Door, quiet: boolean): Pro
     const bid = Number(prep.business_id), about = { subject_id: Number(prep.id), subject_type: 'customer_invoice_preparation', business_id: bid }
     if (!quiet) await queuePaper(x, prep, about)
     await activity(x, 'created', `وصلت الفاتورة ${invoice.number ?? ''} إلى لوحة التجهيز بعد سدادها`, about)
+    if (!quiet) shown = { bid, id: Number(prep.id) }
     return true
   })
+  // DB::afterCommit: زبونُ واتساب يُبلَّغ برقم طلبه، ثمّ رسالةُ الحال — ولا يُسقطان المهمّة (كلتاهما تبتلع خطأها وتُبلّغه)
+  const s = shown as { bid: number; id: number } | null
+  if (s && whatsappHere) await generated('whatsapp', x, async ({ classOf }) => {
+    await classOf('App\\Support\\WhatsAppOrders').prepared(invoiceId)
+    await classOf('App\\Support\\WhatsAppAutomation').handlePreparation(s.bid, s.id, null, FIRST)
+  })
+  return done
 }
 /** PrintJobs::queueInvoiceInternal — ورقةٌ داخليّة لطابعة الصندوق المعيَّن في فرعها، مرّةً */
 async function queuePaper(x: Ctx, prep: Row, about: { subject_id: number; subject_type: string; business_id: number }) {

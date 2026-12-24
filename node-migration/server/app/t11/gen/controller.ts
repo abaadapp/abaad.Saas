@@ -8,7 +8,7 @@ import { logActivity, stampLive } from '../../settings/activity.js'
 import { Abort, back, merchant, routeUrl, type Ctx, type Handler, type Reply } from '../../settings/http.js'
 import * as P from '../../settings/permissions.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
-import { touchAndAge } from '../../t4/session_write.js'
+import { seenFlash, touchAndAge } from '../../t4/session_write.js'
 import { db, laravelBase } from '../../t4/env.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../../t4/tenancy.js'
 import { planned } from '../../website/base.js'
@@ -95,9 +95,8 @@ async function limited(ctx: HttpContext): Promise<void> {
   ctx.response.header('cache-control', 'no-cache, private')
   const { user, session, sid } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!sid || !user) return
-  const f = session._flash ?? {}
   const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
-  await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null)
+  await touchAndAge(sid, seenFlash(session), ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url, route: ctx.route!.name! } : null)
 }
 
 /** نوعُ المحتوى كما يكتبه Laravel: JSON بلا charset، والتحويلُ صفحةُ HTML — السلسلةُ المشتركة تتركهما لـAdonis */

@@ -4,9 +4,10 @@ import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), APP = resolve(POC, '..')
 const { routes } = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8'))
 const MINE = /^\/(admin\/(orders|preparation|customers|coupons|custom-order-templates)|my|gift-card)(\/|$)/
-const done = new Set([...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/^ {2}'([\w.]+)': \[C/gm)].map((m) => m[1]).concat([...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/\.as\('([\w.]+)'\)/g)].map((m) => m[1])))
+const done = new Set([...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/^ {2}'([\w.-]+)': \[C/gm)].map((m) => m[1]).concat([...readFileSync(resolve(POC, 'server/start/routes_c8.ts'), 'utf8').matchAll(/\.as\('([\w.]+)'\)/g)].map((m) => m[1])))
 /** ما هو لغيرنا وفق CLAIMS */
-const OTHERS = { 'admin.customers.xlsx': 'C2 (منقول)', 'admin.orders.xlsx': 'C2 (منقول)', 'admin.customers.paymentLink': 'C6 (قرار المنسّق)', 'store.giftcard': 'C9 (قرار المنسّق)', 'store.custom.giftcard': 'C9 (قرار المنسّق)' }
+const PAPERS = ['customers.export.pdf', 'customers.statement', 'orders.exportPdf', 'orders.deliveryNote', 'orders.deliveryNoteThermal', 'orders.pdf', 'orders.receipt', 'orders.taxInvoice', 'preparation.receipt', 'preparation.sheet', 'preparation.deliveryNote', 'preparation.deliveryNoteThermal', 'preparation.invoiceDeliveryNote', 'preparation.invoiceInternalPdf', 'preparation.invoiceSheet'].map((n) => [`admin.${n}`, 'C15 (منقول)'])
+const OTHERS = { ...Object.fromEntries(PAPERS), 'my.paper.sheet': 'C15 (منقول)', 'my.paper.pdf': 'C15 (منقول)', 'my.index': 'C9 (منقول)', 'my.paper': 'C9 (منقول)', 'admin.customers.xlsx': 'C2 (منقول)', 'admin.orders.xlsx': 'C2 (منقول)', 'admin.customers.paymentLink': 'C6 (قرار المنسّق)', 'store.giftcard': 'C9 (قرار المنسّق)', 'store.custom.giftcard': 'C9 (قرار المنسّق)' }
 const MONEY = /balance|collect|items|payment|status$|move|destroy$|boutique-returns|invoiceMove|points|returns/i
 /** جسمُ الدالّة بلا تعليقات، ومنه أصنافُ app/Support التي تناديها */
 function services(action) {

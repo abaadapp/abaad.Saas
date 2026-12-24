@@ -31,6 +31,7 @@ let $e: any;
 try {
 return ((await R.call(R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", WhatsAppSender.KEY]), "orderByDesc", ["id"]), "value", ["value"])) !== "0");
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

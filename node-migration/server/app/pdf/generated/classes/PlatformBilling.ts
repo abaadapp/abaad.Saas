@@ -54,6 +54,7 @@ export class PlatformBilling {
         )
       }
     } catch (err: any) {
+      err = R.caught(err)
       {
       }
     }

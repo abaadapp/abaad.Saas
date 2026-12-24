@@ -1,4 +1,5 @@
 /** C6 — الصفحاتُ العامّة برمزها: عرضُ السعر ‎/q‎ وفاتورةُ المنصّة ‎/pi‎ وتوقيعُ المستندات ‎/sign‎ وبابُ الرأي ‎/r‎. الجلسةُ والكعكاتُ والحدُّ من سلسلة C10، والأفعالُ مولَّدة */
+import type { HttpContext } from '@adonisjs/core/http'
 import { encryptLaravelCookie } from '../t4/laravel_cookie.js'
 import { appKey, K } from '../t4/env.js'
 import { web, type Reply, type Web } from '../shell/web.js'
@@ -16,7 +17,17 @@ function set(w: Web, { name, value, minutes, path, secure }: Cookie): void {
   const parts = [`${name}=${encryptLaravelCookie(name, value, appKey)}`, `expires=${new Date(Date.now() + age * 1000).toUTCString()}`, `Max-Age=${age}`, `path=${path}`, ...(domain ? [`domain=${domain}`] : []), ...(secure ? ['secure'] : []), 'httponly', 'samesite=lax']
   w.http.response.append('Set-Cookie', parts.join('; '))
 }
-const visit = (work: (request: Input, token: string) => Promise<unknown>) =>
+/** ‎419‎ (وسيطُ CSRF) و‎429‎ (‎throttle‎) يُردّان في Laravel قبل وسيط الترويسات، فلا يحملانها؛ و`web` ‏(C10) يكتبها أوّلًا */
+const EARLY = [419, 429], SECURE = ['x-content-type-options', 'x-frame-options', 'referrer-policy', 'strict-transport-security']
+const visit = (work: (request: Input, token: string) => Promise<unknown>) => {
+  const served = serve(work)
+  return async (ctx: HttpContext): Promise<unknown> => {
+    const out = await served(ctx)
+    if (EARLY.includes(ctx.response.getStatus())) for (const h of SECURE) ctx.response.removeHeader(h)
+    return out
+  }
+}
+const serve = (work: (request: Input, token: string) => Promise<unknown>) =>
   web(async (w: Web): Promise<Reply> => {
     const session = w.session.data(), copy = w.cookies.get(PlatformDocument.COPY_COOKIE)
     const errors = new ErrorBag(Object.fromEntries(Object.entries(session.errors?.default?.messages ?? {})) as Record<string, string[]>)

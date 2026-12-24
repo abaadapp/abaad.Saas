@@ -1,38 +1,63 @@
-/** C14 — App\Support\Sheet: ملفُّ جدولٍ مرفوع إلى أسماء أوراقه وصفوف ورقته الأولى. القارئُ يُعرف من المحتوى لا من الامتداد (IOFactory) */
-import { NotPorted } from '../../../t3/sale.js'
-import { Unreadable, type Cell } from './cell.js'
+/**
+ * C14 — App\Support\Sheet: بابُ الاستيرادات الواحد. الصفوفُ من قارئ C11 (‎purchases/support/sheet‎): كلُّ الصيغ، ولا تُحسب صيغةٌ أبدًا، وبحدوده
+ * (200 ميغابايت بعد الفكّ، و50,000 صفّ، و100 عمود). وهنا سقفُ حجم الملفّ، وأسماءُ الأوراق التي تُعرض في المعاينة.
+ */
+import { rows, TooLarge, Unreadable } from '../../../purchases/support/sheet.js'
+import { workbookStream } from '../../../purchases/support/sheet/xls.js'
+import { HTML_ENTITIES } from '../../../purchases/support/sheet/tables.js'
+import { isXml2003, parse, scan, type Node } from '../../../purchases/support/sheet/xml.js'
+import { csvReadable } from '../../../purchases/support/text_type.js'
+import type { Cell } from './cell.js'
 import { readCsv } from './csv.js'
-import { readXls, workbookStream } from './xls.js'
 import { readXlsx, unzip } from './xlsx.js'
 
-export { Unreadable, type Cell }
+export { TooLarge, Unreadable, type Cell }
 export type Sheet = { sheets: string[]; rows: Cell[][] }
-const CONTROL = (c: number) => c < 7 || (c > 13 && c < 32 && c !== 27) || c === 127
-/** ما يقبله قارئ CSV: نصٌّ بلا بايتات تحكّم (mime_content_type)؛ وما فيه ‎\\"‎ في أوّله أو ثاني محارفه يُعرف text/troff فيُردّ */
-const isText = (b: Buffer) => b.length > 1 && !b.subarray(0, 65536).some(CONTROL) && !/^(\xef\xbb\xbf)?[^]?\\"/.test(b.toString('latin1', 0, 6))
+/** Sheet::MAX_BYTES */
+const MAX_BYTES = 10 * 1024 * 1024
 
 export function readSheet(bytes: Buffer): Sheet {
+  if (bytes.length > MAX_BYTES) throw new TooLarge('الملفّ أكبر من الحدّ المسموح للاستيراد.')
   try {
-    if (bytes.toString('latin1', 0, 2) === 'PK') {
-      const book = readXlsx(bytes)
-      if (book) return book
-      if (unzip(bytes).get('mimetype')?.().toString().includes('opendocument.spreadsheet')) throw new NotPorted('OpenDocument spreadsheet')
-      throw new Unreadable('unknown archive')
-    }
-    if (workbookStream(bytes)) return readXls(bytes)!
+    return read(bytes)
   } catch (e) {
     // أرشيفٌ أو سجلٌّ مبتور: خطأُ قراءةٍ في القارئ نفسه
     if (e instanceof RangeError || (e as NodeJS.ErrnoException).code?.startsWith('Z_')) throw new Unreadable('truncated file')
     throw e
   }
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) throw new NotPorted('Gnumeric spreadsheet')
-  const head = bytes.toString('latin1', 0, 2048)
-  if (/^(\xef\xbb\xbf)?\s*<\?xml[\s\S]*(urn:schemas-microsoft-com:office:spreadsheet|<\?mso-application)/.test(head)) throw new NotPorted('Excel 2003 XML spreadsheet')
-  if (head.startsWith('ID;P')) throw new NotPorted('SYLK spreadsheet')
-  if (/^(\xef\xbb\xbf)?\s*</.test(head) && />\s*$/.test(bytes.toString('latin1', Math.max(0, bytes.length - 2048)))) throw new NotPorted('HTML spreadsheet')
-  if (bytes.length > 0 && !isText(bytes)) throw new Unreadable('not a spreadsheet')
-  const rows = readCsv(bytes)
-  const width = Math.max(1, ...rows.map((r) => r.findLastIndex((v) => v !== null) + 1))
-  const last = rows.findLastIndex((r) => r.some((v) => v !== null))
-  return { sheets: ['Worksheet'], rows: Array.from({ length: Math.max(1, last + 1) }, (_, i) => Array.from({ length: width }, (_x, c) => rows[i]?.[c] ?? null)) }
+}
+function read(bytes: Buffer): Sheet {
+  if (bytes.toString('latin1', 0, 4) === 'PK\x03\x04')
+    return readXlsx(bytes) ?? { rows: rows(bytes), sheets: every(parse(unzip(bytes).get('content.xml')?.().toString('utf8') ?? ''), 'table').map((n) => attribute(n, 'name')) }
+  const book = workbookStream(bytes)
+  if (book) return { rows: rows(bytes), sheets: xlsNames(book) }
+  const text = scan(bytes)
+  if (isXml2003(text)) {
+    const table = rows(bytes)
+    return { rows: table, sheets: every(parse(text.replace(/&(\w+);/g, (m, k: string) => (/^(amp|lt|gt|quot|apos)$/.test(k) ? m : (HTML_ENTITIES[k] ?? m)))), 'Worksheet').map((n) => attribute(n, 'Name')) }
+  }
+  // ‎\"‎ في أوّل الملفّ أو ثاني محارفه وحدَهما يجعلانه text/troff؛ وبعد أكثر من ذلك نصٌّ عاديّ
+  const late = /^(?:\xef\xbb\xbf)?\s+[^]?\\"/.test(bytes.toString('latin1', 0, 4096)) && !/^(?:\xef\xbb\xbf)?[^]?\\"/.test(bytes.toString('latin1', 0, 8))
+  if (bytes.length && !csvReadable(late ? Buffer.from(bytes.toString('latin1').replace('\\"', 'x"'), 'latin1') : bytes)) throw new Unreadable('not a spreadsheet')
+  return { rows: readCsv(bytes), sheets: ['Worksheet'] }
+}
+/** حدّا الرسالة كما تُعرض (SheetRefused) */
+export const LIMITS = { rows: '50,000', cols: 100 }
+
+const attribute = (n: Node, name: string) => n.attrs.find((a) => a.local === name)?.value ?? ''
+const every = (n: Node, name: string): Node[] => n.children.flatMap((c) => (typeof c === 'string' ? [] : c.local === name ? [c] : every(c, name)))
+/** سجلّاتُ BOUNDSHEET في رأس المصنّف: ورقةُ بياناتٍ (0) باسمها، بترميز BIFF8 أو بصفحة رموز BIFF5 */
+function xlsNames(book: Buffer): string[] {
+  const out: string[] = []
+  let modern = true, page = 1252
+  for (let at = 0; at + 4 <= book.length; ) {
+    const id = book.readUInt16LE(at), size = book.readUInt16LE(at + 2), d = book.subarray(at + 4, at + 4 + size)
+    if (id === 0x809) modern = d.readUInt16LE(0) === 0x600
+    if (id === 0x42) page = d.readUInt16LE(0)
+    if (id === 0x85 && d[5] === 0)
+      out.push(!modern ? new TextDecoder(page === 1200 ? 'utf-16le' : page === 65001 ? 'utf-8' : page >= 1250 && page <= 1258 ? `windows-${page}` : 'windows-1252').decode(d.subarray(7, 7 + d[6])) : d[7] & 1 ? d.toString('utf16le', 8, 8 + d[6] * 2) : d.toString('latin1', 8, 8 + d[6]))
+    if (id === 0x0a) break
+    at += 4 + size
+  }
+  return out
 }

@@ -3,7 +3,8 @@
 export const collectOf = (id) => (k, body) => ({ path: `/admin/orders/${id[`n_p-${k}`] ?? id[`n_${k}`]}/collect-on-delivery`, method: 'POST', body: { amount: 3.15, method: 'نقدي', request_key: 'key-1', ...body }, from: '/admin/orders' })
 const orderOf = (uuid) => `(select id from orders where client_uuid = 'c8-${uuid}')`, coverOf = (uuid) => `(select customer_invoice_id from customer_invoice_orders where order_id = ${orderOf(uuid)} order by 1 limit 1)`
 /** لا فاتورةَ له: أُلغيت، فيُصدرها القبض */
-export const UNBILLED = `update customer_invoices set status = 'ملغاة', cancelled_at = now() where id = ${coverOf('p-credit')}`
+const unbilled = (uuid) => `update customer_invoices set status = 'ملغاة', cancelled_at = now() where id = ${coverOf(uuid)}`
+export const UNBILLED = unbilled('p-credit')
 export default function money(id, add, { set, EN }) {
   const cod = (name, steps, { as = 'admin_a', ...more } = {}) => add(`cod/${name}`, as, steps, more), C = collectOf(id), key = (n) => `key-${n}`
   const cancel = (k) => ({ path: `/admin/orders/${id[`n_p-${k}`]}`, method: 'DELETE', from: '/admin/orders' }), to = (k, status) => ({ path: `/admin/orders/${id[`n_p-${k}`]}/status`, method: 'POST', body: { status }, from: '/admin/orders' })
@@ -20,6 +21,7 @@ export default function money(id, add, { set, EN }) {
   cod('مطابقٌ يُسأل عنه JSON', [C('credit', { amount: 1 }), { ...C('credit', { amount: 1, request_key: key(2) }), headers: { Accept: 'application/json' } }]); cod('مطابقٌ بعد عشر دقائق', C('credit', { amount: 1, request_key: key(2) }), { before: `insert into customer_payments (business_id, customer_id, request_key, request_fingerprint, request_signature, number, amount, method, occurred_at, created_at, updated_at) select business_id, customer_id, 'old', 'x', 'x', 'RCPT-000900', 1, 'نقدي', '2026-12-01', now() - interval '11 minutes', now() from orders where client_uuid = 'c8-p-credit'` })
   // بلا فاتورة: يُصدرها مرّةً ولا يكتب دخلًا ثانيًا
   cod('بلا فاتورة', C('credit'), { before: UNBILLED }); cod('بلا فاتورة بعضُه ثمّ باقيه', [C('credit', { amount: 1 }), C('credit', { amount: 2.15, request_key: key(2) })], { before: UNBILLED }); cod('بلا فاتورة مرّتين', [C('credit'), C('credit')], { before: UNBILLED }); cod('بلا فاتورة وأكثرُ من الباقي', C('credit', { amount: 5 }), { before: UNBILLED }); cod('بلا فاتورة ممّن لا يُصدر', C('credit'), { as: 'c8_prepb1', before: UNBILLED })
+  cod('بلا فاتورة وبنودُه بإضافات', [C('q-addon', { amount: 1 }), C('q-addon', { amount: 2, request_key: key(2) })], { before: unbilled('q-addon') })
   cod('مسودّةُ فاتورة', C('credit'), { before: `update customer_invoices set status = 'مسودة' where id = ${coverOf('p-credit')}` }); cod('فاتورةٌ تجمعه بغيره', C('credit'), { before: `insert into customer_invoice_orders (customer_invoice_id, order_id) values (${coverOf('p-credit')}, ${orderOf('p-creditwalk')})` }); cod('فاتورةٌ تجمعه بملغى', C('credit'), { before: `insert into customer_invoice_orders (customer_invoice_id, order_id) values (${coverOf('p-credit')}, ${orderOf('cancelled')})` })
   cod('شيكٌ لم يُحصَّل', C('q-cheque', { amount: 6.3 })); cod('مدفوعٌ عند بيعه', C('s-box')); cod('وعليه باقٍ من تصحيح', C('q-due')); cod('ملغى', C('cancelled')); cod('معلَّق', C('held')); cod('طلبُ الجار', C('neighbour')); cod('طلبٌ لا وجودَ له', { ...C('credit'), path: '/admin/orders/INV-999999/collect-on-delivery' })
   cod('بلا عميل', C('credit'), { before: ["update orders set customer_id = null where client_uuid = 'c8-p-credit'"] }); cod('والعميلُ محذوف', C('credit'), { before: `update customers set deleted_at = now() where id = (select customer_id from orders where client_uuid = 'c8-p-credit')` })
@@ -35,7 +37,9 @@ export default function money(id, add, { set, EN }) {
   cod('قبضٌ ثمّ إشعارٌ مسمّى ثمّ إلغاء', [C('credit'), cut(1.05, 'return', named), cancel('credit')]); cod('إشعاران مسمّيان ثمّ إلغاء', [cut(1.05, 'return', named), cut(1.05, 'return', { ...named, token: 'cut-2' }), cancel('credit')]); cod('إشعارٌ بكامله ثمّ إلغاء', [cut(3.15, 'return', { ...named, tax_amount: 0.15 }), cancel('credit')]); cod('إشعارٌ مسمّى ثمّ إلغاءٌ بالإنجليزيّة', [cut(1.05, 'return', named), to('credit', 'ملغي')], EN)
   for (const k of ['q-cut', 'q-cutall']) { const its = { ...cancel('credit'), path: `/admin/orders/${id[`n_${k}`]}` }; cod(`خصمٌ مسمّى ${k} ثمّ إلغاء`, [its, its]); cod(`خصمٌ مسمّى ${k} ثمّ قبضٌ ثمّ إلغاء`, [C(k, { amount: 2 }), its]); cod(`خصمٌ مسمّى ${k} ثمّ إلغاءٌ من صفحته`, { ...to('credit', 'ملغي'), path: `/admin/orders/${id[`n_${k}`]}/status` }) }
   cod('إلغاءٌ بكاشيرٍ مختار', [cancel('credit')], { session: { pos_cashier_id: id.cashier_a } }); cod('قبضٌ بكاشيرٍ مختار', C('credit'), { session: { pos_cashier_id: id.cashier_a } }); cod('إلغاءُ بيعةٍ بكاشيرٍ مختار', { ...cancel('credit'), path: `/admin/orders/${id['n_s-rich']}` }, { session: { pos_cashier_id: id.cashier_a } })
-  cod('ضغطتان معًا', { parallel: [C('credit'), C('credit')] }, { anyOrder: true }); cod('قابضان معًا', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { anyOrder: true }); cod('قابضان معًا بلا فاتورة', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { before: UNBILLED, anyOrder: true })
+  // أيُّ المفتاحين سبق ليس سلوكًا؛ وأنّ النتيجةَ إحدى المتتابعتين كاملةً (بالمفتاح) يثبته races.mjs
+  const WON = { anyOrder: true, ignore: ['request_key', 'request_fingerprint'] }
+  cod('ضغطتان معًا', { parallel: [C('credit'), C('credit')] }, { anyOrder: true }); cod('قابضان معًا', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, WON); cod('قابضان معًا بلا فاتورة', { parallel: [C('credit'), C('credit', { request_key: key(2) })] }, { before: UNBILLED, ...WON })
 }
 
 /** قطعُ البوتيك: إلغاءٌ بجوابٍ عن كلّ قطعة أو بلا جواب، قبل الورقة وبعدها ومسدَّدةً، وما يُجاب عنه بعد الإلغاء */
@@ -56,6 +60,12 @@ export function boutique(id, add, { set, EN }) {
   for (const [name, a] of Object.entries({ 'سليمة': { sellable: 3 }, 'تالفة': { damaged: 3 }, 'بعضُها': { sellable: 1, damaged: 1 }, 'لم تعد': { lost: 1 } })) bt(`على ورقةٍ ${name}`, gone('sheet', { lines: { [line('sheet')]: a } })); bt('مسدَّدةٌ سليمة', gone('paid', { lines: { [line('paid')]: { sellable: 2 } } })); bt('مسدَّدةٌ تالفة', gone('paid', { lines: { [line('paid')]: { damaged: 2 } } }))
   for (const [name, args] of Object.entries({ 'كلُّها سليمة': [3, 0], 'كلُّها تالفة': [0, 3], 'بعضُها': [1, 1], 'أكثرُ من الباقي': [4, 0], 'لا شيء': [0, 0], 'سالبة': [-1, 0], 'نصّ': ['x', ''] })) bt(`تُستلم ${name}`, returns('sheetgone2', ...args)); bt('تُستلم مرّتين', [returns('sheetgone2', 3, 0), returns('sheetgone2', 3, 0)]); bt('تُستلم على دفعات', [returns('sheetgone2', 1, 0), returns('sheetgone2', 0, 1), returns('sheetgone2', 1, 0), returns('sheetgone2', 1, 0)]); bt('تُستلم وقد سُدّدت', [returns('paidgone', 1, 0), returns('paidgone', 1, 0)]); bt('تُستلم وقد سُدّدت تالفة', returns('paidgone', 0, 2)); bt('تُستلم بلا شروطٍ موثّقة', returns('sheetgone', 2, 0), { before: 'update boutiques set returns_terms = null, returns_terms_ref = null where business_id = 5' })
   bt('إشعارُ طلبٍ آخر', { ...returns('sheetgone', 1, 0), path: `/admin/orders/${num('sheetgone2')}/boutique-returns` }); bt('إشعارٌ لا وجودَ له', returns('sheetgone', 1, 0, { note: 999999 })); bt('إشعارٌ بلا حقوله', post('sheetgone', 'boutique-returns', {})); bt('تُستلم والدفاترُ مقفلة', returns('sheetgone', 2, 0), { before: set('books_closed_through', '2099-01-01', 5) }); bt('تُستلم إنجليزيّة', [returns('sheetgone', 9, 0), returns('sheetgone', 2, 0)], EN_E)
+  // «تقريب حصة البوتيك على كل بند»: السياسةُ الوحيدة التي يشغّلها متجرٌ اليوم، وتُختم على الورقة يومَ تُصدر. بيعتان متماثلتان على ورقتين لا يفرّقهما إلّا هي، ويفترق مبلغُ إشعارهما ببيسة
+  for (const k of ['line1', 'group1', 'line3', 'group3']) {
+    bt(`التقريب حذف ${k}`, gone(k)); bt(`التقريب حذف ${k} سليم`, gone(k, { lines: { [line(k)]: { sellable: 1 } } })); bt(`التقريب سؤال ${k}`, ask(k))
+    bt(`التقريب تنقص ${k}`, [1, 2].map(() => ({ path: `/admin/orders/${num(k)}/items/${line(k)}`, method: 'PUT', body: { quantity: 1, reason: 'رُدّت', settle: 'refunded', payment_method: 'نقدي' }, from: '/admin/orders' })), { before: ["update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-b-%'", 'update businesses set order_notes_and_edits_enabled = true where id = 5'] })
+  }
+  for (const k of ['line', 'group']) bt(`التقريب حذفُ بيعتين ${k}`, [gone(`${k}1`), gone(`${k}2`), gone(`${k}3`)])
   // ما لم يُتحقَّق منه
   for (const [name, args] of Object.entries({ 'كلُّها سليمة': [3, 3, 0, 0], 'من كلٍّ واحدة': [3, 1, 1, 1], 'بعضُها': [3, 1, 0, 0], 'أكثرُ من الباقي': [3, 4, 0, 0], 'والباقي تغيّر': [2, 1, 0, 0], 'لا شيء': [3, 0, 0, 0], 'باقٍ صفر': [0, 0, 0, 0], 'نصّ': ['x', 'y', '', null] })) bt(`يُجاب ${name}`, checks('unsure', ...args)); bt('يُجاب مرّتين', [checks('unsure', 3, 3, 0, 0), checks('unsure', 3, 3, 0, 0)]); bt('يُجاب على دفعات', [checks('unsure', 3, 1, 0, 0), checks('unsure', 2, 0, 1, 0), checks('unsure', 1, 0, 0, 1), checks('unsure', 1, 1, 0, 0)])
   bt('سؤالُ طلبٍ آخر', { ...checks('unsure', 3, 1, 0, 0), path: `/admin/orders/${num('done')}/boutique-checks` }); bt('سؤالٌ لا وجودَ له', checks('unsure', 3, 1, 0, 0, { check: 999999 })); bt('سؤالٌ بلا حقوله', post('unsure', 'boutique-checks', {})); bt('يُجاب إنجليزيّة', [checks('unsure', 3, 9, 0, 0), checks('unsure', 3, 1, 1, 1)], EN_E)
@@ -66,8 +76,8 @@ export function boutique(id, add, { set, EN }) {
   bt('آجلٌ يُقبض', cod()); bt('آجلٌ يُقبض ثمّ يُلغى', [cod(), to('credit', 'ملغي', { lines: { [line('credit')]: { sellable: 1, damaged: 1 } } })]); bt('آجلٌ يُقبض بعضُه ثمّ يُلغى', [cod({ amount: 10 }), gone('credit')]); bt('آجلٌ خرج ثمّ أُلغي', [to('credit', 'جاهز'), to('credit', 'خرج للتوصيل'), to('credit', 'ملغي')])
   bt('إلغاءان معًا', { parallel: [gone('sheet'), gone('sheet')] }, { anyOrder: true }); bt('استلامان معًا', { parallel: [returns('sheetgone', 2, 0), returns('sheetgone', 2, 0)] }, { anyOrder: true }); bt('جوابان معًا', { parallel: [checks('unsure', 3, 3, 0, 0), checks('unsure', 3, 3, 0, 0)] }, { anyOrder: true })
   for (const who of ['admin_a', 'c8_noportal', 'support:admin_e']) bt(`بوتيك ${who}`, [returns('sheetgone', 1, 0), checks('unsure', 3, 1, 0, 0), pieces('unsurepair', 'lost', { [due('unsurepair')]: 1 }), ask('duo')], { as: who }); bt('إلغاءٌ والدفاترُ مقفلة', [gone('done'), gone('duo'), gone('sheet')], { before: set('books_closed_through', '2099-01-01', 5) })
-  // بضريبة: قطعةٌ منفردةٌ من بيع C2
-  for (const k of ['c2-done', 'c2-gone']) add(`boutique/بضريبة ${k}`, 'admin_a', [{ path: `/admin/orders/${id[`n_${k}`]}/cancel-question`, method: 'GET' }, { path: `/admin/orders/${id[`n_${k}`]}`, method: 'DELETE', body: { lines: { [id[`i_${k}`]]: { sellable: 1 } } }, from: '/admin/orders' }])
+  // بضريبة: قطعةٌ منفردةٌ في المتجر 1
+  for (const k of ['v-one', 'v-many']) add(`boutique/بضريبة ${k}`, 'admin_a', [{ path: `/admin/orders/${id[`n_${k}`]}/cancel-question`, method: 'GET' }, { path: `/admin/orders/${id[`n_${k}`]}`, method: 'DELETE', body: { lines: { [id[`i_${k}`]]: { sellable: 1 } } }, from: '/admin/orders' }])
 }
 
 /** صفحتا البوّابة ‎/my‎ و‎/my/paper‎: قائمةٌ بذاتها حين لا واجهةَ للمتجر، وداخل واجهة RIBBON حين تُنشر */
@@ -95,4 +105,22 @@ export function notices(id, add, { set, V }) {
   wa('نقلان معًا', 'admin_a', { parallel: [to('confirmed', 'جاهز'), to('confirmed', 'جاهز')] }, [], { anyOrder: true })
   for (const s of ['قيد التجهيز', 'مؤكّد']) wa(`RIBBON إلى ${s}`, 'admin_e', to('m7', s), "update orders set status = 'جديد' where client_uuid = 'c8-m7'"); wa('RIBBON سُلّم', 'admin_e', to('m7', 'تم التسليم'), ["update orders set status = 'خرج للتوصيل' where client_uuid = 'c8-m7'", set('wa_on_delivered', '1', 5)])
   wa('مهمّةُ RIBBON من أوّلها', 'admin_e', [task('ribbon', 'قيد التجهيز'), task('ribbon', 'جاهز'), task('ribbon', 'خرج للتوصيل'), task('ribbon', 'تم التسليم')]); wa('مهمّةُ RIBBON مؤكَّدة', 'admin_e', task('ribbon', 'مؤكّد')); wa('مهمّةُ RIBBON عادت', 'admin_e', [task('ribbon', 'جاهز'), task('ribbon', 'قيد التجهيز'), task('ribbon', 'جاهز')]); wa('مهمّةُ RIBBON ورقمُ التواصل', 'admin_e', task('ribbon', 'جاهز'), "update customers set contact_phone = '95551234' where id = (select customer_id from customer_invoices where id = (select customer_invoice_id from customer_invoice_preparations where business_id = 5 limit 1))"); wa('مهمّةُ متجرٍ آخر', 'admin_a', task('confirmed', 'جاهز'))
+}
+
+/** رحلةٌ كاملةٌ وتقريبُ البند مشغَّل: تسليمٌ فقبض، وإنقاصٌ بعد التسليم، وإلغاءٌ بعد الدفع، ثمّ ورقةُ الشهر، ثمّ مرتجعٌ عليها يُستلم. ومعها الرحلةُ نفسُها والسياسةُ مطفأة */
+export function journeys(id, add, { set, V }) {
+  void V
+  const month = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7), POLICY = 'accounting_policy.boutique_line_rounding'
+  for (const [shop, bid, as] of [['b', 5, 'admin_e'], ['v', 1, 'admin_a']]) {
+    const O = (k, rest = '', method = 'POST', body) => ({ path: `/admin/orders/${id[`n_${shop}-${k}`]}${rest}`, method, body, from: '/admin/orders' }), item = (k) => (Array.isArray(id[`i_${shop}-${k}`]) ? id[`i_${shop}-${k}`][0] : id[`i_${shop}-${k}`]), to = (k, status) => O(k, '/status', 'POST', { status })
+    const settle = { path: `/admin/products/boutiques/${id[`bq_${shop}`]}/settle`, method: 'POST', body: { period: month }, from: '/admin/products/boutiques' }
+    const deliver = [to('trip', 'جاهز'), to('trip', 'خرج للتوصيل'), to('trip', 'تم التسليم'), O('trip', '/collect-on-delivery', 'POST', { amount: id[`total_${shop}-trip`], method: 'نقدي', request_key: 'trip-1' })]
+    const cut = [to('tripcut', 'تم التسليم'), O('tripcut', `/items/${item('tripcut')}`, 'PUT', { quantity: 1, reason: 'رُدّت قطعتان', settle: 'refunded', payment_method: 'نقدي', pieces: { sellable: 1, damaged: 1 } })], gone = [O('tripgone', '', 'DELETE', { lines: { [item('tripgone')]: { sellable: 1 } } })]
+    const after = [O('tripstay', '', 'DELETE', {}), O('tripstay', '/boutique-returns', 'POST', { note: id.next_back, sellable: 1, damaged: 0 })]
+    const base = [`update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-${shop}-trip%'`, `update businesses set order_notes_and_edits_enabled = true where id = ${bid}`]
+    for (const [mode, before] of [['والتقريبُ مشغَّل', [set(POLICY, '2026-01-01T00:00:00+04:00', bid)]], ['والتقريبُ مطفأ', [set(POLICY, '', bid)]]]) {
+      const go = (name, steps) => add(`journey/${bid} ${name} ${mode}`, as, steps, { before: [...base, ...before] })
+      go('تسليمٌ وقبض', deliver); go('إنقاصٌ بعد التسليم', cut); go('إلغاءٌ بعد الدفع', gone); go('ورقةُ الشهر', [settle]); go('مرتجعٌ على الورقة', [settle, ...after]); go('كاملة', [...deliver, ...cut, ...gone, settle, settle, ...after])
+    }
+  }
 }

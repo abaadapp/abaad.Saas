@@ -1,5 +1,5 @@
 // C6 — طفراتُ الشيفرة المولَّدة: شروطٌ من الأفعال التي يقودها هذا القسم تُقلب واحدًا واحدًا (عيّنةٌ ثابتة بالخطوة)، ثمّ تُشغَّل سيناريوهاتُها. الناجي إمّا فرعٌ لا يُبلغ أو سيناريو ينقص.
-//   node c6/mutate_generated.mjs [جزء من اسم الملفّ] [--step=3] [--from=0]
+//   node c6/mutate_generated.mjs [جزء من اسم الملفّ] [--step=3] [--from=0] [--only=دالّة:سطر,…] [--lab]     (--lab: ما خلف السياسات، والمختبرُ مفتوح)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { OUT, POC } from './lib.mjs'
@@ -8,6 +8,7 @@ import { run } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { id, world } from './world.mjs'
 const DIR = resolve(POC, 'server/app/invoices/generated/classes'), arg = (n, d) => Number(process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1] ?? d)
+const lab = process.argv.includes('--lab')
 const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '', step = arg('step', 3), from = arg('from', 0), t0 = Date.now()
 /** [الصنف، الدوالّ، السيناريوهات بترتيب احتمال كشفها] */
 const TARGETS = [
@@ -19,7 +20,15 @@ const TARGETS = [
   ['CustomerPayments', ['record'], 'save/وحُصّل,save/المدفوعُ,save/الدفاترُ'],
   ['InvoiceBranding', ['save', 'storeLogo'], 'brand/'],
 ]
-const chosen = TARGETS.filter(([c]) => c.includes(want)), prefixes = [...new Set(chosen.flatMap(([, , p]) => p.split(',')))], original = {}, alive = []
+const LAB = [
+  ['CustomerInvoiceEdits', ['apply', 'applyDraft', 'applyCorrection', 'plan', 'replace', 'replaceRefusal', 'assertMayReplace', 'periodRefusal', 'prior', 'mayOpen', 'draftLines', 'correctionLines', 'headerChanges', 'loyaltyOnDraft', 'planCorrection', 'planDraft', 'write', 'boutiquePieceRefusal', 'missing', 'standing'], 'edit/'],
+  ['FinancialCorrections', ['gate', 'request', 'requestCreditNote', 'requestCancel', 'approve', 'reject', 'withdraw', 'assertDecider', 'guard', 'open', 'requestReplace', 'lockPending', 'twin', 'nobodyToApprove', 'issueApprovedCreditNote', 'cancelApproved', 'mayDecide', 'present'], 'edit/تعديلٌ ينتظر,edit/نقصٌ,edit/ينتظر,edit/استبدالٌ ينتظر,edit/حُصّل,edit/ذهبت,edit/أُ,loyalty/ينتظر,boutique/ينتظر'],
+  ['CustomerInvoices', ['creditNote', 'debitNote', 'returnLines', 'returnedQuantities', 'cancel'], 'loyalty/,boutique/,edit/'],
+  ['InvoiceLoyalty', null, 'loyalty/'], ['EarnedPointsOnReturn', null, 'loyalty/'],
+  ['BoutiqueInvoiceDues', null, 'boutique/'], ['BoutiqueInvoicePieces', null, 'boutique/'], ['BoutiqueAmountCap', null, 'boutique/'],
+]
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7)
+const chosen = (lab ? LAB : TARGETS).filter(([c]) => c.includes(want)), prefixes = [...new Set(chosen.flatMap(([, , p]) => p.split(',')))], original = {}, alive = []
 /** نهايةُ القوس الذي يفتح عند i */
 const close = (s, i) => { let depth = 0, quote = ''; for (; i < s.length; i++) { const c = s[i]; if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; continue } if ("'\"`".includes(c)) quote = c; else if (c === '(') depth++; else if (c === ')' && --depth === 0) return i } throw new Error('قوسٌ لا يُغلق') }
 function conditions([name, methods]) {
@@ -34,18 +43,21 @@ function conditions([name, methods]) {
   }
   return out
 }
-await world(actorsOf((d) => prefixes.some((p) => d.name.startsWith(p))), async () => {
-  const all = scenarios(id)
+await world(actorsOf((d) => prefixes.some((p) => d.name.startsWith(p)), lab), async () => {
+  const all = scenarios(id, { lab })
   let n = 0
   try {
-    for (const target of chosen) for (const c of conditions(target).filter((_, i) => i % step === from)) {
+    // بلا طفرةٍ أوّلًا وبعد إعادة تشغيلٍ مثلِها: ما لا ينجح هنا لا يشهد على طفرة
+    await restart()
+    for (const d of all.filter((x) => prefixes.some((p) => x.name.startsWith(p)))) { const r = await run(d, { cached: true }); if (!r.ok) throw new Error(`لا يمرّ بلا طفرة: ${d.name} ${r.crash ?? JSON.stringify(r.diffs[0])}`.slice(0, 600)) }
+    for (const target of chosen) for (const c of conditions(target).filter((c, i) => (only ? only.split(',').includes(`${c.method}:${c.line}`) : i % step === from))) {
       const s = original[c.file]
       writeFileSync(c.file, `${s.slice(0, c.open)}(!${s.slice(c.open, c.end + 1)})${s.slice(c.end + 1)}`)
-      let dead = !(await restart()) && 'لم يُقلع'
-      for (const prefix of target[2].split(',')) for (const d of dead ? [] : all.filter((x) => x.name.startsWith(prefix))) if (!(await run(d, { cached: true })).ok) { dead = d.name; break }
+      let how = '', dead = !(await restart()) && 'لم يُقلع'
+      for (const prefix of target[2].split(',')) for (const d of dead ? [] : all.filter((x) => x.name.startsWith(prefix))) { const r = await run(d, { cached: true }); if (!r.ok) { dead = d.name; how = r.crash ?? JSON.stringify(r.diffs[0]); break } }
       writeFileSync(c.file, s)
       n++
-      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${c.name}.${c.method}:${c.line} ${c.text.slice(0, 110)} ${dead ? '← ' + dead : ''} ${Math.round((Date.now() - t0) / 1000)}s`)
+      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${c.name}.${c.method}:${c.line} ${c.text.slice(0, 110)} ${dead ? '← ' + dead : ''} ${Math.round((Date.now() - t0) / 1000)}s`); if (how) console.log('   ' + how.slice(0, 260))
       if (!dead) alive.push(`${c.name}.${c.method}:${c.line} ${c.text}`)
     }
   } finally {

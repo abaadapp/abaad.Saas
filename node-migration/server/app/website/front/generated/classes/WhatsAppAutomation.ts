@@ -71,6 +71,7 @@ let $e: any; $event = R.s($event);
 try {
 return (await WhatsAppAutomation.decide($order, $event));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

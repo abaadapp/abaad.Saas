@@ -128,7 +128,12 @@ async function fire(x: any, name: string): Promise<boolean> {
   return true
 }
 const REG = new Map<string, any>()
-export const register = (c: any) => void REG.set(c.fqcn, c)
+/** صنفٌ واحدٌ لكلّ اسم: نسخةٌ ثانيةٌ تُحمَّل متأخّرةً كانت تكتب فوق الأولى، فتبدّل ردَّ الخادم بعد أوّل طلبٍ لغيرها (كعكاتُ البوّابة) */
+export const register = (c: any) => {
+  const held = REG.get(c.fqcn)
+  if (held && held !== c) throw new Error(`${c.fqcn}: نسختان من صنفٍ واحد في سجلّ واجهة المتجر — ولّده مرّةً واحدة`)
+  REG.set(c.fqcn, c)
+}
 export const classOf = (n: any): any => {
   const c = typeof n === 'string' ? REG.get(n.replace(/^\\/, '')) : n
   if (!c) throw new Error('C15: نموذجٌ خارج النطاق ' + n)

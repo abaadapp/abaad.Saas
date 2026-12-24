@@ -1,0 +1,95 @@
+{
+    "SALE": "مبيعات",
+    "SALE_COST": "تكلفة مبيعات",
+    "COMPLETED": "مكتمل",
+    "CHANNEL_POS": "pos",
+    "TILL_LIVE": "live",
+    "STOCK_SALE": "بيع",
+    "PAYMENT_KEYS": {
+        "نقدي": "pay_cash",
+        "بطاقة": "pay_card",
+        "تحويل بنكي": "pay_transfer"
+    },
+    "CASH": "نقدي",
+    "BANK_METHODS": [
+        "بطاقة",
+        "تحويل بنكي"
+    ],
+    "CASH_WORDS": [
+        "نقدي",
+        "كاش"
+    ],
+    "SNAPSHOT_VERSION": 2,
+    "TEMPLATE": "abaad-modern-v1",
+    "DEFAULT_CURRENCY": {
+        "code": "OMR",
+        "symbol": "ر.ع",
+        "rate": 1,
+        "is_base": true,
+        "decimals": 3,
+        "before": false
+    },
+    "VAT_DEFAULT_OFF_FROM": "2026-10-25 00:00:00",
+    "VAT_RULE": "line",
+    "SOURCEABLE": "App\\Models\\Order",
+    "DEVICE_COOKIE": "pos_device",
+    "CASHIER_KEY": "pos_cashier_id",
+    "CLOSED_SETTING": "books_closed_through",
+    "TIMEZONE": "Asia\/Muscat",
+    "MESSAGES": {
+        "ar": {
+            "pay": "اختر وسيلة الدفع.",
+            "unavailable": "صنف غير متاح للبيع.",
+            "missing": "صنف غير موجود في هذا المتجر.",
+            "stopped": "«:name» موقوف عن البيع.",
+            "not_pos": "«:name» غير متاح للبيع في نقطة البيع.",
+            "coupon_wrong": "كود الخصم غير صحيح",
+            "coupon_off": "هذا الكوبون موقوف",
+            "coupon_old": "انتهت صلاحية الكوبون",
+            "coupon_used": "انتهت مرات استخدام الكوبون",
+            "coupon_min": "الحد الأدنى للطلب :amount",
+            "short": ":name — المتوفر :have والمطلوب :want",
+            "total_changed": "تغيّر مبلغ البيعة منذ فُتحت الشاشة: الصحيح :total لا :shown. راجعه مع العميل ثمّ اضغط الدفع مرّةً أخرى لتأكيده.",
+            "screen_old": "شاشة الصندوق قديمة وتحسب :shown، والصحيح :total. أعد تحميل الصفحة ثمّ أكمل البيع.",
+            "sale_entry": "بيع — فاتورة ",
+            "cost_entry": "تكلفة بيع — فاتورة ",
+            "unknown": "غير معروف",
+            "symbol": "ر.ع",
+            "and_more": "(and 2 more errors)",
+            "and_one": "(and 1 more error)"
+        },
+        "en": {
+            "pay": "Choose a payment method.",
+            "unavailable": "This item is not available for sale.",
+            "missing": "This item does not exist in this store.",
+            "stopped": "“:name” is stopped from selling.",
+            "not_pos": "“:name” is not available for sale at the point of sale.",
+            "coupon_wrong": "Invalid discount code",
+            "coupon_off": "This coupon is disabled",
+            "coupon_old": "This coupon has expired",
+            "coupon_used": "This coupon has reached its usage limit",
+            "coupon_min": "Minimum order is :amount",
+            "short": ":name — :have available, :want requested",
+            "total_changed": "The sale amount changed since the screen was opened: the correct amount is :total, not :shown. Review it with the customer, then press pay again to confirm it.",
+            "screen_old": "This till screen is out of date and shows :shown; the correct amount is :total. Reload the page, then complete the sale.",
+            "sale_entry": "Sale — invoice ",
+            "cost_entry": "Cost of sale — invoice ",
+            "unknown": "Unknown",
+            "symbol": "OMR",
+            "and_more": "(and 2 more errors)",
+            "and_one": "(and 1 more error)"
+        }
+    },
+    "FINGERPRINT": {
+        "PosController": "bd02ae5818293766",
+        "SaleLines": "ab225ca50a43145e",
+        "VatLines": "f0502095bbae3386",
+        "Baisa": "b700bdabb7b186ab",
+        "Vat": "0d5276d7ac9e9d01",
+        "StockLedger": "19e16bcc1591d63c",
+        "Books": "1ff4e4c12af301ec",
+        "Ledger": "1726382700fada23",
+        "OrderNumbers": "f6b7d71527520360",
+        "Coupon": "26c700aed81c1e73"
+    }
+}

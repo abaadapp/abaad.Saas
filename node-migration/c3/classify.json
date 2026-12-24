@@ -1,0 +1,400 @@
+{
+ "commands": {
+  "subscriptions:expire": {
+   "class_c3": "pure-db",
+   "data": "businesses.ends_at ← businesses.status، activity_logs",
+   "external": "—",
+   "impact": "يقلب حالة اشتراك التاجر إلى «منتهي»"
+  },
+  "payment-links:expire": {
+   "class_c3": "pure-db",
+   "data": "customer_payment_links",
+   "external": "—",
+   "impact": "حالةُ رابط دفعٍ فقط؛ لا مال"
+  },
+  "customer-invoices:reconcile-preparations": {
+   "class_c3": "pure-db",
+   "data": "customer_invoices، customer_payments ← orders/order_items (مهامّ تجهيز)، وقد تدفع إشعار واتساب",
+   "external": "طابورُ واتساب عبر OrderObserver لما فُعّل له الإشعار",
+   "impact": "مهامّ تجهيز فواتير مدفوعة؛ لا قيد"
+  },
+  "customer-invoices:reconcile-loyalty": {
+   "class_c3": "pure-db",
+   "data": "customer_payment_links.meta، customer_payment_allocations ← customers.points، point_transactions",
+   "external": "—",
+   "impact": "نقاط ولاء (قيمة ماليّة للزبون)"
+  },
+  "payroll:open-drafts": {
+   "class_c3": "pure-db",
+   "data": "users، settings ← payroll_runs، payroll_lines، expenses",
+   "external": "—",
+   "impact": "مسودّة رواتب بلا قيد؛ السياسةُ غيرُ متاحة اليوم (available=false) فالأمر لا يفتح شيئًا"
+  },
+  "payroll:accrue-expenses": {
+   "class_c3": "pure-db",
+   "data": "users، payroll_* ← expenses، expense_types",
+   "external": "—",
+   "impact": "مصروف راتب غير مدفوع بلا قيد"
+  },
+  "expenses:release-prepaid": {
+   "class_c3": "pure-db",
+   "data": "expense_prepaid_releases ← journal_entries، journal_lines",
+   "external": "—",
+   "impact": "قيدٌ يوميّ في دفتر التاجر"
+  },
+  "finance:post-missing-sales": {
+   "class_c3": "pure-db",
+   "data": "orders ← journal_entries، journal_lines",
+   "external": "—",
+   "impact": "قيودُ بيعٍ وتكلفة ناقصة في الدفتر"
+  },
+  "store:fulfil-paid-intents": {
+   "class_c3": "external",
+   "data": "store_payment_intents ← orders وكلّ ما تكتبه البيعة",
+   "external": "Paymob::refund (HTTP) إن تبدّل السعر بعد الدفع؛ طابور واتساب",
+   "impact": "يحوّل دفعةً مقبوضة إلى طلب، أو يردّ المال"
+  },
+  "trash:purge": {
+   "class_c3": "pure-db",
+   "data": "كلُّ جدولٍ في TrashController::PURGEABLE، dismissed_notifications، notification_states ← حذفٌ نهائيّ",
+   "external": "ملفّات صور ما يُمحى (التخزين العامّ)",
+   "impact": "محوٌ لا رجعة فيه لبيانات التاجر"
+  },
+  "cache:prune-expired": {
+   "class_c3": "pure-db",
+   "data": "cache ← حذف",
+   "external": "—",
+   "impact": "—"
+  },
+  "queue:prune-failed": {
+   "class_c3": "pure-db",
+   "data": "failed_jobs ← حذف (أمرُ الإطار)",
+   "external": "—",
+   "impact": "—"
+  },
+  "archive:monthly": {
+   "class_c3": "pure-db",
+   "data": "businesses، platform settings ← business_archives، jobs، والمنتهي يُحذف ملفُّه",
+   "external": "قرصُ الأرشيف (حذف المنتهي)",
+   "impact": "طلبُ نسخة المستندات؛ البناءُ في BuildBusinessArchive"
+  },
+  "archive:weekly": {
+   "class_c3": "pure-db",
+   "data": "كالشهريّ",
+   "external": "قرصُ الأرشيف (حذف المنتهي)",
+   "impact": "كالشهريّ"
+  },
+  "subscriptions:notify": {
+   "class_c3": "external",
+   "data": "businesses، settings ← لا شيء (وواتساب المنصّة)",
+   "external": "بريد + Meta Graph",
+   "impact": "إنذارُ التاجر قبل الإقفال"
+  },
+  "alerts:low-stock": {
+   "class_c3": "external",
+   "data": "businesses، products، settings ← لا شيء",
+   "external": "بريد",
+   "impact": "—"
+  },
+  "alerts:smart": {
+   "class_c3": "external",
+   "data": "Demo::smartAlertsFor ← لا شيء",
+   "external": "بريد",
+   "impact": "—"
+  },
+  "report:daily-summary": {
+   "class_c3": "external",
+   "data": "Demo::dailySummaryFor ← لا شيء",
+   "external": "بريد",
+   "impact": "أرقامُ يوم التاجر"
+  },
+  "reports:email": {
+   "class_c3": "external",
+   "data": "orders، order_items ← لا شيء",
+   "external": "بريد",
+   "impact": "أرقامُ شهر التاجر"
+  },
+  "invoices:remind": {
+   "class_c3": "whatsapp-instagram",
+   "data": "customer_invoices ← whatsapp_messages، jobs",
+   "external": "طابور واتساب",
+   "impact": "تذكيرُ سداد لزبائن التاجر"
+  },
+  "domains:check": {
+   "class_c3": "external",
+   "data": "website_domains",
+   "external": "DNS/HTTP",
+   "impact": "ظهورُ موقع التاجر"
+  },
+  "google:sync-reviews": {
+   "class_c3": "external",
+   "data": "google_* ← مراجعات، إشعارات",
+   "external": "Google API",
+   "impact": "—"
+  },
+  "pos:printing-watch": {
+   "class_c3": "server-ops",
+   "data": "pos_devices، print_jobs (READ ONLY) ← ملفُّ بصمةٍ وسجلّ",
+   "external": "ملفٌّ على الخادم",
+   "impact": "مطفأ (POS_PRINTING_AUDIT_ENABLED)"
+  },
+  "pos:printing-audit": {
+   "class_c3": "server-ops",
+   "data": "pos_devices، print_jobs (READ ONLY)",
+   "external": "—",
+   "impact": "قراءةٌ بيد"
+  },
+  "images:optimize": {
+   "class_c3": "server-ops",
+   "data": "صور المنتجات على القرص ← نسخٌ أصغر",
+   "external": "القرص وأدوات الصور وحملُ الخادم",
+   "impact": "—"
+  },
+  "backup:run": {
+   "class_c3": "server-ops",
+   "data": "كلّ جداول التاجر ← backups",
+   "external": "القرص/التخزين",
+   "impact": "النسخة الاحتياطيّة اليوميّة"
+  },
+  "purge:check": {
+   "class_c3": "server-ops",
+   "data": "business_purges",
+   "external": "التخزين المستقلّ (كتابةُ جسم فحصٍ وقراءتُه وحذفُه)، HTTP، عمليّات الخادم",
+   "impact": "جاهزيّة الحذف النهائيّ"
+  },
+  "purge:restore": {
+   "class_c3": "server-ops",
+   "data": "أرشيفُ شركةٍ محذوفة ← قاعدةٌ فارغة",
+   "external": "التخزين المستقلّ",
+   "impact": "استعادة"
+  },
+  "abaad:deploy-state": {
+   "class_c3": "server-ops",
+   "data": "jobs، migrations",
+   "external": "—",
+   "impact": "يسأله النشر"
+  },
+  "abaad:preflight": {
+   "class_c3": "server-ops",
+   "data": "إعدادات الخادم والقاعدة",
+   "external": "القرص، العمليّات",
+   "impact": "فحصُ ما قبل الإطلاق"
+  },
+  "abaad:queue-alert": {
+   "class_c3": "server-ops",
+   "data": "users (super_admin)",
+   "external": "بريد (يناديه systemd عند سقوط العامل)",
+   "impact": "—"
+  },
+  "instagram:refresh-tokens": {
+   "class_c3": "whatsapp-instagram",
+   "data": "instagram_connections",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "instagram:answer-pending": {
+   "class_c3": "whatsapp-instagram",
+   "data": "instagram_events",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "whatsapp:run-campaigns": {
+   "class_c3": "whatsapp-instagram",
+   "data": "whatsapp_campaigns*",
+   "external": "Meta Graph",
+   "impact": "رسائلُ مدفوعة"
+  },
+  "whatsapp:adopt-numbers": {
+   "class_c3": "whatsapp-instagram",
+   "data": "whatsapp_connections",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "whatsapp:sync-templates": {
+   "class_c3": "whatsapp-instagram",
+   "data": "whatsapp_templates",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "whatsapp:own-billing": {
+   "class_c3": "whatsapp-instagram",
+   "data": "whatsapp_connections، whatsapp_billings",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "whatsapp:own-numbers": {
+   "class_c3": "whatsapp-instagram",
+   "data": "whatsapp_connections",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "crm:sync-website-lead-alert": {
+   "class_c3": "whatsapp-instagram",
+   "data": "settings (قالب التنبيه)",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "subscriptions:whatsapp-templates": {
+   "class_c3": "whatsapp-instagram",
+   "data": "قوالب إنذار الاشتراك",
+   "external": "Meta Graph",
+   "impact": "—"
+  },
+  "finance:backfill-sales": {
+   "class_c3": "manual",
+   "data": "orders ← transactions",
+   "external": "—",
+   "impact": "صفوف دخلٍ قديمة"
+  },
+  "finance:backfill-collections": {
+   "class_c3": "manual",
+   "data": "customer_payments ← transactions",
+   "external": "—",
+   "impact": "صفوف حركةٍ للتحصيلات"
+  },
+  "finance:repair-order-income": {
+   "class_c3": "manual",
+   "data": "orders ← transactions",
+   "external": "—",
+   "impact": "صفوف دخلٍ ناقصة"
+  },
+  "finance:post-missing-goods-receipts": {
+   "class_c3": "manual",
+   "data": "purchase_orders ← journal_*",
+   "external": "—",
+   "impact": "قيود بضاعةٍ مستلمة"
+  },
+  "finance:post-missing-stock-losses": {
+   "class_c3": "manual",
+   "data": "expenses ← journal_*",
+   "external": "—",
+   "impact": "قيود فاقد"
+  },
+  "finance:money-once-audit": {
+   "class_c3": "manual",
+   "data": "قراءة",
+   "external": "—",
+   "impact": "تدقيق"
+  },
+  "inventory:repair-balance": {
+   "class_c3": "manual",
+   "data": "products، branch_stocks ← branch_stocks، inventory_movements",
+   "external": "—",
+   "impact": "مخزون"
+  },
+  "stock:invoice-reconcile": {
+   "class_c3": "manual",
+   "data": "قراءة",
+   "external": "—",
+   "impact": "تدقيق"
+  },
+  "boutiques:holds": {
+   "class_c3": "manual",
+   "data": "boutique_settlements (و--resync يكتب)",
+   "external": "—",
+   "impact": "مستحقّات بوتيك"
+  },
+  "boutiques:old-invoices": {
+   "class_c3": "manual",
+   "data": "قراءة",
+   "external": "—",
+   "impact": "تدقيق"
+  },
+  "boutiques:policy": {
+   "class_c3": "manual",
+   "data": "قراءة",
+   "external": "—",
+   "impact": "تدقيق"
+  },
+  "store:publishing": {
+   "class_c3": "manual",
+   "data": "store_sites، store_* ← نشرةٌ أولى",
+   "external": "—",
+   "impact": "واجهة متجر"
+  },
+  "clock:shift": {
+   "class_c3": "manual",
+   "data": "أوقاتُ 12 جدولًا",
+   "external": "—",
+   "impact": "مرّةٌ واحدة قديمة — لا يُنقل"
+  },
+  "catalog:translate-names": {
+   "class_c3": "manual",
+   "data": "categories، product_variants ← name_en",
+   "external": "—",
+   "impact": "—"
+  },
+  "demo:seed-sales": {
+   "class_c3": "manual",
+   "data": "بيانات عرض",
+   "external": "—",
+   "impact": "عرضٌ فقط — لا يُنقل"
+  },
+  "translations:check": {
+   "class_c3": "manual",
+   "data": "ملفّات الكود وlang/en.json",
+   "external": "القرص",
+   "impact": "أداةُ مطوّر — لا تُنقل"
+  }
+ },
+ "jobs": {
+  "App\\Jobs\\BuildBusinessArchive": {
+   "class_c3": "external",
+   "data": "يبني ملفّ أرشيف المتجر (12 ورقة إكسل وفواتير PDF) على قرص الأرشيف، ويحدّث business_archives"
+  },
+  "App\\Jobs\\PurgeBusiness": {
+   "class_c3": "server-ops",
+   "data": "يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED"
+  },
+  "App\\Jobs\\AnswerInstagramEvent": {
+   "class_c3": "whatsapp-instagram",
+   "data": "يردّ على تعليق أو رسالة إنستقرام"
+  },
+  "App\\Jobs\\IssueWhatsAppOrderPayment": {
+   "class_c3": "whatsapp-instagram",
+   "data": "ينشئ فاتورةً ورابط دفع بعد موافقة الزبون في واتساب"
+  },
+  "App\\Jobs\\RequestWhatsAppCoexistenceSync": {
+   "class_c3": "whatsapp-instagram",
+   "data": "يطلب من Meta مزامنة جهات الاتصال والمحادثات"
+  },
+  "App\\Jobs\\SendPlatformInvoiceWhatsApp": {
+   "class_c3": "whatsapp-instagram",
+   "data": "يرسل فاتورة المنصّة"
+  },
+  "App\\Jobs\\SendSignupQuoteWhatsApp": {
+   "class_c3": "whatsapp-instagram",
+   "data": "يرسل وثيقة طلب التسجيل"
+  },
+  "App\\Jobs\\SendWebsiteLeadWhatsAppAlert": {
+   "class_c3": "whatsapp-instagram",
+   "data": "ينبّه فريق أبعاد بطلبٍ من الموقع"
+  },
+  "App\\Jobs\\SendWhatsAppMessage": {
+   "class_c3": "whatsapp-instagram",
+   "data": "يُخرج رسالة واتساب إلى Graph"
+  },
+  "App\\Mail\\PasswordResetMail": {
+   "class_c3": "external",
+   "data": "بريدُ إعادة كلمة المرور"
+  },
+  "App\\Mail\\WebsiteLeadMail": {
+   "class_c3": "external",
+   "data": "بريدُ طلب تواصلٍ من الموقع"
+  },
+  "App\\Mail\\NewOrderMail": {
+   "class_c3": "external",
+   "data": "بريدُ طلبٍ جديد"
+  }
+ },
+ "calls": [
+  "`archive:monthly` و`archive:weekly` ← `Archives::request` ← `BuildBusinessArchive` لكلّ متجر.",
+  "`store:fulfil-paid-intents` ← `WebCheckout::place` ← `OrderObserver` ← `OrderStatusChanged` ← `SendWhatsAppMessage`؛ وعند تبدّل السعر `Paymob::refund`.",
+  "`customer-invoices:reconcile-preparations` ← طلبُ تجهيز ← `OrderObserver` (الحدثُ نفسه).",
+  "`invoices:remind` ← `WhatsAppAutomation::handleInvoice` ← `SendWhatsAppMessage`.",
+  "`payroll:open-drafts` ← `PayrollDraft::open` ← `PayrollAccruals::safely` (ما يفعله `payroll:accrue-expenses` لمتجرٍ واحد).",
+  "`subscriptions:notify` ينادي Meta مباشرةً (`SubscriptionWhatsApp::send`) لا عبر الطابور.",
+  "`abaad:queue-alert` يناديه systemd (`OnFailure`) لا المجدول.",
+  "كلُّ أمرٍ وكلُّ مهمّةٍ تكتب في جدولٍ ماليّ تُحدّث ختمَ `live-stamp:0` في الكاش عند انتهائها (`AppServiceProvider`)."
+ ]
+}

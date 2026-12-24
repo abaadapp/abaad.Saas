@@ -1,0 +1,21 @@
+# السقف الجامع لكلّ ما يخصّ app2 (Node + PHP-FPM معًا). مهما كانت حدود كلّ خدمة، مجموعهما لا يتجاوز هذا.
+# عند بلوغه يقتل النظام عمليّةً من app2 وحده — لا يصل الضغط إلى الإنتاج.
+[Unit]
+Description=ABAAD app2 staging — combined resource ceiling
+
+[Slice]
+# حدود قطعيّة (إعادة تقييم 2026-12-20): MemoryMax وحده قطعيّ؛ MemoryHigh مجرّد كبح، وswap لا يحمي الإنتاج.
+#  - MemoryMax=200M: لا يتجاوزه app2 (ذاكرته وذاكرة ملفّاته المؤقّتة معًا)؛ عنده يُقتل من app2 وحده.
+#  - MemorySwapMax=0: app2 لا يستعمل swap إطلاقًا، فلا يزاحم الإنتاج على القرص ولا يختبئ خلفه.
+#  - MemoryHigh=180M: كبح مبكّر قبل السقف فقط — ليس هو الضمان.
+MemoryHigh=180M
+MemoryMax=200M
+MemorySwapMax=0
+# المعالج: حصّة قطعيّة 40% من المعالج الواحد، وأولويّة دنيا عند التزاحم
+CPUQuota=40%
+CPUWeight=20
+# القرص: أولويّة دنيا + سقف قطعيّ للقراءة والكتابة حتى لا تُزاحَم قاعدة الإنتاج
+IOWeight=20
+IOReadBandwidthMax=/dev/vda 20M
+IOWriteBandwidthMax=/dev/vda 10M
+TasksMax=96

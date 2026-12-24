@@ -1,0 +1,31 @@
+# مساحة العمل المحلّيّة — يبنيها setup.sh ولا تدخل المستودع أبدًا
+/laravel-ref
+/pg-data
+/runtime
+/secrets
+/results
+/server/node_modules/
+/server/build/
+/server/tmp/
+/server/public/assets/
+/server/.env
+/server/.env.test
+/server/.adonisjs/
+# تُولَّد من شيفرة Laravel (t3/oracle.php)
+/t3/data/vectors.json
+.DS_Store
+/t3b/data/vectors.json
+
+/t5/data/vectors.json
+/t5/data/en.json
+/server/lang/
+# T11: معرّفات البذور المولَّدة
+/t11/data/ids.json
+
+# فتحة هذا المجلّد (قاعدة ومنفذان) — يكتبها setup.sh
+/.slot
+
+# نسخة بناءٍ من manifest/routes.json (scripts/prepare-manifest.mjs)
+/server/manifest/
+# C3: نسخ الطفرات المؤقّتة
+/server/app/console_m*

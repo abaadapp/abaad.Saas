@@ -1,0 +1,31 @@
+{
+ "out": {
+  "round3": {
+   "total": 20016,
+   "failed": 0
+  },
+  "baisa": {
+   "total": 20016,
+   "failed": 0
+  },
+  "float14": {
+   "total": 20016,
+   "failed": 0
+  },
+  "lineTax": {
+   "total": 3000,
+   "failed": 0
+  },
+  "spread": {
+   "total": 1500,
+   "failed": 0
+  },
+  "amount3": {
+   "total": 8,
+   "failed": 0
+  }
+ },
+ "bad": {},
+ "naive_Math_round_mismatches": 51,
+ "of": 20016
+}

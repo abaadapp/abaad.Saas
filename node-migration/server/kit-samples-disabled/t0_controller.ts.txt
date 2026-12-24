@@ -1,0 +1,31 @@
+import type { HttpContext } from '@adonisjs/core/http'
+import { readFileSync } from 'node:fs'
+import app from '@adonisjs/core/services/app'
+import { branches, ziggyTable, ziggyStubTail } from '../t0/fixtures.js'
+
+const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
+
+function view(ctx: HttpContext, group: string) {
+  const locale = ctx.request.qs().lang === 'en' ? 'en' : 'ar'
+  return {
+    locale,
+    csrfToken: ctx.request.csrfToken ?? '',
+    routeGroup: group,
+    ziggyJson: JSON.stringify(ziggyTable),
+    ziggyFn: ziggyFn + ziggyStubTail,
+  }
+}
+
+export default class T0Controller {
+  login(ctx: HttpContext) {
+    return ctx.inertia.render('Auth/Login' as any, {} as any, view(ctx, 'guest'))
+  }
+
+  branches(ctx: HttpContext) {
+    return ctx.inertia.render('Admin/Branches/Index' as any, { branches } as any, view(ctx, 'merchant'))
+  }
+
+  routeGroup(ctx: HttpContext) {
+    return { group: ctx.params.group, routes: ziggyTable.routes }
+  }
+}

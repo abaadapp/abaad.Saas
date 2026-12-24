@@ -1,0 +1,671 @@
+{
+ "at": "2026-12-19T12:37:21.781Z",
+ "total": 16,
+ "pass": 16,
+ "fail": 0,
+ "results": [
+  {
+   "email": "admin_a@poc.test",
+   "role": "admin",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_aمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_aمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "admin_a@poc.test",
+   "role": "admin",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_aمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_aمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "manager_a@poc.test",
+   "role": "manager",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 16,
+   "adonisLinks": 16,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمmمستخدم manager_aمدير فرع"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمmمستخدم manager_aمدير فرع"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "manager_a@poc.test",
+   "role": "manager",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 16,
+   "adonisLinks": 16,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمmمستخدم manager_aمدير فرع"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمmمستخدم manager_aمدير فرع"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "accountant_a@poc.test",
+   "role": "accountant",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 9,
+   "adonisLinks": 9,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمaمستخدم accountant_aمحاسب"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمaمستخدم accountant_aمحاسب"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المبيعات",
+    "فواتير العملاء",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "التقارير",
+    "المساعدة والدعم"
+   ]
+  },
+  {
+   "email": "inventory_a@poc.test",
+   "role": "inventory",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 6,
+   "adonisLinks": 6,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمiمستخدم inventory_aمسؤول مخزون"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمiمستخدم inventory_aمسؤول مخزون"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "المنتجات",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المخزون",
+    "المساعدة والدعم"
+   ]
+  },
+  {
+   "email": "sales_a@poc.test",
+   "role": "sales",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 7,
+   "adonisLinks": 7,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمsمستخدم sales_aموظف مبيعات"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمsمستخدم sales_aموظف مبيعات"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المساعدة والدعم"
+   ]
+  },
+  {
+   "email": "delivery_a@poc.test",
+   "role": "delivery",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 5,
+   "adonisLinks": 5,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمdمستخدم delivery_aمندوب توصيل"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمdمستخدم delivery_aمندوب توصيل"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المساعدة والدعم"
+   ]
+  },
+  {
+   "email": "manual_a@poc.test",
+   "role": "cashier",
+   "page": "/admin/products",
+   "component": "Admin/Products/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 3,
+   "adonisLinks": 3,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "المنتجات — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمmمستخدم manual_aكاشير"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "المنتجات — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمmمستخدم manual_aكاشير"
+   },
+   "labels": [
+    "المنتجات",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "manual_a@poc.test",
+   "role": "cashier",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 3,
+   "adonisLinks": 3,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمmمستخدم manual_aكاشير"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعالإشعاراتمmمستخدم manual_aكاشير"
+   },
+   "labels": [
+    "المنتجات",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "bound_a@poc.test",
+   "role": "manager",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 16,
+   "adonisLinks": 16,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمbمستخدم bound_aمدير فرع"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمbمستخدم bound_aمدير فرع"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "bound_a@poc.test",
+   "role": "manager",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 16,
+   "adonisLinks": 16,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمbمستخدم bound_aمدير فرع"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمbمستخدم bound_aمدير فرع"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "admin_b@poc.test",
+   "role": "admin",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_bمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_bمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "admin_b@poc.test",
+   "role": "admin",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_bمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_bمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "admin_e@poc.test",
+   "role": "admin",
+   "page": "/admin/dashboard",
+   "component": "Admin/Dashboard",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_eمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "لوحة التحكم — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_eمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  },
+  {
+   "email": "admin_e@poc.test",
+   "role": "admin",
+   "page": "/admin/branches",
+   "component": "Admin/Branches/Index",
+   "pass": true,
+   "laravelStatus": 200,
+   "adonisStatus": 200,
+   "links": 17,
+   "adonisLinks": 17,
+   "onlyLaravel": [],
+   "onlyAdonis": [],
+   "laravelErrors": [],
+   "adonisErrors": [],
+   "metaLaravel": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_eمدير نشاط"
+   },
+   "metaAdonis": {
+    "dir": "rtl",
+    "lang": "ar",
+    "title": "الفروع — Abad POS",
+    "user": "القائمةكل الفروعالفرع: كل الفروعنقطة البيعأضف الموقع الإلكترونيالإشعاراتمaمستخدم admin_eمدير نشاط"
+   },
+   "labels": [
+    "لوحة التحكم",
+    "العملاء",
+    "محادثات واتساب",
+    "المنتجات",
+    "المبيعات",
+    "فواتير العملاء",
+    "لوحة التجهيز",
+    "المشتريات",
+    "المالية",
+    "الرواتب والموظفين",
+    "المخزون",
+    "التقارير",
+    "أدوات التسويق",
+    "الموقع الإلكتروني",
+    "التطبيقات التكاملية",
+    "المساعدة والدعم",
+    "الإعدادات"
+   ]
+  }
+ ]
+}

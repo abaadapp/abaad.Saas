@@ -1,0 +1,28 @@
+{
+ "at": "2026-12-20T13:28:59.529Z",
+ "summary": {
+  "total": 2,
+  "passed": 2,
+  "failed": 0,
+  "seconds": 1,
+  "groups": {
+   "C-collator": {
+    "passed": 2,
+    "failed": 0
+   }
+  }
+ },
+ "failed": [],
+ "results": [
+  {
+   "group": "C-collator",
+   "name": "ترتيب الاسم asc بوضع collator = ترتيب PHP intl (ICU 78.3) على 57 اسمًا",
+   "ok": true
+  },
+  {
+   "group": "C-collator",
+   "name": "ترتيب الاسم desc بوضع collator = ترتيب PHP intl (ICU 78.3) على 57 اسمًا",
+   "ok": true
+  }
+ ]
+}

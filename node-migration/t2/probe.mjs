@@ -1,0 +1,10 @@
+// T2 — استكشاف: ماذا يكتب Laravel بالضبط عند تسجيل مصروف واحد؟ (يُطبع كلُّ صفٍّ جديد في كلّ جدول)
+import { login, send, mark, since, L, db } from './lib.mjs'
+const admin = await login('admin_a')
+const m = await mark()
+const r = await send(L, 'POST', '/admin/expenses', admin, { type: 'إيجار', description: 'استكشاف', amount: '12.345', method: 'نقدي', spent_at: '2026-12-10' })
+console.log('status', r.status, r.location, r.json ? JSON.stringify(r.json).slice(0, 300) : r.text.slice(0, 200))
+const d = await since(m)
+for (const [t, rows] of Object.entries(d.rows)) for (const row of rows) console.log(t, JSON.stringify(row))
+console.log('other tables changed:', d.others)
+await db.end()

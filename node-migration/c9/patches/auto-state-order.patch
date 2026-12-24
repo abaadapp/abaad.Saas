@@ -1,0 +1,12 @@
+--- a/node-migration/auto/state.mjs
++++ b/node-migration/auto/state.mjs
+@@ -69,6 +69,9 @@
+     const d = { inserted: [], updated: [], deleted: [] }
+     for (const [k, r] of n) { if (!b.has(k)) d.inserted.push(r); else if (JSON.stringify(b.get(k)) !== JSON.stringify(r)) d.updated.push({ key: k, before: b.get(k), after: r }) }
+     for (const [k, r] of b) if (!n.has(k)) d.deleted.push(r)
++    // بمفتاحها لا بموضعها في القرص: القراءةُ بلا ORDER BY، والموضعُ يتبدّل بين الاستعادتين (6 سقطاتٍ من 60 ⇒ 0 من 220)
++    const by = (f) => (x, y) => { const [a, b] = [f(x), f(y)], n = Number(a) - Number(b); return Number.isNaN(n) ? (a < b ? -1 : a > b ? 1 : 0) : n }
++    d.updated.sort(by((r) => r.key)); if (pk.length) { d.inserted.sort(by(keyOf)); d.deleted.sort(by(keyOf)) }
+     if (d.inserted.length || d.updated.length || d.deleted.length) out[t] = d
+   }
+   return out

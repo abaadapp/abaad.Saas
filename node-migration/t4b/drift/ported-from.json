@@ -1,0 +1,6 @@
+{
+ "laravel-ref/app/Support/Permissions.php": "c5501793a0644ea7bf6e8d3b0aa55e93bf161097815dbe79ab603587da794e2d",
+ "laravel-ref/app/Models/User.php": "e85bad4c442b57d076f698d803accfd7395fbbc1cbf952f66d77b8a69ee874d6",
+ "laravel-ref/app/Support/Tenancy.php": "e70bd0b34669fcb6646aad007329063027bcec80232f5e327ce363c8fb12b0cf",
+ "laravel-ref/app/Support/WhatsAppInbox.php": "5c9c395756f6d9ced38427ebe0de9cd84be5f7828efc1d263c36994eff2489d8"
+}

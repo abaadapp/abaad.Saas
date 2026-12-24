@@ -1,0 +1,300 @@
+{
+ "summary": {
+  "total": 26,
+  "killed": 23,
+  "survived": 2,
+  "invalid": 1
+ },
+ "results": [
+  {
+   "id": "m01",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "the branch quantity is replaced by the company total",
+   "groups": [
+    "I",
+    "T"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-branch admin_a فرع 1 /admin/inventory [HTML] ⇒ 200",
+   "seconds": 38
+  },
+  {
+   "id": "m02",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "the status ignores the branch balance",
+   "groups": [
+    "I",
+    "T"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-branch admin_a فرع 2 /admin/inventory [HTML] ⇒ 200",
+   "seconds": 39
+  },
+  {
+   "id": "m03",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "consigned (boutique) goods enter the stock value",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-roles admin_f /admin/inventory [HTML] ⇒ 200",
+   "seconds": 36
+  },
+  {
+   "id": "m04",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "an untracked item gets a stock value",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m05",
+   "file": "node-migration/server/app/t5/round.ts",
+   "what": "wrong low-stock threshold (<= instead of <)",
+   "groups": [
+    "I",
+    "P"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-branch admin_a فرع 2 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "seconds": 39
+  },
+  {
+   "id": "m06",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the mayAdjustStock flag is flipped",
+   "groups": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "P: P-products-query admin_a /admin/products [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m07",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "inventory pagination is off by one",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m08",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "the tenant filter is dropped from the inventory query",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m09",
+   "file": "node-migration/server/app/t5/shared.ts",
+   "what": "the locale is ignored for names (ln)",
+   "groups": [
+    "I",
+    "P"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-locale admin_a en /admin/inventory [HTML] ⇒ 200",
+   "seconds": 44
+  },
+  {
+   "id": "m10",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the in-memory sort direction is flipped",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory?sort=name&dir=asc [HTML] ⇒ 200",
+   "seconds": 21
+  },
+  {
+   "id": "m11",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "Arabic search normalisation (hamza/alef/ya folding) is dropped in the product search",
+   "groups": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "P: P-products-branch admin_a فرع 1 /admin/products [HTML] ⇒ 200",
+   "seconds": 66
+  },
+  {
+   "id": "m12",
+   "file": "node-migration/server/app/t5/plan.ts",
+   "what": "plan feature gates are ignored (planFeatures)",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m13",
+   "file": "node-migration/server/app/controllers/t4_controller.ts",
+   "what": "the English translation dictionary is not shared",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory [HTML] ⇒ 200",
+   "seconds": 13
+  },
+  {
+   "id": "m14",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "stock-feed treats untracked items as tracked",
+   "groups": [
+    "S"
+   ],
+   "status": "killed",
+   "by": "S: S-stock-feed admin_a ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m15",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "adjustments loss summary takes the gains",
+   "groups": [
+    "A"
+   ],
+   "status": "killed",
+   "by": "A: A-adjustments-query admin_a /admin/inventory/adjustments [HTML] ⇒ 200",
+   "seconds": 12
+  },
+  {
+   "id": "m16",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the per_page ceiling is wrong",
+   "groups": [
+    "A"
+   ],
+   "status": "killed",
+   "by": "A: A-adjustments-query admin_a /admin/inventory/adjustments?per_page=0 [HTML] ⇒ 500",
+   "seconds": 33
+  },
+  {
+   "id": "m17",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the adjustments reason filter is dropped",
+   "groups": [
+    "A"
+   ],
+   "status": "killed",
+   "by": "A: A-adjustments-query admin_a /admin/inventory/adjustments?reason=تلف [HTML] ⇒ 200",
+   "seconds": 17
+  },
+  {
+   "id": "m18",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "a JSON client without a session gets 403 instead of 401",
+   "groups": [
+    "S"
+   ],
+   "status": "killed",
+   "by": "S: S-stock-feed suspended_a ⇒ 401",
+   "seconds": 18
+  },
+  {
+   "id": "m19",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the tenant filter is dropped from the adjustments query",
+   "groups": [
+    "A"
+   ],
+   "status": "killed",
+   "by": "A: A-adjustments-roles admin_b /admin/inventory/adjustments [HTML] ⇒ 200",
+   "seconds": 43
+  },
+  {
+   "id": "m20",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the boutique guard is dropped from the addons screen (should be 501)",
+   "groups": [
+    "D"
+   ],
+   "status": "survived",
+   "by": null,
+   "seconds": 36
+  },
+  {
+   "id": "m21",
+   "file": "node-migration/server/app/t5/php.ts",
+   "what": "the Inertia page url keeps the query keys unsorted",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory?sort=name&dir=asc [HTML] ⇒ 200",
+   "seconds": 15
+  },
+  {
+   "id": "m22",
+   "file": "node-migration/server/app/t5/php.ts",
+   "what": "the page parameter is put first in pagination links",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-query admin_a /admin/inventory?q=T5-BULK [HTML] ⇒ 200",
+   "seconds": 13
+  },
+  {
+   "id": "m23",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "a missing system account no longer stops the read (would hide Laravel writing it)",
+   "groups": [
+    "W"
+   ],
+   "status": "killed",
+   "by": "W: W-ensure-accounts حساب نظام ناقص: AdonisJS يردّ 200 ويكتب شيئًا؟ false",
+   "seconds": 18
+  },
+  {
+   "id": "m24",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the production-faithful collator order is lost",
+   "groups": [
+    "C"
+   ],
+   "status": "survived",
+   "by": null,
+   "seconds": 41
+  },
+  {
+   "id": "m25",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the current branch id is not reported",
+   "groups": [
+    "I"
+   ],
+   "status": "invalid",
+   "by": "I: no summary (node:internal/modules/run_main:107 triggerUncaughtException( ^ [DOMException [TimeoutError]: The operation was aborted due to timeout] Node.js v26.5.0 )",
+   "seconds": 561
+  },
+  {
+   "id": "m26",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "wrong out-of-stock filter threshold",
+   "groups": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "P: timeout (hang)",
+   "seconds": 917
+  }
+ ]
+}

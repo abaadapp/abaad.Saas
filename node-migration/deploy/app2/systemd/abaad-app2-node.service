@@ -1,0 +1,46 @@
+# AdonisJS لـapp2 — يُشغَّل عند الحاجة فقط، بحدودٍ صارمة، وأولويّته دون الإنتاج دائمًا.
+[Unit]
+Description=ABAAD app2 (AdonisJS, staging)
+After=network.target postgresql.service
+PartOf=abaad-app2.target
+Wants=abaad-app2-watchdog.service
+# لا يعمل أثناء نافذة النسخ والاستعادة الليليّة (يوقفه abaad-app2-stop.timer قبلها)
+
+[Service]
+User=abaad-app2
+Group=abaad-app2
+WorkingDirectory=/var/www/abaad-app2/node
+EnvironmentFile=/etc/abaad-app2/adonis.env
+# Node 24 خاصّ بـapp2 داخل الحزمة — Node النظام (22) لا يُمسّ ولا يُرقّى
+ExecStart=/var/www/abaad-app2/runtime/node/bin/node --max-old-space-size=96 bin/server.js
+Restart=on-failure
+RestartSec=5
+# يتوقّف وحده بعد 4 ساعات إن نُسي شغّالًا
+RuntimeMaxSec=4h
+
+# حدود الموارد — الإنتاج أوّلًا. السقف الجامع للطرفين معًا في abaad-app2.slice، وهذا سقف Node وحده.
+Slice=abaad-app2.slice
+MemoryHigh=115M
+MemoryMax=130M
+MemorySwapMax=0
+CPUQuota=40%
+CPUWeight=20
+IOWeight=20
+Nice=10
+OOMScoreAdjust=900
+TasksMax=64
+
+# عزل
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/abaad-app2/node/tmp /var/www/abaad-app2/storage
+InaccessiblePaths=/var/www/abaad /var/backups/abaad /root
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# لا اتّصال خارج الجهاز: القاعدة وLaravel على 127.0.0.1
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=abaad-app2.target

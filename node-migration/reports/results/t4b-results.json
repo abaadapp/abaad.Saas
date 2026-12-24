@@ -1,0 +1,1212 @@
+{
+ "at": "2026-12-20T13:11:10.995Z",
+ "node": "v26.15.1",
+ "total": 83,
+ "pass": 83,
+ "fail": 0,
+ "results": [
+  {
+   "group": "K-csrf",
+   "name": "كتابة بلا أيّ رمز ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز X-CSRF-TOKEN خاطئ ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز _token خاطئ في الجسم ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز جلسة مستخدم آخر (X-XSRF-TOKEN من متجر ب) ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "X-XSRF-TOKEN معبوث به (حرف واحد) ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "X-XSRF-TOKEN معمّى بمفتاح آخر يحمل الرمز الصحيح ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "فرق موثَّق — رمز صحيح معمّى لاسم كعكة آخر ⇒ AdonisJS 419 | Laravel 303",
+   "pass": true,
+   "adonis": 419,
+   "laravel": 303,
+   "knownDifference": true
+  },
+  {
+   "group": "K-csrf",
+   "name": "الرمز الصحيح خامًا في X-XSRF-TOKEN (بلا تعمية) ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "ضيف بلا كعكات ولا رمز ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "كعكة «تذكّرني» وحدها مع رمز الجلسة القديمة ⇒ AdonisJS 419 | Laravel 419 | القاعدة لم تتغيّر=true",
+   "pass": true,
+   "adonis": {
+    "status": 419,
+    "location": null
+   },
+   "laravel": {
+    "status": 419,
+    "location": null
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "لا سجلّ نشاط كُتب من الطلبات المرفوضة (عدا كتابة Laravel في الفرق الموثَّق)",
+   "pass": true,
+   "before": 3989,
+   "after": 3990
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز صحيح في X-XSRF-TOKEN (ما يرسله متصفّح Inertia) ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز صحيح خامًا في X-CSRF-TOKEN ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "رمز صحيح في حقل _token ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "ضيف بجلسة ضيف ورمزها الصحيح ⇒ AdonisJS 303→/ | Laravel 303→/",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/"
+   }
+  },
+  {
+   "group": "K-csrf",
+   "name": "كعكات AdonisJS: abad-pos-session, XSRF-TOKEN — لا كعكة خاصّة به والقيم كما وردت",
+   "pass": true
+  },
+  {
+   "group": "K-csrf",
+   "name": "متصفّح استقبل كعكات AdonisJS ثم كتب على Laravel ⇒ 303",
+   "pass": true
+  },
+  {
+   "group": "K-csrf",
+   "name": "خصائص الكعكتين (Max-Age, path, httponly, samesite) مطابقة لما يصدره Laravel",
+   "pass": true,
+   "cmp": [
+    [
+     "abad-pos-session",
+     "httponly; max-age=7200; path=/; samesite=lax",
+     "httponly; max-age=7200; path=/; samesite=lax"
+    ],
+    [
+     "XSRF-TOKEN",
+     "max-age=7200; path=/; samesite=lax",
+     "max-age=7200; path=/; samesite=lax"
+    ]
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "قرارات الصلاحيات مقابل حَكَم مُعاد توليده الآن: 1767 خليّة، اختلافات 0",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "super@poc.test (super_admin) يعدّل فرع متجره ⇒ AdonisJS 303→/super-admin/dashboard | Laravel 303→/super-admin/dashboard | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/super-admin/dashboard"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/super-admin/dashboard"
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "psales@poc.test (platform_sales) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "admin_a@poc.test (admin) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "manager_a@poc.test (manager) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "accountant_a@poc.test (accountant) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "inventory_a@poc.test (inventory) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "sales_a@poc.test (sales) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "delivery_a@poc.test (delivery) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "cashier_a@poc.test (cashier) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "suspended_a@poc.test (sales) يعدّل فرع متجره ⇒ AdonisJS 303→/ | Laravel 303→/ | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/"
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "manual_a@poc.test (cashier) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "manualempty_a@poc.test (sales) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "bound_a@poc.test (manager) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "removed_a@poc.test (sales) يعدّل فرع متجره ⇒ AdonisJS 303→/ | Laravel 303→/ | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/"
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "admin_b@poc.test (admin) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "cashier_b@poc.test (cashier) يعدّل فرع متجره ⇒ AdonisJS 403 | Laravel 403 | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "admin_c@poc.test (admin) يعدّل فرع متجره ⇒ AdonisJS 303→/subscription-expired | Laravel 303→/subscription-expired | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/subscription-expired"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/subscription-expired"
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "admin_d@poc.test (admin) يعدّل فرع متجره ⇒ AdonisJS 303→/ | Laravel 303→/ | سجلّ: 0/0",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/"
+   },
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "admin_e@poc.test (admin) يعدّل فرع متجره ⇒ AdonisJS 303→/admin/branches | Laravel 303→/admin/branches | سجلّ: 1/1",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "group": "L-roles-write",
+   "name": "الأدوار المغطّاة: super_admin, platform_sales, admin, manager, accountant, inventory, sales, delivery, cashier",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "مالك أ يعدّل فرع متجر آخر (ب) ⇒ AdonisJS 404 | Laravel 404 | فرع ب لم يتغيّر=true",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "مالك أ يعدّل فرع غير موجود ⇒ AdonisJS 404 | Laravel 404 | فرع ب لم يتغيّر=true",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "مالك أ يعدّل معرّف صفر ⇒ AdonisJS 404 | Laravel 404 | فرع ب لم يتغيّر=true",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "معرّف غير رقميّ ⇒ AdonisJS 404 | Laravel 404",
+   "pass": true,
+   "adonis": 404,
+   "laravel": 404
+  },
+  {
+   "group": "L-roles-write",
+   "name": "فرع محذوف (soft delete) ⇒ AdonisJS 404 | Laravel 404",
+   "pass": true
+  },
+  {
+   "group": "L-roles-write",
+   "name": "مدير مقيَّد بالفرع الثاني يعدّل الفرع الأوّل ⇒ AdonisJS 303 | Laravel 303",
+   "pass": true,
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches"
+   },
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches"
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "كتابة AdonisJS (303) ⇒ القاعدة والصفحة على Laravel تحملان القيم الجديدة",
+   "pass": true
+  },
+  {
+   "group": "M-write-read",
+   "name": "وميض كتبه AdonisJS يظهر على Laravel مرّة واحدة: «تم حفظ الفرع»",
+   "pass": true
+  },
+  {
+   "group": "M-write-read",
+   "name": "كتابة Laravel (303) ⇒ الصفحة على AdonisJS تحمل القيم الجديدة",
+   "pass": true
+  },
+  {
+   "group": "M-write-read",
+   "name": "وميض كتبه Laravel يظهر على AdonisJS مرّة واحدة ثم يزول عن النظامين: «تم حفظ الفرع»",
+   "pass": true
+  },
+  {
+   "group": "M-write-read",
+   "name": "الأثر في القاعدة متطابق (الفرع، سجلّ النشاط بحقوله الـ12، نقل اسم الفرع إلى موظّفَين، نصّ الوميض، التوقيت بمنطقة Asia/Muscat) — فروق: لا شيء",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "branch": {
+     "name": "فرع مُعاد تسميته",
+     "phone": "99887766",
+     "address": null
+    },
+    "log": {
+     "business_id": "1",
+     "user_id": "3",
+     "user_name": "مستخدم admin_a",
+     "impersonator_id": null,
+     "impersonator_name": null,
+     "action": "updated",
+     "subject_type": "branch",
+     "subject_id": "1",
+     "description": "غيّر اسم الفرع: فرع الرئيسي — متجر أ (تجريبي) ← فرع مُعاد تسميته",
+     "icon": "pencil",
+     "color": "info",
+     "ip": "127.0.0.1"
+    },
+    "moved": [
+     {
+      "email": "cashier_a@poc.test",
+      "branch": "فرع مُعاد تسميته"
+     },
+     {
+      "email": "sales_a@poc.test",
+      "branch": "فرع مُعاد تسميته"
+     }
+    ],
+    "toast": {
+     "msg": "تم حفظ الفرع · حُدِّث 2 موظفًا يعمل فيه",
+     "type": "success"
+    },
+    "clockOk": true
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "branch": {
+     "name": "فرع مُعاد تسميته",
+     "phone": "99887766",
+     "address": null
+    },
+    "log": {
+     "business_id": "1",
+     "user_id": "3",
+     "user_name": "مستخدم admin_a",
+     "impersonator_id": null,
+     "impersonator_name": null,
+     "action": "updated",
+     "subject_type": "branch",
+     "subject_id": "1",
+     "description": "غيّر اسم الفرع: فرع الرئيسي — متجر أ (تجريبي) ← فرع مُعاد تسميته",
+     "icon": "pencil",
+     "color": "info",
+     "ip": "127.0.0.1"
+    },
+    "moved": [
+     {
+      "email": "cashier_a@poc.test",
+      "branch": "فرع مُعاد تسميته"
+     },
+     {
+      "email": "sales_a@poc.test",
+      "branch": "فرع مُعاد تسميته"
+     }
+    ],
+    "toast": {
+     "msg": "تم حفظ الفرع · حُدِّث 2 موظفًا يعمل فيه",
+     "type": "success"
+    },
+    "clockOk": true
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم فارغ ⇒ أخطاء Laravel {\"name\":\"حقل الاسم مطلوب.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم مسافات فقط ⇒ أخطاء Laravel {\"name\":\"حقل الاسم مطلوب.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — بلا حقل الاسم ⇒ أخطاء Laravel {\"name\":\"حقل الاسم مطلوب.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم 256 حرفًا ⇒ أخطاء Laravel {\"name\":\"يجب ألا يتجاوز عدد أحرف حقل الاسم 255 حرفًا.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "يجب ألا يتجاوز عدد أحرف حقل الاسم 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "يجب ألا يتجاوز عدد أحرف حقل الاسم 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم 255 حرفًا (مقبول) ⇒ أخطاء Laravel {} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {},
+    "errorsGone": true,
+    "branch": {
+     "name": "ببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببب",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {},
+    "errorsGone": true,
+    "branch": {
+     "name": "ببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببب",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم مكرّر في المتجر نفسه ⇒ أخطاء Laravel {\"name\":\"لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم مكرّر مع مسافات حوله ⇒ أخطاء Laravel {\"name\":\"لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — اسم فرع من متجر آخر (مقبول) ⇒ أخطاء Laravel {} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {},
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر ب (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {},
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر ب (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — هاتف 51 خانة ⇒ أخطاء Laravel {\"phone\":\"يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "phone": "يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "phone": "يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — عنوان 256 حرفًا ⇒ أخطاء Laravel {\"address\":\"يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا.\"} | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "address": "يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "address": "يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "تحقّق — ثلاثة أخطاء معًا ⇒ أخطاء Laravel {\"name\":\"حقل الاسم مطلوب.\",\"phone\":\"يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا.\",\"address\":\"يجب ألا يتجاوز عد | متطابق=true",
+   "pass": true,
+   "laravel": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب.",
+     "phone": "يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا.",
+     "address": "يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   },
+   "adonis": {
+    "status": 303,
+    "location": "/admin/branches",
+    "errors": {
+     "name": "حقل الاسم مطلوب.",
+     "phone": "يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا.",
+     "address": "يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا."
+    },
+    "errorsGone": true,
+    "branch": {
+     "name": "فرع الرئيسي — متجر أ (تجريبي)",
+     "phone": "90001000",
+     "address": "عنوان اصطناعي"
+    }
+   }
+  },
+  {
+   "group": "M-write-read",
+   "name": "خطأ تحقّق كتبه AdonisJS يقرؤه Laravel، والعكس: «حقل الاسم مطلوب.» / «حقل الاسم مطلوب.»",
+   "pass": true
+  },
+  {
+   "group": "M-write-read",
+   "name": "حفظ بلا تغيير لا يحرّك updated_at في أيّ من النظامين",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "جلسة بقي لها دقيقة: طلب إلى AdonisJS (200) يحدّث last_activity إلى الآن",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "AdonisJS يجدّد عمر الكعكتين (Max-Age=7200/7200)",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "مستخدم يعمل على AdonisJS وحده 440 دقيقة (طلب كلّ 110) ثم يعود إلى Laravel ⇒ 200",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "الجلسة المنتهية لا تُحيا: AdonisJS 302→/، و last_activity لم يُمسّ، ولا كعكة تُجدَّد",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "كتابة بجلسة منتهية ⇒ AdonisJS 419 (كما Laravel: 419)",
+   "pass": true
+  },
+  {
+   "group": "N-activity",
+   "name": "طلب مرفوض 403 يحدّث النشاط أيضًا (403)",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "«تذكّرني» وحدها على AdonisJS ⇒ 200، وأُنشئت جلسة Laravel واحدة للمستخدم وصدرت كعكتاها",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "Laravel يقبل الجلسة التي أنشأها AdonisJS ⇒ 200، المستخدم 13، ورمز CSRF هو نفسه",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "كتابة بجلسة AdonisJS ورمزها ⇒ Laravel 303 | AdonisJS 303",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "الطلب التالي يستعمل الجلسة لا الرمز (session:ok)، ولا تتكاثر الجلسات (1)",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "إعادة تعيين كلمة المرور (302) ⇒ جلسات باقية 0، AdonisJS 302→/ (guest:session_not_found+remember_rejected) | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "خروج عبر Laravel بجلسة AdonisJS (302) ⇒ الكعكات القديمة كلّها (جلسة + تذكّرني): AdonisJS 302→/ (guest:session_not_found+remember_rejected) | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "إيقاف المستخدم ثم طلب إلى AdonisJS (302→/) ⇒ جلسته حُذفت (0)، رمز التذكّر دُوِّر=true؛ وبعد رفع الإيقاف الكعكات القديمة مرفوضة: AdonisJS 302 | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "O-remember",
+   "name": "رمز تذكّر خاطئ لا يُنشئ جلسة ولا كعكة (302→/)",
+   "pass": true
+  },
+  {
+   "group": "P-concurrency",
+   "name": "40 قراءة متزامنة (20 لكلّ نظام) بالجلسة نفسها ⇒ كلّها 200=true، والجلسة سليمة (الرمز ومفتاح الدخول)",
+   "pass": true
+  },
+  {
+   "group": "P-concurrency",
+   "name": "20 كتابة متزامنة على الفرع نفسه (10 لكلّ نظام) ⇒ كلّها 303=true، سجلّ النشاط +20، الصفّ النهائيّ من طلب واحد كاملًا=true",
+   "pass": true,
+   "final": {
+    "id": "1",
+    "business_id": "1",
+    "name": "تزامن 18",
+    "phone": "90000018",
+    "address": "عنوان 18",
+    "updated_at": "2026-12-20 17:10:53",
+    "deleted_at": null
+   },
+   "statuses": [
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303,
+    303
+   ]
+  },
+  {
+   "group": "P-concurrency",
+   "name": "بعد الكتابات المتزامنة: الجلسة ما زالت صالحة على النظامين والرمز لم يتغيّر",
+   "pass": true
+  },
+  {
+   "group": "P-concurrency",
+   "name": "سباق الوميض قيسَ وسُجّل (AdonisJS 15/15، Laravel 0/15) — والبيانات نفسها لم تُفقد",
+   "pass": true,
+   "lostN": 15,
+   "lostL": 0
+  },
+  {
+   "group": "P-concurrency",
+   "name": "كتابتان متزامنتان على AdonisJS: الوميض ضاع 0/15",
+   "pass": true
+  },
+  {
+   "group": "P-concurrency",
+   "name": "بعد حذف الجلسة أثناء السيل: الطلبات اللاحقة العشرة مرفوضة=true، الصفّ عاد=0",
+   "pass": true,
+   "statuses": [
+    302,
+    302,
+    302,
+    302,
+    302,
+    302,
+    302,
+    302,
+    302,
+    302
+   ],
+   "revived": 0
+  }
+ ],
+ "notes": [
+  {
+   "group": "K-csrf",
+   "text": "الرمز الصحيح معمّى بمفتاح التطبيق لكن لاسم كعكة آخر: AdonisJS 419 (أشدّ) | Laravel 303. لا يُستغلّ بلا APP_KEY.",
+   "adonis": 419,
+   "laravel": 303
+  },
+  {
+   "group": "P-concurrency",
+   "text": "السباق نفسه في Laravel وحده (قراءة تبدأ أثناء كتابته): ضاع الوميض 0/15.",
+   "lostLL": 0
+  },
+  {
+   "group": "P-concurrency",
+   "text": "وميض الكتابة حين تسابقها قراءة Laravel جارية: ضاع 15/15 إذا كتب AdonisJS، و 0/15 إذا كتب Laravel نفسه (Laravel بأربعة عمّال).",
+   "lostN": 15,
+   "lostL": 0
+  },
+  {
+   "group": "P-concurrency",
+   "text": "جلسة حُذفت أثناء سيل طلبات: الصفّ لم يعد، وفيه دخول=false.",
+   "revived": 0,
+   "revivedLoggedIn": false
+  }
+ ]
+}

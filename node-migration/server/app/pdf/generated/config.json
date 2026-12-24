@@ -1,0 +1,34 @@
+{
+  "app.env": {
+    "$env": "APP_ENV",
+    "default": "production"
+  },
+  "app.timezone": {
+    "$env": "APP_TIMEZONE",
+    "default": "Asia/Muscat"
+  },
+  "storefront.custom_domains": {
+    "$env": "STOREFRONT_CUSTOM_DOMAINS",
+    "default": false,
+    "cast": "bool"
+  },
+  "storefront.domain": {
+    "$env": "STOREFRONT_DOMAIN",
+    "default": "abaadapp.om"
+  },
+  "storefront.saud_purchases_expense_link_businesses": [5],
+  "storefront.subdomain_businesses": {
+    "5": "ribbon"
+  },
+  "storefront.subdomains": {
+    "$env": "STOREFRONT_SUBDOMAINS",
+    "default": false,
+    "cast": "bool"
+  },
+  "storefront.supplier_bill_modes_enabled": true,
+  "storefront.website_sold_out_businesses": [5],
+  "whatsapp.default_country_code": {
+    "$env": "META_WHATSAPP_COUNTRY_CODE",
+    "default": "968"
+  }
+}

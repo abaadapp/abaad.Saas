@@ -1,0 +1,21 @@
+{
+ "summary": {
+  "total": 1,
+  "killed": 1,
+  "survived": 0,
+  "invalid": 0
+ },
+ "results": [
+  {
+   "id": "m16",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the per_page ceiling is wrong",
+   "groups": [
+    "A"
+   ],
+   "status": "killed",
+   "by": "A: A-adjustments-query admin_a /admin/inventory/adjustments?per_page=1000 [HTML] ⇒ 200",
+   "seconds": 18
+  }
+ ]
+}

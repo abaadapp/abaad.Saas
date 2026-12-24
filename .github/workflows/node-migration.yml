@@ -1,0 +1,69 @@
+name: Node Migration
+
+# تحقّقٌ مستقلّ لمسار تحويل Node.js — اختبارات فقط.
+# لا ينشر ولا يملك أسرارًا ولا يتّصل بأيّ خادم: يبني مساحة العمل المعزولة داخل الجهاز المؤقّت
+# (PostgreSQL محلّيّ على 127.0.0.1، بيانات اصطناعيّة) ويعيد كلّ الاختبارات (run-all.sh).
+# النشر يبقى على main وحده (main-gate.yml ← deploy-main.yml)، وهذا الملفّ لا يُشغَّل هناك.
+
+on:
+  push:
+    branches: [migration/nodejs]
+    paths: ['node-migration/**', '.github/workflows/node-migration.yml']
+  pull_request:
+    branches: [migration/nodejs]
+    paths: ['node-migration/**', '.github/workflows/node-migration.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: node-migration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: Node ↔ Laravel parity (T4, T4B, T4C, T2, T3, T3B)
+    # لا يعمل إلّا على فرع التحويل أو طلبات الدمج إليه — حتى لو وصل الملفّ يومًا إلى فرعٍ آخر
+    if: github.ref_name == 'migration/nodejs' || github.base_ref == 'migration/nodejs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ABAAD_POC_DB: abaad_ci
+      PGBIN: /usr/lib/postgresql/16/bin
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, intl, bcmath, gd, zip
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Build the isolated workspace
+        run: bash node-migration/setup.sh
+
+      - name: Start local servers (127.0.0.1 only)
+        run: bash node-migration/servers.sh start
+
+      - name: Run every parity suite
+        run: bash node-migration/run-all.sh
+
+      - name: Stop servers
+        if: always()
+        run: bash node-migration/servers.sh stop || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-migration-results
+          path: |
+            node-migration/results/*.log
+            node-migration/results/*.json
+          if-no-files-found: ignore
+          retention-days: 14

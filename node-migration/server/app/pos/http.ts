@@ -98,7 +98,7 @@ export const till =
   }
 
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
-async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
+export async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
   const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
   if (await tooMany(key, max)) {
     const retry = await availableIn(key)
@@ -129,7 +129,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   if (row && via === 'remember') return resume()
   if (sid) {
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
-    const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
+    const url = `${ctx.request.protocol()}://${ctx.request.host()}${normalisedUrl(ctx)}` // ‎fullUrl()‎: الاستعلامُ مرتَّبًا كما تكتبه Symfony
     const alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
     if (!alive) row = null
     else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)

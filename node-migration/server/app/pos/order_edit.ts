@@ -7,17 +7,11 @@ import * as P from '../settings/permissions.js'
 import { phpInt, phpTrim } from '../t5/php.js'
 import { Abort, back, backErrors, notFound, type Ctx, type Reply } from './http.js'
 import { answers } from './support/boutique_item.js'
+import { intParam } from './support/int_param.js'
 import * as Fix from './support/correction.js'
 import { Refused } from './support/movements.js'
 import { working, type Row, type Work } from './support/work.js'
 
-/** معاملٌ معلنٌ ‎`int`‎ في الدالّة: غيرُ العدد TypeError ‏(500) */
-function intParam(v: unknown): number {
-  const s = String(v), n = Math.trunc(Number(s))
-  // نصٌّ عشريّ يُقبل ويُقطع كسرُه (‎1.0‎ و‎1e0‎ و‎1.5‎)
-  if (!/^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/.test(s) || Math.abs(n) >= 2 ** 63) throw new TypeError('Argument must be of type int, string given')
-  return n
-}
 async function find(x: Work, c: Ctx): Promise<Row> {
   const o = await x.one('select * from orders where business_id = $1 and is_held = false and ($2::bigint is null or branch_id = $2) and number = $3 limit 1', [c.bid, c.branchId, String(c.http.params.number)])
   if (!o) throw notFound('Order')

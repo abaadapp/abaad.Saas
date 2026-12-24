@@ -869,6 +869,16 @@ class SupplierInvoiceController extends Controller
                     return true;
                 }
 
+                /*
+                 * والاعتمادُ يُسأل ثانيةً تحت القفل — كما يُسأل في `SupplierPayments::postPayment`.
+                 *
+                 * الفحصُ أعلاه على نسخةٍ قُرئت قبل المعاملة: فإلغاءٌ يمسك المتجرَ والسندَ ويُثبَّت بينهما
+                 * يُمضي هذا السدادَ بعده — مالٌ يخرج مقابل سندٍ ملغًى عُكس قيدُه، ولا شاشةَ هنا تعكس الدفعة.
+                 */
+                if ($locked->approval_status !== SupplierInvoices::APPROVED) {
+                    throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
+                }
+
                 if ($amount - $locked->outstanding() > 0.0005) {
                     throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
                         'v' => number_format($locked->outstanding(), 3),

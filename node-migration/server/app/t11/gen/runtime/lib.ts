@@ -1,8 +1,9 @@
 /** C15 — دوالُّ PHP وLaravel العامّة التي تستعملها الأوراق، باسمها. اسمٌ محجوزٌ في JS يُذيَّل بـ_ */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { WIDE } from '../tables.js'
 import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join as pjoin, resolve } from 'node:path'
+import { join as pjoin } from 'node:path'
 import { roundN } from '../../../t5/round.js'
 import { numberFormat, t as trans_ } from '../../../reports/php.js'
 import {
@@ -34,6 +35,7 @@ import {
   t,
   type Key,
   NUMERIC,
+  cls,
   prop, call as callOn } from './core.js'
 import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
@@ -221,8 +223,7 @@ export const ltrim = trimmer(true, false)
 export const rtrim = trimmer(false, true)
 export const strlen = (x: any): number => bytes(x).length
 export const mb_strlen = (x: any, _enc: any = null): number => chars(x).length
-/** جدولُ العرض من PHP نفسِها (c16/gen-constants.php › wide.json): أزواجُ [أوّل، آخر] لما عرضُه 2 — ومنه الرموزُ التعبيريّة */
-const WIDE = JSON.parse(readFileSync(resolve(import.meta.dirname, '../wide.json'), 'utf8')) as [number, number][]
+/** جدولُ العرض من PHP نفسِها (c16/gen-constants.php › tables.ts): أزواجُ [أوّل، آخر] لما عرضُه 2 — ومنه الرموزُ التعبيريّة */
 const wide = (c: number): boolean => {
   if (c < WIDE[0][0]) return false
   let a = 0, b = WIDE.length - 1
@@ -1184,7 +1185,7 @@ export const throw_unless = (c: any, err: any): void => {
   if (!t(c)) throw err
 }
 export const class_basename = (x: any): string =>
-  (typeof x === 'string' ? x : (x.constructor.fqcn ?? '')).split('\\').pop()!
+  (typeof x === 'string' ? x : cls(x)).split('\\').pop()!
 export const str = (x: any): any => Str.of(x)
 export const response = (body: any = undefined, status: any = 200, headers: any = null): any => (body === undefined ? responses : new Response(body instanceof View ? body : Buffer.isBuffer(body) ? body : s(body), status, headers))
 export const spl_object_id = (x: any): number => {

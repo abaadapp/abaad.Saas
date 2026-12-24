@@ -1,7 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { BoutiqueInvoiceLine } from './BoutiqueInvoiceLine.js'
-import { Ledger } from './Ledger.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
 import { Cheques } from './Cheques.js'
 import { Boutique } from './Boutique.js'
@@ -16,6 +15,7 @@ import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
 import { BoutiqueHolds } from './BoutiqueHolds.js'
 import { R, F, Carbon, Schema, DB } from '../../runtime/index.js'
+import { Ledger } from '../../native/ledger.js'
 
 export class BoutiqueInvoiceDues {
   static fqcn = "App\\Support\\BoutiqueInvoiceDues"

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), DIR = resolve(POC, 'server/app/t11/gen'), ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), LIST = {}
 let n = 0
-for (const f of ['controller.ts', 'admin.ts', 'serve.ts', 'conf.ts', 'vite.ts', 'ascii.ts', 'jobs.ts']) {
+for (const f of ['controller.ts', 'admin.ts', 'serve.ts', 'conf.ts', 'ascii.ts', 'jobs.ts', 'platform_bell.ts', 'native/ledger.ts', 'native/pdf.ts']) {
   const src = readFileSync(resolve(DIR, f), 'utf8'), tree = ts.createSourceFile(f, src, ts.ScriptTarget.Latest, true), cuts = []
   const visit = (x) => { const c = ts.isIfStatement(x) ? x.expression : ts.isConditionalExpression(x) ? x.condition : null; if (c) { const at = n++; LIST[at] = `hand/${f}:${tree.getLineAndCharacterOfPosition(c.getStart()).line + 1} ${c.getText().slice(0, 100)}`; cuts.push([c.getStart(), `(globalThis as any).__c16mut(${at}, `], [c.getEnd(), ')']) } ts.forEachChild(x, visit) }
   visit(tree)

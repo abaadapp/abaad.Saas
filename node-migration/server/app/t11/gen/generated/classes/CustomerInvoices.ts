@@ -18,11 +18,10 @@ import { CustomerInvoicePreparations } from './CustomerInvoicePreparations.js'
 import { Business } from './Business.js'
 import { Loyalty } from './Loyalty.js'
 import { PointTransaction } from './PointTransaction.js'
-import { BooksPeriod } from './BooksPeriod.js'
-import { Ledger } from './Ledger.js'
 import { Customer } from './Customer.js'
 import { CustomerInvoiceItem } from './CustomerInvoiceItem.js'
 import { R, F, RuntimeException, Carbon, BigInteger, ValidationException, DB } from '../../runtime/index.js'
+import { BooksPeriod, Ledger } from '../../native/ledger.js'
 
 export class CustomerInvoices {
   static fqcn = "App\\Support\\CustomerInvoices"

@@ -2,7 +2,7 @@
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, calls, other, otherCalls, peek, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -52,7 +52,8 @@ const slug = (c) => JSON.parse(JSON.stringify(c).replace(/\/i\/[A-Za-z0-9]{22}(?
 // ‎WhatsAppOwnApp::abaadAccess‎ يأخذ أوّلَ وصلةٍ للمنصّة بلا ORDER BY: أيُّ الرمزين يخرج يتبدّل بترتيب الصفوف في القرص، في النظامين (LARAVEL-DIFFERENCES C16-ز)
 const line = (c) => (/^Bearer synthetic-token-71000000000000[12]$/.test(c.auth ?? '') && /_whatsapp_business_accounts/.test(c.url) ? { ...c, auth: 'Bearer «منصّة»' } : c)
 /** بايتاتُ الـPDF حكمُها لـC15 (المحرّكُ مختلف): هنا أنّه PDF، وبقيّةُ النداء */
-const paper = (c) => (Array.isArray(c.body) ? { ...c, body: c.body.map((p) => (/^JVBERi/.test(p?.body ?? '') ? { ...p, body: '«pdf»' } : p)) } : c)
+export const papers = [] // والبايتاتُ نفسُها لـc16/pdf.mjs: الورقتان أمام بعضهما
+const paper = (c) => (Array.isArray(c.body) ? { ...c, body: c.body.map((p) => (/^JVBERi/.test(p?.body ?? '') ? (papers.push(Buffer.from(p.body, 'base64')), { ...p, body: '«pdf»' }) : p)) } : c)
 let turn = 0
 /** زبونُ الطلب الآليّ: يكتب، أو يضغط خيارًا من آخر رسالةٍ تفاعليّة خرجت إليه (بعنوانه أو بترتيبه) */
 async function typed(step) {
@@ -76,19 +77,21 @@ async function hook(baseUrl, step) {
   return r
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
+/** لا spawnSync: عاملان معًا (parallel) عمليّتان معًا حقًّا */
+const proc = (cmd, args, opt) => new Promise((ok, no) => { const p = spawn(cmd, args, opt), o = { stdout: '', stderr: '' }; for (const k of ['stdout', 'stderr']) p[k].setEncoding('utf8').on('data', (d) => (o[k] += d)); p.on('error', no).on('close', (status) => ok({ ...o, status })) })
 async function send(baseUrl, step, dflt, prev = []) {
   const who = step.as === undefined ? dflt : step.as, jar = who ? await actor(who) : null
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
     if (step.ripe) await q('update jobs set available_at = 0')
-    const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c16/job.mjs'], { cwd: POC, encoding: 'utf8' })
+    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
   }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
     const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
-    const arg = JSON.stringify({ ...step.call, args }), out = baseUrl === L ? spawnSync('php', ['c16/call.php', arg], { cwd: POC, encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' } }) : spawnSync('node', ['c16/call.mjs', arg], { cwd: POC, encoding: 'utf8' })
+    const arg = JSON.stringify({ ...step.call, args }), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['c16/call.php', arg], { ...opt, env: { ...opt.env, C16_WORLD: '1' } }) : await proc('node', ['c16/call.mjs', arg], opt) // env: ضبطٌ يُقرأ من البيئة في النظامين
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, json: JSON.parse(out.stdout.trim().split('\n').at(-1)) }
   }
@@ -108,6 +111,8 @@ const cached = async () => (await q("select key, value, expiration from cache wh
 const lockrows = async () => (await q('select key from cache_locks order by key')).map((r) => r.key)
 const ticks = (rows, now) => rows.map((r) => ({ key: r.key.replace(/(instagram_oauth_state:)[0-9a-f]{64}/, '$1«h»'), value: r.value.replace(/\b1[789]\d{8}\b/g, (x) => `«now${Math.round((Number(x) - now / 1000) / 30) * 30}»`), expiration: `«now${Math.round((Number(r.expiration) - now / 1000) / 30) * 30}»` }))
 export async function side(baseUrl, def) {
+  // عطلٌ زرعه سيناريو سابقٌ توقّف قبل أن ينزعه يُسقط ما بعده بلا سبب
+  for (const t of await q("select tgname, tgrelid::regclass::text rel from pg_trigger where not tgisinternal and tgname like 'c16\\_%'")) await q(`drop trigger ${t.tgname} on ${t.rel}`)
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
@@ -152,7 +157,7 @@ export async function run(def) {
     return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node: got }], statuses: l.replies.map((r) => r.status), node: got, wrote: '' }
   }
   // سباقٌ لا يحسمه Laravel نفسُه (فحصٌ ثمّ إنشاءٌ بلا قفل): يُقارَن ما لا يتبدّل بالفائز
-  if (def.invariant) { const [a, b] = [def.invariant(l), def.invariant(n)], ok = JSON.stringify(a) === JSON.stringify(b); return { name: def.name, ok, diffs: ok ? [] : [{ what: 'الثابت', laravel: a, node: b }], statuses: l.replies.flat().map((r) => r.status), node: n.replies.flat().map((r) => r.status), wrote: JSON.stringify(a) } }
+  if (def.invariant) { const [a, b] = [def.invariant(l), def.invariant(n)], ok = JSON.stringify(a) === JSON.stringify(b) && (!def.want || alike(a, def.want)); return { name: def.name, ok, diffs: ok ? [] : [{ what: `الثابت${def.want ? ` والمطلوب ${JSON.stringify(def.want)}` : ''}`, laravel: a, node: b }], statuses: l.replies.flat().map((r) => r.status), node: n.replies.flat().map((r) => r.status), wrote: JSON.stringify(a) } }
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b) && !alike(a, b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {

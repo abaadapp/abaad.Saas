@@ -1,32 +1,35 @@
 /**
- * C14 — Reader\Xlsx في PhpSpreadsheet بوضع «البيانات وحدها»: الورقةُ الأولى بقيمها، وأسماءُ الأوراق.
- * نتيجةُ المعادلة هي المخزونةُ في الملفّ (Laravel يعيد حسابها)؛ ومعادلةٌ بلا نتيجةٍ مخزونة غيرُ منقولة.
+ * C14 — Reader\Xlsx في PhpSpreadsheet بوضع «البيانات وحدها»، ثمّ ‎Sheet::bound‎ و‎Sheet::neutralise‎: كلُّ الأوراق تُقرأ وتُعدّ في الحدود، وتعود الأولى —
+ * أو آخرُ ورقةٍ فيها صيغة، لأنّ استبدالَ صيغها ينشّطها. ولا تُحسب صيغة: نتيجتُها المخزونة، وإلّا فنصُّها.
  */
 import { inflateRawSync } from 'node:zlib'
 import { posix } from 'node:path'
-import { NotPorted } from '../../../t3/sale.js'
-import { bindText, errorCode, isNumericText, text, toNumber, Unreadable, type Cell } from './cell.js'
+import { Bounds, LIMITS, TooLarge, Unreadable } from '../../../purchases/support/sheet/cell.js'
+import { shift } from '../../../purchases/support/sheet/shift.js'
+import { bindText, errorCode, isNumericText, text, toNumber, type Cell } from './cell.js'
 
+const MAX_UNZIPPED = 200 * 1024 * 1024
 // ───── الأرشيف ─────
 export function unzip(b: Buffer): Map<string, () => Buffer> {
   let end = b.length - 22
   while (end >= 0 && b.readUInt32LE(end) !== 0x06054b50) end--
   if (end < 0) throw new Unreadable('not a zip archive')
   const files = new Map<string, () => Buffer>()
-  let at = b.readUInt32LE(end + 16)
+  let at = b.readUInt32LE(end + 16), total = 0
   for (let i = 0, n = b.readUInt16LE(end + 10); i < n; i++) {
     if (at + 46 > b.length || b.readUInt32LE(at) !== 0x02014b50) throw new Unreadable('broken zip directory')
     const method = b.readUInt16LE(at + 10), size = b.readUInt32LE(at + 20), full = b.readUInt32LE(at + 24)
+    total += full
     const nameLength = b.readUInt16LE(at + 28), offset = b.readUInt32LE(at + 42)
     const name = b.toString('utf8', at + 46, at + 46 + nameLength).replace(/\\/g, '/')
     files.set(name.toLowerCase(), () => {
-      if (full > 200 * 1024 * 1024) throw new Unreadable('oversized zip entry')
       const from = offset + 30 + b.readUInt16LE(offset + 26) + b.readUInt16LE(offset + 28)
       const raw = b.subarray(from, from + size)
-      return method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: 200 * 1024 * 1024 })
+      return method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: MAX_UNZIPPED })
     })
     at += 46 + nameLength + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32)
   }
+  if (total > MAX_UNZIPPED) throw new TooLarge('الملفّ أكبر من الحدّ المسموح للاستيراد.')
   return files
 }
 
@@ -34,8 +37,9 @@ export function unzip(b: Buffer): Map<string, () => Buffer> {
 export type Node = { name: string; attrs: Record<string, string>; children: Node[]; text: string }
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const entity = (s: string) =>
-  s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (all, k: string) =>
-    k[0] === '#' ? String.fromCodePoint(k[1] === 'x' ? Number.parseInt(k.slice(2), 16) : Number(k.slice(1))) : (ENTITIES[k] ?? all))
+  s.replace(/&(#x[0-9a-fA-F]+|#\d+|\w+);/g, (all: string, k: string) =>
+    k[0] === '#' ? String.fromCodePoint(k[1] === 'x' ? Number.parseInt(k.slice(2), 16) : Number(k.slice(1))) : (ENTITIES[k] ?? unknown(all)))
+const unknown = (entity: string): never => { throw new Unreadable(`entity ${entity}`) }
 const local = (name: string) => name.slice(name.indexOf(':') + 1)
 export function parseXml(source: string): Node {
   const root: Node = { name: '', attrs: {}, children: [], text: '' }
@@ -76,8 +80,7 @@ const rich = (n: Node | undefined): string => {
 const columnIndex = (letters: string) => [...letters].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0)
 type Book = { sheets: { name: string; path: string }[]; strings: string[]; read: (path: string) => Node }
 
-function open(bytes: Buffer): Book | null {
-  const files = unzip(bytes)
+function open(files: Map<string, () => Buffer>): Book | null {
   const read = (path: string): Node => {
     const file = files.get(posix.normalize(path).replace(/^\//, '').toLowerCase())
     return file ? parseXml(file().toString('utf8').replace(/^\uFEFF/, '')) : parseXml('')
@@ -108,14 +111,11 @@ function isoDate(s: string): number {
   const days = (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 86400000
   return days + (+(m[4] ?? 0) * 3600 + +(m[5] ?? 0) * 60 + +(m[6] ?? 0)) / 86400
 }
+const missing = (what: string): never => { throw new Unreadable(`missing ${what}`) }
 function value(c: Node, strings: string[]): Cell {
-  const type = c.attrs.t ?? '', v = child(c, 'v')?.text ?? null, f = child(c, 'f')
-  if (f && (f.text !== '' || f.attrs.t?.toLowerCase() === 'shared')) {
-    if (v === null || v === '') throw new NotPorted('spreadsheet formula without a stored result')
-    return type === 'b' ? v === '1' : type === 'e' ? errorCode(v) : type === 'str' ? text(v) : isNumericText(v) ? toNumber(v) : text(v)
-  }
+  const type = c.attrs.t ?? '', v = child(c, 'v')?.text ?? null
   switch (type) {
-    case 's': return v === null || v === '' ? '' : text(strings[Number.parseInt(v, 10)] ?? '')
+    case 's': return v === null || v === '' ? '' : text(strings[Number.parseInt(v, 10)] ?? missing('shared string'))
     case 'b': return v === null ? null : v !== '0' && v !== ''
     case 'str': return text(v ?? '')
     case 'inlineStr': return text(rich(child(c, 'is')))
@@ -128,28 +128,72 @@ function value(c: Node, strings: string[]): Cell {
       return bindText(v)
   }
 }
-/** أبعدُ عمودٍ وُصف بعرضٍ أو إخفاءٍ أو طيّ — يدخل في عرض الجدول ولو فرغت خاناته */
-function describedColumns(sheet: Node | undefined): number {
-  const on = (s?: string) => s !== undefined && ['1', 'true', 'on'].includes(s.toLowerCase())
-  return children(child(sheet, 'cols'), 'col').reduce((n, { attrs: a }) =>
-    a.width !== undefined || on(a.hidden) || on(a.collapsed) || Number.parseInt(a.outlineLevel ?? '0', 10) > 0 ? Math.max(n, Number.parseInt(a.max, 10)) : n, 1)
+/** نتيجةُ صيغةٍ محفوظة في ‎<v>‎، وقد تكون فارغة */
+function saved(c: Node): Cell {
+  const type = c.attrs.t ?? '', v = child(c, 'v')?.text ?? ''
+  if (type === 'b') return v !== '' && v !== '0'
+  if (type === 'e') return v === '#VALUE!' && c.attrs.vm !== undefined ? '#SPILL!' : v
+  return type === 'str' || type === 'inlineStr' || !isNumericText(v) ? text(v) : toNumber(v)
 }
-export function readXlsx(bytes: Buffer): { sheets: string[]; rows: Cell[][] } | null {
-  const book = open(bytes)
-  if (!book) return null
-  if (!book.sheets.length) throw new Unreadable('no worksheet')
-  // وضعُ البيانات وحدها لا يقرأ الورقةَ النشطة: الأولى دائمًا
-  const sheet = child(book.read(book.sheets[0].path), 'worksheet')
-  const rows: Cell[][] = []
-  let width = describedColumns(sheet)
-  for (const [i, row] of children(child(sheet, 'sheetData'), 'row').entries())
-    for (const [j, c] of children(row, 'c').entries()) {
+const on = (s?: string) => s !== undefined && ['1', 'true', 'on'].includes(s.toLowerCase())
+/**
+ * ما وُصف من الأعمدة (‎ColumnAndRowAttributes‎ بالمرشّح ‎SheetFilter‎): أبعدُ عمودٍ له عرضٌ أو إخفاءٌ أو طيٌّ يدخل في عرض الجدول ولو فرغت خاناته. ويُسأل المرشّحُ
+ * عن كلّ عمودٍ في كلّ صفّ، فما وُصف بعد العمود 100 يُعدّ خلايا زائدة، ويردّ Laravel ملفًّا صغيرًا به.
+ */
+function describe(sheet: Node | undefined, bounds: Bounds): number {
+  const cols = children(child(sheet, 'cols'), 'col'), columns = new Set<number>(), rows = new Set<number>()
+  let row = 0, width = 1
+  for (const { attrs } of children(child(sheet, 'sheetData'), 'row')) rows.add((row = attrs.r === undefined ? row + 1 : Number.parseInt(attrs.r, 10)))
+  if (!cols.length || !rows.size) return 1
+  for (const { attrs: a } of cols) {
+    const from = Number.parseInt(a.min, 10), max = Number.parseInt(a.max, 10), to = max === 16384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
+    for (let i = from; i <= to && i <= 16384; i++) columns.add(i)
+    if (a.width !== undefined || on(a.hidden) || on(a.collapsed) || Number.parseInt(a.outlineLevel ?? '0', 10) > 0) width = Math.max(width, to)
+  }
+  const far = [...columns].filter((i) => i > LIMITS.columns)
+  const ask = (r: number, list: Iterable<number>) => { for (const c of list) if (!bounds.allow(r - 1, c - 1)) return false; return true }
+  const [first] = rows
+  if (!ask(first, first > LIMITS.rows ? columns : far)) return width
+  for (const r of rows) if (!ask(r, r > LIMITS.rows ? columns : far)) break
+  return width
+}
+type Table = { rows: Cell[][]; width: number; formulas: Set<string> }
+function table(sheet: Node | undefined, strings: string[], bounds: Bounds): Table {
+  const t: Table = { rows: [], width: 1, formulas: new Set() }, masters = new Map<string, { row: number; col: number; formula: string }>()
+  for (const [i, line] of children(child(sheet, 'sheetData'), 'row').entries())
+    for (const [j, c] of children(line, 'c').entries()) {
       const at = c.attrs.r ? /^\$?([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attrs.r) : ['', '', String(i + 1)]
       if (!at) throw new Unreadable('Invalid cell coordinate')
-      const col = at[1] ? columnIndex(at[1].toUpperCase()) : j + 1
-      // الخانةُ الفارغة خانةٌ: تمدّ عرضَ الجدول وطولَه
-      ;(rows[Number(at[2]) - 1] ??= [])[col - 1] = value(c, book.strings)
-      width = Math.max(width, col)
+      const row = Number(at[2]), col = at[1] ? columnIndex(at[1].toUpperCase()) : j + 1
+      const f = c.attrs.t === 's' ? undefined : child(c, 'f'), sharing = f?.attrs.t?.toLowerCase() === 'shared'
+      let formula = f && (f.text !== '' || sharing) ? `=${f.text.replace(/_xlfn\.|_xlws\./g, '')}` : null
+      const allowed = bounds.allow(row - 1, col - 1)
+      if (sharing && formula !== null) {
+        const master = masters.get(f!.attrs.si ?? '')
+        if (!master) masters.set(f!.attrs.si ?? '', { row, col, formula })
+        else if (allowed) formula = shift(master.formula, row - master.row, col - master.col)
+      }
+      if (!allowed) continue
+      if (row < 1 || row > 1_048_576 || col > 16_384) throw new Unreadable('cell out of range')
+      let v = formula === null ? value(c, strings) : saved(c)
+      if (formula !== null && (v === null || v === '')) v = text(formula)
+      // الخانةُ الفارغة خانةٌ: تمدّ عرضَ الجدول وطولَه. والحدودُ ترى نصَّ الصيغة
+      ;(t.rows[row - 1] ??= [])[col - 1] = v
+      t.width = Math.max(t.width, col)
+      t.formulas[formula === null ? 'delete' : 'add'](`${row},${col}`)
+      bounds.seen(row - 1, col - 1, formula ?? (typeof v === 'object' && v ? 1 : typeof v === 'bigint' ? 1 : (v as string | number | boolean | null)))
     }
-  return { sheets: book.sheets.map((s) => s.name), rows: Array.from({ length: Math.max(1, rows.length) }, (_, r) => Array.from({ length: width }, (_x, c) => rows[r]?.[c] ?? null)) }
+  t.width = Math.max(t.width, describe(sheet, bounds))
+  return t
+}
+/** null: أرشيفٌ ليس مصنّفَ ‎xlsx‎ */
+export function readXlsx(bytes: Buffer): { sheets: string[]; rows: Cell[][] } | null {
+  const book = open(unzip(bytes))
+  if (!book) return null
+  if (!book.sheets.length) throw new Unreadable('no worksheet')
+  const bounds = new Bounds(), tables = book.sheets.map((s) => table(child(book.read(s.path), 'worksheet') ?? missing('worksheet part'), book.strings, bounds))
+  if (bounds.broken) throw new TooLarge('الملفّ أكبر من الحدّ المسموح: :rows صفٍّ و:cols عمودًا.')
+  const { rows, width } = tables.findLast((t) => t.formulas.size > 0) ?? tables[0], height = Math.max(1, rows.length)
+  if (width * height > 8_000_000) throw new Unreadable('too many cells')
+  return { sheets: book.sheets.map((s) => s.name), rows: Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_x, c) => rows[r]?.[c] ?? null)) }
 }

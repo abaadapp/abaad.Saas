@@ -323,6 +323,7 @@ if (R.t(R.at($q, "_coupon"))) {
 try {
 (await Books.recordSale($order));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "App\\Exceptions\\LedgerRefused")) {
 $e = err;
 (await Activity.log("updated", ((("تعذّر ترحيل قيد البيع " + R.s(R.prop($order, "number"))) + ": ") + R.s(R.call($e, "getMessage", []))), R.m(["business_id", $bid], ["subject_id", R.prop($order, "id")], ["subject_type", "order"])));
@@ -433,6 +434,7 @@ return $intent; }))(R.cp($payload))));
 try {
 return R.at((await Paymob.start($business, $intent, R.cp($payload), $quote)), "url");
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 (await CouponLimits.releaseReservation($intent));

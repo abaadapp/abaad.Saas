@@ -195,6 +195,7 @@ return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.m(["file", 
 try {
 (await R.call($request, "validate", [R.m(["file", R.l("required", "file", ("mimes:" + F.implode(",", GiftCard.MIMES)), ("max:" + R.s(GiftCard.MAX_KB)))]), R.m(["file.mimes", F.__("نوع الملف غير مدعوم — صورة أو PDF.")], ["file.max", F.__("الملف أكبر من المسموح.")])]));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 $e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])]), 422]);
@@ -287,6 +288,7 @@ return R.call(F.response(), "json", [R.m(["ok", true], ["redirect", (await WebCh
 }
 $order = (await WebCheckout.place($business, R.call($request, "all", []), this.lang()));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "App\\Support\\Store\\CardIdentityUnconfirmed")) {
 $e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])], ["card_identity", R.m(["token", R.prop($e, "token")], ["source", R.prop($e, "source")])]), 422]);
@@ -344,6 +346,7 @@ this.lang();
 try {
 $q = (await WebCheckout.quote($business, R.call($request, "all", [])));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException")) {
 $e = err;
 return R.call(F.response(), "json", [R.m(["ok", false], ["errors", R.call($e, "errors", [])], ["sold_out", (await WebsiteSoldOut.inCart(R.int(R.prop($business, "id")), R.call($request, "input", ["items"])))]), 422]);

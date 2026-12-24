@@ -80,6 +80,7 @@ registerFromManifest({
   'super-admin.documents.store': [Documents, 'store'],
   'super-admin.documents.shared': [Documents, 'shared'],
   'super-admin.documents.cancel': [Documents, 'cancel'],
+  'super-admin.documents.templates.preview': [Pages, 'templatePreview'],
   'super-admin.documents.templates.store': [Documents, 'storeTemplate'],
   'super-admin.documents.templates.update': [Documents, 'updateTemplate'],
   'super-admin.service-terms.update': [Documents, 'updateTerms'],

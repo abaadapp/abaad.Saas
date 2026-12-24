@@ -9,6 +9,7 @@ import type { Handler } from '../../console/queue_worker.js'
 import type { Parsed } from '../../console/laravel_queue.js'
 import { unix } from '../../console/clock.js'
 import { withCtx } from './runtime/ctx.js'
+import { StdClass } from './runtime/core.js'
 import { classOf } from './runtime/eloquent.js'
 import { Req } from './runtime/request.js'
 import { stamp } from './serve.js'
@@ -27,9 +28,27 @@ async function background<T>(act: () => Promise<T>): Promise<T> {
   await stamp(wrote, 0)
   return r
 }
-/** دالّةُ خدمةٍ مولَّدة (‎WhatsAppAutomation::handle‎ وأخواتُها) من خارج القسم: ‎{model, id}‎ صفٌّ يُقرأ */
-export const call = (cls: string, method: string, args: any[]): Promise<any> =>
-  background(async () => (classOf(cls) as any)[method](...(await Promise.all(args.map((a) => (a !== null && typeof a === 'object' && a.model ? (classOf('App\\Models\\' + a.model) as any).query().findOrFail(a.id) : a))))))
+/**
+ * دالّةُ خدمةٍ مولَّدة (‎WhatsAppAutomation::handle‎ وأخواتُها) من خارج القسم. الوسائط: ‎{model, id[, columns]}‎ صفٌّ يُقرأ، و‎{changed: [طلب، من، إلى]}‎ حدثُ ‎OrderStatusChanged‎؛
+ * ودالّةٌ تُنادى في السياق فتُعطي وسيطَها؛ و‎made‎ لدالّة كائنٍ لا صنف (المستمعُ ‎SendWhatsAppOnOrderStatus::handle‎).
+ */
+export const call = (cls: string, method: string, args: any[], made = false): Promise<any> => {
+  const row = (model: string, id: any, columns?: string[]) => {
+    const q = (classOf('App\\Models\\' + model) as any).query()
+    return (columns ? q.select(...columns) : q).findOrFail(id)
+  }
+  const arg = async (a: any) => {
+    if (typeof a === 'function') return a()
+    if (a === null || typeof a !== 'object') return a
+    if (a.model) return row(a.model, a.id, a.columns)
+    if (a.changed) return StdClass.of({ order: await row('Order', a.changed[0]), from: a.changed[1], to: a.changed[2] })
+    return a
+  }
+  return background(async () => {
+    const C = classOf(cls) as any
+    return (made ? new C() : C)[method](...(await Promise.all(args.map(arg))))
+  })
+}
 /** ‎InteractsWithQueue::release‎: صفٌّ جديدٌ بالحمولة والمحاولات نفسِها ومهلته، والأوّلُ يحذفه العامل */
 const handler = (name: string): Handler => ({
   async handle(x, job) {

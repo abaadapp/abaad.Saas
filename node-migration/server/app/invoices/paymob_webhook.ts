@@ -15,7 +15,6 @@ import { amount3 } from '../t3/money.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
 import { appKey, db, laravelBase } from '../t4/env.js'
-import { assertNoBoutique } from './boutique.js'
 import { Books, num, round3, roundTo, type Api, type Row } from './kit.js'
 import { ClosedPeriod } from './ledger.js'
 import { collect, PAYMOB } from './payments.js'
@@ -61,10 +60,7 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
         await x.update('customer_payment_links', l, paid, CASTS)
         return log('created', `دُفع رابط دفعٍ تجريبيّ عبر Paymob بمبلغ ${amount3(amount)} ${l.currency} — دفعة تجربة: لا تحصيل ولا قيد`)
       }
-      if (l.customer_invoice_id !== null) {
-        await assertNoBoutique(x, [l.customer_invoice_id])
-        await assertPortable(x, bid, [l.customer_invoice_id])
-      }
+      if (l.customer_invoice_id !== null) await assertPortable(x, bid, [l.customer_invoice_id])
       const { payment, excess } = await income(a, l, amount, transaction)
       const meta: Row | null = l.customer_invoice_id === null ? (l.meta === null ? null : metaOf(l)) : { loyalty: 'pending', ...metaOf(l) }
       await x.update('customer_payment_links', l, { ...paid, customer_payment_id: payment.id, meta: excess > 0.0005 ? phpJson({ ...meta, excess }) : meta && phpJson(meta) }, CASTS)

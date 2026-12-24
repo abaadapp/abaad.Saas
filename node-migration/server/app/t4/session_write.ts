@@ -21,18 +21,24 @@ const pack = (expr: string) => `translate(encode(convert_to((${expr})::text, 'ut
  * طلب قراءة/كتابة عاديّ: يحدّث النشاط ويعمّر الوميض. المنتهية لا تُحيا (الشرط داخل الجملة نفسها).
  * previous: يُكتب _previous كما يفعل Laravel في زيارات GET الكاملة (لا XHR) — منه يعود back().
  */
-export async function touchAndAge(sid: string, hasFlash: boolean, previous: { url: string; route: string } | null = null): Promise<boolean> {
-  if (!hasFlash && !previous) {
+export async function touchAndAge(sid: string, seen: Record<string, unknown> | null, previous: { url: string; route: string } | null = null): Promise<boolean> {
+  if (!seen && !previous) {
     const r = await db.query('update sessions set last_activity = $2 where id = $1 and last_activity >= $3', [sid, now(), alive()])
     return r.rowCount === 1
   }
-  const aged = hasFlash
-    ? `jsonb_set(${P} - array(select jsonb_array_elements_text(coalesce(${P} #> '{_flash,old}', '[]'::jsonb))), '{_flash}', jsonb_build_object('old', coalesce(${P} #> '{_flash,new}', '[]'::jsonb), 'new', '[]'::jsonb))`
-    : P
+  // ما قرأه هذا الطلبُ وحده يُحذف، وبقيمته التي قرأها: رسالةٌ كتبها طلبٌ آخر بعد القراءة تبقى للطلب التالي (كان كلُّ ما في old لحظةَ الحفظ يُحذف)
+  const gone = `array(select g.key from jsonb_each($5::jsonb) g where ${P} -> g.key is null or ${P} -> g.key = g.value)`
+  const kept = `(select coalesce(jsonb_agg(k.v), '[]'::jsonb) from jsonb_array_elements_text(coalesce(${P} #> '{_flash,old}', '[]'::jsonb) || coalesce(${P} #> '{_flash,new}', '[]'::jsonb)) k(v) where not (k.v = any(${gone})))`
+  const aged = seen ? `jsonb_set(${P} - ${gone}, '{_flash}', jsonb_build_object('old', ${kept}, 'new', '[]'::jsonb))` : P
   const r = await db.query(`update sessions set last_activity = $2, payload = ${pack(`(${aged}) || $4::jsonb`)} where id = $1 and last_activity >= $3`, [
-    sid, now(), alive(), JSON.stringify(previous ? { _previous: previous } : {}),
+    sid, now(), alive(), JSON.stringify(previous ? { _previous: previous } : {}), ...(seen ? [JSON.stringify(seen)] : []),
   ])
   return r.rowCount === 1
+}
+/** وميضُ الجلسة كما قرأه الطلبُ أوّلَه (المفتاحُ وقيمتُه)، أو null إن لم يكن فيها وميض */
+export function seenFlash(session: Record<string, any> | null | undefined): Record<string, unknown> | null {
+  const f = session?._flash ?? {}, old: string[] = f.old ?? []
+  return old.length || (f.new ?? []).length ? Object.fromEntries(old.map((k) => [k, session![k] ?? null])) : null
 }
 
 /** وميض للطلب التالي (redirect()->with / withErrors). */

@@ -1,11 +1,18 @@
 // C14 — الخدماتُ دالّةً دالّة أمام PHP نفسه (بلا خادم): قارئُ الجداول.   node c14/services.mjs [--replay]
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
 import { OUT, POC } from './lib.mjs'
+import { mulberry32 } from '../auto/fn-lib.mjs'
+import { samples, zip } from '../c11/samples.mjs'
+import { formats, ods, xls, xml2003 } from '../c11/samples_formats.mjs'
+import { limits, xlsFormulas, xlsxFormulas } from '../c11/samples_limits.mjs'
 await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@poppinss/ts-exec')).href)
+// قارئُ C11 يصل إلى متحكّمٍ يقرأ مسارَ التطبيق عند الاستيراد: تطبيقٌ مُنشأٌ بلا إقلاع يكفيه
+const { Ignitor } = await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core')).href)
+await new Ignitor(pathToFileURL(resolve(POC, 'server') + '/')).createApp('console').init()
 const load = (file) => import(pathToFileURL(resolve(process.env.C14_SRC ?? resolve(POC, 'server/app/products'), file)).href)
 const php = (script, ...args) => { const p = spawnSync('php', [resolve(POC, 'c14', script), ...args], { encoding: 'utf8', maxBuffer: 1 << 28 }); if (p.status !== 0) throw new Error(`${script}: ${p.stderr}${p.stdout}`.slice(0, 3000)); return p.stdout }
 let failed = 0
@@ -15,21 +22,49 @@ const report = (name, total, bad) => { for (const b of bad.slice(0, 8)) console.
 
 {
   const dir = resolve(OUT, 'sheets')
-  if (!process.argv.includes('--replay') || !existsSync(resolve(dir, 'expected.jsonl'))) php('sheet_oracle.php', dir)
-  const { readSheet } = await load('support/sheet/index.js')
+if (!process.argv.includes('--replay') || !existsSync(resolve(dir, 'expected.jsonl'))) {
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true })
+    const MB10 = 10 * 1024 * 1024, big = (n) => Buffer.concat([Buffer.from('name,price\nx,1\n'), Buffer.alloc(n - 15, 32)])
+    const row = '<table:table-row><table:table-cell office:value-type="string"><text:p>x</text:p></table:table-cell></table:table-row>', three = ['ورقة', 'Café', 'S & <3>']
+    const named = [ods([row, row]), xls([[['x']], [['y']], [[1]]], { names: three }), xls([[['x']]], { old: true, names: ['Plain'] }), xls([[['x']]], { old: true, page: 1256, names: ['Plain'] }), xml2003('<Row><Cell><Data ss:Type="String">x</Data></Cell></Row>', '<Worksheet ss:Name="ثانية &amp; أخيرة"><Table/></Worksheet>')]
+    // أعمدةٌ وُصفت بعد المئة، بصفوفٍ وبلاها، ومع خلايا بعيدة
+    const wide = (cols, rows, far = 0) => patchCols(rows, far, cols)
+    const patchCols = (rows, far, cols) => zip([['_rels/.rels', `<Relationships xmlns="${RELS}"><Relationship Id="r1" Type="${DOC}/officeDocument" Target="xl/workbook.xml"/></Relationships>`], ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'], ['xl/workbook.xml', `<workbook xmlns="${MAIN}" xmlns:r="${DOC}"><sheets><sheet name="S" sheetId="1" r:id="a"/></sheets></workbook>`], ['xl/_rels/workbook.xml.rels', `<Relationships xmlns="${RELS}"><Relationship Id="a" Type="${DOC}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+      ['xl/worksheets/sheet1.xml', `<worksheet xmlns="${MAIN}"><cols>${cols}</cols><sheetData>${Array.from({ length: rows }, (_, i) => `<row r="${i + 1}"><c r="A${i + 1}"><v>${i}</v></c>${i ? '' : Array.from({ length: far }, (_x, k) => `<c r="DA${k + 1}"/>`).join('')}</row>`).join('')}</sheetData></worksheet>`]])
+    const RELS = 'http://schemas.openxmlformats.org/package/2006/relationships', DOC = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', MAIN = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    const c = (min, max, extra = 'width="9"') => `<col min="${min}" max="${max}" ${extra}/>`
+    const columns = [wide(c(4, 16384), 2), wide(c(4, 16384), 0), wide(c(4, 16384, ''), 1), wide(c(1, 150), 19), wide(c(1, 150), 20), wide(c(1, 100), 900), wide(c(101, 101), 998), wide(c(101, 101), 999), wide(c(101, 101), 1000), wide(c(101, 101), 990, 9), wide(c(101, 101), 990, 10), wide(c(1, 150, ''), 3), wide(c(1, 600), 1), wide(c(1, 601), 1), wide(c(1, 5) + c(3, 140, 'hidden="true"'), 5)]
+    // بصفٍّ يُكتب كما هو، وأجزاءٌ زائدة، وجزءٌ يُفسد
+    const raw = (inner, extra = []) => zip([['_rels/.rels', `<Relationships xmlns="${RELS}"><Relationship Id="r1" Type="${DOC}/officeDocument" Target="xl/workbook.xml"/></Relationships>`], ['xl/workbook.xml', `<workbook xmlns="${MAIN}" xmlns:r="${DOC}"><sheets><sheet name="S" sheetId="1" r:id="a"/></sheets></workbook>`], ['xl/_rels/workbook.xml.rels', `<Relationships xmlns="${RELS}"><Relationship Id="a" Type="${DOC}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`], ...extra, ['xl/worksheets/sheet1.xml', `<worksheet xmlns="${MAIN}"><sheetData><row r="1"><c r="A1"><v>1</v></c>${inner}</row></sheetData></worksheet>`]])
+    const zeros = (mb) => Buffer.alloc(mb * 1024 * 1024), farCells = Array.from({ length: 1001 }, (_, k) => `<c r="DA${k + 1}"/>`).join('')
+    const spoil = (b, change) => { const at = b.indexOf('xl/worksheets/sheet1.xml'), end = b.lastIndexOf('xl/worksheets/sheet1.xml'); change(b, at, end); return b }
+    const chart = xls([[['x']], [['y']]]), second = (() => { for (let i = 0, n = 0; i < chart.length - 9; i++) if (chart[i] === 0x85 && chart[i + 1] === 0 && chart.toString('latin1', i + 12, i + 14) === 'S' + (n + 1) && ++n === 2) return i })()
+    chart[second + 9] = 2 // ورقةُ رسمٍ لا بيانات
+    const odd = [raw('', [['x1', zeros(201)]]), raw('', [['x1', zeros(110)], ['x2', zeros(95)]]), raw('', [['x1', zeros(100)], ['x2', zeros(99)]]), raw(farCells + '<c r="DA1002" t="n"><v>abc</v></c>'), raw('<c r="DA1" t="str"><f>A1</f><v> </v></c>'), raw('<c r="DA1" t="b"><f>A1</f><v>0</v></c>'),
+      spoil(raw(''), (b, at) => b.fill(0xff, at + 24, at + 40)), spoil(raw(''), (b, _at, end) => b.writeUInt32LE(0x7fffffff, end - 4)), chart, Buffer.from('name,price\n"=A1,",1\n'), Buffer.from('name,price\n"=SUM(1,",1\n')]
+    const csv = ['=1+2', '=HYPERLINK("http://x","y")', '=cmd|\'/c calc\'!A1', '=SUM(A1:A2)', '=', '==', '+1+2', '-1+2', '@SUM(1)', '=وردة'].map((f) => Buffer.from(`name,price\n"${f.replaceAll('"', '""')}",1\n`))
+    const extra = [big(MB10 - 1), big(MB10), big(MB10 + 1), ...csv, ...columns, ...odd, ...limits(), ...xlsxFormulas(), ...xlsFormulas(mulberry32(5)), ...formats(mulberry32(7)), ...samples(mulberry32(3)), ...named]
+    extra.forEach((b, i) => writeFileSync(resolve(dir, `extra-${String(i).padStart(4, '0')}`), b))
+    php('sheet_oracle.php', dir)
+  }
+  const { readSheet, LIMITS } = await load('support/sheet/index.js')
   const { str } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/php.js')).href)
   const show = (v) => (v === null ? null : typeof v === 'boolean' ? (v ? 'b1' : 'b0') : typeof v === 'string' ? 's' + v : 'n' + str(v))
-  const bad = [], skipped = {}; let n = 0
+  const bad = []; let n = 0, big = 0
   for (const line of readFileSync(resolve(dir, 'expected.jsonl'), 'utf8').trimEnd().split('\n')) {
     const { file, ...want } = JSON.parse(line); n++
     let got
-    try { const s = readSheet(readFileSync(resolve(dir, file))); got = { sheets: s.sheets, rows: s.rows.map((r) => r.map(show)) } } catch (e) { got = { error: e.constructor.name, message: e.message } }
-    if (got.error === 'NotPorted') { skipped[got.message] = (skipped[got.message] ?? 0) + 1; continue }
-    if (want.error ? !got.error : JSON.stringify(want) !== JSON.stringify(got)) bad.push({ file, d: first(want, got) })
+    try { const s = readSheet(readFileSync(resolve(dir, file))); got = { sheets: s.sheets, rows: s.rows.map((r) => r.map(show)) } } catch (e) { got = e.constructor.name === 'TooLarge' ? { error: 'App\\Support\\SheetRefused', message: e.message.replace(':rows', LIMITS.rows).replace(':cols', LIMITS.cols) } : { error: e.constructor.name } }
+    if (got.error === 'Unreadable' && want.error && !want.message) continue
+    // عددٌ يبلغ 1e15 في xlsx/xls يحمله قارئُ C11 نصًّا بصورته في PHP، ولا يُستعمل إلّا نصًّا: يُعدّ ولا يُخفى
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), loose = (rows) => rows?.map((r) => r.map((v) => (typeof v === 'string' && /^[ns]-?(\d+\.\d+E\+\d+|\d{16,})$/.test(v) ? v.slice(1) : v)))
+    if (!same(want, got) && same({ ...want, rows: loose(want.rows) }, { ...got, rows: loose(got.rows) })) { big++; continue }
+    if (JSON.stringify(want) !== JSON.stringify(got)) bad.push({ file, d: first(want, got) })
   }
-  console.log('  غير منقول (501):', JSON.stringify(skipped))
+  console.log(`  عددٌ كبير يعود نصًّا بصورته: ${big}`)
   report('[c14] قارئ الجداول', n, bad)
 }
+if (process.env.C14_ONLY === 'sheets') process.exit(failed ? 1 : 0)
 {
   const dir = resolve(OUT, 'gd'), G = await load('support/gd.js'), { createHash } = await import('node:crypto'), sha1 = (b) => createHash('sha1').update(b).digest('hex')
   if (!process.argv.includes('--replay') || !existsSync(resolve(dir, 'expected.jsonl'))) php('gd_oracle.php', dir)

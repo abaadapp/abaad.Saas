@@ -1,6 +1,7 @@
 #!/bin/bash
 # C8 — بذورُ القسم على لقطةٍ من قاعدة الفتحة وإعادتُها كما كانت. يكفيه مسارٌ خارجٌ لتوّه من setup.sh.
 #   c8/db.sh seed     القاعدةُ ⇐ ‎<db>_c8keep‎، ثمّ بذورُ C2 (إن غابت) فبذورُ C8، ثمّ الخوادم
+#                     C8_FOREIGN=1: ومعها صفوفٌ لغيرنا بمفاتيحنا (c8/foreign.sql) تُثبت الاستقلال
 #   c8/db.sh restore  يعيد القاعدة كما كانت ويحذف اللقطة
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
@@ -15,6 +16,7 @@ case "${1:-}" in
     free; if has "$KEEP"; then sql "drop database \"$DB\""; else sql "alter database \"$DB\" rename to \"$KEEP\""; fi
     free; sql "create database \"$DB\" template \"$KEEP\""
     [ "$("$PGBIN/psql" -d "$DB" -Atc 'select count(*) from businesses where id = 7')" = 1 ] || php c2/seed.php --big
+    [ -z "${C8_FOREIGN:-}" ] || "$PGBIN/psql" -d "$DB" -v ON_ERROR_STOP=1 -q -f c8/foreign.sql >/dev/null
     php t4/oracle.php >/dev/null; php c8/seed.php; "$PGBIN/vacuumdb" -q -z -d "$DB"
     bash servers.sh start ;;
   restore)

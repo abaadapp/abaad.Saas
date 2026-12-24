@@ -44,7 +44,7 @@ export function periodLabel(locale: Locale, p: Period): string {
 }
 
 // ───── Policy ─────
-const flag = async (key: string) =>
+export const flag = async (key: string) =>
   /^\s*(1|true|on|yes)\s*$/i.test((await platform(key, '1')) as string)
 const enabledFor = async (type: Type) =>
   (await flag('archive_enabled')) && (type === 'monthly' || (await flag('archive_weekly_enabled')))
@@ -145,7 +145,7 @@ function sheetsIn(path: string): string[] {
   }
 }
 /** BusinessArchive::withheldFrom — ورقةٌ في الملفّ (الرواتب) لا يقرؤها هذا المستخدم */
-function withheld(w: Web, path: string): string | null {
+export function withheld(w: Pick<Web, 'user' | 'locale' | 't'>, path: string): string | null {
   const gated = GATED as Record<string, string>
   const lacking = Object.keys(gated).filter((sheet) => !P.may(w.user!, gated[sheet]))
   const sheet = lacking.length ? sheetsIn(path).find((s) => lacking.includes(s)) : undefined

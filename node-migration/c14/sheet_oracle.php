@@ -14,6 +14,8 @@ use PhpOffice\PhpSpreadsheet\Spreadsheet;
 [, $dir] = $argv;
 @mkdir($dir, 0755, true);
 mt_srand(20261223);
+ini_set('memory_limit', '2G');
+app()->setLocale('ar');
 $n = 0;
 $files = [];
 $put = function (string $bytes, string $kind) use (&$n, &$files, $dir) {
@@ -131,6 +133,11 @@ $put(substr($foreign('<row r="1"><c r="A1"><v>1</v></c></row>'), 0, 300), 'xlsx'
 $put($zip(['a.txt' => 'x']), 'xlsx');
 $put("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".str_repeat("\0", 1000), 'xls');
 
+// ── ما يولّده Node قبلنا: صيغُ الملفّات الأخرى والحدودُ والصيغُ (‎c11/samples_*‎) وحجمُ الملفّ ──
+foreach (glob("$dir/extra-*") as $f) {
+    $files[] = basename($f);
+}
+
 $show = fn ($v) => match (true) {
     $v === null => null, is_bool($v) => $v ? 'b1' : 'b0', is_int($v), is_float($v) => 'n'.$v, default => 's'.$v,
 };
@@ -142,7 +149,7 @@ foreach ($files as $f) {
         $s = Sheet::spreadsheet("$dir/current");
         $row = ['sheets' => $s->getSheetNames(), 'rows' => array_map(fn ($r) => array_map($show, $r), $s->getActiveSheet()->toArray(null, true, false, false))];
     } catch (Throwable $e) {
-        $row = ['error' => $e::class];
+        $row = ['error' => $e::class] + ($e instanceof App\Support\SheetRefused ? ['message' => $e->getMessage()] : []);
     }
     fwrite($h, json_encode(['file' => $f] + $row, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)."\n");
 }

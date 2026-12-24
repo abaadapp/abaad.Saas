@@ -14,16 +14,9 @@ export function breaksParser(text: string): boolean {
     const m = TOKEN.exec(s)
     if (!m) return false
     if (m[1] || m[2] || m[3] === '(') {
-      if (operand) {
-        // معاملٌ يلي معاملًا: يُعدّ محرفُه الأوّلُ عاملًا
-        TOKEN.lastIndex = m.index + /^\s*/.exec(m[0])![0].length + 1
-        operand = false
-        continue
-      }
       if (m[1]) operand = true
       else open.push(m[2] !== undefined)
       empty = m[2] !== undefined && /^\s*\)/.test(s.slice(TOKEN.lastIndex))
-      if (empty) operand = true
     } else if (m[3] === ')') {
       if (!operand && !empty) return false
       open.pop()

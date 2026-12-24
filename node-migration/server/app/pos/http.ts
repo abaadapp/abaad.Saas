@@ -6,6 +6,7 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { flashInvalid, handle, trans, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
@@ -15,23 +16,23 @@ import { logActivity, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Shop } from '../settings/business.js'
 import { C as SC } from '../settings/constants.js'
 import { Abort, authProps, redirect, routeUrl, sendError, userOf } from '../settings/http.js'
-import { parseStr } from '../settings/php.js'
 import * as P from '../settings/permissions.js'
 import { exists } from './support/conn.js'
+import { normaliseQuery } from './support/query.js'
 import { amendSession } from '../settings/session.js'
 import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import type { Web } from '../shell/web.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { csrfOk, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
 import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
+import { availableIn, hit, tooMany } from '../shell/rate_limiter.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
-import { hit, tooMany } from './support/throttle.js'
 
 export type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Ctx = {
@@ -98,20 +99,22 @@ export const till =
 
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
 async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
-  const retry = await tooMany(db, prefix, userId, max)
-  if (retry !== null) {
+  const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
+  if (await tooMany(key, max)) {
+    const retry = await availableIn(key)
     ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', '0')
     ctx.response.header('Retry-After', String(retry)).header('X-RateLimit-Reset', String(Math.floor(Date.now() / 1000) + retry))
     if (isJson(ctx)) sendJson(ctx, 429, { message: 'Too Many Attempts.' })
     else ctx.response.status(429).header('content-type', 'text/html; charset=utf-8').send(C.ERROR_429)
     return true
   }
-  const left = max - (await hit(db, prefix, userId))
+  const left = max - (await hit(key, 60))
   ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', String(Math.max(0, left)))
   return false
 }
 
 async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: Entered): Promise<unknown> {
+  ctx.response.header('cache-control', 'no-cache, private') // افتراضيُّ Symfony لكلّ ردٍّ؛ والتغذياتُ والورقُ تكتب فوقه
   const route = ctx.route!.name!.split(':')[0]
   const write = !['GET', 'HEAD'].includes(ctx.request.method())
   const wantsJson = isJson(ctx)
@@ -125,10 +128,9 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
       : ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
   if (row && via === 'remember') return resume()
   if (sid) {
-    const f = session._flash ?? {}
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
-    const alive = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, visit ? { url, route } : null)
+    const alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
     if (!alive) row = null
     else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)
     else refreshCookies(ctx, auth.cookies)
@@ -313,7 +315,7 @@ const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js')
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)
   const at = url.indexOf('?')
-  const qs = at < 0 ? '' : parseStr(url.slice(at + 1))
+  const qs = at < 0 ? '' : normaliseQuery(url.slice(at + 1))
   return (at < 0 ? url : url.slice(0, at)) + (qs && '?' + qs)
 }
 async function render(c: Ctx, component: string, props: Record<string, any>) {

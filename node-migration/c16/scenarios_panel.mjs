@@ -15,7 +15,7 @@ export const graph = ({ waba = '610600000000009', phone = '619000000000009', app
     { url: `/${waba}/subscribed_apps`, method: 'POST', json: { success: true } },
     { url: `/${waba}/subscribed_apps`, method: 'GET', seq: subs === 'then' ? [{ json: { data: [] } }, { json: mine }] : subs === 'yes' ? [{ json: mine }] : [{ json: { data: [] } }] },
     { url: 'fields=is_on_biz_app', json: { is_on_biz_app: onApp, platform_type: platform } },
-    { url: '/routing_roles', json: { data: [{ role: 'customer_service', app_id: app }] } },
+    { url: '/routing_roles', json: { roles: ['customer_service'], is_standby: false } },
     { url: 'fields=primary_funding_id', json: funding ? { primary_funding_id: funding, id: waba } : { id: waba } },
     { url: `/${waba}?fields=`, json: { id: waba, name: 'W', owner_business_info: owner, ownership_type: type } },
     { url: '/register', json: { success: true } },

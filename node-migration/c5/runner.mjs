@@ -7,7 +7,9 @@ const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v),
   snapshot: (v, now) => v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => moment(t, now)) }
 const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
 /** لحظةٌ من هذا التشغيل: تُكتب بُعدًا عن الآن بالدقائق (الثواني بين تشغيل النظامين تختلف) */
-const moment = (v, now) => { const d = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')) - now, m = Math.round(d / 60000); return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
+// ما في البذور من لحظاتٍ قريبة واحدٌ للنظامين (القاعدةُ تُستعاد): يُقارَن بنصّه فلا تعبر به الدقيقة. وما كُتب بتوقيت UTC (‎now()‎ بلا منطقة) يظهر أقدمَ بأربع ساعات فيبقى بُعدًا عن الآن
+let seeded = 0
+const moment = (v, now) => { const at = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')), d = at - now, m = Math.round(d / 60000); if (at < seeded - 2000 && (m > -200 || m < -10000)) return v; return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
 const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 /** حمولةُ مهمّةٍ في الطابور: معرّفُها ولحظتُها وحدهما يختلفان */
 const job = (v, now) => { try { const p = JSON.parse(v); return p.uuid ? { ...p, uuid: '«uuid»', createdAt: Math.abs(p.createdAt * 1000 - now) < 60000 ? '«now»' : p.createdAt } : v } catch { return v } }
@@ -43,6 +45,7 @@ async function together(url, list, as, replies) {
   return Promise.all(ready.map((x) => hit(url, x, as)))
 }
 export async function side(url, def) {
+  seeded ||= Date.now()
   await state.restoreBaseline(); await rewind()
   await q("delete from cache where key like '%cache-pos-%'")
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
@@ -57,7 +60,7 @@ export async function side(url, def) {
       const r = await hit(url, s, def.as), who = s.as === undefined ? def.as : s.as
       // ما قيل للمستخدم بعد كلّ خطوة: الخطوةُ التالية تمحوه من الجلسة
       const p = who && def.steps.length > 1 ? await payload((await actor(who)).sid) : null
-      replies.push({ ...r, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
+      replies.push({ ...r, path: s.path, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
     }
   }
   const sessions = {}
@@ -102,6 +105,11 @@ export function judge(def, l, n) {
   // في السباق يُقارَن ما قيل للمتسابقين مجموعًا: مَن سمع أيَّها صدفة
   const heard = (s) => (def.mask ? mask(JSON.stringify(s)) : def.race ? Object.values(s).map((p) => (def.late ?? String)(JSON.stringify([p?.toast, p?.errors, p?._flash]))).sort() : s)
   eq('الجلسة', heard(l.sessions), heard(n.sessions))
+  // سطورُ الإضافات في فاتورة العميل: Laravel يقرأ إضافات البند بلا ORDER BY (C5-9)، فترتيبُها ترتيبُ القاعدة. السطرُ الأوّل في موضعه وما بعده مجموعةً
+  const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))] }
+  lined(l.rows); lined(n.rows)
+  // المستمعُ مسجَّلٌ مرّتين في Laravel (C5-10): محاولتُه الثانية يردّها الفهرسُ الفريد وتستهلك رقمًا من التسلسل
+  for (const side of [l, n]) side.rows.whatsapp_messages?.inserted.forEach((r) => delete r.id)
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })

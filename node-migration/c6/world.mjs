@@ -22,6 +22,8 @@ const PEOPLE = [
   // الاعتمادُ الثنائيّ: من يطلب ولا يعتمد، ومن يعتمد ولا يطلب، ومن يرى السجلّ
   ['c6_asks', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerInvoice.cancel', 'customerCreditNote.create', 'customerInvoice.editIssued'], permissions_known: '2027-01' }],
   ['c6_approves', { permissions: ['orders', 'financialCorrection.approve'], permissions_known: '2027-01' }],
+  // كلُّ أبواب التصحيح إلّا اعتمادَه (مختبرُ السياسات)
+  ['c6_fixes', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerInvoice.cancel', 'customerPayment.create', 'customerCreditNote.create', 'customerInvoice.editDraft', 'customerInvoice.editIssued', 'customerInvoice.editPaid', 'customerInvoice.correctPeriod'], permissions_known: '2027-01' }],
   ['c6_history', { permissions: ['orders', 'customerInvoice.history'], permissions_known: '2027-01' }],
   ['c6_nobiz', { business_id: null }],
 ]

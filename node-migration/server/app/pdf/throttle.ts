@@ -12,16 +12,21 @@ const val = async (k: string) => {
   return r ? Number(/^i:(-?\d+);$/.exec(r.value)?.[1] ?? 0) : null
 }
 const add = async (k: string, v: number) => ((await db.query(`${put} where cache.expiration <= $4`, [k, `i:${v};`, secs() + 60, secs()])).rowCount ?? 0) > 0
-/** ‎true‎ إن رُدّ الطلب بـ429. التوقيع: رقمُ المستخدم، أو ‎النطاق|العنوان‎ للزائر */
+/** ‎true‎ إن رُدّ الطلب بـ429 */
 export async function throttled(http: HttpContext, userId: unknown, max: number, prefix: string): Promise<boolean> {
-  const who = userId ? String(userId) : `|${http.request.ip()}`
+  const over = await exceeded(http, userId, max, prefix)
+  if (over) abortPage(http, 429)
+  return over
+}
+/** يعدّ ويكتب ترويساتِ العدّاد، و‎true‎ إن بُلغ الحدّ. التوقيع: رقمُ المستخدم، أو ‎النطاق|العنوان‎ للزائر */
+export async function exceeded(http: HttpContext, userId: unknown, max: number, prefix: string, domain = ''): Promise<boolean> {
+  const who = userId ? String(userId) : `${domain}|${http.request.ip()}`
   const key = C.CACHE_PREFIX + prefix + createHash('sha1').update(who).digest('hex')
   const head = (left: number) => http.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', String(Math.max(0, left)))
   if (((await val(key)) ?? 0) >= max) {
     const until = await val(`${key}:timer`)
     if (until !== null) {
       head(0).header('Retry-After', String(Math.max(0, until - secs()))).header('X-RateLimit-Reset', String(Math.max(until, secs())))
-      abortPage(http, 429)
       return true
     }
     await db.query('delete from cache where key = $1', [key])

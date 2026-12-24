@@ -39,7 +39,7 @@
 | DELETE | /admin/job-titles/{id} | admin.jobTitles.destroy | JobTitleController@destroy (app/Http/Controllers/Admin/JobTitleController.php:141) | كتابة غير ماليّة | مسجَّل |  |
 | PUT | /admin/job-titles/{id} | admin.jobTitles.update | JobTitleController@update (app/Http/Controllers/Admin/JobTitleController.php:103) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/language | admin.language.update | LanguageController@update (app/Http/Controllers/Admin/LanguageController.php:33) | كتابة غير ماليّة | مسجَّل |  |
-| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | مسجَّل | **غير مكتمل**: ‎501‎ لمتجرٍ له رقمُ واتساب خاصّ أو رابطُ ربطٍ حديث (مصادرُ الجرس الثلاثة في shell/bell.ts: C10/C16) |
+| GET | /admin/settings | admin.settings.index | PageController@settingsIndex (app/Http/Controllers/Admin/PageController.php:998) | قراءة | مسجَّل |  |
 | POST | /admin/settings | admin.settings.update | SettingController@update (app/Http/Controllers/Admin/SettingController.php:332) | كتابة غير ماليّة | مسجَّل |  |
 | POST | /admin/settings/accounting-policies | admin.settings.accountingPolicies.update | AccountingPolicyController@update (app/Http/Controllers/Admin/AccountingPolicyController.php:21) | مال/باقة | مسجَّل | يكتب صفَّ إعدادٍ وسطرَ سجلّ؛ وأثرُه على قيود ما يصدر بعده لمسار الدفتر |
 | GET | /admin/settings/customer-portal | admin.settings.portal.index | RibbonPortalController@settings (app/Http/Controllers/Admin/RibbonPortalController.php:76) | قراءة | مسجَّل |  |

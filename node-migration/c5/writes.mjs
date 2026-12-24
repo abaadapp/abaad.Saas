@@ -6,7 +6,8 @@ const want = (process.argv[2]?.startsWith('--') ? '' : process.argv[2] ?? '').sp
 const at = process.argv.indexOf('--shard'), [part, of] = at > 0 ? process.argv[at + 1].split('/').map(Number) : [1, 1]
 const pick = (all) => all.filter((d) => want.some((w) => d.name.startsWith(w))).filter((_, i) => i % of === part - 1)
 let failed = 0, n = 0, empty = 0
-await world(actorsOf(pick(scenarios({}))), async () => {
+// قبل البذر لا أرقامَ بعد فعددُ السيناريوهات أقلّ وتقسيمُها غيرُه: فاعلو الأجزاء كلِّها يدخلون قبل اللقطة
+await world(actorsOf(of > 1 ? scenarios({}) : pick(scenarios({}))), async () => {
   for (const def of pick(scenarios(id))) {
     let r
     try { r = await run(def) } catch (e) { r = { name: def.name, ok: false, diffs: [{ what: 'انقطع: ' + (e.stack ?? e).toString().slice(0, 400) }], statuses: [], node: [], wrote: '' } }

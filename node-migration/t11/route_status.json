@@ -53,7 +53,7 @@
  ],
  "GET admin/integrations/whatsapp-business": [
   "complete",
-  "26 سيناريو · 148 طلب صفحة"
+  "28 سيناريو · 148 طلب صفحة"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
   "complete",
@@ -93,7 +93,7 @@
  ],
  "POST admin/integrations/whatsapp/connect": [
   "complete",
-  "56 سيناريو"
+  "61 سيناريو"
  ],
  "POST admin/integrations/whatsapp/embedded-signup/callback": [
   "complete",
@@ -121,11 +121,11 @@
  ],
  "POST admin/integrations/whatsapp/test": [
   "complete",
-  "67 سيناريو"
+  "71 سيناريو"
  ],
  "GET admin/integrations/whatsapp": [
   "complete",
-  "81 سيناريو · 148 طلب صفحة"
+  "83 سيناريو · 148 طلب صفحة"
  ],
  "GET admin/integrations": [
   "complete",
@@ -208,8 +208,8 @@
   "28 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-link": [
-  "partial501",
-  "مطابقٌ (6 سيناريوهات)، لكنّه يُصدر فاتورةً وقيدًا (`WhatsAppOrderCheckout::issue`) — موقوفٌ على جواب المنسّق (PROGRESS §7)"
+  "complete",
+  "42 سيناريو · منها تزامن"
  ],
  "POST admin/whatsapp-inbox/{chat}/order/resend-paid": [
   "complete",
@@ -277,6 +277,6 @@
  ],
  "POST webhooks/whatsapp": [
   "complete",
-  "395 سيناريو · منها تزامن"
+  "438 سيناريو · منها تزامن"
  ]
 }

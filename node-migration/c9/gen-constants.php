@@ -32,6 +32,7 @@ foreach (['privacy', 'deletion', 'terms'] as $kind) foreach (['ar', 'en'] as $la
     for ($i = 0; $i < 16; $i++) $all[] = $m->invoke(null, ['orders' => (bool) ($i & 8), 'card' => (bool) ($i & 4), 'whatsapp' => (bool) ($i & 2), 'analytics' => (bool) ($i & 1)]);
     foreach (array_keys($all[0]) as $k) { $vals = array_map(fn ($a) => $a[$k], $all); $set = []; foreach ($vals as $v) if (! in_array($v, $set, true)) $set[] = $v; $out['LEGAL'][$kind][$lang][] = count($set) === 1 ? $set[0] : [$set, implode('', array_map(fn ($v) => array_search($v, $set, true), $vals))]; }
 }
+$out['cors'] = config('cors');
 $out['APP_TZ'] = config('app.timezone');
 $out['CACHE_PREFIX'] = config('cache.prefix');
 $file = dirname(__DIR__).'/server/app/website/constants.ts';

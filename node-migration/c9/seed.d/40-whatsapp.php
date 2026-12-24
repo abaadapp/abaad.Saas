@@ -15,3 +15,5 @@ foreach ([['مرسلة', 'done', 0], ['تُرسل', 'sending', 0], ['مجدول�
     $id["wc$k"] = $c->id; foreach (['sent', 'failed', 'pending'] as $j => $rs) Wr::create(['business_id' => 1, 'campaign_id' => $c->id, 'customer_id' => $cw[$j]->id, 'phone' => '9689123000'.($j + 1), 'name' => 'x', 'status' => $rs, 'sent_at' => $rs === 'sent' ? now()->subDays(8) : null, 'error_code' => $rs === 'failed' ? '131026' : null]);
 }
 DB::table('whatsapp_campaigns')->update(['created_at' => now()->subDays(8)]);
+// العددُ الذي يؤكّده صاحبُ الحملة: من Laravel نفسه، فلا يتبدّل بزيادةٍ في بذور غيرنا
+$id['wa_n'] = count(App\Support\WhatsAppCampaignAudience::resolve(Bw::find(1), App\Support\WhatsAppCampaignAudience::clean(Bw::find(1), ['segment' => 'all', 'days' => 90, 'quiet_days' => 0]))['people']);

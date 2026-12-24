@@ -9,10 +9,12 @@ const at = process.argv.indexOf('--only'), only = at > 0 ? new RegExp(process.ar
 const parts = only ? [] : [0, 1].map((p) => resolve(OUT, `mutants-${process.argv.includes('--last') ? 'last-' : ''}${p}.json`)).filter(existsSync).map((f) => JSON.parse(readFileSync(f, 'utf8')))
 let left = parts.flatMap((p) => [...p.survived.map((m) => ({ ...m, was: 'survived' })), ...p.untouched.map((m) => ({ ...m, was: 'untouched' }))])
 cpSync(SRC, COPY, { recursive: true })
+// C11_AGAIN نمط: ما لا يطابقه من الملفّات يُعاد منه ما بقي في mutants-vectors.json وحده
+const AGAIN = process.env.C11_AGAIN ? new RegExp(process.env.C11_AGAIN) : null, known = new Set(AGAIN ? JSON.parse(readFileSync(resolve(OUT, 'mutants-vectors.json'), 'utf8')).map((m) => `${m.file}:${m.kind}:${m.text}:${m.to}`) : [])
 const verdict = new Map(), fell = new Set()
 try {
   const sites = instrument(COPY)
-  if (only) left = sites.map((m, n) => ({ ...m, n, was: 'untouched' })).filter((m) => m.file && only.test(m.file))
+  if (only) left = sites.map((m, n) => ({ ...m, n, was: 'untouched' })).filter((m) => m.file && only.test(m.file) && (!AGAIN || AGAIN.test(m.file) || known.has(`${m.file}:${m.kind}:${m.text}:${m.to}`)))
   // ترقيمُ الطفرات يتبدّل بتبدّل ملفٍّ آخر: يُعثر عليها بملفّها ونصّها وناتجها
   const taken = new Set()
   for (const m of left) {

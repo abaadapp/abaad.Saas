@@ -997,7 +997,8 @@ export const intval = (x: any): number => int(x)
 export const floatval = (x: any): number => num(x)
 export const strval = (x: any): string => s(x)
 export const boolval = (x: any): boolean => t(x)
-export const random_int = (a: any, b: any): number => randomInt(int(a), int(b) + 1)
+/** ومدًى أوسعُ من 2^48 (‎PHP_INT_MAX‎ في مفتاح إرسال العرض) لا تقبله ‎randomInt‎: عشوائيٌّ من 52 بتًّا */
+export const random_int = (a: any, b: any): number => (int(b) - int(a) < 2 ** 48 - 1 ? randomInt(int(a), int(b) + 1) : int(a) + randomInt(2 ** 26) * 2 ** 26 + randomInt(2 ** 26))
 
 // ── الأنواع
 export const is_array = (x: any): boolean => x instanceof PArr

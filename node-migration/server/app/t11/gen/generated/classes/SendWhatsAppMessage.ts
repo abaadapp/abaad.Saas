@@ -5,6 +5,7 @@ import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { Business } from './Business.js'
 import { WhatsAppQuota } from './WhatsAppQuota.js'
+import { Refusal } from './Refusal.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
@@ -52,7 +53,7 @@ if (R.t($business)) {
 (await WhatsAppQuota.release($business, R.prop($message, "quota_source")));
 }
 }
-(await R.call(R.call($message, "forceFill", [R.m(["status", WhatsAppStatus.FAILED], ["quota_consumed", false], ["quota_source", null], ["failed_at", F.now()], ["error_code", "job_failed"], ["error_message", F.mb_substr(R.call($e, "getMessage", []), 0, 500)])]), "save", []));
+(await R.call(R.call($message, "forceFill", [R.m(["status", WhatsAppStatus.FAILED], ["quota_consumed", false], ["quota_source", null], ["failed_at", F.now()], ["error_code", "job_failed"], ["error_message", F.mb_substr(Refusal.message($e), 0, 500)])]), "save", []));
   }
 
   async handle(): Promise<any> {

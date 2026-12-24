@@ -22,6 +22,7 @@ import { GiftCardProduct } from './GiftCardProduct.js'
 import { Vat } from './Vat.js'
 import { InvoiceLineDetails } from './InvoiceLineDetails.js'
 import { WebCheckout } from './WebCheckout.js'
+import { Refusal } from './Refusal.js'
 import { WhatsAppOrderReplies } from './WhatsAppOrderReplies.js'
 import { DeliverySchedule } from './DeliverySchedule.js'
 import { ShopClock } from './ShopClock.js'
@@ -187,7 +188,7 @@ return (await WebCheckout.quote($business, WhatsAppOrderCheckout.payload($cart, 
 if (R.isA($e, "Illuminate\\Validation\\ValidationException")) {
 return R.s(((await R.call(R.call(F.collect(R.call($e, "errors", [])), "flatten", []), "first", [])) ?? R.call($e, "getMessage", [])));
 }
-return R.call($e, "getMessage", []);
+return Refusal.message($e);
   }
 
   static async summary($business: any, $session: any, $preview: any, $lang: any): Promise<any> {

@@ -1,16 +1,19 @@
 // C16 — طفراتُ المولَّد: كلُّ شرطٍ في شيفرة القسم يُقلب في خادم Node الحيّ (وفي عامل المهامّ)، ويجب أن يفترق جانبُ Node عن نفسِه السليمة — وهي المطابِقةُ لـLaravel في writes/pages — في سيناريو واحدٍ على الأقلّ:
 // الردّ، والجلسة، وكلُّ جدول، والذاكرة، والأقفال، والقرص، والنداءاتُ الخارجة.   bash c16/mutate.sh   (لا يُشغَّل مباشرةً: يلزمه خادمٌ بنسخةٍ مُطفَّرة)
+//   C16_SENDERS=1: إرسالا المنصّة وحدهما بعالمهما (c16/senders.mjs)
 //   C16_IDS=ملفّ JSON بأرقامٍ تُعاد وحدها   C16_SHARD=k/n   C16_CAP=200 (أكثرُ ما يُجرَّب للطفرة الواحدة من حالاتٍ بلغتها، الأخصُّ أوّلًا)   C16_ONLY=نمطُ الشرط
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import scenarios, { actorsOf } from './scenarios.mjs'
+import section, { actorsOf } from './scenarios.mjs'
+import senders from './scenarios_senders.mjs'
 import { igGraph } from './scenarios_panel.mjs'
 import { cases as pages, users } from './pages.mjs'
 import { cases as headerCases, shape as headerShape } from './headers.mjs'
 import { alike, side, stateless } from './runner.mjs'
-import { actor, fetchPage, id, N, OUT, POC, q, state, stub, world } from './world.mjs'
-const HAND = !!process.env.C16_HAND, [k, n] = (process.env.C16_SHARD ?? '0/1').split('/').map(Number), CAP = Number(process.env.C16_CAP ?? (process.env.C16_HAND ? 2000 : 200)), only = new RegExp(process.env.C16_ONLY ?? (process.env.C16_HAND ? '.' : 'WhatsApp|Instagram|ChannelAutomations|AutomationsController|KeywordMatch|Integration|^config|^view'))
+import { actor, fetchPage, id, N, OUT, POC, q, seedSenders, state, stub, world } from './world.mjs'
+const SENDERS = !!process.env.C16_SENDERS, scenarios = SENDERS ? senders : section
+const HAND = !!process.env.C16_HAND, [k, n] = (process.env.C16_SHARD ?? '0/1').split('/').map(Number), CAP = Number(process.env.C16_CAP ?? (process.env.C16_HAND ? 2000 : 200)), only = new RegExp(process.env.C16_ONLY ?? (process.env.C16_HAND ? '.' : SENDERS ? 'SignupQuoteWhatsApp|InvoiceSends|SendSignupQuote|SendPlatformInvoice|SubscriptionFile|SignupDocuments' : 'WhatsApp|Instagram|ChannelAutomations|AutomationsController|KeywordMatch|Integration|^config|^view'))
 const LIST = JSON.parse(readFileSync(resolve(POC, 'server/app/t11/gen/generated/mutants.json'))), HITS = resolve(OUT, 'hits.txt'), DONE = resolve(OUT, `mut-${k}.jsonl`)
 process.env.C16_HITS = HITS
 const control = async (m) => (await fetch(`http://127.0.0.1:${process.env.C16_MUT_PORT}/${m}`, { signal: AbortSignal.timeout(5000) })).json()
@@ -42,8 +45,9 @@ const once = async (c, m) => {
 }
 const first = (a, b, p = '') => { if (alike(a, b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') for (const x of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[x], b[x], `${p}.${x}`); if (d) return d } return `${p}: ${JSON.stringify(a)?.slice(0, 160)} ≠ ${JSON.stringify(b)?.slice(0, 160)}` }
 const t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0)
-await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
-  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job || s.call).length })), ...pages().flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
+await world([...new Set([...(SENDERS ? ['super', 'psales'] : actorsOf(scenarios({}))), ...users])], async () => {
+  if (SENDERS) await seedSenders()
+  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job || s.call).length })), ...(SENDERS ? [] : pages()).flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
   if (HAND) all.push(...headerCases().map((c) => ({ head: c, cost: 0, name: `ترويسات ${c.method ?? 'GET'} ${c.path.slice(0, 60)} [${c.as ?? ''}] ${Object.keys(c.headers ?? {})}` })))
   if (process.env.C16_CASES) all.splice(0, all.length, ...all.filter((c) => new RegExp(process.env.C16_CASES).test(c.name)))
   const base = [], hit = new Map(), size = []

@@ -1,4 +1,5 @@
 /** C15 — باني الاستعلام والنموذج بما تقرؤه الأوراق. SQL بالشكل الذي يكتبه Laravel (الترتيبُ بلا ORDER BY يتبع الخطّة نفسها)، والأنواعُ كما يعطيها PDO. */
+import { permissionList } from '../../../shell/permission_list.js'
 import {
   arr,
   cmp,
@@ -1442,6 +1443,8 @@ export class Model {
         return t(v)
       case 'decimal':
         return decimal(s(v), int(arg))
+      case 'App\\Casts\\PermissionList': // قائمةٌ رمّزتها استعادةٌ قديمةٌ مرّتين تُقرأ كما هي
+        return json_decode(JSON.stringify(permissionList(v)), true)
       case 'array':
       case 'json':
         return typeof v === 'string' ? json_decode(v, true) : v
@@ -1476,7 +1479,8 @@ export class Model {
       mu.call(this, v)
       return this
     }
-    if (v !== null && ['array', 'json', 'object', 'collection'].includes(c))
+    if (c === 'App\\Casts\\PermissionList') { const list = permissionList(v instanceof PArr ? json_encode(v) : v); v = list === null ? null : JSON.stringify(list) }
+    else if (v !== null && ['array', 'json', 'object', 'collection'].includes(c))
       v = json_encode(v instanceof Collection ? v.a : v)
     else if (v !== null && v !== undefined && c === 'encrypted') v = encrypt(v instanceof PArr ? json_encode(v) : s(v))
     else if (v !== null && /^(date|datetime|immutable_date|immutable_datetime)$/.test(c))

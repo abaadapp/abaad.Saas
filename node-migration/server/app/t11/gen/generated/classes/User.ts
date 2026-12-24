@@ -8,7 +8,7 @@ import { R, F, Storage } from '../../runtime/index.js'
 
 export class User extends R.Model {
   static fqcn = "App\\Models\\User"
-  static meta = {"table":"users","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","email_verified_at":"datetime","hired_on":"date","left_on":"date","covered_by_art61":"boolean","social_protection_covered":"boolean","recovery_email_verified_at":"datetime","last_login_at":"datetime","password":"hashed","permissions":"array","dashboard_money":"boolean","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\User","foreign":"user_id","fillable":[],"with":[],"appends":[],"events":false}
+  static meta = {"table":"users","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","email_verified_at":"datetime","hired_on":"date","left_on":"date","covered_by_art61":"boolean","social_protection_covered":"boolean","recovery_email_verified_at":"datetime","last_login_at":"datetime","password":"hashed","permissions":"App\\Casts\\PermissionList","dashboard_money":"boolean","deleted_at":"datetime"},"defaults":{},"softDeletes":true,"morph":"App\\Models\\User","foreign":"user_id","fillable":[],"with":[],"appends":[],"events":false}
 
   async allows($section: any): Promise<any> {
 let $manual: any, $allowed: any; $section = R.s($section); 

@@ -24,8 +24,9 @@ return [
         'App\\Models\\CrmLead::tasks', // اسمُه نصٌّ في withMin('tasks as …') فلا يراه المولّد
         'App\\Http\\Middleware\\HandleInertiaRequests::share', // C13: ما تحمله كلُّ شاشةٍ للتاجر (العملة والفرع والاشتراك والجرس…) — shell/shared_props.ts
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
-        ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']), 'App\\Jobs\\SendWhatsAppMessage::failed',
+        ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp']), 'App\\Support\\Signup\\SignupQuoteWhatsApp::send', 'App\\Support\\Platform\\InvoiceSends::send', $C.'PdfController::platformInvoice', // إرسالا المنصّة: عرضُ التسجيل وفاتورةُ الاشتراك
+        'App\\Jobs\\SendWhatsAppMessage::failed',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
-    'views' => ['instagram.deletion', 'documents.v1.customer-invoice'], // الثاني: ورقةُ «وصلت دفعتك» في SendWhatsAppMessage,
+    'views' => ['instagram.deletion', 'documents.v1.customer-invoice', 'pdf.platform-agreement', 'pdf.platform-document'], // الأخيران: اسمُهما يُختار وقتَ التشغيل (PlatformDocuments::paper). و الثاني: ورقةُ «وصلت دفعتك» في SendWhatsAppMessage,
 ];

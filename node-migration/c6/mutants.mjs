@@ -392,14 +392,14 @@ export default [
   // لا يُبلغ اليوم فلا طفرةَ له: ‎ClosedPeriod::render‎ من فعلٍ مولَّد، وتبديلُ عميل مسودّةٍ عليها نقاط (كلاهما خلف سياسة التعديل المطفأة)، ونقطةُ حفظٍ تفشل ثمّ تُكمل المعاملة؛ وفكُّ مفتاح Paymob يُسأل عن وجوده وحده
   // ── الأفعالُ المولَّدة: الجسرُ والأحداثُ والأبواب ──
   [BR, 'if (table && !QUIET.has(table)) asker.wrote()', '', 'save/مسودّة'],
-  [BR, 'throw Object.assign(', 'throw e; Object.assign(', 'save/النموذجُ نفسُه معًا'],
+  [BR, 'throw Object.assign(', 'throw e; Object.assign(', 'save/ومعها رابطٌ وعطبٌ'],
   [BR, 'input.door = c', '', 'save/ومعها رابط'],
   [BR, "if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) throw new Abort(404)", '', 'remind/كلُّ'],
   [BR, '...(errors && !input && { input: false as const })', '', 'prep/'],
   [BR, "if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)", '', 'save/ومعها رابطٌ رُفض'],
   [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
   [RT, 'if (!(given instanceof R.PArr))', 'if (true)', 'prep/تعديلُ'],
-  [RT, 'if (e instanceof NotPorted) throw e\n            late = e', 'late = e', 'prep/البدءُ'],
+  // أُزيلت طفرةُ ‎NotPorted‎ بعد التثبيت: لم يعد ما بعده يرميه وطابورُ الاختبار في القاعدة (قتلتها ‎prep/البدء‎ يوم كان جوابُ واتساب الآليّ 501)
   [RT, 'await base.DB.transaction(queue[i])', 'await Promise.resolve()', 'prep/مع الحفظ والتحصيل'],
   [RT, 'if (this.n !== BigInt.asIntN(64, this.n))', 'if (false)', 'save/مالٌ'],
   [RT, "this.file.guessExtension(), path", "'bin', path", 'files/رفعٌ'],

@@ -40,6 +40,7 @@ export default function forms(id, add, { post, put, del, get, en }) {
   add('save/سدّدتها النقاطُ كلَّها وطلب رابطًا', 'admin_a', save({ issue: true, payment_link: true, redeem_points: 1000, items: [item('صغيرة', 1, 9.523)] }), { before: [...loyal, ...set('loyalty_redeem_max_pct', '100')] })
   add('save/ومعها رابط', 'admin_a', save({ issue: true, payment_link: true }))
   add('save/ومعها رابطٌ رُفض', 'admin_a', save({ issue: true, payment_link: true }), { stub: 'detail' })
+  add('save/ومعها رابطٌ وعطبٌ في القاعدة: الفاتورةُ باقيةٌ ويُقال', 'admin_a', [{ sql: 'alter table customer_payment_links add constraint c6_broken check (false) not valid' }, save({ issue: true, payment_link: true }), { sql: 'alter table customer_payment_links drop constraint c6_broken' }], { textOnly: true })
   add('save/رابطٌ لا يصحّ', 'admin_a', [save({ payment_link: true }), save({ issue: true, payment_link: true, payment_method: 'نقدي' }), { sql: 'update payment_gateways set active = false' }, save({ issue: true, payment_link: true })])
   add('save/لعميل الجار ومحذوفٍ وغائب', 'admin_a', [save({ customer_id: customer.other }), save({ customer_id: customer.gone }), save({ customer_id: 999999 }), save({ customer_id: 'x' }), save({ customer_id: null })])
   add('save/عميلٌ موقوف', 'admin_a', save({ issue: true }), { before: `update customers set alert_type = 'block', alert_reason = 'متأخّر' where id = ${customer.hotel}` })

@@ -49,7 +49,7 @@
 3. **In progress**
    - C8's full suite on the merged tree at `89f4d5bb2`'s parent: services 31,561, access 1,625, pages 3,016, races 184: 0 different; writes 1,359, 1 different (429 headers, now ج٨-٧). The suite is running again on the generated order edits.
    - Mutants of the generated edit code: running.
-   - `run-all.sh` on `12ba0e7bc`, never restarted. Pass: 12 suites up to C2, and C7. Fail: T3D (below), T5A and T5lang (C4), C1 (`libfaketime` missing), C3, C4, C5, C6; owners told, with the note that the commit is older than their newest code. C8 onward still running.
+   - `run-all.sh` on `12ba0e7bc`, never restarted. Pass: 12 suites (11 up to C2, and C7). Fail: T3D (below), T5A and T5lang (C4), C1 (`libfaketime` missing), C3, C4, C5, C6; owners told, with the note that the commit is older than their newest code. C8 onward still running.
 
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.

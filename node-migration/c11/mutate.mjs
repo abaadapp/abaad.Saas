@@ -26,7 +26,7 @@ async function restart() {
   throw new Error('لم يُقلع الخادم: ' + readFileSync(resolve(POC, 'results/adonis-serve.log'), 'utf8').slice(-1500))
 }
 mkdirSync(KEEP, { recursive: true }); cpSync(DIR, KEEP, { recursive: true })
-const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), survived = [], untouched = []; let killed = 0, list = []
+const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), survived = [], untouched = []; let killed = 0, flaky = 0, list = []
 try {
   const sites = instrument(DIR)
   await restart()
@@ -53,12 +53,17 @@ try {
       for (const d of pick) {
         NODE.headers = { 'x-c11-mutant': String(m.n), 'x-c11-run': 'm' }
         // طفرةٌ لا يعود معها الردّ (اتّصالٌ لا يُردّ إلى المجمّع): قُتلت، والخادمُ يُعاد
+        const shot = async () => {
         let timer; const late = new Promise((r) => { timer = setTimeout(() => r({ ok: false, hung: true }), 15000) })
         const work = side(N, d).then((n) => compare(d, d.l, n), () => ({ ok: false })), r = await Promise.race([work, late]); clearTimeout(timer)
         if (r.hung) { await restart(); await work }
+        return r }
+        let r = await shot()
+        // القتلُ يُعاد ليُعتمد: سيناريو يختلف مرّةً ولا يعود يختلف متقلّبٌ لا قاتل (والمتزامنُ توقيتُه يقرّر، فله ثلاثُ محاولات)
+        if (!r.ok && !LOCKS) { const first = r; r = await shot(); if (r.ok) { flaky++; console.log(`متقلّب «${d.name}» مع ${m.file}:${m.line}: ${JSON.stringify(first.diffs ?? first).slice(0, 1200)}`) } }
         if (!r.ok) { dead = d.name; break }
       }
-      if (dead) { killed++; if (LINE || LOCKS) console.log(`قُتلت ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to} بـ«${dead}»`) }
+      if (dead) { killed++; if (LINE || LOCKS || LEFT) console.log(`قُتلت ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to} بـ«${dead}»`) }
       else { survived.push({ ...m, by: pick.length }); console.log(`نجت  ${m.file}:${m.line} [${m.kind}] «${m.text}» ⇒ ${m.to} (${pick.length} من ${all.length})`) }
     }
   })
@@ -66,5 +71,5 @@ try {
   cpSync(KEEP, DIR, { recursive: true }); await restart()
 }
 writeFileSync(resolve(OUT, `mutants-${LOCKS ? (LEFT ? 'race' : 'locks') : (LEFT ? 'last-' : '') + part}.json`), JSON.stringify({ total: list.length, killed, survived, untouched, ...(LOCKS ? { list } : {}) }, null, 1))
-console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length} — ${secs()}s`)
+console.log(`[c11] الطفرات ${part}/${parts} — ${list.length}: قُتلت ${killed}، ناجية ${survived.length}، لم يبلغها سيناريو ${untouched.length}، متقلّب ${flaky} — ${secs()}s`)
 process.exit(0)

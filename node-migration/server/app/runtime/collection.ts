@@ -1,4 +1,5 @@
 /** C15 — Collection: ما تستعمله الأوراق. كلُّ دالّةٍ تأخذ نداءً تعمل به متزامنًا أو بوعد (run) */
+import { randomInt } from 'node:crypto'
 import {
   arr,
   at,
@@ -428,6 +429,12 @@ export class Collection {
   }
   sortDesc() {
     return this.ord(null, true)
+  }
+  /** ‎Arr::shuffle‎: عشوائيٌّ حقًّا (‎Randomizer‎) — والبذرةُ التي تُمرَّر إليه يهملها Laravel */
+  shuffle() {
+    const v = this.a.vals()
+    for (let i = v.length - 1; i > 0; i--) { const k = randomInt(i + 1); [v[i], v[k]] = [v[k], v[i]] }
+    return this.mk(l(...v))
   }
   reverse() {
     return this.same(m(...[...this.a].reverse()))

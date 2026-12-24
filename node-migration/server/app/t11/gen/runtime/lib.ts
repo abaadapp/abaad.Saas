@@ -1,7 +1,9 @@
 /** C15 — دوالُّ PHP وLaravel العامّة التي تستعملها الأوراق، باسمها. اسمٌ محجوزٌ في JS يُذيَّل بـ_ */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { WIDE } from '../tables.js'
-import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { conf } from '../conf.js'
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join as pjoin } from 'node:path'
 import { roundN } from '../../../t5/round.js'
@@ -504,6 +506,22 @@ export const ctype_alnum = (x: any): boolean => typeof x === 'string' && /^[A-Za
 export const is_file = (x: any): boolean => existsSync(s(x)) && statSync(s(x)).isFile()
 export const file_get_contents = (x: any): any => readFileSync(s(x))
 export const unlink = (x: any): boolean => { unlinkSync(s(x)); return true }
+export const is_readable = (x: any): boolean => { try { accessSync(s(x), constants.R_OK); return true } catch { return false } }
+/** ‎storage_path‎: مجلّدُ التخزين المشترك (كما في conf.storage) */
+export const storage_path = (x: any = ''): string => pjoin(conf.storage('local'), '../..', s(x))
+/** قاموسُ الشاشة تكتبه السلاسلُ (t5/lang.ts): لا يُقرأ من هنا */
+export const lang_path = (_x: any = ''): string => { throw new Error('C13: lang_path — القاموسُ من t5/lang.ts') }
+/** بايتاتٌ نصًّا كما يحملها ‎bytes()‎: ما فوق 127 بديلٌ منفرد */
+const raw = (xs: number[]) => xs.map((n) => String.fromCharCode(n < 128 ? n : 0xdc00 + n)).join('')
+/** بايتاتُ العنوان نصًّا (4 أو 16)، وfalse لما ليس عنوانًا */
+export const inet_pton = (x: any): any => {
+  const v = s(x), kind = isIP(v)
+  if (kind === 4) return raw(v.split('.').map(Number))
+  if (kind !== 6 || v.includes('%')) return false
+  const tail = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v), full = tail ? `${tail[1]}${((+tail[2] << 8) | +tail[3]).toString(16)}:${((+tail[4] << 8) | +tail[5]).toString(16)}` : v
+  const [a, b] = full.split('::').map((p) => (p === '' ? [] : p.split(':'))), words = b === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill('0'), ...b]
+  return raw(words.flatMap((w) => { const n = parseInt(w, 16); return [n >> 8, n & 255] }))
+}
 export const sys_get_temp_dir = (): string => tmpdir()
 export const tempnam = (d: any, p: any): string => pjoin(mkdtempSync(pjoin(s(d), s(p))), 'f')
 export const class_exists = (_: any): boolean => true
@@ -1219,4 +1237,41 @@ export const basename = (x: any, suffix: any = ''): string => {
   const v = s(x).replace(/\/+$/, '').split('/').pop() ?? ''
   const e = s(suffix)
   return e !== '' && v !== e && v.endsWith(e) ? v.slice(0, -e.length) : v
+}
+
+/** ‎mt_srand/mt_rand‎: مولِّدُ MT19937 كما يبذره PHP 7.1 فما فوق ويقصره على مدًى بلا انحياز. حالتُه تموت مع الطلب */
+type Twister = { s: Uint32Array; i: number }
+const twister = (): Twister => {
+  const memo = ctx().memo!
+  if (!memo.has('mt')) memo.set('mt', seeded(randomInt(0x100000000)))
+  return memo.get('mt')
+}
+const seeded = (seed: number): Twister => {
+  const a = new Uint32Array(624)
+  a[0] = seed
+  for (let i = 1; i < 624; i++) a[i] = Math.imul(1812433253, a[i - 1] ^ (a[i - 1] >>> 30)) + i
+  return { s: a, i: 624 }
+}
+const draw = (m: Twister): number => {
+  if (m.i >= 624) {
+    const a = m.s
+    for (let k = 0; k < 624; k++) { const y = (a[k] & 0x80000000) | (a[(k + 1) % 624] & 0x7fffffff); a[k] = a[(k + 397) % 624] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0) }
+    m.i = 0
+  }
+  let y = m.s[m.i++]
+  y ^= y >>> 11; y ^= (y << 7) & 0x9d2c5680; y ^= (y << 15) & 0xefc60000; y ^= y >>> 18
+  return y >>> 0
+}
+export const mt_srand = (seed: any = null): void => void ctx().memo!.set('mt', seeded(Number(BigInt.asUintN(32, BigInt(int(seed))))))
+export const mt_rand = (min: any = null, max: any = null): number => {
+  const m = twister()
+  if (min === null) return draw(m) >>> 1
+  const from = int(min), size = int(max) - from + 1
+  if (size < 1) throw new PhpError('ValueError', 'mt_rand(): Argument #2 ($max) must be greater than or equal to argument #1 ($min)')
+  if (size > 0xffffffff) throw new PhpError('Error', 'mt_rand over 32 bits is not ported')
+  let r = draw(m)
+  if (Number.isInteger(Math.log2(size))) return from + (r % size)
+  const limit = 0xffffffff - (0xffffffff % size) - 1
+  while (r > limit) r = draw(m)
+  return from + (r % size)
 }

@@ -6,7 +6,7 @@
 //     expect?:{status}, normalise?:{ ignoreColumns:{table:[col]}, reason:'…' } }
 // السلاسل تقبل {{var}}. «المطبِّعات» (توحّد ما يختلف حتمًا) مسمّاة أدناه ومبرَّرة وتُطبع في كلّ تقرير.
 import { L, N, q, db, jarOf, fetchPage, gaps, compareResponses, RES, sha, moments, recordedClock, compareLinked } from './lib.mjs'
-import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, tableMeta } from './state.mjs'
+import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, raw, tableMeta } from './state.mjs'
 import { ledgerNew, stockNew } from './ledger.mjs'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -17,7 +17,7 @@ export const NORMALISERS = {
   'uuid': 'نصوصٌ على شكل UUID (داخل أيّ قيمة) → «uuid»: تُولَّد عشوائيًّا لكلّ تشغيل (jobs.payload، رموز)',
   'unix-now': 'أعداد jobs.available_at/created_at/reserved_at: القاعدة نفسها',
   'secret-columns': 'password/remember_token/api_token: تُقارَن بالوجود فقط — bcrypt/عشوائيّ بملح مختلف في كلّ تشغيل',
-  'unordered-ids': 'سيناريو فيه خطوة parallel: ترتيب الوصول غير حتميّ، فيُستبدل كلّ رابطٍ إلى صفٍّ جديد ببصمة ذلك الصفّ، والرابطُ إلى صفٍّ قديم يبقى حرفيًّا، وتُقارن مجموعات id وnumber — auto/links.mjs',
+  'unordered-ids': 'سيناريو فيه خطوة parallel: ترتيب الوصول غير حتميّ، فيُستبدل كلّ رابطٍ إلى صفٍّ جديد ببصمة ذلك الصفّ، والرابطُ إلى صفٍّ قديم يبقى حرفيًّا، وتُقارن أرقامُ المستندات مجموعةً؛ والمعرّفُ نفسُه لا يُقارن لأنّ محاولةً مرفوضة تستهلك معرّفًا بحسب ترتيب الوصول — auto/links.mjs',
   'link-token': 'رمزُ رابطٍ أُنشئ في السيناريو نفسه (document_links) → رقمُ صفّه الجديد: عشوائيٌّ في كلّ نظام، ويجب أن يكون له صفّ',
   'sqlstate': 'نصُّ خطأ القاعدة في الوميض → رمزُه وحده: Laravel يضمّ الاستعلام وقيمَه في النصّ',
   'sequence-ids': 'لا مطبِّع: كلا التشغيلين يبدآن من المتسلسلات نفسها (الأساس يعيدها)، فالمعرّفات تُقارَن حرفيًّا — اختلاف ترتيب الإدراج بين النظامين يظهر فرقًا حقيقيًّا',
@@ -141,7 +141,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const meta = await tableMeta()
   const unordered = def.unordered ?? def.steps.some((x) => x.parallel)
   const { settle, token } = moments(meta, { ...clock, laravel: clock.laravel ?? recordedClock(dL) }); let linked = null
-  const rowDiffs = unordered ? (linked = await compareLinked(dL, dN, { meta, token, states })).diffs : diffDeltas(dL, dN, settle)
+  const rowDiffs = unordered ? (linked = compareLinked(dL, dN, { meta, token, states, links: raw().links })).diffs : diffDeltas(dL, dN, settle)
   const respDiffs = []
   const made = { laravel: await newTokens(baseDump, states.laravel), node: await newTokens(baseDump, states.node) }
   res.laravel.forEach((a, i) => {
@@ -150,7 +150,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
       const sa = a.parallel.map((x) => x.status).sort().join(','), sb = b.parallel.map((x) => x.status).sort().join(','); if (sa !== sb) respDiffs.push({ step: i, path: 'parallel-statuses', laravel: sa, node: sb })
       const ba = a.parallel.map((x) => answer(x.r)).sort(), bb = b.parallel.map((x) => answer(x.r)).sort(), at = ba.findIndex((x, k) => x !== bb[k]); if (sa === sb && at >= 0) respDiffs.push({ step: i, path: 'parallel-bodies', laravel: short(ba[at]), node: short(bb[at]) })
     } else for (const [l, n] of pairs) { const c = compareResponses(ro(relink(l, made.laravel)), ro(relink(n, made.node)), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }); if (l.held !== n.held) respDiffs.push({ step: i, path: 'held-by-lock', laravel: l.held, node: n.held }) }
-    if (a.flash && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
+    // ‎anyFlash‎ على خطوةٍ متزامنة برسائلَ مختلفة: الوميضُ لآخر من ردّ في الجلسة الواحدة، فلا يُقارَن نصُّه (والصفوفُ والحالاتُ تُقارَن)
+    if (a.flash && !(a.parallel && def.steps[i].anyFlash) && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })
   if (JSON.stringify(live.laravel) !== JSON.stringify(live.node)) respDiffs.push({ step: -1, path: 'live-stamp', laravel: live.laravel, node: live.node })
   const led = { laravel: ledgerNew(baseDump, states.laravel), node: ledgerNew(baseDump, states.node) }

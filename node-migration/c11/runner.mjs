@@ -1,5 +1,7 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { unzip } from '../c2/unzip.mjs'
 import { crc32, inflateRawSync } from 'node:zlib'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
@@ -11,9 +13,10 @@ import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, x
 const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', 'supplier_settlement_payments', 'supplier_settlements', 'journal_entries', 'suppliers', 'products']
 const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
-const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
-const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
-const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Date.parse(at) >= now - 1500 ? '"since":"«now»"' : m)))
+const within = (at, now) => at >= now - 1500 && at <= Date.now() + 1500
+const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && within(Date.parse(v.replace(' ', 'T') + '+04:00'), now)
+const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices|expenses)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
+const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (within(Date.parse(at), now) ? '"since":"«now»"' : m)))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
 const byId = (a, b) => ((a.key ?? a.id) < (b.key ?? b.id) ? -1 : 1) // ترتيبُ الصفوف في الجدول يتبدّل بالتحديث ولا معنى له
 /** `now` لحظةُ بدء الجانب: ما كُتب بعدها «الآن»، وما قبلها من البذرة يبقى بحرفه */
@@ -115,7 +118,7 @@ export async function side(base, def) {
   // أرقامٌ لا قيدَ فرادةٍ عليها: لا تتكرّر ولو تزامن أصحابُها
   const twice = def.steps.some((s) => s.parallel) ? (await repeated()).filter((x) => !had.includes(x)) : []
   return {
-    replies, sessions, rows: await delta(start, end, began),
+    replies, sessions, rows: await delta(start, end, began), raw: state.raw(),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
@@ -126,18 +129,43 @@ const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|de
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها وأرقامها */
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
-export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
+// فروقٌ معروفةٌ تضعها طبقةُ Node المشتركة لا هذا القسم (PROGRESS-C11 §7): بقيمتيها حرفًا، وتُعدّ وتُطبع في كلّ تشغيل، وما سواها فرقٌ يُسقط
+const SHARED_HEADERS = [
+  { h: 'vary', l: 'X-Inertia', n: ['x-inertia', null], on: (s) => s !== 409, why: 'vary: غائبٌ أو بحروفٍ صغيرة، وفي Laravel «X-Inertia»' },
+  { h: 'vary', l: null, n: ['x-inertia', 'X-Inertia'], on: () => true, why: 'vary: زائدٌ حيث لا يرسله Laravel' },
+  { h: 'content-type', l: 'text/html; charset=utf-8', n: [null], on: (s) => s >= 300 && s < 400, why: 'content-type: غائبٌ مع التحويل' },
+  { h: 'content-type', l: 'application/json', n: ['application/json; charset=utf-8'], on: () => true, why: 'content-type: لاحقةُ charset زائدةٌ على JSON' },
+  // غيابُ ترويسات الأمان وCache-Control لا يُستثنى هنا: على migration/integration يكتبها المخرجُ المشترك، فنقصُها فرق (C13)
+  // وتضعها هناك على ما يسبق الوسيطَ أيضًا: قرارُ المالك 2026-12-24 (ج٤-٩)
+  ...[['x-frame-options', 'SAMEORIGIN'], ['x-content-type-options', 'nosniff'], ['referrer-policy', 'strict-origin-when-cross-origin']].map(([h, v]) => ({ h, l: null, n: [v], on: (s) => [302, 303, 401, 419, 429].includes(s), why: h + ': زائدٌ حيث لا يرسله Laravel (ج٤-٩)' })),
+  { h: 'link', n: [null], on: () => true, why: 'link: غائب، وفي Laravel تحميلٌ مسبقٌ لملفّات الواجهة' },
+  { h: 'x-request-id', l: null, on: () => true, why: 'x-request-id: يزيده Node' },
+]
+export const SHARED_SEEN = new Map()
+// compareResponses يتجاوز ترويساتِ 3xx، ومعظمُ الكتابات 302، ويقارن أوّلَ القيمة وحدَه: فهنا كلُّ ترويسةٍ محفوظةٍ بقيمتها
+export function headerDiffs(a, b) {
+  const diffs = []
+  for (const h of new Set([...Object.keys(a.headers ?? {}), ...Object.keys(b.headers ?? {})])) {
+    const [x, y] = [a.headers?.[h] ?? null, b.headers?.[h] ?? null]
+    if (x === y) continue
+    const k = SHARED_HEADERS.find((s) => s.h === h && (s.l === undefined || s.l === x) && (!s.n || s.n.includes(y)) && s.on(a.status))
+    if (k) SHARED_SEEN.set(k.why, (SHARED_SEEN.get(k.why) ?? 0) + 1)
+    else diffs.push({ path: h, laravel: x, node: y })
+  }
+  return diffs
+}
 export function compare(def, l, n) {
   if (l.alts) {
     const tries = l.alts.map((a) => {
       const diffs = [], eq = (what, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) diffs.push({ what, laravel: x, node: y }) }
-      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken])
+      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken]); diffs.push(...gate(a.raw, n.raw, { parallel: true, def, ignore: def.ignore }))
       return diffs
     })
     const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
     return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
   }
-  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
+  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))), rows: JSON.parse(def.mask(JSON.stringify(l.rows))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = !def.held && def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
@@ -145,13 +173,17 @@ export function compare(def, l, n) {
   else l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400 && !(a.parts && d.path === 'header.content-type')) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!d.path.startsWith('header.') && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of headerDiffs(a, b)) diffs.push({ what: `ترويسة ${i} ${a.status} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
     if (b.bad?.length) diffs.push({ what: `حاويةُ الملفّ ${i}`, laravel: null, node: b.bad })
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  if (l.raw && n.raw) diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: def.ignore, tables: def.race }))
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
+  // ورقةُ البوتيك تُسدَّد بصافيها: مبلغُ المصروف غيرُ قيده في الجانبين (والقيدُ نفسُه مقارَنٌ في الصفوف)
+  if (def.net) for (const r of [l, n]) r.broken = r.broken.filter((b) => !b.startsWith('doc≠entry expenses'))
   if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
   // فرقٌ مقصودٌ موثَّق لا يُقارَن بـLaravel: ما يجب أن يقوله Node نفسُه
   if (def.intended) diffs.length = 0

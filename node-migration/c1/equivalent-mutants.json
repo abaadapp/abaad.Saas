@@ -217,5 +217,22 @@
  "mime.ts «>=»⇒«>» @for (let i = 0; i < 3 && p >= 0; i++) {#31": "الموضع ليس صفرًا، والملفّ السادس لا يُسأل عنه إلّا ناتجُه «غير معروف» كالمطابق",
  "timelib.ts «!u»⇒«false» @if (!u) return#8": "كلُّ وحدةٍ تقبلها القواعد (57) معروفة فلا يُبلغ الحارس (برهان: c1/date_usage.mjs)",
  "timelib.ts «&&»⇒«||» @if (r.haveSp && r.spType === SP_WEEKDAY) r.spAmount = -r.spAmount#17": "spAmount لا يُقرأ إلّا داخل شرط SP_WEEKDAY فلا أثر لتغييره خارجه (برهان: c1/date_usage.mjs)",
- "timelib.ts «<»⇒«<=» @if ((r.d < 0 && diff < 0) || (r.d >= 0 && diff <= -r.wb)) diff += 7#15": "عند r.d = 0 لا يختلف الشرطان في أيّ من الحالات الستّ والعشرين (برهان: c1/date_usage.mjs)"
+ "timelib.ts «<»⇒«<=» @if ((r.d < 0 && diff < 0) || (r.d >= 0 && diff <= -r.wb)) diff += 7#15": "عند r.d = 0 لا يختلف الشرطان في أيّ من الحالات الستّ والعشرين (برهان: c1/date_usage.mjs)",
+ "mime.ts «<»⇒«<=» @while (i < s.length && ' \\n\\r\\t'.includes(s[i])) i++#13": "بعد آخر النصّ يُقرأ undefined فتقف الحلقة",
+ "mime.ts «c === '\\0'»⇒«false» @if (c === '\\0') return false#10": "ما فيه بايتُ صفرٍ ليس نصًّا، فلا يُسأل أJSON هو",
+ "mime.ts «<»⇒«<=» @while (i < s.length) {#13": "بعد آخر النصّ محرفٌ غائب لا يساوي شيئًا فتنتهي",
+ "mime.ts «false»⇒«true» @if (c === '\\0') return false#29": "ما فيه بايتُ صفرٍ ليس نصًّا، فلا يُسأل أJSON هو",
+ "mime.ts «false»⇒«true» @return false#11": "لا يُبلغ إلّا عند آخر النصّ، وما بعده يتطلّب إغلاقًا غائبًا",
+ "mime.ts «false»⇒«true» @if (depth > 250) return false#28": "لم يُستهلك محرفُ الفتح، فيُردّ عند الفاصلة",
+ "mime.ts «c === undefined»⇒«false» @if (c === undefined) return false#8": "لا يُبلغ إلّا عند آخر النصّ، وما بعده يتطلّب إغلاقًا غائبًا",
+ "mime.ts «false»⇒«true» @if (c === undefined) return false#32": "لا يُبلغ إلّا عند آخر النصّ، وما بعده يتطلّب إغلاقًا غائبًا",
+ "mime.ts «false»⇒«true» @let ok = false#13": "كلُّ فرعٍ يكتب القيمة",
+ "mime.ts «<»⇒«<=» @while (i < s.length) {#13 ~2": "بعد آخر النصّ محرفٌ غائب فيُردّ",
+ "mime.ts «false»⇒«true» @return false#11 ~2": "لا يُبلغ إلّا عند آخر النصّ، وما بعده يتطلّب إغلاقًا غائبًا",
+ "mime.ts «<»⇒«<=» @for (let i = 0; i < s.length; i++) {#20": "بعد آخر النصّ محرفٌ غائب لا يساوي شيئًا",
+ "mime.ts «<»⇒«<=» @for (i++; i < s.length; i++) {#18": "بعد آخر النصّ محرفٌ غائب لا يساوي شيئًا",
+ "mime.ts «>»⇒«>=» @while (n > 1 && b[n - 1] === 0) n--#11": "الفرقُ في ملفٍّ كلُّه أصفار، ولا توقيعَ PDF فيه",
+ "mime.ts «<»⇒«<=» @if (n % 2 && n < b.length) n++ // القصّ إلى طولٍ زوجيّ، احتمالَ UTF-16#17": "بايتٌ بعد آخر الملفّ لا يُقرأ",
+ "mime.ts «>=»⇒«>» @if (at(b, 0, '<svg') && search(b, 0, 1025, '%PDF-') >= 0 && !isCsv(b)) return 'application#54": "أوّلُ الملفّ ‎<svg‎ فلا يقع التوقيعُ عند الصفر",
+ "mime.ts «>=»⇒«>» @if (search(b, at(b, 0, '\\xef\\xbb\\xbf') ? 3 : 0, 1025, '%PDF-') >= 0 && !otherText(b)) {#65": "ما بدأ بالتوقيع أُجيب عنه قبلها"
 }

@@ -32,6 +32,10 @@ const MUTANTS = [
   M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
   M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
   M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
+  // ── لغة المصروف ونصوص رفضه (يقتلها سيناريو expense-lang) ──
+  M('el01', 't2/expense.ts', "E.MESSAGES[input.locale === 'en' ? 'en' : 'ar']", "E.MESSAGES.ar", ['SCN:expense-lang'], 'the journal description of an expense is Arabic for an English user'),
+  M('el02', 't2/expense.ts', "validationResult(expenseRules.store(), b, locale)", "validationResult(expenseRules.store(), b, 'ar')", ['SCN:expense-lang'], 'expense refusal texts ignore the user language'),
+  M('el03', 'controllers/t2_controller.ts', "if (expectsJson(ctx)) {\n        const message = summary", "if (false as boolean) {\n        const message = summary", ['SCN:expense-lang'], 'a JSON client gets a redirect instead of a 422 for an invalid expense'),
   // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
   M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
   // ── التحويلات بين الفروع (t5f) ──

@@ -5,10 +5,9 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { ziggyFn } from '../core/ziggy_fn.js'
 import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
-import { readFileSync } from 'node:fs'
 import { handle, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
 import { rawurlencode, parseStr } from './php.js'
@@ -144,11 +143,11 @@ async function supportViewOnly(user: P.User, locale: string): Promise<string | n
 const SHARED = process.env.T4_SESSION_OWNER === 'shared'
 
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
-/** يشغّل المعالج خلف السلسلة. ‎`gate: 'auth'`‎ لما هو خلف auth وحدها (الملف الشخصيّ) */
+/** يشغّل المعالج خلف السلسلة. ‎`gate: 'hard'`‎ لما هو خلف ‎`auth, tenant:hard`‎ (الملف الشخصيّ)، و‎`'auth'`‎ لما هو خلف auth وحدها */
 export async function merchant(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'auth' = 'panel'
+  gate: 'panel' | 'hard' | 'auth' = 'panel'
 ): Promise<unknown> {
   const entered: { c?: Ctx } = {}
   try {
@@ -161,7 +160,7 @@ export async function merchant(
 async function chain(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'auth',
+  gate: 'panel' | 'hard' | 'auth',
   entered: { c?: Ctx }
 ): Promise<unknown> {
   const route = ctx.route!.name!
@@ -276,7 +275,12 @@ async function chain(
       }
     })
   }
-  if (gate === 'auth') return run()
+  // ‎`tenant:hard`‎: ما يُنهي الجلسة وحده. منتهي الاشتراك والصيانةُ لا يحجزان، وجلسةُ الدعم السليمة لا يُقيَّد طلبُها هنا
+  if (gate === 'auth') return run() // من يفحص المتجرَ بنفسه بعد ‎auth‎ (C16: ‎entering‎)
+  if (gate === 'hard') {
+    const why = supporting ? await supportRefusal(session) : await blockReason(user)
+    return why !== null && isHard(why) ? eject(why) : run()
+  }
 
   // CheckTenantStatus
   if (supporting) {
@@ -358,7 +362,6 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply): Promise<unkn
   return redirect(c.http, 'to' in reply ? reply.to : request.previous())
 }
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 /** Symfony Request::normalizeQueryString: مفاتيحُ مرتّبة وترميزٌ واحد — منه يؤخذ ‎`url`‎ الصفحة */
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)

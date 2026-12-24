@@ -32,5 +32,10 @@ return R.call(this, "hasMany", ["App\\Models\\WhatsAppChatAttachment", "message_
 
 return R.call(this, "belongsTo", ["App\\Models\\WhatsAppChat", "chat_id"]);
   }
+
+  sender(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\User", "sender_user_id"]);
+  }
 }
 R.register(WhatsAppChatMessage)

@@ -35,6 +35,9 @@ export class WhatsAppInbox {
   static fqcn = "App\\Support\\WhatsAppInbox"
   static get UNREAD(): any { return R.once(this, 'UNREAD', () => "unread") }
   static get MAX_BODY(): any { return R.once(this, 'MAX_BODY', () => 4000) }
+  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.l(WhatsAppInbox.VIEW, WhatsAppInbox.REPLY)) }
+  static get REPLY(): any { return R.once(this, 'REPLY', () => "reply") }
+  static get VIEW(): any { return R.once(this, 'VIEW', () => "view") }
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
   static get FOLLOW_UP_TEMPLATE(): any { return R.once(this, 'FOLLOW_UP_TEMPLATE', () => "abaad_inbox_followup") }
   static get PER_PAGE(): any { return R.once(this, 'PER_PAGE', () => 30) }
@@ -45,9 +48,6 @@ export class WhatsAppInbox {
   static get REPLY_LOCK_SECONDS(): any { return R.once(this, 'REPLY_LOCK_SECONDS', () => 300) }
   static get THREAD_PAGE(): any { return R.once(this, 'THREAD_PAGE', () => 50) }
   static get FOLLOW_UP_EVENT(): any { return R.once(this, 'FOLLOW_UP_EVENT', () => "inbox_followup") }
-  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.l(WhatsAppInbox.VIEW, WhatsAppInbox.REPLY)) }
-  static get REPLY(): any { return R.once(this, 'REPLY', () => "reply") }
-  static get VIEW(): any { return R.once(this, 'VIEW', () => "view") }
   static get AMBIGUOUS_DAYS(): any { return R.once(this, 'AMBIGUOUS_DAYS', () => 90) }
   static get ATTRIBUTION_DAYS(): any { return R.once(this, 'ATTRIBUTION_DAYS', () => 7) }
   static get NOTICES_PER_PAGE(): any { return R.once(this, 'NOTICES_PER_PAGE', () => 200) }
@@ -425,12 +425,12 @@ return WhatsAppInbox.DUPLICATE;
 $at = ((R.at($message, "timestamp") != null) ? R.call(F.now(), "setTimestamp", [R.int(R.at($message, "timestamp"))]) : F.now());
 $at = (R.t(R.call($at, "isFuture", [])) ? F.now() : $at);
 $chat = (await Contention.retry((async () => (await WhatsAppChat.query().firstOrCreate(R.m(["business_id", R.prop($business, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["customer_phone", $from]), R.m(["whatsapp_connection_id", R.prop($connection, "id")], ["source_mode", $mode]))))));
-$row = (await Contention.attempt((async () => { let $row: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", WhatsAppChatMessage.IN], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($connection, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["status", WhatsAppChatMessage.RECEIVED], ["received_at", $at])));
+$row = (await Contention.attempt((($at: any): any => (async () => { let $row: any; $row = (await WhatsAppChatMessage.query().create(R.m(["business_id", R.prop($business, "id")], ["chat_id", R.prop($chat, "id")], ["direction", WhatsAppChatMessage.IN], ["body", $body], ["media_type", $mediaType], ["wamid", $wamid], ["whatsapp_connection_id", R.prop($connection, "id")], ["phone_number_id", R.s(R.prop($connection, "phone_number_id"))], ["status", WhatsAppChatMessage.RECEIVED], ["received_at", $at])));
 if (($file != null)) {
 (await WhatsAppInbox.keep($row, R.at($file, "contents"), R.at($file, "mime"), R.at($file, "name")));
 }
 (await R.call(R.call($chat, "forceFill", [F.array_filter(R.m(["whatsapp_connection_id", R.prop($connection, "id")], ["profile_name", (F.filled($profileName) ? F.mb_substr(R.s($profileName), 0, 150) : null)], ["last_inbound_at", ((R.t(R.prop($chat, "last_inbound_at")) && R.t(R.call(R.prop($chat, "last_inbound_at"), "gt", [$at]))) ? null : $at)], ["last_message_at", F.now()], ["last_preview", WhatsAppInbox.preview($body)], ["last_direction", WhatsAppChatMessage.IN], ["customer_id", (R.prop($chat, "customer_id") ?? (await WhatsAppInbox.customerFor(R.prop($business, "id"), R.s(R.prop($chat, "customer_phone")))))]), (($v: any): any => ($v != null)))]), "save", []));
-return $row; })));
+return $row; }))($at)));
 return (($row == null) ? WhatsAppInbox.DUPLICATE : null);
   }
 

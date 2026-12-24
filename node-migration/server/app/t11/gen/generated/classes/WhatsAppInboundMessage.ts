@@ -8,5 +8,10 @@ export class WhatsAppInboundMessage extends R.Model {
   static get SKIPPED(): any { return R.once(this, 'SKIPPED', () => "skipped") }
   static get SENT(): any { return R.once(this, 'SENT', () => "sent") }
   static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
+
+  connection(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\WhatsAppConnection", "whatsapp_connection_id"]);
+  }
 }
 R.register(WhatsAppInboundMessage)

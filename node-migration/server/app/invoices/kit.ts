@@ -41,13 +41,13 @@ export const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'print
 export const WRITES = /^\s*(?:insert\s+into|update|delete\s+from)\s+"?(\w+)/i
 /** اتّصالُ الطلب: كلُّ جملةِ كتابةٍ نجحت تبدّل ختمَ المتجر، ولو أُعيدت معاملتُها أو لم تمسّ صفًّا — كما يسمعها Laravel */
 class Heard extends Books {
-  constructor(client: PoolClient, private heard: Ctx) {
-    super(client, heard.locale, () => {})
+  constructor(client: PoolClient, private owner: Ctx) {
+    super(client, owner.locale, () => {})
   }
   override async exec(sql: string, values: any[] = []) {
     const out = await super.exec(sql, values)
     const table = WRITES.exec(sql)?.[1]
-    if (table && !QUIET.has(table)) this.heard.wrote = true
+    if (table && !QUIET.has(table)) this.owner.wrote = true
     return out
   }
 }

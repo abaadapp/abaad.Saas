@@ -53,7 +53,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const page = xhr && ct === 'application/json' ? parse(text) : ct === 'text/html' ? parse(text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'x') : null
   const loc = r.headers.get('location'), kept = {}
-  for (const k of ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'x-ratelimit-limit', 'x-ratelimit-remaining']) { const v = r.headers.get(k); if (v !== null) kept[k] = v }
+  for (const k of ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'x-frame-options', 'x-content-type-options', 'referrer-policy', 'x-ratelimit-limit', 'x-ratelimit-remaining']) { const v = r.headers.get(k); if (v !== null) kept[k] = v }
   return { status: r.status, location: loc && new URL(loc, base).pathname + new URL(loc, base).search, headers: kept, text, bytes: text.length, page, json: !page && ct === 'application/json' ? parse(text) : null, notPorted: r.headers.get('x-t5-not-ported'), cookies: r.headers.getSetCookie() }
 }
 const jars = new Map()
@@ -102,6 +102,8 @@ const SIGNED = /^v1\.([\w-]+)\.[\w-]{43}$/, SEALED = /^([\w-]+)\.[0-9a-f]{32}$/
 const open = (v, k = '') => typeof v === 'string'
   ? SIGNED.test(v) ? { ticket: { ...JSON.parse(Buffer.from(SIGNED.exec(v)[1], 'base64url')), n: '«n»', iat: 0, exp: 0, srv: 0 } } : k === 't' && SEALED.test(v) ? { seal: { ...JSON.parse(Buffer.from(SEALED.exec(v)[1], 'base64url')), c: 0 } } : k === 'updated_at' && /^\d\d:\d\d:\d\d$/.test(v) ? '«time»' : (k === 'from_at' || k === 'to_at') && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 3e5 ? '«الآن»' : k === 'lastSeen' && /second|ثاني|ثوان/.test(v) ? '«ثوانٍ»' : v
   // أصنافُ الموسم في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
+  // أوراقُ البوتيك تُرتَّب بالشهر وحده في Laravel (C5-12): ورقتا الشهر الواحد بأيّ ترتيب، والشهورُ بترتيبها
+  : k === 'history' && Array.isArray(v) && v.every((x) => x?.period && x.id) ? v.map((x) => open(x)).sort((a, b) => (a.period === b.period ? a.id - b.id : 0))
   : k === 'product_ids' && Array.isArray(v) ? [...v].sort((a, b) => a - b) : Array.isArray(v) ? v.map((x) => open(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, open(x, n)])) : v
 /** APP_DEBUG مفعَّلٌ في المرجع وحده: يزيد على رسالة الخطأ أثرَها. وعطبُ 500 يُقارَن حالُه لا نصُّه */
 export function compare(l, n, gp) {

@@ -1,5 +1,5 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
-import { clock, ctx } from './ctx.js'
+import { clock, ctx, testNow } from './ctx.js'
 import { m, num, PhpError, Unsupported } from './core.js'
 import { diffForHumans } from '../t12/human.js'
 const DAY = 86400000
@@ -74,6 +74,14 @@ export class Carbon {
   }
   static today() {
     return new this(clock()).startOfDay()
+  }
+  /** ساعةُ هذا الطلب وحدَه — والدفترُ (console/clock) يسألها */
+  static setTestNow(at: any = null): void {
+    ctx().now = at === null || at === undefined ? null : Carbon.parse(at).t
+  }
+  static getTestNow() {
+    const at = testNow()
+    return at === null ? null : new this(at)
   }
   static parse(x: any, _tz: any = null): Carbon {
     if (x === null || x === undefined || x === '') return this.now()
@@ -596,6 +604,11 @@ export class Carbon {
   subMinute(): this { return this.addMinutes(-1) }
   addSecond(): this { return this.addSeconds(1) }
   subSecond(): this { return this.addSeconds(-1) }
+  /** ‎next‎: اليومُ التالي بهذا الاسم من أوّله (واليومُ نفسُه بعد أسبوع) */
+  next(day: any = null): this {
+    const dow = new Date(this.t).getUTCDay()
+    return (this.startOfDay() as any).addDays(((day === null ? 0 : Number(day) - dow + 7) % 7) || 7)
+  }
   addWeek(): this { return this.addWeeks(1) }
   subWeek(): this { return this.addWeeks(-1) }
   /** ‎diffForHumans‎ بلا وسائط، بلغة الطلب — من T12 (متّجهاتُها من Carbon نفسه) */

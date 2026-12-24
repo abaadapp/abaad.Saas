@@ -21,7 +21,7 @@ await world([...ACTORS, SUSPENDED], async () => {
       const ask = (base) => fetchPage(base, jar, path, { method: r.method, xhr: true, body: read ? undefined : '{}', headers: read ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(jar), Referer: L + '/admin/dashboard' } })
       const [a, b] = who === SUSPENDED ? [null, await ask(N)] : [await ask(L), await ask(N)]
       const show = (x) => (x === null ? '—' : [302, 303].includes(x.status) && !/dashboard/.test(x.location ?? '') ? `${x.status} ${x.location}` : String(x.status))
-      const ok = who === SUSPENDED ? (read ? b.status === 302 && /^\/session\/resume/.test(b.location) : b.status === 409) || !/^\/admin/.test(r.uri) : show(a) === show(b)
+      const ok = who === SUSPENDED ? (read ? b.status === 302 && /^\/session\/resume/.test(b.location) : b.status === 409) || !/^\/(admin|profile)/.test(r.uri) : show(a) === show(b)
       n++; if (!ok) { bad++; console.log(`  ✗ ${r.method} ${r.uri} ${who}: L=${show(a)} N=${show(b)}`) }
       ;(cells[`${r.method} ${r.uri}`] ??= {})[who] = who === SUSPENDED ? show(b) : ok ? show(a) : `**${show(a)} ≠ ${show(b)}**`
     }

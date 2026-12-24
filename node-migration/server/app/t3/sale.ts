@@ -36,6 +36,7 @@ export const B = JSON.parse(readFileSync(resolve(pocRoot, 't3b/data/constants.js
 export class NotPorted extends Error {}
 /** ValidationException: 422 بمفاتيح ورسائل؛ `extra` لما يُضاف إلى الجسم (totals) */
 export class Invalid extends Error {
+  data: Record<string, any> | null = null // المُدخَل بعد التطبيع — لاستعادة نصّ Laravel من محرّك C1
   constructor(public errors: Record<string, string[]>, public extra: Record<string, any> = {}, public generic = false) { super('invalid') }
 }
 /** LedgerRefused: البيعة تبقى والقيد لا يُكتب */
@@ -130,7 +131,7 @@ export function readInput(raw: Record<string, any>): SaleInput {
     if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3]) || Number(m[2]) < 1) bad.due_at = ['date']
   }
   if (b.loyalty_rules !== null && b.loyalty_rules !== undefined && (typeof b.loyalty_rules !== 'object')) bad.loyalty_rules = ['array']
-  if (Object.keys(bad).length) throw new Invalid(bad, {}, true)
+  if (Object.keys(bad).length) { const inv = new Invalid(bad, {}, true); inv.data = b; throw inv }
   return {
     customer: b.customer ?? null, customer_id: b.customer_id === null || b.customer_id === undefined ? null : Number(b.customer_id), customer_phone: b.customer_phone ?? null,
     customer_language: b.customer_language ?? null, block_override_reason: b.block_override_reason ?? null,

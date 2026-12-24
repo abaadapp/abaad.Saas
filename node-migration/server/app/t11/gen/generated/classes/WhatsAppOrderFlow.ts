@@ -190,7 +190,7 @@ R.setProp(this, "out", R.put(R.cp(this.out), [R.NEXT], R.m(["kind", "buttons"], 
 let $slots: any, $date: any, $rows: any; 
 $slots = (await this.slots());
 if (R.same($slots, R.l())) {
-this.detail(R.m(["date", null]));
+(await this.detail(R.m(["date", null])));
 (await this.go("date"));
 return null;
 }
@@ -270,7 +270,7 @@ $d = this.details();
 $fulfilments = (await CheckoutFields.fulfilments(this.bid));
 if (!F.in_array((R.at($d, "fulfil") ?? null), $fulfilments, true)) {
 if ((F.count($fulfilments) === 1)) {
-this.detail(R.m(["fulfil", R.at($fulfilments, 0)]));
+(await this.detail(R.m(["fulfil", R.at($fulfilments, 0)])));
 return (await this.checkout());
 }
 return (R.t((await this.go("fulfil"))) || R.t(true));
@@ -278,7 +278,7 @@ return (R.t((await this.go("fulfil"))) || R.t(true));
 if (F.blank((R.at($d, "name") ?? null))) {
 $known = (await this.knownName());
 if (($known != null)) {
-this.detail(R.m(["name", $known]));
+(await this.detail(R.m(["name", $known])));
 return (await this.checkout());
 }
 return (R.t((await this.go("name"))) || R.t(true));
@@ -294,7 +294,7 @@ if (($branch == null)) {
 this.handoff(WhatsAppOrders.REASON_NO_BRANCH);
 return true;
 }
-this.detail(R.m(["branch_id", R.int(R.prop($branch, "id"))]));
+(await this.detail(R.m(["branch_id", R.int(R.prop($branch, "id"))])));
 }
 $wantsRecipient = ((!R.t($delivery) || R.t((await CheckoutFields.shows(this.bid, "recipient")))) || R.t((R.at($d, "is_gift") ?? false)));
 if ((R.t($wantsRecipient) && !F.array_key_exists("recipient_self", $d))) {
@@ -355,6 +355,7 @@ return (R.t((await this.go("card_confirm"))) || R.t(true));
 try {
 $preview = (await WhatsAppOrderCheckout.preview(this.business, this.s));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 $e = err;
 this.say("cart_problem", R.m(["why", (await WhatsAppOrderCheckout.reason($e))]));
@@ -404,6 +405,7 @@ this.context(R.m(["draft", null]));
 try {
 (await WhatsAppOrderCheckout.quote(this.business, R.cp($cart), this.details()));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 this.say("unavailable_line", R.m(["product", WhatsAppOrderCatalog.productName($product, this.lang)]));
 (await this.go("cart"));
@@ -425,12 +427,13 @@ return true;
 }
 if (((R.t((await DeliverySchedule.on(this.bid))) && F.filled((R.at(this.details(), "slot") ?? null))) && ((await DeliverySchedule.pick(this.bid, this.fulfil(), R.s(R.at(this.details(), "date")), R.s(R.at(this.details(), "slot")))) == null))) {
 this.say("slot_gone");
-this.detail(R.m(["date", null], ["slot", null]));
+(await this.detail(R.m(["date", null], ["slot", null])));
 return (await this.checkout());
 }
 try {
 $preview = (await WhatsAppOrderCheckout.preview(this.business, this.s));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Validation\\ValidationException") || R.isA(err, "RuntimeException")) {
 $e = err;
 this.say("cart_problem", R.m(["why", (await WhatsAppOrderCheckout.reason($e))]));
@@ -544,7 +547,7 @@ if (R.same(R.prop(this.s, "state"), WhatsAppOrderSession.AWAITING_PAYMENT)) {
 return this.result();
 }
 if ((($value === "cancel") || (($value == null) && F.in_array($word, WhatsAppOrderFlow.CANCEL_WORDS, true)))) {
-this.close(WhatsAppOrderSession.CANCELLED);
+(await this.close(WhatsAppOrderSession.CANCELLED));
 this.say("cancelled");
 return this.result();
 }
@@ -641,7 +644,7 @@ return true;
   async onAddress($value: any, $text: any): Promise<any> {
 if ($value != null) $value = R.s($value); $text = R.s($text); 
 if ((($value === "skip") && !R.t((await CheckoutFields.requires(this.bid, "address"))))) {
-this.detail(R.m(["address", ""]));
+(await this.detail(R.m(["address", ""])));
 return (await this.checkout());
 }
 if (($value != null)) {
@@ -657,7 +660,7 @@ this.say("english_only");
 (await this.ask());
 return true;
 }
-this.detail(R.m(["address", F.mb_substr($text, 0, WhatsAppOrderFlow.ADDRESS_MAX)]));
+(await this.detail(R.m(["address", F.mb_substr($text, 0, WhatsAppOrderFlow.ADDRESS_MAX)])));
 return (await this.checkout());
   }
 
@@ -671,18 +674,18 @@ return (R.t((await this.page(1))) || R.t(true));
 if (((($value == null) || !F.str_starts_with($value, "ar:")) || !(R.at($areas, R.int(F.substr($value, 3))) != null))) {
 return false;
 }
-this.detail(R.m(["area", R.at($areas, R.int(F.substr($value, 3)))]));
+(await this.detail(R.m(["area", R.at($areas, R.int(F.substr($value, 3)))])));
 this.context(R.m(["page", 0]));
 return (await this.checkout());
 }
 if ((($value === "skip") && !R.t((await CheckoutFields.requires(this.bid, "area"))))) {
-this.detail(R.m(["area", ""]));
+(await this.detail(R.m(["area", ""])));
 return (await this.checkout());
 }
 if ((($value != null) || (F.mb_strlen($text) < 2))) {
 return false;
 }
-this.detail(R.m(["area", F.mb_substr($text, 0, 60)]));
+(await this.detail(R.m(["area", F.mb_substr($text, 0, 60)])));
 return (await this.checkout());
   }
 
@@ -695,14 +698,14 @@ $id = R.int(F.substr($value, 2));
 if (!R.t(R.call((await StoreBranches.pickupChoices(this.bid)), "contains", [(($b: any): any => R.same(R.int(R.prop($b, "id")), $id))]))) {
 return false;
 }
-this.detail(R.m(["branch_id", $id], ["date", null], ["slot", null]));
+(await this.detail(R.m(["branch_id", $id], ["date", null], ["slot", null])));
 return (await this.checkout());
   }
 
   async onCard($value: any, $text: any): Promise<any> {
 if ($value != null) $value = R.s($value); $text = R.s($text); 
 if (($value === "none")) {
-this.detail(R.m(["card_message", ""], ["card_identity_confirmed", false]));
+(await this.detail(R.m(["card_message", ""], ["card_identity_confirmed", false])));
 return (await this.checkout());
 }
 if ((($value != null) || ($text === ""))) {
@@ -713,13 +716,13 @@ this.say("card_too_long", R.m(["max", FlowerOrder.CARD_MAX]));
 (await this.ask());
 return true;
 }
-this.detail(R.m(["card_message", $text], ["card_identity_confirmed", false]));
+(await this.detail(R.m(["card_message", $text], ["card_identity_confirmed", false])));
 return (await this.checkout());
   }
 
   async onCardConfirm($value: any): Promise<any> {
 let _t1: any; if ($value != null) $value = R.s($value); 
-return (_t1 = $value, (_t1 === "keep") ? ((R.t(this.detail(R.m(["card_identity_confirmed", true]))) || R.t(true)) && R.t((await this.checkout()))) : (_t1 === "rewrite") ? ((R.t(this.detail(R.m(["card_message", null], ["card_identity_confirmed", false]))) || R.t(true)) && R.t((await this.checkout()))) : false);
+return (_t1 = $value, (_t1 === "keep") ? ((R.t((await this.detail(R.m(["card_identity_confirmed", true])))) || R.t(true)) && R.t((await this.checkout()))) : (_t1 === "rewrite") ? ((R.t((await this.detail(R.m(["card_message", null], ["card_identity_confirmed", false])))) || R.t(true)) && R.t((await this.checkout()))) : false);
   }
 
   async onCardText($value: any, $text: any): Promise<any> {
@@ -765,7 +768,7 @@ this.say("slot_gone");
 (await this.ask());
 return true;
 }
-this.detail(R.m(["date", $date], ["slot", null]));
+(await this.detail(R.m(["date", $date], ["slot", null])));
 this.context(R.m(["page", 0]));
 return (await this.checkout());
   }
@@ -780,7 +783,7 @@ if ($value != null) $value = R.s($value);
 if (!F.in_array($value, (await CheckoutFields.fulfilments(this.bid)), true)) {
 return false;
 }
-this.detail(R.m(["fulfil", $value], ["date", null], ["slot", null], ["branch_id", null]));
+(await this.detail(R.m(["fulfil", $value], ["date", null], ["slot", null], ["branch_id", null])));
 return (await this.checkout());
   }
 
@@ -789,7 +792,7 @@ if ($value != null) $value = R.s($value);
 if (!F.in_array($value, R.l("yes", "no"), true)) {
 return false;
 }
-this.detail((($value === "yes") ? R.m(["is_gift", true]) : R.m(["is_gift", false], ["occasion", null], ["card_message", null], ["hide_sender", false], ["card_identity_confirmed", false])));
+(await this.detail((($value === "yes") ? R.m(["is_gift", true]) : R.m(["is_gift", false], ["occasion", null], ["card_message", null], ["hide_sender", false], ["card_identity_confirmed", false]))));
 return (await this.checkout());
   }
 
@@ -798,7 +801,7 @@ if ($value != null) $value = R.s($value);
 if (!F.in_array($value, R.l("hide", "show"), true)) {
 return false;
 }
-this.detail(R.m(["hide_sender", ($value === "hide")], ["card_identity_confirmed", false]));
+(await this.detail(R.m(["hide_sender", ($value === "hide")], ["card_identity_confirmed", false])));
 return (await this.checkout());
   }
 
@@ -808,20 +811,20 @@ $name = (await this.cleanName($text));
 if (($name == null)) {
 return true;
 }
-this.detail(R.m(["name", $name]));
+(await this.detail(R.m(["name", $name])));
 return (await this.checkout());
   }
 
   async onOccasion($value: any): Promise<any> {
 if ($value != null) $value = R.s($value); 
 if (($value === "none")) {
-this.detail(R.m(["occasion", ""]));
+(await this.detail(R.m(["occasion", ""])));
 return (await this.checkout());
 }
 if (((($value == null) || !F.str_starts_with($value, "oc:")) || !F.in_array(F.substr($value, 3), FlowerOrder.OCCASIONS, true))) {
 return false;
 }
-this.detail(R.m(["occasion", F.substr($value, 3)]));
+(await this.detail(R.m(["occasion", F.substr($value, 3)])));
 return (await this.checkout());
   }
 
@@ -871,7 +874,7 @@ if ($value != null) $value = R.s($value);
 if (!F.in_array($value, R.l("me", "other"), true)) {
 return false;
 }
-this.detail((($value === "me") ? R.m(["recipient_self", true], ["recipient_name", null], ["recipient_phone", null]) : R.m(["recipient_self", false])));
+(await this.detail((($value === "me") ? R.m(["recipient_self", true], ["recipient_name", null], ["recipient_phone", null]) : R.m(["recipient_self", false]))));
 return (await this.checkout());
   }
 
@@ -881,7 +884,7 @@ $name = (await this.cleanName($text));
 if (($name == null)) {
 return true;
 }
-this.detail(R.m(["recipient_name", $name]));
+(await this.detail(R.m(["recipient_name", $name])));
 return (await this.checkout());
   }
 
@@ -893,7 +896,7 @@ this.say("bad_phone");
 (await this.ask());
 return true;
 }
-this.detail(R.m(["recipient_phone", $phone]));
+(await this.detail(R.m(["recipient_phone", $phone])));
 return (await this.checkout());
   }
 
@@ -907,14 +910,14 @@ $date = R.s((R.at(this.details(), "date") ?? ""));
 if (R.t((await DeliverySchedule.on(this.bid)))) {
 if (((await DeliverySchedule.pick(this.bid, this.fulfil(), $date, $slot)) == null)) {
 this.say("slot_gone");
-this.detail(R.m(["slot", null]));
+(await this.detail(R.m(["slot", null])));
 (await this.go("slot"));
 return true;
 }
 } else if (!(R.at(R.at((await WebCheckout.settings(this.bid)), "slots"), R.int($slot)) != null)) {
 return false;
 }
-this.detail(R.m(["slot", $slot]));
+(await this.detail(R.m(["slot", $slot])));
 return (await this.checkout());
   }
 

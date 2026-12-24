@@ -1,4 +1,5 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
+import { RealAttachment } from '../attachment.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
 /** Admin\PurchaseOrderController@preview#1 — app/Http/Controllers/Admin/PurchaseOrderController.php:408 */
@@ -59,7 +60,13 @@ export const store = (): RuleSet => ({
     'payment_reference': ['nullable', 'string', 'max:60'],
     'draft': ['nullable', 'boolean'],
     'form_token': ['nullable', 'string', 'max:64'],
-    'attachment': ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachment': [
+      'nullable',
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
     'items': ['required', 'array', 'min:1'],
     'items.*.product_id': ['nullable', 'integer'],
     'items.*.name': ['required', 'string', 'max:255'],
@@ -125,7 +132,13 @@ export const receive = (p: { id: Id }): RuleSet => ({
     'received_at': ['nullable', 'date'],
     'receiver': ['nullable', 'string', 'max:255'],
     'notes': ['nullable', 'string', 'max:1000'],
-    'attachment': ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachment': [
+      'nullable',
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {
@@ -165,7 +178,13 @@ export const rejectReceipt = (): RuleSet => ({
 /** Admin\PurchaseOrderController@uploadReceipt#1 — app/Http/Controllers/Admin/PurchaseOrderController.php:1009 */
 export const uploadReceipt = (): RuleSet => ({
   rules: {
-    receipt: ['required', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    receipt: [
+      'required',
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {

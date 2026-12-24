@@ -4,10 +4,10 @@ export { PhpFloat }
 export type JsonFlags = { unicode?: boolean; slashes?: boolean; zero?: boolean }
 export const float = (n: number) => new PhpFloat(n)
 
-/** serialize_precision=-1: أقصرُ نصٍّ يعيد العدد، والأسّيّةُ من 1e15 وما دون 1e-4 (وJS من 1e21 و1e-7) */
+/** serialize_precision=-1: أقصرُ نصٍّ يعيد العدد، والأسّيّةُ من 1e17 وما دون 1e-4 (وJS من 1e21 و1e-7) */
 const num = (n: number): string => {
   const a = Math.abs(n)
-  if (a === 0 || (a >= 1e-4 && a < 1e15)) return Object.is(n, -0) ? '-0' : String(n)
+  if (a === 0 || (a >= 1e-4 && a < 1e17)) return Object.is(n, -0) ? '-0' : String(n)
   const [m, x] = n.toExponential().split('e')
   return `${m.includes('.') ? m : m + '.0'}e${x}`
 }

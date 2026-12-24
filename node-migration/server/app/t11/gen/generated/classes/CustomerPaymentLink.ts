@@ -8,6 +8,7 @@ export class CustomerPaymentLink extends R.Model {
   static get PENDING(): any { return R.once(this, 'PENDING', () => "pending") }
   static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
   static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "expired") }
+  static get PAID(): any { return R.once(this, 'PAID', () => "paid") }
 
   business(): any {
 
@@ -27,6 +28,11 @@ return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invo
   open(): any {
 
 return (R.same(R.prop(this, "status"), CustomerPaymentLink.PENDING) && ((R.prop(this, "expires_at") == null) || R.t(R.call(R.prop(this, "expires_at"), "isFuture", []))));
+  }
+
+  payment(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerPayment", "customer_payment_id"]);
   }
 }
 R.register(CustomerPaymentLink)

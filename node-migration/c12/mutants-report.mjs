@@ -15,6 +15,21 @@ const K = {
 }
 /** [الملفّ، نمطُ السطر، نمطُ نصّ الطفرة (أو null)، الصنف، السببُ بعينه] — الأولى المطابقة */
 const c = 'controllers/', s = 'support/', R = [
+  [c + 'businesses.ts', /randomInt\(100000, 1000000\)/, /^10+$/, 'R', 'رمزٌ عشوائيٌّ من ستّة أرقام: يُقارَن شكلُه وبصمتُه لا قيمتُه'],
+  [c + 'businesses.ts', /OTP_MAX_ATTEMPTS/, /^5$/, 'N', 'المتغيّرُ مكتوبٌ في `.env` و`.env.example`'], [c + 'businesses.ts', /Math\.ceil\(lasts \/ 60\)/, /^60$/, 'E', '600 ثانية: عشرُ دقائق على القسمتين'],
+  [c + 'businesses.ts', /أخذها صندوقٌ بينهما/, null, 'R', 'صندوقٌ يطبع الورقةَ بين القراءة والإلغاء'],
+  [s + 'addon_orders.ts', /quoteOnly/, null, 'N', 'تناديها شاشةُ التاجر عند C10 وحدها (`shell/addons.ts`) وتُقاس هناك'],
+  [s + 'archive.ts', /'0'\.repeat\(32\)/, null, 'E', 'رمزُ المعاينة لا يُطبع في الورقة'],
+  [s + 'purge.ts', /Number\.parseInt\(out\) > 0/, null, 'F', 'عددُ عمّال الطابور يُسأل عنه الجهاز، ولا عاملَ دائمًا في بيئة الاختبار'],
+  [s + 'purge.ts', /const MAGIC = /, null, 'N', 'ثابتٌ يُقرأ عند تحميل الوحدة فلا تبلغه الزراعة؛ وصحّتُه أنّ أرشيفًا كتبه Laravel يُفكّ هنا بايتًا بايتًا (`config/server.mjs`)'],
+  [s + 'purge.ts', /Buffer\.alloc\(0\)/, null, 'E', 'مفتاحٌ ليس base64: قصيرٌ على الوجهين فيُردّ'], [s + 'purge.ts', /const take = /, null, 'E', 'لا تُقرأ قطعةٌ طولُها صفر'],
+  [s + 'purge.ts', /at < end; at \+= CHUNK/, null, 'E', 'قطعةٌ فارغةٌ لا تغيّر البصمة'], [s + 'purge.ts', /iv\.length !== IV/, null, 'D', 'توقيعُ الأرشيف يُفحص قبل الفكّ، والمقطوعُ يُردّ به'],
+  [s + 'purge.ts', /here !== null && sha !== ''/, null, 'E', 'النسختان متطابقتان: يُنزَّل المحتوى نفسُه من أيّهما'],
+  [c + 'settings.ts', /startsWith\('data:'\)/, null, 'E', 'حذفُ مسارٍ فارغٍ أو `data:` من القرص لا يمسّ ملفًّا (`Files.remove` لا يخرج من الجذر ولا يشكو من غائب)'],
+  [s + 'whatsapp.ts', /QUIET\.has\(table\)/, null, 'E', 'متجرٌ صفرٌ ختمُه مفتاحُ المنصّة نفسُه، وما يُبنى باسم المتجر يمسّ جداولَ مسموعةً دائمًا'],
+  [s + 'whatsapp.ts', /LOUD\.has\(table\)/, null, 'N', 'كلُّ فعلٍ يكتب من هذا الباب (متجرٌ تجريبيّ) يمسّ `orders` فيُسمع على كلّ حال'],
+  [s + 'whatsapp.ts', /r instanceof Redirect/, null, 'N', 'ردٌّ لا صفحةَ ولا عودة: لا يكتبه أحدُ المتحكّمات الثلاثة، والحارسُ يرفع صوتَه إن وقع'],
+  [s + 'whatsapp.ts', /e instanceof ValidationException/, null, 'D', 'غيرُ خطأ التحقّق لا `bag` له فيسقط الطلبُ 500 على الوجهين'],
   [c + 'businesses.ts', /Purge|typed|run\b|run\.|e\?\.code|n === 1|QUEUE_CONNECTION|mailConfigured|squeeze|RuntimeException/i, null, 'F', 'مسارُ الحذف النهائيّ أو البريد'],
   [c + 'businesses.ts', /'tier', 'storefront_theme'/, null, 'E', 'ConvertEmptyStringsToNull يجعل الفارغَ null قبله'],
   [c + 'businesses.ts', /'starts_at', 'ends_at'/, null, 'E', 'العمودُ من نوع date: يقصّ الوقتَ إن بقي'],
@@ -23,8 +38,8 @@ const c = 'controllers/', s = 'support/', R = [
   [c + 'documents.ts', /problems\.length/, null, 'D', '`Forms.problems` و`Templates.problems` متتاليان بالمفتاح والنصّ نفسيهما'], 
   [c + 'documents.ts', /severity/, null, 'E', 'لا خطأَ غيرَ خطأ القاعدة ينفلت من الإصدار في هذا الطريق'], [c + 'documents.ts', /if \(changed\) await/, null, 'D', '`recordVersion` يتجاوز الإصدارَ المسجَّل بنفسه'], [c + 'documents.ts', /role !== 'super_admin'/, null, 'D', 'حارسُ المسار (role:super_admin) قبله؛ والأدوارُ كلُّها في roles.md'],
   [c + 'exports.ts', /Date\.now\(\) \+ 60000/, null, 'E', 'Max-Age=60 في الكعكة نفسِها يغلب Expires (RFC 6265 §5.3)، وفرقُ الميلّي ثانية يُقصّ'],
-  [c + 'files.ts', /!orders\.length/, null, 'D', '`addendumBlockers` يقول الجملةَ نفسَها لقائمةٍ فارغة'], [c + 'files.ts', /mimeOf/, null, 'N', 'الرفعُ لا يقبل إلّا الأنواعَ التي يعرفها mimeOf'],
-  [c + 'pages.ts', /purgeEnabled/, null, 'F', 'صفحةُ سجلّ الحذف'], [c + 'pages.ts', /q !== ''/, null, 'E', '`ilike \'%%\'` يطابق كلَّ صفّ: رقمُ الطلب والاسمُ غيرُ فارغين'], [c + 'pages.ts', /charCodeAt\(0\)/, /^0$/, 'E', 'المطابَقُ حرفٌ واحد'],
+  [c + 'files.ts', /!orders\.length/, null, 'D', '`addendumBlockers` يقول الجملةَ نفسَها لقائمةٍ فارغة'],
+  [c + 'pages.ts', /purgeEnabled/, null, 'F', 'صفحةُ سجلّ الحذف'], [c + 'pages.ts', /q !== ''/, null, 'E', '`ilike \'%%\'` يطابق كلَّ صفّ: رقمُ الطلب والاسمُ غيرُ فارغين'],
   [c + 'plans.ts', /business\.plan_id \?\? 0/, null, 'E', 'صفرٌ أو واحد: لا يفترقان إلّا لمتجرٍ بلا باقةٍ يُنقل إلى الباقة 1 وهو فوق سقوفها، ومتجرٌ بلا باقةٍ لا اشتراكَ جاريًا له يُعدَّل'],
   [c + 'signup.ts', /pdf_error/, null, 'N', '`SignupDocuments::archive` يكتب السببَ دائمًا مع failed'], [c + 'signup.ts', /<= 0 \? 'waived'/, null, 'D', '`PlatformPaper` يعدّ ما مجموعُه صفرٌ معفًى بنفسه (total <= 0)'],
 
@@ -41,7 +56,7 @@ const c = 'controllers/', s = 'support/', R = [
 
   [s + 'archive.ts', /e\?\.message/, null, 'N', 'كلُّ ما يُرمى Error'], [s + 'billing.ts', /paid\.status === B\.PAID/, null, 'E', 'المعاملةُ قبله إمّا جعلتها مدفوعةً وإمّا رمت'],
   [s + 'companies.ts', /row\.sector_id/, null, 'V', 'المتحكّمان يحدّدان القطاعَ ويفحصان ملاءمتَه للباقة قبل الإنشاء'], [s + 'companies.ts', /covered\.includes/, null, 'E', 'متجرٌ جديدٌ لا وظائفَ له: الطرفان خطأٌ معًا'], [s + 'companies.ts', /=== N\.TRIAL\) return invoices/, null, 'V', 'المحقّقُ يرفض دورةً أو إضافاتٍ مع التجربة (سيناريو «تجربةٌ أُرسلت معها دورة»)'], [s + 'companies.ts', /VAT_DEFAULT_OFF_FROM|endOf\('day'\) < now/, null, 'T', 'الحدُّ بعينه'],
-  [s + 'connections.ts', /v !== '0'/, null, 'B', '«الرقمُ المشترك متاح» لا يُرى إلّا وللمنصّة خطّ'], [s + 'sends.ts', /own_app/, null, 'B', 'خطُّ منصّةٍ مربوطٌ بتطبيقه: 501 مسمّى'], [s + 'sends.ts', /notices && usable/, null, 'E', 'لا خطَّ ⇒ null في الحالين'], [s + 'sends.ts', /> now\(\)/, null, 'T', 'انتهاءُ النافذة أو الرمز'],
+  [s + 'sends.ts', /> now\(\)/, null, 'T', 'انتهاءُ النافذة أو الرمز'],
   [s + 'crm.ts', /300/, null, 'V', 'سببُ المرحلة لا يمرّره القسمُ أطولَ من 255'], [s + 'crm.ts', /if \(!other\)/, null, 'R', 'تصادمٌ ثمّ عثورٌ على السابق'],
   [s + 'ctx.ts', /export const (filled|truthy|num) /, null, 'N', 'فرعُ النوع (مصفوفةٌ أو true) في أداةٍ عامّة لا يمرّ به القسم'], [s + 'ctx.ts', /afterCommit|SEATS|seated/, null, 'R', 'مقاعدُ الوصلات و«بعد الإيداع»: تُقاس بالسيناريوهات المتزامنة (ثماني صفحاتٍ معًا، خمسةُ سداداتٍ معًا) وقد كشفت العطلَ أصلًا'], [s + 'ctx.ts', /bindValue/, null, 'N', 'لا مصفوفةَ تُكتب عمودًا بغير cast'], [s + 'ctx.ts', /9223372036854775807n/, null, 'E', 'رقمٌ يساوي الحدَّ بعينه: 500 أو 404 ولا صفَّ به'], [s + 'ctx.ts', /times = 5/, null, 'N', 'المنادي الوحيد يمرّر 3'],
   [s + 'cycle.ts', /./, null, 'N', 'رقمٌ يطابق النمط وليس بعده عدد'],

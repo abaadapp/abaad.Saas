@@ -9,14 +9,15 @@ use App\Models\PasswordRecoveryOtp;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Mailer;
+use App\Support\RecoveryDoor;
 use App\Support\RecoveryEmail;
 use App\Support\RecoveryOtp;
 use App\Support\Tenancy;
+use App\Support\UserSessions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
@@ -92,11 +93,28 @@ class AccountRecoveryController extends Controller
          */
         $this->throttle('recovery:start:'.$identifier.'|'.$request->ip(), 5, 900);
 
+        /*
+         * الجوابُ قبل البحث، والبابُ لكلّ طالب.
+         *
+         * كان الموجودُ يُحوَّل إلى شاشة الرمز وغيرُه يُردّ إلى مكانه، والبريدُ يُرسَل داخل
+         * الطلب فيطول زمنُه — فتدلّ الوجهةُ والزمنُ على ما أخفاه النصّ. فيُفتح للكلّ بابٌ
+         * واحد (`RecoveryDoor`)، ويُبحث عن الحساب ويُرسَل بعد أن يخرج الردّ.
+         */
+        $token = RecoveryDoor::open($identifier);
+        $this->later(fn () => $this->begin($identifier, $token));
+
+        return redirect()->route('recovery.verify', ['challenge' => $token])
+            ->with('status', __(self::GENERIC));
+    }
+
+    /** ما يقع بعد الردّ: أللاسم حسابٌ يُستعاد؟ فتُكتب محاولتُه ويُرسَل رمزُه */
+    private function begin(string $identifier, string $token): void
+    {
         $user = $this->findAccount($identifier);
         [$target, $purpose] = $this->targetFor($user);
 
         if ($user && $target) {
-            $challenge = RecoveryOtp::openChallenge($user);
+            $challenge = RecoveryOtp::openChallenge($user, $token);
             $this->dispatchOtp($challenge, $purpose, $target);
 
             Activity::log('login_failed', 'بدأ استعادة كلمة المرور: '.$user->email, [
@@ -105,14 +123,13 @@ class AccountRecoveryController extends Controller
                 'color' => 'warning',
             ]);
 
-            return redirect()->route('recovery.verify', ['challenge' => $challenge->token]);
+            return;
         }
 
         /*
-         * لا حساب، أو حسابٌ موقوف، أو بلا بريد مختوم — جوابٌ واحد.
+         * حسابٌ موقوف، أو بلا بريد مختوم: يُقيَّد ليراه الدعم.
          *
-         * ويُقيَّد الثاني والثالث ليراهما الدعم: تاجرٌ ينتظر رسالةً لا تُرسل
-         * ولا أحد يعرف لماذا هو أسوأ ما في هذا الباب.
+         * تاجرٌ ينتظر رسالةً لا تُرسل ولا أحد يعرف لماذا هو أسوأ ما في هذا الباب.
          */
         if ($user) {
             Activity::log('login_failed', 'طلب استعادة تعذّر: '.$user->email.' — '
@@ -122,8 +139,6 @@ class AccountRecoveryController extends Controller
                     'color' => 'warning',
                 ]);
         }
-
-        return back()->with('status', __(self::GENERIC));
     }
 
     /* ------------------------------ التحقّق ------------------------------ */
@@ -133,19 +148,14 @@ class AccountRecoveryController extends Controller
     {
         $this->abortWithoutMail();
 
-        $model = RecoveryOtp::resolve($challenge);
-
-        if (! $model) {
+        if (! RecoveryDoor::isOpen($challenge)) {
             return redirect()->route('password.request')
                 ->with('status', __('انتهت مهلة المحاولة. ابدأ من جديد.'));
         }
 
-        $otp = $this->pendingOtp($model);
-
+        // ولا بريدَ ولو مُقنَّعًا: ظهورُه وحده يقول إنّ الحساب موجود، ويدلّ على صندوق صاحبه
         return \Inertia\Inertia::render('Auth/VerifyRecoveryCode', [
-            'challenge' => $model->token,
-            // مُقنَّعًا ليطمئنّ صاحبه أنّ الرمز في صندوقه هو — وبلا كشفٍ لعنوانه
-            'masked' => RecoveryEmail::mask($otp?->target_email),
+            'challenge' => $challenge,
             'cooldown' => (int) config('recovery.resend_cooldown', 60),
             'year' => (int) now()->format('Y'),
         ]);
@@ -161,17 +171,13 @@ class AccountRecoveryController extends Controller
             'code' => ['required', 'string', 'max:12'],
         ]);
 
+        $this->requireOpenDoor($data['challenge']);
+        $this->throttle('recovery:check:'.hash('sha256', $data['challenge']).'|'.$request->ip(), 10, 900, 'code');
+
         $challenge = RecoveryOtp::resolve($data['challenge']);
+        $otp = $challenge ? $this->pendingOtp($challenge) : null;
 
-        if (! $challenge) {
-            throw ValidationException::withMessages(['code' => __('انتهت مهلة المحاولة. ابدأ من جديد.')]);
-        }
-
-        $this->throttle('recovery:check:'.$challenge->id.'|'.$request->ip(), 10, 900, 'code');
-
-        $otp = $this->pendingOtp($challenge);
-
-        if (! $otp || ! RecoveryOtp::check($otp, $data['code'])) {
+        if (! RecoveryOtp::check($otp, $data['code'])) {
             throw ValidationException::withMessages([
                 'code' => __('الرمز غير صحيح أو منتهي الصلاحية.'),
             ]);
@@ -217,43 +223,45 @@ class AccountRecoveryController extends Controller
         $this->abortWithoutMail();
 
         $data = $request->validate(['challenge' => ['required', 'string']]);
-        $challenge = RecoveryOtp::resolve($data['challenge']);
-
-        if (! $challenge) {
-            throw ValidationException::withMessages(['code' => __('انتهت مهلة المحاولة. ابدأ من جديد.')]);
-        }
-
-        $previous = $this->pendingOtp($challenge);
-        $cooldown = (int) config('recovery.resend_cooldown', 60);
+        $token = $data['challenge'];
+        $this->requireOpenDoor($token);
 
         /*
-         * المهلة تُقاس من زمن آخر رمزٍ في القاعدة.
+         * المهلة في الخادم، ودورُها يأخذه طلبٌ واحد ولو وصلت معًا.
          *
          * والعدّاد في الشاشة زينةٌ لا حارس: من يُغلق الصفحة ويفتحها يبدأ
-         * عدّادًا جديدًا — والقاعدة لا تنسى.
+         * عدّادًا جديدًا. وتُقاس من البابِ لا من الرمز: ما لا حسابَ خلفه يُمهَل كغيره.
          */
-        if ($previous && $previous->created_at->addSeconds($cooldown)->isFuture()) {
+        if ($wait = RecoveryDoor::takeTurn($token)) {
             throw ValidationException::withMessages([
-                'code' => __('انتظر :seconds ثانية قبل طلب رمز جديد.', [
-                    'seconds' => (int) ceil(now()->diffInSeconds($previous->created_at->addSeconds($cooldown), false)),
-                ]),
+                'code' => __('انتظر :seconds ثانية قبل طلب رمز جديد.', ['seconds' => $wait]),
             ]);
         }
 
         // وحدٌّ بالساعة فوق المهلة: المهلة تمنع التتابع، وهذا يمنع الإلحاح
-        $this->throttle('recovery:resend:'.$challenge->id, 5, 3600, 'code');
+        $this->throttle('recovery:resend:'.hash('sha256', $token), 5, 3600, 'code');
 
+        $this->later(fn () => $this->sendAgain($token));
+
+        return back()->with('status', __('إن كان لهذا الحساب بريد استعادة موثّق فقد أرسلنا إليه رمزًا جديدًا. الرمز السابق لم يعد صالحًا.'));
+    }
+
+    private function sendAgain(string $token): void
+    {
+        $challenge = RecoveryOtp::resolve($token);
+
+        if (! $challenge) {
+            return;
+        }
+
+        $previous = $this->pendingOtp($challenge);
         [$fallback, $fallbackPurpose] = $this->targetFor($challenge->user);
         $target = $previous?->target_email ?: $fallback;
         $purpose = $previous?->purpose ?: $fallbackPurpose;
 
-        if (! $target) {
-            throw ValidationException::withMessages(['code' => __('انتهت مهلة المحاولة. ابدأ من جديد.')]);
+        if ($target) {
+            $this->dispatchOtp($challenge, $purpose, $target);
         }
-
-        $this->dispatchOtp($challenge, $purpose, $target);
-
-        return back()->with('status', __('أرسلنا رمزًا جديدًا. الرمز السابق لم يعد صالحًا.'));
     }
 
     /* ------------------------- كلمة المرور الجديدة ------------------------- */
@@ -305,13 +313,17 @@ class AccountRecoveryController extends Controller
         $user = $challenge->user;
 
         DB::transaction(function () use ($challenge, $user, $data) {
-            $user->forceFill([
-                'password' => $data['password'],
-                // بصمة «تذكّرني» تتبدّل فتسقط كوكيّات الأجهزة المحفوظة كلّها
-                'remember_token' => Str::random(60),
-            ])->save();
+            $user->forceFill(['password' => $data['password']])->save();
 
-            self::closeSessions($user);
+            /*
+             * وكلُّ جلسةٍ مفتوحة تُغلق، وبصمةُ «تذكّرني» تتبدّل فتسقط كوكيّات الأجهزة
+             * المحفوظة — وجلساتُ الدعم إن كان مديرَ منصّة.
+             *
+             * وجهاز نقطة البيع لا يُمسّ: تفعيلُه كوكيّةٌ على الجهاز نفسه (انظر
+             * `PosTerminal`) لا جلسةُ مستخدم. وإسقاطُه يعني كاشيرًا يقف أمام شاشة
+             * إعدادٍ صباحًا لأنّ صاحب المحلّ نسي كلمته ليلًا.
+             */
+            UserSessions::end($user);
 
             // الإذن يُستهلك مرّةً واحدة — والمحاولة تُقفل بكلّ رموزها
             $challenge->forceFill([
@@ -322,6 +334,8 @@ class AccountRecoveryController extends Controller
             PasswordRecoveryOtp::where('challenge_id', $challenge->id)
                 ->whereNull('used_at')->update(['used_at' => now()]);
         });
+
+        RecoveryDoor::close($challenge->token);
 
         Activity::log('settings', 'أعاد تعيين كلمة المرور برمز التحقق', [
             'business_id' => $user->business_id,
@@ -334,17 +348,17 @@ class AccountRecoveryController extends Controller
 
     /* ------------------------------ مشتركات ------------------------------ */
 
-    /**
-     * إغلاق جلسات المستخدم — حذفًا من الجدول لا وعدًا.
-     *
-     * وجهاز نقطة البيع لا يُمسّ: تفعيلُه كوكيّةٌ على الجهاز نفسه (انظر
-     * `PosTerminal`) لا جلسةُ مستخدم. وإسقاطُه يعني كاشيرًا يقف أمام شاشة
-     * إعدادٍ صباحًا لأنّ صاحب المحلّ نسي كلمته ليلًا.
-     */
-    public static function closeSessions(User $user): void
+    /** بعد أن يخرج الردّ إلى صاحبه — وما تعثّر يُبلَّغ عنه ولا يراه الطالب */
+    private function later(\Closure $work): void
     {
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->delete();
+        defer(fn () => rescue($work))->always();
+    }
+
+    /** والجوابُ نفسُه لبابٍ انتهى وبابٍ لم يُفتح قطّ */
+    private function requireOpenDoor(string $token): void
+    {
+        if (! RecoveryDoor::isOpen($token)) {
+            throw ValidationException::withMessages(['code' => __('انتهت مهلة المحاولة. ابدأ من جديد.')]);
         }
     }
 
@@ -448,14 +462,13 @@ class AccountRecoveryController extends Controller
     /** حدُّ محاولات — ورسالته لا تقول شيئًا عن الحساب */
     private function throttle(string $key, int $max, int $seconds, string $field = 'email'): void
     {
-        if (RateLimiter::tooManyAttempts($key, $max)) {
+        // العدُّ ثمّ الحكمُ على ما بلغه: السؤالُ قبل العدّ تمرّ منه طلباتٌ وصلت معًا
+        if (RateLimiter::hit($key, $seconds) > $max) {
             throw ValidationException::withMessages([
                 $field => __('محاولات كثيرة. حاول بعد :seconds ثانية.', [
                     'seconds' => RateLimiter::availableIn($key),
                 ]),
             ]);
         }
-
-        RateLimiter::hit($key, $seconds);
     }
 }

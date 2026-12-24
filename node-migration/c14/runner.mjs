@@ -1,11 +1,19 @@
 // C14 (عن c4/runner.mjs) — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { diskDelta, prepareDisk } from './disk.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 /** ما يولَّد عشوائيًّا في النظامين: يُقارَن شكلُه لا حرفُه */
+/** وقتُ الكتابة نفسِها يُعرض في الردّ، وبين النظامين ثوانٍ: يُقبل فرقٌ دون خمس ثوانٍ، أو دقيقةٌ واحدة لما يُعرض بالدقيقة، وكلاهما قربَ الآن */
+const ticked = (d) => {
+  const t = (x) => { const m = /^"(?:(\d{4}-\d\d-\d\d) )?(\d\d:\d\d)(:\d\d)?"$/.exec(String(x)); return m && { at: Date.parse(`${m[1] ?? new Date(Date.now() + 4 * 36e5).toISOString().slice(0, 10)}T${m[2]}${m[3] ?? ':00'}+04:00`), slack: m[3] ? 5e3 : 6e4 } }
+  const a = t(d.laravel), b = t(d.node)
+  return Boolean(a && b && a.slack === b.slack && Math.abs(a.at - b.at) <= a.slack && Math.abs(Date.now() - a.at) < 12e4)
+}
 const RANDOM = [[/^628\d{10}$/, '«628+10»'], [/^([A-Z]{2,5})-\d{5}$/, '$1-«5»'], [/^SHR-\d{14}-\d{3}$/, '«SHR»'], [/(?<![A-Za-z0-9])[A-Za-z0-9]{40}(?=[.@ ]|$)/g, '«40»']]
 const masked = (v) => RANDOM.reduce((s, [re, to]) => s.replace(re, to), v)
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? (v && typeof v === 'object' ? JSON.parse(masked(JSON.stringify(v))) : v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : masked(v)]))
@@ -55,12 +63,13 @@ async function side(baseUrl, def) {
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   if (def.after) await q(def.after)
-  return { replies, said, sessions, rows: await delta(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, said, sessions, rows: await delta(), raw: state.raw(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {
@@ -77,11 +86,12 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!ticked(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); eq('رسائلُ الخطوات', l.said, n.said) }
   if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها
   else if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  if (!def.probeOnly) diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   eq('LiveStamp', l.live, n.live)
   // المتزامنُ يفوز فيه أيُّهما: تُقارَن أسماءُ الملفّات لا محتواها
   const names = (f) => (parallel ? Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.map((x) => x.split(' ')[0])])) : f)

@@ -46,7 +46,7 @@ async function check(side, base) {
   const month = await val(`select sum(((l.debit - l.credit) * 1000)::bigint)::text from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id where e.business_id = 1 and a.type = 'مصروف' and coalesce(a.system_key, '') not in ('cogs') and e.entry_date between '2026-12-01' and '2026-12-31'`)
   const summary = await props('/admin/finance/summary?range=month')
   say(side, 'مصروفُ الشهر زاد بما كُتب، والمكرَّرُ مرّةً', [B(summary.period.expenses) - was, await balance('cash') - cash], [14345, -14345]); say(side, 'مصروفُ الشهر على الشاشة هو الدفتر', B(summary.period.expenses), month)
-  say(side, 'الربحُ = المبيعات − الكلفة − المصروف', B(summary.period.profit), B(summary.period.sales) - B(summary.period.cogs) - B(summary.period.expenses))
+  { const p = summary.period; say(side, 'الربحُ = المبيعات − ضريبتُها − الكلفة − المصروف', [B(p.gross_profit), B(p.profit)], [B(p.sales) - B(p.tax) - B(p.cogs), B(p.gross_profit) - B(p.expenses)]) }
 
   // ── عكسُ القيد: كلُّ حسابٍ يعود كما كان، والعكسُ مرّةً واحدة
   const [a, b] = (await q(`select id from accounts where business_id = 1 and system_key in ('cash', 'capital') order by id`)).map((r) => Number(r.id)), start = await ledger()
@@ -131,7 +131,7 @@ async function isolation(side, base) {
   const names = (await q(`select distinct name as n from customers where business_id = 1 and length(name) > 3 and name not in (select name from customers where business_id = 2) union select reference from transactions where business_id = 1 and reference not in (select reference from transactions where business_id = 2) union select bank_name from bank_accounts where business_id = 1 and bank_name is not null and bank_name not in (select coalesce(bank_name, '') from bank_accounts where business_id = 2) union select iban from bank_accounts where business_id = 1 and iban is not null`)).map((r) => r.n).filter(Boolean)
   const pages = ['/admin/finance', '/admin/finance/statement', '/admin/finance/chart', '/admin/finance/journal', '/admin/finance/assets', '/admin/finance/summary', '/admin/finance/dues', '/admin/finance/transactions', '/admin/finance/receivables', '/admin/finance/cheques', '/admin/finance/uncollected', '/admin/finance/payment-links', '/admin/payroll', '/admin/payroll/payments', '/admin/payroll/advances', '/admin/payroll/end-of-service', '/admin/payroll/social-protection']
   const leaks = []
-  for (const u of pages) { const r = await fetchPage(base, jar, u, { xhr: true }), text = JSON.stringify(r.page?.props ?? r.json ?? r.text ?? ''); for (const x of names) if (text.includes(JSON.stringify(x).slice(1, -1))) leaks.push(`${u}: ${x}`) }
+  for (const u of pages) { const r = await fetchPage(base, jar, u, { xhr: true }), { translations: _dictionary, ...shown } = r.page?.props ?? {}, text = JSON.stringify(r.page ? shown : (r.json ?? r.text ?? '')) /* بلا قاموس الترجمة المشترك: ملفٌّ ثابت فيه «خسارة» و«Bank Muscat» */; for (const x of names) if (text.includes(JSON.stringify(x).slice(1, -1))) leaks.push(`${u}: ${x}`) }
   say(side, `عزل: ${names.length} اسمًا ومرجعًا من المتجر 1 في ${pages.length} صفحةً للمتجر 2`, leaks, [])
 }
 for (const a of ['admin_a', 'admin_b', SAUD]) await jarOf(a)

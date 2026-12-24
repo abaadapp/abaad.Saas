@@ -5,8 +5,13 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 const flag = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3)
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v)
+/** ما يتبدّل مع كلّ بذرةٍ ولا يدلّ على سياسة: الأوقاتُ وأرقامُ الفواتير والقيود وأكوادُ الأصناف ومعرّفاتُ الصفوف في المفاتيح النصّيّة واللقطات. تُقنَّع ثمّ تُرتَّب الصفوفُ من جديد */
+const masked = (text) => {
+  const t = text.replace(/\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?(?:\.\d+)?(?:[+-]\d\d:?\d\d|Z)?)?/g, '«وقت»').replace(/\b([A-Z]{2,4})-\d+/g, '$1-«رقم»').replace(/oi:\d+/g, 'oi:«بند»').replace(/((?:live|origin|source)_key\\*":\\*")([^"\\]*)/g, (_, k, v) => k + v.replace(/\d+/g, 'N')).replace(/(fingerprint\\*":\\*")[0-9a-f]+/g, '$1«بصمة»').replace(/((?:"|_)id\\*":)\d+/g, '$10').replace(/"\d{4,}"(?=:)/g, '"«معرّف»"').replace(/((?:lines|items)[./])\d+/g, '$1«معرّف»').replace(/(\\*"(?:sku|barcode)\\*":)(\\*"[^"\\]*\\*"|null)/g, '$1«كود»')
+  try { const o = JSON.parse(text), n = JSON.parse(t.replace(/(\\*"(?:sku|barcode)\\*":)«كود»/g, '$1null')); return JSON.stringify(Array.isArray(o) ? n : Object.fromEntries(Object.entries(n).map(([k, v]) => [k, Array.isArray(v) ? [...v].map((r) => (typeof r === 'string' ? r : JSON.stringify(r))).sort() : v]))) } catch { return t }
+}
 if (flag('compare')) {
-  const dir = flag('compare'), load = (n) => JSON.parse(readFileSync(resolve(dir, `${n}.json`), 'utf8')), a = load('on1'), b = load('on2')
+  const dir = flag('compare'), load = (n) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(resolve(dir, `${n}.json`), 'utf8'))).map(([name, parts]) => [name, Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, masked(v)]))])), a = load('on1'), b = load('on2')
   const keys = (x, y) => [...new Set([...Object.keys(x ?? {}), ...Object.keys(y ?? {})])].filter((k) => x?.[k] !== y?.[k])
   const noise = Object.fromEntries(Object.keys(a).map((n) => [n, new Set(keys(a[n], b[n]))])), none = []
   console.log(`شاهدُ الضجيج: ${Object.values(noise).filter((s) => s.size).length} من ${Object.keys(a).length} سيناريو يفترق بين بذرتين متطابقتين: ${[...new Set(Object.values(noise).flatMap((s) => [...s]))].join('، ')}`)
@@ -18,9 +23,9 @@ if (flag('compare')) {
   console.log(`[c8] أثرُ كلّ سياسة — ما لا أثرَ له في سيناريوهاتنا: ${none.join('، ') || 'لا شيء'}`); process.exit(0)
 }
 const { loose, print, run } = await import('./runner.mjs'), { default: scenarios, actorsOf } = await import('./scenarios.mjs'), { id, world } = await import('./world.mjs')
-/** كلُّ نونٍ من كلّ قسم؛ وما يضبط السياسةَ بنفسه أو يتزامن لا يُحكم به */
-const EVERY = { 'boutique/': 6, 'cod/': 5, 'cancel/': 4, 'edit/': 4, 'status/': 6 }
-const pick = (id) => Object.entries(EVERY).flatMap(([p, n]) => scenarios(id).filter((d) => d.name.startsWith(p) && !d.anyOrder && !d.node && !d.steps.some((s) => s.parallel) && !/accounting_policy/.test(String(d.before ?? ''))).filter((_, i) => i % n === 0))
+/** كلُّ نونٍ من كلّ قسم؛ وما يضبط السياسةَ بنفسه أو يتزامن لا يُحكم به. ‎--sample=journey/‎: قسمٌ بعينه كاملًا (الرحلاتُ تضبط التقريبَ وحدَه، فلا يُحكم بها عليه) */
+const sample = flag('sample'), EVERY = sample ? { [sample]: 1 } : { 'boutique/': 6, 'cod/': 5, 'cancel/': 4, 'edit/': 4, 'status/': 6 }
+const pick = (id) => Object.entries(EVERY).flatMap(([p, n]) => scenarios(id).filter((d) => d.name.startsWith(p) && !d.anyOrder && !d.node && !d.steps.some((s) => s.parallel) && (sample || !/accounting_policy/.test(String(d.before ?? '')))).filter((_, i) => i % n === 0))
 const out = {}; let bad = 0
 await world(actorsOf(pick({})), async () => {
   for (const def of pick(id)) {

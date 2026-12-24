@@ -7,8 +7,11 @@ from collections import Counter
 from multiprocessing import Pool
 import pymupdf, pypdf
 from digits import money, text
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'c2'))
+import pdf_rule as c2 # فاحصُ C2: مقاسُ كلّ صفحة، وحوافُّها، والصفُّ المقسوم في الملفّ النهائيّ بلا وسوم. والأرقامُ تُقرأ هنا بفكّ محارف mPDF (digits.py) فلا يلزم مرجعٌ إنجليزيّ
 # INV-P-0002، C15-0006، CINV-000038، QT-000004، AB-202612-0005 … بحروفٍ وأرقامٍ وشرطات
-def numbers(ps): return set(re.findall(r'(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d{3,}(?![A-Za-z0-9_-])', '\n'.join(ps)))
+NUMBER = r'(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[A-Z]*\d+(?![A-Za-z0-9_-])'
+def numbers(ps): return set(re.findall(NUMBER, '\n'.join(ps)))
 def rows(f):
     """(صفوفٌ لا جدولَ داخلها، وما وقع منها في أكثر من صفحة). رأسُ الجدول يتكرّر على كلّ صفحةٍ فلا يُعدّ"""
     r = pypdf.PdfReader(f); root = r.trailer['/Root'].get('/StructTreeRoot'); n, cut = 0, []
@@ -57,6 +60,20 @@ def pair(l, n):
     if empty(d): why.append(f'صفحةٌ فارغة {empty(d)}')
     if outside(d): why.append(f'خارج الصفحة {outside(d)[:3]}')
     return len(a), len(b), len(Y), why
+def served(l, n):
+    """ملفٌّ نزل من الخادمين واختلف عددُ صفحاته: شروطُ pair، وكلُّ مبلغٍ ورقمِ مستندٍ بعدد مرّاته لا بوجوده وحده، وما يزيده فاحصُ C2"""
+    x, y, _, why = pair(l, n); a, b = text(l), text(n); d, e = c2.read(l), c2.read(n)
+    for name, f in (('المبالغ', money), ('أرقامُ المستندات', lambda t: re.findall(NUMBER, '\n'.join(t)))):
+        p, q = Counter(f(a)), Counter(f(b))
+        if p != q: why.append(f'{name} بعدد مرّاتها: ناقصٌ {dict(p - q)} زائدٌ {dict(q - p)}'[:200])
+    if not money(a) or not numbers(a): why.append('لا مبلغَ أو لا رقمَ مستندٍ يُقرأ في ملفّ Laravel')
+    if d['sizes'] != e['sizes']: why.append(f"المقاس {d['sizes']} ≠ {e['sizes']}")
+    cut = [f for f in e['faults'] if 'مقسوم' in f or 'بلا صفٍّ' in f]; why += [f for f in e['faults'] if f not in cut][:6]
+    # فاحصُ الصفّ عند C2 يصلح لجدولٍ يحمل كلُّ صفٍّ فيه رقمَ مستند (قائمةُ الطلبات): رأى 17 قطعًا في ordersReport المأذون بقطعها وصفرًا في السليمة.
+    # وفي غيرها ينذر كذبًا (65 في سجلّ النشاط السليم) أو لا يرى؛ فيُقال، ويبقى حكمُ نظيرها الموسوم أعلاه
+    how = 'صفحةٌ واحدة' if y == 1 else 'صفوفُه سليمة' if 'orders_export-pdf' in l or 'ordersReport' in l else 'القطعُ من نظيره الموسوم'
+    if how == 'صفوفُه سليمة' and cut: how = 'مقطوع'; why += cut[:4]
+    return x, y, sum(money(b).values()), len(re.findall(NUMBER, '\n'.join(b))), why, how
 def one(a):
     D, j = a; i, strip = j['id'], j['kind'] == 'strip'; l, n, ids, why = pair(f'{D}/{i}.mpdf.pdf', f'{D}/{i}.chromium.pdf'); t = f'{D}/{i}.tagged.pdf'; r, cut = 0, []
     if not strip:
@@ -74,6 +91,8 @@ if __name__ == '__main__':
     if seen: print(f'الضابطُ العكسيّ: {sum(1 for r in seen if r[6])}/{len(seen)} ورقةً أُذن فيها بالقطع رُئي قطعُها')
     e = sys.argv[sys.argv.index('--edge') + 1] if '--edge' in sys.argv else None; E = sorted(glob.glob(f'{e}/*.L.pdf')) if e else []
     for f in E:
-        l, n, ids, why = pair(f, f.replace('.L.pdf', '.N.pdf')); print('  ✗' if why else '  ✓', os.path.basename(f)[:-6], f'{l}→{n}', ' · '.join(why)); bad += [f] if why else []
+        l, n, m, k, why, how = served(f, f.replace('.L.pdf', '.N.pdf')); print('  ✗' if why else '  ✓', os.path.basename(f)[:-6], f'{l}→{n} مبالغ {m} مستندات {k} · {how}', ' · '.join(why)); bad += [f] if why else []
+    if E: # الضابطُ على الملفّ النهائيّ: ورقةٌ أُذن فيها بقطع الصفوف
+        neg = f'{D}/ordersReport-en-1'; hit = os.path.exists(neg + '.cut.pdf') and served(neg + '.mpdf.pdf', neg + '.cut.pdf')[5] == 'مقطوع'; print('ضابطُ القطع في الملفّ النهائيّ:', 'رُئي' if hit else 'لم يُرَ'); bad += [] if hit else ['ضابط']
     ok = not bad and sum(r[4] for r in R) > 1000 and (not seen or sum(1 for r in seen if r[6]) * 2 > len(seen))
     print('C15-RULE', 'PASS' if ok else 'FAIL'); sys.exit(0 if ok else 1)

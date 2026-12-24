@@ -17,7 +17,7 @@ import * as setup from './setup.js'
 import * as templates from './templates.js'
 import * as trash from './trash.js'
 
-const behind = (handler: Handler, gate?: 'auth') => (ctx: HttpContext) =>
+const behind = (handler: Handler, gate?: 'hard') => (ctx: HttpContext) =>
   merchant(ctx, handler, gate)
 export default class SettingsController {
   branchesIndex = behind(branches.index)
@@ -74,8 +74,8 @@ export default class SettingsController {
   peripheralsDestroy = behind(devices.destroyPeripheral)
 
   activityIndex = behind(activity.index)
-  profileEdit = behind(profile.edit, 'auth')
-  profileUpdate = behind(profile.update, 'auth')
+  profileEdit = behind(profile.edit, 'hard')
+  profileUpdate = behind(profile.update, 'hard')
   language = behind(profile.language)
   guestLanguage = (ctx: HttpContext) => profile.guestLanguage(ctx)
 }

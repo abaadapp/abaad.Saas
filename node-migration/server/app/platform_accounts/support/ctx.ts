@@ -197,6 +197,9 @@ let seated = 0
 const seat = async (): Promise<void> => { if (seated < SEATS) seated++; else await new Promise<void>((go) => queue.push(go)) }
 const leave = (): void => { const next = queue.shift(); if (next) next(); else seated-- }
 
+/** معاملُ مسارٍ نوعُه int في PHP: ما جاوز 64 بتًّا TypeError ‏(500) لا 404 */
+export function intId(v: any): string { if (BigInt(v) > 9223372036854775807n) throw new TypeError('Argument ($id) must be of type int, string given'); return String(v) }
+
 /** رمزُ PostgreSQL لمخالفة قيدٍ فريد */
 export const isUnique = (e: any) => e?.code === '23505'
 /** Contention::attempt / retry */

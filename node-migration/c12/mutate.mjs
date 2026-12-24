@@ -66,7 +66,8 @@ if (process.argv.includes('--plant')) {
   await world(['super', 'psales', 'admin_a'], async () => {
     const dir = resolve(import.meta.dirname, 'scenarios'), all = []
     for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs')).sort()) all.push(...(await import(resolve(dir, f))).default(id))
-    const defs = all.filter((d) => !d.steps.some((s) => s.parallel)), cover = new Map(), laravel = new Map()
+    const part = arg('--scen')?.split('|') // --scen: جولةٌ ثانيةٌ لما بقي حيًّا، على سيناريوهاتٍ كُتبت له وحدها
+    const defs = all.filter((d) => !d.steps.some((s) => s.parallel) && (!part || part.some((o) => d.name.includes(o)))), cover = new Map(), laravel = new Map()
     // ١) الأساس: كلُّ سيناريو بجولةٍ مرقّمة، فتُصفَّر الإصابات بينها
     let round = 0
     const fallen = [] // لا يقتل طفرةً سيناريو لا ينجح بلا طفرة

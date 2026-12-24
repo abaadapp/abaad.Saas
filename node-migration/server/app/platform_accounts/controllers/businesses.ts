@@ -123,7 +123,7 @@ export default class BusinessesController {
   spoofed(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
       const method = str(r.input('_method') as any).toUpperCase()
-      if (method !== 'PUT' && method !== 'DELETE') throw new HttpAbort(405, `The POST method is not supported for route ${ctx.request.url().replace(/^\//, '')}. Supported methods: GET, HEAD, PUT, DELETE.`)
+      if (method !== 'PUT' && method !== 'DELETE') throw new HttpAbort(405, `The ${method || 'POST'} method is not supported for route ${ctx.request.url().replace(/^\//, '')}. Supported methods: GET, HEAD, PUT, DELETE.`)
       ctx.request.method = () => method // وسيطُ Inertia يحوّل 302 إلى 303 لطريقة الطلب المقصودة
       return method === 'PUT' ? updateBusiness(ctx, x, r) : destroyBusiness(ctx, x)
     })

@@ -60,6 +60,29 @@ const KINDS = {
   localName: [() => times(3000, () => ({ name: times(1 + int(3), () => pick(words)).join(pick([' ', '  ', '-'])), ...(r() < 0.6 ? { name_en: pick([null, '', ' ', 'Given', 'اسم']) } : {}), phone: '1' })), (c) => names.localName(c)],
   toArabic: [() => times(2000, () => times(int(5), () => pick(words)).join(pick([' ', '\u00a0', '-', ' - ']))), (c) => names.toArabic(c)],
   displayName: [() => times(400, () => ({ label: pick([null, '', '0', 'الجاري']), bank_name: pick([null, '', 'بنك']), iban: pick([null, '', 'OM12', 'OM000123456', '0']), account_name: pick([null, '', 'توفير', '0']) })).flatMap((c) => [c, { __en: c }]), (c, l) => payments.displayName({ __: (s) => trans(l, s) }, c)],
+  blade: [() => {
+    const V = [null, true, false, 0, 1, -3, 1.5, 0.1 + 0.2, 1 / 3, 1e20, 123456789.123456, '', '0', '0.0', ' ', '\t', 'a', ' 0 ', '5', '1e3', '5kg', '-2.50', 'س', '<b>&"\''], L = [[], [0], ['a', '', 0, null, 'b'], { a: 1 }, { x: '', y: 'ب', z: 0 }], R = [[], [{ n: 'x', due: false }, { n: 'y', due: true }], [{ n: 'x', due: 0 }, { n: 'z', due: 1 }], [{ n: 'x' }], { k: { n: 'x', due: true } }]
+    const shop = () => ({ name: pick(['', ' ', 'محل']), name_en: pick(['', 'Shop', null]), type: pick(['', 'ورد', '0']), city: pick(['', 'مسقط', null]), phone: pick(['', '9', ' ']), email: pick(['', 'a@b']), address: pick(['', 'ع']), logo: pick(['', '/storage/l.png', null]) })
+    return [...['str', 'bool', 'num', 'int', 'filled', 'or', 'e'].flatMap((o) => V.filter((v) => o !== 'int' || v !== 1e20).map((v) => [o, v])), ...['bool', 'filled', 'count', 'values', 'entries', 'filter'].flatMap((o) => L.map((v) => [o, v])), ...['where', 'whereText', 'contains'].flatMap((o) => R.map((v) => [o, v])),
+      ...[['', 'x', 'abc'], ['a', '$&', 'aba'], ['a', '', 'aba'], ['z', 'y', 'abc'], ['.', '-', 'a.b']].map((v) => ['replace', v]), ...['a\nb', 'a\r\nb', 'a\rb', 'a', '', 'س\nص\n'].map((s) => ['split', ['/\r\n|\r|\n/', s]]), ...['٥ سم', '12,5', 'س', ''].flatMap((s) => [['match', ['/^.\\s/u', s]], ['match', ['/^.$/u', s]], ['match', ['/[\\d][\\d.,]*/', s]]]),
+      ...times(400, () => ['brand', [r() < 0.05 ? null : shop(), pick(['', ' ', 'OM1'])]])].flatMap((c) => [c, { __en: c }])
+  }, (c, l) => { const t = runtime.runtime(l), [o, v] = c, C = t.fn.collect; switch (o) {
+    case 'str': case 'bool': case 'num': case 'int': case 'e': return t[o](v)
+    case 'filled': return t.fn.filled(v)
+    case 'or': return t.or(v, 'بديل')
+    case 'count': return t.fn.count(v)
+    case 'values': return t.fn.array_values(v)
+    case 'entries': return t.entries(v)
+    case 'filter': return t.fn.array_filter(t.fn.array_values(v))
+    case 'where': return C(v).firstWhere('due', true)?.n ?? null
+    case 'whereText': return C(v).firstWhere('n', 'x')?.due ?? null
+    case 'contains': return C(v).contains((i) => i.due ?? null)
+    case 'replace': return t.fn.str_replace(...v)
+    case 'split': return t.fn.preg_split(...v)
+    case 'match': return t.fn.preg_match(...v)[0] ?? null
+    default: return t.Paper.brand(...v)
+  } }],
+  state: [() => times(2500, () => [{ approval_status: pick(['ملغاة', 'مرفوض', 'معتمد', 'معتمد', 'معتمد', 'بانتظار الاعتماد']), total: dec(pick([10, 0, 5.001])), paid: dec(pick([0, 0, 10, 5, 5.001, 0.001])), due_at: pick([null, '2026-12-22', '2026-12-23', '2026-12-24']), purchase_nature: pick([null, 'stock', 'operating']) }, pick([null, '2026-11', '2026-12', '2027-01']), '2026-12-23 10:00:00']), (c) => view.stateOf(c[0], c[1], c[2].slice(0, 10))],
   pair: [() => ['الاسم', 'المورد', 'الهاتف', 'الإجمالي', 'لا ترجمةَ له', 'PDF', '', 'سند مورّد', 'أمر شراء'].flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.pair(c)],
   dirOf: [() => times(600, () => [pick(['', '123', 'شركة A', 'A شركة', '٤٥ abc', '— «', 'é', '12 ب', '\u200f1', null]), pick([null, 'ltr'])]).flatMap((c) => [c, { __en: c }]), (c, l) => runtime.runtime(l).Paper.dirOf(...c)],
   tokens: [() => colors.flatMap((a) => colors.map((b) => [a, b, pick([1, 0.9, 1.14])])).concat(times(600, () => ['#' + int(0x1000000).toString(16).padStart(6, '0'), '#' + int(0x1000000).toString(16).padStart(6, '0'), 1]), times(600, () => [...times(2, () => '#' + times(3, () => int(pick([13, 40, 256])).toString(16).padStart(2, '0')).join('')), 1])), (c) => theme.tokens({ primary: c[0], accent: c[1] }, c[2])],

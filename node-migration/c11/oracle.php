@@ -32,6 +32,13 @@ $run = [
     'localName' => fn ($c) => LocalName::apply($c),
     'toArabic' => fn ($c) => NameTransliterator::toArabic($c),
     'displayName' => fn ($c) => (new BankAccount)->forceFill($c)->displayName(),
+    'blade' => function ($c) { [$op, $v] = $c; return match ($op) {
+        'str' => (string) $v, 'bool' => (bool) $v, 'num' => (float) $v, 'int' => (int) $v, 'filled' => filled($v), 'or' => $v ?: 'بديل', 'e' => e($v),
+        'count' => count($v), 'values' => array_values($v), 'entries' => array_map(null, array_keys($v), array_values($v)), 'filter' => array_values(array_filter($v)),
+        'where' => collect($v)->firstWhere('due', true)['n'] ?? null, 'whereText' => collect($v)->firstWhere('n', 'x')['due'] ?? null, 'contains' => collect($v)->contains(fn ($r) => $r['due'] ?? null),
+        'replace' => str_replace($v[0], $v[1], $v[2]), 'split' => preg_split($v[0], $v[1]), 'match' => (object) preg_match($v[0], $v[1], $m) ? ($m[0] ?? null) : null,
+        'brand' => Paper::brand($v[0], $v[1]),
+    }; },
     'pair' => fn ($c) => Paper::pair($c),
     'dirOf' => fn ($c) => Paper::dirOf($c[0], $c[1]),
     'tokens' => fn ($c) => Theme::tokens(['primary' => $c[0], 'accent' => $c[1]], (float) $c[2]),

@@ -1,7 +1,11 @@
 // مهامُّ تجهيز فواتيرَ سُدّدت ولم تظهر في اللوحة
 // شيفرةُ C16 في الشجرة المدموجة وحدَها: فيها تُقارَن الرسالةُ بـLaravel، وفي فرع C3 يرفض Node ويُعلَن دَينًا
 import { existsSync } from 'node:fs'
-const OWE = (debt, more = {}) => (existsSync(new URL('../../server/app/t11/gen/jobs.ts', import.meta.url)) ? more : { debt })
+const C16 = existsSync(new URL('../../server/app/t11/gen/jobs.ts', import.meta.url)), OWE = (debt, more = {}) => (C16 ? more : { debt })
+import { createCipheriv, createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+const KEY = Buffer.from(/^APP_KEY=base64:(.*)$/m.exec(readFileSync(new URL('../../laravel-ref/.env', import.meta.url), 'utf8'))[1], 'base64')
+const ENC = (() => { const iv = Buffer.alloc(16, 7), c = createCipheriv('aes-256-cbc', KEY, iv), value = Buffer.concat([c.update('synthetic'), c.final()]).toString('base64'), i = iv.toString('base64'); return Buffer.from(JSON.stringify({ iv: i, value, mac: createHmac('sha256', KEY).update(i + value).digest('hex'), tag: '' })).toString('base64') })()
 const RP = 'customer-invoices:reconcile-preparations', NOW = '2026-06-10 12:00:00', FRESH = '2026-06-10 11:00:00', OLD = '2026-05-01 09:00:00'
 const open = (h, bid = 1, at = null) => h.q('update businesses set customer_invoice_preparation_enabled=true, customer_invoice_preparation_enabled_at=$2 where id=$1', [bid, at])
 let seq = 0
@@ -63,6 +67,13 @@ export default [
   t('cancelled-while-we-wait', async (h) => { await open(h); const a = await inv(h); await h.q('update customer_payment_allocations set customer_invoice_id = $1 where customer_invoice_id = $1', [a.r.id]); await h.q('update customer_invoices set number = $1 where id = $2', ['HELD', a.r.id]) }, { run: [{ held: [`update customer_invoices set status = 'ملغاة' where number = 'HELD'`], run: [RP] }], expect: up(0) }),
   t('two-at-once', async (h) => { await open(h); for (let i = 0; i < 5; i++) await inv(h) }, { run: [{ parallel: [[RP], [RP]] }], unordered: true, maskOut: () => '', expect: up(5) }),
   t('over-a-hundred', async (h) => { await open(h); for (let i = 0; i < 103; i++) await inv(h, { pay: { created_at: OLD }, prep: { scheduled_for: '2026-07-01' } }) }, { expect: up(103) }),
+  // رسالةٌ تُصفّ فعلًا لزبون الفاتورة (لا تخرج: لا عاملَ هنا) — مرّةً لكلّ مهمّة ولو شُغّل الأمرُ مرّتين أو معًا
+  ...(C16 ? [['a-message-is-queued-once', [[RP], [RP]], {}], ['two-at-once-one-message-each', [{ parallel: [[RP], [RP]] }], { unordered: true, maskOut: () => '' }]] : []).map(([name, run, more]) => t(name, async (h) => {
+    await open(h, 5); await h.q("update businesses set whatsapp_enabled = true, is_demo = false, whatsapp_mode = 'abaad_shared' where id = 5"); await h.q("delete from settings where business_id is null and key like 'whatsapp%'"); await h.setting(null, 'whatsapp_enabled', '1'); await h.setting(null, 'whatsapp_shared_enabled', '1')
+    await h.q('delete from whatsapp_connections'); await h.q('delete from whatsapp_template_mappings'); await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: 'SYNTH-1', access_token: ENC, waba_id: '9000' })
+    for (const event_type of ['order_received', 'order_confirmed', 'order_ready']) await h.ins('whatsapp_template_mappings', { scope_type: 'platform', event_type, enabled: true, template_name: 'synthetic_' + event_type, language_code: 'ar', meta_status: 'APPROVED' })
+    for (let i = 0; i < 3; i++) { const a = await inv(h, { bid: 5 }); await h.q('update customers set phone = $1 where id = $2', ['9000000' + i, a.c.id]) }
+  }, { run, env: { QUEUE_CONNECTION: 'database' }, ...more, expect: (d) => { const m = d.whatsapp_messages?.inserted ?? [], j = d.jobs?.inserted ?? []; return m.length === 3 && m.every((r) => r.status === 'queued') && j.length === 3 ? null : `messages ${m.map((r) => r.status + ':' + r.error_code)} jobs ${j.length}` } })),
   t('shop-with-whatsapp-task-notices', async (h) => { await open(h, 5); await inv(h, { bid: 5 }) }, OWE({ why: 'the shop has invoice-task WhatsApp notices (WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES): WhatsAppAutomation::handlePreparation belongs to T11 — left untouched for Laravel', node: (d) => (d.customer_invoice_preparations || d.print_jobs ? 'must be left untouched' : null) })),
   t('invoice-of-a-whatsapp-order', async (h) => { await open(h); const a = await inv(h); const conn = await h.ins('whatsapp_connections', { business_id: 1 }).catch(() => null); const chat = conn && (await h.ins('whatsapp_chats', { business_id: 1, whatsapp_connection_id: conn.id, customer_phone: '96890000000' }).catch(() => null)); if (!chat) throw new Error('seed'); await h.ins('whatsapp_order_sessions', { business_id: 1, chat_id: chat.id, customer_phone: '96890000000', state: 'awaiting_payment', customer_invoice_id: a.r.id }) }, OWE({ why: 'the invoice came from a WhatsApp order: WhatsAppOrders::prepared belongs to T11 — left untouched for Laravel', node: (d) => (d.customer_invoice_preparations ? 'must be left untouched' : null) })),
 ]

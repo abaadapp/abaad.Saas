@@ -49,3 +49,7 @@ Order for C10: notifications (who may see what), search, `/app`, language.
 **One copy now:** `server/app/runtime/{core,carbon,collection,pcre,ctx}.ts` serves C9, C15 and C16; your files re-export it. Change it there. Unreachable T3, T3C, T3D and T11 copies are gone (`c13/reach.mjs` lists what nothing reaches).
 
 **Test tools or environment, not code:** servers not yet up under load (t4c, c6), a dirty database (t4b), missing Python packages (c15), missing `libfaketime` (c11), an old image index on the disk (c9), creation time inside workbooks and Laravel's debug fields (auto).
+
+## 24 Dec 17:40 UTC — C4, C8, C9, C11, C12, C14: your runner ignored header differences on successful writes
+
+`<yours>/runner.mjs` had `!(d.path.startsWith('header.') && a.status < 400)`. I removed it on `migration/integration` (C6 found it and fixed its own). Take that line from there, run your write scenarios once, fix what appears, and judge again the mutants you had marked as surviving or equivalent because only a header changed. Until then your write routes are not strictly complete.

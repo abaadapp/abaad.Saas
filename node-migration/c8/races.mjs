@@ -35,11 +35,10 @@ const pairs = () => {
 /** أقربُ الترتيبين وما يفترق عنه: صفًّا صفًّا */
 const nearest = (orders, out) => orders.map((o, i) => { const a = JSON.parse(o)[1], b = JSON.parse(out)[1], d = []; for (const t of new Set([...Object.keys(a), ...Object.keys(b)])) for (const kind of ['inserted', 'updated', 'deleted']) { const x = a[t]?.[kind] ?? [], y = b[t]?.[kind] ?? []; for (const v of y) if (!x.includes(v)) d.push([t, `+ ${t}.${kind} ${v}`]); for (const v of x) if (!y.includes(v)) d.push([t, `- ${t}.${kind} ${v}`]) } return { i, d } }).sort((a, b) => a.d.length - b.d.length)[0]
 /**
- * عيبٌ في Laravel نفسه ينتظر قرارَ المالك (ج٨-٨): الإلغاءُ يقرأ إجماليَّ الطلب ونقاطَه قبل القفل، فيسحب نقاطَ ما رُدّ من قبل. يُعدّ وحدَه وبجداوله هذه لا غيرها،
- * ويُطبع كلَّ مرّة؛ وأيُّ جدولٍ آخر (القيودُ والمخزونُ والمعاملات) يُسقط.
+ * ما بقي من ج٨-٨ (سحبُ النقاط أُصلح في main بـ#489): تبديلُ وسيلة الدفع مع تصحيحٍ متزامن يكتب إجماليًّا قديمًا في سجلّ التصحيح وحده، بلا مالٍ ولا نقاط.
+ * [الاسم، الجداول، الترتيبُ الذي وقع فعلًا]؛ يُطبع كلَّ مرّة، وأيُّ جدولٍ آخر يُسقط.
  */
-// [الاسم، الجداول، الترتيبُ الذي وقع فعلًا]؛ وفي الثاني أثرٌ في سجلّ التصحيح وحده: إجماليٌّ قديم بلا مال
-const KNOWN = { 'تصحيح: إنقاصٌ وحذفُ الطلب': ['ج٨-٨', ['activity_logs', 'customers', 'order_edits', 'point_transactions'], 0], 'تصحيح: وسيلةٌ وإنقاص': ['ج٨-٨', ['order_edits'], 1] }
+const KNOWN = { 'تصحيح: وسيلةٌ وإنقاص': ['ج٨-٨', ['order_edits'], 1] }
 let failed = 0, seen = 0
 await world(['admin_a', 'admin_e'], async () => {
   const lawful = async () => { const bad = []; for (const [name, sql] of Object.entries(LAWS)) { const rows = await q(sql); if (rows.length > (known[name] ?? 0)) bad.push(`${name}: ${JSON.stringify(rows.slice(-2))}`) } return bad }

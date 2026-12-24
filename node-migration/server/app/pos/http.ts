@@ -319,7 +319,7 @@ function normalisedUrl(ctx: HttpContext): string {
 async function render(c: Ctx, component: string, props: Record<string, any>) {
   const { http: ctx, user, session, locale } = c
   const supporting = Object.hasOwn(session, 'impersonator_id')
-  const group = user.role === 'super_admin' || supporting ? 'all' : 'merchant'
+  const group = user.role === 'super_admin' || supporting ? 'all' : 'pos' // RouteGroups::forRequest: صفحاتُ Pos/* لها جدولُها
   const url = normalisedUrl(ctx)
   ;(ctx.request as any).url = (qs?: boolean) => (qs ? url : url.split('?')[0])
   const bags = session.errors ?? {}

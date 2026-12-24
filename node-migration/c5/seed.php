@@ -40,7 +40,7 @@ foreach (['c5_b2', 'c5_b2m'] as $k) { User::find($id[$k])->branches()->sync([2])
 $cookies = [];
 $device = function (string $key, int $bid, int $branch, string $name, array $extra = []) use (&$id, &$cookies) {
     $raw = str_pad($key, 64, 'k');
-    $d = PosDevice::create(['business_id' => $bid, 'branch_id' => $branch, 'name' => $name, 'token_hash' => hash('sha256', $raw), 'status' => PosDevice::ACTIVE, 'activated_by' => 1, 'activated_at' => '2026-11-01 10:00:00', 'last_seen_at' => now()] + $extra);
+    $d = PosDevice::create($extra + ['business_id' => $bid, 'branch_id' => $branch, 'name' => $name, 'token_hash' => hash('sha256', $raw), 'status' => PosDevice::ACTIVE, 'activated_by' => 1, 'activated_at' => '2026-11-01 10:00:00', 'last_seen_at' => now()]);
     $id[$key] = $d->id;
     $cookies[$key] = urlencode(app('encrypter')->encrypt(CookieValuePrefix::create(PosTerminal::COOKIE, app('encrypter')->getKey()).$d->id.'|'.$raw, false));
     return $d;

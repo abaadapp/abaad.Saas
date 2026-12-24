@@ -5,7 +5,6 @@ import { ensureSystemAccounts, post } from '../../console/support/ledger.js'
 import { expenseAccount } from '../../console/support/books.js'
 import { trim } from '../../core/validation/php.js'
 import { baisa, round3 } from '../../t3/money.js'
-import { NotPorted } from '../../t3/sale.js'
 import type { Ctx } from '../http.js'
 import { C } from '../constants.js'
 import { json } from './json.js'
@@ -32,10 +31,11 @@ export async function record(x: Work, c: Ctx, m: Movement, userId: number | null
   const fingerprint = m.kind === 'expense' && key !== null
     ? createHash('sha256').update(json({ business: c.bid, kind: m.kind, amount: baisa(amount), side, description, expense_type: type, occurred_at: '', branch: m.branch_id, user: userId }, { unicode: true })).digest('hex')
     : null
+  const used = () => new Refused(c.t('معرّف هذه الحركة استُعمل لحركةٍ بتفاصيل أخرى — لم يُكتب شيء. افتح النموذج من جديد.'))
   const replayed = async (tx: Row, expense: Row | null) => {
     expense ??= await x.one('select * from expenses where transaction_id = $1 limit 1', [tx.id])
     if (tx.kind !== 'expense' || (expense && expense.request_fingerprint !== null && expense.request_fingerprint !== fingerprint))
-      throw new Refused(c.t('معرّف هذه الحركة استُعمل لحركةٍ بتفاصيل أخرى — لم يُكتب شيء. افتح النموذج من جديد.'))
+      throw used()
     return { row: tx, replayed: true }
   }
   try {
@@ -72,7 +72,8 @@ export async function record(x: Work, c: Ctx, m: Movement, userId: number | null
     if (e?.code !== '23505') throw e
     const expense = fingerprint === null ? null : await x.one('select * from expenses where business_id = $1 and request_key = $2 limit 1', [c.bid, key])
     const earlier = expense?.transaction_id ? await x.one('select * from transactions where id = $1 and deleted_at is null', [expense.transaction_id]) : null
-    if (!earlier) throw new NotPorted('recordMovement: تعارضٌ فريدٌ بلا حركةٍ سابقة (Laravel يعرض نصّ خطأ القاعدة)')
+    // مصروفٌ حُذفت حركتُه ثمّ أُعيد إرسالُه: Laravel يعرض هنا نصَّ SQL على الحقل، ولا يُنقل (C5-7)
+    if (!earlier) throw used()
     return replayed(earlier, expense)
   }
 }

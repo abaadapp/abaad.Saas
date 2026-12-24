@@ -80,7 +80,7 @@ export const afterCollected = (x: Work, c: Ctx, paymentId: number): Promise<void
 /** عميلٌ له ورقةٌ عن كلّ بيعة: تُكتب مسودّةً من الطلب بأرقامه ثمّ تُصدر */
 export async function invoiceFor(x: Work, c: Ctx, order: Row, customer: Row, dueAt: string | null, userId: number | null, snapshot: Row): Promise<number> {
   const items = await x.q('select * from order_items where order_id = $1 order by id', [order.id])
-  const addons = await x.q('select * from order_item_addons where order_item_id = any($1)', [items.map((i) => i.id)])
+  const addons = await x.q('select * from order_item_addons where order_item_id = any($1) order by id', [items.map((i) => i.id)])
   const taxes = new Map((await x.q('select id, tax from products where business_id = $1 and id = any($2) and deleted_at is null', [c.bid, items.map((i) => i.product_id).filter(Boolean)])).map((p) => [p.id, p.tax]))
   const vat = await vatOf(c.bid, await settingsOf(c.bid))
   const lines = items.flatMap((it) => invoiceLines(c, it, addons.filter((a) => a.order_item_id === it.id)).map((l): Row => ({ ...l, tax_rate: taxRate(vat, taxes.get(it.product_id) ?? null) })))

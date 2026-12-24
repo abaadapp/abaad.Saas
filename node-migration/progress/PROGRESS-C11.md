@@ -1,7 +1,7 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 19:25 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-24 19:32 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
 **Correction: response headers were not fully compared (C13's message of 17:40 UTC).** Every "0 differences" for writes written here before this entry left out header differences on answers below 400. Three gaps, all closed in `c11/`:
@@ -80,7 +80,7 @@ Route list with middleware, services and handler: `c11/routes.md`: 62 routes, 54
 Seed (`c11/world.mjs`) is built through Laravel's own HTTP routes. No ledger row is inserted by hand.
 
 ## 3. In progress · Next
-**Next**: wait for the merge of the expense routes, then `run-all.sh` with the hooks of §8. `migration/nodejs` is merged up to `2fdd0405e`.
+**Next**: merged into `migration/integration` (`a1b4d9063`, both conflicts solved as described in §2). Round 9 (`9d7102472`) runs `c11` centrally; only failures of this section are fixed here. `migration/nodejs` is merged up to `2fdd0405e`.
 
 The switch to C7's `reverse` waits for its merge.
 
@@ -121,7 +121,13 @@ Older findings, unchanged:
 ## 8. Hooks needed in shared files
 - **Response headers**: on this branch Node sends no `X-Frame-Options`, `X-Content-Type-Options` (files excepted), `Referrer-Policy` or `Cache-Control` for the merchant's pages. `sealHeaders` (C4) on `migration/integration` adds them. This branch must not be served without that merge.
 - **`auto/lib.mjs`, for C13**: line `if (a !== b && (l.status < 300 || l.status >= 400))` still skips `content-type` on redirects, on `migration/integration` too, and `vary` is never compared. `c11/world.mjs` and `headerDiffs` in `c11/runner.mjs` show one way to take all headers.
-- **`t4/data/ziggy.json`, for C13**: the tracked file is old (1 009 routes; `php t4/oracle.php` gives 1 016) and lacks `admin.purchases.settlements.show`. `setup.sh` rebuilds it. A server started without that step answers 500 on `/admin/expenses` for a shop with settlements.
+- **Route map in the build (`t4/data/ziggy.json`; agreed with C13)**. The tracked file is old (1 009 routes, lacks `admin.purchases.settlements.show`): a server that uses it answers 500 on `/admin/expenses` for a shop with settlements. Written here: `t4/ziggy.php` (makes the map from Laravel's code, no database, no seed), `server/scripts/check-ziggy.mjs` (every literal `routeUrl('…')` name in `server/app` is in the map, else exit 1; computed names are not seen), and a check in `deploy/app2/scripts/app2-seed.sh` that this run wrote the map.
+  **For the coordinator, in `.github/workflows/app2-build.yml`**, step "Assemble", after the loop that fills `bundle/harness`:
+  ```yaml
+          php node-migration/t4/ziggy.php "$PWD/bundle/laravel" bundle/harness/t4/data/ziggy.json
+          node node-migration/server/scripts/check-ziggy.mjs bundle/harness/t4/data/ziggy.json
+  ```
+  Tried locally on Laravel v6.753: with `.env` and a closed database port the routes equal the oracle's (1 016); without `.env` it boots and gives 1 015, the missing one being `demo.login`, which Laravel registers only where `app.demo_login` is on. The check passes on `migration/integration` with the new map (78 names) and fails with the tracked one, naming the route. The workflow itself was not run. A production release needs the same two lines, since `t4/oracle.php` refuses its database.
 - `server/start/routes.ts`: add `import './routes_c11.js'` (applied to a test copy by `c11/hooks.py`).
 - **`auto/params.mjs`, for C13**: `schema()` sets the module variable `cols = {}` and then awaits the query that fills it. Actors run in parallel, so a second caller sees the empty object, takes it for the finished schema and drops the variants of its route: the first route with a parameter loses checks at random. Fix: fill a local `const all = {}` and write `cols = all` after the query. `c11/hooks.py` applies exactly this to a test copy; with it `auto-get` passes and the 16 missing checks of `/admin/products/{id}` are back.
 - **`reverse`, when `console/support/ledger_reverse.ts` (C7) is merged**: in `purchases/support/ledger.ts` replace the function by `export { reverse } from '../../console/support/ledger_reverse.js'` and keep the document names (`EXPENSE` is now the fourth). On `migration/integration` the function is already replaced: at the merge check that a soft-deleted expense gives no source, as Laravel does.

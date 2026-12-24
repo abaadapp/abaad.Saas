@@ -1,6 +1,6 @@
 # C12 — مسار × فاعل (مولَّد: `node c12/roles.mjs`، لا يُحرَّر بيد)
 
-92 مسارًا × 8 فاعلين، بمعرّفاتٍ موجودة وجسمٍ فارغ. الحالةُ حالةُ Laravel، وNode يطابقها.
+94 مسارًا × 8 فاعلين، بمعرّفاتٍ موجودة وجسمٍ فارغ. الحالةُ حالةُ Laravel، وNode يطابقها.
 
 | | المسار | guest | super | psales | admin_a | manager_a | accountant_a | cashier_a | manualempty_a |
 |---|---|---|---|---|---|---|---|---|---|
@@ -13,6 +13,7 @@
 | POST | `/businesses` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/create` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/purges` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET | `/businesses/purges/{runId}/download` | 302 → / | 404 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/self-signups` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/businesses/xlsx` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/businesses/{business}/addendum` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
@@ -47,6 +48,7 @@
 | GET | `/documents/templates` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/documents/templates` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | PUT | `/documents/templates/{id}` | 419 | 303 | 403 | 403 | 403 | 403 | 403 | 403 |
+| GET | `/documents/templates/{id}/preview` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | GET | `/documents/{id}` | 302 → / | 200 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/documents/{id}/cancel` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |
 | POST | `/documents/{id}/shared` | 419 | 302 | 403 | 403 | 403 | 403 | 403 | 403 |

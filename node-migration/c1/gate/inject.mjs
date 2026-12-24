@@ -7,7 +7,7 @@ import { registerHooks } from 'node:module'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const POC = resolve(import.meta.dirname, '../..'), OLD = process.env.GATE_OLD, OUT = process.env.GATE_PROOF
-const P = (globalThis.__gate = { calls: 0, prior: null, mode: null, plan: [], hit: 0 })
+const P = (globalThis.__gate = { calls: 0, end: 3 /* c3 يفرّغ الأساس مرّةً للجانبين: فنهايةُ Node عنده الثالث */, prior: null, mode: null, plan: [], hit: 0 })
 const TIMES = [['+4h', "interval '4 hours'"], ['-4h', "-interval '4 hours'"], ['+30d', "interval '30 days'"], ['+3m', "interval '3 minutes'"]]
 const newRows = (now) => Object.entries(now).flatMap(([t, rows]) => { const had = new Set((P.prior[t] ?? []).map((r) => r.id)); const fresh = rows.filter((r) => typeof r.id === 'number' && !had.has(r.id)); return fresh.length ? [[t, fresh]] : [] })
 /** ما يمكن إفسادُه في ما كتبه Node: كلُّ عمود وقت، وكلُّ رابط */
@@ -34,13 +34,13 @@ function planOf(now, meta) {
 }
 /** التفريغُ الرابع في كلّ مقارنة هو نهايةُ جانب Node */
 globalThis.__gateDump = async (orig, q, meta, exclude) => {
-  const n = P.calls++ % 4
-  if (P.mode && n === 3 && P.inject?.kind !== 'file') {
+  const n = P.calls++ // لا باقي قسمة: إعادةُ جانب Laravel (gateRace) تفريغاتٌ بعد الرابع، ولا تُفسَد
+  if (P.mode && n === P.end && P.inject?.kind !== 'file') {
     if (P.mode === 'record') { const now = await orig(exclude); P.plan = planOf(now, await meta()); return now }
     const c = await q.connect()
     try { await c.query('begin'); await c.query('set local session_replication_role = replica'); P.hit = (await c.query(P.inject.sql)).rowCount; await c.query('commit') } catch (e) { P.hit = -1; P.error = e.message; await c.query('rollback') } finally { c.release() }
   }
-  const out = await orig(exclude); if (n === 2) P.prior = out
+  const out = await orig(exclude); if (n === P.end - 1 || n === 0) P.prior = n === 0 || P.end === 3 ? out : P.prior
   return out
 }
 // GATE_PICK=5: المتأثّرُ وحده بلا حقن — كلُّ سيناريو متزامن، وواحدٌ من كلّ خمسةٍ من سائرها
@@ -49,7 +49,7 @@ const together = (def) => (def.steps ?? def.run ?? []).some((s) => s?.parallel) 
 /** نسخةُ c10 الاحتياطيّة تُقرأ من القرص قبل التفريغ الأخير: أوقاتُ آخرِ عشر دقائق فيها (عدا لحظة التصدير) تُزاح */
 const RECENT = /(?<!"exported_at": ?")\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, ms = (v) => Date.parse(v.replace(' ', 'T') + '+04:00')
 globalThis.__gateFiles = (files) => {
-  if (P.calls % 4 !== 3) return files
+  if (P.calls !== 3) return files
   const near = (v) => Math.abs(Date.now() - ms(v)) < 600000
   if (P.mode === 'record') P.files = files.some((f) => (f.text.match(RECENT) ?? []).some(near))
   if (P.mode !== 'inject' || P.inject.kind !== 'file') return files
@@ -82,6 +82,7 @@ registerHooks({ load(url, ctx, next) {
     return { format: 'module', shortCircuit: true, source: s }
   }
   if (/^c\d+\/(runner|run-scenarios)\.mjs$/.test(rel)) {
+    if (rel.startsWith('c3/')) P.end = 2
     let s = readFileSync(OLD ? resolve(OLD, rel) : file, 'utf8'), k = 0
     s = s.replace(/^export async function (run|runOne)\(def/m, (_, f) => { k++; return `export const ${f} = (def) => globalThis.__gateRun(def, __run)\nasync function __run(def` })
     if (!k) s = s.replace(/^export const run = async \(def\) =>/m, () => { k++; return 'export const run = (def) => globalThis.__gateRun(def, __run)\nconst __run = async (def) =>' })

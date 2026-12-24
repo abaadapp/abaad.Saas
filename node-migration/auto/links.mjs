@@ -84,7 +84,7 @@ const show = (n) => JSON.stringify({ ...n.flat, ...Object.fromEntries(n.out.map(
 /** @returns {{diffs: object[], unresolved: string[]}} */
 // racers: { ids: معرّفاتُ المستخدمين المتسابقين حين يختلفون، count: عددُ الطلبات }
 // ignore: أعمدةٌ يقرّرها أيُّ الطلبين سبق، يصرّح بها السيناريو؛ shape: قناعُ العشوائيّ في النصوص (auto/gate.mjs)
-export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, ids = true, racers = null, names = {} }) {
+export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, racers = null, names = {} }) {
   const keys = new Map(links), literal = (d) => new Set(Object.values(d).flatMap((x) => [...x.inserted, ...x.updated.map((u) => u.after ?? u), ...x.deleted]).flatMap((r) => Object.values(r)))
   const a = literal(dL), b = literal(dN), known = new Set([...a].filter((v) => b.has(v)))
   const has = (st) => { if (!st) return () => true; const m = new Map(); return (t, id) => { if (!st[t]) return true; if (!m.has(t)) m.set(t, new Set(st[t].map((r) => String(r.id)))); return m.get(t).has(String(id)) } }
@@ -94,7 +94,8 @@ export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore 
   for (const t of new Set([...g.laravel.nodes, ...g.node.nodes].map((n) => n.t))) {
     const pick = (s) => g[s].nodes.filter((n) => n.t === t)
     const list = (s, c) => pick(s).filter((n) => n.kind === 'inserted' && n.row[c] != null).map((n) => String(n.row[c])).sort().join(',')
-    for (const c of ids ? ['id', 'number'] : ['number']) if (!ignore.includes(c) && list('laravel', c) !== list('node', c)) diffs.push({ table: t, what: `مجموعة ${c}`, laravel: list('laravel', c), node: list('node', c) })
+    // والمعرّفاتُ لا تُقارَن: محاولةٌ مرفوضة تستهلك معرّفًا، فالفجوةُ في التسلسل تتبع ترتيب الوصول. وعددُ الصفوف ومحتواها يُقارنان أدناه
+    for (const c of ['number']) if (!ignore.includes(c) && list('laravel', c) !== list('node', c)) diffs.push({ table: t, what: `مجموعة ${c}`, laravel: list('laravel', c), node: list('node', c) })
     // الأصلُ أوّلًا: صفٌّ محتواه نفسُه بلا نظير؛ فإن تطابق المحتوى كلُّه فالخطأُ في الروابط وحدها
     for (const by of ['seed', 'label']) {
       const left = pick('node'), extra = []
@@ -102,10 +103,10 @@ export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore 
       for (let i = 0; i < Math.max(extra.length, left.length); i++) found[by].push({ table: t, what: by === 'seed' ? 'محتوى صفٍّ غير مطابق' : 'رابطُ صفٍّ غير مطابق', laravel: extra[i] && show(extra[i]), node: left[i] && show(left[i]) })
     }
   }
-  // كتب كلُّ متسابقٍ صفَّه على الجانبين ⇒ لا فائزَ ولا خاسر، فالفاعلون وأجهزتُهم يجب أن يكونوا هم أنفسَهم
+  // كتب كلُّ متسابقٍ صفَّه (لا فائزٌ واحد صفّين) ⇒ لا فائزَ ولا خاسر، فالفاعلون وأجهزتُهم يجب أن يكونوا هم أنفسَهم
   if (racers) for (const t of Object.keys(g.laravel.done)) {
     const [x, y] = [g.laravel, g.node].map((s) => (s.done[t] ?? []).sort())
-    if (x.length === racers.count && y.length === racers.count && x.join() !== y.join()) diffs.push({ table: t, what: 'الفاعلون وأجهزتهم', laravel: x.join(' '), node: y.join(' ') })
+    if (x.length === racers.count && new Set(x).size === x.length && y.length === x.length && x.join() !== y.join()) diffs.push({ table: t, what: 'الفاعلون وأجهزتهم', laravel: x.join(' '), node: y.join(' ') })
   }
   diffs.push(...(found.seed.length ? found.seed : found.label))
   return { diffs, unresolved: [...new Set([...g.laravel.unresolved, ...g.node.unresolved])] }

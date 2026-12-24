@@ -26,7 +26,7 @@ export function gate(l, n, { parallel = false, ignore = [], frozen = false, tabl
   const pick = (d) => Object.fromEntries(Object.entries(d).filter(([t]) => (!tables || tables.includes(t)) && !without.includes(t)).map(([t, x]) => [t, drop ? { ...x, inserted: x.inserted.filter((r) => !drop(t, r)) } : x]).map(([t, x]) => [t, mask && parallel ? { ...x, inserted: x.inserted.map((r) => mask(t, r)), updated: x.updated.map((u) => ({ ...u, after: mask(t, u.after) })) } : x])), a = pick(l.delta), b = pick(n.delta)
   if (parallel) {
     const shape = (s, side) => RANDOM.reduce((x, [re, to]) => x.replace(re, to), s.replace(STAMP, (v) => { const off = ms(v) - clock[side][0]; return !frozen && off >= -1500 - (byMinute(v) ? 60000 : 0) && off <= slack ? '«الآن»' : v }).replace(EPOCH, '«الآن»'))
-    const { diffs, unresolved } = compareLinked(a, b, { meta: l.meta, token: frozen ? (_s, _t, _c, v) => v : token, links: l.links, ignore, shape, ids: false, racers: racers(def, l.people), names: l.names })
+    const { diffs, unresolved } = compareLinked(a, b, { meta: l.meta, token: frozen ? (_s, _t, _c, v) => v : token, links: l.links, ignore, shape, racers: racers(def, l.people), names: l.names })
     if (process.env.GATE_SHOW && unresolved.length) console.log('# روابطُ بلا جدول: ' + unresolved)
     return diffs.map((d) => ({ what: `رابط ${d.table}: ${d.what}`, laravel: d.laravel ?? (d.row ? d.row : null), node: d.node ?? null }))
   }

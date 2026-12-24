@@ -1,5 +1,5 @@
 // إقفالُ اليوم والشهر حول منتصف ليل مسقط: «اليوم» و«أمس» و«آخرُ الشهر الماضي» بتوقيت مسقط لحظةَ التشغيل. تُشغَّل بالساعة الحقيقيّة وبـ01:30 (التاريخُ في UTC يومٌ قبله) وبـ01:30 من أوّل الشهر:
-//   node auto/scenario.mjs c1/close_scenarios.mjs        bash c1/night.sh [--first-of-month] node auto/scenario.mjs c1/close_scenarios.mjs
+//   node auto/scenario.mjs --file $PWD/c1/close_scenarios.mjs        bash c1/night.sh [--first-of-month] node auto/scenario.mjs --file $PWD/c1/close_scenarios.mjs
 const day = (back) => new Date(Date.now() + 4 * 3600e3 - back * 864e5).toISOString().slice(0, 10)
 export const T = day(0), Y = day(1), M = new Date(Date.parse(T.slice(0, 8) + '01T00:00:00Z') - 864e5).toISOString().slice(0, 10)
 const closed = (date, key = 'books_closed_through') => [`delete from settings where business_id = 1 and key = '${key}'`, ...(date ? [`insert into settings (business_id, key, value) values (1, '${key}', '${date}')`] : [])]
@@ -27,7 +27,8 @@ export default [
   S('الإقفال إلى اليوم يُرفض', closed(null), close(T)),
   S('إقرارُ الضريبة إلى أمس يُقبل', closed(null, 'vat_filed_through'), close(Y, 'vat_filed_through')),
   S('أقفل أمسِ ثمّ سجّل فيه وفي اليوم', closed(null), close(Y), expense(Y), expense(T), sale(1)),
-  S('متزامن بيعٌ ومصروفان وقيدٌ وأمسِ مقفل', closed(Y), { parallel: [sale(1), sale(2), expense(T, '3.125'), expense(T, '4.500'), entry(T, '2')] }),
-  S('متزامن إقفالُ أمسِ مع بيعَي اليوم ومصروفه', closed(null), { parallel: [close(Y), sale(1), sale(2), expense(T, '3.125')] }),
-  S('متزامن مرفوضان ومقبولان', closed(Y), { parallel: [expense(Y, '1.000'), entry(Y, '2'), expense(T, '3.000'), entry(T, '4')] }),
+  S('متزامن بيعٌ ومصروفان وقيدٌ وأمسِ مقفل', closed(Y), { parallel: [sale(1), sale(2), expense(T, '3.125'), expense(T, '4.500'), entry(T, '2')], anyFlash: true }),
+  S('متزامن إقفالُ أمسِ مع بيعَي اليوم ومصروفه', closed(null), { parallel: [close(Y), sale(1), sale(2), expense(T, '3.125')], anyFlash: true }),
+  // الوميضُ لآخر من يردّ في الجلسة الواحدة، فلا يُخلط مقبولٌ بمرفوض: ثلاثةٌ مرفوضةٌ معًا لا تترك أثرًا، ثمّ ثلاثةٌ مقبولة
+  S('متزامن ثلاثةُ مصروفاتٍ في يومٍ مقفل ثمّ ثلاثةٌ في اليوم', closed(Y), { parallel: ['1.000', '2.000', '3.000'].map((x) => expense(Y, x)) }, { parallel: ['1.000', '2.000', '3.000'].map((x) => expense(T, x)) }),
 ]

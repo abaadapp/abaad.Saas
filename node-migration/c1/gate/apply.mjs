@@ -17,7 +17,7 @@ const EDITS = {
   'c5/runner.mjs': ["import { canon, gaps } from '../auto/lib.mjs'\n", [rows,
     before('  if (def.steps.some((s) => s.parallel)) eq(\'الصفوف\'', '  diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))')]],
   'c6/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [['  const rows = await delta()\n', '  const rows = await delta(), raw = state.raw()\n'], ['moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, ', 'moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, raw, '],
-    before("  eq('LiveStamp', l.live, n.live)", '  if (!def.race) diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))')]],
+    before("  eq('LiveStamp', l.live, n.live)", '  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))')]],
   'c10/runner.mjs': ["import { compareResponses, fetchPage, gaps, hostUnify, L, N, POC, q } from '../auto/lib.mjs'\n", [
     ['  const d = await delta(before)\n', '  const d = await delta(before), kept = state.raw()\n'],
     ['  return { files, broken, replies, record, ', '  return { files, broken, replies, record, raw: kept, '],
@@ -37,6 +37,7 @@ const EDITS = {
     ['...(await delta()), live:', '...(await delta()), raw: state.raw(), live:'],
     before("  eq('LiveStamp', l.live, n.live); eq('probe'", "  diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: [...(def.ignore ?? []), ...(def.mask ?? [])], without: def.without, drop: def.archiveRace ? (t, r) => t === 'activity_logs' && ARCHIVE_RACE.test(r.description) : null, mask: (t, r) => (r.mime === 'application/pdf' && r.kind ? { ...r, size: 0, sha256: '«بصمة»', path: r.path?.replace(/-[0-9a-f]{16}-[0-9a-f]{8}(?=\\.pdf$)/, '-«بصمة»') } : r) }))")]],
   'c14/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [rows,
+    // probeOnly: أربعةُ طلباتٍ يقرّر ترتيبُها المبالغَ نفسَها (أربعٌ وعشرون مآلًا)؛ يفحص السيناريو ثوابتَه بنفسه
     before("  eq('LiveStamp', l.live, n.live)", '  if (!def.probeOnly) diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))')]],
   'c16/runner.mjs': ["import { canon, compareResponses, gaps } from '../auto/lib.mjs'\n", [rows,
     before("  // سيناريو يُراد به كتابةٌ ولم تقع", '  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))')]],

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Support\DemoGuard;
 use App\Support\DemoStore;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -72,7 +73,7 @@ class DemoController extends Controller
         try {
             $business = DemoStore::create($data['name'], $data['size'], $data['profile'] ?? 'ورود');
         } catch (RuntimeException $e) {
-            return back()->withErrors(['name' => $e->getMessage()]);
+            return back()->withErrors(['name' => Refusal::message($e)]);
         }
 
         return back()->with('success', __('أُنشئ المتجر التجريبيّ «:name».', ['name' => $business->name]));
@@ -87,7 +88,7 @@ class DemoController extends Controller
         try {
             $business = DemoStore::reseed($this->demo($id), $data['size']);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['size' => $e->getMessage()]);
+            return back()->withErrors(['size' => Refusal::message($e)]);
         }
 
         return back()->with('success', __('أُعيد بناء بيانات «:name».', ['name' => $business->name]));
@@ -100,7 +101,7 @@ class DemoController extends Controller
             $name = $business->name;
             DemoStore::destroy($business);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['store' => $e->getMessage()]);
+            return back()->withErrors(['store' => Refusal::message($e)]);
         }
 
         return back()->with('success', __('حُذف المتجر التجريبيّ «:name» وكلّ بياناته.', ['name' => $name]));

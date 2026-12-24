@@ -11,6 +11,7 @@ use App\Support\Archive\Period;
 use App\Support\Archive\Policy;
 use App\Support\Demo;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
@@ -184,7 +185,7 @@ class BusinessArchiveController extends Controller
         try {
             $archive = Archives::request($this->bid(), $period, auth()->id());
         } catch (\Throwable $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         /*

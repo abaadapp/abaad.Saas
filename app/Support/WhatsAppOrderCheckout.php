@@ -492,6 +492,6 @@ class WhatsAppOrderCheckout
             return (string) (collect($e->errors())->flatten()->first() ?? $e->getMessage());
         }
 
-        return $e->getMessage();
+        return Refusal::message($e);
     }
 }

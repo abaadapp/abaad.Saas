@@ -10,6 +10,7 @@ use App\Support\AssetCategories;
 use App\Support\BooksPeriod;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -155,7 +156,7 @@ class FixedAssetController extends Controller
                 ], Carbon::parse($asset->purchased_at), 'أصل ثابت', Demo::currentBranchId(), auth()->id(), $asset);
             } catch (RuntimeException $e) {
                 // الأصل يبقى مسجَّلًا وقيدُه وحده تعذّر — والسبب يُقال لا يُبتلع
-                return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'warning']);
+                return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'warning']);
             }
         }
 
@@ -276,7 +277,7 @@ class FixedAssetController extends Controller
                 return ['count' => count($moved), 'total' => $total];
             });
         } catch (RuntimeException $e) {
-            return back()->withErrors(['depreciate' => $e->getMessage()]);
+            return back()->withErrors(['depreciate' => Refusal::message($e)]);
         }
 
         /*
@@ -378,7 +379,7 @@ class FixedAssetController extends Controller
                 return $asset;
             });
         } catch (RuntimeException $e) {
-            return back()->withErrors(['dispose' => $e->getMessage()]);
+            return back()->withErrors(['dispose' => Refusal::message($e)]);
         }
 
         if (! $disposed) {

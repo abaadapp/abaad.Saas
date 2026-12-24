@@ -91,7 +91,7 @@ final class OrderTransition
                 try {
                     OrderCorrection::cancel($fresh, null, $boutiquePieces, $boutiqueLines);
                 } catch (\RuntimeException $e) {
-                    return $e->getMessage();
+                    return Refusal::message($e);
                 }
             } else {
                 $fresh->update(['status' => $to] + self::confirmation($fresh, $from, $to));

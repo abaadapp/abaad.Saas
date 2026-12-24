@@ -47,6 +47,7 @@ use App\Support\PosTerminal;
 use App\Support\ProductAddons;
 use App\Support\ReceiptVisibility;
 use App\Support\Recipe;
+use App\Support\Refusal;
 use App\Support\SaleLines;
 use App\Support\SalesChannel;
 use App\Support\SeasonSales;
@@ -1445,7 +1446,7 @@ class PosController extends Controller
         try {
             $added = FlowerOrder::addOccasion($data['label'], $this->bid());
         } catch (\RuntimeException $e) {
-            return response()->json(['ok' => false, 'message' => $e->getMessage()], 422);
+            return response()->json(['ok' => false, 'message' => Refusal::message($e)], 422);
         }
 
         Activity::log('created', 'أضاف مناسبة: '.$added['value']);

@@ -78,10 +78,19 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         /*
-         * ومفتاحُ Google لا يُحفظ في الجلسة حين يُرفض حقلٌ معه.
+         * وأسرارُ الربط لا تُحفظ في الجلسة حين يُرفض حقلٌ معها.
          *
-         * Laravel يحفظ المدخَلات في الجلسة عند كلّ رفضٍ ليعيدها إلى الحقول —
-         * والمفتاحُ يُخزَّن عندنا معمًّى، فلا يُترك نصًّا صريحًا في ملفّ جلسة.
+         * Laravel يحفظ المدخَلات في الجلسة عند كلّ رفضٍ ليعيدها إلى الحقول، ولا يستثني إلّا
+         * كلماتِ السرّ بأسمائها المعتادة. وهذه تُخزَّن عندنا معمّاةً، فرقمُ تكاملٍ خاطئ كان يترك
+         * مفتاحَ Paymob السرّيّ نصًّا صريحًا في صفّ `sessions`. وشاشاتُها Inertia تحفظ ما كُتب
+         * في المتصفّح، فلا يضيع على من يصحّح.
+         *
+         * وحقلٌ سرّيٌّ جديدٌ يُضاف هنا — يحرسه `AGatewaySecretIsNeverLeftInTheSessionTest`.
          */
-        $exceptions->dontFlash(['google_api_key']);
+        $exceptions->dontFlash([
+            'google_api_key',
+            'secret_key', 'hmac_secret', 'api_key', // Paymob
+            'access_token', 'app_secret', 'pin', // واتساب
+            'login_password', // كلمةُ مرور مالك متجرٍ يفتحه مديرُ المنصّة
+        ]);
     })->create();

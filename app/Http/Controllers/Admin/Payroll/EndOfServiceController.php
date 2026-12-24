@@ -12,6 +12,7 @@ use App\Support\Ledger;
 use App\Support\PayrollMoney;
 use App\Support\PayrollSwitches;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -79,7 +80,7 @@ class EndOfServiceController extends Controller
         try {
             $s = EndOfService::settle($bid, (int) $data['user_id'], PayrollMoney::of($data['amount']), $data['paid_on'], $data['method'], $data['note'] ?? null, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         Activity::log('created', 'سوّى مكافأة نهاية الخدمة بقيمة '.$s->amount, ['subject_id' => $s->id]);

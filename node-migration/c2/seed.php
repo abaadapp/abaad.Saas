@@ -10,6 +10,7 @@
 //   متجر «كبير»: DemoStore (مولّد Laravel نفسه) — أكثر من 500 صفّ في تقاريره (اختبار السقف).
 //
 // يُشغَّل مرّةً على قاعدةٍ نظيفة (c2/db.sh seed يأخذ لقطةً ويعيدها).
+putenv('INERTIA_DEVTOOLS_ENABLED=false'); $_ENV['INERTIA_DEVTOOLS_ENABLED'] = $_SERVER['INERTIA_DEVTOOLS_ENABLED'] = 'false'; // كما في servers.sh: فهرسُ الأداة يكبر مع كلّ بذر حتّى تنفد الذاكرة
 require dirname(__DIR__).'/t4/boot.php';
 
 use App\Models\{Addon, BankAccount, BankStatementLine, Boutique, BoutiqueSettlement, Branch, BranchStock, BranchTransfer, BranchSupplyRequest, Business, Category, Coupon, Currency, Customer, CustomerInvoice, CustomerPayment, Expense, FixedAsset, GoodsReceiptNote, Order, OrderItem, PayrollRun, Product, PurchaseOrder, Season, Setting, StockTransfer, Supplier, SupplierInvoice, User};

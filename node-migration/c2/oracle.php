@@ -8,6 +8,7 @@
 //   {op:"list", name, …, branch?}   ملفُّ قائمة (Exports\Dataset): نصُّ CSV وألوانُ الصفوف والمجاميعُ والمرشِّحات
 //   {op:"dashboard", …, branch?, display?, money?}   DashboardMetrics::snapshot (money:false ← لا يرى مالَ اللوحة)
 //   {op:"category"|"season"|"text", …}  دوالّ صغيرة
+putenv('INERTIA_DEVTOOLS_ENABLED=false'); $_ENV['INERTIA_DEVTOOLS_ENABLED'] = $_SERVER['INERTIA_DEVTOOLS_ENABLED'] = 'false'; // كما في servers.sh: فهرسُ الأداة يكبر مع كلّ بذر حتّى تنفد الذاكرة
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{Season, User};
 use App\Support\{CategoryName, CostsAndLosses, CustomerPhone, Demo, Profitability, ReportColumns, ReportData, ReportingPeriod, Reports, SeasonCycle, Seasons, Waste, WasteInsights};

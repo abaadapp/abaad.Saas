@@ -1,7 +1,7 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 07:25 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-24 07:12 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
 INBOX 19:40, in its order, then 20:10 and 22:40:

@@ -10,13 +10,13 @@ import { run } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { id, world } from './world.mjs'
 const DIR = resolve(POC, 'server/app/invoices'), args = process.argv.slice(2), want = args.find((a) => !a.startsWith('--')) ?? '', files = args.find((a) => a.startsWith('--files='))?.slice(8).split(','), [part, parts] = (args.find((a) => a.startsWith('--part='))?.slice(7) ?? '1/1').split('/').map(Number)
-const list = MUTANTS.filter((m) => m.join(' ').includes(want) && (!files || files.includes(m[0]))).filter((_, i) => i % parts === part - 1).slice(Number(args.find((a) => a.startsWith('--from='))?.slice(7) ?? 0)), original = {}, survived = [], t0 = Date.now()
+const list = MUTANTS.filter((m) => m.join(' ').includes(want) && (!files || files.includes(m[0]))).filter((_, i) => i % parts === part - 1).slice(Number(args.find((a) => a.startsWith('--from='))?.slice(7) ?? 0)), original = {}, unfit = new Set(), survived = [], t0 = Date.now()
 if (!existsSync(resolve(OUT, 'vectors.out.jsonl'))) spawnSync('node', ['c6/vectors.mjs'], { cwd: POC })
 async function killer(all, names) {
   if (names === 'vectors') return spawnSync('node', ['c6/vectors.mjs', '--replay'], { cwd: POC }).status !== 0 && 'المتّجهات'
   if (!(await restart())) return 'لم يُقلع'
   for (const prefix of names.split(',')) {
-    const chosen = all.filter((d) => d.name.startsWith(prefix))
+    const chosen = all.filter((d) => d.name.startsWith(prefix) && !unfit.has(d.name))
     if (!chosen.length) throw new Error('لا سيناريو باسم ' + prefix)
     for (const d of chosen) if (!(await run(d, { cached: true })).ok) return d.name
   }
@@ -25,6 +25,11 @@ async function killer(all, names) {
 await world(actorsOf(() => true), async () => {
   const all = scenarios(id)
   try {
+    // شاهدٌ بلا طفرة بعد إعادة تشغيلٍ مثلِها: ما لا يمرّ هنا لا يقتل
+    if (!(await restart())) throw new Error('الخادمُ لم يُقلع')
+    const names = new Set(list.flatMap((m) => (m[3] === 'vectors' ? [] : m[3].split(','))))
+    for (const d of all.filter((x) => [...names].some((n) => x.name.startsWith(n)))) { const r = await run(d, { cached: true }); if (!r.ok) { unfit.add(d.name); console.log(`لا يشهد (يختلف بلا طفرة): ${d.name} ${r.crash ?? JSON.stringify(r.diffs[0])}`.slice(0, 400)) } }
+    if (unfit.size > 3) throw new Error('سيناريوهاتٌ كثيرةٌ تختلف بلا طفرة')
     for (const [file, from, to, names] of list) {
       const path = resolve(DIR, file)
       original[path] ??= readFileSync(path, 'utf8')

@@ -2,10 +2,11 @@
 import { createHmac } from 'node:crypto'
 import forms from './scenarios_forms.mjs'
 import policies from './scenarios_policies.mjs'
+import rounding from './scenarios_rounding.mjs'
 import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
-function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
+export function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
   const obj = { id: 7001, amount_cents: link?.cents, currency: 'OMR', created_at: '2026-12-23T10:00:00.000000', error_occured: false, has_parent_transaction: false, integration_id: 1, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false,
     is_live: true, owner: 5, pending: false, success: true, order: { id: Number(link?.order ?? 0), merchant_order_id: link?.reference }, source_data: { pan: '2346', sub_type: 'MasterCard', type: 'card' }, data: { message: 'Approved' }, ...more }
   const flat = FIELDS.map((f) => f.split('.').reduce((v, k) => v?.[k], obj)).map((v) => (v === undefined || v === null ? '' : String(v))).join('')
@@ -381,6 +382,7 @@ export default function scenarios(id, { lab = false } = {}) {
   const ask = (k, body = {}, step) => post(`${I}/${invoice[k]}/payment-link`, body, step), askOf = (who, body, step) => post(`/admin/customers/${customer[who]}/payment-link`, body, step), none = 'delete from customer_payment_links'
   add('link/لباقي الفاتورة ثمّ يُعاد القائم', 'admin_a', [ask('today'), ask('today'), ask('today', { amount: 50 })], { before: none })
   add('link/بمبلغٍ ووصفٍ بالإنجليزيّة', 'accountant_a', ask('part', { amount: '10.125', description: ' وصفٌ ' }), { before: [none, en, `update customers set email = 'shop@x.test', phone = '+968 9100 0001' where id = ${customer.hotel}`] })
+  add('link/فاتورةُ عميلٍ حُذف: اسمُه باقٍ على رابطها', 'admin_a', ask('gone'), { before: 'update customers set deleted_at = now() where id = ' + customer.gone })
   add('link/لعميلٍ بلا فاتورة', 'admin_a', [askOf('plain', { amount: 5 }), askOf('plain', { amount: 5, description: 'x'.repeat(251) }), askOf('plain', {}), askOf('other', { amount: 5 }), askOf('gone', { amount: 5 })], { before: none })
   add('link/بلا هاتفٍ ولا بريد', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = null, email = 'x' where id = ${customer.plain}`] })
   add('link/رقمٌ أجنبيّ وتجربةٌ بلا Apple Pay', 'admin_a', askOf('plain', { amount: 5 }), { before: [none, `update customers set phone = '0097150123456' where id = ${customer.plain}`, "update payment_gateways set mode = 'test', omannet_integration_id = '2', apple_pay_integration_id = '3'"] })
@@ -412,6 +414,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   forms(id, add, { post, put, del, get, en })
+  rounding(add, { post, get })
   if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S
 }

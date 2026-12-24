@@ -20,7 +20,7 @@
 
 ---
 
-1. **Updated:** 2026-12-23 21:50 UTC · الرأس: آخرُ إيداعٍ على الفرع.
+1. **Updated:** 2026-12-24 07:20 UTC · الرأس: آخرُ إيداعٍ على الفرع.
 
 2. **Done (verified)** — كلُّ مسارات القسم مسجَّلةٌ في Node عدا `/app` (C10). «مطابق» = الردّ، والجلسةُ بعد كلّ خطوة، وكلُّ جدولٍ وعمود، وLiveStamp، والنداءاتُ الخارجيّة:
 
@@ -32,12 +32,13 @@
    | Ribbon وأخواتُها في 38 شكلَ ضبط × لغتين (منها إيصالُ المدفوع والنطاقُ الخاصّ؛ والنطاقُ قيس في جولةٍ سابقة بمفتاحه `STOREFRONT_CUSTOM_DOMAINS` مفتوحًا أيضًا، وهذه الجولةُ بالافتراضيّ: مطفأ) | 1484 مقارنة، 0 فرق في الاثنين (الإيصالُ على المبنيّ بسطر `metaFiles` أعلاه) |
    | الكتابات: التسويق وGoogle والمتجر والمحرّر والقانونيّة، **`WebCheckout`** (تسعيرٌ وطلبٌ وبطاقةٌ وكوبونٌ ومخزونٌ وقيودٌ وسباقات)، الحملاتُ والمعاينةُ والتواصل | 709 سيناريو، 0 فرق |
    | رفعُ الصور (متجرٌ وموقع) | 96 رفعًا: النوعُ والمقاسُ والصفوفُ والنسخُ مطابقة؛ البايتاتُ لا (GD ⇄ libvips، الفرق هـ) |
+   | **بيعةٌ واحدة في الدفتر** ولو رحّلتها أيدٍ معًا (Node وLaravel وأمرُ الليل) | 8 حالات (`c9/posted_once.mjs`)؛ تسقط بالترتيب القديم |
    | الخدماتُ دالّةً دالّة | 30,060 متّجهًا (منها `strip_tags` و`robotsTxtAllows`)، 0 فرق |
 
 3. **الطفرات** (`c9/run.sh --mutants`):
    | ما طُفِر | قُتل | نجا | لم يُبلَغ |
    |---|---|---|---|
-   | المولَّد (`WebCheckout` وما يبلغه) | 425 من 486 | 61 | 42 |
+   | المولَّد (`WebCheckout` وما يبلغه، بعد حذف الدفتر منه) | 426 من 486 | 60 | 42 |
    | المكتوبُ بيد — بالسيناريوهات والصفحات (ثلاثُ دفعات) | 1080 من 1139 | 59 | 174 |
    | الملفّاتُ التي تختبرها المتّجهات (`store_parts`، `schedule`، `html`، `storefront` …) | 324 من 325 | 1 | 158 |
 
@@ -50,7 +51,9 @@
    - إخطارُ البريد في `/website/contact`: إدراجُ مهمّته في `jobs` لم يبلغه سيناريو (إعدادُ البريد في المرجع لا يفتحه)، فهو **غير مُثبت**.
    - ‏`sharp` لازمةٌ لرفع الصور ولم تُضف إلى `package.json` (ملفٌّ مشترك)؛ بغيابها يردّ المساران 501. تنتظر موافقةَ المنسّق كما في C4 §8.
    - ‏`CustomArrangement::readField` في المولَّد يرمي باسمه: يكتب أخطاءه في وسيطٍ بالمرجع. لا يبلغه المتجر (`WebCheckout` لا يمرّر `custom`)؛ من يأخذ `SaleLines` المولَّدة للكاشير ينقله بيده.
-   - `run-all.sh` الكامل: **يعمل الآن** (بدأ 21:49 UTC)؛ نتيجتُه تُكتب هنا حين ينتهي. و`c9/run.sh` كاملًا نجح (ما اختلف فيه سيناريوهان لسببٍ في القياس أُصلح وأُعيدا فنجحا).
+   - **`c9/run.sh` كاملًا بعد دمج `nodejs` وC3 وعلى `laravel-ref` من v6.747: كلُّ خطواته ناجحة** من جولةٍ واحدة، و`t5/lang_build` ‏31 من 31.
+   - **`run-all.sh` كاملًا (12-24، بمساراتي فوق فرعي): ناجحٌ عدا سيناريو واحد.** ‏t4 ‏71، t4b ‏85، t4c ‏28، t2، t3، t3b، t3c، t3d، t5-0، t5a، t5b، t5lang، auto-fn، auto-get، manifest؛ وt12 يتخطّاه السكربت خارج فتحته. الساقط: ‏`auto-scn › pos/بيعة-نقديّة-صنفان` (بيعُ الكاشير، ليس من مساراتي): صفّا `products` المعدَّلان. أُعيد 3 مرّات فنجح 12 من 12 في كلٍّ منها، **فهو متقطّع وسببُه غيرُ مُثبت** (أظنّه ترتيبَ صفوفٍ تُقرأ بلا `ORDER BY` في الأداة).
+   - **للمنسّق:** مع خطّاف C4 الحاليّ (نقلُ `/admin/branches` إلى قسمه) يسقط t4 ‏(66 من 71) وt4b وt4c ‏(27 من 28): العودةُ من تعطيل الحساب و«تذكّرني» وحدها. وبدونه تنجح كلّها. و`c4/hooks.py` لا يطابق سطر `PUT /admin/branches/:id` الجديد في `nodejs` فيمنع الإقلاع («Duplicate route»).
 
 5. **ما كشفته الطفراتُ والنسخةُ المبنيّة من أعطابٍ في Node وأُصلح:** سقفُ الطلبات (throttle) لم يكن يعمل على المضيفات؛ وقتُ تقييم Google بإزاحةٍ (`+04:00`) يُسقط المزامنة بـ500؛ برامجُ السلّة غائبةٌ عن البناء؛ وعطبٌ غيرُ متوقَّع كان يعرض للزبون رسالةً داخليّة ويُخفي السبب عن السجلّ. **وتصحيحٌ لتقريرٍ سابق:** كان عدُّ «غير المبلوغ» يُقرأ من جزءٍ واحد فيظهر صفرًا، والجلسةُ تُقارَن بعد الخطوة الأخيرة وحدها؛ أُصلحا وأُعيد القياس.
 
@@ -70,7 +73,7 @@
    - `server/package.json`: ‏`sharp`.
    - `run-all.sh`: خطوة `c9` ← `bash c9/run.sh` (بعد خطّافات C4).
    - الإنتاج: `ABAAD_LARAVEL_ENV` يكفي (المجلّداتُ تُشتقّ بجانبه)، أو `ABAAD_STORAGE_DIR` و`ABAAD_PUBLIC_DIR`؛ و`IMAGES_*` لبوّابة الصور و`ABAAD_PDF_*` لمحرّك C15.
-   - **لمن يدمج فرعي:** فيه دمجان من `migration/c15-pdf` (ومعه T12)، فتغييراتُ `run-all.sh` و`setup.sh` و`routes.ts` و`exceptions/handler.ts` و`auto/*` منهما لا منّي.
+   - **لمن يدمج فرعي:** فيه دمجٌ من `migration/c15-pdf` (ومعه T12) و`migration/nodejs` و`migration/c3-console`، فتغييراتُ `run-all.sh` و`setup.sh` و`routes.ts` و`exceptions/handler.ts` و`auto/*` منهما لا منّي.
 
 9. **Ported services** (`server/app/website/`):
 
@@ -86,4 +89,5 @@
    | StoreCollections، StoreTarget، StoreCustomPages، StoreVisualBar، StoreNav، StoreHeader، StoreFooter، StoreMedia (owned/size) | `store_parts.ts` | 13,200 | §3 |
    | StoreContent، ThemePublisher، StoreSeo::save، StoreTerms (نُسخ الشروط) | `store_content.ts` | سيناريوهات | §3 |
    | strip_tags، html_entity_decode، e() | `html.ts` | 6,600 | §3 |
-   | StorefrontController، RibbonController، SitemapController، PublishedSiteController، StoreOldCartBridge، WebsiteContact، WhatsAppCampaigns؛ WebCheckout وما يبلغه (SaleLines، Books/Ledger، StockLedger، CouponLimits، Boutique*، Paymob، WhatsAppAutomation …) — 301 صنفًا، 1332 دالّة، 31 قالبًا | `front/generated/` (مولَّد: `bash c9/gen/generate.sh`) | سيناريوهات وصفحات | §3 |
+   | Books::recordSale | `front/native/books.ts` ← C3 `console/support/books.ts` | 8 حالات متزامنة + 221 سيناريو | عند C3 |
+   | StorefrontController، RibbonController، SitemapController، PublishedSiteController، StoreOldCartBridge، WebsiteContact، WhatsAppCampaigns؛ WebCheckout وما يبلغه (SaleLines، StockLedger، CouponLimits، Boutique*، Paymob، WhatsAppAutomation …) — 288 صنفًا، 1279 دالّة، 31 قالبًا | `front/generated/` (مولَّد: `bash c9/gen/generate.sh`) | سيناريوهات وصفحات | §3 |

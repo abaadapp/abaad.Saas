@@ -23,6 +23,7 @@ server.errorHandler(() => import('#exceptions/handler'))
  * the request URL.
  */
 server.use([
+  () => import('#middleware/header_bytes_middleware'),
   () => import('#middleware/container_bindings_middleware'),
   () => import('#middleware/error_page_middleware'),
   () => import('@adonisjs/static/static_middleware'),

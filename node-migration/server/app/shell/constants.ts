@@ -1122,7 +1122,30 @@ export const S = {
             "identity_confirmed_at"
         ]
     },
+    "APP_LINKS": [
+        {
+            "key": "orders",
+            "route": "admin.orders.index",
+            "label": "الطلبات"
+        },
+        {
+            "key": "customers",
+            "route": "admin.customers.index",
+            "label": "العملاء"
+        },
+        {
+            "key": "paymentLink",
+            "route": "admin.finance.paymentLinks",
+            "label": "رابط دفع"
+        },
+        {
+            "key": "sales",
+            "route": "admin.customerInvoices.sales",
+            "label": "المبيعات"
+        }
+    ],
     "BELL": {
+        "SIGNUP_DAYS": 7,
         "MAP": {
             "support-reply-": [
                 "info",

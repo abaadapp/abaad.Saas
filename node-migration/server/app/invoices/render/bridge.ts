@@ -14,6 +14,7 @@ import { register } from '../../pdf/runtime/eloquent.js'
 import { ctx, withCtx, type Ctx as Drawing } from '../../pdf/runtime/ctx.js'
 import { HttpException, Response, View } from '../../pdf/runtime/facades.js'
 import { Abort, type Ctx, type Reply } from '../../settings/http.js'
+import { amendSession } from '../../settings/session.js'
 import { db } from '../../t4/env.js'
 import { all } from '../generated/models.js'
 import { CustomerPaymentLink } from '../generated/classes/CustomerPaymentLink.js'
@@ -94,6 +95,7 @@ export async function raw(out: Response, render: (view: View) => Promise<string>
   const { body } = out
   return { raw: body instanceof View ? await render(body) : Buffer.isBuffer(body) ? body : s(body), type: s(out.headers.get('content-type') ?? 'text/html; charset=UTF-8'), status: out.status, headers: Object.fromEntries([...out.headers.h].filter(([k]) => k !== 'content-type').map(([k, v]) => [k, s(v)])) }
 }
+const CASHIER = 'pos_cashier_id'
 /** فعلٌ في لوحة التاجر: صفحةٌ أو تحويلٌ أو ردٌّ بنصّه */
 export const does =
   (work: (request: Input, c: Ctx) => Promise<unknown>) =>
@@ -101,7 +103,10 @@ export const does =
     const asker: Asker = { http: c.http, locale: c.locale, session: c.session, user: Number(c.user.id), wrote: () => (c.wrote = true) }
     return (await acting(asker, request, async (input) => {
       input.door = c
-      const out = await work(input, c)
+      const out = await work(input, c).finally(async () => {
+        // ‎PosCashier::current()‎ ينسى موظّفَ الصندوق الذي حُذف: نسخةُ الطلب من الجلسة لا تبلغ صفَّها (نبّه إليها C8)
+        if (c.session[CASHIER] && !ctx().session?.has(CASHIER)) await amendSession(c.sid, { forget: [CASHIER] })
+      })
       if (out instanceof Page) return { page: out.component, props: JSON.parse(F.json_encode(out.props)) }
       if (out instanceof Response) return raw(out, (view) => view.render())
       if (out instanceof Redirect) return turned(out)

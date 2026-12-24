@@ -88,7 +88,7 @@ async function refusedExport(ctx: HttpContext, required: boolean): Promise<boole
   else
     ctx.response
       .status(409)
-      .header('Cache-Control', 'no-store')
+      .header('Cache-Control', 'no-store, private')
       .header('content-type', 'text/html; charset=UTF-8')
       .send(stalePage(locale, message, reason, routeUrl('admin.dashboard')))
   return true

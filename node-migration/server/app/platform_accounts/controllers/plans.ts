@@ -9,6 +9,7 @@ import { back, platform, type Reply } from '../http.js'
 import * as Billing from '../support/billing.js'
 import { castDate, DomainException, filled, invalid, str, trim, truthy, type Casts, type P, type Row } from '../support/ctx.js'
 import { assertPlanFits, authorizeGrant, exceededBy, onlySector } from '../support/pricing.js'
+import { setCorrections } from '../support/switches.js'
 const B = K.Billing
 const PLAN: Casts = { features: 'json', capabilities: 'json', is_popular: 'bool', monthly_price: 'dec3', yearly_price: 'dec3' }
 const lines = (v: any): string[] => str(v).split('\n').map(trim).filter(truthy)
@@ -108,7 +109,7 @@ export default class PlansController {
   }
   corrections(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
-      const d = await r.validateSet(SwitchRules.update()), s = await Billing.setCorrections(x, truthy(d.enabled))
+      const d = await r.validateSet(SwitchRules.update()), s = await setCorrections(x, truthy(d.enabled))
       return back(!s.changed ? x.__('تعديل فواتير العملاء كما هو — لم يتغيّر شيء.') : s.now ? x.__('شُغّل تعديل فواتير العملاء وتصحيحها. يسري من الطلب التالي.')
         : x.__('أُوقف تعديل فواتير العملاء وتصحيحها. لا يصدر مستند تصحيح جديد، وما صدر يُقرأ كما هو.'), s.changed ? 'success' : 'info')
     })

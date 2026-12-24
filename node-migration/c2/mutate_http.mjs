@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
-const POC = resolve(import.meta.dirname, '..'), H = 'server/app/reports/http.ts', K = 'server/app/controllers/c2_controller.ts', A = 'server/app/reports/activity_log.ts'
+const POC = resolve(import.meta.dirname, '..'), H = 'server/app/reports/http.ts', K = 'server/app/controllers/c2_controller.ts', A = 'server/app/reports/activity_log.ts', B = 'server/app/reports/plain_book.ts', SB = 'server/app/reports/sales_book.ts'
 const M = [
   ['ملفّ القائمة بلا رقم نشاط', K, 'open(ctx, route, { export: true }', 'open(ctx, route, {}', 'C'], ['شهرُ المصروفات في سطر السجلّ', K, 'log + month', 'log', 'C'], ['اسمُ مسار القائمة (الصلاحيّة)', K, 'open(ctx, route, {', "open(ctx, 'admin.reports.index', {", 'C'],
   ['ميزة الباقة لا تُفرض على الشاشة', H, 'if (opts.feature) await enforce(e, opts.feature)', '', 'R'], ['ميزة الباقة لا تُفرض داخل التصدير', K, 'if (FEATURE[key]) await enforce(e, FEATURE[key])', '', 'C'], ['التصدير المتقدّم بلا ميزة', K, 'const feature = openExport ? null : C.EXPORT_FEATURE', 'const feature = null', 'C'],
@@ -18,6 +18,10 @@ const M = [
   ['الاتفاقُ الموقَّع لا يُقرأ عند الباب', H, 'if (!featureAllowed(e.shop, key))', 'if (!featureAllowed({ ...e.shop, agreement: null }, key))', 'PL'], ['ما تشمله الباقة في السياسة الجديدة', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, included: [] })', 'PL'],
   ['السياسةُ الجديدة تُعامل كالسابقة', H, 'features: async () => featureMap(shop)', "features: async () => featureMap({ ...shop!, business: { ...shop!.business, pricing_policy: 'legacy' } })", 'PL'], ['نصُّ الرفض بلا اسم الباقة', H, 'featureRefusal(e.c.locale, e.shop, key)', 'featureRefusal(e.c.locale, null, key)', 'PL'],
   ['علما الصندوق والبوتيك من ملفّ الإعداد لا من القاعدة', H, 'if (shop) K.UNPORTED_BUSINESS_FLAGS', 'if (false) K.UNPORTED_BUSINESS_FLAGS', 'PL'],
+  // ورقةُ تقرير المبيعات
+  ['سطرُ السجلّ لورقة المبيعات', K, "'صدّر تقرير المبيعات (Excel)'", "'صدّر تقرير المبيعات'", 'SX'], ['ورقةُ المبيعات بلا ميزة', K, 'const gate = { feature: C.SALES_EXPORT_FEATURE, export: true }', 'const gate = { export: true }', 'PX'], ['ورقةُ المبيعات بلا رقم نشاط', K, 'const gate = { feature: C.SALES_EXPORT_FEATURE, export: true }', 'const gate = { feature: C.SALES_EXPORT_FEATURE }', 'SX'], ['اسمُ الملفّ بلا يومه', K, "filename('sales-report', parts, 'xlsx')", "filename('sales-report', p.fileParts(), 'xlsx')", 'SX'],
+  ['«=» تصير صيغة', B, "value[0] === '='", 'false', 'SX'], ['رقمُ التنسيق المدمج', B, 'BUILT_IN[x.format] ??', '', 'SX'], ['النمطُ غيرُ المستعمَل يبقى', B, 'i === 0 || used.has(i)', 'true', 'SX'], ['المدموجُ يُقاس عرضُه', B, "cell.value === '' || merged(row, col)", "cell.value === ''", 'SX'], ['الصفرُ البادئ يصير عددًا', B, 'NUMERIC.test(raw) && !padded', 'NUMERIC.test(raw)', 'SX'],
+  ['الفترةُ الآتية تُكتب صفرًا', SB, 'if (value !== null) line([label, real(value)', 'line([label, real(value ?? 0)', 'SX'], ['وسائلُ الدفع تُنسب إلى البوتيك', SB, 'if (report.boutique === null)\n', 'if (true)\n', 'SX'],
 ]
 const only = process.argv.includes('--check'), res = []
 const sh = (c, args, env = {}) => spawnSync(c, args, { cwd: POC, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 400000 })

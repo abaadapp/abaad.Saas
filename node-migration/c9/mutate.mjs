@@ -54,7 +54,7 @@ async function once(c, mut) {
     const body = c.body == null ? null : requestAll({ method: 'POST', json: true, body: fromJs(c.body) }), q = new URLSearchParams(c.query ?? '')
     const req = new Req(ext.fromC1(requestAll({ method: 'GET', query: fromJs(Object.fromEntries(q)) })), {}, c.path, '127.0.0.1', {}, null, { host: c.host ?? '127.0.0.1:8000', accept: 'text/html' })
     req.http = { request: { method: () => (body ? 'POST' : 'GET'), raw: () => '' } }; if (body) req.body_ = ext.fromC1(body)
-    const x = { db: spy, tx: true, locale: 'ar', now: NOW, request: req, baseUrl: 'http://' + (c.host ?? '127.0.0.1:8000'), user: c.user ? el.classOf('App\\Models\\User').hydrate(OWNER[c.user]) : null, wrote: new Set(), after: [], session: new Map([['_token', 't']]) }
+    const x = { db: spy, tx: true, locale: 'ar', now: NOW, request: req, baseUrl: (c.https ? 'https://' : 'http://') + (c.host ?? '127.0.0.1:8000'), user: c.user ? el.classOf('App\\Models\\User').hydrate(OWNER[c.user]) : null, wrote: new Set(), after: [], session: new Map([['_token', 't']]) }
     let out
     const work = withCtx(x, async () => {
       let r = await new (el.classOf(c.cls ?? 'App\\Http\\Controllers\\Store\\StorefrontController'))()[c.m](...(c.preview ? [req] : body ? [req, c.slug] : [c.slug, ...(c.p === null ? [] : [c.p])]))
@@ -80,10 +80,12 @@ process.env.STOREFRONT_CUSTOM_DOMAINS = 'true'
 const cases = [], M_OF = { quote: 'quote', checkout: 'place' }
 const publish = (v) => [...(v.sql ? v.sql.split(/;\s*/) : []), ...Object.entries(v.post ?? {}).flatMap(([key, val]) => [`delete from settings where business_id = 5 and key = '${key}'`, `insert into settings (business_id, key, value) values (5, '${key}', '${String(val === true ? '1' : val === false ? '0' : (val ?? '')).replace(/'/g, "''")}')`])]
 for (const d of checkout(ID)) for (const s of d.steps) { if (!s.path || typeof s.body === 'function' || s.parallel || s.multipart || s.form || s.csrf === false) continue; const [, , slug, what] = s.path.split('?')[0].split('/'); if (M_OF[what]) cases.push({ m: M_OF[what], slug, path: s.path.split('?')[0], query: s.path.split('?')[1], body: s.body ?? {}, before: d.before, stub: d.stub, sqls: d.steps.filter((x) => x.sql).map((x) => x.sql), fulfil: d.steps.some((x) => x.run) }) }
-for (const v of variants(ID).filter((x) => !x.host || x.host.endsWith('abaadapp.om'))) for (const p of v.host ? ['/', '/checkout', '/shop'] : PAGES(ID)) for (const lang of ['', 'lang=en']) { const [path, qs] = p.split('?'); cases.push({ m: 'show', slug: v.host ? 'shop-b' : 'ribbon', p: path === '/' ? null : path.slice(1), path: '/s/ribbon' + path, query: [qs, lang].filter(Boolean).join('&'), before: publish(v) }) }
+for (const v of variants(ID).filter((x) => !x.host || x.host.endsWith('abaadapp.om'))) for (const p of v.host ? ['/', '/checkout', '/shop', ...(v.more ?? [])] : [...PAGES(ID), ...(v.more ?? [])]) for (const lang of ['', 'lang=en']) { const [path, qs] = p.split('?'); cases.push({ m: 'show', slug: v.host ? 'shop-b' : 'ribbon', p: path === '/' ? null : path.slice(1), path: '/s/ribbon' + path, query: [qs, lang].filter(Boolean).join('&'), before: publish(v) }) }
 for (const v of variants(ID).filter((x) => x.host && !x.host.endsWith('abaadapp.om'))) for (const p of [null, 'shop', 'cart', 'checkout', 'terms', 'privacy-policy', 'p/' + ID.s_p0, 'zzz']) cases.push({ m: 'byHost', slug: v.host, host: v.host, p, path: '/' + (p ?? ''), query: '', before: publish(v) })
 for (const v of variants(ID).filter((x) => x.host === 'ribbon-flowers.example.org')) for (const [m, body] of [['quoteByHost', { items: [{ id: ID.s_p1, qty: 2 }] }], ['placeByHost', { items: [{ id: ID.s_p1, qty: 1 }], name: 'Sara Ali', phone: '91112233', fulfil: 'pickup', date: new Date(Date.now() + 86400e3).toISOString().slice(0, 10), pay: 'cod' }]]) cases.push({ m, slug: v.host, host: v.host, path: '/', body, before: publish(v) })
 for (const [who, qs, body] of [[5, '', null], [5, 'page=shop&lang=en', null], [5, 'page=page&slug=story', null], [5, 'page=page&slug=../x', null], [5, '', { draft: { store_headline: 'ع', store_hero_title: 'بطل', evil: 'x' } }], [5, '', { draft: '{"store_block_on":"1","store_block_title":"ب"}' }], [5, '', { draft: 'x' }], [2, '', { draft: { store_headline: 'ع' } }], [2, '', null], [5, 'page=shop&c=roses', { draft: { store_collections: '[]' } }]]) cases.push({ m: 'preview', user: who, path: '/admin/store/preview', query: qs, body, preview: true })
+// بـhttps على مضيفها: جسرُ السلّة القديمة لا يُطبع إلّا هناك
+for (const [sql, h] of [[[], 'ribbon'], ["update businesses set site_slug = 'ribbon-x' where id = 5", 'ribbon'], ["update businesses set storefront_theme = 'ribbon', site_slug = 'shop-b' where id = 2; insert into settings (business_id, key, value) values (2, 'store_on', '1') on conflict do nothing", 'shop-b']]) for (const p of [null, 'cart']) cases.push({ m: 'show', slug: h, host: h + '.abaadapp.om', https: true, p, path: '/' + (p ?? ''), query: '', before: sql })
 for (const p of ['web-5-seedpending', 'web-5-seedpaid', 'web-5-seedfailed', 'web-5-seeddone']) cases.push({ m: 'show', slug: 'ribbon', p: 'paying/' + p, path: '/s/ribbon/paying/' + p, query: '' })
 for (const slug of ['shop-a', 'shop-b', 'none']) for (const p of [null, 'shop', 'about', 'terms', 'a/b']) cases.push({ m: 'show', slug, p, path: `/s/${slug}`, query: '' })
 for (const p of ['done/' + ID.s_order, 'p/999999', 'p/' + ID.s_p5, 'page/x', 'cart/x', 'paying/x', 'receipt/1', 'nope']) cases.push({ m: 'show', slug: 'ribbon', p, path: '/s/ribbon/' + p, query: 't=x' })
@@ -95,7 +97,8 @@ if (shaky.size) console.error(`غيرُ ثابتة: ${[...shaky].slice(0, 5).map
 const mine = inScope.filter((m) => hit.has(m)).filter((_, i) => i % n === k), alive = []; let killed = 0
 for (const m of mine) {
   const xs = hit.get(m).filter((i) => !shaky.has(i)), step = Math.max(1, Math.floor(xs.length / 60)); let dead = false
-  for (let j = 0; j < xs.length && !dead; j += step) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
+  // عيّنةٌ أوّلًا، ثمّ كلُّ ما بقي قبل أن يُقال «نجت»
+  for (const rest of [false, true]) for (let j = 0; j < xs.length && !dead; j++) if ((j % step === 0) !== rest) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
   if (dead) killed++; else alive.push(`${LIST[m]} #${m} (${xs.length})`)
 }
 console.log(JSON.stringify({ hit: mine.length, killed, alive, cases: cases.length, shaky: shaky.size, missed: k === 0 ? inScope.filter((m) => !hit.has(m)).map((m) => LIST[m]) : undefined }))

@@ -5,10 +5,13 @@ $C = 'App\\Http\\Controllers\\';
 $own = fn (string $c) => array_values(array_map(fn ($m) => "$c::".$m->getName(), array_filter((new ReflectionClass($c))->getMethods(ReflectionMethod::IS_PUBLIC), fn ($m) => $m->getDeclaringClass()->getName() === $c && ! in_array($m->getName(), ['__construct', 'middleware', 'backoff'], true))));
 
 return [
+    // مفاتيحُ config تُركَّب أسماؤها وقتَ التشغيل (‎config("mail.mailers.{$x}.host")‎): لا يراها المولّد فكانت تُقرأ فارغةً بصمت
+    'config' => [...array_map(fn ($k) => "services.google_business.$k", ['client_id', 'client_secret', 'redirect']), ...array_merge(...array_map(fn ($m) => ["mail.mailers.$m.host", "mail.mailers.$m.port"], array_keys(config('mail.mailers'))))],
     'methods' => [
         ...array_merge(...array_map(fn ($c) => $own($C.$c), ['WhatsApp\\WebhookController', 'WhatsApp\\ClientLinkController', 'Instagram\\WebhookController', 'Admin\\WhatsAppInboxController', 'Admin\\WhatsAppController', 'Admin\\WhatsAppOnboardingController', 'Admin\\WhatsAppBusinessController', 'Admin\\AutomationsController', 'Admin\\WhatsAppAutomationsController', 'Admin\\InstagramController', 'Admin\\InstagramAutomationsController'])),
         // أفعالُه موروثةٌ من AutomationsController، وله منها ما يجيب عن القناة
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
+        $C.'SuperAdmin\\PageController::settings', $C.'ActivityController::superIndex', // إعداداتُ المنصّة وسجلُّها عند C12 (platform_accounts/support/generated.ts)
         $C.'SuperAdmin\\WhatsAppController::businessView', // صفحةُ الشركة عند C12 (platform_accounts/support/connections.ts)
         $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
         // الإشعاراتُ التي يطلقها غيرُ هذا القسم (طلبٌ، تجهيزٌ، فاتورة، رابطٌ دُفع): خدمةٌ تُنادى من C5 وC6 وC8 والمجدول

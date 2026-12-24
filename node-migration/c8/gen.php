@@ -16,10 +16,31 @@ function c8_rewrites(): array
         'Support/Demo.php' => ['$o->items->flatMap->addons->pluck' => ['$o->items->flatMap(fn ($i) => $i->addons)->pluck', 1]],
         'Support/OrderCorrection.php' => [
             $gather => [$box, 4],
+            ']], channel: $channel);' => [']], $channel);', 1],
             '$gather[\'recipe\']' => ['$gather->v[\'recipe\']', 3],
             '$gather[\'addon\']' => ['$gather->v[\'addon\']', 5],
             'private static function returnGathered(Order $order, array $gather)' => ['private static function returnGathered(Order $order, \C8\Box $gather)', 1],
             '$gather = [\'recipe\' => [], \'addon\' => []];' => ['$gather = new \C8\Box([\'recipe\' => [], \'addon\' => []]);', 1],
+        ],
+        'Support/CustomArrangement.php' => [
+            'string $key, array &$errors): array' => ['string $key, \C8\Box $errors): array', 1],
+            '$values = self::readField($f, $raw, $key, $errors);' => ['$held = new \C8\Box($errors); $values = self::readField($f, $raw, $key, $held); $errors = $held->v;', 1],
+            // أربعتُها داخل ‎readField‎؛ والخامسةُ (مسافاتُها أكثر) في المنادي وتبقى
+            "\$errors[\$key] = __('«:name» يقبل خيارًا واحدًا.'" => ["\$errors->v[\$key] = __('«:name» يقبل خيارًا واحدًا.'", 1],
+            "\$errors[\$key] = __('خيار غير متاح في «:name».'" => ["\$errors->v[\$key] = __('خيار غير متاح في «:name».'", 1],
+            "\$errors[\$key] = __('«:name» رقم.'" => ["\$errors->v[\$key] = __('«:name» رقم.'", 1],
+            "\$errors[\$key] = __('«:name» أطول من :max حرفًا.'" => ["\$errors->v[\$key] = __('«:name» أطول من :max حرفًا.'", 1],
+        ],
+        'Support/OrderLineRemovals.php' => [
+            'array &$children, array &$links): void' => ['\C8\Box $children, \C8\Box $links): void', 1],
+            'self::follow($table, [$id], $children, $links);' => ['$c = new \C8\Box($children); $l = new \C8\Box($links); self::follow($table, [$id], $c, $l); $children = $c->v; $links = $l->v;', 1],
+            '$links[] = [$pointer' => ['$links->v[] = [$pointer', 1],
+            '$children[$child] = array_merge($children[$child] ?? [], $rows);' => ['$children->v[$child] = array_merge($children->v[$child] ?? [], $rows);', 1],
+        ],
+        // القسمةُ إلى أعلى: المقسومُ لا يكون سالبًا (نقاطٌ وخصمٌ بالبيسة) والقاسمُ موجب
+        'Support/TillRedemption.php' => [
+            '->dividedBy($l, RoundingMode::Ceiling)' => ['->plus($l - 1)->quotient($l)', 1],
+            '->dividedBy($g0, RoundingMode::Ceiling)' => ['->plus($g0 - 1)->quotient($g0)', 1],
         ],
         'Support/OrderTransition.php' => [
             '?string &$from = null' => ['?\C8\Box $out = null', 1],
@@ -72,4 +93,4 @@ function c8_config(array $config): array
     return $config;
 }
 /** ما عولج أعلاه من المعاملات بالمرجع */
-const C8_BY_REFERENCE = ['App\Support\OrderTransition::apply', 'App\Support\CustomerInvoicePreparations::move', 'App\Support\OrderCorrection::moveStock', 'App\Support\OrderCorrection::moveComponents', 'App\Support\OrderCorrection::moveStandaloneAddon', 'App\Support\OrderCorrection::releaseAddons'];
+const C8_BY_REFERENCE = ['App\Support\OrderTransition::apply', 'App\Support\CustomerInvoicePreparations::move', 'App\Support\OrderCorrection::moveStock', 'App\Support\OrderCorrection::moveComponents', 'App\Support\OrderCorrection::moveStandaloneAddon', 'App\Support\OrderCorrection::releaseAddons', 'App\Support\CustomArrangement::readField', 'App\Support\OrderLineRemovals::follow'];

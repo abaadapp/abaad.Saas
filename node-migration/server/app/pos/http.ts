@@ -196,7 +196,7 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
   const stale = gate.paper ? staleReason(ctx, c.bid) : null
   if (stale) {
     if (wantsJson) return sendJson(ctx, 409, { message: t('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), reason: stale })
-    return ctx.response.status(409).header('cache-control', 'no-store').header('content-type', 'text/html; charset=utf-8').send(stalePage(locale, stale))
+    return ctx.response.status(409).header('cache-control', 'no-store, private').header('content-type', 'text/html; charset=utf-8').send(stalePage(locale, stale))
   }
 
   // CheckTenantStatus

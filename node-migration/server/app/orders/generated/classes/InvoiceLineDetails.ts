@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c8/transpile.php
 /* eslint-disable */
-import { CustomArrangement } from '../../../invoices/generated/classes/CustomArrangement.js'
+import { CustomArrangement } from './CustomArrangement.js'
 import { R, F } from '../../render/runtime.js'
 import { InvoiceLineDetails as Base } from '../../../invoices/generated/classes/InvoiceLineDetails.js'
 import { extend } from '../../render/extend.js'

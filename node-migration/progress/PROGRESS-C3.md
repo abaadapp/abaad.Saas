@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-24 16:45 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
+Updated: 2026-12-24 17:00 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
 
 ## 2. Done (verified)
 
@@ -42,7 +42,7 @@ Nothing is switched on: no scheduler, no worker, no mail transport.
 - `store:fulfil-paid-intents`: works where C9's code is present; in this branch alone it exits 1 and writes nothing. A real Paymob refund was never exercised (local stub).
 - No entry point starts Node's scheduler or worker: `runOwned` and `workNext` are the only doors to use when one is written, never `processNext` with `HANDLERS`.
 - A WhatsApp message that reached Meta just before its process was cut is sent again on retry. Laravel has the same gap today.
-- Production `CACHE_STORE` **not read**: no production access from here. Node refuses to run unless it is `database`.
+- Production `cache.default` is `database`, read on the server by the owner (2026-12-24), so the shared claim can work there. Lock table, lock connection and prefix were not read; Node refuses to run if the first two are set.
 - `domains:check`, `google:sync-reviews`: proven against local stubs on both sides; real DNS/HTTP never exercised.
 - `BuildBusinessArchive`, `PurgeBusiness` handlers: only the no-work exits and `failed()` are ported; the rest throws.
 - `expenses:release-prepaid`, `payroll:open-drafts`, proration: Laravel ships those policies as unavailable, so both sides were tested with the registry opened for the test only.
@@ -60,7 +60,7 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 - C3-4, C3-5, C3-6, C3-8, C3-10: see the document.
 
 ## 7. Needs from others / questions
-- **Owner**: (0) please read the cache store on the server: `php artisan config:show cache.default` (prints one word, no secret). (1) deploy decision on #483; (2) review of draft PR [abaadapp/abaad.saas#486](https://github.com/abaadapp/abaad.Saas/pull/486) (`28394d930`): `onOneServer()` on every schedule entry. Not merged, not deployed. CI 26 of 26. Until it is deployed nothing in Laravel honours the one-run-per-due-time claim, and Node must own no command.
+- **Owner**: (1) deploy decision on #483; (2) review of draft PR [abaadapp/abaad.saas#486](https://github.com/abaadapp/abaad.Saas/pull/486) (`28394d930`): `onOneServer()` on every schedule entry. Not merged, not deployed. CI 26 of 26. Until it is deployed nothing in Laravel honours the one-run-per-due-time claim, and Node must own no command.
 - **C13**, to keep any task from running twice during the move:
   1. Take this branch. The adapters switch on by themselves when C9 and C16 code is in the tree.
   2. Add to the round, after `bash c3/run.sh`: `node c3/bridge-mutants.mjs --in-place` (writes into `server/app/console` and restores it: throwaway tree only).

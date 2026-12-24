@@ -14068,5 +14068,8 @@
     "لم يعد هذا المنتج في المحذوفات — استُعيد قبل لحظة.": "This product is no longer in the trash — it was restored a moment ago.",
     "لم يعد هذا العميل في المحذوفات — استُعيد قبل لحظة.": "This customer is no longer in the trash — they were restored a moment ago.",
     "«:name» له فواتير أو تحصيلات أو روابط دفع — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.": "“:name” has invoices, receipts or payment links — it cannot be erased for good and stays in the trash with its record.",
-    "«:name» مكوّنٌ في وصفة منتجٍ آخر — لا يُمحى نهائيًّا. استعدْه وارفعه من الوصفة أولًا، ثمّ احذفه ومُحَه.": "“:name” is a component in another product’s recipe — it cannot be erased for good. Restore it and remove it from the recipe first, then delete and erase it."
+    "«:name» مكوّنٌ في وصفة منتجٍ آخر — لا يُمحى نهائيًّا. استعدْه وارفعه من الوصفة أولًا، ثمّ احذفه ومُحَه.": "“:name” is a component in another product’s recipe — it cannot be erased for good. Restore it and remove it from the recipe first, then delete and erase it.",
+    "الملفّ أكبر من الحدّ المسموح للاستيراد.": "The file is larger than the import limit.",
+    "الملفّ أكبر من الحدّ المسموح: :rows صفٍّ و:cols عمودًا.": "The file is over the limit: :rows rows and :cols columns.",
+    "محتوى الملفّ لا يطابق صيغته — ارفع صورةً أو PDF حقيقيًّا (JPG، PNG، PDF، WEBP، HEIC).": "The file’s content does not match its format — upload a real image or PDF (JPG, PNG, PDF, WEBP, HEIC)."
 }

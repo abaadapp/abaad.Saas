@@ -78,6 +78,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('quote/بنودٌ تسقط بالتقريب', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5), line('يبقى', 1, 5, { unit: 'كغ' })] }))
   // مبلغٌ يفيض عن العمود: خطأُ القاعدة تحت الحقل (ج٦-١؛ نصُّه وحده يختلف) ولا شيء كُتب
   add('quote/مبلغٌ يفيض عن العمود', 'admin_a', post(Q, { ...base, items: [line('س', 9999999, 99999999)] }), { expect: 302 })
+  add('quote/مبلغٌ يفيض بالإنجليزيّة', 'admin_a', post(Q, { ...base, items: [line('س', 9999999, 99999999)] }), { expect: 302, before: en })
   add('quote/كلُّ البنود تسقط', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5)] }))
   add('quote/صنفُ الجار', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.OTHER })] }))
   add('quote/صنفٌ محذوف', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.DEAD })] }), { before: en })
@@ -407,6 +408,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('gateway/ناقصةٌ كانت تعمل', 'admin_a', post(G, { active: 1, public_key: '' }))
   add('gateway/إطفاء', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1' }))
   add('gateway/خاطئ', 'admin_a', [post(G, { ...keys, card_integration_id: 'x', omannet_integration_id: '0', mode: 'zz' }), post(G, { ...keys, card_integration_id: '5', omannet_integration_id: '5', apple_pay_integration_id: '5', api_key: 'x'.repeat(2001), active: 'x' })])
+  add('gateway/خاطئ ومعه رمزُ استعادة', 'admin_a', post(G, { ...keys, card_integration_id: 'x', token: 'r'.repeat(64) }))
   add('gateway/خاطئ بالإنجليزيّة', 'admin_a', post(G, { ...keys, card_integration_id: 'x', omannet_integration_id: '0', apple_pay_integration_id: 'x' }), { before: en })
   add('gateway/ناقصةٌ كانت بلا بطاقة', 'admin_a', post(G, { public_key: 'pk_fake', active: 1 }))
   add('gateway/كاملةٌ ومتوقّفة', 'admin_a', get(G), { before: 'update payment_gateways set active = false' })

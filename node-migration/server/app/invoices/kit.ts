@@ -2,6 +2,7 @@
  * C6 — ما تشترك فيه أبوابُ الفواتير والعروض والمشاريع: اتّصالٌ واحد لكلّ طلب، ونظيرُ RuntimeException، وقراءةُ الاستعلام، والبحثُ المطويّ، والترقيم.
  * الدفترُ والمعاملاتُ المتداخلة من سياق C3 (`console/ctx.ts`)، والبابُ والردُّ من C4 (`settings/http.ts`).
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { PoolClient } from 'pg'
 import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { isArr, toJs } from '../core/validation/php.js'
@@ -52,6 +53,8 @@ class Heard extends Books {
   }
 }
 type Action = (a: Api) => Promise<Reply>
+/** لغةُ الطلب الجاري — لرسالةٍ تُقال من غير أن يحمل كلُّ مُنادٍ (وC7 منهم) مترجمَه */
+const speaking = new AsyncLocalStorage<Api['t']>()
 /** يفتح للطلب اتّصالًا واحدًا، ويترجم ما يُرمى خارج try المتحكّم. لا يُنادى في داخله قارئٌ يأخذ من المجمّع (C2/C8)؛ يثبته التشغيلُ بـABAAD_DB_POOL=1 */
 export async function inside<T>(c: Ctx, request: LaravelRequest, work: (a: Api) => Promise<T>): Promise<T> {
   const client = await db.connect()
@@ -60,7 +63,7 @@ export async function inside<T>(c: Ctx, request: LaravelRequest, work: (a: Api) 
   opt.db = client
   try {
     const log: Api['log'] = (what, text, subjectId, subjectType) => logActivity(client, c, what, text, { subjectId, subjectType })
-    return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
+    return await speaking.run(c.t, () => work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log }))
   } finally {
     opt.db = pool
     client.release()
@@ -85,19 +88,19 @@ export const action =
 /** ‎App\Support\Refusal‎ — خطأُ القاعدة يُقيَّد في السجلّ ويُقال لصاحبه «أعد المحاولة»، لا نصُّه */
 const FAILED = 'تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.'
 export const isDatabase = (e: unknown): boolean => /^[0-9A-Z]{5}$/.test(String((e as any)?.code))
-export function failed(e: unknown, t: (key: string) => string): string {
+export function failed(e: unknown, t: (key: string) => string = speaking.getStore() ?? ((key) => key)): string {
   console.error('report()', e)
   return t(FAILED)
 }
 /** رسالةُ ما يلتقطه ‎catch (RuntimeException)‎ في Laravel، أو null لما لا يلتقطه. و‎abort()‎ منه: HttpException فرسالتُها (الفارغةُ غالبًا) تحت الحقل */
-export const refusal = (e: unknown, t: (key: string) => string): string | null =>
-  isDatabase(e) ? failed(e, t) : e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort ? (e as Error).message : null
+export const refusal = (e: unknown): string | null =>
+  isDatabase(e) ? failed(e) : e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort ? (e as Error).message : null
 /** ‎try { … } catch (RuntimeException $e) { return back()->withErrors([$field => $e->getMessage()]) }‎ */
-export async function guarded(t: Api['t'], field: string, work: () => Promise<Reply>): Promise<Reply> {
+export async function guarded(field: string, work: () => Promise<Reply>): Promise<Reply> {
   try {
     return await work()
   } catch (e) {
-    const message = refusal(e, t)
+    const message = refusal(e)
     if (message === null) throw e
     return { back: true, errors: { [field]: message }, input: false }
   }

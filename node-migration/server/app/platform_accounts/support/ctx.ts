@@ -20,9 +20,12 @@ export class DomainException extends Error {}
 /** \RuntimeException */
 export class RuntimeException extends Error {}
 /** ما يصير 404 (findOrFail) */
-export class NotFound extends Error {}
+export class NotFound extends Error { constructor(table: string, readonly id: unknown = undefined) { super(table) } }
 /** abort(403) */
 export class Forbidden extends Error {}
+
+/** abort($status, $message) */
+export class HttpAbort extends Error { constructor(readonly status: number, message: string) { super(message) } }
 
 export type User = { id: number; name: string; business_id: number | null; role: string; [k: string]: any }
 
@@ -119,7 +122,7 @@ export class P extends Ctx {
   }
   async findOrFail(table: string, id: any): Promise<Row> {
     const r = await this.find(table, id)
-    if (!r) throw new NotFound(table)
+    if (!r) throw new NotFound(table, id)
     return r
   }
   async lock(table: string, id: any): Promise<Row | null> { return this.one(`select * from "${table}" where id = $1 for update`, [id]) }

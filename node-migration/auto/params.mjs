@@ -8,7 +8,8 @@ const OVR = resolve(import.meta.dirname, 'param-sources.json')
 const overrides = existsSync(OVR) ? JSON.parse(readFileSync(OVR, 'utf8')) : {}
 let cols = null
 async function schema() {
-  if (!cols) { cols = {}; for (const r of await q(`select table_name t, column_name c from information_schema.columns where table_schema='public'`)) (cols[r.t] ??= new Set()).add(r.c) }
+  // يُسنَد بعد اكتمال الاستعلام: كان يُسنَد فارغًا قبله، فيفقد أوّلُ مسارٍ ذي معاملٍ حالاتِ الفاعلين المتزامنين (رصدها C11)
+  if (!cols) { const all = {}; for (const r of await q(`select table_name t, column_name c from information_schema.columns where table_schema='public'`)) (all[r.t] ??= new Set()).add(r.c); cols = all }
   return cols
 }
 const snake = (s) => s.replace(/-/g, '_')

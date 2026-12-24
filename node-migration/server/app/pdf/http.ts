@@ -24,7 +24,7 @@ import { ctx, withCtx, type Ctx } from './runtime/ctx.js'
 import { HttpException, View } from './runtime/facades.js'
 import { Req } from './runtime/request.js'
 
-const wantsJson = (http: HttpContext) => /\/(?:[^,;]*\+)?json/i.test((http.request.header('accept') ?? '').split(',')[0])
+export const wantsJson = (http: HttpContext) => /\/(?:[^,;]*\+)?json/i.test((http.request.header('accept') ?? '').split(',')[0])
 /** أخطاءُ PHP ← رموزُ HTTP كما في معالج استثناءات Laravel */
 function asAbort(http: HttpContext, e: unknown): unknown {
   if (e instanceof HttpException) return new Abort(e.status, e.message)
@@ -33,11 +33,12 @@ function asAbort(http: HttpContext, e: unknown): unknown {
   return e
 }
 export type Args = (ctx: HttpContext, req: Req) => any[]
-/** يشغّل فعلًا مولَّدًا ويرسل ردَّه */
 /** من يقرأ: المستخدم (أو زائر)، وجلستُه، ومتجرُه (0 = بلا متجر)، ولغتُه */
-export type Reader = { user: Record<string, any> | null; session: Record<string, any>; query: Entered['query']; c: { bid: number; locale: string }; cookies?: Record<string, string> }
+export type Reader = { user: Record<string, any> | null; session: Record<string, any>; query: Entered['query']; c: { bid: number; locale: string }; cookies?: Record<string, string>; attributes?: Record<string, any> }
+/** يشغّل فعلًا مولَّدًا ويرسل ردَّه */
 export async function perform(http: HttpContext, e: Reader, controller: () => Promise<any>, method: string, args: Args) {
   const req = new Req(fromJs(e.query), e.cookies ?? {}, http.request.url(), http.request.ip(), http.params, http.route?.name ?? null, http.request.headers())
+  for (const [k, v] of Object.entries(e.attributes ?? {})) req.attributes.set(k, v)
   // نظيرُ LiveStamp::observe (DB::listen): جدولٌ هادئٌ لا يحرّك الختم، وبلا متجرٍ لا يحرّكه إلّا ما يمسّ رقمًا
   let wrote = false
   const watch = (on: { query: (...a: any[]) => any }) => (q: any, ...r: any[]) => {

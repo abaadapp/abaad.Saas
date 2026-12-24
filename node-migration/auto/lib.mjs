@@ -108,7 +108,8 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     deepDiff(l.json, n.json, '$', diffs)
     if (!diffs.length && keyOrderDiffers(l.json, n.json)) orderOnly.push('json-key-order')
   } else if (l.status < 300 || l.status >= 400) {
-    const norm = (t) => t.replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
+    // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
+    const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
     if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }

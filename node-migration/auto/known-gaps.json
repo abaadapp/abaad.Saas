@@ -16,7 +16,7 @@
   ],
   "db_noise": [
     { "table": "sessions", "reason": "كلّ طلبٍ موثَّق يحدّث last_activity وحمولة الجلسة" },
-    { "table": "cache", "reason": "ذاكرة Laravel المؤقّتة (حدّ المعدّل، أقفال)" },
+    { "table": "cache", "reason": "ذاكرة Laravel المؤقّتة (حدّ المعدّل، أقفال) — عدا مفاتيح live-stamp: يقارنها scenario.mjs منذ C13" },
     { "table": "cache_locks", "reason": "أقفال ذاكرة Laravel المؤقّتة" },
     { "table": "migrations", "reason": "لا يتغيّر بطلب؛ للاحتياط" }
   ],

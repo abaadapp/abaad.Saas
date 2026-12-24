@@ -392,16 +392,6 @@
   ]
  },
  {
-  "id": "gate/303 on guard redirect",
-  "file": "web.ts",
-  "from": "!('early' in reply) &&",
-  "to": "true &&",
-  "by": [
-   "panel",
-   "^roles/guest put"
-  ]
- },
- {
   "id": "limit/hits not counted",
   "file": "rate_limiter.ts",
   "from": "const n = Number(m[1]) + 1",
@@ -998,7 +988,7 @@
   "to": "true,",
   "by": [
    "panel",
-   "^search/sections cashier"
+   "^search/sections"
   ]
  },
  {
@@ -1078,7 +1068,7 @@
   "to": "true ? next() :",
   "by": [
    "panel",
-   "^archives/ask not allowed"
+   "^archives/settings without"
   ]
  },
  {
@@ -1259,7 +1249,7 @@
   "to": "[plan]",
   "by": [
    "panel",
-   "^addons/page admin_e"
+   "^addons/page policy price"
   ]
  },
  {
@@ -1270,16 +1260,6 @@
   "by": [
    "panel",
    "^product addon/switch$"
-  ]
- },
- {
-  "id": "dashboard/money shown",
-  "file": "dashboard.ts",
-  "from": "...(money && { total: fl(o.total) }),",
-  "to": "total: fl(o.total),",
-  "by": [
-   "money",
-   "^dashboard/money hidden"
   ]
  },
  {
@@ -1313,43 +1293,23 @@
   ]
  },
  {
-  "id": "dashboard/top employees order",
-  "file": "dashboard.ts",
-  "from": "return sortDesc(rows, (r) => r.achieved).slice(0, 5)",
-  "to": "return rows.slice(0, 5)",
-  "by": [
-   "money",
-   "^dashboard/admin_a"
-  ]
- },
- {
-  "id": "metrics/money unit",
-  "file": "alert_metrics.ts",
-  "from": "if (!money && m.unit === 'money') continue",
-  "to": "",
-  "by": [
-   "money",
-   "^dashboard/money hidden"
-  ]
- },
- {
   "id": "metrics/payroll counted",
   "file": "alert_metrics.ts",
   "from": "and payroll_key is null and deleted_at is null'",
   "to": "and deleted_at is null'",
   "by": [
-   "money",
-   "^dashboard/admin_a"
+   "bell",
+   "^metric/"
   ]
  },
  {
   "id": "metrics/invoice sales",
   "file": "alert_metrics.ts",
-  "from": "return (await revenue()) + (await invoiceSales(c, day))",
-  "to": "return revenue()",
+  "from": "(await revenue()) + (await invoiceSales(c, { from: day, to: addDays(day, 1) }, null))",
+  "to": "await revenue()",
   "by": [
-   "money",
-   "^dashboard/admin_a"
+   "bell",
+   "^metric/today"
   ]
  },
  {
@@ -1358,8 +1318,8 @@
   "from": "- cost - spent",
   "to": "- spent",
   "by": [
-   "money",
-   "^dashboard/admin_a"
+   "bell",
+   "^metric/today"
   ]
  },
  {
@@ -1550,7 +1510,8 @@
   "by": [
    "backup",
    "^upload/bomb"
-  ]
+  ],
+  "equivalent": "الردُّ واحد: الطولُ يُفحص بعد الفكّ أيضًا؛ والسقفُ هنا يمنع ملءَ الذاكرة فحسب"
  },
  {
   "id": "backup/throttle",
@@ -1606,10 +1567,10 @@
   "id": "bell/longest prefix",
   "file": "bell.ts",
   "from": "([...b].length > [...a].length ? b : a)",
-  "to": "([...b].length < [...a].length && a ? b : a || b)",
+  "to": "([...b].length < [...a].length || !a ? b : a)",
   "by": [
    "bell",
-   "^all/admin_a"
+   "^source/transfers admin"
   ]
  },
  {
@@ -1679,7 +1640,7 @@
   "to": "ours",
   "by": [
    "bell",
-   "^whatsapp/ours recovered"
+   "^whatsapp/ours, arrived after"
   ]
  },
  {
@@ -1699,7 +1660,7 @@
   "to": ".trim()",
   "by": [
    "bell",
-   "^whatsapp/all|^all/admin_a|^whatsapp/numbers"
+   "^whatsapp/same number"
   ]
  },
  {
@@ -1739,7 +1700,7 @@
   "to": "a.storage_path === null",
   "by": [
    "bell",
-   "^source/stock admin"
+   "^archive/changed"
   ]
  },
  {
@@ -1789,7 +1750,7 @@
   "to": "if (true) {",
   "by": [
    "bell",
-   "^payroll/draft"
+   "^payroll/draft manual"
   ]
  },
  {
@@ -1800,7 +1761,8 @@
   "by": [
    "bell",
    "^source/assets admin"
-  ]
+  ],
+  "equivalent": "dueThrough ‏(C7) تردّ صفرًا لغير النشط بنفسها: الشرطُ في الاستعلام يوفّر القراءة وحدها"
  },
  {
   "id": "bell/low stock edge",
@@ -1889,19 +1851,18 @@
   "to": "false",
   "by": [
    "bell",
-   "^setting/notify_dormant"
+   "^setting/dormant off"
   ]
  },
  {
   "id": "bell/custom operator",
   "file": "bell.ts",
   "from": "value <= limit : value >= limit",
-  "to": "value < limit : value > limit",
+  "to": "value >= limit : value <= limit",
   "by": [
    "bell",
    "^source/custom admin"
-  ],
-  "equivalent": "حدُّ التساوي لا تبلغه بيانات الاختبار"
+  ]
  },
  {
   "id": "bell/custom inactive",
@@ -2081,7 +2042,7 @@
   "to": "if (!item) return ok('gone')\n",
   "by": [
    "bell",
-   "^act/open|^all/"
+   "^act/on news"
   ]
  },
  {
@@ -2101,7 +2062,7 @@
   "to": "interval '1 minute'`",
   "by": [
    "bell",
-   "^act/snooze$"
+   "^act/done then snoozed"
   ]
  },
  {
@@ -2141,7 +2102,7 @@
   "to": "where business_id = $1 and status",
   "by": [
    "bell",
-   "^source/orders|^all/"
+   "^latest/"
   ]
  },
  {
@@ -2154,5 +2115,65 @@
    "^parallel/open"
   ],
   "equivalent": "سباقٌ ضيّق: لا يقع في كلّ تشغيل (وقع في تشغيل 23 ديسمبر فأُضيف الشرط)"
+ },
+ {
+  "id": "bell/done on news",
+  "file": "notifications.ts",
+  "from": "if (item.kind !== TASK)\n    return refused('info', 422, w.t('هذا إشعارٌ للعلم لا إجراءٌ يُنجَز",
+  "to": "if (false)\n    return refused('info', 422, w.t('هذا إشعارٌ للعلم لا إجراءٌ يُنجَز",
+  "by": [
+   "bell",
+   "^act/on news"
+  ]
+ },
+ {
+  "id": "bell/snooze news",
+  "file": "notifications.ts",
+  "from": "if (item.kind !== TASK)\n    return refused('info', 422, w.t('هذا إشعارٌ للعلم لا إجراءٌ يُؤجَّل",
+  "to": "if (false)\n    return refused('info', 422, w.t('هذا إشعارٌ للعلم لا إجراءٌ يُؤجَّل",
+  "by": [
+   "bell",
+   "^act/on news"
+  ]
+ },
+ {
+  "id": "bell/stray hint",
+  "file": "bell.ts",
+  "from": "['pending', 'failed'].includes(s.refund_status)",
+  "to": "['pending'].includes(s.refund_status)",
+  "by": [
+   "bell",
+   "^source/payments admin"
+  ]
+ },
+ {
+  "id": "bell/offline reason",
+  "file": "bell.ts",
+  "from": "spent: int(r.spent_points)",
+  "to": "spent: int(r.requested_points)",
+  "by": [
+   "bell",
+   "^source/orders admin"
+  ]
+ },
+ {
+  "id": "bell/branch stock quantity",
+  "file": "bell.ts",
+  "from": "if (qty >= alert) continue",
+  "to": "if (qty > alert) continue",
+  "by": [
+   "bell",
+   "^source/stock admin"
+  ]
+ },
+ {
+  "id": "bell/custom equality",
+  "file": "bell.ts",
+  "from": "value <= limit : value >= limit",
+  "to": "value < limit : value > limit",
+  "by": [
+   "bell",
+   "^source/custom admin"
+  ]
  }
 ]

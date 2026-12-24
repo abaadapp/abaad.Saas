@@ -23,7 +23,7 @@ step() {
   wanted "$name" || return 0
   # ط0: شريحة أدلّة هذه الخطوة من سجلّ Node (بالأسطر قبل/بعد) تُدخَل في manifest/status.json بنتيجتها
   local EV="results/evidence/node-hits.jsonl"; mkdir -p results/evidence; touch "$EV"; local ev0; ev0=$(wc -l < "$EV")
-  "$@" > "results/$name.log" 2>&1; local code=$?
+  local t0=$SECONDS; "$@" > "results/$name.log" 2>&1; local code=$?; echo "$name $((SECONDS - t0)) $code" >> "$ARCH/wall.txt"   # C13: زمن كلّ خطوة
   [ -f results/adonis-serve.log ] && cp results/adonis-serve.log "results/$name-adonis-serve.log" 2>/dev/null
   cp "results/$name.log" "$ARCH/" 2>/dev/null; for f in results/$name-*; do [ -f "$f" ] && cp "$f" "$ARCH/"; done
   local got; got=$(grep -c '^PASS' "results/$name.log")
@@ -47,7 +47,7 @@ any_wanted t4 t4b && T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node
 step t4   71 node t4/run.mjs
 step t4b  85 node t4b/run.mjs
 
-any_wanted t4c t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+any_wanted t4c t2 t3 t3b t3c t3d t5-0 t5a t5b t5lang t11 t12 c1 c2 c3 c4 c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16 auto-fn auto-scn auto-get && T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t4c  28 node t4c/run.mjs merge
 step t2   -  node t2/run.mjs
 step t3   -  bash t3/run.sh t3-run
@@ -62,6 +62,12 @@ if [ -f t12/run.mjs ]; then if [ "${ABAAD_POC_DB:-}" = "abaad_t12" ]; then step 
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
 [ -f t11/run.sh ] && step t11 - bash t11/run.sh t11-run   # T11: واتساب/webhooks/إنستقرام/الصندوق — المتوقَّع: كلّ المجموعات خضراء (الخطوة تُنهي بإعادة الخادمين إلى الوضع الافتراضيّ)
+# C13: خطوات العمّال (كلٌّ كما طلبها صاحبها في PROGRESS §8؛ ومن لا run.sh له يُشغّل c13/suite.sh فحوصه كما هي)
+step c1 - bash c1/run.sh
+step c2 - bash c13/suite.sh c2
+step c3 - bash c3/run.sh
+step c4 - bash c4/run.sh
+for w in c5 c6 c7 c8 c9 c10 c11 c12 c14 c15 c16; do step $w - bash c13/suite.sh $w; done
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
 KA=""; command -v caffeinate >/dev/null 2>&1 && KA="caffeinate -i"   # سكون الجهاز أوقف auto-get في التشغيل الأوّل
 step auto-fn  - node auto/fn-parity.mjs

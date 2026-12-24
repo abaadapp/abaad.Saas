@@ -47,7 +47,15 @@ export const InvalidArgumentException = mkErr('InvalidArgumentException')
 export const LogicException = mkErr('LogicException')
 export const Exception = mkErr('Exception')
 export const DomainException = mkErr('DomainException')
-export const ValidationException = mkErr('Illuminate\\Validation\\ValidationException') as any
+/** ‎withMessages‎: الرسالةُ أوّلُ خطأٍ (ومعه عددُ ما بعده بالإنجليزيّة كما في Laravel) والأخطاءُ كلُّها في extra */
+export const ValidationException = {
+  withMessages(x: any): PhpError {
+    const all: string[] = []
+    for (const [, v] of x) for (const y of v instanceof PArr ? v.vals() : [v]) all.push(s(y))
+    const more = all.length - 1
+    return new PhpError('Illuminate\\Validation\\ValidationException', (all[0] ?? F.__('The given data was invalid.')) + (more > 0 ? ` (and ${more} more ${more === 1 ? 'error' : 'errors'})` : ''), x)
+  },
+} as any
 export class NotFoundHttpException extends HttpException {
   constructor(msg: any = '') {
     super(404, s(msg))

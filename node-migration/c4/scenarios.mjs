@@ -261,7 +261,7 @@ export default function (id) {
 
   // ── التهيئة والمحذوفات ──
   add('setup/قراءة', 'admin_a', page('/admin/setup'))
-  add('setup/قراءة ما نقص', 'c4_settings', page('/admin/setup'), { before: [en, "update businesses set name = 'متجري', phone = '9', address = ' ', logo = 'logos/a.png', created_at = '2026-01-01' where id = 1", ...kv({ vat_number: 'OM1' })] })
+  add('setup/قراءة ما نقص', 'c4_settings', page('/admin/setup'), { before: [en, "update businesses set name = 'متجري', phone = '9', address = ' ', logo = 'logos/a.png', created_at = '2026-01-01' where id = 1", "delete from settings where business_id = 1 and key = 'vat_enabled'", ...kv({ vat_number: 'OM1' })] })
   add('setup/قراءة بعد الإقرار', 'admin_a', page('/admin/setup'), { before: ["update businesses set name = 'متجري', identity_confirmed_at = now() where id = 1", ...kv({ vat_enabled: '0' })] })
   // لا قيدَ تفرّدٍ على settings: قراءةُ Laravel بـ‎pluck‎ يغلب فيها آخرُ صفّ، وبـ‎value()‎ أوّلُه
   const twice = (a, b) => [...kv(a), ...kv(b)]

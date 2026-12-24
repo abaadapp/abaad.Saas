@@ -658,6 +658,65 @@ export const K: any = {
             "read"
         ]
     },
+    "Crm": {
+        "NEW": "new",
+        "CONTACTED": "contacted",
+        "INTERESTED": "interested",
+        "QUALIFIED": "qualified",
+        "TRIAL": "trial",
+        "QUOTATION": "quotation",
+        "DECISION": "decision",
+        "WON": "won",
+        "LOST": "lost",
+        "STAGES": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision",
+            "won",
+            "lost"
+        ],
+        "ACTIVE": "active",
+        "CONVERTED": "converted",
+        "LOST_STATUS": "lost",
+        "STATUSES": [
+            "active",
+            "converted",
+            "lost"
+        ],
+        "SOURCE_WHATSAPP": "whatsapp",
+        "SOURCE_MANUAL": "manual",
+        "SOURCE_WEBSITE": "website",
+        "SOURCES": [
+            "whatsapp",
+            "phone",
+            "manual",
+            "website",
+            "referral",
+            "instagram"
+        ],
+        "LOST_REASONS": [
+            "price",
+            "competitor",
+            "missing_feature",
+            "not_ready",
+            "no_response",
+            "other"
+        ],
+        "TASK_STATUSES": [
+            "open",
+            "done",
+            "cancelled"
+        ],
+        "TASK_PRIORITIES": [
+            "low",
+            "normal",
+            "high"
+        ]
+    },
     "MerchantAccount": {
         "DOMAIN": "@abaadapp.om"
     },
@@ -1052,6 +1111,69 @@ export const K: any = {
             ]
         ]
     },
+    "GoogleBusiness": {
+        "SCOPE": "https://www.googleapis.com/auth/business.manage",
+        "AUTH_URL": "https://accounts.google.com/o/oauth2/v2/auth",
+        "TOKEN_URL": "https://oauth2.googleapis.com/token",
+        "REVOKE_URL": "https://oauth2.googleapis.com/revoke",
+        "ACCOUNTS_URL": "https://mybusinessaccountmanagement.googleapis.com/v1/accounts",
+        "INFO_URL": "https://mybusinessbusinessinformation.googleapis.com/v1/",
+        "REVIEWS_URL": "https://mybusiness.googleapis.com/v4/",
+        "REVIEWS_PAGE": 50,
+        "ACCOUNTS_PAGE": 20,
+        "LOCATIONS_PAGE": 100,
+        "MAX_REVIEW_PAGES": 400,
+        "MAX_LIST_PAGES": 50,
+        "UNAVAILABLE": "unavailable",
+        "OFF": "off",
+        "RECONNECT": "reconnect",
+        "API_BLOCKED": "api_blocked",
+        "LINK_BRANCHES": "link_branches",
+        "READY": "ready"
+    },
+    "WhatsAppClientLinks": {
+        "HOURS": 72,
+        "TOKEN_LENGTH": 40,
+        "MAX_ATTEMPTS": 10,
+        "PIN_HOURS": 24,
+        "BELL_DAYS": 7,
+        "OPEN": "open",
+        "USED": "used",
+        "EXPIRED": "expired",
+        "REVOKED": "revoked",
+        "EXHAUSTED": "exhausted",
+        "CLOSED": "closed",
+        "MISSING": "missing",
+        "LABELS": {
+            "open": "ينتظر العميل",
+            "used": "رُبط الرقم",
+            "expired": "انتهت مدّته",
+            "revoked": "أُلغي",
+            "exhausted": "استُنفدت محاولاته"
+        },
+        "PREVIEW_AGENTS": "/whatsapp|facebookexternalhit|facebot|telegrambot|twitterbot|slackbot|discordbot|linkedinbot|skypeuripreview/i"
+    },
+    "WhatsAppMode": {
+        "ABAAD_SHARED": "abaad_shared",
+        "BUSINESS_OWN": "business_own",
+        "ALL": [
+            "abaad_shared",
+            "business_own"
+        ],
+        "OWNER_PLATFORM": "platform",
+        "OWNER_BUSINESS": "business",
+        "OWNERS": [
+            "platform",
+            "business"
+        ],
+        "PURPOSE_NOTIFICATIONS": "notifications",
+        "PURPOSE_CRM_SALES": "crm_sales",
+        "PURPOSES": [
+            "notifications",
+            "crm_sales"
+        ],
+        "DEFAULT": "business_own"
+    },
     "Business": {
         "BACKUP_FIELDS": [
             "name",
@@ -1247,5 +1369,8 @@ export const K: any = {
         "كبير": 1.14
     },
     "WA_COUNTRY": "968",
+    "TRIAL_DAYS": 14,
+    "VAT_DEFAULT_OFF_FROM": "2026-10-25 00:00:00",
+    "WHATSAPP_MODE_DEFAULT": "business_own",
     "APP_TZ": "Asia/Muscat"
 }

@@ -21,7 +21,7 @@ export function templateContent(t: Row): Record<string, any> {
   return {
     ...(t.service_code === null ? {} : { service_code: t.service_code, terms_en: Object.values(json(t.terms_en) ?? []) }),
     service: t.service, title: t.title, title_en: t.title_en, terms: Object.values(json(t.terms) ?? []), form: form !== null && Object.keys(form).length ? form : null,
-    includes_plan: Boolean(t.includes_plan), includes_amount: Boolean(t.includes_amount), default_amount: t.default_amount === null ? null : plain3(num(t.default_amount)),
+    includes_plan: truthy(t.includes_plan), includes_amount: truthy(t.includes_amount), default_amount: (t.default_amount ?? null) === null ? null : plain3(num(t.default_amount)),
     default_amount_label: t.default_amount_label, amount_rule: t.amount_rule,
   }
 }
@@ -117,6 +117,8 @@ async function termsBlockers(x: P, codes: string[], lang: string): Promise<strin
   return out
 }
 /** SignupDocuments::languageOf */
+/** compose(SignupRequestDocument) */
+export const composeFor = (x: P, doc: Row): Promise<Section[]> => compose(x, json(doc.snapshot) ?? {}, languageOf(doc))
 export function languageOf(document: Row | null): string {
   const snap = document ? (json(document.snapshot) ?? {}) : {}
   if (['ar', 'en'].includes(snap.language)) return snap.language

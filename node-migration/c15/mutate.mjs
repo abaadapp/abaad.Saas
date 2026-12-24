@@ -10,21 +10,21 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ?
 const role = arg('role'), sh = Number(arg('shard', 0)); mkdirSync(OUT, { recursive: true })
 const list = JSON.parse(readFileSync(`${GEN}/mutants.json`, 'utf8')), lines = (f) => (existsSync(f) ? readFileSync(f, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [])
 if (!role) {
-  const t0 = Date.now(), run = (role, i) => new Promise((ok) => {
+  const own = await (await import('./clones.mjs')).clones(N), t0 = Date.now(), run = (role, i) => new Promise((ok) => {
     const f = `${OUT}/${role}${i}.jsonl`; let last = Date.now(), size = -1
-    const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, '--role', role, '--shard', String(i), ...process.argv.slice(2)], { env: { ...process.env, C15_MUTANTS: '1' }, stdio: 'inherit' })
+    const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, '--role', role, '--shard', String(i), ...process.argv.slice(2)], { env: { ...own.env(i), C15_LOAD_MUTANTS: '1' }, stdio: 'inherit' })
     const w = setInterval(() => { const n = existsSync(f) ? readFileSync(f).length : 0; if (n !== size) { size = n; last = Date.now() } else if (role === 'kill' && Date.now() - last > 45000) p.kill('SIGKILL') }, 1000) // قلبُ شرطٍ قد يُديم حلقة: قُتلت بالمهلة
     p.on('close', (c, sig) => { clearInterval(w); if (sig === 'SIGKILL') { const cur = readFileSync(`${OUT}/cur${i}`, 'utf8'); appendFileSync(f, JSON.stringify({ id: Number(cur), by: 'timeout' }) + '\n'); ok(run(role, i)) } else ok(c) })
   })
   for (let i = 0; i < N; i++) { rmSync(`${OUT}/base${i}.jsonl`, { force: true }); rmSync(`${OUT}/kill${i}.jsonl`, { force: true }) }
-  const all = async (r) => (await Promise.all([0, 1, 2, 3].map((i) => run(r, i)))).some((c) => c !== 0) && (console.log('C15-MUT فشل ' + r), process.exit(1))
+  const all = async (r) => (await Promise.all([0, 1, 2, 3].map((i) => run(r, i)))).some((c) => c !== 0) && (console.log('C15-MUT فشل ' + r), await own.drop(), process.exit(1))
   await all('base'); console.log(`الأساس: ${((Date.now() - t0) / 1000).toFixed(0)}ث`); await all('kill')
   const done = [0, 1, 2, 3].flatMap((i) => lines(`${OUT}/kill${i}.jsonl`)), eq = JSON.parse(readFileSync(`${POC}/c15/mutants-equivalent.json`, 'utf8'))
   const g = { v: [0, 0, 0, 0], c: [0, 0, 0, 0] }, live = [], un = []
   for (const d of done) { const k = list[d.id].startsWith('view:') ? g.v : g.c, e = eq[list[d.id]]; if (d.by) k[0]++; else if (e) k[1]++; else if (d.tried) { k[2]++; live.push(`${list[d.id]} #${d.id} (${d.tried})`) } else { k[3]++; un.push(`${list[d.id]} #${d.id}`) } }
   writeFileSync(`${OUT}/live.txt`, live.join('\n') + '\n'); writeFileSync(`${OUT}/unreached.txt`, un.join('\n') + '\n')
   for (const [n, k] of [['القوالب', g.v], ['البُناة', g.c]]) console.log(`C15-MUT ${n}: قُتل ${k[0]} · مكافئ ${k[1]} · حيّ ${k[2]} · غيرُ مبلوغ ${k[3]}`)
-  console.log(`${done.length} طفرة · ${((Date.now() - t0) / 1000).toFixed(0)}ث`); process.exit(live.length + un.length ? 1 : 0)
+  console.log(`${done.length} طفرة · ${((Date.now() - t0) / 1000).toFixed(0)}ث`); await own.drop(); process.exit(live.length + un.length ? 1 : 0)
 }
 await import('./ts.mjs')
 const { db } = await import('../server/app/t4/env.ts'), { cases } = await import('./cases.mjs'), { draw } = await import('./draw.mjs'), core = await import('../server/app/pdf/runtime/core.ts')

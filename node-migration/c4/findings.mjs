@@ -41,7 +41,7 @@ const FINDINGS = [
     const r = await Promise.all([send('admin_a', 'POST', `/admin/employees/${id.c4_owner2}/toggle`), send('c4_owner2', 'POST', `/admin/employees/${id.admin_a}/toggle`)])
     const active = await one("select count(*)::int from users where business_id = 1 and role = 'admin' and permissions is null and status = 'نشط' and deleted_at is null")
     return { happened: active === 0, detail: `أصحابٌ نشطون: ${active} (${r.map((x) => x.status)})`, race: true }
-  }],
+  }, 'PR #485'],
   ['ج٤-٦', 'الموقوفُ بجلسةٍ حيّة يبدّل بريدَ دخوله وكلمةَ مروره', async (send) => {
     const u = id.c4_owner2, was = await one(`select password from users where id = ${u}`)
     await q(`update users set status = 'موقوف' where id = ${u}`)

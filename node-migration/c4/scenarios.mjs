@@ -239,6 +239,17 @@ export default function (id) {
   add('reset/فوقي', 'c4_hr', post(`${E}/${id.admin_a}/reset-password`))
   add('reset/بلا قسم الموظّفين', 'c4_settings', post(`${e}/reset-password`))
 
+  // ── لا يبقى المتجرُ بلا صاحب نشاطٍ يعمل (PR #485) ──
+  const twins = `delete from pos_till_tickets; update users set created_at = '2026-01-01 00:00:00', last_login_at = null, job_title = 'مدير نشاط' where id in (${id.admin_a}, ${id.c4_owner2})`, others = `${twins}; update users set status = 'معطل' where business_id = 1 and role = 'admin' and id not in (${id.admin_a}, ${id.c4_owner2})`, hold = 'select id from businesses where id = 1 for update'
+  const [first, second] = ['admin_a', 'c4_owner2'], flip = (as, to) => post(`${E}/${id[to]}/toggle`, undefined, { as }), card = (as, to) => put(`${E}/${id[to]}`, { name: 'صاحب', job_title: 'مدير نشاط', status: '0' }, { as })
+  const limit = (as, to) => put(`${E}/${id[to]}`, { name: 'صاحب', job_title: 'مدير نشاط', manual_permissions: '1', permissions: ['dashboard'], permissions_change_confirmed: '1', permissions_change_fingerprint: FP.ownerToManual }, { as })
+  const LEFT = "select count(*)::int as n from users where business_id = 1 and role = 'admin' and status = 'نشط' and permissions is null and deleted_at is null", race = { anyOrder: true, said: true, probe: LEFT, ignore: ['name', 'email', 'user_name', 'description', 'password', 'remember_token', 'job_title', 'permissions_known', 'locale', 'avatar', 'phone'] }
+  for (const [name, one, two] of [['زرٌّ وزرّ', flip, flip], ['بطاقةٌ وبطاقة', card, card], ['صلاحيّاتٌ وصلاحيّات', limit, limit]]) add(`owner/${name}`, first, { hold, parallel: [one(first, second), two(second, first)] }, { ...race, before: others })
+  add('owner/بالإنجليزيّة', first, { hold, parallel: [flip(first, second), flip(second, first)] }, { ...race, before: [en, others] })
+  add('owner/وثالثٌ يعمل', first, { hold, parallel: [flip(first, second), flip(second, first)] }, { ...race, before: twins })
+  add('owner/تعطيلُ شريكٍ ويبقى الفاعل', first, flip(first, second), { before: others, probe: LEFT })
+  add('owner/مديرٌ مقيَّد ليس صاحبًا', first, [flip(first, 'c4_admin2'), flip(first, 'c4_admin2')], { before: others.replace(`${id.c4_owner2})`, `${id.c4_owner2}, ${id.c4_admin2})`), probe: LEFT })
+
   // ── واتساب للموظّفين ──
   const levels = (o) => post(`${E}/whatsapp-inbox`, { levels: o })
   add('inbox/تغيير', 'admin_a', levels({ [id.c4_sales]: 'reply', [id.c4_mgr]: 'none', [id.c4_mgrview]: 'view' }), { unordered: true })

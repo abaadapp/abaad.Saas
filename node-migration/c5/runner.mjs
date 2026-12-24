@@ -7,7 +7,9 @@ const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v),
   snapshot: (v, now) => v.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (t) => moment(t, now)) }
 const AT = /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(\+0[04]:00)?$/
 /** لحظةٌ من هذا التشغيل: تُكتب بُعدًا عن الآن بالدقائق (الثواني بين تشغيل النظامين تختلف) */
-const moment = (v, now) => { const d = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')) - now, m = Math.round(d / 60000); return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
+// ما في البذور من لحظاتٍ قريبة واحدٌ للنظامين (القاعدةُ تُستعاد): يُقارَن بنصّه فلا تعبر به الدقيقة. وما كُتب بتوقيت UTC (‎now()‎ بلا منطقة) يظهر أقدمَ بأربع ساعات فيبقى بُعدًا عن الآن
+let seeded = 0
+const moment = (v, now) => { const at = Date.parse(v.slice(0, 19).replace(' ', 'T') + (v.slice(19) || '+04:00')), d = at - now, m = Math.round(d / 60000); if (at < seeded - 2000 && m > -200) return v; return Math.abs(d - m * 60000) < 45000 && Math.abs(m) < 100000 ? `«now${m ? (m > 0 ? '+' : '') + m + 'm' : ''}${v.slice(19)}»` : v }
 const deep = (v, now) => (typeof v === 'string' ? (AT.test(v) ? moment(v, now) : v) : Array.isArray(v) ? v.map((x) => deep(x, now)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, deep(x, now)])) : v)
 /** حمولةُ مهمّةٍ في الطابور: معرّفُها ولحظتُها وحدهما يختلفان */
 const job = (v, now) => { try { const p = JSON.parse(v); return p.uuid ? { ...p, uuid: '«uuid»', createdAt: Math.abs(p.createdAt * 1000 - now) < 60000 ? '«now»' : p.createdAt } : v } catch { return v } }
@@ -43,6 +45,7 @@ async function together(url, list, as, replies) {
   return Promise.all(ready.map((x) => hit(url, x, as)))
 }
 export async function side(url, def) {
+  seeded ||= Date.now()
   await state.restoreBaseline(); await rewind()
   await q("delete from cache where key like '%cache-pos-%'")
   if (def.before) for (const sql of [def.before].flat()) await q(sql)

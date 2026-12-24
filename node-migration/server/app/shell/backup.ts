@@ -20,7 +20,9 @@ import {
 } from './backup_service.js'
 import { decryptBackup } from './backup_cipher.js'
 import { S } from './constants.js'
+import { phpJson } from '../t5/php.js'
 import { attachment, readDisk } from './download.js'
+import { permissionList } from './permission_list.js'
 import {
   assertParents,
   assertReferences,
@@ -265,12 +267,14 @@ async function restoreUsers(
     const [old] = await rawRows(tx, 'select * from users where email = $1 limit 1', [email])
     if (old && old.business_id !== bid) continue
     const fields = Object.fromEntries(
-      USER_FIELDS.filter((f) => Object.hasOwn(row, f)).map((f) => [f, scalarValue(row[f])])
+      USER_FIELDS.filter((f) => Object.hasOwn(row, f)).map((f) => [f, f === 'permissions' ? null : scalarValue(row[f])])
     )
     if (fields.role === PLATFORM_ROLE) delete fields.role
     if (filled(fields.avatar) && !paths.has(String(fields.avatar))) fields.avatar = null
-    // ‎cast array‎ على نصٍّ هو JSON سلفًا: يُرمَّز ثانيةً (LARAVEL-DIFFERENCES C10-6)
-    if (typeof fields.permissions === 'string') fields.permissions = JSON.stringify(fields.permissions).replaceAll('/', '\\/')
+    if ('permissions' in fields) {
+      const list = permissionList(row.permissions)
+      fields.permissions = list && phpJson(list)
+    }
     if (!old) {
       const made: Row = {
         ...fields,

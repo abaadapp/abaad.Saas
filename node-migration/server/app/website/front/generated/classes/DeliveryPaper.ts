@@ -1,0 +1,14 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
+/* eslint-disable */
+import { Business } from './Business.js'
+import { R } from '../../runtime/index.js'
+
+export class DeliveryPaper {
+  static fqcn = "App\\Support\\DeliveryPaper"
+
+  static async thermalOn($businessId: any): Promise<any> {
+$businessId = R.int($businessId); 
+return R.t((await R.call(Business.query().whereKey($businessId), "value", ["thermal_delivery_note_enabled"])));
+  }
+}
+R.register(DeliveryPaper)

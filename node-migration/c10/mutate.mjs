@@ -8,7 +8,7 @@ const POC = resolve(import.meta.dirname, '..'), PORT = process.env.ABAAD_NODE_PO
 const list = JSON.parse(readFileSync(resolve(import.meta.dirname, 'mutants.json'), 'utf8')), only = process.argv.find((a) => a.startsWith('--only='))?.slice(7)
 const ini = (k) => execFileSync('php', ['-r', `echo ini_get("${k}");`], { encoding: 'utf8' })
 // بيئةُ Node كما يضعها c10/servers.sh حرفًا؛ والأدواتُ ببيئتها هي كما في c10/run.sh
-const env = { ...process.env, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: ini('upload_max_filesize'), T5_PHP_POST_MAX_SIZE: ini('post_max_size'), QUEUE_CONNECTION: 'database', C10_NODE_ENDS_SESSIONS: '1', MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? String(PORT - 734), MAIL_USERNAME: '', MAIL_PASSWORD: '' }
+const env = { ...process.env, T4_SESSION_OWNER: 'laravel', T5_PHP_UPLOAD_MAX_FILESIZE: ini('upload_max_filesize'), T5_PHP_POST_MAX_SIZE: ini('post_max_size'), QUEUE_CONNECTION: 'database', C10_NODE_ENDS_SESSIONS: '1', POS_TILL_HEALTH_BELL: 'true', MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: process.env.MAIL_PORT ?? String(PORT - 734), MAIL_USERNAME: '', MAIL_PASSWORD: '' }
 let node = null
 const up = async () => { for (let i = 0; i < 240; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/health`)).status === 200) return true } catch {} await new Promise((r) => setTimeout(r, 100)) } return false }
 const stop = async () => { if (!node) return; const gone = new Promise((r) => node.once('exit', r)); process.kill(-node.pid, 'SIGTERM'); await Promise.race([gone, new Promise((r) => setTimeout(r, 4000))]); node = null; await new Promise((r) => setTimeout(r, 300)) }
@@ -20,7 +20,7 @@ let tool = null
 const quit = async () => { if (!tool) return; const gone = new Promise((r) => tool.p.once('exit', r)); tool.p.stdin.end(); await gone; tool = null }
 const until = (t, mark) => new Promise((done) => { const end = setTimeout(() => done({ status: 1, stdout: t.out + ' انتهت المهلة' }), 400000), look = () => { const m = mark.exec(t.out); if (m || t.p.exitCode !== null) { clearTimeout(end); t.look = null; done({ status: m?.[0] === '@@bad\n' || !m ? 1 : 0, stdout: t.out }) } }; t.look = look; look() })
 async function check([name, pattern]) {
-  if (!pattern) { const r = spawnSync('node', [resolve(import.meta.dirname, `${name}.mjs`)], { encoding: 'utf8', timeout: 240000 }); return { status: r.status, stdout: r.stdout + r.stderr } }
+  if (!pattern) { await quit() /* منفذُ البريد واحد */; const r = spawnSync('node', [resolve(import.meta.dirname, `${name}.mjs`)], { encoding: 'utf8', timeout: 240000 }); return { status: r.status, stdout: r.stdout + r.stderr } }
   if (tool?.name !== name) {
     await quit(); tool = { name, out: '', p: spawn('node', [resolve(import.meta.dirname, `${name}.mjs`), '--serve'], { stdio: ['pipe', 'pipe', 'pipe'] }) }; const t = tool
     for (const s of [t.p.stdout, t.p.stderr]) s.on('data', (d) => { t.out += d; t.look?.() }); t.p.on('exit', () => t.look?.())

@@ -109,10 +109,10 @@ try {
       if (!run('C')) return
       if (path.startsWith('/admin/export/')) { quiet.push(async () => { const [l, n] = await Promise.all([fetchPage(L, jars[k], path), fetchPage(N, jars[k], path)]); compared++; compareCsv(k, path, l, n) }); return }
       // سطرُ السجلّ الذي كتبه Laravel يُقرأ ثمّ يُزال قبل طلب Node — وإلّا عدّه تقريرُ النشاط
-      // والختمُ معه (live-stamp في cache): يُمحى قبل كلّ طلب ثمّ يُسأل أكُتب، ولأيّ متجر. ويُكتب بعد الردّ في Laravel فيُنتظر قليلًا
-      const wipe = () => q("delete from cache where key like '%live-stamp:%'"), stamps = async () => { await new Promise((z) => setTimeout(z, 15)); return JSON.stringify((await q("select key from cache where key like '%live-stamp:%' order by 1")).map((r) => r.key)) }
-      await wipe(); const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from), sl = await stamps(); await q('delete from activity_logs where id > $1', [from]); await wipe()
-      const n = await fetchPage(N, jars[k], path), b = await logs(from), sn = await stamps(); await q('delete from activity_logs where id > $1', [from]); compared++
+      // والختمُ معه (live-stamp في cache): يُمحى قبل كلّ طلب ثمّ يُسأل أكُتب، ولأيّ متجر. ويُكتب بعد الردّ في Laravel: متى كُتب سطرٌ في السجلّ وجب الختمُ فيُنتظر حتى ٣ ثوانٍ (وغيابُه بعدها فرق)، وإلّا فانتظارٌ قصير
+      const wipe = () => q("delete from cache where key like '%live-stamp:%'"), stamps = async (wrote) => { for (const end = Date.now() + (wrote ? 3000 : 15); ; ) { await new Promise((z) => setTimeout(z, 15)); const got = (await q("select key from cache where key like '%live-stamp:%' order by 1")).map((r) => r.key); if (got.length || Date.now() >= end) return JSON.stringify(got) } }
+      await wipe(); const from = await top(), l = await fetchPage(L, jars[k], path), a = await logs(from), sl = await stamps(a.length); await q('delete from activity_logs where id > $1', [from]); await wipe()
+      const n = await fetchPage(N, jars[k], path), b = await logs(from), sn = await stamps(b.length); await q('delete from activity_logs where id > $1', [from]); compared++
       check('LS', `${k} ${path}`, sl === sn, `ختم ${sl} ≠ ${sn}`)
       if (l.status >= 400) { const why = l.status === 409 ? (n.status === 409 && hostUnify(l.text) === hostUnify(n.text) ? null : `409 body ${n.status}`) : refusal(l, n); check('C', `${k} ${path}`, why === null && a.length === b.length, why ?? 'logs'); return }
       if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
@@ -170,7 +170,7 @@ try {
     await look('قبل'); const was = await q('select id from business_addons where business_id = $1 and cancelled_at is null', [bid])
     try { await q('update business_addons set cancelled_at = now() where business_id = $1 and cancelled_at is null', [bid]); await q('update businesses set boutiques_enabled = true where id = $1', [bid]); await q("update plans set code = 'basic' where code = 'c2-p-basic'"); await look('بعد') }
     finally { await q("update plans set code = 'c2-p-basic' where code = 'basic'"); await q('update business_addons set cancelled_at = null where id = any($1)', [was.map((r) => r.id)]); await q('update businesses set boutiques_enabled = false where id = $1', [bid]) }
-    const strip = (w) => seen.filter((x) => x.startsWith(w)).map((x) => x.slice(w.length)); check('PL', 'التبدّلُ يغيّر الردَّ فعلًا (وإلّا فالفحصُ لا يثبت شيئًا)', who.every((k) => JSON.stringify(strip('قبل').filter((x) => x.startsWith(` ${k} `))) !== JSON.stringify(strip('بعد').filter((x) => x.startsWith(` ${k} `)))), seen.join(' | ')) }
+    const strip = (w) => seen.filter((x) => x.startsWith(w)).map((x) => x.slice(w.length)); check('PL', 'التبدّلُ يغيّر الردَّ فعلًا (وإلّا فالفحصُ لا يثبت شيئًا)', who.filter((k) => k !== 'c2-p-addon-inbox' /* 403 نفسُه في الحالين: التقاريرُ تحتاج قسمًا لا صندوقًا */).every((k) => JSON.stringify(strip('قبل').filter((x) => x.startsWith(` ${k} `))) !== JSON.stringify(strip('بعد').filter((x) => x.startsWith(` ${k} `)))), seen.join(' | ')) }
   // تنبيهُ الهواتف أُغلق في الجلسة
   if (PAGE && run('D')) { dropJar('manager_a'); const j = await jarOf('manager_a'); await post(j, '/admin/dashboard/phone-review/dismiss'); await pair('D', 'manager_a بعد إغلاق التنبيه', j, '/admin/dashboard') }
   // B: الفرعُ المختار في الشريط يغيّر ملخّص المبيعات، وعملةُ العرض تغيّر بطاقات الملفّ

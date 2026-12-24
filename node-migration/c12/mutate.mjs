@@ -65,7 +65,7 @@ if (process.argv.includes('--plant')) {
   const limit = (p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout: الخادم عالق')), 25000) })]).finally(() => clearTimeout(t)) }
   await world(['super', 'psales', 'admin_a'], async () => {
     const dir = resolve(import.meta.dirname, 'scenarios'), all = []
-    if (process.argv.includes('--config')) all.push(...(await import('./scenarios/config/server.mjs')).ready(id)) // من profiles.mjs --run
+    if (arg('--config')) all.push(...(await import('./scenarios/config/server.mjs'))[arg('--config')](id)) // من profiles.mjs --run
     else for (const f of readdirSync(dir).filter((x) => x.endsWith('.mjs')).sort()) all.push(...(await import(resolve(dir, f))).default(id))
     const part = arg('--scen')?.split('|') // --scen: جولةٌ ثانيةٌ لما بقي حيًّا، على سيناريوهاتٍ كُتبت له وحدها
     const defs = all.filter((d) => !d.steps.some((s) => s.parallel) && (!part || part.some((o) => d.name.includes(o)))), cover = new Map(), laravel = new Map()

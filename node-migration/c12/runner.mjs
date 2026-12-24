@@ -1,6 +1,7 @@
 // C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mails, sink } from '../c10/sink.mjs'
@@ -55,6 +56,7 @@ async function send(baseUrl, step, dflt) {
   if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
+  if (step.digest) { const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer()); return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: r.headers.get('x-t5-not-ported'), json: r.status === 200 ? { body_sha: createHash('sha256').update(buf).digest('hex'), body_size: buf.length, name: r.headers.get('content-disposition') } : null } }
   if (step.sheet) { // ملفُّ Excel: أجزاؤه نصًّا (الضغطُ وتاريخُ الحاوية وحدهما يختلفان) وترويساتُه وكعكةُ التنزيل
     const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer())
     const parts = r.status === 200 ? Object.fromEntries([...unzip(buf)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\d(T| )\d\d:\d\d(:\d\d(Z|\+04:00)?)?/g, '«الآن»')])) : null, h = (k) => r.headers.get(k)

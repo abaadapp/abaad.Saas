@@ -9,6 +9,7 @@ import { CustomerInvoiceController } from './classes/CustomerInvoiceController.j
 import { DeliveryNoteController } from './classes/DeliveryNoteController.js'
 import { DocumentPrintController } from './classes/DocumentPrintController.js'
 import { FinancialAttachmentController } from './classes/FinancialAttachmentController.js'
+import { FinancialCorrectionController } from './classes/FinancialCorrectionController.js'
 import { PreparationController } from './classes/PreparationController.js'
 import { ProductImportExportController } from './classes/ProductImportExportController.js'
 import { QuotationController } from './classes/QuotationController.js'
@@ -335,6 +336,7 @@ export const all: any[] = [
   DeliveryNoteController,
   DocumentPrintController,
   FinancialAttachmentController,
+  FinancialCorrectionController,
   PreparationController,
   ProductImportExportController,
   QuotationController,

@@ -29,6 +29,7 @@ import {
 } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
+import { sealHeaders } from './headers.js'
 import { featureMap, flagsOf, loadShop, type Shop } from './business.js'
 import { C } from './constants.js'
 import { checkPassword } from './password.js'
@@ -170,8 +171,11 @@ async function chain(
   if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { session, sid } = auth
   let row = auth.user
+  let trusted = false
+  sealHeaders(ctx, () => trusted && row !== null)
   // ValidateCsrfToken في مجموعة web قبل auth، وقبل SetLocale فلغتُه العربيّة
   if (write && !csrfOk(ctx, session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
+  trusted = true
   const resume = () =>
     write || session._resumed
       ? ctx.response.status(409).send('C4: session state mismatch')

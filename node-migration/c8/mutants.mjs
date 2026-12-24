@@ -198,6 +198,8 @@ export default [
   ['order_files.ts', 'and (scheduled_for is not null or fulfillment_type is not null)', '', 'file/اللوحة لطلبٍ'],
   ['support/safe_attachment.ts', "type === null ? 'attachment' : 'inline'", "'inline'", 'file/محتوى'], ['support/safe_attachment.ts', "HEIF.includes(head.toString('latin1', 8, 12))", 'false', 'file/محتوى'],
   ['support/safe_attachment.ts', "mime !== null && INLINE.includes(mime) ? mime : null", 'mime', 'file/محتوى'], ['order_files.ts', "'', '0'].includes", "''].includes", 'file/اسمُه صفر'],
+  // السياسةُ المحاسبيّة المتاحة تُقرأ مطفأة: عند إصدار الورقة (C14)، وعند حساب إشعار مرتجعها (المولَّد عند C6)
+  ['../products/support/boutique_report.ts', "['accounting_policy_kill.boutique_line_rounding'])) !== '0'", "['accounting_policy_kill.boutique_line_rounding'])) === 'x'", 'journey/'], ['../invoices/generated/classes/BoutiqueReturns.ts', 'BoutiqueMoney.LINE\n      )\n    ) {', "'x'\n      )\n    ) {", 'boutique/التقريب'],
   ['gate.ts', '  secureHeaders(ctx)\n', '', 'export/'], ['gate.ts', '  unlessBefore(ctx)\n', '', 'export/ضيف'],
   ['order_files.ts', '|| !existsSync(file)', '', 'file/الطلب missing'],
   // بوّابةُ العملاء
@@ -319,6 +321,9 @@ export default [
   ['order_edit.ts', 'c.wrote ||= x.wrote', '', 'edit/ملاحظة,edit/كمّيّةٌ تزيد وتبقى'],
   ['order_edit.ts', 'for (const write of x.later) await write()', '', 'edit/بكاشيرٍ زال'],
   [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", 'const PAPERS: string[] = []', 'customer/محو من له'],
+  [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", "const PAPERS = ['customer_payments', 'customer_payment_links']", 'customer/محو من له فاتورةٌ وحدها'],
+  [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", "const PAPERS = ['customer_invoices', 'customer_payment_links']", 'customer/محو من له سندٌ وحده'],
+  [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", "const PAPERS = ['customer_invoices', 'customer_payments']", 'customer/محو من له رابطُ دفعٍ وحده'],
   [U, "await tx.query('delete from customers where id = $1', [fresh.id])", '', 'customer/محو'],
   ['customer_portal.ts', '      secureHeaders(ctx) //', '//', 'my/نقاط a'],
   ['customer_portal.ts', "!x.startsWith('XSRF-TOKEN=')", 'true', 'my/دخول بلا رمز'],

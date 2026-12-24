@@ -99,3 +99,22 @@ export async function withoutOverlapping(q: Querier, e: Entry, work: () => Promi
   try { await work() } finally { await releaseLock(q, mutexName(e)) }
   return true
 }
+
+// ── المالكُ أثناء التحويل ──
+/** ما يملكه Node من المجدول (SCHEDULE_OWNED_BY_NODE، أسماءٌ بفواصل). الفارغُ أو الغائبُ = لا شيء. واسمٌ لا يعرفه المجدولُ يرمي: خطأُ إملاءٍ لا يصير أمرًا لا يشغّله أحد */
+export function ownedByNode(list: string | null = env('SCHEDULE_OWNED_BY_NODE', '')): Entry[] {
+  const names = (list ?? '').split(',').map((v) => v.trim()).filter(Boolean)
+  for (const n of names) if (!SCHEDULE.some((e) => e.command === n)) throw new Error(`SCHEDULE_OWNED_BY_NODE: no such schedule entry: ${n}`)
+  return SCHEDULE.filter((e) => names.includes(e.command))
+}
+/**
+ * CacheSchedulingMutex (`onOneServer` عند Laravel) — مطالبةٌ واحدةٌ لكلّ أمرٍ وموعد، على cache_locks نفسِه، ولا تُحرَّر بعد التشغيل بل تنقضي بعد ساعة.
+ * قفلُ التداخل يمنع أن يجري الطرفان معًا؛ وهذه تمنع أن يجري أحدُهما **بعد** الآخر في الموعد نفسِه. لا تحمي إلّا إن طالب الطرفان: يلزمها `->onOneServer()` في routes/console.php.
+ */
+export const claimRun = async (q: Querier, e: Entry, t: DateTime): Promise<boolean> => (await acquireLock(q, mutexName(e) + t.setZone(APP_TZ).toFormat('HHmm'), 3600)) !== null
+/** تشغيلةُ أمرٍ في موعده: ما لا يملكه Node لا يُلمس، ثمّ المطالبة، ثمّ قفلُ التداخل. لا يناديها شيءٌ في التشغيل */
+export async function runOwned(q: Querier, e: Entry, t: DateTime, work: () => Promise<void>, owned = ownedByNode()): Promise<'not-ours' | 'already-ran' | 'overlapping' | 'ran'> {
+  if (!owned.includes(e)) return 'not-ours'
+  if (!(await claimRun(q, e, t))) return 'already-ran'
+  return (await withoutOverlapping(q, e, work)) ? 'ran' : 'overlapping'
+}

@@ -2,7 +2,7 @@
 //   node c14/exports.mjs
 import { unzip, xlsxDiff } from '../c2/unzip.mjs'
 import { actor, id, L, N, q, world } from './world.mjs'
-const NAMES = ['123', '0123', '1.50', '1e5', '-5', '=', '12345678901234567', '999999999999999', 'a\nأطولُ سطر', ' حوافّ ', '<&"\'>', 'x_x0041_', '#N/A', '2026-01-01', '日本 😀', '.5', '5.', '+7', 'نعم', '\u0007جرس']
+const NAMES = ['123', '0123', '1.50', '1e5', '-5', '=', '12345678901234567', '999999999999999', 'a\nأطولُ سطر', ' حوافّ ', '<&"\'>', 'x_x0041_', '#N/A', '2026-01-01', '日本 😀', '.5', '5.', '+7', 'نعم', '\u0007جرس', '=1+2', '=HYPERLINK("http://x","y")', '=x']
 const ACTORS = [['admin_a', 1], ['manager_a', 1], ['p_noadjust', 1], ['p_none', 1], ['cashier_a', 1], ['inventory_a', 1], ['admin_b', 2], ['admin_e', 5], ['guest', 1]]
 let n = 0; const bad = []
 const text = (b) => b.toString('utf8').replace(/https?:\/\/127\.0\.0\.1:\d+/g, 'H').replace(/[A-Za-z0-9]{40}/g, '«t»')

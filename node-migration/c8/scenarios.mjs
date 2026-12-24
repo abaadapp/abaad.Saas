@@ -1,7 +1,7 @@
 // C8 — سيناريوهاتُ الكتابة. كلُّ واحدٍ يُشغَّل على Laravel ثمّ Node من لقطةٍ واحدة (c4/runner.mjs): الردّ والجلسة وكلُّ جدولٍ وختمُ المتجر و`probe`.
 import { existsSync, readFileSync } from 'node:fs'
 const BOOK_FILE = new URL('./customers.xlsx', import.meta.url), BOOK = existsSync(BOOK_FILE) ? readFileSync(BOOK_FILE) : Buffer.alloc(0) // مولَّد: c8/gen-workbook.php
-import money, { boutique, notices, portalPages } from './scenarios_money.mjs'
+import money, { boutique, journeys, notices, portalPages } from './scenarios_money.mjs'
 const post = (path, body) => ({ path, body, method: 'POST' }), putTo = (path, body) => ({ path, body, method: 'PUT' })
 const patchTo = (path, body) => ({ path, body, method: 'PATCH' }), del = (path) => ({ path, method: 'DELETE' })
 const GONE = 999999, get = (path) => ({ path, method: 'GET', body: undefined })
@@ -150,6 +150,13 @@ export default function scenarios(id) {
   custom('استعادة محذوف الجار', 'admin_a', post(of('جارمحذوف', '/restore')))
   custom('محو', 'c8_custset', del(of('محذوف', '/purge')))
   custom('محو من له فاتورة', 'admin_a', del(`/admin/customers/${id.u_full}/purge`), { before: "update customers set deleted_at = now() where business_id = 1 and phone = '91230001'" })
+  // محذوفٌ لا يمسكه إلّا مستندٌ واحد: كلُّ جدولٍ من الثلاثة يمنع المحوَ وحده. ويبقى صفُّه وصفُّ مستنده
+  const binned = `(select id from customers where business_id = 1 and name = 'عميل محذوف' and deleted_at is not null order by id desc limit 1)`, held = "select (select count(*) from customers where name = 'عميل محذوف' and business_id = 1) as customers, (select count(*) from customer_payments) as payments, (select count(*) from customer_payment_links) as links, (select count(*) from customer_invoices) as invoices"
+  for (const [name, sql] of Object.entries({
+    'سندٌ وحده': `insert into customer_payments (business_id, customer_id, number, amount, method, occurred_at, created_at, updated_at) values (1, ${binned}, 'C8-PURGE', 5, 'نقدي', '2026-12-01', now(), now())`,
+    'رابطُ دفعٍ وحده': `insert into customer_payment_links (business_id, customer_id, reference, amount, currency, status, is_live, created_at, updated_at) values (1, ${binned}, 'pay-c8-purge', 5, 'OMR', 'pending', true, now(), now())`,
+    'فاتورةٌ وحدها': `update customer_invoices set customer_id = ${binned} where id = (select max(i.id) from customer_invoices i where i.business_id = 1 and not exists (select 1 from customer_payment_allocations a where a.customer_invoice_id = i.id) and not exists (select 1 from customer_payment_links l where l.customer_invoice_id = i.id))`,
+  })) custom(`محو من له ${name}`, 'admin_a', del(of('محذوف', '/purge')), { before: sql, expect: 303, probe: held })
   custom('محو بلا الإعدادات', 'c8_cust', del(of('محذوف', '/purge')))
   custom('محو غير محذوف', 'admin_a', del(of('كامل', '/purge')))
   custom('محو محذوف الجار', 'admin_a', del(of('جارمحذوف', '/purge')))
@@ -266,7 +273,7 @@ export default function scenarios(id) {
   rid('وفيه قطعةُ بوتيك', 'admin_a', gone('s-box'), { before: "update order_items set boutique_policy = '{}' where order_id = (select id from orders where client_uuid = 'c8-s-box')" })
   for (const k of ['new', 'out', 'delivered', 'cancelled', 's-rich', 'credit', 'neighbour', 'held']) add(`question/${k}`, 'admin_a', get(`/admin/orders/${num(k)}/cancel-question`)); for (const k of ['late', 'tomorrow', 'closed', 'cancelled', 'neighbour', 'held']) add(`question/اللوحة ${k}`, 'admin_a', get(Q(k, 'cancel-question')))
   add('question/خرج ثمّ أُلغي', 'admin_a', get(`/admin/orders/${num('cancelled')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-cancelled'" }); add('question/خرج ثمّ عاد', 'admin_a', get(`/admin/orders/${num('new')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-new'" }); add('question/بلا صلاحيّته', 'c8_orders', get(`/admin/orders/${num('new')}/cancel-question`)); add('question/اللوحة بلا صلاحيّته', 'c8_prep', get(Q('late', 'cancel-question'))); add('question/من فرعٍ مختار', 'c8_branch', get(`/admin/orders/${num('b2')}/cancel-question`)); add('question/ما لا يُجهَّز', 'admin_a', get(`/admin/preparation/${num('s-box')}/cancel-question`))
-  money(id, add, { set, EN }); boutique(id, add, { set, EN }); notices(id, add, { set, V })
+  money(id, add, { set, EN }); boutique(id, add, { set, EN }); notices(id, add, { set, V }); journeys(id, add, { set, V })
   // ───── تصحيحُ الفاتورة من صفحة الطلب ─────
   // التصحيحُ في يوم البيع وحده: يومُ البيع يُجعل يومَ التشغيل، فلا يرفض النظامان معًا بعد منتصف الليل
   const WHY = 'سببٌ واضح', TODAY = "update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-%'", ed = (name, steps, { before = [], as = 'admin_a', ...more } = {}) => add(`edit/${name}`, as, steps, { before: [TODAY, before].flat(), ...more })
@@ -310,21 +317,9 @@ export default function scenarios(id) {
   for (const [name, query] of Object.entries({ 'الكلّ': '', 'ببحث': '&q=%D8%B9%D9%85%D9%8A%D9%84', 'بترتيبٍ ورمز': '&sort=points&dir=asc&download_token=abc12345', 'بلا لغة': '&missing=language', 'أرقامٌ للمراجعة': '&missing=phone&sort=name', 'لا أحد': '&q=zzzz&download_token=x' })) { file(name, 'admin_a', E1 + query); file(`${name} بالإنجليزيّة`, 'admin_a', E1 + query, { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" }) }
   file('أسماءٌ غريبة', 'admin_a', E1, { before: "insert into customers (business_id, name, phone, email, address, points, language, birth_day, birth_month, birth_year, created_at, updated_at) values (1, '  أوّل <b>&\"', '0091', '0.5', E'سطرٌ\\nأطول من سطر', 3, null, 1, 2, 1999, now(), now()), (1, E'_x0041_ \\x01', '12345678901234567890', '1e3', '漢字', 0, 'en', 3, null, null, now(), now()), (1, '٥', '-7', '+5', '.5', -4, 'en', 12, 12, null, now(), now()), (1, '0', '1.50', '1.', '00', 1, 'ar', null, null, null, now(), now())" })
   file('فرعٌ محذوف', 'admin_a', E1, { before: ['update customers set branch_id = (select min(id) from branches where business_id = 1) where business_id = 1', 'update branches set deleted_at = now() where business_id = 1 and id = (select min(id) from branches where business_id = 1)'] })
-  // ج٨-١: ما يبدأ بـ«=» صيغةٌ عند Laravel ونصٌّ صريحٌ هنا؛ وكلُّ ما عدا خاناته وعرضَ أعمدته مطابق
-  const LITERAL = ['=1+1', '=HYPERLINK("http://x.test","اضغط")', "=cmd|' /C calc'!A0"], literal = (l, n) => {
-    if (!l.portal?.parts || !n.portal?.parts) return [`لا مصنَّفَ في الردّ: ${l.status} و${n.status}`]
-    const [a, b] = [l.portal.parts, n.portal.parts], S = 'xl/worksheets/sheet1.xml', T = 'xl/sharedStrings.xml', Y = 'xl/styles.xml', out = [], want = (what, ok) => { if (!ok) out.push(what) }
-    const strings = [...b[T].matchAll(/<si><t[^>]*>([\s\S]*?)<\/t><\/si>/g)].map((m) => m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')), cells = (x) => Object.fromEntries([...x.matchAll(/<c r="(\w+)"([^>]*)>([\s\S]*?)<\/c>/g)].map((m) => [m[1], [m[2], m[3]]])), [x, y] = [cells(a[S]), cells(b[S])]
-    // الثالثةُ لا تُقرأ صيغةً، فيكتبها Laravel نفسُه نصًّا بالنمط الذي نكتب به الثلاث
-    const all = Object.keys(y).filter((k) => / s="2"/.test(y[k][0])), held = Object.keys(x).filter((k) => x[k][1].includes('<f>'))
-    want('Laravel يكتب صيغتين', held.length === 2 && held.every((k) => all.includes(k))); want('Node لا يكتب صيغةً ولا رابطًا', !/<f[ >]|<hyperlink/.test(b[S]) && !/hyperlink/.test(b['xl/worksheets/_rels/sheet1.xml.rels'] ?? '')); want('الخاناتُ نفسُها', String(Object.keys(x)) === String(Object.keys(y)))
-    want('نصوصُها كما كُتبت', all.every((k) => / t="s"/.test(y[k][0])) && String(all.map((k) => strings[/<v>(\d+)</.exec(y[k][1])[1]]).sort()) === String([...LITERAL].sort())); want('النمطُ نمطُ Laravel', a[Y] === b[Y] && b[Y].includes('quotePrefix="1"'))
-    const theirs = [...a[T].matchAll(/<si>[\s\S]*?<\/si>/g)].map((m) => m[0]), shown = (z, t) => Object.entries(z).filter(([k]) => !held.includes(k)).map(([k, [attrs, v]]) => [k, attrs.replace(/ t="s"/, ''), / t="s"/.test(attrs) ? t[/<v>(\d+)</.exec(v)[1]] : v]), ours = [...b[T].matchAll(/<si>[\s\S]*?<\/si>/g)].map((m) => m[0])
-    want('سائرُ الخانات', JSON.stringify(shown(x, theirs)) === JSON.stringify(shown(y, ours))); want('سائرُ الأجزاء', Object.keys(a).every((k) => [S, T, 'xl/worksheets/_rels/sheet1.xml.rels'].includes(k) || a[k] === b[k]) && Object.keys(a).length === Object.keys(b).length); want('الترويسات', l.status === n.status && l.portal.name === n.portal.name && l.headers['content-type'] === n.headers['content-type'])
-    return out
-  }
+  const LITERAL = ['=1+1', '=HYPERLINK("http://x.test","اضغط")', "=cmd|' /C calc'!A0"] // نصٌّ لا صيغة (main #480)
   file('اسمُه «=» وحدها', 'admin_a', E1, { before: "update customers set name = '=' where business_id = 1 and name = 'عميل كامل'" })
-  file('نصوصٌ تبدأ بمساواة', 'admin_a', E1, { deliberate: literal, before: [`update customers set name = '${LITERAL[0]}', address = '${LITERAL[1]}' where business_id = 1 and name = 'عميل كامل'`, `update customers set name = '${LITERAL[2].replaceAll("'", "''")}' where id = (select max(id) from customers where business_id = 1 and deleted_at is null)`] })
+  file('نصوصٌ تبدأ بمساواة', 'admin_a', E1, { before: [`update customers set name = '${LITERAL[0]}', address = '${LITERAL[1]}' where business_id = 1 and name = 'عميل كامل'`, `update customers set name = '${LITERAL[2].replaceAll("'", "''")}' where id = (select max(id) from customers where business_id = 1 and deleted_at is null)`] })
   add('export/بطلب Inertia', 'admin_a', { ...get(`${U0}/export/xlsx${E1}`), from: U0 })
   file('بلا رقم المتجر', 'admin_a', ''); file('برقم متجرٍ آخر', 'admin_a', '?expected_business_id=2'); file('برقمٍ فاسد', 'admin_a', '?expected_business_id=x'); file('بلا صلاحيّة', 'c8_prep', E1); add('export/ضيف', 'admin_a', { method: 'GET', path: `${U0}/export/xlsx${E1}`, file: true, as: null }); file('المتجر الثاني', 'admin_b', '?expected_business_id=2')
 

@@ -9,7 +9,8 @@ const LAWS = {
   'مفتاحٌ بتحصيلين': 'select request_key from customer_payments where request_key is not null group by business_id, request_key having count(*) > 1',
   'قيدان حيّان لتحصيل': "select sourceable_id from journal_entries where sourceable_type = 'App\\Models\\CustomerPayment' and reversed_at is null and reverses_id is null group by sourceable_id, source having count(*) > 1",
   'دخلان لطلب': "select order_id from transactions where order_id is not null and type = 'دخل' and kind is null and deleted_at is null group by order_id having count(*) > 1",
-  'مرتجعٌ بأكثرَ من بيعته': "select r.order_id from boutique_returns r join order_items i on i.id = r.order_item_id group by r.order_id, i.id, i.quantity having sum(r.quantity) > i.quantity",
+  'مرتجعٌ بأكثرَ من بيعته': "select r.order_id from boutique_returns r join order_items i on i.id = r.order_item_id group by r.order_id, i.id, i.quantity having sum(r.quantity) > i.quantity + coalesce(sum(r.quantity) filter (where r.source = 'quantity'), 0)",
+  'بندٌ على ورقتين أو ورقتان لشهر': "select boutique_id from boutique_settlements where kind = 'settlement' and covered_to::date = current_date group by business_id, boutique_id, period having count(*) > 1",
   'فاتورتان حيّتان لطلب': "select l.order_id from customer_invoice_orders l join customer_invoices i on i.id = l.customer_invoice_id where i.status <> 'ملغاة' group by l.order_id having count(*) > 1",
   'قيدٌ غيرُ متوازن': 'select journal_entry_id from journal_lines group by 1 having abs(sum(debit) - sum(credit)) > 0.0005',
   'رقمان لتحصيل': 'select number from customer_payments group by business_id, number having count(*) > 1',
@@ -22,8 +23,8 @@ const pairs = () => {
     ['قبضٌ وحذف', [C('credit'), cancel('credit')]], ['قبضٌ وإلغاء', [C('credit', { amount: 1 }), to('credit', 'ملغي')]], ['قبضٌ وإلغاءٌ من اللوحة', [C('credit'), board('credit', 'ملغي')]], ['قبضٌ وحذفٌ بلا فاتورة', [C('credit'), cancel('credit')], UNBILLED],
     ['قبضٌ وتسليم', [C('credit'), to('credit', 'تم التسليم')]], ['قبضُ طلبين لعميلٍ واحد', [C('credit'), C('creditwalk', k2)]], ['إلغاءان من بابين', [to('credit', 'ملغي'), cancel('credit')]], ['قبضٌ وتحصيلُ فاتورته', [C('credit'), { path: '/admin/customer-payments', method: 'POST', body: { request_key: 'key-9', customer_id: id.credit_customer, customer_invoice_id: id.credit_invoice, amount: 3.15, method: 'نقدي' }, from: '/admin/orders' }]],
     // قطعُ البوتيك في المتجر 5
-    ...((n5, item, note, check) => { const gone = (k, body) => ({ path: `/admin/orders/${n5(k)}`, method: 'DELETE', body, from: '/admin/orders' }), post = (k, rest, body) => ({ path: `/admin/orders/${n5(k)}/${rest}`, method: 'POST', body, from: '/admin/orders' }), take = (sellable, damaged) => post('sheetgone2', 'boutique-returns', { note, sellable, damaged }), answer = (sellable, lost) => post('unsure', 'boutique-checks', { check, remaining: 3, sellable, damaged: 0, lost }), cod = post('credit', 'collect-on-delivery', { amount: 102.5, method: 'نقدي', request_key: 'key-b' })
-      return [['بوتيك: إلغاءان على ورقة', [gone('sheet', { lines: { [item('sheet')]: { sellable: 3 } } }), gone('sheet')]], ['بوتيك: إلغاءان لباقة', [gone('duo', { pieces: { [id['due_b-duo'][0]]: { returned: 1 } } }), gone('duo')]], ['بوتيك: استلامان', [take(3, 0), take(2, 1)]], ['بوتيك: جوابان', [answer(3, 0), answer(1, 2)]], ['بوتيك: قبضٌ وإلغاء', [cod, gone('credit')]], ['بوتيك: قطعُ الباقة مرّتين', [post('unsurepair', 'boutique-pieces', { action: 'returned', pieces: { [id['due_b-unsurepair'][0]]: 2 } }), post('unsurepair', 'boutique-pieces', { action: 'lost', pieces: { [id['due_b-unsurepair'][0]]: 1 } })]]].map(([name, two]) => [name, two, undefined, 'admin_e'])
+    ...((n5, item, note, check) => { const gone = (k, body) => ({ path: `/admin/orders/${n5(k)}`, method: 'DELETE', body, from: '/admin/orders' }), post = (k, rest, body) => ({ path: `/admin/orders/${n5(k)}/${rest}`, method: 'POST', body, from: '/admin/orders' }), take = (sellable, damaged) => post('sheetgone2', 'boutique-returns', { note, sellable, damaged }), answer = (sellable, lost) => post('unsure', 'boutique-checks', { check, remaining: 3, sellable, damaged: 0, lost }), settle = { path: `/admin/products/boutiques/${id.bq_b}/settle`, method: 'POST', body: { period: new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7) }, from: '/admin/products/boutiques' }, ON = ["update settings set value = '2026-01-01T00:00:00+04:00' where business_id = 5 and key = 'accounting_policy.boutique_line_rounding'"], cod = post('credit', 'collect-on-delivery', { amount: 102.5, method: 'نقدي', request_key: 'key-b' })
+      return [['بوتيك: إلغاءان على ورقة', [gone('sheet', { lines: { [item('sheet')]: { sellable: 3 } } }), gone('sheet')]], ['بوتيك: إلغاءان لباقة', [gone('duo', { pieces: { [id['due_b-duo'][0]]: { returned: 1 } } }), gone('duo')]], ['بوتيك: استلامان', [take(3, 0), take(2, 1)]], ['بوتيك: جوابان', [answer(3, 0), answer(1, 2)]], ['بوتيك: قبضٌ وإلغاء', [cod, gone('credit')]], ['بوتيك: قطعُ الباقة مرّتين', [post('unsurepair', 'boutique-pieces', { action: 'returned', pieces: { [id['due_b-unsurepair'][0]]: 2 } }), post('unsurepair', 'boutique-pieces', { action: 'lost', pieces: { [id['due_b-unsurepair'][0]]: 1 } })]], ['بوتيك: ورقتان معًا', [settle, settle], ON], ['بوتيك: ورقةٌ وإلغاء', [settle, gone('tripstay')], ON], ['بوتيك: ورقةٌ وإنقاص', [settle, { path: `/admin/orders/${n5('tripcut')}/items/${item('tripcut')}`, method: 'PUT', body: { quantity: 1, reason: 'رُدّت', settle: 'refunded', payment_method: 'نقدي' }, from: '/admin/orders' }], [...ON, "update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-b-trip%'", 'update businesses set order_notes_and_edits_enabled = true where id = 5']]].map(([name, two, before]) => [name, two, before, 'admin_e', /ورقةٌ/.test(name)])
     })((k) => id[`n_b-${k}`], (k) => id[`i_b-${k}`][0], id['back_b-sheetgone2'][0], id['check_b-unsure'][0]),
   ].filter(([name], i) => name.startsWith(want) && i % parts === part - 1)
 }
@@ -31,17 +32,19 @@ let failed = 0, seen = 0
 await world(['admin_a', 'admin_e'], async () => {
   const lawful = async () => { const bad = []; for (const [name, sql] of Object.entries(LAWS)) { const rows = await q(sql); if (rows.length > (known[name] ?? 0)) bad.push(`${name}: ${JSON.stringify(rows.slice(-2))}`) } return bad }
   const known = {}; for (const [name, sql] of Object.entries(LAWS)) known[name] = (await q(sql)).length
-  for (const [name, [a, b], before, as = 'admin_a'] of pairs()) {
+  for (const [name, [a, b], before, as = 'admin_a', yields = false] of pairs()) {
     for (const [system, url] of [['Laravel', L], ['Node', N]].slice(process.argv.includes('--node') ? 1 : 0)) {
       const shape = (r) => JSON.stringify([r.replies.flat().map((x) => x.status).sort(), loose(r.rows)]), def = (steps) => ({ name, as, steps, before }), bad = []
-      const orders = [shape(await side(url, def([a, b]))), shape(await side(url, def([b, a])))], got = [0, 0]
+      const orders = [shape(await side(url, def([a, b]))), shape(await side(url, def([b, a])))], got = [0, 0, 0]
+      // ورقةٌ تُصدر وبنودُها تتغيّر تحتها: يردّها Laravel بلا كتابة ليُعاد إصدارُها، فالنتيجةُ الفعلُ الآخر وحده — بكلّ صفوفه، ومعه حالةُ الردّ المرفوض
+      const alone = yields ? (({ replies, rows }) => JSON.stringify([[...replies.flat().map((x) => x.status), 302].sort(), loose(rows)]))(await side(url, def([b]))) : null
       for (let i = 0; i < (system === 'Node' ? rounds : 2); i++) {
-        const out = shape(await side(url, def([{ parallel: i % 2 ? [b, a] : [a, b] }]))), at = orders.indexOf(out); seen++
+        const out = shape(await side(url, def([{ parallel: i % 2 ? [b, a] : [a, b] }]))), at = orders.indexOf(out) >= 0 ? orders.indexOf(out) : alone !== null && out === alone ? 2 : -1; seen++
         if (at < 0) bad.push(`نتيجةٌ ليست أيًّا من الترتيبين: ${out.slice(0, 700)}`); else got[at]++
         bad.push(...(await lawful()))
       }
       if (bad.length) failed++
-      console.log(`${bad.length ? 'FAIL' : 'PASS'}  race/${name} — ${system}: ${got[0]} بالأوّل، ${got[1]} بالثاني`); for (const x of [...new Set(bad)].slice(0, 3)) console.log(`   ✗ ${x}`)
+      console.log(`${bad.length ? 'FAIL' : 'PASS'}  race/${name} — ${system}: ${got[0]} بالأوّل، ${got[1]} بالثاني${got[2] ? `، ${got[2]} رُدّت الورقة` : ''}`); for (const x of [...new Set(bad)].slice(0, 3)) console.log(`   ✗ ${x}`)
     }
   }
 })

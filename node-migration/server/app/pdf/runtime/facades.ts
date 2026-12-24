@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { dirname, resolve } from 'node:path'
-import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
+import { arr, each, fn, int, m, num, PArr, PhpError, s, setResolver, t, Gap } from './core.js'
 import { ctx, clock } from './ctx.js'
 import * as F from './lib.js'
 import { Carbon } from './carbon.js'
@@ -390,7 +390,7 @@ export const URL = {
   to: url_,
   route: route_,
   signedRoute: () => {
-    throw new Error('signedRoute')
+    throw new Gap('signedRoute')
   },
 }
 export const config_ = (k: string, d: any) => {
@@ -413,7 +413,7 @@ export const Crypt = new Proxy(
   {},
   {
     get: () => {
-      throw new Error('C15: Crypt')
+      throw new Gap('C15: Crypt')
     },
   }
 ) as any

@@ -34,6 +34,8 @@
    - *Locks removed*, judged by `races.mjs` (`mutate_locks.sh`): 3 of 5 killed. The 2 left (`OrderTransition`, `CustomerPayments`) are locks that a second lock on the same path repeats.
    - The older lists (writes, `--auto`, read list) were **not** rerun in full in this batch; entries for deleted files were removed.
 
+   **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
+
 3. **In progress:** `run-all.sh` in full on a clean slot of this commit, started 11:51 UTC
 
 4. **Not complete / debt**

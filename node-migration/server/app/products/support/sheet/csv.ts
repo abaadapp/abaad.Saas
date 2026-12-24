@@ -3,6 +3,8 @@
  * يعمل على البايتات (latin1) لأنّ PHP يعدّ بالبايت.
  */
 import { fromBytes, toBytes } from '../../../core/validation/php.js'
+import { Bounds, TooLarge, Unreadable } from '../../../purchases/support/sheet/cell.js'
+import { breaksParser } from '../../../purchases/support/sheet/trailing_comma.js'
 import { bindText, type Cell } from './cell.js'
 
 const DELIMITERS = [',', ';', '\t', '|', ':', ' ', '~']
@@ -103,11 +105,26 @@ export function readCsv(bytes: Buffer): Cell[][] {
   let delimiter = /^sep=[^\r\n][\r\n]*$/i.test(lines[0] ?? '') ? lines[0][4] : null
   if (delimiter !== null) lines = lines.slice(1)
   delimiter ??= inferDelimiter(lines)
-  const rows: Cell[][] = []
-  for (let at = 0; at < lines.length;) {
+  // حدودُ C11 لكلّ خانةٍ مملوءة، والقيمُ هنا: عددٌ من 64 خانةً أو عشريٌّ كبير لا يحمله جدولُه
+  const bounds = new Bounds(), rows: Cell[][] = []
+  for (let at = 0, row = 0; at < lines.length; row++) {
     const [fields, next] = record(lines, at, delimiter)
     at = next
-    rows.push(fields.map((f) => (f === null || f === '' ? null : /^true$/i.test(f) ? true : /^false$/i.test(f) ? false : bindText(fromBytes(Buffer.from(f, 'latin1'))))))
+    fields.forEach((f, column) => {
+      if (f === null || f === '' || !bounds.allow(row, column)) return
+      const value = typed(fromBytes(Buffer.from(f, 'latin1')))
+      bounds.seen(row, column, typeof value === 'object' ? '1' : typeof value === 'bigint' ? 1 : value)
+      ;(rows[row] ??= [])[column] = value
+    })
   }
-  return rows
+  if (bounds.broken) throw new TooLarge('الملفّ أكبر من الحدّ المسموح: :rows صفٍّ و:cols عمودًا.')
+  const width = rows.reduce((n, r) => Math.max(n, r.length), 1)
+  return Array.from({ length: Math.max(1, rows.length) }, (_, r) => Array.from({ length: width }, (_x, c) => rows[r]?.[c] ?? null))
+}
+/** ‎Csv::convertBoolean‎ ثمّ الرابط. والصيغةُ نصُّها، ولا تُحسب */
+function typed(v: string): Cell {
+  if (/^true$/i.test(v)) return true
+  if (/^false$/i.test(v)) return false
+  if (v.length > 1 && v[0] === '=' && breaksParser(v)) throw new Unreadable('formula')
+  return bindText(v)
 }

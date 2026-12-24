@@ -9,6 +9,7 @@ import { fin } from './core.js'
 import * as journal from './journal.js'
 import * as movements from './movements.js'
 import * as overview from './overview.js'
+import { cancelLink, createLink } from './payment_links.js'
 import { paper } from './paper.js'
 import * as payroll from './payroll.js'
 import * as payments from './payroll_payments.js'
@@ -62,6 +63,8 @@ export default class FinanceController {
   uncollected = fin(uncollected.index, 'receivables.uncollected.view')
 
   paymentLinks = fin(settlements.links)
+  paymentLinkCreate = behind(createLink)
+  paymentLinkCancel = behind(cancelLink)
   settlementCandidates = fin(settlements.candidates)
   customerInvoices = fin(settlements.invoices)
   settlementStore = fin(settlements.store, 'paymob.settle')

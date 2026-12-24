@@ -5,6 +5,7 @@ import { Demo } from './Demo.js'
 import { CustomerInvoiceAttachment } from './CustomerInvoiceAttachment.js'
 import { Permissions } from './Permissions.js'
 import { R, F, Storage } from '../../render/runtime.js'
+import { SafeAttachment } from '../../render/attachment.js'
 
 export class FinancialAttachmentController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\Admin\\FinancialAttachmentController'
@@ -44,11 +45,11 @@ export class FinancialAttachmentController extends Controller {
     if ($name != null) $name = R.s($name)
     $fallback = R.s($fallback)
     F.abort_if($path == null || !R.t(await R.call(Storage.disk('local'), 'exists', [$path])), 404)
-    return R.call(Storage.disk('local'), 'response', [
+    return SafeAttachment.respond(
+      'local',
       $path,
-      R.t((_t1 = $name)) ? _t1 : R.s($fallback) + '.' + R.s(F.pathinfo($path, 4)),
-      R.m(['Content-Disposition', 'inline']),
-    ])
+      R.t((_t1 = $name)) ? _t1 : R.s($fallback) + '.' + R.s(F.pathinfo($path, 4))
+    )
   }
 }
 R.register(FinancialAttachmentController)

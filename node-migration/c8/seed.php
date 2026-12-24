@@ -31,6 +31,20 @@ $user = fn (string $k) => User::where('email', $k.'@poc.test')->firstOrFail();
 $owner = $user('admin_a'); $ownerB = $user('admin_b'); $ownerE = $user('admin_e');
 [$b1, $b2] = Branch::where('business_id', 1)->orderBy('id')->limit(2)->pluck('id')->all(); $bb = Branch::where('business_id', 2)->orderBy('id')->value('id');
 
+// ───── C8_POLICIES (c8/policies.mjs): السياساتُ مشغَّلةٌ في متجرَي القسم من أوّل السنة، والبوتيكاتُ مصنَّفةٌ بجواب المالك كما في اختبارات Laravel ─────
+if ($policies = array_filter(explode(',', (string) getenv('C8_POLICIES')))) {
+    foreach ([1, 5] as $bid) { foreach ($policies as $key) {
+        if (! App\Support\AccountingPolicies::available($key)) { fwrite(STDERR, "c8 seed: $key مغلقةٌ في السجلّ\n"); exit(2); }
+        DB::table('settings')->insert(['business_id' => $bid, 'key' => App\Support\AccountingPolicies::PREFIX.$key, 'value' => '2026-01-01T00:00:00+04:00', 'created_at' => now(), 'updated_at' => now()]);
+    } }
+    App\Models\Boutique::saving(function (App\Models\Boutique $b) {
+        if ($b->contract_ref !== null) { return; }
+        $b->classificationEffectiveFrom = '2000-01-01'; $own = $b->presentation === App\Models\Boutique::CLASS_PRINCIPAL;
+        foreach (['accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q6'] as $q) { $b->{$q} = App\Models\Boutique::YES; }
+        $b->accrual_q4 = $b->accrual_q5 = $own ? App\Models\Boutique::NO : App\Models\Boutique::YES; $b->contract_ref = 'ع 1'; $b->accrual_signoff_ref = $own ? 'اعتماد 1' : null; $b->refreshClassification();
+    });
+}
+
 // ───── ما لا مالَ فيه: أصنافٌ لا تُعدّ مخزونًا، وإضافةٌ، وقالب، وعملاء ─────
 $product = fn (int $bid, string $name, float $price, array $more = []) => Product::create(['business_id' => $bid, 'name' => $name, 'price' => $price, 'cost' => 0, 'quantity' => 0, 'tracks_stock' => false, 'active' => true, 'sku' => 'C8-'.substr(md5($name.$bid), 0, 6)] + $more);
 $P = ['flower' => $product(1, 'C8 وردة', 1.5), 'card' => $product(1, 'C8 بطاقة هديّة', 0.5, ['is_gift_card' => true]), 'gone' => $product(1, 'C8 صنفٌ حُذف', 2), 'loose' => $product(1, 'C8 خدمة', 3), 'foreign' => $product(1, 'C8 صنفٌ انتقل', 1), 'dear' => $product(1, 'C8 غالٍ', 1234.5), 'theirs' => $product(2, 'C8 صنف الجار', 2)];

@@ -1,0 +1,13 @@
+{
+ "_doc": "Routes whose own author says a named 501 is still reachable (PROGRESS of the round's code). By route name; not complete.",
+ "names": {
+  "super-admin.businesses.recovery.set": "C12: a configured mail transport (production has one)",
+  "super-admin.businesses.recovery.resend": "C12: a configured mail transport (production has one)",
+  "super-admin.businesses.purge": "C12: permanent deletion switched on",
+  "super-admin.businesses.purgeStatus": "C12: permanent deletion switched on",
+  "super-admin.businesses.purges": "C12: permanent deletion switched on",
+  "super-admin.businesses.show": "C12: a shop with a linked number",
+  "admin.settings.index": "C4: a shop with its own WhatsApp number",
+  "super-admin.businesses.update": "C12: turning invoice preparation off while a print job waits"
+ }
+}

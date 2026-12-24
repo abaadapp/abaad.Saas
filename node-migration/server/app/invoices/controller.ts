@@ -1,6 +1,7 @@
 /** C6 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c6.ts): كلُّ فعلٍ دالّةٌ في وحدته خلف باب التاجر */
 import type { HttpContext } from '@adonisjs/core/http'
 import { behind } from '../orders/gate.js'
+import { policied } from './boutique.js'
 import { cancel } from './cancel.js'
 import { convert } from './convert.js'
 import * as corrections from './corrections.js'
@@ -47,15 +48,15 @@ export default class InvoicesController {
   invoicesIndex = behind(list.index)
   invoicesStoreCustomer = behind(storeCustomer)
   invoicesDefaultCustomer = behind(defaultCustomer)
-  creditNoteOrder = behind(linkOrder)
-  invoicesIssue = behind(issueInvoice)
-  invoicesCancel = behind(cancel)
-  invoicesCreditNote = behind(creditNote)
+  creditNoteOrder = behind(policied(linkOrder, pages.whole.creditNoteOrder))
+  invoicesIssue = behind(policied(issueInvoice, pages.whole.issue))
+  invoicesCancel = behind(policied(cancel, pages.whole.cancel))
+  invoicesCreditNote = behind(policied(creditNote, pages.whole.creditNote))
 
   correctionsIndex = behind(corrections.index)
-  correctionsApprove = behind(corrections.approve, { throttle: ['financial-correction', 30] })
-  correctionsReject = behind(corrections.reject, { throttle: ['financial-correction', 30] })
-  correctionsWithdraw = behind(corrections.withdraw, { throttle: ['financial-correction', 30] })
+  correctionsApprove = behind(policied(corrections.approve, pages.whole.approve), { throttle: ['financial-correction', 30] })
+  correctionsReject = behind(policied(corrections.reject, pages.whole.reject), { throttle: ['financial-correction', 30] })
+  correctionsWithdraw = behind(policied(corrections.withdraw, pages.whole.withdraw), { throttle: ['financial-correction', 30] })
 
   paymobWebhook = webhook
   invoicesPaymentLink = behind(invoiceLink)

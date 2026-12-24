@@ -7,10 +7,10 @@ import { R, F, DB } from '../../runtime/index.js'
 export class WhatsAppQuota {
   static fqcn = "App\\Support\\WhatsAppQuota"
   static get SOURCE_MONTHLY(): any { return R.once(this, 'SOURCE_MONTHLY', () => "monthly") }
-  static get SOURCE_CREDIT(): any { return R.once(this, 'SOURCE_CREDIT', () => "credit") }
-  static get UNLIMITED(): any { return R.once(this, 'UNLIMITED', () => (-1)) }
   static get DEFAULT_KEY(): any { return R.once(this, 'DEFAULT_KEY', () => "whatsapp_shared_default_monthly_limit") }
   static get FALLBACK_DEFAULT(): any { return R.once(this, 'FALLBACK_DEFAULT', () => 100) }
+  static get SOURCE_CREDIT(): any { return R.once(this, 'SOURCE_CREDIT', () => "credit") }
+  static get UNLIMITED(): any { return R.once(this, 'UNLIMITED', () => (-1)) }
 
   static async bump($businessId: any, $limit: any): Promise<any> {
 let _t1: any, $year: any, $month: any, $q: any; $businessId = R.int($businessId); if ($limit != null) $limit = R.int($limit); 

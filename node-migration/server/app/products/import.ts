@@ -15,7 +15,7 @@ import { amendSession } from '../settings/session.js'
 import * as T5 from '../t5/stock.js'
 import { analyze, cellText, columnsOf, detectColumns, FIELDS, norm, phpTrim, rowsOf, split, STATED_BY, type Index, type Payload, type Plan, type Planned, type World } from './support/import_plan.js'
 import { all, create, exists, first, lockShop, NOW, phpFloat, phpInt, pool, refuse, run, save, transaction, value, type Q, type Row } from './support/db.js'
-import { readSheet, Unreadable } from './support/sheet/index.js'
+import { LIMITS, readSheet, TooLarge, Unreadable } from './support/sheet/index.js'
 import * as Stock from './support/stock.js'
 
 const KEY = 'product_import'
@@ -61,6 +61,7 @@ export const upload: Handler = async (c, request) => {
   try {
     sheet = readSheet(file.bytes())
   } catch (e) {
+    if (e instanceof TooLarge) return back({ msg: c.t(e.message, LIMITS), type: 'danger' })
     if (e instanceof Unreadable) return back({ msg: c.t('تعذّر قراءة الملف. تأكد أنه ملف صالح.'), type: 'danger' })
     throw e
   }

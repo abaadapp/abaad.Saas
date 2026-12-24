@@ -44,7 +44,9 @@ export default function forms(id, add, { post, put, del, get, en }) {
   add('save/أعدادٌ عشريّةٌ صحيحة', 'admin_a', { path: I, raw: `{"customer_id":${customer.hotel}.0,"payment_method":"آجل","notes":"م","items":[{"description":"أ","quantity":2.0,"unit_price":5.0,"discount":1e0,"tax_rate":5.0},{"description":"ب","quantity":1,"unit_price":5.500}]}` })
   add('save/خاطئ', 'admin_a', [save({ items: [] }), save({ items: 'x' }), save({ items: [{}], payment_method: 'ذهب', paid_amount: 0, bank_account_id: 999, notes: 'x'.repeat(2001), form_token: 'x'.repeat(65), payment_terms_days: 366, redeem_points: -1 }), save({ items: [item('x'.repeat(256), 0, -1, { discount: -1, tax_rate: 101, options: [1], addons: [{}] })] }), save({ items: [item('أ', 'x', '1e3')] }), post(I, {})])
   add('save/خاطئٌ بالإنجليزيّة', 'admin_a', [save({ items: [{}], payment_method: 'ذهب' }), post(I, {}, { headers: { Accept: 'application/json' } })], { before: en })
-  add('save/مالٌ يفيض', 'admin_a', save({ items: [item('أ', 999999999, 999999999)] }), { textOnly: true })
+  add('save/مالٌ يفيض', 'admin_a', save({ items: [item('أ', 999999999, 999999999)] }))
+  // ما يسعه حسابُ البيسة ولا يسعه عمودُه: خطأُ قاعدةٍ يُقال «أعد المحاولة» بلا نصّ SQL
+  add('save/مبلغٌ لا يسعه عمودُه', 'admin_a', save({ items: [item('أ', 99999, 9999999)] }))
   add('save/بلا صلاحيّات', 'c6_view', [save(), save({ issue: true }), get(`${I}/create`)])
   add('save/يُصدر ولا يحصّل، ولا رابط', 'c6_issue', [save({ issue: true }), save({ issue: true, payment_method: 'نقدي' }), save({ issue: true, payment_link: true })])
   add('save/متجرٌ آخر', 'admin_b', post(I, { customer_id: customer.other, payment_method: 'آجل', issue: true, items: [item('x', 1, 5, { product_id: product.OTHER })] }))

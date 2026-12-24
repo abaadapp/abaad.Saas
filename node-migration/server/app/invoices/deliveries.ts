@@ -109,7 +109,7 @@ export const store = action(async (a) => {
   if (!invoice) throw new Missing('CustomerInvoice')
   const items = await x.q('select * from customer_invoice_items where customer_invoice_id = $1 order by sort_order, id', [invoice.id])
   const data = await request.validateSet(rules())
-  return guarded('quantities', async () => {
+  return guarded(a.t, 'quantities', async () => {
     if (invoice.status !== ISSUED) throw new Refused(t('يُسلَّم من فاتورةٍ صادرة — لا من مسودّةٍ ولا ملغاة.'))
     // بترتيب ما أُرسل لا بترتيب المعرّفات: أوّلُ مخالفٍ هو المرفوض، وبه تُكتب البنود
     const given = request.input('quantities'), wanted = new Map<number, number>()

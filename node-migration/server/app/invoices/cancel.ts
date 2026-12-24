@@ -50,11 +50,11 @@ const request = (a: Api, i: Row, reason: string): Promise<void> =>
     },
   })
 /** ‎requestCorrection‎ — ما أُرسل للاعتماد يعود إلى صفحة الفاتورة، وما رُدّ فخطأُ تحقّق */
-export async function sendForApproval(i: Row, field: string, msg: string, work: () => Promise<void>): Promise<Reply> {
+export async function sendForApproval(t: Api['t'], i: Row, field: string, msg: string, work: () => Promise<void>): Promise<Reply> {
   try {
     await work()
   } catch (e) {
-    const why = refusal(e)
+    const why = refusal(e, t)
     if (why === null) throw e
     throw new Invalid(field, why)
   }
@@ -72,8 +72,8 @@ export const cancel = action(async (a) => {
   try {
     if (i.status !== CANCELLED) await cancelInvoice(a, i.id, reason, { userId: c.user.id })
   } catch (e) {
-    if (e instanceof NeedsApproval) return sendForApproval(i, 'invoice', waits, () => request(a, i, reason))
-    const msg = refusal(e)
+    if (e instanceof NeedsApproval) return sendForApproval(a.t, i, 'invoice', waits, () => request(a, i, reason))
+    const msg = refusal(e, a.t)
     if (msg === null) throw e
     return { back: true, errors: { invoice: msg }, input: false, toast: { msg, type: 'danger' } }
   }

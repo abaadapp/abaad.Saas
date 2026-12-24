@@ -16,6 +16,7 @@ import { CustomerInvoiceItem } from './CustomerInvoiceItem.js'
 import { BoutiqueInvoicePieces } from './BoutiqueInvoicePieces.js'
 import { BoutiqueSwitches } from './BoutiqueSwitches.js'
 import { BoutiqueSheetHold } from './BoutiqueSheetHold.js'
+import { Refusal } from './Refusal.js'
 import { Business } from './Business.js'
 import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
@@ -754,7 +755,7 @@ export class BoutiqueInvoiceDues {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call($e, 'getMessage', [])
+        return Refusal.message($e)
       } else throw err
     }
     if (!R.t(await BoutiqueInvoiceDues.boutiqueOnly($invoice, $lines))) {

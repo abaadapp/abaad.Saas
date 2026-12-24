@@ -93,20 +93,20 @@ async function save(a: Api, project: Row | null, data: Row): Promise<Row> {
   return project
 }
 export const store = action((a) =>
-  guarded('name', async () => {
+  guarded(a.t, 'name', async () => {
     const project = await save(a, null, await a.request.validateSet(validated({ bid: a.bid })))
     return goTo(routeUrl('admin.projects.show', { id: project.id }), a.t('أُنشئ المشروع :n', { n: project.number }))
   })
 )
 export const update = action((a) =>
-  guarded('name', async () => {
+  guarded(a.t, 'name', async () => {
     const project = await find(a)
     await save(a, project, await a.request.validateSet(validated({ bid: a.bid })))
     return done(a.t('حُفظ المشروع'))
   })
 )
 export const destroy = action((a) =>
-  guarded('project', async () => {
+  guarded(a.t, 'project', async () => {
     const project = await find(a)
     for (const table of ['quotations', 'customer_invoices', 'delivery_notes'])
       if (await a.x.one(`select 1 from ${table} where project_id = $1 limit 1`, [project.id]))
@@ -148,7 +148,7 @@ export const attachInvoice = action(async (a) => {
   const data = await request.validateSet(attachRules())
   const invoice = await x.one('select * from customer_invoices where business_id = $1 and id = $2', [bid, key(data.invoice_id)])
   if (!invoice) throw new Missing('CustomerInvoice')
-  return guarded('invoice_id', async () => {
+  return guarded(a.t, 'invoice_id', async () => {
     const detach = request.boolean('detach')
     if (detach && invoice.project_id !== project.id) throw new Abort(404)
     if (!detach && project.customer_id !== null && project.customer_id !== invoice.customer_id) throw new Refused(t('المشروع لعميلٍ آخر غير عميل هذه الفاتورة.'))

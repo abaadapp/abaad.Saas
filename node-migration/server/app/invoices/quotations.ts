@@ -140,7 +140,7 @@ async function save(a: Api, quotation: Row | null, customer: Row, data: Row, giv
 }
 async function submitted(a: Api, quotation: Row | null, message: (saved: Row) => string) {
   const { items, ...data } = await a.request.validateSet(rules.validated({ bid: a.bid }))
-  return guarded('items', async () => {
+  return guarded(a.t, 'items', async () => {
     const customer = await a.x.one('select * from customers where business_id = $1 and id = $2 and deleted_at is null', [a.bid, key(data.customer_id)])
     if (!customer) throw new Missing('Customer', data.customer_id)
     const saved = await save(a, quotation, customer, data, Object.values(items as Line[]))
@@ -175,7 +175,7 @@ const MOVES: Record<string, string[]> = { [SENT]: [DRAFT], [ACCEPTED]: [DRAFT, S
 export const status = action(async (a) => {
   const { x, t } = a
   const { status: to } = await a.request.validateSet(rules.status())
-  return guarded('quotation', async () => {
+  return guarded(a.t, 'quotation', async () => {
     const q = await find(a)
     if (!MOVES[to].includes(q.status)) throw new Refused(t('لا يُنقل عرض السعر من «:from» إلى «:to».', { from: t(q.status), to: t(to) }))
     await x.update('quotations', q, { status: to, decided_at: to === ACCEPTED || to === REJECTED ? stamp() : null }, CASTS)
@@ -184,7 +184,7 @@ export const status = action(async (a) => {
   })
 })
 export const destroy = action((a) =>
-  guarded('quotation', async () => {
+  guarded(a.t, 'quotation', async () => {
     const q = await find(a)
     if (q.status !== DRAFT) throw new Refused(a.t('لا يُحذف إلا عرضٌ مسودّة — ما أُرسل يُرفض ولا يُحذف.'))
     await a.log('deleted', 'حذف مسودّة عرض السعر ' + q.number, q.id, 'quotation')

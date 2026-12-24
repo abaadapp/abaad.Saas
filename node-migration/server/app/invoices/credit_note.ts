@@ -133,7 +133,7 @@ export const creditNote = action(async (a) => {
   const pieces: Row | null = data.basis === 'return' && Object.keys(data.pieces ?? {}).length ? data.pieces : null
   if (pieces && (data.amount ?? null) !== null) {
     // قطعٌ سُمّيت: يُسأل عنها قبل كلّ شيء، ويعود المدخلُ معها
-    const why = await noteItems(x, i, pieces).then(() => null, refusal)
+    const why = await noteItems(x, i, pieces).then(() => null, (e) => refusal(e, a.t))
     if (why !== null) return { back: true, errors: { pieces: why } }
   }
   const waits = t('أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.', { n: i.number })
@@ -147,7 +147,7 @@ export const creditNote = action(async (a) => {
     return said(made.number)
   } catch (e) {
     if (e instanceof NeedsApproval)
-      return sendForApproval(i, 'amount', waits, () =>
+      return sendForApproval(a.t, i, 'amount', waits, () =>
         open(a, i.id, {
           kind: CREDIT_NOTE, reason: ask.reason, token: async () => approvalToken,
           check: async (locked) => {
@@ -163,7 +163,7 @@ export const creditNote = action(async (a) => {
           },
         }))
     if (e instanceof Invalid) throw e
-    const why = refusal(e)
+    const why = refusal(e, a.t)
     if (why === null) throw e
     return { back: true, errors: { [e instanceof OrderRefused ? 'order_id' : 'amount']: why }, input: false }
   }
@@ -182,7 +182,7 @@ export const linkOrder = action(async (a) => {
   const data = await a.request.validateSet(linkRules())
   const id = key(c.http.params.note), orderId = key(data.order_id)
   if (!(await x.one('select 1 from customer_credit_notes where business_id = $1 and id = $2', [bid, id]))) throw new Missing('CustomerCreditNote')
-  return guarded('order_id', async () => {
+  return guarded(a.t, 'order_id', async () => {
     const { number, order } = await x.tx(async () => {
       await x.q('select id from orders where business_id = $1 and id = $2 for update', [bid, orderId])
       await x.q('select id from businesses where id = $1 for update', [bid])

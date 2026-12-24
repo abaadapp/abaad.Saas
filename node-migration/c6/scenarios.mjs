@@ -75,7 +75,7 @@ export default function scenarios(id) {
   add('quote/ضريبةُ صنفٍ خارج الحدّين', 'admin_a', post(Q, base), { before: [`update products set tax = 150 where id = ${product.TEN}`, `update products set tax = -3 where id = ${product.ROSE}`] })
   add('quote/بنودٌ تسقط بالتقريب', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5), line('يبقى', 1, 5, { unit: 'كغ' })] }))
   // مبلغٌ يفيض عن العمود: خطأُ القاعدة تحت الحقل (ج٦-١؛ نصُّه وحده يختلف) ولا شيء كُتب
-  add('quote/مبلغٌ يفيض عن العمود', 'admin_a', post(Q, { ...base, items: [line('س', 9999999, 99999999)] }), { textOnly: true, expect: 302 })
+  add('quote/مبلغٌ يفيض عن العمود', 'admin_a', post(Q, { ...base, items: [line('س', 9999999, 99999999)] }), { expect: 302 })
   add('quote/كلُّ البنود تسقط', 'admin_a', post(Q, { ...base, items: [line('يسقط', 0.0004, 5)] }))
   add('quote/صنفُ الجار', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.OTHER })] }))
   add('quote/صنفٌ محذوف', 'admin_a', post(Q, { ...base, items: [line('س', 1, 5, { product_id: product.DEAD })] }), { before: en })

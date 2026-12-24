@@ -206,7 +206,7 @@ export const pay = action(async (a) => {
   try {
     done = await record(a, { customer, amount: round3(num(data.amount)), data, invoiceId, leaveExcess: invoiceId !== null && yes(data.leave_excess), confirmed: yes(data.confirm_new) })
   } catch (e) {
-    const message = refusal(e)
+    const message = refusal(e, a.t)
     if (message === null) throw e
     const out = invalid(e instanceof LooksRepeated ? 'duplicate' : 'amount', message)
     if (e instanceof LooksRepeated) out.status = 409

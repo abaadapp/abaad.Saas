@@ -143,11 +143,11 @@ async function supportViewOnly(user: P.User, locale: string): Promise<string | n
 const SHARED = process.env.T4_SESSION_OWNER === 'shared'
 
 export type Handler = (c: Ctx, request: LaravelRequest) => Promise<Reply>
-/** يشغّل المعالج خلف السلسلة. ‎`gate: 'hard'`‎ لما هو خلف ‎`auth, tenant:hard`‎ (الملف الشخصيّ) */
+/** يشغّل المعالج خلف السلسلة. ‎`gate: 'hard'`‎ لما هو خلف ‎`auth, tenant:hard`‎ (الملف الشخصيّ)، و‎`'auth'`‎ لما هو خلف auth وحدها */
 export async function merchant(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'hard' = 'panel'
+  gate: 'panel' | 'hard' | 'auth' = 'panel'
 ): Promise<unknown> {
   const entered: { c?: Ctx } = {}
   try {
@@ -160,7 +160,7 @@ export async function merchant(
 async function chain(
   ctx: HttpContext,
   handler: Handler,
-  gate: 'panel' | 'hard',
+  gate: 'panel' | 'hard' | 'auth',
   entered: { c?: Ctx }
 ): Promise<unknown> {
   const route = ctx.route!.name!
@@ -276,6 +276,7 @@ async function chain(
     })
   }
   // ‎`tenant:hard`‎: ما يُنهي الجلسة وحده. منتهي الاشتراك والصيانةُ لا يحجزان، وجلسةُ الدعم السليمة لا يُقيَّد طلبُها هنا
+  if (gate === 'auth') return run() // من يفحص المتجرَ بنفسه بعد ‎auth‎ (C16: ‎entering‎)
   if (gate === 'hard') {
     const why = supporting ? await supportRefusal(session) : await blockReason(user)
     return why !== null && isHard(why) ? eject(why) : run()

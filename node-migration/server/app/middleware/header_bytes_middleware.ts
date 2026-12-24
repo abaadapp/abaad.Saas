@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
+import { securityHeaders } from '../settings/headers.js'
 
 /**
  * ترويساتُ كلّ ردٍّ كما يرسلها PHP: بايتاتُ UTF-8.
@@ -14,8 +15,22 @@ const sendable = (v: unknown) => !/[\x00-\x08\x0a-\x1f\x7f]/.test(String(v))
 const clean = (v: any): any => (Array.isArray(v) ? v.filter(sendable).map((x) => bytes(String(x))) : typeof v === 'string' ? bytes(v) : v)
 const dropped = (v: any) => (Array.isArray(v) ? v.length > 0 && !v.some(sendable) : !sendable(v))
 
+/**
+ * ترويساتُ الأمان على كلّ ردٍّ بلا استثناء (قرارُ المالك، ج٤-٩): من لم يكتبها من الأقسام تُكتب له هنا (كان بابُ الصندوق ‎/pos/*‎ بلاها).
+ * وما كتبه القسمُ لا يُمسّ، ومنه الصفحةُ التي تسمّي من يؤطّرها.
+ */
+function seal(ctx: HttpContext) {
+  const response = ctx.response as any
+  const write = () => {
+    for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), String(response.getHeader('content-security-policy') ?? ''))))
+      if (response.getHeader(name) === undefined) response.header(name, value)
+  }
+  for (const way of ['writeHead', 'relayHeaders']) { const go = response[way].bind(response); response[way] = (...a: any[]) => { write(); return go(...a) } }
+}
+
 export default class HeaderBytesMiddleware {
   handle(ctx: HttpContext, next: NextFn) {
+    seal(ctx)
     const res = ctx.response.response as any
     const setHeader = res.setHeader.bind(res), writeHead = res.writeHead.bind(res)
     const drop = (name: string) => ctx.logger.error({ header: name, url: ctx.request.url() }, 'response header dropped: control character')

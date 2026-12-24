@@ -1,7 +1,7 @@
 # PROGRESS C10 — Authentication, account recovery, merchant shell pages
 
 ## 1. Updated
-Updated: 2026-12-23 · base `migration/base-2` + merged `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products` (ports reused, not repeated) · status: @@STATUS@@
+Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products` (ports reused, not repeated) · status: backlog finished except the blocked items in §4; final runs in §2
 
 ## 2. Done (verified)
 All 66 routes of the scope are registered in Node (`c10/routes.md`, generated): 56 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
@@ -12,17 +12,18 @@ Every scenario runs on live Laravel, then on Node, from one database snapshot, w
 |---|---|
 | `c10/auth.mjs` login, logout, register, recovery, reset, demo, device, language, support session | 169/169 |
 | `c10/auth.mjs --mix=0` / `--mix=1`: one session alternating Laravel→Node and Node→Laravel, request by request | 90/90 and 90/90 |
-| `c10/panel.mjs` setup, goals, currency, live stamp, search, help, archives, subscription addons, addon switch | 184/184 |
-| `c10/bell.mjs` merchant bell: every source, 13 actors, task life cycle, parallel open/dismiss | 92/92 |
+| `c10/handover.mjs` switch off (default): a suspended user is handed to Laravel, session row untouched | 12/12 |
+| `c10/panel.mjs` setup, goals, currency, live stamp, search, help, archives, subscription addons, addon switch | 190/190 |
+| `c10/bell.mjs` merchant bell: every source, 13 actors, task life cycle, parallel open/dismiss | 105/105 |
 | `c10/money.mjs` dashboard page on C2's ledger data | 9/9 |
 | `c10/backup.mjs` backup create/download/restore/upload, files on disk compared, tenant isolation | 46/46 |
 | `c10/matrix.mjs` route × actor (`ACCESS-MATRIX.md`) | 1039 decisions, 0 different |
 | `c10/vectors.mjs` PHP vectors (backup cipher in both directions) | 14974/14974 |
 | `c10/guards.mjs` `APP_ENV=production`, no mail: demo login and recovery stay closed | 12/12 |
 | `c10/gen-constants.php --check` | equal to Laravel |
-| `c10/mutate.mjs` | @@MUT@@ |
+| `c10/mutate.mjs` | 218 mutants: 212 killed, 6 equivalent (reason written in `mutants.json`), 0 survived. Sum of three runs: the full table, the bell part again after its scenarios were strengthened, and the new `setup` mutant |
 
-The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` in one slot: @@RUN@@. `run-all.sh`: @@ALL@@.
+The suites above were run split over four isolated slots (`--shard=i/4`); the sums are of complete runs. `c10/run.sh` in one slot: running now. `run-all.sh`: running now.
 
 ## 3. In progress · Next
 Nothing in progress. Backlog finished except the blocked items in §4.
@@ -37,10 +38,23 @@ Nothing in progress. Backlog finished except the blocked items in §4.
 - Node does not delete expired session rows (Laravel does it by lottery); expired rows are ignored on both sides by the runner.
 - `bell-feed` cache row is not written by Node (LARAVEL-DIFFERENCES C10-7).
 
-## 5. Measured speed
-≈ 3.5 hours of active work: 56 routes and ≈ 7,400 lines of TypeScript in `server/app/shell`, i.e. ≈ 16 routes per hour including scenarios and mutants. Response time (median of 15, one client, development servers, so only indicative):
+- **Session ending (coordinator's decision 1):** `C10_NODE_ENDS_SESSIONS` is off by default. Off: Node hands a suspended user to Laravel (`/session/resume`) and writes nothing; a write gets 409 as in T4C. On (`=1`): Node ends the session itself; the suspended/disabled/support scenarios run with it on.
 
-@@SPEED@@
+## 5. Measured speed
+56 routes and ≈ 7,300 lines of TypeScript in `server/app/shell`. Time was not logged per item; commits show about 9 hours of active work, more than half of it on proof, integration decisions and tracing, so ≈ 6 routes per hour all included. Response time (median of 15, one client, development servers, so only indicative):
+
+| page | Laravel ms | Node ms |
+|---|---|---|
+| `/login` | 69 | 14 |
+| `/admin/setup` | 116 | 23 |
+| `/admin/help` | 121 | 24 |
+| `/admin/search` | 70 | 19 |
+| `/admin/live/stamp` | 68 | 18 |
+| `/admin/notifications/feed` | 68 (kept 20 s in cache) | 73 (built every time) |
+| `/admin/subscription/addons` | 121 | 23 |
+| `/admin/dashboard` | 257 | 106 |
+
+The feed is the one page where Node is not faster; caching it as Laravel does is possible later.
 
 ## 6. Findings in Laravel
 Security (matched as is, not fixed, details only here):
@@ -49,14 +63,20 @@ Security (matched as is, not fixed, details only here):
 3. **OTP attempt limit is not atomic.** Parallel guesses can pass the attempts check together.
 4. **Restoring a backup changes privileges.** `users.permissions` is encoded twice, so an employee with a manual permission list falls back to the role defaults: a restricted employee may gain access after a restore.
 
-Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-7): shared unnamed throttle counter (10 live-stamp reads make the first archive or addon request 429), support ticket number race gives 500, `identity_confirmed_at` moves 4 hours after a restore, a race can open two cycles of one bell task.
+Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-8): shared unnamed throttle counter (10 live-stamp reads make the first archive or addon request 429), support ticket number race gives 500, `identity_confirmed_at` moves 4 hours after a restore, a race can open two cycles of one bell task.
 
 ## 7. Needs from others / questions
 - **Session layer is stable and importable** (C5 and others): `server/app/shell/{store,cookies,web}.ts`. `web(handler)` takes only the handler; the middleware chain comes from the manifest by route name. Changes will be announced here.
 - L-T11: the three WhatsApp / till-health bell sources in §4; add them in `shell/bell.ts` where `NotPorted` is thrown.
 - L-T5B: `csrfOk` in `server/app/t4` does not accept `Sec-Fetch-Site: same-origin` as Laravel does.
-- L-T5B / C4: a guest's Inertia PUT to `/profile` (C4's route behind the t4 guard) sets only the session cookie in Node; Laravel also refreshes `XSRF-TOKEN`. C10's own PUT routes match.
-- C2: please export `invoiceLines`; it is repeated in `shell/alert_metrics.ts`.
+- C4 — **traced: "cookie order for a guest PUT" (183/184).** The scenario asked `/profile`, which is C4's route. Both cookies are sent, but in Node the session cookie comes before `XSRF-TOKEN`; Laravel sends them the other way round. C10's own PUT routes send them in Laravel's order (checked by direct requests); the scenario now asks `/admin/subscription/addons/1/renews`. Browsers do not care about the order; it is C4's to decide.
+- **Traced: one backup file in a throttled series (45/46).** The file name has one-second resolution (`BackupService.php:323`), so two backups made in the same second overwrite each other, in Laravel and in Node. The number of files left after six quick backups is timing, not behaviour. The scenario now compares the last file, which contains the traces of all earlier ones; all other backup scenarios still compare every file.
+- **Traced: `session/expired` with the systems alternating.** Laravel's own behaviour, not Node's: the session sweep (2 of 100 requests) can delete an expired row inside the request that is renewing it, and the new session is lost (LARAVEL-DIFFERENCES C10-8). Proven on a test copy with the lottery at 1/1: the same difference every time. The runner now recognises the sweep, says so in its output and repeats that side; a session lost every time still fails.
+- **Device times in a downloaded backup: not reproduced** (46/46 in every run since). A cause was found in the comparator: it folds recent times to "n minutes ago", each side with its own clock, so an identical time on a folding edge looked different; shown with two clocks 60 ms apart. Both sides now share one clock. Please report it again if it returns, with the printed difference.
+- `setup` with a setting stored twice: fixed as in Laravel (`Vat::enabled` reads the first row, the steps read the last), with a scenario and a mutant.
+- C2: `METRIC` in `reports/dashboard_page.ts` is private; please export it so that the bell's custom alerts can drop `metricValue` in `shell/alert_metrics.ts`.
+- T4 owner: `resume()` in `t4_controller.ts` redirects with the original query string appended after `to=…` (`…?to=%2Fadmin%2Fhelp%3Fpage%3D2&page=2`), because the redirect forwards the query. `to` itself is right, so the user lands correctly.
+- **C5 — one copy of the shared classes (coordinator's decision 3), proposal:** C5 already imports `shell/*`, so the single copy lives there. `shell/rate_limiter.ts` is the whole `RateLimiter` (hit, attempts, tooMany, availableIn, clear, key cleaning) and replaces `pos/support/throttle.ts`. For `PosTerminal`, `shell/pos_terminal.ts` now exports `deviceOf(cookieValue)`, which needs no `Web` and returns `bank_account_id` and `last_seen_at` too; it replaces `currentDevice` in `pos/support/terminal.ts`. The till-only parts (`previousDevice`, `touch`, `worksAt`, `supportBranchId`, `bindCookie`, `activate`) stay in C5. **Not agreed yet: it needs C5's confirmation.**
 - Decision for the owner: the four security findings in §6.
 
 ## 8. Hooks needed in shared files
@@ -64,7 +84,7 @@ Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-7): shared unnamed throttle 
 - `server/start/routes_c4.ts`: drop `'language.guest': …`; C10 registers `/language` because it owns the visitor's session.
 - `server/package.json`: `bcryptjs@^3` (same request as C4).
 - `run-all.sh`: `[ -f c10/run.sh ] && step c10 - bash c10/run.sh`.
-- `c10/hooks.py` applies the first three to a test copy. `c10/servers.sh` starts both servers with mail to 127.0.0.1 and `QUEUE_CONNECTION=database`, which the suites need.
+- `c10/hooks.py` applies the first three to a test copy. `c10/servers.sh` starts both servers with mail to 127.0.0.1, `QUEUE_CONNECTION=database` and `C10_NODE_ENDS_SESSIONS=1`, which the suites need. Do not import `routes_c2_dashboard`: C10 keeps `/admin/dashboard` and calls C2's `dashboardPage`.
 
 ## 9. Ported services
 | PHP | TypeScript | proof |
@@ -79,7 +99,7 @@ Other (in `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-7): shared unnamed throttle 
 | `Mailer::configured`, SMTP transport, two mail templates | `shell/mail.ts` | auth |
 | `Notifications` (kindOf, sift, states), `Demo::buildNotifications` (merchant branch), `notificationFeed`, `BranchAlerts`, `BoutiqueReminders`, `WhatsAppHealth::delivery`, `PaymobRefunds::linkCases`, `NotificationController` | `shell/bell.ts`, `shell/notifications.ts` | bell, mutants |
 | `AlertMetrics`, dormant customers | `shell/alert_metrics.ts` | money, bell |
-| `DashboardController::{admin,dismissPhoneReview}` | `shell/dashboard.ts` | money |
+| `DashboardController::{admin,dismissPhoneReview}` (numbers: C2's `dashboardPage`, no copy; phone review: C8's `reviewIds`) | `shell/dashboard.ts`, `shell/pages.ts` | money, panel |
 | `Support` (merchant side), `HelpController`, `SupportAttachmentController` | `shell/help.ts`, `shell/download.ts` | panel |
 | `Archives` periods and labels, `BusinessArchiveController` | `shell/archives.ts` | panel |
 | Subscription addons page, purchase, renewal; product addon switch | `shell/addons.ts` | panel |

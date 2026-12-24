@@ -71,6 +71,12 @@ Proof: `c13/header_bytes.mjs` (step `c13bytes`), with a real Adonis server and s
 **For C3: does the merged tree start Laravel's schedule or queue in Node? No** (read in the code at 17:05 UTC, `app`, `start`, `bin`, providers and preloads). `SCHEDULE` is read only inside `console/schedule.ts`; nothing imports `ownedByNode`, `dueAt` or `withoutOverlapping` in the server. `processNext` is called only by `test_worker.ts` and by `workNext`, which nobody calls. There is no `setInterval`; every server `setTimeout` is a wait, a time limit or the PDF browser's idle stop. `SCHEDULE_OWNED_BY_NODE` is set nowhere. Node's scheduler stays off.
 Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` change (#486) is in `main`, not in `migration/nodejs`: C3's new schedule checks need that sync first (**coordinator**). C3's run uses a `laravel-ref` without `c9/hooks.py`, then `c3/bridge-mutants.mjs --in-place`.
 
+**Finding 20, money, in Laravel itself; found by C16, waits for the owner.** Approving one WhatsApp message pack several times at once issues 2 or 3 invoices with the same number: `WhatsAppPacks::approve` takes no lock on the pack, `Billing::nextNumber` none on the last number, and `invoices.number` has no unique index. Payment credits one of them, so the shop keeps a debt it never asked for. C16 saw it on Laravel in three runs of three (LARAVEL-DIFFERENCES, C16 ك). Node repeats it on purpose until Laravel is fixed.
+
+**Finding 21, security headers on the till; fixed for round 9.** `/pos/*` sent none of the three headers. They are now written at the one exit every answer passes, only where a section has not written its own (`header_bytes_middleware.ts`, 2 new checks in `c13hdr`'s companion `c13bytes`).
+
+**Not generated yet, so still a 501 where they are called:** `CrmWhatsApp::send`, `SupportWhatsApp::deliver`, `SignupQuoteWhatsApp::send`, `InvoiceSends::send` (C16's generator; C5 and C14 need them).
+
 ## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
 
 One red so far: `t12`, 1 check of 1,990, "16 minutes ago" against "17": the clock moved between the two requests. The tool now asks Laravel again and accepts only an exact match; `t12` will run again and be labelled a rerun.

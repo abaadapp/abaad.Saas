@@ -5,7 +5,7 @@ import { float14 } from '../t3/money.js'
 import { amendSession } from '../settings/session.js'
 import { phpTrim, type Row, type Tx } from './ctx.js'
 import { back, routeUrl, type LaravelRequest, type Reply } from './http.js'
-import { rows as sheetRows, Unreadable, type Cell } from './support/sheet.js'
+import { rows as sheetRows, TooLarge, Unreadable, type Cell } from './support/sheet.js'
 
 const KEY = 'supplier_import'
 const EXTENSIONS = ['csv', 'xls', 'xlsx', 'xlsm']
@@ -68,6 +68,7 @@ export async function upload(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     data = sheetRows(file.bytes())
   } catch (e) {
+    if (e instanceof TooLarge) return no(x.__(e.message, { rows: '50,000', cols: 100 }))
     if (!(e instanceof Unreadable)) throw e
     return no(x.__('تعذّر قراءة الملف. تأكد أنه ملف صالح.'))
   }

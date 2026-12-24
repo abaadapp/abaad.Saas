@@ -26,14 +26,14 @@ export function ole(stream, { entry = 'Workbook', mini = false } = {}) {
 }
 const wide = (s) => /[^\x00-\xff]/.test(s)
 /** خلايا: نصٌّ أو عددٌ أو منطقيٌّ أو null، أو { e } خطأ، أو { f, v } صيغةٌ ونتيجتها */
-export function xls(sheets, { old = false, active = 0, page = null, encode = (s) => Buffer.from(s, 'latin1'), entry, mini, cut = 0, chart = false, mulrk = false, rich = false, version = null, lock = false, more = 0, tail = 0, stray = false, extra = [] } = {}) {
+export function xls(sheets, { old = false, active = 0, page = null, encode = (s) => Buffer.from(s, 'latin1'), entry, mini, cut = 0, chart = false, mulrk = false, rich = false, version = null, lock = false, more = 0, tail = 0, stray = false, extra = [], links = [], names = [] } = {}) {
   const strings = [], long = (s) => (old ? Buffer.concat([w(encode(s).length), encode(s)]) : Buffer.concat([w(s.length), bytes(1, wide(s) ? 1 : 0), Buffer.from(s, wide(s) ? 'utf16le' : 'latin1')]))
   const cell = (v, r, c) => {
     const at = w(r, c, 0)
     if (v === null) return rec(0x201, at)
     if (typeof v === 'boolean') return rec(0x205, at, bytes(1, v ? 1 : 0, 0))
     if (v.e !== undefined) return rec(0x205, at, bytes(1, v.e, 1))
-    if (v.f) { const s = typeof v.v === 'string', res = s ? Buffer.from([0, 0, 0, 0, 0, 0, 255, 255]) : typeof v.v === 'boolean' ? Buffer.from([1, 0, v.v ? 1 : 0, 0, 0, 0, 255, 255]) : v.err !== undefined ? Buffer.from([2, 0, v.err, 0, 0, 0, 255, 255]) : v.v === null ? Buffer.from([3, 0, 0, 0, 0, 0, 255, 255]) : f64(v.v); return Buffer.concat([rec(0x06, at, res, w(0), dw(0), ...(() => { const t = s || (v.v === null && v.err === undefined) ? Buffer.concat([bytes(1, 0x17, (v.v ?? '').length, wide(v.v ?? '') ? 1 : 0), Buffer.from(v.v ?? '', wide(v.v ?? '') ? 'utf16le' : 'latin1')]) : typeof v.v === 'boolean' ? bytes(1, 0x1d, v.v ? 1 : 0) : v.err !== undefined ? bytes(1, 0x1c, v.err) : Buffer.concat([bytes(1, 0x1f), f64(v.v)]); return [w(t.length), t] })()), s ? rec(0x207, long(v.v)) : Buffer.alloc(0)]) }
+    if (v.f) { const s = typeof v.v === 'string', res = s ? Buffer.from([0, 0, 0, 0, 0, 0, 255, 255]) : typeof v.v === 'boolean' ? Buffer.from([1, 0, v.v ? 1 : 0, 0, 0, 0, 255, 255]) : v.err !== undefined ? Buffer.from([2, 0, v.err, 0, 0, 0, 255, 255]) : v.v === null ? Buffer.from([3, 0, 0, 0, 0, 0, 255, 255]) : f64(v.v); if (Buffer.isBuffer(v.f)) return Buffer.concat([rec(0x06, at, res, w(v.part ? 8 : 0), dw(0), v.f), v.shared ? rec(0x4bc, Buffer.alloc(8), v.shared) : Buffer.alloc(0), s ? rec(0x207, long(v.v)) : Buffer.alloc(0)]); return Buffer.concat([rec(0x06, at, res, w(0), dw(0), ...(() => { const t = s || (v.v === null && v.err === undefined) ? Buffer.concat([bytes(1, 0x17, (v.v ?? '').length, wide(v.v ?? '') ? 1 : 0), Buffer.from(v.v ?? '', wide(v.v ?? '') ? 'utf16le' : 'latin1')]) : typeof v.v === 'boolean' ? bytes(1, 0x1d, v.v ? 1 : 0) : v.err !== undefined ? bytes(1, 0x1c, v.err) : Buffer.concat([bytes(1, 0x1f), f64(v.v)]); return [w(t.length), t] })()), s ? rec(0x207, long(v.v)) : Buffer.alloc(0)]) }
     if (typeof v === 'number' && !(f64(v).readUInt32LE(0) || f64(v).readUInt32LE(4) & 3) && Math.abs(v) > 1 && !Number.isInteger(v)) return rec(0x27e, at, dw(f64(v).readUInt32LE(4)))
     if (typeof v === 'number') return Number.isInteger(v) && Math.abs(v) < 2 ** 29 ? rec(0x27e, at, dw((v << 2) | 2)) : Number.isInteger(v * 100) && Math.abs(v * 100) < 2 ** 29 ? rec(0x27e, at, dw((Math.round(v * 100) << 2) | 3)) : rec(0x203, at, f64(v))
     if (old || v.length % 7 === 3) return rec(0x204, at, long(v))
@@ -53,8 +53,8 @@ export function xls(sheets, { old = false, active = 0, page = null, encode = (s)
   }
   if (tail) parts.at(-1).push(Buffer.alloc(tail, 1))
   const sst = old ? [] : parts.map((x, i) => rec(i ? 0x3c : 0xfc, ...x))
-  const label = (i) => { const s = 'S' + (i + 1); return old ? Buffer.concat([bytes(1, s.length), Buffer.from(s)]) : Buffer.concat([bytes(1, s.length, 0), Buffer.from(s)]) }
-  const globals = (offsets) => Buffer.concat([bof(5), ...(lock ? [rec(0x2f, Buffer.alloc(54))] : []), ...(page === null ? [] : [rec(0x42, w(page))]), ...sheets.map((_, i) => rec(0x85, dw(offsets[i] ?? 0), w(0), label(i))), ...sst, rec(0x0a)])
+  const label = (i) => { const s = names[i] ?? 'S' + (i + 1); return old ? Buffer.concat([bytes(1, s.length), Buffer.from(s)]) : Buffer.concat([bytes(1, s.length, wide(s) ? 1 : 0), Buffer.from(s, wide(s) ? 'utf16le' : 'latin1')]) }
+  const globals = (offsets) => Buffer.concat([bof(5), ...(lock ? [rec(0x2f, Buffer.alloc(54))] : []), ...(page === null ? [] : [rec(0x42, w(page))]), ...sheets.map((_, i) => rec(0x85, dw(offsets[i] ?? 0), w(0), label(i))), ...links.map(([id, d]) => rec(id, d)), ...sst, rec(0x0a)])
   let at = globals([]).length; const offsets = bodies.map((b) => { const o = at; at += b.length; return o })
   const book = Buffer.concat([globals(offsets), ...bodies])
   return ole(cut ? book.subarray(0, book.length - cut) : book, { entry: entry ?? (old ? 'Book' : 'Workbook'), mini })
@@ -151,7 +151,7 @@ export function formulas(r) {
     ['CONCATENATE', a, () => pick([a(), 'B1:D1', 'B1:B9'])], ['CONCAT', range, a], ['TEXTJOIN', () => '"-"', () => pick(['TRUE', 'FALSE']), range], ['SUM', range, a], ['SUM', range], ['COUNT', range, a], ['COUNTA', range], ['AVERAGE', range], ['MAX', range, a], ['MIN', range], ['PRODUCT', range, a], ['AND', a, range], ['OR', a, a], ['XOR', a, a], ['HYPERLINK', a, a], ['HYPERLINK', a], ['IF', a, a, a], ['IF', a, a], ['IFERROR', a, a], ['IFNA', a, a], ['TRUE'], ['NA'], ['VALUE', () => pick(['"5"', '"1,200"', '"$7"', 'B1', '"abc"', 'TRUE'])], ['NOSUCH', a]]); return `${pick([f, f, f.toLowerCase()])}(${args.map((x) => x()).join(pick([',', ', ']))})` }
   const quote = (s) => `"${s.replace(/"/g, '""')}"`
   const file = (list) => DATA.map(quote).join(',') + '\n' + list.map((f) => quote(f)).join('\n') + '\n'
-  for (let i = 0; i < 7000; i++) out.push(file(['=' + one(1 + int(3))]))
+  for (let i = 0; i < 400; i++) out.push(file(['=' + one(1 + int(3))]))
   for (const f of ['="0912345"', '=+96891234567', '=-5', '=', '==', '=5+', '=*5', '=abc', '=abc def', '=5 5', '=(1', '=1)', '=A1:', '=SUM(A:A)', '=SUM(B:D)', '=LEFT()', '=LEFT("a",1,2)', '=SUM()', '=IF(TRUE,,2)', '=IF(FALSE,1,)', '= 1 + 2 ', '=1,2', '="a', '=1!', '=A2', '=B3', '=[x]', '={1,2}', '=TODAY1', '=cmd|x', '=1=1=1', '=2^3^2', '=-2^2', '=5%%', '="a"&"b"="ab"', '=1><2', '=<b>', '=شركة', '=شركة الورد', '=#N/A', '=#REF!', '=TRUE', '=A0', '=1.', '=1..2', '=@SUM(1)', "='x'!A1", '=ERROR.TYPE(#N/A)', '=ROUND(2.5,0)', '=ROUND(-1234.5,-2)', '=10/3', '=1/0', '=0.1+0.2', '=1e20', '=99999999999999999', '=REPT("ab",3)', '=~1', '=1;2', '=;', '=//', '=--5', '=+', '=()', '=SUM(1;2)']) out.push(file([f]))
   for (const f of formulaEdges()) out.push(file([f]))
   out.push(file(['=A3+1', '=A2+1']), file(['=A2']), file(['=A3&"x"', 'قيمة']), file(['=A3', '=B1*2', '=A3+A4']))

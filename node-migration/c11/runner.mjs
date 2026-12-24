@@ -6,6 +6,7 @@ import { ledgerNew, stockNew } from '../auto/ledger.mjs'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { canon as same } from './canon.mjs'
+import { db, sleep } from '../t2/lib.mjs'
 import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, xsrf } from './world.mjs'
 const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', 'supplier_settlement_payments', 'supplier_settlements', 'journal_entries', 'suppliers', 'products']
 const PUBLIC = resolve(DISK, '../public')
@@ -65,11 +66,25 @@ async function send(base, step, dflt) {
     const file = Buffer.from(await (await fetch(base + step.path, { headers: { Cookie: jar.ck(), ...(base === N ? NODE.headers : {}) } })).arrayBuffer())
     if (base === N) r.bad = badZip(file)
     r.parts = [...unzip(file)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\dT[\d:]+\+04:00/g, '«now»')])
-  } else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = [sha(r.text), (r.headers?.['content-type'] ?? '').toLowerCase().replace(/\s/g, '')]
+  } else if (r.status === 200 && /attachment|receipt-file/.test(step.path)) r.parts = [sha(r.text), (r.headers?.['content-type'] ?? '').toLowerCase().replace(/\s/g, ''), r.headers?.['x-content-type-options'], r.headers?.['content-disposition']]
   return r
 }
 let start = null
+/** طلباتٌ تصطفّ عند قفلٍ يمسكه الاختبار بترتيبها، ثمّ يُترك: كلٌّ منها جاز فحصَه الأوّلَ قبل أن يكتب من سبقه */
+async function queued(base, steps, lock, dflt) {
+  const holder = await db.connect(), replies = [], left = new Set()
+  try {
+    await holder.query('begin'); await holder.query(lock)
+    for (const s of steps) {
+      left.add(s); replies.push(send(base, s, dflt).finally(() => left.delete(s)))
+      for (let i = 0; left.has(s) && (await q(`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`))[0].n < left.size; i++) { if (i > 500) throw new Error(`لم يبلغ القفل: ${base}${s.path} ${JSON.stringify(await q(`select state, wait_event_type, wait_event, left(query, 120) as query from pg_stat_activity where datname = current_database() and state <> 'idle'`))}`); await sleep(20) }
+    }
+  } finally { await holder.query('commit'); holder.release() }
+  return Promise.all(replies)
+}
 const repeated = async () => (await q(`select what from (select 'رقمُ أمر ' || number as what, business_id from purchase_orders union all select 'مرجعُ معاملة ' || reference, business_id from transactions where reference is not null union all select 'إعداد ' || key, business_id from settings where business_id is not null) w group by business_id, what having count(*) > 1`)).map((r) => 'تكرّر ' + r.what)
+/** قيدُ سندِ مورّدٍ لا سندَ له */
+const orphans = async () => (await q(`select id from journal_entries j where sourceable_type like '%SupplierInvoice' and not exists (select 1 from supplier_invoices i where i.id = j.sourceable_id)`)).map((r) => `قيدٌ يتيم ${r.id}`)
 const orders = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])))
 export async function side(base, def) {
   // متزامنٌ يقرّر ترتيبُه نتيجتَه (either): مرجعُه كلُّ ترتيبٍ ممكنٍ في Laravel واحدًا بعد واحد، ويجب أن يساوي Node أحدَها
@@ -82,14 +97,14 @@ export async function side(base, def) {
   await rewind()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
-  const placed = Object.entries(def.pub ?? {}).map(([f, b]) => { const at = resolve(PUBLIC, f); mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
+  const placed = [[PUBLIC, def.pub], [DISK, def.disk]].flatMap(([dir, fs]) => Object.entries(fs ?? {}).map(([f, b]) => [resolve(dir, f), b])).map(([at, b]) => { mkdirSync(dirname(at), { recursive: true }); writeFileSync(at, b); return at })
   start = await state.dumpState(NOISE)
   const [{ first }] = await q('select pg_current_xact_id()::text as first')
   const had = def.steps.some((s) => s.parallel) ? await repeated() : [] // ومنها ما في البذرة نفسها
-  const began = Date.now()
+  const lost = new Set(await orphans()), began = Date.now()
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), files = disk(), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(base, s, def.as))) : await send(base, step, def.as))
+  for (const step of def.steps) replies.push(...(def.held ? await queued(base, step.parallel, def.held, def.as) : [step.parallel ? await Promise.all(step.parallel.map((s) => send(base, s, def.as))) : await send(base, step, def.as)]))
   for (const f of placed) rmSync(f, { force: true })
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
@@ -104,7 +119,7 @@ export async function side(base, def) {
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
-    broken: [...open, ...twice, ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
+    broken: [...(await orphans()).filter((x) => !lost.has(x)), ...open, ...twice, ...ledgerNew(start, end), ...stockNew(start, end).violations.filter((v) => start.branch_stocks.some((b) => String(b.product_id) === /=(\d+)\|(\d+)/.exec(v)?.[2]))],
   }
 }
 const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|description)$/
@@ -119,13 +134,11 @@ export function compare(def, l, n) {
       eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken])
       return diffs
     })
-    // خللٌ في Laravel نفسه يقع بالتزامن وحده فلا يظهر في أيّ ترتيب: يُقبل بعينه متى خلا من خطأ
-    const known = def.known?.(n) && !n.broken.length && n.replies.flat().every((r) => r.status === 302) && !JSON.stringify(n.sessions).includes('SQLSTATE')
-    const diffs = known ? [] : tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
+    const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
     return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
   }
   if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
-  const diffs = [], parallel = def.steps.some((s) => s.parallel)
+  const diffs = [], parallel = !def.held && def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
   if (def.race) for (const s of [l, n]) { s.rows = Object.fromEntries(def.race.map((t) => [t, s.rows[t] ?? null])); if (s.replies.flat().some((r) => ![302, 500].includes(r.status))) diffs.push({ what: 'حالةٌ غير متوقَّعة', laravel: null, node: s.replies.flat().map((r) => r.status) }) }

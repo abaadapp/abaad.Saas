@@ -118,7 +118,7 @@ try {
       if (l.status >= 300 && l.status < 400) { check('C', `${k} ${path}`, l.status === n.status && l.location === n.location && !a.length && !b.length, `${n.status} ${n.location} ≠ ${l.location}`); return }
       if (/[/-]xlsx(\?|$)/.test(path)) {
         // النصُّ يفسد الثنائيّ: يُعاد الطلبُ بايتاتٍ (وسطرُه في السجلّ يُزال)
-        const get = async (b) => { const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); await q('delete from activity_logs where id > $1', [from]); return x }
+        const get = async (b) => { await wipe(); const r = await fetch(b + path, { headers: { Cookie: jars[k].ck() } }); const x = Buffer.from(await r.arrayBuffer()); if (r.status === 200) await stamps(1) /* ختمُه المتأخّر لا يتسرّب إلى الفحص التالي */; await q('delete from activity_logs where id > $1', [from]); return x }
         let d = `status ${n.status}`
         // في الملفّ «تاريخ التصدير» بالدقيقة: إن تبدّلت الدقيقةُ بين الطلبين أُعيدا
         if (l.status === n.status) for (let i = 0; i < 3; i++) { const m = Math.floor(Date.now() / 60000); d = xlsxDiff(await get(L), await get(N)); if (Math.floor(Date.now() / 60000) === m) break }

@@ -52,13 +52,13 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 
 ## 6. Findings in Laravel
 `docs/LARAVEL-DIFFERENCES.md` § C3. Fixed in Laravel and ported: C3-1, C3-2, C3-3. Open:
-- **C3-9** (new, same class as #472): `finance:post-missing-stock-losses` and `finance:post-missing-goods-receipts` ask "is it posted?" before the shop lock; a second hand waiting on the lock posts again. Proven deterministically on both sides; Node matches it. Manual commands, nothing schedules them.
+- **C3-9** (new, same class as #472): **fix written at the owner's request (2026-12-24)**, branch `claude/compassionate-thompson-b27m62` commit `6968268dd`, not merged, no PR; Node and the two tagged scenarios stay as they are until it reaches `migration/nodejs`. `finance:post-missing-stock-losses` and `finance:post-missing-goods-receipts` ask "is it posted?" before the shop lock; a second hand waiting on the lock posts again. Proven deterministically on both sides; Node matches it. Manual commands, nothing schedules them.
 - **C3-7**: the "7 days of grace left" notice can never fire with the default grace.
 - C3-6 (`reports:email --month` on the 31st), C3-8 (Google review times kept in UTC), C3-4, C3-5: see the document.
 - C3-10 (new, cosmetic): two archive runs sweeping the workspace folder at the same instant; from reading the code, not reproduced. The `abandoned-workspaces` failure of integration round 1 was a race in **my suite** (workers with different frozen clocks on one folder); each worker now has its own `storage`.
 
 ## 7. Needs from others / questions
-- Owner: decide on C3-9 and C3-7.
+- Owner: decide on C3-7; review and merge of the C3-9 fix.
 - C4: `syncMonth(x, businessId, month)` in `console/support/payroll.ts` is unchanged and callable outside a command (`test_call.ts` does it).
 - Everyone who posts a sale: `recordSale` in `console/support/books.ts` now takes the shop lock first and asks under it (#472). Any other track's own copy needs the same.
 - C2: `support/day_figures.ts` duplicates your ledger readers; swap after the merge.

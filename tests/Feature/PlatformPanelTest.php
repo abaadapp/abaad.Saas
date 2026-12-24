@@ -613,19 +613,20 @@ class PlatformPanelTest extends TestCase
     }
 
     /**
-     * وكلمة المرور تُعاد في الرسالة مرّةً واحدة.
+     * وكلمة المرور لا تُكتب في الجلسة — لا في الرسالة ولا في مدخلاتٍ رُدّت.
      *
-     * مخزَّنة مجزَّأة فلا تُقرأ بعدها أبدًا — وبلا عرضها هنا لا سبيل لإبلاغ
-     * التاجر بها إلا أن يخترع المشغّل واحدةً أخرى.
+     * كانت تُعاد في التنبيه ليُبلَّغ بها التاجر، فتبقى في صفّ `sessions` نصًّا صريحًا. والشاشةُ
+     * تعرضها مرّةً واحدة ممّا كُتب فيها هي (`AccountCard::setIssued`) ومعها زرُّ النسخ.
      */
-    public function test_the_new_password_is_shown_once(): void
+    public function test_the_new_password_is_never_written_to_the_session(): void
     {
         $this->newBusiness();
         $biz = Business::where('name', 'زهرة مسقط')->firstOrFail();
 
-        $this->saveAccount($biz, ['login_username' => 'zahra', 'login_password' => 'newsecret999']);
+        $this->saveAccount($biz, ['login_username' => 'zahra', 'login_password' => 'newsecret999'])->assertSessionHasNoErrors();
 
-        $this->assertStringContainsString('newsecret999', (string) json_encode(session('toast')));
+        $this->assertStringContainsString('تم تحديث حساب الدخول', session('toast')['msg']);
+        $this->assertStringNotContainsString('newsecret999', (string) json_encode(session()->all()));
     }
 
     /** ولا تُعرض حين لا تُغيَّر */

@@ -8,6 +8,7 @@ use App\Http\Middleware\CheckTenantStatus;
 use App\Http\Middleware\EntersPanel;
 use App\Http\Middleware\GuardsTenantExport;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\KeepSecretsOutOfTheSession;
 use App\Http\Middleware\NormalizeNumbers;
 use App\Http\Middleware\RequireAction;
 use App\Http\Middleware\RequiresBusiness;
@@ -48,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'export.tenant' => GuardsTenantExport::class,
         ]);
         $middleware->web(append: [
+            KeepSecretsOutOfTheSession::class,
             SecurityHeaders::class,
             SetLocale::class,
             NormalizeNumbers::class,
@@ -78,10 +80,8 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         /*
-         * ومفتاحُ Google لا يُحفظ في الجلسة حين يُرفض حقلٌ معه.
-         *
-         * Laravel يحفظ المدخَلات في الجلسة عند كلّ رفضٍ ليعيدها إلى الحقول —
-         * والمفتاحُ يُخزَّن عندنا معمًّى، فلا يُترك نصًّا صريحًا في ملفّ جلسة.
+         * والأسرارُ لا تُحفظ في الجلسة حين يُرفض حقلٌ معها — القائمةُ وسببُها في الوسيط، وهو
+         * يسدّ البابَ الآخر (`back()->withInput()`).
          */
-        $exceptions->dontFlash(['google_api_key']);
+        $exceptions->dontFlash(KeepSecretsOutOfTheSession::FIELDS);
     })->create();

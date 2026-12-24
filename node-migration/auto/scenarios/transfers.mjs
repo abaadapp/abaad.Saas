@@ -82,8 +82,8 @@ export default [
   S('approve مدير بصلاحيّة ومقيَّد بفرع غير المصدر', 'manager_a', [post(`${L(9001)}/approve`)], may4(2)),
   S('approve مدير بصلاحيّة ومسنَد إلى المصدر', 'manager_a', [post(`${L(9001)}/approve`)], may4(1)),
   S('dispatch مدير بصلاحيّة ومقيَّد بفرع غير المصدر', 'manager_a', [post(`${L(9003)}/dispatch`)], may4(2)),
-  S('receive مدير بصلاحيّة ومقيَّد بفرع غير المستلم', 'manager_a', [post(`${L(9004)}/receive`)], may4(1)),
-  S('receive مدير بصلاحيّة ومسنَد إلى المستلم', 'manager_a', [post(`${L(9004)}/receive`)], may4(2)),
+  S('receive مدير بصلاحيّة ومقيَّد بفرع غير المستلم', 'manager_a', [post(`${L(9004)}/receive`, { quantities: { 90040: 5, 90041: 3 } })], may4(1)),
+  S('receive مدير بصلاحيّة ومسنَد إلى المستلم', 'manager_a', [post(`${L(9004)}/receive`, { quantities: { 90040: 5, 90041: 3 } })], may4(2)),
   S('resolve مدير بصلاحيّة ومقيَّد بفرع ثالث', 'manager_a', [post(`${L(9005)}/resolve`, { line_id: 90050, kind: 'late', quantity: 1, reason: 'وصل' })], may4(3)),
   S('approve صاحب الطلب غير مالك (بصلاحيّة)', 'manager_a', [post(`${L(9008)}/approve`)], may4(1)),
   S('approve سند معتمد', 'admin_a', [post(`${L(9002)}/approve`)]),
@@ -122,6 +122,12 @@ export default [
   S('cancel منتهٍ', 'admin_a', [post(`${L(9006)}/cancel`, { reason: 'تراجع' })]),
   S('cancel سند متجر آخر', 'admin_a', [post(`${L(9010)}/cancel`, { reason: 'تراجع' })]),
   S('cancel JSON تحقّق', 'admin_a', [post(`${L(9001)}/cancel`, {}, { xhr: false, headers: { Accept: 'application/json' } })]),
+  // ── أقفال حتميّة بين اتّصالين: اتّصالٌ يمسك الصفّ داخل معاملة مفتوحة، والطلب يجب أن ينتظر الإفراج (Laravel يقفل بـlockForUpdate) ──
+  S('قفل: الإرسال ينتظر صفَّ الصنف', 'admin_a', [{ ...post(`${L(9003)}/dispatch`), hold: 'select id from products where id = 1 for update' }]),
+  S('قفل: الإرسال يقرأ تكلفة الصنف بعد القفل', 'admin_a', [{ ...post(`${L(9003)}/dispatch`), hold: 'update products set cost = 2.5 where id = 1' }]),
+  S('قفل: الإرسال ينتظر صفَّ السند', 'admin_a', [{ ...post(`${L(9003)}/dispatch`), hold: 'select id from branch_transfers where id = 9003 for update' }]),
+  S('قفل: الاستلام ينتظر صفَّ الصنف', 'admin_a', [{ ...post(`${L(9004)}/receive`, { quantities: { 90040: 5, 90041: 3 } }), hold: 'select id from products where id = 1 for update' }]),
+  S('قفل: الاعتماد ينتظر صفَّ السند', 'admin_a', [{ ...post(`${L(9001)}/approve`, { self_approve: true }), hold: 'select id from branch_transfers where id = 9001 for update' }]),
   // ── تزامن ──
   S('تزامن: ضغطتان على إرسال', 'admin_a', [{ parallel: [post(`${L(9003)}/dispatch`), post(`${L(9003)}/dispatch`)] }]),
   S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9001)}/approve`, { self_approve: true }), post(`${L(9001)}/approve`, { self_approve: true })] }]),

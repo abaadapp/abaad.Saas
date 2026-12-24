@@ -198,6 +198,7 @@ export default [
   ['order_files.ts', 'and (scheduled_for is not null or fulfillment_type is not null)', '', 'file/اللوحة لطلبٍ'],
   ['support/safe_attachment.ts', "type === null ? 'attachment' : 'inline'", "'inline'", 'file/محتوى'], ['support/safe_attachment.ts', "'X-Content-Type-Options': 'nosniff',", '', 'file/الطلب png'], ['support/safe_attachment.ts', "HEIF.includes(head.toString('latin1', 8, 12))", 'false', 'file/محتوى'],
   ['support/safe_attachment.ts', "mime !== null && INLINE.includes(mime) ? mime : null", 'mime', 'file/محتوى'], ['order_files.ts', "'', '0'].includes", "''].includes", 'file/اسمُه صفر'],
+  ['gate.ts', '  secureHeaders(ctx)\n', '', 'export/'], ['gate.ts', '  unlessBefore(ctx)\n', '', 'export/ضيف'],
   ['order_files.ts', '|| !existsSync(file)', '', 'file/الطلب missing'],
   // بوّابةُ العملاء
   ['portal_admin.ts', 'if (!(await Portal.portalOn(c.user.business_id))) throw new Abort(404)', '', 'portal/إيقاف في متجرٍ,portal/الملصق admin_a'],
@@ -319,10 +320,10 @@ export default [
   ['order_edit.ts', 'for (const write of x.later) await write()', '', 'edit/بكاشيرٍ زال'],
   [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", 'const PAPERS: string[] = []', 'customer/محو من له'],
   [U, "await tx.query('delete from customers where id = $1', [fresh.id])", '', 'customer/محو'],
-  ['customer_portal.ts', '      secureHeaders(ctx)\n', '', 'my/نقاط a'],
+  ['customer_portal.ts', '      secureHeaders(ctx) //', '//', 'my/نقاط a'],
   ['customer_portal.ts', "!x.startsWith('XSRF-TOKEN=')", 'true', 'my/دخول بلا رمز'],
   ['customer_portal.ts', "response.header('X-RateLimit-Remaining', String(verdict.remaining))", '', 'my/نقاط a'],
-  ['customer_portal.ts', "if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors'))", 'if (true)', 'my/نقاط a'],
+  ['support/secure.ts', "if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors'))", 'if (true)', 'my/نقاط a'],
   // ما كُتب بيدٍ حول الأفعال المولَّدة (render/)
   ['render/eloquent.ts', '${column(c)} + ${amount(by)}', '${column(c)} + 0', 'cancel/حذفُ s-box,cancel/بنقاطٍ'],
   ['render/eloquent.ts', '? query.withTrashed() : query)', '? query : query)', 'cancel/والصنفُ محذوف,cancel/والعميلُ محذوف'],

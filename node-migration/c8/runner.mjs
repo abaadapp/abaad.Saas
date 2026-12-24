@@ -81,7 +81,7 @@ async function download(baseUrl, step, jar, headers) {
   const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { ...headers, ...(jar ? { Cookie: jar.ck() } : {}) } }), body = Buffer.from(await r.arrayBuffer()), h = r.headers
   const token = h.getSetCookie().filter((x) => x.startsWith('download_token=')).map((x) => x.toLowerCase().split('; ').filter((a) => !a.startsWith('expires=')).toSorted())
   const isBook = body.toString('latin1', 0, 2) === 'PK'
-  return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), nosniff: h.get('x-content-type-options'), token, parts: isBook ? partsOf(body) : null } }
+  return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook || r.status === 500 ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), secure: ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security'].map((k) => h.get(k)), token, parts: isBook ? partsOf(body) : null } }
 }
 async function send(baseUrl, step, dflt) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)

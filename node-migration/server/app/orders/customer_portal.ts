@@ -24,6 +24,7 @@ import { phpInt, phpJson } from '../t5/php.js'
 import { C } from './constants.js'
 import { queryOf, row, text, type Reading } from './support/ctx.js'
 import * as Portal from './support/portal.js'
+import { secureHeaders } from './support/secure.js'
 import { Account, PAGE, say, type Lang } from './support/portal_account.js'
 import { forCustomer } from './support/register.js'
 import { availableIn, hit, tooMany } from './support/throttle.js'
@@ -73,17 +74,6 @@ function langOf(v: Visit, customer: Record<string, any> | null): Lang {
 const json = (v: Visit, body: unknown, status = 200) =>
   v.ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 
-/** SecurityHeaders، وVary من وسيط Inertia: بعد CSRF وthrottle في الترتيب، فلا يحملها ردُّهما */
-function secureHeaders(ctx: HttpContext): void {
-  const { response } = ctx
-  response.header('X-Content-Type-Options', 'nosniff')
-  response.header('Referrer-Policy', 'strict-origin-when-cross-origin')
-  response.header('Vary', 'X-Inertia')
-  if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors'))
-    response.header('X-Frame-Options', 'SAMEORIGIN')
-  if (ctx.request.secure())
-    response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
-}
 /** مجموعةُ web بجلسةٍ ولو لزائر (C9)، ثمّ throttle، ثمّ RibbonPortalGate */
 const behind =
   (name: string, max: number, worker: (v: Visit) => Promise<unknown>) =>
@@ -102,7 +92,8 @@ const behind =
       response.header('X-RateLimit-Limit', String(verdict.limit))
       response.header('X-RateLimit-Remaining', String(verdict.remaining))
       const reply = await admitted(ctx, web, worker)
-      secureHeaders(ctx)
+      response.header('Vary', 'X-Inertia')
+      secureHeaders(ctx) // بعد CSRF وthrottle في الترتيب، فلا يحملها ردُّهما
       return reply
     } finally {
       await close(ctx, web, !write && !request.ajax() ? { url, route: ctx.route!.name! } : null)

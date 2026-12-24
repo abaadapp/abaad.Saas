@@ -37,14 +37,20 @@ if ($job = getenv('C8_GEN')) {
     exit;
 }
 $base = sys_get_temp_dir().'/c8-gen-'.getmypid(); $names = isset($opt['only']) ? [$opt['only']] : array_keys($TREES);
-$fail = false; $runs = [];
+$fail = false; $runs = []; $told = [];
 foreach ($names as $name) {
     foreach (['base', 'wide'] as $m) {
         @mkdir("$base/$name/$m", 0777, true);
-        $runs[] = proc_open(['php', __FILE__], [1 => STDOUT, 2 => STDERR], $pipes, null, ['C8_GEN' => "$name:$m", 'C8_GEN_OUT' => "$base/$name/$m"] + getenv());
+        $runs["$name:$m"] = proc_open(['php', __FILE__], [1 => ['file', "$base/$name/$m.log", 'w'], 2 => STDERR], $pipes, null, ['C8_GEN' => "$name:$m", 'C8_GEN_OUT' => "$base/$name/$m"] + getenv());
     }
 }
-foreach ($runs as $run) { $fail = proc_close($run) !== 0 || $fail; }
+foreach ($runs as $job => $run) { proc_close($run); $log = file("$base/".strtr($job, ':', '/').'.log', FILE_IGNORE_NEW_LINES); $told[$job] = preg_grep('/^MISSING /', $log); echo implode("\n", array_diff($log, $told[$job])), "\n"; }
+// ما يعجز عنه الأساسُ وحده نقصُ صاحبه، ويسقط عنده؛ ويُسقط هنا ما زادته جذورُنا، وما لم يكتمل
+foreach ($names as $name) {
+    $key = fn (string $l) => preg_replace('/  ← .*/', '', $l); $theirs = array_map($key, $told["$name:base"]);
+    foreach ($told["$name:wide"] as $l) { $mine = ! in_array($key($l), $theirs, true); echo $mine ? "$l\n" : "عند صاحب الشجرة: $l\n"; $fail = $fail || $mine; }
+    foreach (['base', 'wide'] as $m) { if (! is_file("$base/$name/$m/config.json")) { echo "لم يكتمل: $name $m\n"; $fail = true; } }
+}
 /** أعضاءُ الصنف: [توقيعُه ← نصُّه]، وما قبله (الاستيراد) وترويستُه */
 $parts = function (string $ts): array {
     if (! preg_match('/^(.*?)^(export class (\w+)[^\n]*\{)\n(.*)^\}\n?(.*)$/ms', $ts, $m)) { return [$ts, '', '', [], '']; }

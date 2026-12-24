@@ -100,7 +100,7 @@ $fixed = fn (int $n) => [null, $n, ['custom' => ['template_id' => $template->id,
 $toy = ['addons' => [['addon_id' => $bear->id, 'qty' => 3]]];
 $sell('s-box', 'مكتمل', [[$box, 3]], ['coupon_code' => 'C8CUT']); $far = $make('C8 علبةُ الفرع', 4, ['cost' => 2, 'quantity' => 30], $b2); $sell('s-boxb2', 'جاهز', [[$far, 2]], [], null, $b2);
 $sell('s-rich', 'مؤكّد', [[$mixed, 3, $toy], [$rich, 2, ['variant_id' => $big]], [$rich, 1, ['variant_id' => $middle]], [$box, 1, $toy]]);
-$sell('s-toy', 'مكتمل', [[null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']]]); $sell('s-fixed', 'مؤكّد', [$fixed(2), [$box, 2]]);
+$sell('s-twotoy', 'مكتمل', [[null, 1, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']], [null, 1, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب آخر']]]); $sell('s-toy', 'مكتمل', [[null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']]]); $sell('s-fixed', 'مؤكّد', [$fixed(2), [$box, 2]]);
 $sell('s-after', 'مكتمل', [[$box, 2]]); $sell('s-back', 'مكتمل', [[$box, 4]]); $sell('s-gone', 'مكتمل', [[$box, 1], [$P['loose'], 1]]);
 $edit = function (string $k, int $q, array $more) use (&$made, $call, $owner, $b1) { $call($owner, 'PUT', '/admin/orders/'.$made[$k]->number.'/items/'.$made[$k]->items()->value('id'), ['quantity' => $q, 'reason' => 'زاد واحدة'] + $more, $b1); };
 $edit('s-after', 3, ['settle' => 'due']); $call($owner, 'POST', '/admin/orders/'.$made['s-after']->number.'/balance', ['payment_method' => 'نقدي', 'reason' => 'دفع الباقي'], $b1); $edit('s-back', 2, ['settle' => 'refunded', 'payment_method' => 'نقدي']);
@@ -108,6 +108,7 @@ $edit('s-after', 3, ['settle' => 'due']); $call($owner, 'POST', '/admin/orders/'
 foreach (['q-due', 'q-part'] as $k) { $sell($k, 'مؤكّد', [[$box, 3]]); } $edit('q-due', 4, ['settle' => 'due']); $edit('q-part', 1, ['settle' => 'refunded', 'payment_method' => 'نقدي']);
 $sell('q-cheque', 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $held = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made['q-cheque']->id))->firstOrFail();
 $call($owner, 'POST', '/admin/customer-payments', ['request_key' => (string) Illuminate\Support\Str::uuid(), 'customer_id' => $full->id, 'customer_invoice_id' => $held->id, 'amount' => (float) $held->total, 'method' => 'شيك', 'cheque_number' => '77', 'cheque_due_at' => now()->addDays(20)->toDateString()], $b1);
+$sell('q-addon', 'مؤكّد', [[$P['flower'], 2, $candle], [$box, 1, $toy]], ['credit' => true, 'paid_now' => 0]);
 // آجلٌ خُصم منه وسُمّي الخصمُ عنه: الإشعارُ وقيدُه من مسارهما، والرابطُ وحده يُدرج لأنّ سياسةَ تسميته (‎boutique_order_scoped_notes‎) غيرُ متاحةٍ بعد؛ فيُلغى الطلبُ بقيدٍ معكوسٍ إلّا ما خُصم (‎Ledger::reversePartly‎)
 foreach (['q-cut' => 1.05, 'q-cutall' => 6.3] as $k => $off) {
     $sell($k, 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $its = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made[$k]->id))->firstOrFail();

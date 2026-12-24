@@ -53,13 +53,18 @@ export async function tableMeta() {
   for (const p of pks) if (meta[p.t]) meta[p.t].pk.push(p.c)
   return meta
 }
+// متى أُخذ كلُّ تفريغ: ما بين تفريغ الأساس وتفريغ النهاية هو مدّةُ الجانب، وبها تُقاس الأوقات (auto/gate.mjs)
+const when = new WeakMap(); let last = null, links = null
+/** آخرُ فرقٍ حسبته deltaOf خامًا قبل أيّ تطبيع، بساعته: { delta, clock: [بداية، نهاية], meta, links } — يُحفظ مع نتيجة الجانب ليقارنه auto/gate.mjs */
+export const raw = () => last
 export async function dumpState(exclude = []) {
-  const m = await tableMeta(); const out = {}
+  const from = Date.now(), m = await tableMeta(); const out = {}
   const ts = Object.keys(m).filter((t) => !exclude.includes(t))
   // بترتيب المفتاح الأساسيّ: الترتيب الفيزيائيّ يختلف بين الجانبين لصفوفٍ متطابقة (8 من 120 بيعة)؛ والمقارنة بعده صفًّا بصفّ بكلّ أعمدته والمعرّف منها
   const order = (t) => (m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : '')
   const sql = ts.map((t) => `select '${t}'::text t, coalesce(jsonb_agg(to_jsonb(x)${order(t)}), '[]'::jsonb) rows from "${t}" x`).join(' union all ')
   for (const r of await q(sql)) out[r.t] = r.rows
+  when.set(out, [from, Date.now()])
   return out
 }
 /** دلتا حالة نهائيّة عن الأساس: {table: {inserted:[row], updated:[{key,before,after}], deleted:[row]}} (الجداول بلا تغيير تُحذف) */
@@ -73,6 +78,11 @@ export async function deltaOf(base, now) {
     for (const [k, r] of b) if (!n.has(k)) d.deleted.push(r)
     if (d.inserted.length || d.updated.length || d.deleted.length) out[t] = d
   }
+  links ??= (await q(`select tc.table_name t, k.column_name c, u.table_name r from information_schema.table_constraints tc
+    join information_schema.key_column_usage k on k.constraint_name = tc.constraint_name and k.table_schema = tc.table_schema
+    join information_schema.constraint_column_usage u on u.constraint_name = tc.constraint_name and u.table_schema = tc.table_schema
+    where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public' and u.column_name = 'id'`)).map((x) => [`${x.t}.${x.c}`, x.r])
+  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1], when.get(now)?.[0]], meta: m, links, people: Object.fromEntries((now.users ?? []).map((r) => [String(r.email).split('@')[0], r.id])) }
   return out
 }
 

@@ -5,6 +5,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1; cd "
 LIB="${C1_FAKETIME_LIB:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; PGLIB="${C1_FAKETIME_LIB_PG:-/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1}" # PostgreSQL من النظام وPHP من Nix: لكلٍّ مكتبةُ C الخاصّة به (apt-get install libfaketime)
 [ -f "$LIB" ] && [ -f "$PGLIB" ] || { echo "libfaketime غير موجود"; exit 1; }
 now=$(( ($(date -u +%s) + 14400) % 86400 )); export C1_SHIFT=$(( (86400 + 5400 - now) % 86400 ))
+# ‎--first-of-month‎: 01:30 من أوّل يومٍ في الشهر القادم (وتاريخُ UTC ما زال آخرَ الشهر)
+if [ "${1:-}" = --first-of-month ]; then shift; first=$(date -u -d "$(TZ=Asia/Muscat date +%Y-%m-01) +1 month" +%s); C1_SHIFT=$(( first - 14400 + 5400 - $(date -u +%s) )); fi
 back() { pkill -f "php -S 127.0.0.1:$ABAAD_LARAVEL_PORT"; bash servers.sh stop > /dev/null; "$PGBIN/pg_ctl" -D pg-data -l results/postgres.log -w start > /dev/null; bash servers.sh start | tail -1; }
 bash servers.sh stop > /dev/null; "$PGBIN/pg_ctl" -D pg-data -m fast -w stop > /dev/null 2>&1; trap back EXIT
 # الساعةُ وحدها تُزاح لا مؤقّتات النظام

@@ -6,7 +6,7 @@
 //     expect?:{status}, normalise?:{ ignoreColumns:{table:[col]}, reason:'…' } }
 // السلاسل تقبل {{var}}. «المطبِّعات» (توحّد ما يختلف حتمًا) مسمّاة أدناه ومبرَّرة وتُطبع في كلّ تقرير.
 import { L, N, q, jarOf, fetchPage, gaps, compareResponses, RES, sha, moments, recordedClock, compareLinked } from './lib.mjs'
-import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, tableMeta } from './state.mjs'
+import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, raw, tableMeta } from './state.mjs'
 import { ledgerNew, stockNew } from './ledger.mjs'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -127,7 +127,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const meta = await tableMeta()
   const unordered = def.unordered ?? def.steps.some((x) => x.parallel)
   const { settle, token } = moments(meta, { ...clock, laravel: clock.laravel ?? recordedClock(dL) }); let linked = null
-  const rowDiffs = unordered ? (linked = await compareLinked(dL, dN, { meta, token, states })).diffs : diffDeltas(dL, dN, settle)
+  const rowDiffs = unordered ? (linked = compareLinked(dL, dN, { meta, token, states, links: raw().links })).diffs : diffDeltas(dL, dN, settle)
   const respDiffs = []
   res.laravel.forEach((a, i) => {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]

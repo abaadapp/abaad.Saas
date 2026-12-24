@@ -323,7 +323,7 @@ class AStaffMemberSignedOutOnEveryDeviceStaysOutTest extends TestCase
 
     /* ═══ 5 · النشرُ لا يُخرج أحدًا ═══ */
 
-    public function test_only_the_five_doors_end_sessions_so_deploying_signs_nobody_out(): void
+    public function test_only_these_doors_end_sessions_so_deploying_signs_nobody_out(): void
     {
         $callers = [];
         foreach (['app', 'bootstrap', 'config', 'routes', 'database'] as $dir) {
@@ -342,6 +342,8 @@ class AStaffMemberSignedOutOnEveryDeviceStaysOutTest extends TestCase
 
         $this->assertSame([
             'app/Http/Controllers/Admin/EmployeeController.php' => 3,   // التحديث (تعطيلٌ أو كلمة)، والزرّ، وإعادةُ التعيين
+            'app/Http/Controllers/Auth/AccountRecoveryController.php' => 1, // استعادةُ صاحب الحساب نفسِه برمز التحقّق
+            'app/Http/Controllers/Auth/PasswordResetController.php' => 1,   // وبالرابط
             'app/Http/Controllers/SuperAdmin/UserController.php' => 1,  // الإيقافُ من اللوحة
         ], $callers, 'بابٌ جديدٌ يُخرج المستخدمين — أو نداءٌ عند الإقلاع أو الهجرة');
     }

@@ -81,28 +81,31 @@ class RecoveryOtp
      * والعدّ يُكتب **قبل** الحكم لا بعده: لو كُتب بعده لَاستطاع من يقطع
      * الاتصال بعد كلّ محاولةٍ أن يجرّب بلا حدّ.
      *
+     * والسؤالُ «أبقي محاولة؟» وعدُّها جملةٌ واحدة: لو سُئل صفٌّ حُمّل من قبل لَمرّت
+     * طلباتٌ وصلت معًا كلُّها بالعدد القديم. وكذلك القبول: رمزٌ صحيحٌ مرّتين معًا يُقبل مرّة.
+     *
+     * وبلا رمزٍ صالح تُحسب بصمةٌ لا يُنظر إليها، فلا يقول زمنُ الردّ إنّ خلفه حسابًا.
+     *
      * @return bool صحيحٌ إن طابق
      */
-    public static function check(PasswordRecoveryOtp $otp, string $code): bool
+    public static function check(?PasswordRecoveryOtp $otp, string $code): bool
     {
-        if (! $otp->isUsable()) {
+        $live = fn () => PasswordRecoveryOtp::whereKey($otp?->id)->whereNull('used_at')->where('expires_at', '>', now());
+
+        if (! $otp || $live()->whereColumn('attempts', '<', 'max_attempts')->increment('attempts') !== 1) {
+            Hash::make('');
+
             return false;
         }
-
-        $otp->increment('attempts');
 
         if (! Hash::check(trim($code), $otp->otp_hash)) {
             // بلغ الحدّ: يُبطَل الرمز كلّه ولا تُترك بقيّةُ محاولاتٍ لغده
-            if ($otp->fresh()->attempts >= $otp->max_attempts) {
-                $otp->forceFill(['used_at' => now()])->save();
-            }
+            $live()->whereColumn('attempts', '>=', 'max_attempts')->update(['used_at' => now()]);
 
             return false;
         }
 
-        $otp->forceFill(['verified_at' => now(), 'used_at' => now()])->save();
-
-        return true;
+        return $live()->update(['verified_at' => now(), 'used_at' => now()]) === 1;
     }
 
     /** رمزُ محاولةٍ مبهم — لا يدلّ على صاحبه ولا يُخمَّن */
@@ -117,14 +120,14 @@ class RecoveryOtp
      * محاولتان مفتوحتان لحسابٍ واحد تعنيان بابين؛ ومن بدأ الاستعادة مرّتين
      * يقصد الثانية.
      */
-    public static function openChallenge(User $user): PasswordRecoveryChallenge
+    public static function openChallenge(User $user, ?string $token = null): PasswordRecoveryChallenge
     {
         PasswordRecoveryChallenge::where('user_id', $user->id)
             ->whereNull('used_at')
             ->update(['used_at' => now(), 'state' => PasswordRecoveryChallenge::USED]);
 
         return PasswordRecoveryChallenge::create([
-            'token' => self::challengeToken(),
+            'token' => $token ?? self::challengeToken(),
             'user_id' => $user->id,
             'business_id' => $user->business_id,
             'state' => PasswordRecoveryChallenge::OTP_SENT,

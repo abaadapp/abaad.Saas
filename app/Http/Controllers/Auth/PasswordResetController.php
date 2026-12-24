@@ -7,6 +7,7 @@ use App\Mail\PasswordResetMail;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Tenancy;
+use App\Support\UserSessions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -79,6 +80,14 @@ class PasswordResetController extends Controller
         }
         RateLimiter::hit($key, 900);
 
+        // بعد أن يُردّ الجواب: البحثُ والإرسالُ داخل الطلب يقولان بزمنهما — وبـ500 حين يتعطّل البريد — إنّ الحساب موجود
+        defer(fn () => rescue(fn () => $this->deliver($email)))->always();
+
+        return back()->with('status', __('إن كان هذا البريد مسجّلًا فسيصلك رابط إعادة التعيين خلال دقائق.'));
+    }
+
+    private function deliver(string $email): void
+    {
         $user = User::with('business')->whereRaw('lower(email) = ?', [$email])->first();
 
         // حسابٌ موقوف أو متجرٌ منتهٍ لا يُفتح بابه من هنا: الاستعادة تعيد
@@ -112,8 +121,6 @@ class PasswordResetController extends Controller
                 ]);
             }
         }
-
-        return back()->with('status', __('إن كان هذا البريد مسجّلًا فسيصلك رابط إعادة التعيين خلال دقائق.'));
     }
 
     /** شاشة كلمة المرور الجديدة — تُفتح من رابط الرسالة */
@@ -144,12 +151,10 @@ class PasswordResetController extends Controller
              *
              * من نسي كلمته قد يكون فقد جهازه أو أخذها غيره — فإبقاء جلسةٍ
              * مفتوحةً على جهازٍ آخر يجعل الاستعادة إجراءً شكليًّا: الكلمة
-             * تتغيّر ومن دخل بها لا يزال داخلًا.
+             * تتغيّر ومن دخل بها لا يزال داخلًا. ورمزُ «تذكّرني» يتبدّل معها.
              */
-            $user->forceFill([
-                'password' => $password,
-                'remember_token' => \Illuminate\Support\Str::random(60),
-            ])->save();
+            $user->forceFill(['password' => $password])->save();
+            UserSessions::end($user);
 
             Activity::log('settings', 'أعاد تعيين كلمة المرور عبر رابط الاستعادة', [
                 'business_id' => $user->business_id,

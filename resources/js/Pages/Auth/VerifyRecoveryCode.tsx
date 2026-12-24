@@ -11,8 +11,6 @@ import type { PageProps } from '@/types';
 interface Props {
     /** رمزٌ مبهم لا يدلّ على صاحبه — الخادم وحده يعرف الحساب خلفه */
     challenge: string;
-    /** بريد الوجهة مُقنَّعًا: يطمئن صاحبه أنّ الرمز في صندوقه، ولا يكشف عنوانه */
-    masked: string | null;
     cooldown: number;
     year: number;
 }
@@ -27,7 +25,7 @@ interface Props {
  * هي صفحةٌ جديدة لأنّ الخطوة جديدة، لا لأنّ لها شكلًا خاصًّا.
  */
 export default function VerifyRecoveryCode() {
-    const { challenge, masked, cooldown, year, errors, flash } = usePage<PageProps<Props>>().props;
+    const { challenge, cooldown, year, errors, flash } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     const form = useForm({ challenge, code: '' });
@@ -64,9 +62,8 @@ export default function VerifyRecoveryCode() {
         <AuthLayout title={t('رمز التحقق')} year={year}>
             <h1 className="text-[26px] font-bold leading-tight text-[#111]">{t('رمز التحقق')}</h1>
             <p className="mt-1.5 text-[14px] leading-relaxed text-[#6b7280]">
-                {masked
-                    ? `${t('أرسلنا رمزًا من ٦ أرقام إلى')} ${masked}`
-                    : t('أرسلنا رمزًا من ٦ أرقام إلى بريد الاستعادة المسجّل.')}
+                {/* لا يُقال «أرسلنا» ولا إلى أين: الشاشةُ نفسُها لمن لا حساب له */}
+                {t('إن كان لهذا الحساب بريد استعادة موثّق، فاكتب الرمز الذي يصل إليه (٦ أرقام).')}
             </p>
 
             {flash?.status && (

@@ -46,7 +46,8 @@ class User extends Authenticatable
             'recovery_email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
             'password' => 'hashed',
-            'permissions' => 'array',
+            // لا `array`: انظر `PermissionList` — نصٌّ مرمَّزٌ مرّتين كان يفتح للمقيَّد صلاحياتِ دوره
+            'permissions' => \App\Casts\PermissionList::class,
             // فارغٌ = كما قبل العمود، و`false` = لا يرى — انظر `Permissions::seesDashboardMoney`
             'dashboard_money' => 'boolean',
         ];

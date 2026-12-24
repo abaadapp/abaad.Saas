@@ -147,6 +147,9 @@ export default function policies(id, add, { post, put, get, notice }) {
   Q('مسودّةٌ تُصدر', [save({ issue: false }), last(post(`${I}/{invoice}/issue`, {})), newest], { must: DUES })
   Q('تُحصَّل ثمّ يُلغى تحصيلُها', [save({ payment_method: 'نقدي' }), newest, unpaying, newest], { must: DUES })
   Q('تُلغى بلا تحصيل', [save(), cancelling, newest], { must: DUES })
+  // حملتها ورقةُ البوتيك: لا تُلغى ولا تُردّ
+  const sheet = [`insert into boutique_settlements (business_id, boutique_id, number, period, gross, commission, net, issued_at, created_at, updated_at) values (1, ${B}, 'BS-1', '2026-12', 50, 10, 40, '2026-12-20 10:00:00', '2026-12-20 10:00:00', '2026-12-20 10:00:00')`, `update boutique_invoice_lines set boutique_settlement_id = (select max(id) from boutique_settlements), settled_quantity = quantity, settled_gross = gross, settled_commission = commission, settled_net = net where boutique_id = ${B}`].map((sql) => ({ sql }))
+  Q('حملتها ورقةُ البوتيك', [save({ payment_method: 'نقدي' }), ...sheet, pieces(13.125, 0.625, two(1, 0)), pieces(48.038, 2.288, two(0, 1)), unpaying, cancelling, newest], { must: DUES })
   Q('خصمٌ على البنود', [save({ items: GOODS.map((g) => ({ ...g, discount: 2.125 })) }), paying(null, 'b3'), newest], { must: DUES })
   Q('ترجع قطعةٌ سليمة', [save(), pieces(13.125, 0.625, two(1, 0)), newest, pieces(48.038, 2.288, two(0, 1)), newest], { must: DUES + ' customer_credit_notes boutique_invoice_returns' })
   Q('ترجع بعد التحصيل', [save({ payment_method: 'نقدي' }), pieces(13.125, 0.625, two(1, 0)), newest], { must: DUES + ' customer_credit_notes' })

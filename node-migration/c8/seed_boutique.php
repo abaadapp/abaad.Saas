@@ -13,7 +13,7 @@ $lama = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 لمى', 
 $reem = Boutique::create(['business_id' => 5, 'name' => 'بوتيك C8 ريم', 'commission_rate' => 10, 'active' => true] + (getenv('C8_POLICIES') ? ['presentation' => Boutique::CLASS_PRINCIPAL] : []));
 $lama->update(['returns_terms' => App\Support\BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'ع 1']);
 $piece = function (string $name, float $price, Boutique $of) use ($call, $ownerE, $be) { $call($ownerE, 'POST', '/admin/products', ['name' => $name, 'price' => $price, 'sku' => null, 'barcode' => null, 'category_id' => null, 'cost' => 0, 'quantity' => 200, 'tracks_stock' => true], $be); $p = Product::where('business_id', 5)->where('name', $name)->firstOrFail(); $p->update(['boutique_id' => $of->id]); return $p->fresh(); };
-$perfume = $piece('C8 عطر لمى', 50, $lama); $silver = $piece('C8 فضّة لمى', 7, $lama); $scarf = $piece('C8 وشاح ريم', 12, $reem);
+$perfume = $piece('C8 عطر لمى', 50, $lama); $silver = $piece('C8 فضّة لمى', 7, $lama); $scarf = $piece('C8 وشاح ريم', 12, $reem); $odd = $piece('C8 خرزة لمى', 1.005, $lama);
 $bouquet = function (string $name, float $price, array $of) use ($product) {
     $p = $product(5, $name, $price); foreach ($of as [$part, $n]) { RecipeItem::create(['business_id' => 5, 'product_id' => $p->id, 'component_product_id' => $part->id, 'quantity' => $n, 'wastage_percent' => 0]); } return $p->fresh();
 };
@@ -22,11 +22,11 @@ $put = fn (string $key, string $status, array $lines, array $more = []) => $sell
 // الشهرُ الماضي: ورقتان، سُدّدت الثانية
 $then = Carbon::now()->subMonthNoOverflow()->startOfMonth()->addDays(9)->setTime(11, 0); Carbon::setTestNow($then);
 $put('b-sheet', 'مكتمل', [[$perfume, 3]]); $put('b-sheetpart', 'مكتمل', [[$perfume, 2], [$rose, 1]]); $put('b-sheetbouquet', 'مكتمل', [[$duo, 1]]); $put('b-sheetgone', 'مكتمل', [[$perfume, 2]]); $put('b-sheetgone2', 'مكتمل', [[$perfume, 3]]);
-$put('b-paid', 'مكتمل', [[$scarf, 2]]); $put('b-paidgone', 'مكتمل', [[$scarf, 2]]);
+$put('b-sheetodd', 'مكتمل', [[$odd, 7]]); $put('b-paid', 'مكتمل', [[$scarf, 2]]); $put('b-paidgone', 'مكتمل', [[$scarf, 2]]);
 $sheet = function (Boutique $b) use ($call, $ownerE, $then) { $call($ownerE, 'POST', "/admin/products/boutiques/{$b->id}/settle", ['period' => $then->format('Y-m')]); return BoutiqueSettlement::where('boutique_id', $b->id)->latest('id')->firstOrFail(); };
 Carbon::setTestNow($then->copy()->addMonthNoOverflow()->startOfMonth()->setTime(9, 0)); $sheet($lama); $paid = $sheet($reem); $call($ownerE, 'POST', "/admin/expenses/{$paid->expense_id}/paid", ['method' => 'نقدي'], $be); Carbon::setTestNow();
 // هذا الشهر: قبل ورقتها
-$put('b-done', 'مكتمل', [[$perfume, 3]]); $put('b-ready', 'جاهز', [[$perfume, 2], [$rose, 1]]); $put('b-out', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-duo', 'مكتمل', [[$duo, 1]]); $put('b-pair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-new', 'جديد', [[$pair, 1], [$scarf, 1]]);
+$put('b-odd', 'مكتمل', [[$odd, 7]]); $put('b-done', 'مكتمل', [[$perfume, 3]]); $put('b-ready', 'جاهز', [[$perfume, 2], [$rose, 1]]); $put('b-out', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-duo', 'مكتمل', [[$duo, 1]]); $put('b-pair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-new', 'جديد', [[$pair, 1], [$scarf, 1]]);
 $put('b-credit', 'مؤكّد', [[$perfume, 2], [$rose, 1]], ['credit' => true, 'paid_now' => 0, 'customer_id' => $member->id, 'customer' => $member->name]);
 // ملغاةٌ تنتظر قطعتُها جوابًا: لم يُتحقَّق منها، وإشعارٌ على ورقةٍ أو على ما سُدّد
 $put('b-unsure', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-unsurepair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-unsureduo', 'مكتمل', [[$duo, 1]]);

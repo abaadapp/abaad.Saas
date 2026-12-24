@@ -125,8 +125,6 @@ export async function run(def) {
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
-    // فرقٌ مقصودٌ أقرّه المالك: يُثبت ما في الطرفين كلُّه، ولا يُتجاوز
-    if (def.deliberate) { for (const wrong of def.deliberate(a, b)) diffs.push({ what: 'الفرقُ المقصود', laravel: wrong, node: '' }); return }
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     eq(`بوّابة ${i}`, a.portal, b.portal)

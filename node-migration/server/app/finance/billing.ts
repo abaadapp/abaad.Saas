@@ -102,7 +102,7 @@ export const bill = action(async (a) => {
   const customer = await a.x.one('select * from customers where business_id = $1 and id = $2 and deleted_at is null limit 1', [a.bid, key(a.c.http.params.customer)])
   if (!customer) throw new Missing('Customer')
   const ids = Object.values(data.order_ids as Row)
-  return guarded('order_ids', async () => {
+  return guarded(a.t, 'order_ids', async () => {
     const i = await consolidate(a, customer, ids.map(num), data)
     const number = (await a.x.one('select number from customer_invoices where id = $1', [i.id]))!.number
     return { to: routeUrl('admin.customerInvoices.show', { id: i.id }), toast: { msg: a.t('صدرت الفاتورة :n على :c طلبات', { n: number, c: ids.length }), type: 'success' } }

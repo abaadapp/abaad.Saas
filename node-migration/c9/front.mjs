@@ -56,7 +56,7 @@ if (process.argv[1] === import.meta.filename) {
         if (v.sql) for (const x of v.sql.split(/;\s*/)) await q(x)
         for (const [path, body] of v.post ? [['/admin/marketing/store', v.post], ['/admin/website/store/publish', {}]] : []) { const r = await raw(L, { path, method: 'POST', headers: head, body: JSON.stringify(body) }); if (r.status >= 400) { bad.push({ at: v.name, d: ['بذرةُ الشكل رُفضت: ' + r.body.toString().slice(0, 300)] }) } }
         const host = v.host ?? 'ribbon.abaadapp.om'
-        await go((v.host && !v.all ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml'] : [...PAGES(id), '/sitemap.xml', ...(v.more ?? [])]).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
+        await go((v.host && !v.all ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml', ...(v.more ?? [])] : [...PAGES(id), '/sitemap.xml', ...(v.more ?? [])]).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
       }
     }
     // الأبوابُ الثلاثةُ بالمضيف: التسعيرُ والطلبُ وكرتُ الهدية، بجلسةِ زائرٍ من النظام نفسه

@@ -8,7 +8,7 @@ import { instrument } from './instrument.mjs'
 import { compare, NODE, side } from './runner.mjs'
 import scenarios, { actorsOf } from './scenarios.mjs'
 import { reads } from './reads.mjs'
-import { id, L, N, OUT, POC, world } from './world.mjs'
+import { id, L, N, OUT, POC, rewind, world } from './world.mjs'
 // الجزءُ من نصّ الطفرة لا من رقمها: الرقمُ يتبدّل بتبدّل أيّ ملفّ، فتسقط طفراتٌ بين جزأين شُغّلا على نسختين
 const share = (m) => [...`${m.file}:${m.kind}:${m.text}:${m.to}`].reduce((n, c) => (n * 31 + c.codePointAt(0)) >>> 0, 7) % parts
 const opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
@@ -26,7 +26,7 @@ async function restart() {
   throw new Error('لم يُقلع الخادم: ' + readFileSync(resolve(POC, 'results/adonis-serve.log'), 'utf8').slice(-1500))
 }
 mkdirSync(KEEP, { recursive: true }); cpSync(DIR, KEEP, { recursive: true })
-const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), survived = [], untouched = []; let killed = 0, flaky = 0, list = []
+const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000), survived = [], untouched = []; let killed = 0, flaky = 0, dirty = true, list = []
 try {
   const sites = instrument(DIR)
   await restart()
@@ -47,14 +47,17 @@ try {
       if (day() !== began) throw new Error('انقلب يومُ مسقط أثناء التشغيل: الأحكامُ بعده باطلة — أعد التشغيل')
       const all = at.get(m.n) ?? []
       if (!all.length) { untouched.push(m); continue }
-      // القراءاتُ أسرع، ثمّ كتاباتٌ متفرّقةٌ من كلّ باب؛ ومن نجا يُعرض على كلّ ما يمرّ به حتى أربعين
-      const pick = LOCKS ? [...all, ...all, ...all] : LEFT || all.length <= 40 ? all : all.filter((_, i) => i % Math.ceil(all.length / 40) === 0)
+      // القراءاتُ أسرع، ثمّ كتاباتٌ متفرّقةٌ من كلّ باب؛ أربعون موزَّعةٌ أوّلًا، ثمّ كلُّ ما بقي ممّا يمرّ بها
+      const few = all.filter((_, i) => i % Math.ceil(all.length / 40) === 0), pick = LOCKS ? [...all, ...all, ...all] : [...few, ...all.filter((d) => !few.includes(d))]
       let dead = null
       for (const d of pick) {
         NODE.headers = { 'x-c11-mutant': String(m.n), 'x-c11-run': 'm' }
         // طفرةٌ لا يعود معها الردّ (اتّصالٌ لا يُردّ إلى المجمّع): قُتلت، والخادمُ يُعاد
         const shot = async () => {
         let timer; const late = new Promise((r) => { timer = setTimeout(() => r({ ok: false, hung: true }), 15000) })
+        // القراءةُ لا تعيد القاعدة بنفسها: ما كتبته طفرةٌ قبلها يُمحى أوّلًا وإلّا عُدَّ قتلًا
+        if (d.read && dirty) { await rewind(); dirty = false }
+        if (!d.read) dirty = true
         const work = side(N, d).then((n) => compare(d, d.l, n), () => ({ ok: false })), r = await Promise.race([work, late]); clearTimeout(timer)
         if (r.hung) { await restart(); await work }
         return r }

@@ -198,7 +198,7 @@ export default function scenarios(id) {
         see('سندُ استلامٍ حُذف بندُ أمره', 'admin_a', `/admin/inventory/receipts/${id.grn_part}`, `update goods_receipt_note_items set purchase_order_item_id = null where goods_receipt_note_id = ${id.grn_part}`),
         see('تصديرٌ بنصوصٍ مكرَّرةٍ وعريضة', 'admin_a', X + '?expected_business_id=1', `update suppliers set contact_person = 'مكرَّر', notes = 'مكرَّر', phone = '商店商店商店商店商店商店商店商店商店商店' where business_id = 1`),
         see('سنداتُ متجرٍ نقص حسابٌ من دفتره', 'admin_a', INV, `update accounts set system_key = null where business_id = 1 and system_key = 'direct_purchases'`),
-        seq('import/مورّدان بهاتفٍ واسمٍ واحد', 'admin_a', up(csv('الاسم,الهاتف,ملاحظات\nغير,95123456,بالهاتف\nتوأم,,بالاسم\n')), { before: `update suppliers set name = 'توأم', phone = '9512 3456' where business_id = 1` }),
+        seq('import/مورّدان بهاتفٍ واسمٍ واحد', 'admin_a', up(csv('الاسم,الهاتف,ملاحظات\nغير,95123456,بالهاتف\nتوأم,,بالاسم\n')), { before: [`update suppliers set name = 'توأم', phone = '9512 3456' where business_id = 1`, 'cluster suppliers using suppliers_pkey'] /* الاستعلامُ بلا ترتيب: أيُّ التوأمين أوّلًا يقرّره موضعُه في الجدول */ }),
         ...['Abdulaziz Alkhalid', 'Al Abdulaziz', 'Xxahmed Salem', 'Elsalem', 'Al'].map((name) => one('supplier/لاتينيّ ' + name, 'admin_a', S, { name })), one('supplier/اسمٌ أطولُ من عموده', 'admin_a', S, { name: 'س'.repeat(256) }),
       ]
     })(),

@@ -76,7 +76,7 @@ class APaperCarriesItsDocumentsTest extends TestCase
 
     private function pdf(string $name = 'أمر شراء.pdf'): UploadedFile
     {
-        return UploadedFile::fake()->create($name, 20, 'application/pdf');
+        return UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n%%EOF\n");
     }
 
     /* ═══════════════ الملاحظتان ═══════════════ */

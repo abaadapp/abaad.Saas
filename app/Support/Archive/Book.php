@@ -66,7 +66,7 @@ final class Book
 
     private function __construct(string $title, bool $rtl)
     {
-        $this->book = new Spreadsheet;
+        $this->book = \App\Support\Exports\TextOnlyBinder::spreadsheet();
         $this->sheet = $this->book->getActiveSheet();
         $this->sheet->setRightToLeft($rtl);
 

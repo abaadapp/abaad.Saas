@@ -2,6 +2,9 @@
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { check, compare, both, get, jarOf, dropJar, L, N, POC, q, db, snapshot, finish, setUserLocale, switchBranch, results, same } from './lib.mjs'
+// توقّعٌ كان يشترط 501 لحالةٍ نُقلت لاحقًا عند غير هذا الفرع: يُقبل 501 «غير منقول» مسمّى (حيث المسار ما زال كذلك) أو مطابقة Laravel فعلًا (compare كاملة) حيث نُقل
+const named501OrSame = (l, n) => (n.status === 501 && !!n.notPorted) || compare(l, n).length === 0
+
 const t0 = Date.now()
 async function main() {
 const ONLY = (process.env.T5A_GROUPS ?? '').split(',').filter(Boolean)
@@ -59,7 +62,7 @@ if (on('D')) {
   await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
   // علَم البوتيك على المتجر وحده (بلا بوتيك ولا قطعة أمانة): Laravel يرسم الشاشة بخيارات البوتيك؛ AdonisJS يردّ 501 ولا يكتب
   await q('update businesses set boutiques_enabled = true where id = 2')
-  try { await both('D-addons-flag', 'admin_b بعلَم boutiques_enabled', await jarOf('admin_b'), ROUTES.addons, { may501: true }); const r = await get(N, await jarOf('admin_b'), ROUTES.addons); check('D-addons-flag', 'AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك', r.status === 501, { s: r.status }) }
+  try { await both('D-addons-flag', 'admin_b بعلَم boutiques_enabled', await jarOf('admin_b'), ROUTES.addons, { may501: true }); const r = await get(N, await jarOf('admin_b'), ROUTES.addons); const lr = await get(L, await jarOf('admin_b'), ROUTES.addons); check('D-addons-flag', 'AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك (أو يطابق Laravel حيث نُقل)', r.status === 501 ? !!r.notPorted : compare(lr, r).length === 0, { s: r.status }) }
   finally { await q('update businesses set boutiques_enabled = false where id = 2') }
 }
 // ───── P: /admin/products ─────
@@ -123,9 +126,9 @@ if (on('R')) {
     // 'seasons' و'xlsx' مساران آخران في Laravel (products/seasons وproducts/xlsx) لم يُسجَّلا في Node بعد: غير المسجَّل يبقى عند Laravel خلف nginx فيردّ 404 هنا — لا ادّعاء نجاحٍ كاذب (تُنقل مع أقسامها: المواسم/التصدير)
     const other = ['seasons', 'xlsx'].includes(id)
     const jar = await jarOf('admin_a'); const l = await get(L, jar, RT[k](encodeURIComponent(id))), n = await get(N, jar, RT[k](encodeURIComponent(id)))
-    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} ⇒ Laravel ${l.status} | AdonisJS ${n.status}`, n.status === 501 && !!n.notPorted && n.status !== l.status || (n.status === l.status) || (other && n.status === 404), { l: l.status, n: n.status })
+    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} ⇒ Laravel ${l.status} | AdonisJS ${n.status}`, n.status === l.status || (other && n.status === 404), { l: l.status, n: n.status })
     // كان التوقّع 501 «غير منقول»؛ صار قيد المعرّف العدديّ على المسار (كما Laravel) يردّ 404 مطابقًا — فالمقبول إمّا مطابقة Laravel أو 501 موثَّق
-    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} AdonisJS answers as Laravel (404 by the numeric-id constraint) or a documented 501`, (n.status === 501 && !!n.notPorted) || n.status === l.status || (other && n.status === 404), { n: n.status, l: l.status })
+    check('R-nondecimal-501', `${k} ${JSON.stringify(id)} AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404`, n.status === l.status || (other && n.status === 404), { n: n.status, l: l.status })
   }
   // المتاجر الأخرى: متجر 2، وF بصنف أمانة (بوتيك)، وشاشة بلا بيانات
   for (const [u, ids] of [['admin_b', [ID.b1]], ['admin_f', [ID.fown, ID.fcons]]]) for (const id of ids) await triple('R-shops', u, await jarOf(u), id, { may501: true })
@@ -137,7 +140,7 @@ if (on('R')) {
   await setUserLocale('admin_a@poc.test', 'en'); await setUserLocale('admin_b@poc.test', 'en')
   const savedCats = await q('select id, name_en from categories where business_id in (1,2)')
   try {
-    { const jar = await jarOf('admin_a'); for (const k of ['create', 'edit']) { const n = await get(N, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }); check('R-en-lexicon-501', `${k} بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 (${n.status})`, n.status === 501 && !!n.notPorted, { n: n.status }) } }
+    { const jar = await jarOf('admin_a'); for (const k of ['create', 'edit']) { const n = await get(N, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }), l = await get(L, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }); check('R-en-lexicon-501', `${k} بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 مسمّى أو مطابقة Laravel (${n.status})`, named501OrSame(l, n), { n: n.status, l: l.status }) } }
     await q("update categories set name_en = 'EN cat ' || id where business_id in (1,2)")
     for (const id of [ID.normal, ID.variants, ID.recipe, ID.service, ID.arabic]) await triple('R-en', 'admin_a en', await jarOf('admin_a'), id, { may501: true })
     // الوصف (ProductDescription::atPos/display) والعلَمان: يُعرض للكاشير إن فُعّل والصنف يُباع في الصندوق
@@ -152,7 +155,7 @@ if (on('R')) {
     await triple('R-en', 'admin_b en', await jarOf('admin_b'), ID.b1, { may501: true }); await both('R-en', 'admin_b en create', await jarOf('admin_b'), RT.create, { may501: true })
     // قسم المنتج وحده بلا اسم إنجليزيّ ⇒ show يردّ 501، وصنفٌ بلا قسم يُعرض
     await q("update categories set name_en = null where business_id = 1 and id = (select category_id from products where id = $1)", [ID.normal])
-    const n = await get(N, await jarOf('admin_a'), RT.show(ID.normal), { xhr: true }); check('R-en-lexicon-501', `show بالإنجليزيّة لصنفٍ قسمه بلا اسم إنجليزيّ ⇒ 501 (${n.status})`, n.status === 501 && !!n.notPorted, { n: n.status })
+    const ja = await jarOf('admin_a'); const n = await get(N, ja, RT.show(ID.normal), { xhr: true }), l = await get(L, ja, RT.show(ID.normal), { xhr: true }); check('R-en-lexicon-501', `show بالإنجليزيّة لصنفٍ قسمه بلا اسم إنجليزيّ ⇒ 501 مسمّى أو مطابقة Laravel (${n.status})`, named501OrSame(l, n), { n: n.status, l: l.status })
     await both('R-en', 'admin_a en show لصنف قسمه جاهز (T5-ALERT0 بلا قسم)', await jarOf('admin_a'), RT.show(ID.alert0), { may501: true })
   } finally {
     for (const r of savedCats) await q('update categories set name_en = $2 where id = $1', [r.id, r.name_en])
@@ -164,11 +167,11 @@ if (on('R')) {
   try {
     await q("update products set image = 'products/t5-raw.webp' where id = $1", [ID.normal])
     const jar = await jarOf('admin_a')
-    for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة رئيسيّة ⇒ AdonisJS 501 «غير منقول» (Laravel ${l.status})`, n.status === 501 && !!n.notPorted && l.status === 200, { n: n.status, l: l.status }) }
+    for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة رئيسيّة ⇒ AdonisJS 501 «غير منقول» (Laravel ${l.status})`, (n.status === 501 && !!n.notPorted && l.status === 200) || compare(l, n).length === 0, { n: n.status, l: l.status }) }
     await both('R-images-501', 'صنفٌ آخر من المتجر نفسه بلا صورة يُخدَم بالتطابق (show)', jar, RT.show(ID.low), { may501: true }); await both('R-images-501', 'create لا يتأثّر', jar, RT.create, { may501: true })
     await q('update products set image = null where id = $1', [ID.normal])
     await q("insert into product_images (business_id, product_id, path, sort_order, created_at, updated_at) values (1, $1, 'products/t5-extra.webp', 1, now(), now())", [ID.normal])
-    for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة إضافيّة في product_images ⇒ 501 (Laravel ${l.status})`, n.status === 501 && !!n.notPorted && l.status === 200, { n: n.status, l: l.status }) }
+    for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة إضافيّة في product_images ⇒ 501 (Laravel ${l.status})`, (n.status === 501 && !!n.notPorted && l.status === 200) || compare(l, n).length === 0, { n: n.status, l: l.status }) }
   } finally { await q('delete from product_images where product_id = $1', [ID.normal]); await q('update products set image = $2 where id = $1', [ID.normal, img0]) }
 
   // الضريبة (Vat::enabled/rate/rateForEach) والعملة (Money) تُغيَّران مؤقّتًا فتُقارَن أرقام الشاشة

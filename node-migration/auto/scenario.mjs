@@ -121,6 +121,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const stamps = async () => new Map((await q("select key, value from cache where key like '%live-stamp:%'")).map((r) => [r.key, r.value]))
   for (const side of ['laravel', 'node']) {
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
+    for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
     const s0 = await stamps()
     res[side] = await runSide(side, def, vars, jar, mutate)
     const s1 = await stamps(); live[side] = [...s1].filter(([k, v]) => s0.get(k) !== v).map(([k, v]) => `${k} ${/^s:(\d+):/.exec(v)?.[1]}`).sort()

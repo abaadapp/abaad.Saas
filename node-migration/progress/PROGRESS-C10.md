@@ -1,7 +1,7 @@
 # PROGRESS C10 — Authentication, account recovery, merchant shell pages
 
 ## 1. Updated
-Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; unification with C5 waits for C5 (§7)
+Updated: 2026-12-24 · base `migration/base-2` + merged `c2-reports` (brings main and the new `laravel-ref`), `c7-finance`, `c8-orders`, `c12-platform-accounts`, `c14-products`, `c4-settings` (`d96517e30`), `c16-whatsapp` (`5e0ea80b5`) (ports reused, not repeated) · status: the four security fixes are in Node and on a Laravel branch that waits for approval (§6); the bell is complete; C5 is unifying the shared classes (§7)
 
 ## 2. Done (verified)
 All 66 routes of the scope are registered in Node (`c10/routes.md`, generated): 56 by C10 (`server/start/routes_c10.ts`), the rest by their owners (8 exports and dashboard stats: C2; addons page: L-T5B).
@@ -35,7 +35,7 @@ Measured after merging C4 and C16, against the fixed Laravel (§6). The suites w
 Two earlier `run-all` attempts do not count: one ran with a hook that removed T4's branches screen (t4, t4b, t4c red; hook corrected), one while PostgreSQL was stopped by my own clean-up command.
 
 ## 3. In progress · Next
-Waiting for others: the owner's approval to merge the Laravel fix; C5's change to the shared till/limiter code; C4's use of `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
+Waiting for others: the owner's approval to merge PR #481; C5's change to the shared till/limiter code (being made); C4's use of `checkOtp`, `issueOtp`, `withheld` (exported) and, after the merge, `permissionList`. After the merge: resync `laravel-ref`, drop `c10/laravel-fix.patch`, run the recovery, reset and backup suites again.
 
 ## 4. Not complete / debt
 - Bell: the three missing sources are now ported (own WhatsApp number, links sent by the team, till printers). The till alerts stay behind `POS_TILL_HEALTH_BELL`, off by default as in Laravel.
@@ -66,7 +66,7 @@ The feed is the one page where Node is not faster; caching it as Laravel does is
 
 ## 6. Findings in Laravel
 ### Security: fixed on a branch, waiting for the owner's approval to merge
-Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (head `4c6099537`: the fix is `18b8e2f8b`, with main `768068b8e` merged into the branch; no PR opened, nothing merged into main or deployed). **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
+Ordered by the owner on 2026-12-24. **Laravel: `origin/fix/account-recovery-and-restore`** (head `219e9063b`, on main `768068b8e`), **draft PR [abaadapp/abaad.saas#481](https://github.com/abaadapp/abaad.Saas/pull/481)**; nothing merged into main or deployed. **Node: the same fixes on this branch**, compared with the fixed Laravel (`c10/laravel-fix.patch` is applied to the test copy of `laravel-ref` until main contains the fix).
 
 | # | Problem | Fix | Test that fails on main and passes on the branch |
 |---|---|---|---|
@@ -80,7 +80,11 @@ Compatibility: old backups need no conversion, including those taken after a dam
 
 Behaviour the owner will notice: the code screen no longer shows the masked mailbox; the text says "if this account has a verified recovery email". Recovery attempts open during the deploy must be started again.
 
-Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. After merging the newest main: 129 tests of these parts again, on SQLite and on PostgreSQL, all pass. **The whole Laravel suite was not run.**
+Tests run on the Laravel branch: the 19 new ones on SQLite and PostgreSQL, 218 existing test files that touch these parts (3,637 tests, all pass; three expectations changed on purpose), 69 front-end tests, type check. After merging the newest main: 129 tests of these parts again, on SQLite and on PostgreSQL, all pass. 
+
+**The whole Laravel suite ran in CI on `219e9063b` (2026-12-24): all 26 checks pass.** SQLite: 14,694 tests, 0 failures, 363 skipped. PostgreSQL: 14,694 tests, 0 failures, 6 skipped. Front end: 1,515 and 1,486 tests pass. `phpunit --list-tests` gives the same 14,694.
+`EveryMerchantStillEntersWorksAndRestoresTest` (8) covers three kinds of existing merchant and one who signed up by himself: owner and employees sign in, keep the same permissions before and after a restore, and recover their passwords.
+The first CI run (`32884b2da`) failed in `sqlite-shards (0)`. Cause, reproduced on main as well: `AnImportedFileIsReadAsDataNeverRunTest` set a 30-second limit on the PHPUnit process and never lifted it, so the process died inside other test files. The branch lifts it after the read (`219e9063b`, one test file).
 
 ### Other
 In `docs/LARAVEL-DIFFERENCES.md` C10-1…C10-9: shared unnamed throttle counter (10 live-stamp reads make the first archive or addon request 429), support ticket number race gives 500, `identity_confirmed_at` moves 4 hours after a restore, a race can open two cycles of one bell task, an expired session can be lost while it is renewed.

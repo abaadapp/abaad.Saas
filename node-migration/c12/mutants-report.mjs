@@ -38,7 +38,7 @@ const c = 'controllers/', s = 'support/', R = [
   [c + 'documents.ts', /problems\.length/, null, 'D', '`Forms.problems` و`Templates.problems` متتاليان بالمفتاح والنصّ نفسيهما'], 
   [c + 'documents.ts', /severity/, null, 'E', 'لا خطأَ غيرَ خطأ القاعدة ينفلت من الإصدار في هذا الطريق'], [c + 'documents.ts', /if \(changed\) await/, null, 'D', '`recordVersion` يتجاوز الإصدارَ المسجَّل بنفسه'], [c + 'documents.ts', /role !== 'super_admin'/, null, 'D', 'حارسُ المسار (role:super_admin) قبله؛ والأدوارُ كلُّها في roles.md'],
   [c + 'exports.ts', /Date\.now\(\) \+ 60000/, null, 'E', 'Max-Age=60 في الكعكة نفسِها يغلب Expires (RFC 6265 §5.3)، وفرقُ الميلّي ثانية يُقصّ'],
-  [c + 'files.ts', /!orders\.length/, null, 'D', '`addendumBlockers` يقول الجملةَ نفسَها لقائمةٍ فارغة'], [c + 'files.ts', /mimeOf/, null, 'N', 'الرفعُ لا يقبل إلّا الأنواعَ التي يعرفها mimeOf'],
+  [c + 'files.ts', /!orders\.length/, null, 'D', '`addendumBlockers` يقول الجملةَ نفسَها لقائمةٍ فارغة'],
   [c + 'pages.ts', /purgeEnabled/, null, 'F', 'صفحةُ سجلّ الحذف'], [c + 'pages.ts', /q !== ''/, null, 'E', '`ilike \'%%\'` يطابق كلَّ صفّ: رقمُ الطلب والاسمُ غيرُ فارغين'],
   [c + 'plans.ts', /business\.plan_id \?\? 0/, null, 'E', 'صفرٌ أو واحد: لا يفترقان إلّا لمتجرٍ بلا باقةٍ يُنقل إلى الباقة 1 وهو فوق سقوفها، ومتجرٌ بلا باقةٍ لا اشتراكَ جاريًا له يُعدَّل'],
   [c + 'signup.ts', /pdf_error/, null, 'N', '`SignupDocuments::archive` يكتب السببَ دائمًا مع failed'], [c + 'signup.ts', /<= 0 \? 'waived'/, null, 'D', '`PlatformPaper` يعدّ ما مجموعُه صفرٌ معفًى بنفسه (total <= 0)'],

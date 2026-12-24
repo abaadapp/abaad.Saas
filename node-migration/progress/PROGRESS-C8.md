@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 18:55 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 19:05 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -47,7 +47,8 @@
    **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
 
 3. **In progress**
-   - **A real fault in Node, found with the policies on and fixed:** correcting a boutique line after delivery answered 500 (`syncOriginalAttributes`, called by `BoutiqueMoney`, was missing from the library). The transaction rolled back, nothing was written; no shop can reach it while the policies are closed. My earlier «608, 0 different» with all 13 on did not contain the full journeys, which is why it was not seen. Rerun pending.
+   - **A real fault in Node, found with the policies on and fixed:** correcting a boutique line after delivery answered 500 (`syncOriginalAttributes`, called by `BoutiqueMoney`, was missing from the library). The transaction rolled back, nothing was written; no shop can reach it while the policies are closed. My earlier «608, 0 different» with all 13 on did not contain the full journeys, which is why it was not seen. Rerun on C13's shared copy: that journey no longer fails; the full count is still to come.
+   - **With the policies on, issuing the month's sheet answers C14's named 501** (`products/support/boutique_sheets.ts:207`, «boutique sale accrual»). Refused, nothing written. So with all 13 on, sheets are not equal in Node, only refused, and the three sheet races under the policies prove nothing for Node there (both orders are refused alike). With today's policies the sheets are equal and those races are real.
    - **A fault in my comparison, found by C6:** `c8/runner.mjs` ignored every header difference on panel replies below 400. Removed. So «writes 0 different» above did not cover those headers; all writes ran again with it: 1,375 scenarios, no header difference on any successful reply. 12 boutique journeys failed with a 500 because that slot lacked the `sharp` package; with it installed the 24 journeys give 0 differences. File, export and portal replies compared their headers separately and are not affected.
    - C8's full suite on `f6b08ba40` (clean slot, merged tree): services 31,561, access 1,625, pages 3,016, writes 1,363: 0 different. Races 248: one pair, two corrections of one line; it is Laravel's own guard (the second is refused, nothing written). More rounds then found **ج٨-٨, a fault in live Laravel**: a correction and a cancel at the same moment take too many points from the customer, or give back too many when they paid with points. Fix approved by the owner: draft abaadapp/abaad.Saas#489 (`0b748c862`), not merged; tested with #488 merged. Races again with the improved report: 248, 0 unexplained. Pages again after `5c87097a1`: 3,016, 0 different. Sent to C13 as `82e11c0dd`.
    - Mutants of the generated edit code: running.

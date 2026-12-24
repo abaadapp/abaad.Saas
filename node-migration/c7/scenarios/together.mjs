@@ -10,6 +10,8 @@ const month = post('/admin/payroll', { period: '2026-12' }), go = post('/admin/p
 const screens = ['/admin/finance', '/admin/finance/summary?range=month', '/admin/finance/summary?range=all', '/admin/finance/dues', '/admin/finance/transactions', '/admin/finance/journal', '/admin/finance/chart', '/admin/finance/statement', '/admin/payroll/payments', I].map((p) => step('GET', p))
 const mode = (m, b = 1) => [`delete from settings where business_id = ${b} and key = 'supplier_bills.mode'`, `insert into settings (business_id, key, value, created_at, updated_at) values (${b}, 'supplier_bills.mode', '{"mode":"${m}","since":"2026-12-01T00:00:00+04:00"}', now(), now())`]
 const one = (name, prep, ...steps) => S(name, 'admin_a', prep, ...steps)
+// لحظةُ الإقرار بالتكرار نصٌّ داخل JSON، لا عمودُ وقتٍ تعرفه الأداة
+const masked = (d) => ({ ...d, normalise: { mask: [{ table: 'expenses', column: 'overlap_ack', regex: '"at":"[^"]*"', replace: '"at":"«now»"', reason: 'وقت الإقرار لحظة الطلب' }] } })
 export default [
   // ── المصروفُ من البنك: كان 501 لكلّ متجرٍ له حسابٌ بنكيّ
   ...['بطاقة', 'تحويل بنكي', 'تحويل', 'شيك', 'بنك', ' شيك '].map((m) => one(`مصروف/${m}`, [], spend({ method: m }))),
@@ -23,12 +25,12 @@ export default [
   one('مصروف/بمفتاحه-مرّتين', [], spend({ request_key: 'c7-exp-0001' }), spend({ request_key: 'c7-exp-0001' }), spend({ request_key: 'c7-exp-0001', amount: '45.506' })), one('مصروف/بمفتاحه-معًا', [], { parallel: [1, 2, 3, 4].map(() => spend({ request_key: 'c7-exp-0001' })) }), one('مصروف/معًا', [], { parallel: ['1.001', '2.002', '3.003'].map((amount) => spend({ amount })) }),
   one('مصروف/وبُدّل-الرئيسيُّ-وهو-ينتظر', [], { ...spend(), hold: ['select id from businesses where id = 1 for update', `update bank_accounts set is_primary = (coalesce(bank_name, '') = 'NBO') where business_id = 1`] }),
   // ── متجرُ سعود من أوّل الشهر إلى آخره: سندٌ يُعتمد ويُدفع من بنكٍ يُختار، وآخرُ على دفعات، ومصروفاتٌ من البنك والصندوق، ورواتب، ثمّ الشاشات
-  S('سعود/شهرٌ-كامل', SAUD, saud, ...banks, cash, bill('Z-1'), approve('bill', { pay_now: 1, pay_from: 'bank', bank_account_id: '{{b2}}' }), approve('bill'), bill('Z-2', { subtotal: '100.105', tax: '5.005' }), approve('bill2'),
+  masked(S('سعود/شهرٌ-كامل', SAUD, saud, ...banks, cash, bill('Z-1'), approve('bill', { pay_now: 1, pay_from: 'bank', bank_account_id: '{{b2}}' }), approve('bill'), bill('Z-2', { subtotal: '100.105', tax: '5.005' }), approve('bill2'),
     pay('bill2', 'c7-pay-0001', '40.001', { bank_account_id: '{{b1}}' }), pay('bill2', 'c7-pay-0001', '40.001', { bank_account_id: '{{b1}}' }), pay('bill2', 'c7-pay-0002', '0.001', { from: 'cash' }), pay('bill2', 'c7-pay-0003', '999'), spend(), spend({ method: 'نقدي', amount: '3.001', type: 'صيانة' }), spend({ type: 'مشتريات', amount: '105.110' }), spend({ type: 'مشتريات', amount: '105.110', acknowledge_overlap: true, overlap_reason: 'غيرُه' }),
-    month, go, go, wages(), wages(), ...screens),
+    month, go, go, wages(), wages(), ...screens)),
   S('سعود/اعتمادٌ-معًا', SAUD, saud, ...banks, bill('Z-1'), { parallel: [1, 2, 3].map(() => approve('bill', { pay_now: 1, pay_from: 'bank', bank_account_id: '{{b2}}' })) }), S('سعود/سدادٌ-معًا-بمفتاح', SAUD, saud, ...banks, bill('Z-1'), approve('bill'), { parallel: [1, 2, 3].map(() => pay('bill', 'c7-pay-0001', '100.001')) }),
   S('سعود/سدادٌ-معًا-فوق-الباقي', SAUD, saud, ...banks, bill('Z-1'), approve('bill'), { parallel: [1, 2, 3].map((i) => pay('bill', 'c7-pay-000' + i, '200.001')) }), S('سعود/رواتبُ-تُعتمد-وتُصرف-معًا', SAUD, saud, ...banks, month, { parallel: [go, go, go] }, { parallel: [wages(), wages(), wages()] }),
-  S('سعود/من-البنك-معًا', SAUD, saud, ...banks, bill('Z-1'), approve('bill'), month, go, { parallel: [wages(), pay('bill', 'c7-pay-0001', '100.001'), spend(), spend({ amount: '7.007', method: 'بطاقة' })] }, ...screens.slice(0, 5)),
+  S('سعود/من-البنك-معًا', SAUD, saud, ...banks, bill('Z-1'), approve('bill'), month, go, { parallel: [wages(), pay('bill', 'c7-pay-0001', '100.001'), spend(), spend({ amount: '7.007', method: 'بطاقة' })] }),
   // ── ومتجرٌ عاديّ بطريقتَي السندات
-  ...['monthly', 'direct'].map((m) => one(`عاديّ/${m}`, [...mode(m), ...ins('suppliers', at, { id: ids.supplier, business_id: 1, name: 'ورد' })], bill('Z-1', { purchase_nature: 'operating', expense_type: 'إيجار' }), approve('bill', m === 'direct' ? { pay_now: 1, pay_from: 'bank' } : {}), pay('bill', 'c7-pay-0001', '100.001'), spend({ amount: '315.006' }), spend({ amount: '315.006', acknowledge_overlap: true }), post('/admin/payroll/{{dec}}/approve'), ...screens)),
+  ...['monthly', 'direct'].map((m) => masked(one(`عاديّ/${m}`, [...mode(m), ...ins('suppliers', at, { id: ids.supplier, business_id: 1, name: 'ورد' })], bill('Z-1', { purchase_nature: 'operating', expense_type: 'إيجار' }), approve('bill', m === 'direct' ? { pay_now: 1, pay_from: 'bank' } : {}), pay('bill', 'c7-pay-0001', '100.001'), spend({ amount: '315.006' }), spend({ amount: '315.006', acknowledge_overlap: true }), post('/admin/payroll/{{dec}}/approve'), ...screens))),
 ]

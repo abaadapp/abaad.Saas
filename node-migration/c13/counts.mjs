@@ -22,7 +22,7 @@ const MUTATED = JSON.parse(readFileSync(new URL('./mutated.json', import.meta.ur
 const names = new Set(MUTATED.flatMap((f) => { const src = readFileSync(new URL('../server/start/' + f, import.meta.url), 'utf8'); return [...src.matchAll(/['"]([a-z][\w.-]+)['"]\s*:\s*(?:\[|at\()/gi)].map((m) => m[1]) }))
 for (const n of JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).names) names.add(n)
 const mutated = (r) => names.has(r.name)
-const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props
+const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props.filter((g) => !g.clock)
 /** a merchant page whose shared props are still cut out of every comparison */
 const cut = (r) => r.method === 'GET' && r.inertia_components?.length && gaps.some((g) => !g.except_url || !new RegExp(g.except_url).test(r.uri))
 const ST = ['complete', 'partial501', 'registered-untested', 'not-ported']

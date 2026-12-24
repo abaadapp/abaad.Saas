@@ -22,7 +22,7 @@ const page = async (base, jar, path, partial) => {
 const diff = (a, b, at = '') => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = diff(a[k], b[k], `${at}.${k}`); if (d) return d } return `${at} (ترتيبُ المفاتيح)` } return `${at}: ${JSON.stringify(a)?.slice(0, 110)} | ${JSON.stringify(b)?.slice(0, 110)}` }
 /** ساعةُ الطلب نفسِه (liveStamp.at): ثوانٍ بين السؤالين؛ وما بعُد يبقى فرقًا */
 const secs = (v) => { const m = /^(\d\d):(\d\d):(\d\d)$/.exec(v ?? ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : NaN }
-const sameClock = (p, q) => { if (p?.at && q?.at && Math.abs(secs(p.at) - secs(q.at)) <= 20) q.at = p.at }
+const sameClock = (p, q) => { if (p?.at && q?.at && Math.abs(secs(p.at) - secs(q.at)) <= 20) q.at = p.at; if (p?.now && q?.now && Math.abs(Date.parse(p.now) - Date.parse(q.now)) <= 20000) q.now = p.now }
 const unhost = (x) => JSON.parse(JSON.stringify(x ?? null).replaceAll(L, 'H').replaceAll(N, 'H'))
 let n = 0; const bad = {}, seen = new Set()
 await Promise.all(WHO.map(async (who) => {

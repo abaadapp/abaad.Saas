@@ -77,6 +77,7 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.preparation.remove': [C, 'preparationRemove'],
   'admin.customerInvoices.preparation.activate': [C, 'preparationActivate'],
 
+  'paper.show': [V, 'paper'],
   'signup-quote.show': [V, 'quote'],
   'platform-invoice.show': [V, 'invoice'],
   'documents.sign': [V, 'signPage'],

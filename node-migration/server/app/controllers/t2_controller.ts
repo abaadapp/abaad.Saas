@@ -1,6 +1,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
 import { stampLive } from '../settings/activity.js'
+import { failed, isDatabase } from '../invoices/kit.js'
 import { overlapSuspects } from '../t2/overlap.js'
 import { phpJson } from '../t3/sale.js'
 import { tr } from '../t5/lang.js'
@@ -86,11 +87,13 @@ export default class T2Controller {
       if (e instanceof KeyReused) return await fail({ amount: [M.key_reused] })
       if (e instanceof NotPorted) return ctx.response.status(501).send('T2: not ported — ' + e.message)
       // postingFailed: السبب يُقيَّد في سجلّ النشاط خارج المعاملة الساقطة، والرسالة تعود على حقل المبلغ
-      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + String((e as any)?.message ?? e), 'pencil', 'info')
+      // خطأُ القاعدة يُقيَّد ولا يُعرض نصُّه ولا يُكتب في سجلّ النشاط (‎Refusal::message‎ من C6)
+      const hidden = isDatabase(e) ? failed(e, (key) => tr(locale, key)) : null
+      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + (hidden ?? String((e as any)?.message ?? e)), 'pencil', 'info')
       await stampLive(db, user.business_id as number) // كتابةُ activity_logs تحرّك ختم المتجر في Laravel (LiveStamp::flush عند الانتهاء)
       if (e instanceof Refused) return await fail({ amount: [e.message] })
       ctx.response.header('X-T2-Error', String((e as any)?.code ?? 'error'))
-      return await fail({ amount: [M.failed] })
+      return await fail({ amount: [hidden ?? M.failed] })
     } finally {
       client.release()
     }

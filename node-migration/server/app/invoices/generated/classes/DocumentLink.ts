@@ -23,5 +23,9 @@ export class DocumentLink extends R.Model {
   business(): any {
     return R.call(this, 'belongsTo', ['App\\Models\\Business'])
   }
+
+  linkable(): any {
+    return R.call(this, 'morphTo', [])
+  }
 }
 R.register(DocumentLink)

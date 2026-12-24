@@ -1,4 +1,5 @@
 /** C2 — باب صفحات التقارير: الحرّاس (t4)، ميزةُ الباقة، قراءةُ الرابط كما يراه Laravel بعد وسائطه، والردود. قراءةٌ فقط. */
+import { sealHeaders } from '../settings/headers.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { expectsJson, guard, localeFor, renderShell } from '../controllers/t4_controller.js'
@@ -161,6 +162,7 @@ export async function open(
   if (opts.export) {
     const bad = await staleExport(ctx, auth)
     if (bad) {
+      sealHeaders(ctx, () => true) // رُدّ بعد وسيط الأمان وقبل بابِ T4 الذي يكتبها
       const message = t(
         bad.locale,
         'تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'

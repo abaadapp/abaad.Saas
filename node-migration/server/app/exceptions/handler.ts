@@ -33,6 +33,8 @@ export default class HttpExceptionHandler extends ExceptionHandler {
   async handle(error: unknown, ctx: HttpContext) {
     // استثناءات HTTP (مسار غير موجود 404 …) تُعرض بصفحة Laravel بدل صفحة التصحيح؛ ولا نكشف نصّ الاستثناء إلا في 403 (رسالة abort)
     const status = (error as any)?.status
+    // مسارٌ لا يطابق شيئًا لا يبلغ بابًا يكتبها: Symfony تكتبها على كلّ ردّ (رقعةُ C6: c6/proposals/headers.patch)
+    if (!ctx.response.getHeader('cache-control')) ctx.response.header('Cache-Control', 'no-cache, private')
     if (typeof status === 'number' && hasErrorPage(status) && status !== 500) {
       ctx.response.status(status).removeHeader('content-type')
       ctx.response.send(status === 403 ? String((error as any)?.message ?? '') : '')

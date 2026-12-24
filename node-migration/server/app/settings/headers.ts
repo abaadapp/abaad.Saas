@@ -32,7 +32,10 @@ export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
     // ‎url('/')‎ في Laravel بلا شرطةٍ أخيرة
     if (has('location'))
       response.header('Location', has('location').replace(/^(\w+:\/\/[^/]+)\/$/, '$1'))
-    if (has('cache-control') === '') response.header('Cache-Control', 'no-cache, private')
+    // ‎ResponseHeaderBag::computeCacheControlValue‎: الغائبُ «no-cache, private»، وما لم يُسمِّ نطاقَه يُزاد له «private»
+    const cache = has('cache-control')
+    if (cache === '') response.header('Cache-Control', 'no-cache, private')
+    else if (!/(^|[\s,])(public|private|s-maxage)\b/.test(cache)) response.header('Cache-Control', `${cache}, private`)
     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
     else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
     response.removeHeader('Vary')

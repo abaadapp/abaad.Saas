@@ -14,7 +14,7 @@ export async function panelData({ x, bid }: Pick<F, 'x' | 'bid'>) {
   const trial = await trialBalance(x, bid)
   const balances = new Map(trial.accounts.map((a) => [a.id, a.balance]))
   const used = new Set((await x.q('select id from accounts a where business_id = $1 and exists (select 1 from journal_lines l where l.account_id = a.id)', [bid])).map((r) => r.id))
-  const parents = new Set(accounts.map((a) => a.parent_id).filter((p) => p !== null))
+  const parents = new Set(accounts.map((a) => a.parent_id))
   return {
     accounts: accounts.map((a) => ({
       id: a.id,
@@ -24,7 +24,7 @@ export async function panelData({ x, bid }: Pick<F, 'x' | 'bid'>) {
       type: a.type,
       normal_side: a.normal_side,
       active: a.active,
-      system: a.system_key !== null && a.system_key !== '' && a.system_key !== '0',
+      system: Boolean(a.system_key),
       is_parent: parents.has(a.id),
       has_lines: used.has(a.id),
       balance: balances.get(a.id) ?? 0,
@@ -35,13 +35,11 @@ export async function panelData({ x, bid }: Pick<F, 'x' | 'bid'>) {
 }
 export const index = async (f: F): Promise<Reply> => ({ page: 'Admin/Finance/Chart', props: await panelData(f) })
 
-const blank = (v: unknown) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '')
 const hasLines = (f: F, accountId: number) => f.x.has('select 1 from journal_lines where account_id = $1 limit 1', [accountId])
 
 /** أبٌ يرحّل إليه النظام، أو عليه قيود، لا يصير أبًا: الحسابُ الذي تحته فروعٌ لا يقبل قيدًا */
 async function parentRefusal(f: F, parentId: unknown): Promise<string | null> {
-  if (blank(parentId)) return null
-  const parent = await f.x.one('select * from accounts where business_id = $1 and id = $2 limit 1', [f.bid, parentId])
+  const parent = await f.x.one('select * from accounts where business_id = $1 and id = $2 limit 1', [f.bid, parentId ?? null])
   if (!parent) return null
   if (parent.system_key)
     return f.t('«:name» يرحّل إليه النظام تلقائيًّا — والحسابُ الذي تحته فروعٌ لا يقبل قيدًا. اجعله أختًا له لا ابنًا.', { name: parent.name })

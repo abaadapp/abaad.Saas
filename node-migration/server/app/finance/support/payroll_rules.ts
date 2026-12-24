@@ -9,12 +9,11 @@ const fixed3 = (v: number) => {
 }
 /** PayrollMoney::of — نصٌّ عشريّ إلى بيسةٍ صحيحة، نصفُها يُجبر بعيدًا عن الصفر */
 export function of(value: unknown): number {
-  if (value === null || value === undefined || value === '') return 0
   let s = typeof value === 'string' ? trim(value) : fixed3(Number(value))
-  if (/e/i.test(s) || !/^[+-]?\d*(?:\.\d*)?$/.test(s) || s === '' || s === '.') s = fixed3(num(s))
+  if (!/^[+-]?\d*(?:\.\d*)?$/.test(s)) s = fixed3(num(s)) // أُسّيّةٌ أو ليست رقمًا؛ والفارغُ صفر
   const negative = s.startsWith('-')
   const [whole, frac = ''] = s.replace(/^[+-]+/, '').split('.')
-  const baisa = Number(whole || '0') * 1000 + Number(frac.slice(0, 3).padEnd(3, '0')) + (frac.length > 3 && Number(frac[3]) >= 5 ? 1 : 0)
+  const baisa = Number(whole || '0') * 1000 + Number(frac.slice(0, 3).padEnd(3, '0')) + (Number(frac[3]) >= 5 ? 1 : 0)
   return negative && baisa !== 0 ? -baisa : baisa
 }
 /** PayrollMoney::dec */
@@ -29,7 +28,7 @@ export const percent = (baisa: number, rate: string): number => Number((BigInt(b
 /** PayrollMoney::divide */
 export const divide = (baisa: number, by: number): number => Math.trunc((baisa * 2 + by) / (by * 2))
 /** EndOfService::accrual — شهرٌ عن كلّ سنة */
-export const eosbAccrual = (basic: number): number => (basic > 0 ? divide(basic, 12) : 0)
+export const eosbAccrual = (basic: number): number => divide(Math.max(0, basic), 12)
 
 /** SocialProtection::compute */
 export function socialProtection(rows: Row[], basic: number, allowances: number): { employer: number; employee: number } {
@@ -43,7 +42,7 @@ export function socialProtection(rows: Row[], basic: number, allowances: number)
 }
 
 type T = (text: string, replace?: Record<string, string | number>) => string
-const empty = (v: unknown) => v === null || v === undefined || v === '' || v === '0' || v === 0 || v === false
+const empty = (v: unknown) => v === null || v === undefined || v === '' || v === '0' || v === 0
 /** PenaltyRules::problem — ‎[الحقل، السبب]‎ أو null */
 export function penaltyProblem(t: T, item: Row, basic: number, daysInMonth: number): [string, string] | null {
   for (const field of ['penalty_notice_on', 'penalty_hearing_on', 'penalty_days'])

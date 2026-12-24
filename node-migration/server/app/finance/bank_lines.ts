@@ -79,7 +79,7 @@ async function reconcile(f: F, account: Row | null): Promise<number> {
   await x.q(`update bank_statement_lines set transaction_id = null, match_status = $${own.length + 1}, updated_at = $${own.length + 2} where ${mine}`, [...own, Bank.UNMATCHED, stamp()])
   const held = (await x.q('select transaction_id as t from bank_statement_lines where business_id = $1 and transaction_id is not null', [bid])).map((r) => r.t)
   const { where, values } = await Bank.transactionsWhere(x, bid, id)
-  const transactions = await x.q(`select * from transactions where ${where}${held.length ? ` and not (id = any($${values.push(held)}))` : ''}`, values as any[])
+  const transactions = await x.q(`select * from transactions where ${where} and not (id = any($${values.push(held)})) order by id asc`, values as any[])
   const lines = await x.q(`select * from bank_statement_lines where ${mine} order by date asc, id asc`, own)
   const pairs: { line: Row; trx: Row; days: number }[] = []
   for (const line of lines) {
@@ -92,7 +92,8 @@ async function reconcile(f: F, account: Row | null): Promise<number> {
       if (days <= DAYS_TOLERANCE) pairs.push({ line, trx, days })
     }
   }
-  pairs.sort((a, b) => a.days - b.days || (a.line.date < b.line.date ? -1 : a.line.date > b.line.date ? 1 : 0) || a.line.id - b.line.id || a.trx.id - b.trx.id)
+  // الأقربُ ثمّ الأسبقُ سطرًا ثمّ حركةً: الأزواجُ مولَّدةٌ بهذا الترتيب أصلًا، والفرزُ مستقرّ
+  pairs.sort((a, b) => a.days - b.days)
   const usedLines = new Set<number>()
   const usedTransactions = new Set<number>()
   for (const { line, trx } of pairs) {

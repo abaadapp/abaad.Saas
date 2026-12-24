@@ -15,11 +15,16 @@ function services(source, action) {
 }
 const MONEY = /Ledger::(post|reverse)|record|syncOpening|settle|clear\(|bounce|post\(|pay|grant|consolidate|Draft::open|recalculate/i
 let out = '# مسارات C7 — مولَّد من `c7/routes.mjs`، لا يُحرَّر\n\n| المسار | الاسم | وسائط فوق سلسلة اللوحة | المتحكّم | الخدمات | النوع | الحال |\n|---|---|---|---|---|---|---|\n'
+// ما لم يُسجَّل يبقى عند Laravel، وسببُه
+const WAITS = {
+  'admin.finance.xlsx': 'منقولٌ في C2 (`routes_c2.ts`)', 'admin.finance.pdf': 'منقولٌ في C15 (`routes_c15.ts`)', 'admin.finance.customerStatement.pdf': 'منقولٌ في C15 (`routes_c15.ts`)',
+  'admin.finance.paymentLinks.store': 'ينتظر عميلَ Paymob من C6', 'admin.finance.paymentLinks.cancel': 'ينتظر عميلَ Paymob من C6',
+}
 const n = {}
 for (const r of rows) {
   const action = r.action.replace(/^App\\Http\\Controllers\\/, ''), { text, list } = services(r.source, action.split('@')[1])
   const read = r.method === 'GET', kind = read ? 'قراءة' : MONEY.test(text) ? 'كتابة · مال' : 'كتابة'
-  const state = mine.includes(`'${r.name}'`) ? 'منقول' : /payment-links|paymob/.test(r.uri) ? 'C6 (روابط الدفع وPaymob)' : /\/(pdf|xlsx)$/.test(r.uri) ? 'ملفّ (PDF/XLSX)' : 'لم يُنقل'
+  const state = mine.includes(`'${r.name}'`) ? 'منقول' : WAITS[r.name] ?? 'لم يُنقل'
   n[state] = (n[state] ?? 0) + 1
   out += `| ${r.method} ${r.uri} | ${r.name} | ${r.middleware.filter((m) => !COMMON.includes(m)).join(' ') || '—'} | ${action.replaceAll('\\', '/')} | ${list.join('، ') || '—'} | ${kind} | ${state} |\n`
 }

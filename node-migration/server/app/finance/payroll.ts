@@ -32,7 +32,7 @@ export async function index(f: F): Promise<Reply> {
   const { x, bid } = f
   await ensureSystemAccounts(x, bid)
   const period = periodOf(f, 'all')
-  const all = await x.q('select * from payroll_runs where business_id = $1 order by period desc, id desc', [bid])
+  const all = await x.q('select * from payroll_runs where business_id = $1 order by period desc', [bid])
   const [from, to] = [period.fromDate(), period.end === null ? null : new Date(period.end).toISOString().slice(0, 10)]
   const runs = all.filter((r) => (from === null || r.period >= from) && (to === null || r.period < to))
   const counts = new Map(

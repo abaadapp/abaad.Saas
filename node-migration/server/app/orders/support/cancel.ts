@@ -3,8 +3,8 @@
  * خارج النقل (501 بلا كتابة): طلبٌ فيه قطعةُ بوتيك أو مستحقٌّ لصاحبها، وطلبٌ رُدّت نقاطُه بإشعار دائن؛ وما يستثنيه t3d/billed.ts من الفواتير.
  */
 import type { PoolClient } from 'pg'
-import { Ctx as Books } from '../../console/ctx.js'
 import { LedgerRefused } from '../../console/support/ledger.js'
+import { X } from '../../finance/core.js'
 import { reverse } from '../../finance/support/ledger.js'
 import { logActivity, NOW } from '../../settings/activity.js'
 import type { Queryable } from '../../settings/business.js'
@@ -89,7 +89,7 @@ async function reverseLoyalty(tx: PoolClient, order: Row): Promise<void> {
     )
 }
 /** Books::liveEntriesFor ثمّ Ledger::reverse لكلٍّ منها */
-async function reverseEntries(x: Books, type: string, id: unknown, userId: number, reason: string) {
+async function reverseEntries(x: X, type: string, id: unknown, userId: number, reason: string) {
   const live = await x.q(
     `select id from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null and source <> $3 order by id`,
     [type, id, ACCRUAL]
@@ -123,7 +123,7 @@ export async function cancelOrder(tx: PoolClient, c: Ctx, orderId: number, reaso
   if (c.session[S.CASHIER_KEY]) throw new NotPorted('PosCashier: chosen cashier')
   const lines = await linesOf(tx, orderId)
   await portable(tx, order)
-  const x = new Books(tx, c.locale, () => {})
+  const x = new X(tx, c)
   ;(x as unknown as { depth: number }).depth = 1 // المعاملةُ مفتوحةٌ من المستدعي
   const userId = Number(c.user.id)
   const why = reason ?? c.t('إلغاء الطلب')

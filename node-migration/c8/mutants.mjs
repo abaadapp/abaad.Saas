@@ -217,9 +217,9 @@ export default [
   ['support/portal.ts', 'where link_id = $1 and revoked_at is null`,\n    [link.id]\n  )\n}', 'where link_id = $1`,\n    [link.id]\n  )\n}', 'portal/إيقاف داخل,portal/إيقافٌ'],
   ['support/portal.ts', 'and customer_id = $2 and revoked_why = $3`,\n    [customer.business_id, customer.id, STOPPED, LIFTED]', 'and customer_id = $2 and $3::text is not null`,\n    [customer.business_id, customer.id, STOPPED, LIFTED]', 'portal/سماح داخل,portal/سماح مرفوع'],
   // بوّابةُ العملاء من جهة العميل
-  ['customer_portal.ts', "if (write && !csrfOk(ctx, auth.session))", "if (false)", "my/دخول بلا رمز"],
+  ['customer_portal.ts', "if (write && !csrfOk(ctx, web.session))", "if (false)", "my/دخول بلا رمز"],
   ['customer_portal.ts', "if (!(await Portal.portalOn(bid)))", "if (false)", "my/بوّابةٌ عنوانُها"],
-  ['customer_portal.ts', "if (wait !== null) {", "if (false) {", "my/محاولاتٌ كثيرة في"],
+  ['customer_portal.ts', "if (verdict.limited)", "if (false)", "my/محاولاتٌ كثيرة في"],
   ['customer_portal.ts', "behind('login', 10, login)", "behind('login', 11, login)", "my/محاولاتٌ كثيرة في"],
   ['customer_portal.ts', "if (wait > 0)", "if (false)", "my/محاولاتٌ كثيرة لرقمٍ"],
   ['customer_portal.ts', "if (name !== 'miss') await hit", "await hit", "my/دخول رقمه"],
@@ -371,4 +371,8 @@ export default [
   ['order_edit.ts', 'for (const write of x.later) await write()', '', 'edit/بكاشيرٍ زال'],
   [U, "const PAPERS = ['customer_invoices', 'customer_payments', 'customer_payment_links']", 'const PAPERS: string[] = []', 'customer/محو من له'],
   [U, "await tx.query('delete from customers where id = $1', [fresh.id])", '', 'customer/محو'],
+  ['customer_portal.ts', '      secureHeaders(ctx)\n', '', 'my/نقاط a'],
+  ['customer_portal.ts', "!x.startsWith('XSRF-TOKEN=')", 'true', 'my/دخول بلا رمز'],
+  ['customer_portal.ts', "response.header('X-RateLimit-Remaining', String(verdict.remaining))", '', 'my/نقاط a'],
+  ['customer_portal.ts', "if (!String(response.getHeader('content-security-policy') ?? '').includes('frame-ancestors'))", 'if (true)', 'my/نقاط a'],
 ]

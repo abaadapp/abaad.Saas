@@ -71,7 +71,7 @@ function langOf(v: Visit, customer: Record<string, any> | null): Lang {
 const json = (v: Visit, body: unknown, status = 200) =>
   v.ctx.response.status(status).header('content-type', 'application/json').send(phpJson(body))
 
-/** SecurityHeaders، وVary من وسيط Inertia: على كلّ ردٍّ ولو رفضًا */
+/** SecurityHeaders، وVary من وسيط Inertia: بعد CSRF وthrottle في الترتيب، فلا يحملها ردُّهما */
 function secureHeaders(ctx: HttpContext): void {
   const { response } = ctx
   response.header('X-Content-Type-Options', 'nosniff')
@@ -99,10 +99,15 @@ const behind =
       if (verdict.limited) return tooManyRequests(ctx, verdict, 'ar')
       response.header('X-RateLimit-Limit', String(verdict.limit))
       response.header('X-RateLimit-Remaining', String(verdict.remaining))
-      return await admitted(ctx, web, worker)
-    } finally {
+      const reply = await admitted(ctx, web, worker)
       secureHeaders(ctx)
+      return reply
+    } finally {
       await close(ctx, web, !write && !request.ajax() ? { url, route: ctx.route!.name! } : null)
+      // كعكةُ XSRF يكتبها وسيطُ CSRF بعد أن يأذن
+      const cookies = [response.getHeader('set-cookie') ?? []].flat().map(String)
+      if (response.getStatus() === 419)
+        response.header('set-cookie', cookies.filter((x) => !x.startsWith('XSRF-TOKEN=')))
     }
   }
 async function admitted(ctx: HttpContext, web: Web, worker: (v: Visit) => Promise<unknown>) {

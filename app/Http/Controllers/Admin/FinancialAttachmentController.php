@@ -10,6 +10,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SupplierInvoice;
 use App\Support\Demo;
 use App\Support\Permissions;
+use App\Support\SafeAttachment;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -151,10 +152,11 @@ class FinancialAttachmentController extends Controller
     {
         abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response(
+        // ‏والنوعُ من القائمة المغلقة لا من التخمين — انظر `SafeAttachment`: ما ليس صورةً مسطّحةً أو PDF يُنزَّل ولا يُعرض
+        return SafeAttachment::respond(
+            'local',
             $path,
             $name ?: ($fallback.'.'.pathinfo($path, PATHINFO_EXTENSION)),
-            ['Content-Disposition' => 'inline'],
         );
     }
 }

@@ -96,6 +96,11 @@ export const backfillCollections = command({
   },
 })
 
+/** قفلُ المتجر ثمّ السؤالُ والكتابةُ في معاملةٍ واحدة */
+const underShopLock = <T>(x: Ctx, bid: number, work: () => Promise<T>): Promise<T> => x.tx(async () => { await x.q('select id from businesses where id = $1 for update', [bid]); return work() })
+/** PostMissingStockLosses::missing — شرطٌ واحدٌ للقائمة ولإعادة السؤال تحت القفل */
+const missingLosses = (x: Ctx, bid: number, id: number | null = null): Promise<Row[]> => x.q(`select * from expenses where business_id = $1 and type = 'فاقد جرد' and deleted_at is null
+  and not exists (select 1 from journal_entries j where j.sourceable_id = expenses.id and j.sourceable_type = $2)${id === null ? '' : ' and id = $3'} order by id`, id === null ? [bid, EXPENSE] : [bid, EXPENSE, id])
 /** PostMissingStockLosses — رفضُ الدفتر يوقف الأمر كما في Laravel، وما سبقه مكتوب */
 export const postMissingStockLosses = command({
   name: 'finance:post-missing-stock-losses', description: 'ترحيل فاقد الجرد الذي كُتب مصروفًا ولم يصل دفتر الأستاذ', options: [only, dryRun],
@@ -103,15 +108,20 @@ export const postMissingStockLosses = command({
     const dry = input.flag('dry-run'), all = await shops(x, input.value('business')); let posted = 0, value = 0
     for (const b of all) {
       const bid = Number(b.id)
-      const missing = await x.q(`select * from expenses where business_id = $1 and type = 'فاقد جرد' and deleted_at is null and not exists (select 1 from journal_entries j where j.sourceable_id = expenses.id and j.sourceable_type = $2) order by id`, [bid, EXPENSE])
+      const missing = await missingLosses(x, bid)
       if (!missing.length) continue
       const sum = round3(missing.reduce((s, e) => s + num(e.amount), 0))
       x.line(`  ${b.name} — ${missing.length} صفًّا بـ${amount3(sum)} ر.ع`)
       if (dry) { posted += missing.length; value += sum; continue }
-      for (const e of missing) {
-        const amount = round3(num(e.amount))
-        if (amount <= 0) continue
-        await post(x, { bid, description: e.description ?? '', lines: [{ account: 'other_expenses', debit: amount }, { account: 'inventory', credit: amount }], date: e.spent_at === null ? now() : parse(e.spent_at), source: 'تعديل مخزون', from: { type: EXPENSE, id: Number(e.id), business_id: bid } })
+      for (const listed of missing) {
+        // والصفُّ يُقرأ ثانيةً تحت قفل المتجر (#474): ما رُحّل أو حُذف منذ قُرئت القائمةُ يُترك، وما عُدّل يُرحَّل كما هو الآن
+        const amount = await underShopLock(x, bid, async () => {
+          const [e] = await missingLosses(x, bid, Number(listed.id)), amount = round3(num(e?.amount))
+          if (amount <= 0) return null
+          await post(x, { bid, description: e.description ?? '', lines: [{ account: 'other_expenses', debit: amount }, { account: 'inventory', credit: amount }], date: e.spent_at === null ? now() : parse(e.spent_at), source: 'تعديل مخزون', from: { type: EXPENSE, id: Number(e.id), business_id: bid } })
+          return amount
+        })
+        if (amount === null) continue
         posted++; value += amount
       }
     }
@@ -153,10 +163,17 @@ export const postMissingGoodsReceipts = command({
       const sum = round3(rows.reduce((s, r) => s + r[1], 0))
       x.line(`  ${b.name} — ${rows.length} أمرًا بـ${amount3(sum)} ر.ع`)
       if (dry) { posted += rows.length; value += sum; continue }
-      for (const [po, gap] of rows) {
+      for (const [listed] of rows) {
+        // والفارقُ يُقاس ثانيةً تحت قفل المتجر (#474): ما قيّدته يدٌ أخرى يُنقص منه ويُرحَّل الباقي وحدَه
+        const gap = await underShopLock(x, bid, async () => {
+        const po = await x.one('select * from purchase_orders where id = $1', [listed.id]), gap = po ? await receiptGap(x, bid, Number(po.id)) : 0
+        if (!po || gap <= 0) return null
         const at = (await x.one(`select max(received_at) as m from goods_receipt_notes where purchase_order_id = $1 and status = 'معتمد'`, [po.id]))!.m
         const memo = po.supplier_name && po.supplier_name !== '0' ? po.supplier_name : po.supplier_id ? ((await x.one('select name from suppliers where id = $1', [po.supplier_id]))?.name ?? null) : null
         await post(x, { bid, description: x.__('استدراك استلام — أمر ') + po.number, lines: [{ account: 'inventory', debit: gap }, { account: 'goods_received_not_invoiced', credit: gap, memo }], date: at ? parse(at) : now(), source: 'استدراك استلام', branchId: po.branch_id === null ? null : Number(po.branch_id), from: { type: PO, id: Number(po.id), business_id: bid } })
+        return gap
+        })
+        if (gap === null) continue
         posted++; value += gap
       }
     }

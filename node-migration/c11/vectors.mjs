@@ -102,7 +102,7 @@ const KINDS = {
   trailing: [() => { // صيغةٌ تنتهي بفاصلة: في وسائط دالّةٍ أو خارجها، تامّةً أو يسبقها خطأ
     const term = (d) => pick([() => pick(['1', '1.5', 'A1', 'A1:B2', '$A$1', '"a,b"', '"x"', 'TRUE', '#N/A', '{1,2}', 'اسم', 'abc', 'A:A', '-1', '+2', '5%', ' 7 ']), () => (d ? `(${list(d - 1)})` : '3'), () => (d ? `${pick(['SUM', 'sum'])}(${list(d - 1)})` : 'B2')])()
     const list = (d) => times(1 + int(3), () => times(1 + int(2), () => term(d)).join(pick(['+', '-', '*', '&', '=', '<>', '>=', '^']))).join(',')
-    return [...['=,', '=,,', '=(,', '=SUM(,', '=SUM(1,,', '=(1),', '=1+,', '=*1,', '=)1,', '=SUM(1,)', '=1,2', '=;,', '=1;,', '=@1,', '=1,)', '=SUM((1,', '=(SUM(1,', '=SUM(1),', '=$,'], ...times(1500, () => '=' + list(int(3)) + pick(['', ...Array(5).fill(','), ', ', '),', '+(1,', '+SUM(1,', '+SUM((2,']))].map((v) => `"${v.replaceAll('"', '""')}",x\n`)
+    return [...['=,', '=,,', '=(,', '=SUM(,', '=SUM(1,,', '=(1),', '=1+,', '=*1,', '=)1,', '=SUM(1,)', '=1,2', '=;,', '=1;,', '=@1,', '=1,)', '=SUM((1,', '=(SUM(1,', '=SUM(1),', '=$,', '=1 2,', '=A1 B2,', '=(1)(2,', '="a"1,', '=PI(),', '=PI(,', '=1**2,', '=*,', '=1+*2,', '=1 (2),', '=5 SUM(1,', '=%,', '=1%%,', '=1<>,', '=(,(,', '=SUM((,', '=SUM(PI(),'], ...times(1500, () => '=' + list(int(3)) + pick(['', ...Array(5).fill(','), ', ', '),', '+(1,', '+SUM(1,', '+SUM((2,']))].map((v) => `"${v.replaceAll('"', '""')}",x\n`)
   }, (c) => texts(Buffer.from(c))],
   formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
   columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000', '2026-02-30', '2026-11-31', '2026-12-20 23:59:59', '2026-1-5 1:2:3', '2024-02-29', '0001-01-01', '9999-12-31', '2026-12-20 24:00:00', '2026-06-31 10:00:00'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
@@ -110,7 +110,7 @@ const KINDS = {
   limits: [() => limits().map((b) => b.toString('base64')), (c) => { const v = texts(Buffer.from(c, 'base64')); return Array.isArray(v) && v.length > 200 ? [v.length, v[0].length, v[0], v.slice(-3)] : v }],
   named: [() => named(TAILS).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
   xlsFormulas: [() => xlsFormulas(r).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
-  xlsxFormulas: [() => xlsxFormulas().map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
+  xlsxFormulas: [() => xlsxFormulas(r).map((b) => b.toString('base64')), (c) => texts(Buffer.from(c, 'base64'))],
   detect8: [() => {
     const ftyp = (b, at = 4) => Buffer.concat([Buffer.alloc(at), Buffer.from('ftyp' + b), Buffer.alloc(12)]), png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
     return [...['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'avif', 'avis', 'avic', 'isom', 'mp42', 'HEIC'].flatMap((b) => [ftyp(b), ftyp(b, 3), ftyp(b).subarray(0, 12), ftyp(b).subarray(0, 11)]), png, png.subarray(0, 8), png.subarray(0, 24), Buffer.from('ffd8ffe000104a464946', 'hex'), Buffer.from('ffd8', 'hex'), Buffer.from('ffd8ffdb', 'hex'), Buffer.from('RIFF\0\0\0\0WEBPVP8 '), Buffer.from('RIFF\0\0\0\0WAVE'),

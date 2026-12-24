@@ -113,20 +113,34 @@ function paragraph(n: Node): string {
 }
 /** FormulaTranslator::convertToExcelFormulaValue */
 function excelFormula(open: string): string {
+  // عمقُ الأقواس يستمرّ بعد كلّ نصٍّ مقتبس: «;» تفصل الوسائطَ داخلها وحدها
+  const depth = { call: 0, matrix: 0 }
+  const separate = (from: string, to: string, text: string, level: keyof typeof depth) => {
+    const [opening, closing] = level === 'call' ? '()' : '{}'
+    return [...text]
+      .map((c) => {
+        if (c === opening) depth[level]++
+        else if (c === closing) depth[level]--
+        return c === from && depth[level] > 0 ? to : c
+      })
+      .join('')
+  }
   return open
     .split('"')
     .map((part, i) => {
       if (i % 2) return part
       let quoted = false
       const guarded = [...part].map((c) => ((quoted = c === "'" ? !quoted : quoted), c === '.' && quoted ? '\uFFFE' : c)).join('')
-      return guarded
+      const plain = guarded
         .replace(/\[\$?([^.]+)\.([^.]+):\.([^.]+)\]/gimu, '$1!$2:$3')
         .replace(/\[\$?([^.]+)\.([^.]+)\]/gimu, '$1!$2')
         .replace(/\[\.([^.]+):\.([^.]+)\]/gimu, '$1:$2')
         .replace(/\[\.([^.]+)\]/gimu, '$1')
         .replace(/\uFFFE/g, '.')
         .replaceAll('$$', '')
-        .replaceAll(';', ',')
+      return separate('|', ';', separate(';', ',', separate(';', ',', plain, 'call'), 'matrix'), 'matrix')
+        .replace(/(?<![\p{L}\p{N}_])(?<!com\.microsoft\.)(floor|ceiling)\s*\(/giu, '$1.ODS(')
+        .replace(/COM\.MICROSOFT\./gi, '')
     })
     .join('"')
 }
@@ -170,7 +184,7 @@ function odsTable(table: Node, bounds: Bounds): Grid {
       // ‎for ($i = 0; $i < $colRepeats; ++$i)‎ ثمّ زيادةٌ واحدة: التكرارُ الصفريّ يتقدّم خليّةً
       const at = column
       column += Math.max(1, wide)
-      if (!grid.allow(row, at) && (wide <= 1 || !columns.some((c) => grid.allow(row, c)))) continue
+      if (!grid.allow(row, at)) continue // وما بعدها أبعدُ منها
       const value = odsValue(cell)
       const formula = attr(cell, TABLE, 'formula')
       const literal = formula === null ? null : excelFormula(formula.slice(Math.max(formula.indexOf(':='), 0) + 1))

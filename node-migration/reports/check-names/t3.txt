@@ -1,0 +1,1187 @@
+# t3: 1186 فحصًا، 0 ساقطًا
+A:exclusive	shop 1 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:exclusive	shop 1 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:exclusive	shop 1 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:exclusive	shop 1 — Arabic digits in quantity and fee — same status	ok
+A:exclusive	shop 1 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:exclusive	shop 1 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:exclusive	shop 1 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:exclusive	shop 1 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:exclusive	shop 1 — bank transfer + coupon + delivery — same status	ok
+A:exclusive	shop 1 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:exclusive	shop 1 — card — same document snapshot text	ok
+A:exclusive	shop 1 — card — same response body, byte for byte	ok
+A:exclusive	shop 1 — card — same rows written, column for column	ok
+A:exclusive	shop 1 — card — same status	ok
+A:exclusive	shop 1 — card — undo restores the database exactly	ok
+A:exclusive	shop 1 — coupon 10% — same document snapshot text	ok
+A:exclusive	shop 1 — coupon 10% — same response body, byte for byte	ok
+A:exclusive	shop 1 — coupon 10% — same rows written, column for column	ok
+A:exclusive	shop 1 — coupon 10% — same status	ok
+A:exclusive	shop 1 — coupon 10% — undo restores the database exactly	ok
+A:exclusive	shop 1 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:exclusive	shop 1 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:exclusive	shop 1 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:exclusive	shop 1 — coupon 33.333% over mixed rates — same status	ok
+A:exclusive	shop 1 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:exclusive	shop 1 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:exclusive	shop 1 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:exclusive	shop 1 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:exclusive	shop 1 — coupon larger than the sale (total zero) — same status	ok
+A:exclusive	shop 1 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:exclusive	shop 1 — delivery fee with four decimals — same document snapshot text	ok
+A:exclusive	shop 1 — delivery fee with four decimals — same response body, byte for byte	ok
+A:exclusive	shop 1 — delivery fee with four decimals — same rows written, column for column	ok
+A:exclusive	shop 1 — delivery fee with four decimals — same status	ok
+A:exclusive	shop 1 — delivery fee with four decimals — undo restores the database exactly	ok
+A:exclusive	shop 1 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:exclusive	shop 1 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:exclusive	shop 1 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:exclusive	shop 1 — exempt + 10% + default-rate lines together — same status	ok
+A:exclusive	shop 1 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:exclusive	shop 1 — fixed coupon 1.505 — same document snapshot text	ok
+A:exclusive	shop 1 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:exclusive	shop 1 — fixed coupon 1.505 — same rows written, column for column	ok
+A:exclusive	shop 1 — fixed coupon 1.505 — same status	ok
+A:exclusive	shop 1 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:exclusive	shop 1 — large quantity (with screen total) — same document snapshot text	ok
+A:exclusive	shop 1 — large quantity (with screen total) — same response body, byte for byte	ok
+A:exclusive	shop 1 — large quantity (with screen total) — same rows written, column for column	ok
+A:exclusive	shop 1 — large quantity (with screen total) — same status	ok
+A:exclusive	shop 1 — large quantity (with screen total) — undo restores the database exactly	ok
+A:exclusive	shop 1 — large quantity — same response body, byte for byte	ok
+A:exclusive	shop 1 — large quantity — same rows written, column for column	ok
+A:exclusive	shop 1 — large quantity — same status	ok
+A:exclusive	shop 1 — large quantity — undo restores the database exactly	ok
+A:exclusive	shop 1 — one item, cash — same document snapshot text	ok
+A:exclusive	shop 1 — one item, cash — same response body, byte for byte	ok
+A:exclusive	shop 1 — one item, cash — same rows written, column for column	ok
+A:exclusive	shop 1 — one item, cash — same status	ok
+A:exclusive	shop 1 — one item, cash — undo restores the database exactly	ok
+A:exclusive	shop 1 — product discount 15% — same document snapshot text	ok
+A:exclusive	shop 1 — product discount 15% — same response body, byte for byte	ok
+A:exclusive	shop 1 — product discount 15% — same rows written, column for column	ok
+A:exclusive	shop 1 — product discount 15% — same status	ok
+A:exclusive	shop 1 — product discount 15% — undo restores the database exactly	ok
+A:exclusive	shop 1 — same product on two lines, with a note (with screen total) — same document snapshot text	ok
+A:exclusive	shop 1 — same product on two lines, with a note (with screen total) — same response body, byte for byte	ok
+A:exclusive	shop 1 — same product on two lines, with a note (with screen total) — same rows written, column for column	ok
+A:exclusive	shop 1 — same product on two lines, with a note (with screen total) — same status	ok
+A:exclusive	shop 1 — same product on two lines, with a note (with screen total) — undo restores the database exactly	ok
+A:exclusive	shop 1 — same product on two lines, with a note — same response body, byte for byte	ok
+A:exclusive	shop 1 — same product on two lines, with a note — same rows written, column for column	ok
+A:exclusive	shop 1 — same product on two lines, with a note — same status	ok
+A:exclusive	shop 1 — same product on two lines, with a note — undo restores the database exactly	ok
+A:exclusive	shop 1 — service without stock — same document snapshot text	ok
+A:exclusive	shop 1 — service without stock — same response body, byte for byte	ok
+A:exclusive	shop 1 — service without stock — same rows written, column for column	ok
+A:exclusive	shop 1 — service without stock — same status	ok
+A:exclusive	shop 1 — service without stock — undo restores the database exactly	ok
+A:exclusive	shop 1 — three items with baisa prices — same document snapshot text	ok
+A:exclusive	shop 1 — three items with baisa prices — same response body, byte for byte	ok
+A:exclusive	shop 1 — three items with baisa prices — same rows written, column for column	ok
+A:exclusive	shop 1 — three items with baisa prices — same status	ok
+A:exclusive	shop 1 — three items with baisa prices — undo restores the database exactly	ok
+A:exclusive	shop 2 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:exclusive	shop 2 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:exclusive	shop 2 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:exclusive	shop 2 — Arabic digits in quantity and fee — same status	ok
+A:exclusive	shop 2 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:exclusive	shop 2 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:exclusive	shop 2 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:exclusive	shop 2 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:exclusive	shop 2 — bank transfer + coupon + delivery — same status	ok
+A:exclusive	shop 2 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:exclusive	shop 2 — card — same document snapshot text	ok
+A:exclusive	shop 2 — card — same response body, byte for byte	ok
+A:exclusive	shop 2 — card — same rows written, column for column	ok
+A:exclusive	shop 2 — card — same status	ok
+A:exclusive	shop 2 — card — undo restores the database exactly	ok
+A:exclusive	shop 2 — coupon 10% — same document snapshot text	ok
+A:exclusive	shop 2 — coupon 10% — same response body, byte for byte	ok
+A:exclusive	shop 2 — coupon 10% — same rows written, column for column	ok
+A:exclusive	shop 2 — coupon 10% — same status	ok
+A:exclusive	shop 2 — coupon 10% — undo restores the database exactly	ok
+A:exclusive	shop 2 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:exclusive	shop 2 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:exclusive	shop 2 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:exclusive	shop 2 — coupon 33.333% over mixed rates — same status	ok
+A:exclusive	shop 2 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:exclusive	shop 2 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:exclusive	shop 2 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:exclusive	shop 2 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:exclusive	shop 2 — coupon larger than the sale (total zero) — same status	ok
+A:exclusive	shop 2 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:exclusive	shop 2 — delivery fee with four decimals — same document snapshot text	ok
+A:exclusive	shop 2 — delivery fee with four decimals — same response body, byte for byte	ok
+A:exclusive	shop 2 — delivery fee with four decimals — same rows written, column for column	ok
+A:exclusive	shop 2 — delivery fee with four decimals — same status	ok
+A:exclusive	shop 2 — delivery fee with four decimals — undo restores the database exactly	ok
+A:exclusive	shop 2 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:exclusive	shop 2 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:exclusive	shop 2 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:exclusive	shop 2 — exempt + 10% + default-rate lines together — same status	ok
+A:exclusive	shop 2 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:exclusive	shop 2 — fixed coupon 1.505 — same document snapshot text	ok
+A:exclusive	shop 2 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:exclusive	shop 2 — fixed coupon 1.505 — same rows written, column for column	ok
+A:exclusive	shop 2 — fixed coupon 1.505 — same status	ok
+A:exclusive	shop 2 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:exclusive	shop 2 — large quantity (with screen total) — same document snapshot text	ok
+A:exclusive	shop 2 — large quantity (with screen total) — same response body, byte for byte	ok
+A:exclusive	shop 2 — large quantity (with screen total) — same rows written, column for column	ok
+A:exclusive	shop 2 — large quantity (with screen total) — same status	ok
+A:exclusive	shop 2 — large quantity (with screen total) — undo restores the database exactly	ok
+A:exclusive	shop 2 — large quantity — same response body, byte for byte	ok
+A:exclusive	shop 2 — large quantity — same rows written, column for column	ok
+A:exclusive	shop 2 — large quantity — same status	ok
+A:exclusive	shop 2 — large quantity — undo restores the database exactly	ok
+A:exclusive	shop 2 — one item, cash — same document snapshot text	ok
+A:exclusive	shop 2 — one item, cash — same response body, byte for byte	ok
+A:exclusive	shop 2 — one item, cash — same rows written, column for column	ok
+A:exclusive	shop 2 — one item, cash — same status	ok
+A:exclusive	shop 2 — one item, cash — undo restores the database exactly	ok
+A:exclusive	shop 2 — product discount 15% — same document snapshot text	ok
+A:exclusive	shop 2 — product discount 15% — same response body, byte for byte	ok
+A:exclusive	shop 2 — product discount 15% — same rows written, column for column	ok
+A:exclusive	shop 2 — product discount 15% — same status	ok
+A:exclusive	shop 2 — product discount 15% — undo restores the database exactly	ok
+A:exclusive	shop 2 — same product on two lines, with a note (with screen total) — same document snapshot text	ok
+A:exclusive	shop 2 — same product on two lines, with a note (with screen total) — same response body, byte for byte	ok
+A:exclusive	shop 2 — same product on two lines, with a note (with screen total) — same rows written, column for column	ok
+A:exclusive	shop 2 — same product on two lines, with a note (with screen total) — same status	ok
+A:exclusive	shop 2 — same product on two lines, with a note (with screen total) — undo restores the database exactly	ok
+A:exclusive	shop 2 — same product on two lines, with a note — same response body, byte for byte	ok
+A:exclusive	shop 2 — same product on two lines, with a note — same rows written, column for column	ok
+A:exclusive	shop 2 — same product on two lines, with a note — same status	ok
+A:exclusive	shop 2 — same product on two lines, with a note — undo restores the database exactly	ok
+A:exclusive	shop 2 — service without stock — same document snapshot text	ok
+A:exclusive	shop 2 — service without stock — same response body, byte for byte	ok
+A:exclusive	shop 2 — service without stock — same rows written, column for column	ok
+A:exclusive	shop 2 — service without stock — same status	ok
+A:exclusive	shop 2 — service without stock — undo restores the database exactly	ok
+A:exclusive	shop 2 — three items with baisa prices — same document snapshot text	ok
+A:exclusive	shop 2 — three items with baisa prices — same response body, byte for byte	ok
+A:exclusive	shop 2 — three items with baisa prices — same rows written, column for column	ok
+A:exclusive	shop 2 — three items with baisa prices — same status	ok
+A:exclusive	shop 2 — three items with baisa prices — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — Arabic digits in quantity and fee — same status	ok
+A:exclusive-7.5	shop 1 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — bank transfer + coupon + delivery — same status	ok
+A:exclusive-7.5	shop 1 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — card — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — card — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — card — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — card — same status	ok
+A:exclusive-7.5	shop 1 — card — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — coupon 10% (with screen total) — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — coupon 10% (with screen total) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — coupon 10% (with screen total) — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — coupon 10% (with screen total) — same status	ok
+A:exclusive-7.5	shop 1 — coupon 10% (with screen total) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — coupon 10% — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — coupon 10% — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — coupon 10% — same status	ok
+A:exclusive-7.5	shop 1 — coupon 10% — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same status	ok
+A:exclusive-7.5	shop 1 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same status	ok
+A:exclusive-7.5	shop 1 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — delivery fee with four decimals — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — delivery fee with four decimals — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — delivery fee with four decimals — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — delivery fee with four decimals — same status	ok
+A:exclusive-7.5	shop 1 — delivery fee with four decimals — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same status	ok
+A:exclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 (with screen total) — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 (with screen total) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 (with screen total) — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 (with screen total) — same status	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 (with screen total) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 — same status	ok
+A:exclusive-7.5	shop 1 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — large quantity — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — large quantity — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — large quantity — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — large quantity — same status	ok
+A:exclusive-7.5	shop 1 — large quantity — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — one item, cash — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — one item, cash — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — one item, cash — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — one item, cash — same status	ok
+A:exclusive-7.5	shop 1 — one item, cash — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — product discount 15% — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — product discount 15% — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — product discount 15% — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — product discount 15% — same status	ok
+A:exclusive-7.5	shop 1 — product discount 15% — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — same product on two lines, with a note — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — same product on two lines, with a note — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — same product on two lines, with a note — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — same product on two lines, with a note — same status	ok
+A:exclusive-7.5	shop 1 — same product on two lines, with a note — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — service without stock — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — service without stock — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — service without stock — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — service without stock — same status	ok
+A:exclusive-7.5	shop 1 — service without stock — undo restores the database exactly	ok
+A:exclusive-7.5	shop 1 — three items with baisa prices — same document snapshot text	ok
+A:exclusive-7.5	shop 1 — three items with baisa prices — same response body, byte for byte	ok
+A:exclusive-7.5	shop 1 — three items with baisa prices — same rows written, column for column	ok
+A:exclusive-7.5	shop 1 — three items with baisa prices — same status	ok
+A:exclusive-7.5	shop 1 — three items with baisa prices — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — Arabic digits in quantity and fee — same status	ok
+A:exclusive-7.5	shop 2 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — bank transfer + coupon + delivery — same status	ok
+A:exclusive-7.5	shop 2 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — card — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — card — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — card — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — card — same status	ok
+A:exclusive-7.5	shop 2 — card — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — coupon 10% (with screen total) — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — coupon 10% (with screen total) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — coupon 10% (with screen total) — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — coupon 10% (with screen total) — same status	ok
+A:exclusive-7.5	shop 2 — coupon 10% (with screen total) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — coupon 10% — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — coupon 10% — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — coupon 10% — same status	ok
+A:exclusive-7.5	shop 2 — coupon 10% — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same status	ok
+A:exclusive-7.5	shop 2 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same status	ok
+A:exclusive-7.5	shop 2 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — delivery fee with four decimals — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — delivery fee with four decimals — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — delivery fee with four decimals — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — delivery fee with four decimals — same status	ok
+A:exclusive-7.5	shop 2 — delivery fee with four decimals — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same status	ok
+A:exclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 (with screen total) — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 (with screen total) — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 (with screen total) — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 (with screen total) — same status	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 (with screen total) — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 — same status	ok
+A:exclusive-7.5	shop 2 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — large quantity — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — large quantity — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — large quantity — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — large quantity — same status	ok
+A:exclusive-7.5	shop 2 — large quantity — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — one item, cash — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — one item, cash — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — one item, cash — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — one item, cash — same status	ok
+A:exclusive-7.5	shop 2 — one item, cash — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — product discount 15% — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — product discount 15% — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — product discount 15% — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — product discount 15% — same status	ok
+A:exclusive-7.5	shop 2 — product discount 15% — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — same product on two lines, with a note — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — same product on two lines, with a note — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — same product on two lines, with a note — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — same product on two lines, with a note — same status	ok
+A:exclusive-7.5	shop 2 — same product on two lines, with a note — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — service without stock — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — service without stock — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — service without stock — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — service without stock — same status	ok
+A:exclusive-7.5	shop 2 — service without stock — undo restores the database exactly	ok
+A:exclusive-7.5	shop 2 — three items with baisa prices — same document snapshot text	ok
+A:exclusive-7.5	shop 2 — three items with baisa prices — same response body, byte for byte	ok
+A:exclusive-7.5	shop 2 — three items with baisa prices — same rows written, column for column	ok
+A:exclusive-7.5	shop 2 — three items with baisa prices — same status	ok
+A:exclusive-7.5	shop 2 — three items with baisa prices — undo restores the database exactly	ok
+A:inclusive	shop 1 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:inclusive	shop 1 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:inclusive	shop 1 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:inclusive	shop 1 — Arabic digits in quantity and fee — same status	ok
+A:inclusive	shop 1 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:inclusive	shop 1 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:inclusive	shop 1 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:inclusive	shop 1 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:inclusive	shop 1 — bank transfer + coupon + delivery — same status	ok
+A:inclusive	shop 1 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:inclusive	shop 1 — card — same document snapshot text	ok
+A:inclusive	shop 1 — card — same response body, byte for byte	ok
+A:inclusive	shop 1 — card — same rows written, column for column	ok
+A:inclusive	shop 1 — card — same status	ok
+A:inclusive	shop 1 — card — undo restores the database exactly	ok
+A:inclusive	shop 1 — coupon 10% — same document snapshot text	ok
+A:inclusive	shop 1 — coupon 10% — same response body, byte for byte	ok
+A:inclusive	shop 1 — coupon 10% — same rows written, column for column	ok
+A:inclusive	shop 1 — coupon 10% — same status	ok
+A:inclusive	shop 1 — coupon 10% — undo restores the database exactly	ok
+A:inclusive	shop 1 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:inclusive	shop 1 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:inclusive	shop 1 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:inclusive	shop 1 — coupon 33.333% over mixed rates — same status	ok
+A:inclusive	shop 1 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:inclusive	shop 1 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:inclusive	shop 1 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:inclusive	shop 1 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:inclusive	shop 1 — coupon larger than the sale (total zero) — same status	ok
+A:inclusive	shop 1 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:inclusive	shop 1 — delivery fee with four decimals — same document snapshot text	ok
+A:inclusive	shop 1 — delivery fee with four decimals — same response body, byte for byte	ok
+A:inclusive	shop 1 — delivery fee with four decimals — same rows written, column for column	ok
+A:inclusive	shop 1 — delivery fee with four decimals — same status	ok
+A:inclusive	shop 1 — delivery fee with four decimals — undo restores the database exactly	ok
+A:inclusive	shop 1 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:inclusive	shop 1 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:inclusive	shop 1 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:inclusive	shop 1 — exempt + 10% + default-rate lines together — same status	ok
+A:inclusive	shop 1 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:inclusive	shop 1 — fixed coupon 1.505 — same document snapshot text	ok
+A:inclusive	shop 1 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:inclusive	shop 1 — fixed coupon 1.505 — same rows written, column for column	ok
+A:inclusive	shop 1 — fixed coupon 1.505 — same status	ok
+A:inclusive	shop 1 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:inclusive	shop 1 — large quantity — same document snapshot text	ok
+A:inclusive	shop 1 — large quantity — same response body, byte for byte	ok
+A:inclusive	shop 1 — large quantity — same rows written, column for column	ok
+A:inclusive	shop 1 — large quantity — same status	ok
+A:inclusive	shop 1 — large quantity — undo restores the database exactly	ok
+A:inclusive	shop 1 — one item, cash — same document snapshot text	ok
+A:inclusive	shop 1 — one item, cash — same response body, byte for byte	ok
+A:inclusive	shop 1 — one item, cash — same rows written, column for column	ok
+A:inclusive	shop 1 — one item, cash — same status	ok
+A:inclusive	shop 1 — one item, cash — undo restores the database exactly	ok
+A:inclusive	shop 1 — product discount 15% — same document snapshot text	ok
+A:inclusive	shop 1 — product discount 15% — same response body, byte for byte	ok
+A:inclusive	shop 1 — product discount 15% — same rows written, column for column	ok
+A:inclusive	shop 1 — product discount 15% — same status	ok
+A:inclusive	shop 1 — product discount 15% — undo restores the database exactly	ok
+A:inclusive	shop 1 — same product on two lines, with a note — same document snapshot text	ok
+A:inclusive	shop 1 — same product on two lines, with a note — same response body, byte for byte	ok
+A:inclusive	shop 1 — same product on two lines, with a note — same rows written, column for column	ok
+A:inclusive	shop 1 — same product on two lines, with a note — same status	ok
+A:inclusive	shop 1 — same product on two lines, with a note — undo restores the database exactly	ok
+A:inclusive	shop 1 — service without stock — same document snapshot text	ok
+A:inclusive	shop 1 — service without stock — same response body, byte for byte	ok
+A:inclusive	shop 1 — service without stock — same rows written, column for column	ok
+A:inclusive	shop 1 — service without stock — same status	ok
+A:inclusive	shop 1 — service without stock — undo restores the database exactly	ok
+A:inclusive	shop 1 — three items with baisa prices — same document snapshot text	ok
+A:inclusive	shop 1 — three items with baisa prices — same response body, byte for byte	ok
+A:inclusive	shop 1 — three items with baisa prices — same rows written, column for column	ok
+A:inclusive	shop 1 — three items with baisa prices — same status	ok
+A:inclusive	shop 1 — three items with baisa prices — undo restores the database exactly	ok
+A:inclusive	shop 2 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:inclusive	shop 2 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:inclusive	shop 2 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:inclusive	shop 2 — Arabic digits in quantity and fee — same status	ok
+A:inclusive	shop 2 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:inclusive	shop 2 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:inclusive	shop 2 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:inclusive	shop 2 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:inclusive	shop 2 — bank transfer + coupon + delivery — same status	ok
+A:inclusive	shop 2 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:inclusive	shop 2 — card — same document snapshot text	ok
+A:inclusive	shop 2 — card — same response body, byte for byte	ok
+A:inclusive	shop 2 — card — same rows written, column for column	ok
+A:inclusive	shop 2 — card — same status	ok
+A:inclusive	shop 2 — card — undo restores the database exactly	ok
+A:inclusive	shop 2 — coupon 10% — same document snapshot text	ok
+A:inclusive	shop 2 — coupon 10% — same response body, byte for byte	ok
+A:inclusive	shop 2 — coupon 10% — same rows written, column for column	ok
+A:inclusive	shop 2 — coupon 10% — same status	ok
+A:inclusive	shop 2 — coupon 10% — undo restores the database exactly	ok
+A:inclusive	shop 2 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:inclusive	shop 2 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:inclusive	shop 2 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:inclusive	shop 2 — coupon 33.333% over mixed rates — same status	ok
+A:inclusive	shop 2 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:inclusive	shop 2 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:inclusive	shop 2 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:inclusive	shop 2 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:inclusive	shop 2 — coupon larger than the sale (total zero) — same status	ok
+A:inclusive	shop 2 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:inclusive	shop 2 — delivery fee with four decimals — same document snapshot text	ok
+A:inclusive	shop 2 — delivery fee with four decimals — same response body, byte for byte	ok
+A:inclusive	shop 2 — delivery fee with four decimals — same rows written, column for column	ok
+A:inclusive	shop 2 — delivery fee with four decimals — same status	ok
+A:inclusive	shop 2 — delivery fee with four decimals — undo restores the database exactly	ok
+A:inclusive	shop 2 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:inclusive	shop 2 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:inclusive	shop 2 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:inclusive	shop 2 — exempt + 10% + default-rate lines together — same status	ok
+A:inclusive	shop 2 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:inclusive	shop 2 — fixed coupon 1.505 — same document snapshot text	ok
+A:inclusive	shop 2 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:inclusive	shop 2 — fixed coupon 1.505 — same rows written, column for column	ok
+A:inclusive	shop 2 — fixed coupon 1.505 — same status	ok
+A:inclusive	shop 2 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:inclusive	shop 2 — large quantity — same document snapshot text	ok
+A:inclusive	shop 2 — large quantity — same response body, byte for byte	ok
+A:inclusive	shop 2 — large quantity — same rows written, column for column	ok
+A:inclusive	shop 2 — large quantity — same status	ok
+A:inclusive	shop 2 — large quantity — undo restores the database exactly	ok
+A:inclusive	shop 2 — one item, cash — same document snapshot text	ok
+A:inclusive	shop 2 — one item, cash — same response body, byte for byte	ok
+A:inclusive	shop 2 — one item, cash — same rows written, column for column	ok
+A:inclusive	shop 2 — one item, cash — same status	ok
+A:inclusive	shop 2 — one item, cash — undo restores the database exactly	ok
+A:inclusive	shop 2 — product discount 15% — same document snapshot text	ok
+A:inclusive	shop 2 — product discount 15% — same response body, byte for byte	ok
+A:inclusive	shop 2 — product discount 15% — same rows written, column for column	ok
+A:inclusive	shop 2 — product discount 15% — same status	ok
+A:inclusive	shop 2 — product discount 15% — undo restores the database exactly	ok
+A:inclusive	shop 2 — same product on two lines, with a note — same document snapshot text	ok
+A:inclusive	shop 2 — same product on two lines, with a note — same response body, byte for byte	ok
+A:inclusive	shop 2 — same product on two lines, with a note — same rows written, column for column	ok
+A:inclusive	shop 2 — same product on two lines, with a note — same status	ok
+A:inclusive	shop 2 — same product on two lines, with a note — undo restores the database exactly	ok
+A:inclusive	shop 2 — service without stock — same document snapshot text	ok
+A:inclusive	shop 2 — service without stock — same response body, byte for byte	ok
+A:inclusive	shop 2 — service without stock — same rows written, column for column	ok
+A:inclusive	shop 2 — service without stock — same status	ok
+A:inclusive	shop 2 — service without stock — undo restores the database exactly	ok
+A:inclusive	shop 2 — three items with baisa prices — same document snapshot text	ok
+A:inclusive	shop 2 — three items with baisa prices — same response body, byte for byte	ok
+A:inclusive	shop 2 — three items with baisa prices — same rows written, column for column	ok
+A:inclusive	shop 2 — three items with baisa prices — same status	ok
+A:inclusive	shop 2 — three items with baisa prices — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — Arabic digits in quantity and fee — same status	ok
+A:inclusive-7.5	shop 1 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — bank transfer + coupon + delivery — same status	ok
+A:inclusive-7.5	shop 1 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — card — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — card — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — card — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — card — same status	ok
+A:inclusive-7.5	shop 1 — card — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — coupon 10% — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — coupon 10% — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — coupon 10% — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — coupon 10% — same status	ok
+A:inclusive-7.5	shop 1 — coupon 10% — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — coupon 33.333% over mixed rates — same status	ok
+A:inclusive-7.5	shop 1 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — coupon larger than the sale (total zero) — same status	ok
+A:inclusive-7.5	shop 1 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — delivery fee with four decimals — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — delivery fee with four decimals — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — delivery fee with four decimals — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — delivery fee with four decimals — same status	ok
+A:inclusive-7.5	shop 1 — delivery fee with four decimals — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — same status	ok
+A:inclusive-7.5	shop 1 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — fixed coupon 1.505 — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — fixed coupon 1.505 — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — fixed coupon 1.505 — same status	ok
+A:inclusive-7.5	shop 1 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — large quantity — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — large quantity — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — large quantity — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — large quantity — same status	ok
+A:inclusive-7.5	shop 1 — large quantity — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — one item, cash — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — one item, cash — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — one item, cash — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — one item, cash — same status	ok
+A:inclusive-7.5	shop 1 — one item, cash — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — product discount 15% — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — product discount 15% — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — product discount 15% — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — product discount 15% — same status	ok
+A:inclusive-7.5	shop 1 — product discount 15% — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — same product on two lines, with a note — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — same product on two lines, with a note — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — same product on two lines, with a note — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — same product on two lines, with a note — same status	ok
+A:inclusive-7.5	shop 1 — same product on two lines, with a note — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — service without stock — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — service without stock — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — service without stock — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — service without stock — same status	ok
+A:inclusive-7.5	shop 1 — service without stock — undo restores the database exactly	ok
+A:inclusive-7.5	shop 1 — three items with baisa prices — same document snapshot text	ok
+A:inclusive-7.5	shop 1 — three items with baisa prices — same response body, byte for byte	ok
+A:inclusive-7.5	shop 1 — three items with baisa prices — same rows written, column for column	ok
+A:inclusive-7.5	shop 1 — three items with baisa prices — same status	ok
+A:inclusive-7.5	shop 1 — three items with baisa prices — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — Arabic digits in quantity and fee — same status	ok
+A:inclusive-7.5	shop 2 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — bank transfer + coupon + delivery — same status	ok
+A:inclusive-7.5	shop 2 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — card — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — card — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — card — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — card — same status	ok
+A:inclusive-7.5	shop 2 — card — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — coupon 10% — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — coupon 10% — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — coupon 10% — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — coupon 10% — same status	ok
+A:inclusive-7.5	shop 2 — coupon 10% — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — coupon 33.333% over mixed rates — same status	ok
+A:inclusive-7.5	shop 2 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — coupon larger than the sale (total zero) — same status	ok
+A:inclusive-7.5	shop 2 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — delivery fee with four decimals — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — delivery fee with four decimals — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — delivery fee with four decimals — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — delivery fee with four decimals — same status	ok
+A:inclusive-7.5	shop 2 — delivery fee with four decimals — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — same status	ok
+A:inclusive-7.5	shop 2 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — fixed coupon 1.505 — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — fixed coupon 1.505 — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — fixed coupon 1.505 — same status	ok
+A:inclusive-7.5	shop 2 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — large quantity — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — large quantity — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — large quantity — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — large quantity — same status	ok
+A:inclusive-7.5	shop 2 — large quantity — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — one item, cash — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — one item, cash — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — one item, cash — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — one item, cash — same status	ok
+A:inclusive-7.5	shop 2 — one item, cash — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — product discount 15% — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — product discount 15% — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — product discount 15% — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — product discount 15% — same status	ok
+A:inclusive-7.5	shop 2 — product discount 15% — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — same product on two lines, with a note — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — same product on two lines, with a note — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — same product on two lines, with a note — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — same product on two lines, with a note — same status	ok
+A:inclusive-7.5	shop 2 — same product on two lines, with a note — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — service without stock — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — service without stock — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — service without stock — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — service without stock — same status	ok
+A:inclusive-7.5	shop 2 — service without stock — undo restores the database exactly	ok
+A:inclusive-7.5	shop 2 — three items with baisa prices — same document snapshot text	ok
+A:inclusive-7.5	shop 2 — three items with baisa prices — same response body, byte for byte	ok
+A:inclusive-7.5	shop 2 — three items with baisa prices — same rows written, column for column	ok
+A:inclusive-7.5	shop 2 — three items with baisa prices — same status	ok
+A:inclusive-7.5	shop 2 — three items with baisa prices — undo restores the database exactly	ok
+A:off	shop 1 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:off	shop 1 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:off	shop 1 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:off	shop 1 — Arabic digits in quantity and fee — same status	ok
+A:off	shop 1 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:off	shop 1 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:off	shop 1 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:off	shop 1 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:off	shop 1 — bank transfer + coupon + delivery — same status	ok
+A:off	shop 1 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:off	shop 1 — card — same document snapshot text	ok
+A:off	shop 1 — card — same response body, byte for byte	ok
+A:off	shop 1 — card — same rows written, column for column	ok
+A:off	shop 1 — card — same status	ok
+A:off	shop 1 — card — undo restores the database exactly	ok
+A:off	shop 1 — coupon 10% — same document snapshot text	ok
+A:off	shop 1 — coupon 10% — same response body, byte for byte	ok
+A:off	shop 1 — coupon 10% — same rows written, column for column	ok
+A:off	shop 1 — coupon 10% — same status	ok
+A:off	shop 1 — coupon 10% — undo restores the database exactly	ok
+A:off	shop 1 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:off	shop 1 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:off	shop 1 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:off	shop 1 — coupon 33.333% over mixed rates — same status	ok
+A:off	shop 1 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:off	shop 1 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:off	shop 1 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:off	shop 1 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:off	shop 1 — coupon larger than the sale (total zero) — same status	ok
+A:off	shop 1 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:off	shop 1 — delivery fee with four decimals — same document snapshot text	ok
+A:off	shop 1 — delivery fee with four decimals — same response body, byte for byte	ok
+A:off	shop 1 — delivery fee with four decimals — same rows written, column for column	ok
+A:off	shop 1 — delivery fee with four decimals — same status	ok
+A:off	shop 1 — delivery fee with four decimals — undo restores the database exactly	ok
+A:off	shop 1 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:off	shop 1 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:off	shop 1 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:off	shop 1 — exempt + 10% + default-rate lines together — same status	ok
+A:off	shop 1 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:off	shop 1 — fixed coupon 1.505 — same document snapshot text	ok
+A:off	shop 1 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:off	shop 1 — fixed coupon 1.505 — same rows written, column for column	ok
+A:off	shop 1 — fixed coupon 1.505 — same status	ok
+A:off	shop 1 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:off	shop 1 — large quantity — same document snapshot text	ok
+A:off	shop 1 — large quantity — same response body, byte for byte	ok
+A:off	shop 1 — large quantity — same rows written, column for column	ok
+A:off	shop 1 — large quantity — same status	ok
+A:off	shop 1 — large quantity — undo restores the database exactly	ok
+A:off	shop 1 — one item, cash — same document snapshot text	ok
+A:off	shop 1 — one item, cash — same response body, byte for byte	ok
+A:off	shop 1 — one item, cash — same rows written, column for column	ok
+A:off	shop 1 — one item, cash — same status	ok
+A:off	shop 1 — one item, cash — undo restores the database exactly	ok
+A:off	shop 1 — product discount 15% — same document snapshot text	ok
+A:off	shop 1 — product discount 15% — same response body, byte for byte	ok
+A:off	shop 1 — product discount 15% — same rows written, column for column	ok
+A:off	shop 1 — product discount 15% — same status	ok
+A:off	shop 1 — product discount 15% — undo restores the database exactly	ok
+A:off	shop 1 — same product on two lines, with a note — same document snapshot text	ok
+A:off	shop 1 — same product on two lines, with a note — same response body, byte for byte	ok
+A:off	shop 1 — same product on two lines, with a note — same rows written, column for column	ok
+A:off	shop 1 — same product on two lines, with a note — same status	ok
+A:off	shop 1 — same product on two lines, with a note — undo restores the database exactly	ok
+A:off	shop 1 — service without stock — same document snapshot text	ok
+A:off	shop 1 — service without stock — same response body, byte for byte	ok
+A:off	shop 1 — service without stock — same rows written, column for column	ok
+A:off	shop 1 — service without stock — same status	ok
+A:off	shop 1 — service without stock — undo restores the database exactly	ok
+A:off	shop 1 — three items with baisa prices — same document snapshot text	ok
+A:off	shop 1 — three items with baisa prices — same response body, byte for byte	ok
+A:off	shop 1 — three items with baisa prices — same rows written, column for column	ok
+A:off	shop 1 — three items with baisa prices — same status	ok
+A:off	shop 1 — three items with baisa prices — undo restores the database exactly	ok
+A:off	shop 2 — Arabic digits in quantity and fee — same document snapshot text	ok
+A:off	shop 2 — Arabic digits in quantity and fee — same response body, byte for byte	ok
+A:off	shop 2 — Arabic digits in quantity and fee — same rows written, column for column	ok
+A:off	shop 2 — Arabic digits in quantity and fee — same status	ok
+A:off	shop 2 — Arabic digits in quantity and fee — undo restores the database exactly	ok
+A:off	shop 2 — bank transfer + coupon + delivery — same document snapshot text	ok
+A:off	shop 2 — bank transfer + coupon + delivery — same response body, byte for byte	ok
+A:off	shop 2 — bank transfer + coupon + delivery — same rows written, column for column	ok
+A:off	shop 2 — bank transfer + coupon + delivery — same status	ok
+A:off	shop 2 — bank transfer + coupon + delivery — undo restores the database exactly	ok
+A:off	shop 2 — card — same document snapshot text	ok
+A:off	shop 2 — card — same response body, byte for byte	ok
+A:off	shop 2 — card — same rows written, column for column	ok
+A:off	shop 2 — card — same status	ok
+A:off	shop 2 — card — undo restores the database exactly	ok
+A:off	shop 2 — coupon 10% — same document snapshot text	ok
+A:off	shop 2 — coupon 10% — same response body, byte for byte	ok
+A:off	shop 2 — coupon 10% — same rows written, column for column	ok
+A:off	shop 2 — coupon 10% — same status	ok
+A:off	shop 2 — coupon 10% — undo restores the database exactly	ok
+A:off	shop 2 — coupon 33.333% over mixed rates — same document snapshot text	ok
+A:off	shop 2 — coupon 33.333% over mixed rates — same response body, byte for byte	ok
+A:off	shop 2 — coupon 33.333% over mixed rates — same rows written, column for column	ok
+A:off	shop 2 — coupon 33.333% over mixed rates — same status	ok
+A:off	shop 2 — coupon 33.333% over mixed rates — undo restores the database exactly	ok
+A:off	shop 2 — coupon larger than the sale (total zero) — same document snapshot text	ok
+A:off	shop 2 — coupon larger than the sale (total zero) — same response body, byte for byte	ok
+A:off	shop 2 — coupon larger than the sale (total zero) — same rows written, column for column	ok
+A:off	shop 2 — coupon larger than the sale (total zero) — same status	ok
+A:off	shop 2 — coupon larger than the sale (total zero) — undo restores the database exactly	ok
+A:off	shop 2 — delivery fee with four decimals — same document snapshot text	ok
+A:off	shop 2 — delivery fee with four decimals — same response body, byte for byte	ok
+A:off	shop 2 — delivery fee with four decimals — same rows written, column for column	ok
+A:off	shop 2 — delivery fee with four decimals — same status	ok
+A:off	shop 2 — delivery fee with four decimals — undo restores the database exactly	ok
+A:off	shop 2 — exempt + 10% + default-rate lines together — same document snapshot text	ok
+A:off	shop 2 — exempt + 10% + default-rate lines together — same response body, byte for byte	ok
+A:off	shop 2 — exempt + 10% + default-rate lines together — same rows written, column for column	ok
+A:off	shop 2 — exempt + 10% + default-rate lines together — same status	ok
+A:off	shop 2 — exempt + 10% + default-rate lines together — undo restores the database exactly	ok
+A:off	shop 2 — fixed coupon 1.505 — same document snapshot text	ok
+A:off	shop 2 — fixed coupon 1.505 — same response body, byte for byte	ok
+A:off	shop 2 — fixed coupon 1.505 — same rows written, column for column	ok
+A:off	shop 2 — fixed coupon 1.505 — same status	ok
+A:off	shop 2 — fixed coupon 1.505 — undo restores the database exactly	ok
+A:off	shop 2 — large quantity — same document snapshot text	ok
+A:off	shop 2 — large quantity — same response body, byte for byte	ok
+A:off	shop 2 — large quantity — same rows written, column for column	ok
+A:off	shop 2 — large quantity — same status	ok
+A:off	shop 2 — large quantity — undo restores the database exactly	ok
+A:off	shop 2 — one item, cash — same document snapshot text	ok
+A:off	shop 2 — one item, cash — same response body, byte for byte	ok
+A:off	shop 2 — one item, cash — same rows written, column for column	ok
+A:off	shop 2 — one item, cash — same status	ok
+A:off	shop 2 — one item, cash — undo restores the database exactly	ok
+A:off	shop 2 — product discount 15% — same document snapshot text	ok
+A:off	shop 2 — product discount 15% — same response body, byte for byte	ok
+A:off	shop 2 — product discount 15% — same rows written, column for column	ok
+A:off	shop 2 — product discount 15% — same status	ok
+A:off	shop 2 — product discount 15% — undo restores the database exactly	ok
+A:off	shop 2 — same product on two lines, with a note — same document snapshot text	ok
+A:off	shop 2 — same product on two lines, with a note — same response body, byte for byte	ok
+A:off	shop 2 — same product on two lines, with a note — same rows written, column for column	ok
+A:off	shop 2 — same product on two lines, with a note — same status	ok
+A:off	shop 2 — same product on two lines, with a note — undo restores the database exactly	ok
+A:off	shop 2 — service without stock — same document snapshot text	ok
+A:off	shop 2 — service without stock — same response body, byte for byte	ok
+A:off	shop 2 — service without stock — same rows written, column for column	ok
+A:off	shop 2 — service without stock — same status	ok
+A:off	shop 2 — service without stock — undo restores the database exactly	ok
+A:off	shop 2 — three items with baisa prices — same document snapshot text	ok
+A:off	shop 2 — three items with baisa prices — same response body, byte for byte	ok
+A:off	shop 2 — three items with baisa prices — same rows written, column for column	ok
+A:off	shop 2 — three items with baisa prices — same status	ok
+A:off	shop 2 — three items with baisa prices — undo restores the database exactly	ok
+B	guest (no session) — same rows written, column for column	ok
+B	guest (no session) — same status	ok
+B	guest (no session) — undo restores the database exactly	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	refusal writes nothing on either system	ok
+B	shop 1 — another shop's coupon is unknown here — same response body, byte for byte	ok
+B	shop 1 — another shop's coupon is unknown here — same rows written, column for column	ok
+B	shop 1 — another shop's coupon is unknown here — same status	ok
+B	shop 1 — another shop's coupon is unknown here — undo restores the database exactly	ok
+B	shop 1 — another shop's product — same response body, byte for byte	ok
+B	shop 1 — another shop's product — same rows written, column for column	ok
+B	shop 1 — another shop's product — same status	ok
+B	shop 1 — another shop's product — undo restores the database exactly	ok
+B	shop 1 — coupon below its minimum — same response body, byte for byte	ok
+B	shop 1 — coupon below its minimum — same rows written, column for column	ok
+B	shop 1 — coupon below its minimum — same status	ok
+B	shop 1 — coupon below its minimum — undo restores the database exactly	ok
+B	shop 1 — coupon code too long — same failing fields	ok
+B	shop 1 — coupon code too long — same rows written, column for column	ok
+B	shop 1 — coupon code too long — same status	ok
+B	shop 1 — coupon code too long — undo restores the database exactly	ok
+B	shop 1 — expired coupon — same response body, byte for byte	ok
+B	shop 1 — expired coupon — same rows written, column for column	ok
+B	shop 1 — expired coupon — same status	ok
+B	shop 1 — expired coupon — undo restores the database exactly	ok
+B	shop 1 — item without a product — same response body, byte for byte	ok
+B	shop 1 — item without a product — same rows written, column for column	ok
+B	shop 1 — item without a product — same status	ok
+B	shop 1 — item without a product — undo restores the database exactly	ok
+B	shop 1 — items missing — same failing fields	ok
+B	shop 1 — items missing — same rows written, column for column	ok
+B	shop 1 — items missing — same status	ok
+B	shop 1 — items missing — undo restores the database exactly	ok
+B	shop 1 — more than the shelf holds — same response body, byte for byte	ok
+B	shop 1 — more than the shelf holds — same rows written, column for column	ok
+B	shop 1 — more than the shelf holds — same status	ok
+B	shop 1 — more than the shelf holds — undo restores the database exactly	ok
+B	shop 1 — negative delivery fee — same failing fields	ok
+B	shop 1 — negative delivery fee — same rows written, column for column	ok
+B	shop 1 — negative delivery fee — same status	ok
+B	shop 1 — negative delivery fee — undo restores the database exactly	ok
+B	shop 1 — no CSRF token — same rows written, column for column	ok
+B	shop 1 — no CSRF token — same status	ok
+B	shop 1 — no CSRF token — undo restores the database exactly	ok
+B	shop 1 — no items — same failing fields	ok
+B	shop 1 — no items — same rows written, column for column	ok
+B	shop 1 — no items — same status	ok
+B	shop 1 — no items — undo restores the database exactly	ok
+B	shop 1 — no payment method — same failing fields	ok
+B	shop 1 — no payment method — same rows written, column for column	ok
+B	shop 1 — no payment method — same status	ok
+B	shop 1 — no payment method — undo restores the database exactly	ok
+B	shop 1 — own product mixed with another shop's — same response body, byte for byte	ok
+B	shop 1 — own product mixed with another shop's — same rows written, column for column	ok
+B	shop 1 — own product mixed with another shop's — same status	ok
+B	shop 1 — own product mixed with another shop's — undo restores the database exactly	ok
+B	shop 1 — payment method switched off by the shop — same response body, byte for byte	ok
+B	shop 1 — payment method switched off by the shop — same rows written, column for column	ok
+B	shop 1 — payment method switched off by the shop — same status	ok
+B	shop 1 — payment method switched off by the shop — undo restores the database exactly	ok
+B	shop 1 — quantity not a number — same failing fields	ok
+B	shop 1 — quantity not a number — same rows written, column for column	ok
+B	shop 1 — quantity not a number — same status	ok
+B	shop 1 — quantity not a number — undo restores the database exactly	ok
+B	shop 1 — quantity zero — same failing fields	ok
+B	shop 1 — quantity zero — same rows written, column for column	ok
+B	shop 1 — quantity zero — same status	ok
+B	shop 1 — quantity zero — undo restores the database exactly	ok
+B	shop 1 — screen total is wrong — same response body, byte for byte	ok
+B	shop 1 — screen total is wrong — same rows written, column for column	ok
+B	shop 1 — screen total is wrong — same status	ok
+B	shop 1 — screen total is wrong — undo restores the database exactly	ok
+B	shop 1 — screen total off by one baisa — same response body, byte for byte	ok
+B	shop 1 — screen total off by one baisa — same rows written, column for column	ok
+B	shop 1 — screen total off by one baisa — same status	ok
+B	shop 1 — screen total off by one baisa — undo restores the database exactly	ok
+B	shop 1 — selling below zero when the shop allows it — same document snapshot text	ok
+B	shop 1 — selling below zero when the shop allows it — same response body, byte for byte	ok
+B	shop 1 — selling below zero when the shop allows it — same rows written, column for column	ok
+B	shop 1 — selling below zero when the shop allows it — same status	ok
+B	shop 1 — selling below zero when the shop allows it — undo restores the database exactly	ok
+B	shop 1 — shelf short across two lines — same response body, byte for byte	ok
+B	shop 1 — shelf short across two lines — same rows written, column for column	ok
+B	shop 1 — shelf short across two lines — same status	ok
+B	shop 1 — shelf short across two lines — undo restores the database exactly	ok
+B	shop 1 — stopped coupon — same response body, byte for byte	ok
+B	shop 1 — stopped coupon — same rows written, column for column	ok
+B	shop 1 — stopped coupon — same status	ok
+B	shop 1 — stopped coupon — undo restores the database exactly	ok
+B	shop 1 — stopped product — same response body, byte for byte	ok
+B	shop 1 — stopped product — same rows written, column for column	ok
+B	shop 1 — stopped product — same status	ok
+B	shop 1 — stopped product — undo restores the database exactly	ok
+B	shop 1 — unknown payment method — same response body, byte for byte	ok
+B	shop 1 — unknown payment method — same rows written, column for column	ok
+B	shop 1 — unknown payment method — same status	ok
+B	shop 1 — unknown payment method — undo restores the database exactly	ok
+B	shop 1 — unknown product — same response body, byte for byte	ok
+B	shop 1 — unknown product — same rows written, column for column	ok
+B	shop 1 — unknown product — same status	ok
+B	shop 1 — unknown product — undo restores the database exactly	ok
+B	shop 1 — used-up coupon — same response body, byte for byte	ok
+B	shop 1 — used-up coupon — same rows written, column for column	ok
+B	shop 1 — used-up coupon — same status	ok
+B	shop 1 — used-up coupon — undo restores the database exactly	ok
+B	shop 1 — website-only product — same response body, byte for byte	ok
+B	shop 1 — website-only product — same rows written, column for column	ok
+B	shop 1 — website-only product — same status	ok
+B	shop 1 — website-only product — undo restores the database exactly	ok
+B	shop 1 — wrong coupon — same response body, byte for byte	ok
+B	shop 1 — wrong coupon — same rows written, column for column	ok
+B	shop 1 — wrong coupon — same status	ok
+B	shop 1 — wrong coupon — undo restores the database exactly	ok
+B	shop 2 — another shop's coupon is unknown here — same response body, byte for byte	ok
+B	shop 2 — another shop's coupon is unknown here — same rows written, column for column	ok
+B	shop 2 — another shop's coupon is unknown here — same status	ok
+B	shop 2 — another shop's coupon is unknown here — undo restores the database exactly	ok
+B	shop 2 — another shop's product — same response body, byte for byte	ok
+B	shop 2 — another shop's product — same rows written, column for column	ok
+B	shop 2 — another shop's product — same status	ok
+B	shop 2 — another shop's product — undo restores the database exactly	ok
+B	shop 2 — coupon below its minimum — same response body, byte for byte	ok
+B	shop 2 — coupon below its minimum — same rows written, column for column	ok
+B	shop 2 — coupon below its minimum — same status	ok
+B	shop 2 — coupon below its minimum — undo restores the database exactly	ok
+B	shop 2 — coupon code too long — same failing fields	ok
+B	shop 2 — coupon code too long — same rows written, column for column	ok
+B	shop 2 — coupon code too long — same status	ok
+B	shop 2 — coupon code too long — undo restores the database exactly	ok
+B	shop 2 — expired coupon — same response body, byte for byte	ok
+B	shop 2 — expired coupon — same rows written, column for column	ok
+B	shop 2 — expired coupon — same status	ok
+B	shop 2 — expired coupon — undo restores the database exactly	ok
+B	shop 2 — item without a product — same response body, byte for byte	ok
+B	shop 2 — item without a product — same rows written, column for column	ok
+B	shop 2 — item without a product — same status	ok
+B	shop 2 — item without a product — undo restores the database exactly	ok
+B	shop 2 — items missing — same failing fields	ok
+B	shop 2 — items missing — same rows written, column for column	ok
+B	shop 2 — items missing — same status	ok
+B	shop 2 — items missing — undo restores the database exactly	ok
+B	shop 2 — more than the shelf holds — same response body, byte for byte	ok
+B	shop 2 — more than the shelf holds — same rows written, column for column	ok
+B	shop 2 — more than the shelf holds — same status	ok
+B	shop 2 — more than the shelf holds — undo restores the database exactly	ok
+B	shop 2 — negative delivery fee — same failing fields	ok
+B	shop 2 — negative delivery fee — same rows written, column for column	ok
+B	shop 2 — negative delivery fee — same status	ok
+B	shop 2 — negative delivery fee — undo restores the database exactly	ok
+B	shop 2 — no CSRF token — same rows written, column for column	ok
+B	shop 2 — no CSRF token — same status	ok
+B	shop 2 — no CSRF token — undo restores the database exactly	ok
+B	shop 2 — no items — same failing fields	ok
+B	shop 2 — no items — same rows written, column for column	ok
+B	shop 2 — no items — same status	ok
+B	shop 2 — no items — undo restores the database exactly	ok
+B	shop 2 — no payment method — same failing fields	ok
+B	shop 2 — no payment method — same rows written, column for column	ok
+B	shop 2 — no payment method — same status	ok
+B	shop 2 — no payment method — undo restores the database exactly	ok
+B	shop 2 — own product mixed with another shop's — same response body, byte for byte	ok
+B	shop 2 — own product mixed with another shop's — same rows written, column for column	ok
+B	shop 2 — own product mixed with another shop's — same status	ok
+B	shop 2 — own product mixed with another shop's — undo restores the database exactly	ok
+B	shop 2 — payment method switched off by the shop — same response body, byte for byte	ok
+B	shop 2 — payment method switched off by the shop — same rows written, column for column	ok
+B	shop 2 — payment method switched off by the shop — same status	ok
+B	shop 2 — payment method switched off by the shop — undo restores the database exactly	ok
+B	shop 2 — quantity not a number — same failing fields	ok
+B	shop 2 — quantity not a number — same rows written, column for column	ok
+B	shop 2 — quantity not a number — same status	ok
+B	shop 2 — quantity not a number — undo restores the database exactly	ok
+B	shop 2 — quantity zero — same failing fields	ok
+B	shop 2 — quantity zero — same rows written, column for column	ok
+B	shop 2 — quantity zero — same status	ok
+B	shop 2 — quantity zero — undo restores the database exactly	ok
+B	shop 2 — screen total is wrong — same response body, byte for byte	ok
+B	shop 2 — screen total is wrong — same rows written, column for column	ok
+B	shop 2 — screen total is wrong — same status	ok
+B	shop 2 — screen total is wrong — undo restores the database exactly	ok
+B	shop 2 — screen total off by one baisa — same response body, byte for byte	ok
+B	shop 2 — screen total off by one baisa — same rows written, column for column	ok
+B	shop 2 — screen total off by one baisa — same status	ok
+B	shop 2 — screen total off by one baisa — undo restores the database exactly	ok
+B	shop 2 — selling below zero when the shop allows it — same document snapshot text	ok
+B	shop 2 — selling below zero when the shop allows it — same response body, byte for byte	ok
+B	shop 2 — selling below zero when the shop allows it — same rows written, column for column	ok
+B	shop 2 — selling below zero when the shop allows it — same status	ok
+B	shop 2 — selling below zero when the shop allows it — undo restores the database exactly	ok
+B	shop 2 — shelf short across two lines — same response body, byte for byte	ok
+B	shop 2 — shelf short across two lines — same rows written, column for column	ok
+B	shop 2 — shelf short across two lines — same status	ok
+B	shop 2 — shelf short across two lines — undo restores the database exactly	ok
+B	shop 2 — stopped coupon — same response body, byte for byte	ok
+B	shop 2 — stopped coupon — same rows written, column for column	ok
+B	shop 2 — stopped coupon — same status	ok
+B	shop 2 — stopped coupon — undo restores the database exactly	ok
+B	shop 2 — stopped product — same response body, byte for byte	ok
+B	shop 2 — stopped product — same rows written, column for column	ok
+B	shop 2 — stopped product — same status	ok
+B	shop 2 — stopped product — undo restores the database exactly	ok
+B	shop 2 — unknown payment method — same response body, byte for byte	ok
+B	shop 2 — unknown payment method — same rows written, column for column	ok
+B	shop 2 — unknown payment method — same status	ok
+B	shop 2 — unknown payment method — undo restores the database exactly	ok
+B	shop 2 — unknown product — same response body, byte for byte	ok
+B	shop 2 — unknown product — same rows written, column for column	ok
+B	shop 2 — unknown product — same status	ok
+B	shop 2 — unknown product — undo restores the database exactly	ok
+B	shop 2 — used-up coupon — same response body, byte for byte	ok
+B	shop 2 — used-up coupon — same rows written, column for column	ok
+B	shop 2 — used-up coupon — same status	ok
+B	shop 2 — used-up coupon — undo restores the database exactly	ok
+B	shop 2 — website-only product — same response body, byte for byte	ok
+B	shop 2 — website-only product — same rows written, column for column	ok
+B	shop 2 — website-only product — same status	ok
+B	shop 2 — website-only product — undo restores the database exactly	ok
+B	shop 2 — wrong coupon — same response body, byte for byte	ok
+B	shop 2 — wrong coupon — same rows written, column for column	ok
+B	shop 2 — wrong coupon — same status	ok
+B	shop 2 — wrong coupon — undo restores the database exactly	ok
+C	role accountant_a — same document snapshot text	ok
+C	role accountant_a — same response body, byte for byte	ok
+C	role accountant_a — same rows written, column for column	ok
+C	role accountant_a — same status	ok
+C	role accountant_a — undo restores the database exactly	ok
+C	role admin_a — same document snapshot text	ok
+C	role admin_a — same response body, byte for byte	ok
+C	role admin_a — same rows written, column for column	ok
+C	role admin_a — same status	ok
+C	role admin_a — undo restores the database exactly	ok
+C	role admin_b — same document snapshot text	ok
+C	role admin_b — same response body, byte for byte	ok
+C	role admin_b — same rows written, column for column	ok
+C	role admin_b — same status	ok
+C	role admin_b — undo restores the database exactly	ok
+C	role admin_e — same response body, byte for byte	ok
+C	role admin_e — same rows written, column for column	ok
+C	role admin_e — same status	ok
+C	role admin_e — undo restores the database exactly	ok
+C	role bound_a — same document snapshot text	ok
+C	role bound_a — same response body, byte for byte	ok
+C	role bound_a — same rows written, column for column	ok
+C	role bound_a — same status	ok
+C	role bound_a — undo restores the database exactly	ok
+C	role delivery_a — same document snapshot text	ok
+C	role delivery_a — same response body, byte for byte	ok
+C	role delivery_a — same rows written, column for column	ok
+C	role delivery_a — same status	ok
+C	role delivery_a — undo restores the database exactly	ok
+C	role inventory_a — same document snapshot text	ok
+C	role inventory_a — same response body, byte for byte	ok
+C	role inventory_a — same rows written, column for column	ok
+C	role inventory_a — same status	ok
+C	role inventory_a — undo restores the database exactly	ok
+C	role manager_a — same document snapshot text	ok
+C	role manager_a — same response body, byte for byte	ok
+C	role manager_a — same rows written, column for column	ok
+C	role manager_a — same status	ok
+C	role manager_a — undo restores the database exactly	ok
+C	role manual_a — same document snapshot text	ok
+C	role manual_a — same response body, byte for byte	ok
+C	role manual_a — same rows written, column for column	ok
+C	role manual_a — same status	ok
+C	role manual_a — undo restores the database exactly	ok
+C	role manualempty_a — same rows written, column for column	ok
+C	role manualempty_a — same status	ok
+C	role manualempty_a — undo restores the database exactly	ok
+C	role psales — same rows written, column for column	ok
+C	role psales — same status	ok
+C	role psales — undo restores the database exactly	ok
+C	role sales_a — same document snapshot text	ok
+C	role sales_a — same response body, byte for byte	ok
+C	role sales_a — same rows written, column for column	ok
+C	role sales_a — same status	ok
+C	role sales_a — undo restores the database exactly	ok
+C	role super — same redirect	ok
+C	role super — same rows written, column for column	ok
+C	role super — same status	ok
+C	role super — undo restores the database exactly	ok
+D	shop 1 — first sale with a client key — same document snapshot text	ok
+D	shop 1 — first sale with a client key — same response body, byte for byte	ok
+D	shop 1 — first sale with a client key — same rows written, column for column	ok
+D	shop 1 — first sale with a client key — same status	ok
+D	shop 1 — first sale with a client key — undo restores the database exactly	ok
+D	shop 1 — not treated as a duplicate	ok
+D	shop 1 — same key again is the same invoice — same response body, byte for byte	ok
+D	shop 1 — same key again is the same invoice — same rows written, column for column	ok
+D	shop 1 — same key again is the same invoice — same status	ok
+D	shop 1 — same key again is the same invoice — undo restores the database exactly	ok
+D	shop 1 — the repeat names the first invoice	ok
+D	shop 1 — the same key in another shop is a separate sale — same document snapshot text	ok
+D	shop 1 — the same key in another shop is a separate sale — same response body, byte for byte	ok
+D	shop 1 — the same key in another shop is a separate sale — same rows written, column for column	ok
+D	shop 1 — the same key in another shop is a separate sale — same status	ok
+D	shop 1 — the same key in another shop is a separate sale — undo restores the database exactly	ok
+D	shop 2 — first sale with a client key — same document snapshot text	ok
+D	shop 2 — first sale with a client key — same response body, byte for byte	ok
+D	shop 2 — first sale with a client key — same rows written, column for column	ok
+D	shop 2 — first sale with a client key — same status	ok
+D	shop 2 — first sale with a client key — undo restores the database exactly	ok
+D	shop 2 — not treated as a duplicate	ok
+D	shop 2 — same key again is the same invoice — same response body, byte for byte	ok
+D	shop 2 — same key again is the same invoice — same rows written, column for column	ok
+D	shop 2 — same key again is the same invoice — same status	ok
+D	shop 2 — same key again is the same invoice — undo restores the database exactly	ok
+D	shop 2 — the repeat names the first invoice	ok
+D	shop 2 — the same key in another shop is a separate sale — same document snapshot text	ok
+D	shop 2 — the same key in another shop is a separate sale — same response body, byte for byte	ok
+D	shop 2 — the same key in another shop is a separate sale — same rows written, column for column	ok
+D	shop 2 — the same key in another shop is a separate sale — same status	ok
+D	shop 2 — the same key in another shop is a separate sale — undo restores the database exactly	ok
+E	five on Laravel and five on AdonisJS at once, one shop — every sale finished	ok
+E	five on Laravel and five on AdonisJS at once, one shop — shop 2: invoice numbers unique and consecutive	ok
+E	five on Laravel and five on AdonisJS at once, one shop — shop 2: journal numbers unique and consecutive	ok
+E	five on Laravel and five on AdonisJS at once, one shop — shop 2: shelf dropped by exactly what was sold	ok
+E	ten at once on AdonisJS, one shop — every sale finished	ok
+E	ten at once on AdonisJS, one shop — shop 1: invoice numbers unique and consecutive	ok
+E	ten at once on AdonisJS, one shop — shop 1: journal numbers unique and consecutive	ok
+E	ten at once on AdonisJS, one shop — shop 1: shelf dropped by exactly what was sold	ok
+E	ten at once on Laravel, one shop — every sale finished	ok
+E	ten at once on Laravel, one shop — shop 1: invoice numbers unique and consecutive	ok
+E	ten at once on Laravel, one shop — shop 1: journal numbers unique and consecutive	ok
+E	ten at once on Laravel, one shop — shop 1: shelf dropped by exactly what was sold	ok
+E	two shops at once on both systems — every sale finished	ok
+E	two shops at once on both systems — shop 1: invoice numbers unique and consecutive	ok
+E	two shops at once on both systems — shop 1: journal numbers unique and consecutive	ok
+E	two shops at once on both systems — shop 1: shelf dropped by exactly what was sold	ok
+E	two shops at once on both systems — shop 2: invoice numbers unique and consecutive	ok
+E	two shops at once on both systems — shop 2: journal numbers unique and consecutive	ok
+E	two shops at once on both systems — shop 2: shelf dropped by exactly what was sold	ok
+F	no invoice carries another shop's product	ok
+F	no journal line posts to another shop's account	ok
+F	no row of any other shop was written or changed	ok
+F	no stock movement touches another shop's product	ok
+F	shop 1: branch shelves add up to the product total	ok
+F	shop 1: every entry balances on its own	ok
+F	shop 1: every invoice has its money movement with the same amount and tax	ok
+F	shop 1: every invoice total equals its sale entry	ok
+F	shop 1: no invoice number repeats	ok
+F	shop 1: stock movements equal quantities sold	ok
+F	shop 1: subtotal − discount + tax + delivery = total on every invoice	ok
+F	shop 1: trial balance balances to the baisa	ok
+F	shop 2: branch shelves add up to the product total	ok
+F	shop 2: every entry balances on its own	ok
+F	shop 2: every invoice has its money movement with the same amount and tax	ok
+F	shop 2: every invoice total equals its sale entry	ok
+F	shop 2: no invoice number repeats	ok
+F	shop 2: stock movements equal quantities sold	ok
+F	shop 2: subtotal − discount + tax + delivery = total on every invoice	ok
+F	shop 2: trial balance balances to the baisa	ok

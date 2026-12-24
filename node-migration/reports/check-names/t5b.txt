@@ -1,0 +1,2213 @@
+# t5b: 2212 فحصًا، 0 ساقطًا
+A	Arabic-Indic digits in delta and date — same error messages	ok
+A	Arabic-Indic digits in delta and date — same redirect	ok
+A	Arabic-Indic digits in delta and date — same rows written, column for column	ok
+A	Arabic-Indic digits in delta and date — same status	ok
+A	Arabic-Indic digits in delta and date — same toast	ok
+A	Arabic-Indic digits in delta and date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	Arabic-Indic digits in delta and date — undo restores the database exactly	ok
+A	a fractional cost times quantity rounds to the baisa — same error messages	ok
+A	a fractional cost times quantity rounds to the baisa — same redirect	ok
+A	a fractional cost times quantity rounds to the baisa — same rows written, column for column	ok
+A	a fractional cost times quantity rounds to the baisa — same status	ok
+A	a fractional cost times quantity rounds to the baisa — same toast	ok
+A	a fractional cost times quantity rounds to the baisa — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	a fractional cost times quantity rounds to the baisa — undo restores the database exactly	ok
+A	after the adjustments — products.quantity equals the sum of branch_stocks	ok
+A	after the adjustments — trial balance balances to the baisa	ok
+A	future date — same error messages	ok
+A	future date — same redirect	ok
+A	future date — same rows written, column for column	ok
+A	future date — same status	ok
+A	future date — same toast	ok
+A	future date — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	future date — undo restores the database exactly	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — same error messages	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — same redirect	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — same rows written, column for column	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — same status	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — same toast	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	gift with shop_bears_loss true on a plain product (ignored) — undo restores the database exactly	ok
+A	loss of 3 on branch 2 — same error messages	ok
+A	loss of 3 on branch 2 — same redirect	ok
+A	loss of 3 on branch 2 — same rows written, column for column	ok
+A	loss of 3 on branch 2 — same status	ok
+A	loss of 3 on branch 2 — same toast	ok
+A	loss of 3 on branch 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	loss of 3 on branch 2 — undo restores the database exactly	ok
+A	loss of 3 on branch 3 — same error messages	ok
+A	loss of 3 on branch 3 — same redirect	ok
+A	loss of 3 on branch 3 — same rows written, column for column	ok
+A	loss of 3 on branch 3 — same status	ok
+A	loss of 3 on branch 3 — same toast	ok
+A	loss of 3 on branch 3 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	loss of 3 on branch 3 — undo restores the database exactly	ok
+A	notes at the 500 limit — same error messages	ok
+A	notes at the 500 limit — same redirect	ok
+A	notes at the 500 limit — same rows written, column for column	ok
+A	notes at the 500 limit — same status	ok
+A	notes at the 500 limit — same toast	ok
+A	notes at the 500 limit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	notes at the 500 limit — undo restores the database exactly	ok
+A	product ALERT0 delta -1 — same error messages	ok
+A	product ALERT0 delta -1 — same redirect	ok
+A	product ALERT0 delta -1 — same rows written, column for column	ok
+A	product ALERT0 delta -1 — same status	ok
+A	product ALERT0 delta -1 — same toast	ok
+A	product ALERT0 delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ALERT0 delta -1 — undo restores the database exactly	ok
+A	product ALERT0 delta 4 — same error messages	ok
+A	product ALERT0 delta 4 — same redirect	ok
+A	product ALERT0 delta 4 — same rows written, column for column	ok
+A	product ALERT0 delta 4 — same status	ok
+A	product ALERT0 delta 4 — same toast	ok
+A	product ALERT0 delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ALERT0 delta 4 — undo restores the database exactly	ok
+A	product ARABIC delta -1 — same error messages	ok
+A	product ARABIC delta -1 — same redirect	ok
+A	product ARABIC delta -1 — same rows written, column for column	ok
+A	product ARABIC delta -1 — same status	ok
+A	product ARABIC delta -1 — same toast	ok
+A	product ARABIC delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ARABIC delta -1 — undo restores the database exactly	ok
+A	product ARABIC delta 4 — same error messages	ok
+A	product ARABIC delta 4 — same redirect	ok
+A	product ARABIC delta 4 — same rows written, column for column	ok
+A	product ARABIC delta 4 — same status	ok
+A	product ARABIC delta 4 — same toast	ok
+A	product ARABIC delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ARABIC delta 4 — undo restores the database exactly	ok
+A	product LOW delta -1 — same error messages	ok
+A	product LOW delta -1 — same redirect	ok
+A	product LOW delta -1 — same rows written, column for column	ok
+A	product LOW delta -1 — same status	ok
+A	product LOW delta -1 — same toast	ok
+A	product LOW delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product LOW delta -1 — undo restores the database exactly	ok
+A	product LOW delta 4 — same error messages	ok
+A	product LOW delta 4 — same redirect	ok
+A	product LOW delta 4 — same rows written, column for column	ok
+A	product LOW delta 4 — same status	ok
+A	product LOW delta 4 — same toast	ok
+A	product LOW delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product LOW delta 4 — undo restores the database exactly	ok
+A	product NEG delta -1 — same error messages	ok
+A	product NEG delta -1 — same redirect	ok
+A	product NEG delta -1 — same rows written, column for column	ok
+A	product NEG delta -1 — same status	ok
+A	product NEG delta -1 — same toast	ok
+A	product NEG delta -1 — undo restores the database exactly	ok
+A	product NEG delta 4 — same error messages	ok
+A	product NEG delta 4 — same redirect	ok
+A	product NEG delta 4 — same rows written, column for column	ok
+A	product NEG delta 4 — same status	ok
+A	product NEG delta 4 — same toast	ok
+A	product NEG delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product NEG delta 4 — undo restores the database exactly	ok
+A	product NOBRANCH delta -1 — same error messages	ok
+A	product NOBRANCH delta -1 — same redirect	ok
+A	product NOBRANCH delta -1 — same rows written, column for column	ok
+A	product NOBRANCH delta -1 — same status	ok
+A	product NOBRANCH delta -1 — same toast	ok
+A	product NOBRANCH delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product NOBRANCH delta -1 — undo restores the database exactly	ok
+A	product NOBRANCH delta 4 — same error messages	ok
+A	product NOBRANCH delta 4 — same redirect	ok
+A	product NOBRANCH delta 4 — same rows written, column for column	ok
+A	product NOBRANCH delta 4 — same status	ok
+A	product NOBRANCH delta 4 — same toast	ok
+A	product NOBRANCH delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product NOBRANCH delta 4 — undo restores the database exactly	ok
+A	product NORMAL delta -1 — same error messages	ok
+A	product NORMAL delta -1 — same redirect	ok
+A	product NORMAL delta -1 — same rows written, column for column	ok
+A	product NORMAL delta -1 — same status	ok
+A	product NORMAL delta -1 — same toast	ok
+A	product NORMAL delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product NORMAL delta -1 — undo restores the database exactly	ok
+A	product NORMAL delta 4 — same error messages	ok
+A	product NORMAL delta 4 — same redirect	ok
+A	product NORMAL delta 4 — same rows written, column for column	ok
+A	product NORMAL delta 4 — same status	ok
+A	product NORMAL delta 4 — same toast	ok
+A	product NORMAL delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product NORMAL delta 4 — undo restores the database exactly	ok
+A	product OUT delta -1 — same error messages	ok
+A	product OUT delta -1 — same redirect	ok
+A	product OUT delta -1 — same rows written, column for column	ok
+A	product OUT delta -1 — same status	ok
+A	product OUT delta -1 — same toast	ok
+A	product OUT delta -1 — undo restores the database exactly	ok
+A	product OUT delta 4 — same error messages	ok
+A	product OUT delta 4 — same redirect	ok
+A	product OUT delta 4 — same rows written, column for column	ok
+A	product OUT delta 4 — same status	ok
+A	product OUT delta 4 — same toast	ok
+A	product OUT delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product OUT delta 4 — undo restores the database exactly	ok
+A	product SERVICE delta -1 — same error messages	ok
+A	product SERVICE delta -1 — same redirect	ok
+A	product SERVICE delta -1 — same rows written, column for column	ok
+A	product SERVICE delta -1 — same status	ok
+A	product SERVICE delta -1 — same toast	ok
+A	product SERVICE delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product SERVICE delta -1 — undo restores the database exactly	ok
+A	product SERVICE delta 4 — same error messages	ok
+A	product SERVICE delta 4 — same redirect	ok
+A	product SERVICE delta 4 — same rows written, column for column	ok
+A	product SERVICE delta 4 — same status	ok
+A	product SERVICE delta 4 — same toast	ok
+A	product SERVICE delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product SERVICE delta 4 — undo restores the database exactly	ok
+A	product ZEROCOST delta -1 — same error messages	ok
+A	product ZEROCOST delta -1 — same redirect	ok
+A	product ZEROCOST delta -1 — same rows written, column for column	ok
+A	product ZEROCOST delta -1 — same status	ok
+A	product ZEROCOST delta -1 — same toast	ok
+A	product ZEROCOST delta -1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ZEROCOST delta -1 — undo restores the database exactly	ok
+A	product ZEROCOST delta 4 — same error messages	ok
+A	product ZEROCOST delta 4 — same redirect	ok
+A	product ZEROCOST delta 4 — same rows written, column for column	ok
+A	product ZEROCOST delta 4 — same status	ok
+A	product ZEROCOST delta 4 — same toast	ok
+A	product ZEROCOST delta 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	product ZEROCOST delta 4 — undo restores the database exactly	ok
+A	reason إهداء delta -2 on branch 1 — same error messages	ok
+A	reason إهداء delta -2 on branch 1 — same redirect	ok
+A	reason إهداء delta -2 on branch 1 — same rows written, column for column	ok
+A	reason إهداء delta -2 on branch 1 — same status	ok
+A	reason إهداء delta -2 on branch 1 — same toast	ok
+A	reason إهداء delta -2 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason إهداء delta -2 on branch 1 — undo restores the database exactly	ok
+A	reason إهداء delta 2 on branch 1 — same error messages	ok
+A	reason إهداء delta 2 on branch 1 — same redirect	ok
+A	reason إهداء delta 2 on branch 1 — same rows written, column for column	ok
+A	reason إهداء delta 2 on branch 1 — same status	ok
+A	reason إهداء delta 2 on branch 1 — same toast	ok
+A	reason إهداء delta 2 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason إهداء delta 2 on branch 1 — undo restores the database exactly	ok
+A	reason تصحيح delta -7 on branch 1 — same error messages	ok
+A	reason تصحيح delta -7 on branch 1 — same redirect	ok
+A	reason تصحيح delta -7 on branch 1 — same rows written, column for column	ok
+A	reason تصحيح delta -7 on branch 1 — same status	ok
+A	reason تصحيح delta -7 on branch 1 — same toast	ok
+A	reason تصحيح delta -7 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason تصحيح delta -7 on branch 1 — undo restores the database exactly	ok
+A	reason تصحيح delta 7 on branch 1 — same error messages	ok
+A	reason تصحيح delta 7 on branch 1 — same redirect	ok
+A	reason تصحيح delta 7 on branch 1 — same rows written, column for column	ok
+A	reason تصحيح delta 7 on branch 1 — same status	ok
+A	reason تصحيح delta 7 on branch 1 — same toast	ok
+A	reason تصحيح delta 7 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason تصحيح delta 7 on branch 1 — undo restores the database exactly	ok
+A	reason تلف delta -5 on branch 1 — same error messages	ok
+A	reason تلف delta -5 on branch 1 — same redirect	ok
+A	reason تلف delta -5 on branch 1 — same rows written, column for column	ok
+A	reason تلف delta -5 on branch 1 — same status	ok
+A	reason تلف delta -5 on branch 1 — same toast	ok
+A	reason تلف delta -5 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason تلف delta -5 on branch 1 — undo restores the database exactly	ok
+A	reason تلف delta 5 on branch 1 — same error messages	ok
+A	reason تلف delta 5 on branch 1 — same redirect	ok
+A	reason تلف delta 5 on branch 1 — same rows written, column for column	ok
+A	reason تلف delta 5 on branch 1 — same status	ok
+A	reason تلف delta 5 on branch 1 — same toast	ok
+A	reason تلف delta 5 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason تلف delta 5 on branch 1 — undo restores the database exactly	ok
+A	reason جرد delta -4 on branch 1 — same error messages	ok
+A	reason جرد delta -4 on branch 1 — same redirect	ok
+A	reason جرد delta -4 on branch 1 — same rows written, column for column	ok
+A	reason جرد delta -4 on branch 1 — same status	ok
+A	reason جرد delta -4 on branch 1 — same toast	ok
+A	reason جرد delta -4 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason جرد delta -4 on branch 1 — undo restores the database exactly	ok
+A	reason جرد delta 6 on branch 1 — same error messages	ok
+A	reason جرد delta 6 on branch 1 — same redirect	ok
+A	reason جرد delta 6 on branch 1 — same rows written, column for column	ok
+A	reason جرد delta 6 on branch 1 — same status	ok
+A	reason جرد delta 6 on branch 1 — same toast	ok
+A	reason جرد delta 6 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason جرد delta 6 on branch 1 — undo restores the database exactly	ok
+A	reason فقد delta -3 on branch 1 — same error messages	ok
+A	reason فقد delta -3 on branch 1 — same redirect	ok
+A	reason فقد delta -3 on branch 1 — same rows written, column for column	ok
+A	reason فقد delta -3 on branch 1 — same status	ok
+A	reason فقد delta -3 on branch 1 — same toast	ok
+A	reason فقد delta -3 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason فقد delta -3 on branch 1 — undo restores the database exactly	ok
+A	reason فقد delta 3 on branch 1 — same error messages	ok
+A	reason فقد delta 3 on branch 1 — same redirect	ok
+A	reason فقد delta 3 on branch 1 — same rows written, column for column	ok
+A	reason فقد delta 3 on branch 1 — same status	ok
+A	reason فقد delta 3 on branch 1 — same toast	ok
+A	reason فقد delta 3 on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	reason فقد delta 3 on branch 1 — undo restores the database exactly	ok
+A	shop_bears_loss false — same error messages	ok
+A	shop_bears_loss false — same redirect	ok
+A	shop_bears_loss false — same rows written, column for column	ok
+A	shop_bears_loss false — same status	ok
+A	shop_bears_loss false — same toast	ok
+A	shop_bears_loss false — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	shop_bears_loss false — undo restores the database exactly	ok
+A	today — same error messages	ok
+A	today — same redirect	ok
+A	today — same rows written, column for column	ok
+A	today — same status	ok
+A	today — same toast	ok
+A	today — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A	today — undo restores the database exactly	ok
+A-501	a date with a time part — undo restores the database exactly	ok
+A-501	an impossible calendar date (strtotime rolls it over; not replicated) — undo restores the database exactly	ok
+A-501	consigned boutique piece (StockLosses::consigned) — undo restores the database exactly	ok
+A-closed	VAT filed through the adjustment date (gain) — same error messages	ok
+A-closed	VAT filed through the adjustment date (gain) — same redirect	ok
+A-closed	VAT filed through the adjustment date (gain) — same rows written, column for column	ok
+A-closed	VAT filed through the adjustment date (gain) — same status	ok
+A-closed	VAT filed through the adjustment date (gain) — same toast	ok
+A-closed	VAT filed through the adjustment date (gain) — undo restores the database exactly	ok
+A-closed	VAT filed through the adjustment date (loss) — same error messages	ok
+A-closed	VAT filed through the adjustment date (loss) — same redirect	ok
+A-closed	VAT filed through the adjustment date (loss) — same rows written, column for column	ok
+A-closed	VAT filed through the adjustment date (loss) — same status	ok
+A-closed	VAT filed through the adjustment date (loss) — same toast	ok
+A-closed	VAT filed through the adjustment date (loss) — undo restores the database exactly	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — same error messages	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — same redirect	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — same rows written, column for column	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — same status	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — same toast	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	VAT filed through the adjustment date (zero cost writes no entry) — undo restores the database exactly	ok
+A-closed	VAT filed through the future (gain) — same error messages	ok
+A-closed	VAT filed through the future (gain) — same redirect	ok
+A-closed	VAT filed through the future (gain) — same rows written, column for column	ok
+A-closed	VAT filed through the future (gain) — same status	ok
+A-closed	VAT filed through the future (gain) — same toast	ok
+A-closed	VAT filed through the future (gain) — undo restores the database exactly	ok
+A-closed	VAT filed through the future (loss) — same error messages	ok
+A-closed	VAT filed through the future (loss) — same redirect	ok
+A-closed	VAT filed through the future (loss) — same rows written, column for column	ok
+A-closed	VAT filed through the future (loss) — same status	ok
+A-closed	VAT filed through the future (loss) — same toast	ok
+A-closed	VAT filed through the future (loss) — undo restores the database exactly	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — same error messages	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — same redirect	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — same rows written, column for column	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — same status	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — same toast	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	VAT filed through the future (zero cost writes no entry) — undo restores the database exactly	ok
+A-closed	books closed the day before (gain) — same error messages	ok
+A-closed	books closed the day before (gain) — same redirect	ok
+A-closed	books closed the day before (gain) — same rows written, column for column	ok
+A-closed	books closed the day before (gain) — same status	ok
+A-closed	books closed the day before (gain) — same toast	ok
+A-closed	books closed the day before (gain) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	books closed the day before (gain) — undo restores the database exactly	ok
+A-closed	books closed the day before (loss) — same error messages	ok
+A-closed	books closed the day before (loss) — same redirect	ok
+A-closed	books closed the day before (loss) — same rows written, column for column	ok
+A-closed	books closed the day before (loss) — same status	ok
+A-closed	books closed the day before (loss) — same toast	ok
+A-closed	books closed the day before (loss) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	books closed the day before (loss) — undo restores the database exactly	ok
+A-closed	books closed the day before (zero cost writes no entry) — same error messages	ok
+A-closed	books closed the day before (zero cost writes no entry) — same redirect	ok
+A-closed	books closed the day before (zero cost writes no entry) — same rows written, column for column	ok
+A-closed	books closed the day before (zero cost writes no entry) — same status	ok
+A-closed	books closed the day before (zero cost writes no entry) — same toast	ok
+A-closed	books closed the day before (zero cost writes no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	books closed the day before (zero cost writes no entry) — undo restores the database exactly	ok
+A-closed	books closed through the adjustment date (gain) — same error messages	ok
+A-closed	books closed through the adjustment date (gain) — same redirect	ok
+A-closed	books closed through the adjustment date (gain) — same rows written, column for column	ok
+A-closed	books closed through the adjustment date (gain) — same status	ok
+A-closed	books closed through the adjustment date (gain) — same toast	ok
+A-closed	books closed through the adjustment date (gain) — undo restores the database exactly	ok
+A-closed	books closed through the adjustment date (loss) — same error messages	ok
+A-closed	books closed through the adjustment date (loss) — same redirect	ok
+A-closed	books closed through the adjustment date (loss) — same rows written, column for column	ok
+A-closed	books closed through the adjustment date (loss) — same status	ok
+A-closed	books closed through the adjustment date (loss) — same toast	ok
+A-closed	books closed through the adjustment date (loss) — undo restores the database exactly	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — same error messages	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — same redirect	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — same rows written, column for column	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — same status	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — same toast	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	books closed through the adjustment date (zero cost writes no entry) — undo restores the database exactly	ok
+A-closed	books closed through today (gain) — same error messages	ok
+A-closed	books closed through today (gain) — same redirect	ok
+A-closed	books closed through today (gain) — same rows written, column for column	ok
+A-closed	books closed through today (gain) — same status	ok
+A-closed	books closed through today (gain) — same toast	ok
+A-closed	books closed through today (gain) — undo restores the database exactly	ok
+A-closed	books closed through today (loss) — same error messages	ok
+A-closed	books closed through today (loss) — same redirect	ok
+A-closed	books closed through today (loss) — same rows written, column for column	ok
+A-closed	books closed through today (loss) — same status	ok
+A-closed	books closed through today (loss) — same toast	ok
+A-closed	books closed through today (loss) — undo restores the database exactly	ok
+A-closed	books closed through today (zero cost writes no entry) — same error messages	ok
+A-closed	books closed through today (zero cost writes no entry) — same redirect	ok
+A-closed	books closed through today (zero cost writes no entry) — same rows written, column for column	ok
+A-closed	books closed through today (zero cost writes no entry) — same status	ok
+A-closed	books closed through today (zero cost writes no entry) — same toast	ok
+A-closed	books closed through today (zero cost writes no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-closed	books closed through today (zero cost writes no entry) — undo restores the database exactly	ok
+A-overdraw	empty branch — refused on «quantity_delta» on both	ok
+A-overdraw	empty branch — same error messages	ok
+A-overdraw	empty branch — same redirect	ok
+A-overdraw	empty branch — same rows written, column for column	ok
+A-overdraw	empty branch — same status	ok
+A-overdraw	empty branch — same toast	ok
+A-overdraw	empty branch — undo restores the database exactly	ok
+A-overdraw	exactly the whole shelf is allowed — same error messages	ok
+A-overdraw	exactly the whole shelf is allowed — same redirect	ok
+A-overdraw	exactly the whole shelf is allowed — same rows written, column for column	ok
+A-overdraw	exactly the whole shelf is allowed — same status	ok
+A-overdraw	exactly the whole shelf is allowed — same toast	ok
+A-overdraw	exactly the whole shelf is allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+A-overdraw	exactly the whole shelf is allowed — undo restores the database exactly	ok
+A-overdraw	more than the branch holds — refused on «quantity_delta» on both	ok
+A-overdraw	more than the branch holds — same error messages	ok
+A-overdraw	more than the branch holds — same redirect	ok
+A-overdraw	more than the branch holds — same rows written, column for column	ok
+A-overdraw	more than the branch holds — same status	ok
+A-overdraw	more than the branch holds — same toast	ok
+A-overdraw	more than the branch holds — undo restores the database exactly	ok
+A-overdraw	negative-stock shelf — refused on «quantity_delta» on both	ok
+A-overdraw	negative-stock shelf — same error messages	ok
+A-overdraw	negative-stock shelf — same redirect	ok
+A-overdraw	negative-stock shelf — same rows written, column for column	ok
+A-overdraw	negative-stock shelf — same status	ok
+A-overdraw	negative-stock shelf — same toast	ok
+A-overdraw	negative-stock shelf — undo restores the database exactly	ok
+A-overdraw	one more than the shelf — refused on «quantity_delta» on both	ok
+A-overdraw	one more than the shelf — same error messages	ok
+A-overdraw	one more than the shelf — same redirect	ok
+A-overdraw	one more than the shelf — same rows written, column for column	ok
+A-overdraw	one more than the shelf — same status	ok
+A-overdraw	one more than the shelf — same toast	ok
+A-overdraw	one more than the shelf — undo restores the database exactly	ok
+A-overdraw	refusal writes nothing on either system	ok
+A-overdraw	refusal writes nothing on either system	ok
+A-overdraw	refusal writes nothing on either system	ok
+A-overdraw	refusal writes nothing on either system	ok
+A-overdraw	refusal writes nothing on either system	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — same error messages	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — same redirect	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — same rows written, column for column	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — same status	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — same toast	ok
+A-overdraw	unallocated product refused: the whole transaction rolls back, allocation included — undo restores the database exactly	ok
+A-overdraw	waste with a positive number against a small shelf — refused on «quantity_delta» on both	ok
+A-overdraw	waste with a positive number against a small shelf — same error messages	ok
+A-overdraw	waste with a positive number against a small shelf — same redirect	ok
+A-overdraw	waste with a positive number against a small shelf — same rows written, column for column	ok
+A-overdraw	waste with a positive number against a small shelf — same status	ok
+A-overdraw	waste with a positive number against a small shelf — same toast	ok
+A-overdraw	waste with a positive number against a small shelf — undo restores the database exactly	ok
+A-validation	a soft-deleted product passes exists then 404s — refusal writes nothing on either system	ok
+A-validation	a soft-deleted product passes exists then 404s — same error messages	ok
+A-validation	a soft-deleted product passes exists then 404s — same redirect	ok
+A-validation	a soft-deleted product passes exists then 404s — same rows written, column for column	ok
+A-validation	a soft-deleted product passes exists then 404s — same status	ok
+A-validation	a soft-deleted product passes exists then 404s — same toast	ok
+A-validation	a soft-deleted product passes exists then 404s — undo restores the database exactly	ok
+A-validation	array notes — refusal writes nothing on either system	ok
+A-validation	array notes — same error messages	ok
+A-validation	array notes — same redirect	ok
+A-validation	array notes — same rows written, column for column	ok
+A-validation	array notes — same status	ok
+A-validation	array notes — same toast	ok
+A-validation	array notes — undo restores the database exactly	ok
+A-validation	bad date — refusal writes nothing on either system	ok
+A-validation	bad date — same error messages	ok
+A-validation	bad date — same redirect	ok
+A-validation	bad date — same rows written, column for column	ok
+A-validation	bad date — same status	ok
+A-validation	bad date — same toast	ok
+A-validation	bad date — undo restores the database exactly	ok
+A-validation	bad reason — refusal writes nothing on either system	ok
+A-validation	bad reason — same error messages	ok
+A-validation	bad reason — same redirect	ok
+A-validation	bad reason — same rows written, column for column	ok
+A-validation	bad reason — same status	ok
+A-validation	bad reason — same toast	ok
+A-validation	bad reason — undo restores the database exactly	ok
+A-validation	double zero — refusal writes nothing on either system	ok
+A-validation	double zero — same error messages	ok
+A-validation	double zero — same redirect	ok
+A-validation	double zero — same rows written, column for column	ok
+A-validation	double zero — same status	ok
+A-validation	double zero — same toast	ok
+A-validation	double zero — undo restores the database exactly	ok
+A-validation	empty body — refusal writes nothing on either system	ok
+A-validation	empty body — same error messages	ok
+A-validation	empty body — same redirect	ok
+A-validation	empty body — same rows written, column for column	ok
+A-validation	empty body — same status	ok
+A-validation	empty body — same toast	ok
+A-validation	empty body — undo restores the database exactly	ok
+A-validation	fractional delta — refusal writes nothing on either system	ok
+A-validation	fractional delta — same error messages	ok
+A-validation	fractional delta — same redirect	ok
+A-validation	fractional delta — same rows written, column for column	ok
+A-validation	fractional delta — same status	ok
+A-validation	fractional delta — same toast	ok
+A-validation	fractional delta — undo restores the database exactly	ok
+A-validation	no branch — refusal writes nothing on either system	ok
+A-validation	no branch — same error messages	ok
+A-validation	no branch — same redirect	ok
+A-validation	no branch — same rows written, column for column	ok
+A-validation	no branch — same status	ok
+A-validation	no branch — same toast	ok
+A-validation	no branch — undo restores the database exactly	ok
+A-validation	no date — refusal writes nothing on either system	ok
+A-validation	no date — same error messages	ok
+A-validation	no date — same redirect	ok
+A-validation	no date — same rows written, column for column	ok
+A-validation	no date — same status	ok
+A-validation	no date — same toast	ok
+A-validation	no date — undo restores the database exactly	ok
+A-validation	no delta — refusal writes nothing on either system	ok
+A-validation	no delta — same error messages	ok
+A-validation	no delta — same redirect	ok
+A-validation	no delta — same rows written, column for column	ok
+A-validation	no delta — same status	ok
+A-validation	no delta — same toast	ok
+A-validation	no delta — undo restores the database exactly	ok
+A-validation	no product — refusal writes nothing on either system	ok
+A-validation	no product — same error messages	ok
+A-validation	no product — same redirect	ok
+A-validation	no product — same rows written, column for column	ok
+A-validation	no product — same status	ok
+A-validation	no product — same toast	ok
+A-validation	no product — undo restores the database exactly	ok
+A-validation	no reason — refusal writes nothing on either system	ok
+A-validation	no reason — same error messages	ok
+A-validation	no reason — same redirect	ok
+A-validation	no reason — same rows written, column for column	ok
+A-validation	no reason — same status	ok
+A-validation	no reason — same toast	ok
+A-validation	no reason — undo restores the database exactly	ok
+A-validation	non-boolean flag — refusal writes nothing on either system	ok
+A-validation	non-boolean flag — same error messages	ok
+A-validation	non-boolean flag — same redirect	ok
+A-validation	non-boolean flag — same rows written, column for column	ok
+A-validation	non-boolean flag — same status	ok
+A-validation	non-boolean flag — same toast	ok
+A-validation	non-boolean flag — undo restores the database exactly	ok
+A-validation	notes too long — refusal writes nothing on either system	ok
+A-validation	notes too long — same error messages	ok
+A-validation	notes too long — same redirect	ok
+A-validation	notes too long — same rows written, column for column	ok
+A-validation	notes too long — same status	ok
+A-validation	notes too long — same toast	ok
+A-validation	notes too long — undo restores the database exactly	ok
+A-validation	other shop branch — refusal writes nothing on either system	ok
+A-validation	other shop branch — same error messages	ok
+A-validation	other shop branch — same redirect	ok
+A-validation	other shop branch — same rows written, column for column	ok
+A-validation	other shop branch — same status	ok
+A-validation	other shop branch — same toast	ok
+A-validation	other shop branch — undo restores the database exactly	ok
+A-validation	other shop product — refusal writes nothing on either system	ok
+A-validation	other shop product — same error messages	ok
+A-validation	other shop product — same redirect	ok
+A-validation	other shop product — same rows written, column for column	ok
+A-validation	other shop product — same status	ok
+A-validation	other shop product — same toast	ok
+A-validation	other shop product — undo restores the database exactly	ok
+A-validation	text branch — refusal writes nothing on either system	ok
+A-validation	text branch — same error messages	ok
+A-validation	text branch — same redirect	ok
+A-validation	text branch — same rows written, column for column	ok
+A-validation	text branch — same status	ok
+A-validation	text branch — same toast	ok
+A-validation	text branch — undo restores the database exactly	ok
+A-validation	text delta — refusal writes nothing on either system	ok
+A-validation	text delta — same error messages	ok
+A-validation	text delta — same redirect	ok
+A-validation	text delta — same rows written, column for column	ok
+A-validation	text delta — same status	ok
+A-validation	text delta — same toast	ok
+A-validation	text delta — undo restores the database exactly	ok
+A-validation	unknown branch — refusal writes nothing on either system	ok
+A-validation	unknown branch — same error messages	ok
+A-validation	unknown branch — same redirect	ok
+A-validation	unknown branch — same rows written, column for column	ok
+A-validation	unknown branch — same status	ok
+A-validation	unknown branch — same toast	ok
+A-validation	unknown branch — undo restores the database exactly	ok
+A-validation	unknown product — refusal writes nothing on either system	ok
+A-validation	unknown product — same error messages	ok
+A-validation	unknown product — same redirect	ok
+A-validation	unknown product — same rows written, column for column	ok
+A-validation	unknown product — same status	ok
+A-validation	unknown product — same toast	ok
+A-validation	unknown product — undo restores the database exactly	ok
+A-validation	zero as text — refusal writes nothing on either system	ok
+A-validation	zero as text — same error messages	ok
+A-validation	zero as text — same redirect	ok
+A-validation	zero as text — same rows written, column for column	ok
+A-validation	zero as text — same status	ok
+A-validation	zero as text — same toast	ok
+A-validation	zero as text — undo restores the database exactly	ok
+A-validation	zero delta — refusal writes nothing on either system	ok
+A-validation	zero delta — same error messages	ok
+A-validation	zero delta — same redirect	ok
+A-validation	zero delta — same rows written, column for column	ok
+A-validation	zero delta — same status	ok
+A-validation	zero delta — same toast	ok
+A-validation	zero delta — undo restores the database exactly	ok
+C	AdonisJS mixed — no duplicate SA numbers	ok
+C	AdonisJS mixed — products.quantity equals the sum of branch_stocks	ok
+C	AdonisJS mixed — trial balance balances to the baisa	ok
+C	AdonisJS parallel losses — no duplicate SA numbers	ok
+C	AdonisJS parallel losses — trial balance balances to the baisa	ok
+C	AdonisJS six products — no duplicate SA numbers	ok
+C	AdonisJS six products — trial balance balances to the baisa	ok
+C	AdonisJS stocktake + adjustment + movement — products.quantity equals the sum of branch_stocks	ok
+C	AdonisJS stocktake race — no duplicate SA numbers	ok
+C	AdonisJS stocktake race — trial balance balances to the baisa	ok
+C	AdonisJS: eight parallel losses on a shelf of five — exactly five pass	ok
+C	AdonisJS: six parallel adjustments on six products all write, one number each	ok
+C	AdonisJS: ten mixed parallel adjustments add up exactly	ok
+C	Laravel mixed — no duplicate SA numbers	ok
+C	Laravel mixed — products.quantity equals the sum of branch_stocks	ok
+C	Laravel mixed — trial balance balances to the baisa	ok
+C	Laravel parallel losses — no duplicate SA numbers	ok
+C	Laravel parallel losses — trial balance balances to the baisa	ok
+C	Laravel six products — no duplicate SA numbers	ok
+C	Laravel six products — trial balance balances to the baisa	ok
+C	Laravel stocktake + adjustment + movement — products.quantity equals the sum of branch_stocks	ok
+C	Laravel stocktake race — no duplicate SA numbers	ok
+C	Laravel stocktake race — trial balance balances to the baisa	ok
+C	Laravel: eight parallel losses on a shelf of five — exactly five pass	ok
+C	Laravel: six parallel adjustments on six products all write, one number each	ok
+C	Laravel: ten mixed parallel adjustments add up exactly	ok
+C	sale + adjustments + stocktake on one shelf: no deadlock or server error	ok
+C	sale race — products.quantity equals the sum of branch_stocks	ok
+C	sale race — trial balance balances to the baisa	ok
+CR	AdonisJS: cost_at_time is the cost read after the lock (2.5)	ok
+CR	AdonisJS: the adjustment was waiting on the shelf lock when the cost changed	ok
+CR	AdonisJS: the loss entry equals 2 × the new cost (5)	ok
+CR	Laravel: cost_at_time is the cost read after the lock (2.5)	ok
+CR	Laravel: the adjustment was waiting on the shelf lock when the cost changed	ok
+CR	Laravel: the loss entry equals 2 × the new cost (5)	ok
+EP	403 section not allowed [html] — same status, content type and page bytes	ok
+EP	403 section not allowed [xhr_html] — same status, content type and page bytes	ok
+EP	404 non-numeric id (admin) [html] — same status, content type and page bytes	ok
+EP	404 non-numeric id (admin) [xhr_html] — same status, content type and page bytes	ok
+EP	404 non-numeric id (guest) [html] — same status, content type and page bytes	ok
+EP	404 non-numeric id (guest) [xhr_html] — same status, content type and page bytes	ok
+EP	404 unregistered route [html] — same status, content type and page bytes	ok
+EP	404 unregistered route [xhr_html] — same status, content type and page bytes	ok
+EP	419 POST without a CSRF token [html] — same status, content type and page bytes	ok
+EP	419 POST without a CSRF token [xhr_html] — same status, content type and page bytes	ok
+G	guest /admin/branches?q=1 [any] — same status, redirect target, content type and body	ok
+G	guest /admin/branches?q=1 [html] — same status, redirect target, content type and body	ok
+G	guest /admin/branches?q=1 [json] — same status, redirect target, content type and body	ok
+G	guest /admin/branches?q=1 [plusjson] — same status, redirect target, content type and body	ok
+G	guest /admin/branches?q=1 [xhr+html] — same status, redirect target, content type and body	ok
+G	guest /admin/branches?q=1 [xhr] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [any] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [html] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [json] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [plusjson] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [xhr+html] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory [xhr] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [any] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [html] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [json] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [plusjson] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [xhr+html] — same status, redirect target, content type and body	ok
+G	guest /admin/inventory/adjustments?sort=reason [xhr] — same status, redirect target, content type and body	ok
+G	guest /admin/products [any] — same status, redirect target, content type and body	ok
+G	guest /admin/products [html] — same status, redirect target, content type and body	ok
+G	guest /admin/products [json] — same status, redirect target, content type and body	ok
+G	guest /admin/products [plusjson] — same status, redirect target, content type and body	ok
+G	guest /admin/products [xhr+html] — same status, redirect target, content type and body	ok
+G	guest /admin/products [xhr] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [any] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [html] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [json] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [plusjson] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [xhr+html] — same status, redirect target, content type and body	ok
+G	guest /admin/products?x=1&page=2 [xhr] — same status, redirect target, content type and body	ok
+K	1 × 2.000 — the cost-of-goods entry uses the cost read after the lock, on both	ok
+K	2 × 0.500 — the cost-of-goods entry uses the cost read after the lock, on both	ok
+K	3 × 3.250 — the cost-of-goods entry uses the cost read after the lock, on both	ok
+K	sale of 1 with no change (control) — same response body, byte for byte	ok
+K	sale of 1 with no change (control) — same rows written, column for column	ok
+K	sale of 1 with no change (control) — same status	ok
+K	sale of 1 with no change (control) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	sale of 1 with no change (control) — undo restores the database exactly	ok
+K	sale of 2 while the cost changes 2.000 → 0.500 — same response body, byte for byte	ok
+K	sale of 2 while the cost changes 2.000 → 0.500 — same rows written, column for column	ok
+K	sale of 2 while the cost changes 2.000 → 0.500 — same status	ok
+K	sale of 2 while the cost changes 2.000 → 0.500 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	sale of 2 while the cost changes 2.000 → 0.500 — undo restores the database exactly	ok
+K	sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock — same response body, byte for byte	ok
+K	sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock — same rows written, column for column	ok
+K	sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock — same status	ok
+K	sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+K	sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock — undo restores the database exactly	ok
+L	en: adjustment succeeds — same error messages	ok
+L	en: adjustment succeeds — same redirect	ok
+L	en: adjustment succeeds — same rows written, column for column	ok
+L	en: adjustment succeeds — same status	ok
+L	en: adjustment succeeds — same toast	ok
+L	en: adjustment succeeds — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	en: adjustment succeeds — undo restores the database exactly	ok
+L	en: bad date — same error messages	ok
+L	en: bad date — same redirect	ok
+L	en: bad date — same rows written, column for column	ok
+L	en: bad date — same status	ok
+L	en: bad date — same toast	ok
+L	en: bad date — undo restores the database exactly	ok
+L	en: bad reason — same error messages	ok
+L	en: bad reason — same redirect	ok
+L	en: bad reason — same rows written, column for column	ok
+L	en: bad reason — same status	ok
+L	en: bad reason — same toast	ok
+L	en: bad reason — undo restores the database exactly	ok
+L	en: closed period — same error messages	ok
+L	en: closed period — same redirect	ok
+L	en: closed period — same rows written, column for column	ok
+L	en: closed period — same status	ok
+L	en: closed period — same toast	ok
+L	en: closed period — undo restores the database exactly	ok
+L	en: fraction — same error messages	ok
+L	en: fraction — same redirect	ok
+L	en: fraction — same rows written, column for column	ok
+L	en: fraction — same status	ok
+L	en: fraction — same toast	ok
+L	en: fraction — undo restores the database exactly	ok
+L	en: gain — same error messages	ok
+L	en: gain — same redirect	ok
+L	en: gain — same rows written, column for column	ok
+L	en: gain — same status	ok
+L	en: gain — same toast	ok
+L	en: gain — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	en: gain — undo restores the database exactly	ok
+L	en: movement no diff — same error messages	ok
+L	en: movement no diff — same redirect	ok
+L	en: movement no diff — same rows written, column for column	ok
+L	en: movement no diff — same status	ok
+L	en: movement no diff — same toast	ok
+L	en: movement no diff — undo restores the database exactly	ok
+L	en: movement overdraw — refusal writes nothing on either system	ok
+L	en: movement overdraw — same error messages	ok
+L	en: movement overdraw — same redirect	ok
+L	en: movement overdraw — same rows written, column for column	ok
+L	en: movement overdraw — same status	ok
+L	en: movement overdraw — same toast	ok
+L	en: movement overdraw — undo restores the database exactly	ok
+L	en: movement — same error messages	ok
+L	en: movement — same redirect	ok
+L	en: movement — same rows written, column for column	ok
+L	en: movement — same status	ok
+L	en: movement — same toast	ok
+L	en: movement — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	en: movement — undo restores the database exactly	ok
+L	en: no branch — same error messages	ok
+L	en: no branch — same redirect	ok
+L	en: no branch — same rows written, column for column	ok
+L	en: no branch — same status	ok
+L	en: no branch — same toast	ok
+L	en: no branch — undo restores the database exactly	ok
+L	en: other shop branch — same error messages	ok
+L	en: other shop branch — same redirect	ok
+L	en: other shop branch — same rows written, column for column	ok
+L	en: other shop branch — same status	ok
+L	en: other shop branch — same toast	ok
+L	en: other shop branch — undo restores the database exactly	ok
+L	en: other shop product — same error messages	ok
+L	en: other shop product — same redirect	ok
+L	en: other shop product — same rows written, column for column	ok
+L	en: other shop product — same status	ok
+L	en: other shop product — same toast	ok
+L	en: other shop product — undo restores the database exactly	ok
+L	en: overdraw — same error messages	ok
+L	en: overdraw — same redirect	ok
+L	en: overdraw — same rows written, column for column	ok
+L	en: overdraw — same status	ok
+L	en: overdraw — same toast	ok
+L	en: overdraw — undo restores the database exactly	ok
+L	en: stocktake count — same error messages	ok
+L	en: stocktake count — same redirect	ok
+L	en: stocktake count — same rows written, column for column	ok
+L	en: stocktake count — same status	ok
+L	en: stocktake count — same toast	ok
+L	en: stocktake count — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	en: stocktake count — undo restores the database exactly	ok
+L	en: stocktake loss — same error messages	ok
+L	en: stocktake loss — same redirect	ok
+L	en: stocktake loss — same rows written, column for column	ok
+L	en: stocktake loss — same status	ok
+L	en: stocktake loss — same toast	ok
+L	en: stocktake loss — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+L	en: stocktake loss — undo restores the database exactly	ok
+L	en: stocktake without branch — refusal writes nothing on either system	ok
+L	en: stocktake without branch — same error messages	ok
+L	en: stocktake without branch — same redirect	ok
+L	en: stocktake without branch — same rows written, column for column	ok
+L	en: stocktake without branch — same status	ok
+L	en: stocktake without branch — same toast	ok
+L	en: stocktake without branch — undo restores the database exactly	ok
+L	en: zero — same error messages	ok
+L	en: zero — same redirect	ok
+L	en: zero — same rows written, column for column	ok
+L	en: zero — same status	ok
+L	en: zero — same toast	ok
+L	en: zero — undo restores the database exactly	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+L	refusal writes nothing on either system	ok
+LO	AdonisJS adjustment: completes after the shop lock is released	ok
+LO	AdonisJS adjustment: the request is waiting on the shop lock while holding the product shelf lock	ok
+LO	AdonisJS stocktake: completes after the shop lock is released	ok
+LO	AdonisJS stocktake: the request is waiting on the shop lock while holding the product shelf lock	ok
+LO	Laravel adjustment: completes after the shop lock is released	ok
+LO	Laravel adjustment: the request is waiting on the shop lock while holding the product shelf lock	ok
+LO	Laravel stocktake: completes after the shop lock is released	ok
+LO	Laravel stocktake: the request is waiting on the shop lock while holding the product shelf lock	ok
+M	a manual movement writes no journal entry on either system	ok
+M	addition on an unallocated product, branch 2 — same error messages	ok
+M	addition on an unallocated product, branch 2 — same redirect	ok
+M	addition on an unallocated product, branch 2 — same rows written, column for column	ok
+M	addition on an unallocated product, branch 2 — same status	ok
+M	addition on an unallocated product, branch 2 — same toast	ok
+M	addition on an unallocated product, branch 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	addition on an unallocated product, branch 2 — undo restores the database exactly	ok
+M	after the movements — products.quantity equals the sum of branch_stocks	ok
+M	deduction beyond the shelf is refused — same error messages	ok
+M	deduction beyond the shelf is refused — same redirect	ok
+M	deduction beyond the shelf is refused — same rows written, column for column	ok
+M	deduction beyond the shelf is refused — same status	ok
+M	deduction beyond the shelf is refused — same toast	ok
+M	deduction beyond the shelf is refused — undo restores the database exactly	ok
+M	deduction beyond the shelf — refused on «quantity» on both	ok
+M	deduction of the whole shelf — same error messages	ok
+M	deduction of the whole shelf — same redirect	ok
+M	deduction of the whole shelf — same rows written, column for column	ok
+M	deduction of the whole shelf — same status	ok
+M	deduction of the whole shelf — same toast	ok
+M	deduction of the whole shelf — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	deduction of the whole shelf — undo restores the database exactly	ok
+M	manual set on an unallocated product creates the allocation — same error messages	ok
+M	manual set on an unallocated product creates the allocation — same redirect	ok
+M	manual set on an unallocated product creates the allocation — same rows written, column for column	ok
+M	manual set on an unallocated product creates the allocation — same status	ok
+M	manual set on an unallocated product creates the allocation — same toast	ok
+M	manual set on an unallocated product creates the allocation — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	manual set on an unallocated product creates the allocation — undo restores the database exactly	ok
+M	manual set to the same book writes only the allocation — same error messages	ok
+M	manual set to the same book writes only the allocation — same redirect	ok
+M	manual set to the same book writes only the allocation — same rows written, column for column	ok
+M	manual set to the same book writes only the allocation — same status	ok
+M	manual set to the same book writes only the allocation — same toast	ok
+M	manual set to the same book writes only the allocation — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	manual set to the same book writes only the allocation — undo restores the database exactly	ok
+M	movements are unaffected by a closed period — same error messages	ok
+M	movements are unaffected by a closed period — same redirect	ok
+M	movements are unaffected by a closed period — same rows written, column for column	ok
+M	movements are unaffected by a closed period — same status	ok
+M	movements are unaffected by a closed period — same toast	ok
+M	movements are unaffected by a closed period — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	movements are unaffected by a closed period — undo restores the database exactly	ok
+M	negative shelf, manual set to a positive number — same error messages	ok
+M	negative shelf, manual set to a positive number — same redirect	ok
+M	negative shelf, manual set to a positive number — same rows written, column for column	ok
+M	negative shelf, manual set to a positive number — same status	ok
+M	negative shelf, manual set to a positive number — same toast	ok
+M	negative shelf, manual set to a positive number — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	negative shelf, manual set to a positive number — undo restores the database exactly	ok
+M	no ledger entry is written by a manual movement — same error messages	ok
+M	no ledger entry is written by a manual movement — same redirect	ok
+M	no ledger entry is written by a manual movement — same rows written, column for column	ok
+M	no ledger entry is written by a manual movement — same status	ok
+M	no ledger entry is written by a manual movement — same toast	ok
+M	no ledger entry is written by a manual movement — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	no ledger entry is written by a manual movement — undo restores the database exactly	ok
+M	refusal writes nothing on either system	ok
+M	type إضافة كمية quantity -5 — same error messages	ok
+M	type إضافة كمية quantity -5 — same redirect	ok
+M	type إضافة كمية quantity -5 — same rows written, column for column	ok
+M	type إضافة كمية quantity -5 — same status	ok
+M	type إضافة كمية quantity -5 — same toast	ok
+M	type إضافة كمية quantity -5 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type إضافة كمية quantity -5 — undo restores the database exactly	ok
+M	type إضافة كمية quantity 5 — same error messages	ok
+M	type إضافة كمية quantity 5 — same redirect	ok
+M	type إضافة كمية quantity 5 — same rows written, column for column	ok
+M	type إضافة كمية quantity 5 — same status	ok
+M	type إضافة كمية quantity 5 — same toast	ok
+M	type إضافة كمية quantity 5 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type إضافة كمية quantity 5 — undo restores the database exactly	ok
+M	type بيع quantity 2 — same error messages	ok
+M	type بيع quantity 2 — same redirect	ok
+M	type بيع quantity 2 — same rows written, column for column	ok
+M	type بيع quantity 2 — same status	ok
+M	type بيع quantity 2 — same toast	ok
+M	type بيع quantity 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type بيع quantity 2 — undo restores the database exactly	ok
+M	type تعديل يدوي quantity -9 — same error messages	ok
+M	type تعديل يدوي quantity -9 — same redirect	ok
+M	type تعديل يدوي quantity -9 — same rows written, column for column	ok
+M	type تعديل يدوي quantity -9 — same status	ok
+M	type تعديل يدوي quantity -9 — same toast	ok
+M	type تعديل يدوي quantity -9 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type تعديل يدوي quantity -9 — undo restores the database exactly	ok
+M	type تعديل يدوي quantity 0 — same error messages	ok
+M	type تعديل يدوي quantity 0 — same redirect	ok
+M	type تعديل يدوي quantity 0 — same rows written, column for column	ok
+M	type تعديل يدوي quantity 0 — same status	ok
+M	type تعديل يدوي quantity 0 — same toast	ok
+M	type تعديل يدوي quantity 0 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type تعديل يدوي quantity 0 — undo restores the database exactly	ok
+M	type تعديل يدوي quantity 12 — same error messages	ok
+M	type تعديل يدوي quantity 12 — same redirect	ok
+M	type تعديل يدوي quantity 12 — same rows written, column for column	ok
+M	type تعديل يدوي quantity 12 — same status	ok
+M	type تعديل يدوي quantity 12 — same toast	ok
+M	type تعديل يدوي quantity 12 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type تعديل يدوي quantity 12 — undo restores the database exactly	ok
+M	type تعديل يدوي quantity 30 — same error messages	ok
+M	type تعديل يدوي quantity 30 — same redirect	ok
+M	type تعديل يدوي quantity 30 — same rows written, column for column	ok
+M	type تعديل يدوي quantity 30 — same status	ok
+M	type تعديل يدوي quantity 30 — same toast	ok
+M	type تعديل يدوي quantity 30 — undo restores the database exactly	ok
+M	type تلف quantity 1 — same error messages	ok
+M	type تلف quantity 1 — same redirect	ok
+M	type تلف quantity 1 — same rows written, column for column	ok
+M	type تلف quantity 1 — same status	ok
+M	type تلف quantity 1 — same toast	ok
+M	type تلف quantity 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type تلف quantity 1 — undo restores the database exactly	ok
+M	type خصم كمية quantity -4 — same error messages	ok
+M	type خصم كمية quantity -4 — same redirect	ok
+M	type خصم كمية quantity -4 — same rows written, column for column	ok
+M	type خصم كمية quantity -4 — same status	ok
+M	type خصم كمية quantity -4 — same toast	ok
+M	type خصم كمية quantity -4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type خصم كمية quantity -4 — undo restores the database exactly	ok
+M	type خصم كمية quantity 4 — same error messages	ok
+M	type خصم كمية quantity 4 — same redirect	ok
+M	type خصم كمية quantity 4 — same rows written, column for column	ok
+M	type خصم كمية quantity 4 — same status	ok
+M	type خصم كمية quantity 4 — same toast	ok
+M	type خصم كمية quantity 4 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type خصم كمية quantity 4 — undo restores the database exactly	ok
+M	type مرتجع quantity 3 — same error messages	ok
+M	type مرتجع quantity 3 — same redirect	ok
+M	type مرتجع quantity 3 — same rows written, column for column	ok
+M	type مرتجع quantity 3 — same status	ok
+M	type مرتجع quantity 3 — same toast	ok
+M	type مرتجع quantity 3 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	type مرتجع quantity 3 — undo restores the database exactly	ok
+M	untracked service moves too — same error messages	ok
+M	untracked service moves too — same redirect	ok
+M	untracked service moves too — same rows written, column for column	ok
+M	untracked service moves too — same status	ok
+M	untracked service moves too — same toast	ok
+M	untracked service moves too — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+M	untracked service moves too — undo restores the database exactly	ok
+M-validation	deleted product — refusal writes nothing on either system	ok
+M-validation	deleted product — same error messages	ok
+M-validation	deleted product — same redirect	ok
+M-validation	deleted product — same rows written, column for column	ok
+M-validation	deleted product — same status	ok
+M-validation	deleted product — same toast	ok
+M-validation	deleted product — undo restores the database exactly	ok
+M-validation	fractional quantity — refusal writes nothing on either system	ok
+M-validation	fractional quantity — same error messages	ok
+M-validation	fractional quantity — same redirect	ok
+M-validation	fractional quantity — same rows written, column for column	ok
+M-validation	fractional quantity — same status	ok
+M-validation	fractional quantity — same toast	ok
+M-validation	fractional quantity — undo restores the database exactly	ok
+M-validation	no branch — refusal writes nothing on either system	ok
+M-validation	no branch — same error messages	ok
+M-validation	no branch — same redirect	ok
+M-validation	no branch — same rows written, column for column	ok
+M-validation	no branch — same status	ok
+M-validation	no branch — same toast	ok
+M-validation	no branch — undo restores the database exactly	ok
+M-validation	no product — refusal writes nothing on either system	ok
+M-validation	no product — same error messages	ok
+M-validation	no product — same redirect	ok
+M-validation	no product — same rows written, column for column	ok
+M-validation	no product — same status	ok
+M-validation	no product — same toast	ok
+M-validation	no product — undo restores the database exactly	ok
+M-validation	no quantity — refusal writes nothing on either system	ok
+M-validation	no quantity — same error messages	ok
+M-validation	no quantity — same redirect	ok
+M-validation	no quantity — same rows written, column for column	ok
+M-validation	no quantity — same status	ok
+M-validation	no quantity — same toast	ok
+M-validation	no quantity — undo restores the database exactly	ok
+M-validation	no type — refusal writes nothing on either system	ok
+M-validation	no type — same error messages	ok
+M-validation	no type — same redirect	ok
+M-validation	no type — same rows written, column for column	ok
+M-validation	no type — same status	ok
+M-validation	no type — same toast	ok
+M-validation	no type — undo restores the database exactly	ok
+M-validation	note too long — refusal writes nothing on either system	ok
+M-validation	note too long — same error messages	ok
+M-validation	note too long — same redirect	ok
+M-validation	note too long — same rows written, column for column	ok
+M-validation	note too long — same status	ok
+M-validation	note too long — same toast	ok
+M-validation	note too long — undo restores the database exactly	ok
+M-validation	other shop branch — refusal writes nothing on either system	ok
+M-validation	other shop branch — same error messages	ok
+M-validation	other shop branch — same redirect	ok
+M-validation	other shop branch — same rows written, column for column	ok
+M-validation	other shop branch — same status	ok
+M-validation	other shop branch — same toast	ok
+M-validation	other shop branch — undo restores the database exactly	ok
+M-validation	other shop product — refusal writes nothing on either system	ok
+M-validation	other shop product — same error messages	ok
+M-validation	other shop product — same redirect	ok
+M-validation	other shop product — same rows written, column for column	ok
+M-validation	other shop product — same status	ok
+M-validation	other shop product — same toast	ok
+M-validation	other shop product — undo restores the database exactly	ok
+M-validation	text product — refusal writes nothing on either system	ok
+M-validation	text product — same error messages	ok
+M-validation	text product — same redirect	ok
+M-validation	text product — same rows written, column for column	ok
+M-validation	text product — same status	ok
+M-validation	text product — same toast	ok
+M-validation	text product — undo restores the database exactly	ok
+M-validation	type too long — refusal writes nothing on either system	ok
+M-validation	type too long — same error messages	ok
+M-validation	type too long — same redirect	ok
+M-validation	type too long — same rows written, column for column	ok
+M-validation	type too long — same status	ok
+M-validation	type too long — same toast	ok
+M-validation	type too long — undo restores the database exactly	ok
+M-validation	unknown branch — refusal writes nothing on either system	ok
+M-validation	unknown branch — same error messages	ok
+M-validation	unknown branch — same redirect	ok
+M-validation	unknown branch — same rows written, column for column	ok
+M-validation	unknown branch — same status	ok
+M-validation	unknown branch — same toast	ok
+M-validation	unknown branch — undo restores the database exactly	ok
+M-validation	unknown product — refusal writes nothing on either system	ok
+M-validation	unknown product — same error messages	ok
+M-validation	unknown product — same redirect	ok
+M-validation	unknown product — same rows written, column for column	ok
+M-validation	unknown product — same status	ok
+M-validation	unknown product — same toast	ok
+M-validation	unknown product — undo restores the database exactly	ok
+N	a boutique piece in the counts — refused as not ported (501) and nothing written	ok
+N	a date with a time part — refused as not ported (501) and nothing written	ok
+N	a support (impersonation) session on AdonisJS is refused as not ported — refused as not ported (501) and nothing written	ok
+N	an impossible calendar date (strtotime rolls it over; not replicated) — refused as not ported (501) and nothing written	ok
+N	consigned boutique piece (StockLosses::consigned) — refused as not ported (501) and nothing written	ok
+N	quick update of a boutique piece — refused as not ported (501) and nothing written	ok
+N	store with a boutique link — refused as not ported (501) and nothing written	ok
+N	store with a composition draft — refused as not ported (501) and nothing written	ok
+N	store with an image field — refused as not ported (501) and nothing written	ok
+N	update of a boutique-linked piece — refused as not ported (501) and nothing written	ok
+N	update with a boutique link — refused as not ported (501) and nothing written	ok
+N	update with an image — refused as not ported (501) and nothing written	ok
+P	a support (impersonation) session on AdonisJS is refused as not ported — undo restores the database exactly	ok
+P	guest: adjustment — refusal writes nothing on either system	ok
+P	guest: adjustment — same error messages	ok
+P	guest: adjustment — same redirect	ok
+P	guest: adjustment — same rows written, column for column	ok
+P	guest: adjustment — same status	ok
+P	guest: adjustment — same toast	ok
+P	guest: adjustment — undo restores the database exactly	ok
+P	inventory_a (inherits from the section): adjustment — same error messages	ok
+P	inventory_a (inherits from the section): adjustment — same redirect	ok
+P	inventory_a (inherits from the section): adjustment — same rows written, column for column	ok
+P	inventory_a (inherits from the section): adjustment — same status	ok
+P	inventory_a (inherits from the section): adjustment — same toast	ok
+P	inventory_a (inherits from the section): adjustment — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	inventory_a (inherits from the section): adjustment — undo restores the database exactly	ok
+P	inventory_a (inherits from the section): movement — same error messages	ok
+P	inventory_a (inherits from the section): movement — same redirect	ok
+P	inventory_a (inherits from the section): movement — same rows written, column for column	ok
+P	inventory_a (inherits from the section): movement — same status	ok
+P	inventory_a (inherits from the section): movement — same toast	ok
+P	inventory_a (inherits from the section): movement — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	inventory_a (inherits from the section): movement — undo restores the database exactly	ok
+P	inventory_a (inherits from the section): stocktake — same error messages	ok
+P	inventory_a (inherits from the section): stocktake — same redirect	ok
+P	inventory_a (inherits from the section): stocktake — same rows written, column for column	ok
+P	inventory_a (inherits from the section): stocktake — same status	ok
+P	inventory_a (inherits from the section): stocktake — same toast	ok
+P	inventory_a (inherits from the section): stocktake — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	inventory_a (inherits from the section): stocktake — undo restores the database exactly	ok
+P	manager_a (inherits from the section): adjustment — same error messages	ok
+P	manager_a (inherits from the section): adjustment — same redirect	ok
+P	manager_a (inherits from the section): adjustment — same rows written, column for column	ok
+P	manager_a (inherits from the section): adjustment — same status	ok
+P	manager_a (inherits from the section): adjustment — same toast	ok
+P	manager_a (inherits from the section): adjustment — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	manager_a (inherits from the section): adjustment — undo restores the database exactly	ok
+P	manager_a (inherits from the section): movement — same error messages	ok
+P	manager_a (inherits from the section): movement — same redirect	ok
+P	manager_a (inherits from the section): movement — same rows written, column for column	ok
+P	manager_a (inherits from the section): movement — same status	ok
+P	manager_a (inherits from the section): movement — same toast	ok
+P	manager_a (inherits from the section): movement — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	manager_a (inherits from the section): movement — undo restores the database exactly	ok
+P	manager_a (inherits from the section): stocktake — same error messages	ok
+P	manager_a (inherits from the section): stocktake — same redirect	ok
+P	manager_a (inherits from the section): stocktake — same rows written, column for column	ok
+P	manager_a (inherits from the section): stocktake — same status	ok
+P	manager_a (inherits from the section): stocktake — same toast	ok
+P	manager_a (inherits from the section): stocktake — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P	manager_a (inherits from the section): stocktake — undo restores the database exactly	ok
+P	refusal writes nothing on either system	ok
+P	refusal writes nothing on either system	ok
+P	refusal writes nothing on either system	ok
+P	sales_a (no inventory section): adjustment — same error messages	ok
+P	sales_a (no inventory section): adjustment — same redirect	ok
+P	sales_a (no inventory section): adjustment — same rows written, column for column	ok
+P	sales_a (no inventory section): adjustment — same status	ok
+P	sales_a (no inventory section): adjustment — same toast	ok
+P	sales_a (no inventory section): adjustment — undo restores the database exactly	ok
+P	sales_a (no inventory section): movement — same error messages	ok
+P	sales_a (no inventory section): movement — same redirect	ok
+P	sales_a (no inventory section): movement — same rows written, column for column	ok
+P	sales_a (no inventory section): movement — same status	ok
+P	sales_a (no inventory section): movement — same toast	ok
+P	sales_a (no inventory section): movement — undo restores the database exactly	ok
+P	sales_a (no inventory section): stocktake — same error messages	ok
+P	sales_a (no inventory section): stocktake — same redirect	ok
+P	sales_a (no inventory section): stocktake — same rows written, column for column	ok
+P	sales_a (no inventory section): stocktake — same status	ok
+P	sales_a (no inventory section): stocktake — same toast	ok
+P	sales_a (no inventory section): stocktake — undo restores the database exactly	ok
+P	valid session without a CSRF token — refusal writes nothing on either system	ok
+P	valid session without a CSRF token — same error messages	ok
+P	valid session without a CSRF token — same redirect	ok
+P	valid session without a CSRF token — same rows written, column for column	ok
+P	valid session without a CSRF token — same status	ok
+P	valid session without a CSRF token — same toast	ok
+P	valid session without a CSRF token — undo restores the database exactly	ok
+P	wrong CSRF token — refusal writes nothing on either system	ok
+P	wrong CSRF token — same error messages	ok
+P	wrong CSRF token — same redirect	ok
+P	wrong CSRF token — same rows written, column for column	ok
+P	wrong CSRF token — same status	ok
+P	wrong CSRF token — same toast	ok
+P	wrong CSRF token — undo restores the database exactly	ok
+P-branch	adjustment on a branch other than the session branch — same error messages	ok
+P-branch	adjustment on a branch other than the session branch — same redirect	ok
+P-branch	adjustment on a branch other than the session branch — same rows written, column for column	ok
+P-branch	adjustment on a branch other than the session branch — same status	ok
+P-branch	adjustment on a branch other than the session branch — same toast	ok
+P-branch	adjustment on a branch other than the session branch — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P-branch	adjustment on a branch other than the session branch — undo restores the database exactly	ok
+P-isolation	shop A adjusts shop B product — refusal writes nothing on either system	ok
+P-isolation	shop A adjusts shop B product — same error messages	ok
+P-isolation	shop A adjusts shop B product — same redirect	ok
+P-isolation	shop A adjusts shop B product — same rows written, column for column	ok
+P-isolation	shop A adjusts shop B product — same status	ok
+P-isolation	shop A adjusts shop B product — same toast	ok
+P-isolation	shop A adjusts shop B product — undo restores the database exactly	ok
+P-isolation	shop B adjusts its own product on shop A branch — refusal writes nothing on either system	ok
+P-isolation	shop B adjusts its own product on shop A branch — same error messages	ok
+P-isolation	shop B adjusts its own product on shop A branch — same redirect	ok
+P-isolation	shop B adjusts its own product on shop A branch — same rows written, column for column	ok
+P-isolation	shop B adjusts its own product on shop A branch — same status	ok
+P-isolation	shop B adjusts its own product on shop A branch — same toast	ok
+P-isolation	shop B adjusts its own product on shop A branch — undo restores the database exactly	ok
+P-isolation	shop B adjusts shop A product — refusal writes nothing on either system	ok
+P-isolation	shop B adjusts shop A product — same error messages	ok
+P-isolation	shop B adjusts shop A product — same redirect	ok
+P-isolation	shop B adjusts shop A product — same rows written, column for column	ok
+P-isolation	shop B adjusts shop A product — same status	ok
+P-isolation	shop B adjusts shop A product — same toast	ok
+P-isolation	shop B adjusts shop A product — undo restores the database exactly	ok
+P-isolation	shop B moves shop A product — refusal writes nothing on either system	ok
+P-isolation	shop B moves shop A product — same error messages	ok
+P-isolation	shop B moves shop A product — same redirect	ok
+P-isolation	shop B moves shop A product — same rows written, column for column	ok
+P-isolation	shop B moves shop A product — same status	ok
+P-isolation	shop B moves shop A product — same toast	ok
+P-isolation	shop B moves shop A product — undo restores the database exactly	ok
+P-isolation	shop B own product and branch (allowed) — same error messages	ok
+P-isolation	shop B own product and branch (allowed) — same redirect	ok
+P-isolation	shop B own product and branch (allowed) — same rows written, column for column	ok
+P-isolation	shop B own product and branch (allowed) — same status	ok
+P-isolation	shop B own product and branch (allowed) — same toast	ok
+P-isolation	shop B own product and branch (allowed) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+P-isolation	shop B own product and branch (allowed) — undo restores the database exactly	ok
+P-isolation	shop B stocktake of shop A branch — refusal writes nothing on either system	ok
+P-isolation	shop B stocktake of shop A branch — same error messages	ok
+P-isolation	shop B stocktake of shop A branch — same redirect	ok
+P-isolation	shop B stocktake of shop A branch — same rows written, column for column	ok
+P-isolation	shop B stocktake of shop A branch — same status	ok
+P-isolation	shop B stocktake of shop A branch — same toast	ok
+P-isolation	shop B stocktake of shop A branch — undo restores the database exactly	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — refusal writes nothing on either system	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — same error messages	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — same redirect	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — same rows written, column for column	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — same status	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — same toast	ok
+P-isolation	the shop-F owner adjusts a shop-1 product — undo restores the database exactly	ok
+P-manual	manual permissions without stock.adjust: adjustment — refusal writes nothing on either system	ok
+P-manual	manual permissions without stock.adjust: adjustment — same error messages	ok
+P-manual	manual permissions without stock.adjust: adjustment — same redirect	ok
+P-manual	manual permissions without stock.adjust: adjustment — same rows written, column for column	ok
+P-manual	manual permissions without stock.adjust: adjustment — same status	ok
+P-manual	manual permissions without stock.adjust: adjustment — same toast	ok
+P-manual	manual permissions without stock.adjust: adjustment — undo restores the database exactly	ok
+P-manual	manual permissions without stock.adjust: movement — refusal writes nothing on either system	ok
+P-manual	manual permissions without stock.adjust: movement — same error messages	ok
+P-manual	manual permissions without stock.adjust: movement — same redirect	ok
+P-manual	manual permissions without stock.adjust: movement — same rows written, column for column	ok
+P-manual	manual permissions without stock.adjust: movement — same status	ok
+P-manual	manual permissions without stock.adjust: movement — same toast	ok
+P-manual	manual permissions without stock.adjust: movement — undo restores the database exactly	ok
+P-manual	manual permissions without stock.count: stocktake — refusal writes nothing on either system	ok
+P-manual	manual permissions without stock.count: stocktake — same error messages	ok
+P-manual	manual permissions without stock.count: stocktake — same redirect	ok
+P-manual	manual permissions without stock.count: stocktake — same rows written, column for column	ok
+P-manual	manual permissions without stock.count: stocktake — same status	ok
+P-manual	manual permissions without stock.count: stocktake — same toast	ok
+P-manual	manual permissions without stock.count: stocktake — undo restores the database exactly	ok
+PQ	quick +1 without stock.adjust — refused on «quantity» on both	ok
+PQ	quick -1 without stock.adjust — refused on «quantity» on both	ok
+PQ	quick equal — accepted (no refusal) on both	ok
+PQ	quick equal — no stock, ledger or expense row written on either system	ok
+PQ	quick: quantity different (+1) is refused — same error messages	ok
+PQ	quick: quantity different (+1) is refused — same redirect	ok
+PQ	quick: quantity different (+1) is refused — same rows written, column for column	ok
+PQ	quick: quantity different (+1) is refused — same status	ok
+PQ	quick: quantity different (+1) is refused — same toast	ok
+PQ	quick: quantity different (+1) is refused — undo restores the database exactly	ok
+PQ	quick: quantity different (-1) is refused — same error messages	ok
+PQ	quick: quantity different (-1) is refused — same redirect	ok
+PQ	quick: quantity different (-1) is refused — same rows written, column for column	ok
+PQ	quick: quantity different (-1) is refused — same status	ok
+PQ	quick: quantity different (-1) is refused — same toast	ok
+PQ	quick: quantity different (-1) is refused — undo restores the database exactly	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — same error messages	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — same redirect	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — same rows written, column for column	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — same status	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — same toast	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+PQ	quick: quantity equal to the current one is accepted with no stock effect — undo restores the database exactly	ok
+PQ	refusal writes nothing on either system	ok
+PQ	refusal writes nothing on either system	ok
+PQ	refusal writes nothing on either system	ok
+PQ	refusal writes nothing on either system	ok
+PQ	the product quantity is exactly as it was before the group	ok
+PQ	the user really lacks stock.adjust (manual permissions without it)	ok
+PQ	update +1 without stock.adjust — refused on «quantity» on both	ok
+PQ	update -1 without stock.adjust — refused on «quantity» on both	ok
+PQ	update equal — accepted (no refusal) on both	ok
+PQ	update equal — no stock, ledger or expense row written on either system	ok
+PQ	update: quantity different (+1) is refused — same error messages	ok
+PQ	update: quantity different (+1) is refused — same redirect	ok
+PQ	update: quantity different (+1) is refused — same rows written, column for column	ok
+PQ	update: quantity different (+1) is refused — same status	ok
+PQ	update: quantity different (+1) is refused — same toast	ok
+PQ	update: quantity different (+1) is refused — undo restores the database exactly	ok
+PQ	update: quantity different (-1) is refused — same error messages	ok
+PQ	update: quantity different (-1) is refused — same redirect	ok
+PQ	update: quantity different (-1) is refused — same rows written, column for column	ok
+PQ	update: quantity different (-1) is refused — same status	ok
+PQ	update: quantity different (-1) is refused — same toast	ok
+PQ	update: quantity different (-1) is refused — undo restores the database exactly	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — same error messages	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — same redirect	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — same rows written, column for column	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — same status	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — same toast	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+PQ	update: quantity equal to the current one is accepted with no stock effect — undo restores the database exactly	ok
+R	after the product writes — products.quantity equals the sum of branch_stocks	ok
+R	after the product writes — trial balance balances to the baisa	ok
+R-501	quick update of a boutique piece — undo restores the database exactly	ok
+R-501	store with a boutique link — undo restores the database exactly	ok
+R-501	store with a composition draft — undo restores the database exactly	ok
+R-501	store with an image field — undo restores the database exactly	ok
+R-501	update of a boutique-linked piece — undo restores the database exactly	ok
+R-501	update with a boutique link — undo restores the database exactly	ok
+R-501	update with an image — undo restores the database exactly	ok
+R-closed	a plain edit in a closed period — same error messages	ok
+R-closed	a plain edit in a closed period — same redirect	ok
+R-closed	a plain edit in a closed period — same rows written, column for column	ok
+R-closed	a plain edit in a closed period — same status	ok
+R-closed	a plain edit in a closed period — same toast	ok
+R-closed	a plain edit in a closed period — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-closed	a plain edit in a closed period — undo restores the database exactly	ok
+R-closed	no cost: nothing to post, the product is created — same error messages	ok
+R-closed	no cost: nothing to post, the product is created — same redirect	ok
+R-closed	no cost: nothing to post, the product is created — same rows written, column for column	ok
+R-closed	no cost: nothing to post, the product is created — same status	ok
+R-closed	no cost: nothing to post, the product is created — same toast	ok
+R-closed	no cost: nothing to post, the product is created — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-closed	no cost: nothing to post, the product is created — undo restores the database exactly	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — refusal writes nothing on either system	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — same error messages	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — same redirect	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — same rows written, column for column	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — same status	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — same toast	ok
+R-closed	opening balance in a closed period (500 on both, nothing written) — undo restores the database exactly	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — refusal writes nothing on either system	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — same error messages	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — same redirect	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — same rows written, column for column	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — same status	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — same toast	ok
+R-closed	quantity change in a closed period (500 on both, nothing written) — undo restores the database exactly	ok
+R-closed	quick quantity change in a closed period — refusal writes nothing on either system	ok
+R-closed	quick quantity change in a closed period — same error messages	ok
+R-closed	quick quantity change in a closed period — same redirect	ok
+R-closed	quick quantity change in a closed period — same rows written, column for column	ok
+R-closed	quick quantity change in a closed period — same status	ok
+R-closed	quick quantity change in a closed period — same toast	ok
+R-closed	quick quantity change in a closed period — undo restores the database exactly	ok
+R-destroy	a negative-stock product needs the acknowledgement — refusal writes nothing on either system	ok
+R-destroy	a negative-stock product needs the acknowledgement — same error messages	ok
+R-destroy	a negative-stock product needs the acknowledgement — same redirect	ok
+R-destroy	a negative-stock product needs the acknowledgement — same rows written, column for column	ok
+R-destroy	a negative-stock product needs the acknowledgement — same status	ok
+R-destroy	a negative-stock product needs the acknowledgement — same toast	ok
+R-destroy	a negative-stock product needs the acknowledgement — undo restores the database exactly	ok
+R-destroy	a product with stock, acknowledged — same error messages	ok
+R-destroy	a product with stock, acknowledged — same redirect	ok
+R-destroy	a product with stock, acknowledged — same rows written, column for column	ok
+R-destroy	a product with stock, acknowledged — same status	ok
+R-destroy	a product with stock, acknowledged — same toast	ok
+R-destroy	a product with stock, acknowledged — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-destroy	a product with stock, acknowledged — undo restores the database exactly	ok
+R-destroy	a product with stock: warning toast with a confirm action — refusal writes nothing on either system	ok
+R-destroy	a product with stock: warning toast with a confirm action — same error messages	ok
+R-destroy	a product with stock: warning toast with a confirm action — same redirect	ok
+R-destroy	a product with stock: warning toast with a confirm action — same rows written, column for column	ok
+R-destroy	a product with stock: warning toast with a confirm action — same status	ok
+R-destroy	a product with stock: warning toast with a confirm action — same toast	ok
+R-destroy	a product with stock: warning toast with a confirm action — undo restores the database exactly	ok
+R-destroy	a product without stock — same error messages	ok
+R-destroy	a product without stock — same redirect	ok
+R-destroy	a product without stock — same rows written, column for column	ok
+R-destroy	a product without stock — same status	ok
+R-destroy	a product without stock — same toast	ok
+R-destroy	a product without stock — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-destroy	a product without stock — undo restores the database exactly	ok
+R-destroy	acknowledged as text true — same error messages	ok
+R-destroy	acknowledged as text true — same redirect	ok
+R-destroy	acknowledged as text true — same rows written, column for column	ok
+R-destroy	acknowledged as text true — same status	ok
+R-destroy	acknowledged as text true — same toast	ok
+R-destroy	acknowledged as text true — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-destroy	acknowledged as text true — undo restores the database exactly	ok
+R-destroy	acknowledged as text yes-no — refusal writes nothing on either system	ok
+R-destroy	acknowledged as text yes-no — same error messages	ok
+R-destroy	acknowledged as text yes-no — same redirect	ok
+R-destroy	acknowledged as text yes-no — same rows written, column for column	ok
+R-destroy	acknowledged as text yes-no — same status	ok
+R-destroy	acknowledged as text yes-no — same toast	ok
+R-destroy	acknowledged as text yes-no — undo restores the database exactly	ok
+R-destroy	an already deleted product — refusal writes nothing on either system	ok
+R-destroy	an already deleted product — same error messages	ok
+R-destroy	an already deleted product — same redirect	ok
+R-destroy	an already deleted product — same rows written, column for column	ok
+R-destroy	an already deleted product — same status	ok
+R-destroy	an already deleted product — same toast	ok
+R-destroy	an already deleted product — undo restores the database exactly	ok
+R-destroy	delivery_a may not — refusal writes nothing on either system	ok
+R-destroy	delivery_a may not — same error messages	ok
+R-destroy	delivery_a may not — same redirect	ok
+R-destroy	delivery_a may not — same rows written, column for column	ok
+R-destroy	delivery_a may not — same status	ok
+R-destroy	delivery_a may not — same toast	ok
+R-destroy	delivery_a may not — undo restores the database exactly	ok
+R-destroy	sales_a has the products section: allowed — same error messages	ok
+R-destroy	sales_a has the products section: allowed — same redirect	ok
+R-destroy	sales_a has the products section: allowed — same rows written, column for column	ok
+R-destroy	sales_a has the products section: allowed — same status	ok
+R-destroy	sales_a has the products section: allowed — same toast	ok
+R-destroy	sales_a has the products section: allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-destroy	sales_a has the products section: allowed — undo restores the database exactly	ok
+R-destroy	the other shop — refusal writes nothing on either system	ok
+R-destroy	the other shop — same error messages	ok
+R-destroy	the other shop — same redirect	ok
+R-destroy	the other shop — same rows written, column for column	ok
+R-destroy	the other shop — same status	ok
+R-destroy	the other shop — same toast	ok
+R-destroy	the other shop — undo restores the database exactly	ok
+R-limit	below the limit — same error messages	ok
+R-limit	below the limit — same redirect	ok
+R-limit	below the limit — same rows written, column for column	ok
+R-limit	below the limit — same status	ok
+R-limit	below the limit — same toast	ok
+R-limit	below the limit — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-limit	below the limit — undo restores the database exactly	ok
+R-limit	plan limit — refused on «name» on both	ok
+R-limit	plan product limit reached — same error messages	ok
+R-limit	plan product limit reached — same redirect	ok
+R-limit	plan product limit reached — same rows written, column for column	ok
+R-limit	plan product limit reached — same status	ok
+R-limit	plan product limit reached — same toast	ok
+R-limit	plan product limit reached — undo restores the database exactly	ok
+R-limit	refusal writes nothing on either system	ok
+R-quick	inventory_a changes the price only — same error messages	ok
+R-quick	inventory_a changes the price only — same redirect	ok
+R-quick	inventory_a changes the price only — same rows written, column for column	ok
+R-quick	inventory_a changes the price only — same status	ok
+R-quick	inventory_a changes the price only — same toast	ok
+R-quick	inventory_a changes the price only — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	inventory_a changes the price only — undo restores the database exactly	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — same error messages	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — same redirect	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — same rows written, column for column	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — same status	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — same toast	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	inventory_a changes the quantity (inherits stock.adjust) — undo restores the database exactly	ok
+R-quick	manual permissions: quick price passes — same error messages	ok
+R-quick	manual permissions: quick price passes — same redirect	ok
+R-quick	manual permissions: quick price passes — same rows written, column for column	ok
+R-quick	manual permissions: quick price passes — same status	ok
+R-quick	manual permissions: quick price passes — same toast	ok
+R-quick	manual permissions: quick price passes — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	manual permissions: quick price passes — undo restores the database exactly	ok
+R-quick	manual permissions: quick quantity refused — same error messages	ok
+R-quick	manual permissions: quick quantity refused — same redirect	ok
+R-quick	manual permissions: quick quantity refused — same rows written, column for column	ok
+R-quick	manual permissions: quick quantity refused — same status	ok
+R-quick	manual permissions: quick quantity refused — same toast	ok
+R-quick	manual permissions: quick quantity refused — undo restores the database exactly	ok
+R-quick	no stock.adjust — refused on «quantity» on both	ok
+R-quick	nothing sent — same error messages	ok
+R-quick	nothing sent — same redirect	ok
+R-quick	nothing sent — same rows written, column for column	ok
+R-quick	nothing sent — same status	ok
+R-quick	nothing sent — same toast	ok
+R-quick	nothing sent — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	nothing sent — undo restores the database exactly	ok
+R-quick	overdraw — refused on «quantity» on both	ok
+R-quick	price and quantity together — same error messages	ok
+R-quick	price and quantity together — same redirect	ok
+R-quick	price and quantity together — same rows written, column for column	ok
+R-quick	price and quantity together — same status	ok
+R-quick	price and quantity together — same toast	ok
+R-quick	price and quantity together — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	price and quantity together — undo restores the database exactly	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — same error messages	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — same redirect	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — same rows written, column for column	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — same status	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — same toast	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	price below the baisa rounds to the same value (not dirty) — undo restores the database exactly	ok
+R-quick	price only — same error messages	ok
+R-quick	price only — same redirect	ok
+R-quick	price only — same rows written, column for column	ok
+R-quick	price only — same status	ok
+R-quick	price only — same toast	ok
+R-quick	price only — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	price only — undo restores the database exactly	ok
+R-quick	quantity beyond the shelf is refused — same error messages	ok
+R-quick	quantity beyond the shelf is refused — same redirect	ok
+R-quick	quantity beyond the shelf is refused — same rows written, column for column	ok
+R-quick	quantity beyond the shelf is refused — same status	ok
+R-quick	quantity beyond the shelf is refused — same toast	ok
+R-quick	quantity beyond the shelf is refused — undo restores the database exactly	ok
+R-quick	quantity down — same error messages	ok
+R-quick	quantity down — same redirect	ok
+R-quick	quantity down — same rows written, column for column	ok
+R-quick	quantity down — same status	ok
+R-quick	quantity down — same toast	ok
+R-quick	quantity down — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	quantity down — undo restores the database exactly	ok
+R-quick	quantity up — same error messages	ok
+R-quick	quantity up — same redirect	ok
+R-quick	quantity up — same rows written, column for column	ok
+R-quick	quantity up — same status	ok
+R-quick	quantity up — same toast	ok
+R-quick	quantity up — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	quantity up — undo restores the database exactly	ok
+R-quick	refusal writes nothing on either system	ok
+R-quick	refusal writes nothing on either system	ok
+R-quick	same price (not dirty) — same error messages	ok
+R-quick	same price (not dirty) — same redirect	ok
+R-quick	same price (not dirty) — same rows written, column for column	ok
+R-quick	same price (not dirty) — same status	ok
+R-quick	same price (not dirty) — same toast	ok
+R-quick	same price (not dirty) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	same price (not dirty) — undo restores the database exactly	ok
+R-quick	same quantity (only the allocation is ensured) — same error messages	ok
+R-quick	same quantity (only the allocation is ensured) — same redirect	ok
+R-quick	same quantity (only the allocation is ensured) — same rows written, column for column	ok
+R-quick	same quantity (only the allocation is ensured) — same status	ok
+R-quick	same quantity (only the allocation is ensured) — same toast	ok
+R-quick	same quantity (only the allocation is ensured) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	same quantity (only the allocation is ensured) — undo restores the database exactly	ok
+R-quick	untracked quantity is ignored — same error messages	ok
+R-quick	untracked quantity is ignored — same redirect	ok
+R-quick	untracked quantity is ignored — same rows written, column for column	ok
+R-quick	untracked quantity is ignored — same status	ok
+R-quick	untracked quantity is ignored — same toast	ok
+R-quick	untracked quantity is ignored — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-quick	untracked quantity is ignored — undo restores the database exactly	ok
+R-quick-validation	fractional quantity — refusal writes nothing on either system	ok
+R-quick-validation	fractional quantity — same error messages	ok
+R-quick-validation	fractional quantity — same redirect	ok
+R-quick-validation	fractional quantity — same rows written, column for column	ok
+R-quick-validation	fractional quantity — same status	ok
+R-quick-validation	fractional quantity — same toast	ok
+R-quick-validation	fractional quantity — undo restores the database exactly	ok
+R-quick-validation	negative price — refusal writes nothing on either system	ok
+R-quick-validation	negative price — same error messages	ok
+R-quick-validation	negative price — same redirect	ok
+R-quick-validation	negative price — same rows written, column for column	ok
+R-quick-validation	negative price — same status	ok
+R-quick-validation	negative price — same toast	ok
+R-quick-validation	negative price — undo restores the database exactly	ok
+R-quick-validation	negative quantity — refusal writes nothing on either system	ok
+R-quick-validation	negative quantity — same error messages	ok
+R-quick-validation	negative quantity — same redirect	ok
+R-quick-validation	negative quantity — same rows written, column for column	ok
+R-quick-validation	negative quantity — same status	ok
+R-quick-validation	negative quantity — same toast	ok
+R-quick-validation	negative quantity — undo restores the database exactly	ok
+R-quick-validation	text price — refusal writes nothing on either system	ok
+R-quick-validation	text price — same error messages	ok
+R-quick-validation	text price — same redirect	ok
+R-quick-validation	text price — same rows written, column for column	ok
+R-quick-validation	text price — same status	ok
+R-quick-validation	text price — same toast	ok
+R-quick-validation	text price — undo restores the database exactly	ok
+R-quick-validation	the other shop — refusal writes nothing on either system	ok
+R-quick-validation	the other shop — same error messages	ok
+R-quick-validation	the other shop — same redirect	ok
+R-quick-validation	the other shop — same rows written, column for column	ok
+R-quick-validation	the other shop — same status	ok
+R-quick-validation	the other shop — same toast	ok
+R-quick-validation	the other shop — undo restores the database exactly	ok
+R-store	Arabic-Indic digits in price, quantity and cost — same error messages	ok
+R-store	Arabic-Indic digits in price, quantity and cost — same redirect	ok
+R-store	Arabic-Indic digits in price, quantity and cost — same rows written, column for column	ok
+R-store	Arabic-Indic digits in price, quantity and cost — same status	ok
+R-store	Arabic-Indic digits in price, quantity and cost — same toast	ok
+R-store	Arabic-Indic digits in price, quantity and cost — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	Arabic-Indic digits in price, quantity and cost — undo restores the database exactly	ok
+R-store	a deleted product frees its sku — same error messages	ok
+R-store	a deleted product frees its sku — same redirect	ok
+R-store	a deleted product frees its sku — same rows written, column for column	ok
+R-store	a deleted product frees its sku — same status	ok
+R-store	a deleted product frees its sku — same toast	ok
+R-store	a deleted product frees its sku — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	a deleted product frees its sku — undo restores the database exactly	ok
+R-store	descriptions — same error messages	ok
+R-store	descriptions — same redirect	ok
+R-store	descriptions — same rows written, column for column	ok
+R-store	descriptions — same status	ok
+R-store	descriptions — same toast	ok
+R-store	descriptions — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	descriptions — undo restores the database exactly	ok
+R-store	flags switched off — same error messages	ok
+R-store	flags switched off — same redirect	ok
+R-store	flags switched off — same rows written, column for column	ok
+R-store	flags switched off — same status	ok
+R-store	flags switched off — same toast	ok
+R-store	flags switched off — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	flags switched off — undo restores the database exactly	ok
+R-store	full row with quantity and cost (opening entry) — same error messages	ok
+R-store	full row with quantity and cost (opening entry) — same redirect	ok
+R-store	full row with quantity and cost (opening entry) — same rows written, column for column	ok
+R-store	full row with quantity and cost (opening entry) — same status	ok
+R-store	full row with quantity and cost (opening entry) — same toast	ok
+R-store	full row with quantity and cost (opening entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	full row with quantity and cost (opening entry) — undo restores the database exactly	ok
+R-store	minimal: name and price only (generated sku and barcode) — same error messages	ok
+R-store	minimal: name and price only (generated sku and barcode) — same redirect	ok
+R-store	minimal: name and price only (generated sku and barcode) — same rows written, column for column	ok
+R-store	minimal: name and price only (generated sku and barcode) — same status	ok
+R-store	minimal: name and price only (generated sku and barcode) — same toast	ok
+R-store	minimal: name and price only (generated sku and barcode) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	minimal: name and price only (generated sku and barcode) — undo restores the database exactly	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — same error messages	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — same redirect	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — same rows written, column for column	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — same status	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — same toast	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	opening balance rounds to the baisa (3 x 1.2345) — undo restores the database exactly	ok
+R-store	quantity without cost (movement but no entry) — same error messages	ok
+R-store	quantity without cost (movement but no entry) — same redirect	ok
+R-store	quantity without cost (movement but no entry) — same rows written, column for column	ok
+R-store	quantity without cost (movement but no entry) — same status	ok
+R-store	quantity without cost (movement but no entry) — same toast	ok
+R-store	quantity without cost (movement but no entry) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	quantity without cost (movement but no entry) — undo restores the database exactly	ok
+R-store	sku and barcode empty are generated — same error messages	ok
+R-store	sku and barcode empty are generated — same redirect	ok
+R-store	sku and barcode empty are generated — same rows written, column for column	ok
+R-store	sku and barcode empty are generated — same status	ok
+R-store	sku and barcode empty are generated — same toast	ok
+R-store	sku and barcode empty are generated — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	sku and barcode empty are generated — undo restores the database exactly	ok
+R-store	tax and discount given — same error messages	ok
+R-store	tax and discount given — same redirect	ok
+R-store	tax and discount given — same rows written, column for column	ok
+R-store	tax and discount given — same status	ok
+R-store	tax and discount given — same toast	ok
+R-store	tax and discount given — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	tax and discount given — undo restores the database exactly	ok
+R-store	the other shop creates a product — same error messages	ok
+R-store	the other shop creates a product — same redirect	ok
+R-store	the other shop creates a product — same rows written, column for column	ok
+R-store	the other shop creates a product — same status	ok
+R-store	the other shop creates a product — same toast	ok
+R-store	the other shop creates a product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	the other shop creates a product — undo restores the database exactly	ok
+R-store	untracked with a quantity (forced to zero) — same error messages	ok
+R-store	untracked with a quantity (forced to zero) — same redirect	ok
+R-store	untracked with a quantity (forced to zero) — same rows written, column for column	ok
+R-store	untracked with a quantity (forced to zero) — same status	ok
+R-store	untracked with a quantity (forced to zero) — same toast	ok
+R-store	untracked with a quantity (forced to zero) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	untracked with a quantity (forced to zero) — undo restores the database exactly	ok
+R-store	unvalidated flag text is read as boolean() — same error messages	ok
+R-store	unvalidated flag text is read as boolean() — same redirect	ok
+R-store	unvalidated flag text is read as boolean() — same rows written, column for column	ok
+R-store	unvalidated flag text is read as boolean() — same status	ok
+R-store	unvalidated flag text is read as boolean() — same toast	ok
+R-store	unvalidated flag text is read as boolean() — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	unvalidated flag text is read as boolean() — undo restores the database exactly	ok
+R-store	zero quantity — same error messages	ok
+R-store	zero quantity — same redirect	ok
+R-store	zero quantity — same rows written, column for column	ok
+R-store	zero quantity — same status	ok
+R-store	zero quantity — same toast	ok
+R-store	zero quantity — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-store	zero quantity — undo restores the database exactly	ok
+R-store-validation	discount over 100 — refusal writes nothing on either system	ok
+R-store-validation	discount over 100 — same error messages	ok
+R-store-validation	discount over 100 — same redirect	ok
+R-store-validation	discount over 100 — same rows written, column for column	ok
+R-store-validation	discount over 100 — same status	ok
+R-store-validation	discount over 100 — same toast	ok
+R-store-validation	discount over 100 — undo restores the database exactly	ok
+R-store-validation	duplicate barcode — refusal writes nothing on either system	ok
+R-store-validation	duplicate barcode — same error messages	ok
+R-store-validation	duplicate barcode — same redirect	ok
+R-store-validation	duplicate barcode — same rows written, column for column	ok
+R-store-validation	duplicate barcode — same status	ok
+R-store-validation	duplicate barcode — same toast	ok
+R-store-validation	duplicate barcode — undo restores the database exactly	ok
+R-store-validation	duplicate sku — refusal writes nothing on either system	ok
+R-store-validation	duplicate sku — same error messages	ok
+R-store-validation	duplicate sku — same redirect	ok
+R-store-validation	duplicate sku — same rows written, column for column	ok
+R-store-validation	duplicate sku — same status	ok
+R-store-validation	duplicate sku — same toast	ok
+R-store-validation	duplicate sku — undo restores the database exactly	ok
+R-store-validation	fractional quantity — refusal writes nothing on either system	ok
+R-store-validation	fractional quantity — same error messages	ok
+R-store-validation	fractional quantity — same redirect	ok
+R-store-validation	fractional quantity — same rows written, column for column	ok
+R-store-validation	fractional quantity — same status	ok
+R-store-validation	fractional quantity — same toast	ok
+R-store-validation	fractional quantity — undo restores the database exactly	ok
+R-store-validation	name too long — refusal writes nothing on either system	ok
+R-store-validation	name too long — same error messages	ok
+R-store-validation	name too long — same redirect	ok
+R-store-validation	name too long — same rows written, column for column	ok
+R-store-validation	name too long — same status	ok
+R-store-validation	name too long — same toast	ok
+R-store-validation	name too long — undo restores the database exactly	ok
+R-store-validation	negative cost — refusal writes nothing on either system	ok
+R-store-validation	negative cost — same error messages	ok
+R-store-validation	negative cost — same redirect	ok
+R-store-validation	negative cost — same rows written, column for column	ok
+R-store-validation	negative cost — same status	ok
+R-store-validation	negative cost — same toast	ok
+R-store-validation	negative cost — undo restores the database exactly	ok
+R-store-validation	negative price — refusal writes nothing on either system	ok
+R-store-validation	negative price — same error messages	ok
+R-store-validation	negative price — same redirect	ok
+R-store-validation	negative price — same rows written, column for column	ok
+R-store-validation	negative price — same status	ok
+R-store-validation	negative price — same toast	ok
+R-store-validation	negative price — undo restores the database exactly	ok
+R-store-validation	negative quantity — refusal writes nothing on either system	ok
+R-store-validation	negative quantity — same error messages	ok
+R-store-validation	negative quantity — same redirect	ok
+R-store-validation	negative quantity — same rows written, column for column	ok
+R-store-validation	negative quantity — same status	ok
+R-store-validation	negative quantity — same toast	ok
+R-store-validation	negative quantity — undo restores the database exactly	ok
+R-store-validation	no name — refusal writes nothing on either system	ok
+R-store-validation	no name — same error messages	ok
+R-store-validation	no name — same redirect	ok
+R-store-validation	no name — same rows written, column for column	ok
+R-store-validation	no name — same status	ok
+R-store-validation	no name — same toast	ok
+R-store-validation	no name — undo restores the database exactly	ok
+R-store-validation	no price — refusal writes nothing on either system	ok
+R-store-validation	no price — same error messages	ok
+R-store-validation	no price — same redirect	ok
+R-store-validation	no price — same rows written, column for column	ok
+R-store-validation	no price — same status	ok
+R-store-validation	no price — same toast	ok
+R-store-validation	no price — undo restores the database exactly	ok
+R-store-validation	other shop category — refusal writes nothing on either system	ok
+R-store-validation	other shop category — same error messages	ok
+R-store-validation	other shop category — same redirect	ok
+R-store-validation	other shop category — same rows written, column for column	ok
+R-store-validation	other shop category — same status	ok
+R-store-validation	other shop category — same toast	ok
+R-store-validation	other shop category — undo restores the database exactly	ok
+R-store-validation	sku too long — refusal writes nothing on either system	ok
+R-store-validation	sku too long — same error messages	ok
+R-store-validation	sku too long — same redirect	ok
+R-store-validation	sku too long — same rows written, column for column	ok
+R-store-validation	sku too long — same status	ok
+R-store-validation	sku too long — same toast	ok
+R-store-validation	sku too long — undo restores the database exactly	ok
+R-store-validation	tax over 100 — refusal writes nothing on either system	ok
+R-store-validation	tax over 100 — same error messages	ok
+R-store-validation	tax over 100 — same redirect	ok
+R-store-validation	tax over 100 — same rows written, column for column	ok
+R-store-validation	tax over 100 — same status	ok
+R-store-validation	tax over 100 — same toast	ok
+R-store-validation	tax over 100 — undo restores the database exactly	ok
+R-store-validation	text category — refusal writes nothing on either system	ok
+R-store-validation	text category — same error messages	ok
+R-store-validation	text category — same redirect	ok
+R-store-validation	text category — same rows written, column for column	ok
+R-store-validation	text category — same status	ok
+R-store-validation	text category — same toast	ok
+R-store-validation	text category — undo restores the database exactly	ok
+R-store-validation	text price — refusal writes nothing on either system	ok
+R-store-validation	text price — same error messages	ok
+R-store-validation	text price — same redirect	ok
+R-store-validation	text price — same rows written, column for column	ok
+R-store-validation	text price — same status	ok
+R-store-validation	text price — same toast	ok
+R-store-validation	text price — undo restores the database exactly	ok
+R-store-validation	unknown category — refusal writes nothing on either system	ok
+R-store-validation	unknown category — same error messages	ok
+R-store-validation	unknown category — same redirect	ok
+R-store-validation	unknown category — same rows written, column for column	ok
+R-store-validation	unknown category — same status	ok
+R-store-validation	unknown category — same toast	ok
+R-store-validation	unknown category — undo restores the database exactly	ok
+R-toggle	a deleted product — refusal writes nothing on either system	ok
+R-toggle	a deleted product — same error messages	ok
+R-toggle	a deleted product — same redirect	ok
+R-toggle	a deleted product — same rows written, column for column	ok
+R-toggle	a deleted product — same status	ok
+R-toggle	a deleted product — same toast	ok
+R-toggle	a deleted product — undo restores the database exactly	ok
+R-toggle	active product — same error messages	ok
+R-toggle	active product — same redirect	ok
+R-toggle	active product — same rows written, column for column	ok
+R-toggle	active product — same status	ok
+R-toggle	active product — same toast	ok
+R-toggle	active product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-toggle	active product — undo restores the database exactly	ok
+R-toggle	delivery_a may not — refusal writes nothing on either system	ok
+R-toggle	delivery_a may not — same error messages	ok
+R-toggle	delivery_a may not — same redirect	ok
+R-toggle	delivery_a may not — same rows written, column for column	ok
+R-toggle	delivery_a may not — same status	ok
+R-toggle	delivery_a may not — same toast	ok
+R-toggle	delivery_a may not — undo restores the database exactly	ok
+R-toggle	inactive product — same error messages	ok
+R-toggle	inactive product — same redirect	ok
+R-toggle	inactive product — same rows written, column for column	ok
+R-toggle	inactive product — same status	ok
+R-toggle	inactive product — same toast	ok
+R-toggle	inactive product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-toggle	inactive product — undo restores the database exactly	ok
+R-toggle	inventory_a may toggle (products section) — same error messages	ok
+R-toggle	inventory_a may toggle (products section) — same redirect	ok
+R-toggle	inventory_a may toggle (products section) — same rows written, column for column	ok
+R-toggle	inventory_a may toggle (products section) — same status	ok
+R-toggle	inventory_a may toggle (products section) — same toast	ok
+R-toggle	inventory_a may toggle (products section) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-toggle	inventory_a may toggle (products section) — undo restores the database exactly	ok
+R-toggle	sales_a has the products section: allowed — same error messages	ok
+R-toggle	sales_a has the products section: allowed — same redirect	ok
+R-toggle	sales_a has the products section: allowed — same rows written, column for column	ok
+R-toggle	sales_a has the products section: allowed — same status	ok
+R-toggle	sales_a has the products section: allowed — same toast	ok
+R-toggle	sales_a has the products section: allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-toggle	sales_a has the products section: allowed — undo restores the database exactly	ok
+R-toggle	the other shop — refusal writes nothing on either system	ok
+R-toggle	the other shop — same error messages	ok
+R-toggle	the other shop — same redirect	ok
+R-toggle	the other shop — same rows written, column for column	ok
+R-toggle	the other shop — same status	ok
+R-toggle	the other shop — same toast	ok
+R-toggle	the other shop — undo restores the database exactly	ok
+R-toggle	untracked — same error messages	ok
+R-toggle	untracked — same redirect	ok
+R-toggle	untracked — same rows written, column for column	ok
+R-toggle	untracked — same status	ok
+R-toggle	untracked — same toast	ok
+R-toggle	untracked — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-toggle	untracked — undo restores the database exactly	ok
+R-update	Arabic-Indic digits — same error messages	ok
+R-update	Arabic-Indic digits — same redirect	ok
+R-update	Arabic-Indic digits — same rows written, column for column	ok
+R-update	Arabic-Indic digits — same status	ok
+R-update	Arabic-Indic digits — same toast	ok
+R-update	Arabic-Indic digits — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	Arabic-Indic digits — undo restores the database exactly	ok
+R-update	flags and descriptions — same error messages	ok
+R-update	flags and descriptions — same redirect	ok
+R-update	flags and descriptions — same rows written, column for column	ok
+R-update	flags and descriptions — same status	ok
+R-update	flags and descriptions — same toast	ok
+R-update	flags and descriptions — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	flags and descriptions — undo restores the database exactly	ok
+R-update	overdraw — refused on «quantity» on both	ok
+R-update	quantity absent means zero — same error messages	ok
+R-update	quantity absent means zero — same redirect	ok
+R-update	quantity absent means zero — same rows written, column for column	ok
+R-update	quantity absent means zero — same status	ok
+R-update	quantity absent means zero — same toast	ok
+R-update	quantity absent means zero — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	quantity absent means zero — undo restores the database exactly	ok
+R-update	quantity down beyond the active branch shelf is refused — same error messages	ok
+R-update	quantity down beyond the active branch shelf is refused — same redirect	ok
+R-update	quantity down beyond the active branch shelf is refused — same rows written, column for column	ok
+R-update	quantity down beyond the active branch shelf is refused — same status	ok
+R-update	quantity down beyond the active branch shelf is refused — same toast	ok
+R-update	quantity down beyond the active branch shelf is refused — undo restores the database exactly	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — same error messages	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — same redirect	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — same rows written, column for column	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — same status	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — same toast	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	quantity down within the active branch shelf (loss entry and expense) — undo restores the database exactly	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — same error messages	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — same redirect	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — same rows written, column for column	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — same status	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — same toast	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	quantity up (manual-edit gain entry at the new cost) — undo restores the database exactly	ok
+R-update	recategorise to another category of the shop — same error messages	ok
+R-update	recategorise to another category of the shop — same redirect	ok
+R-update	recategorise to another category of the shop — same rows written, column for column	ok
+R-update	recategorise to another category of the shop — same status	ok
+R-update	recategorise to another category of the shop — same toast	ok
+R-update	recategorise to another category of the shop — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	recategorise to another category of the shop — undo restores the database exactly	ok
+R-update	refusal writes nothing on either system	ok
+R-update	rename and reprice — same error messages	ok
+R-update	rename and reprice — same redirect	ok
+R-update	rename and reprice — same rows written, column for column	ok
+R-update	rename and reprice — same status	ok
+R-update	rename and reprice — same toast	ok
+R-update	rename and reprice — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	rename and reprice — undo restores the database exactly	ok
+R-update	save unchanged values (what is dirty, and what is not) — same error messages	ok
+R-update	save unchanged values (what is dirty, and what is not) — same redirect	ok
+R-update	save unchanged values (what is dirty, and what is not) — same rows written, column for column	ok
+R-update	save unchanged values (what is dirty, and what is not) — same status	ok
+R-update	save unchanged values (what is dirty, and what is not) — same toast	ok
+R-update	save unchanged values (what is dirty, and what is not) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	save unchanged values (what is dirty, and what is not) — undo restores the database exactly	ok
+R-update	sku emptied becomes null — same error messages	ok
+R-update	sku emptied becomes null — same redirect	ok
+R-update	sku emptied becomes null — same rows written, column for column	ok
+R-update	sku emptied becomes null — same status	ok
+R-update	sku emptied becomes null — same toast	ok
+R-update	sku emptied becomes null — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	sku emptied becomes null — undo restores the database exactly	ok
+R-update	switch tracking off keeps the quantity — same error messages	ok
+R-update	switch tracking off keeps the quantity — same redirect	ok
+R-update	switch tracking off keeps the quantity — same rows written, column for column	ok
+R-update	switch tracking off keeps the quantity — same status	ok
+R-update	switch tracking off keeps the quantity — same toast	ok
+R-update	switch tracking off keeps the quantity — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	switch tracking off keeps the quantity — undo restores the database exactly	ok
+R-update	tax emptied, discount absent — same error messages	ok
+R-update	tax emptied, discount absent — same redirect	ok
+R-update	tax emptied, discount absent — same rows written, column for column	ok
+R-update	tax emptied, discount absent — same status	ok
+R-update	tax emptied, discount absent — same toast	ok
+R-update	tax emptied, discount absent — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	tax emptied, discount absent — undo restores the database exactly	ok
+R-update	unallocated product, quantity change — same error messages	ok
+R-update	unallocated product, quantity change — same redirect	ok
+R-update	unallocated product, quantity change — same rows written, column for column	ok
+R-update	unallocated product, quantity change — same status	ok
+R-update	unallocated product, quantity change — same toast	ok
+R-update	unallocated product, quantity change — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	unallocated product, quantity change — undo restores the database exactly	ok
+R-update	untracked: quantity is held — same error messages	ok
+R-update	untracked: quantity is held — same redirect	ok
+R-update	untracked: quantity is held — same rows written, column for column	ok
+R-update	untracked: quantity is held — same status	ok
+R-update	untracked: quantity is held — same toast	ok
+R-update	untracked: quantity is held — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	untracked: quantity is held — undo restores the database exactly	ok
+R-update	zero cost quantity change: movement but no entry — same error messages	ok
+R-update	zero cost quantity change: movement but no entry — same redirect	ok
+R-update	zero cost quantity change: movement but no entry — same rows written, column for column	ok
+R-update	zero cost quantity change: movement but no entry — same status	ok
+R-update	zero cost quantity change: movement but no entry — same toast	ok
+R-update	zero cost quantity change: movement but no entry — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update	zero cost quantity change: movement but no entry — undo restores the database exactly	ok
+R-update-perm	delivery_a without the products section — refusal writes nothing on either system	ok
+R-update-perm	delivery_a without the products section — same error messages	ok
+R-update-perm	delivery_a without the products section — same redirect	ok
+R-update-perm	delivery_a without the products section — same rows written, column for column	ok
+R-update-perm	delivery_a without the products section — same status	ok
+R-update-perm	delivery_a without the products section — same toast	ok
+R-update-perm	delivery_a without the products section — undo restores the database exactly	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — same error messages	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — same redirect	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — same rows written, column for column	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — same status	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — same toast	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-perm	inventory_a inherits stock.adjust from the section: quantity change is allowed — undo restores the database exactly	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — same error messages	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — same redirect	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — same rows written, column for column	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — same status	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — same toast	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-perm	inventory_a: unchanged quantity is allowed — undo restores the database exactly	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — same error messages	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — same redirect	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — same rows written, column for column	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — same status	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — same toast	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-perm	manager_a inherits too: quantity change is allowed — undo restores the database exactly	ok
+R-update-perm	manual permissions: changed quantity is refused — same error messages	ok
+R-update-perm	manual permissions: changed quantity is refused — same redirect	ok
+R-update-perm	manual permissions: changed quantity is refused — same rows written, column for column	ok
+R-update-perm	manual permissions: changed quantity is refused — same status	ok
+R-update-perm	manual permissions: changed quantity is refused — same toast	ok
+R-update-perm	manual permissions: changed quantity is refused — undo restores the database exactly	ok
+R-update-perm	manual permissions: unchanged quantity passes — same error messages	ok
+R-update-perm	manual permissions: unchanged quantity passes — same redirect	ok
+R-update-perm	manual permissions: unchanged quantity passes — same rows written, column for column	ok
+R-update-perm	manual permissions: unchanged quantity passes — same status	ok
+R-update-perm	manual permissions: unchanged quantity passes — same toast	ok
+R-update-perm	manual permissions: unchanged quantity passes — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-perm	manual permissions: unchanged quantity passes — undo restores the database exactly	ok
+R-update-perm	no stock.adjust — refused on «quantity» on both	ok
+R-update-perm	refusal writes nothing on either system	ok
+R-update-perm	sales_a has the products section: allowed — same error messages	ok
+R-update-perm	sales_a has the products section: allowed — same redirect	ok
+R-update-perm	sales_a has the products section: allowed — same rows written, column for column	ok
+R-update-perm	sales_a has the products section: allowed — same status	ok
+R-update-perm	sales_a has the products section: allowed — same toast	ok
+R-update-perm	sales_a has the products section: allowed — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-perm	sales_a has the products section: allowed — undo restores the database exactly	ok
+R-update-validation	a deleted product — refusal writes nothing on either system	ok
+R-update-validation	a deleted product — same error messages	ok
+R-update-validation	a deleted product — same redirect	ok
+R-update-validation	a deleted product — same rows written, column for column	ok
+R-update-validation	a deleted product — same status	ok
+R-update-validation	a deleted product — same toast	ok
+R-update-validation	a deleted product — undo restores the database exactly	ok
+R-update-validation	duplicate sku of another product — refusal writes nothing on either system	ok
+R-update-validation	duplicate sku of another product — same error messages	ok
+R-update-validation	duplicate sku of another product — same redirect	ok
+R-update-validation	duplicate sku of another product — same rows written, column for column	ok
+R-update-validation	duplicate sku of another product — same status	ok
+R-update-validation	duplicate sku of another product — same toast	ok
+R-update-validation	duplicate sku of another product — undo restores the database exactly	ok
+R-update-validation	fractional quantity — refusal writes nothing on either system	ok
+R-update-validation	fractional quantity — same error messages	ok
+R-update-validation	fractional quantity — same redirect	ok
+R-update-validation	fractional quantity — same rows written, column for column	ok
+R-update-validation	fractional quantity — same status	ok
+R-update-validation	fractional quantity — same toast	ok
+R-update-validation	fractional quantity — undo restores the database exactly	ok
+R-update-validation	negative cost — refusal writes nothing on either system	ok
+R-update-validation	negative cost — same error messages	ok
+R-update-validation	negative cost — same redirect	ok
+R-update-validation	negative cost — same rows written, column for column	ok
+R-update-validation	negative cost — same status	ok
+R-update-validation	negative cost — same toast	ok
+R-update-validation	negative cost — undo restores the database exactly	ok
+R-update-validation	no name — refusal writes nothing on either system	ok
+R-update-validation	no name — same error messages	ok
+R-update-validation	no name — same redirect	ok
+R-update-validation	no name — same rows written, column for column	ok
+R-update-validation	no name — same status	ok
+R-update-validation	no name — same toast	ok
+R-update-validation	no name — undo restores the database exactly	ok
+R-update-validation	other shop category — refusal writes nothing on either system	ok
+R-update-validation	other shop category — same error messages	ok
+R-update-validation	other shop category — same redirect	ok
+R-update-validation	other shop category — same rows written, column for column	ok
+R-update-validation	other shop category — same status	ok
+R-update-validation	other shop category — same toast	ok
+R-update-validation	other shop category — undo restores the database exactly	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — same error messages	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — same redirect	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — same rows written, column for column	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — same status	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — same toast	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+R-update-validation	own sku is allowed (ignored in uniqueness) — undo restores the database exactly	ok
+R-update-validation	the other shop product — refusal writes nothing on either system	ok
+R-update-validation	the other shop product — same error messages	ok
+R-update-validation	the other shop product — same redirect	ok
+R-update-validation	the other shop product — same rows written, column for column	ok
+R-update-validation	the other shop product — same status	ok
+R-update-validation	the other shop product — same toast	ok
+R-update-validation	the other shop product — undo restores the database exactly	ok
+S	after the stocktake — products.quantity equals the sum of branch_stocks	ok
+S	after the stocktake — trial balance balances to the baisa	ok
+S	count mode on branch 2 — same error messages	ok
+S	count mode on branch 2 — same redirect	ok
+S	count mode on branch 2 — same rows written, column for column	ok
+S	count mode on branch 2 — same status	ok
+S	count mode on branch 2 — same toast	ok
+S	count mode on branch 2 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	count mode on branch 2 — undo restores the database exactly	ok
+S	count mode on branch 3 with an unallocated product — same error messages	ok
+S	count mode on branch 3 with an unallocated product — same redirect	ok
+S	count mode on branch 3 with an unallocated product — same rows written, column for column	ok
+S	count mode on branch 3 with an unallocated product — same status	ok
+S	count mode on branch 3 with an unallocated product — same toast	ok
+S	count mode on branch 3 with an unallocated product — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	count mode on branch 3 with an unallocated product — undo restores the database exactly	ok
+S	count mode: shortage and surplus mixed on branch 1 — same error messages	ok
+S	count mode: shortage and surplus mixed on branch 1 — same redirect	ok
+S	count mode: shortage and surplus mixed on branch 1 — same rows written, column for column	ok
+S	count mode: shortage and surplus mixed on branch 1 — same status	ok
+S	count mode: shortage and surplus mixed on branch 1 — same toast	ok
+S	count mode: shortage and surplus mixed on branch 1 — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	count mode: shortage and surplus mixed on branch 1 — undo restores the database exactly	ok
+S	counts of null and empty are skipped — same error messages	ok
+S	counts of null and empty are skipped — same redirect	ok
+S	counts of null and empty are skipped — same rows written, column for column	ok
+S	counts of null and empty are skipped — same status	ok
+S	counts of null and empty are skipped — same toast	ok
+S	counts of null and empty are skipped — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	counts of null and empty are skipped — undo restores the database exactly	ok
+S	every count equals the book (nothing written, no entries) — same error messages	ok
+S	every count equals the book (nothing written, no entries) — same redirect	ok
+S	every count equals the book (nothing written, no entries) — same rows written, column for column	ok
+S	every count equals the book (nothing written, no entries) — same status	ok
+S	every count equals the book (nothing written, no entries) — same toast	ok
+S	every count equals the book (nothing written, no entries) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	every count equals the book (nothing written, no entries) — undo restores the database exactly	ok
+S	many lines in ascending order — same error messages	ok
+S	many lines in ascending order — same redirect	ok
+S	many lines in ascending order — same rows written, column for column	ok
+S	many lines in ascending order — same status	ok
+S	many lines in ascending order — same toast	ok
+S	many lines in ascending order — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	many lines in ascending order — undo restores the database exactly	ok
+S	negative-stock shelf counted at zero — same error messages	ok
+S	negative-stock shelf counted at zero — same redirect	ok
+S	negative-stock shelf counted at zero — same rows written, column for column	ok
+S	negative-stock shelf counted at zero — same status	ok
+S	negative-stock shelf counted at zero — same toast	ok
+S	negative-stock shelf counted at zero — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	negative-stock shelf counted at zero — undo restores the database exactly	ok
+S	shortage only (loss entry and expense row) — same error messages	ok
+S	shortage only (loss entry and expense row) — same redirect	ok
+S	shortage only (loss entry and expense row) — same rows written, column for column	ok
+S	shortage only (loss entry and expense row) — same status	ok
+S	shortage only (loss entry and expense row) — same toast	ok
+S	shortage only (loss entry and expense row) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	shortage only (loss entry and expense row) — undo restores the database exactly	ok
+S	surplus only (gain entry, no expense row) — same error messages	ok
+S	surplus only (gain entry, no expense row) — same redirect	ok
+S	surplus only (gain entry, no expense row) — same rows written, column for column	ok
+S	surplus only (gain entry, no expense row) — same status	ok
+S	surplus only (gain entry, no expense row) — same toast	ok
+S	surplus only (gain entry, no expense row) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	surplus only (gain entry, no expense row) — undo restores the database exactly	ok
+S	unknown, other-shop and deleted products are skipped — same error messages	ok
+S	unknown, other-shop and deleted products are skipped — same redirect	ok
+S	unknown, other-shop and deleted products are skipped — same rows written, column for column	ok
+S	unknown, other-shop and deleted products are skipped — same status	ok
+S	unknown, other-shop and deleted products are skipped — same toast	ok
+S	unknown, other-shop and deleted products are skipped — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	unknown, other-shop and deleted products are skipped — undo restores the database exactly	ok
+S	untracked service counted — same error messages	ok
+S	untracked service counted — same redirect	ok
+S	untracked service counted — same rows written, column for column	ok
+S	untracked service counted — same status	ok
+S	untracked service counted — same toast	ok
+S	untracked service counted — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S	untracked service counted — undo restores the database exactly	ok
+S-501	a boutique piece in the counts — undo restores the database exactly	ok
+S-closed	shortage with books_closed_through today — refusal writes nothing on either system	ok
+S-closed	shortage with books_closed_through today — same error messages	ok
+S-closed	shortage with books_closed_through today — same redirect	ok
+S-closed	shortage with books_closed_through today — same rows written, column for column	ok
+S-closed	shortage with books_closed_through today — same status	ok
+S-closed	shortage with books_closed_through today — same toast	ok
+S-closed	shortage with books_closed_through today — undo restores the database exactly	ok
+S-closed	shortage with vat_filed_through today — refusal writes nothing on either system	ok
+S-closed	shortage with vat_filed_through today — same error messages	ok
+S-closed	shortage with vat_filed_through today — same redirect	ok
+S-closed	shortage with vat_filed_through today — same rows written, column for column	ok
+S-closed	shortage with vat_filed_through today — same status	ok
+S-closed	shortage with vat_filed_through today — same toast	ok
+S-closed	shortage with vat_filed_through today — undo restores the database exactly	ok
+S-closed	surplus with books_closed_through today — refusal writes nothing on either system	ok
+S-closed	surplus with books_closed_through today — same error messages	ok
+S-closed	surplus with books_closed_through today — same redirect	ok
+S-closed	surplus with books_closed_through today — same rows written, column for column	ok
+S-closed	surplus with books_closed_through today — same status	ok
+S-closed	surplus with books_closed_through today — same toast	ok
+S-closed	surplus with books_closed_through today — undo restores the database exactly	ok
+S-closed	surplus with vat_filed_through today — refusal writes nothing on either system	ok
+S-closed	surplus with vat_filed_through today — same error messages	ok
+S-closed	surplus with vat_filed_through today — same redirect	ok
+S-closed	surplus with vat_filed_through today — same rows written, column for column	ok
+S-closed	surplus with vat_filed_through today — same status	ok
+S-closed	surplus with vat_filed_through today — same toast	ok
+S-closed	surplus with vat_filed_through today — undo restores the database exactly	ok
+S-loss	explicit mode count — same error messages	ok
+S-loss	explicit mode count — same redirect	ok
+S-loss	explicit mode count — same rows written, column for column	ok
+S-loss	explicit mode count — same status	ok
+S-loss	explicit mode count — same toast	ok
+S-loss	explicit mode count — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S-loss	explicit mode count — undo restores the database exactly	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — same error messages	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — same redirect	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — same rows written, column for column	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — same status	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — same toast	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S-loss	loss mode beyond the shelf drives it negative on both (allowed by design) — undo restores the database exactly	ok
+S-loss	loss mode on a product without branch rows — same error messages	ok
+S-loss	loss mode on a product without branch rows — same redirect	ok
+S-loss	loss mode on a product without branch rows — same rows written, column for column	ok
+S-loss	loss mode on a product without branch rows — same status	ok
+S-loss	loss mode on a product without branch rows — same toast	ok
+S-loss	loss mode on a product without branch rows — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S-loss	loss mode on a product without branch rows — undo restores the database exactly	ok
+S-loss	loss mode with a zero count writes nothing — same error messages	ok
+S-loss	loss mode with a zero count writes nothing — same redirect	ok
+S-loss	loss mode with a zero count writes nothing — same rows written, column for column	ok
+S-loss	loss mode with a zero count writes nothing — same status	ok
+S-loss	loss mode with a zero count writes nothing — same toast	ok
+S-loss	loss mode with a zero count writes nothing — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S-loss	loss mode with a zero count writes nothing — undo restores the database exactly	ok
+S-loss	loss mode: written-off quantities — same error messages	ok
+S-loss	loss mode: written-off quantities — same redirect	ok
+S-loss	loss mode: written-off quantities — same rows written, column for column	ok
+S-loss	loss mode: written-off quantities — same status	ok
+S-loss	loss mode: written-off quantities — same toast	ok
+S-loss	loss mode: written-off quantities — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
+S-loss	loss mode: written-off quantities — undo restores the database exactly	ok
+S-validation	bad mode — refusal writes nothing on either system	ok
+S-validation	bad mode — same error messages	ok
+S-validation	bad mode — same redirect	ok
+S-validation	bad mode — same rows written, column for column	ok
+S-validation	bad mode — same status	ok
+S-validation	bad mode — same toast	ok
+S-validation	bad mode — undo restores the database exactly	ok
+S-validation	counts is text — refusal writes nothing on either system	ok
+S-validation	counts is text — same error messages	ok
+S-validation	counts is text — same redirect	ok
+S-validation	counts is text — same rows written, column for column	ok
+S-validation	counts is text — same status	ok
+S-validation	counts is text — same toast	ok
+S-validation	counts is text — undo restores the database exactly	ok
+S-validation	empty counts — refusal writes nothing on either system	ok
+S-validation	empty counts — same error messages	ok
+S-validation	empty counts — same redirect	ok
+S-validation	empty counts — same rows written, column for column	ok
+S-validation	empty counts — same status	ok
+S-validation	empty counts — same toast	ok
+S-validation	empty counts — undo restores the database exactly	ok
+S-validation	empty list of counts — refusal writes nothing on either system	ok
+S-validation	empty list of counts — same error messages	ok
+S-validation	empty list of counts — same redirect	ok
+S-validation	empty list of counts — same rows written, column for column	ok
+S-validation	empty list of counts — same status	ok
+S-validation	empty list of counts — same toast	ok
+S-validation	empty list of counts — undo restores the database exactly	ok
+S-validation	fractional count — refusal writes nothing on either system	ok
+S-validation	fractional count — same error messages	ok
+S-validation	fractional count — same redirect	ok
+S-validation	fractional count — same rows written, column for column	ok
+S-validation	fractional count — same status	ok
+S-validation	fractional count — same toast	ok
+S-validation	fractional count — undo restores the database exactly	ok
+S-validation	negative count — refusal writes nothing on either system	ok
+S-validation	negative count — same error messages	ok
+S-validation	negative count — same redirect	ok
+S-validation	negative count — same rows written, column for column	ok
+S-validation	negative count — same status	ok
+S-validation	negative count — same toast	ok
+S-validation	negative count — undo restores the database exactly	ok
+S-validation	no branch — refusal writes nothing on either system	ok
+S-validation	no branch — same error messages	ok
+S-validation	no branch — same redirect	ok
+S-validation	no branch — same rows written, column for column	ok
+S-validation	no branch — same status	ok
+S-validation	no branch — same toast	ok
+S-validation	no branch — undo restores the database exactly	ok
+S-validation	no counts — refusal writes nothing on either system	ok
+S-validation	no counts — same error messages	ok
+S-validation	no counts — same redirect	ok
+S-validation	no counts — same rows written, column for column	ok
+S-validation	no counts — same status	ok
+S-validation	no counts — same toast	ok
+S-validation	no counts — undo restores the database exactly	ok
+S-validation	other shop branch — refusal writes nothing on either system	ok
+S-validation	other shop branch — same error messages	ok
+S-validation	other shop branch — same redirect	ok
+S-validation	other shop branch — same rows written, column for column	ok
+S-validation	other shop branch — same status	ok
+S-validation	other shop branch — same toast	ok
+S-validation	other shop branch — undo restores the database exactly	ok
+S-validation	text branch — refusal writes nothing on either system	ok
+S-validation	text branch — same error messages	ok
+S-validation	text branch — same redirect	ok
+S-validation	text branch — same rows written, column for column	ok
+S-validation	text branch — same status	ok
+S-validation	text branch — same toast	ok
+S-validation	text branch — undo restores the database exactly	ok
+S-validation	text count — refusal writes nothing on either system	ok
+S-validation	text count — same error messages	ok
+S-validation	text count — same redirect	ok
+S-validation	text count — same rows written, column for column	ok
+S-validation	text count — same status	ok
+S-validation	text count — same toast	ok
+S-validation	text count — undo restores the database exactly	ok
+S-validation	unknown branch — refusal writes nothing on either system	ok
+S-validation	unknown branch — same error messages	ok
+S-validation	unknown branch — same redirect	ok
+S-validation	unknown branch — same rows written, column for column	ok
+S-validation	unknown branch — same status	ok
+S-validation	unknown branch — same toast	ok
+S-validation	unknown branch — undo restores the database exactly	ok

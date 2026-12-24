@@ -11,6 +11,7 @@ use App\Support\Ledger;
 use App\Support\StockLosses;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * يستدرك فاقدَ الجرد الذي كُتب مصروفًا ولم يصل دفترَ الأستاذ.
@@ -30,6 +31,9 @@ use Illuminate\Support\Carbon;
  * كلُّ قيدٍ يُكتب مشيرًا إلى صفّ المصروف نفسِه (`sourceable`). فمن رُحّل مرّةً
  * لا يُرحَّل ثانية — ولو نُودي الأمرُ كلَّ ليلة. وإصلاحُ الماضي يُخطئ مرّةً
  * واحدةً فيصير الخطأُ ضعفَ الأوّل.
+ *
+ * والسؤالُ «أله قيد؟» يُعاد تحت قفل المتجر قبل كلّ ترحيل: تشغيلان معًا كانا
+ * يقرآن القائمةَ نفسَها قبل أن يكتب أيٌّ منهما، فيُرحَّل الفاقدُ مرّتين.
  */
 class PostMissingStockLosses extends Command
 {
@@ -50,14 +54,7 @@ class PostMissingStockLosses extends Command
             ->orderBy('id')->get();
 
         foreach ($businesses as $business) {
-            $missing = Expense::where('business_id', $business->id)
-                ->where('type', StockAdjustment::STOCKTAKE_LOSS)
-                ->whereNotExists(function ($q) {
-                    $q->selectRaw('1')->from('journal_entries')
-                        ->whereColumn('journal_entries.sourceable_id', 'expenses.id')
-                        ->where('journal_entries.sourceable_type', Expense::class);
-                })
-                ->orderBy('id')->get();
+            $missing = self::missing((int) $business->id)->orderBy('id')->get();
 
             if ($missing->isEmpty()) {
                 continue;
@@ -74,27 +71,41 @@ class PostMissingStockLosses extends Command
                 continue;
             }
 
-            foreach ($missing as $expense) {
-                $amount = round((float) $expense->amount, 3);
+            foreach ($missing as $listed) {
+                /*
+                 * والصفُّ يُقرأ ثانيةً تحت قفل المتجر بشرط القائمة نفسِه — لا من القائمة: ما رحّلته يدٌ أخرى
+                 * أو حُذف منذ قُرئت يُترك، وما عُدّل يُرحَّل كما هو الآن (كما في `PostMissingSales`).
+                 */
+                $amount = DB::transaction(function () use ($business, $listed) {
+                    Business::whereKey($business->id)->lockForUpdate()->first();
+                    $expense = self::missing((int) $business->id)->whereKey($listed->id)->first();
+                    $amount = round((float) $expense?->amount, 3);
 
-                // صفرٌ لا يُقيَّد — قيدٌ بلا مبلغٍ يملأ الدفترَ ولا يقول شيئًا
-                if ($amount <= 0) {
+                    // صفرٌ لا يُقيَّد — قيدٌ بلا مبلغٍ يملأ الدفترَ ولا يقول شيئًا
+                    if ($amount <= 0) {
+                        return null;
+                    }
+
+                    Ledger::post(
+                        $business->id,
+                        (string) $expense->description,
+                        [
+                            ['account' => 'other_expenses', 'debit' => $amount],
+                            ['account' => 'inventory', 'credit' => $amount],
+                        ],
+                        Carbon::parse($expense->spent_at),
+                        StockLosses::SOURCE,
+                        null,
+                        null,
+                        $expense,
+                    );
+
+                    return $amount;
+                });
+
+                if ($amount === null) {
                     continue;
                 }
-
-                Ledger::post(
-                    $business->id,
-                    (string) $expense->description,
-                    [
-                        ['account' => 'other_expenses', 'debit' => $amount],
-                        ['account' => 'inventory', 'credit' => $amount],
-                    ],
-                    Carbon::parse($expense->spent_at),
-                    StockLosses::SOURCE,
-                    null,
-                    null,
-                    $expense,
-                );
 
                 $posted++;
                 $value += $amount;
@@ -128,5 +139,17 @@ class PostMissingStockLosses extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** فاقدُ المتجر الذي لا قيدَ له — شرطٌ واحد للقائمة ولإعادة السؤال تحت القفل */
+    private static function missing(int $businessId)
+    {
+        return Expense::where('business_id', $businessId)
+            ->where('type', StockAdjustment::STOCKTAKE_LOSS)
+            ->whereNotExists(function ($q) {
+                $q->selectRaw('1')->from('journal_entries')
+                    ->whereColumn('journal_entries.sourceable_id', 'expenses.id')
+                    ->where('journal_entries.sourceable_type', Expense::class);
+            });
     }
 }

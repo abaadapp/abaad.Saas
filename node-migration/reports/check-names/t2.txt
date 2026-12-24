@@ -1,0 +1,143 @@
+# t2: 142 فحصًا، 0 ساقطًا
+A	.5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.500 حركة 0.500 قيد 0.500)	ok
+A	0.0015 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.002 حركة 0.002 قيد 0.002)	ok
+A	1.0005 (حدّ التقريب) — Laravel 302 كتب 1م/1ح/1ق (مصروف 1.001 حركة 1.001 قيد 1.001)	ok
+A	1.0015 — Laravel 302 كتب 1م/1ح/1ق (مصروف 1.002 حركة 1.002 قيد 1.002)	ok
+A	2.00049999999999999999 (float يخالف العشريّ) — Laravel 302 كتب 1م/1ح/1ق (مصروف 2.000 حركة 2.000 قيد 2.000)	ok
+A	2.675 — Laravel 302 كتب 1م/1ح/1ق (مصروف 2.675 حركة 2.675 قيد 2.675)	ok
+A	5. — Laravel 302 كتب 1م/1ح/1ق (مصروف 5.000 حركة 5.000 قيد 5.000)	ok
+A	أرقام عربيّة ١٢ — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.000 حركة 12.000 قيد 12.000)	ok
+A	أشهر مقدَّمة والسياسة مطفأة (تُهمَل) — Laravel 302 كتب 1م/1ح/1ق (مصروف 1200.000 حركة 1200.000 قيد 1200.000)	ok
+A	أقلّ من نصف بيسة 0.0004 — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)	ok
+A	أكبر مبلغ يقبله العمود — Laravel 302 كتب 1م/1ح/1ق (مصروف 999999999.999 حركة 999999999.999 قيد 999999999.999)	ok
+A	بطاقة — Laravel 302 كتب 1م/1ح/1ق (مصروف 8.125 حركة 8.125 قيد 8.125)	ok
+A	بعد كلّ ما سبق: مبلغ عاديّ — Laravel 302 كتب 1م/1ح/1ق (مصروف 100.100 حركة 100.100 قيد 100.100)	ok
+A	بلا تاريخ (اليوم) — Laravel 302 كتب 1م/1ح/1ق (مصروف 4.004 حركة 4.004 قيد 4.004)	ok
+A	بلا مبلغ — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+A	بلا نوع — Laravel 302 كتب 0م/0ح/0ق (رُفض [type])	ok
+A	بيسة واحدة — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.001 حركة 0.001 قيد 0.001)	ok
+A	تاريخ غير موجود 2026-02-30 — Laravel 302 كتب 0م/0ح/0ق (رُفض [spent_at])	ok
+A	تاريخ قديم — Laravel 302 كتب 1م/1ح/1ق (مصروف 4.100 حركة 4.100 قيد 4.100)	ok
+A	تحويل بنكي — Laravel 302 كتب 1م/1ح/1ق (مصروف 45.500 حركة 45.500 قيد 45.500)	ok
+A	حالة غير معروفة — Laravel 302 كتب 1م/0ح/0ق (مصروف 30.000)	ok
+A	حساب بنكيّ لمتجر آخر والسياسة مطفأة (يُهمَل) — Laravel 302 كتب 1م/1ح/1ق (مصروف 60.000 حركة 60.000 قيد 60.000)	ok
+A	خانات كثيرة 12.3456789 — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.346 حركة 12.346 قيد 12.346)	ok
+A	سالب صفر — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)	ok
+A	سالب — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+A	شيك — Laravel 302 كتب 1م/1ح/1ق (مصروف 20.000 حركة 20.000 قيد 20.000)	ok
+A	صفر — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)	ok
+A	صيغة أُسّيّة 1e2 — Laravel 302 كتب 1م/1ح/1ق (مصروف 100.000 حركة 100.000 قيد 100.000)	ok
+A	عدد JSON 0.1+0.2 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.300 حركة 0.300 قيد 0.300)	ok
+A	عدد JSON 10.5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 10.500 حركة 10.500 قيد 10.500)	ok
+A	عدد JSON صحيح 7 — Laravel 302 كتب 1م/1ح/1ق (مصروف 7.000 حركة 7.000 قيد 7.000)	ok
+A	عدد الحالات 49، منها 36 كتبت مصروفًا	ok
+A	غير مدفوع (لا حركة ولا قيد) — Laravel 302 كتب 1م/0ح/0ق (مصروف 300.000)	ok
+A	فاصلة عشريّة 12,5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.500 حركة 12.500 قيد 12.500)	ok
+A	مبلغ بثلاث خانات، نقد — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.345 حركة 12.345 قيد 12.345)	ok
+A	مبلغ فارغ — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+A	محاولة فرض متجر آخر في الجسم — Laravel 302 كتب 1م/1ح/1ق (مصروف 9.999 حركة 9.999 قيد 9.999)	ok
+A	مسافات حول المبلغ — Laravel 302 كتب 1م/1ح/1ق (مصروف 7.250 حركة 7.250 قيد 7.250)	ok
+A	نصف بيسة 0.0005 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.001 حركة 0.001 قيد 0.001)	ok
+A	نصّ ليس عددًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+A	نطاق غير معروف — Laravel 302 كتب 0م/0ح/0ق (رُفض [scope])	ok
+A	نطاق: فرع متجر آخر — Laravel 302 كتب 0م/0ح/0ق (رُفض [branch_id])	ok
+A	نطاق: فرع من فروع المتجر — Laravel 302 كتب 1م/1ح/1ق (مصروف 15.750 حركة 15.750 قيد 15.750)	ok
+A	نوع 255 حرفًا — Laravel 302 كتب 1م/1ح/1ق (مصروف 3.000 حركة 3.000 قيد 3.000)	ok
+A	نوع 256 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [type])	ok
+A	وسيلة 51 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [method])	ok
+A	وسيلة غير معروفة (تُعدّ نقدًا) — Laravel 302 كتب 1م/1ح/1ق (مصروف 8.125 حركة 8.125 قيد 8.125)	ok
+A	وصف 256 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [description])	ok
+A	يتجاوز العمود بالتقريب 999999999.9995 — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+A	يتجاوز العمود — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])	ok
+B	accountant_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1	ok
+B	admin_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1	ok
+B	admin_c: Laravel 302→/subscription-expired كتب 0 | Node 302→/subscription-expired كتب 0	ok
+B	admin_d: Laravel 302→/ كتب 0 | Node 302→/ كتب 0	ok
+B	admin_e: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1	ok
+B	bound_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1	ok
+B	cashier_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	delivery_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	inventory_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	manager_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1	ok
+B	manual_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	manualempty_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	psales: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	removed_a: Laravel 302→/ كتب 0 | Node 302→/ كتب 0	ok
+B	sales_a: Laravel 403 كتب 0 | Node 403 كتب 0	ok
+B	super: Laravel 302→/super-admin/dashboard كتب 0 | Node 302→/super-admin/dashboard كتب 0	ok
+B	suspended_a: Laravel 302→/ كتب 0 | Node 302→/ كتب 0	ok
+B	بعد كلّ المحاولات: لا صفّ ماليّ يشير إلى متجر آخر	ok
+B	بلا رمز CSRF: Laravel 419 | Node 419 — لا كتابة	ok
+B	رمز CSRF خاطئ: Laravel 419 | Node 419 — لا كتابة	ok
+B	زائر بلا جلسة: Laravel 419 | Node 419 — لا كتابة	ok
+B	ستّ محاولات لفرض المتجر «ب» من جلسة «أ» (3 لكلّ نظام): كُتب 6 مصروفات كلّها في «أ»	ok
+B	في النهاية: لا صفّ ماليّ يشير إلى متجر آخر	ok
+B	كلّ مصروف كتبه مستخدم متجره (لا اسم مزوَّر ولا متجر مفروض)	ok
+B	لا صفّ ماليّ يشير إلى متجر آخر (حسابات، قيود، حركات، فروع)	ok
+B	لا مرجع مفروض من الجسم (EXP-1) ولا حركة مفروضة	ok
+C	10 طلبات متزامنة عبر AdonisJS على متجر واحد: أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 60ms	ok
+C	10 طلبات متزامنة عبر Laravel على متجر واحد — الدفتر سليم (متوازن، لا قيد يتيم، لا رقم قيد مكرّر): أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 354ms	ok
+C	5 Laravel + 5 AdonisJS متزامنة على متجر واحد — الدفتر سليم: أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 207ms	ok
+C	6+6 متزامنة على متجرين عبر AdonisJS: كلٌّ كتب 6 في متجره، والدفتران سليمان (39ms)	ok
+C	طلب Laravel واحد مع 9 AdonisJS: أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 145ms	ok
+C	متجران × نظامان متزامنة: «أ» كتب 4/4 و«ب» كتب 4/4، والدفتران سليمان	ok
+D	أرصدة الحسابات بالبيسة متطابقة بين المتجرين (9 حسابًا)	ok
+D	المتجر 1: أرقام القيود فريدة ومتّصلة (1…112 = 112)	ok
+D	المتجر 1: لكلّ قيد سطران بالضبط ومتوازن	ok
+D	المتجر 1: مدين = دائن = مجموع المصروفات المدفوعة (1000001949895 بيسة، 112 مصروفًا)	ok
+D	المتجر 2: أرقام القيود فريدة ومتّصلة (1…56 = 56)	ok
+D	المتجر 2: لكلّ قيد سطران بالضبط ومتوازن	ok
+D	المتجر 2: مدين = دائن = مجموع المصروفات المدفوعة (1000001862635 بيسة، 56 مصروفًا)	ok
+D	تسلسل المراجع (EXP/TRX/JV) متطابق بين المتجرين	ok
+D	كلّ متجر: مجموع المدين = مجموع الدائن بالبيسة	ok
+D	مجاميع المتجرين بالبيسة متطابقة (مصروفات 1000001995125، حركات 1000001665125، مدين 1000001665125، دائن 1000001665125)	ok
+K	AdonisJS replays the key written by Laravel: no expense, no entry, no log; toast says it was recorded before	ok
+K	AdonisJS writes with a key, then Laravel sees it as a replay: nothing written	ok
+K	AdonisJS: six parallel submits with one key write exactly one expense (wrote 1; statuses 302,302,302,302,302,302)	ok
+K	AdonisJS: the same key with another amount is refused on amount against Laravel's fingerprint	ok
+K	Laravel replays the key written by AdonisJS: no expense, no entry, no log; toast says it was recorded before	ok
+K	Laravel writes with a key, then AdonisJS sees it as a replay: nothing written	ok
+K	Laravel: six parallel submits with one key write exactly one expense (wrote 1; statuses 302,302,302,302,302,302)	ok
+K	Laravel: the same key with another amount is refused on amount against AdonisJS's fingerprint	ok
+K	deleted: first send (L1N2)	ok
+K	deleted: first send (L2N1)	ok
+K	deleted: the same send after the row was deleted is not written again (L1N2)	ok
+K	deleted: the same send after the row was deleted is not written again (L2N1)	ok
+K	first-replay first send writes (L1N2)	ok
+K	first-replay first send writes (L2N1)	ok
+K	first-replay same key, trimmed text is the same request (L1N2)	ok
+K	first-replay same key, trimmed text is the same request (L2N1)	ok
+K	first-replay same send again is a replay (nothing written) (L1N2)	ok
+K	first-replay same send again is a replay (nothing written) (L2N1)	ok
+K	reused first send (L1N2)	ok
+K	reused first send (L2N1)	ok
+K	reused same key with another amount is refused on amount (L1N2)	ok
+K	reused same key with another amount is refused on amount (L2N1)	ok
+K	reused same key with another date is refused (L1N2)	ok
+K	reused same key with another date is refused (L2N1)	ok
+K	reused same key with another type is refused (L1N2)	ok
+K	reused same key with another type is refused (L2N1)	ok
+K	shape acknowledge_overlap not boolean (L1N2)	ok
+K	shape acknowledge_overlap not boolean (L2N1)	ok
+K	shape key as a number (L1N2)	ok
+K	shape key as a number (L2N1)	ok
+K	shape key empty is no key (L1N2)	ok
+K	shape key empty is no key (L2N1)	ok
+K	shape key of 64 characters is accepted (L1N2)	ok
+K	shape key of 64 characters is accepted (L2N1)	ok
+K	shape key of 65 characters (L1N2)	ok
+K	shape key of 65 characters (L2N1)	ok
+K	shape key shorter than 8 (L1N2)	ok
+K	shape key shorter than 8 (L2N1)	ok
+K	shape key with a dot (L1N2)	ok
+K	shape key with a dot (L2N1)	ok
+K	shape key with a space (L1N2)	ok
+K	shape key with a space (L2N1)	ok
+K	shape overlap_reason too long (L1N2)	ok
+K	shape overlap_reason too long (L2N1)	ok
+K	supplier-bill mode set but no approved bill in the month: written as usual	ok
+K	two-keys first key (L1N2)	ok
+K	two-keys first key (L2N1)	ok
+K	two-keys second key, same data, writes again (L1N2)	ok
+K	two-keys second key, same data, writes again (L2N1)	ok
+setup	دخول مالكَي المتجرين	ok

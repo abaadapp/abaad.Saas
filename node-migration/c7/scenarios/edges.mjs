@@ -31,7 +31,7 @@ export default [
   as('admin_e', E('بنكٌ-وحيد/حذف', [], step('POST', '/admin/finance/banks', { label: 'وحيد' }), step('DELETE', '/admin/finance/banks/{{bank}}'))),
   { ...as('admin_e', E('بنكٌ-من-قبل-الشجرة/ورقتُه-مغلقة', [`update accounts set active = false where business_id = 5 and system_key = 'bank'`, `insert into bank_accounts (id, business_id, label, opening_balance, opening_date, active, is_primary, created_at, updated_at) select max(id) + 1, 5, 'قديم', 5, '2026-12-01', true, true, now(), now() from bank_accounts`], get('/admin/finance'))), crash: true },
   as('admin_e', E('بنكٌ-لا-وجودَ-له/كشفُه', [], get('/admin/finance/statement'), get('/admin/finance/statement/1'), get('/admin/finance'))),
-  E('عكسُ-قيدٍ-وحسابُه-أُغلق', [`update accounts set active = false where business_id = 1 and code = '5910'`], step('POST', '/admin/finance/journal/{{manual}}/reverse', {})),
+  E('عكسُ-قيدٍ-وحسابُه-أُغلق', [`update accounts set active = false where id in (select account_id from journal_lines where journal_entry_id = (${v.manual}))`], step('POST', '/admin/finance/journal/{{manual}}/reverse', {})),
   as('accountant_a', E('عكسُ-قيدٍ-بلا-صلاحيّته', [`update users set role = 'cashier', permissions = '["finance"]', permissions_known = '2099-12' where email = 'accountant_a@poc.test'`], step('POST', '/admin/finance/journal/{{manual}}/reverse', {}))),
   // الكشفُ وورقتُه
   ...[1, 2].map((b) => E(`كشفٌ-بلا-ورقة-${b}`, [`update bank_accounts set account_id = null where id = ${b}`], get(`/admin/finance/statement/${b}`))), E('كشفٌ-ورقةُ-النظام-لا-يحملها-بنك', [`update bank_accounts set account_id = (select account_id from bank_accounts where id = 3) where id = 1`], get('/admin/finance'), get('/admin/finance/summary')),

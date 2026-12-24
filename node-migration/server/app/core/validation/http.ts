@@ -14,8 +14,8 @@ import type { Rules } from './rule.js'
 import type { RuleSet } from './rule_set.js'
 import { ValidationException, Validator, type Messages } from './validator.js'
 
-/** ‎KeepSecretsOutOfTheSession::FIELDS‎ — لا يُكتب في الجلسة بأيّ عمق: كلماتُ المرور، ومفتاحُ Google، ومفاتيحُ Paymob، ورمزُ واتساب وسرُّ تطبيقه */
-const DONT_FLASH = ['password', 'password_confirmation', 'current_password', 'login_password', 'google_api_key', 'secret_key', 'hmac_secret', 'api_key', 'access_token', 'app_secret', 'pin']
+/** ‎KeepSecretsOutOfTheSession::FIELDS‎ — لا يُكتب في الجلسة بأيّ عمق: كلماتُ المرور، ورمزُ استعادتها، ومفتاحُ Google، ومفاتيحُ Paymob، ورمزُ واتساب وسرُّ تطبيقه */
+const DONT_FLASH = ['password', 'password_confirmation', 'current_password', 'login_password', 'token', 'google_api_key', 'secret_key', 'hmac_secret', 'api_key', 'access_token', 'app_secret', 'pin']
 /** php.ini: «2M» ⇒ بايتات */
 const bytes = (v: string | undefined, dflt: number) => {
   const m = /^\s*(\d+)\s*([kmg])?/i.exec(v ?? '')

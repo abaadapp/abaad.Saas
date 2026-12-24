@@ -435,7 +435,10 @@ export default [
   ['guided.ts', 'withCtx({ db, locale,', "withCtx({ db, locale: 'en',", 'paymob/طلبٌ آليّ'],
   ['guided.ts', 'if (!rows.length) return', 'if (rows.length) return', 'paymob/طلبٌ آليّ'],
   // خطأُ القاعدة لا يُعرض، وأسرارُ الربط لا تُكتب في الجلسة
-  [K, 'isDatabase(e) ? failed(e, t) :', 'isDatabase(e) ? (e as Error).message :', 'quote/مبلغٌ'],
+  [K, 'isDatabase(e) ? failed(e) :', 'isDatabase(e) ? (e as Error).message :', 'quote/مبلغٌ'],
+  [K, ' = speaking.getStore() ?? ((key) => key)', ' = (key) => key', 'quote/مبلغٌ'],
+  ['render/bridge.ts', 'fromJs(permissionList(v))', "fromJs(typeof v === 'string' ? JSON.parse(v) : v)", 'save/موظّف'],
+  ['../core/validation/http.ts', "'token', ", '', 'gateway/خاطئ'],
   [RT, 'isDatabase(e) ? failed(e, (key) => base.F.__(key)) :', '', 'save/ومعها رابطٌ والقاعدةُ'],
   ['../core/validation/http.ts', "'secret_key', 'hmac_secret', 'api_key', ", '', 'gateway/خاطئ'],
   // قطعُ بوتيكٍ على الفاتورة: التحصيلُ يحدّث مستحقَّها، والإلغاءُ والإشعارُ يُخدمان بفعل Laravel المولَّد

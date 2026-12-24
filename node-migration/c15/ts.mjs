@@ -9,8 +9,8 @@ const OLD = process.env.C15_OLD_PARSER // silent: يرمي استثناءَ PHP 
 const mutate = (file, src) => {
   if (!OLD) return src
   const swap = (a, b) => { if (!src.includes(a)) throw new Error('طفرةٌ لم تجد موضعها: ' + a); src = src.replace(a, b) }
-  if (file.endsWith('/runtime/carbon.ts')) swap("    const names: string[] = []\n", `    if (/[\\\\P]/.test(f)) throw new ${OLD === 'silent' ? "PhpError('InvalidArgumentException', " : 'Gap('}'C15: createFromFormat ' + f)\n    const names: string[] = []\n`)
-  if (OLD === 'swallow' && file.endsWith('/runtime/core.ts')) swap('if (e instanceof Gap ||', 'if (false && e instanceof Gap ||')
+  if (file.endsWith('/app/runtime/carbon.ts')) swap("    const names: string[] = []\n", `    if (/[\\\\P]/.test(f)) throw new ${OLD === 'silent' ? "PhpError('InvalidArgumentException', " : 'Unsupported('}'C15: createFromFormat ' + f)\n    const names: string[] = []\n`)
+  if (OLD === 'swallow' && file.endsWith('/app/runtime/core.ts')) swap('if (e instanceof Unsupported ||', 'if (false && e instanceof Unsupported ||')
   return src
 }
 registerHooks({
@@ -19,7 +19,7 @@ registerHooks({
     return swap(next(spec, ctx))
   },
   load(url, ctx, next) {
-    if (!/\/(t3\/sale|pdf\/.*)\.ts$/.test(url)) return next(url, ctx)
+    if (!/\/(t3\/sale|(?:pdf|runtime)\/.*)\.ts$/.test(url)) return next(url, ctx)
     return { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(mutate(fileURLToPath(url), readFileSync(fileURLToPath(url), 'utf8')), { mode: 'transform' }) }
   },
 })

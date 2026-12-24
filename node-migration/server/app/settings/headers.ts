@@ -16,8 +16,9 @@ export function securityHeaders(secure: boolean, policy: string): Record<string,
 }
 
 /**
- * ‎`inside`‎ أبلغ الطلبُ وسيطَ الأمان؟ مجموعةُ web تفحص رمز CSRF قبله، وLaravel يقدّم `auth` عليه بالأولويّة: فردُّ ‎419‎ وردُّ الزائر
- * (تحويلًا و‎401‎) يخرجان بلا هذه الترويسات، وما سواهما — والمنعُ والخطأُ منه — يحملها.
+ * ترويساتُ الأمان على **كلّ ردٍّ بلا استثناء** — قرارُ المالك 2026-12-24، فرقٌ مقصودٌ عن Laravel (ج٤-٩): هناك يخرج بلا هذه الترويسات ما يسبق
+ * وسيطَ الأمان: ‎419‎ (رمزُ CSRF)، وردُّ الزائر (تحويلًا و‎401‎)، و‎429‎ (‎throttle‎).
+ * و‎`inside`‎ أبلغ الطلبُ ما بعدها؟ لـ‎Vary‎ وحدها: ليست حماية، فتُكتب حيث يكتبها Laravel.
  */
 export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
   const { response, request } = ctx
@@ -35,12 +36,10 @@ export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
     else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
     response.removeHeader('Vary')
-    if (inside()) {
-      if (!reload) response.header('Vary', 'X-Inertia')
-      const policy = has('content-security-policy')
-      for (const [name, value] of Object.entries(securityHeaders(request.secure(), policy)))
-        response.header(name, value)
-    }
+    if (inside() && !reload) response.header('Vary', 'X-Inertia')
+    const policy = has('content-security-policy')
+    for (const [name, value] of Object.entries(securityHeaders(request.secure(), policy)))
+      response.header(name, value)
     return flush(status)
   }
 }

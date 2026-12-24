@@ -11,6 +11,7 @@ const env = (e: { $env: string; default: any; cast?: string }) => {
   const v = raw === '\0' ? e.default : raw.toLowerCase() in word ? word[raw.toLowerCase()] : raw
   return e.cast === 'bool' ? !(v === null || v === false || v === '' || v === '0' || v === 0) : v
 }
+let ascii: Record<string, string> | null = null
 export const conf = {
   routes: (): Record<string, { uri: string }> => ziggy.routes,
   appUrl: () => laravelBase.replace(/\/+$/, ''),
@@ -25,6 +26,7 @@ export const conf = {
     const v = cfg![k]
     return v !== null && typeof v === 'object' && '$env' in v ? env(v) : fromJs(v)
   },
+  ascii: (): Record<string, string> => (ascii ??= JSON.parse(readFileSync(resolve(import.meta.dirname, 'generated/ascii.json'), 'utf8'))),
   storage: (disk: string) =>
     process.env.ABAAD_STORAGE_DIR
       ? resolve(process.env.ABAAD_STORAGE_DIR, disk === 'public' ? 'app/public' : 'app/private')

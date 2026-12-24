@@ -1,5 +1,19 @@
 {
   "view:documents.v1.customer-invoice:122": "«number» يُمرَّر إلى جزئيّةٍ لا تقرؤه: لا أثرَ له في الورقة",
   "view:documents.v1.customer-invoice:133": "قسم «number» لا يعرضه هيكلُ documents.v1 (لا yield له)",
-  "view:documents.v1.partials.thermal-tokens:7": "بديلٌ لا يُبلغ: المستدعون الأربعة في DocumentRenderer (373، 426، 463، 490) يمرّرون paper دائمًا"
+  "view:documents.v1.partials.thermal-tokens:7": "بديلٌ لا يُبلغ: المستدعون الأربعة في DocumentRenderer (373، 426، 463، 490) يمرّرون paper دائمًا",
+  "App\\Support\\ReportingPeriod::bound:370": "حدُّ الفترة منتصفُ ليلٍ دائمًا: مقارنةُ العمود بالتاريخ أو باللحظة نفسها تعطي الصفوفَ نفسها",
+  "App\\Support\\ReportingPeriod::bound:374": "كسابقه للنهاية المستثناة",
+  "App\\Support\\DocumentPaper::payment:361": "العلاقةُ محمّلةً أو مستعلَمةً تعطي الفاتورةَ نفسها، والطلبُ غيرُ المحفوظ لا فاتورةَ له في الحالين",
+  "App\\Support\\Lists\\SalesRegister::invoices:316": "صبُّ التاريخ إلى لحظةٍ لا يغيّر قيمتَه: على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\CustomerPurchases::invoiceMoment:97": "كسابقه: على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::yearSeries:3313": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\CustomerPhone::plainEightDigits:255": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\CustomerPhone::plainEightDigits:256": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::salesTrend:3445": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::salesTrend:3446": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::salesTrend:3447": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::salesTrend:3449": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Demo::salesTrend:3450": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
+  "App\\Support\\Platform\\PlatformPaper::data:286": "المتبقّي صفرٌ أو أقلّ: الفرعُ الآخر يكتب الإجماليَّ نفسَه"
 }

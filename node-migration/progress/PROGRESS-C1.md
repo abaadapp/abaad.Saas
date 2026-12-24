@@ -1,6 +1,6 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-24 07:18 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-24 09:11 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2c50e2101 (Laravel v6.747); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` exits 0 (≈ 4 min), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
@@ -45,7 +45,7 @@
 
    The survivors are all in `timelib.ts`: five in the DST-gap branches for strings that carry a named zone, three in relative-weekday edge cases. No vector separates them from the original in ≈ 16,000 targeted date strings, and I have no proof that they are equivalent. "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
-   **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. The hook is in 8. Until it is applied this step can fail for any worker. The previous full run (base c1906716) exited 0.
+   **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. **Now fixed in `auto/state.mjs`** (rows read in primary-key order; every table has a primary key): 0 of 120, and `run-all.sh --targeted auto-scn` PASS, 12 of 12. The full `run-all.sh` was not repeated. The fix hides nothing: rows are still compared one by one in every column, `id` and `number` included. `node c1/ledger_compare.mjs` posts one sale on both sides and then injects one difference at a time on the Node side: every column of `journal_entries` and `journal_lines`, two entries posted in reverse order, amounts or accounts swapped between lines, a missing line, a duplicated line, an old entry changed. 46 injections: 41 found in the row comparison itself, 5 change nothing (setting an already-null column to null), 0 missed; the tool before the fix finds the same 41. The tool's own mutants `amount-plus`, `qty-plus` and `db-inject` are still caught. Two older limits of the tool are unchanged: timestamps within 12 hours of now count as equal, and scenarios with parallel requests ignore ids and numbers. The previous full run (base c1906716) exited 0.
 
    **Frozen test data in generated declarations (inbox 14:40): fixed.** The generator found variables only by comparing two shops, so a value equal in both was frozen silently. Now the inventory records every table, request key, user attribute and config key that the rules read while Laravel builds them; each must be mapped in `c1/reads.php` to a context, a parameter or a written reason. Generation fails on an unmapped read, on a value that differs without a parameter, on a literal id inside `unique`/`exists`/a closure, and on any seed text. Run on the old inventory, it refuses and names `ProfileController@update#2`. 18 generated files changed; both cases C4 reported are among them, and so are others nobody had reported (see 7). `ini_get` limits are not traced: I found the three sites by reading the source.
 
@@ -58,6 +58,19 @@
 4. **Not complete / debt**
    - Rules no call site uses are not ported and throw an explicit error (as agreed): `active_url ascii encoding in_array in_array_keys ip ipv4 ipv6 mac_address missing_if/unless/with/with_all multiple_of present_if/unless/with_all timezone ulid any_of`; also `email:dns|spoof|filter|strict`, `Password::uncompromised()`, `dimensions` on SVG, `date_format` with zone letters (`e T P O p c r …`).
    - File type detection implements libmagic's rules only for the types the app's rules ask about. Of the 61 differences on damaged files, 4 are in a type a rule asks about (OLE header with a corrupt short-sector size: PHP accepts, Node refuses).
+   - **Eight date mutants that no test detects** (`server/app/core/validation/timelib.ts`, the port of PHP's date parser). Each line is ported from PHP and agrees with it on all ≈ 16,000 targeted strings; what is missing is a string that proves the line is needed, so a mistake exactly there would go unseen. All need free text in a date field; the app's date pickers send `Y-m-d`, and `Asia/Muscat` has no summer time. Also in `c1/survived-mutants.json`.
+
+     | Line | Change not detected | Input that would reach it |
+     |---|---|---|
+     | 685 | `if (!u) return` → never returns | a relative number followed by a word that is not a unit (`5 foo`) |
+     | 986 | `haveSp && type is weekday` → `\|\|` | `ago` after a special weekday form (`last fri of … ago`) |
+     | 1152 | `diff < 0` → `<= 0` | a weekday name together with a negative day offset, when both fall on the same weekday |
+     | 1199 (a) | first `&&` → `\|\|` | a local time beside a clock change, in a string that names a zone with summer time |
+     | 1199 (b) | second `&&` → `\|\|` | same |
+     | 1199 (c) | third `&&` → `\|\|` | same |
+     | 1207 | `<` → `<=` | same, exactly one second at the end of the skipped hour |
+     | 1213 | `<` → `<=` | same, exactly one second at the change |
+
    - Dates beyond 2^53 seconds lose precision; accept/reject still matches.
    - A generated function lists the parameters of all its contexts, so one that a context does not use must still be passed (e.g. `ownerProductId` with `shared`). Rules added after `validate()` (`after` hooks) are the porter's job.
 
@@ -107,7 +120,7 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - `auto/state.mjs`, `dumpState` (owner: L-FND / coordinator): `jsonb_agg(to_jsonb(x))` → `jsonb_agg(to_jsonb(x) order by <primary key columns>)`, with no `order by` for tables without a primary key. In code: ``jsonb_agg(to_jsonb(x)${m[t].pk.length ? ` order by ${m[t].pk.map((c) => `x."${c}"`).join(', ')}` : ''})``.
+   - `auto/state.mjs`: **applied on this branch with the owner's approval (2026-12-24)**, nothing to wire. **For C13:** take this version in the next integration round and run `auto-scn` there; until that round reports it, the fix is verified on this branch only.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.
    - Optional, for the live check: `import './routes_c1.js'` in `server/start/routes.ts` (registers nothing unless `C1_TEST_ROUTES=1` and not production) and `/__c1/validate/:site/:context` in `processManually`.
 

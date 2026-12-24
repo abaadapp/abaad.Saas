@@ -5,7 +5,9 @@
 import { createHmac } from 'node:crypto'
 import { compareResponses, gaps } from '../auto/lib.mjs'
 import { differ, raw } from './front.mjs'
-import { actor, calls, fetchPage, id, L, N, q, state, stub, world } from './world.mjs'
+import { actor, calls, fetchPage, id, L, N as SLOT, q, state, stub, world } from './world.mjs'
+/** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
+const N = process.env.C9_NODE_BASE ?? SLOT
 const HOST = 'ribbon.abaadapp.om', SECRET = 'hm_synthetic', PHONE = '91112277', SHOW = process.argv.includes('--show')
 const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 let failed = 0, n = 0
@@ -38,7 +40,7 @@ async function travel(base, name) {
   const once = { طلبات: orders.length, قيود: books.length, معاملات: Number((await q('select count(*) n from transactions where order_id = $1', [o.id ?? 0]))[0].n), رفّ: had - (await shelf()), كوبون: Number((await q('select count(*) n from coupon_redemptions where order_id = $1', [o.id ?? 0]))[0].n), 'حركاتُ مخزون': Number((await q('select count(*) n from inventory_movements where product_id = $1 and created_at > now() at time zone $2 - interval \'5 minutes\'', [id.s_p1, 'Asia/Muscat']))[0].n) }
   say(JSON.stringify(once) === JSON.stringify({ طلبات: 1, قيود: 2, معاملات: 1, رفّ: 2, كوبون: 1, 'حركاتُ مخزون': 1 }), `${name}: ثلاثةُ إشعاراتٍ ⇒ طلبٌ واحد وقيداه ومعاملتُه، والرفُّ ينقص قطعتيه مرّة`, once)
   out.books = JSON.stringify(books); out.order = JSON.stringify(Object.fromEntries(['status', 'payment_status', 'payment_method', 'channel', 'subtotal', 'discount', 'tax', 'delivery_fee', 'total', 'balance_due', 'number'].map((k) => [k, o[k]])))
-  const e = await actor('admin_e'), page = (p) => fetchPage(base, e, p, { xhr: true })
+  const e = await actor('admin_e'), page = (p) => fetchPage(base, e, p) /* أوّلُ تحميل: لا رقمَ إصدارٍ يُرسَل */
   out.board = await page('/admin/preparation'); out.orders = await page('/admin/orders'); out.show = await page(`/admin/orders/${o.number}`)
   for (const [k, w] of [['board', 'لوحة التجهيز'], ['orders', 'قائمة الطلبات']]) say(out[k].status === 200 && JSON.stringify(out[k].page?.props ?? {}).includes(o.number), `${name}: الطلبُ المدفوع في ${w}`, { status: out[k].status, notPorted: out[k].notPorted, text: out[k].text.slice(0, 200) })
   const [i] = await q('select reference from store_payment_intents where order_id = $1', [o.id ?? 0]); out.paying = await go(`/paying/${i?.reference}`)
@@ -52,13 +54,20 @@ async function travel(base, name) {
   if (SHOW) for (const [k, r] of Object.entries(out)) console.log('    ', k, typeof r === 'string' ? r.slice(0, 300) : r.status)
   return out
 }
+/** أوّلُ موضعٍ يختلف فيه نصُّ الورقة (المقارنُ العامّ يقصّه) */
+const parts = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return { at: i, laravel: a.slice(Math.max(0, i - 100), i + 200), node: b.slice(Math.max(0, i - 100), i + 200) } }
 await world(['admin_e'], async () => {
   const l = await travel(L, 'Laravel'), x = await travel(N, 'Node'), gp = gaps()
+  // رابطُ الفاتورة العامّ على ورقة الطلب: رمزٌ عشوائيّ وعنوانُ الخادم الذي رسمها
+  for (const o of [l, x]) { const p = o.show.page?.props?.paper; if (p?.html) p.html = p.html.replace(/http:\/\/127\.0\.0\.1:\d+\/i\/\w{22}/g, '«رابط»') }
+  // كعكاتُ البوّابة مئةَ مرّة: لا تغيب في طلبٍ منها
+  { let gone = 0; for (let i = 0; i < 100; i++) if (!((await raw(N, { path: '/my?lang=en', host: HOST })).headers['set-cookie'] ?? []).some((c) => c.startsWith('rb_my_lang='))) gone++; say(!gone, 'Node: كعكةُ لغة البوّابة في 100 طلبٍ من 100', { غابت: gone }) }
   // رمزُ الحارس عشوائيٌّ لكلّ طلب، والساعةُ بين التشغيلين
   const calm = (r) => ({ ...r, headers: Object.fromEntries(Object.entries(r.headers).map(([k, v]) => [k, k === 'cache-control' ? v.split(/, */).sort().join(', ') : typeof v === 'string' ? v.replace(/nonce-\w{24}/g, 'nonce-«n»') : v])), body: /pdf/.test(r.headers['content-type'] ?? '') ? r.body : Buffer.from(r.body.toString().replace(/nonce="\w{24}"/g, 'nonce="«n»"').replace(/\b\d\d:\d\d(:\d\d)?\b/g, '«h»').replace(/(name="_token" value=")\w{40}/g, '$1«t»').replace(/web-5-\w{18,24}/g, 'web-5-«r»')) })
+  { const [a, b] = [l, x].map((o) => o.show.page?.props?.paper?.html); if (a && b && a !== b) console.log('    ورقةُ الطلب:', JSON.stringify(parts(a, b))) }
   for (const k of Object.keys(l)) {
     if (typeof l[k] === 'string') say(l[k] === x[k], `مطابقة ${k}`, `L=${l[k]} N=${x[k]}`)
-    else if (l[k].bytes !== undefined) { const d = compareResponses({ ...l[k], text: '' }, { ...x[k], text: '' }, gp).diffs.filter((d) => !/\.(ago|time|at|now|fetchedAt)$/.test(d.path)); say(!d.length, `مطابقة ${k}`, d.slice(0, 3)) }
+    else if (l[k].bytes !== undefined) { const d = compareResponses({ ...l[k], text: '' }, { ...x[k], text: '' }, gp).diffs.filter((d) => !/\.(ago|time|at|now|fetchedAt)$/.test(d.path)); const at = (v) => { const s = String(v.laravel), z = String(v.node); let i = 0; while (i < s.length && s[i] === z[i]) i++; return { path: v.path, at: i, laravel: s.slice(Math.max(0, i - 80), i + 160), node: z.slice(Math.max(0, i - 80), i + 160) } }; say(!d.length, `مطابقة ${k}`, d.slice(0, 3).map(at)) }
     else { const d = differ(calm(l[k]), calm(x[k])); say(!d.length, `مطابقة ${k} (${l[k].status})`, d.slice(0, 3).join(' ;; ')) }
   }
 })

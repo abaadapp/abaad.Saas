@@ -13,7 +13,7 @@ export const check = (group, name, ok, detail) => {
 }
 
 /** الخصائص المشتركة التي لم تُنقل (مصدرها أقسام غير منقولة) — تُسقط من ردّ Laravel قبل المقارنة، وتُسرد في التقرير */
-export const UNPORTED = ['context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'liveStamp']
+export const UNPORTED = [] // الخصائصُ المشتركة التسعُ منقولةٌ (shell/shared_props) وتُقارَن
 
 const jars = new Map()
 export async function jarOf(key) { if (!jars.has(key)) jars.set(key, await loginPlain(key)); return jars.get(key) }
@@ -79,6 +79,7 @@ export function norm(page, { side, masks = [] }) {
   // غلاف الصفحة: يُقارَن component وurl وencryptHistory وprops فقط. باقي المفاتيح (version, sharedProps, clearHistory, deferredProps, mergeProps…) فروق محوِّل Inertia نفسه لا بيانات
   const p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: { ...page.props } }
   if (side === 'laravel') for (const k of UNPORTED) delete p.props[k]
+  delete p.props.liveStamp // ساعةُ الطلب نفسِه: يقارنها c13/shared.mjs
   for (const m of masks) p.props = mask(p.props, m)
   p.props = canonTies(p.props)
   // الروابط المطلقة (الترقيم) تحمل مضيف الطلب نفسه: 127.0.0.1:8000 عند Laravel و:3333 عند AdonisJS — يُوحَّد

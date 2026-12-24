@@ -106,9 +106,26 @@ Pinned a second time: opening the standalone build in a browser showed 11 of 19 
 Laravel's reference is `main` `bc80cea84` plus #488's fix, so parity is not final. C8's own runs on the loyalty fix have ended: 293 writes, 256 race rounds and 97 forced cases, no fault. C5's mutation run has ended and its file joins `c13/mutated.json`.
 Known red already: c3's inventory file was older than #486 (`onOneServer`); regenerated after the pin, no server code changed.
 
-## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
+## Round 8 — 2026-12-24 23:20 UTC — COMPLETE
 
-One red so far: `t12`, 1 check of 1,990, "16 minutes ago" against "17": the clock moved between the two requests. The tool now asks Laravel again and accepts only an exact match; `t12` will run again and be labelled a rerun.
+Server code `df5e07d87`, older than round 9 by 72 routes and most fixes below. Assembled from five slots, 16:01 to 22:40 UTC, while round 9 shared the machine from 20:12. Outside connections attempted: 0.
+
+| strict count | round 7 | round 8 |
+|---|---:|---:|
+| **complete** | 6 | **12** |
+| complete, but the nine shared Inertia props were cut out | 3 | 10 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 23 | 164 |
+| partial501 | 12 | 13 |
+| registered, not proven (its step is red) | 818 | 718 |
+| no code on this commit | 154 | 99 |
+
+The tool prints 22 complete. I moved ten page routes to the second line: this commit still left the shared props out of the comparison. One red check voids every route of its step, so 718 says little about how much really differs.
+
+**Green (15):** t4, t4b, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, t11, auto-fn, c13pol, c13door, c13plan. **Red (21):** t4c, t2, t12, c1 to c12, c14, c15, c16, c13hdr, auto-scn, auto-get.
+
+- **Security headers missing on the till** (finding 21): all but two of the 22 routes that differ in `auto-get` (334 of 356 equal), and `auto-scn`'s till sales. Fixed for round 9. The other two routes are the suppliers' export and the platform's invoice PDF; not traced.
+- **Security headers present in Node only**, the owner's decision ج٤-٩: most of c6, c8, c9 and c16.
+- **Not diagnosed:** c10's reset-link cases (4) and one bell source, c15's four documents whose page count differs, c16's payment-link scenarios, one check of c9's paid-order journey. Round 9 runs them again on newer code.
 
 ## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
 

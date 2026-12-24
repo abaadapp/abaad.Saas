@@ -20,16 +20,16 @@ import { Boutique } from './Boutique.js'
 import { Boutiques } from './Boutiques.js'
 import { RecipeItem } from './RecipeItem.js'
 import { Addon } from './Addon.js'
-import { R, F, ValidationException, Carbon, DB, RuntimeException } from '../../runtime/index.js'
+import { R, F, ValidationException, DB, Carbon, RuntimeException } from '../../runtime/index.js'
 import { Ledger } from '../../native/ledger.js'
 
 export class InvoiceStock {
   static fqcn = "App\\Support\\InvoiceStock"
+  static get KEY(): any { return R.once(this, 'KEY', () => "invoice_stock") }
   static get ISSUE(): any { return R.once(this, 'ISSUE', () => "issue") }
   static get SOURCE(): any { return R.once(this, 'SOURCE', () => "customer_invoice") }
   static get COST(): any { return R.once(this, 'COST', () => "customer_invoice_cost") }
   static get SALE(): any { return R.once(this, 'SALE', () => "بيع") }
-  static get KEY(): any { return R.once(this, 'KEY', () => "invoice_stock") }
 
   static async applies($invoice: any): Promise<any> {
 
@@ -53,6 +53,11 @@ R.raise(ValidationException.withMessages(R.m(["items", F.__("«:name» يخرج 
 }
 }
 }
+  }
+
+  static cost($businessId: any, $start: any, $end: any, $branchId: any): any {
+$businessId = R.int($businessId); if ($branchId != null) $branchId = R.int($branchId); 
+return R.call(R.call(R.call(R.call(R.call(R.call(R.call(R.call(R.call(R.call(DB.table("journal_lines"), "join", ["journal_entries", "journal_entries.id", "=", "journal_lines.journal_entry_id"]), "join", ["accounts", "accounts.id", "=", "journal_lines.account_id"]), "leftJoin", ["journal_entries as cost_original", "cost_original.id", "=", "journal_entries.reverses_id"]), "where", ["journal_entries.business_id", $businessId]), "where", ["journal_entries.posted", true]), "where", ["accounts.system_key", "cogs"]), "where", [(($q: any): any => R.call(R.call($q, "where", [(($own: any): any => R.call(R.call($own, "whereNull", ["journal_entries.reverses_id"]), "where", ["journal_entries.source", InvoiceStock.COST]))]), "orWhere", ["cost_original.source", InvoiceStock.COST]))]), "when", [$start, (($q: any): any => R.call($q, "where", ["journal_entries.entry_date", ">=", R.call($start, "toDateString", [])]))]), "when", [$end, (($q: any): any => R.call($q, "where", ["journal_entries.entry_date", "<", R.call($end, "toDateString", [])]))]), "when", [$branchId, (($q: any): any => R.call($q, "where", ["journal_entries.branch_id", $branchId]))]);
   }
 
   static async costDate($invoice: any): Promise<any> {
@@ -294,6 +299,11 @@ $n = v17;
 }
 }
 (await R.call(R.call($locked, "forceFill", [R.m(["stock_decision_note", $note], ["stock_decided_by", R.call(F.auth(), "id", [])], ["stock_decided_at", F.now()])]), "save", []));
+  }
+
+  static async screenOpen(): Promise<any> {
+
+return ((F.array_key_exists(InvoiceStock.KEY, AccountingPolicies.registry()) && R.t(AccountingPolicies.available(InvoiceStock.KEY))) && !R.t((await AccountingPolicies.killed(InvoiceStock.KEY))));
   }
 
   static async shelfBranch($invoice: any): Promise<any> {

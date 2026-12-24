@@ -82,6 +82,25 @@ export class Ledger {
     const made = await refusing(() => DB.transaction(() => reverse(new Within(), Number(prop(entry, 'id')), when(date), int(userId), reason === null ? null : s(reason))))
     return made && classOf('App\\Models\\JournalEntry').query().find(Number((made as any).id))
   }
+  // ── قراءاتُ التقارير (‎postedLines‎ وما فوقها) كما في Laravel، بمنشئ الاستعلام نفسِه: ينادي بها جرسُ المتجر وملخّصُه (C13)
+  static REVENUE_TYPE = 'إيراد'
+  static EXPENSE_TYPE = 'مصروف'
+  static postedLines(bid: any, start: any = null, end: any = null, branchId: any = null): any {
+    let q: any = DB.table('journal_lines').join_('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id').join_('accounts', 'accounts.id', '=', 'journal_lines.account_id')
+      .where('journal_entries.business_id', bid).where('accounts.business_id', bid).where('journal_entries.posted', true)
+    if (start) q = q.where('journal_entries.entry_date', '>=', call(start, 'toDateString', []))
+    if (end) q = q.where('journal_entries.entry_date', '<', call(end, 'toDateString', []))
+    return branchId === null ? q : q.where('journal_entries.branch_id', branchId)
+  }
+  static consignedCostLines(bid: any, start: any = null, end: any = null, branchId: any = null): any { return Ledger.postedLines(bid, start, end, branchId).where('accounts.system_key', 'consigned_cogs') }
+  static async operatingExpenses(bid: any, start: any = null, end: any = null, branchId: any = null): Promise<number> {
+    const q = Ledger.postedLines(bid, start, end, branchId).where('accounts.type', Ledger.EXPENSE_TYPE).where((w: any) => w.whereNull('accounts.system_key').orWhereNotIn('accounts.system_key', ['cogs', 'consigned_cogs']))
+    return round(Number((await q.sum(DB.raw('journal_lines.debit - journal_lines.credit'))) ?? 0), 3)
+  }
+  static async netRevenue(bid: any, start: any = null, end: any = null, branchId: any = null): Promise<number> {
+    const q = Ledger.postedLines(bid, start, end, branchId).where('accounts.type', Ledger.REVENUE_TYPE)
+    return round(Number((await q.sum(DB.raw('journal_lines.credit - journal_lines.debit'))) ?? 0), 3)
+  }
   static async balance(bid: any, key: any, through: any = null): Promise<number> {
     const x = new Within(), a = await C3.account(x, Number(bid), s(key))
     if (!a) return 0

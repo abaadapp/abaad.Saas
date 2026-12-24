@@ -1,7 +1,9 @@
 /** C15 — دوالُّ PHP وLaravel العامّة التي تستعملها الأوراق، باسمها. اسمٌ محجوزٌ في JS يُذيَّل بـ_ */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import { WIDE } from '../tables.js'
-import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { conf } from '../conf.js'
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join as pjoin } from 'node:path'
 import { roundN } from '../../../t5/round.js'
@@ -504,6 +506,22 @@ export const ctype_alnum = (x: any): boolean => typeof x === 'string' && /^[A-Za
 export const is_file = (x: any): boolean => existsSync(s(x)) && statSync(s(x)).isFile()
 export const file_get_contents = (x: any): any => readFileSync(s(x))
 export const unlink = (x: any): boolean => { unlinkSync(s(x)); return true }
+export const is_readable = (x: any): boolean => { try { accessSync(s(x), constants.R_OK); return true } catch { return false } }
+/** ‎storage_path‎: مجلّدُ التخزين المشترك (كما في conf.storage) */
+export const storage_path = (x: any = ''): string => pjoin(conf.storage('local'), '../..', s(x))
+/** قاموسُ الشاشة تكتبه السلاسلُ (t5/lang.ts): لا يُقرأ من هنا */
+export const lang_path = (_x: any = ''): string => { throw new Error('C13: lang_path — القاموسُ من t5/lang.ts') }
+/** بايتاتٌ نصًّا كما يحملها ‎bytes()‎: ما فوق 127 بديلٌ منفرد */
+const raw = (xs: number[]) => xs.map((n) => String.fromCharCode(n < 128 ? n : 0xdc00 + n)).join('')
+/** بايتاتُ العنوان نصًّا (4 أو 16)، وfalse لما ليس عنوانًا */
+export const inet_pton = (x: any): any => {
+  const v = s(x), kind = isIP(v)
+  if (kind === 4) return raw(v.split('.').map(Number))
+  if (kind !== 6 || v.includes('%')) return false
+  const tail = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(v), full = tail ? `${tail[1]}${((+tail[2] << 8) | +tail[3]).toString(16)}:${((+tail[4] << 8) | +tail[5]).toString(16)}` : v
+  const [a, b] = full.split('::').map((p) => (p === '' ? [] : p.split(':'))), words = b === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill('0'), ...b]
+  return raw(words.flatMap((w) => { const n = parseInt(w, 16); return [n >> 8, n & 255] }))
+}
 export const sys_get_temp_dir = (): string => tmpdir()
 export const tempnam = (d: any, p: any): string => pjoin(mkdtempSync(pjoin(s(d), s(p))), 'f')
 export const class_exists = (_: any): boolean => true

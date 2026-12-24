@@ -24,6 +24,8 @@ const sset = (c: any, k: string, v: any) => void (fields(c)[k] = v)
 const dispatch = async (job: any, chain: [string, any[]][] = []) => { for (const [n, a] of chain) job[n](...a); return enqueue(job) }
 export const R = { ...core, dyn, classOf, bag, sget, sset, call, Model, register: reg, on, observe, dispatch, Job: QueueJob }
 export const F = { ...Lib, ...X, app: Lib.app } as unknown as Record<string, (...a: any[]) => any>
+/** ‎Inertia\Middleware::share‎: الأخطاءُ وحدها، وتكتبها السلاسل */
+export class InertiaMiddleware { share(_request: any): any { return core.m() } }
 export { Builder, DB, EloquentCollection, Model } from './eloquent.js'
 export { Collection } from './collection.js'
 export { Carbon, CarbonImmutable } from './carbon.js'

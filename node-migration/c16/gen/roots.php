@@ -21,6 +21,7 @@ return [
         ...array_map(fn ($m) => "App\\Support\\WhatsAppAutomation::$m", ['handle', 'handleInvoice', 'handlePaidLink', 'handlePreparation']), 'App\\Support\\WhatsAppOrders::prepared',
         // جرسُ المنصّة (gen/platform_bell.ts)، وجرسُ التاجر عند C10 (shell/whatsapp_news.ts) يناديها من خارج القسم
         ...array_map(fn ($m) => "App\\Support\\WhatsAppSender::$m", ['bell', 'waitingFor', 'problems', 'say', 'paramsOf']), 'App\\Support\\WhatsAppClientLinks::recent', 'App\\Models\\WhatsAppConnection::kind',
+        'App\\Http\\Middleware\\HandleInertiaRequests::share', // C13: ما تحمله كلُّ شاشةٍ للتاجر (العملة والفرع والاشتراك والجرس…) — shell/shared_props.ts
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
         ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']), 'App\\Jobs\\SendWhatsAppMessage::failed',
     ],

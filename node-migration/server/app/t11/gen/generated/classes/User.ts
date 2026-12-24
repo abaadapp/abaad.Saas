@@ -2,7 +2,9 @@
 /* eslint-disable */
 import { Permissions } from './Permissions.js'
 import { BoutiqueAccess } from './BoutiqueAccess.js'
-import { R, F } from '../../runtime/index.js'
+import { Roles } from './Roles.js'
+import { Branch } from './Branch.js'
+import { R, F, Storage } from '../../runtime/index.js'
 
 export class User extends R.Model {
   static fqcn = "App\\Models\\User"
@@ -31,6 +33,17 @@ return R.call(this, "belongsToMany", ["App\\Models\\Branch"]);
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
   }
 
+  getAvatarAttribute($value: any): any {
+
+if (!R.t($value)) {
+return "";
+}
+if (F.str_starts_with($value, "http")) {
+return $value;
+}
+return Storage.url($value);
+  }
+
   hasManualPermissions(): any {
 
 return F.is_array(R.prop(this, "permissions"));
@@ -39,6 +52,11 @@ return F.is_array(R.prop(this, "permissions"));
   isAdmin(): any {
 
 return F.in_array(R.prop(this, "role"), R.l("admin", "manager"));
+  }
+
+  isEmployee(): any {
+
+return ((R.prop(this, "business_id") != null) && (R.prop(this, "role") !== "admin"));
   }
 
   isPlatformSales(): any {
@@ -64,9 +82,29 @@ $granted = (F.is_array($manual) ? F.in_array($action, $manual, true) : Permissio
 return (R.t($granted) || R.t((await Permissions.inheritsFromSections(this, $action))));
   }
 
+  roleLabel(): any {
+
+return Roles.label(R.prop(this, "role"));
+  }
+
   usesCrm(): any {
 
 return (R.t(R.call(this, "isSuperAdmin", [])) || R.t(R.call(this, "isPlatformSales", [])));
+  }
+
+  async worksAt($branchId: any): Promise<any> {
+let $allowed: any; if ($branchId != null) $branchId = R.int($branchId); 
+if (!R.t($branchId)) {
+return false;
+}
+if (!R.t((await R.call(R.call(Branch.query().where("id", $branchId), "where", ["business_id", R.prop(this, "business_id")]), "exists", [])))) {
+return false;
+}
+$allowed = (await R.call((await R.call(this, "branches", [])), "pluck", ["branches.id"]));
+if (R.t(R.call($allowed, "contains", [$branchId]))) {
+return true;
+}
+return ((await R.call(R.call((await R.call(this, "branches", [])), "withTrashed", []), "count", [])) === 0);
   }
 }
 R.register(User)

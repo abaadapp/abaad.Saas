@@ -28,6 +28,8 @@ export class CustomerInvoices {
   static get NOTE_ORDER_CANCELLED(): any { return R.once(this, 'NOTE_ORDER_CANCELLED', () => "إلغاء طلب") }
   static get NOTE_MANUAL(): any { return R.once(this, 'NOTE_MANUAL', () => "يدوي") }
   static get SOURCE(): any { return R.once(this, 'SOURCE', () => "فاتورة عميل") }
+  static get SOURCE_CREDIT(): any { return R.once(this, 'SOURCE_CREDIT', () => "إشعار دائن") }
+  static get SOURCE_DEBIT(): any { return R.once(this, 'SOURCE_DEBIT', () => "إشعار مدين") }
 
   static async addonsFromCatalog($businessId: any, $lines: any, $strict: any = true): Promise<any> {
 let $ids: any, $addons: any, $out: any, $line: any, $addon: any; $businessId = R.int($businessId); $strict = R.t($strict); 
@@ -179,6 +181,12 @@ $invoiceId = R.int(R.prop($locked, "id"));
 (await DB.afterCommit((async () => (await CustomerInvoicePreparations.afterIssuedPaid($invoiceId, $userId)))));
 }
 return (await R.call($locked, "fresh", [])); })));
+  }
+
+  static ledgerLines($businessId: any): any {
+let $sources: any; $businessId = R.int($businessId); 
+$sources = R.l(CustomerInvoices.SOURCE, CustomerInvoices.SOURCE_CREDIT, CustomerInvoices.SOURCE_DEBIT);
+return R.call(R.call(R.call(R.call(R.call(R.call(R.call(DB.table("journal_lines"), "join", ["journal_entries as je", "je.id", "=", "journal_lines.journal_entry_id"]), "join", ["accounts as a", "a.id", "=", "journal_lines.account_id"]), "leftJoin", ["journal_entries as orig", "orig.id", "=", "je.reverses_id"]), "where", ["je.business_id", $businessId]), "where", ["a.business_id", $businessId]), "where", ["je.posted", true]), "where", [(($q: any): any => R.call(R.call($q, "where", [(($own: any): any => R.call(R.call($own, "whereNull", ["je.reverses_id"]), "whereIn", ["je.source", $sources]))]), "orWhereIn", ["orig.source", $sources]))]);
   }
 
   static async lockInOrder($invoice: any): Promise<any> {

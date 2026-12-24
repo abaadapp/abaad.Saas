@@ -8,6 +8,11 @@ export class Roles {
   static get LABELS(): any { return R.once(this, 'LABELS', () => R.m(["super_admin", "مدير المنصة"], ["platform_sales", "مبيعات المنصة"], ["admin", "مدير نشاط"], ["manager", "مدير فرع"], ["accountant", "محاسب"], ["inventory", "مسؤول مخزون"], ["sales", "موظف مبيعات"], ["delivery", "مندوب توصيل"], ["cashier", "كاشير"])) }
   static get STAFF(): any { return R.once(this, 'STAFF', () => R.l("manager", "accountant", "inventory", "sales", "delivery", "cashier")) }
 
+  static label($role: any): any {
+if ($role != null) $role = R.s($role); 
+return ((R.at(Roles.LABELS, $role) != null) ? F.__(R.at(Roles.LABELS, $role)) : R.s($role));
+  }
+
   static name($role: any): any {
 $role = R.s($role); 
 return (R.at(Roles.LABELS, $role) ?? $role);

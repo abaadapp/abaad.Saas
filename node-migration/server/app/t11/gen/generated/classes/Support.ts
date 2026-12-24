@@ -32,6 +32,14 @@ R.call(Storage.disk("local"), "put", [$path, $contents]);
 return (await SupportAttachment.query().create(R.m(["message_id", R.prop($message, "id")], ["disk", "local"], ["path", $path], ["name", F.mb_substr($name, 0, 240)], ["mime", $mime], ["size", F.strlen($contents)])));
   }
 
+  static async businessBadge($user: any): Promise<any> {
+
+if ((R.prop($user, "business_id") == null)) {
+return 0;
+}
+return (await R.call(R.call(Support.visibleTo($user), "whereExists", [(($q: any): any => R.call(R.call(R.call(R.call(R.call(R.call($q, "selectRaw", [1]), "from", ["support_messages"]), "whereColumn", ["support_messages.conversation_id", "support_conversations.id"]), "where", ["support_messages.is_internal", false]), "where", ["support_messages.sender_scope", "platform"]), "whereRaw", ["support_messages.id > coalesce((select last_read_message_id from support_reads\n                     where support_reads.conversation_id = support_conversations.id\n                       and support_reads.user_id = ?), 0)", R.l(R.prop($user, "id"))]))]), "count", []));
+  }
+
   static async businessReplied($conversation: any, $user: any, $body: any, $externalId: any = null): Promise<any> {
 let $was: any, $message: any; $body = R.s($body); if ($externalId != null) $externalId = R.s($externalId); 
 $was = R.prop($conversation, "status");
@@ -119,6 +127,12 @@ return $message;
   static statusLabel($status: any): any {
 let _t1: any; $status = R.s($status); 
 return F.__((_t1 = $status, (_t1 === "new") ? "جديدة" : (_t1 === "open") ? "مفتوحة" : (_t1 === "waiting_customer") ? "بانتظار العميل" : (_t1 === "waiting_abaad") ? "بانتظار فريق أبعاد" : (_t1 === "resolved") ? "تم الحل" : (_t1 === "closed") ? "مغلقة" : $status));
+  }
+
+  static async unreadFor($conversation: any, $user: any): Promise<any> {
+let $since: any; 
+$since = R.int((await R.call(R.call(SupportRead.query().where("conversation_id", R.prop($conversation, "id")), "where", ["user_id", R.prop($user, "id")]), "value", ["last_read_message_id"])));
+return (await R.call(R.call(R.call(R.call(SupportMessage.query().where("conversation_id", R.prop($conversation, "id")), "where", ["id", ">", $since]), "when", [!R.t(R.call($user, "isSuperAdmin", [])), (($q: any): any => R.call(R.call($q, "where", ["is_internal", false]), "where", ["sender_scope", "!=", "business"]))]), "when", [R.call($user, "isSuperAdmin", []), (($q: any): any => R.call($q, "where", ["sender_scope", "business"]))]), "count", []));
   }
 
   static visibleTo($user: any): any {

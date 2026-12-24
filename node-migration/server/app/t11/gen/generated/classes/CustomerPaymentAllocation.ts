@@ -10,5 +10,10 @@ export class CustomerPaymentAllocation extends R.Model {
 
 return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invoice_id"]);
   }
+
+  payment(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerPayment", "customer_payment_id"]);
+  }
 }
 R.register(CustomerPaymentAllocation)

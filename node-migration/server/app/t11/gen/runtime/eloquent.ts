@@ -528,6 +528,9 @@ export class Builder {
   withMax(r: any, c: any): this {
     return this.agg([r], `max($t.${id(s(c))})`, `max_${s(c)}`)
   }
+  withMin(r: any, c: any): this {
+    return this.agg([r], `min($t.${id(s(c))})`, `min_${s(c)}`)
+  }
   withExists(...x: any[]): this {
     throw new Error('withExists ' + x)
   }

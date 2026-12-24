@@ -1,17 +1,18 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { CrmMessage } from './CrmMessage.js'
+import { Crm } from './Crm.js'
+import { CrmLead } from './CrmLead.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppMedia } from './WhatsAppMedia.js'
 import { CrmAttachment } from './CrmAttachment.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
-import { CrmMessage } from './CrmMessage.js'
 import { CrmRead } from './CrmRead.js'
 import { WhatsAppPhone } from './WhatsAppPhone.js'
 import { WebsiteLeadWhatsAppAlert } from './WebsiteLeadWhatsAppAlert.js'
 import { Contention } from './Contention.js'
 import { Setting } from './Setting.js'
-import { Crm } from './Crm.js'
 import { CrmLeads } from './CrmLeads.js'
 import { CrmStageEvent } from './CrmStageEvent.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
@@ -21,6 +22,14 @@ import { R, F, Str, Storage } from '../../runtime/index.js'
 export class CrmWhatsApp {
   static fqcn = "App\\Support\\CrmWhatsApp"
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
+
+  static async badge($user: any): Promise<any> {
+
+if (!R.t(R.call($user, "usesCrm", []))) {
+return 0;
+}
+return (await R.call(R.call(CrmLead.query().where("status", Crm.ACTIVE), "whereExists", [(($q: any): any => R.call(R.call(R.call(R.call(R.call($q, "selectRaw", [1]), "from", ["crm_messages"]), "whereColumn", ["crm_messages.lead_id", "crm_leads.id"]), "where", ["crm_messages.direction", CrmMessage.IN]), "whereRaw", ["crm_messages.id > coalesce((select last_read_message_id from crm_reads\n                        where crm_reads.lead_id = crm_leads.id and crm_reads.user_id = ?), 0)", R.l(R.prop($user, "id"))]))]), "count", []));
+  }
 
   static async blockedReason($lead: any, $sender: any = null): Promise<any> {
 

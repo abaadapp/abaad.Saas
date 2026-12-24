@@ -114,6 +114,7 @@ export const Cache = {
   get: async (k: any, d: any = null) => fromJs(await cacheGet(s(k))) ?? value(d),
   has: async (k: any) => (await cacheGet(s(k))) !== null,
   put: async (k: any, v: any, ttl: any = null) => (await cachePut(s(k), js(v), ttl === null ? FOREVER : secs(ttl)), true),
+  many: async (k: any) => m(...(await Promise.all(arr(k).vals().map(async (x: any) => [x, await Cache.get(x)] as [any, any])))),
   forever: async (k: any, v: any) => Cache.put(k, v),
   forget: async (k: any) => (await cacheForget(s(k)), true),
   remember: async (k: any, ttl: any, f: any) => {

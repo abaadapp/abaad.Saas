@@ -1,0 +1,38 @@
+// ما تحمله كلُّ شاشةٍ لمن دخل (السياقُ والجرسُ وشاراتُه وصفحاتُ التقارير وختمُ التغيّر): حرفًا بحرف بين النظامين، لكلّ فاعلٍ وباللغتين وعلى صفحاتٍ من كلّ سلسلة، زيارةً كاملةً وطلبَ Inertia جزئيًّا.
+//   node c13/shared.mjs        في فتحة اختبار؛ أو SHARED_L= SHARED_N= SHARED_PW=<ملف> خارجها
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+const POC = resolve(import.meta.dirname, '..'), L = process.env.SHARED_L ?? `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`, N = process.env.SHARED_N ?? `http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`
+const word = readFileSync(process.env.SHARED_PW ?? resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
+const KEYS = ['context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'liveStamp']
+const PAGES = { admin: ['/admin/dashboard', '/admin/orders', '/admin/products', '/admin/customers', '/admin/customer-invoices', '/admin/expenses', '/admin/finance', '/admin/purchases', '/admin/payroll', '/admin/inventory', '/admin/reports', '/admin/website', '/admin/integrations', '/admin/settings', '/admin/employees', '/admin/branches', '/profile', '/pos', '/pos/setup'], super: ['/super-admin/dashboard', '/super-admin/businesses', '/profile'] }
+const WHO = (process.env.SHARED_WHO ?? 'admin_a,admin_b,manager_a,cashier_a,sales_a,accountant_a,inventory_a,super,sales_p').split(',')
+const login = async (who) => {
+  const c = {}, ck = () => Object.entries(c).map(([k, v]) => `${k}=${v}`).join('; '), ab = (r) => { for (const l of r.headers.getSetCookie()) { const [p] = l.split(';'), i = p.indexOf('='); c[p.slice(0, i)] = p.slice(i + 1) } return r }
+  ab(await fetch(L + '/login', { redirect: 'manual' })); const email = `${who}@poc.test`
+  const r = ab(await fetch(L + '/login', { method: 'POST', redirect: 'manual', headers: { Cookie: ck(), 'Content-Type': 'application/x-www-form-urlencoded', 'X-XSRF-TOKEN': decodeURIComponent(c['XSRF-TOKEN']) }, body: new URLSearchParams({ email, login: email, password: word }) }))
+  return [302, 303].includes(r.status) && !/\/(login)?$/.test(r.headers.get('location')) ? { ck, ab } : null
+}
+const data = (t) => { const m = /<script[^>]*data-page[^>]*type="application\/json"[^>]*>(.*?)<\/script>/s.exec(t) ?? /data-page="([^"]*)"/.exec(t); if (!m) return null; try { return JSON.parse(m[1]) } catch { return JSON.parse(m[1].replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')) } }
+const page = async (base, jar, path, partial) => {
+  const first = partial?.first, r = await fetch(base + path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html', ...(first ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': first.version ?? '', 'X-Inertia-Partial-Component': first.component, 'X-Inertia-Partial-Data': partial.only } : {}) } }), t = await r.text()
+  return { status: r.status, page: first ? (r.headers.get('x-inertia') ? JSON.parse(t) : null) : data(t) }
+}
+/** أيُّ مسارٍ اختلف أوّلًا */
+const diff = (a, b, at = '') => { if (JSON.stringify(a) === JSON.stringify(b)) return null; if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = diff(a[k], b[k], `${at}.${k}`); if (d) return d } return `${at} (ترتيبُ المفاتيح)` } return `${at}: ${JSON.stringify(a)?.slice(0, 110)} | ${JSON.stringify(b)?.slice(0, 110)}` }
+/** ساعةُ الطلب نفسِه (liveStamp.at): ثوانٍ بين السؤالين؛ وما بعُد يبقى فرقًا */
+const secs = (v) => { const m = /^(\d\d):(\d\d):(\d\d)$/.exec(v ?? ''); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : NaN }
+const sameClock = (p, q) => { if (p?.at && q?.at && Math.abs(secs(p.at) - secs(q.at)) <= 20) q.at = p.at }
+const unhost = (x) => JSON.parse(JSON.stringify(x ?? null).replaceAll(L, 'H').replaceAll(N, 'H'))
+let n = 0; const bad = {}, seen = new Set()
+await Promise.all(WHO.map(async (who) => {
+  const jar = await login(who); if (!jar) return
+  seen.add(who)
+  for (const path of PAGES[/^(super|sales_p)/.test(who) ? 'super' : 'admin']) {
+    const l = await page(L, jar, path), x = await page(N, jar, path); if (!l.page) continue
+    const visits = [[l, x, 'كاملة']]; if (x.page) { const only = 'notifications,context'; visits.push([await page(L, jar, path, { first: l.page, only }), await page(N, jar, path, { first: x.page, only }), 'جزئيّة']) }
+    for (const [a, b, kind] of visits) for (const k of KEYS) { n++; const p = unhost(a.page?.props), q = unhost(b.page?.props), d = (k === 'liveStamp' && sameClock(p?.[k], q?.[k]), !b.page) ? `لا صفحة (${b.status})` : k in p !== k in q ? `موجودٌ في ${k in p ? 'Laravel' : 'Node'} وحده` : diff(p[k], q[k], k); if (d) (bad[`${kind} ${k} ${d}`] ??= []).push(`${who} ${path}`) }
+  }
+}))
+for (const [d, l] of Object.entries(bad).sort((a, b) => b[1].length - a[1].length).slice(0, 40)) console.log(`FAIL  ${l.length}×  ${d.slice(0, 330)}\n        ${l.slice(0, 4).join(' · ')}`)
+const f = Object.values(bad).flat().length; console.log(`${f || !seen.size ? 'FAIL' : 'PASS'}  ما تحمله كلُّ شاشة: ${seen.size} فاعلًا (${[...seen].join('، ')})، ${n} مقارنة، ${f} مختلفة`); process.exit(f || !seen.size ? 1 : 0)

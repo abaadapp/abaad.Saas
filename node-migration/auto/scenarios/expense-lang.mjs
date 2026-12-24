@@ -12,5 +12,5 @@ export default [
   P('رفض: مبلغ سالب — إنجليزيّ', en, { ...ok, amount: '-1' }),
   P('رفض: وصف 256 حرفًا — إنجليزيّ', en, { ...ok, description: 'ا'.repeat(256) }),
   P('رفض JSON: مبلغ ليس عددًا — إنجليزيّ', en, { ...ok, amount: 'abc' }, { xhr: false, headers: { Accept: 'application/json' } }),
-  P('مبلغ يتجاوز العمود (SQLSTATE)', ar, { ...ok, amount: '99999999999999' }),
+  { ...P('مبلغ يتجاوز العمود (SQLSTATE)', ar, { ...ok, amount: '99999999999999' }), normalise: { mask: [{ table: 'activity_logs', column: 'description', regex: '^(تعذّر ترحيل قيد مصروف: SQLSTATE\\[\\w+\\])[\\s\\S]*$', replace: '$1', reason: 'نصّ PDOException يضمّ الاستعلام وقيمَه وصيغةَ سائق الاتّصال — يُقارَن رمزُ SQLSTATE وحدَه' }] } },
 ]

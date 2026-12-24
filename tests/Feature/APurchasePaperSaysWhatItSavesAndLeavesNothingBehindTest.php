@@ -169,12 +169,12 @@ class APurchasePaperSaysWhatItSavesAndLeavesNothingBehindTest extends TestCase
     public function test_a_deleted_order_takes_its_supplier_quote_with_it(): void
     {
         $this->actingAs($this->owner)->post('/admin/purchases', $this->order([
-            'attachment' => UploadedFile::fake()->create('quote.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('quote.pdf', "%PDF-1.4\n%%EOF\n"),
         ]));
 
         $po = PurchaseOrder::sole();
         $this->actingAs($this->owner)->post('/admin/purchases/'.$po->id.'/receipt', [
-            'receipt' => UploadedFile::fake()->create('paid.pdf', 10, 'application/pdf'),
+            'receipt' => UploadedFile::fake()->createWithContent('paid.pdf', "%PDF-1.4\n%%EOF\n"),
         ]);
 
         $po->refresh();
@@ -197,7 +197,7 @@ class APurchasePaperSaysWhatItSavesAndLeavesNothingBehindTest extends TestCase
         foreach ([1, 2] as $_) {
             $this->actingAs($this->owner)->post('/admin/purchases', $this->order([
                 'form_token' => 'one-and-the-same',
-                'attachment' => UploadedFile::fake()->create('quote.pdf', 10, 'application/pdf'),
+                'attachment' => UploadedFile::fake()->createWithContent('quote.pdf', "%PDF-1.4\n%%EOF\n"),
             ]));
         }
 
@@ -219,7 +219,7 @@ class APurchasePaperSaysWhatItSavesAndLeavesNothingBehindTest extends TestCase
             'issued_at' => now()->toDateString(),
             'subtotal' => 10,
             'tax' => 0,
-            'attachment' => UploadedFile::fake()->create('bill.pdf', 10, 'application/pdf'),
+            'attachment' => UploadedFile::fake()->createWithContent('bill.pdf', "%PDF-1.4\n%%EOF\n"),
         ])->assertSessionHasNoErrors();
 
         $invoice = SupplierInvoice::sole();

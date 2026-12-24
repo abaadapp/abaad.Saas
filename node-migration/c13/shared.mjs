@@ -1,8 +1,12 @@
 // ما تحمله كلُّ شاشةٍ لمن دخل (السياقُ والجرسُ وشاراتُه وصفحاتُ التقارير وختمُ التغيّر): حرفًا بحرف بين النظامين، لكلّ فاعلٍ وباللغتين وعلى صفحاتٍ من كلّ سلسلة، زيارةً كاملةً وطلبَ Inertia جزئيًّا.
 //   node c13/shared.mjs        في فتحة اختبار؛ أو SHARED_L= SHARED_N= SHARED_PW=<ملف> خارجها
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), L = process.env.SHARED_L ?? `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`, N = process.env.SHARED_N ?? `http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`
+// جرسُ المتجر يُحفظ عشرين ثانيةً في كاشٍ يقرؤه النظامان: بلا محوه يقرأ Node جوابَ Laravel فيخفى خطؤه (وقع: صافي اليوم طُرحت منه الكلفةُ مرّتين)
+const pg = createRequire(resolve(POC, 'server/package.json'))(process.env.SHARED_PG ?? 'pg'), db = new pg.Pool({ host: '127.0.0.1', port: +(process.env.PGPORT ?? 54329), database: process.env.SHARED_DB ?? process.env.ABAAD_POC_DB, user: 'abaad_poc', password: readFileSync(process.env.SHARED_DBPW ?? resolve(POC, 'secrets/pg-password.txt'), 'utf8').trim(), max: 3 })
+const fresh = () => db.query("delete from cache where key like '%bell-feed:%'")
 const word = readFileSync(process.env.SHARED_PW ?? resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const KEYS = ['context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'liveStamp']
 const PAGES = { admin: ['/admin/dashboard', '/admin/orders', '/admin/products', '/admin/customers', '/admin/customer-invoices', '/admin/expenses', '/admin/finance', '/admin/purchases', '/admin/payroll', '/admin/inventory', '/admin/reports', '/admin/website', '/admin/integrations', '/admin/settings', '/admin/employees', '/admin/branches', '/profile', '/pos', '/pos/setup'], super: ['/super-admin/dashboard', '/super-admin/businesses', '/profile'] }
@@ -15,6 +19,7 @@ const login = async (who) => {
 }
 const data = (t) => { const m = /<script[^>]*data-page[^>]*type="application\/json"[^>]*>(.*?)<\/script>/s.exec(t) ?? /data-page="([^"]*)"/.exec(t); if (!m) return null; try { return JSON.parse(m[1]) } catch { return JSON.parse(m[1].replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')) } }
 const page = async (base, jar, path, partial) => {
+  await fresh()
   const first = partial?.first, r = await fetch(base + path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html', ...(first ? { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': first.version ?? '', 'X-Inertia-Partial-Component': first.component, 'X-Inertia-Partial-Data': partial.only } : {}) } }), t = await r.text()
   return { status: r.status, page: first ? (r.headers.get('x-inertia') ? JSON.parse(t) : null) : data(t) }
 }

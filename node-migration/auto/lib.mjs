@@ -23,11 +23,14 @@ const SECURITY = new Set(['x-frame-options', 'x-content-type-options', 'referrer
 const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language',
   // ما يكتبه وسيطُ الترويسات في Laravel وما يحمي الردّ (طلبها C16 وC8): تُقارَن قيمتُها كاملةً وفي كلّ حالة، والتحويلُ منها
   ...SECURITY]
+/** ما يحسبه أحدُ النظامين ويحفظه في الكاش المشترك يقرؤه الآخرُ منه، فيُخفي خطأَ حسابه (جرسُ المتجر: طُرحت الكلفةُ مرّتين ولم تظهر؛ وجدها C2). فيُمحى قبل كلّ قراءة */
+const COMPUTED = "delete from cache where key like '%bell-feed:%' or key like '%whatsapp_campaign_limits:%' or key like '%customer-phone%' or key like '%customer_phone%'"
 /** طلب GET بصيغة html أو XHR (Inertia). الجار اختياريّ (زائر). */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
   if (jar) h.Cookie = jar.ck()
   if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await inertiaVersion() : '1' }
+  if (method === 'GET') await q(COMPUTED)
   const t0 = performance.now()
   // مهلة 120 ث، وتُعاد المحاولة مرّةً (توقّف الجهاز/العمّال لا يُسقط التشغيل كلّه): الطلب الثاني الفاشل يُرمى
   const go = () => fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(120000), headers: h })

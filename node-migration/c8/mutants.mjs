@@ -200,7 +200,7 @@ export default [
   ['support/safe_attachment.ts', "mime !== null && INLINE.includes(mime) ? mime : null", 'mime', 'file/محتوى'], ['order_files.ts', "'', '0'].includes", "''].includes", 'file/اسمُه صفر'],
   // السياسةُ المحاسبيّة المتاحة تُقرأ مطفأة: عند إصدار الورقة (C14)، وعند حساب إشعار مرتجعها (المولَّد عند C6)
   ['../products/support/boutique_report.ts', "['accounting_policy_kill.boutique_line_rounding'])) !== '0'", "['accounting_policy_kill.boutique_line_rounding'])) === 'x'", 'journey/'], ['../invoices/generated/classes/BoutiqueReturns.ts', 'BoutiqueMoney.LINE\n      )\n    ) {', "'x'\n      )\n    ) {", 'boutique/التقريب'],
-  ['gate.ts', '    secureHeaders(ctx)\n', '', 'export/برقم'], ['customer_import.ts', 'if (e instanceof TooLarge) return', 'if (false) return', 'import/أكبر'], ['customer_import.ts', 'c.t(e.message, LIMITS)', 'c.t(e.message)', 'import/أكبر'],
+  ['gate.ts', '    if (held) bareHeaders(ctx)\n', '', 'portal/فوق الثلاثين'], ['gate.ts', 'if (held) bareHeaders', 'bareHeaders', 'export/الكلّ'], ['gate.ts', '    secureHeaders(ctx)\n', '', 'export/برقم'], ['customer_import.ts', 'if (e instanceof TooLarge) return', 'if (false) return', 'import/أكبر'], ['customer_import.ts', 'c.t(e.message, LIMITS)', 'c.t(e.message)', 'import/أكبر'],
   ['order_files.ts', '|| !existsSync(file)', '', 'file/الطلب missing'],
   // بوّابةُ العملاء
   ['portal_admin.ts', 'if (!(await Portal.portalOn(c.user.business_id))) throw new Abort(404)', '', 'portal/إيقاف في متجرٍ,portal/الملصق admin_a'],

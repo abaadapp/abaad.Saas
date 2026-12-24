@@ -84,12 +84,14 @@ async function refusedExport(ctx: HttpContext, required: boolean): Promise<boole
   if (reason === null) return false
   const locale = await localeFor(auth.user, auth.session)
   const message = trans(locale, 'تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.')
+  // يُردّ قبل بوّابة merchant، فلا يكتب له أحدٌ ترويساتِ Laravel
+  ctx.response.header('Vary', 'X-Inertia').header('Cache-Control', 'no-cache, private')
   if (expectsJson((n) => ctx.request.header(n))) ctx.response.status(409).header('content-type', 'application/json').send(phpJson({ message, reason }))
   else
     ctx.response
       .status(409)
-      .header('Cache-Control', 'no-store')
-      .header('content-type', 'text/html; charset=UTF-8')
+      .header('Cache-Control', 'no-store, private')
+      .header('content-type', 'text/html; charset=utf-8')
       .send(stalePage(locale, message, reason, routeUrl('admin.dashboard')))
   return true
 }

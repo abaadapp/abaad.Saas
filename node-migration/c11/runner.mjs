@@ -127,6 +127,36 @@ const VOLATILE = /^(id|.*_id|number|reference|request_key|request_fingerprint|de
 const loose = (rows) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c))))).sort()]))]))
 const sorted = (o) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1))
 export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+// فروقٌ معروفةٌ تضعها طبقةُ Node المشتركة لا هذا القسم (PROGRESS-C11 §7): بقيمتيها حرفًا، وتُعدّ وتُطبع في كلّ تشغيل، وما سواها فرقٌ يُسقط
+const SHARED_HEADERS = [
+  // 409 التصدير يكتبه هذا القسم قبل البوّابة، فلا يُستثنى
+  { h: 'cache-control', l: 'no-cache, private', n: [null], on: (s) => s !== 409, why: 'cache-control: غائب، وفي Laravel «no-cache, private»' },
+  { h: 'vary', l: 'X-Inertia', n: ['x-inertia', null], on: (s) => s !== 409, why: 'vary: غائبٌ أو بحروفٍ صغيرة، وفي Laravel «X-Inertia»' },
+  { h: 'vary', l: null, n: ['x-inertia', 'X-Inertia'], on: () => true, why: 'vary: زائدٌ حيث لا يرسله Laravel' },
+  { h: 'content-type', l: 'text/html; charset=utf-8', n: [null], on: (s) => s >= 300 && s < 400, why: 'content-type: غائبٌ مع التحويل' },
+  { h: 'content-type', l: 'application/json', n: ['application/json; charset=utf-8'], on: () => true, why: 'content-type: لاحقةُ charset زائدةٌ على JSON' },
+  // ثلاثٌ يضعها SecurityHeaders في Laravel، ويضعها sealHeaders (C4) على migration/integration
+  { h: 'x-frame-options', l: 'SAMEORIGIN', n: [null], on: () => true, why: 'x-frame-options: غائب' },
+  { h: 'x-content-type-options', l: 'nosniff', n: [null], on: () => true, why: 'x-content-type-options: غائب' },
+  { h: 'referrer-policy', l: 'strict-origin-when-cross-origin', n: [null], on: () => true, why: 'referrer-policy: غائب' },
+  // وتضعها هناك على ما يسبق الوسيطَ أيضًا: قرارُ المالك 2026-12-24 (ج٤-٩)
+  ...[['x-frame-options', 'SAMEORIGIN'], ['x-content-type-options', 'nosniff'], ['referrer-policy', 'strict-origin-when-cross-origin']].map(([h, v]) => ({ h, l: null, n: [v], on: (s) => [302, 303, 401, 419, 429].includes(s), why: h + ': زائدٌ حيث لا يرسله Laravel (ج٤-٩)' })),
+  { h: 'link', n: [null], on: () => true, why: 'link: غائب، وفي Laravel تحميلٌ مسبقٌ لملفّات الواجهة' },
+  { h: 'x-request-id', l: null, on: () => true, why: 'x-request-id: يزيده Node' },
+]
+export const SHARED_SEEN = new Map()
+// compareResponses يتجاوز ترويساتِ 3xx، ومعظمُ الكتابات 302، ويقارن أوّلَ القيمة وحدَه: فهنا كلُّ ترويسةٍ محفوظةٍ بقيمتها
+export function headerDiffs(a, b) {
+  const diffs = []
+  for (const h of new Set([...Object.keys(a.headers ?? {}), ...Object.keys(b.headers ?? {})])) {
+    const [x, y] = [a.headers?.[h] ?? null, b.headers?.[h] ?? null]
+    if (x === y) continue
+    const k = SHARED_HEADERS.find((s) => s.h === h && (s.l === undefined || s.l === x) && (!s.n || s.n.includes(y)) && s.on(a.status))
+    if (k) SHARED_SEEN.set(k.why, (SHARED_SEEN.get(k.why) ?? 0) + 1)
+    else diffs.push({ path: h, laravel: x, node: y })
+  }
+  return diffs
+}
 export function compare(def, l, n) {
   if (l.alts) {
     const tries = l.alts.map((a) => {
@@ -145,7 +175,8 @@ export function compare(def, l, n) {
   else l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400 && !(a.parts && d.path === 'header.content-type')) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!d.path.startsWith('header.') && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of headerDiffs(a, b)) diffs.push({ what: `ترويسة ${i} ${a.status} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
     if (b.bad?.length) diffs.push({ what: `حاويةُ الملفّ ${i}`, laravel: null, node: b.bad })
   })

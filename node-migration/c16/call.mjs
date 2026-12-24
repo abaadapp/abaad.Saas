@@ -5,6 +5,6 @@ import { appendFileSync } from 'node:fs'
 const { call } = await import('../server/app/t11/gen/jobs.js'), { db } = await import('../server/app/t4/env.js'), core = process.env.C16_MUT && !process.env.C16_HAND ? await import('../server/app/t11/gen/runtime/core.js') : null
 if (process.env.C16_HAND) hand.id = Number(process.env.C16_MUT); core?.setMut(Number(process.env.C16_MUT))
 const { R } = await import('../server/app/t11/gen/runtime/index.js')
-const { fn, args } = JSON.parse(process.argv[2]), [c, m] = fn.split('::'), r = await call(`App\\Support\\${c}`, m, args)
+const { fn, args } = JSON.parse(process.argv[2]), [c, m] = fn.split('::'), r = await call(c.includes('\\') ? c : `App\\Support\\${c}`, m, args)
 if (process.env.C16_MUT) appendFileSync(process.env.C16_HITS, [...(core?.hits ?? hand.hits)].join(',') + ',')
-console.log(JSON.stringify(r ? { id: Number(R.prop(r, 'id')), status: R.prop(r, 'status') ?? null, code: R.prop(r, 'error_code') ?? null } : { id: null, status: null, code: null })); await db.end(); process.exit(0)
+console.log(JSON.stringify(typeof r === 'string' ? { text: r } : r ? { id: Number(R.prop(r, 'id')), status: R.prop(r, 'status') ?? null, code: R.prop(r, 'error_code') ?? null } : { id: null, status: null, code: null })); await db.end(); process.exit(0)

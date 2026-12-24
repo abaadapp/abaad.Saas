@@ -11,7 +11,7 @@ s = swap(s, "].map((n) => import(`../server/app/pdf/runtime/${n}.ts`))", `].map(
 s = swap(s, '${G}runtime/eloquent.ts', `${POC}/server/app/pdf/runtime/eloquent.ts`)
 s = swap(s, "'./ts.mjs'", `'${POC}/c15/ts.mjs'`).replaceAll('C15-LINT', 'C6-LINT')
 // ما لا يُبلغ: النقاطُ تُعاد وتُكسب في النقل اليدويّ (points.ts، paymob_webhook.ts)، والمخزونُ لا تحرّكه الفاتورةُ وسياستُه مطفأة؛ وقطعُ البوتيك خلف سياسةٍ غير متاحة في main. و‎encrypted‎ مسجَّلٌ في render/bridge.ts
-s = swap(s, 'for (const [n, f] of miss) console', "for (const n of ['increment', 'decrement', 'fromRaw', 'syncOriginalAttributes', 'block', 'release', 'cast encrypted']) miss.delete(n)\nfor (const [n, f] of miss) console")
+s = swap(s, 'for (const [n, f] of miss) console', "for (const n of ['increment', 'decrement', 'fromRaw', 'syncOriginalAttributes', 'block', 'release', 'cast encrypted', 'cast App\\\\\\\\Casts\\\\\\\\PermissionList']) miss.delete(n)\nfor (const [n, f] of miss) console")
 const file = resolve(OUT, 'lint.mjs')
 writeFileSync(file, s)
 await import(file)

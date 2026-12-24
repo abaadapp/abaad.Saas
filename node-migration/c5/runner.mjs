@@ -1,5 +1,6 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
 import { canon, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
@@ -87,7 +88,7 @@ export async function side(url, def) {
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
   const ledger = await q('select e.id, sum(l.debit) d, sum(l.credit) c from journal_entries e join journal_lines l on l.journal_entry_id = e.id group by e.id having sum(l.debit) <> sum(l.credit)')
-  return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, counters: await counters(), ledger }
+  return { replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, counters: await counters(), ledger }
 }
 const VOLATILE = /^(id|.*_id)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -131,6 +132,7 @@ export function judge(def, l, n) {
   lined(l.rows); lined(n.rows)
   // المستمعُ مسجَّلٌ مرّتين في Laravel (C5-10): محاولتُه الثانية يردّها الفهرسُ الفريد وتستهلك رقمًا من التسلسل
   for (const side of [l, n]) side.rows.whatsapp_messages?.inserted.forEach((r) => delete r.id)
+  diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })

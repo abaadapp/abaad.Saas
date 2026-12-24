@@ -1,5 +1,6 @@
 // C16 — (عن c9/runner.mjs، بزيادة الإشعار الموقَّع وذاكرةِ التطبيق وملفّاتِ القرص) سيناريو: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, calls, other, otherCalls, peek, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawn } from 'node:child_process'
@@ -137,7 +138,7 @@ export async function side(baseUrl, def) {
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 /** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
@@ -179,6 +180,7 @@ export async function run(def) {
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   // سيناريو يُراد به كتابةٌ ولم تقع في Laravel لا يثبت شيئًا
   if (def.must && !l.rows[def.must]) diffs.push({ what: `لم يُكتب ${def.must} في Laravel`, laravel: JSON.stringify(Object.values(l.sessions)[0]?.errors ?? l.replies[0]?.json ?? null), node: '' })
   l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })

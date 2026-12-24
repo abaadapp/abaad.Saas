@@ -1,6 +1,7 @@
 // C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -88,9 +89,9 @@ async function side(baseUrl, def, audit = null) {
     // ‎creditNotes()/debitNotes()/allocations()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
     for (const k of ['credit_notes', 'debit_notes', 'payments']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
   }
-  const rows = await delta()
+  const rows = await delta(), raw = state.raw()
   if (audit) await audit(baseUrl === L ? 'Laravel' : 'Node', rows)
-  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
+  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, raw, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -124,6 +125,7 @@ async function judge(def, { cached = false, audit = null } = {}) {
   if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' ? v.replace(/(SQLSTATE\[|numeric field overflow|new row for relation)[\s\S]*$/, '«خطأ القاعدة»') : v))
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))
   eq('LiveStamp', l.live, n.live)
   eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)

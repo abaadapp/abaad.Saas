@@ -1,6 +1,7 @@
 // C14 (عن c4/runner.mjs) — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { diskDelta, prepareDisk } from './disk.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -56,7 +57,7 @@ async function side(baseUrl, def) {
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   if (def.after) await q(def.after)
-  return { replies, said, sessions, rows: await delta(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, said, sessions, rows: await delta(), raw: state.raw(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -84,6 +85,7 @@ async function judge(def) {
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); eq('رسائلُ الخطوات', l.said, n.said) }
   if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها
   else if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  if (!def.probeOnly) diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   eq('LiveStamp', l.live, n.live)
   // المتزامنُ يفوز فيه أيُّهما: تُقارَن أسماءُ الملفّات لا محتواها
   const names = (f) => (parallel ? Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.map((x) => x.split(' ')[0])])) : f)

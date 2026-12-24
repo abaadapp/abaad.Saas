@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { compareResponses, fetchPage, gaps, hostUnify, L, N, POC, q } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import * as state from '../auto/state.mjs'
 import { mails } from './sink.mjs'
 const { decryptLaravelCookie, encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts')
@@ -92,7 +93,8 @@ const DISK = resolve(POC, 'laravel-ref/storage/app/private/backups')
 /** ما على قرص النسخ: اسمُه بلا وقته، ومحتواه بعد فكّ ضغطه */
 const onDisk = () => (existsSync(DISK) ? readdirSync(DISK, { recursive: true }).filter((f) => /\.(json|gz)$/.test(f)).sort().map((f) => { const b = readFileSync(resolve(DISK, f)); return { name: f, size: b.length, text: (f.endsWith('.gz') ? gunzipSync(b) : b).toString('utf8') } }) : [])
 /** نسختا المتجر من النظامين حرفًا بحرف، بعد طيّ لحظة التصدير */
-const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => (Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 5 * 3600000 ? '«now»' : v))
+let during = [0, 0]
+const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => { const at = Date.parse(v.replace(' ', 'T') + '+04:00'); return at >= during[0] - 1500 && at <= during[1] + 1500 ? '«now»' : v })
 const plainBackup = (t) => recent(t).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/("exported_at": ?")[^"]+/, '$1«now»')
 function firstGap(a, b) { [a, b] = [plainBackup(a), plainBackup(b)]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
 /**
@@ -136,12 +138,12 @@ async function once(base, def) {
   await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
   const broken = def.invariant ? await def.invariant({ q, replies }) : null
   const files = def.disk ? onDisk() : []
-  const d = await delta(before)
+  const d = await delta(before), kept = state.raw()
   for (const t of Object.keys(d)) { d[t].inserted = openRows(t, d[t].inserted); d[t].updated = openRows(t, d[t].updated) }
   const sent = mails.map((m) => ({ ...m }))
   const at_ = Date.now(), raw = JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)
   const record = (phase) => live(namer(at_ - phase)(raw))
-  return { files, broken, replies, record, seen: { d, sent, client } }
+  return { files, broken, replies, record, raw: kept, seen: { d, sent, client } }
 }
 /** ينتظر حتى يهدأ عملُ ما بعد الردّ: لا جملةَ جاريةً في القاعدة ولا جديدَ في البريد طوال 400 ميلّي */
 async function settled(node) {
@@ -153,6 +155,7 @@ let warm = false
 export async function run(def) {
   if (!warm) { warm = true; await fetchPage(L, null, '/login', { xhr: true }) } // إصدارُ الأصول يُقرأ مرّةً قبل اللقطة
   const l = await side(L, def), n = await side(N, def), gp = gaps(), diffs = []
+  during = [l.raw.clock[0], n.raw.clock[1]]
   const clock = Date.now()
   l.replies.forEach((r, i) => {
     const norm = (x) => { const f = namer(clock); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && plain(JSON.parse(f(JSON.stringify(x.json)))), text: f(x.text) } }
@@ -167,6 +170,7 @@ export async function run(def) {
     const a = l.record(0).split('\n'), b = n.record(0).split('\n'); let shown = 0
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }
+  for (const d of gate(l.raw, n.raw, { parallel: def.steps.some((s) => s?.parallel), def, ignore: def.ignore, without: ['sessions', 'cache', 'cache_locks'] })) diffs.push({ path: d.what, laravel: d.laravel, node: d.node })
   if (def.disk) {
     // نسخٌ متتابعة: الثانيةُ الواحدة تجمع نسختين في ملفٍّ واحد، فعددُ الملفّات صدفةُ توقيت؛ والأخيرةُ تحمل أثرَ ما قبلها كلَّه
     if (def.disk === 'last') for (const x of [l, n]) x.files = x.files.slice(-1)

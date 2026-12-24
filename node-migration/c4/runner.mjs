@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, resolve } from 'node:path'
 import { M, POC } from './lib.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, db, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const { encryptLaravelCookie } = await M('../t4/laravel_cookie.ts')
 const KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
@@ -94,7 +95,7 @@ async function once(baseUrl, def) {
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   for (const f of Object.keys(def.files ?? {})) rmSync(resolve(PRIVATE, f), { force: true })
-  return { replies, sessions, mails: letters(), rows: await delta(), disk: DISK.map((f) => existsSync(f)), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, sessions, mails: letters(), rows: await delta(), raw: state.raw(), disk: DISK.map((f) => existsSync(f)), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 // ‎auto/lib.mjs‎ يعدّ جوابَ JSON لطلب XHR صفحةً ولا يقارن منه إلّا component وprops وurl: ما لا component له جوابٌ يُقارَن كلُّه
@@ -130,6 +131,7 @@ async function judge(def) {
   // المتزامنُ لا يُعرف أيُّهما رُدّ: يُقارَن ما قيل لهما مجموعةً
   const said = (x) => Object.values(x.sessions).map((v) => JSON.stringify([v?.toast ?? null, v?.errors ?? null])).sort()
   if (def.said) eq('ما قيل', said(l), said(n))
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel: parallel || !!def.unordered, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   eq('الملفّات', l.disk, n.disk)
   eq('البريد', l.mails, n.mails)
   eq('LiveStamp', l.live, n.live)

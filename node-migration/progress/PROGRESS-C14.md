@@ -1,6 +1,6 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 06:20 UTC · code head **`929da52d5`** (nothing under `server/` changed since; later commits touch the test tool and this report).
+1. **Updated:** 2026-12-24 06:23 UTC · code head **`929da52d5`** (nothing under `server/` changed since; later commits touch the test tool and this report).
    Integration round 3, all on that sha: C1 `bc02b42f0` merged (through `eca4e5b07`) with real parameters · #471 product purge refusals · ids beyond bigint · `hash-wasm` removed · C7 `reverse` used (its `ledger_reverse.ts` and `ledger_sources.ts` taken unchanged from `migration/c7-finance`) · parallel scenarios compared as sets.
    Integration round 4 (INBOX 22:40) measured an older head (582 scenarios). Against `929da52d5`, already inside `migration/integration` through `31e0f687`:
    | Item | State |
@@ -12,7 +12,9 @@
    | `hash-wasm` | removed in `929da52d5`. `node:crypto` has no xxHash, so `support/xxh128.ts` replaces it with no dependency (see 7) |
    | One flash | cause not proven: C13 did not record which scenario. Two ways it could happen are closed: the two parallel boutique scenarios compared the winner's flash (`929da52d5`), and `c14/world.mjs` picked a session by `last_activity`, which cannot tell two logins in one second apart (this commit; same flaw L-T5B found in `2c50e2101`) |
 
-   Check of this commit: a sample only, 40 write scenarios and 78 page comparisons, 0 different. The full suite is left to C13's round 5.
+   INBOX read again at 2026-12-24 06:23 UTC (coordination `9370ba643`): no new line. C1's branch is ahead only by its merge of main; its validation code equals this branch's.
+
+   Check of `56f6240c`: a sample only, 40 write scenarios and 78 page comparisons, 0 different. The full suite is left to C13's round 5.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).
    Of the 85, **77 are ported in full**; **8 answer 404 exactly as Laravel does today** because what they serve sits behind accounting policies that ship with `available=false` (see 4).
@@ -55,7 +57,7 @@
 
 7. **Needs from others**
    - **`hash-wasm` removed.** Laravel stores `hash_file('xxh128', …)` in `image-fingerprints/{shop}/index.json`, and `node:crypto` has no xxHash at all. `support/xxh128.ts` (80 lines, no dependency) replaces it: 415 input lengths equal to PHP's `hash('xxh128')`, and the 114-image check still passes.
-   - **#471 customer papers:** the customer side (`customerPurgeRefusal`) belongs to `trash.purge` for customers, which is not a `/admin/products/*` route and is not in this branch. Only the product refusals are ported here.
+   - **#471 customer papers → C8 (open):** the route is `admin.customers.purge`, registered in `routes_c8.ts`. In `migration/integration` its handler (`orders/customers.ts:278`) still deletes without asking, so a customer with an invoice, a payment or a payment link gives 500, where Laravel since #471 refuses with a message (`TrashController::customerPurgeRefusal`). `INBOX-C8.md` does not mention it. C3 already has the same refusal for the nightly command (`console/commands/trash_purge.ts:24`). I did not touch C8's file.
    - **All workers using `auto/lib.mjs`:** a plain JSON reply to an XHR request is parsed as an Inertia page with no component, and nothing in it is compared. C14 had this hole and closed it in `c14/world.mjs` (`fetchPage`); suites that compare JSON endpoints should check for the same.
    - **C4 (`server/app/settings/http.ts`, `normalisedUrl`):** `parseStr` turns `?a.b=1` into `?a_b=1` in the page `url`; Laravel keeps the dot. `t5/php.ts` `normalizeQueryString` already does it right.
 

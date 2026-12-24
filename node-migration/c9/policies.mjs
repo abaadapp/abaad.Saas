@@ -36,6 +36,14 @@ const settling = () => {
   const on = (v) => (v === null ? [] : set({ 'accounting_policy.boutique_line_rounding': v })), S = [], vat = set({ vat_enabled: '1', vat_rate: '5', tax_mode: 'inclusive' })
   for (const [n, v] of [['مطفأة', null], ['مفتوحة +04:00', '2026-01-02T03:04:05+04:00'], ['مفتوحة Z', '2026-01-02T03:04:05Z'], ['لا تُقرأ', '2026-01-02 03:04:05'], ['مستقبل', '2099-01-01T00:00:00+04:00']]) for (const [k, more, rate] of [['', [], 12.35], [' بضريبةٍ شاملة', vat, 33.33]])
     S.push({ name: `تسوية${k}: ${n}`, as: 'visitor', before: [...shop(rate), ...more, ...on(v)], must: 'boutique_settlements', steps: [buy(1), buy(1), buy(3), buy(1, { promo: 'WEB10' }), buy(5), done, { as: 'admin_e', method: 'GET', path: `${B}?period=${month}` }, { as: 'admin_e', method: 'POST', path: `${B}/settle`, body: { period: month } }, { as: 'admin_e', method: 'POST', path: `${B}/settle`, body: { period: month } }] })
+  // وطلبُ الموقع لم يُدفع ففُوتر («فوترةُ الشهر» على صاحبه)، ثمّ حُصّلت ورقتُه أو لم تُحصَّل، ثمّ ورقةُ البوتيك: لا يُعدّ البيعُ مرّتين ولا يتبدّل نصيبُه
+  const unpaid = { sql: "update orders set status = 'مكتمل', payment_status = 'غير مدفوع', ordered_at = date_trunc('month', now() at time zone 'Asia/Muscat') + interval '1 hour' where business_id = 5 and customer_id = (select max(id) from customers where business_id = 5 and phone like '%91115577')" }
+  const mine = "from customers c where business_id = 5 and phone like '%91115577' order by id desc limit 1", who = async (q) => (await q(`select id ${mine}`))[0].id, orders = async (q) => (await q("select id from orders where customer_id = $1 and payment_status = 'غير مدفوع' order by id", [await who(q)])).map((x) => Number(x.id))
+  const bill = { as: 'admin_e', method: 'POST', path: async (q) => `/admin/finance/receivables/${await who(q)}/bill`, ask: async (q) => ({ order_ids: await orders(q), po_number: 'PO-9' }) }
+  const collect = (part) => ({ as: 'admin_e', method: 'POST', path: '/admin/customer-payments', ask: async (q) => { const [v] = await q('select id, customer_id, total from customer_invoices where business_id = 5 order by id desc limit 1'); return { request_key: '00000000-0000-4000-8000-00000000c9c9', customer_id: Number(v.customer_id), customer_invoice_id: Number(v.id), amount: (Number(v.total) * part).toFixed(3), method: 'نقدي' } } })
+  const sheet = [{ as: 'admin_e', method: 'GET', path: `${B}?period=${month}` }, { as: 'admin_e', method: 'POST', path: `${B}/settle`, body: { period: month } }], P = { phone: '91115577' }, sold = [buy(1, P), buy(1, P), buy(3, P), buy(1, { ...P, promo: 'WEB10' }), buy(5, P)]
+  if (/routes_c7/.test(readFileSync(resolve(POC, 'server/start/routes.ts'), 'utf8'))) for (const [n, v] of [['مطفأة', null], ['مفتوحة', '2026-01-02T03:04:05+04:00']]) for (const [k, more, rate] of [['', [], 12.35], [' بضريبةٍ شاملة', vat, 33.33]]) for (const [w, pays] of [['لم تُحصَّل', []], ['حُصّلت', [collect(1)]], ['حُصّل بعضُها', [collect(0.4)]]])
+    S.push({ name: `فوترةٌ ثمّ تسوية${k}: ${n}، ${w}`, as: 'visitor', before: [...shop(rate), ...more, ...on(v)], must: 'customer_invoices', steps: [...sold, unpaid, bill, ...pays, ...sheet, bill] })
   return S
 }
 let failed = 0, wrote = 0
@@ -44,7 +52,7 @@ await world(['visitor', 'admin_e'], async () => {
     let bad = 0; const S = settling(), net = {}
     for (const d of S) { const r = await run(d); if (!r.ok) { bad++; print(r) } net[d.name] = JSON.stringify(await q('select s.gross, s.commission, s.net, (select json_agg(json_build_array(a.system_key, l.debit, l.credit) order by l.id) from journal_lines l join journal_entries e on e.id = l.journal_entry_id join accounts a on a.id = l.account_id where e.business_id = 5 and l.account_id is not null and e.source not in (\'مبيعات\', \'تكلفة مبيعات\')) as lines from boutique_settlements s order by s.id desc limit 1').catch((e) => String(e.message))) }
     for (const [k, v] of Object.entries(net)) console.log(`    ${k} ⇒ ${v}`)
-    if (net['تسوية: مطفأة'] === net['تسوية: مفتوحة +04:00']) { bad++; console.log('  ✗ السياسةُ لا تبدّل الورقة') }
+    for (const [a, b] of [['تسوية: مطفأة', 'تسوية: مفتوحة +04:00'], ['فوترةٌ ثمّ تسوية: مطفأة، حُصّلت', 'فوترةٌ ثمّ تسوية: مفتوحة، حُصّلت']]) if (net[a] !== undefined && net[a] === net[b]) { bad++; console.log('  ✗ السياسةُ لا تبدّل الورقة') }
     if (bad) failed++; console.log(`${bad ? 'FAIL' : 'PASS'}  [c9] تقريبُ حصّة البوتيك على مبيعات الموقع حتّى التسوية — ${S.length} سيناريو، ${bad} مختلف`)
   } else console.log('SKIP  [c9] تسويةُ البوتيك: مسارُ C14 غيرُ مركَّب')
   if (process.argv.includes('--settle')) return

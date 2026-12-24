@@ -46,6 +46,8 @@ const kept = async (jar) => {
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt, prev = []) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  if (typeof step.path === 'function') step = { ...step, path: await step.path(q) } // معرّفٌ وُلد في السيناريو نفسه
+  if (step.ask) step = { ...step, body: await step.ask(q) }
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.run === 'fulfil') { // الأمرُ المجدول نفسُه هناك، والدالّةُ المولَّدة هنا
     const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'store:fulfil-paid-intents'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c9/fulfil.mjs'], { cwd: POC, encoding: 'utf8' })

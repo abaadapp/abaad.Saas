@@ -1,9 +1,11 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 19:32 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-24 21:24 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
+**Laravel #482 (database error text hidden), reported by C7**: ported. `runtimeMessage()` in `purchases/ctx.ts` gives `Refusal::message`'s text, translated, and writes the database error with its code to the server log only. The two `SQLSTATE` masks in the scenarios are gone; both scenarios now compare the text itself. Run against Laravel with #482 on the tree of `migration/integration` (`49ecac727`): the 391 scenarios of the groups that pass through a refusal, 390 equal at once; the other one differed only because the test copy built Node's dictionary from an old `lang/en.json`, and is equal after that file was updated. The other groups were not run again: C7 found them equal on the same reference (994 of 996, the two being these). C11-1 is closed.
+
 **Correction: response headers were not fully compared (C13's message of 17:40 UTC).** Every "0 differences" for writes written here before this entry left out header differences on answers below 400. Three gaps, all closed in `c11/`:
 - `runner.mjs` skipped them on purpose (the line C13 named).
 - `auto/lib.mjs` (shared) skips `content-type` and other plain headers on 3xx, and most writes answer 302.
@@ -108,7 +110,7 @@ The switch to C7's `reverse` waits for its merge.
 **Asked by the INBOX, delete racing an approval**: proven fixed by #479. `c11/race_probe.mjs 20` ran the free races on both sides: legacy, monthly and direct pay against cancel, and approve against delete: 80 runs on Laravel and 80 on Node, no money on a cancelled bill, no entry without its bill. The order that used to fail is forced in `held/حذفٌ بعد اعتماد`: the delete is refused.
 
 Older findings, unchanged:
-- **Information leak (low)**: `catch (RuntimeException $e)` in the supplier-bill controllers also catches `QueryException`, so a database error (for example an amount above numeric(14,3)) is flashed to the user with the SQL text, host and database name. Node returns only `SQLSTATE[code]`. Not matched on purpose. Checked live with an amount of 999999999999: both answer 302 and write nothing.
+- **Information leak (low)**, C11-1: fixed in Laravel by #482 and ported, see §2.
 - Two concurrent submits of one purchase-order form (`form_token`) can both miss the row: the loser gets a 500 from the unique index instead of the first order. No duplicate is written. Matched.
 - `PurchaseRegisterController` orders by date only; rows of one day come out in planner order. Matched by issuing the same query shape.
 

@@ -262,7 +262,7 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     data = await natureData(x, data)
   } catch (e) {
-    return refusal('purchase_nature', e, true)
+    return refusal(x, 'purchase_nature', e, true)
   }
   if (await x.one('select 1 from supplier_invoices where business_id = $1 and supplier_id = $2 and supplier_ref = $3 limit 1', [x.bid, data.supplier_id, data.supplier_ref]))
     return { back: true, errors: { supplier_ref: x.__('سندٌ بهذا الرقم مسجَّل لهذا المورّد أصلًا') } }
@@ -282,7 +282,7 @@ export async function store(x: Tx, request: LaravelRequest): Promise<Reply> {
       approved = true
     })
   } catch (e) {
-    const reply = refusal('subtotal', e, true)
+    const reply = refusal(x, 'subtotal', e, true)
     forgetFile(stored)
     return reply
   }
@@ -296,7 +296,7 @@ export async function storeStock(x: Tx, request: LaravelRequest): Promise<Reply>
     const invoice = await createStockBill(x, data)
     return back({ msg: x.__('سُجّل السند — بانتظار الاعتماد'), type: 'success', invoice_id: Number(invoice.id) })
   } catch (e) {
-    return refusal('items', e, true)
+    return refusal(x, 'items', e, true)
   }
 }
 
@@ -314,7 +314,7 @@ export async function approve(x: Tx, request: LaravelRequest): Promise<Reply> {
         product_id: d.product_id ?? null,
       })
     } catch (e) {
-      return refusal('approve', e)
+      return refusal(x, 'approve', e)
     }
   }
   const reason = data.override_reason ?? null
@@ -326,14 +326,14 @@ export async function approve(x: Tx, request: LaravelRequest): Promise<Reply> {
       if (replayed) return back({ msg: x.__('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), type: 'info' })
       return done(pay.now ? 'اعتُمد السند :n وسُجّل سداده' : 'اعتُمد السند :n')
     } catch (e) {
-      return refusal('approve', e)
+      return refusal(x, 'approve', e)
     }
   }
   try {
     await Invoices.approve(x, invoice, reason)
     return done('اعتُمد السند :n')
   } catch (e) {
-    return refusal('approve', e)
+    return refusal(x, 'approve', e)
   }
 }
 
@@ -344,7 +344,7 @@ export async function reject(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     await Invoices.reject(x, invoice, data.reason)
   } catch (e) {
-    return refusal('approve', e)
+    return refusal(x, 'approve', e)
   }
   return back({ msg: x.__('رُفض السند'), type: 'warning' })
 }
@@ -355,7 +355,7 @@ export async function cancel(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     await Invoices.cancel(x, invoice, data.reason)
   } catch (e) {
-    return refusal('approve', e)
+    return refusal(x, 'approve', e)
   }
   return back({ msg: x.__('أُلغي السند وعُكس قيده'), type: 'warning' })
 }
@@ -414,7 +414,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
     })
     if (repeated) return paid()
   } catch (e) {
-    return no(runtimeMessage(e))
+    return no(runtimeMessage(x, e))
   }
   await x.log('updated', `سدّد ${float14(amount)} على السند ${invoice.supplier_ref}`, { id: invoice.id })
   return paid()
@@ -428,7 +428,7 @@ export async function reversePayment(x: Tx, request: LaravelRequest): Promise<Re
   try {
     await Payments.reversePayment(x, invoice, int(x.http.http.params.entry), data.reason)
   } catch (e) {
-    return refusal('amount', e)
+    return refusal(x, 'amount', e)
   }
   return back({ msg: x.__('عُكست الدفعة وعاد المبلغ إلى مصدره'), type: 'warning' })
 }

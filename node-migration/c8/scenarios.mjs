@@ -150,6 +150,13 @@ export default function scenarios(id) {
   custom('استعادة محذوف الجار', 'admin_a', post(of('جارمحذوف', '/restore')))
   custom('محو', 'c8_custset', del(of('محذوف', '/purge')))
   custom('محو من له فاتورة', 'admin_a', del(`/admin/customers/${id.u_full}/purge`), { before: "update customers set deleted_at = now() where business_id = 1 and phone = '91230001'" })
+  // محذوفٌ لا يمسكه إلّا مستندٌ واحد: كلُّ جدولٍ من الثلاثة يمنع المحوَ وحده. ويبقى صفُّه وصفُّ مستنده
+  const binned = `(select id from customers where business_id = 1 and name = 'عميل محذوف' and deleted_at is not null order by id desc limit 1)`, held = "select (select count(*) from customers where name = 'عميل محذوف' and business_id = 1) as customers, (select count(*) from customer_payments) as payments, (select count(*) from customer_payment_links) as links, (select count(*) from customer_invoices) as invoices"
+  for (const [name, sql] of Object.entries({
+    'سندٌ وحده': `insert into customer_payments (business_id, customer_id, number, amount, method, occurred_at, created_at, updated_at) values (1, ${binned}, 'C8-PURGE', 5, 'نقدي', '2026-12-01', now(), now())`,
+    'رابطُ دفعٍ وحده': `insert into customer_payment_links (business_id, customer_id, reference, amount, currency, status, is_live, created_at, updated_at) values (1, ${binned}, 'pay-c8-purge', 5, 'OMR', 'pending', true, now(), now())`,
+    'فاتورةٌ وحدها': `update customer_invoices set customer_id = ${binned} where id = (select max(i.id) from customer_invoices i where i.business_id = 1 and not exists (select 1 from customer_payment_allocations a where a.customer_invoice_id = i.id) and not exists (select 1 from customer_payment_links l where l.customer_invoice_id = i.id))`,
+  })) custom(`محو من له ${name}`, 'admin_a', del(of('محذوف', '/purge')), { before: sql, expect: 303, probe: held })
   custom('محو بلا الإعدادات', 'c8_cust', del(of('محذوف', '/purge')))
   custom('محو غير محذوف', 'admin_a', del(of('كامل', '/purge')))
   custom('محو محذوف الجار', 'admin_a', del(of('جارمحذوف', '/purge')))

@@ -84,8 +84,8 @@ async function side(baseUrl, def, audit = null) {
   const sessions = after
   for (const r of replies.flat()) {
     r.json = clock(r.json); r.page = clock(r.page)
-    // ‎creditNotes()/debitNotes()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
-    for (const k of ['credit_notes', 'debit_notes']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
+    // ‎creditNotes()/debitNotes()/allocations()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
+    for (const k of ['credit_notes', 'debit_notes', 'payments']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
   }
   const rows = await delta()
   if (audit) await audit(baseUrl === L ? 'Laravel' : 'Node', rows)
@@ -113,13 +113,13 @@ export async function run(def, { cached = false, audit = null } = {}) {
     if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     // ملفٌّ يُقدَّم: باسمه وطريقته ونوعه
-    for (const h of ['content-disposition', 'x-content-type-options', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
+    for (const h of ['content-disposition', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
     // صفحةٌ فيها رابطٌ بمضيف النظام نفسه لا تختلف إلّا به
     const host = (t) => t?.replace(/127\.0\.0\.1:\d+/g, 'مضيف')
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   // نصُّ خطأ القاعدة وحده يختلف (ج٦-١)
-  if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' && /^SQLSTATE\[|numeric field overflow/.test(v) ? '«خطأ القاعدة»' : v))
+  if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' ? v.replace(/(SQLSTATE\[|numeric field overflow|new row for relation)[\s\S]*$/, '«خطأ القاعدة»') : v))
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)

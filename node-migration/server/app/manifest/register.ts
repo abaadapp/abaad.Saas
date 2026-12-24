@@ -13,6 +13,8 @@
 import router from '@adonisjs/core/services/router'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { audit } from './registered.js'
+export { type Registered, registeredFromManifest } from './registered.js'
 
 type ManifestRoute = {
   method: string; uri: string; name: string | null; domain: string | null; middleware: string[]; middleware_resolved: string[]
@@ -40,9 +42,6 @@ function manifest(): ManifestRoute[] {
 }
 
 const toAdonis = (uri: string) => uri.replace(/\{([^}?]+)\?\}/g, ':$1?').replace(/\{([^}]+)\}/g, ':$1')
-export type Registered = { name: string; method: string; pattern: string; laravelMiddleware: string[]; nodeEquivalent: Record<string, string> }
-const audit: Registered[] = []
-export const registeredFromManifest = () => audit.slice()
 
 export function registerFromManifest(declared: Record<string, Handler>, opts: { onlyMethods?: string[] } = {}) {
   const routes = manifest().filter((r) => !r.ref_patch && !r.domain)
@@ -57,7 +56,7 @@ export function registerFromManifest(declared: Record<string, Handler>, opts: { 
         if (b in MIDDLEWARE_EQUIVALENT) eq[m] = MIDDLEWARE_EQUIVALENT[b]
       }
       const pattern = toAdonis(r.uri)
-      const route = router.route(pattern, [r.method as any], handler as any).as(name)
+      const route = router.route(pattern, (r.method === 'GET' ? ['GET', 'HEAD'] : [r.method]) as any, handler as any).as(name) // ‏Laravel يسجّل HEAD مع كلّ GET (Router::get)؛ وبدونه 404 لأدوات المراقبة ومعاينة الروابط
       for (const p of r.parameters) if (p.where) route.where(p.name, new RegExp(`^(?:${p.where})$`))
       audit.push({ name, method: r.method, pattern, laravelMiddleware: r.middleware, nodeEquivalent: eq })
     }

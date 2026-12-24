@@ -4,6 +4,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class Roles {
   static fqcn = "App\\Support\\Roles"
+  static get PLATFORM(): any { return R.once(this, 'PLATFORM', () => R.l("super_admin", "platform_sales")) }
   static get LABELS(): any { return R.once(this, 'LABELS', () => R.m(["super_admin", "مدير المنصة"], ["platform_sales", "مبيعات المنصة"], ["admin", "مدير نشاط"], ["manager", "مدير فرع"], ["accountant", "محاسب"], ["inventory", "مسؤول مخزون"], ["sales", "موظف مبيعات"], ["delivery", "مندوب توصيل"], ["cashier", "كاشير"])) }
   static get STAFF(): any { return R.once(this, 'STAFF', () => R.l("manager", "accountant", "inventory", "sales", "delivery", "cashier")) }
 

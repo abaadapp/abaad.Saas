@@ -5,10 +5,9 @@
  * يُنشئ Node جلسةً ولا يهدمها. يكتب last_activity والوميض و_previous، وما يحفظه المتحكّم في الجلسة (اللغة، الفرع الحاليّ).
  * وجلسةُ الدعم (CheckTenantStatus::support) كاملة: ممنوعةُ الكتابة على متجرٍ محجوب، وكلُّ كتابةٍ يُسجَّل طلبُها وحالةُ ردّه.
  */
+import { ziggyFn } from '../core/ziggy_fn.js'
 import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
-import { readFileSync } from 'node:fs'
 import { handle, ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { expectsJson } from '../core/validation/http.js'
 import { rawurlencode, parseStr } from './php.js'
@@ -358,7 +357,6 @@ async function send(c: Ctx, request: LaravelRequest, reply: Reply): Promise<unkn
   return redirect(c.http, 'to' in reply ? reply.to : request.previous())
 }
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 /** Symfony Request::normalizeQueryString: مفاتيحُ مرتّبة وترميزٌ واحد — منه يؤخذ ‎`url`‎ الصفحة */
 function normalisedUrl(ctx: HttpContext): string {
   const url = ctx.request.url(true)

@@ -12,7 +12,7 @@ const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', '
 const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
-const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
+const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices|expenses)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
 const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Date.parse(at) >= now - 1500 ? '"since":"«now»"' : m)))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
 const byId = (a, b) => ((a.key ?? a.id) < (b.key ?? b.id) ? -1 : 1) // ترتيبُ الصفوف في الجدول يتبدّل بالتحديث ولا معنى له
@@ -137,7 +137,7 @@ export function compare(def, l, n) {
     const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
     return { name: def.name, ok: !diffs.length, diffs, statuses: l.alts[0].replies.map((r) => r.status), node: n.replies.flat().map((r) => r.status), said, wrote: `ترتيبات ${l.alts.length}` }
   }
-  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
+  if (def.mask) l = { ...l, sessions: JSON.parse(def.mask(JSON.stringify(l.sessions))), rows: JSON.parse(def.mask(JSON.stringify(l.rows))) } // فرقٌ مقصودٌ موثَّق: ما يقوله Laravel يُبدَّل بما يجب أن يقوله Node
   const diffs = [], parallel = !def.held && def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   // سباقٌ يقرّر التوقيتُ حكمَه في Laravel نفسه (قيدُ الفرادة ⇒ 500 لمن تأخّر، أو يجده فيعيده): يُقارَن ما بقي في الجداول المسمّاة وحدها
@@ -145,13 +145,15 @@ export function compare(def, l, n) {
   else l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path.startsWith('header.') && a.status < 400 && !(a.parts && d.path === 'header.content-type')) && !(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && (a.status === 422 || a.status >= 500 || a.parts)) && !(a.status === 422 && /^\$\.(exception|file|line|trace)$/.test(d.path))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
     if (a.parts || b.parts) eq(`ملفّ ${i}`, a.parts, b.parts)
     if (b.bad?.length) diffs.push({ what: `حاويةُ الملفّ ${i}`, laravel: null, node: b.bad })
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
+  // ورقةُ البوتيك تُسدَّد بصافيها: مبلغُ المصروف غيرُ قيده في الجانبين (والقيدُ نفسُه مقارَنٌ في الصفوف)
+  if (def.net) for (const r of [l, n]) r.broken = r.broken.filter((b) => !b.startsWith('doc≠entry expenses'))
   if (l.broken.length || n.broken.length) diffs.push({ what: 'الدفتر والمخزون', laravel: l.broken, node: n.broken })
   // فرقٌ مقصودٌ موثَّق لا يُقارَن بـLaravel: ما يجب أن يقوله Node نفسُه
   if (def.intended) diffs.length = 0

@@ -7,7 +7,7 @@ import { deleteFile, diskPath } from '../console/support/files.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { expectsJson } from '../core/validation/http.js'
 import { UploadedFile, type LaravelRequest } from '../core/validation/index.js'
-import { PhpArray, str, type PhpValue } from '../core/validation/php.js'
+import { PhpArray, str, toJs, type PhpValue } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
 import { queryOf } from '../reports/http.js'
 import type { Ctx as ReportCtx } from '../reports/context.js'
@@ -104,7 +104,7 @@ export const text = (request: LaravelRequest, key: string): string | null => {
 }
 /** ‎$request->only(...$keys)‎ — ما حضر من المفاتيح وحدَه */
 export const only = (request: LaravelRequest, keys: string[]) =>
-  Object.fromEntries(keys.filter((k) => request.all.has(k)).map((k) => [k, text(request, k)]))
+  Object.fromEntries(keys.filter((k) => request.all.has(k)).map((k) => [k, request.all.get(k) instanceof PhpArray ? toJs(request.all.get(k)!) : text(request, k)]))
 
 // ───── الترقيم ─────
 export function perPage(request: LaravelRequest, dflt: number): number {

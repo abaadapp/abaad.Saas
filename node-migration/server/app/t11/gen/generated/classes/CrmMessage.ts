@@ -17,5 +17,10 @@ return R.call(this, "hasMany", ["App\\Models\\CrmAttachment", "message_id"]);
 
 return R.call(this, "belongsTo", ["App\\Models\\CrmLead", "lead_id"]);
   }
+
+  sender(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\User", "sender_id"]);
+  }
 }
 R.register(CrmMessage)

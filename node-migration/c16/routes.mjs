@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import scenarios from './scenarios.mjs'
 import { cases } from './pages.mjs'
 const POC = resolve(import.meta.dirname, '..'), read = (f) => readFileSync(resolve(POC, f), 'utf8')
-const mine = read('server/start/routes_c16.ts'), names = new Set([...mine.matchAll(/'([\w.]+)'/g)].map((m) => m[1])), short = (n) => n.replace(/^admin\./, '').replace(/^super-admin\.(businesses\.whatsapp\.|whatsapp\.)?/, '')
+const mine = read('server/start/routes_c16.ts'), names = new Set([...mine.matchAll(/'([\w.-]+)'/g)].map((m) => m[1])), short = (n) => n.replace(/^admin\./, '').replace(/^super-admin\.(businesses\.whatsapp\.|whatsapp\.)?/, '')
 const registered = (n) => n && [n, short(n), short(n).replace(/^integrations\.whatsapp\./, ''), short(n).replace(/^integrations\./, ''), short(n).replace(/^whatsappInbox\./, '')].some((x) => names.has(x))
 /** النطاقُ كما حدّده t11/routes_table.py (69)، ومعه صفحةُ التكاملات التي لا تُعدّ فيه */
 const inScope = (u) => /^\/admin\/(whatsapp-inbox|integrations\/(whatsapp|instagram)|marketing\/whatsapp)(\/|-business$|$)/.test(u) || u === '/admin/integrations/connect/{tool}' || /^\/(webhooks\/(whatsapp|instagram)|instagram\/deletion|connect\/whatsapp)(\/|$)/.test(u) || ['/admin/employees/whatsapp-inbox', '/admin/customer-invoices/{id}/whatsapp-send'].includes(u)

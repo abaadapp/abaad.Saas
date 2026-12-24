@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { actor, fetchPage, id, L, N, POC, q, world, xsrf } from './world.mjs'
 const names = [...readFileSync(resolve(POC, 'server/start/routes_c11.ts'), 'utf8').matchAll(/^ {2}'([\w.]+)': \[C/gm)].map((m) => m[1])
 const all = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes, routes = names.flatMap((n) => all.filter((r) => r.name === n && !r.domain))
-const ACTORS = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'cashier_b', 'admin_c', 'admin_e', 'super', 'psales', 'c11_buyer', 'c11_blind', 'c11_approver', 'c11_payer', 'c11_reverser', 'c11_hidden', 'support:admin_a', 'support:admin_c']
+const ACTORS = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'cashier_b', 'admin_c', 'admin_e', 'super', 'psales', 'c11_buyer', 'c11_blind', 'c11_approver', 'c11_payer', 'c11_reverser', 'c11_hidden', 'c11_spender', 'c11_spendro', 'c11_sheets', 'support:admin_a', 'support:admin_c']
 const SUSPENDED = 'bound_a' // دخل ثمّ أُوقف: Laravel يُخرجه، وNode يحيل القراءة إلى ‎/session/resume‎ ويردّ الكتابة 409 (T4C)
 const cells = {}, cols = ['guest', ...ACTORS, SUSPENDED]; let bad = 0, n = 0
 await world([...ACTORS, SUSPENDED], async () => {
@@ -13,7 +13,7 @@ await world([...ACTORS, SUSPENDED], async () => {
   const one = async (who) => {
     for (const r of routes) {
       const jar = who === 'guest' ? null : await actor(who), read = r.method === 'GET', b_ = who.endsWith('_b')
-      const own = r.uri.includes('settlements') ? id.set_prev : r.uri.includes('receipts') ? (b_ ? id.grn_d2 : id.grn_part) : r.uri.includes('invoices') ? (b_ ? id.d3 : id.inv_wait) : r.name.endsWith('receiptFile') ? id.po_done : b_ ? id.po_d1 : id.po_open
+      const own = r.uri.includes('admin/expense') ? (b_ ? id.x_b : id.x_branch) : r.uri.includes('settlements') ? id.set_prev : r.uri.includes('receipts') ? (b_ ? id.grn_d2 : id.grn_part) : r.uri.includes('invoices') ? (b_ ? id.d3 : id.inv_wait) : r.name.endsWith('receiptFile') ? id.po_done : b_ ? id.po_d1 : id.po_open
       const path = r.uri.replace('{id}', read ? own : '999999').replace(/\{\w+\}/, '999999') + (/xlsx/.test(r.name) ? `?expected_business_id=${who.endsWith('_b') ? 2 : who.endsWith('_c') ? 3 : who.endsWith('_e') ? 5 : 1}` : '')
       const ask = (base) => fetchPage(base, jar, path, { method: r.method, xhr: !/xlsx|ttachment|receiptFile/.test(r.name), body: read ? undefined : '{}', headers: read ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(jar), Referer: L + '/admin/purchases' } })
       const [a, b] = who === SUSPENDED ? [null, await ask(N)] : [await ask(L), await ask(N)]

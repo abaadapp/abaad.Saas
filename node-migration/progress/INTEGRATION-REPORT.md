@@ -1,9 +1,75 @@
 # Integration report (C13) — newest round first
 
-## Round 7 — RUNNING since 13:08 UTC on 2026-12-24 (fixed code `f505bef43`), no numbers yet
+## Round 7 — 2026-12-24 17:55 UTC — COMPLETE
+
+**For the owner**
+1. Routes with code in Node: **87.1 %** (885 of 1,016; round 6: 882). Since then: round 8's code has 940 (92.5 %), and round 9's merged code has **1,012 (99.6 %)**; that is code present, not proven.
+2. Strictly complete: **0.6 %** (6 of 1,016; round 6 said 180). The drop comes from a stricter test, not from lost work: this is the first round that compares security headers, and one difference voids a whole step.
+3. Rows remaining: **1,010**, of which 131 had no code on this commit.
+4. Critical findings: **closed 11, 12, 14, 15** · **open 7, 10, 13** · **new 16 to 19**, all four fixed in the code of round 9.
+5. Wall time: **4 h 42 min** (13:08–17:50 UTC), while round 8 already used the free machines.
+
+Code: `f505bef43`, five databases, assembled from slots. Outside connections attempted: 0 (kernel block and proxy log).
+
+**Do not read this number as progress or loss.** Round 6's 180 did not compare security headers and had the header gap described below, so it was too high. The 6 that remain here also have no header check on their write answers.
+
+### Strict count
+
+| | round 6 | round 7 |
+|---|---:|---:|
+| **complete** (strict) | 180 | **6** |
+| complete, but shared Inertia props are cut out | 20 | 3 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 34 | 23 |
+| closed as shipped | 8 | 0 |
+| partial501 | 35 | 12 |
+| registered, not proven (its step is red) | 582 | 818 |
+| no row in Node's table (23 of them host-bound, with code) | 157 | 154 |
+
+The six: `PUT /admin/branches/{id}` and five product routes (create, edit, delete, quick edit, toggle).
+
+### Steps
+
+- **Green (13):** t4 71, t4b 85, t4c 28 of 28, t2, t3, t3b, t3c, t5-0, t5b, t5lang, t11, t12, auto-fn.
+- **Red (19):** by cause below.
+
+| kind | steps |
+|---|---|
+| **code: security headers missing on some answers** (fixed for round 8) | auto-scn 172 of 173, auto-get 227 of 340 pages, c4, c5, c7, c10, c11, c12, c15, c2 (3,392 header checks; its 30,778 value checks show 0 differences), part of c6 and c16 |
+| **code: other** | t5a 2 (`?a.b=1`; C4 fixed it later), c1 (attachment content rule in the shared engine; C1 fixed it later), c10 9 cases not traced |
+| **tool: my mistake** | my closed Paymob port in the Laravel reference: c9 mostly, part of c6 and most of c16's red write scenarios (Laravel could not make a payment link, Node could) |
+| **tool: other** | t3d (sequences), c5 (test data), c8 (its test data was refused), c4, c11 and c14 (the clock moved between two requests), c7 (random link in a QR code), c3 and c12 (an inventory file out of date) |
+| **environment** | none |
+
+`auto-get` keeps details of 400 differing answers: all are headers. I did not see the details of the other differing rows, so I do not claim they are headers only.
+
+### Remaining work and what depends on what
+
+- **Last routes:** 4 have no code yet, all C12's: `GET /super-admin/export/businesses`, `GET /super-admin/export/invoices`, `GET /super-admin/reports`, `GET /super-admin/reports/feed`. C5's 13, C16's 32, C14's 13, C11's 10 and C2's 4 are merged for round 9 and not proven yet.
+- **C14's conversations depend on C16's generator:** one change to either needs `c16/gen/generate.sh` again.
+- **C7's payroll lock** entered with `main` `c884ce498`; Laravel's reference must be extracted again with it.
+- **C6's and C7's error-text ports** wait for #482. Until then `t2` is red twice: Node hides the database error, Laravel still shows it.
+- **Loyalty fix #489 and correction fix #488:** see the correction below.
+- **Seven runners' header gap:** six owners must run and judge again before their write routes count.
+
+### Findings and corrections since this round's code
 
 **Finding 16, availability; new, reported by C15, fixed for round 9 (not in rounds 7 or 8).** One answer header with a character above 0xFF (an Arabic file name or cookie), or with a line break, ended the whole Node process, so every shop would lose service. Adonis retries with the same header and the second throw is caught by nobody. C15 fixed its own PDF senders; the other senders had no protection. Now one middleware, `server/app/middleware/header_bytes_middleware.ts`, covers every answer: UTF-8 bytes as PHP sends them, and a header with a control character is dropped and logged. It also stops Node from encoding such a header twice when the body is text.
 Proof: `c13/header_bytes.mjs` (step `c13bytes`), with a real Adonis server and small test routes: without the middleware the server dies with `ERR_INVALID_CHAR`; with it every check passes. Not measured: that a real page of the project could trigger it outside C15's document, and Laravel's exact answer to a header with a line break. Node is not deployed, so nobody was exposed.
+
+**Findings 17 and 18, new, fixed for round 9 (not in rounds 7 or 8).**
+- **17:** Laravel answers `HEAD` on every `GET` route; Node answered 404 on every route registered from the manifest. Uptime monitors and link previews use `HEAD`. One line in `manifest/register.ts`; new step `c13head`. Measured as a visitor on 282 routes: 23 differed, 18 only in the content type of a redirect (the tool does not compare that for `GET` either) and 5 because my temporary tree had no front-end build. **Signed in: not measured yet, round 9.**
+- **18 (C5, C12):** an address that matches no route: Laravel's JSON message, and 405 with `Allow` when another method accepts it. Node always gave Adonis's own 404. `core/no_route.ts`, new step `c13route`: 48 requests, 0 different; the 405 page equals Laravel's with debug off, byte for byte.
+
+**Correction by C13: an unmerged Laravel fix is in this branch.** C2's fix for simultaneous corrections (`c64454381`, draft #488; Node `d682220e3`) came in at 14:48 UTC when I merged `c5-pos`, although I had said it would stay out until it is in `main`. Round 7 does not contain it. **Round 8 does, on both sides** (Laravel reference and Node), so its order-correction results are against Laravel with the fix. It is the only commit to Laravel's own code here that `main` does not have (`app/Support/OrderCorrection.php` and one test). Nothing reached `main` or production. **Coordinator: do not adopt a round into `migration/nodejs` before #488 is merged or the owner decides.** `c13/merge.sh` now stops on such a branch; tried on the merge that let this one in, it names the commit. `main` has two newer fixes this branch lacks: payroll lock (`059ad0343`) and the scheduler (#486). After the sync, `c7-payroll-lock-port` can come in.
+
+**Mutation numbers.** C5 withdrew "4,506 till mutants, none left": the shared comparison read rows without an order until `6510450c3` (24 Dec, 09:11 UTC) and could count a false kill. C5 was never in `c13/mutated.json`, and the published 180 has no C5 route. The five owners who are in it are not affected: C4, C12 and C14 sort the rows themselves, C2 and T12 do not use that comparison. **From now on a mutation report counts only if it ran with the ordered comparison or its own sorting.**
+
+**Finding 19, new; seen by round 8's c3, fixed for round 9.** A queue worker in Node could not start: importing the job handlers read Adonis's `app` and router, which exist only inside the web server. The Ziggy text had five copies and is now one file read by path; the list of registered routes is a file without the router. `c13/worker_import.mjs` (step `c13worker`): 4 handlers load in a process of their own.
+
+**Verification gap, reported by C6 and confirmed: write scenarios ignored header differences when the answer was below 400.** The clause was in the runners of C4, C6, C8, C9, C11, C12 and C14, and it affects every published strict number, including round 6's 180 (175 of them are C12's, C14's, C4's and T4's; T4's do not use this runner). Page reads and `c13hdr` do compare headers. The clause is gone for round 9, and in round 8 from C8, C14, C11, C9 and C6, which had not started. **In round 8 C4 and C12 were already running, so they still have the gap, and in round 7 all seven do.** Their owners must also judge again the mutants that survived because of it.
+
+**For C3: does the merged tree start Laravel's schedule or queue in Node? No** (read in the code at 17:05 UTC, `app`, `start`, `bin`, providers and preloads). `SCHEDULE` is read only inside `console/schedule.ts`; nothing imports `ownedByNode`, `dueAt` or `withoutOverlapping` in the server. `processNext` is called only by `test_worker.ts` and by `workNext`, which nobody calls. There is no `setInterval`; every server `setTimeout` is a wait, a time limit or the PDF browser's idle stop. `SCHEDULE_OWNED_BY_NODE` is set nowhere. Node's scheduler stays off.
+Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` change (#486) is in `main`, not in `migration/nodejs`: C3's new schedule checks need that sync first (**coordinator**). C3's run uses a `laravel-ref` without `c9/hooks.py`, then `c3/bridge-mutants.mjs --in-place`.
 
 ## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
 

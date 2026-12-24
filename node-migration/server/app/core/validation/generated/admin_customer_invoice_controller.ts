@@ -1,5 +1,6 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { customerPhone } from '../app_rules.js'
+import { RealAttachment } from '../attachment.js'
 import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
@@ -160,7 +161,12 @@ export const store = (p: { bid: Id }): RuleSet => ({
     'cheque_due_at': ['nullable', 'date'],
     'bank_account_id': ['nullable', 'integer', `exists:bank_accounts,id,business_id,"${p.bid}"`],
     'attachments': ['nullable', 'array', 'max:6'],
-    'attachments.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachments.*': [
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {
@@ -296,7 +302,12 @@ export const store2 = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
 export const attach = (): RuleSet => ({
   rules: {
     'attachments': ['nullable', 'array', 'max:6'],
-    'attachments.*': ['file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+    'attachments.*': [
+      'file',
+      'max:10240',
+      'extensions:jpg,jpeg,png,pdf,webp,heic',
+      new RealAttachment(),
+    ],
   },
   messages: {
     ar: {

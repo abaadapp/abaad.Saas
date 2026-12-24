@@ -10,7 +10,9 @@ return [
     'methods' => [
         ...array_merge(...array_map(fn ($c) => $own($C.$c), ['WhatsApp\\WebhookController', 'WhatsApp\\ClientLinkController', 'Instagram\\WebhookController', 'Admin\\WhatsAppInboxController', 'Admin\\WhatsAppController', 'Admin\\WhatsAppOnboardingController', 'Admin\\WhatsAppBusinessController', 'Admin\\AutomationsController', 'Admin\\WhatsAppAutomationsController', 'Admin\\InstagramController', 'Admin\\InstagramAutomationsController',
             // لوحةُ المنصّة (32 مسارًا؛ OWNERS.md)
-            'SuperAdmin\\WhatsAppController', 'SuperAdmin\\WhatsAppBillingController', 'SuperAdmin\\WhatsAppMerchantLinkController', 'SuperAdmin\\WhatsAppClientLinkController', 'SuperAdmin\\InstagramPlatformController', 'SuperAdmin\\ChannelAutomationsController', 'SuperAdmin\\WhatsAppCampaignsController'])),
+            'SuperAdmin\\WhatsAppController', 'SuperAdmin\\WhatsAppBillingController', 'SuperAdmin\\WhatsAppMerchantLinkController', 'SuperAdmin\\WhatsAppClientLinkController', 'SuperAdmin\\InstagramPlatformController', 'SuperAdmin\\ChannelAutomationsController', 'SuperAdmin\\WhatsAppCampaignsController',
+            // محادثاتُ المنصّة عند C14 (server/app/conversations): دعمُ المتاجر ومحادثاتُ المبيعات ومرفقاتُهما
+            'SuperAdmin\\ConversationController', 'SuperAdmin\\CrmConversationController', 'SuperAdmin\\CrmAttachmentController', 'SupportAttachmentController'])),
         // أفعالُه موروثةٌ من AutomationsController، وله منها ما يجيب عن القناة
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
         $C.'SuperAdmin\\PageController::settings', $C.'ActivityController::superIndex', ...array_map(fn ($m) => $C."SuperAdmin\\DemoController::$m", ['index', 'store', 'reseed', 'destroy']), // إعداداتُ المنصّة وسجلُّها عند C12 (platform_accounts/support/generated.ts)

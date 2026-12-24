@@ -15,7 +15,6 @@ const SHOWN = 'business_id = $1 and deleted_at is null and active and published'
 
 // ───── StoreMedia ─────
 const FITS: string[] = K.StoreMedia.FITS
-export const fit = (raw: string | null | undefined): string => (raw === K.StoreMedia.CONTAIN ? K.StoreMedia.CONTAIN : K.StoreMedia.COVER)
 const prefixes = (bid: number) => [`${laravelBase}/storage/website/${bid}/`, `/storage/website/${bid}/`]
 const fileOf = (bid: number, url: string): string | null => { const p = prefixes(bid).find((x) => url.startsWith(x)); return p ? url.slice(p.length) : null }
 /** صورةٌ من مجلّد المتجر، أو لا صورة */
@@ -243,17 +242,10 @@ async function checkedBlock(c: Shop, type: string, b: PhpValue, say: Say, cols: 
 
 // ───── StoreVisualBar ─────
 const VB = K.StoreVisualBar
-export type Card = Pair<'title'> & Pair<'sub'> & Pair<'cta'> & { image: string; fit: string; target: Target; visible: boolean }
-export function barFrom(raw: string): { on: boolean; pages: string; cards: Card[] } {
+/** ‎StoreVisualBar::settings‎ — «مفتوحٌ؟» وحدها تسألها اللوحة؛ وبطاقاتُه ترسمها الواجهةُ المولَّدة */
+export function barOn(raw: string): boolean {
   const bar = raw === '' ? null : decode(raw)
-  if (!isArr(bar) || bar.isList()) return { on: false, pages: VB.ON_HOME, cards: [] }
-  const list = at(bar, 'cards'), cards: Card[] = [], pages = string(at(bar, 'pages'))
-  for (const v of isArr(list) ? list.values().slice(0, VB.MAX_CARDS) : []) {
-    const target = isArr(v) ? targetFrom(at(v, 'target')) : null
-    if (target === null || !VB.TARGETS.includes(target.type)) continue
-    cards.push({ image: text(at(v, 'image')), fit: fitOf(at(v, 'fit')), target, visible: bool(at(v, 'visible'), true), ...pair(v, 'title'), ...pair(v, 'sub'), ...pair(v, 'cta') })
-  }
-  return { on: bool(at(bar, 'on'), false), pages: VB.PAGES.includes(pages) ? pages : VB.ON_HOME, cards }
+  return isArr(bar) && !bar.isList() && bool(at(bar, 'on'), false)
 }
 export async function barValidated(c: Shop, raw: PhpValue, cols: Collection[], pages: Page[]): Promise<string> {
   const no = (m: string, o?: Record<string, unknown>) => refuse(c, VB.KEY, c.t(m, o)), bad = () => no('الشريط المصوّر غير صالح — أعد فتح المحرّر واحفظ من جديد.')

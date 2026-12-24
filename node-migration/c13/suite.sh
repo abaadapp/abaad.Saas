@@ -37,6 +37,7 @@ own() { ready; run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
   c8) python3 c8/hooks.py; restart bash servers.sh start; own ;;
   c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end
+  c14conv) export C16_PYTHON="${C16_PYTHON:-$HOME/venv/bin/python}" ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1; hook_c9; ready; run "$ID" bash c14/conversations/run.sh; bash c16/up.sh stop > /dev/null 2>&1 ;;   # its own hooks write .env and AppServiceProvider: both put back in finish()
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
   c6) export QUEUE_CONNECTION=database ABAAD_PAYMOB_BASE=http://127.0.0.1:$((ABAAD_NODE_PORT + 1000)); restart bash servers.sh start; own ;;   # c6/run.sh asks for it: the local stub of Paymob
   c15) export ABAAD_PDF_PARALLEL=1 ABAAD_PDF_IDLE_MS=300000 ABAAD_PDF_CHROMIUM="${ABAAD_PDF_CHROMIUM:-/opt/pw-browsers/chromium_headless_shell}" ABAAD_PDF_NO_SANDBOX=1 C15_PYTHON="${C15_PYTHON:-$HOME/venv/bin/python}"; cp server/.env "$OUT/server.env.keep"; python3 c15/hooks.py; restart bash servers.sh start; own; bash c15/db.sh restore > /dev/null 2>&1 ;;

@@ -24,7 +24,8 @@ export function stripTags(s: string): string {
       if (c === '<') {
         if (/[ \t\n\r\v\f]/.test(s[i + 1] ?? '')) out += c
         else { state = 1; quote = ''; last = '<' }
-      } else out += c // و‎>‎ خارج الوسم يبقى
+      } else if (c === '>' && depth) depth-- // عمقٌ بقي من تعليقٍ فُتح داخل وسم
+      else out += c // و‎>‎ خارج الوسم يبقى
     } else if (state === 1) {
       if (c === '<') { if (quote) continue; if (/[ \t\n\r\v\f]/.test(s[i + 1] ?? '')) continue; depth++ }
       else if (c === '>') {

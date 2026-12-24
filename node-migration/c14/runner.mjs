@@ -6,7 +6,7 @@ const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 /** ما يولَّد عشوائيًّا في النظامين: يُقارَن شكلُه لا حرفُه */
-const RANDOM = [[/^628\d{10}$/, '«628+10»'], [/^([A-Z]{2,5})-\d{5}$/, '$1-«5»'], [/^SHR-\d{14}-\d{3}$/, '«SHR»'], [/(?<![A-Za-z0-9])[A-Za-z0-9]{40}(?=[.@])/g, '«40»']]
+const RANDOM = [[/^628\d{10}$/, '«628+10»'], [/^([A-Z]{2,5})-\d{5}$/, '$1-«5»'], [/^SHR-\d{14}-\d{3}$/, '«SHR»'], [/(?<![A-Za-z0-9])[A-Za-z0-9]{40}(?=[.@ ]|$)/g, '«40»']]
 const masked = (v) => RANDOM.reduce((s, [re, to]) => s.replace(re, to), v)
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? (v && typeof v === 'object' ? JSON.parse(masked(JSON.stringify(v))) : v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : masked(v)]))
 async function delta() {
@@ -32,7 +32,7 @@ async function send(baseUrl, step, dflt) {
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
   if (step.form) body = new URLSearchParams(step.form)
-  else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
+  else if (step.multipart) { body = new FormData(); for (const [k, v] of Array.isArray(step.multipart) ? step.multipart : Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
@@ -52,7 +52,7 @@ async function side(baseUrl, def) {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
-const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -62,6 +62,7 @@ export async function run(def) {
   }
   // تفصيلُ الاستثناء في ردّ JSON من APP_DEBUG=true في المرجع وحده (لا يخرج في الإنتاج): تُقارَن الحالةُ والرسالة
   for (const r of [...l.replies, ...n.replies].flat()) if (r.status >= 400 && r.json) for (const k of ['exception', 'file', 'line', 'trace']) delete r.json[k]
+  for (const r of [...l.replies, ...n.replies].flat()) if (r.json) r.json = JSON.parse(masked(JSON.stringify(r.json)))
   if (def.statusOnly) for (const r of [...l.replies, ...n.replies]) Object.assign(r, { headers: {}, text: '', bytes: 0, page: null, json: null })
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
@@ -72,9 +73,12 @@ export async function run(def) {
     for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
-  if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها
+  else if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)
-  eq('الملفّات', l.files, n.files)
+  // المتزامنُ يفوز فيه أيُّهما: تُقارَن أسماءُ الملفّات لا محتواها
+  const names = (f) => (parallel ? Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.map((x) => x.split(' ')[0])])) : f)
+  eq('الملفّات', names(l.files), names(n.files))
   eq('probe', l.probe, n.probe)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

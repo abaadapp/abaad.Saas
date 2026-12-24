@@ -2,7 +2,6 @@ import * as core from './core.js'
 import * as Lib from './lib.js'
 import { enqueue, QueueJob, X } from './ext.js'
 import { ctx } from './ctx.js'
-import { viteTags } from '../vite.js'
 import { classOf, dyn, Model, noteMethod, observe, on, register as reg } from './eloquent.js'
 /** نداءُ دالّةٍ على كائن: يسجّل اسمها أوّلًا (Laravel يستنبط مفتاح belongsTo من اسم الدالّة) */
 const call = (x: any, n: string, a: any[] = [], ns = false) => {
@@ -21,12 +20,10 @@ const sget = (c: any, k: string, init: () => any) => {
   return k in f ? f[k] : (f[k] = init())
 }
 const sset = (c: any, k: string, v: any) => void (fields(c)[k] = v)
-/** ‎app(X::class)‎ — ومنها Vite: وسومُ ما بُني */
-const app = (x: any = null, p: any = null): any => (x === 'Illuminate\\Foundation\\Vite' ? viteTags : Lib.app(x, p))
 /** ‎Job::dispatch(…)->onQueue(…)‎ */
 const dispatch = async (job: any, chain: [string, any[]][] = []) => { for (const [n, a] of chain) job[n](...a); return enqueue(job) }
 export const R = { ...core, dyn, classOf, bag, sget, sset, call, Model, register: reg, on, observe, dispatch, Job: QueueJob }
-export const F = { ...Lib, ...X, app } as unknown as Record<string, (...a: any[]) => any>
+export const F = { ...Lib, ...X, app: Lib.app } as unknown as Record<string, (...a: any[]) => any>
 export { Builder, DB, EloquentCollection, Model } from './eloquent.js'
 export { Collection } from './collection.js'
 export { Carbon, CarbonImmutable } from './carbon.js'

@@ -169,15 +169,19 @@ export const trash = (q: Queryable, table: string, id: unknown) =>
   run(q, `update ${table} set deleted_at = ${NOW}, updated_at = ${NOW} where id = $1`, [id])
 
 // ───────── المعرّفات والرفض ─────────
+/** ‎PHP_INT_MAX‎ وأكبرُ bigint في PostgreSQL */
+export const MAX_ID = 9223372036854775807n
 /** معرّفٌ من المسار بلا قيد أرقام (‎int $x‎ في المتحكّم): غيرُ العدد خطأُ نوعٍ في PHP ⇒ 500 */
 export function intParam(v: unknown): string {
   const s = String(v)
-  if (/^\d{1,18}$/.test(s)) return s
+  if (/^\d+$/.test(s) && BigInt(s) <= MAX_ID) return BigInt(s).toString()
   if (/^\s*[+-]?\d{1,18}(\.0*)?\s*$/.test(s)) return String(Math.trunc(Number(s)))
   throw new Error(`Argument must be of type int, string given (${s})`)
 }
 /** ‎{id}‎ مقيَّدٌ بالأرقام؛ وما فوق bigint خطأٌ في PHP وPostgreSQL */
 export const idOf = (c: Ctx, name = 'id'): string => intParam(c.http.params[name])
+/** ‎$id‎ بلا نوعٍ في المتحكّم: يبقى كما كُتب (‎007‎) في رسالة 404 */
+export const rawIdOf = (c: Ctx, name = 'id'): string => (intParam(c.http.params[name]), String(c.http.params[name]))
 /** ‎Model::where('business_id', …)->findOrFail($id)‎ */
 export async function findOrFail(q: Queryable, model: string, sql: string, params: unknown[], id: unknown): Promise<Row> {
   const row = await first(q, sql, params)

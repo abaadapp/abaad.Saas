@@ -1,8 +1,9 @@
 /** C15 — دوالُّ PHP وLaravel العامّة التي تستعملها الأوراق، باسمها. اسمٌ محجوزٌ في JS يُذيَّل بـ_ */
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { WIDE } from '../tables.js'
 import { existsSync, mkdtempSync, readFileSync, statSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join as pjoin, resolve } from 'node:path'
+import { join as pjoin } from 'node:path'
 import { roundN } from '../../../t5/round.js'
 import { numberFormat, t as trans_ } from '../../../reports/php.js'
 import {
@@ -221,8 +222,7 @@ export const ltrim = trimmer(true, false)
 export const rtrim = trimmer(false, true)
 export const strlen = (x: any): number => bytes(x).length
 export const mb_strlen = (x: any, _enc: any = null): number => chars(x).length
-/** جدولُ العرض من PHP نفسِها (c16/gen-constants.php › wide.json): أزواجُ [أوّل، آخر] لما عرضُه 2 — ومنه الرموزُ التعبيريّة */
-const WIDE = JSON.parse(readFileSync(resolve(import.meta.dirname, '../wide.json'), 'utf8')) as [number, number][]
+/** جدولُ العرض من PHP نفسِها (c16/gen-constants.php › tables.ts): أزواجُ [أوّل، آخر] لما عرضُه 2 — ومنه الرموزُ التعبيريّة */
 const wide = (c: number): boolean => {
   if (c < WIDE[0][0]) return false
   let a = 0, b = WIDE.length - 1

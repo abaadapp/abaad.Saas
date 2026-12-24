@@ -10,6 +10,7 @@ import * as titles from './job_titles.js'
 import * as policies from './policies.js'
 import * as portal from './portal.js'
 import * as profile from './profile.js'
+import * as recovery from './recovery_email.js'
 import * as settings from './settings.js'
 import * as settingsPage from './settings_page.js'
 import * as setup from './setup.js'
@@ -53,6 +54,9 @@ export default class SettingsController {
   settingsUpdate = behind(settings.update)
   templateEdit = behind(templates.edit)
   templateUpdate = behind(templates.update)
+  templatePreview = behind(templates.preview)
+  recoveryStart = behind(recovery.start)
+  recoveryConfirm = behind(recovery.confirm)
   documentsBrand = behind(templates.saveBrand)
   policiesUpdate = behind(policies.update)
   settingsLogo = behind(templates.logo)

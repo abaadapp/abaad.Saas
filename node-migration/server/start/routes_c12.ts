@@ -1,14 +1,31 @@
 /** C12 — حساباتُ المنصّة: الشركات وطلبات التسجيل والاشتراكات والباقات والإضافات والفواتير والمستندات. يُستورد بسطرٍ واحد من routes.ts بعد routes_t12. ما لا يُسجَّل يبقى عند Laravel. */
+import router from '@adonisjs/core/services/router'
 import { registerFromManifest } from '../app/manifest/register.js'
 const Plans = () => import('../app/platform_accounts/controllers/plans.js')
 const Addons = () => import('../app/platform_accounts/controllers/addons.js')
 const Files = () => import('../app/platform_accounts/controllers/files.js')
+const Businesses = () => import('../app/platform_accounts/controllers/businesses.js')
+const Documents = () => import('../app/platform_accounts/controllers/documents.js')
+const Pages = () => import('../app/platform_accounts/controllers/pages.js')
+const Exports = () => import('../app/platform_accounts/controllers/exports.js')
+const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
   'super-admin.plans.store': [Plans, 'storePlan'],
   'super-admin.plans.update': [Plans, 'updatePlan'],
   'super-admin.subscriptions.update': [Plans, 'updateSubscription'],
   'super-admin.subscriptions.destroy': [Plans, 'destroySubscription'],
+  'super-admin.businesses.store': [Businesses, 'store'],
+  'super-admin.businesses.update': [Businesses, 'update'],
+  'super-admin.businesses.destroy': [Businesses, 'destroy'],
+  'super-admin.businesses.activate': [Businesses, 'activate'],
+  'super-admin.businesses.account': [Businesses, 'account'],
+  'super-admin.businesses.purge': [Businesses, 'purge'],
+  'super-admin.businesses.purgeStatus': [Businesses, 'purgeStatus'],
+  'super-admin.businesses.recovery.set': [Businesses, 'setRecovery'],
+  'super-admin.businesses.recovery.resend': [Businesses, 'resendRecovery'],
+  'super-admin.businesses.recovery.clear': [Businesses, 'clearRecovery'],
+  'super-admin.businesses.impersonate': [Businesses, 'impersonate'],
   'super-admin.businesses.renew': [Plans, 'renew'],
   'super-admin.businesses.upgrade': [Plans, 'upgrade'],
   'super-admin.invoices.pay': [Plans, 'pay'],
@@ -36,6 +53,49 @@ registerFromManifest({
   'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.businesses.archive-invoice': [Files, 'archiveInvoice'],
+  'super-admin.invoices.paper': [Files, 'invoicePaper'],
+  'super-admin.platform-invoice-design.preview': [Files, 'designPreview'],
+  'super-admin.signup-requests.archive': [Signup, 'archive'],
+  'super-admin.signup-requests.preview-paper': [Signup, 'previewPaper'],
+  'super-admin.businesses.xlsx': [Exports, 'businesses'],
+  'super-admin.invoices.xlsx': [Exports, 'invoices'],
+  'super-admin.businesses.create': [Pages, 'createBusiness'],
+  'super-admin.businesses.show': [Pages, 'showBusiness'],
+  'super-admin.businesses.edit': [Pages, 'editBusiness'],
+  'super-admin.businesses.purges': [Pages, 'purges'],
+  'super-admin.businesses.self-signups.index': [Pages, 'selfSignups'],
+  'super-admin.subscriptions.index': [Pages, 'subscriptions'],
+  'super-admin.subscriptions.plans': [Pages, 'plans'],
+  'super-admin.subscriptions.invoices': [Pages, 'invoices'],
+  'super-admin.subscriptions.addons': [Pages, 'addons'],
+  'super-admin.signup-requests.index': [Pages, 'signupRequests'],
+  'super-admin.signup-requests.new': [Pages, 'wizard'],
+  'super-admin.signup-requests.edit': [Pages, 'wizard'],
+  'super-admin.signup-requests.agreement': [Pages, 'agreement'],
+  'super-admin.documents.index': [Pages, 'documents'],
+  'super-admin.documents.show': [Pages, 'document'],
+  'super-admin.documents.templates': [Pages, 'templates'],
+  'super-admin.service-terms.preview': [Pages, 'termsPreview'],
+  'super-admin.documents.store': [Documents, 'store'],
+  'super-admin.documents.shared': [Documents, 'shared'],
+  'super-admin.documents.cancel': [Documents, 'cancel'],
+  'super-admin.documents.templates.store': [Documents, 'storeTemplate'],
+  'super-admin.documents.templates.update': [Documents, 'updateTemplate'],
+  'super-admin.service-terms.update': [Documents, 'updateTerms'],
+  'super-admin.service-terms.approve': [Documents, 'approveTerms'],
+  'super-admin.signup-requests.store': [Signup, 'save'],
+  'super-admin.signup-requests.update': [Signup, 'save'],
+  'super-admin.signup-requests.quote': [Signup, 'quote'],
+  'super-admin.signup-requests.issue': [Signup, 'issue'],
+  'super-admin.signup-requests.approve': [Signup, 'approve'],
+  'super-admin.signup-requests.payment': [Signup, 'payment'],
+  'super-admin.signup-requests.cancel': [Signup, 'cancel'],
+  'super-admin.signup-requests.settle': [Signup, 'settle'],
+  'super-admin.signup-requests.send': [Signup, 'send'],
+  'super-admin.signup-requests.link': [Signup, 'link'],
+  'super-admin.signup-requests.account': [Signup, 'createAccount'],
+  'super-admin.signup-requests.attach': [Signup, 'attach'],
   'super-admin.signup-requests.agreement.issue': [Files, 'issueAgreement'],
   'super-admin.signup-requests.agreement.link': [Files, 'agreementLink'],
   'super-admin.businesses.attachments.store': [Files, 'attachToBusiness'],
@@ -44,3 +104,5 @@ registerFromManifest({
   'super-admin.platform-invoice-design.show': [Files, 'design'],
   'super-admin.platform-invoice-design.save': [Files, 'saveDesign'],
 })
+// نموذجُ الشركة يُرسل POST ومعه ‎_method=put‎ ليرفع الشعار (Laravel يقرأ ‎_method‎ من الجسم)
+router.post('/super-admin/businesses/:id', [Businesses, 'spoofed']).as('super-admin.businesses.update.spoofed')

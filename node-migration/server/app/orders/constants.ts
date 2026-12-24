@@ -2,6 +2,7 @@
 /* eslint-disable */
 export const C = {
     "STATUS": {
+        "CANCELLED": "ملغي",
         "ALL": [
             "جديد",
             "مؤكّد",
@@ -74,7 +75,14 @@ export const C = {
             ],
             "مكتمل": [],
             "ملغي": []
-        }
+        },
+        "SETTLEMENT_KINDS": [
+            "order_balance",
+            "order_refund"
+        ],
+        "RIBBON": [
+            5
+        ]
     },
     "REGISTER": {
         "STAGES": {

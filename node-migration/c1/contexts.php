@@ -79,7 +79,15 @@ return [
     'Admin\OrderDetailController@update#1' => ['default' => $occasions],
     'Admin\PreparationController@invoiceDetails#1' => ['default' => $occasions],
     'Pos\PosController@checkout#1' => ['default' => $occasions],
-    'Admin\CustomerInvoiceController@creditNote#1' => ['scoped-notes-off' => ['setup' => fn () => DB::table('settings')->where('business_id', $bid)->where('key', App\Support\BoutiqueAmountCap::POLICY)->delete()], 'scoped-notes-on' => ['setup' => $setting([App\Support\BoutiqueAmountCap::POLICY => '2026-01-01 00:00:00'])]],
+    // السياسة «غير متاحة» في السجلّ اليوم، فلا تُشغَّل من الإعداد: تُتاح هنا في ذاكرة هذا التشغيل وحده
+    'Admin\CustomerInvoiceController@creditNote#1' => ['scoped-notes-off' => [], 'scoped-notes-on' => ['setup' => $both(
+        function () {
+            $registry = App\Support\AccountingPolicies::REGISTRY;
+            $registry[App\Support\BoutiqueAmountCap::POLICY]['available'] = true;
+            (new ReflectionProperty(App\Support\AccountingPolicies::class, 'fake'))->setValue(null, $registry);
+        },
+        $setting([App\Support\AccountingPolicies::PREFIX.App\Support\BoutiqueAmountCap::POLICY => '2026-01-01T00:00:00+04:00']),
+    )]],
     'Pos\MovementController@store#1' => ['default' => ['params' => fn () => ['expenseTypes' => $p('strings', App\Models\ExpenseType::where('business_id', $bid)->orderBy('name')->pluck('name')->all())]]],
     'SuperAdmin\SectorController@update#1' => ['default' => ['params' => fn () => ['code' => $p('string', App\Models\Sector::find($row)->code)]]],
     'Admin\EmployeeController@store#1' => $hired,

@@ -18,8 +18,8 @@ use App\Support\SupplierInvoices;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
-if (Customer::where('business_id', 1)->where('name', 'شركة الأفق')->exists()) { echo "ok seed.php: موجودة\n"; exit; }
 app()->setLocale('ar');
+if (Customer::where('business_id', 1)->where('name', 'شركة الأفق')->exists()) { require __DIR__.'/seed-paymob.php'; echo "ok seed.php: موجودة\n"; exit; }
 DB::beginTransaction();
 $login = fn (string $who) => Auth::login(User::where('email', $who.'@poc.test')->firstOrFail());
 $login('admin_a'); $u = Auth::id();
@@ -95,4 +95,5 @@ $login('admin_b');
 $other = $customer('عميل المتجر الثاني', ['allow_credit_sales' => true], 2);
 $invoice($other, '2026-12-01', '2026-12-10', [['شيء', 1, '40']]);
 DB::commit();
+require __DIR__.'/seed-paymob.php';
 echo 'ok seed.php: '.json_encode(['invoices' => DB::table('customer_invoices')->count(), 'payments' => CustomerPayment::count(), 'orders' => Order::count(), 'bills' => DB::table('supplier_invoices')->count()])."\n";

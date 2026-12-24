@@ -40,6 +40,8 @@ const inScope = Object.entries(LIST).filter(([, w]) => scope.test(w)).map(([i]) 
 const OWNER = Object.fromEntries((await db.query("select distinct on (business_id) * from users where role = 'admin' and business_id in (2, 5) and deleted_at is null order by business_id, id")).rows.map((u) => [u.business_id, { ...u, id: Number(u.id), business_id: Number(u.business_id) }]))
 let rules = []; globalThis.fetch = async (url) => { const r = rules.find((x) => String(url).includes(x.url)); if (r?.down) throw new Error('fetch failed'); const b = JSON.stringify(r?.json ?? {}); return new Response(b, { status: r?.status ?? 418 }) }
 const NOW = Math.floor((Date.now() + 4 * 3600e3) / 1000) * 1000, client = await db.connect()
+// دفترُ C3 يقرأ ساعته هو: تُجمَّد معها
+;(await import('../server/app/console/clock.js')).freeze(new Date(NOW).toISOString().slice(0, 19))
 await client.query(`set search_path = c9_mut${k}`)
 const SEQ = (await client.query(`select sequencename s, last_value v from pg_sequences where schemaname = 'c9_mut${k}'`)).rows, RESET = 'select ' + SEQ.map((x) => `setval('c9_mut${k}."${x.s}"', ${x.v ?? 1}, ${x.v !== null})`).join(', ')
 async function once(c, mut) {

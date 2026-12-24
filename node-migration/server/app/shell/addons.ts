@@ -96,7 +96,7 @@ const entitlementRow = (e: Row) => ({
 const activeRows = (bid: number) =>
   all(
     `select e.*, ${day('e.starts_at')} as from_day, ${day('e.ends_at')} as to_day, a.name as addon_name, a.code as addon_code, a.capability
-       from business_addons e left join subscription_addons a on a.id = e.subscription_addon_id where e.business_id = $1 and ${ACTIVE}`,
+       from business_addons e left join subscription_addons a on a.id = e.subscription_addon_id where e.business_id = $1 and ${ACTIVE} order by e.id`,
     [bid]
   )
 

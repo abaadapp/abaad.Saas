@@ -13,7 +13,7 @@ const PAGES = () => {
   return ['/admin/branches', '/admin/branches?b=2&a=1&c[]=x&c[]=y%20z', '/admin/employees', '/admin/employees/create', ...people.flatMap((p) => [`/admin/employees/${id[p]}`, `/admin/employees/${id[p]}/edit`]), '/admin/employees/999999', '/admin/employees/99999999999999999999',
     '/admin/activity', '/admin/activity?q=100%25', '/admin/activity?q=%20خصم_خاص%20', '/admin/activity?q=بمبلغ', '/admin/activity?q=موظف&page=2', '/admin/activity?action=updated', '/admin/activity?action=&q=', '/admin/activity?page=99', '/admin/activity?page=-1&q=0', '/profile', ...(EXTRA ?? [])].filter((p) => only.test(p))
 }
-const EXTRA = ['/admin/devices', '/admin/settings/templates/sale']
+const EXTRA = ['/admin/devices', '/admin/settings/templates/sale', '/admin/settings', ...['branches', 'employees', 'devices', 'activity', 'trash', 'policies', 'backup', 'chart'].map((x) => `/admin/settings?section=${x}`)]
 // فروعُ الموظّف في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
 const canon = (r, who) => (who === 'super' && r.page?.props && (r.page.props.csrf = null), r.page?.props?.employee?.branches?.sort((a, b) => a - b), r)
 let n = 0; const bad = [], gp = gaps()

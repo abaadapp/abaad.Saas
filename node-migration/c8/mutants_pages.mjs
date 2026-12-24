@@ -25,7 +25,7 @@ export const PATHS = {
   'support/portal.ts': gate,
   'support/ctx.ts': () => [...lists, ...orders, ['admin_a', `${U}?page=2&z=1`], ['admin_a', `${U}?period=custom&from=2026-01-01&to=2026-06-30`]],
   'customer_pages.ts': (x) => [...lists, ['admin_a', `${U}?missing=phone`], ['admin_a', `${U}?missing=language`], ['admin_a', `${U}?q=1`], ['admin_a', `${U}?range=all`], ...people(x), ...gate(x)],
-  'order_pages.ts': (x) => [...orders, ...(x.links ?? []).map((n) => ['admin_a', `${O}/collections/${n}`]), ['cashier_a', O], ['c8_cust', O]],
+  'order_pages.ts': (x) => [...orders, ...(x.links ?? []).map((n) => ['admin_a', `${O}/collections/${n}`]), ['cashier_a', O], ['c8_cust', O], ['manager_a', O], ['c8_orders', O], ['manager_a', LINKS], ['c8_orders', LINKS]],
 }
 Object.defineProperty(PATHS, 'prepare', { enumerable: false, value: async (q) => {
   const ids = async (bid, n) => (await q(`select c.id from customers c where business_id = ${bid} and deleted_at is null order by (select count(*) from customer_credit_notes n join customer_invoices i on i.id = n.customer_invoice_id where i.customer_id = c.id) desc, (select count(*) from orders o where o.customer_id = c.id) + (select count(*) from customer_invoices i where i.customer_id = c.id) desc, id limit ${n}`)).map((r) => r.id)

@@ -13,10 +13,12 @@ const cells = {}; let bad = 0, n = 0
 const gp = gaps(); void gp
 await world([...ACTORS, SUSPENDED], async () => {
   await q(`update users set status = 'موقوف' where id = ${id[SUSPENDED]}`)
+  const shops = Object.fromEntries((await q('select id, business_id from users where business_id is not null')).flatMap((u) => Object.entries(id).filter(([k, v]) => Number(v) === Number(u.id) && [...ACTORS, SUSPENDED].some((a) => a.split(':').at(-1) === k)).map(([k]) => [k, u.business_id])))
+  for (const a of ACTORS) shops[a] ??= shops[a.split(':').at(-1)]
   const one = async (who) => {
     for (const r of routes) {
       const jar = who === 'guest' ? null : await actor(who), read = r.method === 'GET'
-      const path = r.uri.replace(/\{\w+\}/g, '999999')
+      const path = r.uri.replace(/\{\w+\}/g, '999999') + (/\/export\//.test(r.uri) ? `?expected_business_id=${shops[who] ?? 1}` : '') // بلا رقمه يردّ حارسُ الملفّ 409 للجميع قبل الصلاحيّة
       const ask = (base) => fetchPage(base, jar, path, { method: r.method, xhr: true, body: read ? undefined : '{}', headers: read ? {} : { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrf(jar), Referer: L + '/admin/dashboard' } })
       const [a, b] = who === SUSPENDED ? [null, await ask(N)] : [await ask(L), await ask(N)]
       const show = (x) => (x === null ? '—' : [302, 303].includes(x.status) && !/dashboard/.test(x.location ?? '') ? `${x.status} ${x.location}` : String(x.status))

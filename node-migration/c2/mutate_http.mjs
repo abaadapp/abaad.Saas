@@ -12,7 +12,12 @@ const M = [
   ['سطر السجلّ لا يُكتب', K, 'await logActivity(ctx, e, \'report\', `صدّر', 'void (`صدّر', 'C'], ['صاحبُ السطر', A, 'e.user.name,', "'x',", 'C'], ['كعكة التنزيل', K, "ctx.response.plainCookie('download_token', token", "ctx.response.plainCookie('download_tokem', token", 'C,CK'],
   ['الحساب من متجرٍ آخر يُقبل', K, 'from accounts where business_id = ${e.c.bid}', 'from accounts where business_id is not null', 'Q'], ['الفهرس يعرض ما لا يُفتح (صلاحيّة)', K, 'P.allows(e.user, r.section) &&', 'true &&', 'R'], ['الفهرس يعرض ما لا يُفتح (باقة)', K, '(!FEATURE[r.key] || on[FEATURE[r.key]])', 'true', 'R'],
   ['الملخّص يتجاهل الفرع المختار', K, 'await Sales.tillOf(e.c, e.session.current_branch)', 'await Sales.tillOf(e.c, null)', 'B'], ['عملة العرض تُتجاهل', K, 'e.session.display_currency ?? null', 'null', 'B'], ['سقف الشاشة يبقى على الملفّ', K, 'const c = { ...e.c, cap: null }', 'const c = { ...e.c, cap: 100 }', 'C'],
-  ['النصّ لا يُشذَّب', H, "const s = v.replace(/^[\\s\\uFEFF\\u200B\\u200E]+|[\\s\\uFEFF\\u200B\\u200E]+$/gu, '')", 'const s = v', 'Q'], ['الرفضُ بلا JSON', H, 'return expectsJson(ctx)\n    ? json(ctx, status, { message })', 'return false\n    ? json(ctx, status, { message })', 'J'],
+  ['الأقواسُ والأرقامُ العربيّة لا تُعالج كما في Laravel', H, 'const seen = requestAll({ method: \'GET\', query: parseStr(rawQuery(ctx)) })', 'const seen = parseStr(rawQuery(ctx))', 'N'], ['الرفضُ بلا JSON', H, 'return expectsJson(ctx)\n    ? json(ctx, status, { message })', 'return false\n    ? json(ctx, status, { message })', 'J'],
+  // بوّابةُ الاشتراك (c2/seed_plans.php): كلُّ مصدرٍ من مصادر الميزة يُغفل وحده
+  ['الإضافةُ السارية لا تُقرأ', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, addons: [] })', 'PL'], ['الاتفاقُ الموقَّع لا يُقرأ في الخصائص', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, agreement: null })', 'PL'],
+  ['الاتفاقُ الموقَّع لا يُقرأ عند الباب', H, 'if (!featureAllowed(e.shop, key))', 'if (!featureAllowed({ ...e.shop, agreement: null }, key))', 'PL'], ['ما تشمله الباقة في السياسة الجديدة', H, 'features: async () => featureMap(shop)', 'features: async () => featureMap({ ...shop!, included: [] })', 'PL'],
+  ['السياسةُ الجديدة تُعامل كالسابقة', H, 'features: async () => featureMap(shop)', "features: async () => featureMap({ ...shop!, business: { ...shop!.business, pricing_policy: 'legacy' } })", 'PL'], ['نصُّ الرفض بلا اسم الباقة', H, 'featureRefusal(e.c.locale, e.shop, key)', 'featureRefusal(e.c.locale, null, key)', 'PL'],
+  ['علما الصندوق والبوتيك من ملفّ الإعداد لا من القاعدة', H, 'if (shop) K.UNPORTED_BUSINESS_FLAGS', 'if (false) K.UNPORTED_BUSINESS_FLAGS', 'PL'],
 ]
 const only = process.argv.includes('--check'), res = []
 const sh = (c, args, env = {}) => spawnSync(c, args, { cwd: POC, encoding: 'utf8', env: { ...process.env, ...env }, timeout: 400000 })
@@ -22,8 +27,8 @@ if (res.length) process.exit(2); if (only) { console.log(M.length, 'طفرة ص�
 const pick = process.argv.includes('--only') ? new RegExp(process.argv[process.argv.indexOf('--only') + 1]) : null // --only <نمط>: بعضُها باسمها
 for (const [name, f, from, to, groups] of M.filter((m) => !pick || pick.test(m[0]))) {
   const file = resolve(POC, f), src = readFileSync(file, 'utf8')
-  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', '--bail', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); res.push({ name, groups, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
-  const x = res.at(-1); console.log(`${x.killed ? 'KILLED  ' : 'SURVIVED'} ${name} — ${x.failed} فحوص ساقطة (${groups})${x.booted ? '' : ' — لم يُقلع'}`)
+  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', '--bail', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); const why = (/✗?.*\[(\w+)\].*/.exec(r.stdout)?.[0] ?? '').slice(0, 220); res.push({ name, groups, why, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0 && !why.includes('وإلّا فالفحصُ لا يثبت شيئًا') /* سقوطُ فحص الفحص ليس قتلًا */, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
+  const x = res.at(-1); console.log(`${x.killed ? 'KILLED  ' : 'SURVIVED'} ${name} — ${x.failed} فحوص ساقطة (${groups})${x.booted ? '' : ' — لم يُقلع'}\n         ${x.why}`)
 }
 up(); writeFileSync(resolve(POC, 'results/c2/mutants-http.json'), JSON.stringify(res, null, 1)); const left = res.filter((r) => !r.killed).length
 console.log(`\nC2-MUTANTS-HTTP total=${res.length} killed=${res.length - left} survived=${left}`); process.exit(left ? 1 : 0)

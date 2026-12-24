@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "9d45be7c03ac0e6edc876dbb1a857349185fd041",
+    "laravel_commit": "1313a50f9777ff46c21d48af3dbe6a65617fbfb0",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -6581,8 +6581,7 @@
                             "order_id",
                             [
                                 "nullable",
-                                "integer",
-                                "prohibited_unless:basis,return"
+                                "integer"
                             ]
                         ]
                     ],
@@ -20753,7 +20752,10 @@
                         ]
                     ]
                 }
-            ]
+            ],
+            "reviewed": {
+                "same": "الفاتورة والإشعار الدائن: الحقول نفسها في السجلّ"
+            }
         },
         {
             "id": "Admin\\TemplateController@brand#1",
@@ -21546,11 +21548,14 @@
                         ]
                     ]
                 }
-            ]
+            ],
+            "reviewed": {
+                "same": "الفاتورة والإشعار الدائن: الحقول نفسها في السجلّ"
+            }
         },
         {
             "id": "Admin\\TrashController@restoreExpense#1",
-            "at": "app/Http/Controllers/Admin/TrashController.php:644",
+            "at": "app/Http/Controllers/Admin/TrashController.php:694",
             "in": "App\\Http\\Controllers\\Admin\\TrashController@restoreExpense",
             "kind": "request",
             "source": "[\n            'correction' => ['nullable', 'string', Rule::in(BooksPeriod::MODES)],\n            'correction_reason' => ['nullable', 'string', 'max:'.BooksPeriod::REASON_MAX],\n        ]",

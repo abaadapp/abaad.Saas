@@ -3,11 +3,13 @@
 import http from 'node:http'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { actor, db, id, L, N, OUT, payload, q, world } from './world.mjs'
+import { actor, db, id, L, N as SLOT, OUT, payload, q, world } from './world.mjs'
 import { PAGES, PATHS } from './front_paths.mjs'
 import variants from './front_variants.mjs'
 import { state } from './world.mjs'
-const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }
+/** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
+const N = process.env.C9_NODE_BASE ?? SLOT
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] ?? d : d }
 const VAR = process.argv.includes('--variants') ? arg('variants', '.').replace(/^--.*/, '.') : null, only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
 export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
   const u = new URL(base)
@@ -19,7 +21,7 @@ export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
 const HEAD = ['content-type', 'cache-control', 'location', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'strict-transport-security', 'vary', 'x-robots-tag', 'content-security-policy', 'x-ratelimit-limit', 'retry-after', 'access-control-allow-origin', 'last-modified', 'etag', 'link', 'content-disposition']
 const cookies = (r) => (r.headers['set-cookie'] ?? []).map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires=«t»').replace(/Max-Age=7199/i, 'max-age=7200').replace(/Max-Age=31535999/i, 'max-age=31536000').toLowerCase().split('; ').sort().join('; ')).sort()
 /** ما يحقّ له أن يختلف: رمزُ CSRF ومنفذُ الخادم */
-const norm = (b) => b.toString('latin1').replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(`127.0.0.1:${new URL(L).port}`, '«host»').replaceAll(`127.0.0.1:${new URL(N).port}`, '«host»')
+const norm = (b) => b.toString('latin1').replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replace(/(nonce-|nonce=")\w{24}/g, '$1«n»').replace(/(name="_token" value=")\w{40}/g, '$1«t»').replaceAll(`127.0.0.1:${new URL(L).port}`, '«host»').replaceAll(`127.0.0.1:${new URL(N).port}`, '«host»')
 const spot = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; const f = (x) => JSON.stringify(Buffer.from(x.slice(Math.max(0, i - 60), i + 140), 'latin1').toString()); return `@${i}/${a.length}·${b.length}\n     L ${f(a)}\n     N ${f(b)}` }
 export function differ(a, b) {
   const out = []
@@ -30,6 +32,8 @@ export function differ(a, b) {
   if (/pdf/.test(a.headers['content-type'] ?? '') && /pdf/.test(b.headers['content-type'] ?? '')) { // ورقةُ mPDF وورقةُ Chromium: المقاسُ وعددُ الصفحات هنا، ومحتواها قيسَ عند C15
     const [x, y] = [a, b].map((z) => { const t = z.body.toString('latin1'); return `${(t.match(/\/Type\s*\/Page\b/g) ?? []).length} صفحة · عرض ${Math.round(Number(/\/MediaBox\s*\[\s*[\d.]+\s+[\d.]+\s+([\d.]+)/.exec(t)?.[1]))}` }); if (x !== y) out.push(`الورقة ${x} ≠ ${y}`); return out
   }
+  // رمزُ CSP عشوائيٌّ لكلّ ردّ، ويجب أن يحمله كلُّ برنامجٍ في صفحته
+  for (const [z, who] of [[a, 'L'], [b, 'N']]) { const key = /nonce-(\w{24})/.exec(z.headers['content-security-policy'] ?? '')?.[1]; if (key && /html/.test(z.headers['content-type'] ?? '') && [...z.body.toString('latin1').matchAll(/<script(?! type="application)([^>]*)>/g)].some((x) => !x[1].includes(key))) out.push(`${who}: برنامجٌ بلا رمز الحارس`) }
   const [p, r] = [debug(norm(a.body)), debug(norm(b.body))]; if (p !== r) out.push('body ' + spot(p, r))
   return out
 }
@@ -40,7 +44,7 @@ if (process.argv[1] === import.meta.filename) {
     const one = async (x) => {
       if (x.as) x.headers = { ...x.headers, Cookie: Object.entries((await actor(x.as)).c).map(([k, v]) => `${k}=${v}`).join('; ') }
       const [a, b] = await Promise.all([raw(L, x), raw(N, x)]); n++; bytes += a.body.length; status[a.status] = (status[a.status] ?? 0) + 1
-      const d = differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
+      /* صفحةُ عاملٍ آخر على مضيفنا: يُقاس أنّ الباب تركها له (الحالةُ والجسم)، وترويساتُها في فحصه */ const d = x.theirs ? (a.status === b.status && a.body.equals(b.body) ? [] : [`${a.status} ≠ ${b.status}`]) : differ(a, b); if (d.length) bad.push({ at: `${x.method ?? 'GET'} ${x.host ?? ''}${x.path}${x.as ? ' as ' + x.as : ''}${x.tag ? ' «' + x.tag + '»' : ''}`, d })
     }
     const go = async (xs) => { for (let i = 0; i < xs.length; i += 6) await Promise.all(xs.slice(i, i + 6).map(one)) }
     await go(list)

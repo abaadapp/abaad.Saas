@@ -127,7 +127,7 @@ export async function dues(f: F): Promise<Reply> {
         amount: round3(Math.max(0, num(i.total) - num(i.paid))),
         due: i.due_at,
         // isPast على تاريخٍ بلا وقت: ما يستحقّ اليومَ متأخّرٌ منذ منتصف ليله
-        overdue: i.due_at !== null && i.due_at <= today && round3(num(i.total) - num(i.paid)) > 0,
+        overdue: i.due_at !== null && i.due_at <= today,
       })),
       payroll: runs
         .map((r) => ({ id: r.id, number: r.number, period: r.period.slice(0, 7), amount: round3(num(r.amount)), employees: Number(r.employees) }))

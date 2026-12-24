@@ -20,6 +20,7 @@ const js = (k) => { const t = int(0, k > 0 ? 7 : 5); return t === 0 ? 'null' : t
 const SPECS = [
   ['Money::amount', 'C3Fn::amount', T.amount, many(6000, () => [f(money()), { code: pick(['OMR', 'USD', 'KWD']), decimals: int(0, 4), symbol: 'x', before: false }])],
   ['Str::limit', 'Illuminate\\Support\\Str::limit', T.limit, many(4000, () => [text(40), int(1, 30), pick(['...', '', '…'])])],
+  ['mb_strwidth, every code point', 'C3Fn::widths', T.widths, many(1088, (_, i) => [i * 1024])],
   ['__ replacements', '__', T.say, many(4000, () => [many(int(1, 6), () => pick([':name', ':n', ':N', ':Name', ':NAME', ' و', ':names', '%', ':d من :t', ':x'])).join(''), Object.fromEntries(many(int(1, 3), () => [pick(['name', 'n', 'd', 't', 'names']), pick(['سعيد', 'ali b', ':n', '', 'é', 7])]))])],
   ['round(,6)', 'C3Fn::round6', T.round6, many(4000, () => [f(r() * 10 ** int(-3, 6))])],
   ['InvoiceLoyalty::floor', 'C3Fn::floor6', T.floor6, many(4000, () => [f(r() < 0.5 ? int(0, 500) + pick([0, -1e-7, 1e-7, -4e-7, -6e-7, 0.9999995, 0.9999994]) : r() * 1000)])],

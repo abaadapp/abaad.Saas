@@ -416,7 +416,7 @@ export const creditNote = (p: { context: 'scoped-notes-off' | 'scoped-notes-on' 
           'pieces.*.sellable': ['nullable', 'numeric', 'min:0', 'max:100000'],
           'pieces.*.damaged': ['nullable', 'numeric', 'min:0', 'max:100000'],
           'token': ['required', 'string', 'max:64'],
-          'order_id': ['nullable', 'integer', 'prohibited_unless:basis,return'],
+          'order_id': ['nullable', 'integer'],
         },
         messages: {
           ar: {

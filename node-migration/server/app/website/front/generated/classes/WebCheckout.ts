@@ -33,7 +33,6 @@ import { Recipe } from './Recipe.js'
 import { StockLedger } from './StockLedger.js'
 import { AddonStock } from './AddonStock.js'
 import { Transaction } from './Transaction.js'
-import { Books } from './Books.js'
 import { Activity } from './Activity.js'
 import { CheckoutFields } from './CheckoutFields.js'
 import { Vat } from './Vat.js'
@@ -44,6 +43,7 @@ import { EnglishCheckout } from './EnglishCheckout.js'
 import { NotesAndEdits } from './NotesAndEdits.js'
 import { CustomerPhone } from './CustomerPhone.js'
 import { R, F, ValidationException, DB, Carbon } from '../../runtime/index.js'
+import { Books } from '../../native/books.js'
 
 export class WebCheckout {
   static fqcn = "App\\Support\\Store\\WebCheckout"
@@ -425,11 +425,11 @@ $payload = R.put($payload, [WebCheckout.BRANCH], R.cp(R.prop($branch, "id")));
 $payload = R.put($payload, [WebCheckout.BOUTIQUE_PRICES], R.cp(BoutiqueDues.pinned(R.at($quote, "_lines"))));
 $customer = (R.t(R.at($quote, "_coupon")) ? (await WebCheckout.existingCustomer($bid, R.at($form, "phone"))) : null);
 $couponKey = (R.t(R.at($quote, "_coupon")) ? CouponLimits.identity($customer, R.at($form, "phone")) : null);
-$intent = (await DB.transaction((async () => { let $intent: any, $why: any; $intent = (await Paymob.prepare($business, R.cp($payload), $quote, $lang));
+$intent = (await DB.transaction((($payload: any): any => (async () => { let $intent: any, $why: any; $intent = (await Paymob.prepare($business, R.cp($payload), $quote, $lang));
 if ((R.t(R.at($quote, "_coupon")) && R.t(($why = (await CouponLimits.hold(R.at($quote, "_coupon"), $intent, $couponKey, R.prop($customer, "id"))))))) {
 R.raise(ValidationException.withMessages(R.m(["promo", $why])));
 }
-return $intent; })));
+return $intent; }))(R.cp($payload))));
 try {
 return R.at((await Paymob.start($business, $intent, R.cp($payload), $quote)), "url");
 } catch (err: any) {

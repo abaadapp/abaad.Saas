@@ -96,7 +96,7 @@ $f = v4;
 $at = (R.at(R.at($sent, $id), "idx") ?? null);
 $raw = (R.at(R.at(R.at($sent, $id), "row"), "value") ?? null);
 $key = ((("" + R.s($field) + ".") + R.s(($at ?? 0))) + ".value");
-$values = (await CustomArrangement.readField($f, $raw, $key, R.cp($errors)));
+$values = CustomArrangement.readField($f, $raw, $key, R.cp($errors));
 if (!R.t($values)) {
 if (((R.t(R.prop($f, "required")) && R.t(R.prop($f, "active"))) && !(R.at($errors, $key) != null))) {
 $errors = R.put($errors, [$key], R.cp(F.__("«:name» مطلوب.", R.m(["name", R.call($f, "display", [])]))));
@@ -153,55 +153,9 @@ $out = R.put($out, [R.NEXT], R.m(["label", R.s(R.at($f, "label"))], ["value", F.
 return $out;
   }
 
-  static async readField($f: any, $raw: any, $key: any, $errors: any): Promise<any> {
-let $wanted: any, $options: any, $picked: any, $oid: any, $o: any, $text: any, $max: any; $key = R.s($key); 
-if ((!R.t(R.call($f, "takesOptions", [])) && (F.is_array($raw) || R.t(F.is_object($raw))))) {
-return R.l();
-}
-if (R.t(R.call($f, "takesOptions", []))) {
-$wanted = F.array_filter(F.array_map("intval", R.arr($raw)));
-if (!R.t($wanted)) {
-return R.l();
-}
-if ((R.same(R.prop($f, "type"), CustomOrderField.SELECT) && (F.count($wanted) > 1))) {
-$errors = R.put($errors, [$key], R.cp(F.__("«:name» يقبل خيارًا واحدًا.", R.m(["name", R.call($f, "display", [])]))));
-return R.l();
-}
-$options = R.call((await R.prop($f, "options")), "keyBy", ["id"]);
-$picked = R.l();
-L8: for (const [, v8] of R.each($wanted)) {
-$oid = v8;
-$o = (await R.call($options, "get", [$oid]));
-if (!R.t($o)) {
-$errors = R.put($errors, [$key], R.cp(F.__("خيار غير متاح في «:name».", R.m(["name", R.call($f, "display", [])]))));
-return R.l();
-}
-$picked = R.put($picked, [R.NEXT], R.m(["label", R.s(R.prop($o, "label"))], ["label_en", R.prop($o, "label_en")], ["option_id", R.int(R.prop($o, "id"))]));
-}
-return $picked;
-}
-if (R.same(R.prop($f, "type"), CustomOrderField.CHECKBOX)) {
-return (R.t(F.filter_var($raw, 258)) ? R.l(R.m(["label", F.__("نعم")], ["label_en", null])) : R.l());
-}
-if (R.same(R.prop($f, "type"), CustomOrderField.NUMBER)) {
-if (((($raw == null) || ($raw === "")) || !F.is_numeric($raw))) {
-if ((($raw != null) && ($raw !== ""))) {
-$errors = R.put($errors, [$key], R.cp(F.__("«:name» رقم.", R.m(["name", R.call($f, "display", [])]))));
-}
-return R.l();
-}
-return R.l(R.m(["label", F.rtrim(F.rtrim(F.number_format(R.num($raw), 3, ".", ""), "0"), ".")], ["label_en", null]));
-}
-$text = F.trim(R.s(($raw ?? "")));
-if (($text === "")) {
-return R.l();
-}
-$max = (R.same(R.prop($f, "type"), CustomOrderField.LONG_TEXT) ? CustomOrderField.LONG_MAX : CustomOrderField.SHORT_MAX);
-if ((R.cmp(F.mb_strlen($text), $max) > 0)) {
-$errors = R.put($errors, [$key], R.cp(F.__("«:name» أطول من :max حرفًا.", R.m(["name", R.call($f, "display", [])], ["max", $max]))));
-return R.l();
-}
-return R.l(R.m(["label", $text], ["label_en", null]));
+  static readField(..._: any[]): any {
+
+throw new Error("C9: CustomArrangement::readField (وسيطٌ بالمرجع) لا يُترجَم — انقله بيدك")
   }
 
   static async template($businessId: any, $id: any, $field: any = "custom.template_id"): Promise<any> {

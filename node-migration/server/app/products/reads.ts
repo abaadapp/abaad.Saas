@@ -13,7 +13,7 @@ import * as Images from './images.js'
 import { json } from './http.js'
 import { websiteStatusOf, soldOutAllowed } from './products.js'
 import { categories, categoryLabel } from './support/categories.js'
-import { all, first, forbid, idOf, pool, value, type Row } from './support/db.js'
+import { all, first, forbid, rawIdOf, pool, value, type Row } from './support/db.js'
 import { gallery, imageUrl, THUMB } from './support/images.js'
 import { listing, SORTS, sortParams } from './support/list.js'
 import { boutiqueLabel } from './support/catalog.js'
@@ -100,7 +100,7 @@ export const createForm: Handler = async (c) => ({
   props: { ...(await form(c)), composition: await compositionBlank(c.bid, c.locale), websiteStatus: soldOutAllowed(c.bid) ? 'available' : null },
 })
 const found = async (c: Ctx) => {
-  const model = await first(pool(c), 'select * from products where business_id = $1 and id = $2 and deleted_at is null', [c.bid, idOf(c)])
+  const model = await first(pool(c), 'select * from products where business_id = $1 and id = $2 and deleted_at is null', [c.bid, rawIdOf(c)])
   if (model === null) throw forbid(404)
   return model
 }

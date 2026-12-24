@@ -34,24 +34,24 @@ import { R, F, ValidationException, DB, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppOrders {
   static fqcn = "App\\Support\\WhatsAppOrders"
-  static get SKIP_REASON(): any { return R.once(this, 'SKIP_REASON', () => "guided_order") }
   static get SEND_LINK(): any { return R.once(this, 'SEND_LINK', () => "link") }
   static get SEND_PAID(): any { return R.once(this, 'SEND_PAID', () => "paid") }
   static get REASON_STAFF(): any { return R.once(this, 'REASON_STAFF', () => "staff") }
   static get REASON_INVOICE_FAILED(): any { return R.once(this, 'REASON_INVOICE_FAILED', () => "invoice_failed") }
   static get REASON_LINK_FAILED(): any { return R.once(this, 'REASON_LINK_FAILED', () => "link_failed") }
   static get SETTING(): any { return R.once(this, 'SETTING', () => "whatsapp_orders_enabled") }
+  static get SKIP_REASON(): any { return R.once(this, 'SKIP_REASON', () => "guided_order") }
   static get RETRYABLE(): any { return R.once(this, 'RETRYABLE', () => R.l(WhatsAppOrders.REASON_INVOICE_FAILED, WhatsAppOrders.REASON_LINK_FAILED)) }
   static get SENDING_STALE_MINUTES(): any { return R.once(this, 'SENDING_STALE_MINUTES', () => 5) }
   static get SENDING(): any { return R.once(this, 'SENDING', () => "sending") }
+  static get START_ID(): any { return R.once(this, 'START_ID', () => "wo:start") }
   static get STAFF_ID(): any { return R.once(this, 'STAFF_ID', () => "wo:staff") }
   static get REASON_ASKED(): any { return R.once(this, 'REASON_ASKED', () => "asked") }
-  static get START_ID(): any { return R.once(this, 'START_ID', () => "wo:start") }
   static get EXPIRE_HOURS(): any { return R.once(this, 'EXPIRE_HOURS', () => 24) }
   static get START_WORDS(): any { return R.once(this, 'START_WORDS', () => R.l("طلب", "اطلب", "طلب جديد", "ابي اطلب", "ابغي اطلب", "اريد اطلب", "اريد الطلب", "ودي اطلب", "المنيو", "منيو", "القائمه", "order", "new order", "i want to order", "menu")) }
+  static get REASON_EMPTY_CATALOG(): any { return R.once(this, 'REASON_EMPTY_CATALOG', () => "empty_catalog") }
   static get REASON_CANCEL_AFTER_LINK(): any { return R.once(this, 'REASON_CANCEL_AFTER_LINK', () => "cancel_after_link") }
   static get REASON_LINK_CLOSED(): any { return R.once(this, 'REASON_LINK_CLOSED', () => "link_closed") }
-  static get REASON_EMPTY_CATALOG(): any { return R.once(this, 'REASON_EMPTY_CATALOG', () => "empty_catalog") }
   static get REASON_SPECIAL(): any { return R.once(this, 'REASON_SPECIAL', () => "special_request") }
   static get REASON_NO_BRANCH(): any { return R.once(this, 'REASON_NO_BRANCH', () => "no_branch") }
   static get REASON_NO_DATES(): any { return R.once(this, 'REASON_NO_DATES', () => "no_dates") }

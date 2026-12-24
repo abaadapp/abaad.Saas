@@ -27,6 +27,15 @@ import store__ribbon__sections__picks from './store__ribbon__sections__picks.js'
 import store__ribbon__sections__reviews from './store__ribbon__sections__reviews.js'
 import site__maintenance from './site__maintenance.js'
 import site__show from './site__show.js'
+import portal__ribbon___point from './portal__ribbon___point.js'
+import portal__ribbon___points from './portal__ribbon___points.js'
+import portal__ribbon___row from './portal__ribbon___row.js'
+import portal__ribbon___summary from './portal__ribbon___summary.js'
+import portal__ribbon__account from './portal__ribbon__account.js'
+import portal__ribbon__door from './portal__ribbon__door.js'
+import portal__ribbon__layout from './portal__ribbon__layout.js'
+import portal__ribbon__paper from './portal__ribbon__paper.js'
+import portal__ribbon__site from './portal__ribbon__site.js'
 import documents__v1__partials__thermal_tokens from './documents__v1__partials__thermal-tokens.js'
 import documents__v1__partials__qr from './documents__v1__partials__qr.js'
 import documents__v1__partials__webfont from './documents__v1__partials__webfont.js'
@@ -60,6 +69,15 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "store.ribbon.sections.reviews": store__ribbon__sections__reviews,
   "site.maintenance": site__maintenance,
   "site.show": site__show,
+  "portal.ribbon._point": portal__ribbon___point,
+  "portal.ribbon._points": portal__ribbon___points,
+  "portal.ribbon._row": portal__ribbon___row,
+  "portal.ribbon._summary": portal__ribbon___summary,
+  "portal.ribbon.account": portal__ribbon__account,
+  "portal.ribbon.door": portal__ribbon__door,
+  "portal.ribbon.layout": portal__ribbon__layout,
+  "portal.ribbon.paper": portal__ribbon__paper,
+  "portal.ribbon.site": portal__ribbon__site,
   "documents.v1.partials.thermal-tokens": documents__v1__partials__thermal_tokens,
   "documents.v1.partials.qr": documents__v1__partials__qr,
   "documents.v1.partials.webfont": documents__v1__partials__webfont,

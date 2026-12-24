@@ -15,7 +15,7 @@ import { parseStr as parseQuery, requestAll } from '../core/validation/normalise
 import { jsonEncode, PhpArray, str } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
 import { registeredFromManifest } from '../manifest/register.js'
-import { localeFor } from '../controllers/t4_controller.js'
+import { localeFor, resume } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
 import { C } from '../settings/constants.js'
@@ -31,8 +31,10 @@ import { tableFor } from '../t4/route_groups.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { phpInt, phpJson } from '../t5/php.js'
+import { NODE_ENDS_SESSIONS } from './config.js'
 import { Cookies } from './cookies.js'
 import { S } from './constants.js'
+import { permissionList } from './permission_list.js'
 import * as Limit from './rate_limiter.js'
 import { SessionStore } from './store.js'
 import { revokeSessionTickets, revokeTickets } from './till.js'
@@ -41,7 +43,9 @@ type Row = Record<string, any>
 type Toast = { msg: string; type: string; [more: string]: unknown }
 export type Reply =
   | { page: string; props: Row; status?: number }
-  | { to: string; with?: Row; toast?: Toast; errors?: Record<string, string>; early?: true }
+  | { to: string; with?: Row; toast?: Toast; errors?: Record<string, string> }
+  /** يُسلَّم الطلبُ إلى Laravel مالكِ الجلسة، ولا يكتب Node في صفّها شيئًا */
+  | { handOver: true }
   | { back: true; with?: Row; toast?: Toast; errors?: Record<string, string> }
   | { json: unknown; status?: number }
   | { raw: string | Buffer; status?: number; headers: Record<string, string> }
@@ -276,6 +280,18 @@ export class Web {
     this.request.opt.session!.data = this.session.data()
     return this.request.previous()
   }
+  // ───── ما بعد الردّ ─────
+  private readonly afterwards: (() => Promise<void>)[] = []
+  /** ‎defer()‎: يُعمل بعد أن يخرج الردّ إلى صاحبه، فلا يُقاس أثرُه بزمنه؛ وما تعثّر يُبلَّغ عنه ولا يراه */
+  later(work: () => Promise<void>): void {
+    this.afterwards.push(work)
+  }
+  private async finish(): Promise<void> {
+    this.dirty.clear()
+    for (const work of this.afterwards)
+      await work().catch((err) => this.http.logger.error({ err }, 'after the response'))
+    for (const bid of this.dirty) await stampLive(db, bid)
+  }
   async close(): Promise<void> {
     const { request } = this.http
     const prefetch = [request.header('x-moz'), request.header('purpose'), request.header('sec-purpose')]
@@ -294,13 +310,16 @@ export class Web {
       agent: request.header('user-agent'),
     })
     for (const bid of this.dirty) await stampLive(db, bid)
+    if (this.afterwards.length)
+      this.http.response.response.once('close', () => void this.finish().catch((err) => this.http.logger.error({ err }, 'after the response')))
   }
 }
 export const userRow = (where: string, params: unknown[]): Promise<Row | null> =>
   first(`select * from users where ${where} and deleted_at is null limit 1`, params)
 export async function loadUser(row: Row): Promise<{ user: P.User; shop: Shop | null }> {
   const shop = await loadShop(row.business_id === null ? null : Number(row.business_id))
-  return { user: userOf({ ...row, business: shop?.business ?? null }, shop), shop }
+  const permissions = permissionList(row.permissions)
+  return { user: userOf({ ...row, permissions, business: shop?.business ?? null }, shop), shop }
 }
 
 // ───── الوسائط ─────
@@ -317,12 +336,13 @@ function csrfPasses(w: Web): boolean {
 const unauthenticated = (w: Web): Reply => {
   if (w.wantsJson) return { json: { message: 'Unauthenticated.' }, status: 401 }
   w.session.put('url.intended', w.writes ? w.previous() : w.fullUrl)
-  return { to: routeUrl('login').replace(/\/$/, ''), early: true }
+  return { to: routeUrl('login').replace(/\/$/, '') }
 }
 const tenancyMessage = (w: Web, reason: string) =>
   w.t((C.TENANCY_MESSAGES as Record<string, string>)[reason])
 /** CheckTenantStatus::refuse */
 async function refuse(w: Web, reason: string): Promise<Reply> {
+  if (!NODE_ENDS_SESSIONS) return { handOver: true }
   const message = tenancyMessage(w, reason)
   await w.logout()
   await w.session.invalidate()
@@ -344,7 +364,8 @@ async function supportLimit(w: Web): Promise<string | null> {
   return reason === null ? null : w.t(VIEW_ONLY[reason])
 }
 type Next = () => Promise<Reply>
-const statusOf = (r: Reply): number => ('to' in r || 'back' in r ? 302 : (r.status ?? 200))
+const statusOf = (r: Reply): number =>
+  'to' in r || 'back' in r || 'handOver' in r ? 302 : (r.status ?? 200)
 async function support(w: Web, next: Next): Promise<Reply> {
   const reason = await supportRefusal(w.session.data())
   if (reason) return refuse(w, reason)
@@ -504,8 +525,8 @@ const flashErrors = (w: Web, bag: string, messages: Record<string, string[]>) =>
     [bag]: { format: ':message', messages: new Map(Object.entries(messages)) },
   })
 
-async function respond(w: Web, reply: Reply): Promise<unknown> {
-  const { response, request } = w.http
+async function respond(w: Web, reply: Exclude<Reply, { handOver: true }>): Promise<unknown> {
+  const { response } = w.http
   if ('page' in reply) {
     response.status(reply.status ?? 200)
     return render(w, reply.page, reply.props)
@@ -530,13 +551,9 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     )
   for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
   if (reply.toast) w.session.flash('toast', reply.toast)
-  // ‎auth‎ يسبق وسيطَ Inertia فتحويلُه يبقى 302
-  const see =
-    !('early' in reply) &&
-    request.header('x-inertia') &&
-    ['PUT', 'PATCH', 'DELETE'].includes(request.method())
+  // ووسيطُ Inertia يرفعها إلى 303 لطلبات PUT وPATCH وDELETE
   response
-    .status(see ? 303 : 302)
+    .status(302)
     .header('location', to)
     .header('content-type', 'text/html; charset=utf-8')
     .send('')
@@ -642,7 +659,9 @@ export const web =
         () => caught(w, () => handler(w))
       )
       try {
-        out = await respond(w, await chain())
+        const reply = await chain()
+        if ('handOver' in reply) return resume(ctx, w.session.data())
+        out = await respond(w, reply)
       } catch (e) {
         if (e instanceof NotPorted)
           ctx.response

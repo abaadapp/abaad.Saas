@@ -117,7 +117,7 @@ async function main() {
     const c = by.get(m.id); if (!c.length) { done[m.id] = 'غير مغطّاة'; continue }
     for (const n of c) plan.set(n, [...(plan.get(n) ?? []), m.id])
   }
-  const order = names.filter((n) => plan.has(n)), killed = new Map()
+  const only = opt('--names')?.split(','), order = names.filter((n) => plan.has(n) && (!only || only.some((w) => n.startsWith(w)))), killed = new Map()
   await world(actorsOf(await defs()), async () => {
     const real = new Map((await defs()).map((d) => [d.name, d]))
     for (const name of order) {

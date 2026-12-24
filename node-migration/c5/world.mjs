@@ -108,7 +108,9 @@ export function compare(l, n, gp) {
   if (l.status === 500 && n.status === 500) return []
   if (l.json?.trace && l.json.exception) { const { exception, file, line, trace, ...rest } = l.json; l = { ...l, json: rest } }
   const read = (r) => ({ ...r, json: r.json ? open(r.json) : r.json, page: r.page?.props ? { ...r.page, props: open(r.page.props) } : r.page })
-  return [...compareResponses(read(l), read(n), gp).diffs, ...(l.page && n.page && l.text[0] === '<' && n.text[0] === '<' ? deepDiff(shell(l.text), shell(n.text)).map((d) => ({ ...d, path: 'الغلاف' + d.path })) : [])]
+  // compareResponses يتخطّى Cache-Control؛ وتغذياتُ الصندوق وورقُه تعتمد no-store
+  const kept = (r) => [...new Set((r.headers['cache-control'] ?? 'no-cache, private').split(/, ?/))].sort().join(', '), stored = l.status < 300 && !l.page && kept(l) !== kept(n) ? [{ path: 'header.cache-control', laravel: kept(l), node: kept(n) }] : []
+  return [...stored, ...compareResponses(read(l), read(n), gp).diffs, ...(l.page && n.page && l.text[0] === '<' && n.text[0] === '<' ? deepDiff(shell(l.text), shell(n.text)).map((d) => ({ ...d, path: 'الغلاف' + d.path })) : [])]
 }
 /**
  * غلافُ صفحة HTML (compareResponses يقارن خصائصَ الصفحة وحدها): اللغةُ والاتّجاه والعنوان والوسومُ ورمزُ CSRF ومجموعةُ المسارات وجدولُها.

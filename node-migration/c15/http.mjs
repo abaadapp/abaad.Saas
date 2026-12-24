@@ -17,6 +17,7 @@ const T48 = 'c5'.repeat(24), T32 = 'c5'.repeat(16)
 const PUB = [`/pi/${T48}/pdf`, `/pi/${'x'.repeat(48)}/pdf`, `/q/${T48}/pdf`, `/q/${'x'.repeat(48)}/pdf`, '/q/short/pdf', `/sign/${T32}/pdf`, `/sign/${'x'.repeat(32)}/pdf`].filter((p) => ONLY.test(p))
 const ACTORS = ['guest', 'super', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'cashier_a', 'delivery_a', 'manual_a', 'bound_a', 'admin_b', 'suspended_a'].filter(() => R.length), bidOf = (k) => (k === 'admin_b' ? 2 : 1)
 const pages = (b) => (b.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, box = (b) => ((m) => (m ? [m[3] - m[1], m[4] - m[2]].map((x) => Math.round((x * 25.4) / 72)).join('×') : 'بلا'))(/\/MediaBox\s*\[\s*([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)/.exec(b))
+let shown = 0
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')) })
 const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d]))])
@@ -57,7 +58,7 @@ function compare([who, path, o], l, n) {
     if (Math.abs(pages(l.text) - pages(n.text)) === 1 && pages(l.text) >= 5 && /export\/pdf|export-pdf|finance\/pdf/.test(path)) edge++
     else if (pages(l.text) !== pages(n.text)) d.push(`صفحات ${pages(l.text)} ≠ ${pages(n.text)}`)
     if (box(l.text).split('×')[0] !== box(n.text).split('×')[0]) d.push(`مقاس ${box(l.text)} ≠ ${box(n.text)}`)
-  } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
+  } else if (l.status >= 400 && !l.json && !n.json) { shown++; const [a, b] = [hostUnify(l.text), hostUnify(n.text)]; if (a !== b) { let i = 0; while (a[i] === b[i]) i++; d.push(`صفحةُ ${l.status} (${a.length}/${b.length}) @${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} ≠ ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`) } } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
   count(path, name, d)
 }
 const orig = await q("select email, locale from users where email like '%@poc.test'")
@@ -89,4 +90,5 @@ try {
   await q('delete from activity_logs where id > $1', [first.a])
   for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
-console.log(`C15-HTTP pass=${pass} fail=${fail} · قوائمُ طويلة تفرق صفحةً: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)
+if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }
+console.log(`C15-HTTP pass=${pass} fail=${fail} · صفحاتُ رفضٍ متطابقةٌ كاملةً: ${shown} · قوائمُ طويلة تفرق صفحةً: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)

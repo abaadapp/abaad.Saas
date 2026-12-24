@@ -102,6 +102,8 @@ const SIGNED = /^v1\.([\w-]+)\.[\w-]{43}$/, SEALED = /^([\w-]+)\.[0-9a-f]{32}$/
 const open = (v, k = '') => typeof v === 'string'
   ? SIGNED.test(v) ? { ticket: { ...JSON.parse(Buffer.from(SIGNED.exec(v)[1], 'base64url')), n: '«n»', iat: 0, exp: 0, srv: 0 } } : k === 't' && SEALED.test(v) ? { seal: { ...JSON.parse(Buffer.from(SEALED.exec(v)[1], 'base64url')), c: 0 } } : k === 'updated_at' && /^\d\d:\d\d:\d\d$/.test(v) ? '«time»' : (k === 'from_at' || k === 'to_at') && Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 3e5 ? '«الآن»' : k === 'lastSeen' && /second|ثاني|ثوان/.test(v) ? '«ثوانٍ»' : v
   // أصنافُ الموسم في Laravel بلا ORDER BY (ترتيبُ الخطّة): تُقارَن مجموعةً
+  // أوراقُ البوتيك تُرتَّب بالشهر وحده في Laravel (C5-12): ورقتا الشهر الواحد بأيّ ترتيب، والشهورُ بترتيبها
+  : k === 'history' && Array.isArray(v) && v.every((x) => x?.period && x.id) ? v.map((x) => open(x)).sort((a, b) => (a.period === b.period ? a.id - b.id : 0))
   : k === 'product_ids' && Array.isArray(v) ? [...v].sort((a, b) => a - b) : Array.isArray(v) ? v.map((x) => open(x)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, open(x, n)])) : v
 /** APP_DEBUG مفعَّلٌ في المرجع وحده: يزيد على رسالة الخطأ أثرَها. وعطبُ 500 يُقارَن حالُه لا نصُّه */
 export function compare(l, n, gp) {

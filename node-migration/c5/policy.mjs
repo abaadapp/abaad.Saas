@@ -10,6 +10,8 @@ let failed = 0; const sheets = {}, foreign = new Map()
 const theirs = (r, d) => { const i = /^ردّ (\d+) header\.cache-control$/.exec(d.what)?.[1], path = i && r.laravel.replies[i].path; if (!path || path.startsWith('/pos') || d.node !== '«absent»') return false; const k = path.replace(/\?.*/, '').replace(/[A-Z]*-?\d[\w-]*/g, '…'); foreign.set(k, (foreign.get(k) ?? 0) + 1); return true }
 await world(actorsOf(all), async () => {
   for (const d of all) {
+    // في الصفحات ساعةٌ بالدقيقة: لا يبدأ سيناريو في آخرها فيقع أحدُ النظامين في التي تليها
+    const left = 60 - new Date().getSeconds(); if (left <= 15) await new Promise((ok) => setTimeout(ok, left * 1000 + 200))
     let r; try { const l = await side(L, d); r = judge(d, l, await side(N, d)); r.diffs = r.diffs.filter((x) => !theirs(r, x)); r.ok = !r.diffs.length; sheets[d.name] = (l.rows.boutique_settlements?.inserted ?? []).map((s) => `${s.rounding} ${s.commission} ${s.net}`).join(' | ') } catch (e) { r = { name: d.name, ok: false, diffs: [{ what: 'انقطع: ' + String(e.stack).slice(0, 300) }], statuses: [], node: [], wrote: '' } }
     if (!r.ok) failed++; if (!r.ok || verbose) print(r); if (verbose) console.log('   ورقة:', sheets[d.name])
   }

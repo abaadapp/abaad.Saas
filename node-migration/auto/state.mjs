@@ -67,8 +67,9 @@ export async function deltaOf(base, now) {
     const pk = m[t].pk; const keyOf = (r) => (pk.length ? pk.map((c) => r[c]).join('|') : JSON.stringify(r))
     const b = new Map((base[t] ?? []).map((r) => [keyOf(r), r])); const n = new Map(now[t].map((r) => [keyOf(r), r]))
     const d = { inserted: [], updated: [], deleted: [] }
-    for (const [k, r] of n) { if (!b.has(k)) d.inserted.push(r); else if (JSON.stringify(b.get(k)) !== JSON.stringify(r)) d.updated.push({ key: k, before: b.get(k), after: r }) }
-    for (const [k, r] of b) if (!n.has(k)) d.deleted.push(r)
+    const byKey = (x, y) => String(x.k).localeCompare(String(y.k), 'en', { numeric: true }) // ترتيب حتميّ بالمفتاح لا بترتيب الكومة الماديّ
+    for (const [k, r] of [...n].sort((x, y) => byKey({ k: x[0] }, { k: y[0] }))) { if (!b.has(k)) d.inserted.push(r); else if (JSON.stringify(b.get(k)) !== JSON.stringify(r)) d.updated.push({ key: k, before: b.get(k), after: r }) }
+    for (const [k, r] of [...b].sort((x, y) => byKey({ k: x[0] }, { k: y[0] }))) if (!n.has(k)) d.deleted.push(r)
     if (d.inserted.length || d.updated.length || d.deleted.length) out[t] = d
   }
   return out

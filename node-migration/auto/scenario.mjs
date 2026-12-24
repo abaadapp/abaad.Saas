@@ -5,7 +5,7 @@
 //   { name, actor:'admin_a', vars:{ branch:'select id from branches where … limit 1' }, steps:[ {method,path,body,form,files,headers,xhr} | {parallel:[step…]} ],
 //     expect?:{status}, normalise?:{ ignoreColumns:{table:[col]}, reason:'…' } }
 // السلاسل تقبل {{var}}. «المطبِّعات» (توحّد ما يختلف حتمًا) مسمّاة أدناه ومبرَّرة وتُطبع في كلّ تقرير.
-import { L, N, q, jarOf, fetchPage, gaps, compareResponses, RES, sha } from './lib.mjs'
+import { L, N, q, db, jarOf, fetchPage, gaps, compareResponses, RES, sha } from './lib.mjs'
 import { createBaseline, restoreBaseline, dropBaseline, dumpState, deltaOf, tableMeta } from './state.mjs'
 import { ledgerNew, stockNew } from './ledger.mjs'
 import { readdirSync, writeFileSync } from 'node:fs'
@@ -77,11 +77,13 @@ function diffDeltas(a, b) {
 const short = (x) => { const s = JSON.stringify(x); return s.length > 400 ? s.slice(0, 400) + '…' : s }
 const colDiff = (x, y) => { const a = x.after ?? x, b = y.after ?? y; return Object.keys({ ...a, ...b }).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) }
 
+/** نصوصُ الأخطاء كاملةً لا أسماءُ حقولها؛ وحدَه خطأُ القاعدة يُردّ إلى رمزه (sqlstate) — كما في C13 */
+const textsOf = (m) => Object.fromEntries(Object.entries(m ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, [v].flat().map((t) => /^SQLSTATE\[\w+\]/.exec(String(t))?.[0] ?? t)]))
 async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }
+  return { errors: textsOf(messages), toast: r.toast ?? null }
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }
@@ -103,11 +105,21 @@ async function runSide(side, def, vars, jar, mutate) {
     if (st.parallel) {
       const rs = await Promise.all(st.parallel.map((p) => runStep(base, jar, p, vars)))
       out.push({ parallel: rs.map((r) => ({ status: r.status, r })), flash: await flashOf(jar) })
+    } else if (st.hold) {
+      // قفلٌ حتميّ بين اتّصالين: يُمسك اتّصالٌ منفصل صفًّا (hold: SQL يقفله داخل معاملة مفتوحة) ثمّ يُطلق الطلب؛ إن كان الكود يقفل ذلك الصفّ لزم أن يبقى الطلب معلَّقًا طوال holdMs
+      // (r.held = 'waiting') ولا يتمّ إلّا بعد الإفراج (commit). طلبٌ لا يقفل الصفّ ينتهي فورًا (r.held = 'done') فيُكتشف الفرق عن Laravel.
+      const holder = await db.connect()
+      try {
+        await holder.query('begin'); await holder.query(subst({ sql: st.hold }, vars).sql)
+        const p = runStep(base, jar, st, vars); const early = await Promise.race([p.then(() => 'done'), new Promise((r) => setTimeout(() => r('waiting'), st.holdMs ?? 2500))])
+        await holder.query('commit'); const r = await p; r.held = early
+        out.push({ r, flash: await flashOf(jar) })
+      } finally { await holder.query('rollback').catch(() => {}); holder.release() }
     } else { const r = await runStep(base, jar, st, vars); out.push({ r, flash: await flashOf(jar) }) }
   }
   return out
 }
-const ro = (x) => ({ status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
+const ro = (x) => ({ held: x.held, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
 export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
@@ -137,7 +149,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]
     if (a.parallel) { // ترتيب الإنهاء غير حتميّ: تُقارَن مجموعة الحالات كمتعدّدة
       const sa = a.parallel.map((x) => x.status).sort().join(','), sb = b.parallel.map((x) => x.status).sort().join(','); if (sa !== sb) respDiffs.push({ step: i, path: 'parallel-statuses', laravel: sa, node: sb })
-    } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }) }
+    } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }); if (l.held !== n.held) respDiffs.push({ step: i, path: 'held-by-lock', laravel: l.held, node: n.held }) }
     if (a.flash && JSON.stringify(a.flash) !== JSON.stringify(b.flash)) respDiffs.push({ step: i, path: 'session-flash', laravel: short(a.flash), node: short(b.flash) })
   })
   if (JSON.stringify(live.laravel) !== JSON.stringify(live.node)) respDiffs.push({ step: -1, path: 'live-stamp', laravel: live.laravel, node: live.node })

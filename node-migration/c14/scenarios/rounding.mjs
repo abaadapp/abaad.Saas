@@ -1,0 +1,23 @@
+// C14 — «تقريبُ كلّ بند» (السياسةُ الوحيدة التي يقدر متجرٌ أن يشغّلها اليوم) في العمليّات نفسها: تسويةٌ وسدادُ قطعٍ واستردادُ رصيدٍ وخصمُ مطالبة، وشهرٌ فيه بيعٌ قبل التشغيل
+// وبعده. للمتجر 5 ولمتجرٍ عاديّ. النسبةُ والأسعارُ (‎12.35٪‎ من ‎1.115‎ و‎3.345‎) تُخرج بالتقريبين مبلغين مختلفين.
+export default function ({ id, add, get, post, P, json }) {
+  const B = `${P}/boutiques`, day = (n) => `'2026-03-${String(n).padStart(2, '0')} 10:00:00'`, month = { period: '2026-03' }
+  for (const [who, shop, branch, product, name] of [['admin_e', 5, 9, id.five, 'المتجر ٥'], ['admin_a', 1, id.b1, id.piece, 'متجرٌ عاديّ']]) {
+    const policy = `insert into settings (business_id, key, value) values (${shop}, 'accounting_policy.boutique_line_rounding', '2026-03-15T00:00:00+04:00')`
+    const order = (n, d) => `insert into orders (id, business_id, branch_id, number, status, payment_status, is_held, total, subtotal, ordered_at, channel) values (${n}, ${shop}, ${branch}, 'R-${n}', 'مكتمل', 'مدفوع', false, 30, 30, ${day(d)}, 'pos')`
+    const sold = (n, o, price, qty) => `insert into order_items (id, order_id, product_id, name, price, quantity, total, boutique_id, boutique_name, boutique_rate) values (${n}, ${o}, ${product}, 'قطعة ${n}', ${price}, ${qty}, ${price} * ${qty}, 7501, 'بوتيك', 12.35)`
+    const piece = (n, o, kind, amount) => `insert into boutique_component_dues (id, business_id, order_id, boutique_id, boutique_name, source, product_id, product_name, unit_price, unit_quantity, quantity, amount, occurred_at, period_at, kind) values (${n}, ${shop}, ${o}, 7501, 'بوتيك', 'addon', ${product}, 'زهرة', 1.115, 1, ${amount} / 1.115, ${amount}, ${day(3)}, ${day(3)}, '${kind}')`
+    const early = [order(7601, 3), ...[1.115, 3.345, 1.115, 1.115, 3.345].map((p, i) => sold(7611 + i, 7601, p, 1))], late = [order(7602, 20), ...[1.115, 1.115, 3.345, 2.225].map((p, i) => sold(7621 + i, 7602, p, i === 3 ? 3 : 1))]
+    const base = [`update businesses set boutiques_enabled = true, boutique_components_enabled = true where id = ${shop}`, `insert into boutiques (id, business_id, name, commission_rate, active, returns_terms_ref) values (7501, ${shop}, 'بوتيك التقريب', 12.35, true, 'بند ٤')`,
+      "select setval(pg_get_serial_sequence('boutique_settlements', 'id'), 7700)", ...early]
+    const act = (path, body, more) => post(`${B}/7501/${path}`, body, more), page = get(`${B}/7501?period=2026-03`), sums = get(`${B}/sales/summary?period=2026-03&boutique=7501`, undefined, json)
+    const old = [`insert into expenses (id, business_id, type, amount, status) values (7651, ${shop}, 'x', 8, 'مدفوع')`, `insert into boutique_settlements (id, business_id, boutique_id, number, period, gross, commission, net, expense_id, components_due) values (7690, ${shop}, 7501, 'BQ-OLD', '2026-02', 10, 2, 8, 7651, 0)`]
+    const note = (n, status, amount, sheet = 7690) => `insert into boutique_returns (id, business_id, boutique_id, boutique_settlement_id, order_id, order_item_id, source, name, rate, unit_price, quantity, gross, amount, returned_at, condition, condition_at, status) values (${n}, ${shop}, 7501, ${sheet}, 7601, 7611, 'edit', 'x', 12.35, ${amount}, 1, ${amount}, ${amount}, ${day(9)}, 'sellable', ${day(9)}, '${status}')`
+    add(`rounding/${name}: تسويةٌ وسدادُ القطع`, who, [act('settle', month), act('settlements/7701/pay', { method: 'نقدي' }), act('settlements/7701/pay', { method: 'نقدي' }), page, sums], { before: [...base, ...late, policy, piece(7631, 7601, 'due', 2.23), piece(7632, 7602, 'due', 1.115)] })
+    add(`rounding/${name}: استردادُ رصيد`, who, [act('settle', month), act('refund', { method: 'نقدي', amount: '1.115' }), act('refund', { method: 'تحويل' }), page], { before: [...base, policy, piece(7633, 7601, 'credit', -3.345)] })
+    add(`rounding/${name}: استلامُ مطالبةٍ وخصمُها`, who, [act('settle', month), act('returns/receipt', { amount: '0.335', method: 'نقدي', reference: 'سند' }), act('returns/offset', { settlement: 7701 }), act('returns/offset', { settlement: 7701 }), page], { before: [...base, policy, ...old, note(7641, 'claim', 1.115), note(7642, 'claim', 0.977)] })
+    add(`rounding/${name}: مرتجعٌ على البوتيك`, who, [act('settle', month), { ...act('returns/review', { note: 7643, bearer: 'boutique', why: 'سببٌ مكتوب' }), sql: note(7643, 'review', 0.977, 7701) }, page], { before: [...base, policy, ...old] })
+    add(`rounding/${name}: شهرٌ قبل التشغيل وبعده`, who, [act('settle', month), { ...sums, sql: [...late, policy].join('; ') }, act('settle', month), page, sums], { before: base })
+    add(`rounding/${name}: شُغّلت قبل أوّل تسويةٍ للشهر`, who, [sums, { ...act('settle', month), sql: policy }, page], { before: [...base, ...late] })
+  }
+}

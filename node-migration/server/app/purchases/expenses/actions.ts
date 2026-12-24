@@ -43,7 +43,7 @@ async function locked(x: Tx, trashed = false): Promise<Row> {
 async function failed(x: Tx, e: unknown, fallback = 'تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'): Promise<string> {
   let message: string | null = null
   try {
-    message = runtimeMessage(e)
+    message = runtimeMessage(x, e)
   } catch {
     console.error(e)
   }

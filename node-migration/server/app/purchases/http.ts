@@ -66,9 +66,9 @@ export function allow(x: Tx, ...actions: string[]): void {
   if (!actions.every((a) => x.may(PERM[a]))) throw new Abort(403)
 }
 /** ‎back()->withErrors([$field => …])‎ لما تلتقطه catch (RuntimeException) */
-export const refusal = (field: string, e: unknown, input = false): Reply => ({
+export const refusal = (x: Tx, field: string, e: unknown, input = false): Reply => ({
   back: true,
-  errors: { [field]: runtimeMessage(e) },
+  errors: { [field]: runtimeMessage(x, e) },
   ...(input ? {} : { input: false }),
 })
 

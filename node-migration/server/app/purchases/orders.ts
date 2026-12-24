@@ -393,8 +393,8 @@ export async function hideUnit(x: Tx, request: LaravelRequest): Promise<Reply> {
 }
 
 /** ReceiveRefused: خبرٌ يُقال، أو خطأٌ على النموذج */
-const refused = (e: unknown): Reply =>
-  e instanceof ReceiveRefused && e.tone === 'info' ? back({ msg: e.message, type: 'info' }) : { back: true, errors: { receive: runtimeMessage(e) }, input: false }
+const refused = (x: Tx, e: unknown): Reply =>
+  e instanceof ReceiveRefused && e.tone === 'info' ? back({ msg: e.message, type: 'info' }) : { back: true, errors: { receive: runtimeMessage(x, e) }, input: false }
 
 export async function receive(x: Tx, request: LaravelRequest): Promise<Reply> {
   allow(x, 'RECEIPT_CREATE')
@@ -416,7 +416,7 @@ export async function receive(x: Tx, request: LaravelRequest): Promise<Reply> {
   } catch (e) {
     if (!(e instanceof ReceiveRefused)) throw e
     forgetFile(stored)
-    return refused(e)
+    return refused(x, e)
   }
 }
 export async function approveReceipt(x: Tx): Promise<Reply> {
@@ -426,7 +426,7 @@ export async function approveReceipt(x: Tx): Promise<Reply> {
     await Receipts.approve(x, note)
   } catch (e) {
     if (!(e instanceof ReceiveRefused)) throw e
-    return refused(e)
+    return refused(x, e)
   }
   return back({ msg: x.__('اعتُمد الاستلام :n — دخلت البضاعة المخزون', { n: note.number }), type: 'success' })
 }

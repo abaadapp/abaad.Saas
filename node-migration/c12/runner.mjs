@@ -53,6 +53,13 @@ async function send(baseUrl, step, dflt) {
   }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
+/**
+ * `fault`: عطلُ كتابةٍ في القاعدة نفسها، يقع على الجهتين سواء — مُشغّلٌ على جدولٍ يرفض أوّلَ `times` كتابة (العدّادُ متسلسلةٌ لا يعيدها التراجع).
+ * `code` ‏23505 = تصادمُ قيدٍ فريد (retry/attempt)، و23514 = عطلٌ لا يُتوقَّع (500، ولا يُكتب شيء)
+ */
+const plantFault = ({ table, on = 'insert', when = '', times = 1e9, code = '23514' }) => q(`create sequence c12_faults;
+  create function c12_fault() returns trigger language plpgsql as $$ begin if nextval('c12_faults') <= ${times} then raise exception 'c12 fault' using errcode = '${code}'; end if; return new; end $$;
+  create trigger c12_fault before ${on} on "${table}" for each row ${when ? `when (${when})` : ''} execute function c12_fault()`)
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
@@ -64,7 +71,8 @@ export async function side(baseUrl, def) {
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  if (def.fault) await plantFault(def.fault)
+  try { for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
   for (const r of replies.flat()) settle(r)
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
@@ -96,6 +104,8 @@ export function compare(def, l, n) {
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }
+  if (def.fault) for (const s of [l, n]) s.sessions = JSON.parse(JSON.stringify(s.sessions).replace(/SQLSTATE\[(\w+)\](?:[^"\\]|\\.)*/g, 'SQLSTATE[$1]')) // C12-9: نصُّ الاستعلام لا يُعاد في Node؛ يُقارَن الرمزُ وموضعُه
+  if (def.fault) l.replies.flat().forEach((a, i) => { const b = n.replies.flat()[i]; if (a.status === 500 && b?.status === 500) for (const r of [a, b]) Object.assign(r, { text: '', json: null, page: null, headers: {}, ctype: '', location: null }) }) // نصُّ 500: صفحةُ تنقيحٍ في المرجع (APP_DEBUG)
   // APP_DEBUG=true في المرجع المحلّيّ وحده يزيد أثرَ الاستثناء على ردّ JSON؛ الإنتاج يردّ الرسالة وحدها
   for (const a of l.replies.flat()) if (a.json?.trace && a.json.exception) for (const k of ['exception', 'file', 'line', 'trace']) delete a.json[k]
   // سباقٌ في أرشفة PDF بعد السداد المتزامن (LARAVEL-DIFFERENCES، C12-1): أثرُه سطرُ سجلٍّ زائدٌ غيرُ حتميّ عند Laravel وحده

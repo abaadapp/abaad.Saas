@@ -17,7 +17,7 @@ import * as Billing from './billing.js'
 import * as Companies from './companies.js'
 import * as Crm from './crm.js'
 import { decryptString, encryptString } from './crypt.js'
-import { attempt, DomainException, filled, int, invalid, iso, JU, json, mbLen, mbSub, now, num, parse, random, routeUrl, stamp, str, trim, truthy, type Casts, type P, type Row } from './ctx.js'
+import { attempt, DomainException, filled, int, invalid, iso, JU, json, mbLen, mbSub, NotFound, now, num, parse, random, routeUrl, stamp, str, trim, truthy, type Casts, type P, type Row } from './ctx.js'
 import { nextNumber as nextInvoice } from './cycle.js'
 import { billingSnapshot, designSnapshot, paperLanguage, phpBool, provider, validDays } from './design.js'
 import { AGREEMENT, agreementErrors, record } from './editor.js'
@@ -86,6 +86,7 @@ export async function save(x: P, input: any, by: By, existing: Row | null, clien
     company_name: business.name ?? null, owner_name: owner.name ?? null, phone: phoneOf(payload), email: owner.email ?? null, plan_id: sub.plan_id ?? null, subscription_mode: sub.mode ?? null, cycle: sub.cycle ?? null,
     total: quote?.total ?? null, renewal_amount: quote?.renewal ?? null, payload,
   }
+  const unkept = (): never => { throw new NotFound('signup_requests', '') } // firstOrFail
   const byKey = () => x.one('select * from signup_requests where client_key = $1 limit 1', [clientKey])
   if (!existing) {
     const dup = clientKey !== null ? await byKey() : null
@@ -96,7 +97,7 @@ export async function save(x: P, input: any, by: By, existing: Row | null, clien
       return r
     })
     // Laravel يردّ النموذجَ المُنشأ بلا إعادة قراءة: ما تكتبه القاعدةُ افتراضًا (الأحوال) يصل الشاشةَ null في هذا الردّ وحده
-    return made ? { ...made, approval_status: null, payment_status: null, document_status: null, send_status: null, settlement_status: null } : (await byKey())!
+    return made ? { ...made, approval_status: null, payment_status: null, document_status: null, send_status: null, settlement_status: null } : (await byKey()) ?? unkept()
   }
   return x.tx(async () => {
     const r = await locked(x, existing.id)

@@ -35,7 +35,7 @@ export const back = (msg?: string, type = 'success', errors?: Record<string, str
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
 const MODEL: Record<string, string> = {
   businesses: 'Business', plans: 'Plan', invoices: 'Invoice', subscriptions: 'Subscription', subscription_addons: 'SubscriptionAddon', addon_orders: 'AddonOrder', business_addons: 'BusinessAddon',
-  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
+  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
 }
 /** C12-3 — فرقٌ مقصودٌ عن Laravel: كلمةُ مرور المالك لا تُكتب في الجلسة. Laravel يحفظها نصًّا في `_old_input` عند رفض النموذج (dontFlash لا يعرف `login_password`) */
 const SECRETS = ['login_password']

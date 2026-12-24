@@ -34,6 +34,7 @@ export class SupplierBillMode {
         ['value']
       )
     } catch (err: any) {
+      err = R.caught(err)
       {
         return null
       }

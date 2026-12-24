@@ -1,4 +1,5 @@
 /** C15 — سياقُ الرسم: ما هو في Laravel حالةٌ عامّة (اللغة، القارئ، الطلب، القاعدة، الآن) لكلّ طلبٍ على حدة */
+import { Gap } from './core.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Pool, PoolClient } from 'pg'
 
@@ -26,7 +27,7 @@ export const withCtx = <A>(c: Ctx, f: () => Promise<A>): Promise<A> =>
   als.run({ memo: new Map(), session: new Map(), ...c }, f)
 export function ctx(): Ctx {
   const c = als.getStore()
-  if (!c) throw new Error('C15: رسمٌ بلا سياق — لُفَّه بـwithCtx')
+  if (!c) throw new Gap('C15: رسمٌ بلا سياق — لُفَّه بـwithCtx')
   return c
 }
 export const clock = (): number => ctx().now ?? Date.now() + 4 * 3600 * 1000

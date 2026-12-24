@@ -1,6 +1,6 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
 import { clock, ctx } from './ctx.js'
-import { m, num, PhpError } from './core.js'
+import { m, num, PhpError, Gap } from './core.js'
 const DAY = 86400000
 const OFF = 4 * 3600 * 1000
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -138,7 +138,7 @@ export class Carbon {
         // حرفٌ مهرَّب: كما هو
         c = f[++i]
         rx += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-      } else if (/[A-Za-z]/.test(c) && !tok[c]) throw new Error('C15: createFromFormat ' + f)
+      } else if (/[A-Za-z]/.test(c) && !tok[c]) throw new Gap('C15: createFromFormat ' + f)
       else if (tok[c]) {
         names.push(c)
         rx += tok[c]
@@ -319,7 +319,7 @@ export class Carbon {
           out += `${this.format('Y-m-d\\TH:i:s')}${off}`
           break
         default:
-          if (/[A-Za-z]/.test(c)) throw new Error('date format ' + c)
+          if (/[A-Za-z]/.test(c)) throw new Gap('date format ' + c)
           out += c
       }
     }

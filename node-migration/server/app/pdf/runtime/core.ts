@@ -100,7 +100,7 @@ export function toJs(x: any): any {
 }
 /** من قرأ وعدًا لم يُنتظَر فخطؤه في المولِّد — يُقال لا يُطبع */
 const guard = (x: any) => {
-  if (x instanceof Promise) throw new Error('C15: وعدٌ لم يُنتظَر')
+  if (x instanceof Promise) throw new Gap('C15: وعدٌ لم يُنتظَر')
 }
 export const cp = (x: any): any => (x instanceof PArr ? x.copy() : x)
 export const vals = (x: any): any[] =>
@@ -114,7 +114,7 @@ export function* each(x: any): Iterable<[any, any]> {
   else if (typeof x[Symbol.iterator] === 'function') {
     let i = 0
     for (const v of x) yield [i++, v]
-  } else throw new Error('foreach on ' + typeof x)
+  } else throw new Gap('foreach on ' + typeof x)
 }
 export function at(x: any, k: any): any {
   guard(x)
@@ -126,7 +126,7 @@ export function at(x: any, k: any): any {
     return i < 0 ? null : b.subarray(i, i + 1).toString('latin1') || null
   }
   if (typeof x.offsetGet === 'function') return x.offsetGet(k) ?? null
-  throw new Error('at() on ' + cls(x))
+  throw new Gap('at() on ' + cls(x))
 }
 /** $b[k1][k2] = v — ينسخ المستويات الداخليّة (قيمٌ لا مراجع) */
 export function put(b: any, keys: any[], v: any): any {
@@ -136,7 +136,7 @@ export function put(b: any, keys: any[], v: any): any {
       b.offsetSet(keys[0], v)
       return b
     }
-    throw new Error('put() on ' + cls(b))
+    throw new Gap('put() on ' + cls(b))
   }
   if (keys.length === 1) b.set(keys[0], v ?? null)
   else {
@@ -200,7 +200,7 @@ export function num(x: any): number {
   }
   guard(x)
   if (x instanceof PArr) return x.size ? 1 : 0
-  throw new Error('num() on ' + cls(x))
+  throw new Gap('num() on ' + cls(x))
 }
 export const int = (x: any): number => {
   const n = Math.trunc(num(x))
@@ -277,7 +277,7 @@ export function cmp(a: any, b: any): number {
   if (typeof a.__toString === 'function' && typeof b === 'string') return strcmp(a.__toString(), b)
   if (typeof b.__toString === 'function' && typeof a === 'string') return strcmp(a, b.__toString())
   if (a === b) return 0
-  throw new Error(`cmp ${cls(a)} ${cls(b)}`)
+  throw new Gap(`cmp ${cls(a)} ${cls(b)}`)
 }
 export function eq(a: any, b: any): boolean {
   if (a instanceof PArr && b instanceof PArr)
@@ -298,6 +298,16 @@ export function same(a: any, b: any): boolean {
 }
 
 // ── الكائنات
+/** عجزٌ في المترجم أو في مكتبته، لا استثناءُ PHP: يعلو حتّى يُرى، ولا يلتقطه ‎catch‎ منقولٌ من Laravel */
+export class Gap extends Error {}
+/**
+ * أوّلُ سطرٍ في كلّ ‎catch‎ مولَّد. ‎catch (Throwable)‎ في Laravel يلتقط ما يرميه PHP: استثناءاتِه وأخطاءَ القاعدة والقرص والمحرّك.
+ * وعجزُ المترجم أو خطأٌ في شيفرتنا ليس منها: كان يُبلع هنا فتُقرأ كلُّ سياسةٍ محاسبيّة «مطفأة» بصمت.
+ */
+export const caught = (e: any): any => {
+  if (e instanceof Gap || e instanceof TypeError || e instanceof ReferenceError || e instanceof SyntaxError || e instanceof RangeError) throw e
+  return e
+}
 export class PhpError extends Error {
   constructor(
     public kind: string,
@@ -415,7 +425,7 @@ export function fn(f: any): (...a: any[]) => any {
     return (...a) => target[name](...a)
   }
   if (typeof f?.__invoke === 'function') return (...a) => f.__invoke(...a)
-  throw new Error('callable? ' + cls(f))
+  throw new Gap('callable? ' + cls(f))
 }
 /** يقود مولِّدًا: متزامنٌ ما لم يَرِد وعد، فإن ورد صار وعدًا — به تعمل array_map وusort وCollection بدوالَّ تبلغ القاعدة */
 export function run<A>(g: Generator<any, A, any>): any {

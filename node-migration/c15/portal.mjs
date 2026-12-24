@@ -4,6 +4,7 @@ import './ts.mjs'
 import { createHash, createHmac } from 'node:crypto'
 import { request } from 'node:http'
 import { L, N, q, db } from '../auto/lib.mjs'
+import { headerDiff } from './headers.mjs'
 const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey, appKeyRaw } = await import('../server/app/t4/env.ts')
 const HOST = 'ribbon.abaadapp.om', sha = (s) => createHash('sha256').update(s).digest('hex'), secret = createHmac('sha256', appKeyRaw).update('ribbon-customer-portal').digest(), phash = (p) => createHmac('sha256', secret).update('phone|' + p).digest('hex')
 const get = (base, path, { cookie, headers = {}, host = HOST } = {}) => new Promise((ok, no) => { const r = request(base + path, { headers: { Host: host, Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}), ...headers } }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, h: res.headers, body: Buffer.concat(b) })) }); r.on('error', no); r.end() })
@@ -32,8 +33,7 @@ try {
   const one = async (name, path, o) => {
     const out = [], w = []; for (const b of [L, N]) { await reset(); out.push(await get(b, path, o)); await new Promise((z) => setTimeout(z, 40)); w.push(await state()) }
     const [l, n] = out, d = []; if (l.status !== n.status) d.push(`الحالة ${l.status} ≠ ${n.status}`)
-    for (const h of ['content-type', 'content-disposition', 'content-security-policy', 'x-robots-tag', 'cache-control', 'pragma', 'location', 'retry-after']) { if (h === 'cache-control' && l.status === 404 && !l.h['x-robots-tag'] && !n.h['x-robots-tag']) continue // لا مسارَ أصلًا: ردُّ الخادم العامّ لا ردُّ البوّابة
-      const f = (x) => (h === 'cache-control' ? x?.split(', ').sort().join() : h === 'content-type' ? x?.toLowerCase() : x)?.replace(/nonce-[\w-]+/, 'nonce'); if (f(l.h[h]) !== f(n.h[h])) d.push(`${h}: ${l.h[h]} ≠ ${n.h[h]}`) }
+    if (!(l.status === 404 && !l.h['x-robots-tag'] && !n.h['x-robots-tag'])) d.push(...headerDiff(l.h, n.h)) // وإلّا فلا مسارَ أصلًا: ردُّ الخادم العامّ لا ردُّ البوّابة
     if (l.h['content-type']?.includes('pdf')) { const c = (b) => (b.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length; if (c(l.body) === c(n.body) + 1) tail++ // mPDF يرمي رمزَ QR وحده إلى صفحةٍ أخيرة فارغة (PDF-CUTOVER §3 بند 3) — يُعدّ ويُطبع
       else if (c(l.body) !== c(n.body)) d.push(`صفحات ${c(l.body)} ≠ ${c(n.body)}`) }
     else if (l.h['content-type']?.includes('json')) { if (JSON.parse(l.body).message !== JSON.parse(n.body).message) d.push(`رسالة ${JSON.parse(l.body).message} ≠ ${JSON.parse(n.body).message}`) }

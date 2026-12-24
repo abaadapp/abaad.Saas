@@ -2,6 +2,7 @@
 import { createHmac } from 'node:crypto'
 import forms from './scenarios_forms.mjs'
 import policies from './scenarios_policies.mjs'
+import rounding from './scenarios_rounding.mjs'
 import once from './scenarios_once.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
@@ -412,6 +413,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('gateway/حفظٌ بلا تغيير', 'admin_a', post(G, { public_key: 'pk_fake', card_integration_id: '1', secret_key: 'sk_fake', hmac_secret: 'c6-hmac-1', api_key: 'ak_fake', mode: 'live', active: true }))
   add('gateway/بلا صلاحيّة', 'c6_view', [get(G), post(G, keys)])
   forms(id, add, { post, put, del, get, en })
+  rounding(add, { post, get })
   if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S
 }

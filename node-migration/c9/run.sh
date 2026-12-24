@@ -15,6 +15,8 @@ step services node c9/services.mjs
 step pages node c9/pages.mjs
 step front node c9/front.mjs
 step variants node c9/front.mjs --variants
+step https node c9/https.mjs
+step https-variants node c9/https.mjs --variants "كما بُذر|قائمة|هدايا|محجوز|نطاق"
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step posted-once node c9/posted_once.mjs
 step policies node c9/policies.mjs   # السياساتُ المحاسبيّة مفتوحةً، وطفرتا المحلّل

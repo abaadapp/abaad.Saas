@@ -28,7 +28,6 @@ import { HttpException, Response, View } from './runtime/facades.js'
 import { disposition } from './ascii.js'
 import { Req } from './runtime/request.js'
 import { cookie, close, open, type Visit } from '../../website/front/session.js'
-import { preloaded } from './vite.js'
 import { classOf } from './runtime/eloquent.js'
 import './generated/models.js'
 
@@ -141,8 +140,6 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
   head(ctx, r)
   const type = String(r.headers.get('content-type') ?? 'text/html')
   if (/^text\//i.test(type) && !/charset/i.test(type)) ctx.response.header('content-type', `${type}; charset=utf-8`) // ‎Response::prepare‎ في Symfony
-  const links = preloaded.get(ctx)
-  if (links) ctx.response.header('link', links.join(', '))
   if (r.stream) ctx.response.header('content-disposition', disposition(r.stream.file))
   if (r.headers.get('content-type') === '') { ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
   return ctx.response.status(r.status).send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))

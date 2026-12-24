@@ -1,10 +1,10 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { WhatsAppMedia } from './WhatsAppMedia.js'
-import { SupportMessage } from './SupportMessage.js'
-import { WhatsAppPhone } from './WhatsAppPhone.js'
-import { Contention } from './Contention.js'
 import { User } from './User.js'
+import { WhatsAppPhone } from './WhatsAppPhone.js'
+import { SupportMessage } from './SupportMessage.js'
+import { Contention } from './Contention.js'
 import { SupportConversation } from './SupportConversation.js'
 import { Support } from './Support.js'
 import { R, F } from '../../runtime/index.js'
@@ -54,6 +54,21 @@ $name = ((("whatsapp-" + R.s(R.call(F.now(), "format", ["Ymd-His"]))) + ".") + R
 return R.l((($caption !== "") ? F.mb_substr($caption, 0, 5000) : (($type === "image") ? F.__("[صورة]") : F.__("[ملفّ]"))), R.m(["contents", R.s(R.at($download, "contents"))], ["mime", $mime], ["name", $name]));
   }
 
+  static async reach(): Promise<any> {
+let $seen: any, $total: any, $user: any, $digits: any; 
+$seen = R.l();
+$total = 0;
+L1: for (const [, v1] of R.each((await R.call(R.call(User.query(), "whereNotNull", ["business_id"]), "get", [R.l("id", "phone")])))) {
+$user = v1;
+(($total = R.num($total) + 1) - 1);
+$digits = WhatsAppPhone.normalize(R.prop($user, "phone"));
+if (($digits != null)) {
+$seen = R.put($seen, [$digits], R.cp(R.add((R.at($seen, $digits) ?? 0), 1)));
+}
+}
+return R.m(["reachable", F.count(F.array_filter(R.cp($seen), (($n: any): any => { $n = R.int($n); return ($n === 1) })))], ["total", $total], ["ambiguous", F.count(F.array_filter(R.cp($seen), (($n: any): any => { $n = R.int($n); return (R.cmp($n, 1) > 0) })))]);
+  }
+
   static async receive($connection: any, $message: any): Promise<any> {
 let $wamid: any, $user: any, $phone: any, _t1: any, $body: any, $file: any; 
 if ((!R.t(R.prop($connection, "supports_inbox")) || !R.t((await R.call($connection, "isUsable", []))))) {
@@ -82,8 +97,8 @@ if (($digits == null)) {
 return null;
 }
 $matches = R.l();
-L1: for (const [, v1] of R.each((await R.call(R.call(R.call(User.query(), "whereNotNull", ["business_id"]), "whereNotNull", ["phone"]), "cursor", [])))) {
-$user = v1;
+L2: for (const [, v2] of R.each((await R.call(R.call(R.call(User.query(), "whereNotNull", ["business_id"]), "whereNotNull", ["phone"]), "cursor", [])))) {
+$user = v2;
 if (R.same(WhatsAppPhone.normalize(R.prop($user, "phone")), $digits)) {
 $matches = R.put($matches, [R.NEXT], R.cp($user));
 }

@@ -8,6 +8,7 @@ import { expectsJson } from '../core/validation/http.js'
 import { handle, type LaravelRequest } from '../core/validation/index.js'
 import { localeFor, renderShell } from '../controllers/t4_controller.js'
 import { NotPorted } from '../t3/sale.js'
+import { sealHeaders } from '../settings/headers.js'
 import { redirect, sendError } from '../settings/http.js'
 import { amendSession } from '../settings/session.js'
 import { db, laravelBase } from '../t4/env.js'
@@ -37,7 +38,7 @@ export const back = (msg?: string, type = 'success', errors?: Record<string, str
 /** اسمُ النموذج كما تكتبه رسالةُ findOrFail */
 const MODEL: Record<string, string> = {
   businesses: 'Business', plans: 'Plan', invoices: 'Invoice', subscriptions: 'Subscription', subscription_addons: 'SubscriptionAddon', addon_orders: 'AddonOrder', business_addons: 'BusinessAddon',
-  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', business_purges: 'PurgeRun', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User',
+  platform_documents: 'PlatformDocument', platform_document_templates: 'PlatformDocumentTemplate', signup_requests: 'SignupRequest', crm_leads: 'CrmLead', business_purges: 'PurgeRun', signup_request_documents: 'SignupRequestDocument', platform_attachments: 'PlatformAttachment', users: 'User', sectors: 'Sector',
 }
 /** C12-3 — فرقٌ مقصودٌ عن Laravel: كلمةُ مرور المالك لا تُكتب في الجلسة. Laravel يحفظها نصًّا في `_old_input` عند رفض النموذج (dontFlash لا يعرف `login_password`) */
 const SECRETS = ['login_password']
@@ -49,8 +50,11 @@ function withoutSecrets(request: Req): void {
 export const missing = (e: NotFound): string => { const id = e.id ?? ''; return `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}` }
 export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 'super'): Promise<unknown> {
   const write = !['GET', 'HEAD'].includes(ctx.request.method()), wantsJson = expectsJson((n) => ctx.request.header(n))
+  let inside = false
+  sealHeaders(ctx, () => inside)
   if (write) { const a = await resolveLaravelAuth(ctx.request.header('cookie')); if (!csrfOk(ctx, a.session)) return sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const g = await platformGuard(ctx, ctx.route!.name!, kind)
+  inside = !('guest' in g)
   if ('stop' in g) return g.stop
   const { user, session } = g as any, sid = (g as any).sid as string, locale = await localeFor(user, session)
   const actor = { ...user, id: Number(user.id), business_id: user.business_id === null ? null : Number(user.business_id) }

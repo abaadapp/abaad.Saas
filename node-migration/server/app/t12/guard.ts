@@ -58,8 +58,8 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     else refreshCookies(ctx, auth.cookies)
   }
   // الوسيط auth: من يتوقّع JSON يأخذ 401 لا تحويلًا
-  if (!user && expectsJson(ctx)) return { stop: ctx.response.status(401).header('Content-Type', 'application/json').send(phpJson({ message: 'Unauthenticated.' })) }
-  if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
+  if (!user && expectsJson(ctx)) return { stop: ctx.response.status(401).header('Content-Type', 'application/json').send(phpJson({ message: 'Unauthenticated.' })), guest: true }
+  if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')), guest: true }
 
   // CheckRole: super_admin يمرّ دائمًا؛ وإلّا الدور المذكور فقط
   const roles = kind === 'sales' ? ['platform_sales'] : ['super_admin']

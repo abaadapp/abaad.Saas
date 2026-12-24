@@ -17,6 +17,7 @@ step front node c9/front.mjs
 step variants node c9/front.mjs --variants
 for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step posted-once node c9/posted_once.mjs
+step policies node c9/policies.mjs   # السياساتُ المحاسبيّة مفتوحةً، وطفرتا المحلّل
 step posted-once-mutant node c9/posted_once.mjs --mutant
 step images node c9/images.mjs
 step contact-mail bash c9/contact_mail.sh

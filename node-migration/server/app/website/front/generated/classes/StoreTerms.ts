@@ -39,6 +39,7 @@ $lang = (((R.at($stamp, "lang") ?? "ar") === "en") ? "en" : "ar");
 try {
 $at = R.call(Carbon.parse(R.s((R.at($stamp, "at") ?? ""))), "setTimezone", [F.config("app.timezone")]);
 } catch (err: any) {
+R.fatal(err);
 {
 $at = F.now();
 }

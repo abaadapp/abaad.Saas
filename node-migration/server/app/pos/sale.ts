@@ -14,11 +14,11 @@ import { LedgerRefused } from '../console/support/ledger.js'
 import { mayShare } from '../orders/support/portal.js'
 import * as RC from '../reports/money.js'
 import { filled, fl, r3 } from '../reports/php.js'
-import { servicePurchased } from '../settings/business.js'
 import * as P from '../settings/permissions.js'
-import { conn, scalar } from './support/conn.js'
+import { conn } from './support/conn.js'
 import { baisa } from '../t3/money.js'
 import { quote, type Rules } from '../t3/loyalty.js'
+import { released } from '../invoices/guided.js'
 import { NotPorted } from '../t3/sale.js'
 import { phpTrim } from '../t5/php.js'
 import { units } from '../t5/round.js'
@@ -36,6 +36,7 @@ import * as Loyalty from './support/loyalty.js'
 import { afterCollected, assertAllowed, collect, invoiceFor } from './support/on_account.js'
 import * as Shop from './support/shop.js'
 import * as Ticket from './support/ticket.js'
+import * as WhatsApp from './support/whatsapp.js'
 import { working, type Row, type Work } from './support/work.js'
 import { heldOrder, money, reportCtx } from './writes.js'
 
@@ -190,12 +191,6 @@ async function reviewOffline(x: Work, r: Rules, order: Row, redeem: Redeem, spen
   await x.log('updated', `بيعة ${order.number} وصلت بعد انقطاع وفيها مخالفةٌ ماليّة تحتاج مراجعة (${reasons.join('، ')}${context ? ' — ' + context : ''})`, { subjectId: order.id, subjectType: 'order' })
 }
 
-/** ما يتبع البيعةَ من رسالة واتساب: طلبٌ مجدولٌ في متجر ريبون وحده، وأتمتتُه مشغّلة */
-async function noWhatsApp(c: Ctx, status: string) {
-  if (status !== C.STATUS.PENDING || !(C.WHATSAPP.RIBBON as number[]).includes(c.bid) || !c.shop.business.whatsapp_enabled || !servicePurchased(c.shop)) return
-  if ((await scalar('select value from settings where business_id is null and key = $1 limit 1', [C.WHATSAPP.GLOBAL_KEY])) === '1') throw new NotPorted('WhatsAppAutomation: رسالةُ «استلام الطلب» لطلبٍ مجدول')
-}
-
 type Done = { order: Row; loyalty: { earned: number; redeemed: number; balance: number | null } }
 async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: Cashier.Attribution): Promise<Done> {
   let collected: number | null = null
@@ -252,7 +247,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     if (!Shop.paymentMethods(s).includes(method)) throw refuse(c, { payment_method: c.t('اختر وسيلة الدفع.') })
 
     const status = scheduled ? C.STATUS.PENDING : C.STATUS.COMPLETED
-    await noWhatsApp(c, status)
+    if (scheduled) WhatsApp.assertQueues(c)
     const cashier = await Cashier.nameOf(c, as)
     const cashierId = await Cashier.idOf(c, as)
     const bank = [C.PAY.CARD, C.PAY.TRANSFER].includes(method) ? (c.device?.business_id === c.bid ? c.device.bank_account_id : null) ?? (await x.one('select id from bank_accounts where business_id = $1 order by is_primary desc, id limit 1', [c.bid]))?.id ?? null : null
@@ -294,6 +289,7 @@ async function completeSale(x: Work, c: Ctx, d: Row, till: Ticket.Verdict, as: C
     }
     return { order, loyalty: points }
   })
+  if (done.order.status === C.STATUS.PENDING) await WhatsApp.announce(x, c, done.order)
   if (collected !== null) await afterCollected(x, c, collected)
   return done
 }
@@ -331,7 +327,8 @@ export async function checkout(c: Ctx, request: LaravelRequest): Promise<Reply> 
   if (before) return duplicate(before)
 
   const sold: { customer: boolean } = { customer: false }
-  const reply = await working(c, async (x): Promise<Reply> => {
+  // ‎released‎: جوابُ طلب واتساب الآليّ الذي سدّدته البيعة يُكتب بعد أن يُحرَّر اتّصالُ الطلب (C6)
+  const reply = await released(() => working(c, async (x): Promise<Reply> => {
     const token = (d.till_ticket ?? null) as string | null
     const ms = (v: unknown) => ((v ?? null) === null ? null : intOf(v))
     const till: Ticket.Verdict = !L.truthy(d.replay)
@@ -355,7 +352,7 @@ export async function checkout(c: Ctx, request: LaravelRequest): Promise<Reply> 
     await notifyNewOrder(x, c, order)
     sold.customer = order.customer_id !== null
     return { json: { ok: true, invoice: order.number, total: fl(order.total), points_earned: loyalty.earned, points_redeemed: loyalty.redeemed, points_balance: loyalty.balance } }
-  })
+  }))
   // رابطُ حساب العميل في الردّ (Portal::sale) — بعد أن يُعاد الاتّصال: وحدةُ C8 تقرأ من المجمع
   if (sold.customer && 'json' in reply && (await mayShare(c as any))) Object.assign(reply.json as Row, { portal: { url: C.PORTAL_URL } })
   return reply

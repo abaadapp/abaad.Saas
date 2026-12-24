@@ -22,20 +22,30 @@ async function fill(name, uri, bid) {
 let pass = 0; const bad = [], seen = {}
 const check = (tag, ok, detail) => (ok ? pass++ : bad.push(`${tag}: ${String(detail).replace(/\s+/g, ' ').slice(0, 420)}`))
 const page = (html) => hostUnify(html).replace(/(csrf-token" content=")[^"]+/g, '$1').replace(/nonce="[^"]+"/g, '').trim()
+/** ساعةُ النسخة الاحتياطيّة في اسمها ومتنها: الشكلُ واحدٌ والفرقُ لا يتجاوز دقيقة، ثمّ تُوحَّد */
+function clock(l, n, from) {
+  const NAME = /backup-\d+-(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)(\d\d)/, a = l.h['content-disposition']?.match(NAME), b = n.h['content-disposition']?.match(NAME); if (!a || !b) return
+  const t = (m) => Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}Z`), [x, y] = [l, n].map((r) => r.buf.toString().match(/"exported_at": "([^"]+)"/)); if (!x || !y || Math.abs(t(a) - t(b)) > 60000 || Math.abs(Date.parse(x[1]) - Date.parse(y[1])) > 60000) return
+  n.h['content-disposition'] = n.h['content-disposition'].replace(b[0], a[0].replace(/-\d+-/, b[0].match(/-\d+-/)[0])); n.buf = Buffer.from(n.buf.toString().replace(y[0], x[0]))
+  // وسطرُ «نزّل نسخة» الذي كتبه كلُّ نظامٍ لنفسه داخلٌ في النسخة: رقمُه ووقتُه له، وما بقي منه يُقارَن
+  for (const r of [l, n]) r.buf = Buffer.from(r.buf.toString().replace(/"id": (\d+),(?=\s+"business_id": \d+,\s+"user_id": \d+,\s+"user_name")([\s\S]*?\n        \})/g, (all, id, rest) => (Number(id) > from ? '"id": «جديد»,' + rest.replace(/("(?:created|updated)_at": )"[^"]+"/g, '$1«الآن»') : all)))
+}
 const SQL = 'select business_id, user_id, user_name, impersonator_id, impersonator_name, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id'
 const top = async () => (await q('select coalesce(max(id), 0) m from activity_logs'))[0].m
 async function raw(base, jar, path, json) {
-  const r = await fetch(base + path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: json ? 'application/json' : 'text/html' } }), h = Object.fromEntries(['content-type', 'content-disposition', 'cache-control', 'x-frame-options', 'x-content-type-options', 'referrer-policy'].map((k) => [k, r.headers.get(k)]))
+  const r = await fetch(base + path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: json ? 'application/json' : 'text/html', Referer: L + '/admin/settings' } }), h = Object.fromEntries(['content-type', 'content-disposition', 'cache-control', 'x-frame-options', 'x-content-type-options', 'referrer-policy'].map((k) => [k, r.headers.get(k)]))
   return { status: r.status, h, buf: Buffer.from(await r.arrayBuffer()), missing: r.headers.get('x-t5-not-ported'), to: hostUnify(r.headers.get('location') ?? '') }
 }
 async function both(who, jar, path, { json = false } = {}) {
   const from = await top(), out = []
   for (const b of [L, N]) { out.push([await raw(b, jar, path, json), await q(SQL, [from])]); await q('delete from activity_logs where id > $1', [from]) }
   const [[l, lLog], [n, nLog]] = out, tag = `${who} ${path}${json ? ' json' : ''}`, type = l.h['content-type'] ?? ''
+  clock(l, n, from)
   ;(seen[who] ??= {})[l.status] = (seen[who][l.status] ?? 0) + 1
   check(`${tag} الحالة`, l.status === n.status && !n.missing && l.to === n.to, `${l.status} ${l.to} ≠ ${n.status} ${n.to} ${decodeURIComponent(n.missing ?? '')} ${n.status >= 400 ? n.buf.toString().slice(0, 160) : ''}`)
   check(`${tag} الترويسات`, JSON.stringify(l.h) === JSON.stringify(n.h), `${JSON.stringify(l.h)} ≠ ${JSON.stringify(n.h)}`)
-  if (l.status === n.status) {
+  // «عودة» لا جسمَ لها يُقارَن
+  if (l.status === n.status && ![301, 302, 303].includes(l.status)) {
     const d = /spreadsheet/.test(type) ? xlsxDiff(l.buf, n.buf) : /pdf/.test(type) ? (n.buf.subarray(0, 5).toString() === '%PDF-' ? null : 'ليس PDF') : page(l.buf.toString()) === page(n.buf.toString()) ? null : `${l.buf.length} ≠ ${n.buf.length} «${page(n.buf.toString()).slice(0, 160)}»`
     check(`${tag} المحتوى`, d === null, d)
   }

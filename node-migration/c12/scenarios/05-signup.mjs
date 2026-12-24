@@ -1,7 +1,6 @@
 // C12 — طلباتُ التسجيل: من المسوّدة إلى الشركة
-/** Laravel يؤرشف PDF الوثيقة بعد إصدارها؛ المحرّكُ غيرُ منقول فتبقى «pending» في Node (دَين مُصرَّح به) */
-const PDF = ['pdf_status', 'pdf_path', 'pdf_error', 'pdf_sha256', 'pdf_archived_at', 'pdf']
-const NO_PDF = { mask: PDF }, PAID = { without: ['platform_attachments'], mask: [...PDF, 'archive'] }
+const RACE_PDF = ['pdf_status', 'pdf_path', 'pdf_error', 'pdf_sha256', 'pdf_archived_at', 'pdf']
+const NO_PDF = {}, PAID = {} // الأرشفةُ في الجانبين (C15)؛ بايتاتُ الملفّ وحدها تختلف
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 export default function (id) {
   const S = [], J = { headers: { Accept: 'application/json' }, from: '/super-admin/signup-requests/new' }, add = (name, steps, more = {}) => S.push({ name, as: 'super', steps: [steps].flat(), ...more })
@@ -35,7 +34,7 @@ export default function (id) {
   act('issue', 'draft', {}, W); act('issue', 'issued'); act('issue', 'issued', { reason: 'إعادةٌ بلا تغيير' }); act('issue', 'outdated'); act('issue', 'outdated', { reason: 'تغيّر رسم التأسيس' }, W); act('issue', 'approved', { reason: 'x' }); act('issue', 'paid'); act('issue', 'trial'); act('issue', 'bare'); act('issue', 'cancelled'); act('issue', 999999)
   add('issue/عميلٌ محتملٌ قائم', post(`/${id.sr_draft}/issue`), { ...NO_PDF, before: `insert into crm_leads (phone, name, source, status, stage) select phone, 'قديم', 'manual', 'active', 'new' from signup_requests where id = ${id.sr_draft}`, ...W }); add('issue/هاتفٌ غير صالح', post(`/${id.sr_draft}/issue`), { ...NO_PDF, before: `update signup_requests set payload = jsonb_set(payload::jsonb, '{owner,phone}', '"12"') where id = ${id.sr_draft}` })
   add('issue/بالإنجليزيّة وورقٍ إنجليزيّ', post(`/${id.sr_draft}/issue`), { ...NO_PDF, before: [en, "insert into settings (business_id, key, value) values (null, 'platform_invoice_language', 'en')"], ...W }); add('issue/تغيّر الكتالوجُ ولم يتغيّر الاتفاق', post(`/${id.sr_approved}/issue`, { reason: 'سعرٌ جديد' }), { ...NO_PDF, before: `update plans set yearly_price = 300 where id = ${id.plan_pro}`, ...W })
-  add('issue/ثلاثةٌ معًا', { parallel: Array.from({ length: 3 }, () => post(`/${id.sr_draft}/issue`)) }, { ...NO_PDF, anyOrder: true, archiveRace: true, ...W })
+  add('issue/ثلاثةٌ معًا', { parallel: Array.from({ length: 3 }, () => post(`/${id.sr_draft}/issue`)) }, { mask: RACE_PDF, anyOrder: true, archiveRace: true, ...W })
   act('approve', 'issued', {}, W); act('approve', 'trial', {}, W); act('approve', 'grant', {}, W); act('approve', 'revised', {}, W); for (const k of ['draft', 'approved', 'outdated', 'cancelled', 999999]) act('approve', k)
   add('approve/بلا مقابل', [put(`/${id.sr_draft}`, { payload: p({ pricing: { final_price: 0 } }) }), post(`/${id.sr_draft}/issue`), post(`/${id.sr_draft}/approve`)], { ...NO_PDF, ...W })
 
@@ -50,7 +49,7 @@ export default function (id) {
   // ── الروابطُ والإرسال ──
   act('link', 'issued', {}, W); act('link', 'issued', { revoke: true }, W); act('link', 'draft', {}); act('link', 'cancelled', {}, W)
   act('send', 'issued', {}, W); act('send', 'issued', { kinds: ['link', 'pdf', 'invoice', 'contract'], language: 'en' }, W); act('send', 'draft', {}); act('send', 'done', { kinds: ['invoice', 'contract', 'file'] }, W); act('send', 'issued', { kind: 'zzz' }, W); act('send', 'issued', { document_id: id.srd_paid }); act('send', 'revised', { document_id: id.srd_revised, kinds: 'link' }, W)
-  add('send/قبل لحظات', post(`/${id.sr_issued}/send`), { ...NO_PDF, before: `insert into signup_request_sends (signup_request_id, document_id, kind, phone, status, idempotency_key, created_at, updated_at) values (${id.sr_issued}, ${id.srd_issued}, 'link', '96890000000', 'sent', 'c12', (now() at time zone 'Asia/Muscat') - interval '20 seconds', '2026-12-01')` })
+  add('send/قبل لحظات', post(`/${id.sr_issued}/send`), { ...NO_PDF, ago: 45, before: `insert into signup_request_sends (signup_request_id, document_id, kind, phone, status, idempotency_key, created_at, updated_at) values (${id.sr_issued}, ${id.srd_issued}, 'link', '96890000000', 'sent', 'c12', (now() at time zone 'Asia/Muscat') - interval '20 seconds', '2026-12-01')` })
 
   // ── الاتفاقيةُ الموحّدة ──
   add('agreement/إصدار', post(`/${id.sr_issued}/agreement`, { name: ' موقّع ', phone: '91112222' }), W); add('agreement/إصدارٌ من الشاشة', { ...post(`/${id.sr_issued}/agreement`, {}), headers: {} }, W); add('agreement/قائمةٌ سلفًا', post(`/${id.sr_unified}/agreement`)); add('agreement/بلا وثيقة', post(`/${id.sr_draft}/agreement`)); add('agreement/وثيقةٌ لم تعد مطابقة', post(`/${id.sr_outdated}/agreement`)); add('agreement/شروطٌ غيرُ معتمدة', post(`/${id.sr_issued}/agreement`), { before: "update platform_document_templates set legal_status = 'draft'" })

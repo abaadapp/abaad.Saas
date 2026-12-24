@@ -9,8 +9,9 @@ import { ValidationException, UploadedFile } from '../../core/validation/index.j
 import { toJs } from '../../core/validation/php.js'
 import { K } from '../constants.js'
 import { back, platform, type Reply, type Req } from '../http.js'
+import * as Archive from '../support/archive.js'
 import * as Agreements from '../support/agreements.js'
-import { DomainException, Forbidden, int, invalid, mbSub, NotFound, random, routeUrl, truthy, type P, type Row } from '../support/ctx.js'
+import { intId, DomainException, Forbidden, int, invalid, mbSub, NotFound, random, routeUrl, truthy, type P, type Row } from '../support/ctx.js'
 import * as Design from '../support/design.js'
 import * as Docs from '../support/documents.js'
 import * as Editor from '../support/editor.js'
@@ -54,6 +55,26 @@ export default class FilesController {
       const b = await x.findOrFail('businesses', ctx.params.id), input = await agreementInput(r), meta = await r.validateSet(AgreementRules.update())
       return jsonGuard(async () => { await Editor.apply(x, b, input, meta.reason, x.user!, int(meta.version)); return { agreement: await Editor.state(x, (await x.find('businesses', b.id))!) } })
     })
+  }
+
+  // ───── الأرشيفُ وورقُ المنصّة (أصنافُ C15) ─────
+  archiveInvoice(ctx: HttpContext) {
+    return platform(ctx, async (x) => {
+      const [shop, row] = await shopInvoice(x, ctx), ok = await Archive.archiveInvoice(x, row.id)
+      return { status: ok ? 200 : 422, json: { ok, archive: await Sends.archiveState(x, row), message: ok ? x.__('حُفظت نسخةُ الفاتورة في ملفّ الشركة.') : x.__('تعذّر حفظُ نسخة الفاتورة — أعد المحاولة، والسببُ في سجلّ النظام.'), ...(await fileState(x, shop, row)) } }
+    })
+  }
+  invoicePaper(ctx: HttpContext) {
+    return platform(ctx, async (x) => {
+      const invoice = await x.one('select * from invoices where number = $1 limit 1', [String(ctx.params.number)])
+      if (!invoice) throw new NotFound('invoices')
+      const html = await Archive.invoiceHtml(x, invoice)
+      if (html === null) throw new NotFound('')
+      return { json: { html, size: 'A4' } }
+    })
+  }
+  designPreview(ctx: HttpContext) {
+    return platform(ctx, async (x, r) => ({ json: { html: await Archive.sampleHtml(x, await r.validateSet(PaperRules.designPreview())), size: 'A4' } }))
   }
 
   // ───── ملفُّ الاشتراك ─────
@@ -102,7 +123,7 @@ export default class FilesController {
   }
   agreementLink(ctx: HttpContext) {
     return platform(ctx, async (x, r) => {
-      const id = /^\d{1,18}$/.test(String(ctx.params.id)) ? ctx.params.id : 0
+      const id = intId(ctx.params.id)
       const a = await x.one('select * from platform_documents where signup_request_id = $1 and kind = $2 and status = $3 order by id desc limit 1', [id, DOC.KIND_AGREEMENT, DOC.SENT])
       if (!a || (await Agreements.cancelIfSuperseded(x, a))) throw invalid(x, { agreement: x.__('لا اتفاقيةَ قائمةً بانتظار التوقيع — أصدر اتفاقيةً جديدة.') })
       const url = await Agreements.reissueLink(x, a)
@@ -112,7 +133,7 @@ export default class FilesController {
   }
   relink(ctx: HttpContext) {
     return platform(ctx, async (x) => {
-      const doc = await x.findOrFail('platform_documents', ctx.params.id)
+      const doc = await x.findOrFail('platform_documents', intId(ctx.params.id))
       if (doc.kind === null) throw new NotFound('platform_documents', doc.id)
       if (doc.status !== DOC.SENT || (await Agreements.cancelIfSuperseded(x, doc))) throw invalid(x, { agreement: x.__('لا اتفاقيةَ قائمةً بانتظار التوقيع — أصدر اتفاقيةً جديدة.') })
       return { back: true, flash: { agreement_link: await Agreements.reissueLink(x, doc) }, toast: { msg: x.__('جُدِّد الرابط — الرابط السابق لم يعد يعمل'), type: 'success' } }

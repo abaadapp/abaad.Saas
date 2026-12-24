@@ -1,11 +1,13 @@
 // C12 — سيناريو كتابة (نمط C4): الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ وصفُّ الجلسة وكلُّ جدولٍ وعمود، ونصُّ أعمدة JSON حرفًا، وختمُ LiveStamp، وما يسأله probe.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 let base = null
 const HEX64 = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), B64 = (v) => (/^eyJ[\w+/=]{150,}$/.test(v) ? '«enc»' : v)
-const SECRET = { logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), path: (v) => v.replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
+const SECRET = { payload: (v) => v.replace(/"uuid":"[0-9a-f-]{36}"/, '"uuid":"«uuid»"').replace(/"createdAt":\d{10}/, '"createdAt":«unix»'), logo: (v) => v.replace(/^logos\/[0-9A-Za-z]{40}\./, 'logos/«random40».'), token: (v) => (/^(h[0-9a-f]{31}|[0-9A-Za-z]{32})$/.test(v) ? '«token»' : v), token_hash: HEX64, idempotency_key: HEX64, share_token_hash: HEX64, share_token_enc: B64, token_enc: B64, code: (v) => v.replace(/^addon_[0-9a-hjkmnp-tv-z]{26}$/, '«code»'), description: (v) => v.replace(/addon_[0-9a-hjkmnp-tv-z]{26}/, '«code»'), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«remember»' : v), sha256: HEX64, pdf_sha256: HEX64, path: (v) => v.replace(/-[0-9a-f]{8}\.pdf$/, '-«random8».pdf').replace(/\/[0-9A-Za-z]{40}(\.|$)/, '/«random40»$1'), ref: (v) => (/^[0-9A-HJKMNP-TV-Z]{26}$/.test(v) ? '«ulid»' : v) }
 const DAY = 86400000
 /**
  * «الآن» = ما كُتب منذ بدأ هذا التشغيل (`began`)، لا ما قرُب من ساعة الحائط: صفُّ البذرة أقدمُ منه دائمًا فتُقارَن قيمتُه حرفًا مهما طال التشغيل.
@@ -14,7 +16,8 @@ const DAY = 86400000
 let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
-const stable = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v]))
+/** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
+const stable = (r) => { const row = 'reserved_at' in r && 'available_at' in r ? { ...r, available_at: '«unix»', created_at: '«unix»' } : r; return Object.fromEntries(Object.entries(row.mime === 'application/pdf' && row.kind ? { ...row, size: '«bytes»' } : row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) ? moment(v) : v])) }
 let jsonCols = null
 /** نصُّ أعمدة JSON كما كُتب (jsonb يُخفي ترتيب المفاتيح وصيغة الأعداد) */
 async function texts(delta) {
@@ -52,20 +55,35 @@ async function send(baseUrl, step, dflt) {
   }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
+/**
+ * `fault`: عطلُ كتابةٍ في القاعدة نفسها، يقع على الجهتين سواء — مُشغّلٌ على جدولٍ يرفض أوّلَ `times` كتابة (العدّادُ متسلسلةٌ لا يعيدها التراجع).
+ * `code` ‏23505 = تصادمُ قيدٍ فريد (retry/attempt)، و23514 = عطلٌ لا يُتوقَّع (500، ولا يُكتب شيء)
+ */
+const plantFault = ({ table, on = 'insert', when = '', times = 1e9, code = '23514' }) => q(`create sequence c12_faults;
+  create function c12_fault() returns trigger language plpgsql as $$ begin if nextval('c12_faults') <= ${times} then raise exception 'c12 fault' using errcode = '${code}'; end if; return new; end $$;
+  create trigger c12_fault before ${on} on "${table}" for each row ${when ? `when (${when})` : ''} execute function c12_fault()`)
+// `{ sql }` خطوةٌ بين طلبين: ما يفعله عاملٌ أو شاشةٌ أخرى بينهما
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
   await q('vacuum full addon_orders')
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  await q('vacuum full plans') // باقاتٌ متساويةُ السعر يرتّبها Laravel بسعرها وحدَه: ترتيبُها ترتيبُ الصفحة، وautovacuum يبدّله بين الجهتين
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية
+  if (def.logoOf) { const d = resolve(import.meta.dirname, '../laravel-ref/storage/app/public/logos'); mkdirSync(d, { recursive: true }); writeFileSync(resolve(d, 'c12-old.png'), 'x') }
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  if (def.fault) await plantFault(def.fault)
+  try { for (const step of def.steps) if (step.sql) await q(step.sql); else replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as)) } finally { if (def.fault) await q('drop function if exists c12_fault() cascade; drop sequence if exists c12_faults') }
   for (const r of replies.flat()) settle(r)
+  if (def.logoOf) { // `logoOf`: شعارُ الشركة على القرص — أبعادُه، وهل بقي ملفُّه السابق (logos/c12-old.png)
+    const disk = resolve(import.meta.dirname, '../laravel-ref/storage/app/public'), { logo } = (await q(`select logo from businesses where id = ${def.logoOf}`))[0], f = logo && resolve(disk, logo), png = f && existsSync(f) ? readFileSync(f) : null
+    replies.push({ status: 200, headers: {}, text: '', page: null, json: { kept: existsSync(resolve(disk, 'logos/c12-old.png')), size: png && png.subarray(1, 4).toString() === 'PNG' ? [png.readUInt32BE(16), png.readUInt32BE(20)] : png && 'غيرُ PNG' } })
+  }
   const sessions = {}
-  for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
+  for (const who of new Set(def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   return { replies, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
@@ -87,13 +105,15 @@ const masked = (v, keys) => (Array.isArray(v) ? v.map((x) => masked(x, keys)) : 
 /** C12-1 وC12-6: سطرا سجلٍّ يكتبهما Laravel أو لا يكتبهما بحسب سباق الأرشفة — يُحذفان من الجانبين في السيناريو الذي يصرّح بـ`archiveRace` وحده */
 const ARCHIVE_RACE = /^أصلُ الفاتورة .* المحفوظ ضاع|^تعذّرت أرشفة ملفّ الوثيقة/
 /** `sets`: مصفوفاتٌ يقرؤها Laravel بلا ORDER BY (C12-2) — تُقارَن مجموعةً، بأعضائها كلِّها */
-const sorted = (v, keys) => (Array.isArray(v) ? v.map((x) => sorted(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) && Array.isArray(x) ? [...x].sort((a, b) => a - b) : sorted(x, keys)])) : v)
+const sorted = (v, keys) => (Array.isArray(v) ? v.map((x) => sorted(x, keys)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, keys.includes(k) && Array.isArray(x) ? [...x].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : sorted(x, keys)])) : v)
 export function compare(def, l, n) {
   if (def.sets) for (const r of [...l.replies, ...n.replies].flat()) if (r.page) r.page = sorted(r.page, def.sets)
   if (def.mask) for (const s of [l, n]) { s.rows = masked(s.rows, def.mask); for (const r of s.replies.flat()) { if (r.json) r.json = masked(r.json, def.mask); if (r.page) r.page = masked(r.page, def.mask) } }
   const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }
+  if (def.fault) for (const s of [l, n]) s.sessions = JSON.parse(JSON.stringify(s.sessions).replace(/SQLSTATE\[(\w+)\](?:[^"\\]|\\.)*/g, 'SQLSTATE[$1]')) // C12-9: نصُّ الاستعلام لا يُعاد في Node؛ يُقارَن الرمزُ وموضعُه
+  if (def.fault || def.crash) l.replies.flat().forEach((a, i) => { const b = n.replies.flat()[i]; if (a.status === 500 && b?.status === 500) for (const r of [a, b]) Object.assign(r, { text: '', json: null, page: null, headers: {}, ctype: '', location: null }) }) // نصُّ 500: صفحةُ تنقيحٍ في المرجع (APP_DEBUG)
   // APP_DEBUG=true في المرجع المحلّيّ وحده يزيد أثرَ الاستثناء على ردّ JSON؛ الإنتاج يردّ الرسالة وحدها
   for (const a of l.replies.flat()) if (a.json?.trace && a.json.exception) for (const k of ['exception', 'file', 'line', 'trace']) delete a.json[k]
   // سباقٌ في أرشفة PDF بعد السداد المتزامن (LARAVEL-DIFFERENCES، C12-1): أثرُه سطرُ سجلٍّ زائدٌ غيرُ حتميّ عند Laravel وحده
@@ -106,6 +126,14 @@ export function compare(def, l, n) {
   })
   // دَينٌ في متحكّم T12 (PROGRESS-C12 §7): لا يستهلك inertia.clear_history. يُستثنى المفتاحُ وحده حيث يُصرَّح به
   if (def.t12ClearHistory) for (const s of [l, n]) for (const p of Object.values(s.sessions)) if (p) delete p.inertia
+  // C12-3: فرقٌ مقصود — كلمةُ مرور المالك لا تدخل جلسةَ Node. تُنزع من جلسة Laravel قبل المقارنة، ويُفتَّش عنها في جلسة Node وردودها كلِّها
+  const secrets = def.steps.filter((s) => !s.sql).flatMap((s) => s.parallel ?? [s]).flatMap((s) => [s.body?.login_password, s.form?.login_password, s.multipart?.login_password]).filter((v) => typeof v === 'string' && v.length > 3)
+  for (const p of Object.values(l.sessions)) if (p?._old_input) delete p._old_input.login_password
+  if (secrets.length) {
+    for (const p of Object.values(l.sessions)) { if (p?.toast?.msg) for (const v of secrets) p.toast.msg = p.toast.msg.replace(new RegExp(` · [^·]*${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '') }
+    const seen = JSON.stringify([n.sessions, n.entered, n.replies.flat().map((r) => [r.json, r.page?.props])])
+    for (const v of secrets) if (seen.includes(JSON.stringify(v).slice(1, -1))) diffs.push({ what: 'C12-3 كلمةُ المرور في جلسة Node أو ردّه', laravel: null, node: '«موجودة»' })
+  }
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }

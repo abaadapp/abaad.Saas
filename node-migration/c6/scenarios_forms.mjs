@@ -1,5 +1,6 @@
 // C6 — سيناريوهات الأفعال المولَّدة (pages.ts): حفظُ الفاتورة، والمعاينة، والهويّة، والمرفقات، والتجهيز، والتعديل، والتذكير، وواتساب، والصفحات العامّة
 const PDF = Buffer.from('%PDF-1.4\n%c6\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'), PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+import { line, template, wa as whatsappOn } from './whatsapp.mjs'
 export default function forms(id, add, { post, put, del, get, en }) {
   const I = '/admin/customer-invoices', { customer, product, invoice } = id, set = (key, value, bid = 1) => [`delete from settings where business_id = ${bid} and key = '${key}'`, `insert into settings (business_id, key, value) values (${bid}, '${key}', '${value}')`]
   const item = (description, quantity, unit_price, more = {}) => ({ description, quantity, unit_price, ...more }), rose = { product_id: product.ROSE }, ten = { product_id: product.TEN }
@@ -65,8 +66,8 @@ export default function forms(id, add, { post, put, del, get, en }) {
   const row = (k, more = 'null, null') => `insert into customer_invoice_preparations (business_id, customer_invoice_id, branch_id, fulfillment_type, scheduled_for, recipient_name, status, activated_at) values (1, ${invoice[k]}, ${id.b1}, 'pickup', '2027-02-02 10:00', 'سالم', ${more})`
   const calm = `update customers set business_id = business_id`
   add('prep/البدءُ بيد', 'admin_a', [post(`${I}/${invoice.part}/preparation/activate`, {}), post(`${I}/${invoice.paid}/preparation/activate`, {}), post(`${I}/${invoice.paid}/preparation/activate`, {}), post(`${I}/${invoice.late}/preparation/activate`, {})], { before: [on, row('part'), row('paid'), calm] })
-  // رسالةُ واتساب بعد البدء لـT11: ‏501 ولا يُكتب شيء
-  add('prep/البدءُ وطلبُ واتساب ينتظر', 'admin_a', post(`${I}/${invoice.paid}/preparation/activate`, {}), { node: 501, before: [on, row('paid'), "insert into whatsapp_chats (id, business_id, phone_number_id, source_mode, customer_phone) values (77, 1, 'p1', 'shared', '96891000001')", `insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, customer_invoice_id, customer_id, state) values (1, 77, '96891000001', ${invoice.paid}, ${customer.hotel}, 'awaiting_payment')`] })
+  // وفاتورةُ طلب واتساب الآليّ: يُختم مدفوعًا ويُجاب زبونُه
+  add('prep/البدءُ وطلبُ واتساب ينتظر', 'admin_a', [post(`${I}/${invoice.paid}/preparation/activate`, {}), post(`${I}/${invoice.paid}/preparation/activate`, {})], { before: [on, row('paid'), ...whatsappOn, line, "insert into whatsapp_chats (id, business_id, phone_number_id, source_mode, customer_phone, last_inbound_at) values (77, 1, '800009', 'abaad_shared', '96891000001', date_trunc('hour', now()))", `insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, customer_invoice_id, customer_id, state, open_key) values (1, 77, '96891000001', ${invoice.paid}, ${customer.hotel}, 'awaiting_payment', 77)`] })
   add('prep/تعديلُ ما بدأ', 'admin_a', [P('paid'), del(`${I}/${invoice.paid}/preparation`)], { before: [on, row('paid', "'قيد التجهيز', '2026-12-20 09:00'")] })
   const paper = (status) => `insert into print_jobs (business_id, branch_id, kind, subject_type, subject_id, dedupe_key, status, attempts, created_at, updated_at) select 1, ${id.b1}, 'customer_invoice_internal', 'customer_invoice_preparation', id, 'k' || id, '${status}', 1, '2026-12-20 09:00', '2026-12-20 09:00' from customer_invoice_preparations`
   const moved = post(`${I}/${invoice.paid}/preparation`, { preparation: { ...prep, branch_id: id.b2 } })
@@ -98,10 +99,25 @@ export default function forms(id, add, { post, put, del, get, en }) {
   add('files/ملفٌّ غاب عن القرص', 'admin_a', [{ ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true }, get(`${I}/${invoice.part}/attachments/999999`), { ...del(`${I}/${invoice.part}/attachments/{attachment}`), last: true }], { before: `insert into customer_invoice_attachments (business_id, customer_invoice_id, path, name, mime, size) values (1, ${invoice.part}, 'customer-invoices/1/gone.pdf', 'a.pdf', 'application/pdf', 5)` })
   add('files/بلا صلاحيّة', 'c6_issue', [file('part', [['a.pdf', PDF, 'application/pdf']]), { ...get(`${I}/${invoice.part}/attachments/{attachment}`), last: true }], { before: `insert into customer_invoice_attachments (business_id, customer_invoice_id, path, name, mime, size) values (1, ${invoice.part}, 'customer-invoices/1/gone.pdf', 'a.pdf', 'application/pdf', 5)` })
   // ── التذكيرُ وواتساب ──
-  const remind = (k) => post(`${I}/${invoice[k]}/remind`, {}), wa = (k) => post(`${I}/${invoice[k]}/whatsapp-send`, {})
+  const enabled = whatsappOn, remind = (k) => post(`${I}/${invoice[k]}/remind`, {}), wa = (k) => post(`${I}/${invoice[k]}/whatsapp-send`, {})
   add('remind/كلُّ حال', 'admin_a', [remind('late'), remind('paid'), remind('draft'), remind('dead'), remind('other'), remind('part')])
   add('remind/بلا هاتف وبالإنجليزيّة', 'admin_a', [remind('late'), { sql: 'update customers set phone = null, contact_phone = null' }, remind('late')], { before: en })
-  add('wa/المفتاحُ مطفأ', 'admin_a', [wa('late'), wa('draft'), wa('dead'), wa('other'), { sql: 'update customers set phone = null' }, wa('late')])
+  add('wa/المنصّةُ مطفأة', 'admin_a', [wa('late'), wa('draft'), wa('dead'), wa('other'), { sql: 'update customers set phone = null' }, wa('late')])
+  const able = [...enabled, line, template('invoice_send')], said = "select status, error_code, dedupe_key, (select count(*)::int from jobs) as jobs, (select count(*)::int from cache_locks) as locks from whatsapp_messages order by id", sees = get(`${I}/${invoice.late}`)
+  const tell = (name, before, steps, more = {}) => add(`wa/${name}`, 'admin_a', steps, { before, probe: said, ...more })
+  tell('تُدرَج مرّةً ثمّ «قبل قليل»', able, [wa('late'), wa('late'), sees])
+  tell('بعد النافذة تُدرَج ثانيةً', able, [wa('late'), { sql: "update whatsapp_messages set status = 'sent', created_at = '2026-12-20 10:00'" }, wa('late'), sees])
+  tell('خرجت الآن فلا تُعاد', able, [wa('late'), { sql: "update whatsapp_messages set status = 'sent'" }, wa('late')])
+  tell('فشلت فتُعاد', able, [wa('late'), { sql: "update whatsapp_messages set status = 'failed', error_code = '131026'" }, wa('late')])
+  tell('من موظّفين في اللحظة نفسها', able, { parallel: [wa('late'), { ...wa('late'), as: 'c6_view' }] }, { race: true, probe: 'select count(*)::int as n, (select count(*)::int from jobs) as jobs, (select count(*)::int from cache_locks) as locks from whatsapp_messages', sure: [{ n: 1, jobs: 1, locks: 0 }] })
+  tell('طلبٌ آخر يمسك القفل', [...able, `insert into cache_locks (key, owner, expiration) select split_part(min(key), 'live-stamp:', 1) || 'wa-inv-send:1:${invoice.late}', 'x', extract(epoch from now())::int + 60 from cache where key like '%live-stamp:%'`], wa('late'))
+  tell('قفلٌ انتهى يُؤخذ', [...able, `insert into cache_locks (key, owner, expiration) select split_part(min(key), 'live-stamp:', 1) || 'wa-inv-send:1:${invoice.late}', 'x', extract(epoch from now())::int - 5 from cache where key like '%live-stamp:%'`], wa('late'))
+  tell('حالاتُ الفاتورة', able, [wa('draft'), wa('dead'), wa('paid'), wa('other')])
+  tell('بلا وصلة', enabled, [wa('late'), sees])
+  tell('بلا قالب', [...enabled, line], wa('late'))
+  tell('قالبٌ لم يُسأل عنه', [...enabled, line, template('invoice_send', 'null')], wa('late'))
+  tell('بلا رقمٍ أو برقمٍ لا يصلح', able, [{ sql: `update customers set phone = null, contact_phone = null` }, wa('late'), { sql: `update customers set phone = '12'` }, wa('late')])
+  tell('بالإنجليزيّة', [...able, en, "update customers set language = 'en'"], [wa('late'), wa('late'), wa('draft')])
   add('wa/بلا صلاحيّة', 'c6_none', [wa('late'), remind('late')])
   // ── التعديل (سياستُه غيرُ متاحة) ──
   const change = (k, more) => put(`${I}/${invoice[k]}`, { ...body(), reason: 'تصحيح', basis: 'error', edit_token: 'e1', expected_revision: 0, ...more })

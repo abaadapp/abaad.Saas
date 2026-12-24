@@ -8,13 +8,14 @@ export async function draw(c) {
   let rnd = 0; F.setRandomBytes((n) => Buffer.alloc(n, 7)); setRandom((n) => `R${++rnd}`.padEnd(n, 'x'))
   const client = await db.connect()
   try {
-    await client.query('begin'); for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch { await client.query('rollback to savepoint q') } }
+    await client.query('begin'); for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch (e) { await client.query('rollback to savepoint q'); if (e.code === '40P01') throw e } }
     return await withCtx({ db: client, tx: true, locale: c.locale ?? 'ar', now: c.now ? nowOf(c.now) : null, baseUrl: laravelBase, console: true, request: new Req(R.fromJs(c.query ?? {}) ), session: new Map(Object.entries(c.session ?? {})) }, async () => {
       const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
       if (c.user) ctx().user = await (await import('../server/app/pdf/generated/classes/User.ts')).User.query().find(c.user)
       const out = await ops[c.op](c); return { out, jobs: ctx().request.drawn ?? jobOf(c, out) }
     })
-  } catch (e) { return { throws: e.kind ?? e.name, status: e.status, message: String(e.message), stack: String(e.stack).split('\n').slice(0, 9).join('\n').replace(/file:\/\/\S*node-migration/g, '') } } finally { await client.query('rollback'); client.release() }
+  } catch (e) { if (e.code === '40P01') return await (await client.query('rollback'), draw(c)) // تعاركُ أقفالٍ بين عمليّات الاختبار: تُعاد الحالة
+    return { throws: e.kind ?? e.name, status: e.status, message: String(e.message), stack: String(e.stack).split('\n').slice(0, 9).join('\n').replace(/file:\/\/\S*node-migration/g, '') } } finally { await client.query('rollback'); client.release() }
 }
 const nowOf = (s) => { const m = s.match(/\d+/g).map(Number); return Date.UTC(m[0], m[1] - 1, m[2], m[3] ?? 0, m[4] ?? 0, m[5] ?? 0) }
 

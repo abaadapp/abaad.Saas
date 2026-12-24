@@ -336,9 +336,10 @@ export class CustomerInvoices {
     }
     return await DB.transaction(
       (
-        ($invoice: any): any =>
+        ($invoice$0: any): any =>
         async () => {
           let $notes: any, $why: any, $entry: any
+          let $invoice: any = R.cp($invoice$0)
           await InvoiceStock.lockForCancel($invoice)
           $invoice = await CustomerInvoices.lockInOrder($invoice)
           if (R.same(R.prop($invoice, 'status'), CustomerInvoice.CANCELLED)) {
@@ -554,7 +555,7 @@ export class CustomerInvoices {
     await CustomerInvoices.assertLinesBelong($businessId, $lines)
     return await DB.transaction(
       (
-        ($lines: any): any =>
+        ($lines$0: any): any =>
         async () => {
           let $loyalty: any,
             $requested: any,
@@ -565,6 +566,7 @@ export class CustomerInvoices {
             $currency: any,
             $totals: any,
             $invoice: any
+          let $lines: any = R.cp($lines$0)
           await StockLedger.lockShelves(
             $businessId,
             await InvoiceStock.shelvesOf($businessId, $lines)
@@ -677,7 +679,13 @@ export class CustomerInvoices {
     }
     return await DB.transaction(
       (
-        ($invoice: any, $amount: any, $taxAmount: any, $items: any, $forOrderId: any): any =>
+        (
+          $invoice$0: any,
+          $amount$0: any,
+          $taxAmount$0: any,
+          $items$0: any,
+          $forOrderId$0: any
+        ): any =>
         async () => {
           let $written: any,
             $why: any,
@@ -695,6 +703,11 @@ export class CustomerInvoices {
             $cancelled: any,
             $net: any,
             $lines: any
+          let $invoice: any = R.cp($invoice$0)
+          let $amount: any = R.cp($amount$0)
+          let $taxAmount: any = R.cp($taxAmount$0)
+          let $items: any = R.cp($items$0)
+          let $forOrderId: any = R.cp($forOrderId$0)
           if ($returnLines != null) {
             await BoutiquePartialReturns.lockShelvesFirst(
               $invoice,
@@ -1725,13 +1738,16 @@ export class CustomerInvoices {
         R.at($w, 'pieces') ?? null,
         $boutiquePolicy
       )
-      $upTo = ($value: any, $cum: any): any => {
-        $value = R.num($value)
-        $cum = R.num($cum)
-        return F.abs(R.num($cum) - R.num($qty)) < 0.0005
-          ? F.round($value, 3)
-          : F.round(R.div(R.num($value) * R.num($cum), R.num($qty)), 3)
-      }
+      $upTo = (
+        ($qty: any): any =>
+        ($value: any, $cum: any): any => {
+          $value = R.num($value)
+          $cum = R.num($cum)
+          return F.abs(R.num($cum) - R.num($qty)) < 0.0005
+            ? F.round($value, 3)
+            : F.round(R.div(R.num($value) * R.num($cum), R.num($qty)), 3)
+        }
+      )($qty)
       $total = F.round(
         R.num($upTo(R.num(R.at($line, 'line_total')), $after)) -
           R.num($upTo(R.num(R.at($line, 'line_total')), $before)),
@@ -2160,32 +2176,35 @@ export class CustomerInvoices {
       )
     }
     $rules = await Loyalty.rules(R.int(R.prop($invoice, 'business_id')))
-    $refuse = async () => {
-      let $balance: any, $now: any
-      $balance = R.int(R.prop(await R.call($customer, 'fresh', []), 'points'))
-      $now = Loyalty.quote($rules, $balance, $base, $other, null)
-      return new RuntimeException(
-        R.cmp(R.at($now, 'points'), 0) > 0
-          ? F.__(
-              'تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، والخصم المتاح الآن :discount مقابل :points نقطة. ألغِ المسودّة وأنشئ فاتورةً جديدة.',
-              R.m(
-                ['balance', $balance],
-                [
-                  'discount',
-                  Money.format(
-                    R.at($now, 'discount'),
-                    await Money.of(R.int(R.prop($invoice, 'business_id')))
-                  ),
-                ],
-                ['points', R.at($now, 'points')]
+    $refuse = (
+      ($base: any, $other: any): any =>
+      async () => {
+        let $balance: any, $now: any
+        $balance = R.int(R.prop(await R.call($customer, 'fresh', []), 'points'))
+        $now = Loyalty.quote($rules, $balance, $base, $other, null)
+        return new RuntimeException(
+          R.cmp(R.at($now, 'points'), 0) > 0
+            ? F.__(
+                'تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، والخصم المتاح الآن :discount مقابل :points نقطة. ألغِ المسودّة وأنشئ فاتورةً جديدة.',
+                R.m(
+                  ['balance', $balance],
+                  [
+                    'discount',
+                    Money.format(
+                      R.at($now, 'discount'),
+                      await Money.of(R.int(R.prop($invoice, 'business_id')))
+                    ),
+                  ],
+                  ['points', R.at($now, 'points')]
+                )
               )
-            )
-          : F.__(
-              'تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، ولا خصمَ بالنقاط عليها الآن. ألغِ المسودّة وأنشئ فاتورةً جديدة.',
-              R.m(['balance', $balance])
-            )
-      )
-    }
+            : F.__(
+                'تغيّر رصيد نقاط العميل أو قواعد الاستبدال منذ كُتبت المسودّة — الرصيد الآن :balance نقطة، ولا خصمَ بالنقاط عليها الآن. ألغِ المسودّة وأنشئ فاتورةً جديدة.',
+                R.m(['balance', $balance])
+              )
+        )
+      }
+    )($base, $other)
     $quote = Loyalty.quote($rules, R.int(R.prop($customer, 'points')), $base, $other, $points)
     if (
       !R.same(R.at($quote, 'points'), $points) ||

@@ -726,7 +726,11 @@ export class SalesRegister {
     }
     return R.call(
       await R.call($rows, 'map', [
-        async ($r: any) => await SalesRegister.row($r, $accounts, R.cp($pays)),
+        (
+          ($pays: any): any =>
+          async ($r: any) =>
+            await SalesRegister.row($r, $accounts, R.cp($pays))
+        )(R.cp($pays)),
       ]),
       'all',
       []
@@ -859,10 +863,13 @@ export class SalesRegister {
       $key = v8
       $bySource = R.put($bySource, [$key], R.m(['count', 0], ['sales', 0]))
     }
-    $door = ($source: any): any => {
-      $source = R.s($source)
-      return R.at($bySource, $source) != null ? $source : SalesChannel.UNKNOWN
-    }
+    $door = (
+      ($bySource: any): any =>
+      ($source: any): any => {
+        $source = R.s($source)
+        return R.at($bySource, $source) != null ? $source : SalesChannel.UNKNOWN
+      }
+    )(R.cp($bySource))
     $groups = await R.call(
       R.call(R.call(R.clone($base), 'groupBy', ['r.source']), 'selectRaw', [
         F.implode(

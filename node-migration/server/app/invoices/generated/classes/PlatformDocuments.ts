@@ -579,8 +579,11 @@ export class PlatformDocuments {
             F.array_values(
               F.array_filter(
                 PlatformDocuments.FIELDS,
-                ($f: any): any =>
-                  R.t(R.at($f, 'req')) && (R.at($values, R.at($f, 'k')) ?? '') === ''
+                (
+                  ($values: any): any =>
+                  ($f: any): any =>
+                    R.t(R.at($f, 'req')) && (R.at($values, R.at($f, 'k')) ?? '') === ''
+                )($values)
               )
             )
           )

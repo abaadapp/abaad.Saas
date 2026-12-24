@@ -15,6 +15,7 @@ import { logActivity } from '../settings/activity.js'
 import { Abort, type Ctx, type Handler, type Reply } from '../settings/http.js'
 import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 
+import { released } from './guided.js'
 import { Invalid, Missing, Refused, wordsOf } from './pure.js'
 
 export * from './pure.js'
@@ -69,7 +70,7 @@ export const action =
   (work: Action): Handler =>
   async (c, request) => {
     try {
-      return await inside(c, request, work)
+      return await released(() => inside(c, request, work))
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
       if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)

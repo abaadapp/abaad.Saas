@@ -4,17 +4,21 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { C } from '../../settings/constants.js'
 import { expectsJson } from '../../core/validation/http.js'
+import { sealHeaders } from '../../settings/headers.js'
 import { logActivity, stampLive } from '../../settings/activity.js'
-import { Abort, back, merchant, routeUrl, type Ctx, type Handler, type Reply } from '../../settings/http.js'
+import { Abort, back, merchant, routeUrl, sendError, type Ctx, type Handler, type Reply } from '../../settings/http.js'
 import * as P from '../../settings/permissions.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
-import { seenFlash, touchAndAge } from '../../t4/session_write.js'
+import { csrfOk, seenFlash, touchAndAge } from '../../t4/session_write.js'
 import { db, laravelBase } from '../../t4/env.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../../t4/tenancy.js'
 import { planned } from '../../website/base.js'
 import { throttled } from '../../website/throttle.js'
-import { generated, Sent } from './admin.js'
-import { injected, secure, serve } from './serve.js'
+import { platform as platformChain, type Reply as PlatformReply } from '../../platform_accounts/http.js'
+import { abortPage } from '../../t12/guard.js'
+import { generated, Sent, wrote } from './admin.js'
+import { classOf } from './runtime/eloquent.js'
+import { injected, serve, stamp } from './serve.js'
 
 type Entry = { method: string; name: string; action: string; middleware_resolved: string[]; parameters: { name: string }[] }
 /** حيث يبحث app/manifest/register.ts وبترتيبه: مانيفستُ البناء ثمّ المصدر */
@@ -107,20 +111,35 @@ function typedAs(ctx: HttpContext, out: unknown) {
   else if (body && typeof body === 'object' && !(body instanceof Uint8Array)) ctx.response.header('content-type', 'application/json')
 }
 
+/** ردُّ المتحكّم المولَّد بشكل سلسلة C12 */
+function replied(r: Reply): PlatformReply {
+  if ('back' in r) return { back: true, flash: (r as any).flash, ...((r as any).errors ? { errors: (r as any).errors } : {}) } as PlatformReply
+  return r as PlatformReply
+}
+/** ‎SubstituteBindings‎ في مجموعة web يسبق ‎role‎: من لا صفَّ له 404 لأيّ داخل، ولو لم يكن مديرَ المنصّة */
+async function unbound(ctx: HttpContext, cls: string, method: string, params: string[]): Promise<string | null> {
+  const sig = (((classOf(cls) as any).sig?.[method] ?? []) as string[]).filter((n) => n !== '*request'), at = sig.findIndex((n) => n.startsWith('@'))
+  if (at < 0) return null
+  const model = classOf(sig[at].slice(1)) as any, id = ctx.params[params[at]]
+  const { rowCount } = await db.query(`select 1 from ${new model().getTable()} where id = $1`, [id])
+  return rowCount ? null : `No query results for model [${sig[at].slice(1)}] ${id}`
+}
+
 export default class C16Controller {
   /** مسارُ تاجر: throttle ← السلسلة ← الباقة و`may:` ← المتحكّم */
   async panel(ctx: HttpContext) {
     const { e, cls, method, params } = of(ctx)
     const mays = e.middleware_resolved.filter((m) => m.startsWith('may:')).map((m) => m.slice(4))
-    const go = planned(allowed(mays, generated(cls, method, params)))
-    secure(ctx) // السلسلةُ المشتركة لا تكتب ترويساتِ الأمان (PROGRESS §7)
-    ctx.response.header('X-Frame-Options', 'SAMEORIGIN').header('Cache-Control', 'no-cache, private')
-    let ran = false
+    const go = planned(allowed(mays, generated(cls, method, params))) // وترويساتُ الأمان تكتبها السلسلةُ المشتركة (settings/headers.ts)
+    let ran = false, moved = false
+    // ‎Inertia::location‎ من المتحكّم (409 إلى Meta) يحمل Vary، و‎sealHeaders‎ تنزعه من كلّ 409 لأنّ ردَّ تبدّل النسخة بلا Vary
+    const flush = ctx.response.writeHead.bind(ctx.response)
+    ctx.response.writeHead = (status?: number) => { if (moved && ctx.response.getStatus() === 409) ctx.response.header('Vary', 'X-Inertia'); return flush(status) }
     const held: { c?: Ctx; limited?: boolean } = {}
     const out = await throttled(ctx, () => {
       ran = true
       return (P.routeAction(e.name) === null ? merchant(ctx, go) : merchant(ctx, entering(go, held), 'auth')).catch((err) => {
-        if (err instanceof Sent) return
+        if (err instanceof Sent) { moved = true; return }
         if (expectsJson((n) => ctx.request.header(n))) ctx.response.header('content-type', 'application/json') // 500 لعميل JSON بلا charset
         throw err
       })
@@ -128,8 +147,36 @@ export default class C16Controller {
     if (!ran) await limited(ctx)
     await supported(ctx, held)
     typedAs(ctx, out)
-    // الضيفُ يردّه Authenticate قبل أن يبلغ الردُّ وسيطَ الأمان: بلا ترويساته
-    if ([302, 401].includes(ctx.response.getStatus()) && !(await resolveLaravelAuth(ctx.request.header('cookie'))).user) for (const h of ['X-Frame-Options', 'X-Content-Type-Options', 'Referrer-Policy', 'Vary', 'Strict-Transport-Security']) ctx.response.removeHeader(h)
+    return out
+  }
+  /** مسارُ لوحة المنصّة: auth ← throttle ← ربطُ النموذج ← role ← tenant (سلسلةُ C12 وT12) ← المتحكّم. مديرُ المنصّة لا متجرَ له: الختمُ بالجداول التي كُتبت */
+  async platform(ctx: HttpContext) {
+    const { cls, method, params } = of(ctx)
+    let inside = false // الزائرُ و419 و429 وصفٌّ لا وجودَ له (ربطُ النموذج) يخرجون قبل وسيط الأمان
+    sealHeaders(ctx, () => inside)
+    const json = expectsJson((n) => ctx.request.header(n))
+    const absent = (why: string) => (json ? sendError(ctx, 'ar', 404, why) : abortPage(ctx, 404))
+    const out = await throttled(ctx, async () => {
+      const { user, session } = await resolveLaravelAuth(ctx.request.header('cookie'))
+      inside = Boolean(user) && csrfOk(ctx, session)
+      const gone = inside ? await unbound(ctx, cls, method, params) : null
+      if (gone) { inside = false; return absent(gone) }
+      const c = { http: ctx } as unknown as Ctx
+      try {
+        return await platformChain(ctx, async (x, request, _, session): Promise<PlatformReply> => {
+          Object.assign(c, { locale: x.locale, user: x.user, session })
+          return replied(await generated(cls, method, params)(c, request))
+        })
+      } catch (e) {
+        if (e instanceof Abort) return e.status === 404 ? absent((e as any).missing ?? e.message) : json ? sendError(ctx, c.locale, e.status as 403, e.message) : abortPage(ctx, e.status, e.message)
+        if (json) ctx.response.header('content-type', 'application/json')
+        throw e
+      } finally {
+        await stamp(wrote.get(c) ?? new Set(), 0)
+      }
+    })
+    await limited(ctx)
+    typedAs(ctx, out)
     return out
   }
   /** بابٌ عامّ: إشعاراتُ Meta وصفحاتُ الزائر */

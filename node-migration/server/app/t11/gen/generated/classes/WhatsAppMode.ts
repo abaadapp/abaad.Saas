@@ -8,8 +8,8 @@ export class WhatsAppMode {
   static get ALL(): any { return R.once(this, 'ALL', () => R.l(WhatsAppMode.ABAAD_SHARED, WhatsAppMode.BUSINESS_OWN)) }
   static get ABAAD_SHARED(): any { return R.once(this, 'ABAAD_SHARED', () => "abaad_shared") }
   static get BUSINESS_OWN(): any { return R.once(this, 'BUSINESS_OWN', () => "business_own") }
-  static get OWNER_PLATFORM(): any { return R.once(this, 'OWNER_PLATFORM', () => "platform") }
   static get PURPOSE_CRM_SALES(): any { return R.once(this, 'PURPOSE_CRM_SALES', () => "crm_sales") }
+  static get OWNER_PLATFORM(): any { return R.once(this, 'OWNER_PLATFORM', () => "platform") }
   static get PURPOSE_NOTIFICATIONS(): any { return R.once(this, 'PURPOSE_NOTIFICATIONS', () => "notifications") }
 
   static label($mode: any): any {

@@ -14,6 +14,7 @@ import { WhatsAppFeature } from './WhatsAppFeature.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
 import { WhatsAppLink } from './WhatsAppLink.js'
+import { Activity } from './Activity.js'
 import { R, F, DB, EloquentCollection, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppSender {
@@ -22,11 +23,11 @@ export class WhatsAppSender {
   static get CLOSED_CHOSE_SHARED(): any { return R.once(this, 'CLOSED_CHOSE_SHARED', () => "chose_shared") }
   static get CLOSED_REPLACED(): any { return R.once(this, 'CLOSED_REPLACED', () => "replaced") }
   static get SEND_BROKEN(): any { return R.once(this, 'SEND_BROKEN', () => R.l("190", "10", "200", "131005", "131042", "131031", "368", "133010")) }
+  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get CLOSED_UNLINKED(): any { return R.once(this, 'CLOSED_UNLINKED', () => "unlinked") }
   static get VIA_CLIENT_LINK(): any { return R.once(this, 'VIA_CLIENT_LINK', () => "client_link") }
   static get VIA_EMBEDDED(): any { return R.once(this, 'VIA_EMBEDDED', () => "embedded") }
   static get VIA_REGISTERED(): any { return R.once(this, 'VIA_REGISTERED', () => "registered") }
-  static get KEY(): any { return R.once(this, 'KEY', () => "whatsapp_auto_sender") }
   static get TELL_AFTER_MINUTES(): any { return R.once(this, 'TELL_AFTER_MINUTES', () => 60) }
   static get BELL_DAYS(): any { return R.once(this, 'BELL_DAYS', () => 7) }
   static get TELL_AFTER_SEEN(): any { return R.once(this, 'TELL_AFTER_SEEN', () => 2) }
@@ -40,6 +41,7 @@ return null;
 try {
 (await R.call(R.call((await R.call(R.call(R.call(WhatsAppConnection.query().where("waba_id", $waba), "where", ["owner_type", WhatsAppMode.OWNER_BUSINESS]), "whereNotNull", ["business_id"]), "get", [])), "filter", [(($c: any): any => WhatsAppSender.tracks($c))]), "each", [(async ($c: any) => (await WhatsAppSender.soon(R.int(R.prop($c, "business_id")))))]));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -57,6 +59,7 @@ let $e: any; $limit = R.int($limit); if ($businessId != null) $businessId = R.in
 try {
 return (await WhatsAppSender.news($limit, $businessId, $who));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -87,6 +90,7 @@ let $e: any;
 try {
 return ((await R.call(R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", WhatsAppSender.KEY]), "orderByDesc", ["id"]), "value", ["value"])) !== "0");
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -125,6 +129,7 @@ try {
 (await WhatsAppSender.close(R.int(R.prop($c, "business_id")), WhatsAppSender.CLOSED_REPLACED));
 (await WhatsAppSenderAdoption.query().create(R.m(["business_id", R.prop($c, "business_id")], ["whatsapp_connection_id", R.prop($c, "id")], ["phone_number_id", F.mb_substr(R.s(R.prop($c, "phone_number_id")), 0, 64)], ["phone", F.mb_substr(R.s((R.t(_t1c1 = R.prop($c, "display_phone_number")) ? _t1c1 : R.prop($c, "phone_number_id"))), 0, 40)], ["via", $via], ["started_by", R.prop($actor, "id")], ["started_by_name", (R.t($actor) ? F.mb_substr(R.s(R.prop($actor, "name")), 0, 120) : null)], ["state", WhatsAppSenderAdoption.CHECKING], ["next_check_at", F.now()]))); })));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -210,6 +215,17 @@ return ((((await WhatsAppSender.open(R.int(R.prop($business, "id")))) != null) &
 let _t1: any, $text: any, $who: any; $code = R.s($code); 
 (_t1 = ((($code === "auto_off")) ? R.l(F.__("اعتماد الأرقام تلقائيًّا موقوف من إدارة المنصة الآن."), "abaad") : (($code === "shop_suspended")) ? R.l(F.__("حساب المتجر موقوف أو بانتظار السداد."), "merchant") : (($code === "platform_off")) ? R.l(F.__("واتساب موقوف في المنصة الآن — يفتحه فريق أبعاد."), "abaad") : (($code === "account_off")) ? R.l(F.__("واتساب مطفأ لحساب هذا المتجر — يفتحه فريق أبعاد."), "abaad") : (($code === "plan")) ? R.l(F.__("باقة المتجر لا تشمل واتساب."), "merchant") : (($code === "own_not_allowed")) ? R.l(F.__("ربط رقم المتجر غير مفعّل لحسابه."), "abaad") : (R.same($code, ("link_" + R.s(WhatsAppLink.CONNECTING)))) ? R.l(F.__("لم يظهر رقم في الحساب بعد — أعد الربط بعد دقائق."), "merchant") : (R.same($code, ("link_" + R.s(WhatsAppLink.NEEDS_REGISTRATION)))) ? R.l(F.__("الرقم ينتظر التفعيل برمز التحقق بخطوتين."), "merchant") : (R.same($code, ("link_" + R.s(WhatsAppLink.BILLING_UNPROVEN)))) ? R.l(F.__("الربط بتطبيق المتجر ينتظر إثبات الفوترة."), "merchant") : (R.same($code, ("link_" + R.s(WhatsAppLink.EXPIRED)))) ? R.l(F.__("انتهى تفويض واتساب — أعد الربط."), "merchant") : (R.same($code, ("link_" + R.s(WhatsAppLink.REAUTH))) || R.same($code, ("link_" + R.s(WhatsAppLink.ERROR)))) ? R.l(F.__("انقطع ربط الرقم — أعد الربط."), "merchant") : (F.str_starts_with($code, "link_")) ? R.l(F.__("الرقم غير مربوط الآن — أعد الربط."), "merchant") : (R.t(WhatsAppBillingLock.owns($code))) ? F.array_values(WhatsAppBillingLock.says($code)) : (($code === "billed_to_abaad")) ? R.l(F.__("حساب واتساب المربوط تملكه أبعاد لا المتجر — يربط التاجر حسابه هو."), "abaad") : (($code === "no_payment_method")) ? R.l(F.__("لا وسيلة دفع على حساب واتساب — أضفها من مدير واتساب (WhatsApp Manager) ‹ Overview."), "merchant") : (($code === "owner_unknown")) ? R.l(F.__("لم نعرف بعد من يملك حساب واتساب — نعيد السؤال تلقائيًّا."), "meta") : (($code === "abaad_account_unknown")) ? R.l(F.__("حساب أعمال أبعاد عند Meta غير معروف للنظام — يُضبط من فريق أبعاد."), "abaad") : (($code === "number_off")) ? R.l(F.__("الرقم غير متصل عند واتساب (:status) — راجع حاله في مدير واتساب (WhatsApp Manager).", R.m(["status", (R.at($params, "status") ?? "—")])), "merchant") : (($code === "number_blocked")) ? R.l((F.filled((R.at($params, "why") ?? null)) ? F.__("واتساب يمنع الإرسال من هذا الرقم الآن: :why", R.m(["why", R.at($params, "why")])) : F.__("واتساب يمنع الإرسال من هذا الرقم الآن — راجع حاله ووسيلة الدفع في مدير واتساب (WhatsApp Manager).")), "merchant") : (($code === "number_payment")) ? R.l(F.__("واتساب يمنع الإرسال لمشكلة في وسيلة الدفع — راجعها في مدير واتساب (WhatsApp Manager)."), "merchant") : (($code === "number_unknown")) ? R.l(F.__("لم يقل واتساب بعد إنّ الرقم يُرسل — نعيد السؤال تلقائيًّا."), "meta") : (($code === "webhook_missing")) ? R.l(F.__("تطبيق أبعاد غير مشترك في إشعارات حساب المتجر — أعد الربط."), "merchant") : (($code === "webhook_elsewhere")) ? R.l(F.__("إشعارات حساب المتجر موجّهة إلى نظام آخر — لا تصل أبعاد رسائل عملائه."), "merchant") : (($code === "routed_away")) ? R.l(F.__("توجيه المحادثات عند Meta يُسلّم رسائل العملاء لمستجيب آخر — اجعل أبعاد المستجيب الأساسي للخدمة."), "merchant") : (($code === "app_deaf")) ? R.l(F.__("إعداد إشعارات تطبيق أبعاد عند Meta ناقص — يُصلحه فريق أبعاد."), "abaad") : (($code === "templates_pending")) ? R.l(F.__("ننتظر اعتماد واتساب لقوالب الإشعارات — بقي :n من :total.", R.m(["n", (R.at($params, "n") ?? "—")], ["total", (R.at($params, "total") ?? "—")])), "meta") : (($code === "template_rejected")) ? R.l(F.__("رفض واتساب قالب «:template» أو أوقفه في حساب المتجر.", R.m(["template", (R.at($params, "template") ?? "—")])), "abaad") : (($code === "template_refused")) ? R.l(F.__("لم يقبل واتساب إنشاء قالب «:template»: :why", R.m(["template", (R.at($params, "template") ?? "—")], ["why", (R.at($params, "why") ?? "—")])), "abaad") : (($code === "template_mismatch")) ? R.l(F.__("قالب «:template» في حساب المتجر لا يطابق ما يُرسله أبعاد — احذفه ليُنشأ من جديد.", R.m(["template", (R.at($params, "template") ?? "—")])), "abaad") : (($code === "queue_busy")) ? R.l(F.__("رسائل في الطريق من رقم أبعاد — يُبدَّل بعد خروجها."), "meta") : (($code === "send_131042")) ? R.l(F.__("واتساب يردّ رسائل المتجر لمشكلة في الدفع — راجع وسيلة الدفع في مدير واتساب (WhatsApp Manager)."), "merchant") : (($code === "send_190")) ? R.l(F.__("تفويض واتساب لم يعد صالحًا — أعد الربط."), "merchant") : (($code === "send_133010")) ? R.l(F.__("الرقم غير مفعّل عند واتساب — أعد الربط وفعّله برمزه."), "merchant") : (($code === "send_131031") || ($code === "send_368")) ? R.l(F.__("حساب واتساب للمتجر موقوف أو مقيّد عند Meta."), "merchant") : (F.str_starts_with($code, "send_")) ? R.l(F.__("واتساب يردّ رسائل المتجر لنقص في الأذونات — أعد الربط واقبل كلّ الأذونات."), "merchant") : (($code === "unreachable")) ? R.l(F.__("تعذّر الوصول إلى Meta — نعيد المحاولة تلقائيًّا."), "meta") : R.l(WhatsAppLinkCheck.say($code), "merchant")), $text = R.at(_t1, 0), $who = R.at(_t1, 1), _t1);
 return R.m(["text", $text], ["who", $who]);
+  }
+
+  static async setEnabled($on: any): Promise<any> {
+$on = R.t($on); 
+return (await DB.transaction((async () => { let $row: any; $row = (await R.call(R.call(R.call(R.call(Setting.query().whereNull("business_id"), "where", ["key", WhatsAppSender.KEY]), "orderByDesc", ["id"]), "lockForUpdate", []), "first", []));
+if (R.same((R.prop($row, "value") !== "0"), $on)) {
+return false;
+}
+(R.t($row) ? (await R.call($row, "update", [R.m(["value", (R.t($on) ? "1" : "0")])])) : ($row = (await Setting.query().create(R.m(["business_id", null], ["key", WhatsAppSender.KEY], ["value", (R.t($on) ? "1" : "0")])))));
+(await Activity.log("settings", (R.t($on) ? "أعاد اعتماد رقم التاجر رقمًا للإرسال تلقائيًّا" : "أوقف اعتماد رقم التاجر رقمًا للإرسال تلقائيًّا"), R.m(["subject_type", "App\\Models\\Setting"], ["subject_id", R.prop($row, "id")])));
+return true; })));
   }
 
   static async soon($businessId: any): Promise<any> {

@@ -9,11 +9,15 @@ export class WhatsAppLinkCheck {
   static fqcn = "App\\Support\\WhatsAppLinkCheck"
   static get WABA_NOT_GRANTED(): any { return R.once(this, 'WABA_NOT_GRANTED', () => "waba_not_granted") }
   static get SUBSCRIBED(): any { return R.once(this, 'SUBSCRIBED', () => "subscribed") }
+  static get APP_FIELDS(): any { return R.once(this, 'APP_FIELDS', () => R.l("messages", "account_update", "message_template_status_update", "user_preferences")) }
+  static get APP_LISTENING(): any { return R.once(this, 'APP_LISTENING', () => "listening") }
+  static get APP_CALLBACK_ELSEWHERE(): any { return R.once(this, 'APP_CALLBACK_ELSEWHERE', () => "callback_elsewhere") }
+  static get APP_MESSAGES_OFF(): any { return R.once(this, 'APP_MESSAGES_OFF', () => "messages_off") }
+  static get UNKNOWN(): any { return R.once(this, 'UNKNOWN', () => "unknown") }
   static get NUMBER_NOT_IN_WABA(): any { return R.once(this, 'NUMBER_NOT_IN_WABA', () => "number_not_in_waba") }
   static get NUMBER_TAKEN(): any { return R.once(this, 'NUMBER_TAKEN', () => "number_taken") }
   static get NUMBER_TYPE_UNKNOWN(): any { return R.once(this, 'NUMBER_TYPE_UNKNOWN', () => "number_type_unknown") }
   static get COEXISTENCE_NOT_CHOSEN(): any { return R.once(this, 'COEXISTENCE_NOT_CHOSEN', () => "coexistence_not_chosen") }
-  static get UNKNOWN(): any { return R.once(this, 'UNKNOWN', () => "unknown") }
   static get ROUTING_OFF(): any { return R.once(this, 'ROUTING_OFF', () => "routing_off") }
   static get ROUTING_OURS(): any { return R.once(this, 'ROUTING_OURS', () => "service_primary") }
   static get ROUTING_ELSEWHERE(): any { return R.once(this, 'ROUTING_ELSEWHERE', () => "not_primary") }
@@ -25,11 +29,8 @@ export class WhatsAppLinkCheck {
   static get SUBSCRIPTION_UNVERIFIABLE(): any { return R.once(this, 'SUBSCRIPTION_UNVERIFIABLE', () => "subscription_unverifiable") }
   static get SUBSCRIPTION_UNPROVEN(): any { return R.once(this, 'SUBSCRIPTION_UNPROVEN', () => "subscription_unproven") }
   static get NOT_SUBSCRIBED(): any { return R.once(this, 'NOT_SUBSCRIBED', () => "not_subscribed") }
-  static get INCOMPLETE(): any { return R.once(this, 'INCOMPLETE', () => R.l(WhatsAppLinkCheck.MISSING_SCOPES, WhatsAppLinkCheck.WABA_NOT_GRANTED, WhatsAppLinkCheck.NUMBER_NOT_IN_WABA)) }
   static get OVERRIDE(): any { return R.once(this, 'OVERRIDE', () => "override") }
-  static get APP_CALLBACK_ELSEWHERE(): any { return R.once(this, 'APP_CALLBACK_ELSEWHERE', () => "callback_elsewhere") }
-  static get APP_MESSAGES_OFF(): any { return R.once(this, 'APP_MESSAGES_OFF', () => "messages_off") }
-  static get APP_LISTENING(): any { return R.once(this, 'APP_LISTENING', () => "listening") }
+  static get INCOMPLETE(): any { return R.once(this, 'INCOMPLETE', () => R.l(WhatsAppLinkCheck.MISSING_SCOPES, WhatsAppLinkCheck.WABA_NOT_GRANTED, WhatsAppLinkCheck.NUMBER_NOT_IN_WABA)) }
 
   static appId(): any {
 

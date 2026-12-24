@@ -143,6 +143,7 @@ let $e: any; $event = R.s($event);
 try {
 return (await WhatsAppAutomation.decide($order, $event));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -156,6 +157,7 @@ let $e: any; $event = R.s($event);
 try {
 return (await WhatsAppAutomation.decideInvoice($invoice, $event));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -173,6 +175,7 @@ return null;
 }
 return (await WhatsAppAutomation.decideInvoice($invoice, WhatsAppEvent.INVOICE_PAID, ((((("link:" + R.s(R.prop($link, "business_id"))) + ":") + R.s(R.prop($link, "id"))) + ":") + R.s(WhatsAppEvent.INVOICE_PAID)), R.m(["payment_link_id", R.int(R.prop($link, "id"))], ["amount", R.num(R.prop($link, "amount"))])));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
@@ -186,6 +189,7 @@ let $e: any; $businessId = R.int($businessId); $preparationId = R.int($preparati
 try {
 return (await WhatsAppAutomation.decidePreparation($businessId, $preparationId, $from, $to));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);

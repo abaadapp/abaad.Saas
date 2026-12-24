@@ -22,5 +22,11 @@ R.raise(new DomainException(F.__("على هذه الباقة شركات — لا
 
 return R.call(this, "hasMany", ["App\\Models\\Business"]);
   }
+
+  nameIn($language: any): any {
+let $en: any; $language = R.s($language); 
+$en = F.trim(R.s(R.prop(this, "name_en")));
+return ((($language === "en") && ($en !== "")) ? $en : R.s(R.prop(this, "name")));
+  }
 }
 R.register(Plan)

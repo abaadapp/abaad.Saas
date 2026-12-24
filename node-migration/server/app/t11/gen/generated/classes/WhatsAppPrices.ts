@@ -1,8 +1,11 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { WhatsAppBillingLock } from './WhatsAppBillingLock.js'
 import { WhatsAppMessagePrice } from './WhatsAppMessagePrice.js'
 import { Contention } from './Contention.js'
+import { WhatsAppConnections } from './WhatsAppConnections.js'
+import { Setting } from './Setting.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppChatMessage } from './WhatsAppChatMessage.js'
@@ -11,7 +14,9 @@ import { R, F, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppPrices {
   static fqcn = "App\\Support\\WhatsAppPrices"
+  static get COST_HIDDEN(): any { return R.once(this, 'COST_HIDDEN', () => "cost_hidden") }
   static get REGULAR(): any { return R.once(this, 'REGULAR', () => "regular") }
+  static get SHARED_KEY(): any { return R.once(this, 'SHARED_KEY', () => "whatsapp_shared_cost_estimate") }
   static get DAYS(): any { return R.once(this, 'DAYS', () => 30) }
 
   static category($category: any): any {
@@ -22,6 +27,40 @@ return (_t1 = $category, (_t1 === "marketing" || _t1 === "marketing_lite") ? F._
   static charged($m: any): any {
 
 return ((R.prop($m, "pricing_type") != null) ? R.same(R.prop($m, "pricing_type"), WhatsAppPrices.REGULAR) : R.prop($m, "billable"));
+  }
+
+  static async estimate($c: any, $days: any = WhatsAppPrices.DAYS): Promise<any> {
+let $from: any, $to: any, $out: any, $r: any, $rows: any, $priced: any, $p: any, $key: any, _t1: any; $days = R.int($days); 
+$from = R.call(R.call(F.now(), "subDays", [$days]), "startOfDay", []);
+$to = F.now();
+$out = R.m(["state", "failed"], ["cost", null], ["volume", 0], ["charged", 0], ["rows", R.l()], ["from", R.call($from, "toDateString", [])], ["to", R.call($to, "toDateString", [])], ["read_at", R.call($to, "toIso8601String", [])], ["code", null]);
+if (F.blank(R.prop($c, "waba_id"))) {
+return R.add(R.m(["code", "no_waba"]), $out);
+}
+$r = (await MetaWhatsAppClient.pricingAnalytics($c, R.call($from, "getTimestamp", []), R.call($to, "getTimestamp", [])));
+if (!R.t(R.at($r, "ok"))) {
+return R.add(R.m(["code", R.at($r, "code")]), $out);
+}
+$rows = R.l();
+$priced = false;
+L1: for (const [, v1] of R.each(R.at($r, "points"))) {
+$p = v1;
+$key = ((R.s((R.at($p, "category") ?? "")) + "|") + R.s((R.at($p, "type") ?? "")));
+(R.at($rows, $key) ?? (_t1 = R.m(["category", R.s((R.at($p, "category") ?? ""))], ["type", R.s((R.at($p, "type") ?? ""))], ["volume", 0], ["cost", null]), $rows = R.put($rows, [$key], _t1), _t1));
+$rows = R.put($rows, [$key, "volume"], R.add(R.at(R.at($rows, $key), "volume"), R.at($p, "volume")));
+$out = R.put($out, ["volume"], R.add(R.at($out, "volume"), R.at($p, "volume")));
+if (R.same(F.strtolower(R.at(R.at($rows, $key), "type")), WhatsAppPrices.REGULAR)) {
+$out = R.put($out, ["charged"], R.add(R.at($out, "charged"), R.at($p, "volume")));
+}
+if ((R.at($p, "cost") != null)) {
+$priced = true;
+$rows = R.put($rows, [$key, "cost"], R.cp(F.round(R.add((R.at(R.at($rows, $key), "cost") ?? 0), R.at($p, "cost")), 6)));
+$out = R.put($out, ["cost"], R.cp(F.round(R.add((R.at($out, "cost") ?? 0), R.at($p, "cost")), 6)));
+}
+}
+$out = R.put($out, ["rows"], R.cp(F.array_values(R.cp($rows))));
+$out = R.put($out, ["state"], R.cp((((R.at($out, "volume") === 0)) ? "none" : ((!R.t($priced) && (R.cmp(R.at($out, "charged"), 0) > 0))) ? WhatsAppPrices.COST_HIDDEN : "read")));
+return $out;
   }
 
   static estimateView($e: any): any {
@@ -52,13 +91,40 @@ if ((($row == null) || !R.same(R.int(R.prop($row, "whatsapp_connection_id")), R.
 return null;
 }
 $at = (((R.at($status, "timestamp") != null) && F.is_numeric(R.at($status, "timestamp"))) ? R.call(F.now(), "setTimestamp", [R.int(R.at($status, "timestamp"))]) : F.now());
-(await R.call(R.call($row, "fill", [R.add((await F.array_filter($said, (async ($v: any, $k: any) => (void $v, ((await R.propd($row, $k)) == null))), 1)), R.m(["last_status", $state], ["delivered_at", (R.prop($row, "delivered_at") ?? (F.in_array($state, R.l("delivered", "read"), true) ? $at : null))]))]), "save", []));
+(await R.call(R.call($row, "fill", [R.add((await F.array_filter($said, (($row: any): any => (async ($v: any, $k: any) => (void $v, ((await R.propd($row, $k)) == null))))($row), 1)), R.m(["last_status", $state], ["delivered_at", (R.prop($row, "delivered_at") ?? (F.in_array($state, R.l("delivered", "read"), true) ? $at : null))]))]), "save", []));
 } catch (err: any) {
+R.fatal(err);
 {
 $e = err;
 F.report($e);
 }
 }
+  }
+
+  static async refresh($c: any): Promise<any> {
+let $estimate: any, $row: any; 
+if (!R.t(WhatsAppBillingLock.reviewable($c))) {
+return null;
+}
+$estimate = (await WhatsAppPrices.estimate($c));
+$row = (await WhatsAppBillingLock.open($c));
+if ((R.at($estimate, "state") !== "failed")) {
+(await R.call($row, "update", [R.m(["facts", R.add(R.m(["estimate", $estimate]), R.arr(R.prop($row, "facts")))])]));
+}
+return $estimate;
+  }
+
+  static async refreshShared(): Promise<any> {
+let $c: any, $estimate: any; 
+$c = (await WhatsAppConnections.platform());
+if ((($c == null) || F.blank(R.prop($c, "waba_id")))) {
+return null;
+}
+$estimate = (await WhatsAppPrices.estimate($c));
+if ((R.at($estimate, "state") !== "failed")) {
+(await Setting.query().updateOrCreate(R.m(["business_id", null], ["key", WhatsAppPrices.SHARED_KEY]), R.m(["value", R.s(F.json_encode($estimate))])));
+}
+return $estimate;
   }
 
   static said($pricing: any): any {

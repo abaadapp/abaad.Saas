@@ -19,12 +19,14 @@ import { withCtx } from './runtime/ctx.js'
 import { Page, Redirect, ValidationException } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
 import { json_encode } from './runtime/lib.js'
-import { answer, context, injected, reqOf } from './serve.js'
+import { answer, bind, context, injected, reqOf } from './serve.js'
 import { classOf } from './runtime/eloquent.js'
 import { K } from '../../website/constants.js'
 
 /** كُتب الردُّ (صفحةُ HTML) على ctx.response: لا شيءَ يُرسَل بعده */
 export class Sent extends Error {}
+/** ما كتبه الطلبُ من جداول: مديرُ المنصّة لا متجرَ له، فختمُه بها لا بـ‎c.wrote‎ */
+export const wrote = new WeakMap<object, Set<string>>()
 const QUIET = new Set(K.LiveStamp.QUIET as string[])
 export const generated = (cls: string, method: string, params: string[] = []): Handler => async (c: Ctx, request) => {
   const http = c.http
@@ -32,7 +34,7 @@ export const generated = (cls: string, method: string, params: string[] = []): H
   const x = context(http, req, { locale: c.locale, user: await row('select * from users where id = $1', [c.user.id]), session: c.session })
   try {
     return await withCtx(x, async (): Promise<Reply> => {
-      const r = await new (classOf(cls))()[method](...injected(cls, method, req, params.map((p) => http.params[p])))
+      const r = await new (classOf(cls))()[method](...injected(cls, method, req, await bind(cls, method, params.map((p) => http.params[p]))))
       if (r instanceof Page) return { page: r.page, props: JSON.parse(json_encode(r.props)) }
       if (r instanceof Redirect) {
         const flash = Object.fromEntries([...r.flash].map(([k, v]) => [k, toJs(v)]))
@@ -46,10 +48,11 @@ export const generated = (cls: string, method: string, params: string[] = []): H
   } catch (e: any) {
     if (e instanceof ValidationException) throw new Invalid(e.bag.b, x.locale)
     if (e instanceof HttpException) throw new Abort(e.status, e.message)
-    if (e?.kind === 'Illuminate\\Database\\Eloquent\\ModelNotFoundException') throw new Abort(404, 'Not Found')
+    if (e?.kind === 'Illuminate\\Database\\Eloquent\\ModelNotFoundException') throw Object.assign(new Abort(404, 'Not Found'), { missing: e.message })
     throw e
   } finally {
     if ([...x.wrote!].some((t) => !QUIET.has(t))) c.wrote = true
+    wrote.set(c, x.wrote!)
   }
 }
 

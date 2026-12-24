@@ -312,6 +312,7 @@ export default function scenarios(id) {
   file('فرعٌ محذوف', 'admin_a', E1, { before: ['update customers set branch_id = (select min(id) from branches where business_id = 1) where business_id = 1', 'update branches set deleted_at = now() where business_id = 1 and id = (select min(id) from branches where business_id = 1)'] })
   // ج٨-١: ما يبدأ بـ«=» صيغةٌ عند Laravel ونصٌّ صريحٌ هنا؛ وكلُّ ما عدا خاناته وعرضَ أعمدته مطابق
   const LITERAL = ['=1+1', '=HYPERLINK("http://x.test","اضغط")', "=cmd|' /C calc'!A0"], literal = (l, n) => {
+    if (!l.portal?.parts || !n.portal?.parts) return [`لا مصنَّفَ في الردّ: ${l.status} و${n.status}`]
     const [a, b] = [l.portal.parts, n.portal.parts], S = 'xl/worksheets/sheet1.xml', T = 'xl/sharedStrings.xml', Y = 'xl/styles.xml', out = [], want = (what, ok) => { if (!ok) out.push(what) }
     const strings = [...b[T].matchAll(/<si><t[^>]*>([\s\S]*?)<\/t><\/si>/g)].map((m) => m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')), cells = (x) => Object.fromEntries([...x.matchAll(/<c r="(\w+)"([^>]*)>([\s\S]*?)<\/c>/g)].map((m) => [m[1], [m[2], m[3]]])), [x, y] = [cells(a[S]), cells(b[S])]
     // الثالثةُ لا تُقرأ صيغةً، فيكتبها Laravel نفسُه نصًّا بالنمط الذي نكتب به الثلاث
@@ -322,6 +323,7 @@ export default function scenarios(id) {
     want('سائرُ الخانات', JSON.stringify(shown(x, theirs)) === JSON.stringify(shown(y, ours))); want('سائرُ الأجزاء', Object.keys(a).every((k) => [S, T, 'xl/worksheets/_rels/sheet1.xml.rels'].includes(k) || a[k] === b[k]) && Object.keys(a).length === Object.keys(b).length); want('الترويسات', l.status === n.status && l.portal.name === n.portal.name && l.headers['content-type'] === n.headers['content-type'])
     return out
   }
+  file('اسمُه «=» وحدها', 'admin_a', E1, { before: "update customers set name = '=' where business_id = 1 and name = 'عميل كامل'" })
   file('نصوصٌ تبدأ بمساواة', 'admin_a', E1, { deliberate: literal, before: [`update customers set name = '${LITERAL[0]}', address = '${LITERAL[1]}' where business_id = 1 and name = 'عميل كامل'`, `update customers set name = '${LITERAL[2].replaceAll("'", "''")}' where id = (select max(id) from customers where business_id = 1 and deleted_at is null)`] })
   add('export/بطلب Inertia', 'admin_a', { ...get(`${U0}/export/xlsx${E1}`), from: U0 })
   file('بلا رقم المتجر', 'admin_a', ''); file('برقم متجرٍ آخر', 'admin_a', '?expected_business_id=2'); file('برقمٍ فاسد', 'admin_a', '?expected_business_id=x'); file('بلا صلاحيّة', 'c8_prep', E1); add('export/ضيف', 'admin_a', { method: 'GET', path: `${U0}/export/xlsx${E1}`, file: true, as: null }); file('المتجر الثاني', 'admin_b', '?expected_business_id=2')

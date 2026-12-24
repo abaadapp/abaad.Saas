@@ -67,6 +67,10 @@ s = e.read_text()
 if 'IMAGES_LOADAVG' not in s:
     load = poc / 'c9/results/loadavg'; load.parent.mkdir(exist_ok=True); load.write_text('0.10 0.10 0.10 1/100 1\n')
     e.write_text(s.rstrip('\n') + f"\nIMAGES_LOADAVG={load}\n")
+s = e.read_text()
+if 'IMAGES_MEMINFO' not in s:
+    mem = poc / 'c9/results/meminfo'; mem.write_text('MemAvailable:    8000000 kB\n')
+    e.write_text(s.rstrip('\n') + f"\nIMAGES_MEMINFO={mem}\n")
 
 # خادمُ Vite التطويريّ يردّ 403 على مضيفٍ لا يعرفه متى لم يلتقط بابُنا المسار؛ لا أثرَ له في النسخة المبنيّة (كما في c8/hooks.py)
 vite = poc / 'server/vite.config.ts'

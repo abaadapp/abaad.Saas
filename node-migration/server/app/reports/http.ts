@@ -1,10 +1,17 @@
 /** C2 — باب صفحات التقارير: الحرّاس (t4)، ميزةُ الباقة، قراءةُ الرابط كما يراه Laravel بعد وسائطه، والردود. قراءةٌ فقط. */
 import type { HttpContext } from '@adonisjs/core/http'
-import { db } from '../t4/env.js'
+import { db, K } from '../t4/env.js'
 import { expectsJson, guard, localeFor, renderShell } from '../controllers/t4_controller.js'
-import { resolveLaravelAuth, type LaravelUser } from '../t4/session.js'
+import { resolveLaravelAuth, type LaravelUser, type Resolved } from '../t4/session.js'
 import { NotPorted } from '../t3/sale.js'
-import { featureMap } from '../t5/plan.js'
+import {
+  featureAllowed,
+  featureMap,
+  featureRefusal,
+  flagsOf,
+  loadShop,
+  type Shop,
+} from '../settings/business.js'
 import { phpJson, rawurlencode } from '../t5/php.js'
 import { parseStr, requestAll, urldecode } from '../core/validation/normalise.js'
 import { isArr, type PhpValue } from '../core/validation/php.js'
@@ -18,6 +25,8 @@ export type Entered = {
   session: Record<string, any>
   c: Ctx
   query: Query
+  /** المتجرُ بباقته واتفاقه وإضافاته السارية (خدمةُ C4) */
+  shop: Shop
   features: () => Promise<Record<string, boolean>>
 }
 
@@ -81,8 +90,10 @@ function refuse(ctx: HttpContext, status: number, message: string) {
 }
 
 /** TenantExportGuard: الملفُّ يحمل رقمَ النشاط الذي فُتحت عليه الصفحة، وإلّا 409 — قبل فحص المتجر والاشتراك كما في سلسلة Laravel */
-async function staleExport(ctx: HttpContext): Promise<{ reason: string; locale: Locale } | null> {
-  const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
+export async function staleExport(
+  ctx: HttpContext,
+  auth: Resolved
+): Promise<{ reason: string; locale: Locale } | null> {
   if (!auth.user) return null
   const v = queryOf(ctx).expected_business_id
   const bid = Number(auth.user.business_id ?? 0)
@@ -105,7 +116,12 @@ const esc = (s: string) =>
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
 /** resources/views/stale-export.blade.php كما هي */
-const stalePage = (l: Locale, message: string, reason: string, home: string) => `<!doctype html>
+export const stalePage = (
+  l: Locale,
+  message: string,
+  reason: string,
+  home: string
+) => `<!doctype html>
 <html lang="${l}" dir="${l === 'en' ? 'ltr' : 'rtl'}">
 <head>
     <meta charset="utf-8">
@@ -141,8 +157,9 @@ export async function open(
   opts: Opts,
   run: (e: Entered) => Promise<unknown>
 ): Promise<unknown> {
+  const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (opts.export) {
-    const bad = await staleExport(ctx)
+    const bad = await staleExport(ctx, auth)
     if (bad) {
       const message = t(
         bad.locale,
@@ -164,6 +181,9 @@ export async function open(
             )
     }
   }
+  const shop = await loadShop(auth.user?.business_id ? Number(auth.user.business_id) : null)
+  // ‎t4‎ يقرأ علمَي «صندوق واتساب» و«يمسك البوتيك» من ملفٍّ يُولَّد عند الإعداد: متجرٌ اشترى إضافةً بعده يُقرأ هنا من القاعدة
+  if (shop) K.UNPORTED_BUSINESS_FLAGS[String(shop.business.id)] = flagsOf(shop)
   let g: any
   try {
     g = await guard(ctx, routeName)
@@ -174,12 +194,12 @@ export async function open(
   }
   if ('stop' in g) return g.stop
   const locale = (await localeFor(g.user, g.session)) as Locale
-  let map: Promise<Record<string, boolean>> | null = null
   const e: Entered = {
     user: g.user,
     session: g.session,
     query: queryOf(ctx),
-    features: () => (map ??= featureMap(g.user.business)),
+    shop: shop!,
+    features: async () => featureMap(shop),
     c: { db, bid: Number(g.user.business_id), locale, user: g.user, now: appNow(), cap: C.LIMIT },
   }
   try {
@@ -191,22 +211,9 @@ export async function open(
     throw err
   }
 }
-/** PlanFeatures::enforce — والرفضُ يسمّي الميزة والباقة */
+/** PlanFeatures::enforce — والرفضُ يسمّي الميزة والباقة، أو الاشتراكَ لمن اشترى بالإضافات */
 export async function enforce(e: Entered, key: string): Promise<void> {
-  if (await e.features().then((found) => found[key])) return
-  const l = e.c.locale
-  const plan = e.user.business?.plan_id
-    ? await db
-        .query('select name from plans where id = $1', [e.user.business.plan_id])
-        .then((found) => found.rows[0]?.name)
-    : null
-  throw new Abort(
-    403,
-    t(l, '«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.', {
-      feature: t(l, (C.FEATURE_LABELS as Record<string, string>)[key] ?? key),
-      plan: plan ?? t(l, 'الحالية'),
-    })
-  )
+  if (!featureAllowed(e.shop, key)) throw new Abort(403, featureRefusal(e.c.locale, e.shop, key))
 }
 
 export async function page(

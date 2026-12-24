@@ -137,9 +137,12 @@ export function meta(x: Tx, request: LaravelRequest, total: number, per: number,
 }
 
 // ───── القرص المحلّيّ (storage/app/private) ─────
+/** تتابعُ صورٍ لا يعرفه فاحصُ النوع في core */
+const SEQUENCES: Record<string, string> = { ftyphevc: 'heics', ftyphevx: 'heics', ftyphevm: 'heifs', ftyphevs: 'heifs', ftypmsf1: 'heifs' }
 /** ‎$file->store($dir, 'local')‎ */
 export function storeFile(file: UploadedFile, dir: string): string {
-  const ext = file.guessExtension()
+  const brand = file.bytes().toString('latin1', 4, 12)
+  const ext = SEQUENCES[brand] ?? file.guessExtension()
   const path = `${dir}/${randomToken(40)}${ext ? '.' + ext : ''}`
   const full = diskPath('private', path)
   mkdirSync(dirname(full), { recursive: true })

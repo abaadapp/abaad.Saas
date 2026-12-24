@@ -13,9 +13,11 @@ import { refuseField, route, throttled, year } from './auth.js'
 import { seconds } from './config.js'
 import { S } from './constants.js'
 import { mailConfigured, recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
-import { maskEmail, normalizeEmail } from './mask.js'
+import { normalizeEmail } from './mask.js'
 import * as Limit from './rate_limiter.js'
+import { closeDoor, cooldown, doorId, isOpen, openDoor, takeTurn } from './recovery_door.js'
 import { revokeTickets } from './till.js'
+import { endSessions } from './user_sessions.js'
 import { abort, loadUser, userRow, type Handler, type Reply, type Web } from './web.js'
 
 type Row = Record<string, any>
@@ -23,7 +25,6 @@ const { OTP_SENT, AUTHORIZED, USED, RESET, VERIFY, GENERIC } = S.RECOVERY
 const NOW_US = `(now() at time zone '${K.APP_TZ}')`
 const EXPIRED = 'انتهت مهلة المحاولة. ابدأ من جديد.'
 const otpTtl = () => seconds('PASSWORD_RECOVERY_OTP_TTL', 600)
-const cooldown = () => seconds('PASSWORD_RECOVERY_RESEND_COOLDOWN', 60)
 
 const abortWithoutMail = (w: Web) => {
   if (!mailConfigured())
@@ -33,6 +34,12 @@ const again = (w: Web): Reply => ({ to: route('password.request'), with: { statu
 async function limit(w: Web, key: string, max: number, per: number, field = 'email') {
   await throttled(w, key, max, field)
   await Limit.hit(key, per)
+}
+/** والاستعادةُ تعدّ ثمّ تحكم على ما بلغه العدّ: السؤالُ قبله تمرّ منه طلباتٌ وصلت معًا */
+async function strictLimit(w: Web, key: string, max: number, per: number, field = 'email') {
+  if ((await Limit.hit(key, per)) <= max) return
+  const wait = await Limit.availableIn(key)
+  refuseField(w, field, w.t('محاولات كثيرة. حاول بعد :seconds ثانية.', { seconds: wait }))
 }
 
 // ───── RecoveryEmail ─────
@@ -56,7 +63,7 @@ async function targetFor(row: Row | null): Promise<[target: string | null, purpo
 }
 
 // ───── RecoveryOtp ─────
-async function openChallenge(row: Row, ip: string): Promise<Row> {
+async function openChallenge(row: Row, token: string, ip: string): Promise<Row> {
   return transaction(async (tx) => {
     await tx.query(
       `update password_recovery_challenges set used_at = ${NOW}, state = $2, updated_at = ${NOW} where user_id = $1 and used_at is null`,
@@ -65,7 +72,7 @@ async function openChallenge(row: Row, ip: string): Promise<Row> {
     const { rows } = await tx.query(
       `insert into password_recovery_challenges (token, user_id, business_id, state, expires_at, ip_address, created_at, updated_at)
        values ($1, $2, $3, $4, ${NOW} + $5 * interval '1 second', $6, ${NOW}, ${NOW}) returning id, token`,
-      [randomToken(48), row.id, row.business_id, OTP_SENT, seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800), ip]
+      [token, row.id, row.business_id, OTP_SENT, seconds('PASSWORD_RECOVERY_CHALLENGE_TTL', 1800), ip]
     )
     return rows[0]
   })
@@ -79,10 +86,8 @@ const resolveChallenge = (token: string): Promise<Row | null> =>
   )
 const pendingOtp = (challengeId: number): Promise<Row | null> =>
   first(
-    `select *, (expires_at > ${NOW_US} and attempts < max_attempts) as usable,
-            ceil(extract(epoch from created_at + $2 * interval '1 second' - ${NOW_US}))::int as wait
-       from password_recovery_otps where challenge_id = $1 and used_at is null order by id desc limit 1`,
-    [challengeId, cooldown()]
+    'select * from password_recovery_otps where challenge_id = $1 and used_at is null order by id desc limit 1',
+    [challengeId]
   )
 const useOtps = (challengeId: number, on: { query: typeof db.query } = db) =>
   on.query(
@@ -111,20 +116,18 @@ async function dispatchOtp(w: Web, challengeId: number, purpose: string, target:
     w.http.logger.error({ err: e }, 'recovery mail failed') // report(): لا يُقال للطالب
   }
 }
-/** المحاولةُ تُعدّ قبل المقارنة؛ والخاطئةُ الأخيرة تحرق الرمز */
-async function checkOtp(otp: Row, code: string): Promise<boolean> {
-  if (!otp.usable) return false
-  const attempts = await scalar(
-    `update password_recovery_otps set attempts = attempts + 1, updated_at = ${NOW} where id = $1 returning attempts`,
-    [otp.id]
-  )
-  const right = await checkPassword(trim(code), otp.otp_hash)
-  if (right || attempts >= otp.max_attempts)
-    await db.query(
-      `update password_recovery_otps set used_at = ${NOW}, updated_at = ${NOW}${right ? `, verified_at = ${NOW}` : ''} where id = $1`,
-      [otp.id]
-    )
-  return right
+/** «أبقي محاولة؟» وعدُّها جملةٌ واحدة، والقبولُ مرّةٌ واحدة؛ وبلا رمزٍ صالح تُحسب بصمةٌ لا يُنظر إليها فلا يدلّ الزمن */
+async function checkOtp(otp: Row | null, code: string): Promise<boolean> {
+  const live = `id = $1 and used_at is null and expires_at > ${NOW_US}`
+  const set = async (what: string, more = '') =>
+    (await db.query(`update password_recovery_otps set ${what}, updated_at = ${NOW} where ${live}${more}`, [otp!.id])).rowCount === 1
+  if (!otp || !(await set('attempts = attempts + 1', ' and attempts < max_attempts'))) {
+    await hashPassword('')
+    return false
+  }
+  if (await checkPassword(trim(code), otp.otp_hash)) return set(`verified_at = ${NOW}, used_at = ${NOW}`)
+  await set(`used_at = ${NOW}`, ' and attempts >= max_attempts')
+  return false
 }
 
 // ───── AccountRecoveryController ─────
@@ -132,52 +135,53 @@ export const start: Handler = async (w) => {
   abortWithoutMail(w)
   const data = await w.request.validateSet(recoveryRules.start())
   const identifier = lower(trim(data.email))
-  await limit(w, `recovery:start:${identifier}|${w.ip}`, 5, 900)
+  await strictLimit(w, `recovery:start:${identifier}|${w.ip}`, 5, 900)
+  // الجوابُ قبل البحث، والبابُ لكلّ طالب: لا الوجهةُ ولا الزمنُ يقولان أيُّ الأسماء حساب
+  const token = await openDoor(identifier)
+  w.later(() => begin(w, identifier, token))
+  return { to: route('recovery.verify', { challenge: token }), with: { status: w.t(GENERIC) } }
+}
+/** بعد الردّ: أللاسم حسابٌ يُستعاد؟ فتُكتب محاولتُه ويُرسَل رمزُه */
+async function begin(w: Web, identifier: string, token: string): Promise<void> {
   const row = await userRow('lower(email) = $1 and password is not null', [identifier])
+  if (!row) return
   const [target, purpose] = await targetFor(row)
-  if (row && target) {
-    const challenge = await openChallenge(row, w.ip)
+  if (target) {
+    const challenge = await openChallenge(row, token, w.ip)
     await dispatchOtp(w, challenge.id, purpose, target)
-    await w.log('login_failed', `بدأ استعادة كلمة المرور: ${row.email}`, {
+    return w.log('login_failed', `بدأ استعادة كلمة المرور: ${row.email}`, {
       business_id: row.business_id,
       icon: 'key-round',
       color: 'warning',
     })
-    return { to: route('recovery.verify', { challenge: challenge.token }) }
   }
-  if (row) {
-    const why = (await hardBlocked(row)) ? 'الحساب موقوف' : 'لا بريد استعادة موثّق'
-    await w.log('login_failed', `طلب استعادة تعذّر: ${row.email} — ${why}`, {
-      business_id: row.business_id,
-      icon: 'mail',
-      color: 'warning',
-    })
-  }
-  return { back: true, with: { status: w.t(GENERIC) } }
+  const why = (await hardBlocked(row)) ? 'الحساب موقوف' : 'لا بريد استعادة موثّق'
+  await w.log('login_failed', `طلب استعادة تعذّر: ${row.email} — ${why}`, {
+    business_id: row.business_id,
+    icon: 'mail',
+    color: 'warning',
+  })
+}
+const requireOpenDoor = async (w: Web, token: string) => {
+  if (!(await isOpen(token))) refuseField(w, 'code', w.t(EXPIRED))
 }
 export const verify: Handler = async (w) => {
   abortWithoutMail(w)
-  const challenge = await resolveChallenge(w.http.params.challenge)
-  if (!challenge) return again(w)
-  const otp = await pendingOtp(challenge.id)
+  const { challenge } = w.http.params
+  if (!(await isOpen(challenge))) return again(w)
   return {
     page: 'Auth/VerifyRecoveryCode',
-    props: {
-      challenge: challenge.token,
-      masked: maskEmail(otp?.target_email ?? null),
-      cooldown: cooldown(),
-      year: await year(),
-    },
+    props: { challenge, cooldown: cooldown(), year: await year() },
   }
 }
 export const check: Handler = async (w) => {
   abortWithoutMail(w)
   const data = await w.request.validateSet(recoveryRules.check())
+  await requireOpenDoor(w, data.challenge)
+  await strictLimit(w, `recovery:check:${doorId(data.challenge)}|${w.ip}`, 10, 900, 'code')
   const challenge = await resolveChallenge(data.challenge)
-  if (!challenge) return refuseField(w, 'code', w.t(EXPIRED))
-  await limit(w, `recovery:check:${challenge.id}|${w.ip}`, 10, 900, 'code')
-  const otp = await pendingOtp(challenge.id)
-  if (!otp || !(await checkOtp(otp, data.code)))
+  const otp = challenge && (await pendingOtp(challenge.id))
+  if (!(await checkOtp(otp, data.code)) || !challenge || !otp)
     return refuseField(w, 'code', w.t('الرمز غير صحيح أو منتهي الصلاحية.'))
   if (otp.purpose === VERIFY) {
     if (!(await userRow('id = $1', [challenge.user_id]))) throw new Error('challenge without user')
@@ -199,23 +203,24 @@ export const check: Handler = async (w) => {
 }
 export const resend: Handler = async (w) => {
   abortWithoutMail(w)
-  const data = await w.request.validateSet(recoveryRules.resend())
-  const challenge = await resolveChallenge(data.challenge)
-  if (!challenge) return refuseField(w, 'code', w.t(EXPIRED))
+  const { challenge: token } = await w.request.validateSet(recoveryRules.resend())
+  await requireOpenDoor(w, token)
+  const wait = await takeTurn(token)
+  if (wait) refuseField(w, 'code', w.t('انتظر :seconds ثانية قبل طلب رمز جديد.', { seconds: wait }))
+  await strictLimit(w, `recovery:resend:${doorId(token)}`, 5, 3600, 'code')
+  w.later(() => sendAgain(w, token))
+  const status = w.t(
+    'إن كان لهذا الحساب بريد استعادة موثّق فقد أرسلنا إليه رمزًا جديدًا. الرمز السابق لم يعد صالحًا.'
+  )
+  return { back: true, with: { status } }
+}
+async function sendAgain(w: Web, token: string): Promise<void> {
+  const challenge = await resolveChallenge(token)
+  if (!challenge) return
   const previous = await pendingOtp(challenge.id)
-  if (previous && previous.wait > 0)
-    refuseField(
-      w,
-      'code',
-      w.t('انتظر :seconds ثانية قبل طلب رمز جديد.', { seconds: previous.wait })
-    )
-  await limit(w, `recovery:resend:${challenge.id}`, 5, 3600, 'code')
   const [fallback, purpose] = await targetFor(await userRow('id = $1', [challenge.user_id]))
   const target = previous?.target_email || fallback
-  if (!target) return refuseField(w, 'code', w.t(EXPIRED))
-  await dispatchOtp(w, challenge.id, previous?.purpose || purpose, target)
-  const status = w.t('أرسلنا رمزًا جديدًا. الرمز السابق لم يعد صالحًا.')
-  return { back: true, with: { status } }
+  if (target) await dispatchOtp(w, challenge.id, previous?.purpose || purpose, target)
 }
 export const password: Handler = async (w) => {
   abortWithoutMail(w)
@@ -230,7 +235,7 @@ const changed = (w: Web): Reply => ({
   to: route('login'),
   with: { status: w.t('تم تغيير كلمة المرور. سجّل الدخول بها الآن.') },
 })
-const setPassword = `update users set password = $2, remember_token = $3, updated_at = ${NOW} where id = $1`
+const setPassword = `update users set password = $2, updated_at = ${NOW} where id = $1`
 export const store: Handler = async (w) => {
   abortWithoutMail(w)
   const data = await w.request.validateSet(recoveryRules.store())
@@ -240,15 +245,16 @@ export const store: Handler = async (w) => {
   if (!user) throw new Error('challenge without user')
   const hash = await hashPassword(data.password)
   await transaction(async (tx) => {
-    await tx.query(setPassword, [user.id, hash, randomToken(60)])
+    await tx.query(setPassword, [user.id, hash])
     await revokeTickets(user.id, 'password', tx)
-    await tx.query('delete from sessions where user_id = $1', [user.id])
+    await endSessions(tx, user as any)
     await tx.query(
       `update password_recovery_challenges set state = $2, used_at = ${NOW}, updated_at = ${NOW} where id = $1`,
       [challenge.id, USED]
     )
     await useOtps(challenge.id, tx)
   })
+  await closeDoor(challenge.token)
   w.wrote()
   await w.log('settings', 'أعاد تعيين كلمة المرور برمز التحقق', {
     business_id: user.business_id,
@@ -268,24 +274,26 @@ export const sendLink: Handler = async (w) => {
   const data = await w.request.validateSet(resetRules.send())
   const email = lower(data.email)
   await limit(w, `password-reset:${email}|${w.ip}`, 3, 900)
-  const row = await userRow('lower(email) = $1', [email])
-  if (row && !(await hardBlocked(row))) {
-    const { shop } = await loadUser(row)
-    const to = onAccountDomain(row.email) ? shop?.business.email || null : row.email
-    if (to) {
-      const url =
-        route('password.reset', { token: await createToken(row.email) }) +
-        `?email=${encodeURIComponent(row.email)}`
-      await sendMail(to, passwordResetMail(w.locale, row.name, row.email, url, LINK_MINUTES))
-    } else
-      await w.log(
-        'login_failed',
-        `طلب استعادة كلمة مرور تعذّر تسليمه — لا بريد تواصل للمتجر: ${row.email}`,
-        { business_id: row.business_id, icon: 'mail', color: 'warning' }
-      )
-  }
+  // بعد أن يخرج الردّ: زمنُ البحث والإرسال — و500 حين يتعطّل البريد — يقولان إنّ الحساب موجود
+  w.later(() => deliverLink(w, email))
   const status = w.t('إن كان هذا البريد مسجّلًا فسيصلك رابط إعادة التعيين خلال دقائق.')
   return { back: true, with: { status } }
+}
+async function deliverLink(w: Web, email: string): Promise<void> {
+  const row = await userRow('lower(email) = $1', [email])
+  if (!row || (await hardBlocked(row))) return
+  const { shop } = await loadUser(row)
+  const to = onAccountDomain(row.email) ? shop?.business.email || null : row.email
+  if (!to)
+    return w.log(
+      'login_failed',
+      `طلب استعادة كلمة مرور تعذّر تسليمه — لا بريد تواصل للمتجر: ${row.email}`,
+      { business_id: row.business_id, icon: 'mail', color: 'warning' }
+    )
+  const url =
+    route('password.reset', { token: await createToken(row.email) }) +
+    `?email=${encodeURIComponent(row.email)}`
+  await sendMail(to, passwordResetMail(w.locale, row.name, row.email, url, LINK_MINUTES))
 }
 /** DatabaseTokenRepository::create — البصمةُ وحدها في القاعدة */
 async function createToken(email: string): Promise<string> {
@@ -321,8 +329,9 @@ export const reset: Handler = async (w) => {
       'email',
       w.t('رابط إعادة التعيين غير صالح أو منتهي الصلاحية. اطلب رابطًا جديدًا.')
     )
-  await db.query(setPassword, [user.id, await hashPassword(data.password), randomToken(60)])
+  await db.query(setPassword, [user.id, await hashPassword(data.password)])
   await revokeTickets(user.id, 'password')
+  await endSessions(db, user as any)
   w.wrote()
   await w.log('settings', 'أعاد تعيين كلمة المرور عبر رابط الاستعادة', {
     business_id: user.business_id,

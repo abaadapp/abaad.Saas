@@ -17,3 +17,9 @@ c4 = root / 'server/start/routes_c4.ts'  # ‎/language‎ للزائر: باب 
 c4.write_text(re.sub(r"  '(language\.guest|admin\.branches\.(index|update))': \[C, '\w+'\],\n", '', c4.read_text()))
 if not (root / 'server/node_modules/bcryptjs').exists():
     subprocess.run(['npm', 'install', '--no-save', '--no-audit', '--no-fund', '--silent', 'bcryptjs@3.0.3'], cwd=root / 'server', check=True)
+# إصلاحاتُ الأمان الأربعة المعتمدة (فرعُ Laravel ‏fix/account-recovery-and-restore) تُطبَّق على المرجع إلى أن تُدمج في main: يُقارَن Node بـLaravel المُصلَح
+patch = root / 'c10/laravel-fix.patch'
+ref = root / 'laravel-ref'
+if patch.exists() and ref.exists() and not (ref / 'app/Support/RecoveryDoor.php').exists():
+    subprocess.run(['patch', '-p1', '--forward', '--no-backup-if-mismatch', '-s', '-i', str(patch)], cwd=ref, check=True)
+    subprocess.run(['composer', 'dump-autoload', '-q'], cwd=ref, check=False)

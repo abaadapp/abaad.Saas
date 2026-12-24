@@ -125,6 +125,8 @@ async function once(base, def) {
     const mixed = MIX !== undefined && base === N ? (turn++ % 2 === Number(MIX) ? L : N) : base
     const res = await send(step.on ? { laravel: L, node: N }[step.on] : mixed, who, step)
     who.take(res); cookies.push(who.set); replies.push(res)
+    // البحثُ والإرسالُ يقعان في Node بعد الردّ (وخادمُ المرجع لا يُنهي الاتّصال قبل أن يفرغ): يُنتظران قبل الخطوة التالية
+    if (step.method === 'POST' && /^\/(recovery\/(start|resend)|forgot-password)$/.test(step.path)) await settled(mixed === N && !step.on)
     if (step.keep) ctx[step.keep] = res
   }
   await new Promise((r) => setTimeout(r, 30)) // ختمُ التغيّر بعد الردّ
@@ -136,6 +138,12 @@ async function once(base, def) {
   const at_ = Date.now(), raw = JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)
   const record = (phase) => live(namer(at_ - phase)(raw))
   return { files, broken, replies, record, seen: { d, sent, client } }
+}
+/** ينتظر حتى يهدأ عملُ ما بعد الردّ: لا جملةَ جاريةً في القاعدة ولا جديدَ في البريد طوال 400 ميلّي */
+async function settled(node) {
+  if (!node) return
+  const seen = async () => JSON.stringify([mails.length, await q("select (select max(id) from activity_logs) a, (select max(id) from password_recovery_otps) o, (select string_agg(token, ',') from password_reset_tokens) t").catch(() => [])])
+  for (let last = '', same = 0; same < 4; ) { await new Promise((r) => setTimeout(r, 150)); const now = await seen(); same = now === last ? same + 1 : 0; last = now }
 }
 let warm = false
 export async function run(def) {

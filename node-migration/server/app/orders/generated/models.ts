@@ -40,7 +40,7 @@ import { WebsiteConfirmPrint } from './classes/WebsiteConfirmPrint.js'
 import './classes/WhatsAppAutomation.js'
 import './classes/WhatsAppEvent.js'
 import { WhatsAppRecipient } from './classes/WhatsAppRecipient.js'
-/** ما لم يكن في شجرة C6؛ وما زيد على أصنافها يُضمّ بالاستيراد */
+/** ما لم يكن في الشجرة الأساس؛ وما زيد على أصنافها يُضمّ بالاستيراد */
 export const all: any[] = [
   BoutiquePieceCheck,
   CollectOnDelivery,

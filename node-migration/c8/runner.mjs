@@ -46,6 +46,8 @@ const kept = async (jar) => {
   return JSON.parse(maskReview(canon(rest))) // ترتيبُ مفاتيح الجلسة لا معنى له
 }
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
+/** ما يحقّ له أن يختلف في صفحةٍ: رمزُ CSRF ورمزُ الصفحة ومنفذُ الخادم وساعةُ القراءة */
+const plain = (t) => t.replaceAll(new URL(L).host, '«host»').replaceAll(new URL(N).host, '«host»').replace(/(csrf-token" content="|name="_token" value=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"').replace(/\b\d\d:\d\d:\d\d\b/g, '«now»')
 /** طلبٌ على نطاق بوّابة العملاء: ومن الردّ كعكةُ الجهاز وترويساتُه الأمنيّة */
 async function portal(baseUrl, step, jar, headers, body) {
   delete headers.Referer
@@ -58,9 +60,9 @@ async function portal(baseUrl, step, jar, headers, body) {
   if (json?.updated) json.updated = /^\d\d:\d\d:\d\d$/.test(json.updated) ? '«now»' : json.updated
   if (json?.wait) json.wait = json.wait > 0
   // كلُّ كعكة: الجهازُ والجلسةُ ورمزُها، بصفاتها؛ وقيمتُها تُفكّ ويُقنَّع العشوائيُّ منها
-  const cookies = (h['set-cookie'] ?? []).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^([0-9a-f]{64}|[A-Za-z0-9]{40})$/.test(v ?? '') ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase().replace('max-age=7775999', 'max-age=7776000'))).toSorted()] }).toSorted((a, b) => (a[0] < b[0] ? -1 : 1))
-  const secure = Object.fromEntries(['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security', 'vary', 'pragma', 'x-ratelimit-limit', 'x-ratelimit-remaining'].map((k) => [k, h[k] ?? null])), waits = [Number(h['retry-after'] ?? 0) > 0, Number(h['x-ratelimit-reset'] ?? 0) > 0]
-  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : text, bytes: text.length, page: null, json: null, portal: { body: json, cookies, secure, waits, robots: h['x-robots-tag'], cache: h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
+  const cookies = (h['set-cookie'] ?? []).map((x) => { const [pair, ...rest] = x.split('; '), i = pair.indexOf('='), v = openCookie(pair.slice(0, i), pair.slice(i + 1)); return [pair.slice(0, i), /^([0-9a-f]{64}|[A-Za-z0-9]{40})$/.test(v ?? '') ? '«token»' : v, ...rest.map((a) => (/^expires=/i.test(a) ? (Date.parse(a.slice(8)) < Date.now() ? 'past' : 'future') : a.toLowerCase().replace(/^max-age=(7775|31535|7)(999|199)$/, (m, a, b) => ({ 7775999: 'max-age=7776000', 31535999: 'max-age=31536000', 7199: 'max-age=7200' })[a + b] ?? m))).toSorted()] }).toSorted((a, b) => (a[0] < b[0] ? -1 : 1))
+  const secure = Object.fromEntries(['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security', 'vary', 'link', 'content-type', 'pragma', 'x-ratelimit-limit', 'x-ratelimit-remaining'].map((k) => [k, h[k] ?? null])), waits = [Number(h['retry-after'] ?? 0) > 0, Number(h['x-ratelimit-reset'] ?? 0) > 0]
+  return { status, location: h.location ?? null, headers: { 'content-type': h['content-type'] ?? '' }, text: json ? '' : plain(text), bytes: text.length, page: null, json: null, portal: { html: json ? null : plain(text), body: json, cookies, secure, waits, robots: h['x-robots-tag'], /* 404 لعنوانٍ لا مسارَ له يردّه الإطارُ لا البوّابة (C9)، وهو بلا هذه الترويسة */ cache: status === 404 && !h['x-robots-tag'] ? null : h['cache-control']?.split(', ').toSorted().join(), csp: h['content-security-policy']?.replace(/nonce-\w+/, 'nonce') } }
 }
 /** ملفُّ Excel: أجزاؤه كلُّها بنصّها — الحاويةُ (الضغط) ليست سلوكًا، وساعةُ إنشائه تُقنَّع */
 function partsOf(b) {
@@ -118,6 +120,8 @@ export async function run(def) {
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
+    // فرقٌ مقصودٌ أقرّه المالك: يُثبت ما في الطرفين كلُّه، ولا يُتجاوز
+    if (def.deliberate) { for (const wrong of def.deliberate(a, b)) diffs.push({ what: 'الفرقُ المقصود', laravel: wrong, node: '' }); return }
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     eq(`بوّابة ${i}`, a.portal, b.portal)

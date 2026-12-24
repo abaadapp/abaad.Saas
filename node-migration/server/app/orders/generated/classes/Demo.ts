@@ -49,7 +49,9 @@ export const Demo: any = extend(
                 R.call(
                   R.call(
                     await R.call(
-                      await R.prop(R.prop(await R.prop($o, 'items'), 'flatMap'), 'addons'),
+                      await R.call(await R.prop($o, 'items'), 'flatMap', [
+                        async ($i: any) => await R.prop($i, 'addons'),
+                      ]),
                       'pluck',
                       ['inventory_product_id']
                     ),

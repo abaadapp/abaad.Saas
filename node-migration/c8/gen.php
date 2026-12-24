@@ -12,6 +12,10 @@ function c8_rewrites(): array
     return [
         // اسمُ متغيّرٍ من متغيّر، ولا قيمةَ له إلّا الاثنتان
         'Support/Ledger.php' => ['${$side} = round($own - $left[$key], 3);' => ['if ($side === \'debit\') { $debit = round($own - $left[$key], 3); } else { $credit = round($own - $left[$key], 3); }', 1]],
+        // كائنٌ يُنادى (‎__invoke‎)
+        'Http/Controllers/Store/RibbonPortalController.php' => ['new SiteTexts($chrome[\'t\'], $frame[\'lang\'])' => ['\C8\Invokable::of(new SiteTexts($chrome[\'t\'], $frame[\'lang\']))', 1]],
+        // رسالةٌ أعلى رتبةً على مجموعة
+        'Support/Demo.php' => ['$o->items->flatMap->addons->pluck' => ['$o->items->flatMap(fn ($i) => $i->addons)->pluck', 1]],
         'Support/OrderCorrection.php' => [
             $gather => [$box, 4],
             '$gather[\'recipe\']' => ['$gather->v[\'recipe\']', 3],
@@ -66,6 +70,14 @@ function c8_config(array $config): array
     $config['externals'] += ['C8\Box' => 'Box', 'C8\Refusal' => 'Refusal'];
     // الحدثُ ومراقبُه (‎OrderObserver‎) ومستمعُه: render/events.ts
     $config['natives']['App\Events\OrderStatusChanged'] = 'render/events.js';
+
+    return $config;
+}
+/** صفحتا البوّابة فوق إعداد C9: كعكةُ الجهاز وكعكةُ اللغة كائنان يكتبهما بابُ البوّابة */
+function c8_portal_config(array $config): array
+{
+    $config['externals'] = ['Symfony\Component\HttpFoundation\Cookie' => 'Cookie', 'Illuminate\Support\Facades\Cookie' => 'CookieJar', 'C8\Invokable' => 'Invokable'] + $config['externals'];
+    $config['functions'] += ['csrf_field' => 'sync'];
 
     return $config;
 }

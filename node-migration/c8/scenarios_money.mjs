@@ -63,3 +63,14 @@ export function boutique(id, add, { set, EN }) {
   // بضريبة: قطعةٌ منفردةٌ من بيع C2
   for (const k of ['c2-done', 'c2-gone']) add(`boutique/بضريبة ${k}`, 'admin_a', [{ path: `/admin/orders/${id[`n_${k}`]}/cancel-question`, method: 'GET' }, { path: `/admin/orders/${id[`n_${k}`]}`, method: 'DELETE', body: { lines: { [id[`i_${k}`]]: { sellable: 1 } } }, from: '/admin/orders' }])
 }
+
+/** صفحتا البوّابة ‎/my‎ و‎/my/paper‎: قائمةٌ بذاتها حين لا واجهةَ للمتجر، وداخل واجهة RIBBON حين تُنشر */
+export function portalPages(id, my, at, set) {
+  const get = (path, more) => at('GET', path, undefined, more), order = `/paper/order/${id.my_order}`, invoice = `/paper/invoice/${id.my_invoice}`
+  const SITE = ["update businesses set storefront_theme = 'ribbon', site_slug = 'ribbon', ends_at = '2099-01-01', status = 'نشط' where id = 5", set('store_on', '1', 5)]
+  const both = (name, as, steps, before = []) => { my(`صفحة ${name}`, as, steps, { before: ['select 1', before].flat() }); my(`صفحة ${name} داخل الواجهة`, as, steps, { before: [SITE, before].flat() }) }
+  for (const g of ['none', 'a', 'a:en', 'none:en', 'fresh', 'old', 'closed', 'c', 'bad', 'bare']) both(`الرئيسة ${g}`, `g:${g}`, get(''))
+  for (const g of ['none', 'a', 'a:en', 'old', 'closed', 'bad']) both(`ورقةٌ لـ${g}`, `g:${g}`, get(order)); both('فاتورتُه', 'g:a', get(invoice)); both('ورقةُ غيره', 'g:a', get(`/paper/order/${id.my_twin}`)); both('ورقةٌ مفقودة', 'g:a', get('/paper/invoice/999999')); my('صفحة قيدُ المسار', 'g:a', [get('/paper/quote/1'), get('/paper/order/0'), get('/paper/order/x')])
+  for (const lang of ['ar', 'en', 'fr', '']) both(`لغةٌ مختارة ${lang}`, 'g:a', [get(`?lang=${lang}`), get(`${order}?lang=${lang}`)]); both('لغةٌ لزائر', 'g:none', get('?lang=en'))
+  both('من موظّفٍ دخل', 'admin_a', get('')); both('ومطفأةُ النقاط', 'g:a', get(''), set('loyalty_enabled', '0', 5)); both('وشعارُ المتجر', 'g:a', get(''), "update businesses set logo = 'products/c8-logo.png' where id = 5"); both('مرّتين', 'g:a', [get(''), get('')])
+}

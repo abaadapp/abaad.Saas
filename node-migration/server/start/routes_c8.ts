@@ -86,11 +86,17 @@ for (const { pattern, method, name } of registeredFromManifest())
 
 /**
  * «بوابة عملاء RIBBON»: مساراتُها على نطاقها وحده (Route::domain) ومانيفستُ التسجيل يتركُ ما له نطاق.
- * الصفحةُ نفسُها (my.index) وأوراقُها (my.paper*) عند Laravel — PROGRESS-C8 §4.
+ * الورقتان (my.paper.sheet وmy.paper.pdf) في routes_c15.
  */
 const P = () => import('../app/orders/customer_portal.js')
 router
   .group(() => {
+    router.get('/my', [P, 'index']).as('my.index')
+    router
+      .get('/my/paper/:kind/:id', [P, 'paper'])
+      .where('kind', /^(?:order|invoice)$/)
+      .where('id', /^[1-9][0-9]{0,9}$/)
+      .as('my.paper')
     router.post('/my/session', [P, 'login']).as('my.login')
     router.post('/my/logout', [P, 'logout']).as('my.logout')
     router.get('/my/data', [P, 'data']).as('my.data')

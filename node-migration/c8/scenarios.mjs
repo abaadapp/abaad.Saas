@@ -1,7 +1,7 @@
 // C8 — سيناريوهاتُ الكتابة. كلُّ واحدٍ يُشغَّل على Laravel ثمّ Node من لقطةٍ واحدة (c4/runner.mjs): الردّ والجلسة وكلُّ جدولٍ وختمُ المتجر و`probe`.
 import { existsSync, readFileSync } from 'node:fs'
 const BOOK_FILE = new URL('./customers.xlsx', import.meta.url), BOOK = existsSync(BOOK_FILE) ? readFileSync(BOOK_FILE) : Buffer.alloc(0) // مولَّد: c8/gen-workbook.php
-import money, { boutique } from './scenarios_money.mjs'
+import money, { boutique, portalPages } from './scenarios_money.mjs'
 const post = (path, body) => ({ path, body, method: 'POST' }), putTo = (path, body) => ({ path, body, method: 'PUT' })
 const patchTo = (path, body) => ({ path, body, method: 'PATCH' }), del = (path) => ({ path, method: 'DELETE' })
 const GONE = 999999, get = (path) => ({ path, method: 'GET', body: undefined })
@@ -308,7 +308,19 @@ export default function scenarios(id) {
   for (const [name, query] of Object.entries({ 'الكلّ': '', 'ببحث': '&q=%D8%B9%D9%85%D9%8A%D9%84', 'بترتيبٍ ورمز': '&sort=points&dir=asc&download_token=abc12345', 'بلا لغة': '&missing=language', 'أرقامٌ للمراجعة': '&missing=phone&sort=name', 'لا أحد': '&q=zzzz&download_token=x' })) { file(name, 'admin_a', E1 + query); file(`${name} بالإنجليزيّة`, 'admin_a', E1 + query, { before: "update users set locale = 'en' where email = 'admin_a@poc.test'" }) }
   file('أسماءٌ غريبة', 'admin_a', E1, { before: "insert into customers (business_id, name, phone, email, address, points, language, birth_day, birth_month, birth_year, created_at, updated_at) values (1, '  أوّل <b>&\"', '0091', '0.5', E'سطرٌ\\nأطول من سطر', 3, null, 1, 2, 1999, now(), now()), (1, E'_x0041_ \\x01', '12345678901234567890', '1e3', '漢字', 0, 'en', 3, null, null, now(), now()), (1, '٥', '-7', '+5', '.5', -4, 'en', 12, 12, null, now(), now()), (1, '0', '1.50', '1.', '00', 1, 'ar', null, null, null, now(), now())" })
   file('فرعٌ محذوف', 'admin_a', E1, { before: ['update customers set branch_id = (select min(id) from branches where business_id = 1) where business_id = 1', 'update branches set deleted_at = now() where business_id = 1 and id = (select min(id) from branches where business_id = 1)'] })
-  file('اسمٌ يبدأ بمساواة', 'admin_a', E1, { before: "update customers set name = '=1+1' where business_id = 1 and name = 'عميل كامل'" })
+  // ج٨-١: ما يبدأ بـ«=» صيغةٌ عند Laravel ونصٌّ صريحٌ هنا؛ وكلُّ ما عدا خاناته وعرضَ أعمدته مطابق
+  const LITERAL = ['=1+1', '=HYPERLINK("http://x.test","اضغط")', "=cmd|' /C calc'!A0"], literal = (l, n) => {
+    const [a, b] = [l.portal.parts, n.portal.parts], S = 'xl/worksheets/sheet1.xml', T = 'xl/sharedStrings.xml', Y = 'xl/styles.xml', out = [], want = (what, ok) => { if (!ok) out.push(what) }
+    const strings = [...b[T].matchAll(/<si><t[^>]*>([\s\S]*?)<\/t><\/si>/g)].map((m) => m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')), cells = (x) => Object.fromEntries([...x.matchAll(/<c r="(\w+)"([^>]*)>([\s\S]*?)<\/c>/g)].map((m) => [m[1], [m[2], m[3]]])), [x, y] = [cells(a[S]), cells(b[S])]
+    // الثالثةُ لا تُقرأ صيغةً، فيكتبها Laravel نفسُه نصًّا بالنمط الذي نكتب به الثلاث
+    const all = Object.keys(y).filter((k) => / s="2"/.test(y[k][0])), held = Object.keys(x).filter((k) => x[k][1].includes('<f>'))
+    want('Laravel يكتب صيغتين', held.length === 2 && held.every((k) => all.includes(k))); want('Node لا يكتب صيغةً ولا رابطًا', !/<f[ >]|<hyperlink/.test(b[S]) && !/hyperlink/.test(b['xl/worksheets/_rels/sheet1.xml.rels'] ?? '')); want('الخاناتُ نفسُها', String(Object.keys(x)) === String(Object.keys(y)))
+    want('نصوصُها كما كُتبت', all.every((k) => / t="s"/.test(y[k][0])) && String(all.map((k) => strings[/<v>(\d+)</.exec(y[k][1])[1]]).sort()) === String([...LITERAL].sort())); want('النمطُ نمطُ Laravel', a[Y] === b[Y] && b[Y].includes('quotePrefix="1"'))
+    const theirs = [...a[T].matchAll(/<si>[\s\S]*?<\/si>/g)].map((m) => m[0]), shown = (z, t) => Object.entries(z).filter(([k]) => !held.includes(k)).map(([k, [attrs, v]]) => [k, attrs.replace(/ t="s"/, ''), / t="s"/.test(attrs) ? t[/<v>(\d+)</.exec(v)[1]] : v]), ours = [...b[T].matchAll(/<si>[\s\S]*?<\/si>/g)].map((m) => m[0])
+    want('سائرُ الخانات', JSON.stringify(shown(x, theirs)) === JSON.stringify(shown(y, ours))); want('سائرُ الأجزاء', Object.keys(a).every((k) => [S, T, 'xl/worksheets/_rels/sheet1.xml.rels'].includes(k) || a[k] === b[k]) && Object.keys(a).length === Object.keys(b).length); want('الترويسات', l.status === n.status && l.portal.name === n.portal.name && l.headers['content-type'] === n.headers['content-type'])
+    return out
+  }
+  file('نصوصٌ تبدأ بمساواة', 'admin_a', E1, { deliberate: literal, before: [`update customers set name = '${LITERAL[0]}', address = '${LITERAL[1]}' where business_id = 1 and name = 'عميل كامل'`, `update customers set name = '${LITERAL[2].replaceAll("'", "''")}' where id = (select max(id) from customers where business_id = 1 and deleted_at is null)`] })
   add('export/بطلب Inertia', 'admin_a', { ...get(`${U0}/export/xlsx${E1}`), from: U0 })
   file('بلا رقم المتجر', 'admin_a', ''); file('برقم متجرٍ آخر', 'admin_a', '?expected_business_id=2'); file('برقمٍ فاسد', 'admin_a', '?expected_business_id=x'); file('بلا صلاحيّة', 'c8_prep', E1); add('export/ضيف', 'admin_a', { method: 'GET', path: `${U0}/export/xlsx${E1}`, file: true, as: null }); file('المتجر الثاني', 'admin_b', '?expected_business_id=2')
 
@@ -330,6 +342,7 @@ export default function scenarios(id) {
   for (const path of ['/data', '/points', '/logo']) my(`أوّلُ زيارةٍ ${path}`, 'g:bare', at('GET', path, undefined, BARE), SEEN); my('أوّلُ زيارةٍ دخول', 'g:bare', enter('95550001', { ...BARE, csrf: false }), SEEN)
   my('شعار RIBBON', 'g:none', at('GET', '/logo')); my('شعار المتجر', 'g:none', at('GET', '/logo'), { before: "update businesses set logo = 'products/c8-logo.png' where id = 5" }); my('شعارٌ خارجيّ', 'g:none', at('GET', '/logo'), { before: "update businesses set logo = 'https://x.test/l.png' where id = 5" })
   my('بوّابةٌ عنوانُها لغيره', 'g:a', at('GET', '/data'), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
+  portalPages(id, my, at, set)
   // الباب نفسه: الدعمُ والاشتراكُ المنتهي والزائر
   for (const [name, step] of [['كوبون', post(K, full)], ['عميل', post(U, person)], ['قالب', post(T, tpl)]]) {
     add(`gate/دعم ${name}`, 'support:admin_a', step)

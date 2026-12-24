@@ -1,6 +1,6 @@
 /**
  * C8 — «بوابة عملاء RIBBON» من جهة العميل: Store\RibbonPortalController خلف RibbonPortalGate، على نطاقها وحده.
- * الدخولُ برقم الهاتف وجهازٌ يُذكر بكعكةٍ (rb_my) معمّاةٍ بمفتاح Laravel. الصفحةُ (index) والأوراقُ تبقى عند Laravel: PROGRESS-C8 §4.
+ * الدخولُ برقم الهاتف وجهازٌ يُذكر بكعكةٍ (rb_my) معمّاةٍ بمفتاح Laravel. والورقتان (sheet وpdf) عند C15 (pdf/portal.ts).
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -31,12 +31,14 @@ import { close, open, type Visit as Web } from '../website/front/session.js'
 import { throttle, tooMany as tooManyRequests } from '../website/throttle.js'
 
 const COOKIE = 'rb_my'
-type Visit = {
+export type Visit = {
   ctx: HttpContext
   bid: number
   request: LaravelRequest
   cookies: Record<string, string>
   touched: () => void
+  web: Web
+  nonce: string
 }
 const production = (): boolean => env('APP_ENV') === 'production'
 const secure = (v: Visit): boolean => v.ctx.request.secure() || production()
@@ -124,7 +126,7 @@ async function admitted(ctx: HttpContext, web: Web, worker: (v: Visit) => Promis
   let wrote = false
   const request = await LaravelRequest.from(ctx, { locale: 'ar', db, base: laravelBase })
   try {
-    return await worker({ ctx, bid, request, cookies: web.cookies, touched: () => (wrote = true) })
+    return await worker({ ctx, bid, request, cookies: web.cookies, touched: () => (wrote = true), web, nonce })
   } finally {
     // LiveStamp لصاحب الجلسة إن كان من موظّفي متجر؛ والزائرُ لا متجرَ له
     const staff = Number(web.user?.business_id ?? 0)
@@ -196,7 +198,8 @@ async function logout(v: Visit): Promise<unknown> {
   const device = await deviceOf(v)
   if (device) await Portal.closeDevice(device.id)
   remember(v, null)
-  return v.ctx.response.status(303).header('location', C.PORTAL.URL.replace(/^https/, v.ctx.request.protocol())).send('')
+  const { leave } = await import('./portal/pages.js')
+  return leave(v, C.PORTAL.URL.replace(/^https/, v.ctx.request.protocol()))
 }
 
 const over = (v: Visit) => json(v, { over: true }, 401)
@@ -243,4 +246,7 @@ export default class CustomerPortalController {
   data = behind('data', 240, data)
   points = behind('points', 120, points)
   logo = behind('logo', 120, logo)
+  /** الصفحتان مولَّدتان من Laravel داخل واجهة المتجر (portal/pages.ts) */
+  index = behind('page', 120, async (v) => (await import('./portal/pages.js')).index(v))
+  paper = behind('paper', 120, async (v) => (await import('./portal/pages.js')).paper(v))
 }

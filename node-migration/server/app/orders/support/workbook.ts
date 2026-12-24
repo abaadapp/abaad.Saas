@@ -4,7 +4,7 @@
  */
 import { crc32, deflateRawSync } from 'node:zlib'
 import { mbStrwidth } from './php.js'
-import { bindText, type Cell } from '../../products/support/sheet/cell.js'
+import { bindText, text, type Cell } from '../../products/support/sheet/cell.js'
 import { str } from '../../core/validation/php.js'
 import { formatTime, systemNow } from '../../core/validation/timelib.js'
 import { PARTS } from './workbook_parts.js'
@@ -27,16 +27,31 @@ function width(text: string, centred: boolean): number {
   return Math.round(((px * 9.140625) / 64) * 1000) / 1000
 }
 
+/**
+ * نصٌّ يبدأ بـ«=» يعدّه PhpSpreadsheet صيغةً (‎<f>‎) فتعمل على جهاز من يفتح الملفّ. هنا نصٌّ صريح لا صيغة، وبعلامة ‎quotePrefix‎
+ * فلا يصير صيغةً حتّى لو حُرّرت الخانة. فرقٌ مقصودٌ عن Laravel أقرّه المالك (LARAVEL-DIFFERENCES ج٨-١).
+ */
+const formula = (raw: string | number): raw is string => typeof raw === 'string' && raw.length > 1 && raw[0] === '='
+/** النمطُ نفسُه الذي يكتبه PhpSpreadsheet لصيغةٍ لا تُقرأ */
+const QUOTED = '<xf xfId="0" fontId="0" quotePrefix="1" numFmtId="0" fillId="0" borderId="0" applyFont="0" applyNumberFormat="0" applyFill="0" applyBorder="0" applyAlignment="0"/>'
+function quoted(styles: string): string {
+  const [all, count, inner] = styles.match(/<cellXfs count="(\d+)">([\s\S]*?)<\/cellXfs>/)!
+  return styles.replace(all, `<cellXfs count="${Number(count) + 1}">${inner}${QUOTED}</cellXfs>`)
+}
+
 /** الصفُّ الأوّل ترويسة. والفارغُ — ومنه الصفر — لا يُكتب (‎fromArray‎ يقارن بـ`!=`) */
 export function workbook(title: string, rows: (string | number)[][]): Buffer {
   const strings = new Map<string, number>()
   const widths = rows[0].map(() => -1)
+  let escaped = false
   const cell = (raw: string | number, x: number, y: number): string => {
     if (raw === '' || raw === 0) return ''
-    const value: Cell = typeof raw === 'number' ? raw : bindText(raw)
+    const literal = formula(raw)
+    if (literal) escaped = true
+    const value: Cell = typeof raw === 'number' ? raw : literal ? text(raw) : bindText(raw)
     const shown = str(value as never)
     widths[x] = Math.max(widths[x], width(shown, y === 0))
-    const at = `<c r="${letter(x)}${y + 1}"${y === 0 ? ' s="1"' : ''}`
+    const at = `<c r="${letter(x)}${y + 1}"${y === 0 ? ' s="1"' : literal ? ' s="2"' : ''}`
     if (typeof value !== 'string') {
       // «1.» و«1e3» عشريّان في PHP فيُكتبان بـ‎.0‎
       const real = typeof raw === 'string' && /[.eE]/.test(raw) && /^-?\d+$/.test(shown)
@@ -67,7 +82,8 @@ export function workbook(title: string, rows: (string | number)[][]): Buffer {
     rows: body.join(''),
     strings: `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="${strings.size}">${shared.join('')}</sst>`,
   }
-  return zip(PARTS.map(([name, xml]) => [name, xml.replace(/«(\w+)»/g, (_, k) => fill[k])]))
+  const parts = PARTS.map(([name, xml]): [string, string] => [name, xml.replace(/«(\w+)»/g, (_, k) => fill[k])])
+  return zip(escaped ? parts.map(([name, xml]) => [name, name === 'xl/styles.xml' ? quoted(xml) : xml]) : parts)
 }
 
 function zip(parts: [string, string][]): Buffer {

@@ -17,7 +17,7 @@ export async function jarOf(key) {
 }
 const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta.dirname, 'results'); mkdirSync(copy, { recursive: true })
 function patched(name, edits) {
-  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
+  let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger|moments|links)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
   writeFileSync(resolve(copy, name), `import { db as pool } from '${auto}/lib.mjs'\nimport { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\nimport { stub as gate, reset as resetGate } from '${resolve(auto, '../c6/stub.mjs')}'\n` + s); return import(resolve(copy, name))
 }
@@ -69,7 +69,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
 export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
-export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'together', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {

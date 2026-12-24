@@ -60,7 +60,7 @@ function mutants() {
 }
 /** اسمُ الفحص الذي قتل */
 const nameOf = (by) => (/^\//.test(by) ? by.split(' ').slice(0, 3).join(' ') : by.split(' ')[0])
-const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'closed']
+const FILES = POLICIES ? ['policies'] : ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'paymob_worlds', 'links', 'together', 'closed']
 const CACHE = resolve(OUT, 'laravel-answers.json')
 
 if (worker === null) {

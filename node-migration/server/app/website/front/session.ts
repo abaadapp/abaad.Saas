@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
 import { appKey, db, K } from '../../t4/env.js'
-import { encryptLaravelCookie } from '../../t4/laravel_cookie.js'
+import { decryptLaravelCookie, encryptLaravelCookie } from '../../t4/laravel_cookie.js'
 import { resolveLaravelAuth } from '../../t4/session.js'
 import { refreshCookies, touchAndAge } from '../../t4/session_write.js'
 
@@ -19,6 +19,13 @@ export function cookie(ctx: HttpContext, name: string, value: string, minutes: n
   if (a.same_site) parts.push(`samesite=${a.same_site}`)
   ctx.response.append('Set-Cookie', parts.join('; '))
 }
+/** كعكةٌ كتبها الفعلُ بخصائصها (بوّابةُ العملاء) */
+export function cookieOf(ctx: HttpContext, c: { name: string; value: string; until: number; path: string; secure: boolean; httpOnly: boolean; sameSite: string | null }): void {
+  const age = Math.max(0, c.until - Math.floor(Date.now() / 1000))
+  ctx.response.append('Set-Cookie', [`${c.name}=${encryptLaravelCookie(c.name, c.value, appKey)}`, ...(c.until ? [`expires=${new Date(c.until * 1000).toUTCString()}`, `Max-Age=${age}`] : []), `path=${c.path}`, ...(c.secure ? ['secure'] : []), ...(c.httpOnly ? ['httponly'] : []), ...(c.sameSite ? [`samesite=${c.sameSite}`] : [])].join('; '))
+}
+/** ‎$request->cookie()‎: ما فكّه وسيطُ التعمية، وما لا يُفكّ null */
+export const cookiesOf = (v: Visit): Record<string, string> => Object.fromEntries(Object.entries(v.cookies).map(([k, x]) => [k, decryptLaravelCookie(k, x, appKey)]).filter(([, x]) => x !== null)) as Record<string, string>
 export type Visit = { user: any; session: Record<string, any>; sid: string; fresh: boolean; cookies: Record<string, string> }
 export async function open(ctx: HttpContext): Promise<Visit> {
   const a = await resolveLaravelAuth(ctx.request.header('cookie'))

@@ -3,7 +3,7 @@
 import { Order } from './Order.js'
 import { CustomerInvoices } from './CustomerInvoices.js'
 import { CustomerInvoice } from './CustomerInvoice.js'
-import { R, DB } from '../../runtime/index.js'
+import { R, F, DB, Carbon } from '../../runtime/index.js'
 
 export class CustomerPurchases {
   static fqcn = "App\\Support\\CustomerPurchases"
@@ -27,6 +27,11 @@ $lastInvoice = (($column: any): any => { $column = R.s($column); return R.call(R
 return R.call(R.call(R.call(R.call($customers, "selectRaw", [("" + "(" + R.s($oCount) + " + " + R.s($iCount) + ") as purchases_count"), R.m(R.spread($oCountB), R.spread($iCountB))]), "selectRaw", [("" + "(" + R.s($oSum) + " + " + R.s($iSum) + " - " + R.s($nSum) + " + " + R.s($dSum) + ") as purchases_total"), R.m(R.spread($oSumB), R.spread($iSumB), R.spread($nSumB), R.spread($dSumB))]), "selectRaw", [(("" + "CASE WHEN " + R.s($iLast) + " IS NULL THEN " + R.s($oLast) + " WHEN " + R.s($oLast) + " IS NULL THEN " + R.s($iLast)) + ("" + " WHEN " + R.s($iLast) + " >= " + R.s($oLast) + " THEN " + R.s($iLast) + " ELSE " + R.s($oLast) + " END as last_purchase_at")), R.m(R.spread($iLastB), R.spread($oLastB), R.spread($oLastB), R.spread($iLastB), R.spread($iLastB), R.spread($oLastB), R.spread($iLastB), R.spread($oLastB))]), "addSelect", [R.m(["last_order_id", $lastOrder("id")], ["last_order_number", $lastOrder("number")], ["last_order_total", $lastOrder("total")], ["last_order_at", $lastOrder("ordered_at")], ["last_invoice_id", $lastInvoice("id")], ["last_invoice_number", $lastInvoice("number")], ["last_invoice_amount", $lastInvoice("total")], ["last_invoice_on", $lastInvoice("issued_at")])]);
   }
 
+  static count($c: any): any {
+
+return R.int((R.prop($c, "purchases_count") ?? 0));
+  }
+
   static credits(): any {
 
 return R.call(R.call(R.call(R.call(R.call(R.call(DB.table("customer_credit_notes as pn"), "join", ["customer_invoices as pni", "pni.id", "=", "pn.customer_invoice_id"]), "where", ["pni.status", CustomerInvoice.ISSUED]), "where", ["pn.source", CustomerInvoices.NOTE_MANUAL]), "whereNotExists", [(($q: any): any => R.call(R.call(R.call(R.call(R.call($q, "selectRaw", ["1"]), "from", ["customer_credit_note_orders as pcn"]), "join", ["orders as pco", "pco.id", "=", "pcn.order_id"]), "whereColumn", ["pcn.customer_credit_note_id", "pn.id"]), "where", ["pco.status", Order.CANCELLED]))]), "whereColumn", ["pni.customer_id", "customers.id"]), "whereColumn", ["pni.business_id", "customers.business_id"]);
@@ -47,9 +52,27 @@ return ((R.call(DB.connection(), "getDriverName", []) === "pgsql") ? "CAST(pi.is
 return R.call(R.call(R.call(R.call(DB.table("customer_invoices as pi"), "where", ["pi.status", CustomerInvoice.ISSUED]), "whereColumn", ["pi.customer_id", "customers.id"]), "whereColumn", ["pi.business_id", "customers.business_id"]), "whereNotExists", [(($q: any): any => R.call(R.call(R.call($q, "selectRaw", ["1"]), "from", ["customer_invoice_orders as pl"]), "whereColumn", ["pl.customer_invoice_id", "pi.id"]))]);
   }
 
+  static last($c: any): any {
+let $order: any, $invoice: any, $last: any; 
+$order = ((R.prop($c, "last_order_id") != null) ? R.m(["kind", "order"], ["id", R.int(R.prop($c, "last_order_id"))], ["number", R.prop($c, "last_order_number")], ["amount", F.round(R.num(R.prop($c, "last_order_total")), 3)], ["at", Carbon.parse(R.prop($c, "last_order_at"))]) : null);
+$invoice = ((R.prop($c, "last_invoice_id") != null) ? R.m(["kind", "invoice"], ["id", R.int(R.prop($c, "last_invoice_id"))], ["number", R.prop($c, "last_invoice_number")], ["amount", F.round(R.num(R.prop($c, "last_invoice_amount")), 3)], ["at", R.call(Carbon.parse(R.prop($c, "last_invoice_on")), "startOfDay", [])]) : null);
+$last = R.cp(((($order == null)) ? $invoice : (($invoice == null)) ? $order : (R.t(R.call(R.at($invoice, "at"), "gte", [R.at($order, "at")])) ? $invoice : $order)));
+if (($last == null)) {
+return null;
+}
+$last = R.put($last, ["date"], R.cp(R.call(R.at($last, "at"), "format", ["Y-m-d"])));
+R.unset($last, ["at"]);
+return $last;
+  }
+
   static orders(): any {
 
 return R.call(R.call(R.call(R.call(Order.query(), "sold", []), "whereColumn", ["orders.customer_id", "customers.id"]), "whereColumn", ["orders.business_id", "customers.business_id"]), "toBase", []);
+  }
+
+  static total($c: any): any {
+
+return F.round(R.num((R.prop($c, "purchases_total") ?? 0)), 3);
   }
 }
 R.register(CustomerPurchases)

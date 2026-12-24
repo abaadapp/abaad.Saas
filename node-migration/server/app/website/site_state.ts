@@ -13,7 +13,7 @@ import { paymentMethods } from './site_preview.js'
 import { hasCatalogue } from './site_schema.js'
 import * as content from './store_content.js'
 import * as lists from './store_lists.js'
-import { barFrom } from './store_parts.js'
+import { barOn } from './store_parts.js'
 import { businessRow, cfg, theme } from './storefront.js'
 
 type T = Ctx['t']
@@ -141,7 +141,7 @@ export async function editorRows(bid: number) {
     const s = PE.ROWS[key]
     return { key, label: s.label, hint: s.hint, fixed: s.fixed, group: tier, on, silent, source: s.source === null ? null : { label: s.source[0], route: s.source[1] }, fields: fields ?? PE.FIELDS[key] }
   }
-  const bar = barFrom(draft[K.StoreVisualBar.KEY] ?? '').on, up = lists.upsellSettings(bid)
+  const bar = barOn(draft[K.StoreVisualBar.KEY] ?? ''), up = lists.upsellSettings(bid)
   return [
     ...(bar ? [one(PE.VISUAL_BAR, true, null, null, PE.MAIN)] : []), ...[PE.HERO, PE.COLLECTIONS, PE.MENU, PE.FOOT].map((k) => one(k, true, null, null, PE.MAIN)), one(PE.HEAD, true),
     ...lists.draftLayout(bid, draft.store_sections ?? '').map((s) => one(s.key, s.on, s.on && !speaks[s.key] ? quiet[s.key] : null)), one(PE.IMAGES, true),

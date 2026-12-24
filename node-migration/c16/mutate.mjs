@@ -1,6 +1,6 @@
 // C16 — طفراتُ المولَّد: كلُّ شرطٍ في شيفرة القسم يُقلب في خادم Node الحيّ (وفي عامل المهامّ)، ويجب أن يفترق جانبُ Node عن نفسِه السليمة — وهي المطابِقةُ لـLaravel في writes/pages — في سيناريو واحدٍ على الأقلّ:
 // الردّ، والجلسة، وكلُّ جدول، والذاكرة، والأقفال، والقرص، والنداءاتُ الخارجة.   bash c16/mutate.sh   (لا يُشغَّل مباشرةً: يلزمه خادمٌ بنسخةٍ مُطفَّرة)
-//   C16_IDS=ملفّ JSON بأرقامٍ تُعاد وحدها   C16_SHARD=k/n   C16_CAP=40 (أكثرُ ما يُجرَّب للطفرة الواحدة من حالاتٍ بلغتها، الأخصُّ أوّلًا)   C16_ONLY=نمطُ الشرط
+//   C16_IDS=ملفّ JSON بأرقامٍ تُعاد وحدها   C16_SHARD=k/n   C16_CAP=200 (أكثرُ ما يُجرَّب للطفرة الواحدة من حالاتٍ بلغتها، الأخصُّ أوّلًا)   C16_ONLY=نمطُ الشرط
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -10,7 +10,7 @@ import { cases as pages, users } from './pages.mjs'
 import { cases as headerCases, shape as headerShape } from './headers.mjs'
 import { alike, side, stateless } from './runner.mjs'
 import { actor, fetchPage, id, N, OUT, POC, q, state, stub, world } from './world.mjs'
-const HAND = !!process.env.C16_HAND, [k, n] = (process.env.C16_SHARD ?? '0/1').split('/').map(Number), CAP = Number(process.env.C16_CAP ?? 40), only = new RegExp(process.env.C16_ONLY ?? (process.env.C16_HAND ? '.' : 'WhatsApp|Instagram|ChannelAutomations|AutomationsController|KeywordMatch|Integration|^config|^view'))
+const HAND = !!process.env.C16_HAND, [k, n] = (process.env.C16_SHARD ?? '0/1').split('/').map(Number), CAP = Number(process.env.C16_CAP ?? (process.env.C16_HAND ? 2000 : 200)), only = new RegExp(process.env.C16_ONLY ?? (process.env.C16_HAND ? '.' : 'WhatsApp|Instagram|ChannelAutomations|AutomationsController|KeywordMatch|Integration|^config|^view'))
 const LIST = JSON.parse(readFileSync(resolve(POC, 'server/app/t11/gen/generated/mutants.json'))), HITS = resolve(OUT, 'hits.txt'), DONE = resolve(OUT, `mut-${k}.jsonl`)
 process.env.C16_HITS = HITS
 const control = async (m) => (await fetch(`http://127.0.0.1:${process.env.C16_MUT_PORT}/${m}`, { signal: AbortSignal.timeout(5000) })).json()
@@ -67,7 +67,7 @@ await world([...new Set([...actorsOf(scenarios({})), ...users])], async () => {
     appendFileSync(DONE, JSON.stringify({ m, at: LIST[m], by, reached: xs.length, tried: pick.length }) + '\n')
   }
   // ناجيةٌ لا يفسّرها c16/equivalents.json (الموضعُ ← السبب) تُسقط الخطوة
-  const why = Object.keys(JSON.parse(readFileSync(resolve(import.meta.dirname, 'equivalents.json')))), excused = (at) => why.some((w) => (w.endsWith('*') ? at.startsWith(w.slice(0, -1)) : at === w || at.startsWith(w + ' '))), left = readFileSync(DONE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => !r.by && !excused(r.at))
+  const why = Object.keys(JSON.parse(readFileSync(resolve(import.meta.dirname, 'equivalents.json')))), excused = (raw) => { const at = raw.replace(/^(hand\/\w+\.ts):\d+/, '$1'); /* سطرُ المكتوب بيد يتبدّل، وشرطُه لا */ return why.some((w) => (w.endsWith('*') ? at.startsWith(w.slice(0, -1)) : at === w || at.startsWith(w + ' '))) }, left = readFileSync(DONE, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((r) => !r.by && !excused(r.at))
   for (const r of left) console.log(`   ✗ نجت بلا سبب: ${r.at} (${r.reached})`)
   if (left.length) process.exitCode = 1
   console.log(JSON.stringify({ shard: k, scope: scope.length, mine: mine.length, shaky: [...steady].filter(([, v]) => !v).map(([i]) => all[i].name), sec: sec() }))

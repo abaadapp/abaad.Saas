@@ -37,14 +37,6 @@ Object.assign(Model.prototype, {
   decrement(this: any, c: any, by: any = 1, extra: any = null): Promise<number> {
     return step(this, R.s(c), -R.num(by), extra)
   },
-  syncOriginalAttribute(this: any, name: any) {
-    this.original[R.s(name)] = this.attributes[R.s(name)]
-    return this
-  },
-  syncOriginalAttributes(this: any, names: any) {
-    for (const name of R.vals(R.arr(names))) this.syncOriginalAttribute(name)
-    return this
-  },
 })
 /** ‎BelongsToMany::attach‎ بمعرّفٍ أو قائمةٍ بلا أعمدةٍ زائدة: جملةُ إدراجٍ واحدة */
 Object.assign(Relation.prototype, {

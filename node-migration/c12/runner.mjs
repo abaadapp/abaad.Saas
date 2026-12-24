@@ -57,6 +57,7 @@ export async function side(baseUrl, def) {
   // C12-2: Laravel يقرأ طلبات الملحق بلا ORDER BY فيخرج ترتيبُ الصفحة، ويبدّله autovacuum بين تشغيلٍ وآخر. حالةٌ فيزيائيّةٌ واحدة قبل كلّ سيناريو تجعله حتميًّا، والمقارنةُ تبقى كاملة
   await q('vacuum full addon_orders')
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
+  if (def.before && /\bplans\b/.test(String(def.before))) await q('vacuum full plans') // باقاتٌ متساويةُ السعر يرتّبها Laravel بسعرها وحدَه: ترتيبُها ترتيبُ الصفحة
   if (def.session) await patch((await actor(def.as)).sid, def.session)
   base = await state.dumpState(NOISE)
   began = Math.floor(Date.now() / 1000) * 1000 - (def.ago ?? 0) * 1000 // `ago`: السيناريو نفسُه كتب صفًّا عمرُه ثوانٍ من «الآن»؛ أعمدةُ Laravel بدقّة الثانية

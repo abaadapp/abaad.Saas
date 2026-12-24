@@ -2,7 +2,7 @@
 
 ## Round 7 — RUNNING since 13:08 UTC on 2026-12-24 (fixed code `f505bef43`), no numbers yet
 
-## Round 6 — 2026-12-24 13:45 UTC — COMPLETE (one re-run, c6, still going; it cannot raise the count)
+## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
 
 **For the owner**
 1. Routes with code in Node: **84.5 %** (859 of 1,016; round 5: 81.9 %).
@@ -28,6 +28,7 @@ Code: `353339f83`, five databases, assembled from slots. Not one sequential `run
 | no row in Node's table | 184 | 157 |
 
 - By owner: C12 72, C14 66, C4 and T4 37, T12 5.
+- **c6 passed on its re-run**, after this table was made. Its routes would move from "registered" to "reached, not proven"; the 180 does not change, because its run over the generated conditions is not reported as finished.
 - The tool alone says 273. The first strict calculation gave 183; I took out `businesses/{id}` update (a named 501 when a print job waits) and two platform pages that fall to the WhatsApp bell.
 - **C2's 17 routes are missing** because its step was red twice for a connection closed while idle: a test-tool fault, repaired for round 7.
 - The routes of C5, C6, C7, C9, C10, C11, C15 and C16 are all "registered, not proven" here, because one red scenario voids a step.

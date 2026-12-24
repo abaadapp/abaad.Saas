@@ -99,5 +99,6 @@
  "payroll_payments.ts «!(await advancesOn(f))»⇒«false» @if (!(await advancesOn(f))) throw off()": "يُعاد الفحصُ بعد القفل بالرفض نفسه",
  "payment_links.ts «why === null»⇒«false» @if (why === null) throw e": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
  "payment_links.ts «why === null»⇒«false» @if (why === null) throw e #2": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
- "../invoices/links.ts «!(e instanceof LinkFailed)»⇒«false» @if (!(e instanceof LinkFailed)) throw e": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها"
+ "../invoices/links.ts «!(e instanceof LinkFailed)»⇒«false» @if (!(e instanceof LinkFailed)) throw e": "تُقتل في c7/nogate.mjs (خادمٌ بلا عنوان بوّابة ⇒ 501)، والسيناريوهاتُ تشغَّل بعنوان البديل فلا تبلغها",
+ "payroll.ts «!editable(run)»⇒«false» @if (!editable(run)) return toast(f.t(CLOSED), 'warning') #3": "حذفُ السطر: الفحصُ تحت القفل (lockedDraft) يردّ بالتنبيه نفسه، ولا مدخلَ يُتحقَّق منه قبله"
 }

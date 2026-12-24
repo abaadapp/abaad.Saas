@@ -47,9 +47,9 @@ if (!REPLAY) {
   if (await checkPassword('x', 'not-a-hash')) bad.push('نصٌّ ليس تجزئة')
   failed += report('كلمة المرور ⇄ password_hash/password_verify', plains.length * 5, bad)
 }
-const { parseStr } = await M('php.ts'), PIECES = ['a', 'b', '.', ' ', '+', '%20', '_', '[', ']', '[]', '[x]', '[x.y]', '1', '10', '9', '-1', '%5B', '%5D', '%2E', 'م', '%D9%85', '~', "'", '*', '%', '%zz', '%00', '1e1', '1.5']
+const { parseStr } = await M('php.ts'), PIECES = ['a', 'b', '.', ' ', '+', '%20', '_', '[', ']', '[]', '[x]', '[x.y]', '1', '10', '9', '-1', '%5B', '%5D', '%2E', 'م', '%D9%85', '~', "'", '*', '%', '%zz', '%00', '1e1', '1.5', '%B9', '%D9']
 const word = (n) => Array.from({ length: Math.floor(rng() * n) }, () => pick(PIECES)).join('')
-const QUERIES = ['a.b=1', 'b=2&a.b=1&a_b=3', 'a b=1', 'a.b[c.d]=1', '10=a&9=b&x=c', '=1', '&&', 'a', 'a=&b', 'a[=1', 'a.b[=1', ' .a=1', ...Array.from({ length: 6000 }, () => Array.from({ length: 1 + Math.floor(rng() * 4) }, () => word(4) + (chance(0.85) ? '=' + word(3) : '')).join('&'))]
+const QUERIES = ['a.b=1', 'b=2&a.b=1&a_b=3', 'a b=1', 'a.b[c.d]=1', '10=a&9=b&x=c', '=1', '&&', 'a', 'a=&b', 'a[=1', 'a.b[=1', ' .a=1', ...Array.from({ length: 12000 }, () => Array.from({ length: 1 + Math.floor(rng() * 4) }, () => word(4) + (chance(0.85) ? '=' + word(3) : '')).join('&'))]
 check('Request::normalizeQueryString', 'query', QUERIES.map((raw) => ({ raw })), (c) => ({ url: parseStr(c.raw) }))
 const { diffForHumans } = await M('human.ts'), stampOf = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 check('diffForHumans', 'ago', Array.from({ length: 1500 }, (_, i) => { const now = Date.UTC(2024 + (i % 4), i % 12, 1 + (i % 31), i % 24, i % 60, i % 59), shift = new Date(now), at = i % 10 === 0 ? shift.setUTCMonth(shift.getUTCMonth() - (i % 27)) : now - (chance(0.05) ? -1 : 1) * Math.floor(1000 * 10 ** (rng() * 9)); return { now: stampOf(now), at: stampOf(at), locale: pick(['ar', 'en']) } }), (c) => diffForHumans(c.at, c.now, c.locale))

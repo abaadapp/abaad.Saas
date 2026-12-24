@@ -1,8 +1,8 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 14:50 UTC · code head **`727aa6bed`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-24 18:00 UTC · code head **`37935c880`** (nothing under `server/` changed since; later commits touch tests and this report).
 
-   **Platform conversations, 13 rows (owner, 12-24): ported; first full run 510 scenarios, 0 different after one scenario was corrected; mutants running.** Support: `/super-admin/conversations*` ×7. Sales: `/super-admin/crm/conversations*` ×6. Controllers and services are generated from Laravel with C16's generator into `server/app/t11/gen/generated`; registered in `start/routes_c14.ts` behind the platform chain of C12 and C16. Checked with `c14/conversations/run.sh`; WhatsApp and the paid assistant are a stub on 127.0.0.1 with a synthetic key, nothing leaves the machine.
+   **Platform conversations, 13 rows (owner, 12-24): done, 528 scenarios, 0 different, 1 declared.** 217 conditions in the generated code flipped one by one: 210 killed, 0 survived, 7 without effect (`c14/conversations/equivalents.json`); the last ones after a rerun of the classes that had survivors. Support: `/super-admin/conversations*` ×7. Sales: `/super-admin/crm/conversations*` ×6. Controllers and services are generated from Laravel with C16's generator into `server/app/t11/gen/generated`; registered in `start/routes_c14.ts` behind the platform chain of C12 and C16. Checked with `c14/conversations/run.sh`; WhatsApp and the paid assistant are a stub on 127.0.0.1 with a synthetic key, nothing leaves the machine.
    - Access first: every route × super admin, sales staff, shop owner, manager, cashier, visitor, support session × page and JSON. Sales staff open the sales threads and their files only; a file is read only through its own thread; suspended staff are refused.
    - One declared difference: `assign` without its field (ج١٤-٩).
    - Based on `migration/integration` `7c791beed` plus C16's `9172510ae`, merged into this branch.
@@ -32,6 +32,7 @@
    **Customer held by one financial paper (read from C8's branch, not rerun here):** C8 added three purge scenarios, a receipt alone, a payment link alone and an invoice alone: refused as in Laravel, customer and paper kept, 4 of 4 mutants killed. They are in C13's round 7 commit (`f505bef43`); C13's own result is not published yet.
    **Customer import over the limits:** C8 now catches `TooLarge` (`59a3b2d3d`; its report: import 39 of 39, mutants 18 of 18). That commit is **not** in round 7, so round 7 will still show 500 there; it needs round 8.
 
+   **C13, 24 Dec 17:40 (headers ignored on successful writes):** correct, my runner did that. The exception is removed; all 704 write scenarios run again with headers compared: 0 different. The check was tried with a changed `Cache-Control` in Node and it fails, as it should. No mutant had been excused because only a header changed.
    The test tool now compares the message after every step, not only after the last one; a surviving mutant showed the gap.
 
 2. **Done (verified)** — 85 of the 88 `/admin/products/*` routes are registered from the manifest in `start/routes_c14.ts`. The other three belong to others: `products.xlsx` (C2), `products.exportPdf` and `products.export.pdf` (C15).

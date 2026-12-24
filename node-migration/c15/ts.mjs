@@ -2,7 +2,7 @@
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-const MUT = process.env.C15_MUTANTS // نسخةُ الطفرات (generated-mut) بدل المولَّد
+const MUT = process.env.C15_LOAD_MUTANTS // نسخةُ الطفرات (generated-mut) بدل المولَّد
 const swap = (r) => (MUT ? { ...r, url: r.url.replace('/app/pdf/generated/', '/app/pdf/generated-mut/') } : r)
 registerHooks({
   resolve(spec, ctx, next) {

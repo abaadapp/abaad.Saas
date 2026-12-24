@@ -12,7 +12,7 @@ const list = JSON.parse(readFileSync(`${GEN}/mutants.json`, 'utf8')), lines = (f
 if (!role) {
   const own = await (await import('./clones.mjs')).clones(N), t0 = Date.now(), run = (role, i) => new Promise((ok) => {
     const f = `${OUT}/${role}${i}.jsonl`; let last = Date.now(), size = -1
-    const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, '--role', role, '--shard', String(i), ...process.argv.slice(2)], { env: { ...own.env(i), C15_MUTANTS: '1' }, stdio: 'inherit' })
+    const p = spawn(process.execPath, ['--no-warnings', import.meta.filename, '--role', role, '--shard', String(i), ...process.argv.slice(2)], { env: { ...own.env(i), C15_LOAD_MUTANTS: '1' }, stdio: 'inherit' })
     const w = setInterval(() => { const n = existsSync(f) ? readFileSync(f).length : 0; if (n !== size) { size = n; last = Date.now() } else if (role === 'kill' && Date.now() - last > 45000) p.kill('SIGKILL') }, 1000) // قلبُ شرطٍ قد يُديم حلقة: قُتلت بالمهلة
     p.on('close', (c, sig) => { clearInterval(w); if (sig === 'SIGKILL') { const cur = readFileSync(`${OUT}/cur${i}`, 'utf8'); appendFileSync(f, JSON.stringify({ id: Number(cur), by: 'timeout' }) + '\n'); ok(run(role, i)) } else ok(c) })
   })

@@ -6,10 +6,10 @@ import { round3 } from '../../t3/money.js'
 import type { X } from '../core.js'
 
 export const cut = (s: string, n: number) => [...s].slice(0, Math.max(0, n)).join('')
-/** Books::liveEntriesFor */
+/** Books::liveEntriesFor لغير الطلبات (وللطلب يُستثنى «حصة بوتيك يوم البيع») */
 export const liveEntriesFor = (x: X, type: string, id: number): Promise<Row[]> =>
   x.q(
-    `select * from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null${type === 'App\\Models\\Order' ? ` and source <> 'حصة بوتيك يوم البيع'` : ''} order by id`,
+    `select * from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null order by id`,
     [type, id]
   )
 
@@ -17,7 +17,6 @@ const signed = (side: string, d: unknown, c: unknown) => (side === 'credit' ? -(
 /** Account::balancesFor — رقمُ الحساب ← رصيدُه بجهته الطبيعيّة */
 export async function balancesFor(x: X, accountIds: (number | null)[]): Promise<Map<number, number>> {
   const ids = [...new Set(accountIds.filter((i): i is number => i !== null))]
-  if (!ids.length) return new Map()
   const rows = await x.q(
     `select a.id, a.normal_side, coalesce(sum(l.debit), 0) as d, coalesce(sum(l.credit), 0) as c from accounts a left join journal_lines l on l.account_id = a.id where a.id = any($1) group by a.id, a.normal_side`,
     [ids]
@@ -29,15 +28,10 @@ export async function balanceOf(x: X, a: Row): Promise<number> {
   const r = (await x.one('select coalesce(sum(debit), 0) as d, coalesce(sum(credit), 0) as c from journal_lines where account_id = $1', [a.id]))!
   return signed(a.normal_side, r.d, r.c)
 }
-/** Ledger::balance */
-export async function balance(x: X, bid: number, key: string, through: DateTime | null = null): Promise<number> {
-  const a = await account(x, bid, key)
-  if (!a) return 0
-  const r = (await x.one(
-    `select coalesce(sum(l.debit), 0) as d, coalesce(sum(l.credit), 0) as c from journal_lines l${through ? ' join journal_entries e on e.id = l.journal_entry_id' : ''} where l.account_id = $1${through ? ' and e.entry_date < $2' : ''}`,
-    through ? [a.id, addDays(through, 1).toFormat('yyyy-MM-dd')] : [a.id]
-  ))!
-  return round3(signed(a.normal_side, r.d, r.c))
+/** Ledger::balance إلى اليوم */
+export async function balance(x: X, bid: number, key: string): Promise<number> {
+  const a = (await account(x, bid, key))! // تُبنى إن غابت
+  return round3(await balanceOf(x, a))
 }
 
 export type Trial = {

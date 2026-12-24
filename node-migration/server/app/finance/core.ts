@@ -1,5 +1,5 @@
 /**
- * C7 — باب مسارات الماليّة والرواتب: سلسلةُ C4 (`merchant`) ثمّ `may:` إن وُجد، ثمّ المعالجُ باتّصالٍ واحدٍ بالقاعدة (كما لطلب Laravel)
+ * C7 — باب مسارات الماليّة والرواتب: بابُ C8 (`behind`: سلسلةُ C4 ثمّ `may:` إن وُجد، وصفحةُ 422 لفترةٍ لا تُقرأ)، ثمّ المعالجُ باتّصالٍ واحدٍ بالقاعدة (كما لطلب Laravel)
  * فتعمل عليه خدماتُ الدفتر المنقولة (C3) بمعاملاتها المتداخلة نفسها.
  */
 import type { HttpContext } from '@adonisjs/core/http'
@@ -9,7 +9,8 @@ import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 import type { LaravelRequest } from '../core/validation/index.js'
 import { isArr, str, trim } from '../core/validation/php.js'
 import { logActivity } from '../settings/activity.js'
-import { Abort, merchant, modelNotFound, type Ctx as Web, type Reply } from '../settings/http.js'
+import { behind } from '../orders/gate.js'
+import { modelNotFound, type Ctx as Web, type Reply } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
 import { idParam } from '../settings/rows.js'
 import { db } from '../t4/env.js'
@@ -96,9 +97,7 @@ export const toast = (msg: string, type = 'success'): Reply => ({ back: true, to
 export const fin =
   (handler: Handler, action?: string) =>
   (http: HttpContext): Promise<unknown> =>
-    merchant(http, async (c, r) => {
-      if (action && !P.may(c.user, action))
-        throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
+    behind(async (c, r) => {
       try {
         return await handler({
           c,
@@ -122,7 +121,7 @@ export const fin =
               }
         throw e
       }
-    })
+    }, action ? { may: action } : {})(http)
 
 /** ما يلتقطه ‎`catch (RuntimeException)`‎: رفضُ الدفتر، وخطأُ القاعدة أيضًا (QueryException منه) — ونصُّ الثاني في Laravel يحمل SQL كاملًا (LARAVEL-DIFFERENCES ج٧) */
 export function runtimeMessage(e: unknown): string {
@@ -175,7 +174,7 @@ export function orderBy(f: F, allowed: Record<string, string | string[]>, fallba
 /** ‎Pagination::perPage‎ */
 export function perPage(f: F, fallback: number, max = 100): number {
   const raw = query(f, 'per_page')
-  if (raw === null || raw === '' || !/^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i.test(raw)) return fallback
+  if (raw === null || !/^\s*[+-]?(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?\s*$/i.test(raw)) return fallback
   const asked = Math.trunc(Number(raw))
   return asked < 1 ? fallback : Math.min(max, asked)
 }

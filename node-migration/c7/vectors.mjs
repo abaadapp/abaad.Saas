@@ -36,13 +36,15 @@ add(1500, 'social', () => [Array.from({ length: int(0, 5) }, rate), int(0, 9e5),
 const pline = () => ({ basic: dec(500, 5), allowances: dec(90, 4), overtime: dec(20), deductions: dec(300), sp_employee: pick([null, dec(9)]), net: dec(500), paid_amount: pick(['0', dec(500)]), paid: rng() < 0.2 })
 add(1500, 'net', () => [pline()]); add(800, 'remaining', () => [pline()])
 const asset = () => { const cost = Number(dec(5000)) + 1; return { status: pick(['نشط', 'نشط', 'نشط', 'مباع']), cost: cost.toFixed(3), salvage_value: pick(['0', (rng() * cost).toFixed(3)]), accumulated: pick(['0', (rng() * cost * 1.1).toFixed(3)]), life_months: pick([0, 1, 7, 36, int(1, 120)]), purchased_at: day(), depreciated_through: pick([null, null, day()]) } }
+fixed('due', [{ ...asset(), status: 'نشط', life_months: 0 }, '2026-12-31'], [{ ...asset(), status: 'نشط', life_months: 1 }, '2027-12-31']); fixed('monthly', [{ ...asset(), life_months: 0 }], [{ ...asset(), life_months: 1 }])
 add(3000, 'due', () => [asset(), day()]); add(500, 'monthly', () => [asset()])
 fixed('bucket', ...[-1, 0, 1, 30, 31, 60, 61, 90, 91, 5000].map((x) => [x]))
 add(800, 'overdue', () => { const d = day(); return [d, new Date(Date.parse(d) + int(-3, 95) * 864e5 + int(0, 86399) * 1e3).toISOString().slice(0, 19).replace('T', ' ')] })
 fixed('name', [{}], [{ label: '0', bank_name: 'x' }], [{ label: 'أ', bank_name: 'ب' }], [{ bank_name: 'NBO', iban: 'OM12' }], [{ bank_name: 'NBO', iban: 'O' }], [{ bank_name: 'ن', iban: '' }], [{ account_name: 'ح' }], [{ account_name: '0' }])
 const dates = ['2026-1-5', '2026-12-10', '20261210', '1735689600', '5 December 2026', '2026-12-10 14:30', '10/12/2026', '2026/12/10', 'Dec 5, 2026', '2026-12-10T10:00:00', '12-10-2026', '10.12.2026', '45000', '46301.5', '45000.999', '59', '60', '61', '1', '1.5', '0', '0.5', 'abc', '31/12/2026', '2026-02-30', '٢٠٢٦-١٢-١٠', '10 ديسمبر 2026']
 fixed('column', ...dates.filter((d) => !/abc|31\/12|٢|ديسمبر|^4|^5|^6|^1$|^1\.|^0/.test(d)).map((d) => [d]), [null])
-fixed('date', ...dates.map((d) => [d])); add(400, 'date', () => [pick([String(int(1, 60000)), (rng() * 60000).toFixed(4), day()])])
+fixed('date', ...dates.map((d) => [d])); fixed('date', ['36585'], ['36584'], ['36586'], ['2958465'])
+add(400, 'date', () => [pick([String(int(1, 60000)), (rng() * 60000).toFixed(4), day()])])
 const heads = ['التاريخ', ' تاريخ ', 'Date', 'VALUE DATE', 'البيان', 'المرجع', 'رقم المرجع', 'المبلغ', 'Amount', 'value', 'مدين', 'دائن', 'Credit Amount', 'x', null, '']
 add(600, 'detect', () => [Array.from({ length: int(1, 7) }, () => pick(heads))])
 const money = ['5', '-5.5', '1,250.500', ' 7 ', '1 000', '', null, 'x', '٥', '1e2', '\u00a012', '--1', '.5']
@@ -61,7 +63,7 @@ add(120, 'xlsx', () => [Array.from({ length: int(1, 6) }, () => Array.from({ len
 
 // حدودُ القارئ: بايتاتُ التحكّم، وأرقامٌ على حدّ الصيغة الأُسّيّة، وأسطرٌ فارغة، واقتباسٌ لا يُغلق، والألفُ سطرٍ التي يُستنتج منها الفاصل، وصناديقُ ليست جداول
 const b64 = (x) => (Buffer.isBuffer(x) ? x : Buffer.from(x)).toString('base64'), thousand = (n) => 'a,b;c\n'.repeat(n - 1) + 'a,b,c,d;e\n' + 'a,b;c\n'.repeat(3)
-const near = ['99999999999999.5', '100000000000000.5', '1e14', '1.5e14', '0.00001', '0.000011', '0.000001', '0.0000015', '1e-5', '1e-6', '9007199254740991', '9007199254740993', '999999999999999', '1000000000000000', '0', '00', '000', '0.5', '00.5', '-0.5', '0.', '-0.0', '1.0', '1e400', '0.1e1', '=', '.', '1.10']
+const near = ['0.0001', '0.00012', '0.00099', '99999999999999.5', '100000000000000.5', '1e14', '1.5e14', '0.00001', '0.000011', '0.000001', '0.0000015', '1e-5', '1e-6', '9007199254740991', '9007199254740993', '999999999999999', '1000000000000000', '0', '00', '000', '0.5', '00.5', '-0.5', '0.', '-0.0', '1.0', '1e400', '0.1e1', '=', '.', '1.10']
 fixed('csv', ...['A', '7', '\n', ' ', ...['\x01', '\x06', '\x07', '\x08', '\x0b', '\x0c', '\x0e', '\x1a', '\x1b', '\x1c', '\x1f', '\x7f'].map((c) => `a${c}b,c\nd,e\n`), ...near.map((x) => `x,${x}\n`), '\n\n', '\r\n\r\n', ',\n,\n', 'a,b\n\n\n', 'a\n\nb\n', '\r\n', 'a,"b', 'a,"b\n', 'a,"b\nc,d\n', 'a,"b\n",c\n', '"a"\n,b\n', '"a\n",b\n', ',a\n', '"",a\n', '"a"x,b\n', '<a\n', 'a>\n', '\uFEFFa,b\n', '\uFEFF\uFEFFa,b\n', 'sep=;\na;b,c\n', 'sep=;', 'SEP=|\na|b\n', ...[998, 999, 1000, 1001, 1002].map(thousand)].map((x) => [b64(x)]),
   [b64(Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'))], [b64('%PDF-1.4\n1 0 obj\n')], [b64(Buffer.concat([Buffer.from('504b0506', 'hex'), Buffer.alloc(18)]))], [b64('PK,a\nb,c\n')])
 const cells = ['<c r="A1"/>', '<c r="A1" s="0"/><c r="B1"><v>5</v></c>', '<c r="A1" t="str"><f>"12"</f><v>12</v></c>', '<c r="A1" t="str"><v>1e3</v></c>', '<c r="A1" t="e"><v>#DIV/0!</v></c>', '<c r="A1" t="inlineStr"><is><t>&#1575;&#x628;&amp;&quot;</t></is></c>', '<c r="A1" t="inlineStr"><is><r><t>a</t></r><r><t> b</t></r></is></c>', '<c r="A1" t="b"><v>1</v></c><c r="B1" t="b"><v>0</v></c>',

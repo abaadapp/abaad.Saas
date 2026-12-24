@@ -17,5 +17,6 @@ export default [
   S('إهلاك-شهر-مقفل', step('POST', '/admin/finance/assets/depreciate', { month: '2026-11' })),
   S('استبعاد-في-مقفل', step('POST', '/admin/finance/assets/{{car}}/dispose', { disposed_at: '2026-11-15' })),
   S('بنك-برصيد-في-مقفل', step('POST', '/admin/finance/banks', { label: 'x', opening_balance: '5', opening_date: '2026-11-01' })),
+  S('مسوّدةُ-تحويلٍ-في-مقفل', step('POST', '/admin/finance/paymob-settlements/drafts', { fee: '1', net: '9', settled_on: '2026-11-15' }, { xhr: false, headers: { Accept: 'application/json' } })),
   ...again('ledger/banks/تعديل-الرصيد', 'ledger/banks/تعديل-الاسم-وحده', 'payroll/اعتماد-أكتوبر-جديدة', 'payroll/صرف-الباقي-نقدًا', 'payroll/صرف-بتاريخ-مقفل', 'payroll/فتح-شهر-سابق'),
 ]

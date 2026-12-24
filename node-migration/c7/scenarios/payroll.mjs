@@ -40,6 +40,12 @@ export default [
   W('صفحات', [], ...PAGES), as('accountant_a', W('صفحات', [], ...PAGES)), W('صفحات/لا-معتمدة', [`update payroll_runs set status = 'مصروفة' where id = 2`], { method: 'GET', path: P + '/payments' }),
   ...lineEdges(post(`${P}/{{dec}}/approve`)),
   W('صرف/سطرٌ-لا-باقيَ-له', [`update payroll_lines set paid_amount = net where id = ${L.nCash}`], payNov({ lines: ['{{nCash}}'] }), payNov({ lines: ['{{nCash}}', '{{nAcc}}'] }), payNov({ lines: ['{{nMan}}'] })),
+  W('سطر/معتمدةٌ-ومدخلٌ-سيّئ', [], put(`${P}/lines/{{nAcc}}`, { basic: 'x' })), W('سطر/وعليه-حصّةٌ-مقيَّدة', [`update payroll_lines set sp_employee = 1.5 where id = ${L.dAcc}`], put(`${P}/lines/{{dAcc}}`, { ...base, deductions: '2' })),
+  W('صفحات/سلفةٌ-استُردّت-كلُّها', rows('payroll_deductions', 'business_id, payroll_line_id, type, amount, employee_advance_id', `1, 8, 'advance_installment', 30, 903`), { method: 'GET', path: P + '?run=3' }),
+  // سباقاتٌ حتميّة: تبدّل الصفُّ والطلبُ ينتظر القفل
+  W('سباق/سطرٌ-واعتُمدت-مسيرتُه', [], { ...put(`${P}/lines/{{dAcc}}`, { ...base, deductions: '1' }), hold: [`update payroll_runs set status = 'معتمدة' where id = 3`] }), W('سباق/اعتمادٌ-واعتُمدت', [], { ...post(`${P}/{{dec}}/approve`), hold: [`update payroll_runs set status = 'معتمدة' where id = 3`] }),
+  W('سباق/صرفٌ-وصُرف', [], { ...payNov({ lines: ['{{nCash}}'] }), hold: [`update payroll_lines set paid = true, paid_amount = net where id = ${L.nCash}`] }),
+  S('نسبة/تزامن', { parallel: [1, 2, 3].map(() => post(SP, rate({}))) }), S('نسبة/تنتهي-يومَ-بدء-غيرها', post(SP, rate({ branch_code: 'injury', effective_from: '2025-06-01', effective_to: '2026-01-01' })), post(SP, rate({ branch_code: 'injury', effective_from: '2025-06-01', effective_to: '2025-12-31' }))),
   W('حذف-سطرٍ-له-بنود', [], del(`${P}/lines/{{dAcc}}`)), W('سطر/قسطٌ-بقدر-الباقي', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '80', employee_advance_id: 901, penalty_days: '2', reason: 'ق' }] })),
   W('سطر/قسطٌ-فوق-الباقي', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'other', amount: '1' }, { type: 'advance_installment', amount: '80.001', employee_advance_id: 901 }] })),
   W('سطر/قسطان-لسلفة', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '1', employee_advance_id: 901 }, { type: 'advance_installment', amount: '1', employee_advance_id: 901 }] })),

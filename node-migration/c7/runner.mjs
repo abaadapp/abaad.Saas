@@ -1,7 +1,7 @@
 // C7 — مشغّلُ السيناريوهات: نسخةٌ من أداتَي ط0 (auto/scenario.mjs وstate.mjs) بتعديلاتٍ مسمّاة (مطلوبةٌ من L-FND في PROGRESS §7). إن تبدّل الأصلُ توقّف التشغيل بوضوح.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fetchPage, jarOf as plain, L, login } from '../auto/lib.mjs'
+import { fetchPage, jarOf as plain, L, login, q } from '../auto/lib.mjs'
 /** جلسةُ الفاعل: ‎`admin_a:2`‎ جلسةٌ مستقلّة بدّل صاحبُها فرعَه إلى 2 بمسار Laravel (المسارُ لـC4، والجلسةُ مشتركة) */
 const branched = new Map()
 export async function jarOf(key) {
@@ -18,14 +18,22 @@ const auto = resolve(import.meta.dirname, '../auto'), copy = resolve(import.meta
 function patched(name, edits) {
   let s = readFileSync(resolve(auto, name), 'utf8').replace(/from '\.\/(lib|ledger)\.mjs'/g, `from '${auto}/$1.mjs'`)
   for (const [a, b] of edits) { if (!s.includes(a)) throw new Error(`${name}: لم يعد فيه «${a}»`); s = s.replace(a, () => b) }
-  writeFileSync(resolve(copy, name), `import { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
+  writeFileSync(resolve(copy, name), `import { db as pool } from '${auto}/lib.mjs'\nimport { unordered as asSets } from '${resolve(import.meta.dirname, 'unordered.mjs')}'\n` + s); return import(resolve(copy, name))
 }
-export const { createBaseline, dropBaseline, dumpState, restoreBaseline } = await patched('state.mjs', [
+const state = await patched('state.mjs', [
   // صفوفُ الفرق تُرتَّب بمعرّفها لا بموضعها في ملفّ الجدول
   ['if (d.inserted.length ||', "const by = (f) => (a, b) => (f(a) < f(b) ? -1 : 1), num = (r) => (typeof r.id === 'number' ? r.id : keyOf(r)); d.inserted.sort(by(num)); d.deleted.sort(by(num)); d.updated.sort(by((u) => num(u.after)))\n    if (d.inserted.length ||"],
   // استعلاماتٌ في Laravel بلا ORDER BY ترتيبُها موضعُ الصفّ في الملفّ؛ والاستعادةُ تترك صفوفًا ميتةً يُعاد استعمالُ مكانها متى شاءت القاعدة ⇒ يُرصّ الجدول فيبدأ النظامان من الموضع نفسه
   ['const seqs = await q(', "for (const t of dirty) if (!['sessions', 'cache', 'cache_locks'].includes(t)) await q(`vacuum full public.\"${t}\"`)\n  const seqs = await q("],
 ])
+export const { dropBaseline, dumpState, restoreBaseline } = state
+let packed = false
+/** أوّلُ لقطةٍ في التشغيل تبدأ بجداولَ مرصوصة: وإلّا قرأ أوّلُ سيناريو صفوفَه بترتيبٍ غير ترتيب ما بعده */
+export async function createBaseline() {
+  if (!packed) for (const { t } of await q(`select tablename as t from pg_tables where schemaname = 'public'`)) await q(`vacuum full public."${t}"`)
+  packed = true
+  return state.createBaseline()
+}
 const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
 const { runScenario: run } = await patched('scenario.mjs', [
   // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)
@@ -44,6 +52,11 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p);"],
+  // `hold`: سباقٌ حتميّ — معاملةٌ تمسك الصفوفَ وتبدّلها والطلبُ ينتظرها، ثمّ تُثبَّت: أيعيد الطلبُ الفحصَ بعد القفل؟
+  ['if (st.parallel) {', `if (st.hold) {
+      const c = await pool.connect()
+      try { await c.query('begin'); for (const s of st.hold) await c.query(s); const r = runStep(base, jar, st, vars); await new Promise((ok) => setTimeout(ok, 700)); await c.query('commit'); out.push({ r: await r, flash: await flashOf(jar) }) } finally { c.release() }
+    } else if (st.parallel) {`],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
   ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],

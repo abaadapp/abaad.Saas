@@ -1928,7 +1928,11 @@ class OrderCorrection
             // أخرجت القطعُ من المحلّ قبل الإلغاء؟ — تُقرأ مقفلةً قبل أن تُكتب «ملغي» (`BoutiqueReturns::onCancelBeforeSheet`)
             $leftShop = $fresh->hasLeftShop();
 
-            $totalBefore = (float) $order->total;
+            /*
+             * والإجماليُّ والنقاطُ من المقروء تحت القفل لا من نسخة المنادي: تصحيحٌ ثُبِّت بين تحميلها والقفل
+             * أنقص الاثنين، فتُسحب من العميل نقاطُ ما رُدّ من قبل مرّةً ثانية، ويقول السجلُّ مبلغًا لم يعد لها.
+             */
+            $totalBefore = (float) $fresh->total;
 
             $order->loadMissing('items.addons.addon', 'items.components');
 
@@ -1960,7 +1964,7 @@ class OrderCorrection
             self::returnGathered($order, $gather);
 
             self::releaseCoupon($order);
-            self::reverseLoyalty($order);
+            self::reverseLoyalty($fresh);
 
             // ويُسأل ثانيةً تحت قفل المتجر قبل أوّل قيد — بعد أقفال الرفّ كالدفتر — والرفضُ يُرجع كلَّ ما سبق
             BilledOrderCancel::assertUnderLock($fresh);

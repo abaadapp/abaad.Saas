@@ -356,20 +356,6 @@ export const C = {
         "branches": "enterprise_branch_analytics",
         "branchesWeekly": "enterprise_weekly_report"
     },
-    "FEATURE_LABELS": {
-        "reports_advanced": "التقارير المتقدّمة",
-        "custom_permissions": "الصلاحيات المخصّصة",
-        "loyalty": "برنامج الولاء",
-        "whatsapp": "إشعارات واتساب",
-        "website": "الموقع الإلكتروني",
-        "marketing_tools": "أدوات التسويق",
-        "integrations": "التطبيقات التكاملية",
-        "enterprise_transfers": "نقل المخزون بين الفروع",
-        "enterprise_replenishment": "طلبات تزويد الفروع",
-        "enterprise_branch_analytics": "أداء الفروع",
-        "enterprise_weekly_report": "التقرير الأسبوعي للفروع",
-        "enterprise_alerts": "التنبيهات المركزية للفروع"
-    },
     "EXPORT_FEATURE": "reports_advanced",
     "SALES_EXPORT_FEATURE": "reports_advanced",
     "OPEN_EXPORTS": [

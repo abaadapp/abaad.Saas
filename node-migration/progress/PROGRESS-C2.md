@@ -1,7 +1,7 @@
 # PROGRESS C2 — Report data services and PDF replacement study
 
 ## 1. Updated
-2026-12-23 23:57 UTC · head: last commit of `migration/c2-reports` · ≈ 11 h of work so far, plus about 2 h of unattended runs.
+2026-12-24 06:35 UTC · head: last commit of `migration/c2-reports` · session continued after the 22:40 inbox line.
 
 ## 2. Done (verified)
 Test copy = this branch at its head + C15's files + `c15/hooks.py` + `c2/hooks.py`; `laravel-ref` re-synced to the same commit (`f5ead077c`).
@@ -17,6 +17,13 @@ Test copy = this branch at its head + C15's files + `c15/hooks.py` + `c2/hooks.p
 | Route map, seed, PDF study | as before | 133 routes; 8 businesses |
 
 ## 3. In progress · Next
+**Round after the 22:40 inbox line — state for whoever continues (this list is kept current):**
+
+- [x] Finding 8: `server/app/reports/http.ts` now asks C4's `settings/business.ts` (`loadShop`, `featureMap`, `featureAllowed`, `featureRefusal`, `flagsOf`). `t5/plan` is no longer used by reports.
+- [x] Seed: `c2/seed_plans.php`, 17 small shops, one per way a feature opens or closes (plan, no plan, add-on running/ended/cancelled/future, agreement opening/closing, new sealed shop, upgraded, downgraded, `addons_v1` in four forms, grace, malformed old row), each with an owner and an accountant. `c2/http.mjs` groups `PL` (pages) and `PX` (files): 7,096 passed, 0 failed (quick run).
+- [x] Clash with C8: see section 7.
+- [ ] Verify C8's world and C13's probe on a merged copy; `orders/export-pdf` for Paymob; the 40 status-order differences; type transforms in `c2/run.sh`; mutants of the new gate; full functions, HTTP and `run-all.sh`.
+
 **Answer to the inbox (19:55, 20:05, 20:10)**
 
 1. **PDF.** No second renderer written. All 34 merchant PDF routes that draw a paper from my map are registered and drawn by C15 (`routes_c15.ts`); my report services feed them, and the wiring was tested in a copy with `c2/hooks.py`. Of 15 report/list PDF routes on both servers with C15's own `c15/http.mjs` (330 requests at its commit `8bbaf4c5`): 281 equal, 49 different:
@@ -59,6 +66,7 @@ Mistakes of mine found in this round, both invisible to the earlier "0 failed":
 - The boutique column of the products file filtered boutiques by shop; Laravel reads them by id alone. I had listed that mutant as "equivalent, as in Laravel". Fixed, rule removed.
 
 ## 7. Needs from others / questions for the coordinator
+- **C8 and C13, payment links: who creates them.** C2 creates the paid links of shop 1, through Laravel's own signed webhook. C8 creates its rows in shops 1 and 7 for payments that carry no link. `c8/world.mjs` takes the first 12 payments of shop 1 that are not cancelled; `c2/seed.php` now makes sure that at least 12 without a link come before its own, and stops the seed if not. No constraint is relaxed, no duplicate is skipped silently, C8 changes nothing. C8 may still add `and not exists (select 1 from customer_payment_links l where l.customer_payment_id = p.id)` to be independent of the order. The dummy keys of shop 3 are now stored encrypted, so C8's re-sealing is no longer needed (harmless).
 - `t3d` (owner of T3D): the race above; please log the refusal message in that check.
 - `auto/baseline`: may need regenerating once my routes are registered (see `auto-get` in section 3).
 - For C3: `cogsFor`, `operatingExpenses`, `netRevenue` need only a plain `Ctx` object (`db, bid, locale, user: null, now, cap: null`), no HTTP context; the function oracle calls them that way.

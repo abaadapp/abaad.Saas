@@ -4,7 +4,7 @@
 //   php c2/constants.php           يكتب الملفّ      php c2/constants.php --check    يفشل إن اختلف
 require dirname(__DIR__).'/t4/boot.php';
 use App\Models\{BankStatementLine, BoutiqueReturn, BranchSupplyRequest, BranchTransfer, CustomerInvoice, Expense, Order, Product, Season, StockAdjustment, Transaction, BoutiqueSettlement, CustomerCreditNote, CustomerDebitNote, FixedAsset, SupplierInvoice, BoutiqueInvoiceLine};
-use App\Support\{Boutiques, BoutiqueAccess, BoutiqueInvoiceDues, BoutiqueReturns, BoutiqueSwitches, BranchReports, CostsAndLosses, CustomerInvoices, Demo, FlowerOrder, InvoiceStock, Ledger, Lexicon, OrderStatus, Permissions, PlanFeatures, ReportColumns, ReportData, ReportingPeriod, Reports, Roles, SalesChannel, SaudPurchases, SeasonSales, Settlements, StockLedger, StockLosses, SupplierBillMode, SupplierBillNature, SupplierBillState, SupplierInvoices, TenantExportGuard, Vat, Waste, WasteInsights, TillTicket};
+use App\Support\{Boutiques, BoutiqueAccess, BoutiqueInvoiceDues, BoutiqueReturns, BoutiqueSwitches, BranchReports, CostsAndLosses, CustomerInvoices, Demo, FlowerOrder, InvoiceStock, Ledger, Lexicon, OrderStatus, Permissions, ReportColumns, ReportData, ReportingPeriod, Reports, Roles, SalesChannel, SaudPurchases, SeasonSales, Settlements, StockLedger, StockLosses, SupplierBillMode, SupplierBillNature, SupplierBillState, SupplierInvoices, TenantExportGuard, Vat, Waste, WasteInsights, TillTicket};
 use App\Http\Middleware\CheckPlanFeature;
 use Illuminate\Support\Carbon;
 $c = fn (string $cls, string $name) => (new ReflectionClassConstant($cls, $name))->getValue();
@@ -21,7 +21,7 @@ $out = [
     'CAL' => $cal, 'SYMBOLS' => Demo::SYMBOLS, 'AR_MONTHS' => array_values($c(Demo::class, 'AR_MONTHS')), 'RANGES' => Demo::RANGES,
     'REPORTS' => Reports::ALL, 'CATEGORIES' => Reports::CATEGORIES, 'PERIODS' => Reports::PERIODS,
     'FEATURE_OF' => array_filter(collect(Reports::ALL)->mapWithKeys(fn ($r) => [$r['key'] => CheckPlanFeature::featureFor($r['route'])])->all()),
-    'FEATURE_LABELS' => collect(PlanFeatures::CAPABILITIES)->map(fn ($x) => $x['label'])->all(), 'EXPORT_FEATURE' => CheckPlanFeature::featureFor('admin.reports.export.csv'), 'SALES_EXPORT_FEATURE' => CheckPlanFeature::featureFor('admin.export.reports'), 'OPEN_EXPORTS' => CheckPlanFeature::OPEN_EXPORTS,
+    'EXPORT_FEATURE' => CheckPlanFeature::featureFor('admin.reports.export.csv'), 'SALES_EXPORT_FEATURE' => CheckPlanFeature::featureFor('admin.export.reports'), 'OPEN_EXPORTS' => CheckPlanFeature::OPEN_EXPORTS,
     'LIMIT' => ReportData::LIMIT, 'ROLES' => collect(['super_admin', 'admin', 'manager', 'accountant', 'inventory', 'sales', 'delivery', 'cashier', 'platform_sales'])->mapWithKeys(fn ($r) => [$r => Roles::label($r)])->all(),
     'COLUMNS' => ReportColumns::MAP, 'CARDS' => ReportColumns::CARDS, 'SECTIONS' => ReportColumns::SECTIONS, 'WHEN_SET' => $c(ReportColumns::class, 'WHEN_SET'), 'DASH_WHEN_NULL' => $c(ReportColumns::class, 'DASH_WHEN_NULL'),
     'COST_CATEGORIES' => CostsAndLosses::CATEGORIES, 'COST_BY_KEY' => $c(CostsAndLosses::class, 'BY_KEY'), 'COST_OPERATING' => CostsAndLosses::OPERATING_GROUP, 'COST_LOSSES' => CostsAndLosses::LOSS_GROUP,

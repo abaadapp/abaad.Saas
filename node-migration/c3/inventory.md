@@ -83,7 +83,7 @@
 | `finance:backfill-sales` | --business= | 51 | — | manual | orders ← transactions | — | صفوف دخلٍ قديمة |
 | `finance:money-once-audit` | --business=، --sample= | 126 | — | manual | قراءة | — | تدقيق |
 | `finance:post-missing-goods-receipts` | --business=، --dry-run | 188 | — | manual | purchase_orders ← journal_* | — | قيود بضاعةٍ مستلمة |
-| `finance:post-missing-sales` | --business=، --dry-run، --force | 136 | نعم | pure-db | orders ← journal_entries، journal_lines | — | قيودُ بيعٍ وتكلفة ناقصة في الدفتر |
+| `finance:post-missing-sales` | --business=، --dry-run، --force | 161 | نعم | pure-db | orders ← journal_entries، journal_lines | — | قيودُ بيعٍ وتكلفة ناقصة في الدفتر |
 | `finance:post-missing-stock-losses` | --business=، --dry-run | 133 | — | manual | expenses ← journal_* | — | قيود فاقد |
 | `finance:repair-order-income` | --business=، --dry-run | 92 | — | manual | orders ← transactions | — | صفوف دخلٍ ناقصة |
 | `google:sync-reviews` | --business= | 98 | نعم | external | google_* ← مراجعات، إشعارات | Google API | — |
@@ -109,7 +109,7 @@
 | `subscriptions:notify` | --dry | 180 | نعم | external | businesses، settings ← لا شيء (وواتساب المنصّة) | بريد + Meta Graph | إنذارُ التاجر قبل الإقفال |
 | `subscriptions:whatsapp-templates` | --create | 66 | — | whatsapp-instagram | قوالب إنذار الاشتراك | Meta Graph | — |
 | `translations:check` | --stub | 228 | — | manual | ملفّات الكود وlang/en.json | القرص | أداةُ مطوّر — لا تُنقل |
-| `trash:purge` | --days=، --dry-run | 180 | نعم | pure-db | كلُّ جدولٍ في TrashController::PURGEABLE، dismissed_notifications، notification_states ← حذفٌ نهائيّ | ملفّات صور ما يُمحى (التخزين العامّ) | محوٌ لا رجعة فيه لبيانات التاجر |
+| `trash:purge` | --days=، --dry-run | 222 | نعم | pure-db | كلُّ جدولٍ في TrashController::PURGEABLE، dismissed_notifications، notification_states ← حذفٌ نهائيّ | ملفّات صور ما يُمحى (التخزين العامّ) | محوٌ لا رجعة فيه لبيانات التاجر |
 | `whatsapp:adopt-numbers` | --watch | 33 | نعم | whatsapp-instagram | whatsapp_connections | Meta Graph | — |
 | `whatsapp:own-billing` | — | 65 | نعم | whatsapp-instagram | whatsapp_connections، whatsapp_billings | Meta Graph | — |
 | `whatsapp:own-numbers` | --business=، --record، --json | 116 | — | whatsapp-instagram | whatsapp_connections | Meta Graph | — |

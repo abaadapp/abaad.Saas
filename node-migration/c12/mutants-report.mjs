@@ -15,6 +15,11 @@ const K = {
 }
 /** [الملفّ، نمطُ السطر، نمطُ نصّ الطفرة (أو null)، الصنف، السببُ بعينه] — الأولى المطابقة */
 const c = 'controllers/', s = 'support/', R = [
+  [c + 'settings.ts', /startsWith\('data:'\)/, null, 'E', 'حذفُ مسارٍ فارغٍ أو `data:` من القرص لا يمسّ ملفًّا (`Files.remove` لا يخرج من الجذر ولا يشكو من غائب)'],
+  [s + 'whatsapp.ts', /QUIET\.has\(table\)/, null, 'E', 'متجرٌ صفرٌ ختمُه مفتاحُ المنصّة نفسُه، وما يُبنى باسم المتجر يمسّ جداولَ مسموعةً دائمًا'],
+  [s + 'whatsapp.ts', /LOUD\.has\(table\)/, null, 'N', 'كلُّ فعلٍ يكتب من هذا الباب (متجرٌ تجريبيّ) يمسّ `orders` فيُسمع على كلّ حال'],
+  [s + 'whatsapp.ts', /r instanceof Redirect/, null, 'N', 'ردٌّ لا صفحةَ ولا عودة: لا يكتبه أحدُ المتحكّمات الثلاثة، والحارسُ يرفع صوتَه إن وقع'],
+  [s + 'whatsapp.ts', /e instanceof ValidationException/, null, 'D', 'غيرُ خطأ التحقّق لا `bag` له فيسقط الطلبُ 500 على الوجهين'],
   [c + 'businesses.ts', /Purge|typed|run\b|run\.|e\?\.code|n === 1|QUEUE_CONNECTION|mailConfigured|squeeze|RuntimeException/i, null, 'F', 'مسارُ الحذف النهائيّ أو البريد'],
   [c + 'businesses.ts', /'tier', 'storefront_theme'/, null, 'E', 'ConvertEmptyStringsToNull يجعل الفارغَ null قبله'],
   [c + 'businesses.ts', /'starts_at', 'ends_at'/, null, 'E', 'العمودُ من نوع date: يقصّ الوقتَ إن بقي'],

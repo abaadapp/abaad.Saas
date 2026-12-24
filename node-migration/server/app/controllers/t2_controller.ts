@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
+import { stampLive } from '../settings/activity.js'
 import { flash } from '../t4/session_write.js'
 import { guard, localeFor } from './t4_controller.js'
 import { assertNoOverlap, E, KeyReused, NotPorted, readInput, Refused, storeExpense, written } from '../t2/expense.js'
@@ -66,6 +67,7 @@ export default class T2Controller {
       if (e instanceof NotPorted) return ctx.response.status(501).send('T2: not ported — ' + e.message)
       // postingFailed: السبب يُقيَّد في سجلّ النشاط خارج المعاملة الساقطة، والرسالة تعود على حقل المبلغ
       await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + String((e as any)?.message ?? e), 'pencil', 'info')
+      await stampLive(db, user.business_id as number) // كتابةُ activity_logs تحرّك ختم المتجر في Laravel (LiveStamp::flush عند الانتهاء)
       if (e instanceof Refused) return await fail({ amount: [e.message] })
       ctx.response.header('X-T2-Error', String((e as any)?.code ?? 'error'))
       return await fail({ amount: [M.failed] })
@@ -75,6 +77,7 @@ export default class T2Controller {
 
     // Activity::log بعد المعاملة — كما في Laravel
     await log('created', null, [...('سجّل مصروف ' + done.type + ' بقيمة ' + done.amount)].slice(0, 255).join(''), 'plus-circle', 'success')
+    await stampLive(db, user.business_id as number) // LiveStamp::flush
     if (sid) await flash(sid, { toast: { msg: M.saved, type: 'success' } })
     return ctx.response.redirect().toPath(laravelBase + '/admin/expenses')
   }

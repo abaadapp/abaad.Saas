@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { stampLive } from '../settings/activity.js'
 import { db, K } from '../t4/env.js'
 import { guard, localeFor } from './t4_controller.js'
 import { ClosedPeriod, completeSale, Invalid, NotPorted, PhpFloat, phpJson, readInput, S, type Done } from '../t3/sale.js'
@@ -71,6 +72,7 @@ export default class T3Controller {
       [user.business_id, user.id, user.name, action, subjectType, done.duplicate ? null : done.orderId, [...description].slice(0, 255).join(''), icon, color, ctx.request.ip()]
     )
     await log('checkout', null, 'أتمّ بيعًا ' + done.invoice + ' بقيمة ' + amount3(done.total) + ' ' + (S.MESSAGES[locale] ?? S.MESSAGES.ar).symbol, 'shopping-cart', 'success')
+    await stampLive(db, user.business_id as number) // LiveStamp::flush
     return json(200, { ok: true, invoice: done.invoice, total: new PhpFloat(done.total), points_earned: done.loyalty.earned, points_redeemed: done.loyalty.redeemed, points_balance: done.loyalty.balance })
   }
 }

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendWhatsAppMessage;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Customer;
@@ -10,8 +11,10 @@ use App\Models\Expense;
 use App\Models\Project;
 use App\Models\Quotation;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Support\Ledger;
 use App\Support\Refusal;
+use App\Support\WhatsAppStatus;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +22,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -69,6 +73,26 @@ class ADatabaseErrorNeverReachesAScreenTest extends TestCase
         // والعطبُ يُقيَّد كاملًا لمن يصلحه — مرّةً ولو قيل في الحقل والتنبيه
         Exceptions::assertReportedCount(1);
         Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'جدول_لا_وجود_له'));
+    }
+
+    /** رسالةٌ سقطت مهمّتُها بعطبٍ في القاعدة: سببُها يُخزَّن على صفّها ويقرؤه التاجر */
+    public function test_a_failed_whatsapp_message_hides_it(): void
+    {
+        $queued = fn (string $key) => WhatsAppMessage::create([
+            'business_id' => $this->shop->id, 'recipient_phone' => '96891234567', 'event_type' => 'test', 'source_mode' => 'abaad_shared', 'template_name' => 'probe',
+            'language_code' => 'ar', 'dedupe_key' => $key, 'status' => WhatsAppStatus::QUEUED, 'quota_consumed' => false,
+        ]);
+        $message = $queued('probe:db');
+        (new SendWhatsAppMessage($message->id))->failed(new QueryException('pgsql', 'select * from جدول_لا_وجود_له where phone = ?', ['91234567'], new PDOException('SQLSTATE[42P01]: Undefined table')));
+
+        $this->assertSame(WhatsAppStatus::FAILED, $message->fresh()->status);
+        $this->assertSame(self::SAID, $message->fresh()->error_message);
+        Exceptions::assertReported(fn (QueryException $e) => str_contains($e->getMessage(), 'جدول_لا_وجود_له'));
+
+        // وسببٌ ليس من القاعدة يبقى كما قيل
+        $other = $queued('probe:other');
+        (new SendWhatsAppMessage($other->id))->failed(new RuntimeException('انتهت المهلة'));
+        $this->assertSame('انتهت المهلة', $other->fresh()->error_message);
     }
 
     public function test_a_quotation_hides_it(): void

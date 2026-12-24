@@ -77,6 +77,10 @@ Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` chan
 
 **Not generated yet, so still a 501 where they are called:** `CrmWhatsApp::send`, `SupportWhatsApp::deliver`, `SignupQuoteWhatsApp::send`, `InvoiceSends::send` (C16's generator; C5 and C14 need them).
 
+## Round 9 — RUNNING since 19:32 UTC on 2026-12-24, no numbers yet
+
+Every worker branch, `main` `bc80cea84` (#489) and C8's Node half of it (`b93a1e877`; C8's own scenarios on it were still running when it was taken). Laravel's reference is `main` plus #488's fix, so parity is not final. New in every section's runner: headers on successful writes, C1's gate for times and links (eleven runners), one repeat when only a minute passed. First slot: 5; the others follow as round 8 frees them.
+
 ## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
 
 One red so far: `t12`, 1 check of 1,990, "16 minutes ago" against "17": the clock moved between the two requests. The tool now asks Laravel again and accepts only an exact match; `t12` will run again and be labelled a rerun.

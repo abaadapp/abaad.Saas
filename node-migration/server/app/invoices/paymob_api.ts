@@ -38,10 +38,20 @@ async function send(a: Api, path: string, init: RequestInit, kind: { auth?: true
   const said = readable ? (body.detail ?? body.message ?? strings(body)[0]) : null
   throw new LinkFailed(t('رفضت Paymob الطلب: :why', { why: strLimit(typeof said === 'string' ? said.replace(/<[^>]*>/g, '') : t('خطأٌ غير معروف'), 160) }))
 }
-export async function requestLink(a: Api, apiKey: string, fields: [string, string | null][], methods: number[], live: boolean): Promise<Made> {
+async function tokenOf(a: Api, apiKey: string): Promise<string> {
   const auth = await send(a, '/api/auth/tokens', { headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ api_key: apiKey }) }, { auth: true })
   const token = str(auth.token)
   if (token === '') throw new LinkFailed(a.t('رفضت Paymob مفتاح API — راجعه في إعدادات Paymob.'))
+  return token
+}
+/** ‎QuickLink::cancel‎ — نعم صريحةٌ وحدها إلغاء */
+export async function cancelLink(a: Api, apiKey: string, linkId: string): Promise<boolean> {
+  const token = await tokenOf(a, apiKey)
+  const said = await send(a, '/api/ecommerce/payment-links/cancel', { headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }, body: JSON.stringify({ payment_link_id: linkId }) }, {})
+  return /^(1|true|on|yes)$/i.test(str(said.success))
+}
+export async function requestLink(a: Api, apiKey: string, fields: [string, string | null][], methods: number[], live: boolean): Promise<Made> {
+  const token = await tokenOf(a, apiKey)
   const form = new FormData()
   for (const [name, value] of fields) if (!empty(value) || value === '0') form.append(name, value!)
   for (const id of methods) form.append('payment_methods', String(id))

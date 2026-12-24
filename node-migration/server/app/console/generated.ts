@@ -1,7 +1,7 @@
 /**
  * C3 — جسرٌ إلى الأصناف المولَّدة من Laravel عند غيرنا: C9 (`website/front`) وC16 (`t11/gen`). لا نسخةَ ثانيةَ من منطقهم هنا.
  * فرعُ C3 وحدَه لا يحمل شيفرتَهم: `has()` كاذبةٌ فيه، ومن يحتاجها يرفض ويترك العملَ لـLaravel. وفي الشجرة المدموجة (C13) تُستعمل.
- * سياقُ الأمر كما عند Laravel: لغةُ التطبيق، ولا مستخدم، وما أُجّل إلى ما بعد التثبيت يُنفَّذ، ثمّ يُختم التغيّر (LiveStamp).
+ * سياقُ الأمر كما عند Laravel: لغةُ التطبيق، ولا مستخدم، وما أُجّل إلى ما بعد التثبيت يُنفَّذ، وما كُتب يُسلَّم إلى الأمر فيُختم مرّةً في آخره (LiveStamp).
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -21,6 +21,6 @@ export async function generated<T>(o: Owner, x: Ctx, work: (k: { classOf: (fqcn:
   serve.boot?.()
   const wrote = new Set<string>()
   const r = await withCtx({ db, locale: x.locale, user: null, request: new Req(), console: true, baseUrl: (env('APP_URL') ?? 'http://localhost').replace(/\/+$/, ''), wrote, after: [], session: new Map(), now: isFrozen() ? now().toMillis() + 4 * 3600 * 1000 : null }, () => work({ classOf, R }))
-  await serve.stamp(wrote, 0)
+  x.heard(wrote)
   return r as T
 }

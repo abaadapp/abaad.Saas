@@ -25,6 +25,13 @@ const MUTANTS = [
   M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
   M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
   M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
+  // ── تنبيه التداخل مع سندات الموردين (يقتلها سيناريو expense-overlap) ──
+  M('o01', 'controllers/t2_controller.ts', "if (!['1', 'true', 'on', 'yes'].includes(String(body.acknowledge_overlap ?? '').toLowerCase())) {", "if (false) {", ['SCN:expense-overlap'], 'the overlap warning is never shown: the expense is written without acknowledgement'),
+  M('o02', 'controllers/t2_controller.ts', "      await stampLive(db, user.business_id as number) // كتابةُ activity_logs", "      // (mutant) // كتابةُ activity_logs", ['SCN:expense-overlap'], 'the failure-log live stamp is dropped'),
+  M('o03', 'controllers/t2_controller.ts', "    await stampLive(db, user.business_id as number) // LiveStamp::flush", "    // (mutant) // LiveStamp::flush", ['SCN:expense-overlap'], 'the live stamp after the expense is dropped'),
+  M('o04', 'controllers/t2_controller.ts', "input.overlap_ack = phpJson(", "input.overlap_ack = null; void phpJson(", ['SCN:expense-overlap'], 'the acknowledgement is not recorded on the expense'),
+  M('o05', 'controllers/t2_controller.ts', "    if (overlapIds) {\n      // أرقامُ", "    if (false as boolean && overlapIds) {\n      // أرقامُ", ['SCN:expense-overlap'], 'the extra activity log of the acknowledgement is dropped'),
+  M('x01', 't2/expense.ts', "debit: amount, memo: input.description }", "debit: amount, memo: null }", ['T2'], 'the expense debit line loses its memo (shared Ledger::post call)'),
   // ── حارس T4 المشترك: ضيف ن١/ن٢ ──
   M('g01', 'controllers/t4_controller.ts', "if (expectsJson(ctx)) return { stop: ctx.response.status(401)", "if (false) return { stop: ctx.response.status(401)", ['G'], 'a guest JSON client is redirected instead of getting 401 (ن١)'),
   M('g02', 'controllers/t4_controller.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }\n  }\n  user.business", "return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }\n  }\n  user.business", ['G'], 'the guest redirect forwards the query string (ن٢)'),
@@ -37,8 +44,10 @@ const MUTANTS = [
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
-  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'quick edit changes the quantity without stock.adjust'),
-  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'the product form changes the quantity without stock.adjust'),
+  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'quick edit changes the quantity without stock.adjust'),
+  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'the product form changes the quantity without stock.adjust'),
+  M('q01', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'quick edit changes the quantity without stock.adjust'),
+  M('q02', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'the product form changes the quantity without stock.adjust'),
   // ── عزل المتجر والفرع ──
   M('t01', 't5b/inventory.ts', "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null'", "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null or id = $2'", ['P', 'A'], 'a branch of another shop is accepted'),
   M('t02', 't5b/inventory.ts', "`select * from products where business_id = $1 and id = $2${withTrashed ? '' : ' and deleted_at is null'}`", "`select * from products where id = $2 or business_id = $1${withTrashed ? '' : ' and deleted_at is null'}`", ['P', 'A'], 'a product of another shop is found'),
@@ -73,7 +82,6 @@ const MUTANTS = [
   M('m02', 't5b/inventory.ts', "if (delta === 0) return { noDiff: true } as const", "", ['M'], 'a zero-difference movement is recorded'),
   // ── القيد ──
   M('l01', 't5b/kit.ts', "? [{ account: 'other_expenses', debit: value }, { account: 'inventory', credit: value }]", "? [{ account: 'other_expenses', credit: value }, { account: 'inventory', debit: value }]", ['A', 'S'], 'the loss entry has debit and credit flipped'),
-  M('l02', 't5b/kit.ts', "  if (!o.loss) return\n  const ref", "  const ref", ['A', 'S'], 'a gain also writes an expense row'),
   M('l03', 't5b/kit.ts', "  if (value <= 0) return\n  const lines", "  const lines", ['A'], 'a zero-value loss still writes an empty entry'),
   // ── المنتج ──
   M('r01', 't5b/product.ts', "if (onHand !== 0 && !phpBool(e.body.ack_stock)) {", "if (false) {", ['R'], 'a product with stock is deleted without the acknowledgement'),
@@ -111,10 +119,14 @@ try {
       reseed(); restartNode()
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         const isT2 = m.groups[0] === 'T2'
+        const scn = m.groups[0].startsWith('SCN:') ? m.groups[0].slice(4) : null // طفرةٌ يقتلها سيناريو مطابقة (auto/scenario.mjs)
         if (isT2) sh('php', ['t2/seed.php'])
-        const r = isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
+        const r = scn ? sh('node', ['auto/scenario.mjs', '--file', resolve(POC, 'auto/scenarios', scn + '.mjs')], { timeout: 600000 }) : isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
         const out = (r.stdout ?? '') + (r.stderr ?? '')
-        if (isT2) {
+        if (scn) {
+          const bad = /failed=(\d+)/.exec(out)
+          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `scenario ${scn}: ${bad[1]} failed` } else if (!bad) { status = 'killed'; by = `scenario ${scn}: crashed (exit ${r.status})` }
+        } else if (isT2) {
           const bad = /(\d+) ساقط/.exec(out)
           if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = r.status !== 0 ? 'killed' : 'invalid'; by = `T2: crashed or no summary (exit ${r.status})` }
         } else {

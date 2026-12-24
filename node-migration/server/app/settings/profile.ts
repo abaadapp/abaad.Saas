@@ -4,12 +4,12 @@ import { handle, PlatformEmailDomain, type LaravelRequest } from '../core/valida
 import * as languageRules from '../core/validation/generated/admin_language_controller.js'
 import * as rules from '../core/validation/generated/profile_controller.js'
 import { localeFor } from '../controllers/t4_controller.js'
-import { NotPorted } from '../t3/sale.js'
 import { db, laravelBase } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { csrfOk, touchAndAge } from '../t4/session_write.js'
 import { logActivity, NOW } from './activity.js'
 import { avatarUrl, back, redirect, sendError, type Ctx, type Reply } from './http.js'
+import { storeShrunk } from './images.js'
 import { hashPassword } from './password.js'
 import * as P from './permissions.js'
 import { saveRow, transaction } from './rows.js'
@@ -64,10 +64,11 @@ export async function update(c: Ctx, request: LaravelRequest): Promise<Reply> {
       }
     data = await request.validateSet(set)
   }
-  if (request.file('avatar')) throw new NotPorted('StoreImageUpload::storeShrunk (تصغير الصورة)')
   const next: Record<string, any> = { phone: data.phone ?? user.phone }
   for (const k of ['name', 'email']) if (k in data) next[k] = data[k]
   if (data.password) next.password = await hashPassword(data.password)
+  const avatar = request.file('avatar')
+  if (avatar) next.avatar = await storeShrunk(avatar, 'avatars', 512)
   await transaction(async (tx) => {
     await saveRow(tx, 'users', user, next)
     if (next.password)

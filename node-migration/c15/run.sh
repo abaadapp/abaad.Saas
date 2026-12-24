@@ -1,0 +1,31 @@
+#!/bin/bash
+# C15 — الأوراقُ كاملةً: المولَّد كما في مصدره، HTML بايتًا ببايت، QR، المحرّكُ أمام mPDF، صلابتُه، والمساراتُ على الخادمين. يخرج بـ1 عند أيّ سقوط.
+#   bash c15/run.sh                 يبذر ويختبر ويعيد القاعدة        C15_KEEP=1  القاعدة مبذورة وتبقى
+#   C15_MUTANTS=1                   الطفرات أيضًا (3 دقائق)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow
+#   ABAAD_PDF_NO_SANDBOX=1          في حاويةٍ تمنع صندوقَ Chromium وحدها
+set -uo pipefail
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
+cd "$POC"; fail=0; O=results/c15; mkdir -p $O/pdf; PY="${C15_PYTHON:-python3}"; t0=$SECONDS
+bad() { echo "FAIL  c15: $1"; fail=1; }
+grep -q "routes_c15" server/start/routes.ts || { echo "FAIL  c15: السطر import './routes_c15.js' غائبٌ من server/start/routes.ts"; exit 1; }
+"$PY" -c 'import pymupdf, pypdf, zxingcpp, numpy, PIL' 2>/dev/null || { echo "FAIL  c15: مكتباتُ المقارنة غائبة — C15_PYTHON (pip install pymupdf pypdf zxing-cpp numpy pillow)"; exit 1; }
+[ -n "${C15_KEEP:-}" ] || bash c15/db.sh seed > $O/seed.log 2>&1 || { tail -20 $O/seed.log; echo "FAIL  c15: البذور"; exit 1; }
+bash c15/generate.sh --check > $O/generate.log 2>&1 || { tail -5 $O/generate.log; bad 'المولَّد يخالف مصدره'; }
+node --no-warnings c15/lint.mjs || bad 'دالّةٌ مجهولة'
+node --no-warnings c15/lang.mjs || bad 'المولّدُ أمام PHP'
+node --no-warnings c15/parity.mjs > $O/parity.log 2>&1 || { grep -A3 '✗' $O/parity.log | head -30 | cut -c1-500; bad 'HTML'; }; tail -1 $O/parity.log
+bash c15/envs.sh > $O/envs.log 2>&1 || { grep -A3 '✗' $O/envs.log | head -20 | cut -c1-400; bad 'بيئةٌ غيرُ بيئة التوليد'; }; tail -1 $O/envs.log
+node --no-warnings c15/qr.mjs || bad 'QR'
+node --no-warnings c15/offline.mjs > $O/offline.log 2>&1 || { cat $O/offline.log | head -10; bad 'الرسمُ بلا طلب'; }; tail -1 $O/offline.log
+node --no-warnings c15/engine.mjs > $O/engine.log 2>&1 || { grep '✗' $O/engine.log; bad 'صلابةُ المحرّك'; }; tail -1 $O/engine.log
+# الطبقة B: mPDF على أربع عمليّات، ثمّ المحرّك، ثمّ المقارنة
+rm -f $O/pdf/*; node --no-warnings c15/jobs.mjs || bad 'المهمّات'
+split -n r/4 -d --additional-suffix=.jsonl $O/pdf/jobs.jsonl $O/pdf/part-
+for i in 00 01 02 03; do php c15/mpdf.php $O/pdf/part-$i.jsonl $O/pdf > $O/mpdf-$i.log 2>&1 & done; wait
+node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
+"$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
+if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
+bash servers.sh start > /dev/null; node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
+[ -n "${C15_KEEP:-}" ] || bash c15/db.sh restore > /dev/null || bad 'إعادةُ القاعدة'
+[ $fail = 0 ] && echo "PASS  c15 ($((SECONDS - t0))ث)" || echo "FAIL  c15 ($((SECONDS - t0))ث)"
+exit $fail

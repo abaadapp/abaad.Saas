@@ -1,0 +1,5 @@
+{
+  "view:documents.v1.customer-invoice:122": "«number» يُمرَّر إلى جزئيّةٍ لا تقرؤه: لا أثرَ له في الورقة",
+  "view:documents.v1.customer-invoice:133": "قسم «number» لا يعرضه هيكلُ documents.v1 (لا yield له)",
+  "view:documents.v1.partials.thermal-tokens:7": "بديلٌ لا يُبلغ: المستدعون الأربعة في DocumentRenderer (373، 426، 463، 490) يمرّرون paper دائمًا"
+}

@@ -146,7 +146,7 @@ export async function run(def) {
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

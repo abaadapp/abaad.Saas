@@ -108,7 +108,7 @@ async function once(def) {
     if (def.steps[i].sql) return
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); l.between.forEach((s, i) => eq(`الجلسة بعد الخطوة ${i}`, s, n.between[i])) }
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

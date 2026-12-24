@@ -95,7 +95,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   // استعلامُ Laravel بلا ORDER BY: الصفوفُ نفسُها بترتيبٍ آخر

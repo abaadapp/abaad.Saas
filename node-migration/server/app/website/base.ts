@@ -17,7 +17,7 @@ import { appNow } from '../reports/context.js'
 import { C as RC } from '../reports/constants.js'
 import { filterInt, type Locale } from '../reports/php.js'
 import { may } from '../settings/permissions.js'
-import { registeredFromManifest } from '../manifest/register.js'
+import { registeredFromManifest } from '../manifest/registered.js'
 import { db } from '../t4/env.js'
 import { K } from './constants.js'
 

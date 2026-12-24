@@ -5,17 +5,16 @@
  * بخلاف باب التاجر (settings/http.ts) هذه السلسلةُ تملك دورةَ الجلسة: تُنشئها وتجدّد معرّفها وتهدمها كما يفعل SessionGuard، على الصفّ نفسه
  * وبالكعكات نفسها، فيكمل Laravel ما بدأه Node والعكس.
  */
+import { ziggyFn } from '../core/ziggy_fn.js'
 import { sealHeaders } from '../settings/headers.js'
 import type { HttpContext } from '@adonisjs/core/http'
-import app from '@adonisjs/core/services/app'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { expectsJson } from '../core/validation/http.js'
 import { LaravelRequest, ValidationException } from '../core/validation/index.js'
 import { parseStr as parseQuery, requestAll } from '../core/validation/normalise.js'
 import { jsonEncode, PhpArray, str } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
-import { registeredFromManifest } from '../manifest/register.js'
+import { registeredFromManifest } from '../manifest/registered.js'
 import { localeFor, resume } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
 import { featureAllowed, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
@@ -72,7 +71,6 @@ const FOLDERS: Record<string, string> = {
   Profile: 'merchant',
   Platform: 'all',
 }
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const equal = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)]
   return x.length === y.length && timingSafeEqual(x, y)

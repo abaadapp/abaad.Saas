@@ -13,6 +13,8 @@
 import router from '@adonisjs/core/services/router'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { audit } from './registered.js'
+export { type Registered, registeredFromManifest } from './registered.js'
 
 type ManifestRoute = {
   method: string; uri: string; name: string | null; domain: string | null; middleware: string[]; middleware_resolved: string[]
@@ -40,9 +42,6 @@ function manifest(): ManifestRoute[] {
 }
 
 const toAdonis = (uri: string) => uri.replace(/\{([^}?]+)\?\}/g, ':$1?').replace(/\{([^}]+)\}/g, ':$1')
-export type Registered = { name: string; method: string; pattern: string; laravelMiddleware: string[]; nodeEquivalent: Record<string, string> }
-const audit: Registered[] = []
-export const registeredFromManifest = () => audit.slice()
 
 export function registerFromManifest(declared: Record<string, Handler>, opts: { onlyMethods?: string[] } = {}) {
   const routes = manifest().filter((r) => !r.ref_patch && !r.domain)

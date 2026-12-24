@@ -10,7 +10,7 @@ import { csrfOk, refreshCookies, seenFlash, touchAndAge } from '../t4/session_wr
 import { resolveLaravelAuth } from '../t4/session.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { phpJson } from '../t5/php.js'
-import { registeredFromManifest } from '../manifest/register.js'
+import { registeredFromManifest } from '../manifest/registered.js'
 import { K } from './constants.js'
 
 const CACHE_PREFIX = K.CACHE_PREFIX as unknown as string

@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\ActivityLog;
 use App\Models\Business;
+use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Billing;
 use App\Support\Tenancy;
 use App\Support\UserSessions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,7 +48,7 @@ class ABlockedAccountCannotRewriteItsOwnLoginTest extends TestCase
 
     private function shop(array $more = []): Business
     {
-        return Business::create(['name' => 'متجر '.(++$this->seq), 'type' => 'عام', 'status' => 'نشط'] + $more);
+        return Business::create($more + ['name' => 'متجر '.(++$this->seq), 'type' => 'عام', 'status' => 'نشط']);
     }
 
     private function moved(string $email): array
@@ -126,6 +128,41 @@ class ABlockedAccountCannotRewriteItsOwnLoginTest extends TestCase
         $this->actingAs($user)->get(route('admin.dashboard'))->assertRedirect(route('subscription.expired'));
         $this->actingAs($user)->get(route('profile.edit'))->assertOk();
         $this->actingAs($user)->put(route('profile.update'), $this->moved('mine@abaad.om'))->assertSessionHasNoErrors();
+        $this->assertSame('mine@abaad.om', $user->fresh()->email);
+    }
+
+    /**
+     * والتجديدُ لا يتعطّل: المنصّةُ تصدر الفاتورة وتسجّل سدادها والمتجرُ ممنوع، فيعود صاحبُه إلى عمله وملفّه.
+     * المنتهي يبقى داخلًا وصفحةُ التجديد مفتوحةٌ له؛ والمنتظرُ سدادَه يدخل من جديد بكلمته نفسِها.
+     */
+    #[TestWith([['ends_at' => '2020-01-01'], false])]
+    #[TestWith([['status' => Business::AWAITING_PAYMENT], true])]
+    public function test_renewing_the_subscription_opens_the_shop_again(array $held, bool $putOut): void
+    {
+        $plan = Plan::create(['name' => 'باقة', 'monthly_price' => 10, 'yearly_price' => 100]);
+        $user = $this->user($this->shop($held + ['plan_id' => $plan->id]));
+        $login = fn () => $this->post(route('login.attempt'), ['email' => $user->email, 'password' => self::PASSWORD]);
+
+        if ($putOut) {
+            $this->actingAs($user)->get(route('profile.edit'))->assertRedirect(route('login'));
+            $login()->assertSessionHasErrors('email');
+            $this->assertGuest();
+        } else {
+            $login()->assertSessionHasNoErrors();
+            $this->get(route('admin.dashboard'))->assertRedirect(route('subscription.expired'));
+            $this->get(route('subscription.expired'))->assertOk();
+        }
+
+        Billing::markPaid(Billing::renew($user->business->fresh(), 'monthly')['invoice']);
+        $this->assertNull(Tenancy::blockReason($user->fresh()));
+
+        if ($putOut) {
+            $login()->assertSessionHasNoErrors();
+        }
+        auth()->forgetGuards();
+        $this->get(route('admin.dashboard'))->assertOk();
+        $this->get(route('profile.edit'))->assertOk();
+        $this->put(route('profile.update'), $this->moved('mine@abaad.om'))->assertSessionHasNoErrors();
         $this->assertSame('mine@abaad.om', $user->fresh()->email);
     }
 

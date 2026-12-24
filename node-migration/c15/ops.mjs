@@ -1,4 +1,6 @@
 // C15 — العمليّات نفسها على شيفرة Node (تقابل c15/ops.php)
+// صنفان باسمٍ واحد: ملفُّ الثاني يحمل مجلّدَه
+const FILE = { 'Platform\\PlatformPaper': 'PlatformPaper' }
 const G = '../server/app/pdf/generated/classes/'
 const load = async (n) => (await import(`${G}${n}.ts`))[n]
 await import('../server/app/pdf/generated/models.ts')
@@ -28,7 +30,20 @@ async function act(v) {
 }
 const { setEngine } = await import('../server/app/pdf/native/pdf.ts')
 setEngine(async (j) => { (ctx().request.drawn ??= []).push(j); return Buffer.from('%PDF-') })
+const { BigInteger, Carbon } = await import('../server/app/pdf/runtime/index.ts')
+const { classOf } = await import('../server/app/pdf/runtime/eloquent.ts')
+const arg = async (a) => !a || typeof a !== 'object' ? a : a.$model ? await classOf('App\\Models\\' + a.$model).query().withoutGlobalScopes().findOrFail(a.id) : a.$big ? BigInteger.of(a.$big) : a.$date ? Carbon.parse(a.$date) : a.$items ? await classOf('App\\Models\\' + a.$items).query().whereIn('id', R.fromJs(a.ids)).orderBy('id').get() : R.fromJs(a)
+/** كما في flat من ops.php */
+const flat = (x) => x === undefined ? null : x instanceof BigInteger ? 'big ' + x : x instanceof Carbon ? x.format('Y-m-d H:i:s') : x?.attributes && x.getKey ? `${x.constructor.phpName ?? x.constructor.fqcn.split('\\').pop()}#${x.getKey() ?? ''}` : x instanceof R.PArr ? (() => { const o = new R.PArr(); for (const [k, v] of x) o.set(k, flat(v)); return o })() : x?.all && x.a instanceof R.PArr ? flat(x.a) : x
 export const ops = {
+  fn: async (v) => {
+    const out = []
+    for (const [c, m, args, on] of v.calls) {
+      const K = await load(c.includes('\\') ? FILE[c] ?? c.split('\\').pop() : c), a = await Promise.all(args.map(arg))
+      try { out.push(flat(await (typeof K[m] === 'function' ? K[m](...a) : (await arg(on))[m](...a)))) } catch (e) { if (e.code || !e.kind) throw e; out.push(R.fromJs({ throws: e.kind.split('\\').pop(), message: String(e.message) })) }
+    }
+    return R.fromJs(out)
+  },
   act,
   portal: async (v) => (await load('RibbonPortal_Paper')).html(await M[v.model].query().with('items').findOrFail(v.id)),
   sale: async (v) => PdfController.saleHtml(v.bid, await M.Order.query().with('items').findOrFail(v.id)),

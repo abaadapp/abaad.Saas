@@ -9,7 +9,7 @@ import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { laravelBase, ziggy } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ejectUser, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { localeFor, renderShell, resume } from '../controllers/t4_controller.js'
 import { platformShared } from './panel_props.js'
@@ -51,10 +51,9 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     sid = created.sid
     session = created.session
   } else if (sid) {
-    const f = session._flash ?? {}
     const full = ctx.request.method() === 'GET' && !ctx.request.ajax() && user
     const previous = full ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: routeName } : null
-    const live = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, previous)
+    const live = await touchAndAge(sid, seenFlash(session), previous)
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }

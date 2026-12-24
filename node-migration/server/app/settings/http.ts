@@ -25,7 +25,7 @@ import {
   csrfOk,
   ejectUser,
   refreshCookies,
-  touchAndAge,
+  seenFlash, touchAndAge,
 } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { logActivity, stampLive } from './activity.js'
@@ -190,13 +190,12 @@ async function chain(
     if (!SHARED) return resume()
     ;({ sid, session } = await createSession(ctx, row))
   } else if (sid) {
-    const f = session._flash ?? {}
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
     if (
       await touchAndAge(
         sid,
-        (f.old ?? []).length > 0 || (f.new ?? []).length > 0,
+        seenFlash(session),
         visit ? { url, route } : null
       )
     )

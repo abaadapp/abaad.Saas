@@ -24,7 +24,7 @@ import { db, laravelBase } from '../t4/env.js'
 import { tableFor } from '../t4/route_groups.js'
 import type { Web } from '../shell/web.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { csrfOk, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
@@ -125,10 +125,9 @@ async function chain(ctx: HttpContext, handler: Handler, gate: Gate, entered: En
       : ctx.response.redirect().clearQs().toPath(`${laravelBase}/session/resume?to=${encodeURIComponent(ctx.request.url(true))}`)
   if (row && via === 'remember') return resume()
   if (sid) {
-    const f = session._flash ?? {}
     const visit = ctx.request.method() === 'GET' && !ctx.request.ajax() && row
     const url = `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`
-    const alive = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, visit ? { url, route } : null)
+    const alive = await touchAndAge(sid, seenFlash(session), visit ? { url, route } : null)
     if (!alive) row = null
     else if (gate.owner) entered.cookies = () => refreshCookies(ctx, auth.cookies)
     else refreshCookies(ctx, auth.cookies)

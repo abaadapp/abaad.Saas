@@ -8,7 +8,7 @@ import { db, K, laravelBase, pocRoot, ziggy } from '../t4/env.js'
 // الوجهات تؤخذ من جدول مسارات أبعاد بالاسم (route('login') = '/' لا '/login')
 const uri = (name: string) => '/' + String((ziggy.routes ?? ziggy)[name].uri).replace(/^\/+/, '')
 import { resolveLaravelAuth, type LaravelUser } from '../t4/session.js'
-import { createSession, csrfOk, ejectUser, flash, refreshCookies, touchAndAge } from '../t4/session_write.js'
+import { createSession, csrfOk, ejectUser, flash, refreshCookies, seenFlash, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance, supportRefusal } from '../t4/tenancy.js'
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
@@ -70,11 +70,10 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     sid = created.sid
     session = created.session
   } else if (sid) {
-    const f = session._flash ?? {}
     // StartSession::storeCurrentUrl: زيارة GET كاملة فقط (لا XHR ولا Inertia) تحدّث _previous
     const full = ctx.request.method() === 'GET' && !ctx.request.ajax() && user
     const previous = full ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: routeName } : null
-    const live = await touchAndAge(sid, (f.old ?? []).length > 0 || (f.new ?? []).length > 0, previous)
+    const live = await touchAndAge(sid, seenFlash(session), previous)
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }

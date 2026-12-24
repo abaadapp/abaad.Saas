@@ -27,6 +27,7 @@ class KeepSecretsOutOfTheSession
     public const FIELDS = [
         'password', 'password_confirmation', 'current_password',
         'login_password', // كلمةُ مرور مالك متجرٍ يكتبها مديرُ المنصّة
+        'token', // رمزُ استعادة كلمة المرور: ما زال صالحًا حين تُرفض الكلمةُ الجديدة
         'google_api_key',
         'secret_key', 'hmac_secret', 'api_key', // Paymob
         'access_token', 'app_secret', 'pin', // واتساب

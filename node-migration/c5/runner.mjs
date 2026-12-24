@@ -1,6 +1,6 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
 import { canon, gaps } from '../auto/lib.mjs'
-import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
+import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
@@ -110,7 +110,7 @@ const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.ex
 const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def)
-  let r = judge(def, l, n)
+  let r = await raced(def, judge(def, l, n), async () => judge(def, await side(L, def), n))
   // سباقٌ له في Laravel أكثرُ من مآلٍ صحيح (‎outcomes‎، والسببُ عند السيناريو): مآلُ Node يجب أن يكون واحدًا ممّا يصل إليه Laravel نفسُه
   for (let i = 0; i < (def.outcomes ?? 0) && !r.ok; i++) r = judge(def, await side(L, def), n)
   return r

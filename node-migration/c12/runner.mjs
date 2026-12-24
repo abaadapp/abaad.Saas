@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mails, sink } from '../c10/sink.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
-import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
+import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.json'))('bcryptjs')
@@ -126,7 +126,7 @@ export async function side(baseUrl, def) {
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
-export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
+export const run = again(async (def) => { const l = await side(L, def), n = await side(N, def); return raced(def, compare(def, l, n), async () => compare(def, await side(L, def), n)) })
 /** رموزُ الروابط والمعرّفاتُ العشوائيّة ووقتُ «الآن» في ردود JSON: يُقارَن موضعُها وطولُها لا قيمتُها */
 function settle(r) {
   if (r?.page?.props?.notifications?.items) for (const i of r.page.props.notifications.items) i.time = String(i.time).replace(/^(منذ|قبل)[^·]*|^[^·]* ago/, '«منذ»') // وقتُ الجرس النسبيّ يبرهنه T12، وثوانيه لا تتطابق بين تشغيلين

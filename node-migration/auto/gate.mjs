@@ -61,6 +61,13 @@ export async function gateRace(l, n, o, again, tries = 6) {
   for (let i = 0; i < tries; i++) if (!gate(await again(), n, o).length) { console.log(`# ${o.def?.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return [] }
   return first
 }
+/** مثلُها لمشغّلٍ حكمُه متزامن (c5 وc12): إن كانت فروقُ الروابط وحدَها هي الباقية، يُعاد جانبُ Laravel ويُحكم من جديد بكلّ شروط المشغّل */
+export async function raced(def, verdict, again, tries = 6) {
+  const linksOnly = (r) => !r.ok && r.diffs.length && r.diffs.every((d) => /^رابط /.test(d.what))
+  if (!linksOnly(verdict)) return verdict
+  for (let i = 0; i < tries; i++) { const r = await again(); if (r.ok) { console.log(`# ${def.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return r } }
+  return verdict
+}
 /** معرّفاتُ المتسابقين إن اختلف فاعلو الخطوة المتزامنة، وإلّا null: «‎cashier_a@till1‎» و«‎second:cashier_a‎» صاحبُهما cashier_a@poc.test */
 function racers(def, people) {
   const who = (def?.steps ?? []).flatMap((s) => (s?.parallel ?? []).map((x) => x.as ?? s.as ?? def.as)).filter((x) => typeof x === 'string')

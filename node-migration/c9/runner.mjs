@@ -94,12 +94,12 @@ const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sor
 /** المتزامنُ له أكثرُ من مآلٍ صحيح (أيُّ الطلبين كتب آخرًا): يُعاد حتّى خمسًا، ويُشترط أن يبلغ النظامان المآلَ نفسَه كاملًا في مرّةٍ منها */
 export const run = again(judge)
 async function judge(def) {
-  let r
-  for (let i = 0; i < (def.steps.some((s) => s.parallel) ? 5 : 1); i++) if ((r = await once(def)).ok) break
+  let r; const kept = {}
+  for (let i = 0; i < (def.steps.some((s) => s.parallel) ? 5 : 1); i++) if ((r = await once(def, kept)).ok) break
   return r
 }
-async function once(def) {
-  const l = await side(L, def), n = await side(N, def), diffs = []
+async function once(def, kept) {
+  const l = await side(L, def), n = (kept.n ??= await side(N, def)), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {
     const got = n.replies.map((r) => r.status), ok = got.every((x) => x === def.node) && !Object.keys(n.rows).length

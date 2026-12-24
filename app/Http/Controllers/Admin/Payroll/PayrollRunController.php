@@ -220,10 +220,12 @@ class PayrollRunController extends Controller
              * ثم يعتمدها غيره ثم يكتب بنودًا جديدة: قيدٌ يقول شيئًا وبنودٌ تقول غيره.
              * والسلفةُ تُقفل كي لا يتجاوز قسطان في مسودّتين رصيدَها كلٌّ يراه كافيًا.
              */
-            $run = PayrollRun::where('business_id', $bid)->lockForUpdate()->find($line->payroll_run_id);
-            if (! $run || ! $run->isEditable()) {
+            $run = $this->lockedDraft($bid, $line->payroll_run_id);
+            if (! $run) {
                 return false;
             }
+            // والسطرُ يُقرأ ثانيةً: نسخةٌ سبقت القفل تُسقط من الكتابة ما ظنّته لم يتغيّر، فيفترق الصافي عن أجزائه — ومن حُذف سطرُه فلا سطرَ يُحفظ
+            $line->refresh();
             $advanceIds = $items->where('type', 'advance_installment')->pluck('employee_advance_id')->filter()->unique()->all();
             if ($advanceIds) {
                 EmployeeAdvance::whereIn('id', $advanceIds)->orderBy('id')->lockForUpdate()->get();
@@ -353,7 +355,16 @@ class PayrollRunController extends Controller
             throw ValidationException::withMessages(['basic' => __('سطرٌ بلا مستحقّ لا يُضاف.')]);
         }
 
-        DB::transaction(function () use ($run, $employee, $data) {
+        $added = DB::transaction(function () use ($bid, $id, $employee, $data) {
+            // الفحصان أعلاه وقعا قبل القفل: مسيرةٌ اعتُمدت بعدهما يزيد سطرُها عمّا قُيّد، وضغطتان تضيفان سطرين لموظّفٍ واحد
+            $run = $this->lockedDraft($bid, $id);
+            if (! $run) {
+                return false;
+            }
+            if ($run->lines()->where('user_id', $employee->id)->exists()) {
+                throw ValidationException::withMessages(['user_id' => __('للموظّف سطرٌ في هذه المسيرة أصلًا.')]);
+            }
+
             $line = new PayrollLine([
                 'payroll_run_id' => $run->id,
                 'user_id' => $employee->id,
@@ -366,7 +377,13 @@ class PayrollRunController extends Controller
             $line->net = $line->computeNet();
             $line->save();
             $run->recalculate();
+
+            return true;
         });
+
+        if (! $added) {
+            return back()->with('toast', ['msg' => __('المسيرة اعتُمدت — لا تُعدَّل سطورها'), 'type' => 'warning']);
+        }
 
         PayrollAccruals::safely($bid, $run->period);
 
@@ -386,8 +403,23 @@ class PayrollRunController extends Controller
         }
 
         $run = $line->run;
-        $line->delete();
-        $run->recalculate();
+        $deleted = DB::transaction(function () use ($bid, $line) {
+            // سطرٌ يُحذف بعد الاعتماد يترك في الدفتر راتبًا لا سطرَ له
+            $run = $this->lockedDraft($bid, $line->payroll_run_id);
+            if (! $run) {
+                return false;
+            }
+            $line->refresh();
+            $line->delete();
+            $run->recalculate();
+
+            return true;
+        });
+
+        if (! $deleted) {
+            return back()->with('toast', ['msg' => __('المسيرة اعتُمدت — لا تُعدَّل سطورها'), 'type' => 'warning']);
+        }
+
         PayrollAccruals::safely($bid, $run->period);
 
         return back()->with('toast', ['msg' => __('حُذف السطر'), 'type' => 'warning']);
@@ -468,6 +500,10 @@ class PayrollRunController extends Controller
                  * يجب أن يظهر في القيد (والتعديل نفسه يقفل المسيرة فلا يتخلّل).
                  */
                 $fresh->load('lines');
+                // ومسيرةٌ أُفرغت من سطورها والاعتمادُ ينتظر القفل لا تُعتمد خاوية
+                if ($fresh->lines->isEmpty() || (float) $fresh->net <= 0) {
+                    throw new RuntimeException(__('مسيرةٌ بلا صافٍ لا تُعتمد'));
+                }
                 $advanceIds = PayrollDeduction::whereIn('payroll_line_id', $fresh->lines->pluck('id'))
                     ->where('type', 'advance_installment')->pluck('employee_advance_id')->filter()->unique()->all();
                 if ($advanceIds) {
@@ -639,11 +675,12 @@ class PayrollRunController extends Controller
                         $line->update($record);
                     }
                 }
+                // وعلى النسخة المقفولة: المقروءةُ قبل القفل تُسقط من الكتابة مجموعًا ظنّته لم يتغيّر
                 if ($extra) {
-                    $run->recalculate();
+                    $fresh->recalculate();
                 }
 
-                $run->update(['status' => 'معتمدة', 'approved_at' => now()]);
+                $fresh->update(['status' => 'معتمدة', 'approved_at' => now()]);
 
                 return true;
             });
@@ -689,15 +726,25 @@ class PayrollRunController extends Controller
         $bid = $this->bid();
         $run = PayrollRun::where('business_id', $bid)->findOrFail($id);
 
-        if ($run->status !== 'مسودة') {
+        // والحالُ تُسأل تحت القفل: حذفٌ يسبقه اعتمادٌ يمحو السطورَ ويترك قيدَها في الدفتر بلا مسيرة
+        $deleted = DB::transaction(function () use ($bid, $id) {
+            $run = $this->lockedDraft($bid, $id);
+            if (! $run) {
+                return false;
+            }
+            Activity::log('deleted', 'حذف مسيرة '.$run->period->format('Y-m'), ['subject_id' => $run->id]);
+            $run->delete();
+
+            return true;
+        });
+
+        if (! $deleted) {
             return back()->with('toast', [
                 'msg' => __('المسيرة دخلت الدفتر — لا تُحذف'),
                 'type' => 'warning',
             ]);
         }
 
-        Activity::log('deleted', 'حذف مسيرة '.$run->period->format('Y-m'), ['subject_id' => $run->id]);
-        $run->delete();
         // وبلا مسيرةٍ يعود صفُّ كلّ موظّفٍ متوقَّعًا من راتبه
         PayrollAccruals::safely($bid, $run->period);
 
@@ -706,6 +753,19 @@ class PayrollRunController extends Controller
     }
 
     /* ------------------------------ مشترَك ------------------------------ */
+
+    /**
+     * المسيرةُ مقفولةً ما دامت مسودة، و`null` إن اعتُمدت منذ فُتحت الشاشة — ومن حُذفت فـ404 كأوّل قراءة.
+     *
+     * الاعتماد يقفل الصفَّ نفسَه ويقرأ السطور بعده — فكلُّ من يمسّ السطور يمرّ من هنا داخل معاملته:
+     * إمّا سبق الاعتمادَ فدخل في القيد، وإمّا سبقه الاعتمادُ فلا يكتب.
+     */
+    private function lockedDraft(int $bid, $id): ?PayrollRun
+    {
+        $run = PayrollRun::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
+
+        return $run->isEditable() ? $run : null;
+    }
 
     /** الموظّفون الذين لهم راتبٌ مسجَّل — من لا راتب له لا سطر له */
     private function payableEmployees(int $bid)

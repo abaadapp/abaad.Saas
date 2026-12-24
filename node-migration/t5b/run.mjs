@@ -451,6 +451,34 @@ if (want('CR')) {
   }
 }
 
+if (want('PQ')) {
+  // صلاحيّة stock.adjust لتعديل الكمّيّة (update وquick) — حتميّ لا يعتمد على حالةٍ سابقة: الكمّيّة الحاليّة تُقرأ من القاعدة داخل كلّ طلب،
+  // ثمّ تُرسَل (أ) مساويةً لها فلا تغيير مخزون فيُقبل، و(ب) مختلفةً حتمًا (+1) فيُرفض على «quantity». مستخدم بصلاحيّات يدويّة بلا stock.adjust، على النظامين.
+  const N0 = P1.NORMAL
+  const cur = async () => (await q('select * from products where id = $1', [N0]))[0]
+  const same = async (o = {}) => { const p = await cur(); return { name: p.name, name_en: p.name_en, price: p.price, cost: p.cost, quantity: p.quantity, alert_qty: p.alert_qty, tax: p.tax, discount: p.discount, sku: p.sku, barcode: p.barcode, category_id: p.category_id, tracks_stock: p.tracks_stock, ...o } }
+  const put = (jar, delta) => async (base) => { const p = await cur(); return send(jar, 'PUT', REF.products + '/' + N0, await same({ quantity: Number(p.quantity) + delta }), { referer: `/admin/products/${N0}/edit` })(base) }
+  const patch = (jar, delta) => async (base) => { const p = await cur(); return send(jar, 'PATCH', REF.products + '/' + N0 + '/quick', { quantity: Number(p.quantity) + delta }, { referer: '/admin/products' })(base) }
+  const STOCK = ['products', 'branch_stocks', 'inventory_movements', 'stock_adjustments', 'journal_entries', 'journal_lines', 'expenses']
+  const noStockEffect = (name) => ({ lch, nch }) => check('PQ', name + ' — no stock, ledger or expense row written on either system', [lch, nch].every((c) => STOCK.every((t) => !c[t])), { laravel: Object.keys(lch), node: Object.keys(nch) })
+  const saved = (await q(`select permissions, permissions_known from users where email = 'inventory_a@poc.test'`))[0]
+  await q(`update users set permissions = $1, permissions_known = '2027-01' where email = 'inventory_a@poc.test'`, [JSON.stringify(['dashboard', 'products', 'inventory'])])
+  try {
+    const IM = await login('inventory_a')
+    const before = await cur()
+    check('PQ', 'the user really lacks stock.adjust (manual permissions without it)', JSON.stringify((await q(`select permissions from users where email = 'inventory_a@poc.test'`))[0].permissions) === JSON.stringify(['dashboard', 'products', 'inventory']), {})
+    for (const [kind, fn] of [['update', put], ['quick', patch]]) {
+      await both('PQ', `${kind}: quantity equal to the current one is accepted with no stock effect`, fn(IM, 0), { keep: 'none', expect: (r) => { noStockEffect(`${kind} equal`)(r); check('PQ', `${kind} equal — accepted (no refusal) on both`, !r.lr.flash?.errorKeys?.length && !r.nr.flash?.errorKeys?.length, { lr: r.lr.flash, nr: r.nr.flash }) } })
+      await both('PQ', `${kind}: quantity different (+1) is refused`, fn(IM, 1), { keep: 'none', expect: refusedOn('PQ', `${kind} +1 without stock.adjust`, 'quantity') })
+      await both('PQ', `${kind}: quantity different (-1) is refused`, fn(IM, -1), { keep: 'none', expect: refusedOn('PQ', `${kind} -1 without stock.adjust`, 'quantity') })
+    }
+    const after = await cur()
+    check('PQ', 'the product quantity is exactly as it was before the group', String(before.quantity) === String(after.quantity), { before: before.quantity, after: after.quantity })
+  } finally {
+    await q(`update users set permissions = $1, permissions_known = $2 where email = 'inventory_a@poc.test'`, [saved.permissions === null ? null : JSON.stringify(saved.permissions), saved.permissions_known])
+  }
+}
+
 if (want('EP')) {
   // صفحة الخطأ كما يعرضها Laravel (errors::minimal) — بايتًا ببايت على النظامين لكلّ نوع عميل: 404 (مسار غير موجود وقيد معرّف)، 419، 403 (رسالة الصلاحية)
   const DEL = await login('delivery_a'), AA = await login('admin_a')

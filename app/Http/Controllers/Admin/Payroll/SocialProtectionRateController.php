@@ -9,6 +9,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\PayrollSwitches;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\SocialProtection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -127,7 +128,7 @@ class SocialProtectionRateController extends Controller
                     : SocialProtectionRate::create($values + ['business_id' => $bid]);
             });
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['effective_from' => $e->getMessage()]);
+            throw ValidationException::withMessages(['effective_from' => Refusal::message($e)]);
         }
     }
 }

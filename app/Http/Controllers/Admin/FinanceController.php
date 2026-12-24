@@ -10,6 +10,7 @@ use App\Support\Books;
 use App\Support\Demo;
 use App\Support\Lists\TransactionsList;
 use App\Support\Pagination;
+use App\Support\Refusal;
 use App\Support\Sort;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -162,7 +163,7 @@ class FinanceController extends Controller
              * سبب الرفض يُقال في الشاشة لا في السجلّ: «تعذّر الحفظ» وحدها
              * تجعل التاجر يعيد الضغط عشر مرّات على حركةٍ لن تُقبل.
              */
-            return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         // إعادةُ طلبٍ سُجّل (مصروفٌ بمعرّفه): لا نشاطَ يُسجَّل ولا شيءَ يُكتب

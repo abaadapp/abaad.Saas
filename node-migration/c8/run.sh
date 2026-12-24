@@ -10,10 +10,12 @@ grep -q routes_c8 server/start/routes.ts || { echo "FAIL c8: مسارات C8 غ�
 [ -n "${C8_KEEP:-}" ] || { trap 'bash c8/db.sh restore > c8/results/restore.log 2>&1 || echo "FAIL c8: إعادةُ القاعدة"' EXIT; bash c8/db.sh seed > c8/results/seed.log 2>&1 || { echo "FAIL c8: البذور"; tail -20 c8/results/seed.log; exit 1; }; }
 step constants php c8/gen-constants.php --check
 step workbook php c8/gen-workbook.php --check
+step generated bash c8/generate.sh --check
 step routes node c8/routes.mjs --check
 step services node c8/services.mjs
 step matrix node c8/matrix.mjs
 step pages node c8/pages.mjs
 step writes node c8/writes.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-auto node c8/mutate_http.mjs --auto; step mutants-pages node c8/mutate_pages.mjs; fi
+step races node c8/races.mjs
+if [[ " $* " == *" --mutants "* ]]; then step mutants-http node c8/mutate_http.mjs; step mutants-auto node c8/mutate_http.mjs --auto; step mutants-pages node c8/mutate_pages.mjs; step mutants-generated node c8/mutate_http.mjs --generated; step mutants-locks bash c8/mutate_locks.sh; fi
 exit $fail

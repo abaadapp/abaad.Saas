@@ -56,7 +56,7 @@ export async function panel(r: Reading, scope: Frag) {
   const links = await rows(
     r,
     sql`select l.*, c.name as customer_name, i.id as invoice_id, i.number as invoice_number, p.id as payment_id, p.number as payment_number
-      from customer_payment_links l left join customers c on c.id = l.customer_id and c.deleted_at is null
+      from customer_payment_links l left join customers c on c.id = l.customer_id
         left join customer_invoices i on i.id = l.customer_invoice_id left join customer_payments p on p.id = l.customer_payment_id
       where l.business_id = ${r.bid} and l.status <> 'failed' and ${scope} order by l.id desc limit 50`
   )

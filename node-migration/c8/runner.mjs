@@ -112,6 +112,23 @@ export async function side(baseUrl, def) {
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 export const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+/**
+ * ج٨-٧ (فرقٌ مقصود): ردُّ ‎429‎ — و‎419‎ في بوّابة العميل — بلا ترويسات أمانٍ في Laravel، وهي في Node دائمًا. فحيث غابت عند Laravel **يجب** أن تكون عند Node بقيمتها، ويسقط ما نقص؛
+ * وما لم يغب عنده يُقارَن كالعادة. تُردّ أسماءُ ما نقص.
+ */
+const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN' }
+export function harden(a, b) {
+  const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
+  if (!owed || b.status !== a.status) return []
+  const missing = new Set()
+  for (const [l, n] of [[a.headers, b.headers], [a.portal?.secure, b.portal?.secure]]) if (l && n) for (const [k, v] of Object.entries(SAFE)) {
+    if (l === a.headers && a.portal?.secure) continue // البوّابةُ تقرأ ترويساتِها في secure
+    if (l[k]) continue
+    if (k === 'x-frame-options' && b.portal?.csp?.includes('frame-ancestors')) continue // الصفحةُ سمّت من يؤطّرها: تُقارَن كالعادة
+    if (n[k] === v) l[k] = v; else missing.add(k)
+  }
+  return [...missing]
+}
 export async function run(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
@@ -127,6 +144,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
+    harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
     for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })

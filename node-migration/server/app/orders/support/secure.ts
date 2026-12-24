@@ -9,6 +9,3 @@ export function secureHeaders({ request, response }: HttpContext): void {
   const policy = String(response.getHeader('content-security-policy') ?? '')
   for (const [name, value] of Object.entries(securityHeaders(request.secure(), policy))) response.header(name, value)
 }
-export function bareHeaders({ response }: HttpContext): void {
-  for (const name of Object.keys(securityHeaders(true, ''))) response.removeHeader(name)
-}

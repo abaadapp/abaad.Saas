@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-24 13:15 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-24 14:27 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -37,18 +37,19 @@
 
    **With the accounting policies on.** Only `boutique_line_rounding` can be switched on by a shop today; the other 12 are closed in Laravel's own register.
    - *The live one, on and off, on real operations*: line rounding 18 of 18 scenarios; full journeys 24 of 24 (deliver then collect, edit after delivery, cancel after payment, the month's sheet, a return on the sheet) on shops 5 and 1. A sheet of 5.275 with rounding per line is 5.276 without; a return note 0.879 against 0.880; equal in both systems.
-   - *All 13 forced on in a throwaway copy* (`c8/policies.mjs`): measured before C6's `7cfec701f`, to be rerun on the merged tree. Races 160, 0 outside the sequential results. Writes 622, 50 different: 38 in `edit/` (a named 501, nothing written) and 12 in `cod/` whose first step is the credit-note route (`loyalty_return_rules`: `points_rule` null, earned points not taken back). 0 in cancel, boutique, status, question, notices. No shop can reach these while the policies are closed.
+   - *All 13 forced on in a throwaway copy* (`c8/policies.mjs`, merged tree): races 184, 0 outside the sequential results. Writes 608: collect on delivery, cancel, boutique, status and question 0 different; 38 order edits answered a named 501. Order edits are now generated from Laravel (`f6b08ba40`): the 88 edit scenarios gave 1 difference, a chosen cashier who no longer exists, fixed since; its rerun with the policies on is still to come. `c8/policy_effect.mjs` checks that each policy really changes an answer in these scenarios: running.
    - *Boutique sheet against another action at the same moment* (a second sheet, a cancel, a decrease): both systems refuse the sheet when the sales changed under it, and the other action completes.
 
    **Customer import limits** (main #476, reader from C11/C14): 50,000 rows, 100 columns, 10 MB, with Laravel's own message in both languages; a formula cell is read as its stored value and never computed. 7 scenarios; import 39 of 39. Mutants: 18 of 18 in the import and 1 of 1 in the headers. One had survived because a later step overwrote the message; those scenarios now end at the upload. Not compared: a plain file above 10 MB, because PHP's own upload limit in the test server answers first (an archive that unpacks above 200 MB is compared). The named 501 for some file kinds is gone.
 
-   **Security headers:** one implementation, C4's `settings/headers.ts`. C8 calls it only where `merchant()` is not on the path: the customer portal, and the 409 for an export from another shop's page.
+   **Security headers:** one implementation, C4's `settings/headers.ts`. **429 keeps them although Laravel drops them** (ج٨-٧, owner's order not to weaken protection), and 419 in the customer portal too; the runner fails if Node lacks them. C8 calls it only where `merchant()` is not on the path: the customer portal, and the 409 for an export from another shop's page.
 
    **Customer purge (#471), raised by C14:** a trashed customer held by one paper only. Three scenarios: a receipt alone, a payment link alone, an invoice alone. Each: the refusal toast, the customer and the paper still there, no activity row, equal to Laravel. One mutant per table dropped from the list, and the empty list: 4 of 4 killed. Before this, dropping a single table would have survived.
 
 3. **In progress**
-   - C8's full suite on a clean slot of the merged tree (`afd526686`, with integration `8a5116650`): services 31,561 and access 1,625, 0 different; pages, writes and races still running.
-   - `run-all.sh` on `12ba0e7bc`, never restarted: 11 suites pass so far (up to C2). 4 fail: T3D (below), T5A (`?a.b=1`, C4), T5lang (a type error in C4's file at that commit), C1 (`libfaketime` missing in this environment). C3 onward still running.
+   - C8's full suite on the merged tree at `89f4d5bb2`'s parent: services 31,561, access 1,625, pages 3,016, races 184: 0 different; writes 1,359, 1 different (429 headers, now ج٨-٧). The suite is running again on the generated order edits.
+   - Mutants of the generated edit code: running.
+   - `run-all.sh` on `12ba0e7bc`, never restarted. Pass: 12 suites (11 up to C2, and C7). Fail: T3D (below), T5A and T5lang (C4), C1 (`libfaketime` missing), C3, C4, C5, C6; owners told, with the note that the commit is older than their newest code. C8 onward still running.
 
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.

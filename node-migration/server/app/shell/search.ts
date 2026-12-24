@@ -1,4 +1,4 @@
-/** C10 — بحثُ اللوحة (SearchController::admin): ما يفتحه المستخدم وحدَه، وروابطُه إلى ما يفتحه */
+/** C10 — SearchController: بحثُ اللوحة (ما يفتحه المستخدم وحدَه، وروابطُه إلى ما يفتحه)، وبحثُ المنصّة */
 import { trim } from '../core/validation/php.js'
 import { ln } from '../reports/context.js'
 import type { Locale } from '../reports/php.js'
@@ -57,10 +57,41 @@ async function documents(w: Web, term: string): Promise<Item[]> {
   return out.slice(0, 7)
 }
 
+/** ‎Search::term‎ — وأقصرُ من حرفين لا يُبحث */
+const termOf = (w: Web): string | null => {
+  const given = w.query.get('q') ?? ''
+  if (typeof given !== 'string') throw new Error('Array to string conversion') // ‎?q[]=‎: ‏500 كما في Laravel
+  const term = trim(given.replaceAll('%', ''))
+  return [...term].length < 2 ? null : term
+}
+const groupIn = (w: Web) => (title: string, icon: string, items: Item[]) =>
+  items.length ? [{ title: w.t(title), icon, items }] : []
+
+/** الشركاتُ والمستخدمون في المنصّة كلِّها */
+export const platformSearch: Handler = async (w) => {
+  const term = termOf(w)
+  if (term === null) return { json: { groups: [] } }
+  const like = [`%${term}%`]
+  const shops = await all('select id, name, owner_name from businesses where (name ilike $1 or owner_name ilike $1) limit 6', like)
+  const users = await all('select id, name, email from users where (name ilike $1 or email ilike $1) and deleted_at is null limit 6', like)
+  const item = (r: Row, meta: string | null, to: string): Item => ({
+    label: r.name,
+    meta: truthy(meta) ? meta : '—',
+    url: route(to, { id: r.id }),
+  })
+  const group = groupIn(w)
+  return {
+    json: {
+      groups: [
+        ...group('الشركات', 'building-2', shops.map((b) => item(b, b.owner_name, 'super-admin.businesses.show'))),
+        ...group('المستخدمون', 'users', users.map((u) => item(u, u.email, 'super-admin.users.show'))),
+      ],
+    },
+  }
+}
 export const search: Handler = async (w) => {
-  const given = w.query.get('q')
-  const term = trim(String(given ?? '').replaceAll('%', ''))
-  if ([...term].length < 2) return { json: { groups: [] } }
+  const term = termOf(w)
+  if (term === null) return { json: { groups: [] } }
   const u = w.user!
   const like = [w.bid, `%${term}%`]
   const find = async (may: boolean, sql: string, item: (r: Row) => Item): Promise<Item[]> =>
@@ -102,8 +133,7 @@ export const search: Handler = async (w) => {
       url: linked('admin.suppliers.index', { q: s.name }),
     })
   )
-  const group = (title: string, icon: string, items: Item[]) =>
-    items.length ? [{ title: w.t(title), icon, items }] : []
+  const group = groupIn(w)
   return {
     json: {
       groups: [

@@ -364,7 +364,7 @@ export default [
   [J, "|| !['test', 'live'].includes(g.mode)", '', 'link/والبوّابةُ متوقّفةٌ'],
   [J, '.some(blank)) return null', '.some(() => false)) return null', 'link/والبوّابةُ ناقصة'],
   [J, '.filter((id) => live || !apple || id !== apple)', '', 'link/رقمٌ أجنبيّ'],
-  [J, 'plus({ days: DAYS })', 'plus({ days: DAYS + 1 })', 'link/لعميلٍ'],
+  [J, 'plus({ days: days ?? DAYS })', 'plus({ days: 8 })', 'link/لعميلٍ'],
   [J, 'if (same) return { link: same, reused: true }', '', 'link/لباقي'],
   [J, 'if (open.length) throw', 'if (false) throw', 'link/لباقي'],
   [J, 'if (doubt && !anyway) throw', 'if (false) throw', 'link/محاولةٌ'],
@@ -396,7 +396,7 @@ export default [
   [BR, 'input.door = c', '', 'save/ومعها رابط'],
   [BR, "if (e instanceof PhpError && e.kind.endsWith('ModelNotFoundException')) throw new Abort(404)", '', 'remind/كلُّ'],
   [BR, '...(errors && !input && { input: false as const })', '', 'prep/'],
-  [BR, 'throw e instanceof Refused ?', 'throw false ?', 'save/ومعها رابطٌ رُفض'],
+  [BR, "if (e instanceof Refused) throw new PhpError('RuntimeException', e.message)", '', 'save/ومعها رابطٌ رُفض'],
   [RT, 'if (Object.hasOwn(p, \'fqcn\') && p.fqcn === name) return true', '', 'save/,prep/,edit/'],
   [RT, 'if (!(given instanceof R.PArr))', 'if (true)', 'prep/تعديلُ'],
   [RT, 'if (e instanceof NotPorted) throw e\n            late = e', 'late = e', 'prep/البدءُ'],
@@ -411,7 +411,7 @@ export default [
   ['controller.ts', "pages.boutiquePieces, { may: 'boutique.invoiceMoney' }", 'pages.boutiquePieces', 'pieces/'],
   ['controller.ts', "{ export: (ctx.request.qs().expected_business_id ?? '') !== '' }", '{}', 'files/رفعٌ'],
   ['controller.ts', "pages.update, { throttle: ['customer-invoice-edit', 30] }", 'pages.update', 'limit/'],
-  ['controller.ts', "corrections.approve, { throttle: ['financial-correction', 30] }", 'corrections.approve', 'limit/'],
+  ['controller.ts', "policied(corrections.approve, pages.whole.approve), { throttle: ['financial-correction', 30] }", 'corrections.approve', 'limit/'],
   ['controller.ts', "pages.sendWhatsApp, { throttle: ['customer-invoice-whatsapp', 20] }", 'pages.sendWhatsApp', 'limit/'],
   ['customers.ts', "  await x.q('delete from cache where key = $1', [`${cachePrefix()}customer-phone-review-ids:${bid}`])", '', 'save/العميلُ'],
   // «سُدّدت فاتورتك» ورسالةُ لوحة التجهيز: صفٌّ ومهمّةٌ في معاملة التحصيل
@@ -435,4 +435,18 @@ export default [
   [RT, 'whenReleased(Number(invoice), ctx().locale)', 'Promise.resolve()', 'prep/البدءُ وطلبُ'],
   ['guided.ts', 'withCtx({ db, locale,', "withCtx({ db, locale: 'en',", 'paymob/طلبٌ آليّ'],
   ['guided.ts', 'if (!rows.length) return', 'if (rows.length) return', 'paymob/طلبٌ آليّ'],
+  // قطعُ بوتيكٍ على الفاتورة: التحصيلُ يحدّث مستحقَّها، والإلغاءُ والإشعارُ يُخدمان بفعل Laravel المولَّد
+  ['boutique.ts', 'if (await holdsBoutique(x, invoiceIds)) throw', 'if (false) throw', 'round/'],
+  ['boutique.ts', 'if (e instanceof NeedsWhole) return whole(c, request)', '', 'round/'],
+  ['boutique.ts', '`select 1 from boutique_invoice_lines where customer_invoice_id = any($1)', '`select 1 from boutique_invoice_lines where customer_invoice_id = any($1) and false', 'round/'],
+  ['render/dues.ts', 'if (!invoiceIds.length || !(await holdsBoutique(x, invoiceIds))) return', 'return', 'round/'],
+  ['render/dues.ts', 'BoutiqueInvoiceDues.syncPayment(await CustomerPayment.query().find(paymentId))', 'null', 'round/'],
+  ['payments.ts', '    await syncDues(a, payment.id, paid)\n', '', 'round/'],
+  ['payments.ts', "    await syncDues(a, payment.id, (await x.q('select customer_invoice_id as id from customer_payment_allocations where customer_payment_id = $1', [payment.id])).map((r) => r.id))\n", '', 'round/'],
+  // صفُّ رابط الدفع
+  ['link_row.ts', 'left join customers c on c.id = l.customer_id', 'left join customers c on c.id = l.customer_id and c.deleted_at is null', 'link/فاتورةُ عميلٍ حُذف'],
+  ['link_row.ts', "v?.slice(0, 16) ?? null", 'v ?? null', 'link/'],
+  ['link_row.ts', "Number(l.amount)", 'l.amount + 1', 'link/'],
+  // ترويساتُ الأمان على جواب إشعار Paymob
+  ['paymob_webhook.ts', 'sealHeaders(ctx, () => true)', 'sealHeaders(ctx, () => false)', 'paymob/دفعةٌ على فاتورة'],
 ]

@@ -39,6 +39,8 @@ import pdf__suppliers_list from './pdf__suppliers-list.js'
 import public__sign from './public__sign.js'
 import public__sign_agreement from './public__sign-agreement.js'
 import public__review from './public__review.js'
+import public__paper from './public__paper.js'
+import public__verify from './public__verify.js'
 import documents__v1__partials__parties from './documents__v1__partials__parties.js'
 import documents__v1__partials__figure from './documents__v1__partials__figure.js'
 import documents__v1__partials__items from './documents__v1__partials__items.js'
@@ -101,6 +103,8 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   'public.sign': public__sign,
   'public.sign-agreement': public__sign_agreement,
   'public.review': public__review,
+  'public.paper': public__paper,
+  'public.verify': public__verify,
   'documents.v1.partials.parties': documents__v1__partials__parties,
   'documents.v1.partials.figure': documents__v1__partials__figure,
   'documents.v1.partials.items': documents__v1__partials__items,

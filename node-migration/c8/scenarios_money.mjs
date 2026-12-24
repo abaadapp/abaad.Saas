@@ -106,3 +106,21 @@ export function notices(id, add, { set, V }) {
   for (const s of ['قيد التجهيز', 'مؤكّد']) wa(`RIBBON إلى ${s}`, 'admin_e', to('m7', s), "update orders set status = 'جديد' where client_uuid = 'c8-m7'"); wa('RIBBON سُلّم', 'admin_e', to('m7', 'تم التسليم'), ["update orders set status = 'خرج للتوصيل' where client_uuid = 'c8-m7'", set('wa_on_delivered', '1', 5)])
   wa('مهمّةُ RIBBON من أوّلها', 'admin_e', [task('ribbon', 'قيد التجهيز'), task('ribbon', 'جاهز'), task('ribbon', 'خرج للتوصيل'), task('ribbon', 'تم التسليم')]); wa('مهمّةُ RIBBON مؤكَّدة', 'admin_e', task('ribbon', 'مؤكّد')); wa('مهمّةُ RIBBON عادت', 'admin_e', [task('ribbon', 'جاهز'), task('ribbon', 'قيد التجهيز'), task('ribbon', 'جاهز')]); wa('مهمّةُ RIBBON ورقمُ التواصل', 'admin_e', task('ribbon', 'جاهز'), "update customers set contact_phone = '95551234' where id = (select customer_id from customer_invoices where id = (select customer_invoice_id from customer_invoice_preparations where business_id = 5 limit 1))"); wa('مهمّةُ متجرٍ آخر', 'admin_a', task('confirmed', 'جاهز'))
 }
+
+/** رحلةٌ كاملةٌ وتقريبُ البند مشغَّل: تسليمٌ فقبض، وإنقاصٌ بعد التسليم، وإلغاءٌ بعد الدفع، ثمّ ورقةُ الشهر، ثمّ مرتجعٌ عليها يُستلم. ومعها الرحلةُ نفسُها والسياسةُ مطفأة */
+export function journeys(id, add, { set, V }) {
+  void V
+  const month = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7), POLICY = 'accounting_policy.boutique_line_rounding'
+  for (const [shop, bid, as] of [['b', 5, 'admin_e'], ['v', 1, 'admin_a']]) {
+    const O = (k, rest = '', method = 'POST', body) => ({ path: `/admin/orders/${id[`n_${shop}-${k}`]}${rest}`, method, body, from: '/admin/orders' }), item = (k) => (Array.isArray(id[`i_${shop}-${k}`]) ? id[`i_${shop}-${k}`][0] : id[`i_${shop}-${k}`]), to = (k, status) => O(k, '/status', 'POST', { status })
+    const settle = { path: `/admin/products/boutiques/${id[`bq_${shop}`]}/settle`, method: 'POST', body: { period: month }, from: '/admin/products/boutiques' }
+    const deliver = [to('trip', 'جاهز'), to('trip', 'خرج للتوصيل'), to('trip', 'تم التسليم'), O('trip', '/collect-on-delivery', 'POST', { amount: id[`total_${shop}-trip`], method: 'نقدي', request_key: 'trip-1' })]
+    const cut = [to('tripcut', 'تم التسليم'), O('tripcut', `/items/${item('tripcut')}`, 'PUT', { quantity: 1, reason: 'رُدّت قطعتان', settle: 'refunded', payment_method: 'نقدي', pieces: { sellable: 1, damaged: 1 } })], gone = [O('tripgone', '', 'DELETE', { lines: { [item('tripgone')]: { sellable: 1 } } })]
+    const after = [O('tripstay', '', 'DELETE', {}), O('tripstay', '/boutique-returns', 'POST', { note: id.next_back, sellable: 1, damaged: 0 })]
+    const base = [`update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-${shop}-trip%'`, `update businesses set order_notes_and_edits_enabled = true where id = ${bid}`]
+    for (const [mode, before] of [['والتقريبُ مشغَّل', [set(POLICY, '2026-01-01T00:00:00+04:00', bid)]], ['والتقريبُ مطفأ', [set(POLICY, '', bid)]]]) {
+      const go = (name, steps) => add(`journey/${bid} ${name} ${mode}`, as, steps, { before: [...base, ...before] })
+      go('تسليمٌ وقبض', deliver); go('إنقاصٌ بعد التسليم', cut); go('إلغاءٌ بعد الدفع', gone); go('ورقةُ الشهر', [settle]); go('مرتجعٌ على الورقة', [settle, ...after]); go('كاملة', [...deliver, ...cut, ...gone, settle, settle, ...after])
+    }
+  }
+}

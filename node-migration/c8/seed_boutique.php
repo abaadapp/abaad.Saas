@@ -32,6 +32,9 @@ $sheet($lama); $paid = $sheet($reem); $call($ownerE, 'POST', "/admin/expenses/{$
 // هذا الشهر: قبل ورقتها
 $put('b-done', 'مكتمل', [[$perfume, 3]]); $put('b-ready', 'جاهز', [[$perfume, 2], [$rose, 1]]); $put('b-out', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-duo', 'مكتمل', [[$duo, 1]]); $put('b-pair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-new', 'جديد', [[$pair, 1], [$scarf, 1]]);
 $put('b-credit', 'مؤكّد', [[$perfume, 2], [$rose, 1]], ['credit' => true, 'paid_now' => 0, 'customer_id' => $member->id, 'customer' => $member->name]);
+// رحلةُ الشهر الجاري لورقةٍ لم تصدر: آجلٌ يُسلَّم ويُقبض، وبيعٌ يُنقص بعد تسليمه، وبيعٌ يُلغى بعد دفعه، وما يبقى تحمله الورقة
+$put('b-trip', 'مؤكّد', [[$beadL, 1], [$rose, 1]], ['credit' => true, 'paid_now' => 0, 'customer_id' => $member->id, 'customer' => $member->name]);
+$put('b-tripcut', 'خرج للتوصيل', [[$beadL, 3], [$rose, 1]]); $put('b-tripgone', 'خرج للتوصيل', [[$beadL, 1]]); $put('b-tripstay', 'مكتمل', [[$beadL, 1]]);
 // ملغاةٌ تنتظر قطعتُها جوابًا: لم يُتحقَّق منها، وإشعارٌ على ورقةٍ أو على ما سُدّد
 $put('b-unsure', 'خرج للتوصيل', [[$perfume, 3]]); $put('b-unsurepair', 'خرج للتوصيل', [[$pair, 2]]); $put('b-unsureduo', 'مكتمل', [[$duo, 1]]);
 foreach (['b-unsure', 'b-unsurepair', 'b-unsureduo', 'b-sheetgone', 'b-sheetgone2', 'b-paidgone'] as $k) {
@@ -40,3 +43,5 @@ foreach (['b-unsure', 'b-unsurepair', 'b-unsureduo', 'b-sheetgone', 'b-sheetgone
 // ومنفردةً في متجرٍ يحتسب الضريبة (المتجر 1)
 $bag = $make('C8 حقيبة ريم', 20, ['cost' => 0, 'quantity' => 50]); $bag->update(['boutique_id' => Boutique::create(['business_id' => 1, 'name' => 'بوتيك C8 بضريبة', 'commission_rate' => 15, 'active' => true])->id]); $bag = $bag->fresh();
 $sell('v-one', 'مكتمل', [[$bag, 1]]); $sell('v-many', 'مكتمل', [[$bag, 3]]);
+$tripOf = Boutique::create(['business_id' => 1, 'name' => 'بوتيك C8 رحلة', 'commission_rate' => 12.5, 'active' => true]); $gem = $make('C8 خرزة الرحلة', 1.005, ['cost' => 0, 'quantity' => 80]); $gem->update(['boutique_id' => $tripOf->id]); $gem = $gem->fresh();
+$sell('v-trip', 'مؤكّد', [[$gem, 1], [$box, 1]], ['credit' => true, 'paid_now' => 0]); $sell('v-tripcut', 'خرج للتوصيل', [[$gem, 3], [$box, 1]]); $sell('v-tripgone', 'خرج للتوصيل', [[$gem, 1]]); $sell('v-tripstay', 'مكتمل', [[$gem, 1]]);

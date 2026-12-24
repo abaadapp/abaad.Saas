@@ -46,6 +46,12 @@ try {
   ok('no job was taken twice', taken.length === JOBS && once.size === JOBS && ids.every((i) => once.has(i)), `taken ${taken.length}, distinct ${once.size}`)
   ok('both sides really worked at the same time', (by.node?.length ?? 0) > 0 && (by.laravel?.length ?? 0) > 0, JSON.stringify(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, v.length]))))
   ok('nothing left and nothing failed', Number((await Q('select count(*) n from jobs'))[0].n) === 0 && Number((await Q('select count(*) n from failed_jobs'))[0].n) === 0)
+  // ── محوٌ جارٍ عند Laravel منذ 91 ثانية: مهلةُ الأخذ انقضت وهو حيّ ──
+  const { runnable, HANDLERS } = await import(resolve(POC, 'server/app/console/job_handlers.js')), { processNext } = await import(resolve(POC, 'server/app/console/queue_worker.js'))
+  const x = { q: (t, p) => Q(t, p), one: async (t, p) => (await Q(t, p))[0] ?? null, tx: (f) => f(), report() {}, __: (s) => s, insert: async () => ({}), update: async () => ({}) }
+  const live = async () => { await Q('delete from jobs'); await run('php', ['c3/queue-push.php', JSON.stringify([{ kind: 'purge', id: 910000 + n }])], { C3_NOW: NOW }); await Q("update jobs set attempts = 1, reserved_at = extract(epoch from now())::int - 91"); return Q('select id, attempts, reserved_at from jobs') }
+  { const before = await live(); await processNext(x, await runnable(), { queues: ['whatsapp', 'default'], tries: 3 }); ok('a purge still running at Laravel is not touched by a Node worker', before.length === 1 && JSON.stringify(before) === JSON.stringify(await Q('select id, attempts, reserved_at from jobs'))) }
+  { await live(); await processNext(x, HANDLERS, { queues: ['whatsapp', 'default'], tries: 3 }).catch(() => {}); ok('(control) with the proof-only handlers it would have been taken', (await Q('select 1 from jobs')).length === 0) }
   console.log(`      taken: ${Object.entries(by).map(([k, v]) => `${k} ${v.length}`).join(', ')}`)
 } finally { await pool.end(); await db.end(); const c = new pg.Client({ ...db.options, database: 'postgres' }); await c.connect(); await c.query(`drop database if exists "${name}" with (force)`); await c.end() }
 console.log(`${n} checks — C3 two owners: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0)

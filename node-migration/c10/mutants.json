@@ -2175,5 +2175,15 @@
    "bell",
    "^source/custom admin"
   ]
+ },
+ {
+  "id": "setup/first stored setting",
+  "file": "pages.ts",
+  "from": "key = 'vat_enabled' order by id limit 1",
+  "to": "key = 'vat_enabled' order by id desc limit 1",
+  "by": [
+   "panel",
+   "^setup/setting stored twice"
+  ]
  }
 ]

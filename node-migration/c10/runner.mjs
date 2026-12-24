@@ -47,11 +47,10 @@ async function send(base, client, step) {
     return { ...r, setCookie }
   } finally { globalThis.fetch = real }
 }
-/** يُسمّي ما يتبدّل بين تشغيلين، بترتيب ظهوره */
-function namer() {
+/** يُسمّي ما يتبدّل بين تشغيلين، بترتيب ظهوره. ‎`now`‎ ساعةُ الطيّ: وقتٌ على حدّ دقيقتين يُطوى على جهتيه إن اختلفت الساعتان، ولو تطابقت القيمتان حرفًا */
+export function namer(now = Date.now()) {
   const seen = new Map(), counts = {}
   const name = (kind, v) => { if (!seen.has(v)) { counts[kind] = (counts[kind] ?? 0) + 1; seen.set(v, `«${kind}#${counts[kind]}»`) } return seen.get(v) }
-  const now = Date.now()
   return (s) => hostUnify(s.replaceAll('127.0.0.1:' + new URL(N).port, '127.0.0.1:' + new URL(L).port))
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, (v) => name('uuid', v)).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/"owner": "[\w-]{16}"/g, '"owner": "«owner»"')
     .replace(/\$2[aby]\$(\d\d)\$[./A-Za-z0-9]{53}/g, '«bcrypt$1»')
@@ -92,7 +91,18 @@ const onDisk = () => (existsSync(DISK) ? readdirSync(DISK, { recursive: true }).
 const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => (Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 5 * 3600000 ? '«now»' : v))
 const plainBackup = (t) => recent(t).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/("exported_at": ?")[^"]+/, '$1«now»')
 function firstGap(a, b) { [a, b] = [plainBackup(a), plainBackup(b)]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
+/**
+ * جلسةٌ منتهيةٌ عند Laravel: قرعةُ الكنس (2 من 100) تحذف صفَّها في الطلب نفسه الذي عدّه «موجودًا»، فيُكتب بـUPDATE على لا شيء وتضيع الجلسةُ الجديدة (LARAVEL-DIFFERENCES C10-8).
+ * ‎`def.aged`‎: تُكشف القرعةُ بعينها — كعكةٌ حيّةٌ بلا صفّ بعد طلبٍ خدمه Laravel — فتُعاد الجهةُ وتُقال؛ وما ضاع كلَّ مرّةٍ يبقى فرقًا.
+ */
 async function side(base, def) {
+  for (let left = def.aged && (base === L || MIX !== undefined) ? 5 : 0; ; left--) {
+    const r = await once(base, def)
+    if (left <= 0 || (await q('select 1 from sessions where id = $1', [r.seen.client.open(SID)])).length) return r
+    console.log(`# قرعةُ كنس الجلسات في Laravel أصابت «${def.name}»: تُعاد الجهة`)
+  }
+}
+async function once(base, def) {
   if (def.disk) rmSync(DISK, { recursive: true, force: true })
   await state.restoreBaseline(); mails.length = 0
   const client = new Client(), others = {}, replies = [], cookies = []
@@ -123,23 +133,25 @@ async function side(base, def) {
   const d = await delta(before)
   for (const t of Object.keys(d)) { d[t].inserted = openRows(t, d[t].inserted); d[t].updated = openRows(t, d[t].updated) }
   const sent = mails.map((m) => ({ ...m }))
-  const name = namer()
-  const record = live(name(JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)))
-  return { files, broken, replies, record, raw: { d, sent, client } }
+  const at_ = Date.now(), raw = JSON.stringify({ cookies, replies: replies.map((r) => ({ status: r.status, location: r.location })), db: d, mails: sent }, null, 1)
+  const record = (phase) => live(namer(at_ - phase)(raw))
+  return { files, broken, replies, record, seen: { d, sent, client } }
 }
 let warm = false
 export async function run(def) {
   if (!warm) { warm = true; await fetchPage(L, null, '/login', { xhr: true }) } // إصدارُ الأصول يُقرأ مرّةً قبل اللقطة
   const l = await side(L, def), n = await side(N, def), gp = gaps(), diffs = []
+  const clock = Date.now()
   l.replies.forEach((r, i) => {
-    const norm = (x) => { const f = namer(); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && plain(JSON.parse(f(JSON.stringify(x.json)))), text: f(x.text) } }
+    const norm = (x) => { const f = namer(clock); return { ...x, location: x.location && f(x.location), page: x.page && JSON.parse(f(JSON.stringify(x.page))), json: x.json && plain(JSON.parse(f(JSON.stringify(x.json)))), text: f(x.text) } }
     const c = compareResponses(norm(r), norm(n.replies[i]), gp, { noGaps: def.guest !== false && !r.page?.props?.auth?.user })
     // صفحةُ 500 عند المرجع صفحةُ تتبّع (APP_DEBUG=true): تُقارَن الحالةُ والآثار لا نصُّها
     const crashed = r.status === 500 && n.replies[i].status === 500
     for (const d of c.diffs) if (!(crashed && /body-html|^\$/.test(d.path))) diffs.push({ step: i, ...d })
   })
-  if (l.record !== n.record) {
-    const a = l.record.split('\n'), b = n.record.split('\n'); let shown = 0
+  // الجهتان تُقاسان بعد ثوانٍ إحداهما من الأخرى، فوقتٌ واحدٌ قد يقع على جهتَي حدّ الطيّ: يكفي أن يتطابق السجلّان في طورٍ من أربعة
+  if ([0, 30000, 60000, 90000].every((p) => l.record(p) !== n.record(p))) {
+    const a = l.record(0).split('\n'), b = n.record(0).split('\n'); let shown = 0
     for (let i = 0; i < Math.max(a.length, b.length) && shown < 6; i++) if (a[i] !== b[i]) { diffs.push({ path: `record:${i}`, laravel: a.slice(Math.max(0, i - 2), i + 1).join('⏎').slice(-500), node: (b[i] ?? '').slice(0, 500) }); shown++ }
   }
   if (def.disk) {

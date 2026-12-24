@@ -45,7 +45,7 @@ $out = [
     'POLICIES' => ['PREFIX' => App\Support\AccountingPolicies::PREFIX, 'KILL_PREFIX' => App\Support\AccountingPolicies::KILL_PREFIX, 'REGISTRY' => App\Support\AccountingPolicies::REGISTRY, 'NEEDS_COMPONENTS' => $private(App\Support\AccountingPolicyNotes::class, 'NEEDS_COMPONENTS'),
         'STOCK' => InvoiceStock::KEY, 'STOCK_HOURS' => App\Support\StockCounts::HOURS, 'COUNTING' => App\Models\StockCount::COUNTING, 'APPROVED' => App\Models\StockCount::APPROVED],
     'DUAL_APPROVAL' => App\Support\FinancialCorrections::SETTING,
-    'TEMPLATES' => ['FIELDS' => App\Support\DocumentTemplates::FIELDS, 'TYPES' => App\Support\DocumentTemplates::TYPES, 'FONTS' => App\Support\DocumentTemplates::FONTS, 'PAPERS' => App\Support\DocumentTemplates::papers(), 'STRIPS' => App\Support\DocumentTemplates::strips(), 'DEFAULTS' => collect(App\Support\DocumentTemplates::TYPES)->map(fn ($t, $k) => App\Support\DocumentTemplates::defaults($k))->all()],
+    'TEMPLATES' => ['FIELDS' => App\Support\DocumentTemplates::FIELDS, 'TYPES' => App\Support\DocumentTemplates::TYPES, 'FONTS' => App\Support\DocumentTemplates::FONTS, 'PAPERS' => App\Support\DocumentTemplates::papers(), 'STRIPS' => App\Support\DocumentTemplates::strips(), 'PAPER_DEFAULT' => App\Support\Document\PaperSize::A4, 'DEFAULTS' => collect(App\Support\DocumentTemplates::TYPES)->map(fn ($t, $k) => App\Support\DocumentTemplates::defaults($k))->all()],
     'BRAND' => ['PRIMARY' => App\Support\Document\Branding::PRIMARY, 'ACCENT' => App\Support\Document\Branding::ACCENT, 'COVER' => App\Support\Document\Branding::COVER, 'DEFAULTS' => App\Support\Document\Theme::DEFAULTS],
     'ALERTS' => ['METRICS' => App\Models\CustomAlert::METRICS, 'OPERATORS' => App\Models\CustomAlert::OPERATORS],
     'POS_ORDER_CHANNEL' => App\Support\SalesChannel::POS,
@@ -71,6 +71,9 @@ foreach (['ar', 'en'] as $loc) {
         $out['ERROR_PAGES'][$loc][$status] = view("errors::$status", ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException($status, $message)])->render();
     }
 }
+$ba = App\Http\Controllers\Admin\BusinessArchiveController::class; $bk = App\Support\BackupService::class; $ap = App\Support\Archive\Policy::class;
+$out['BACKUP'] = ['FREQUENCY' => $bk::FREQUENCY, 'FREQUENCIES' => $bk::FREQUENCIES, 'FREQUENCY_DEFAULT' => $bk::DEFAULT_FREQUENCY, 'SHOWN' => $private($ba, 'SHOWN'), 'OFFERED' => $private($ba, 'OFFERED'),
+    'RETENTION' => ['monthly' => $ap::DEFAULT_RETENTION_MONTHS, 'weekly' => $ap::DEFAULT_WEEKLY_RETENTION_WEEKS], 'DISKS' => array_keys(config('filesystems.disks'))];
 $file = dirname(__DIR__).'/server/app/settings/constants.ts';
 $text = "// مولَّد من Laravel: php c4/gen-constants.php — لا يُحرَّر بيدٍ (c4/run.sh يفشل إن خالف Laravel)\n/* eslint-disable */\nexport const C = "
     .json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n";

@@ -239,7 +239,7 @@ class ExpenseController extends Controller
             'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],
             // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
             'bank_account_id' => ['nullable', 'integer'],
-            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \App\Rules\RealAttachment],
             // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`
             'acknowledge_overlap' => ['nullable', 'boolean'],
             'overlap_reason' => ['nullable', 'string', 'max:255'],

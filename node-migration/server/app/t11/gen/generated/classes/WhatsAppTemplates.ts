@@ -4,8 +4,8 @@ import { WhatsAppInbox } from './WhatsAppInbox.js'
 import { WhatsAppTemplateMapping } from './WhatsAppTemplateMapping.js'
 import { PublicDocument } from './PublicDocument.js'
 import { Money } from './Money.js'
-import { WhatsAppMode } from './WhatsAppMode.js'
 import { WhatsAppEvent } from './WhatsAppEvent.js'
+import { WhatsAppMode } from './WhatsAppMode.js'
 import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppTemplates {
@@ -37,9 +37,15 @@ $amount = R.num($amount);
 return R.m(R.spread(WhatsAppTemplates.invoiceVariables($business, $invoice)), [R.NEXT, Money.format($amount, (await Money.of(R.int(R.prop($business, "id")))))]);
   }
 
+  static async platformStatus(): Promise<any> {
+let $rows: any; 
+$rows = (await R.call(R.call((await R.call(WhatsAppTemplateMapping.query(), "platform", [])), "orderBy", ["id"]), "get", []));
+return R.m(["synced_at", R.call(F.optional((await R.call($rows, "max", ["meta_synced_at"]))), "format", ["Y-m-d H:i"])], ["approved", (await R.call(R.call($rows, "where", ["meta_status", WhatsAppTemplates.APPROVED]), "count", []))], ["total", (await R.call($rows, "count", []))], ["rows", R.call(R.call($rows, "map", [(($m: any): any => R.m(["event", WhatsAppEvent.label(R.prop($m, "event_type"))], ["name", R.prop($m, "template_name")], ["status", R.prop($m, "meta_status")]))]), "all", [])]);
+  }
+
   static async resolve($business: any, $event: any, $mode: any, $wantedLanguage: any = null): Promise<any> {
 let $mapping: any, $english: any; $event = R.s($event); $mode = R.s($mode); if ($wantedLanguage != null) $wantedLanguage = R.s($wantedLanguage); 
-$mapping = (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? (await R.call(R.call(R.call(R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", R.prop($business, "id")]), "where", ["event_type", $event]), "where", ["enabled", true]), "first", [])) : (await R.call(R.call(R.call(R.call(WhatsAppTemplateMapping.query(), "platform", []), "where", ["event_type", $event]), "where", ["enabled", true]), "first", [])));
+$mapping = (R.same($mode, WhatsAppMode.BUSINESS_OWN) ? (await R.call(R.call(R.call(R.call(WhatsAppTemplateMapping.query().where("scope_type", WhatsAppMode.OWNER_BUSINESS), "where", ["business_id", R.prop($business, "id")]), "where", ["event_type", $event]), "where", ["enabled", true]), "first", [])) : (await R.call(R.call(R.call((await R.call(WhatsAppTemplateMapping.query(), "platform", [])), "where", ["event_type", $event]), "where", ["enabled", true]), "first", [])));
 if (((($mapping != null) && F.filled(R.prop($mapping, "meta_status"))) && !R.same(R.prop($mapping, "meta_status"), WhatsAppTemplates.APPROVED))) {
 return null;
 }
@@ -82,6 +88,11 @@ R.call($row, "forceFill", [R.m(["meta_status", null], ["meta_synced_at", null], 
 }
 (await R.call(R.call($row, "forceFill", [R.m(["template_name", $name], ["language_code", $language], ["enabled", true], ["variable_mapping", R.l()])]), "save", []));
 }
+  }
+
+  static async seedPlatformDefaults($language: any = null): Promise<any> {
+if ($language != null) $language = R.s($language); 
+(await WhatsAppTemplates.seed(WhatsAppMode.OWNER_PLATFORM, null, $language));
   }
 
   static async snapshot($scope: any, $businessId: any, $template: any, $language: any, $variables: any): Promise<any> {

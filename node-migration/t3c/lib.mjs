@@ -51,7 +51,9 @@ async function flashOf(jar) {
   const row = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where id = $1`, [sid]))[0]?.p ?? {}
   const bag = row.errors?.default ?? row.errors ?? null
   const messages = bag?.messages ?? bag ?? {}
-  return { errors: messages, errorKeys: Object.keys(messages ?? {}).sort(), toast: row.toast ?? null }
+  const reduce = (t) => /^SQLSTATE\[\w+\]/.exec(String(t))?.[0] ?? t
+  const texts = Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, [v].flat().map(reduce)]))
+  return { errors: texts, errorKeys: Object.keys(messages ?? {}).sort(), toast: row.toast ?? null }
 }
 
 const FK = { order_id: 'orders', customer_invoice_id: 'customer_invoices', customer_payment_id: 'customer_payments', journal_entry_id: 'journal_entries', order_item_id: 'order_items',
@@ -130,10 +132,13 @@ import { execFileSync } from 'node:child_process'
 export const reportNow = () => execFileSync('php', [resolve(POC, 't3c/report.php')], { maxBuffer: 64 * 1024 * 1024, env: process.env }).toString()
 export async function both(group, name, run, { keep = 'node', expect, notPorted = false, raw = [] } = {}) {
   const b0 = await snapshot()
+  // Node يبدأ من المتسلسلات نفسها التي بدأ منها Laravel، فتُقارَن المعرّفاتُ الجديدة حرفيًّا (أثبتها C8: c8/t3d-sequences.patch)
+  const seqs = await q("select sequencename n, last_value v, start_value s from pg_sequences where schemaname = 'public'")
   const lr = await run(L); const lch = await changes(b0)
   const lrep = Object.keys(lch).length ? reportNow() : null
   const lraw = await Promise.all(raw.map(([t, c]) => rawText(lch, t, c)))
   await undo(lch, b0)
+  for (const x of seqs) await q(`select setval('public."${x.n}"', ${x.v ?? x.s}, ${x.v != null})`)
   const clean = await changes(b0)
   check(group, name + ' — undo restores the database exactly', Object.keys(clean).length === 0, clean)
   const nr = await run(N); const nch = await changes(b0); const nrep = Object.keys(nch).length ? reportNow() : null
@@ -151,9 +156,8 @@ export async function both(group, name, run, { keep = 'node', expect, notPorted 
   if (lr.flash || nr.flash) {
     check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
     check(group, name + ' — same toast', JSON.stringify(lr.flash?.toast ?? null) === JSON.stringify(nr.flash?.toast ?? null), { laravel: lr.flash?.toast, node: nr.flash?.toast })
-    if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(lr.flash?.errorKeys) === JSON.stringify(nr.flash?.errorKeys), { laravel: lr.flash?.errors, node: nr.flash?.errors })
-    else check(group, name + ' — same error messages', JSON.stringify(lr.flash?.errors ?? {}) === JSON.stringify(nr.flash?.errors ?? {}), { laravel: lr.flash?.errors, node: nr.flash?.errors })
-  } else if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(Object.keys(lr.json?.errors ?? {}).sort()) === JSON.stringify(Object.keys(nr.json?.errors ?? {}).sort()), { laravel: lr.json?.errors, node: nr.json?.errors })
+    check(group, name + ' — same error messages', JSON.stringify(lr.flash?.errors ?? {}) === JSON.stringify(nr.flash?.errors ?? {}), { laravel: lr.flash?.errors, node: nr.flash?.errors })
+  } else if (lr.json?.errors || nr.json?.errors) check(group, name + ' — same error messages and body (JSON)', JSON.stringify(lr.json ?? null) === JSON.stringify(nr.json ?? null), { laravel: lr.json, node: nr.json })
   else if (lr.status === 302 || lr.status === 303) check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
   else if (![419, 403, 404, 500].includes(lr.status)) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 700), node: nr.text.slice(0, 700) })
   if (lrep !== null || nrep !== null) check(group, name + ' — the reports (statement, aging, balances, trial balance) are identical to the baisa', lrep === nrep, lrep === null || nrep === null ? { laravel: lrep === null, node: nrep === null } : repDiff(lrep, nrep))

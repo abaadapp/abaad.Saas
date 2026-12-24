@@ -1,6 +1,6 @@
 {
     "generated_by": "c1/inventory.php",
-    "laravel_commit": "1313a50f9777ff46c21d48af3dbe6a65617fbfb0",
+    "laravel_commit": "a365ccdf614c3876bf4b605085b1040ec218b56b",
     "sites": [
         {
             "id": "Admin\\AccountingPolicyController@update#1",
@@ -1651,7 +1651,7 @@
         },
         {
             "id": "Admin\\BankStatementController@import#1",
-            "at": "app/Http/Controllers/Admin/BankStatementController.php:72",
+            "at": "app/Http/Controllers/Admin/BankStatementController.php:73",
             "in": "App\\Http\\Controllers\\Admin\\BankStatementController@import",
             "kind": "request",
             "source": "[\n            'statement' => ['required', 'file', 'max:10240', 'extensions:xlsx,xls,xlsm,csv'],\n        ], [\n            'statement.extensions' => __('الصيغ المدعومة: XLSX، XLS، XLSM، CSV.'),\n        ], ['statement' => __('ملف الكشف')]",
@@ -5646,7 +5646,11 @@
                             [
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ]
                     ],
@@ -6037,7 +6041,11 @@
                             [
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ]
                     ],
@@ -9019,7 +9027,7 @@
             "at": "app/Http/Controllers/Admin/ExpenseController.php:228",
             "in": "App\\Http\\Controllers\\Admin\\ExpenseController@store",
             "kind": "request",
-            "source": "[\n            'type' => ['required', 'string', 'max:255'],\n            'description' => ['nullable', 'string', 'max:255'],\n            'amount' => ['required', 'numeric', 'min:0'],\n            'method' => ['nullable', 'string', 'max:50'],\n            'spent_at' => ['nullable', 'date'],\n            // كان عمودًا يُعرض في الجدول ويُرشَّح به ولا سبيل لإدخاله: النموذج\n            // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد\n            'due_date' => ['nullable', 'date'],\n            'status' => ['nullable', 'string', 'max:50'],\n            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط\n            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],\n            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ\n            'bank_account_id' => ['nullable', 'integer'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],\n            // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`\n            'acknowledge_overlap' => ['nullable', 'boolean'],\n            'overlap_reason' => ['nullable', 'string', 'max:255'],\n            /*\n             * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).\n             *\n             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ المصروفُ الأوّل ولا يُكتب غيرُه.\n             * وليس إلزاميًّا: طلبٌ بلا مفتاح (تكاملٌ أو عميلٌ قديم) يُكتب كما كان. وشكلُه يُتحقَّق منه ولا يُعرض.\n             */\n            'request_key' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم للمرفق 10 ميجابايت.'),\n        ], ['attachment' => __('المرفق')]",
+            "source": "[\n            'type' => ['required', 'string', 'max:255'],\n            'description' => ['nullable', 'string', 'max:255'],\n            'amount' => ['required', 'numeric', 'min:0'],\n            'method' => ['nullable', 'string', 'max:50'],\n            'spent_at' => ['nullable', 'date'],\n            // كان عمودًا يُعرض في الجدول ويُرشَّح به ولا سبيل لإدخاله: النموذج\n            // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد\n            'due_date' => ['nullable', 'date'],\n            'status' => ['nullable', 'string', 'max:50'],\n            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط\n            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],\n            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ\n            'bank_account_id' => ['nullable', 'integer'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`\n            'acknowledge_overlap' => ['nullable', 'boolean'],\n            'overlap_reason' => ['nullable', 'string', 'max:255'],\n            /*\n             * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).\n             *\n             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ المصروفُ الأوّل ولا يُكتب غيرُه.\n             * وليس إلزاميًّا: طلبٌ بلا مفتاح (تكاملٌ أو عميلٌ قديم) يُكتب كما كان. وشكلُه يُتحقَّق منه ولا يُعرض.\n             */\n            'request_key' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم للمرفق 10 ميجابايت.'),\n        ], ['attachment' => __('المرفق')]",
             "sets": [
                 {
                     "context": "default",
@@ -9100,7 +9108,11 @@
                                 "nullable",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ],
                         [
@@ -16419,7 +16431,7 @@
         },
         {
             "id": "Admin\\ProductImportExportController@remap#1",
-            "at": "app/Http/Controllers/Admin/ProductImportExportController.php:255",
+            "at": "app/Http/Controllers/Admin/ProductImportExportController.php:257",
             "in": "App\\Http\\Controllers\\Admin\\ProductImportExportController@remap",
             "kind": "request",
             "source": "[\n            'mapping' => ['required', 'array'],\n            'prices_include_tax' => ['nullable', 'boolean'],\n            'branch_mode' => ['nullable', 'in:single,columns'],\n            'has_header' => ['nullable', 'boolean'],\n        ]",
@@ -16799,7 +16811,7 @@
             "at": "app/Http/Controllers/Admin/PurchaseOrderController.php:591",
             "in": "App\\Http\\Controllers\\Admin\\PurchaseOrderController@store",
             "kind": "request",
-            "source": "[\n            'branch_id' => ['required', 'integer'],\n            'supplier_id' => ['required', 'integer'],\n            'ordered_at' => ['required', 'date'],\n            'expected_delivery_at' => ['nullable', 'date', 'after_or_equal:ordered_at'],\n            'supplier_reference' => ['nullable', 'string', 'max:100'],\n            'supplier_discount' => ['nullable', 'numeric', 'min:0'],\n            'shipping_cost' => ['nullable', 'numeric', 'min:0'],\n            /*\n             * ═══ ونسبةُ الضريبة على الأمر لا على المتجر ═══\n             *\n             * كانت تُقرأ من إعدادات المتجر جبرًا. وهي في **البيع** سياسةٌ لا\n             * تُترك لمن يكتب الورقة — أمّا في **الشراء** فليست سياستَنا أصلًا:\n             * هي ما يفرضه المورّد. ومورّدٌ غير مسجَّلٍ ضريبيًّا لا يفرض شيئًا،\n             * ومورّدٌ خارج البلد كذلك.\n             *\n             * وأثرُه لم يكن في الورقة وحدها: `SupplierInvoices::match` تقابل\n             * إجماليَّ السند بإجماليّ الأمر. فمتجرٌ ضريبتُه مُطفأة يشتري من\n             * مورّدٍ يفرضها ⇒ السندُ أعلى من الأمر ⇒ **يُمنع** بمقدار الضريبة\n             * بالضبط. والعكسُ يشتكي في كلّ أمر.\n             *\n             * وفارغةً تسقط إلى نسبة المتجر: من لا يعرف يترك ما كان.\n             */\n            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            /* وما لا يُطبع: عمودٌ آخر لا يبلغ ورقةَ المورّد — انظر `DocumentPaper::forPurchase` */\n            'internal_notes' => ['nullable', 'string', 'max:1000'],\n            /*\n             * ═══ وطريقةُ السداد **مطلوبة** — ونيّةٌ لا حدث ═══\n             *\n             * من يكتب الأمر يعرف كيف اتّفق مع مورّده، ومن يسدّد بعد شهرٍ لا\n             * يعرف. وكانت تُكتب في «ملاحظات» أو لا تُكتب، فتُسأل هاتفيًّا.\n             *\n             * ولا تكتب قيدًا ولا تُنقص صندوقًا ولا تُنشئ ذمّة: الذمّةُ تنشأ\n             * باعتماد سند المورّد، والمالُ يخرج بالسداد على السند. وهذا\n             * الملفُّ لا يمسّ أيًّا منهما — يحرسه\n             * `APurchaseOrderIsAnIntentionNotAnEventTest`.\n             */\n            'payment_method' => ['required', 'string', Rule::in(PurchaseOrders::METHODS)],\n            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],\n            'payment_reference' => ['nullable', 'string', 'max:60'],\n            'draft' => ['nullable', 'boolean'],\n            /*\n             * ومفتاحٌ يرسله المتصفّح مرّةً واحدة لكلّ نموذج.\n             *\n             * ضغطتان على «إرسال» — أو ردٌّ يبطؤ فيُعاد الطلب — كانتا تكتبان\n             * أمرين متطابقين لمورّدٍ واحد في الثانية نفسها. ولا يكشفهما إلّا\n             * من يقرأ القائمة.\n             */\n            'form_token' => ['nullable', 'string', 'max:64'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],\n            'items' => ['required', 'array', 'min:1'],\n            'items.*.product_id' => ['nullable', 'integer'],\n            'items.*.name' => ['required', 'string', 'max:255'],\n            'items.*.purchase_unit' => ['nullable', 'string', 'max:40'],\n            'items.*.units_per_purchase_unit' => ['nullable', 'numeric', 'min:0.001', 'max:100000'],\n            'items.*.cost' => ['required', 'numeric', 'min:0'],\n            'items.*.quantity' => ['required', 'integer', 'min:1'],\n        ], [\n            'supplier_id.required' => __('اختر المورد'),\n            'payment_method.required' => __('اختر طريقة الدفع المتّفق عليها مع المورّد'),\n            'branch_id.required' => __('اختر الفرع'),\n            'items.required' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.min' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.*.quantity.min' => __('الكمية يجب أن تكون أكبر من صفر'),\n            'items.*.cost.numeric' => __('تكلفة الوحدة غير صحيحة'),\n            'expected_delivery_at.after_or_equal' => __('تاريخ الوصول لا يمكن أن يكون قبل تاريخ الطلب'),\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], [\n            'items.*.quantity' => __('الكمية'),\n            'items.*.cost' => __('تكلفة الوحدة'),\n            'attachment' => __('مرفق أمر الشراء'),\n        ]",
+            "source": "[\n            'branch_id' => ['required', 'integer'],\n            'supplier_id' => ['required', 'integer'],\n            'ordered_at' => ['required', 'date'],\n            'expected_delivery_at' => ['nullable', 'date', 'after_or_equal:ordered_at'],\n            'supplier_reference' => ['nullable', 'string', 'max:100'],\n            'supplier_discount' => ['nullable', 'numeric', 'min:0'],\n            'shipping_cost' => ['nullable', 'numeric', 'min:0'],\n            /*\n             * ═══ ونسبةُ الضريبة على الأمر لا على المتجر ═══\n             *\n             * كانت تُقرأ من إعدادات المتجر جبرًا. وهي في **البيع** سياسةٌ لا\n             * تُترك لمن يكتب الورقة — أمّا في **الشراء** فليست سياستَنا أصلًا:\n             * هي ما يفرضه المورّد. ومورّدٌ غير مسجَّلٍ ضريبيًّا لا يفرض شيئًا،\n             * ومورّدٌ خارج البلد كذلك.\n             *\n             * وأثرُه لم يكن في الورقة وحدها: `SupplierInvoices::match` تقابل\n             * إجماليَّ السند بإجماليّ الأمر. فمتجرٌ ضريبتُه مُطفأة يشتري من\n             * مورّدٍ يفرضها ⇒ السندُ أعلى من الأمر ⇒ **يُمنع** بمقدار الضريبة\n             * بالضبط. والعكسُ يشتكي في كلّ أمر.\n             *\n             * وفارغةً تسقط إلى نسبة المتجر: من لا يعرف يترك ما كان.\n             */\n            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            /* وما لا يُطبع: عمودٌ آخر لا يبلغ ورقةَ المورّد — انظر `DocumentPaper::forPurchase` */\n            'internal_notes' => ['nullable', 'string', 'max:1000'],\n            /*\n             * ═══ وطريقةُ السداد **مطلوبة** — ونيّةٌ لا حدث ═══\n             *\n             * من يكتب الأمر يعرف كيف اتّفق مع مورّده، ومن يسدّد بعد شهرٍ لا\n             * يعرف. وكانت تُكتب في «ملاحظات» أو لا تُكتب، فتُسأل هاتفيًّا.\n             *\n             * ولا تكتب قيدًا ولا تُنقص صندوقًا ولا تُنشئ ذمّة: الذمّةُ تنشأ\n             * باعتماد سند المورّد، والمالُ يخرج بالسداد على السند. وهذا\n             * الملفُّ لا يمسّ أيًّا منهما — يحرسه\n             * `APurchaseOrderIsAnIntentionNotAnEventTest`.\n             */\n            'payment_method' => ['required', 'string', Rule::in(PurchaseOrders::METHODS)],\n            'payment_terms_days' => ['nullable', 'integer', 'min:0', 'max:365'],\n            'payment_reference' => ['nullable', 'string', 'max:60'],\n            'draft' => ['nullable', 'boolean'],\n            /*\n             * ومفتاحٌ يرسله المتصفّح مرّةً واحدة لكلّ نموذج.\n             *\n             * ضغطتان على «إرسال» — أو ردٌّ يبطؤ فيُعاد الطلب — كانتا تكتبان\n             * أمرين متطابقين لمورّدٍ واحد في الثانية نفسها. ولا يكشفهما إلّا\n             * من يقرأ القائمة.\n             */\n            'form_token' => ['nullable', 'string', 'max:64'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            'items' => ['required', 'array', 'min:1'],\n            'items.*.product_id' => ['nullable', 'integer'],\n            'items.*.name' => ['required', 'string', 'max:255'],\n            'items.*.purchase_unit' => ['nullable', 'string', 'max:40'],\n            'items.*.units_per_purchase_unit' => ['nullable', 'numeric', 'min:0.001', 'max:100000'],\n            'items.*.cost' => ['required', 'numeric', 'min:0'],\n            'items.*.quantity' => ['required', 'integer', 'min:1'],\n        ], [\n            'supplier_id.required' => __('اختر المورد'),\n            'payment_method.required' => __('اختر طريقة الدفع المتّفق عليها مع المورّد'),\n            'branch_id.required' => __('اختر الفرع'),\n            'items.required' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.min' => __('أضف صنفًا واحدًا على الأقل'),\n            'items.*.quantity.min' => __('الكمية يجب أن تكون أكبر من صفر'),\n            'items.*.cost.numeric' => __('تكلفة الوحدة غير صحيحة'),\n            'expected_delivery_at.after_or_equal' => __('تاريخ الوصول لا يمكن أن يكون قبل تاريخ الطلب'),\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], [\n            'items.*.quantity' => __('الكمية'),\n            'items.*.cost' => __('تكلفة الوحدة'),\n            'attachment' => __('مرفق أمر الشراء'),\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -16928,7 +16940,11 @@
                                 "nullable",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ],
                         [
@@ -17134,7 +17150,7 @@
             "at": "app/Http/Controllers/Admin/PurchaseOrderController.php:894",
             "in": "App\\Http\\Controllers\\Admin\\PurchaseOrderController@receive",
             "kind": "request",
-            "source": "[\n            'items' => ['nullable', 'array'],\n            'items.*.id' => ['required', Rule::exists('purchase_order_items', 'id')->where('purchase_order_id', $po->id)],\n            'items.*.quantity' => ['required', 'integer', 'min:0'],\n            'received_at' => ['nullable', 'date'],\n            'receiver' => ['nullable', 'string', 'max:255'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], [\n            'items.*.quantity' => __('الكمية المستلمة'),\n            'receiver' => __('المستلِم'),\n            'attachment' => __('ورقة المورّد'),\n        ]",
+            "source": "[\n            'items' => ['nullable', 'array'],\n            'items.*.id' => ['required', Rule::exists('purchase_order_items', 'id')->where('purchase_order_id', $po->id)],\n            'items.*.quantity' => ['required', 'integer', 'min:0'],\n            'received_at' => ['nullable', 'date'],\n            'receiver' => ['nullable', 'string', 'max:255'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n        ], [\n            'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'attachment.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], [\n            'items.*.quantity' => __('الكمية المستلمة'),\n            'receiver' => __('المستلِم'),\n            'attachment' => __('ورقة المورّد'),\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -17196,7 +17212,11 @@
                                 "nullable",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ]
                     ],
@@ -17300,7 +17320,7 @@
             "at": "app/Http/Controllers/Admin/PurchaseOrderController.php:1009",
             "in": "App\\Http\\Controllers\\Admin\\PurchaseOrderController@uploadReceipt",
             "kind": "request",
-            "source": "[\n            'receipt' => ['required', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],\n        ], [\n            'receipt.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'receipt.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], ['receipt' => __('إيصال الدفع')]",
+            "source": "[\n            'receipt' => ['required', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n        ], [\n            'receipt.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),\n            'receipt.max' => __('أقصى حجم 10 ميجابايت.'),\n        ], ['receipt' => __('إيصال الدفع')]",
             "sets": [
                 {
                     "context": "default",
@@ -17311,7 +17331,11 @@
                                 "required",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ]
                     ],
@@ -17400,7 +17424,7 @@
             "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:395",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@store",
             "kind": "request",
-            "source": "[\n            'supplier_id' => ['required', Rule::exists('suppliers', 'id')->where('business_id', $bid)],\n            /*\n             * وأمرُ الشراء يكون لهذا المورّد، ولا يكون مفوتَرًا من قبل.\n             *\n             * القائمة في الشاشة تعرض غير المفوتَر وحده — والتحقّق كان يقبل أيّ\n             * رقم. فسندان على أمرٍ واحد يعدّان الشراء مرّتين: دَينٌ مضاعف على\n             * المتجر في حساب الموردين، وتكلفةٌ مضاعفة في المخزون بالدفتر.\n             * وأمرُ مورّدٍ آخر يُعلَّق على سند هذا فيختلط الحسابان.\n             */\n            'purchase_order_id' => [\n                'nullable',\n                Rule::exists('purchase_orders', 'id')->where('business_id', $bid)\n                    ->where(fn ($q) => $q->where('supplier_id', $request->input('supplier_id'))),\n                Rule::unique('supplier_invoices', 'purchase_order_id')->where('business_id', $bid),\n            ],\n            'supplier_ref' => ['required', 'string', 'max:60'],\n            'issued_at' => ['required', 'date'],\n            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],\n            'subtotal' => ['required', 'numeric', 'min:0'],\n            'tax' => ['nullable', 'numeric', 'min:0'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],\n            'approve_now' => ['nullable', 'boolean'],\n            'override_reason' => ['nullable', 'string', 'max:200'],\n        ] + $this->natureRules($bid), [\n            'purchase_order_id.exists' => __('أمر الشراء ليس لهذا المورّد'),\n            'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),\n        ]",
+            "source": "[\n            'supplier_id' => ['required', Rule::exists('suppliers', 'id')->where('business_id', $bid)],\n            /*\n             * وأمرُ الشراء يكون لهذا المورّد، ولا يكون مفوتَرًا من قبل.\n             *\n             * القائمة في الشاشة تعرض غير المفوتَر وحده — والتحقّق كان يقبل أيّ\n             * رقم. فسندان على أمرٍ واحد يعدّان الشراء مرّتين: دَينٌ مضاعف على\n             * المتجر في حساب الموردين، وتكلفةٌ مضاعفة في المخزون بالدفتر.\n             * وأمرُ مورّدٍ آخر يُعلَّق على سند هذا فيختلط الحسابان.\n             */\n            'purchase_order_id' => [\n                'nullable',\n                Rule::exists('purchase_orders', 'id')->where('business_id', $bid)\n                    ->where(fn ($q) => $q->where('supplier_id', $request->input('supplier_id'))),\n                Rule::unique('supplier_invoices', 'purchase_order_id')->where('business_id', $bid),\n            ],\n            'supplier_ref' => ['required', 'string', 'max:60'],\n            'issued_at' => ['required', 'date'],\n            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],\n            'subtotal' => ['required', 'numeric', 'min:0'],\n            'tax' => ['nullable', 'numeric', 'min:0'],\n            'notes' => ['nullable', 'string', 'max:1000'],\n            'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic', new \\App\\Rules\\RealAttachment],\n            'approve_now' => ['nullable', 'boolean'],\n            'override_reason' => ['nullable', 'string', 'max:200'],\n        ] + $this->natureRules($bid), [\n            'purchase_order_id.exists' => __('أمر الشراء ليس لهذا المورّد'),\n            'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),\n        ]",
             "sets": [
                 {
                     "context": "default",
@@ -17484,7 +17508,11 @@
                                 "nullable",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ],
                         [
@@ -17639,7 +17667,11 @@
                                 "nullable",
                                 "file",
                                 "max:10240",
-                                "extensions:jpg,jpeg,png,pdf,webp,heic"
+                                "extensions:jpg,jpeg,png,pdf,webp,heic",
+                                {
+                                    "class": "App\\Rules\\RealAttachment",
+                                    "props": {}
+                                }
                             ]
                         ],
                         [
@@ -18084,7 +18116,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@reversePayment#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:933",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:943",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@reversePayment",
             "kind": "request",
             "source": "['reason' => ['required', 'string', 'max:200']], [], [\n            'reason' => __('سبب العكس'),\n        ]",
@@ -18120,7 +18152,7 @@
         },
         {
             "id": "Admin\\Purchasing\\SupplierInvoiceController@saudPayAtApproval#1",
-            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:955",
+            "at": "app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:965",
             "in": "App\\Http\\Controllers\\Admin\\Purchasing\\SupplierInvoiceController@saudPayAtApproval",
             "kind": "request",
             "source": "[\n            'pay_now' => ['nullable', 'boolean'],\n            'pay_from' => ['nullable', Rule::in(['cash', 'bank'])],\n            'bank_account_id' => ['nullable', 'integer'],\n            'pay_amount' => ['nullable', 'numeric', 'min:0.001'],\n            'request_key' => ['nullable', 'string', 'max:64'],\n            'pay_at' => ['nullable', 'date'],\n        ]",
@@ -37478,6 +37510,7 @@
         "{closure}": 14,
         "extensions": 13,
         "image": 12,
+        "{RealAttachment}": 7,
         "prohibited": 6,
         "{where-closure}": 6,
         "present": 6,
@@ -37512,6 +37545,7 @@
     "custom_rule_classes": [
         "App\\Rules\\PlatformEmailDomain",
         "App\\Rules\\PrinterAddress",
+        "App\\Rules\\RealAttachment",
         "App\\Rules\\SafeLink"
     ],
     "validator_extend_uses": []

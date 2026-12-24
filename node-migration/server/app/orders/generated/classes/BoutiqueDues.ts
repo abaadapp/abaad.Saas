@@ -1,9 +1,10 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c8/transpile.php
 /* eslint-disable */
+import { BoutiqueComponentDue } from './BoutiqueComponentDue.js'
 import { StockLedger } from '../../../invoices/generated/classes/StockLedger.js'
 import { PosCashier } from '../../../invoices/generated/classes/PosCashier.js'
 import { Ledger } from './Ledger.js'
-import { BoutiqueComponentDue } from '../../../invoices/generated/classes/BoutiqueComponentDue.js'
+import { BoutiquePolicy } from '../../../invoices/generated/classes/BoutiquePolicy.js'
 import { R, F, DB, ValidationException } from '../../render/runtime.js'
 import { BoutiqueDues as Base } from '../../../invoices/generated/classes/BoutiqueDues.js'
 import { extend } from '../../render/extend.js'
@@ -133,6 +134,38 @@ export const BoutiqueDues: any = extend(
       )
     }
 
+    static async forAddon($order: any, $item: any, $row: any, $addon: any): Promise<any> {
+      let $d: any
+      if (R.t(($d = R.at($addon, 'boutique_due') ?? null))) {
+        await BoutiqueDues.write(
+          $order,
+          R.prop($item, 'id'),
+          R.prop($row, 'id'),
+          $d,
+          R.int(R.prop($row, 'quantity')),
+          '' + 'a' + R.s(R.prop($row, 'id'))
+        )
+      }
+    }
+
+    static async forItem($order: any, $item: any, $line: any): Promise<any> {
+      let $d: any, $key: any
+      L5: for (const [, v5] of R.each(R.at($line, 'boutique_dues') ?? R.l())) {
+        $d = v5
+        $key = R.same(R.at($d, 'source'), BoutiqueComponentDue.RECIPE)
+          ? '' + 'i' + R.s(R.prop($item, 'id')) + ':r' + R.s(R.at($d, 'recipe_item_id'))
+          : '' + 'i' + R.s(R.prop($item, 'id')) + ':s' + R.s(R.at($d, 'addon_id'))
+        await BoutiqueDues.write(
+          $order,
+          R.prop($item, 'id'),
+          null,
+          $d,
+          R.int(R.prop($item, 'quantity')),
+          $key
+        )
+      }
+    }
+
     static async keep($order: any, $row: any, $state: any, $offShelf: any): Promise<any> {
       $state = R.s($state)
       $offShelf = R.t($offShelf)
@@ -171,6 +204,19 @@ export const BoutiqueDues: any = extend(
           $row
         )
       }
+    }
+
+    static async owedFor($order: any): Promise<any> {
+      return F.round(
+        R.num(
+          await R.call(
+            BoutiqueComponentDue.query().where('order_id', R.prop($order, 'id')),
+            'sum',
+            ['amount']
+          )
+        ),
+        3
+      )
     }
 
     static async part($from: any, $liveKey: any, $pieces: any, $state: any): Promise<any> {
@@ -265,6 +311,37 @@ export const BoutiqueDues: any = extend(
       )
     }
 
+    static async resizeAddon($row: any, $quantity: any, $reason: any = null): Promise<any> {
+      let $rows: any
+      $quantity = R.int($quantity)
+      if ($reason != null) $reason = R.s($reason)
+      $rows = R.call(BoutiqueDues.live(), 'where', ['order_item_addon_id', R.prop($row, 'id')])
+      R.cmp($quantity, 0) <= 0
+        ? await BoutiqueDues.reverse($rows, $reason)
+        : await BoutiqueDues.rewrite($rows, $quantity, $reason)
+    }
+
+    static async resizeItem($item: any, $quantity: any, $reason: any = null): Promise<any> {
+      $quantity = R.int($quantity)
+      if ($reason != null) $reason = R.s($reason)
+      if (R.cmp($quantity, 0) <= 0) {
+        await BoutiqueDues.reverse(
+          R.call(BoutiqueDues.live(), 'where', ['order_item_id', R.prop($item, 'id')]),
+          $reason
+        )
+        return null
+      }
+      await BoutiqueDues.rewrite(
+        R.call(
+          R.call(BoutiqueDues.live(), 'where', ['order_item_id', R.prop($item, 'id')]),
+          'whereNull',
+          ['order_item_addon_id']
+        ),
+        $quantity,
+        $reason
+      )
+    }
+
     static async returned($order: any, $reason: any, $pieces: any = null): Promise<any> {
       $reason = R.s($reason)
       await DB.transaction(async () => {
@@ -303,12 +380,12 @@ export const BoutiqueDues: any = extend(
           []
         )
         $shelf = R.l()
-        L13: for (const [, v13] of R.each($rows)) {
-          $row = v13
+        L14: for (const [, v14] of R.each($rows)) {
+          $row = v14
           $qty = R.int(F.round(R.num(R.prop($row, 'quantity'))))
           $back = $pieces == null ? $qty : R.int(R.at($pieces, R.prop($row, 'id')) ?? 0)
           if (R.cmp($back, 0) <= 0) {
-            continue L13
+            continue L14
           }
           if (R.cmp($back, $qty) > 0) {
             R.raise(
@@ -351,6 +428,69 @@ export const BoutiqueDues: any = extend(
       })
     }
 
+    static async reverse($query: any, $reason: any): Promise<any> {
+      let $row: any
+      if ($reason != null) $reason = R.s($reason)
+      L15: for (const [, v15] of R.each(
+        await R.call(R.call(R.call($query, 'lockForUpdate', []), 'orderBy', ['id']), 'get', [])
+      )) {
+        $row = v15
+        await BoutiqueDues.undo($row, $reason)
+      }
+    }
+
+    static async rewrite($query: any, $times: any, $reason: any): Promise<any> {
+      let $row: any, $had: any, $key: any
+      $times = R.int($times)
+      if ($reason != null) $reason = R.s($reason)
+      L16: for (const [, v16] of R.each(
+        await R.call(R.call(R.call($query, 'lockForUpdate', []), 'orderBy', ['id']), 'get', [])
+      )) {
+        $row = v16
+        if (!R.t(await BoutiqueDues.active(R.int(R.prop($row, 'business_id'))))) {
+          $had = F.max(
+            1,
+            R.int(
+              F.round(
+                R.div(
+                  R.num(R.prop($row, 'quantity')),
+                  R.num(F.max(0.001, R.num(R.prop($row, 'unit_quantity'))))
+                )
+              )
+            )
+          )
+          if (R.cmp($times, $had) >= 0) {
+            continue L16
+          }
+        }
+        $key = R.prop($row, 'live_key')
+        await BoutiqueDues.undo($row, $reason)
+        await BoutiqueDues.write(
+          await R.prop($row, 'order'),
+          R.int(R.prop($row, 'order_item_id')),
+          R.prop($row, 'order_item_addon_id'),
+          R.m(
+            ['source', R.prop($row, 'source')],
+            ['recipe_item_id', R.prop($row, 'recipe_item_id')],
+            ['addon_id', R.prop($row, 'addon_id')],
+            ['product_id', R.prop($row, 'product_id')],
+            ['product_name', R.prop($row, 'product_name')],
+            ['boutique_id', R.prop($row, 'boutique_id')],
+            ['boutique_name', R.prop($row, 'boutique_name')],
+            ['unit_price', R.num(R.prop($row, 'unit_price'))],
+            ['unit_quantity', R.num(R.prop($row, 'unit_quantity'))],
+            [
+              'unit_amount',
+              F.round(R.num(R.prop($row, 'unit_price')) * R.num(R.prop($row, 'unit_quantity')), 3),
+            ],
+            ['waits', R.t(R.prop($row, 'waits'))]
+          ),
+          $times,
+          $key
+        )
+      }
+    }
+
     static why($state: any): any {
       let _t1: any
       $state = R.s($state)
@@ -361,6 +501,51 @@ export const BoutiqueDues: any = extend(
           : R.same(_t1, BoutiqueDues.DAMAGED)
             ? F.__('أُلغي الطلب وعادت القطعة تالفة — لا تدخل الرفّ')
             : F.__('أُلغي الطلب ولم يُؤكَّد رجوعُ القطعة إلى الرفّ')
+      )
+    }
+
+    static async write(
+      $order: any,
+      $itemId: any,
+      $addonRowId: any,
+      $d: any,
+      $times: any,
+      $key: any
+    ): Promise<any> {
+      $itemId = R.int($itemId)
+      if ($addonRowId != null) $addonRowId = R.int($addonRowId)
+      $times = R.int($times)
+      $key = R.s($key)
+      if (R.t(await R.call(BoutiqueComponentDue.query().where('live_key', $key), 'exists', []))) {
+        return null
+      }
+      await BoutiqueComponentDue.query().create(
+        R.m(
+          ['business_id', R.prop($order, 'business_id')],
+          ['order_id', R.prop($order, 'id')],
+          ['order_item_id', $itemId],
+          ['order_item_addon_id', $addonRowId],
+          ['boutique_id', R.at($d, 'boutique_id')],
+          ['boutique_name', R.at($d, 'boutique_name')],
+          ['source', R.at($d, 'source')],
+          ['recipe_item_id', R.at($d, 'recipe_item_id') ?? null],
+          ['addon_id', R.at($d, 'addon_id') ?? null],
+          ['product_id', R.at($d, 'product_id')],
+          ['product_name', R.at($d, 'product_name')],
+          ['unit_price', R.at($d, 'unit_price')],
+          ['unit_quantity', R.at($d, 'unit_quantity')],
+          ['quantity', F.round(R.num(R.at($d, 'unit_quantity')) * R.num($times), 3)],
+          ['amount', F.round(R.num(R.at($d, 'unit_amount')) * R.num($times), 3)],
+          ['kind', BoutiqueComponentDue.DUE],
+          ['live_key', $key],
+          [
+            'waits',
+            R.at($d, 'waits') ?? (await BoutiquePolicy.on(R.int(R.prop($order, 'business_id')))),
+          ],
+          ['user_id', R.call(F.auth(), 'id', [])],
+          ['occurred_at', R.prop($order, 'ordered_at') ?? F.now()],
+          ['period_at', R.prop($order, 'ordered_at') ?? F.now()]
+        )
       )
     }
   }

@@ -1,4 +1,5 @@
 // C9 — (عن c4/runner.mjs، بزيادة بديل الشبكة ونداءاته) سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, calls, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
@@ -46,6 +47,8 @@ const kept = async (jar) => {
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt, prev = []) {
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
+  if (typeof step.path === 'function') step = { ...step, path: await step.path(q) } // معرّفٌ وُلد في السيناريو نفسه
+  if (step.ask) step = { ...step, body: await step.ask(q) }
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.run === 'fulfil') { // الأمرُ المجدول نفسُه هناك، والدالّةُ المولَّدة هنا
     const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'store:fulfil-paid-intents'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c9/fulfil.mjs'], { cwd: POC, encoding: 'utf8' })
@@ -88,7 +91,8 @@ const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([x], [y]) => (x < y ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).map((x) => x.replace(/91112(277|288)/g, '«أحدُهما»')).sort().map((x) => JSON.parse(x))]))]))
 /** المتزامنُ له أكثرُ من مآلٍ صحيح (أيُّ الطلبين كتب آخرًا): يُعاد حتّى خمسًا، ويُشترط أن يبلغ النظامان المآلَ نفسَه كاملًا في مرّةٍ منها */
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   let r
   for (let i = 0; i < (def.steps.some((s) => s.parallel) ? 5 : 1); i++) if ((r = await once(def)).ok) break
   return r
@@ -108,7 +112,7 @@ async function once(def) {
     if (def.steps[i].sql) return
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); l.between.forEach((s, i) => eq(`الجلسة بعد الخطوة ${i}`, s, n.between[i])) }
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

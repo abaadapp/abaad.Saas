@@ -10,4 +10,13 @@ foreach (['http', 'https'] as $scheme) foreach (['', "default-src 'none'", "fram
     $added = array_diff_key($response->headers->all(), array_flip($before)); ksort($added);
     $out[] = ['secure' => $scheme === 'https', 'policy' => $policy, 'headers' => array_map(fn ($v) => $v[0], $added)];
 }
-echo json_encode($out, JSON_UNESCAPED_SLASHES);
+// وأين يقع كلُّ وسيطٍ يردّ قبل المتحكّم: ما سبق SecurityHeaders يخرج ردُّه بلا ترويساته
+app(Illuminate\Contracts\Http\Kernel::class)->bootstrap();
+$before = [];
+foreach (app('router')->getRoutes() as $route) {
+    $list = array_map(fn ($m) => class_basename(explode(':', $m)[0]), array_values(array_filter(app('router')->gatherRouteMiddleware($route), 'is_string')));
+    if (($at = array_search('SecurityHeaders', $list, true)) === false) continue;
+    foreach ($list as $i => $name) $before[$name][$i < $at ? 'before' : 'after'] = true;
+}
+ksort($before);
+echo json_encode(['cases' => $out, 'order' => array_map(fn ($x) => implode('+', array_keys($x)), $before)], JSON_UNESCAPED_SLASHES);

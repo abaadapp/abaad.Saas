@@ -22,6 +22,7 @@ import { Controller } from './classes/Controller.js'
 import { PdfController } from './classes/PdfController.js'
 import { PosController } from './classes/PosController.js'
 import { PrintJobController } from './classes/PrintJobController.js'
+import { PublicDocumentController } from './classes/PublicDocumentController.js'
 import { PublicPlatformInvoiceController } from './classes/PublicPlatformInvoiceController.js'
 import { PublicSignupQuoteController } from './classes/PublicSignupQuoteController.js'
 import { ReviewInviteController } from './classes/ReviewInviteController.js'
@@ -349,6 +350,7 @@ export const all: any[] = [
   PdfController,
   PosController,
   PrintJobController,
+  PublicDocumentController,
   PublicPlatformInvoiceController,
   PublicSignupQuoteController,
   ReviewInviteController,

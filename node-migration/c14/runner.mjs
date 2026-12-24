@@ -1,4 +1,5 @@
 // C14 (عن c4/runner.mjs) — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { diskDelta, prepareDisk } from './disk.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
@@ -49,7 +50,8 @@ async function side(baseUrl, def) {
     if (step.parallel) { replies.push(await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as)))); continue }
     replies.push(await send(baseUrl, step, def.as))
     const who = step.as === null ? null : step.as ?? def.as
-    said.push(who ? ((await kept(await actor(who)))?.toast ?? null) : null)
+    const left = who ? await kept(await actor(who)) : null
+    said.push(left && [left.toast ?? null, left.errors ?? null])
   }
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
@@ -59,7 +61,8 @@ async function side(baseUrl, def) {
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {
@@ -76,7 +79,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); eq('رسائلُ الخطوات', l.said, n.said) }
   if (def.probeOnly) { for (const [who, r] of [['laravel', l], ['node', n]]) if (!r.probe?.length || Object.values(r.probe[0]).some((v) => v === false || v === null)) diffs.push({ what: `ثابتةٌ مختلّة في ${who}`, laravel: l.probe, node: n.probe }) } // النتيجةُ تتبع السابق: تُقارَن الثوابتُ وحدها

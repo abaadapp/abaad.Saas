@@ -2,10 +2,20 @@
 import { createHmac } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { db, fetchPage, jarOf, L, N, POC, q } from '../auto/lib.mjs'
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { db, fetchPage as libFetch, jarOf, L, N, POC, q } from '../auto/lib.mjs'
 import { login } from '../t2/lib.mjs'
+import { expenses } from './world_expenses.mjs'
 import * as state from '../auto/state.mjs'
-export { db, fetchPage, L, N, POC, q, state }
+export { db, L, N, POC, q, state }
+// fetchPage المشتركة تُبقي سبعَ ترويساتٍ وتُسقط ما سواها (ومنها nosniff): هنا كلُّ ترويسةٍ إلّا ما يضعه الناقلُ أو الجلسة، وlocation يُقارن وحدَه
+const SKIP_HEADERS = new Set(['date', 'set-cookie', 'connection', 'keep-alive', 'host', 'x-powered-by', 'server', 'content-length', 'transfer-encoding', 'location'])
+const seenHeaders = new AsyncLocalStorage(), rawFetch = globalThis.fetch
+globalThis.fetch = async (...a) => { const r = await rawFetch(...a), s = seenHeaders.getStore(); if (s) s.headers = r.headers; return r }
+export async function fetchPage(...a) {
+  const store = {}, r = await seenHeaders.run(store, () => libFetch(...a))
+  return { ...r, headers: Object.fromEntries([...store.headers].filter(([k]) => !SKIP_HEADERS.has(k))) }
+}
 export const OUT = resolve(POC, 'c11/results')
 mkdirSync(OUT, { recursive: true })
 
@@ -24,6 +34,11 @@ const PEOPLE = [
   ['c11_reverser', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.pay', 'journal.reverse'] }],
   ['c11_hidden', 'cashier', { permissions: ['purchases', 'invoice.approve', 'invoice.create'] }],
   ['c11_boss2', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.approve', 'invoice.create', 'invoice.pay'], business_id: 2 }],
+  ['c11_spender', 'cashier', { permissions: ['expenses', 'expense.delete', 'attachment.view'] }],
+  ['c11_spendro', 'cashier', { permissions: ['expenses', 'boutique.dues'] }],
+  ['c11_sheets', 'cashier', { permissions: ['expenses', 'boutique.dues', 'boutique.pay', 'payroll.view', 'expense.delete'] }],
+  ['c11_saudno', 'cashier', { permissions: ['purchases', 'expenses', 'invoice.view'], business_id: 5 }],
+  ['c11_saudpay', 'cashier', { permissions: ['purchases', 'expenses', 'invoice.view', 'invoice.pay'], business_id: 5 }],
   ['c11_nopay2', 'cashier', { permissions: ['purchases', 'invoice.view', 'invoice.approve', 'invoice.create'], business_id: 2 }],
 ]
 export const id = {}
@@ -60,7 +75,7 @@ export const payload = async (sid) => {
 
 // ───── القرص: ما كُتب وما حُذف في storage/app/private ─────
 export const DISK = resolve(POC, 'laravel-ref/storage/app/private')
-const DIRS = ['purchase-orders', 'purchase-receipts', 'receipts', 'supplier-invoices']
+const DIRS = ['purchase-orders', 'purchase-receipts', 'receipts', 'supplier-invoices', 'expenses']
 export function disk() {
   const out = {}
   for (const d of DIRS) {
@@ -74,7 +89,7 @@ export function restoreDisk(files) {
     rmSync(resolve(DISK, f))
     try { rmdirSync(resolve(DISK, f, '..')) } catch { /* فيه غيرُه */ } // مجلّدٌ لم يكن: يُنشئه أوّلُ مرفقٍ في كلّ مرّة
   }
-  for (const [f, b] of Object.entries(files)) if (!existsSync(resolve(DISK, f))) writeFileSync(resolve(DISK, f), Buffer.from(b, 'base64'))
+  for (const [f, b] of Object.entries(files)) if (!existsSync(resolve(DISK, f))) { mkdirSync(resolve(DISK, f, '..'), { recursive: true }); writeFileSync(resolve(DISK, f), Buffer.from(b, 'base64')) }
 }
 
 // ───── البناء بمسارات Laravel ─────
@@ -218,6 +233,7 @@ async function seed() {
   await bill('e1', 'admin_e', { supplier_id: id.s5, purchase_order_id: id.po_e, supplier_ref: 'E-1', subtotal: '14' })
   await bill('e2', 'admin_e', { supplier_id: id.s5, supplier_ref: 'E-2', subtotal: '6.5' }); await settle('admin_e', 'approve', 'e2', { pay_now: true, pay_from: 'cash', pay_amount: '2.5', request_key: 'seed-e2' })
   id.e2_entry = Number(await scalar("select max(id) from journal_entries where source = 'سداد مورّد'"))
+  await expenses({ id, put, q, laravel, last, scalar, T, pdf, at })
 }
 
 let files = null

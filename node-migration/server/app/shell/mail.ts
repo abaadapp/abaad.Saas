@@ -21,7 +21,7 @@ export function mailConfigured(): boolean {
 }
 
 // ───── القالبان ─────
-type Mail = { subject: string; html: string }
+type Mail = { subject: string; html: string; plain?: true }
 const shell = (locale: string, head: string, body: string) => `<!DOCTYPE html>
 <html lang="${locale}" dir="${locale === 'en' ? 'ltr' : 'rtl'}">
 <head><meta charset="utf-8"></head>
@@ -144,7 +144,7 @@ const mime = (m: Message): string =>
     `Message-ID: <${randomBytes(16).toString('hex')}@${m.from.address.split('@').at(-1)}>`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/html; charset=utf-8',
+    `Content-Type: text/${m.plain ? 'plain' : 'html'}; charset=utf-8`,
     'Content-Transfer-Encoding: base64',
     '',
     b64(m.html).replace(/.{76}/g, '$&\r\n'),

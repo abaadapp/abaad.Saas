@@ -30,7 +30,7 @@ export async function world(actors, work) {
     Object.assign(id, JSON.parse(php('seed.php').split('@@').at(-1)))
     for (const a of actors) await actor(a)
     await state.createBaseline()
-    await new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000))) // صفٌّ بُذر في دقيقة البدء نفسِها يُقرأ «الدقيقة» على جهةٍ دون أخرى
+    if (!process.argv.includes('--config')) await new Promise((r) => setTimeout(r, 60000 - (Date.now() % 60000))) // صفٌّ بُذر في دقيقة البدء نفسِها يُقرأ «الدقيقة» على جهةٍ دون أخرى
     return await work()
   } finally { await original.restoreBaseline(); await original.dropBaseline(); await state.dropBaseline(); await db.end() }
 }

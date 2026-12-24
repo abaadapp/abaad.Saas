@@ -1,4 +1,4 @@
-/** C8 — ما تكتبه أفعالُ القسم من Eloquent ولا تعرفه مكتبةُ C15: ‎increment/decrement/fromRaw‎ (بمنطق نقل C9 ‏website/front/runtime) و‎attach‎ و‎syncOriginalAttribute‎ */
+/** C8 — ما تكتبه أفعالُ القسم من Eloquent ولا تعرفه مكتبةُ C15: ‎increment/decrement/fromRaw‎ (بمنطق نقل C9 ‏website/front/runtime) و‎attach‎ و‎syncOriginalAttribute(s)‎ */
 import { Builder, exec, Raw, Relation } from '../../pdf/runtime/eloquent.js'
 import { R } from '../../pdf/runtime/index.js'
 import { Model } from '../../invoices/render/runtime.js'
@@ -36,10 +36,6 @@ Object.assign(Model.prototype, {
   },
   decrement(this: any, c: any, by: any = 1, extra: any = null): Promise<number> {
     return step(this, R.s(c), -R.num(by), extra)
-  },
-  syncOriginalAttribute(this: any, name: any) {
-    this.original[R.s(name)] = this.attributes[R.s(name)]
-    return this
   },
 })
 /** ‎BelongsToMany::attach‎ بمعرّفٍ أو قائمةٍ بلا أعمدةٍ زائدة: جملةُ إدراجٍ واحدة */

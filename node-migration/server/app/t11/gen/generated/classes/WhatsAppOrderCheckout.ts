@@ -41,6 +41,7 @@ $lines = R.l(WhatsAppOrderTexts.say($lang, "cart_head"));
 try {
 $quote = (await WhatsAppOrderCheckout.quote($business, $cart, R.l()));
 } catch (err: any) {
+R.fatal(err);
 {
 return WhatsAppOrderTexts.say($lang, "cart_head");
 }
@@ -101,6 +102,7 @@ R.raise(new RuntimeException(F.__("مبلغ الفاتورة لا يطابق م�
 R.call($session, "forceFill", [R.m(["customer_invoice_id", R.prop($invoice, "id")], ["customer_id", R.prop($customer, "id")])]);
 return $invoice; })));
 } catch (err: any) {
+R.fatal(err);
 if (R.isA(err, "Illuminate\\Database\\QueryException")) {
 $e = err;
 $twin = (await R.call(R.call(CustomerInvoice.query().where("business_id", $bid), "where", ["form_token", (R.s(WhatsAppOrderCheckout.FORM_TOKEN) + R.s(R.prop($session, "id")))]), "first", []));

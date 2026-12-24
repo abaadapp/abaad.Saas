@@ -98,6 +98,16 @@ export const K: any = {
         "TURNED_ON": "شغّل تعديل فواتير العملاء وتصحيحها",
         "TURNED_OFF": "أوقف تعديل فواتير العملاء وتصحيحها"
     },
+    "TillCatalogSwitch": {
+        "KEY": "pos_catalog_on_device",
+        "TURNED_ON": "شغّل كتالوج الصندوق على الجهاز",
+        "TURNED_OFF": "أطفأ كتالوج الصندوق على الجهاز"
+    },
+    "PayrollExpenseSwitch": {
+        "KEY": "payroll_expense_mirror",
+        "TURNED_ON": "شغّل الرواتب في المصاريف الشهرية",
+        "TURNED_OFF": "أوقف الرواتب في المصاريف الشهرية"
+    },
     "Catalog": {
         "POS": "pos",
         "GIFT_ORDERS": "gift_orders",

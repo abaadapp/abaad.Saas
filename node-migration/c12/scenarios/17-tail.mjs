@@ -52,5 +52,8 @@ export default function (id) {
   add('طلبُ إضافةٍ لها شروطٌ ورمزُها غيرُ قدرتها', post(B('addons') + '/addon-orders', { addon_id: id.addon_gift_orders, cycle: 'yearly' }), { before: CODES })
   const TODAY = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); add('مستندٌ بلا بدايةٍ ينتهي اليوم', post('/documents', { template_id: id.tpl_contract, template_hash: id.hash_contract, client: { name: 'س', phone: '93334445' }, plan_id: id.plan_pro, cycle: 'monthly', term_ends_on: TODAY }))
   add('تجربةٌ أُرسلت معها دورةٌ وإضافات', post('/businesses', { ...shop, sector_id: 1, cycle: 'monthly', addons: [{ addon_id: id.addon_gift_orders, unit_price: 2 }] })); for (const [m, y] of [[0, 10], [10, 0], [0, 0], [0.001, 0.001]]) add(`سعرُ سياسةٍ ${m} و${y}`, put(`/plans/${id.plan_pro}/policy-price`, { monthly: m, yearly: y }))
+  // حدّان بقيا في الصفحات: متجرٌ واحدٌ في التجربة، ونصُّ رسالة المستند بمحارفَ يرمّزها rawurlencode ولا يرمّزها JavaScript
+  add('متجرٌ واحدٌ في التجربة', get('/subscriptions'), { before: `update businesses set status = 'معطل' where id <> ${id.shop_noplan}` }); add('نصُّ المستند بمحارف خاصّة', get(`/documents/${id.doc_parent}`), { before: `update platform_documents set title = 'عقد! (نسخة) ''أ'' * ~' where id = ${id.doc_parent}`, session: { agreement_link: 'https://x.test/sign/abc' } })
+  add('نصُّ مستند الفريق بمحارف خاصّة', { ...get('/documents/{run}'), run: '(select min(id) from platform_documents where kind is null)' }, { before: "update platform_documents set title = 'عقد! (نسخة) ''أ'' * ~'", })
   return S
 }

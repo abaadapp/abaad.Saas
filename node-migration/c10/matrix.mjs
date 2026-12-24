@@ -6,7 +6,7 @@ import { fetchPage, L, N, POC, q } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { Client, PASSWORD, SID, supportFingerprint } from './runner.mjs'
 import { world } from './world.mjs'
-const src = readFileSync(resolve(POC, 'server/start/routes_c10.ts'), 'utf8'), names = new Set([...src.matchAll(/^ {2}'?([\w.]+)'?: \[C/gm)].map((m) => m[1]).concat('logout'))
+const src = readFileSync(resolve(POC, 'server/start/routes_c10.ts'), 'utf8'), names = new Set([...src.matchAll(/^ {2}'?([\w.-]+)'?: \[C/gm)].map((m) => m[1]).concat('logout'))
 const routes = JSON.parse(readFileSync(resolve(POC, 'manifest/routes.json'), 'utf8')).routes.filter((r) => names.has(r.name) && !r.domain && !r.ref_patch)
 const ACTORS = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'admin_b', 'admin_c', 'admin_e', 'super', 'psales', 'support:admin_a', 'support:admin_c', 'suspended:sales_a']
 const cells = {}; let bad = 0, n = 0

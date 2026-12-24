@@ -1,6 +1,8 @@
 // C11 — كتاباتُ القسم: اسمُها «باب/حال». `says` رسالةُ Laravel المتوقَّعة: بها يُعلم أنّ السيناريو بلغ الفرعَ الذي كُتب له لا غيره.
 import { PDF, PNG, T } from './world.mjs'
 import { xlsx } from './samples.mjs'
+import expenses from './scenarios_expenses.mjs'
+import saud from './scenarios_saud.mjs'
 import { book } from './samples_limits.mjs'
 import { gnumeric, ods, xls, xml2003 } from './samples_formats.mjs'
 const P = '/admin/purchases', INV = P + '/invoices', S = '/admin/suppliers'
@@ -21,7 +23,7 @@ const uploads = [
 ]
 
 export default function scenarios(id) {
-  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, disk, mask, expect, intended, ...step } = extra; return { name, as, before, says, session, pub, disk, mask, expect, intended, steps: [{ path, body, ...step }] } }
+  const one = (name, as, path, body, extra = {}) => { const { before, says, session, pub, disk, net, mask, expect, intended, ...step } = extra; return { name, as, before, says, session, pub, disk, net, mask, expect, intended, steps: [{ path, body, ...step }] } }
   const seq = (name, as, steps, extra = {}) => ({ name, as, steps, ...extra })
   const item = (o = {}) => ({ product_id: 1, name: 'ورد أحمر (تجريبي)', cost: '1.250', quantity: 4, ...o })
   const po = (o = {}) => ({ branch_id: 1, supplier_id: id.s1, ordered_at: T.today, payment_method: 'آجل', items: [item()], ...o })
@@ -199,6 +201,7 @@ export default function scenarios(id) {
         // المرفقُ يُقبل بنوعه من بايتاته (RealAttachment): كلُّ بابٍ يرفع، بالمحتوى والامتداد
         ...uploads.map(([n, bytes, file]) => seq('bill/مرفقٌ محتواه ' + n, 'admin_a', [{ path: INV, body: bill(), files: { attachment: { bytes, type: 'application/pdf', name: file } } }, { path: `${INV}/${id.e2 + 1}/attachment`, method: 'GET', xhr: false }])),
         ...[['HTML', uploads[0]], ['JPG باسم png', uploads[7]]].flatMap(([n, [, bytes, file]]) => { const f = { bytes, type: 'application/pdf', name: file }; return [order('مرفقٌ محتواه ' + n, po(), { files: { attachment: f } }), receive('مرفقٌ محتواه ' + n, 'po_open', null, { files: { attachment: f } }), one('receipt-file/محتواه ' + n, 'admin_a', `${P}/${id.po_open}/receipt`, {}, { files: { receipt: f } })] }),
+        ...uploads.map(([n, bytes, file]) => create('مرفقٌ ورسالتُه ' + n, 'admin_a', bill(), { files: { attachment: { bytes, type: 'application/pdf', name: file } } })), // بلا قراءةٍ بعده: الرسائلُ كلُّها تبقى في الجلسة
         create('مرفقٌ باطلٌ وبلا مبلغ', 'admin_a', bill({ subtotal: '' }), { files: { attachment: { bytes: uploads[0][1], type: 'application/pdf', name: 'a.pdf' } } }), create('مرفقٌ باطلٌ بالإنجليزيّة', 'admin_a', bill(), { files: { attachment: { bytes: uploads[0][1], type: 'application/pdf', name: 'a.pdf' } }, before: "update users set locale = 'en' where id = 3" }),
         // وما رُفع قبل الفحص يُعرض إن كان صورةً أو PDF، وإلّا يُنزَّل بنوعٍ بلا معنى
         ...uploads.map(([n, bytes, file]) => seq('file/قديمٌ محتواه ' + n, 'admin_a', [{ path: `${INV}/${id.inv_wait}/attachment`, method: 'GET', xhr: false }], { disk: { ['supplier-invoices/1/old-' + file]: bytes }, before: `update supplier_invoices set attachment = 'supplier-invoices/1/old-${file}' where id = ${id.inv_wait}` })),
@@ -276,6 +279,8 @@ export default function scenarios(id) {
         pair('اعتمادٌ وسدادٌ بمفتاحٍ واحد', E, many(3, () => inv('e1', 'approve', { pay_now: true, pay_amount: '3', request_key: 'q1' }))), pair('الطريقةُ مرّتين', A, many(2, () => ({ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } })), { before: mode(1, null) }), pair('طريقتان', A, [{ path: P + '/settings/bill-mode', body: { mode: 'monthly', confirm: true } }, { path: P + '/settings/bill-mode', body: { mode: 'direct', confirm: true } }], { before: mode(1, null) }),
       ]
     })(),
+    ...saud(id, { seq, set, drop, pay, mode }),
+    ...expenses(id, { one, seq, set, drop, closed, png, pdf, JSON_ }),
   ]
 }
 export const actorsOf = (defs) => [...new Set(defs.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

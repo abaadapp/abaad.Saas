@@ -4,6 +4,7 @@ import { appKey, K } from '../t4/env.js'
 import { web, type Reply, type Web } from '../shell/web.js'
 import { ContractSigningController } from './generated/classes/ContractSigningController.js'
 import { PlatformDocument } from './generated/classes/PlatformDocument.js'
+import { PublicDocumentController } from './generated/classes/PublicDocumentController.js'
 import { PublicPlatformInvoiceController } from './generated/classes/PublicPlatformInvoiceController.js'
 import { PublicSignupQuoteController } from './generated/classes/PublicSignupQuoteController.js'
 import { ReviewInviteController } from './generated/classes/ReviewInviteController.js'
@@ -46,6 +47,7 @@ const visit = (work: (request: Input, token: string) => Promise<unknown>) =>
   })
 
 export default class PublicPages {
+  paper = visit((_, token) => new PublicDocumentController().show(token))
   quote = visit((_, token) => new PublicSignupQuoteController().show(token))
   invoice = visit((_, token) => new PublicPlatformInvoiceController().show(token))
   signPage = visit((request, token) => new ContractSigningController().show(request, token))

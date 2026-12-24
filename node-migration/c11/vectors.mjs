@@ -102,7 +102,7 @@ const KINDS = {
   trailing: [() => { // صيغةٌ تنتهي بفاصلة: في وسائط دالّةٍ أو خارجها، تامّةً أو يسبقها خطأ
     const term = (d) => pick([() => pick(['1', '1.5', 'A1', 'A1:B2', '$A$1', '"a,b"', '"x"', 'TRUE', '#N/A', '{1,2}', 'اسم', 'abc', 'A:A', '-1', '+2', '5%', ' 7 ']), () => (d ? `(${list(d - 1)})` : '3'), () => (d ? `${pick(['SUM', 'sum'])}(${list(d - 1)})` : 'B2')])()
     const list = (d) => times(1 + int(3), () => times(1 + int(2), () => term(d)).join(pick(['+', '-', '*', '&', '=', '<>', '>=', '^']))).join(',')
-    return [...['=,', '=,,', '=(,', '=SUM(,', '=SUM(1,,', '=(1),', '=1+,', '=*1,', '=)1,', '=SUM(1,)', '=1,2', '=;,', '=1;,', '=@1,', '=1,)', '=SUM((1,', '=(SUM(1,', '=SUM(1),', '=$,', '=1 2,', '=A1 B2,', '=(1)(2,', '="a"1,', '=PI(),', '=PI(,', '=1**2,', '=*,', '=1+*2,', '=1 (2),', '=5 SUM(1,', '=%,', '=1%%,', '=1<>,', '=(,(,', '=SUM((,', '=SUM(PI(),'], ...times(1500, () => '=' + list(int(3)) + pick(['', ...Array(5).fill(','), ', ', '),', '+(1,', '+SUM(1,', '+SUM((2,']))].map((v) => `"${v.replaceAll('"', '""')}",x\n`)
+    return [...['=,', '=,,', '=(,', '=SUM(,', '=SUM(1,,', '=(1),', '=1+,', '=*1,', '=)1,', '=SUM(1,)', '=1,2', '=;,', '=1;,', '=@1,', '=1,)', '=SUM((1,', '=(SUM(1,', '=SUM(1),', '=$,', '=1 2,', '=A1 B2,', '=(1)(2,', '="a"1,', '=PI(),', '=PI(,', '=1**2,', '=*,', '=1+*2,', '=1 (2),', '=5 SUM(1,', '=%,', '=1%%,', '=1<>,', '=(,(,', '=SUM((,', '=SUM(PI(),', '=(),', '=(1)+(),', '=( ),'], ...times(1500, () => '=' + list(int(3)) + pick(['', ...Array(5).fill(','), ', ', '),', '+(1,', '+SUM(1,', '+SUM((2,']))].map((v) => `"${v.replaceAll('"', '""')}",x\n`)
   }, (c) => texts(Buffer.from(c))],
   formulas: [() => formulas(mulberry32(11)), (c) => texts(Buffer.from(c))],
   columnDate: [() => [...DATES.filter((d) => CLOCK || !/now|monday/.test(d)), null, '20261220', 20261220, '1790000000', '2026-02-30', '2026-11-31', '2026-12-20 23:59:59', '2026-1-5 1:2:3', '2024-02-29', '0001-01-01', '9999-12-31', '2026-12-20 24:00:00', '2026-06-31 10:00:00'], (c) => ctx.columnDate(c), 'نسبيّةٌ إلى «الآن»'],
@@ -129,6 +129,7 @@ if (!REPLAY) { // ستّةٌ معًا: كلُّ نوعٍ عمليّةُ PHP
     p.stderr.on('data', (d) => (err += d)); p.stdout.on('data', (d) => (err += d)); p.on('close', (s) => (s ? no(new Error(`${j[0]}: ${err.slice(0, 900)}`)) : ok()))
   }) }))
 }
+let beat = 0
 /** نواتجُ PHP لنوعٍ، ودالّةٌ تقول أين يختلف TS عنها (حتى `most` فرقًا) */
 const load = ([k, cases, fn]) => {
   if (!existsSync(resolve(OUT, k + '.out'))) throw new Error('لا نواتجَ لـ' + k)
@@ -137,6 +138,7 @@ const load = ([k, cases, fn]) => {
   return (most = Infinity) => {
     const bad = [], unported = new Set()
     for (let i = 0; i < cases.length && bad.length < most; i++) {
+      if (most === 1 && Date.now() - beat > 1000) { beat = Date.now(); writeSync(1, '.\n') } // نبضةٌ لـmutate_vectors: بطيءٌ لا عالق
       const c = cases[i], en = c && typeof c === 'object' && '__en' in c, arg = en ? c.__en : c
       let got; try { got = fn(arg, en ? 'en' : 'ar') } catch (e) { got = 'threw ' + e.message }
       if (got === UNPORTED) { unported.add(i); if (known && !known.has(i)) bad.push({ args: arg, php: out[i], ts: got }); continue }
@@ -150,6 +152,7 @@ const load = ([k, cases, fn]) => {
 // طورُ الطفرات (mutate_vectors.mjs): أرقامُها على المدخل، ولكلٍّ سطرٌ: «> رقم» قبلها، ثمّ حكمُها
 if (process.argv.includes('--mutants')) {
   const g = globalThis, checks = built.map((b) => { const run = load(b); g.ON = 0; g.HITS.clear(); if (run().length) throw new Error('يختلف قبل الطفرات: ' + b[0]); return [b[0], run, new Set(g.HITS)] })
+  g.M = (n) => g.ON === n // ما تبلغه كلُّ طفرةٍ عُرف: تسجيلُه في كلّ نداءٍ يبطئ خمسَ مرّات
   for (const m of JSON.parse(readFileSync(0, 'utf8'))) {
     writeSync(1, `> ${m}\n`)
     const on = checks.filter(([, , hits]) => hits.has(m)); g.ON = m

@@ -11,6 +11,7 @@ $so = $user('admin_e'); $bid5 = (int) $so->business_id;
 $need = function (bool $ok, string $what) use (&$refused) { if (! $ok) { fwrite(STDERR, "بذور سعود: $what\n".json_encode(array_slice($refused, -3), JSON_UNESCAPED_UNICODE)."\n"); exit(1); } };
 $need(App\Support\SaudPurchases::allowed($bid5), 'المتجر 5 ليس في saud_purchases_expense_link_businesses');
 $at('2025-11-01 09:00:00');
+$was5 = (array) DB::table('businesses')->where('id', $bid5)->first(['boutiques_enabled', 'starts_at', 'plan_id']); $had5 = DB::table('settings')->where('business_id', $bid5)->pluck('value', 'key')->all(); // المتجرُ مشتركٌ مع بذور C8: إعداداتُه تُعاد في الآخر
 DB::table('businesses')->where('id', $bid5)->update(['boutiques_enabled' => true, 'starts_at' => '2025-11-01', 'plan_id' => $plan->id]);
 Currency::firstOrCreate(['business_id' => $bid5, 'code' => 'OMR'], ['name' => 'ريال عماني', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]); Ledger::seedChart($bid5);
 $set($bid5, ['vat_enabled' => '1', 'vat_rate' => '5', 'vat_number' => 'OM5', 'pay_credit' => '1', 'pay_card' => '1', 'loyalty_enabled' => '1', 'loyalty_earn_rate' => '5', 'loyalty_redeem_min' => '10', 'loyalty_redeem_points' => '100', 'loyalty_redeem_value' => '1', 'loyalty_redeem_max_pct' => '100']);
@@ -73,4 +74,6 @@ $zero($rich5, '2026-02-28', [$line('باقة', 1, 10)], 1000); $zero($rich5, '20
 $zero($only5, '2026-06-15', [$line('باقة', 2, 12.5)], 2500); $zero($rich5, '2026-06-16', [$line('باقة', 1, 20)], 500, false); $zero($rich5, $now, [$line('باقة', 1, 5)], 500);
 $back5 = $zero($rich5, '2026-07-01', [$line('أُلغيت', 1, 6)], 600); $at('2026-07-02 10:00:00'); $call($so, 'POST', '/admin/customer-invoices/'.$back5->id.'/cancel', ['reason' => 'اختبار'], false); $need($back5->fresh()->status === CustomerInvoice::CANCELLED, 'إلغاء فاتورة النقاط');
 $free5 = $sell5('2026-07-03 11:00:00', 0, [['own', 4]], ['customer_id' => $rich5->id, 'redeem_points' => 1000, 'redeem_discount' => 10]); $need((float) $free5->total === 0.0, 'بيعةُ صندوقٍ بالنقاط كلِّها: '.$free5->total);
+// يُعاد المتجرُ كما كان إلّا ما كُتب فيه من مالٍ والسياسةَ المشغَّلة: c8/seed.php يبني عليه بإعداداته الأصليّة (ضريبةٌ مطفأة ونقاطٌ بالافتراض)
+DB::table('businesses')->where('id', $bid5)->update($was5); foreach (DB::table('settings')->where('business_id', $bid5)->where('key', 'not like', 'accounting_policy%')->get() as $x) { array_key_exists($x->key, $had5) ? DB::table('settings')->where('id', $x->id)->update(['value' => $had5[$x->key]]) : DB::table('settings')->where('id', $x->id)->delete(); }
 $at($now0); $need(Ledger::trialBalance($bid5)['balanced'], 'الميزان'); $stats['saud'] = ['bills' => SupplierInvoice::where('business_id', $bid5)->count(), 'sheets' => BoutiqueSettlement::where('business_id', $bid5)->count()];

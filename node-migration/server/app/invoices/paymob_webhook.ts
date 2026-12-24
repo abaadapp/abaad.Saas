@@ -11,6 +11,7 @@ import { stamp } from '../console/clock.js'
 import { award } from '../console/support/loyalty.js'
 import { strLimit } from '../console/support/str.js'
 import { logActivity } from '../settings/activity.js'
+import { sealHeaders } from '../settings/headers.js'
 import { amount3 } from '../t3/money.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
@@ -145,7 +146,10 @@ function readable(ctx: HttpContext): boolean {
     return false
   }
 }
-export const webhook = (ctx: HttpContext): Promise<unknown> => released(() => received(ctx))
+export const webhook = (ctx: HttpContext): Promise<unknown> => {
+  sealHeaders(ctx, () => true)
+  return released(() => received(ctx))
+}
 async function received(ctx: HttpContext): Promise<unknown> {
   unveil(ctx)
   if (!readable(ctx)) {

@@ -4,7 +4,7 @@ import './ts.mjs'
 import { createHash, createHmac } from 'node:crypto'
 import { request } from 'node:http'
 import { L, N, q, db } from '../auto/lib.mjs'
-import { headerDiff } from './headers.mjs'
+import { headerDiff, keep } from './headers.mjs'
 const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey, appKeyRaw } = await import('../server/app/t4/env.ts')
 const HOST = 'ribbon.abaadapp.om', sha = (s) => createHash('sha256').update(s).digest('hex'), secret = createHmac('sha256', appKeyRaw).update('ribbon-customer-portal').digest(), phash = (p) => createHmac('sha256', secret).update('phone|' + p).digest('hex')
 const get = (base, path, { cookie, headers = {}, host = HOST } = {}) => new Promise((ok, no) => { const r = request(base + path, { headers: { Host: host, Accept: 'text/html', ...(cookie ? { Cookie: cookie } : {}), ...headers } }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, h: res.headers, body: Buffer.concat(b) })) }); r.on('error', no); r.end() })
@@ -34,8 +34,7 @@ try {
     const out = [], w = []; for (const b of [L, N]) { await reset(); out.push(await get(b, path, o)); await new Promise((z) => setTimeout(z, 40)); w.push(await state()) }
     const [l, n] = out, d = []; if (l.status !== n.status) d.push(`الحالة ${l.status} ≠ ${n.status}`)
     if (!(l.status === 404 && !l.h['x-robots-tag'] && !n.h['x-robots-tag'])) d.push(...headerDiff(l.h, n.h)) // وإلّا فلا مسارَ أصلًا: ردُّ الخادم العامّ لا ردُّ البوّابة
-    if (l.h['content-type']?.includes('pdf')) { const c = (b) => (b.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length; if (c(l.body) === c(n.body) + 1) tail++ // mPDF يرمي رمزَ QR وحده إلى صفحةٍ أخيرة فارغة (PDF-CUTOVER §3 بند 3) — يُعدّ ويُطبع
-      else if (c(l.body) !== c(n.body)) d.push(`صفحات ${c(l.body)} ≠ ${c(n.body)}`) }
+    if (l.h['content-type']?.includes('pdf')) { const c = (b) => (b.toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length; if (c(l.body) !== c(n.body)) { tail++; keep('portal ' + name, l.body, n.body) } }
     else if (l.h['content-type']?.includes('json')) { if (JSON.parse(l.body).message !== JSON.parse(n.body).message) d.push(`رسالة ${JSON.parse(l.body).message} ≠ ${JSON.parse(n.body).message}`) }
     else { const a = clean(l.body), b = clean(n.body); if (a !== b && !(l.status >= 400 && a.includes('<!DOCTYPE html>') && l.body.length > 50000)) { let i = 0; while (a[i] === b[i]) i++; d.push(`نصٌّ @${i} L ${JSON.stringify(a.slice(i - 40, i + 80))} N ${JSON.stringify(b.slice(i - 40, i + 80))}`) } }
     if (w[0] !== w[1]) d.push(`كُتب L ${w[0]} N ${w[1]}`)
@@ -56,4 +55,4 @@ try {
 } finally {
   await q('delete from document_links where id > $1', [base0.l]); await q("delete from cache where key like '%ribbon-portal-paper%'"); for (const [t, id] of made.reverse()) await q(`delete from ${t} where id = $1`, [id]); await q('update businesses set site_slug = $1 where id = 5', [slug])
 }
-console.log(said.join('\n')); console.log(`C15-PORTAL ${fail ? 'FAIL' : 'PASS'} pass=${pass} fail=${fail} · منها ${tail} يزيد فيها mPDF صفحةً لرمز QR وحده`); await db.end(); process.exit(fail ? 1 : 0)
+console.log(said.join('\n')); console.log(`C15-PORTAL ${fail ? 'FAIL' : 'PASS'} pass=${pass} fail=${fail} · منها ${tail} اختلف عددُ صفحاتها فتُركت لـrule.py`); await db.end(); process.exit(fail ? 1 : 0)

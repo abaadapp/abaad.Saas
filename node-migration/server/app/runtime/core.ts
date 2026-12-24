@@ -375,6 +375,7 @@ const PARENTS: Record<string, string[]> = {
   'Illuminate\\Contracts\\Support\\Htmlable': ['HtmlString'],
   'Symfony\\Component\\HttpKernel\\Exception\\HttpExceptionInterface': ['HttpException'],
 }
+/** ‎ModelNotFoundException‎ من RuntimeException في Laravel، و‎BadMethodCallException‎ من LogicException في PHP (رصدهما C6) */
 export function isA(x: any, c: string): boolean {
   guard(x)
   if (x == null || typeof x !== 'object') return c === 'Closure' && typeof x === 'function'
@@ -383,7 +384,7 @@ export function isA(x: any, c: string): boolean {
     return (
       x.kind === c ||
       c === 'Throwable' ||
-      (c === 'RuntimeException' && /RuntimeException|QueryException|HttpException|BadMethodCall/.test(x.kind)) ||
+      (c === 'RuntimeException' && /RuntimeException|QueryException|HttpException|ModelNotFoundException|DecryptException/.test(x.kind)) ||
       (c === 'Exception' && !/Error$/.test(x.kind))
     )
   if (x instanceof Error) {

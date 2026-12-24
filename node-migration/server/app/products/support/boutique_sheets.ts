@@ -1,6 +1,7 @@
 /**
  * C14 — أوراقُ البوتيك: Boutiques::statement/settle، وBoutiqueDues::pay/refund، وBoutiqueReturns::review/receipt/offset.
- * كلُّ كتابةٍ في معاملةٍ بأقفال Laravel نفسها. ما لا يوجد إلّا بعد سياسةٍ لم تُعتمد (تعليقُ مبالغ الأوراق، واستحقاقٌ يوم البيع، وصفُّ النقد) يُرفض باسمه 501.
+ * كلُّ كتابةٍ في معاملةٍ بأقفال Laravel نفسها. وما قُيّد من الحصص يومَ البيع أو مع الفاتورة لا تقيّده الورقةُ ثانيةً
+ * (سياسةُ boutique_sale_accrual مغلقة: لا تُكتب علامتُه اليوم). وتعليقُ مبالغ الأوراق وصفُّ النقد، ولا يوجدان إلّا بعد سياسةٍ لم تُعتمد، يُرفضان باسمهما 501.
  */
 import { stamp as text, now, parse, day } from '../../console/clock.js'
 import { expenseAccount } from '../../console/support/books.js'
@@ -191,6 +192,33 @@ async function branchShares(q: Queryable, bid: number, itemIds: number[], billId
   if (list.length > 1) list[0][1] += baisaRound(net) - sum(list, ([, m]) => m)
   return list
 }
+// ───────── ما قُيّد يومَ البيع (BoutiqueSaleAccrual) ─────────
+const AT_SALE = 'حصة بوتيك يوم البيع'
+/** ‎accountFor‎: حسابُ الحصّة — ما قُيّد به أوّلُ بندٍ منها، وإلّا فتصنيفُ البوتيك اليوم */
+async function sharesAccount(q: Queryable, boutique: Row, itemIds: number[]): Promise<string> {
+  const entry = await value(q, 'select boutique_accrual_entry_id from order_items where id = any($1::bigint[]) and boutique_accrual_entry_id is not null order by id limit 1', [itemIds])
+  const key = entry && (await value(q, 'select a.system_key from journal_lines l join accounts a on a.id = l.account_id where l.journal_entry_id = $1 and l.debit > 0 order by l.id limit 1', [entry]))
+  if (key === 'boutique_shares' || key === 'consigned_cogs') return key
+  const kind = await value(q, 'select accrual_class from boutique_classifications where boutique_id = $1 and effective_from <= $2 order by effective_from desc, id desc limit 1', [boutique.id, day(now())])
+  return kind === 'principal' && boutique.sold_in_name !== 'boutique' ? 'consigned_cogs' : 'boutique_shares'
+}
+/** ‎accountOf‎: الحسابُ الذي قُيّدت به حصّةُ بندٍ يومَ بيعه — يُعرف من مذكّرة السطر */
+async function accountAtSale(q: Queryable, bid: number, note: Row): Promise<Row | null> {
+  const lines = await all(q, `select l.journal_entry_id, l.memo, a.* from journal_entries e join journal_lines l on l.journal_entry_id = e.id and l.debit > 0 join accounts a on a.id = l.account_id
+    where e.business_id = $1 and e.sourceable_type = 'App\\Models\\Order' and e.sourceable_id = $2 and e.source = $3 and e.posted = true and e.reverses_id is null and e.reversed_at is null order by e.id, l.id`, [bid, note.order_id, AT_SALE])
+  return lines.find((l) => (note.order_item_id !== null ? String(l.memo ?? '').endsWith(` · oi:${note.order_item_id}`) : String(l.memo ?? '').startsWith(`${note.name} · oi:`))) ?? null
+}
+/** ‎settleAccruedSheet‎: القديمُ من البنود على حساب المصروف، وفرقُ التقريب على حساب الحصص، والباقي وحدَه دَينٌ جديد */
+async function accruedLines(q: Queryable, c: Ctx, boutique: Row, expense: Row, items: Row[], oldBills: number, atSale: number, itemsAtSale: number, account: Line['account']): Promise<Line[]> {
+  // حصّةُ البند هنا بلا ما خُصم منه: Laravel لا يحمّل الخصمَ في هذا الموضع
+  const old = sum(items.filter((i) => i.boutique_accrued === null), (i) => itemShare(i, new Map()).net) + oldBills
+  const rest = baisaRound(expense.amount) - atSale - itemsAtSale, drift = rest - old, shares = await sharesAccount(q, boutique, items.map((i) => Number(i.id)))
+  return [
+    ...(old > 0 ? [{ account, debit: money(old), memo: expense.description }] : []),
+    ...(drift > 0 ? [{ account: shares, debit: money(drift), memo: c.t('فرق تقريب') }] : drift < 0 ? [{ account: shares, credit: money(-drift), memo: c.t('فرق تقريب') }] : []),
+    ...(rest > 0 ? [{ account: 'boutique_payable', credit: money(rest) }] : rest < 0 ? [{ account: 'boutique_payable', debit: money(-rest) }] : []),
+  ]
+}
 /** Boutiques::settle */
 export async function settle(c: Ctx, q: Queryable, b: Row, period: string): Promise<Row> {
   const boutique = Number(b.id), said = await statement(q, c.bid, boutique, period, await lineRounding(q, c.bid))
@@ -203,10 +231,10 @@ export async function settle(c: Ctx, q: Queryable, b: Row, period: string): Prom
     await lockShop(tx, c.bid)
     const byLine = await lineRounding(tx, c.bid), s = await statement(tx, c.bid, boutique, period, byLine), same = (x: Statement) => JSON.stringify([x.lines_count, x.gross, x.net, x.components.count, x.components.net])
     if (same(s) !== same(said)) throw new Refused(c.t('تغيّرت مبيعات البوتيك في هذا الشهر قبل لحظة — افتح الكشف من جديد وراجعه قبل الإصدار.'))
-    const items = await all(tx, `select i.id, i.boutique_accrued from order_items i where ${UNSETTLED}`, P), itemIds = items.map((i) => Number(i.id))
-    if (items.some((i) => i.boutique_accrued !== null)) throw new NotPorted('boutique sale accrual')
-    const bills = await all(tx, `select l.id, l.accrued_on from boutique_invoice_lines l where ${READY_IN} order by l.id for update`, P), billIds = bills.map((l) => Number(l.id))
-    if (bills.some((l) => l.accrued_on !== null)) throw new NotPorted('boutique invoice accrual')
+    const items = await all(tx, `select i.* from order_items i where ${UNSETTLED}`, P), itemIds = items.map((i) => Number(i.id))
+    const bills = await all(tx, `select l.id, l.accrued_on, l.net - l.returned_net as net from boutique_invoice_lines l where ${READY_IN} order by l.id for update`, P), billIds = bills.map((l) => Number(l.id))
+    // بالبيسة: ما قُيّد مع فاتورته، وما قُيّد من البنود يومَ بيعها، وما بقي من الفواتير على الورقة
+    const billed0 = (on: boolean) => baisaRound(r3(sum(bills.filter((l) => (l.accrued_on !== null) === on), (l) => l.net))), atSale = billed0(true), itemsAtSale = sum(items.filter((i) => i.boutique_accrued !== null), (i) => baisaRound(i.boutique_accrued))
     const number = `BQ-${period}-${Number(await value(tx, 'select count(*) from boutique_settlements where business_id = $1 and period = $2', [c.bid, period])) + 1}`
     const x = ledgerOn(c, tx), postedAt = await openOr(x, c.bid, parse(`${s.to} 23:59:59`))
     const expense = s.lines_count === 0 ? null : await create(tx, 'expenses', {
@@ -216,7 +244,7 @@ export async function settle(c: Ctx, q: Queryable, b: Row, period: string): Prom
     const sheet = await create(tx, 'boutique_settlements', {
       business_id: c.bid, boutique_id: boutique, number, period, covered_from: s.from_at, covered_to: s.to_at, gross: s.gross, adjustment: s.adjustment ?? 0, vat: s.vat ?? 0, reads_collection: await readsCollection(tx, c.bid),
       commission: s.commission, net: s.net, lines_count: s.lines_count, kind: 'settlement', rounding: byLine ? 'line' : null, components_due: s.components.due, components_credit: s.components.credit, components_net: s.components.net,
-      expense_id: expense?.id ?? null, accrued_at_sale: 0, issued_at: text(),
+      expense_id: expense?.id ?? null, accrued_at_sale: money(atSale + itemsAtSale), issued_at: text(),
     })
     const claimed = await run(tx, `update order_items set boutique_settlement_id = $1, updated_at = ${NOW} where id = any($2::bigint[]) and boutique_settlement_id is null`, [sheet.id, itemIds])
     const billed = await run(tx, `update boutique_invoice_lines set boutique_settlement_id = $1, settled_quantity = quantity - returned_quantity, settled_gross = gross - returned_gross, settled_commission = commission - returned_commission,
@@ -232,10 +260,10 @@ export async function settle(c: Ctx, q: Queryable, b: Row, period: string): Prom
         await save(tx, 'expenses', expense, { branch_id: branch })
         if (shares.length > 1) for (const [id, m] of shares) if (m > 0) await create(tx, 'expense_branch_allocations', { expense_id: expense.id, branch_id: id, amount: m / 1000 })
       }
-      await post(x, {
-        bid: c.bid, description: c.t('استحقاق تسوية بوتيك — ورقة ') + number, date: postedAt, source: ACCRUAL, branchId: branch, userId: Number(c.user.id), from: { type: SETTLEMENT, id: Number(sheet.id), business_id: c.bid },
-        lines: [{ account: await expenseAccount(x, TYPE, c.bid), debit: roundN(amount, 3), memo: expense.description }, { account: 'boutique_payable', credit: roundN(amount, 3) }],
-      })
+      const account = await expenseAccount(x, TYPE, c.bid), rest = money(baisaRound(amount) - atSale)
+      const lines: Line[] = itemsAtSale > 0 ? await accruedLines(tx, c, b, expense, items, billed0(false), atSale, itemsAtSale, account) : rest > 0 ? [{ account, debit: rest, memo: expense.description }, { account: 'boutique_payable', credit: rest }] : []
+      if (lines.length > 1)
+        await post(x, { bid: c.bid, description: c.t('استحقاق تسوية بوتيك — ورقة ') + number, date: postedAt, source: ACCRUAL, branchId: branch, userId: Number(c.user.id), from: { type: SETTLEMENT, id: Number(sheet.id), business_id: c.bid }, lines })
     }
     await logActivity(tx, c, 'created', `تسوية بوتيك ${b.name} عن ${period} بمبلغ ${phpStr(s.net)}`, { subjectId: Number(sheet.id), subjectType: 'boutique_settlement' })
     return sheet
@@ -292,10 +320,10 @@ export const payable = async (q: Queryable, expense: Row, sheet: Row): Promise<n
   Math.max(0, roundN(Number(expense.amount) - r3(await value(q, `select coalesce((select sum(amount) from boutique_returns where boutique_settlement_id = $1 and status = 'reduced'), 0) + coalesce((select sum(amount) from boutique_return_recoveries where boutique_settlement_id = $1 and kind = 'offset'), 0)`, [sheet.id])), 3))
 async function bookReturn(c: Ctx, tx: Q, note: Row, sheet: Row, expense: Row, side: string): Promise<string> {
   const x = ledgerOn(c, tx), at = await openOr(x, c.bid, now()), amount = r3(note.amount)
-  if (await exists(tx, 'select 1 from order_items where order_id = $1 and boutique_accrual_entry_id is not null limit 1', [note.order_id])) throw new NotPorted('boutique sale accrual')
-  // حسابُ الحصّة: طرفُ قيد الورقة المدين، أو قيدُ مصروفها، أو حسابُ نوعه
-  const entry = (await accrual(tx, c.bid, sheet.id)) ?? (await first(tx, `select * from journal_entries where sourceable_type = 'App\\Models\\Expense' and sourceable_id = $1 and reversed_at is null and reverses_id is null order by id limit 1`, [expense.id]))
-  const account = entry ? await first(tx, 'select a.* from journal_lines l join accounts a on a.id = l.account_id where l.journal_entry_id = $1 and l.debit > 0 order by l.id limit 1', [entry.id]) : null
+  // حسابُ الحصّة: ما قُيّد به البندُ يومَ بيعه، وإلّا فطرفُ قيد الورقة المدين، أو قيدُ مصروفها، أو حسابُ نوعه
+  const own = await accountAtSale(tx, c.bid, note)
+  const entry = own ? null : (await accrual(tx, c.bid, sheet.id)) ?? (await first(tx, `select * from journal_entries where sourceable_type = 'App\\Models\\Expense' and sourceable_id = $1 and reversed_at is null and reverses_id is null order by id limit 1`, [expense.id]))
+  const account = own ?? (entry ? await first(tx, 'select a.* from journal_lines l join accounts a on a.id = l.account_id where l.journal_entry_id = $1 and l.debit > 0 order by l.id limit 1', [entry.id]) : null)
   await post(x, {
     bid: c.bid, description: fit(c.t('مرتجع بوتيك — ورقة ') + sheet.number, `${note.name} × ${note.quantity}`), date: at, source: BACK, branchId: expense.branch_id === null ? null : Number(expense.branch_id), userId: Number(c.user.id),
     from: { type: RETURN, id: Number(note.id), business_id: c.bid }, lines: [{ account: side, debit: amount }, { account: account ?? (await expenseAccount(x, TYPE, c.bid)), credit: amount, memo: note.name }],

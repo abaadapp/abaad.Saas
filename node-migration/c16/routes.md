@@ -4,6 +4,8 @@
 
 **عند C6: 1** · **عند C4: 1** · **complete: 54** · **عند C9: 13** · المجموع 69
 
+ولوحةُ المنصّة فوقها (`/super-admin`، من OWNERS.md): **complete: 32**
+
 | الطريقة | المسار | الحالة | ما قورن |
 |---|---|---|---|
 | POST | `/admin/customer-invoices/{id}/whatsapp-send` | عند C6 | سجّله C6، وحكمُه في PROGRESS-C6.md — لم أقسه ولا أعدّه |
@@ -68,6 +70,38 @@
 | GET | `/connect/whatsapp` | complete | 20 سيناريو |
 | POST | `/connect/whatsapp` | complete | 20 سيناريو · منها تزامن |
 | GET | `/instagram/deletion/{code}` | complete | 3 سيناريو |
+| POST | `/super-admin/automations/switch` | complete | 21 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/billing/estimate` | complete | 9 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/billing/read` | complete | 23 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/billing/reopen` | complete | 10 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/billing/retry` | complete | 7 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/billing` | complete | 42 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/check` | complete | 17 سيناريو |
+| DELETE | `/super-admin/businesses/{id}/whatsapp/client-link` | complete | 10 سيناريو |
+| POST | `/super-admin/businesses/{id}/whatsapp/client-link` | complete | 14 سيناريو |
+| PUT | `/super-admin/businesses/{id}/whatsapp` | complete | 52 سيناريو |
+| POST | `/super-admin/instagram/credentials` | complete | 16 سيناريو |
+| POST | `/super-admin/instagram/mode` | complete | 15 سيناريو |
+| POST | `/super-admin/whatsapp-campaigns/switch` | complete | 14 سيناريو |
+| POST | `/super-admin/whatsapp/app-webhook/check` | complete | 16 سيناريو |
+| POST | `/super-admin/whatsapp/billing-lock/launch` | complete | 12 سيناريو |
+| POST | `/super-admin/whatsapp/billing-lock/relock` | complete | 9 سيناريو |
+| POST | `/super-admin/whatsapp/billing-trial/{trial}/pass` | complete | 27 سيناريو |
+| DELETE | `/super-admin/whatsapp/billing-trial/{trial}` | complete | 11 سيناريو |
+| POST | `/super-admin/whatsapp/billing-trial` | complete | 23 سيناريو |
+| POST | `/super-admin/whatsapp/merchant-link/auto-sender` | complete | 10 سيناريو |
+| POST | `/super-admin/whatsapp/merchant-link/coexistence` | complete | 15 سيناريو |
+| POST | `/super-admin/whatsapp/merchant-link/config` | complete | 8 سيناريو |
+| POST | `/super-admin/whatsapp/merchant-link/pilot` | complete | 26 سيناريو |
+| POST | `/super-admin/whatsapp/merchant-link` | complete | 9 سيناريو |
+| POST | `/super-admin/whatsapp/packs/{id}/approve` | complete | 16 سيناريو · منها تزامن |
+| DELETE | `/super-admin/whatsapp/packs/{id}` | complete | 5 سيناريو |
+| DELETE | `/super-admin/whatsapp/sales` | complete | 9 سيناريو |
+| POST | `/super-admin/whatsapp/sales` | complete | 15 سيناريو |
+| POST | `/super-admin/whatsapp/shared-cost` | complete | 17 سيناريو |
+| DELETE | `/super-admin/whatsapp/shared` | complete | 2 سيناريو |
+| POST | `/super-admin/whatsapp/shared` | complete | 22 سيناريو |
+| POST | `/super-admin/whatsapp/support-inbox` | complete | 7 سيناريو |
 | POST | `/webhooks/instagram/deauthorize` | complete | 16 سيناريو |
 | POST | `/webhooks/instagram/deletion` | complete | 19 سيناريو |
 | GET | `/webhooks/instagram` | complete | 5 سيناريو |

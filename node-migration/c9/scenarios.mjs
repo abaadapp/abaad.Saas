@@ -97,6 +97,8 @@ export default (id) => {
   add('maps/إيقافٌ وتشغيل', 'admin_a', [post(`${G}/enabled`, { enabled: false }), post(`${G}/enabled`, { enabled: true })])
   add('maps/تشغيلٌ بلا مفتاح', 'admin_b', post(`${G}/enabled`, { enabled: true }))
   add('maps/تشغيلٌ بلا قيمة', 'admin_a', post(`${G}/enabled`))
+  add('maps/عطبٌ يذكر المفتاح', 'admin_a', post(`${G}/key/test`, { google_api_key: 'AIza-given-key-123' }), { stub: [{ url: 'places.googleapis.com', status: 400, json: { error: { message: 'Rejected AIza-given-key-123, twice AIza-given-key-123' } } }] }); add('maps/منعٌ يذكر المفتاح', 'admin_a', post(`${G}/key/test`, { google_api_key: 'AIza-given-key-123' }), { stub: [{ url: 'places.googleapis.com', status: 403, json: { error: { message: 'Denied for AIza-given-key-123' } } }] })
+  add('loyalty/فترةٌ لا تصلح لعميل JSON', 'admin_a', [get(`${M}/loyalty?period=custom&from=x&to=y`, JSONED), get(`${M}/loyalty?period=custom&from=2026-02-01&to=2026-01-01`, JSONED), get(`${M}/loyalty?period=custom&from=2020-01-01&to=2026-01-01`)])
   add('maps/فحص المفتاح المحفوظ', 'admin_a', post(`${G}/key/test`, {}), { stub: GOOGLE })
   add('maps/فحص مفتاحٍ مُرسَل', 'admin_a', post(`${G}/key/test`, { google_api_key: 'given' }), { stub: GOOGLE })
   add('maps/فحصٌ بلا مفتاح', 'admin_b', post(`${G}/key/test`, {}))

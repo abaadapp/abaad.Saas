@@ -10,6 +10,7 @@ import { parseStr, requestAll } from '../../core/validation/normalise.js'
 import { localeFor } from '../../controllers/t4_controller.js'
 import { stampLive } from '../../settings/activity.js'
 import { sendError } from '../../settings/http.js'
+import { securityHeaders } from '../../settings/headers.js'
 import { amendSession } from '../../settings/session.js'
 import { parseStr as normalQuery } from '../../settings/php.js'
 import { db } from '../../t4/env.js'
@@ -26,6 +27,7 @@ import { withCtx, type Ctx } from './runtime/ctx.js'
 import { fromC1, Page, Redirect, ValidationException, X } from './runtime/ext.js'
 import { HttpException, Response, View } from './runtime/facades.js'
 import { disposition } from './ascii.js'
+import { js_ } from './runtime/lib.js'
 import { Req } from './runtime/request.js'
 import { cookie, close, open, type Visit } from '../../website/front/session.js'
 import { classOf } from './runtime/eloquent.js'
@@ -62,12 +64,17 @@ export function injected(cls: string, method: string, r: Req, params: any[]): an
   const sig = k.sig[method] as string[]
   return sig.map((n) => (n === '*request' ? r : n.startsWith('#') ? typed(left.shift()) : left.shift())).filter((x, i) => x !== undefined || i < sig.length - 1)
 }
+/** معاملُ مسارٍ معلَنٌ نموذجًا (‎@App\Models\X‎ في التوقيع): صفُّه، ومن لا صفَّ له ‎ModelNotFoundException‎ (‎SubstituteBindings‎) */
+export async function bind(cls: string, method: string, params: any[]): Promise<any[]> {
+  const sig = ((classOf(cls) as any).sig?.[method] as string[] | undefined)?.filter((n) => n !== '*request') ?? []
+  return Promise.all(params.map((x, i) => (sig[i]?.startsWith('@') ? (classOf(sig[i].slice(1)) as any).query().findOrFail(x) : x)))
+}
 /** معاملٌ معلَنٌ ‎int‎: نصٌّ لا يسعه int يرميه PHP ‎TypeError‎ ⇒ 500 (و‎#‎ في التوقيع من c16.patch) */
 const typed = (x: any) => { if (typeof x === 'string' && (!/^\s*[+-]?\d+\s*$/.test(x) || BigInt.asIntN(64, BigInt(x.trim().replace(/^\+/, ''))) !== BigInt(x.trim().replace(/^\+/, '')))) throw new Error('TypeError: must be of type int, string given'); return x }
 /** سياقُ التشغيل: القاعدةُ واللغةُ والمستخدمُ والجلسةُ وجذرُ الرابط */
 export const context = (ctx: HttpContext, req: Req, o: { locale: string; user?: any; session: Record<string, any> }): Ctx => ({
   db, locale: o.locale, request: req, put: new Set(), baseUrl: rootOf(ctx), user: o.user ? classOf('App\\Models\\User').hydrate(o.user) : null, wrote: new Set(), after: [],
-  session: new Map([...Object.entries(o.session), ['_previous.url', o.session._previous?.url]]),
+  session: new Map([...Object.entries(o.session).map(([k, v]): [string, any] => [k, v !== null && typeof v === 'object' ? js_(v) : v]), ['_previous.url', o.session._previous?.url]]),
 })
 /** ‎LiveStamp::flush‎: ختمُ متجر الداخل، وما لا يُعرف متجرُه لا يحرّك العامَّ إلّا بجدولٍ في GLOBAL_LOUD */
 export async function stamp(wrote: Set<string>, bid: number): Promise<void> {
@@ -86,13 +93,14 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
     const set = [ctx.response.getHeader('set-cookie') ?? []].flat() as string[]
     ctx.response.removeHeader('set-cookie')
     for (const x of set) if (!String(x).startsWith('XSRF-TOKEN=')) ctx.response.append('set-cookie', String(x))
+    sealed(ctx)
     ctx.response.header('cache-control', 'no-cache, private')
     return sendError(ctx, 'ar', 419, 'CSRF token mismatch.')
   }
   const limit = limitIn(call.middleware)
   if (limit) {
     const h = await throttle(v.user ? Number(v.user.id) : `${call.domain ?? ''}|${ctx.request.ip()}`, limit[2], limit[0], limit[1])
-    if (h.limited) { await done(); ctx.response.header('cache-control', 'no-cache, private'); return tooMany(ctx, h, 'ar') }
+    if (h.limited) { await done(); sealed(ctx); ctx.response.header('cache-control', 'no-cache, private'); return tooMany(ctx, h, 'ar') }
     ctx.response.header('X-RateLimit-Limit', String(h.limit)).header('X-RateLimit-Remaining', String(h.remaining))
   }
   const locale = await localeFor(v.user, v.session)
@@ -118,6 +126,8 @@ export async function serve(ctx: HttpContext, call: Call): Promise<unknown> {
 }
 /** ‎SecurityHeaders‎ وVary من وسيط Inertia */
 const SECURE = [['X-Content-Type-Options', 'nosniff'], ['Referrer-Policy', 'strict-origin-when-cross-origin'], ['Vary', 'X-Inertia']]
+/** قرارُ المالك (ج٤-٩): ترويساتُ الأمان على كلّ ردّ، ولو خرج في Laravel قبل وسيطها (419 و429) — بلا Vary */
+const sealed = (ctx: HttpContext) => { for (const [k, x] of Object.entries(securityHeaders(ctx.request.secure(), ''))) ctx.response.header(k, x) }
 export function secure(ctx: HttpContext) {
   for (const [k, x] of SECURE) ctx.response.header(k, x)
   if (ctx.request.secure()) ctx.response.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
@@ -141,7 +151,7 @@ export async function answer(ctx: HttpContext, v: Visit | null, r: any): Promise
   const type = String(r.headers.get('content-type') ?? 'text/html')
   if (/^text\//i.test(type) && !/charset/i.test(type)) ctx.response.header('content-type', `${type}; charset=utf-8`) // ‎Response::prepare‎ في Symfony
   if (r.stream) ctx.response.header('content-disposition', disposition(r.stream.file))
-  if (r.headers.get('content-type') === '') { ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
+  if (r.headers.get('content-type') === '') { secure(ctx) /* البثُّ لا يمرّ بـsealHeaders */; ctx.response.status(r.status).removeHeader('content-type'); return ctx.response.stream(Readable.from([body])) } // ملفٌّ لم يُعرف نوعُه: Laravel يرسله بلا نوع، و‎send‎ يخمّنه
   return ctx.response.status(r.status).send(Buffer.isBuffer(body) ? body : Buffer.from(s(body)))
 }
 /** جسمُ الإشعار كما يقرؤه ‎$request->input‎ من البايتات نفسها التي وُقّعت */

@@ -9,7 +9,7 @@ import { C } from './constants.js'
 import * as P from '../settings/permissions.js'
 import { open, queryOf } from '../reports/http.js'
 import { resolveLaravelAuth } from '../t4/session.js'
-import { secureHeaders, unlessBefore } from './support/secure.js'
+import { secureHeaders } from './support/secure.js'
 import { throttled } from './support/throttle.js'
 
 /** PlanFeatures::enforce */
@@ -48,9 +48,10 @@ async function strayExport(ctx: HttpContext): Promise<boolean> {
 }
 export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpContext) => {
   const { feature, may, throttle } = guards
-  secureHeaders(ctx)
-  if (guards.export && (await strayExport(ctx)))
+  if (guards.export && (await strayExport(ctx))) {
+    secureHeaders(ctx)
     return open(ctx, ctx.route!.name!, { export: true }, () => Promise.reject(new Error('stray export')))
+  }
   let raw: Raw | null = null
   const handler: Handler = async (c, request) => {
     if (feature) enforceFeature(c, feature)
@@ -77,7 +78,6 @@ export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpC
     return { json: null }
   }
   const sent = await merchant(ctx, handler)
-  unlessBefore(ctx)
   if (raw === null) return sent
   const { raw: body, type, status = 200, headers = {} } = raw as Raw
   for (const [k, v] of Object.entries(headers)) ctx.response.header(k, v)

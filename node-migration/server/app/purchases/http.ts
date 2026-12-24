@@ -7,7 +7,7 @@ import { deleteFile, diskPath } from '../console/support/files.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { expectsJson } from '../core/validation/http.js'
 import { UploadedFile, type LaravelRequest } from '../core/validation/index.js'
-import { PhpArray, str, type PhpValue } from '../core/validation/php.js'
+import { PhpArray, str, toJs, type PhpValue } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
 import { queryOf } from '../reports/http.js'
 import type { Ctx as ReportCtx } from '../reports/context.js'
@@ -84,12 +84,14 @@ async function refusedExport(ctx: HttpContext, required: boolean): Promise<boole
   if (reason === null) return false
   const locale = await localeFor(auth.user, auth.session)
   const message = trans(locale, 'تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.')
+  // يُردّ قبل بوّابة merchant، فلا يكتب له أحدٌ ترويساتِ Laravel
+  ctx.response.header('Vary', 'X-Inertia').header('Cache-Control', 'no-cache, private')
   if (expectsJson((n) => ctx.request.header(n))) ctx.response.status(409).header('content-type', 'application/json').send(phpJson({ message, reason }))
   else
     ctx.response
       .status(409)
-      .header('Cache-Control', 'no-store')
-      .header('content-type', 'text/html; charset=UTF-8')
+      .header('Cache-Control', 'no-store, private')
+      .header('content-type', 'text/html; charset=utf-8')
       .send(stalePage(locale, message, reason, routeUrl('admin.dashboard')))
   return true
 }
@@ -104,7 +106,7 @@ export const text = (request: LaravelRequest, key: string): string | null => {
 }
 /** ‎$request->only(...$keys)‎ — ما حضر من المفاتيح وحدَه */
 export const only = (request: LaravelRequest, keys: string[]) =>
-  Object.fromEntries(keys.filter((k) => request.all.has(k)).map((k) => [k, text(request, k)]))
+  Object.fromEntries(keys.filter((k) => request.all.has(k)).map((k) => [k, request.all.get(k) instanceof PhpArray ? toJs(request.all.get(k)!) : text(request, k)]))
 
 // ───── الترقيم ─────
 export function perPage(request: LaravelRequest, dflt: number): number {

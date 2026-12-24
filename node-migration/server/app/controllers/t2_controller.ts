@@ -89,6 +89,8 @@ export default class T2Controller {
       await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + String((e as any)?.message ?? e), 'pencil', 'info')
       await stampLive(db, user.business_id as number) // كتابةُ activity_logs تحرّك ختم المتجر في Laravel (LiveStamp::flush عند الانتهاء)
       if (e instanceof Refused) return await fail({ amount: [e.message] })
+      // QueryException ترث PDOException ← RuntimeException: postingFailed تردّ getMessage() أي «SQLSTATE[22003]: …» لا النصَّ الاحتياطيّ
+      if (typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code) && (e as any).severity) return await fail({ amount: [`SQLSTATE[${(e as any).code}]: ${(e as any).message}`] })
       ctx.response.header('X-T2-Error', String((e as any)?.code ?? 'error'))
       return await fail({ amount: [M.failed] })
     } finally {

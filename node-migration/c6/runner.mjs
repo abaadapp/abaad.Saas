@@ -1,4 +1,5 @@
 // C6 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
+import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
@@ -38,7 +39,7 @@ const kept = async (jar) => {
 /** ساعةُ ما سُجّل «قبل قليل» دقيقةٌ قد تنقلب بين تشغيل النظامين */
 /** وكذا «‎2026-12-23 18:40‎» (ساعةُ مسقط) إن كانت من هذه الدقائق */
 const recent = (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + ':00+04:00') - Date.now()) < 180000 ? '«الآن»' : m)
-const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (m) => (Math.abs(Date.parse(m) - Date.now()) < 180000 ? '«الآن»' : m)).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
+const clock = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v ?? null).replace(/\d{4}-\d\d-\d\d \d\d:\d\d(?!:)/g, recent).replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + '+04:00') - Date.now()) < 180000 ? '«الآن»' : m)).replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (m) => (Math.abs(Date.parse(m) - Date.now()) < 180000 ? '«الآن»' : m)).replace(/(الساعة|at) \d\d:\d\d/g, '$1 «HH:MM»').replace(/pay-[a-z0-9]{32}/g, '«مرجع»').replace(/(127\.0\.0\.1(?::|%3A))\d+((?:\/|%2F)i(?:\/|%2F))[A-Za-z0-9]{22}/g, '$1«منفذ»$2«رمز»').replace(/("(?:form|edit)_token":")[0-9a-f]{8}-[0-9a-f-]{27}/g, '$1«uuid»')))
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 async function send(baseUrl, step, dflt) {
   if (step.last) step = { ...step, path: step.path.replace('{attachment}', (await q('select min(id) as id from customer_invoice_attachments'))[0].id ?? 0).replace('{payment}', (await q('select max(id) as id from customer_payments'))[0].id).replace('{invoice}', (await q('select max(id) as id from customer_invoices'))[0].id) }
@@ -57,7 +58,7 @@ async function send(baseUrl, step, dflt) {
 /** ملفّاتُ مجلّدٍ في قرص Laravel: ما زاد وما زال، بلا أسمائها العشوائيّة. الصورةُ المصغَّرة بنوعها لا بحجمها (GD وlibvips) */
 const files = (dir) => { const at = resolve(POC, 'laravel-ref/storage/app', dir); return new Map(!existsSync(at) ? [] : readdirSync(at).map((f) => [f, f.split('.').at(-1) + (/public/.test(dir) ? '' : ':' + statSync(resolve(at, f)).size)])) }
 const moved = (was, is) => ({ added: [...is].filter(([f]) => !was.has(f)).map(([, x]) => x).sort(), removed: [...was].filter(([f]) => !is.has(f)).map(([, x]) => x).sort() })
-async function side(baseUrl, def) {
+async function side(baseUrl, def, audit = null) {
   const disk = def.disk && files(def.disk)
   reset(def.stub)
   await state.restoreBaseline()
@@ -84,19 +85,22 @@ async function side(baseUrl, def) {
   const sessions = after
   for (const r of replies.flat()) {
     r.json = clock(r.json); r.page = clock(r.page)
-    // ‎creditNotes()/debitNotes()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
-    for (const k of ['credit_notes', 'debit_notes']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
+    // ‎creditNotes()/debitNotes()/allocations()‎ بلا ترتيبٍ في Laravel: ترتيبُها ترتيبُ صفوف الكومة، ويتبدّل باستعادة القاعدة بين النظامين
+    for (const k of ['credit_notes', 'debit_notes', 'payments']) r.page?.props?.invoice?.[k]?.sort?.((x, y) => x.id - y.id)
   }
-  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
+  const rows = await delta()
+  if (audit) await audit(baseUrl === L ? 'Laravel' : 'Node', rows)
+  return { disk: def.disk ? moved(disk, files(def.disk)) : null, replies, sessions: clock(sessions), rows, live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, asked: stub.seen }
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c)))).replace(/(messageId[^;]*;i:)\d+/g, '$1«id»')).sort()]))]))
 const kept0 = new Map()
 /** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
-export async function run(def, { cached = false } = {}) {
+export const run = again(judge)
+async function judge(def, { cached = false, audit = null } = {}) {
   if (cached && !kept0.has(def.name)) kept0.set(def.name, await side(L, def))
-  const l = cached ? kept0.get(def.name) : await side(L, def), n = await side(N, def), diffs = []
+  const l = cached ? kept0.get(def.name) : await side(L, def, audit), n = await side(N, def, audit), diffs = []
   // جلسةٌ يُنهيها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) {
     const got = n.replies.map((r) => r.status), ok = got.every((x) => x === def.node) && !Object.keys(n.rows).length
@@ -111,13 +115,13 @@ export async function run(def, { cached = false } = {}) {
     if (def.statusOnly) return eq(`حالة ${i}`, a.status, b.status) // صفحةُ خطأ الإطار في وضع التصحيح
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     // ملفٌّ يُقدَّم: باسمه وطريقته ونوعه
-    for (const h of ['content-disposition', 'x-content-type-options', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
+    for (const h of ['content-disposition', ...(a.headers['content-disposition'] ? ['content-type'] : [])]) eq(`ترويسة ${i} ${h}`, a.headers[h], b.headers[h])
     // صفحةٌ فيها رابطٌ بمضيف النظام نفسه لا تختلف إلّا به
     const host = (t) => t?.replace(/127\.0\.0\.1:\d+/g, 'مضيف')
-    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(d.path === 'body-html' && host(a.text) === host(b.text)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   // نصُّ خطأ القاعدة وحده يختلف (ج٦-١)
-  if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' && /^SQLSTATE\[|numeric field overflow/.test(v) ? '«خطأ القاعدة»' : v))
+  if (def.textOnly) for (const x of [l, n]) x.sessions = JSON.parse(JSON.stringify(x.sessions), (_, v) => (typeof v === 'string' ? v.replace(/(SQLSTATE\[|numeric field overflow|new row for relation)[\s\S]*$/, '«خطأ القاعدة»') : v))
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live)

@@ -179,7 +179,7 @@ export class PdfEngine {
 }
 
 /** نصُّ الورقة المرئيّ — للاختبار وحده */
-export const probe: { text: ((t: string, job: Job) => void) | null; expr?: string } = { text: null }
+export const probe: { text: ((t: string, job: Job) => void) | null; expr?: string; tagged?: boolean } = { text: null }
 async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   const p = prepare(job)
   const send = (m: string, a: object = {}) => c.send(m, a, s)
@@ -201,7 +201,7 @@ async function draw(c: Cdp, s: string, job: Job): Promise<Buffer> {
   await js(LAYOUT)
   if (probe.text) probe.text(await js(probe.expr ?? `document.body.innerText+'\\u0001'+[...document.querySelectorAll('thead,tfoot')].map(x=>x.innerText).join(' ')`), job)
   // بلا وسومِ بنية: mPDF لا يكتبها، وهي أكثرُ من نصف حجم القوائم الطويلة
-  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
+  const print = async (o: object) => Buffer.from((await send('Page.printToPDF', { generateTaggedPDF: probe.tagged ?? false, printBackground: true, preferCSSPageSize: true, marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0, ...o })).data, 'base64')
   if (job.kind === 'strip') {
     const px = await js('document.getElementById("abaad-strip").getBoundingClientRect().height')
     // ‎max(60, round(المحتوى + 4, 1))‎ كما في MpdfDriver::stripHeight

@@ -13,6 +13,7 @@
   { "match": "DocumentTemplateController|SuperAdmin\\\\BusinessController", "owner": "C12", "by": "C" },
   { "match": "SuperAdmin\\\\(WhatsApp|Instagram|ChannelAutomations)", "owner": "C16", "by": "O" },
   { "match": "PageController|^ExportController|ReportExportController", "owner": "C2", "by": "O" },
-  { "match": "Crm|ConversationController|SupportAttachmentController", "owner": "L-T12", "by": "C" }
+  { "match": "ConversationController|SupportAttachmentController|CrmAttachmentController", "owner": "C14", "by": "O" },
+  { "match": "CrmController|CrmSignupDocumentController", "owner": "C5", "by": "O" }
  ]
 }

@@ -21,6 +21,11 @@ return false;
 return $allowed;
   }
 
+  branches(): any {
+
+return R.call(this, "belongsToMany", ["App\\Models\\Branch"]);
+  }
+
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
@@ -34,6 +39,11 @@ return F.is_array(R.prop(this, "permissions"));
   isAdmin(): any {
 
 return F.in_array(R.prop(this, "role"), R.l("admin", "manager"));
+  }
+
+  isPlatformSales(): any {
+
+return (R.prop(this, "role") === "platform_sales");
   }
 
   isSuperAdmin(): any {
@@ -52,6 +62,11 @@ return Permissions.inboxMay(this, $action);
 $manual = R.prop(this, "permissions");
 $granted = (F.is_array($manual) ? F.in_array($action, $manual, true) : Permissions.allowsAction(R.prop(this, "role"), $action));
 return (R.t($granted) || R.t((await Permissions.inheritsFromSections(this, $action))));
+  }
+
+  usesCrm(): any {
+
+return (R.t(R.call(this, "isSuperAdmin", [])) || R.t(R.call(this, "isPlatformSales", [])));
   }
 }
 R.register(User)

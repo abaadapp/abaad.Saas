@@ -1,6 +1,6 @@
 // C12 — قائمةُ الشركات (نقلها T12): سيناريوهاتٌ تقتل طفراته العشر الباقية (c12/t12-mutants.mjs)
 export default function (id) {
-  const S = [], get = (q) => ({ method: 'GET', path: encodeURI('/super-admin/businesses' + q) }), add = (name, qs, before) => S.push({ name: `list/${name}`, as: 'super', t12ClearHistory: true, steps: [qs].flat().map(get), before })
+  const S = [], get = (q) => ({ method: 'GET', path: encodeURI('/super-admin/businesses' + q) }), add = (name, qs, before) => S.push({ name: `list/${name}`, as: 'super', steps: [qs].flat().map(get), before })
   const L = id.shop_legacy, E = id.shop_expired, order = (n, shop, at, status, held) => `insert into orders (business_id, number, status, is_held, ordered_at, total, created_at, updated_at) values (${shop}, 'C12-L${n}', '${status}', ${held}, '${at}', 1, '2026-12-01', '2026-12-01')`
   add('بحثٌ ببريدِ موظّفٍ لا مالك', ['?q=clerk.c12', '?q=owner.c12'], [`update users set email = 'owner.c12@example.com' where business_id = ${L} and role = 'admin'`, `insert into users (name, email, password, role, business_id, status, created_at, updated_at) values ('موظّف', 'clerk.c12@example.com', 'x', 'sales', ${E}, 'نشط', '2026-12-01', '2026-12-01')`])
   add('بحثٌ فيه %', ['?q=C%12', '?q=C%legacy', '?q=%', '?q=%legacy%', '?q= %  '])

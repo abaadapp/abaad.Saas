@@ -1,8 +1,9 @@
+import { ziggyFn } from '../core/ziggy_fn.js'
+import { sealHeaders } from '../settings/headers.js'
 import { DIAGNOSTICS } from '../core/diagnostics.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import app from '@adonisjs/core/services/app'
 import { db, K, laravelBase, pocRoot, ziggy } from '../t4/env.js'
 
 // الوجهات تؤخذ من جدول مسارات أبعاد بالاسم (route('login') = '/' لا '/login')
@@ -18,7 +19,6 @@ import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
 
-const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const SUPPORTED = ['ar', 'en']
 
 export async function localeFor(user: LaravelUser | null, session: Record<string, any>): Promise<string> {
@@ -59,9 +59,13 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
   const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (DIAGNOSTICS) ctx.response.header('X-T4-Auth', `${auth.via ?? 'guest'}:${auth.reason}`)
   let { user, session, sid } = auth
+  // C13: ترويساتُ وسيط SecurityHeaders ومنعُ التخزين على كلّ ردٍّ من هذا الباب — دالّةُ C4 نفسُها؛ و419 والزائرُ قبل الوسيط فلا يحملانها
+  let trusted = false
+  sealHeaders(ctx, () => trusted && user !== null)
 
   // مجموعة web في Laravel: ValidateCsrfToken يسبق auth — فالكتابة بلا رمز صحيح 419 حتى للضيف
   if (write && !csrfOk(ctx, session)) return { stop: ctx.response.status(419).send('Page Expired') }
+  trusted = true
 
   if (user && auth.via === 'remember') {
     if (OWNER === 'laravel') return { stop: resume(ctx, session) } // Laravel يُنشئ الجلسة ويطلق حدث الدخول

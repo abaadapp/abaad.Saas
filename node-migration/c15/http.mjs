@@ -2,7 +2,8 @@
 // يُقارَن: الحالة، التحويل، نوعُ المحتوى واسمُ الملفّ والتخزين، ونصُّ الرفض، وعددُ الصفحات ومقاسُها، وما كُتب (activity_logs، document_links، ختم المتجر).
 //   node c15/http.mjs [--only re]
 import { L, N, q, db, jarOf, dropJar, hostUnify } from '../auto/lib.mjs'
-import { fetchPage, headerDiff } from './headers.mjs'
+import { rmSync } from 'node:fs'
+import { fetchPage, headerDiff, keep } from './headers.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }, ONLY = new RegExp(arg('only', ''))
 const one = async (s, d = 1) => Object.values((await q(s))[0] ?? { x: d })[0], num = await one("select number from orders where number = 'C15-0001'"), I = (t, w = '') => one(`select id from ${t} where business_id = 1 ${w} order by id desc limit 1`)
 const R = [
@@ -18,7 +19,7 @@ const T48 = 'c5'.repeat(24), T32 = 'c5'.repeat(16)
 const PUB = [`/pi/${T48}/pdf`, `/pi/${'x'.repeat(48)}/pdf`, `/q/${T48}/pdf`, `/q/${'x'.repeat(48)}/pdf`, '/q/short/pdf', `/sign/${T32}/pdf`, `/sign/${'x'.repeat(32)}/pdf`].filter((p) => ONLY.test(p))
 const ACTORS = ['guest', 'super', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'cashier_a', 'delivery_a', 'manual_a', 'bound_a', 'admin_b', 'suspended_a'].filter(() => R.length), bidOf = (k) => (k === 'admin_b' ? 2 : 1)
 const pages = (b) => (b.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, box = (b) => ((m) => (m ? [m[3] - m[1], m[4] - m[2]].map((x) => Math.round((x * 25.4) / 72)).join('×') : 'بلا'))(/\/MediaBox\s*\[\s*([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)/.exec(b))
-let shown = 0
+let shown = 0, locale_ = 'ar'
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')) })
 const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d]))])
@@ -55,9 +56,7 @@ function compare([who, path, o], l, n) {
   else if (l.location !== n.location && hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) d.push(`التحويل ${l.location} ≠ ${n.location}`)
   else if (l.ctype === 'application/pdf' || n.ctype === 'application/pdf') {
     for (const h of ['content-type', 'content-disposition', 'cache-control']) if ((l.headers[h] ?? null) !== (n.headers[h] ?? null)) d.push(`${h}: ${l.headers[h]} ≠ ${n.headers[h]}`)
-    // قائمةٌ طويلة تقف نهايتُها على حافّة صفحة: بطاقاتُ المؤشّرات في Chromium أعلى ببضع نقاط (PDF-CUTOVER §3) فقد تزيد صفحةً أو تنقص. يُعدّ ويُطبع، والمحتوى يثبته digits.py
-    if (Math.abs(pages(l.text) - pages(n.text)) === 1 && pages(l.text) >= 5 && /export\/pdf|export-pdf|finance\/pdf/.test(path)) edge++
-    else if (pages(l.text) !== pages(n.text)) d.push(`صفحات ${pages(l.text)} ≠ ${pages(n.text)}`)
+if (pages(l.text) !== pages(n.text)) { edge++; keep(`${locale_}-${name}`, l.bin, n.bin) } // مقبولٌ بقاعدة المالك وحدها: rule.py --edge يفحص الملفّين
     if (box(l.text).split('×')[0] !== box(n.text).split('×')[0]) d.push(`مقاس ${box(l.text)} ≠ ${box(n.text)}`)
   } else if (l.status >= 400 && !l.json && !n.json) { shown++; const [a, b] = [hostUnify(l.text), hostUnify(n.text)]; if (a !== b) { let i = 0; while (a[i] === b[i]) i++; d.push(`صفحةُ ${l.status} (${a.length}/${b.length}) @${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} ≠ ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`) } } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
   // عنوانٌ لا مسارَ له يردّه معالجُ الأخطاء العامّ لا مسارٌ من مساراتي (ينقصه cache-control، وجده C9)
@@ -67,10 +66,11 @@ function compare([who, path, o], l, n) {
 }
 const heads = {}
 const orig = await q("select email, locale from users where email like '%@poc.test'")
-const first = await mark()
+rmSync(`${import.meta.dirname}/../results/c15/edge`, { recursive: true, force: true }); const first = await mark()
 try {
   for (const u of [...ACTORS, 'super', 'psales', 'admin_a']) if (u !== 'guest') { dropJar(u); await jarOf(u) }
   for (const locale of ['ar', 'en']) {
+    locale_ = locale
     await q("update users set locale = $1 where email like '%@poc.test'", [locale])
     for (const [p, x] of R) {
       const url = (who, extra = {}) => `/admin/${p}?` + new URLSearchParams({ expected_business_id: String(bidOf(who)), ...x, ...extra })
@@ -80,6 +80,12 @@ try {
     }
   }
   await q("update users set locale = 'ar' where email like '%@poc.test'")
+  // متجرٌ فعّل Paymob: روابطُه المدفوعة تدخل بين الطلبات في الملفّ. البذورُ تطفئها، فلا يراها ما سبق
+  const gw = (await q("select id, active from payment_gateways where business_id = 1 and provider = 'paymob'"))[0]
+  if (R.length && gw) try {
+    await q('update payment_gateways set active = true where id = $1', [gw.id])
+    for (const locale of ['ar', 'en']) { locale_ = locale; await q("update users set locale = $1 where email like '%@poc.test'", [locale]); for (const who of ['admin_a', 'manager_a', 'accountant_a', 'sales_a']) for (const p of ['orders/export-pdf', 'reports/orders/export/pdf', 'reports/pdf']) for (const range of ['month', 'year', 'all']) await pair(who, `/admin/${p}?` + new URLSearchParams({ expected_business_id: '1', range }), { tag: ' Paymob' }); await flush() }
+  } finally { await q('update payment_gateways set active = $2 where id = $1', [gw.id, gw.active]); await q("update users set locale = 'ar' where email like '%@poc.test'"); locale_ = 'ar' }
   for (const p of PLAT) { for (const who of ['guest', 'super', 'psales', 'admin_a']) await pair(who, p); await pair('super', p, { headers: { Accept: 'application/json' }, tag: ' json' }); await flush() }
   if (PUB.length) {
     await import('./ts.mjs'); const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey } = await import('../server/app/t4/env.ts'), H = (t) => `encode(sha256('${t}'::bytea), 'hex')`
@@ -97,4 +103,4 @@ try {
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
 if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }
 if (Object.keys(heads).length) console.log('ترويساتٌ اختلفت: ' + JSON.stringify(heads))
-console.log(`C15-HTTP pass=${pass} fail=${fail} · صفحاتُ رفضٍ متطابقةٌ كاملةً: ${shown} · قوائمُ طويلة تفرق صفحةً: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)
+console.log(`C15-HTTP pass=${pass} fail=${fail} · صفحاتُ رفضٍ متطابقةٌ كاملةً: ${shown} · اختلف عددُ صفحاتها فتُركت لـrule.py: ${edge} (دَينٌ مشترك: ${debt} رسالة 403 بالعربيّة في الواجهة الإنجليزيّة)`); await db.end(); process.exit(fail ? 1 : 0)

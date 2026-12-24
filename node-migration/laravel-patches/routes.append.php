@@ -20,6 +20,7 @@ Route::middleware(['auth', 'tenant'])->get('/session/resume', function (\Illumin
 if (app()->environment('local') && env('T4C_TEST_ROUTES')) {
     Route::middleware(['auth'])->get('/__t4c/slow', function (\Illuminate\Http\Request $request) {
         $seen = session('toast');
+        $errors = session('errors')?->any() ?? false; // قُرئت الأخطاءُ قبل النوم؟ فهي معروضةٌ في هذا الطلب لا ضائعة
         if ($request->query('set')) {
             session([$request->query('set') => $request->query('value', '1')]);
         }
@@ -31,6 +32,6 @@ if (app()->environment('local') && env('T4C_TEST_ROUTES')) {
             session([$request->query('set_after') => $request->query('value', '1')]);
         }
 
-        return response()->json(['ok' => true, 'sawToast' => $seen, 'id' => session()->getId()]);
+        return response()->json(['ok' => true, 'sawToast' => $seen, 'sawErrors' => $errors, 'id' => session()->getId()]);
     });
 }

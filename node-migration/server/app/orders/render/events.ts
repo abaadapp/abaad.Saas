@@ -2,7 +2,9 @@
 import { Order } from '../generated/classes/Order.js'
 import { OrderStatus } from '../generated/classes/OrderStatus.js'
 import { SendWhatsAppOnOrderStatus } from '../generated/classes/SendWhatsAppOnOrderStatus.js'
-import { DB, F, R } from './runtime.js'
+import { OrderLineRemoval } from '../generated/classes/OrderLineRemoval.js'
+import { OrderLineRemovalLink } from '../generated/classes/OrderLineRemovalLink.js'
+import { DB, F, R, RuntimeException } from './runtime.js'
 
 export class OrderStatusChanged {
   static fqcn = 'App\\Events\\OrderStatusChanged'
@@ -21,4 +23,20 @@ Order.prototype.save = async function (this: any): Promise<boolean> {
   const done = await save.call(this)
   if (moves && !R.t(R.prop(this, 'is_held'))) await DB.afterCommit(() => OrderStatusChanged.dispatch(this, from, R.s(R.prop(this, 'status'))))
   return done
+}
+
+/** ‎OrderLineRemoval‎ وروابطُه (booted): سجلٌّ يُكتب مرّةً، لا يُعدَّل ولا يُحذف وحده */
+for (const [Model, changed, deleted] of [
+  [OrderLineRemoval, 'An order line removal record is written once and never changed.', 'An order line removal record is never deleted on its own — it goes only with its shop.'],
+  [OrderLineRemovalLink, 'An order line removal link is written once and never changed.', 'An order line removal link is never deleted on its own.'],
+] as [any, string, string][]) {
+  const write = Model.prototype.save
+  Model.eventsSafe = true
+  Model.prototype.save = function (this: any): Promise<boolean> {
+    if (this.exists && this.isDirty()) throw new RuntimeException(changed)
+    return write.call(this)
+  }
+  Model.prototype.delete = () => {
+    throw new RuntimeException(deleted)
+  }
 }

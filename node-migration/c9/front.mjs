@@ -1,20 +1,21 @@
 // C9 — صفحاتُ الزبون: بالمضيف وبـ/s/، لغتان، زائرٌ جديد وزائرٌ بجلسة وتاجرٌ داخل. الجسمُ بايتًا ببايت (عدا رمز CSRF)، والترويسات، والكعكات بخصائصها، وصفُّ الجلسة.
 //   node c9/front.mjs [--only نمط] [--show N]
 import http from 'node:http'
+import { beforeTheMiddleware, EVERYWHERE } from '../auto/lib.mjs'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { actor, db, id, L, N as SLOT, OUT, payload, q, world } from './world.mjs'
+import { actor, db, id, L as REF, N as SLOT, OUT, payload, q, world } from './world.mjs'
 import { PAGES, PATHS } from './front_paths.mjs'
 import variants from './front_variants.mjs'
 import { state } from './world.mjs'
 /** النسخةُ المبنيّة على منفذها (c9/build.mjs) */
-const N = process.env.C9_NODE_BASE ?? SLOT
+const N = process.env.C9_NODE_BASE ?? SLOT, L = process.env.C9_LARAVEL_BASE ?? REF, HTTPS = process.env.C9_HTTPS ? { 'X-Forwarded-Proto': 'https' } : {} /* c9/https.mjs */
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] ?? d : d }
 const VAR = process.argv.includes('--variants') ? arg('variants', '.').replace(/^--.*/, '.') : null, only = new RegExp(arg('only', '.')), SHOW = Number(arg('show', 12))
 export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
   const u = new URL(base)
   return new Promise((ok, no) => {
-    const r = http.request({ host: u.hostname, port: u.port, path, method, headers: { Host: host ?? u.host, Accept: 'text/html', 'User-Agent': 'c9-front', ...headers } }, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => ok({ status: res.statusCode, headers: res.headers, body: Buffer.concat(b) })) })
+    const r = http.request({ host: u.hostname, port: u.port, path, method, headers: { Host: host ?? u.host, Accept: 'text/html', 'User-Agent': 'c9-front', ...HTTPS, ...headers } }, (res) => { const b = []; res.on('data', (c) => b.push(c)); res.on('end', () => ok({ status: res.statusCode, headers: res.headers, body: Buffer.concat(b) })) })
     r.on('error', no); if (body !== undefined) r.write(body); r.end()
   })
 }
@@ -26,7 +27,7 @@ const spot = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; c
 export function differ(a, b) {
   const out = []
   if (a.status !== b.status) out.push(`status ${a.status} ≠ ${b.status}`)
-  for (const h of HEAD) { const [x, y] = [a, b].map((r) => (r.headers[h] === undefined ? undefined : norm(Buffer.from(String(r.headers[h]), 'latin1')))); if (x !== y) out.push(`${h}: ${x} ≠ ${y}`) }
+  for (const h of HEAD) { if (a.headers[h] === undefined && EVERYWHERE[h] !== undefined && b.headers[h] === EVERYWHERE[h] && beforeTheMiddleware({ status: a.status })) continue /* ترويساتُ الأمان على كلّ ردّ: فرقٌ مقصود (ج٤-٩) */; const [x, y] = [a, b].map((r) => (r.headers[h] === undefined ? undefined : norm(Buffer.from(String(r.headers[h]), 'latin1')))); if (x !== y) out.push(`${h}: ${x} ≠ ${y}`) }
   const [x, y] = [cookies(a), cookies(b)].map((c) => c.join(' | ')); if (x !== y) out.push(`cookies ${x} ≠ ${y}`)
   const debug = (x) => (a.status >= 400 && /json/.test(a.headers['content-type']) ? JSON.stringify({ message: JSON.parse(x).message }) : x) // APP_DEBUG في المرجع يزيد أثر الاستثناء
   if (/pdf/.test(a.headers['content-type'] ?? '') && /pdf/.test(b.headers['content-type'] ?? '')) { // ورقةُ mPDF وورقةُ Chromium: المقاسُ وعددُ الصفحات هنا، ومحتواها قيسَ عند C15
@@ -56,7 +57,7 @@ if (process.argv[1] === import.meta.filename) {
         if (v.sql) for (const x of v.sql.split(/;\s*/)) await q(x)
         for (const [path, body] of v.post ? [['/admin/marketing/store', v.post], ['/admin/website/store/publish', {}]] : []) { const r = await raw(L, { path, method: 'POST', headers: head, body: JSON.stringify(body) }); if (r.status >= 400) { bad.push({ at: v.name, d: ['بذرةُ الشكل رُفضت: ' + r.body.toString().slice(0, 300)] }) } }
         const host = v.host ?? 'ribbon.abaadapp.om'
-        await go((v.host && !v.all ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml'] : [...PAGES(id), '/sitemap.xml', ...(v.more ?? [])]).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
+        await go((v.host && !v.all ? ['/', '/shop', '/about', '/contact', '/cart', '/checkout', '/sitemap.xml', ...(v.more ?? [])] : [...PAGES(id), '/sitemap.xml', ...(v.more ?? [])]).flatMap((p) => [{ host, path: p, tag: v.name }, { host, path: p + (p.includes('?') ? '&' : '?') + 'lang=en', tag: v.name }]).filter((x) => only.test(x.path)))
       }
     }
     // الأبوابُ الثلاثةُ بالمضيف: التسعيرُ والطلبُ وكرتُ الهدية، بجلسةِ زائرٍ من النظام نفسه

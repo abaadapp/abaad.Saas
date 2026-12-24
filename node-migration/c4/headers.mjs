@@ -6,6 +6,8 @@ import { actor, id, L, N, q, state, world } from './world.mjs'
 import { xsrf } from './runner.mjs'
 import { execFileSync } from 'node:child_process'
 import { M, POC } from './lib.mjs'
+// ترويساتُ الأمان في كلّ ردّ (قرارُ المالك 2026-12-24، ج٤-٩): ما أغفله Laravel — ‎419‎ والزائر — يجب أن يحملها Node بقيمتها، وما كتبه يُقارَن به
+const ALWAYS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'strict-origin-when-cross-origin' }
 const IGNORED = new Set(['date', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'host', 'server', 'x-powered-by', 'set-cookie', 'x-t4-auth', 'x-t4-block', 'x-request-id', 'link'])
 const only = process.argv[2] ?? '', S = '/admin/settings', B = '/admin/branches', E = '/admin/employees'
 const HTML = { Accept: 'text/html' }, XHR = { Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest' }, JSON_ = { Accept: 'application/json' }
@@ -34,10 +36,17 @@ const one = async (base, who, step) => {
 }
 const versions = {}
 const version = async (base) => (versions[base] ??= JSON.parse((await (await fetch(base + B, { headers: { ...HTML, Cookie: (await actor('admin_a')).ck() } })).text()).match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version ?? '')
-let n = 0; const kinds = {}
+let n = 0; const kinds = {}, added = new Set()
 // HTTPS لا يُبلغ على خادم الاختبار: الوسيطُ نفسُه في PHP أمام دالّته
 const { securityHeaders } = await M('headers.ts')
-for (const { secure, policy, headers } of JSON.parse(execFileSync('php', [`${POC}/c4/headers.php`], { encoding: 'utf8' }))) {
+const { cases, order } = JSON.parse(execFileSync('php', [`${POC}/c4/headers.php`], { encoding: 'utf8' }))
+// ما تقوم عليه ‎`inside`‎ في settings/headers.ts: من يردّ قبل SecurityHeaders في كلّ مسارات Laravel
+for (const [name, want] of Object.entries({ PreventRequestForgery: 'before', Authenticate: 'before', ThrottleRequests: 'before', CheckTenantStatus: 'after', EntersPanel: 'after', CheckAbility: 'after' })) { n++; if (order[name] !== want) (kinds[`ترتيبُ الوسائط: ${name} ${order[name]} لا ${want}`] ??= []).push('الوسائط') }
+{ // و‎429‎ لا يبلغه مسارٌ في القسم: تُسأل الدالّةُ نفسُها. تحمل الترويسات، وLaravel لا يكتبها فيه
+  const { sealHeaders } = await M('headers.ts')
+  for (const [status, want] of [[429, true], [419, true], [200, true]]) { const h = {}, response = { writeHead: () => {}, getHeader: (k) => h[k.toLowerCase()], header: (k, v) => (h[k.toLowerCase()] = v), removeHeader: (k) => delete h[k.toLowerCase()], getStatus: () => status }; sealHeaders({ response, request: { secure: () => false } }, () => status === 200); response.writeHead(); n++; if (Boolean(h['x-frame-options']) !== want || h['cache-control'] !== 'no-cache, private') (kinds[`ردّ ${status}: ${JSON.stringify(h)}`] ??= []).push(String(status)) }
+}
+for (const { secure, policy, headers } of cases) {
   const mine = Object.fromEntries(Object.entries(securityHeaders(secure, policy)).map(([k, v]) => [k.toLowerCase(), v]).sort(([x], [y]) => (x < y ? -1 : 1))); n++
   if (JSON.stringify(mine) !== JSON.stringify(headers)) (kinds[`SecurityHeaders: Laravel ${JSON.stringify(headers)} ← Node ${JSON.stringify(mine)}`] ??= []).push(`${secure ? 'https' : 'http'} «${policy}»`)
 }
@@ -47,11 +56,13 @@ await world(['admin_a', 'manager_a', 'accountant_a', 'cashier_a', 'admin_b', 'ad
     for (const base of [L, N]) { await state.restoreBaseline(); if (mode) await q("insert into settings (key, value) values ('maintenance_mode', '1')"); out.push(await one(base, who, step)) }
     n++
     const [l, r] = out
+    for (const [k, v] of Object.entries(ALWAYS)) if (!(k in l.h)) { l.h[k] = v; added.add(l.status) }
     for (const k of new Set(['status', ...Object.keys(l.h), ...Object.keys(r.h)])) { const [x, y] = k === 'status' ? [l.status, r.status] : [l.h[k] ?? '«غائبة»', r.h[k] ?? '«غائبة»']; if (x !== y) (kinds[`${l.status} ${k}: Laravel ${x} ← Node ${y}`] ??= []).push(name) }
   }
   await state.restoreBaseline()
 })
 for (const [k, names] of Object.entries(kinds).sort((x, y) => y[1].length - x[1].length)) console.log(`  ✗ ${names.length}× ${k}   مثال: ${names[0]}`)
 const bad = new Set(Object.values(kinds).flat()).size
+console.log(`  ما زاده Node على Laravel: ترويساتُ الأمان في ${[...added].sort().join('، ') || 'لا شيء'}`)
 console.log(`${bad ? 'FAIL' : 'PASS'}  [c4] الترويسات — ${n} ردًّا، ${bad} مختلف`)
 process.exit(bad ? 1 : 0)

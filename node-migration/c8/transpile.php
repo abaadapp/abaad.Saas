@@ -21,7 +21,7 @@ $TREES = [
             "\$p = new Program(\$config);" => "array_push(\$mine, ...C8_ROOTS);\n\$config = c8_config(\$config);\n\$p = new Program(\$config);",
             "\$byReference = [" => '$byReference = [...C8_BY_REFERENCE, ',
         ],
-        'roots' => ['App\\Listeners\\SendWhatsAppOnOrderStatus::handle', ...$list('Admin\\OrderDetailController', 'boutiquePieces', 'boutiqueReturns', 'boutiqueChecks', 'cancelQuestion', 'status'), ...$list('Admin\\PreparationController', 'move', 'cancelQuestion', 'invoiceMove'), ...$list('Admin\\OrderController', 'destroy'), ...$list('Admin\\CollectOnDeliveryController', 'store'), ...$list('Admin\\PageController', 'ordersShow')],
+        'roots' => ['App\\Listeners\\SendWhatsAppOnOrderStatus::handle', ...$list('Admin\\OrderDetailController', 'boutiquePieces', 'boutiqueReturns', 'boutiqueChecks', 'cancelQuestion', 'status'), ...$list('Admin\\PreparationController', 'move', 'cancelQuestion', 'invoiceMove'), ...$list('Admin\\OrderController', 'destroy'), ...$list('Admin\\CollectOnDeliveryController', 'store'), ...$list('Admin\\PageController', 'ordersShow'), ...$list('Pos\\OrderEditController', 'update', 'addon', 'payment', 'store', 'replace', 'note', 'collect')],
         'views' => [],
     ],
 ];
@@ -70,7 +70,7 @@ foreach (glob("$tmp/wide/classes/*.ts") as $f) {
     $n = basename($f); $wide = file_get_contents($f); $old = "$tmp/base/classes/$n";
     if (! is_file($old)) { $files[$n] = ['new', $wide]; continue; }
     [$imports, $head, $class, $now] = $parts($wide); [, , , $was] = $parts(file_get_contents($old));
-    if (($now['static fqcn'] ?? null) !== ($was['static fqcn'] ?? null)) { $odd[] = "$class (اسمٌ لصنفين)"; }
+    if (rtrim($now['static fqcn'] ?? '') !== rtrim($was['static fqcn'] ?? '')) { $odd[] = "$class (اسمٌ لصنفين)"; }
     $more = array_diff_key($now, $was);
     foreach (array_intersect_key($now, $was) as $k => $text) { if ($same($text) !== $same($was[$k])) { $odd[] = "$class.$k"; } }
     foreach (array_diff_key($was, $now) as $k => $_) { $odd[] = "$class.$k (زال)"; }

@@ -1,4 +1,5 @@
 /** C9 — ما تلمسه الواجهةُ العامّة ولا تلمسه الأوراق: التحقّق (محرّك C1)، والذاكرةُ المؤقّتة وحدودُ المحاولات (جدول cache)، والشبكة، والتحويل، والملفّاتُ المرفوعة، وإدراجُ المهامّ (C3) */
+import { isText } from '../../../purchases/support/plain_text.js'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { domainToASCII } from 'node:url'
 import { resolve } from 'node:path'
@@ -6,12 +7,13 @@ import { MessageBag, Rule as Rules1, Validator as Validator1, ValidationExceptio
 import { PhpArray } from '../../../core/validation/php.js'
 import { UploadedFile as Upload1 } from '../../../core/validation/files.js'
 import { cachePrefix, env as envText } from '../../../console/ctx.js'
+import { hashPassword } from '../../../settings/password.js'
 import { acquireLock, push, releaseLock, websiteLeadMail, type Job } from '../../../console/laravel_queue.js'
 import { PhpObject, serialize } from '../../../console/php_serialize.js'
 import { cacheForget, cacheGet, cachePut } from '../../../website/base.js'
 import { imageSize } from '../../../website/image_size.js'
 import { target } from '../../../website/outbound.js'
-import { arr, cls, each, fn, fromJs, int, l, m, PArr, PhpError, s, t } from './core.js'
+import { arr, cls, each, fn, fromJs, int, l, m, num, PArr, PhpError, s, t, Unsupported } from './core.js'
 import { ctx } from './ctx.js'
 import { appKey } from '../../../t4/env.js'
 import { conf } from '../conf.js'
@@ -221,7 +223,8 @@ class Pending {
   private raw: { body: Buffer; type: string } | null = null
   private parts: { name: string; body: Buffer; file: string | null; type: string | null }[] = []
   constructor(h: any = null) { if (h) this.withHeaders(h) }
-  withHeaders(h: any) { for (const [k, v] of each(h)) this.h[String(k)] = s(v); return this }
+  /** ترويسةُ النوع واحدةٌ مهما كُتبت حروفُها: ما يضعه الجسمُ يغلبها (Guzzle) */
+  withHeaders(h: any) { for (const [k, v] of each(h)) this.h[/^content-type$/i.test(String(k)) ? 'Content-Type' : String(k)] = s(v); return this }
   withToken(x: any, type: any = 'Bearer') { this.h.Authorization = `${s(type)} ${s(x)}`.trim(); return this }
   acceptJson() { this.h.Accept = 'application/json'; return this }
   asJson() { this.kind = 'json'; return this }
@@ -325,7 +328,7 @@ export class UploadedFile {
   get() { return this.f.bytes() }
   /** ‎store‎: اسمٌ عشوائيٌّ وامتدادٌ من البايتات */
   store(dir: any = '', disk: any = 'local') {
-    const e = this.f.guessExtension()
+    const e = this.f.guessExtension() ?? (isText(this.f.bytes()) ? 'txt' : null) // نصٌّ باسم صورة: القاعدةُ تنظر في اسمه لا في بايتاته
     return this.storeAs(dir, Str.random(40) + (e ? '.' + e : ''), disk)
   }
   storeAs(dir: any, name: any, disk: any = 'local') {
@@ -395,3 +398,25 @@ export const X = {
   app: null as any,
 }
 export { exec, fn, HtmlString, query, resolve, t, View }
+
+/** ‎Hash‎ — ‏bcrypt بكلفة Laravel */
+export const Hash = { make: (plain: any): Promise<string> => hashPassword(s(plain)) }
+/** ‎SplPriorityQueue‎ لأولويّاتٍ لا تتساوى (المتساوي ترتيبُه في PHP غيرُ معرَّف، فيُرفض ولا يُخمَّن) */
+export class SplPriorityQueue {
+  private heap: [number, any][] = []
+  isEmpty(): boolean { return this.heap.length === 0 }
+  count(): number { return this.heap.length }
+  insert(value: any, priority: any): true {
+    const h = this.heap, p = num(priority)
+    let i = h.push([p, value]) - 1
+    while (i > 0) { const up = (i - 1) >> 1; if (h[up][0] === p) throw new Unsupported('SplPriorityQueue: أولويّتان متساويتان'); if (h[up][0] > p) break; [h[up], h[i]] = [h[i], h[up]]; i = up }
+    return true
+  }
+  extract(): any {
+    const h = this.heap
+    if (!h.length) throw new PhpError('RuntimeException', "Can't extract from an empty heap")
+    const top = h[0][1], last = h.pop()!
+    if (h.length) { h[0] = last; for (let i = 0; ;) { let k = 2 * i + 1; if (k >= h.length) break; if (k + 1 < h.length && h[k + 1][0] > h[k][0]) k++; if (h[k][0] <= h[i][0]) break; [h[k], h[i]] = [h[i], h[k]]; i = k } }
+    return top
+  }
+}

@@ -949,7 +949,7 @@
         "finance:post-missing-goods-receipts": {
             "class": "App\\Console\\Commands\\PostMissingGoodsReceipts",
             "file": "app/Console/Commands/PostMissingGoodsReceipts.php",
-            "lines": 188,
+            "lines": 211,
             "scheduled": false,
             "arguments": [],
             "options": [
@@ -998,7 +998,7 @@
         "finance:post-missing-stock-losses": {
             "class": "App\\Console\\Commands\\PostMissingStockLosses",
             "file": "app/Console/Commands/PostMissingStockLosses.php",
-            "lines": 133,
+            "lines": 156,
             "scheduled": false,
             "arguments": [],
             "options": [

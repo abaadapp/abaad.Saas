@@ -1,6 +1,6 @@
 // عقدة قاعدةٍ من c1/rules.json ⇒ قاعدةُ محرّك TypeScript
 import { V } from './codec.mjs'
-const { DbRule, Rule } = await V('rule.ts'), { Password } = await V('password.ts'), A = await V('app_rules.ts')
+const { DbRule, Rule } = await V('rule.ts'), { Password } = await V('password.ts'), A = { ...(await V('app_rules.ts')), ...(await V('attachment.ts')) }
 const INLINE = { 'buttons.*.url': A.automationButtonUrl, attachment: A.automationImage }
 const CLOSURES = {
   'App\\Support\\Boutiques::refuseNewLink': (v) => A.refuseNewLink(v.businessId, v.kept),

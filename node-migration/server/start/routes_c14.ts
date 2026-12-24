@@ -6,6 +6,9 @@ import config from '@adonisjs/core/services/config'
 import { registeredFromManifest, registerFromManifest } from '../app/manifest/register.js'
 
 const C = () => import('../app/products/controller.js')
+/** محادثاتُ المنصّة (12-24، عن L-T12): المتحكّمُ مولَّدٌ من Laravel بمولّد C16، خلف سلسلة المنصّة نفسها */
+const X = () => import('../app/t11/gen/controller.js')
+const platform = (...names: string[]) => Object.fromEntries(names.map((n) => ['super-admin.' + n, [X, 'platform'] as [typeof X, string]]))
 const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.index': [C, 'index'],
   'admin.products.create': [C, 'createForm'],
@@ -100,6 +103,17 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.products.websiteStatus': [C, 'websiteStatus'],
   'admin.products.update': [C, 'update'],
   'admin.products.destroy': [C, 'destroy'],
+
+  // طلباتُ التزويد بين الفروع (بقرار المالك، 12-24)
+  'admin.inventory.supply': [C, 'supplyIndex'],
+  'admin.inventory.supply.store': [C, 'supplyStore'],
+  'admin.inventory.supply.show': [C, 'supplyShow'],
+  'admin.inventory.supply.approve': [C, 'supplyApprove'],
+  'admin.inventory.supply.reject': [C, 'supplyReject'],
+  'admin.inventory.supply.cancel': [C, 'supplyCancel'],
+
+  ...platform(...['index', 'reply', 'assign', 'status', 'priority', 'toCrm', 'attachment'].map((n) => 'conversations.' + n)),
+  ...platform('crm.conversations', ...['reply', 'attachment', 'start', 'suggest', 'feedback'].map((n) => 'crm.conversations.' + n)),
 }
 registerFromManifest(ROUTES)
 

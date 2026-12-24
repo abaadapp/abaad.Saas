@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 use App\Support\ImportSession;
 use App\Support\Pdf;
 use App\Support\Sheet;
+use App\Support\SheetRefused;
 use App\Support\TenantExportGuard;
-use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -58,7 +58,7 @@ class SupplierExportController extends Controller
 
     public function xlsx()
     {
-        $spreadsheet = new Spreadsheet();
+        $spreadsheet = \App\Support\Exports\TextOnlyBinder::spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setRightToLeft(true);
         $sheet->setTitle(__('الموردين'));
@@ -138,6 +138,8 @@ class SupplierExportController extends Controller
         try {
             // والترميز يُقرأ لا يُفترض — انظر `Sheet`
             $data = Sheet::rows($file->getRealPath());
+        } catch (SheetRefused $e) {
+            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         } catch (\Throwable $e) {
             return back()->with('toast', ['msg' => __('تعذّر قراءة الملف. تأكد أنه ملف صالح.'), 'type' => 'danger']);
         }

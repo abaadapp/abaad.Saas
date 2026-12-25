@@ -104,6 +104,8 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **Pin:** `3b93a2cec` (fourth start, 11:06 UTC). Three earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps; the third after four minutes, for C3's fix (`7f2d946b8`): the scheduler ran out of database connections and stopped in silence at the first minute 25 or 40. The fourth start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
 
+**One exception to the pin, 11:41 UTC:** C16's fix for a request counted twice (33 platform routes had half their limit in Node) went into all five slots: `website/throttle.ts` and `crm/controller.ts`. Finished by then: t4, t4b, t4c, t2, t3b, t12; they reach neither file's change. t3 had stopped before that without comparing anything (its server was not up yet on a loaded machine) and runs again.
+
 Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
 
 **What came in since round 10 (all in isolated databases; no real message, no production, no policy switched on):**

@@ -110,6 +110,19 @@ Slots 2 to 5 got these files at 03:46 UTC, for the steps not started then: `runt
 
 ## Round 9 — 2026-12-25 01:55 UTC — COMPLETE (code `b4cba04dc`)
 
+| strict count | round 8 | round 9 |
+|---|---:|---:|
+| **complete** | 10 | **29** |
+| complete, but the nine shared Inertia props were cut out | 6 | 0 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 29 | 100 |
+| partial501 | 13 | 10 |
+| registered, not proven (its step is red) | 859 | 850 |
+| no code on this commit | 99 | 27 (23 answer on their own host names, 4 were wired later) |
+
+**29, not 212.** The old way of counting gave 212, because the header step became green and it touches nearly every route. That number was never proof.
+
+**Green (24):** t4, t4b, t4c, t2, t3, t3b, t3c, t3d, t5-0, t5b, t5lang, t12, c1, c6, c14conv, auto-fn, and the gate steps c13hdr, c13bytes, c13route, c13head, c13worker, c13pol, c13door, c13plan (these eight prove no route by themselves). **Red (18):** t5a, t11, c2, c3, c4, c5, c7, c8, c9, c10, c11, c12, c14, c15, c16, c13shared, auto-scn, auto-get. Outside connections attempted: 0.
+
 What its red steps showed:
 
 **Finding 26, fixed after the pin: the customer portal and the old cart bridge could not be framed where Laravel allows it.** My header layer for the till wrote `X-Frame-Options: SAMEORIGIN` before the page had named who may frame it. The bridge is shown inside the shop's own site, so it would have stayed blank. Round 9's c8 (24 answers), c9 and c15's portal are red for this. After the fix c8's portal group has 131 scenarios, 0 different apart from one address without a route, which was the tool.
@@ -126,6 +139,8 @@ What its red steps showed:
 | auto-scn | two parallel requests in one session, the last answer wins; rows equal |
 | c9, c15 | finding 26, the owner's decided headers (ج٤-٩), and bell links with the built server's port |
 | c15 | also: the check that a cut row is caught did not find its sample; not explained |
+| c10 | an employee whose permission list was encoded twice (finding 25, fixed); one bell source whose test data left no row; two backup files that differ in the hour of a deletion; not all traced |
+| c16 | tool: a check for network doors counted an address test; two failed-job texts lack the time Laravel writes; clock; a browser counted from another slot |
 | c14 | two Excel files PHP reads and Node refuses; the `accrual/` scenarios of shop 5 could not set up their data. Both fixed by C14 (`76b2ac6ed`): the files hold a cell addressed `A0`, which Laravel skips; 7,005 files, 0 different, and 128 `accrual` scenarios, 0 different |
 
 **Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.
@@ -140,14 +155,14 @@ Server code `df5e07d87`, older than round 9 by 72 routes and most fixes below. A
 
 | strict count | round 7 | round 8 |
 |---|---:|---:|
-| **complete** | 6 | **12** |
-| complete, but the nine shared Inertia props were cut out | 3 | 10 |
-| reached in a green step, mutation run not finished or LiveStamp missing | 23 | 164 |
+| **complete** | 6 | **10** |
+| complete, but the nine shared Inertia props were cut out | 3 | 6 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 23 | 29 |
 | partial501 | 12 | 13 |
-| registered, not proven (its step is red) | 818 | 718 |
+| registered, not proven (its step is red) | 818 | 859 |
 | no code on this commit | 154 | 99 |
 
-The tool prints 22 complete. I moved ten page routes to the second line: this commit still left the shared props out of the comparison. One red check voids every route of its step, so 718 says little about how much really differs.
+**Corrected on 2026-12-25; I first published 12.** The count took steps that look at one thing on many routes (a refusal, a header, a policy) as proof of the whole route. They no longer count. The tool now prints 16; I moved six pages to the second line, because this commit still left the shared props out of the comparison. One red check voids every route of its step, so 859 says little about how much really differs.
 
 **Green (15):** t4, t4b, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, t11, auto-fn, c13pol, c13door, c13plan. **Red (21):** t4c, t2, t12, c1 to c12, c14, c15, c16, c13hdr, auto-scn, auto-get.
 

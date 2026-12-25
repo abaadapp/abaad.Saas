@@ -123,15 +123,17 @@ export default function scenarios(id) {
   inside('بلا تبديل', 'كامل', { birth_day: 5, birth_month: 6, birth_year: 1990 })
   const points = (name, who, body, as = 'admin_a', more = {}) => custom(`نقاط ${name}`, as, post(of(who, '/points-adjust'), body), more)
   points('زيادة', 'كامل', { direction: 'add', points: '30', reason: ' هديّة ' })
-  points('نقص', 'كامل', { direction: 'deduct', points: 120, reason: 'تصحيح' })
-  points('نقصٌ فوق الرصيد', 'كامل', { direction: 'deduct', points: 121, reason: 'تصحيح' })
+  // رصيدُه يُقال هنا: ما تزيده البذورُ لا يجعل «فوق الرصيد» دونه
+  const HAS = { before: `update customers set points = 120 where id = ${id['u_كامل']}` }
+  points('نقص', 'كامل', { direction: 'deduct', points: 120, reason: 'تصحيح' }, 'admin_a', HAS)
+  points('نقصٌ فوق الرصيد', 'كامل', { direction: 'deduct', points: 121, reason: 'تصحيح' }, 'admin_a', HAS)
   points('سببٌ طويل', 'كامل', { direction: 'add', points: 1, reason: 'س'.repeat(200) })
   points('مرفوض', 'كامل', { direction: 'x', points: 0, reason: 'ab' })
   points('بلا صلاحيّته', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'c8_cust')
   points('بصلاحيّته', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'c8_custset')
   points('للجار', 'جار', { direction: 'add', points: 1, reason: 'سبب' })
   points('بلا ميزة الولاء', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'admin_a', { before: "update plans set capabilities = '[\"marketing_tools\"]' where id = (select plan_id from businesses where id = 1)" })
-  custom('نقاط نقصان متزامنان', 'admin_a', { parallel: [0, 1].map((n) => ({ ...post(of('كامل', '/points-adjust'), { direction: 'deduct', points: 100, reason: 'تزامن' }), as: ['admin_a', 'c8_custset'][n] })) }, { anyOrder: true, ignore: ['note', 'user_name', 'description'] })
+  custom('نقاط نقصان متزامنان', 'admin_a', { parallel: [0, 1].map((n) => ({ ...post(of('كامل', '/points-adjust'), { direction: 'deduct', points: 100, reason: 'تزامن' }), as: ['admin_a', 'c8_custset'][n] })) }, { ...HAS, anyOrder: true, ignore: ['note', 'user_name', 'description'] })
   const place = { label: 'مزرعة', city: 'بركاء', area: 'أ', street: 'ب' }
   custom('عنوانٌ أوّل افتراضيّ', 'admin_a', post(of('فارغ', '/addresses'), place))
   custom('عنوانٌ آخر', 'admin_a', post(of('كامل', '/addresses'), { label: 'x', city: 'y' }))
@@ -172,7 +174,7 @@ export default function scenarios(id) {
   for (const k of ['جديد', 'داخل', 'موقوف', 'بدّل هاتفه', 'بلا هاتف', 'مرفوع']) { gate(`إيقاف ${k}`, 'admin_e', del(G(k))); gate(`سماح ${k}`, 'c8_manage', post(G(k))) }
   gate('إيقافٌ ثمّ سماحٌ ثمّ إيقاف', 'admin_e', [del(G('داخل')), post(G('داخل')), del(G('داخل'))])
   gate('إيقاف لمن يشارك وحده', 'c8_share', del(G('داخل'))); gate('إيقاف لمن ليس له', 'c8_noportal', del(G('داخل'))); gate('إيقاف في متجرٍ بلا بوّابة', 'admin_a', del(`${U}/${id['u_كامل']}/portal`)); gate('إيقاف عميل الجار', 'admin_e', del(`${U}/${id['u_كامل']}/portal`))
-  gate('بوّابةٌ عنوانُها لغيره', 'admin_e', del(G('داخل')), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
+  for (const [who, n] of [['لغيره', 2], ['لمن بعده', 7]]) gate(`بوّابةٌ عنوانُها ${who}`, 'admin_e', del(G('داخل')), { before: `update businesses set site_slug = 'ribbon' where id = ${n}` })
   gate('فوق الثلاثين في الدقيقة', 'admin_e', Array.from({ length: 32 }, () => post(G('جديد'))))
   for (const who of ['admin_e', 'c8_share', 'c8_noportal', 'admin_a']) gate(`الملصق ${who}`, who, { ...get(`${U}/portal/poster`), xhr: false })
   gate('الملصق بشعارٍ واسم', 'admin_e', { ...get(`${U}/portal/poster`), xhr: false }, { before: ["update businesses set logo = 'products/c8-logo.png' where id = 5", "insert into settings (business_id, key, value) values (5, 'invoice_display_name', ' ريبون <و> \"أخرى\" ')"] })
@@ -223,6 +225,8 @@ export default function scenarios(id) {
   prep('نقل المهمّة من فرعٍ آخر', 'c8_prepb1', post(V('out', 'move'), { status: 'تم التسليم' })); prep('نقل المهمّة من فرعه', 'c8_prepb1', post(V('confirmed', 'move'), { status: 'جاهز' }))
   prep('نقل المهمّة والميزةُ مطفأة', 'admin_a', post(V('confirmed', 'move'), { status: 'جاهز' }), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' }); prep('المهمّة والميزةُ مطفأة', 'admin_a', post(V('requested', 'requeue')), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' })
   prep('نقل المهمّة مرّتين معًا', 'admin_a', { parallel: ['admin_a', 'c8_prep'].map((as) => ({ ...post(V('confirmed', 'move'), { status: 'قيد التجهيز' }), as })) }, { anyOrder: true, ignore: ['user_name'] })
+  // مهمّةٌ لم تُفعَّل بعد: لا بابَ لها
+  prep('المنتظرة ورقتُها', 'admin_a', [post(V('waiting', 'requeue')), post(V('waiting', 'print-confirm')), { path: V('waiting', 'timeline'), method: 'GET' }])
   for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone', 'confirmed', 'delivered', 'neighbour']) { prep(`إعادة ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'admin_a', post(V(k, 'requeue'))); prep(`تأكيد ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'c8_prep', post(V(k, 'print-confirm'))) }
   prep('إعادة ورقةٍ زال صندوقُها', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where name = 'صاحبُها'" }); prep('إعادة ورقةٍ بلا صندوق', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where business_id = 1" })
   // ───── بياناتُ تسليم المهمّة ─────

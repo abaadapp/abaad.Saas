@@ -39,6 +39,9 @@ node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal
 node --no-warnings c15/policy.mjs > $O/policy.log 2>&1 || { grep '✗' $O/policy.log | head -10 | cut -c1-500; bad 'السياساتُ المحاسبيّة'; }; tail -1 $O/policy.log
 node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
 rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'
+# أرشيفُ المتجر (C13): المصنّفُ بايتًا بايتًا، ثمّ المهمّةُ نفسُها في النظامين والملفُّ من داخله
+php c15/archive_book.php --check && node --no-warnings c15/archive_book.mjs 300 > $O/archive-book.log 2>&1 || { tail -20 $O/archive-book.log | cut -c1-400; bad 'مصنّفُ الأرشيف'; }; tail -1 $O/archive-book.log
+C15_PYTHON="$PY" node --no-warnings c15/archive.mjs > $O/archive.log 2>&1 || { grep -v '^PASS' $O/archive.log | tail -30 | cut -c1-500; bad 'أرشيفُ المتجر'; }; tail -1 $O/archive.log
 # رسالةُ «وصلت دفعتك» بملفّها: يلزمها c16/hooks.py وc16/up.sh start
 if [ -n "${C15_WHATSAPP:-}" ]; then node --no-warnings c15/whatsapp.mjs $O/whatsapp | tail -2 && "$PY" c15/whatsapp.py $O/whatsapp || bad 'ملفُّ وصلت دفعتك'; fi
 [ -z "${C15_NODE_VERSION:-}" ] || bash c15/build.sh stop

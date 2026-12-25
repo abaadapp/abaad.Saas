@@ -49,8 +49,10 @@ export async function create(a: Api, { customer, invoice, amount: asked, descrip
   if (amount <= 0) throw new Refused(t('مبلغ الرابط يجب أن يكون أكبر من صفر.'))
   const g = await gateway(a)
   if (!g) throw new Refused(t('أكمل إعداد Paymob أولًا.'))
-  const base = invoice?.currency || (await x.one('select code from currencies where business_id = $1 and is_base = true limit 1', [bid]))?.code || String((await x.one("select value from settings where business_id = $1 and key = 'currency' limit 1", [bid]))?.value ?? '').trim()
-  const currency = (/^[A-Za-z]{3}$/.test(base) ? base : 'OMR').toUpperCase()
+  // ‎Money::of‎: رمزُ العملة الأساس كما هو في صفّها، وإلّا فالإعدادُ إن كان ثلاثةَ أحرفٍ لاتينيّة. وعملةُ الفاتورة كما خُتمت عليها ولو لم تكن رمزًا — والبوّابةُ تردّها
+  const upper = (v: string) => v.replace(/[a-z]+/g, (m) => m.toUpperCase()), row0 = invoice?.currency ? null : await x.one('select code from currencies where business_id = $1 and is_base = true limit 1', [bid])
+  const set = invoice?.currency || row0 ? '' : upper(String((await x.one("select value from settings where business_id = $1 and key = 'currency' limit 1", [bid]))?.value ?? '').trim())
+  const currency = upper(invoice?.currency || (row0 ? row0.code : /^[A-Z]{3}$/.test(set) ? set : 'OMR'))
   const expires = now().plus({ days: days ?? DAYS }).endOf('day').startOf('minute')
   const reference = 'pay-' + Array.from({ length: 32 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[randomInt(36)]).join('')
   const description = blank(said) ? null : strLimit(said!.trim(), 250, '')

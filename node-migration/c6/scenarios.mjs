@@ -4,6 +4,7 @@ import forms from './scenarios_forms.mjs'
 import policies from './scenarios_policies.mjs'
 import rounding from './scenarios_rounding.mjs'
 import once from './scenarios_once.mjs'
+import gaps from './scenarios_gaps.mjs'
 export const FIELDS = ['amount_cents', 'created_at', 'currency', 'error_occured', 'has_parent_transaction', 'id', 'integration_id', 'is_3d_secure', 'is_auth', 'is_capture', 'is_refunded', 'is_standalone_payment', 'is_voided', 'order.id', 'owner', 'pending', 'source_data.pan', 'source_data.sub_type', 'source_data.type', 'success']
 /** إشعارُ Paymob موقَّعًا بسرّ المتجر الوهميّ؛ `sign: false` توقيعٌ لا يطابق */
 export function notice(link, more = {}, { sign = true, secret = `c6-hmac-${link?.bid}` } = {}) {
@@ -419,6 +420,7 @@ export default function scenarios(id, { lab = false } = {}) {
   // جلسةٌ فيها موظّفُ صندوقٍ لم يعد موجودًا: ما ينساه Laravel من الجلسة يُنسى
   add('cashier/حُذف وبقي في الجلسة', 'admin_a', [credit('today', 10, 0.4), collect('today', 5), deliver('fresh', { [id.fresh[0]]: 1 }), cancel('draft')], { before: folded, session: { pos_cashier_id: 999999 } })
   rounding(add, { post, get })
+  gaps(id, add, { post, put, get, notice, en })
   if (lab) { S.length = 0; policies(id, add, { post, put, get, notice }) } // ما خلف السياسات وحده (policies.mjs)
   return S
 }

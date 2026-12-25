@@ -16,6 +16,7 @@ import { PhpArray } from '../core/validation/php.js'
 import { csrfOk } from '../t4/session_write.js'
 import { phpJson } from '../t5/php.js'
 import { abortPage, platformGuard, type Kind } from '../t12/guard.js'
+import { throttled } from '../website/throttle.js'
 import { NotPortedData, platformShared } from '../t12/panel_props.js'
 import { featureMapNoBusiness, pinNormalizedUrl, platformCurrency } from '../t12/shared.js'
 import { Forbidden, HttpAbort, NotFound, withP, type P } from './support/ctx.js'
@@ -47,7 +48,9 @@ function withoutSecrets(request: Req): void {
 }
 /** رسالةُ ModelNotFoundException */
 export const missing = (e: NotFound): string => { const id = e.id ?? ''; return `No query results for model [App\\Models\\${MODEL[e.message] ?? e.message}]${id === '' ? '.' : ' ' + id}` }
-export async function platform(ctx: HttpContext, handler: Handler, kind: Kind = 'super'): Promise<unknown> {
+/** حدُّ الطلبات المعلَنُ للمسار في المانيفست (`throttle:N,M`) يسبق حارسَ الدور كما في Laravel: يُعدّ المرفوضُ صلاحيّةً، ولا يُعدّ ضيفٌ ولا رمزٌ خاطئ. وما لا حدَّ له يمضي */
+export const platform = (ctx: HttpContext, handler: Handler, kind: Kind = 'super'): Promise<unknown> => throttled(ctx, () => entered(ctx, handler, kind))
+async function entered(ctx: HttpContext, handler: Handler, kind: Kind): Promise<unknown> {
   const write = !['GET', 'HEAD'].includes(ctx.request.method()), wantsJson = expectsJson((n) => ctx.request.header(n))
   if (write) { const a = await resolveLaravelAuth(ctx.request.header('cookie')); if (!csrfOk(ctx, a.session)) return ctx.response.header('Cache-Control', 'no-cache, private'), sendError(ctx, 'ar', 419, 'CSRF token mismatch.') }
   const g = await platformGuard(ctx, ctx.route!.name!, kind)

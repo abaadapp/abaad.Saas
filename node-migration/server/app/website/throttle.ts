@@ -49,7 +49,9 @@ export async function throttle(signatureSource: number | string, prefix: string,
     if (row) { hits = unser(row.value) + 1; await c.query('update cache set value = $2 where key = $1', [key, ser(hits)]) }
     await c.query('commit')
   } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
-  if (!added && hits === 1) await db.query('update cache set value = $2, expiration = $3 where key = $1', [key, ser(1), now() + decay])
+  if (!added && hits === 1) await db.query('update cache set expiration = $3 where key = $1 and value = $2', [key, ser(1), now() + decay]) // ولا يُعاد العدّادُ إلى 1 إن زاده غيرُه بينهما
+  // دفعةٌ في لحظةٍ واحدة تقرأ كلُّها العدّادَ قبل أن يزيد فتمرّ: الحكمُ للعدّ نفسِه وهو تحت قفل صفّه. (Laravel يمرّر فوق الحدّ بعدد عمّاله وحدَه؛ وعمليّةُ Node واحدةٌ بلا سقف)
+  if (hits > maxAttempts) return { limited: true, limit: maxAttempts, retryAfter: Math.max(0, ((await getLive(key + ':timer')) ?? now() + decay) - now()) }
   const used = (await getLive(key)) ?? 0
   return { limited: false, limit: maxAttempts, remaining: Math.max(0, maxAttempts - used) }
 }
@@ -74,6 +76,8 @@ export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number
   const json = expectsJson((n) => ctx.request.header(n))
   return ctx.response.status(429).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: 'Too Many Attempts.' }) : (K.TOO_MANY as any)[locale])
 }
+/** صفحةٌ كاملةٌ رُفضت تبقى «السابقة» في الجلسة كما يكتبها StartSession، فيعود إليها back() */
+const visited = (ctx: HttpContext) => (ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: ctx.route!.name! } : null)
 /** يلي auth مباشرةً في أولويّة Laravel: يُحسب المرفوضُ صلاحيّةً أيضًا، ولا يُحسب ضيفٌ ولا رمزُ CSRF خاطئ */
 export async function throttled(ctx: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
   const limit = limitOf(ctx.route!.name!)
@@ -83,7 +87,7 @@ export async function throttled(ctx: HttpContext, next: () => Promise<unknown>):
   const v = await throttle(Number(user.id), limit[2], limit[0], limit[1])
   if (v.limited) {
     // الجلسةُ تُحفظ بعد الرفض أيضًا: يُعمَّر وميضُها وتُجدَّد كعكتاها
-    if (sid && (await touchAndAge(sid, seenFlash(session), null))) refreshCookies(ctx, cookies)
+    if (sid && (await touchAndAge(sid, seenFlash(session), visited(ctx)))) refreshCookies(ctx, cookies)
     return tooMany(ctx, v, await localeFor(user, session))
   }
   ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))

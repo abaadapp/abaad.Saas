@@ -60,14 +60,48 @@ const scenarios = () => {
   add('عطبٌ ومضت نصفُ الساعة', [buy(), broken, notice(), mended, { sql: "update store_payment_intents set paid_at = paid_at - interval '31 minutes' where reference !~ 'seed'" }, notice(), plain])
   add('مبذورةٌ رُدّت: ختمُ المتاجر', notice({ success: false }, { seeded: true }))
   add('نفد بعد الدفع ثمّ يُعاد الإشعار', [buy(), { sql: 'update products set quantity = 0 where business_id = 5; update branch_stocks set quantity = 0 where business_id = 5' }, notice(), notice()])
+  // ── الردُّ لا يُنشئ طلبًا (abaadapp/abaad.Saas#493): سبق دفعتَه، أو وحده، أو تكرّر، أو بأجزاء — والمبلغُ من النيّة نفسِها
+  const later = { has_parent_transaction: true, created_at: '2026-12-23T10:30:00.000000' }, back = (more = {}) => notice({ id: 9100, ...later, ...more }), part = (cents, no = 9101) => back({ id: no, amount_cents: cents })
+  const marked = notice({ is_refunded: true }), voided = notice({ is_voided: true })
+  for (const [name, steps, must] of [['كاملٌ وحده', [back()]], ['كاملٌ مكرّر وحده', [back(), back(), back()]], ['جزئيٌّ وحده', [part(1005)]], ['جزآن وحدهما', [part(1005), part(2000, 9102), part(1005)]], ['والوسمُ بلا دفعة', [back(), marked, back()]],
+    ['ثمّ الدفعة', [back(), notice(), notice(), back()]], ['موسومةٌ ثمّ الدفعة', [marked, notice()]], ['ملغاةٌ ثمّ الدفعة', [voided, notice()]], ['فالوسمُ فالدفعة', [back(), marked, notice(), marked]],
+    ['بعد الطلب', [notice(), back(), back(), notice()], 1], ['بعد الطلب ووسمُه', [notice(), marked, back(), marked], 1], ['جزئيٌّ بعد الطلب ثمّ وسمُه', [notice(), part(1005), marked], 1], ['وسمُه ثمّ جزئيّ', [notice(), marked, part(1005)], 1], ['إلغاءٌ بعد الطلب', [notice(), voided, voided], 1],
+    ['جزئيٌّ ثمّ الدفعة', [part(1005), notice(), part(1005)], 1], ['وسمٌ وجزئيٌّ ثمّ الدفعة', [marked, part(1005), notice()], 1], ['موسومةٌ فدفعةٌ فجزئيّ', [marked, notice(), part(1005)]], ['وسمُ عمليّةٍ أخرى ثمّ الدفعة', [notice({ id: 9300, is_refunded: true }), notice()], 1], ['وسمُ عمليّةٍ أخرى بعدها', [notice(), notice({ id: 9300, is_refunded: true })], 1],
+    ['محاولةٌ قبلها أُلغيت', [back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice({ id: 9200, is_voided: true }), notice(), back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' })], 1], ['وقتُه لا يُقرأ', [back({ created_at: 'zz' }), notice()]], ['لم يتمّ ثمّ الدفعة', [back({ success: false }), back({ pending: true }), back({ amount_cents: 0 }), back({ currency: 'USD' }), back({ id: '' }), notice()], 1]])
+    add(`ردٌّ ${name}`, [buy(), ...steps], must ? { must: 'orders' } : {})
+  add('ردٌّ كاملٌ يُحرّر الكوبون وجزئيٌّ يُبقيه', [buy({ promo: 'ONCE' }), back(), buy({ promo: 'ONCE', phone: '92223344' }), part(1005), notice()], { must: 'orders' })
+  add('ردٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, plain, back(), notice()])
+  add('ردٌّ جزئيٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, part(1005), notice()], { must: 'orders' })
+  add('ردٌّ طلبناه نحن يعود', [buy(), { sql: "update store_payment_intents set status = 'paid', provider_transaction_id = '9001', paid_at = now(), refund_status = 'sent', refund_error = 'تبدّل المبلغ', provider_refund_id = '9100', refunded_at = '2026-12-23 11:00' where reference !~ 'seed'" }, back(), back()])
+  add('التقاطُ دفعةٍ محجوزة', [buy(), notice({ has_parent_transaction: true, is_capture: true })], { must: 'orders' })
   return S
+}
+/** الدفعةُ وردُّها معًا موزّعين على النظامين وقاعدةٍ واحدة: لا طلبان، ولا مالٌ عاد ولم يُقل، ولا رفٌّ بلا طلبه */
+async function together(rounds) {
+  const { L, N, fetchPage, state } = await import('../c9/world.mjs'), defs = scenarios()[0], bad = []
+  const send = async (base, step) => { const { path, body, headers } = step.make ? { ...step, ...(await step.make()) } : step; return (await fetchPage(base, null, path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } })).status }
+  const count = async () => (await q("select (select count(*) from orders where business_id = 5)::int o, (select coalesce(sum(quantity), 0) from products where business_id = 5)::float s, (select count(*) from journal_entries where business_id = 5 and source = 'sale')::int e"))[0]
+  for (let r = 1; r <= rounds; r++) {
+    await state.restoreBaseline(); for (const sql of defs.before) await q(sql); await (await import('../c9/world.mjs')).stub(defs.stub)
+    await q("delete from cache where key like '%:timer' or value ~ '^i:'")
+    const was = await count(), bought = await send(r % 2 ? L : N, defs.steps[0]), some = r % 4 === 0, child = notice({ id: 9100, has_parent_transaction: true, created_at: '2026-12-23T10:30:00.000000', ...(some ? { amount_cents: 1005 } : {}) })
+    const steps = [notice(), child, notice({ is_refunded: true }), ...(r % 3 ? [] : [notice(), child])], ready = await Promise.all(steps.map(async (x) => ({ ...x, ...(await x.make()), make: null })))
+    const got = await Promise.all(ready.map((x, i) => send((r >> (i % 3)) & 1 ? L : N, x))), is = await count()
+    const [i] = await q("select status, provider_transaction_id t, refund_status r, order_id o, gateway_returns g from store_payment_intents where reference !~ 'seed' order by id desc limit 1"), kept = Object.keys(typeof i.g === 'string' ? JSON.parse(i.g) : (i.g ?? {})).sort().join()
+    const made = is.o - was.o, faults = [bought !== 200 && `الشراء ${bought}`, i.status !== 'paid' && i.status, i.t !== '9001' && `ثبتت بـ${i.t}`, kept !== '9001,9100' && `حُفظ ${kept}`, made > 1 && 'طلبان', made !== (i.o === null ? 0 : 1) && 'طلبٌ بلا نيّته', is.e - was.e !== made && 'قيدٌ بلا طلبه', (made ? is.s >= was.s : is.s !== was.s) && `الرفّ ${was.s}→${is.s}`,
+      i.r !== 'sent' && !(some && i.o === null) && `الردُّ لم يُقل (${i.r})`].filter(Boolean)
+    if (faults.length) bad.push(r)
+    console.log(`${faults.length ? 'FAIL' : 'PASS'}  الدفعةُ وردُّها ووسمُها معًا على نظامين — ${r}${some ? ' (جزئيّ)' : ''} [${got}] ${made ? 'طلبٌ منبَّهٌ عليه' : 'لا طلب'} ${faults.join('؛ ')}`)
+  }
+  return bad.length
 }
 const F = 'store_intents.ts', MUTANTS = [
   [F, 'gateway && verified(o, hmac, R.s(gateway.getAttribute(\'hmac_secret\')))', 'gateway', 'توقيعٌ'], [F, 'if (gateway && verified', 'if (verified', 'البوّابةُ'], [F, 'if (pending && success) return // معلَّقةٌ بانتظار التأكيد', '', 'معلَّقةٌ تنتظر'],
-  [F, 'if (!success || pending || voided || back)', 'if (pending || voided || back)', 'مردودةٌ'], [F, '|| voided || back) {', '|| back) {', 'أُلغيت'], [F, '|| voided || back) {', '|| voided) {', 'استُرجعت'], [F, 'if (back)', 'if (false)', 'استُرجعت'], [F, 'got > 0 && got < wanted', 'false', 'استُرجعت'], [F, "intent.getAttribute('refunded_at') ?? F.now()", 'null', 'استُرجعت'],
-  [F, '        .save()\n    return CouponLimits.releaseReservation(intent)', '        .save()', 'مردودةٌ,أُلغيت'], [F, "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return CouponLimits.releaseReservation(intent)", "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return", 'مبلغٌ'],
+  [F, 'if (!success || pending || voided || back)', 'if (pending || voided || back)', 'مردودةٌ'], [F, '|| voided || back) {', '|| back) {', 'أُلغيت'], [F, '|| voided || back) {', '|| voided) {', 'استُرجعت'], [F, 'if (back || voided) return', 'if (back) return', 'ملغاةٌ'], [F, 'if (back || voided) return', 'if (voided) return', 'استُرجعت'], [F, 'R.fromJs(o), back)', 'R.fromJs(o), !back)', 'ردٌّ'],
+  [F, "flag(o, 'has_parent_transaction') && ", '', 'مدفوعٌ'], [F, " && !flag(o, 'is_capture')", '', 'التقاطُ'], [F, "text(o, 'id') !== R.s(intent.getAttribute('provider_transaction_id'))", 'true', 'التقاطُ'], [F, "await IntentRefunds.before(intent, String(get(o, 'created_at') ?? ''))", '', 'محاولةٌ قبلها'],
+  [F, 'back)\n    return CouponLimits.releaseReservation(intent)', 'back)', 'مردودةٌ'], [F, "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return CouponLimits.releaseReservation(intent)", "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return", 'مبلغٌ'],
   [F, 'got !== wanted ||', '', 'مبلغٌ'], [F, "text(o, 'currency').toUpperCase() !== R.s(intent.getAttribute('currency')).toUpperCase()", 'false', 'عملةٌ'], [F, "text(o, 'currency').toUpperCase()", "text(o, 'currency')", 'عملةٌ'],
-  [F, "    .whereNull('provider_transaction_id')\n", '', 'عمليّةٌ'], [F, "if (!(await Intent.query().where('provider_transaction_id', transaction).exists())) throw e", 'throw e', 'الرقمُ'], [F, "['status', Intent.PAID], ", '', 'مدفوعٌ'],
+  [F, "      .whereNull('provider_transaction_id')\n", '', 'عمليّةٌ'], [F, "if (!(await Intent.query().where('provider_transaction_id', transaction).exists())) throw e", 'throw e', 'الرقمُ'], [F, "['status', Intent.PAID], ", '', 'مدفوعٌ'],
   [F, "intent.getAttribute('provider_transaction_id') !== transaction ||", '', 'رقمٌ آخر'], [F, '|| !R.t(await PaidIntents.isRetryable(intent))', '', 'نصفُ'], [F, 'if (claimed === 0) {', 'if (claimed === 0) return\n  if (false) {', 'بالرقم نفسه'], [F, 'await PaidIntents.fulfil(intent)', '', 'مدفوعٌ'], [F, 'await stamp(x.wrote!, 0)', '', 'مبذورةٌ'],
   ['paymob_webhook.ts', 'if (await storeNotice(ctx, request, o, hmac)) return ok()', '', 'مدفوعٌ'],
 ]
@@ -76,6 +110,9 @@ if (process.argv.includes('--mutants')) {
   await world(['visitor'], async () => (failed = await mutate(MUTANTS, async (scope) => { for (const def of scenarios().filter((d) => scope.split(',').some((w) => d.name.includes(w)))) if (!(await run(def)).ok) return def.name; return false })))
   process.exit(failed ? 1 : 0)
 }
-await world(['visitor'], async () => { for (const def of scenarios().filter((d) => d.name.includes(want))) { const r = await run(def); n++; if (!r.ok) failed++; print(r) } })
+await world(['visitor'], async () => {
+  if (process.argv.includes('--together')) return void ([n, failed] = [16, await together(16)])
+  for (const def of scenarios().filter((d) => d.name.includes(want))) { const r = await run(def); n++; if (!r.ok) failed++; print(r) }
+})
 console.log(`${failed ? 'FAIL' : 'PASS'}  [c6] إشعارُ دفع طلب المتجر — ${n} سيناريو، ${failed} مختلف`)
 process.exit(failed ? 1 : 0)

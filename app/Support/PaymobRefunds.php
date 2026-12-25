@@ -106,6 +106,11 @@ final class PaymobRefunds
                 return false;
             }
 
+            // محاولةٌ أخرى على الرابط أُلغيت بعد أن دُفع بغيرها — لا تُنسب إلى هذه الدفعة، سبقتها أو لحقتها
+            if ($transactionId !== '' && $transactionId !== (string) $locked->provider_transaction_id) {
+                return true;
+            }
+
             if (($meta['provider_refund'] ?? null) !== $kind) {
                 $locked->forceFill(['meta' => ['provider_refund' => $kind] + $meta])->save();
 

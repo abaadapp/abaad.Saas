@@ -255,15 +255,23 @@ class APaymobRefundIsNeverBookedAsACollectionTest extends TestCase
         ];
     }
 
-    /** ومن دفع ثانيةً بعد إلغاء محاولته الأولى لا يُقال عن دفعته «رُدّت» */
-    public function test_a_voided_first_try_says_nothing_about_the_payment_that_followed_it(): void
+    /** محاولةٌ أخرى أُلغيت — قبل الدفعة أو بعدها — لا يُقال بها عن الدفعة «رُدّت» */
+    #[DataProvider('otherTries')]
+    public function test_another_voided_try_says_nothing_about_the_payment(bool $before): void
     {
         $link = $this->link();
-        $this->hook($this->obj($link, ['id' => 6999, 'is_voided' => true]));
-        $this->send($link, 'paid');
+        $voided = fn () => $this->hook($this->obj($link, ['id' => 6999, 'is_voided' => true]));
+        $before ? $voided() : $this->send($link, 'paid');
+        $before ? $this->send($link, 'paid') : $voided();
 
         $this->assertCount(1, $this->books()['payments']);
+        $this->assertArrayNotHasKey('provider_refund', (array) $link->fresh()->meta);
         $this->assertSame(0, PaymobRefunds::awaiting($this->shop->id)['cases']);
+    }
+
+    public static function otherTries(): array
+    {
+        return ['قبلها' => [true], 'بعدها' => [false]];
     }
 
     /** القبضُ اللاحقُ لإذنٍ سابقٍ له أصلٌ — وهو مالٌ دخل */

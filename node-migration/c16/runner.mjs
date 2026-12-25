@@ -99,7 +99,7 @@ async function send(baseUrl, step, dflt, prev = []) {
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
     if (step.ripe) await q('update jobs set available_at = 0')
-    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
+    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, env: { ...process.env, ...step.env } }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }

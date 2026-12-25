@@ -131,6 +131,8 @@ Every step on one commit, in five slots. It is the first round with the four wor
 
 **Finding 35, the shop's website kept the old type of the employee's permission list** after #482: one generated file was not generated again. The runtime already knew the new type. Seen by c9's check that the generated code equals its source. Fixed after the pin (`aca64e9e3`).
 
+**#490 and #491 are in `main` and deployed (owner's approval, 25 Dec):** v6.762 (`3fc7032ce`) and v6.763 (`de09eba76`), CI 26 of 26 on each exact tree, health 200 after each. They close finding 20 in Laravel: one invoice for a pack approved several times at once, and no two platform invoices with one number. Node's halves are merged here (`f3c1a8d02`). Checked against the new Laravel in an isolated place: a pack approved three times at once, approved and cancelled at once, and five races for the invoice number: same result on both sides. Round 13 itself runs against Laravel 4d959ddb8; the reruns use `de09eba76`.
+
 **Not ported, by decision or by nature:** permanent deletion (`purge:check`, `PurgeBusiness`); a remote disk (S3) for archives and backups: Node has no client, says the archive failed, and never says a copy went out; the manual tools of `images:optimize`.
 
 ## Round 10 and its reruns — CLOSED on 2026-12-25, no strict count

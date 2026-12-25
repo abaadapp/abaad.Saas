@@ -228,4 +228,9 @@ export const VERDICTS = [
   ["expenses/supplier_purchases.ts", "'select sourceable_id, number from journal_entries", null, "The id comes from a row of this shop that was read with its business_id: the second filter changes nothing. The first read is covered by the neighbour scenarios."],
   ["expenses/supplier_purchases.ts", "'select * from supplier_settlements", null, "The id comes from a row of this shop that was read with its business_id: the second filter changes nothing. The first read is covered by the neighbour scenarios."],
   ["expenses/supplier_purchases.ts", "f && f !== '0'", null, "displayName() skips empty parts and '0' and ends in a fixed text; the cash leaf has a fixed name."],
+  ["support/sheet.ts", "i > LIMITS.columns", null, "SheetFilter counts only the cells outside 50,000 rows and 100 columns: asking about one more cell inside changes nothing."],
+  ["support/sheet.ts", "first > LIMITS.rows", "true", "SheetFilter counts only the cells outside 50,000 rows and 100 columns: asking about one more cell inside changes nothing."],
+  ["support/sheet.ts", "r > LIMITS.rows", "true", "SheetFilter counts only the cells outside 50,000 rows and 100 columns: asking about one more cell inside changes nothing."],
+  ["support/sheet.ts", "r - 1", "(r + 1)", "Every cell asked about here is outside the limits by its other coordinate, or stays on the same side of the limit."],
+  ["support/sheet.ts", "c - 1", "(c + 1)", "Every cell asked about here is outside the limits by its other coordinate, or stays on the same side of the limit."],
 ]

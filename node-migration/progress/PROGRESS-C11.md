@@ -1,9 +1,17 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-24 21:24 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-25 06:36 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
+**Round 9 (central), c11 red:** C13 names one cause, an old route table put back in one test slot (`/admin/expenses` 500 for a shop with settlements). No fault of this section's code.
+
+**XLSX reader, two defects of mine**, found by following C14's finding on its own reader (cell `A0`):
+- **Described columns were ignored.** Nearly every workbook saved by Excel has `<cols>`. Laravel's table is as wide as the last column with a width, hidden, collapsed or grouped; columns described after the 100th count against the 1 000 probes and can refuse the file; a column after 16 384 makes it unreadable. Node returned a narrower table, or accepted a file that Laravel refuses. No supplier was imported with a wrong value in the compared cases: the extra columns are empty.
+- **Unusual cell addresses** (`B$1`, `b1`, `B01`, `$B1`, `B`, a formula in row 0) were read by position; now as Laravel reads or refuses them.
+
+The reader also serves C7's bank statement. Proof: `limits` 527 vectors (was 126), `xlsxFormulas` 668, `named` 2 052, `formats` 2 075, `sheet` 477, `trailing` 1 539, `xlsFormulas` 753, C7's own 22 290: 0 different. Import scenarios 51, two of them new with `<cols>`: 0 different. Mutants of `support/sheet.ts` and `sheet/cell.ts`: 394, 362 killed; of the 32 left 17 have a reason in `c11/mutants-verdicts.mjs`, and 15 are in lines that C7 added (`e7e1d8fb1`: `float14`, `#NULL!`), not judged here. `c11/MUTANTS.md` was not generated again: `expenses/store.ts` (C13) has had no mutation run.
+
 **Laravel #482 (database error text hidden), reported by C7**: ported. `runtimeMessage()` in `purchases/ctx.ts` gives `Refusal::message`'s text, translated, and writes the database error with its code to the server log only. The two `SQLSTATE` masks in the scenarios are gone; both scenarios now compare the text itself. Run against Laravel with #482 on the tree of `migration/integration` (`49ecac727`): the 391 scenarios of the groups that pass through a refusal, 390 equal at once; the other one differed only because the test copy built Node's dictionary from an old `lang/en.json`, and is equal after that file was updated. The other groups were not run again: C7 found them equal on the same reference (994 of 996, the two being these). C11-1 is closed.
 
 **Correction: response headers were not fully compared (C13's message of 17:40 UTC).** Every "0 differences" for writes written here before this entry left out header differences on answers below 400. Three gaps, all closed in `c11/`:
@@ -121,9 +129,10 @@ Older findings, unchanged:
 - `reports/http.ts` keeps `stalePage`/`staleExport` private and has only the "required" policy; I copied the page into `purchases/stale_export.ts` for the "documents" policy. Please export it so the copy can go.
 
 ## 8. Hooks needed in shared files
-- **Response headers**: on this branch Node sends no `X-Frame-Options`, `X-Content-Type-Options` (files excepted), `Referrer-Policy` or `Cache-Control` for the merchant's pages. `sealHeaders` (C4) on `migration/integration` adds them. This branch must not be served without that merge.
+- **Response headers** (closed: this branch now contains `migration/integration`): on this branch Node sent no `X-Frame-Options`, `X-Content-Type-Options` (files excepted), `Referrer-Policy` or `Cache-Control` for the merchant's pages. `sealHeaders` (C4) on `migration/integration` adds them. This branch must not be served without that merge.
 - **`auto/lib.mjs`, for C13**: line `if (a !== b && (l.status < 300 || l.status >= 400))` still skips `content-type` on redirects, on `migration/integration` too, and `vary` is never compared. `c11/world.mjs` and `headerDiffs` in `c11/runner.mjs` show one way to take all headers.
 - **Route map in the build (`t4/data/ziggy.json`; agreed with C13)**. The tracked file is old (1 009 routes, lacks `admin.purchases.settlements.show`): a server that uses it answers 500 on `/admin/expenses` for a shop with settlements. Written here: `t4/ziggy.php` (makes the map from Laravel's code, no database, no seed), `server/scripts/check-ziggy.mjs` (every literal `routeUrl('…')` name in `server/app` is in the map, else exit 1; computed names are not seen), and a check in `deploy/app2/scripts/app2-seed.sh` that this run wrote the map.
+  **State 2026-12-25:** the standalone package (`deploy/standalone/build.sh`, C13) runs the check, so the final build is covered. Still open for the app2 bundle only:
   **For the coordinator, in `.github/workflows/app2-build.yml`**, step "Assemble", after the loop that fills `bundle/harness`:
   ```yaml
           php node-migration/t4/ziggy.php "$PWD/bundle/laravel" bundle/harness/t4/data/ziggy.json

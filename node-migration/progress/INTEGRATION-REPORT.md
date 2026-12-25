@@ -108,6 +108,12 @@ Every step again on one commit, because round 9's pin lacks the fixes below. **O
 
 Slots 2 to 5 got these files at 03:46 UTC, for the steps not started then: `runtime/core.ts`, `auto/lib.mjs`, `c4/`, `c16/guard.mjs`. The red steps run again afterwards and are labelled as reruns.
 
+**Reruns** started at 05:58 UTC on `ea7fbc92d`, for the steps that were red. C11's `a470cda46` (its spreadsheet reader now follows described columns and odd addresses as Laravel does) went into slot 5 at 06:40 UTC, before c11 started there.
+
+**Finding 28, the network stubs were shared:** all five slots used one port for the payment and Google stub, so a slot could read its neighbour's calls. This made c9 and c14conv red in round 10 and may have touched them, c6 and c16 in earlier rounds. Each slot now has its own ports.
+
+**Finding 29:** orders showed the merchant the database's own error text, and the till a wrong sentence; both now follow #482.
+
 ## Round 9 — 2026-12-25 01:55 UTC — COMPLETE (code `b4cba04dc`)
 
 | strict count | round 8 | round 9 |

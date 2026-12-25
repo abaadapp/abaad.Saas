@@ -76,7 +76,7 @@ const scenarios = () => {
   add('ردٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, plain, back(), notice()])
   add('ردٌّ جزئيٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, part(1005), notice()], { must: 'orders' })
   add('ردُّ محاولةٍ قبلها على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice()], { must: 'orders' })
-  add('ردٌّ ثمّ الأمرُ المجدول', [buy(), broken, notice(), mended, back(), { run: 'fulfil' }])
+  add('ردٌّ ثمّ الأمرُ المجدول', [buy(), broken, notice(), mended, back(), { run: 'fulfil' }, plain])
   add('ردُّ محاولةٍ قبلها ثمّ الأمرُ المجدول', [buy(), broken, notice(), mended, back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), { run: 'fulfil' }], { must: 'orders' })
   add('ردٌّ طلبناه نحن يعود', [buy(), { sql: "update store_payment_intents set status = 'paid', provider_transaction_id = '9001', paid_at = now(), refund_status = 'sent', refund_error = 'تبدّل المبلغ', provider_refund_id = '9100', refunded_at = '2026-12-23 11:00' where reference !~ 'seed'" }, back(), back()])
   add('التقاطُ دفعةٍ محجوزة', [buy(), notice({ has_parent_transaction: true, is_capture: true })], { must: 'orders' })

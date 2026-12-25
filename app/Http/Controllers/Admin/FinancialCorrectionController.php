@@ -7,6 +7,7 @@ use App\Models\FinancialCorrection;
 use App\Support\Demo;
 use App\Support\FinancialCorrections;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -100,7 +101,7 @@ class FinancialCorrectionController extends Controller
 
             return back()->withErrors(['correction' => $why])->with('toast', ['msg' => $why, 'type' => 'danger']);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['correction' => $e->getMessage()])->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->withErrors(['correction' => Refusal::message($e)])->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         return redirect()->route('admin.customerInvoices.show', $row->customer_invoice_id)

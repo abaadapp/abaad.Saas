@@ -27,6 +27,7 @@ use App\Support\Pagination;
 use App\Support\PaymentMethods;
 use App\Support\PayrollAccruals;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\ReportingPeriod;
 use App\Support\Sort;
 use App\Support\SupplierBillOverlap;
@@ -492,7 +493,7 @@ class ExpenseController extends Controller
         try {
             return CustomerPayments::accountFor($bid, $method, $given);
         } catch (\RuntimeException $e) {
-            throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+            throw ValidationException::withMessages(['bank_account_id' => Refusal::message($e)]);
         }
     }
 
@@ -575,12 +576,12 @@ class ExpenseController extends Controller
      */
     private function postingFailed(Throwable $e, ?string $fallback = null): string
     {
-        Activity::log('updated', 'تعذّر ترحيل قيد مصروف: '.$e->getMessage(), [
+        Activity::log('updated', 'تعذّر ترحيل قيد مصروف: '.Refusal::message($e), [
             'subject_type' => 'expense',
         ]);
 
         return $e instanceof \RuntimeException
-            ? $e->getMessage()
+            ? Refusal::message($e)
             : ($fallback ?? __('تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'));
     }
 

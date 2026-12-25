@@ -8,6 +8,7 @@ use App\Models\CustomerInvoice;
 use App\Support\Demo;
 use App\Support\PaymentLinks;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use App\Support\UncertainPaymentLink;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -75,7 +76,7 @@ class PaymentRequestController extends Controller
         } catch (UncertainPaymentLink $e) {
             throw ValidationException::withMessages(['payment_link' => $e->getMessage()]);
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+            throw ValidationException::withMessages(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -105,7 +106,7 @@ class PaymentRequestController extends Controller
         try {
             $link = PaymentLinks::create($bid, $customer, null, (float) $data['amount'], $data['description'] ?? null, auth()->id());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+            throw ValidationException::withMessages(['amount' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [

@@ -98,7 +98,29 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **C8's last item ended (`0e3956c8a`, tests only).** Mutants of the generated order code: 216, killed 195, left 21. C8 counts these as not proven: points held after a return (5), resizing boutique pieces on a correction (4), correcting a sale paid through Paymob (2), `CustomerInvoices` (1), `OrderLineRemovals` (1), the collect-on-delivery offer (2), and 6 that only choose what to lock. Its 15 new edit scenarios are equal, but round 9's pin does not contain them.
 
-## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), no numbers yet
+## Round 10 — RUNNING since 01:33 UTC on 2026-12-25 (code `8ea8c9fff`), no numbers yet
+
+Every step again on one commit, because round 9's pin lacks the fixes below. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.
+
+## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), c10 and c16 still to end
+
+What its red steps showed:
+
+**Finding 26, fixed after the pin: the customer portal and the old cart bridge could not be framed where Laravel allows it.** My header layer for the till wrote `X-Frame-Options: SAMEORIGIN` before the page had named who may frame it. The bridge is shown inside the shop's own site, so it would have stayed blank. Round 9's c8 (24 answers), c9 and c15's portal are red for this. After the fix c8's portal group has 131 scenarios, 0 different apart from one address without a route, which was the tool.
+
+**My mistake in slot 5:** a clean-up command put back an old route table, so `/admin/expenses` answered 500 for shops with supplier settlements. The code is right; c11's red comes from that. The standalone package builds its own table and checks it.
+
+| red step | cause |
+|---|---|
+| t5a, t11 | tool: expected Node not to send the shared props |
+| c2, c12, c3 | generated files out of date; c3's checker also expected `onOneServer` to be off |
+| c4, c5, c13shared | the activated till (finding 24); one clock second each in c4 and c13shared, one lock that did not hold in time in c4 |
+| c7 | tool: its patch of a shared file |
+| auto-get | tool: compared two PDF engines byte by byte; it now compares page counts, c15 compares the content |
+| auto-scn | two parallel requests in one session, the last answer wins; rows equal |
+| c9, c15 | finding 26, the owner's decided headers (ج٤-٩), and bell links with the built server's port |
+| c15 | also: the check that a cut row is caught did not find its sample; not explained |
+| c14 | two spoiled Excel files PHP reads and Node refuses; the `accrual/` scenarios of shop 5 could not set up their data. Sent to C14 |
 
 **Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.
 

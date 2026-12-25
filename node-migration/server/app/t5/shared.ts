@@ -83,7 +83,7 @@ export async function inTransit(bid: number) {
     )
   ).rows.filter((l: any) => Number(l.outstanding) > 0)
   const products: Record<string, number> = {}
-  for (const l of lines) products[String(l.product_id)] = (products[String(l.product_id)] ?? 0) + Number(l.outstanding)
+  for (const l of lines) products[String(l.product_id ?? '')] = (products[String(l.product_id ?? '')] ?? 0) + Number(l.outstanding)
   return {
     quantity: lines.reduce((s: number, l: any) => s + Number(l.outstanding), 0),
     value: roundN(lines.reduce((s: number, l: any) => s + (l.boutique_id ? 0 : Number(l.unit_cost) * Number(l.outstanding)), 0), 3),

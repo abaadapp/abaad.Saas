@@ -9,7 +9,7 @@
 import type { PoolClient } from 'pg'
 import type { LaravelRequest } from '../core/validation/index.js'
 import * as rules from '../core/validation/generated/admin_inventory_branch_transfer_controller.js'
-import { str, trim } from '../core/validation/php.js'
+import { str, toJs, trim } from '../core/validation/php.js'
 import { featureAllowed, featureRefusal, loadShop, type Queryable } from '../settings/business.js'
 import { Abort, back, modelNotFound, routeUrl, type Ctx, type Reply } from '../settings/http.js'
 import * as P from '../settings/permissions.js'
@@ -522,8 +522,9 @@ export async function inTransit(q: Queryable, bid: number) {
       [bid, MOVING]
     )
   ).rows.filter((l: Row) => outstanding(l) > 0)
-  const by: Record<number, number> = {}
-  for (const l of rows) by[Number(l.product_id)] = (by[Number(l.product_id)] ?? 0) + outstanding(l)
+  // صنفٌ حُذف نهائيًّا وهو في الطريق: مفتاحُه فارغٌ كما يجمعه Laravel (groupBy على null)
+  const by: Record<string, number> = {}, key = (l: Row) => String(l.product_id ?? '')
+  for (const l of rows) by[key(l)] = (by[key(l)] ?? 0) + outstanding(l)
   return {
     quantity: rows.reduce((s: number, l: Row) => s + outstanding(l), 0),
     value: Math.round(rows.reduce((s: number, l: Row) => s + (l.boutique_id !== null ? 0 : Number(l.unit_cost ?? 0) * outstanding(l)), 0) * 1000) / 1000,
@@ -572,7 +573,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const owner = P.isOwner(user)
   const isLicensed = await licensed(db, bid)
   const query = [...request.all.entries()].map(([k, v]) => [String(k), v === null ? null : str(v)] as [string, string | null])
-  const only = Object.fromEntries(['q', 'status', 'branch', 'from', 'to'].filter((k) => request.all.has(k)).map((k) => [k, request.input(k) === null ? null : request.input(k)]))
+  const only = Object.fromEntries(['q', 'status', 'branch', 'from', 'to'].filter((k) => request.all.has(k)).map((k) => [k, toJs(request.input(k))]))
   const branches = await all('select id, name from branches where business_id = $1 and deleted_at is null order by id', [bid])
   const url = `${c.http.request.protocol()}://${c.http.request.host()}${c.http.request.url()}`
   return {

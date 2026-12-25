@@ -3,7 +3,6 @@
 import { StorePaymentIntent } from './StorePaymentIntent.js'
 import { Order } from './Order.js'
 import { IntentRefunds } from './IntentRefunds.js'
-import { CouponLimits } from './CouponLimits.js'
 import { Business } from './Business.js'
 import { WebCheckout } from './WebCheckout.js'
 import { Paymob } from './Paymob.js'
@@ -23,10 +22,7 @@ return (R.t(R.prop($locked, "order_id")) ? (await Order.query().find(R.prop($loc
 if ((!R.same(R.prop($locked, "status"), StorePaymentIntent.PAID) || (R.prop($locked, "refund_status") != null))) {
 return null;
 }
-if (R.t(IntentRefunds.wholeBack($locked))) {
-IntentRefunds.stamp($locked);
-(await R.call($locked, "save", []));
-(await CouponLimits.releaseReservation($locked));
+if (R.t((await IntentRefunds.closed($locked)))) {
 return null;
 }
 $business = (await Business.query().find(R.prop($locked, "business_id")));

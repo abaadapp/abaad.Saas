@@ -9,15 +9,18 @@ import { FIELDS } from './scenarios.mjs'
 import { id, q, world } from '../c9/world.mjs'
 // خطوةُ C9 نصٌّ ثابت، وتوقيعُ الإشعار من النيّة التي أنشأها ما قبله: يُضاف إليها ما يُحسب وقتَه
 const source = readFileSync(resolve(POC, 'c9/runner.mjs'), 'utf8'), anchor = 'async function send(baseUrl, step, dflt, prev = []) {'
-if (!source.includes(anchor)) throw new Error('تبدّل c9/runner.mjs')
+const secret = 'const SECRET = { payload:'
+if (!source.includes(anchor) || !source.includes(secret) || /SECRET = \{[^\n]*\bdescription:/.test(source)) throw new Error('تبدّل c9/runner.mjs')
 const SHOWN = "async function shown(...a) { const r = await fetchPage(...a); if (r.json) r.json = JSON.parse(JSON.stringify(r.json).replaceAll('http://127.0.0.1:' + (process.env.C9_STUB_PORT ?? 8980) + '/oman.paymob.com', 'https://oman.paymob.com')); return r }\n"
 const file = resolve(OUT, 'buyer.mjs')
 writeFileSync(file, source.replace(anchor, SHOWN + anchor + '\n  if (step.make) step = { ...step, ...(await step.make()) }')
+  // ومرجعُ النيّة عشوائيٌّ في نصّ السجلّ كما هو في عموده
+  .replace(secret, "const SECRET = { description: (v) => v?.replace(/web-(\\d+)-[a-z0-9]{18}/g, 'web-$1-«r»') ?? v, payload:")
   // عنوانُ صفحة الدفع في Laravel المرجعيّ عنوانُ البديل (run.sh): يُقرأ كما يكتبه الإنتاج
   .replace('return fetchPage(', 'return shown(')
   .replaceAll('import.meta.dirname', JSON.stringify(resolve(POC, 'c9')))
-  .replace(/(from |import\()'(\.\.?\/)/g, (_, a, b) => `${a}'${b === './' ? '../../c9/' : '../../'}`))
-const { run, print } = await import(file)
+  .replace(/(from |import\()'(\.\.?\/)/g, (_, a, b) => `${a}'${b === './' ? '../../c9/' : '../../'}`) + '\nexport { send }\n')
+const { run, print, send } = await import(file)
 const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '', SECRET = 'hm_synthetic' // بذرةُ C9 (seed.d/30-front.php)
 /** إشعارُ آخر نيّة؛ `more` يبدّل حقولَه و`sign: false` توقيعٌ لا يطابق */
 const notice = (more = {}, { sign = true, which = 0, seeded = false } = {}) => ({
@@ -67,28 +70,30 @@ const scenarios = () => {
     ['ثمّ الدفعة', [back(), notice(), notice(), back()]], ['موسومةٌ ثمّ الدفعة', [marked, notice()]], ['ملغاةٌ ثمّ الدفعة', [voided, notice()]], ['فالوسمُ فالدفعة', [back(), marked, notice(), marked]],
     ['بعد الطلب', [notice(), back(), back(), notice()], 1], ['بعد الطلب ووسمُه', [notice(), marked, back(), marked], 1], ['جزئيٌّ بعد الطلب ثمّ وسمُه', [notice(), part(1005), marked], 1], ['وسمُه ثمّ جزئيّ', [notice(), marked, part(1005)], 1], ['إلغاءٌ بعد الطلب', [notice(), voided, voided], 1],
     ['جزئيٌّ ثمّ الدفعة', [part(1005), notice(), part(1005)], 1], ['وسمٌ وجزئيٌّ ثمّ الدفعة', [marked, part(1005), notice()], 1], ['موسومةٌ فدفعةٌ فجزئيّ', [marked, notice(), part(1005)]], ['وسمُ عمليّةٍ أخرى ثمّ الدفعة', [notice({ id: 9300, is_refunded: true }), notice()], 1], ['وسمُ عمليّةٍ أخرى بعدها', [notice(), notice({ id: 9300, is_refunded: true })], 1],
-    ['محاولةٌ قبلها أُلغيت', [back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice({ id: 9200, is_voided: true }), notice(), back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' })], 1], ['وقتُه لا يُقرأ', [back({ created_at: 'zz' }), notice()]], ['لم يتمّ ثمّ الدفعة', [back({ success: false }), back({ pending: true }), back({ amount_cents: 0 }), back({ currency: 'USD' }), back({ id: '' }), notice()], 1]])
+    ['محاولةٌ قبلها أُلغيت', [back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice({ id: 9200, is_voided: true }), notice(), back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' })], 1], ['محاولةٌ قبلها يُعرف ردُّها بعدها', [notice(), back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice({ id: 9200, is_voided: true }), back()], 1], ['وقتُه لا يُقرأ', [back({ created_at: 'zz' }), notice()]], ['بلا رقم عمليّة', [back({ id: '' }), back({ id: null })]], ['لم يتمّ ثمّ الدفعة', [back({ success: false }), back({ pending: true }), back({ amount_cents: 0 }), back({ currency: 'USD' }), back({ id: '' }), notice()], 1]])
     add(`ردٌّ ${name}`, [buy(), ...steps], must ? { must: 'orders' } : {})
   add('ردٌّ كاملٌ يُحرّر الكوبون وجزئيٌّ يُبقيه', [buy({ promo: 'ONCE' }), back(), buy({ promo: 'ONCE', phone: '92223344' }), part(1005), notice()], { must: 'orders' })
   add('ردٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, plain, back(), notice()])
   add('ردٌّ جزئيٌّ على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, part(1005), notice()], { must: 'orders' })
+  add('ردُّ محاولةٍ قبلها على ما ينتظر إعادةَ إنشائه', [buy(), broken, notice(), mended, back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), notice()], { must: 'orders' })
+  add('ردٌّ ثمّ الأمرُ المجدول', [buy(), broken, notice(), mended, back(), { run: 'fulfil' }])
+  add('ردُّ محاولةٍ قبلها ثمّ الأمرُ المجدول', [buy(), broken, notice(), mended, back({ id: 9201, created_at: '2026-12-23T09:50:00.000000' }), { run: 'fulfil' }], { must: 'orders' })
   add('ردٌّ طلبناه نحن يعود', [buy(), { sql: "update store_payment_intents set status = 'paid', provider_transaction_id = '9001', paid_at = now(), refund_status = 'sent', refund_error = 'تبدّل المبلغ', provider_refund_id = '9100', refunded_at = '2026-12-23 11:00' where reference !~ 'seed'" }, back(), back()])
   add('التقاطُ دفعةٍ محجوزة', [buy(), notice({ has_parent_transaction: true, is_capture: true })], { must: 'orders' })
   return S
 }
 /** الدفعةُ وردُّها معًا موزّعين على النظامين وقاعدةٍ واحدة: لا طلبان، ولا مالٌ عاد ولم يُقل، ولا رفٌّ بلا طلبه */
 async function together(rounds) {
-  const { L, N, fetchPage, state } = await import('../c9/world.mjs'), defs = scenarios()[0], bad = []
-  const send = async (base, step) => { const { path, body, headers } = step.make ? { ...step, ...(await step.make()) } : step; return (await fetchPage(base, null, path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } })).status }
-  const count = async () => (await q("select (select count(*) from orders where business_id = 5)::int o, (select coalesce(sum(quantity), 0) from products where business_id = 5)::float s, (select count(*) from journal_entries where business_id = 5 and source = 'sale')::int e"))[0]
+  const { L, N, state, stub } = await import('../c9/world.mjs'), defs = scenarios()[0], bad = []
+  const count = async () => (await q("select (select count(*) from orders where business_id = 5)::int o, (select coalesce(sum(quantity), 0) from products where business_id = 5)::float s, (select count(*) from journal_entries where business_id = 5 and source = 'مبيعات')::int e"))[0]
   for (let r = 1; r <= rounds; r++) {
-    await state.restoreBaseline(); for (const sql of defs.before) await q(sql); await (await import('../c9/world.mjs')).stub(defs.stub)
+    await state.restoreBaseline(); for (const sql of defs.before) await q(sql); await stub(defs.stub)
     await q("delete from cache where key like '%:timer' or value ~ '^i:'")
-    const was = await count(), bought = await send(r % 2 ? L : N, defs.steps[0]), some = r % 4 === 0, child = notice({ id: 9100, has_parent_transaction: true, created_at: '2026-12-23T10:30:00.000000', ...(some ? { amount_cents: 1005 } : {}) })
+    const was = await count(), bought = (await send(r % 2 ? L : N, defs.steps[0], 'visitor')).status, some = r % 4 === 0, child = notice({ id: 9100, has_parent_transaction: true, created_at: '2026-12-23T10:30:00.000000', ...(some ? { amount_cents: 1005 } : {}) })
     const steps = [notice(), child, notice({ is_refunded: true }), ...(r % 3 ? [] : [notice(), child])], ready = await Promise.all(steps.map(async (x) => ({ ...x, ...(await x.make()), make: null })))
-    const got = await Promise.all(ready.map((x, i) => send((r >> (i % 3)) & 1 ? L : N, x))), is = await count()
+    const got = await Promise.all(ready.map((x, i) => send((r >> (i % 3)) & 1 ? L : N, x).then((a) => a.status))), is = await count()
     const [i] = await q("select status, provider_transaction_id t, refund_status r, order_id o, gateway_returns g from store_payment_intents where reference !~ 'seed' order by id desc limit 1"), kept = Object.keys(typeof i.g === 'string' ? JSON.parse(i.g) : (i.g ?? {})).sort().join()
-    const made = is.o - was.o, faults = [bought !== 200 && `الشراء ${bought}`, i.status !== 'paid' && i.status, i.t !== '9001' && `ثبتت بـ${i.t}`, kept !== '9001,9100' && `حُفظ ${kept}`, made > 1 && 'طلبان', made !== (i.o === null ? 0 : 1) && 'طلبٌ بلا نيّته', is.e - was.e !== made && 'قيدٌ بلا طلبه', (made ? is.s >= was.s : is.s !== was.s) && `الرفّ ${was.s}→${is.s}`,
+    const made = is.o - was.o, faults = [bought !== 200 && `الشراء ${bought}`, i.status !== 'paid' && i.status, i.t !== '9001' && `ثبتت بـ${i.t}`, kept !== '9001,9100,payment' && `حُفظ ${kept}`, made > 1 && 'طلبان', made !== (i.o === null ? 0 : 1) && 'طلبٌ بلا نيّته', is.e - was.e !== made && 'قيدٌ بلا طلبه', (made ? is.s >= was.s : is.s !== was.s) && `الرفّ ${was.s}→${is.s}`,
       i.r !== 'sent' && !(some && i.o === null) && `الردُّ لم يُقل (${i.r})`].filter(Boolean)
     if (faults.length) bad.push(r)
     console.log(`${faults.length ? 'FAIL' : 'PASS'}  الدفعةُ وردُّها ووسمُها معًا على نظامين — ${r}${some ? ' (جزئيّ)' : ''} [${got}] ${made ? 'طلبٌ منبَّهٌ عليه' : 'لا طلب'} ${faults.join('؛ ')}`)

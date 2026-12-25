@@ -102,7 +102,7 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 ## Final round (13) — RUNNING, code pinned in the line below, Laravel = `main` 4d959ddb8 (v6.761, deployed)
 
-**Pin:** the last commit titled «C13: pin of the final round». Two earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps. The third start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
+**Pin:** the last commit titled «C13: pin of the final round». Three earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps; the third after four minutes, for C3's fix (`7f2d946b8`): the scheduler ran out of database connections and stopped in silence at the first minute 25 or 40. The fourth start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
 
 Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
 

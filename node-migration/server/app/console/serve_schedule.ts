@@ -9,9 +9,14 @@ import type { Def, Input } from './define.js'
 import { assertTestServer, say, stopper } from './guard.js'
 import { acquireLock } from './laravel_queue.js'
 import { useConfiguredTransport } from './mail.js'
+import { room, turns } from './room.js'
 import { type Entry, SCHEDULE, assertSharedLocks, dueAt, runOwned } from './schedule.js'
 import { sweepSessions } from './sweep.js'
 import { commands, nameOf, refusal, whenPasses } from './state.js'
+
+// أربعةُ أوامرَ معًا على الأكثر عبر الدقائق كلِّها، ولكلٍّ أربعُ وصلات، وأربعٌ للمطالبات
+const AT_ONCE = 4, turn = turns(AT_ONCE)
+room(AT_ONCE * 4 + 4)
 
 /** سطرُ الجدول ← مدخلُ الأمر */
 export function inputOf(def: Def, command: string): Input {
@@ -48,7 +53,8 @@ export async function minute(t: DateTime, owned: Entry[], stopped: () => boolean
   for (const e of dueAt(t)) {
     if (stopped()) break
     if (!owned.includes(e)) continue
-    if (e.background) behind.push(one(e, t, owned)); else await one(e, t, owned)
+    const run = () => turn(async () => { if (!stopped()) await one(e, t, owned) })
+    if (e.background) behind.push(run()); else await run()
   }
   await Promise.all(behind)
 }

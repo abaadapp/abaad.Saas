@@ -1,6 +1,92 @@
 # PROGRESS C3
 
-Updated: 2026-12-24 17:02 UTC · head: see `git log` · INBOX read up to 2026-12-23 20:10
+Updated: 2026-12-25 10:20 UTC · head: see `git log` · INBOX read up to 2026-12-25 08:56
+
+## 1. Test server: scheduler and worker (2026-12-25)
+
+For the separate test server only (`deploy/standalone`: synthetic data, no Laravel, no outside connection). Both are **off unless switched on by hand**, and refuse to start on production. Nothing here was started anywhere but on my isolated databases.
+
+| Piece | Where | Checked |
+|---|---|---|
+| `node ace node:schedule`, `node ace node:worker` | `console/serve_schedule.ts`, `serve_worker.ts`, `guard.ts` | real processes, `c3/serve.mjs`: 46 of 46 in this branch; 48 of 48 in the merged tree |
+| A whole day by Node's scheduler against the same Laravel commands at the same times (two days: an ordinary one, and the 1st of a month on a Monday) | `c3/scenarios/13-day.mjs` | 2 of 2, whole DB and mail, in the merged tree |
+| `backup:run` (C10's writer behind it) | `commands/backup_run.ts` | files name by name and content by content, `last-run.json`, output |
+| `pos:printing-watch` (C4's judgement behind it) | `commands/pos_printing_watch.ts` | stored fingerprint byte for byte, and the log line itself |
+| `invoices:remind` (C16's classes behind it; nobody had ported it) | `commands/invoices_remind.ts` | `whatsapp_messages` and `jobs` rows |
+| `NewOrderMail`, `WebsiteLeadMail` | `mail_jobs.ts`, `mail_templates.ts` | body, subject, sender, Reply-To; delivered to a local SMTP stub |
+| Expired sessions, hourly at :50 (Laravel does it by lottery on requests) | `sweep.ts` | same rows as Laravel's own `gc`; two schedulers sweep once |
+
+Results on 2026-12-25: 
+- **Merged tree** (local only, never pushed): all C3 scenarios **562 of 562** (1 declared debt: `subscriptions:notify` with a platform WhatsApp line). Handover of the new commands between the two systems, both directions: 0 failed.
+- **This branch**: scenarios 509 of 509 (4 declared debts), handover 243 + 243, two owners 46 of 46, functions 38,603, queue rows 8,292, schedule over 400 days 576,397 with 0 differences, inventory and constants pass, `tsc` 0 errors.
+- In the full `c3/run.sh` two things were red first and are fixed: a test clock of mine (`trash:purge/product-files`; the command itself was right), and the schedule check, which still expected Laravel **without** `onOneServer`; it now requires it on all 36 entries, as #486 made it. I re-ran the affected parts, not the whole script again.
+- **Mutation**: new commands and mail jobs 90 mutants, 88 killed, 2 equivalent with a reason. Guards of the two processes: 26 removed one at a time, 26 caught by `c3/serve.mjs` (`c3/serve-mutants.mjs`). One had survived first (the production database name, which `t4/env.ts` also refuses); the test now separates the two.
+- Not run: `run-all.sh`, and nothing on the test server itself.
+
+**A hang found and fixed (2026-12-25 10:45 UTC).** On C13's `integration` (`6625808f6`), with C14's and C16's entries in the schedule, Node's scheduler **stopped for good, silently, at the first minute :25 or :40**: three background conditions each held one of the pool's 4 connections and waited for a second. On the test server that is within the first hour. Fixed in `serve_schedule.ts`, `serve_worker.ts`, `room.ts`: at most 4 commands at once, 20 connections (8 for the worker), and a wait of a minute for a connection is an error that is said, not silence. `c3/serve.mjs` starts the scheduler just before both minutes: red before the fix, green after. **The scheduler unit must not be enabled without this commit.**
+
+On `integration` `6625808f6` + this branch's commits after `1c2529214` (they cherry-pick cleanly): 35 of 36 entries run, 10 of 11 jobs; `c3/serve.mjs` 48 of 48, the two whole days 2 of 2 with all 35, scenarios 562: 560 passed, and the 2 whole days that failed then on this hang pass now; two owners 46 of 46.
+
+The table below is this branch with `6fde83623`; C13 has since plugged in C14, C15 and C16. What each entry does on that server (printed by `c3/state.mjs` from the source the two processes read; merged tree `integration` `6fde83623` + this branch):
+
+| # | command | cron | condition | Node on the test server |
+|---|---|---|---|---|
+| 1 | `subscriptions:expire` | `10 0 * * *` |  | runs |
+| 2 | `instagram:refresh-tokens` | `30 4 * * *` |  | refused: waits for C16 |
+| 3 | `whatsapp:run-campaigns` | `* * * * *` | WhatsAppCampaigns::waiting | refused: waits for C16 |
+| 4 | `whatsapp:run-campaigns --templates` | `40 * * * *` | WhatsAppCampaigns::templatesWaiting | refused: waits for C16 |
+| 5 | `whatsapp:adopt-numbers` | `* * * * *` | WhatsAppSender::waiting | refused: waits for C16 |
+| 6 | `whatsapp:adopt-numbers --watch` | `25 * * * *` | WhatsAppSender::watching | refused: waits for C16 |
+| 7 | `instagram:answer-pending` | `*/5 * * * *` | InstagramPlatform::mode !== off | refused: waits for C16 |
+| 8 | `payment-links:expire` | `0 * * * *` |  | runs |
+| 9 | `customer-invoices:reconcile-preparations` | `*/10 * * * *` |  | runs |
+| 10 | `customer-invoices:reconcile-loyalty` | `*/10 * * * *` |  | runs |
+| 11 | `backup:run` | `0 2 * * *` |  | runs |
+| 12 | `payroll:open-drafts` | `0 6 1 * *` |  | runs |
+| 13 | `payroll:accrue-expenses` | `20 6 * * *` |  | runs |
+| 14 | `expenses:release-prepaid` | `30 5 1 * *` |  | runs |
+| 15 | `archive:monthly` | `0 3 1 * *` |  | runs |
+| 16 | `archive:weekly` | `0 4 * * 1` |  | runs |
+| 17 | `trash:purge` | `30 2 * * *` |  | runs |
+| 18 | `queue:prune-failed --hours=720` | `30 3 * * *` |  | runs |
+| 19 | `cache:prune-expired` | `40 3 * * *` |  | runs |
+| 20 | `subscriptions:notify` | `30 7 * * *` |  | runs |
+| 21 | `domains:check` | `0 5 * * *` |  | runs |
+| 22 | `invoices:remind` | `0 9 * * *` |  | runs |
+| 23 | `whatsapp:sync-templates` | `0 * * * *` |  | refused: waits for C16 |
+| 24 | `crm:sync-website-lead-alert` | `0 * * * *` |  | refused: waits for C16 |
+| 25 | `whatsapp:own-billing` | `30 6 * * *` |  | refused: waits for C16 |
+| 26 | `google:sync-reviews` | `25 * * * *` | GoogleBusiness::configured | runs |
+| 27 | `alerts:low-stock` | `0 8 * * *` |  | runs |
+| 28 | `pos:printing-watch` | `20 6 * * *` | config pos.daily_printing_audit | runs |
+| 29 | `reports:email` | `0 7 1 * *` |  | runs |
+| 30 | `alerts:smart` | `30 8 * * *` |  | runs |
+| 31 | `report:daily-summary` | `55 23 * * *` |  | runs |
+| 32 | `finance:post-missing-sales` | `30 1 * * *` |  | runs |
+| 33 | `store:fulfil-paid-intents` | `*/5 * * * *` |  | runs |
+| 34 | `purge:check` | `10 6 * * *` |  | refused: permanent deletion of a shop is switched off (owner decision); nothing to prepare for |
+| 35 | `images:optimize --apply --limit=10` | `*/15 * * * *` | config images.backfill | refused: waits for C14 |
+| 36 | `images:optimize --backlog --limit=10` | `*/10 * * * *` | config images.backlog and ImageState has work | refused: waits for C14 |
+
+| # | job | Node on the test server |
+|---|---|---|
+| 1 | `AnswerInstagramEvent` | handled |
+| 2 | `BuildBusinessArchive` | left in the queue: waits for C15 (archive builder) |
+| 3 | `IssueWhatsAppOrderPayment` | handled |
+| 4 | `PurgeBusiness` | left in the queue: permanent deletion of a shop is switched off (owner decision) |
+| 5 | `RequestWhatsAppCoexistenceSync` | handled |
+| 6 | `SendPlatformInvoiceWhatsApp` | handled |
+| 7 | `SendSignupQuoteWhatsApp` | handled |
+| 8 | `SendWebsiteLeadWhatsAppAlert` | left in the queue: waits for C16 |
+| 9 | `SendWhatsAppMessage` | handled |
+| 10 | `NewOrderMail` | handled |
+| 11 | `WebsiteLeadMail` | handled |
+
+36 schedule entries: 24 run, 12 refused. 11 jobs: 8 handled, 3 left.
+
+Refusals are said once in the start line, with the reason. When C14, C15 or C16 deliver, the entry starts working by itself: a file `products/console_commands.ts` or `t11/gen/commands.ts` that exports `COMMANDS`, or `pdf/jobs.ts` or `t11/gen/jobs.ts` that exports `HANDLERS`.
+
+Limits: `backup:run` never copies to a remote disk (there is no S3 client in Node; it says so and keeps the local copy, as Laravel does when the disk cannot be reached). `pos:printing-watch` accepts only the `file` store. WhatsApp jobs are handled only against a loopback Graph address.
 
 ## 2. Done (verified)
 
@@ -26,21 +112,21 @@ Also: queue worker semantics and `failed()` hooks, `docs/QUEUE-COMPAT-HOWTO.md`,
 
 **Mutation**: 1571 mutants — **1441 killed, 125 survived — equivalent (reason per id), 3 survived — not covered, 2 do not compile**. Not covered: `domains_check.ts:9` (real DNS), `support/files.ts:34` (a claim exactly 600 s old), `support/payroll.ts:10` (a lost connection). The code added on 2026-12-24 has its own mutants: ownership, claim, worker limits 17 of 17 killed; the adapters to C9 and C16 9 of 9 killed in a merged tree (`c3/bridge-mutants.mjs`). One of them had survived first and showed a missing test: re-activating **old** paid invoices (`--history`) must not message their customers; it is covered now.
 
-Nothing is switched on: no scheduler, no worker, no mail transport.
+Nothing is switched on in production: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
 - Full `run-all.sh` was last run on 2026-12-23 (13 steps passed; t3c and t5a passed on re-run; t12 not run here). **Not repeated** after today's merge.
 - `tsc --noEmit` over the whole server: 0 errors.
 - After the worker, schedule and adapter changes I re-ran only what they touch (queue, invoices, paid intents, two owners); the full `c3/run.sh` was green earlier the same day.
-- Next: `SubscriptionWhatsApp` when C16 has it; port of C3-7 when #483 is merged and synced; entry points for scheduler and worker only when the owner asks for them.
+- Next: `SubscriptionWhatsApp` when C16 has it; port of C3-7 when #483 is merged and synced. The entry points exist now, for the test server only (§1).
 
 ## 4. Not complete / debt
 - `customer-invoices:reconcile-preparations`: complete in the merged tree; in this branch alone (no C16 code) Node still refuses what would send WhatsApp and leaves it to Laravel.
 - `subscriptions:notify`: refuses to start when the platform has an active WhatsApp line (Meta half belongs to T11).
-- Mail: content is proven, **delivery is not** — there is no SMTP client in the project.
+- Mail: content is proven; delivery only to a stub on this machine, through C10's SMTP client. No real provider was ever used.
 - `report:daily-summary` is ported with my own copy of three ledger readers (`support/day_figures.ts`); swap to C2's when merged.
 - `store:fulfil-paid-intents`: works where C9's code is present; in this branch alone it exits 1 and writes nothing. A real Paymob refund was never exercised (local stub).
-- No entry point starts Node's scheduler or worker: `runOwned` and `workNext` are the only doors to use when one is written, never `processNext` with `HANDLERS`.
+- The two entry points go through `runOwned` and `workNext` only, never `processNext` with `HANDLERS`.
 - A WhatsApp message that reached Meta just before its process was cut is sent again on retry. Laravel has the same gap today.
 - Production `cache.default` is `database`, read on the server by the owner (2026-12-24), so the shared claim can work there. Lock table, lock connection and prefix were not read; Node refuses to run if the first two are set.
 - `domains:check`, `google:sync-reviews`: proven against local stubs on both sides; real DNS/HTTP never exercised.
@@ -55,11 +141,20 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 ## 6. Findings in Laravel
 `docs/LARAVEL-DIFFERENCES.md` § C3. Fixed and ported: C3-1, C3-2, C3-3, C3-9. Open:
 - **C3-7** the "7 days of grace left" notice never fires with the default grace: draft PR [abaadapp/abaad.saas#483](https://github.com/abaadapp/abaad.Saas/pull/483), CI 26 of 26. **Not merged, not deployed**; Node keeps the old behaviour until then.
+- **C3-12** (new): an invoice that was due **yesterday** gets the "due soon" reminder, not "overdue"; "overdue" starts two days after the due date. Matched in Node, not changed.
 - **C3-11** (new): scheduled **mail** has no guard against a second run on the same day; WhatsApp notices have one.
 - **Queue** (new, `SCHEDULER-CUTOVER-PLAN.md` §6): `PurgeBusiness` and `BuildBusinessArchive` may run for an hour while `retry_after` is 90 s. Safe today only because there is one worker. A second worker that knows them, Laravel's or Node's, would take a running purge and record it as failed.
 - C3-4, C3-5, C3-6, C3-8, C3-10: see the document.
 
 ## 7. Needs from others / questions
+- **C13, new on 2026-12-25** (test server):
+  0. **Take the commits after `1c2529214`** (you have the first two). The hang above is in them.
+  1. `server/adonisrc.ts`, the `ace.js` line of §8: without it `node ace node:schedule` does not exist.
+  2. Two units beside `abaad-node-test.service`, same user, same sandbox lines (`IPAddressDeny=any`, `IPAddressAllow=localhost`), `Restart=on-failure`, `KillSignal=SIGTERM`, `TimeoutStopSec=3700`: one runs `node ace.js node:schedule`, the other `node ace.js node:worker`, each from `app/` with `config/node.env`. Exactly one worker unit; two schedulers would be harmless.
+  3. Environment, scheduler: `ABAAD_NODE_SCHEDULER=on`. Worker: `ABAAD_NODE_WORKER=alone`. Both: `ABAAD_NODE_DATABASE=<the test database's name>`. The rest of `laravel.env.example` already passes the guard (`APP_ENV=staging`, `MAIL_MAILER=log`, both Graph addresses on loopback, `CACHE_STORE=database`). Do not put any of the three in a production file.
+  4. `ReadWritePaths` must include `storage/app/private/backups` and `storage/framework/cache/data` (they are inside the storage path the unit already has).
+  5. **#483** for your review, not merged by me: draft, head `36332bcd`, CI 26 of 26, no conflict on 2026-12-24. The owner's order was to hold it. Merging and deploying are yours alone (INBOX 08:56).
+- **C10**: (a) (C13 has already taken it) one line in `shell/mail.ts` `mime()`, before `Subject:`: `...(m.replyTo ? [`Reply-To: ${encodedWords(oneLine(m.replyTo.name))} <${oneLine(m.replyTo.address)}>`] : []),`. With it `c3/serve.mjs` is 44 of 44 in the merged tree; without it 43, and a visitor's lead cannot be answered with "reply". (b) `shell/backup_cipher.ts:44` throws an untranslated shorter text for a bad key; Laravel has two texts (bad key; key equal to `APP_KEY`). `backup:run` already says Laravel's; your button does not.
 - **Owner**: (1) deploy decision on #483; (2) done: PR #486 (`onOneServer()` on every schedule entry) merged as `b6b4a34e` and deployed (v6.754) on 2026-12-24 with the owner's approval. **Confirmed on production by the owner (2026-12-24, read only): 8 `framework/schedule-…` rows in `cache_locks`**, so Laravel's scheduler runs and claims its due times. Owner's order: **Node's scheduler stays off for now, and #483 is not to be merged.** Node owns no command.
 - **C13**, to keep any task from running twice during the move:
   0. Laravel now claims every due time (v6.754); confirmed on production, 8 claim rows. The guard being live is **not** permission to start Node's scheduler: the owner keeps it off. After `main` is synced into `migration/nodejs`, resync `laravel-ref` before running `c3`.

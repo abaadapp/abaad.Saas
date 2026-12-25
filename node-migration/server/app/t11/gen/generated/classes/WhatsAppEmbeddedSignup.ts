@@ -204,6 +204,29 @@ $code = R.s($code); $message = R.s($message);
 return R.m(["ok", false], ["token", null], ["expires_at", null], ["code", $code], ["message", $message]);
   }
 
+  static async numberState($phoneNumberId: any, $token: any): Promise<any> {
+let $none: any, $response: any, $e: any, _t1: any, $code: any, $message: any, $word: any, $blocked: any, $error: any, $why: any; $phoneNumberId = R.s($phoneNumberId); $token = R.s($token); 
+$none = R.m(["ok", false], ["status", null], ["can_send", null], ["why", null]);
+try {
+$response = (await R.call(R.call(R.call(Http.withToken($token), "timeout", [WhatsAppEmbeddedSignup.timeout()]), "acceptJson", []), "get", [((R.s(WhatsAppEmbeddedSignup.base()) + "/") + R.s($phoneNumberId)), R.m(["fields", "status,health_status"])]));
+} catch (err: any) {
+R.fatal(err);
+{
+$e = err;
+return R.add($none, R.m(["code", "network_error"], ["message", WhatsAppEmbeddedSignup.scrub(R.call($e, "getMessage", []))]));
+}
+}
+if (!R.t(R.call($response, "successful", []))) {
+(_t1 = WhatsAppEmbeddedSignup.error(R.call($response, "json", [])), $code = R.at(_t1, 0), $message = R.at(_t1, 1), _t1);
+return R.add($none, R.m(["code", $code], ["message", $message]));
+}
+$word = (($v: any): any => ((F.is_string($v) && ($v !== "")) ? F.strtoupper($v) : null));
+$blocked = (await R.call(F.collect(R.arr(R.call($response, "json", ["health_status.entities"]))), "first", [(($e: any): any => (F.is_array($e) && ($word((R.at($e, "can_send_message") ?? null)) === "BLOCKED")))]));
+$error = R.arr((R.at(R.arr((R.at($blocked, "errors") ?? R.l())), 0) ?? R.l()));
+$why = F.trim(F.implode(" ", F.array_filter(R.l((F.is_string((R.at($error, "error_description") ?? null)) ? R.at($error, "error_description") : null), (F.is_string((R.at($error, "possible_solution") ?? null)) ? R.at($error, "possible_solution") : null)))));
+return R.m(["ok", true], ["status", $word(R.call($response, "json", ["status"]))], ["can_send", $word(R.call($response, "json", ["health_status.can_send_message"]))], ["why", (($why !== "") ? F.mb_substr(WhatsAppEmbeddedSignup.scrub($why), 0, 240) : null)], ["code", ((R.at($error, "error_code") != null) ? R.s(R.at($error, "error_code")) : null)], ["message", null]);
+  }
+
   static async onBusinessApp($phoneNumberId: any, $token: any): Promise<any> {
 let $response: any, $flag: any; $phoneNumberId = R.s($phoneNumberId); $token = R.s($token); 
 try {

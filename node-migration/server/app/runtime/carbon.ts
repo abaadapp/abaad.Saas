@@ -1,6 +1,6 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
 import { clock, ctx, testNow } from './ctx.js'
-import { m, num, PhpError, Unsupported } from './core.js'
+import { m, Named, num, PhpError, Unsupported } from './core.js'
 import { diffForHumans } from '../t12/human.js'
 const DAY = 86400000
 const OFF = 4 * 3600 * 1000
@@ -587,6 +587,8 @@ export class Carbon {
   /** Carbon 3: الفرقُ بإشارته وكسوره */
   diffInDays(o: any = null, abs: any = false) {
     const d = (Carbon.parse(o).valueOf() - this.valueOf()) / DAY
+    // وسيطٌ مسمّى (‎absolute: false‎) على دالّةٍ لا يعرف المولّدُ توقيعَها يصل كائنًا: كان يُقرأ «صحيحًا» فيصير كلُّ موعدٍ قادمٍ متأخّرًا
+    if (abs instanceof Named) abs = abs.a.find(([k]) => k === 'absolute')?.[1] ?? false
     return abs ? Math.abs(d) : d
   }
   diffInMonths(o: any = null, abs: any = false): number {

@@ -15,6 +15,7 @@ import { R, F, Str, DB } from '../../runtime/index.js'
 
 export class InstagramWebhooks {
   static fqcn = "App\\Support\\InstagramWebhooks"
+  static get KEEP_DAYS(): any { return R.once(this, 'KEEP_DAYS', () => 30) }
 
   static base64url($v: any): any {
 $v = R.s($v); 
@@ -66,6 +67,11 @@ return (await InstagramDataDeletion.query().create(R.m(["confirmation_code", Str
 let $business: any; $businessId = R.int($businessId); 
 $business = (await Business.query().find($businessId));
 return (($business != null) && R.t((await InstagramLink.entitled($business))));
+  }
+
+  static async prune(): Promise<any> {
+
+return (await R.call(InstagramEvent.query().where("received_at", "<", R.call(F.now(), "subDays", [InstagramWebhooks.KEEP_DAYS])), "delete", []));
   }
 
   static signatureValid($header: any, $raw: any): any {

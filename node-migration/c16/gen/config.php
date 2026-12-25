@@ -28,6 +28,8 @@ array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPer
 // C13: ما تحمله كلُّ شاشة (HandleInertiaRequests::share)
 $c['externals']['Inertia\\Middleware'] = 'InertiaMiddleware';
 array_push($c['asyncStatics'], 'Illuminate\Support\Facades\Cache::many', 'App\Support\Ledger::operatingExpenses', 'App\Support\Ledger::netRevenue');
+// أوامرُ المجدول: ما يقرؤه ‎handle()‎ من خياراته وما يطبعه — runtime/ext.ts › Command
+$c['externals']['Illuminate\\Console\\Command'] = 'Command';
 // وسيطٌ اختياريٌّ بالمرجع يصف ما وقع لمنادٍ يطلبه (رسالةُ الشاشة عند C6): لا يمرّره أحدٌ في هذا القسم، ويحرسه c16/lint.mjs
 $c['byRefOut'] = ['effect'];
 return $c;

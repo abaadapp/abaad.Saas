@@ -33,6 +33,8 @@ file_put_contents("$out/config.ts", $p->configs());
 if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }
 $n = 0; foreach ($r as $g) { foreach ($g as $ts) { $n += substr_count($ts, "\n"); } }
 echo count($app).' classes, '.count($p->methods).' methods, '.count($r['views'])." views, $n lines\n";
+// ثابتٌ موروثٌ من صنفٍ كُتب بيد في المكتبة (‎Command::SUCCESS‎): يقرؤه JavaScript من أصله
+foreach (array_keys($p->missing) as $k) { if (preg_match('/^const (.+)::(\w+)$/', $k, $m) && is_subclass_of($m[1], Illuminate\Console\Command::class) && defined("{$m[1]}::{$m[2]}")) { unset($p->missing[$k]); } }
 ksort($p->missing);
 foreach ($p->missing as $k => $w) { echo "MISSING $k  ← ".implode(' ', array_slice(array_unique($w), 0, 3))."\n"; }
 exit($p->missing ? 1 : 0);

@@ -57,6 +57,14 @@ return F.round(R.num((await R.call(R.call(this, "creditNotes", []), "sum", ["amo
 return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
   }
 
+  async daysOverdue(): Promise<any> {
+
+if (((R.prop(this, "due_at") == null) || (R.cmp((await R.call(this, "outstanding", [])), 0) <= 0))) {
+return 0;
+}
+return F.max(0, R.int(R.call(R.call(R.prop(this, "due_at"), "endOfDay", []), "diffInDays", [F.now(), R.named(["absolute", false])])));
+  }
+
   debitNotes(): any {
 
 return R.call(this, "hasMany", ["App\\Models\\CustomerDebitNote"]);

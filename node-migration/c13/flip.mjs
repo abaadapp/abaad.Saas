@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flip } from '../c11/instrument.mjs'
-import { gaps, jarOf, N } from '../auto/lib.mjs'
+import { gaps, jarOf, N, q } from '../auto/lib.mjs'
 import { createBaseline, dropBaseline, dumpState, restoreBaseline } from '../auto/state.mjs'
 import { runScenario } from '../auto/scenario.mjs'
 const POC = resolve(import.meta.dirname, '..'), APP = resolve(POC, 'server/app'), opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
@@ -27,6 +27,7 @@ try {
   const defs = []; for (const f of opt('--scenarios').split(',')) defs.push(...(await import(resolve(POC, f))).default)
   for (const a of new Set(defs.map((d) => d.actor))) await jarOf(a)
   await fetch(N + '/admin/inventory/transfers', { redirect: 'manual' }) // the module is loaded by its first request
+  await q("update products set alert_qty = 0 where sku ~ '^T5-CASE-[2-5]$'") // five low products with one quantity: the bell has no order among them
   await createBaseline(); const baseDump = await dumpState(gaps().db_noise.map((x) => x.table)), at = new Map(), kept = new Map()
   let bad = 0
   for (const d of defs) {

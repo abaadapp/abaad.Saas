@@ -3,6 +3,7 @@
  * يرفض ولا يخمّن: ما لم يُصرَّح به كلُّه لا يبدأ شيء. ولا مفتاحَ يتخطّاه.
  */
 import { type Ctx, env } from './ctx.js'
+import { localOnly } from './local_only.js'
 
 const PRODUCTION = ['production', 'prod', 'live']
 const LOCAL = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i
@@ -25,6 +26,7 @@ export async function assertTestServer(x: Ctx, name: string, allowed: string[]):
   const mailer = env('MAIL_MAILER', 'log') || 'log'
   if (!sinks.includes(mailer) && !(mailer === 'smtp' && LOCAL.test(env('MAIL_HOST', '127.0.0.1') ?? ''))) throw new Refused(`MAIL_MAILER "${mailer}" would send real mail: use log, or smtp on this machine`)
   for (const k of ['META_GRAPH_URL', 'INSTAGRAM_UNIFIED_GRAPH_URL']) if (!LOCAL.test(host(env(k) ?? ''))) throw new Refused(`${k} must point to a stub on this machine`)
+  localOnly() // وما سوى Meta والبريد (Google وPaymob وDNS): كلُّ وصلةٍ إلى خارج الجهاز تُرفض قبل أن تُفتح
   return on
 }
 

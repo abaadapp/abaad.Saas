@@ -1,8 +1,8 @@
-// C13 — مضيفُ أوامر Node في السيناريوهات: عمليّةٌ واحدة تأخذ سطرَ الأمر وبيئتَه وتعيد مخرجَه ورمزَ خروجه (إقلاعُ TypeScript لكلّ أمرٍ ثوانٍ). الأمرُ نفسُه الذي في bin/command.ts
+// C13 — مضيفُ أوامر Node في السيناريوهات: عمليّةٌ واحدة تأخذ سطرَ الأمر وبيئتَه وتعيد مخرجَه ورمزَ خروجه (إقلاعُ TypeScript لكلّ أمرٍ ثوانٍ). الأمرُ نفسُه الذي يشغّله المجدول
 import './ts.mjs'
 import { createInterface } from 'node:readline'
-const { runCommand, mailToLog } = await import('../server/app/console/run.js'), { localOnly } = await import('../server/app/console/local_only.js')
-localOnly(); mailToLog()
+const { runCommand } = await import('./run_command.mjs'), { localOnly } = await import('../server/app/console/local_only.js')
+localOnly()
 const say = process.stdout.write.bind(process.stdout), first = { ...process.env }
 say('ready\n')
 for await (const line of createInterface({ input: process.stdin })) {

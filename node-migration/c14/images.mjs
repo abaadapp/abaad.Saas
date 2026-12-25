@@ -28,7 +28,7 @@ const cases = [
   ['فات انتظارُ رفعٍ فيُستدرك', [`${W} --limit=50`], { files: { 'image-variants/missed.json': '{"since":1700000000,"count":2,"reasons":{"backlog_full":2},"at":"x"}' } }], ['فات ولا مرشَّحَ بعد العلَم', [`${W} --limit=50`], { files: { 'image-variants/missed.json': `{"since":${old + 9e6},"count":1,"reasons":{"backlog_full":1},"at":"x"}` } }], ['علَمٌ تالف', [`${W} --limit=50`], { files: { 'image-variants/missed.json': '{"since":' , 'image-variants/horizon.json': '{"since":1700000000}' } }],
 ].filter(([k]) => k.startsWith(want))
 
-const host = await import('../server/app/console/run.js')
+const host = await import('../c16/run_command.mjs')
 const near = (s) => s.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (x) => (Math.abs(Date.parse(x) - Date.now()) < 9e5 ? '«الآن»' : x)).replace(/"since":(\d{10})/g, (x, t) => (Math.abs(t * 1000 - Date.now()) < 9e5 ? '"since":«الآن»' : x))
 const tree = (d) => (existsSync(d) ? readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile() && !/lock$/.test(e.name)).map((e) => resolve(e.parentPath, e.name).slice(d.length + 1)).sort() : [])
 const vp8 = (b) => { const t = b.toString('latin1', 12, 16); return t === 'VP8X' ? [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1] : t === 'VP8 ' ? [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] : t === 'VP8L' ? [(b.readUInt32LE(21) & 0x3fff) + 1, ((b.readUInt32LE(21) >> 14) & 0x3fff) + 1] : t }

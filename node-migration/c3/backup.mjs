@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib'
 import { q, db } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 process.env.APP_LOCALE = 'ar'
-const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'results/c3-backup'), want = process.argv[2] ?? '', { runCommand } = await import('../server/app/console/run.js')
+const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'results/c3-backup'), want = process.argv[2] ?? '', { runCommand } = await import('../c16/run_command.mjs')
 const day = (n) => new Date(Date.now() + 4 * 3600e3 - n * 864e5).toISOString().slice(0, 10), f = (b, n, k = 'backup') => [`backups/${day(n)}/abadpos-${k}-${b}-${day(n)}-020000.json.gz`, 'x']
 const freq = (b, v) => `insert into settings (business_id, key, value) values (${b}, 'backup_frequency', '${v}')`
 const cases = [

@@ -6,13 +6,13 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { constants, setPriority } from 'node:os'
-import { gate, make, needs, State, type Hold, type Made } from '../../products/support/image_store.js'
-import { sideOf } from '../../products/support/images.js'
-import { now, unix } from '../clock.js'
-import { cachePrefix, env, type Ctx, type Row } from '../ctx.js'
-import { command, FAILED, OK, type Input } from '../define.js'
-import { acquireLock, releaseLock } from '../laravel_queue.js'
-import { diskPath } from '../support/files.js'
+import { gate, make, needs, State, type Hold, type Made } from './support/image_store.js'
+import { sideOf } from './support/images.js'
+import { now, unix } from '../console/clock.js'
+import { cachePrefix, env, type Ctx, type Row } from '../console/ctx.js'
+import { command, FAILED, OK, type Def, type Input } from '../console/define.js'
+import { acquireLock, releaseLock } from '../console/laravel_queue.js'
+import { diskPath } from '../console/support/files.js'
 
 const ATTEMPTS = 3, LIVE = ['products.image', 'product_images.path', 'categories.card_image', 'settings.value'], FOLDERS = ['products', 'website', 'logos', 'covers', 'avatars']
 const FILE = /(products|website(?:\\?\/)\d+|logos|covers|avatars)(?:\\?\/)([A-Za-z0-9_-]{16,}\.(?:jpe?g|png|webp|gif|avif)(?:\.w\d+\.webp)*)/gi
@@ -166,7 +166,7 @@ async function toggle(x: Ctx, halt: boolean): Promise<number> {
   return OK
 }
 
-export default command({
+const imagesOptimize = command({
   name: 'images:optimize',
   description: 'صنعُ نسخ الصور الأخفّ تدريجيًّا دون محو أيّ أصل (--apply و--backlog)',
   options: [{ name: 'apply', description: 'يصنع نسخ دفعةٍ من الصور القائمة' }, { name: 'backlog', description: 'يصنع نسخ الصور المرفوعة التي تنتظر — بلا جردٍ ولا مسح' }, { name: 'limit', value: true, description: 'كم صورةً في الدفعة' }, { name: 'business', value: true, description: 'متجرٌ بعينه' }, { name: 'retry-failed', description: 'يعيد ما فشل ثلاثًا' }, { name: 'halt', description: 'يوقف كلَّ معالجةٍ للصور قبل الصورة التالية — الجولات والرفع' }, { name: 'resume', description: 'يعيد معالجة الصور بعد --halt' }],
@@ -176,11 +176,15 @@ export default command({
     const lock = { query: async (t: string, v?: any[]) => ({ rows: await x.q(t, v ?? []) }) }, owner = await acquireLock(lock, 'images:optimize', 3600)
     if (owner === null) { x.error('جولةٌ أخرى تعمل الآن — لا تُعالج الصور مرّتين معًا.'); return FAILED }
     try {
-      // يُخلي الخادمَ لغيره: أدنى أولويّةٍ للمعالج والقرص
+      // يُخلي الخادمَ لغيره: أدنى أولويّةٍ للمعالج والقرص — حين يكون وحدَه في عمليّته؛ والمجدولُ لا تُخفض أولويّتُه معه
+      if (process.argv.includes('images:optimize')) {
       try { setPriority(0, constants.priority.PRIORITY_LOW) } catch { /* لا يُمنح */ }
       if (existsSync('/usr/bin/ionice')) spawnSync('/usr/bin/ionice', ['-c3', '-p', String(process.pid)], { stdio: 'ignore' })
+      }
       const limit = Math.max(1, Math.trunc(Number(i.value('limit') ?? 50)) || 0)
       return i.flag('backlog') ? await backlog(x, i, limit) : await apply(x, i, limit)
     } finally { await releaseLock(lock, 'images:optimize', owner) }
   },
 })
+/** يقرؤها console/state.ts */
+export const COMMANDS: Def[] = [imagesOptimize]

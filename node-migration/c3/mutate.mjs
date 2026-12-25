@@ -36,7 +36,11 @@ const equivPath = resolve(import.meta.dirname, 'mutants-equivalent.json'); const
 const cache = resolve(POC, 'results/c3-laravel-cache'); if (!A.includes('--keep-cache')) rmSync(cache, { recursive: true, force: true }); mkdirSync(cache, { recursive: true })
 const jobs = Math.min(Number(opt('--jobs', 4)), mutants.length)
 // نسخةُ العامل: تُستنسخ من جديدٍ بعد كلّ قتلٍ بالمهلة — عمليّةٌ قُتلت في وسط سيناريو تترك صفوفَه، فتصير أساسَ ما بعدها
-const clone = async (i) => { const name = `${process.env.ABAAD_POC_DB}_m${i}`; await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${process.env.ABAAD_POC_DB}_tpl"`) }
+const clone = async (i) => { const name = `${process.env.ABAAD_POC_DB}_m${i}`; await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${process.env.ABAAD_POC_DB}_tpl"`)
+  // صفوفُ كلّ نسخةٍ بترتيب مفاتيحها: نتيجةُ Laravel المحفوظةُ من نسخةٍ تُقارَن بـNode على أخرى، واستعلامٌ بلا ORDER BY يقرأ ترتيبَ القرص
+  const c = new db.constructor({ ...db.options, database: name })
+  for (const r of (await c.query(`select c.relname t, i.relname k from pg_index x join pg_class c on c.oid = x.indrelid join pg_class i on i.oid = x.indexrelid where x.indisprimary and c.relnamespace = 'public'::regnamespace`)).rows) await c.query(`cluster "${r.t}" using "${r.k}"`)
+  await c.end() }
 for (let i = 0; i < jobs; i++) await clone(i)
 const TS = resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js')
 const run = (i, only, dir, extra = []) => new Promise((ok) => { let out = ''; const p = spawn(process.execPath, ['--import', TS, resolve(SNAP, 'run-scenarios.mjs'), '--jobs', '1', '--quiet', '--only', only, ...extra], { env: { ...process.env, C3_DB: `${process.env.ABAAD_POC_DB}_m${i}`, ABAAD_POC_DB: process.env.ABAAD_POC_DB, C3_INPROC: '1', C3_CONSOLE: dir, C3_TIMEOUT: dir === 'console_base' ? '120' : '12', /* طفرةُ حلقةٍ لا تنتهي = مقتولة بالمهلة */ C3_LARAVEL_CACHE: cache } }); p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d)); const t = setTimeout(() => { out += 'KILLED by timeout: '; p.kill('SIGKILL') }, dir === 'console_base' ? 600000 : 75000); p.on('close', (code) => { clearTimeout(t); ok({ code, out, killed: code === null }) }) })

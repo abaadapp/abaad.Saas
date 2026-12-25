@@ -1,4 +1,4 @@
-// C13 — الأوامرُ المجدولة لواتساب وإنستقرام كما يشغّلها المجدول: artisan في Laravel، وbin/command.ts في Node؛ والمُقارَن مخرجُها وما كُتب وما نودي.
+// C13 — الأوامرُ المجدولة لواتساب وإنستقرام كما يشغّلها المجدول: artisan في Laravel، وأوامرُ Node؛ والمُقارَن مخرجُها وما كُتب وما نودي.
 import { set } from './scenarios_panel.mjs'
 const err = (code, message = 'رسالة Meta', status = 400) => ({ status, json: { error: { code, message, type: 'OAuthException' } } })
 const lead = 'WEBSITE_LEAD_WHATSAPP_'

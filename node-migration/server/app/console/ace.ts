@@ -47,7 +47,7 @@ function service(name: string, description: string, file: string): typeof BaseCo
 }
 const SERVICES = [service('node:schedule', 'Test server only: run the schedule until stopped', './serve_schedule.js'), service('node:worker', 'Test server only: work the queue until stopped', './serve_worker.js')]
 let loader: Promise<ListLoader<any>> | null = null
-const load = () => (loader ??= import('./registry.js').then(({ COMMANDS }) => new ListLoader([...COMMANDS.map(toAce), ...SERVICES] as any), (e) => {
+const load = () => (loader ??= import('./state.js').then(({ commands }) => commands()).then((all) => new ListLoader([...all.map(toAce), ...SERVICES] as any), (e) => {
   if (process.env.ACE_DEBUG || !['build', undefined].includes(process.argv[2])) process.stderr.write(`console commands are unavailable: ${e.message}\n`)
   return new ListLoader([])
 }))

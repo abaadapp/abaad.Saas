@@ -104,7 +104,7 @@ async function send(baseUrl, step, dflt, prev = []) {
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
   }
-  if (step.run) { // أمرٌ مجدول: artisan هناك وbin/command.ts هنا. ساعةُ الهدوء (22–8) لا تُفرغ السيناريو: تُقال ويُقارَن الجوابان
+  if (step.run) { // أمرٌ مجدول: artisan هناك وأمرُ C3 هنا (c16/run_command.mjs). ساعةُ الهدوء (22–8) لا تُفرغ السيناريو: تُقال ويُقارَن الجوابان
     const argv = step.run.split(' '), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', ...argv], opt) : await hosted(argv, step.env)
     if (process.env.C16_JOB) console.log(out.status, out.stdout.trim(), out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, text: `${out.stdout.replaceAll(resolve(POC, 'laravel-ref/storage'), '«قرص»')}«خروج ${out.status}»` }

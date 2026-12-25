@@ -26,6 +26,7 @@ async function version() { if (!ver.v) { const t = await (await fetch(L + '/logi
 export async function get(base, jar, path, { xhr = false, headers = {}, absorb = false } = {}) {
   const h = { Cookie: jar.ck(), Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
   if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await version() : '1' }
+  await q("delete from cache where key like '%bell-feed:%'") // جرسٌ حسبه أحدُهما يقرؤه الآخر عشرين ثانية
   const r = await fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(90000), headers: h })
   if (absorb) jar.ab(r)
   const text = await r.text()

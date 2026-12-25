@@ -141,7 +141,7 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
     if (l.sheet && n.sheet) { const d = sheetDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
     // ملفّا PDF من محرّكين: بايتاتُهما لا تتطابق أبدًا. هنا عددُ الصفحات وحده (وصفحةٌ واحدةٌ فرقًا في الطويل كقاعدة c15/policy.mjs)؛ والمحتوى والمبالغُ والصورةُ يقارنها c15
-    else if (l.ctype === 'application/pdf' && n.ctype === 'application/pdf') { const [a, b] = [l, n].map((r) => pdfPages(r.raw)); if (!a || !b || Math.abs(a - b) > (a >= 5 ? 1 : 0)) diffs.push({ path: 'pdf-pages', laravel: a, node: b }) }
+    else if (sha(norm(l.text)) !== sha(norm(n.text)) && l.raw && n.raw && l.ctype === 'application/pdf' && n.ctype === 'application/pdf') { const [a, b] = [l, n].map((r) => pdfPages(r.raw)); if (!a || !b || Math.abs(a - b) > (a >= 5 ? 1 : 0)) diffs.push({ path: 'pdf-pages', laravel: a, node: b }) }
     else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }

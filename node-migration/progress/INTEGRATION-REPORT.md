@@ -102,7 +102,13 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 Every step again on one commit, because round 9's pin lacks the fixes below. **One exception:** slot 2 got C14's `76b2ac6ed` (one file of the sheet reader, and c14's own tests) at 01:45 UTC, while t12 ran and before c14, c12 and c15 started. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.
 
-## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), c10 and c16 still to end
+**So far (03:45 UTC):** green t4, t4b, t4c, t2, t3, t3b, t3c, t3d, t5-0, t5b, t5lang, t11, t12, c1, c2, c3, auto-fn. Red, with cause:
+- **Finding 27, my regeneration broke two actions on demo shops:** refusing to rebuild or delete a shop that is not a demo answered 500 instead of the message, because the generated `Refusal` asks an exception for its cause and Node's exceptions had no such method. Seen by c12, fixed in `runtime/core.ts`; the 5 scenarios pass again. The platform's document form also still showed the database's own text; it now says what Laravel says since #482.
+- Tools: t5a expected 501 and an uncomputed bell; c6 stopped inside my new PDF page count; c4 allowed 4 seconds to reach a lock on a busy machine, and one second of clock.
+
+Slots 2 to 5 got these files at 03:46 UTC, for the steps not started then: `runtime/core.ts`, `auto/lib.mjs`, `c4/`, `c16/guard.mjs`. The red steps run again afterwards and are labelled as reruns.
+
+## Round 9 — 2026-12-25 01:55 UTC — COMPLETE (code `b4cba04dc`)
 
 What its red steps showed:
 

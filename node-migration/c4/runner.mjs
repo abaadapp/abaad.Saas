@@ -65,7 +65,7 @@ async function together(step, go) {
   let sent = []
   try {
     await tx.query('begin'); await tx.query(step.hold)
-    const until = Date.now() + 4000, waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
+    const until = Date.now() + 25000, /* مهلةُ الوصول إلى القفل على جهازٍ مثقل؛ والوصولُ نفسُه شرطٌ لا يُتنازل عنه */ waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
     let early = null
     sent = step.parallel.map((s) => go(s).then((r) => (early ??= r, r)))
     while (await waiting() < step.parallel.length) {

@@ -30,4 +30,4 @@ $put('b-charm', 'خرج للتوصيل', [[$rose, 1, ['addons' => [['addon_id' =
 $arranged = fn (array $of) => [null, 1, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'components' => array_map(fn ($p) => ['product_id' => $p->id, 'quantity' => 2, 'restockable' => true], $of)]]]; $lonely = [null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']];
 foreach (['items' => [[$box, 1], [$stem, 1]], 'addon' => [$lonely, [$stem, 1]], 'recipe' => [[$mixed, 1], [$box, 1]]] as $k => $of) { $sell("w-{$k}1", 'مكتمل', $of); $sell("w-{$k}2", 'مكتمل', array_reverse($of)); }
 $sell('w-parts1', 'مؤكّد', [$arranged([$stem, $box])]); $sell('w-parts2', 'مؤكّد', [$arranged([$box, $stem])]);
-$sell('w-coupon', 'مكتمل', [[$P['loose'], 2]], ['coupon_code' => 'C8CUT']);
+$sell('w-coupon', 'مكتمل', [[$box, 1], [$P['loose'], 1]], ['coupon_code' => 'C8CUT']); // العلبةُ تُردّ قبل الكوبون: كتابتُها البطيئةُ هي ما بين قفل المتجر والكوبون

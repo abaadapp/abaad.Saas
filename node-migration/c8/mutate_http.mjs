@@ -20,8 +20,8 @@ if (process.argv.includes('--auto')) {
 }
 /** ‎--generated‎: كلُّ شرطٍ في الأفعال المولَّدة التي يقودها هذا القسم يُقلب، وتُشغَّل سيناريوهاتُ فعله حتّى يختلف واحد. صبُّ نوع المعامل عند الدخول (‎$x != null‎) لا يُرى فيُستثنى */
 const GENERATED = {
-  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'edit/,cancel/,boutique/,cod/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'edit/باقةُ بوتيك,edit/,journey/,boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/,edit/,policy/,stock/', Books: 'edit/Paymob,edit/,journey/,cod/,cancel/',
-  EarnedPointsOnReturn: 'policy/,edit/,cancel/,boutique/', WhatsAppAutomation: 'wa/', WhatsAppEvent: 'wa/', OrderDetailController: 'status/,boutique/', OrderController: 'cancel/,boutique/', PreparationController: 'prep/نقل,boutique/جوابٌ,question/', CustomerInvoicePreparations: 'prep/نقل', CouponLimits: 'cancel/', WebsiteConfirmPrint: 'status/',
+  CollectOnDelivery: 'cod/', CollectOnDeliveryController: 'cod/', OrderTransition: 'status/,cancel/,boutique/', OrderCorrection: 'edit/,cancel/,boutique/,cod/', BoutiqueReturns: 'boutique/', BoutiqueDues: 'edit/باقةُ بوتيك,edit/,journey/,boutique/', BilledOrderCancel: 'cod/', Ledger: 'cod/خصمٌ', CustomerInvoices: 'cod/,policy/نقاط,edit/,policy/,stock/', Books: 'edit/Paymob,edit/,journey/,cod/,cancel/',
+  EarnedPointsOnReturn: 'policy/نقاط,policy/,edit/,cancel/,boutique/', WhatsAppAutomation: 'wa/', WhatsAppEvent: 'wa/', OrderDetailController: 'status/,boutique/', OrderController: 'cancel/,boutique/', PreparationController: 'prep/نقل,boutique/جوابٌ,question/', CustomerInvoicePreparations: 'prep/نقل', CouponLimits: 'cancel/', WebsiteConfirmPrint: 'status/',
   OrderEditController: 'edit/', OrderLineRemovals: 'edit/باقةُ بوتيك,edit/', TillRedemption: 'edit/',
 }
 if (process.argv.includes('--generated')) {

@@ -18,13 +18,13 @@ try $O/CollectOnDelivery.ts "s/DB\.transaction\(/((f: any) => f())(/" 'ق'
 try $I/CustomerPayments.ts "s/'lockForUpdate',/'reorder',/g" 'قابضان'
 try $O/OrderCorrection.ts "s/'lockForUpdate',/'reorder',/g" 'إلغاءان'
 # ما يُقفل أوّلًا بترتيبٍ واحد (c8/deadlocks.mjs): كلُّ شرطٍ يختار قفلًا يُقلب فيقع الجمود
-TOOL=c8/deadlocks.mjs; ROUNDS=4
+TOOL=c8/deadlocks.mjs; ROUNDS=10
 C=$O/OrderCorrection.ts; L='(static async shelvesOf.*?)'
-try $C "s/${L}if \(R\.t\(R\.call\(\\\$item, 'isCustom', \[\]\)\)\)/\${1}if (false)/s" 'إلغاءٌ وبيعٌ لأصنافه parts'
-try $C "s/${L}else if \(!R\.t\(R\.prop\(\\\$item, 'product_id'\)\) && R\.t\(R\.prop\(\\\$item, 'standalone_addon_id'\)\)\)/\${1}else if (false)/s" 'إلغاءٌ وبيعٌ لأصنافه addon'
-try $C "s/${L}else if \(R\.t\(R\.prop\(\\\$item, 'product_id'\)\)\)/\${1}else if (false)/s" 'إلغاءٌ وبيعٌ لأصنافه items'
-try $C "s/${L}if \(R\.t\(\\\$product\)\)/\${1}if (false)/s" 'إلغاءٌ وبيعٌ لأصنافه recipe'
-try $C "s/if \(F\.filled\(R\.prop\(\\\$order, 'coupon_code'\)\)\)/if (false)/" 'إلغاءٌ بكوبون'
-try $O/TillRedemption.ts "s/(static async giveBack.*?)if \(R\.t\(R\.prop\(\\\$order, 'customer_id'\)\)\)/\${1}if (false)/s" 'ردُّ نقاط'
+try $C "s/${L}if \(R\.t\(R\.call\(\\\$item, 'isCustom', \[\]\)\)\)/\${1}if (false)/s" 'ممسوك: إلغاءٌ parts'
+try $C "s/${L}else if \(!R\.t\(R\.prop\(\\\$item, 'product_id'\)\) && R\.t\(R\.prop\(\\\$item, 'standalone_addon_id'\)\)\)/\${1}else if (false)/s" 'ممسوك: إلغاءٌ addon'
+try $C "s/${L}else if \(R\.t\(R\.prop\(\\\$item, 'product_id'\)\)\)/\${1}else if (false)/s" 'ممسوك: إلغاءٌ items'
+try $C "s/${L}if \(R\.t\(\\\$product\)\)/\${1}if (false)/s" 'ممسوك: إلغاءٌ recipe'
+try $C "s/if \(F\.filled\(R\.prop\(\\\$order, 'coupon_code'\)\)\)/if (false)/" 'ممسوك: إلغاءٌ بكوبون'
+try $O/TillRedemption.ts "s/(static async giveBack.*?)if \(R\.t\(R\.prop\(\\\$order, 'customer_id'\)\)\)/\${1}if (false)/s" 'ممسوك: ردُّ نقاط'
 bash servers.sh restart-node > /dev/null
 echo "$([ $alive = 0 ] && echo PASS || echo FAIL)  [c8] طفراتُ الأقفال — $total: ناجية $alive"; [ $alive = 0 ]

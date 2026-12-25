@@ -86,6 +86,7 @@ async function download(baseUrl, step, jar, headers) {
   return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook || r.status === 500 ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), secure: ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security'].map((k) => h.get(k)), token, parts: isBook ? partsOf(body) : null } }
 }
 async function send(baseUrl, step, dflt) {
+  if (step.wait) await new Promise((r) => setTimeout(r, step.wait)) // إزاحةٌ بين متزامنين (c8/deadlocks.mjs)
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
@@ -108,7 +109,8 @@ export async function side(baseUrl, def) {
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) {
     if (step.sql) for (const s of [step.sql].flat()) await q(s) // ضبطٌ بين خطوتين (سياسةٌ تُطفأ)
-    replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+    // ‎around‎: دالّةٌ تُطلق الطلبَ وفي يدها قفل (c8/deadlocks.mjs)
+    replies.push(step.around ? await step.around(() => send(baseUrl, step, def.as)) : step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
   }
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))

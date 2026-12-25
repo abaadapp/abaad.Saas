@@ -32,9 +32,10 @@ if (shard === null) {
       if (turn > 15 || !last?.begin) { console.log(o.slice(-1500)); parts.push({ broken: 1, hit: 0, killed: 0, alive: [], total: 0 }); return }
       console.log('  أسقطت العمليّة: ' + last.name); appendFileSync(log, JSON.stringify({ m: last.begin, dead: true, crashed: true }) + '\n')
     } })); for (let k = 0; k < n; k++) await q(`drop schema c9_mut${k} cascade`) })
+  const names = Object.values(JSON.parse(readFileSync(`${FM}/generated/mutants.json`, 'utf8')))
   rmSync(FM, { recursive: true, force: true })
   const alive = parts.flatMap((p) => p.alive).sort(), sum = (k) => parts.reduce((a, p) => a + (p[k] ?? 0), 0), missed = parts.find((p) => p.missed)?.missed ?? ['؟ شظيّةُ العدّ سقطت']
-  writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify({ alive, missed, dead: parts.flatMap((p) => p.dead ?? []).sort((a, b) => a - b), broken: sum('broken') }, null, 1))
+  writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify({ names, alive, missed, dead: parts.flatMap((p) => p.dead ?? []).sort((a, b) => a - b), broken: sum('broken') }, null, 1))
   for (const x of alive.slice(0, Number(arg('show', '60')))) console.log('  ✗ نجت: ' + x)
   console.log(`${sum('broken') ? 'FAIL' : 'PASS'}  [c9] الطفرات — ${sum('killed')}/${sum('hit')} قُتلت · ${alive.length} نجت · ${missed.length} شرطًا في النطاق لم تبلغه حالة · ${parts[0].cases} حالة (${sum('shaky')} غيرُ ثابتة) · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
   process.exit(sum('broken') ? 1 : 0)
@@ -61,7 +62,7 @@ async function once(c, mut) {
     for (const s of [c.before ?? []].flat()) await client.query(s)
     core.setMut(mut); core.hits.clear()
     const body = c.body == null ? null : requestAll({ method: 'POST', json: true, body: fromJs(c.body) }), q = new URLSearchParams(c.query ?? '')
-    const req = new Req(ext.fromC1(requestAll({ method: 'GET', query: fromJs(Object.fromEntries(q)) })), {}, c.path, '127.0.0.1', {}, null, { host: c.host ?? '127.0.0.1:8000', accept: 'text/html' })
+    const req = new Req(ext.fromC1(requestAll({ method: 'GET', query: fromJs(Object.fromEntries(q)) })), {}, c.path, '127.0.0.1', c.cookies ?? {}, null, { host: c.host ?? '127.0.0.1:8000', accept: 'text/html' })
     req.http = { request: { method: () => (body ? 'POST' : 'GET'), raw: () => '' } }; if (body) req.body_ = ext.fromC1(body)
     const x = { db: spy, tx: true, locale: 'ar', now: NOW, request: req, baseUrl: (c.https ? 'https://' : 'http://') + (c.host ?? '127.0.0.1:8000'), user: c.user ? el.classOf('App\\Models\\User').hydrate(OWNER[c.user]) : null, wrote: new Set(), after: [], session: new Map([['_token', 't']]) }
     let out
@@ -74,7 +75,7 @@ async function once(c, mut) {
         for (const q of c.sqls) await client.query(q)
         const P = el.classOf('App\\Support\\Store\\PaidIntents')
         const got = await withCtx({ ...x, memo: new Map(), console: true, locale: 'en' }, async () => { const o = []; for (const [, i] of R.each(await R.call(R.call(P.retryable(), 'orderBy', ['id']), 'get', []))) o.push((await P.fulfil(i)) ? 1 : 0); return o })
-        return [r.status, got, (await client.query('select error, status, refund_status, order_id from store_payment_intents')).rows]
+        return [r.status, got, (await client.query('select error, status, refund_status, refund_error, refunded_at is null r, order_id from store_payment_intents order by id')).rows]
       }
       return [r.status, [...r.headers.h], r.cookies ?? [], String(b)]
     })
@@ -99,7 +100,7 @@ for (const p of ['web-5-seedpending', 'web-5-seedpaid', 'web-5-seedfailed', 'web
 for (const slug of ['shop-a', 'shop-b', 'none']) for (const p of [null, 'shop', 'about', 'terms', 'a/b']) cases.push({ m: 'show', slug, p, path: `/s/${slug}`, query: '' })
 for (const p of ['done/' + ID.s_order, 'p/999999', 'p/' + ID.s_p5, 'page/x', 'cart/x', 'paying/x', 'receipt/1', 'nope']) cases.push({ m: 'show', slug: 'ribbon', p, path: '/s/ribbon/' + p, query: 't=x' })
 // الإيصال: الورقةُ كما تُعطى للمحرّك (نصُّها ومقاسُها) لا بعد رسمها
-for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token + (c.lang ? '&lang=' + c.lang : ''), before: c.before })
+for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token + (c.lang ? '&lang=' + c.lang : ''), before: c.before, cookies: c.cookie ? { pos_device: c.cookie } : {} })
 for (const v of variants(ID).filter((x) => x.host && !x.host.endsWith('abaadapp.om'))) for (const m of ['byHost', 'byHostPart']) cases.push({ cls: 'App\\Http\\Controllers\\Store\\SitemapController', m, slug: v.host, host: v.host, p: m === 'byHost' ? null : '1', path: '/sitemap.xml', query: '', before: publish(v) })
 const base = [], hit = new Map()
 for (let i = 0; i < cases.length; i++) { base[i] = await once(cases[i], -1); for (const m of core.hits) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }

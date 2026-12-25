@@ -122,6 +122,8 @@ export default [
   S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] }))] }]),
   S('تزامن: اعتماد ورفض', 'admin_a', [{ parallel: [post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), post(`${L(9101)}/reject`, { reason: 'لا حاجة' })] }]),
   // سباقٌ حقيقيّ بين طلبين غيرُ حتميّ النتيجة؛ نثبّته بقفلٍ يُمسكه طرفٌ ثالث: الإلغاء يُنفَّذ والاعتماد معلَّق على صفّ الطلب، فيجب أن يُعيد الاعتماد قراءة الحالة بعد القفل
+  // السباق الحقيقيّ يبقى: يفوز الإلغاء أو الاعتماد (نتيجتان مشروعتان)، وأيّ حالةٍ ثالثة تُفشل السيناريو؛ القفلُ نفسه مثبَتٌ بسيناريوَي hold التاليين
+  S('تزامن: إلغاء واعتماد', 'admin_a', [{ parallel: [post(`${L(9101)}/cancel`, { reason: 'تراجع المالك' }), post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] }))] }], setup, { race: { classify: 'select status from branch_supply_requests where id = 9101', allowed: ['cancelled', 'approved'] } }),
   S('قفل: الاعتماد يعيد قراءة الحالة بعد إلغاءٍ سبقه', 'admin_a', [{ ...post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), hold: "update branch_supply_requests set status = 'cancelled', decision_reason = 'تراجع', decided_at = now() where id = 9101" }]),
   S('قفل: الاعتماد ينتظر صفَّ الطلب', 'admin_a', [{ ...post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), hold: 'select id from branch_supply_requests where id = 9101 for update' }]),
 ]

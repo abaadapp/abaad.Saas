@@ -128,7 +128,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   const vars = {}; await restoreBaseline()
   for (const [k, sql] of Object.entries(def.vars ?? {})) { const row = (await q(sql))[0]; if (!row) throw new Error('vars.' + k + ' لم يُرجع صفًّا'); vars[k] = String(Object.values(row)[0]) }
   const timing = {}
-  const res = {}, states = {}, live = {}
+  const res = {}, states = {}, live = {}, outcome = {}
   // ختم LiveStamp (جدول cache مستثنى كضجيج): المفاتيح التي تحرّكت بين بداية الجانب ونهايته، بطول قيمتها لا بقيمتها العشوائيّة
   const stamps = async () => new Map((await q("select key, value from cache where key like '%live-stamp:%'")).map((r) => [r.key, r.value]))
   for (const side of ['laravel', 'node']) {
@@ -138,15 +138,20 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     res[side] = await runSide(side, def, vars, jar, mutate)
     const s1 = await stamps(); live[side] = [...s1].filter(([k, v]) => s0.get(k) !== v).map(([k, v]) => `${k} ${/^s:(\d+):/.exec(v)?.[1]}`).sort()
     if (side === 'node' && afterNode) await q(afterNode)
+    if (def.race) outcome[side] = String(Object.values((await q(def.race.classify))[0] ?? { v: 'none' })[0]) // سباقٌ مشروع النتيجتين: تُصنَّف الحالة النهائيّة لكلّ جانب
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
   }
   await restoreBaseline()
   const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise), dN = await normaliseDelta(await deltaOf(baseDump, states.node), def.normalise)
   const unordered = def.unordered ?? def.steps.some((x) => x.parallel)
-  const rowDiffs = unordered ? diffUnordered(dL, dN) : diffDeltas(dL, dN)
-  const respDiffs = []
+  // سباق: نتيجتان مشروعتان يقبلهما السيناريو صراحةً؛ أيّ نتيجةٍ ثالثةٍ على أيّ جانبٍ فشل. إن اختلفت النتيجتان بين الجانبين فلا مقارنة صفوف (وكلتاهما مشروعة)، وتبقى فحوص القيد والرصيد
+  const raceBad = def.race ? ['laravel', 'node'].filter((x) => !def.race.allowed.includes(outcome[x])).map((x) => ({ step: -2, path: 'race-outcome-' + x, laravel: outcome.laravel, node: outcome.node })) : []
+  const raceSkip = def.race && outcome.laravel !== outcome.node
+  const rowDiffs = raceSkip ? [] : unordered ? diffUnordered(dL, dN) : diffDeltas(dL, dN)
+  const respDiffs = [...raceBad]
   res.laravel.forEach((a, i) => {
     const b = res.node[i]; const pairs = a.parallel ? a.parallel.map((x, j) => [x.r, b.parallel[j].r]) : [[a.r, b.r]]
+    if (raceSkip) return
     if (a.parallel) { // ترتيب الإنهاء غير حتميّ: تُقارَن مجموعة الحالات كمتعدّدة
       const sa = a.parallel.map((x) => x.status).sort().join(','), sb = b.parallel.map((x) => x.status).sort().join(','); if (sa !== sb) respDiffs.push({ step: i, path: 'parallel-statuses', laravel: sa, node: sb })
     } else for (const [l, n] of pairs) { const c = compareResponses(ro(l), ro(n), gp); for (const d of c.diffs) respDiffs.push({ step: i, ...d }); if (l.held !== n.held) respDiffs.push({ step: i, path: 'held-by-lock', laravel: l.held, node: n.held }) }

@@ -22,4 +22,10 @@ DB::table('products')->where('sku', 'like', 'T5B-%')->get(['id'])->each(function
     DB::table('branch_stocks')->where('product_id', $p->id)->delete();
 });
 DB::table('products')->where('sku', 'like', 'T5B-%')->delete();
+// رصيد الفرع الرئيسيّ لصنفَي T3 (ورد/شريط): يُنشئه النظامان كسولًا بكمّيّة الصنف بلا حركة إن غاب، فيُظهر فحصُ رصيد سيناريوهات التحويل/التوريد فرقًا وهميًّا؛ نزرعه هنا (idempotent) كي تُبنى القاعدة من البذرة وحدها
+foreach (DB::table('products')->where('business_id', 1)->whereIn('sku', ['T3-ROSE', 'T3-BAISA'])->get(['id', 'quantity']) as $p) {
+    if (! DB::table('branch_stocks')->where('branch_id', 1)->where('product_id', $p->id)->exists()) {
+        DB::table('branch_stocks')->insert(['business_id' => 1, 'branch_id' => 1, 'product_id' => $p->id, 'quantity' => $p->quantity, 'created_at' => now(), 'updated_at' => now()]);
+    }
+}
 echo json_encode(['F' => $F, 'shop1_branches' => DB::table('branches')->where('business_id', 1)->whereNull('deleted_at')->orderBy('id')->pluck('id')->all()])."\n";

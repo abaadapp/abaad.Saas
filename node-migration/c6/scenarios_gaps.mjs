@@ -96,8 +96,9 @@ export default function gaps(id, add, { post, put, get, notice, en }) {
   // ── الصورُ في الكتالوج، والشعارُ ملفٌّ على القرص ──
   add('show/صورُ الأصناف', 'admin_a', [get(`${I}/create`)], { before: [`update products set image = 'https://x.test/a.png' where id = ${product.ROSE}`, `update products set image = 'products/none.webp' where id = ${product.TEN}`] })
   // ── حسابُ البنك في الدفتر: ورقةٌ تُرحَّل إليها، وأبٌ لا يُرحَّل إليه ──
-  const ledger = (key) => `(select id from accounts where business_id = 1 and ${key} order by id limit 1)`
-  for (const [name, key] of [['ورقة', "system_key = 'prepaid_expenses'"], ['أب', "id in (select parent_id from accounts where parent_id is not null) and type = 'أصل'"]]) add(`save/وحُصّلت في بنكٍ حسابُه ${name}`, 'admin_a', [into(), save({ issue: true, payment_method: 'تحويل' })], { before: [two, `update bank_accounts set account_id = ${ledger(key)} where iban = 'OM22'`] })
+  const under = `insert into accounts (business_id, parent_id, code, name, type, normal_side, active) select 1, id, '1210', 'بنكٌ ثانٍ', type, normal_side, true from accounts where business_id = 1 and system_key = 'bank'`, ledger = (key) => `update bank_accounts set account_id = (select id from accounts where business_id = 1 and ${key} order by id limit 1) where iban = 'OM22'`
+  add('save/وحُصّلت في بنكٍ حسابُه ورقة', 'admin_a', [into(), save({ issue: true, payment_method: 'تحويل' })], { before: [two, under, ledger("code = '1210'")] })
+  add('save/وحُصّلت في بنكٍ حسابُه أب', 'admin_a', [into(), save({ issue: true, payment_method: 'تحويل' })], { before: [two, ledger("system_key is null and parent_id is null and type = 'أصل'")] })
   add('show/إشعارُ مدينٍ برقم إشعار دائنٍ سُمّي', 'admin_a', [get(`${I}/debit-notes/${id.credit}`), get(C)], { before: [...byName('discount'), `insert into customer_debit_notes (id, business_id, customer_invoice_id, number, amount, tax_amount, issued_at, reason, created_at) values (${id.credit}, 1, ${invoice.part}, 'CDN-1', 5, 0.2, '2026-12-20', 'س', '2026-12-20')`] })
   // ── الرابطُ القائم يُعاد بخاناته كما كُتبت ──
   for (const [name, v] of [['بلا خانات', 'null'], ['فارغة', `'{"extra_transactions":null,"provider_refunds":{}}'`], ['تُراجَع', `'{"extra_transactions":7}'`], ['استرجاع', `'{"provider_refund":"5"}'`], ['قائمة', `'[]'`]])

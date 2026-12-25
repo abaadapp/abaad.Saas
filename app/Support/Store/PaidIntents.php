@@ -5,7 +5,6 @@ namespace App\Support\Store;
 use App\Models\Business;
 use App\Models\Order;
 use App\Models\StorePaymentIntent;
-use App\Support\CouponLimits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -51,11 +50,7 @@ final class PaidIntents
                 }
 
                 // ورُدّ مالُها كلُّه قبل أن يُنشأ طلبُها: لا بضاعةَ تخرج ولا قيدَ يُكتب على مالٍ عاد
-                if (IntentRefunds::wholeBack($locked)) {
-                    IntentRefunds::stamp($locked);
-                    $locked->save();
-                    CouponLimits::releaseReservation($locked);
-
+                if (IntentRefunds::closed($locked)) {
                     return null;
                 }
 

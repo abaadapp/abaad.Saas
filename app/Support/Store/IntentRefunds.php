@@ -37,6 +37,9 @@ final class IntentRefunds
     /** عمليّةُ ردٍّ سبقت الدفعةَ في الزمن: هي لمحاولةٍ قبلها */
     private const EARLIER = 'earlier';
 
+    /** الدفعةُ التي ثبتت — ووقتُها الموقَّع */
+    private const PAYMENT = 'payment';
+
     /** الدفعةُ نفسُها وُسمت */
     private const REFUNDED = 'refunded';
 
@@ -82,6 +85,7 @@ final class IntentRefunds
                 return;
             }
 
+            $entry = self::placed($entry, (string) ($kept[self::PAYMENT]['at'] ?? ''));
             $locked->gateway_returns = [$id => $entry] + $kept;
 
             if ($locked->status !== StorePaymentIntent::PAID && $entry['kind'] === self::CHILD) {
@@ -96,34 +100,37 @@ final class IntentRefunds
             $locked->save();
 
             // ومالٌ رُدّ كلُّه لا يمسك فرصةَ كوبون — وما صار استعمالًا لا يُمسّ (`releaseReservation`)
-            if ($entry['kind'] !== self::CHILD || $entry['cents'] >= self::cents($locked)) {
+            if ($entry['kind'] !== self::EARLIER && ($entry['kind'] !== self::CHILD || $entry['cents'] >= self::cents($locked))) {
                 CouponLimits::releaseReservation($locked);
             }
         });
     }
 
     /**
-     * ثبتت الدفعةُ: ما رُدّ قبل أن تقع هي ليس منها — محاولةٌ سبقتها على الصفحة نفسِها.
+     * تثبت الدفعةُ الآن: يُحفظ وقتُها، وما رُدّ قبله ليس منها — محاولةٌ سبقتها على الصفحة نفسِها.
      *
      * رقمُ العمليّة الأصل خارجَ توقيع Paymob فلا يُقرأ، والوقتُ موقَّع: لا يُردّ مالٌ قبل قبضه. وبلا
-     * هذا يُحجب طلبُ من دفع ثانيةً بعد أن أُلغيت محاولتُه الأولى. يُنادى تحت معاملة المنادي.
+     * هذا يُحجب طلبُ من دفع ثانيةً بعد أن أُلغيت محاولتُه الأولى، أو يُقال «رُدّت» عن دفعةٍ قائمة —
+     * سبقها خبرُ تلك المحاولة أو لحقها (`keep`). يُنادى تحت معاملة المنادي.
      */
     public static function before(StorePaymentIntent $intent, string $paidAt): void
     {
         $locked = StorePaymentIntent::whereKey($intent->id)->lockForUpdate()->firstOrFail();
-        $kept = (array) ($locked->gateway_returns ?? []);
 
-        if ($kept === [] || $locked->provider_transaction_id !== null) {
+        if ($locked->provider_transaction_id !== null) {
             return;
         }
 
-        foreach ($kept as $id => $entry) {
-            if ($entry['kind'] === self::CHILD && self::precedes((string) ($entry['at'] ?? ''), $paidAt)) {
-                $kept[$id]['kind'] = self::EARLIER;
-            }
-        }
+        $kept = [self::PAYMENT => ['kind' => self::PAYMENT, 'at' => $paidAt]] + (array) ($locked->gateway_returns ?? []);
 
-        $locked->forceFill(['gateway_returns' => $kept])->save();
+        $locked->forceFill(['gateway_returns' => array_map(fn ($e) => self::placed($e, $paidAt), $kept)])->save();
+    }
+
+    /** عمليّةُ ردٍّ سبقت الدفعةَ في الزمن تُعرف لمحاولةٍ قبلها — وما لا يُقرأ وقتُه يبقى لها */
+    private static function placed(array $entry, string $paidAt): array
+    {
+        return $entry['kind'] === self::CHILD && self::precedes((string) ($entry['at'] ?? ''), $paidAt)
+            ? ['kind' => self::EARLIER] + $entry : $entry;
     }
 
     private static function precedes(string $refund, string $payment): bool
@@ -135,12 +142,23 @@ final class IntentRefunds
         }
     }
 
-    /** رُدّت دفعةُ هذه النيّة كلُّها؟ — فلا يُنشأ لها طلب */
-    public static function wholeBack(StorePaymentIntent $locked): bool
+    /** رُدّت دفعةُ هذه النيّة كلُّها ولا طلبَ لها بعد؟ — فلا يُنشأ، ويُغلق أمرُها ويُقال في سجلّ المتجر */
+    public static function closed(StorePaymentIntent $locked): bool
     {
         [$part, $own] = self::verdict($locked);
 
-        return $part === false && $own;
+        if ($part !== false || ! $own) {
+            return false;
+        }
+
+        self::stamp($locked);
+        $locked->save();
+        CouponLimits::releaseReservation($locked);
+        Activity::log('warning', 'دفعةُ موقعٍ أبلغت Paymob بردِّها كلِّها قبل أن يُنشأ طلبُها ('.$locked->reference.') — لم يُنشأ طلب', [
+            'subject_id' => $locked->id, 'subject_type' => 'store_payment_intent', 'business_id' => (int) $locked->business_id,
+        ]);
+
+        return true;
     }
 
     /** يُكتب حالُ الردّ على النيّة ممّا حُفظ — ولا يُحفظ الصفُّ هنا */

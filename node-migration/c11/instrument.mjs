@@ -9,9 +9,9 @@ const WRITERS = /^(x\.insert|x\.update|Invoices\.update|update)$/
 const S = ts.SyntaxKind
 const FLIP = { [S.PlusToken]: '-', [S.MinusToken]: '+', [S.AsteriskToken]: '/', [S.SlashToken]: '*', [S.LessThanToken]: '<=', [S.GreaterThanToken]: '>=', [S.LessThanEqualsToken]: '<', [S.GreaterThanEqualsToken]: '>', [S.EqualsEqualsEqualsToken]: '!==', [S.ExclamationEqualsEqualsToken]: '===', [S.AmpersandAmpersandToken]: '||', [S.BarBarToken]: '&&' }
 const PRELUDE = `;{ const g = globalThis as any; g.HITS ??= new Set<number>(); g.ON ??= 0; g.M ??= (n: number) => { g.HITS.add(n); return g.ON === n } }\n`
-export function instrument(dir) {
-  const sites = [null]
-  const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && !SKIP.test(f)).sort(), out = {}
+/** الملفّاتُ وحدها، بلا باب المسارات: المواضعُ والشيفرةُ المطفَّرة. ‎`writers`‎: نداءاتُ الكتابة التي تُفحص أعمدتُها، و‎`prelude`‎ رأسُ كلّ ملفّ (c13/flip.mjs) */
+export function flip(dir, files, { writers = WRITERS, prelude = PRELUDE } = {}) {
+  const sites = [null], out = {}
   for (const file of files) {
     const text = readFileSync(resolve(dir, file), 'utf8'), src = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
     const site = (node, kind, to) => sites.push({ file, line: src.getLineAndCharacterOfPosition(node.getStart()).line + 1, kind, text: text.slice(node.getStart(), node.end).replace(/\s+/g, ' ').slice(0, 110), to }) - 1
@@ -34,7 +34,7 @@ export function instrument(dir) {
         if (/^(typeof|null$|undefined$)/.test(l) || r === 'undefined') return body
         return alt(node, 'عامل', `(${l} ${FLIP[op]} ${r})`, body) + (orig ? '' : '')
       }
-      if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(p) && ts.isCallExpression(p.parent) && WRITERS.test(p.parent.expression.getText()) && p.parent.arguments.indexOf(p) >= 1 && node.initializer.kind !== S.NullKeyword && p !== p.parent.arguments[3])
+      if (ts.isPropertyAssignment(node) && ts.isObjectLiteralExpression(p) && ts.isCallExpression(p.parent) && writers.test(p.parent.expression.getText()) && p.parent.arguments.indexOf(p) >= 1 && node.initializer.kind !== S.NullKeyword && p !== p.parent.arguments[3])
         return `${text.slice(node.getFullStart(), node.name.end)}: globalThis.M(${site(node, 'عمود', 'null')}) ? null :${body.slice(body.indexOf(':') + 1)}`
       if (ts.isExpressionStatement(node) && (ts.isAwaitExpression(node.expression) || ts.isCallExpression(node.expression))) {
         const lead = body.match(/^(?:\s|\/\*[^]*?\*\/|\/\/[^\n]*\n)*/)[0]
@@ -42,15 +42,19 @@ export function instrument(dir) {
       }
       // نصُّ SQL: عزلُ المتجر يُبدَّل في النصّ نفسه
       if ((ts.isStringLiteralLike(node) || [S.TemplateHead, S.TemplateMiddle, S.TemplateTail].includes(node.kind)) && body.includes('business_id = $1')) {
-        const pick = `globalThis.M(${site(node, 'عزل', '$1 is not null')}) ? '$1::bigint is not null' : 'business_id = $1'`, quoted = /^\s*'/.test(body)
-        return quoted ? body.replace(/'([^]*)business_id = \$1([^]*)'/, (m, a, b) => `('${a}' + (${pick}) + '${b}')`) : body.replace('business_id = $1', () => `\${${pick}}`)
+        const pick = `globalThis.M(${site(node, 'عزل', '$1 is not null')}) ? '$1::bigint is not null' : 'business_id = $1'`, quoted = /^\s*['"]/.test(body)
+        return quoted ? body.replace(/(['"])([^]*)business_id = \$1([^]*)\1/, (m, k, a, b) => `(${k}${a}${k} + (${pick}) + ${k}${b}${k})`) : body.replace('business_id = $1', () => `\${${pick}}`)
       }
       return body
     }
     const code = emit(src)
     // الوحداتُ تُقيَّم قبل من يستوردها: التعريفُ في رأس كلٍّ منها
-    out[file] = PRELUDE + code
+    out[file] = prelude + code
   }
+  return { sites, out }
+}
+export function instrument(dir) {
+  const { sites, out } = flip(dir, readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.ts') && !SKIP.test(f)).sort())
   for (const [f, code] of Object.entries(out)) writeFileSync(resolve(dir, f), code)
   // الاختيارُ والتتبّع في باب المسارات
   const http = resolve(dir, 'http.ts'), src = readFileSync(http, 'utf8')

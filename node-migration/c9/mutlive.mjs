@@ -35,7 +35,7 @@ export async function live(files, work, edits = [], { gen = false } = {}) {
   } finally { back(); restart(); for (let i = 0; i < 40; i++) { try { await fetch(N + '/login', { redirect: 'manual' }); break } catch { await new Promise((r) => setTimeout(r, 250)) } } }
 }
 /** حالاتٌ [{name, go}] ومقارِن؛ كلُّ شرطٍ بلغته حالةٌ يُقلب وتُعاد حالاتُه الأدقُّ أوّلًا حتّى تتبدّل نتيجةٌ ثابتة */
-export async function hunt({ set, LIST }, cases, same, { limit = 60, only = '.', skip = () => false, keep = null, note = () => {} } = {}) {
+export async function hunt({ set, LIST }, cases, same, { limit = 60, only = '.', skip = () => false, keep = null, prefer = null, note = () => {} } = {}) {
   const base = [], by = new Map(), weight = []; let shaky = 0
   await set(-1)
   for (const [i, c] of cases.entries()) { await set(-1); base[i] = await c.go(); const hs = await set(-1); weight[i] = hs.length; for (const h of hs) (by.get(h) ?? by.set(h, []).get(h)).push(i) }
@@ -43,7 +43,8 @@ export async function hunt({ set, LIST }, cases, same, { limit = 60, only = '.',
   const alive = [], tried = [...by].filter(([m]) => LIST[m] !== undefined && !skip(m) && new RegExp(only).test(LIST[m]))
   for (const [m, xs] of tried.sort((a, b) => a[0] - b[0])) {
     let dead = false
-    for (const i of xs.filter((k) => firm[k]).sort((a, b) => weight[a] - weight[b]).slice(0, limit)) {
+    const near = xs.filter((k) => firm[k]).sort((a, b) => weight[a] - weight[b]), want = prefer?.(LIST[m]), first = want ? near.filter((k) => want.test(cases[k].name)) : []
+    for (const i of [...first, ...near.filter((k) => !first.includes(k)).slice(0, limit)]) {
       await set(m); let got; try { got = await cases[i].go() } catch (e) { got = { broke: String(e) } } await set(-1)
       if (!same(got, base[i]) && same(await cases[i].go(), base[i])) { dead = true; break }
     }

@@ -99,7 +99,8 @@ for (const p of ['web-5-seedpending', 'web-5-seedpaid', 'web-5-seedfailed', 'web
 for (const slug of ['shop-a', 'shop-b', 'none']) for (const p of [null, 'shop', 'about', 'terms', 'a/b']) cases.push({ m: 'show', slug, p, path: `/s/${slug}`, query: '' })
 for (const p of ['done/' + ID.s_order, 'p/999999', 'p/' + ID.s_p5, 'page/x', 'cart/x', 'paying/x', 'receipt/1', 'nope']) cases.push({ m: 'show', slug: 'ribbon', p, path: '/s/ribbon/' + p, query: 't=x' })
 // الإيصال: الورقةُ كما تُعطى للمحرّك (نصُّها ومقاسُها) لا بعد رسمها
-for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token, before: c.before })
+for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token + (c.lang ? '&lang=' + c.lang : ''), before: c.before })
+for (const v of variants(ID).filter((x) => x.host && !x.host.endsWith('abaadapp.om'))) for (const m of ['byHost', 'byHostPart']) cases.push({ cls: 'App\\Http\\Controllers\\Store\\SitemapController', m, slug: v.host, host: v.host, p: m === 'byHost' ? null : '1', path: '/sitemap.xml', query: '', before: publish(v) })
 const base = [], hit = new Map()
 for (let i = 0; i < cases.length; i++) { base[i] = await once(cases[i], -1); for (const m of core.hits) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }
 // حالةٌ لا يثبت توقيعُها مرّتين لا تقتل طفرةً

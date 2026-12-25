@@ -117,6 +117,23 @@ export const scenarios = (id) => {
   const AD = 'A'.repeat(48), addendum = (name, ...sql) => add(`sign/ملحق: ${name}`, [{ sql: `update platform_documents set token_hash = '${createHash('sha256').update(AD).digest('hex')}' where kind = 'addendum'` }, ...sql.map((x) => ({ sql: x })), open(`/sign/${AD}`), open(`/sign/${AD}`), post(`/sign/${AD}`, { 'client[name]': 'سالم', 'signer_role': 'المالك', 'agree': '1', 'signature': SIGN }), open(`/sign/${AD}`)]), ownInvoice = (select) => `update platform_documents set order_ids = '[]', source_hash = ${select} where kind = 'addendum'`
   addendum('كما صدر'); addendum('أُلغيت فاتورتُه', `update invoices set status = 'ملغاة' where id = ${papered.id}`); addendum('أُلغي طلبُه', "update addon_orders set status = 'cancelled'"); addendum('تغيّر سعرُ طلبه', 'update addon_orders set amount = amount + 1'); addendum('بلا بصمة', "update platform_documents set source_hash = null where kind = 'addendum'", 'update addon_orders set amount = amount + 1'); addendum('لتغيير باقةٍ وبصمتُه غيرُها', ownInvoice("repeat('0', 64)")); addendum('لتغيير باقةٍ بلا بصمة', ownInvoice('null')); addendum('بلا فاتورةٍ ولا طلبات', ownInvoice("repeat('0', 64)"), "update platform_documents set invoice_id = null where kind = 'addendum'")
   add('sign/موقَّعةٌ تُفتح وقد عُبث بها', [{ sql: `update platform_documents set token_hash = '${createHash('sha256').update('S'.repeat(48)).digest('hex')}' where status = 'signed'` }, open(`/sign/${'S'.repeat(48)}`), { sql: "alter table platform_documents disable trigger user" }, { sql: "update platform_documents set content_hash = repeat('0', 64) where status = 'signed'" }, open(`/sign/${'S'.repeat(48)}`), { sql: "update platform_documents set content_hash = null where status = 'signed'" }, open(`/sign/${'S'.repeat(48)}`)])
+  // ── نماذجُ المستندات بأشكالٍ: بحقولٍ وحدها، وبلا حقول، وبلا مبلغ، وخاناتٍ مؤشَّرةٍ وجداولَ تصلح ولا تصلح ──
+  const shaped = (slug, name, change, more = []) => {
+    const d = id.forms[slug], form = structuredClone(d.form); form.sections = form.sections.map((x) => ({ ...x, parts: change(x.parts) }))
+    const page = `/sign/${d.token}`, on = { sql: `update platform_documents set form = '${JSON.stringify(form).replaceAll("'", "''")}' where id = ${d.id}` }, body = { ...client, ...answers(form), agree: '1', signature: SIGN }
+    add(`sign/نموذج: ${name}`, [on, open(page), ...(more.length ? more : [{}]).flatMap((x) => [post(page, { ...body, ...x }), open(page)])])
+  }
+  const kinds = (...k) => (parts) => parts.filter((x) => !['field', 'checks', 'table', 'yesno', 'amount'].includes(x.kind) || k.includes(x.kind))
+  shaped('store-setup', 'حقولٌ وحدها', kinds('field')); shaped('store-setup', 'جدولٌ وحده', kinds('table')); shaped('store-setup', 'بلا مدخل', kinds()); shaped('store-setup', 'مبلغٌ وحده', kinds('amount')); shaped('payment-integration', 'خاناتٌ وحدها', kinds('checks', 'amount'))
+  const long = 'س'.repeat(900), first2 = (k) => id.forms['payment-integration'].form.sections.flatMap((x) => x.parts).find((x) => x.kind === k)?.k
+  shaped('payment-integration', 'نصٌّ طويلٌ وفقرة', (parts) => parts.map((x) => (x.k === 'url' ? { ...x, type: 'textarea' } : x)), [{ 'answers[url]': long, 'answers[store]': long }])
+  for (const [n, v] of [['مؤشَّرة', { [`answers[${first2('checks')}][0]`]: '1', [`answers[${first2('checks')}][1]`]: '0', [`answers[${first2('checks')}][2]`]: '99', [`answers[${first2('checks')}][3]`]: 'x', [`answers[${first2('checks')}][4]`]: '1' }], ['نصّ', { [`answers[${first2('checks')}]`]: '1' }]]) shaped('payment-integration', `خاناتٌ ${n}`, (x) => x.map((y) => ({ ...y })), [v])
+  const tab = id.forms['store-setup'].form.sections.flatMap((x) => x.parts).find((x) => x.kind === 'table')
+  if (tab) shaped('store-setup', 'خلايا الجدول', (parts) => parts.map((x) => (x.kind === 'table' ? { ...x, picks: ['نعم', 'لا'], types: ['check', 'pick', 'text'] } : x)), [{ [`answers[${tab.k}][0][0]`]: 'on', [`answers[${tab.k}][0][1]`]: 'نعم', [`answers[${tab.k}][0][2]`]: ' نصّ ', [`answers[${tab.k}][1][0]`]: 'x', [`answers[${tab.k}][1][1]`]: 'ربّما', [`answers[${tab.k}][2]`]: 'نصّ' }])
+  // التوقيعُ بحشوه وبلا حشو وبحشوٍ ناقص
+  const pads = [200, 201, 202, 203, 204].map((w) => png(w, 80)).filter((x) => x.endsWith('='))
+  add('sign/توقيعٌ وحشوُه', [open(page), post(page, { ...whole, signature: pads[0].slice(0, -1) + (pads[0].endsWith('==') ? '' : '==') }), post(page, { ...whole, signature: pads[0].replace(/=+$/, '') }), open(page)])
+  add('sign/توقيعٌ بحشوه', [open(page), post(page, { ...whole, signature: pads[0] }), open(page)])
   return S
 }
 const F = 'public.ts', MUTANTS = [

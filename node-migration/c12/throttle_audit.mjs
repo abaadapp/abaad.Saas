@@ -27,7 +27,8 @@ await world(['super', 'psales', 'admin_a'], async () => {
     for (const r of routes.filter((r) => Number(of(r)[0]) <= 30)) {
       await q("delete from cache where key ~ '[0-9a-f]{40}(:timer)?$'")
       const max = Number(of(r)[0]), { who, send } = await ask(r), all = await Promise.all(Array.from({ length: max + 30 }, () => send(N))), passed = all.filter((x) => x.status !== 429).length
-      ;(passed > max ? bad : good).push(passed > max ? `${r.method} ${r.domain ? `[${r.domain}] ` : ''}${r.uri} ‏(${of(r).join(',')}) ${who ?? 'ضيف'}: مرّ ${passed} من ${max + 30}` : r)
+      // أقلُّ من الحدّ عطبٌ كذلك: طلبٌ يُعدّ مرّتين يُنصّفه (وجده C16)
+      ;(passed !== max ? bad : good).push(passed !== max ? `${r.method} ${r.domain ? `[${r.domain}] ` : ''}${r.uri} ‏(${of(r).join(',')}) ${who ?? 'ضيف'}: مرّ ${passed} من ${max + 30}` : r)
     }
   } else
   for (const r of routes) {

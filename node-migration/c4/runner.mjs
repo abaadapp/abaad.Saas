@@ -67,8 +67,9 @@ async function together(step, go) {
     await tx.query('begin'); await tx.query(step.hold)
     const until = Date.now() + 25000, /* مهلةُ الوصول إلى القفل على جهازٍ مثقل؛ والوصولُ نفسُه شرطٌ لا يُتنازل عنه */ waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
     let early = null
-    sent = step.parallel.map((s) => go(s).then((r) => (early ??= r, r)))
+    // واحدًا بعد واحد: لا يُرسل التالي حتى يقف من قبله عند القفل. وطابورُ القفل بالوصول، فالسابقُ معلومٌ عند الجانبين — «عطّل كلٌّ صاحبَه» لا يُترك فائزُها للصدفة
     while (await waiting() < step.parallel.length) {
+      if (sent.length < step.parallel.length && await waiting() >= sent.length) sent.push(go(step.parallel[sent.length]).then((r) => (early ??= r, r)))
       if (early) throw new Error(`لم تقف الطلباتُ عند القفل: ${early.status} ${early.location}`)
       if (Date.now() > until) throw Object.assign(new Error('لم تقف الطلباتُ عند القفل: معلَّقة'), { queued: true })
       await new Promise((r) => setTimeout(r, 20))

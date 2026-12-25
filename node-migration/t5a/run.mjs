@@ -51,6 +51,19 @@ async function matrix(group, path, queries, { ctxs = true, may501 = false } = {}
 // ───── I: /admin/inventory ─────
 const IQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=غير', '?sort=name&dir=asc', '?sort=name&dir=desc', '?sort=qty&dir=desc', '?sort=cost', '?sort=value&dir=asc', '?sort=bogus', '?page=2', '?page=3&sort=qty&dir=asc', '?page=0', '?page=abc', '?page=99', '?page=-1', '?page=1.5', '?q=%25&page=2', '?q=%20ورد%20', '?q=أحمر', '?q=احمر', '?q=RED', '?q=جوري&stock=متوفر&sort=cost&dir=asc&page=1', '?dir=asc', '?q=&stock=&sort=', '?a.b=1&z=2&a=3', '?q[]=x', '?q=x&q=y', '?stock=متوفر&stock=منخفض']
 if (on('I')) await matrix('I-inventory', ROUTES.inv, IQ)
+// قيدَ النقل: ما أُرسل ولم يُستلم منه شيءٌ (`received_qty` فيه null)، وما استُلم بعضُه بفروق، وما أُغلق — تُحذف كلّها بعدها
+if (on('I')) {
+  const [a, b] = await branchesOf(1), goods = await q("select id from products where business_id = 1 and deleted_at is null and tracks_stock order by id limit 3")
+  try {
+    for (const [i, [status, sent, received, lost]] of [['in_transit', 5, null, 0], ['discrepancy', 7, 4, 1], ['received', 9, 9, 0], ['preparing', null, null, 0]].entries()) {
+      const [t] = await q("insert into branch_transfers (business_id, number, status, from_branch_id, to_branch_id, from_branch_name, to_branch_name, created_at, updated_at) values (1, $1, $2, $3, $4, 'أ', 'ب', now(), now()) returning id", ['T5A-MOVE-' + i, status, a, b])
+      await q("insert into branch_transfer_lines (business_id, branch_transfer_id, product_id, product_name, requested_qty, approved_qty, sent_qty, received_qty, lost_qty, unit_cost, created_at, updated_at) values (1, $1, $2, 'صنف', 9, 9, $3, $4, $5, 1.255, now(), now())", [t.id, goods[i % 3].id, sent, received, lost])
+    }
+    const jar = await jarOf('admin_a'), l = await get(L, jar, ROUTES.inv, { xhr: true })
+    check('I-in-transit', 'في السندات المكتوبة ما هو قيدَ النقل عند Laravel', l.page.props.inTransit.quantity >= 7 && l.page.props.inTransit.transfers >= 2, l.page.props.inTransit)
+    await both('I-in-transit', 'سندٌ لم يُستلم منه شيء، وآخرُ بفروق', jar, ROUTES.inv)
+  } finally { await q("delete from branch_transfers where business_id = 1 and number like 'T5A-MOVE-%'") }
+}
 
 // ───── T: stocktake ─────
 if (on('T')) await matrix('T-stocktake', ROUTES.stocktake, ['', '?x=1', '?page=2'])

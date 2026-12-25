@@ -25,7 +25,14 @@ for (const s of SHOPS) {
            values ($1, $2, 'مالك تجريبي', 1, 'نشط', current_date - 365, current_date + 365, 'مسقط', $3, now(), now())`, [s.id, 'متجر ' + s.what, s.id === 93 ? 'addons_v1' : 'legacy'])
   await q(`insert into branches (business_id, name, phone, address, created_at, updated_at) values ($1, 'فرع', '90001', 'عنوان', now(), now())`, [s.id])
   if (s.id === 91) await q(`insert into business_addons (business_id, subscription_addon_id, source, starts_at, quantity, created_at, updated_at) values ($1, 6, 'purchase', current_date - 30, 1, now(), now())`, [s.id])
-  if (s.id === 92) await q(`insert into subscription_agreements (business_id, created_at, updated_at) values ($1, now(), now())`, [s.id])
+  // اتفاقيّة موقَّعة فعليّة: مرجعها الباقة 1، ميزاتٌ تخالف الباقة (تفتح ما تغلقه وتغلق ما تفتحه)، حدودٌ مخصّصة وغير محدودة، سعرٌ متّفق عليه ورسم تأسيس وخصم، وشروط ونسخة — فيُقرأ كلّ ما تقرؤه loadShop.agreement وPlanFeatures
+  if (s.id === 92)
+    await q(
+      `insert into subscription_agreements (business_id, reference_plan_id, features, limits, strict_integrations, cycle, plan_price, discount_type, discount_value, setup_fee, agreed_total, renewal_price, reason, internal_notes, version, terms, created_at, updated_at)
+       values ($1, 1, $2::json, $3::json, true, 'monthly', 20.000, 'fixed', 2.000, 5.000, 23.000, 18.000, 'اتفاقيّة موقَّعة (تجريبيّة)', 'ملاحظة داخليّة', 2, $4::json, now(), now())`,
+      [s.id, JSON.stringify({ loyalty: true, marketing_tools: true, whatsapp: false, enterprise_transfers: false, reports_advanced: false }), JSON.stringify({ employees: { mode: 'custom', value: 2 }, branches: { mode: 'unlimited' } }), JSON.stringify({ payment: 'monthly' })]
+    )
+
   const u = (await q(`insert into users (business_id, name, email, role, status, password, locale, created_at, updated_at)
     select $1, $2, $3, 'admin', 'نشط', password, 'ar', now(), now() from users where email = 'admin_a@poc.test' returning id`, [s.id, 'مستخدم ' + s.key, s.key + '@poc.test']))[0]
   USERS[s.key + '@poc.test'] = { ...src, id: u.id, business_id: s.id }

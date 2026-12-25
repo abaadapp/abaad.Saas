@@ -55,14 +55,11 @@ export function gate(l, n, { parallel = false, ignore = [], frozen = false, tabl
 /**
  * المتزامنُ قد يكون له في Laravel نفسه أكثرُ من مآل (كاتبان على صفٍّ واحد: الأخيرُ يبقى). لا يُستثنى العمود: يُعاد جانبُ Laravel حتّى ‎tries‎ مرّات،
  * ويجب أن يساوي Node مآلًا وصل إليه Laravel فعلًا، كاملًا بصفوفه وروابطه. وإن لم يصل بقيت فروقُ المرّة الأولى.
- * @param again تعيد ‎raw‎ جانبِ Laravel من تشغيلٍ جديد؛ ومن أخذت السيناريو معاملًا (بلا قيمةٍ مفترضة) جُرِّب به الترتيبان
+ * @param again تعيد ‎raw‎ جانبِ Laravel من تشغيلٍ جديد
  */
 export async function gateRace(l, n, o, again, tries = 6) {
   const first = gate(l, n, o); if (!first.length || !o.parallel) return first
   for (let i = 0; i < tries; i++) if (!gate(await again(), n, o).length) { console.log(`# ${o.def?.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return [] }
-  // لم يبلغه Laravel صدفةً: طلبان معًا لهما ترتيبان، فيُشغَّل Laravel بكلٍّ منهما صراحةً (الطلبُ ثمّ الآخر)، ويُطلب التساوي نفسُه كاملًا
-  const steps = [o.def?.steps].flat(), at = steps.findIndex((s) => s?.parallel), two = o.def?.race && again.length ? steps[at]?.parallel : null
-  if (two?.length === 2) for (const pair of [two, [...two].reverse()]) if (!gate(await again({ ...o.def, steps: [...steps.slice(0, at), ...pair, ...steps.slice(at + 1)] }), n, o).length) { console.log(`# ${o.def?.name}: مآلُ Node يساوي Laravel والطلبان بالترتيب`); return [] }
   return first
 }
 /** مثلُها لمشغّلٍ حكمُه متزامن (c5 وc12): إن كانت فروقُ الروابط وحدَها هي الباقية، يُعاد جانبُ Laravel ويُحكم من جديد بكلّ شروط المشغّل */

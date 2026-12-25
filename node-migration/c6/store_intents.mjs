@@ -115,6 +115,24 @@ const WHOLE = '../website/front/generated/classes/IntentRefunds.ts', body = read
 for (const m of body.matchAll(/^if \((.*)\) \{$/gm)) if (body.split(m[0]).length === 2) MUTANTS.push([WHOLE, m[0], `if (!(${m[1]})) {`, 'ردٌّ,ردُّ,أُلغيت,استُرجعت'])
 for (const [from, to] of [['(R.cmp($back, $whole) < 0), true', '(R.cmp($back, $whole) <= 0), true'], ['"lt", [Carbon', '"gt", [Carbon']]) if (body.split(from).length === 2) MUTANTS.push([WHOLE, from, to, 'ردٌّ,ردُّ,أُلغيت,استُرجعت'])
 let failed = 0, n = 0
+// ‎--each‎: كلُّ شرطٍ في store_intents.ts وIntent المولَّد برقمه على خادمٍ حيّ (bash c6/mutate_all.sh store) — لا يُشغَّل مباشرةً
+if (process.argv.includes('--each')) {
+  const { restart } = await import('./node.mjs'), { appendFileSync } = await import('node:fs'), LIST = JSON.parse(readFileSync(resolve(OUT, 'all-mutants.json'), 'utf8')), DONE = resolve(OUT, 'all-store-0.jsonl')
+  process.env.NODE_OPTIONS = `--import ${POC}/c6/mut_preload.mjs`
+  const arm = async (m) => (await fetch(`http://127.0.0.1:${process.env.C6_MUT_PORT}/${m}`, { signal: AbortSignal.timeout(4000) })).json()
+  if (!(await restart())) throw new Error('الخادمُ لم يُقلع')
+  await world(['visitor'], async () => {
+    const hit = new Map(), all = scenarios()
+    for (const [i, def] of all.entries()) { await arm(-1); const r = await run(def); if (!r.ok) throw new Error('لا يشهد: ' + def.name); for (const m of await arm(-1)) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }
+    writeFileSync(resolve(OUT, 'all-store-reach.json'), JSON.stringify(Object.fromEntries([...hit].map(([m, xs]) => [m, xs.length]))))
+    for (const m of Object.keys(LIST).map(Number).filter((k) => /store_intents|paymob_webhook/.test(LIST[k]) && hit.has(k))) {
+      let by = null
+      for (const i of hit.get(m)) { await arm(m); const r = await run(all[i]).catch(() => ({ ok: false })); await arm(-1); if (!r.ok && (await run(all[i])).ok) { by = all[i].name; break } }
+      appendFileSync(DONE, JSON.stringify({ m, at: LIST[m], by, reached: hit.get(m).length }) + '\n')
+    }
+  })
+  process.exit(0)
+}
 if (process.argv.includes('--mutants')) {
   await world(['visitor'], async () => (failed = await mutate(MUTANTS, async (scope) => { for (const def of scenarios().filter((d) => scope.split(',').some((w) => d.name.includes(w)))) if (!(await run(def)).ok) return def.name; return false })))
   process.exit(failed ? 1 : 0)

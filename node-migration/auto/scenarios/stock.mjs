@@ -4,7 +4,7 @@ const vars = {
   p: sku('T5-NORMAL'), low: sku('T5-LOW'), zero: sku('T5-ZEROCOST'), svc: sku('T5-SERVICE'), lone: sku('T5-NOBRANCH'), kept: sku('T5-F-CONSIGNED'),
   gone: "select id from products where sku = 'T5-DELETED' limit 1", theirs: 'select min(id) from products where business_id = 2 and deleted_at is null', b1: 'select min(id) from branches where business_id = 1 and deleted_at is null',
   b2: 'select id from branches where business_id = 1 and deleted_at is null order by id offset 1 limit 1', bx: 'select min(id) from branches where business_id = 2 and deleted_at is null',
-  bf: 'select min(id) from branches where business_id = 6 and deleted_at is null', own: sku('T5-F-OWN'), pb: 'select id from products p where business_id = 2 and deleted_at is null and tracks_stock and not exists (select 1 from branch_stocks b where b.product_id = p.id) order by id limit 1',
+  bf: 'select min(id) from branches where business_id = 6 and deleted_at is null', own: sku('T5-F-OWN'), hand: "select id from users where email = 'cashier_a@poc.test'", pb: 'select id from products p where business_id = 2 and deleted_at is null and tracks_stock and not exists (select 1 from branch_stocks b where b.product_id = p.id) order by id limit 1',
 }
 // رقمُ مصروف الفاقد ‎SHR-<الوقت>-<عشوائيّ>‎
 const normalise = { mask: [{ table: 'expenses', column: 'reference', regex: '^SHR-\\d+-\\d+$', replace: 'SHR-«r»' }], reason: 'المرجعُ وقتٌ وثلاثُ خاناتٍ عشوائيّة' }
@@ -57,4 +57,6 @@ export default [
   see('الجرد', C), see('الإضافات', '/admin/addons'), see('الجرد إنجليزيًّا', C, { setup: [EN] }), see('المخزون إنجليزيًّا', I, { setup: [EN] }), see('التعديلات إنجليزيًّا', A, { setup: [EN] }), see('الإضافات إنجليزيًّا', '/admin/addons', { setup: [EN] }),
   ...['manager_a', 'cashier_a', 'inventory_a', 'admin_b', 'bound_a'].flatMap((actor) => [I, C, A, '/admin/addons'].map((p) => see(`${p} ${actor}`, p, { actor }))),
   see('بلا أصناف', I, { setup: ['update products set deleted_at = now() where business_id = 1'] }), see('الجرد بلا أصناف', C, { setup: ['update products set deleted_at = now() where business_id = 1'] }), see('التعديلات وصاحبُها وصنفُها ذهبا', A, { setup: ['update products set deleted_at = now() where business_id = 1', "update stock_adjustments set created_by = null, branch_id = null where business_id = 1"] }),
+  // موظّفُ صندوقٍ أُوقف بعد اختياره: أوّلُ صفحةٍ تُنسيه الجلسة
+  one('صندوقٌ أُوقف موظّفُه', I, undefined, { steps: [{ method: 'POST', path: '/pos/cashier', referer: '/pos', body: { employee_id: '{{hand}}' } }, { method: 'GET', path: I }, { method: 'POST', path: '/admin/employees/{{hand}}/toggle', referer: '/admin/employees' }, { method: 'GET', path: I }] }),
 ]

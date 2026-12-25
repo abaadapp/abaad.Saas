@@ -1,0 +1,2673 @@
+{
+ "_doc": "أحكامُ طفرات C6 كلِّها على 17beab94e (كلُّ شرطٍ يُقلب وحدَه على خادمٍ حيّ، والقتلُ لا يُحسب إلّا إن عاد الشاهدُ سليمًا بعد نزعها). ما لم يُكتب هنا مكشوف. kind: equivalent لا مدخلَ يفرّق · policy سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies · dead لا يبلغه بابٌ من أبوابي · owner عند صاحبه. و«not_called» و«behind_policy» من c6/callgraph.py (تقديرٌ بالزيادة، وضبطُه: كلُّ ما بُلغ فعلًا يراه). تُعاد بـ: bash c6/mutate_all.sh section|public|register|whole|lab|store",
+ "totals": {
+  "all": 4397,
+  "generated": 3459,
+  "hand": 938,
+  "killed_here": 2518,
+  "killed_by_C15_on_identical_text": 396,
+  "C15_equivalent": 3,
+  "equivalent": 64,
+  "policy": 205,
+  "owner": 126,
+  "dead": 34,
+  "خلف السياسات وحدها، لا تُنادى إلّا منها": 132,
+  "لا يناديها بابٌ من أبواب C6": 919,
+  "open": 0
+ },
+ "left": [
+  {
+   "at": "Exceptions\\ClosedPeriod::render:43",
+   "kind": "dead",
+   "why": "كلُّ بابٍ عندي يلتقط ‎RuntimeException‎ قبل أن يصل الاستثناءُ إلى عارضه",
+   "reached": false
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::sendWhatsApp:2832",
+   "kind": "dead",
+   "why": "كلُّ ما يُردّ به الإرسالُ «غير متاح» أو «مشغول»، والحالُ الثالثةُ لا يعيدها ‎InvoiceWhatsAppSend‎",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:263",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:264",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:265",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:267",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:268",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Models\\CustomerInvoice::scopePaymentState:273",
+   "kind": "dead",
+   "why": "نداءٌ بالاسم وحدَه (paymentState): قائمةُ الفواتير وترشيحُها بالحال مكتوبةٌ بيد في list.ts ولها طفراتُها",
+   "reached": false
+  },
+  {
+   "at": "Support\\CollectionRows::entryOf:77",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoicePreparations::remember:826",
+   "kind": "dead",
+   "why": "‎orderId‎ (إشعارُ إلغاء الطلب) لا يمرّره بابٌ من أبوابي؛ يصدره تصحيحُ الطلبات عند C3",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1407",
+   "kind": "dead",
+   "why": "‎orderId‎ (إشعارُ إلغاء الطلب) لا يمرّره بابٌ من أبوابي؛ يصدره تصحيحُ الطلبات عند C3",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1409",
+   "kind": "dead",
+   "why": "‎orderId‎ (إشعارُ إلغاء الطلب) لا يمرّره بابٌ من أبوابي؛ يصدره تصحيحُ الطلبات عند C3",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:502",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:503",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:504",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:538",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::fingerprint:278",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::record:237",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::written:325",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::written:329",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerPayments::written:333",
+   "kind": "dead",
+   "why": "لا يصلها بابٌ من أبوابي: المولَّدُ يُنادى عند إنشاء فاتورةٍ محصَّلة وحده، بلا مفتاح طلبٍ ولا ‎exact‎، على فاتورةٍ أُصدرت في المعاملة نفسِها. وبابُ التحصيل payments.ts مكتوبٌ بيد وله طفراتُه",
+   "reached": false
+  },
+  {
+   "at": "lines.ts:62 await mine('addons', line.addon_id)",
+   "kind": "dead",
+   "why": "لا بندَ من بابي يحمل إضافة (تحويلُ عرض السعر يسقطها)",
+   "reached": false
+  },
+  {
+   "at": "links.ts:118 link.status !== PENDING",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:120 g",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:121 blank(apiKey)",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:121 blank(link.provider_link_id)",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:126 e instanceof LinkFailed",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:129 done",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "links.ts:131 changed.count",
+   "kind": "dead",
+   "why": "إلغاءُ الرابط بابُ C7 (المالية ← روابط الدفع) وهو يشهد عليه؛ الدالّةُ هنا لأنّ الرابطَ هنا",
+   "reached": false
+  },
+  {
+   "at": "render/bridge.ts:92 e.kind.endsWith('AuthorizationException')",
+   "kind": "dead",
+   "why": "لا يبلغه بابٌ من أبوابي: ‎AuthorizationException‎ يلتقطها المتحكّم، و‎NotPorted‎ لا يُرمى والطابورُ database، والعميلُ لا يُحفظ بنموذجه من بابي (storeCustomer بيد)، والموقَّعةُ لا تُعدَّل بنموذجها",
+   "reached": false
+  },
+  {
+   "at": "render/events.ts:42 R.t(R.prop(x, 'business_id'))",
+   "kind": "dead",
+   "why": "لا يبلغه بابٌ من أبوابي: ‎AuthorizationException‎ يلتقطها المتحكّم، و‎NotPorted‎ لا يُرمى والطابورُ database، والعميلُ لا يُحفظ بنموذجه من بابي (storeCustomer بيد)، والموقَّعةُ لا تُعدَّل بنموذجها",
+   "reached": false
+  },
+  {
+   "at": "render/events.ts:56 Object.keys(x.dirty()).some((k) => !MAY_CHANGE.includes(k))",
+   "kind": "dead",
+   "why": "لا يبلغه بابٌ من أبوابي: ‎AuthorizationException‎ يلتقطها المتحكّم، و‎NotPorted‎ لا يُرمى والطابورُ database، والعميلُ لا يُحفظ بنموذجه من بابي (storeCustomer بيد)، والموقَّعةُ لا تُعدَّل بنموذجها",
+   "reached": false
+  },
+  {
+   "at": "render/runtime.ts:206 e instanceof NotPorted",
+   "kind": "dead",
+   "why": "لا يبلغه بابٌ من أبوابي: ‎AuthorizationException‎ يلتقطها المتحكّم، و‎NotPorted‎ لا يُرمى والطابورُ database، والعميلُ لا يُحفظ بنموذجه من بابي (storeCustomer بيد)، والموقَّعةُ لا تُعدَّل بنموذجها",
+   "reached": false
+  },
+  {
+   "at": "render/runtime.ts:286 e instanceof NotPorted",
+   "kind": "dead",
+   "why": "لا يبلغه بابٌ من أبوابي: ‎AuthorizationException‎ يلتقطها المتحكّم، و‎NotPorted‎ لا يُرمى والطابورُ database، والعميلُ لا يُحفظ بنموذجه من بابي (storeCustomer بيد)، والموقَّعةُ لا تُعدَّل بنموذجها",
+   "reached": false
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::creditNote:2126",
+   "kind": "equivalent",
+   "why": "مفتاحُ ذاكرةٍ يومًا يُجاب به الإرسالُ المكرَّر قبل القفل؛ وبدونه يجيب عنه رمزُ الطلب المكتوبُ في صفّ الإشعار (writtenByKey) بالجواب نفسِه"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::creditNote:2144",
+   "kind": "equivalent",
+   "why": "بلا اصطدامٍ يقرأ القلبُ الإشعارَ المكتوبَ الآن برمزه فيردّ جوابَه نفسَه؛ والاصطدامُ يحجبه قفلُ ‎Cache::lock‎ على الفاتورة قبله"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::creditNote:2145",
+   "kind": "equivalent",
+   "why": "بلا اصطدامٍ يقرأ القلبُ الإشعارَ المكتوبَ الآن برمزه فيردّ جوابَه نفسَه؛ والاصطدامُ يحجبه قفلُ ‎Cache::lock‎ على الفاتورة قبله",
+   "reached": false
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::sendWhatsApp:2830",
+   "kind": "equivalent",
+   "why": "الفرعان يقرآن السببَ نفسَه، والثاني يزيد بديلًا لرمزٍ بلا نصّ؛ وكلُّ رمزٍ يُعيده الإرسالُ له نصّ"
+  },
+  {
+   "at": "Http\\Controllers\\ContractSigningController::show:59",
+   "kind": "equivalent",
+   "why": "صدقُ البصمة يُمرَّر إلى صفحة التوقيع ولا يقرؤه قالبُها (public/sign-agreement.blade.php)؛ يعرضه بابُ المدير، وهو لصاحبه. وصدقُ البصمة نفسُه مثبتٌ بـc6/intact.php"
+  },
+  {
+   "at": "Models\\Review::displayName:106",
+   "kind": "equivalent",
+   "why": "نداءٌ بالاسم وحدَه (displayName) — كائنُ هذه الصفحة بندُ طلبٍ لا هذا الصنف",
+   "n": 2,
+   "reached": false
+  },
+  {
+   "at": "Support\\CreditNoteOrders::lockOrderFirst:72",
+   "kind": "equivalent",
+   "why": "قفلُ صفّ الطلب المسمّى: بلا طلبٍ يُقفل لا شيء، ومعه يُقفل الصفُّ نفسُه ثانيةً في فحص السقف بعده. ترتيبُ أقفالٍ لا نتيجة"
+  },
+  {
+   "at": "Support\\CustomArrangement::legacyAsFields:674",
+   "kind": "equivalent",
+   "why": "بيانُ الورقة يُبنى كاملًا، وصفحةُ ‎/i‎ (public/paper.blade.php) تعرض من البند اسمَه وسعرَه وكمّيّتَه وإجماليَّه وحدها؛ والورقةُ المطبوعةُ التي تعرض الباقي عند C15"
+  },
+  {
+   "at": "Support\\CustomArrangement::legacyAsFields:676",
+   "kind": "equivalent",
+   "why": "بيانُ الورقة يُبنى كاملًا، وصفحةُ ‎/i‎ (public/paper.blade.php) تعرض من البند اسمَه وسعرَه وكمّيّتَه وإجماليَّه وحدها؛ والورقةُ المطبوعةُ التي تعرض الباقي عند C15"
+  },
+  {
+   "at": "Support\\CustomArrangement::legacyAsFields:684",
+   "kind": "equivalent",
+   "why": "بيانُ الورقة يُبنى كاملًا، وصفحةُ ‎/i‎ (public/paper.blade.php) تعرض من البند اسمَه وسعرَه وكمّيّتَه وإجماليَّه وحدها؛ والورقةُ المطبوعةُ التي تعرض الباقي عند C15"
+  },
+  {
+   "at": "Support\\CustomArrangement::paperLines:817",
+   "kind": "equivalent",
+   "why": "بيانُ الورقة يُبنى كاملًا، وصفحةُ ‎/i‎ (public/paper.blade.php) تعرض من البند اسمَه وسعرَه وكمّيّتَه وإجماليَّه وحدها؛ والورقةُ المطبوعةُ التي تعرض الباقي عند C15"
+  },
+  {
+   "at": "Support\\CustomerInvoicePreparations::comparable:386",
+   "kind": "equivalent",
+   "why": "القيمتان قبل الحفظ وبعده تنقلبان معًا («1» و«0»)، والمقارنةُ على الفرق بينهما لا على نصّهما"
+  },
+  {
+   "at": "Support\\CustomerInvoicePreparations::formData:406",
+   "kind": "equivalent",
+   "why": "محمَّلةً كانت العلاقةُ أو لا فالاسمُ واحد: يُقرأ من العلاقة أو باستعلامٍ عن الصفّ نفسِه"
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:487",
+   "kind": "equivalent",
+   "why": "التحصيلُ عند الإنشاء يسمّي فاتورتَه وحدها بمبلغه كلِّه: وبالقلب تُمرّ فواتيرُ العميل كلُّها ونصيبُ غيرها صفرٌ فيُتخطّى"
+  },
+  {
+   "at": "Support\\CustomerPayments::allocate:526",
+   "kind": "equivalent",
+   "why": "المخصَّصُ لا يزيد على ما في التحصيل ولا على باقي الفاتورة، والمسمّى هو مبلغُ التحصيل كلُّه — فأصغرُ الثلاثة واحدٌ في الحالين"
+  },
+  {
+   "at": "Support\\CustomerPayments::write:384",
+   "kind": "equivalent",
+   "why": "إنشاءُ فاتورةٍ محصَّلة لا يطلب السؤالَ عن التكرار أبدًا، والقلبُ يزيد قفلَ صفّين يُقفلان بعده لرقم السند"
+  },
+  {
+   "at": "Support\\DocumentTemplates::settings:389",
+   "kind": "equivalent",
+   "why": "مقاسُ الشريط: لا ورقةَ من أبوابي تُرسم على شريطٍ حراريّ — كلُّها A4",
+   "reached": false
+  },
+  {
+   "at": "Support\\FinancialCorrections::guard:87",
+   "kind": "equivalent",
+   "why": "نصُّ ‎NeedsApproval‎ لا يبلغ أحدًا: البابُ يلتقطه ويكتب طلبَ الاعتماد برسالته هو"
+  },
+  {
+   "at": "Support\\FinancialCorrections::present:677",
+   "kind": "equivalent",
+   "why": "محمَّلةً كانت العلاقةُ أو لا فالاسمُ واحد: يُقرأ من العلاقة أو باستعلامٍ عن الصفّ نفسِه"
+  },
+  {
+   "at": "Support\\Ledger::assertOwnSource:543",
+   "kind": "equivalent",
+   "why": "حارسٌ يعيد السؤال عن متجر المستند: كلُّ قيدٍ من أبوابي مستندُه صفُّ المتجر نفسِه وعمودُه محمَّل، فالجوابُ «له» من أيّ طريق"
+  },
+  {
+   "at": "Support\\Ledger::assertOwnSource:550",
+   "kind": "equivalent",
+   "why": "حارسٌ يعيد السؤال عن متجر المستند: كلُّ قيدٍ من أبوابي مستندُه صفُّ المتجر نفسِه وعمودُه محمَّل، فالجوابُ «له» من أيّ طريق"
+  },
+  {
+   "at": "Support\\Ledger::assertOwnSource:553",
+   "kind": "equivalent",
+   "why": "حارسٌ يعيد السؤال عن متجر المستند: كلُّ قيدٍ من أبوابي مستندُه صفُّ المتجر نفسِه وعمودُه محمَّل، فالجوابُ «له» من أيّ طريق",
+   "reached": false
+  },
+  {
+   "at": "Support\\Ledger::post:486",
+   "kind": "equivalent",
+   "why": "علامتا الطرفين تنقلبان معًا، والمقارنةُ بينهما لا بنصّهما"
+  },
+  {
+   "at": "Support\\NameTransliterator::gluedPrefix:91",
+   "kind": "equivalent",
+   "why": "لكلّ بادئةٍ توأمٌ بطولها ومعناها (al/el، وabdul/abdel/abdal): ما يفوت الأولى تفكّه الثانيةُ إلى النصّ نفسِه"
+  },
+  {
+   "at": "Support\\PlatformDocuments::hash:647",
+   "kind": "equivalent",
+   "why": "عند التوقيع تُعطى الصورةُ بيد، ولا تُقرأ من القرص إلّا لسؤال الصدق الذي لا تعرضه الصفحةُ (وصدقُه عند Laravel مثبت)"
+  },
+  {
+   "at": "Support\\PlatformDocuments::intact:696",
+   "kind": "equivalent",
+   "why": "صدقُ البصمة يُمرَّر إلى صفحة التوقيع ولا يقرؤه قالبُها (public/sign-agreement.blade.php)؛ يعرضه بابُ المدير، وهو لصاحبه. وصدقُ البصمة نفسُه مثبتٌ بـc6/intact.php"
+  },
+  {
+   "at": "Support\\PlatformDocuments::intact:700",
+   "kind": "equivalent",
+   "why": "صدقُ البصمة يُمرَّر إلى صفحة التوقيع ولا يقرؤه قالبُها (public/sign-agreement.blade.php)؛ يعرضه بابُ المدير، وهو لصاحبه. وصدقُ البصمة نفسُه مثبتٌ بـc6/intact.php"
+  },
+  {
+   "at": "boutique.ts:30 await ruled(c.bid)",
+   "kind": "equivalent",
+   "why": "البابُ بيدٍ والمولَّدُ يجيبان الجوابَ نفسَه — وهو عينُ ما تثبته جولةُ whole على كلّ سيناريو"
+  },
+  {
+   "at": "corrections.ts:32 kind === INVOICE_CANCEL",
+   "kind": "equivalent",
+   "why": "نصُّ ‎NeedsApproval‎ لا يبلغ أحدًا: البابُ يلتقطه ويكتب طلبَ الاعتماد برسالته هو"
+  },
+  {
+   "at": "create.ts:34 (parent ?? null) === null",
+   "kind": "equivalent",
+   "why": "لا بندَ من بابي (تحويلُ عرض السعر) يحمل مجموعةً ولا أصلًا، والغائبُ و‎null‎ يُقرآن بعدها بـ‎?? null‎ سواءً. وما فيه مجموعاتٌ يكتبه المولَّد"
+  },
+  {
+   "at": "create.ts:36 (group ?? null) !== null",
+   "kind": "equivalent",
+   "why": "لا بندَ من بابي (تحويلُ عرض السعر) يحمل مجموعةً ولا أصلًا، والغائبُ و‎null‎ يُقرآن بعدها بـ‎?? null‎ سواءً. وما فيه مجموعاتٌ يكتبه المولَّد"
+  },
+  {
+   "at": "credit_note.ts:145 (await noteItems(x, i, pieces)).length",
+   "kind": "equivalent",
+   "why": "القطعُ المسمّاةُ بلا سياسةٍ لا بندَ لها فالقائمةُ فارغة؛ وبالقلب يمضي المبلغُ صفرًا فيُردّ بالعبارة نفسِها تحت القفل (issueCreditNote)"
+  },
+  {
+   "at": "credit_note.ts:93 ask.orderId !== null",
+   "kind": "equivalent",
+   "why": "قفلُ صفّ الطلب المسمّى: بلا طلبٍ يُقفل لا شيء، ومعه يُقفل الصفُّ نفسُه ثانيةً في فحص السقف بعده. ترتيبُ أقفالٍ لا نتيجة"
+  },
+  {
+   "at": "issue.ts:58 free",
+   "kind": "equivalent",
+   "why": "حارسُ بيئةٍ لا تُنقل (طابورٌ غير database): يرمي 501 ولا يكتب، والطابورُ في كلّ بيئةٍ لنا database"
+  },
+  {
+   "at": "lines.ts:49 (line.group ?? null) === null",
+   "kind": "equivalent",
+   "why": "لا بندَ من بابي (تحويلُ عرض السعر) يحمل مجموعةً ولا أصلًا، والغائبُ و‎null‎ يُقرآن بعدها بـ‎?? null‎ سواءً. وما فيه مجموعاتٌ يكتبه المولَّد"
+  },
+  {
+   "at": "lines.ts:50 (line.parent ?? null) === null",
+   "kind": "equivalent",
+   "why": "لا بندَ من بابي (تحويلُ عرض السعر) يحمل مجموعةً ولا أصلًا، والغائبُ و‎null‎ يُقرآن بعدها بـ‎?? null‎ سواءً. وما فيه مجموعاتٌ يكتبه المولَّد"
+  },
+  {
+   "at": "lines.ts:60 empty(line.product_id)",
+   "kind": "equivalent",
+   "why": "من بابي (تحويلُ عرض السعر) لا بندَ يحمل إضافة، فالشرطُ الثاني كاذبٌ أبدًا؛ ومن بيعُه بإضافاتٍ في الصندوق لصاحبه"
+  },
+  {
+   "at": "list.ts:106 e instanceof ReportAbort",
+   "kind": "equivalent",
+   "why": "الخطأُ يحمل حالَه (422) ويقرؤها معالجُ الأخطاء نفسُه، ملفوفًا كان أو كما رُمي"
+  },
+  {
+   "at": "notices.ts:4 Number(v)",
+   "kind": "equivalent",
+   "why": "لا يُسأل إلّا في حارس الطابور (preparation.ts:20)، والحارسُ لا يرمي والطابورُ database"
+  },
+  {
+   "at": "pages.ts:31 request.file('logo')",
+   "kind": "equivalent",
+   "why": "يسأل أحاضرةٌ حزمةُ الصور قبل أوّل كتابة؛ وهي حاضرةٌ فلا يفترق السؤالُ وتركُه"
+  },
+  {
+   "at": "payments.ts:121 ask.askIfRepeated",
+   "kind": "equivalent",
+   "why": "قفلُ صفّ المتجر يُؤخذ ثانيةً لرقم السند (receiptNumber) قبل أن يُسأل عن المتشابه، فيصطفّ الطلبان عليه ويرى الثاني ما كتبه الأوّل — وتشهده «pay/تحصيلان متشابهان بمفتاحين معًا»"
+  },
+  {
+   "at": "paymob_webhook.ts:65 l.customer_invoice_id !== null",
+   "kind": "equivalent",
+   "why": "حارسُ بيئةٍ لا تُنقل (طابورٌ غير database): يرمي 501 ولا يكتب، والطابورُ في كلّ بيئةٍ لنا database"
+  },
+  {
+   "at": "preparation.ts:20 noticesOn(bid)",
+   "kind": "equivalent",
+   "why": "حارسُ بيئةٍ لا تُنقل (طابورٌ غير database): يرمي 501 ولا يكتب، والطابورُ في كلّ بيئةٍ لنا database"
+  },
+  {
+   "at": "preparation.ts:20 waiting",
+   "kind": "equivalent",
+   "why": "حارسُ بيئةٍ لا تُنقل (طابورٌ غير database): يرمي 501 ولا يكتب، والطابورُ في كلّ بيئةٍ لنا database"
+  },
+  {
+   "at": "render/bridge.ts:111 c.session[CASHIER]",
+   "kind": "equivalent",
+   "why": "‎PosCashier::current‎ لا يُسأل في المولَّد إلّا خلف سياسات البوتيك، فنسخةُ الطلب تبقى كما دخلت ولا يُنسى شيء؛ وبالقلب يُطلب نسيانُ ما ليس في الجلسة"
+  },
+  {
+   "at": "render/bridge.ts:66 /^[0-9A-Z]{5}$/.test(e.code)",
+   "kind": "equivalent",
+   "why": "خطأُ القاعدة ذو الخمسة أحرف وحدَه يُلفّ؛ وما سواه يُرمى كما هو أو ملفوفًا فيجيب عنه البابُ 500 نفسَها"
+  },
+  {
+   "at": "render/bridge.ts:66 e instanceof PhpError",
+   "kind": "equivalent",
+   "why": "خطأُ القاعدة ذو الخمسة أحرف وحدَه يُلفّ؛ وما سواه يُرمى كما هو أو ملفوفًا فيجيب عنه البابُ 500 نفسَها"
+  },
+  {
+   "at": "render/bridge.ts:66 typeof e?.code !== 'string'",
+   "kind": "equivalent",
+   "why": "خطأُ القاعدة ذو الخمسة أحرف وحدَه يُلفّ؛ وما سواه يُرمى كما هو أو ملفوفًا فيجيب عنه البابُ 500 نفسَها"
+  },
+  {
+   "at": "render/bridge.ts:89 e instanceof PhpError",
+   "kind": "equivalent",
+   "why": "الاستثناءُ الوحيدُ ذو العارض ‎ClosedPeriod‎، وكلُّ بابٍ يلتقطه قبل هذا السطر؛ وما سواه لا عارضَ له فيمضي في الحالين"
+  },
+  {
+   "at": "render/bridge.ts:99 Buffer.isBuffer(body)",
+   "kind": "equivalent",
+   "why": "لا جسمَ من أبوابي ‎Buffer‎: الصفحةُ نصٌّ يعيده الطريقان كما هو، والمرفقُ يُرسَل بمساره، وملفّاتُ PDF بمحرّك C15"
+  },
+  {
+   "at": "render/events.ts:23 this.isDirty()",
+   "kind": "equivalent",
+   "why": "الحرّاسُ بعده يرمون على تعديل سجلٍّ مجمَّد (مراجعةٌ، إشعارُ مدين، اتفاقيةٌ موقَّعة)، ولا بابَ من أبوابي يعدّل واحدًا منها: لا يرمي أحدُهم في الحالين"
+  },
+  {
+   "at": "render/events.ts:55 R.prop(x, 'kind') === null",
+   "kind": "equivalent",
+   "why": "بعد التوقيع لا يحفظ بابي المستندَ بنموذجه (مسارُ ورقته وبصمتُها يُكتبان باستعلام)، فلا يُسأل الحارسُ عن موقَّعٍ تبدّل"
+  },
+  {
+   "at": "render/request.ts:58 x instanceof PArr",
+   "kind": "equivalent",
+   "why": "القائمةُ الفارغةُ تُقرأ ‎{}‎ أو ‎[]‎ وكلاهما «لا رسائل» عند المحرّك، وما فيه شيءٌ يمضي كما هو في الحالين"
+  },
+  {
+   "at": "render/runtime.ts:130 b < 248",
+   "kind": "equivalent",
+   "why": "رفضُ البايت فوق 248 يُسوّي التوزيعَ لا أكثر: الاسمُ عشوائيٌّ في الحالين ومن الحروف نفسِها"
+  },
+  {
+   "at": "render/runtime.ts:185 queue",
+   "kind": "equivalent",
+   "why": "يُطلب داخل المعاملة دائمًا؛ وتنفيذُه فورًا أو قبيل تثبيتها على الاتّصال نفسِه سواء، إذ لا كتابةَ بعد موضع طلبه يقرؤها"
+  },
+  {
+   "at": "view:public.review:149",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:153",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:165",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:169",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:200",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:204",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:215",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "view:public.review:219",
+   "kind": "equivalent",
+   "why": "`@error` يُصرَّف ‎isset($message)‎ ليحفظ قيمةً سابقةً ويعيدها؛ ولا متغيّرَ بهذا الاسم في القالب قبلها ولا بعدها، فلا يُقرأ ما يُحفظ"
+  },
+  {
+   "at": "Http\\Controllers\\PdfController::platformInvoice:701",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Models\\BankAccount::displayName:45",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\Boutique::label:208",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\Business::getLogoAttribute:171",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\CrmLead::displayName:91",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "n": 3,
+   "reached": false
+  },
+  {
+   "at": "Models\\Quotation::state:77",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\WebsiteDomain::label:56",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\WebsiteDomain::label:57",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\WebsiteDomain::label:58",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Models\\WhatsAppConnection::kind:119",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Models\\WhatsAppTemplateMapping::languageFor:52",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده"
+  },
+  {
+   "at": "Models\\WhatsAppTemplateMapping::languageFor:59",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\Addons\\Entitlements::has:54",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Addons\\Entitlements::included:70",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Addons\\Entitlements::included:77",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Addons\\Entitlements::rows:103",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::feature:91",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::planGives:138",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::planGives:139",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::planGives:143",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::planGives:146",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\Agreement::sourceOf:120",
+   "kind": "owner",
+   "why": "C16/C8 — استحقاقُ واتساب من الباقة، يُسأل من WhatsAppFeature وحدَه",
+   "reached": false
+  },
+  {
+   "at": "Support\\Agreements\\UnifiedAgreement::invoiceHash:604",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Boutiques::holds:115",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomArrangement::view:753",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\CustomArrangement::view:758",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\CustomArrangement::view:761",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\CustomArrangement::view:764",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\CustomArrangement::view:766",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Demo::bid:328",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Digits::western:50",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\DocumentPaper::customerPhone:341",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\DocumentPaper::forSale:307",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\DocumentPaper::forSale:319",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\DocumentPaper::payment:361",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\DocumentRenderer::template:210",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\DocumentTemplates::key:299",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\ImageVariants::chosen:234",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ImageVariants::chosen:240",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ImageVariants::chosen:241",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ImageVariants::display:128",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ItemAddons::addons:95",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ItemAddons::addons:99",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\ItemAddons::names:82",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ItemAddons::of:65",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\ItemAddons::of:66",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Money::decimals:156",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Paper::dirOf:200",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Permissions::inboxMay:969",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Permissions::inboxMay:976",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Permissions::inboxMay:977",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Permissions::inheritsFromSections:1246",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\PlatformBilling::snapshot:83",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::mandatory:194",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::settings:87",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "n": 2
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:148",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:151",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:153",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:154",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:155",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:157",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:158",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:159",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformInvoiceDesign::snapshot:160",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformPaper::data:286",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Platform\\PlatformPaper::html:60",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Support\\Platform\\PlatformPaper::pdf:122",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Platform\\PlatformPaper::shareState:462",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\PublicDocument::token:100",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\GiftCardProduct::cardLine:180",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\GiftCardProduct::cardLine:181",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\GiftCardProduct::cardLine:183",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\GiftCardProduct::cardLine:187",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\GiftCardProduct::legacyCardLine:213",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\ShopClock::clock:97",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\Store\\ShopClock::lang:104",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)"
+  },
+  {
+   "at": "Support\\WhatsAppAutomation::enqueue:421",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده"
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::exempt:149",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::exempt:153",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::row:181",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::row:185",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::sendAccount:244",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده"
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::sendAccount:248",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::sendAccount:252",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::sendAccount:259",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:193",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:197",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:201",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:207",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:212",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:213",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:216",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:217",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingLock::stop:220",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppBillingTrials::of:133",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppConnections::forBusiness:108",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppConnections::forBusiness:114",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessStatus:142",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده"
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessStatus:147",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessStatus:148",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessStatus:149",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessStatus:150",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::forBusinessTransition:165",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده"
+  },
+  {
+   "at": "Support\\WhatsAppEvent::templateNameForBusiness:264",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::templateNameForBusinessLanguage:251",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppEvent::templateNameForBusinessLanguage:254",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppFeature::apiPurchased:112",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppFeature::businessAppPurchased:101",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppFeature::canUseOwnNumber:66",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppFeature::canUseOwnNumber:71",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppNumberChoice::connection:50",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppNumberChoice::connection:56",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppNumberChoice::kind:36",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppNumberChoice::kind:42",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppOwnApp::sendAccount:534",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppOwnApp::sendAccount:538",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "Support\\WhatsAppOwnApp::sendAccount:544",
+   "kind": "owner",
+   "why": "C16 — أصنافُ واتساب، ومولَّدُه أُنهي: 2,392 شرطًا، 2,310 مكشوفة، والباقي بأسبابه (c16/equivalents.json). بابي يسألها «أيُرسَل؟» وجوابُها عنده",
+   "reached": false
+  },
+  {
+   "at": "render/bridge.ts:43 env('META_WHATSAPP_API_VERSION')",
+   "kind": "owner",
+   "why": "C16 — ‎version_compare‎ وإصدارُ واجهة Meta: لا يسألهما إلّا أصنافُ واتساب",
+   "reached": false
+  },
+  {
+   "at": "render/runtime.ts:170 Number(x)",
+   "kind": "owner",
+   "why": "C16 — ‎version_compare‎ وإصدارُ واجهة Meta: لا يسألهما إلّا أصنافُ واتساب",
+   "reached": false
+  },
+  {
+   "at": "render/runtime.ts:265 d === 0",
+   "kind": "owner",
+   "why": "C16 — ‎version_compare‎ وإصدارُ واجهة Meta: لا يسألهما إلّا أصنافُ واتساب",
+   "reached": false
+  },
+  {
+   "at": "render/runtime.ts:265 i < Math.max(x.length, y.length)",
+   "kind": "owner",
+   "why": "C16 — ‎version_compare‎ وإصدارُ واجهة Meta: لا يسألهما إلّا أصنافُ واتساب",
+   "reached": false
+  },
+  {
+   "at": "view:documents.v1.partials.items:89",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "view:documents.v1.partials.items:93",
+   "kind": "owner",
+   "why": "C15 — نصُّ الدالّة في نسخته حرفًا، وأنهى طفراتها كلَّها (كُشفت أو كُتب سببُها في c15/mutants-equivalent.json)",
+   "reached": false
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::catalogProducts:770",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::catalogProducts:771",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::creditNote:2118",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::missingForWaiting:2395",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::show:392",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Http\\Controllers\\Admin\\CustomerInvoiceController::show:564",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Models\\Product::taxRate:187",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Models\\ProductVariant::label:41",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\AddonStock::each:34",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\Books::expenseAccount:818",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\Books::expenseAccount:822",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BooksPeriod::openOr:164",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\BoutiqueAmountCap::orderDiscountShares:235",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueAmountCap::refusal:78",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\BoutiqueAmountCap::refusal:95",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueAmountCap::refusal:96",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueDues::cards:1210",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::cards:1217",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::due:1141",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::owned:1183",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::owned:1200",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::price:109",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueDues::price:125",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueDues::price:163",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::close:301",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::openFor:148",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::openFor:153",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::openFor:167",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::settle:287",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::settle:288",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::settle:292",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::syncOrders:108",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueHolds::syncOrders:123",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::syncOrders:130",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::syncOrders:131",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::syncOrders:138",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::target:182",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueHolds::target:183",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::account:287",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::accrue:214",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::accrue:237",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::cancelled:428",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::returnRefusal:846",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::snapshot:148",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoiceDues::sync:391",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoicePieces::cameBack:427",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoicePieces::lines:110",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueInvoicePieces::lines:112",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueInvoicePieces::preview:253",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueMoney::item:156",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueMoney::netted:228",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueMoney::preloadNetted:253",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueMoney::split:117",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueMoney::vatInside:298",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiqueMoney::vatInside:304",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:457",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:463",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:470",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:472",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:475",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::apply:479",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:355",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:356",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:365",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:379",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:383",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:386",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::lockShelvesFirst:392",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::needsReturnRules:272",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::needsReturnRules:279",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::offered:253",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::orderOf:437",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:117",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:123",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:130",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:131",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:139",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:143",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:146",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:157",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:163",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::piecesOf:174",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::plan:304",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::plan:306",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::plan:313",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::plan:322",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePartialReturns::returnableByLines:232",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\BoutiquePolicy::lastDays:135",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\BoutiquePolicy::lastDays:137",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "n": 2
+  },
+  {
+   "at": "Support\\BoutiquePolicy::resolve:113",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "n": 2,
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiquePolicy::resolve:114",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "n": 2,
+   "reached": false
+  },
+  {
+   "at": "Support\\BoutiqueSaleAccrual::decide:75",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\Boutiques::attribute:410",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "n": 2
+  },
+  {
+   "at": "Support\\Boutiques::attribute:423",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::boutiquePieceRefusal:1499",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::branch:1443",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::correctionLines:1163",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::correctionLines:1202",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::correctionLines:1208",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::correctionLines:1226",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::draftLines:1620",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::draftLines:1622",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::draftLines:1652",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::draftLines:1655",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::planDraft:794",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoiceEdits::replace:628",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "Support\\CustomerInvoices::bareReturnRefusal:1078",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\CustomerInvoices::bareReturnRefusal:1079",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\CustomerInvoices::bareReturnRefusal:1084",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1189",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1190",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1191",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1250",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1267",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1268",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1317",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1319",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)",
+   "reached": false
+  },
+  {
+   "at": "Support\\CustomerInvoices::creditNote:1438",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_partial_returns / boutique_return_netting — الإرجاعُ بالبنود لا يقبله البابُ وهي مطفأة، فأصنافُ الإرجاع فارغةٌ أبدًا (والقفلُ على لا شيء)"
+  },
+  {
+   "at": "Support\\CustomerInvoices::pointsReturnedByLines:2262",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::fit:69",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::onShortfall:218",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:101",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:109",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:115",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:127",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:85",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\EarnedPointsOnReturn::reverse:90",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:530",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:534",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:536",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:537",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة",
+   "n": 2
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:540",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:542",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:551",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::issueApprovedCreditNote:566",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::request:224",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\FinancialCorrections::requestCreditNote:344",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\FinancialCorrections::requestCreditNote:354",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_order_scoped_notes / boutique_partial_returns / boutique_invoice_pieces — لا بنودَ ولا قطعَ ولا سقفَ طلبٍ في الطلب وهي مطفأة"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::assertReturnNamesItsLines:277",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:324",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:340",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:345",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:349",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:352",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:359",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:363",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::followNet:376",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceLoyalty::noteLeavesPoints:288",
+   "kind": "policy",
+   "why": "لا يُبلغ إلّا في مختبر السياسات (سياسةٌ غيرُ متاحةٍ في السجلّ)، ولم يفرّقه شاهدُه هناك"
+  },
+  {
+   "at": "Support\\InvoiceStock::cancelled:520",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock — والشرطُ يسبق سؤالَها أو يليه، ومآلُه في الحالين «لا شيء» ما دامت مغلقة"
+  },
+  {
+   "at": "Support\\InvoiceStock::cancelled:524",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::cancelled:533",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::cancelled:541",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::issued:213",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::issued:221",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::issued:229",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::issued:241",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::issued:250",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::lockForCancel:178",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::lockForCancel:182",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::lockForCancel:191",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock — والشرطُ يسبق سؤالَها أو يليه، ومآلُه في الحالين «لا شيء» ما دامت مغلقة"
+  },
+  {
+   "at": "Support\\InvoiceStock::lockForIssue:145",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::lockForIssue:158",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::question:429",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock — والشرطُ يسبق سؤالَها أو يليه، ومآلُه في الحالين «لا شيء» ما دامت مغلقة"
+  },
+  {
+   "at": "Support\\InvoiceStock::question:435",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::question:442",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::question:443",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::question:447",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::question:454",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::question:460",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:302",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock — والشرطُ يسبق سؤالَها أو يليه، ومآلُه في الحالين «لا شيء» ما دامت مغلقة"
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:308",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:317",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:319",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:326",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:330",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:335",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:347",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:352",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:355",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:359",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:369",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:382",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::resolve:393",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::shelfBranch:278",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::shelfBranch:284",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::shelvesOf:115",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\InvoiceStock::shelvesOf:120",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\InvoiceStock::shelvesOf:131",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها",
+   "reached": false
+  },
+  {
+   "at": "Support\\Recipe::forLine:38",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\Recipe::forLine:40",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\StockCounts::frozen:62",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_stock. الدالّةُ ترجع عند سؤالها فلا يُبلغ ما بعده، وقلبُ السؤال نفسِه لا يجد حركةَ مخزونٍ لفاتورةٍ يحكم عليها"
+  },
+  {
+   "at": "Support\\StockLedger::lockShelves:58",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء"
+  },
+  {
+   "at": "Support\\Vat::rateFor:142",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "Support\\Vat::rateFor:148",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues / boutique_invoice_pieces — لا بندَ بوتيكٍ على فاتورةٍ في متجرٍ لم يشغّلها، فالقائمةُ فارغةٌ والشرطُ لا يحكم على شيء",
+   "reached": false
+  },
+  {
+   "at": "corrections.ts:120 row.kind === CREDIT_NOTE",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — لا نوعَ ثالثًا (تعديلٌ أو استبدال) يُطلب وهي مغلقة، ولو كُتب صفُّه خُدم بالمولَّد"
+  },
+  {
+   "at": "corrections.ts:121 need === null",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — لا نوعَ ثالثًا (تعديلٌ أو استبدال) يُطلب وهي مغلقة، ولو كُتب صفُّه خُدم بالمولَّد"
+  },
+  {
+   "at": "render/dues.ts:14 c.user.id !== null",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: boutique_invoice_dues — المستخدمُ يُكتب في إقفال قطع البوتيك وحدَه، ولا قطعَ على فاتورةٍ وهي مطفأة"
+  },
+  {
+   "at": "render/events.ts:38 R.int(x.getOriginal('loyalty_points')) > 0",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "render/events.ts:38 x.getOriginal('status') === CustomerInvoice.DRAFT",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  },
+  {
+   "at": "render/events.ts:49 x.isDirty('accrued_on')",
+   "kind": "policy",
+   "why": "سياستُه غيرُ متاحةٍ في سجلّ AccountingPolicies: invoice_corrections — تُحسب خطّةُ التعديل ثمّ يُردّ الطلبُ بالسياسة قبل أن يظهر منها شيء؛ وفي مختبر السياسات تُشهَد"
+  }
+ ],
+ "behind_policy": {
+  "Models\\BranchStock::adjust": 3,
+  "Models\\BranchStock::ensureAllocated": 2,
+  "Support\\AddonStock::units": 1,
+  "Support\\BilledOrderCancel::cuts": 2,
+  "Support\\BilledOrderCancel::cutsFit": 5,
+  "Support\\BilledOrderCancel::refusal": 6,
+  "Support\\BilledOrderCancel::revenueKey": 1,
+  "Support\\BilledOrderCancel::saleEntry": 1,
+  "Support\\BoutiqueDues::returnPieces": 6,
+  "Support\\BoutiqueDues::undo": 3,
+  "Support\\BoutiqueHolds::covers": 3,
+  "Support\\BoutiqueHolds::decided": 4,
+  "Support\\BoutiqueHolds::owed": 1,
+  "Support\\BoutiquePartialReturns::grossOf": 1,
+  "Support\\BoutiquePartialReturns::net": 9,
+  "Support\\BoutiquePartialReturns::nettedRefusal": 1,
+  "Support\\BoutiqueReturns::bear": 4,
+  "Support\\BoutiqueReturns::branchOf": 3,
+  "Support\\BoutiqueReturns::groupGross": 1,
+  "Support\\BoutiqueReturns::onCreditNote": 1,
+  "Support\\BoutiqueReturns::originKey": 3,
+  "Support\\BoutiqueReturns::post": 1,
+  "Support\\BoutiqueReturns::receive": 3,
+  "Support\\BoutiqueReturns::reductions": 1,
+  "Support\\BoutiqueReturns::settle": 2,
+  "Support\\BoutiqueReturns::share": 5,
+  "Support\\BoutiqueReturns::snapshot": 3,
+  "Support\\BoutiqueReturns::split": 4,
+  "Support\\BoutiqueReturns::write": 3,
+  "Support\\BoutiqueSaleAccrual::accountOf": 1,
+  "Support\\Boutiques::accrual": 1,
+  "Support\\CustomArrangement::consumption": 2,
+  "Support\\ExpenseScope::journalBranch": 1,
+  "Support\\InvoiceStock::assertWhole": 2,
+  "Support\\InvoiceStock::costDate": 1,
+  "Support\\InvoiceStock::moves": 2,
+  "Support\\InvoiceStock::shelfCost": 10,
+  "Support\\InvoiceStock::withoutExempted": 2,
+  "Support\\PosCashier::current": 3,
+  "Support\\PosCashier::id": 1,
+  "Support\\PosCashier::loggedIn": 1,
+  "Support\\PosCashier::name": 1,
+  "Support\\Recipe::unitCost": 2,
+  "Support\\SaleLines::addonConsumption": 3,
+  "Support\\SaleLines::assertStock": 5,
+  "Support\\SaleLines::demand": 3,
+  "Support\\Stock::availabilityResolver": 3,
+  "Support\\StockLedger::move": 5
+ },
+ "not_called": {
+  "Http\\Controllers\\Admin\\CustomerImportExportController::exportPdf": 1,
+  "Http\\Controllers\\Admin\\ProductImportExportController::exportPdf": 1,
+  "Http\\Controllers\\Admin\\ReportDownloadController::filename": 2,
+  "Http\\Controllers\\Admin\\ReportDownloadController::load": 5,
+  "Http\\Controllers\\Admin\\ReportDownloadController::pdf": 6,
+  "Http\\Controllers\\Admin\\ReportDownloadController::title": 1,
+  "Http\\Controllers\\Admin\\ReportDownloadController::wide": 1,
+  "Http\\Controllers\\Admin\\SalesRegisterController::pdf": 1,
+  "Http\\Controllers\\Admin\\SupplierExportController::pdf": 1,
+  "Http\\Controllers\\PdfController::businessesReport": 1,
+  "Http\\Controllers\\PdfController::expensesReport": 3,
+  "Http\\Controllers\\PdfController::financeReport": 2,
+  "Http\\Controllers\\PdfController::inventoryReport": 1,
+  "Http\\Controllers\\PdfController::invoicesReport": 1,
+  "Http\\Controllers\\PdfController::ordersReport": 6,
+  "Http\\Controllers\\PdfController::paidLinksReport": 1,
+  "Http\\Controllers\\PdfController::platformInvoice": 3,
+  "Http\\Controllers\\PdfController::productsReport": 1,
+  "Http\\Controllers\\PdfController::saleHtml": 6,
+  "Http\\Controllers\\PdfController::salesReport": 4,
+  "Http\\Controllers\\PdfController::stripWidth": 2,
+  "Http\\Controllers\\PdfController::taxInvoice": 3,
+  "Http\\Controllers\\Pos\\PrintJobController::terminal": 1,
+  "Http\\Controllers\\SuperAdmin\\DocumentTemplateController::sample": 8,
+  "Http\\Controllers\\SuperAdmin\\DocumentTemplateController::termsBook": 2,
+  "Http\\Controllers\\SuperAdmin\\SignupRequestController::servePdf": 3,
+  "Http\\Controllers\\SuperAdmin\\SubscriptionFileController::chosen": 1,
+  "Http\\Middleware\\CheckPlanFeature::featureFor": 2,
+  "Models\\ActivityLog::booted": 1,
+  "Models\\BranchStock::books": 2,
+  "Models\\Expense::scopePayrollVisible": 1,
+  "Models\\Order::sellerForViewer": 2,
+  "Models\\PlatformDocumentTemplate::booted": 1,
+  "Models\\PlatformDocumentTemplate::content": 3,
+  "Models\\Product::statusFor": 2,
+  "Models\\Product::stockStatusAt": 1,
+  "Models\\Transaction::isCancelled": 2,
+  "Support\\Agreements\\TermsBookDocx::build": 8,
+  "Support\\Agreements\\TermsBookDocx::clauses": 1,
+  "Support\\Agreements\\TermsBookDocx::p": 6,
+  "Support\\Agreements\\TermsBookDocx::styles": 1,
+  "Support\\Agreements\\UnifiedAgreement::addendumOf": 2,
+  "Support\\Billing::extend": 2,
+  "Support\\Books::label": 2,
+  "Support\\BoutiqueAccess::totals": 1,
+  "Support\\BoutiqueMoney::sql": 1,
+  "Support\\Boutiques::options": 1,
+  "Support\\Boutiques::scope": 4,
+  "Support\\Boutiques::scopeLabel": 2,
+  "Support\\Boutiques::soldTotals": 1,
+  "Support\\Boutiques::soldTotalsAsMain": 7,
+  "Support\\Boutiques::soldTotalsByLine": 6,
+  "Support\\BranchGoogle::reviewUrl": 1,
+  "Support\\CategoryName::display": 2,
+  "Support\\CostsAndLosses::allowedBranches": 2,
+  "Support\\CustomerInvoicePreparations::board": 1,
+  "Support\\CustomerInvoicePreparations::deliverySubject": 5,
+  "Support\\CustomerInvoicePreparations::fulfilmentLabel": 2,
+  "Support\\CustomerInvoicePreparations::internalPaper": 11,
+  "Support\\CustomerPhone::foreign": 3,
+  "Support\\CustomerPhone::omani": 2,
+  "Support\\CustomerPhone::plainEightDigits": 3,
+  "Support\\CustomerPhone::problem": 9,
+  "Support\\CustomerPhone::scan": 2,
+  "Support\\CustomerPhone::status": 6,
+  "Support\\CustomerPurchases::apply": 1,
+  "Support\\CustomerPurchases::invoiceMoment": 1,
+  "Support\\DeliveryPaper::buyer": 1,
+  "Support\\DeliveryPaper::forRecipient": 3,
+  "Support\\DeliveryPaper::gift": 3,
+  "Support\\DeliveryPaper::isBuyerPhone": 1,
+  "Support\\DeliveryPaper::paperFor": 2,
+  "Support\\DeliveryPaper::phoneKey": 1,
+  "Support\\DeliveryPaper::recipient": 10,
+  "Support\\DeliveryPaper::scrub": 3,
+  "Support\\DeliveryPaper::stripItems": 4,
+  "Support\\Demo::baseCurrency": 4,
+  "Support\\Demo::bucketSql": 9,
+  "Support\\Demo::business": 2,
+  "Support\\Demo::cogsByBucket": 3,
+  "Support\\Demo::currentBranchId": 2,
+  "Support\\Demo::currentBranchName": 1,
+  "Support\\Demo::displayCurrency": 4,
+  "Support\\Demo::inventory": 4,
+  "Support\\Demo::invoices": 1,
+  "Support\\Demo::monthLabel": 1,
+  "Support\\Demo::paymentBreakdown": 1,
+  "Support\\Demo::period": 1,
+  "Support\\Demo::range": 1,
+  "Support\\Demo::rangeLabel": 5,
+  "Support\\Demo::rangeStart": 4,
+  "Support\\Demo::reportSummary": 3,
+  "Support\\Demo::salesTrend": 33,
+  "Support\\Demo::scopeName": 1,
+  "Support\\Demo::superStats": 4,
+  "Support\\Demo::topSellingProducts": 6,
+  "Support\\Demo::trend": 4,
+  "Support\\Demo::vatSettings": 1,
+  "Support\\Demo::yearSeries": 4,
+  "Support\\DocumentForms::render": 5,
+  "Support\\DocumentPaper::forDelivery": 8,
+  "Support\\DocumentPaper::forGrn": 1,
+  "Support\\DocumentPaper::forInvoiceDelivery": 3,
+  "Support\\DocumentPaper::forPurchase": 5,
+  "Support\\DocumentPaper::forQuotation": 7,
+  "Support\\DocumentPaper::forSupplierInvoice": 4,
+  "Support\\DocumentPaper::packing": 2,
+  "Support\\DocumentPaper::sample": 16,
+  "Support\\DocumentRenderer::customerInvoice": 2,
+  "Support\\DocumentRenderer::customerInvoiceStrip": 2,
+  "Support\\DocumentRenderer::deliveryStrip": 2,
+  "Support\\DocumentRenderer::latestOrSample": 13,
+  "Support\\DocumentRenderer::legacy": 1,
+  "Support\\DocumentRenderer::prepSheetStrip": 2,
+  "Support\\DocumentRenderer::preview": 2,
+  "Support\\DocumentRenderer::sale": 1,
+  "Support\\DocumentRenderer::saleSheet": 3,
+  "Support\\DocumentRenderer::saleStrip": 3,
+  "Support\\DocumentRenderer::speak": 3,
+  "Support\\DocumentRenderer::stripWidth": 1,
+  "Support\\DocumentRenderer::website": 1,
+  "Support\\Document\\Pdf\\MpdfDriver::filename": 1,
+  "Support\\Document\\Pdf\\MpdfDriver::original": 1,
+  "Support\\EInvoice::forOrder": 2,
+  "Support\\ExpenseTotals::exportLines": 3,
+  "Support\\ExpenseTotals::of": 6,
+  "Support\\Exports\\PdfRows::refuse": 1,
+  "Support\\Exports\\Workbook::filename": 1,
+  "Support\\FlowerOrder::cardForRecipient": 1,
+  "Support\\GoogleReviews::onReceipt": 3,
+  "Support\\GoogleReviews::placeId": 3,
+  "Support\\GoogleReviews::reviewUrl": 1,
+  "Support\\InvoiceLineDetails::prepLines": 3,
+  "Support\\Ledger::creditByBucket": 1,
+  "Support\\Lexicon::classify": 5,
+  "Support\\Lexicon::folded": 1,
+  "Support\\Lexicon::order": 3,
+  "Support\\Lexicon::strip": 1,
+  "Support\\Lexicon::translate": 11,
+  "Support\\ListFilters::customers": 2,
+  "Support\\ListFilters::expenses": 3,
+  "Support\\ListFilters::orders": 8,
+  "Support\\ListFilters::products": 11,
+  "Support\\Lists\\AllSalesList::branchCell": 1,
+  "Support\\Lists\\AllSalesList::handoverCell": 2,
+  "Support\\Lists\\AllSalesList::hydrate": 4,
+  "Support\\Lists\\AllSalesList::merges": 1,
+  "Support\\Lists\\AllSalesList::sorted": 2,
+  "Support\\Lists\\BusinessesList::query": 5,
+  "Support\\Lists\\CustomersList::filtered": 1,
+  "Support\\Lists\\InMemory::search": 1,
+  "Support\\Lists\\InMemory::sort": 5,
+  "Support\\Lists\\InventoryList::rows": 1,
+  "Support\\Lists\\InventoryList::status": 1,
+  "Support\\Lists\\OrdersList::row": 2,
+  "Support\\Lists\\PaidLinksList::filtered": 2,
+  "Support\\Lists\\PlatformInvoicesList::rows": 1,
+  "Support\\Lists\\PlatformInvoicesList::status": 1,
+  "Support\\Lists\\ProductsList::row": 2,
+  "Support\\Lists\\SaleCells::confirmation": 9,
+  "Support\\Lists\\SalesRegister::accounts": 2,
+  "Support\\Lists\\SalesRegister::bySeller": 3,
+  "Support\\Lists\\SalesRegister::date": 2,
+  "Support\\Lists\\SalesRegister::filtered": 8,
+  "Support\\Lists\\SalesRegister::invoices": 1,
+  "Support\\Lists\\SalesRegister::orders": 2,
+  "Support\\Lists\\SalesRegister::row": 16,
+  "Support\\Lists\\SalesRegister::source": 1,
+  "Support\\Lists\\SalesRegister::stage": 2,
+  "Support\\Lists\\SalesRegister::sum": 4,
+  "Support\\Lists\\SalesRegister::typeLabel": 3,
+  "Support\\Lists\\TransactionsList::filtered": 2,
+  "Support\\LiveStamp::writtenTable": 1,
+  "Support\\OrderPaymentState::chequesPending": 1,
+  "Support\\OrderPaymentState::forInvoices": 1,
+  "Support\\OrderPaymentState::forOrders": 5,
+  "Support\\Paper::keepWords": 3,
+  "Support\\PaymentMethods::onReceipt": 2,
+  "Support\\PayrollAccruals::summary": 1,
+  "Support\\PlanFeatures::enforce": 1,
+  "Support\\PlanFeatures::refusal": 1,
+  "Support\\PlatformDocuments::limits": 4,
+  "Support\\PlatformDocuments::paper": 5,
+  "Support\\PlatformDocuments::planSnapshot": 3,
+  "Support\\PlatformDocuments::providerLine": 2,
+  "Support\\Platform\\SubscriptionFile::agreementPdf": 1,
+  "Support\\Platform\\SubscriptionFile::full": 3,
+  "Support\\Platform\\SubscriptionFile::invoicePdf": 5,
+  "Support\\Platform\\SubscriptionFile::keep": 1,
+  "Support\\Platform\\SubscriptionFile::kept": 2,
+  "Support\\Platform\\SubscriptionFile::linked": 6,
+  "Support\\Platform\\SubscriptionFile::merge": 1,
+  "Support\\Platform\\SubscriptionFile::parts": 5,
+  "Support\\Platform\\SubscriptionFile::pick": 1,
+  "Support\\PosTerminal::current": 4,
+  "Support\\PrepChecklist::forOrders": 1,
+  "Support\\PrepSheet::forInvoiceTask": 1,
+  "Support\\PrepSheet::forOrder": 6,
+  "Support\\PrepSheet::fulfilment": 2,
+  "Support\\PrepSheet::gift": 4,
+  "Support\\PreparationScope::of": 2,
+  "Support\\PurchaseOrders::methodLabel": 1,
+  "Support\\ReceiptTemplate::printableHtml": 3,
+  "Support\\Receivables::statement": 4,
+  "Support\\ReportColumns::cards": 3,
+  "Support\\ReportColumns::readable": 4,
+  "Support\\ReportColumns::write": 4,
+  "Support\\ReportingPeriod::bound": 4,
+  "Support\\ReportingPeriod::boundedEnd": 4,
+  "Support\\ReportingPeriod::canonical": 9,
+  "Support\\ReportingPeriod::custom": 5,
+  "Support\\ReportingPeriod::fileParts": 9,
+  "Support\\ReportingPeriod::firstYear": 2,
+  "Support\\ReportingPeriod::fromQuery": 8,
+  "Support\\ReportingPeriod::label": 14,
+  "Support\\ReportingPeriod::monthRange": 2,
+  "Support\\ReportingPeriod::nextBoundary": 7,
+  "Support\\ReportingPeriod::parseDate": 1,
+  "Support\\ReportingPeriod::parseMonth": 1,
+  "Support\\ReportingPeriod::range": 1,
+  "Support\\ReportingPeriod::readFirstYear": 1,
+  "Support\\ReportingPeriod::toDate": 4,
+  "Support\\ReportingPeriod::year": 1,
+  "Support\\ReportingPeriod::years": 1,
+  "Support\\Reports::period": 3,
+  "Support\\Reports::periodCapabilities": 1,
+  "Support\\Reports::rowsFor": 4,
+  "Support\\Reports::salesReport": 7,
+  "Support\\Reports::sectionForRoute": 1,
+  "Support\\Reports::summaryRows": 1,
+  "Support\\RibbonPortal\\Access::name": 1,
+  "Support\\RibbonPortal\\Access::read": 1,
+  "Support\\RibbonPortal\\Access::session": 2,
+  "Support\\RibbonPortal\\Access::shown": 1,
+  "Support\\RibbonPortal\\Access::stands": 5,
+  "Support\\RibbonPortal\\Access::visited": 1,
+  "Support\\RibbonPortal\\Paper::asTheShopPrints": 1,
+  "Support\\RibbonPortal\\Paper::drawCodes": 2,
+  "Support\\RibbonPortal\\Paper::find": 2,
+  "Support\\RibbonPortal\\Paper::html": 1,
+  "Support\\RibbonPortal\\Paper::pdf": 2,
+  "Support\\SalesChannel::label": 2,
+  "Support\\SalesChannel::options": 1,
+  "Support\\SalesChannel::scope": 2,
+  "Support\\Search::engine": 1,
+  "Support\\Search::folded": 2,
+  "Support\\Search::match": 1,
+  "Support\\Search::operatorFor": 1,
+  "Support\\Search::rank": 1,
+  "Support\\Search::rankSql": 2,
+  "Support\\Search::words": 1,
+  "Support\\ShopIdentity::confirmed": 2,
+  "Support\\Signup\\SignupDocuments::archive": 3,
+  "Support\\Signup\\SignupDocuments::archived": 2,
+  "Support\\Sort::apply": 2,
+  "Support\\Store\\GiftOrders::locationLabel": 3,
+  "Support\\Storefront::fallbackUrl": 1,
+  "Support\\Storefront::slug": 2,
+  "Support\\SupplierBillMode::chosen": 1,
+  "Support\\SupplierBillMode::parse": 4,
+  "Support\\SupplierBillRows::natureLabel": 3,
+  "Support\\SupplierBillRows::totals": 2,
+  "Support\\SupplierBillState::label": 1,
+  "Support\\SupplierBillState::of": 8,
+  "Support\\SupplierBillView::payments": 1,
+  "Support\\SupplierBillView::rows": 7,
+  "Support\\SupplierPayments::fromLabel": 2,
+  "Support\\TenantExportGuard::businessId": 1,
+  "Support\\TenantExportGuard::policyFor": 3,
+  "Support\\Website\\Domains::canonical": 6,
+  "Support\\Website\\Domains::movedShops": 2,
+  "Support\\Website\\Domains::pinnedLabel": 1,
+  "Support\\Website\\Domains::platformHost": 1,
+  "view:documents.v1.customer-invoice-thermal": 37,
+  "view:documents.v1.prep-sheet-thermal": 44,
+  "view:documents.v1.sale": 1,
+  "view:documents.v1.thermal": 4,
+  "view:pdf.orders-report": 1,
+  "view:pdf.payment-link-collections": 1,
+  "view:pdf.platform-report": 1
+ }
+}

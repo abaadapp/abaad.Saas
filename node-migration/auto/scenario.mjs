@@ -72,7 +72,7 @@ async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null } // والمدخلُ المحفوظُ لإعادة ملء النموذج (withInput)
+  return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null, keys: Object.keys(r).filter((k) => !/^(_|login_|password_hash_|errors$|toast$)/.test(k)).sort() } // والمدخلُ المحفوظُ لإعادة ملء النموذج (withInput)
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }

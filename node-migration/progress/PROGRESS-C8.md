@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-25 12:15 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-25 21:56 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -75,11 +75,32 @@
    - *After merging `migration/integration` `c6316b9f0`* (C13's rule for the guest redirect kept, mine dropped), the whole suite once more: services 31,561, access 1,625, pages 3,170, **writes 1,433**, races 248, deadlocks: **0 different**.
    - **Open, not mine and not planned** (its owner's limit, C14): three named 501s that only the closed policies can reach: `boutique_sheet_holds`, the invoice detail and the invoice review. They must be closed before those policies are opened to any shop on Node.
 
+   **Mutation run finished, 25 Dec evening** (owner's order and C13's list, `progress/mutation/WAITING.md`). Tree: `migration/integration` `488814790`. **No open mutant.** Every one left has its reason in `c8/MUTANTS.md` and in the tools themselves.
+
+   | List | Total | Killed | Left with a reason | Open |
+   |---|---:|---:|---:|---:|
+   | Hand-written | 337 | 330 | 7 | 0 |
+   | Automatic, SQL of the actions | 79 | 79 | 0 | 0 |
+   | Reads (pages) | 199 | 189 | 10 | 0 |
+   | Conditions of the generated classes | 216 | 216 (see below) | 0 | 0 |
+   | Locks and what is read under them | 15 | 13 | 2 | 0 |
+   | Kept in memory only (`--equivalent`) | 3 | 0 | 3 | 0 |
+
+   - **The generated conditions:** 216 of 216 were killed by the runs of 24 and 25 Dec on this same code. Because the seeds grew since, they are being judged a second time: 175 of 216 at 21:56 UTC, all killed (5 of them by the lock list), none surviving.
+   - **The three in `render/eloquent.ts`:** two were real and are killed: counting on a deleted customer, and the balance the points row states after a withdrawal. The third (the column's «original» after a count) and `syncOriginalAttribute` have no reader: a trap put in their place throws when read, no scenario trips it, and its witness does.
+   - **The two locks:** both were real. Without the lock in `OrderTransition` a move started before a cancel **brings the cancelled order back**; without the invoice lock in `CustomerPayments` money is collected on an invoice cancelled a moment before. Laravel and Node both hold. Two more locks in the same file are redundant on the only path that reaches them here, shown in `MUTANTS.md`.
+   - **My earlier reports did not say this clearly:** the older lists of 23 Dec had 44 survivors without a reason (reads 34, automatic 9, hand 1). I had written only «not rerun in full». They are in the table above.
+   - **The read tool was wrong.** A mutant in the statement that expires old payment links expired all of them, and the database was not put back, so later verdicts of that list, kills included, could not be trusted. It now restores before every page, and starts and ends with a run without any mutant: 0 different. The table is from the corrected tool.
+   - **Two scenarios had stopped testing what they say** because my own seeds of this week raised a customer's points («more than the balance»). They set the balance themselves now.
+   - New data through Laravel's own routes: an invoice collected in cash with a loose add-on, an order whose invoice was cancelled and issued again; two employees on all branches; a neighbour's late print jobs.
+   - **Closed policies after the merge:** C13 has not run them on any commit, so they ran here once: `policy/` and `stock/`, **142 scenarios (the 141 and one new)**, all 13 policies on in the throwaway copy only. 141 equal; one, two identical returns sent together, differed only in which of the two request keys won. Those two columns are now left out of that one scenario; six repeats, 0 different.
+   - **Full suite on the final code and seeds:** services 31,561, access 1,625, pages 3,234, writes 1,435, races 248, deadlocks: 0 different.
+   - No file under `server/app` changed.
+
 4. **Not complete / debt**
    - **T3D: 2 of 2,588 fail, in group N («invoice-edits feature is on»). Cause proven, no expectation changed.** `undo` in the T3 tools deletes the rows Laravel wrote but does not give the sequences back, so Laravel's new row is 311 and Node's 312, and the raw id is compared because `Transaction` is not in the tool's list of ids to translate. Proof on a separate clean slot, groups R and N, 1,316 checks: 2 fail with the tool as it is, 0 fail when sequences are put back after Laravel's turn. That check is stricter, not looser: the ids must now be equal. The patch is `c8/t3d-sequences.patch`, **not applied**; the tool belongs to T3's owner. C2 proposes a separate patch for the T3D race cases.
    - Two people correcting two lines of one order within milliseconds: Laravel's own window (ج٨-٥). Nothing wrong is written.
    - 422 for an invalid period: status compared, body is a generated constant. Shared props in `auto/known-gaps.json` stay excluded.
-   - Older mutant lists (writes, `--auto`, read list) were not rerun in full in this batch.
 
 5. **Measured speed:** not measured reliably; no figure given.
 

@@ -1,9 +1,11 @@
 # PROGRESS C11 — Purchases, suppliers, supplier bills
 
 ## 1. Updated
-2026-12-25 06:36 UTC · head: see `git log -1` on `migration/c11-purchases`.
+2026-12-25 21:10 UTC · head: see `git log -1` on `migration/c11-purchases`.
 
 ## 2. Done (verified)
+**Final round (13, C13, code `3b93a2cec`): the c11 step is green in the first run.** No open fault of this section in `INTEGRATION-REPORT.md`. Everything of this branch is merged into `migration/integration`. Not in the strict count yet: the expense routes (C13 is finishing the mutation run of `expenses/store.ts`) and the import routes (15 mutants in lines that C7 added to the shared reader are not judged). Open outside this section: the two route-map lines for `.github/workflows/app2-build.yml` (§8).
+
 **Round 9 (central), c11 red:** C13 names one cause, an old route table put back in one test slot (`/admin/expenses` 500 for a shop with settlements). No fault of this section's code.
 
 **XLSX reader, two defects of mine**, found by following C14's finding on its own reader (cell `A0`):

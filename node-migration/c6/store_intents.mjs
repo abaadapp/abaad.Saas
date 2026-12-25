@@ -103,13 +103,17 @@ async function together(rounds) {
 const F = 'store_intents.ts', MUTANTS = [
   [F, 'gateway && verified(o, hmac, R.s(gateway.getAttribute(\'hmac_secret\')))', 'gateway', 'توقيعٌ'], [F, 'if (gateway && verified', 'if (verified', 'البوّابةُ'], [F, 'if (pending && success) return // معلَّقةٌ بانتظار التأكيد', '', 'معلَّقةٌ تنتظر'],
   [F, 'if (!success || pending || voided || back)', 'if (pending || voided || back)', 'مردودةٌ'], [F, '|| voided || back) {', '|| back) {', 'أُلغيت'], [F, '|| voided || back) {', '|| voided) {', 'استُرجعت'], [F, 'if (back || voided) return', 'if (back) return', 'ملغاةٌ'], [F, 'if (back || voided) return', 'if (voided) return', 'استُرجعت'], [F, 'R.fromJs(o), back)', 'R.fromJs(o), !back)', 'ردٌّ'],
-  [F, "flag(o, 'has_parent_transaction') && ", '', 'مدفوعٌ'], [F, " && !flag(o, 'is_capture')", '', 'التقاطُ'], [F, "text(o, 'id') !== R.s(intent.getAttribute('provider_transaction_id'))", 'true', 'التقاطُ'], [F, "await IntentRefunds.before(intent, String(get(o, 'created_at') ?? ''))", '', 'محاولةٌ قبلها'],
+  [F, "flag(o, 'has_parent_transaction') && ", '', 'مدفوعٌ'], [F, " && !flag(o, 'is_capture')", '', 'التقاطُ'], [F, 'known === null || ', '', 'بلا رقم'], [F, "text(o, 'id') !== R.s(known)", 'false', 'بعد الطلب'], [F, "await IntentRefunds.before(intent, String(get(o, 'created_at') ?? ''))", '', 'محاولةٌ قبلها'],
   [F, 'back)\n    return CouponLimits.releaseReservation(intent)', 'back)', 'مردودةٌ'], [F, "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return CouponLimits.releaseReservation(intent)", "'المبلغُ أو العملةُ لا يطابقان ما طُلب')\n    return", 'مبلغٌ'],
   [F, 'got !== wanted ||', '', 'مبلغٌ'], [F, "text(o, 'currency').toUpperCase() !== R.s(intent.getAttribute('currency')).toUpperCase()", 'false', 'عملةٌ'], [F, "text(o, 'currency').toUpperCase()", "text(o, 'currency')", 'عملةٌ'],
   [F, "      .whereNull('provider_transaction_id')\n", '', 'عمليّةٌ'], [F, "if (!(await Intent.query().where('provider_transaction_id', transaction).exists())) throw e", 'throw e', 'الرقمُ'], [F, "['status', Intent.PAID], ", '', 'مدفوعٌ'],
   [F, "intent.getAttribute('provider_transaction_id') !== transaction ||", '', 'رقمٌ آخر'], [F, '|| !R.t(await PaidIntents.isRetryable(intent))', '', 'نصفُ'], [F, 'if (claimed === 0) {', 'if (claimed === 0) return\n  if (false) {', 'بالرقم نفسه'], [F, 'await PaidIntents.fulfil(intent)', '', 'مدفوعٌ'], [F, 'await stamp(x.wrote!, 0)', '', 'مبذورةٌ'],
   ['paymob_webhook.ts', 'if (await storeNotice(ctx, request, o, hmac)) return ok()', '', 'مدفوعٌ'],
 ]
+/** وكلُّ شرطٍ في IntentRefunds المولَّد يُقلب */
+const WHOLE = '../website/front/generated/classes/IntentRefunds.ts', body = readFileSync(resolve(POC, 'server/app/invoices', WHOLE), 'utf8')
+for (const m of body.matchAll(/^if \((.*)\) \{$/gm)) if (body.split(m[0]).length === 2) MUTANTS.push([WHOLE, m[0], `if (!(${m[1]})) {`, 'ردٌّ,ردُّ,أُلغيت,استُرجعت'])
+for (const [from, to] of [['(R.cmp($back, $whole) < 0), true', '(R.cmp($back, $whole) <= 0), true'], ['"lt", [Carbon', '"gt", [Carbon']]) if (body.split(from).length === 2) MUTANTS.push([WHOLE, from, to, 'ردٌّ,ردُّ,أُلغيت,استُرجعت'])
 let failed = 0, n = 0
 if (process.argv.includes('--mutants')) {
   await world(['visitor'], async () => (failed = await mutate(MUTANTS, async (scope) => { for (const def of scenarios().filter((d) => scope.split(',').some((w) => d.name.includes(w)))) if (!(await run(def)).ok) return def.name; return false })))

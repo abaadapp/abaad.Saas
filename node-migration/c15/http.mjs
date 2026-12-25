@@ -21,8 +21,8 @@ const ACTORS = ['guest', 'super', 'admin_a', 'manager_a', 'accountant_a', 'inven
 const pages = (b) => (b.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, box = (b) => ((m) => (m ? [m[3] - m[1], m[4] - m[2]].map((x) => Math.round((x * 25.4) / 72)).join('×') : 'بلا'))(/\/MediaBox\s*\[\s*([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)/.exec(b))
 let shown = 0, locale_ = 'ar'
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')), p: Number(await one('select coalesce(max(id),0) from platform_attachments')) })
-const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d])), (await q('select business_id, kind, ref, name, mime, note, uploaded_by, uploaded_by_name from platform_attachments where id > $1 order by id', [m.p]))])
+const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')), p: (await q('select id from platform_attachments')).map((r) => Number(r.id)) })
+const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d])), (await q('select business_id, kind, ref, name, mime, note, uploaded_by, uploaded_by_name from platform_attachments where id <> all($1) order by id', [m.p]))])
 let pass = 0, fail = 0, debt = 0, edge = 0; const fails = [], per = {}
 /** مجموعةُ طلباتٍ على رابطٍ واحد: كلُّ نظامٍ على حدة — أوّلُها وحده (هو من يُنشئ رمزَ الرابط)، ثمّ الباقي ستّةً ستّة؛ وما كُتب يُقارن مجموعةً واحدة */
 let queue = []
@@ -40,7 +40,7 @@ async function flush() {
     await go(0); await Promise.all(Array.from({ length: g.some(([, p]) => /^\/(pi|q|sign)\/|reports\/activity/.test(p)) ? 1 : 6 }, async () => { while (k < g.length) await go(k++) }))
     got.push(out); await new Promise((z) => setTimeout(z, 60)) // الختمُ يُكتب بعد الردّ
     w.push(JSON.stringify(JSON.parse(await wrote(m)).map((t) => t.map((r) => JSON.stringify(r)).sort()))); st.push(JSON.stringify((await q("select replace(key, 'laravel-cache-', '') k from cache where key like '%live-stamp:%' order by 1")).map((x) => x.k.replace(/^.*live-stamp:/, ''))))
-    await q('delete from activity_logs where id > $1', [m.a]); await q('delete from platform_attachments where id > $1', [m.p]) // فيبدأ النظامُ الثاني من حيث بدأ الأوّل
+    await q('delete from activity_logs where id > $1', [m.a]); await q('delete from platform_attachments where id <> all($1)', [m.p]) // فيبدأ النظامُ الثاني من حيث بدأ الأوّل
   }
   g.forEach((x, i) => compare(x, got[0][i], got[1][i]))
   const d = []; if (w[0] !== w[1]) d.push(`كُتب L ${w[0].slice(0, 500)} ≠ N ${w[1].slice(0, 500)}`); if (st[0] !== st[1]) d.push(`ختم L ${st[0]} ≠ N ${st[1]}`)
@@ -66,7 +66,7 @@ function compare([who, path, o], l, n) {
     const k = h.split(':')[0]; heads[k] = (heads[k] ?? 0) + 1; d.push(h) }
   count(path, name, d)
 }
-const heads = {}
+const heads = {}, undo = []
 const orig = await q("select email, locale from users where email like '%@poc.test'")
 rmSync(`${import.meta.dirname}/../results/c15/edge`, { recursive: true, force: true }); const first = await mark()
 try {
@@ -96,6 +96,8 @@ try {
   for (const p of PLAT) { for (const who of ['guest', 'super', 'psales', 'admin_a']) await pair(who, p); await pair('super', p, { headers: { Accept: 'application/json' }, tag: ' json' }); await flush() }
   if (PUB.length) {
     await import('./ts.mjs'); const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey } = await import('../server/app/t4/env.ts'), H = (t) => `encode(sha256('${t}'::bytea), 'hex')`
+    // ما يُغيَّر من الصفوف الثلاثة يُعاد كما كان، فلا يُورَّث لفحصٍ بعده
+    for (const [t, cols] of [['invoices', 'share_token_hash, share_token_enc, share_expires_at, share_revoked_at, status'], ['signup_request_documents', 'token_hash, token_expires_at, token_revoked_at'], ['platform_documents', 'token, token_hash, copy_key_hash']]) for (const r of await q(`select id, ${cols} from ${t} order by id desc limit 1`).then(async (x) => (t === 'signup_request_documents' ? q(`select id, ${cols} from ${t} where id = ${doc1.id}`) : x))) undo.push([`update ${t} set (${cols}) = (select ${cols} from jsonb_populate_record(null::${t}, $1::jsonb)) where id = $2`, [JSON.stringify(r), r.id]])
     await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null, status = 'مدفوعة' where id = (select max(id) from invoices)`)
     await q('delete from platform_attachments where ref = (select number from invoices order by id desc limit 1)') // أوّلُ تنزيلٍ يحفظ نسختَها، فيُقارن حفظُها
     await q(`update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc1.id}`)
@@ -106,7 +108,8 @@ try {
     await q("delete from cache where key like '%sign-paper%' or key like '%signup-quote%' or key like '%platform-invoice%'")
   }
 } finally {
-  await q('delete from activity_logs where id > $1', [first.a])
+  for (const [s, a] of undo) await q(s, a)
+  await q('delete from activity_logs where id > $1', [first.a]); await q('delete from platform_attachments where id <> all($1)', [first.p])
   for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
 if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }

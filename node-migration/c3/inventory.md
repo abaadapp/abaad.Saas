@@ -123,13 +123,13 @@
 | `AnswerInstagramEvent` | int $eventId | 1 | — | 60 | — | — | — | — | whatsapp-instagram | يردّ على تعليق أو رسالة إنستقرام | app/Support/InstagramAutomations.php:105 |
 | `BuildBusinessArchive` | int $archiveId | 2 | 120 | 3600 | 3900 | — | نعم | نعم | external | يبني ملفّ أرشيف المتجر (12 ورقة إكسل وفواتير PDF) على قرص الأرشيف، ويحدّث business_archives | app/Support/Archive/Archives.php:100، app/Support/Archive/Archives.php:140 |
 | `IssueWhatsAppOrderPayment` | int $sessionId | 1 | — | — | — | — | نعم | — | whatsapp-instagram | ينشئ فاتورةً ورابط دفع بعد موافقة الزبون في واتساب | app/Support/WhatsAppOrders.php:287 |
-| `PurgeBusiness` | int $runId | 1 | — | 3600 | 3900 | — | نعم | نعم | server-ops | يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED | app/Http/Controllers/SuperAdmin/BusinessController.php:459 |
+| `PurgeBusiness` | int $runId | 1 | — | 3600 | 3900 | — | نعم | نعم | server-ops | يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED | app/Http/Controllers/SuperAdmin/BusinessController.php:460 |
 | `RequestWhatsAppCoexistenceSync` | int $connectionId | 8 | 60/300/900/1800/3600/7200/14400 | — | — | — | نعم | — | whatsapp-instagram | يطلب من Meta مزامنة جهات الاتصال والمحادثات | app/Support/WhatsAppCoexistence.php:116 |
 | `SendPlatformInvoiceWhatsApp` | int $sendId | 3 | 30/120 | — | — | — | نعم | — | whatsapp-instagram | يرسل فاتورة المنصّة | app/Support/Platform/InvoiceSends.php:160 |
 | `SendSignupQuoteWhatsApp` | int $sendId، string $language | 3 | 30/120 | — | — | — | نعم | — | whatsapp-instagram | يرسل وثيقة طلب التسجيل | app/Support/Signup/SignupQuoteWhatsApp.php:183 |
 | `SendWebsiteLeadWhatsAppAlert` | int $leadId، int $noteId | 3 | 60/300 | — | — | — | نعم | نعم | whatsapp-instagram | ينبّه فريق أبعاد بطلبٍ من الموقع | app/Support/WebsiteLeadWhatsAppAlert.php:85 |
 | `SendWhatsAppMessage` | int $messageId | 3 | 60/300/900 | — | — | — | نعم | نعم | whatsapp-instagram | يُخرج رسالة واتساب إلى Graph | app/Support/WhatsAppOrders.php:562، app/Support/WhatsAppAutomation.php:136، app/Support/WhatsAppAutomation.php:444 |
-| `NewOrderMail` | App\Models\Order $order | — | — | — | — | — | — | — | external | بريدُ طلبٍ جديد | app/Http/Controllers/Pos/PosController.php:1915 |
+| `NewOrderMail` | App\Models\Order $order | — | — | — | — | — | — | — | external | بريدُ طلبٍ جديد | app/Http/Controllers/Pos/PosController.php:1916 |
 | `WebsiteLeadMail` | int $leadId، array $inquiry | 3 | 60/300 | — | — | نعم | نعم | نعم | external | بريدُ طلب تواصلٍ من الموقع | app/Support/CrmWebsiteInquiries.php:139 |
 
 ## 4) من ينادي من

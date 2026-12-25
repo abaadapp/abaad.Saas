@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class CustomerAddress extends R.Model {
   static fqcn = "App\\Models\\CustomerAddress"
@@ -9,6 +9,11 @@ export class CustomerAddress extends R.Model {
   customer(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Customer"]);
+  }
+
+  getLineAttribute(): any {
+
+return (R.s(R.call(R.call(F.collect(R.l(R.prop(this, "city"), R.prop(this, "area"))), "filter", []), "implode", [" - "])) + R.s((R.t(R.prop(this, "street")) ? ("، " + R.s(R.prop(this, "street"))) : "")));
   }
 }
 R.register(CustomerAddress)

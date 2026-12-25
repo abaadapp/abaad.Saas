@@ -114,3 +114,41 @@ ${d.top && d.top !== '0' ? `<span style="color:#6b7280; font-weight:normal;">(${
 </table>
 </div>`, esc(x.__('ملخّص آلي يُرسَل نهاية كل يوم من نظام Abad POS')))
 }
+
+const cell = (label: string, rest: string, first = '') => `<tr><td style="padding:6px 0; color:#6b7280;${first}">${label}</td><td style="padding:6px 0;${rest}</td></tr>`
+/** emails/new-order */
+export const newOrder = (x: Ctx, o: Record<string, any>, money: (v: number) => string) => {
+  const row = (label: string, value: string, more = '') => cell(esc(x.__(label)), ` text-align:left;${more}">${esc(value)}`)
+  return page('#7c3aed', `🌹 ${esc(x.__('طلب جديد في متجرك'))}`, 'Abad POS', `<div style="padding:24px;">
+<p style="font-size:15px;">${esc(x.__('تم تسجيل طلب جديد رقم'))} <strong>${esc(o.number)}</strong>.</p>
+<table style="width:100%; border-collapse:collapse; font-size:14px; margin-top:12px;">
+${row('العميل', o.customer_name ?? x.__('عميل نقدي'), ' font-weight:bold;')}
+${row('الموظف', o.employee_name ?? '—')}
+${row('وسيلة الدفع', o.payment_method === null ? '' : x.__(o.payment_method))}
+${row('الإجمالي', money(Number(o.total)), ' font-weight:bold; color:#7c3aed;')}
+${row('الوقت', o.ordered_at === null ? '' : String(o.ordered_at).slice(0, 16))}
+</table>
+</div>`, auto(x))
+}
+/** emails/website-lead */
+export const websiteLead = (x: Ctx, i: Record<string, string | null>) => {
+  const row = (label: string, value: string | null, ltr = false, first = '') => cell(esc(x.__(label)), `"${ltr ? ' dir="ltr"' : ''}>${esc(value)}`, first)
+  return page('#111827', esc(x.__('طلب تواصل جديد من موقع أبعاد')), esc(i.business_name), `<div style="padding:24px; font-size:14px; line-height:1.9;">
+<table style="width:100%; border-collapse:collapse; font-size:14px;">
+${row('الاسم', i.name, false, ' width:120px;')}
+${row('اسم النشاط', i.business_name)}
+${row('الهاتف', i.phone, true)}
+${row('البريد', i.email, true)}
+${row('نوع النشاط', i.activity)}
+${row('لغة الصفحة', i.locale)}
+${row('تاريخ الاستلام', i.received_at, true)}
+${row('المصدر', i.source)}
+</table>
+<p style="margin:16px 0 6px; color:#6b7280;">${esc(x.__('الرسالة'))}</p>
+<div style="background:#f9fafb; border:1px solid #f3f4f6; border-radius:8px; padding:12px; white-space:pre-wrap;">${esc(i.message)}</div>
+<p style="margin:20px 0 0;">
+<a href="${esc(i.lead_url)}" style="display:inline-block; background:#111827; color:#fff; text-decoration:none; border-radius:10px; padding:10px 18px; font-weight:bold;">${esc(x.__('فتح ملف العميل في CRM'))}</a>
+</p>
+<p style="margin:12px 0 0; font-size:12px; color:#6b7280;">${esc(x.__('اضغط «رد» ليصل ردّك إلى بريد صاحب الطلب مباشرة.'))}</p>
+</div>`, esc(x.__('رسالة آلية من نظام أبعاد — الطلب محفوظ في CRM المنصة')))
+}

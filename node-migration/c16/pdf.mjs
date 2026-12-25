@@ -1,6 +1,6 @@
 // C16 — ملفُّ الفاتورة في رسالة «وصلت دفعتُك» بمحرّك C15 الحقيقيّ: المهمّةُ نفسُها بعاملَي النظامين، والملفّان كما وصلا بديلَ Meta (127.0.0.1) يُقارَنان بـc16/pdf.py؛ ثمّ ما يقع حين يتعطّل المحرّك.   C16_PYTHON=…/python node c16/pdf.mjs
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { sql } from './scenarios_orders.mjs'
 import { papers, run, print, side } from './runner.mjs'
@@ -34,7 +34,8 @@ await world([], async () => {
   const back = await side(N, { ...broken, steps: [row('inv1'), queue('m_queued'), { job: true, env: { ABAAD_PDF_CHROMIUM: '/bin/false' } }, { job: true, ripe: true }] })
   say(JSON.stringify(out(back)) === '{"files":1,"sent":1,"jobs":0,"dead":0}', 'عاد المحرّكُ في المحاولة الثانية: رسالةٌ واحدة بملفّها', JSON.stringify(out(back)))
 })
-const left = spawnSync('pgrep', ['-fc', `user-data-dir=.*abaad-pdf-`], { encoding: 'utf8' }).stdout.trim()
+// من هذه الفتحة وحدها: متصفّحُ جارتها ليس يتيمَنا
+const left = String(spawnSync('pgrep', ['-f', `user-data-dir=.*abaad-pdf-`], { encoding: 'utf8' }).stdout.split('\n').filter((p) => { try { return p && readlinkSync(`/proc/${p}/cwd`).startsWith(resolve(import.meta.dirname, '..')) } catch { return false } }).length)
 say(left === '0', 'لا متصفّحَ يتيمًا بعد العامل', left)
 const py = spawnSync(process.env.C16_PYTHON ?? process.env.C15_PYTHON ?? 'python3', ['c16/pdf.py', DIR], { cwd: POC, encoding: 'utf8' })
 console.log(py.stdout + py.stderr.slice(-600)); if (py.status) bad++

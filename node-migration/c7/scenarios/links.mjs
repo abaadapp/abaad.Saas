@@ -25,6 +25,7 @@ const make = (body, o) => step(P, body, o), cancel = (id, o) => step(`${P}/${id}
 const S = (name, gate, ...steps) => ({ name: 'links/' + name, actor: 'admin_a', gate, prep: world, steps, normalise: { ignoreColumns: { customer_payment_links: ['reference'] }, reason: 'مرجعٌ عشوائيّ' } })
 const as = (actor, s) => ({ ...s, actor, name: `${s.name}@${actor}` }), more = (s, ...prep) => ({ ...s, prep: [...s.prep, ...prep] })
 const free = { customer_id: 1, amount: '12.345' }, bill = { customer_id: 1, customer_invoice_id: 951 }
+const broken = (check) => ['alter table customer_payment_links drop constraint if exists c7_broken', `alter table customer_payment_links add constraint c7_broken check (${check}) not valid`]
 export default [
   // ── الإنشاء
   S('إنشاء/لعميل', 'ok', make({ ...free, description: '  باقة عيد  ', days: 3 })), S('إنشاء/مدّةُ-الشاشة-الافتراضيّة', 'ok', make(free)), S('إنشاء/أقصى-المدّة', 'ok', make({ ...free, days: '30' })), S('إنشاء/يومٌ-واحد', 'ok', make({ ...free, days: 1 })),
@@ -39,6 +40,11 @@ export default [
   ...['badkey', 'notoken', 'cut', 'bare', 'nourl', 'noid', 'text', 'down', 'missing', 'detail', 'fields', 'silent', 'denied'].map((m) => S(`إنشاء/ردُّ-البوّابة-${m}`, m, make(free))), S('إنشاء/انقطع-ثمّ-أُعيد', 'cut', make(bill), make(bill, { gate: 'ok' })),
   ...[['بلا-صفّ', [`delete from payment_gateways where business_id = 1`]], ['موقوفة', gateway({ active: false })], ['بلا-مفتاح', gateway({ api_key: null })], ['بلا-بطاقة', gateway({ card_integration_id: null })], ['تجريبيّة', gateway({ mode: 'test', apple_pay_integration_id: '13' })], ['حيّةٌ-بآبل', gateway({ apple_pay_integration_id: '13' })]].map(([n, p]) => more(S(`إنشاء/بوّابةٌ-${n}`, 'ok', make(free)), ...p)),
   more(S('إنشاء/بالإنجليزيّة', 'ok', make(bill), make({ ...bill, amount: 3 }), make({ customer_id: 1 })), `update users set locale = 'en' where email = 'admin_a@poc.test'`),
+  // خطأُ القاعدة يُقال «أعد المحاولة» بلغة صاحبه لا بنصّه (ج٧-٢). القيدُ لا يمسّ إلّا وصفَه، فبقاؤُه في قاعدة الاختبار لا أثر له
+  ...[['بالعربيّة', []], ['بالإنجليزيّة', [`update users set locale = 'en' where email = 'admin_a@poc.test'`]]].flatMap(([n, p]) => [
+    more(S(`إنشاء/عطبُ-القاعدة-${n}`, 'ok', make({ ...free, description: 'c7-broken' })), ...broken(`description is distinct from 'c7-broken'`), ...p),
+    more(S(`إلغاء/عطبُ-القاعدة-${n}`, 'ok', cancel(981)), ...broken(`not (description is not distinct from 'c7-stuck' and status = 'cancelled')`), `update customer_payment_links set description = 'c7-stuck' where id = 981`, ...p),
+  ]),
   // ── الإلغاء
   S('إلغاء/لفاتورة', 'ok', cancel(981), cancel(981)), S('إلغاء/حرٌّ-بآلاف', 'ok', cancel(982)), S('إلغاء/ثمّ-رابطٌ-بمبلغٍ-آخر', 'ok', make({ ...bill, customer_invoice_id: 956, amount: 7 }), cancel(981), make({ ...bill, customer_invoice_id: 956, amount: 7 })),
   S('إلغاء/ليس-بانتظار-الدفع', 'ok', ...[983, 984, 985, 986].map((i) => cancel(i))), S('إلغاء/بلا-رقمٍ-عند-البوّابة', 'ok', cancel(987)), S('إلغاء/متجرُ-آخرَ-ولا-أحد', 'ok', cancel(988), cancel(999999), cancel('x')),

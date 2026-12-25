@@ -4,6 +4,7 @@ import { addDays, day, diffDays, now, parse } from '../clock.js'
 import { chunk } from '../support/eloquent.js'
 import { send } from '../mail.js'
 import { type Stage, subscriptionNotice } from '../mail_templates.js'
+import { generated, has } from '../generated.js'
 import { expired } from './subscriptions_expire.js'
 
 const BEFORE = [14, 7, 1], GRACE = [7, 1]
@@ -38,15 +39,17 @@ export function phone(raw: string | null): string | null {
 
 /**
  * SubscriptionNotices — إنذارٌ بالبريد وبواتساب قبل الانتهاء وعنده وفي المهلة ويومَ التوقّف.
- * نصفُ واتساب ينادي Meta مباشرةً ولم يُنقل (مسار T11): متى كان للمنصّة رقمُ إشعاراتٍ نشط يرفض الأمرُ أن يبدأ، فلا يخرج بريدٌ وتضيع رسالتُه.
+ * نصفُ واتساب أصنافُ C16 المولَّدة (SubscriptionWhatsApp)، وتُنادى متى كان للمنصّة رقمُ إشعاراتٍ نشط. وبلا شيفرته يرفض الأمرُ حينها أن يبدأ، فلا يخرج بريدٌ وتضيع رسالتُه.
  */
 export default command({
   name: 'subscriptions:notify', description: 'إنذار أصحاب المتاجر قبل انتهاء الاشتراك وعنده وعند توقّف النظام',
   options: [{ name: 'dry', description: 'يعرض ولا يرسل' }],
   async run(x, input) {
-    const dry = input.flag('dry'); let sent = 0
+    const dry = input.flag('dry'); let sent = 0, whatsapp = 0
     const line = await x.one(`select phone_number_id, access_token from whatsapp_connections where owner_type = 'platform' and purpose = 'notifications' and status = 'active' order by id desc limit 1`)
-    if (!dry && line && line.phone_number_id && line.access_token) { x.report(new Error('subscriptions:notify: the platform has an active WhatsApp line and SubscriptionWhatsApp::send is not ported — left to Laravel')); return FAILED }
+    const live = !dry && Boolean(line && line.phone_number_id && line.access_token), C = 'App\\Support\\SubscriptionWhatsApp'
+    if (live && !has('whatsapp', 'SubscriptionWhatsApp')) { x.report(new Error('subscriptions:notify: the platform has an active WhatsApp line and SubscriptionWhatsApp::send is not ported — left to Laravel')); return FAILED }
+    let meta: { line: any; statuses: any } | null = null // تُقرأ مرّةً للتشغيل كلّه، وحين يُحتاج إليها فقط
     const contact: Record<string, string | null> = {}
     for (const r of await x.q(`select key, value from settings where business_id is null and key in ('company', 'official_email', 'phone')`)) contact[r.key] = r.value
     await chunk(x, 'select * from businesses where ends_at is not null and (email is not null or phone is not null) order by id asc', [], 1000, async (b) => {
@@ -55,7 +58,15 @@ export default command({
       const [name, days] = stage, to = phone(b.phone), tail = to === null ? '—' : '…' + to.slice(-4), mailbox = b.email !== null && b.email.trim() !== ''
       x.line(`  ${b.name} — ${name} (${days})`)
       if (dry) { x.line('    واتساب: ' + (b.is_demo ? 'لا (متجر تجريبي)' : tail)); sent += mailbox ? 1 : 0; return }
-      x.line(`    واتساب ${tail}: ${b.is_demo ? 'demo' : to !== null ? 'no_line' : 'no_phone'}`)
+      if (live) {
+        meta ??= await generated('whatsapp', x, async ({ classOf }) => { const at = await classOf(C).line(); return { line: at, statuses: at ? await classOf(C).statuses(at) : null } })
+        // واتساب قبل البريد، وفشلُ أحدهما لا يمنع الآخر
+        try {
+          const outcome = await generated('whatsapp', x, async ({ classOf }) => classOf(C).send(await classOf('App\\Models\\Business').query().find(b.id), name, meta!.line, meta!.statuses))
+          if (outcome === 'sent') whatsapp++
+          x.line(`    واتساب ${tail}: ${outcome}`)
+        } catch (e) { x.report(e); x.warn(`  ✗ ${b.name} — تعذّر إرسال واتساب`) }
+      } else x.line(`    واتساب ${tail}: ${b.is_demo ? 'demo' : to !== null ? 'no_line' : 'no_phone'}`)
       if (!mailbox) return
       const subject = { before: 'اشتراكك ينتهي خلال :n يومًا — :business', today: 'اشتراكك ينتهي اليوم — :business', grace: 'انتهى اشتراكك — يتوقّف النظام بعد :n يومًا — :business', locked: 'توقّف النظام — :business' }[name]
       try {
@@ -64,7 +75,7 @@ export default command({
       } catch (e) { x.report(e); x.warn(`  ✗ ${b.name} — تعذّر الإرسال`) }
     })
     x.info(dry ? `${sent} إنذارًا ستُرسَل.` : `أُرسل ${sent} إنذارًا.`)
-    x.info('واتساب: 0.')
+    x.info(`واتساب: ${whatsapp}.`)
     return OK
   },
 })

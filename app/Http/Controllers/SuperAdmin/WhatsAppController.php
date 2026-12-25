@@ -457,13 +457,11 @@ class WhatsAppController extends Controller
      */
     public function approvePack(int $id)
     {
-        $pack = WhatsAppMessagePack::findOrFail($id);
+        $pack = WhatsAppPacks::approve(WhatsAppMessagePack::findOrFail($id));
 
-        if ($pack->status !== WhatsAppPacks::REQUESTED) {
+        if ($pack === null) {
             return back()->withErrors(['pack' => __('هذا الطلب حُسم من قبل.')]);
         }
-
-        $pack = WhatsAppPacks::approve($pack);
 
         return back()->with('toast', [
             'msg' => __('أُصدرت فاتورة :inv — ويُضاف الرصيد فور تسجيل سدادها.', [

@@ -327,6 +327,10 @@ export class PhpError extends Error {
   ) {
     super(message)
   }
+  /** ‎Throwable::getPrevious‎: ما رُميت بسببه (‎cause‎)، أو null */
+  getPrevious() {
+    return (this as Error).cause ?? null
+  }
   getMessage() {
     return this.message
   }
@@ -432,6 +436,7 @@ export function call(x: any, name: string, args: any[] = [], nullsafe = false): 
   if (x instanceof Optional) return x.v == null ? null : call(x.v, name, args)
   if (typeof x[name] === 'function') return x[name](...args)
   if (typeof x.__call === 'function') return x.__call(name, args)
+  if (x instanceof Error && !(x instanceof PhpError) && name === 'getPrevious') return x.cause ?? null
   if (x instanceof Error && !(x instanceof PhpError) && name === 'getMessage')
     // خطأُ القاعدة يبدأ كما يبدؤه PDO: منه تعرف PaidIntents ما يُعاد من تلقائه
     return 'severity' in x ? `SQLSTATE[${(x as any).code}]: ${(x as any).severity}:  ${x.message}` : x.message

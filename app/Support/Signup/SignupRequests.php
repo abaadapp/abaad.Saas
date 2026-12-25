@@ -805,7 +805,7 @@ final class SignupRequests
         $free = (float) $quote['total'] <= 0;
 
         $invoice = Invoice::create([
-            'number' => Billing::nextNumber(),
+            'number' => Billing::nextNumber((int) $business->id),
             'business_id' => $business->id,
             'plan_id' => $business->plan_id,
             'signup_document_id' => $doc->id,

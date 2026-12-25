@@ -23,6 +23,7 @@ if [[ " $* " == *" --regen "* ]]; then
   step inventory php c1/inventory.php; php c1/gen-lang.php
   step generate node c1/generate.mjs
 fi
+step fresh node c1/fresh.mjs
 # مستقلّة بعضها عن بعض فتجري معًا؛ وكلٌّ يطبع في ملفّه ثمّ تُعرض بالترتيب
 G=(prims units sites sets http)
 g_prims() { C1_SCALE=$Q step prims node c1/prims.mjs; META_WHATSAPP_COUNTRY_CODE=971 C1_SCALE=$Q step prims-country node c1/prims.mjs waphone custphone; }

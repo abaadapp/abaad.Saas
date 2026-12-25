@@ -5,14 +5,17 @@
 //   «strict» — COMMON2: the above, and for writes the LiveStamp key compared equal, and the owner reports a finished mutation run for the route (MUTANTS below, from PROGRESS files)
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { compute, loadRoutes, save, rkey, shape } from '../manifest/lib.mjs'
 const A = process.argv.slice(2), opt = (f) => (A.includes(f) ? A[A.indexOf(f) + 1] : null)
 const [routes, ...from] = A.filter((a, i) => !a.startsWith('--') && A[i - 1] !== '--base')
 const st = { writer: 'manifest/ingest.mjs only', steps: {}, node_routes: [], routes: {}, auto_get: {} }
 st.node_routes = JSON.parse(readFileSync(routes)).flatMap((d) => d.routes.map((r) => ({ pattern: r.pattern, methods: r.methods.filter((m) => m !== 'HEAD'), name: r.name }))).sort((a, b) => a.pattern.localeCompare(b.pattern))
+/** خطواتٌ تفحص شيئًا واحدًا (ترويسةً أو منعًا أو سياسة) على مساراتٍ كثيرة: نجاحُها لا يثبت محتوى المسار، فلا تُعدّ له (كانت ترفع الجولة 9 من 29 إلى 212) */
+const GATES = new Set(['c13pol', 'c13door', 'c13limits', 'c13plan', 'c13hdr', 'c13bytes', 'c13route', 'c13head', 'c13worker', 'c13shared'])
 for (const f of from) {
   const [file, names] = f.split(':'), s = JSON.parse(readFileSync(file))
-  for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }
+  for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } if (GATES.has(n)) continue; st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }
 }
 const man = loadRoutes(); st.routes = compute(man, st)
 /** older write routes whose LiveStamp key was measured missing on the merged tree (c13/scenarios/stamp.mjs) */
@@ -20,6 +23,10 @@ const NO_STAMP = new Set(JSON.parse(readFileSync(new URL('./no-stamp.json', impo
 /** routes files whose owner's PROGRESS (or report) gives the result of a FINISHED mutation run over services and route guards */
 const MUTATED = JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).files
 const names = new Set(MUTATED.flatMap((f) => { const src = readFileSync(new URL('../server/start/' + f, import.meta.url), 'utf8'); return [...src.matchAll(/['"]([a-z][\w.-]+)['"]\s*:\s*(?:\[|at\()/gi)].map((m) => m[1]) }))
+// C16 builds its names with map(): the table itself is evaluated, without its imports
+{ const src = stripTypeScriptTypes(readFileSync(new URL('../server/start/routes_c16.ts', import.meta.url), 'utf8')), from = src.indexOf('const C ='), to = src.indexOf('registerFromManifest(ROUTES)'); if (MUTATED.includes('routes_c16.ts')) for (const n of Object.keys(new Function(src.slice(from, to) + '; return ROUTES')())) names.add(n) }
+// parts of C7's and C11's sections whose mutants are not all judged (mutated.json › sources)
+{ const no = new RegExp(JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).except), part = ['routes_c7.ts', 'routes_c11.ts'].map((f) => readFileSync(new URL('../server/start/' + f, import.meta.url), 'utf8')).join(); for (const n of [...names]) if (no.test(n) && part.includes(`'${n}'`)) names.delete(n) }
 for (const n of JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).names) names.add(n)
 const mutated = (r) => names.has(r.name)
 const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props.filter((g) => !g.clock)

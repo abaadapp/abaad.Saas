@@ -33,6 +33,8 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
     for (const [c, given] of Object.entries(n.row)) {
       const v = shape && given !== null && !/timestamp/.test(meta[n.t]?.cols[c] ?? '') && /string|object/.test(typeof given) ? shape(typeof given === 'string' ? given : JSON.stringify(given), side) : given
       // العمودُ المستثنى يُستثنى محتواه لا رابطُه: رقمُ مستندٍ جديد داخل وصفٍ مستثنى يبقى رابطًا
+      // ووقتٌ مستثنى (updated_at يتبع من كتب آخرًا) يُقبل إن وقع أثناء الطلب أو بقي كما كان؛ وغيرُه خطأُ توقيتٍ يُقال
+      if (ignore.includes(c) && typeof v === 'string' && /timestamp/.test(meta[n.t]?.cols[c] ?? '')) { const at = token(side, n.t, c, v, known); if (at !== '«الآن»' && !(n.was && n.was[c] === v)) n.flat[c] = at; continue }
       if (ignore.includes(c)) { if (!LINK(c) && typeof v === 'string' && re) for (const m of v.matchAll(new RegExp(re, 'g'))) if (owner.get(m[1]) !== n) n.out.push([`${c}~`, owner.get(m[1])])
         // واسمُ فاعلٍ في عمودٍ مستثنى (user_name): أهو اسمُ فاعلِ الصفّ نفسِه؟
         if (typeof v === 'string' && names[v] != null) { const by = Object.entries(n.row).filter(([k, x]) => typeof x === 'number' && actor(n.t, k, keys) === 'user').map(([, x]) => x); if (by.length) n.flat[`${c}~`] = by.includes(names[v]) ? '«اسمُ فاعله»' : '«اسمُ غيره»' }
@@ -82,7 +84,7 @@ function graph(delta, side, { meta, keys, token, known, exists, ignore, shape, r
 }
 const show = (n) => JSON.stringify({ ...n.flat, ...Object.fromEntries(n.out.map(([c, x]) => [c, `→${x.t}#${x.row.id}`])), id: n.row.id })
 /** @returns {{diffs: object[], unresolved: string[]}} */
-// racers: { ids: معرّفاتُ المستخدمين المتسابقين حين يختلفون، count: عددُ الطلبات }
+// racers: { ids: معرّفاتُ المستخدمين المتسابقين حين يختلفون }
 // ignore: أعمدةٌ يقرّرها أيُّ الطلبين سبق، يصرّح بها السيناريو؛ shape: قناعُ العشوائيّ في النصوص (auto/gate.mjs)
 export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore = [], shape = null, racers = null, names = {} }) {
   const keys = new Map(links), literal = (d) => new Set(Object.values(d).flatMap((x) => [...x.inserted, ...x.updated.map((u) => u.after ?? u), ...x.deleted]).flatMap((r) => Object.values(r)))
@@ -103,10 +105,10 @@ export function compareLinked(dL, dN, { meta, token, states = {}, links, ignore 
       for (let i = 0; i < Math.max(extra.length, left.length); i++) found[by].push({ table: t, what: by === 'seed' ? 'محتوى صفٍّ غير مطابق' : 'رابطُ صفٍّ غير مطابق', laravel: extra[i] && show(extra[i]), node: left[i] && show(left[i]) })
     }
   }
-  // كتب كلُّ متسابقٍ صفَّه (لا فائزٌ واحد صفّين) ⇒ لا فائزَ ولا خاسر، فالفاعلون وأجهزتُهم يجب أن يكونوا هم أنفسَهم
+  // فاز أكثرُ من متسابق ⇒ تُقارَن أزواجُ «من فعل ومن أيّ جهاز» كما هي (وإن كان الفائزون يتبدّلون أُعيد Laravel: gateRace وraced). والفائزُ الواحد أيُّهم كان
   if (racers) for (const t of Object.keys(g.laravel.done)) {
     const [x, y] = [g.laravel, g.node].map((s) => (s.done[t] ?? []).sort())
-    if (x.length === racers.count && new Set(x).size === x.length && y.length === x.length && x.join() !== y.join()) diffs.push({ table: t, what: 'الفاعلون وأجهزتهم', laravel: x.join(' '), node: y.join(' ') })
+    if (new Set(x).size > 1 && x.length === y.length && x.join() !== y.join()) diffs.push({ table: t, what: 'الفاعلون وأجهزتهم', laravel: x.join(' '), node: y.join(' ') })
   }
   diffs.push(...(found.seed.length ? found.seed : found.label))
   return { diffs, unresolved: [...new Set([...g.laravel.unresolved, ...g.node.unresolved])] }

@@ -141,6 +141,10 @@ export default (id) => {
   par('collect', [FIN, ADMIN, 'c5_fin@till1b'].map((as) => ({ ...due(rich, 'نقدي')([]), as })), upd('balance_due = 6'))
   // «لم تتغيّر» تُفحص قبل القفل: المتأخّرُ لحظةً يُرفض، ومن قرأ مع السابق يُصحّح ثانيةً (C5-4) — مآلان
   par('pay', [FIN, ADMIN].map((as) => ({ ...pay(rich, 'نقدي')([]), as })), [], { outcomes: 15, ignore: [...race.ignore, 'created_by'] })
+  // عطبُ القاعدة في كلّ بابٍ من أبواب التصحيح: رسالةٌ تُفهم بلا نصّ SQL ولا أثرٍ جزئيّ (#482)
+  const DOORS = { qty: qty(rich, disc, 1, BACK), addon: extra(rich, box, wrap, 1, BACK), pay: pay(rich, 'نقدي'), line: line(one, 'p_rose', 1, CASH), swap: swap(rich, disc, 'p_vase', 1, BACK), note: note(rich, disc, 'ملاحظة'), due: due(rich, 'نقدي') }
+  for (const [k, step] of Object.entries(DOORS)) for (const lang of ['', '-english']) out.push({ name: `fault/${k}${lang}`, as: FIN, steps: [step], before: [ON, ...(k === 'due' ? [upd('balance_due = 6')] : []), ...(lang ? ["update users set locale = 'en'"] : [])], fault: 'order_edits' })
+  out.push({ name: 'fault/qty-order', as: FIN, steps: [DOORS.qty], before: [ON], fault: 'orders' }, { name: 'fault/line-stock', as: FIN, steps: [DOORS.line], before: [ON], fault: 'inventory_movements' }, { name: 'fault/swap-journal', as: FIN, steps: [DOORS.swap], before: [ON], fault: 'journal_entries' })
   // ما أبقته الطفراتُ بعد ترتيب صفوف المقارنة: لكلٍّ منها حالةٌ تفرّقها
   const NOVAT = set({ vat_enabled: '0' }), wide = (name, step, before = []) => out.push({ name: 'edit/kept-' + name, as: FIN, steps: [step].flat(), before: [ON, before].flat() }), lineOf = (n, name) => `(select i.id from order_items i join orders o on o.id = i.order_id where o.number = '${n}' and i.name = '${name}' order by i.id desc limit 1)`
   wide('other-billed', qty(rich, disc, 1, BACK), [`insert into customer_invoices (id, business_id, customer_id, number, status, total) values (9001, 1, ${id.cu_plain}, 'CINV-9', 'صادرة', 5)`, `insert into customer_invoice_orders (customer_invoice_id, order_id) select 9001, id from orders where number = '${one}'`])

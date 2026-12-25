@@ -51,23 +51,36 @@ async function matrix(group, path, queries, { ctxs = true, may501 = false } = {}
 // ───── I: /admin/inventory ─────
 const IQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=غير', '?sort=name&dir=asc', '?sort=name&dir=desc', '?sort=qty&dir=desc', '?sort=cost', '?sort=value&dir=asc', '?sort=bogus', '?page=2', '?page=3&sort=qty&dir=asc', '?page=0', '?page=abc', '?page=99', '?page=-1', '?page=1.5', '?q=%25&page=2', '?q=%20ورد%20', '?q=أحمر', '?q=احمر', '?q=RED', '?q=جوري&stock=متوفر&sort=cost&dir=asc&page=1', '?dir=asc', '?q=&stock=&sort=', '?a.b=1&z=2&a=3', '?q[]=x', '?q=x&q=y', '?stock=متوفر&stock=منخفض']
 if (on('I')) await matrix('I-inventory', ROUTES.inv, IQ)
+// قيدَ النقل: ما أُرسل ولم يُستلم منه شيءٌ (`received_qty` فيه null)، وما استُلم بعضُه بفروق، وما أُغلق — تُحذف كلّها بعدها
+if (on('I')) {
+  const [a, b] = await branchesOf(1), goods = await q("select id from products where business_id = 1 and deleted_at is null and tracks_stock order by id limit 3")
+  try {
+    for (const [i, [status, sent, received, lost]] of [['in_transit', 5, null, 0], ['discrepancy', 7, 4, 1], ['received', 9, 9, 0], ['preparing', null, null, 0]].entries()) {
+      const [t] = await q("insert into branch_transfers (business_id, number, status, from_branch_id, to_branch_id, from_branch_name, to_branch_name, created_at, updated_at) values (1, $1, $2, $3, $4, 'أ', 'ب', now(), now()) returning id", ['T5A-MOVE-' + i, status, a, b])
+      await q("insert into branch_transfer_lines (business_id, branch_transfer_id, product_id, product_name, requested_qty, approved_qty, sent_qty, received_qty, lost_qty, unit_cost, created_at, updated_at) values (1, $1, $2, 'صنف', 9, 9, $3, $4, $5, 1.255, now(), now())", [t.id, goods[i % 3].id, sent, received, lost])
+    }
+    const jar = await jarOf('admin_a'), l = await get(L, jar, ROUTES.inv, { xhr: true })
+    check('I-in-transit', 'في السندات المكتوبة ما هو قيدَ النقل عند Laravel', l.page.props.inTransit.quantity >= 7 && l.page.props.inTransit.transfers >= 2, l.page.props.inTransit)
+    await both('I-in-transit', 'سندٌ لم يُستلم منه شيء، وآخرُ بفروق', jar, ROUTES.inv)
+  } finally { await q("delete from branch_transfers where business_id = 1 and number like 'T5A-MOVE-%'") }
+}
 
 // ───── T: stocktake ─────
 if (on('T')) await matrix('T-stocktake', ROUTES.stocktake, ['', '?x=1', '?page=2'])
 // ───── A: adjustments ─────
 const AQ = ['', '?q=كسرت', '?q=T5-SA', '?q=وردة', '?q=%25', '?reason=تلف', '?reason=فقد', '?reason=جرد', '?reason=0', '?reason=bogus', '?reason=', '?sort=number&dir=asc', '?sort=reason', '?sort=delta&dir=asc', '?sort=date&dir=asc', '?sort=bogus', '?per_page=2', '?per_page=2&page=2', '?per_page=1000', '?per_page=100', '?per_page=101&page=2', '?per_page=50&page=3', '?reason=تلف&per_page=7&page=2', '?q=ملاحظة', '?per_page=0', '?per_page=abc', '?page=9', '?range=all', '?range=today', '?period=all', '?period=month', '?period=custom&from=2026-12-01&to=2026-12-31', '?range=week', '?q[]=x']
-if (on('A')) await matrix('A-adjustments', ROUTES.adj, AQ, { may501: true })
+if (on('A')) await matrix('A-adjustments', ROUTES.adj, AQ)
 // ───── D: addons ─────
 if (on('D')) {
-  await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
-  // علَم البوتيك على المتجر وحده (بلا بوتيك ولا قطعة أمانة): Laravel يرسم الشاشة بخيارات البوتيك؛ AdonisJS يردّ 501 ولا يكتب
+  await matrix('D-addons', ROUTES.addons, ['', '?x=1'])
+  // علَم البوتيك على المتجر وحده (بلا بوتيك ولا قطعة أمانة): Laravel يرسم الشاشة بخيارات البوتيك؛ وAdonisJS يكتبه نفسَه
   await q('update businesses set boutiques_enabled = true where id = 2')
-  try { await both('D-addons-flag', 'admin_b بعلَم boutiques_enabled', await jarOf('admin_b'), ROUTES.addons, { may501: true }); const r = await get(N, await jarOf('admin_b'), ROUTES.addons); const lr = await get(L, await jarOf('admin_b'), ROUTES.addons); check('D-addons-flag', 'AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك (أو يطابق Laravel حيث نُقل)', r.status === 501 ? !!r.notPorted : compare(lr, r).length === 0, { s: r.status }) }
+  try { await both('D-addons-flag', 'admin_b بعلَم boutiques_enabled', await jarOf('admin_b'), ROUTES.addons); const r = await get(N, await jarOf('admin_b'), ROUTES.addons); const lr = await get(L, await jarOf('admin_b'), ROUTES.addons); check('D-addons-flag', 'AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك (أو يطابق Laravel حيث نُقل)', r.status === 501 ? !!r.notPorted : compare(lr, r).length === 0, { s: r.status }) }
   finally { await q('update businesses set boutiques_enabled = false where id = 2') }
 }
 // ───── P: /admin/products ─────
 const PQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?q=628', '?q=Plain rose', '?q=احمر', '?q=أحمر', '?q=جوري أحمر', '?q=RED damask', '?q=%25', '?q=_', '?q=a!b', '?category=T5 ورود', '?category=T5 هدايا', '?category=0', '?category=nope', '?status=active', '?status=inactive', '?status=other', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=0', '?stock=bogus', '?stock=راكد', '?sort=name&dir=asc', '?sort=price&dir=desc', '?sort=cost&dir=asc', '?sort=qty', '?sort=active&dir=asc', '?sort=bogus', '?page=2', '?page=4', '?page=0', '?page=99', '?q=T5&page=2&sort=qty&dir=asc', '?boutique=own', '?boutique=1', '?boutique=abc', '?q=ورد&category=T5 ورود&status=active&stock=متوفر&sort=price&dir=desc&page=1', '?q[]=x', '?a.b=1']
-if (on('P')) await matrix('P-products', ROUTES.products, PQ, { may501: true })
+if (on('P')) await matrix('P-products', ROUTES.products, PQ)
 
 // الإنجليزيّة مع أقسام لها أسماء إنجليزيّة (Lexicon::translate لا يُنقل): تُمنح مؤقّتًا وتُعاد
 if (on('P')) {
@@ -112,15 +125,15 @@ if (on('R')) {
   const ID = {}
   for (const [k, sku] of Object.entries({ normal: 'T5-NORMAL', low: 'T5-LOW', out: 'T5-OUT', neg: 'T5-NEG', service: 'T5-SERVICE', nobranch: 'T5-NOBRANCH', zerocost: 'T5-ZEROCOST', alert0: 'T5-ALERT0', variants: 'T5-VARIANTS', recipe: 'T5-RECIPE', deleted: 'T5-DELETED', inactive: 'T5-INACTIVE', arabic: 'T5-ARABIC', b1: 'T5-B-ONE', fown: 'T5-F-OWN', fcons: 'T5-F-CONSIGNED' })) ID[k] = await pidOf(sku)
   // الأدوار: كلّ مستخدم × create وshow وedit لصنفٍ من متجر 1 (غير مستخدمي المتجر 1 يرون 404 أو رفضًا — العزل)
-  for (const u of USERS) { const jar = await jarOf(u); await both('R-roles', `${u} create`, jar, RT.create, { may501: true }); await triple('R-roles', u, jar, ID.normal, { may501: true }) }
+  for (const u of USERS) { const jar = await jarOf(u); await both('R-roles', `${u} create`, jar, RT.create); await triple('R-roles', u, jar, ID.normal) }
   // كلّ نوع صنف: عاديّ، منخفض، نافد، سالب، خدمة (غير مخزونيّ)، بلا فروع، تكلفة صفر، تنبيه صفر، بمقاسات وضريبة وخصم، بوصفة، موقوف، عربيّ، وصنف محذوف (404)
-  for (const k of ['normal', 'low', 'out', 'neg', 'service', 'nobranch', 'zerocost', 'alert0', 'variants', 'recipe', 'inactive', 'arabic', 'deleted']) await triple('R-kinds', `admin_a ${k}`, await jarOf('admin_a'), ID[k], { may501: true })
+  for (const k of ['normal', 'low', 'out', 'neg', 'service', 'nobranch', 'zerocost', 'alert0', 'variants', 'recipe', 'inactive', 'arabic', 'deleted']) await triple('R-kinds', `admin_a ${k}`, await jarOf('admin_a'), ID[k])
   // العزل: صنف متجرٍ آخر وصنف غير موجود وقيمٌ متطرّفة للمعرّف
   const hugeNum = '9223372036854775808', max64 = '9223372036854775807'
-  for (const id of [ID.b1, '0', '999999999', '0' + ID.normal, '00' + ID.normal, hugeNum, max64, '99999999999999999999999999']) await triple('R-isolation', `admin_a`, await jarOf('admin_a'), id, { may501: true })
-  await triple('R-isolation', 'admin_b', await jarOf('admin_b'), ID.normal, { may501: true })
-  await triple('R-isolation', 'admin_b', await jarOf('admin_b'), ID.b1, { may501: true })
-  await triple('R-isolation', 'admin_f', await jarOf('admin_f'), ID.normal, { may501: true })
+  for (const id of [ID.b1, '0', '999999999', '0' + ID.normal, '00' + ID.normal, hugeNum, max64, '99999999999999999999999999']) await triple('R-isolation', `admin_a`, await jarOf('admin_a'), id)
+  await triple('R-isolation', 'admin_b', await jarOf('admin_b'), ID.normal)
+  await triple('R-isolation', 'admin_b', await jarOf('admin_b'), ID.b1)
+  await triple('R-isolation', 'admin_f', await jarOf('admin_f'), ID.normal)
   // معرّفات ليست أعدادًا عشريّة: Laravel يشاركها مع مسارات أخرى أو يطرح خطأ PG (1.9 و1e0 تُقرأ 1 ثمّ يفشل find) — AdonisJS يردّ 501 ولا يخمّن
   for (const id of ['abc', '1.9', '1e0', ' ' + ID.normal, '-1', 'seasons', 'xlsx']) for (const k of ['show', 'edit']) {
     // 'seasons' و'xlsx' مساران آخران في Laravel (products/seasons وproducts/xlsx) لم يُسجَّلا في Node بعد: غير المسجَّل يبقى عند Laravel خلف nginx فيردّ 404 هنا — لا ادّعاء نجاحٍ كاذب (تُنقل مع أقسامها: المواسم/التصدير)
@@ -131,10 +144,10 @@ if (on('R')) {
     check('R-nondecimal-501', `${k} ${JSON.stringify(id)} AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404`, n.status === l.status || (other && n.status === 404), { n: n.status, l: l.status })
   }
   // المتاجر الأخرى: متجر 2، وF بصنف أمانة (بوتيك)، وشاشة بلا بيانات
-  for (const [u, ids] of [['admin_b', [ID.b1]], ['admin_f', [ID.fown, ID.fcons]]]) for (const id of ids) await triple('R-shops', u, await jarOf(u), id, { may501: true })
-  for (const u of ['admin_c', 'admin_d', 'admin_e', 'admin_f', 'admin_b']) await both('R-shops', `${u} create`, await jarOf(u), RT.create, { may501: true })
+  for (const [u, ids] of [['admin_b', [ID.b1]], ['admin_f', [ID.fown, ID.fcons]]]) for (const id of ids) await triple('R-shops', u, await jarOf(u), id)
+  for (const u of ['admin_c', 'admin_d', 'admin_e', 'admin_f', 'admin_b']) await both('R-shops', `${u} create`, await jarOf(u), RT.create)
   // الفرع الحاليّ لا يغيّر شيئًا في Demo::products() بلا فرع — لكنّه يُختبر
-  { const jar = await jarOf('admin_a'); for (const b of [...(await branchesOf(1)).slice(0, 2), 'all']) { await switchBranch(jar, b); await triple('R-branch', `admin_a فرع ${b}`, jar, ID.normal, { may501: true }); await both('R-branch', `admin_a فرع ${b} create`, jar, RT.create, { may501: true }) } await switchBranch(jar, 'all') }
+  { const jar = await jarOf('admin_a'); for (const b of [...(await branchesOf(1)).slice(0, 2), 'all']) { await switchBranch(jar, b); await triple('R-branch', `admin_a فرع ${b}`, jar, ID.normal); await both('R-branch', `admin_a فرع ${b} create`, jar, RT.create) } await switchBranch(jar, 'all') }
 
   // الإنجليزيّة: أقسامٌ بلا اسم إنجليزيّ ⇒ 501 (Lexicon)، ثمّ بأسماء إنجليزيّة تتطابق
   await setUserLocale('admin_a@poc.test', 'en'); await setUserLocale('admin_b@poc.test', 'en')
@@ -142,21 +155,21 @@ if (on('R')) {
   try {
     { const jar = await jarOf('admin_a'); for (const k of ['create', 'edit']) { const n = await get(N, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }), l = await get(L, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }); check('R-en-lexicon-501', `${k} بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 مسمّى أو مطابقة Laravel (${n.status})`, named501OrSame(l, n), { n: n.status, l: l.status }) } }
     await q("update categories set name_en = 'EN cat ' || id where business_id in (1,2)")
-    for (const id of [ID.normal, ID.variants, ID.recipe, ID.service, ID.arabic]) await triple('R-en', 'admin_a en', await jarOf('admin_a'), id, { may501: true })
+    for (const id of [ID.normal, ID.variants, ID.recipe, ID.service, ID.arabic]) await triple('R-en', 'admin_a en', await jarOf('admin_a'), id)
     // الوصف (ProductDescription::atPos/display) والعلَمان: يُعرض للكاشير إن فُعّل والصنف يُباع في الصندوق
     await q("update products set description = 'وصف عربيّ للصنف', description_en = '  English description  ', description_pos_enabled = true, description_web_enabled = false where id in ($1, $2)", [ID.normal, ID.inactive])
     await q("update products set description = 'وصف بلا إنجليزيّ', description_en = null, description_pos_enabled = true where id = $1", [ID.low])
-    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a en', await jarOf('admin_a'), id, { may501: true })
+    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a en', await jarOf('admin_a'), id)
     await setUserLocale('admin_a@poc.test', 'ar')
-    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a ar', await jarOf('admin_a'), id, { may501: true })
+    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a ar', await jarOf('admin_a'), id)
     await setUserLocale('admin_a@poc.test', 'en')
     await q("update products set description = null, description_en = null, description_pos_enabled = false, description_web_enabled = true where id in ($1, $2, $3)", [ID.normal, ID.inactive, ID.low])
-    await both('R-en', 'admin_a en create', await jarOf('admin_a'), RT.create, { may501: true })
-    await triple('R-en', 'admin_b en', await jarOf('admin_b'), ID.b1, { may501: true }); await both('R-en', 'admin_b en create', await jarOf('admin_b'), RT.create, { may501: true })
+    await both('R-en', 'admin_a en create', await jarOf('admin_a'), RT.create)
+    await triple('R-en', 'admin_b en', await jarOf('admin_b'), ID.b1); await both('R-en', 'admin_b en create', await jarOf('admin_b'), RT.create)
     // قسم المنتج وحده بلا اسم إنجليزيّ ⇒ show يردّ 501، وصنفٌ بلا قسم يُعرض
     await q("update categories set name_en = null where business_id = 1 and id = (select category_id from products where id = $1)", [ID.normal])
     const ja = await jarOf('admin_a'); const n = await get(N, ja, RT.show(ID.normal), { xhr: true }), l = await get(L, ja, RT.show(ID.normal), { xhr: true }); check('R-en-lexicon-501', `show بالإنجليزيّة لصنفٍ قسمه بلا اسم إنجليزيّ ⇒ 501 مسمّى أو مطابقة Laravel (${n.status})`, named501OrSame(l, n), { n: n.status, l: l.status })
-    await both('R-en', 'admin_a en show لصنف قسمه جاهز (T5-ALERT0 بلا قسم)', await jarOf('admin_a'), RT.show(ID.alert0), { may501: true })
+    await both('R-en', 'admin_a en show لصنف قسمه جاهز (T5-ALERT0 بلا قسم)', await jarOf('admin_a'), RT.show(ID.alert0))
   } finally {
     for (const r of savedCats) await q('update categories set name_en = $2 where id = $1', [r.id, r.name_en])
     await setUserLocale('admin_a@poc.test', 'ar'); await setUserLocale('admin_b@poc.test', 'ar')
@@ -168,7 +181,7 @@ if (on('R')) {
     await q("update products set image = 'products/t5-raw.webp' where id = $1", [ID.normal])
     const jar = await jarOf('admin_a')
     for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة رئيسيّة ⇒ AdonisJS 501 «غير منقول» (Laravel ${l.status})`, (n.status === 501 && !!n.notPorted && l.status === 200) || compare(l, n).length === 0, { n: n.status, l: l.status }) }
-    await both('R-images-501', 'صنفٌ آخر من المتجر نفسه بلا صورة يُخدَم بالتطابق (show)', jar, RT.show(ID.low), { may501: true }); await both('R-images-501', 'create لا يتأثّر', jar, RT.create, { may501: true })
+    await both('R-images-501', 'صنفٌ آخر من المتجر نفسه بلا صورة يُخدَم بالتطابق (show)', jar, RT.show(ID.low)); await both('R-images-501', 'create لا يتأثّر', jar, RT.create)
     await q('update products set image = null where id = $1', [ID.normal])
     await q("insert into product_images (business_id, product_id, path, sort_order, created_at, updated_at) values (1, $1, 'products/t5-extra.webp', 1, now(), now())", [ID.normal])
     for (const k of ['show', 'edit']) { const n = await get(N, jar, RT[k](ID.normal), { xhr: true }), l = await get(L, jar, RT[k](ID.normal), { xhr: true }); check('R-images-501', `${k}: صورة إضافيّة في product_images ⇒ 501 (Laravel ${l.status})`, (n.status === 501 && !!n.notPorted && l.status === 200) || compare(l, n).length === 0, { n: n.status, l: l.status }) }
@@ -191,8 +204,8 @@ if (on('R')) {
       ['pos_addons_layout فاسد (يُقرأ شريطًا)', { pos_addons_layout: 'weird' }],
     ]) {
       await restoreSettings(); for (const [k, v] of Object.entries(sets)) await setting(1, k, v)
-      for (const id of [ID.normal, ID.variants, ID.alert0, ID.low]) await triple('R-settings', label, jar, id, { may501: true })
-      await both('R-settings', `${label} create`, jar, RT.create, { may501: true })
+      for (const id of [ID.normal, ID.variants, ID.alert0, ID.low]) await triple('R-settings', label, jar, id)
+      await both('R-settings', `${label} create`, jar, RT.create)
     }
     // غياب إعداد vat_enabled: يُقرأ من تاريخ إنشاء المتجر (قبل 2026-10-25 «مفعّلة»، بعده «مطفأة») — مع نسبة المتجر ثمّ النسبة العامّة
     const created0 = (await q('select created_at::text as c from businesses where id = 1'))[0].c
@@ -202,8 +215,8 @@ if (on('R')) {
       for (const [label, at, g] of [['متجر قديم بلا إعداد وبلا نسبة (5)', '2026-01-01 00:00:00', null], ['متجر قديم بنسبة عامّة 9', '2026-01-01 00:00:00', '9'], ['متجر جديد بلا إعداد (مطفأة)', '2026-12-01 00:00:00', null]]) {
         await q('update businesses set created_at = $1 where id = 1', [at])
         await q("delete from settings where business_id is null and key = 'vat_rate'"); if (g !== null) await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'vat_rate', $1, now(), now())", [g])
-        for (const id of [ID.normal, ID.variants]) await triple('R-settings', label, jar, id, { may501: true })
-        await both('R-settings', `${label} create`, jar, RT.create, { may501: true })
+        for (const id of [ID.normal, ID.variants]) await triple('R-settings', label, jar, id)
+        await both('R-settings', `${label} create`, jar, RT.create)
       }
     } finally {
       await q('update businesses set created_at = $1 where id = 1', [created0]); await q("delete from settings where business_id is null and key = 'vat_rate'")
@@ -211,7 +224,7 @@ if (on('R')) {
     }
     // عملة قاعدة في جدول currencies بسعر صرف غير 1 (Demo::money يضرب بالسعر)
     await restoreSettings(); await q("insert into currencies (business_id, code, name, symbol, rate, is_base, active, created_at, updated_at) values (1, 'USD', 'US Dollar', '$', 2.5, true, true, now(), now())")
-    try { for (const id of [ID.normal, ID.variants]) await triple('R-settings', 'عملة أساسيّة في الجدول بسعر 2.5', jar, id, { may501: true }) } finally { await q("delete from currencies where business_id = 1 and code = 'USD'") }
+    try { for (const id of [ID.normal, ID.variants]) await triple('R-settings', 'عملة أساسيّة في الجدول بسعر 2.5', jar, id) } finally { await q("delete from currencies where business_id = 1 and code = 'USD'") }
   } finally { await restoreSettings() }
 
   // الوصفة والمقاسات: وصفة المنتج الموروثة، ووصفة خاصّة بمقاس، ومكوّنٌ محذوف (يُقرأ «—» وتكلفته صفر)
@@ -219,30 +232,30 @@ if (on('R')) {
     const [small] = await q("select id from product_variants where product_id = $1 and sku = 'T5-V-S'", [ID.variants])
     const rin = (pid, comp, variant, qty, w, so) => q('insert into recipe_items (business_id, product_id, variant_id, component_product_id, quantity, wastage_percent, sort_order, created_at, updated_at) values (1, $1, $2, $3, $4, $5, $6, now(), now())', [pid, variant, comp, qty, w, so])
     await rin(ID.variants, ID.normal, null, 2, 5, 1); await rin(ID.variants, ID.zerocost, small.id, 3, 10, 2); await rin(ID.recipe, ID.deleted, null, 4, 0, 3)
-    for (const id of [ID.variants, ID.recipe]) await triple('R-recipe', 'وصفات موروثة وخاصّة بمقاس ومكوّن محذوف', await jarOf('admin_a'), id, { may501: true })
+    for (const id of [ID.variants, ID.recipe]) await triple('R-recipe', 'وصفات موروثة وخاصّة بمقاس ومكوّن محذوف', await jarOf('admin_a'), id)
   } finally { await q('delete from recipe_items where product_id = $1', [ID.variants]); await q('delete from recipe_items where product_id = $1 and component_product_id = $2', [ID.recipe, ID.deleted]) }
 
   // الإضافات المربوطة والخاصّة والموقوفة تظهر في addon_ids والتركيب؛ نغيّر مدى إضافةٍ ونراجع
   { const jar = await jarOf('admin_a'); const [a2] = await q("select id from addons where business_id = 1 and name = 'T5 بطاقة'")
     const sc = (await q('select scope from addons where id = $1', [a2.id]))[0].scope
-    try { await q("update addons set scope = 'all' where id = $1", [a2.id]); for (const id of [ID.normal, ID.variants, ID.low]) await triple('R-addons', 'مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة)', jar, id, { may501: true })
-      await q("update addons set scope = null where id = $1", [a2.id]); await triple('R-addons', 'مدى null يُقرأ الجميع', jar, ID.normal, { may501: true })
+    try { await q("update addons set scope = 'all' where id = $1", [a2.id]); for (const id of [ID.normal, ID.variants, ID.low]) await triple('R-addons', 'مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة)', jar, id)
+      await q("update addons set scope = null where id = $1", [a2.id]); await triple('R-addons', 'مدى null يُقرأ الجميع', jar, ID.normal)
     } finally { await q('update addons set scope = $2 where id = $1', [a2.id, sc]); await q("update addons set pos_enabled = true, web_enabled = false where business_id = 1 and name <> 'T5 موقوفة' and name <> 'T5 مخزونيّة'"); await q("update addons set pos_enabled = false, web_enabled = false where business_id = 1 and name = 'T5 موقوفة'"); await q("update addons set pos_enabled = true, web_enabled = true where business_id = 1 and name = 'T5 مخزونيّة'") } }
 
   // البوتيك: متجر يؤوي بوتيكًا (علَم)، ثمّ مستحقّات المكوّنات مفعّلة (BoutiqueDues::active) مع ضريبة مطفأة ثمّ مفعّلة
   try {
     await q('update businesses set boutiques_enabled = true where id = 2')
-    await triple('R-boutique', 'admin_b بعلَم boutiques_enabled فقط', await jarOf('admin_b'), ID.b1, { may501: true }); await both('R-boutique', 'admin_b بعلَم boutiques_enabled فقط create', await jarOf('admin_b'), RT.create, { may501: true })
+    await triple('R-boutique', 'admin_b بعلَم boutiques_enabled فقط', await jarOf('admin_b'), ID.b1); await both('R-boutique', 'admin_b بعلَم boutiques_enabled فقط create', await jarOf('admin_b'), RT.create)
     const fv = (await q("select value from settings where business_id = 6 and key = 'vat_enabled'"))[0]?.value ?? null
     try {
       await q('update businesses set boutique_components_enabled = true where id = 6')
-      for (const vat of ['0', '1']) { await setting(6, 'vat_enabled', vat); for (const id of [ID.fown, ID.fcons]) await triple('R-boutique', `F: مستحقّات المكوّنات مفعّلة، الضريبة ${vat}`, await jarOf('admin_f'), id, { may501: true }); await both('R-boutique', `F: مستحقّات المكوّنات مفعّلة، الضريبة ${vat} create`, await jarOf('admin_f'), RT.create, { may501: true }) }
+      for (const vat of ['0', '1']) { await setting(6, 'vat_enabled', vat); for (const id of [ID.fown, ID.fcons]) await triple('R-boutique', `F: مستحقّات المكوّنات مفعّلة، الضريبة ${vat}`, await jarOf('admin_f'), id); await both('R-boutique', `F: مستحقّات المكوّنات مفعّلة، الضريبة ${vat} create`, await jarOf('admin_f'), RT.create) }
       // أجزاء بوتيك في الباقة: وصفة بقطعة أمانة وإضافة مرتبطة بقطعة أمانة
       await setting(6, 'vat_enabled', '0')
       const other = await pidOf('T5-F-OWN'); const cons = ID.fcons
       await q("insert into recipe_items (business_id, product_id, component_product_id, quantity, wastage_percent, sort_order, created_at, updated_at) values (6, $1, $2, 2, 5, 1, now(), now())", [other, cons])
       await q("insert into addons (business_id, name, price, icon, active, inventory_product_id, inventory_quantity, scope, pos_enabled, web_enabled, created_at, updated_at) values (6, 'T5 إضافة بوتيك', 0.5, 'plus', true, $1, 3, 'all', true, false, now(), now())", [cons])
-      try { for (const id of [other, cons]) await triple('R-boutique', 'F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة)', await jarOf('admin_f'), id, { may501: true }); await both('R-boutique', 'F: أجزاء بوتيك create', await jarOf('admin_f'), RT.create, { may501: true }) } finally { await q("delete from recipe_items where business_id = 6"); await q("delete from addons where business_id = 6") }
+      try { for (const id of [other, cons]) await triple('R-boutique', 'F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة)', await jarOf('admin_f'), id); await both('R-boutique', 'F: أجزاء بوتيك create', await jarOf('admin_f'), RT.create) } finally { await q("delete from recipe_items where business_id = 6"); await q("delete from addons where business_id = 6") }
     } finally { await q('update businesses set boutique_components_enabled = false where id = 6'); await setting(6, 'vat_enabled', fv) }
   } finally { await q('update businesses set boutiques_enabled = false where id = 2') }
 
@@ -254,11 +267,11 @@ if (on('R')) {
       for (const perms of [['products'], ['products', 'orders'], ['products', 'inventory']]) {
         await q('update users set permissions = $2::json where id = $1', [cu.id, JSON.stringify(perms)])
         await dropJar('manualempty_a'); const jar = await jarOf('manualempty_a')
-        await triple('R-hides-sales', `موظّف بصلاحيات ${perms.join('+')} والمتجر يؤوي بوتيكًا`, jar, ID.normal, { may501: true }); await both('R-hides-sales', `${perms.join('+')} create`, jar, RT.create, { may501: true })
+        await triple('R-hides-sales', `موظّف بصلاحيات ${perms.join('+')} والمتجر يؤوي بوتيكًا`, jar, ID.normal); await both('R-hides-sales', `${perms.join('+')} create`, jar, RT.create)
       }
       await q('update businesses set boutiques_enabled = false where id = 1')
       await q('update users set permissions = $2::json where id = $1', [cu.id, JSON.stringify(['products'])]); await dropJar('manualempty_a')
-      await triple('R-hides-sales', 'المنتجات وحدها بلا بوتيك (لا يُحجب شيء)', await jarOf('manualempty_a'), ID.normal, { may501: true })
+      await triple('R-hides-sales', 'المنتجات وحدها بلا بوتيك (لا يُحجب شيء)', await jarOf('manualempty_a'), ID.normal)
     } finally { await q('update businesses set boutiques_enabled = false where id = 1'); await q('update users set permissions = $2::json where id = $1', [cu.id, perm0]); dropJar('manualempty_a') }
     void fu }
 
@@ -272,15 +285,15 @@ if (on('R')) {
     // #461: صفوفٌ قديمة بلا product_id تُقرأ بالاسم (وحركةٌ بلا معرّفٍ باسمٍ آخر لا تظهر)، وحركةٌ بمعرّف الصنف تظهر ولو لاسمٍ آخر (أعلاه)
     await q("insert into inventory_movements (business_id, product_id, product_name, sku, type, quantity, employee_name, branch_id, note, created_at, updated_at) values (1, null, 'وردة عاديّة (T5)', 'LEG', 'تلف', '-2', 'z', null, 'قديمة بالاسم', '2026-12-18 09:00:00', '2026-12-18 09:00:00')")
     await q("insert into inventory_movements (business_id, product_id, product_name, sku, type, quantity, employee_name, branch_id, note, created_at, updated_at) values (1, null, 'صنف لا يخصّ أحدًا', 'LEG2', 'تلف', '-2', 'z', null, 'قديمة باسم آخر', '2026-12-18 09:01:00', '2026-12-18 09:01:00')")
-    await both('R-movements', 'حركات بالاسم (سقف 6، فرع غير موجود، حركة باسم قديم، صنف آخر باسم مطابق)', await jarOf('admin_a'), RT.show(ID.normal), { may501: true })
-    await both('R-movements', 'صنف آخر لا يرى حركات غيره', await jarOf('admin_a'), RT.show(ID.low), { may501: true })
+    await both('R-movements', 'حركات بالاسم (سقف 6، فرع غير موجود، حركة باسم قديم، صنف آخر باسم مطابق)', await jarOf('admin_a'), RT.show(ID.normal))
+    await both('R-movements', 'صنف آخر لا يرى حركات غيره', await jarOf('admin_a'), RT.show(ID.low))
   } finally { await q("delete from inventory_movements where business_id = 1 and employee_name in ('x','y','z')"); if (goneBranch) await q('delete from branches where id = $1', [goneBranch]) }
 
   // مبيعات الصنف (Demo::productSold): بنودٌ في طلب مباع وملغى ومعلّق
   try {
     const oid = async (status, held) => (await q("insert into orders (business_id, number, status, is_held, total, ordered_at, created_at, updated_at) values (1, $1, $2, $3, 1, now(), now(), now()) returning id", ['T5-R-' + Math.random().toString(36).slice(2, 8), status, held]))[0].id
     for (const [st, held, qty] of [['مكتمل', false, 3], ['ملغي', false, 5], ['مكتمل', true, 7]]) await q("insert into order_items (order_id, product_id, name, price, quantity, created_at, updated_at) values ($1, $2, 'x', 1, $3, now(), now())", [await oid(st, held), ID.normal, qty])
-    await both('R-sold', 'إجمالي المبيعات يستثني الملغى والمعلّق', await jarOf('admin_a'), RT.show(ID.normal), { may501: true })
+    await both('R-sold', 'إجمالي المبيعات يستثني الملغى والمعلّق', await jarOf('admin_a'), RT.show(ID.normal))
   } catch (e) { check('R-sold', 'تعذّر إنشاء الطلب الاصطناعيّ: ' + String(e.message).slice(0, 200), false, {}) } finally { await q("delete from order_items where order_id in (select id from orders where number like 'T5-R-%')"); await q("delete from orders where number like 'T5-R-%'") }
 
   // متجر 5: حالة الموقع (WebsiteSoldOut): create يردّ available، وedit بصنفٍ مؤقّت بحالاته الثلاث
@@ -288,14 +301,14 @@ if (on('R')) {
     const mk = async (sku, pub, so) => (await q("insert into products (business_id, sku, name, quantity, alert_qty, cost, price, category_id, active, published, website_sold_out, pos_enabled, tracks_stock, created_at, updated_at) values (5, $1, $1, 3, 1, 1, 2, $2, true, $3, $4, true, true, now(), now()) returning id", [sku, cat, pub, so]))[0].id
     try {
       const ids = [await mk('T5-E-AV', true, false), await mk('T5-E-SO', true, true), await mk('T5-E-HID', false, true)]
-      await both('R-website-status', 'admin_e create (متجر 5: available)', await jarOf('admin_e'), RT.create, { may501: true })
-      for (const id of ids) await triple('R-website-status', 'admin_e (متجر 5)', await jarOf('admin_e'), id, { may501: true })
+      await both('R-website-status', 'admin_e create (متجر 5: available)', await jarOf('admin_e'), RT.create)
+      for (const id of ids) await triple('R-website-status', 'admin_e (متجر 5)', await jarOf('admin_e'), id)
     } finally { await q("delete from products where business_id = 5 and sku like 'T5-E-%'"); await q('delete from categories where id = $1', [cat]) } }
 
   // الاسم التكراريّ في خيارات المكوّنات: orderBy name بلا ترتيبٍ ثانٍ — الاستعلامان على قاعدة واحدة فيتطابقان
   try {
     await q("insert into products (business_id, sku, name, quantity, alert_qty, cost, price, active, published, pos_enabled, tracks_stock, created_at, updated_at) select 1, 'T5-DUP-' || g, 'اسم مكرّر (T5)', g, 1, 1, 2, true, true, true, true, now(), now() from generate_series(1, 4) g")
-    await both('R-duplicate-names', 'خيارات المكوّنات والأصناف بأسماء مكرّرة', await jarOf('admin_a'), RT.edit(ID.normal), { may501: true }); await both('R-duplicate-names', 'create بأسماء مكرّرة', await jarOf('admin_a'), RT.create, { may501: true })
+    await both('R-duplicate-names', 'خيارات المكوّنات والأصناف بأسماء مكرّرة', await jarOf('admin_a'), RT.edit(ID.normal)); await both('R-duplicate-names', 'create بأسماء مكرّرة', await jarOf('admin_a'), RT.create)
   } finally { await q("delete from products where business_id = 1 and sku like 'T5-DUP-%'") }
 }
 
@@ -340,26 +353,29 @@ if (on('W')) {
   for (const u of ['admin_a', 'admin_b', 'inventory_a', 'admin_f']) {
     const jar = await jarOf(u)
     const d0 = await dbDigest(); for (const p of PAGES) await get(N, jar, p, { xhr: true }); const d1 = await dbDigest()
-    check('W-writes-nothing', `AdonisJS ${u}: 11 صفحة لا تغيّر أيّ جدول`, d0 === d1, { before: d0.length })
+    // الجرسُ صار يُحسب في Node ويُحفظ في cache كما في Laravel: لا جدولَ غيره
+    const nd = Object.keys(JSON.parse(d1)).filter((t) => JSON.stringify(JSON.parse(d0)[t]) !== JSON.stringify(JSON.parse(d1)[t]))
+    check('W-writes-nothing', `AdonisJS ${u}: 11 صفحة لا تغيّر غيرَ cache (مرصود: ${nd.join(',') || 'لا شيء'})`, nd.every((t) => ['cache', 'cache_locks'].includes(t)), { diff: nd })
     const l0 = await dbDigest(); for (const p of PAGES) await get(L, jar, p, { xhr: true }); const l1 = await dbDigest()
     const ld = Object.keys(JSON.parse(l1)).filter((t) => JSON.stringify(JSON.parse(l0)[t]) !== JSON.stringify(JSON.parse(l1)[t]))
     // مرصود: Laravel يكتب جدول cache وحده (مخبأ إطار العمل) — لا بيانات أعمال
     check('W-writes-nothing', `Laravel ${u}: نفس الصفحات تكتب cache وحده (مرصود: ${ld.join(',') || 'لا شيء'})`, ld.every((t) => ['cache', 'cache_locks'].includes(t)), { diff: ld })
   }
-  // Ledger::ensureSystemAccounts: Laravel يكتب حسابًا ناقصًا في طلب قراءة؛ AdonisJS يردّ 501 ولا يكتب
+  // Ledger::ensureSystemAccounts: Laravel يكتب حسابًا ناقصًا في طلب قراءة؛ وAdonisJS يكتبه نفسَه
   const acct = (await q("select * from accounts where business_id = 2 and system_key = 'prepaid_expenses'"))[0]
   const used = acct ? (await q('select count(*)::int c from journal_lines where account_id = $1', [acct.id]))[0].c : -1
   if (acct && used === 0) {
     const jar = await jarOf('admin_b')
     await q('delete from accounts where id = $1', [acct.id])
-    const d0 = await dbDigest(); const n = await get(N, jar, ROUTES.adj, { xhr: true }); const d1 = await dbDigest()
-    check('W-ensure-accounts', `حساب نظام ناقص: AdonisJS يردّ ${n.status} ويكتب شيئًا؟ ${d0 !== d1}`, n.status === 501 && d0 === d1, { status: n.status })
-    const l = await get(L, jar, ROUTES.adj, { xhr: true }); const d2 = await dbDigest()
-    check('W-ensure-accounts', `Laravel يكتب الحساب الناقص عند القراءة (مرصود: ${d1 !== d2})`, l.status === 200)
+    const made = async () => (await q("select code, name, type, normal_side, system_key, active, parent_id from accounts where business_id = 2 and system_key = 'prepaid_expenses'"))[0]
+    const n = await get(N, jar, ROUTES.adj, { xhr: true }), ours = await made()
+    await q("delete from accounts where business_id = 2 and system_key = 'prepaid_expenses'")
+    const l = await get(L, jar, ROUTES.adj, { xhr: true }), theirs = await made()
+    check('W-ensure-accounts', 'حساب نظام ناقص: كلاهما يُنشئه بالصفّ نفسِه عند القراءة', l.status === 200 && n.status === 200 && !!ours && JSON.stringify(ours) === JSON.stringify(theirs), { l: l.status, n: n.status, theirs, ours })
     const back = (await q("select count(*)::int c from accounts where business_id = 2 and system_key = 'prepaid_expenses'"))[0].c
     if (back === 0) await q('insert into accounts select * from (select $1::accounts a) x', [acct]).catch(() => {})
     check('W-ensure-accounts', 'الحساب أُعيد (Laravel أنشأه) ويقارن الآن', back === 1, { back })
-    await both('W-ensure-accounts', 'بعد الإصلاح: التطابق عاد', jar, ROUTES.adj, { may501: true })
+    await both('W-ensure-accounts', 'بعد الإصلاح: التطابق عاد', jar, ROUTES.adj)
   } else check('W-ensure-accounts', 'حساب prepaid_expenses للمتجر 2 غير موجود أو مستعمل — الاختبار لم يُجرَ', false, { acct: !!acct, used })
 }
 finish(resolve(POC, 'results/' + (process.env.T5A_OUT ?? 't5a-results.json')), t0)

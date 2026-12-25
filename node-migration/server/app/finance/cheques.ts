@@ -71,7 +71,7 @@ export async function index(f: F): Promise<Reply> {
   }
 }
 
-const refuse = (f: F, key: string, e: unknown) => ValidationException.withMessages({ [key]: runtimeMessage(e) }, f.c.locale)
+const refuse = (f: F, key: string, e: unknown) => ValidationException.withMessages({ [key]: runtimeMessage(e, f.t) }, f.c.locale)
 async function chequeOf(f: F): Promise<Row> {
   const p = await f.x.one(`select * from customer_payments where business_id = $1 and method = '${METHOD}' and id = $2 limit 1`, [f.bid, idParam(id(f))])
   if (!p) throw new Abort(404, 'No query results for model [App\\Models\\CustomerPayment].')

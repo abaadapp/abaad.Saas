@@ -132,7 +132,7 @@ export async function pay(f: F): Promise<Reply> {
       return { count: paid.length, total }
     })
   } catch (e) {
-    return errors({ lines: runtimeMessage(e) })
+    return errors({ lines: runtimeMessage(e, f.t) })
   }
   if (done.count === 0) return nothing()
   await Pay.mirror(x, bid, run.period)
@@ -222,7 +222,7 @@ export async function grantAdvance(f: F): Promise<Reply> {
       return a
     })
   } catch (e) {
-    return toast(runtimeMessage(e), 'danger')
+    return toast(runtimeMessage(e, f.t), 'danger')
   }
   await x.log('created', `صرف سلفة لـ${employee.name} بقيمة ${advance.amount}`, { subjectId: advance.id })
   return toast(f.t('صُرفت السلفة'))
@@ -314,7 +314,7 @@ export async function settle(f: F): Promise<Reply> {
       return s
     })
   } catch (e) {
-    return toast(runtimeMessage(e), 'danger')
+    return toast(runtimeMessage(e, f.t), 'danger')
   }
   await x.log('created', 'سوّى مكافأة نهاية الخدمة بقيمة ' + row.amount, { subjectId: row.id })
   return toast(f.t('سُوّيت المكافأة'))
@@ -370,7 +370,7 @@ async function saveRate(f: F, rowId: number | null, data: Row): Promise<void> {
       } else await x.insert('social_protection_rates', { ...values, business_id: bid, effective_from: dateColumn(values.effective_from), effective_to: dateColumn(to) })
     })
   } catch (e) {
-    throw refuse(f, { effective_from: runtimeMessage(e) })
+    throw refuse(f, { effective_from: runtimeMessage(e, f.t) })
   }
 }
 const rateInput = (f: F, rule: typeof rateRules.store) => f.r.validateSet(rule({ context: f.r.filled('effective_from') ? 'from' : 'open' }))

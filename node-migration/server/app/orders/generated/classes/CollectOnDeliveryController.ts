@@ -6,7 +6,8 @@ import { Permissions } from '../../../invoices/generated/classes/Permissions.js'
 import { CustomerPayments } from '../../../invoices/generated/classes/CustomerPayments.js'
 import { Order } from './Order.js'
 import { CollectOnDelivery } from './CollectOnDelivery.js'
-import { R, F, Rule, ValidationException, Refusal } from '../../render/runtime.js'
+import { Refusal } from '../../../invoices/generated/classes/Refusal.js'
+import { R, F, Rule, ValidationException, WithStatus } from '../../render/runtime.js'
 
 export class CollectOnDeliveryController extends Controller {
   static fqcn = 'App\\Http\\Controllers\\Admin\\CollectOnDeliveryController'
@@ -69,14 +70,14 @@ export class CollectOnDeliveryController extends Controller {
       if (R.isA(err, 'App\\Exceptions\\CollectionLooksRepeated')) {
         $e = err
         R.raise(
-          Refusal.status(
+          WithStatus.status(
             ValidationException.withMessages(R.m(['duplicate', R.call($e, 'getMessage', [])])),
             409
           )
         )
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['amount', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['amount', Refusal.message($e)])))
       } else throw err
     }
     return R.call(F.back(), 'with', [

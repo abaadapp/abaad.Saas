@@ -1,4 +1,5 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
+import { again } from '../auto/again.mjs'
 import { canon, gaps } from '../auto/lib.mjs'
 import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
@@ -73,6 +74,8 @@ async function held(url, s, as) {
     await c.query('commit'); return await going
   } catch (e) { await c.query('rollback'); throw e } finally { c.release() }
 }
+/** عطبُ قاعدةٍ على الجهتين سواء: الكتابةُ على هذا الجدول تُرفض بقيد */
+const plant = (table) => q(`create or replace function c5_fault() returns trigger language plpgsql as $$ begin raise exception 'c5 fault' using errcode = '23514'; end $$; create trigger c5_fault before insert or update on "${table}" for each row execute function c5_fault()`)
 export async function side(url, def) {
   seeded ||= Date.now()
   await state.restoreBaseline(); await rewind()
@@ -82,7 +85,8 @@ export async function side(url, def) {
   base = await state.dumpState(NOISE)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) {
+  if (def.fault) await plant(def.fault)
+  try { for (const step of def.steps) {
     const s = typeof step === 'function' ? await step(replies) : step.lazy ? { ...(await step.lazy(replies)), as: step.as } : step
     if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else if (s.parallel) replies.push(await together(url, s.parallel, def.as, replies))
     else {
@@ -91,7 +95,7 @@ export async function side(url, def) {
       const p = who && def.steps.length > 1 ? await payload((await actor(who)).sid) : null
       replies.push({ ...r, path: s.path, said: p && { toast: p.toast, errors: p.errors, old: p._old_input } })
     }
-  }
+  } } finally { if (def.fault) await q(`drop trigger if exists c5_fault on "${def.fault}"; drop function if exists c5_fault()`) }
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
   const ledger = await q('select e.id, sum(l.debit) d, sum(l.credit) c from journal_entries e join journal_lines l on l.journal_entry_id = e.id group by e.id having sum(l.debit) <> sum(l.credit)')
@@ -108,7 +112,8 @@ const winner = (rows) => {
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
 const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.exec(t); return JSON.stringify({ pdf: true, pages: (t.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, mm: b && Math.round(((b[2] - b[1]) * 25.4) / 72) }) }
 const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
-export async function run(def) {
+export const run = again(once)
+async function once(def) {
   const l = await side(L, def), n = await side(N, def)
   let r = await raced(def, judge(def, l, n), async () => judge(def, await side(L, def), n))
   // سباقٌ له في Laravel أكثرُ من مآلٍ صحيح (‎outcomes‎، والسببُ عند السيناريو): مآلُ Node يجب أن يكون واحدًا ممّا يصل إليه Laravel نفسُه

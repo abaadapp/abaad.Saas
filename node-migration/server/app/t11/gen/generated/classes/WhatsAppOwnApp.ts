@@ -15,8 +15,8 @@ import { R, F, Cache, Str, Carbon } from '../../runtime/index.js'
 
 export class WhatsAppOwnApp {
   static fqcn = "App\\Support\\WhatsAppOwnApp"
-  static get EVIDENCE(): any { return R.once(this, 'EVIDENCE', () => R.m(["meta_invoice", "فاتورة أو إيصال من ميتا لرسائل هذا الحساب باسم نشاط التاجر"], ["payment_settings", "صفحة «الفوترة والمدفوعات» في حساب أعمال التاجر تُظهر وسيلة دفعه على هذا الحساب"])) }
   static get TYPE(): any { return R.once(this, 'TYPE', () => "own_app") }
+  static get EVIDENCE(): any { return R.once(this, 'EVIDENCE', () => R.m(["meta_invoice", "فاتورة أو إيصال من ميتا لرسائل هذا الحساب باسم نشاط التاجر"], ["payment_settings", "صفحة «الفوترة والمدفوعات» في حساب أعمال التاجر تُظهر وسيلة دفعه على هذا الحساب"])) }
   static get AWAITS_BILLING(): any { return R.once(this, 'AWAITS_BILLING', () => "billing_unproven") }
   static get EVIDENCE_OTHER_ACCOUNT(): any { return R.once(this, 'EVIDENCE_OTHER_ACCOUNT', () => "billing_evidence_other_account") }
   static get FUNDING_CHANGED(): any { return R.once(this, 'FUNDING_CHANGED', () => "billing_funding_changed") }

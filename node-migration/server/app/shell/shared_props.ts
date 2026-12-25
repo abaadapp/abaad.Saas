@@ -18,6 +18,7 @@ export function sharedProps(ctx: HttpContext, locale: string): Record<string, ()
     const auth = await resolveLaravelAuth(ctx.request.header('cookie'))
     const user = auth.user ? await row('select * from users where id = $1', [auth.user.id]) : null
     const req = await reqOf(ctx, { all: new PhpArray() } as any, ctx.route?.name ?? '')
+    if ((ctx as any).tillBranch) req.attributes.set('abaad.till_branch', (ctx as any).tillBranch) // ‎Demo::TILL_BRANCH‎: فرعُ الصندوق في طلبه
     const x = context(ctx, req, { locale, user, session: auth.session })
     const share = await withCtx(x, async () => { const M = classOf('App\\Http\\Middleware\\HandleInertiaRequests') as any; return new M().share(req) })
     return (key: string) => withCtx(x, async () => { const v = share.get(key); return JSON.parse(json_encode(typeof v === 'function' ? await v() : v) as string) })

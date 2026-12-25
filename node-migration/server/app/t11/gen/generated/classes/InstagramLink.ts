@@ -12,8 +12,8 @@ import { R, F, Str, Cache, DB } from '../../runtime/index.js'
 export class InstagramLink {
   static fqcn = "App\\Support\\InstagramLink"
   static get SCOPES(): any { return R.once(this, 'SCOPES', () => R.l("instagram_basic", "instagram_manage_messages", "instagram_manage_comments")) }
-  static get STATE_TTL_MINUTES(): any { return R.once(this, 'STATE_TTL_MINUTES', () => 10) }
   static get FIELDS(): any { return R.once(this, 'FIELDS', () => R.l("comments", "messages", "messaging_postbacks")) }
+  static get STATE_TTL_MINUTES(): any { return R.once(this, 'STATE_TTL_MINUTES', () => 10) }
 
   static async authorizeUrl($business: any, $user: any): Promise<any> {
 let $state: any; 

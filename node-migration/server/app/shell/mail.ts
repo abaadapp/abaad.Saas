@@ -140,6 +140,7 @@ const mime = (m: Message): string =>
   [
     `From: ${encodedWords(oneLine(m.from.name))} <${oneLine(m.from.address)}>`,
     `To: ${oneLine(m.to)}`,
+    ...(m.replyTo ? [`Reply-To: ${encodedWords(oneLine(m.replyTo.name))} <${oneLine(m.replyTo.address)}>`] : []),
     `Subject: ${encodedWords(oneLine(m.subject))}`,
     `Message-ID: <${randomBytes(16).toString('hex')}@${m.from.address.split('@').at(-1)}>`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,

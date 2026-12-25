@@ -36,5 +36,6 @@
  "hand/native/pdf.ts context === null": "الفاتورةُ تُرسم بـa4 وحدها ولا سياقَ لها، والمحرّكُ يعامل النصَّ الفارغ كالغائب",
  "hand/admin.ts row.business_id === null": "لا متجرَ برقم صفر: ‎loadShop‎ تعيد null في الحالين",
  "hand/admin.ts Object.keys(rest).length": "لا مفتاحَ آخر في ‎session.inertia‎",
- "hand/serve.ts v === null": "جسمُ ‎null‎ لا مفتاحَ فيه يقرؤه متحكّم"
+ "hand/serve.ts v === null": "جسمُ ‎null‎ لا مفتاحَ فيه يقرؤه متحكّم",
+ "App\\Support\\Platform\\SubscriptionFile::linked:94": "بلا ‎parent_document_id‎ يُسأل ‎find(null)‎ فيعيد null: النتيجةُ نفسُها"
 }

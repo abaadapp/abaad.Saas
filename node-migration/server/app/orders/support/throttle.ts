@@ -24,16 +24,16 @@ async function add(key: string, value: number, seconds: number): Promise<boolean
   )
   return rowCount === 1
 }
-async function increment(key: string): Promise<void> {
+async function increment(key: string): Promise<number> {
   const c = await db.connect()
+  let hits = 0
   try {
     await c.query('begin')
     const { rows } = await c.query('select value from cache where key = $1 for update', [full(key)])
-    if (rows[0])
-      await c.query('update cache set value = $2 where key = $1', [
-        full(key),
-        serialize(Number(unserialize(rows[0].value)) + 1),
-      ])
+    if (rows[0]) {
+      hits = Number(unserialize(rows[0].value)) + 1
+      await c.query('update cache set value = $2 where key = $1', [full(key), serialize(hits)])
+    }
     await c.query('commit')
   } catch (e) {
     await c.query('rollback')
@@ -41,11 +41,12 @@ async function increment(key: string): Promise<void> {
   } finally {
     c.release()
   }
+  return hits
 }
-export async function hit(key: string, seconds: number): Promise<void> {
+export async function hit(key: string, seconds: number): Promise<number> {
   await add(`${key}:timer`, now() + seconds, seconds)
   await add(key, 0, seconds)
-  await increment(key)
+  return increment(key)
 }
 export async function tooMany(key: string, max: number): Promise<boolean> {
   if (((await get(key)) ?? 0) < max) return false
@@ -55,10 +56,10 @@ export async function tooMany(key: string, max: number): Promise<boolean> {
 }
 export const availableIn = async (key: string): Promise<number> =>
   Math.max(0, ((await get(`${key}:timer`)) ?? 0) - now())
-/** يعدّ الطلبَ، أو يعيد ثواني الانتظار لمن بلغ حدَّه في دقيقته */
-export async function throttled(name: string, who: string, max: number): Promise<number | null> {
+/** يعدّ الطلبَ ويعيد ما بقي له، أو ثواني الانتظار لمن بلغ حدَّه في دقيقته. الحكمُ لما بلغه العدّ لا لسؤالٍ قبله: دفعةٌ في لحظةٍ لا تتجاوز الحدّ */
+export async function throttled(name: string, who: string, max: number): Promise<{ left: number } | { wait: number }> {
   const key = name + sha1(who)
-  if (await tooMany(key, max)) return availableIn(key)
-  await hit(key, 60)
-  return null
+  if (await tooMany(key, max)) return { wait: await availableIn(key) }
+  const hits = await hit(key, 60)
+  return hits > max ? { wait: await availableIn(key) } : { left: max - hits }
 }

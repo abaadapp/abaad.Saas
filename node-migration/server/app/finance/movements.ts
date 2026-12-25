@@ -91,7 +91,7 @@ export async function store(f: F): Promise<Reply> {
   try {
     ;({ row, replayed } = await recordMovement(f, data, asks))
   } catch (e) {
-    return { back: true, errors: { amount: runtimeMessage(e) } }
+    return { back: true, errors: { amount: runtimeMessage(e, f.t) } }
   }
   if (replayed) return toast(f.t('هذه الحركة سُجّلت من قبل (:n) — ولم تُكتب ثانيةً.', { n: row.reference }), 'info')
   await x.log('created', `سجّل حركة ${label(f, kind)} بقيمة ${str(data.amount)}`, { subjectId: row.id })

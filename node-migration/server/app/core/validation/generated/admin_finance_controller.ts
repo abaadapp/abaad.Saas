@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\FinanceController@store#1 — app/Http/Controllers/Admin/FinanceController.php:131
+/** Admin\FinanceController@store#1 — app/Http/Controllers/Admin/FinanceController.php:132
  * في المصدر: Books::manualKinds */
 export const store = (): RuleSet => ({
   rules: {

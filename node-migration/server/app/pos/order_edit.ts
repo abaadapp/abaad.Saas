@@ -3,6 +3,7 @@ import { ValidationException, type LaravelRequest } from '../core/validation/ind
 import * as rules from '../core/validation/generated/pos_order_edit_controller.js'
 import type { RuleSet } from '../core/validation/rule_set.js'
 import { LedgerRefused } from '../console/support/ledger.js'
+import { failed as databaseFailed, isDatabase } from '../invoices/kit.js'
 import * as P from '../settings/permissions.js'
 import { phpInt, phpTrim } from '../t5/php.js'
 import { Abort, back, backErrors, notFound, type Ctx, type Reply } from './http.js'
@@ -45,6 +46,8 @@ async function correct(c: Ctx, request: LaravelRequest, d: Door): Promise<Reply>
     } catch (e) {
       if (e instanceof Refused || e instanceof LedgerRefused) return backErrors({ [d.field]: e.message })
       if (e instanceof ValidationException) return backErrors({ [d.field === 'quantity' ? 'pieces' : d.field]: Object.values(e.errors)[0][0] as unknown as string })
+      // عطبُ القاعدة يُقال «أعد المحاولة» ويُقيَّد، ولا يُعرض نصُّه (Refusal::message، #482)
+      if (isDatabase(e)) return backErrors({ [d.field]: databaseFailed(e, (k) => c.t(k)) })
       throw e
     }
   })

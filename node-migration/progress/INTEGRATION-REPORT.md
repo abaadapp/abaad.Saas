@@ -77,15 +77,177 @@ Round 9 takes `c3-console` at `862a10d0b` or later. Laravel's `onOneServer` chan
 
 **Not generated yet, so still a 501 where they are called:** `CrmWhatsApp::send`, `SupportWhatsApp::deliver`, `SignupQuoteWhatsApp::send`, `InvoiceSends::send` (C16's generator; C5 and C14 need them).
 
-## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), no numbers yet
+**Finding 22, money shown wrong; found by C2, fixed after round 9's pin.** The daily line in the merchant's bell subtracted the cost of goods twice: 294.696 against Laravel's 311.762 for the same day. Only this displayed figure was wrong; no entry, invoice or report was affected. **My own comparison had passed it**: both systems share a 20-second cache, so Node was reading Laravel's answer. The tools now clear that cache before every page. With the old code 148 of 1,638 comparisons differ; with the fix, 1, the request's clock. The test package delivered earlier today still has the wrong figure.
+
+**Finding 23, my "no reachable 501" was wrong.** The tools accept a 501 that names its reason, and no test visited the states that cause it. Five old routes still refused real work in Node, all of it working in Laravel:
+| route | refused when | state |
+|---|---|---|
+| `GET /admin/inventory/adjustments` | any period filter except "all"; support session; chart of accounts incomplete | fixed |
+| `GET /admin/inventory`, `/stocktake`, `/admin/addons` | support session; a shop with boutiques (addons); bracketed query keys | fixed |
+| `POST /admin/inventory/adjustments`, `/stocktake` | a boutique piece; support session; a date with a time | fixed |
+| `POST /admin/inventory/movements` | support session | fixed |
+| `POST /admin/expenses` | an attached file, or an expense split over branches | fixed (`purchases/expenses/store.ts`) |
+
+Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 different; `t5b` 2,697 checks, 3 different: only the text of a refused database error, because that reference was older than #482, which changed it. The hand-written validator of the inventory is gone, as the owner approved: C1's engine and generated rules take its place. Quantities, amounts and journal entries were compared row by row. On a reference with #482 the 917 adjustment checks have 0 different. The expense: 82 new scenarios in `c11/scenarios_expenses.mjs` (files, split, request key, closed books, two at once), 0 different; `t2` 142 checks, `expense-lang` 9 and `expense-overlap` 5, all pass. It also stops reusing the number of a deleted expense, as Laravel does now. **Not rerun:** the mutants of t5a, t5b and t2 that I moved to the new files, and the full `run-all.sh` on this head.
+
+**What can still answer 501, read from the code, not measured:** boutique customer invoices and held sheets (no shop has rows; their policies are closed), redeeming points on a customer invoice, archives stored on S3, purge on S3, and a query key with unbalanced brackets on 16 platform pages.
+
+**Finding 24, an activated till was not recognised.** On a browser activated as a till, every Node screen lacked the device's name, and the POS screens its branch, because the shared props never received the cookies. Found by round 9's `c4`. Fixed; `c13/shared.mjs` now has till actors.
+
+**Finding 25 (C6): a permission list encoded twice** (left by an old restore) was read in Node as "no list", so the employee got the permissions of the role instead of their own. Fixed in the four readers and in the generated code.
+
+**C8's last item ended (`0e3956c8a`, tests only).** Mutants of the generated order code: 216, killed 195, left 21. C8 counts these as not proven: points held after a return (5), resizing boutique pieces on a correction (4), correcting a sale paid through Paymob (2), `CustomerInvoices` (1), `OrderLineRemovals` (1), the collect-on-delivery offer (2), and 6 that only choose what to lock. Its 15 new edit scenarios are equal, but round 9's pin does not contain them.
+
+**`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
+
+## Final round (13) — COMPLETE except c16, code `3b93a2cec`, reruns on later commits
+
+### Strict count, 2026-12-25 17:55 UTC
+
+| | round 9 | round 13 |
+|---|---:|---:|
+| **complete** | 29 | **553** |
+| reached in a green step, mutation run not finished | 100 | 355 |
+| partial501 | 10 | 14 |
+| registered, its step is red (c16 only) | 850 | 63 |
+| closed as shipped | 0 | 8 |
+| no row in Node's table (host names) | 27 | 23 |
+
+With round 9's list of finished mutation runs the number would be **346**; C7, C10, C11 (without expenses and imports) and C16 came in with their own reports as the source (`c13/mutated.json`).
+
+43 steps, 42 green: 33 in the first run, 9 in a **rerun** after a fix (t3, t5a, auto-get, c3, c4, c9, c12, c13shared, c13limits; c9 and c12 needed two), c16 red. Outside connections attempted: 0.
+
+| step red in the first run | cause | kind |
+|---|---|---|
+| t5a | finding 34; order of branches in a row | code |
+| c9 | finding 35; then two publishes in one session, the last message stays | code; tool |
+| t3 | server not up yet, nothing compared | environment |
+| auto-get | one tax invoice at a page's edge: 2 pages in Laravel, 1 in Node; 25 invoices compared, 750 amounts equal. The tool now reads the amounts | tool |
+| c3, c4 | a fixed wait on a loaded machine; two owners racing, the winner left to chance | tool |
+| c12 | a countdown cookie one second older; then a route index out of date after #490 | tool |
+| c13shared, c13limits | the change stamp moved by another actor; a stub not started | tool |
+| c16 | the clients' reconnect helper inside the measured command; rerun: one minute turned, route index out of date after #490. Runs again | tool |
+
+### The round's code
+
+First run: code `3b93a2cec`, Laravel = `main` 4d959ddb8 (v6.761). Reruns: Laravel = `de09eba76` (v6.763).
+
+**Pin:** `3b93a2cec` (fourth start, 11:06 UTC). Three earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps; the third after four minutes, for C3's fix (`7f2d946b8`): the scheduler ran out of database connections and stopped in silence at the first minute 25 or 40. The fourth start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
+
+**One exception to the pin, 11:41 UTC:** C16's fix for a request counted twice (33 platform routes had half their limit in Node) went into all five slots: `website/throttle.ts` and `crm/controller.ts`. Finished by then: t4, t4b, t4c, t2, t3b, t12; they reach neither file's change. t3 had stopped before that without comparing anything (its server was not up yet on a loaded machine) and runs again.
+
+Five slots. It is the first round with the four works that were missing.
+
+**What came in since round 10 (all in isolated databases; no real message, no production, no policy switched on):**
+
+| Work | By | Proof against Laravel |
+|---|---|---|
+| Scheduler and queue worker for a separate test server: off unless switched on, refuse production, refuse every connection off the machine | C3, merged and wired by C13 | `c3/serve.mjs` 44 of 44 on the merged tree; 35 of 36 entries run, 10 of 11 jobs handled. The one left on each side is permanent deletion, off by the owner's decision |
+| Scheduled WhatsApp and Instagram commands, website lead alert | C16 | 228 scenarios by C16, 0 different; C13's earlier version, 77 scenarios, agreed too |
+| Shop archive (`BuildBusinessArchive`) | C13 | 16 cases, 0 different: 99 Excel sheets byte for byte, 31 PDFs by the owner's rule with 240 amounts equal; 600 random workbooks byte for byte |
+| `images:optimize --apply` and `--backlog` | C13, on C14's code | 21 cases, 416 files byte for byte |
+| `backup:run` | C3 | 10 cases by C13, 54 backups compared by content |
+| Database errors in the seven order-correction doors and `/pos/occasions` | C5 | its own suites: 0 different |
+
+**Finding 30, an invoice due in two days would have been announced as overdue:** `invoices:remind` in Node read the named argument `absolute: false` as true. Found by the new scenarios before anything used it; fixed in `runtime/carbon.ts`.
+
+**Finding 31, a burst passed the request limits in Node (found by C12):** 40 wrong passwords in the same moment all reached the password check; Laravel lets about 6 to 10 through. The limit was asked before it was counted, on 15 more routes as well; Paymob's notice and the route groups had no limit at all; and a guest had a second counter beside Laravel's. Fixed on every door: login takes 5 of 40, and eight devices with the right password all enter. The audit of all 117 limited routes is now a step (`c13limits`): 117 refused on both sides, 79 bursts stopped.
+
+**Finding 32, errors caught by the generated code were not written anywhere:** `report()` and `Log::error` said nothing in Node. They now write one line without secrets to the process log.
+
+**Finding 33, a number like 1234.567 in the customer and purchase workbooks** was written with its shortest digits; Laravel writes `1234.56700000000001`. Same value, other bytes; now equal.
+
+**Finding 34, quantities: stock on its way between two branches was shown too low (found by the red t5a).** On the inventory screen Node counted zero for a transfer of which nothing had been received yet: 11 pieces instead of Laravel's 37 in the test shop, and the value with them (5.137 instead of 113.595). `received_qty` is empty until the first receipt, and the hand-written query lost the whole line. Only this screen's summary was wrong; stock itself, the transfer screens and the branch report have their own reading and were right. No step had such a transfer in its data at that moment; one is written now by the test itself (`I-in-transit`): 92 of 125 checks fail with the old query, 0 with the new one. Fixed after the pin (`236281a0f`).
+
+**Finding 35, the shop's website kept the old type of the employee's permission list** after #482: one generated file was not generated again. The runtime already knew the new type. Seen by c9's check that the generated code equals its source. Fixed after the pin (`aca64e9e3`).
+
+**#490 and #491 are in `main` and deployed (owner's approval, 25 Dec):** v6.762 (`3fc7032ce`) and v6.763 (`de09eba76`), CI 26 of 26 on each exact tree, health 200 after each. They close finding 20 in Laravel: one invoice for a pack approved several times at once, and no two platform invoices with one number. Node's halves are merged here (`f3c1a8d02`). Checked against the new Laravel in an isolated place: a pack approved three times at once, approved and cancelled at once, and five races for the invoice number: same result on both sides. Round 13 itself runs against Laravel 4d959ddb8; the reruns use `de09eba76`.
+
+**Not ported, by decision or by nature:** permanent deletion (`purge:check`, `PurgeBusiness`); a remote disk (S3) for archives and backups: Node has no client, says the archive failed, and never says a copy went out; the manual tools of `images:optimize`.
+
+## Round 10 and its reruns — CLOSED on 2026-12-25, no strict count
+
+Round 10 (`8ea8c9fff`) ended with 26 steps green and 16 red. Its red steps ran again on `ea7fbc92d` (11) and `f8eda7c0c` (12), so its results belong to three commits: they show faults, they are not a count. The final round above replaces them. A rerun is not a first pass.
+
+| Step | Round 10 | Rerun | Cause of the last red |
+|---|---|---|---|
+| t5a, c13shared, auto-get, c14, c14conv, c4, c11 | red | green | |
+| c6, c5 | red | red, then green | a minute and a second between the two systems |
+| c12 | red | 1 of 1,871 | rounding of a time stamp |
+| c8 | red | 2 of 1,378 | a minute; the headers Node adds to a guest's redirect (owner's decision) |
+| c9 | red | 14 + 1 + 2 | two stock alerts with equal quantity swap places in the bell (Laravel orders by quantity alone); settlement amounts were equal |
+| c10 | red | 1 of 12 in its quiet step | recovery answered in 42.6 ms for an account and 32.3 ms for nobody on a loaded machine; measured again in the final round |
+| c15 | red | red | the rounding policy was looked at in one period only; two papers sent to C15 (`financeReport-ar-1`, `pdf-SalesRegister-en-1`) |
+| auto-scn, c13hdr | red, green | red | run alone they lack the rows earlier steps make, and a dropped local connection; both run in order in the final round |
+| c16 | red | stopped | replaced by the final round |
+
+Simultaneous corrections of one sale: 2,601 checks on Laravel and Node, 0 faults.
+
+**Finding 27, my regeneration broke two actions on demo shops:** refusing to rebuild or delete a shop that is not a demo answered 500 instead of the message, because the generated `Refusal` asks an exception for its cause and Node's exceptions had no such method. Seen by c12, fixed in `runtime/core.ts`; the 5 scenarios pass again. The platform's document form also still showed the database's own text; it now says what Laravel says since #482.
+
+**Finding 28, the network stubs were shared:** all five slots used one port for the payment and Google stub, so a slot could read its neighbour's calls. This made c9 and c14conv red in round 10 and may have touched them, c6 and c16 in earlier rounds. Each slot now has its own ports.
+
+## Round 9 — 2026-12-25 01:55 UTC — COMPLETE (code `b4cba04dc`)
+
+| strict count | round 8 | round 9 |
+|---|---:|---:|
+| **complete** | 10 | **29** |
+| complete, but the nine shared Inertia props were cut out | 6 | 0 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 29 | 100 |
+| partial501 | 13 | 10 |
+| registered, not proven (its step is red) | 859 | 850 |
+| no code on this commit | 99 | 27 (23 answer on their own host names, 4 were wired later) |
+
+**29, not 212.** The old way of counting gave 212, because the header step became green and it touches nearly every route. That number was never proof.
+
+**Green (24):** t4, t4b, t4c, t2, t3, t3b, t3c, t3d, t5-0, t5b, t5lang, t12, c1, c6, c14conv, auto-fn, and the gate steps c13hdr, c13bytes, c13route, c13head, c13worker, c13pol, c13door, c13plan (these eight prove no route by themselves). **Red (18):** t5a, t11, c2, c3, c4, c5, c7, c8, c9, c10, c11, c12, c14, c15, c16, c13shared, auto-scn, auto-get. Outside connections attempted: 0.
+
+What its red steps showed:
+
+**Finding 26, fixed after the pin: the customer portal and the old cart bridge could not be framed where Laravel allows it.** My header layer for the till wrote `X-Frame-Options: SAMEORIGIN` before the page had named who may frame it. The bridge is shown inside the shop's own site, so it would have stayed blank. Round 9's c8 (24 answers), c9 and c15's portal are red for this. After the fix c8's portal group has 131 scenarios, 0 different apart from one address without a route, which was the tool.
+
+**My mistake in slot 5:** a clean-up command put back an old route table, so `/admin/expenses` answered 500 for shops with supplier settlements. The code is right; c11's red comes from that. The standalone package builds its own table and checks it.
+
+| red step | cause |
+|---|---|
+| t5a, t11 | tool: expected Node not to send the shared props |
+| c2, c12, c3 | generated files out of date; c3's checker also expected `onOneServer` to be off |
+| c4, c5, c13shared | the activated till (finding 24); one clock second each in c4 and c13shared, one lock that did not hold in time in c4 |
+| c7 | tool: its patch of a shared file |
+| auto-get | tool: compared two PDF engines byte by byte; it now compares page counts, c15 compares the content |
+| auto-scn | two parallel requests in one session, the last answer wins; rows equal |
+| c9, c15 | finding 26, the owner's decided headers (ج٤-٩), and bell links with the built server's port |
+| c15 | also: the check that a cut row is caught did not find its sample; not explained |
+| c10 | an employee whose permission list was encoded twice (finding 25, fixed); one bell source whose test data left no row; two backup files that differ in the hour of a deletion; not all traced |
+| c16 | tool: a check for network doors counted an address test; two failed-job texts lack the time Laravel writes; clock; a browser counted from another slot |
+| c14 | two Excel files PHP reads and Node refuses; the `accrual/` scenarios of shop 5 could not set up their data. Both fixed by C14 (`76b2ac6ed`): the files hold a cell addressed `A0`, which Laravel skips; 7,005 files, 0 different, and 128 `accrual` scenarios, 0 different |
+
+**Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.
 
 Pinned a second time: opening the standalone build in a browser showed 11 of 19 screens blank while the server answered 200, because nine shared props were never ported and were left out of every comparison (`auto/known-gaps.json`). They are generated now (`shell/shared_props.ts`), compared in every section, and `c13shared` checks them: 2,304 comparisons, 14 users, equal apart from the clock of the request. **Every earlier "0 different" page result, mine and the workers', did not cover these nine props.**
 Laravel's reference is `main` `bc80cea84` plus #488's fix, so parity is not final. C8's own runs on the loyalty fix have ended: 293 writes, 256 race rounds and 97 forced cases, no fault. C5's mutation run has ended and its file joins `c13/mutated.json`.
 Known red already: c3's inventory file was older than #486 (`onOneServer`); regenerated after the pin, no server code changed.
 
-## Round 8 — RUNNING since 16:01 UTC on 2026-12-24 (server code `df5e07d87`), no numbers yet
+## Round 8 — 2026-12-24 23:20 UTC — COMPLETE
 
-One red so far: `t12`, 1 check of 1,990, "16 minutes ago" against "17": the clock moved between the two requests. The tool now asks Laravel again and accepts only an exact match; `t12` will run again and be labelled a rerun.
+Server code `df5e07d87`, older than round 9 by 72 routes and most fixes below. Assembled from five slots, 16:01 to 22:40 UTC, while round 9 shared the machine from 20:12. Outside connections attempted: 0.
+
+| strict count | round 7 | round 8 |
+|---|---:|---:|
+| **complete** | 6 | **10** |
+| complete, but the nine shared Inertia props were cut out | 3 | 6 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 23 | 29 |
+| partial501 | 12 | 13 |
+| registered, not proven (its step is red) | 818 | 859 |
+| no code on this commit | 154 | 99 |
+
+**Corrected on 2026-12-25; I first published 12.** The count took steps that look at one thing on many routes (a refusal, a header, a policy) as proof of the whole route. They no longer count. The tool now prints 16; I moved six pages to the second line, because this commit still left the shared props out of the comparison. One red check voids every route of its step, so 859 says little about how much really differs.
+
+**Green (15):** t4, t4b, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, t11, auto-fn, c13pol, c13door, c13plan. **Red (21):** t4c, t2, t12, c1 to c12, c14, c15, c16, c13hdr, auto-scn, auto-get.
+
+- **Security headers missing on the till** (finding 21): all but two of the 22 routes that differ in `auto-get` (334 of 356 equal), and `auto-scn`'s till sales. Fixed for round 9. The other two routes are the suppliers' export and the platform's invoice PDF; not traced.
+- **Security headers present in Node only**, the owner's decision ج٤-٩: most of c6, c8, c9 and c16.
+- **Not diagnosed:** c10's reset-link cases (4) and one bell source, c15's four documents whose page count differs, c16's payment-link scenarios, one check of c9's paid-order journey. Round 9 runs them again on newer code.
 
 ## Round 6 — 2026-12-24 13:45 UTC — COMPLETE
 

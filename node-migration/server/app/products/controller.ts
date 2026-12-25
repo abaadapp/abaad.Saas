@@ -6,6 +6,8 @@ import { exportXlsx } from './export.js'
 import { behind } from './http.js'
 import * as images from './images.js'
 import * as imports from './import.js'
+import * as inventory from './inventory.js'
+import { adjustmentStore, movementStore, stocktakeApply } from '../t5b/inventory.js'
 import * as products from './products.js'
 import * as reads from './reads.js'
 import * as seasons from './seasons.js'
@@ -18,6 +20,14 @@ export default class ProductsController {
   createForm = behind(reads.createForm)
   show = behind(reads.show)
   edit = behind(reads.edit)
+
+  inventoryIndex = behind(inventory.inventoryIndex)
+  stocktake = behind(inventory.stocktake)
+  adjustments = behind(inventory.adjustments)
+  addonsIndex = behind(inventory.addonsIndex)
+  adjustmentStore = behind(adjustmentStore)
+  stocktakeApply = behind(stocktakeApply)
+  movementStore = behind(movementStore)
 
   store = behind(products.store)
   update = behind(products.update)

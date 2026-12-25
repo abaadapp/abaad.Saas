@@ -15,6 +15,6 @@ for (const u of ['https://graph.facebook.com/v26.0/1/messages', 'https://graph.i
 await Http.get('http://127.0.0.1:8981/x'); ok('البديلُ المحلّيّ مسموح', out.length === 1)
 if (!BARE) { const r = spawnSync('node', [import.meta.filename, '--bare'], { encoding: 'utf8' }); if (r.status) console.log(r.stdout.slice(0, 1500), r.stderr.slice(0, 600)); ok('الحارسُ وحده بلا تحويل', r.status === 0); n += 31 }
 const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'resources' ? [] : walk(resolve(d, e.name))) : e.name.endsWith('.ts') ? [resolve(d, e.name)] : []))
-const doors = walk(DIR).flatMap((f) => [...readFileSync(f, 'utf8').matchAll(/\bfetch\(|node:https?'|node:net'|undici|axios/g)].map(() => f.slice(DIR.length + 1)))
+const doors = walk(DIR).flatMap((f) => [...readFileSync(f, 'utf8').replace(/import \{ isIP(v6)? \} from 'node:net'/, '') /* فحصُ عنوانٍ لا اتّصال */.matchAll(/\bfetch\(|node:https?'|node:net'|undici|axios/g)].map(() => f.slice(DIR.length + 1)))
 ok(`بابُ الشبكة واحد: ${doors}`, String(doors) === 'runtime/ext.ts')
 if (!BARE || bad) console.log(`${bad ? 'FAIL' : 'PASS'}  [c16] حارسُ الشبكة — ${n} فحصًا، ${bad} فشل`); process.exit(bad ? 1 : 0)

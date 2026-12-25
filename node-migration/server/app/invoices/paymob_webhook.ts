@@ -12,6 +12,7 @@ import { award } from '../console/support/loyalty.js'
 import { strLimit } from '../console/support/str.js'
 import { logActivity } from '../settings/activity.js'
 import { sealHeaders } from '../settings/headers.js'
+import { throttle, tooMany } from '../website/throttle.js'
 import { amount3 } from '../t3/money.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
@@ -146,8 +147,12 @@ function readable(ctx: HttpContext): boolean {
     return false
   }
 }
-export const webhook = (ctx: HttpContext): Promise<unknown> => {
+export const webhook = async (ctx: HttpContext): Promise<unknown> => {
   sealHeaders(ctx, () => true)
+  // ‎throttle:120,1‎ لعنوان المُرسِل: يسبق قراءةَ الجسم
+  const v = await throttle(`|${ctx.request.ip()}`, '', 120, 1)
+  if (v.limited) return tooMany(ctx, v, 'ar')
+  ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))
   return released(() => received(ctx))
 }
 async function received(ctx: HttpContext): Promise<unknown> {

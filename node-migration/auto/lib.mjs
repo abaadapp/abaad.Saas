@@ -1,7 +1,9 @@
 // ط0 — مكتبة المقارنة العامّة المشتركة بين get-parity وscenario وfn-parity. تعيد استعمال t2/lib (الدخول، القاعدة، العناوين) ولا تكرّرها.
 import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { unzip } from '../c2/unzip.mjs'
 export { moments, recordedClock } from './moments.mjs'
@@ -10,6 +12,12 @@ export { login, q, db, L, N, POC, USERS, sleep }
 export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
 export const gaps = () => JSON.parse(readFileSync(resolve(HERE, 'known-gaps.json'), 'utf8'))
+const pdfPages = (raw) => Number(/^Pages:\s+(\d+)/m.exec(execFileSync('pdfinfo', ['-'], { input: raw, encoding: 'utf8' }))?.[1] ?? 0)
+/** أهو كسرُ صفحةٍ وحده؟ المبالغُ وأرقامُ المستندات وكلُّ رقمٍ يُقرأ من الورقتين (auto/pdf_same.py). وبلا بايثون فيه مكتباتُها يبقى الفرقُ فرقًا */
+export function onlyBreak(l, n) {
+  const dir = mkdtempSync(resolve(tmpdir(), 'pdf-')), PY = process.env.C15_PYTHON ?? resolve(process.env.HOME ?? '/', 'venv/bin/python3')
+  try { writeFileSync(`${dir}/l.pdf`, l); writeFileSync(`${dir}/n.pdf`, n); execFileSync(PY, [resolve(POC, 'auto/pdf_same.py'), `${dir}/l.pdf`, `${dir}/n.pdf`], { stdio: 'pipe' }); return true } catch { return false } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 export const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16)
 
 // ── الدخول (مخبوءٌ لكلّ مستخدم) ──
@@ -23,11 +31,14 @@ const SECURITY = new Set(['x-frame-options', 'x-content-type-options', 'referrer
 const KEEP_HEADERS = ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'vary', 'content-language',
   // ما يكتبه وسيطُ الترويسات في Laravel وما يحمي الردّ (طلبها C16 وC8): تُقارَن قيمتُها كاملةً وفي كلّ حالة، والتحويلُ منها
   ...SECURITY]
+/** ما يحسبه أحدُ النظامين ويحفظه في الكاش المشترك يقرؤه الآخرُ منه، فيُخفي خطأَ حسابه (جرسُ المتجر: طُرحت الكلفةُ مرّتين ولم تظهر؛ وجدها C2). فيُمحى قبل كلّ قراءة */
+const COMPUTED = "delete from cache where key like '%bell-feed:%' or key like '%whatsapp_campaign_limits:%' or key like '%customer-phone%' or key like '%customer_phone%'"
 /** طلب GET بصيغة html أو XHR (Inertia). الجار اختياريّ (زائر). */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
   if (jar) h.Cookie = jar.ck()
   if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await inertiaVersion() : '1' }
+  if (method === 'GET') await q(COMPUTED)
   const t0 = performance.now()
   // مهلة 120 ث، وتُعاد المحاولة مرّةً (توقّف الجهاز/العمّال لا يُسقط التشغيل كلّه): الطلب الثاني الفاشل يُرمى
   const go = () => fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(120000), headers: h })
@@ -48,7 +59,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   const hdr = {}; for (const k of KEEP_HEADERS) { const v = r.headers.get(k); if (v != null) hdr[k] = v }
   // جدولُ Excel حاويةُ ZIP فيها ختمُ الدقيقة: تُقارَن أجزاؤه لا بايتاتُ الحاوية (طلبها C12)
   const sheet = r.status === 200 && ct.endsWith('spreadsheetml.sheet') ? buf : null
-  return { sheet, status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
+  return { sheet, raw: ct === 'application/pdf' ? buf : undefined, status: r.status, location: loc ? unify(new URL(loc, base).pathname + new URL(loc, base).search) : null, ctype: ct, headers: hdr, text, bytes: buf.length, page, json, ms, notPorted: r.headers.get('x-t5-not-ported') }
 }
 const unify = (s) => s
 export const hostUnify = (s) => s.replaceAll(`127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`)
@@ -93,7 +104,16 @@ export function pageForCompare(page, gp) {
   let p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: page.props }
   // except_url: بندٌ لا يسري على صفحاتٍ نُقلت خصائصه فيها (ط12: لوحة المنصّة /super-admin/*)
   for (const g of gp.props) { if (g.except_url && new RegExp(g.except_url).test(String(page.url ?? ''))) continue; p = { ...p, props: dropPath(p.props, g.path) } }
-  return JSON.parse(hostUnify(JSON.stringify(p)))
+  return JSON.parse(hostUnify(JSON.stringify(sameStock(p))))
+}
+/** تنبيهاتُ المخزون في الجرس مرتّبةٌ عند Laravel بالكمّيّة وحدَها (Demo::alerts › orderBy('quantity')): ما تساوت كمّيّتُه ترتيبُه ترتيبُ القرص، يتبدّل بين طلبين لنظامٍ واحد. تُرتَّب المتساوياتُ المتجاورةُ وحدَها باسمها */
+const leftOf = (n) => (/^low-\d+$/.test(n?.key ?? '') ? (/\((-?[\d.]+) [^()]*\)$/.exec(n.text ?? '')?.[1] ?? null) : null)
+function sameStock(p) {
+  const items = p.props?.notifications?.items
+  if (!Array.isArray(items)) return p
+  const out = []
+  for (let i = 0; i < items.length; ) { const q = leftOf(items[i]); let j = i + 1; while (q !== null && j < items.length && leftOf(items[j]) === q) j++; out.push(...items.slice(i, j).sort((a, b) => (q === null ? 0 : a.key < b.key ? -1 : 1))); i = j }
+  return { ...p, props: { ...p.props, notifications: { ...p.props.notifications, items: out } } }
 }
 /** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
 /** أجزاءُ ملفّ Excel كلُّها؛ وختما الإنشاء والتعديل في docProps/core.xml لحظةُ التوليد في كلّ نظام */
@@ -135,6 +155,8 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
     if (l.sheet && n.sheet) { const d = sheetDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
+    // ملفّا PDF من محرّكين: بايتاتُهما لا تتطابق أبدًا. هنا عددُ الصفحات وحده (وصفحةٌ واحدةٌ فرقًا في الطويل كقاعدة c15/policy.mjs، وفي القصير إن تساوت مبالغُه وأرقامُه: onlyBreak)؛ والمحتوى والمبالغُ والصورةُ يقارنها c15
+    else if (sha(norm(l.text)) !== sha(norm(n.text)) && l.raw && n.raw && l.ctype === 'application/pdf' && n.ctype === 'application/pdf') { const [a, b] = [l, n].map((r) => pdfPages(r.raw)); if (!a || !b || (Math.abs(a - b) > (a >= 5 ? 1 : 0) && !(Math.abs(a - b) === 1 && onlyBreak(l.raw, n.raw)))) diffs.push({ path: 'pdf-pages', laravel: a, node: b }) }
     else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }

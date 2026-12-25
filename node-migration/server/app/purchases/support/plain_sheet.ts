@@ -6,6 +6,7 @@ import { crc32, deflateRawSync } from 'node:zlib'
 import { column } from '../../reports/xlsx.js'
 import { round3 } from '../../t3/money.js'
 import { now } from '../ctx.js'
+import { excelFloat } from '../../products/support/sheet/cell.js'
 import { PARTS } from './plain_sheet_parts.js'
 import { bind, type Cell } from './sheet.js'
 
@@ -31,7 +32,7 @@ export function plainSheet(title: string, heads: string[], rows: (string | numbe
     const quote = typeof v === 'string' && v.length > 1 && v[0] === '='
     quoted ||= quote
     const ref = `<c r="${column(x + 1)}${y}"${quote ? ' s="2"' : y === 1 ? ' s="1"' : ''}`
-    if (typeof v === 'number') return `${ref}><v>${v}</v></c>`
+    if (typeof v === 'number') return `${ref}><v>${Number.isInteger(v) ? v : excelFloat(v)}</v></c>`
     if (ERRORS.includes(v as string)) return `${ref} t="e"><v>${v}</v></c>`
     if (!strings.has(v as string)) strings.set(v as string, strings.size)
     return `${ref} t="s"><v>${strings.get(v as string)}</v></c>`

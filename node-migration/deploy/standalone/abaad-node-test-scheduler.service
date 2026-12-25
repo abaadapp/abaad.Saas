@@ -1,0 +1,26 @@
+# /etc/systemd/system/abaad-node-test-scheduler.service — المسارُ والمستخدمُ كما في README
+[Unit]
+Description=Abaad Node.js: the schedule (test server, synthetic data)
+After=network.target postgresql.service
+
+[Service]
+User=abaadtest
+Group=abaadtest
+WorkingDirectory=/opt/abaad-node-test
+ExecStart=/bin/bash /opt/abaad-node-test/start.sh scheduler
+# ما جاوز مهلتَه يُنهي العمليّةَ فتعود، والإيقافُ ينتظر العملَ الجاري
+Restart=always
+KillMode=mixed
+TimeoutStopSec=900
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/abaad-node-test/data/laravel-ref/storage /opt/abaad-node-test/app/tmp
+# لا اتّصالَ خارج الجهاز أثناء الاختبار: لا رسائلَ ولا دفعَ ولا بريد، مهما كُتب في الإعداد
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target

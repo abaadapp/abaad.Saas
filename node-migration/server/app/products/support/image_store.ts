@@ -56,26 +56,43 @@ function shortFor(pixels: number): boolean {
   const have = available()
   return have !== null && have - (Math.trunc(pixels * 4.5) + 48 * MB) < Math.max(0, num('IMAGES_RESERVE_MB', 200)) * MB
 }
-/** ImageGate::blocked — سببُ تأجيل العمل الثقيل، أو null */
-async function blocked(): Promise<string | null> {
+/** ImageMemory::note — سطرٌ في السجلّ لصورةٍ لم تُفكّ، ومثلُه في عشر دقائق يُعدّ ولا يُكتب */
+async function note(where: string, reason: string, w: number, h: number, path: string): Promise<void> {
+  try {
+    const key = `${cachePrefix()}images:note:${where}:${reason}`, quiet = `${key}:quiet`, every = Math.max(0, num('IMAGES_NOTE_EVERY', 600)), at = unix()
+    const add = async (k: string, v: string, ttl: number) => { await db.query('delete from cache where key = $1 and expiration <= $2', [k, at]); return ((await db.query('insert into cache (key, value, expiration) values ($1, $2, $3) on conflict do nothing', [k, v, at + ttl])).rowCount ?? 0) > 0 }
+    if (every > 0 && !(await add(key, 'b:1;', every))) {
+      await add(quiet, 'i:0;', 86400)
+      await db.query("update cache set value = 'i:' || (substring(value from 'i:([0-9]+);')::int + 1) || ';' where key = $1", [quiet])
+      return
+    }
+    const held = (await db.query('delete from cache where key = $1 returning value', [quiet])).rows[0]?.value
+    report('images.' + reason, undefined, { where, path, width: w, height: h, suppressed: Number(/^i:(\d+);$/.exec(held ?? '')?.[1] ?? 0) || undefined })
+  } catch { /* سطرُ السجلّ لا يُسقط عملًا */ }
+}
+/** ImageGate::blocked — سببُ تأجيل العمل الثقيل وقيمتُه وحدُّه، أو null */
+export type Hold = { reason: string; value: number | null; limit: number }
+export async function gate(): Promise<Hold | null> {
   const halt = await first(db, 'select value from cache where key = $1 and expiration > $2', [`${cachePrefix()}images:halt`, unix()])
-  if (halt && /^s:[1-9]\d*:/.test(halt.value)) return 'halted'
+  if (halt && /^s:[1-9]\d*:/.test(halt.value)) return { reason: 'halted', value: null, limit: 0 }
   if (!on('IMAGES_BATCH_GATE', true)) return null
-  const memory = available()
-  if (memory === null || memory < Math.max(0, num('IMAGES_GATE_AVAILABLE_MB', 350)) * MB) return 'low_memory'
+  const memory = available(), min = Math.max(0, num('IMAGES_GATE_AVAILABLE_MB', 350))
+  if (memory === null || memory < min * MB) return { reason: 'low_memory', value: memory === null ? null : Math.round(memory / MB), limit: min }
   let load: string | undefined
   try {
     load = /^\s*(\d+(?:\.\d+)?)\s/.exec(readFileSync(env('IMAGES_LOADAVG', '/proc/loadavg')!, 'utf8'))?.[1]
   } catch { /* لا يُقرأ: مشغول */ }
-  if (load === undefined || Number(load) > num('IMAGES_GATE_MAX_LOAD', 0.8)) return 'busy_cpu'
-  const disk = statfsSync(resolve(storage(), 'public'))
-  if (disk.bavail * disk.bsize < Math.max(0, num('IMAGES_GATE_MIN_DISK_MB', 1024)) * MB) return 'low_disk'
+  const max = num('IMAGES_GATE_MAX_LOAD', 0.8)
+  if (load === undefined || Number(load) > max) return { reason: 'busy_cpu', value: load === undefined ? null : Number(load), limit: max }
+  const disk = statfsSync(resolve(storage(), 'public')), room = Math.max(0, num('IMAGES_GATE_MIN_DISK_MB', 1024))
+  if (disk.bavail * disk.bsize < room * MB) return { reason: 'low_disk', value: Math.round((disk.bavail * disk.bsize) / MB), limit: room }
   if (env('QUEUE_CONNECTION', 'database') === 'database') {
-    const n = Number((await first(db, 'select count(*) as n from jobs where reserved_at is null and available_at <= $1', [unix()]))!.n)
-    if (n > Math.max(0, num('IMAGES_GATE_MAX_QUEUE', 20))) return 'queue_busy'
+    const n = Number((await first(db, 'select count(*) as n from jobs where reserved_at is null and available_at <= $1', [unix()]))!.n), most = Math.max(0, num('IMAGES_GATE_MAX_QUEUE', 20))
+    if (n > most) return { reason: 'queue_busy', value: n, limit: most }
   }
   return null
 }
+const blocked = async (): Promise<string | null> => (await gate())?.reason ?? null
 /** ‎Cache::lock($key, $seconds)->block($wait, …)‎ — undefined إن لم يُؤخذ */
 async function locked<T>(key: string, seconds: number, wait: number, work: () => Promise<T>): Promise<T | undefined> {
   const until = Date.now() + wait * 1000
@@ -99,10 +116,10 @@ export async function exclusive<T>(work: () => Promise<T>, busy: () => T): Promi
 }
 
 // ───────── الملفّات ─────────
-/** flock(2) كما يأخذه PHP، عبر flock(1) (نظيرُ ما في console/support/files.ts وليس مصدَّرًا منه). undefined = لم يُؤخذ */
-async function flocked<T>(file: string, work: () => Promise<T>): Promise<T | undefined> {
+/** flock(2) كما يأخذه PHP، عبر flock(1) (نظيرُ ما في console/support/files.ts وليس مصدَّرًا منه). undefined = لم يُؤخذ. وقفلُ ما فات يُنتظر بلا حدّ */
+async function flocked<T>(file: string, work: () => Promise<T>, patient = false): Promise<T | undefined> {
   mkdirSync(dirname(file), { recursive: true })
-  const p = spawn('flock', ['-x', '-w', String(Math.max(0, num('IMAGES_FINGERPRINT_LOCK_MS', 2000)) / 1000), file, 'sh', '-c', 'echo ok; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const p = spawn('flock', ['-x', ...(patient ? [] : ['-w', String(Math.max(0, num('IMAGES_FINGERPRINT_LOCK_MS', 2000)) / 1000)]), file, 'sh', '-c', 'echo ok; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] })
   const exit = new Promise<void>((done) => { p.on('close', () => done()); p.on('error', () => done()) })
   if (!(await Promise.race([new Promise<boolean>((ok) => p.stdout.once('data', () => ok(true))), exit.then(() => false)]))) return undefined
   try {
@@ -271,7 +288,7 @@ async function miss(path: string | null, reason: string, from: number | null = n
       const reasons = { ...(was?.reasons as Row) }
       reasons[reason] = Number(reasons[reason] ?? 0) + 1
       replace(full, JSON.stringify({ since: Math.min(at, was?.since ?? at), count: Math.max(0, was?.count ?? 0) + 1, reasons, at: iso8601(clock()) }))
-    })
+    }, true)
     report('images.upload_missed', undefined, { path, reason })
   } catch (e) {
     report('images.missed', e)
@@ -303,7 +320,7 @@ async function update(file: string, work: (rows: Row) => Row | null): Promise<bo
     return false
   }
 }
-async function wait(path: string, reason: string): Promise<void> {
+async function wait(path: string, reason: string): Promise<boolean> {
   let full = false
   const kept = await update(BACKLOG, (rows) => {
     if (!(path in rows) && Object.keys(rows).length >= Math.max(1, num('IMAGES_BACKLOG_MAX', 10000))) { full = true; return null }
@@ -311,7 +328,46 @@ async function wait(path: string, reason: string): Promise<void> {
     rows[path] = { since: rows[path]?.since ?? iso8601(clock()), reason, attempts: Number(rows[path]?.attempts ?? 0) }
     return rows
   })
-  if (!kept || full) await miss(path, full ? 'backlog_full' : 'backlog_unwritten')
+  if (kept && !full) return true
+  await miss(path, full ? 'backlog_full' : 'backlog_unwritten')
+  return false
+}
+
+/** ImageState كما تسأله الجولات (console/commands/images_optimize.ts) */
+const rowsOf = (file: string): Row => {
+  const raw = readOr(diskPath('private', file)), rows = parse(raw)
+  if (raw === null || (Array.isArray(rows) && !rows.length)) return {}
+  return isMap(rows) && Object.values(rows).every((r) => typeof r === 'object' && r !== null) ? rows : salvage(raw)
+}
+export type Missed = { since: number; count: number }
+const missedNow = (): Missed | null => {
+  const full = diskPath('private', MISSED), raw = readOr(full), row = parse(raw)
+  if (raw === null) return null
+  if (isMap(row) && Number.isInteger(row.since) && Number.isInteger(row.count)) return { since: row.since, count: row.count }
+  return { since: since() ?? Math.floor(statSync(full).mtimeMs / 1000), count: -1 }
+}
+export const State = {
+  all: () => rowsOf(STATE),
+  waiting: () => rowsOf(BACKLOG),
+  put: (path: string, entry: Row | null) => update(STATE, (rows) => {
+    if (entry === null) { if (!(path in rows)) return null; delete rows[path]; return rows }
+    rows[path] = { ...entry, at: iso8601(clock()) }
+    return rows
+  }),
+  release: (path: string) => update(BACKLOG, (rows) => { if (!(path in rows)) return null; delete rows[path]; return rows }),
+  async retried(path: string, reason: string): Promise<number | null> {
+    let attempts = 0
+    const kept = await update(BACKLOG, (rows) => { if (!(path in rows)) return null; attempts = Number(rows[path].attempts ?? 0) + 1; rows[path] = { attempts, reason, ...Object.fromEntries(Object.entries(rows[path]).filter(([k]) => k !== 'attempts' && k !== 'reason')) }; return rows })
+    return kept ? attempts : null
+  },
+  wait,
+  missed: missedNow,
+  /** يُمحى العلَمُ إن لم يفت شيءٌ آخر أثناء الاستدراك */
+  recovered: async (count: number): Promise<boolean> => {
+    try {
+      return (await flocked(diskPath('private', 'image-variants/.missed.lock'), async () => { const was = missedNow(); if (was !== null && was.count !== count) return false; rmSync(diskPath('private', MISSED), { force: true }); return true }, true)) === true
+    } catch (e) { report('images.recovered', e); return false }
+  },
 }
 
 // ───────── النسخُ المصغَّرة ─────────
@@ -324,7 +380,7 @@ function sound(path: string): boolean {
     return false
   }
 }
-function needs(path: string) {
+export function needs(path: string) {
   const side = sideOf(path), info = side === null || /\.w\d+\.webp$/.test(path) ? null : fileInfo(path)
   if (!info) return null
   const long = Math.max(info.w, info.h), out = {
@@ -335,18 +391,18 @@ function needs(path: string) {
   }
   return { ...out, any: out.display || out.mid || out.thumb }
 }
-type Made = { status: 'ready' | 'made' | 'skipped' | 'missing' | 'deferred' | 'failed'; reason?: string; skips?: string[] }
+export type Made = { status: 'ready' | 'made' | 'skipped' | 'missing' | 'deferred' | 'failed'; reason?: string; skips?: string[]; before?: number; display?: number }
 /** ImageVariants::make */
-async function make(path: string): Promise<Made> {
-  if (!on('PRODUCT_IMAGES_WEBP', true)) return { status: 'skipped' }
+export async function make(path: string): Promise<Made> {
+  if (!on('PRODUCT_IMAGES_WEBP', true)) return { status: 'skipped', reason: 'switched_off' }
   const full = diskPath('public', path)
   if (path.startsWith('http') || sizeOf(full) < 0) return { status: 'missing' }
-  const need = needs(path)
-  if (!need) return { status: 'skipped' }
-  if (!need.any) return { status: 'ready' }
-  if (!decodable(need.type)) return { status: 'skipped' }
+  const need = needs(path), before = Math.max(0, sizeOf(full))
+  if (!need) return { status: 'skipped', reason: 'not_an_image', before }
+  if (!need.any) return { status: 'ready', before }
+  if (!decodable(need.type)) return { status: 'skipped', reason: 'type', before }
   const n = need.w * need.h
-  if (n > MAX_PIXELS || n > Math.max(1, num('IMAGES_MAX_MEGAPIXELS', 24)) * 1e6) return { status: 'skipped' }
+  if (n > MAX_PIXELS || n > Math.max(1, num('IMAGES_MAX_MEGAPIXELS', 24)) * 1e6) { await note('variants', 'too_large', need.w, need.h, path); return { status: 'skipped', reason: 'too_large', before } }
   const written: string[] = []
   const drop = () => written.splice(0).forEach((p) => deleteFile('public', p))
   let out: Made
@@ -354,9 +410,9 @@ async function make(path: string): Promise<Made> {
     out = await exclusive<Made>(async () => {
       const now = needs(path)
       if (!now?.any) return { status: 'ready' }
-      if (shortFor(n)) return { status: 'deferred', reason: 'low_memory' }
+      if (shortFor(n)) { await note('variants', 'low_memory', now.w, now.h, path); return { status: 'deferred', reason: 'low_memory' } }
       const made = await build(path, now, written)
-      if (written.length && !existsSync(full)) { drop(); return { status: 'missing' } }
+      if (written.length && !existsSync(full)) { drop(); return { ...made, status: 'missing', reason: 'deleted_while_made' } }
       return made
     }, () => ({ status: 'deferred', reason: 'decode_busy' }))
   } catch (e) {
@@ -364,13 +420,13 @@ async function make(path: string): Promise<Made> {
     out = { status: 'failed', reason: [...String((e as Error).message)].slice(0, 160).join('') }
   }
   if (out.status === 'failed') drop()
-  return out
+  return { before, ...out }
 }
 async function build(path: string, need: NonNullable<ReturnType<typeof needs>>, written: string[]): Promise<Made> {
   const bytes = readFileSync(diskPath('public', path)), read = await Gd.read(bytes, need.type)
-  if (!read) return { status: 'skipped' }
+  if (!read) return { status: 'skipped', reason: 'unreadable' }
   const image = need.type === 'jpeg' ? Gd.oriented(read, Gd.orientation(bytes)) : read, skips: string[] = []
-  let above = bytes.length, mid: Gd.Gd | null = null, made = 0
+  let above = bytes.length, mid: Gd.Gd | null = null, made = 0, display = 0
   for (const [copy, side, quality] of [['display', sideOf(path)!, 82], ['mid', MID, 82], ['thumb', THUMB, 75]] as const) {
     const target = variantPath(path, side)
     if (!need[copy]) {
@@ -383,12 +439,13 @@ async function build(path: string, need: NonNullable<ReturnType<typeof needs>>, 
     // لا تُكتب نسخةٌ لا توفّر عُشرَ ما فوقها
     if (out.length >= above * 0.9) { skips.push(copy); continue }
     above = out.length
+    if (copy === 'display') display = out.length
     const done = await publish(target, out)
-    if (done === 'failed') return { status: 'failed', reason: 'write' }
+    if (done === 'failed') return { status: 'failed', reason: 'write', skips, display }
     if (done !== 'kept') written.push(target)
     made++
   }
-  return { status: made ? 'made' : 'skipped', skips }
+  return { status: made ? 'made' : 'skipped', skips, display, ...(made ? {} : { reason: 'no_saving' }) }
 }
 /** ImageVariants::publish — يُكتب بجواره ثمّ يُربط باسمه، فلا يُقرأ نصفُ ملفّ ولا يُكتب فوق نسخةٍ سبقت */
 async function publish(path: string, bytes: Buffer): Promise<'published' | 'replaced' | 'kept' | 'failed'> {
@@ -419,7 +476,7 @@ export async function makeVariants(path: string | null): Promise<void> {
   if (blank(path)) return
   try {
     const why = await blocked()
-    if (why !== null) return await wait(path!, why)
+    if (why !== null) return void (await wait(path!, why))
     const r = await make(path!)
     if (r.status === 'deferred' || r.status === 'failed') await wait(path!, r.reason ?? r.status)
     else if (r.skips?.length) await update(STATE, (rows) => ({ ...rows, [path!]: { status: 'made', skips: r.skips, at: iso8601(clock()) } }))

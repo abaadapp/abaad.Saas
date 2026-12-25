@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Payroll\PayrollPaymentController@pay#1 — app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:95 */
+/** Admin\Payroll\PayrollPaymentController@pay#1 — app/Http/Controllers/Admin/Payroll/PayrollPaymentController.php:96 */
 export const pay = (): RuleSet => ({
   rules: {
     'lines': ['required', 'array', 'min:1'],

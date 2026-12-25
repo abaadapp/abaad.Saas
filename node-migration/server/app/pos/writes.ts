@@ -1,4 +1,5 @@
 /** C5 — كتاباتُ الصندوق غيرُ البيع: مَن على الصندوق، الجهاز، العملاء، المناسبات، الكوبون (معاينة)، المعلَّقات، الدرج، ورقُ الطباعة، اللغةُ والعملة */
+import { failed as databaseFailed, isDatabase } from '../invoices/kit.js'
 import { expectsJson, type LaravelRequest } from '../core/validation/index.js'
 import { fromJs, str } from '../core/validation/php.js'
 import * as cashierRules from '../core/validation/generated/pos_cashier_controller.js'
@@ -96,6 +97,7 @@ export async function storeOccasion(c: Ctx, request: LaravelRequest): Promise<Re
     let added
     try { added = await Flower.addOccasion(x, c, label) } catch (e) {
       if (e instanceof Movements.Refused) return { json: { ok: false, message: e.message }, status: 422 }
+      if (isDatabase(e)) return { json: { ok: false, message: databaseFailed(e, (k) => c.t(k)) }, status: 422 }
       throw e
     }
     await x.log('created', 'أضاف مناسبة: ' + added.value)
@@ -158,6 +160,7 @@ export async function storeMovement(c: Ctx, request: LaravelRequest): Promise<Re
       )
     } catch (e) {
       if (e instanceof Movements.Refused || e instanceof LedgerRefused) return backErrors({ amount: e.message })
+      if (isDatabase(e)) return backErrors({ amount: databaseFailed(e, (k) => c.t(k)) })
       throw e
     }
     if (done.replayed) return back({ msg: c.t('هذه الحركة سُجّلت من قبل (:n) — ولم تُكتب ثانيةً.', { n: done.row.reference }), type: 'info' })

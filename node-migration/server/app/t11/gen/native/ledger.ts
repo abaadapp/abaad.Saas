@@ -6,8 +6,9 @@ import type { PoolClient } from 'pg'
 import { askClock, DateTime, APP_TZ, day, parse } from '../../../console/clock.js'
 import { Ctx } from '../../../console/ctx.js'
 import * as C3 from '../../../console/support/ledger.js'
+import { trialBalance } from '../../../finance/support/ledger.js'
 import { reverse } from '../../../console/support/ledger_reverse.js'
-import { arr, call, prop, s } from '../runtime/core.js'
+import { arr, call, fromJs, l, prop, s } from '../runtime/core.js'
 import { Carbon } from '../runtime/carbon.js'
 import { ctx, testNow } from '../runtime/ctx.js'
 import { classOf, DB } from '../runtime/eloquent.js'
@@ -94,7 +95,7 @@ export class Ledger {
   }
   static consignedCostLines(bid: any, start: any = null, end: any = null, branchId: any = null): any { return Ledger.postedLines(bid, start, end, branchId).where('accounts.system_key', 'consigned_cogs') }
   static async operatingExpenses(bid: any, start: any = null, end: any = null, branchId: any = null): Promise<number> {
-    const q = Ledger.postedLines(bid, start, end, branchId).where('accounts.type', Ledger.EXPENSE_TYPE).where((w: any) => w.whereNull('accounts.system_key').orWhereNotIn('accounts.system_key', ['cogs', 'consigned_cogs']))
+    const q = Ledger.postedLines(bid, start, end, branchId).where('accounts.type', Ledger.EXPENSE_TYPE).where((w: any) => w.whereNull('accounts.system_key').orWhereNotIn('accounts.system_key', l('cogs', 'consigned_cogs')))
     return round(Number((await q.sum(DB.raw('journal_lines.debit - journal_lines.credit'))) ?? 0), 3)
   }
   static async netRevenue(bid: any, start: any = null, end: any = null, branchId: any = null): Promise<number> {
@@ -108,6 +109,10 @@ export class Ledger {
     const sums = (await x.one(`select coalesce(sum(l.debit), 0) d, coalesce(sum(l.credit), 0) c from journal_lines l ${until ? 'join journal_entries e on e.id = l.journal_entry_id' : ''} where l.account_id = $1 ${until ? 'and e.entry_date < $2' : ''}`, until ? [a.id, until] : [a.id]))!
     const diff = Number(sums.d) - Number(sums.c)
     return round(a.normal_side === 'credit' ? -diff : diff, 3)
+  }
+  /** ميزانُ المراجعة عند C7 (finance/support/ledger.ts) */
+  static async trialBalance(bid: any, through: any = null): Promise<any> {
+    return fromJs(await trialBalance(new Within() as any, Number(bid), through ? when(through) : null))
   }
 }
 export class BooksPeriod {

@@ -35,6 +35,15 @@ R.raise(ValidationException.withMessages(R.m([$field, (R.t($mayOverride) ? F.__(
 return ((R.same(R.prop($customer, "alert_type"), CustomerFlags.BLOCK) && R.t(CustomerFlags.on($settings, CustomerFlags.ALERTS))) && R.t(CustomerFlags.on($settings, CustomerFlags.BLOCKING)));
   }
 
+  static formatBirthday($customer: any): any {
+let $base: any; 
+if (((R.prop($customer, "birth_day") == null) || (R.prop($customer, "birth_month") == null))) {
+return "";
+}
+$base = F.sprintf("%02d/%02d", R.int(R.prop($customer, "birth_day")), R.int(R.prop($customer, "birth_month")));
+return (R.t(R.prop($customer, "birth_year")) ? ((R.s($base) + "/") + R.s(R.prop($customer, "birth_year"))) : $base);
+  }
+
   static on($settings: any, $key: any): any {
 $key = R.s($key); 
 return ((R.at($settings, $key) ?? "1") !== "0");

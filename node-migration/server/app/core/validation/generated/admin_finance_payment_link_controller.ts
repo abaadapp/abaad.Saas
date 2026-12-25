@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Finance\PaymentLinkController@store#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:137 */
+/** Admin\Finance\PaymentLinkController@store#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:138 */
 export const store = (): RuleSet => ({
   rules: {
     customer_id: ['required', 'integer'],
@@ -28,7 +28,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\PaymentLinkController@settle#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:220 */
+/** Admin\Finance\PaymentLinkController@settle#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:221 */
 export const settle = (): RuleSet => ({
   rules: {
     'items': ['required', 'array', 'min:1', 'max:500'],
@@ -64,7 +64,7 @@ export const settle = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\PaymentLinkController@openSettlementDraft#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:278 */
+/** Admin\Finance\PaymentLinkController@openSettlementDraft#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:279 */
 export const openSettlementDraft = (): RuleSet => ({
   rules: {
     fee: ['required', 'numeric', 'min:0'],
@@ -94,7 +94,7 @@ export const openSettlementDraft = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\PaymentLinkController@addWaitingToSettlementDraft#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:308 */
+/** Admin\Finance\PaymentLinkController@addWaitingToSettlementDraft#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:309 */
 export const addWaitingToSettlementDraft = (): RuleSet => ({
   rules: {
     through: ['required', 'date'],
@@ -105,7 +105,7 @@ export const addWaitingToSettlementDraft = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\PaymentLinkController@draftItems#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:358 */
+/** Admin\Finance\PaymentLinkController@draftItems#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:359 */
 export const draftItems = (): RuleSet => ({
   rules: {
     'items': ['required', 'array', 'min:1', 'max:500'],
@@ -117,7 +117,7 @@ export const draftItems = (): RuleSet => ({
   },
 })
 
-/** Admin\Finance\PaymentLinkController@attributeSettlement#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:391 */
+/** Admin\Finance\PaymentLinkController@attributeSettlement#1 — app/Http/Controllers/Admin/Finance/PaymentLinkController.php:392 */
 export const attributeSettlement = (): RuleSet => ({
   rules: {
     'items': ['required', 'array', 'min:1', 'max:500'],

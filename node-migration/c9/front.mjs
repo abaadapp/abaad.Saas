@@ -20,7 +20,7 @@ export function raw(base, { path, host, method = 'GET', headers = {}, body }) {
   })
 }
 const HEAD = ['content-type', 'cache-control', 'location', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'strict-transport-security', 'vary', 'x-robots-tag', 'content-security-policy', 'x-ratelimit-limit', 'retry-after', 'access-control-allow-origin', 'last-modified', 'etag', 'link', 'content-disposition']
-const cookies = (r) => (r.headers['set-cookie'] ?? []).map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires=«t»').replace(/Max-Age=7199/i, 'max-age=7200').replace(/Max-Age=31535999/i, 'max-age=31536000').toLowerCase().split('; ').sort().join('; ')).sort()
+const cookies = (r) => (r.headers['set-cookie'] ?? []).map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires=«t»').replace(/Max-Age=7199/i, 'max-age=7200').replace(/Max-Age=31535999/i, 'max-age=31536000').replace(/Max-Age=7775999/i, 'max-age=7776000').toLowerCase().split('; ').sort().join('; ')).sort()
 /** ما يحقّ له أن يختلف: رمزُ CSRF ومنفذُ الخادم */
 const norm = (b) => b.toString('latin1').replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replace(/(nonce-|nonce=")\w{24}/g, '$1«n»').replace(/(name="_token" value=")\w{40}/g, '$1«t»').replaceAll(`127.0.0.1:${new URL(L).port}`, '«host»').replaceAll(`127.0.0.1:${new URL(N).port}`, '«host»')
 const spot = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; const f = (x) => JSON.stringify(Buffer.from(x.slice(Math.max(0, i - 60), i + 140), 'latin1').toString()); return `@${i}/${a.length}·${b.length}\n     L ${f(a)}\n     N ${f(b)}` }

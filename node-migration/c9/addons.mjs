@@ -1,0 +1,4 @@
+// C9 — الفوترةُ بالإضافات (`addons_v1`) في الاختبار: القدرةُ من إضافةٍ مشتراةٍ سارية أو من باقةٍ تشملها، لا من قدرات الباقة
+export const grant = (bid, cap, { from = '2026-01-01', to = null, cancelled = false } = {}) => `insert into business_addons (business_id, subscription_addon_id, quantity, source, starts_at, ends_at, cancelled_at) select ${bid}, id, 1, 'grant', '${from}', ${to ? `'${to}'` : 'null'}, ${cancelled ? 'now()' : 'null'} from subscription_addons where capability = '${cap}' order by id limit 1`
+export const include = (bid, cap, mode = 'included') => `insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) select a.id, b.plan_id, '${mode}', now(), now() from subscription_addons a, businesses b where a.capability = '${cap}' and b.id = ${bid}`
+export const byAddons = (bid) => `update businesses set pricing_policy = 'addons_v1' where id = ${bid}`

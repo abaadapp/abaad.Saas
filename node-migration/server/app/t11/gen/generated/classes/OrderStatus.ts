@@ -15,6 +15,7 @@ export class OrderStatus {
   static get CONFIRMED(): any { return R.once(this, 'CONFIRMED', () => "مؤكّد") }
   static get READY(): any { return R.once(this, 'READY', () => "جاهز") }
   static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغي") }
+  static get CLOSED(): any { return R.once(this, 'CLOSED', () => R.l(OrderStatus.DELIVERED, OrderStatus.PICKED_UP, OrderStatus.COMPLETED, OrderStatus.CANCELLED)) }
 
   static leftShop($status: any): any {
 if ($status != null) $status = R.s($status); 

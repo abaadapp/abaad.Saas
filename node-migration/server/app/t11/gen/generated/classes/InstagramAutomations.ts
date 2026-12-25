@@ -20,15 +20,16 @@ export class InstagramAutomations {
   static get MESSAGE(): any { return R.once(this, 'MESSAGE', () => "message") }
   static get TAKEN(): any { return R.once(this, 'TAKEN', () => "taken") }
   static get FAILED(): any { return R.once(this, 'FAILED', () => "failed") }
+  static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
+  static get SWEEP_LIMIT(): any { return R.once(this, 'SWEEP_LIMIT', () => 200) }
+  static get MAX_ATTEMPTS(): any { return R.once(this, 'MAX_ATTEMPTS', () => 5) }
   static get ANSWERED(): any { return R.once(this, 'ANSWERED', () => R.l("comments", "messages", "messaging_postbacks")) }
+  static get LATER(): any { return R.once(this, 'LATER', () => "later") }
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
   static get IGNORED(): any { return R.once(this, 'IGNORED', () => "ignored") }
   static get NO_MATCH(): any { return R.once(this, 'NO_MATCH', () => "no_match") }
   static get SKIPPED(): any { return R.once(this, 'SKIPPED', () => "skipped") }
-  static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
   static get SKIP_WINDOW(): any { return R.once(this, 'SKIP_WINDOW', () => "outside_window") }
-  static get LATER(): any { return R.once(this, 'LATER', () => "later") }
-  static get MAX_ATTEMPTS(): any { return R.once(this, 'MAX_ATTEMPTS', () => 5) }
   static get SENT(): any { return R.once(this, 'SENT', () => "sent") }
   static get PRIVATE_REPLIES_PER_HOUR(): any { return R.once(this, 'PRIVATE_REPLIES_PER_HOUR', () => 700) }
   static get ECHO_GRACE_SECONDS(): any { return R.once(this, 'ECHO_GRACE_SECONDS', () => 120) }
@@ -184,6 +185,29 @@ if (($text === "")) {
 return null;
 }
 return R.m(["trigger", InstagramAutomations.MESSAGE], ["text", $text], ["from", F.mb_substr($from, 0, 64)], ["name", null], ["key", F.mb_substr(("ig:m:" + R.s((($mid !== "") ? $mid : R.prop($event, "event_key")))), 0, 191)], ["comment", null], ["posts", R.l()]);
+  }
+
+  static async sweep(): Promise<any> {
+let $events: any, $answered: any, $left: any, $full: any, $event: any; 
+(await R.call(R.call(InstagramEvent.query().whereNull("processed_at"), "where", ["received_at", "<=", R.call(F.now(), "subHours", [InstagramAutomations.WINDOW_HOURS])]), "update", [R.m(["processed_at", F.now()])]));
+$events = (await R.call(R.call(R.call(R.call(R.call(R.call(InstagramEvent.query().whereNull("processed_at"), "whereIn", ["field", InstagramAutomations.ANSWERED]), "where", ["attempts", "<", InstagramAutomations.MAX_ATTEMPTS]), "where", ["received_at", "<", R.call(F.now(), "subMinutes", [2])]), "orderBy", ["id"]), "limit", [InstagramAutomations.SWEEP_LIMIT]), "get", []));
+$answered = 0;
+$left = 0;
+$full = R.l();
+L1: for (const [, v1] of R.each($events)) {
+$event = v1;
+if ((R.at($full, R.prop($event, "instagram_connection_id")) != null)) {
+(($left = R.num($left) + 1) - 1);
+continue L1;
+}
+if (R.same((await InstagramAutomations.answer($event)), InstagramAutomations.LATER)) {
+$full = R.put($full, [R.prop($event, "instagram_connection_id")], true);
+(($left = R.num($left) + 1) - 1);
+} else {
+(($answered = R.num($answered) + 1) - 1);
+}
+}
+return R.m(["answered", $answered], ["left", $left]);
   }
 
   static async take($event: any): Promise<any> {

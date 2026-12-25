@@ -1,6 +1,6 @@
 /** C15 — Carbon بما تستعمله الأوراق. الزمنُ ميلّي ثانيةٍ ساذجة على ساعة مسقط (بلا توقيتٍ صيفيّ)، كما في reports/php.ts */
 import { clock, ctx, testNow } from './ctx.js'
-import { m, num, PhpError, Unsupported } from './core.js'
+import { m, Named, num, PhpError, Unsupported } from './core.js'
 import { diffForHumans } from '../t12/human.js'
 const DAY = 86400000
 const OFF = 4 * 3600 * 1000
@@ -45,6 +45,8 @@ const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo, 0)).getUTCDat
 /** Carbon يتبع لغةَ التطبيق (LocaleUpdated) */
 const carbonLocale = () => ctx().locale
 
+/** ‎absolute: false‎ وسيطٌ مسمّى */
+const absolute = (x: any): boolean => Boolean(x instanceof Named ? x.a.find(([k]) => k === 'absolute')?.[1] : x)
 export class Carbon {
   static phpName = 'Carbon'
   static fqcn = 'Illuminate\\Support\\Carbon'
@@ -584,12 +586,24 @@ export class Carbon {
   max(o: any) {
     return this.gt(o) ? this : Carbon.parse(o)
   }
+  /** ‎isoFormat‎: سنةُ ISO وأسبوعُها وحدَهما (مفتاحُ الأرشيف الأسبوعيّ)، وما بين قوسين نصٌّ */
+  isoFormat(f: any): string {
+    return String(f).replace(/\[([^\]]*)\]|GGGG|WW|[A-Za-z]+/g, (x, text) => {
+      if (text !== undefined) return text
+      if (x !== 'GGGG' && x !== 'WW') throw new Unsupported(`Carbon::isoFormat(${x})`)
+      // خميسُ الأسبوع يحدّد سنتَه
+      const [y, mo, d] = this.format('Y-m-d').split('-').map(Number), t = Date.UTC(y, mo - 1, d), thursday = t + (4 - (new Date(t).getUTCDay() || 7)) * 864e5, year = new Date(thursday).getUTCFullYear()
+      return x === 'GGGG' ? String(year).padStart(4, '0') : String(Math.floor((thursday - Date.UTC(year, 0, 1)) / 6048e5) + 1).padStart(2, '0')
+    })
+  }
   /** Carbon 3: الفرقُ بإشارته وكسوره */
   diffInDays(o: any = null, abs: any = false) {
+    abs = absolute(abs)
     const d = (Carbon.parse(o).valueOf() - this.valueOf()) / DAY
     return abs ? Math.abs(d) : d
   }
   diffInMonths(o: any = null, abs: any = false): number {
+    abs = absolute(abs)
     const b = Carbon.parse(o)
     const sg = b.valueOf() < this.valueOf() ? -1 : 1
     let n = 0
@@ -617,12 +631,15 @@ export class Carbon {
   }
   isStartOfDay() { return this.t % DAY === 0 }
   diffInSeconds(o: any = null, abs: any = false) {
+    abs = absolute(abs)
     return this.diffInDays(o, abs) * 86400
   }
   diffInMinutes(o: any = null, abs: any = false) {
+    abs = absolute(abs)
     return this.diffInDays(o, abs) * 1440
   }
   diffInHours(o: any = null, abs: any = false) {
+    abs = absolute(abs)
     return this.diffInDays(o, abs) * 24
   }
 }

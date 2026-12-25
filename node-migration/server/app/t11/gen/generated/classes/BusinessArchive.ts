@@ -9,6 +9,8 @@ export class BusinessArchive extends R.Model {
   static meta = {"table":"business_archives","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","period_start":"date","period_end":"date","file_size":"integer","archive_version":"integer","started_at":"datetime","completed_at":"datetime","expires_at":"datetime"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\BusinessArchive","foreign":"business_archive_id","fillable":[],"with":[],"appends":[],"events":false}
   static get READY(): any { return R.once(this, 'READY', () => "جاهز") }
   static get FAILED(): any { return R.once(this, 'FAILED', () => "فشل") }
+  static get PENDING(): any { return R.once(this, 'PENDING', () => "بانتظار") }
+  static get PROCESSING(): any { return R.once(this, 'PROCESSING', () => "قيد الإنشاء") }
 
   business(): any {
 
@@ -41,6 +43,11 @@ return R.same(R.prop(this, "archive_type"), Period.WEEKLY);
   period(): any {
 
 return Period.stored(R.s(R.prop(this, "archive_type")), R.prop(this, "period_start"));
+  }
+
+  periodKey(): any {
+
+return R.call(R.call(this, "period", []), "key", []);
   }
 
   async periodLabel(): Promise<any> {

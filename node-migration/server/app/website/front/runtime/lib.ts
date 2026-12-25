@@ -1154,7 +1154,7 @@ export const asset = (p: any): string => url_(s(p))
 export const view = (n: any, d: any = null, merge: any = null): View =>
   new View(s(n), array_merge(arr(d), arr(merge)))
 export const report = (err: any): void => {
-  if (process.env.C15_REPORT) console.error('report()', err)
+  process.stderr.write(JSON.stringify({ level: 'error', message: String(err?.message ?? err), stack: String(err?.stack ?? '').split('\n').slice(1, 6).map((x) => x.trim()) }) + '\n')
 }
 export const abort = (code: any, msg: any = ''): never => {
   throw new HttpException(int(code), s(msg))

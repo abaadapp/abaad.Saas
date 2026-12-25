@@ -6,6 +6,7 @@ import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 /** ما تعيده دالّتا الإرسال: الحالُ والرسالةُ ورابطُ المشاركة، والصفُّ نفسُه يُقارَن في القاعدة */
 const short = (j) => (j.value?.send ? { value: { ...j.value, send: j.value.send.id } } : j)
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
@@ -85,6 +86,14 @@ async function hook(baseUrl, step) {
 export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['XSRF-TOKEN']) : '')
 /** لا spawnSync: عاملان معًا (parallel) عمليّتان معًا حقًّا */
 const proc = (cmd, args, opt) => new Promise((ok, no) => { const p = spawn(cmd, args, opt), o = { stdout: '', stderr: '' }; for (const k of ['stdout', 'stderr']) p[k].setEncoding('utf8').on('data', (d) => (o[k] += d)); p.on('error', no).on('close', (status) => ok({ ...o, status })) })
+let host = null
+/** أمرُ Node في مضيفٍ واحد (c16/command_host.mjs) */
+async function hosted(argv, env = {}) {
+  if (!host) { const p = spawn('node', ['c16/command_host.mjs'], { cwd: POC, stdio: ['pipe', 'pipe', 'inherit'] }), lines = createInterface({ input: p.stdout })[Symbol.asyncIterator](); host = { p, lines }; await lines.next(); p.unref(); p.stdin.unref?.(); p.stdout.unref?.() }
+  host.p.stdin.write(JSON.stringify({ argv, env }) + '\n')
+  const { value } = await host.lines.next()
+  return JSON.parse(value)
+}
 async function send(baseUrl, step, dflt, prev = []) {
   const who = step.as === undefined ? dflt : step.as, jar = who ? await actor(who) : null
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
@@ -94,6 +103,11 @@ async function send(baseUrl, step, dflt, prev = []) {
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
+  }
+  if (step.run) { // أمرٌ مجدول: artisan هناك وbin/command.ts هنا. ساعةُ الهدوء (22–8) لا تُفرغ السيناريو: تُقال ويُقارَن الجوابان
+    const argv = step.run.split(' '), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', ...argv], opt) : await hosted(argv, step.env)
+    if (process.env.C16_JOB) console.log(out.status, out.stdout.trim(), out.stderr.slice(-900))
+    return { status: 0, page: null, headers: {}, location: null, text: `${out.stdout.replaceAll(resolve(POC, 'laravel-ref/storage'), '«قرص»')}«خروج ${out.status}»` }
   }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
     const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة

@@ -16,10 +16,13 @@ import domainsCheck from './commands/domains_check.js'
 import googleSyncReviews from './commands/google_sync_reviews.js'
 import storeFulfilPaidIntents from './commands/store_fulfil_paid_intents.js'
 import cachePruneExpired from './commands/cache_prune_expired.js'
+import backupRun from './commands/backup_run.js'
+import { channels } from './commands/channels.js'
+import imagesOptimize from './commands/images_optimize.js'
 import queuePruneFailed from './commands/queue_prune_failed.js'
 
 /** ما نُقل من أوامر Laravel. ما ليس هنا يبقى عند Laravel — انظر c3/inventory.md */
 export const COMMANDS: Def[] = [subscriptionsExpire, paymentLinksExpire, invoicesReconcilePreparations, invoicesReconcileLoyalty, payrollOpenDrafts, payrollAccrueExpenses, expensesReleasePrepaid, financePostMissingSales, archiveMonthly, archiveWeekly, trashPurge, alertsLowStock, alertsSmart, reportsEmail, reportDailySummary, subscriptionsNotify, domainsCheck, googleSyncReviews, cachePruneExpired, queuePruneFailed,
-  storeFulfilPaidIntents,
+  storeFulfilPaidIntents, ...channels, backupRun, imagesOptimize,
   // بيدٍ لا في الجدول
   backfillSales, repairOrderIncome, backfillCollections, postMissingStockLosses, postMissingGoodsReceipts, repairBalance]

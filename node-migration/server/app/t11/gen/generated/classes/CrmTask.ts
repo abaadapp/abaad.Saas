@@ -16,6 +16,11 @@ return R.call(this, "belongsTo", ["App\\Models\\User", "assigned_to"]);
 return R.call(this, "belongsTo", ["App\\Models\\CrmLead", "lead_id"]);
   }
 
+  overdue(): any {
+
+return ((R.prop(this, "status") === "open") && R.t(R.call(R.prop(this, "due_at"), "isPast", [])));
+  }
+
   scopeOpen($q: any): any {
 
 return R.call($q, "where", ["status", "open"]);

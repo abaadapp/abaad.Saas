@@ -923,6 +923,10 @@ export class Builder {
     }
     return true
   }
+  /** ‎BuildsQueries::each‎ — صفٌّ صفٌّ على دفعات، وfalse توقفه */
+  async each(f: any, n: any = 1000): Promise<boolean> {
+    return this.chunk(n, async (rows: any) => { for (const [k, v] of each(rows)) if ((await f(v, k)) === false) return false; return null })
+  }
   async cursor(): Promise<Collection> {
     return this.get()
   }

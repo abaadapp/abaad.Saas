@@ -30,4 +30,9 @@ $c['externals']['Inertia\\Middleware'] = 'InertiaMiddleware';
 array_push($c['asyncStatics'], 'Illuminate\Support\Facades\Cache::many', 'App\Support\Ledger::operatingExpenses', 'App\Support\Ledger::netRevenue');
 // وسيطٌ اختياريٌّ بالمرجع يصف ما وقع لمنادٍ يطلبه (رسالةُ الشاشة عند C6): لا يمرّره أحدٌ في هذا القسم، ويحرسه c16/lint.mjs
 $c['byRefOut'] = ['effect'];
+// الأوامرُ المجدولة: ‎Illuminate\Console\Command‎ — خياراتُها ومخرجاتُها (runtime/command.ts)
+array_push($c['asyncStatics'], 'App\\Support\\Ledger::trialBalance', 'App\\Console\\Commands\\PrintingAudit::readOnly');
+$c['externals'] += ['ZipArchive' => 'ZipArchive', 'Illuminate\\Support\\Facades\\File' => 'File'];
+$c['consts'] += ['DIRECTORY_SEPARATOR' => '"/"'];
+$c['externals']['Illuminate\\Console\\Command'] = 'Command';
 return $c;

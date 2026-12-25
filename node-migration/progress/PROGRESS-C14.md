@@ -1,6 +1,10 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-25 · code head: this commit, on `migration/integration` `f9bfd8196`.
+1. **Updated:** 2026-12-25 09:30 UTC · code head: this commit, on `migration/integration` `6fde83623`.
+
+   **Section suites on the integration head (owner, 12-25), Laravel at main `4d959ddb8`:** pages 1,494, exports 72, writes 832, sheet reader and the other services: 0 different. Sheet mutants 62: 61 killed, 1 equivalent. General mutants, 301: running at the time of this commit; one of them had to follow C13's new `consigned()` line first. Conversations (528) not rerun: nothing of theirs changed.
+
+   **`images:optimize`:** not started. C13 was asked who does it.
 
    **Round 10 (C13, 12-25): three points.**
    - Column descriptions in XLSX: C11's reading was right, both were real differences. `hidden`/`collapsed` now follow Laravel (any number but `0`, else only `true`/`TRUE`), and a described column after 16,384 makes the file unreadable, with or without rows and before the size limits. 7,455 files, 0 different.

@@ -53,7 +53,7 @@ export default [
   [S, '  await expense(c, e, worth, MANUAL)\n', '', 'update/نقص'],
   [S, 'if (!product.boutique_id) return false', 'return false', 'update/فقدُ,update/زيادةُ'],
   [S, 'if (delta >= 0) return true', '', 'update/زيادةُ قطعة'],
-  [S, 'if (!boutique?.shop_bears_loss) return true', '', 'update/فقدُ,quick/قطعة,import/قطعة'],
+  [S, 'if (!boutique || !(e.bears ?? boutique.shop_bears_loss)) return true', 'if (!boutique) return true', 'update/فقدُ,quick/قطعة,import/قطعة'],
   [S, '(net * Math.abs(delta)) / 1000', 'net / 1000', 'update/فقدُ'],
   [S, "  await expense(c, e, owed, CONSIGNED_LOSS)\n", '', 'update/فقدُ'],
   [S, 'if (delta === 0 || !(product.tracks_stock ?? true)) return null', 'if (delta === 0) return null', 'undo/صار خدمةً بعده'],

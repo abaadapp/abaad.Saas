@@ -41,7 +41,7 @@ export default function once(id, add, { post, notice }) {
       ['الأصلُ مستردًّا ثمّ الدفعة', [marked(k), notice(pl[k])]], ['الأصلُ ملغًى ثمّ الدفعة', [voided(k), notice(pl[k])]], ['الأصلُ فالردُّ فالدفعة', [marked(k), back(k), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت قبلها', [voided(k, 6999), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت بعدها', [notice(pl[k]), voided(k, 6999)]]])
       paid(`والردُّ ${name}`, k, steps, k === 'part' ? { before: points } : {})
     paid('والردُّ في اللحظة نفسها', k, { parallel: [notice(pl[k]), back(k)] }, { race: true })
-    paid('والردُّ والوسمُ والدفعةُ معًا', k, { parallel: [marked(k), back(k), notice(pl[k])] }, { race: true })
+    paid('والوسمُ في اللحظة نفسها', k, { parallel: [notice(pl[k]), marked(k)] }, { race: true }) // والثلاثةُ معًا في paymob_twice.mjs: نصُّ السجلّ يتبع السابقَ منها
   }
   add('paymob/ردّ: رابطٌ ملغًى ومنتهٍ لا يُحصَّلان', null, [{ sql: `update customer_payment_links set status = 'cancelled' where id = ${pl.part?.id}` }, back('part'), { sql: `update customer_payment_links set status = 'expired' where id = ${pl.free?.id}` }, back('free')])
   add('paymob/ردّ: رابطٌ تجريبيّ', null, [notice(pl.test, { id: 7100, has_parent_transaction: true, is_live: false }), notice(pl.test, { is_live: false })])

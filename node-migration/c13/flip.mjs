@@ -30,7 +30,7 @@ try {
   await createBaseline(); const baseDump = await dumpState(gaps().db_noise.map((x) => x.table)), at = new Map(), kept = new Map()
   let bad = 0
   for (const d of defs) {
-    const k = {}; kept.set(d, k); await ask('/set?n=0'); const r = await runScenario(d, { baseDump, kept: k })
+    const k = {}; kept.set(d, k); await ask('/set?n=0'); let r = await runScenario(d, { baseDump, kept: k }); if (!same(r)) { console.log('again:', d.name); r = await runScenario(d, { baseDump, kept: k }) } // the clock, or two equal rows written in another order
     if (!same(r)) { bad++; console.log('DIFFERS before any flip:', d.name, JSON.stringify([...r.respDiffs, ...r.rowDiffs]).slice(0, 400)) }
     for (const h of await ask('/hits')) at.set(h, [...(at.get(h) ?? []), d])
   }

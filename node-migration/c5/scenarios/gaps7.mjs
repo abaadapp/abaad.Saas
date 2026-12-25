@@ -27,6 +27,7 @@ export default (id) => {
   for (const as of [T1, 'c5_set@till1']) { const k = as === T1 ? '' : '-english', before = k ? "update users set locale = 'en'" : undefined
     add('fault-occasion' + k, as, post('/pos/occasions', { label: 'مناسبةٌ جديدة' }), before, { fault: 'settings' }); add('fault-movement' + k, 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 3, client_uuid: 'flt' }, { json: false }), before, { fault: 'transactions' }) }
   add('fault-movement-overflow', 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 9999999999, client_uuid: 'big' }, { json: false }))
+  add('secrets-not-kept', 'c5_fin@till1', post('/pos/movements', { kind: 'x', amount: '', password: 'x', token: 'y', pin: '1', nested: { api_key: 'z', keep: 1 }, access_token: 'w', keep: 'يبقى' }, { json: false }))
   // ختمُ الكتالوج: توقيعٌ مزوَّر، وبصماتٌ ناقصة، وختمُ فرعٍ آخر — بعد تغييرٍ لا يراه الختم
   const quiet = ['products', 'product_variants', 'product_addons', 'categories', 'recipe_items'].map((t) => `update ${t} set updated_at = '2026-12-01 10:00:00'`), silent = { sql: `update products set description = 'جديد', price = 77 where id = ${id.p_disc}` }
   const feed = (r = null, x = {}, y = {}) => { const k = r?.[0].json ?? {}; return post('/pos/catalog-feed', { scope: '1:1:ar:1', ...(r ? { v: k.v, b: k.b, ih: k.ih, oh: k.oh, t: k.t } : {}), ...x }, y) }

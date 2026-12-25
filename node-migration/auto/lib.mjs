@@ -1,6 +1,7 @@
 // ط0 — مكتبة المقارنة العامّة المشتركة بين get-parity وscenario وfn-parity. تعيد استعمال t2/lib (الدخول، القاعدة، العناوين) ولا تكرّرها.
 import { login, q, db, L, N, POC, USERS, sleep } from '../t2/lib.mjs'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -12,6 +13,11 @@ export const HERE = import.meta.dirname
 export const RES = resolve(POC, 'results/auto'); mkdirSync(RES, { recursive: true })
 export const gaps = () => JSON.parse(readFileSync(resolve(HERE, 'known-gaps.json'), 'utf8'))
 const pdfPages = (raw) => Number(/^Pages:\s+(\d+)/m.exec(execFileSync('pdfinfo', ['-'], { input: raw, encoding: 'utf8' }))?.[1] ?? 0)
+/** أهو كسرُ صفحةٍ وحده؟ المبالغُ وأرقامُ المستندات وكلُّ رقمٍ يُقرأ من الورقتين (auto/pdf_same.py). وبلا بايثون فيه مكتباتُها يبقى الفرقُ فرقًا */
+export function onlyBreak(l, n) {
+  const dir = mkdtempSync(resolve(tmpdir(), 'pdf-')), PY = process.env.C15_PYTHON ?? resolve(process.env.HOME ?? '/', 'venv/bin/python3')
+  try { writeFileSync(`${dir}/l.pdf`, l); writeFileSync(`${dir}/n.pdf`, n); execFileSync(PY, [resolve(POC, 'auto/pdf_same.py'), `${dir}/l.pdf`, `${dir}/n.pdf`], { stdio: 'pipe' }); return true } catch { return false } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 export const sha = (s) => createHash('sha256').update(s).digest('hex').slice(0, 16)
 
 // ── الدخول (مخبوءٌ لكلّ مستخدم) ──
@@ -149,8 +155,8 @@ export function compareResponses(l, n, gp, { noGaps = false } = {}) {
     // hostUnify كما في الترويسات والموقع: رابطٌ إلى الخادم نفسه (صفحة 409 للتصدير) يحمل منفذ كلٍّ منهما
     const norm = (t) => hostUnify(t).replace(/(name="_token" value=")[^"]+/g, '$1«t»').replace(/(csrf-token" content=")[^"]+/g, '$1«t»').replace(/nonce="[^"]+"/g, 'nonce="«n»"')
     if (l.sheet && n.sheet) { const d = sheetDiff(l.sheet, n.sheet); if (d) diffs.push({ path: 'sheet', laravel: d.slice(0, 300), node: '' }) }
-    // ملفّا PDF من محرّكين: بايتاتُهما لا تتطابق أبدًا. هنا عددُ الصفحات وحده (وصفحةٌ واحدةٌ فرقًا في الطويل كقاعدة c15/policy.mjs)؛ والمحتوى والمبالغُ والصورةُ يقارنها c15
-    else if (sha(norm(l.text)) !== sha(norm(n.text)) && l.raw && n.raw && l.ctype === 'application/pdf' && n.ctype === 'application/pdf') { const [a, b] = [l, n].map((r) => pdfPages(r.raw)); if (!a || !b || Math.abs(a - b) > (a >= 5 ? 1 : 0)) diffs.push({ path: 'pdf-pages', laravel: a, node: b }) }
+    // ملفّا PDF من محرّكين: بايتاتُهما لا تتطابق أبدًا. هنا عددُ الصفحات وحده (وصفحةٌ واحدةٌ فرقًا في الطويل كقاعدة c15/policy.mjs، وفي القصير إن تساوت مبالغُه وأرقامُه: onlyBreak)؛ والمحتوى والمبالغُ والصورةُ يقارنها c15
+    else if (sha(norm(l.text)) !== sha(norm(n.text)) && l.raw && n.raw && l.ctype === 'application/pdf' && n.ctype === 'application/pdf') { const [a, b] = [l, n].map((r) => pdfPages(r.raw)); if (!a || !b || (Math.abs(a - b) > (a >= 5 ? 1 : 0) && !(Math.abs(a - b) === 1 && onlyBreak(l.raw, n.raw)))) diffs.push({ path: 'pdf-pages', laravel: a, node: b }) }
     else if (sha(norm(l.text)) !== sha(norm(n.text))) diffs.push({ path: 'body-html', laravel: `${l.bytes}B`, node: `${n.bytes}B` })
   }
   return { diffs, orderOnly }

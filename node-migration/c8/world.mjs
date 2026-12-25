@@ -162,6 +162,16 @@ async function orders() {
   for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-b-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
   for (const o of await q("select client_uuid as u, number, total from orders where client_uuid in ('c8-b-trip', 'c8-v-trip')")) id[`total_${o.u.slice(3)}`] = Number(o.total)
   for (const [k, name] of [['bq_b', 'بوتيك C8 بالبند'], ['bq_v', 'بوتيك C8 رحلة']]) id[k] = Number((await q('select id from boutiques where name = $1', [name]))[0].id)
+  for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-w-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
+  for (const [k, name] of [['lama', 'بوتيك C8 لمى'], ['reem', 'بوتيك C8 ريم'], ['bag', 'بوتيك C8 بضريبة']]) id[`bq_${k}`] = Number((await q('select id from boutiques where name = $1', [name]))[0].id)
+  // المختبر: لكلّ طلبٍ مفوتَرٍ فاتورتُه وبنودُها بترتيب بنوده
+  if (process.env.C8_POLICIES) {
+    for (const [k, name] of [['gem', 'C8 خرزة الرحلة'], ['bag', 'C8 حقيبة ريم']]) id[`g_${k}`] = Number((await q('select id from products where business_id = 1 and name = $1', [name]))[0].id)
+    { const [s] = await q("select (select last_value::int + 1 from customer_invoices_id_seq) as inv, (select last_value::int + 1 from customer_invoice_items_id_seq) as item"); id.next_invoice = s.inv; id.next_invoice_item = s.item }
+    // جردٌ معتمَدٌ مشغَّلٌ للفرع الأوّل يبدأ غدًا بحساب الفاتورة: فما كُتب اليوم سبقه
+    id.count_sql = `insert into stock_counts (business_id, branch_id, status, started_at, approved_at, activated_at, created_at, updated_at) values (1, ${id.b1}, 'approved', now() + interval '1 day', now(), now(), now(), now())`
+    for (const o of await q("select o.client_uuid as u, o.id, o.number, o.total, l.customer_invoice_id as inv, (select array_agg(i.id order by i.order_item_id) from customer_invoice_items i where i.customer_invoice_id = l.customer_invoice_id and i.order_item_id is not null and i.parent_item_id is null) as lines from orders o left join customer_invoice_orders l on l.order_id = o.id where o.client_uuid like 'c8-_-inv%' or o.client_uuid like 'c8-v-inc%'")) { const k = o.u.slice(3); Object.assign(id, { [`n_${k}`]: o.number, [`o_${k}`]: Number(o.id), [`total_${k}`]: Number(o.total), [`inv_${k}`]: Number(o.inv), [`l_${k}`]: o.lines?.map(Number) }) }
+  }
   { const [s] = await q("select last_value::int + 1 as next from boutique_returns_id_seq"); id.next_back = s.next } // الأساسُ يعيد التسلسل، فالإشعارُ الأوّل رقمُه معلوم
   for (const k of ['v-one', 'v-many', 'v-trip', 'v-tripcut', 'v-tripgone', 'v-tripstay']) { const [r] = await q('select o.number, i.id from orders o join order_items i on i.order_id = o.id where o.client_uuid = $1 order by i.boutique_id is null, i.id', [`c8-${k}`]); id[`n_${k}`] = r.number; id[`i_${k}`] = Number(r.id) }
   for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit', 'q-due', 'q-cheque', 'q-cut', 'q-cutall', 'q-addon', 's-twotoy']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }

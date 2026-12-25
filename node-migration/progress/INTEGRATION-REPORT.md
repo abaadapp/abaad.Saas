@@ -102,9 +102,9 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 ## Final round (13) — COMPLETE, code `3b93a2cec`, reruns on later commits
 
-### Strict count, 2026-12-25 19:35 UTC: 644 of 1,016
+### Strict count, 2026-12-25 19:28 UTC: 644 of 1,016
 
-c16 passed in its second rerun (code `c1cda3139` line, Laravel `de09eba76`): **43 of 43 steps green**, 33 in the first run and 10 in a rerun. Since 17:55 also counted: C14's conversations, C5's CRM, C2's platform reports, C10's logout (finished mutation runs the counter had not seen). 324 rows wait for a finished mutation run, 14 partial501, 8 closed as shipped, 3 not reached by a counted step, 23 without a row. #492 (v6.764) and its Node half are in.
+c16 passed in its second rerun (code `daba5efb0`, Laravel `de09eba76`): **43 of 43 steps green**, 33 in the first run and 10 in a rerun. Since 17:55 also counted: C14's conversations, C5's CRM, C2's platform reports, C10's logout (finished mutation runs the counter had not seen). 324 rows wait for a finished mutation run, 14 partial501, 8 closed as shipped, 3 not reached by a counted step, 23 without a row. #492 (v6.764) and its Node half are in.
 
 ### Strict count, 2026-12-25 17:55 UTC (superseded)
 

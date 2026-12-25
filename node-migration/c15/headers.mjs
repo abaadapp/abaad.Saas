@@ -12,8 +12,11 @@ export const keep = (name, l, n) => { mkdirSync(EDGE, { recursive: true }); cons
 /** ما يضيفه الناقلُ لا التطبيق. و‎x-t4-auth‎ ترويسةُ تشخيصٍ من حارس T4 المشترك ليست في Laravel (PROGRESS-C15 §7) */
 const CARRIER = new Set(['date', 'host', 'connection', 'keep-alive', 'transfer-encoding', 'content-length', 'x-powered-by', 'x-request-id', 'etag', 'accept-ranges', 'set-cookie', 'server', 'x-t4-auth'])
 const same = (k, v) => v === undefined || v === null ? null : k === 'cache-control' ? v.split(/,\s*/).sort().join() : k === 'content-type' ? v.toLowerCase() : k === 'retry-after' || k === 'x-ratelimit-reset' ? '«n»' : k === 'location' ? v.replace(/^https?:\/\/[^/]+\/?/, '/') : k === 'vary' ? v.toLowerCase().split(/,\s*/).sort().join() : v.replace(/nonce-[\w-]+/, 'nonce')
-export function headerDiff(l, n) {
-  const out = []
+/** قرارُ المالك ج٤-٩: ترويساتُ الأمان على كلّ ردٍّ في Node. فما خرج من Laravel بلا الثلاث معًا (الزائرُ والموقوفُ قبل الوسيط) يُطلَب في Node بقيمه، ويسقط ما نقص أو خالف */
+const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN' }
+export const owed = (l) => (Object.keys(SAFE).every((k) => l[k] === undefined) ? { ...l, ...SAFE } : l)
+export function headerDiff(laravel, n) {
+  const out = [], l = owed(laravel)
   for (const k of new Set([...Object.keys(l), ...Object.keys(n)])) if (!CARRIER.has(k) && same(k, l[k]) !== same(k, n[k])) out.push(`${k}: ${l[k]} ≠ ${n[k]}`)
   return out
 }

@@ -61,7 +61,8 @@ function footer(job: Extract<Job, { kind: 'sheet' }>): string {
 /**
  * الافتراضيُّ الذي يبدأ منه mPDF (Css/DefaultCss) بدل افتراضيّ المتصفّح — تسبق أنماطَ القالب فتغلبها أنماطُه.
  * وأهمُّه: خليّةُ الجدول سطرُها 1.2 لا ترث سطرَ المتن. والمستندُ بلا doctype عمدًا: في هذا الوضع لا يرفع السطرَ إلّا حرفٌ فيه
- * (لا «دعامة» بخطّ الخليّة)، وهو حسابُ mPDF. القياسُ في docs/PDF-CUTOVER.md §الفروق.
+ * (لا «دعامة» بخطّ الخليّة)، وهو حسابُ mPDF. وصفٌّ لا يُقصّ على حافّة الصفحة،
+ * وصفُّ عناوينَ لا يُترك في آخرها وأرقامُه في التالية («إجمالي الدخل» عن مبلغه): قوالبُ التقارير لا تقولهما (c15/rule.py). القياسُ في docs/PDF-CUTOVER.md §الفروق.
  */
 const BASE = `
 html,body{margin:0;padding:0}
@@ -70,7 +71,8 @@ table{line-height:1.2;font-size:inherit;font-weight:inherit;font-style:inherit;c
 .abaad-qr{display:inline-block;vertical-align:bottom}
 .abaad-w,.abaad-max td,.abaad-max th{white-space:nowrap}
 .abaad-break td,.abaad-break th,.abaad-break .abaad-w{overflow-wrap:anywhere!important;white-space:normal!important}
-thead,tfoot{break-inside:avoid}
+thead,tfoot,tr:not(:has(table)){break-inside:avoid}
+tr:has(>th):not(:has(>td)){break-after:avoid}
 `
 export type Prepared = { html: string; widthPx: number; heightPx: number; close: boolean; mark: string }
 export function prepare(job: Job): Prepared {

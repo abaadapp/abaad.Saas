@@ -24,7 +24,7 @@ export class WhatsAppPacks {
 if (!R.same(R.prop($pack, "status"), WhatsAppPacks.REQUESTED)) {
 return $pack;
 }
-return (await DB.transaction((async () => { let $invoice: any; $invoice = (await Invoice.query().create(R.m(["number", (await Billing.nextNumber())], ["business_id", R.prop($pack, "business_id")], ["plan_id", null], ["amount", R.num(R.prop($pack, "amount"))], ["issued_at", F.now()], ["status", Billing.UNPAID], ["kind", Billing.KIND_MESSAGES], ["note", (R.s((await R.prop($pack, "messages"))) + " رسالة واتساب")])));
+return (await DB.transaction((async () => { let $invoice: any; $invoice = (await Invoice.query().create(R.m(["number", (await Billing.nextNumber(R.int(R.prop($pack, "business_id"))))], ["business_id", R.prop($pack, "business_id")], ["plan_id", null], ["amount", R.num(R.prop($pack, "amount"))], ["issued_at", F.now()], ["status", Billing.UNPAID], ["kind", Billing.KIND_MESSAGES], ["note", (R.s((await R.prop($pack, "messages"))) + " رسالة واتساب")])));
 (await PlatformPaper.freeze($invoice, "messages", R.l(R.m(["type", "messages"], ["code", "messages"], ["unit", R.num(R.prop($pack, "amount"))], ["recurring", false], ["name", (await PlatformPaper.worded("حزمة رسائل واتساب — :n رسالة", R.m(["n", (await R.prop($pack, "messages"))])))]))));
 (await R.call($pack, "update", [R.m(["status", WhatsAppPacks.INVOICED], ["invoice_id", R.prop($invoice, "id")])]));
 (await Activity.log("created", ("أُصدرت فاتورة حزمة رسائل: " + R.s(R.prop($invoice, "number"))), R.m(["business_id", null], ["subject_id", R.prop($pack, "business_id")], ["subject_type", "business"])));

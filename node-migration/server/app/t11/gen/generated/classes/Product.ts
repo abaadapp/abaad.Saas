@@ -36,6 +36,11 @@ return R.prop(this, "quantity");
 return R.call(R.call(this, "hasMany", ["App\\Models\\RecipeItem"]), "orderBy", ["id"]);
   }
 
+  scopeNeedsStockAlert($query: any): any {
+
+return R.call(R.call($query, "where", ["tracks_stock", true]), "whereColumn", ["quantity", "<", "alert_qty"]);
+  }
+
   sellingPrice(): any {
 
 return F.round((R.num(R.prop(this, "price")) * (1 - R.div(R.num(R.call(this, "discountRate", [])), 100))), 3);

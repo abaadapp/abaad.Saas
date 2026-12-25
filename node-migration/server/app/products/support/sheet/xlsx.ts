@@ -135,7 +135,8 @@ function saved(c: Node): Cell {
   if (type === 'e') return v === '#VALUE!' && c.attrs.vm !== undefined ? '#SPILL!' : v
   return type === 'str' || type === 'inlineStr' || !isNumericText(v) ? text(v) : toNumber(v)
 }
-const on = (s?: string) => s !== undefined && ['1', 'true', 'on'].includes(s.toLowerCase())
+/** BaseParserClass::boolean: أيُّ عددٍ غير «0»، وإلّا ‎true‎ أو ‎TRUE‎ وحدهما */
+const on = (s?: string) => s !== undefined && (isNumericText(s) ? s !== '0' : s === 'true' || s === 'TRUE')
 /**
  * ما وُصف من الأعمدة (‎ColumnAndRowAttributes‎ بالمرشّح ‎SheetFilter‎): أبعدُ عمودٍ له عرضٌ أو إخفاءٌ أو طيٌّ يدخل في عرض الجدول ولو فرغت خاناته. ويُسأل المرشّحُ
  * عن كلّ عمودٍ في كلّ صفّ، فما وُصف بعد العمود 100 يُعدّ خلايا زائدة، ويردّ Laravel ملفًّا صغيرًا به.
@@ -144,10 +145,12 @@ function describe(sheet: Node | undefined, bounds: Bounds): number {
   const cols = children(child(sheet, 'cols'), 'col'), columns = new Set<number>(), rows = new Set<number>()
   let row = 0, width = 1
   for (const { attrs } of children(child(sheet, 'sheetData'), 'row')) rows.add((row = attrs.r === undefined ? row + 1 : Number.parseInt(attrs.r, 10)))
+  const span = (a: Record<string, string>) => [Number.parseInt(a.min, 10), Number.parseInt(a.max, 10)]
+  if (cols.some(({ attrs }) => Math.max(...span(attrs)) > 16_384)) throw new Unreadable('column out of range') // ولو لا صفَّ فيه، وقبل الحدود
   if (!cols.length || !rows.size) return 1
   for (const { attrs: a } of cols) {
-    const from = Number.parseInt(a.min, 10), max = Number.parseInt(a.max, 10), to = max === 16384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
-    for (let i = from; i <= to && i <= 16384; i++) columns.add(i)
+    const [from, max] = span(a), to = max === 16384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
+    for (let i = from; i <= to; i++) columns.add(i)
     if (a.width !== undefined || on(a.hidden) || on(a.collapsed) || Number.parseInt(a.outlineLevel ?? '0', 10) > 0) width = Math.max(width, to)
   }
   const far = [...columns].filter((i) => i > LIMITS.columns)
@@ -162,7 +165,7 @@ function table(sheet: Node | undefined, strings: string[], bounds: Bounds): Tabl
   const t: Table = { rows: [], width: 1, formulas: new Set() }, masters = new Map<string, { row: number; col: number; formula: string }>()
   for (const [i, line] of children(child(sheet, 'sheetData'), 'row').entries())
     for (const [j, c] of children(line, 'c').entries()) {
-      const at = c.attrs.r ? /^\$?([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attrs.r) : ['', '', String(i + 1)]
+      const at = c.attrs.r ? /^([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attrs.r) : ['', '', String(i + 1)]
       if (!at) throw new Unreadable('Invalid cell coordinate')
       const row = Number(at[2]), col = at[1] ? columnIndex(at[1].toUpperCase()) : j + 1
       const f = c.attrs.t === 's' ? undefined : child(c, 'f'), sharing = f?.attrs.t?.toLowerCase() === 'shared'
@@ -174,13 +177,20 @@ function table(sheet: Node | undefined, strings: string[], bounds: Bounds): Tabl
         else if (allowed) formula = shift(master.formula, row - master.row, col - master.col)
       }
       if (!allowed) continue
-      if (row < 1 || row > 1_048_576 || col > 16_384) throw new Unreadable('cell out of range')
+      if (row > 1_048_576 || col > 16_384) throw new Unreadable('cell out of range')
       let v = formula === null ? value(c, strings) : saved(c)
-      if (formula !== null && (v === null || v === '')) v = text(formula)
+      if (formula !== null && (v === null || v === '')) {
+        if (row === 0) throw new Unreadable('Row and Column Ids must be positive integer values')
+        v = text(formula)
+      }
       // الخانةُ الفارغة خانةٌ: تمدّ عرضَ الجدول وطولَه. والحدودُ ترى نصَّ الصيغة
-      ;(t.rows[row - 1] ??= [])[col - 1] = v
-      t.width = Math.max(t.width, col)
-      t.formulas[formula === null ? 'delete' : 'add'](`${row},${col}`)
+      // ‎A0‎ يُقبل عنوانًا ولا مكانَ له في الجدول؛ و‎B01‎ خليّةٌ غيرُ ‎B1‎: تمدّ الجدولَ ولا تُقرأ قيمتُها
+      if (row > 0) {
+        const line = (t.rows[row - 1] ??= [])
+        line[col - 1] = at[2][0] === '0' ? (line[col - 1] ?? null) : v
+        t.width = Math.max(t.width, col)
+      }
+      t.formulas[formula === null ? 'delete' : 'add'](`${at[2]},${col}`)
       bounds.seen(row - 1, col - 1, formula ?? (typeof v === 'object' && v ? 1 : typeof v === 'bigint' ? 1 : (v as string | number | boolean | null)))
     }
   t.width = Math.max(t.width, describe(sheet, bounds))

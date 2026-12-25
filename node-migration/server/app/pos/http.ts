@@ -289,6 +289,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
       await touch(c.device)
     }
   }
+  if (bound) (c.http as any).tillBranch = Number(bound) // ‎Demo::bindTillBranch‎: يقرؤه سياقُ الصفحة المشترك (shell/shared_props)
   const id = Math.trunc(Number(bound ?? session.current_branch ?? 0)) || 0
   if (id > 0 && (await exists('select 1 from branches where id = $1 and business_id = $2 and deleted_at is null', [id, c.bid]))) c.branchId = id
   const first = c.branchId ?? (await db.query('select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [c.bid])).rows[0]?.id

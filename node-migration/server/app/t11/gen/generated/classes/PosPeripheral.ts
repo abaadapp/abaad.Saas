@@ -1,6 +1,6 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
-import { R } from '../../runtime/index.js'
+import { R, F } from '../../runtime/index.js'
 
 export class PosPeripheral extends R.Model {
   static fqcn = "App\\Models\\PosPeripheral"
@@ -10,6 +10,12 @@ export class PosPeripheral extends R.Model {
   business(): any {
 
 return R.call(this, "belongsTo", ["App\\Models\\Business"]);
+  }
+
+  static async receiptAmong($peripherals: any): Promise<any> {
+let $printers: any; 
+$printers = R.call(R.call(R.call(F.collect($peripherals), "filter", [(($p: any): any => (R.t(R.prop($p, "active")) && R.same(R.prop($p, "type"), PosPeripheral.PRINTER)))]), "sortBy", ["id"]), "values", []);
+return ((await R.call($printers, "first", [(($p: any): any => R.prop($p, "is_receipt_printer"))])) ?? (await R.call($printers, "first", [])));
   }
 }
 R.register(PosPeripheral)

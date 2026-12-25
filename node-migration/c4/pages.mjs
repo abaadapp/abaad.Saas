@@ -31,6 +31,9 @@ await world([...ACTORS, 'node:super'], async () => {
         let diffs = await pair()
         // «منذ 5 ثوانٍ» بين طلبين عبرا الثانية: يُعاد الزوجُ حين لا يختلف إلّا هذا
         for (let k = 0; k < 3 && diffs.length && diffs.every((d) => /\.(ago|time)$/.test(d.path)); k++) diffs = await pair()
+        // وجهازٌ بطيءٌ لا يجيب الاثنان في ثانيةٍ واحدة: ثانيةٌ إلى ثلاثٍ بعدُ في Node (وهو المسؤولُ ثانيًا) مرورُ الوقت نفسِه، وما سواها فرق
+        const seconds = (v) => Number(/^"?(?:منذ (\d+) (?:ثانية|ثوان)|(\d+) seconds? ago)/.exec(v ?? '')?.slice(1).find(Boolean) ?? NaN)
+        diffs = diffs.filter((d) => { const gap = seconds(d.node) - seconds(d.laravel); return !(/\.(ago|time)$/.test(d.path) && gap >= 1 && gap <= 3) })
         if (diffs.length) bad.push({ who, locale, path, xhr, diffs: diffs.slice(0, 5) })
       }
     }

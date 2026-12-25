@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mails, sink } from '../c10/sink.mjs'
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { unzip } from '../c2/unzip.mjs'
 import { actor, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const bcrypt = createRequire(resolve(import.meta.dirname, '../server/package.json'))('bcryptjs')
@@ -23,7 +24,7 @@ let began = 0
 const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.round((at - to) / DAY), rest = at - days * DAY; return rest >= from && rest <= to ? days : null }
 /** `hourly` ‏(سيناريو العرض التجريبيّ): لحظةٌ كُتبت «الآن ناقص ن ساعة» */
 let hourly = false
-const hour = (v) => { const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 72 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
+const hour = (v) => { if (/:[0-5][05]:00$/.test(v)) return v /* موعدٌ مبذورٌ بعينه (10:15:00) لا «الآن ناقص ساعات» */; const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 72 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
 const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
@@ -120,12 +121,12 @@ export async function side(baseUrl, def) {
   if (def.opens) { const [u] = await q('select password from users where email = $1', [def.opens[0]]); replies.push({ status: 200, headers: {}, text: '', page: null, json: { opens: bcrypt.compareSync(def.opens[1], u.password.replace(/^\$2y/, '$2b')) } }) }
   const sessions = {}
   for (const who of new Set(def.steps.filter((s) => s.path || s.parallel).flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, said, sessions, ...(await delta()), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
+  return { replies, said, sessions, ...(await delta()), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, entered: def.entered ? (await q(def.entered)).map((r) => ({ user_id: r.user_id, payload: clean(JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8'))) })) : null }
 }
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
-export const run = again(async (def) => compare(def, await side(L, def), await side(N, def)))
+export const run = again(async (def) => { const l = await side(L, def), n = await side(N, def); return raced(def, compare(def, l, n), async () => compare(def, await side(L, def), n)) })
 /** رموزُ الروابط والمعرّفاتُ العشوائيّة ووقتُ «الآن» في ردود JSON: يُقارَن موضعُها وطولُها لا قيمتُها */
 function settle(r) {
   if (r?.page?.props?.notifications?.items) for (const i of r.page.props.notifications.items) i.time = String(i.time).replace(/^(منذ|قبل)[^·]*|^[^·]* ago/, '«منذ»') // وقتُ الجرس النسبيّ يبرهنه T12، وثوانيه لا تتطابق بين تشغيلين
@@ -176,6 +177,7 @@ export function compare(def, l, n) {
   if (!def.anyOrder && !def.either) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', JSON.parse(canon(loose(l.rows, def.ignore))), JSON.parse(canon(loose(n.rows, def.ignore))))
   else { for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null); if (!diffs.length) for (const t of new Set([...Object.keys(l.texts), ...Object.keys(n.texts)])) eq(`نصّ ${t}`, l.texts[t] ?? null, n.texts[t] ?? null) }
+  diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: [...(def.ignore ?? []), ...(def.mask ?? [])], without: def.without, drop: def.archiveRace ? (t, r) => t === 'activity_logs' && ARCHIVE_RACE.test(r.description) : null, mask: (t, r) => (r.mime === 'application/pdf' && r.kind ? { ...r, size: 0, sha256: '«بصمة»', path: r.path?.replace(/-[0-9a-f]{16}-[0-9a-f]{8}(?=\.pdf$)/, '-«بصمة»') } : r) }))
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('الجلسةُ الجديدة', l.entered, n.entered)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })

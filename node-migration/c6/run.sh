@@ -35,7 +35,7 @@ trap undo EXIT
 python3 c9/hooks.py
 # ثابتُ عنوان Paymob منفذٌ مغلقٌ في المرجع (C13): هنا بديلُ C9 المحلّيّ، ويُعاد مع ما أُعيد
 sed -i "s#'http://127.0.0.1:9'#'http://127.0.0.1:8980/oman.paymob.com'#" laravel-ref/app/Support/Store/Paymob.php
-curl -s -m 2 -o /dev/null http://127.0.0.1:8980/__calls || { node c9/stub.mjs > c6/results/c9-stub.log 2>&1 & stub=$!; sleep 1; }
+curl -s -m 2 -o /dev/null http://127.0.0.1:${C9_STUB_PORT:-8980}/__calls || { node c9/stub.mjs > c6/results/c9-stub.log 2>&1 & stub=$!; sleep 1; }
 bash c6/servers.sh start > /dev/null
 step store-intents node c6/store_intents.mjs
 lint() { (cd server && node --import=@poppinss/ts-exec ../c6/lint.mjs); }; step lint lint

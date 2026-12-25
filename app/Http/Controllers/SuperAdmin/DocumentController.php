@@ -12,6 +12,7 @@ use App\Support\Billing;
 use App\Support\DocumentForms;
 use App\Support\Pagination;
 use App\Support\PlatformDocuments;
+use App\Support\Refusal;
 use App\Support\Search;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -163,7 +164,7 @@ class DocumentController extends Controller
         try {
             $doc = PlatformDocuments::issue($request->user(), $data);
         } catch (RuntimeException $e) {
-            return back()->withInput()->withErrors(['document' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['document' => Refusal::message($e)]);
         }
 
         return redirect()->route('super-admin.documents.show', $doc->id)

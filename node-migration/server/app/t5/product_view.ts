@@ -191,7 +191,7 @@ async function componentOptions(bid: number, exclude: number | null) {
   return (await db.query(`select id, name, sku, cost, quantity from products where business_id = $1 and deleted_at is null ${exclude ? 'and id <> $2' : ''} and id not in ${recipeOwners(bid)} order by name`, exclude ? [bid, exclude] : [bid])).rows
     .map((p: any) => ({ value: Number(p.id), label: optLabel(p), cost: Number(p.cost), quantity: phpInt(p.quantity) }))
 }
-async function stockItemOptions(bid: number, locale: string) {
+export async function stockItemOptions(bid: number, locale: string) {
   const linkable = (await duesActive(bid)) && !(await vatEnabled(bid))
   return (await db.query(`select p.id, p.name, p.sku, p.quantity, p.boutique_id, p.price, b.name as bq_name, b.name_en as bq_name_en from products p left join boutiques b on b.id = p.boutique_id where p.business_id = $1 and p.deleted_at is null and p.id not in ${recipeOwners(bid)} order by p.name`, [bid])).rows
     .map((p: any) => ({
@@ -200,7 +200,7 @@ async function stockItemOptions(bid: number, locale: string) {
       boutique_name: p.boutique_id === null ? null : locale === 'en' ? p.bq_name_en || p.bq_name : p.bq_name, price: Number(p.price),
     }))
 }
-async function productOptions(bid: number) {
+export async function productOptions(bid: number) {
   return (await db.query('select id, name, sku from products where business_id = $1 and deleted_at is null order by name', [bid])).rows.map((p: any) => ({ value: Number(p.id), label: optLabel(p) }))
 }
 

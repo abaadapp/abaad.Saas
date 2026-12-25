@@ -24,7 +24,7 @@ function planOf(now, meta) {
         // تبديلُ صفّين لا يفترقان في شيءٍ آخر، أو جهازَي مستخدمٍ واحد، ترتيبُ وصولٍ آخر لا خطأ: يُختار زوجٌ مختلف، وإلّا فلا تبديل
         const a = rows.find((r) => r[c] != null), rest = (r) => JSON.stringify(Object.entries(r).filter(([k]) => k !== 'id' && k !== c && !/_at$/.test(k)))
         const b = rows.find((r) => r[c] != null && r[c] !== a[c] && rest(r) !== rest(a) && !(/device/.test(c) && r.user_id === a.user_id))
-        if (b) plan.push({ kind: 'link', name: `${t}.${c} مبدَّل بين صفّين`, sql: `update "${t}" x set "${c}" = (select y."${c}" from "${t}" y where y.id in (${a.id},${b.id}) and y.id <> x.id) where id in (${a.id},${b.id}) and (select count(distinct "${c}") from "${t}" where id in (${a.id},${b.id})) = 2` })
+        if (b) plan.push({ kind: 'link', name: `${t}.${c} مبدَّل بين صفّين`, sql: `update "${t}" x set "${c}" = (select y."${c}" from "${t}" y where y.id in (${a.id},${b.id}) and y.id <> x.id) where id in (${a.id},${b.id}) and (select count(distinct "${c}") from "${t}" where id in (${a.id},${b.id})) = 2${/device/.test(c) && a.user_id ? ` and (select count(distinct user_id) from "${t}" where id in (${a.id},${b.id})) = 2` : '' /* ترتيبُ الوصول قد يجعلهما لمستخدمٍ واحد في هذا التشغيل */}` })
         const old = (P.prior[t] ?? []).find((r) => r[c] != null && r[c] !== a[c]) // رابطٌ إلى مستندٍ قديم
         if (old) plan.push({ kind: 'link', name: `${t}.${c} إلى صفٍّ قديم`, sql: `update "${t}" set "${c}" = ${old[c]} where id = ${a.id} and "${c}" <> ${old[c]}` })
       }
@@ -34,7 +34,7 @@ function planOf(now, meta) {
 }
 /** التفريغُ الرابع في كلّ مقارنة هو نهايةُ جانب Node */
 globalThis.__gateDump = async (orig, q, meta, exclude) => {
-  const n = P.calls++ // لا باقي قسمة: إعادةُ جانب Laravel (gateRace) تفريغاتٌ بعد الرابع، ولا تُفسَد
+  const n = P.side ? { laravel: 0, node: 2 }[P.side] + P.at++ : P.calls++ // c8 وc9: الجانبُ معلومٌ من نداء side، فيُحقن في كلّ تشغيلٍ لـNode ولا يُحقن في Laravel. وما سواهما بالعدّ: لا باقي قسمة: إعادةُ جانب Laravel (gateRace) تفريغاتٌ بعد الرابع، ولا تُفسَد
   if (P.mode && n === P.end && P.inject?.kind !== 'file') {
     if (P.mode === 'record') { const now = await orig(exclude); P.plan = planOf(now, await meta()); return now }
     const c = await q.connect()
@@ -85,13 +85,17 @@ registerHooks({ load(url, ctx, next) {
     if (rel.startsWith('c3/')) P.end = 2
     let s = readFileSync(OLD ? resolve(OLD, rel) : file, 'utf8'), k = 0
     s = s.replace(/^export async function (run|runOne)\(def/m, (_, f) => { k++; return `export const ${f} = (def) => globalThis.__gateRun(def, __run)\nasync function __run(def` })
+    if (!k) s = s.replace(/^export const run = (again\(.*\))$/m, (_, f) => { k++; return `const __run = ${f}\nexport const run = (def) => globalThis.__gateRun(def, __run)` })
     if (!k) s = s.replace(/^export const run = async \(def\) =>/m, () => { k++; return 'export const run = (def) => globalThis.__gateRun(def, __run)\nconst __run = async (def) =>' })
     if (rel === 'c10/runner.mjs') s = s.replace('const onDisk = () => (', 'const onDisk = () => globalThis.__gateFiles(')
+    if (/^c[89]\//.test(rel)) { const was = s; s = s.replace('export async function side(baseUrl, def) {\n', "export async function side(baseUrl, def) {\n  Object.assign(globalThis.__gate, { side: baseUrl === N ? 'node' : 'laravel', at: 0 })\n"); if (s === was) throw new Error('inject: side في ' + rel) }
+    // c8 لا يفرّغ القاعدة كلّها: يُفرَّغ هنا في الموضعين نفسيهما كي يُزرع الخطأُ قبل أن يقرأ
+    if (rel === 'c8/runner.mjs') s = s.replace('  base = await mark(def)\n', '  base = await mark(def); await state.dumpState()\n').replace('async function delta() {\n', 'async function delta() {\n  await state.dumpState()\n')
     if (k !== 1) throw new Error('inject: لا دالّة run في ' + rel)
     return { format: 'module', shortCircuit: true, source: s }
   }
   if (rel === 'c11/writes.mjs') { // يستدعي side وcompare بنفسه لا run
-    const s = readFileSync(file, 'utf8').replace("import { compare, print, side } from", "import { compare, print, run, side } from").replace(/const l = await side\(L, def\); for \(.*?\) \{ const r = compare\(.*?await side\(N, def\)\);/, '{ const r = await run(def);')
+    const s = readFileSync(file, 'utf8').replace(/import \{ (compare, print.*?side) \} from/, 'import { $1, run } from').replace(/const l = await side\(L, def\); for \(.*?\) \{ const r = compare\(.*?await side\(N, def\)\);/, '{ const r = await run(def);')
     if (!s.includes('await run(def)')) throw new Error('inject: c11/writes.mjs تغيّر')
     return { format: 'module', shortCircuit: true, source: s }
   }

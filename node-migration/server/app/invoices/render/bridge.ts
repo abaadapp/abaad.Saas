@@ -15,6 +15,7 @@ import { ctx, withCtx, type Ctx as Drawing } from '../../pdf/runtime/ctx.js'
 import { HttpException, Response, View } from '../../pdf/runtime/facades.js'
 import { Abort, type Ctx, type Reply } from '../../settings/http.js'
 import { amendSession } from '../../settings/session.js'
+import { permissionList } from '../../shell/permission_list.js'
 import { db } from '../../t4/env.js'
 import { all } from '../generated/models.js'
 import { CustomerPaymentLink } from '../generated/classes/CustomerPaymentLink.js'
@@ -33,6 +34,8 @@ for (const c of all) register(c)
 Object.assign(theirs, views)
 // ‎cast: encrypted‎ — مكتبةُ C15 تسأل السجلَّ عن كلّ صبٍّ لا تعرفه
 register({ fqcn: 'encrypted', from: (v: any) => decrypt(String(v)) })
+// ‎App\Casts\PermissionList‎ — بنقل C10 نفسِه: قائمةٌ رُمِّزت مرّتين في استعادةٍ قديمة تبقى قائمة
+register({ fqcn: 'App\\Casts\\PermissionList', from: (v: any) => fromJs(permissionList(v)) })
 const extra = JSON.parse(readFileSync(resolve(import.meta.dirname, '../generated/config.json'), 'utf8')), config = conf.config
 // قيمُ البيئة تُقرأ وقتَ الطلب لا وقتَ التوليد (c6/transpile.php ‏$live)
 const on = (key: string, fallback: string) => !['', '0', 'false', '(false)', 'empty', '(empty)', 'null', '(null)'].includes((env(key, fallback) ?? '').toLowerCase())

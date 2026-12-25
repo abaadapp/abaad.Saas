@@ -2,6 +2,7 @@
 import { behind } from './http.js'
 import * as expenseActions from './expenses/actions.js'
 import * as expenses from './expenses/index.js'
+import { store as expenseStore } from './expenses/store.js'
 import * as expenseTypes from './expenses/types.js'
 import * as imports from './import.js'
 import * as invoices from './invoices.js'
@@ -58,6 +59,7 @@ export default class PurchasesController {
   suppliersDestroy = behind(suppliers.destroy)
 
   expensesIndex = behind(expenses.index)
+  expensesStore = behind(expenseStore)
   expensesPaid = behind(expenseActions.pay)
   expensesScope = behind(expenseActions.scope)
   expensesDestroy = behind(expenseActions.destroy)

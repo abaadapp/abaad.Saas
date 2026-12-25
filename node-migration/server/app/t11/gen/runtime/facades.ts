@@ -12,6 +12,7 @@ import { snake, studly, query } from './eloquent.js'
 import { sniffMime } from '../../../core/validation/mime.js'
 import { conf } from '../conf.js'
 import { disposition } from '../ascii.js'
+import { decryptString, encryptString } from '../../../platform_accounts/support/crypt.js'
 
 export class HtmlString {
   static phpName = 'HtmlString'
@@ -435,14 +436,8 @@ export const Http = new Proxy(
     },
   }
 ) as any
-export const Crypt = new Proxy(
-  {},
-  {
-    get: () => {
-      throw new Error('C15: Crypt')
-    },
-  }
-) as any
+/** ‎Crypt‎ بمفتاح التطبيق — شيفرةُ C12 نفسُها */
+export const Crypt = { encryptString: (x: any) => encryptString(s(x)), decryptString: (x: any) => decryptString(s(x)) }
 export const Js = { from: (x: any) => new HtmlString(jsFrom(x)) }
 const jsFrom = (x: any): string =>
   typeof x === 'string'

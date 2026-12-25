@@ -1,11 +1,21 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { Boutique } from './Boutique.js'
 import { Order } from './Order.js'
 import { OrderItem } from './OrderItem.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class BoutiqueHistory {
   static fqcn = "App\\Support\\BoutiqueHistory"
+
+  static async archived($businessId: any): Promise<any> {
+let $all: any, $archived: any, $names: any, $activeNames: any; $businessId = R.int($businessId); 
+$all = (await R.call(Boutique.query().where("business_id", $businessId), "get", [R.l("id", "name", "name_en", "active")]));
+$archived = R.call($all, "where", ["active", false]);
+$names = (($rows: any): any => R.call(R.call($rows, "flatMap", [(($b: any): any => R.l(R.prop($b, "name"), R.prop($b, "name_en")))]), "filter", [(($n: any): any => (F.is_string($n) && ($n !== "")))]));
+$activeNames = R.call($names(R.call($all, "where", ["active", true])), "all", []);
+return R.m(["ids", R.call(R.call(R.call(R.call((await R.call($archived, "pluck", ["id"])), "map", [(($id: any): any => R.int($id))]), "sort", []), "values", []), "all", [])], ["names", R.call(R.call(R.call(R.call(R.call($names($archived), "reject", [(($n: any): any => F.in_array($n, $activeNames, true))]), "unique", []), "sort", []), "values", []), "all", [])]);
+  }
 
   static checks($businessId: any): any {
 let $own: any; $businessId = R.int($businessId); 

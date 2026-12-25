@@ -11,6 +11,7 @@ use App\Support\Demo;
 use App\Support\EmployeeAdvances;
 use App\Support\Ledger;
 use App\Support\Permissions;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -93,7 +94,7 @@ class EmployeeAdvanceController extends Controller
         try {
             $advance = EmployeeAdvances::grant($bid, $employee->id, (float) $data['amount'], $data['granted_on'], $data['note'] ?? null, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
+            return back()->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger']);
         }
 
         Activity::log('created', 'صرف سلفة لـ'.$employee->name.' بقيمة '.$advance->amount, ['subject_id' => $advance->id]);

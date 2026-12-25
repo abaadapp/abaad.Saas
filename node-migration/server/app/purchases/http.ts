@@ -56,6 +56,11 @@ function failed(ctx: HttpContext, status: number, message: string): never {
     .send(json ? phpJson({ message }) : message.replace(/</g, '&lt;'))
   throw new Sent()
 }
+/** جوابُ JSON بنصّه كما يرمّزه PHP: ‎5.0‎ لا ‎5‎ */
+export function jsonText(x: Tx, status: number, body: string): never {
+  x.http.http.response.status(status).header('content-type', 'application/json').send(body)
+  throw new Sent()
+}
 /** ClosedPeriod::render — ما لم يلتقطه المتحكّم */
 const closedPeriod = (ctx: HttpContext, message: string): Reply =>
   expectsJson((n) => ctx.request.header(n))
@@ -66,9 +71,9 @@ export function allow(x: Tx, ...actions: string[]): void {
   if (!actions.every((a) => x.may(PERM[a]))) throw new Abort(403)
 }
 /** ‎back()->withErrors([$field => …])‎ لما تلتقطه catch (RuntimeException) */
-export const refusal = (field: string, e: unknown, input = false): Reply => ({
+export const refusal = (x: Tx, field: string, e: unknown, input = false): Reply => ({
   back: true,
-  errors: { [field]: runtimeMessage(e) },
+  errors: { [field]: runtimeMessage(x, e) },
   ...(input ? {} : { input: false }),
 })
 

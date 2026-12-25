@@ -104,7 +104,7 @@ async function workbook(bid: number, locale: Locale): Promise<Buffer> {
 }
 export const exportXlsx = (ctx: HttpContext) =>
   open(ctx, 'admin.products.export.xlsx', { export: true }, async (e: Entered) => {
-    await logActivity(db, { user: e.user as any, http: ctx, impersonator: null, wrote: false }, 'report', 'صدّر قائمة المنتجات (Excel)')
+    await logActivity(db, { user: e.user as any, http: ctx, impersonator: e.impersonator, wrote: false }, 'report', 'صدّر قائمة المنتجات (Excel)')
     const book = await workbook(e.c.bid, e.c.locale)
     await stampLive(db, e.c.bid)
     ctx.response

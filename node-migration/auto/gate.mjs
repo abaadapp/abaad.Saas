@@ -43,6 +43,7 @@ export function gate(l, n, { parallel = false, ignore = [], frozen = false, tabl
         const timed = /timestamp/.test(l.meta[t].cols[c]) || (t === 'jobs' && /_at$/.test(c))
         if (timed) { if (done[c] !== x[c]) say(t, key(r), c, x[c], y[c]); continue }
         if (!/string|object/.test(typeof x[c])) continue
+        if (t === 'failed_jobs' && c === 'exception') continue // أثرُ المكدّس بلغة كلّ نظام: يحمل فيه Laravel نصَّ الاستعلام بأوقاته؛ وما يراه التاجر في أعمدته يُقارَن
         const [s, w] = [x[c], y[c]].map((v) => (typeof v === 'string' ? v : JSON.stringify(v))), [p, q] = [s, w].map((v) => [...(v.match(STAMP) ?? []), ...(v.match(EPOCH) ?? [])])
         if (p.length !== q.length) { if (p.length + q.length) say(t, key(r), c, p.join(' '), q.join(' ')); continue }
         p.forEach((v, i) => { if (v !== q[i] && !(apart(v, q[i]) <= slack + (byMinute(v) ? 60000 : 0))) say(t, key(r), c, v, q[i]) })
@@ -61,8 +62,15 @@ export async function gateRace(l, n, o, again, tries = 6) {
   for (let i = 0; i < tries; i++) if (!gate(await again(), n, o).length) { console.log(`# ${o.def?.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return [] }
   return first
 }
+/** مثلُها لمشغّلٍ حكمُه متزامن (c5 وc12): إن كانت فروقُ الروابط وحدَها هي الباقية، يُعاد جانبُ Laravel ويُحكم من جديد بكلّ شروط المشغّل */
+export async function raced(def, verdict, again, tries = 6) {
+  const linksOnly = (r) => !r.ok && r.diffs.length && r.diffs.every((d) => /^رابط /.test(d.what))
+  if (!linksOnly(verdict)) return verdict
+  for (let i = 0; i < tries; i++) { const r = await again(); if (r.ok) { console.log(`# ${def.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); return r } }
+  return verdict
+}
 /** معرّفاتُ المتسابقين إن اختلف فاعلو الخطوة المتزامنة، وإلّا null: «‎cashier_a@till1‎» و«‎second:cashier_a‎» صاحبُهما cashier_a@poc.test */
 function racers(def, people) {
   const who = (def?.steps ?? []).flatMap((s) => (s?.parallel ?? []).map((x) => x.as ?? s.as ?? def.as)).filter((x) => typeof x === 'string')
-  return new Set(who).size > 1 ? { ids: [...new Set(who.map((x) => people[x.split('@')[0].split(':').pop()]).filter((x) => x != null))], count: who.length } : null
+  return new Set(who).size > 1 ? { ids: [...new Set(who.map((x) => people[x.split('@')[0].split(':').pop()]).filter((x) => x != null))] } : null
 }

@@ -308,7 +308,7 @@ continue L11;
 L12: for (($day = R.call(R.call($from, "copy", []), "addDays", [3])); R.t(R.call($day, "lte", [this.today])); R.call($day, "addWeek", [])) {
 (await this.at(R.call(R.call($day, "copy", []), "setTime", [9, 30]), "طلب توريد", (async () => (await this.reorder()))));
 }
-L13: for (($day = R.call(R.call($from, "copy", []), "next", [Carbon.THURSDAY])); R.t(R.call($day, "lte", [this.today])); R.call($day, "addWeek", [])) {
+L13: for (($day = (await R.call(R.call($from, "copy", []), "next", [Carbon.THURSDAY]))); R.t(R.call($day, "lte", [this.today])); R.call($day, "addWeek", [])) {
 (await this.at(R.call(R.call($day, "copy", []), "setTime", [18, 30]), "إيداع الصندوق", (async () => (await this.deposit()))));
 }
 $count = R.int(R.at(this.size, "orders"));

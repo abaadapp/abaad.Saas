@@ -34,3 +34,5 @@ export async function drawOffline(c: { locale: string; userId?: number | null; d
     return Buffer.isBuffer(body) ? body : Buffer.from(s(body))
   })
 }
+/** عند إيقاف الخادم: يُغلق المتصفّحُ إن كان شُغّل (start/shutdown.ts) */
+export const stopEngine = async (): Promise<void> => { await engine?.stop() }

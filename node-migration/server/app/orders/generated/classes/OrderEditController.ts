@@ -4,6 +4,7 @@ import { Controller } from '../../../invoices/generated/classes/Controller.js'
 import { OrderItem } from './OrderItem.js'
 import { OrderItemAddon } from './OrderItemAddon.js'
 import { OrderCorrection } from './OrderCorrection.js'
+import { Refusal } from '../../../invoices/generated/classes/Refusal.js'
 import { Demo } from './Demo.js'
 import { NotesAndEdits } from './NotesAndEdits.js'
 import { Order } from './Order.js'
@@ -54,7 +55,7 @@ export class OrderEditController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['quantity', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['quantity', Refusal.message($e)])])
       } else throw err
     }
     return R.call(F.back(), 'with', [
@@ -112,7 +113,7 @@ export class OrderEditController extends Controller {
     let $message: any
     $message = R.isA($e, 'Illuminate\\Validation\\ValidationException')
       ? R.s(await R.call(R.call(F.collect(R.call($e, 'errors', [])), 'flatten', []), 'first', []))
-      : R.call($e, 'getMessage', [])
+      : Refusal.message($e)
     return R.call(F.back(), 'withErrors', [R.m(['line', $message])])
   }
 
@@ -224,9 +225,7 @@ export class OrderEditController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [
-          R.m(['payment_method', R.call($e, 'getMessage', [])]),
-        ])
+        return R.call(F.back(), 'withErrors', [R.m(['payment_method', Refusal.message($e)])])
       } else throw err
     }
     return R.call(F.back(), 'with', [
@@ -400,7 +399,7 @@ export class OrderEditController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['quantity', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['quantity', Refusal.message($e)])])
       } else if (R.isA(err, 'Illuminate\\Validation\\ValidationException')) {
         $e = err
         return R.call(F.back(), 'withErrors', [

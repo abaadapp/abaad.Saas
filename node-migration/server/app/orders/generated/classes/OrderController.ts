@@ -5,6 +5,7 @@ import { Demo } from './Demo.js'
 import { Order } from './Order.js'
 import { OrderTransition } from './OrderTransition.js'
 import { OrderCorrection } from './OrderCorrection.js'
+import { Refusal } from '../../../invoices/generated/classes/Refusal.js'
 import { Permissions } from '../../../invoices/generated/classes/Permissions.js'
 import { R, F } from '../../render/runtime.js'
 
@@ -41,10 +42,10 @@ export class OrderController extends Controller {
         return R.call(
           R.call(F.back(), 'with', [
             'toast',
-            R.m(['msg', R.call($e, 'getMessage', [])], ['type', 'danger']),
+            R.m(['msg', Refusal.message($e)], ['type', 'danger']),
           ]),
           'withErrors',
-          [R.m(['order', R.call($e, 'getMessage', [])])]
+          [R.m(['order', Refusal.message($e)])]
         )
       } else throw err
     }

@@ -20,5 +20,10 @@ return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invo
 
 return R.call(this, "belongsTo", ["App\\Models\\Order"]);
   }
+
+  payment(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\CustomerPayment", "customer_payment_id"]);
+  }
 }
 R.register(PointTransaction)

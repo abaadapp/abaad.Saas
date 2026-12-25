@@ -8,7 +8,7 @@ export class Box {
   constructor(public v: any = null) {}
 }
 /** ‎ValidationException::status‎ */
-export const Refusal = { status: (e: any, code: any) => Object.assign(e, { status: Number(code) }) }
+export const WithStatus = { status: (e: any, code: any) => Object.assign(e, { status: Number(code) }) }
 /** ‎with([...])‎: خريطةٌ كلُّ مفتاحٍ فيها وميض */
 const { with: flash } = Redirect.prototype
 Redirect.prototype.with = function (key: any, value?: any) {

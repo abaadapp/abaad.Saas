@@ -3,12 +3,14 @@
  * الجداول نفسها (MAP, ACTION_ROLES, …) ليست منسوخة باليد: مُصدَّرة من PHP إلى constants.json.
  * غير منقول (يؤخذ من Laravel مدخلًا ويُذكر في التقرير): WhatsAppInbox::available ، Boutiques::holds.
  */
+import { permissionList } from '../shell/permission_list.js'
 import { tr } from '../t5/lang.js'
 import { K, ziggy, laravelBase } from './env.js'
 import type { LaravelUser } from './session.js'
 
 const isSuper = (u: LaravelUser) => u.role === 'super_admin'
-const manual = (u: LaravelUser): string[] | null => (Array.isArray(u.permissions) ? u.permissions : null)
+/** ‎App\Casts\PermissionList‎: ‎null‎ بلا قائمة، وما رُمّز مرّتين يُفكّ — لا «بلا قائمة» يرث صلاحيات الدور */
+const manual = (u: LaravelUser): string[] | null => { const list = permissionList(u.permissions); return list === null ? null : (Object.values(list) as string[]) }
 const flags = (u: LaravelUser) => K.UNPORTED_BUSINESS_FLAGS[String(u.business_id)] ?? { inboxAvailable: false, boutiquesHold: false }
 
 function roleAllows(role: string | null, section: string): boolean {

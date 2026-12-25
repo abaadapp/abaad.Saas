@@ -8,9 +8,9 @@ export class Quotation extends R.Model {
   static get DRAFT(): any { return R.once(this, 'DRAFT', () => "مسودة") }
   static get SENT(): any { return R.once(this, 'SENT', () => "مُرسل") }
   static get ACCEPTED(): any { return R.once(this, 'ACCEPTED', () => "مقبول") }
-  static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "منتهي") }
-  static get REJECTED(): any { return R.once(this, 'REJECTED', () => "مرفوض") }
   static get INVOICED(): any { return R.once(this, 'INVOICED', () => "مُفوتر") }
+  static get REJECTED(): any { return R.once(this, 'REJECTED', () => "مرفوض") }
+  static get EXPIRED(): any { return R.once(this, 'EXPIRED', () => "منتهي") }
 
   business(): any {
 

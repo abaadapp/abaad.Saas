@@ -35,6 +35,9 @@ export class WhatsAppInbox {
   static fqcn = "App\\Support\\WhatsAppInbox"
   static get UNREAD(): any { return R.once(this, 'UNREAD', () => "unread") }
   static get MAX_BODY(): any { return R.once(this, 'MAX_BODY', () => 4000) }
+  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.l(WhatsAppInbox.VIEW, WhatsAppInbox.REPLY)) }
+  static get REPLY(): any { return R.once(this, 'REPLY', () => "reply") }
+  static get VIEW(): any { return R.once(this, 'VIEW', () => "view") }
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
   static get FOLLOW_UP_TEMPLATE(): any { return R.once(this, 'FOLLOW_UP_TEMPLATE', () => "abaad_inbox_followup") }
   static get PER_PAGE(): any { return R.once(this, 'PER_PAGE', () => 30) }
@@ -45,9 +48,6 @@ export class WhatsAppInbox {
   static get REPLY_LOCK_SECONDS(): any { return R.once(this, 'REPLY_LOCK_SECONDS', () => 300) }
   static get THREAD_PAGE(): any { return R.once(this, 'THREAD_PAGE', () => 50) }
   static get FOLLOW_UP_EVENT(): any { return R.once(this, 'FOLLOW_UP_EVENT', () => "inbox_followup") }
-  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.l(WhatsAppInbox.VIEW, WhatsAppInbox.REPLY)) }
-  static get REPLY(): any { return R.once(this, 'REPLY', () => "reply") }
-  static get VIEW(): any { return R.once(this, 'VIEW', () => "view") }
   static get AMBIGUOUS_DAYS(): any { return R.once(this, 'AMBIGUOUS_DAYS', () => 90) }
   static get ATTRIBUTION_DAYS(): any { return R.once(this, 'ATTRIBUTION_DAYS', () => 7) }
   static get NOTICES_PER_PAGE(): any { return R.once(this, 'NOTICES_PER_PAGE', () => 200) }

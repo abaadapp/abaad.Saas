@@ -2293,5 +2293,5 @@ export const C = {
             "spaces"
         ]
     },
-    "PERMISSION_LIST_CAST": false
+    "PERMISSION_LIST_CAST": true
 }

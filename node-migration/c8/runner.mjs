@@ -128,6 +128,10 @@ export function harden(a, b) {
   const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
   // وعنوانٌ لا مسارَ له (404 من الإطار قبل كلّ وسيط) كذلك: بلا الثلاث معًا في Laravel، وبها في Node
   const bare = (s) => s && !Array.isArray(s), unrouted = a.status === 404 && bare(a.portal?.secure) && bare(b.portal?.secure) && b.portal.secure['x-content-type-options'] && Object.keys(SAFE).every((k) => !a.portal.secure[k])
+  // وزائرٌ يُردّ إلى الدخول عن ملفّ (ج٤-٩، قرارُ المالك): بلا الثلاث في Laravel، وبها كلِّها في Node
+  if (a.status === 302 && b.status === 302 && a.location === '/' && b.location === '/' && Array.isArray(a.portal?.secure) && a.portal.secure.every((h) => h === null)) {
+    const lost = Object.entries(SAFE).filter(([, v], i) => { if (b.portal.secure[i] !== v) return true; a.portal.secure[i] = v; return false }).map(([k]) => k); return lost
+  }
   if (!(owed || unrouted) || b.status !== a.status) return []
   const missing = new Set()
   for (const [l, n] of [[a.headers, b.headers], [a.portal?.secure, b.portal?.secure]]) if (l && n) for (const [k, v] of Object.entries(SAFE)) {

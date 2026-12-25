@@ -98,6 +98,8 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **C8's last item ended (`0e3956c8a`, tests only).** Mutants of the generated order code: 216, killed 195, left 21. C8 counts these as not proven: points held after a return (5), resizing boutique pieces on a correction (4), correcting a sale paid through Paymob (2), `CustomerInvoices` (1), `OrderLineRemovals` (1), the collect-on-delivery offer (2), and 6 that only choose what to lock. Its 15 new edit scenarios are equal, but round 9's pin does not contain them.
 
+**`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
+
 ## Round 10 — RUNNING since 01:33 UTC on 2026-12-25 (code `8ea8c9fff`), no numbers yet
 
 Every step again on one commit, because round 9's pin lacks the fixes below. **One exception:** slot 2 got C14's `76b2ac6ed` (one file of the sheet reader, and c14's own tests) at 01:45 UTC, while t12 ran and before c14, c12 and c15 started. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.

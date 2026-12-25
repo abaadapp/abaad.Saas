@@ -1,4 +1,5 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
+import { again } from '../auto/again.mjs'
 import { canon, gaps } from '../auto/lib.mjs'
 import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
@@ -108,7 +109,8 @@ const winner = (rows) => {
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
 const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.exec(t); return JSON.stringify({ pdf: true, pages: (t.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, mm: b && Math.round(((b[2] - b[1]) * 25.4) / 72) }) }
 const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
-export async function run(def) {
+export const run = again(judge)
+async function judge(def) {
   const l = await side(L, def), n = await side(N, def)
   let r = await raced(def, judge(def, l, n), async () => judge(def, await side(L, def), n))
   // سباقٌ له في Laravel أكثرُ من مآلٍ صحيح (‎outcomes‎، والسببُ عند السيناريو): مآلُ Node يجب أن يكون واحدًا ممّا يصل إليه Laravel نفسُه

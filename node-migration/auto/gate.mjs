@@ -43,6 +43,7 @@ export function gate(l, n, { parallel = false, ignore = [], frozen = false, tabl
         const timed = /timestamp/.test(l.meta[t].cols[c]) || (t === 'jobs' && /_at$/.test(c))
         if (timed) { if (done[c] !== x[c]) say(t, key(r), c, x[c], y[c]); continue }
         if (!/string|object/.test(typeof x[c])) continue
+        if (t === 'failed_jobs' && c === 'exception') continue // أثرُ المكدّس بلغة كلّ نظام: يحمل فيه Laravel نصَّ الاستعلام بأوقاته؛ وما يراه التاجر في أعمدته يُقارَن
         const [s, w] = [x[c], y[c]].map((v) => (typeof v === 'string' ? v : JSON.stringify(v))), [p, q] = [s, w].map((v) => [...(v.match(STAMP) ?? []), ...(v.match(EPOCH) ?? [])])
         if (p.length !== q.length) { if (p.length + q.length) say(t, key(r), c, p.join(' '), q.join(' ')); continue }
         p.forEach((v, i) => { if (v !== q[i] && !(apart(v, q[i]) <= slack + (byMinute(v) ? 60000 : 0))) say(t, key(r), c, v, q[i]) })

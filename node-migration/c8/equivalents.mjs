@@ -25,5 +25,6 @@ export const REASONED = [
   ['customer_portal.ts', '      secureHeaders(ctx) // بعد', 'يكتبها الوسيطُ المشترك لحظةَ الإرسال لكلّ ردّ، بعد أن تُعرف سياسةُ المحتوى (middleware/header_bytes_middleware.ts:30)'],
   ['customer_portal.ts', '        secureHeaders(ctx)\n        return tooMany', 'يكتبها الوسيطُ المشترك لحظةَ الإرسال لكلّ ردّ، ومنه 429 (middleware/header_bytes_middleware.ts:30)'],
   ['support/secure.ts', 'securityHeaders(request.secure(), policy)', 'X-Frame-Options يسحبها الوسيطُ المشترك متى سمّت السياسةُ من يؤطّر (header_bytes_middleware.ts:29)، وما هنا يُكتب بعده في الترويسات نفسها: الردُّ بالطفرة خلا منها كردّ Laravel'],
+  ['customer_portal.ts', ".removeHeader('X-Frame-Options')\n}", 'الوسيطُ المشترك يسحبها متى سمّت السياسةُ frame-ancestors (header_bytes_middleware.ts:29)، والسيناريو يشترط غيابها كما في Laravel'],
   ['gate.ts', '    secureHeaders(ctx)\n', 'يكتبها بابُ التصدير نفسُه قبل ردّ 409 (sealHeaders في reports/http.ts:177)'],
 ]

@@ -8,7 +8,7 @@ For the separate test server only (`deploy/standalone`: synthetic data, no Larav
 
 | Piece | Where | Checked |
 |---|---|---|
-| `node ace node:schedule`, `node ace node:worker` | `console/serve_schedule.ts`, `serve_worker.ts`, `guard.ts` | real processes, `c3/serve.mjs`: 43 of 43 in this branch; 45 of 45 in the merged tree with the one-line C10 fix of §7, 44 without it (Reply-To) |
+| `node ace node:schedule`, `node ace node:worker` | `console/serve_schedule.ts`, `serve_worker.ts`, `guard.ts` | real processes, `c3/serve.mjs`: 46 of 46 in this branch; 48 of 48 in the merged tree |
 | A whole day by Node's scheduler against the same Laravel commands at the same times (two days: an ordinary one, and the 1st of a month on a Monday) | `c3/scenarios/13-day.mjs` | 2 of 2, whole DB and mail, in the merged tree |
 | `backup:run` (C10's writer behind it) | `commands/backup_run.ts` | files name by name and content by content, `last-run.json`, output |
 | `pos:printing-watch` (C4's judgement behind it) | `commands/pos_printing_watch.ts` | stored fingerprint byte for byte, and the log line itself |
@@ -20,10 +20,14 @@ Results on 2026-12-25:
 - **Merged tree** (local only, never pushed): all C3 scenarios **562 of 562** (1 declared debt: `subscriptions:notify` with a platform WhatsApp line). Handover of the new commands between the two systems, both directions: 0 failed.
 - **This branch**: scenarios 509 of 509 (4 declared debts), handover 243 + 243, two owners 46 of 46, functions 38,603, queue rows 8,292, schedule over 400 days 576,397 with 0 differences, inventory and constants pass, `tsc` 0 errors.
 - In the full `c3/run.sh` two things were red first and are fixed: a test clock of mine (`trash:purge/product-files`; the command itself was right), and the schedule check, which still expected Laravel **without** `onOneServer`; it now requires it on all 36 entries, as #486 made it. I re-ran the affected parts, not the whole script again.
-- **Mutation**: new commands and mail jobs 90 mutants, 88 killed, 2 equivalent with a reason. Guards of the two processes: 23 removed one at a time, 23 caught by `c3/serve.mjs` (`c3/serve-mutants.mjs`). One had survived first (the production database name, which `t4/env.ts` also refuses); the test now separates the two.
+- **Mutation**: new commands and mail jobs 90 mutants, 88 killed, 2 equivalent with a reason. Guards of the two processes: 26 removed one at a time, 26 caught by `c3/serve.mjs` (`c3/serve-mutants.mjs`). One had survived first (the production database name, which `t4/env.ts` also refuses); the test now separates the two.
 - Not run: `run-all.sh`, and nothing on the test server itself.
 
-What each entry does on that server (printed by `c3/state.mjs` from the source the two processes read; merged tree `integration` `6fde83623` + this branch):
+**A hang found and fixed (2026-12-25 10:45 UTC).** On C13's `integration` (`6625808f6`), with C14's and C16's entries in the schedule, Node's scheduler **stopped for good, silently, at the first minute :25 or :40**: three background conditions each held one of the pool's 4 connections and waited for a second. On the test server that is within the first hour. Fixed in `serve_schedule.ts`, `serve_worker.ts`, `guard.ts`: at most 4 commands at once, 20 connections (8 for the worker), and a wait of a minute for a connection is an error that is said, not silence. `c3/serve.mjs` starts the scheduler just before both minutes: red before the fix, green after. **The scheduler unit must not be enabled without this commit.**
+
+On `integration` `6625808f6` + this branch's commits after `1c2529214` (they cherry-pick cleanly): 35 of 36 entries run, 10 of 11 jobs; `c3/serve.mjs` 48 of 48, the two whole days 2 of 2 with all 35, scenarios 562: 560 passed, and the 2 whole days that failed then on this hang pass now; two owners 46 of 46.
+
+The table below is this branch with `6fde83623`; C13 has since plugged in C14, C15 and C16. What each entry does on that server (printed by `c3/state.mjs` from the source the two processes read; merged tree `integration` `6fde83623` + this branch):
 
 | # | command | cron | condition | Node on the test server |
 |---|---|---|---|---|
@@ -144,12 +148,13 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
 
 ## 7. Needs from others / questions
 - **C13, new on 2026-12-25** (test server):
+  0. **Take the commits after `1c2529214`** (you have the first two). The hang above is in them.
   1. `server/adonisrc.ts`, the `ace.js` line of §8: without it `node ace node:schedule` does not exist.
   2. Two units beside `abaad-node-test.service`, same user, same sandbox lines (`IPAddressDeny=any`, `IPAddressAllow=localhost`), `Restart=on-failure`, `KillSignal=SIGTERM`, `TimeoutStopSec=3700`: one runs `node ace.js node:schedule`, the other `node ace.js node:worker`, each from `app/` with `config/node.env`. Exactly one worker unit; two schedulers would be harmless.
   3. Environment, scheduler: `ABAAD_NODE_SCHEDULER=on`. Worker: `ABAAD_NODE_WORKER=alone`. Both: `ABAAD_NODE_DATABASE=<the test database's name>`. The rest of `laravel.env.example` already passes the guard (`APP_ENV=staging`, `MAIL_MAILER=log`, both Graph addresses on loopback, `CACHE_STORE=database`). Do not put any of the three in a production file.
   4. `ReadWritePaths` must include `storage/app/private/backups` and `storage/framework/cache/data` (they are inside the storage path the unit already has).
   5. **#483** for your review, not merged by me: draft, head `36332bcd`, CI 26 of 26, no conflict on 2026-12-24. The owner's order was to hold it. Merging and deploying are yours alone (INBOX 08:56).
-- **C10**: (a) one line in `shell/mail.ts` `mime()`, before `Subject:`: `...(m.replyTo ? [`Reply-To: ${encodedWords(oneLine(m.replyTo.name))} <${oneLine(m.replyTo.address)}>`] : []),`. With it `c3/serve.mjs` is 44 of 44 in the merged tree; without it 43, and a visitor's lead cannot be answered with "reply". (b) `shell/backup_cipher.ts:44` throws an untranslated shorter text for a bad key; Laravel has two texts (bad key; key equal to `APP_KEY`). `backup:run` already says Laravel's; your button does not.
+- **C10**: (a) (C13 has already taken it) one line in `shell/mail.ts` `mime()`, before `Subject:`: `...(m.replyTo ? [`Reply-To: ${encodedWords(oneLine(m.replyTo.name))} <${oneLine(m.replyTo.address)}>`] : []),`. With it `c3/serve.mjs` is 44 of 44 in the merged tree; without it 43, and a visitor's lead cannot be answered with "reply". (b) `shell/backup_cipher.ts:44` throws an untranslated shorter text for a bad key; Laravel has two texts (bad key; key equal to `APP_KEY`). `backup:run` already says Laravel's; your button does not.
 - **Owner**: (1) deploy decision on #483; (2) done: PR #486 (`onOneServer()` on every schedule entry) merged as `b6b4a34e` and deployed (v6.754) on 2026-12-24 with the owner's approval. **Confirmed on production by the owner (2026-12-24, read only): 8 `framework/schedule-…` rows in `cache_locks`**, so Laravel's scheduler runs and claims its due times. Owner's order: **Node's scheduler stays off for now, and #483 is not to be merged.** Node owns no command.
 - **C13**, to keep any task from running twice during the move:
   0. Laravel now claims every due time (v6.754); confirmed on production, 8 claim rows. The guard being live is **not** permission to start Node's scheduler: the owner keeps it off. After `main` is synced into `migration/nodejs`, resync `laravel-ref` before running `c3`.

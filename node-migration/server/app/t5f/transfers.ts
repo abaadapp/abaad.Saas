@@ -639,8 +639,7 @@ export async function store(c: Ctx, request: LaravelRequest): Promise<Reply> {
     )
   } catch (e) {
     if (e instanceof ClosedPeriod) return closedPeriod(request, e.message)
-    if (e instanceof TransferRefused) return refused(request, e.message, true)
-    if (e instanceof Refused) return refused(request, e.message, true)
+    if (e instanceof TransferRefused || e instanceof Refused) return refused(e.message)
     throw e
   }
   return { to: routeUrl('admin.inventory.transfers.show', { id: transfer.id }), toast: { msg: c.t('سُجّل السند :number', { number: transfer.number }), type: 'success' } }
@@ -650,11 +649,8 @@ function closedPeriod(request: LaravelRequest, message: string): Reply {
   if (request.expectsJson()) return { json: { message, errors: { period: [message] } }, status: 422 }
   return { back: true, errors: { period: message }, toast: { msg: message, type: 'danger' }, input: false }
 }
-/** back()->withErrors(['transfer' => …]) — ومعه withInput في الإنشاء. وعميلُ JSON يتلقّى تحويلًا (الرفضُ ليس استثناءَ تحقّق) */
-function refused(request: LaravelRequest, message: string, withInput: boolean): Reply {
-  if (withInput && !request.expectsJson()) return { back: true, errors: { transfer: message } }
-  return { back: true, errors: { transfer: message }, input: false }
-}
+/** back()->withErrors(['transfer' => …]) — ومعه withInput في الإنشاء، لعميل JSON أيضًا (الرفضُ ليس استثناءَ تحقّق: تحويلٌ والمدخلُ محفوظ) */
+const refused = (message: string): Reply => ({ back: true, errors: { transfer: message } })
 
 export async function show(c: Ctx): Promise<Reply> {
   await enter(c)

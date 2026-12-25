@@ -154,6 +154,8 @@ class AStoreRefundNeverMakesAnOrderTest extends TestCase
         foreach ([['success' => false], ['pending' => true], ['amount_cents' => 0], ['currency' => 'USD'], ['id' => '']] as $broken) {
             $this->hook($intent, $broken + ['id' => self::REFUND, 'has_parent_transaction' => true]);
         }
+        $this->assertSame(0, Order::count(), 'ردٌّ بلا رقم عمليّةٍ أو لم يتمّ صار دفعة');
+        $this->assertSame(StorePaymentIntent::PENDING, $intent->fresh()->status);
         $this->assertNull($intent->fresh()->gateway_returns);
 
         // والدفعةُ بعدها تمضي
@@ -256,19 +258,68 @@ class AStoreRefundNeverMakesAnOrderTest extends TestCase
 
     /* ═══════════ ومحاولةٌ قبلها ═══════════ */
 
-    /** أُلغيت محاولتُه الأولى ولم يصل إشعارُها، ثمّ دفع: طلبُه يُنشأ — لا يُردّ مالٌ قبل قبضه */
-    public function test_a_payment_made_after_an_earlier_try_was_returned_still_becomes_its_order(): void
+    /**
+     * أُلغيت محاولتُه الأولى ولم يصل إشعارُها، ثمّ دفع: طلبُه يُنشأ ولا يُقال عن مالِه «رُدّ» — وصل
+     * خبرُ تلك المحاولة قبل الدفعة أو بعدها. لا يُردّ مالٌ قبل قبضه.
+     */
+    #[DataProvider('earlierTry')]
+    public function test_an_earlier_try_that_was_returned_never_touches_the_payment_after_it(array $before, array $after): void
     {
         $intent = $this->intent();
         $earlier = ['id' => 7001, 'has_parent_transaction' => true, 'created_at' => '2027-02-10T09:50:00.000000'];
-        $this->hook($intent, $earlier);
-        $this->hook($intent, ['id' => 7000, 'is_voided' => true]);
+        $tell = fn (array $what) => array_map(fn ($w) => $this->hook($intent, $w === 'child' ? $earlier : ['id' => 7000, 'is_voided' => true]), $what);
+        $tell($before);
         $this->send($intent, 'paid');
-        $this->hook($intent, $earlier);
+        $tell($after);
 
         $this->assertSame(1, Order::count(), 'حُجب طلبُ من دفع');
-        $this->assertNull($intent->fresh()->refund_status);
+        $this->assertNull($intent->fresh()->refund_status, 'قيل «رُدّت» عن دفعةٍ قائمة');
         $this->assertNull($this->bell('refunded-order-'.$intent->id));
+        $this->assertSame(0, PaymobRefunds::awaiting($this->shop->id)['cases']);
+
+        // وردُّ دفعته هي يُعرف بعد ذلك كلِّه
+        $this->send($intent, 'refund');
+        $this->assertSame(StorePaymentIntent::REFUND_SENT, $intent->fresh()->refund_status);
+    }
+
+    public static function earlierTry(): array
+    {
+        return [
+            'خبرُها كلُّه قبلها' => [['child', 'void'], []],
+            'خبرُها كلُّه بعدها' => [[], ['child', 'void']],
+            'بعدها مكرّرًا' => [[], ['void', 'child', 'child', 'void']],
+            'حولها' => [['child'], ['child', 'void']],
+        ];
+    }
+
+    /** وخبرُ تلك المحاولة لا يوقف طلبًا ينتظر إعادةَ إنشائه */
+    public function test_an_earlier_try_never_stops_a_payment_waiting_for_its_retry(): void
+    {
+        $intent = $this->intent();
+        $this->rose->update(['quantity' => 0]);
+        $this->send($intent, 'paid');
+        $this->assertSame(0, Order::count());
+        // سقط الإنشاءُ بعطبٍ في القاعدة لا لنفاد الصنف
+        $this->rose->update(['quantity' => 50]);
+        StorePaymentIntent::whereKey($intent->id)->update(['error' => 'SQLSTATE[08006]: Connection failure']);
+
+        $this->hook($intent, ['id' => 7001, 'has_parent_transaction' => true, 'created_at' => '2027-02-10T09:50:00.000000']);
+        $this->artisan('store:fulfil-paid-intents')->assertSuccessful();
+
+        $this->assertSame(1, Order::count(), 'مالٌ قُبض وحُجب طلبُه');
+        $this->assertNull($intent->fresh()->refund_status);
+    }
+
+    /** ووقتٌ لا يُقرأ: الأسلمُ ألّا تخرج بضاعة — ويُقال في السجلّ */
+    public function test_a_refund_whose_time_cannot_be_read_stops_the_order_and_is_said(): void
+    {
+        $intent = $this->intent();
+        $this->hook($intent, ['id' => self::REFUND, 'has_parent_transaction' => true, 'created_at' => '']);
+        $this->send($intent, 'paid', 'paid');
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(1, DB::table('activity_logs')->where('business_id', $this->shop->id)
+            ->where('description', 'like', '%قبل أن يُنشأ طلبُها ('.$intent->reference.') — لم يُنشأ طلب')->count());
     }
 
     public function test_a_capture_has_a_parent_and_is_still_a_payment(): void

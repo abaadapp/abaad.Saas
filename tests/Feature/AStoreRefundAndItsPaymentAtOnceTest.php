@@ -8,6 +8,7 @@ use App\Models\StorePaymentIntent;
 use App\Support\Books;
 use App\Support\Store\Paymob;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -132,7 +133,7 @@ PHP);
             $this->assertSame(StorePaymentIntent::PAID, $intent->status, "الجولة {$i}: ".$intent->error);
             $this->assertSame((string) (5000 + $i), $intent->provider_transaction_id, "الجولة {$i}: ثبتت بعمليّة الردّ");
             $this->assertSame(StorePaymentIntent::REFUND_SENT, $intent->refund_status, "الجولة {$i}: مالٌ عاد ولم يُقل");
-            $this->assertCount(count(array_unique($kinds)) - 1, (array) $intent->gateway_returns, "الجولة {$i}: ضاع إشعارٌ أو تضاعف");
+            $this->assertCount(count(array_unique($kinds)) - 1, Arr::except((array) $intent->gateway_returns, 'payment'), "الجولة {$i}: ضاع إشعارٌ أو تضاعف");
             $made += $intent->order_id !== null ? 1 : 0;
         }
         if ($part) {

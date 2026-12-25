@@ -80,7 +80,7 @@ class PaymobController extends Controller
          * مدفوعًا. والاستلامُ (`is_capture`) أصلُه إذنٌ لا دفعة: هو القبض.
          */
         if ($flag('has_parent_transaction') && ! $flag('is_capture')
-            && trim((string) data_get($obj, 'id', '')) !== (string) $intent->provider_transaction_id) {
+            && ($intent->provider_transaction_id === null || trim((string) data_get($obj, 'id', '')) !== (string) $intent->provider_transaction_id)) {
             IntentRefunds::record($intent, $obj, $flag);
 
             return response('ok', 200);

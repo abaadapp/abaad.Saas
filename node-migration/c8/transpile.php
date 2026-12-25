@@ -15,7 +15,7 @@ $C = 'App\\Http\\Controllers\\'; $list = fn (string $c, string ...$m) => array_m
 $TREES = [
     'orders' => [
         'script' => "$POC/c6/transpile.php", 'out' => "$POC/server/app/orders/generated", 'from' => '../../../invoices/generated/classes/', 'extend' => '../../render/extend.js', 'paths' => [], 'command' => 'php c6/transpile.php',
-        'output' => "\$out = getopt('', ['out:'])['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';",
+        'output' => "\$out = \$options['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';",
         'edits' => [
             'Program.php"), [' => 'Program.php"), [\'$ast = $this->parser->parse($code);\' => \'$ast = $this->parser->parse(c8_source($code));\', ',
             "\$p = new Program(\$config);" => "array_push(\$mine, ...C8_ROOTS);\n\$config = c8_config(\$config);\n\$p = new Program(\$config);",

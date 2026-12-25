@@ -1,6 +1,6 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-25 09:25 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 89a27ead4 (Laravel v6.761, the code in production since 25 December); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-25 09:59 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 89a27ead4 (Laravel v6.761, the code in production since 25 December); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` (≈ 4 min; its last complete run exited 1 on the new `attachment` step alone, passed since: see `RealAttachment` below), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
@@ -52,7 +52,7 @@
 
    - `d6945ac4f` is in `migration/integration`, all eleven runners are wired, and `auto/{links,state,moments,scenario}.mjs` are the same as here. C13 added one exclusion to `auto/gate.mjs`: times inside `failed_jobs.exception`, the stack trace each language writes itself. I agree with it.
    - C13 replaced the old stock validator with the engine and the generated rules (its finding 23). I did not touch it.
-   - Step `c1` is green in rounds 9 and 10. The report names no red that comes from the gate; I have asked C13 to confirm. Round 10 has no final numbers yet, its reruns are going.
+   - **C13's answer (09:59 UTC):** `c1` was never red, and no link difference («رابط») in any round. Time differences («وقت») only in two C16 scenarios (`more-job ترمي حتى آخر محاولة`, two senders): Laravel's stack trace in `failed_jobs.exception` holds the failed SQL with its times, Node's does not. C13's exclusion covers it; tried on the gate of `81c845fff` with that line: 0 differences, and a `failed_at` 4 hours off is still found. The red run was most likely before the exclusion; C13 has yet to rerun the two scenarios. `whatsapp_messages.error_message` stays compared, because the shop sees it.
    - **A hole reopened in C10's runner and closed:** since 07:11 a time in the backup file counted as "now" when it fitted Muscat *or* UTC. Injection on two restore scenarios: a shift of −4 h was missed in both. Each zone now has its own name; 4 of 4 found, both scenarios clean. In `c1/gate/apply.mjs`, for C13 to apply.
    - **Generated declarations against Laravel v6.761:** 384 places, no rule changed, 106 moved to another line; regenerated. New step `c1/fresh.mjs` in `run.sh`: it fails when Laravel gains, loses or rewrites a validation place, which the comparison itself could not see. Tried with a false place and a changed rule: both found.
    - **Secrets in the old input** (`http.ts`, changed by C6 and C13 for Laravel #481): checked here against the real middleware, 12 fields at every depth and ten near-names, 0 differences; the old code fails the check. `http` 394 requests, 0 differences; 75 of 75 mutants killed. The complete `c1/run.sh` was not repeated: C13 runs it.
@@ -191,7 +191,7 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - **For C13:** take three paths from this branch, not a merge: `git checkout origin/migration/c1-validation -- node-migration/c1 node-migration/server/app/core/validation/generated node-migration/progress/PROGRESS-C1.md`. (A merge also brings `migration/nodejs` `89a27ead4`, which integration does not have yet and which conflicts in `server/app/t5f/controller.ts`; that is yours to schedule.) Then `node c1/gate/apply.mjs` (changes c10 alone) and rerun `c10/backup.mjs` only. In the server only comments with line numbers change. Optional: `node c1/duplicates.mjs`, red until C11 removes `real(...)`.
+   - **For C13:** done, my three paths and the c10 fix are in `81c845fff`. Open: rerun `c10/backup.mjs` and the two C16 scenarios named in 2.
      `bash c1/night.sh node c1/close_proof.mjs`, and with `--first-of-month`, stay available for the closing of day and month; they restart PostgreSQL, so alone on the cluster.
    - **Exceptions of the gate, complete list:** C14 `probeOnly` (two scenarios: the order of four requests decides the amounts), C16 `invariant`, C10 `invariant`, C11 `race` (only the tables it names) and `intended`. Each keeps its own check. Neither C8 nor C9 needs one. A document number and a time inside an excluded column are still checked.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.

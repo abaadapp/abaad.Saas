@@ -170,7 +170,7 @@
 
 | الطريقة | المسار | الاسم | المتحكّم | النوع | خدمات مباشرة | أصنافٌ تُبلَغ (عمق ٣) | الملكيّة |
 |---|---|---|---|---|---|---|---|
-| POST | `/webhooks/paymob` | webhooks.paymob | Store\PaymobController@callback | **كتابة ماليّة** | `PaymentLinks::callback` `Paymob::gateway` `Paymob::verify` `CouponLimits::releaseReservation` `Contention::attemptOr` `PaidIntents::isRetryable` `PaidIntents::fulfil` | 55 (Activity AddonStock Amount Baisa Bank Books BoutiqueDues BoutiqueInvoiceDues Boutiques CardIdentity CheckoutFields Cheques …) | C6 |
+| POST | `/webhooks/paymob` | webhooks.paymob | Store\PaymobController@callback | **كتابة ماليّة** | `PaymentLinks::callback` `Paymob::gateway` `Paymob::verify` `IntentRefunds::record` `IntentRefunds::mark` `CouponLimits::releaseReservation` `Contention::attemptOr` `IntentRefunds::before` `PaidIntents::isRetryable` `PaidIntents::fulfil` | 56 (Activity AddonStock Amount Baisa Bank Books BoutiqueDues BoutiqueInvoiceDues Boutiques CardIdentity CheckoutFields Cheques …) | C6 |
 
 ## الأصنافُ المبلوغة من مسارات C6 (الأسطر، وعدد المسارات)
 
@@ -188,7 +188,7 @@
 | Ledger | 969 | 13 |
 | BoutiqueInvoiceDues | 969 | 11 |
 | Contention | 95 | 10 |
-| PaymentLinks | 873 | 10 |
+| PaymentLinks | 882 | 10 |
 | Bank | 390 | 9 |
 | CustomerInvoiceEdits | 1886 | 9 |
 | FinancialCorrections | 802 | 9 |
@@ -239,7 +239,7 @@
 | CreditNoteOrders | 254 | 4 |
 | CustomerPayments | 663 | 4 |
 | DocumentRenderer | 646 | 4 |
-| PaymobRefunds | 184 | 4 |
+| PaymobRefunds | 242 | 4 |
 | PlanFeatures | 325 | 4 |
 | PublicDocument | 114 | 4 |
 | SaleLines | 937 | 4 |
@@ -289,10 +289,11 @@
 | GiftOrders | 257 | 1 |
 | ImageFingerprints | 547 | 1 |
 | ImageMemory | 134 | 1 |
+| IntentRefunds | 226 | 1 |
 | InvoiceWhatsAppSend | 146 | 1 |
 | NotesAndEdits | 169 | 1 |
 | OrderWindow | 397 | 1 |
-| PaidIntents | 109 | 1 |
+| PaidIntents | 116 | 1 |
 | Paymob | 492 | 1 |
 | PosCashier | 174 | 1 |
 | ProductName | 50 | 1 |

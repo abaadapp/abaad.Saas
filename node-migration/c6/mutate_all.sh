@@ -9,4 +9,4 @@ cp -r $G $K; back() { rm -rf $G; mv $K $G; unset NODE_OPTIONS; lab "$S" off; bas
 php c6/transpile.php --mutants > c6/results/mutgen.log 2>&1 || { tail -5 c6/results/mutgen.log; exit 1; }
 node c6/instrument.mjs || exit 1
 export C6_MUT_PORT=$((ABAAD_NODE_PORT + 7600)) ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"
-node c6/mutate_all.mjs "$@"
+if [ "$S" = store ]; then rm -f c6/results/all-store-0.jsonl; node c6/store_intents.mjs --each; else node c6/mutate_all.mjs "$@"; fi

@@ -96,6 +96,13 @@ async function side(baseUrl, def, audit = null) {
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c)))).replace(/(messageId[^;]*;i:)\d+/g, '$1«id»')).sort()]))]))
+/** إعاداتُ Laravel في المتزامن: ترتيباتُه المتتابعةُ أوّلًا (كلُّ ترتيبٍ منها مآلٌ صحيح، ولا يُنتظر أن يقع مصادفةً)، ثمّ التزامنُ نفسُه */
+const orders = (xs) => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders(xs.filter((_, j) => j !== i)).map((rest) => [x, ...rest])))
+const serial = (def) => {
+  const some = def.steps.filter((s) => s.parallel), turns = some.length === 1 && some[0].parallel.length <= 3 ? orders(some[0].parallel) : []
+  let i = 0
+  return async () => { const turn = turns[i++]; return (await side(L, turn ? { ...def, steps: def.steps.flatMap((s) => (s.parallel ? turn : [s])) } : def)).raw }
+}
 const kept0 = new Map()
 /** `cached`: جانبُ Laravel يُحسب مرّةً لكلّ سيناريو (الطفرات في Node وحده) */
 export const run = again(judge)
@@ -123,7 +130,7 @@ async function judge(def, { cached = false, audit = null } = {}) {
   })
   if (!def.race) eq('الجلسة', l.sessions, n.sessions)
   if (def.race) { /* نتيجةُ السباق في Laravel نفسه لا تثبت: تُقارَن الحالاتُ والثوابتُ (probe) */ } else if (parallel) eq('الصفوف', loose(l.rows, ignore), loose(n.rows, ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
-  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, async () => (await side(L, def)).raw))
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel, def, ignore: parallel ? ignore : [] }, serial(def)))
   eq('LiveStamp', l.live, n.live)
   eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)

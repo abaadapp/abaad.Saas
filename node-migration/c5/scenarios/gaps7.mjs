@@ -24,6 +24,9 @@ export default (id) => {
   // الضريبةُ حين يغيب إعدادُ المتجر: المنصّة، ثمّ الافتراضيّ، وتاريخُ المتجر
   const rose = sell(p('p_disc', 2))
   add('vat-old-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2020-01-01' where id = 1`]); add('vat-new-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2026-12-20' where id = 1`]); add('vat-default', T1, rose, none('vat_rate')); add('vat-platform', T1, rose, [...none('vat_rate'), all('vat_rate', '7')]); add('vat-word', T1, rose, [...none('vat_rate'), `insert into settings (business_id, key, value) values (1, 'vat_rate', 'abc')`]); add('mode-platform', T1, rose, [...none('tax_mode'), all('tax_mode', 'inclusive')])
+  for (const as of [T1, 'c5_set@till1']) { const k = as === T1 ? '' : '-english', before = k ? "update users set locale = 'en'" : undefined
+    add('fault-occasion' + k, as, post('/pos/occasions', { label: 'مناسبةٌ جديدة' }), before, { fault: 'settings' }); add('fault-movement' + k, 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 3, client_uuid: 'flt' }, { json: false }), before, { fault: 'transactions' }) }
+  add('fault-movement-overflow', 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 9999999999, client_uuid: 'big' }, { json: false }))
   // ختمُ الكتالوج: توقيعٌ مزوَّر، وبصماتٌ ناقصة، وختمُ فرعٍ آخر — بعد تغييرٍ لا يراه الختم
   const quiet = ['products', 'product_variants', 'product_addons', 'categories', 'recipe_items'].map((t) => `update ${t} set updated_at = '2026-12-01 10:00:00'`), silent = { sql: `update products set description = 'جديد', price = 77 where id = ${id.p_disc}` }
   const feed = (r = null, x = {}, y = {}) => { const k = r?.[0].json ?? {}; return post('/pos/catalog-feed', { scope: '1:1:ar:1', ...(r ? { v: k.v, b: k.b, ih: k.ih, oh: k.oh, t: k.t } : {}), ...x }, y) }

@@ -24,7 +24,7 @@ export const NORMALISERS = {
 }
 const SECRET = new Set(['password', 'remember_token', 'api_token'])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
-const subst = (v, vars) => (typeof v === 'string' ? v.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error('متغيّر غير معرَّف: ' + k); return vars[k] }) : Array.isArray(v) ? v.map((x) => subst(x, vars)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, subst(x, vars)])) : v)
+const subst = (v, vars) => (typeof v === 'string' ? v.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error('متغيّر غير معرَّف: ' + k); return vars[k] }) : Array.isArray(v) ? v.map((x) => subst(x, vars)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [subst(k, vars), subst(x, vars)])) : v)
 
 function normalRow(table, row, extra) {
   const o = {}
@@ -72,7 +72,7 @@ async function flashOf(jar) {
   if (!jar?.id) return null
   const r = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where user_id = $1 order by last_activity desc limit 1`, [jar.id]).catch(() => []))[0]?.p ?? {}
   const bag = r.errors?.default ?? r.errors ?? null; const messages = bag?.messages ?? bag ?? {}
-  return { errors: textsOf(messages), toast: r.toast ?? null }
+  return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null } // والمدخلُ المحفوظُ لإعادة ملء النموذج (withInput)
 }
 async function runStep(base, jar, step, vars) {
   const s = subst(step, vars); const headers = { ...(s.headers ?? {}) }
@@ -116,7 +116,7 @@ const relink = (x, tokens) => { if (!tokens.length) return x; const f = (v) => {
 const ro = (x) => ({ held: x.held, sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
-export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
+export async function runScenario(def, { mutate, afterNode, baseDump, kept } = {}) {
   const t0 = performance.now(); const gp = gaps(); const exclude = gp.db_noise.map((x) => x.table)
   const jar = await jarOf(def.actor)
   const vars = {}; await restoreBaseline()
@@ -126,6 +126,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   // ختم LiveStamp (جدول cache مستثنى كضجيج): المفاتيح التي تحرّكت بين بداية الجانب ونهايته، بطول قيمتها لا بقيمتها العشوائيّة
   const stamps = async () => new Map((await q("select key, value from cache where key like '%live-stamp:%'")).map((r) => [r.key, r.value]))
   for (const side of ['laravel', 'node']) {
+    // جوابُ Laravel لا يتبدّل بين طفرات Node: يُحفظ من المرّة الأولى (`kept`، c13/flip.mjs)
+    if (side === 'laravel' && kept?.res) { [res[side], states[side], live[side], clock[side], timing.restore_laravel] = [kept.res, kept.state, kept.live, kept.clock, 0]; continue }
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
     clock[side] = [Date.now()]
     for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
@@ -135,6 +137,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     clock[side].push(Date.now())
     if (side === 'node' && afterNode) await q(afterNode)
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
+    if (side === 'laravel' && kept) Object.assign(kept, { res: res[side], state: states[side], live: live[side], clock: clock[side] })
   }
   await restoreBaseline()
   const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise), dN = await normaliseDelta(await deltaOf(baseDump, states.node), def.normalise)

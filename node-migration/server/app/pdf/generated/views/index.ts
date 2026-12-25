@@ -36,6 +36,7 @@ import pdf__sales_register from './pdf__sales-register.js'
 import pdf__sales_report from './pdf__sales-report.js'
 import pdf__signup_quote from './pdf__signup-quote.js'
 import pdf__suppliers_list from './pdf__suppliers-list.js'
+import exports__pdf_too_large from './exports__pdf-too-large.js'
 import documents__v1__partials__parties from './documents__v1__partials__parties.js'
 import documents__v1__partials__figure from './documents__v1__partials__figure.js'
 import documents__v1__partials__items from './documents__v1__partials__items.js'
@@ -93,6 +94,7 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   'pdf.sales-report': pdf__sales_report,
   'pdf.signup-quote': pdf__signup_quote,
   'pdf.suppliers-list': pdf__suppliers_list,
+  'exports.pdf-too-large': exports__pdf_too_large,
   'documents.v1.partials.parties': documents__v1__partials__parties,
   'documents.v1.partials.figure': documents__v1__partials__figure,
   'documents.v1.partials.items': documents__v1__partials__items,

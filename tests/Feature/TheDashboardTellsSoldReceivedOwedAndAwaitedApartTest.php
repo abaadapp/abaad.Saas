@@ -488,16 +488,21 @@ class TheDashboardTellsSoldReceivedOwedAndAwaitedApartTest extends TestCase
         $this->assertSame(7.0, PaymobRefunds::refunded(7, 'OMR', (array) $void->fresh()->meta));
     }
 
-    public function test_a_child_notice_on_an_unpaid_link_is_not_a_refund_and_the_first_payment_still_settles(): void
+    public function test_a_refund_notice_before_its_payment_receives_nothing_and_the_payment_still_settles(): void
     {
         $link = $this->link($this->invoice(20));
         $this->hook($this->obj($link, ['id' => 990010, 'has_parent_transaction' => true]));
 
-        // رابطٌ لم يُدفع لا يُسأل عن ردّ — والإشعارُ يمضي كما كان
-        $this->assertSame(CustomerPaymentLink::PAID, $link->fresh()->status);
-        $this->assertArrayNotHasKey('provider_refunds', (array) $link->fresh()->meta);
-        $this->says('مقبوضات اليوم', 20);
+        // ردٌّ لم تُسجَّل دفعتُه: لا مقبوضَ ولا تسويةَ تنتظر
+        $this->assertSame(CustomerPaymentLink::PENDING, $link->fresh()->status);
+        $this->says('مقبوضات اليوم', 0);
         $this->assertSame(0, PaymobRefunds::awaiting($this->shop->id)['cases']);
+
+        // ثمّ وصلت الدفعة: تُقبض مرّةً، وردُّها ينتظر التسوية كما لو وصل بعدها
+        $this->hook($this->obj($link, ['id' => 990009]));
+        $this->assertSame(CustomerPaymentLink::PAID, $link->fresh()->status);
+        $this->says('مقبوضات اليوم', 20);
+        $this->assertSame(['amount' => 20.0, 'cases' => 1, 'unknown' => 0], PaymobRefunds::awaiting($this->shop->id));
     }
 
     public function test_a_website_order_whose_payment_was_refunded_waits_for_settlement_until_it_is_cancelled(): void

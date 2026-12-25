@@ -10,6 +10,7 @@ import { Carbon } from './carbon.js'
 import { Collection } from './collection.js'
 import { snake, studly, query } from './eloquent.js'
 import { conf } from '../conf.js'
+import { sniffMime } from '../../core/validation/mime.js'
 
 export class HtmlString {
   static phpName = 'HtmlString'
@@ -263,14 +264,9 @@ export const Auth = {
 }
 const quiet = (..._: any[]) => {}
 export const Log = { info: quiet, warning: quiet, error: quiet, debug: quiet }
-const MIME: [RegExp, string][] = [
-  [/^\x89PNG/, 'image/png'],
-  [/^\xff\xd8\xff/, 'image/jpeg'],
-  [/^GIF8/, 'image/gif'],
-  [/^RIFF....WEBP/s, 'image/webp'],
-  [/^%PDF/, 'application/pdf'],
-  [/^(\s*<\?xml[^>]*>)?\s*(<!--.*?-->\s*)*<svg/s, 'image/svg+xml'],
-]
+/** ‎Flysystem‎: ما لا تدلّ عليه البايتات (فارغٌ أو نصٌّ أو مجهول) يُؤخذ من امتداده، وما لا يُعرف امتدادُه بلا نوع (false). وهذه امتداداتُ ما يُرفع في النظام */
+const BY_EXTENSION: Record<string, string> = { jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', pdf: 'application/pdf', txt: 'text/plain' }
+const INCONCLUSIVE = ['application/x-empty', 'text/plain', 'text/x-asm', 'application/octet-stream', 'inode/x-empty']
 /** القرصُ العامّ والمحلّيّ — القراءةُ من نظام الملفّات كما في Laravel */
 const disk = (name: string) => {
   const root = conf.storage(name)
@@ -280,11 +276,8 @@ const disk = (name: string) => {
     size: (x: any) => statSync(p(x)).size,
     get: (x: any) => (existsSync(p(x)) ? readFileSync(p(x)) : null),
     mimeType: (x: any) => {
-      const h = readFileSync(p(x)).subarray(0, 512).toString('latin1')
-      return (
-        MIME.find(([r]) => r.test(h))?.[1] ??
-        (/^[\x09\x0a\x0d\x20-\x7e]*$/.test(h) ? 'text/plain' : 'application/octet-stream')
-      )
+      const seen = sniffMime(readFileSync(p(x)))
+      return seen && !INCONCLUSIVE.includes(seen) ? seen : (BY_EXTENSION[p(x).split('.').at(-1)!.toLowerCase()] ?? false)
     },
     url: (x: any) => `${conf.publicUrl()}/${s(x).replace(/^\/+/, '')}`,
     path: (x: any) => p(x),

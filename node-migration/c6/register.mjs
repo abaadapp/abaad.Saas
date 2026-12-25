@@ -8,12 +8,12 @@ import { POC } from './lib.mjs'
 import { restart } from './node.mjs'
 import { actor, fetchPage, id, L, N, patch, q, world } from './world.mjs'
 const ACTORS = ['admin_a', 'manager_a', 'cashier_a', 'inventory_a', 'admin_b', 'c6_view', 'c6_none', 'c6_finance', 'support:admin_a'], QUICK = process.argv.includes('--quick'), gp = gaps()
-const PATHS = ['/admin/customer-invoices/sales', '/admin/customer-invoices/pos-sales', '/admin/customer-invoices/website-orders']
-const FILTERS = ['', 'per_page=50', 'per_page=100', 'per_page=7', 'page=2', 'page=3&per_page=50', 'page=999', 'page=x', 'q=C6R-1', 'q=موظف', 'q=%25_', 'q=0', 'q=  ', 'q=لا شيء', 'q[]=a', 'source[]=pos', 'q=سالم&source=pos', 'zz=1&q=',
+export const PATHS = ['/admin/customer-invoices/sales', '/admin/customer-invoices/pos-sales', '/admin/customer-invoices/website-orders']
+export const FILTERS = ['', 'per_page=50', 'per_page=100', 'per_page=7', 'page=2', 'page=3&per_page=50', 'page=999', 'page=x', 'q=C6R-1', 'q=موظف', 'q=%25_', 'q=0', 'q=  ', 'q=لا شيء', 'q[]=a', 'source[]=pos', 'q=سالم&source=pos', 'zz=1&q=',
   ...['pos', 'website', 'invoice', 'unknown', 'zz'].flatMap((s) => [`source=${s}`, `source=${s}&per_page=100&state=live`]), ...['website', 'none', '3', '9', '999', 'x', '3x', '03'].map((s) => `seller=${s}`), 'seller=none&source=unknown',
   ...['مدفوع', 'مدفوع جزئيًا', 'غير مدفوع', 'ملغى', 'x'].flatMap((s) => [`payment_state=${s}`, `payment_state=${s}&source=invoice&per_page=50`]), ...['none', 'waiting', 'active', 'done', 'failed', 'x', 'constructor'].map((s) => `prep=${s}&per_page=50`),
   'state=cancelled', 'state=live', 'state=x', 'state=live&payment_state=مدفوع جزئيًا&source=pos', 'range=month', 'range=today', 'range=all', 'range=zz', 'period=year', 'period=custom&from=2026-11-01&to=2026-12-31', 'from=2026-12-10', 'to=2026-12-01', 'from=2026-12-31&to=2026-01-01', 'period=month&month=2026-11']
-const seedOrders = async () => {
+export const seedOrders = async () => {
   await q(`insert into customers (business_id, name, created_at, updated_at) values (1, 'عميلُ الأغطية', now(), now())`)
   const st = `(array['جديد','مؤكّد','بانتظار السداد','قيد التجهيز','جاهز','خرج للتوصيل','تم التسليم','تم الاستلام','مكتمل','تعذّر التوصيل','ملغي','مسترجع'])`
   await q(`insert into orders (business_id, number, total, subtotal, tax, status, payment_status, balance_due, paid_after_sale, channel, customer_name, user_id, employee_name, branch, branch_id, ordered_at, is_held, scheduled_for, fulfillment_type)
@@ -62,6 +62,7 @@ async function mutants(ask) {
   console.log(`${alive.length ? 'FAIL' : 'PASS'} [c6] طفراتُ سجلّ البيع — ${n}: ناجية ${alive.length}`)
   process.exitCode = alive.length ? 1 : 0
 }
+if (import.meta.main) {
 await world([...ACTORS], async () => {
   await seedOrders()
   const jars = {}; for (const k of ACTORS) jars[k] = await actor(k)
@@ -117,3 +118,4 @@ for (const b of bad) for (const d of b.diffs) (kinds[`${b.path.split('?')[0]} ${
 for (const [k, v] of Object.entries(kinds).slice(0, 30)) console.log(`  ✗ ${v.length}× ${k}`, JSON.stringify(v[0]).slice(0, 700))
 console.log(`${bad.length ? 'FAIL' : 'PASS'} c6/register: ${n} مقارنة، ${bad.length} بفروق`)
 process.exit(bad.length ? 1 : 0)
+}

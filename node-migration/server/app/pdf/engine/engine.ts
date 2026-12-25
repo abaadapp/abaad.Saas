@@ -46,7 +46,8 @@ export const ARGS = [
   '--host-resolver-rules=MAP * ~NOTFOUND',
   '--proxy-server=127.0.0.1:9',
   '--disable-features=Translate,BackForwardCache,MediaRouter,OptimizationHints,PaintHolding,SpareRendererForSitePerProcess,site-per-process,IsolateOrigins,AudioServiceOutOfProcess',
-  '--js-flags=--max-old-space-size=128 --jitless',
+  // 128 كانت تكفي القوائمَ حتّى 1500 صفّ، وتختنق عند 3000 (حدُّ الورقة في Laravel): 28 ثانية، فتقطعها المهلة. وبهذه 9، والذاكرةُ كما هي لما دونها
+  '--js-flags=--max-old-space-size=256 --jitless',
   '--font-render-hinting=none',
 ]
 

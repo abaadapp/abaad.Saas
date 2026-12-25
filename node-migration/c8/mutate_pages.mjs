@@ -4,6 +4,7 @@ import { execSync, spawn } from 'node:child_process'
 import { mkdirSync, openSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { compareResponses, gaps } from '../auto/lib.mjs'
+import { state } from '../c4/world.mjs'
 import { actor, fetchPage, id, L, N, POC, q, world } from './world.mjs'
 import { MANUAL, PATHS, EQUIVALENT } from './mutants_pages.mjs'
 const DIR = resolve(POC, 'server/app/orders'), OUT = resolve(POC, 'c8/results'), PORT = process.env.ABAAD_NODE_PORT ?? 3333, gp = gaps()
@@ -36,20 +37,34 @@ const survived = [], original = {}, t0 = Date.now()
 mkdirSync(OUT, { recursive: true })
 const actors = [...new Set(Object.values(PATHS).flatMap((f) => f({}).map(([w]) => w)))]
 await world(actors, async () => {
-  const cache = new Map(), wanted = async (who, path) => { const k = who + ' ' + path; if (!cache.has(k)) cache.set(k, await fetchPage(L, await actor(who), path, { xhr: true })); return cache.get(k) }
+  const cache = new Map(), wanted = async (who, path, sql = '') => { const k = who + ' ' + path + sql; if (!cache.has(k)) cache.set(k, await fetchPage(L, await actor(who), path, { xhr: true })); return cache.get(k) }
   const extra = await PATHS.prepare?.(q)
+  // الصفحةُ قد تكتب (تنتهي روابطُ فات موعدُها)، فطفرةٌ في كتابتها تُفسد ما يُحكم به بعدها: تُعاد القاعدةُ قبل كلّ صفحةٍ وبعد كلّ طفرة. ولا يُسقِط فرقٌ إلّا إن بقي أمام جوابٍ جديدٍ من Laravel
+  const differs = async (who, p, sql = '') => { // ‎sql‎: ضبطٌ قبل القراءة
+    for (const again of [false, true]) {
+      if (again) { cache.delete(who + ' ' + p + sql) }
+      const set = async () => { await state.restoreBaseline(); if (sql) await q(sql) }; if (!cache.has(who + ' ' + p + sql)) await set()
+      const a = await wanted(who, p, sql); await set(); const b = await fetchPage(N, await actor(who), p, { xhr: true }); settle(a, b)
+      if (!compareResponses(a, b, gp).diffs.length) return false
+    }
+    return true
+  }
+  // الشاهد: بلا طفرةٍ لا يفترق شيء، قبل البدء وبعد الانتهاء
+  const files = [...new Set(list.map((m) => m[0]))], clean = async (when) => { const bad = []; for (const f of files) for (const [who, p, sql] of PATHS[f]({ ...id, ...extra })) if (await differs(who, p, sql)) bad.push(`${who} ${p}`); if (bad.length) throw new Error(`الشاهدُ ${when}: صفحاتٌ تفترق بلا طفرة: ${[...new Set(bad)].slice(0, 5)}`); console.log(`الشاهدُ ${when}: 0 فرق`) }
+  await clean('قبل')
   try {
     for (const [file, at, len, to] of list) {
       const path = resolve(DIR, file); original[path] ??= readFileSync(path, 'utf8')
-      const label = `${file}:${line(file, at)} «…${around(file, at)}…» ⇒ ${to}`
+      const beside = around(file, at), label = `${file}:${line(file, at)} «…${beside}…» ⇒ ${to}`
       writeFileSync(path, original[path].slice(0, at) + to + original[path].slice(at + len))
       let dead = !(await restart()) && 'لم يُقلع'
-      for (const [who, p] of PATHS[file]({ ...id, ...extra })) { if (dead) break; const a = await wanted(who, p), b = await fetchPage(N, await actor(who), p, { xhr: true }); settle(a, b); if (compareResponses(a, b, gp).diffs.length) dead = `${who} ${p}` }
-      const why = !dead && EQUIVALENT.find(([f, near]) => f === file && around(file, at).includes(near))?.[2]
+      for (const [who, p, sql] of PATHS[file]({ ...id, ...extra })) if (!dead && await differs(who, p, sql)) dead = `${who} ${p}`
+      const why = !dead && EQUIVALENT.find(([f, near]) => f === file && beside.includes(near))?.[2]
       console.log(`${dead ? 'قُتلت' : why ? 'مكافئة' : '✗ نجت'}  ${label} ${dead ? '← ' + dead : (why ?? '')} ${Math.round((Date.now() - t0) / 1000)}s`)
       if (!dead) survived.push({ label, why: why || null })
-      writeFileSync(path, original[path])
+      writeFileSync(path, original[path]); await state.restoreBaseline()
     }
+    await restart(); await clean('بعد')
   } finally { for (const [p, c] of Object.entries(original)) writeFileSync(p, c); await restart() }
 })
 const open = survived.filter((s) => !s.why)

@@ -6,11 +6,12 @@ import { strLimit } from '../console/support/str.js'
 import { LaravelRequest } from '../core/validation/index.js'
 import { context, reqOf, stamp } from '../website/front/serve.js'
 import { CouponLimits } from '../website/front/generated/classes/CouponLimits.js'
+import { IntentRefunds } from '../website/front/generated/classes/IntentRefunds.js'
 import { PaidIntents } from '../website/front/generated/classes/PaidIntents.js'
 import { Paymob } from '../website/front/generated/classes/Paymob.js'
 import { StorePaymentIntent as Intent } from '../website/front/generated/classes/StorePaymentIntent.js'
 import { withCtx } from '../website/front/runtime/ctx.js'
-import { R, F } from '../website/front/runtime/index.js'
+import { DB, R, F } from '../website/front/runtime/index.js'
 import { num } from './kit.js'
 import { flag, get, text, verified, type Obj } from './paymob_notice.js'
 
@@ -37,14 +38,15 @@ async function refused(intent: any, why: string): Promise<void> {
 }
 async function settled(intent: any, o: Obj): Promise<void> {
   const wanted = Math.round(num(intent.getAttribute('amount')) * MILLS), got = Math.trunc(num(get(o, 'amount_cents')))
+  // عمليّةٌ لها أصلٌ وليست التقاطًا: ردٌّ لا دفعة — ولو لم تُسجَّل الدفعةُ هنا بعد
+  const known = intent.getAttribute('provider_transaction_id')
+  if (flag(o, 'has_parent_transaction') && !flag(o, 'is_capture') && (known === null || text(o, 'id') !== R.s(known)))
+    return IntentRefunds.record(intent, R.fromJs(o), (k: string) => flag(o, k))
   const [success, pending, voided, back] = ['success', 'pending', 'is_voided', 'is_refunded'].map((k) => flag(o, k))
   if (!success || pending || voided || back) {
     if (pending && success) return // معلَّقةٌ بانتظار التأكيد
     await refused(intent, strLimit(voided ? 'أُلغيت الدفعةُ قبل تسويتها' : back ? 'استُرجعت الدفعةُ إلى الزبون' : String(get(o, 'data.message') ?? 'رُدّت الدفعة'), 500))
-    if (back)
-      await intent
-        .forceFill(R.m(['refund_status', Intent.REFUND_SENT], ['refunded_at', intent.getAttribute('refunded_at') ?? F.now()], ['refund_error', got > 0 && got < wanted ? 'استُرجع جزءٌ من الدفعة عبر البوّابة' : 'استُرجعت الدفعةُ عبر البوّابة']))
-        .save()
+    if (back || voided) return IntentRefunds.mark(intent, R.fromJs(o), back)
     return CouponLimits.releaseReservation(intent)
   }
   if (got !== wanted || text(o, 'currency').toUpperCase() !== R.s(intent.getAttribute('currency')).toUpperCase()) {
@@ -53,14 +55,16 @@ async function settled(intent: any, o: Obj): Promise<void> {
   }
   const transaction = String(get(o, 'id') ?? '')
   // المالُ يُختم مرّةً: من سبق إلى رقم العمليّة ينشئ الطلب؛ وإشعارٌ معادٌ بالرقم نفسه يعيد المحاولةَ وحدها إن سقطت
-  const claimed = await Intent.query()
-    .where('id', intent.getKey())
-    .whereNull('provider_transaction_id')
-    .update(R.m(['provider_transaction_id', transaction], ['status', Intent.PAID], ['paid_at', F.now()]))
-    .catch(async (e: any) => {
-      if (!(await Intent.query().where('provider_transaction_id', transaction).exists())) throw e
-      return null
-    })
+  const claimed = await DB.transaction(async () => {
+    await IntentRefunds.before(intent, String(get(o, 'created_at') ?? ''))
+    return Intent.query()
+      .where('id', intent.getKey())
+      .whereNull('provider_transaction_id')
+      .update(R.m(['provider_transaction_id', transaction], ['status', Intent.PAID], ['paid_at', F.now()]))
+  }).catch(async (e: any) => {
+    if (!(await Intent.query().where('provider_transaction_id', transaction).exists())) throw e
+    return null
+  })
   if (claimed === null) return
   if (claimed === 0) {
     await intent.refresh()

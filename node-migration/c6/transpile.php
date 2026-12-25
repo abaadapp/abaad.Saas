@@ -13,7 +13,7 @@ $gen = dirname(__DIR__).'/c15/gen';
 eval('?>'.strtr(file_get_contents("$gen/Program.php"), ['private function looksRelation(string $o, string $n): bool' => 'private function looksRelation(?string $o, string $n): bool', "\$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }" => "if (\$o === null) { return false; } \$m = \$this->part(\$o, 'm', \$n); if (! \$m || \$m->params) { return false; }"]));
 // ‎array &$effect‎ وحده يعود أثرُه إلى المنادي (‎F.refill‎ أدناه)؛ وما سواه يُسقطه المولّد
 eval('?>'.strtr(file_get_contents("$gen/Emitter.php"), ['if ($p->byRef && ! $closure) {' => 'if ($p->byRef && ! $closure && $p->var->name !== "effect") {']));
-$out = getopt('', ['out:'])['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';
+$options = getopt('', ['out:', 'mutants']); $out = $options['out'] ?? dirname(__DIR__).'/server/app/invoices/generated';
 $config = require "$gen/config.php";
 // render/runtime.ts
 $config['functions'] += array_fill_keys(['csrf_field', 'old', 'version_compare', 'back', 'redirect', 'cookie'], 'sync');
@@ -41,7 +41,7 @@ $mine = array_map(fn ($m) => $C.'Admin\\CustomerInvoiceController::'.$m, ['show'
 // علاقةٌ تُطلب بالنصّ (‎load('orderLink.order')‎) لا يراها المولّد
 array_push($mine, ...array_map(fn ($m) => $C.'Admin\\FinancialCorrectionController::'.$m, ['approve', 'reject', 'withdraw']));
 array_push($mine, 'App\\Support\\WhatsAppAutomation::handlePaidLink', 'App\\Support\\WhatsAppAutomation::handlePreparation', 'App\\Models\\CustomerCreditNote::orderLink', 'App\\Models\\CustomerCreditNoteOrder::order', $C.'PublicPlatformInvoiceController::show', $C.'PublicSignupQuoteController::show', $C.'PublicDocumentController::show', $C.'ContractSigningController::show', $C.'ReviewInviteController::show', $C.'ReviewInviteController::store', $C.'ContractSigningController::sign', $C.'Admin\\FinancialAttachmentController::customerInvoice');
-$p = new Program($config);
+$p = new Program($config); $p->mutate = isset($options['mutants']); // --mutants: كلُّ شرطٍ برقمه (c6/mutate_all.mjs)
 $r = $p->run(array_merge($roots['methods'], $mine), array_merge($roots['views'], ['public.sign', 'public.sign-agreement', 'public.review', 'public.paper', 'public.verify']), $roots['classes']);
 $name = fn (string $v) => str_replace(['.', '/'], '__', $v);
 $local = (new ReflectionProperty($p, 'local'))->getValue($p);
@@ -82,6 +82,7 @@ foreach (array_keys($p->methods) as $m) {
     [$c, $n] = explode('::', $m);
     foreach (method_exists($c, $n) ? (new ReflectionMethod($c, $n))->getParameters() : [] as $x) { if ($x->isPassedByReference() && ! in_array($m, $byReference, true)) { $p->missing["by reference $m"][] = $x->getName(); } }
 }
+if ($p->mutate) { file_put_contents("$out/mutants.json", json_encode($p->mutantList, JSON_UNESCAPED_UNICODE)); }
 ksort($extra); $put('config.json', json_encode((object) $extra, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n");
 echo count($app).' classes, '.count($p->methods).' methods, '.count($r['views'])." views\n";
 foreach ($p->missing as $k => $w) { echo "MISSING $k  ← ".implode(' ', array_slice(array_unique($w), 0, 3))."\n"; }

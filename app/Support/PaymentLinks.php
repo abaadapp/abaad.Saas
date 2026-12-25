@@ -574,7 +574,7 @@ final class PaymentLinks
         $flag = fn (string $key) => filter_var(data_get($obj, $key), FILTER_VALIDATE_BOOL);
 
         /*
-         * ═══ وعمليّةٌ لها أصل على رابطٍ مدفوع — ردٌّ لا دفعة ═══
+         * ═══ وعمليّةٌ لها أصل — ردٌّ لا دفعة ═══
          *
          * Paymob تكتب الاسترجاعَ والإلغاءَ عمليّةً جديدةً على الطلب نفسِه:
          * أصلُها الدفعةُ (`has_parent_transaction`) ومبلغُها ما رُدّ — وكلاهما من
@@ -583,10 +583,17 @@ final class PaymentLinks
          * «المبلغُ لا يطابق الرابط» — خبران كاذبان عن مالٍ خرج، ولا تنبيهَ بالردّ.
          *
          * فيُكتب المبلغُ على الرابط (`PaymobRefunds::record`) ولا يمسّ الدفتر:
-         * لا عكسَ تلقائيًّا. والاستلامُ (`is_capture`) أصلُه دفعةٌ لا ردّ. ورابطٌ لم
-         * يُدفع بعدُ لا يُسأل هذا: الدفعةُ الأولى تمضي كما كانت.
+         * لا عكسَ تلقائيًّا. والاستلامُ (`is_capture`) أصلُه دفعةٌ لا ردّ.
+         *
+         * ═══ ولو لم تُسجَّل الدفعةُ هنا بعد ═══
+         *
+         * كان هذا يُسأل للرابط المدفوع وحده. فإن سبق الردُّ دفعتَه — أو لم تُسجَّل:
+         * دفترٌ مقفل، أو عطب، أو إشعارٌ ضاع — مرّ ردٌّ بالمبلغ كلِّه دفعةً: تحصيلٌ
+         * وقيدٌ وتخصيصٌ ونقاطٌ عن مالٍ عاد إلى العميل. فالردُّ لا يُحصَّل على رابطٍ
+         * بأيّ حال: يُحفظ مبلغُه، وإن وصلت الدفعةُ بعده سُجّلت وظهر ردُّها ينتظر
+         * التسوية، كما لو وصلا بترتيبهما.
          */
-        if ($link->status === CustomerPaymentLink::PAID && $flag('has_parent_transaction') && ! $flag('is_capture')
+        if ($flag('has_parent_transaction') && ! $flag('is_capture')
             && trim((string) data_get($obj, 'id', '')) !== (string) $link->provider_transaction_id) {
             PaymobRefunds::record($link, $obj, $flag);
 
@@ -749,9 +756,11 @@ final class PaymentLinks
              * يُبقيه رصيدًا — لا يقرّره النظام.
              */
             $excess = $invoiceId ? $payment->unallocated() : 0.0;
-            $meta = $locked->customer_invoice_id
-                ? ['loyalty' => InvoiceLoyalty::PENDING] + (array) ($locked->meta ?? [])
-                : $locked->meta;
+            // وما سبق الدفعةَ من خبر ردِّها يصير وسمًا عليها (`PaymobRefunds::settling`)
+            $meta = PaymobRefunds::settling($locked->meta, $transactionId);
+            if ($locked->customer_invoice_id) {
+                $meta = ['loyalty' => InvoiceLoyalty::PENDING] + (array) ($meta ?? []);
+            }
             if ($excess > 0.0005) {
                 $meta = ['excess' => $excess] + (array) ($meta ?? []);
             }
@@ -781,6 +790,12 @@ final class PaymentLinks
                 .' — التحصيل '.$payment->number, [
                     'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
                 ]);
+
+            if (PaymobRefunds::flagged((array) ($meta ?? []))) {
+                Activity::log('warning', 'التحصيل '.$payment->number.' سُجّل بعد أن أبلغت Paymob بردٍّ على رابطه — باقٍ حتّى يُسوّى بيده', [
+                    'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
+                ]);
+            }
 
             /*
              * وتصل الفاتورةُ مَن دفعها على واتساب — Paymob تُبقيه على صفحتها
@@ -821,14 +836,8 @@ final class PaymentLinks
             return;
         }
 
-        if ($link->status === CustomerPaymentLink::PAID && ($flag('is_refunded') || $flag('is_voided'))) {
-            $meta = (array) ($link->meta ?? []);
-            $link->forceFill(['meta' => ['provider_refund' => $flag('is_refunded') ? 'refunded' : 'voided'] + $meta])->save();
-
-            Activity::log('warning', 'أبلغت Paymob باسترجاع دفعة رابط مدفوع — التحصيل باقٍ حتّى يُعكس بيده', [
-                'subject_id' => $link->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $link->business_id,
-            ]);
-
+        if (($flag('is_refunded') || $flag('is_voided'))
+            && PaymobRefunds::mark($link, trim((string) data_get($obj, 'id', '')), $flag('is_refunded') ? 'refunded' : 'voided')) {
             return;
         }
 

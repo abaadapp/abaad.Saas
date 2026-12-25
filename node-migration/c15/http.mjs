@@ -3,7 +3,7 @@
 //   node c15/http.mjs [--only re]
 import { L, N, q, db, jarOf, dropJar, hostUnify } from '../auto/lib.mjs'
 import { rmSync } from 'node:fs'
-import { fetchPage, headerDiff, keep } from './headers.mjs'
+import { fetchPage, headerDiff, keep, skeleton } from './headers.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1] }, ONLY = new RegExp(arg('only', ''))
 const one = async (s, d = 1) => Object.values((await q(s))[0] ?? { x: d })[0], num = await one("select number from orders where number = 'C15-0001'"), I = (t, w = '') => one(`select id from ${t} where business_id = 1 ${w} order by id desc limit 1`)
 const R = [
@@ -21,8 +21,8 @@ const ACTORS = ['guest', 'super', 'admin_a', 'manager_a', 'accountant_a', 'inven
 const pages = (b) => (b.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, box = (b) => ((m) => (m ? [m[3] - m[1], m[4] - m[2]].map((x) => Math.round((x * 25.4) / 72)).join('×') : 'بلا'))(/\/MediaBox\s*\[\s*([\d.-]+) ([\d.-]+) ([\d.]+) ([\d.]+)/.exec(b))
 let shown = 0, locale_ = 'ar'
 const unesc = (s) => s.replaceAll('&quot;', '"').replaceAll('&#039;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')) })
-const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d]))])
+const mark = async () => ({ a: Number(await one('select coalesce(max(id),0) from activity_logs')), d: Number(await one('select coalesce(max(id),0) from document_links')), p: (await q('select id from platform_attachments')).map((r) => Number(r.id)) })
+const wrote = async (m) => JSON.stringify([(await q('select business_id, user_id, user_name, impersonator_id, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [m.a])), (await q('select business_id, linkable_type, linkable_id, length(token) n from document_links where id > $1 order by id', [m.d])), (await q('select business_id, kind, ref, name, mime, note, uploaded_by, uploaded_by_name from platform_attachments where id <> all($1) order by id', [m.p]))])
 let pass = 0, fail = 0, debt = 0, edge = 0; const fails = [], per = {}
 /** مجموعةُ طلباتٍ على رابطٍ واحد: كلُّ نظامٍ على حدة — أوّلُها وحده (هو من يُنشئ رمزَ الرابط)، ثمّ الباقي ستّةً ستّة؛ وما كُتب يُقارن مجموعةً واحدة */
 let queue = []
@@ -40,7 +40,7 @@ async function flush() {
     await go(0); await Promise.all(Array.from({ length: g.some(([, p]) => /^\/(pi|q|sign)\/|reports\/activity/.test(p)) ? 1 : 6 }, async () => { while (k < g.length) await go(k++) }))
     got.push(out); await new Promise((z) => setTimeout(z, 60)) // الختمُ يُكتب بعد الردّ
     w.push(JSON.stringify(JSON.parse(await wrote(m)).map((t) => t.map((r) => JSON.stringify(r)).sort()))); st.push(JSON.stringify((await q("select replace(key, 'laravel-cache-', '') k from cache where key like '%live-stamp:%' order by 1")).map((x) => x.k.replace(/^.*live-stamp:/, ''))))
-    await q('delete from activity_logs where id > $1', [m.a]) // فيبدأ النظامُ الثاني من حيث بدأ الأوّل
+    await q('delete from activity_logs where id > $1', [m.a]); await q('delete from platform_attachments where id <> all($1)', [m.p]) // فيبدأ النظامُ الثاني من حيث بدأ الأوّل
   }
   g.forEach((x, i) => compare(x, got[0][i], got[1][i]))
   const d = []; if (w[0] !== w[1]) d.push(`كُتب L ${w[0].slice(0, 500)} ≠ N ${w[1].slice(0, 500)}`); if (st[0] !== st[1]) d.push(`ختم L ${st[0]} ≠ N ${st[1]}`)
@@ -52,19 +52,21 @@ const count = (path, name, d) => {
 }
 function compare([who, path, o], l, n) {
   const name = `${who} ${path}${o.xhr ? ' (xhr)' : ''}${o.tag ?? ''}`, d = []
+  if (o.want && l.status !== o.want) d.push(`المنتظَر ${o.want} وخرج ${l.status}`)
   if (l.status !== n.status) d.push(`الحالة ${l.status} ≠ ${n.status} ${n.text.slice(0, 200)}`)
   else if (l.location !== n.location && hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) d.push(`التحويل ${l.location} ≠ ${n.location}`)
   else if (l.ctype === 'application/pdf' || n.ctype === 'application/pdf') {
     for (const h of ['content-type', 'content-disposition', 'cache-control']) if ((l.headers[h] ?? null) !== (n.headers[h] ?? null)) d.push(`${h}: ${l.headers[h]} ≠ ${n.headers[h]}`)
-if (pages(l.text) !== pages(n.text)) { edge++; keep(`${locale_}-${name}`, l.bin, n.bin) } // مقبولٌ بقاعدة المالك وحدها: rule.py --edge يفحص الملفّين
-    if (box(l.text).split('×')[0] !== box(n.text).split('×')[0]) d.push(`مقاس ${box(l.text)} ≠ ${box(n.text)}`)
+    const [ls, ns] = [skeleton(l), skeleton(n)]; if (!pages(ls) || !pages(ns)) d.push('ملفٌّ لا تُقرأ صفحاتُه')
+    if (pages(ls) !== pages(ns)) { edge++; keep(`${locale_}-${name}`, l.bin, n.bin) } // مقبولٌ بقاعدة المالك وحدها: rule.py --edge يفحص الملفّين
+    if (box(ls).split('×')[0] !== box(ns).split('×')[0]) d.push(`مقاس ${box(ls)} ≠ ${box(ns)}`)
   } else if (l.status >= 400 && !l.json && !n.json) { shown++; const [a, b] = [hostUnify(l.text), hostUnify(n.text)]; if (a !== b) { let i = 0; while (a[i] === b[i]) i++; d.push(`صفحةُ ${l.status} (${a.length}/${b.length}) @${i}: ${JSON.stringify(a.slice(Math.max(0, i - 40), i + 80))} ≠ ${JSON.stringify(b.slice(Math.max(0, i - 40), i + 80))}`) } } else if (l.status >= 400) { const msg = n.json?.message ?? n.text.trim(); if (l.json ? l.json.message !== n.json?.message : l.status === 409 || l.status === 422 ? hostUnify(l.text) !== hostUnify(n.text) : !(unesc(l.text).includes(msg) || (l.status === 404 && msg === 'Not Found'))) { if (l.status === 403 && /صلاحية/.test(msg)) debt++; else d.push(`رسالة «${msg.slice(0, 160)}»`) } }
   // عنوانٌ لا مسارَ له يردّه معالجُ الأخطاء العامّ لا مسارٌ من مساراتي (ينقصه cache-control، وجده C9)
   if (l.status === n.status && !(l.status === 404 && !l.all['x-content-type-options'] && !n.all['x-content-type-options'])) for (const h of headerDiff(l.all, n.all)) { if (h.startsWith('x-ratelimit-remaining: ') && !/undefined/.test(h)) continue // عدّادٌ واحد في القاعدة يزيده الخادمان معًا؛ وقيمتُه يقارنها portal.mjs
     const k = h.split(':')[0]; heads[k] = (heads[k] ?? 0) + 1; d.push(h) }
   count(path, name, d)
 }
-const heads = {}
+const heads = {}, undo = []
 const orig = await q("select email, locale from users where email like '%@poc.test'")
 rmSync(`${import.meta.dirname}/../results/c15/edge`, { recursive: true, force: true }); const first = await mark()
 try {
@@ -86,19 +88,28 @@ try {
     await q('update payment_gateways set active = true where id = $1', [gw.id])
     for (const locale of ['ar', 'en']) { locale_ = locale; await q("update users set locale = $1 where email like '%@poc.test'", [locale]); for (const who of ['admin_a', 'manager_a', 'accountant_a', 'sales_a']) for (const p of ['orders/export-pdf', 'reports/orders/export/pdf', 'reports/pdf']) for (const range of ['month', 'year', 'all']) await pair(who, `/admin/${p}?` + new URLSearchParams({ expected_business_id: '1', range }), { tag: ' Paymob' }); await flush() }
   } finally { await q('update payment_gateways set active = $2 where id = $1', [gw.id, gw.active]); await q("update users set locale = 'ar' where email like '%@poc.test'"); locale_ = 'ar' }
+  // فوق 3000 صفٍّ لا يُرسم الملفّ: صفحةُ الرفض 422 نفسُها (كانت 500 في Node)
+  if (R.some(([p]) => p === 'reports/activity/export/pdf')) try {
+    await q("insert into activity_logs (business_id, action, description, created_at, updated_at) select 1, 'x', 'c15-many', now(), now() from generate_series(1, 3100)")
+    for (const locale of ['ar', 'en']) { locale_ = locale; await q("update users set locale = $1 where email like '%@poc.test'", [locale]); for (const o of [{}, { headers: { Accept: 'application/json' } }]) await pair('admin_a', '/admin/reports/activity/export/pdf?expected_business_id=1&range=month', { ...o, tag: ' فوق السقف', want: 422 }); await flush() }
+  } finally { await q("delete from activity_logs where description = 'c15-many'"); await q("update users set locale = 'ar' where email like '%@poc.test'"); locale_ = 'ar' }
   for (const p of PLAT) { for (const who of ['guest', 'super', 'psales', 'admin_a']) await pair(who, p); await pair('super', p, { headers: { Accept: 'application/json' }, tag: ' json' }); await flush() }
   if (PUB.length) {
     await import('./ts.mjs'); const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey } = await import('../server/app/t4/env.ts'), H = (t) => `encode(sha256('${t}'::bytea), 'hex')`
-    await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null where id = (select max(id) from invoices)`)
+    // ما يُغيَّر من الصفوف الثلاثة يُعاد كما كان، فلا يُورَّث لفحصٍ بعده
+    for (const [t, cols] of [['invoices', 'share_token_hash, share_token_enc, share_expires_at, share_revoked_at, status'], ['signup_request_documents', 'token_hash, token_expires_at, token_revoked_at'], ['platform_documents', 'token, token_hash, copy_key_hash']]) for (const r of await q(`select id, ${cols} from ${t} order by id desc limit 1`).then(async (x) => (t === 'signup_request_documents' ? q(`select id, ${cols} from ${t} where id = ${doc1.id}`) : x))) undo.push([`update ${t} set (${cols}) = (select ${cols} from jsonb_populate_record(null::${t}, $1::jsonb)) where id = $2`, [JSON.stringify(r), r.id]])
+    await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null, status = 'مدفوعة' where id = (select max(id) from invoices)`)
+    await q('delete from platform_attachments where ref = (select number from invoices order by id desc limit 1)') // أوّلُ تنزيلٍ يحفظ نسختَها، فيُقارن حفظُها
     await q(`update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc1.id}`)
     await q(`update platform_documents set token = '${T32}', token_hash = ${H(T32)}, copy_key_hash = ${H('copy-key')} where id = (select max(id) from platform_documents)`)
     const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encryptLaravelCookie('abaad_signed_copy', v, appKey) })
-    for (const p of PUB) { await pair('guest', p); await pair('admin_a', p); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
-    for (let i = 0; i < 3 && PUB.some((p) => p.startsWith('/sign')); i++) { await q("update cache set value = 'i:30;' where key like '%sign-paper%' and key not like '%:timer'"); await pair('guest', `/sign/${T32}/pdf`, { tag: ' بلغ الحدّ' }); await flush() }
+    for (const p of PUB) { const want = p.includes('c5c5') && !p.startsWith('/sign') ? 200 : undefined; await pair('guest', p, { want }); await pair('admin_a', p, { want }); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
+    for (let i = 0; i < 3 && PUB.some((p) => p.startsWith('/sign')); i++) { await q("update cache set value = 'i:30;' where key like '%sign-paper%' and key not like '%:timer'"); await pair('guest', `/sign/${T32}/pdf`, { tag: ' بلغ الحدّ' }); await pair('guest', `/sign/${T32}/pdf`, { headers: { Accept: 'application/json' }, tag: ' بلغ الحدّ json' }); await flush() }
     await q("delete from cache where key like '%sign-paper%' or key like '%signup-quote%' or key like '%platform-invoice%'")
   }
 } finally {
-  await q('delete from activity_logs where id > $1', [first.a])
+  for (const [s, a] of undo) await q(s, a)
+  await q('delete from activity_logs where id > $1', [first.a]); await q('delete from platform_attachments where id <> all($1)', [first.p])
   for (const u of orig) await q('update users set locale = $2 where email = $1', [u.email, u.locale]) }
 console.log(fails.join('\n')); const bad = Object.entries(per).filter(([, [, f]]) => f); console.log(`مساراتٌ بلا فرق: ${Object.keys(per).length - bad.length}/${Object.keys(per).length}${bad.length ? ' · فيها فرق: ' + bad.map(([k, [p, f]]) => `${k} ${f}/${p + f}`).join('، ') : ''}`)
 if (!process.argv.includes('--only') && shown < 100) { fail++; console.log(`✗ صفحاتُ الرفض المقارَنة ${shown} فقط`) }

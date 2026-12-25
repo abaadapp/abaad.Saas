@@ -17,6 +17,8 @@ const [part, parts] = opt('--part', '0/1').split('/').map(Number), only = new Re
 const PAGES = process.argv.includes('--pages'), LOCKS = process.argv.includes('--locks'), LINE = opt('--line', null), LEFT = process.argv.includes('--left') && new Set(JSON.parse(readFileSync(resolve(OUT, 'mutants-left.json'))).map((m) => `${m.file}:${m.kind}:${m.text}:${m.to}`))
 const DIR = resolve(POC, 'server/app/purchases'), KEEP = resolve(OUT, 'purchases-original'), PORT = process.env.ABAAD_NODE_PORT ?? 3333
 if (existsSync('/home/user') && DIR.startsWith('/home/user')) throw new Error('هذه نسخةُ العمل لا نسخةُ الاختبار')
+// طفرةٌ تُعلّق الخادمَ يُعاد معها: طلباتٌ متزامنةٌ في الطريق تنقطع بعد أن حُكم على أختها، فلا يُسقط انقطاعُها الأداة
+process.on('unhandledRejection', (e) => { if (e?.message !== 'fetch failed') { console.error(e); process.exit(1) } console.log(`# طلبٌ انقطع بإعادة الخادم: ${e.cause?.code}`) })
 const mine = () => execSync('pgrep -u "$(id -u)" node; pgrep -u "$(id -u)" MainThread; true', { encoding: 'utf8' }).split('\n').filter(Boolean).filter((p) => { try { return readlinkSync(`/proc/${p}/cwd`).startsWith(resolve(POC, 'server')) && /ace|bin\/server/.test(readFileSync(`/proc/${p}/cmdline`, 'utf8')) } catch { return false } })
 async function restart() {
   for (const p of mine()) try { process.kill(Number(p), 'SIGKILL') } catch { /* انتهى */ }

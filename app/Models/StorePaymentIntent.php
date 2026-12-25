@@ -42,6 +42,7 @@ class StorePaymentIntent extends Model
         'paid_at' => 'datetime',
         'expires_at' => 'datetime',
         'refunded_at' => 'datetime',
+        'gateway_returns' => 'array',
     ];
 
     /** انقضت مهلةُ صفحة الدفع؟ — والفراغُ لا يُقرأ انقضاءً */

@@ -1,7 +1,9 @@
 // C15 — الحالات: كلُّ مستندٍ في القاعدة × لغتين، وفوقه خياراتُ القالب
 export async function cases(db) {
   const out = [], NOW = '2026-12-23 14:30:15', rows = async (q) => (await db.query(q)).rows
-  const add = (c) => { for (const locale of ['ar', 'en']) out.push({ now: NOW, ...c, locale, name: `${c.op}/${c.name ?? c.id}/${locale}` }) }
+  // تعديلٌ على جدولٍ كلِّه ينقل صفوفَه حيث يجد فراغًا، فيتبدّل ترتيبُ ما لا «order by» له بين الرسمين: يُرتَّب الجدولُ بمفتاحه في الطرفين (C13، وكان لحالةٍ واحدة)
+  const settle = (sql) => (sql ? [...sql, ...new Set(sql.flatMap((q) => { const m = typeof q === 'string' && !/\swhere\s/i.test(q) && /^update (\w+) set /.exec(q), k = m && `cluster ${m[1]} using ${m[1]}_pkey`; return k && !sql.includes(k) ? [k] : [] }))] : sql)
+  const add = (c) => { c = { ...c, sql: settle(c.sql) }; for (const locale of ['ar', 'en']) out.push({ now: NOW, ...c, locale, name: `${c.op}/${c.name ?? c.id}/${locale}` }) }
   for (const [op, table, extra = ''] of [['sale', 'orders'], ['thermal', 'orders'], ['delivery', 'orders'], ['delivery_strip', 'orders'], ['invoice', 'customer_invoices'], ['purchase', 'purchase_orders'], ['grn', 'goods_receipt_notes'], ['supplier_invoice', 'supplier_invoices'], ['credit_note', 'customer_credit_notes'], ['debit_note', 'customer_debit_notes'], ['customer_receipt', 'customer_payments'], ['quotation', 'quotations']])
     for (const r of await rows(`select id, business_id from ${table} ${extra} order by id desc limit 40`)) add({ op, id: Number(r.id), bid: Number(r.business_id) })
   for (const bid of [1, 2]) for (const type of ['sale', 'customer_invoice', 'delivery', 'purchase', 'grn', 'supplier_invoice', 'credit_note', 'customer_receipt', 'quotation']) { add({ op: 'preview', type, bid, name: `${type}-${bid}` }); if (type === 'sale') add({ op: 'preview', type, bid, thermal: true, name: `thermal-${bid}` }) }
@@ -53,6 +55,7 @@ export async function cases(db) {
   await matrix(out, rows, act, add, uid)
   await (await import('./vectors.mjs')).vectors({ rows, ids, add, uid })
   await (await import('./money.mjs')).money({ rows, ids, add, uid })
+  await (await import('./rest.mjs')).rest({ rows, ids, add, uid, act })
   await reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 })
   return out
 }
@@ -87,7 +90,7 @@ async function reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 }) 
   for (const r of inv) for (const [n, sql] of [['متأخّرة', "status = 'متأخرة'"], ['مدفوعة', "status = 'مدفوعة'"], ['بلا باقة', 'plan_id = null']]) act(P, 'platformInvoice', [r.number], { ...sup, tag: `[${n}]`, sql: [`update invoices set ${sql} where id = ${r.id}`] })
   if (inv.some((r) => r.signup_document_id)) for (const [n, m] of Object.entries(V)) for (const r of inv.filter((r) => r.signup_document_id).slice(0, 2)) { const x = all(snap, m); delete x.paper; act(P, 'platformInvoice', [r.number], { ...sup, tag: `لقطة[${n}]`, sql: [`update signup_request_documents set snapshot = ${J(x)} where id = ${r.signup_document_id}`, `update invoices set paper = null where id = ${r.id}`] }) }
   act(P, 'platformReport', [], { ...sup, tag: '[إيرادٌ هذا الشهر]', sql: ["update invoices set status = 'مدفوعة', issued_at = now(), paid_at = now(), amount = amount + 40", "update businesses set created_at = now() - id * interval '1 minute'"] })
-  act(P, 'platformReport', [], { ...sup, tag: '[إيرادُ شهور]', sql: ["update invoices set status = 'مدفوعة', issued_at = '2026-10-05'::timestamp + (id % 3) * interval '1 month', amount = 20 + id * 7", "update businesses set starts_at = '2026-09-05'::timestamp + (id % 2) * interval '1 month'"] })
+  act(P, 'platformReport', [], { ...sup, tag: '[إيرادُ شهور]', sql: ["update invoices set status = 'مدفوعة', issued_at = '2026-10-05'::timestamp + (id % 3) * interval '1 month', amount = 20 + id * 7", "update businesses set starts_at = '2026-09-05'::timestamp + (id % 2) * interval '1 month'", 'cluster businesses using businesses_pkey'] }) // القائمةُ بلا ترتيبٍ في Laravel نفسِه: المتساويان يخرجان بترتيب القرص، والتعديلُ أعلاه ينقل الصفوف
   // الإشعاراتُ بعد الصدور وخصمُ النقاط والورقةُ بلا أصناف
   const cn = (await rows('select id, customer_invoice_id i from customer_credit_notes where business_id = 1 order by id desc limit 1'))[0]
   const late = [['أُلغي طلبُها', "source = 'إلغاء طلب'"], ['أُلغيت كلُّها', "source = 'إلغاء طلب', amount = 100000"], ['خصمٌ عن طلب', "source = 'يدوي', basis = 'error'"]]

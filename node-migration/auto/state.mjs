@@ -38,6 +38,7 @@ export async function restoreBaseline() {
   }
   const seqs = await q(`select n, v, s from ${BASE}._seq`)
   await q(seqs.map((s) => (s.v == null ? `select setval('public."${s.n}"', ${s.s}, false)` : `select setval('public."${s.n}"', ${s.v}, true)`)).join(';\n'))
+  restored = Date.now()
   return { ms: Math.round(performance.now() - t0), restored: dirty }
 }
 
@@ -54,7 +55,7 @@ export async function tableMeta() {
   return meta
 }
 // متى أُخذ كلُّ تفريغ: ما بين تفريغ الأساس وتفريغ النهاية هو مدّةُ الجانب، وبها تُقاس الأوقات (auto/gate.mjs)
-const when = new WeakMap(); let last = null, links = null
+const when = new WeakMap(); let last = null, links = null, restored = null
 /** آخرُ فرقٍ حسبته deltaOf خامًا قبل أيّ تطبيع، بساعته: { delta, clock: [بداية، نهاية], meta, links } — يُحفظ مع نتيجة الجانب ليقارنه auto/gate.mjs */
 export const raw = () => last
 export async function dumpState(exclude = []) {
@@ -83,7 +84,9 @@ export async function deltaOf(base, now) {
     join information_schema.key_column_usage k on k.constraint_name = tc.constraint_name and k.table_schema = tc.table_schema
     join information_schema.constraint_column_usage u on u.constraint_name = tc.constraint_name and u.table_schema = tc.table_schema
     where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema = 'public' and u.column_name = 'id'`)).map((x) => [`${x.t}.${x.c}`, x.r])
-  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1], when.get(now)?.[0]], meta: m, links, people: Object.fromEntries((now.users ?? []).map((r) => [String(r.email).split('@')[0], r.id])), names: Object.fromEntries((now.users ?? []).map((r) => [r.name, r.id])) }
+  // من لا يفرّغ القاعدة كلَّها (c8 يقرأ ما تبدّل وحدَه): بدايتُه انتهاءُ الاستعادة ونهايتُه الآن؛ وصفوفُ المستخدمين تُقرأ إن لم تكن في ما قرأ
+  const users = now.users ?? (await q('select id, email, name from users'))
+  last = { delta: Object.fromEntries(Object.entries(out).map(([t, d]) => [t, { inserted: [...d.inserted], updated: [...d.updated], deleted: [...d.deleted] }])), clock: [when.get(base)?.[1] ?? restored, when.get(now)?.[0] ?? Date.now()], meta: m, links, people: Object.fromEntries(users.map((r) => [String(r.email).split('@')[0], r.id])), names: Object.fromEntries(users.map((r) => [r.name, r.id])) }
   return out
 }
 

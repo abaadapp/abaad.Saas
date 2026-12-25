@@ -1,5 +1,7 @@
 // C5 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة. يُقارَن الردّ، وصفُّ جلسة كلّ فاعل، وكلُّ جدولٍ وعمود، وختمُ LiveStamp، وعدّادُ المعدّل، والدفترُ متوازنًا.
+import { again } from '../auto/again.mjs'
 import { canon, gaps } from '../auto/lib.mjs'
+import { gate, gateRace, raced } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { db, actor, compare, hit, L, N, patch, payload, q, state } from './world.mjs'
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v), nonce: (v) => (/^[a-zA-Z0-9]{40}$/.test(v) ? '«nonce»' : v), session_hash: (v) => v, token: (v) => (/^[a-zA-Z0-9]{22}$/.test(v) ? '«token»' : v), remember_token: (v) => (/^[a-zA-Z0-9]{60}$/.test(v) ? '«token»' : v),
@@ -19,8 +21,19 @@ let base = null
 const byId = (k) => (a, b) => (Number(k(a).id ?? 0) - Number(k(b).id ?? 0)) || (JSON.stringify(k(a)) < JSON.stringify(k(b)) ? -1 : 1)
 async function delta() {
   const now = Date.now(), out = {}
-  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort(byId((r) => r)).map((r) => stable(r, now)), updated: d.updated.sort(byId((u) => u.before)).map((u) => ({ before: u.before, after: stable(Object.fromEntries(Object.entries(u.after).map(([k, v]) => [k, JSON.stringify(v) === JSON.stringify(u.before[k]) ? '«كما كان»' : v])), now) })), deleted: d.deleted.sort(byId((r) => r)) }
+  const asWritten = {}
+  for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.sort(byId((r) => r)).map((r) => stable(r, now)), updated: d.updated.sort(byId((u) => u.before)).map((u) => ({ before: u.before, after: stable(Object.fromEntries(Object.entries(u.after).map(([k, v]) => [k, JSON.stringify(v) === JSON.stringify(u.before[k]) ? '«كما كان»' : v])), now) })), deleted: d.deleted.sort(byId((r) => r)) }, asWritten[t] = { inserted: d.inserted, updated: d.updated.map((u) => u.after) }
+  for (const [t, d] of Object.entries(out)) for (const k of ['inserted', 'updated']) d[k].forEach((r, i) => plain.set(k === 'updated' ? r.after : r, asWritten[t][k][i]))
   return out
+}
+/**
+ * وقتٌ جاء من الطلب واحدٌ في النظامين (موعدٌ في 2027): بُعدُه عن الآن يُقرَّب إلى الدقيقة فيعبر نصفَها أحدُهما وحده.
+ * فما اختلف بُعدُه وتطابق نصُّه في القاعدة متطابق. وما كتبته ساعةُ كلٍّ منهما لا يتطابق نصُّه فيُحكم ببُعده.
+ */
+const plain = new WeakMap()
+function level(a, b, x, y) {
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || !x || !y) return
+  for (const k of Object.keys(a)) if (typeof a[k] === 'string' && typeof b[k] === 'string') { if (a[k] !== b[k] && a[k].startsWith('«now') && b[k].startsWith('«now') && typeof x[k] === 'string' && x[k] === y[k]) a[k] = b[k] = x[k] } else level(a[k], b[k], x[k], y[k])
 }
 /** ما بقي في الجلسة بعد الطلب بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
 const kept = async (jar) => {
@@ -83,7 +96,7 @@ export async function side(url, def) {
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
   const ledger = await q('select e.id, sum(l.debit) d, sum(l.credit) c from journal_entries e join journal_lines l on l.journal_entry_id = e.id group by e.id having sum(l.debit) <> sum(l.credit)')
-  return { replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, counters: await counters(), ledger }
+  return { replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, counters: await counters(), ledger }
 }
 const VOLATILE = /^(id|.*_id)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -96,9 +109,10 @@ const winner = (rows) => {
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
 const pdf = (t) => { const b = /\/MediaBox\s*\[\s*([\d.-]+) [\d.-]+ ([\d.]+)/.exec(t); return JSON.stringify({ pdf: true, pages: (t.match(/\/Type\s*\/Page\b(?!s)/g) ?? []).length, mm: b && Math.round(((b[2] - b[1]) * 25.4) / 72) }) }
 const soften = (r) => ({ ...r, ...(r.headers['content-type'] === 'application/pdf' ? { text: pdf(r.text), bytes: 0 } : {}), json: r.json ? deep(r.json.html ? { ...r.json, html: r.json.html.replaceAll(/http:\/\/127\.0\.0\.1:\d+/g, 'http://host') } : r.json, Date.now()) : r.json }) // روابطُ الورقة من مضيف الطلب، ولكلّ نظامٍ منفذُه
-export async function run(def) {
+export const run = again(once)
+async function once(def) {
   const l = await side(L, def), n = await side(N, def)
-  let r = judge(def, l, n)
+  let r = await raced(def, judge(def, l, n), async () => judge(def, await side(L, def), n))
   // سباقٌ له في Laravel أكثرُ من مآلٍ صحيح (‎outcomes‎، والسببُ عند السيناريو): مآلُ Node يجب أن يكون واحدًا ممّا يصل إليه Laravel نفسُه
   for (let i = 0; i < (def.outcomes ?? 0) && !r.ok; i++) r = judge(def, await side(L, def), n)
   return r
@@ -125,8 +139,10 @@ export function judge(def, l, n) {
   // سطورُ الإضافات في فاتورة العميل: Laravel يقرأ إضافات البند بلا ORDER BY (C5-9)، فترتيبُها ترتيبُ القاعدة. السطرُ الأوّل في موضعه وما بعده مجموعةً
   const lined = (rows) => { const d = rows.customer_invoice_items; if (d?.inserted.length > 2) d.inserted = [d.inserted[0], ...d.inserted.slice(1).map(({ id, sort_order, ...r }) => r).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)), { ترتيب: d.inserted.map((r) => r.sort_order).sort((a, b) => a - b) }] }
   lined(l.rows); lined(n.rows)
+  for (const [t, d] of Object.entries(l.rows)) for (const k of ['inserted', 'updated']) d[k].forEach((r, i) => { const a = k === 'updated' ? r.after : r, o = n.rows[t]?.[k][i], b = k === 'updated' ? o?.after : o; if (b) level(a, b, plain.get(a), plain.get(b)) })
   // المستمعُ مسجَّلٌ مرّتين في Laravel (C5-10): محاولتُه الثانية يردّها الفهرسُ الفريد وتستهلك رقمًا من التسلسل
   for (const side of [l, n]) side.rows.whatsapp_messages?.inserted.forEach((r) => delete r.id)
+  diffs.push(...gate(l.raw, n.raw, { parallel: def.steps.some((s) => s.parallel), def, ignore: def.ignore }))
   if (def.steps.some((s) => s.parallel)) eq('الصفوف', loose(winner(l.rows), def.ignore), loose(winner(n.rows), def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   eq('LiveStamp', l.live, n.live); eq('probe', l.probe, n.probe); eq('عدّاد المعدّل', l.counters, n.counters)
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })

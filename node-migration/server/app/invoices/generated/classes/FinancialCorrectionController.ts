@@ -4,6 +4,7 @@ import { Controller } from './Controller.js'
 import { Permissions } from './Permissions.js'
 import { FinancialCorrections } from './FinancialCorrections.js'
 import { Demo } from './Demo.js'
+import { Refusal } from './Refusal.js'
 import { FinancialCorrection } from './FinancialCorrection.js'
 import { R, F } from '../../render/runtime.js'
 
@@ -57,9 +58,9 @@ export class FinancialCorrectionController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         return R.call(
-          R.call(F.back(), 'withErrors', [R.m(['correction', R.call($e, 'getMessage', [])])]),
+          R.call(F.back(), 'withErrors', [R.m(['correction', Refusal.message($e)])]),
           'with',
-          ['toast', R.m(['msg', R.call($e, 'getMessage', [])], ['type', 'danger'])]
+          ['toast', R.m(['msg', Refusal.message($e)], ['type', 'danger'])]
         )
       } else throw err
     }

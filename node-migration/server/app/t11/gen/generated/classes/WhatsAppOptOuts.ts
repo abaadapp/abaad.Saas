@@ -39,6 +39,11 @@ Log.warning("whatsapp.optout_confirm_failed", R.m(["business_id", R.prop($connec
 }
   }
 
+  static async has($businessId: any, $phone: any): Promise<any> {
+$businessId = R.int($businessId); $phone = R.s($phone); 
+return (await R.call(R.call(WhatsAppOptOut.query().where("business_id", $businessId), "where", ["phone", $phone]), "exists", []));
+  }
+
   static async preferences($connection: any, $value: any): Promise<any> {
 let $p: any, $phone: any; 
 if ((!R.same(R.prop($connection, "owner_type"), WhatsAppMode.OWNER_BUSINESS) || F.blank(R.prop($connection, "business_id")))) {

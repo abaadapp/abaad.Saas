@@ -41,7 +41,7 @@ export async function approve(x: Tx): Promise<Reply> {
   try {
     await Settlements.approve(x, s.id)
   } catch (e) {
-    return refusal('approve', e)
+    return refusal(x, 'approve', e)
   }
   return back({ msg: x.__('اعتُمدت التسوية'), type: 'success' })
 }
@@ -64,7 +64,7 @@ export async function pay(x: Tx, request: LaravelRequest): Promise<Reply> {
       replayed ? { msg: x.__('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), type: 'info' } : { msg: x.__('سُجّل السداد'), type: 'success' }
     )
   } catch (e) {
-    return refusal('amount', e)
+    return refusal(x, 'amount', e)
   }
 }
 export async function reverse(x: Tx, request: LaravelRequest): Promise<Reply> {
@@ -75,7 +75,7 @@ export async function reverse(x: Tx, request: LaravelRequest): Promise<Reply> {
   try {
     await Settlements.reversePayment(x, Number(s.id), int(x.http.http.params.payment), data.reason)
   } catch (e) {
-    return refusal('amount', e)
+    return refusal(x, 'amount', e)
   }
   return back({ msg: x.__('عُكست الدفعة وعاد المتبقّي على السندات'), type: 'warning' })
 }

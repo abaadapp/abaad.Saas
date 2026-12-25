@@ -30,7 +30,7 @@ export async function attempt<T>(c: Q, write: () => Promise<T>): Promise<T | nul
 
 /** StockLedger::lockShelves — صفوف الأصناف بترتيب الرقم قبل أيّ قفلٍ على صفّ المتجر */
 export async function lockShelves(c: Q, bid: number | string, productIds: Array<number | string | null | undefined>): Promise<void> {
-  const ids = [...new Set(productIds.map((x) => Number(x)).filter((x) => Number.isFinite(x) && x !== 0))].sort((a, b) => a - b)
+  const ids = [...new Set(productIds.map((x) => Number(x)).filter((x) => Number.isSafeInteger(x) && x !== 0))].sort((a, b) => a - b)
   if (!ids.length) return
   await c.query('select id from products where business_id = $1 and id = any($2) order by id for update', [bid, ids])
 }

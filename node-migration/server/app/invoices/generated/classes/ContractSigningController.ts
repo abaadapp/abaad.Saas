@@ -5,6 +5,7 @@ import { PlatformDocuments } from './PlatformDocuments.js'
 import { UnifiedAgreement } from './UnifiedAgreement.js'
 import { PlatformDocument } from './PlatformDocument.js'
 import { DocumentForms } from './DocumentForms.js'
+import { Refusal } from './Refusal.js'
 import { R, F, Validator, Str } from '../../render/runtime.js'
 
 export class ContractSigningController extends Controller {
@@ -204,9 +205,9 @@ export class ContractSigningController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         return R.t($json)
-          ? R.call(F.response(), 'json', [R.m(['message', R.call($e, 'getMessage', [])]), 422])
+          ? R.call(F.response(), 'json', [R.m(['message', Refusal.message($e)]), 422])
           : R.call(R.call(F.back(), 'withInput', [$keep]), 'withErrors', [
-              R.m(['sign', R.call($e, 'getMessage', [])]),
+              R.m(['sign', Refusal.message($e)]),
             ])
       } else throw err
     }

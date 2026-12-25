@@ -10,6 +10,7 @@ use App\Support\Lists\OrdersList;
 use App\Support\Lists\PaidLinksList;
 use App\Support\OrderCorrection;
 use App\Support\OrderTransition;
+use App\Support\Refusal;
 use App\Support\SalesChannel;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -218,8 +219,8 @@ class OrderController extends Controller
         } catch (RuntimeException $e) {
             // والرفضُ يُرى — اللوحة لا تعرض إلّا `flash.toast`
             return back()
-                ->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger'])
-                ->withErrors(['order' => $e->getMessage()]);
+                ->with('toast', ['msg' => Refusal::message($e), 'type' => 'danger'])
+                ->withErrors(['order' => Refusal::message($e)]);
         }
 
         // وسطرُ السجلّ تكتبه `OrderCorrection::cancel` نفسُها — مرّةً واحدةً من كلّ باب

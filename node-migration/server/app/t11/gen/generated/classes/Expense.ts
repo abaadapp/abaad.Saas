@@ -48,6 +48,11 @@ return (R.prop(this, "payroll_key") != null);
 return F.__("هذا مصروف راتب موظّف: يُسدَّد من شاشة صرف الرواتب ولا يُحذف ولا يُعدَّل من المصروفات.");
   }
 
+  scopeNotPayroll($query: any): any {
+
+return R.call($query, "whereNull", [(R.s(R.call(R.call($query, "getModel", []), "getTable", [])) + ".payroll_key")]);
+  }
+
   scopePaid($query: any): any {
 
 return R.call($query, "where", [(($w: any): any => R.call(R.call($w, "whereNull", ["status"]), "orWhere", ["status", Expense.PAID]))]);

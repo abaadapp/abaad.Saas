@@ -24,7 +24,7 @@ export async function activeBranch(c: Ctx, q: Queryable): Promise<number | null>
   return main === null ? null : Number(main)
 }
 /** سياقُ دفتر C3 على معاملةٍ مفتوحة: ما يفتحه نقطةُ حفظ */
-export function ledgerOn(c: Ctx, tx: Q): LedgerCtx {
+export function ledgerOn(c: Pick<Ctx, 'locale'>, tx: Q): LedgerCtx {
   const x = new LedgerCtx(tx, c.locale, () => {})
   ;(x as unknown as { depth: number }).depth = 1
   return x
@@ -43,24 +43,26 @@ export async function refuseOverdraw(c: Ctx, tx: Q, branchId: number | null, pro
   })
 }
 
-type Entry = { tx: Q; description: string; at: DateTime; branchId: number | null; movementId: number }
-const write = (c: Ctx, e: Entry, source: string, lines: Line[]) =>
+type Who = Pick<Ctx, 'bid' | 'user' | 'locale'>
+/** ‎`from`‎ مرجعُ القيد: الحركةُ، أو صفُّ التعديل، أو null (الجرد)؛ و‎`bears`‎ ما اختاره الموظّف في النموذج، وغيابُه شرطُ البوتيك */
+export type Entry = { tx: Q; description: string; at: DateTime; branchId: number | null; from: { type: string; id: number } | null; bears?: boolean | null }
+const write = (c: Who, e: Entry, source: string, lines: Line[]) =>
   post(ledgerOn(c, e.tx), {
     bid: c.bid, description: e.description, lines, date: e.at, source, branchId: e.branchId, userId: Number(c.user.id),
-    from: { type: MOVEMENT, id: e.movementId, business_id: c.bid },
+    from: e.from && { ...e.from, business_id: c.bid },
   })
-const expense = (c: Ctx, e: Entry, amount: number, type: string) =>
+const expense = (c: Who, e: Entry, amount: number, type: string) =>
   create(e.tx, 'expenses', {
     business_id: c.bid, branch_id: e.branchId, type, description: e.description, amount, method: LOSS_METHOD, employee_name: c.user.name,
     reference: `SHR-${stamp(e.at).replace(/[-: ]/g, '')}-${100 + Math.floor(Math.random() * 900)}`,
     spent_at: e.at.toFormat('yyyy-MM-dd'),
   })
 /** StockLosses::consigned — قطعةُ البوتيك ليست أصلًا للمتجر: نقصُها دَينٌ لصاحبها إن كان شرطُه على المتجر، وإلّا فلا قيد */
-async function consigned(c: Ctx, e: Entry, product: Row, delta: number): Promise<boolean> {
+export async function consigned(c: Who, e: Entry, product: Row, delta: number): Promise<boolean> {
   if (!product.boutique_id) return false
   if (delta >= 0) return true
   const boutique = await first(e.tx, 'select * from boutiques where business_id = $1 and id = $2', [c.bid, product.boutique_id])
-  if (!boutique?.shop_bears_loss) return true
+  if (!boutique || !(e.bears ?? boutique.shop_bears_loss)) return true
   const { net } = split(baisaRound(product.price), rateH(boutique.commission_rate))
   const owed = (net * Math.abs(delta)) / 1000
   if (owed <= 0) return true
@@ -79,7 +81,7 @@ export async function note(c: Ctx, tx: Q, branchId: number | null, product: Row,
   const id = Number(movement.id)
   if (o.post === false) return id
   const label = type === OPENING ? 'رصيد افتتاحي: ' : 'تعديل يدوي: '
-  const e: Entry = { tx, description: c.t(label) + product.name + (o.note?.trim() ? ` — ${o.note}` : ''), at: now(), branchId, movementId: id }
+  const e: Entry = { tx, description: c.t(label) + product.name + (o.note?.trim() ? ` — ${o.note}` : ''), at: now(), branchId, from: { type: MOVEMENT, id } }
   if (type === MANUAL && (await consigned(c, e, product, delta))) return id
   const worth = roundN(Math.abs(delta) * Number(product.cost), 3)
   if (worth <= 0) return id

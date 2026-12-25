@@ -29,6 +29,8 @@ unset _k _want _cur
 export ABAAD_POC_DB="${ABAAD_POC_DB:-abaad_poc_t4}"
 export ABAAD_LARAVEL_PORT="${ABAAD_LARAVEL_PORT:-8000}"
 export ABAAD_NODE_PORT="${ABAAD_NODE_PORT:-3333}"
+# بديلا الشبكة (Paymob وGoogle، وMeta) لكلّ فتحةٍ منفذاهما: على منفذٍ واحدٍ رأت فتحةٌ نداءاتِ جارتها (الجولة 10: c9 وc14conv)
+export C9_STUB_PORT="${C9_STUB_PORT:-$((ABAAD_NODE_PORT + 5600))}" T11_STUB_PORT="${T11_STUB_PORT:-$((ABAAD_NODE_PORT + 6600))}"
 [ -f "$POC/secrets/pg-password.txt" ] && export PGPASSWORD="$(cat "$POC/secrets/pg-password.txt")"
 export PGHOST=127.0.0.1 PGPORT=54329 PGUSER=abaad_poc PGDATABASE="$ABAAD_POC_DB"
 # مطابقة ملفّات البيئة المبنيّة للفتحة: قاعدة Laravel ومنفذه ومنفذ AdonisJS (تُكتب مرّةً عند setup.sh، فلو تغيّر المتغيّر بعدها اختلط المساران)

@@ -47,8 +47,8 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const unordered = def.unordered', "record?.({ res: res.laravel, live: live.laravel, clock: clock.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel, gate: states.gate?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
   // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق (بمضيفٍ واحد)
-  // نصوصُ الأخطاء لا مفاتيحُها وحدها — إلّا خطأَ القاعدة: نصُّه في Laravel يحمل الاستعلامَ كلَّه (ج٧-٢)
-  ['return { errors: textsOf(messages), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
+  // نصوصُ الأخطاء لا مفاتيحُها وحدها، وخطأُ القاعدة منها: Laravel المُصلَح يقول «أعد المحاولة» (Refusal)
+  ['return { errors: textsOf(messages), toast: r.toast ?? null }', "return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))), toast: r.toast ?? null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
   // قوائمُ بلا ORDER BY في Laravel: مجموعةٌ لا ترتيب (unordered.mjs)
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // المبلغُ «#» كان بكسرٍ أو بلا كسر: إضافةُ 20.5 ثمّ 35 تمرّ بـ20.5، والعكسُ يمرّ بـ35 — بحسب من سبق
@@ -64,7 +64,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
       try { await c.query('begin'); for (const s of st.hold) await c.query(s); const r = runStep(base, jar, st, vars); await new Promise((ok) => setTimeout(ok, 700)); await c.query('commit'); out.push({ r: await r, flash: await flashOf(jar) }) } finally { c.release() }
     } else if (st.parallel) {`],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
-  ['if (a.flash && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
+  ['if (a.flash && !(a.parallel && def.steps[i].anyFlash) && JSON', "// أجوبةٌ مسجَّلة: الرابطُ السابق في الجلسة من يوم التسجيل لا من هذه القاعدة\n    if (replay) for (const x of [a, b]) if (x.flash?.session) { delete x.flash.session._previous; delete x.flash.session.inertia }\n    if (a.flash && !a.parallel && JSON"],
   ['const led = {', "if (states.gate && states.gate.laravel !== states.gate.node) respDiffs.push({ path: 'paymob', laravel: states.gate.laravel, node: states.gate.node })\n  if (states.stamp.laravel !== states.stamp.node) respDiffs.push({ path: 'live-stamp', laravel: states.stamp.laravel, node: states.stamp.node })\n  if (replay) states.laravel = baseDump\n  const led = {"],
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])

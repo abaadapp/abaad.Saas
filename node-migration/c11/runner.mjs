@@ -1,6 +1,7 @@
 // C11 — سيناريو كتابة: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة (القاعدةُ والقرص)؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، والملفّات، وختمُ LiveStamp، وفحوصُ الدفتر والمخزون على الجانبين.
 import { again } from '../auto/again.mjs'
 import { canon, compareResponses, gaps, sha } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { unzip } from '../c2/unzip.mjs'
 import { crc32, inflateRawSync } from 'node:zlib'
 import { ledgerNew, stockNew } from '../auto/ledger.mjs'
@@ -12,9 +13,10 @@ import { actor, disk, DISK, fetchPage, L, N, patch, payload, q, rewind, state, x
 const TABLES = ['purchase_orders', 'supplier_invoices', 'goods_receipt_notes', 'supplier_settlement_payments', 'supplier_settlements', 'journal_entries', 'suppliers', 'products']
 const PUBLIC = resolve(DISK, '../public')
 const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
-const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && Date.parse(v.replace(' ', 'T') + '+04:00') >= now - 1500
+const within = (at, now) => at >= now - 1500 && at <= Date.now() + 1500
+const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && within(Date.parse(v.replace(' ', 'T') + '+04:00'), now)
 const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices|expenses)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
-const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (Date.parse(at) >= now - 1500 ? '"since":"«now»"' : m)))
+const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (within(Date.parse(at), now) ? '"since":"«now»"' : m)))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
 const byId = (a, b) => ((a.key ?? a.id) < (b.key ?? b.id) ? -1 : 1) // ترتيبُ الصفوف في الجدول يتبدّل بالتحديث ولا معنى له
 /** `now` لحظةُ بدء الجانب: ما كُتب بعدها «الآن»، وما قبلها من البذرة يبقى بحرفه */
@@ -116,7 +118,7 @@ export async function side(base, def) {
   // أرقامٌ لا قيدَ فرادةٍ عليها: لا تتكرّر ولو تزامن أصحابُها
   const twice = def.steps.some((s) => s.parallel) ? (await repeated()).filter((x) => !had.includes(x)) : []
   return {
-    replies, sessions, rows: await delta(start, end, began),
+    replies, sessions, rows: await delta(start, end, began), raw: state.raw(),
     files: { added: Object.keys(after).filter((f) => !(f in files)).map((f) => `${name(f)} ${after[f].length}`).sort(), removed: Object.keys(files).filter((f) => !(f in after)).sort() },
     live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`),
     // أوّلُ حركةٍ لصنفٍ لا رفَّ له تضع رصيدَه في الفرع الأوّل بلا حركة (BranchStock::ensureAllocated): ليس خللًا
@@ -157,7 +159,7 @@ export function compare(def, l, n) {
   if (l.alts) {
     const tries = l.alts.map((a) => {
       const diffs = [], eq = (what, x, y) => { if (JSON.stringify(x) !== JSON.stringify(y)) diffs.push({ what, laravel: x, node: y }) }
-      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken])
+      eq('الحالات', a.replies.map((r) => r.status).sort(), n.replies.flat().map((r) => r.status).sort()); eq('الصفوف', loose(a.rows), loose(n.rows)); eq('الجلسات', sorted(a.sessions), sorted(n.sessions)); eq('الملفّات', a.files, n.files); eq('الدفتر والمخزون', [], [...a.broken, ...n.broken]); diffs.push(...gate(a.raw, n.raw, { parallel: true, def, ignore: def.ignore }))
       return diffs
     })
     const diffs = tries.reduce((x, y) => (y.length < x.length ? y : x)), said = [...new Set(l.alts.flatMap((a) => Object.values(a.sessions).map((s) => s?.toast?.msg ?? '')))].join(' | ')
@@ -178,6 +180,7 @@ export function compare(def, l, n) {
   })
   if (!parallel) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows), loose(n.rows)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
+  if (l.raw && n.raw) diffs.push(...gate(l.raw, n.raw, { parallel, def, ignore: def.ignore, tables: def.race }))
   eq('الملفّات', l.files, n.files); eq('LiveStamp', l.live, n.live)
   // ورقةُ البوتيك تُسدَّد بصافيها: مبلغُ المصروف غيرُ قيده في الجانبين (والقيدُ نفسُه مقارَنٌ في الصفوف)
   if (def.net) for (const r of [l, n]) r.broken = r.broken.filter((b) => !b.startsWith('doc≠entry expenses'))

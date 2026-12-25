@@ -82,7 +82,7 @@ export class Grid {
   private readonly rows: Cell[][] = []
   private width = 1
   private height = 1
-  private readonly formulas = new Set<number>()
+  private readonly formulas = new Set<number | string>()
   constructor(private readonly bounds: Bounds) {}
   /** يُسأل قبل كلّ خليّةٍ كما يسأل قارئُها: من لم يُقبل لا يُكتب */
   allow(row: number, column: number): boolean {
@@ -103,6 +103,17 @@ export class Grid {
     this.height = Math.max(this.height, row + 1)
     this.bounds.seen(row, column, written)
     this.formulas.delete(row * 16_384 + column)
+  }
+  /** ‎B01‎: خليّةٌ غيرُ ‎B1‎، تمدّ الجدولَ ولا تُقرأ قيمتُها، وصيغتُها تُحسب من صيغ الورقة */
+  shadow(row: number, column: number, name: string, written: Cell, formula: boolean): void {
+    const kept = this.formulas.has(row * 16_384 + column)
+    this.set(row, column, this.rows[row]?.[column] ?? null, written)
+    if (kept) this.formulas.add(row * 16_384 + column)
+    if (formula) this.formulas.add(name)
+    else this.formulas.delete(name)
+  }
+  widen(columns: number): void {
+    this.width = Math.max(this.width, columns)
   }
   /** تنسيقُ خليّةٍ يُنشئها فارغة */
   mark(row: number, column: number): void {

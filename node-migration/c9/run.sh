@@ -5,7 +5,7 @@
 set -u
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC"; mkdir -p c9/results; fail=0
-curl -s -m 2 -o /dev/null http://127.0.0.1:8980/__calls || { nohup node c9/stub.mjs > c9/results/stub.log 2>&1 & sleep 1; }
+curl -s -m 2 -o /dev/null http://127.0.0.1:${C9_STUB_PORT:-8980}/__calls || { nohup node c9/stub.mjs > c9/results/stub.log 2>&1 & sleep 1; }
 step() { local n=$1; shift; if "$@" > "c9/results/$n.log" 2>&1; then tail -1 "c9/results/$n.log"; else echo "FAIL c9/$n"; grep -v '^PASS' "c9/results/$n.log" | tail -40 | cut -c1-900; fail=1; fi; }
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ABAAD_NODE_PORT/admin/marketing/seo")" = 419 ] || { echo "FAIL c9: مسارات C9 غير مسجَّلة في الخادم (PROGRESS-C9 §8)"; exit 1; }
 step constants php c9/gen-constants.php --check

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """C9 — يطبّق على نسخة اختبارٍ ما يطلبه PROGRESS-C9 §8 من الملفّات المشتركة، ويوجّه نداءات الطرفين الخارجيّة إلى بديلٍ محلّيّ. لا يُودَع ناتجُه. آمنُ الإعادة."""
-import pathlib, re
+import os, pathlib, re
 poc = pathlib.Path(__file__).resolve().parent.parent
 routes = poc / 'server/start/routes.ts'
 s = routes.read_text()
@@ -43,7 +43,7 @@ if 'C9_HTTP_STUB' not in s:
     import re
     for k in ('GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET', 'GOOGLE_BUSINESS_REDIRECT'):
         s = re.sub(rf'^{k}=.*$\n?', '', s, flags=re.M)
-    port = 8980
+    port = os.environ.get('C9_STUB_PORT', '8980')
     e.write_text(s.rstrip('\n') + f"""
 C9_HTTP_STUB=http://127.0.0.1:{port}
 C9_DNS='{{"shop.example.com":["connect.abaadapp.om"],"wrong.example.com":["other.example.net"],"down.example.com":null,"ip.example.com":["10.9.8.7"]}}'

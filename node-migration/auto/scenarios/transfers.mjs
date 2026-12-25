@@ -129,6 +129,6 @@ export default [
   S('قفل: الاستلام ينتظر صفَّ الصنف', 'admin_a', [{ ...post(`${L(9004)}/receive`, { quantities: { 90040: 5, 90041: 3 } }), hold: 'select id from products where id = 1 for update' }]),
   S('قفل: الاعتماد ينتظر صفَّ السند', 'admin_a', [{ ...post(`${L(9001)}/approve`, { self_approve: true }), hold: 'select id from branch_transfers where id = 9001 for update' }]),
   // ── تزامن ──
-  S('تزامن: ضغطتان على إرسال', 'admin_a', [{ parallel: [post(`${L(9003)}/dispatch`), post(`${L(9003)}/dispatch`)] }]),
-  S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9001)}/approve`, { self_approve: true }), post(`${L(9001)}/approve`, { self_approve: true })] }]),
+  S('تزامن: ضغطتان على إرسال', 'admin_a', [{ parallel: [post(`${L(9003)}/dispatch`), post(`${L(9003)}/dispatch`)], anyFlash: true }]),
+  S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9001)}/approve`, { self_approve: true }), post(`${L(9001)}/approve`, { self_approve: true })], anyFlash: true }]),
 ]

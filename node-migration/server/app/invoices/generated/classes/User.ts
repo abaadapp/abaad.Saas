@@ -22,7 +22,7 @@ export class User extends R.Model {
       recovery_email_verified_at: 'datetime',
       last_login_at: 'datetime',
       password: 'hashed',
-      permissions: 'array',
+      permissions: 'App\\Casts\\PermissionList',
       dashboard_money: 'boolean',
       deleted_at: 'datetime',
     },

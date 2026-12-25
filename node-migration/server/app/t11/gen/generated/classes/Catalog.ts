@@ -28,6 +28,11 @@ $unit = R.s($unit);
 return !R.same($unit, Catalog.UNIT_STORE);
   }
 
+  static cycleLabel($cycle: any): any {
+let _t1: any; if ($cycle != null) $cycle = R.s($cycle); 
+return (_t1 = $cycle, (_t1 === "yearly") ? "سنويًّا" : (_t1 === "semiannual") ? "نصف سنويًّا" : "شهريًّا");
+  }
+
   static describe($addon: any, $en: any): any {
 let $own: any, $fallback: any; $en = R.t($en); 
 $own = ((R.t($en) && F.filled(R.prop($addon, "description_en"))) ? R.prop($addon, "description_en") : R.prop($addon, "description"));

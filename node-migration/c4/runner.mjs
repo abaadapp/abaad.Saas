@@ -3,7 +3,8 @@ import { again } from '../auto/again.mjs'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { M, POC } from './lib.mjs'
-import { canon, compareResponses, gaps } from '../auto/lib.mjs'
+import { canon, compareResponses, gaps, hostUnify } from '../auto/lib.mjs'
+import { gate, gateRace } from '../auto/gate.mjs' // الأوقاتُ والروابط: بوّابةٌ واحدة لكلّ الأقسام
 import { actor, db, fetchPage, L, N, patch, payload, q, state } from './world.mjs'
 const { encryptLaravelCookie } = await M('../t4/laravel_cookie.ts')
 const KEY = Buffer.from(readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=base64:(.*)$/m)[1].trim(), 'base64')
@@ -64,7 +65,7 @@ async function together(step, go) {
   let sent = []
   try {
     await tx.query('begin'); await tx.query(step.hold)
-    const until = Date.now() + 4000, waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
+    const until = Date.now() + 25000, /* مهلةُ الوصول إلى القفل على جهازٍ مثقل؛ والوصولُ نفسُه شرطٌ لا يُتنازل عنه */ waiting = async () => Number((await q("select count(*) as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'"))[0].n)
     let early = null
     sent = step.parallel.map((s) => go(s).then((r) => (early ??= r, r)))
     while (await waiting() < step.parallel.length) {
@@ -94,7 +95,7 @@ async function once(baseUrl, def) {
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   for (const f of Object.keys(def.files ?? {})) rmSync(resolve(PRIVATE, f), { force: true })
-  return { replies, sessions, mails: letters(), rows: await delta(), disk: DISK.map((f) => existsSync(f)), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
+  return { replies, sessions, mails: letters(), rows: await delta(), raw: state.raw(), disk: DISK.map((f) => existsSync(f)), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
 const VOLATILE = /^(id|.*_id)$/
 // ‎auto/lib.mjs‎ يعدّ جوابَ JSON لطلب XHR صفحةً ولا يقارن منه إلّا component وprops وurl: ما لا component له جوابٌ يُقارَن كلُّه
@@ -102,6 +103,11 @@ const asJson = (r) => (r.page && !r.page.component ? { ...r, page: null, json: r
 const plain = (r) => (r.page?.props?.employee?.branches?.sort((a, b) => a - b), r) // فروعُ الموظّف في Laravel بلا ORDER BY
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
+/** كلُّ ما يلتقطه auto/lib.mjs من الترويسات بقيمته كاملةً، في كلّ حالة — التحويلُ والنجاحُ منها: compareResponses لا تنظر في ترويسات 3xx */
+const allHeaders = (r) => Object.fromEntries(Object.entries(r.headers).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, hostUnify(v).replace(/'nonce-[^']+'/g, "'nonce-«n»'")]))
+/** ترويساتُ الأمان في كلّ ردّ (قرارُ المالك 2026-12-24، ج٤-٩): ما يخرج من Laravel قبل وسيطها يحملها Node بقيمتها، ولا يُغفَر غيرُه */
+export const ALWAYS = { 'x-content-type-options': 'nosniff', 'x-frame-options': 'SAMEORIGIN', 'referrer-policy': 'strict-origin-when-cross-origin' }
+const beforeSecurityHeaders = (l) => [401, 419, 429].includes(l.status) || ([302, 303].includes(l.status) && /^\/(login)?$/.test(l.location ?? ''))
 export const run = again(judge)
 async function judge(def) {
   // ورقةٌ تطبع «الآن» بالدقيقة (`clock`): إن بدأ الجانبُ الأوّل في دقيقةٍ وانتهى الثاني في غيرها أُعيد الزوجُ كلُّه — أيًّا كانت نتيجتُه — ولا يُحجب الوقت
@@ -118,9 +124,11 @@ async function judge(def) {
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
-    if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
+    if (Array.isArray(a)) { eq(`ترويسات ${i}`, a.map((r) => JSON.stringify(allHeaders(r))).sort(), b.map((r) => JSON.stringify(allHeaders(r))).sort()); return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort()) }
+    const [h, m] = [allHeaders(a), allHeaders(b)]
+    for (const k of new Set([...Object.keys(h), ...Object.keys(m)])) if (h[k] !== m[k] && !(h[k] === undefined && m[k] === ALWAYS[k] && beforeSecurityHeaders(a))) diffs.push({ what: `ردّ ${i} header.${k}`, laravel: h[k] ?? '«غائبة»', node: m[k] ?? '«غائبة»' })
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(asJson(plain(a)), asJson(plain(b)), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !d.path.startsWith('header.')) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   // استعلامُ Laravel بلا ORDER BY: الصفوفُ نفسُها بترتيبٍ آخر
@@ -130,6 +138,7 @@ async function judge(def) {
   // المتزامنُ لا يُعرف أيُّهما رُدّ: يُقارَن ما قيل لهما مجموعةً
   const said = (x) => Object.values(x.sessions).map((v) => JSON.stringify([v?.toast ?? null, v?.errors ?? null])).sort()
   if (def.said) eq('ما قيل', said(l), said(n))
+  diffs.push(...await gateRace(l.raw, n.raw, { parallel: parallel || !!def.unordered, def, ignore: def.ignore }, async () => (await side(L, def)).raw))
   eq('الملفّات', l.disk, n.disk)
   eq('البريد', l.mails, n.mails)
   eq('LiveStamp', l.live, n.live)

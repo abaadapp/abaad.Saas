@@ -41,5 +41,10 @@ return R.call(this, "belongsTo", ["App\\Models\\Plan", "interested_plan_id"]);
 
 return R.call($q, "where", ["status", Crm.ACTIVE]);
   }
+
+  tasks(): any {
+
+return R.call(this, "hasMany", ["App\\Models\\CrmTask", "lead_id"]);
+  }
 }
 R.register(CrmLead)

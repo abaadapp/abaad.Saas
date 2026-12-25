@@ -29,7 +29,8 @@ import { HttpException, Response, View } from './runtime/facades.js'
 import { disposition } from './ascii.js'
 import { js_ } from './runtime/lib.js'
 import { Req } from './runtime/request.js'
-import { cookie, close, open, type Visit } from '../../website/front/session.js'
+import { parseCookies } from '../../t4/laravel_cookie.js'
+import { cookie, cookiesOf, close, open, type Visit } from '../../website/front/session.js'
 import { classOf } from './runtime/eloquent.js'
 import './generated/models.js'
 
@@ -53,6 +54,7 @@ export async function reqOf(ctx: HttpContext, all: LaravelRequest, route: string
   const q = fromC1(requestAll({ method: 'GET', query: parseStr(at < 0 ? '' : url.slice(at + 1)) }))
   const r = new Req(q, {}, ctx.request.url(), ctx.request.ip(), { ...ctx.params }, route, ctx.request.headers())
   r.http = ctx
+  r.cookies = cookiesOf({ cookies: parseCookies(ctx.request.header('cookie') ?? '') } as Visit) // جهازُ الصندوق يُعرف بكعكته: بلاها تفقد كلُّ شاشةٍ اسمَ الجهاز المفعَّل وفرعَه
   r.body_ = fromC1(all.all)
   return r
 }

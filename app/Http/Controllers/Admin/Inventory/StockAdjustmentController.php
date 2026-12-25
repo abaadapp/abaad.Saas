@@ -12,6 +12,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\Pagination;
+use App\Support\Refusal;
 use App\Support\ReportingPeriod;
 use App\Support\Search;
 use App\Support\Sort;
@@ -349,7 +350,7 @@ class StockAdjustmentController extends Controller
                 );
             });
         } catch (RuntimeException $e) {
-            return back()->withInput()->withErrors(['quantity_delta' => $e->getMessage()]);
+            return back()->withInput()->withErrors(['quantity_delta' => Refusal::message($e)]);
         }
 
         Activity::log(

@@ -7,6 +7,7 @@ import { R, F } from '../../runtime/index.js'
 
 export class BoutiqueReturns {
   static fqcn = "App\\Support\\BoutiqueReturns"
+  static get SOURCE(): any { return R.once(this, 'SOURCE', () => "مرتجع بوتيك") }
 
   static async payable($expense: any): Promise<any> {
 

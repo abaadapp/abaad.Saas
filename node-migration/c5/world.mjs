@@ -53,7 +53,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const page = xhr && ct === 'application/json' ? parse(text) : ct === 'text/html' ? parse(text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'x') : null
   const loc = r.headers.get('location'), kept = {}
-  for (const k of ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'x-ratelimit-limit', 'x-ratelimit-remaining']) { const v = r.headers.get(k); if (v !== null) kept[k] = v }
+  for (const k of ['content-type', 'content-disposition', 'x-inertia', 'x-inertia-location', 'cache-control', 'x-frame-options', 'x-content-type-options', 'referrer-policy', 'x-ratelimit-limit', 'x-ratelimit-remaining']) { const v = r.headers.get(k); if (v !== null) kept[k] = v }
   return { status: r.status, location: loc && new URL(loc, base).pathname + new URL(loc, base).search, headers: kept, text, bytes: text.length, page, json: !page && ct === 'application/json' ? parse(text) : null, notPorted: r.headers.get('x-t5-not-ported'), cookies: r.headers.getSetCookie() }
 }
 const jars = new Map()

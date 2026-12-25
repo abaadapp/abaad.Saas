@@ -10,9 +10,11 @@ const A = process.argv.slice(2), opt = (f) => (A.includes(f) ? A[A.indexOf(f) + 
 const [routes, ...from] = A.filter((a, i) => !a.startsWith('--') && A[i - 1] !== '--base')
 const st = { writer: 'manifest/ingest.mjs only', steps: {}, node_routes: [], routes: {}, auto_get: {} }
 st.node_routes = JSON.parse(readFileSync(routes)).flatMap((d) => d.routes.map((r) => ({ pattern: r.pattern, methods: r.methods.filter((m) => m !== 'HEAD'), name: r.name }))).sort((a, b) => a.pattern.localeCompare(b.pattern))
+/** خطواتٌ تفحص شيئًا واحدًا (ترويسةً أو منعًا أو سياسة) على مساراتٍ كثيرة: نجاحُها لا يثبت محتوى المسار، فلا تُعدّ له (كانت ترفع الجولة 9 من 29 إلى 212) */
+const GATES = new Set(['c13pol', 'c13door', 'c13plan', 'c13hdr', 'c13bytes', 'c13route', 'c13head', 'c13worker', 'c13shared'])
 for (const f of from) {
   const [file, names] = f.split(':'), s = JSON.parse(readFileSync(file))
-  for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }
+  for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } if (GATES.has(n)) continue; st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }
 }
 const man = loadRoutes(); st.routes = compute(man, st)
 /** older write routes whose LiveStamp key was measured missing on the merged tree (c13/scenarios/stamp.mjs) */
@@ -22,7 +24,7 @@ const MUTATED = JSON.parse(readFileSync(new URL('./mutated.json', import.meta.ur
 const names = new Set(MUTATED.flatMap((f) => { const src = readFileSync(new URL('../server/start/' + f, import.meta.url), 'utf8'); return [...src.matchAll(/['"]([a-z][\w.-]+)['"]\s*:\s*(?:\[|at\()/gi)].map((m) => m[1]) }))
 for (const n of JSON.parse(readFileSync(new URL('./mutated.json', import.meta.url))).names) names.add(n)
 const mutated = (r) => names.has(r.name)
-const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props
+const gaps = JSON.parse(readFileSync(new URL('../auto/known-gaps.json', import.meta.url))).props.filter((g) => !g.clock)
 /** a merchant page whose shared props are still cut out of every comparison */
 const cut = (r) => r.method === 'GET' && r.inertia_components?.length && gaps.some((g) => !g.except_url || !new RegExp(g.except_url).test(r.uri))
 const ST = ['complete', 'partial501', 'registered-untested', 'not-ported']

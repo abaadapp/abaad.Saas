@@ -7,7 +7,7 @@ import { q, db, jarOf, fetchPage, L, N } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 export const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c9/results'); mkdirSync(OUT, { recursive: true })
 export { q, db, fetchPage, L, N, state }
-export const STUB = 'http://127.0.0.1:8980'
+export const STUB = `http://127.0.0.1:${process.env.C9_STUB_PORT ?? 8980}`
 const copy = resolve(OUT, 'original.mjs')
 writeFileSync(copy, readFileSync(resolve(POC, 'auto/state.mjs'), 'utf8').replaceAll("'fnd_base'", "'c9_base'").replace("'./lib.mjs'", "'../../auto/lib.mjs'").replace(/process\.argv\[1\] === import\.meta\.filename/, 'false') + '\nexport const adopt = async () => { baseHashes = await tableHashes(BASE) }\n')
 const original = await import(copy)

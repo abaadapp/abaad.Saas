@@ -1,5 +1,5 @@
 /**
- * C16 — مهامُّ واتساب وإنستقرام الأربع معالِجاتٍ لعامل C3 (`console/queue_worker.ts`): جسمُ ‎handle()‎ و‎failed()‎ مولَّدٌ من Laravel.
+ * C16 — مهامُّ واتساب وإنستقرام السبع معالِجاتٍ لعامل C3 (`console/queue_worker.ts`): جسمُ ‎handle()‎ و‎failed()‎ مولَّدٌ من Laravel.
  * العاملُ عند Laravel طوال التحويل: هذه تُنقل وتُقارَن (c16/writes.mjs › job) ولا يناديها شيءٌ في التشغيل.
  */
 import './runtime/index.js'
@@ -17,7 +17,7 @@ import { stamp } from './serve.js'
 /** لغةُ العامل ‎config('app.locale')‎، ولا مستخدمَ ولا طلب */
 async function run(name: string, job: Parsed, act: (j: any) => Promise<any>): Promise<any> {
   const C = classOf(name)
-  const j = new C(job.command.get((C.own as string[])[0]))
+  const j = new C(...(C.own as string[]).map((k) => job.command.get(k)))
   await background(() => act(j))
   return j
 }
@@ -58,4 +58,4 @@ const handler = (name: string): Handler => ({
   },
   async failed(_x, job, e) { await run(name, job, async (k) => (typeof k.failed === 'function' ? k.failed(Object.assign(e, { getMessage: () => e.message })) : null)) },
 })
-export const HANDLERS: Record<string, Handler> = Object.fromEntries(['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment'].map((n) => ['App\\Jobs\\' + n, handler('App\\Jobs\\' + n)]))
+export const HANDLERS: Record<string, Handler> = Object.fromEntries(['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp', 'SendWebsiteLeadWhatsAppAlert'].map((n) => ['App\\Jobs\\' + n, handler('App\\Jobs\\' + n)]))

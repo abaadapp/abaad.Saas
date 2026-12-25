@@ -37,7 +37,8 @@ export function sealHeaders(ctx: HttpContext, inside: () => boolean): void {
     if (cache === '') response.header('Cache-Control', 'no-cache, private')
     else if (!/(^|[\s,])(public|private|s-maxage)\b/.test(cache)) response.header('Cache-Control', `${cache}, private`)
     if (reload || has('location')) response.header('Content-Type', 'text/html; charset=utf-8')
-    else if (/^application\/json\b/.test(type)) response.header('Content-Type', 'application/json')
+    // ملفُّ JSON يُنزَّل (النسخةُ الاحتياطيّة) يحمل النوعَ الذي كتبه المتحكّم بترميزه
+    else if (/^application\/json\b/.test(type) && !has('content-disposition').startsWith('attachment')) response.header('Content-Type', 'application/json')
     response.removeHeader('Vary')
     if (inside() && !reload) response.header('Vary', 'X-Inertia')
     const policy = has('content-security-policy')

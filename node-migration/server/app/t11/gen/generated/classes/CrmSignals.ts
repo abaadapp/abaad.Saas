@@ -109,21 +109,21 @@ $reasons = R.l();
 $add = (($label: any, $points: any): any => { $label = R.s($label); $points = R.int($points); $reasons = R.put($reasons, [R.NEXT], R.m(["label", $label], ["points", $points])); });
 $intentKeys = F.array_column(R.at($signals, "intent"), "key");
 if (F.in_array("subscribe", $intentKeys, true)) {
-$add(F.__("طلب الاشتراك صراحةً"), 30);
+(await $add(F.__("طلب الاشتراك صراحةً"), 30));
 }
 if (F.in_array("trial", $intentKeys, true)) {
-$add(F.__("طلب تجربة"), 20);
+(await $add(F.__("طلب تجربة"), 20));
 }
 if (F.in_array("pricing", $intentKeys, true)) {
-$add(F.__("سأل عن السعر"), 15);
+(await $add(F.__("سأل عن السعر"), 15));
 }
 if (F.in_array("demo", $intentKeys, true)) {
-$add(F.__("طلب موعدًا أو عرضًا"), 10);
+(await $add(F.__("طلب موعدًا أو عرضًا"), 10));
 }
 if ((R.cmp(R.at($signals, "inbound"), 3) >= 0)) {
-$add(F.__("راسلنا :n مرّات", R.m(["n", R.at($signals, "inbound")])), 10);
+(await $add(F.__("راسلنا :n مرّات", R.m(["n", R.at($signals, "inbound")])), 10));
 } else if ((R.at($signals, "inbound") === 2)) {
-$add(F.__("راسلنا مرّتين"), 5);
+(await $add(F.__("راسلنا مرّتين"), 5));
 }
 $known = 0;
 L5: for (const [, v5] of R.each(R.l("business_name", "wilayat", "branches_count"))) {
@@ -133,16 +133,16 @@ if (F.filled((await R.propd($lead, $field)))) {
 }
 }
 if ((R.cmp($known, 2) >= 0)) {
-$add(F.__("بياناته شبه مكتملة"), 10);
+(await $add(F.__("بياناته شبه مكتملة"), 10));
 }
 if (R.t(R.prop($lead, "interested_plan_id"))) {
-$add(F.__("حُدّدت باقةٌ يهتمّ بها"), 10);
+(await $add(F.__("حُدّدت باقةٌ يهتمّ بها"), 10));
 }
 if (!R.same(R.at($signals, "objections"), R.l())) {
-$add(F.__("اعترض على شيء"), (-10));
+(await $add(F.__("اعترض على شيء"), (-10)));
 }
 if ((R.t(R.prop($lead, "last_contact_at")) && R.t(R.call(R.prop($lead, "last_contact_at"), "lt", [R.call(F.now(), "subDays", [14])])))) {
-$add(F.__("لم يكتب منذ أكثر من أسبوعين"), (-15));
+(await $add(F.__("لم يكتب منذ أكثر من أسبوعين"), (-15)));
 }
 $score = 0;
 L6: for (const [, v6] of R.each($reasons)) {

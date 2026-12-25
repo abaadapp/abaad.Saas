@@ -27,25 +27,25 @@ v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "خصم نقاط الولاء
 if ((R.num(R.prop(v.invoice, "tax_total")) > 0)) {
 v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "ضريبة القيمة المضافة"], ["value", v.amount(R.prop(v.invoice, "tax_total"))]));
 }
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الإجمالي"], ["value", v.money(R.prop(v.invoice, "total"))], ["grand", true]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الإجمالي"], ["value", (await v.money(R.prop(v.invoice, "total")))], ["grand", true]));
 v.after = (R.same(R.prop(v.invoice, "status"), CustomerInvoice.DRAFT) ? null : (await InvoiceAfterDocuments.for(v.invoice)));
 if ((v.after != null)) {
 if (((F.count(v.totals) === 2) && ((R.at(R.at(v.totals, 0), "label") ?? "") === "المجموع الفرعي"))) {
 F.array_shift(v.totals);
 }
 v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "إشعارات دائنة"], ["hint", R.call((await R.call(F.collect(R.at(v.after, "notes")), "pluck", ["number"])), "implode", ["، "])], ["value", ("− " + R.s(v.amount(R.at(v.after, "credited"))))]));
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "صافي الفاتورة بعد الإشعارات"], ["value", v.money(R.at(v.after, "net"))], ["grand", true]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "صافي الفاتورة بعد الإشعارات"], ["value", (await v.money(R.at(v.after, "net")))], ["grand", true]));
 v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "المسدَّد"], ["value", v.amount(R.at(v.after, "paid"))]));
 v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "المردود نقدًا للعميل"], ["value", v.amount(R.at(v.after, "refunded"))]));
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الباقي على العميل"], ["value", v.money(R.at(v.after, "outstanding"))], ["due", (R.cmp(R.at(v.after, "outstanding"), 0) > 0)]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الباقي على العميل"], ["value", (await v.money(R.at(v.after, "outstanding")))], ["due", (R.cmp(R.at(v.after, "outstanding"), 0) > 0)]));
 if ((R.cmp(R.at(v.after, "customer_credit"), 0) > 0)) {
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "رصيد دائن نشأ عن هذه الفاتورة"], ["value", v.money(R.at(v.after, "customer_credit"))], ["due", true]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "رصيد دائن نشأ عن هذه الفاتورة"], ["value", (await v.money(R.at(v.after, "customer_credit")))], ["due", true]));
 }
 if ((R.cmp(R.at(v.after, "customer_credit_total"), 0) > 0)) {
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "رصيد العميل الدائن الكلّي"], ["hint", F.__("حتى تاريخ الطباعة")], ["hint_date", R.at(v.after, "as_of")], ["value", v.money(R.at(v.after, "customer_credit_total"))]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "رصيد العميل الدائن الكلّي"], ["hint", F.__("حتى تاريخ الطباعة")], ["hint_date", R.at(v.after, "as_of")], ["value", (await v.money(R.at(v.after, "customer_credit_total")))]));
 }
 if ((R.cmp(R.at(v.after, "owed_elsewhere"), 0) > 0)) {
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "المستحق على العميل في غير هذه الفاتورة"], ["hint", F.__("حتى تاريخ الطباعة")], ["hint_date", R.at(v.after, "as_of")], ["value", v.money(R.at(v.after, "owed_elsewhere"))]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "المستحق على العميل في غير هذه الفاتورة"], ["hint", F.__("حتى تاريخ الطباعة")], ["hint_date", R.at(v.after, "as_of")], ["value", (await v.money(R.at(v.after, "owed_elsewhere")))]));
 }
 }
 if ((((v.after == null) && !R.same(R.prop(v.invoice, "status"), CustomerInvoice.DRAFT)) && R.t((await CustomerInvoiceEdits.correctionsShown(v.invoice))))) {
@@ -60,7 +60,7 @@ v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "إشعارات دائنة"],
 }
 if ((v.after == null)) {
 v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "المسدَّد"], ["value", v.amount(v.paid)]));
-v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الباقي"], ["value", v.money(v.outstanding)], ["due", true]));
+v.totals = R.put(v.totals, [R.NEXT], R.m(["label", "الباقي"], ["value", (await v.money(v.outstanding))], ["due", true]));
 }
 v.doc = R.m(["number", (R.t(_t1 = R.prop(v.invoice, "number")) ? _t1 : F.__("مسودة"))], ["status", (R.same(R.prop(v.invoice, "status"), CustomerInvoice.ISSUED) ? "" : R.s(R.prop(v.invoice, "status")))]);
 if ((((v.afterState = (await InvoiceAfterDocuments.for(v.invoice))) != null) && !R.same(R.at(v.afterState, "state"), InvoiceAfterDocuments.ISSUED))) {
@@ -80,7 +80,7 @@ v.metaCells = F.array_merge(R.l(R.m(["label", "رقم الفاتورة"], ["valu
 env.w("\n");
 env.startSection("figure");
 env.w("    \n    ");
-env.w(R.s((await env.render("documents.v1.partials.figure", R.m(["label", ((v.after != null) ? "الإجمالي" : ((R.num(v.outstanding) > 0) ? "الرصيد المستحق" : "الإجمالي"))], ["value", ((v.after != null) ? v.money(R.prop(v.invoice, "total")) : ((R.num(v.outstanding) > 0) ? v.money(v.outstanding) : v.money(R.prop(v.invoice, "total"))))], ["status", R.at(v.doc, "status")]), { ...v }))));
+env.w(R.s((await env.render("documents.v1.partials.figure", R.m(["label", ((v.after != null) ? "الإجمالي" : ((R.num(v.outstanding) > 0) ? "الرصيد المستحق" : "الإجمالي"))], ["value", ((v.after != null) ? (await v.money(R.prop(v.invoice, "total"))) : ((R.num(v.outstanding) > 0) ? (await v.money(v.outstanding)) : (await v.money(R.prop(v.invoice, "total")))))], ["status", R.at(v.doc, "status")]), { ...v }))));
 env.stopSection();
 env.w("\n");
 env.startSection("body");

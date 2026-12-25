@@ -47,7 +47,7 @@ function compare(a: unknown, b: unknown): number {
   const [x, y] = [String(a ?? ''), String(b ?? '')]
   return byteOrder ? Buffer.compare(Buffer.from(x), Buffer.from(y)) : arabic.compare(x, y)
 }
-function sorted<A>(rows: A[], query: Query, keys: Record<string, (r: A) => unknown>): A[] {
+export function sorted<A>(rows: A[], query: Query, keys: Record<string, (r: A) => unknown>): A[] {
   const value = Object.hasOwn(keys, str(query.sort)) ? keys[str(query.sort)] : null
   if (!value) return rows
   const direction = query.dir === 'asc' ? 1 : -1

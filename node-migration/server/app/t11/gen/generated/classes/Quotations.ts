@@ -3,6 +3,7 @@
 import { Quotation } from './Quotation.js'
 import { CustomerInvoices } from './CustomerInvoices.js'
 import { Activity } from './Activity.js'
+import { BusinessTypes } from './BusinessTypes.js'
 import { DocumentSequence } from './DocumentSequence.js'
 import { Project } from './Project.js'
 import { Vat } from './Vat.js'
@@ -37,6 +38,11 @@ if ((R.prop($locked, "project_id") != null)) {
 (await R.call($locked, "update", [R.m(["status", Quotation.INVOICED], ["customer_invoice_id", R.prop($invoice, "id")], ["decided_at", (R.prop($locked, "decided_at") ?? F.now())])]));
 (await Activity.log("updated", (("حوّل عرض السعر " + R.s(R.prop($locked, "number"))) + " إلى فاتورة مسودّة"), R.m(["subject_id", R.prop($locked, "id")], ["subject_type", "quotation"], ["business_id", R.int(R.prop($locked, "business_id"))])));
 return $invoice; })));
+  }
+
+  static hosted($business: any): any {
+
+return (($business != null) && F.in_array(R.prop($business, "type"), BusinessTypes.B2B, true));
   }
 
   static async mark($quotation: any, $status: any): Promise<any> {

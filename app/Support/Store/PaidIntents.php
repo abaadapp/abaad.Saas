@@ -87,6 +87,8 @@ final class PaidIntents
      * ما يُعاد إنشاءُ طلبه: دُفع، ولا طلب، ولا ردّ، في نصف الساعة الأولى — وسقط بعطبٍ في
      * القاعدة (نصُّ خطئها يبدأ بـ`SQLSTATE[`) أو انقطع قبل أن يُكتب سببُه.
      *
+     * فالعمودُ يحفظ نصَّ القاعدة عمدًا، ولا يمرّ بـ`Refusal::message`: يُقرأ هنا ولا يُعرض على شاشة.
+     *
      * @return Builder<StorePaymentIntent>
      */
     public static function retryable(): Builder

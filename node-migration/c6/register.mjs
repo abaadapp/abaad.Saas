@@ -68,12 +68,16 @@ await world([...ACTORS], async () => {
   // جسمُ 422 و500 هنا صفحةُ تنقيح Laravel (APP_DEBUG)؛ وفي الإنتاج صفحةُ Symfony العامّة التي ولّدها C8
   const page = (who, path, xhr) => async () => { const [l, m] = await Promise.all([L, N].map((b) => fetchPage(b, jars[who], path, { xhr }))); note(who, path, compareResponses(l, m, gp).diffs.filter((d) => !(l.status >= 422 && d.path === 'body-html'))) }
   const rowsOf = async (from) => { const r = await q('select business_id, user_id, user_name, impersonator_id, impersonator_name, action, subject_type, subject_id, description, icon, color, ip from activity_logs where id > $1 order by id', [from]); await q('delete from activity_logs where id > $1', [from]); return JSON.stringify(r) }
-  const file = async (who, path) => {
+  const minute = () => Math.floor(Date.now() / 60000)
+  const file = async (who, path, left = 2) => {
+    const began = minute()
     const top = (await q('select max(id) m from activity_logs'))[0].m, out = []
     for (const b of [L, N]) { const r = await fetch(b + path, { redirect: 'manual', headers: { Cookie: jars[who].ck() } }); out.push({ status: r.status, h: ['content-type', 'content-disposition', 'location'].map((k) => (r.headers.get(k) ?? '').replace(b, '')).join('|'), cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).join().replace(/expires=[^;]+; /i, '').toLowerCase(), body: Buffer.from(await r.arrayBuffer()), log: await rowsOf(top) }) }
     const [l, m] = out, d = []
     for (const k of ['status', 'h', 'cookie', 'log']) if (k === 'h' && l.status >= 400 ? l.h.toLowerCase() !== m.h.toLowerCase() : l[k] !== m[k]) d.push({ path: k, laravel: l[k], node: m[k] })
     if (l.status === 200 && m.status === 200) { const x = path.includes('xlsx') ? xlsxDiff(l.body, m.body) : l.body.equals(m.body) ? null : 'csv ' + [...l.body.toString().split('\n').entries()].filter(([i, s]) => s !== m.body.toString().split('\n')[i]).slice(0, 2).map(([i, s]) => `${s} ≠ ${m.body.toString().split('\n')[i]}`).join(' ¶ '); if (x) d.push({ path: 'body', x }) }
+    // الورقةُ تكتب دقيقةَ تصديرها: دقيقةٌ انقلبت بين الطلبين يُعاد الزوجُ كلُّه، ولا يُقبل فرق
+    if (left && d.length && d.every((x) => x.path === 'body') && minute() !== began) return file(who, path, left - 1)
     note(who, path, d)
     return l
   }

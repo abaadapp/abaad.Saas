@@ -25,6 +25,11 @@ array_push($c['asyncRuntime'], 'block', 'release');
 // دالّةٌ أصليّةٌ غيرُ متزامنة لا يعرفها المولّد تُنادى بلا await: يحرسها c16/lint.mjs
 array_push($c['asyncStatics'], 'App\Support\Ledger::post', 'App\Support\BooksPeriod::assertOpen', 'App\Support\BooksPeriod::openOr', 'Illuminate\Support\Facades\Schema::getTableListing',
     ...array_map(fn ($m) => "App\\Support\\Ledger::$m", ['seedChart', 'ensureSystemAccounts', 'account', 'reverse', 'balance']));
+// C13: ما تحمله كلُّ شاشة (HandleInertiaRequests::share)
+$c['externals']['Inertia\\Middleware'] = 'InertiaMiddleware';
+array_push($c['asyncStatics'], 'Illuminate\Support\Facades\Cache::many', 'App\Support\Ledger::operatingExpenses', 'App\Support\Ledger::netRevenue');
+// أوامرُ المجدول: ما يقرؤه ‎handle()‎ من خياراته وما يطبعه — runtime/ext.ts › Command
+$c['externals']['Illuminate\\Console\\Command'] = 'Command';
 // وسيطٌ اختياريٌّ بالمرجع يصف ما وقع لمنادٍ يطلبه (رسالةُ الشاشة عند C6): لا يمرّره أحدٌ في هذا القسم، ويحرسه c16/lint.mjs
 $c['byRefOut'] = ['effect'];
 return $c;

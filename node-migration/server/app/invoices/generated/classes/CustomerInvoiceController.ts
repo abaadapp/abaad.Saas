@@ -14,6 +14,7 @@ import { Activity } from './Activity.js'
 import { FinancialCorrection } from './FinancialCorrection.js'
 import { CustomerInvoices } from './CustomerInvoices.js'
 import { FinancialCorrections } from './FinancialCorrections.js'
+import { Refusal } from './Refusal.js'
 import { Product } from './Product.js'
 import { ProductVariant } from './ProductVariant.js'
 import { Addon } from './Addon.js'
@@ -390,9 +391,9 @@ export class CustomerInvoiceController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         return R.call(
-          R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])]),
+          R.call(F.back(), 'withErrors', [R.m(['invoice', Refusal.message($e)])]),
           'with',
-          ['toast', R.m(['msg', R.call($e, 'getMessage', [])], ['type', 'danger'])]
+          ['toast', R.m(['msg', Refusal.message($e)], ['type', 'danger'])]
         )
       } else throw err
     }
@@ -1009,7 +1010,7 @@ export class CustomerInvoiceController extends Controller {
         return R.call(F.back(), 'withErrors', [R.m(['order_id', R.call($e, 'getMessage', [])])])
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['amount', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['amount', Refusal.message($e)])])
       } else throw err
     } finally {
       await R.call($lock, 'release', [])
@@ -1712,7 +1713,7 @@ export class CustomerInvoiceController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['items', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['items', Refusal.message($e)])))
       } else throw err
     }
     $labels = Permissions.actionLabels()
@@ -1784,7 +1785,7 @@ export class CustomerInvoiceController extends Controller {
     } catch (err: any) {
       if (R.isA(err, 'RuntimeException')) {
         $e = err
-        return R.call(F.back(), 'withErrors', [R.m(['invoice', R.call($e, 'getMessage', [])])])
+        return R.call(F.back(), 'withErrors', [R.m(['invoice', Refusal.message($e)])])
       } else throw err
     }
     return R.call(F.back(), 'with', [
@@ -2393,7 +2394,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['replace', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['replace', Refusal.message($e)])))
       } else throw err
     }
     return R.call(
@@ -2432,7 +2433,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m([$field, R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m([$field, Refusal.message($e)])))
       } else throw err
     }
     return R.call(
@@ -3641,7 +3642,7 @@ export class CustomerInvoiceController extends Controller {
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
         await InvoiceAttachments.discard(R.cp($uploaded))
-        R.raise(ValidationException.withMessages(R.m(['items', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['items', Refusal.message($e)])))
       } else {
         $e = err
         await InvoiceAttachments.discard(R.cp($uploaded))
@@ -3689,7 +3690,7 @@ export class CustomerInvoiceController extends Controller {
                   'msg',
                   F.__(
                     'أُصدرت الفاتورة :n — وتعذّر إنشاء رابط الدفع: :why',
-                    R.m(['n', R.prop($invoice, 'number')], ['why', R.call($e, 'getMessage', [])])
+                    R.m(['n', R.prop($invoice, 'number')], ['why', Refusal.message($e)])
                   ),
                 ],
                 ['type', 'warning']
@@ -3759,7 +3760,7 @@ export class CustomerInvoiceController extends Controller {
         F.abort(403, R.call($e, 'getMessage', []))
       } else if (R.isA(err, 'RuntimeException')) {
         $e = err
-        R.raise(ValidationException.withMessages(R.m(['edit', R.call($e, 'getMessage', [])])))
+        R.raise(ValidationException.withMessages(R.m(['edit', Refusal.message($e)])))
       } else throw err
     }
     $documents = R.call(

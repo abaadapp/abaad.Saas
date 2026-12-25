@@ -5,14 +5,14 @@ import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppEvent {
   static fqcn = "App\\Support\\WhatsAppEvent"
+  static get INVOICE_OVERDUE(): any { return R.once(this, 'INVOICE_OVERDUE', () => "invoice_overdue") }
+  static get INVOICE_DUE_SOON(): any { return R.once(this, 'INVOICE_DUE_SOON', () => "invoice_due_soon") }
   static get SETTING_KEYS(): any { return R.once(this, 'SETTING_KEYS', () => R.m([WhatsAppEvent.ORDER_RECEIVED, "wa_on_received"], [WhatsAppEvent.ORDER_CONFIRMED, "wa_on_order"], [WhatsAppEvent.ORDER_READY, "wa_on_ready"], [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, "wa_on_out_for_delivery"], [WhatsAppEvent.ORDER_DELIVERED, "wa_on_delivered"], [WhatsAppEvent.INVOICE_DUE_SOON, "wa_on_invoice_due_soon"], [WhatsAppEvent.INVOICE_OVERDUE, "wa_on_invoice_overdue"], [WhatsAppEvent.INVOICE_PAID, "wa_on_invoice_paid"])) }
   static get INVOICE_PAID(): any { return R.once(this, 'INVOICE_PAID', () => "invoice_paid") }
   static get GUIDED_ORDER(): any { return R.once(this, 'GUIDED_ORDER', () => R.l(WhatsAppEvent.ORDER_PAYMENT_LINK, WhatsAppEvent.ORDER_PAID)) }
   static get ORDER_STATUS_EVENTS(): any { return R.once(this, 'ORDER_STATUS_EVENTS', () => R.l(WhatsAppEvent.ORDER_RECEIVED, WhatsAppEvent.ORDER_CONFIRMED, WhatsAppEvent.ORDER_READY, WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, WhatsAppEvent.ORDER_DELIVERED)) }
   static get INVOICE_SEND(): any { return R.once(this, 'INVOICE_SEND', () => "invoice_send") }
   static get ALL(): any { return R.once(this, 'ALL', () => R.l(WhatsAppEvent.ORDER_RECEIVED, WhatsAppEvent.ORDER_CONFIRMED, WhatsAppEvent.ORDER_READY, WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, WhatsAppEvent.ORDER_DELIVERED, WhatsAppEvent.INVOICE_DUE_SOON, WhatsAppEvent.INVOICE_OVERDUE, WhatsAppEvent.INVOICE_PAID)) }
-  static get INVOICE_DUE_SOON(): any { return R.once(this, 'INVOICE_DUE_SOON', () => "invoice_due_soon") }
-  static get INVOICE_OVERDUE(): any { return R.once(this, 'INVOICE_OVERDUE', () => "invoice_overdue") }
   static get MANUAL(): any { return R.once(this, 'MANUAL', () => R.l(WhatsAppEvent.INVOICE_SEND)) }
   static get ORDER_CONFIRMED(): any { return R.once(this, 'ORDER_CONFIRMED', () => "order_confirmed") }
   static get ORDER_RECEIVED(): any { return R.once(this, 'ORDER_RECEIVED', () => "order_received") }
@@ -27,7 +27,10 @@ export class WhatsAppEvent {
   static get RIBBON_TEMPLATES(): any { return R.once(this, 'RIBBON_TEMPLATES', () => R.m([WhatsAppEvent.ORDER_RECEIVED, "ribbon_order_received"], [WhatsAppEvent.ORDER_CONFIRMED, "ribbon_order_confirmed"], [WhatsAppEvent.ORDER_READY, "ribbon_order_ready"], [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, "ribbon_order_out_for_delivery"])) }
   static get DEFAULT_TEMPLATES(): any { return R.once(this, 'DEFAULT_TEMPLATES', () => R.m([WhatsAppEvent.ORDER_RECEIVED, "abaad_order_received"], [WhatsAppEvent.ORDER_CONFIRMED, "abaad_order_confirmed"], [WhatsAppEvent.ORDER_READY, "abaad_order_ready"], [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, "abaad_order_out_for_delivery"], [WhatsAppEvent.ORDER_DELIVERED, "abaad_order_delivered"], [WhatsAppEvent.INVOICE_DUE_SOON, "abaad_invoice_due_soon"], [WhatsAppEvent.INVOICE_OVERDUE, "abaad_invoice_overdue"], [WhatsAppEvent.INVOICE_PAID, "abaad_invoice_paid"])) }
   static get RIBBON_LANGUAGE_TEMPLATES(): any { return R.once(this, 'RIBBON_LANGUAGE_TEMPLATES', () => R.m([WhatsAppEvent.ORDER_RECEIVED, R.m(["en", "ribbon_order_received_en"])])) }
+  static get INVOICE_SEND_TEMPLATE(): any { return R.once(this, 'INVOICE_SEND_TEMPLATE', () => "abaad_customer_invoice") }
   static get ON_APPROVAL(): any { return R.once(this, 'ON_APPROVAL', () => R.l(WhatsAppEvent.INVOICE_PAID)) }
+  static get RIBBON_GUIDED_TEMPLATES(): any { return R.once(this, 'RIBBON_GUIDED_TEMPLATES', () => R.m([WhatsAppEvent.ORDER_PAYMENT_LINK, "ribbon_payment_link"], [WhatsAppEvent.ORDER_PAID, "ribbon_order_paid"])) }
+  static get GUIDED_TEMPLATES(): any { return R.once(this, 'GUIDED_TEMPLATES', () => R.m([WhatsAppEvent.ORDER_PAYMENT_LINK, "abaad_order_payment_link"], [WhatsAppEvent.ORDER_PAID, "abaad_order_paid"])) }
 
   static allowedForBusiness($businessId: any, $event: any): any {
 $businessId = R.int($businessId); $event = R.s($event); 
@@ -58,6 +61,11 @@ return WhatsAppEvent.forBusinessStatus($businessId, $to);
   static forStatus($status: any): any {
 if ($status != null) $status = R.s($status); 
 return (R.at(WhatsAppEvent.statusMap(), $status) ?? null);
+  }
+
+  static guidedTemplateName($businessId: any, $event: any): any {
+$businessId = R.int($businessId); $event = R.s($event); 
+return (R.at((R.t(WhatsAppEvent.isRibbonBusiness($businessId)) ? WhatsAppEvent.RIBBON_GUIDED_TEMPLATES : WhatsAppEvent.GUIDED_TEMPLATES), $event) ?? $event);
   }
 
   static isRibbonBusiness($businessId: any): any {

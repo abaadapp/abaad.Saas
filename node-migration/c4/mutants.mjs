@@ -230,6 +230,10 @@ export default [
   [D, 'timingSafeEqual(stored, given)', 'true', 'device/كعكة'],
   // العمرُ النسبيّ خطأٌ ثابت: يبقى في كلّ إعادةٍ للزوج فيُكشف
   [A, 'diffForHumans(l.at, l.now, c.locale)', 'diffForHumans(l.at, l.now, c.locale)?.replace(/\\d+/, (n) => String(Number(n) + 1))', 'shop/addons_v1'],
+  // ترويساتُ الكتابة الناجحة (302/303): كانت المقارنةُ هنا تتركها
+  ['headers.ts', "if (has('cache-control') === '') response.header('Cache-Control', 'no-cache, private')", '', 'branch/إضافة'],
+  ['headers.ts', "if (reload || has('location'))", 'if (reload)', 'branch/إضافة'],
+  ['headers.ts', "if (inside() && !reload) response.header('Vary', 'X-Inertia')", '', 'branch/إضافة'],
   // ‎tenant:hard‎ على الملفّ الشخصيّ
   ['http.ts', 'why !== null && isHard(why) ? eject(why) : run()', 'run()', 'profile/ممنوع'],
   ['http.ts', 'why !== null && isHard(why) ? eject(why) : run()', 'why !== null ? eject(why) : run()', 'profile/منتهي'],

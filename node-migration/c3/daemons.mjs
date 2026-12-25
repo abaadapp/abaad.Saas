@@ -28,7 +28,7 @@ try {
   { const r = run('scheduler', ['once'], { SCHEDULE_OWNED_BY_NODE: 'whatsapp:run-campaigns' }); ok('شرطُ الموعد كاذبٌ فلا يعمل ولا يُطالَب به', r.code === 0 && !r.lines.some((l) => l.message === 'ran') && (await count("select count(*) n from cache_locks where key like '%schedule-%'")) === 0, r.out) }
   const shop = (await q("select id from businesses order by id limit 1"))[0].id
   await q(`insert into whatsapp_campaign_templates (business_id, waba_id, meta_name, title, language, body, variables, category, status, created_at, updated_at) values (${shop}, '1', 'x', 'x', 'ar', 'x', '[]', 'MARKETING', 'APPROVED', now(), now())`)
-  await q(`insert into whatsapp_campaigns (business_id, template_id, name, message, status, created_at, updated_at) select ${shop}, max(id), 'x', '{}', 'sending', now(), now() from whatsapp_campaign_templates`)
+  await q(`insert into whatsapp_campaigns (business_id, template_id, name, message, audience, status, created_at, updated_at) select ${shop}, max(id), 'x', '{}', '{}', 'sending', now(), now() from whatsapp_campaign_templates`)
   { // دقيقةٌ واحدة لمجدولَين معًا: يعمل عند أحدهما
     if (new Date().getSeconds() > 40) await new Promise((r) => setTimeout(r, (61 - new Date().getSeconds()) * 1000))
     const two = await Promise.all([0, 1].map(() => start('scheduler', ['once'], { SCHEDULE_OWNED_BY_NODE: 'whatsapp:run-campaigns' }).end)), all = two.map((r) => r.out).join('\n'), ran = (all.match(/"message":"ran"/g) ?? []).length

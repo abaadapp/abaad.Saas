@@ -12,7 +12,7 @@ return [
         // بوّابةُ عملاء RIBBON: صفحتاها بواجهة المتجر (الدخولُ والبياناتُ عند C8، والورقةُ وPDF عند C15)، وحارسُها
         $C.'Store\\RibbonPortalController::index', $C.'Store\\RibbonPortalController::paper', 'App\\Http\\Middleware\\RibbonPortalGate::handle',
         // لـC3 (`store:fulfil-paid-intents`) ولـC6 (إشعارُ Paymob)
-        ...$own('App\\Support\\Store\\PaidIntents'), 'App\\Support\\Store\\WebCheckout::place', 'App\\Observers\\OrderObserver::created', 'App\\Observers\\OrderObserver::updated', 'App\\Listeners\\SendWhatsAppOnOrderStatus::handle',
+        ...$own('App\\Support\\Store\\PaidIntents'), ...$own('App\\Support\\Store\\IntentRefunds'), 'App\\Support\\Store\\WebCheckout::place', 'App\\Observers\\OrderObserver::created', 'App\\Observers\\OrderObserver::updated', 'App\\Listeners\\SendWhatsAppOnOrderStatus::handle',
         'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),

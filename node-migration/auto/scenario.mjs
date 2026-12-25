@@ -116,7 +116,7 @@ const relink = (x, tokens) => { if (!tokens.length) return x; const f = (v) => {
 const ro = (x) => ({ held: x.held, sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
-export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
+export async function runScenario(def, { mutate, afterNode, baseDump, kept } = {}) {
   const t0 = performance.now(); const gp = gaps(); const exclude = gp.db_noise.map((x) => x.table)
   const jar = await jarOf(def.actor)
   const vars = {}; await restoreBaseline()
@@ -126,6 +126,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
   // ختم LiveStamp (جدول cache مستثنى كضجيج): المفاتيح التي تحرّكت بين بداية الجانب ونهايته، بطول قيمتها لا بقيمتها العشوائيّة
   const stamps = async () => new Map((await q("select key, value from cache where key like '%live-stamp:%'")).map((r) => [r.key, r.value]))
   for (const side of ['laravel', 'node']) {
+    // جوابُ Laravel لا يتبدّل بين طفرات Node: يُحفظ من المرّة الأولى (`kept`، c13/flip.mjs)
+    if (side === 'laravel' && kept?.res) { [res[side], states[side], live[side], clock[side], timing.restore_laravel] = [kept.res, kept.state, kept.live, kept.clock, 0]; continue }
     const t1 = performance.now(); const rr = await restoreBaseline(); timing[`restore_${side}`] = rr.ms
     clock[side] = [Date.now()]
     for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
@@ -135,6 +137,7 @@ export async function runScenario(def, { mutate, afterNode, baseDump } = {}) {
     clock[side].push(Date.now())
     if (side === 'node' && afterNode) await q(afterNode)
     states[side] = await dumpState(exclude); timing[`run_${side}`] = Math.round(performance.now() - t1) - rr.ms
+    if (side === 'laravel' && kept) Object.assign(kept, { res: res[side], state: states[side], live: live[side], clock: clock[side] })
   }
   await restoreBaseline()
   const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise), dN = await normaliseDelta(await deltaOf(baseDump, states.node), def.normalise)

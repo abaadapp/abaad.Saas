@@ -23,7 +23,7 @@ const reads = (name, before, asks) => {
     if (typeof before === 'function') await before(); else for (const s of before) await q(s)
     const out = []
     for (const [who, path, opts = {}] of asks) {
-      if (opts.file) { const r = await fetch(N + path, { redirect: 'manual', headers: { Cookie: (await actor(who)).ck() } }); out.push({ file: [r.status, r.headers.get('content-disposition'), r.headers.get('content-type'), r.headers.get('location'), path.includes('xlsx') ? (await r.arrayBuffer()).byteLength : await r.text(), JSON.stringify(await q('select action, description, subject_type from activity_logs order by id desc limit 1'))] }); continue }
+      if (opts.file) { const r = await fetch(N + path, { redirect: 'manual', headers: { Cookie: (await actor(who)).ck() } }); out.push({ file: [r.status, r.headers.get('content-disposition'), r.headers.get('content-type'), r.headers.get('location'), r.headers.getSetCookie().filter((v) => /^download_token=/.test(v)).map((v) => v.replace(/expires=[^;]+/i, '')), path.includes('xlsx') ? (await r.arrayBuffer()).byteLength : await r.text(), JSON.stringify(await q('select action, description, subject_type from activity_logs order by id desc limit 1'))] }); continue }
       const r = await fetchPage(N, who === null ? null : await actor(who), path, { xhr: true, ...opts })
       for (const t of ['form_token', 'edit_token']) if (r.page?.props && t in r.page.props) r.page.props[t] = typeof r.page.props[t]
       out.push(r)

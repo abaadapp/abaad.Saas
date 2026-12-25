@@ -135,6 +135,9 @@ export default function forms(id, add, { post, put, del, get, en }) {
   tell('قالبٌ لم يُسأل عنه', [...enabled, line, template('invoice_send', 'null')], wa('late'))
   tell('بلا رقمٍ أو برقمٍ لا يصلح', able, [{ sql: `update customers set phone = null, contact_phone = null` }, wa('late'), { sql: `update customers set phone = '12'` }, wa('late')])
   tell('بالإنجليزيّة', [...able, en, "update customers set language = 'en'"], [wa('late'), wa('late'), wa('draft')])
+  tell('فشلت برمزٍ لا نعرفه', able, [wa('late'), { sql: "update whatsapp_messages set status = 'failed', error_code = '999999'" }, sees, { sql: 'update whatsapp_messages set error_code = null' }, sees])
+  tell('والباقةُ بلا واتساب', [...able, `update plans set capabilities = '["loyalty"]'`], [wa('late'), sees])
+  tell('والباقةُ بلا واتساب ولا وصلة', [...enabled, `update plans set capabilities = '["loyalty"]'`], [wa('late'), sees])
   add('wa/بلا صلاحيّة', 'c6_none', [wa('late'), remind('late')])
   // ── التعديل (سياستُه غيرُ متاحة) ──
   const change = (k, more) => put(`${I}/${invoice[k]}`, { ...body(), reason: 'تصحيح', basis: 'error', edit_token: 'e1', expected_revision: 0, ...more })

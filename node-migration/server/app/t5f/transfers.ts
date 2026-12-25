@@ -16,6 +16,7 @@ import * as P from '../settings/permissions.js'
 import { all, first, idParam, insertRow, saveRow, scalar, transaction } from '../settings/rows.js'
 import { C as SC } from '../settings/constants.js'
 import { db } from '../t4/env.js'
+import { queryPairs } from '../products/support/query.js'
 import { paginateMeta, resolvePage } from '../t5/php.js'
 import * as T5 from '../t5/stock.js'
 import { setLocale } from '../t3d/period.js'
@@ -572,7 +573,7 @@ export async function index(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const count = async (statuses: string[]) => Number(await scalar(`select count(*) from branch_transfers t where ${visibleWhereSql} and t.status = any($${visibleParams.length + 1})`, [...visibleParams, statuses]))
   const owner = P.isOwner(user)
   const isLicensed = await licensed(db, bid)
-  const query = [...request.all.entries()].map(([k, v]) => [String(k), v === null ? null : str(v)] as [string, string | null])
+  const query = queryPairs(request)
   const only = Object.fromEntries(['q', 'status', 'branch', 'from', 'to'].filter((k) => request.all.has(k)).map((k) => [k, toJs(request.input(k))]))
   const branches = await all('select id, name from branches where business_id = $1 and deleted_at is null order by id', [bid])
   const url = `${c.http.request.protocol()}://${c.http.request.host()}${c.http.request.url()}`

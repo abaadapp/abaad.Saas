@@ -1,6 +1,7 @@
 // C15 — كلُّ ترويسات الردّ وأسماءُ كعكاته، لا سبعٌ منها: ما اختلف بين Laravel وNode. تستعمله http.mjs وportal.mjs في كلّ طلبٍ لهما.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { inflateSync } from 'node:zlib'
 import { fetchPage as page } from '../auto/lib.mjs'
 const store = new AsyncLocalStorage(), real = globalThis.fetch
 globalThis.fetch = async (...a) => { const r = await real(...a), s = store.getStore(); if (s) { s.all = Object.fromEntries(r.headers); if (s.all['content-type'] === 'application/pdf') s.bin = Buffer.from(await r.clone().arrayBuffer()) } return r }
@@ -20,3 +21,6 @@ export function headerDiff(laravel, n) {
   for (const k of new Set([...Object.keys(l), ...Object.keys(n)])) if (!CARRIER.has(k) && same(k, l[k]) !== same(k, n[k])) out.push(`${k}: ${l[k]} ≠ ${n[k]}`)
   return out
 }
+
+/** بنيةُ الملفّ نصًّا: ما ضغطه pdf-lib من كائناتٍ (ObjStm) يُفكّ، فتُرى صفحاتُه ومقاسُها كما في ملفّ mPDF */
+export const skeleton = (r) => { const b = r.bin ?? Buffer.from(r.text ?? ''), s = b.toString('latin1'); let o = s; for (const m of s.matchAll(/\/Type\s*\/ObjStm[^]*?stream\r?\n/g)) try { o += '\n' + inflateSync(b.subarray(m.index + m[0].length), { finishFlush: 2 }).toString('latin1') } catch { /* ليس مضغوطًا */ } return o }

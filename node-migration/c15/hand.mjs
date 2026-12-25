@@ -92,7 +92,7 @@ async function up(on = 0, lib = true) {
   for (let i = 0; i < 100; i++) { await new Promise((r) => setTimeout(r, 150)); if (child.exitCode !== null) return false; if (await fetch(`http://127.0.0.1:${PORT}/up-c15`).then(() => true, () => false)) return true } return false
 }
 const get = (path, headers) => new Promise((ok) => { const r = request(`http://127.0.0.1:${PORT}${path}`, { headers, agent: false }, (res) => { const b = []; res.on('data', (x) => b.push(x)).on('end', () => ok({ status: res.statusCode, h: res.headers, b: Buffer.concat(b) })).on('error', () => ok({ status: 'انقطع' })) }); r.setTimeout(9000, () => { r.destroy(); ok({ status: 'مهلة' }) }); r.on('error', (e) => ok({ status: e.code })); r.end() })
-const TABLES = ['businesses', 'plans', 'users', 'orders', 'invoices', 'signup_request_documents', 'platform_documents', 'sessions', 'customer_portal_links', 'customer_portal_sessions']
+const TABLES = ['businesses', 'plans', 'users', 'orders', 'invoices', 'signup_request_documents', 'platform_documents', 'sessions', 'customer_portal_links', 'customer_portal_sessions', 'platform_attachments']
 if (role === 'base') for (const s of seed) await q(s)
 const m0 = { a: Number((await q('select coalesce(max(id),0) m from activity_logs'))[0].m), d: Number((await q('select coalesce(max(id),0) m from document_links'))[0].m) }
 /** ما يغيّره طلبٌ أو إعدادُه يُكتب في معاملةٍ لا يراها الخادم، فلا بدّ من ردّه بعده: الصفوفُ التي تغيّرت من نسخةٍ في الذاكرة */
@@ -101,7 +101,7 @@ async function reset() {
   await q('drop trigger if exists c15h on cache'); await q('delete from cache'); await q('delete from activity_logs where id > $1', [m0.a]); await q('delete from document_links')
   for (const t of TABLES) for (const r of await q(`select id::text id, md5(x::text) h from ${t} x`)) { const k = keep[t].get(r.id); if (!k) await q(`delete from ${t} where id::text = $1`, [r.id]); else if (k.h !== r.h) { const c = Object.keys(k.j).filter((x) => x !== 'id').map((x) => `"${x}"`).join(); await q(`update ${t} t set (${c}) = (select ${c} from jsonb_populate_record(null::${t}, $1::jsonb)) where id::text = $2`, [JSON.stringify(k.j), r.id]) } }
 }
-const wrote = async () => JSON.stringify([await q('select key, case when key like \'%live-stamp%\' then \'ختم\' else value end v, expiration from cache order by key'), (await q('select to_jsonb(x) - \'id\' - \'created_at\' - \'updated_at\' j from activity_logs x where id > $1 order by id', [m0.a])), await q("select to_jsonb(x) - 'id' - 'created_at' - 'updated_at' j from document_links x order by linkable_type, linkable_id"), ...(await Promise.all(['sessions', 'customer_portal_links', 'customer_portal_sessions'].map(async (t) => (await q(`select to_jsonb(x) j, md5(x::text) h, id::text id from ${t} x order by id`)).filter((r) => keep[t].get(r.id)?.h !== r.h).map((r) => r.j)))) ])
+const wrote = async () => JSON.stringify([await q('select key, case when key like \'%live-stamp%\' then \'ختم\' else value end v, expiration from cache order by key'), (await q('select to_jsonb(x) - \'id\' - \'created_at\' - \'updated_at\' j from activity_logs x where id > $1 order by id', [m0.a])), await q("select to_jsonb(x) - 'id' - 'created_at' - 'updated_at' j from document_links x order by linkable_type, linkable_id"), (await q("select to_jsonb(x) - 'path' - 'size' - 'sha256' j, id::text id from platform_attachments x order by id")).filter((r) => !keep.platform_attachments.get(r.id)).map(({ j: { id, ...j } }) => j), ...(await Promise.all(['sessions', 'customer_portal_links', 'customer_portal_sessions'].map(async (t) => (await q(`select to_jsonb(x) j, md5(x::text) h, id::text id from ${t} x order by id`)).filter((r) => keep[t].get(r.id)?.h !== r.h).map((r) => r.j)))) ])
 const body = (r) => (r.h?.['content-type']?.includes('pdf') ? r.b.toString('latin1').replace(/\/(CreationDate|ModDate) ?\(D:[^)]*\)/g, '').replace(/\/ID ?\[[^\]]*\]/g, '') : (r.b?.toString('utf8') ?? ''))
 async function probe(i, mut) {
   const c = R[i]; await reset(); for (const s of c.sql ?? []) await q(s)
@@ -119,7 +119,7 @@ if (role === 'base') {
   const boot = await ctl('/on?i=0'); if (sh === 0) writeFileSync(`${OUT}/boot.json`, JSON.stringify(boot))
   for (let i = 0; i < R.length; i++) {
     if (i % N !== sh) continue; const t = performance.now(), a = await probe(i, 0), ms = performance.now() - t, b = await probe(i, 0)
-    if (a.sig !== b.sig) { const d = (a.parts ?? []).findIndex((x, k) => JSON.stringify(x) !== JSON.stringify(b.parts[k])); console.log(`⚠ غيرُ ثابت: ${R[i].name} [${d}] ${JSON.stringify(a.parts?.[d] ?? a.sig).slice(0, 300)} ≠ ${JSON.stringify(b.parts?.[d] ?? b.sig).slice(0, 300)}`) }
+    if (a.sig !== b.sig) { rc = 1; const d = (a.parts ?? []).findIndex((x, k) => JSON.stringify(x) !== JSON.stringify(b.parts[k])); console.log(`⚠ غيرُ ثابت: ${R[i].name} [${d}] ${JSON.stringify(a.parts?.[d] ?? a.sig).slice(0, 300)} ≠ ${JSON.stringify(b.parts?.[d] ?? b.sig).slice(0, 300)}`) }
     appendFileSync(`${OUT}/base${sh}.jsonl`, JSON.stringify({ i, name: R[i].name, sig: sha(a.sig), ok: a.sig === b.sig, hits: a.hits, ms: Math.round(ms), text: a.text, parts: a.parts }) + '\n')
   }
   await reset()
@@ -138,4 +138,4 @@ if (role === 'base') {
     appendFileSync(`${OUT}/kill${sh}.jsonl`, JSON.stringify({ id, by, tried }) + '\n')
   }
 }
-child?.kill('SIGTERM'); await db.end(); setTimeout(() => process.exit(rc), 300)
+child?.kill('SIGTERM'); await db.end(); setTimeout(() => process.exit(rc), 300) // طلبٌ لا يثبت لا يُسقَط من الحساب بصمت: يُسقط التشغيل

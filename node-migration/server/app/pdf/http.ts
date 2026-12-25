@@ -18,7 +18,7 @@ import { User } from './generated/classes/User.js'
 import { EngineBusy } from './engine/engine.js'
 import './draw.js'
 import { LiveStamp } from './generated/classes/LiveStamp.js'
-import { throttled } from './throttle.js'
+import { exceeded } from './throttle.js'
 import { fromJs, PhpError, s } from './runtime/core.js'
 import { ctx, withCtx, type Ctx } from './runtime/ctx.js'
 import { HttpException, View } from './runtime/facades.js'
@@ -116,7 +116,7 @@ export const platform = (name: string, kind: Kind, controller: () => Promise<any
 /** رابطٌ عامّ برمز: لا دخول، وعدّادٌ لكلّ عنوان. ولا تُنشأ جلسةٌ لزائرٍ ينزّل ملفًّا */
 export const shared = (max: number, prefix: string, controller: () => Promise<any>, method: string, args: Args, cookies: string[] = []) => async (http: HttpContext) => {
   const a = await resolveLaravelAuth(http.request.header('cookie'))
-  if (await throttled(http, a.user?.id, max, prefix)) return
+  if (await exceeded(http, a.user?.id, max, prefix)) return refused(http, new Abort(429, wantsJson(http) ? 'Too Many Attempts.' : ''))
   const plain = Object.fromEntries(cookies.map((n) => [n, decryptLaravelCookie(n, a.cookies[n], appKey)]).filter(([, v]) => v !== null))
   try {
     return await perform(http, { user: a.user, session: a.session, query: queryOf(http), cookies: plain, c: { bid: Number(a.user?.business_id ?? 0), locale: await localeFor(a.user, a.session) } }, controller, method, args)

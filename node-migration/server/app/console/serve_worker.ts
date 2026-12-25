@@ -6,9 +6,10 @@
  * مهمّةٌ جاوزت مهلتَها تُنهي العمليّة (كما في Laravel) فيعيدها systemd؛ ومهمّةٌ لا يملكها أحدٌ هنا تبقى في الطابور ويُقال سببُها مرّة.
  */
 import { db, withCtx } from './ctx.js'
-import { assertTestServer, room, say, stopper } from './guard.js'
+import { assertTestServer, say, stopper } from './guard.js'
 import { useConfiguredTransport } from './mail.js'
 import { processNext } from './queue_worker.js'
+import { room } from './room.js'
 import { handlers, jobRefusal } from './state.js'
 
 const QUEUES = ['whatsapp', 'default'], SLEEP = 3000, LOCK = 0x43334a42 // «C3JB»

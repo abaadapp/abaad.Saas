@@ -2,7 +2,7 @@
  * C3 — حارسُ المُدخلين اللذين يعملان حتّى يُوقَفا (serve_schedule.ts وserve_worker.ts). لخادم اختبارٍ مستقلٍّ وحدَه: قرارُ المالك أنّ مجدولَ Node وعاملَه متوقّفان على الإنتاج.
  * يرفض ولا يخمّن: ما لم يُصرَّح به كلُّه لا يبدأ شيء. ولا مفتاحَ يتخطّاه.
  */
-import { type Ctx, db, env } from './ctx.js'
+import { type Ctx, env } from './ctx.js'
 
 const PRODUCTION = ['production', 'prod', 'live']
 const LOCAL = /^(localhost|127(\.\d+){3}|\[?::1\]?)$/i
@@ -26,17 +26,6 @@ export async function assertTestServer(x: Ctx, name: string, allowed: string[]):
   if (!sinks.includes(mailer) && !(mailer === 'smtp' && LOCAL.test(env('MAIL_HOST', '127.0.0.1') ?? ''))) throw new Refused(`MAIL_MAILER "${mailer}" would send real mail: use log, or smtp on this machine`)
   for (const k of ['META_GRAPH_URL', 'INSTAGRAM_UNIFIED_GRAPH_URL']) if (!LOCAL.test(host(env(k) ?? ''))) throw new Refused(`${k} must point to a stub on this machine`)
   return on
-}
-
-/**
- * وصلاتٌ تكفي ما يجري معًا. الأمرُ الواحد يمسك وصلتَه ويطلب ثانيةً (شيفرةُ C16 وC9) وثالثةً (معاملتُها)؛ وبأربعٍ — سعةِ المجموعة الافتراضيّة — تقف ثلاثةُ شروطٍ
- * في دقيقةٍ واحدة كلٌّ ينتظر ما في يد صاحبه، فيصمت المجدولُ إلى الأبد. وما بقي ينتظر وصلةً دقيقةً يسقط بخطأٍ يُقال، لا بصمت.
- */
-export function room(connections: number): void { const o = (db as any).options; o.max = Math.max(o.max, connections); o.connectionTimeoutMillis = 60000 }
-/** لا يجري معًا أكثرُ من `n`: ما زاد ينتظر دورَه */
-export function turns(n: number): <T>(work: () => Promise<T>) => Promise<T> {
-  let free = n; const queue: (() => void)[] = []
-  return async (work) => { if (free > 0) free--; else await new Promise<void>((r) => queue.push(r)); try { return await work() } finally { const next = queue.shift(); if (next) next(); else free++ } }
 }
 
 /** SIGTERM وSIGINT: لا عملَ جديد، ويُنتظر الجاري. الثانيةُ لا تقتل: systemd يفعل بمهلته */

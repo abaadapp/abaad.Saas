@@ -35,7 +35,7 @@ try {
     for (const prod of ['abaad', 'ABAAD']) if ((await Q('select 1 from pg_database where datname = $1', [prod])).length) ok('refused: the production database name', false, `a database called ${prod} exists here, not touched`); else { await q(`create database "${prod}"`); try { const s = start('worker', { ABAAD_POC_DB: prod, DB_DATABASE: prod, ABAAD_NODE_DATABASE: prod }); await Promise.race([s.end, wait(15000)]); ok(`refused: the production database name (${prod}), even when named by hand`, s.code === 1 && /production database name/.test(s.err), s.err) } finally { await q(`drop database if exists "${prod}" with (force)`) } }
     await turn.end() }
 
-  { const { turns } = await import(`../server/app/${process.env.C3_CONSOLE ?? 'console'}/guard.js`), turn = turns(3); let now = 0, most = 0; const r = await Promise.race([wait(3000).then(() => []), Promise.allSettled([...Array(10).keys()].map((i) => turn(async () => { most = Math.max(most, ++now); await wait(5); now--; if (i % 4 === 0) throw new Error('x') })))])
+  { const { turns } = await import(`../server/app/${process.env.C3_CONSOLE ?? 'console'}/room.js`), turn = turns(3); let now = 0, most = 0; const r = await Promise.race([wait(3000).then(() => []), Promise.allSettled([...Array(10).keys()].map((i) => turn(async () => { most = Math.max(most, ++now); await wait(5); now--; if (i % 4 === 0) throw new Error('x') })))])
     ok('at most so many at once; one that fails gives its place back', most === 3 && now === 0 && r.length === 10 && r.filter((x) => x.status === 'rejected').length === 3, `${most} ${now}`) }
 
   // ── المجدول: ساعةٌ تبدأ 01:29:57 — الموعدُ 01:30 بعد ثلاث ثوانٍ ──

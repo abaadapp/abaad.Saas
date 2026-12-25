@@ -88,6 +88,8 @@ export class Ctx {
     return true
   }
 
+  /** السياقُ نفسُه بلغةٍ أخرى (Mailable::withLocale) */
+  inLocale(locale: string): Ctx { return Object.create(this, { locale: { value: locale } }) }
   __(key: string, replace: Record<string, string | number | null> = {}): string { return translate(tr(this.locale, key), replace) }
 
   line(s: string) { this.write(plain(s) + '\n') }

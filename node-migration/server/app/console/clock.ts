@@ -8,7 +8,10 @@ export const APP_TZ = process.env.APP_TIMEZONE ?? 'Asia/Muscat'
 let frozen: DateTime | null = null
 export const freeze = (local: string | null) => { frozen = local === null ? null : parse(local) }
 export const isFrozen = () => frozen !== null
-export const now = (): DateTime => frozen ?? DateTime.now().setZone(APP_TZ)
+let shift = 0
+/** للاختبار وحده: ساعةٌ تمشي من لحظةٍ مختارة (بتوقيت التطبيق) */
+export const startAt = (local: string) => { shift = parse(local).toMillis() - Date.now() }
+export const now = (): DateTime => frozen ?? DateTime.fromMillis(Date.now() + shift, { zone: APP_TZ })
 /** نصّ القاعدة (timestamp بلا منطقة أو date) → وقتٌ بمنطقة التطبيق — Carbon::parse */
 export function parse(s: string): DateTime {
   const d = DateTime.fromISO(s.trim().replace(' ', 'T'), { zone: APP_TZ, setZone: false })

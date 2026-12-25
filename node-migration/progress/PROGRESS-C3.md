@@ -12,7 +12,7 @@ For the separate test server only (`deploy/standalone`: synthetic data, no Larav
 | A whole day by Node's scheduler against the same Laravel commands at the same times (two days: an ordinary one, and the 1st of a month on a Monday) | `c3/scenarios/13-day.mjs` | 2 of 2, whole DB and mail, in the merged tree |
 | `backup:run` (C10's writer behind it) | `commands/backup_run.ts` | files name by name and content by content, `last-run.json`, output |
 | `pos:printing-watch` (C4's judgement behind it) | `commands/pos_printing_watch.ts` | stored fingerprint byte for byte, and the log line itself |
-| `invoices:remind` (C16's classes behind it; nobody had ported it) | `commands/invoices_remind.ts` | `whatsapp_messages` and `jobs` rows |
+| `invoices:remind` | C16's `t11/gen/commands.ts` | `whatsapp_messages` and `jobs` rows |
 | `NewOrderMail`, `WebsiteLeadMail` | `mail_jobs.ts`, `mail_templates.ts` | body, subject, sender, Reply-To; delivered to a local SMTP stub |
 | Expired sessions, hourly at :50 (Laravel does it by lottery on requests) | `sweep.ts` | same rows as Laravel's own `gc`; two schedulers sweep once |
 
@@ -22,6 +22,10 @@ Results on 2026-12-25:
 - In the full `c3/run.sh` two things were red first and are fixed: a test clock of mine (`trash:purge/product-files`; the command itself was right), and the schedule check, which still expected Laravel **without** `onOneServer`; it now requires it on all 36 entries, as #486 made it. I re-ran the affected parts, not the whole script again.
 - **Mutation**: new commands and mail jobs 90 mutants, 88 killed, 2 equivalent with a reason. Guards of the two processes: 26 removed one at a time, 26 caught by `c3/serve.mjs` (`c3/serve-mutants.mjs`). One had survived first (the production database name, which `t4/env.ts` also refuses); the test now separates the two.
 - Not run: `run-all.sh`, and nothing on the test server itself.
+
+**2026-12-25, after C13's `e40ff4866` (C16 merged):** the last declared debt is gone. `subscriptions:notify` now sends its WhatsApp half through C16's `SubscriptionWhatsApp` (once per shop, stage and day; WhatsApp before mail; either may fail alone), compared with Laravel against a local Graph stub: requests, `cache` rows, mail, output (`c3/scenarios/16-subscription-whatsapp.mjs`, 15 cases). 60 mutants: 53 killed, 7 equivalent. On `e40ff4866` + this branch: **all 576 scenarios pass, 0 debts**; `c3/serve.mjs` 48 of 48. `invoices:remind`: C16's generated version replaces mine, which I deleted; my 13 scenarios pass on it.
+
+I reviewed C13's four changes in my files (`localOnly()` in `guard.ts`, the two image conditions in `state.ts`, `commands()` in `ace.ts`, Reply-To): nothing to correct.
 
 **A hang found and fixed (2026-12-25 10:45 UTC).** On C13's `integration` (`6625808f6`), with C14's and C16's entries in the schedule, Node's scheduler **stopped for good, silently, at the first minute :25 or :40**: three background conditions each held one of the pool's 4 connections and waited for a second. On the test server that is within the first hour. Fixed in `serve_schedule.ts`, `serve_worker.ts`, `room.ts`: at most 4 commands at once, 20 connections (8 for the worker), and a wait of a minute for a connection is an error that is said, not silence. `c3/serve.mjs` starts the scheduler just before both minutes: red before the fix, green after. **The scheduler unit must not be enabled without this commit.**
 
@@ -122,7 +126,7 @@ Nothing is switched on in production: no scheduler, no worker, no mail transport
 
 ## 4. Not complete / debt
 - `customer-invoices:reconcile-preparations`: complete in the merged tree; in this branch alone (no C16 code) Node still refuses what would send WhatsApp and leaves it to Laravel.
-- `subscriptions:notify`: refuses to start when the platform has an active WhatsApp line (Meta half belongs to T11).
+- `subscriptions:notify`: complete in the merged tree; in this branch alone (no C16 code) it refuses to start when the platform has an active WhatsApp line.
 - Mail: content is proven; delivery only to a stub on this machine, through C10's SMTP client. No real provider was ever used.
 - `report:daily-summary` is ported with my own copy of three ledger readers (`support/day_figures.ts`); swap to C2's when merged.
 - `store:fulfil-paid-intents`: works where C9's code is present; in this branch alone it exits 1 and writes nothing. A real Paymob refund was never exercised (local stub).
@@ -165,7 +169,7 @@ One long session, 2026-12-23 ~12:00 → 21:15 UTC. 26 commands, queue library, w
   5. The order of steps for moving one command, and what to look at after its first run, is in `docs/SCHEDULER-CUTOVER-PLAN.md` §1.
   6. `abandoned-workspaces` is fixed (own storage per worker).
 - **C9**: `store:fulfil-paid-intents` is now `console/commands/store_fulfil_paid_intents.ts` and calls your `PaidIntents`; `c9/runner.mjs:51` and `c9/posted_once.mjs` can call it instead of `c9/fulfil.mjs`. No change needed in your classes.
-- **C16**: (a) please generate `App\Support\SubscriptionWhatsApp` (`line`, `statuses`, `send`, `phone`, `tail`), the only WhatsApp half still missing for `subscriptions:notify`. (b) `SendPlatformInvoiceWhatsApp`, `SendSignupQuoteWhatsApp`, `SendWebsiteLeadWhatsAppAlert` are not among your four handlers: yours or C12's? (c) `runnable()` in `console/job_handlers.ts` gives a worker your handlers only.
+- **C16**: (a) `SubscriptionWhatsApp`: received (`38b147fb2`) and used, thank you. (b) `SendPlatformInvoiceWhatsApp`, `SendSignupQuoteWhatsApp`, `SendWebsiteLeadWhatsAppAlert` are not among your four handlers: yours or C12's? (c) `runnable()` in `console/job_handlers.ts` gives a worker your handlers only.
 - **C8** (message of 2026-12-24 14:24): both red scenarios and the stale inventory come from my commit before `6656ac905` running on a reference that already has #474, so Laravel rightly posted once. Not timing. Take `6656ac905` or later; nothing to do on your side.
 - C4: `syncMonth(x, businessId, month)` unchanged. C2: `support/day_figures.ts` still duplicates your ledger readers.
 - None of these requests has been answered yet.

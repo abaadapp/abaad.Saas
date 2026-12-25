@@ -11,8 +11,8 @@ import { fakePolicies } from './support/policies.js'
 
 const ROOT = new URL('../../', import.meta.url)
 if (process.env.C3_NOW) freeze(process.env.C3_NOW)
-// شيفرةُ C10 تحت النسخ تقرأ Date.now لا ساعةَ الأوامر. وله وحدَه: مطالباتُ الصور في trash:purge بالساعة الحقيقيّة في الجانبين (time() في PHP)
-if (process.env.C3_NOW && process.argv[2] === 'backup:run') { const at = now().toMillis(); Date.now = () => at }
+// شيفرةُ C10 تحت النسخ، وكاشُ C16 تحت إنذار الاشتراك، تقرآن Date.now لا ساعةَ الأوامر. ولهذين وحدَهما: مطالباتُ الصور في trash:purge بالساعة الحقيقيّة في الجانبين (time() في PHP)
+if (process.env.C3_NOW && ['backup:run', 'subscriptions:notify'].includes(process.argv[2])) { const at = now().toMillis(); Date.now = () => at }
 if (process.env.C3_POLICIES) fakePolicies(process.env.C3_POLICIES.split(','))
 if (process.env.C3_DNS) setResolver(dnsStub(JSON.parse(process.env.C3_DNS)))
 if (process.env.C3_HTTP) setHttp(httpStub(JSON.parse(process.env.C3_HTTP), (l) => appendFileSync(process.env.C3_HTTP_LOG!, l)))

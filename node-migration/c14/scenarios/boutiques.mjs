@@ -95,7 +95,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/تفصيلُ طلب متجرٍ آخر', 'admin_b', details[0], { before: [...full, 'update businesses set boutiques_enabled = true'] })
   // ── الصفحة والتسوية والسداد والمرتجعات ──
   const shows = (...list) => list.map((x) => get(`${B}/${x}`))
-  add('boutique/صفحتُه', 'admin_a', shows(`${id.bq1}?period=2026-03`, `${id.bq2}?period=2026-03&q=وردة`, `${id.bqoff}`, `${id.bq1}?period=2026-04&q=%25`, 999999), { before: full.filter((x) => !x.includes('boutique_sheet_holds')) })
+  add('boutique/صفحتُه', 'admin_a', shows(`${id.bq1}?period=2026-03`, `${id.bq2}?period=2026-03&q=وردة`, `${id.bqoff}`, `${id.bq1}?period=2026-04&q=%25`, 999999), { before: [...full.filter((x) => !x.includes('boutique_sheet_holds')), sheet(7724), sheet(7725), "update boutique_settlements set period = case id when 7724 then '2026-02' else '2025-12' end where id in (7724, 7725)"] })
   add('boutique/صفحتُه بتقريب كلّ بند', 'admin_a', shows(`${id.bq1}?period=2026-03`, `${id.bq2}?period=2026-03`), { before: [...full.filter((x) => !x.includes('boutique_sheet_holds')), byLine, en] })
   add('boutique/صفحتُه بلا المال', 'p_boutique', shows(`${id.bq1}?period=2026-03`), { before: [...many, grant('p_boutique', ['products', 'boutique.view'])] })
   add('boutique/صفحةُ بوتيك الجار', 'admin_b', shows(id.bq1), { before: [...many, 'update businesses set boutiques_enabled = true'] })

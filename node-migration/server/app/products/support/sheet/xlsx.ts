@@ -135,7 +135,8 @@ function saved(c: Node): Cell {
   if (type === 'e') return v === '#VALUE!' && c.attrs.vm !== undefined ? '#SPILL!' : v
   return type === 'str' || type === 'inlineStr' || !isNumericText(v) ? text(v) : toNumber(v)
 }
-const on = (s?: string) => s !== undefined && ['1', 'true', 'on'].includes(s.toLowerCase())
+/** BaseParserClass::boolean: أيُّ عددٍ غير «0»، وإلّا ‎true‎ أو ‎TRUE‎ وحدهما */
+const on = (s?: string) => s !== undefined && (isNumericText(s) ? s !== '0' : s === 'true' || s === 'TRUE')
 /**
  * ما وُصف من الأعمدة (‎ColumnAndRowAttributes‎ بالمرشّح ‎SheetFilter‎): أبعدُ عمودٍ له عرضٌ أو إخفاءٌ أو طيٌّ يدخل في عرض الجدول ولو فرغت خاناته. ويُسأل المرشّحُ
  * عن كلّ عمودٍ في كلّ صفّ، فما وُصف بعد العمود 100 يُعدّ خلايا زائدة، ويردّ Laravel ملفًّا صغيرًا به.
@@ -144,10 +145,12 @@ function describe(sheet: Node | undefined, bounds: Bounds): number {
   const cols = children(child(sheet, 'cols'), 'col'), columns = new Set<number>(), rows = new Set<number>()
   let row = 0, width = 1
   for (const { attrs } of children(child(sheet, 'sheetData'), 'row')) rows.add((row = attrs.r === undefined ? row + 1 : Number.parseInt(attrs.r, 10)))
+  const span = (a: Record<string, string>) => [Number.parseInt(a.min, 10), Number.parseInt(a.max, 10)]
+  if (cols.some(({ attrs }) => Math.max(...span(attrs)) > 16_384)) throw new Unreadable('column out of range') // ولو لا صفَّ فيه، وقبل الحدود
   if (!cols.length || !rows.size) return 1
   for (const { attrs: a } of cols) {
-    const from = Number.parseInt(a.min, 10), max = Number.parseInt(a.max, 10), to = max === 16384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
-    for (let i = from; i <= to && i <= 16384; i++) columns.add(i)
+    const [from, max] = span(a), to = max === 16384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
+    for (let i = from; i <= to; i++) columns.add(i)
     if (a.width !== undefined || on(a.hidden) || on(a.collapsed) || Number.parseInt(a.outlineLevel ?? '0', 10) > 0) width = Math.max(width, to)
   }
   const far = [...columns].filter((i) => i > LIMITS.columns)

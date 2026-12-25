@@ -31,3 +31,8 @@ $arranged = fn (array $of) => [null, 1, ['custom' => ['template_id' => $template
 foreach (['items' => [[$box, 1], [$stem, 1]], 'addon' => [$lonely, [$stem, 1]], 'recipe' => [[$mixed, 1], [$box, 1]]] as $k => $of) { $sell("w-{$k}1", 'مكتمل', $of); $sell("w-{$k}2", 'مكتمل', array_reverse($of)); }
 $sell('w-parts1', 'مؤكّد', [$arranged([$stem, $box])]); $sell('w-parts2', 'مؤكّد', [$arranged([$box, $stem])]);
 $sell('w-coupon', 'مكتمل', [[$box, 1], [$P['loose'], 1]], ['coupon_code' => 'C8CUT']); // العلبةُ تُردّ قبل الكوبون: كتابتُها البطيئةُ هي ما بين قفل المتجر والكوبون
+// ما تكشف به صفحاتُ القراءة شروطَها (c8/mutants_pages.mjs)، والمالُ كلُّه من مسارات Laravel: طلبٌ حُصّلت فاتورتُه نقدًا وفيها إضافةٌ وحدها، وطلبٌ أُلغيت فاتورتُه ثمّ صدرت له أخرى حُصّل بعضُها
+$collect = function (string $k, float $amount) use (&$made, $call, $owner, $b1) { $call($owner, 'POST', '/admin/orders/'.$made[$k]->number.'/collect-on-delivery', ['amount' => $amount, 'method' => 'نقدي', 'request_key' => "c8-tie-$k"], $b1); };
+$sell('w-cash', 'مؤكّد', [[$box, 1], $lonely], ['credit' => true, 'paid_now' => 0]); $collect('w-cash', (float) $made['w-cash']->total);
+$sell('w-rebill', 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $voided = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made['w-rebill']->id))->firstOrFail();
+$call($owner, 'POST', "/admin/customer-invoices/{$voided->id}/cancel", ['reason' => 'خطأ'], $b1); $collect('w-rebill', 2.1);

@@ -7,7 +7,7 @@ import { actor, fetchPage, id, L, N, POC, q, world } from './world.mjs'
 const arg = (k) => process.argv.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3)
 const only = new RegExp(arg('only') ?? '.'), [part, parts] = (arg('shard') ?? '1/1').split('/').map(Number)
 /** صاحبُ المتجر 1 يرى كلَّ شيء؛ ومن سواه يُختبر على عيّنةٍ من الروابط */
-const DEEP = ['admin_a', 'admin_b', 'c2-big'], OTHERS = ['guest', 'super', 'manager_a', 'accountant_a', 'cashier_a', 'sales_a', 'manualempty_a', 'admin_c', 'admin_e', 'c8_cust', 'c8_custset', 'support:admin_a', 'support:admin_c', 'support:admin_e', 'c8_share', 'c8_manage', 'c8_noportal', 'c8_branch', 'c8_prep', 'c8_prepb1', 'c8_prepgone']
+const DEEP = ['admin_a', 'admin_b', 'c2-big'], OTHERS = ['guest', 'super', 'manager_a', 'accountant_a', 'cashier_a', 'sales_a', 'manualempty_a', 'admin_c', 'admin_e', 'c8_cust', 'c8_custset', 'support:admin_a', 'support:admin_c', 'support:admin_e', 'c8_share', 'c8_manage', 'c8_noportal', 'c8_branch', 'c8_prep', 'c8_prepb1', 'c8_prepgone', 'c8_prepall', 'c8_preplive']
 const ids = async (sql) => (await q(sql)).map((r) => Number(r.id))
 async function pagesOf(who) {
   const bid = { admin_a: 1, admin_b: 2, 'c2-big': 7, admin_e: 5, 'support:admin_e': 5, c8_share: 5, c8_manage: 5, c8_noportal: 5 }[who] ?? 1, deep = DEEP.includes(who)

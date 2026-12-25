@@ -37,6 +37,9 @@ if (process.argv.includes('--generated')) {
     }
   }
 }
+// ‎--equivalent‎: ما قيل متكافئًا بسُمّه (c8/equivalents.mjs): ينجو السمُّ ويسقط شاهدُه
+const [SAME, WITNESS] = await import('./equivalents.mjs').then((m) => [m.default, m.WITNESS].map((l) => l.filter((x) => x.join(' ').includes(want)))), same = process.argv.includes('--equivalent')
+if (same) MUTANTS.splice(0, MUTANTS.length, ...WITNESS, ...SAME)
 const after = Number(process.argv.find((a) => a.startsWith('--after='))?.slice(8) ?? 0) // يُستأنف بعد ما حُكم به
 const list = MUTANTS.filter((m) => m.join(' ').includes(want)).slice(after).filter((_, i) => i % parts === part - 1).slice(Number(process.argv.find((a) => a.startsWith('--skip='))?.slice(7) ?? 0)) // ‎--skip‎: ما حُكم به من الحصّة
 const text = (path) => readFileSync(path, 'utf8')
@@ -53,24 +56,34 @@ async function restart() {
   for (let i = 0; i < 200; i++) { if (await up()) return true; await new Promise((r) => setTimeout(r, 100)) }
   return false
 }
+let excused = 0, lab = 0
+const { REASONED } = await import('./equivalents.mjs')
 const survived = [], original = {}, t0 = Date.now()
 await world(actorsOf(scenarios({})), async () => {
   const all = scenarios(id)
   try {
     for (const [file, from, to, names] of list) {
+      const chosen = names.split(',').flatMap((n) => all.filter((d) => d.name.startsWith(n))) // بترتيب الأقسام المذكور
+      // ما لا يبلغه إلّا سياسةٌ مغلقة يُحكم في المختبر (c8/policies.mjs) ويُسمّى هنا، لا يُعدّ مقتولًا
+      if (!chosen.length && /(^|,)policy\//.test(names) && !process.env.C8_POLICIES) { console.log(`للمختبر  ${file} «${from.slice(0, 90)}» (${names})`); lab++; continue }
+      if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)
       const path = resolve(DIR, file); original[path] ??= readFileSync(path, 'utf8')
       if (original[path].split(from).length !== 2) throw new Error(`الطفرة لا تطابق موضعًا واحدًا (${original[path].split(from).length - 1}): ${file} «${from}»`)
       writeFileSync(path, original[path].replace(from, () => to))
       let dead = !(await restart()) && 'لم يُقلع'
-      const chosen = names.split(',').flatMap((n) => all.filter((d) => d.name.startsWith(n))) // بترتيب الأقسام المذكور
-      if (!chosen.length) throw new Error('لا سيناريو باسم ' + names)
       for (const d of chosen) if (!dead) { const r = await run(d); if (!r.ok) dead = d.name }
-      console.log(`${dead ? 'قُتلت' : '✗ نجت'}  ${file} «${from.replace(/\s+/g, ' ').trim().slice(0, 90)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : `(${names})`} ${Math.round((Date.now() - t0) / 1000)}s`)
-      if (!dead) survived.push([file, from, to])
+      if (!dead && /(^|,)policy\//.test(names) && !process.env.C8_POLICIES) { console.log(`للمختبر  ${file} «${from.slice(0, 90)}» (${names})`); lab++; writeFileSync(path, original[path]); continue }
+      const why = !dead && REASONED.find(([f, x]) => f === file && x === from)?.[2]; if (why) excused++
+      console.log(`${dead ? 'قُتلت' : why ? 'مكافئة' : '✗ نجت'}  ${file} «${from.replace(/\s+/g, ' ').trim().slice(0, 90)}»⇒«${to.trim().slice(0, 40)}» ${dead ? '← ' + dead : (why ?? `(${names})`)} ${Math.round((Date.now() - t0) / 1000)}s`)
+      if (!dead && !why) survived.push([file, from, to])
       writeFileSync(path, original[path])
     }
   } finally { for (const [p, c] of Object.entries(original)) writeFileSync(p, c); await restart() }
 })
+if (same) {
+  const lived = survived.map((m) => m[2]), ok = WITNESS.every((m) => !lived.includes(m[2])) && SAME.every((m) => lived.includes(m[2]))
+  console.log(`${ok ? 'PASS' : 'FAIL'}  [c8] المتكافئات — ${SAME.length}: لا قارئَ لما تتركه، والشاهدُ ${WITNESS.length} سقط`); process.exit(ok ? 0 : 1)
+}
 writeFileSync(resolve(OUT, `mutants-${part}.json`), JSON.stringify({ total: list.length, survived }, null, 1))
-console.log(`${survived.length ? 'FAIL' : 'PASS'}  [c8] طفرات المسارات — ${list.length}: قُتلت ${list.length - survived.length}، ناجية ${survived.length}`)
+console.log(`${survived.length ? 'FAIL' : 'PASS'}  [c8] طفرات المسارات — ${list.length}: قُتلت ${list.length - survived.length - excused - lab}، مكافئة ${excused}، ناجية ${survived.length}${lab ? `، للمختبر ${lab}` : ''}`)
 process.exit(survived.length ? 1 : 0)

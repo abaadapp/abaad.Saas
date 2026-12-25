@@ -5,12 +5,12 @@
 import { isUtf8 } from 'node:buffer'
 import { inflateRawSync } from 'node:zlib'
 import { csvReadable } from './text_type.js'
-import { bind, Bounds, Grid, isNumeric, LIMITS, string as newlines, TooLarge, Unreadable, whole, type Cell } from './sheet/cell.js'
+import { bind, Bounds, Grid, isNumeric, LIMITS, real, string as newlines, TooLarge, Unreadable, whole, type Cell } from './sheet/cell.js'
 import { shift } from './sheet/shift.js'
 import { HTML_ENTITIES } from './sheet/tables.js'
 import { breaksParser } from './sheet/trailing_comma.js'
 import { readXls, workbookStream } from './sheet/xls.js'
-import { entities, isOds, isXml2003, readOds, readXml2003, scan } from './sheet/xml.js'
+import { serial, entities, isOds, isXml2003, readOds, readXml2003, scan } from './sheet/xml.js'
 
 export { bind, TooLarge, Unreadable, type Cell }
 
@@ -253,6 +253,14 @@ function described(xml: string, bounds: Bounds): number {
   if (ask(first, first > LIMITS.rows ? columns : far)) for (const r of rows) if (!ask(r, r > LIMITS.rows ? columns : far)) break
   return width
 }
+/** أنواعٌ نادرة: ما قرأه عددًا فعدد. ثمّ ‎d‎ تاريخٌ بصيغة ISO (المصنّفُ الصارم) يُحفظ برقم إكسل، و‎f‎ نصُّه، و‎null‎ فارغ؛ وما سواها لا يُقرأ الملفّ به */
+function rareValue(type: string, text: string | null): Cell {
+  if (text !== null && isNumeric(text)) return whole(text)
+  if (type === 'd' && text) return real(serial(text))
+  if (type === 'f') return text ?? ''
+  if (type === 'null') return null
+  throw new Unreadable(`cell type ${type}`)
+}
 /** نتيجةُ الصيغة المحفوظة في ‎<v>‎ */
 function savedValue(type: string, c: { attr: Record<string, string>; body: string }): Cell {
   const v = elements(c.body, 'v')[0]
@@ -262,10 +270,12 @@ function savedValue(type: string, c: { attr: Record<string, string>; body: strin
   if (type === 'str' || type === 'inlineStr') return newlines(text)
   return isNumeric(text) ? whole(text) : newlines(text)
 }
+const KNOWN = ['', 'n', 's', 'b', 'e', 'str']
 function cellValue(type: string, body: string, shared: string[]): Cell {
   if (type === 'inlineStr') return newlines(richText(body))
   const v = elements(body, 'v')[0]
-  if (!v) return null
+  if (!KNOWN.includes(type)) return rareValue(type, v ? decode(v.body) : null)
+  if (!v) return type === 'e' ? '#NULL!' : type === 'str' ? '' : null
   const text = decode(v.body)
   if (type === 's') {
     if (shared[Number(text)] === undefined) throw new Unreadable('shared string')

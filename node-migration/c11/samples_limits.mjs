@@ -20,6 +20,10 @@ export function limits() {
   const xc = (v, extra = '') => `<Cell${extra}><Data ss:Type="String">${v}</Data></Cell>`
   return [
     // ما بعد الألف لا يُحمَّل فلا يُقرأ خطؤه، وصيغةٌ كُتب فوقها، وعناوينُ خارج الورقة، وقيمةٌ فارغة
+    // خليّةُ خطأٍ بلا نصّ، وبنصٍّ، وعددٌ من 15 خانةً نصفُه تامّ (كتابتُه بدقّة 14)
+    book([row('<c r="A1" t="e"/>', '<c r="B1" t="e"><v></v></c>', '<c r="C1" t="e"><v>#N/A</v></c>', c('D1', '100000000000125.0'), c('E1', '100000000000115.0'), c('F1', '-123456789012345.0'))]),
+    ...['e', 'str', 'b', 'n', 'x', 'd'].map((t) => book([row(c('A1', 'قبل', ' t="str"'), `<c r="B1" t="${t}"/>`, c('C1', 'بعد', ' t="str"'))])),
+    ...['x', 'd', 'f', 'null', 'E', 'N', 'STR'].flatMap((t) => ['1', '2026-12-20', '2026-12-20T10:30:00', '1900-02-01', 'نصّ', ...(t === 'd' ? [] : ['']), null].map((v) => book([row(c('A1', 'قبل', ' t="str"'), c('B1', v, ` t="${t}"`))]))), ...['x', 'd', 'e', 'str'].map((t) => book([row(c('A1', 1), `<c r="B1" t="${t}"><f>1+1</f></c>`)])),
     book([far(1001, null) + row(c('A60000', 'zz', ' t="n"'))]), book([far(999, null) + row(c('A60000', 'zz', ' t="n"'))]), ods([or(oc('a') + blank(1300) + '<table:table-cell office:value-type="nope"><text:p>x</text:p></table:table-cell>')]),
     book([row(c('A1', 1)), row('<c r="B3"><f>1+1</f><v>2</v></c>') + row(c('B3', 5))]), book([row(c('A1', 1)), row('<c r="B3"><f>1+1</f><v>2</v></c>', '<c r="C3"><f>1+1</f></c>') + row(c('B3', 5))]),
     ...['A1048576', 'A1048577', 'XFD1', 'XFE1', 'A0'].flatMap((r) => [book([row(c(r, 1))]), book([row(c('A1', 1), c(r, null))])]), ...['', ' t="n"', ' t="str"'].map((t) => book([row(c('A1', '', t), c('B1', 5))])),

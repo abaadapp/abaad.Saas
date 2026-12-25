@@ -13,15 +13,18 @@ export const isNumeric = (v: string): boolean => NUMERIC.test(v)
 /** ‎(string) $float‎ بدقّة 14 كاملةً — وfloat14 في T3 للمبالغ وحدها: لا يكتب ما بلغ 1e14 ولا ما دون 1e-4 بالأُسّ */
 export function float14(v: number): string {
   if (v === 0) return Object.is(v, -0) ? '-0' : '0'
-  let [mantissa, exp] = v.toExponential(13).split('e')
-  // النصفُ التامّ يُقرَّب في PHP إلى الزوجيّ، وفي JS إلى الأعلى
-  const exact = v.toExponential(100).replace(/e.*$/, '').replace(/0+$/, '')
-  if (/\.\d{13}5$/.test(exact) && Number(exact.at(-2)) % 2 === 0) [mantissa, exp] = [exact.slice(0, -1), v.toExponential(100).split('e')[1]]
+  let [mantissa, exp] = v.toExponential(13).split('e'), kept = false
+  // النصفُ التامّ يُقرَّب في PHP إلى الزوجيّ، وفي JS إلى الأعلى. وما انتهى به إلى صفرٍ يُبقي أصفارَه في الأُسّ: 6.8353512808680E+14
+  const [exact, power] = v.toExponential(100).split('e')
+  const half = /^(-?\d\.\d{12}(\d))50*$/.exec(exact)
+  if (half && Number(half[2]) % 2 === 0) [mantissa, exp, kept] = [half[1], power, true]
   const e = Number(exp)
-  const trimmed = mantissa.replace(/\.?0+$/, '')
+  const trimmed = kept ? mantissa : mantissa.replace(/\.?0+$/, '')
   if (e < -4 || e >= 14) return `${trimmed.includes('.') ? trimmed : trimmed + '.0'}E${e < 0 ? '-' : '+'}${Math.abs(e)}`
-  const s = v.toFixed(Math.max(0, 13 - e))
-  return s.includes('.') ? s.replace(/\.?0+$/, '') : s
+  // من الأرقام المقرَّبة نفسِها: ‎toFixed‎ يعيد التقريبَ بقاعدة JS
+  const sign = mantissa.startsWith('-') ? '-' : '', digits = mantissa.replace(/[-.]/g, '')
+  const s = e < 0 ? `0.${'0'.repeat(-e - 1)}${digits}` : `${digits.slice(0, e + 1)}.${digits.slice(e + 1)}`
+  return sign + s.replace(/0+$/, '').replace(/\.$/, '')
 }
 /** عددٌ عشريٌّ في PHP: ما بلغ 1e14 (15 خانة، ودقّةُ PHP ‏14) يُكتب بالأُسّ ولو كان صحيحًا، فيُحفظ بنصّه */
 export const real = (n: number): Cell => (Number.isInteger(n) && Math.abs(n) >= 1e14 ? float14(n) : n)

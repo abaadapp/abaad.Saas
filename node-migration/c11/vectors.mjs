@@ -17,7 +17,7 @@ await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).re
 const { Ignitor } = await import(pathToFileURL(createRequire(resolve(POC, 'server/package.json')).resolve('@adonisjs/core')).href)
 await new Ignitor(pathToFileURL(resolve(POC, 'server') + '/')).createApp('console').init()
 const M = (f) => import(pathToFileURL(resolve(SRC, f)).href)
-const [totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, attachment, plain] = await Promise.all(['support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'support/attachment.js', 'support/plain_text.js'].map(M))
+const [cell, totals, receipts, settlements, payments, mode, view, names, sheet, imports, theme, runtime, documents, ctx, attachment, plain] = await Promise.all(['support/sheet/cell.js', 'support/totals.js', 'support/goods_receipts.js', 'support/settlements.js', 'support/supplier_payments.js', 'support/bill_mode.js', 'support/bill_view.js', 'support/names.js', 'support/sheet.js', 'import.js', 'paper/theme.js', 'paper/runtime.js', 'paper/documents.js', 'ctx.js', 'support/attachment.js', 'support/plain_text.js'].map(M))
 const { trans } = await import(pathToFileURL(resolve(POC, 'server/app/core/validation/translator.js')).href)
 const { amount3, round3 } = await import(pathToFileURL(resolve(POC, 'server/app/t3/money.js')).href)
 // بذرةٌ من اسم كلّ نوع: إضافةُ نوعٍ لا تبدّل غيره، وتشغيلُ نوعٍ وحده يعطي حالاتِه نفسَها
@@ -95,6 +95,10 @@ const KINDS = {
     const zeros = () => Buffer.concat([some(), Buffer.alloc(int(4))]), ebcdic = () => Buffer.from(times(1 + int(6), () => pick([...chars[5], 127, 0xc2, 0x81])))
     return [...times(2500, some), ...times(600, zeros), ...times(500, utf16), ...times(300, utf32), ...times(400, ebcdic), ...[65535, 65536, 65537, 70000].flatMap((n) => [Buffer.concat([Buffer.alloc(n, 97), Buffer.from([1])]), Buffer.concat([Buffer.alloc(n - 1, 97), Buffer.from([1, 97])])])].filter((b) => !(b[0] === 0xff && b[1] === 10) && !(b[0] === 10 && b[1] < 6) && !(b[2] === 13 && b[3] === 10) && !(b[0] === 0 && b[2] === 0 && b[3] === 0)).map((b) => b.toString('base64'))
   }, (c) => (plain.isText(Buffer.from(c, 'base64')) ? 'text/plain' : 'application/octet-stream')],
+  // ‎(string) $float‎: الحدودُ حول 1e-5 و1e14 و1e15، والنصفُ التامّ في الخانة الخامسة عشرة زوجيًّا وفرديًّا، والصفران
+  float14: [() => ['0', '-0', '1', '-1', '0.1', '-0.5', '1.5', '100', '12.30', '0.001', '0.0001', '0.00012', '0.00009', '0.0000999999999999999', '1e-5', '-1.25e-7', '99999999999999', '100000000000000', '123456789012345', '1e14', '1e15', '1e21', '-1e21', '1.5e300', '5e-324', '0.30000000000000004', '99999999999999.5',
+    ...times(600, (i) => String((i % 2 ? 1 : -1) * (1e14 + int(8e14 / 10) * 10 + 5))), ...times(600, () => String(int(1e14) / 10 ** int(20))), ...times(300, () => String((int(8192) * 2 + 1) / 2 ** (1 + int(14)))), ...times(300, () => String((16384 * (1 + int(9)) + int(8192) * 2 + 1) / 16384)), ...times(300, (i) => `${i % 2 ? '' : '-'}${1e13 + int(9e12) * 10 + int(10)}.5`), ...times(100, () => `${int(9e12) + 1e12}.75`), ...times(300, () => `${1 + int(9)}.${int(1e13)}e${int(40) - 20}`)],
+  (c) => cell.float14(Number(c))],
   quantity: [() => times(500, () => pick([int(99), money(), dec(money()), null, '5.000'])), (c) => documents.quantity(c)],
   detect: [() => times(2500, () => times(1 + int(6), () => pick(HEAD))), (c) => imports.detectColumns(c)],
   sheet: [() => samples(r).map((b) => b.toString('base64')), (c) => { try { return sheet.rows(Buffer.from(c, 'base64')) } catch (e) { return e instanceof sheet.TooLarge ? 'refused: ' + trans('ar', e.message, { rows: '50,000', cols: 100 }) : e instanceof sheet.Unreadable ? 'unreadable' : 'threw ' + e.message } }],

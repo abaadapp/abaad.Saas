@@ -96,7 +96,7 @@ export default function gaps(id, add, { post, put, get, notice, en }) {
   add('show/صورُ الأصناف', 'admin_a', [get(`${I}/create`)], { before: [`update products set image = 'https://x.test/a.png' where id = ${product.ROSE}`, `update products set image = 'products/none.webp' where id = ${product.TEN}`] })
   // ── حسابُ البنك في الدفتر: ورقةٌ تُرحَّل إليها، وأبٌ لا يُرحَّل إليه ──
   const ledger = (key) => `(select id from accounts where business_id = 1 and ${key} order by id limit 1)`
-  for (const [name, key] of [['ورقة', "active and id not in (select parent_id from accounts where parent_id is not null) and system_key is null"], ['أب', 'id in (select parent_id from accounts where parent_id is not null)']]) add(`save/وحُصّلت في بنكٍ حسابُه ${name}`, 'admin_a', [into(), save({ issue: true, payment_method: 'تحويل' })], { before: [two, `update bank_accounts set account_id = ${ledger(key)} where iban = 'OM22'`] })
+  for (const [name, key] of [['ورقة', "system_key = 'prepaid_expenses'"], ['أب', "id in (select parent_id from accounts where parent_id is not null) and type = 'أصل'"]]) add(`save/وحُصّلت في بنكٍ حسابُه ${name}`, 'admin_a', [into(), save({ issue: true, payment_method: 'تحويل' })], { before: [two, `update bank_accounts set account_id = ${ledger(key)} where iban = 'OM22'`] })
   add('show/إشعارُ مدينٍ برقم إشعار دائنٍ سُمّي', 'admin_a', [get(`${I}/debit-notes/${id.credit}`), get(C)], { before: [...byName('discount'), `insert into customer_debit_notes (id, business_id, customer_invoice_id, number, amount, tax_amount, issued_at, reason, created_at) values (${id.credit}, 1, ${invoice.part}, 'CDN-1', 5, 0.2, '2026-12-20', 'س', '2026-12-20')`] })
   // ── الرابطُ القائم يُعاد بخاناته كما كُتبت ──
   for (const [name, v] of [['بلا خانات', 'null'], ['فارغة', `'{"extra_transactions":null,"provider_refunds":{}}'`], ['تُراجَع', `'{"extra_transactions":7}'`], ['استرجاع', `'{"provider_refund":"5"}'`], ['قائمة', `'[]'`]])
@@ -109,4 +109,8 @@ export default function gaps(id, add, { post, put, get, notice, en }) {
     add(`fix/إشعارٌ يُعتمد وقد ${name}`, 'c6_asks', [note(10, 0.4, 'late-fix'), ...sql(sqls), decides()], { before: dualOn })
     add(`fix/إلغاءٌ يُعتمد وقد ${name}`, 'c6_asks', [post(`${I}/${invoice.today}/cancel`, { reason: 'خطأ في الإصدار' }), ...sql(sqls), decides()], { before: dualOn })
   }
+  add('fix/إشعارُ خطأٍ يُعتمد وقد قُدّم إقرارُ فترته', 'c6_asks', [note(10, 0.4, 'late-error', { basis: 'error' }), ...sql(set('vat_filed_through', '2099-01-31')), decides()], { before: dualOn })
+  const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64')
+  add('show/شعارٌ وغلافٌ ملفٌّ على القرص', 'admin_a', [{ path: `${I}/branding`, multipart: { display_name: 'ا', logo: { bytes: GIF, type: 'image/gif', name: 'a.gif' } } }, get(`${I}/${invoice.draft}`), ...sql("delete from settings where business_id = 1 and key = 'document_cover'", "insert into settings (business_id, key, value) select 1, 'document_cover', logo from businesses where id = 1"), get(`${I}/${invoice.late}`)])
+  add('credit/بصمةُ القطع بأعدادها نصًّا ورقمًا', 'admin_a', [...[{ quantity: '1.0', sellable: 1 }, { quantity: 1, sellable: '1' }, { quantity: 0, sellable: 1 }].map((x) => post(`${I}/${invoice.late}/credit-note`, { amount: 13.125, tax_amount: 0.625, reason: 'سبب', basis: 'return', token: 'pieces', pieces: { [id.late?.[0]]: x } }))])
 }

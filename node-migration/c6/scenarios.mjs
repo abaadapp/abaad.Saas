@@ -393,7 +393,7 @@ export default function scenarios(id, { lab = false } = {}) {
   add('link/بلا صلاحيّة', 'c6_view', [ask('today'), askOf('plain', { amount: 5 })])
   add('link/والبوّابةُ ناقصة', 'admin_a', ask('today'), { before: [none, "update payment_gateways set api_key = null"] })
   add('link/والبوّابةُ متوقّفةٌ أو بلا بيئة', 'admin_a', [ask('today'), { sql: 'update payment_gateways set active = true, mode = null' }, ask('today')], { before: [none, 'update payment_gateways set active = false'] })
-  for (const mode of ['bare', 'nourl', 'noid', 'text', 'down', 'missing', 'detail', 'fields', 'silent', 'denied', 'badkey', 'notoken', 'cut']) add(`link/جوابُ Paymob ${mode}`, 'admin_a', [ask('today')], { stub: mode, before: none })
+  for (const mode of ['bare', 'nourl', 'noid', 'text', 'down', 'missing', 'detail', 'fields', 'silent', 'denied', 'badkey', 'authdown', 'notoken', 'cut']) add(`link/جوابُ Paymob ${mode}`, 'admin_a', [ask('today')], { stub: mode, before: none })
   add('link/محاولةٌ لم تُعرف ثمّ طلبٌ جديد', 'admin_a', [ask('today'), ask('today', { replace_uncertain: '0' }), ask('today', { replace_uncertain: true })], { before: [none, link('today', 'failed', `null, '{"uncertain":true}'`)] })
   add('link/والقائمُ انتهت مدّته', 'admin_a', ask('today'), { before: [none, link('today', 'pending', "'2026-01-01', '{}'")] })
   add('link/طلبان معًا يُنشئان رابطًا واحدًا', 'admin_a', { parallel: [ask('today'), ask('today', {}, { as: 'accountant_a' })] }, { race: true, before: none, probe: "select count(*) from customer_payment_links where status = 'pending'" })

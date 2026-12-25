@@ -24,11 +24,10 @@ const refuse = (c: Ctx, field: string, text: string, replace?: Record<string, un
   throw ValidationException.withMessages({ [field]: c.t(text, replace) }, c.locale)
 }
 async function throttle(c: Ctx, key: string, max: number, field: string): Promise<void> {
-  if (await Limit.tooMany(key, max))
+  if ((await Limit.take(key, max, 900)) === null)
     refuse(c, field, 'محاولات كثيرة. حاول بعد :seconds ثانية.', {
       seconds: await Limit.availableIn(key),
     })
-  await Limit.hit(key, 900)
 }
 
 export async function start(c: Ctx, request: LaravelRequest): Promise<Reply> {

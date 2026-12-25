@@ -49,6 +49,7 @@ case "$ID" in
   c10) tar czf "$OUT/laravel.tgz" -C laravel-ref app lang; cp ../lang/en.json "$OUT/en.keep"; python3 c10/hooks.py; own ;;   # compares with Laravel PLUS C10's four security fixes (c10/laravel-fix.patch, not in main): only inside this step
   c11) F=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1; [ -f $F ] && export C11_FAKETIME="${C11_FAKETIME:-$F}"   # the system's own: the harness copy is built for another C library and `node` refuses it
     [ -f /opt/abaad-harness/faketime/lib/libfaketime.so.1 ] && export C11_FAKETIME="${C11_FAKETIME:-/opt/abaad-harness/faketime/lib/libfaketime.so.1}"; own ;;
+  c13limits) hook_c9; ready; run login node c13/login_burst.mjs; run audit node c12/throttle_audit.mjs; run burst node c12/throttle_audit.mjs --burst; run flood node c9/flood.mjs ;;   # request limits on the whole system, one by one and all at once
   *) [ -f "$ID/run.sh" ] || { echo "unknown suite $ID"; exit 2; }; own ;;
 esac
 exit $fail

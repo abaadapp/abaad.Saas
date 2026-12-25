@@ -18,6 +18,7 @@ import { translations, tr } from '../t5/lang.js'
 import { featureMap } from '../t5/plan.js'
 import { NotPorted } from '../t3/sale.js'
 import { T5C } from '../t5/validate.js'
+import { throttle, tooMany } from '../website/throttle.js'
 
 const SUPPORTED = ['ar', 'en']
 
@@ -286,6 +287,10 @@ export default class T4Controller {
   /** RouteGroupController: مجموعةٌ مجهولة 404 (abort_unless COVERS)؛ غير الضيف يلزمه دخول 401؛ «all» لمدير المنصّة أو جلسة الدعم وحدهما 403 */
   async routeGroup(ctx: HttpContext) {
     const group = String(ctx.params.group)
+    // ‎throttle:60,1,route-groups‎ قبل المتحكّم: لمستخدمه أو لعنوانه
+    const { user } = await resolveLaravelAuth(ctx.request.header('cookie')), v = await throttle(user ? Number(user.id) : `|${ctx.request.ip()}`, 'route-groups', 60, 1)
+    if (v.limited) return tooMany(ctx, v, 'ar')
+    ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))
     if (!['all', 'merchant', 'pos', 'guest'].includes(group)) return ctx.response.status(404).send('Not Found')
     if (group !== 'guest') {
       const a = await resolveLaravelAuth(ctx.request.header('cookie'))

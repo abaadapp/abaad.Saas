@@ -30,7 +30,7 @@ import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
 import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
-import { availableIn, hit, tooMany } from '../shell/rate_limiter.js'
+import { availableIn, take } from '../shell/rate_limiter.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
 
 export type Toast = { msg: string; type: string; [more: string]: unknown }
@@ -99,7 +99,8 @@ export const till =
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
 export async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
   const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
-  if (await tooMany(key, max)) {
+  const hits = await take(key, max, 60)
+  if (hits === null) {
     const retry = await availableIn(key)
     ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', '0')
     ctx.response.header('Retry-After', String(retry)).header('X-RateLimit-Reset', String(Math.floor(Date.now() / 1000) + retry))
@@ -107,7 +108,7 @@ export async function throttled(ctx: HttpContext, userId: number, [max, prefix]:
     else ctx.response.status(429).header('content-type', 'text/html; charset=utf-8').send(C.ERROR_429)
     return true
   }
-  const left = max - (await hit(key, 60))
+  const left = max - hits
   ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', String(Math.max(0, left)))
   return false
 }

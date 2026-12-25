@@ -59,9 +59,12 @@ export const behind = (worker: Worker, guards: Guards = {}) => async (ctx: HttpC
     if (may && !P.may(c.user, may)) throw new Abort(403, c.t('ليس لديك صلاحية لهذا الإجراء.'))
     const guarded = async () => {
       if (throttle) {
-        const wait = await throttled(throttle[0], String(c.user.id), throttle[1])
-        if (wait !== null) {
-          c.http.response.header('Retry-After', String(wait))
+        const said = await throttled(throttle[0], String(c.user.id), throttle[1])
+        c.http.response.header('X-RateLimit-Limit', String(throttle[1]))
+        c.http.response.header('X-RateLimit-Remaining', String('left' in said ? said.left : 0))
+        if ('wait' in said) {
+          c.http.response.header('Retry-After', String(said.wait))
+          c.http.response.header('X-RateLimit-Reset', String(Math.floor(Date.now() / 1000) + said.wait))
           throw new Abort(429, 'Too Many Attempts.')
         }
       }

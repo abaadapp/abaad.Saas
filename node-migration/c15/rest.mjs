@@ -6,6 +6,8 @@ export async function rest({ rows, ids, add, uid, act }) {
   const M = (m, id, w) => ({ $model: m, id, ...(w ? { with: w } : {}) }), Q = { $req: 1 }, SQL = (q) => ['$sql', q], A = { user: uid.admin_a }, SUP = { user: uid.super }
   const fn = (name, calls, x = {}) => add({ op: 'fn', name: `بقيّة: ${name}`, calls: calls.map(([c, m, a = [], on = null]) => [c, m, a, on]), ...x })
   const RC = 'Http\\Controllers\\Admin\\ReportDownloadController', first = async (q) => Number((await rows(q))[0]?.id ?? 0)
+  // متجرُ القارئ: من حسابه، ولمن لا متجرَ له أوّلُ متجرٍ في الطرفيّة وحدها
+  for (const u of [null, 'super', 'admin_a', 'admin_b']) fn(`متجرُ ${u}`, [['Demo', 'bid', []]], { user: u && uid[u] })
   // ── ملفُّ التقرير: القراءةُ نفسُها بمرشّحاتها، ومن لا يرى التحويلات كلَّها، وفرعٌ مختار، وما فوق السقف
   for (const k of ['transfers', 'activity', 'vat', 'customers', 'finance', 'products']) for (const q of [{}, { period: 'month', month: '2026-11' }, { from: '2026-11-05', to: '2026-12-05' }]) for (const u of ['admin_a', 'bound_a', 'manager_a']) fn(`تقرير ${k} ${JSON.stringify(q)} ${u}`, [[RC, 'load', [Q, k]]], { user: uid[u], query: q })
   for (const k of ['activity', 'orders', 'vat', 'expenses']) for (const branch_id of ['1', '2', '3']) act('Admin\\ReportDownloadController', 'pdf', [Q, k], { query: { branch_id, range: 'year' }, tag: ' بقيّة: فرع' })

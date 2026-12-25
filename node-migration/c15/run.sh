@@ -1,7 +1,7 @@
 #!/bin/bash
 # C15 — الأوراقُ كاملةً: المولَّد كما في مصدره، HTML بايتًا ببايت، QR، المحرّكُ أمام mPDF، صلابتُه، والمساراتُ على الخادمين. يخرج بـ1 عند أيّ سقوط.
 #   bash c15/run.sh                 يبذر ويختبر ويعيد القاعدة        C15_KEEP=1  القاعدة مبذورة وتبقى
-#   C15_MUTANTS=1                   الطفرات أيضًا (كلُّ القوالب والبُناة)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow fonttools
+#   C15_MUTANTS=1                   الطفرات أيضًا: القوالبُ والبُناة والمحرّك، ومع C15_BUILD الحرّاس (نحو 25 دقيقة)          C15_PYTHON  بايثون فيه pymupdf pypdf zxing-cpp numpy pillow fonttools
 #   C15_BUILD=1                     مساراتُ الورق من نسخة البناء (build.sh) بدل خادم التطوير
 #   C15_WHATSAPP=1                  ملفُّ الفاتورة في رسالة «وصلت دفعتك» (بعد c16/hooks.py وc16/up.sh start)
 #   ABAAD_PDF_NO_SANDBOX=1          في حاويةٍ تمنع صندوقَ Chromium وحدها؛ والأصلُ أنّه مفتوح
@@ -34,6 +34,8 @@ rm -rf $O/sweep; "$PY" c15/sweep.py make $O/pdf $O/sweep > /dev/null && node --n
 "$PY" c15/digits.py $O/pdf || bad 'أرقامُ mPDF أمام أرقام Chromium'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --only . --max 100000 || bad 'طفراتُ القوالب والبُناة'; rm -rf server/app/pdf/generated-mut; fi
 if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi
+# الشيفرةُ المكتوبة بيد: الحرّاسُ على خادم البناء بنسخٍ من القاعدة، والمحرّكُ وما معه في العمليّة
+if [ -n "${C15_MUTANTS:-}" ]; then [ -z "${C15_NODE_VERSION:-}" ] || { node --no-warnings c15/hand.mjs > $O/hand.log 2>&1 || { grep '✗\|⚠\|Error' $O/hand.log | head -20 | cut -c1-300; bad 'طفراتُ الحرّاس'; }; tail -2 $O/hand.log; }; node --no-warnings c15/hand_lib.mjs > $O/hand-lib.log 2>&1 || { grep '✗\|⚠\|Error' $O/hand-lib.log | head -20 | cut -c1-300; bad 'طفراتُ المحرّك'; }; tail -2 $O/hand-lib.log; fi
 node --no-warnings c15/http.mjs > $O/http.log 2>&1 || { grep '✗' $O/http.log | head -20 | cut -c1-500; bad 'المسارات'; }; tail -2 $O/http.log
 node --no-warnings c15/names.mjs > $O/names.log 2>&1 || { grep '✗' $O/names.log | head -14 | cut -c1-400; bad 'أسماءُ الملفّات'; }; tail -1 $O/names.log
 node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal.log | head -14 | cut -c1-500; bad 'بوّابةُ العملاء'; }; tail -1 $O/portal.log

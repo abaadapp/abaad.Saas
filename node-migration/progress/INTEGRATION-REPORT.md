@@ -100,7 +100,9 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
 
-## Final round (13) — RUNNING since 10:13 UTC on 2026-12-25, code `24195dc3f`, Laravel = `main` 4d959ddb8 (v6.761, deployed)
+## Final round (13) — RUNNING, code pinned in the line below, Laravel = `main` 4d959ddb8 (v6.761, deployed)
+
+**Pin:** the commit titled «C13: pin of the final round». It was first started at 10:13 UTC on `24195dc3f` and started again about 15 minutes later, before its long steps, because two server fixes arrived: C15's (a page edge could split a report's titles from their amounts; the amounts were right) and C14's (the lock of the missed-uploads marker was given up after two seconds). Only the second start counts.
 
 Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
 

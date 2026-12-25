@@ -3,6 +3,9 @@ import instagram__deletion from './instagram__deletion.js'
 import documents__v1__customer_invoice from './documents__v1__customer-invoice.js'
 import pdf__platform_agreement from './pdf__platform-agreement.js'
 import pdf__platform_document from './pdf__platform-document.js'
+import documents__archive__readme from './documents__archive__readme.js'
+import emails__new_order from './emails__new-order.js'
+import emails__website_lead from './emails__website-lead.js'
 import documents__v1__partials__parties from './documents__v1__partials__parties.js'
 import documents__v1__partials__figure from './documents__v1__partials__figure.js'
 import documents__v1__partials__after_documents from './documents__v1__partials__after-documents.js'
@@ -28,6 +31,9 @@ export const views: Record<string, (env: any, v: any) => Promise<void>> = {
   "documents.v1.customer-invoice": documents__v1__customer_invoice,
   "pdf.platform-agreement": pdf__platform_agreement,
   "pdf.platform-document": pdf__platform_document,
+  "documents.archive.readme": documents__archive__readme,
+  "emails.new-order": emails__new_order,
+  "emails.website-lead": emails__website_lead,
   "documents.v1.partials.parties": documents__v1__partials__parties,
   "documents.v1.partials.figure": documents__v1__partials__figure,
   "documents.v1.partials.after-documents": documents__v1__partials__after_documents,

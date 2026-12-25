@@ -12,5 +12,10 @@ export class BoutiqueSheetHold extends R.Model {
 
 return R.call(this, "belongsTo", ["App\\Models\\CustomerInvoice", "customer_invoice_id"]);
   }
+
+  line(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\BoutiqueInvoiceLine", "boutique_invoice_line_id"]);
+  }
 }
 R.register(BoutiqueSheetHold)

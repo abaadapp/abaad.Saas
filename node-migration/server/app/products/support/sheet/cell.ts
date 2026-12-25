@@ -1,5 +1,5 @@
 /** C14 — قيمةُ الخانة في PhpSpreadsheet: النوعُ من النصّ (DefaultValueBinder) والعددُ كما يحسبه ‎`0 + $value`‎. وما يبدأ بـ«=» نصُّه: لا تُحسب صيغةٌ في استيراد، وتصديرُنا يكتبها نصًّا */
-import { float, type PhpFloat } from '../../../core/validation/php.js'
+import { float, floatToString, type PhpFloat } from '../../../core/validation/php.js'
 
 export type Cell = null | boolean | number | bigint | PhpFloat | string
 const INT = /^[ \t\n\r\v\f]*[+-]?\d+[ \t\n\r\v\f]*$/
@@ -29,4 +29,11 @@ export function bindText(value: string): Cell {
     if (!code && !long && isNumericText(value) && Number.isFinite(Number(value))) return toNumber(value)
   }
   return text(value)
+}
+
+/** StringHelper::convertToString — عشريٌّ كما يكتبه PhpSpreadsheet في الملفّ: الصحيحُ وكسرُه كلٌّ بدقّته (‎1234.567‎ ⇒ ‎1234.56700000000001‎) */
+export function excelFloat(v: number): string {
+  const n = v === 0 ? 0 : v, whole = floatToString(n), at = Math.abs(n), frac = /^0\.(\d+)$/.exec(floatToString(at - Math.floor(at)))
+  const out = /[^-+0-9.]/.test(whole) || !frac ? whole : `${n < 0 ? '-' : ''}${floatToString(Math.floor(at))}.${frac[1]}`
+  return out.includes('.') ? out : out + '.0'
 }

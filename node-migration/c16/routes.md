@@ -94,8 +94,8 @@
 | POST | `/super-admin/whatsapp/merchant-link/config` | complete | 8 سيناريو |
 | POST | `/super-admin/whatsapp/merchant-link/pilot` | complete | 26 سيناريو |
 | POST | `/super-admin/whatsapp/merchant-link` | complete | 9 سيناريو |
-| POST | `/super-admin/whatsapp/packs/{id}/approve` | complete | 16 سيناريو · منها تزامن |
-| DELETE | `/super-admin/whatsapp/packs/{id}` | complete | 5 سيناريو |
+| POST | `/super-admin/whatsapp/packs/{id}/approve` | complete | 20 سيناريو · منها تزامن |
+| DELETE | `/super-admin/whatsapp/packs/{id}` | complete | 6 سيناريو · منها تزامن |
 | DELETE | `/super-admin/whatsapp/sales` | complete | 9 سيناريو |
 | POST | `/super-admin/whatsapp/sales` | complete | 15 سيناريو |
 | POST | `/super-admin/whatsapp/shared-cost` | complete | 17 سيناريو |

@@ -100,7 +100,7 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 ## Round 10 — RUNNING since 01:33 UTC on 2026-12-25 (code `8ea8c9fff`), no numbers yet
 
-Every step again on one commit, because round 9's pin lacks the fixes below. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.
+Every step again on one commit, because round 9's pin lacks the fixes below. **One exception:** slot 2 got C14's `76b2ac6ed` (one file of the sheet reader, and c14's own tests) at 01:45 UTC, while t12 ran and before c14, c12 and c15 started. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.
 
 ## Round 9 — RUNNING since 20:12 UTC on 2026-12-24 (code `b4cba04dc`), c10 and c16 still to end
 
@@ -120,7 +120,7 @@ What its red steps showed:
 | auto-scn | two parallel requests in one session, the last answer wins; rows equal |
 | c9, c15 | finding 26, the owner's decided headers (ج٤-٩), and bell links with the built server's port |
 | c15 | also: the check that a cut row is caught did not find its sample; not explained |
-| c14 | two spoiled Excel files PHP reads and Node refuses; the `accrual/` scenarios of shop 5 could not set up their data. Sent to C14 |
+| c14 | two Excel files PHP reads and Node refuses; the `accrual/` scenarios of shop 5 could not set up their data. Both fixed by C14 (`76b2ac6ed`): the files hold a cell addressed `A0`, which Laravel skips; 7,005 files, 0 different, and 128 `accrual` scenarios, 0 different |
 
 **Two files differ from the pin since 21:03 UTC:** `ledger.ts` (finding 22) and `auto/lib.mjs` (clears the shared cache), in all five slots. `t12`, `c3` and `c4` had started or ended before that.
 

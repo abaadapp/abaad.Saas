@@ -45,6 +45,9 @@ export default [
     more(S(`إنشاء/عطبُ-القاعدة-${n}`, 'ok', make({ ...free, description: 'c7-broken' })), ...broken(`description is distinct from 'c7-broken'`), ...p),
     more(S(`إلغاء/عطبُ-القاعدة-${n}`, 'ok', cancel(981)), ...broken(`not (description is not distinct from 'c7-stuck' and status = 'cancelled')`), `update customer_payment_links set description = 'c7-stuck' where id = 981`, ...p),
   ]),
+  // إشعارُ استردادٍ على رابطٍ لم يُدفع (abaadapp/abaad.saas#492): يبقى معلَّقًا وعليه علامةُ المراجعة، والشاشةُ والإنشاءُ والإلغاءُ تقرؤه كما هو
+  ...[['مستردّ', '{"provider_refunds":{"77":30005}}'], ['مستردٌّ-قبل-دفعه', '{"refunded_before_payment":{"77":"refund"}}'], ['بالاثنين', '{"provider_refunds":{"77":10000},"refunded_before_payment":{"78":"void"}}']].map(([n, meta]) =>
+    more(S(`غيرُ-مدفوعٍ-${n}`, 'ok', { method: 'GET', path: P }, { method: 'GET', path: '/admin/finance/receivables' }, make({ ...bill, customer_invoice_id: 956 }), cancel(981), { method: 'GET', path: P }), `update customer_payment_links set meta = '${meta}', error = 'إشعارُ استرداد' where id = 981`)),
   // ── الإلغاء
   S('إلغاء/لفاتورة', 'ok', cancel(981), cancel(981)), S('إلغاء/حرٌّ-بآلاف', 'ok', cancel(982)), S('إلغاء/ثمّ-رابطٌ-بمبلغٍ-آخر', 'ok', make({ ...bill, customer_invoice_id: 956, amount: 7 }), cancel(981), make({ ...bill, customer_invoice_id: 956, amount: 7 })),
   S('إلغاء/ليس-بانتظار-الدفع', 'ok', ...[983, 984, 985, 986].map((i) => cancel(i))), S('إلغاء/بلا-رقمٍ-عند-البوّابة', 'ok', cancel(987)), S('إلغاء/متجرُ-آخرَ-ولا-أحد', 'ok', cancel(988), cancel(999999), cancel('x')),

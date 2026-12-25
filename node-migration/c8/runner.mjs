@@ -128,9 +128,11 @@ export function harden(a, b) {
   const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
   // وعنوانٌ لا مسارَ له (404 من الإطار قبل كلّ وسيط) كذلك: بلا الثلاث معًا في Laravel، وبها في Node
   const bare = (s) => s && !Array.isArray(s), unrouted = a.status === 404 && bare(a.portal?.secure) && bare(b.portal?.secure) && b.portal.secure['x-content-type-options'] && Object.keys(SAFE).every((k) => !a.portal.secure[k])
-  // وزائرٌ يُردّ إلى الدخول عن ملفّ (ج٤-٩، قرارُ المالك): بلا الثلاث في Laravel، وبها كلِّها في Node
-  if (a.status === 302 && b.status === 302 && a.location === '/' && b.location === '/' && Array.isArray(a.portal?.secure) && a.portal.secure.every((h) => h === null)) {
-    const lost = Object.entries(SAFE).filter(([, v], i) => { if (b.portal.secure[i] !== v) return true; a.portal.secure[i] = v; return false }).map(([k]) => k); return lost
+  // وتحويلُ الضيف من بابٍ يُنزّل ملفًّا (‎302‎ إلى الدخول): بلا الترويسات في Laravel، وبها في Node (قرارُ الترويسات)؛ وهي هنا مصفوفةٌ بترتيب download()
+  if (a.status === 302 && b.status === 302 && Array.isArray(a.portal?.secure) && a.portal.secure.slice(0, 3).every((v) => v === null)) {
+    const [l, n, want] = [a.portal.secure, b.portal.secure, Object.values(SAFE)]
+    if (want.every((v, i) => n[i] === v)) want.forEach((v, i) => (l[i] = v))
+    return []
   }
   if (!(owed || unrouted) || b.status !== a.status) return []
   const missing = new Set()
@@ -145,6 +147,12 @@ export function harden(a, b) {
 /** صفحةُ فاتورةٍ كُتب مستندُها في السيناريو: رمزُ رابطها عشوائيّ (ومنه رسمُ QR)، ولحظاتُ آخر ثلاث دقائق تفترق بثانية */
 const recently = (t) => t.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(\+04:00|Z)/g, (m) => (Math.abs(Date.parse(m) - Date.now()) < 180000 ? '«now»' : m)).replace(/(\/i\/|%2Fi%2F)[A-Za-z0-9]{22}/g, '$1«رمز»').replace(/(data:image\/svg\+xml;base64,)[A-Za-z0-9+/=]{400,}/g, '$1«qr»').replace(/(<svg[^>]*(?:qr|shape-rendering)[^>]*>).*?<\/svg>/gs, '$1«qr»</svg>')
 const paperless = (r) => (r?.page ? { ...r, page: JSON.parse(recently(JSON.stringify(r.page))) } : r)
+/** «الساعة 11:56» وقتُ ما كتبه السيناريو نفسُه قبل ثانية: يقع بين النظامين حدُّ دقيقةٍ واحدة، وما عداه في النصّ حرفٌ بحرف */
+const AT = /الساعة (\d\d):(\d\d)/g, nextMinute = (d) => {
+  if (typeof d.laravel !== 'string' || typeof d.node !== 'string' || d.laravel.replace(AT, '⏱') !== d.node.replace(AT, '⏱')) return false
+  const [x, y] = [d.laravel, d.node].map((s) => [...s.matchAll(AT)].map((m) => Number(m[1]) * 60 + Number(m[2])))
+  return x.length > 0 && x.every((v, i) => { const g = (y[i] - v + 1440) % 1440; return g <= 1 })
+}
 export const run = again(judge)
 async function judge(def) {
   const l = await side(L, def), n = await side(N, def), diffs = []
@@ -164,7 +172,7 @@ async function judge(def) {
     harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
     if (/^(policy|stock|cod)\//.test(def.name)) [a, b] = [a, b].map(paperless)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !nextMinute(d)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

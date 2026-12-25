@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** SuperAdmin\DocumentController@store#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:131 */
+/** SuperAdmin\DocumentController@store#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:132 */
 export const store = (): RuleSet => ({
   rules: {
     'template_id': ['required', 'integer', 'exists:platform_document_templates,id'],
@@ -56,7 +56,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\DocumentController@shared#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:240 */
+/** SuperAdmin\DocumentController@shared#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:241 */
 export const shared = (): RuleSet => ({
   rules: {
     via: ['required', 'in:"copy","whatsapp"'],
@@ -67,7 +67,7 @@ export const shared = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\DocumentController@cancel#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:248 */
+/** SuperAdmin\DocumentController@cancel#1 — app/Http/Controllers/SuperAdmin/DocumentController.php:249 */
 export const cancel = (): RuleSet => ({
   rules: {
     reason: ['nullable', 'string', 'max:190'],

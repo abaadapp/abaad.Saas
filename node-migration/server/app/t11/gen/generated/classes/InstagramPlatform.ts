@@ -11,10 +11,10 @@ export class InstagramPlatform {
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
   static get PILOT(): any { return R.once(this, 'PILOT', () => "pilot") }
   static get ALL(): any { return R.once(this, 'ALL', () => "all") }
-  static get CONFIG_KEY(): any { return R.once(this, 'CONFIG_KEY', () => "instagram_config_id") }
-  static get CONFIG_ID_PATTERN(): any { return R.once(this, 'CONFIG_ID_PATTERN', () => "/^[0-9]{5,25}$/") }
-  static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get MODE_KEY(): any { return R.once(this, 'MODE_KEY', () => "instagram_link") }
+  static get CONFIG_ID_PATTERN(): any { return R.once(this, 'CONFIG_ID_PATTERN', () => "/^[0-9]{5,25}$/") }
+  static get CONFIG_KEY(): any { return R.once(this, 'CONFIG_KEY', () => "instagram_config_id") }
+  static get PILOT_MAX(): any { return R.once(this, 'PILOT_MAX', () => 50) }
   static get PILOT_KEY(): any { return R.once(this, 'PILOT_KEY', () => "instagram_link_pilot") }
 
   static async allows($businessId: any): Promise<any> {

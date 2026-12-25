@@ -94,7 +94,7 @@ const DISK = resolve(POC, 'laravel-ref/storage/app/private/backups')
 const onDisk = () => (existsSync(DISK) ? readdirSync(DISK, { recursive: true }).filter((f) => /\.(json|gz)$/.test(f)).sort().map((f) => { const b = readFileSync(resolve(DISK, f)); return { name: f, size: b.length, text: (f.endsWith('.gz') ? gunzipSync(b) : b).toString('utf8') } }) : [])
 /** نسختا المتجر من النظامين حرفًا بحرف، بعد طيّ لحظة التصدير */
 let during = [0, 0]
-const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => { const near = ['+04:00', 'Z'].some((z) => { const at = Date.parse(v.replace(' ', 'T') + z); return at >= during[0] - 1500 && at <= during[1] + 1500 }) /* وتهيئةُ السيناريو بـnow() في SQL تكتب UTC */; return near ? '«now»' : v })
+const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => { const zone = [['+04:00', '«now»'], ['Z', '«now UTC»']].find(([z]) => { const at = Date.parse(v.replace(' ', 'T') + z); return at >= during[0] - 1500 && at <= during[1] + 1500 }) /* تهيئةُ السيناريو بـnow() في SQL تكتب UTC في الجانبين؛ ولكلّ منطقةٍ اسمُها، فمن كتب بمسقط ومن كتب بـUTC لا يستويان */; return zone ? zone[1] : v })
 const plainBackup = (t) => recent(t).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/("exported_at": ?")[^"]+/, '$1«now»')
 function firstGap(a, b) { [a, b] = [plainBackup(a), plainBackup(b)]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
 /**

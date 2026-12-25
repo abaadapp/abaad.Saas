@@ -14,8 +14,8 @@ NUMBER = r'(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-[A-Z]*\d+(?![A-Za-z0-
 def numbers(ps): return set(re.findall(NUMBER, '\n'.join(ps)))
 def rows(f):
     """(صفوفٌ لا جدولَ داخلها، وما وقع منها في أكثر من صفحة). رأسُ الجدول يتكرّر على كلّ صفحةٍ فلا يُعدّ"""
-    r = pypdf.PdfReader(f); root = r.trailer['/Root'].get('/StructTreeRoot'); n, cut = 0, []
-    if root is None: return 0, []
+    r = pypdf.PdfReader(f); root = r.trailer['/Root'].get('/StructTreeRoot'); n, cut, lone = 0, [], []
+    if root is None: return 0, [], []
     page = {p.indirect_reference.idnum: i for i, p in enumerate(r.pages)}; glyphs = {}
     def drawn(i, m):
         if i not in glyphs:
@@ -26,6 +26,9 @@ def rows(f):
         by = {}
         for i, m in got: by[i] = by.get(i, Counter()) + drawn(i, m)
         last = by[max(by)]; return any(by[i] - last for i in by) # ما في صفحةٍ سابقة ولم يُعَد في الأخيرة
+    def titled(e):
+        cells = e['/K'] if isinstance(e.get('/K'), list) else [e['/K']] if '/K' in e else []
+        return bool(cells) and all(hasattr(k.get_object(), 'get') and k.get_object().get('/S') == '/TH' for k in cells)
     def walk(e, pg, head):
         """يعيد (صفحاتُ ما تحته، أفيه جدول)"""
         nonlocal n
@@ -33,19 +36,24 @@ def rows(f):
         if isinstance(e, int): return ({(pg, int(e))} if pg is not None else set()), False
         if isinstance(e, list):
             out, has = set(), False
-            for k in e: a, b = walk(k, pg, head); out |= a; has |= b
+            titles = None # صفُّ عناوينَ (كلُّه ‎th‎) انتهت صفحتُه قبل الصفّ الذي يليه: عنوانٌ في صفحةٍ وقيمتُه في أخرى
+            for k in e:
+                a, b = walk(k, pg, head); out |= a; has |= b; o = k.get_object()
+                if not hasattr(o, 'get') or o.get('/S') != '/TR' or not a: continue
+                on = {i for i, _ in a}
+                if titles and not titles & on: lone.append(sorted(titles | on))
+                titles = on if titled(o) else None
             return out, has
         if e.get('/Type') == '/OBJR': return set(), False
         if '/Pg' in e: pg = page.get(e.raw_get('/Pg').idnum, pg)
         if '/MCID' in e: return {(pg, e['/MCID'])}, False
         s = e.get('/S'); out, has = walk(e['/K'], pg, head or s == '/THead') if '/K' in e else (set(), False)
-        cells = e['/K'] if isinstance(e.get('/K'), list) else [e['/K']] if '/K' in e else []
-        head = head or (cells and all(hasattr(k.get_object(), 'get') and k.get_object().get('/S') == '/TH' for k in cells))
+        head = head or titled(e)
         if s == '/TR' and not has and not head:
             n += 1
             if split(sorted(out)): cut.append(sorted({i for i, _ in out}))
         return out, has or s == '/Table'
-    walk(root['/K'], None, False); return n, cut
+    walk(root['/K'], None, False); return n, cut, lone
 def empty(d): return [i + 1 for i, p in enumerate(d) if not re.sub(r'(?:Page\s*)?\d+\s*(?:/|of)\s*\d+.*', '', p.get_text()).strip() and not p.get_images() and len(p.get_drawings()) < 3]
 def outside(d):
     bad = []
@@ -77,9 +85,10 @@ def served(l, n):
 def one(a):
     D, j = a; i, strip = j['id'], j['kind'] == 'strip'; l, n, ids, why = pair(f'{D}/{i}.mpdf.pdf', f'{D}/{i}.chromium.pdf'); t = f'{D}/{i}.tagged.pdf'; r, cut = 0, []
     if not strip:
-        r, cut = rows(t); src = j['html'].count('<tr')
+        r, cut, lone = rows(t); src = j['html'].count('<tr')
         if len(pypdf.PdfReader(t).pages) != n: why.append('الموسومةُ بعددِ صفحاتٍ آخر')
         if src and not r: why.append(f'لا صفَّ موسومًا من {src}')
+        if lone: why.append(f'عناوينُ في صفحةٍ وقيمُها في أخرى: {lone[:3]}')
         if cut: why.append(f'صفوفٌ مقطوعة {len(cut)}: صفحات {cut[:3]}')
     c = f'{D}/{i}.cut.pdf'; return i, l, n, ids, r, why, len(rows(c)[1]) if os.path.exists(c) else None
 if __name__ == '__main__':

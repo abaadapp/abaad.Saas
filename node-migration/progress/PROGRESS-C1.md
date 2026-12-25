@@ -1,6 +1,6 @@
 # PROGRESS C1 — validation engine and input normalisation
 
-1. **Updated:** 2026-12-24 21:00 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 2fdd0405e (Laravel v6.753); `laravel-ref` re-extracted from that commit by `setup.sh`.
+1. **Updated:** 2026-12-25 09:25 UTC · head: see `git log -1` on this branch · merged `origin/migration/nodejs` up to 89a27ead4 (Laravel v6.761, the code in production since 25 December); `laravel-ref` re-extracted from that commit by `setup.sh`.
 
 2. **Done (verified)** — `bash node-migration/c1/run.sh` (≈ 4 min; its last complete run exited 1 on the new `attachment` step alone, passed since: see `RealAttachment` below), every comparison against real Laravel/PHP in the isolated clone, with "now" frozen at 12:00:00.25 Muscat:
 
@@ -38,15 +38,24 @@
 | `timelib.ts` | 679 | 593 | 81 | 5 |
 | `translator.ts` | 23 | 23 | 0 | 0 |
 | `files.ts` | 67 | 65 | 2 | 0 |
-| `http.ts` | 73 | 73 | 0 | 0 |
+| `http.ts` | 75 | 75 | 0 | 0 |
 | `mime.ts` | 240 | 199 | 41 | 0 |
 | `attachment.ts` (new) | 21 | 21 | 0 | 0 |
 | `checkout_rules.ts` (new) | 22 | 22 | 0 | 0 |
-| **total** | **3500** | **3278** | **217** | **5** |
+| **total** | **3502** | **3280** | **217** | **5** |
 
    The five survivors are all in `timelib.ts`, in the summer-time branches (see 4). Three former survivors are now proven equivalent by `c1/date_usage.mjs`. For the other 214, "Equivalent" is my judgement after reading each one, not a machine proof. Mutants ran on reduced vector files (site vectors at 7 %, set vectors at 30 %, 155 HTTP requests; the primitives, multipart and file types in full).
 
    **Full `run-all.sh`** on this base (2c50e2101 merged): **exit 1 — one step failed, `auto-scn`** (1 of 12 scenarios, `stamp/POST pos/checkout`). t4 71, t4b 85, t4c 28, t2, t3, t3b, t3c, t3d, t5-0, t5a, t5b, t5lang, auto-fn, auto-get and manifest PASS; t12 is skipped outside its own slot. The failure is in the shared comparison tool, not in the sale: the two new `journal_entries` rows are identical on both sides in every column, ids and numbers included, but are listed in a different order, because `dumpState` in `auto/state.mjs` reads rows without `order by`. It is intermittent: 8 of 120 runs of the two sale scenarios. With the rows ordered by primary key (tried in a temporary copy, not committed; the file is not mine) 0 of 120. **Now fixed in `auto/state.mjs`** (rows read in primary-key order; every table has a primary key): 0 of 120, and `run-all.sh --targeted auto-scn` PASS, 12 of 12. The full `run-all.sh` was not repeated. The fix hides nothing: rows are still compared one by one in every column, `id` and `number` included. `node c1/ledger_compare.mjs` posts one sale on both sides and then injects one difference at a time on the Node side: every column of `journal_entries` and `journal_lines`, two entries posted in reverse order, amounts or accounts swapped between lines, a missing line, a duplicated line, an old entry changed. 46 injections: 41 found in the row comparison itself, 5 change nothing (setting an already-null column to null), 0 missed; the tool before the fix finds the same 41. The tool's own mutants `amount-plus`, `qty-plus` and `db-inject` are still caught. The two older limits of the tool (12-hour window, ids ignored after parallel requests) are removed: see the next block. The previous full run (base c1906716) exited 0.
+
+   **Follow-up on 25 December** (integration at `6fde83623`).
+
+   - `d6945ac4f` is in `migration/integration`, all eleven runners are wired, and `auto/{links,state,moments,scenario}.mjs` are the same as here. C13 added one exclusion to `auto/gate.mjs`: times inside `failed_jobs.exception`, the stack trace each language writes itself. I agree with it.
+   - C13 replaced the old stock validator with the engine and the generated rules (its finding 23). I did not touch it.
+   - Step `c1` is green in rounds 9 and 10. The report names no red that comes from the gate; I have asked C13 to confirm. Round 10 has no final numbers yet, its reruns are going.
+   - **A hole reopened in C10's runner and closed:** since 07:11 a time in the backup file counted as "now" when it fitted Muscat *or* UTC. Injection on two restore scenarios: a shift of −4 h was missed in both. Each zone now has its own name; 4 of 4 found, both scenarios clean. In `c1/gate/apply.mjs`, for C13 to apply.
+   - **Generated declarations against Laravel v6.761:** 384 places, no rule changed, 106 moved to another line; regenerated. New step `c1/fresh.mjs` in `run.sh`: it fails when Laravel gains, loses or rewrites a validation place, which the comparison itself could not see. Tried with a false place and a changed rule: both found.
+   - **Secrets in the old input** (`http.ts`, changed by C6 and C13 for Laravel #481): checked here against the real middleware, 12 fields at every depth and ten near-names, 0 differences; the old code fails the check. `http` 394 requests, 0 differences; 75 of 75 mutants killed. The complete `c1/run.sh` was not repeated: C13 runs it.
 
    **The gate in the integration round (24 December, evening).** C13 merged this branch, wired the nine runners and added C8 and C9. C7 uses `auto/scenario.mjs`, which has the same comparison. Round 9 (code `8406128f6`) is running at C13; its results are not in yet.
 
@@ -139,7 +148,7 @@
 
 7. **Needs from others / questions**
    - **C6 and C11: remove your own `RealAttachment`** when you take this version, because the generated declarations now carry the rule (*corrected:* I had written that the message would appear twice; it does not, the message bag drops repeats as Laravel does. Measured on 8,139 files, C11's copy refuses 8 constructed JSON files that Laravel accepts): C11 `real(...)` in `purchases/orders.ts` and `purchases/invoices.ts`; C6 `new RealAttachment()` in `invoices/generated/classes/InvoiceAttachments.ts` if its rules come from the generated declaration. `detect` and `accepts` can be imported from `core/validation/attachment.js`; they answer correctly for JSON with line breaks inside, trailing commas, CSV and files starting with `BM`, as measured against Laravel.
-   - **T5 (`t5b/inventory.ts`, `t5b/product.ts`):** use the generated declarations `admin_inventory_stock_adjustment_controller`, `admin_inventory_controller` and `admin_product_controller` with the engine, in place of `t5b/kit.ts` `rules()`. **C4, C9:** the same for the lists named above.
+   - **T5:** done by C13 for the stock routes. **C4 (`settings/alerts.ts`), C9 (`website/marketing.ts`, `website/store_image.ts`):** use the generated declaration in place of the list written by hand.
    - **C11:** `restoreDisk` in `c11/world.mjs` stops with ENOENT on a slot whose `purchase-receipts/1` folder holds nothing else: it removes the empty folder, then writes into it. `mkdirSync(…, { recursive: true })` before the write cures it (tried in my slot only).
    - **C6:** `paymob/طلبٌ آليّ: ستّةُ إشعاراتٍ معًا` stores a different network error text when nothing listens on the port: Laravel `cURL error 7`, Node `cURL error 52`.
    - **C13 (closed by you as finding 21):** on `061c28bdf`, `POST /pos/checkout` with `Accept: application/json` answers 200 without `X-Frame-Options`, `X-Content-Type-Options` and `Referrer-Policy`, which Laravel sends.
@@ -182,7 +191,7 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - **For C13:** merge this branch at its head; one conflict, `c1/gate/apply.mjs`: take this file whole, it holds your C8 and C9 entries. Then `node c1/gate/apply.mjs` (changes c5, c9, c12). C13 took the first part (`1cba7ec1e`) into round 9. The later change of `auto/links.mjs` and `auto/gate.mjs` can wait for the next run: it only adds findings. Optional step: `node c1/duplicates.mjs`, red until C11 removes `real(...)`.
+   - **For C13:** take three paths from this branch, not a merge: `git checkout origin/migration/c1-validation -- node-migration/c1 node-migration/server/app/core/validation/generated node-migration/progress/PROGRESS-C1.md`. (A merge also brings `migration/nodejs` `89a27ead4`, which integration does not have yet and which conflicts in `server/app/t5f/controller.ts`; that is yours to schedule.) Then `node c1/gate/apply.mjs` (changes c10 alone) and rerun `c10/backup.mjs` only. In the server only comments with line numbers change. Optional: `node c1/duplicates.mjs`, red until C11 removes `real(...)`.
      `bash c1/night.sh node c1/close_proof.mjs`, and with `--first-of-month`, stay available for the closing of day and month; they restart PostgreSQL, so alone on the cluster.
    - **Exceptions of the gate, complete list:** C14 `probeOnly` (two scenarios: the order of four requests decides the amounts), C16 `invariant`, C10 `invariant`, C11 `race` (only the tables it names) and `intended`. Each keeps its own check. Neither C8 nor C9 needs one. A document number and a time inside an excluded column are still checked.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.

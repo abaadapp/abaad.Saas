@@ -1,15 +1,16 @@
 /** C9 — ما تلمسه الواجهةُ العامّة ولا تلمسه الأوراق: التحقّق (محرّك C1)، والذاكرةُ المؤقّتة وحدودُ المحاولات (جدول cache)، والشبكة، والتحويل، والملفّاتُ المرفوعة، وإدراجُ المهامّ (C3) */
 import { isText } from '../../../purchases/support/plain_text.js'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { domainToASCII } from 'node:url'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { MessageBag, Rule as Rules1, Validator as Validator1, ValidationException as Invalid1 } from '../../../core/validation/index.js'
 import { PhpArray } from '../../../core/validation/php.js'
 import { UploadedFile as Upload1 } from '../../../core/validation/files.js'
 import { cachePrefix, env as envText } from '../../../console/ctx.js'
 import { hashPassword } from '../../../settings/password.js'
 import { acquireLock, push, releaseLock, websiteLeadMail, type Job } from '../../../console/laravel_queue.js'
-import { PhpObject, serialize } from '../../../console/php_serialize.js'
+import { PhpObject, serialize, unserialize } from '../../../console/php_serialize.js'
 import { cacheForget, cacheGet, cachePut } from '../../../website/base.js'
 import { imageSize } from '../../../website/image_size.js'
 import { target } from '../../../website/outbound.js'
@@ -133,6 +134,15 @@ export const Cache = {
     return ((await ctx().db.query('insert into cache (key, value, expiration) values ($1, $2, $3) on conflict do nothing', [key, serialize(js(v)), at + (ttl === null ? FOREVER : secs(ttl))])).rowCount ?? 0) > 0
   },
   lock: (k: any, seconds: any = 0) => new Lock(s(k), int(seconds)),
+  /** ‎Cache::store('file')‎ (FileStore): الملفُّ نفسُه الذي يقرؤه Laravel. ولا مخزنَ غيره يُنادى باسمه */
+  store: (name: any) => {
+    if (s(name) !== 'file') throw new Unsupported(`Cache::store(${s(name)})`)
+    const at = (k: any) => { const h = createHash('sha1').update(s(k)).digest('hex'); return resolve(conf.storage('local'), '../../framework/cache/data', h.slice(0, 2), h.slice(2, 4), h) }
+    return {
+      get: (k: any) => { try { const raw = readFileSync(at(k), 'utf8'); return Number(raw.slice(0, 10)) <= Date.now() / 1000 ? null : fromJs(unserialize(raw.slice(10))) } catch { return null } },
+      forever: (k: any, v: any) => { mkdirSync(dirname(at(k)), { recursive: true }); writeFileSync(at(k), '9999999999' + serialize(js(v))); return true },
+    }
+  },
 }
 /** ‎Cache::lock‎ — cache_locks، وصاحبُه وحده يحرّره */
 class Lock {
@@ -290,6 +300,18 @@ export class QueueJob {
   attempts() { return this.tried }
   release(seconds: any = 0) { this.released = int(seconds) }
 }
+/** ‎Illuminate\Console\Command‎: خياراتُ النداء، وما يُطبع سطرًا سطرًا */
+export class Command {
+  static SUCCESS = 0
+  static FAILURE = 1
+  options: Record<string, string | boolean | null> = {}
+  /** أين يُطبع: يضبطه من يشغّل الأمر (gen/commands.ts) */
+  write: (kind: 'line' | 'info' | 'warn', text: string) => void = () => {}
+  option(n: any) { return this.options[s(n)] ?? null }
+  line(x: any) { this.write('line', s(x)) }
+  info(x: any) { this.write('info', s(x)) }
+  warn(x: any) { this.write('warn', s(x)) }
+}
 /** ما يكتبه SerializesModels: خصائصُ الصنف بلا افتراض، ثمّ ما خالف افتراضه */
 export const jobOf = (x: any): Job => {
   const delay = x.p$delay == null ? null : secs(x.p$delay)
@@ -386,6 +408,14 @@ export const X = {
   getimagesize: (p: any) => {
     try { const z = imageSize(readFileSync(s(p))); return z ? l(z.w, z.h) : false } catch { return false }
   },
+  // ملفّاتُ الأرشيف (Archive\\Builder)
+  filesize: (p: any) => { try { return statSync(s(p)).size } catch { return false } },
+  realpath: (p: any) => { try { return realpathSync(s(p)) } catch { return false } },
+  hash_file: (a: any, p: any) => { try { const h = createHash(s(a)), fd = openSync(s(p), 'r'), b = Buffer.allocUnsafe(1 << 20); try { for (let n; (n = readSync(fd, b, 0, b.length, null)) > 0; ) h.update(b.subarray(0, n)) } finally { closeSync(fd) } return h.digest('hex') } catch { return false } },
+  /** مقبضُ قراءةٍ يُعطى للقرص كاملًا (‎Storage::put($path, $handle)‎) */
+  fopen: (p: any, _mode: any) => ({ handle: s(p) }),
+  is_resource: (h: any) => Boolean(h?.handle),
+  fclose: (_h: any) => true,
   function_exists: () => true,
   idn_to_ascii: (h: any) => { const x = s(h); return /^[\x00-\x7f]*$/.test(x) ? x : domainToASCII(x) || false },
   mb_stripos: (h: any, n: any, from: any = 0) => { const i = [...s(h).toLowerCase()].slice(int(from)).join('').indexOf(s(n).toLowerCase()); return i < 0 ? false : [...[...s(h).toLowerCase()].slice(int(from)).join('').slice(0, i)].length + int(from) },

@@ -17,9 +17,19 @@ R.raise(new InvalidArgumentException(("" + "نوعُ أرشيفٍ لا وجود 
 }
   }
 
+  async end(): Promise<any> {
+
+return R.call((await this.next()), "subSecond", []);
+  }
+
   async endDate(): Promise<any> {
 
 return R.call(R.call((await this.next()), "subDay", []), "startOfDay", []);
+  }
+
+  key(): any {
+
+return (R.same(this.type, Period.WEEKLY) ? R.call(this.p$start, "isoFormat", ["GGGG-[W]WW"]) : R.call(this.p$start, "format", ["Y-m"]));
   }
 
   async label(): Promise<any> {

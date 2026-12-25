@@ -90,13 +90,25 @@ async function send(baseUrl, step, dflt, prev = []) {
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
     if (step.ripe) await q('update jobs set available_at = 0')
-    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
+    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, env: { ...process.env, ...step.env } }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
   }
+  if (step.run) { // أمرٌ من المجدول: artisan هناك، ومعالِجُنا هنا. now: الساعةُ مجمَّدةً في النظامين (c3/artisan.php)
+    const env = { ...process.env, ...(step.now ? { C3_NOW: step.now } : {}), ...step.env }, args = [step.run].flat()
+    const out = baseUrl === L ? await proc('php', ['c3/artisan.php', ...args], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', ...args], { cwd: POC, env })
+    if (process.env.C16_JOB) console.log(out.status, out.stdout.trim(), out.stderr.slice(-900))
+    return { status: out.status, page: null, headers: {}, location: null, text: `${out.status}\n${out.stdout.trim()}` }
+  }
+  if (step.when) { // شرطُ الموعد في routes/console.php
+    const [c, m, off] = step.when.split(/::| !== /), env = { ...process.env, C3_NOW: step.now, C16_WORLD: '1' }
+    const out = baseUrl === L ? await proc('php', ['c16/call.php', JSON.stringify({ fn: `${c}::${m}`, args: [] })], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', `--when=${step.when}`], { cwd: POC, env })
+    if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
+    const v = out.stdout.trim().split('\n').at(-1); return { status: 0, page: null, headers: {}, location: null, text: baseUrl === L ? String(off ? JSON.parse(v).text !== off : JSON.parse(v).value) : v }
+  }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
-    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
+    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a?.last ? { model: a.model, id: Number((await q(`select max(id) v from ${{ CrmLead: 'crm_leads', CrmNote: 'crm_notes' }[a.model]}`))[0].v) } : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
     const arg = JSON.stringify({ ...step.call, args }), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['c16/call.php', arg], { ...opt, env: { ...opt.env, C16_WORLD: '1' } }) : await proc('node', ['c16/call.mjs', arg], opt) // env: ضبطٌ يُقرأ من البيئة في النظامين
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, json: short(JSON.parse(out.stdout.trim().split('\n').at(-1))) }
@@ -176,7 +188,7 @@ export async function run(def) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
     if (def.steps[i].call) return eq(`مُعادُ النداء ${i}`, slug(a.json), slug(JSON.parse(JSON.stringify(b.json).replaceAll(new URL(N).host, new URL(L).host))))
-    if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
+    if (def.steps[i].run || def.steps[i].when) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !sameMinute(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })

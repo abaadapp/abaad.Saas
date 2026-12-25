@@ -123,5 +123,7 @@
  "a62ef7cc": "support/str.ts:22 — one step past the table compares with undefined: false",
  "8886e6d8": "commands/archive_run.ts:68 — an unknown disk then fails inside the try below and is skipped the same way",
  "82f893cd": "commands/subscriptions_notify.ts:49 — the word is inside a log message",
- "a0944152": "commands/manual_finance.ts:119 — amounts are numeric(…,3) columns; the value is stored and compared with 3 decimals"
+ "a0944152": "commands/manual_finance.ts:119 — amounts are numeric(…,3) columns; the value is stored and compared with 3 decimals",
+ "923de548": "two files of one shop with the same stamp are of the same day, and only the day is read",
+ "6d230e0d": "only the name of the error in the log line changes, and that name differs between the two systems anyway; the line itself is compared"
 }

@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Payroll\SocialProtectionRateController@store#1 — app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:75
+/** Admin\Payroll\SocialProtectionRateController@store#1 — app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:76
  * في المصدر: $this->rules، $request */
 export const store = (p: { context: 'open' | 'from' }): RuleSet => {
   switch (p.context) {
@@ -34,7 +34,7 @@ export const store = (p: { context: 'open' | 'from' }): RuleSet => {
   }
 }
 
-/** Admin\Payroll\SocialProtectionRateController@update#1 — app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:89
+/** Admin\Payroll\SocialProtectionRateController@update#1 — app/Http/Controllers/Admin/Payroll/SocialProtectionRateController.php:90
  * في المصدر: $this->rules، $request */
 export const update = (p: { context: 'open' | 'from' }): RuleSet => {
   switch (p.context) {

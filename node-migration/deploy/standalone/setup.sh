@@ -24,13 +24,14 @@ DB_DATABASE=tmp/unused.sqlite3
 ABAAD_LARAVEL_ENV=$ROOT/data/laravel-ref/.env
 ABAAD_DATA_DIR=$ROOT/data
 ABAAD_DB_POOL=8
+ABAAD_NODE_DATABASE=$DB
 T4_SESSION_OWNER=shared
 C10_NODE_ENDS_SESSIONS=1
 T5_PHP_UPLOAD_MAX_FILESIZE=5M
 T5_PHP_POST_MAX_SIZE=48M
 ABAAD_PDF_CHROMIUM=${ABAAD_PDF_CHROMIUM:-$(command -v chromium-headless-shell || command -v chromium || command -v google-chrome || true)}
 X
-printf "create role %s login password '%s' connection limit 20;\ncreate database %s owner %s encoding 'UTF8' template template0;\n" "$DB" "$P" "$DB" "$DB" | $PSQL_ADMIN -p "$PORT_DB" -d postgres -v ON_ERROR_STOP=1 -q
+printf "create role %s login password '%s' connection limit 45;\ncreate database %s owner %s encoding 'UTF8' template template0;\n" "$DB" "$P" "$DB" "$DB" | $PSQL_ADMIN -p "$PORT_DB" -d postgres -v ON_ERROR_STOP=1 -q
 PGPASSWORD="$P" psql -h 127.0.0.1 -p "$PORT_DB" -U "$DB" -d "$DB" -v ON_ERROR_STOP=1 -q -f seed.sql > /dev/null
 set -a; . config/node.env; set +a; runtime/node tools/passwords.mjs
 grep -q '^ABAAD_PDF_CHROMIUM=.' config/node.env || echo "تنبيه: لا Chromium — ملفّاتُ PDF لن تُرسم حتّى يُضبط ABAAD_PDF_CHROMIUM في config/node.env"

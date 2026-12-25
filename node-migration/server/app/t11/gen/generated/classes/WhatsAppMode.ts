@@ -4,13 +4,13 @@ import { R, F } from '../../runtime/index.js'
 
 export class WhatsAppMode {
   static fqcn = "App\\Support\\WhatsAppMode"
+  static get PURPOSE_NOTIFICATIONS(): any { return R.once(this, 'PURPOSE_NOTIFICATIONS', () => "notifications") }
+  static get OWNER_PLATFORM(): any { return R.once(this, 'OWNER_PLATFORM', () => "platform") }
   static get OWNER_BUSINESS(): any { return R.once(this, 'OWNER_BUSINESS', () => "business") }
   static get ALL(): any { return R.once(this, 'ALL', () => R.l(WhatsAppMode.ABAAD_SHARED, WhatsAppMode.BUSINESS_OWN)) }
   static get ABAAD_SHARED(): any { return R.once(this, 'ABAAD_SHARED', () => "abaad_shared") }
   static get BUSINESS_OWN(): any { return R.once(this, 'BUSINESS_OWN', () => "business_own") }
-  static get PURPOSE_NOTIFICATIONS(): any { return R.once(this, 'PURPOSE_NOTIFICATIONS', () => "notifications") }
   static get PURPOSE_CRM_SALES(): any { return R.once(this, 'PURPOSE_CRM_SALES', () => "crm_sales") }
-  static get OWNER_PLATFORM(): any { return R.once(this, 'OWNER_PLATFORM', () => "platform") }
 
   static label($mode: any): any {
 let _t1: any; $mode = R.s($mode); 

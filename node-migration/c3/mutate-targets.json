@@ -113,6 +113,15 @@
  "support/day_figures.ts": [
   "report:daily"
  ],
+ "commands/backup_run.ts": [
+  "backup:"
+ ],
+ "commands/pos_printing_watch.ts": [
+  "pos:"
+ ],
+ "mail_jobs.ts": [
+  "queue/node-worker"
+ ],
  "commands/google_sync_reviews.ts": [
   "google:"
  ],

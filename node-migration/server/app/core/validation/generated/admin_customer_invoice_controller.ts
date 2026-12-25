@@ -4,7 +4,7 @@ import { RealAttachment } from '../attachment.js'
 import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\CustomerInvoiceController@preview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1031
+/** Admin\CustomerInvoiceController@preview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1032
  * في المصدر: InvoiceLineDetails::rules */
 export const preview = (): RuleSet => ({
   rules: {
@@ -42,7 +42,7 @@ export const preview = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@branding#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1334
+/** Admin\CustomerInvoiceController@branding#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1335
  * في المصدر: DocumentTemplates::rules */
 export const branding = (): RuleSet => ({
   rules: {
@@ -81,7 +81,7 @@ export const branding = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@defaultCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1393
+/** Admin\CustomerInvoiceController@defaultCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1394
  * في المصدر: $bid */
 export const defaultCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -97,7 +97,7 @@ export const defaultCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@storeCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1425
+/** Admin\CustomerInvoiceController@storeCustomer#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1426
  * في المصدر: Customers::phoneRule، Customers::languageRule */
 export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -116,7 +116,7 @@ export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@store#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1449
+/** Admin\CustomerInvoiceController@store#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1450
  * في المصدر: InvoiceLineDetails::rules، CustomerInvoices::methods، InvoiceAttachments::rules */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -204,7 +204,7 @@ export const store = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@store#2 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1606
+/** Admin\CustomerInvoiceController@store#2 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1607
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
 export const store2 = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {
@@ -297,7 +297,7 @@ export const store2 = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@attach#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1902
+/** Admin\CustomerInvoiceController@attach#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1903
  * في المصدر: InvoiceAttachments::rules */
 export const attach = (): RuleSet => ({
   rules: {
@@ -325,7 +325,7 @@ export const attach = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@cancel#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1956 */
+/** Admin\CustomerInvoiceController@cancel#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1957 */
 export const cancel = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
@@ -336,7 +336,7 @@ export const cancel = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@creditNote#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1997
+/** Admin\CustomerInvoiceController@creditNote#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:1998
  * في المصدر: AccountingPolicies::on */
 export const creditNote = (p: { context: 'scoped-notes-off' | 'scoped-notes-on' }): RuleSet => {
   switch (p.context) {
@@ -477,7 +477,7 @@ export const creditNote = (p: { context: 'scoped-notes-off' | 'scoped-notes-on' 
   }
 }
 
-/** Admin\CustomerInvoiceController@editPreview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2324
+/** Admin\CustomerInvoiceController@editPreview#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2325
  * في المصدر: $rules، CustomerInvoiceEdits::attributes */
 export const editPreview = (): RuleSet => ({
   rules: {
@@ -544,7 +544,7 @@ export const editPreview = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@update#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2360
+/** Admin\CustomerInvoiceController@update#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2361
  * في المصدر: CustomerInvoiceEdits::rules، CustomerInvoiceEdits::attributes */
 export const update = (): RuleSet => ({
   rules: {
@@ -611,7 +611,7 @@ export const update = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@boutiquePieces#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2421 */
+/** Admin\CustomerInvoiceController@boutiquePieces#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2422 */
 export const boutiquePieces = (): RuleSet => ({
   rules: {
     'reason': ['required', 'string', 'max:200'],
@@ -635,7 +635,7 @@ export const boutiquePieces = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@replace#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2453 */
+/** Admin\CustomerInvoiceController@replace#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2454 */
 export const replace = (): RuleSet => ({
   rules: {
     customer_id: ['required', 'integer'],
@@ -647,7 +647,7 @@ export const replace = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@creditNoteOrder#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2499 */
+/** Admin\CustomerInvoiceController@creditNoteOrder#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2500 */
 export const creditNoteOrder = (): RuleSet => ({
   rules: {
     order_id: ['required', 'integer'],
@@ -655,7 +655,7 @@ export const creditNoteOrder = (): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@pay#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2600 */
+/** Admin\CustomerInvoiceController@pay#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2601 */
 export const pay = (p: { bid: Id }): RuleSet => ({
   rules: {
     customer_id: ['required', 'integer'],
@@ -681,14 +681,14 @@ export const pay = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\CustomerInvoiceController@cancelPayment#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2861 */
+/** Admin\CustomerInvoiceController@cancelPayment#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2862 */
 export const cancelPayment = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
   },
 })
 
-/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2890
+/** Admin\CustomerInvoiceController@savePreparation#1 — app/Http/Controllers/Admin/CustomerInvoiceController.php:2891
  * في المصدر: CustomerInvoicePreparations::rules، CustomerInvoicePreparations::attributes */
 export const savePreparation = (p: { bid: Id; customOccasions: string[] }): RuleSet => ({
   rules: {

@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\BusinessArchiveController@store#1 — app/Http/Controllers/Admin/BusinessArchiveController.php:157 */
+/** Admin\BusinessArchiveController@store#1 — app/Http/Controllers/Admin/BusinessArchiveController.php:158 */
 export const store = (): RuleSet => ({
   rules: {
     type: ['required', 'string', 'in:"weekly","monthly"'],

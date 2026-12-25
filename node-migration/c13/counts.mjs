@@ -11,7 +11,7 @@ const [routes, ...from] = A.filter((a, i) => !a.startsWith('--') && A[i - 1] !==
 const st = { writer: 'manifest/ingest.mjs only', steps: {}, node_routes: [], routes: {}, auto_get: {} }
 st.node_routes = JSON.parse(readFileSync(routes)).flatMap((d) => d.routes.map((r) => ({ pattern: r.pattern, methods: r.methods.filter((m) => m !== 'HEAD'), name: r.name }))).sort((a, b) => a.pattern.localeCompare(b.pattern))
 /** خطواتٌ تفحص شيئًا واحدًا (ترويسةً أو منعًا أو سياسة) على مساراتٍ كثيرة: نجاحُها لا يثبت محتوى المسار، فلا تُعدّ له (كانت ترفع الجولة 9 من 29 إلى 212) */
-const GATES = new Set(['c13pol', 'c13door', 'c13plan', 'c13hdr', 'c13bytes', 'c13route', 'c13head', 'c13worker', 'c13shared'])
+const GATES = new Set(['c13pol', 'c13door', 'c13limits', 'c13plan', 'c13hdr', 'c13bytes', 'c13route', 'c13head', 'c13worker', 'c13shared'])
 for (const f of from) {
   const [file, names] = f.split(':'), s = JSON.parse(readFileSync(file))
   for (const n of names.split(',')) { if (!s.steps[n]) { console.log(`missing step ${n} in ${file}`); continue } if (GATES.has(n)) continue; st.steps[n] = s.steps[n]; if (n === 'auto-get') st.auto_get = s.auto_get }

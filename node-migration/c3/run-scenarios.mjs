@@ -28,7 +28,7 @@ if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ ا�
 const STORE = process.env.C3_STORAGE = resolve(POC, 'results/c3-storage', db.options.database)
 if (SHARD !== null || process.env.C3_DB || JOBS === 1) {
   rmSync(STORE, { recursive: true, force: true }); for (const d of ['app/public', 'app/private', 'logs']) mkdirSync(resolve(STORE, d), { recursive: true })
-  symlinkSync(resolve(POC, 'laravel-ref/storage/framework'), resolve(STORE, 'framework')) // القوالبُ المترجَمة وحدَها مشتركة
+  for (const d of ['cache/data', 'sessions', 'testing']) mkdirSync(resolve(STORE, 'framework', d), { recursive: true }); symlinkSync(resolve(POC, 'laravel-ref/storage/framework/views'), resolve(STORE, 'framework/views')) // القوالبُ المترجَمة وحدَها مشتركة
 }
 const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
 const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
@@ -135,7 +135,7 @@ export async function runOne(def) {
     await restore(); await def.setup?.(helpers); base ??= await dump()
     const outs = await runSide(side, def); const st = await dump()
     await def.after?.(helpers)
-    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def) }
+    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers, outs, side) : null, d: normDelta(await deltaOf(base, st), def) }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو

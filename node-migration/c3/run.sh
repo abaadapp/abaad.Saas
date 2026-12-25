@@ -1,6 +1,6 @@
 #!/bin/bash
 # C3 — كلُّ فحوص الأوامر المجدولة والطابور. يخرج بغير الصفر عند أيّ فحصٍ ساقط ويطبعه.   bash c3/run.sh [اسم السجلّ]     C3_DAYS=400 C3_FULL=--full (التقويم)
-# لا يبدأ مجدولًا ولا عاملًا؛ وكلُّ ما يكتب يكتب في نسخٍ من قاعدة الفتحة (‎_tpl ثمّ _wN).
+# لا يبدأ مجدولًا ولا عاملًا إلّا في فحص serve، على نسخةٍ له وحده بلا بريدٍ خارج الجهاز؛ وكلُّ ما يكتب يكتب في نسخٍ من قاعدة الفتحة (‎_tpl ثمّ _wN).
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/env.sh" || exit 1
 cd "$POC" && mkdir -p results; TS="$POC/server/node_modules/@poppinss/ts-exec/build/index.js"; fail=0
 run() { local name="$1"; shift; "$@" > "results/c3-$name.log" 2>&1; local code=$?; grep -E '^(FAIL|   ✗|[0-9]+ checks)|Error' "results/c3-$name.log" | cut -c1-600; if [ $code -eq 0 ]; then echo "PASS  c3-$name"; else echo "FAIL  c3-$name  (results/c3-$name.log)"; tail -3 "results/c3-$name.log"; fail=1; fi; }
@@ -16,6 +16,7 @@ run fn node --import "$TS" c3/fn.mjs
 run scenarios node c3/run-scenarios.mjs --quiet
 run queue-vectors node --import "$TS" c3/queue-vectors.mjs
 run two-owners node --import "$TS" c3/two-owners.mjs
+run serve node --import "$TS" c3/serve.mjs
 run handover-ln node c3/run-scenarios.mjs --handover ln --quiet
 run handover-nl node c3/run-scenarios.mjs --handover nl --quiet
 run schedule node --import "$TS" c3/schedule-check.mjs --days "${C3_DAYS:-400}" $C3_FULL

@@ -4,7 +4,7 @@
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { type Ctx, env } from './ctx.js'
+import { type Ctx, env, envOn } from './ctx.js'
 import type { Def } from './define.js'
 import { generated, has } from './generated.js'
 import type { Handler } from './queue_worker.js'
@@ -22,24 +22,25 @@ export const nameOf = (command: string) => command.split(' ')[0]
 /** ما يبقى خارج النسخة بقرارٍ أو لأنّ صاحبَه لم يسلّمه بعد. ومن سُلّم أمرُه يُحذف سطرُه */
 const WHY: Record<string, string> = {
   'purge:check': 'permanent deletion of a shop is switched off (owner decision); nothing to prepare for',
-  'invoices:remind': 'platform invoice reminders: not ported by anyone yet',
 }
 const OWNER: [RegExp, string][] = [[/^(whatsapp|instagram|crm):/, 'waits for C16'], [/^images:/, 'waits for C14']]
 /** null = يعمل. وغيرُه سببُ الرفض */
 export async function refusal(e: Entry): Promise<string | null> {
   const name = nameOf(e.command)
   if (name === 'store:fulfil-paid-intents' && !has('website', 'PaidIntents')) return 'needs C9 code (PaidIntents), not in this tree'
+  if (name === 'invoices:remind' && !['Receivables', 'WhatsAppAutomation'].every((c) => has('whatsapp', c))) return 'needs C16 code (WhatsAppAutomation), not in this tree'
+  if (name === 'backup:run' && !here('../shell/backup_service')) return 'needs C10 code (backup_service), not in this tree'
+  if (name === 'pos:printing-watch' && !here('../settings/till_health')) return 'needs C4 code (till_health), not in this tree'
   if (!(await commands()).some((d) => d.name === name)) return WHY[name] ?? OWNER.find(([r]) => r.test(name))?.[1] ?? 'not ported'
   if (e.when && !WHEN[e.when] && !(e.when.includes('::') && has('whatsapp', e.when.split('::')[0]))) return `its condition is not ported: ${e.when}`
   return null
 }
 
-const on = (k: string, fallback: string) => /^\s*(1|true|on|yes)\s*$/i.test(env(k, fallback) ?? '')
 const filled = (k: string) => (env(k) ?? '').trim() !== ''
 /** شروطُ `->when()` بأسمائها في schedule.ts */
 const WHEN: Record<string, (x: Ctx) => Promise<boolean>> = {
-  'GoogleBusiness::configured': async () => filled('GOOGLE_BUSINESS_CLIENT_ID') && filled('GOOGLE_BUSINESS_CLIENT_SECRET'),
-  'config pos.daily_printing_audit': async () => on('POS_PRINTING_AUDIT_ENABLED', 'false'),
+  'GoogleBusiness::configured': async () => ['GOOGLE_BUSINESS_CLIENT_ID', 'GOOGLE_BUSINESS_CLIENT_SECRET', 'GOOGLE_BUSINESS_REDIRECT'].every(filled),
+  'config pos.daily_printing_audit': async () => envOn('POS_PRINTING_AUDIT_ENABLED'),
 }
 export async function whenPasses(x: Ctx, e: Entry): Promise<boolean> {
   if (!e.when) return true

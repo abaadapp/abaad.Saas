@@ -1,7 +1,7 @@
 /** C3 — `node ace <أمر>` بساعةٍ مجمَّدة: يقلع Adonis بأوامر app/console (السطر الواحد المطلوب في adonisrc يُضاف هنا في الذاكرة) ثمّ يشغّل الأمر كما يشغّله ace. */
 import 'reflect-metadata'
 import { Ignitor, prettyPrintError } from '@adonisjs/core/ignitor'
-import { freeze } from './clock.js'
+import { freeze, now } from './clock.js'
 import { appendFileSync } from 'node:fs'
 import { dnsStub, httpStub } from './test_stubs.js'
 import { setHttp } from './http.js'
@@ -10,7 +10,8 @@ import { setTransport } from './mail.js'
 import { fakePolicies } from './support/policies.js'
 
 const ROOT = new URL('../../', import.meta.url)
-if (process.env.C3_NOW) freeze(process.env.C3_NOW)
+// وساعةُ العمليّة كلِّها: شيفرةُ غيرنا (نسخُ C10) تقرأ Date.now لا ساعةَ الأوامر
+if (process.env.C3_NOW) { freeze(process.env.C3_NOW); const at = now().toMillis(); Date.now = () => at }
 if (process.env.C3_POLICIES) fakePolicies(process.env.C3_POLICIES.split(','))
 if (process.env.C3_DNS) setResolver(dnsStub(JSON.parse(process.env.C3_DNS)))
 if (process.env.C3_HTTP) setHttp(httpStub(JSON.parse(process.env.C3_HTTP), (l) => appendFileSync(process.env.C3_HTTP_LOG!, l)))

@@ -1,4 +1,7 @@
 // (ب) عاملُ Laravel المرجعيّ نفسُه يعالج صفًّا أدرجه Node إلى الحال النهائيّ نفسِه الذي يصل إليه بصفّ Laravel
+import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
+const LOGS = resolve(process.env.C3_STORAGE ?? '.', 'logs')
 const WORK = { artisan: ['queue:work', 'database', '--once', '--queue=whatsapp,default', '--tries=3'] }
 const Q = { QUEUE_CONNECTION: 'database' }
 const archive = (h, o = {}) => h.ins('business_archives', { id: 700, business_id: 1, period_start: '2026-02-01', period_end: '2026-02-28', status: 'بانتظار', ...o })
@@ -35,6 +38,10 @@ def('lead-mail-encrypted', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3,
     { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', mask: [...mask, { table: 'failed_jobs', column: 'exception', regex: '^[\\s\\S]*$', replace: '«view error / boom»' }, { table: 'failed_jobs', column: 'payload', regex: '^[\\s\\S]*$', replace: '«payload»' }, { table: 'jobs', column: 'payload', regex: '"command": ?"[^"]*"', replace: '"command":"«encrypted»"' }] })),
   def('node-worker/third-failure-is-recorded', async () => {}, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'x', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00'), WORKER('2026-03-01 10:01:00'), WORKER('2026-03-01 10:06:00')],
     { nodeEnv: { C3_THROW: 'App\\Mail\\WebsiteLeadMail' }, maskOut: () => '', mask: [...mask, { table: 'failed_jobs', column: 'exception', regex: '^[\\s\\S]*$', replace: '«view error / boom»' }, { table: 'failed_jobs', column: 'payload', regex: '"command":"eyJ[^"]*"', replace: '«encrypted»' }], expect: (d) => (d.failed_jobs?.inserted.length === 1 && !d.jobs ? null : 'recorded and gone') }),
+  // المحاولةُ الأخيرةُ تُسجَّل برقم الطلب ونوع الخطأ لا بما كتبه الزائر (نوعُ الخطأ نفسُه يختلف: ViewException عند Laravel)
+  def('node-worker/a-lead-mail-lost-for-good-is-said-in-the-log', async () => { for (const f of existsSync(LOGS) ? readdirSync(LOGS) : []) rmSync(resolve(LOGS, f)) }, [{ push: [{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: { name: 'زائر', email: 's@poc.test', business_name: 'y' } }] }, WORKER('2026-03-01 10:00:00', '--tries=1'), ],
+    { maskOut: () => '', mask: [...mask, { table: 'failed_jobs', column: 'exception', regex: '^[\\s\\S]*$', replace: '«view error»' }, { table: 'failed_jobs', column: 'payload', regex: '"command":"eyJ[^"]*"', replace: '«encrypted»' }],
+      probe: (h, outs, side) => (side === 'laravel' ? readdirSync(LOGS).map((f) => readFileSync(resolve(LOGS, f), 'utf8')).join('') : outs.map((o) => o.err).join('')).split('\n').filter((l) => l.includes('website contact: notification failed')).map((l) => [/"lead":3\b/.test(l), /"error":"\w+"/.test(l), l.includes('زائر')]) }),
   ...[['archive', archive, 'business_archives', 'فشل'], ['purge', purge, 'business_purges', 'failed']].flatMap(([kind, seed, table, status]) => ['en', 'ar'].map((locale) =>
     def(`node-worker/${kind}-worker-died-${locale}`, seed, [{ push: [{ kind, id: 700 }] }, dead(kind, 700, 2), WORKER()], { locale, maskOut: () => '', expect: (d) => (d[table].updated[0].after.status === status && d.failed_jobs.inserted.length === 1 && !d.cache_locks ? null : 'failed() must run: ' + JSON.stringify(d).slice(0, 300)) }))),
   def('node-worker/archive-ready-meanwhile', (h) => archive(h, { status: 'جاهز' }), [{ push: [{ kind: 'archive', id: 700 }] }, dead('archive', 700, 2), WORKER()], { maskOut: () => '' }),

@@ -118,6 +118,9 @@ export class Ctx {
   }
 }
 
+/** (bool) env('K', default) في PHP: كلُّ نصٍّ غيرِ فارغٍ وغيرِ "0" صادق، وfalse وnull وempty كلماتٌ يفهمها env() */
+export const envOn = (k: string, fallback = false): boolean => { const v = env(k); return v === null || v === undefined ? fallback : !['', '0', 'false', '(false)', 'null', '(null)', 'empty', '(empty)'].includes(v.toLowerCase()) }
+
 /** config('cache.prefix') = env('CACHE_PREFIX', Str::slug(APP_NAME).'-cache-') */
 export const cachePrefix = () => env('CACHE_PREFIX') ?? (env('APP_NAME', 'laravel')!.toLowerCase().replace(/[^\p{L}\p{N}\s_-]+/gu, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '') + '-cache-')
 

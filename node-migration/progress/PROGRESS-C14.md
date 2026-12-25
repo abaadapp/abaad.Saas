@@ -1,6 +1,11 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-25 09:30 UTC · code head: this commit, on `migration/integration` `6fde83623`.
+1. **Updated:** 2026-12-25 10:20 UTC · code head: this commit, on `migration/integration` `67a4eede9`.
+
+   **After C13's `images:optimize` (`67a4eede9`):** pages 1,494, exports 72, writes 832, the sheet reader and the other services: 0 different on that merge.
+   - Review of `image_store.ts` against `ImageState`, `ImageGate`, `ImageMemory`, `ImageVariants`: C13's changes agree with Laravel. One difference found, in C14's own older code: the lock of `missed.json` was given up after 2 seconds, Laravel waits for it. When held longer, the recovery kept the marker (shown by a new case that failed before the fix); a missed upload could also go unrecorded, from reading only. Fixed: that lock is waited for without a limit.
+   - `c14/images.mjs`: the new case, and the seed now writes the products it needs (it stopped in a database where shop 5 has none). 22 cases, 0 different, 445 files byte for byte.
+   - After the fix: `upload` and `image` 57 scenarios, 0 different; the 15 image mutants: 14 killed, 1 equivalent. Two mutants had to follow C13's new lines; all 301 match. The full writes suite and the other mutants were not run again after this fix.
 
    **Section suites on the integration head (owner, 12-25), Laravel at main `4d959ddb8`:** pages 1,494, exports 72, writes 832, sheet reader and the other services: 0 different. Sheet mutants 62: 61 killed, 1 equivalent. General mutants 301: 288 killed, 0 survived, 13 equivalent with their reasons; one of them had to follow C13's new `consigned()` line first. Conversations (528) not rerun: nothing of theirs changed.
 

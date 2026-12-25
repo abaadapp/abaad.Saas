@@ -116,10 +116,10 @@ export async function exclusive<T>(work: () => Promise<T>, busy: () => T): Promi
 }
 
 // ───────── الملفّات ─────────
-/** flock(2) كما يأخذه PHP، عبر flock(1) (نظيرُ ما في console/support/files.ts وليس مصدَّرًا منه). undefined = لم يُؤخذ */
-async function flocked<T>(file: string, work: () => Promise<T>): Promise<T | undefined> {
+/** flock(2) كما يأخذه PHP، عبر flock(1) (نظيرُ ما في console/support/files.ts وليس مصدَّرًا منه). undefined = لم يُؤخذ. وقفلُ ما فات يُنتظر بلا حدّ */
+async function flocked<T>(file: string, work: () => Promise<T>, patient = false): Promise<T | undefined> {
   mkdirSync(dirname(file), { recursive: true })
-  const p = spawn('flock', ['-x', '-w', String(Math.max(0, num('IMAGES_FINGERPRINT_LOCK_MS', 2000)) / 1000), file, 'sh', '-c', 'echo ok; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  const p = spawn('flock', ['-x', ...(patient ? [] : ['-w', String(Math.max(0, num('IMAGES_FINGERPRINT_LOCK_MS', 2000)) / 1000)]), file, 'sh', '-c', 'echo ok; cat >/dev/null'], { stdio: ['pipe', 'pipe', 'ignore'] })
   const exit = new Promise<void>((done) => { p.on('close', () => done()); p.on('error', () => done()) })
   if (!(await Promise.race([new Promise<boolean>((ok) => p.stdout.once('data', () => ok(true))), exit.then(() => false)]))) return undefined
   try {
@@ -288,7 +288,7 @@ async function miss(path: string | null, reason: string, from: number | null = n
       const reasons = { ...(was?.reasons as Row) }
       reasons[reason] = Number(reasons[reason] ?? 0) + 1
       replace(full, JSON.stringify({ since: Math.min(at, was?.since ?? at), count: Math.max(0, was?.count ?? 0) + 1, reasons, at: iso8601(clock()) }))
-    })
+    }, true)
     report('images.upload_missed', undefined, { path, reason })
   } catch (e) {
     report('images.missed', e)
@@ -365,7 +365,7 @@ export const State = {
   /** يُمحى العلَمُ إن لم يفت شيءٌ آخر أثناء الاستدراك */
   recovered: async (count: number): Promise<boolean> => {
     try {
-      return (await flocked(diskPath('private', 'image-variants/.missed.lock'), async () => { const was = missedNow(); if (was !== null && was.count !== count) return false; rmSync(diskPath('private', MISSED), { force: true }); return true })) === true
+      return (await flocked(diskPath('private', 'image-variants/.missed.lock'), async () => { const was = missedNow(); if (was !== null && was.count !== count) return false; rmSync(diskPath('private', MISSED), { force: true }); return true }, true)) === true
     } catch (e) { report('images.recovered', e); return false }
   },
 }

@@ -13,7 +13,6 @@ const MUTANTS = [
   [I, 'if (book) return', 'if (false) return'],
   [I, 'if (isXml2003(text))', 'if (false)'],
   [I, '(HTML_ENTITIES[k] ?? m)', 'm'],
-  [I, 'late ? Buffer', 'false ? Buffer'],
   [I, 'if (bytes.length && !csvReadable', 'if (false && !csvReadable'],
   [I, "page === 1200 ? 'utf-16le' : ", ''],
   [I, 'd[7] & 1 ?', 'false ?'],

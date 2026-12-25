@@ -65,11 +65,20 @@ async function side(baseUrl, def) {
   if (def.after) await q(def.after)
   return { replies, said, sessions, rows: await delta(), raw: state.raw(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
-/** أوراقُ البوتيك في صفحته: ‎BoutiqueController::show‎ يرتّبها بالشهر وحده، فورقتا الشهر الواحد يردّهما أيُّ النظامين بأيّ ترتيب. تُرتَّب المتجاورةُ من الشهر نفسه برقمها، وترتيبُ الشهور يُقارَن كما هو */
-export function tiedSheets(rows) {
+/**
+ * ما ترتّبه Laravel بعمودٍ واحد يتساوى فيه صفّان: يردّهما أيُّ النظامين بأيّ ترتيب. تُرتَّب المتجاورةُ المتساويةُ وحدها برقمها، وما عداها يُقارَن بترتيبه.
+ * أوراقُ البوتيك في صفحته (BoutiqueController::show) بالشهر، وتنبيهاتُ المخزون المنخفض في الجرس (Demo::notifications) بالكمّيّة.
+ */
+export function tied(rows, same) {
   const out = []
-  for (let i = 0; i < rows.length;) { let j = i; while (j < rows.length && rows[j].period === rows[i].period) j++; out.push(...rows.slice(i, j).sort((a, b) => a.id - b.id)); i = j }
+  for (let i = 0; i < rows.length;) { let j = i + 1; const k = same(rows[i]); while (k !== null && j < rows.length && same(rows[j]) === k) j++; out.push(...rows.slice(i, j).sort((a, b) => (k === null ? 0 : numberOf(a) - numberOf(b)))); i = j }
   return out
+}
+const numberOf = (r) => r.id ?? Number(r.key.slice(4))
+const month = (s) => s.period, left = (n) => (/^low-\d+$/.test(n.key) ? (/\((-?[\d.]+) [^()]*\)$/.exec(n.text)?.[1] ?? null) : null)
+function untie({ component, props }) {
+  if (component === 'Admin/Boutiques/Show' && Array.isArray(props.history)) props.history = tied(props.history, month)
+  if (Array.isArray(props?.notifications?.items)) props.notifications.items = tied(props.notifications.items, left)
 }
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
@@ -85,7 +94,7 @@ async function judge(def) {
   // تفصيلُ الاستثناء في ردّ JSON من APP_DEBUG=true في المرجع وحده (لا يخرج في الإنتاج): تُقارَن الحالةُ والرسالة
   for (const r of [...l.replies, ...n.replies].flat()) if (r.status >= 400 && r.json) for (const k of ['exception', 'file', 'line', 'trace']) delete r.json[k]
   for (const r of [...l.replies, ...n.replies].flat()) if (r.json) r.json = JSON.parse(masked(JSON.stringify(r.json)))
-  for (const r of [...l.replies, ...n.replies].flat()) if (r.page?.component === 'Admin/Boutiques/Show' && Array.isArray(r.page.props.history)) r.page.props.history = tiedSheets(r.page.props.history)
+  for (const r of [...l.replies, ...n.replies].flat()) if (r.page?.props) untie(r.page)
   if (def.statusOnly) for (const r of [...l.replies, ...n.replies]) Object.assign(r, { headers: {}, text: '', bytes: 0, page: null, json: null })
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }

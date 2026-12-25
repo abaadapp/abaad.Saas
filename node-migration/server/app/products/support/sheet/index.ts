@@ -36,9 +36,7 @@ function read(bytes: Buffer): Sheet {
     const table = rows(bytes)
     return { rows: table, sheets: every(parse(text.replace(/&(\w+);/g, (m, k: string) => (/^(amp|lt|gt|quot|apos)$/.test(k) ? m : (HTML_ENTITIES[k] ?? m)))), 'Worksheet').map((n) => attribute(n, 'Name')) }
   }
-  // ‎\"‎ في أوّل الملفّ أو ثاني محارفه وحدَهما يجعلانه text/troff؛ وبعد أكثر من ذلك نصٌّ عاديّ
-  const late = /^(?:\xef\xbb\xbf)?\s+[^]?\\"/.test(bytes.toString('latin1', 0, 4096)) && !/^(?:\xef\xbb\xbf)?[^]?\\"/.test(bytes.toString('latin1', 0, 8))
-  if (bytes.length && !csvReadable(late ? Buffer.from(bytes.toString('latin1').replace('\\"', 'x"'), 'latin1') : bytes)) throw new Unreadable('not a spreadsheet')
+  if (bytes.length && !csvReadable(bytes)) throw new Unreadable('not a spreadsheet')
   return { rows: readCsv(bytes), sheets: ['Worksheet'] }
 }
 /** حدّا الرسالة كما تُعرض (SheetRefused) */

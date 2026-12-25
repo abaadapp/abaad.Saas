@@ -21,7 +21,7 @@ if (!role) {
   await all('base'); console.log(`الأساس: ${((Date.now() - t0) / 1000).toFixed(0)}ث`); await all('kill')
   const done = [0, 1, 2, 3].flatMap((i) => lines(`${OUT}/kill${i}.jsonl`)), eq = JSON.parse(readFileSync(`${POC}/c15/mutants-equivalent.json`, 'utf8'))
   // طفرةٌ لا يبلغها إلّا سباقُ وصلتين: تُشغَّل هنا نفسُها على فحصها، ولا تُحسب مقتولةً إلّا إن سقط الفحصُ بها ومرّ بدونها
-  const RACE = { 'PublicDocument::token:100': 'token_race.mjs' }, test = (f, a = []) => spawnSync(process.execPath, ['--no-warnings', `${POC}/c15/${f}`, ...a], { env: { ...process.env, C15_LOAD_MUTANTS: '1' }, encoding: 'utf8' }).status
+  const RACE = { 'App\\Support\\PublicDocument::token:100': 'token_race.mjs' }, test = (f, a = []) => spawnSync(process.execPath, ['--no-warnings', `${POC}/c15/${f}`, ...a], { env: { ...process.env, C15_LOAD_MUTANTS: '1' }, encoding: 'utf8' }).status
   for (const d of done) { const f = RACE[list[d.id]]; if (!d.by && f && test(f) === 0 && test(f, ['--mutant', String(d.id)]) === 1) d.by = f }
   const g = { v: [0, 0, 0, 0], c: [0, 0, 0, 0] }, live = [], un = []
   for (const d of done) { const k = list[d.id].startsWith('view:') ? g.v : g.c, e = eq[list[d.id]]; if (d.by) k[0]++; else if (e) k[1]++; else if (d.tried) { k[2]++; live.push(`${list[d.id]} #${d.id} (${d.tried})`) } else { k[3]++; un.push(`${list[d.id]} #${d.id}`) } }

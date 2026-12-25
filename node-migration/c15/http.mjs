@@ -52,6 +52,7 @@ const count = (path, name, d) => {
 }
 function compare([who, path, o], l, n) {
   const name = `${who} ${path}${o.xhr ? ' (xhr)' : ''}${o.tag ?? ''}`, d = []
+  if (o.want && l.status !== o.want) d.push(`المنتظَر ${o.want} وخرج ${l.status}`)
   if (l.status !== n.status) d.push(`الحالة ${l.status} ≠ ${n.status} ${n.text.slice(0, 200)}`)
   else if (l.location !== n.location && hostUnify(l.location ?? '') !== hostUnify(n.location ?? '')) d.push(`التحويل ${l.location} ≠ ${n.location}`)
   else if (l.ctype === 'application/pdf' || n.ctype === 'application/pdf') {
@@ -86,14 +87,19 @@ try {
     await q('update payment_gateways set active = true where id = $1', [gw.id])
     for (const locale of ['ar', 'en']) { locale_ = locale; await q("update users set locale = $1 where email like '%@poc.test'", [locale]); for (const who of ['admin_a', 'manager_a', 'accountant_a', 'sales_a']) for (const p of ['orders/export-pdf', 'reports/orders/export/pdf', 'reports/pdf']) for (const range of ['month', 'year', 'all']) await pair(who, `/admin/${p}?` + new URLSearchParams({ expected_business_id: '1', range }), { tag: ' Paymob' }); await flush() }
   } finally { await q('update payment_gateways set active = $2 where id = $1', [gw.id, gw.active]); await q("update users set locale = 'ar' where email like '%@poc.test'"); locale_ = 'ar' }
+  // فوق 3000 صفٍّ لا يُرسم الملفّ: صفحةُ الرفض 422 نفسُها (كانت 500 في Node)
+  if (R.some(([p]) => p === 'reports/activity/export/pdf')) try {
+    await q("insert into activity_logs (business_id, action, description, created_at, updated_at) select 1, 'x', 'c15-many', now(), now() from generate_series(1, 3100)")
+    for (const locale of ['ar', 'en']) { locale_ = locale; await q("update users set locale = $1 where email like '%@poc.test'", [locale]); for (const o of [{}, { headers: { Accept: 'application/json' } }]) await pair('admin_a', '/admin/reports/activity/export/pdf?expected_business_id=1&range=month', { ...o, tag: ' فوق السقف', want: 422 }); await flush() }
+  } finally { await q("delete from activity_logs where description = 'c15-many'"); await q("update users set locale = 'ar' where email like '%@poc.test'"); locale_ = 'ar' }
   for (const p of PLAT) { for (const who of ['guest', 'super', 'psales', 'admin_a']) await pair(who, p); await pair('super', p, { headers: { Accept: 'application/json' }, tag: ' json' }); await flush() }
   if (PUB.length) {
     await import('./ts.mjs'); const { encryptLaravelCookie } = await import('../server/app/t4/laravel_cookie.ts'), { appKey } = await import('../server/app/t4/env.ts'), H = (t) => `encode(sha256('${t}'::bytea), 'hex')`
-    await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null where id = (select max(id) from invoices)`)
+    await q(`update invoices set share_token_hash = ${H(T48)}, share_token_enc = 'x', share_expires_at = now() + interval '9 days', share_revoked_at = null, status = 'مدفوعة' where id = (select max(id) from invoices)`)
     await q(`update signup_request_documents set token_hash = ${H(T48)}, token_expires_at = now() + interval '9 days', token_revoked_at = null where id = ${doc1.id}`)
     await q(`update platform_documents set token = '${T32}', token_hash = ${H(T32)}, copy_key_hash = ${H('copy-key')} where id = (select max(id) from platform_documents)`)
     const ck = (v) => ({ Cookie: 'abaad_signed_copy=' + encryptLaravelCookie('abaad_signed_copy', v, appKey) })
-    for (const p of PUB) { await pair('guest', p); await pair('admin_a', p); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
+    for (const p of PUB) { const want = p.includes('c5c5') && !p.startsWith('/sign') ? 200 : undefined; await pair('guest', p, { want }); await pair('admin_a', p, { want }); if (p.startsWith('/sign')) for (const v of ['copy-key', 'other']) await pair('guest', p, { headers: ck(v), tag: ' كوكي ' + v }); await flush() }
     for (let i = 0; i < 3 && PUB.some((p) => p.startsWith('/sign')); i++) { await q("update cache set value = 'i:30;' where key like '%sign-paper%' and key not like '%:timer'"); await pair('guest', `/sign/${T32}/pdf`, { tag: ' بلغ الحدّ' }); await flush() }
     await q("delete from cache where key like '%sign-paper%' or key like '%signup-quote%' or key like '%platform-invoice%'")
   }

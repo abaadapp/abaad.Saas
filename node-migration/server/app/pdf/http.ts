@@ -37,7 +37,7 @@ export type Args = (ctx: HttpContext, req: Req) => any[]
 export type Reader = { user: Record<string, any> | null; session: Record<string, any>; query: Entered['query']; c: { bid: number; locale: string }; cookies?: Record<string, string>; attributes?: Record<string, any> }
 /** يشغّل فعلًا مولَّدًا ويرسل ردَّه */
 export async function perform(http: HttpContext, e: Reader, controller: () => Promise<any>, method: string, args: Args) {
-  const req = new Req(fromJs(e.query), e.cookies ?? {}, http.request.url(), http.request.ip(), http.params, http.route?.name ?? null, http.request.headers())
+  const req = new Req(fromJs(e.query), e.cookies, http.request.url(), http.request.ip(), http.params, http.route?.name ?? null, http.request.headers())
   for (const [k, v] of Object.entries(e.attributes ?? {})) req.attributes.set(k, v)
   // نظيرُ LiveStamp::observe (DB::listen): جدولٌ هادئٌ لا يحرّك الختم، وبلا متجرٍ لا يحرّكه إلّا ما يمسّ رقمًا
   let wrote = false

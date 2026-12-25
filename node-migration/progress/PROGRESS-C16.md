@@ -8,9 +8,9 @@
 
 > **مساراتُ لوحة المنصّة الـ32 (المالك، 12-24؛ OWNERS.md): `8e0dcd788`.** 32 مكتمل، 0 يردّ 501. الشجرةُ فيها `migration/integration` حتّى `c5db85c6e`. وفيها قراءةٌ ماليّة تنتظر المالك: §6 (ك).
 
-> **مرسِلا المنصّة (المالك، 12-24): عرضُ التسجيل `SignupQuoteWhatsApp::send` وفاتورةُ الاشتراك `InvoiceSends::send`، ومهمّتاهما** — مولَّدتان وتعملان (§9). **وإصلاحُ تكرار فاتورة الحزمة:** Laravel في #490 (`fix/whatsapp-pack-one-invoice`، مسودّة)، وNode في `fix/node-whatsapp-pack-one-invoice` (`0f4f089f3`): **لا يُدمج قبل دخول #490 إلى main.**
+> **مرسِلا المنصّة (المالك، 12-24): عرضُ التسجيل `SignupQuoteWhatsApp::send` وفاتورةُ الاشتراك `InvoiceSends::send`، ومهمّتاهما** — مولَّدتان وتعملان (§9).
 
-> **أوامرُ المجدول (المالك، 12-25):** أوامرُ واتساب وإنستقرام وتذكيرُ الفواتير وقالبُ تنبيه عميل الموقع: `server/app/t11/gen/commands.ts` ‏(`COMMANDS`، ويقرؤه `console/state.ts`)، ومهمّةُ `SendWebsiteLeadWhatsAppAlert`، ونصفُ واتساب من `subscriptions:notify`. §9. **ورقمُ فاتورة المنصّة المكرّر:** Laravel في #491 (مسودّة)، وNode في `fix/node-platform-invoice-number-once` (`083d42325`): **لا يُدمج قبل #491.**
+> **أوامرُ المجدول (المالك، 12-25):** أوامرُ واتساب وإنستقرام وتذكيرُ الفواتير وقالبُ تنبيه عميل الموقع: `server/app/t11/gen/commands.ts` ‏(`COMMANDS`، ويقرؤه `console/state.ts`)، ومهمّةُ `SendWebsiteLeadWhatsAppAlert`، ونصفُ واتساب من `subscriptions:notify`. §9. **وإصلاحا الفواتير (#490 و#491) في main، ونظيراهما في Node هنا:** فاتورةٌ واحدة لكلّ حزمة، ولا رقمَ يتكرّر. تسعةُ سباقاتٍ بأعدادها المطلوبة.
 
 1. **Updated:** 2026-12-25 11:30 UTC · الرأس: آخرُ إيداعٍ على الفرع · بدأتُ من `46dbcbd36` (t11-whatsapp، وفيه base-2 وnodejs) ومعه `c9-website` لمولّده · عملٌ فعليّ ≈ 6 ساعات (توقّفت الحاوية بين 22:00 و06:09).
 

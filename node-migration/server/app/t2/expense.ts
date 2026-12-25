@@ -7,6 +7,8 @@
  * المال: المبلغ لا يمرّ بعدد JavaScript عشريّ في طريقه إلى القاعدة — يُرسل نصًّا وتقرّبه PostgreSQL إلى numeric(…,3)،
  * كما يقع في Laravel فعلًا (عمود المصروف، وcast «decimal:3» لمبلغ الحركة، وقراءة القيد من الصفّ المحفوظ).
  */
+import { validationResult } from '../shared/validation_messages.js'
+import * as expenseRules from '../core/validation/generated/admin_expense_controller.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type pg from 'pg'
@@ -32,17 +34,11 @@ function phpJson(v: any): string {
   return '{' + Object.entries(v).map(([k, x]) => phpJson(k) + ':' + phpJson(x)).join(',') + '}'
 }
 export class Refused extends Error {}
-export type Invalid = { invalid: Record<string, string[]> }
+export type Invalid = { invalid: Record<string, string[]>; message?: string }
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
-const len = (v: string) => [...v].length
 const norm = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
 
-/** is_numeric في PHP 8 للنصوص (بعد TrimStrings) وللأعداد */
-function isNumeric(v: any): boolean {
-  if (typeof v === 'number') return Number.isFinite(v)
-  return typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v)
-}
 /** نصّ float كما تكتبه PHP عند ضمّه إلى نصّ (precision=14) — لوصف سجلّ النشاط حين يصل المبلغ عددًا لا نصًّا */
 export function phpFloatString(v: number): string {
   if (v === 0) return Object.is(v, -0) ? '-0' : '0'
@@ -74,13 +70,6 @@ export function normalizeNumbers(input: any, key = ''): any {
   const ascii = toAscii(input)
   return E.NUMBER_FIELDS.includes(key) ? normalizeNumber(ascii) : ascii
 }
-function isDate(v: any): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const [y, m, d] = v.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1, d))
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
-}
-const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typeof v === 'string' && /^-?\d+$/.test(v))
 
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
@@ -101,41 +90,10 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   for (const k of Object.keys(body)) trimmed[k] = norm(body[k])
   const normal = normalizeNumbers(trimmed)
   for (const k of Object.keys(normal)) b[k] = normal[k]
-  const bad: Record<string, string[]> = {}
-  const str = (k: string, max: number, required = false) => {
-    const v = b[k]
-    if (v === undefined || v === null) { if (required) bad[k] = ['required'] ; return }
-    if (typeof v !== 'string') bad[k] = ['string']
-    else if (len(v) > max) bad[k] = ['max']
-  }
-  str('type', 255, true)
-  str('description', 255)
-  str('method', 50)
-  str('status', 50)
-  if (b.amount === undefined || b.amount === null) bad.amount = ['required']
-  else if (!isNumeric(b.amount)) bad.amount = ['numeric']
-  else if (Number(b.amount) < 0) bad.amount = ['min']
-  for (const k of ['spent_at', 'due_date']) {
-    if (b[k] === undefined || b[k] === null) continue
-    if (!isDate(b[k])) {
-      // Laravel يقبل كلّ ما تفهمه strtotime؛ المنقول هنا YYYY-MM-DD وحده
-      if (typeof b[k] === 'string' && !/^\d{4}-\d{2}-\d{2}$/.test(b[k]) && !Number.isNaN(Date.parse(b[k]))) throw new NotPorted(`date format of ${k}`)
-      bad[k] = ['date']
-    }
-  }
-  if (b.prepaid_months !== undefined && b.prepaid_months !== null && (!isInt(b.prepaid_months) || Number(b.prepaid_months) < 2 || Number(b.prepaid_months) > 60)) bad.prepaid_months = ['integer']
-  if (b.bank_account_id !== undefined && b.bank_account_id !== null && !isInt(b.bank_account_id)) bad.bank_account_id = ['integer']
-  if (b.request_key !== undefined && b.request_key !== null) {
-    if (typeof b.request_key !== 'string') bad.request_key = ['string']
-    else if (len(b.request_key) < 8) bad.request_key = ['min']
-    else if (len(b.request_key) > 64) bad.request_key = ['max']
-    else if (!/^[A-Za-z0-9_-]+$/.test(b.request_key)) bad.request_key = ['regex']
-  }
-  if (b.overlap_reason !== undefined && b.overlap_reason !== null && typeof b.overlap_reason !== 'string') bad.overlap_reason = ['string']
-  else if (typeof b.overlap_reason === 'string' && len(b.overlap_reason) > 255) bad.overlap_reason = ['max']
-  if (b.acknowledge_overlap !== undefined && b.acknowledge_overlap !== null && ![true, false, 1, 0, '1', '0', 'true', 'false'].includes(b.acknowledge_overlap)) bad.acknowledge_overlap = ['boolean']
   if (b.attachment !== undefined && b.attachment !== null) throw new NotPorted('attachment')
-  if (Object.keys(bad).length) return { invalid: bad }
+  // التحقّق بنصوص Laravel نفسها (محرّك C1 عبر المساعد المشترك) لا بأسماء القواعد العارية
+  const bad = await validationResult(expenseRules.store(), b, locale)
+  if (bad) return { invalid: bad.errors, message: bad.message }
 
   // ExpenseScope::read — بعد التحقّق وقبل أيّ كتابة
   const scope = (b.scope === undefined || b.scope === null || b.scope === '' ? '' : String(b.scope)) || E.SCOPE_BUSINESS
@@ -235,7 +193,7 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
       // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
-      const M = E.MESSAGES.ar // وصف القيد يُكتب بلغة الطلب في Laravel؛ التجربة عربيّة
+      const M = E.MESSAGES[input.locale === 'en' ? 'en' : 'ar'] // وصف القيد بلغة المستخدم كما `__('مصروف: ')` في Laravel
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
       const chosen = (await client.query('select account_key from expense_types where business_id = $1 and name = $2 limit 1', [bid, input.type.trim()])).rows[0]?.account_key
       const debitKey = E.EXPENSE_ACCOUNTS.includes(chosen) ? chosen : (Object.hasOwn(E.TYPE_ACCOUNTS, input.type.trim()) ? E.TYPE_ACCOUNTS[input.type.trim()] : 'other_expenses')

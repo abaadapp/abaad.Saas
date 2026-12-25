@@ -1,3 +1,5 @@
+import { realMessages } from '../shared/validation_messages.js'
+import * as posRules from '../core/validation/generated/pos_pos_controller.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { stampLive } from '../settings/activity.js'
 import { db, K } from '../t4/env.js'
@@ -21,18 +23,23 @@ export default class T3Controller {
     if (session[S.CASHIER_KEY]) return notPorted('chosen cashier')
     if ((ctx.request.header('cookie') ?? '').includes(S.DEVICE_COOKIE + '=')) return notPorted('registered till device')
     const locale = await localeFor(user, session)
-    const invalid = (e: Invalid) => {
-      const all = Object.values(e.errors).flat()
-      const more = all.length - 1
-      const message = all[0] + (more > 0 ? ` (and ${more} more error${more === 1 ? '' : 's'})` : '')
-      if (e.generic) ctx.response.header('X-T3-Generic', '1') // قواعد التحقّق العامّة: المفاتيح تُقارَن لا نصوص الرسائل
-      return json(422, { message, errors: e.errors, ...e.extra })
+    const invalid = async (e: Invalid) => {
+      let errors = e.errors
+      let message: string | null = null
+      // الرفض العامّ: نصُّ Laravel الحقيقيّ من محرّك C1 لا اسمُ القاعدة العاري
+      if (e.generic && e.data) { const real = await realMessages(posRules.checkout(), e.data, locale, e.errors); errors = real.errors; message = real.message }
+      if (message === null) {
+        const all = Object.values(errors).flat()
+        const more = all.length - 1
+        message = all[0] + (more > 0 ? ` (and ${more} more error${more === 1 ? '' : 's'})` : '')
+      }
+      return json(422, { message, errors, ...e.extra })
     }
 
     let input
     try { input = readInput(ctx.request.all() as Record<string, any>) } catch (e) {
       if (e instanceof NotPorted) return notPorted(e.message)
-      if (e instanceof Invalid) return invalid(e)
+      if (e instanceof Invalid) return await invalid(e)
       throw e
     }
 
@@ -54,7 +61,7 @@ export default class T3Controller {
       }
     } catch (e: any) {
       if (e instanceof NotPorted) return notPorted(e.message)
-      if (e instanceof Invalid) return invalid(e)
+      if (e instanceof Invalid) return await invalid(e)
       // ClosedPeriod::render لطلب JSON: 422 بمفتاح period
       if (e instanceof ClosedPeriod) return json(422, { message: e.message, errors: { period: [e.message] } })
       // QueryException: إن سبق طلبٌ بالمفتاح نفسه فهو تكرار لا خطأ

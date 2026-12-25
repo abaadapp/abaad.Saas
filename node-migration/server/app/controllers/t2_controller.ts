@@ -1,3 +1,4 @@
+import { ValidationException } from '../core/validation/index.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
 import { stampLive } from '../settings/activity.js'
@@ -37,7 +38,12 @@ export default class T2Controller {
        values ($1,$2,$3,$4,$5,$6,$7,null,$8,$9,$10,$11,${STAMP},${STAMP})`,
       [user.business_id, user.id, user.name, imp?.id ?? null, imp?.name ?? null, action, subject, description, icon, color, ctx.request.ip()]
     )
-    const fail = async (messages: Record<string, string[]>) => {
+    const fail = async (messages: Record<string, string[]>, summary?: string) => {
+      // ValidationException لعميل JSON: 422 {message, errors} (الرسالة = أوّل نصٍّ + «(and N more error[s])» كما summarize)
+      if (expectsJson(ctx)) {
+        const message = summary ?? ValidationException.withMessages(messages, locale).message
+        return ctx.response.status(422).header('Content-Type', 'application/json').send(phpJson({ message, errors: messages }))
+      }
       if (sid) await flash(sid, { errors: { default: { format: ':message', messages } }, _old_input: body })
       ctx.response.header('X-T2-Invalid', Object.keys(messages).join(','))
       return ctx.response.redirect().toPath(back)
@@ -48,7 +54,7 @@ export default class T2Controller {
     let overlapIds: number[] | null = null
     try {
       const input = await readInput(client, user, body, locale)
-      if ('invalid' in input) return await fail(input.invalid)
+      if ('invalid' in input) return await fail(input.invalid, input.message)
       const replay = async (r: { reference: string; deleted: boolean }) => ({ __replay: r, sid, M })
       // #464: مفتاحٌ سُجّل من قبل يُعاد سجلّه قبل أيّ تنبيه تداخل أو كتابة
       if (input.request_key !== null) {
@@ -86,9 +92,11 @@ export default class T2Controller {
       if (e instanceof KeyReused) return await fail({ amount: [M.key_reused] })
       if (e instanceof NotPorted) return ctx.response.status(501).send('T2: not ported — ' + e.message)
       // postingFailed: السبب يُقيَّد في سجلّ النشاط خارج المعاملة الساقطة، والرسالة تعود على حقل المبلغ
-      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + String((e as any)?.message ?? e), 'pencil', 'info')
+      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + (typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code) && (e as any).severity ? `SQLSTATE[${(e as any).code}]: ${(e as any).message}` : String((e as any)?.message ?? e)), 'pencil', 'info')
       await stampLive(db, user.business_id as number) // كتابةُ activity_logs تحرّك ختم المتجر في Laravel (LiveStamp::flush عند الانتهاء)
       if (e instanceof Refused) return await fail({ amount: [e.message] })
+      // QueryException ترث PDOException ← RuntimeException: postingFailed تردّ getMessage() أي «SQLSTATE[22003]: …» لا النصَّ الاحتياطيّ
+      if (typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code) && (e as any).severity) return await fail({ amount: [`SQLSTATE[${(e as any).code}]: ${(e as any).message}`] })
       ctx.response.header('X-T2-Error', String((e as any)?.code ?? 'error'))
       return await fail({ amount: [M.failed] })
     } finally {

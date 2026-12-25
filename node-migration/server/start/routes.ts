@@ -66,3 +66,5 @@ router.delete('/admin/products/:id', [T5bController, 'productDestroy']).where('i
 
 // T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
 await import('./routes_t12.js')
+// T5F — نقل المخزون بين الفروع
+await import('./routes_t5f.js')

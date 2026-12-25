@@ -14,6 +14,7 @@ use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\Pagination;
 use App\Support\Quotations;
+use App\Support\Refusal;
 use App\Support\Vat;
 use App\Support\Search;
 use Illuminate\Http\Request;
@@ -210,7 +211,7 @@ class QuotationController extends Controller
         try {
             $quotation = Quotations::save($bid, null, Customer::where('business_id', $bid)->findOrFail($data['customer_id']), $data, $lines, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['items' => $e->getMessage()]);
+            return back()->withErrors(['items' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.quotations.show', $quotation->id)->with('toast', [
@@ -227,7 +228,7 @@ class QuotationController extends Controller
         try {
             Quotations::save($bid, $quotation, Customer::where('business_id', $bid)->findOrFail($data['customer_id']), $data, $lines, auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['items' => $e->getMessage()]);
+            return back()->withErrors(['items' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.quotations.show', $quotation->id)->with('toast', [
@@ -279,7 +280,7 @@ class QuotationController extends Controller
         try {
             Quotations::mark($this->find($id), $data['status']);
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quotation' => $e->getMessage()]);
+            return back()->withErrors(['quotation' => Refusal::message($e)]);
         }
 
         return back()->with('toast', ['msg' => __('عرض السعر: :s', ['s' => __($data['status'])]), 'type' => 'success']);
@@ -290,7 +291,7 @@ class QuotationController extends Controller
         try {
             $invoice = Quotations::convert($this->find($id), auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quotation' => $e->getMessage()]);
+            return back()->withErrors(['quotation' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
@@ -303,7 +304,7 @@ class QuotationController extends Controller
         try {
             Quotations::delete($this->find($id));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['quotation' => $e->getMessage()]);
+            return back()->withErrors(['quotation' => Refusal::message($e)]);
         }
 
         return redirect()->route('admin.quotations.index')->with('toast', ['msg' => __('حُذفت مسودّة عرض السعر'), 'type' => 'success']);

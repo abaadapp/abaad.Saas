@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppMessage;
 use App\Support\MetaWhatsAppClient;
+use App\Support\Refusal;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppEvent;
 use App\Support\WhatsAppFeature;
@@ -315,7 +316,8 @@ class SendWhatsAppMessage implements ShouldQueue
             'quota_source' => null,
             'failed_at' => now(),
             'error_code' => 'job_failed',
-            'error_message' => mb_substr($e->getMessage(), 0, 500),
+            // يراه التاجرُ في «صحّة واتساب» وسجلّه: عطبُ القاعدة يُقال «أعد المحاولة» لا نصُّه
+            'error_message' => mb_substr(Refusal::message($e), 0, 500),
         ])->save();
     }
 

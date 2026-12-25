@@ -100,6 +100,7 @@ const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sor
 const orders = (xs) => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders(xs.filter((_, j) => j !== i)).map((rest) => [x, ...rest])))
 const serial = (def) => {
   const some = def.steps.filter((s) => s.parallel), turns = some.length === 1 && some[0].parallel.length <= 3 ? orders(some[0].parallel) : []
+  turns.push(...(def.turns ?? [])) // ترتيبٌ أدقُّ من طلبٍ كامل: كتابةٌ لأحدهما تقع بعد الآخر (يُذكر عند السيناريو بسببه)
   let i = 0
   return async () => { const turn = turns[i++]; return (await side(L, turn ? { ...def, steps: def.steps.flatMap((s) => (s.parallel ? turn : [s])) } : def)).raw }
 }

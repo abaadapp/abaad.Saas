@@ -41,7 +41,9 @@ export default function once(id, add, { post, notice }) {
       ['الأصلُ مستردًّا ثمّ الدفعة', [marked(k), notice(pl[k])]], ['الأصلُ ملغًى ثمّ الدفعة', [voided(k), notice(pl[k])]], ['الأصلُ فالردُّ فالدفعة', [marked(k), back(k), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت قبلها', [voided(k, 6999), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت بعدها', [notice(pl[k]), voided(k, 6999)]]])
       paid(`${k} والردُّ ${name}`, k, steps, k === 'part' ? { before: points } : {})
     paid(`${k} والردُّ في اللحظة نفسها`, k, { parallel: [notice(pl[k]), back(k)] }, { race: true })
-    paid(`${k} والوسمُ في اللحظة نفسها`, k, { parallel: [notice(pl[k]), marked(k)] }, { race: true }) // والثلاثةُ معًا في paymob_twice.mjs: نصُّ السجلّ يتبع السابقَ منها
+    // ‎notSettled‎: ‎mark‎ يثبّت معاملتَه ثمّ تُكتب ‎note‎ خارجها، في النظامين؛ فإن دخلت الدفعةُ بينهما بقيت العبارةُ على رابطٍ مدفوع (ولا تُعرض: ‎PaymentLinks::row‎)
+    const late = { sql: `update customer_payment_links set error = 'استُرجعت الدفعة', updated_at = now() at time zone 'Asia/Muscat' where id = ${pl[k]?.id}` }
+    paid(`${k} والوسمُ في اللحظة نفسها`, k, { parallel: [notice(pl[k]), marked(k)] }, { race: true, turns: [[marked(k), notice(pl[k]), late]] }) // والثلاثةُ معًا في paymob_twice.mjs: نصُّ السجلّ يتبع السابقَ منها
   }
   add('paymob/ردّ: رابطٌ ملغًى ومنتهٍ لا يُحصَّلان', null, [{ sql: `update customer_payment_links set status = 'cancelled' where id = ${pl.part?.id}` }, back('part'), { sql: `update customer_payment_links set status = 'expired' where id = ${pl.free?.id}` }, back('free')])
   add('paymob/برقم الطلب بلا مرجع', null, notice(pl.part, { order: { id: Number(pl.part?.order ?? 0), merchant_order_id: null } }))

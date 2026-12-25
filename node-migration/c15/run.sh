@@ -29,6 +29,7 @@ node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 "$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
 # قاعدةُ المالك في كسر الصفحات: الأوراقُ نفسُها بوسوم البنية، وضابطٌ أُذن فيه بقطع الصفوف
 node --no-warnings c15/draw_pdf.mjs --tagged 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --tagged 1 --cut 1 --only '^(ordersReport|salesReport|pdf-ReportDownload)-.*en-1' > /dev/null && "$PY" c15/rule.py $O/pdf || bad 'قاعدةُ كسر الصفحات'
+rm -rf $O/sweep; "$PY" c15/sweep.py make $O/pdf $O/sweep > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --text 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --tagged 1 > /dev/null && "$PY" c15/sweep.py check $O/sweep || bad 'حافّةُ الصفحة'
 "$PY" c15/digits.py $O/pdf || bad 'أرقامُ mPDF أمام أرقام Chromium'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
 if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi

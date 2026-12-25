@@ -128,14 +128,21 @@ class WhatsAppPacks
      *
      * و`plan_id` فارغٌ عمدًا: ليست دورةَ باقة. وفاتورةٌ تحمل باقةً تُقرأ في
      * الدفتر تجديدًا، ثمّ يُسأل بعد شهرين لمَ جُدّدت باقةٌ بخمسة ريالات.
+     *
+     * والحالُ تُسأل تحت قفل الصفّ لا من النسخة التي قرأها الطالب: ضغطاتٌ معًا
+     * كانت تقرأ كلُّها «مطلوبة» فتصدر لحزمةٍ واحدة فاتورتان أو ثلاث.
+     *
+     * @return WhatsAppMessagePack|null `null` حُسم الطلبُ من قبل — ولم يُصدَر شيء
      */
-    public static function approve(WhatsAppMessagePack $pack): WhatsAppMessagePack
+    public static function approve(WhatsAppMessagePack $pack): ?WhatsAppMessagePack
     {
-        if ($pack->status !== self::REQUESTED) {
-            return $pack;
-        }
-
         return DB::transaction(function () use ($pack) {
+            $pack = WhatsAppMessagePack::whereKey($pack->id)->lockForUpdate()->first();
+
+            if ($pack?->status !== self::REQUESTED) {
+                return null;
+            }
+
             $invoice = Invoice::create([
                 'number' => Billing::nextNumber((int) $pack->business_id),
                 'business_id' => $pack->business_id,

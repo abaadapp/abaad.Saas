@@ -128,7 +128,7 @@ export function compare(l, n, opts = {}) {
       for (const k of keys) {
         const x = k in (a?.props ?? {}) || !(k in (a ?? {})) ? a?.props?.[k] : a[k]
         const y = k in (b?.props ?? {}) || !(k in (b ?? {})) ? b?.props?.[k] : b[k]
-        if (!same(x, y)) out.push({ key: k, laravel: JSON.stringify(x)?.slice(0, 400), node: JSON.stringify(y)?.slice(0, 400) })
+        if (!same(x, y)) { const [a, b] = [x, y].map((v) => JSON.stringify(v) ?? ''); let i = 0; while (i < a.length && a[i] === b[i]) i++; out.push({ key: k, at: i, laravel: a.slice(Math.max(0, i - 160), i + 240), node: b.slice(Math.max(0, i - 160), i + 240) }) } // موضعُ الاختلاف لا مطلعُ النصّ
       }
     }
   }

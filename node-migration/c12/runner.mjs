@@ -65,7 +65,7 @@ async function send(baseUrl, step, dflt) {
   if (step.sheet) { // ملفُّ Excel: أجزاؤه نصًّا (الضغطُ وتاريخُ الحاوية وحدهما يختلفان) وترويساتُه وكعكةُ التنزيل
     const r = await fetch(baseUrl + step.path, { redirect: 'manual', headers: { Cookie: jar.ck(), Accept: 'text/html' } }), buf = Buffer.from(await r.arrayBuffer())
     const parts = r.status === 200 ? Object.fromEntries([...unzip(buf)].map(([k, v]) => [k, v.replace(/\d{4}-\d\d-\d\d(T| )\d\d:\d\d(:\d\d(Z|\+04:00)?)?/g, '«الآن»')])) : null, h = (k) => r.headers.get(k)
-    return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: h('x-t5-not-ported'), json: { parts, type: parts && h('content-type'), name: h('content-disposition'), length: parts && Number(h('content-length')) === buf.length, cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).map((c) => c.replace(/expires=[^;]+/i, 'expires=«»').toLowerCase().split('; ').sort().join('; ')) } }
+    return { status: r.status, location: null, ctype: 'application/json', headers: {}, text: '', bytes: buf.length, page: null, ms: 0, notPorted: h('x-t5-not-ported'), json: { parts, type: parts && h('content-type'), name: h('content-disposition'), length: parts && Number(h('content-length')) === buf.length, cookie: r.headers.getSetCookie().filter((c) => c.startsWith('download_token')).map((c) => c.replace(/expires=[^;]+/i, 'expires=«»').replace(/max-age=5[89]\b/i, 'max-age=60') /* Laravel يحسبها وقتَ كتابة الردّ: دقيقةٌ إلّا ما مضى منذ صُنعت */.toLowerCase().split('; ').sort().join('; ')) } }
   }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }

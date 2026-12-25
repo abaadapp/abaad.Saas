@@ -121,7 +121,9 @@ export const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(ro
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'SAMEORIGIN' }
 export function harden(a, b) {
   const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
-  if (!owed || b.status !== a.status) return []
+  // وعنوانٌ لا مسارَ له (404 من الإطار قبل كلّ وسيط) كذلك: بلا الثلاث معًا في Laravel، وبها في Node
+  const unrouted = a.status === 404 && a.portal?.secure && Object.keys(SAFE).every((k) => !a.portal.secure[k])
+  if (!(owed || unrouted) || b.status !== a.status) return []
   const missing = new Set()
   for (const [l, n] of [[a.headers, b.headers], [a.portal?.secure, b.portal?.secure]]) if (l && n) for (const [k, v] of Object.entries(SAFE)) {
     if (l === a.headers && a.portal?.secure) continue // البوّابةُ تقرأ ترويساتِها في secure

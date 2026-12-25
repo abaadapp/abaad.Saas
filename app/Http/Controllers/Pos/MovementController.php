@@ -10,6 +10,7 @@ use App\Support\Books;
 use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\PosCashier;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -78,7 +79,7 @@ class MovementController extends Controller
                 PosCashier::name(),
             );
         } catch (RuntimeException $e) {
-            return back()->withErrors(['amount' => $e->getMessage()]);
+            return back()->withErrors(['amount' => Refusal::message($e)]);
         }
 
         // إعادةُ طلبٍ سُجّل (مصروفٌ بمعرّفه): لا نشاطَ يُسجَّل ولا شيءَ يُكتب

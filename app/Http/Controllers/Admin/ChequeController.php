@@ -8,6 +8,7 @@ use App\Models\CustomerPayment;
 use App\Support\Cheques;
 use App\Support\Permissions;
 use App\Support\Demo;
+use App\Support\Refusal;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
@@ -131,7 +132,7 @@ class ChequeController extends Controller
                 auth()->id(),
             );
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['cleared_on' => $e->getMessage()]);
+            throw ValidationException::withMessages(['cleared_on' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [
@@ -164,7 +165,7 @@ class ChequeController extends Controller
         try {
             $cheque = Cheques::bounce($cheque, $data['reason'], auth()->id());
         } catch (RuntimeException $e) {
-            throw ValidationException::withMessages(['reason' => $e->getMessage()]);
+            throw ValidationException::withMessages(['reason' => Refusal::message($e)]);
         }
 
         return back()->with('toast', [

@@ -28,11 +28,10 @@ export class SuperAdmin_WhatsAppController extends Controller {
 
   async approvePack($id: any): Promise<any> {
 let $pack: any; $id = R.int($id); 
-$pack = (await WhatsAppMessagePack.query().findOrFail($id));
-if (!R.same(R.prop($pack, "status"), WhatsAppPacks.REQUESTED)) {
+$pack = (await WhatsAppPacks.approve((await WhatsAppMessagePack.query().findOrFail($id))));
+if (($pack == null)) {
 return R.call(F.back(), "withErrors", [R.m(["pack", F.__("هذا الطلب حُسم من قبل.")])]);
 }
-$pack = (await WhatsAppPacks.approve($pack));
 return R.call(F.back(), "with", ["toast", R.m(["msg", F.__("أُصدرت فاتورة :inv — ويُضاف الرصيد فور تسجيل سدادها.", R.m(["inv", (R.prop((await R.prop($pack, "invoice")), "number") ?? "—")]))], ["type", "success"])]);
   }
 

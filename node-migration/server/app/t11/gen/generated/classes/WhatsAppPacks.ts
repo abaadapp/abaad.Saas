@@ -1,17 +1,17 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
+import { WhatsAppMessagePack } from './WhatsAppMessagePack.js'
 import { Billing } from './Billing.js'
 import { Invoice } from './Invoice.js'
 import { PlatformPaper } from './PlatformPaper.js'
 import { Activity } from './Activity.js'
-import { WhatsAppMessagePack } from './WhatsAppMessagePack.js'
 import { Setting } from './Setting.js'
 import { R, F, DB } from '../../runtime/index.js'
 
 export class WhatsAppPacks {
   static fqcn = "App\\Support\\WhatsAppPacks"
-  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "مطلوبة") }
   static get OPEN(): any { return R.once(this, 'OPEN', () => R.l(WhatsAppPacks.REQUESTED, WhatsAppPacks.INVOICED)) }
+  static get REQUESTED(): any { return R.once(this, 'REQUESTED', () => "مطلوبة") }
   static get INVOICED(): any { return R.once(this, 'INVOICED', () => "مصدَّرة") }
   static get CANCELLED(): any { return R.once(this, 'CANCELLED', () => "ملغاة") }
   static get PRICE_KEY(): any { return R.once(this, 'PRICE_KEY', () => "whatsapp_pack_price") }
@@ -21,14 +21,15 @@ export class WhatsAppPacks {
 
   static async approve($pack: any): Promise<any> {
 
+return (await DB.transaction((($pack$0: any): any => (async () => { let $invoice: any; let $pack: any = R.cp($pack$0); $pack = (await R.call(R.call(WhatsAppMessagePack.query().whereKey(R.prop($pack, "id")), "lockForUpdate", []), "first", []));
 if (!R.same(R.prop($pack, "status"), WhatsAppPacks.REQUESTED)) {
-return $pack;
+return null;
 }
-return (await DB.transaction((async () => { let $invoice: any; $invoice = (await Invoice.query().create(R.m(["number", (await Billing.nextNumber())], ["business_id", R.prop($pack, "business_id")], ["plan_id", null], ["amount", R.num(R.prop($pack, "amount"))], ["issued_at", F.now()], ["status", Billing.UNPAID], ["kind", Billing.KIND_MESSAGES], ["note", (R.s((await R.prop($pack, "messages"))) + " رسالة واتساب")])));
+$invoice = (await Invoice.query().create(R.m(["number", (await Billing.nextNumber())], ["business_id", R.prop($pack, "business_id")], ["plan_id", null], ["amount", R.num(R.prop($pack, "amount"))], ["issued_at", F.now()], ["status", Billing.UNPAID], ["kind", Billing.KIND_MESSAGES], ["note", (R.s((await R.prop($pack, "messages"))) + " رسالة واتساب")])));
 (await PlatformPaper.freeze($invoice, "messages", R.l(R.m(["type", "messages"], ["code", "messages"], ["unit", R.num(R.prop($pack, "amount"))], ["recurring", false], ["name", (await PlatformPaper.worded("حزمة رسائل واتساب — :n رسالة", R.m(["n", (await R.prop($pack, "messages"))])))]))));
 (await R.call($pack, "update", [R.m(["status", WhatsAppPacks.INVOICED], ["invoice_id", R.prop($invoice, "id")])]));
 (await Activity.log("created", ("أُصدرت فاتورة حزمة رسائل: " + R.s(R.prop($invoice, "number"))), R.m(["business_id", null], ["subject_id", R.prop($pack, "business_id")], ["subject_type", "business"])));
-return (await R.call($pack, "fresh", [])); })));
+return (await R.call($pack, "fresh", [])); }))(R.cp($pack))));
   }
 
   static async cancel($pack: any): Promise<any> {

@@ -44,11 +44,11 @@ const A = {
 const TRANSFER_ACTIONS = SC.PERMISSIONS.TRANSFER_ACTIONS as string[]
 const TRANSFER_MORPH = 'App\\Models\\BranchTransfer'
 
-const NOW_SQL = `date_trunc('second', now() at time zone '${SC.APP_TZ}')`
-const HM = (col: string) => `to_char(${col}, 'YYYY-MM-DD HH24:MI')`
+export const NOW_SQL = `date_trunc('second', now() at time zone '${SC.APP_TZ}')`
+export const HM = (col: string) => `to_char(${col}, 'YYYY-MM-DD HH24:MI')`
 
 /** ما يلزم الخدمة: سياقُ الطلب واتّصالُ المعاملة (كلُّ كتابةٍ عليه تُعلِّم الطلبَ بأنّه كتب — LiveStamp) */
-type X = { c: Ctx; q: PoolClient }
+export type X = { c: Ctx; q: PoolClient }
 function tracked(c: Ctx, tx: PoolClient): PoolClient {
   return new Proxy(tx, {
     get(target, prop, recv) {
@@ -62,13 +62,13 @@ function tracked(c: Ctx, tx: PoolClient): PoolClient {
   }) as PoolClient
 }
 /** معاملةٌ يعلَّم الطلب بكتابتها؛ وتُضبط لغةُ رسائل الدفتر */
-async function inTx<T>(c: Ctx, work: (x: X) => Promise<T>): Promise<T> {
+export async function inTx<T>(c: Ctx, work: (x: X) => Promise<T>): Promise<T> {
   return transaction(async (tx) => {
     setLocale(tx as any, c.locale)
     return work({ c, q: tracked(c, tx) })
   })
 }
-const nowText = async (q: Queryable): Promise<string> =>
+export const nowText = async (q: Queryable): Promise<string> =>
   String(
     (
       await q.query(
@@ -81,7 +81,7 @@ const ints = (raw: Record<string, any> | null | undefined): Record<number, numbe
   for (const [k, v] of Object.entries(raw ?? {})) out[phpInt(k)] = phpInt(v)
   return out
 }
-const phpInt = (v: unknown): number => {
+export const phpInt = (v: unknown): number => {
   const m = /^[ \t\n\r\v\f]*([+-]?\d+)/.exec(String(v ?? ''))
   return m ? Number(m[1]) : 0
 }
@@ -108,12 +108,12 @@ async function worksAt(q: Queryable, user: P.User, branchId: number | null): Pro
   if (allowed.some((r) => Number(r.id) === branchId)) return true
   return Number(await scalar('select count(*) from branch_user where user_id = $1', [user.id], q as any)) === 0
 }
-async function covers(q: Queryable, user: P.User, ...ids: Array<number | null>): Promise<boolean> {
+export async function covers(q: Queryable, user: P.User, ...ids: Array<number | null>): Promise<boolean> {
   if (P.isOwner(user)) return true
   for (const id of ids) if (id && (await worksAt(q, user, id))) return true
   return false
 }
-const participates = (user: P.User) => TRANSFER_ACTIONS.some((a) => P.may(user, a))
+export const participates = (user: P.User) => TRANSFER_ACTIONS.some((a) => P.may(user, a))
 const sees = (user: P.User) => P.isOwner(user) || P.may(user, A.VIEW_ALL)
 
 async function licensed(q: Queryable, bid: number): Promise<boolean> {
@@ -234,7 +234,7 @@ async function transition(x: X, id: number, step: string, apply: Apply, actionOf
   const names: Record<string, string> = { approve: 'approved', reject: 'rejected', prepare: 'preparing', dispatch: 'dispatched', resolve: 'resolved', cancel: 'cancelled' }
   await log(x, t, user, actionOf ? actionOf(t) : (names[step] ?? step), before, t.status, note, dataOf ? dataOf() : null)
 }
-const upd = async (x: X, table: string, row: Row, changes: Row) => saveRow(x.q, table, row, changes)
+export const upd = async (x: X, table: string, row: Row, changes: Row) => saveRow(x.q, table, row, changes)
 
 // ═══ المراحل ═══
 export async function approve(x: X, id: number, approved: Record<number, number>, selfApprove: boolean) {

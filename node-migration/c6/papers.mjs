@@ -2,9 +2,9 @@
 //   node c6/papers.mjs [جزء من اسم الموقف]
 import { compareResponses, gaps } from '../auto/lib.mjs'
 import { actor, fetchPage, id, L, N, patch, q, state, world } from './world.mjs'
-const want = process.argv[2] ?? '', gp = gaps(), I = '/admin/customer-invoices'
+const want = (import.meta.main && process.argv[2]) || '', gp = gaps(), I = '/admin/customer-invoices'
 const set = (key, value, bid = 1) => [`delete from settings where business_id = ${bid} and key = '${key}'`, `insert into settings (business_id, key, value) values (${bid}, '${key}', '${value}')`]
-const situations = () => {
+export const situations = () => {
   const v = id.invoice, all = [...Object.values(v), 999999].map((x) => `${I}/${x}`), one = (...k) => k.map((x) => `${I}/${v[x]}`)
   const order = (n, on, total = 50) => [`insert into orders (business_id, branch_id, number, total, tax, subtotal, status, ordered_at) values (1, ${id.b2}, 'C6-${n}', ${total}, 2.5, ${total}, 'مكتمل', now())`, ...(on ? [`insert into customer_invoice_orders (customer_invoice_id, order_id) select ${on}, max(id) from orders`] : [])]
   const prep = (inv, more = {}) => { const r = { business_id: 1, customer_invoice_id: inv, branch_id: id.b1, fulfillment_type: "'delivery'", scheduled_for: "now() + interval '3 days'", recipient_name: "'ليلى <b>'", recipient_phone: "'91234567'", delivery_address: "'السيب'", card_message: "'كلّ عام\nوأنتم'", is_gift: 'true', ...more }; return `insert into customer_invoice_preparations (${Object.keys(r)}) values (${Object.values(r)})` }
@@ -36,6 +36,7 @@ const situations = () => {
     ['بلا بنكٍ ولا هاتف', ['delete from bank_statement_lines', 'update customer_payments set bank_account_id = null', 'delete from bank_accounts where business_id = 1', "update customers set phone = null, contact_phone = null, address = null, tax_number = null", 'update businesses set phone = null, email = null, city = null, address = null'], [...one('late', 'part', 'gone'), `${I}/create`], ['admin_a']],
   ]
 }
+if (import.meta.main) {
 const PRINTS = 'select status, attempts, failed_at is not null as failed, last_error from print_jobs order by id'
 let n = 0
 const bad = {}, t0 = Date.now()
@@ -69,3 +70,4 @@ await world(['admin_a', 'c6_view', 'c6_issue', 'c6_history', 'accountant_a', 'c6
 for (const [k, v] of Object.entries(bad).slice(0, 25)) console.log(`  ✗ ${v.length}× ${k}`, JSON.stringify(v[0]).slice(0, 900))
 console.log(`${Object.keys(bad).length ? 'FAIL' : 'PASS'}  [c6] الصفحاتُ بأوراقها — ${n} مقارنة`)
 process.exit(Object.keys(bad).length ? 1 : 0)
+}

@@ -14,7 +14,7 @@ const file = resolve(OUT, 'visitor.mjs')
 // ومفتاحُ العدّاد: Laravel «|العنوان» لمسارٍ بلا نطاق، وبابُ C10 «المضيف|العنوان» (PROGRESS-C6 §7) — عدّادٌ لكلّ نظام، والحدُّ نفسُه
 const mine = createHash('sha1').update('127.0.0.1|127.0.0.1').digest('hex'), theirs = createHash('sha1').update('|127.0.0.1').digest('hex')
 writeFileSync(file, source.replace(anchor, "    .replace(/\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d(?!:)/g, (m) => (Math.abs(Date.parse(m.replace(' ', 'T') + ':00+04:00') - Date.now()) < 180000 ? '«الدقيقة»' : m))\n" + `    .replace(/${mine}|${theirs}/g, '«عدّاد»')\n` + "    .replace(/(signature|signed)-[A-Za-z0-9]{16,24}/g, '$1-«ملف»')\n" + anchor).replace(/(from |import\()'(\.\.?\/)/g, (_, a, b) => `${a}'${b === './' ? '../../c10/' : '../../'}`))
-const { run } = await import(file)
+export const { run } = await import(file)
 const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? '', { deflateSync, crc32 } = await import('node:zlib')
 /** PNG صحيحٌ بأبعادٍ مطلوبة */
 function png(width, height) {
@@ -24,7 +24,7 @@ function png(width, height) {
   return 'data:image/png;base64,' + Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]).toString('base64')
 }
 const SIGN = png(200, 80)
-const scenarios = (id) => {
+export const scenarios = (id) => {
   const S = [], add = (name, steps, more = {}) => S.push({ name, steps: [steps].flat(), ...more }), json = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
   const open = (path, more) => ({ path, ...more }), post = (path, form, more) => ({ method: 'POST', path, form, referer: path, ...more })
   const Q = 'Q'.repeat(48), E = 'E'.repeat(48), first = id.invoices[0].token
@@ -99,6 +99,7 @@ async function headers(path) {
   return [...new Set([...Object.keys(l), ...Object.keys(m)])].filter((k) => l[k] !== m[k]).map((k) => `${k}: L=${l[k]} N=${m[k]}`)
 }
 const SEAL = { 'x-frame-options': 'SAMEORIGIN', 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' }
+if (import.meta.main) {
 let bad = 0, n = 0
 await world([], async () => {
   const p = spawnSync('php', [resolve(POC, 'c6/seed_public.php')], { encoding: 'utf8', maxBuffer: 1 << 27 })
@@ -126,3 +127,4 @@ await world([], async () => {
 })
 if (!process.argv.includes('--mutants')) console.log(`${bad ? 'FAIL' : 'PASS'}  [c6] الصفحاتُ العامّة — ${n} سيناريو، ${bad} مختلف`)
 process.exit(bad ? 1 : 0)
+}

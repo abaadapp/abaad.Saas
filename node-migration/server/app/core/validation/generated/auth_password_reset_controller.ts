@@ -2,14 +2,14 @@
 import { Password } from '../password.js'
 import { type RuleSet } from '../rule_set.js'
 
-/** Auth\PasswordResetController@send#1 — app/Http/Controllers/Auth/PasswordResetController.php:67 */
+/** Auth\PasswordResetController@send#1 — app/Http/Controllers/Auth/PasswordResetController.php:68 */
 export const send = (): RuleSet => ({
   rules: {
     email: ['required', 'email'],
   },
 })
 
-/** Auth\PasswordResetController@store#1 — app/Http/Controllers/Auth/PasswordResetController.php:132
+/** Auth\PasswordResetController@store#1 — app/Http/Controllers/Auth/PasswordResetController.php:139
  * في المصدر: PasswordRule::min */
 export const store = (): RuleSet => ({
   rules: {

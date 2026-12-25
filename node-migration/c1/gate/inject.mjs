@@ -40,17 +40,18 @@ globalThis.__gateDump = async (orig, q, meta, exclude) => {
     const c = await q.connect()
     try { await c.query('begin'); await c.query('set local session_replication_role = replica'); P.hit = (await c.query(P.inject.sql)).rowCount; await c.query('commit') } catch (e) { P.hit = -1; P.error = e.message; await c.query('rollback') } finally { c.release() }
   }
+  P.began = Date.now()
   const out = await orig(exclude); if (n === P.end - 1 || n === 0) P.prior = n === 0 || P.end === 3 ? out : P.prior
   return out
 }
 // GATE_PICK=5: المتأثّرُ وحده بلا حقن — كلُّ سيناريو متزامن، وواحدٌ من كلّ خمسةٍ من سائرها
 const PICK = Number(process.env.GATE_PICK ?? 0); let nth = 0
 const together = (def) => (def.steps ?? def.run ?? []).some((s) => s?.parallel) || !!def.unordered
-/** نسخةُ c10 الاحتياطيّة تُقرأ من القرص قبل التفريغ الأخير: أوقاتُ آخرِ عشر دقائق فيها (عدا لحظة التصدير) تُزاح */
+/** نسخةُ c10 الاحتياطيّة تُقرأ من القرص قبل التفريغ الأخير: ما كُتب فيها أثناء هذا الجانب (عدا لحظة التصدير) يُزاح */
 const RECENT = /(?<!"exported_at": ?")\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, ms = (v) => Date.parse(v.replace(' ', 'T') + '+04:00')
 globalThis.__gateFiles = (files) => {
   if (P.calls !== 3) return files
-  const near = (v) => Math.abs(Date.now() - ms(v)) < 600000
+  const near = (v) => ms(v) >= P.began - 1000 && ms(v) <= Date.now() + 1000 // ما كُتب في جانب Node وحده؛ والبذورُ القريبة لا تُزاح، فإزاحتُها يراها أيُّ مشغّل
   if (P.mode === 'record') P.files = files.some((f) => (f.text.match(RECENT) ?? []).some(near))
   if (P.mode !== 'inject' || P.inject.kind !== 'file') return files
   return files.map((f) => ({ ...f, text: f.text.replace(RECENT, (v) => { if (!near(v)) return v; P.hit++; return new Date(ms(v) + P.inject.by * 3600e3 + 4 * 3600e3).toISOString().slice(0, 19).replace('T', ' ') }) }))

@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\PaymentRequestController@forInvoice#1 — app/Http/Controllers/Admin/PaymentRequestController.php:55 */
+/** Admin\PaymentRequestController@forInvoice#1 — app/Http/Controllers/Admin/PaymentRequestController.php:56 */
 export const forInvoice = (): RuleSet => ({
   rules: {
     amount: ['nullable', 'numeric', 'gt:0', 'max:9999999'],
@@ -14,7 +14,7 @@ export const forInvoice = (): RuleSet => ({
   },
 })
 
-/** Admin\PaymentRequestController@forCustomer#1 — app/Http/Controllers/Admin/PaymentRequestController.php:94 */
+/** Admin\PaymentRequestController@forCustomer#1 — app/Http/Controllers/Admin/PaymentRequestController.php:95 */
 export const forCustomer = (): RuleSet => ({
   rules: {
     amount: ['required', 'numeric', 'gt:0', 'max:9999999'],

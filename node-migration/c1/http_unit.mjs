@@ -25,6 +25,14 @@ const B = 'b', up = `--${B}\r\nContent-Disposition: form-data; name="f"; filenam
 const m = await from(up, mp)
 eq('file', [m.file('f') instanceof UploadedFile, m.file('t'), m.boolean('f'), m.filled('f'), jsonEncode(m.oldInput())], [true, null, false, true, '{"t":"x"}'])
 for (const s of [{ readableDidRead: true }, { readableDidRead: false, readableEnded: true }]) eq('consumed body', await from(up, mp, { stream: s }).then(() => 'read', (e) => e.message.includes('processManually')), true)
+// الأسرارُ في old input: كلُّ حقلٍ يسمّيه وسيطُ Laravel، في السطح وفي العمق وداخل قائمة، وما يشبهه ولا يساويه — أمام KeepSecretsOutOfTheSession نفسِه
+{
+  const file = resolve(POC, 'c1/results/secrets.json'), W = 'App\\Http\\Middleware\\KeepSecretsOutOfTheSession'
+  const near = ['Password', 'password2', 'passwords', 'tokens', '_token', 'api-key', 'pin_code', 'PIN', '0', 'name']
+  if (!process.argv.includes('--replay')) writeFileSync(file, php(['-r', `require '${resolve(POC, 't4/boot.php')}'; $f = [...${W}::FIELDS, ...json_decode('${JSON.stringify(near)}', true)]; $one = array_fill_keys($f, 's'); $in = [...$one, 'a' => $one, 'b' => [$one, 'x'], 'c' => ['d' => ['e' => $one]], 'token' => ['deep' => 'kept?']]; $m = new ReflectionMethod(${W}::class, 'without'); echo json_encode([$in, $m->invoke(null, $in), count(${W}::FIELDS)]);`]))
+  const [input, clean, fields] = JSON.parse(readFileSync(file, 'utf8'))
+  eq(`old input without the ${fields} secret fields, at every depth`, JSON.parse(jsonEncode((await from(JSON.stringify(input))).oldInput())), clean)
+}
 eq('no boundary', (await from(up, { 'content-type': 'multipart/form-data' })).all.size, 0)
 eq('query without ?', [(await from('{}', {}, { url: '/a=1' })).all.size, (await from('{}', {}, { url: '?a=1' })).input('a')], [0, '1'])
 // Accept

@@ -3,7 +3,7 @@ import { RealAttachment } from '../attachment.js'
 import { DbRule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\Purchasing\SupplierInvoiceController@store#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:395
+/** Admin\Purchasing\SupplierInvoiceController@store#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:396
  * في المصدر: $bid، $request->input، $this->natureRules */
 export const store = (p: { context: 'default' | 'supplier'; bid: Id; id: Id }): RuleSet => {
   switch (p.context) {
@@ -100,7 +100,7 @@ export const store = (p: { context: 'default' | 'supplier'; bid: Id; id: Id }): 
   }
 }
 
-/** Admin\Purchasing\SupplierInvoiceController@storeStock#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:530 */
+/** Admin\Purchasing\SupplierInvoiceController@storeStock#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:531 */
 export const storeStock = (): RuleSet => ({
   rules: {
     'supplier_id': ['required', 'integer'],
@@ -142,7 +142,7 @@ export const storeStock = (): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@approve#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:612
+/** Admin\Purchasing\SupplierInvoiceController@approve#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:613
  * في المصدر: $this->natureRules */
 export const approve = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -157,7 +157,7 @@ export const approve = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@reject#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:674 */
+/** Admin\Purchasing\SupplierInvoiceController@reject#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:675 */
 export const reject = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
@@ -168,7 +168,7 @@ export const reject = (): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@cancel#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:696 */
+/** Admin\Purchasing\SupplierInvoiceController@cancel#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:697 */
 export const cancel = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
@@ -179,7 +179,7 @@ export const cancel = (): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@pay#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:755 */
+/** Admin\Purchasing\SupplierInvoiceController@pay#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:756 */
 export const pay = (): RuleSet => ({
   rules: {
     amount: ['required', 'numeric', 'min:0.001'],
@@ -193,14 +193,14 @@ export const pay = (): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@pay#2 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:777 */
+/** Admin\Purchasing\SupplierInvoiceController@pay#2 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:778 */
 export const pay2 = (): RuleSet => ({
   rules: {
     bank_account_id: ['nullable', 'integer'],
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@reversePayment#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:943 */
+/** Admin\Purchasing\SupplierInvoiceController@reversePayment#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:944 */
 export const reversePayment = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],
@@ -211,7 +211,7 @@ export const reversePayment = (): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierInvoiceController@saudPayAtApproval#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:965 */
+/** Admin\Purchasing\SupplierInvoiceController@saudPayAtApproval#1 — app/Http/Controllers/Admin/Purchasing/SupplierInvoiceController.php:966 */
 export const saudPayAtApproval = (): RuleSet => ({
   rules: {
     pay_now: ['nullable', 'boolean'],

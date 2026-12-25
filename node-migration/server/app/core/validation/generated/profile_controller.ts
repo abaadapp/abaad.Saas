@@ -3,7 +3,7 @@ import { PlatformEmailDomain } from '../app_rules.js'
 import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** ProfileController@update#1 — app/Http/Controllers/ProfileController.php:59 */
+/** ProfileController@update#1 — app/Http/Controllers/ProfileController.php:60 */
 export const update = (): RuleSet => ({
   rules: {
     phone: ['nullable', 'string', 'max:50'],
@@ -11,7 +11,7 @@ export const update = (): RuleSet => ({
   },
 })
 
-/** ProfileController@update#2 — app/Http/Controllers/ProfileController.php:75
+/** ProfileController@update#2 — app/Http/Controllers/ProfileController.php:76
  * في المصدر: $user->id، $user->usesCrm، $request->input، $user->email */
 export const update2 = (p: { context: 'merchant' | 'platform-new-email'; userId: Id }): RuleSet => {
   switch (p.context) {

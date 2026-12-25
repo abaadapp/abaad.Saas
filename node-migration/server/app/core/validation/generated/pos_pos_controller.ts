@@ -3,7 +3,7 @@ import { customerPhone } from '../app_rules.js'
 import { Rule } from '../rule.js'
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Pos\PosController@applyCoupon#1 — app/Http/Controllers/Pos/PosController.php:307 */
+/** Pos\PosController@applyCoupon#1 — app/Http/Controllers/Pos/PosController.php:308 */
 export const applyCoupon = (): RuleSet => ({
   rules: {
     code: ['required', 'string', 'max:40'],
@@ -14,7 +14,7 @@ export const applyCoupon = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@checkout#1 — app/Http/Controllers/Pos/PosController.php:366
+/** Pos\PosController@checkout#1 — app/Http/Controllers/Pos/PosController.php:367
  * في المصدر: CustomArrangement::rules، FlowerOrder::rules، FlowerOrder::messages */
 export const checkout = (p: { customOccasions: string[] }): RuleSet => ({
   rules: {
@@ -126,7 +126,7 @@ export const checkout = (p: { customOccasions: string[] }): RuleSet => ({
   },
 })
 
-/** Pos\PosController@hold#1 — app/Http/Controllers/Pos/PosController.php:1171
+/** Pos\PosController@hold#1 — app/Http/Controllers/Pos/PosController.php:1172
  * في المصدر: CustomArrangement::rules */
 export const hold = (): RuleSet => ({
   rules: {
@@ -176,7 +176,7 @@ export const hold = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@storeOccasion#1 — app/Http/Controllers/Pos/PosController.php:1438 */
+/** Pos\PosController@storeOccasion#1 — app/Http/Controllers/Pos/PosController.php:1439 */
 export const storeOccasion = (): RuleSet => ({
   rules: {
     label: ['required', 'string', 'min:2', 'max:40'],
@@ -190,7 +190,7 @@ export const storeOccasion = (): RuleSet => ({
   },
 })
 
-/** Pos\PosController@storeCustomer#1 — app/Http/Controllers/Pos/PosController.php:1458
+/** Pos\PosController@storeCustomer#1 — app/Http/Controllers/Pos/PosController.php:1459
  * في المصدر: Customers::phoneRule، Customers::languageRule */
 export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -202,7 +202,7 @@ export const storeCustomer = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Pos\PosController@outboxStatus#1 — app/Http/Controllers/Pos/PosController.php:1889 */
+/** Pos\PosController@outboxStatus#1 — app/Http/Controllers/Pos/PosController.php:1890 */
 export const outboxStatus = (): RuleSet => ({
   rules: {
     'uuids': ['required', 'array', 'max:100'],

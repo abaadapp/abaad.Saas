@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\Finance\JournalController@store#1 — app/Http/Controllers/Admin/Finance/JournalController.php:131
+/** Admin\Finance\JournalController@store#1 — app/Http/Controllers/Admin/Finance/JournalController.php:132
  * في المصدر: $bid */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -15,7 +15,7 @@ export const store = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\Finance\JournalController@reverse#1 — app/Http/Controllers/Admin/Finance/JournalController.php:231 */
+/** Admin\Finance\JournalController@reverse#1 — app/Http/Controllers/Admin/Finance/JournalController.php:232 */
 export const reverse = (): RuleSet => ({
   rules: {
     reason: ['nullable', 'string', 'max:200'],

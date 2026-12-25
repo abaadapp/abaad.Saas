@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Payroll\EndOfServiceController@settle#1 — app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:67 */
+/** Admin\Payroll\EndOfServiceController@settle#1 — app/Http/Controllers/Admin/Payroll/EndOfServiceController.php:68 */
 export const settle = (): RuleSet => ({
   rules: {
     user_id: ['required', 'integer'],

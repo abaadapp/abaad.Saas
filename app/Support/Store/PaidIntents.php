@@ -5,6 +5,7 @@ namespace App\Support\Store;
 use App\Models\Business;
 use App\Models\Order;
 use App\Models\StorePaymentIntent;
+use App\Support\CouponLimits;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -49,13 +50,24 @@ final class PaidIntents
                     return null;
                 }
 
+                // ورُدّ مالُها كلُّه قبل أن يُنشأ طلبُها: لا بضاعةَ تخرج ولا قيدَ يُكتب على مالٍ عاد
+                if (IntentRefunds::wholeBack($locked)) {
+                    IntentRefunds::stamp($locked);
+                    $locked->save();
+                    CouponLimits::releaseReservation($locked);
+
+                    return null;
+                }
+
                 $business = Business::find($locked->business_id);
                 if ($business === null) {
                     return null;
                 }
 
                 $order = WebCheckout::place($business, (array) $locked->payload, (string) $locked->lang, paid: true, intent: $locked);
-                $locked->fill(['order_id' => $order->id, 'error' => null])->save();
+                $locked->fill(['order_id' => $order->id, 'error' => null]);
+                IntentRefunds::stamp($locked);
+                $locked->save();
 
                 return $order;
             });

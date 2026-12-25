@@ -7,6 +7,7 @@ use App\Models\StorePaymentIntent;
 use App\Support\Contention;
 use App\Support\CouponLimits;
 use App\Support\PaymentLinks;
+use App\Support\Store\IntentRefunds;
 use App\Support\Store\PaidIntents;
 use App\Support\Store\Paymob;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -72,6 +73,20 @@ class PaymobController extends Controller
         $flag = fn (string $key) => filter_var(data_get($obj, $key), FILTER_VALIDATE_BOOL);
 
         /*
+         * ═══ وعمليّةٌ لها أصلٌ ردٌّ لا دفعة ═══
+         *
+         * Paymob تكتب الردَّ والإلغاءَ عمليّةً جديدةً ناجحةً على الطلب نفسِه، مبلغُها ما رُدّ
+         * و`is_refunded` فيها كاذبة. فردٌّ كاملٌ على نيّةٍ لم تُسجَّل دفعتُها كان يُنشئ طلبًا
+         * مدفوعًا. والاستلامُ (`is_capture`) أصلُه إذنٌ لا دفعة: هو القبض.
+         */
+        if ($flag('has_parent_transaction') && ! $flag('is_capture')
+            && trim((string) data_get($obj, 'id', '')) !== (string) $intent->provider_transaction_id) {
+            IntentRefunds::record($intent, $obj, $flag);
+
+            return response('ok', 200);
+        }
+
+        /*
          * ═══ و«نجحت» وحدَها لا تعني أنّ المالَ صار لصاحب المحلّ ═══
          *
          * كان هذا البابُ يسأل `success` ولا شيءَ غيرَها. و Paymob لا ترسل
@@ -126,18 +141,10 @@ class PaymobController extends Controller
              * وتكرارُ الإشعار لا يُكرّر شيئًا: كتابةُ القيمة نفسِها، وصفُّ
              * الجرس بمعرّف النيّة لا يتعدّد.
              */
-            if ($flag('is_refunded')) {
-                $back = (int) data_get($obj, 'amount_cents', 0);
-                $paid = (int) round(((float) $intent->amount) * 1000);
+            if ($flag('is_refunded') || $flag('is_voided')) {
+                IntentRefunds::mark($intent, $obj, $flag('is_refunded'));
 
-                $intent->forceFill([
-                    'refund_status' => StorePaymentIntent::REFUND_SENT,
-                    'refunded_at' => $intent->refunded_at ?? now(),
-                    'refund_error' => $back > 0 && $back < $paid
-                        // وإرجاعٌ جزئيٌّ لا يُقرأ ردًّا كاملًا — ولا يردّ فرصةَ الكوبون
-                        ? 'استُرجع جزءٌ من الدفعة عبر البوّابة'
-                        : 'استُرجعت الدفعةُ عبر البوّابة',
-                ])->save();
+                return response('ok', 200);
             }
 
             /*
@@ -187,7 +194,7 @@ class PaymobController extends Controller
             return response('ok', 200);
         }
 
-        $this->settle($intent, (string) data_get($obj, 'id', ''));
+        $this->settle($intent, (string) data_get($obj, 'id', ''), (string) data_get($obj, 'created_at', ''));
 
         return response('ok', 200);
     }
@@ -213,26 +220,30 @@ class PaymobController extends Controller
      * تُعيد الإرسال، وإشعاران متقاربان يمرّان من الفحص معًا فيُنشأ للطلب
      * الواحد طلبان ويُخصم المخزونُ مرّتين.
      */
-    private function settle(StorePaymentIntent $intent, string $transactionId): void
+    private function settle(StorePaymentIntent $intent, string $transactionId, string $paidAt = ''): void
     {
-        $claimed = Contention::attemptOr(fn () => StorePaymentIntent::where('id', $intent->id)
-            ->whereNull('provider_transaction_id')
-            ->update([
-                'provider_transaction_id' => $transactionId,
-                'status' => StorePaymentIntent::PAID,
-                'paid_at' => now(),
-            ]), function (UniqueConstraintViolationException $e) use ($transactionId) {
-                /*
-                 * سبقَنا إشعارٌ بالمعرّف نفسِه إلى نيّةٍ أخرى — وهو نجاحٌ لا خطأ، والشاهدُ صفُّها
-                 * لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ كذلك، فيُردّ على Paymob بنجاحٍ لا تعيد
-                 * بعده والدفعةُ لم تُثبت. فما سواه يصعد بسببه، وتعيده Paymob.
-                 */
-                if (! StorePaymentIntent::where('provider_transaction_id', $transactionId)->exists()) {
-                    throw $e;
-                }
+        $claimed = Contention::attemptOr(function () use ($intent, $transactionId, $paidAt) {
+            IntentRefunds::before($intent, $paidAt);
 
-                return null;
-            });
+            return StorePaymentIntent::where('id', $intent->id)
+                ->whereNull('provider_transaction_id')
+                ->update([
+                    'provider_transaction_id' => $transactionId,
+                    'status' => StorePaymentIntent::PAID,
+                    'paid_at' => now(),
+                ]);
+        }, function (UniqueConstraintViolationException $e) use ($transactionId) {
+            /*
+             * سبقَنا إشعارٌ بالمعرّف نفسِه إلى نيّةٍ أخرى — وهو نجاحٌ لا خطأ، والشاهدُ صفُّها
+             * لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ كذلك، فيُردّ على Paymob بنجاحٍ لا تعيد
+             * بعده والدفعةُ لم تُثبت. فما سواه يصعد بسببه، وتعيده Paymob.
+             */
+            if (! StorePaymentIntent::where('provider_transaction_id', $transactionId)->exists()) {
+                throw $e;
+            }
+
+            return null;
+        });
 
         if ($claimed === null) {
             return;

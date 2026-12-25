@@ -3,14 +3,14 @@ A-adjustments-branch	admin_a فرع 1 /admin/inventory/adjustments [HTML] ⇒ 20
 A-adjustments-branch	admin_a فرع 1 /admin/inventory/adjustments [XHR] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 1 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 1 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
-A-adjustments-branch	admin_a فرع 193 /admin/inventory/adjustments [HTML] ⇒ 200	ok
-A-adjustments-branch	admin_a فرع 193 /admin/inventory/adjustments [XHR] ⇒ 200	ok
-A-adjustments-branch	admin_a فرع 193 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
-A-adjustments-branch	admin_a فرع 193 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 2 /admin/inventory/adjustments [HTML] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 2 /admin/inventory/adjustments [XHR] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 2 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع 2 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
+A-adjustments-branch	admin_a فرع 323 /admin/inventory/adjustments [HTML] ⇒ 200	ok
+A-adjustments-branch	admin_a فرع 323 /admin/inventory/adjustments [XHR] ⇒ 200	ok
+A-adjustments-branch	admin_a فرع 323 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
+A-adjustments-branch	admin_a فرع 323 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع all /admin/inventory/adjustments [HTML] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع all /admin/inventory/adjustments [XHR] ⇒ 200	ok
 A-adjustments-branch	admin_a فرع all /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
@@ -127,14 +127,14 @@ D-addons-branch	admin_a فرع 1 /admin/addons [HTML] ⇒ 200	ok
 D-addons-branch	admin_a فرع 1 /admin/addons [XHR] ⇒ 200	ok
 D-addons-branch	admin_a فرع 1 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 D-addons-branch	admin_a فرع 1 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
-D-addons-branch	admin_a فرع 193 /admin/addons [HTML] ⇒ 200	ok
-D-addons-branch	admin_a فرع 193 /admin/addons [XHR] ⇒ 200	ok
-D-addons-branch	admin_a فرع 193 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
-D-addons-branch	admin_a فرع 193 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 D-addons-branch	admin_a فرع 2 /admin/addons [HTML] ⇒ 200	ok
 D-addons-branch	admin_a فرع 2 /admin/addons [XHR] ⇒ 200	ok
 D-addons-branch	admin_a فرع 2 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 D-addons-branch	admin_a فرع 2 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
+D-addons-branch	admin_a فرع 323 /admin/addons [HTML] ⇒ 200	ok
+D-addons-branch	admin_a فرع 323 /admin/addons [XHR] ⇒ 200	ok
+D-addons-branch	admin_a فرع 323 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
+D-addons-branch	admin_a فرع 323 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 D-addons-branch	admin_a فرع all /admin/addons [HTML] ⇒ 200	ok
 D-addons-branch	admin_a فرع all /admin/addons [XHR] ⇒ 200	ok
 D-addons-branch	admin_a فرع all /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
@@ -196,14 +196,14 @@ I-inventory-branch	admin_a فرع 1 /admin/inventory [HTML] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 1 /admin/inventory [XHR] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 1 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 1 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
-I-inventory-branch	admin_a فرع 193 /admin/inventory [HTML] ⇒ 200	ok
-I-inventory-branch	admin_a فرع 193 /admin/inventory [XHR] ⇒ 200	ok
-I-inventory-branch	admin_a فرع 193 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
-I-inventory-branch	admin_a فرع 193 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 2 /admin/inventory [HTML] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 2 /admin/inventory [XHR] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 2 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 I-inventory-branch	admin_a فرع 2 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
+I-inventory-branch	admin_a فرع 323 /admin/inventory [HTML] ⇒ 200	ok
+I-inventory-branch	admin_a فرع 323 /admin/inventory [XHR] ⇒ 200	ok
+I-inventory-branch	admin_a فرع 323 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
+I-inventory-branch	admin_a فرع 323 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 I-inventory-branch	admin_a فرع all /admin/inventory [HTML] ⇒ 200	ok
 I-inventory-branch	admin_a فرع all /admin/inventory [XHR] ⇒ 200	ok
 I-inventory-branch	admin_a فرع all /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
@@ -318,14 +318,14 @@ P-products-branch	admin_a فرع 1 /admin/products [HTML] ⇒ 200	ok
 P-products-branch	admin_a فرع 1 /admin/products [XHR] ⇒ 200	ok
 P-products-branch	admin_a فرع 1 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 P-products-branch	admin_a فرع 1 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
-P-products-branch	admin_a فرع 193 /admin/products [HTML] ⇒ 200	ok
-P-products-branch	admin_a فرع 193 /admin/products [XHR] ⇒ 200	ok
-P-products-branch	admin_a فرع 193 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
-P-products-branch	admin_a فرع 193 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 P-products-branch	admin_a فرع 2 /admin/products [HTML] ⇒ 200	ok
 P-products-branch	admin_a فرع 2 /admin/products [XHR] ⇒ 200	ok
 P-products-branch	admin_a فرع 2 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 P-products-branch	admin_a فرع 2 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
+P-products-branch	admin_a فرع 323 /admin/products [HTML] ⇒ 200	ok
+P-products-branch	admin_a فرع 323 /admin/products [XHR] ⇒ 200	ok
+P-products-branch	admin_a فرع 323 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
+P-products-branch	admin_a فرع 323 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 P-products-branch	admin_a فرع all /admin/products [HTML] ⇒ 200	ok
 P-products-branch	admin_a فرع all /admin/products [XHR] ⇒ 200	ok
 P-products-branch	admin_a فرع all /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
@@ -470,134 +470,134 @@ P-products-roles	super /admin/products [HTML] ⇒ 302→/super-admin/dashboard	o
 P-products-roles	super /admin/products [XHR] ⇒ 302→/super-admin/dashboard	ok
 P-products-roles	suspended_a /admin/products [HTML] ⇒ 302→/	ok
 P-products-roles	suspended_a /admin/products [XHR] ⇒ 302→/	ok
-R-addons	مدى null يُقرأ الجميع edit 5117 [HTML] ⇒ 200	ok
-R-addons	مدى null يُقرأ الجميع edit 5117 [XHR] ⇒ 200	ok
-R-addons	مدى null يُقرأ الجميع show 5117 [HTML] ⇒ 200	ok
-R-addons	مدى null يُقرأ الجميع show 5117 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5117 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5117 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5118 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5118 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5125 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 5125 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5117 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5117 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5118 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5118 [XHR] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5125 [HTML] ⇒ 200	ok
-R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 5125 [XHR] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 5167 [HTML] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 5167 [XHR] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 5168 [HTML] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 5168 [XHR] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 5167 [HTML] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 5167 [XHR] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 5168 [HTML] ⇒ 200	ok
-R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 5168 [XHR] ⇒ 200	ok
+R-addons	مدى null يُقرأ الجميع edit 8488 [HTML] ⇒ 200	ok
+R-addons	مدى null يُقرأ الجميع edit 8488 [XHR] ⇒ 200	ok
+R-addons	مدى null يُقرأ الجميع show 8488 [HTML] ⇒ 200	ok
+R-addons	مدى null يُقرأ الجميع show 8488 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8488 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8488 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8489 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8489 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8496 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) edit 8496 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8488 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8488 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8489 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8489 [XHR] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8496 [HTML] ⇒ 200	ok
+R-addons	مدى إضافة «محدّدة» صار «الجميع» (القائمة القديمة) show 8496 [XHR] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 8538 [HTML] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 8538 [XHR] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 8539 [HTML] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) edit 8539 [XHR] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 8538 [HTML] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 8538 [XHR] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 8539 [HTML] ⇒ 200	ok
+R-boutique	F: أجزاء بوتيك (وصفة وإضافة بقطعة أمانة) show 8539 [XHR] ⇒ 200	ok
 R-boutique	F: أجزاء بوتيك create [HTML] ⇒ 200	ok
 R-boutique	F: أجزاء بوتيك create [XHR] ⇒ 200	ok
 R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 create [HTML] ⇒ 200	ok
 R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 create [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 5167 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 5167 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 5168 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 5168 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 5167 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 5167 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 5168 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 5168 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 8538 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 8538 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 8539 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 edit 8539 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 8538 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 8538 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 8539 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 0 show 8539 [XHR] ⇒ 200	ok
 R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 create [HTML] ⇒ 200	ok
 R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 create [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 5167 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 5167 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 5168 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 5168 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 5167 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 5167 [XHR] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 5168 [HTML] ⇒ 200	ok
-R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 5168 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 8538 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 8538 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 8539 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 edit 8539 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 8538 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 8538 [XHR] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 8539 [HTML] ⇒ 200	ok
+R-boutique	F: مستحقّات المكوّنات مفعّلة، الضريبة 1 show 8539 [XHR] ⇒ 200	ok
 R-boutique	admin_b بعلَم boutiques_enabled فقط create [HTML] ⇒ 200	ok
 R-boutique	admin_b بعلَم boutiques_enabled فقط create [XHR] ⇒ 200	ok
-R-boutique	admin_b بعلَم boutiques_enabled فقط edit 5165 [HTML] ⇒ 200	ok
-R-boutique	admin_b بعلَم boutiques_enabled فقط edit 5165 [XHR] ⇒ 200	ok
-R-boutique	admin_b بعلَم boutiques_enabled فقط show 5165 [HTML] ⇒ 200	ok
-R-boutique	admin_b بعلَم boutiques_enabled فقط show 5165 [XHR] ⇒ 200	ok
+R-boutique	admin_b بعلَم boutiques_enabled فقط edit 8536 [HTML] ⇒ 200	ok
+R-boutique	admin_b بعلَم boutiques_enabled فقط edit 8536 [XHR] ⇒ 200	ok
+R-boutique	admin_b بعلَم boutiques_enabled فقط show 8536 [HTML] ⇒ 200	ok
+R-boutique	admin_b بعلَم boutiques_enabled فقط show 8536 [XHR] ⇒ 200	ok
 R-branch	admin_a فرع 1 create [HTML] ⇒ 200	ok
 R-branch	admin_a فرع 1 create [XHR] ⇒ 200	ok
-R-branch	admin_a فرع 1 edit 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع 1 edit 5117 [XHR] ⇒ 200	ok
-R-branch	admin_a فرع 1 show 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع 1 show 5117 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع 1 edit 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع 1 edit 8488 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع 1 show 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع 1 show 8488 [XHR] ⇒ 200	ok
 R-branch	admin_a فرع 2 create [HTML] ⇒ 200	ok
 R-branch	admin_a فرع 2 create [XHR] ⇒ 200	ok
-R-branch	admin_a فرع 2 edit 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع 2 edit 5117 [XHR] ⇒ 200	ok
-R-branch	admin_a فرع 2 show 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع 2 show 5117 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع 2 edit 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع 2 edit 8488 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع 2 show 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع 2 show 8488 [XHR] ⇒ 200	ok
 R-branch	admin_a فرع all create [HTML] ⇒ 200	ok
 R-branch	admin_a فرع all create [XHR] ⇒ 200	ok
-R-branch	admin_a فرع all edit 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع all edit 5117 [XHR] ⇒ 200	ok
-R-branch	admin_a فرع all show 5117 [HTML] ⇒ 200	ok
-R-branch	admin_a فرع all show 5117 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5117 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5117 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5118 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5118 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5128 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar edit 5128 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar show 5117 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar show 5117 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar show 5118 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar show 5118 [XHR] ⇒ 200	ok
-R-descriptions	admin_a ar show 5128 [HTML] ⇒ 200	ok
-R-descriptions	admin_a ar show 5128 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en edit 5117 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en edit 5117 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en edit 5118 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en edit 5118 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en edit 5128 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en edit 5128 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en show 5117 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en show 5117 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en show 5118 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en show 5118 [XHR] ⇒ 200	ok
-R-descriptions	admin_a en show 5128 [HTML] ⇒ 200	ok
-R-descriptions	admin_a en show 5128 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع all edit 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع all edit 8488 [XHR] ⇒ 200	ok
+R-branch	admin_a فرع all show 8488 [HTML] ⇒ 200	ok
+R-branch	admin_a فرع all show 8488 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8488 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8488 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8489 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8489 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8499 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar edit 8499 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar show 8488 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar show 8488 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar show 8489 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar show 8489 [XHR] ⇒ 200	ok
+R-descriptions	admin_a ar show 8499 [HTML] ⇒ 200	ok
+R-descriptions	admin_a ar show 8499 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en edit 8488 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en edit 8488 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en edit 8489 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en edit 8489 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en edit 8499 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en edit 8499 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en show 8488 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en show 8488 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en show 8489 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en show 8489 [XHR] ⇒ 200	ok
+R-descriptions	admin_a en show 8499 [HTML] ⇒ 200	ok
+R-descriptions	admin_a en show 8499 [XHR] ⇒ 200	ok
 R-duplicate-names	create بأسماء مكرّرة [HTML] ⇒ 200	ok
 R-duplicate-names	create بأسماء مكرّرة [XHR] ⇒ 200	ok
 R-duplicate-names	خيارات المكوّنات والأصناف بأسماء مكرّرة [HTML] ⇒ 200	ok
 R-duplicate-names	خيارات المكوّنات والأصناف بأسماء مكرّرة [XHR] ⇒ 200	ok
 R-en	admin_a en create [HTML] ⇒ 200	ok
 R-en	admin_a en create [XHR] ⇒ 200	ok
-R-en	admin_a en edit 5117 [HTML] ⇒ 200	ok
-R-en	admin_a en edit 5117 [XHR] ⇒ 200	ok
-R-en	admin_a en edit 5121 [HTML] ⇒ 200	ok
-R-en	admin_a en edit 5121 [XHR] ⇒ 200	ok
-R-en	admin_a en edit 5125 [HTML] ⇒ 200	ok
-R-en	admin_a en edit 5125 [XHR] ⇒ 200	ok
-R-en	admin_a en edit 5126 [HTML] ⇒ 200	ok
-R-en	admin_a en edit 5126 [XHR] ⇒ 200	ok
-R-en	admin_a en edit 5129 [HTML] ⇒ 200	ok
-R-en	admin_a en edit 5129 [XHR] ⇒ 200	ok
-R-en	admin_a en show 5117 [HTML] ⇒ 200	ok
-R-en	admin_a en show 5117 [XHR] ⇒ 200	ok
-R-en	admin_a en show 5121 [HTML] ⇒ 200	ok
-R-en	admin_a en show 5121 [XHR] ⇒ 200	ok
-R-en	admin_a en show 5125 [HTML] ⇒ 200	ok
-R-en	admin_a en show 5125 [XHR] ⇒ 200	ok
-R-en	admin_a en show 5126 [HTML] ⇒ 200	ok
-R-en	admin_a en show 5126 [XHR] ⇒ 200	ok
-R-en	admin_a en show 5129 [HTML] ⇒ 200	ok
-R-en	admin_a en show 5129 [XHR] ⇒ 200	ok
+R-en	admin_a en edit 8488 [HTML] ⇒ 200	ok
+R-en	admin_a en edit 8488 [XHR] ⇒ 200	ok
+R-en	admin_a en edit 8492 [HTML] ⇒ 200	ok
+R-en	admin_a en edit 8492 [XHR] ⇒ 200	ok
+R-en	admin_a en edit 8496 [HTML] ⇒ 200	ok
+R-en	admin_a en edit 8496 [XHR] ⇒ 200	ok
+R-en	admin_a en edit 8497 [HTML] ⇒ 200	ok
+R-en	admin_a en edit 8497 [XHR] ⇒ 200	ok
+R-en	admin_a en edit 8500 [HTML] ⇒ 200	ok
+R-en	admin_a en edit 8500 [XHR] ⇒ 200	ok
+R-en	admin_a en show 8488 [HTML] ⇒ 200	ok
+R-en	admin_a en show 8488 [XHR] ⇒ 200	ok
+R-en	admin_a en show 8492 [HTML] ⇒ 200	ok
+R-en	admin_a en show 8492 [XHR] ⇒ 200	ok
+R-en	admin_a en show 8496 [HTML] ⇒ 200	ok
+R-en	admin_a en show 8496 [XHR] ⇒ 200	ok
+R-en	admin_a en show 8497 [HTML] ⇒ 200	ok
+R-en	admin_a en show 8497 [XHR] ⇒ 200	ok
+R-en	admin_a en show 8500 [HTML] ⇒ 200	ok
+R-en	admin_a en show 8500 [XHR] ⇒ 200	ok
 R-en	admin_a en show لصنف قسمه جاهز (T5-ALERT0 بلا قسم) [HTML] ⇒ 200	ok
 R-en	admin_a en show لصنف قسمه جاهز (T5-ALERT0 بلا قسم) [XHR] ⇒ 200	ok
 R-en	admin_b en create [HTML] ⇒ 200	ok
 R-en	admin_b en create [XHR] ⇒ 200	ok
-R-en	admin_b en edit 5165 [HTML] ⇒ 200	ok
-R-en	admin_b en edit 5165 [XHR] ⇒ 200	ok
-R-en	admin_b en show 5165 [HTML] ⇒ 200	ok
-R-en	admin_b en show 5165 [XHR] ⇒ 200	ok
+R-en	admin_b en edit 8536 [HTML] ⇒ 200	ok
+R-en	admin_b en edit 8536 [XHR] ⇒ 200	ok
+R-en	admin_b en show 8536 [HTML] ⇒ 200	ok
+R-en	admin_b en show 8536 [XHR] ⇒ 200	ok
 R-en-lexicon-501	create بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 مسمّى أو مطابقة Laravel (501)	ok
 R-en-lexicon-501	edit بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 مسمّى أو مطابقة Laravel (501)	ok
 R-en-lexicon-501	show بالإنجليزيّة لصنفٍ قسمه بلا اسم إنجليزيّ ⇒ 501 مسمّى أو مطابقة Laravel (501)	ok
@@ -607,22 +607,22 @@ R-hides-sales	products+inventory create [HTML] ⇒ 200	ok
 R-hides-sales	products+inventory create [XHR] ⇒ 200	ok
 R-hides-sales	products+orders create [HTML] ⇒ 200	ok
 R-hides-sales	products+orders create [XHR] ⇒ 200	ok
-R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) edit 5117 [HTML] ⇒ 200	ok
-R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) edit 5117 [XHR] ⇒ 200	ok
-R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) show 5117 [HTML] ⇒ 200	ok
-R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) show 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا edit 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا edit 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا show 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا show 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا edit 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا edit 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا show 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا show 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا edit 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا edit 5117 [XHR] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا show 5117 [HTML] ⇒ 200	ok
-R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا show 5117 [XHR] ⇒ 200	ok
+R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) edit 8488 [HTML] ⇒ 200	ok
+R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) edit 8488 [XHR] ⇒ 200	ok
+R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) show 8488 [HTML] ⇒ 200	ok
+R-hides-sales	المنتجات وحدها بلا بوتيك (لا يُحجب شيء) show 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا edit 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا edit 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا show 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products والمتجر يؤوي بوتيكًا show 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا edit 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا edit 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا show 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+inventory والمتجر يؤوي بوتيكًا show 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا edit 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا edit 8488 [XHR] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا show 8488 [HTML] ⇒ 200	ok
+R-hides-sales	موظّف بصلاحيات products+orders والمتجر يؤوي بوتيكًا show 8488 [XHR] ⇒ 200	ok
 R-images-501	create لا يتأثّر [HTML] ⇒ 200	ok
 R-images-501	create لا يتأثّر [XHR] ⇒ 200	ok
 R-images-501	edit: صورة إضافيّة في product_images ⇒ 501 (Laravel 200)	ok
@@ -633,12 +633,12 @@ R-images-501	صنفٌ آخر من المتجر نفسه بلا صورة يُخد
 R-images-501	صنفٌ آخر من المتجر نفسه بلا صورة يُخدَم بالتطابق (show) [XHR] ⇒ 200	ok
 R-isolation	admin_a edit 0 [HTML] ⇒ 404	ok
 R-isolation	admin_a edit 0 [XHR] ⇒ 404	ok
-R-isolation	admin_a edit 005117 [HTML] ⇒ 200	ok
-R-isolation	admin_a edit 005117 [XHR] ⇒ 200	ok
-R-isolation	admin_a edit 05117 [HTML] ⇒ 200	ok
-R-isolation	admin_a edit 05117 [XHR] ⇒ 200	ok
-R-isolation	admin_a edit 5165 [HTML] ⇒ 404	ok
-R-isolation	admin_a edit 5165 [XHR] ⇒ 404	ok
+R-isolation	admin_a edit 008488 [HTML] ⇒ 200	ok
+R-isolation	admin_a edit 008488 [XHR] ⇒ 200	ok
+R-isolation	admin_a edit 08488 [HTML] ⇒ 200	ok
+R-isolation	admin_a edit 08488 [XHR] ⇒ 200	ok
+R-isolation	admin_a edit 8536 [HTML] ⇒ 404	ok
+R-isolation	admin_a edit 8536 [XHR] ⇒ 404	ok
 R-isolation	admin_a edit 9223372036854775807 [HTML] ⇒ 404	ok
 R-isolation	admin_a edit 9223372036854775807 [XHR] ⇒ 404	ok
 R-isolation	admin_a edit 9223372036854775808 [HTML] ⇒ 404	ok
@@ -647,92 +647,92 @@ R-isolation	admin_a edit 999999999 [HTML] ⇒ 404	ok
 R-isolation	admin_a edit 999999999 [XHR] ⇒ 404	ok
 R-isolation	admin_a show 0 [HTML] ⇒ 404	ok
 R-isolation	admin_a show 0 [XHR] ⇒ 404	ok
-R-isolation	admin_a show 005117 [HTML] ⇒ 200	ok
-R-isolation	admin_a show 005117 [XHR] ⇒ 200	ok
-R-isolation	admin_a show 05117 [HTML] ⇒ 200	ok
-R-isolation	admin_a show 05117 [XHR] ⇒ 200	ok
-R-isolation	admin_a show 5165 [HTML] ⇒ 404	ok
-R-isolation	admin_a show 5165 [XHR] ⇒ 404	ok
+R-isolation	admin_a show 008488 [HTML] ⇒ 200	ok
+R-isolation	admin_a show 008488 [XHR] ⇒ 200	ok
+R-isolation	admin_a show 08488 [HTML] ⇒ 200	ok
+R-isolation	admin_a show 08488 [XHR] ⇒ 200	ok
+R-isolation	admin_a show 8536 [HTML] ⇒ 404	ok
+R-isolation	admin_a show 8536 [XHR] ⇒ 404	ok
 R-isolation	admin_a show 9223372036854775807 [HTML] ⇒ 404	ok
 R-isolation	admin_a show 9223372036854775807 [XHR] ⇒ 404	ok
 R-isolation	admin_a show 9223372036854775808 [HTML] ⇒ 404	ok
 R-isolation	admin_a show 9223372036854775808 [XHR] ⇒ 404	ok
 R-isolation	admin_a show 999999999 [HTML] ⇒ 404	ok
 R-isolation	admin_a show 999999999 [XHR] ⇒ 404	ok
-R-isolation	admin_b edit 5117 [HTML] ⇒ 404	ok
-R-isolation	admin_b edit 5117 [XHR] ⇒ 404	ok
-R-isolation	admin_b edit 5165 [HTML] ⇒ 200	ok
-R-isolation	admin_b edit 5165 [XHR] ⇒ 200	ok
-R-isolation	admin_b show 5117 [HTML] ⇒ 404	ok
-R-isolation	admin_b show 5117 [XHR] ⇒ 404	ok
-R-isolation	admin_b show 5165 [HTML] ⇒ 200	ok
-R-isolation	admin_b show 5165 [XHR] ⇒ 200	ok
-R-isolation	admin_f edit 5117 [HTML] ⇒ 404	ok
-R-isolation	admin_f edit 5117 [XHR] ⇒ 404	ok
-R-isolation	admin_f show 5117 [HTML] ⇒ 404	ok
-R-isolation	admin_f show 5117 [XHR] ⇒ 404	ok
+R-isolation	admin_b edit 8488 [HTML] ⇒ 404	ok
+R-isolation	admin_b edit 8488 [XHR] ⇒ 404	ok
+R-isolation	admin_b edit 8536 [HTML] ⇒ 200	ok
+R-isolation	admin_b edit 8536 [XHR] ⇒ 200	ok
+R-isolation	admin_b show 8488 [HTML] ⇒ 404	ok
+R-isolation	admin_b show 8488 [XHR] ⇒ 404	ok
+R-isolation	admin_b show 8536 [HTML] ⇒ 200	ok
+R-isolation	admin_b show 8536 [XHR] ⇒ 200	ok
+R-isolation	admin_f edit 8488 [HTML] ⇒ 404	ok
+R-isolation	admin_f edit 8488 [XHR] ⇒ 404	ok
+R-isolation	admin_f show 8488 [HTML] ⇒ 404	ok
+R-isolation	admin_f show 8488 [XHR] ⇒ 404	ok
 R-isolation-501	admin_a edit 99999999999999999999999999 [HTML] ⇒ Laravel 404 | AdonisJS 501 «غير منقول»: non-decimal product id (shared with other Laravel routes / PHP numeric casts)	ok
 R-isolation-501	admin_a edit 99999999999999999999999999 [XHR] ⇒ Laravel 404 | AdonisJS 501 «غير منقول»: non-decimal product id (shared with other Laravel routes / PHP numeric casts)	ok
 R-isolation-501	admin_a show 99999999999999999999999999 [HTML] ⇒ Laravel 404 | AdonisJS 501 «غير منقول»: non-decimal product id (shared with other Laravel routes / PHP numeric casts)	ok
 R-isolation-501	admin_a show 99999999999999999999999999 [XHR] ⇒ Laravel 404 | AdonisJS 501 «غير منقول»: non-decimal product id (shared with other Laravel routes / PHP numeric casts)	ok
-R-kinds	admin_a alert0 edit 5124 [HTML] ⇒ 200	ok
-R-kinds	admin_a alert0 edit 5124 [XHR] ⇒ 200	ok
-R-kinds	admin_a alert0 show 5124 [HTML] ⇒ 200	ok
-R-kinds	admin_a alert0 show 5124 [XHR] ⇒ 200	ok
-R-kinds	admin_a arabic edit 5129 [HTML] ⇒ 200	ok
-R-kinds	admin_a arabic edit 5129 [XHR] ⇒ 200	ok
-R-kinds	admin_a arabic show 5129 [HTML] ⇒ 200	ok
-R-kinds	admin_a arabic show 5129 [XHR] ⇒ 200	ok
-R-kinds	admin_a deleted edit 5127 [HTML] ⇒ 404	ok
-R-kinds	admin_a deleted edit 5127 [XHR] ⇒ 404	ok
-R-kinds	admin_a deleted show 5127 [HTML] ⇒ 404	ok
-R-kinds	admin_a deleted show 5127 [XHR] ⇒ 404	ok
-R-kinds	admin_a inactive edit 5128 [HTML] ⇒ 200	ok
-R-kinds	admin_a inactive edit 5128 [XHR] ⇒ 200	ok
-R-kinds	admin_a inactive show 5128 [HTML] ⇒ 200	ok
-R-kinds	admin_a inactive show 5128 [XHR] ⇒ 200	ok
-R-kinds	admin_a low edit 5118 [HTML] ⇒ 200	ok
-R-kinds	admin_a low edit 5118 [XHR] ⇒ 200	ok
-R-kinds	admin_a low show 5118 [HTML] ⇒ 200	ok
-R-kinds	admin_a low show 5118 [XHR] ⇒ 200	ok
-R-kinds	admin_a neg edit 5120 [HTML] ⇒ 200	ok
-R-kinds	admin_a neg edit 5120 [XHR] ⇒ 200	ok
-R-kinds	admin_a neg show 5120 [HTML] ⇒ 200	ok
-R-kinds	admin_a neg show 5120 [XHR] ⇒ 200	ok
-R-kinds	admin_a nobranch edit 5122 [HTML] ⇒ 200	ok
-R-kinds	admin_a nobranch edit 5122 [XHR] ⇒ 200	ok
-R-kinds	admin_a nobranch show 5122 [HTML] ⇒ 200	ok
-R-kinds	admin_a nobranch show 5122 [XHR] ⇒ 200	ok
-R-kinds	admin_a normal edit 5117 [HTML] ⇒ 200	ok
-R-kinds	admin_a normal edit 5117 [XHR] ⇒ 200	ok
-R-kinds	admin_a normal show 5117 [HTML] ⇒ 200	ok
-R-kinds	admin_a normal show 5117 [XHR] ⇒ 200	ok
-R-kinds	admin_a out edit 5119 [HTML] ⇒ 200	ok
-R-kinds	admin_a out edit 5119 [XHR] ⇒ 200	ok
-R-kinds	admin_a out show 5119 [HTML] ⇒ 200	ok
-R-kinds	admin_a out show 5119 [XHR] ⇒ 200	ok
-R-kinds	admin_a recipe edit 5126 [HTML] ⇒ 200	ok
-R-kinds	admin_a recipe edit 5126 [XHR] ⇒ 200	ok
-R-kinds	admin_a recipe show 5126 [HTML] ⇒ 200	ok
-R-kinds	admin_a recipe show 5126 [XHR] ⇒ 200	ok
-R-kinds	admin_a service edit 5121 [HTML] ⇒ 200	ok
-R-kinds	admin_a service edit 5121 [XHR] ⇒ 200	ok
-R-kinds	admin_a service show 5121 [HTML] ⇒ 200	ok
-R-kinds	admin_a service show 5121 [XHR] ⇒ 200	ok
-R-kinds	admin_a variants edit 5125 [HTML] ⇒ 200	ok
-R-kinds	admin_a variants edit 5125 [XHR] ⇒ 200	ok
-R-kinds	admin_a variants show 5125 [HTML] ⇒ 200	ok
-R-kinds	admin_a variants show 5125 [XHR] ⇒ 200	ok
-R-kinds	admin_a zerocost edit 5123 [HTML] ⇒ 200	ok
-R-kinds	admin_a zerocost edit 5123 [XHR] ⇒ 200	ok
-R-kinds	admin_a zerocost show 5123 [HTML] ⇒ 200	ok
-R-kinds	admin_a zerocost show 5123 [XHR] ⇒ 200	ok
+R-kinds	admin_a alert0 edit 8495 [HTML] ⇒ 200	ok
+R-kinds	admin_a alert0 edit 8495 [XHR] ⇒ 200	ok
+R-kinds	admin_a alert0 show 8495 [HTML] ⇒ 200	ok
+R-kinds	admin_a alert0 show 8495 [XHR] ⇒ 200	ok
+R-kinds	admin_a arabic edit 8500 [HTML] ⇒ 200	ok
+R-kinds	admin_a arabic edit 8500 [XHR] ⇒ 200	ok
+R-kinds	admin_a arabic show 8500 [HTML] ⇒ 200	ok
+R-kinds	admin_a arabic show 8500 [XHR] ⇒ 200	ok
+R-kinds	admin_a deleted edit 8498 [HTML] ⇒ 404	ok
+R-kinds	admin_a deleted edit 8498 [XHR] ⇒ 404	ok
+R-kinds	admin_a deleted show 8498 [HTML] ⇒ 404	ok
+R-kinds	admin_a deleted show 8498 [XHR] ⇒ 404	ok
+R-kinds	admin_a inactive edit 8499 [HTML] ⇒ 200	ok
+R-kinds	admin_a inactive edit 8499 [XHR] ⇒ 200	ok
+R-kinds	admin_a inactive show 8499 [HTML] ⇒ 200	ok
+R-kinds	admin_a inactive show 8499 [XHR] ⇒ 200	ok
+R-kinds	admin_a low edit 8489 [HTML] ⇒ 200	ok
+R-kinds	admin_a low edit 8489 [XHR] ⇒ 200	ok
+R-kinds	admin_a low show 8489 [HTML] ⇒ 200	ok
+R-kinds	admin_a low show 8489 [XHR] ⇒ 200	ok
+R-kinds	admin_a neg edit 8491 [HTML] ⇒ 200	ok
+R-kinds	admin_a neg edit 8491 [XHR] ⇒ 200	ok
+R-kinds	admin_a neg show 8491 [HTML] ⇒ 200	ok
+R-kinds	admin_a neg show 8491 [XHR] ⇒ 200	ok
+R-kinds	admin_a nobranch edit 8493 [HTML] ⇒ 200	ok
+R-kinds	admin_a nobranch edit 8493 [XHR] ⇒ 200	ok
+R-kinds	admin_a nobranch show 8493 [HTML] ⇒ 200	ok
+R-kinds	admin_a nobranch show 8493 [XHR] ⇒ 200	ok
+R-kinds	admin_a normal edit 8488 [HTML] ⇒ 200	ok
+R-kinds	admin_a normal edit 8488 [XHR] ⇒ 200	ok
+R-kinds	admin_a normal show 8488 [HTML] ⇒ 200	ok
+R-kinds	admin_a normal show 8488 [XHR] ⇒ 200	ok
+R-kinds	admin_a out edit 8490 [HTML] ⇒ 200	ok
+R-kinds	admin_a out edit 8490 [XHR] ⇒ 200	ok
+R-kinds	admin_a out show 8490 [HTML] ⇒ 200	ok
+R-kinds	admin_a out show 8490 [XHR] ⇒ 200	ok
+R-kinds	admin_a recipe edit 8497 [HTML] ⇒ 200	ok
+R-kinds	admin_a recipe edit 8497 [XHR] ⇒ 200	ok
+R-kinds	admin_a recipe show 8497 [HTML] ⇒ 200	ok
+R-kinds	admin_a recipe show 8497 [XHR] ⇒ 200	ok
+R-kinds	admin_a service edit 8492 [HTML] ⇒ 200	ok
+R-kinds	admin_a service edit 8492 [XHR] ⇒ 200	ok
+R-kinds	admin_a service show 8492 [HTML] ⇒ 200	ok
+R-kinds	admin_a service show 8492 [XHR] ⇒ 200	ok
+R-kinds	admin_a variants edit 8496 [HTML] ⇒ 200	ok
+R-kinds	admin_a variants edit 8496 [XHR] ⇒ 200	ok
+R-kinds	admin_a variants show 8496 [HTML] ⇒ 200	ok
+R-kinds	admin_a variants show 8496 [XHR] ⇒ 200	ok
+R-kinds	admin_a zerocost edit 8494 [HTML] ⇒ 200	ok
+R-kinds	admin_a zerocost edit 8494 [XHR] ⇒ 200	ok
+R-kinds	admin_a zerocost show 8494 [HTML] ⇒ 200	ok
+R-kinds	admin_a zerocost show 8494 [XHR] ⇒ 200	ok
 R-movements	حركات بالاسم (سقف 6، فرع غير موجود، حركة باسم قديم، صنف آخر باسم مطابق) [HTML] ⇒ 200	ok
 R-movements	حركات بالاسم (سقف 6، فرع غير موجود، حركة باسم قديم، صنف آخر باسم مطابق) [XHR] ⇒ 200	ok
 R-movements	صنف آخر لا يرى حركات غيره [HTML] ⇒ 200	ok
 R-movements	صنف آخر لا يرى حركات غيره [XHR] ⇒ 200	ok
-R-nondecimal-501	edit " 5117" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
-R-nondecimal-501	edit " 5117" ⇒ Laravel 404 | AdonisJS 404	ok
+R-nondecimal-501	edit " 8488" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
+R-nondecimal-501	edit " 8488" ⇒ Laravel 404 | AdonisJS 404	ok
 R-nondecimal-501	edit "-1" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
 R-nondecimal-501	edit "-1" ⇒ Laravel 404 | AdonisJS 404	ok
 R-nondecimal-501	edit "1.9" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
@@ -745,8 +745,8 @@ R-nondecimal-501	edit "seasons" AdonisJS answers exactly as Laravel (the numeric
 R-nondecimal-501	edit "seasons" ⇒ Laravel 404 | AdonisJS 404	ok
 R-nondecimal-501	edit "xlsx" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
 R-nondecimal-501	edit "xlsx" ⇒ Laravel 404 | AdonisJS 404	ok
-R-nondecimal-501	show " 5117" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
-R-nondecimal-501	show " 5117" ⇒ Laravel 404 | AdonisJS 404	ok
+R-nondecimal-501	show " 8488" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
+R-nondecimal-501	show " 8488" ⇒ Laravel 404 | AdonisJS 404	ok
 R-nondecimal-501	show "-1" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
 R-nondecimal-501	show "-1" ⇒ Laravel 404 | AdonisJS 404	ok
 R-nondecimal-501	show "1.9" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
@@ -759,310 +759,310 @@ R-nondecimal-501	show "seasons" AdonisJS answers exactly as Laravel (the numeric
 R-nondecimal-501	show "seasons" ⇒ Laravel 200 | AdonisJS 404	ok
 R-nondecimal-501	show "xlsx" AdonisJS answers exactly as Laravel (the numeric-id constraint gives the same 404); only 'seasons'/'xlsx' (other Laravel routes not registered here) may be 404	ok
 R-nondecimal-501	show "xlsx" ⇒ Laravel 409 | AdonisJS 404	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 5125 [HTML] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 5125 [XHR] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 5126 [HTML] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 5126 [XHR] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 5125 [HTML] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 5125 [XHR] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 5126 [HTML] ⇒ 200	ok
-R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 5126 [XHR] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 8496 [HTML] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 8496 [XHR] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 8497 [HTML] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف edit 8497 [XHR] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 8496 [HTML] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 8496 [XHR] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 8497 [HTML] ⇒ 200	ok
+R-recipe	وصفات موروثة وخاصّة بمقاس ومكوّن محذوف show 8497 [XHR] ⇒ 200	ok
 R-roles	accountant_a create [HTML] ⇒ 403	ok
 R-roles	accountant_a create [XHR] ⇒ 403	ok
-R-roles	accountant_a edit 5117 [HTML] ⇒ 403	ok
-R-roles	accountant_a edit 5117 [XHR] ⇒ 403	ok
-R-roles	accountant_a show 5117 [HTML] ⇒ 403	ok
-R-roles	accountant_a show 5117 [XHR] ⇒ 403	ok
+R-roles	accountant_a edit 8488 [HTML] ⇒ 403	ok
+R-roles	accountant_a edit 8488 [XHR] ⇒ 403	ok
+R-roles	accountant_a show 8488 [HTML] ⇒ 403	ok
+R-roles	accountant_a show 8488 [XHR] ⇒ 403	ok
 R-roles	admin_a create [HTML] ⇒ 200	ok
 R-roles	admin_a create [XHR] ⇒ 200	ok
-R-roles	admin_a edit 5117 [HTML] ⇒ 200	ok
-R-roles	admin_a edit 5117 [XHR] ⇒ 200	ok
-R-roles	admin_a show 5117 [HTML] ⇒ 200	ok
-R-roles	admin_a show 5117 [XHR] ⇒ 200	ok
+R-roles	admin_a edit 8488 [HTML] ⇒ 200	ok
+R-roles	admin_a edit 8488 [XHR] ⇒ 200	ok
+R-roles	admin_a show 8488 [HTML] ⇒ 200	ok
+R-roles	admin_a show 8488 [XHR] ⇒ 200	ok
 R-roles	admin_b create [HTML] ⇒ 200	ok
 R-roles	admin_b create [XHR] ⇒ 200	ok
-R-roles	admin_b edit 5117 [HTML] ⇒ 404	ok
-R-roles	admin_b edit 5117 [XHR] ⇒ 404	ok
-R-roles	admin_b show 5117 [HTML] ⇒ 404	ok
-R-roles	admin_b show 5117 [XHR] ⇒ 404	ok
+R-roles	admin_b edit 8488 [HTML] ⇒ 404	ok
+R-roles	admin_b edit 8488 [XHR] ⇒ 404	ok
+R-roles	admin_b show 8488 [HTML] ⇒ 404	ok
+R-roles	admin_b show 8488 [XHR] ⇒ 404	ok
 R-roles	admin_c create [HTML] ⇒ 302→/subscription-expired	ok
 R-roles	admin_c create [XHR] ⇒ 302→/subscription-expired	ok
-R-roles	admin_c edit 5117 [HTML] ⇒ 302→/subscription-expired	ok
-R-roles	admin_c edit 5117 [XHR] ⇒ 302→/subscription-expired	ok
-R-roles	admin_c show 5117 [HTML] ⇒ 302→/subscription-expired	ok
-R-roles	admin_c show 5117 [XHR] ⇒ 302→/subscription-expired	ok
+R-roles	admin_c edit 8488 [HTML] ⇒ 302→/subscription-expired	ok
+R-roles	admin_c edit 8488 [XHR] ⇒ 302→/subscription-expired	ok
+R-roles	admin_c show 8488 [HTML] ⇒ 302→/subscription-expired	ok
+R-roles	admin_c show 8488 [XHR] ⇒ 302→/subscription-expired	ok
 R-roles	admin_d create [HTML] ⇒ 302→/	ok
 R-roles	admin_d create [XHR] ⇒ 302→/	ok
-R-roles	admin_d edit 5117 [HTML] ⇒ 302→/	ok
-R-roles	admin_d edit 5117 [XHR] ⇒ 302→/	ok
-R-roles	admin_d show 5117 [HTML] ⇒ 302→/	ok
-R-roles	admin_d show 5117 [XHR] ⇒ 302→/	ok
+R-roles	admin_d edit 8488 [HTML] ⇒ 302→/	ok
+R-roles	admin_d edit 8488 [XHR] ⇒ 302→/	ok
+R-roles	admin_d show 8488 [HTML] ⇒ 302→/	ok
+R-roles	admin_d show 8488 [XHR] ⇒ 302→/	ok
 R-roles	admin_e create [HTML] ⇒ 200	ok
 R-roles	admin_e create [XHR] ⇒ 200	ok
-R-roles	admin_e edit 5117 [HTML] ⇒ 404	ok
-R-roles	admin_e edit 5117 [XHR] ⇒ 404	ok
-R-roles	admin_e show 5117 [HTML] ⇒ 404	ok
-R-roles	admin_e show 5117 [XHR] ⇒ 404	ok
+R-roles	admin_e edit 8488 [HTML] ⇒ 404	ok
+R-roles	admin_e edit 8488 [XHR] ⇒ 404	ok
+R-roles	admin_e show 8488 [HTML] ⇒ 404	ok
+R-roles	admin_e show 8488 [XHR] ⇒ 404	ok
 R-roles	admin_f create [HTML] ⇒ 200	ok
 R-roles	admin_f create [XHR] ⇒ 200	ok
-R-roles	admin_f edit 5117 [HTML] ⇒ 404	ok
-R-roles	admin_f edit 5117 [XHR] ⇒ 404	ok
-R-roles	admin_f show 5117 [HTML] ⇒ 404	ok
-R-roles	admin_f show 5117 [XHR] ⇒ 404	ok
+R-roles	admin_f edit 8488 [HTML] ⇒ 404	ok
+R-roles	admin_f edit 8488 [XHR] ⇒ 404	ok
+R-roles	admin_f show 8488 [HTML] ⇒ 404	ok
+R-roles	admin_f show 8488 [XHR] ⇒ 404	ok
 R-roles	bound_a create [HTML] ⇒ 200	ok
 R-roles	bound_a create [XHR] ⇒ 200	ok
-R-roles	bound_a edit 5117 [HTML] ⇒ 200	ok
-R-roles	bound_a edit 5117 [XHR] ⇒ 200	ok
-R-roles	bound_a show 5117 [HTML] ⇒ 200	ok
-R-roles	bound_a show 5117 [XHR] ⇒ 200	ok
+R-roles	bound_a edit 8488 [HTML] ⇒ 200	ok
+R-roles	bound_a edit 8488 [XHR] ⇒ 200	ok
+R-roles	bound_a show 8488 [HTML] ⇒ 200	ok
+R-roles	bound_a show 8488 [XHR] ⇒ 200	ok
 R-roles	cashier_a create [HTML] ⇒ 403	ok
 R-roles	cashier_a create [XHR] ⇒ 403	ok
-R-roles	cashier_a edit 5117 [HTML] ⇒ 403	ok
-R-roles	cashier_a edit 5117 [XHR] ⇒ 403	ok
-R-roles	cashier_a show 5117 [HTML] ⇒ 403	ok
-R-roles	cashier_a show 5117 [XHR] ⇒ 403	ok
+R-roles	cashier_a edit 8488 [HTML] ⇒ 403	ok
+R-roles	cashier_a edit 8488 [XHR] ⇒ 403	ok
+R-roles	cashier_a show 8488 [HTML] ⇒ 403	ok
+R-roles	cashier_a show 8488 [XHR] ⇒ 403	ok
 R-roles	cashier_b create [HTML] ⇒ 403	ok
 R-roles	cashier_b create [XHR] ⇒ 403	ok
-R-roles	cashier_b edit 5117 [HTML] ⇒ 403	ok
-R-roles	cashier_b edit 5117 [XHR] ⇒ 403	ok
-R-roles	cashier_b show 5117 [HTML] ⇒ 403	ok
-R-roles	cashier_b show 5117 [XHR] ⇒ 403	ok
+R-roles	cashier_b edit 8488 [HTML] ⇒ 403	ok
+R-roles	cashier_b edit 8488 [XHR] ⇒ 403	ok
+R-roles	cashier_b show 8488 [HTML] ⇒ 403	ok
+R-roles	cashier_b show 8488 [XHR] ⇒ 403	ok
 R-roles	delivery_a create [HTML] ⇒ 403	ok
 R-roles	delivery_a create [XHR] ⇒ 403	ok
-R-roles	delivery_a edit 5117 [HTML] ⇒ 403	ok
-R-roles	delivery_a edit 5117 [XHR] ⇒ 403	ok
-R-roles	delivery_a show 5117 [HTML] ⇒ 403	ok
-R-roles	delivery_a show 5117 [XHR] ⇒ 403	ok
+R-roles	delivery_a edit 8488 [HTML] ⇒ 403	ok
+R-roles	delivery_a edit 8488 [XHR] ⇒ 403	ok
+R-roles	delivery_a show 8488 [HTML] ⇒ 403	ok
+R-roles	delivery_a show 8488 [XHR] ⇒ 403	ok
 R-roles	inventory_a create [HTML] ⇒ 200	ok
 R-roles	inventory_a create [XHR] ⇒ 200	ok
-R-roles	inventory_a edit 5117 [HTML] ⇒ 200	ok
-R-roles	inventory_a edit 5117 [XHR] ⇒ 200	ok
-R-roles	inventory_a show 5117 [HTML] ⇒ 200	ok
-R-roles	inventory_a show 5117 [XHR] ⇒ 200	ok
+R-roles	inventory_a edit 8488 [HTML] ⇒ 200	ok
+R-roles	inventory_a edit 8488 [XHR] ⇒ 200	ok
+R-roles	inventory_a show 8488 [HTML] ⇒ 200	ok
+R-roles	inventory_a show 8488 [XHR] ⇒ 200	ok
 R-roles	manager_a create [HTML] ⇒ 200	ok
 R-roles	manager_a create [XHR] ⇒ 200	ok
-R-roles	manager_a edit 5117 [HTML] ⇒ 200	ok
-R-roles	manager_a edit 5117 [XHR] ⇒ 200	ok
-R-roles	manager_a show 5117 [HTML] ⇒ 200	ok
-R-roles	manager_a show 5117 [XHR] ⇒ 200	ok
+R-roles	manager_a edit 8488 [HTML] ⇒ 200	ok
+R-roles	manager_a edit 8488 [XHR] ⇒ 200	ok
+R-roles	manager_a show 8488 [HTML] ⇒ 200	ok
+R-roles	manager_a show 8488 [XHR] ⇒ 200	ok
 R-roles	manualempty_a create [HTML] ⇒ 403	ok
 R-roles	manualempty_a create [XHR] ⇒ 403	ok
-R-roles	manualempty_a edit 5117 [HTML] ⇒ 403	ok
-R-roles	manualempty_a edit 5117 [XHR] ⇒ 403	ok
-R-roles	manualempty_a show 5117 [HTML] ⇒ 403	ok
-R-roles	manualempty_a show 5117 [XHR] ⇒ 403	ok
+R-roles	manualempty_a edit 8488 [HTML] ⇒ 403	ok
+R-roles	manualempty_a edit 8488 [XHR] ⇒ 403	ok
+R-roles	manualempty_a show 8488 [HTML] ⇒ 403	ok
+R-roles	manualempty_a show 8488 [XHR] ⇒ 403	ok
 R-roles	psales create [HTML] ⇒ 403	ok
 R-roles	psales create [XHR] ⇒ 403	ok
-R-roles	psales edit 5117 [HTML] ⇒ 403	ok
-R-roles	psales edit 5117 [XHR] ⇒ 403	ok
-R-roles	psales show 5117 [HTML] ⇒ 403	ok
-R-roles	psales show 5117 [XHR] ⇒ 403	ok
+R-roles	psales edit 8488 [HTML] ⇒ 403	ok
+R-roles	psales edit 8488 [XHR] ⇒ 403	ok
+R-roles	psales show 8488 [HTML] ⇒ 403	ok
+R-roles	psales show 8488 [XHR] ⇒ 403	ok
 R-roles	sales_a create [HTML] ⇒ 200	ok
 R-roles	sales_a create [XHR] ⇒ 200	ok
-R-roles	sales_a edit 5117 [HTML] ⇒ 200	ok
-R-roles	sales_a edit 5117 [XHR] ⇒ 200	ok
-R-roles	sales_a show 5117 [HTML] ⇒ 200	ok
-R-roles	sales_a show 5117 [XHR] ⇒ 200	ok
+R-roles	sales_a edit 8488 [HTML] ⇒ 200	ok
+R-roles	sales_a edit 8488 [XHR] ⇒ 200	ok
+R-roles	sales_a show 8488 [HTML] ⇒ 200	ok
+R-roles	sales_a show 8488 [XHR] ⇒ 200	ok
 R-roles	super create [HTML] ⇒ 302→/super-admin/dashboard	ok
 R-roles	super create [XHR] ⇒ 302→/super-admin/dashboard	ok
-R-roles	super edit 5117 [HTML] ⇒ 302→/super-admin/dashboard	ok
-R-roles	super edit 5117 [XHR] ⇒ 302→/super-admin/dashboard	ok
-R-roles	super show 5117 [HTML] ⇒ 302→/super-admin/dashboard	ok
-R-roles	super show 5117 [XHR] ⇒ 302→/super-admin/dashboard	ok
+R-roles	super edit 8488 [HTML] ⇒ 302→/super-admin/dashboard	ok
+R-roles	super edit 8488 [XHR] ⇒ 302→/super-admin/dashboard	ok
+R-roles	super show 8488 [HTML] ⇒ 302→/super-admin/dashboard	ok
+R-roles	super show 8488 [XHR] ⇒ 302→/super-admin/dashboard	ok
 R-roles	suspended_a create [HTML] ⇒ 302→/	ok
 R-roles	suspended_a create [XHR] ⇒ 302→/	ok
-R-roles	suspended_a edit 5117 [HTML] ⇒ 302→/	ok
-R-roles	suspended_a edit 5117 [XHR] ⇒ 302→/	ok
-R-roles	suspended_a show 5117 [HTML] ⇒ 302→/	ok
-R-roles	suspended_a show 5117 [XHR] ⇒ 302→/	ok
+R-roles	suspended_a edit 8488 [HTML] ⇒ 302→/	ok
+R-roles	suspended_a edit 8488 [XHR] ⇒ 302→/	ok
+R-roles	suspended_a show 8488 [HTML] ⇒ 302→/	ok
+R-roles	suspended_a show 8488 [XHR] ⇒ 302→/	ok
 R-settings	4 منازل create [HTML] ⇒ 200	ok
 R-settings	4 منازل create [XHR] ⇒ 200	ok
-R-settings	4 منازل edit 5117 [HTML] ⇒ 200	ok
-R-settings	4 منازل edit 5117 [XHR] ⇒ 200	ok
-R-settings	4 منازل edit 5118 [HTML] ⇒ 200	ok
-R-settings	4 منازل edit 5118 [XHR] ⇒ 200	ok
-R-settings	4 منازل edit 5124 [HTML] ⇒ 200	ok
-R-settings	4 منازل edit 5124 [XHR] ⇒ 200	ok
-R-settings	4 منازل edit 5125 [HTML] ⇒ 200	ok
-R-settings	4 منازل edit 5125 [XHR] ⇒ 200	ok
-R-settings	4 منازل show 5117 [HTML] ⇒ 200	ok
-R-settings	4 منازل show 5117 [XHR] ⇒ 200	ok
-R-settings	4 منازل show 5118 [HTML] ⇒ 200	ok
-R-settings	4 منازل show 5118 [XHR] ⇒ 200	ok
-R-settings	4 منازل show 5124 [HTML] ⇒ 200	ok
-R-settings	4 منازل show 5124 [XHR] ⇒ 200	ok
-R-settings	4 منازل show 5125 [HTML] ⇒ 200	ok
-R-settings	4 منازل show 5125 [XHR] ⇒ 200	ok
+R-settings	4 منازل edit 8488 [HTML] ⇒ 200	ok
+R-settings	4 منازل edit 8488 [XHR] ⇒ 200	ok
+R-settings	4 منازل edit 8489 [HTML] ⇒ 200	ok
+R-settings	4 منازل edit 8489 [XHR] ⇒ 200	ok
+R-settings	4 منازل edit 8495 [HTML] ⇒ 200	ok
+R-settings	4 منازل edit 8495 [XHR] ⇒ 200	ok
+R-settings	4 منازل edit 8496 [HTML] ⇒ 200	ok
+R-settings	4 منازل edit 8496 [XHR] ⇒ 200	ok
+R-settings	4 منازل show 8488 [HTML] ⇒ 200	ok
+R-settings	4 منازل show 8488 [XHR] ⇒ 200	ok
+R-settings	4 منازل show 8489 [HTML] ⇒ 200	ok
+R-settings	4 منازل show 8489 [XHR] ⇒ 200	ok
+R-settings	4 منازل show 8495 [HTML] ⇒ 200	ok
+R-settings	4 منازل show 8495 [XHR] ⇒ 200	ok
+R-settings	4 منازل show 8496 [HTML] ⇒ 200	ok
+R-settings	4 منازل show 8496 [XHR] ⇒ 200	ok
 R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) create [HTML] ⇒ 200	ok
 R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) create [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5117 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5117 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5118 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5118 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5124 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5124 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5125 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 5125 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5117 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5117 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5118 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5118 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5124 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5124 [XHR] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5125 [HTML] ⇒ 200	ok
-R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 5125 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8488 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8488 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8489 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8489 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8495 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8495 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8496 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) edit 8496 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8488 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8488 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8489 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8489 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8495 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8495 [XHR] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8496 [HTML] ⇒ 200	ok
+R-settings	pos_addons_layout فاسد (يُقرأ شريطًا) show 8496 [XHR] ⇒ 200	ok
 R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) create [HTML] ⇒ 200	ok
 R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) create [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5117 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5117 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5118 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5118 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5124 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5124 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5125 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 5125 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5117 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5117 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5118 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5118 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5124 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5124 [XHR] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5125 [HTML] ⇒ 200	ok
-R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 5125 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8488 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8488 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8489 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8489 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8495 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8495 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8496 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) edit 8496 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8488 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8488 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8489 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8489 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8495 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8495 [XHR] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8496 [HTML] ⇒ 200	ok
+R-settings	الضريبة مطفأة (الصفر يسبق نسبة الصنف) show 8496 [XHR] ⇒ 200	ok
 R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) create [HTML] ⇒ 200	ok
 R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) create [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5117 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5117 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5118 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5118 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5124 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5124 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5125 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 5125 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5117 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5117 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5118 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5118 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5124 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5124 [XHR] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5125 [HTML] ⇒ 200	ok
-R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 5125 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8488 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8488 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8489 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8489 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8495 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8495 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8496 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) edit 8496 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8488 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8488 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8489 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8489 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8495 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8495 [XHR] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8496 [HTML] ⇒ 200	ok
+R-settings	الضريبة مفعّلة بنسبة 7 (صنفٌ بنسبته 5 وأصنافٌ بنسبة المتجر) show 8496 [XHR] ⇒ 200	ok
 R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم create [HTML] ⇒ 200	ok
 R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم create [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5117 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5117 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5118 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5118 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5124 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5124 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5125 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 5125 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5117 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5117 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5118 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5118 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5124 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5124 [XHR] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5125 [HTML] ⇒ 200	ok
-R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 5125 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8488 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8488 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8489 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8489 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8495 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8495 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8496 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم edit 8496 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8488 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8488 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8489 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8489 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8495 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8495 [XHR] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8496 [HTML] ⇒ 200	ok
+R-settings	رمز غير لاتينيّ في الإعداد (يُقرأ OMR) وإضافات بالقسم show 8496 [XHR] ⇒ 200	ok
 R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) create [HTML] ⇒ 200	ok
 R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) create [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5117 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5117 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5118 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5118 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5124 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5124 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5125 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 5125 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5117 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5117 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5118 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5118 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5124 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5124 [XHR] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5125 [HTML] ⇒ 200	ok
-R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 5125 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8488 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8488 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8489 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8489 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8495 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8495 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8496 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) edit 8496 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8488 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8488 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8489 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8489 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8495 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8495 [XHR] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8496 [HTML] ⇒ 200	ok
+R-settings	صفر منازل (تُكتب المنازل التي فيها رقم) show 8496 [XHR] ⇒ 200	ok
 R-settings	عملة AED منزلتان ورمز قبل المبلغ create [HTML] ⇒ 200	ok
 R-settings	عملة AED منزلتان ورمز قبل المبلغ create [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5117 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5117 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5118 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5118 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5124 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5124 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5125 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 5125 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5117 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5117 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5118 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5118 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5124 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5124 [XHR] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5125 [HTML] ⇒ 200	ok
-R-settings	عملة AED منزلتان ورمز قبل المبلغ show 5125 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8488 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8488 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8489 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8489 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8495 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8495 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8496 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ edit 8496 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8488 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8488 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8489 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8489 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8495 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8495 [XHR] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8496 [HTML] ⇒ 200	ok
+R-settings	عملة AED منزلتان ورمز قبل المبلغ show 8496 [XHR] ⇒ 200	ok
 R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ create [HTML] ⇒ 200	ok
 R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ create [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5117 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5117 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5118 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5118 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5124 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5124 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5125 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 5125 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5117 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5117 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5118 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5118 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5124 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5124 [XHR] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5125 [HTML] ⇒ 200	ok
-R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 5125 [XHR] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 5117 [HTML] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 5117 [XHR] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 5125 [HTML] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 5125 [XHR] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 5117 [HTML] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 5117 [XHR] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 5125 [HTML] ⇒ 200	ok
-R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 5125 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8488 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8488 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8489 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8489 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8495 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8495 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8496 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ edit 8496 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8488 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8488 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8489 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8489 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8495 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8495 [XHR] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8496 [HTML] ⇒ 200	ok
+R-settings	عملة SAR بلا منازل عشريّة مختارة (المنزلتان) ورمز بعد المبلغ show 8496 [XHR] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 8488 [HTML] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 8488 [XHR] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 8496 [HTML] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 edit 8496 [XHR] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 8488 [HTML] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 8488 [XHR] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 8496 [HTML] ⇒ 200	ok
+R-settings	عملة أساسيّة في الجدول بسعر 2.5 show 8496 [XHR] ⇒ 200	ok
 R-settings	متجر جديد بلا إعداد (مطفأة) create [HTML] ⇒ 200	ok
 R-settings	متجر جديد بلا إعداد (مطفأة) create [XHR] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) edit 5117 [HTML] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) edit 5117 [XHR] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) edit 5125 [HTML] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) edit 5125 [XHR] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) show 5117 [HTML] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) show 5117 [XHR] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) show 5125 [HTML] ⇒ 200	ok
-R-settings	متجر جديد بلا إعداد (مطفأة) show 5125 [XHR] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) edit 8488 [HTML] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) edit 8488 [XHR] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) edit 8496 [HTML] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) edit 8496 [XHR] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) show 8488 [HTML] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) show 8488 [XHR] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) show 8496 [HTML] ⇒ 200	ok
+R-settings	متجر جديد بلا إعداد (مطفأة) show 8496 [XHR] ⇒ 200	ok
 R-settings	متجر قديم بلا إعداد وبلا نسبة (5) create [HTML] ⇒ 200	ok
 R-settings	متجر قديم بلا إعداد وبلا نسبة (5) create [XHR] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 5117 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 5117 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 5125 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 5125 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 5117 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 5117 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 5125 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 5125 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 8488 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 8488 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 8496 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) edit 8496 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 8488 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 8488 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 8496 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بلا إعداد وبلا نسبة (5) show 8496 [XHR] ⇒ 200	ok
 R-settings	متجر قديم بنسبة عامّة 9 create [HTML] ⇒ 200	ok
 R-settings	متجر قديم بنسبة عامّة 9 create [XHR] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 edit 5117 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 edit 5117 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 edit 5125 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 edit 5125 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 show 5117 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 show 5117 [XHR] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 show 5125 [HTML] ⇒ 200	ok
-R-settings	متجر قديم بنسبة عامّة 9 show 5125 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 edit 8488 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 edit 8488 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 edit 8496 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 edit 8496 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 show 8488 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 show 8488 [XHR] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 show 8496 [HTML] ⇒ 200	ok
+R-settings	متجر قديم بنسبة عامّة 9 show 8496 [XHR] ⇒ 200	ok
 R-shops	admin_b create [HTML] ⇒ 200	ok
 R-shops	admin_b create [XHR] ⇒ 200	ok
-R-shops	admin_b edit 5165 [HTML] ⇒ 200	ok
-R-shops	admin_b edit 5165 [XHR] ⇒ 200	ok
-R-shops	admin_b show 5165 [HTML] ⇒ 200	ok
-R-shops	admin_b show 5165 [XHR] ⇒ 200	ok
+R-shops	admin_b edit 8536 [HTML] ⇒ 200	ok
+R-shops	admin_b edit 8536 [XHR] ⇒ 200	ok
+R-shops	admin_b show 8536 [HTML] ⇒ 200	ok
+R-shops	admin_b show 8536 [XHR] ⇒ 200	ok
 R-shops	admin_c create [HTML] ⇒ 302→/subscription-expired	ok
 R-shops	admin_c create [XHR] ⇒ 302→/subscription-expired	ok
 R-shops	admin_d create [HTML] ⇒ 302→/	ok
@@ -1071,28 +1071,28 @@ R-shops	admin_e create [HTML] ⇒ 200	ok
 R-shops	admin_e create [XHR] ⇒ 200	ok
 R-shops	admin_f create [HTML] ⇒ 200	ok
 R-shops	admin_f create [XHR] ⇒ 200	ok
-R-shops	admin_f edit 5167 [HTML] ⇒ 200	ok
-R-shops	admin_f edit 5167 [XHR] ⇒ 200	ok
-R-shops	admin_f edit 5168 [HTML] ⇒ 200	ok
-R-shops	admin_f edit 5168 [XHR] ⇒ 200	ok
-R-shops	admin_f show 5167 [HTML] ⇒ 200	ok
-R-shops	admin_f show 5167 [XHR] ⇒ 200	ok
-R-shops	admin_f show 5168 [HTML] ⇒ 200	ok
-R-shops	admin_f show 5168 [XHR] ⇒ 200	ok
+R-shops	admin_f edit 8538 [HTML] ⇒ 200	ok
+R-shops	admin_f edit 8538 [XHR] ⇒ 200	ok
+R-shops	admin_f edit 8539 [HTML] ⇒ 200	ok
+R-shops	admin_f edit 8539 [XHR] ⇒ 200	ok
+R-shops	admin_f show 8538 [HTML] ⇒ 200	ok
+R-shops	admin_f show 8538 [XHR] ⇒ 200	ok
+R-shops	admin_f show 8539 [HTML] ⇒ 200	ok
+R-shops	admin_f show 8539 [XHR] ⇒ 200	ok
 R-sold	إجمالي المبيعات يستثني الملغى والمعلّق [HTML] ⇒ 200	ok
 R-sold	إجمالي المبيعات يستثني الملغى والمعلّق [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5169 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5169 [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5170 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5170 [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5171 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) edit 5171 [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5169 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5169 [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5170 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5170 [XHR] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5171 [HTML] ⇒ 200	ok
-R-website-status	admin_e (متجر 5) show 5171 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8540 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8540 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8541 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8541 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8542 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) edit 8542 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8540 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8540 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8541 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8541 [XHR] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8542 [HTML] ⇒ 200	ok
+R-website-status	admin_e (متجر 5) show 8542 [XHR] ⇒ 200	ok
 R-website-status	admin_e create (متجر 5: available) [HTML] ⇒ 200	ok
 R-website-status	admin_e create (متجر 5: available) [XHR] ⇒ 200	ok
 S-stock-feed	accountant_a متصفّح ⇒ 403	ok
@@ -1135,14 +1135,14 @@ T-stocktake-branch	admin_a فرع 1 /admin/inventory/stocktake [HTML] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 1 /admin/inventory/stocktake [XHR] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 1 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 1 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
-T-stocktake-branch	admin_a فرع 193 /admin/inventory/stocktake [HTML] ⇒ 200	ok
-T-stocktake-branch	admin_a فرع 193 /admin/inventory/stocktake [XHR] ⇒ 200	ok
-T-stocktake-branch	admin_a فرع 193 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
-T-stocktake-branch	admin_a فرع 193 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 2 /admin/inventory/stocktake [HTML] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 2 /admin/inventory/stocktake [XHR] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 2 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع 2 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
+T-stocktake-branch	admin_a فرع 323 /admin/inventory/stocktake [HTML] ⇒ 200	ok
+T-stocktake-branch	admin_a فرع 323 /admin/inventory/stocktake [XHR] ⇒ 200	ok
+T-stocktake-branch	admin_a فرع 323 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok
+T-stocktake-branch	admin_a فرع 323 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع all /admin/inventory/stocktake [HTML] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع all /admin/inventory/stocktake [XHR] ⇒ 200	ok
 T-stocktake-branch	admin_a فرع all /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200	ok

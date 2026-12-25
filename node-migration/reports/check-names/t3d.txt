@@ -1,4 +1,4 @@
-# t3d: 2510 فحصًا، 22 ساقطًا
+# t3d: 2510 فحصًا، 0 ساقطًا
 C	refusal writes nothing on either system	ok
 C	refusal writes nothing on either system	ok
 C	refusal writes nothing on either system	ok
@@ -1233,14 +1233,14 @@ R	shop 1 — first return of a redeemed sale pins the basis and gives points bac
 R	shop 1 — first return of a redeemed sale pins the basis and gives points back — same toast	ok
 R	shop 1 — first return of a redeemed sale pins the basis and gives points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 R	shop 1 — first return of a redeemed sale pins the basis and gives points back — undo restores the database exactly	ok
-R	shop 1 — fractional quantity — same error messages	FAIL
+R	shop 1 — fractional quantity — same error messages	ok
 R	shop 1 — fractional quantity — same redirect	ok
 R	shop 1 — fractional quantity — same rows written, column for column	ok
 R	shop 1 — fractional quantity — same status	ok
 R	shop 1 — fractional quantity — same toast	ok
 R	shop 1 — fractional quantity — undo restores the database exactly	ok
 R	shop 1 — fractional quantity: same failing fields	ok
-R	shop 1 — missing quantity — same error messages	FAIL
+R	shop 1 — missing quantity — same error messages	ok
 R	shop 1 — missing quantity — same redirect	ok
 R	shop 1 — missing quantity — same rows written, column for column	ok
 R	shop 1 — missing quantity — same status	ok
@@ -1254,7 +1254,7 @@ R	shop 1 — missing reason — same status	ok
 R	shop 1 — missing reason — same toast	ok
 R	shop 1 — missing reason — undo restores the database exactly	ok
 R	shop 1 — missing reason: same failing fields	ok
-R	shop 1 — negative quantity — same error messages	FAIL
+R	shop 1 — negative quantity — same error messages	ok
 R	shop 1 — negative quantity — same redirect	ok
 R	shop 1 — negative quantity — same rows written, column for column	ok
 R	shop 1 — negative quantity — same status	ok
@@ -1274,42 +1274,42 @@ R	shop 1 — no stored basis: it is derived from the lines — same status	ok
 R	shop 1 — no stored basis: it is derived from the lines — same toast	ok
 R	shop 1 — no stored basis: it is derived from the lines — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 R	shop 1 — no stored basis: it is derived from the lines — undo restores the database exactly	ok
-R	shop 1 — non-numeric quantity — same error messages	FAIL
+R	shop 1 — non-numeric quantity — same error messages	ok
 R	shop 1 — non-numeric quantity — same redirect	ok
 R	shop 1 — non-numeric quantity — same rows written, column for column	ok
 R	shop 1 — non-numeric quantity — same status	ok
 R	shop 1 — non-numeric quantity — same toast	ok
 R	shop 1 — non-numeric quantity — undo restores the database exactly	ok
 R	shop 1 — non-numeric quantity: same failing fields	ok
-R	shop 1 — pieces count too large — same error messages	FAIL
+R	shop 1 — pieces count too large — same error messages	ok
 R	shop 1 — pieces count too large — same redirect	ok
 R	shop 1 — pieces count too large — same rows written, column for column	ok
 R	shop 1 — pieces count too large — same status	ok
 R	shop 1 — pieces count too large — same toast	ok
 R	shop 1 — pieces count too large — undo restores the database exactly	ok
 R	shop 1 — pieces count too large: same failing fields	ok
-R	shop 1 — pieces with an unknown key — same error messages	FAIL
+R	shop 1 — pieces with an unknown key — same error messages	ok
 R	shop 1 — pieces with an unknown key — same redirect	ok
 R	shop 1 — pieces with an unknown key — same rows written, column for column	ok
 R	shop 1 — pieces with an unknown key — same status	ok
 R	shop 1 — pieces with an unknown key — same toast	ok
 R	shop 1 — pieces with an unknown key — undo restores the database exactly	ok
 R	shop 1 — pieces with an unknown key: same failing fields	ok
-R	shop 1 — quantity above 9999 — same error messages	FAIL
+R	shop 1 — quantity above 9999 — same error messages	ok
 R	shop 1 — quantity above 9999 — same redirect	ok
 R	shop 1 — quantity above 9999 — same rows written, column for column	ok
 R	shop 1 — quantity above 9999 — same status	ok
 R	shop 1 — quantity above 9999 — same toast	ok
 R	shop 1 — quantity above 9999 — undo restores the database exactly	ok
 R	shop 1 — quantity above 9999: same failing fields	ok
-R	shop 1 — reason not a string — same error messages	FAIL
+R	shop 1 — reason not a string — same error messages	ok
 R	shop 1 — reason not a string — same redirect	ok
 R	shop 1 — reason not a string — same rows written, column for column	ok
 R	shop 1 — reason not a string — same status	ok
 R	shop 1 — reason not a string — same toast	ok
 R	shop 1 — reason not a string — undo restores the database exactly	ok
 R	shop 1 — reason not a string: same failing fields	ok
-R	shop 1 — reason too long — same error messages	FAIL
+R	shop 1 — reason too long — same error messages	ok
 R	shop 1 — reason too long — same redirect	ok
 R	shop 1 — reason too long — same rows written, column for column	ok
 R	shop 1 — reason too long — same status	ok
@@ -1436,7 +1436,7 @@ R	shop 1 — role suspended_a returns a line — same rows written, column for c
 R	shop 1 — role suspended_a returns a line — same status	ok
 R	shop 1 — role suspended_a returns a line — same toast	ok
 R	shop 1 — role suspended_a returns a line — undo restores the database exactly	ok
-R	shop 1 — settle collected without a method — same error messages	FAIL
+R	shop 1 — settle collected without a method — same error messages	ok
 R	shop 1 — settle collected without a method — same redirect	ok
 R	shop 1 — settle collected without a method — same rows written, column for column	ok
 R	shop 1 — settle collected without a method — same status	ok
@@ -1476,7 +1476,7 @@ R	shop 1 — the tax setting changed since the sale — same rows written, colum
 R	shop 1 — the tax setting changed since the sale — same status	ok
 R	shop 1 — the tax setting changed since the sale — same toast	ok
 R	shop 1 — the tax setting changed since the sale — undo restores the database exactly	ok
-R	shop 1 — unknown settle — same error messages	FAIL
+R	shop 1 — unknown settle — same error messages	ok
 R	shop 1 — unknown settle — same redirect	ok
 R	shop 1 — unknown settle — same rows written, column for column	ok
 R	shop 1 — unknown settle — same status	ok
@@ -1858,14 +1858,14 @@ R	shop 2 — first return of a redeemed sale pins the basis and gives points bac
 R	shop 2 — first return of a redeemed sale pins the basis and gives points back — same toast	ok
 R	shop 2 — first return of a redeemed sale pins the basis and gives points back — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 R	shop 2 — first return of a redeemed sale pins the basis and gives points back — undo restores the database exactly	ok
-R	shop 2 — fractional quantity — same error messages	FAIL
+R	shop 2 — fractional quantity — same error messages	ok
 R	shop 2 — fractional quantity — same redirect	ok
 R	shop 2 — fractional quantity — same rows written, column for column	ok
 R	shop 2 — fractional quantity — same status	ok
 R	shop 2 — fractional quantity — same toast	ok
 R	shop 2 — fractional quantity — undo restores the database exactly	ok
 R	shop 2 — fractional quantity: same failing fields	ok
-R	shop 2 — missing quantity — same error messages	FAIL
+R	shop 2 — missing quantity — same error messages	ok
 R	shop 2 — missing quantity — same redirect	ok
 R	shop 2 — missing quantity — same rows written, column for column	ok
 R	shop 2 — missing quantity — same status	ok
@@ -1879,7 +1879,7 @@ R	shop 2 — missing reason — same status	ok
 R	shop 2 — missing reason — same toast	ok
 R	shop 2 — missing reason — undo restores the database exactly	ok
 R	shop 2 — missing reason: same failing fields	ok
-R	shop 2 — negative quantity — same error messages	FAIL
+R	shop 2 — negative quantity — same error messages	ok
 R	shop 2 — negative quantity — same redirect	ok
 R	shop 2 — negative quantity — same rows written, column for column	ok
 R	shop 2 — negative quantity — same status	ok
@@ -1899,42 +1899,42 @@ R	shop 2 — no stored basis: it is derived from the lines — same status	ok
 R	shop 2 — no stored basis: it is derived from the lines — same toast	ok
 R	shop 2 — no stored basis: it is derived from the lines — the reports (statement, aging, balances, trial balance) are identical to the baisa	ok
 R	shop 2 — no stored basis: it is derived from the lines — undo restores the database exactly	ok
-R	shop 2 — non-numeric quantity — same error messages	FAIL
+R	shop 2 — non-numeric quantity — same error messages	ok
 R	shop 2 — non-numeric quantity — same redirect	ok
 R	shop 2 — non-numeric quantity — same rows written, column for column	ok
 R	shop 2 — non-numeric quantity — same status	ok
 R	shop 2 — non-numeric quantity — same toast	ok
 R	shop 2 — non-numeric quantity — undo restores the database exactly	ok
 R	shop 2 — non-numeric quantity: same failing fields	ok
-R	shop 2 — pieces count too large — same error messages	FAIL
+R	shop 2 — pieces count too large — same error messages	ok
 R	shop 2 — pieces count too large — same redirect	ok
 R	shop 2 — pieces count too large — same rows written, column for column	ok
 R	shop 2 — pieces count too large — same status	ok
 R	shop 2 — pieces count too large — same toast	ok
 R	shop 2 — pieces count too large — undo restores the database exactly	ok
 R	shop 2 — pieces count too large: same failing fields	ok
-R	shop 2 — pieces with an unknown key — same error messages	FAIL
+R	shop 2 — pieces with an unknown key — same error messages	ok
 R	shop 2 — pieces with an unknown key — same redirect	ok
 R	shop 2 — pieces with an unknown key — same rows written, column for column	ok
 R	shop 2 — pieces with an unknown key — same status	ok
 R	shop 2 — pieces with an unknown key — same toast	ok
 R	shop 2 — pieces with an unknown key — undo restores the database exactly	ok
 R	shop 2 — pieces with an unknown key: same failing fields	ok
-R	shop 2 — quantity above 9999 — same error messages	FAIL
+R	shop 2 — quantity above 9999 — same error messages	ok
 R	shop 2 — quantity above 9999 — same redirect	ok
 R	shop 2 — quantity above 9999 — same rows written, column for column	ok
 R	shop 2 — quantity above 9999 — same status	ok
 R	shop 2 — quantity above 9999 — same toast	ok
 R	shop 2 — quantity above 9999 — undo restores the database exactly	ok
 R	shop 2 — quantity above 9999: same failing fields	ok
-R	shop 2 — reason not a string — same error messages	FAIL
+R	shop 2 — reason not a string — same error messages	ok
 R	shop 2 — reason not a string — same redirect	ok
 R	shop 2 — reason not a string — same rows written, column for column	ok
 R	shop 2 — reason not a string — same status	ok
 R	shop 2 — reason not a string — same toast	ok
 R	shop 2 — reason not a string — undo restores the database exactly	ok
 R	shop 2 — reason not a string: same failing fields	ok
-R	shop 2 — reason too long — same error messages	FAIL
+R	shop 2 — reason too long — same error messages	ok
 R	shop 2 — reason too long — same redirect	ok
 R	shop 2 — reason too long — same rows written, column for column	ok
 R	shop 2 — reason too long — same status	ok
@@ -1999,7 +1999,7 @@ R	shop 2 — role cashier_b returns a line — same rows written, column for col
 R	shop 2 — role cashier_b returns a line — same status	ok
 R	shop 2 — role cashier_b returns a line — same toast	ok
 R	shop 2 — role cashier_b returns a line — undo restores the database exactly	ok
-R	shop 2 — settle collected without a method — same error messages	FAIL
+R	shop 2 — settle collected without a method — same error messages	ok
 R	shop 2 — settle collected without a method — same redirect	ok
 R	shop 2 — settle collected without a method — same rows written, column for column	ok
 R	shop 2 — settle collected without a method — same status	ok
@@ -2039,7 +2039,7 @@ R	shop 2 — the tax setting changed since the sale — same rows written, colum
 R	shop 2 — the tax setting changed since the sale — same status	ok
 R	shop 2 — the tax setting changed since the sale — same toast	ok
 R	shop 2 — the tax setting changed since the sale — undo restores the database exactly	ok
-R	shop 2 — unknown settle — same error messages	FAIL
+R	shop 2 — unknown settle — same error messages	ok
 R	shop 2 — unknown settle — same redirect	ok
 R	shop 2 — unknown settle — same rows written, column for column	ok
 R	shop 2 — unknown settle — same status	ok

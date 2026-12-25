@@ -1,8 +1,6 @@
 // مولَّد — كلُّ صنفٍ في النطاق يُسجَّل باسمه
 import './classes/AdoptWhatsAppNumbers.js'
 import './classes/AnswerPendingInstagramEvents.js'
-import './classes/PrintingAudit.js'
-import './classes/PrintingWatch.js'
 import './classes/RecheckWhatsAppOwnBilling.js'
 import './classes/RefreshInstagramTokens.js'
 import './classes/RemindUnpaidInvoices.js'

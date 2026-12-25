@@ -9,11 +9,13 @@ import { db, withCtx } from './ctx.js'
 import { assertTestServer, say, stopper } from './guard.js'
 import { useConfiguredTransport } from './mail.js'
 import { processNext } from './queue_worker.js'
+import { room } from './room.js'
 import { handlers, jobRefusal } from './state.js'
 
 const QUEUES = ['whatsapp', 'default'], SLEEP = 3000, LOCK = 0x43334a42 // «C3JB»
 export async function serve(o: { sleep?: number } = {}): Promise<void> {
   const s = stopper(); let mode = ''
+  room(8) // قفلُ الجلسة، والمهمّةُ ووصلتاها
   await withCtx(async (x) => { mode = await assertTestServer(x, 'ABAAD_NODE_WORKER', ['alone', 'beside']); return 0 })
   const guard = await db.connect() // قفلُ الجلسة يبقى ما بقيت الوصلة، ويسقط بموت العمليّة
   try {

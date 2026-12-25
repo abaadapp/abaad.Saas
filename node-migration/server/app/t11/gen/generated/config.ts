@@ -5,8 +5,6 @@ import { R, F } from '../runtime/index.js'
 export const configs: Record<string, () => any> = {
   "app.env": () => { return F.env("APP_ENV", "production") },
   "filesystems.disks.public.url": () => { return (F.rtrim(F.env("APP_URL", "http://localhost"), "/") + "/storage") },
-  "pos.daily_printing_audit": () => { return R.t(F.env("POS_PRINTING_AUDIT_ENABLED", false)) },
-  "pos.printing_watch_store": () => { return F.env("POS_PRINTING_WATCH_STORE", "file") },
   "whatsapp.language": () => { return F.env("META_WHATSAPP_LANGUAGE", "ar") },
   "app.timezone": () => { return F.env("APP_TIMEZONE", "Asia/Muscat") },
   "whatsapp.verify_token": () => { let _t1: any; return (R.t(_t1 = F.env("META_WHATSAPP_VERIFY_TOKEN")) ? _t1 : F.env("META_WHATSAPP_WEBHOOK_VERIFY_TOKEN")) },

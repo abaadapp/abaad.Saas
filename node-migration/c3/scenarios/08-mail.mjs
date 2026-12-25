@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 // أوامرُ البريد: ما يُرسل ولمن وبأيّ متن (يُلتقط قبل الخروج في الجانبين — لا رسالةَ حقيقيّة)
 const LOW = 'alerts:low-stock', SMART = 'alerts:smart', MON = 'reports:email', SUB = 'subscriptions:notify'
 const mailbox = async (h, ...ids) => { for (const id of ids.length ? ids : [1, 2]) await h.q('update businesses set email=$2 where id=$1', [id, `shop${id}@poc.test`]) }
@@ -83,7 +84,8 @@ export default [
   sub('the-newest-line-decides', async (h) => { await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: '5', access_token: 'x' }); await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: null, access_token: 'x' }); await ends(h, 1, '2026-03-16') }, 1),
   // خطوطٌ ليست خطَّ إشعارات المنصّة العامل: لا تمنع الأمر، ولا نداءَ يخرج (البديلُ فارغ: أيُّ نداءٍ يرمي)
   { ...sub('whatsapp-lines-that-are-not-the-platforms', async (h) => { for (const [i, o] of [{ owner_type: 'business', business_id: 2 }, { purpose: 'orders' }, { status: 'disconnected' }].entries()) await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: '5' + i, access_token: 'x', ...o }); await ends(h, 1, '2026-03-16') }, undefined), env: { C3_HTTP: '[]' } },
-  { ...sub('platform-whatsapp-line', async (h) => { await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: '5', access_token: 'x' }); await ends(h, 1, '2026-03-16') }, 0), nodeOnly: true, debt: { why: 'the platform has an active WhatsApp line: SubscriptionWhatsApp::send belongs to T11 — Node refuses to start, nothing is mailed', node: (d, o, mail) => (o[0].code === 1 && !mail.length ? null : 'must refuse: ' + o[0].out) } },
+  ...(existsSync(new URL('../../server/app/t11/gen/generated/classes/SubscriptionWhatsApp.ts', import.meta.url)) ? [] : [
+  { ...sub('platform-whatsapp-line-without-c16', async (h) => { await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: '5', access_token: 'x' }); await ends(h, 1, '2026-03-16') }, 0), nodeOnly: true, debt: { why: 'the platform has an active WhatsApp line: SubscriptionWhatsApp::send belongs to T11 — Node refuses to start, nothing is mailed', node: (d, o, mail) => (o[0].code === 1 && !mail.length ? null : 'must refuse: ' + o[0].out) } }]),
   sub('dry-with-a-line', async (h) => { await h.ins('whatsapp_connections', { owner_type: 'platform', purpose: 'notifications', status: 'active', phone_number_id: '5', access_token: 'x' }); await ends(h, 1, '2026-03-16') }, 0, { run: [[SUB, '--dry']] }),
   sub('dry', async (h) => { await ends(h, 1, '2026-03-16', { phone: '90001234' }); await ends(h, 2, '2026-03-14', { email: null, phone: '1' }) }, 0, { run: [[SUB, '--dry']] }),
 ]

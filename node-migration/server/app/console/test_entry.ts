@@ -10,8 +10,9 @@ import { setTransport } from './mail.js'
 import { fakePolicies } from './support/policies.js'
 
 const ROOT = new URL('../../', import.meta.url)
-// وساعةُ العمليّة كلِّها: شيفرةُ غيرنا (نسخُ C10) تقرأ Date.now لا ساعةَ الأوامر
-if (process.env.C3_NOW) { freeze(process.env.C3_NOW); const at = now().toMillis(); Date.now = () => at }
+if (process.env.C3_NOW) freeze(process.env.C3_NOW)
+// شيفرةُ C10 تحت النسخ، وكاشُ C16 تحت إنذار الاشتراك، تقرآن Date.now لا ساعةَ الأوامر. ولهذين وحدَهما: مطالباتُ الصور في trash:purge بالساعة الحقيقيّة في الجانبين (time() في PHP)
+if (process.env.C3_NOW && ['backup:run', 'subscriptions:notify'].includes(process.argv[2])) { const at = now().toMillis(); Date.now = () => at }
 if (process.env.C3_POLICIES) fakePolicies(process.env.C3_POLICIES.split(','))
 if (process.env.C3_DNS) setResolver(dnsStub(JSON.parse(process.env.C3_DNS)))
 if (process.env.C3_HTTP) setHttp(httpStub(JSON.parse(process.env.C3_HTTP), (l) => appendFileSync(process.env.C3_HTTP_LOG!, l)))

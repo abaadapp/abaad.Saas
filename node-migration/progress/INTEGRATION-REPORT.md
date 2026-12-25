@@ -100,9 +100,9 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
 
-## Final round (13) — RUNNING, code pinned in the line below, Laravel = `main` 4d959ddb8 (v6.761, deployed)
+## Final round (13) — RUNNING, code `3b93a2cec`, Laravel = `main` 4d959ddb8 (v6.761, deployed)
 
-**Pin:** the commit titled «C13: pin of the final round». It was first started at 10:13 UTC on `24195dc3f` and started again about 15 minutes later, before its long steps, because two server fixes arrived: C15's (a page edge could split a report's titles from their amounts; the amounts were right) and C14's (the lock of the missed-uploads marker was given up after two seconds). Only the second start counts.
+**Pin:** `3b93a2cec` (fourth start, 11:06 UTC). Three earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps; the third after four minutes, for C3's fix (`7f2d946b8`): the scheduler ran out of database connections and stopped in silence at the first minute 25 or 40. The fourth start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
 
 Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
 
@@ -111,7 +111,7 @@ Every step on one commit, in five slots. It is the first round with the four wor
 | Work | By | Proof against Laravel |
 |---|---|---|
 | Scheduler and queue worker for a separate test server: off unless switched on, refuse production, refuse every connection off the machine | C3, merged and wired by C13 | `c3/serve.mjs` 44 of 44 on the merged tree; 35 of 36 entries run, 10 of 11 jobs handled. The one left on each side is permanent deletion, off by the owner's decision |
-| Scheduled WhatsApp and Instagram commands, website lead alert | C13 (C16 is finishing its own version, which will replace it) | 77 scenarios, 0 different |
+| Scheduled WhatsApp and Instagram commands, website lead alert | C16 | 228 scenarios by C16, 0 different; C13's earlier version, 77 scenarios, agreed too |
 | Shop archive (`BuildBusinessArchive`) | C13 | 16 cases, 0 different: 99 Excel sheets byte for byte, 31 PDFs by the owner's rule with 240 amounts equal; 600 random workbooks byte for byte |
 | `images:optimize --apply` and `--backlog` | C13, on C14's code | 21 cases, 416 files byte for byte |
 | `backup:run` | C3 | 10 cases by C13, 54 backups compared by content |

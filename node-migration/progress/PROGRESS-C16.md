@@ -87,7 +87,7 @@
 
    11. **C12 وC5 — حدُّ الطلبات:** أضافه C12 داخل سلسلة المنصّة (`da6e593e5`) بعد أن أبلغتُه بغيابه، فصار يُعدّ مرّتين حيث يُعدّ قبلها: 32 مسارًا لي ومسارُ إرسال C5، **فينخفض الحدُّ إلى نصفه في Node**. أُصلح في موضعٍ واحد: `website/throttle.ts › throttled` يعدّ الطلبَ مرّةً، وحُذف العدُّ الثاني من `crm/controller.ts › send`. واختباري لا يستثني عدّادًا الآن.
 
-   12. **C3 وC13 — التعريفُ واحد:** `COMMANDS` في `t11/gen/commands.ts` بصيغة C13، يقرؤه `console/state.ts` ومجدولُه، ومعه `invoices:remind` في سجلّ C3؛ وشروطُ المواعيد يسألها `whenPasses` من الأصناف نفسها. سيناريوهاتي في `c16/scenarios_commands.mjs` ‏(228) وسيناريوهاتُ C13 في `c16/scenarios_channels.mjs` ‏(77). **وبقي لـC3:** ‏`SubscriptionWhatsApp::{line, statuses, phone, tail, send}` مولَّدةٌ لِـ`subscriptions:notify`: يُزال رفضُ «not ported» وتُنادى.
+   12. **C3 وC13 — التعريفُ واحد:** `COMMANDS` في `t11/gen/commands.ts` يقرؤه `console/state.ts` ومجدولُه. و`subscriptions:notify` عند C3 صار يستعمل `SubscriptionWhatsApp` المولَّد (`dd8b5be54`). السيناريوهات: `c16/scenarios_commands.mjs`.
    13. **C13، C9، C15 — المكتبةُ المشتركة `server/app/runtime/carbon.ts`:** ‏`diffInDays(now(), absolute: false)` في المولَّد كان يصل كائنَ وسيطٍ مسمّى فيُقرأ «صحيحًا»: **فاتورةٌ تستحقّ بعد أيّامٍ تُحسب متأخّرة** (`CustomerInvoice::daysOverdue`)، فيخرج «تأخّرت» مكان «تستحقّ قريبًا». أُصلح، وهو الموضعُ الوحيد في مولَّدي. ومولَّدُ C6 وC15 يمرّره بترتيبه فلا يصيبه. وفي مكتبتي: `Builder::each` كانت ناقصة.
 
 8. **Hooks needed in shared files** (يطبّقها `c16/hooks.py` في نسخة الاختبار):

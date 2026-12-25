@@ -113,9 +113,6 @@
  "support/day_figures.ts": [
   "report:daily"
  ],
- "commands/invoices_remind.ts": [
-  "invoices:remind"
- ],
  "commands/backup_run.ts": [
   "backup:"
  ],

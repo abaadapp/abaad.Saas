@@ -26,12 +26,12 @@ return [
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
         ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp']), 'App\\Support\\Signup\\SignupQuoteWhatsApp::send', 'App\\Support\\Platform\\InvoiceSends::send', $C.'PdfController::platformInvoice', // إرسالا المنصّة: عرضُ التسجيل وفاتورةُ الاشتراك
         'App\\Jobs\\SendWhatsAppMessage::failed', 'App\\Jobs\\SendWebsiteLeadWhatsAppAlert::__construct', 'App\\Jobs\\SendWebsiteLeadWhatsAppAlert::handle', 'App\\Jobs\\SendWebsiteLeadWhatsAppAlert::failed',
-        // C13: أوامرُ واتساب وإنستقرام المجدولة (gen/commands.ts)، وشروطُ مواعيدها
-        ...array_map(fn ($k) => "App\\Console\\Commands\\$k::handle", ['RunWhatsAppCampaigns', 'AdoptWhatsAppNumbers', 'SyncWhatsAppTemplates', 'RecheckWhatsAppOwnBilling', 'RemindUnpaidInvoices', 'SyncWebsiteLeadAlertTemplate', 'RefreshInstagramTokens', 'AnswerPendingInstagramEvents', 'PrintingWatch']),
-        'App\\Jobs\\BuildBusinessArchive::__construct', 'App\\Jobs\\BuildBusinessArchive::handle', 'App\\Jobs\\BuildBusinessArchive::failed', // C13: أرشيفُ المتجر (Archive\Builder وSheets)
-        'App\\Support\\WhatsAppCampaigns::waiting', 'App\\Support\\WhatsAppCampaigns::templatesWaiting', 'App\\Support\\WhatsAppSender::waiting', 'App\\Support\\WhatsAppSender::watching', 'App\\Support\\InstagramPlatform::mode',
-        // نصفُ واتساب في ‎subscriptions:notify‎ (الأمرُ عند C3)، وبابُ تنبيه طلب الموقع
+        // أوامرُ القسم في المجدول (routes/console.php) وشروطُ مواعيدها — gen/commands.ts
+        ...array_map(fn ($c) => "App\\Console\\Commands\\$c::handle", ['RunWhatsAppCampaigns', 'AdoptWhatsAppNumbers', 'RecheckWhatsAppOwnBilling', 'SyncWhatsAppTemplates', 'RefreshInstagramTokens', 'AnswerPendingInstagramEvents', 'RemindUnpaidInvoices', 'SyncWebsiteLeadAlertTemplate']),
+        ...array_map(fn ($m) => "App\\Support\\$m", ['WhatsAppCampaigns::waiting', 'WhatsAppCampaigns::templatesWaiting', 'WhatsAppSender::waiting', 'WhatsAppSender::watching', 'InstagramPlatform::mode']),
+        // نصفُ واتساب في ‎subscriptions:notify‎ (الأمرُ عند C3)
         ...array_map(fn ($m) => "App\\Support\\SubscriptionWhatsApp::$m", ['line', 'statuses', 'send', 'phone', 'tail']), 'App\\Support\\WebsiteLeadWhatsAppAlert::queue',
+        'App\\Jobs\\BuildBusinessArchive::__construct', 'App\\Jobs\\BuildBusinessArchive::handle', 'App\\Jobs\\BuildBusinessArchive::failed', // C13: أرشيفُ المتجر (Archive\Builder وSheets)
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
     'views' => ['instagram.deletion', 'documents.v1.customer-invoice', 'pdf.platform-agreement', 'pdf.platform-document', 'documents.archive.readme', 'emails.new-order', 'emails.website-lead'], // الأخيران: اسمُهما يُختار وقتَ التشغيل (PlatformDocuments::paper). و الثاني: ورقةُ «وصلت دفعتك» في SendWhatsAppMessage,

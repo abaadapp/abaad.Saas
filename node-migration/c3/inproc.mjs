@@ -17,13 +17,14 @@ function parse(def, argv) {
 export function enter(env) {
   for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k]
   Object.assign(process.env, env)
-  freeze(env.C3_NOW); { const at = Date.parse(env.C3_NOW.replace(' ', 'T') + '+04:00'); if (env.C3_NOW) Date.now = () => at } for (const k of Object.keys(P.POLICIES)) P.POLICIES[k] = { ...POLICIES[k] }; if (env.C3_POLICIES) P.fakePolicies(env.C3_POLICIES.split(','))
+  freeze(env.C3_NOW); for (const k of Object.keys(P.POLICIES)) P.POLICIES[k] = { ...POLICIES[k] }; if (env.C3_POLICIES) P.fakePolicies(env.C3_POLICIES.split(','))
   setTransport(async (m) => { appendFileSync(env.C3_MAIL, JSON.stringify(m) + '\n'); if (env.C3_MAIL_FAIL && m.to.includes(env.C3_MAIL_FAIL)) throw new Error('smtp down') })
   if (env.C3_DNS) setResolver(dnsStub(JSON.parse(env.C3_DNS)))
   if (env.C3_HTTP) setHttp(httpStub(JSON.parse(env.C3_HTTP), (l) => appendFileSync(env.C3_HTTP_LOG, l)))
 }
 const opt = (list, n) => { const a = list.find((v) => v.startsWith(`--${n}=`)); return a === undefined ? undefined : Number(a.split('=')[1]) }
 export async function run(args) {
+  if (['backup:run', 'subscriptions:notify'].includes(args.list?.[0])) { const at = Date.parse(process.env.C3_NOW.replace(' ', 'T') + '+04:00'); Date.now = () => at } // كما في test_entry.ts
   let out = '', code = 0, err = ''; const say = (s) => { out += s }; const mute = process.stderr.write; process.stderr.write = (s) => { err += s; return true }
   try {
     if (args.push) for (const s of args.push) { const j = s.kind === 'archive' ? Q.buildBusinessArchive(s.id, s.o) : s.kind === 'purge' ? Q.purgeBusiness(s.id, s.o) : s.kind === 'order-mail' ? Q.newOrderMail(s.to, s.id, s.o) : Q.websiteLeadMail(s.to, s.id, s.inquiry, s.o); await Q.push(db, j) }

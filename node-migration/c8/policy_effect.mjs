@@ -24,7 +24,7 @@ if (flag('compare')) {
 }
 const { loose, print, run } = await import('./runner.mjs'), { default: scenarios, actorsOf } = await import('./scenarios.mjs'), { id, world } = await import('./world.mjs')
 /** كلُّ نونٍ من كلّ قسم؛ وما يضبط السياسةَ بنفسه أو يتزامن لا يُحكم به. ‎--sample=journey/‎: قسمٌ بعينه كاملًا (الرحلاتُ تضبط التقريبَ وحدَه، فلا يُحكم بها عليه) */
-const sample = flag('sample'), EVERY = sample ? { [sample]: 1 } : { 'boutique/': 6, 'cod/': 5, 'cancel/': 4, 'edit/': 4, 'status/': 6 }
+const sample = flag('sample'), EVERY = sample ? Object.fromEntries(sample.split(',').map((p) => [p, 1])) : { 'boutique/': 6, 'cod/': 5, 'cancel/': 4, 'edit/': 4, 'status/': 6 }
 const pick = (id) => Object.entries(EVERY).flatMap(([p, n]) => scenarios(id).filter((d) => d.name.startsWith(p) && !d.anyOrder && !d.node && !d.steps.some((s) => s.parallel) && (sample || !/accounting_policy/.test(String(d.before ?? '')))).filter((_, i) => i % n === 0))
 const out = {}; let bad = 0
 await world(actorsOf(pick({})), async () => {

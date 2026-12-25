@@ -83,7 +83,7 @@ async function once(c, mut) {
     try { out = await Promise.race([work, stop]) } catch (e) { out = ['throws', e.kind ?? e.name, e.status ?? '', e.message.slice(0, 120)] }
     const noise = (s) => s.replace(/"uuid":"[^"]*"|"createdAt":\d+/g, '')
     return createHash('sha1').update(noise(JSON.stringify([out, writes.map(([t, v]) => [t, /insert into jobs/.test(t) ? v.map((y) => (typeof y === 'number' ? 0 : y)) : v])]))).digest('hex')
-  } finally { core.setMut(-1); await client.query('rollback'); if (writes.length) await client.query(RESET) }
+  } finally { core.setMut(-1); await client.query('rollback'); if (writes.length || c.before?.length) await client.query(RESET) /* وما أدخلته تهيئةُ الحالة يدفع التسلسلَ أيضًا */ }
 }
 // ── الحالات: ما قورن بـLaravel نفسُه
 process.env.STOREFRONT_CUSTOM_DOMAINS = 'true'

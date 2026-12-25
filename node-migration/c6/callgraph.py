@@ -29,23 +29,43 @@ def edges(t):
     for p in V:
         if '"'+p+'"' in t or "'"+p+"'" in t: yield ('view',p)
 hand=''.join(open(f).read() for f in glob.glob(I+'*.ts')+glob.glob(I+'render/*.ts'))
-roots=set(edges(hand))
+roots={(c,n) for c,n in edges(hand) if not c.endswith('Controller')}
 for c in re.findall(r"generated/classes/(\w+)\.js",hand):
     for (k,n) in M:
-        if k==c and n and re.search(r'\b'+re.escape(n)+r'\b',hand): roots.add((k,n))
+        if k==c and n and re.search((r'''(\.%s\(|by\('%s'|asks\('%s'|settles\('%s')''' if c.endswith('Controller') else r'\b%s\b').replace('%s',re.escape(n)),hand): roots.add((k,n))
 par={r:None for r in roots}
+# كائنُ صنفٍ ليس نموذجًا لا يُنادى قبل أن يُنشأ: ‎new X(‎ في شيفرةٍ مبلوغة، أو في الشيفرة اليدويّة
+plain={c for c in classes if re.search(r'\bclass \w+ (?!extends)',(M[(c,'')] or '')) and not c.endswith('Controller')}
+ISTAT={(c,n) for n,v in inst.items() for c,_ in v};made=set(re.findall(r'\bnew (\w+)\(',hand));wait=collections.defaultdict(list)
+def born(t,c0):
+    for c in re.findall(r'\bnew (\w+)\(',t):
+        c=c0 if c=='this' else c
+        if c not in made: made.add(c);todo.extend(wait.pop(c,[]))
+    if 'R.new(' in t or 'F.app(' in t:
+        for c in re.findall(r'(?:R\.new|F\.app)\((\w+)',t):
+            if c not in made: made.add(c);todo.extend(wait.pop(c,[]))
+# حواجزُ السياسات غير المتاحة في السجلّ: الدالّةُ تُبلغ وترجع عند سؤالها، فما بعد السؤال وما لا يُبلغ إلّا منه خلف السياسة. ‎--open‎ يرفعها
+POLICY={**{('InvoiceStock',n):'invoice_stock' for n in 'resolve shelfCost issued question cancelled assertWhole moves shelvesOf withoutExempted costDate lockForCancel lockForIssue'.split()},
+ **{('BoutiquePartialReturns',n):'boutique_partial_returns' for n in 'net piecesOf apply plan lockShelvesFirst grossOf needsReturnRules nettedRefusal orderOf'.split()},
+ ('BoutiqueAmountCap','refusal'):'boutique_sale_accrual / boutique_order_scoped_notes'}
+# حوافُّ كاذبة: النصُّ اسمُ نوعٍ أو مفتاحٌ لا نداء
+FALSE={('DocumentRenderer','sale'),('DocumentRenderer','preview'),('DocumentRenderer','latestOrSample'),('DocumentRenderer','website'),('DocumentRenderer','legacy'),('DocumentRenderer','customerInvoiceStrip'),('DocumentRenderer','prepSheetStrip'),('DocumentRenderer','deliveryStrip')}
+OPEN='--open' in __import__('sys').argv;behind=set()
 seen=set();todo=list(roots)
 while todo:
     x=todo.pop()
-    if x in seen: continue
+    if x in seen or x in FALSE: continue
+    if x in POLICY and not OPEN: seen.add(x);continue
+    if x[0] in plain and x in ISTAT and x[0] not in made: wait[x[0]].append(x);continue
     seen.add(x);t=V[x[1]] if x[0]=='view' else M.get(x,'')
+    born(t,x[0])
     if x[0]!='view': # نداءُ الدالّة أختَها
         for n in set(re.findall(r'\bthis\.(\w+)|R\.call\(this, ["\'](\w+)|["\'](\w+)["\']',t)):
             for k in n:
                 if k and (x[0],k) in M and (x[0],k) not in seen: par.setdefault((x[0],k),x);todo.append((x[0],k))
     if 'documents.' in t: # اسمُ القالب يُركَّب من نوعه وتصميمه (DocumentRenderer)
         for p in V:
-            if p.startswith('documents.v1.') and p.count('.')==2 and re.search(r'customer-|credit-note|layout|platform-invoice',p) and ('view',p) not in seen: todo.append(('view',p))
+            if p.startswith('documents.v1.') and p.count('.')==2 and re.search(r'customer-(?!invoice-thermal)|credit-note|layout|platform-invoice',p) and ('view',p) not in seen: todo.append(('view',p))
     for y in edges(t):
         if y not in seen: par.setdefault(y,x); todo.append(y)
     if x[0]!='view':
@@ -73,7 +93,7 @@ for m in hit:
     if k not in seen: miss[k]+=1
 print('CONTROL missed by the graph:',dict(miss))
 import sys
-for q in sys.argv[1:]:
+for q in [a for a in sys.argv[1:] if not a.startswith('--')]:
     c,n=q.split('.',1);x=(c,n);ch=[]
     while x: ch.append('.'.join(x));x=par.get(x)
     print(q,'<-',' <- '.join(ch[1:14]))

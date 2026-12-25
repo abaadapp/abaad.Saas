@@ -8,5 +8,5 @@ S="${1:-}"; bash c6/servers.sh start | tail -1
 cp -r $G $K; back() { rm -rf $G; mv $K $G; unset NODE_OPTIONS; lab "$S" off; bash c6/servers.sh start > /dev/null; }; trap back EXIT
 php c6/transpile.php --mutants > c6/results/mutgen.log 2>&1 || { tail -5 c6/results/mutgen.log; exit 1; }
 node c6/instrument.mjs || exit 1
-export C6_MUT_PORT=$((ABAAD_NODE_PORT + 5600)) ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"
+export C6_MUT_PORT=$((ABAAD_NODE_PORT + 7600)) ABAAD_PAYMOB_BASE="http://127.0.0.1:$((ABAAD_NODE_PORT + 1000))"
 node c6/mutate_all.mjs "$@"

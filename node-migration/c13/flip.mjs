@@ -1,6 +1,6 @@
 // C13 — every condition, operator, written column, statement and shop filter of the named files, flipped one at a time in a running Node; a scenario (auto/scenarios format) must notice.
 //   node c13/flip.mjs --files t5f/transfers.ts,t5b/inventory.ts --scenarios auto/scenarios/transfers.mjs,… [--part 0/2] [--only <text>]     test copy only; the files are put back at the end
-// The flipped copy opens a control port (Node's port + 9000): /set?n= chooses the flip and clears the trace, /hits tells which places the last scenario passed.
+// The flipped copy (the web server's process alone, not `ace` which starts it) opens a control port (Node's port + 9000): /set?n= chooses the flip and clears the trace, /hits tells which places the last scenario passed.
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -11,7 +11,7 @@ import { runScenario } from '../auto/scenario.mjs'
 const POC = resolve(import.meta.dirname, '..'), APP = resolve(POC, 'server/app'), opt = (f, d) => { const i = process.argv.indexOf(f); return i > 0 ? process.argv[i + 1] : d }
 if (APP.startsWith('/home/user')) throw new Error('the working copy is not a test copy')
 const files = opt('--files').split(','), [part, parts] = opt('--part', '0/1').split('/').map(Number), only = opt('--only', ''), PORT = Number(process.env.ABAAD_NODE_PORT) + 9000
-const PRELUDE = `import { createServer as flipServer } from 'node:http'\n;{ const g = globalThis as any; if (!g.M) { g.HITS = new Set<number>(); g.ON = 0; g.M = (n: number) => { g.HITS.add(n); return g.ON === n }; flipServer((q, s) => { const u = new URL(q.url!, 'http://x'); if (u.pathname === '/set') { g.ON = Number(u.searchParams.get('n')); g.HITS.clear() } s.end(JSON.stringify([...g.HITS])) }).listen(${PORT}, '127.0.0.1') } }\n`
+const PRELUDE = `import { createServer as flipServer } from 'node:http'\n;{ const g = globalThis as any; if (!g.M) { g.HITS = new Set<number>(); g.ON = 0; g.M = (n: number) => { g.HITS.add(n); return g.ON === n }; if (/bin.server/.test(process.argv[1] ?? '')) flipServer((q, s) => { const u = new URL(q.url!, 'http://x'); if (u.pathname === '/set') { g.ON = Number(u.searchParams.get('n')); g.HITS.clear() } s.end(JSON.stringify([...g.HITS])) }).listen(${PORT}, '127.0.0.1') } }\n`
 const keep = new Map(files.map((f) => [f, readFileSync(resolve(APP, f))])), put = () => { for (const [f, b] of keep) writeFileSync(resolve(APP, f), b) }
 const restart = () => execFileSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, env: { ...process.env, T4_SESSION_OWNER: 'laravel' }, stdio: 'ignore' })
 const ask = async (p) => (await fetch(`http://127.0.0.1:${PORT}${p}`)).json()

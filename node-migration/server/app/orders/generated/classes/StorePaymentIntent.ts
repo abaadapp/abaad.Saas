@@ -16,6 +16,7 @@ export class StorePaymentIntent extends R.Model {
       paid_at: 'datetime',
       expires_at: 'datetime',
       refunded_at: 'datetime',
+      gateway_returns: 'array',
     },
     defaults: {},
     softDeletes: false,

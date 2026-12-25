@@ -398,6 +398,11 @@ if (want('C')) {
     const added = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c) - before
     check('C', `${label}: six parallel adjustments on six products all write, one number each`, added === 6, { added })
     await dup(label + ' six products'); await trial('C', label + ' six products', 1)
+    // ومثلُها ستّةُ جردٍ معًا: لا يفصل بينها إلّا صفُّ المتجر
+    const counted = Number((await q('select count(*) c from stock_adjustments where business_id = 1'))[0].c)
+    await Promise.all(six.map((pid) => count(A, { branch_id: b1, counts: { [pid]: 7 } }, {})(base0)))
+    const wrote = await q('select number from stock_adjustments where business_id = 1 order by id offset $1', [counted])
+    check('C', `${label}: six parallel stocktakes on six products, one number each`, wrote.length === 6 && new Set(wrote.map((r) => r.number)).size === 6, { wrote: wrote.map((r) => r.number) })
     // الاستعادة
     const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
   }

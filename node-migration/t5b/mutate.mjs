@@ -80,6 +80,7 @@ const MUTANTS = [
   // ── الجرد ──
   M('s01', 't5b/inventory.ts', "const delta = loss ? -counted : counted - book", "const delta = loss ? counted : counted - book", ['S'], 'loss mode adds the counted quantity instead of removing it'),
   M('s02', 't5b/inventory.ts', "if (delta < 0) shortage += Math.abs(delta) * cost; else surplus += delta * cost", "if (delta < 0) shortage += Math.abs(delta) * cost; else shortage += delta * cost", ['S'], 'surplus is booked as a shortage'),
+  M('s05', 't5b/inventory.ts', "    await c.query('select id from businesses where id = $1 for update', [bid])\n    const last", "    const last", ['C'], 'the stocktake numbers without the shop lock'),
   M('s03', 't5b/inventory.ts', "    await T5.lockShelves(c, bid, entries.map(([k]) => idOf(k)))\n", "", ['LO', 'C'], 'the stocktake does not lock the shelves'),
   M('s04', 't5b/inventory.ts', "await request.validateSet(Stock.applyStocktake())", "({ branch_id: request.input('branch_id'), mode: request.input('mode') } as any)", ['S'], 'the stocktake input is not validated'),
   M('s08', 't5b/inventory.ts', "[...counts.entries()]", "[...counts.entries()].sort((a, b) => Number(a[0]) - Number(b[0]))", ['S'], 'the SA numbers follow the product id instead of the order sent'),

@@ -65,6 +65,12 @@ async function side(baseUrl, def) {
   if (def.after) await q(def.after)
   return { replies, said, sessions, rows: await delta(), raw: state.raw(), files: diskDelta(disk, masked), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
 }
+/** أوراقُ البوتيك في صفحته: ‎BoutiqueController::show‎ يرتّبها بالشهر وحده، فورقتا الشهر الواحد يردّهما أيُّ النظامين بأيّ ترتيب. تُرتَّب المتجاورةُ من الشهر نفسه برقمها، وترتيبُ الشهور يُقارَن كما هو */
+export function tiedSheets(rows) {
+  const out = []
+  for (let i = 0; i < rows.length;) { let j = i; while (j < rows.length && rows[j].period === rows[i].period) j++; out.push(...rows.slice(i, j).sort((a, b) => a.id - b.id)); i = j }
+  return out
+}
 const VOLATILE = /^(id|.*_id)$/
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -79,6 +85,7 @@ async function judge(def) {
   // تفصيلُ الاستثناء في ردّ JSON من APP_DEBUG=true في المرجع وحده (لا يخرج في الإنتاج): تُقارَن الحالةُ والرسالة
   for (const r of [...l.replies, ...n.replies].flat()) if (r.status >= 400 && r.json) for (const k of ['exception', 'file', 'line', 'trace']) delete r.json[k]
   for (const r of [...l.replies, ...n.replies].flat()) if (r.json) r.json = JSON.parse(masked(JSON.stringify(r.json)))
+  for (const r of [...l.replies, ...n.replies].flat()) if (r.page?.component === 'Admin/Boutiques/Show' && Array.isArray(r.page.props.history)) r.page.props.history = tiedSheets(r.page.props.history)
   if (def.statusOnly) for (const r of [...l.replies, ...n.replies]) Object.assign(r, { headers: {}, text: '', bytes: 0, page: null, json: null })
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }

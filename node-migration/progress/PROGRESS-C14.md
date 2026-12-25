@@ -1,6 +1,12 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-25 01:42 UTC · code head: this commit, on `migration/integration` `62a022cc9`.
+1. **Updated:** 2026-12-25 · code head: this commit, on `migration/integration` `f9bfd8196`.
+
+   **Round 10 (C13, 12-25): three points.**
+   - Column descriptions in XLSX: C11's reading was right, both were real differences. `hidden`/`collapsed` now follow Laravel (any number but `0`, else only `true`/`TRUE`), and a described column after 16,384 makes the file unreadable, with or without rows and before the size limits. 7,455 files, 0 different.
+   - Can a normal program write it? Not expected: Excel writes `1`, LibreOffice `true`/`false`, both already read correctly, and neither has a column after 16,384. This is from knowledge of the formats, not from files saved by those programs here.
+   - `boutique/صفحتُه`: neighbouring sheets of one month are compared in either order, months in their real order. Checked by changing Node's ORDER BY: either order inside a month passes, months reversed fails. That last check first passed, because all the scenario's sheets were in one month; it now has sheets of two other months.
+   - Full writes suite and all sheet mutants: running at the time of this commit, result in the next one.
 
    **Round 9 (C13, 12-25): both red items fixed.**
    - Sheet reader, `extra-0052`/`extra-0053`: a cell addressed in row 0 (`A0`), new samples of C11's; not spoiled workbooks. No normal spreadsheet program writes such an address, so no merchant file is expected to hold it. Laravel accepts the address, checks the value and leaves the cell out of the table; Node now does the same. 23 more samples of odd addresses found two neighbours, fixed too: `B01` (stretches the table, its value is not read) and `$B1` (refused). 7,005 files, 0 different; the 7 mutants on the changed lines killed (the other 50 not rerun).

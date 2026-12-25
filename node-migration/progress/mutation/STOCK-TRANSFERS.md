@@ -28,3 +28,18 @@ Files: `t5b/inventory.ts`, `t5b/kit.ts`, `t5b/stockcount.ts`, `products/inventor
 | `t5/stock.ts` 19, 22–24, 40, 50, 52 | First shelf row of a product: the unique key gives the same end by the other path. Two at once cannot meet here, the shelf lock comes first |
 | `t5/stock.ts` 42, 48, 73 | No branch, or nothing to move: refused before |
 | `t5/stock.ts` 98–104 (`move`) | Not called by these doors; it belongs to sale, cancel and return, judged by their owners |
+
+## Left alive — transfers (`t5f/transfers.ts`)
+
+| Place | Why nothing changes |
+|---|---|
+| 102, 131, 570, 622 | An empty branch or page number becomes 0 or an empty text, and the next expression answers the same |
+| 384, 395, 398 | The input rule has already refused the same branch twice, a line without quantity and an empty list |
+| 433 | The route's own plan gate answers 403 first; from a supply request, its own gate refuses first |
+| 444 (condition) | Locks more rows than needed, writes nothing |
+| 444 (the lock) | Shows only between two requests: mutant s06 in `t5b/mutate.mjs` |
+| 447 | A missing key is compared with NULL in SQL, which never matches |
+| 506 | `enter` has already answered 403 |
+| 566 | The pattern after it refuses an empty text |
+| 641 | Sending goods writes no ledger entry, so no closed period; settling a difference does, and that branch is killed |
+| 642, 714 (⇒ true) | Only a fault of the database itself would reach it: 500 in both systems, not produced on purpose |

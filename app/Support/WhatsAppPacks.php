@@ -137,7 +137,7 @@ class WhatsAppPacks
 
         return DB::transaction(function () use ($pack) {
             $invoice = Invoice::create([
-                'number' => Billing::nextNumber(),
+                'number' => Billing::nextNumber((int) $pack->business_id),
                 'business_id' => $pack->business_id,
                 'plan_id' => null,
                 'amount' => (float) $pack->amount,

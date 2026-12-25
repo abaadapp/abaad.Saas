@@ -44,6 +44,7 @@ const MUTANTS = [
   M('el03', 'controllers/t2_controller.ts', "if (expectsJson(ctx)) {\n        const message = summary", "if (false as boolean) {\n        const message = summary", ['SCN:expense-lang'], 'a JSON client gets a redirect instead of a 422 for an invalid expense'),
   // ── الجرد المعتمد كما يُشحن (404 للستّة؛ التبويب والتسمية مخفيّان) ──
   M('c01', 't5b/stockcount.ts', "if (!shop?.stockScreenOpen) return json ?", "if (false) return json ?", ['SCN:stockcount'], 'the closed stock-count screen is not answered 404'),
+  // c03 (نصّ flash في الجرد): غيرُ قابلٍ للإثبات في الحالة المشحونة — الأبواب الستّة تردّ 404/403 بلا أيّ flash، وطفرة نصّ الرفض 403 لعميل JSON على stockcount.ts نجت من ملفّ السيناريو كلّه (156 سيناريو): السطر لا يُبلغ في هذه الحالة. إثبات أنّ المقارنة النصّيّة تقتل يقوم على el01–el03 وpg01/sp*/tr*.
   // ── التحويلات بين الفروع (t5f) ──
   M('tr01', 't5f/transfers.ts', "if (status !== S.PENDING) return tt('السند ليس بانتظار الموافقة.')", "if (false as boolean) return tt('السند ليس بانتظار الموافقة.')", ['SCN:transfers'], 'approve/reject no longer require a pending transfer'),
   M('tr02', 't5f/transfers.ts', "if (!P.may(user, A.APPROVE)) return tt('ليست لديك صلاحية الموافقة على النقل.')", "if (false as boolean) return tt('ليست لديك صلاحية الموافقة على النقل.')", ['SCN:transfers'], 'approval without the approve capability'),

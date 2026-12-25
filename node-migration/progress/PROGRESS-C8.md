@@ -6,7 +6,7 @@
 >   Still a dependency, on purpose: C8 runs on the base shops 1, 2, 3, 5 and on C2's large shop 7. `c8/db.sh` seeds C2 itself when shop 7 is missing.
 > - **24 Dec, round 4 (payment links), the two C1 callers, `my/` on a shop host, one reverse, main v6.747:** done; details in this file's history (`4a8287204`).
 
-1. **Updated:** 2026-12-25 11:13 UTC · head: last commit of `migration/c8-orders`.
+1. **Updated:** 2026-12-25 12:15 UTC · head: last commit of `migration/c8-orders`.
 
 2. **Done (verified)** — each number is from a real run against live Laravel.
 
@@ -72,6 +72,7 @@
    - *Order of locks* (`c8/deadlocks.mjs`, new, in `run.sh`): a till holds a shelf, a coupon or the shop, the cancel or correction is made to wait for it, then the till asks for the next lock in its own order. Timing is not left to chance. Nine such cases on both systems and ten crossing pairs of real requests: 0 deadlocks, 0 refusals.
    - **The 21 surviving mutants of 24 Dec:** all judged again with these cases, **21 of 21 killed**. Every condition of the classes involved: `BoutiqueDues` 13 of 13, `Books` 9 of 9, `CollectOnDelivery` 14 of 14, `CustomerInvoices` 9 of 9, `EarnedPointsOnReturn` 5 of 5, `OrderLineRemovals` 6 of 6, lock order 6 of 6 (the shop lock in `giveBack` is hidden from real pairs by timing alone; the held-lock case shows it). Still open and named above: the 3 in `render/eloquent.ts`, and the 2 of the older lock list where a second lock on the same path repeats the first.
    - *Full suite again on the final code* (clean slot, new seeds): services 31,561, access 1,625, pages 3,170, races 248, deadlocks: 0 different. Writes 1,431: 1 differed, **not money**: a guest asking for a file is sent to sign-in with the three security headers by Node and without them by Laravel. That is the owner's decision (ج٤-٩). The runner now **requires** the three with their values there; `export/` and the two new `cod/` cases ran again: 33, 0 different.
+   - *After merging `migration/integration` `c6316b9f0`* (C13's rule for the guest redirect kept, mine dropped), the whole suite once more: services 31,561, access 1,625, pages 3,170, **writes 1,433**, races 248, deadlocks: **0 different**.
    - **Open, not mine and not planned** (its owner's limit, C14): three named 501s that only the closed policies can reach: `boutique_sheet_holds`, the invoice detail and the invoice review. They must be closed before those policies are opened to any shop on Node.
 
 4. **Not complete / debt**

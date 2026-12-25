@@ -62,7 +62,7 @@ async function once(c, mut) {
     for (const s of [c.before ?? []].flat()) await client.query(s)
     core.setMut(mut); core.hits.clear()
     const body = c.body == null ? null : requestAll({ method: 'POST', json: true, body: fromJs(c.body) }), q = new URLSearchParams(c.query ?? '')
-    const req = new Req(ext.fromC1(requestAll({ method: 'GET', query: fromJs(Object.fromEntries(q)) })), {}, c.path, '127.0.0.1', c.cookies ?? {}, null, { host: c.host ?? '127.0.0.1:8000', accept: 'text/html' })
+    const req = new Req(ext.fromC1(requestAll({ method: 'GET', query: fromJs(Object.fromEntries(q)) })), c.cookies ?? {}, c.path, '127.0.0.1', {}, null, { host: c.host ?? '127.0.0.1:8000', accept: 'text/html' })
     req.http = { request: { method: () => (body ? 'POST' : 'GET'), raw: () => '' } }; if (body) req.body_ = ext.fromC1(body)
     const x = { db: spy, tx: true, locale: 'ar', now: NOW, request: req, baseUrl: (c.https ? 'https://' : 'http://') + (c.host ?? '127.0.0.1:8000'), user: c.user ? el.classOf('App\\Models\\User').hydrate(OWNER[c.user]) : null, wrote: new Set(), after: [], session: new Map([['_token', 't']]) }
     let out
@@ -114,7 +114,7 @@ for (const m of mine) {
   appendFileSync(LOG, JSON.stringify({ begin: m, name: LIST[m] }) + '\n')
   const xs = hit.get(m).filter((i) => !shaky.has(i)), step = Math.max(1, Math.floor(xs.length / 60)); let dead = false
   // عيّنةٌ أوّلًا، ثمّ كلُّ ما بقي قبل أن يُقال «نجت»
-  for (const rest of [false, true]) for (let j = 0; j < xs.length && !dead; j++) if ((j % step === 0) !== rest) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
+  for (const rest of [false, true]) for (let j = 0; j < xs.length && !dead; j++) if ((j % step === 0) !== rest) dead = (await once(cases[xs[j]], m)) !== base[xs[j]] && (await once(cases[xs[j]], -1)) === base[xs[j]] /* ولا يُحسب قتلًا ما تبدّل ردُّه من نفسه */
   if (dead) { killed++; gone.push(m) } else alive.push(`${LIST[m]} #${m} (${xs.length})`)
   appendFileSync(LOG, JSON.stringify({ m, dead, name: `${LIST[m]} #${m} (${xs.length})` }) + '\n')
 }

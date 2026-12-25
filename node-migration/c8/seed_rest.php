@@ -26,3 +26,8 @@ $site('w-door', [[$box, 3], [$P['loose'], 1]], false, false); // دُفعت عن
 $charm = Addon::create(['business_id' => 5, 'name' => 'C8 تعليقة فضّة', 'price' => 9, 'active' => true, 'inventory_product_id' => $silver->id, 'inventory_quantity' => 1]);
 if (method_exists($charm, 'products')) { $charm->products()->syncWithoutDetaching([$rose->id]); }
 $put('b-charm', 'خرج للتوصيل', [[$rose, 1, ['addons' => [['addon_id' => $charm->id, 'qty' => 2]]]], [$rose, 2], [$pair, 1]]);
+// أزواجٌ تردّ إلى الرفوف نفسِها بترتيبٍ معكوس (c8/deadlocks.mjs): صنفان، وموادُّ تنسيق، وإضافةٌ وحدها وصنف، ووصفةٌ وصنف؛ وبيعةٌ بنقاطٍ لا رفَّ لها
+$arranged = fn (array $of) => [null, 1, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'components' => array_map(fn ($p) => ['product_id' => $p->id, 'quantity' => 2, 'restockable' => true], $of)]]]; $lonely = [null, 3, ['addon_id' => $bear->id, 'name' => 'C8 دبدوب']];
+foreach (['items' => [[$box, 1], [$stem, 1]], 'addon' => [$lonely, [$stem, 1]], 'recipe' => [[$mixed, 1], [$box, 1]]] as $k => $of) { $sell("w-{$k}1", 'مكتمل', $of); $sell("w-{$k}2", 'مكتمل', array_reverse($of)); }
+$sell('w-parts1', 'مؤكّد', [$arranged([$stem, $box])]); $sell('w-parts2', 'مؤكّد', [$arranged([$box, $stem])]);
+$sell('w-coupon', 'مكتمل', [[$P['loose'], 2]], ['coupon_code' => 'C8CUT']);

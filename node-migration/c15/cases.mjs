@@ -53,6 +53,7 @@ export async function cases(db) {
   await matrix(out, rows, act, add, uid)
   await (await import('./vectors.mjs')).vectors({ rows, ids, add, uid })
   await (await import('./money.mjs')).money({ rows, ids, add, uid })
+  await (await import('./rest.mjs')).rest({ rows, ids, add, uid, act })
   await reached({ rows, ids, act, add, uid, sup, S, A, P, REQ, H, T48 })
   return out
 }

@@ -1,7 +1,7 @@
 // C15 — الطفرات: يُقلب كلُّ شرطٍ في القوالب وبُناة الورق واحدًا واحدًا، ويجب أن يتغيّر ناتجُ حالةٍ واحدةٍ على الأقلّ ممّا يمرّ به.
 //   php c15/transpile.php --mutants --out server/app/pdf/generated-mut ; node c15/mutate.mjs [--only re] [--cases re] [--views] [--verbose]
 // ما بقي حيًّا: إمّا مكافئٌ مسمًّى في mutants-equivalent.json بسببه، وإمّا فشل. وما لا تبلغه حالةٌ يُسرد وحده.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, rmSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
@@ -20,6 +20,9 @@ if (!role) {
   const all = async (r) => (await Promise.all([0, 1, 2, 3].map((i) => run(r, i)))).some((c) => c !== 0) && (console.log('C15-MUT فشل ' + r), await own.drop(), process.exit(1))
   await all('base'); console.log(`الأساس: ${((Date.now() - t0) / 1000).toFixed(0)}ث`); await all('kill')
   const done = [0, 1, 2, 3].flatMap((i) => lines(`${OUT}/kill${i}.jsonl`)), eq = JSON.parse(readFileSync(`${POC}/c15/mutants-equivalent.json`, 'utf8'))
+  // طفرةٌ لا يبلغها إلّا سباقُ وصلتين: تُشغَّل هنا نفسُها على فحصها، ولا تُحسب مقتولةً إلّا إن سقط الفحصُ بها ومرّ بدونها
+  const RACE = { 'PublicDocument::token:100': 'token_race.mjs' }, test = (f, a = []) => spawnSync(process.execPath, ['--no-warnings', `${POC}/c15/${f}`, ...a], { env: { ...process.env, C15_LOAD_MUTANTS: '1' }, encoding: 'utf8' }).status
+  for (const d of done) { const f = RACE[list[d.id]]; if (!d.by && f && test(f) === 0 && test(f, ['--mutant', String(d.id)]) === 1) d.by = f }
   const g = { v: [0, 0, 0, 0], c: [0, 0, 0, 0] }, live = [], un = []
   for (const d of done) { const k = list[d.id].startsWith('view:') ? g.v : g.c, e = eq[list[d.id]]; if (d.by) k[0]++; else if (e) k[1]++; else if (d.tried) { k[2]++; live.push(`${list[d.id]} #${d.id} (${d.tried})`) } else { k[3]++; un.push(`${list[d.id]} #${d.id}`) } }
   writeFileSync(`${OUT}/live.txt`, live.join('\n') + '\n'); writeFileSync(`${OUT}/unreached.txt`, un.join('\n') + '\n')

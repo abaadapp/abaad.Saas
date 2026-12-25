@@ -76,6 +76,7 @@ export const scenarios = (id) => {
   add('r/طلبٌ بصنفين: رأيٌ لكلّ صنف', [open(R('done')), post(R('done'), { rating: 5, comment: 'جميل & <b>', order_item_id: one }), open(R('done')), post(R('done'), { rating: 1, order_item_id: one }), post(R('done'), { rating: 2, comment: '', order_item_id: two }), open(R('done')), open(R('done'))])
   add('r/ينتهي بالكتابة', [open(R('done')), post(R('done'), { rating: 5, order_item_id: one })])
   add('r/رأيٌ في الطلب كلِّه', [open(R('bare')), post(R('bare'), { rating: 4, comment: 'شكرًا' }), open(R('bare')), post(R('bare'), { rating: 3 }), open(R('bare'))])
+  add('r/رأيٌ في الطلب ثمّ زيارةٌ لاحقة', [open(R('bare')), post(R('bare'), { rating: 4 }), open(R('bare')), open(R('bare')), open(R('bare'))])
   add('r/خاطئة', [open(R('done')), post(R('done'), { rating: 9, comment: 'x'.repeat(2001), order_item_id: one }), open(R('done')), post(R('done'), {}), open(R('done')), post(R('done'), { rating: 'x', order_item_id: 'y' }, { headers: json }), post(R('done'), { rating: 3, order_item_id: 999999 }), post(R('bare'), { rating: 0 }), open(R('bare'))])
   add('r/لم يصل ورمزٌ لا يُعرف', [open(R('open')), post(R('open'), { rating: 5 }), open(`/r/${'z'.repeat(22)}`), open('/r/short')])
   add('r/رأيان معًا للصنف نفسه', [open(R('done')), { parallel: [post(R('done'), { rating: 5, order_item_id: one }), post(R('done'), { rating: 5, order_item_id: one })] }])
@@ -134,6 +135,11 @@ export const scenarios = (id) => {
   const pads = [200, 201, 202, 203, 204].map((w) => png(w, 80)).filter((x) => x.endsWith('='))
   add('sign/توقيعٌ وحشوُه', [open(page), post(page, { ...whole, signature: pads[0].slice(0, -1) + (pads[0].endsWith('==') ? '' : '==') }), post(page, { ...whole, signature: pads[0].replace(/=+$/, '') }), open(page)])
   add('sign/توقيعٌ بحشوه', [open(page), post(page, { ...whole, signature: pads[0] }), open(page)])
+  // بصمةُ ما وُقّع هنا يصدّقها Laravel: كلُّ ما في الورقة، وصورةُ التوقيع، والنموذجُ، والنوع (الصفحةُ لا تعرض صدقَها، فيُسأل عنه مباشرةً)
+  const proven = (name, d, body, more = []) => add(`sign/بصمةٌ يصدّقها Laravel: ${name}`, [...more.map((x) => ({ sql: x })), open(`/sign/${d.token}`), post(`/sign/${d.token}`, body)], { invariant: async () => { const p = spawnSync('php', [resolve(POC, 'c6/intact.php'), String(d.id)], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '' } }), out = p.stdout.trim().split('\n').at(-1); return out === 'signed intact' ? null : out || p.stderr.slice(0, 200) } })
+  proven('موحَّدة', id.ar, whole); proven('موحَّدةٌ بمبلغ', id.en, whole, [`update platform_documents set amount = 12.5 where id = ${id.en.id}`])
+  for (const slug of ['store-setup', 'payment-integration']) proven(`نموذجُ ${slug}`, id.forms[slug], { ...client, ...answers(id.forms[slug].form), agree: '1', signature: SIGN })
+  proven('نموذجٌ بلا مبلغ', id.forms['store-setup'], { ...client, ...answers(id.forms['store-setup'].form), agree: '1', signature: SIGN }, [`update platform_documents set amount = null where id = ${id.forms['store-setup'].id}`])
   return S
 }
 const F = 'public.ts', MUTANTS = [

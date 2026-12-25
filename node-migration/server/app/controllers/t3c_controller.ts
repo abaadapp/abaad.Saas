@@ -1,3 +1,5 @@
+import { realMessages } from '../shared/validation_messages.js'
+import * as invoiceRules from '../core/validation/generated/admin_customer_invoice_controller.js'
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
 import { flash } from '../t4/session_write.js'
@@ -69,7 +71,7 @@ export default class T3cController {
       if (!need('customer_invoice_id') && !isInt(b.customer_invoice_id)) bad.customer_invoice_id = ['integer']
       if (need('request_key')) bad.request_key = [M.request_key]; else if (typeof b.request_key !== 'string') bad.request_key = ['string']; else if (len(b.request_key) > 64) bad.request_key = ['max']
       for (const k of ['leave_excess', 'confirm_new']) if (!need(k) && !isBool(b[k])) bad[k] = ['boolean']
-      if (Object.keys(bad).length) return await fail(bad, true)
+      if (Object.keys(bad).length) return await fail((await realMessages(invoiceRules.pay({ bid }), b, locale, bad)).errors, true)
       if (b.method === 'شيك') throw new NotPorted('cheque collection')
       input = {
         customer_id: Number(b.customer_id), amount: Number.parseFloat(String(b.amount)), method: b.method, bank_account_id: null, occurred_at: occurredAt, cheque_due_at: chequeDue,

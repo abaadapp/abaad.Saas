@@ -7,7 +7,7 @@
  * المال: المبلغ لا يمرّ بعدد JavaScript عشريّ في طريقه إلى القاعدة — يُرسل نصًّا وتقرّبه PostgreSQL إلى numeric(…,3)،
  * كما يقع في Laravel فعلًا (عمود المصروف، وcast «decimal:3» لمبلغ الحركة، وقراءة القيد من الصفّ المحفوظ).
  */
-import { validationMessages } from '../shared/validation_messages.js'
+import { validationResult } from '../shared/validation_messages.js'
 import * as expenseRules from '../core/validation/generated/admin_expense_controller.js'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -34,17 +34,11 @@ function phpJson(v: any): string {
   return '{' + Object.entries(v).map(([k, x]) => phpJson(k) + ':' + phpJson(x)).join(',') + '}'
 }
 export class Refused extends Error {}
-export type Invalid = { invalid: Record<string, string[]> }
+export type Invalid = { invalid: Record<string, string[]>; message?: string }
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
-const len = (v: string) => [...v].length
 const norm = (v: any) => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : v)
 
-/** is_numeric في PHP 8 للنصوص (بعد TrimStrings) وللأعداد */
-function isNumeric(v: any): boolean {
-  if (typeof v === 'number') return Number.isFinite(v)
-  return typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v)
-}
 /** نصّ float كما تكتبه PHP عند ضمّه إلى نصّ (precision=14) — لوصف سجلّ النشاط حين يصل المبلغ عددًا لا نصًّا */
 export function phpFloatString(v: number): string {
   if (v === 0) return Object.is(v, -0) ? '-0' : '0'
@@ -76,13 +70,6 @@ export function normalizeNumbers(input: any, key = ''): any {
   const ascii = toAscii(input)
   return E.NUMBER_FIELDS.includes(key) ? normalizeNumber(ascii) : ascii
 }
-function isDate(v: any): v is string {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const [y, m, d] = v.split('-').map(Number)
-  const t = new Date(Date.UTC(y, m - 1, d))
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d
-}
-const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typeof v === 'string' && /^-?\d+$/.test(v))
 
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
@@ -105,8 +92,8 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   for (const k of Object.keys(normal)) b[k] = normal[k]
   if (b.attachment !== undefined && b.attachment !== null) throw new NotPorted('attachment')
   // التحقّق بنصوص Laravel نفسها (محرّك C1 عبر المساعد المشترك) لا بأسماء القواعد العارية
-  const bad = await validationMessages(expenseRules.store(), b, locale)
-  if (bad) return { invalid: bad }
+  const bad = await validationResult(expenseRules.store(), b, locale)
+  if (bad) return { invalid: bad.errors, message: bad.message }
 
   // ExpenseScope::read — بعد التحقّق وقبل أيّ كتابة
   const scope = (b.scope === undefined || b.scope === null || b.scope === '' ? '' : String(b.scope)) || E.SCOPE_BUSINESS
@@ -206,7 +193,7 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
     const positive = (await client.query('select (amount > 0) as p from expenses where id = $1', [expense.id])).rows[0].p
     if (positive) {
       // Books::recordExpense ← Ledger::post: نسخةُ C3 المشتركة (console/support/ledger.ts) لا نسخةٌ محلّيّة — فترةٌ مقفلة، طرفان، توازن، رقم JV
-      const M = E.MESSAGES.ar // وصف القيد يُكتب بلغة الطلب في Laravel؛ التجربة عربيّة
+      const M = E.MESSAGES[input.locale === 'en' ? 'en' : 'ar'] // وصف القيد بلغة المستخدم كما `__('مصروف: ')` في Laravel
       const head = [...(M.entry_prefix + input.type)].slice(0, 255).join('')
       const chosen = (await client.query('select account_key from expense_types where business_id = $1 and name = $2 limit 1', [bid, input.type.trim()])).rows[0]?.account_key
       const debitKey = E.EXPENSE_ACCOUNTS.includes(chosen) ? chosen : (Object.hasOwn(E.TYPE_ACCOUNTS, input.type.trim()) ? E.TYPE_ACCOUNTS[input.type.trim()] : 'other_expenses')

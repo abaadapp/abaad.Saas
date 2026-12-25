@@ -1,6 +1,11 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 21:15 UTC · code head: this commit.
+1. **Updated:** 2026-12-25 01:42 UTC · code head: this commit, on `migration/integration` `62a022cc9`.
+
+   **Round 9 (C13, 12-25): both red items fixed.**
+   - Sheet reader, `extra-0052`/`extra-0053`: a cell addressed in row 0 (`A0`), new samples of C11's; not spoiled workbooks. No normal spreadsheet program writes such an address, so no merchant file is expected to hold it. Laravel accepts the address, checks the value and leaves the cell out of the table; Node now does the same. 23 more samples of odd addresses found two neighbours, fixed too: `B01` (stretches the table, its value is not read) and `$B1` (refused). 7,005 files, 0 different; the 7 mutants on the changed lines killed (the other 50 not rerun).
+   - `accrual/*`: the setup now writes the three boutique accounts when they are missing, instead of relying on what ran before. New scenario for a shop with no chart of accounts. 128 scenarios, 0 different, in the usual database and again with the whole chart of both shops deleted first. C12's order itself was not replayed here.
+   - `import/*`: 56 scenarios, 0 different after the reader change. The full 828 were not rerun; left to C13's round.
 
    **Excel export from a support session (C2, 12-24):** it already worked; my "reachable 501" note was out of date. One real difference is fixed: the activity line now names the platform manager (`e.impersonator`, C2's `open`). `node c2/support_exports.mjs --only products.export.xlsx`: 72 checks, 0 wrong. Import formats: no 501 left since `7016c4c2e`.
 

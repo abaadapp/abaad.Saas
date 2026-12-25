@@ -162,7 +162,7 @@ function table(sheet: Node | undefined, strings: string[], bounds: Bounds): Tabl
   const t: Table = { rows: [], width: 1, formulas: new Set() }, masters = new Map<string, { row: number; col: number; formula: string }>()
   for (const [i, line] of children(child(sheet, 'sheetData'), 'row').entries())
     for (const [j, c] of children(line, 'c').entries()) {
-      const at = c.attrs.r ? /^\$?([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attrs.r) : ['', '', String(i + 1)]
+      const at = c.attrs.r ? /^([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attrs.r) : ['', '', String(i + 1)]
       if (!at) throw new Unreadable('Invalid cell coordinate')
       const row = Number(at[2]), col = at[1] ? columnIndex(at[1].toUpperCase()) : j + 1
       const f = c.attrs.t === 's' ? undefined : child(c, 'f'), sharing = f?.attrs.t?.toLowerCase() === 'shared'
@@ -174,13 +174,20 @@ function table(sheet: Node | undefined, strings: string[], bounds: Bounds): Tabl
         else if (allowed) formula = shift(master.formula, row - master.row, col - master.col)
       }
       if (!allowed) continue
-      if (row < 1 || row > 1_048_576 || col > 16_384) throw new Unreadable('cell out of range')
+      if (row > 1_048_576 || col > 16_384) throw new Unreadable('cell out of range')
       let v = formula === null ? value(c, strings) : saved(c)
-      if (formula !== null && (v === null || v === '')) v = text(formula)
+      if (formula !== null && (v === null || v === '')) {
+        if (row === 0) throw new Unreadable('Row and Column Ids must be positive integer values')
+        v = text(formula)
+      }
       // الخانةُ الفارغة خانةٌ: تمدّ عرضَ الجدول وطولَه. والحدودُ ترى نصَّ الصيغة
-      ;(t.rows[row - 1] ??= [])[col - 1] = v
-      t.width = Math.max(t.width, col)
-      t.formulas[formula === null ? 'delete' : 'add'](`${row},${col}`)
+      // ‎A0‎ يُقبل عنوانًا ولا مكانَ له في الجدول؛ و‎B01‎ خليّةٌ غيرُ ‎B1‎: تمدّ الجدولَ ولا تُقرأ قيمتُها
+      if (row > 0) {
+        const line = (t.rows[row - 1] ??= [])
+        line[col - 1] = at[2][0] === '0' ? (line[col - 1] ?? null) : v
+        t.width = Math.max(t.width, col)
+      }
+      t.formulas[formula === null ? 'delete' : 'add'](`${at[2]},${col}`)
       bounds.seen(row - 1, col - 1, formula ?? (typeof v === 'object' && v ? 1 : typeof v === 'bigint' ? 1 : (v as string | number | boolean | null)))
     }
   t.width = Math.max(t.width, describe(sheet, bounds))

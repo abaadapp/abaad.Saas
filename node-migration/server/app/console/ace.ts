@@ -1,6 +1,6 @@
 /**
  * C3 — محمِّل أوامر Ace لهذا المجلّد. يُفعَّل بسطرٍ واحد في adonisrc.ts:  commands: [ …, () => import('./app/console/ace.js') ]
- * لا يبدأ مجدولًا ولا عاملًا: كلّ أمرٍ يعمل مرّةً ويخرج.
+ * كلُّ أمرٍ من أوامر Laravel يعمل مرّةً ويخرج. وأمران يبقيان (`node:schedule` و`node:worker`) لخادم الاختبار وحدَه، ومطفآن ما لم يُصرَّح بهما.
  */
 import { BaseCommand, ListLoader } from '@adonisjs/core/ace'
 import type { Def } from './define.js'
@@ -31,8 +31,23 @@ export function toAce(def: Def): typeof BaseCommand {
  * السجلُّ يُحمَّل عند السؤال لا عند الاستيراد: كلُّ `node ace …` (ومنه build على جهازٍ بلا قاعدة ولا ‎.env‎ لـLaravel) يمرّ من هنا.
  * فإن غابت البيئةُ غابت هذه الأوامرُ وحدَها وقيل ذلك، ولم يسقط ace كلُّه.
  */
+/** ما يعمل حتّى يُوقَف — لخادم الاختبار المستقلّ وحدَه، ومطفأٌ بلا مفتاحه (guard.ts). ليس من أوامر Laravel فلا يدخل السجلّ */
+function service(name: string, description: string, file: string): typeof BaseCommand {
+  const Cmd = class extends BaseCommand {
+    static commandName = name
+    static description = description
+    static options = { startApp: true }
+    async run() {
+      const { db } = await import('./ctx.js')
+      try { await (await import(file)).serve() } catch (e: any) { process.stderr.write(`${name}: ${e.message}\n`); this.exitCode = 1 } finally { await db.end() }
+    }
+  }
+  Cmd.boot()
+  return Cmd as any
+}
+const SERVICES = [service('node:schedule', 'Test server only: run the schedule until stopped', './serve_schedule.js'), service('node:worker', 'Test server only: work the queue until stopped', './serve_worker.js')]
 let loader: Promise<ListLoader<any>> | null = null
-const load = () => (loader ??= import('./registry.js').then(({ COMMANDS }) => new ListLoader(COMMANDS.map(toAce) as any), (e) => {
+const load = () => (loader ??= import('./state.js').then(({ commands }) => commands()).then((all) => new ListLoader([...all.map(toAce), ...SERVICES] as any), (e) => {
   if (process.env.ACE_DEBUG || !['build', undefined].includes(process.argv[2])) process.stderr.write(`console commands are unavailable: ${e.message}\n`)
   return new ListLoader([])
 }))

@@ -4,6 +4,7 @@ import { Controller } from './Controller.js'
 import { Business } from './Business.js'
 import { DemoGuard } from './DemoGuard.js'
 import { DemoStore } from './DemoStore.js'
+import { Refusal } from './Refusal.js'
 import { R, F, Schema, DB, Inertia } from '../../runtime/index.js'
 
 export class DemoController extends Controller {
@@ -37,7 +38,7 @@ $name = R.prop($business, "name");
 R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
-return R.call(F.back(), "withErrors", [R.m(["store", R.call($e, "getMessage", [])])]);
+return R.call(F.back(), "withErrors", [R.m(["store", Refusal.message($e)])]);
 } else throw err
 }
 return R.call(F.back(), "with", ["success", F.__("حُذف المتجر التجريبيّ «:name» وكلّ بياناته.", R.m(["name", $name]))]);
@@ -63,7 +64,7 @@ $business = (await DemoStore.reseed((await this.demo($id)), R.at($data, "size"))
 R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
-return R.call(F.back(), "withErrors", [R.m(["size", R.call($e, "getMessage", [])])]);
+return R.call(F.back(), "withErrors", [R.m(["size", Refusal.message($e)])]);
 } else throw err
 }
 return R.call(F.back(), "with", ["success", F.__("أُعيد بناء بيانات «:name».", R.m(["name", R.prop($business, "name")]))]);
@@ -78,7 +79,7 @@ $business = (await DemoStore.create(R.at($data, "name"), R.at($data, "size"), (R
 R.fatal(err);
 if (R.isA(err, "RuntimeException")) {
 $e = err;
-return R.call(F.back(), "withErrors", [R.m(["name", R.call($e, "getMessage", [])])]);
+return R.call(F.back(), "withErrors", [R.m(["name", Refusal.message($e)])]);
 } else throw err
 }
 return R.call(F.back(), "with", ["success", F.__("أُنشئ المتجر التجريبيّ «:name».", R.m(["name", R.prop($business, "name")]))]);

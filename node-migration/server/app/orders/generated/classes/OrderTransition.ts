@@ -3,6 +3,7 @@
 import { Order } from './Order.js'
 import { OrderStatus } from './OrderStatus.js'
 import { OrderCorrection } from './OrderCorrection.js'
+import { Refusal } from '../../../invoices/generated/classes/Refusal.js'
 import { R, F, DB } from '../../render/runtime.js'
 
 export class OrderTransition {
@@ -42,7 +43,7 @@ export class OrderTransition {
         } catch (err: any) {
           if (R.isA(err, 'RuntimeException')) {
             $e = err
-            return R.call($e, 'getMessage', [])
+            return Refusal.message($e)
           } else throw err
         }
       } else {

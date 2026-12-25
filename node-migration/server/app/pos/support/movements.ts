@@ -72,8 +72,8 @@ export async function record(x: Work, c: Ctx, m: Movement, userId: number | null
     if (e?.code !== '23505') throw e
     const expense = fingerprint === null ? null : await x.one('select * from expenses where business_id = $1 and request_key = $2 limit 1', [c.bid, key])
     const earlier = expense?.transaction_id ? await x.one('select * from transactions where id = $1 and deleted_at is null', [expense.transaction_id]) : null
-    // مصروفٌ حُذفت حركتُه ثمّ أُعيد إرسالُه: Laravel يعرض هنا نصَّ SQL على الحقل، ولا يُنقل (C5-7)
-    if (!earlier) throw used()
+    // مصروفٌ حُذفت حركتُه ثمّ أُعيد إرسالُه: خطأُ القاعدة كما هو، ونصُّه للتاجر في المتحكّم (Refusal::message، #482)
+    if (!earlier) throw e
     return replayed(earlier, expense)
   }
 }

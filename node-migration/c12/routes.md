@@ -1,9 +1,10 @@
 # مسارات C12 — مولَّد: `node c12/routes.mjs` (لا يُحرَّر بيد)
 
-113 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 94. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
+136 مسارًا تحت `/super-admin`؛ مسجَّلٌ منها في `start/routes_c12.ts`: 113. «مسجَّل» لا تعني «مكتمل»: الاكتمالُ في PROGRESS-C12.md.
 
 | الطريقة | المسار | الاسم | المتحكّم | الوسائط | الخدمات (مسح ثابت) | النوع | Node |
 |---|---|---|---|---|---|---|---|
+| GET | `/activity` | activity.index | ActivityController@superIndex | auth → role:super_admin → tenant | ActivityLog, Pagination, Search, BoutiqueAccess, Demo | read | node |
 | POST | `/addon-orders/{id}/approve` | addonOrders.approve | AddonController@approve | auth → role:super_admin → tenant | AddonOrders, AddonOrder, Catalog, AddonViews | write · money | node |
 | POST | `/addon-orders/{id}/cancel` | addonOrders.cancel | AddonController@cancelOrder | auth → role:super_admin → tenant | AddonOrders, AddonOrder, Catalog, AddonViews | write · money | node |
 | POST | `/agreements/{id}/link` | agreements.link | UnifiedAgreementController@relink | auth → role:super_admin → tenant → throttle:20,1 | PlatformDocument, UnifiedAgreement | write | node |
@@ -15,7 +16,7 @@
 | GET | `/businesses/create` | businesses.create | PageController@businessesCreate | auth → role:super_admin → tenant | BusinessTypes, Sectors, NewMerchantSubscription, Roles, Business, Plan, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
 | GET | `/businesses/export-pdf` | businesses.exportPdf | PdfController@businessesReport | auth → role:super_admin → tenant | PdfRows, BusinessesList, Activity, Pdf, Invoice, PlatformPaper, Setting, SignupRequestDocument | pdf · money | — |
 | GET | `/businesses/purges` | businesses.purges | PageController@businessesPurges | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Activity, Offsite, Stages, Vault, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness | read | node |
-| GET | `/businesses/purges/{runId}/download` | businesses.purgeDownload | BusinessController@purgeDownload | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Vault, Activity | read | node |
+| GET | `/businesses/purges/{runId}/download` | businesses.purgeDownload | BusinessController@purgeDownload | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Vault, Refusal, Activity | read | node |
 | GET | `/businesses/self-signups` | businesses.self-signups.index | SelfSignupController@index | auth → role:super_admin → tenant | SelfSignupsList, Pagination, Search | read | node |
 | GET | `/businesses/xlsx` | businesses.xlsx | ReportExportController@businessesXlsx | auth → role:super_admin → tenant | Activity, Exports, BusinessesList | read | node |
 | POST | `/businesses/{business}/addendum` | businesses.addendum | UnifiedAgreementController@addendum | auth → role:super_admin → tenant → throttle:20,1 | Business, AddonOrder, UnifiedAgreement | write | node |
@@ -40,24 +41,28 @@
 | POST | `/businesses/{id}/attachments` | businesses.attachments.store | PlatformAttachmentController@storeForBusiness | auth → role:super_admin → tenant → throttle:30,1 | Business, PlatformAttachment, Activity | write | node |
 | GET | `/businesses/{id}/edit` | businesses.edit | PageController@businessesEdit | auth → role:super_admin → tenant | Demo, Business, MerchantAccount, AdminGrants, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness, BusinessTypes, Sectors, NewMerchantSubscription, Roles, Plan | read | node |
 | POST | `/businesses/{id}/impersonate` | businesses.impersonate | ImpersonationController@start | auth → role:super_admin → tenant | Business, User, Activity, TenantSwitch, UserSessions, Permissions, Tenancy | write | node |
-| DELETE | `/businesses/{id}/purge` | businesses.purge | BusinessController@purge | auth → role:super_admin → tenant | BusinessPurge, Business, ValidationException, PurgeRun, PurgeBusiness | write | node |
+| DELETE | `/businesses/{id}/purge` | businesses.purge | BusinessController@purge | auth → role:super_admin → tenant | BusinessPurge, Business, ValidationException, Refusal, PurgeRun, PurgeBusiness | write | node |
 | GET | `/businesses/{id}/purge-status` | businesses.purgeStatus | BusinessController@purgeStatus | auth → role:super_admin → tenant | BusinessPurge, PurgeRun, Stages | read | node |
 | DELETE | `/businesses/{id}/recovery-email` | businesses.recovery.clear | RecoveryController@clear | auth → role:super_admin → tenant | Business, MerchantAccount, Activity | write | node |
 | POST | `/businesses/{id}/recovery-email` | businesses.recovery.set | RecoveryController@setEmail | auth → role:super_admin → tenant | Business, MerchantAccount, RecoveryEmail, Activity, Mailer, RecoveryOtp, PasswordRecoveryOtp | write | node |
 | POST | `/businesses/{id}/recovery-email/resend` | businesses.recovery.resend | RecoveryController@resend | auth → role:super_admin → tenant | Business, MerchantAccount, Mailer, RecoveryOtp, PasswordRecoveryOtp | write | node |
 | POST | `/businesses/{id}/renew` | businesses.renew | BillingController@renew | auth → role:super_admin → tenant | Billing, Business | write · money | node |
 | POST | `/businesses/{id}/upgrade` | businesses.upgrade | BillingController@upgrade | auth → role:super_admin → tenant | Billing, Business, Plan, Sectors, PlanLimits | write · money | node |
-| PUT | `/businesses/{id}/whatsapp` | businesses.whatsapp.update | WhatsAppController@updateBusiness | auth → role:super_admin → tenant | Business, WhatsAppFeature, WhatsAppMode, WhatsAppInbox, WhatsAppOwnApp, WhatsAppSender, WhatsAppConnections, Activity, WhatsAppMessagePack, WhatsAppPacks | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/billing` | businesses.whatsapp.billing | WhatsAppController@confirmBilling | auth → role:super_admin → tenant | Business, WhatsAppConnections, WhatsAppBillingLock, WhatsAppOwnApp, Activity | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/billing/estimate` | businesses.whatsapp.billing.estimate | WhatsAppBillingController@estimate | auth → role:super_admin → tenant → throttle:10,1,whatsapp-billing-estimate | WhatsAppPrices, WhatsAppConnections, Business, WhatsAppBillingLock | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/billing/read` | businesses.whatsapp.billing.read | WhatsAppBillingController@read | auth → role:super_admin → tenant → throttle:20,1,whatsapp-billing-read | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/billing/reopen` | businesses.whatsapp.billing.reopen | WhatsAppBillingController@reopen | auth → role:super_admin → tenant | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/billing/retry` | businesses.whatsapp.billing.retry | WhatsAppBillingController@retry | auth → role:super_admin → tenant → throttle:10,10,whatsapp-billing-retry | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/check` | businesses.whatsapp.check | WhatsAppController@checkBusinessLink | auth → role:super_admin → tenant → throttle:20,1,whatsapp-link-check | Business, WhatsAppConnections, WhatsAppLinkCheck, WhatsAppSender, WhatsAppLinkHealth, Activity | write | L-T12/L-T11 (واتساب) |
-| DELETE | `/businesses/{id}/whatsapp/client-link` | businesses.whatsapp.clientLink.destroy | WhatsAppClientLinkController@destroy | auth → role:super_admin → tenant | WhatsAppClientLinks, Business | write | L-T12/L-T11 (واتساب) |
-| POST | `/businesses/{id}/whatsapp/client-link` | businesses.whatsapp.clientLink.store | WhatsAppClientLinkController@store | auth → role:super_admin → tenant → throttle:20,1,whatsapp-client-link | Business, WhatsAppClientLinks | write | L-T12/L-T11 (واتساب) |
+| PUT | `/businesses/{id}/whatsapp` | businesses.whatsapp.update | WhatsAppController@updateBusiness | auth → role:super_admin → tenant | Business, WhatsAppFeature, WhatsAppMode, WhatsAppInbox, WhatsAppOwnApp, WhatsAppSender, WhatsAppConnections, Activity, WhatsAppPacks, WhatsAppMessagePack | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/billing` | businesses.whatsapp.billing | WhatsAppController@confirmBilling | auth → role:super_admin → tenant | Business, WhatsAppConnections, WhatsAppBillingLock, WhatsAppOwnApp, Activity | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/billing/estimate` | businesses.whatsapp.billing.estimate | WhatsAppBillingController@estimate | auth → role:super_admin → tenant → throttle:10,1,whatsapp-billing-estimate | WhatsAppPrices, WhatsAppConnections, Business, WhatsAppBillingLock | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/billing/read` | businesses.whatsapp.billing.read | WhatsAppBillingController@read | auth → role:super_admin → tenant → throttle:20,1,whatsapp-billing-read | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/billing/reopen` | businesses.whatsapp.billing.reopen | WhatsAppBillingController@reopen | auth → role:super_admin → tenant | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/billing/retry` | businesses.whatsapp.billing.retry | WhatsAppBillingController@retry | auth → role:super_admin → tenant → throttle:10,10,whatsapp-billing-retry | WhatsAppBillingLock, WhatsAppConnections, Business, WhatsAppPrices | write · money | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/check` | businesses.whatsapp.check | WhatsAppController@checkBusinessLink | auth → role:super_admin → tenant → throttle:20,1,whatsapp-link-check | Business, WhatsAppConnections, WhatsAppLinkCheck, WhatsAppSender, WhatsAppLinkHealth, Activity | write | C16 (منقول في t11/gen) |
+| DELETE | `/businesses/{id}/whatsapp/client-link` | businesses.whatsapp.clientLink.destroy | WhatsAppClientLinkController@destroy | auth → role:super_admin → tenant | WhatsAppClientLinks, Business | write | C16 (منقول في t11/gen) |
+| POST | `/businesses/{id}/whatsapp/client-link` | businesses.whatsapp.clientLink.store | WhatsAppClientLinkController@store | auth → role:super_admin → tenant → throttle:20,1,whatsapp-client-link | Business, WhatsAppClientLinks | write | C16 (منقول في t11/gen) |
+| GET | `/demo` | demo.index | DemoController@index | auth → role:super_admin → tenant | DemoStore, Business | read | node |
+| POST | `/demo` | demo.store | DemoController@store | auth → role:super_admin → tenant | DemoStore, Refusal | write | node |
+| DELETE | `/demo/{id}` | demo.destroy | DemoController@destroy | auth → role:super_admin → tenant | DemoStore, Refusal, DemoGuard, Business | write | node |
+| POST | `/demo/{id}/reseed` | demo.reseed | DemoController@reseed | auth → role:super_admin → tenant | DemoStore, Refusal, DemoGuard, Business | write | node |
 | GET | `/documents` | documents.index | DocumentController@index | auth → role:super_admin → tenant | Search, Business, PlatformDocument, PlatformDocuments, PlatformDocumentTemplate, DocumentForms, Pagination, Plan | read | node |
-| POST | `/documents` | documents.store | DocumentController@store | auth → role:super_admin → tenant | PlatformDocuments | write | node |
+| POST | `/documents` | documents.store | DocumentController@store | auth → role:super_admin → tenant | PlatformDocuments, Refusal | write | node |
 | GET | `/documents/templates` | documents.templates | DocumentTemplateController@index | auth → role:super_admin → tenant | PlatformDocuments, PlatformDocumentTemplate | read | node |
 | POST | `/documents/templates` | documents.templates.store | DocumentTemplateController@store | auth → role:super_admin → tenant | Activity, PlatformDocumentTemplate, DocumentForms | write | node |
 | PUT | `/documents/templates/{id}` | documents.templates.update | DocumentTemplateController@update | auth → role:super_admin → tenant | PlatformDocumentTemplate, DocumentForms, Activity | write | node |
@@ -72,6 +77,7 @@
 | POST | `/invoices/{id}/pay` | invoices.pay | BillingController@pay | auth → role:super_admin → tenant | Invoice, Billing, Subscription | write · money | node |
 | GET | `/invoices/{number}/paper` | invoices.paper | PlatformPaperController@invoicePaper | auth → role:super_admin → tenant → throttle:120,1 | Invoice, PlatformPaper | read | node |
 | GET | `/invoices/{number}/pdf` | invoices.pdf | PdfController@platformInvoice | auth → role:super_admin → tenant | Invoice, PlatformPaper, Setting, SignupRequestDocument, Pdf | pdf · money | — |
+| POST | `/payroll-expenses` | payroll-expenses.update | PayrollExpenseSwitchController@update | auth → role:super_admin → tenant | PayrollExpenseSwitch | write | node |
 | POST | `/plans` | plans.store | PlanController@store | auth → role:super_admin → tenant | PlanFeatures, Plan, Sectors, Activity | write | node |
 | PUT | `/plans/{id}` | plans.update | PlanController@update | auth → role:super_admin → tenant | Plan, PlanFeatures, Activity | write | node |
 | PUT | `/plans/{id}/policy-price` | plans.policyPrice | AddonController@planPrice | auth → role:super_admin → tenant | PricingPolicy, Plan, Catalog, AddonViews | write · money | node |
@@ -80,10 +86,19 @@
 | GET | `/platform-invoice-design` | platform-invoice-design.show | PlatformPaperController@design | auth → role:super_admin → tenant | PlatformInvoiceDesign, PlatformDocuments, PlatformBilling | read | node |
 | POST | `/platform-invoice-design` | platform-invoice-design.save | PlatformPaperController@saveDesign | auth → role:super_admin → tenant → throttle:30,1 | PlatformInvoiceDesign, PlatformDocuments, PlatformBilling | write · money | node |
 | POST | `/platform-invoice-design/preview` | platform-invoice-design.preview | PlatformPaperController@designPreview | auth → role:super_admin → tenant → throttle:120,1 | PlatformInvoiceDesign, PlatformPaper | write · money | node |
+| POST | `/pos-catalog` | pos-catalog.update | TillCatalogSwitchController@update | auth → role:super_admin → tenant | TillCatalogSwitch | write | node |
+| GET | `/sectors` | sectors.index | SectorController@index | auth → role:super_admin → tenant | Sector, Demo, Business | read | L-T12 (منقول في t12) |
+| POST | `/sectors` | sectors.store | SectorController@store | auth → role:super_admin → tenant | Sector, Activity, Demo | write | node |
+| GET | `/sectors/{id}` | sectors.show | SectorController@show | auth → role:super_admin → tenant | Sector, Plan, BusinessesList, Tenancy, PlanFeatures, Pagination, Business, Demo | read | L-T12 (منقول في t12) |
+| PUT | `/sectors/{id}` | sectors.update | SectorController@update | auth → role:super_admin → tenant | Sector, Activity, Demo | write | node |
 | GET | `/service-terms/book` | service-terms.book | DocumentTemplateController@termsBook | auth → role:super_admin → tenant | PlatformDocumentTemplate, Pdf, TermsBookDocx | pdf | — |
 | PUT | `/service-terms/{id}` | service-terms.update | DocumentTemplateController@termsUpdate | auth → role:super_admin → tenant | PlatformDocumentTemplate, Activity | write | node |
 | POST | `/service-terms/{id}/approve` | service-terms.approve | DocumentTemplateController@termsApprove | auth → role:super_admin → tenant | PlatformDocumentTemplate, Activity | write | node |
 | GET | `/service-terms/{id}/preview` | service-terms.preview | DocumentTemplateController@termsPreview | auth → role:super_admin → tenant | PlatformDocumentTemplate | read | node |
+| GET | `/settings` | settings.index | PageController@settings | auth → role:super_admin → tenant | PlatformConfig, TillCatalogSwitch, InvoiceCorrectionsSwitch, PayrollExpenseSwitch, WhatsAppMerchantLink, WhatsAppPrices, ChannelAutomationsSwitch, WhatsAppCampaignsSwitch, InstagramPlatform, PlatformBilling, Plan, Setting, BranchGooglePlace, Branch, GoogleBusiness, GoogleBusinessAccount, SupportWhatsApp, WhatsAppConnections, WhatsAppConnection, WhatsAppMode, WhatsAppTemplates, CrmAssistant, CrmWhatsApp, WhatsAppLinkHealth, Demo, PlatformMetrics, GoogleReviews | read | node |
+| POST | `/settings` | settings.update | SettingController@update | auth → role:super_admin → tenant | Plan, Setting, Activity | write | node |
+| POST | `/settings/billing-logo` | settings.billingLogo | SettingController@billingLogo | auth → role:super_admin → tenant | PlatformBilling, Activity | write · money | node |
+| POST | `/settings/test-email` | settings.testEmail | SettingController@testEmail | auth → role:super_admin → tenant | PlatformConfig | write | node |
 | GET | `/signup-requests` | signup-requests.index | SignupRequestController@index | auth → role:super_admin → tenant | SignupRequest, Search, Demo, SignupRequests, SignupFile, SignupRequestSend, PlatformAttachment, SignupQuoteWhatsApp, SignupRequestDocument | read | node |
 | POST | `/signup-requests` | signup-requests.store | SignupRequestController@save | auth → role:super_admin → tenant → throttle:60,1 | SignupRequest, SignupRequests, SignupFile, SignupRequestSend, PlatformAttachment, SignupQuoteWhatsApp, SignupRequestDocument, SubscriptionFile, Business, Agreement, PlanFeatures, Catalog | write · money | node |
 | GET | `/signup-requests/new` | signup-requests.new | SignupRequestController@wizard | auth → role:super_admin → tenant | SignupRequest, Demo, Agreement, PlanFeatures, Catalog, SubscriptionAddon, SignupFile, SignupRequestSend, SignupRequests, PlatformAttachment, SignupQuoteWhatsApp, SignupRequestDocument, SubscriptionFile, Business | read | node |
@@ -117,3 +132,11 @@
 | GET | `/subscriptions/plans` | subscriptions.plans | PageController@plans | auth → role:super_admin → tenant | Sector, Plan, PlanFeatures, Demo, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness, InMemory, PlatformInvoicesList, Pagination, Search | read | node |
 | DELETE | `/subscriptions/{id}` | subscriptions.destroy | SubscriptionController@destroy | auth → role:super_admin → tenant | Subscription, Billing, Activity | write · money | node |
 | PUT | `/subscriptions/{id}` | subscriptions.update | SubscriptionController@update | auth → role:super_admin → tenant | Subscription, Activity, Billing, Plan, Sectors, PlanLimits, AdminGrants | write · money | node |
+| GET | `/users` | users.index | UserController@index | auth → role:super_admin → tenant | User, Search, Sort, Inertia, Pagination, Business, Roles | read | L-T12 (منقول في t12) |
+| POST | `/users` | users.store | UserController@store | auth → role:super_admin → tenant | User, Roles, Hash, Activity | write | node |
+| DELETE | `/users/{id}` | users.destroy | UserController@destroy | auth → role:super_admin → tenant | User, Activity, Roles | write | node |
+| GET | `/users/{id}` | users.show | PageController@usersShow | auth → role:super_admin → tenant | Demo, User, Business, PlatformMetrics, Branch, GoogleReviews, BranchGooglePlace, GoogleBusiness, Roles, BusinessTypes, Plan, Permissions, Invoice, ActivityLog | read | L-T12 (منقول في t12) |
+| PUT | `/users/{id}` | users.update | UserController@update | auth → role:super_admin → tenant | User, Roles, Activity, Hash | write | node |
+| POST | `/users/{id}/impersonate` | users.impersonate | ImpersonationController@startUser | auth → role:super_admin → tenant | User, Tenancy, Permissions, PosTerminal, Branch, Activity, TenantSwitch, UserSessions | write | node |
+| POST | `/users/{id}/restore` | users.restore | UserController@restore | auth → role:super_admin → tenant | User, Activity | write | node |
+| POST | `/users/{id}/toggle` | users.toggle | UserController@toggleStatus | auth → role:super_admin → tenant | User, UserSessions, Activity, Roles | write | node |

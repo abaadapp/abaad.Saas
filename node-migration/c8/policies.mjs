@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import '../slot.mjs'
 import { cloneDatabase, dropDatabase, sandbox } from '../c7/sandbox.mjs'
-const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'cod/,boutique/,cancel/,status/,question/,edit/,journey/'
+const want = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? 'cod/,boutique/,cancel/,status/,question/,edit/,journey/,policy/'
 /** ما يمسّ الطلبَ والفاتورةَ والبوتيك من السجلّ؛ والباقي رواتبُ ومصروفات */
 const KEYS = ['boutique_cash_rows', 'boutique_invoice_dues', 'boutique_invoice_pieces', 'boutique_agreed_price', 'boutique_line_rounding', 'invoice_stock', 'boutique_commission_before_vat', 'invoice_corrections', 'loyalty_return_rules', 'boutique_partial_returns', 'boutique_return_netting', 'boutique_sale_accrual', 'boutique_order_scoped_notes']
 const database = `${process.env.ABAAD_POC_DB}_policies`, main = Number(process.env.ABAAD_LARAVEL_PORT ?? 8000)

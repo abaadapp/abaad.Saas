@@ -31,7 +31,7 @@ export async function page(base, jar, method, path, body, opts = {}) {
   const headers = { Cookie: jar.ck(), Referer: L + (opts.referer ?? '/admin/finance/receivables'), 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'Content-Type': 'application/json' }
   if (!opts.noCsrf && jar.c['XSRF-TOKEN']) headers['X-XSRF-TOKEN'] = decodeURIComponent(jar.c['XSRF-TOKEN'])
   if (process.env.T3C_TRACE) console.error('→', method, base.slice(-4), path)
-  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) })
   jar.ab(r)
   const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
   return { status: r.status, location: r.headers.get('location'), text, json, generic: r.headers.get('x-t3-generic') === '1', flash: await flashOf(jar) }

@@ -11,7 +11,10 @@ export const isFrozen = () => frozen !== null
 /** ساعةُ الطلب وحدَه (‎Carbon::setTestNow‎ في الشيفرة المولَّدة: بذرُ متجرٍ تجريبيٍّ بتواريخه) — تُسأل كلَّ مرّة، وnull = الساعة الحيّة */
 let own: (() => DateTime | null) | null = null
 export const askClock = (f: () => DateTime | null) => { own = f }
-export const now = (): DateTime => frozen ?? own?.() ?? DateTime.now().setZone(APP_TZ)
+let shift = 0
+/** للاختبار وحده: ساعةٌ تمشي من لحظةٍ مختارة (بتوقيت التطبيق) */
+export const startAt = (local: string) => { shift = parse(local).toMillis() - Date.now() }
+export const now = (): DateTime => frozen ?? own?.() ?? DateTime.fromMillis(Date.now() + shift, { zone: APP_TZ })
 /** نصّ القاعدة (timestamp بلا منطقة أو date) → وقتٌ بمنطقة التطبيق — Carbon::parse */
 export function parse(s: string): DateTime {
   const d = DateTime.fromISO(s.trim().replace(' ', 'T'), { zone: APP_TZ, setZone: false })

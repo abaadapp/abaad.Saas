@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** SuperAdmin\DemoController@store#1 — app/Http/Controllers/SuperAdmin/DemoController.php:66 */
+/** SuperAdmin\DemoController@store#1 — app/Http/Controllers/SuperAdmin/DemoController.php:67 */
 export const store = (): RuleSet => ({
   rules: {
     name: ['required', 'string', 'max:120'],
@@ -10,7 +10,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** SuperAdmin\DemoController@reseed#1 — app/Http/Controllers/SuperAdmin/DemoController.php:83 */
+/** SuperAdmin\DemoController@reseed#1 — app/Http/Controllers/SuperAdmin/DemoController.php:84 */
 export const reseed = (): RuleSet => ({
   rules: {
     size: ['required', 'string', 'in:صغير,متوسط,كبير'],

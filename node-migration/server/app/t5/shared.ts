@@ -31,7 +31,8 @@ export const ln = (locale: string, ar: string | null, en: string | null) => (loc
 export async function inventory(bid: number, here: number | null, locale: string) {
   const names = new Map<number, string>((await db.query('select id, name from branches where business_id = $1 and deleted_at is null', [bid])).rows.map((r: any) => [Number(r.id), r.name]))
   const stocks = new Map<number, any[]>()
-  for (const s of (await db.query('select product_id, branch_id, quantity, id from branch_stocks where business_id = $1 order by id', [bid])).rows) {
+  // بلا order by كما في Laravel (`BranchStock::where(...)->get()`): ترتيبُ الفروع في الصفّ ما تعطيه القاعدة
+  for (const s of (await db.query('select product_id, branch_id, quantity from branch_stocks where business_id = $1', [bid])).rows) {
     const list = stocks.get(Number(s.product_id)) ?? []
     list.push(s)
     stocks.set(Number(s.product_id), list)
@@ -68,12 +69,12 @@ export async function inventory(bid: number, here: number | null, locale: string
   })
 }
 
-/** BranchTransfers::inTransit — ما خرج من المصدر ولم يدخل رفًّا (سندات in_transit وdiscrepancy) */
+/** BranchTransfers::inTransit — ما خرج من المصدر ولم يدخل رفًّا (سندات in_transit وdiscrepancy). ما لم يُستلم منه شيءٌ بعدُ `received_qty` فيه null، وهو صفرٌ في PHP */
 export async function inTransit(bid: number) {
   const lines = (
     await db.query(
       `select l.branch_transfer_id, l.product_id, l.unit_cost, p.boutique_id,
-              greatest(0, l.sent_qty - l.received_qty - l.lost_qty - l.returned_qty - l.late_qty) as outstanding
+              greatest(0, coalesce(l.sent_qty, 0) - coalesce(l.received_qty, 0) - l.lost_qty - l.returned_qty - l.late_qty) as outstanding
          from branch_transfer_lines l join branch_transfers t on t.id = l.branch_transfer_id
          left join products p on p.id = l.product_id and p.deleted_at is null
         where l.business_id = $1 and t.status in ('in_transit', 'discrepancy')

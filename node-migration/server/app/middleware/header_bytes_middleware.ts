@@ -21,9 +21,17 @@ const dropped = (v: any) => (Array.isArray(v) ? v.length > 0 && !v.some(sendable
  */
 function seal(ctx: HttpContext) {
   const response = ctx.response as any
+  let framed = false
   const write = () => {
-    for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), String(response.getHeader('content-security-policy') ?? ''))))
-      if (response.getHeader(name) === undefined) response.header(name, value)
+    const policy = String(response.getHeader('content-security-policy') ?? '')
+    // تُنادى قبل الصفحة أحيانًا: ما كتبناه نحن مبكّرًا يُسحب متى سمّت الصفحةُ من يؤطّرها (بوّابةُ العميل وجسرُ السلّة)
+    if (String(response.getHeader('vary') ?? '') === 'x-inertia') response.header('Vary', 'X-Inertia') // محوِّلُ Inertia يكتبها بحروفٍ صغيرة في الملفّات المبثوثة
+    if (framed && policy.includes('frame-ancestors')) response.removeHeader('X-Frame-Options')
+    for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), policy)))
+      if (response.getHeader(name) === undefined) {
+        response.header(name, value)
+        if (name === 'X-Frame-Options') framed = true
+      }
   }
   for (const way of ['writeHead', 'relayHeaders']) { const go = response[way].bind(response); response[way] = (...a: any[]) => { write(); return go(...a) } }
 }

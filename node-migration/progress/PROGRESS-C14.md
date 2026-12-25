@@ -1,6 +1,29 @@
 # PROGRESS C14 — products
 
-1. **Updated:** 2026-12-24 18:00 UTC · code head **`37935c880`** (nothing under `server/` changed since; later commits touch tests and this report).
+1. **Updated:** 2026-12-25 10:20 UTC · code head: this commit, on `migration/integration` `67a4eede9`.
+
+   **After C13's `images:optimize` (`67a4eede9`):** pages 1,494, exports 72, writes 832, the sheet reader and the other services: 0 different on that merge.
+   - Review of `image_store.ts` against `ImageState`, `ImageGate`, `ImageMemory`, `ImageVariants`: C13's changes agree with Laravel. One difference found, in C14's own older code: the lock of `missed.json` was given up after 2 seconds, Laravel waits for it. When held longer, the recovery kept the marker (shown by a new case that failed before the fix); a missed upload could also go unrecorded, from reading only. Fixed: that lock is waited for without a limit.
+   - `c14/images.mjs`: the new case, and the seed now writes the products it needs (it stopped in a database where shop 5 has none). 22 cases, 0 different, 445 files byte for byte.
+   - After the fix: `upload` and `image` 57 scenarios, 0 different; the 15 image mutants: 14 killed, 1 equivalent. Two mutants had to follow C13's new lines; all 301 match. The full writes suite and the other mutants were not run again after this fix.
+
+   **Section suites on the integration head (owner, 12-25), Laravel at main `4d959ddb8`:** pages 1,494, exports 72, writes 832, sheet reader and the other services: 0 different. Sheet mutants 62: 61 killed, 1 equivalent. General mutants 301: 288 killed, 0 survived, 13 equivalent with their reasons; one of them had to follow C13's new `consigned()` line first. Conversations (528) not rerun: nothing of theirs changed.
+
+   **`images:optimize`:** C13's, in `67a4eede9` on `migration/integration`. Nothing done here.
+
+   **Round 10 (C13, 12-25): three points.**
+   - Column descriptions in XLSX: C11's reading was right, both were real differences. `hidden`/`collapsed` now follow Laravel (any number but `0`, else only `true`/`TRUE`), and a described column after 16,384 makes the file unreadable, with or without rows and before the size limits. 7,455 files, 0 different.
+   - Can a normal program write it? Not expected: Excel writes `1`, LibreOffice `true`/`false`, both already read correctly, and neither has a column after 16,384. This is from knowledge of the formats, not from files saved by those programs here.
+   - `boutique/صفحتُه`: neighbouring sheets of one month are compared in either order, months in their real order. Checked by changing Node's ORDER BY: either order inside a month passes, months reversed fails. That last check first passed, because all the scenario's sheets were in one month; it now has sheets of two other months.
+   - Full writes suite: 832 scenarios, 0 different. Sheet mutants: 63, 61 killed, 1 equivalent, 1 survived. The survivor was a workaround in `sheet/index.ts` for `\\"` after spaces, made useless when the shared check was corrected in `e7e1d8fb1`; workaround and mutant removed, reader rerun: 7,455 files, 0 different.
+   - `import/أعمدةُ الفروع` failed in 2 of 3 `import/*` runs after that: the bell's low-stock alerts are ordered by quantity only (`Demo.php`), and two pieces have 6 left. The runner now accepts either order for neighbouring low-stock alerts with the same quantity, and only those. After it, `import/*` and `boutique/صفحتُه` (59) ran four times, 0 different; the full suite was not run again after this change of the runner. Other sections' runners can meet the same tie.
+
+   **Round 9 (C13, 12-25): both red items fixed.**
+   - Sheet reader, `extra-0052`/`extra-0053`: a cell addressed in row 0 (`A0`), new samples of C11's; not spoiled workbooks. No normal spreadsheet program writes such an address, so no merchant file is expected to hold it. Laravel accepts the address, checks the value and leaves the cell out of the table; Node now does the same. 23 more samples of odd addresses found two neighbours, fixed too: `B01` (stretches the table, its value is not read) and `$B1` (refused). 7,005 files, 0 different; the 7 mutants on the changed lines killed (the other 50 not rerun).
+   - `accrual/*`: the setup now writes the three boutique accounts when they are missing, instead of relying on what ran before. New scenario for a shop with no chart of accounts. 128 scenarios, 0 different, in the usual database and again with the whole chart of both shops deleted first. C12's order itself was not replayed here.
+   - `import/*`: 56 scenarios, 0 different after the reader change. The full 828 were not rerun; left to C13's round.
+
+   **Excel export from a support session (C2, 12-24):** it already worked; my "reachable 501" note was out of date. One real difference is fixed: the activity line now names the platform manager (`e.impersonator`, C2's `open`). `node c2/support_exports.mjs --only products.export.xlsx`: 72 checks, 0 wrong. Import formats: no 501 left since `7016c4c2e`.
 
    **Monthly boutique sheet when shares were booked on the day of sale (owner, 12-24): ported, policy still closed.** `boutique_sale_accrual` is not opened anywhere. The sheet and the return note read the marks the policy leaves on the rows, so both are checked by writing those marks in the test database. `c14/scenarios/accrual.mjs`: 124 scenarios (shop 5 and an ordinary shop, both roundings), 0 different; 18 mutants, 17 killed, 1 equivalent. The 166 older boutique, rounding and shop 5 scenarios were run again: 0 different in behaviour; two showed a clock that ticked between the two systems, and the runner now allows that for the moment of writing only. The three named 501 (`boutique sale accrual`, `boutique invoice accrual`) are gone. C8 runs its journeys with all 13 policies open in a throwaway copy.
 
@@ -57,7 +80,6 @@
 
 4. **Not complete / debt**
    - **8 boutique routes ported as shipped only:** `agreements.store`, `agreements.end`, `movements`, `holds.pay|release|review`, `sales.invoice`, `invoiceReview`. They return Laravel's 404 (or 403) today. If rows written only under an unapproved policy exist, a named 501 replaces the 404: `boutique_sheet_holds` rows (the three `holds` routes, the boutique page, piece payment, return review and offset), `boutique_invoice_lines` rows (`sales.invoice`, `invoiceReview`). `c14/services.mjs` fails the day a policy becomes available.
-   - Reachable 501, by name: Excel export from a support session (limit of C2 `open`). The import formats that answered 501 no longer do.
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
    - Image parity is proven against system libgd 2.3.3. PHP's bundled GD may give other bytes and other fingerprints: check `gd_info()` on production before cut-over.

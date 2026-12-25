@@ -29,6 +29,7 @@ node --no-warnings c15/draw_pdf.mjs --text 1 || bad 'المحرّك'
 "$PY" c15/compare.py $O/pdf --visual --gate || bad 'المقارنة بـmPDF'
 # قاعدةُ المالك في كسر الصفحات: الأوراقُ نفسُها بوسوم البنية، وضابطٌ أُذن فيه بقطع الصفوف
 node --no-warnings c15/draw_pdf.mjs --tagged 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --tagged 1 --cut 1 --only '^(ordersReport|salesReport|pdf-ReportDownload)-.*en-1' > /dev/null && "$PY" c15/rule.py $O/pdf || bad 'قاعدةُ كسر الصفحات'
+rm -rf $O/sweep; "$PY" c15/sweep.py make $O/pdf $O/sweep > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --text 1 > /dev/null && node --no-warnings c15/draw_pdf.mjs --dir $O/sweep --tagged 1 > /dev/null && "$PY" c15/sweep.py check $O/sweep || bad 'حافّةُ الصفحة'
 "$PY" c15/digits.py $O/pdf || bad 'أرقامُ mPDF أمام أرقام Chromium'
 if [ -n "${C15_MUTANTS:-}" ]; then php c15/transpile.php --mutants --out server/app/pdf/generated-mut > /dev/null && node --no-warnings c15/mutate.mjs --views || bad 'طفراتُ القوالب'; rm -rf server/app/pdf/generated-mut; fi
 if [ -n "${C15_BUILD:-}" ]; then unset C15_BUILD; bash c15/build.sh build || bad 'البناء'; bash c15/build.sh start; export C15_NODE_VERSION="$(bash c15/build.sh version)"; else bash servers.sh start > /dev/null; fi
@@ -39,6 +40,9 @@ node --no-warnings c15/portal.mjs > $O/portal.log 2>&1 || { grep '✗' $O/portal
 node --no-warnings c15/policy.mjs > $O/policy.log 2>&1 || { grep '✗' $O/policy.log | head -10 | cut -c1-500; bad 'السياساتُ المحاسبيّة'; }; tail -1 $O/policy.log
 node --no-warnings c15/stored.mjs > $O/stored.log 2>&1 || { cat $O/stored.log; bad 'المستنداتُ المحفوظة'; }; tail -1 $O/stored.log
 rm -rf $O/join; node --no-warnings c15/join.mjs $O/join > /dev/null && "$PY" c15/join.py $O/join || bad 'ضمُّ ملفّ الاشتراك'
+# أرشيفُ المتجر (C13): المصنّفُ بايتًا بايتًا، ثمّ المهمّةُ نفسُها في النظامين والملفُّ من داخله
+php c15/archive_book.php --check && node --no-warnings c15/archive_book.mjs 300 > $O/archive-book.log 2>&1 || { tail -20 $O/archive-book.log | cut -c1-400; bad 'مصنّفُ الأرشيف'; }; tail -1 $O/archive-book.log
+C15_PYTHON="$PY" node --no-warnings c15/archive.mjs > $O/archive.log 2>&1 || { grep -v '^PASS' $O/archive.log | tail -30 | cut -c1-500; bad 'أرشيفُ المتجر'; }; tail -1 $O/archive.log
 # رسالةُ «وصلت دفعتك» بملفّها: يلزمها c16/hooks.py وc16/up.sh start
 if [ -n "${C15_WHATSAPP:-}" ]; then node --no-warnings c15/whatsapp.mjs $O/whatsapp | tail -2 && "$PY" c15/whatsapp.py $O/whatsapp || bad 'ملفُّ وصلت دفعتك'; fi
 [ -z "${C15_NODE_VERSION:-}" ] || bash c15/build.sh stop

@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\CollectOnDeliveryController@store#1 — app/Http/Controllers/Admin/CollectOnDeliveryController.php:34 */
+/** Admin\CollectOnDeliveryController@store#1 — app/Http/Controllers/Admin/CollectOnDeliveryController.php:35 */
 export const store = (p: { bid: Id }): RuleSet => ({
   rules: {
     amount: ['required', 'numeric', 'gt:0'],

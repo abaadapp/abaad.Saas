@@ -30,7 +30,7 @@ async function noneOpen(x: P, business: Row): Promise<void> {
 }
 export async function issue(x: P, business: Row, amount: number, given: Row | null = null): Promise<Row> {
   const plan = given ?? (await x.find('plans', business.plan_id))
-  return x.create('invoices', { number: await nextNumber(x), business_id: business.id, plan_id: plan?.id ?? business.plan_id, amount, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_SUBSCRIPTION, note: plan?.name ?? null })
+  return x.create('invoices', { number: await nextNumber(x, business.id), business_id: business.id, plan_id: plan?.id ?? business.plan_id, amount, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_SUBSCRIPTION, note: plan?.name ?? null })
 }
 const locked = async (x: P, business: Row): Promise<Row> => (await x.lock('businesses', business.id)) ?? x.findOrFail('businesses', business.id)
 export async function renew(x: P, given: Row, cycle: string): Promise<{ subscription: Row; invoice: Row }> {

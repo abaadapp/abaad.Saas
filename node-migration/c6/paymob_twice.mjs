@@ -66,6 +66,17 @@ await world(['admin_a', 'accountant_a'], async () => {
     await fresh(); const got = await Promise.all([send(N, notice(link, { id: 920000 + r })), send(L, notice(link, { id: 930000 + r }))])
     say(`عمليّتان مختلفتان على رابطٍ واحد معًا — ${r}`, await verdict({ payments: 1, amount, more: [async () => { const [l] = await q('select meta from customer_payment_links where id = $1', [link.id]); const m = typeof l.meta === 'string' ? JSON.parse(l.meta) : l.meta; return m?.extra_transactions?.length === 1 ? [] : ['العمليّةُ الثانية لم تُحفظ للمراجعة'] }] }), String(got))
   }
+  // الدفعةُ وعمليّةُ ردِّها ووسمُها معًا، موزّعةً على النظامين: تحصيلٌ واحدٌ بعمليّة الدفعة، والردُّ بمبلغه والوسمُ لا يضيعان
+  for (let r = 1; r <= 12; r++) {
+    await fresh(); const no = 940000 + r, three = [notice(link, { id: no }), notice(link, { id: 950000 + r, has_parent_transaction: true }), notice(link, { id: no, is_refunded: true })]
+    const got = await Promise.all([...three, ...(r % 3 ? [] : three)].map((step, i) => send(r >> (i % 3) & 1 ? L : N, step)))
+    say(`الدفعةُ وردُّها ووسمُها معًا على نظامين — ${r}`, await verdict({ payments: 1, amount, more: [async (rows) => {
+      const [l] = await q('select status, provider_transaction_id as t, meta from customer_payment_links where id = $1', [link.id]), m = typeof l.meta === 'string' ? JSON.parse(l.meta) : (l.meta ?? {}), faults = []
+      if (l.status !== 'paid' || l.t !== String(no) || rows.customer_payments.inserted.some((p) => p.method === 'Paymob' && p.external_reference !== String(no))) faults.push(`سُجّلت بغير عمليّة الدفعة: ${l.status} ${l.t}`)
+      if (JSON.stringify(m.provider_refunds) !== JSON.stringify({ [950000 + r]: 100000 }) || m.provider_refund !== 'refunded' || m.extra_transactions) faults.push('خبرُ الردّ ضاع أو تضاعف: ' + JSON.stringify(m))
+      return faults
+    }] }), String(got))
+  }
 })
 console.log(`${bad ? 'FAIL' : 'PASS'}  [c6] دفعةُ Paymob مرّةً واحدة — ${n} جولة، ${bad} مخالفة`)
 process.exit(bad ? 1 : 0)

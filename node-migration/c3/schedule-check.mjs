@@ -9,9 +9,10 @@ const arg = process.argv.indexOf('--days'); const DAYS = arg > 0 ? Number(proces
 let bad = 0, n = 0; const ok = (name, c, info = '') => { n++; if (!c && ++bad <= 25) console.log(`FAIL  [c3-schedule] ${name} ${info}`) }
 const oracle = resolve(import.meta.dirname, 'schedule-oracle.php'); const php = (...a) => execFileSync('php', [oracle, ...a], { encoding: 'utf8' })
 const L = JSON.parse(php('--events'))
+// ‎onOneServer‎ (#486) على كلّ سطرٍ في Laravel؛ وNode يطالب بالصفّ نفسِه لكلّ أمرٍ بلا استثناء (runOwned ⇒ claimRun)، تفحصه two-owners
 ok('number of entries', L.length === SCHEDULE.length, `${L.length} ≠ ${SCHEDULE.length}`)
 L.forEach((l, i) => { const e = SCHEDULE[i]; if (!e) return
-  for (const [k, a, b] of [['command', l.command, e.command], ['cron', l.cron, e.cron], ['timezone', l.tz || APP_TZ, APP_TZ], ['overlap', l.overlap, e.overlap], ['background', l.background, e.background ?? false], ['has a when condition', l.when, e.when !== undefined], ['mutex', l.mutex, mutexName(e)], ['one server', l.server, false], ['environments', l.env.length, 0], ['sub-minute', l.repeat, null]]) ok(`#${i} ${l.command}: ${k}`, a === b, `laravel=${a} node=${b}`) })
+  for (const [k, a, b] of [['command', l.command, e.command], ['cron', l.cron, e.cron], ['timezone', l.tz || APP_TZ, APP_TZ], ['overlap', l.overlap, e.overlap], ['background', l.background, e.background ?? false], ['has a when condition', l.when, e.when !== undefined], ['mutex', l.mutex, mutexName(e)], ['one server', l.server, true], ['environments', l.env.length, 0], ['sub-minute', l.repeat, null]]) ok(`#${i} ${l.command}: ${k}`, a === b, `laravel=${a} node=${b}`) })
 
 // ── التقويم ──
 const FROM = DateTime.fromISO('2027-12-20T00:00', { zone: APP_TZ }); const per = Math.ceil((DAYS * 1440) / JOBS); let fired = 0; const seen = new Set()

@@ -6,6 +6,8 @@ import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
+/** ما تعيده دالّتا الإرسال: الحالُ والرسالةُ ورابطُ المشاركة، والصفُّ نفسُه يُقارَن في القاعدة */
+const short = (j) => (j.value?.send ? { value: { ...j.value, send: j.value.send.id } } : j)
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
@@ -18,13 +20,13 @@ const job = (v) => { try { const p = JSON.parse(v); if (!p.data?.command) return
 /** نصُّ عطب الشبكة نصُّ مكتبتها: cURL هناك وfetch هنا */
 // نصُّ استثناء القاعدة نصُّ سائقها (PDO هنا وpg هناك)؛ يُقارَن أنّ عطبًا كُتب
 const DBERR = /^(SQLSTATE\[|boom$)/
-const SECRET = { token_hash: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), exception: () => '«استثناء»', token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (DBERR.test(v ?? '') ? '«عطبُ قاعدة»' : /^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
+const SECRET = { idempotency_key: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v ?? '') ? '«h»' : v), exception: () => '«استثناء»', token: (v) => (/^[A-Za-z0-9]{22}$/.test(v ?? '') ? '«ورقة»' : v), attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (DBERR.test(v ?? '') ? '«عطبُ قاعدة»' : /^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
 /** وقتٌ قريبٌ من الآن (يومان) يُقارَن ببعده عنه مقرَّبًا إلى نصف دقيقة: النظامان لا يعملان في ثانيةٍ واحدة */
 const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) return v; const s = (Date.parse(v + '+04:00') - now) / 1000; return Math.abs(s) > 172800 ? v : `«now${Math.round(s / 30) * 30 || ''}»` }
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
 /** وقتٌ يُعرض بالدقيقة وكُتب في السيناريو نفسِه (الآن ± 5 دقائق): قد يقع بين النظامين حدُّ دقيقة */
 // و«18:25» في الصندوق: يومُها اليوم
-const MINUTE = /^"(?:\d{4}-\d\d-\d\d )?\d\d:\d\d"$/, dated = (x) => (/^\d\d:/.test(x) ? new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) + ' ' + x : x), sameMinute = (d) => { if (!MINUTE.test(d.laravel) || !MINUTE.test(d.node)) return false; const [a, b] = [d.laravel, d.node].map((x) => Date.parse(dated(JSON.parse(x)).replace(' ', 'T') + ':00+04:00')); return Math.abs(a - b) <= 60000 && Math.abs(Date.now() - a) < 300000 }
+const MINUTE = /^"(?:\d{4}-\d\d-\d\d )?\d\d:\d\d"$/, dated = (x) => (/^\d\d:/.test(x) ? new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) + ' ' + x : x), sameMinute = (d) => { if (!MINUTE.test(d.laravel) || !MINUTE.test(d.node)) return false; const [a, b] = [d.laravel, d.node].map((x) => Date.parse(dated(JSON.parse(x)).replace(' ', 'T') + ':00+04:00')); return Math.abs(a - b) <= 60000 && [0, 4 * 3600e3].some((zone) => Math.abs(Date.now() - a - zone) < 300000) } // بتوقيت مسقط أو كما خُزّن (UTC)
 /** صفحةُ 500 في المرجع صفحةُ تنقيح (APP_DEBUG)؛ وما يراه الزائرُ منها يُقارَن في t12/error_page */
 export const stateless = (r) => { if (r?.json) r.json = JSON.parse(JSON.stringify(r.json).replaceAll(new URL(N).host, new URL(L).host)); if (r?.headers?.['x-inertia-location']) r.headers['x-inertia-location'] = r.headers['x-inertia-location'].replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)).replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); if (r?.location) r.location = r.location.replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 500) { r.text = '«500»'; r.bytes = 0; r.page = null; if (r.json) r.json = { message: 'Server Error' } } if (r?.text) r.text = r.text.replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.retry_after > 57) r[k].retry_after = 60; for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); for (const k of ['json']) if (r?.[k]?.confirmation_code) r[k] = { url: r[k].url.replace(/\/[A-Z0-9]{12}$/, '/«code»').replace(new URL(N).host, new URL(L).host), confirmation_code: r[k].confirmation_code.replace(/^[A-Z0-9]{12}$/, '«code»') }; if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
 /** وقتٌ بصيغة ISO داخل نصٍّ أو JSON */
@@ -88,16 +90,28 @@ async function send(baseUrl, step, dflt, prev = []) {
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
     if (step.ripe) await q('update jobs set available_at = 0')
-    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
+    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, env: { ...process.env, ...step.env } }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
   }
+  if (step.run) { // أمرٌ من المجدول: artisan هناك، ومعالِجُنا هنا. now: الساعةُ مجمَّدةً في النظامين (c3/artisan.php)
+    const env = { ...process.env, ...(step.now ? { C3_NOW: step.now } : {}), ...step.env }, args = [step.run].flat()
+    const out = baseUrl === L ? await proc('php', ['c3/artisan.php', ...args], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', ...args], { cwd: POC, env })
+    if (process.env.C16_JOB) console.log(out.status, out.stdout.trim(), out.stderr.slice(-900))
+    return { status: out.status, page: null, headers: {}, location: null, text: `${out.status}\n${out.stdout.trim()}` }
+  }
+  if (step.when) { // شرطُ الموعد في routes/console.php
+    const [c, m, off] = step.when.split(/::| !== /), env = { ...process.env, C3_NOW: step.now, C16_WORLD: '1' }
+    const out = baseUrl === L ? await proc('php', ['c16/call.php', JSON.stringify({ fn: `${c}::${m}`, args: [] })], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', `--when=${step.when}`], { cwd: POC, env })
+    if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
+    const v = out.stdout.trim().split('\n').at(-1); return { status: 0, page: null, headers: {}, location: null, text: baseUrl === L ? String(off ? JSON.parse(v).text !== off : JSON.parse(v).value) : v }
+  }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
-    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
+    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a?.last ? { model: a.model, id: Number((await q(`select max(id) v from ${{ CrmLead: 'crm_leads', CrmNote: 'crm_notes' }[a.model]}`))[0].v) } : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
     const arg = JSON.stringify({ ...step.call, args }), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['c16/call.php', arg], { ...opt, env: { ...opt.env, C16_WORLD: '1' } }) : await proc('node', ['c16/call.mjs', arg], opt) // env: ضبطٌ يُقرأ من البيئة في النظامين
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
-    return { status: 0, page: null, headers: {}, location: null, json: JSON.parse(out.stdout.trim().split('\n').at(-1)) }
+    return { status: 0, page: null, headers: {}, location: null, json: short(JSON.parse(out.stdout.trim().split('\n').at(-1))) }
   }
   if (step.press !== undefined || step.say !== undefined) return hook(baseUrl, { ...step, hook: await typed(step) })
   if (step.hook) return hook(baseUrl, step)
@@ -137,8 +151,9 @@ export async function side(baseUrl, def) {
   const wrote = [...files()].filter((f) => !had.has(f)), now = Date.now()
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
+  const rows = await delta(); def.blur?.(rows) // ورقةٌ يرسمها محرّكان: بصمتُها وحجمُها يختلفان، وتُقارَن الورقتان نفساهما (c16/senders.mjs)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows, raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()).map(paper).map(line), ...(await otherCalls()).map(unbound)].map(slug).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 /** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
@@ -173,7 +188,7 @@ export async function run(def) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
     if (def.steps[i].call) return eq(`مُعادُ النداء ${i}`, slug(a.json), slug(JSON.parse(JSON.stringify(b.json).replaceAll(new URL(N).host, new URL(L).host))))
-    if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
+    if (def.steps[i].run || def.steps[i].when) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !sameMinute(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
@@ -198,6 +213,7 @@ export async function run(def) {
   return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
 }
 const first = (a, b, path = '') => {
+  if (path && alike(a, b)) return null
   if (a && b && typeof a === 'object' && typeof b === 'object') { for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = first(a[k], b[k], `${path}.${k}`); if (d) return d } return null }
   if (typeof a === 'string' && typeof b === 'string' && a.length > 260 && a !== b) { let k = 0; while (a[k] === b[k]) k++; a = '…' + a.slice(Math.max(0, k - 60), k + 160); b = '…' + b.slice(Math.max(0, k - 60), k + 160) } // موضعُ الاختلاف لا مطلعُ النصّ
   return JSON.stringify(a) === JSON.stringify(b) ? null : `${path}: L=${JSON.stringify(a)?.slice(0, 260)} N=${JSON.stringify(b)?.slice(0, 260)}`

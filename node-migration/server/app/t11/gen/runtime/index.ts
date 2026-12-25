@@ -57,4 +57,4 @@ export {
 } from './facades.js'
 export { StdClass } from './core.js'
 export { Req } from './request.js'
-export { Bus, Cache, Hash, Http, Inertia, Mail, RateLimiter, Rule, SplPriorityQueue, UploadedFile, ValidationException, Validator } from './ext.js'
+export { Bus, Cache, Command, Hash, Http, Inertia, Mail, RateLimiter, Rule, SplPriorityQueue, UploadedFile, ValidationException, Validator } from './ext.js'

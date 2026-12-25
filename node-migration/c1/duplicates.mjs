@@ -1,5 +1,6 @@
 // C1 — لا تُكتب قاعدةُ تحقّقٍ مرّتين.   node c1/duplicates.mjs      يخرج 1 عند قاعدةٍ تُطبَّق مرّتين
 //  (1) صنفُ قاعدةٍ في المحرّك (core/validation) له نسخةٌ في قسمٍ آخر   (2) قاعدةٌ تُزاد على إعلانٍ مولَّدٍ يحملها أصلًا. الرسالةُ تبقى واحدة (MessageBag يُسقط المكرَّر كما في Laravel)، لكنّ نسختين تقرّران فيُرفض ما ترفضه إحداهما وحدَها
+//  (3) قائمةُ قواعدَ مكتوبةٌ بيدٍ لحقلٍ له إعلانٌ مولَّد: تُقال ولا تُسقط — هي مساويةٌ اليوم وتفترق عند أوّل تعديلٍ في Laravel   (4) مُحقِّقٌ غيرُ المحرّك
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'), APP = resolve(POC, 'server/app')
@@ -24,7 +25,17 @@ for (const [f, s] of files) {
     }
   }
 }
+const RULE = /^(required|nullable|sometimes|array|string|integer|bail|file|image)\b/, listsOf = (s) => [...s.matchAll(/(?:^|[{,\s])['"]?([\w.*]+)['"]?:\s*\[((?:\s*['"`][^'"`\n]*['"`]\s*,?)+)\]/g)].map((m) => [m[1], [...m[2].matchAll(/['"`]([^'"`]*)['"`]/g)].map((x) => x[1]).join('|')]).filter(([, r]) => RULE.test(r))
+const gen = files.filter(([f]) => f.startsWith('core/validation/generated/')).map(([f, s]) => [f.split('/').pop(), listsOf(s)]), hand = []
+for (const [f, s] of files) {
+  if (mine(f) || /constants\.ts$|\/generated\//.test(f)) continue
+  const L = listsOf(s), best = gen.map(([g, G]) => [g, L.filter(([k, r]) => G.some(([a, b]) => a === k && b === r)).length]).sort((a, b) => b[1] - a[1])[0]
+  if (L.length > 1 && best[1]) hand.push(`${f}: ${best[1]} من ${L.length} قائمةً هي نفسُها في ${best[0]}`)
+}
+const second = files.filter(([f, s]) => !mine(f) && /case 'required':/.test(s) && /case 'integer':/.test(s)).map(([f]) => f)
+for (const x of hand) console.log('مكتوبةٌ بيد:', x)
+for (const x of second) console.log('مُحقِّقٌ آخر:', x)
 for (const x of copies) console.log('نسخة:', x)
 for (const x of [...new Set(twice)]) console.log('مكرَّرة:', x)
-console.log(`duplicates: ${engine.size} صنفًا في المحرّك · نسخٌ خارجه ${copies.length} · قاعدةٌ تُطبَّق مرّتين ${new Set(twice).size}`)
+console.log(`duplicates: ${engine.size} صنفًا في المحرّك · نسخٌ خارجه ${copies.length} · قاعدةٌ تُطبَّق مرّتين ${new Set(twice).size} · ملفّاتٌ بقواعدَ مكتوبةٍ بيد ${hand.length} · مُحقِّقٌ غيرُ المحرّك ${second.length}`)
 process.exit(twice.length ? 1 : 0)

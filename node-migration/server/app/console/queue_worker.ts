@@ -22,6 +22,8 @@ export class MaxAttempts extends Error { phpClass = 'Illuminate\\Queue\\MaxAttem
 export class TimedOut extends Error { phpClass = 'Illuminate\\Queue\\TimeoutExceededException' }
 const retryAfter = (o: Options) => o.retryAfter ?? Number(env('DB_QUEUE_RETRY_AFTER', '90'))
 const DEFAULT_TIMEOUT = 60
+/** ما يفشل من أوّل محاولةٍ ولا يُعاد: نموذجٌ حُذف قبل أن تُعالَج مهمّتُه (CallQueuedHandler::handleModelNotFound) */
+export class ModelNotFound extends Error { phpClass = 'Illuminate\\Database\\Eloquent\\ModelNotFoundException'; constructor(model: string) { super(`No query results for model [${model}].`) } }
 
 /** Worker::calculateBackoff — ما للمحاولة هذه، وآخرُ القائمة لما بعدها */
 export const backoffFor = (list: number[] | null, attempts: number, fallback = 0): number => { const l = list ?? [fallback]; return Math.trunc(l[attempts - 1] ?? l[l.length - 1]) }
@@ -75,7 +77,7 @@ export async function processNext(x: Ctx, handlers: Record<string, Handler>, o: 
     if (over) return null
     clearTimeout(alarm)
     x.report(e, { job: job.name, attempts })
-    if (max > 0 && attempts >= max) return fail(e)
+    if (e instanceof ModelNotFound || (max > 0 && attempts >= max)) return fail(e)
     const delay = backoffFor(job.backoff, attempts, o.backoff ?? 0), at = unix(now())
     // DatabaseJob::release — صفٌّ جديدٌ بالحمولة نفسها والمحاولات، لا تعديلُ القديم؛ والقفلُ الفريد يبقى
     await x.tx(async () => { await drop(x, id); await x.q('insert into jobs (queue, attempts, reserved_at, available_at, created_at, payload) values ($1, $2, null, $3, $4, $5)', [row.queue, attempts, at + delay, at, row.payload]) })

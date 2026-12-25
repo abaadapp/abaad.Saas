@@ -12,6 +12,7 @@ import { award } from '../console/support/loyalty.js'
 import { strLimit } from '../console/support/str.js'
 import { logActivity } from '../settings/activity.js'
 import { sealHeaders } from '../settings/headers.js'
+import { throttle, tooMany } from '../website/throttle.js'
 import { amount3 } from '../t3/money.js'
 import { phpJson } from '../t5/php.js'
 import { NotPorted } from '../t3/sale.js'
@@ -63,10 +64,11 @@ async function settle(a: Api, linkId: number, transaction: string): Promise<void
       }
       if (l.customer_invoice_id !== null) await assertPortable(x, bid, [l.customer_invoice_id])
       const { payment, excess } = await income(a, l, amount, transaction)
-      const meta: Row | null = l.customer_invoice_id === null ? (l.meta === null ? null : metaOf(l)) : { loyalty: 'pending', ...metaOf(l) }
+      const known = settling(l, transaction), meta: Row | null = l.customer_invoice_id === null ? known : { loyalty: 'pending', ...known }
       await x.update('customer_payment_links', l, { ...paid, customer_payment_id: payment.id, meta: excess > 0.0005 ? phpJson({ ...meta, excess }) : meta && phpJson(meta) }, CASTS)
       if (excess > 0.0005) await log('warning', `دفعة Paymob على الرابط ${l.reference} زادت على باقي الفاتورة بـ${amount3(excess)} — بقيت رصيدًا للعميل في التحصيل ${payment.number} وتحتاج مراجعة`)
       await log('created', `دُفع رابط الدفع عبر Paymob بمبلغ ${amount3(amount)} ${l.currency} — التحصيل ${payment.number}`)
+      if (known && (known.provider_refund || Object.keys(known.provider_refunds ?? {}).length)) await log('warning', `التحصيل ${payment.number} سُجّل بعد أن أبلغت Paymob بردٍّ على رابطه — باقٍ حتّى يُسوّى بيده`)
       // «سُدّدت فاتورتك»: صفُّها ومهمّتُها في المعاملة نفسِها
       if (l.customer_invoice_id !== null) await paidLink(a, l.id)
     })
@@ -84,7 +86,28 @@ async function income(a: Api, l: Row, amount: number, transaction: string): Prom
   const taken = invoice === null ? amount : num((await a.x.one('select coalesce(sum(amount), 0) as s from customer_payment_allocations where customer_payment_id = $1', [payment.id]))!.s)
   return { payment, excess: round3(amount - taken) }
 }
-/** ‎PaymobRefunds::record‎ — ردٌّ من دفعة رابطٍ مدفوع: يُكتب على الرابط مرّةً لكلّ عمليّة، والتحصيلُ باقٍ حتّى يُسوّى بيده */
+/** ‎PaymobRefunds::settling‎ — وسمٌ سبق الدفعةَ على العمليّة نفسِها يصير وسمَها؛ ومحاولةٌ أخرى أُلغيت لا تُنسب إليها */
+function settling(l: Row, transaction: string): Row | null {
+  if (l.meta === null) return null
+  const meta = metaOf(l), kind = meta.refunded_before_payment?.[transaction]
+  return kind === undefined ? meta : { ...meta, provider_refund: kind }
+}
+/** ‎PaymobRefunds::mark‎ — الدفعةُ الأصل وُسمت «مستردّة» أو «ملغاة»: يُقرأ الحالُ ويُكتب تحت قفل الرابط. ‎false‎ لرابطٍ لم تُسجَّل دفعتُه */
+const mark = ({ x, log }: Api, linkId: number, transaction: string, kind: string): Promise<boolean> =>
+  x.tx(async () => {
+    const l = (await x.one('select * from customer_payment_links where id = $1 for update', [linkId]))!, meta = metaOf(l)
+    if (l.status !== 'paid') {
+      if (transaction !== '') await x.update('customer_payment_links', l, { meta: phpJson({ ...meta, refunded_before_payment: { ...meta.refunded_before_payment, [transaction]: kind } }) }, CASTS)
+      return false
+    }
+    if (transaction !== '' && transaction !== l.provider_transaction_id) return true
+    if (meta.provider_refund !== kind) {
+      await x.update('customer_payment_links', l, { meta: phpJson({ ...meta, provider_refund: kind }) }, CASTS)
+      await log('warning', 'أبلغت Paymob باسترجاع دفعة رابط مدفوع — التحصيل باقٍ حتّى يُعكس بيده', l.id, LINK)
+    }
+    return true
+  })
+/** ‎PaymobRefunds::record‎ — ردٌّ من دفعة رابط: يُكتب عليه مرّةً لكلّ عمليّة ولا يُحصَّل أبدًا، سُجّلت دفعتُه أو لم تُسجَّل بعد */
 async function refunded(a: Api, linkId: number, o: Obj): Promise<void> {
   const { x } = a
   const id = text(o, 'id'), cents = Math.trunc(num(get(o, 'amount_cents')))
@@ -93,8 +116,9 @@ async function refunded(a: Api, linkId: number, o: Obj): Promise<void> {
     const l = (await x.one('select * from customer_payment_links where id = $1 for update', [linkId]))!
     const currency = text(o, 'currency').toUpperCase(), meta = metaOf(l), before = meta.provider_refunds ?? {}
     if ((currency !== '' && currency !== l.currency.toUpperCase()) || Object.hasOwn(before, id)) return
-    await x.update('customer_payment_links', l, { meta: phpJson({ ...meta, provider_refunds: { ...before, [id]: cents } }) }, CASTS)
-    await a.log('warning', `أبلغت Paymob بردّ ${amount3(fromMinor(cents, l.currency))} ${l.currency} من دفعة رابطٍ مدفوع — التحصيل باقٍ حتّى يُسوّى بيده`, l.id, LINK)
+    const paid = l.status === 'paid'
+    await x.update('customer_payment_links', l, { meta: phpJson({ ...meta, provider_refunds: { ...before, [id]: cents } }), ...(paid ? {} : { error: 'أبلغت Paymob بردّ دفعةٍ لم تُسجَّل هنا — لم يُكتب تحصيل. راجعها في Paymob.' }) }, CASTS)
+    await a.log('warning', `أبلغت Paymob بردّ ${amount3(fromMinor(cents, l.currency))} ${l.currency}${paid ? ' من دفعة رابطٍ مدفوع — التحصيل باقٍ حتّى يُسوّى بيده' : ' على رابطٍ لم تُسجَّل دفعتُه — لم يُكتب تحصيل'}`, l.id, LINK)
   })
 }
 
@@ -105,15 +129,13 @@ async function linkCallback(a: Api, l: Row, o: Obj, hmac: unknown): Promise<void
     if (l.status === 'pending') await note(a, l, 'وصل إشعارُ دفعٍ بتوقيعٍ لا يطابق HMAC المحفوظ — راجع HMAC في إعدادات Paymob.')
     return
   }
-  const paid = l.status === 'paid', id = text(o, 'id')
-  if (paid && flag(o, 'has_parent_transaction') && !flag(o, 'is_capture') && id !== l.provider_transaction_id) return refunded(a, l.id, o)
+  const id = text(o, 'id')
+  // عمليّةٌ لها أصلٌ وليست التقاطًا: ردٌّ لا دفعة — ولو لم تُسجَّل الدفعةُ هنا بعد
+  if (flag(o, 'has_parent_transaction') && !flag(o, 'is_capture') && id !== (l.provider_transaction_id ?? '')) return refunded(a, l.id, o)
   const voided = flag(o, 'is_voided'), back = flag(o, 'is_refunded')
   if (!flag(o, 'success') || flag(o, 'pending') || voided || back) {
     if (flag(o, 'pending') && flag(o, 'success')) return
-    if (paid && (back || voided)) {
-      await x.update('customer_payment_links', l, { meta: phpJson({ ...metaOf(l), provider_refund: back ? 'refunded' : 'voided' }) }, CASTS)
-      return a.log('warning', 'أبلغت Paymob باسترجاع دفعة رابط مدفوع — التحصيل باقٍ حتّى يُعكس بيده', l.id, LINK)
-    }
+    if ((back || voided) && (await mark(a, l.id, id, back ? 'refunded' : 'voided'))) return
     await note(a, l, voided ? 'أُلغيت الدفعةُ قبل تسويتها' : back ? 'استُرجعت الدفعة' : String(get(o, 'data.message') ?? 'رُدّت الدفعة'))
     return
   }
@@ -146,8 +168,12 @@ function readable(ctx: HttpContext): boolean {
     return false
   }
 }
-export const webhook = (ctx: HttpContext): Promise<unknown> => {
+export const webhook = async (ctx: HttpContext): Promise<unknown> => {
   sealHeaders(ctx, () => true)
+  // ‎throttle:120,1‎ لعنوان المُرسِل: يسبق قراءةَ الجسم
+  const v = await throttle(`|${ctx.request.ip()}`, '', 120, 1)
+  if (v.limited) return tooMany(ctx, v, 'ar')
+  ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))
   return released(() => received(ctx))
 }
 async function received(ctx: HttpContext): Promise<unknown> {

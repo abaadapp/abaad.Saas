@@ -61,3 +61,10 @@ export async function world(actors, work) {
     await original.restoreBaseline(); await original.dropBaseline(); await state.dropBaseline(); await db.end()
   }
 }
+/** فوق عالم القسم: طلبا تسجيلٍ وشركةٌ سدّدت ووقّعت (c16/seed_senders.php)، واللقطةُ تُؤخذ بعدها */
+export async function seedSenders() {
+  const p = spawnSync('php', [resolve(POC, 'c16/seed_senders.php')], { encoding: 'utf8', env: { ...process.env, C16_WORLD: '1' }, maxBuffer: 1 << 26 })
+  if (p.status !== 0 || !p.stdout.trim().endsWith('}')) throw new Error(`seed_senders: ${p.stdout.slice(-1500)}${p.stderr.slice(-1500)}`)
+  const more = JSON.parse(p.stdout.trim().split('\n').at(-1)); Object.assign(id, { ...more, jobs: { ...id.jobs, ...more.jobs } })
+  await state.dropBaseline(); await state.createBaseline()
+}

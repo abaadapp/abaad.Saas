@@ -34,8 +34,8 @@ export class WhatsAppAutoReply {
   static get OFF(): any { return R.once(this, 'OFF', () => "off") }
   static get WORKING(): any { return R.once(this, 'WORKING', () => "working") }
   static get WAITING(): any { return R.once(this, 'WAITING', () => "waiting") }
-  static get NOT_A_MESSAGE(): any { return R.once(this, 'NOT_A_MESSAGE', () => R.l("reaction", "system", "unsupported", "request_welcome", "ephemeral", "unknown")) }
   static get WINDOW_HOURS(): any { return R.once(this, 'WINDOW_HOURS', () => 24) }
+  static get NOT_A_MESSAGE(): any { return R.once(this, 'NOT_A_MESSAGE', () => R.l("reaction", "system", "unsupported", "request_welcome", "ephemeral", "unknown")) }
 
   static async blocked($connection: any, $row: any = null): Promise<any> {
 let $business: any, $blocked: any, $stop: any, $account: any; 

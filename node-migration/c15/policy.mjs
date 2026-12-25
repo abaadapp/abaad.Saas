@@ -12,7 +12,9 @@ const pairs = [
   ['تقريبُ حصّة البوتيك (المتاحةُ اليوم)', /مال: البوتيك 6 بنودٌ عاديّة~0/, /مال: البوتيك 6 بنودٌ عاديّة بالتقريب~0/], ['فواتيرُ العملاء في مستحقّ البوتيك', /مال: البوتيك 1 الفواتير~0/, /مال: سياسة: البوتيك 1 الفواتير~0/],
   ['كلفةُ المخزون', /كلفةُ المخزون بلا قيدtrue~0/, /كلفةُ المخزون بقيدٍ وحدهtrue~0/], ['عكسُ الكلفة', /كلفةُ المخزون بقيدٍ وحدهtrue~0/, /كلفةُ المخزون بقيدٍ وعكسهtrue~0/], ['القراءةُ نفسُها', /سياسة: تالفة «1» والسجلُّ متاح~0/, /سياسة: مشغَّلة والسجلُّ متاح~0/],
 ]
-for (const [n, a, b] of pairs) { const [x, y] = [JSON.stringify(await out(a)), JSON.stringify(await out(b))]; if (x === y) no(`${n}: التشغيلُ لا يغيّر شيئًا`); else console.log(`✓ ${n}: التشغيلُ يغيّر الرقم`) }
+// التقريبُ يغيّر الرقمَ في بعض الفترات لا كلِّها (بيسةٌ تظهر أو لا تظهر بحسب البيانات): تكفي حالةٌ واحدة من العشرين الأولى تتغيّر، ولا تكفي صفر
+const shift = (re, k) => new RegExp(re.source.replace(/~0$/, `~${k}$`))
+for (const [n, a, b] of pairs) { let x, y; for (let k = 0; k < 20; k++) { if (k && !(all.some((c) => shift(a, k).test(c.name)) && all.some((c) => shift(b, k).test(c.name)))) continue; [x, y] = [JSON.stringify(await out(k ? shift(a, k) : a)), JSON.stringify(await out(k ? shift(b, k) : b))]; if (x !== y) break } if (x === y) no(`${n}: التشغيلُ لا يغيّر شيئًا`); else console.log(`✓ ${n}: التشغيلُ يغيّر الرقم`) }
 // ٢) الطفرات
 const mut = (kind) => new Promise((ok) => { let o = ''; const p = spawn(process.execPath, ['--no-warnings', import.meta.dirname + '/parity.mjs', '--only', 'سياسة: (مشغَّلة|بتوقيت Z)|البوتيك 6 بنودٌ عاديّة بالتقريب', '--show', '3'], { env: { ...process.env, C15_OLD_PARSER: kind } }); p.stdout.on('data', (d) => (o += d)).on('end', () => {}); p.stderr.on('data', (d) => (o += d)); p.on('close', (c) => ok([c, o])) })
 for (const [k, want] of [['', 0], ['silent', 1], ['loud', 1], ['swallow', 1]]) {

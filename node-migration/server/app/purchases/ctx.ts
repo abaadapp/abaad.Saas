@@ -43,14 +43,15 @@ export class ReceiveRefused extends Refused {
 export class Forbidden extends Error {}
 /**
  * ما تلتقطه ‎`catch (RuntimeException $e)`‎ في PHP: الرفضُ، ورفضُ الدفتر، و«لا نتيجة» (findOrFail)، وخطأُ القاعدة (QueryException).
- * ورسالةُ خطأ القاعدة لا تُعاد كما يعيدها Laravel: فيها نصُّ الاستعلام واسمُ المضيف (LARAVEL-DIFFERENCES، C11).
+ * ونصُّه كما في ‎`Refusal::message`‎: الرفضُ يُقال كما هو، وخطأُ القاعدة يُقال «أعد المحاولة» ويُقيَّد كاملًا في السجلّ لا على الشاشة.
  */
-export function runtimeMessage(e: unknown): string {
+export function runtimeMessage(x: Tx, e: unknown): string {
   if (e instanceof Refused || e instanceof LedgerRefused) return e.message
   if (e instanceof Abort && e.status === 404) return e.message
   const code = (e as { code?: unknown })?.code
-  if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return `SQLSTATE[${code}]`
-  throw e
+  if (typeof code !== 'string' || !/^[0-9A-Z]{5}$/.test(code)) throw e
+  x.report(e, { code })
+  return x.__('تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.')
 }
 
 /**

@@ -30,7 +30,7 @@ import { translations } from '../t5/lang.js'
 import { C } from './constants.js'
 import { stalePage, staleReason } from './paper.js'
 import { json, type JsonFlags } from './support/json.js'
-import { availableIn, hit, tooMany } from '../shell/rate_limiter.js'
+import { availableIn, take } from '../shell/rate_limiter.js'
 import { currentDevice, supportBranchId, touch, worksAt, type Device } from './support/terminal.js'
 
 export type Toast = { msg: string; type: string; [more: string]: unknown }
@@ -99,7 +99,8 @@ export const till =
 /** ThrottleRequests: ‎true‎ إن رُدّ الطلب */
 export async function throttled(ctx: HttpContext, userId: number, [max, prefix]: [number, string]): Promise<boolean> {
   const key = prefix + createHash('sha1').update(String(userId)).digest('hex')
-  if (await tooMany(key, max)) {
+  const hits = await take(key, max, 60)
+  if (hits === null) {
     const retry = await availableIn(key)
     ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', '0')
     ctx.response.header('Retry-After', String(retry)).header('X-RateLimit-Reset', String(Math.floor(Date.now() / 1000) + retry))
@@ -107,7 +108,7 @@ export async function throttled(ctx: HttpContext, userId: number, [max, prefix]:
     else ctx.response.status(429).header('content-type', 'text/html; charset=utf-8').send(C.ERROR_429)
     return true
   }
-  const left = max - (await hit(key, 60))
+  const left = max - hits
   ctx.response.header('X-RateLimit-Limit', String(max)).header('X-RateLimit-Remaining', String(Math.max(0, left)))
   return false
 }
@@ -289,6 +290,7 @@ async function bindBranch(c: Ctx, supporting: boolean): Promise<Reply | null> {
       await touch(c.device)
     }
   }
+  if (bound) (c.http as any).tillBranch = Number(bound) // ‎Demo::bindTillBranch‎: يقرؤه سياقُ الصفحة المشترك (shell/shared_props)
   const id = Math.trunc(Number(bound ?? session.current_branch ?? 0)) || 0
   if (id > 0 && (await exists('select 1 from branches where id = $1 and business_id = $2 and deleted_at is null', [id, c.bid]))) c.branchId = id
   const first = c.branchId ?? (await db.query('select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [c.bid])).rows[0]?.id

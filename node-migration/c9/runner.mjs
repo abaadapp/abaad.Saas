@@ -115,6 +115,8 @@ async function once(def, kept) {
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
+  // طلبان معًا في جلسةٍ واحدة: رسالةُ آخرِ من حفظ تبقى. تُقبل إحدى الرسائل المسمّاة في السيناريو (بنوعها) وحدَها، وما سواها من الجلسة يُقارَن كما هو
+  for (const x of def.lastSaid ? [l, n] : []) for (const v of Object.values(x.sessions)) if (v?.toast && def.lastSaid.some(([msg, type]) => new RegExp(`^${msg}$`).test(v.toast.msg) && v.toast.type === type)) v.toast = { msg: '«رسالةُ أحد المتزامنين»', type: '' }
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); l.between.forEach((s, i) => eq(`الجلسة بعد الخطوة ${i}`, s, n.between[i])) }
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   // سيناريو يُراد به كتابةٌ ولم تقع في Laravel لا يثبت شيئًا

@@ -1,6 +1,6 @@
 /** C15 — واجهاتُ Laravel التي تلمسها الأوراق */
 import { createHash, randomBytes } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
 import { crc32, deflateRawSync } from 'node:zlib'
 import { dirname, resolve } from 'node:path'
 import { arr, each, fn, int, l, m, num, PArr, PhpError, s, setResolver, t } from './core.js'
@@ -12,6 +12,7 @@ import { snake, studly, query } from './eloquent.js'
 import { sniffMime } from '../../../core/validation/mime.js'
 import { conf } from '../conf.js'
 import { disposition } from '../ascii.js'
+import { decryptString, encryptString } from '../../../platform_accounts/support/crypt.js'
 
 export class HtmlString {
   static phpName = 'HtmlString'
@@ -265,7 +266,10 @@ export const Auth = {
   forgetUser: () => { ctx().user = null; return Auth },
 }
 const quiet = (..._: any[]) => {}
-export const Log = { info: quiet, warning: quiet, error: quiet, debug: quiet }
+/** ‎Log::warning‎ و‎error‎ في سجلّ العمليّة سطرَ JSON؛ ولا يُكتب من السياق ما يحمل سرًّا أو رقمَ إنسان (نظيرُ RedactSecretsInLogs) */
+const PRIVATE = /token|secret|key|password|phone|email|body|authorization|recipient|to$/i
+const say = (level: string) => (message: any, context: any = null) => void process.stderr.write(JSON.stringify({ level, message: s(message), ...(context ? { context: Object.fromEntries([...arr(context)].map(([k, v]) => [k, PRIVATE.test(String(k)) ? '«محجوب»' : v !== null && typeof v === 'object' ? '«…»' : v])) } : {}) }) + '\n')
+export const Log = { info: quiet, warning: say('warning'), error: say('error'), debug: quiet }
 const MIME: [RegExp, string][] = [
   [/^\x89PNG/, 'image/png'],
   [/^\xff\xd8\xff/, 'image/jpeg'],
@@ -282,6 +286,8 @@ const declared = (b: Buffer, path: string): string => {
 }
 /** القرصُ العامّ والمحلّيّ — القراءةُ من نظام الملفّات كما في Laravel */
 const disk = (name: string) => {
+  // قرصٌ بعيد (S3 وأخواته): لا عميلَ له في Node — يُقال، ولا يُكتب محلّيًّا كأنّه حُفظ هناك
+  if (name !== 'local' && name !== 'public') throw new Error(`Disk [${name}] is not available in Node`)
   const root = conf.storage(name)
   const p = (x: any) => resolve(root, s(x).replace(/^\/+/, ''))
   return {
@@ -297,7 +303,7 @@ const disk = (name: string) => {
     },
     url: (x: any) => `${conf.publicUrl()}/${s(x).replace(/^\/+/, '')}`,
     path: (x: any) => p(x),
-    put: (x: any, v: any) => { mkdirSync(dirname(p(x)), { recursive: true }); writeFileSync(p(x), Buffer.isBuffer(v) ? v : s(v)); return true },
+    put: (x: any, v: any) => { mkdirSync(dirname(p(x)), { recursive: true }); v?.handle ? copyFileSync(v.handle, p(x)) : writeFileSync(p(x), Buffer.isBuffer(v) ? v : s(v)); return true },
     move: (a: any, b: any) => { mkdirSync(dirname(p(b)), { recursive: true }); renameSync(p(a), p(b)); return true },
     copy: (a: any, b: any) => { mkdirSync(dirname(p(b)), { recursive: true }); copyFileSync(p(a), p(b)); return true },
     files: (x: any = '') => F.array_values(arr(existsSync(p(x)) ? m(...readdirSync(p(x), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => f.name).sort().map((f, i) => [i, (s(x) ? s(x).replace(/^\/+|\/+$/g, '') + '/' : '') + f] as [any, any])) : null)),
@@ -320,9 +326,17 @@ export const Storage = {
   disk: (n: any = null) => disk(s(n ?? 'local')),
   url: (x: any) => `/storage/${s(x).replace(/^\/+/, '')}`,
 }
+/** كلُّ ملفٍّ تحت المجلّد (لا المخفيّ) بترتيب Finder::sortByName: المسارُ كاملًا بمقارنة البايتات */
+const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).filter((e) => !e.name.startsWith('.')).flatMap((e) => (e.isDirectory() ? walk(resolve(d, e.name)) : [resolve(d, e.name)]))
+const splFile = (path: string) => ({ getPathname: () => path, getRealPath: () => path, getFilename: () => path.split('/').pop() })
 export const File = {
   exists: (x: any) => existsSync(s(x)),
   get: (x: any) => readFileSync(s(x), 'utf8'),
+  ensureDirectoryExists: (x: any) => void mkdirSync(s(x), { recursive: true }),
+  deleteDirectory: (x: any) => { if (!existsSync(s(x))) return false; rmSync(s(x), { recursive: true, force: true }); return true },
+  put: (x: any, v: any) => { const b = Buffer.isBuffer(v) ? v : Buffer.from(s(v)); writeFileSync(s(x), b); return b.length },
+  copy: (a: any, b: any) => { copyFileSync(s(a), s(b)); return true },
+  allFiles: (x: any) => l(...walk(s(x)).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b))).map(splFile)),
 }
 /** ذاكرةُ التطبيق المؤقّتة: القيمةُ تُحسب كلّ مرّة (لا أثر على الورقة، والمحسوبُ من القاعدة) */
 export const Cache = {
@@ -435,14 +449,8 @@ export const Http = new Proxy(
     },
   }
 ) as any
-export const Crypt = new Proxy(
-  {},
-  {
-    get: () => {
-      throw new Error('C15: Crypt')
-    },
-  }
-) as any
+/** ‎Crypt‎ بمفتاح التطبيق — شيفرةُ C12 نفسُها */
+export const Crypt = { encryptString: (x: any) => encryptString(s(x)), decryptString: (x: any) => decryptString(s(x)) }
 export const Js = { from: (x: any) => new HtmlString(jsFrom(x)) }
 const jsFrom = (x: any): string =>
   typeof x === 'string'
@@ -573,19 +581,23 @@ export class ZipArchive {
   static OVERWRITE = 8
   static CREATE = 1
   private path = ''
-  private files: [string, Buffer][] = []
+  private files: [string, Buffer | string][] = []
   open(p: any, _f: any = 0) { this.path = s(p); return true }
+  /** يُقرأ من القرص عند الإغلاق كما يفعل PHP: أرشيفُ شهرٍ لا يُحمَل كلُّه في الذاكرة */
+  addFile(p: any, n: any) { this.files.push([s(n), s(p)]); return true }
   addFromString(n: any, x: any) { this.files.push([s(n), Buffer.from(s(x))]); return true }
   close() {
-    const parts: Buffer[] = []
+    const fd = openSync(this.path, 'w'), out = (...b: Buffer[]) => b.forEach((x) => writeSync(fd, x))
+    try {
     const dir: Buffer[] = []
     let at = 0
-    for (const [n, x] of this.files) {
+    for (const [n, from] of this.files) {
+      const x = typeof from === 'string' ? readFileSync(from) : from
       const z = deflateRawSync(x)
       const h = Buffer.alloc(26)
       h.writeUInt16LE(20, 0); h.writeUInt16LE(0x800, 2); h.writeUInt16LE(8, 4); h.writeUInt16LE(0, 6); h.writeUInt16LE(0x21, 8)
       h.writeUInt32LE(crc32(x), 10); h.writeUInt32LE(z.length, 14); h.writeUInt32LE(x.length, 18); h.writeUInt16LE(Buffer.byteLength(n), 22)
-      parts.push(Buffer.from('PK\x03\x04'), h, Buffer.from(n), z)
+      out(Buffer.from('PK\x03\x04'), h, Buffer.from(n), z)
       const tail = Buffer.alloc(14)
       tail.writeUInt32LE(at, 10)
       dir.push(Buffer.from('PK\x01\x02\x14\x00'), h, tail, Buffer.from(n))
@@ -594,7 +606,8 @@ export class ZipArchive {
     const d = Buffer.concat(dir)
     const end = Buffer.alloc(18)
     end.writeUInt16LE(this.files.length, 4); end.writeUInt16LE(this.files.length, 6); end.writeUInt32LE(d.length, 8); end.writeUInt32LE(at, 12)
-    writeFileSync(this.path, Buffer.concat([...parts, d, Buffer.from('PK\x05\x06'), end]))
+    out(d, Buffer.from('PK\x05\x06'), end)
+    } finally { closeSync(fd) }
     return true
   }
 }

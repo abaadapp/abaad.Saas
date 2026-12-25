@@ -31,7 +31,7 @@ const EDITS = {
     ['  const d = await delta(before)\n', '  const d = await delta(before), kept = state.raw()\n'],
     ['  return { files, broken, replies, record, ', '  return { files, broken, replies, record, raw: kept, '],
     // نافذةُ ‎±5‎ ساعات كانت تُخفي فرق مسقط عن UTC في نصّ النسخة الاحتياطيّة: «الآن» = ما وقع بين بداية الجانب الأوّل ونهاية الثاني
-    ["(v) => (Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 5 * 3600000 ? '«now»' : v))", "(v) => { const at = Date.parse(v.replace(' ', 'T') + '+04:00'); return at >= during[0] - 1500 && at <= during[1] + 1500 ? '«now»' : v })"],
+    [["(v) => (Math.abs(Date.parse(v.replace(' ', 'T') + '+04:00') - Date.now()) < 5 * 3600000 ? '«now»' : v))", "(v) => { const at = Date.parse(v.replace(' ', 'T') + '+04:00'); return at >= during[0] - 1500 && at <= during[1] + 1500 ? '«now»' : v })", "(v) => { const near = ['+04:00', 'Z'].some((z) => { const at = Date.parse(v.replace(' ', 'T') + z); return at >= during[0] - 1500 && at <= during[1] + 1500 }) /* وتهيئةُ السيناريو بـnow() في SQL تكتب UTC */; return near ? '«now»' : v })"], "(v) => { const zone = [['+04:00', '«now»'], ['Z', '«now UTC»']].find(([z]) => { const at = Date.parse(v.replace(' ', 'T') + z); return at >= during[0] - 1500 && at <= during[1] + 1500 }) /* تهيئةُ السيناريو بـnow() في SQL تكتب UTC في الجانبين؛ ولكلّ منطقةٍ اسمُها، فمن كتب بمسقط ومن كتب بـUTC لا يستويان */; return zone ? zone[1] : v })"],
     before('const recent = (t) =>', 'let during = [0, 0]'),
     ['gp = gaps(), diffs = []\n', 'gp = gaps(), diffs = []\n  during = [l.raw.clock[0], n.raw.clock[1]]\n'],
     before('  if (def.disk) {\n    // نسخٌ', "  for (const d of gate(l.raw, n.raw, { parallel: def.steps.some((s) => s?.parallel), def, ignore: def.ignore, without: ['sessions', 'cache', 'cache_locks'] })) diffs.push({ path: d.what, laravel: d.laravel, node: d.node })")]],
@@ -56,8 +56,9 @@ const EDITS = {
 let missing = 0
 for (const [file, [after, edits]] of Object.entries(EDITS)) {
   const path = resolve(POC, file), was = readFileSync(path, 'utf8'); let s = was
-  for (const [a, b] of [[after, after + IMPORT], ...edits]) {
-    if (s.includes(b) || (a === after && s.includes("from '../auto/gate.mjs'"))) continue
+  for (const [from, b] of [[after, after + IMPORT], ...edits]) {
+    const a = [from].flat().find((x) => s.includes(x)) ?? [from].flat()[0] // صيغٌ مرّ بها الموضع
+    if (s.includes(b) || (b.includes('raw: state.raw()') && s.includes('raw: state.raw()')) || (a === after && s.includes("from '../auto/gate.mjs'"))) continue
     if (s.split(a).length !== 2) throw new Error(`${file}: الموضع «${a.slice(0, 90)}» ورد ${s.split(a).length - 1} مرّة — لم يُكتب شيء في هذا الملفّ`)
     s = s.replace(a, () => b)
   }

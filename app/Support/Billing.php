@@ -270,8 +270,8 @@ class Billing
     {
         $plan ??= $business->plan;
 
-        return Invoice::create([
-            'number' => self::nextNumber(),
+        return DB::transaction(fn () => Invoice::create([
+            'number' => self::nextNumber((int) $business->id),
             'business_id' => $business->id,
             'plan_id' => $plan?->id ?? $business->plan_id,
             'amount' => $amount,
@@ -279,7 +279,7 @@ class Billing
             'status' => self::UNPAID,
             'kind' => self::KIND_SUBSCRIPTION,
             'note' => $plan?->name,
-        ]);
+        ]));
     }
 
     /**
@@ -289,9 +289,26 @@ class Billing
      * مختلفان، والخلط بين رقمَيهما في مكالمةٍ مع محاسبٍ يُضيّع نصف ساعة.
      * والحساب من أعلى رقمٍ قائم لا من العدد: حذفُ فاتورةٍ كان سيُعيد رقمًا
      * مستعملًا.
+     *
+     * ═══ وفاتورتان معًا لا تأخذان رقمًا واحدًا ═══
+     *
+     * كان الأعلى يُقرأ بلا قفل: فاتورتان لمتجرَين في اللحظة نفسها تقرآن الرقمَ نفسَه فتصدران به.
+     * والسلسلةُ واحدةٌ للمنصّة كلِّها فلا صفَّ متجرٍ يحرسها: قفلٌ باسمها يُمسَك حتى تُودَع معاملةُ
+     * المنادي، فينتظر الثاني ويقرأ رقمَ الأوّل. ولذلك يُنادى **داخل المعاملة التي تكتب الفاتورة**.
+     *
+     * وصفُّ المتجر يُقفل قبله دائمًا (المستندُ ثمّ المتجرُ ثمّ السلسلة): كتابةُ الفاتورة تحتاجه، ومن
+     * أمسك السلسلةَ ثمّ انتظر متجرًا يمسكه من ينتظر السلسلةَ انعقد به قفلان متعاكسان.
      */
-    public static function nextNumber(): string
+    public static function nextNumber(?int $businessId = null): string
     {
+        if ($businessId !== null) {
+            Business::whereKey($businessId)->lockForUpdate()->value('id');
+        }
+        // SQLite كاتبٌ واحدٌ أصلًا، ولا قفلَ فيها بالاسم
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            DB::select("select pg_advisory_xact_lock(hashtext('platform-invoice-number'))");
+        }
+
         $last = Invoice::where('number', 'like', 'INV-P-%')
             ->orderByRaw('LENGTH(number) DESC, number DESC')
             ->value('number');

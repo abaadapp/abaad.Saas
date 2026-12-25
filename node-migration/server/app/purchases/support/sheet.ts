@@ -5,7 +5,7 @@
 import { isUtf8 } from 'node:buffer'
 import { inflateRawSync } from 'node:zlib'
 import { csvReadable } from './text_type.js'
-import { bind, Bounds, Grid, isNumeric, string as newlines, TooLarge, Unreadable, whole, type Cell } from './sheet/cell.js'
+import { bind, Bounds, Grid, isNumeric, LIMITS, string as newlines, TooLarge, Unreadable, whole, type Cell } from './sheet/cell.js'
 import { shift } from './sheet/shift.js'
 import { HTML_ENTITIES } from './sheet/tables.js'
 import { breaksParser } from './sheet/trailing_comma.js'
@@ -205,10 +205,11 @@ function table(xml: string, strings: string[], bounds: Bounds): Grid {
   const masters = new Map<string, { y: number; x: number; formula: string }>()
   for (const [line, row] of elements(xml, 'row').entries()) {
     for (const [n, c] of elements(row.body, 'c').entries()) {
-      // موضعُ الخليّة من عنوانها؛ وبلا عنوانٍ من ترتيبها وترتيب صفّها، ولو قال الصفُّ غيره
-      const at = /^([A-Z]+)(\d+)$/.exec(c.attr.r ?? '')
+      // موضعُ الخليّة من عنوانها؛ وبلا عنوانٍ من ترتيبها وترتيب صفّها، ولو قال الصفُّ غيره. وعنوانٌ لا يُقرأ يردّ الملفّ
+      const at = /^([A-Z]{1,3})\$?(\d{1,7})$/i.exec(c.attr.r ?? '')
+      if (!at && c.attr.r) throw new Unreadable('Invalid cell coordinate')
       const y = at ? Number(at[2]) - 1 : line
-      const x = at ? [...at[1]].reduce((k, l) => k * 26 + l.charCodeAt(0) - 64, 0) - 1 : n
+      const x = at ? [...at[1].toUpperCase()].reduce((k, l) => k * 26 + l.charCodeAt(0) - 64, 0) - 1 : n
       const type = c.attr.t ?? ''
       const f = type === 's' ? undefined : elements(c.body, 'f')[0]
       const sharing = f?.attr.t?.toLowerCase() === 'shared'
@@ -221,11 +222,36 @@ function table(xml: string, strings: string[], bounds: Bounds): Grid {
       }
       if (!allowed) continue
       // الخليّةُ المكتوبةُ بلا قيمةٍ تمدّ الجدول. والصيغةُ نتيجتُها المحفوظة، وما حُفظ بلا نتيجةٍ فنصُّها
-      if (literal === null) grid.set(y, x, cellValue(type, c.body, strings))
-      else grid.formula(y, x, literal, savedValue(type, c))
+      const value = literal === null ? cellValue(type, c.body, strings) : savedValue(type, c)
+      if (y === -1 && literal !== null && value === '') throw new Unreadable('Row and Column Ids must be positive integer values')
+      if (y >= 0 && at?.[2][0] === '0') grid.shadow(y, x, `${at[2]},${x}`, literal ?? value, literal !== null)
+      else if (literal === null) grid.set(y, x, value)
+      else grid.formula(y, x, literal, value)
     }
   }
+  grid.widen(described(xml, bounds))
   return grid
+}
+/**
+ * ما وُصف من الأعمدة (‎ColumnAndRowAttributes‎): أبعدُ عمودٍ له عرضٌ أو إخفاءٌ أو طيٌّ يمدّ الجدولَ ولو فرغت خاناته، وكلُّ مصنّفٍ عاديٍّ يصف أعمدتَه.
+ * ويُسأل المرشّحُ عن كلّ عمودٍ في كلّ صفّ، فما وُصف بعد العمود 100 يُعدّ من الخلايا الزائدة. (والقاعدةُ نفسُها في قارئ الأصناف، C14)
+ */
+function described(xml: string, bounds: Bounds): number {
+  const cols = elements(elements(xml, 'cols')[0]?.body ?? '', 'col'), rows = new Set<number>()
+  let row = 0, width = 1
+  for (const { attr } of elements(xml, 'row')) rows.add((row = attr.r === undefined ? row + 1 : Number.parseInt(attr.r, 10)))
+  if (!cols.length || !rows.size) return width
+  const columns = new Set<number>(), on = (v?: string) => v !== undefined && (isNumeric(v) ? v !== '0' : v === 'true' || v === 'TRUE')
+  for (const { attr: a } of cols) {
+    const from = Number.parseInt(a.min, 10), max = Number.parseInt(a.max, 10), to = max === 16_384 ? from : max // إلى آخر الأعمدة: يقف المقطعُ عند أوّله
+    if (to > 16_384) throw new Unreadable('column out of range')
+    for (let i = from; i <= to; i++) columns.add(i)
+    if (a.width !== undefined || on(a.hidden) || on(a.collapsed) || Number.parseInt(a.outlineLevel ?? '0', 10) > 0) width = Math.max(width, to)
+  }
+  const far = [...columns].filter((i) => i > LIMITS.columns), [first] = rows
+  const ask = (r: number, list: Iterable<number>) => [...list].every((c) => bounds.allow(r - 1, c - 1))
+  if (ask(first, first > LIMITS.rows ? columns : far)) for (const r of rows) if (!ask(r, r > LIMITS.rows ? columns : far)) break
+  return width
 }
 /** نتيجةُ الصيغة المحفوظة في ‎<v>‎ */
 function savedValue(type: string, c: { attr: Record<string, string>; body: string }): Cell {

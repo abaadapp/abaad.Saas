@@ -169,7 +169,7 @@ $last = R.int((await R.call(CrmMessage.query().where("lead_id", R.prop($lead, "i
 
   static async outboundFiles($message: any): Promise<any> {
 
-return R.call(R.call(R.call((await R.call(R.call(R.call($message, "attachments", []), "orderBy", ["id"]), "get", [])), "map", [(($a: any): any => R.m(["disk", R.s(R.prop($a, "disk"))], ["path", R.s(R.prop($a, "path"))], ["mime", R.s(R.prop($a, "mime"))], ["name", R.s(R.prop($a, "name"))]))]), "values", []), "all", []);
+return R.call(R.call(R.call((await R.call(R.call((await R.call($message, "attachments", [])), "orderBy", ["id"]), "get", [])), "map", [(($a: any): any => R.m(["disk", R.s(R.prop($a, "disk"))], ["path", R.s(R.prop($a, "path"))], ["mime", R.s(R.prop($a, "mime"))], ["name", R.s(R.prop($a, "name"))]))]), "values", []), "all", []);
   }
 
   static profileName($message: any): any {

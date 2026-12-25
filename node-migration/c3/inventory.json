@@ -1740,7 +1740,7 @@
             ],
             "touches": [],
             "dispatched_from": [
-                "app/Http/Controllers/SuperAdmin/BusinessController.php:459"
+                "app/Http/Controllers/SuperAdmin/BusinessController.php:460"
             ],
             "class_c3": "server-ops",
             "data": "يمحو شركةً نهائيًّا بعد أرشفتها مشفَّرةً في تخزينٍ مستقلّ — BUSINESS_PURGE_ENABLED"
@@ -1887,7 +1887,7 @@
             ],
             "touches": [],
             "dispatched_from": [
-                "app/Http/Controllers/Pos/PosController.php:1915"
+                "app/Http/Controllers/Pos/PosController.php:1916"
             ],
             "class_c3": "external",
             "data": "بريدُ طلبٍ جديد"

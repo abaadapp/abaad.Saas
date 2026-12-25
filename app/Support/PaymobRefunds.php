@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  *     (`has_parent_transaction`)، ومبلغُها (`amount_cents`) ما رُدّ: كاملًا أو
  *     جزءًا. فمبلغُها يُكتب على الرابط (`record`) ويُجمع إن تعدّدت.
  *   - **الدفعةُ الأصل** وقد صارت «مستردّة» أو «ملغاة» (`is_refunded`/
- *     `is_voided`) — يُكتب وسمُها (`PaymentLinks::notSettled`). والإلغاءُ قبل
+ *     `is_voided`) — يُكتب وسمُها (`mark`). والإلغاءُ قبل
  *     التسوية يردّ الدفعةَ كلَّها، أمّا «مستردّة» فلا تقول كم: مبلغُ الردّ
  *     (`refunded_amount_cents`) خارجَ التوقيع، فلا يُقرأ.
  *
@@ -42,7 +42,9 @@ use Illuminate\Support\Facades\DB;
 final class PaymobRefunds
 {
     /**
-     * عمليّةُ ردٍّ موقَّعةٌ على رابطٍ مدفوع — يُكتب مبلغُها مرّةً، ولا يمسّ الدفتر.
+     * عمليّةُ ردٍّ موقَّعةٌ على رابط — يُكتب مبلغُها مرّةً، ولا يمسّ الدفتر.
+     *
+     * ولو لم تُسجَّل دفعتُه بعد: يُقال على الرابط، ويُقرأ حين تُسجَّل (`linkCases`).
      *
      * ردٌّ لم يتمّ (`success` كاذبة أو معلّق) لا يُكتب. والإشعارُ المكرّر لا
      * يُضاعفه: المبلغُ بمعرّف عمليّته، تحت قفل الرابط.
@@ -68,13 +70,64 @@ final class PaymobRefunds
             }
 
             $refunds[$id] = $cents;
-            $locked->forceFill(['meta' => ['provider_refunds' => $refunds] + $meta])->save();
+            $paid = $locked->status === CustomerPaymentLink::PAID;
+            $locked->forceFill(['meta' => ['provider_refunds' => $refunds] + $meta]
+                + ($paid ? [] : ['error' => 'أبلغت Paymob بردّ دفعةٍ لم تُسجَّل هنا — لم يُكتب تحصيل. راجعها في Paymob.']))->save();
 
             Activity::log('warning', 'أبلغت Paymob بردّ '.number_format(Amount::fromMinor($cents, (string) $locked->currency), 3)
-                .' '.$locked->currency.' من دفعة رابطٍ مدفوع — التحصيل باقٍ حتّى يُسوّى بيده', [
+                .' '.$locked->currency.($paid
+                    ? ' من دفعة رابطٍ مدفوع — التحصيل باقٍ حتّى يُسوّى بيده'
+                    : ' على رابطٍ لم تُسجَّل دفعتُه — لم يُكتب تحصيل'), [
+                        'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
+                    ]);
+        });
+    }
+
+    /**
+     * الدفعةُ الأصل وُسمت «مستردّة» أو «ملغاة» — يُكتب الوسمُ مرّةً تحت قفل الرابط.
+     *
+     * والحالُ تُقرأ تحت القفل لا قبله: إشعارُ الدفعة قد يُسجّلها في اللحظة نفسها،
+     * وعمليّةُ الردّ قد تكتب مبلغَها — فلا يضيع وسمٌ ولا يُمحى مبلغ.
+     *
+     * وعلى رابطٍ لم تُسجَّل دفعتُه يُحفظ بمعرّف عمليّته (`settling`)، ويعود `false`:
+     * يكتب المنادي السببَ على الرابط كما كان.
+     */
+    public static function mark(CustomerPaymentLink $link, string $transactionId, string $kind): bool
+    {
+        return DB::transaction(function () use ($link, $transactionId, $kind) {
+            $locked = CustomerPaymentLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
+            $meta = (array) ($locked->meta ?? []);
+
+            if ($locked->status !== CustomerPaymentLink::PAID) {
+                if ($transactionId !== '') {
+                    $locked->forceFill(['meta' => ['refunded_before_payment' => [$transactionId => $kind] + (array) ($meta['refunded_before_payment'] ?? [])] + $meta])->save();
+                }
+
+                return false;
+            }
+
+            if (($meta['provider_refund'] ?? null) !== $kind) {
+                $locked->forceFill(['meta' => ['provider_refund' => $kind] + $meta])->save();
+
+                Activity::log('warning', 'أبلغت Paymob باسترجاع دفعة رابط مدفوع — التحصيل باقٍ حتّى يُعكس بيده', [
                     'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
                 ]);
+            }
+
+            return true;
         });
+    }
+
+    /**
+     * ما يُحمل إلى الرابط ساعةَ تُسجَّل دفعتُه: وسمٌ سبقها على العمليّة **نفسِها** يصير وسمَها.
+     *
+     * ومحاولةٌ أخرى أُلغيت قبلها لا تُنسب إليها: دفع العميلُ ثانيةً، ومالُه قائم.
+     */
+    public static function settling(?array $meta, string $transactionId): ?array
+    {
+        $before = (array) ($meta['refunded_before_payment'] ?? []);
+
+        return isset($before[$transactionId]) ? ['provider_refund' => $before[$transactionId]] + (array) $meta : $meta;
     }
 
     /** أعلى الرابطِ وسمُ ردٍّ من Paymob — بمبلغٍ أو بلا مبلغ */

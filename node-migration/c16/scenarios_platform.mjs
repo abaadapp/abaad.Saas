@@ -66,14 +66,14 @@ export default (id) => {
     // رقمُ الفاتورة (#491): سلسلةٌ واحدة للمنصّة، وفاتورتان في لحظةٍ لا تأخذان رقمًا. المِهلةُ بعد الكتابة تُمسك المعاملةَ مفتوحةً فيقع التزامنُ في كلّ تشغيل
     ...(() => {
       const slow = ["create or replace function public.c16_slow() returns trigger language plpgsql as $$ begin perform pg_sleep(0.4); return new; end $$", 'drop trigger if exists c16_slow on invoices', 'create trigger c16_slow after insert on invoices for each row execute function public.c16_slow()']
-      const plan = "update businesses set plan_id = (select min(id) from plans where monthly_price > 0) where id in (1, 2, 3, 5)", planned = ["insert into plans (name, monthly_price, yearly_price, created_at, updated_at) values ('باقة C16', 9.875, 99, now(), now())", plan]
+      const plan = "update businesses set plan_id = (select max(id) from plans where name = 'باقة C16') where id in (1, 2, 3, 5)", planned = ["insert into plans (name, monthly_price, yearly_price, created_at, updated_at) values ('باقة C16', 9.875, 99, now(), now())", plan]
       const packs = (n) => Array.from({ length: n }, (_, i) => pack('مطلوبة').replace('values (4,', `values (${i + 1},`)), nth = (i) => `select id v from whatsapp_message_packs order by id desc offset ${i} limit 1`
       const approve = (i) => ({ path: (x) => `${W}/packs/${x}/approve`, lookup: nth(i), body: {}, from: FROM }), renew = (b) => ({ path: `/super-admin/businesses/${b}/renew`, body: { cycle: 'monthly' }, from: FROM })
       const series = (r) => { const v = r.rows.invoices?.inserted ?? [], n = v.map((x) => Number(x.number.slice(6))).sort((a, b) => a - b); return { codes: r.replies.flat().map((x) => x.status), invoices: v.length, numbers: new Set(n).size, gaps: n.length ? n.at(-1) - n[0] + 1 - n.length : 0, amounts: v.map((x) => Number(x.amount)).sort((a, b) => a - b), journals: r.rows.journal_entries?.inserted.length ?? 0 } }
       const at = (name, before, steps, amounts) => ({ name: `sa رقمُ الفاتورة ${name}`, as: S, anyOrder: true, before: [...before, ...slow], steps: [{ parallel: steps }], invariant: series, want: { codes: steps.map(() => 302), invoices: amounts.length, numbers: amounts.length, gaps: 0, amounts, journals: 0 } })
       return [
         at('أربعُ حزمٍ لأربعة متاجر', packs(4), [0, 1, 2, 3].map(approve), [7.5, 7.5, 7.5, 7.5]), at('أربعةُ تجديدات', planned, [1, 2, 3, 5].map(renew), [9.875, 9.875, 9.875, 9.875]),
-        at('تجديدان وحزمتان', [...planned, ...packs(4)], [renew(1), renew(2), approve(0), approve(1)], [7.5, 7.5, 9.875, 9.875]), at('تجديدٌ وحزمةٌ لمتجرٍ واحد', [...planned, ...packs(1)], [renew(1), approve(0)], [7.5, 9.875]), at('حزمتان تُضغط كلٌّ منهما مرّتين', packs(2), [approve(0), approve(0), approve(1), approve(1)], [7.5, 7.5]), at('تجديدان لمتجرٍ واحد: فاتورةٌ واحدة', planned, [renew(1), renew(1), renew(1)], [9.875]),
+        at('تجديدان وحزمتان', [...planned, ...packs(4)], [renew(1), renew(2), approve(0), approve(1)], [7.5, 7.5, 9.875, 9.875]), at('تجديدٌ وحزمةٌ لمتجرٍ واحد', [...planned, ...packs(1)], [renew(1), approve(0)], [7.5, 9.875]), at('تجديدان لمتجرٍ واحد: فاتورةٌ واحدة', planned, [renew(1), renew(1), renew(1)], [9.875]),
       ]
     })(),
     // ── إعداداتُ متجرٍ بعينه

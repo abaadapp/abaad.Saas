@@ -78,10 +78,13 @@ export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number
 }
 /** صفحةٌ كاملةٌ رُفضت تبقى «السابقة» في الجلسة كما يكتبها StartSession، فيعود إليها back() */
 const visited = (ctx: HttpContext) => (ctx.request.method() === 'GET' && !ctx.request.ajax() ? { url: `${ctx.request.protocol()}://${ctx.request.host()}${ctx.request.url(true)}`, route: ctx.route!.name! } : null)
+/** الطلبُ يُعدّ مرّةً: سلسلةُ المنصّة تنادي الباب، ومتحكّمُ C16 يناديه قبلها ليسبق ربطَ النموذج — وكان العدُّ مرّتين يُنصّف الحدّ */
+const counted = new WeakSet<HttpContext>()
 /** يلي auth مباشرةً في أولويّة Laravel: يُحسب المرفوضُ صلاحيّةً أيضًا، ولا يُحسب ضيفٌ ولا رمزُ CSRF خاطئ */
 export async function throttled(ctx: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
   const limit = limitOf(ctx.route!.name!)
-  if (!limit) return next()
+  if (!limit || counted.has(ctx)) return next()
+  counted.add(ctx)
   const { user, session, via, sid, cookies } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!user || via === 'remember' || (ctx.request.method() !== 'GET' && !csrfOk(ctx, session))) return next()
   const v = await throttle(Number(user.id), limit[2], limit[0], limit[1])

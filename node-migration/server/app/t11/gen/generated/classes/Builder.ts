@@ -270,7 +270,7 @@ return F.trim(F.mb_substr($clean, 0, 80), "-");
 
   walk($dir: any): any {
 $dir = R.s($dir); 
-return R.l(...File.allFiles($dir).vals().map((f: any) => f.getPathname()))
+return (R.l as any)(...File.allFiles($dir).vals().map((f: any) => f.getPathname()))
   }
 }
 R.register(Builder)

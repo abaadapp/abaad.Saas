@@ -1,16 +1,16 @@
 // C9 — طفراتُ المولَّد: كلُّ شرطٍ في متحكّمات المتجر و`WebCheckout` وما يبلغانه يُقلب، ويجب أن يتبدّل الردُّ أو جملةُ كتابةٍ في حالةٍ واحدةٍ على الأقلّ ممّا قورن بـLaravel.
-// في العمليّة نفسها: ساعةٌ وعشوائيّةٌ ثابتتان، ومعاملةٌ تُتراجع، وشبكةٌ وهميّة.   node c9/mutate.mjs [--only نمطُ الملفّ] [--shards 4]
+// (‎--only‎ يقصرها على أصناف.) في العمليّة نفسها: ساعةٌ وعشوائيّةٌ ثابتتان، ومعاملةٌ تُتراجع، وشبكةٌ وهميّة.   node c9/mutate.mjs [--only نمطُ الملفّ] [--shards 4]
 import './ts.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { OUT, POC, id, q, world } from './world.mjs'
 import { PAGES } from './front_paths.mjs'
 import checkout from './scenarios_checkout.mjs'
 import variants from './front_variants.mjs'
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d }
-const F0 = resolve(POC, 'server/app/website/front'), FM = resolve(POC, 'server/app/website/front_mut'), only = arg('only', 'WebCheckout|SaleLines|Coupon|StorefrontController|RibbonController|GiftCard|GiftOrders|CardIdentity|StoreTerms|DeliverySchedule|StoreBranches|CheckoutFields|OrderWindow|PaidReceipt|WebsiteSoldOut|Domains|Storefront\\b'), shard = arg('shard', null)
+const F0 = resolve(POC, 'server/app/website/front'), FM = resolve(POC, 'server/app/website/front_mut'), only = arg('only', '.') /* كلُّ المولَّد؛ وما لا تبلغه الحالاتُ هنا يطفره mutate_all.mjs حيًّا */, shard = arg('shard', null)
 /** لكلّ شظيّةٍ مخطّطٌ في القاعدة نفسِها بجداوله وتسلسلاته: معاملاتُها تقفل الصفوفَ نفسَها، والتسلسلُ لا يتراجع مع المعاملة فيُردّ بيد */
 const copy = async (k) => {
   const S = `c9_mut${k}`, sql = [`drop schema if exists ${S} cascade`, `create schema ${S}`]
@@ -19,13 +19,22 @@ const copy = async (k) => {
   await q(sql.join(';\n'))
 }
 if (shard === null) {
-  rmSync(FM, { recursive: true, force: true }); cpSync(F0, FM, { recursive: true })
+  rmSync(resolve(OUT, 'gen_live.jsonl'), { force: true }); rmSync(FM, { recursive: true, force: true }); cpSync(F0, FM, { recursive: true })
+  { const f = resolve(FM, 'native/pdf.ts'), a = readFileSync(f, 'utf8'), b = a.replace(/^const render = .*$/m, "const render = async (job: Job): Promise<Buffer> => Buffer.from('%PDF-' + JSON.stringify(job))"); if (a === b) throw new Error('native/pdf.ts تبدّل'); writeFileSync(f, b) }
   const g = spawnSync('php', ['c9/gen/transpile.php', '--mutants', '--out', `${FM}/generated`], { cwd: POC, encoding: 'utf8' }); if (g.status) { console.log(g.stdout.slice(-900), g.stderr.slice(-400)); process.exit(1) }
   const n = Number(arg('shards', '4')), t0 = Date.now(), parts = []
-  await world([], async () => { writeFileSync(resolve(OUT, 'ids.json'), JSON.stringify(id)); for (let k = 0; k < n; k++) await copy(k); await Promise.all(Array.from({ length: n }, (_, k) => new Promise((ok) => { const p = spawn('node', [import.meta.filename, '--shard', `${k}/${n}`, '--only', only], { cwd: POC, env: process.env }); let o = ''; p.stdout.on('data', (d) => (o += d)); p.stderr.on('data', (d) => (o += d)); p.on('close', () => { try { parts.push(JSON.parse(o.trim().split('\n').at(-1))) } catch { console.log(o.slice(-1500)); parts.push({ broken: 1, hit: 0, killed: 0, alive: [], total: 0 }) } ok() }) }))); for (let k = 0; k < n; k++) await q(`drop schema c9_mut${k} cascade`) })
+  await world([], async () => { writeFileSync(resolve(OUT, 'ids.json'), JSON.stringify(id)); for (let k = 0; k < n; k++) await copy(k); await Promise.all(Array.from({ length: n }, async (_, k) => { const log = resolve(OUT, `shard-${k}.jsonl`); rmSync(log, { force: true })
+    for (let turn = 0; ; turn++) {
+      const o = await new Promise((ok) => { const p = spawn('node', ['--max-old-space-size=1500', import.meta.filename, '--shard', `${k}/${n}`, '--only', only], { cwd: POC, env: process.env }); let o = ''; p.stdout.on('data', (d) => (o += d)); p.stderr.on('data', (d) => (o += d)); p.on('close', () => ok(o)) })
+      try { parts.push(JSON.parse(o.trim().split('\n').at(-1))); return } catch {}
+      // طفرةٌ تدور بلا نهايةٍ وتُسقط العمليّة: لا يصل الزبونَ ردٌّ، فهي مكشوفة. تُسجَّل باسمها ويُكمَل بعدها
+      const L = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : [], last = L.at(-1)
+      if (turn > 15 || !last?.begin) { console.log(o.slice(-1500)); parts.push({ broken: 1, hit: 0, killed: 0, alive: [], total: 0 }); return }
+      console.log('  أسقطت العمليّة: ' + last.name); appendFileSync(log, JSON.stringify({ m: last.begin, dead: true, crashed: true }) + '\n')
+    } })); for (let k = 0; k < n; k++) await q(`drop schema c9_mut${k} cascade`) })
   rmSync(FM, { recursive: true, force: true })
   const alive = parts.flatMap((p) => p.alive).sort(), sum = (k) => parts.reduce((a, p) => a + (p[k] ?? 0), 0), missed = parts.find((p) => p.missed)?.missed ?? ['؟ شظيّةُ العدّ سقطت']
-  writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify({ alive, missed }, null, 1))
+  writeFileSync(resolve(OUT, 'mutants.json'), JSON.stringify({ alive, missed, dead: parts.flatMap((p) => p.dead ?? []).sort((a, b) => a - b), broken: sum('broken') }, null, 1))
   for (const x of alive.slice(0, Number(arg('show', '60')))) console.log('  ✗ نجت: ' + x)
   console.log(`${sum('broken') ? 'FAIL' : 'PASS'}  [c9] الطفرات — ${sum('killed')}/${sum('hit')} قُتلت · ${alive.length} نجت · ${missed.length} شرطًا في النطاق لم تبلغه حالة · ${parts[0].cases} حالة (${sum('shaky')} غيرُ ثابتة) · ${((Date.now() - t0) / 1000).toFixed(0)}ث`)
   process.exit(sum('broken') ? 1 : 0)
@@ -89,17 +98,23 @@ for (const [sql, h] of [[[], 'ribbon'], ["update businesses set site_slug = 'rib
 for (const p of ['web-5-seedpending', 'web-5-seedpaid', 'web-5-seedfailed', 'web-5-seeddone']) cases.push({ m: 'show', slug: 'ribbon', p: 'paying/' + p, path: '/s/ribbon/paying/' + p, query: '' })
 for (const slug of ['shop-a', 'shop-b', 'none']) for (const p of [null, 'shop', 'about', 'terms', 'a/b']) cases.push({ m: 'show', slug, p, path: `/s/${slug}`, query: '' })
 for (const p of ['done/' + ID.s_order, 'p/999999', 'p/' + ID.s_p5, 'page/x', 'cart/x', 'paying/x', 'receipt/1', 'nope']) cases.push({ m: 'show', slug: 'ribbon', p, path: '/s/ribbon/' + p, query: 't=x' })
+// الإيصال: الورقةُ كما تُعطى للمحرّك (نصُّها ومقاسُها) لا بعد رسمها
+for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token, before: c.before })
 const base = [], hit = new Map()
 for (let i = 0; i < cases.length; i++) { base[i] = await once(cases[i], -1); for (const m of core.hits) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }
 // حالةٌ لا يثبت توقيعُها مرّتين لا تقتل طفرةً
 const shaky = new Set(); for (let i = 0; i < cases.length; i++) if (i % n === k || cases[i].m !== 'show') if ((await once(cases[i], -1)) !== base[i]) shaky.add(i)
 if (shaky.size) console.error(`غيرُ ثابتة: ${[...shaky].slice(0, 5).map((i) => JSON.stringify(cases[i]).slice(0, 200)).join('\\n')} … ${shaky.size}`)
-const mine = inScope.filter((m) => hit.has(m)).filter((_, i) => i % n === k), alive = []; let killed = 0
+const mine = inScope.filter((m) => hit.has(m)).filter((_, i) => i % n === k), alive = [], gone = []; let killed = 0
+const LOG = resolve(OUT, `shard-${k}.jsonl`), past = new Map((existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean) : []).map((x) => JSON.parse(x)).filter((x) => x.m !== undefined).map((x) => [x.m, x]))
 for (const m of mine) {
+  if (past.has(m)) { const x = past.get(m); if (x.dead) { killed++; gone.push(m) } else alive.push(x.name); continue }
+  appendFileSync(LOG, JSON.stringify({ begin: m, name: LIST[m] }) + '\n')
   const xs = hit.get(m).filter((i) => !shaky.has(i)), step = Math.max(1, Math.floor(xs.length / 60)); let dead = false
   // عيّنةٌ أوّلًا، ثمّ كلُّ ما بقي قبل أن يُقال «نجت»
   for (const rest of [false, true]) for (let j = 0; j < xs.length && !dead; j++) if ((j % step === 0) !== rest) dead = (await once(cases[xs[j]], m)) !== base[xs[j]]
-  if (dead) killed++; else alive.push(`${LIST[m]} #${m} (${xs.length})`)
+  if (dead) { killed++; gone.push(m) } else alive.push(`${LIST[m]} #${m} (${xs.length})`)
+  appendFileSync(LOG, JSON.stringify({ m, dead, name: `${LIST[m]} #${m} (${xs.length})` }) + '\n')
 }
-console.log(JSON.stringify({ hit: mine.length, killed, alive, cases: cases.length, shaky: shaky.size, missed: k === 0 ? inScope.filter((m) => !hit.has(m)).map((m) => LIST[m]) : undefined }))
+console.log(JSON.stringify({ hit: mine.length, killed, dead: gone, alive, cases: cases.length, shaky: shaky.size, missed: k === 0 ? inScope.filter((m) => !hit.has(m)).map((m) => LIST[m]) : undefined }))
 process.exit(0)

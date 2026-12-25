@@ -29,6 +29,7 @@ export default (id) => {
   w('رسالة', lead()); w('نشاطٌ مجهول', lead({ activity_type: 'x' })); w('ناقصة', {}); w('هاتفٌ لا يصلح', lead({ phone: 'abcd' })); w('مصيدة', lead({ contact_hp: 'x' })); w('مصدرٌ غريب', lead(), { headers: { Accept: 'application/json', Origin: 'https://evil.test' } }); w('بلا مصدر', lead(), json); w('كبيرة', lead({ message: 'x'.repeat(20000) })); w('طويلة', lead({ message: 'x'.repeat(3001), name: 'ا' }))
   // بناقلِ بريدٍ مضبوط (c9/contact_mail.sh): الإخطارُ مهمّةٌ في jobs، بلغتين، ولا يُدرَج لمصيدةٍ ولا لمكرّر
   if (process.env.C9_MAIL) for (const [n, x] of [['بالعربيّة', {}], ['بالإنجليزيّة', { locale: 'en', name: 'Salim', message: 'I want a <b>trial</b> & "demo"' }], ['بأسطرٍ وإيموجي', { message: 'سطر\nسطر 🎁' }]]) w(`بريد ${n}`, lead(x), {}, { must: 'jobs' })
+  if (process.env.C9_MAIL) for (const s of ['whatsapp', 'phone', 'manual', 'referral', 'instagram', 'zzz']) w(`بريد لمعروفٍ من ${s}`, lead(), {}, { must: 'jobs', before: `insert into crm_leads (phone, phone_raw, source, created_at, updated_at) values ('96891234567', '91234567', '${s}', now(), now())` })
   add('contact/مرّتين', [post(W, lead(), o), post(W, lead({ message: 'رسالةٌ ثانية' }), o)], { as: 'visitor' }); add('contact/سيل', Array.from({ length: 7 }, (_, i) => post(W, lead({ phone: `9123450${i}` }), o)), { as: 'visitor' })
   return out
 }

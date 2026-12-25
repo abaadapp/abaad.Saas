@@ -24,7 +24,7 @@ export const NORMALISERS = {
 }
 const SECRET = new Set(['password', 'remember_token', 'api_token'])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g
-const subst = (v, vars) => (typeof v === 'string' ? v.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error('متغيّر غير معرَّف: ' + k); return vars[k] }) : Array.isArray(v) ? v.map((x) => subst(x, vars)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, subst(x, vars)])) : v)
+const subst = (v, vars) => (typeof v === 'string' ? v.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!(k in vars)) throw new Error('متغيّر غير معرَّف: ' + k); return vars[k] }) : Array.isArray(v) ? v.map((x) => subst(x, vars)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [subst(k, vars), subst(x, vars)])) : v)
 
 function normalRow(table, row, extra) {
   const o = {}

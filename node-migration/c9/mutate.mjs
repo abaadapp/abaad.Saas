@@ -20,6 +20,7 @@ const copy = async (k) => {
 }
 if (shard === null) {
   rmSync(resolve(OUT, 'gen_live.jsonl'), { force: true }); rmSync(FM, { recursive: true, force: true }); cpSync(F0, FM, { recursive: true })
+  { const f = resolve(FM, 'native/pdf.ts'), a = readFileSync(f, 'utf8'), b = a.replace(/^const render = .*$/m, "const render = async (job: Job): Promise<Buffer> => Buffer.from('%PDF-' + JSON.stringify(job))"); if (a === b) throw new Error('native/pdf.ts تبدّل'); writeFileSync(f, b) }
   const g = spawnSync('php', ['c9/gen/transpile.php', '--mutants', '--out', `${FM}/generated`], { cwd: POC, encoding: 'utf8' }); if (g.status) { console.log(g.stdout.slice(-900), g.stderr.slice(-400)); process.exit(1) }
   const n = Number(arg('shards', '4')), t0 = Date.now(), parts = []
   await world([], async () => { writeFileSync(resolve(OUT, 'ids.json'), JSON.stringify(id)); for (let k = 0; k < n; k++) await copy(k); await Promise.all(Array.from({ length: n }, async (_, k) => { const log = resolve(OUT, `shard-${k}.jsonl`); rmSync(log, { force: true })
@@ -98,7 +99,6 @@ for (const p of ['web-5-seedpending', 'web-5-seedpaid', 'web-5-seedfailed', 'web
 for (const slug of ['shop-a', 'shop-b', 'none']) for (const p of [null, 'shop', 'about', 'terms', 'a/b']) cases.push({ m: 'show', slug, p, path: `/s/${slug}`, query: '' })
 for (const p of ['done/' + ID.s_order, 'p/999999', 'p/' + ID.s_p5, 'page/x', 'cart/x', 'paying/x', 'receipt/1', 'nope']) cases.push({ m: 'show', slug: 'ribbon', p, path: '/s/ribbon/' + p, query: 't=x' })
 // الإيصال: الورقةُ كما تُعطى للمحرّك (نصُّها ومقاسُها) لا بعد رسمها
-;(await M('native/pdf')).setEngine(async (job) => Buffer.from('%PDF-' + JSON.stringify(job)))
 for (const c of (await import('./receipts.mjs')).RECEIPTS(ID)) cases.push({ m: 'show', slug: 'ribbon', p: 'receipt/' + ID.s_order, path: '/s/ribbon/receipt/' + ID.s_order, query: 't=' + ID.s_token, before: c.before })
 const base = [], hit = new Map()
 for (let i = 0; i < cases.length; i++) { base[i] = await once(cases[i], -1); for (const m of core.hits) (hit.get(m) ?? hit.set(m, []).get(m)).push(i) }

@@ -29,7 +29,7 @@ try {
   await world([...new Set([...actorsOf(all({})), ...WHO])], async () => {
     const page = async (p, who) => { const r = await fetchPage(N, await actor(who), p.replace('__about', id.page_about), { xhr: true }); return { page: r } }, gp = gaps()
     const runs = [...PAGES.flatMap((p) => WHO.map((w) => ({ get: true, go: () => page(p, w) }))), ...all(id).map((d) => ({ go: () => side(N, d) }))]
-    const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['raw', 'ms', 'bytes', 'text', 'time', 'ago', 'now', 'checked_at', 'last_sync_at'].includes(k) ? undefined : typeof v === 'string' ? v.replace(/\b\w{40}\b/g, '«r»').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00)/g, '«t»') : v)))
+    const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['liveStamp', 'raw', 'ms', 'bytes', 'text', 'time', 'ago', 'now', 'checked_at', 'last_sync_at'].includes(k) ? undefined : typeof v === 'string' ? v.replace(/\b\w{40}\b/g, '«r»').replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=\+04:00)/g, '«t»') : v)))
     const base = [], by = new Map()
     // الحالةُ الأدقّ أوّلًا: ما بلغ شروطًا أقلّ أقربُ إلى أن يكشف الشرط
     const weight = []

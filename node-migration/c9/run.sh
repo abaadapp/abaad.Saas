@@ -17,10 +17,12 @@ step front node c9/front.mjs
 step variants node c9/front.mjs --variants
 step https node c9/https.mjs
 step https-variants node c9/https.mjs --variants "كما بُذر|قائمة|هدايا|محجوز|نطاق"
-for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
+for part in loyalty,whatsapp,website,path,products,seo maps,gbp,review store site checkout wa,pre,contact deep; do step "writes-${part%%,*}" node c9/writes.mjs "$part" --quiet; done
 step headers-seen node c9/headers_seen.mjs
 step posted-once node c9/posted_once.mjs
 step policies node c9/policies.mjs   # السياساتُ المحاسبيّة مفتوحةً، وطفرتا المحلّل
+step portal node c9/portal.mjs
+step receipts node c9/receipts.mjs   # يلزمه python فيه pymupdf وfonttools (C16_PYTHON أو ~/venv)
 step gift-files node c9/gift_files.mjs   # القرص: كنسُ المعلَّق ونقلُه مع الطلب
 step recost node c9/recost.mjs   # التكلفةُ تتبدّل والطلبُ واقفٌ على القفل
 step posted-once-mutant node c9/posted_once.mjs --mutant

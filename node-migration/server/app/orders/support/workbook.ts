@@ -4,7 +4,7 @@
  */
 import { crc32, deflateRawSync } from 'node:zlib'
 import { mbStrwidth } from './php.js'
-import { bindText, text, type Cell } from '../../products/support/sheet/cell.js'
+import { bindText, excelFloat, text, type Cell } from '../../products/support/sheet/cell.js'
 import { str } from '../../core/validation/php.js'
 import { formatTime, systemNow } from '../../core/validation/timelib.js'
 import { PARTS } from './workbook_parts.js'
@@ -52,7 +52,7 @@ export function workbook(title: string, rows: (string | number)[][]): Buffer {
     if (typeof value !== 'string') {
       // «1.» و«1e3» عشريّان في PHP فيُكتبان بـ‎.0‎
       const real = typeof raw === 'string' && /[.eE]/.test(raw) && /^-?\d+$/.test(shown)
-      return `${at}><v>${shown}${real ? '.0' : ''}</v></c>`
+      return `${at}><v>${typeof value === 'number' && !Number.isInteger(value) ? excelFloat(value) : shown + (real ? '.0' : '')}</v></c>`
     }
     if (!strings.has(value)) strings.set(value, strings.size)
     return `${at} t="s"><v>${strings.get(value)}</v></c>`
@@ -83,7 +83,7 @@ export function workbook(title: string, rows: (string | number)[][]): Buffer {
   return zip(escaped ? parts.map(([name, xml]) => [name, name === 'xl/styles.xml' ? quoted(xml) : xml]) : parts)
 }
 
-function zip(parts: [string, string][]): Buffer {
+export function zip(parts: [string, string][]): Buffer {
   const files: Buffer[] = []
   const directory: Buffer[] = []
   let offset = 0

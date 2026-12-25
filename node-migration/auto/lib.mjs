@@ -98,7 +98,16 @@ export function pageForCompare(page, gp) {
   let p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: page.props }
   // except_url: بندٌ لا يسري على صفحاتٍ نُقلت خصائصه فيها (ط12: لوحة المنصّة /super-admin/*)
   for (const g of gp.props) { if (g.except_url && new RegExp(g.except_url).test(String(page.url ?? ''))) continue; p = { ...p, props: dropPath(p.props, g.path) } }
-  return JSON.parse(hostUnify(JSON.stringify(p)))
+  return JSON.parse(hostUnify(JSON.stringify(sameStock(p))))
+}
+/** تنبيهاتُ المخزون في الجرس مرتّبةٌ عند Laravel بالكمّيّة وحدَها (Demo::alerts › orderBy('quantity')): ما تساوت كمّيّتُه ترتيبُه ترتيبُ القرص، يتبدّل بين طلبين لنظامٍ واحد. تُرتَّب المتساوياتُ المتجاورةُ وحدَها باسمها */
+const leftOf = (n) => (/^low-\d+$/.test(n?.key ?? '') ? (/\((-?[\d.]+) [^()]*\)$/.exec(n.text ?? '')?.[1] ?? null) : null)
+function sameStock(p) {
+  const items = p.props?.notifications?.items
+  if (!Array.isArray(items)) return p
+  const out = []
+  for (let i = 0; i < items.length; ) { const q = leftOf(items[i]); let j = i + 1; while (q !== null && j < items.length && leftOf(items[j]) === q) j++; out.push(...items.slice(i, j).sort((a, b) => (q === null ? 0 : a.key < b.key ? -1 : 1))); i = j }
+  return { ...p, props: { ...p.props, notifications: { ...p.props.notifications, items: out } } }
 }
 /** يقارن ردَّين لطلب واحد. يعيد { diffs[], orderOnly[] } */
 /** أجزاءُ ملفّ Excel كلُّها؛ وختما الإنشاء والتعديل في docProps/core.xml لحظةُ التوليد في كلّ نظام */

@@ -401,20 +401,20 @@ async function tenant(w: Web, next: Next): Promise<Reply> {
     : { to: routeUrl('subscription.expired') }
 }
 type Gate = (w: Web, next: Next, arg: string) => Promise<Reply>
-/** ThrottleRequests: عدّادٌ واحدٌ للمستخدم في كلّ مسارٍ مخنوقٍ بلا بادئة؛ وللزائر مضيفُه وعنوانُه */
+/** ThrottleRequests: عدّادٌ واحدٌ للمستخدم في كلّ مسارٍ مخنوقٍ بلا بادئة؛ وللزائر ‎نطاقُ المسار|العنوان‎، ولا نطاقَ لمسارٍ من هنا */
 const throttle: Gate = async (w, next, arg) => {
   const [max = '60', minutes = '1', prefix = ''] = arg.split(',')
-  const who = w.user ? String(w.user.id) : `${new URL(w.origin).hostname}|${w.ip}`
+  const who = w.user ? String(w.user.id) : `|${w.ip}`
   const key = prefix + createHash('sha1').update(who).digest('hex')
   const { response } = w.http
   response.header('x-ratelimit-limit', max)
-  if (await Limit.tooMany(key, Number(max))) {
+  const hits = await Limit.take(key, Number(max), Number(minutes) * 60)
+  if (hits === null) {
     const wait = await Limit.availableIn(key)
     response.header('x-ratelimit-remaining', '0').header('retry-after', String(wait))
     response.header('x-ratelimit-reset', String(Math.floor(Date.now() / 1000) + wait))
     throw new Abort(429, 'Too Many Attempts.')
   }
-  const hits = await Limit.hit(key, Number(minutes) * 60)
   const reply = await next()
   response.header('x-ratelimit-remaining', String(Math.max(0, Number(max) - hits)))
   return reply

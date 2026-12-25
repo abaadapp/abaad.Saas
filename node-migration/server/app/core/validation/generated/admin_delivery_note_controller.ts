@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\DeliveryNoteController@store#1 — app/Http/Controllers/Admin/DeliveryNoteController.php:70 */
+/** Admin\DeliveryNoteController@store#1 — app/Http/Controllers/Admin/DeliveryNoteController.php:71 */
 export const store = (): RuleSet => ({
   rules: {
     'quantities': ['required', 'array'],

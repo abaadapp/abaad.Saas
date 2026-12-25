@@ -35,7 +35,13 @@ export async function exceeded(http: HttpContext, userId: unknown, max: number, 
   const added = await add(key, 0)
   const { rows } = await db.query("update cache set value = 'i:' || (substring(value from 'i:(-?[0-9]+);')::bigint + 1) || ';' where key = $1 returning value", [key])
   const hits = Number(/\d+/.exec(rows[0]?.value ?? '')?.[0] ?? 1)
-  if (!added && hits === 1) await db.query(put, [key, 'i:1;', secs() + 60])
+  if (!added && hits === 1) await db.query("update cache set expiration = $2 where key = $1 and value = 'i:1;'", [key, secs() + 60])
+  // دفعةٌ في لحظةٍ واحدة قرأت كلُّها العدّادَ قبل أن يزيد: الحكمُ لما بلغه العدّ
+  if (hits > max) {
+    const until = (await val(`${key}:timer`)) ?? secs() + 60
+    head(0).header('Retry-After', String(Math.max(0, until - secs()))).header('X-RateLimit-Reset', String(until))
+    return true
+  }
   head(max - hits)
   return false
 }

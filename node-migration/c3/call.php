@@ -7,6 +7,7 @@ try {
     match ($fn) {
         'record-sale' => App\Support\Books::recordSale(App\Models\Order::findOrFail($id)),
         'features' => print(json_encode(App\Support\PlanFeatures::map(App\Models\Business::find($id)))),
+        'sweep-sessions' => print(app('session')->driver('database')->getHandler()->gc(config('session.lifetime') * 60)."\n"),
         'sync-month' => print(App\Support\PayrollAccruals::syncMonth($id, now())."\n"),
     };
 } catch (Throwable $e) { echo $e->getMessage(), "\n"; $code = 1; }

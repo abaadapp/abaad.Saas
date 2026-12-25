@@ -10,8 +10,8 @@ import { R, F } from '../../runtime/index.js'
 
 export class PrintJobs {
   static fqcn = "App\\Support\\PrintJobs"
-  static get FOLLOWS(): any { return R.once(this, 'FOLLOWS', () => R.l(PrintJob.PENDING, PrintJob.FAILED, PrintJob.CANCELLED)) }
   static get PENDING_HOURS(): any { return R.once(this, 'PENDING_HOURS', () => 24) }
+  static get FOLLOWS(): any { return R.once(this, 'FOLLOWS', () => R.l(PrintJob.PENDING, PrintJob.FAILED, PrintJob.CANCELLED)) }
 
   static async audit($job: any, $what: any): Promise<any> {
 let $number: any; $what = R.s($what); 

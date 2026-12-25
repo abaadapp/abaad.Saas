@@ -2,7 +2,7 @@
 import { Rule } from '../rule.js'
 import { type RuleSet } from '../rule_set.js'
 
-/** Pos\MovementController@store#1 — app/Http/Controllers/Pos/MovementController.php:49
+/** Pos\MovementController@store#1 — app/Http/Controllers/Pos/MovementController.php:50
  * في المصدر: Books::manualKinds، self::expenseTypes، $bid */
 export const store = (p: { expenseTypes: string[] }): RuleSet => ({
   rules: {

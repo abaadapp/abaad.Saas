@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** ContractSigningController@sign#1 — app/Http/Controllers/ContractSigningController.php:87
+/** ContractSigningController@sign#1 — app/Http/Controllers/ContractSigningController.php:88
  * في المصدر: $doc->kind */
 export const sign = (p: { context: 'plain' | 'form' }): RuleSet => {
   switch (p.context) {

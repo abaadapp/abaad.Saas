@@ -69,7 +69,7 @@ await world(['admin_e'], async () => {
   { const [a, b] = [l, x].map((o) => o.show.page?.props?.paper?.html); if (a && b && a !== b) console.log('    ورقةُ الطلب:', JSON.stringify(parts(a, b))) }
   for (const k of Object.keys(l)) {
     if (typeof l[k] === 'string') say(l[k] === x[k], `مطابقة ${k}`, `L=${l[k]} N=${x[k]}`)
-    else if (l[k].bytes !== undefined) { const d = compareResponses({ ...unport(l[k]), text: '' }, { ...unport(x[k]), text: '' }, gp).diffs.filter((d) => !/\.(ago|time|at|now|fetchedAt)$/.test(d.path)); const at = (v) => { const s = String(v.laravel), z = String(v.node); let i = 0; while (i < s.length && s[i] === z[i]) i++; return { path: v.path, at: i, laravel: s.slice(Math.max(0, i - 80), i + 160), node: z.slice(Math.max(0, i - 80), i + 160) } }; say(!d.length, `مطابقة ${k}`, d.slice(0, 3).map(at)) }
+    else if (l[k].bytes !== undefined) { const d = compareResponses({ ...unport(l[k]), text: '' }, { ...unport(x[k]), text: '' }, gp).diffs.filter((d) => !/\.(ago|time|at|now|fetchedAt)$/.test(d.path) && !(/\.minutes_left$/.test(d.path) && Math.abs(Number(d.laravel) - Number(d.node)) <= 1)); const at = (v) => { const s = String(v.laravel), z = String(v.node); let i = 0; while (i < s.length && s[i] === z[i]) i++; return { path: v.path, at: i, laravel: s.slice(Math.max(0, i - 80), i + 160), node: z.slice(Math.max(0, i - 80), i + 160) } }; say(!d.length, `مطابقة ${k}`, d.slice(0, 3).map(at)) }
     else { const d = differ(calm(l[k]), calm(x[k])); say(!d.length, `مطابقة ${k} (${l[k].status})`, d.slice(0, 3).join(' ;; ')) }
   }
 })

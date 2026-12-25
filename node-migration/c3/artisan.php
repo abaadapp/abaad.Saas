@@ -11,7 +11,7 @@ if (getenv('C3_DNS')) require __DIR__.'/dns-stub.php';
 // البريدُ يُلتقط قبل أن يخرج (MessageSending يعيد false): سطرُ JSON لكلّ رسالة — لا يُرسل شيء
 if ($cap = getenv('C3_MAIL')) Illuminate\Support\Facades\Event::listen(Illuminate\Mail\Events\MessageSending::class, function ($e) use ($cap) {
     $m = $e->message; $a = fn ($l) => array_map(fn ($x) => $x->getAddress(), $l);
-    file_put_contents($cap, json_encode(['to' => implode(',', $a($m->getTo())), 'from' => ['address' => $m->getFrom()[0]->getAddress(), 'name' => $m->getFrom()[0]->getName()], 'subject' => $m->getSubject(), 'html' => $m->getHtmlBody()], JSON_UNESCAPED_UNICODE)."\n", FILE_APPEND);
+    file_put_contents($cap, json_encode(['to' => implode(',', $a($m->getTo())), 'from' => ['address' => $m->getFrom()[0]->getAddress(), 'name' => $m->getFrom()[0]->getName()], 'subject' => $m->getSubject()] + ($m->getReplyTo() ? ['replyTo' => ['address' => $m->getReplyTo()[0]->getAddress(), 'name' => $m->getReplyTo()[0]->getName()]] : []) + ['html' => $m->getHtmlBody()], JSON_UNESCAPED_UNICODE)."\n", FILE_APPEND);
     if (getenv('C3_MAIL_FAIL') && str_contains($a($m->getTo())[0], getenv('C3_MAIL_FAIL'))) throw new RuntimeException('smtp down');
     return false;
 });

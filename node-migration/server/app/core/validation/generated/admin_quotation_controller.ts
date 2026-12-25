@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\QuotationController@validated#1 — app/Http/Controllers/Admin/QuotationController.php:177
+/** Admin\QuotationController@validated#1 — app/Http/Controllers/Admin/QuotationController.php:178
  * في المصدر: $bid */
 export const validated = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -27,7 +27,7 @@ export const validated = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\QuotationController@status#1 — app/Http/Controllers/Admin/QuotationController.php:275 */
+/** Admin\QuotationController@status#1 — app/Http/Controllers/Admin/QuotationController.php:276 */
 export const status = (): RuleSet => ({
   rules: {
     status: ['required', 'in:"مُرسل","مقبول","مرفوض","مسودة"'],

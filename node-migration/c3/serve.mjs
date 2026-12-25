@@ -1,0 +1,75 @@
+// C3 — المُدخلان عمليّتين حقيقيّتين على نسخةٍ من القاعدة: ما يرفضان، وما يفعلان، وكيف يقفان.   node --import …/ts-exec c3/serve.mjs
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { resolve } from 'node:path'
+import { q, db, POC } from '../t2/lib.mjs'
+const parent = process.env.ABAAD_POC_DB, name = parent + '_srv'; let bad = 0, n = 0
+const ok = (what, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  [c3-serve] ${what}${c ? '' : ' — ' + String(info).slice(0, 700)}`) }
+await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${parent}_tpl"`)
+const pg = (await import('../server/node_modules/pg/lib/index.js')).default, pool = new pg.Pool({ ...db.options, database: name, max: 4 }), Q = async (s, p = []) => (await pool.query(s, p)).rows, wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const GRAPH = { META_GRAPH_URL: 'http://127.0.0.1:9', INSTAGRAM_UNIFIED_GRAPH_URL: 'http://127.0.0.1:9' }
+const base = { ...process.env, ABAAD_POC_DB: name, DB_DATABASE: name, QUEUE_CONNECTION: 'database', APP_ENV: 'staging', MAIL_MAILER: 'log', ABAAD_NODE_DATABASE: name, ...GRAPH }
+const TS = resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), live = new Set()
+function start(kind, extra = {}, at = null) {
+  const env = { ...base, ...(kind === 'worker' ? { ABAAD_NODE_WORKER: 'alone' } : { ABAAD_NODE_SCHEDULER: 'on' }), ...extra }; for (const [k, v] of Object.entries(env)) if (v === null) delete env[k]
+  const p = spawn('node', ['--import', TS, 'app/console/test_serve.ts', kind, ...(at ? [at] : [])], { cwd: resolve(POC, 'server'), env }); live.add(p)
+  const s = { p, out: '', err: '', code: null, lines: () => s.out.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return { raw: l } } }) }
+  p.stdout.on('data', (d) => (s.out += d)); p.stderr.on('data', (d) => (s.err += d)); s.end = new Promise((r) => p.on('close', (c, sig) => { s.code = c ?? sig; live.delete(p); r(s.code) }))
+  s.until = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) { if (await f(s)) return true; if (s.code !== null) return Boolean(await f(s)) } return false }
+  s.saw = (event, more = () => true, ms) => s.until((x) => x.lines().some((l) => l.event === event && more(l)), ms); return s
+}
+const php = (list) => new Promise((done) => { const p = spawn('php', ['c3/queue-push.php', JSON.stringify(list)], { cwd: POC, env: { ...base, C3_NOW: new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 19).replace('T', ' ') }, stdio: 'ignore' }); p.on('close', done) })
+const LEAD = { name: 'سعيد', business_name: 'متجر', phone: '96890000000', email: 's@poc.test', activity: 'ورد', message: 'مرحبا', locale: 'العربية', received_at: '2026-03-01 09:00', source: 'الموقع', lead_url: 'http://127.0.0.1/x' }
+try {
+  // ── ما يُرفض: لا يبدأ، ولا يكتب شيئًا ──
+  const NO = [['not switched on', 'schedule', { ABAAD_NODE_SCHEDULER: null }, /not set/], ['another value than the switch', 'schedule', { ABAAD_NODE_SCHEDULER: '1' }, /must be one of: on/], ['worker not switched on', 'worker', { ABAAD_NODE_WORKER: null }, /not set/], ['the scheduler switch does not start the worker', 'worker', { ABAAD_NODE_WORKER: null, ABAAD_NODE_SCHEDULER: 'on' }, /ABAAD_NODE_WORKER/],
+    ...['production', 'Production', 'prod', 'live', ' production ', ''].flatMap((v) => ['schedule', 'worker'].map((k) => [`APP_ENV="${v}" (${k})`, k, { APP_ENV: v }, /APP_ENV/])),
+    ['the database is not named by hand', 'worker', { ABAAD_NODE_DATABASE: null }, /ABAAD_NODE_DATABASE/], ['another database is named', 'schedule', { ABAAD_NODE_DATABASE: 'abaad_c3' }, /ABAAD_NODE_DATABASE/],
+    ['mail to another machine', 'worker', { MAIL_MAILER: 'smtp', MAIL_HOST: 'smtp.example.test' }, /real mail/], ['a mail provider', 'schedule', { MAIL_MAILER: 'resend' }, /real mail/], ['a host that only looks local', 'worker', { MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1.example.test' }, /real mail/],
+    ['the real Graph', 'worker', { META_GRAPH_URL: 'https://graph.facebook.com' }, /META_GRAPH_URL/], ['no Graph address (the default is the real one)', 'worker', { META_GRAPH_URL: '' }, /META_GRAPH_URL/], ['the real Instagram Graph', 'schedule', { INSTAGRAM_UNIFIED_GRAPH_URL: 'https://graph.instagram.com' }, /INSTAGRAM/],
+    ['locks Laravel would not see', 'schedule', { CACHE_STORE: 'file' }, /CACHE_STORE/]]
+  for (let i = 0; i < NO.length; i += 4) await Promise.all(NO.slice(i, i + 4).map(async ([what, kind, env, why]) => { const s = start(kind, env); await Promise.race([s.end, wait(15000)]); ok(`refused: ${what}`, s.code === 1 && why.test(s.err) && !s.out.includes('started'), `${s.code} ${s.err}`); s.p.kill('SIGKILL') }))
+  { const prod = 'abaad', had = (await Q("select 1 from pg_database where datname = 'abaad'")).length; if (had) ok('refused: the production database name', false, 'a database called abaad exists here, not touched'); else { await q('create database abaad'); try { const s = start('worker', { ABAAD_POC_DB: prod, DB_DATABASE: prod, ABAAD_NODE_DATABASE: prod }); await Promise.race([s.end, wait(15000)]); ok('refused: the production database name, even when named by hand', s.code === 1 && /production database name/.test(s.err), s.err) } finally { await q('drop database if exists abaad with (force)') } } }
+
+  // ── المجدول: ساعةٌ تبدأ 01:29:57 — الموعدُ 01:30 بعد ثلاث ثوانٍ ──
+  await Q('delete from cache_locks'); await Q('delete from order_items'); await Q('delete from journal_lines'); await Q('delete from journal_entries'); await Q('delete from orders')
+  await Q("insert into orders (business_id, number, status, payment_method, payment_status, subtotal, total, is_held, ordered_at, channel, created_at, updated_at) values (1, 'SRV-1', 'مكتمل', 'نقدي', 'مدفوع', 10, 10, false, '2026-03-10 14:00:00', 'pos', '2026-03-10 14:00:00', '2026-03-10 14:00:00')")
+  { const a = start('schedule', {}, '2026-03-11 01:29:57'), b = start('schedule', {}, '2026-03-11 01:29:57'); const started = await a.saw('scheduler started') && await b.saw('scheduler started')
+    const first = a.lines()[0]; ok('starts, and says what it runs and what it refuses with a reason', started && first.runs + Object.keys(first.refused).length === 36 && Object.values(first.refused).every((v) => v.length > 5), a.err)
+    const did = await a.until(() => [a, b].some((s) => s.lines().some((l) => l.command === 'finance:post-missing-sales' && l.result === 'ran' && l.exit === 0))); await wait(1500)
+    ok('the 01:30 command ran by itself and posted the sale', did && (await Q("select 1 from journal_entries where sourceable_type = 'App\\Models\\Order'")).length === 1, a.out + a.err)
+    const all = [...a.lines(), ...b.lines()].filter((l) => l.event === 'schedule'), by = Object.groupBy(all, (l) => l.command); ok('two schedulers on one database: each due run once', Object.values(by).every((v) => v.filter((l) => l.result === 'ran').length === 1) && Object.keys(by).length >= 3, JSON.stringify(all))
+    ok('only what is due at 01:30 ran', all.every((l) => l.due === '2026-03-11 01:30'), JSON.stringify(all)); a.p.kill('SIGTERM'); b.p.kill('SIGINT'); await Promise.race([Promise.all([a.end, b.end]), wait(8000)]); ok('SIGTERM and SIGINT end it cleanly', a.code === 0 && b.code === 0 && a.out.includes('scheduler stopped'), `${a.code} ${b.code} ${a.err}`) }
+  { await Q('delete from cache_locks'); await Q('delete from sessions'); const at = Date.parse('2026-03-11T01:50:00+04:00') / 1000; for (const [id, age] of [['old', 90000], ['live', 60]]) await Q('insert into sessions (id, last_activity, payload) values ($1, $2, $3)', [id, at - age, 'x'])
+    const a = start('schedule', {}, '2026-03-11 01:49:57'), b = start('schedule', {}, '2026-03-11 01:49:57'); const did = await a.until(() => [a, b].some((s) => s.out.includes('"event":"sweep"'))); await wait(1500); const all = [...a.lines(), ...b.lines()].filter((l) => l.event === 'sweep')
+    ok('at minute 50 one of two schedulers sweeps the expired sessions', did && all.length === 1 && all[0].sessions === 1 && (await Q('select id from sessions')).map((r) => r.id).join() === 'live', JSON.stringify(all) + a.err); a.p.kill('SIGTERM'); b.p.kill('SIGTERM'); await Promise.all([a.end, b.end]) }
+  // يقف بعد الجاري لا في وسطه: جلسةٌ تحمل قفلَ المتجر فيقف عليه الأمر، ثمّ SIGTERM، ثمّ تُفلت
+  { await Q('delete from cache_locks'); await Q('delete from journal_lines'); await Q('delete from journal_entries'); const h = await pool.connect(); await h.query('begin'); await h.query('select id from businesses where id = 1 for update')
+    const s = start('schedule', {}, '2026-03-11 01:29:57'); const blocked = await s.until(async () => (await Q(`select 1 from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'`, [name])).length > 0); s.p.kill('SIGTERM'); await wait(1500)
+    const still = s.code === null && s.out.includes('"waitingFor":1'); await h.query('commit'); h.release(); await Promise.race([s.end, wait(8000)]); ok('SIGTERM in the middle of a command: it finishes first', blocked && still && s.code === 0 && (await Q('select 1 from journal_entries')).length === 1, `${blocked} ${still} ${s.code} ${s.out} ${s.err}`)
+    ok('  and nothing after it starts', !s.lines().some((l) => l.event === 'schedule' && ['store:fulfil-paid-intents'].includes(l.command)), s.out) }
+
+  // ── العامل ──
+  await Q('delete from jobs'); await Q('delete from failed_jobs')
+  { const w = start('worker'); ok('worker starts', await w.saw('worker started'), w.err); const second = start('worker'); await Promise.race([second.end, wait(10000)]); ok('a second Node worker is refused', second.code === 1 && /another Node worker/.test(second.err), second.err)
+    await php([{ kind: 'lead-mail', id: 3, to: 'x@poc.test', inquiry: LEAD }, { kind: 'purge', id: 999 }]); ok('a queued mail is handled, to the log only', await w.saw('job', (l) => l.name === 'App\\Mail\\WebsiteLeadMail' && l.result === 'done') && w.err.includes('not delivered'), w.out + w.err)
+    ok('permanent deletion stays in the queue, with its reason said once', await w.saw('left in the queue', (l) => l.name === 'App\\Jobs\\PurgeBusiness' && /switched off/.test(l.why)) && (await Q('select attempts, reserved_at from jobs')).every((r) => r.attempts === 0 && r.reserved_at === null), w.out); await wait(700); ok('  once', w.lines().filter((l) => l.event === 'left in the queue').length === 1, w.out)
+    // SIGTERM ومهمّةٌ جارية: جدولُ الطلبات مقفلٌ فتقف عليه
+    await Q('delete from jobs'); const oid = (await Q('select id from orders limit 1'))[0].id, h = await pool.connect(); await h.query('begin'); await h.query('lock table orders in access exclusive mode')
+    await Q("insert into jobs (queue, attempts, reserved_at, available_at, created_at, payload) select 'default', 0, null, 0, 0, ''  where false"); const pushed = php([{ kind: 'lead-mail', id: 4, to: 'y@poc.test', inquiry: LEAD }]); await pushed
+    await w.saw('job', (l) => l.result === 'done' && w.lines().filter((x) => x.event === 'job').length === 2); await h.query('rollback')
+    await php([{ kind: 'order-mail', id: oid, to: 'z@poc.test' }].map((x) => x)); h.release()
+    w.p.kill('SIGTERM'); await Promise.race([w.end, wait(8000)]); ok('SIGTERM ends the worker cleanly', w.code === 0 && w.out.includes('worker stopped'), `${w.code} ${w.err}`) }
+  { await Q('delete from jobs'); const oid = (await Q('select id from orders limit 1'))[0].id; await php([{ kind: 'order-mail', id: oid, to: 'z@poc.test' }]); const h = await pool.connect(); await h.query('begin'); await h.query('lock table orders in access exclusive mode'); const w = start('worker')
+    const blocked = await w.until(async () => (await Q(`select 1 from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'`, [name])).length > 0); w.p.kill('SIGTERM'); await wait(1200); const still = w.code === null; await h.query('commit'); h.release(); await Promise.race([w.end, wait(8000)])
+    ok('SIGTERM in the middle of a job: it finishes first', blocked && still && w.code === 0 && (await Q('select 1 from jobs')).length === 0 && w.lines().some((l) => l.event === 'job' && l.result === 'done'), `${blocked} ${still} ${w.code} ${w.out} ${w.err}`) }
+  { const w = start('worker'); await w.saw('worker started'); w.p.kill('SIGKILL'); await w.end; const again = start('worker'); ok('after a crash the next worker can start', await again.saw('worker started'), again.err); again.p.kill('SIGTERM'); await again.end }
+  // تسليمٌ حقيقيّ إلى خادمِ بريدٍ على الجهاز: ناقلُ C10 حيث توجد شيفرتُه
+  if (existsSync(resolve(POC, 'server/app/shell/mail.ts'))) {
+    const got = []; const smtp = createServer((c) => { let data = false, buf = ''; c.write('220 stub\r\n'); c.on('error', () => {}); c.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf(data ? '\r\n.\r\n' : '\r\n')) >= 0;) { const l = buf.slice(0, i); buf = buf.slice(i + (data ? 5 : 2)); if (data) { got.push(l); data = false; c.write('250 ok\r\n') } else if (/^EHLO/.test(l)) c.write('250 stub\r\n'); else if (l === 'DATA') { data = true; c.write('354 go\r\n') } else if (l === 'QUIT') { c.write('221 bye\r\n'); c.end() } else c.write('250 ok\r\n') } }) }); await new Promise((r) => smtp.listen(0, '127.0.0.1', r))
+    await Q('delete from jobs'); await php([{ kind: 'lead-mail', id: 5, to: 'x@poc.test', inquiry: LEAD }]); const w = start('worker', { MAIL_MAILER: 'smtp', MAIL_HOST: '127.0.0.1', MAIL_PORT: String(smtp.address().port) }); await w.saw('job'); w.p.kill('SIGTERM'); await w.end; smtp.close()
+    const m = got[0] ?? '', body = Buffer.from(m.split('\r\n\r\n')[1] ?? '', 'base64').toString(); ok('delivered to an SMTP server on this machine', got.length === 1 && /^To: x@poc\.test$/m.test(m) && body.includes('96890000000'), w.out + w.err + m.slice(0, 300)); ok('  with the visitor as Reply-To', /^Reply-To: .*<s@poc\.test>/m.test(m), m.slice(0, 400))
+  } else console.log('SKIP  [c3-serve] SMTP delivery (C10 code is not in this tree; not run)')
+} finally { for (const p of live) p.kill('SIGKILL'); await pool.end(); await db.end(); const c = new pg.Client({ ...db.options, database: 'postgres' }); await c.connect(); await c.query(`drop database if exists "${name}" with (force)`); await c.end() }
+console.log(`${n} checks — C3 services: ${n - bad} passed, ${bad} failed`); process.exit(bad ? 1 : 0)

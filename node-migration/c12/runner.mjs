@@ -25,7 +25,7 @@ const fresh = (at) => { const from = began, to = Date.now() + 1000, days = Math.
 /** `hourly` ‏(سيناريو العرض التجريبيّ): لحظةٌ كُتبت «الآن ناقص ن ساعة» */
 let hourly = false
 const hour = (v) => { if (/:[0-5][05]:00$/.test(v)) return v /* موعدٌ مبذورٌ بعينه (10:15:00) لا «الآن ناقص ساعات» */; const at = Date.parse(v + '+04:00'), h = Math.round((Date.now() - at) / 3600000); for (const k of [h, h + 1]) if (k > 0 && k < 72 && fresh(at + k * 3600000) === 0) return `«now-${k}h»`; return v }
-const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
+const moment = (v) => { const days = fresh(Date.parse(v + '+04:00')); if (hourly && Math.abs(days) > 3 && v.endsWith(':00')) return v /* متجرٌ تجريبيّ: موعدٌ مبذورٌ برأس دقيقته صادف دقيقةَ التشغيل بعد أيّام */; return days === null && hourly ? hour(v) : days === null ? v : days ? `«now${days > 0 ? '+' : ''}${days}d»` : '«now»' }
 /** ملفُّ PDF: يُقارَن صفُّه ومسارُه ووقتُه؛ وبصمتُه وحجمُه للمحرّك (mPDF أمام Chromium) */
 /** اسمُ أرشيف الحذف وقتُه وبصمتُه (والوقتُ داخله) */
 const ARCHIVE = (v) => v.replace(/(business-purges\/\d+)-\d{8}-\d{6}\.zip checksum [0-9a-f]{16}/, '$1-«وقت».zip checksum «بصمة»')

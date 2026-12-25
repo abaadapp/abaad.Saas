@@ -176,8 +176,10 @@ async function login(v: Visit): Promise<unknown> {
   const wait = await blockedFor(keys)
   if (wait > 0)
     return json(v, { message: say(lang, 'tooMany', { n: Math.ceil(wait / 60) }), wait }, 429)
+  let over = 0 // دفعةٌ في لحظةٍ واحدة: الحكمُ لما بلغه العدّ
   for (const [name, key] of Object.entries(keys) as [Limit, string][])
-    if (name !== 'miss') await hit(key, C.PORTAL.LIMITS[name][1])
+    if (name !== 'miss' && (await hit(key, C.PORTAL.LIMITS[name][1])) > C.PORTAL.LIMITS[name][0]) over = Math.max(over, await availableIn(key))
+  if (over > 0) return json(v, { message: say(lang, 'tooMany', { n: Math.ceil(over / 60) }), wait: over }, 429)
   const customer = await Portal.holder(v.bid, phone, lastSale(reading(v, lang)))
   const link =
     customer === null || (await Portal.stopped(customer))

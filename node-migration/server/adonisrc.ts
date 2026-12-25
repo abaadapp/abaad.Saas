@@ -26,6 +26,7 @@ export default defineConfig({
   |
   */
   commands: [
+    () => import('./app/console/ace.js'), // C3: أوامرُ الجدول، وnode:schedule وnode:worker لخادم الاختبار (مطفآن بلا مفتاحَيهما)
     () => import('@adonisjs/core/commands'),
     () => import('@adonisjs/lucid/commands'),
     () => import('@adonisjs/session/commands'),

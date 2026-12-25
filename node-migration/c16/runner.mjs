@@ -200,8 +200,7 @@ export async function run(def) {
   if (def.must && !l.rows[def.must]) diffs.push({ what: `لم يُكتب ${def.must} في Laravel`, laravel: JSON.stringify(Object.values(l.sessions)[0]?.errors ?? l.replies[0]?.json ?? null), node: '' })
   l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })
   eq('LiveStamp', l.live, n.live)
-  const kept_ = (c) => (def.unmetered ? c.filter((r) => !/[0-9a-f]{40}(:timer)?$/.test(r.key)) : c) // عدّادُ throttle على مسارَي C12: ليس في Node بعد (PROGRESS-C16 §7)
-  if (!parallel) eq('الذاكرة المؤقّتة', kept_(l.cache), kept_(n.cache)) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
+  if (!parallel) eq('الذاكرة المؤقّتة', l.cache, n.cache) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
   eq('الأقفال', l.locks, n.locks)
   if (!def.anyDisk) eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)

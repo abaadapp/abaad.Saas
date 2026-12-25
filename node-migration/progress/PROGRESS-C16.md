@@ -10,7 +10,7 @@
 
 > **مرسِلا المنصّة (المالك، 12-24): عرضُ التسجيل `SignupQuoteWhatsApp::send` وفاتورةُ الاشتراك `InvoiceSends::send`، ومهمّتاهما** — مولَّدتان وتعملان (§9). **وإصلاحُ تكرار فاتورة الحزمة:** Laravel في #490 (`fix/whatsapp-pack-one-invoice`، مسودّة)، وNode في `fix/node-whatsapp-pack-one-invoice` (`0f4f089f3`): **لا يُدمج قبل دخول #490 إلى main.**
 
-> **أوامرُ المجدول (المالك، 12-25):** أوامرُ واتساب وإنستقرام وتذكيرُ الفواتير وقالبُ تنبيه عميل الموقع: `server/app/t11/gen/commands.ts` ‏(`COMMANDS` و`WHEN`)، ومهمّةُ `SendWebsiteLeadWhatsAppAlert`، ونصفُ واتساب من `subscriptions:notify`. §9. **ورقمُ فاتورة المنصّة المكرّر:** Laravel في #491 (مسودّة)، وNode في `fix/node-platform-invoice-number-once` (`083d42325`): **لا يُدمج قبل #491.**
+> **أوامرُ المجدول (المالك، 12-25):** أوامرُ واتساب وإنستقرام وتذكيرُ الفواتير وقالبُ تنبيه عميل الموقع: `server/app/t11/gen/commands.ts` ‏(`COMMANDS`، ويقرؤه `console/state.ts`)، ومهمّةُ `SendWebsiteLeadWhatsAppAlert`، ونصفُ واتساب من `subscriptions:notify`. §9. **ورقمُ فاتورة المنصّة المكرّر:** Laravel في #491 (مسودّة)، وNode في `fix/node-platform-invoice-number-once` (`083d42325`): **لا يُدمج قبل #491.**
 
 1. **Updated:** 2026-12-25 11:30 UTC · الرأس: آخرُ إيداعٍ على الفرع · بدأتُ من `46dbcbd36` (t11-whatsapp، وفيه base-2 وnodejs) ومعه `c9-website` لمولّده · عملٌ فعليّ ≈ 6 ساعات (توقّفت الحاوية بين 22:00 و06:09).
 
@@ -85,9 +85,9 @@
    9. **C13 — عنوانُ Paymob يتسرّب إلى المولَّد:** `laravel-patches/apply.py` يبدّل `Paymob::BASE` في المرجع إلى `http://127.0.0.1:9`، والمولّدُ يقرأ من المرجع؛ فإعادةُ توليدٍ كانت ستضع العنوانَ المغلق في شيفرة الإنتاج. عالجتُه (العنوانُ من مصدر Laravel، و`c16/lint.mjs` يسقط بأيّ `127.0.0.1` في المولَّد). يُفحص مولَّدُ C9 وC6 وC15 عند إعادة توليدهم.
    10. **C12 — تعديلٌ في ملفّكم:** `platform_accounts/support/whatsapp.ts › whatsappView` يأخذ المتحكّمَ باسمه في Laravel لا باسم ملفّه المولَّد، لأنّ الاسم تبدّل بدخول متحكّم المنصّة كلِّه.
 
-   11. **C12 — حدُّ الضغطات غائب:** `POST /super-admin/signup-requests/{id}/send` و`POST /super-admin/businesses/{business}/send-documents` عليهما `throttle:10,1` في Laravel، ولا يُطبَّق في Node: 12 طلبًا متتاليًا تعطي 429 من الحادي عشر في Laravel، ولا 429 في Node. ولا `throttle` في `platform_accounts/` كلِّها، فليُفحص كلُّ مسارٍ فيها عليه وسيط. الدالّةُ جاهزة: `website/throttle.ts › throttled`. واختباري يستثني عدّادَ هذين المسارين وحدَه حتى يُصلَح (`unmetered`).
+   11. **C12 وC5 — حدُّ الطلبات:** أضافه C12 داخل سلسلة المنصّة (`da6e593e5`) بعد أن أبلغتُه بغيابه، فصار يُعدّ مرّتين حيث يُعدّ قبلها: 32 مسارًا لي ومسارُ إرسال C5، **فينخفض الحدُّ إلى نصفه في Node**. أُصلح في موضعٍ واحد: `website/throttle.ts › throttled` يعدّ الطلبَ مرّةً، وحُذف العدُّ الثاني من `crm/controller.ts › send`. واختباري لا يستثني عدّادًا الآن.
 
-   12. **C3 — للتسجيل عندكم:** `COMMANDS` (ثمانيةُ أوامر) في `console/registry.ts`، و`WHEN` (خمسةُ شروطٍ بأسمائها في `console/schedule.ts`) في المجدول، كلاهما من `t11/gen/commands.ts`. و`SubscriptionWhatsApp::{line, statuses, phone, tail, send}` مولَّدةٌ لِـ`subscriptions:notify`: الرفضُ «not ported» يُزال وتُنادى. لا شيء من هذا يبدأ وحده.
+   12. **C3 وC13 — التعريفُ واحد:** `COMMANDS` في `t11/gen/commands.ts` يقرؤه `console/state.ts` ومجدولُه. و`subscriptions:notify` عند C3 صار يستعمل `SubscriptionWhatsApp` المولَّد (`dd8b5be54`). السيناريوهات: `c16/scenarios_commands.mjs`.
    13. **C13، C9، C15 — المكتبةُ المشتركة `server/app/runtime/carbon.ts`:** ‏`diffInDays(now(), absolute: false)` في المولَّد كان يصل كائنَ وسيطٍ مسمّى فيُقرأ «صحيحًا»: **فاتورةٌ تستحقّ بعد أيّامٍ تُحسب متأخّرة** (`CustomerInvoice::daysOverdue`)، فيخرج «تأخّرت» مكان «تستحقّ قريبًا». أُصلح، وهو الموضعُ الوحيد في مولَّدي. ومولَّدُ C6 وC15 يمرّره بترتيبه فلا يصيبه. وفي مكتبتي: `Builder::each` كانت ناقصة.
 
 8. **Hooks needed in shared files** (يطبّقها `c16/hooks.py` في نسخة الاختبار):

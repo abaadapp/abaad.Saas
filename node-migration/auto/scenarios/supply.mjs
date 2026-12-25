@@ -23,7 +23,11 @@ const sqlFor = (r) => {
 const setup = [
   `update plans set capabilities = '${JSON.stringify(ALL)}' where id = 1`,
   ...reqs.flatMap(sqlFor),
+  // رصيدُ الفرع الرئيسيّ للصنفين: يُنشئه النظامان كسولًا بكمّيّة الصنف بلا حركة إن غاب، فيُظهر فحصُ الرصيد فرقًا وهميًّا؛ نزرعه صراحةً كي لا يتوقّف على بقايا تشغيلٍ سابق
+  `insert into branch_stocks (business_id, branch_id, product_id, quantity, created_at, updated_at) select 1, 1, id, quantity, now(), now() from products where id in (1, 2) and not exists (select 1 from branch_stocks b where b.branch_id = 1 and b.product_id = products.id)`,
   // سندٌ كُتب للطلب المعتمد ٩١٠٣
+  // الرقم التالي يُشتقّ من آخر صفٍّ بالمعرّف؛ فيجب أن يتقدّم المتسلسل بعد المعرّف المزروع وإلا تصادم سندان في اعتمادٍ بمصدرين
+  `select setval('branch_transfers_id_seq', greatest(9181, (select last_value from branch_transfers_id_seq)))`,
   `insert into branch_transfers (id, business_id, number, status, from_branch_id, to_branch_id, from_branch_name, to_branch_name, requested_by, requested_by_name, approved_by, approved_by_name, approved_at, branch_supply_request_id, created_at, updated_at)
      values (9181, 1, 'TRF-009181', 'approved', 1, 2, 'فرع 1', 'فرع 2', 4, 'مستخدم manager_a', 3, 'مستخدم admin_a', '2026-12-22 12:00:00', 9103, ${TS}, ${TS})`,
   `insert into branch_supply_requests (id, business_id, number, branch_id, branch_name, status, requested_by, requested_by_name, created_at, updated_at)
@@ -117,5 +121,7 @@ export default [
   // ── تزامن ──
   S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] }))] }]),
   S('تزامن: اعتماد ورفض', 'admin_a', [{ parallel: [post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), post(`${L(9101)}/reject`, { reason: 'لا حاجة' })] }]),
-  S('تزامن: إلغاء واعتماد', 'admin_a', [{ parallel: [post(`${L(9101)}/cancel`, { reason: 'تراجع المالك' }), post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] }))] }]),
+  // سباقٌ حقيقيّ بين طلبين غيرُ حتميّ النتيجة؛ نثبّته بقفلٍ يُمسكه طرفٌ ثالث: الإلغاء يُنفَّذ والاعتماد معلَّق على صفّ الطلب، فيجب أن يُعيد الاعتماد قراءة الحالة بعد القفل
+  S('قفل: الاعتماد يعيد قراءة الحالة بعد إلغاءٍ سبقه', 'admin_a', [{ ...post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), hold: "update branch_supply_requests set status = 'cancelled', decision_reason = 'تراجع', decided_at = now() where id = 9101" }]),
+  S('قفل: الاعتماد ينتظر صفَّ الطلب', 'admin_a', [{ ...post(`${L(9101)}/approve`, plan({ 91010: [1, 5], 91011: [1, 3] })), hold: 'select id from branch_supply_requests where id = 9101 for update' }]),
 ]

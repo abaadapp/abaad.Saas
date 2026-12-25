@@ -27,6 +27,8 @@ const sqlFor = (t) => {
 const setup = [
   `update plans set capabilities = '${JSON.stringify(ALL)}' where id = 1`,
   ...rows.flatMap(sqlFor),
+  // رصيدُ الفرع الرئيسيّ للصنفين: يُنشئه النظامان كسولًا بكمّيّة الصنف بلا حركة إن غاب، فيُظهر فحصُ الرصيد فرقًا وهميًّا؛ نزرعه صراحةً كي لا يتوقّف على بقايا تشغيلٍ سابق
+  `insert into branch_stocks (business_id, branch_id, product_id, quantity, created_at, updated_at) select 1, 1, id, quantity, now(), now() from products where id in (1, 2) and not exists (select 1 from branch_stocks b where b.branch_id = 1 and b.product_id = products.id)`,
   `insert into branch_transfers (id, business_id, number, status, from_branch_id, to_branch_id, from_branch_name, to_branch_name, requested_by, requested_by_name, created_at, updated_at)
      values (9010, 2, 'TRF-009010', 'pending', 3, 4, 'ف٣', 'ف٤', 3, 'x', '2026-12-22 11:00:00', '2026-12-22 11:00:00')`,
 ]
@@ -131,4 +133,18 @@ export default [
   // ── تزامن ──
   S('تزامن: ضغطتان على إرسال', 'admin_a', [{ parallel: [post(`${L(9003)}/dispatch`), post(`${L(9003)}/dispatch`)] }]),
   S('تزامن: ضغطتان على اعتماد', 'admin_a', [{ parallel: [post(`${L(9001)}/approve`, { self_approve: true }), post(`${L(9001)}/approve`, { self_approve: true })] }]),
+  // ── بوّابة الباقة (CheckPlanFeature): الاعتمادُ والتجهيزُ والإرسالُ والإنشاءُ تُرفض 403 بلا enterprise_transfers؛ الاستلامُ والرفضُ والإلغاءُ والتسويةُ تبقى مفتوحة ──
+  ...(() => {
+    const noPlan = [...setup, `update plans set capabilities = '${JSON.stringify(ALL.filter((x) => x !== 'enterprise_transfers'))}' where id = 1`]
+    return [
+      S('بلا باقة: store', 'admin_a', [post('/admin/inventory/transfers', items([1, 4], [2, 2]))], noPlan),
+      S('بلا باقة: approve', 'admin_a', [post(`${L(9001)}/approve`)], noPlan),
+      S('بلا باقة: prepare', 'admin_a', [post(`${L(9002)}/prepare`)], noPlan),
+      S('بلا باقة: dispatch', 'admin_a', [post(`${L(9003)}/dispatch`)], noPlan),
+      S('بلا باقة: receive يبقى مفتوحًا', 'admin_a', [post(`${L(9004)}/receive`, { quantities: { 90040: 5, 90041: 3 } })], noPlan),
+      S('بلا باقة: reject يبقى مفتوحًا', 'admin_a', [post(`${L(9001)}/reject`, { reason: 'لا حاجة' })], noPlan),
+      S('بلا باقة: cancel يبقى مفتوحًا', 'admin_a', [post(`${L(9001)}/cancel`, { reason: 'تراجع' })], noPlan),
+      S('بلا باقة: resolve يبقى مفتوحًا', 'admin_a', [post(`${L(9005)}/resolve`, { line_id: 90050, kind: 'lost', quantity: 2, reason: 'تلف' })], noPlan, { normalise: mask }),
+    ]
+  })(),
 ]

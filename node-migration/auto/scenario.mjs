@@ -174,6 +174,7 @@ if (process.argv[1] === import.meta.filename) {
   const files = opt('--file') ? [opt('--file')] : readdirSync(dir).filter((f) => f.endsWith('.mjs') && !f.startsWith('_')).map((f) => resolve(dir, f))
   const defs = []; for (const f of files) { const m = await import(f); defs.push(...(m.default ?? [])) }
   const sel = defs.filter((d) => !only || d.name === only || d.name.startsWith(only))
+  await q("update products set alert_qty = 0 where sku ~ '^T5-CASE-[2-5]$'") // خمسةُ أصنافٍ منخفضة بكمّيّةٍ واحدة: لا ترتيبَ للجرس بينها، فيتبدّل بين النظامين (كما في c13/flip.mjs)
   for (const d of sel) await jarOf(d.actor) // الدخول قبل اللقطة كي تدخل صفوف الجلسات فيها
   const bt = await createBaseline(); const baseDump = await dumpState(gaps().db_noise.map((x) => x.table))
   console.log(`# baseline created in ${bt} ms; scenarios=${sel.length}; normalisers: ${Object.keys(NORMALISERS).join(', ')}`)

@@ -1,4 +1,4 @@
-// C6 — كلُّ طفرةٍ في القسم (المولَّدُ والمكتوبُ بيد) على خادمٍ حيّ يبدّلها برقمها. لا يُشغَّل مباشرةً: bash c6/mutate_all.sh [section|public|register|lab] [k/n]
+// C6 — كلُّ طفرةٍ في القسم (المولَّدُ والمكتوبُ بيد) على خادمٍ حيّ يبدّلها برقمها. لا يُشغَّل مباشرةً: bash c6/mutate_all.sh [section|public|register|lab|whole] [k/n]
 //   الشاهدُ لا يشهد إلّا إن مرّ بلا طفرة، والقتلُ لا يُحسب إلّا إن عاد الشاهدُ سليمًا بعد نزعها. والنتيجةُ سطرًا سطرًا في results/all-<suite>-<k>.jsonl، ويُكمل ما توقّف.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
@@ -55,6 +55,11 @@ if (suite === 'section') {
       }
     }
   }
+}
+if (suite === 'whole') { // متجرٌ له سطرُ سياسةٍ مطفأة يُخدم بالمولَّد (policied): سيناريوهاتُ الأبواب نفسُها شهودٌ عليه، ولا سياسةَ تُفتح
+  const { run } = await import('./runner.mjs'), { default: scenarios, actorsOf } = await import('./scenarios.mjs')
+  actors = actorsOf(() => true)
+  prepare = async () => { for (const d of scenarios(id).filter((x) => /^(void|issue|credit|fix|name|round)\//.test(x.name))) { const def = { ...d, name: 'مولَّد ' + d.name, before: ["insert into settings (business_id, key, value) values (1, 'accounting_policy.invoice_corrections', '0')", ...[d.before ?? []].flat()] }; witnesses.push({ name: def.name, race: !!d.race, look: async () => { const r = await run(def, { cached: true }); return r.ok ? null : (r.crash ?? JSON.stringify(r.diffs[0])).slice(0, 200) } }) } }
 }
 if (suite === 'lab') {
   const { run } = await import('./runner.mjs'), { default: scenarios, actorsOf } = await import('./scenarios.mjs')

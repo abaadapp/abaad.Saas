@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Pos\OrderEditController@update#1 — app/Http/Controllers/Pos/OrderEditController.php:86
+/** Pos\OrderEditController@update#1 — app/Http/Controllers/Pos/OrderEditController.php:87
  * في المصدر: $this->piecesRules، $this->settleRules */
 export const update = (): RuleSet => ({
   rules: {
@@ -28,7 +28,7 @@ export const update = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@addon#1 — app/Http/Controllers/Pos/OrderEditController.php:134
+/** Pos\OrderEditController@addon#1 — app/Http/Controllers/Pos/OrderEditController.php:135
  * في المصدر: $this->settleRules */
 export const addon = (): RuleSet => ({
   rules: {
@@ -51,7 +51,7 @@ export const addon = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@payment#1 — app/Http/Controllers/Pos/OrderEditController.php:174 */
+/** Pos\OrderEditController@payment#1 — app/Http/Controllers/Pos/OrderEditController.php:175 */
 export const payment = (): RuleSet => ({
   rules: {
     payment_method: ['required', 'string', 'max:50'],
@@ -71,7 +71,7 @@ export const payment = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@store#1 — app/Http/Controllers/Pos/OrderEditController.php:284
+/** Pos\OrderEditController@store#1 — app/Http/Controllers/Pos/OrderEditController.php:285
  * في المصدر: $this->lineRules، $this->reasonMessages */
 export const store = (): RuleSet => ({
   rules: {
@@ -100,7 +100,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@replace#1 — app/Http/Controllers/Pos/OrderEditController.php:305
+/** Pos\OrderEditController@replace#1 — app/Http/Controllers/Pos/OrderEditController.php:306
  * في المصدر: $this->lineRules، $this->piecesRules، $this->reasonMessages */
 export const replace = (): RuleSet => ({
   rules: {
@@ -133,7 +133,7 @@ export const replace = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@note#1 — app/Http/Controllers/Pos/OrderEditController.php:327
+/** Pos\OrderEditController@note#1 — app/Http/Controllers/Pos/OrderEditController.php:328
  * في المصدر: $this->reasonMessages */
 export const note = (): RuleSet => ({
   rules: {
@@ -154,7 +154,7 @@ export const note = (): RuleSet => ({
   },
 })
 
-/** Pos\OrderEditController@collect#1 — app/Http/Controllers/Pos/OrderEditController.php:352
+/** Pos\OrderEditController@collect#1 — app/Http/Controllers/Pos/OrderEditController.php:353
  * في المصدر: $this->reasonMessages */
 export const collect = (): RuleSet => ({
   rules: {

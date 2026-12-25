@@ -97,6 +97,7 @@ export async function storeOccasion(c: Ctx, request: LaravelRequest): Promise<Re
     let added
     try { added = await Flower.addOccasion(x, c, label) } catch (e) {
       if (e instanceof Movements.Refused) return { json: { ok: false, message: e.message }, status: 422 }
+      if (isDatabase(e)) return { json: { ok: false, message: databaseFailed(e, (k) => c.t(k)) }, status: 422 }
       throw e
     }
     await x.log('created', 'أضاف مناسبة: ' + added.value)

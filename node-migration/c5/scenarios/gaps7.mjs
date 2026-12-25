@@ -24,6 +24,10 @@ export default (id) => {
   // الضريبةُ حين يغيب إعدادُ المتجر: المنصّة، ثمّ الافتراضيّ، وتاريخُ المتجر
   const rose = sell(p('p_disc', 2))
   add('vat-old-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2020-01-01' where id = 1`]); add('vat-new-shop', T1, rose, [...none('vat_enabled'), `update businesses set created_at = '2026-12-20' where id = 1`]); add('vat-default', T1, rose, none('vat_rate')); add('vat-platform', T1, rose, [...none('vat_rate'), all('vat_rate', '7')]); add('vat-word', T1, rose, [...none('vat_rate'), `insert into settings (business_id, key, value) values (1, 'vat_rate', 'abc')`]); add('mode-platform', T1, rose, [...none('tax_mode'), all('tax_mode', 'inclusive')])
+  for (const as of [T1, 'c5_set@till1']) { const k = as === T1 ? '' : '-english', before = k ? "update users set locale = 'en'" : undefined
+    add('fault-occasion' + k, as, post('/pos/occasions', { label: 'مناسبةٌ جديدة' }), before, { fault: 'settings' }); add('fault-movement' + k, 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 3, client_uuid: 'flt' }, { json: false }), before, { fault: 'transactions' }) }
+  add('fault-movement-overflow', 'c5_fin@till1', post('/pos/movements', { kind: 'expense', amount: 9999999999, client_uuid: 'big' }, { json: false }))
+  add('secrets-not-kept', 'c5_fin@till1', post('/pos/movements', { kind: 'x', amount: '', password: 'x', token: 'y', pin: '1', nested: { api_key: 'z', keep: 1 }, access_token: 'w', keep: 'يبقى' }, { json: false }))
   // ختمُ الكتالوج: توقيعٌ مزوَّر، وبصماتٌ ناقصة، وختمُ فرعٍ آخر — بعد تغييرٍ لا يراه الختم
   const quiet = ['products', 'product_variants', 'product_addons', 'categories', 'recipe_items'].map((t) => `update ${t} set updated_at = '2026-12-01 10:00:00'`), silent = { sql: `update products set description = 'جديد', price = 77 where id = ${id.p_disc}` }
   const feed = (r = null, x = {}, y = {}) => { const k = r?.[0].json ?? {}; return post('/pos/catalog-feed', { scope: '1:1:ar:1', ...(r ? { v: k.v, b: k.b, ih: k.ih, oh: k.oh, t: k.t } : {}), ...x }, y) }
@@ -38,7 +42,7 @@ export default (id) => {
   // ما يقع بين القراءة والقفل: تكلفةٌ تغيّرت، وورقةٌ حجزها أو أنهاها جهازٌ آخر
   const held = (step, lock, then) => (r) => ({ ...(typeof step === 'function' ? step(r) : step), held: { lock: [lock], then: [then] } })
   const [ask, buy] = sell(p('p_vase')); add('cost-moved', T1, [ask, held(buy, `select id from products where id = ${id.p_vase} for update`, `update products set cost = cost + 1.111 where id = ${id.p_vase}`)])
-  add('claim-taken', T1, held(post('/pos/print-jobs/claim'), `select id from print_jobs where status = 'pending' for update`, `update print_jobs set status = 'claimed', claimed_by_device_id = pos_device_id, claimed_at = '2026-12-02 10:00:00', claim_expires_at = '2027-06-01 10:00:00' where status = 'pending'`), `update print_jobs set updated_at = now() at time zone 'Asia/Muscat' where status = 'pending'`) // حديثةٌ كلُّها: وإلّا وقف الطلبُ عند إنهاء القديمة لا عند الحجز
+  add('claim-taken', T1, held(post('/pos/print-jobs/claim'), `select id from print_jobs where status = 'pending' for update`, `update print_jobs set status = 'claimed', claimed_by_device_id = pos_device_id, claimed_at = '2026-12-02 10:00:00', claim_expires_at = '2027-06-01 10:00:00' where status = 'pending'`), `update print_jobs set updated_at = '${new Date(Date.now() + 14400000).toISOString().slice(0, 19)}' where status = 'pending'`) // حديثةٌ كلُّها: وإلّا وقف الطلبُ عند إنهاء القديمة لا عند الحجز
   add('ack-late', T1, held(post(`/pos/print-jobs/${id.j_claimed}/ack`, { ok: true }), 'select id from print_jobs for update', `update print_jobs set status = 'printed' where id = ${id.j_claimed}`))
   return out
 }

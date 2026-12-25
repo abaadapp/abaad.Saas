@@ -3,9 +3,7 @@
  * صنعُ النسخة وحالُها وبوّابتُها عند C14 (products/support/image_store.ts). لا يُمحى أصلٌ ولا يُبدَّل مرجع.
  * وما سوى ذلك (الجرد والنقل والتراجع والاستدراك) أدواتٌ بيدٍ لا يشغّلها المجدول: تبقى لـLaravel وتُرفض هنا بصوت.
  */
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { constants, setPriority } from 'node:os'
 import { gate, make, needs, State, type Hold, type Made } from './support/image_store.js'
 import { sideOf } from './support/images.js'
 import { now, unix } from '../console/clock.js'
@@ -176,11 +174,7 @@ const imagesOptimize = command({
     const lock = { query: async (t: string, v?: any[]) => ({ rows: await x.q(t, v ?? []) }) }, owner = await acquireLock(lock, 'images:optimize', 3600)
     if (owner === null) { x.error('جولةٌ أخرى تعمل الآن — لا تُعالج الصور مرّتين معًا.'); return FAILED }
     try {
-      // يُخلي الخادمَ لغيره: أدنى أولويّةٍ للمعالج والقرص — حين يكون وحدَه في عمليّته؛ والمجدولُ لا تُخفض أولويّتُه معه
-      if (process.argv.includes('images:optimize')) {
-      try { setPriority(0, constants.priority.PRIORITY_LOW) } catch { /* لا يُمنح */ }
-      if (existsSync('/usr/bin/ionice')) spawnSync('/usr/bin/ionice', ['-c3', '-p', String(process.pid)], { stdio: 'ignore' })
-      }
+      // ‎yieldToOthers‎ في Laravel تخفض أولويّةَ العمليّة لأنّها عمليّةُ الأمر وحدَه؛ وهنا عمليّةُ المجدول كلِّه: لا تُخفض، والبوّابةُ (gate) تمنع العملَ والخادمُ مشغول
       const limit = Math.max(1, Math.trunc(Number(i.value('limit') ?? 50)) || 0)
       return i.flag('backlog') ? await backlog(x, i, limit) : await apply(x, i, limit)
     } finally { await releaseLock(lock, 'images:optimize', owner) }

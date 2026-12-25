@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { resolve } from 'node:path'
 import { q, db, POC } from '../t2/lib.mjs'
-const parent = process.env.ABAAD_POC_DB, name = parent + '_srv'; let bad = 0, n = 0
+const parent = process.env.ABAAD_POC_DB, name = parent + (process.env.C3_SRV ?? '_srv'); let bad = 0, n = 0
 const ok = (what, c, info = '') => { n++; if (!c) bad++; console.log(`${c ? 'PASS' : 'FAIL'}  [c3-serve] ${what}${c ? '' : ' — ' + String(info).slice(0, 700)}`) }
 await q(`drop database if exists "${name}" with (force)`); await q(`create database "${name}" template "${parent}_tpl"`)
 const pg = (await import('../server/node_modules/pg/lib/index.js')).default, pool = new pg.Pool({ ...db.options, database: name, max: 4 }), Q = async (s, p = []) => (await pool.query(s, p)).rows, wait = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -13,7 +13,7 @@ const base = { ...process.env, ABAAD_POC_DB: name, DB_DATABASE: name, QUEUE_CONN
 const TS = resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), live = new Set()
 function start(kind, extra = {}, at = null) {
   const env = { ...base, ...(kind === 'worker' ? { ABAAD_NODE_WORKER: 'alone' } : { ABAAD_NODE_SCHEDULER: 'on' }), ...extra }; for (const [k, v] of Object.entries(env)) if (v === null) delete env[k]
-  const p = spawn('node', ['--import', TS, 'app/console/test_serve.ts', kind, ...(at ? [at] : [])], { cwd: resolve(POC, 'server'), env }); live.add(p)
+  const p = spawn('node', ['--import', TS, `app/${process.env.C3_CONSOLE ?? 'console'}/test_serve.ts`, kind, ...(at ? [at] : [])], { cwd: resolve(POC, 'server'), env }); live.add(p)
   const s = { p, out: '', err: '', code: null, lines: () => s.out.trim().split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l) } catch { return { raw: l } } }) }
   p.stdout.on('data', (d) => (s.out += d)); p.stderr.on('data', (d) => (s.err += d)); s.end = new Promise((r) => p.on('close', (c, sig) => { s.code = c ?? sig; live.delete(p); r(s.code) }))
   s.until = async (f, ms = 20000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(50)) { if (await f(s)) return true; if (s.code !== null) return Boolean(await f(s)) } return false }
@@ -30,7 +30,10 @@ try {
     ['the real Graph', 'worker', { META_GRAPH_URL: 'https://graph.facebook.com' }, /META_GRAPH_URL/], ['no Graph address (the default is the real one)', 'worker', { META_GRAPH_URL: '' }, /META_GRAPH_URL/], ['the real Instagram Graph', 'schedule', { INSTAGRAM_UNIFIED_GRAPH_URL: 'https://graph.instagram.com' }, /INSTAGRAM/],
     ['locks Laravel would not see', 'schedule', { CACHE_STORE: 'file' }, /CACHE_STORE/]]
   for (let i = 0; i < NO.length; i += 4) await Promise.all(NO.slice(i, i + 4).map(async ([what, kind, env, why]) => { const s = start(kind, env); await Promise.race([s.end, wait(15000)]); ok(`refused: ${what}`, s.code === 1 && why.test(s.err) && !s.out.includes('started'), `${s.code} ${s.err}`); s.p.kill('SIGKILL') }))
-  { const prod = 'abaad', had = (await Q("select 1 from pg_database where datname = 'abaad'")).length; if (had) ok('refused: the production database name', false, 'a database called abaad exists here, not touched'); else { await q('create database abaad'); try { const s = start('worker', { ABAAD_POC_DB: prod, DB_DATABASE: prod, ABAAD_NODE_DATABASE: prod }); await Promise.race([s.end, wait(15000)]); ok('refused: the production database name, even when named by hand', s.code === 1 && /production database name/.test(s.err), s.err) } finally { await q('drop database if exists abaad with (force)') } } }
+  { const turn = new pg.Client({ ...db.options, database: 'postgres' }); await turn.connect(); await turn.query('select pg_advisory_lock(20261225)') // تشغيلان معًا (serve-mutants) لا يصنعان القاعدةَ نفسَها
+    // الاسمُ الحرفيّ يردّه t4/env.ts قبل أن يُسأل guard.ts، وبحروفٍ كبيرةٍ لا يردّه إلّا هو
+    for (const prod of ['abaad', 'ABAAD']) if ((await Q('select 1 from pg_database where datname = $1', [prod])).length) ok('refused: the production database name', false, `a database called ${prod} exists here, not touched`); else { await q(`create database "${prod}"`); try { const s = start('worker', { ABAAD_POC_DB: prod, DB_DATABASE: prod, ABAAD_NODE_DATABASE: prod }); await Promise.race([s.end, wait(15000)]); ok(`refused: the production database name (${prod}), even when named by hand`, s.code === 1 && /production database name/.test(s.err), s.err) } finally { await q(`drop database if exists "${prod}" with (force)`) } }
+    await turn.end() }
 
   // ── المجدول: ساعةٌ تبدأ 01:29:57 — الموعدُ 01:30 بعد ثلاث ثوانٍ ──
   await Q('delete from cache_locks'); await Q('delete from order_items'); await Q('delete from journal_lines'); await Q('delete from journal_entries'); await Q('delete from orders')

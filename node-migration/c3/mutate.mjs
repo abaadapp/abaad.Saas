@@ -56,10 +56,11 @@ await Promise.all([...Array(jobs).keys()].map(async (i) => {
     const m = queue.shift(); if (!m) break
     rmSync(resolve(APP, dir), { recursive: true, force: true }); cpSync(resolve(APP, 'console_base'), resolve(APP, dir), { recursive: true })
     const p = resolve(APP, dir, m.file); const src = readFileSync(p, 'utf8'); writeFileSync(p, src.slice(0, m.at) + m.to + src.slice(m.at + m.from.length))
+    await clone(i) // قاعدةٌ نظيفةٌ لكلّ طفرة: ما تركه تشغيلٌ سابقٌ من ترتيب الصفوف يُسقط سيناريو سليمًا فيُحسب قتلًا
     let r = await run(i, m.only.split(',').filter((o) => o !== 'fn').join(','), dir, ['--bail'])
     if (r.code === 0 && m.only.split(',').includes('fn')) r = await fn(i, dir) // متّجهاتُ الدوالّ (c3/fn.mjs) بعد السيناريوهات
     const by = /KILLED by (.*)/.exec(r.out)?.[1]
-    if (r.killed) await clone(i)
+    if (r.killed || by) await clone(i) // وسقوطٌ يقف في وسط المجموعة: بياناتُه تُستعاد وترتيبُ صفوفه على القرص لا
     // سقوطٌ لا يُحسب إلّا إن نجح السيناريو نفسُه بالكود السليم على القاعدة نفسها في اللحظة نفسها
     if (by && !by.startsWith('timeout')) { const again = await run(i, by.split(': ')[0], 'console_base'); if (again.code !== 0) { m.status = 'error'; m.by = 'flaky scenario: ' + by; done.push(m); console.log(`error  ${m.id} ${m.by.slice(0, 200)}`); continue } }
     m.status = r.code !== 0 && by ? 'killed' : r.code === 0 ? (EQ[m.id] ? 'equivalent' : 'SURVIVED') : /throw new Error\(error\.message\)|SyntaxError/.test(r.out) ? 'invalid' : 'error'; m.by = by?.slice(0, 160) ?? (r.code ? r.out.slice(-300) : undefined); if (m.status === 'equivalent') m.reason = EQ[m.id]

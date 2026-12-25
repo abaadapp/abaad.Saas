@@ -100,21 +100,52 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
 
-## Round 10 — RUNNING since 01:33 UTC on 2026-12-25 (code `8ea8c9fff`), no numbers yet
+## Final round (13) — RUNNING since 10:13 UTC on 2026-12-25, code `24195dc3f`, Laravel = `main` 4d959ddb8 (v6.761, deployed)
 
-Every step again on one commit, because round 9's pin lacks the fixes below. **One exception:** slot 2 got C14's `76b2ac6ed` (one file of the sheet reader, and c14's own tests) at 01:45 UTC, while t12 ran and before c14, c12 and c15 started. It will be out of date where the scheduler, archive and WhatsApp work still to come touches it; those steps run again then.
+Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
 
-**So far (03:45 UTC):** green t4, t4b, t4c, t2, t3, t3b, t3c, t3d, t5-0, t5b, t5lang, t11, t12, c1, c2, c3, auto-fn. Red, with cause:
-- **Finding 27, my regeneration broke two actions on demo shops:** refusing to rebuild or delete a shop that is not a demo answered 500 instead of the message, because the generated `Refusal` asks an exception for its cause and Node's exceptions had no such method. Seen by c12, fixed in `runtime/core.ts`; the 5 scenarios pass again. The platform's document form also still showed the database's own text; it now says what Laravel says since #482.
-- Tools: t5a expected 501 and an uncomputed bell; c6 stopped inside my new PDF page count; c4 allowed 4 seconds to reach a lock on a busy machine, and one second of clock.
+**What came in since round 10 (all in isolated databases; no real message, no production, no policy switched on):**
 
-Slots 2 to 5 got these files at 03:46 UTC, for the steps not started then: `runtime/core.ts`, `auto/lib.mjs`, `c4/`, `c16/guard.mjs`. The red steps run again afterwards and are labelled as reruns.
+| Work | By | Proof against Laravel |
+|---|---|---|
+| Scheduler and queue worker for a separate test server: off unless switched on, refuse production, refuse every connection off the machine | C3, merged and wired by C13 | `c3/serve.mjs` 44 of 44 on the merged tree; 35 of 36 entries run, 10 of 11 jobs handled. The one left on each side is permanent deletion, off by the owner's decision |
+| Scheduled WhatsApp and Instagram commands, website lead alert | C13 (C16 is finishing its own version, which will replace it) | 77 scenarios, 0 different |
+| Shop archive (`BuildBusinessArchive`) | C13 | 16 cases, 0 different: 99 Excel sheets byte for byte, 31 PDFs by the owner's rule with 240 amounts equal; 600 random workbooks byte for byte |
+| `images:optimize --apply` and `--backlog` | C13, on C14's code | 21 cases, 416 files byte for byte |
+| `backup:run` | C3 | 10 cases by C13, 54 backups compared by content |
+| Database errors in the seven order-correction doors and `/pos/occasions` | C5 | its own suites: 0 different |
 
-**Reruns** started at 05:58 UTC on `ea7fbc92d`, for the steps that were red. C11's `a470cda46` (its spreadsheet reader now follows described columns and odd addresses as Laravel does) went into slot 5 at 06:40 UTC, before c11 started there; C14's `c7e7ea2da` went into slot 2 at 07:08 UTC, before c14 started there.
+**Finding 30, an invoice due in two days would have been announced as overdue:** `invoices:remind` in Node read the named argument `absolute: false` as true. Found by the new scenarios before anything used it; fixed in `runtime/carbon.ts`.
+
+**Finding 31, a burst passed the request limits in Node (found by C12):** 40 wrong passwords in the same moment all reached the password check; Laravel lets about 6 to 10 through. The limit was asked before it was counted, on 15 more routes as well; Paymob's notice and the route groups had no limit at all; and a guest had a second counter beside Laravel's. Fixed on every door: login takes 5 of 40, and eight devices with the right password all enter. The audit of all 117 limited routes is now a step (`c13limits`): 117 refused on both sides, 79 bursts stopped.
+
+**Finding 32, errors caught by the generated code were not written anywhere:** `report()` and `Log::error` said nothing in Node. They now write one line without secrets to the process log.
+
+**Finding 33, a number like 1234.567 in the customer and purchase workbooks** was written with its shortest digits; Laravel writes `1234.56700000000001`. Same value, other bytes; now equal.
+
+**Not ported, by decision or by nature:** permanent deletion (`purge:check`, `PurgeBusiness`); a remote disk (S3) for archives and backups: Node has no client, says the archive failed, and never says a copy went out; the manual tools of `images:optimize`.
+
+## Round 10 and its reruns — CLOSED on 2026-12-25, no strict count
+
+Round 10 (`8ea8c9fff`) ended with 26 steps green and 16 red. Its red steps ran again on `ea7fbc92d` (11) and `f8eda7c0c` (12), so its results belong to three commits: they show faults, they are not a count. The final round above replaces them. A rerun is not a first pass.
+
+| Step | Round 10 | Rerun | Cause of the last red |
+|---|---|---|---|
+| t5a, c13shared, auto-get, c14, c14conv, c4, c11 | red | green | |
+| c6, c5 | red | red, then green | a minute and a second between the two systems |
+| c12 | red | 1 of 1,871 | rounding of a time stamp |
+| c8 | red | 2 of 1,378 | a minute; the headers Node adds to a guest's redirect (owner's decision) |
+| c9 | red | 14 + 1 + 2 | two stock alerts with equal quantity swap places in the bell (Laravel orders by quantity alone); settlement amounts were equal |
+| c10 | red | 1 of 12 in its quiet step | recovery answered in 42.6 ms for an account and 32.3 ms for nobody on a loaded machine; measured again in the final round |
+| c15 | red | red | the rounding policy was looked at in one period only; two papers sent to C15 (`financeReport-ar-1`, `pdf-SalesRegister-en-1`) |
+| auto-scn, c13hdr | red, green | red | run alone they lack the rows earlier steps make, and a dropped local connection; both run in order in the final round |
+| c16 | red | stopped | replaced by the final round |
+
+Simultaneous corrections of one sale: 2,601 checks on Laravel and Node, 0 faults.
+
+**Finding 27, my regeneration broke two actions on demo shops:** refusing to rebuild or delete a shop that is not a demo answered 500 instead of the message, because the generated `Refusal` asks an exception for its cause and Node's exceptions had no such method. Seen by c12, fixed in `runtime/core.ts`; the 5 scenarios pass again. The platform's document form also still showed the database's own text; it now says what Laravel says since #482.
 
 **Finding 28, the network stubs were shared:** all five slots used one port for the payment and Google stub, so a slot could read its neighbour's calls. This made c9 and c14conv red in round 10 and may have touched them, c6 and c16 in earlier rounds. Each slot now has its own ports.
-
-**Finding 29:** orders showed the merchant the database's own error text, and the till a wrong sentence; both now follow #482.
 
 ## Round 9 — 2026-12-25 01:55 UTC — COMPLETE (code `b4cba04dc`)
 

@@ -140,6 +140,13 @@ export const scenarios = (id) => {
   proven('موحَّدة', id.ar, whole); proven('موحَّدةٌ بمبلغ', id.en, whole, [`update platform_documents set amount = 12.5 where id = ${id.en.id}`])
   for (const slug of ['store-setup', 'payment-integration']) proven(`نموذجُ ${slug}`, id.forms[slug], { ...client, ...answers(id.forms[slug].form), agree: '1', signature: SIGN })
   proven('نموذجٌ بلا مبلغ', id.forms['store-setup'], { ...client, ...answers(id.forms['store-setup'].form), agree: '1', signature: SIGN }, [`update platform_documents set amount = null where id = ${id.forms['store-setup'].id}`])
+  // عناوينُ أعمدةٍ فارغةٌ ومكتوبة، وبندُ شروطٍ بلا عنوان، وباقةٌ مع مبلغها، ومبلغٌ بلا باقة
+  for (const slug of Object.keys(id.forms)) if (id.forms[slug].form?.sections.some((x) => x.parts.some((y) => y.kind === 'cols'))) shaped(slug, `أعمدةٌ بلا عنوانٍ (${slug})`, (parts) => parts.map((x) => (x.kind === 'cols' ? { ...x, cols: x.cols.map((c, i) => ({ ...c, head: i % 2 ? 'عنوان' : '' })) } : x)))
+  for (const [n, plan, amount] of [['ومبلغ', true, 7.5], ['بلا مبلغ', true, null], ['غائبةٌ ومبلغ', false, 7.5], ['غائبةٌ بلا مبلغ', false, null]])
+    add(`sign/باقةٌ ${n}`, [{ sql: `update platform_documents set form = null, amount = ${amount}, amount_label = 'رسوم', plan = ${plan ? `'{"name":"باقة","cycle_label":"سنويّة","limits":"٣ مستخدمين","price":"10.000","unit":"سنة"}'` : 'null'}, term_starts_on = ${plan && amount ? "'2027-01-01'" : 'null'}, term_ends_on = ${plan && amount ? "'2027-12-31'" : 'null'} where id = ${id.forms['store-setup'].id}` }, open(`/sign/${id.forms['store-setup'].token}`)])
+  add('sign/بندُ شروطٍ بلا عنوان', [{ sql: `update platform_documents set composed = regexp_replace(composed::text, '"h":"[^"]+"', '"h":""')::json where id = ${id.ar.id}` }, open(page)])
+  add('sign/ناقصةٌ وما بقي في جلستها', [open(page), post(page, { ...whole, signer_role: '' })]); add('sign/نموذجٌ ناقصٌ وما بقي في جلسته', [open(`/sign/${id.forms['store-setup'].token}`), post(`/sign/${id.forms['store-setup'].token}`, { ...client, agree: '1', signature: SIGN, 'answers[org]': '' })])
+  add('r/خاطئةٌ في الطلب كلِّه', [open(R('bare')), post(R('bare'), { rating: 0 }), open(R('bare')), post(R('bare'), { rating: 5, comment: 'x'.repeat(2001) }), open(R('bare')), post(R('bare'), { rating: 9 })])
   return S
 }
 const F = 'public.ts', MUTANTS = [

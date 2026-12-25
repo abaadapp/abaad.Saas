@@ -103,4 +103,10 @@ export default function gaps(id, add, { post, put, get, notice, en }) {
     add(`link/القائمُ يُعاد وخاناتُه ${name}`, 'admin_a', [ask('today', { amount: '100' })], { before: [`update customer_payment_links set status = 'cancelled' where customer_invoice_id = ${invoice.today} and id <> ${link.part?.id}`, `update customer_payment_links set meta = ${v}, error = 'أثرٌ قديم' where id = ${link.part?.id}`] })
   add('save/متجرٌ بلا شجرة حسابات', 'admin_b', [post(I, { customer_id: customer.other, issued_at: id.today, payment_method: 'آجل', issue: true, items: [item('باقة', 1, 5)] })], { before: ['update journal_entries set reverses_id = null where business_id = 2', 'delete from journal_lines where account_id in (select id from accounts where business_id = 2)', 'delete from accounts where business_id = 2'] })
   for (const [name, code] of [['ورمزُه خالٍ', "code = 'R' || code"], ['ورمزُه مشغول', 'code = code']]) add(`save/ينقص الشجرةَ حسابٌ نظاميّ ${name}`, 'admin_a', [save({ issue: true }), save({ issue: true, payment_method: 'نقدي' })], { before: `update accounts set system_key = null, ${code} where business_id = 1 and system_key in ('receivable', 'tax_payable')` })
+  // ── يُعتمد الطلبُ وقد أُقفلت فترتُه أو قُدّم إقرارُها أو تغيّرت حدودُه ──
+  const decides = (body = {}) => post(`${I}/corrections/${id.nextFix}/approve`, body, { as: 'c6_approves' }), dualOn = set('dual_approval_corrections', '1')
+  for (const [name, sqls] of [['أُقفلت الدفاتر', set('books_closed_through', '2099-01-31')], ['قُدّم الإقرار', set('vat_filed_through', '2099-01-31')], ['قُبض عليها', [`update customer_payment_links set status = 'pending', expires_at = null where customer_invoice_id = ${invoice.today}`]]]) {
+    add(`fix/إشعارٌ يُعتمد وقد ${name}`, 'c6_asks', [note(10, 0.4, 'late-fix'), ...sql(sqls), decides()], { before: dualOn })
+    add(`fix/إلغاءٌ يُعتمد وقد ${name}`, 'c6_asks', [post(`${I}/${invoice.today}/cancel`, { reason: 'خطأ في الإصدار' }), ...sql(sqls), decides()], { before: dualOn })
+  }
 }

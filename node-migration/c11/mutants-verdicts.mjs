@@ -233,4 +233,10 @@ export const VERDICTS = [
   ["support/sheet.ts", "r > LIMITS.rows", "true", "SheetFilter counts only the cells outside 50,000 rows and 100 columns: asking about one more cell inside changes nothing."],
   ["support/sheet.ts", "r - 1", "(r + 1)", "Every cell asked about here is outside the limits by its other coordinate, or stays on the same side of the limit."],
   ["support/sheet.ts", "c - 1", "(c + 1)", "Every cell asked about here is outside the limits by its other coordinate, or stays on the same side of the limit."],
+  // ── expenses/store.ts (C13, 25 Dec): 75 mutants, 66 killed. One key is guarded three times: the look before the lock, the look under it, and the unique index
+  ["expenses/store.ts", "earlier", "false", "Each look at the key covers the other, and the unique index covers the second. Tried together: first and second off, and second and index off, both seen by the xnew/معًا scenarios."],
+  ["expenses/store.ts", "earlier", null, "Reached only after a unique violation (23505), which the look under the shop's lock prevents; Laravel has the same last guard."],
+  ["expenses/store.ts", "key !== null", null, "Part of the unique-index guard: 23505 cannot come without a key, and with one the look under the lock answers first (tried together, see above)."],
+  ["expenses/store.ts", "(e as { code?: string })?.code === '23505'", null, "Part of the unique-index guard: the look under the lock answers first (tried together, see above)."],
+  ["expenses/store.ts", "e instanceof Invalid", "true", "Any other error here comes from the database itself failing; the answer is then an error page in both."],
 ]

@@ -29,6 +29,9 @@ export default class T2Controller {
     const { user, session, sid } = g
     const locale = await localeFor(user, session)
     const M = E.MESSAGES[locale] ?? E.MESSAGES.ar
+    // Refusal::message (#482): خطأ قاعدة البيانات لا يُعرض نصُّه بل رسالةٌ مقروءة؛ والسبب الحقيقيّ يُقيَّد في السجلّ الداخليّ (report) لا في الشاشة ولا في سجلّ النشاط
+    const refusalText = tr(locale, 'تعذّر إتمام العمليّة الآن — أعد المحاولة، وإن تكرّر ذلك فتواصل مع الدعم.')
+    const isDb = (e: any) => typeof e?.code === 'string' && /^[0-9A-Z]{5}$/.test(e.code) && Boolean(e.severity)
     const body = ctx.request.all() as Record<string, any>
     // back(): الترويسة Referer ثمّ `_previous.url` من الجلسة ثمّ الجذر — كما في Laravel
     const back = ctx.request.header('referer') ?? session._previous?.url ?? laravelBase + '/'
@@ -92,11 +95,11 @@ export default class T2Controller {
       if (e instanceof KeyReused) return await fail({ amount: [M.key_reused] })
       if (e instanceof NotPorted) return ctx.response.status(501).send('T2: not ported — ' + e.message)
       // postingFailed: السبب يُقيَّد في سجلّ النشاط خارج المعاملة الساقطة، والرسالة تعود على حقل المبلغ
-      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + (typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code) && (e as any).severity ? `SQLSTATE[${(e as any).code}]: ${(e as any).message}` : String((e as any)?.message ?? e)), 'pencil', 'info')
+      await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + (isDb(e) ? refusalText : String((e as any)?.message ?? e)), 'pencil', 'info')
       await stampLive(db, user.business_id as number) // كتابةُ activity_logs تحرّك ختم المتجر في Laravel (LiveStamp::flush عند الانتهاء)
       if (e instanceof Refused) return await fail({ amount: [e.message] })
       // QueryException ترث PDOException ← RuntimeException: postingFailed تردّ getMessage() أي «SQLSTATE[22003]: …» لا النصَّ الاحتياطيّ
-      if (typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code) && (e as any).severity) return await fail({ amount: [`SQLSTATE[${(e as any).code}]: ${(e as any).message}`] })
+      if (isDb(e)) return await fail({ amount: [refusalText] })
       ctx.response.header('X-T2-Error', String((e as any)?.code ?? 'error'))
       return await fail({ amount: [M.failed] })
     } finally {

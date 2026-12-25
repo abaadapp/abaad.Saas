@@ -345,7 +345,7 @@ final class AddonOrders
             if ($paid !== []) {
                 $english = PlatformInvoiceDesign::language() === 'en';
                 $invoice = Invoice::create([
-                    'number' => Billing::nextNumber(),
+                    'number' => Billing::nextNumber((int) $business->id),
                     'business_id' => $business->id,
                     'plan_id' => null,
                     'amount' => round(array_sum(array_map(fn (AddonOrder $o) => (float) $o->amount, $paid)), 3),
@@ -761,7 +761,7 @@ final class AddonOrders
         $addon = $order->addon;
 
         return PlatformPaper::freeze(Invoice::create([
-            'number' => Billing::nextNumber(),
+            'number' => Billing::nextNumber((int) $order->business_id),
             'business_id' => $order->business_id,
             'plan_id' => null,
             'amount' => $amount,

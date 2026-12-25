@@ -100,13 +100,43 @@ Proof for the fixed ones: `c13/inventory_pages.mjs`, 185 whole pages, 0 differen
 
 **`main` is `4d959ddb8` (v6.761):** the owner approved #488; merged and deployed 2026-12-25 08:57 UTC, health 200. Laravel's code here is now the same as `main`, so results against this reference are results against production's code. #490 is still a draft.
 
-## Final round (13) — RUNNING, code `3b93a2cec`, Laravel = `main` 4d959ddb8 (v6.761, deployed)
+## Final round (13) — COMPLETE except c16, code `3b93a2cec`, reruns on later commits
+
+### Strict count, 2026-12-25 17:55 UTC
+
+| | round 9 | round 13 |
+|---|---:|---:|
+| **complete** | 29 | **553** |
+| reached in a green step, mutation run not finished | 100 | 355 |
+| partial501 | 10 | 14 |
+| registered, its step is red (c16 only) | 850 | 63 |
+| closed as shipped | 0 | 8 |
+| no row in Node's table (host names) | 27 | 23 |
+
+With round 9's list of finished mutation runs the number would be **346**; C7, C10, C11 (without expenses and imports) and C16 came in with their own reports as the source (`c13/mutated.json`).
+
+43 steps, 42 green: 33 in the first run, 9 in a **rerun** after a fix (t3, t5a, auto-get, c3, c4, c9, c12, c13shared, c13limits; c9 and c12 needed two), c16 red. Outside connections attempted: 0.
+
+| step red in the first run | cause | kind |
+|---|---|---|
+| t5a | finding 34; order of branches in a row | code |
+| c9 | finding 35; then two publishes in one session, the last message stays | code; tool |
+| t3 | server not up yet, nothing compared | environment |
+| auto-get | one tax invoice at a page's edge: 2 pages in Laravel, 1 in Node; 25 invoices compared, 750 amounts equal. The tool now reads the amounts | tool |
+| c3, c4 | a fixed wait on a loaded machine; two owners racing, the winner left to chance | tool |
+| c12 | a countdown cookie one second older; then a route index out of date after #490 | tool |
+| c13shared, c13limits | the change stamp moved by another actor; a stub not started | tool |
+| c16 | the clients' reconnect helper inside the measured command; rerun: one minute turned, route index out of date after #490. Runs again | tool |
+
+### The round's code
+
+First run: code `3b93a2cec`, Laravel = `main` 4d959ddb8 (v6.761). Reruns: Laravel = `de09eba76` (v6.763).
 
 **Pin:** `3b93a2cec` (fourth start, 11:06 UTC). Three earlier starts do not count: the first (10:13 UTC) was stopped for two server fixes, from C15 (a page edge could split a report's titles from their amounts; the amounts were right) and C14 (the lock of the missed-uploads marker was given up after two seconds); the second ended when this machine was restarted at 10:57 UTC, after seven green steps; the third after four minutes, for C3's fix (`7f2d946b8`): the scheduler ran out of database connections and stopped in silence at the first minute 25 or 40. The fourth start also has C16's own version of the scheduled commands (`38b147fb2`), which replaces C13's.
 
 **One exception to the pin, 11:41 UTC:** C16's fix for a request counted twice (33 platform routes had half their limit in Node) went into all five slots: `website/throttle.ts` and `crm/controller.ts`. Finished by then: t4, t4b, t4c, t2, t3b, t12; they reach neither file's change. t3 had stopped before that without comparing anything (its server was not up yet on a loaded machine) and runs again.
 
-Every step on one commit, in five slots. It is the first round with the four works that were missing. Numbers only when it ends.
+Five slots. It is the first round with the four works that were missing.
 
 **What came in since round 10 (all in isolated databases; no real message, no production, no policy switched on):**
 

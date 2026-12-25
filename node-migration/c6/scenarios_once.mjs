@@ -39,11 +39,12 @@ export default function once(id, add, { post, notice }) {
     add(`paymob/ردّ: ${k} لم يتمّ`, null, [back(k, { success: false }), back(k, { pending: true }), back(k, { amount_cents: 0 }), back(k, { currency: 'USD' }), back(k, { id: '' })], { probe: money(k), sure: none(k) })
     for (const [name, steps] of [['ثمّ الدفعة', [back(k), notice(pl[k])]], ['بعد الدفعة ووسمها مرّتين', [notice(pl[k]), marked(k), back(k), marked(k)]], ['حول الدفعة مكرّرًا', [back(k), back(k), notice(pl[k]), back(k), notice(pl[k])]], ['بجزأين حول الدفعة', [piece(k, 1005), notice(pl[k]), piece(k, cents - 1005, 7101), piece(k, 1005)]],
       ['الأصلُ مستردًّا ثمّ الدفعة', [marked(k), notice(pl[k])]], ['الأصلُ ملغًى ثمّ الدفعة', [voided(k), notice(pl[k])]], ['الأصلُ فالردُّ فالدفعة', [marked(k), back(k), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت قبلها', [voided(k, 6999), notice(pl[k])]], ['محاولةٌ أخرى أُلغيت بعدها', [notice(pl[k]), voided(k, 6999)]]])
-      paid(`والردُّ ${name}`, k, steps, k === 'part' ? { before: points } : {})
-    paid('والردُّ في اللحظة نفسها', k, { parallel: [notice(pl[k]), back(k)] }, { race: true })
-    paid('والوسمُ في اللحظة نفسها', k, { parallel: [notice(pl[k]), marked(k)] }, { race: true }) // والثلاثةُ معًا في paymob_twice.mjs: نصُّ السجلّ يتبع السابقَ منها
+      paid(`${k} والردُّ ${name}`, k, steps, k === 'part' ? { before: points } : {})
+    paid(`${k} والردُّ في اللحظة نفسها`, k, { parallel: [notice(pl[k]), back(k)] }, { race: true })
+    paid(`${k} والوسمُ في اللحظة نفسها`, k, { parallel: [notice(pl[k]), marked(k)] }, { race: true }) // والثلاثةُ معًا في paymob_twice.mjs: نصُّ السجلّ يتبع السابقَ منها
   }
   add('paymob/ردّ: رابطٌ ملغًى ومنتهٍ لا يُحصَّلان', null, [{ sql: `update customer_payment_links set status = 'cancelled' where id = ${pl.part?.id}` }, back('part'), { sql: `update customer_payment_links set status = 'expired' where id = ${pl.free?.id}` }, back('free')])
+  add('paymob/برقم الطلب بلا مرجع', null, notice(pl.part, { order: { id: Number(pl.part?.order ?? 0), merchant_order_id: null } }))
   add('paymob/ردّ: رابطٌ تجريبيّ', null, [notice(pl.test, { id: 7100, has_parent_transaction: true, is_live: false }), notice(pl.test, { is_live: false })])
   paid('والردُّ سبقه ثمّ أُلغي التحصيلُ وأُعيد كلُّ شيء', 'part', [back('part'), notice(pl.part), { ...post('/admin/customer-payments/{payment}/cancel', { reason: 'استرجاع' }), as: 'admin_a', last: true }, notice(pl.part), back('part'), marked('part')], { as: 'admin_a', sure: [{ ...exactly('part')[0], entries: 2, posted: `${2 * pl.part?.cents}/${2 * pl.part?.cents}` }] })
   // ── والمتجرُ مفعَّلٌ له واتساب (حالُ الإنتاج): «سُدّدت فاتورتك» صفٌّ واحد ومهمّةٌ واحدة في معاملة التحصيل نفسِها، ولا إرسال
@@ -87,4 +88,5 @@ export default function once(id, add, { post, notice }) {
   add('pay/طلبٌ آليّ: سُدّد نقدًا', 'admin_a', hand('today', 210), { before: [...board, ...ready, chat(), order()] })
   // جسمٌ فارغٌ أو لا يُقرأ: فشلٌ صريح (400) ولا كتابة — وLaravel يجيبه 200 بلا أثر (فرقٌ معلَن بأمر المنسّق)
   for (const [name, raw, type] of [['فارغ', ''], ['معطوب', '{"type":"TRANSACTION","obj":{'], ['فارغٌ بلا نوع JSON', '', 'text/plain']]) add(`paymob/جسمٌ ${name}`, null, { as: null, csrf: false, path: '/webhooks/paymob?hmac=x', raw, type }, { node: 400 })
+  add('paymob/جسمُ نموذجٍ لا JSON', null, { as: null, csrf: false, path: '/webhooks/paymob?hmac=x', raw: 'type=TRANSACTION&obj[id]=1', type: 'application/x-www-form-urlencoded', headers: { Accept: '*/*' } })
 }

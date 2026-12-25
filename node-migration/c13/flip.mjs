@@ -12,6 +12,8 @@ const POC = resolve(import.meta.dirname, '..'), APP = resolve(POC, 'server/app')
 if (APP.startsWith('/home/user')) throw new Error('the working copy is not a test copy')
 const files = opt('--files').split(','), [part, parts] = opt('--part', '0/1').split('/').map(Number), only = opt('--only', ''), PORT = Number(process.env.ABAAD_NODE_PORT) + 9000
 const PRELUDE = `import { createServer as flipServer } from 'node:http'\nimport { isMainThread as flipMain } from 'node:worker_threads'\n;{ const g = globalThis as any; if (!g.M) { g.HITS = new Set<number>(); g.ON = 0; g.M = (n: number) => { g.HITS.add(n); return g.ON === n }; if (flipMain && /bin.server/.test(process.argv[1] ?? '')) flipServer((q, s) => { const u = new URL(q.url!, 'http://x'); if (u.pathname === '/set') { g.ON = Number(u.searchParams.get('n')); g.HITS.clear() } s.end(JSON.stringify([...g.HITS])) }).on('error', (e) => console.error('flip control port', e.message)).listen(${PORT}, '127.0.0.1') } }\n`
+// --left a.json,b.json: what earlier runs left (their results/flip-N.json), nothing else
+const left = opt('--left') && new Set(opt('--left').split(',').flatMap((f) => { const r = JSON.parse(readFileSync(f, 'utf8')); return [...r.survived, ...r.unreached] }).map((s) => s.file + s.kind + s.text + s.to))
 const keep = new Map(files.map((f) => [f, readFileSync(resolve(APP, f))])), put = () => { for (const [f, b] of keep) writeFileSync(resolve(APP, f), b) }
 const restart = () => execFileSync('bash', ['servers.sh', 'restart-node'], { cwd: POC, env: { ...process.env, T4_SESSION_OWNER: 'laravel' }, stdio: 'ignore' })
 const ask = async (p) => (await fetch(`http://127.0.0.1:${PORT}${p}`)).json()
@@ -36,7 +38,7 @@ try {
     for (const h of await ask('/hits')) at.set(h, [...(at.get(h) ?? []), d])
   }
   if (bad) throw new Error(`${bad} scenarios differ before any flip`)
-  const list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => s.n % parts === part && (!only || s.text.includes(only)))
+  const list = sites.map((s, n) => ({ ...s, n })).slice(1).filter((s) => s.n % parts === part && (!only || s.text.includes(only)) && (!left || left.has(s.file + s.kind + s.text + s.to)))
   console.log(`# ${defs.length} scenarios, ${sites.length - 1} flips (${list.length} here), ${list.filter((s) => at.has(s.n)).length} reached, ${secs()}s`)
   const res = { killed: 0, survived: [], unreached: [] }
   for (const m of list) {

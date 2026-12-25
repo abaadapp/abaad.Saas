@@ -36,3 +36,5 @@ $collect = function (string $k, float $amount) use (&$made, $call, $owner, $b1) 
 $sell('w-cash', 'مؤكّد', [[$box, 1], $lonely], ['credit' => true, 'paid_now' => 0]); $collect('w-cash', (float) $made['w-cash']->total);
 $sell('w-rebill', 'مؤكّد', [[$box, 2]], ['credit' => true, 'paid_now' => 0]); $voided = App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($made['w-rebill']->id))->firstOrFail();
 $call($owner, 'POST', "/admin/customer-invoices/{$voided->id}/cancel", ['reason' => 'خطأ'], $b1); $collect('w-rebill', 2.1);
+// آجلٌ بتنسيقٍ حقولُه مملوءة: تُكتب في بنود فاتورته
+$sell('w-arr', 'مؤكّد', [[null, 1, ['custom' => ['template_id' => $template->id, 'mode' => 'value', 'price' => 9.5, 'base_value' => 9.5, 'fields' => [['field_id' => $colour->id, 'value' => [$red->id, $white->id]], ['field_id' => $secret->id, 'value' => 'همسة']]]]]], ['credit' => true, 'paid_now' => 0]);

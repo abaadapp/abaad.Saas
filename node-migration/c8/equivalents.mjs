@@ -20,6 +20,7 @@ export default [
 export const WITNESS = [[T, CALL, `${VENOM}; $order.isDirty('status')`, 'status/new'], [PAY, ASK, probe('customers', "R.prop($customer, 'id')"), 'cod/يقبض admin_a,cod/بلا فاتورة'], [M, SYNC, `${LACED}; this.isDirty(k)`, 'status/new'], [G, KEEP, `${BITTER}; model.isDirty(c)`, 'cancel/بنقاطٍ']]
 /** ما نجا وسببُه في الشيفرة لا في سُمّ: [الملفّ، النصّ المبدَّل، السبب]. والسيناريو يشترط الترويسات بقيمها، فنجاتُه تعني أنّها خرجت من موضعها الثاني */
 export const REASONED = [
+  ['support/card_identity.ts', 'if (!said.length || !mine.length) return false', 'اختصارٌ لا حكم: بلا كلماتٍ في أحدهما كلُّ ‎some‎ بعده على قائمةٍ فارغة، فالجوابُ false نفسُه', '&&'],
   ['acts.ts', "if (c.session[CASHIER] && !ctx().session?.has(CASHIER)) await", 'ينساه run نفسُه الذي تلفّه هذه الدالّة (invoices/render/bridge.ts:111)'],
   ['customer_portal.ts', '        secureHeaders(ctx)\n        return sendError', 'يكتبها معالجُ الأخطاء المشترك لكلّ ردٍّ خلا منها (exceptions/handler.ts:40)'],
   ['customer_portal.ts', '      secureHeaders(ctx) // بعد', 'يكتبها الوسيطُ المشترك لحظةَ الإرسال لكلّ ردّ، بعد أن تُعرف سياسةُ المحتوى (middleware/header_bytes_middleware.ts:30)'],
@@ -27,4 +28,14 @@ export const REASONED = [
   ['support/secure.ts', 'securityHeaders(request.secure(), policy)', 'X-Frame-Options يسحبها الوسيطُ المشترك متى سمّت السياسةُ من يؤطّر (header_bytes_middleware.ts:29)، وما هنا يُكتب بعده في الترويسات نفسها: الردُّ بالطفرة خلا منها كردّ Laravel'],
   ['customer_portal.ts', ".removeHeader('X-Frame-Options')\n}", 'الوسيطُ المشترك يسحبها متى سمّت السياسةُ frame-ancestors (header_bytes_middleware.ts:29)، والسيناريو يشترط غيابها كما في Laravel'],
   ['gate.ts', '    secureHeaders(ctx)\n', 'يكتبها بابُ التصدير نفسُه قبل ردّ 409 (sealHeaders في reports/http.ts:177)'],
+]
+/**
+ * ما لا يبلغه بابٌ من أبواب القسم: [الصنف، نصٌّ من الشرط أو null لكلّها، السبب]. يُسأل عنه حين لا يبلغه سيناريو وحده (c8/reach.mjs)؛ فإن بلغه يومًا حُكم به كغيره.
+ * السببُ واحد: البندُ الذي يُسعَّر في التصحيح يبنيه ‎OrderCorrection::priceOne‎ بستّة مفاتيح ثابتة (id وvariant_id وqty وname وnote وaddons) ومعرّفُ صنفٍ فوق الصفر، ولا منادٍ لـ‎priceItems‎ في هذه الشجرة سواه
+ */
+const FIXED = 'priceOne يبني البندَ بلا custom ولا addon_id (app/Support/OrderCorrection.php:1641)؛ هذا طريقُ الصندوق والموقع، ويُثبَت عند أصحابه (C5، C9)'
+export const UNREACHABLE = [
+  ['CustomArrangement', null, FIXED], ['CustomOrderTemplate', null, FIXED],
+  ['SaleLines', 'Addon.SCOPE_ALL', FIXED], ['SaleLines', 'CustomArrangement.enabled', FIXED], ['SaleLines', "'allowsMode'", FIXED], ['SaleLines', "'allow_components'", FIXED], ['SaleLines', 'MODE_VALUE', FIXED],
+  ['SaleLines', '(!R.t($addon) || !R.t(ProductAddons.sells($addon, $channel)))', FIXED], ['SaleLines', "(!!R.t(R.at($l, 'boutique_dues')))", FIXED], ['SaleLines', "'standalone_addon'", FIXED], ['SaleLines', "R.at($l, 'components') != null", FIXED],
 ]

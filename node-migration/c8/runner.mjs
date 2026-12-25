@@ -171,7 +171,7 @@ async function judge(def) {
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
-    if (/^(policy|stock|cod)\//.test(def.name)) [a, b] = [a, b].map(paperless)
+    if (/^(policy|stock|cod|page)\//.test(def.name)) [a, b] = [a, b].map(paperless)
     for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !nextMinute(d)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)

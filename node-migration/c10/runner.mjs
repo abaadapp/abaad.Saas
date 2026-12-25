@@ -94,9 +94,11 @@ const DISK = resolve(POC, 'laravel-ref/storage/app/private/backups')
 const onDisk = () => (existsSync(DISK) ? readdirSync(DISK, { recursive: true }).filter((f) => /\.(json|gz)$/.test(f)).sort().map((f) => { const b = readFileSync(resolve(DISK, f)); return { name: f, size: b.length, text: (f.endsWith('.gz') ? gunzipSync(b) : b).toString('utf8') } }) : [])
 /** نسختا المتجر من النظامين حرفًا بحرف، بعد طيّ لحظة التصدير */
 let during = [0, 0]
-const recent = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => { const at = Date.parse(v.replace(' ', 'T') + '+04:00'); return at >= during[0] - 1500 && at <= during[1] + 1500 ? '«now»' : v })
+const ownStamps = (t) => t.replace(/\b\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\b/g, (v) => { const at = Date.parse(v.replace(' ', 'T') + '+04:00'); return at >= during[0] - 1500 && at <= during[1] + 1500 ? '«now»' : v })
 const plainBackup = (t) => recent(t).replace(/\b\d{4}-\d\d-\d\d-\d{6}\b/g, '«stamp»').replace(/("exported_at": ?")[^"]+/, '$1«now»')
-function firstGap(a, b) { [a, b] = [plainBackup(a), plainBackup(b)]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
+/** ختمٌ كتبه السيناريو نفسُه (آخرُ عشر دقائق بتوقيت مسقط): وقتُ كلِّ جهةٍ لها؛ وما كان أقدمَ يُقارَن حرفًا */
+const ownStamps = (t) => t.replace(/"(\w+_at)":"(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)"/g, (m, k, d, h) => { const ago = Date.now() - Date.parse(`${d}T${h}+04:00`); return ago > -2000 && ago < 600000 ? `"${k}":"«الآن»"` : m })
+function firstGap(a, b) { [a, b] = [ownStamps(plainBackup(a)), ownStamps(plainBackup(b))]; if (a === b) return null; let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 160), i + 120), b.slice(Math.max(0, i - 40), i + 120)] }
 /**
  * جلسةٌ منتهيةٌ عند Laravel: قرعةُ الكنس (2 من 100) تحذف صفَّها في الطلب نفسه الذي عدّه «موجودًا»، فيُكتب بـUPDATE على لا شيء وتضيع الجلسةُ الجديدة (LARAVEL-DIFFERENCES C10-8).
  * ‎`def.aged`‎: تُكشف القرعةُ بعينها — كعكةٌ حيّةٌ بلا صفّ بعد طلبٍ خدمه Laravel — فتُعاد الجهةُ وتُقال؛ وما ضاع كلَّ مرّةٍ يبقى فرقًا.
@@ -183,6 +185,9 @@ export async function run(def) {
     l.replies.forEach((r, i) => { if (/attachment/.test(r.headers['content-disposition'] ?? '') && r.ctype === 'application/json') { const g = firstGap(r.text, n.replies[i].text); if (g) diffs.push({ step: i, path: 'text', laravel: g[0], node: g[1] }) } })
   }
   // سباقٌ لا يُحسم ترتيبُه: لا تُقارَن الحالتان، بل يُسأل كلُّ نظامٍ عن الثابت نفسِه
+  // عمرُ إشعارٍ بالثواني في الجهتين: Node سُئل بعد Laravel بثوانٍ. وما بلغ الدقيقةَ يُعيده world.mjs ولا يُقبل
+  const secs = (v) => /^"?(الآن|منذ (ثانية|ثانيتين|\d+ (ثانية|ثوان|ثواني))|just now|\d+ seconds? ago)"?$/.test(String(v))
+  for (let i = diffs.length - 1; i >= 0; i--) if (/\.notifications\.items\[\d+\]\.time$/.test(diffs[i].path) && secs(diffs[i].laravel) && secs(diffs[i].node)) diffs.splice(i, 1)
   if (def.invariant) diffs.splice(0, diffs.length, ...[['laravel', l], ['node', n]].filter(([, x]) => x.broken).map(([k, x]) => ({ path: 'invariant', laravel: k, node: x.broken })))
   const expect = def.expect?.({ laravel: l, node: n }) ?? null
   if (expect) diffs.push({ path: 'expect', laravel: expect, node: '' })

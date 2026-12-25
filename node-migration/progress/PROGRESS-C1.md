@@ -191,7 +191,7 @@
 
 8. **Hooks needed in shared files**
    - `server/config/bodyparser.ts`: `multipart.processManually: [...]` must list the pattern of each route that uses `LaravelRequest` with file uploads.
-   - **For C13:** merge this branch at its head, then `node c1/gate/apply.mjs` (changes c10 alone), and rerun `c10/backup.mjs` only. No server code changes except comments with line numbers in the generated declarations. Optional: `node c1/duplicates.mjs`, red until C11 removes `real(...)`.
+   - **For C13:** take three paths from this branch, not a merge: `git checkout origin/migration/c1-validation -- node-migration/c1 node-migration/server/app/core/validation/generated node-migration/progress/PROGRESS-C1.md`. (A merge also brings `migration/nodejs` `89a27ead4`, which integration does not have yet and which conflicts in `server/app/t5f/controller.ts`; that is yours to schedule.) Then `node c1/gate/apply.mjs` (changes c10 alone) and rerun `c10/backup.mjs` only. In the server only comments with line numbers change. Optional: `node c1/duplicates.mjs`, red until C11 removes `real(...)`.
      `bash c1/night.sh node c1/close_proof.mjs`, and with `--first-of-month`, stay available for the closing of day and month; they restart PostgreSQL, so alone on the cluster.
    - **Exceptions of the gate, complete list:** C14 `probeOnly` (two scenarios: the order of four requests decides the amounts), C16 `invariant`, C10 `invariant`, C11 `race` (only the tables it names) and `intended`. Each keeps its own check. Neither C8 nor C9 needs one. A document number and a time inside an excluded column are still checked.
    - `run-all.sh`: one step — `step c1 - bash c1/run.sh`.

@@ -25,6 +25,7 @@ function seal(ctx: HttpContext) {
   const write = () => {
     const policy = String(response.getHeader('content-security-policy') ?? '')
     // تُنادى قبل الصفحة أحيانًا: ما كتبناه نحن مبكّرًا يُسحب متى سمّت الصفحةُ من يؤطّرها (بوّابةُ العميل وجسرُ السلّة)
+    if (String(response.getHeader('vary') ?? '') === 'x-inertia') response.header('Vary', 'X-Inertia') // محوِّلُ Inertia يكتبها بحروفٍ صغيرة في الملفّات المبثوثة
     if (framed && policy.includes('frame-ancestors')) response.removeHeader('X-Frame-Options')
     for (const [name, value] of Object.entries(securityHeaders(ctx.request.secure(), policy)))
       if (response.getHeader(name) === undefined) {

@@ -122,7 +122,7 @@ const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-o
 export function harden(a, b) {
   const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
   // وعنوانٌ لا مسارَ له (404 من الإطار قبل كلّ وسيط) كذلك: بلا الثلاث معًا في Laravel، وبها في Node
-  const unrouted = a.status === 404 && a.portal?.secure && Object.keys(SAFE).every((k) => !a.portal.secure[k])
+  const bare = (s) => s && !Array.isArray(s), unrouted = a.status === 404 && bare(a.portal?.secure) && bare(b.portal?.secure) && b.portal.secure['x-content-type-options'] && Object.keys(SAFE).every((k) => !a.portal.secure[k])
   if (!(owed || unrouted) || b.status !== a.status) return []
   const missing = new Set()
   for (const [l, n] of [[a.headers, b.headers], [a.portal?.secure, b.portal?.secure]]) if (l && n) for (const [k, v] of Object.entries(SAFE)) {

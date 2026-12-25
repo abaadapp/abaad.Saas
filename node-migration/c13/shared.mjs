@@ -43,7 +43,8 @@ const secs = (v) => { const m = /^(\d\d):(\d\d):(\d\d)$/.exec(v ?? ''); return m
 const sameClock = (p, q) => { if (p?.at && q?.at && Math.abs(secs(p.at) - secs(q.at)) <= 20) q.at = p.at; if (p?.now && q?.now && Math.abs(Date.parse(p.now) - Date.parse(q.now)) <= 20000) q.now = p.now }
 const unhost = (x) => JSON.parse(JSON.stringify(x ?? null).replaceAll(L, 'H').replaceAll(N, 'H'))
 let n = 0; const bad = {}, seen = new Set()
-await Promise.all(WHO.map(async (who) => {
+// والصندوقُ وحده بعد غيره: تذكرتُه تحرّك ختمَ متجره في وجه من يُقارَن معه
+const visit = async (who) => {
   const jar = await login(who); if (!jar) return
   seen.add(who)
   for (const path of PAGES[/^(super|sales_p)/.test(who) ? 'super' : 'admin']) {
@@ -51,7 +52,8 @@ await Promise.all(WHO.map(async (who) => {
     const visits = [[l, x, 'كاملة']]; if (x.page) { const only = 'notifications,context'; visits.push([await page(L, jar, path, { first: l.page, only }), await page(N, jar, path, { first: x.page, only }), 'جزئيّة']) }
     for (const [a, b, kind] of visits) for (const k of KEYS) { n++; const p = unhost(a.page?.props), q = unhost(b.page?.props), d = (k === 'liveStamp' && (sameClock(p?.[k], q?.[k]), path === '/pos' && who.includes('till') && p?.[k] && q?.[k] && (q[k].v = p[k].v)), !b.page) ? `لا صفحة (${b.status})` : k in p !== k in q ? `موجودٌ في ${k in p ? 'Laravel' : 'Node'} وحده` : diff(p[k], q[k], k); if (d) (bad[`${kind} ${k} ${d}`] ??= []).push(`${who} ${path}`) }
   }
-}))
+}
+await Promise.all(WHO.filter((w) => !w.includes('+till')).map(visit)); for (const w of WHO.filter((x) => x.includes('+till'))) await visit(w)
 for (const [d, l] of Object.entries(bad).sort((a, b) => b[1].length - a[1].length).slice(0, 40)) console.log(`FAIL  ${l.length}×  ${d.slice(0, 330)}\n        ${l.slice(0, 4).join(' · ')}`)
 if (made.length) await db.query('delete from pos_devices where id = any($1)', [made])
 const f = Object.values(bad).flat().length; console.log(`${f || !seen.size ? 'FAIL' : 'PASS'}  ما تحمله كلُّ شاشة: ${seen.size} فاعلًا (${[...seen].join('، ')})، ${n} مقارنة، ${f} مختلفة`); process.exit(f || !seen.size ? 1 : 0)

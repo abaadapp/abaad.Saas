@@ -86,7 +86,7 @@ function c8_source(string $code): string
 }
 function c8_config(array $config): array
 {
-    $config['externals'] += ['C8\Box' => 'Box', 'C8\Refusal' => 'Refusal'];
+    $config['externals'] += ['C8\Box' => 'Box', 'C8\Refusal' => 'WithStatus'];
     // الحدثُ ومراقبُه (‎OrderObserver‎) ومستمعُه: render/events.ts
     $config['natives']['App\Events\OrderStatusChanged'] = 'render/events.js';
 

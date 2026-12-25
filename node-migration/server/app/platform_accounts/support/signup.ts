@@ -325,7 +325,7 @@ async function createUnderLock(x: P, id: any, username: string, password: string
 async function invoiceFor(x: P, business: Row, doc: Row, quote: any, by: By): Promise<Row> {
   const cycle = str(quote.cycle), free = num(quote.total) <= 0, B = K.Billing
   const invoice = await x.create('invoices', {
-    number: await nextInvoice(x), business_id: business.id, plan_id: business.plan_id, signup_document_id: doc.id, amount: quote.total, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_SUBSCRIPTION,
+    number: await nextInvoice(x, business.id), business_id: business.id, plan_id: business.plan_id, signup_document_id: doc.id, amount: quote.total, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_SUBSCRIPTION,
     note: mbSub(str(quote.plan?.name ?? '') + ' — ' + doc.number + (free ? ' — ' + x.__('بلا مقابل') : ''), 160),
   })
   const subscription = await x.create('subscriptions', { business_id: business.id, plan_id: business.plan_id, starts_at: null, ends_at: null, amount: quote.total, payment_status: 'غير مدفوع', status: B.SUB_PENDING, invoice_id: invoice.id, cycle })

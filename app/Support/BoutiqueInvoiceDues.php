@@ -833,7 +833,7 @@ final class BoutiqueInvoiceDues
         try {
             $items = self::noteItems($invoice, $pieces);
         } catch (RuntimeException $e) {
-            return $e->getMessage();
+            return Refusal::message($e);
         }
 
         if (! self::boutiqueOnly($invoice, $lines)) {

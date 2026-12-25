@@ -135,6 +135,8 @@ final class RestoreIsolation
         'job_title', 'locale', 'permissions', 'basic_salary', 'allowances', 'deleted_at',
         // ويعود من يرى أرقامَ اللوحة الماليّة كما كان — ونسخةٌ أقدم من العمود لا تحمله فيبقى فارغًا
         'dashboard_money',
+        // ونسخةُ مفردات القائمة معها: بلاها يرث من أُنشئ من النسخة أفعالًا حُجبت عنه (`Permissions::inheritsFromSections`)
+        'permissions_known',
     ];
 
     /** دورٌ لا يصنعه ملفّ — مديرُ المنصّة يُنشأ من المنصّة وحدها */

@@ -4,11 +4,11 @@
 //   «tool»   — manifest/lib.mjs compute(): reached in a green step, no reachable 501, no auto-get difference
 //   «strict» — COMMON2: the above, and for writes the LiveStamp key compared equal, and the owner reports a finished mutation run for the route (MUTANTS below, from PROGRESS files)
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { compute, loadRoutes, save, rkey, shape } from '../manifest/lib.mjs'
 const A = process.argv.slice(2), opt = (f) => (A.includes(f) ? A[A.indexOf(f) + 1] : null)
-const [routes, ...from] = A.filter((a, i) => !a.startsWith('--') && A[i - 1] !== '--base')
+const [routes, ...from] = A.filter((a, i) => !a.startsWith('--') && !['--base', '--reached'].includes(A[i - 1]))
 const st = { writer: 'manifest/ingest.mjs only', steps: {}, node_routes: [], routes: {}, auto_get: {} }
 st.node_routes = JSON.parse(readFileSync(routes)).flatMap((d) => d.routes.map((r) => ({ pattern: r.pattern, methods: r.methods.filter((m) => m !== 'HEAD'), name: r.name }))).sort((a, b) => a.pattern.localeCompare(b.pattern))
 /** خطواتٌ تفحص شيئًا واحدًا (ترويسةً أو منعًا أو سياسة) على مساراتٍ كثيرة: نجاحُها لا يثبت محتوى المسار، فلا تُعدّ له (كانت ترفع الجولة 9 من 29 إلى 212) */
@@ -53,4 +53,5 @@ table('method', (r) => r.method, strict, S2); table('section', section, strict, 
 console.log('\nstrictly complete:'); for (const r of rows) if (strict(r) === 'complete') console.log(`  ${r.method} ${r.uri}`)
 console.log('\npartial501:'); for (const r of rows) if (tool(r) === 'partial501') console.log(`  ${r.method} ${r.uri} — ${st.routes[rkey(r)].reasons501.map((x) => x.slice(0, 110)).join(' | ')}`)
 console.log('\nregistered, untested because its step failed:', rows.filter((r) => tool(r) === 'registered-untested' && st.routes[rkey(r)].failing_steps).length, ' never reached by any step:', rows.filter((r) => tool(r) === 'registered-untested' && !st.routes[rkey(r)].evidence.length).map((r) => `${r.method} ${r.uri}`).join(', '))
+if (opt('--reached')) writeFileSync(opt('--reached'), rows.filter((r) => strict(r) === 'reached, not proven').map((r) => `${r.name}\t${r.method}\t${r.uri}\t${mutated(r) ? 'stamp' : 'mutation'}`).join('\n'))
 if (A.includes('--save')) save(st)

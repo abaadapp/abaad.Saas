@@ -25,7 +25,12 @@ return [
         'App\\Http\\Middleware\\HandleInertiaRequests::share', // C13: ما تحمله كلُّ شاشةٍ للتاجر (العملة والفرع والاشتراك والجرس…) — shell/shared_props.ts
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
         ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp']), 'App\\Support\\Signup\\SignupQuoteWhatsApp::send', 'App\\Support\\Platform\\InvoiceSends::send', $C.'PdfController::platformInvoice', // إرسالا المنصّة: عرضُ التسجيل وفاتورةُ الاشتراك
-        'App\\Jobs\\SendWhatsAppMessage::failed',
+        'App\\Jobs\\SendWhatsAppMessage::failed', 'App\\Jobs\\SendWebsiteLeadWhatsAppAlert::handle', 'App\\Jobs\\SendWebsiteLeadWhatsAppAlert::failed',
+        // أوامرُ القسم في المجدول (routes/console.php) وشروطُ مواعيدها — gen/commands.ts
+        ...array_map(fn ($c) => "App\\Console\\Commands\\$c::handle", ['RunWhatsAppCampaigns', 'AdoptWhatsAppNumbers', 'RecheckWhatsAppOwnBilling', 'SyncWhatsAppTemplates', 'RefreshInstagramTokens', 'AnswerPendingInstagramEvents', 'RemindUnpaidInvoices', 'SyncWebsiteLeadAlertTemplate']),
+        ...array_map(fn ($m) => "App\\Support\\$m", ['WhatsAppCampaigns::waiting', 'WhatsAppCampaigns::templatesWaiting', 'WhatsAppSender::waiting', 'WhatsAppSender::watching', 'InstagramPlatform::mode']),
+        // نصفُ واتساب في ‎subscriptions:notify‎ (الأمرُ عند C3)
+        ...array_map(fn ($m) => "App\\Support\\SubscriptionWhatsApp::$m", ['line', 'statuses', 'send', 'phone', 'tail']), 'App\\Support\\WebsiteLeadWhatsAppAlert::queue',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
     'views' => ['instagram.deletion', 'documents.v1.customer-invoice', 'pdf.platform-agreement', 'pdf.platform-document'], // الأخيران: اسمُهما يُختار وقتَ التشغيل (PlatformDocuments::paper). و الثاني: ورقةُ «وصلت دفعتك» في SendWhatsAppMessage,

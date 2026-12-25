@@ -135,6 +135,7 @@ $id['ig_verify'] = App\Support\InstagramPlatform::verifyToken();
 // حمولةُ كلّ مهمّةٍ كما يكتبها Laravel، بمعرّفٍ يُبدَّل في السيناريو
 Illuminate\Support\Facades\Queue::setDefaultDriver('database');
 foreach (['SendWhatsAppMessage' => 'whatsapp', 'AnswerInstagramEvent' => 'default', 'RequestWhatsAppCoexistenceSync' => 'whatsapp', 'IssueWhatsAppOrderPayment' => 'whatsapp'] as $k => $q) { $n = "App\\Jobs\\$k"; app('queue')->connection('database')->pushOn($q, new $n(424242)); $id['jobs'][$k] = DB::table('jobs')->orderByDesc('id')->value('payload'); DB::table('jobs')->orderByDesc('id')->limit(1)->delete(); }
+app('queue')->connection('database')->pushOn('whatsapp', new App\Jobs\SendWebsiteLeadWhatsAppAlert(424242, 434343)); $id['jobs']['SendWebsiteLeadWhatsAppAlert'] = DB::table('jobs')->orderByDesc('id')->value('payload'); DB::table('jobs')->orderByDesc('id')->limit(1)->delete();
 $id['invoice_type'] = (new CustomerInvoice)->getMorphClass();
 $id['app_url'] = rtrim((string) config('app.url'), '/');
 $id['cache_prefix'] = config('cache.prefix');

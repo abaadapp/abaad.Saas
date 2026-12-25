@@ -290,6 +290,18 @@ export class QueueJob {
   attempts() { return this.tried }
   release(seconds: any = 0) { this.released = int(seconds) }
 }
+/** ‎Illuminate\Console\Command‎: خياراتُ النداء، وما يُطبع سطرًا سطرًا */
+export class Command {
+  static SUCCESS = 0
+  static FAILURE = 1
+  options: Record<string, string | boolean | null> = {}
+  /** أين يُطبع: يضبطه من يشغّل الأمر (gen/commands.ts) */
+  write: (kind: 'line' | 'info' | 'warn', text: string) => void = () => {}
+  option(n: any) { return this.options[s(n)] ?? null }
+  line(x: any) { this.write('line', s(x)) }
+  info(x: any) { this.write('info', s(x)) }
+  warn(x: any) { this.write('warn', s(x)) }
+}
 /** ما يكتبه SerializesModels: خصائصُ الصنف بلا افتراض، ثمّ ما خالف افتراضه */
 export const jobOf = (x: any): Job => {
   const delay = x.p$delay == null ? null : secs(x.p$delay)

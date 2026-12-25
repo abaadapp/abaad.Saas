@@ -1,5 +1,5 @@
 /**
- * C16 — مهامُّ واتساب وإنستقرام الستّ معالِجاتٍ لعامل C3 (`console/queue_worker.ts`): جسمُ ‎handle()‎ و‎failed()‎ مولَّدٌ من Laravel.
+ * C16 — مهامُّ واتساب وإنستقرام السبع معالِجاتٍ لعامل C3 (`console/queue_worker.ts`): جسمُ ‎handle()‎ و‎failed()‎ مولَّدٌ من Laravel.
  * العاملُ عند Laravel طوال التحويل: هذه تُنقل وتُقارَن (c16/writes.mjs › job) ولا يناديها شيءٌ في التشغيل.
  */
 import './runtime/index.js'
@@ -58,4 +58,4 @@ const handler = (name: string): Handler => ({
   },
   async failed(_x, job, e) { await run(name, job, async (k) => (typeof k.failed === 'function' ? k.failed(Object.assign(e, { getMessage: () => e.message })) : null)) },
 })
-export const HANDLERS: Record<string, Handler> = Object.fromEntries(['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp'].map((n) => ['App\\Jobs\\' + n, handler('App\\Jobs\\' + n)]))
+export const HANDLERS: Record<string, Handler> = Object.fromEntries(['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment', 'SendSignupQuoteWhatsApp', 'SendPlatformInvoiceWhatsApp', 'SendWebsiteLeadWhatsAppAlert'].map((n) => ['App\\Jobs\\' + n, handler('App\\Jobs\\' + n)]))

@@ -15,7 +15,7 @@ step lint node c16/lint.mjs
 step guard node c16/guard.mjs
 step rawbody node t11/raw_body.mjs
 step routes node c16/routes.mjs --check
-for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race ledger more-panel more-hook more-svc,more-job,more-paper more-pay,more-go dup tenant 'sa دليل,sa قراءة,sa إعادة,sa تقدير,sa تجربة,sa نتيجة,sa الدورة,sa إطلاق' 'sa حزم,sa متجر,sa إلى,sa فحص,sa رابط,sa رقمُ,sa وارد,sa إشعارات' 'sa طريق,sa متاجر,sa التعايش,sa الاعتماد,sa أتمتة,sa حملات,sa إنستقرام,sa إعدادُ,sa باب,sa الحد'; do n=${p%%,*}; step "writes-${n// /_}" node c16/writes.mjs "$p" --quiet; done
+for p in in,auto,kw,opt,own,lock,plat,sales,st,acct,tpl,co,raw,ig,verify inbox,follow,open,read,order,int,mode,numbers,autoreply,guided,packs,link,manual,embed,register,test,billing,unlink,client go,job,race ledger more-panel more-hook more-svc,more-job,more-paper more-pay,more-go dup 'cmd ' tenant 'sa دليل,sa قراءة,sa إعادة,sa تقدير,sa تجربة,sa نتيجة,sa الدورة,sa إطلاق' 'sa حزم,sa متجر,sa إلى,sa فحص,sa رابط,sa رقمُ,sa وارد,sa إشعارات' 'sa طريق,sa متاجر,sa التعايش,sa الاعتماد,sa أتمتة,sa حملات,sa إنستقرام,sa إعدادُ,sa باب,sa الحد'; do n=${p%%,*}; step "writes-${n// /_}" node c16/writes.mjs "$p" --quiet; done
 for p in integrations whatsapp-inbox; do step "pages-$p" node c16/pages.mjs "/admin/$p" --quiet; done
 step senders node c16/senders.mjs '' --quiet
 # يلزمه محرّكُ C15 في الشجرة (migration/c15-pdf) وبايثون فيه pymupdf وfonttools (C16_PYTHON)؛ وبلاهما يُعلَن ولا يُحسب نجاحًا

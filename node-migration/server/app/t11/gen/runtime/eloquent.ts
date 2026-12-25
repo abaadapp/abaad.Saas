@@ -923,9 +923,10 @@ export class Builder {
     }
     return true
   }
-  /** ‎BuildsQueries::each‎ — صفٌّ صفٌّ على دفعات، وfalse توقفه */
+  /** ‎BuildsQueries::each‎: دفعاتٍ بألفٍ مرتّبةً بالمفتاح إن لم تُرتَّب، و‎false‎ توقف */
   async each(f: any, n: any = 1000): Promise<boolean> {
-    return this.chunk(n, async (rows: any) => { for (const [k, v] of each(rows)) if ((await f(v, k)) === false) return false; return null })
+    const b = this.o.length ? this : this.clone().orderBy(`${this.tbl}.id`)
+    return b.chunk(n, async (rows: Collection) => { let i = 0; for (const [, x] of each(rows.a)) if ((await f(x, i++)) === false) return false })
   }
   async cursor(): Promise<Collection> {
     return this.get()

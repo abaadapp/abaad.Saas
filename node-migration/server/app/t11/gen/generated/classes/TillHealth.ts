@@ -8,16 +8,16 @@ import { R, F, DB, Carbon } from '../../runtime/index.js'
 export class TillHealth {
   static fqcn = "App\\Support\\TillHealth"
   static get CONFIRMED(): any { return R.once(this, 'CONFIRMED', () => "confirmed") }
-  static get SUSPECTED(): any { return R.once(this, 'SUSPECTED', () => "suspected") }
-  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.m([TillHealth.RECEIPT_DISABLED, TillHealth.CONFIRMED], [TillHealth.INVALID_ADDRESS, TillHealth.CONFIRMED], [TillHealth.DUPLICATE_PRINTER, TillHealth.CONFIRMED], [TillHealth.AUTO_PRINT_ELSEWHERE, TillHealth.CONFIRMED], [TillHealth.AMBIGUOUS_RECEIPT, TillHealth.SUSPECTED], [TillHealth.SAME_NAME_PRINTER, TillHealth.SUSPECTED], [TillHealth.PRINTER_ON_REVOKED_TILL, TillHealth.SUSPECTED], [TillHealth.STALE_TILL_HOLDS_PRINTER, TillHealth.SUSPECTED])) }
+  static get PRINTER_ON_REVOKED_TILL(): any { return R.once(this, 'PRINTER_ON_REVOKED_TILL', () => "printer_on_revoked_till") }
+  static get STALE_TILL_HOLDS_PRINTER(): any { return R.once(this, 'STALE_TILL_HOLDS_PRINTER', () => "stale_till_holds_printer") }
+  static get AMBIGUOUS_RECEIPT(): any { return R.once(this, 'AMBIGUOUS_RECEIPT', () => "ambiguous_receipt") }
+  static get SAME_NAME_PRINTER(): any { return R.once(this, 'SAME_NAME_PRINTER', () => "same_name_printer") }
   static get RECEIPT_DISABLED(): any { return R.once(this, 'RECEIPT_DISABLED', () => "receipt_disabled") }
   static get INVALID_ADDRESS(): any { return R.once(this, 'INVALID_ADDRESS', () => "invalid_address") }
   static get DUPLICATE_PRINTER(): any { return R.once(this, 'DUPLICATE_PRINTER', () => "duplicate_printer") }
   static get AUTO_PRINT_ELSEWHERE(): any { return R.once(this, 'AUTO_PRINT_ELSEWHERE', () => "auto_print_elsewhere") }
-  static get AMBIGUOUS_RECEIPT(): any { return R.once(this, 'AMBIGUOUS_RECEIPT', () => "ambiguous_receipt") }
-  static get SAME_NAME_PRINTER(): any { return R.once(this, 'SAME_NAME_PRINTER', () => "same_name_printer") }
-  static get PRINTER_ON_REVOKED_TILL(): any { return R.once(this, 'PRINTER_ON_REVOKED_TILL', () => "printer_on_revoked_till") }
-  static get STALE_TILL_HOLDS_PRINTER(): any { return R.once(this, 'STALE_TILL_HOLDS_PRINTER', () => "stale_till_holds_printer") }
+  static get LEVELS(): any { return R.once(this, 'LEVELS', () => R.m([TillHealth.RECEIPT_DISABLED, TillHealth.CONFIRMED], [TillHealth.INVALID_ADDRESS, TillHealth.CONFIRMED], [TillHealth.DUPLICATE_PRINTER, TillHealth.CONFIRMED], [TillHealth.AUTO_PRINT_ELSEWHERE, TillHealth.CONFIRMED], [TillHealth.AMBIGUOUS_RECEIPT, TillHealth.SUSPECTED], [TillHealth.SAME_NAME_PRINTER, TillHealth.SUSPECTED], [TillHealth.PRINTER_ON_REVOKED_TILL, TillHealth.SUSPECTED], [TillHealth.STALE_TILL_HOLDS_PRINTER, TillHealth.SUSPECTED])) }
+  static get SUSPECTED(): any { return R.once(this, 'SUSPECTED', () => "suspected") }
   static get DEFAULT_PORT(): any { return R.once(this, 'DEFAULT_PORT', () => 9100) }
 
   static async assess($devices: any, $peripherals: any): Promise<any> {

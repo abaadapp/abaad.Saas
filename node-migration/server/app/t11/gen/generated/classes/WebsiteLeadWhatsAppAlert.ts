@@ -1,13 +1,14 @@
 // مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c15/transpile.php
 /* eslint-disable */
 import { WhatsAppPhone } from './WhatsAppPhone.js'
+import { SendWebsiteLeadWhatsAppAlert } from './SendWebsiteLeadWhatsAppAlert.js'
 import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppMode } from './WhatsAppMode.js'
 import { MetaWhatsAppClient } from './MetaWhatsAppClient.js'
 import { Setting } from './Setting.js'
 import { CrmWebsiteInquiries } from './CrmWebsiteInquiries.js'
-import { R, F, Log } from '../../runtime/index.js'
+import { R, F, Bus, Log } from '../../runtime/index.js'
 
 export class WebsiteLeadWhatsAppAlert {
   static fqcn = "App\\Support\\WebsiteLeadWhatsAppAlert"
@@ -46,6 +47,24 @@ return (($to != null) && R.same(WhatsAppPhone.normalize($phone), $to));
 let $line: any; 
 $line = (await WebsiteLeadWhatsAppAlert.salesConnection());
 return ((R.t($line) && R.t((await R.call($line, "isUsable", [])))) ? $line : null);
+  }
+
+  static async queue($lead: any, $note: any): Promise<any> {
+let $ready: any, $e: any; 
+try {
+$ready = (await WebsiteLeadWhatsAppAlert.ready());
+if ((R.at($ready, "skip") != null)) {
+WebsiteLeadWhatsAppAlert.skipped(R.prop($lead, "id"), R.prop($note, "id"), R.at($ready, "skip"));
+return null;
+}
+(await Bus.dispatch(new SendWebsiteLeadWhatsAppAlert(R.prop($lead, "id"), R.prop($note, "id"))));
+} catch (err: any) {
+R.fatal(err);
+{
+$e = err;
+Log.error("website lead alert: could not be queued", R.m(["lead", R.prop($lead, "id")], ["note", R.prop($note, "id")], ["error", F.class_basename($e)]));
+}
+}
   }
 
   static async readiness(): Promise<any> {

@@ -34,7 +34,7 @@ sudo cp abaad-node-test*.service /etc/systemd/system/ && sudo systemctl daemon-r
 المجدولُ وعاملُ الطابور وحدتان منفصلتان، لا تعملان حتّى تُفعَّلا:
 
 ```bash
-sudo systemctl enable --now abaad-node-test-scheduler abaad-node-test-worker
+sudo systemctl enable --now abaad-node-test-background   # عمليّةٌ واحدة؛ أو abaad-node-test-scheduler وabaad-node-test-worker كلٌّ وحده
 ```
 
 يرفضان البدءَ إن كانت البيئةُ `production`، أو القاعدةُ `abaad`، أو كان البريدُ أو Meta يصلان إلى خارج الجهاز. وما يفعلانه في `journalctl -u abaad-node-test-scheduler -u abaad-node-test-worker`. وأمرٌ واحد باليد:

@@ -22,6 +22,7 @@ export async function start() {
   const patched = source.replace(/public const BASE = '[^']*'/, `public const BASE = '${BASE}'`)
   if (!patched.includes(BASE)) throw new Error('لم يُعثر على ثابت عنوان Paymob في النسخة المرجعيّة')
   if (patched !== source) writeFileSync(file, patched)
+  if (process.env.C6_OFFLINE) return // لا مجيب: كيف يقول النظامان إنّ Paymob لا تُبلغ (وNode حين لا عنوانَ مضبوط)
   server = createServer((req, res) => {
     const chunks = []
     req.on('data', (c) => chunks.push(c)).on('end', () => {

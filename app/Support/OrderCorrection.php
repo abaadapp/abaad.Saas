@@ -181,7 +181,7 @@ class OrderCorrection
                 self::releaseAddons($order, $item);
                 // ‏ويُلتقط سجلُّه قبل أن يُحذف — الصفُّ وما يُمحى معه وما يشير إليه (`OrderLineRemovals`)
                 $removed = OrderLineRemovals::capture('order_items', (int) $item->id);
-                $item->delete();
+                self::removeLine($item);
             } else {
                 $item->update(['quantity' => $newQty, 'total' => round((float) $item->price * $newQty, 3)]);
             }
@@ -745,6 +745,27 @@ class OrderCorrection
     }
 
     /**
+     * يحذف البند — وإضافاتُه قبله إن أشار إليها مستحقُّ بوتيك.
+     *
+     * صفُّ المستحقّ يشير إلى البند وإلى إضافته معًا، وكلاهما يُفرَّغ بحذف صاحبه. وحين يُحذف البند
+     * تُحذف إضافاتُه معه بالتتابع، فيصير التفريغان في أمرٍ واحد يرتّبهما PostgreSQL **باسم المشغّل** —
+     * أي برقم إنشاء المفتاح. القاعدةُ التي بنتها الترحيلات تحذف الإضافةَ أوّلًا فتمضي؛ والمستعادةُ من
+     * نسخة (`pg_dump`) تُنشئ المفاتيحَ أبجديًّا فتُفرّغ عمودَ البند أوّلًا، ويُسأل عن الإضافة وقد ذهبت:
+     * SQLSTATE 23503، ولا يُحذف بندٌ ولا يُستبدل.
+     *
+     * فالإضافةُ تُحذف وحدها أوّلًا: ما يبقى في الصفوف هو نفسُه حرفًا، ولا يحكمه ترتيب. وبندٌ بلا
+     * مستحقٍّ كهذا يُحذف كما كان، بلا كتابةٍ تُزاد.
+     */
+    private static function removeLine(OrderItem $item): void
+    {
+        if (BoutiqueDues::pointsAtAddonsOf($item)) {
+            DB::table('order_item_addons')->where('order_item_id', $item->id)->delete();
+        }
+
+        $item->delete();
+    }
+
+    /**
      * ضريبةُ الفاتورة لا تُعاد بإعدادٍ تغيّر بعد بيعها.
      *
      * ═══ ما كان يقع ═══
@@ -1240,7 +1261,7 @@ class OrderCorrection
             self::releaseAddons($order, $locked);
             // ‏ويُلتقط سجلُّ القديم قبل أن يُحذف (`OrderLineRemovals`)
             $removed = OrderLineRemovals::capture('order_items', (int) $locked->id);
-            $locked->delete();
+            self::removeLine($locked);
 
             $item = self::writeLine($order, self::priceOne($order, $wanted));
             self::takeStock($order, $item);

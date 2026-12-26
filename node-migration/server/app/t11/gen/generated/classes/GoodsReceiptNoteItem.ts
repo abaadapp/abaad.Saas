@@ -5,5 +5,10 @@ import { R } from '../../runtime/index.js'
 export class GoodsReceiptNoteItem extends R.Model {
   static fqcn = "App\\Models\\GoodsReceiptNoteItem"
   static meta = {"table":"goods_receipt_note_items","key":"id","incrementing":true,"timestamps":true,"stamps":["created_at","updated_at"],"casts":{"id":"int","quantity":"decimal:3","cost":"decimal:3"},"defaults":{},"softDeletes":false,"morph":"App\\Models\\GoodsReceiptNoteItem","foreign":"goods_receipt_note_item_id","fillable":[],"with":[],"appends":[],"events":false}
+
+  note(): any {
+
+return R.call(this, "belongsTo", ["App\\Models\\GoodsReceiptNote", "goods_receipt_note_id"]);
+  }
 }
 R.register(GoodsReceiptNoteItem)

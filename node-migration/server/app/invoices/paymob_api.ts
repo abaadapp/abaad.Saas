@@ -1,8 +1,8 @@
 /**
- * C6 — ‎Paymob\QuickLink‎: طلبُ رابط دفع. العنوانُ من `ABAAD_PAYMOB_BASE` وحده: بلا ضبطه لا يخرج اتّصال (501)، فلا يُنشئ تشغيلٌ تجريبيّ رابطًا حقيقيًّا.
+ * C6 — ‎Paymob\QuickLink‎: طلبُ رابط دفع. العنوانُ من `ABAAD_PAYMOB_BASE` وحده: بلا ضبطه لا يخرج اتّصال، ويُقال «تعذّر الاتصال» كما يقوله Laravel حين لا يبلغ Paymob، فلا يُنشئ تشغيلٌ تجريبيّ رابطًا حقيقيًّا.
  */
 import { strLimit } from '../console/support/str.js'
-import { empty, NotPorted, Refused, type Api, type Row } from './kit.js'
+import { empty, Refused, type Api, type Row } from './kit.js'
 
 /** ‎QuickLinkFailed‎ — `uncertain`: انقطع الجوابُ بعد طلب الإنشاء، فقد يكون الرابطُ أُنشئ هناك */
 export class LinkFailed extends Refused {
@@ -15,9 +15,12 @@ const str = (v: unknown) => (v === null || v === undefined || typeof v === 'obje
 const strings = (v: unknown): string[] => (typeof v === 'string' ? [v] : v !== null && typeof v === 'object' ? Object.values(v).flatMap(strings) : [])
 
 async function send(a: Api, path: string, init: RequestInit, kind: { auth?: true; creates?: true }): Promise<Row> {
-  const base = process.env.ABAAD_PAYMOB_BASE
-  if (!base) throw new NotPorted('Paymob: لا عنوانَ مضبوط (ABAAD_PAYMOB_BASE)')
-  const { t } = a, creates = kind.creates === true
+  const base = process.env.ABAAD_PAYMOB_BASE, { t } = a, creates = kind.creates === true
+  // رفضٌ يفهمه المنادي لا 501: الفاتورةُ حُفظت قبل طلب رابطها، فمن رأى صفحةَ عطبٍ أعاد الحفظ وكرّرها
+  if (!base) {
+    console.error('paymob: ABAAD_PAYMOB_BASE غير مضبوط — لا رابطَ يُنشأ')
+    throw new LinkFailed(t('تعذّر الاتصال بـ Paymob — حاول مرّة أخرى بعد قليل.'))
+  }
   let status: number, body: any
   try {
     const r = await fetch(base + path, { method: 'POST', signal: AbortSignal.timeout(20000), ...init })

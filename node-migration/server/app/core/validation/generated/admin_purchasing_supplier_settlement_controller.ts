@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type Id, type RuleSet } from '../rule_set.js'
 
-/** Admin\Purchasing\SupplierSettlementController@pay#1 — app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:92
+/** Admin\Purchasing\SupplierSettlementController@pay#1 — app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:93
  * في المصدر: $bid */
 export const pay = (p: { bid: Id }): RuleSet => ({
   rules: {
@@ -20,7 +20,7 @@ export const pay = (p: { bid: Id }): RuleSet => ({
   },
 })
 
-/** Admin\Purchasing\SupplierSettlementController@reverse#1 — app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:130 */
+/** Admin\Purchasing\SupplierSettlementController@reverse#1 — app/Http/Controllers/Admin/Purchasing/SupplierSettlementController.php:131 */
 export const reverse = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'max:200'],

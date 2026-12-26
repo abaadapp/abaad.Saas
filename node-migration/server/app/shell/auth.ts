@@ -33,7 +33,13 @@ export const refuseField = (w: Web, field: string, message: string): never => {
   throw ValidationException.withMessages({ [field]: message }, w.locale)
 }
 export async function throttled(w: Web, key: string, max: number, field = 'email'): Promise<void> {
-  if (!(await Limit.tooMany(key, max))) return
+  if (await Limit.tooMany(key, max)) await refuseMany(w, key, field)
+}
+/** يُعدّ ثمّ يُحكم (rate_limiter.ts › take) */
+export async function counted(w: Web, key: string, max: number, seconds: number, field = 'email'): Promise<void> {
+  if ((await Limit.take(key, max, seconds)) === null) await refuseMany(w, key, field)
+}
+async function refuseMany(w: Web, key: string, field: string): Promise<void> {
   const seconds = await Limit.availableIn(key)
   refuseField(w, field, w.t('محاولات كثيرة. حاول بعد :seconds ثانية.', { seconds }))
 }
@@ -86,6 +92,9 @@ export const attempt: Handler = async (w) => {
   const [email, password] = [str(data.email), str(data.password)]
   const remember = w.request.boolean('remember')
   const who = lower(email)
+  return Limit.inLine(`login:${who}`, () => enter(w, who, email, password, remember))
+}
+async function enter(w: Web, who: string, email: string, password: string, remember: boolean): Promise<Reply> {
   const limits: [key: string, max: number, seconds: number][] = [
     [`login:${who}|${w.ip}`, 5, 60],
     [`login-hour:${who}|${w.ip}`, 20, 3600],

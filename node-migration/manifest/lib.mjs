@@ -20,9 +20,10 @@ export function compute(manifest, st) {
   for (const r of manifest.routes) {
     if (!r.method) continue
     const k = rkey(r)
-    const sk = `${r.method} ${shape(r.uri)}`
-    const registered = !r.domain && reg.has(sk)
-    const e = { status: 'not-ported', registered, node_pattern: registered ? reg.get(sk) : null, evidence: [], reasons501: [] }
+    // المقيَّدُ بمضيف لا سطرَ له في جدول Node: يخدمه وسيطُ النطاقات ويسجّل دليلَه بنطاقه، فمن لا دليلَ له فيه غيرُ منقول
+    const sk = `${r.method} ${shape((r.domain ?? '') + r.uri)}`
+    const registered = r.domain ? Object.values(st.steps).some((s) => s.hits?.[sk]) : reg.has(sk)
+    const e = { status: 'not-ported', registered, node_pattern: registered ? (reg.get(sk) ?? `${r.domain}${r.uri}`) : null, evidence: [], reasons501: [] }
     if (registered) {
       let okHits = 0, failing = []
       for (const [step, s] of Object.entries(st.steps)) {

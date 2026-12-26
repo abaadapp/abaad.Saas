@@ -68,7 +68,9 @@ export async function hit(rawKey: string, seconds: number): Promise<number> {
   await cacheAdd(`${key}:timer`, `i:${now() + seconds};`, seconds)
   const added = await cacheAdd(key, 'i:0;', seconds)
   const hits = await increment(key)
-  if (!added && hits === 1) await cachePut(key, 'i:1;', seconds)
+  // ولا يُعاد العدّادُ إلى 1 إن زاده غيرُه بينهما: المدّةُ وحدَها تُجدَّد
+  if (!added && hits === 1)
+    await db.query("update cache set expiration = $2 where key = $1 and value = 'i:1;'", [prefixed(key), now() + seconds])
   return hits
 }
 export const attempts = async (rawKey: string): Promise<number> =>
@@ -79,6 +81,31 @@ export async function tooMany(rawKey: string, max: number): Promise<boolean> {
   if ((await cacheGet(`${key}:timer`)) !== null) return true
   await cacheForget(key)
   return false
+}
+/**
+ * يعدّ ثمّ يحكم بما بلغه العدّ: من سأل قبل أن يعدّ تمرّ منه دفعةٌ في لحظةٍ واحدة كلُّها (وجدها C12). من بلغ حدَّه من قبلُ لا يُعدّ عليه، كما في Laravel.
+ * يعيد العددَ بعد هذه المحاولة، أو null لمن رُدّ
+ */
+export async function take(rawKey: string, max: number, seconds: number): Promise<number | null> {
+  if (await tooMany(rawKey, max)) return null
+  const hits = await hit(rawKey, seconds)
+  return hits > max ? null : hits
+}
+const lines = new Map<string, Promise<unknown>>()
+/**
+ * واحدًا بعد واحد على مفتاحٍ واحد في هذه العمليّة: لما يُعدّ فيه الفشلُ وحده (الدخول)، فلا يُعرف العددُ إلّا بعد الجواب. في Laravel تحدّ الدفعةَ عمّالُه العشرة؛ وعمليّةُ Node تأخذها كلَّها معًا.
+ * لا قفلَ في القاعدة: من ينتظر لا يمسك وصلة
+ */
+export async function inLine<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const before = lines.get(key) ?? Promise.resolve()
+  const mine = before.then(work, work)
+  const settled = mine.catch(() => {})
+  lines.set(key, settled)
+  try {
+    return await mine
+  } finally {
+    if (lines.get(key) === settled) lines.delete(key)
+  }
 }
 export async function clear(rawKey: string): Promise<void> {
   const key = cleanKey(rawKey)

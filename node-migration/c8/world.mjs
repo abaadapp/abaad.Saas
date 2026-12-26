@@ -23,6 +23,9 @@ const PEOPLE = [
   ['c8_prep', 'cashier', { permissions: ['preparation'], permissions_known: '2027-01' }],
   ['c8_prepb1', 'cashier', { permissions: ['preparation', 'preparation.cancel', 'customerPayment.create', 'customerInvoice.preparation.edit'], permissions_known: '2027-01' }],
   ['c8_prepgone', 'cashier', { permissions: ['preparation'], permissions_known: '2027-01' }],
+  // على كلّ الفروع ومنها المحذوف: كمن لم يُقيَّد؛ وعلى الحيّة وحدها: مقيَّدٌ ولا يُقال له إنّه يرى بعضَها
+  ['c8_prepall', 'cashier', { permissions: ['preparation'], permissions_known: '2027-01' }],
+  ['c8_preplive', 'cashier', { permissions: ['preparation'], permissions_known: '2027-01' }],
   ['c8_branch', 'admin', { permissions_known: '2027-01' }], // جلستُه على الفرع الأوّل وحده
   ['c8_mkt', 'cashier', { permissions: ['marketing', 'dashboard'], permissions_known: '2027-01' }],
 ]
@@ -115,6 +118,8 @@ async function links() {
     if (bid === 1 && payments.length !== 12) throw new Error(`c8: سنداتُ القسم ${payments.length}، والمطلوب 12 — شغّل php c8/seed.php`)
     const owner = bid === 1 ? id.admin_a : id['c2-big']
     for (const [i, p] of payments.entries()) await link(`${bid}-${i}`, { business_id: bid, customer_id: p.customer_id, customer_invoice_id: i % 4 === 3 ? null : p.invoice, customer_payment_id: p.id, amount: p.amount, status: 'paid', paid_at: `2026-1${i % 2}-0${(i % 9) + 1} 1${i % 10}:15:30`, provider_transaction_id: `C8-TX${bid}${i}`, short_url: 'https://pay.example.test/x', created_by: i % 3 ? owner : null, description: i % 2 ? 'وصف' : null, meta: [null, { extra_transactions: ['9'] }, { provider_refund: 'refunded' }, { provider_refunds: { 5: 100 } }, { excess: 0.5 }, {}][i % 6] })
+    // رابطان في اللحظة نفسها، على فاتورتين تغطّيان طلبين (إحداهما فيها إضافةٌ وحدها): ترتيبُ المتعادلين وما وراء الفاتورة
+    if (bid === 1) for (const [i, p] of (await q("select p.id, p.customer_id, p.amount, a.customer_invoice_id as invoice from customer_payments p join customer_payment_allocations a on a.customer_payment_id = p.id where p.request_key like 'c8-tie-%' order by p.id")).entries()) await link(`tie-${i}`, { customer_id: p.customer_id, customer_invoice_id: p.invoice, customer_payment_id: p.id, amount: p.amount, status: 'paid', paid_at: '2026-12-11 09:09:09', provider_transaction_id: `C8-TIE${i}`, created_by: owner })
     const [one] = await q('select id from customers where business_id = $1 order by id limit 1', [bid])
     await link(`${bid}-open`, { business_id: bid, customer_id: one.id, expires_at: '2030-01-01 00:00:00', short_url: 'https://pay.example.test/y' })
     await link(`${bid}-late`, { business_id: bid, customer_id: one.id, expires_at: '2026-12-01 00:00:00' })
@@ -126,9 +131,9 @@ async function links() {
   await q('update payment_gateways set secret_key = $1, hmac_secret = $1, api_key = $1 where business_id = 3', [seal('dummy')]) // بذرةُ C2 كتبتها بلا تعمية فيسقط Laravel عند قراءتها
 }
 export const sha = (s) => createHash('sha256').update(s).digest('hex')
+export const phoneHash = (p) => createHmac('sha256', createHmac('sha256', KEY).update('ribbon-customer-portal').digest()).update('phone|' + p).digest('hex')
 /** بوّابةُ العملاء للمتجر 5 (الذي يسمّيه config/storefront.php): عملاءُ بأحوال الدخول كلّها */
 async function portal() {
-  const secret = createHmac('sha256', KEY).update('ribbon-customer-portal').digest(), phoneHash = (p) => createHmac('sha256', secret).update('phone|' + p).digest('hex')
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   for (const k of ['c8_share', 'c8_manage', 'c8_noportal']) id[k] = await put('users', { business_id: 5, name: k, email: `${k}@poc.test`, role: 'cashier', status: 'نشط', password: me.password, permissions: ['customers'], permissions_known: '2027-01', ...stamps })
   await upsert('settings', { business_id: 5, key: 'ribbon_portal_staff' }, { value: JSON.stringify({ share: [id.c8_share], manage: [id.c8_manage] }) })
@@ -151,8 +156,8 @@ async function orders() {
   for (const k of ['new', 'confirmed', 'prep', 'ready', 'out', 'delivered', 'picked', 'done', 'cancelled', 'held', 'nophone', 'gonecustomer', 'halfwritten', 'allwritten', 'foreignitem', 'b2', 'b2done']) await order(k)
   // بنودُ ما يُصحَّح، وأصنافُه
   for (const r of await q("select o.client_uuid as u, i.id, (select array_agg(a.id order by a.id) from order_item_addons a where a.order_item_id = i.id) as extra from orders o join order_items i on i.order_id = o.id where o.client_uuid like 'c8-%' order by i.id")) { const k = r.u.slice(3); (id[`i_${k}`] ??= []).push(Number(r.id)); if (r.extra) (id[`x_${k}`] ??= []).push(...r.extra.map(Number)) }
-  for (const [k, name] of Object.entries({ box: 'C8 علبة', stem: 'C8 ساق', rich: 'C8 باقةٌ بوصفة', mixed: 'C8 تشكيلة', loose: 'C8 خدمة', flower: 'C8 وردة', card: 'C8 بطاقة هديّة', far: 'C8 علبةُ الفرع' })) id[`g_${k}`] = Number((await q('select id from products where business_id = 1 and name = $1', [name]))[0].id)
-  id.g_theirs = Number((await q("select id from products where business_id = 2 and name = 'C8 صنف الجار'"))[0].id); id.g_rose = Number((await q("select id from products where business_id = 5 and name = 'C8 وردة البوّابة'"))[0].id)
+  for (const [k, name] of Object.entries({ box: 'C8 علبة', stem: 'C8 ساق', rich: 'C8 باقةٌ بوصفة', mixed: 'C8 تشكيلة', loose: 'C8 خدمة', flower: 'C8 وردة', card: 'C8 بطاقة هديّة', far: 'C8 علبةُ الفرع', elder: 'C8 باقةٌ أقدمُ من مادّتها', newer: 'C8 مادّةٌ أحدث' })) id[`g_${k}`] = Number((await q('select id from products where business_id = 1 and name = $1', [name]))[0].id)
+  id.g_theirs = Number((await q("select id from products where business_id = 2 and name = 'C8 صنف الجار'"))[0].id); id.g_rose = Number((await q("select id from products where business_id = 5 and name = 'C8 وردة البوّابة'"))[0].id); for (const [k, name] of [['pair', 'C8 باقة الفضّتين'], ['duo', 'C8 باقة البوتيكين'], ['trio', 'C8 باقةٌ وشريط']]) id[`g_${k}`] = Number((await q('select id from products where business_id = 5 and name = $1', [name]))[0].id)
   id.g_big = Number((await q('select id from product_variants where product_id = $1 order by id', [id.g_rich]))[0].id); id.g_bear = Number((await q("select id from addons where name = 'C8 دبدوب'"))[0].id); id.g_candle = Number((await q("select id from addons where name = 'C8 شمعة'"))[0].id)
   // طلباتُ الإلغاء كما باعها الصندوق: لا يُبدَّل فيها شيء
   { const [own] = await q("select l.customer_invoice_id as invoice, o.customer_id as customer, o.id from customer_invoice_orders l join orders o on o.id = l.order_id where o.client_uuid = 'c8-p-credit'"); Object.assign(id, { credit_invoice: Number(own.invoice), credit_customer: Number(own.customer), credit_order: Number(own.id) }) }
@@ -162,6 +167,16 @@ async function orders() {
   for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-b-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
   for (const o of await q("select client_uuid as u, number, total from orders where client_uuid in ('c8-b-trip', 'c8-v-trip')")) id[`total_${o.u.slice(3)}`] = Number(o.total)
   for (const [k, name] of [['bq_b', 'بوتيك C8 بالبند'], ['bq_v', 'بوتيك C8 رحلة']]) id[k] = Number((await q('select id from boutiques where name = $1', [name]))[0].id)
+  for (const o of await q("select client_uuid as u, number, id from orders where client_uuid like 'c8-w-%'")) { id[`n_${o.u.slice(3)}`] = o.number; id[`o_${o.u.slice(3)}`] = Number(o.id) }
+  for (const [k, name] of [['lama', 'بوتيك C8 لمى'], ['reem', 'بوتيك C8 ريم'], ['bag', 'بوتيك C8 بضريبة']]) id[`bq_${k}`] = Number((await q('select id from boutiques where name = $1', [name]))[0].id)
+  // المختبر: لكلّ طلبٍ مفوتَرٍ فاتورتُه وبنودُها بترتيب بنوده
+  if (process.env.C8_POLICIES) {
+    for (const [k, name] of [['gem', 'C8 خرزة الرحلة'], ['bag', 'C8 حقيبة ريم']]) id[`g_${k}`] = Number((await q('select id from products where business_id = 1 and name = $1', [name]))[0].id)
+    { const [s] = await q("select (select last_value::int + 1 from customer_invoices_id_seq) as inv, (select last_value::int + 1 from customer_invoice_items_id_seq) as item"); id.next_invoice = s.inv; id.next_invoice_item = s.item }
+    // جردٌ معتمَدٌ مشغَّلٌ للفرع الأوّل يبدأ غدًا بحساب الفاتورة: فما كُتب اليوم سبقه
+    id.count_sql = `insert into stock_counts (business_id, branch_id, status, started_at, approved_at, activated_at, created_at, updated_at) values (1, ${id.b1}, 'approved', now() + interval '1 day', now(), now(), now(), now())`
+    for (const o of await q("select o.client_uuid as u, o.id, o.number, o.total, l.customer_invoice_id as inv, (select array_agg(i.id order by i.order_item_id) from customer_invoice_items i where i.customer_invoice_id = l.customer_invoice_id and i.order_item_id is not null and i.parent_item_id is null) as lines from orders o left join customer_invoice_orders l on l.order_id = o.id where o.client_uuid like 'c8-_-inv%' or o.client_uuid like 'c8-v-inc%'")) { const k = o.u.slice(3); Object.assign(id, { [`n_${k}`]: o.number, [`o_${k}`]: Number(o.id), [`total_${k}`]: Number(o.total), [`inv_${k}`]: Number(o.inv), [`l_${k}`]: o.lines?.map(Number) }) }
+  }
   { const [s] = await q("select last_value::int + 1 as next from boutique_returns_id_seq"); id.next_back = s.next } // الأساسُ يعيد التسلسل، فالإشعارُ الأوّل رقمُه معلوم
   for (const k of ['v-one', 'v-many', 'v-trip', 'v-tripcut', 'v-tripgone', 'v-tripstay']) { const [r] = await q('select o.number, i.id from orders o join order_items i on i.order_id = o.id where o.client_uuid = $1 order by i.boutique_id is null, i.id', [`c8-${k}`]); id[`n_${k}`] = r.number; id[`i_${k}`] = Number(r.id) }
   for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit', 'q-due', 'q-cheque', 'q-cut', 'q-cutall', 'q-addon', 's-twotoy']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }
@@ -188,9 +203,11 @@ async function orders() {
 async function board() {
   await q('update businesses set customer_invoice_preparation_enabled = true, thermal_delivery_note_enabled = true where id = 1')
   for (const [u, b] of [['c8_prepb1', id.b1], ['c8_prepgone', id.bdead]]) await q('insert into branch_user (user_id, branch_id) values ($1, $2)', [id[u], b])
+  for (const [u, only] of [['c8_prepall', ''], ['c8_preplive', ' and deleted_at is null']]) await q(`insert into branch_user (user_id, branch_id) select $1, id from branches where business_id = 1${only}`, [id[u]])
   const now = Date.now() + 4 * 3600e3, when = (days, hm) => new Date(now + days * 864e5).toISOString().slice(0, 10) + ` ${hm}:00`, soon = (h) => new Date(now + h * 3600e3).toISOString().slice(0, 19).replace('T', ' ')
   const order = (key, row = {}) => take(`p-${key}`, `p_${key}`, { fulfillment_type: 'pickup', scheduled_for: null, recipient_name: null, recipient_phone: null, delivery_address: null, ...row })
-  await order('late', { scheduled_for: when(-1, '10:00') }); await order('today', { scheduled_for: when(0, '23:45'), fulfillment_type: 'delivery', recipient_name: 'مها', recipient_phone: '99', delivery_address: 'السيب' })
+  await order('late', { scheduled_for: when(-1, '10:00'), card_message: 'بلا شوك' }); // بيعُ صندوقٍ ملاحظةُ بنده كرسالة بطاقته: بندٌ لا بطاقة
+  await order('today', { scheduled_for: when(0, '23:45'), fulfillment_type: 'delivery', recipient_name: 'مها', recipient_phone: '99', delivery_address: 'السيب' })
   await order('soon', { scheduled_for: soon(1.5), channel: 'website', card_message: 'أهلًا\n\nكلّ عام وأنتم بخير' })
   await order('tomorrow', { scheduled_for: when(1, '08:00'), fulfillment_type: 'delivery', is_gift: true, recipient_location_mode: 'contact_recipient', occasion_type: 'other', occasion_text: 'افتتاح' })
   await order('later', { scheduled_for: when(9, '08:00'), fulfillment_type: 'delivery', branch_id: null, recipient_location_mode: 'contact_recipient', delivery_address: 'صحار', occasion_type: 'مناسبةٌ لي' })
@@ -198,6 +215,8 @@ async function board() {
   await order('odd', { scheduled_for: when(2, '09:00') }); await q("update orders set status = 'حالةٌ قديمة' where id = $1", [id.p_odd]) // حالٌ من زمنٍ مضى لا بابَ يكتبها اليوم
   await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled']) await order(k)
   await order('neighbour', { number: 'C8-NB2' })
+  // وطلبُ موقعٍ صنفُه على رفٍّ وملاحظتُه رسالةُ بطاقته: صنفٌ لا بطاقة
+  await q("update orders set card_message = 'للعلبة' where client_uuid = 'c8-w-pay'"); await q("update order_items set note = 'للعلبة' where id = (select min(i.id) from order_items i join orders o on o.id = i.order_id where o.client_uuid = 'c8-w-pay')")
   const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64')); for (const [name, body] of [['c8-page.pdf', '<html><script>alert(1)</script></html>'], ['c8-draw.png', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], ['c8-phone.heic', '\0\0\0\x18ftyphevc\0\0\0\0'], ['c8-empty.pdf', ''], ['c8-noext', 'GIF89a......']]) writeFileSync(resolve(cards, name), body)
   await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await q("update orders set card_file = 'gift-cards/c8.pdf' where id = $1", [id.p_neighbour]); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
   // آجلٌ لم يُدفع: يُعرض قبضُه لمن له، ومبيعةٌ فُقد عميلُها، وعلى فرعٍ آخر
@@ -236,6 +255,8 @@ async function board() {
   await job('pending', 1, { status: 'pending' }); await job('pendinglate', 1, { status: 'pending', updated_at: soon(-30) }); await job('claimed', 1, { status: 'claimed', claimed_at: soon(-0.1), claim_expires_at: soon(2) }); await job('claimedlate', 1, { status: 'claimed', claim_expires_at: soon(-0.5) })
   await job('requested', 1, { status: 'requested', requested_at: soon(-0.5), attempts: 2, last_error: 'x' }); await job('printed', 1, { status: 'printed', printed_at: at }); await job('twice', 1, { status: 'printed', printed_at: at, confirmed_at: at }); await job('twice', 2, { status: 'failed', last_error: 'ورقٌ عالق', pos_device_id: off }); await job('failedgone', 1, { status: 'cancelled', branch_id: null })
   await job('delivered', 1, { status: 'failed' })
+  // وورقتان فات موعدُهما عند الجار: فتحُ لوحتنا لا يمسّهما
+  if (id.t_neighbour) for (const [n, row] of [[1, { status: 'claimed', claim_expires_at: soon(-0.5) }], [2, { status: 'pending', updated_at: soon(-30) }]]) await job('neighbour', n, { business_id: 2, branch_id: id.bother, pos_device_id: null, ...row })
 }
 const guests = new Map()
 /** ‎g:جهاز[:لغة]‎ — زائرُ بوّابة العملاء: جلسةُ ضيفٍ من Laravel، ومعها كعكةُ جهازه إن ذُكر */

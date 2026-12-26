@@ -47,7 +47,7 @@ const first = (a, b, p = '') => { if (alike(a, b)) return null; if (a && b && ty
 const t0 = Date.now(), sec = () => ((Date.now() - t0) / 1000).toFixed(0)
 await world([...new Set([...(SENDERS ? ['super', 'psales'] : actorsOf(scenarios({}))), ...users])], async () => {
   if (SENDERS) await seedSenders()
-  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job || s.call).length })), ...(SENDERS ? [] : pages()).flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
+  const all = [...scenarios(id).map((def) => ({ def, name: def.name, cost: def.steps.filter((s) => s.job || s.call || s.run || s.when).length })), ...(SENDERS ? [] : pages()).flatMap((c) => c.as.map((who) => ({ ...c, who, page: true, cost: 0, name: `${c.path} ${c.note ?? ''} [${who}]` })))].flatMap((c) => (HAND && c.page && !c.raw && !c.json && !c.note ? [c, { ...c, html: true, name: c.name + ' html' }] : [c]))
   if (HAND) all.push(...headerCases().map((c) => ({ head: c, cost: 0, name: `ترويسات ${c.method ?? 'GET'} ${c.path.slice(0, 60)} [${c.as ?? ''}] ${Object.keys(c.headers ?? {})}` })))
   if (process.env.C16_CASES) all.splice(0, all.length, ...all.filter((c) => new RegExp(process.env.C16_CASES).test(c.name)))
   const base = [], hit = new Map(), size = []

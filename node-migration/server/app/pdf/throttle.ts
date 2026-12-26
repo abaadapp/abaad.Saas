@@ -1,7 +1,6 @@
 /** C15 — ‎throttle:max,1,prefix‎ لزائر الروابط العامّة على عدّاد Laravel نفسه (جدول cache): النظامان يعدّان في صفٍّ واحد */
 import { createHash } from 'node:crypto'
 import type { HttpContext } from '@adonisjs/core/http'
-import { abortPage } from '../t12/guard.js'
 import { db } from '../t4/env.js'
 import { C } from '../settings/constants.js'
 
@@ -12,12 +11,6 @@ const val = async (k: string) => {
   return r ? Number(/^i:(-?\d+);$/.exec(r.value)?.[1] ?? 0) : null
 }
 const add = async (k: string, v: number) => ((await db.query(`${put} where cache.expiration <= $4`, [k, `i:${v};`, secs() + 60, secs()])).rowCount ?? 0) > 0
-/** ‎true‎ إن رُدّ الطلب بـ429 */
-export async function throttled(http: HttpContext, userId: unknown, max: number, prefix: string): Promise<boolean> {
-  const over = await exceeded(http, userId, max, prefix)
-  if (over) abortPage(http, 429)
-  return over
-}
 /** يعدّ ويكتب ترويساتِ العدّاد، و‎true‎ إن بُلغ الحدّ. التوقيع: رقمُ المستخدم، أو ‎النطاق|العنوان‎ للزائر */
 export async function exceeded(http: HttpContext, userId: unknown, max: number, prefix: string, domain = ''): Promise<boolean> {
   const who = userId ? String(userId) : `${domain}|${http.request.ip()}`
@@ -35,7 +28,13 @@ export async function exceeded(http: HttpContext, userId: unknown, max: number, 
   const added = await add(key, 0)
   const { rows } = await db.query("update cache set value = 'i:' || (substring(value from 'i:(-?[0-9]+);')::bigint + 1) || ';' where key = $1 returning value", [key])
   const hits = Number(/\d+/.exec(rows[0]?.value ?? '')?.[0] ?? 1)
-  if (!added && hits === 1) await db.query(put, [key, 'i:1;', secs() + 60])
+  if (!added && hits === 1) await db.query("update cache set expiration = $2 where key = $1 and value = 'i:1;'", [key, secs() + 60])
+  // دفعةٌ في لحظةٍ واحدة قرأت كلُّها العدّادَ قبل أن يزيد: الحكمُ لما بلغه العدّ
+  if (hits > max) {
+    const until = (await val(`${key}:timer`)) ?? secs() + 60
+    head(0).header('Retry-After', String(Math.max(0, until - secs()))).header('X-RateLimit-Reset', String(until))
+    return true
+  }
   head(max - hits)
   return false
 }

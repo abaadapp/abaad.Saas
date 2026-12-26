@@ -9,7 +9,7 @@ import { checkPassword, hashPassword } from '../settings/password.js'
 import { first, scalar, transaction } from '../settings/rows.js'
 import { appKey, db, K } from '../t4/env.js'
 import { blockReason, isHard } from '../t4/tenancy.js'
-import { refuseField, route, throttled, year } from './auth.js'
+import { refuseField, route, counted, year } from './auth.js'
 import { seconds } from './config.js'
 import { S } from './constants.js'
 import { mailConfigured, recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
@@ -32,8 +32,7 @@ const abortWithoutMail = (w: Web) => {
 }
 const again = (w: Web): Reply => ({ to: route('password.request'), with: { status: w.t(EXPIRED) } })
 async function limit(w: Web, key: string, max: number, per: number, field = 'email') {
-  await throttled(w, key, max, field)
-  await Limit.hit(key, per)
+  await counted(w, key, max, per, field)
 }
 /** والاستعادةُ تعدّ ثمّ تحكم على ما بلغه العدّ: السؤالُ قبله تمرّ منه طلباتٌ وصلت معًا */
 async function strictLimit(w: Web, key: string, max: number, per: number, field = 'email') {

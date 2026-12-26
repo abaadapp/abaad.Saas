@@ -22,6 +22,7 @@ export async function start() {
   const patched = source.replace(/public const BASE = '[^']*'/, `public const BASE = '${BASE}'`)
   if (!patched.includes(BASE)) throw new Error('لم يُعثر على ثابت عنوان Paymob في النسخة المرجعيّة')
   if (patched !== source) writeFileSync(file, patched)
+  if (process.env.C6_OFFLINE) return // لا مجيب: كيف يقول النظامان إنّ Paymob لا تُبلغ (وNode حين لا عنوانَ مضبوط)
   server = createServer((req, res) => {
     const chunks = []
     req.on('data', (c) => chunks.push(c)).on('end', () => {
@@ -30,7 +31,7 @@ export async function start() {
       const send = ([status, body]) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)) }
       // Graph (واتساب): الطرفان يقرآن META_GRAPH_URL من c6/servers.sh
       if (req.url.startsWith('/graph/')) return send(stub.mode === 'nograph' ? [400, { error: { message: 'recipient not allowed', type: 'OAuthException', code: 131030 } }] : [200, { messaging_product: 'whatsapp', contacts: [{ input: 'x', wa_id: 'x' }], messages: [{ id: `wamid.STUB.${++n}` }] }])
-      if (req.url === '/api/auth/tokens') return send(stub.mode === 'badkey' ? [401, {}] : stub.mode === 'notoken' ? [200, {}] : [201, { token: 'tok' }])
+      if (req.url === '/api/auth/tokens') return send(stub.mode === 'badkey' ? [401, {}] : stub.mode === 'authdown' ? [500, {}] : stub.mode === 'notoken' ? [200, {}] : [201, { token: 'tok' }])
       if (stub.mode === 'cut') return req.socket.destroy()
       send(((req.url.endsWith('/payment-links/cancel') && CANCELS[stub.mode]) || ANSWERS[stub.mode] || ANSWERS.ok)())
     })

@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 const BOOK_FILE = new URL('./customers.xlsx', import.meta.url), BOOK = existsSync(BOOK_FILE) ? readFileSync(BOOK_FILE) : Buffer.alloc(0) // مولَّد: c8/gen-workbook.php
 import { book as sheets, limits } from '../c11/samples_limits.mjs' // C11: مصنّفٌ بخلاياه كما تُكتب
+import policies from './scenarios_policies.mjs'
 import money, { boutique, journeys, notices, portalPages } from './scenarios_money.mjs'
 const post = (path, body) => ({ path, body, method: 'POST' }), putTo = (path, body) => ({ path, body, method: 'PUT' })
 const patchTo = (path, body) => ({ path, body, method: 'PATCH' }), del = (path) => ({ path, method: 'DELETE' })
@@ -122,15 +123,17 @@ export default function scenarios(id) {
   inside('بلا تبديل', 'كامل', { birth_day: 5, birth_month: 6, birth_year: 1990 })
   const points = (name, who, body, as = 'admin_a', more = {}) => custom(`نقاط ${name}`, as, post(of(who, '/points-adjust'), body), more)
   points('زيادة', 'كامل', { direction: 'add', points: '30', reason: ' هديّة ' })
-  points('نقص', 'كامل', { direction: 'deduct', points: 120, reason: 'تصحيح' })
-  points('نقصٌ فوق الرصيد', 'كامل', { direction: 'deduct', points: 121, reason: 'تصحيح' })
+  // رصيدُه يُقال هنا: ما تزيده البذورُ لا يجعل «فوق الرصيد» دونه
+  const HAS = { before: `update customers set points = 120 where id = ${id['u_كامل']}` }
+  points('نقص', 'كامل', { direction: 'deduct', points: 120, reason: 'تصحيح' }, 'admin_a', HAS)
+  points('نقصٌ فوق الرصيد', 'كامل', { direction: 'deduct', points: 121, reason: 'تصحيح' }, 'admin_a', HAS)
   points('سببٌ طويل', 'كامل', { direction: 'add', points: 1, reason: 'س'.repeat(200) })
   points('مرفوض', 'كامل', { direction: 'x', points: 0, reason: 'ab' })
   points('بلا صلاحيّته', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'c8_cust')
   points('بصلاحيّته', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'c8_custset')
   points('للجار', 'جار', { direction: 'add', points: 1, reason: 'سبب' })
   points('بلا ميزة الولاء', 'كامل', { direction: 'add', points: 1, reason: 'سبب' }, 'admin_a', { before: "update plans set capabilities = '[\"marketing_tools\"]' where id = (select plan_id from businesses where id = 1)" })
-  custom('نقاط نقصان متزامنان', 'admin_a', { parallel: [0, 1].map((n) => ({ ...post(of('كامل', '/points-adjust'), { direction: 'deduct', points: 100, reason: 'تزامن' }), as: ['admin_a', 'c8_custset'][n] })) }, { anyOrder: true, ignore: ['note', 'user_name', 'description'] })
+  custom('نقاط نقصان متزامنان', 'admin_a', { parallel: [0, 1].map((n) => ({ ...post(of('كامل', '/points-adjust'), { direction: 'deduct', points: 100, reason: 'تزامن' }), as: ['admin_a', 'c8_custset'][n] })) }, { ...HAS, anyOrder: true, ignore: ['note', 'user_name', 'description'] })
   const place = { label: 'مزرعة', city: 'بركاء', area: 'أ', street: 'ب' }
   custom('عنوانٌ أوّل افتراضيّ', 'admin_a', post(of('فارغ', '/addresses'), place))
   custom('عنوانٌ آخر', 'admin_a', post(of('كامل', '/addresses'), { label: 'x', city: 'y' }))
@@ -171,7 +174,7 @@ export default function scenarios(id) {
   for (const k of ['جديد', 'داخل', 'موقوف', 'بدّل هاتفه', 'بلا هاتف', 'مرفوع']) { gate(`إيقاف ${k}`, 'admin_e', del(G(k))); gate(`سماح ${k}`, 'c8_manage', post(G(k))) }
   gate('إيقافٌ ثمّ سماحٌ ثمّ إيقاف', 'admin_e', [del(G('داخل')), post(G('داخل')), del(G('داخل'))])
   gate('إيقاف لمن يشارك وحده', 'c8_share', del(G('داخل'))); gate('إيقاف لمن ليس له', 'c8_noportal', del(G('داخل'))); gate('إيقاف في متجرٍ بلا بوّابة', 'admin_a', del(`${U}/${id['u_كامل']}/portal`)); gate('إيقاف عميل الجار', 'admin_e', del(`${U}/${id['u_كامل']}/portal`))
-  gate('بوّابةٌ عنوانُها لغيره', 'admin_e', del(G('داخل')), { before: "update businesses set site_slug = 'ribbon' where id = 2" })
+  for (const [who, n] of [['لغيره', 2], ['لمن بعده', 7]]) gate(`بوّابةٌ عنوانُها ${who}`, 'admin_e', del(G('داخل')), { before: `update businesses set site_slug = 'ribbon' where id = ${n}` })
   gate('فوق الثلاثين في الدقيقة', 'admin_e', Array.from({ length: 32 }, () => post(G('جديد'))))
   for (const who of ['admin_e', 'c8_share', 'c8_noportal', 'admin_a']) gate(`الملصق ${who}`, who, { ...get(`${U}/portal/poster`), xhr: false })
   gate('الملصق بشعارٍ واسم', 'admin_e', { ...get(`${U}/portal/poster`), xhr: false }, { before: ["update businesses set logo = 'products/c8-logo.png' where id = 5", "insert into settings (business_id, key, value) values (5, 'invoice_display_name', ' ريبون <و> \"أخرى\" ')"] })
@@ -222,6 +225,8 @@ export default function scenarios(id) {
   prep('نقل المهمّة من فرعٍ آخر', 'c8_prepb1', post(V('out', 'move'), { status: 'تم التسليم' })); prep('نقل المهمّة من فرعه', 'c8_prepb1', post(V('confirmed', 'move'), { status: 'جاهز' }))
   prep('نقل المهمّة والميزةُ مطفأة', 'admin_a', post(V('confirmed', 'move'), { status: 'جاهز' }), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' }); prep('المهمّة والميزةُ مطفأة', 'admin_a', post(V('requested', 'requeue')), { before: 'update businesses set customer_invoice_preparation_enabled = false where id = 1' })
   prep('نقل المهمّة مرّتين معًا', 'admin_a', { parallel: ['admin_a', 'c8_prep'].map((as) => ({ ...post(V('confirmed', 'move'), { status: 'قيد التجهيز' }), as })) }, { anyOrder: true, ignore: ['user_name'] })
+  // مهمّةٌ لم تُفعَّل بعد: لا بابَ لها
+  prep('المنتظرة ورقتُها', 'admin_a', [post(V('waiting', 'requeue')), post(V('waiting', 'print-confirm')), { path: V('waiting', 'timeline'), method: 'GET' }])
   for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone', 'confirmed', 'delivered', 'neighbour']) { prep(`إعادة ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'admin_a', post(V(k, 'requeue'))); prep(`تأكيد ورقة ${k === 'neighbour' ? 'الجار' : k}`, 'c8_prep', post(V(k, 'print-confirm'))) }
   prep('إعادة ورقةٍ زال صندوقُها', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where name = 'صاحبُها'" }); prep('إعادة ورقةٍ بلا صندوق', 'admin_a', post(V('requested', 'requeue')), { before: "update pos_devices set status = 'ملغى' where business_id = 1" })
   // ───── بياناتُ تسليم المهمّة ─────
@@ -274,7 +279,7 @@ export default function scenarios(id) {
   rid('وفيه قطعةُ بوتيك', 'admin_a', gone('s-box'), { before: "update order_items set boutique_policy = '{}' where order_id = (select id from orders where client_uuid = 'c8-s-box')" })
   for (const k of ['new', 'out', 'delivered', 'cancelled', 's-rich', 'credit', 'neighbour', 'held']) add(`question/${k}`, 'admin_a', get(`/admin/orders/${num(k)}/cancel-question`)); for (const k of ['late', 'tomorrow', 'closed', 'cancelled', 'neighbour', 'held']) add(`question/اللوحة ${k}`, 'admin_a', get(Q(k, 'cancel-question')))
   add('question/خرج ثمّ أُلغي', 'admin_a', get(`/admin/orders/${num('cancelled')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-cancelled'" }); add('question/خرج ثمّ عاد', 'admin_a', get(`/admin/orders/${num('new')}/cancel-question`), { before: "update orders set left_shop_at = now() where client_uuid = 'c8-new'" }); add('question/بلا صلاحيّته', 'c8_orders', get(`/admin/orders/${num('new')}/cancel-question`)); add('question/اللوحة بلا صلاحيّته', 'c8_prep', get(Q('late', 'cancel-question'))); add('question/من فرعٍ مختار', 'c8_branch', get(`/admin/orders/${num('b2')}/cancel-question`)); add('question/ما لا يُجهَّز', 'admin_a', get(`/admin/preparation/${num('s-box')}/cancel-question`))
-  money(id, add, { set, EN }); boutique(id, add, { set, EN }); notices(id, add, { set, V }); journeys(id, add, { set, V })
+  money(id, add, { set, EN }); boutique(id, add, { set, EN }); notices(id, add, { set, V }); journeys(id, add, { set, V }); if (process.env.C8_POLICIES) policies(id, add, { set })
   // ───── تصحيحُ الفاتورة من صفحة الطلب ─────
   // التصحيحُ في يوم البيع وحده: يومُ البيع يُجعل يومَ التشغيل، فلا يرفض النظامان معًا بعد منتصف الليل
   const WHY = 'سببٌ واضح', TODAY = "update orders set ordered_at = date_trunc('day', now() at time zone 'Asia/Muscat') + interval '5 seconds' where client_uuid like 'c8-%'", ed = (name, steps, { before = [], as = 'admin_a', ...more } = {}) => add(`edit/${name}`, as, steps, { before: [TODAY, before].flat(), ...more })
@@ -292,8 +297,22 @@ export default function scenarios(id) {
   // حدُّ الرفّ في كلّ بابٍ يخصم: مكوّنُ وصفةٍ، وزهرةُ تنسيق، وإضافةٌ على بند، وإضافةٌ وحدها، وصنفٌ يُضاف بإضافته؛ ممنوعًا ومسموحًا
   const NEG = set('allow_negative_stock', '1')
   for (const [name, step] of Object.entries({ 'مكوّنُ وصفة': qty('s-rich', 0, 9000, DUE), 'زهرةُ تنسيق': qty('s-fixed', 0, 9000, DUE), 'إضافةٌ على بند': xtra('s-rich', 0, 0, 9000, DUE), 'إضافةٌ وحدها': qty('s-toy', 0, 9000, DUE), 'صنفٌ يُضاف بإضافته': line('s-box', 'flower', 1, { ...DUE, addons: [{ addon_id: id.g_candle, qty: 99 }, { addon_id: id.g_bear, qty: 99 }] }), 'استبدالٌ بوصفة': swap('s-box', 0, 'rich', 9000, { ...DUE, variant_id: id.g_big }) })) { ed(`فوق الرفّ: ${name}`, step); ed(`فوق الرفّ مسموحًا: ${name}`, step, { before: NEG }) }
+  // ── بيعةُ موقعٍ دُفعت عبر Paymob: التصحيحُ والردُّ والإلغاءُ على حساب التسوية؛ ورُحّلت إلى البنك من قبل؛ ودُفعت عند الباب ── الطلب: 0 علبة×3 · 1 خدمة
+  const CARD = { settle: 'refunded', payment_method: 'بطاقة' }
+  for (const [k, what] of [['w-pay', 'تحت التسوية'], ['w-bank', 'في البنك'], ['w-door', 'عند الباب']]) {
+    ed(`Paymob ${what} تنقص وتُردّ بالبطاقة`, qty(k, 0, 1, CARD)); ed(`Paymob ${what} تنقص وتُردّ نقدًا`, qty(k, 0, 1, BACK)); ed(`Paymob ${what} تزيد وتُحصَّل بالبطاقة`, qty(k, 0, 5, { settle: 'collected', payment_method: 'بطاقة' })); ed(`Paymob ${what} تزيد وتبقى عليه`, [qty(k, 0, 5, DUE), rest(k, 'نقدي')])
+    ed(`Paymob ${what} وسيلتُها`, [pay(k, 'نقدي'), pay(k, 'بطاقة'), pay(k, 'تحويل')]); ed(`Paymob ${what} صنفٌ يُضاف ويُستبدل`, [line(k, 'box', 1, DUE), swap(k, 1, 'flower', 1, CARD)]); ed(`Paymob ${what} بندٌ يُحذف`, qty(k, 1, 0, CARD)); ed(`Paymob ${what} تُصحَّح مرّتين ثمّ تُلغى`, [qty(k, 0, 2, CARD), qty(k, 0, 1, BACK), gone(k)]); ed(`Paymob ${what} تُلغى`, gone(k)); ed(`Paymob ${what} تصحيحان معًا`, { parallel: [qty(k, 0, 1, CARD), qty(k, 0, 1, CARD)] }, { anyOrder: true })
+  }
+  ed('Paymob بوصفةٍ وإضافات', [qty('w-rich', 0, 1, CARD), xtra('w-rich', 0, 0, 1, CARD), gone('w-rich')])
+  // ── قطعُ البوتيك داخل باقةٍ أو إضافةٍ تتغيّر كمّيّتُها: يُعكس مستحقُّها ويُكتب بسعره يومَ بيع ──
+  const bq = (name, steps, more) => ed(`باقةُ بوتيك ${name}`, steps, { as: 'admin_e', ...more }), sheetOf = (b) => ({ path: `/admin/products/boutiques/${id[`bq_${b}`]}/settle`, method: 'POST', body: { period: new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7) }, from: '/admin/products/boutiques' }), ROSE = (b) => ({ product_id: id.g_rose, qty: 1, ...b })
+  bq('تنقص', [qty('b-pair', 0, 1, BACK), sheetOf('lama')]); bq('تزيد', [qty('b-pair', 0, 3, DUE), sheetOf('lama')]); bq('تنقص ثمّ تزيد ثمّ تُلغى', [qty('b-pair', 0, 1, BACK), qty('b-pair', 0, 4, DUE), gone('b-pair')]); bq('الكمّيّةُ نفسُها', qty('b-pair', 0, 2)); bq('تُحذف', [qty('b-new', 0, 0, BACK), sheetOf('reem')]); bq('تُستبدل', O('b-new', `items/${lineOf('b-new', 0)}/replace`, 'POST', ROSE(BACK))); bq('ببوتيكين', [qty('b-duo', 0, 2, DUE), qty('b-duo', 0, 1, BACK)])
+  bq('تُضاف إلى طلب', [line('b-new', 'pair', 2, DUE), sheetOf('lama')]); bq('يُستبدل بها', swap('b-charm', 0, 'duo', 1, DUE)); bq('تُضاف وفيها مادّةٌ للمحلّ', line('b-new', 'trio', 1, DUE))
+  bq('إضافةٌ تنقص', [xtra('b-charm', 0, 0, 1, BACK), sheetOf('lama')]); bq('إضافةٌ تزيد', xtra('b-charm', 0, 0, 3, DUE)); bq('إضافةٌ تُحذف', xtra('b-charm', 0, 0, 0, BACK)); bq('بندٌ بإضافته يُحذف', [qty('b-charm', 0, 0, BACK), sheetOf('lama')]); bq('بندٌ بإضافته يُستبدل', O('b-charm', `items/${lineOf('b-charm', 0)}/replace`, 'POST', ROSE(BACK))); bq('بندُ الإضافة تتغيّر كمّيّتُه', qty('b-charm', 0, 3, DUE)); bq('بإضافةٍ تُلغى', [xtra('b-charm', 0, 0, 1, BACK), gone('b-charm')])
+  bq('وميزةُ القطع مطفأة', [qty('b-pair', 0, 1, BACK), qty('b-pair', 0, 3, DUE)], { before: 'update businesses set boutique_components_enabled = false where id = 5' }); bq('تصحيحان معًا', { parallel: [qty('b-pair', 0, 1, BACK), qty('b-pair', 0, 1, BACK)] }, { anyOrder: true })
   ed('إضافةٌ تزيد', xtra('s-rich', 0, 0, 5, DUE)); ed('إضافةٌ تنقص', xtra('s-rich', 0, 0, 1, BACK)); ed('إضافةٌ تُحذف', xtra('s-rich', 0, 0, 0, BACK)); ed('إضافةُ بندٍ آخر', xtra('s-rich', 1, 0, 1, BACK)); ed('إضافةٌ لم تتغيّر', xtra('s-rich', 0, 0, 3)); ed('إضافةٌ وكمّيّةٌ ناقصة', xtra('s-rich', 0, 0, ''))
   for (const m of ['بطاقة', 'تحويل', 'نقدي', 'ذهب', '']) ed(`وسيلةُ الدفع ${m || 'فارغة'}`, pay('s-box', m)); ed('وسيلةُ الدفع بلا سبب', pay('s-box', 'بطاقة', { reason: '' })); ed('وسيلةُ الدفع والميزةُ مطفأة', pay('s-box', 'بطاقة'), { before: OFF }); ed('وسيلةُ الدفع بعد تسوية', pay('s-after', 'بطاقة'))
+  const CANDLE = { ...DUE, addons: [{ addon_id: id.g_candle, qty: 1 }] }; ed('صنفٌ بإضافةٍ أُوقفت', line('s-box', 'flower', 1, CANDLE), { before: `update addons set active = false where id = ${id.g_candle}` }); ed('صنفٌ بإضافةٍ لكلّ الأصناف', line('s-box', 'box', 1, CANDLE))
   ed('صنفٌ يُضاف', line('s-box', 'box', 2, DUE)); ed('صنفٌ يُضاف ويُحصَّل', line('s-box', 'flower', 2, { ...GOT, note: '  بلا شوك\r\nسطر ', addons: [{ addon_id: id.g_candle, qty: 2 }, { addon_id: id.g_bear, qty: 0 }] })); ed('صنفٌ بوصفة ومقاس', line('s-box', 'rich', 1, { ...DUE, variant_id: id.g_big })); ed('صنفٌ بلا مقاسه', line('s-box', 'rich', 1, DUE)); ed('صنفُ الجار', line('s-box', 'theirs', 1, DUE)); ed('كرتُ هديّةٍ يُضاف', line('s-box', 'card', 1, DUE)); ed('صنفٌ ليس في الفرع', line('s-box', 'far', 1, DUE)); ed('صنفٌ بلا تسوية', line('s-box', 'box', 1)); ed('صنفٌ وكمّيّتُه صفر', line('s-box', 'box', 0)); ed('صنفٌ بنقاط', line('m7', 'rose', 2, DUE), { as: 'admin_e' })
   ed('استبدالٌ بأغلى', swap('s-box', 0, 'mixed', 3, DUE)); ed('استبدالٌ بأرخص', swap('s-box', 0, 'flower', 1, BACK)); ed('استبدالُ وصفةٍ بإضافاتها', swap('s-rich', 0, 'box', 1, BACK)); ed('استبدالُ تنسيق', swap('s-fixed', 0, 'stem', 2, BACK)); ed('استبدالٌ بلا مخزون', swap('s-box', 0, 'box', 9999, DUE)); ed('استبدالُ كرتِ هديّة', [swap('p-soon', 0, 'box', 1, DUE), note('p-soon', 0, 'x')]); ed('استبدالُ بندٍ لطلبٍ آخر', { ...swap('s-box', 0, 'box', 1), path: `/admin/orders/${num('s-box')}/items/${id['i_s-gone']?.[0]}/replace` })
   ed('ملاحظة', [note('s-box', 0, ' لفٌّ أحمر\r\nوشريط '), note('s-box', 0, 'لفٌّ أحمر\nوشريط'), note('s-box', 0, '')]); ed('ملاحظةٌ طويلة', note('s-box', 0, 'ط'.repeat(600))); ed('ملاحظةٌ والميزةُ مطفأة', [note('s-box', 0, 'x'), line('s-box', 'box', 1), swap('s-box', 0, 'box', 1), rest('s-box', 'نقدي')], { before: OFF })

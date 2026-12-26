@@ -16,7 +16,7 @@ const gp = gaps(), NOISE = gp.db_noise.map((x) => x.table)
 const within = (at, now) => at >= now - 1500 && at <= Date.now() + 1500
 const near = (v, now) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d$/.test(v) && within(Date.parse(v.replace(' ', 'T') + '+04:00'), now)
 const FILE = /^((?:purchase-orders|purchase-receipts|receipts|supplier-invoices|expenses)\/\d+\/)[A-Za-z0-9]{40}(\.\w+)?$/
-const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"since":"([^"]+)"/, (m, at) => (within(Date.parse(at), now) ? '"since":"«now»"' : m)))
+const clean = (v, now) => (typeof v !== 'string' ? v : near(v, now) ? '«now»' : v.replace(FILE, '$1«name»$2').replace(/"(since|at)":"([^"]+)"/g, (m, k, at) => (within(Date.parse(at), now) ? `"${k}":"«now»"` : m)))
 const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, clean(v, now)]))
 const byId = (a, b) => ((a.key ?? a.id) < (b.key ?? b.id) ? -1 : 1) // ترتيبُ الصفوف في الجدول يتبدّل بالتحديث ولا معنى له
 /** `now` لحظةُ بدء الجانب: ما كُتب بعدها «الآن»، وما قبلها من البذرة يبقى بحرفه */

@@ -13,7 +13,7 @@ cp -R build "$B/app"; rm -rf "$B/app/public"; cp -RL public "$B/app/public"; cp 
 (cd "$B/app" && npm ci --omit=dev --no-audit --no-fund --silent)
 cp -R "$D/data" "$B/data"; cp "$D/seed.sql" "$B/seed.sql"; L="$B/data/laravel-ref"; mkdir -p "$L/storage/app/public" "$L/storage/app/private" "$L/storage/framework"; ln -s ../../app/public "$L/public"; [ -f "$B/app/public/robots.txt" ] || cp "$D/robots.txt" "$B/app/public/"
 node "$T/server/scripts/check-ziggy.mjs" "$B/data/t4/data/ziggy.json" "$T/server/app"
-cp "$HERE"/{README.md,setup.sh,start.sh,laravel.env.example,abaad-node-test.service,nginx.conf} "$B/"; mkdir -p "$B/tools"; cp "$HERE"/{passwords,check}.mjs "$B/tools/"
+cp "$HERE"/{README.md,setup.sh,start.sh,laravel.env.example,abaad-node-test.service,abaad-node-test-scheduler.service,abaad-node-test-worker.service,nginx.conf} "$B/"; mkdir -p "$B/tools"; cp "$HERE"/{passwords,check,load}.mjs "$B/tools/"
 mkdir -p "$B/runtime"; cp "$(command -v node)" "$B/runtime/node"
 git -C "$T" rev-parse HEAD > "$B/SOURCE_COMMIT" 2>/dev/null || echo "${ABAAD_COMMIT:?}" > "$B/SOURCE_COMMIT"
 if find "$B" -not -path '*/node_modules/*' \( -name '.env' -o -name '*.pem' -o -name 'pg-password.txt' -o -name 'test-user-password.txt' \) | grep -q .; then echo "ملفُّ سرٍّ في الحزمة"; exit 1; fi

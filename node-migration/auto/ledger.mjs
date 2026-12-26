@@ -29,6 +29,12 @@ export function stockNew(base, now) {
   const key = (r, ks) => ks.map((k) => r[k]).join('|')
   const bs = new Map((base[s.stockTable] ?? []).map((r) => [key(r, s.stockKey), Number(r[s.qtyCol])]))
   const ns = new Map((now[s.stockTable] ?? []).map((r) => [key(r, s.stockKey), Number(r[s.qtyCol])]))
+  // ‎BranchStock::books‎: صنفٌ بلا صفٍّ في أيّ فرعٍ رصيدُه كلُّه للفرع الأوّل؛ فتوزيعُه الأوّل ليس حركةً، ويُطلب أن يوضع في ذلك الفرع بتلك الكمّيّة. (والأوّلُ بعد السيناريو: من حذف الفرعَ في تهيئته انتقل الرصيدُ إلى تاليه)
+  if (s.stockKey.join() === 'branch_id,product_id') for (const [state, m] of [[base, bs], [now, ns]]) {
+    const shelved = new Set((state[s.stockTable] ?? []).map((r) => String(r.product_id))), first = new Map()
+    for (const b of now.branches ?? []) if (b.deleted_at == null && !(Number(first.get(String(b.business_id))) < Number(b.id))) first.set(String(b.business_id), b.id)
+    for (const p of state.products ?? []) if (!shelved.has(String(p.id)) && first.has(String(p.business_id))) m.set(`${first.get(String(p.business_id))}|${p.id}`, Number(p.quantity))
+  }
   const baseIds = new Set((base[s.movementTable] ?? []).map((r) => r.id))
   const mv = new Map()
   for (const m of (now[s.movementTable] ?? [])) if (!baseIds.has(m.id)) {

@@ -1,14 +1,14 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Payroll\PayrollRunController@store#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:122 */
+/** Admin\Payroll\PayrollRunController@store#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:123 */
 export const store = (): RuleSet => ({
   rules: {
     period: ['required', 'string', 'regex:/^\\d{4}-\\d{2}$/'],
   },
 })
 
-/** Admin\Payroll\PayrollRunController@updateLine#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:169 */
+/** Admin\Payroll\PayrollRunController@updateLine#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:170 */
 export const updateLine = (): RuleSet => ({
   rules: {
     'basic': ['required', 'numeric', 'min:0'],
@@ -27,7 +27,7 @@ export const updateLine = (): RuleSet => ({
   },
 })
 
-/** Admin\Payroll\PayrollRunController@addLine#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:334 */
+/** Admin\Payroll\PayrollRunController@addLine#1 — app/Http/Controllers/Admin/Payroll/PayrollRunController.php:337 */
 export const addLine = (): RuleSet => ({
   rules: {
     user_id: ['required', 'integer'],

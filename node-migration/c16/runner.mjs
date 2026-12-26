@@ -26,7 +26,7 @@ const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) retu
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
 /** وقتٌ يُعرض بالدقيقة وكُتب في السيناريو نفسِه (الآن ± 5 دقائق): قد يقع بين النظامين حدُّ دقيقة */
 // و«18:25» في الصندوق: يومُها اليوم
-const MINUTE = /^"(?:\d{4}-\d\d-\d\d )?\d\d:\d\d"$/, dated = (x) => (/^\d\d:/.test(x) ? new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) + ' ' + x : x), sameMinute = (d) => { if (!MINUTE.test(d.laravel) || !MINUTE.test(d.node)) return false; const [a, b] = [d.laravel, d.node].map((x) => Date.parse(dated(JSON.parse(x)).replace(' ', 'T') + ':00+04:00')); return Math.abs(a - b) <= 60000 && Math.abs(Date.now() - a) < 300000 }
+const MINUTE = /^"(?:\d{4}-\d\d-\d\d )?\d\d:\d\d"$/, dated = (x) => (/^\d\d:/.test(x) ? new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10) + ' ' + x : x), sameMinute = (d) => { if (!MINUTE.test(d.laravel) || !MINUTE.test(d.node)) return false; const [a, b] = [d.laravel, d.node].map((x) => Date.parse(dated(JSON.parse(x)).replace(' ', 'T') + ':00+04:00')); return Math.abs(a - b) <= 60000 && [0, 4 * 3600e3].some((zone) => Math.abs(Date.now() - a - zone) < 300000) } // بتوقيت مسقط أو كما خُزّن (UTC)
 /** صفحةُ 500 في المرجع صفحةُ تنقيح (APP_DEBUG)؛ وما يراه الزائرُ منها يُقارَن في t12/error_page */
 export const stateless = (r) => { if (r?.json) r.json = JSON.parse(JSON.stringify(r.json).replaceAll(new URL(N).host, new URL(L).host)); if (r?.headers?.['x-inertia-location']) r.headers['x-inertia-location'] = r.headers['x-inertia-location'].replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)).replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); if (r?.location) r.location = r.location.replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 500) { r.text = '«500»'; r.bytes = 0; r.page = null; if (r.json) r.json = { message: 'Server Error' } } if (r?.text) r.text = r.text.replace(/(name="csrf-token" content=")\w{40}/g, '$1«t»').replaceAll(new URL(N).host, new URL(L).host).replaceAll(encodeURIComponent(new URL(N).host), encodeURIComponent(new URL(L).host)); if (r?.status >= 400) for (const k of ['json', 'page']) if (r[k]?.trace) r[k] = { message: r.status === 500 ? 'Server Error' : r[k].message }; /* APP_DEBUG في المرجع */ for (const k of ['json', 'page']) if (r?.[k]?.retry_after > 57) r[k].retry_after = 60; for (const k of ['json', 'page']) if (r?.[k]?.token) r[k].token = r[k].token.replace(/^[A-Za-z0-9]{40}/, '«f»'); if (/"token"/.test(r?.text ?? '')) r.text = r.text.replace(/[A-Za-z0-9]{40}(?=\.\w{2,4}")/g, '«f»'); for (const k of ['json']) if (r?.[k]?.confirmation_code) r[k] = { url: r[k].url.replace(/\/[A-Z0-9]{12}$/, '/«code»').replace(new URL(N).host, new URL(L).host), confirmation_code: r[k].confirmation_code.replace(/^[A-Z0-9]{12}$/, '«code»') }; if (r?.location) r.location = r.location.replace(/([?&]state=)\w{40}(?=&|$)/, '$1«state»'); return r }
 /** وقتٌ بصيغة ISO داخل نصٍّ أو JSON */
@@ -90,13 +90,25 @@ async function send(baseUrl, step, dflt, prev = []) {
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
     if (step.ripe) await q('update jobs set available_at = 0')
-    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
+    const out = baseUrl === L ? await proc('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, env: { ...process.env, ...step.env } }) : await proc('node', ['c16/job.mjs'], { cwd: POC, env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
     if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
     return { status: 0, page: null, headers: {}, location: null }
   }
+  if (step.run) { // أمرٌ من المجدول: artisan هناك، ومعالِجُنا هنا. now: الساعةُ مجمَّدةً في النظامين (c3/artisan.php)
+    const env = { ...process.env, ...(step.now ? { C3_NOW: step.now } : {}), ...step.env }, args = [step.run].flat()
+    const out = baseUrl === L ? await proc('php', ['c3/artisan.php', ...args], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', ...args], { cwd: POC, env })
+    if (process.env.C16_JOB) console.log(out.status, out.stdout.trim(), out.stderr.slice(-900))
+    return { status: out.status, page: null, headers: {}, location: null, text: `${out.status}\n${out.stdout.trim()}` }
+  }
+  if (step.when) { // شرطُ الموعد في routes/console.php
+    const [c, m, off] = step.when.split(/::| !== /), env = { ...process.env, C3_NOW: step.now, C16_WORLD: '1' }
+    const out = baseUrl === L ? await proc('php', ['c16/call.php', JSON.stringify({ fn: `${c}::${m}`, args: [] })], { cwd: POC, env }) : await proc('node', ['c16/command.mjs', `--when=${step.when}`], { cwd: POC, env })
+    if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
+    const v = out.stdout.trim().split('\n').at(-1); return { status: 0, page: null, headers: {}, location: null, text: baseUrl === L ? String(off ? JSON.parse(v).text !== off : JSON.parse(v).value) : v }
+  }
   if (step.call) { // خدمةٌ لا مسارَ لها هنا: تُنادى الدالّةُ نفسُها في النظامين بوسائطها ({model,id} صفٌّ)
-    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
+    const args = []; for (const a of step.call.args) args.push(a?.sql ? Number((await q(a.sql))[0].v ?? 0) : a?.last ? { model: a.model, id: Number((await q(`select max(id) v from ${{ CrmLead: 'crm_leads', CrmNote: 'crm_notes' }[a.model]}`))[0].v) } : a) // {sql}: رقمُ صفٍّ كُتب في خطوةٍ سابقة
     const arg = JSON.stringify({ ...step.call, args }), opt = { cwd: POC, env: { ...process.env, ...step.env } }, out = baseUrl === L ? await proc('php', ['c16/call.php', arg], { ...opt, env: { ...opt.env, C16_WORLD: '1' } }) : await proc('node', ['c16/call.mjs', arg], opt) // env: ضبطٌ يُقرأ من البيئة في النظامين
     if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-900))
     return { status: 0, page: null, headers: {}, location: null, json: short(JSON.parse(out.stdout.trim().split('\n').at(-1))) }
@@ -176,7 +188,7 @@ export async function run(def) {
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     if (def.steps[i].sql || def.steps[i].job) return
     if (def.steps[i].call) return eq(`مُعادُ النداء ${i}`, slug(a.json), slug(JSON.parse(JSON.stringify(b.json).replaceAll(new URL(N).host, new URL(L).host))))
-    if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
+    if (def.steps[i].run || def.steps[i].when) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     if (a.status < 300 || a.status >= 400) eq(`نوعُ المحتوى ${i}`, a.headers?.['content-type'] ?? null, b.headers?.['content-type'] ?? null) // كاملًا بـcharset؛ auto/lib يقصّه
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !sameMinute(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
@@ -188,8 +200,7 @@ export async function run(def) {
   if (def.must && !l.rows[def.must]) diffs.push({ what: `لم يُكتب ${def.must} في Laravel`, laravel: JSON.stringify(Object.values(l.sessions)[0]?.errors ?? l.replies[0]?.json ?? null), node: '' })
   l.replies.flat().forEach((a, i) => { const x = a.text ?? '', y = n.replies.flat()[i].text ?? ''; if (diffs.some((d) => d.what === `ردّ ${i} body-html`)) { let k = 0; while (x[k] === y[k] && k < x.length) k++; diffs.push({ what: 'موضع', laravel: x.slice(k - 80, k + 160), node: y.slice(k - 80, k + 160) }) } })
   eq('LiveStamp', l.live, n.live)
-  const kept_ = (c) => (def.unmetered ? c.filter((r) => !/[0-9a-f]{40}(:timer)?$/.test(r.key)) : c) // عدّادُ throttle على مسارَي C12: ليس في Node بعد (PROGRESS-C16 §7)
-  if (!parallel) eq('الذاكرة المؤقّتة', kept_(l.cache), kept_(n.cache)) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
+  if (!parallel) eq('الذاكرة المؤقّتة', l.cache, n.cache) // المتزامنُ: عدّادُ throttle في Laravel نفسِه يسابق ذاتَه
   eq('الأقفال', l.locks, n.locks)
   if (!def.anyDisk) eq('القرص', l.disk, n.disk)
   eq('probe', l.probe, n.probe)

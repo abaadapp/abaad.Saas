@@ -81,7 +81,7 @@ export function scan(bytes: Buffer, forbidden = '<!DOCTYPE'): string {
 
 // ───── التاريخ ─────
 /** Date::PHPToExcel بتقويم 1900 */
-function serial(value: string): number {
+export function serial(value: string): number {
   const m = /^\s*(\d{4})-(\d\d)-(\d\d)(?:[T ](\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,6})\d*)?)?)?\s*Z?\s*$/.exec(value)
   if (!m) {
     let at: DateTime

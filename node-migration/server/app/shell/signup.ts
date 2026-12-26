@@ -8,7 +8,7 @@ import { C } from '../settings/constants.js'
 import { hashPassword } from '../settings/password.js'
 import { exists, first, insertRow, scalar, transaction } from '../settings/rows.js'
 import { K } from '../t4/env.js'
-import { refuseField, route, stampLogin, throttled, year } from './auth.js'
+import { refuseField, route, stampLogin, counted, year } from './auth.js'
 import { platform } from './config.js'
 import { S } from './constants.js'
 import { rememberBusiness } from './pos_terminal.js'
@@ -243,9 +243,8 @@ export const show: Handler = async (w) => {
 export const store: Handler = async (w) => {
   if (!(await signupOpen())) abort(404)
   const key = `signup:${w.ip}`
-  await throttled(w, key, 5)
   // قبل التحقّق: من يُغرق البابَ لا يرسل بيانًا صالحًا
-  await Limit.hit(key, 900)
+  await counted(w, key, 5, 900)
   const data = await w.request.validateSet(rules.store())
   const row = await register(w, data)
   if (!row)

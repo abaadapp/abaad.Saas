@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\Payroll\EmployeeAdvanceController@store#1 — app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:81 */
+/** Admin\Payroll\EmployeeAdvanceController@store#1 — app/Http/Controllers/Admin/Payroll/EmployeeAdvanceController.php:82 */
 export const store = (): RuleSet => ({
   rules: {
     user_id: ['required', 'integer'],

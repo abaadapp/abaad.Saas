@@ -987,6 +987,15 @@ export const K: Record<string, any> = {
         "PROVIDED": "provided",
         "CONTACT": "contact_recipient"
     },
+    "IntentRefunds": {
+        "CHILD": "child",
+        "EARLIER": "earlier",
+        "PAYMENT": "payment",
+        "REFUNDED": "refunded",
+        "VOIDED": "voided",
+        "PART": "استُرجع جزءٌ من الدفعة عبر البوّابة",
+        "WHOLE": "استُرجعت الدفعةُ عبر البوّابة"
+    },
     "OrderWindow": {
         "MANUAL": "store_allow_orders",
         "ON": "store_order_schedule_on",

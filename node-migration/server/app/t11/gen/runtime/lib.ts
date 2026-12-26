@@ -505,7 +505,7 @@ export const strtok = (x: any, d: any): any => s(x).split(new RegExp(`[${s(d).re
 export const ctype_alnum = (x: any): boolean => typeof x === 'string' && /^[A-Za-z0-9]+$/.test(x)
 export const is_file = (x: any): boolean => existsSync(s(x)) && statSync(s(x)).isFile()
 export const file_get_contents = (x: any): any => readFileSync(s(x))
-export const unlink = (x: any): boolean => { unlinkSync(s(x)); return true }
+export const unlink = (x: any): boolean => { try { unlinkSync(s(x)); return true } catch { return false } } // كلُّ نداءٍ لها في Laravel مكتومٌ بـ@
 export const is_readable = (x: any): boolean => { try { accessSync(s(x), constants.R_OK); return true } catch { return false } }
 /** ‎storage_path‎: مجلّدُ التخزين المشترك (كما في conf.storage) */
 export const storage_path = (x: any = ''): string => pjoin(conf.storage('local'), '../..', s(x))
@@ -1186,7 +1186,8 @@ export const asset = (p: any): string => url_(s(p))
 export const view = (n: any, d: any = null, merge: any = null): View =>
   new View(s(n), array_merge(arr(d), arr(merge)))
 export const report = (err: any): void => {
-  if (process.env.C15_REPORT) console.error('report()', err)
+  // ‎report()‎: في سجلّ العمليّة دائمًا — عطبٌ التُقط ولم يُكتب لا يعلم به أحد
+  process.stderr.write(JSON.stringify({ level: 'error', message: String(err?.message ?? err), stack: String(err?.stack ?? '').split('\n').slice(1, 6).map((x) => x.trim()) }) + '\n')
 }
 export const abort = (code: any, msg: any = ''): never => {
   throw new HttpException(int(code), s(msg))

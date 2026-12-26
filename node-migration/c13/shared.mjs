@@ -50,6 +50,8 @@ const visit = async (who) => {
   for (const path of PAGES[/^(super|sales_p)/.test(who) ? 'super' : 'admin']) {
     const l = await page(L, jar, path), x = await page(N, jar, path); if (!l.page) continue
     const visits = [[l, x, 'كاملة']]; if (x.page) { const only = 'notifications,context'; visits.push([await page(L, jar, path, { first: l.page, only }), await page(N, jar, path, { first: x.page, only }), 'جزئيّة']) }
+    // الختمُ يحرّكه أيُّ كاتبٍ في المتجر، ومعنا الآن فاعلون آخرون منه: إن اختلف وحدَه سُئل النظامان من جديد، والحكمُ لتطابقٍ يقع فعلًا
+    for (const v of visits) for (let i = 0; i < 2 && v[0].page && v[1].page && v[0].page.props?.liveStamp?.v !== v[1].page.props?.liveStamp?.v; i++) { const again = v[2] === 'كاملة' ? null : { first: l.page, only: 'notifications,context' }; v[0] = await page(L, jar, path, again); v[1] = await page(N, jar, path, again && { ...again, first: x.page }) }
     for (const [a, b, kind] of visits) for (const k of KEYS) { n++; const p = unhost(a.page?.props), q = unhost(b.page?.props), d = (k === 'liveStamp' && (sameClock(p?.[k], q?.[k]), path === '/pos' && who.includes('till') && p?.[k] && q?.[k] && (q[k].v = p[k].v)), !b.page) ? `لا صفحة (${b.status})` : k in p !== k in q ? `موجودٌ في ${k in p ? 'Laravel' : 'Node'} وحده` : diff(p[k], q[k], k); if (d) (bad[`${kind} ${k} ${d}`] ??= []).push(`${who} ${path}`) }
   }
 }

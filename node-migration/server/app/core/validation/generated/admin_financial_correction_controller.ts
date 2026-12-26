@@ -1,7 +1,7 @@
 /* مولَّد من c1/generate.mjs — لا يُحرَّر باليد */
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\FinancialCorrectionController@approve#1 — app/Http/Controllers/Admin/FinancialCorrectionController.php:61 */
+/** Admin\FinancialCorrectionController@approve#1 — app/Http/Controllers/Admin/FinancialCorrectionController.php:62 */
 export const approve = (): RuleSet => ({
   rules: {
     note: ['nullable', 'string', 'max:255'],
@@ -12,7 +12,7 @@ export const approve = (): RuleSet => ({
   },
 })
 
-/** Admin\FinancialCorrectionController@reject#1 — app/Http/Controllers/Admin/FinancialCorrectionController.php:71 */
+/** Admin\FinancialCorrectionController@reject#1 — app/Http/Controllers/Admin/FinancialCorrectionController.php:72 */
 export const reject = (): RuleSet => ({
   rules: {
     reason: ['required', 'string', 'min:3', 'max:255'],

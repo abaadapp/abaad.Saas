@@ -1,11 +1,12 @@
 // C8 — الصفحاتُ التي تكشف طفرات كلّ ملفّ، والطفراتُ المكتوبة بيد، والمكافئةُ بسببها
+import { UNBILLED } from './scenarios_money.mjs'
 const U = '/admin/customers', O = '/admin/orders', LINKS = `${O}?channel=payment_link`
 const people = (x) => (x.people ?? []).map((n) => ['admin_a', `${U}/${n}`])
 const big = (x) => (x.big ?? []).map((n) => ['c2-big', `${U}/${n}`])
 const lists = [['admin_a', U], ['admin_a', `${U}?sort=total_spent`], ['admin_a', `${U}?sort=orders`], ['admin_a', `${U}?sort=last_order`], ['admin_b', U]]
 const orders = [['c2-big', O], ['admin_a', LINKS], ['c2-big', LINKS], ['admin_a', O], ['admin_b', O], ['c2-big', `${O}?page=2`], ['c2-big', `${O}?sort=total`], ['c2-big', `${O}?q=1`], ['admin_a', `${O}?q=1`], ['admin_a', `${O}?when=today`], ['admin_a', `${O}?when=tomorrow`], ['admin_a', `${O}?when=upcoming`], ['admin_a', `${O}?when=overdue`], ['admin_a', `${O}?channel=unknown`], ['admin_a', `${O}?channel=website`], ['admin_a', `${LINKS}&q=1`], ['admin_a', `${O}?sort=items_count&dir=asc`], ['c8_branch', O], ['c8_branch', LINKS], ['admin_a', `${O}?payment=${encodeURIComponent('نقدي')}`], ['admin_a', `${O}?status=${encodeURIComponent('مكتمل')}`], ['admin_a', `${O}?q=${encodeURIComponent('عميل كامل')}`]]
 const B = '/admin/preparation'
-const board = (x) => [['admin_a', B], ['c8_prepb1', B], ['c8_prep', B], ['c8_prepgone', B], ['manager_a', B], ['admin_b', B], ['admin_a', `${B}?branch=${x.b1}`], ['c8_prepb1', `${B}?branch=${x.b2}`], ...['today', 'tomorrow', 'overdue', 'upcoming'].map((w) => ['admin_a', `${B}?when=${w}`]), ['admin_a', `${B}?type=delivery`], ['admin_a', `${B}?type=pickup&when=tomorrow`], ['admin_a', `${B}?show=500&from=600`]]
+const board = (x) => [['admin_a', B], ['c8_prepb1', B], ['c8_prep', B], ['c8_prepgone', B], ['c8_prepall', B], ['admin_a', B, `update branches set deleted_at = '2026-01-01' where business_id = 1 and id <> ${x.b1}`], ['c8_prepb1', `${B}?when=today`, UNBILLED], ['admin_a', B, "update order_items set custom_details = ((custom_details::jsonb - 'v') || '{\"colors\": [\"أحمر\"]}')::json where custom_details is not null"], ['admin_a', B, `insert into branch_user (user_id, branch_id) values (${x.admin_a}, ${x.b1})`],  ['c8_preplive', B], ['c8_prepb1', B, `update branches set deleted_at = '2026-01-01' where id = ${x.b1}`], ['manager_a', B], ['admin_b', B], ['admin_a', `${B}?branch=${x.b1}`], ['c8_prepb1', `${B}?branch=${x.b2}`], ...['today', 'tomorrow', 'overdue', 'upcoming'].map((w) => ['admin_a', `${B}?when=${w}`]), ['admin_a', `${B}?type=delivery`], ['admin_a', `${B}?type=pickup&when=tomorrow`], ['admin_a', `${B}?show=500&from=600`]]
 const gate = (x) => ['جديد', 'داخل', 'موقوف', 'بلا هاتف', 'مرفوع'].flatMap((k) => ['c8_manage', 'c8_share', 'c8_noportal'].map((w) => [w, `${U}/${x[`r_${k}`]}`])).concat([['c8_share', U], ['admin_e', U], ['admin_a', U]])
 export const PATHS = {
   'support/purchases.ts': (x) => [...lists, ...people(x), ...big(x)],
@@ -24,7 +25,8 @@ export const PATHS = {
   'support/sale_cells.ts': () => orders,
   'support/portal.ts': gate,
   'support/ctx.ts': () => [...lists, ...orders, ['admin_a', `${U}?page=2&z=1`], ['admin_a', `${U}?period=custom&from=2026-01-01&to=2026-06-30`]],
-  'customer_pages.ts': (x) => [...lists, ['admin_a', `${U}?missing=phone`], ['admin_a', `${U}?missing=language`], ['admin_a', `${U}?q=1`], ['admin_a', `${U}?range=all`], ...people(x), ...gate(x)],
+  // وضبطُ متجرٍ آخر أُطفئ وضبطُنا لم يُكتب
+  'customer_pages.ts': (x) => [...lists, ['admin_a', `${U}/${(x.people ?? [0])[0]}`, "insert into settings (business_id, key, value) select 2, k, '0' from unnest(array['customer_birthdays_enabled', 'customer_sale_blocking_enabled']) k where not exists (select 1 from settings where business_id = 2 and key = k); delete from settings where business_id = 1 and key in ('customer_birthdays_enabled', 'customer_sale_blocking_enabled')"], ['admin_a', `${U}?missing=phone`], ['admin_a', `${U}?missing=language`], ['admin_a', `${U}?q=1`], ['admin_a', `${U}?range=all`], ...people(x), ...gate(x)],
   'order_pages.ts': (x) => [...orders, ...(x.links ?? []).map((n) => ['admin_a', `${O}/collections/${n}`]), ['cashier_a', O], ['c8_cust', O], ['manager_a', O], ['c8_orders', O], ['manager_a', LINKS], ['c8_orders', LINKS]],
 }
 Object.defineProperty(PATHS, 'prepare', { enumerable: false, value: async (q) => {
@@ -42,6 +44,8 @@ export const MANUAL = [
   ['support/board.ts', '...(opt.mayCancel ? [] : [R.STR.CANCELLED])', ''],
   ['support/board.ts', 'o.channel === R.SALE.WEBSITE && opt.thermal', 'opt.thermal'],
   ['support/board.ts', "o.occasion_type === 'other' && isFilled(o.occasion_text)", 'false'],
+  ['support/board.ts', '...C.BOARD.NEVER, ', ''],
+  ['support/board.ts', ', ...notFor(p.fulfillment_type)]\n  return', ']\n  return'],
   ['support/board.ts', 'await Jobs.expireClaims(r.http)', ''],
   ['support/board.ts', "details: mayEdit ? formData(p) : null", 'details: null'],
   ['support/board.ts', "o.is_gift && o.fulfillment_type === DELIVERY && !isFilled(o.delivery_address)", 'false'],
@@ -75,7 +79,15 @@ export const MANUAL = [
 ].filter((m) => m.length)
 /** [الملفّ، نصٌّ بجوار الموضع، السبب] */
 export const EQUIVALENT = [
-  ['support/register.ts', "where r.kind = 'order' and r.paid is null` const pools", 'الفاتورةُ لا يكون مدفوعُها null؛ وطلبٌ بلا غطاءٍ لا صفَّ له في customer_invoice_orders'],
-  ['support/register.ts', "r.kind = 'order' and r.paid is null and r.status", 'ما يزيد من الطلبات لا نصيبَ له في coveredShares فلا يُقرأ'],
-  ['support/purchases.ts', 'pcn.customer_credit_note_id = pn.id and pco.status', 'لا إشعارَ دائنٍ يدويّ يغطّي طلبًا ملغًى في البذور؛ الشرطُ منقولٌ حرفيًّا ومتّجهاتُه عند C2'],
+  // ما يزيد من صفوفٍ يُوضع في خريطةٍ مفتاحُها المعرّف، ولا يُقرأ منها إلّا بمعرّفاتٍ أُخذت قبلها من متجر السائل: القراءةُ أثقلُ والجوابُ واحد
+  ['support/collections.ts', 'and o.business_id = ${r.bid} order by o.order', 'يُجمع بمعرّف الفاتورة، ولا يُقرأ إلّا بفواتير سندات العميل'],
+  ['support/orders_list.ts', "from orders where business_id = ${r.bid} and id = any(${ids('order')}", 'orderRows لا يُقرأ منها إلّا keys الصفحة، وهي من متجر السائل'],
+  ['support/orders_list.ts', "${await linkFilter(r, q)} and l.id = any(${ids('link')}", 'linkRows لا يُقرأ منها إلّا keys الصفحة، وهي من المرشِّح نفسه'],
+  ['support/board.ts', 'where o.business_id = ${r.bid} and o.id in (${list(ids)})', 'البطاقاتُ توضع في cards بمعرّفها، ولا يُعرض إلّا ما في صفحة اللوحة (preparation.ts)'],
+  ['support/board.ts', 'where p.business_id = ${r.bid} and p.id in (${list(ids)})', 'البطاقاتُ توضع في cards بمعرّفها، ولا يُعرض إلّا ما في صفحة اللوحة (preparation.ts)'],
+  ['support/payment_state.ts', 'where o.business_id = ${r.bid} and o.id in (${list(ids)})', 'خريطةٌ يُقرأ منها بمعرّفات طلبات الصفحة وحدها'],
+  // ما يمنعه قيدٌ في القاعدة أو بناءُ الاستعلام
+  ['support/collections.ts', 'order by l.id desc limit 1) as link', 'customer_payment_links.customer_payment_id فريد: لا رابطان لسندٍ واحد'],
+  ['support/register.ts', "where r.kind = 'order' and r.paid is null` const pools", 'paid خاليةٌ لطلبٍ حيٍّ تغطّيه فاتورةٌ صادرة وحده (الفاتورةُ لا تخلو)؛ وما يزيد من الطلبات فواتيرُه لا طلبَ مغطًّى فيها ليس في القائمة من قبل'],
+  ['support/register.ts', "r.kind = 'order' and r.paid is null and r.status", 'paid خاليةٌ لطلبٍ غير ملغى تغطّيه فاتورةٌ صادرة وحده؛ وما يزيد لا نصيبَ له في coveredShares فلا يُقرأ'],
 ]

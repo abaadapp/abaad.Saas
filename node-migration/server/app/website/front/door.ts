@@ -5,6 +5,7 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { note } from '../../middleware/evidence_middleware.js'
 import { canonical, pinnedBusiness } from '../domains.js'
 import { K } from '../constants.js'
 import * as storefront from '../storefront.js'
@@ -98,11 +99,17 @@ function cors(ctx: HttpContext): boolean {
 }
 export default class Host {
   async handle(ctx: HttpContext, next: () => Promise<void>) {
+    let served: Entry | undefined
+    try { await this.answer(ctx, next, (e) => (served = e)) } finally { if (served) note(ctx, (served.domain ?? '') + served.uri) }
+  }
+  /** `mine`: المدخلُ الذي أجاب هنا، لسجلّ الأدلّة */
+  private async answer(ctx: HttpContext, next: () => Promise<void>, mine: (e: Entry) => void) {
     if (cors(ctx)) return
     const host = String(ctx.request.header('host') ?? '').toLowerCase().replace(/:\d+$/, '')
     const method = ctx.request.method() === 'HEAD' ? 'GET' : ctx.request.method()
     const path = decode(ctx.request.url())
     const owned = named.find((c) => c.e.method === method && c.host!.test(host) && c.path.test(path))
+    if (owned) mine(owned.e)
     if (owned && !PORTAL.includes(owned.e.name)) return next()
     if (owned) {
       try { return await portal(ctx, owned.e, { ...owned.path.exec(path)!.groups } as Record<string, string>) } catch (e) { return crashed(ctx, e) }
@@ -112,6 +119,7 @@ export default class Host {
       const h = c.host ? c.host.exec(host) : null
       const p = c.host && !h ? null : c.path.exec(path)
       if (!p) continue
+      mine(c.e)
       try {
         if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
         const params = { ...h?.groups, ...p.groups } as Record<string, string>

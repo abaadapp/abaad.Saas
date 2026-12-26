@@ -8,7 +8,8 @@ const ROUTES = [
   ['POST', '/admin/inventory/stock-count/1/approve', { note: 'ملاحظة' }],
   ['POST', '/admin/inventory/stock-count/1/void', {}],
 ]
-const FORMS = [['html', {}], ['json', { headers: { Accept: 'application/json' } }]]
+const H = (Accept, more = {}) => ({ headers: { Accept, ...more }, xhr: false }), XHR = { 'X-Requested-With': 'XMLHttpRequest' }
+const FORMS = [['html', {}], ['json', { headers: { Accept: 'application/json' } }], ['vnd+json', H('application/vnd.x+json;q=1, text/html')], ['ajax any', H('*/*', XHR)], ['ajax html', H('text/html', XHR)], ['any', H('*/*')], ['ajax *', H('*', XHR)], ['ajax pjax', H('*/*', { ...XHR, 'X-PJAX': 'true' })]]
 export default ACTORS.flatMap((actor) => ROUTES.flatMap(([method, path, body]) => FORMS.map(([f, extra]) => ({
   name: `stockcount/${actor} ${method} ${path.replace('/admin/inventory/stock-count', '')||'/'} ${f}`, actor, steps: [{ method, path, referer: '/admin/inventory', ...(body ? { body } : {}), ...extra }],
 }))))

@@ -29,7 +29,7 @@ if (process.env.C3_DB) db.options.database = process.env.C3_DB // عاملُ ا�
 const STORE = process.env.C3_STORAGE = resolve(POC, 'results/c3-storage', db.options.database)
 if (SHARD !== null || process.env.C3_DB || JOBS === 1) {
   rmSync(STORE, { recursive: true, force: true }); for (const d of ['app/public', 'app/private', 'logs']) mkdirSync(resolve(STORE, d), { recursive: true })
-  symlinkSync(resolve(POC, 'laravel-ref/storage/framework'), resolve(STORE, 'framework')) // القوالبُ المترجَمة وحدَها مشتركة
+  for (const d of ['cache/data', 'sessions', 'testing']) mkdirSync(resolve(STORE, 'framework', d), { recursive: true }); symlinkSync(resolve(POC, 'laravel-ref/storage/framework/views'), resolve(STORE, 'framework/views')) // القوالبُ المترجَمة وحدَها مشتركة
 }
 const CONSOLE = process.env.C3_CONSOLE ?? 'console' // نسخةٌ من app/console فيها طفرة
 const INPROC = process.env.C3_INPROC ? await import('./inproc.mjs') : null
@@ -42,7 +42,7 @@ const norm = (t, r, def) => Object.fromEntries(Object.entries(r).map(([c, v]) =>
     for (const m of def.mask ?? []) if (m.table === t && m.column === c) v = v.replace(new RegExp(m.regex, 'g'), m.replace) }
   return [c, v]
 }))
-const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) => [t, { inserted: x.inserted.map((r) => norm(t, r, def)), updated: x.updated.map((u) => ({ key: u.key, before: norm(t, u.before, def), after: norm(t, u.after, def) })), deleted: x.deleted.map((r) => norm(t, r, def)) }]))
+const normDelta = (d, def) => Object.fromEntries(Object.entries(d).map(([t, x]) => [t, { inserted: x.inserted.filter((r) => !def.leave?.(t, r)).map((r) => norm(t, r, def)), updated: x.updated.map((u) => ({ key: u.key, before: norm(t, u.before, def), after: norm(t, u.after, def) })), deleted: x.deleted.map((r) => norm(t, r, def)) }]))
 
 function exec(side, step, def) {
   const args = Array.isArray(step) ? { list: step } : step // (للمصفوفة دالّةٌ اسمُها push)
@@ -50,8 +50,8 @@ function exec(side, step, def) {
   if (INPROC && side === 'node' && !args.artisan) { INPROC.enter(env); return INPROC.run(args) }
   // {work:[…]}: عاملُ كلّ جانبٍ يعالج مهمّةً واحدة. {artisan:[…]}: Laravel على الجانبين (عاملُه يعالج ما أدرجه Node). {call:[…]}: دالّةُ خدمةٍ مباشرةً. {push:[…]}: إدراجُ مهمّةٍ في الطابور، كلٌّ بكوده
   const php = side === 'laravel' || args.artisan
-  const script = args.call ? (php ? 'c3/call.php' : `server/app/${CONSOLE}/test_call.ts`) : args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
-  const list = args.call ? [JSON.stringify(args.call)] : args.push ? [JSON.stringify(args.push)] : args.artisan ?? args.work ?? args.list
+  const script = args.day ? `server/app/${CONSOLE}/test_day.ts` : args.call ? (php ? 'c3/call.php' : `server/app/${CONSOLE}/test_call.ts`) : args.push ? (php ? 'c3/queue-push.php' : `server/app/${CONSOLE}/test_push.ts`) : args.work && side === 'node' ? `server/app/${CONSOLE}/test_worker.ts` : php ? 'c3/artisan.php' : `server/app/${CONSOLE}/test_entry.ts`
+  const list = args.day ? [JSON.stringify(args.day)] : args.call ? [JSON.stringify(args.call)] : args.push ? [JSON.stringify(args.push)] : args.artisan ?? args.work ?? args.list
   const [cmd, argv, cwd] = php ? ['php', [resolve(POC, script), ...list, ...(args.push || args.call ? [] : ['--no-ansi'])], resolve(POC, 'laravel-ref')]
     : ['node', ['--import', resolve(POC, 'server/node_modules/@poppinss/ts-exec/build/index.js'), resolve(POC, script), ...list], resolve(POC, 'server')]
   return new Promise((ok) => { const p = spawn(cmd, argv, { env, cwd }); let out = '', err = ''; p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (err += d)); const t = setTimeout(() => { err += ' [timeout]'; p.kill('SIGKILL') }, Number(process.env.C3_TIMEOUT ?? 120) * 1000); p.on('close', (code) => { clearTimeout(t); ok({ code, out, err }) }) })
@@ -72,12 +72,15 @@ async function held(side, step, def) {
 }
 async function runSide(side, def) {
   const outs = []; const box = resolve(POC, 'results', `c3-mail-${process.pid}-${side}.jsonl`); rmSync(box, { force: true }); def = { ...def, env: { ...def.env, C3_MAIL: box, C3_HTTP_LOG: box + '.http' } }; rmSync(box + '.http', { force: true })
+  // {day: [مواعيد], entries: [[موعد، [أمر، …]], …]}: Laravel يشغّل أوامرَ كلّ موعدٍ بنفسه، وNode يمرّ على المواعيد بمجدوله
+  const day = async (step) => { if (side === 'node') return exec('node', { day: step.day, now: step.day[0] }, def); const o = { code: 0, out: '', err: '' }; for (const [now, list] of step.entries) { const r = await exec('laravel', { list, now }, def); o.code ||= r.code; o.err += r.err } return o }
   let turn = 0; const hand = () => (side === 'node' && HANDOVER ? (turn++ % 2 === (HANDOVER === 'ln' ? 0 : 1) ? 'laravel' : 'node') : side)
   for (const step of def.run) {
     if (step.parallel) { const rs = await Promise.all(step.parallel.map((a) => exec(hand(), a, def))); outs.push(...rs.sort((a, b) => (a.out < b.out ? -1 : 1))) }
+    else if (step.day) outs.push(await day(step))
     else if (step.held) outs.push(await held(hand(), step, def))
     else if (typeof step === 'function') await step(helpers)
-    else outs.push(await exec(!Array.isArray(step) && (step.push || step.artisan) ? side : hand(), step, def))
+    else outs.push(await exec(!Array.isArray(step) && (step.push || step.artisan) ? step.by ?? side : hand(), step, def))
   }
   outs.mail = existsSync(box) ? readFileSync(box, 'utf8').trim().split('\n').map((l) => { const m = JSON.parse(l); return { ...m, html: tidy(m.html) } }) : []; rmSync(box, { force: true })
   outs.http = existsSync(box + '.http') ? readFileSync(box + '.http', 'utf8').trim().split('\n') : []; rmSync(box + '.http', { force: true })
@@ -133,7 +136,7 @@ export async function runOne(def) {
     await restore(); await def.setup?.(helpers); base ??= await dump()
     const outs = await runSide(side, def); const st = await dump()
     await def.after?.(helpers)
-    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers) : null, d: normDelta(await deltaOf(base, st), def), raw: def.unordered ? raw() : null }
+    s[side] = { outs, mail: outs.mail, http: outs.http, st, probe: def.probe ? await def.probe(helpers, outs, side) : null, d: normDelta(await deltaOf(base, st), def), raw: def.unordered ? raw() : null }
     if (side === 'laravel' && cached) writeFileSync(cached, JSON.stringify({ base, laravel: s.laravel }))
   }
   // سباقٌ لا قفلَ فيه عند Laravel نفسه: عددُ الصفوف يتبدّل بين تشغيلين لجانبٍ واحد. `race` تُعيد الخاصّيّةَ الثابتة (وهي وحدَها ما يُقارَن) — ويُذكر سببُها في السيناريو
@@ -145,7 +148,7 @@ export async function runOne(def) {
   if (JSON.stringify(s.laravel.http ?? []) !== JSON.stringify(s.node.http)) bad.push(`http calls: laravel=${short(s.laravel.http)} node=${short(s.node.http)}`)
   if (def.calls !== undefined && s.laravel.http.length !== def.calls) bad.push(`expected ${def.calls} http calls from Laravel, got ${s.laravel.http.length}`)
   if (s.laravel.mail.length !== s.node.mail.length) bad.push(`mails: laravel=${s.laravel.mail.length} node=${s.node.mail.length}`)
-  else s.laravel.mail.forEach((m, i) => { for (const k of ['to', 'subject', 'from', 'html']) { const a = JSON.stringify(m[k]), b = JSON.stringify(s.node.mail[i][k]); if (a !== b) { let j = 0; while (a[j] === b[j]) j++; bad.push(`mail[${i}].${k} at ${j}: laravel=…${a.slice(Math.max(0, j - 40), j + 80)}… node=…${b.slice(Math.max(0, j - 40), j + 80)}…`) } } })
+  else s.laravel.mail.forEach((m, i) => { for (const k of ['to', 'subject', 'from', 'replyTo', 'html']) { const a = JSON.stringify(m[k]), b = JSON.stringify(s.node.mail[i][k]); if (a !== b) { let j = 0; while (a[j] === b[j]) j++; bad.push(`mail[${i}].${k} at ${j}: laravel=…${a.slice(Math.max(0, j - 40), j + 80)}… node=…${b.slice(Math.max(0, j - 40), j + 80)}…`) } } })
   if (def.mails !== undefined && s.laravel.mail.length !== def.mails) bad.push(`expected ${def.mails} mails from Laravel, got ${s.laravel.mail.length}`)
   s.laravel.outs.forEach((o, i) => {
     const n = s.node.outs[i]; const cut = def.maskOut ?? ((x) => x)

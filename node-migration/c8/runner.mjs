@@ -9,7 +9,7 @@ import { actor, fetchPage, L, N, openCookie, patch, payload, q, state } from './
 const NOISE = gaps().db_noise.map((x) => x.table), gp = gaps()
 let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
-const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
+const SECRET = { token: (v) => (/^[A-Za-z0-9]{22}$/.test(v) ? '«رمز»' : v), password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 /** رمزُ رأي الزبون عشوائيّ (Str::random 22): يُقارَن شكلُه، والثابتُ في البذور يبقى حرفيًّا */
 const FIXED_TOKEN = 'AbCdEfGhIjKlMnOpQrStUv'
 for (const k of ['token_hash', 'phone_hash_', 'nonce']) SECRET[k] = (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hex»' : v)
@@ -86,6 +86,7 @@ async function download(baseUrl, step, jar, headers) {
   return { status: r.status, location: h.get('location') && new URL(h.get('location')).pathname, headers: { 'content-type': h.get('content-type') ?? '' }, text: isBook || r.status === 500 ? '' : body.toString('utf8').replaceAll(baseUrl, L), bytes: 0, page: null, json: null, portal: { name: h.get('content-disposition'), secure: ['x-content-type-options', 'referrer-policy', 'x-frame-options', 'strict-transport-security'].map((k) => h.get(k)), token, parts: isBook ? partsOf(body) : null } }
 }
 async function send(baseUrl, step, dflt) {
+  if (step.wait) await new Promise((r) => setTimeout(r, step.wait)) // إزاحةٌ بين متزامنين (c8/deadlocks.mjs)
   const jar = step.as === null ? null : await actor(step.as ?? dflt)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = step.body
@@ -106,7 +107,11 @@ export async function side(baseUrl, def) {
   base = await mark(def)
   const stamps = () => q("select key, value from cache where key like '%live-stamp:%' order by key")
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
-  for (const step of def.steps) replies.push(step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  for (const step of def.steps) {
+    if (step.sql) for (const s of [step.sql].flat()) await q(s) // ضبطٌ بين خطوتين (سياسةٌ تُطفأ)
+    // ‎around‎: دالّةٌ تُطلق الطلبَ وفي يدها قفل (c8/deadlocks.mjs)
+    replies.push(step.around ? await step.around(() => send(baseUrl, step, def.as)) : step.parallel ? await Promise.all(step.parallel.map((s) => send(baseUrl, s, def.as))) : await send(baseUrl, step, def.as))
+  }
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
   return { replies, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null }
@@ -123,6 +128,12 @@ export function harden(a, b) {
   const owed = a.status === 429 || (a.status === 419 && a.portal?.secure && !Array.isArray(a.portal.secure))
   // وعنوانٌ لا مسارَ له (404 من الإطار قبل كلّ وسيط) كذلك: بلا الثلاث معًا في Laravel، وبها في Node
   const bare = (s) => s && !Array.isArray(s), unrouted = a.status === 404 && bare(a.portal?.secure) && bare(b.portal?.secure) && b.portal.secure['x-content-type-options'] && Object.keys(SAFE).every((k) => !a.portal.secure[k])
+  // وتحويلُ الضيف من بابٍ يُنزّل ملفًّا (‎302‎ إلى الدخول): بلا الترويسات في Laravel، وبها في Node (قرارُ الترويسات)؛ وهي هنا مصفوفةٌ بترتيب download()
+  if (a.status === 302 && b.status === 302 && Array.isArray(a.portal?.secure) && a.portal.secure.slice(0, 3).every((v) => v === null)) {
+    const [l, n, want] = [a.portal.secure, b.portal.secure, Object.values(SAFE)]
+    if (want.every((v, i) => n[i] === v)) want.forEach((v, i) => (l[i] = v))
+    return []
+  }
   if (!(owed || unrouted) || b.status !== a.status) return []
   const missing = new Set()
   for (const [l, n] of [[a.headers, b.headers], [a.portal?.secure, b.portal?.secure]]) if (l && n) for (const [k, v] of Object.entries(SAFE)) {
@@ -132,6 +143,15 @@ export function harden(a, b) {
     if (n[k] === v) l[k] = v; else missing.add(k)
   }
   return [...missing]
+}
+/** صفحةُ فاتورةٍ كُتب مستندُها في السيناريو: رمزُ رابطها عشوائيّ (ومنه رسمُ QR)، ولحظاتُ آخر ثلاث دقائق تفترق بثانية */
+const recently = (t) => t.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(\+04:00|Z)/g, (m) => (Math.abs(Date.parse(m) - Date.now()) < 180000 ? '«now»' : m)).replace(/(\/i\/|%2Fi%2F)[A-Za-z0-9]{22}/g, '$1«رمز»').replace(/(data:image\/svg\+xml;base64,)[A-Za-z0-9+/=]{400,}/g, '$1«qr»').replace(/(<svg[^>]*(?:qr|shape-rendering)[^>]*>).*?<\/svg>/gs, '$1«qr»</svg>')
+const paperless = (r) => (r?.page ? { ...r, page: JSON.parse(recently(JSON.stringify(r.page))) } : r)
+/** «الساعة 11:56» وقتُ ما كتبه السيناريو نفسُه قبل ثانية: يقع بين النظامين حدُّ دقيقةٍ واحدة، وما عداه في النصّ حرفٌ بحرف */
+const AT = /الساعة (\d\d):(\d\d)/g, nextMinute = (d) => {
+  if (typeof d.laravel !== 'string' || typeof d.node !== 'string' || d.laravel.replace(AT, '⏱') !== d.node.replace(AT, '⏱')) return false
+  const [x, y] = [d.laravel, d.node].map((s) => [...s.matchAll(AT)].map((m) => Number(m[1]) * 60 + Number(m[2])))
+  return x.length > 0 && x.every((v, i) => { const g = (y[i] - v + 1440) % 1440; return g <= 1 })
 }
 export const run = again(judge)
 async function judge(def) {
@@ -146,12 +166,13 @@ async function judge(def) {
   const parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   l.replies.forEach((a, i) => {
-    const b = n.replies[i]
+    let b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     harden(a, b).forEach((d) => diffs.push({ what: `ردّ ${i} ${d}`, laravel: null, node: 'غائبةٌ أو بغير قيمتها' }))
     eq(`بوّابة ${i}`, a.portal, b.portal)
-    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    if (/^(policy|stock|cod|page)\//.test(def.name)) [a, b] = [a, b].map(paperless)
+    for (const d of compareResponses(a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !nextMinute(d)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
@@ -160,6 +181,8 @@ async function judge(def) {
   eq('probe', l.probe, n.probe)
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
+  // سيناريو يقول إنّه يبلغ جدولًا ولم يكتب فيه Laravel (زيادةً، أو ‎~‎ تعديلًا، أو ‎table.column‎: زيادةً لعمودها قيمة) لا يُثبت شيئًا: يسقط ولو تطابق النظامان
+  for (const t of def.must ?? []) if (!l.rows[t.replace('~', '').split('.')[0]]?.[t.startsWith('~') ? 'updated' : 'inserted']?.some((r) => !t.includes('.') || (r[t.split('.')[1]] ?? null) !== null)) diffs.push({ what: 'لم يبلغ ما يدّعيه', laravel: t, node: null })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
   // ما رُفض يُسمّى في السطر: اتّفاقُ النظامين على الرفض لا يُثبت الكتابة
   const refused = Object.values(l.sessions).flatMap((s) => Object.keys(s?.errors?.default?.messages ?? {}))

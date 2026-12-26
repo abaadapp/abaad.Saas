@@ -38,7 +38,7 @@ export async function createBaseline() {
 const STAMP = `select string_agg(c.key, ',' order by c.key) as s from cache c left join fnd_base.cache b on b.key = c.key where c.key like '%live-stamp%' and b.value is distinct from c.value`
 const { runScenario: run } = await patched('scenario.mjs', [
   // `replay`: جوابُ Laravel محفوظٌ من تشغيلٍ سابق — لطفرات Node وحدها (c7/mutate.mjs)
-  ['{ mutate, afterNode, baseDump } = {}', '{ mutate, afterNode, baseDump, record, replay, jarFor } = {}'],
+  ['{ mutate, afterNode, baseDump, kept } = {}', '{ mutate, afterNode, baseDump, kept, record, replay, jarFor } = {}'],
   ['const jar = await jarOf(def.actor)', 'const jar = await jarFor(def.actor)'],
   ["for (const side of ['laravel', 'node']) {", "for (const side of replay ? ['node'] : ['laravel', 'node']) {"],
   // ختمُ LiveStamp (جدول cache مستثنى من فرق القاعدة)، و`invariant`: تزامنٌ قسمتُه غير حتميّة تُقارَن خاصّيّتُه النهائيّة لا صفوفُه
@@ -48,7 +48,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
   // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق (بمضيفٍ واحد)
   // نصوصُ الأخطاء لا مفاتيحُها وحدها، وخطأُ القاعدة منها: Laravel المُصلَح يقول «أعد المحاولة» (Refusal)
-  ['return { errors: textsOf(messages), toast: r.toast ?? null }', "return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))), toast: r.toast ?? null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
+  ['return { errors: textsOf(messages), toast: r.toast ?? null, old: r._old_input ?? null, keys: Object.keys(r).filter((k) => !/^(_|login_|password_hash_|errors$|toast$)/.test(k)).sort() }', "return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))), toast: r.toast ?? null, session: Object.fromEntries(Object.entries({ ...r, ...(r._previous?.url ? { _previous: { ...r._previous, url: r._previous.url.replace(N, L) } } : {}), _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
   // قوائمُ بلا ORDER BY في Laravel: مجموعةٌ لا ترتيب (unordered.mjs)
   ['if (a.parallel) { // ترتيب', "for (const r of pairs.flat()) asSets(r)\n    if (a.parallel) { // ترتيب"],
   // المبلغُ «#» كان بكسرٍ أو بلا كسر: إضافةُ 20.5 ثمّ 35 تمرّ بـ20.5، والعكسُ يمرّ بـ35 — بحسب من سبق

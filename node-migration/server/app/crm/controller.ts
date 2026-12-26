@@ -12,10 +12,7 @@ import { back, platform, type Handler, type Reply } from '../platform_accounts/h
 import { castDate, DateTime, invalid, json, NotFound, now, num, routeUrl, stamp, str, trim, truthy, type P, type Row } from '../platform_accounts/support/ctx.js'
 import * as Signup from '../platform_accounts/support/signup.js'
 import { minute, pageOf } from '../platform_accounts/support/views.js'
-import { throttled } from '../pos/http.js'
 import { intParam } from '../pos/support/int_param.js'
-import { resolveLaravelAuth } from '../t4/session.js'
-import { csrfOk } from '../t4/session_write.js'
 import { strOf } from '../t12/businesses.js'
 import type { Ent } from '../t12/query.js'
 import { paginateBag, queryBag } from '../t12/shared.js'
@@ -199,11 +196,9 @@ export default class CrmController {
   convert(ctx: HttpContext) { return platform(ctx, convert) }
   storeTask(ctx: HttpContext) { return platform(ctx, storeTask, 'sales') }
   updateTask(ctx: HttpContext) { return platform(ctx, updateTask, 'sales') }
-  /** ‎throttle:10,1‎ بعد الرمز والدخول وقبل الدور، كما ترتّبها Laravel */
+  /** و‎throttle:10,1‎ من سلسلة المنصّة نفسها (platform_accounts/http.ts): عدُّه هنا أيضًا كان يُنصّفه */
   async send(ctx: HttpContext) {
     ctx.response.header('cache-control', 'no-cache, private')
-    const { user, session } = await resolveLaravelAuth(ctx.request.header('cookie'))
-    if (user && csrfOk(ctx, session) && (await throttled(ctx, Number(user.id), [10, '']))) return
     return platform(ctx, send, 'sales')
   }
 }

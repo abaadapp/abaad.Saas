@@ -2,7 +2,7 @@
 import { RealAttachment } from '../attachment.js'
 import { type RuleSet } from '../rule_set.js'
 
-/** Admin\ExpenseController@store#1 — app/Http/Controllers/Admin/ExpenseController.php:228 */
+/** Admin\ExpenseController@store#1 — app/Http/Controllers/Admin/ExpenseController.php:229 */
 export const store = (): RuleSet => ({
   rules: {
     type: ['required', 'string', 'max:255'],
@@ -41,7 +41,7 @@ export const store = (): RuleSet => ({
   },
 })
 
-/** Admin\ExpenseController@markPaid#1 — app/Http/Controllers/Admin/ExpenseController.php:716 */
+/** Admin\ExpenseController@markPaid#1 — app/Http/Controllers/Admin/ExpenseController.php:717 */
 export const markPaid = (): RuleSet => ({
   rules: {
     method: ['nullable', 'string', 'in:"نقدي","بطاقة","تحويل بنكي"'],
@@ -49,7 +49,7 @@ export const markPaid = (): RuleSet => ({
   },
 })
 
-/** Admin\ExpenseController@correction#1 — app/Http/Controllers/Admin/ExpenseController.php:921 */
+/** Admin\ExpenseController@correction#1 — app/Http/Controllers/Admin/ExpenseController.php:922 */
 export const correction = (): RuleSet => ({
   rules: {
     correction: ['nullable', 'string', 'in:"current","original"'],

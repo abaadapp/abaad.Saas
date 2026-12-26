@@ -28,7 +28,7 @@ try {
   left.sort((a, b) => a.n - b.n)
   const lane = async (queue) => {
     while (queue.length) await new Promise((done, no) => {
-      const p = spawn('node', ['--max-old-space-size=1200', resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants', ...kinds], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
+      const p = spawn('node', [`--max-old-space-size=${process.env.C11_HEAP ?? 1200}`, resolve(POC, 'c11/vectors.mjs'), '--replay', '--mutants', ...kinds], { env: { ...process.env, C11_SRC: COPY }, stdio: ['pipe', 'pipe', 'inherit'] })
       let on = null, buf = '', timer, stopped = false
       // طفرةٌ تدور بلا نهاية (لا نبضةَ منها): قُتلت، ويُستأنف بما بعدها
       const watch = () => { clearTimeout(timer); timer = setTimeout(() => { if (on !== null) { verdict.set(on, 'killed (لا ينتهي)'); queue.splice(0, queue.indexOf(on) + 1) } stopped = true; p.kill('SIGKILL') }, on === null ? 120000 : 40000) }

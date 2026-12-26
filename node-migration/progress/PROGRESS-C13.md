@@ -1,11 +1,11 @@
 # PROGRESS C13 — integration and verification
 
-1. **Updated:** 2026-12-24 17:55 UTC · head: last commit of `migration/integration`.
-2. **Done (verified):** round 7 complete: 885 of 1,016 rows with code, **6 strictly complete** with security headers compared. Results: `INTEGRATION-REPORT.md`.
-3. **In progress · Next:** round 8 on `df5e07d87` runs in five slots; round 9 is merged (all branches, the last 72 routes included) and waits for its gate.
-4. **Not complete / debt:** nothing is ported here. Assembled from slots. Not traced: two c10 cases, one c6 `sign/` case, one c14 flash, one c15 check. `c13/mutated.json` rests on the owners' own reports.
+1. **Updated:** 2026-12-26 05:40 UTC · head: last commit of `migration/integration`.
+2. **Done (verified):** **958 of 1,016 strictly complete** (round 13: 644). #490, #491, #492 and #493 are merged and deployed with the owner's approval; their Node halves are here. Results: `READINESS-REPORT.md`, `mutation/STOCK-TRANSFERS.md`.
+3. **In progress · Next:** nothing runs. The joint run (43 steps on `e521ae128`) is closed and the standalone package is built from `390c3a2d5`. Next steps are the owner's decisions in `READINESS-REPORT.md` §4.
+4. **Not complete / debt:** the joint run is one commit on five slots, seven steps in a rerun. `c13/mutated.json` rests on the owners' own reports. no row waits for a mutation run any more.
 5. **Measured speed:** wall time per step in the report.
 6. **Findings in Laravel:** C13-1 in `docs/LARAVEL-DIFFERENCES.md` (false refusal, no money effect).
-7. **Needs from others / questions for the coordinator:** "Decisions I need" in the report.
+7. **Needs from others:** conditions before production in `READINESS-REPORT.md` §4.
 8. **Hooks needed in shared files:** none; this branch is where they are applied.
-9. **Ported services:** none.
+9. **Ported services:** `images:optimize`, the shop archive's workbook, request limits.

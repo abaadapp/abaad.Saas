@@ -12,5 +12,8 @@ for (const [f, t] of src) { let i = 0; while ((i = t.indexOf('R.call(', i)) >= 0
 // وكلُّ نوعِ تحويلٍ (casts) في نموذجٍ مولَّد تعرفه المكتبة: نوعٌ مجهولٌ يرمي عند أوّل متجرٍ له صفٌّ فيه
 const known = new Set([...readFileSync(`${G}runtime/eloquent.ts`, 'utf8').split('private cast(')[1].split('\n  }\n')[0].matchAll(/case '([\w\\]+)'/g)].map((m) => m[1])), classes = new Set(src.map(([f]) => f.replace('.ts', '')))
 for (const [f, t] of src) for (const m of (/^ {4}casts: \{([\s\S]*?)\n? *\},/m.exec(t)?.[1] ?? '').matchAll(/(\w+): '([^']+)'/g)) { const k = m[2].split(':')[0]; if (!known.has(k) && !classes.has(k.split(/\\+/).pop())) (miss.get('cast ' + k) ?? miss.set('cast ' + k, new Set()).get('cast ' + k)).add(f) }
+// وكلُّ قالبٍ يُسمّى في الشيفرة مولَّد: صفحةُ «النتائج كبيرة جدًّا» لم تكن، فكان تقريرٌ فوق 3000 صفٍّ يسقط بـ500
+const views = new Set(readdirSync(`${G}generated/views`).map((f) => f.replace('.ts', '').replaceAll('__', '.')))
+for (const [f, t] of src) for (const m of t.matchAll(/(?:view|render|make)\w*\(\s*['"]((?:[a-z0-9-]+\.)+[a-z0-9_-]+)['"]/g)) if (!views.has(m[1])) (miss.get('view ' + m[1]) ?? miss.set('view ' + m[1], new Set()).get('view ' + m[1])).add(f)
 for (const [n, f] of miss) console.log(`✗ ${n}  ← ${[...f].slice(0, 4).join(' ')}`)
 console.log(`C15-LINT ${miss.size ? 'FAIL ' + miss.size : 'ok'}`); process.exit(miss.size ? 1 : 0)

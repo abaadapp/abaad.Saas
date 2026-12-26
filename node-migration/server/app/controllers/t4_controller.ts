@@ -284,17 +284,6 @@ export default class T4Controller {
   }
 
   /** RouteGroupController: مجموعةٌ مجهولة 404 (abort_unless COVERS)؛ غير الضيف يلزمه دخول 401؛ «all» لمدير المنصّة أو جلسة الدعم وحدهما 403 */
-  async routeGroup(ctx: HttpContext) {
-    const group = String(ctx.params.group)
-    if (!['all', 'merchant', 'pos', 'guest'].includes(group)) return ctx.response.status(404).send('Not Found')
-    if (group !== 'guest') {
-      const a = await resolveLaravelAuth(ctx.request.header('cookie'))
-      if (!a.user) return ctx.response.status(401).send('Unauthorized')
-      if (group === 'all' && a.user.role !== 'super_admin' && !Object.hasOwn(a.session ?? {}, 'impersonator_id')) return ctx.response.status(403).send('')
-    }
-    return { group, routes: routesFor(group) }
-  }
-
   /** قرارات AdonisJS لكل مستخدم — تُقارَن بملفّ الحَكَم (oracle-users.json) */
   async decisions() {
     const out: Record<string, any> = {}

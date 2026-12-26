@@ -52,7 +52,7 @@ async function send(baseUrl, step, dflt, prev = []) {
   if (step.ask) step = { ...step, body: await step.ask(q) }
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
   if (step.run === 'fulfil') { // الأمرُ المجدول نفسُه هناك، والدالّةُ المولَّدة هنا
-    const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'store:fulfil-paid-intents'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c9/fulfil.mjs'], { cwd: POC, encoding: 'utf8' })
+    const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'store:fulfil-paid-intents'], { cwd: POC, encoding: 'utf8', env: { ...process.env, ...step.env } }) : spawnSync('node', ['c9/fulfil.mjs'], { cwd: POC, encoding: 'utf8', env: { ...process.env, ...step.env } })
     if (out.status) throw new Error(out.stdout.slice(-800) + out.stderr.slice(-800))
     return { status: 0, page: null, headers: {}, location: null, text: out.stdout.trim().split('\n').at(-1).trim() }
   }
@@ -63,6 +63,8 @@ async function send(baseUrl, step, dflt, prev = []) {
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
+/** نصُّ عطب الشبكة نصُّ مكتبةٍ لا نصُّنا (الفرق ج): cURL هناك وfetch هنا */
+const wire = (x) => JSON.parse(JSON.stringify(x).replace(/cURL error \d+: [^"]*|fetch failed/g, '«عطبُ شبكة»').replace(/\bweb-(\d+)-[a-z0-9]{18}\b/g, 'web-$1-«r»' /* مرجعُ الدفعة العشوائيّ في نصّ السجلّ */))
 export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
@@ -79,7 +81,7 @@ export async function side(baseUrl, def) {
   }
   const sessions = {}
   for (const who of new Set(def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as ?? def.as))) if (who) sessions[who] = await kept(await actor(who))
-  return { replies, between, sessions, rows: await delta(), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: (await calls()).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { replies, between, sessions, rows: wire(await delta()), raw: state.raw(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: JSON.parse(JSON.stringify(await calls()).replace(/(abaad_offer_\d+_)[a-z0-9]{10}/g, '$1«r»')).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
 export const alike = (a, b) => {
@@ -115,6 +117,8 @@ async function once(def, kept) {
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
     for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node))) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
+  // طلبان معًا في جلسةٍ واحدة: رسالةُ آخرِ من حفظ تبقى. تُقبل إحدى الرسائل المسمّاة في السيناريو (بنوعها) وحدَها، وما سواها من الجلسة يُقارَن كما هو
+  for (const x of def.lastSaid ? [l, n] : []) for (const v of Object.values(x.sessions)) if (v?.toast && def.lastSaid.some(([msg, type]) => new RegExp(`^${msg}$`).test(v.toast.msg) && v.toast.type === type)) v.toast = { msg: '«رسالةُ أحد المتزامنين»', type: '' }
   if (!def.anyOrder) { eq('الجلسة', l.sessions, n.sessions); l.between.forEach((s, i) => eq(`الجلسة بعد الخطوة ${i}`, s, n.between[i])) }
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)
   // سيناريو يُراد به كتابةٌ ولم تقع في Laravel لا يثبت شيئًا

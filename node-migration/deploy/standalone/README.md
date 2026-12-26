@@ -1,13 +1,13 @@
 # نسخةُ Node.js لخادم اختبارٍ مستقلّ
 
-نسخةٌ تعمل وحدها: **بلا PHP وبلا Laravel**. بياناتُها اصطناعيّةٌ كلُّها (5 متاجر و19 مستخدمًا على نطاق `poc.test`). **للاختبار، لا للإنتاج:** الجولةُ 9 من المقارنة الشاملة لم تكتمل. البصمةُ في `SOURCE_COMMIT`.
+نسخةٌ تعمل وحدها: **بلا PHP وبلا Laravel**. بياناتُها اصطناعيّةٌ كلُّها (5 متاجر و19 مستخدمًا على نطاق `poc.test`). **للاختبار، لا للإنتاج:** ما ثبت من التطابق وما بقي في `progress/READINESS-REPORT.md` (الجولة 13). البصمةُ في `SOURCE_COMMIT`.
 
 ## ما يلزم على الخادم
 
 | | |
 |---|---|
 | النظام | Linux x86-64، ‏glibc ‏2.31 فما فوق (Ubuntu 22.04 أو 24.04) |
-| الذاكرة | 2GB فما فوق (الخادمُ ≈ 220MB، ويزيد Chromium عند رسم PDF) |
+| الذاكرة | 4GB، ومعها 2GB مبادلة (swap). الخادمُ ≈ 280MB، وتقريرُ PDF من 3,000 صفّ يرفعه مع المتصفّح إلى 1.07GB؛ والعاملُ يرسم في عمليّته. ورقةٌ واحدةٌ في المرّة (`ABAAD_PDF_PARALLEL=1`) |
 | القرص | 3GB |
 | PostgreSQL | 16، على الجهاز نفسه |
 | Chromium | لملفّات PDF: `chromium` أو `google-chrome` |
@@ -28,7 +28,19 @@ cd /opt/abaad-node-test && sudo PSQL_ADMIN="sudo -u postgres psql" bash setup.sh
 ينشئ `setup.sh` قاعدةً ودورًا جديدين باسم `abaad_node_test`، ويولّد المفاتيحَ وكلمةَ المرور على الخادم. يرفض أن يكتب فوق قاعدةٍ موجودة، ويرفض قاعدةً فيها بريدٌ حقيقيّ.
 
 ```bash
-sudo cp abaad-node-test.service /etc/systemd/system/ && sudo systemctl enable --now abaad-node-test
+sudo cp abaad-node-test*.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now abaad-node-test
+```
+
+المجدولُ وعاملُ الطابور وحدتان منفصلتان، لا تعملان حتّى تُفعَّلا:
+
+```bash
+sudo systemctl enable --now abaad-node-test-scheduler abaad-node-test-worker
+```
+
+يرفضان البدءَ إن كانت البيئةُ `production`، أو القاعدةُ `abaad`، أو كان البريدُ أو Meta يصلان إلى خارج الجهاز. وما يفعلانه في `journalctl -u abaad-node-test-scheduler -u abaad-node-test-worker`. وأمرٌ واحد باليد:
+
+```bash
+sudo -u abaadtest bash start.sh run payment-links:expire
 ```
 
 ```bash
@@ -47,9 +59,9 @@ sudo -u abaadtest bash start.sh check
 
 | | السبب |
 |---|---|
-| المهامُّ المجدولة والطابور | لا مُدخلَ لهما في Node، والمجدولُ متوقّفٌ بقرار المالك. ما يُدرَج في `jobs` يبقى فيه |
-| أربعُ رسائل واتساب (ردُّ المبيعات والدعم، عرضُ التسجيل، فاتورةُ المنصّة) | لم تُنقل: 501 |
-| الأرشيفُ وبعضُ مستندات المنصّة خارج الطلب | ما زالت تُرسم بـPHP |
+| `purge:check` ومهمّةُ `PurgeBusiness` (الحذفُ النهائيُّ لمتجر) | مطفأٌ بقرار المالك، ولم يُنقل. المهمّةُ تبقى في الطابور |
+| القرصُ البعيد (S3) للأرشيف والنسخ | لا عميلَ له في Node: الأرشيفُ يُقال إنّه فشل، والنسخةُ المحلّيّة تُكتب |
+| جردُ الصور ونقلُ مراجعها (`images:optimize` بلا `--apply` أو `--backlog`) | أداةٌ بيدٍ، تبقى في Laravel |
 | «تذكّرني» في الصندوق `/pos` بعد انتهاء الجلسة | يُحال إلى Laravel؛ ادخل من جديد |
 
 ## الإيقافُ والإزالة

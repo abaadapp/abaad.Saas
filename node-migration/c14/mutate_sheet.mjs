@@ -67,6 +67,12 @@ const MUTANTS = [
   [X, 'if (bounds.broken) throw', 'if (false) throw'],
   [X, 'tables.findLast((t) => t.formulas.size > 0) ??', ''],
   [X, 'if (width * height > 8_000_000) throw', 'if (false) throw', 'خانةٌ فارغة في آخر الجدول تُنفد ذاكرةَ PHP (500)، فلا ناتجَ يُقارَن: يُردّ الملفُّ في Node برسالته'],
+  // الأنواعُ النادرة (C13)
+  [X, "if (v !== null && isNumericText(v)) return toNumber(v)\n      if (type === 'd'", "if (type === 'd'"],
+  [X, "if (type === 'd' && v) return serial(v)", "if (type === 'x' && v) return serial(v)"],
+  [X, "if (type === 'f') return text(v ?? '')", "if (type === 'f') return text(v ?? 'x')"],
+  [X, "if (type === 'null') return null", "if (type === 'null') return ''"],
+  [X, "if (type !== '' && type !== 'n') throw new Unreadable(`Invalid datatype ${type}`)", ''],
   [X, 'book.sheets.map((s) => table(', 'book.sheets.slice(0, 1).map((s) => table('],
 ]
 const src = resolve(POC, 'server/app/products'), at = (dir, f) => resolve(dir, 'support/sheet', f)

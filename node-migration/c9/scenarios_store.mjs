@@ -44,6 +44,6 @@ export default (id) => {
   const P = '/admin/website/store'
   add('نشر', 'admin_e', [post(`${P}/publish`, { note: ' ملاحظة ' }), post(`${P}/publish`)]); add('نشرٌ بمراجعةٍ قديمة', 'admin_e', post(`${P}/publish`, { revision: 1 })); add('نشرٌ بالمراجعة', 'admin_e', post(`${P}/publish`, { revision: 2, note: 'ن'.repeat(300) }))
   add('تراجع', 'admin_e', [post(`${P}/discard`), post(`${P}/discard`)]); add('استرجاع', 'admin_e', post(`${P}/restore/${id.v1}`)); add('استرجاعُ نشرةٍ لغيره', 'admin_a', post(`${P}/restore/${id.v1}`)); add('نشرٌ لغير القالب', 'admin_b', [post(`${P}/publish`), post(`${P}/discard`)]); add('نشرٌ بلا مسودات', 'admin_e', post(`${P}/publish`), { before: noDrafts })
-  add('نشرٌ بلا صلاحية', 'c9_web', post(`${P}/publish`)); add('نشران معًا', 'admin_e', { parallel: [post(`${P}/publish`), post(`${P}/publish`)] })
+  add('نشرٌ بلا صلاحية', 'c9_web', post(`${P}/publish`)); add('نشران معًا', 'admin_e', { parallel: [post(`${P}/publish`), post(`${P}/publish`)] }, { lastSaid: [['الموقع محدّث', 'info'], ['نُشر متجرك — نشرة \\d+', 'success']] })
   return out
 }

@@ -18,7 +18,7 @@ import { User } from './generated/classes/User.js'
 import { EngineBusy } from './engine/engine.js'
 import './draw.js'
 import { LiveStamp } from './generated/classes/LiveStamp.js'
-import { throttled } from './throttle.js'
+import { exceeded } from './throttle.js'
 import { fromJs, PhpError, s } from './runtime/core.js'
 import { ctx, withCtx, type Ctx } from './runtime/ctx.js'
 import { HttpException, View } from './runtime/facades.js'
@@ -37,7 +37,7 @@ export type Args = (ctx: HttpContext, req: Req) => any[]
 export type Reader = { user: Record<string, any> | null; session: Record<string, any>; query: Entered['query']; c: { bid: number; locale: string }; cookies?: Record<string, string>; attributes?: Record<string, any> }
 /** يشغّل فعلًا مولَّدًا ويرسل ردَّه */
 export async function perform(http: HttpContext, e: Reader, controller: () => Promise<any>, method: string, args: Args) {
-  const req = new Req(fromJs(e.query), e.cookies ?? {}, http.request.url(), http.request.ip(), http.params, http.route?.name ?? null, http.request.headers())
+  const req = new Req(fromJs(e.query), e.cookies, http.request.url(), http.request.ip(), http.params, http.route?.name ?? null, http.request.headers())
   for (const [k, v] of Object.entries(e.attributes ?? {})) req.attributes.set(k, v)
   // نظيرُ LiveStamp::observe (DB::listen): جدولٌ هادئٌ لا يحرّك الختم، وبلا متجرٍ لا يحرّكه إلّا ما يمسّ رقمًا
   let wrote = false
@@ -116,7 +116,7 @@ export const platform = (name: string, kind: Kind, controller: () => Promise<any
 /** رابطٌ عامّ برمز: لا دخول، وعدّادٌ لكلّ عنوان. ولا تُنشأ جلسةٌ لزائرٍ ينزّل ملفًّا */
 export const shared = (max: number, prefix: string, controller: () => Promise<any>, method: string, args: Args, cookies: string[] = []) => async (http: HttpContext) => {
   const a = await resolveLaravelAuth(http.request.header('cookie'))
-  if (await throttled(http, a.user?.id, max, prefix)) return
+  if (await exceeded(http, a.user?.id, max, prefix)) return refused(http, new Abort(429, wantsJson(http) ? 'Too Many Attempts.' : ''))
   const plain = Object.fromEntries(cookies.map((n) => [n, decryptLaravelCookie(n, a.cookies[n], appKey)]).filter(([, v]) => v !== null))
   try {
     return await perform(http, { user: a.user, session: a.session, query: queryOf(http), cookies: plain, c: { bid: Number(a.user?.business_id ?? 0), locale: await localeFor(a.user, a.session) } }, controller, method, args)

@@ -40,9 +40,24 @@ return R.call(this, "belongsToMany", ["App\\Models\\CustomerInvoice", "customer_
 return R.call(R.call(this, "hasMany", ["App\\Models\\OrderItem"]), "orderBy", ["id"]);
   }
 
+  scopeAwaitingPreparation($query: any): any {
+
+return R.call(R.call($query, "toPrepare", []), "whereNotIn", ["status", OrderStatus.CLOSED]);
+  }
+
+  scopeOverdue($query: any): any {
+
+return R.call(R.call($query, "awaitingPreparation", []), "where", ["scheduled_for", "<", F.now()]);
+  }
+
   scopeSold($query: any): any {
 
 return R.call(R.call($query, "where", ["is_held", false]), "where", ["status", "!=", Order.CANCELLED]);
+  }
+
+  scopeToPrepare($query: any): any {
+
+return R.call(R.call($query, "where", ["is_held", false]), "where", [(($w: any): any => R.call(R.call($w, "whereNotNull", ["scheduled_for"]), "orWhereNotNull", ["fulfillment_type"]))]);
   }
 }
 R.register(Order)

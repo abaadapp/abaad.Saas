@@ -119,7 +119,7 @@ export async function orderManyFor(x: P, business: Row, items: Item[], by: By): 
     if (paid.length) {
       const english = (await paperLanguage(x)) === 'en'
       invoice = await x.create('invoices', {
-        number: await nextNumber(x), business_id: business.id, plan_id: null, amount: round3(paid.reduce((s, o) => s + num(o.row.amount), 0)), issued_at: stamp(), status: B.UNPAID, kind: B.KIND_ADDON,
+        number: await nextNumber(x, business.id), business_id: business.id, plan_id: null, amount: round3(paid.reduce((s, o) => s + num(o.row.amount), 0)), issued_at: stamp(), status: B.UNPAID, kind: B.KIND_ADDON,
         note: mbSub(paid.map((o) => o.addon.name + (Number(o.row.quantity) > 1 ? ' × ' + o.row.quantity : '')).join('، '), 160),
       })
       const cycles = [...new Set(paid.map((o) => o.row.cycle))], lines: Line[] = []
@@ -139,7 +139,7 @@ async function paperLine(x: P, order: Row, addon: Row, english: boolean): Promis
 async function issueInvoice(x: P, order: Row, amount: number): Promise<Row> {
   const addon = await addonOf(x, order), renewal = order.kind === O.KIND_RENEWAL
   const invoice = await x.create('invoices', {
-    number: await nextNumber(x), business_id: order.business_id, plan_id: null, amount, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_ADDON,
+    number: await nextNumber(x, order.business_id), business_id: order.business_id, plan_id: null, amount, issued_at: stamp(), status: B.UNPAID, kind: B.KIND_ADDON,
     note: mbSub(addon.name + (Number(order.quantity) > 1 ? ' × ' + order.quantity : '') + ' — ' + cycleLabel(order.cycle) + (renewal ? ' (تجديد)' : ''), 160),
   })
   return freeze(x, invoice, renewal ? 'addon_renewal' : 'addon', [await paperLine(x, order, addon, (await paperLanguage(x)) === 'en')], order.cycle)

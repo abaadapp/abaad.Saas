@@ -15,5 +15,9 @@
   "App\\Support\\Demo::salesTrend:3447": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
   "App\\Support\\Demo::salesTrend:3449": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
   "App\\Support\\Demo::salesTrend:3450": "على PostgreSQL وحده: الفرعُ لمحرّك قاعدةٍ آخر لا يُستعمل هنا ولا في الإنتاج",
-  "App\\Support\\Platform\\PlatformPaper::data:286": "المتبقّي صفرٌ أو أقلّ: الفرعُ الآخر يكتب الإجماليَّ نفسَه"
+  "App\\Support\\Platform\\PlatformPaper::data:286": "المتبقّي صفرٌ أو أقلّ: الفرعُ الآخر يكتب الإجماليَّ نفسَه",
+  "App\\Support\\ReportingPeriod::firstYear:677": "الذاكرةُ المؤقّتة لا تُقرأ في أوراق Node (Cache.get يعود فارغًا): الفرعان كلاهما readFirstYear من القاعدة",
+  "App\\Support\\ReportingPeriod::label:521": "الفرعُ الذي يليه Demo::rangeLabel(all) يعيد «كل الفترات» نفسَها، بلا تاريخ",
+  "App\\Support\\Search::engine:315": "الاستعلامان يعطيان الوصلةَ والقواعدَ نفسَها: Eloquent يمرّر getGrammar وgetConnection إلى ما تحته",
+  "App\\Support\\Store\\GiftCardProduct::cardLine:180": "الصنفُ المحمَّل والمقروءُ برقمه صفٌّ واحد في الطلب نفسه، وغيرُ المحمَّل يُقرأ في الحالين. وصنفُ متجرٍ آخر يكشفه السطر 181"
 }

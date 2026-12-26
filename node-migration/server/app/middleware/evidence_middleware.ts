@@ -19,15 +19,21 @@ export default class EvidenceMiddleware {
       status = Number(e?.status) || 500
       throw e
     } finally {
-      try {
-        const h = ctx.response.getHeader('x-t5-not-ported')
-        let why: string | null = h ? decodeURIComponent(String(h)) : null
-        if (status === 501 && !why) {
-          const b: any = (ctx.response as any).getBody?.()
-          why = typeof b === 'string' ? b.slice(0, 240) : '501'
-        }
-        appendFileSync(file, JSON.stringify({ m: ctx.request.method(), p: ctx.route?.pattern ?? null, s: status, why }) + '\n')
-      } catch {}
+      note(ctx, ctx.route?.pattern ?? null, status)
     }
   }
+}
+/** سطرُ دليلٍ واحد. يناديه أيضًا وسيطُ النطاقات (website/front/door.ts): ما يخدمه بمضيفه لا يبلغ جدولَ المسارات */
+export function note(ctx: HttpContext, pattern: string | null, status = ctx.response.getStatus()): void {
+  const file = process.env.MANIFEST_EVIDENCE_FILE
+  if (!file) return
+  try {
+    const h = ctx.response.getHeader('x-t5-not-ported')
+    let why: string | null = h ? decodeURIComponent(String(h)) : null
+    if (status === 501 && !why) {
+      const b: any = (ctx.response as any).getBody?.()
+      why = typeof b === 'string' ? b.slice(0, 240) : '501'
+    }
+    appendFileSync(file, JSON.stringify({ m: ctx.request.method(), p: pattern, s: status, why }) + '\n')
+  } catch {}
 }

@@ -32,6 +32,9 @@ class AccountRecoveryTest extends TestCase
 
     private User $owner;
 
+    /** @var array<int, string> */
+    private array $tokens = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -76,9 +79,17 @@ class AccountRecoveryTest extends TestCase
 
     private function startFor(User $user): PasswordRecoveryChallenge
     {
-        $this->post(route('recovery.start'), ['email' => $user->email]);
+        $to = (string) $this->post(route('recovery.start'), ['email' => $user->email])->headers->get('Location');
+        $challenge = PasswordRecoveryChallenge::where('user_id', $user->id)->latest('id')->firstOrFail();
+        $this->tokens[$challenge->id] = basename($to);
 
-        return PasswordRecoveryChallenge::where('user_id', $user->id)->latest('id')->firstOrFail();
+        return $challenge;
+    }
+
+    /** الرمزُ من الرابط كما يحمله المتصفّح — وفي القاعدة بصمتُه وحدها */
+    private function token(PasswordRecoveryChallenge $challenge): string
+    {
+        return $this->tokens[$challenge->id];
     }
 
     /* ========================= الحالة أ: بريدٌ موثّق ========================= */
@@ -112,12 +123,12 @@ class AccountRecoveryTest extends TestCase
         $challenge = $this->startFor($this->owner);
 
         $this->post(route('recovery.check'), [
-            'challenge' => $challenge->token,
+            'challenge' => $this->token($challenge),
             'code' => $this->codeFromMail(),
-        ])->assertRedirect(route('recovery.password', ['challenge' => $challenge->token]));
+        ])->assertRedirect(route('recovery.password', ['challenge' => $this->token($challenge)]));
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token,
+            'challenge' => $this->token($challenge),
             'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ])->assertRedirect(route('login'));
@@ -131,7 +142,7 @@ class AccountRecoveryTest extends TestCase
     {
         $challenge = $this->startFor($this->owner);
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => '000000'])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => '000000'])
             ->assertSessionHasErrors('code');
 
         $this->assertFalse($challenge->fresh()->canSetPassword());
@@ -145,7 +156,7 @@ class AccountRecoveryTest extends TestCase
         PasswordRecoveryOtp::where('challenge_id', $challenge->id)
             ->update(['expires_at' => now()->subMinute()]);
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $code])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $code])
             ->assertSessionHasErrors('code');
     }
 
@@ -154,12 +165,12 @@ class AccountRecoveryTest extends TestCase
         $challenge = $this->startFor($this->owner);
         $code = $this->codeFromMail();
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $code]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $code]);
 
         // نفس الرمز مرّةً ثانية — على محاولةٍ جديدة
         $second = $this->startFor($this->owner);
 
-        $this->post(route('recovery.check'), ['challenge' => $second->token, 'code' => $code])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($second), 'code' => $code])
             ->assertSessionHasErrors('code');
     }
 
@@ -193,7 +204,7 @@ class AccountRecoveryTest extends TestCase
         $challenge = $this->startFor($this->owner);
         $code = $this->codeFromMail();
 
-        $props = $this->get(route('recovery.verify', ['challenge' => $challenge->token]))
+        $props = $this->get(route('recovery.verify', ['challenge' => $this->token($challenge)]))
             ->viewData('page')['props'];
 
         $this->assertStringNotContainsString($code, json_encode($props));
@@ -209,11 +220,11 @@ class AccountRecoveryTest extends TestCase
         $code = $this->codeFromMail();
 
         for ($i = 0; $i < 5; $i++) {
-            $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => '111111']);
+            $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => '111111']);
         }
 
         // والرمز الصحيح نفسه لم يعد يعمل
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $code])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $code])
             ->assertSessionHasErrors('code');
 
         $this->assertFalse($challenge->fresh()->canSetPassword());
@@ -229,15 +240,15 @@ class AccountRecoveryTest extends TestCase
         $this->travel(61)->seconds();
         Mail::fake();
 
-        $this->post(route('recovery.resend'), ['challenge' => $challenge->token])->assertRedirect();
+        $this->post(route('recovery.resend'), ['challenge' => $this->token($challenge)])->assertRedirect();
         $second = $this->codeFromMail();
 
         $this->assertNotSame($first, $second);
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $first])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $first])
             ->assertSessionHasErrors('code');
 
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $second])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $second])
             ->assertSessionHasNoErrors();
     }
 
@@ -246,7 +257,7 @@ class AccountRecoveryTest extends TestCase
     {
         $challenge = $this->startFor($this->owner);
 
-        $this->post(route('recovery.resend'), ['challenge' => $challenge->token])
+        $this->post(route('recovery.resend'), ['challenge' => $this->token($challenge)])
             ->assertSessionHasErrors('code');
 
         Mail::assertSentCount(1);
@@ -260,7 +271,7 @@ class AccountRecoveryTest extends TestCase
         $challenge = $this->startFor($this->owner);
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token,
+            'challenge' => $this->token($challenge),
             'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ])->assertSessionHasErrors('password');
@@ -272,15 +283,15 @@ class AccountRecoveryTest extends TestCase
     public function test_the_authorization_is_one_time(): void
     {
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'first-password-1',
+            'challenge' => $this->token($challenge), 'password' => 'first-password-1',
             'password_confirmation' => 'first-password-1',
         ])->assertRedirect(route('login'));
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'second-password-2',
+            'challenge' => $this->token($challenge), 'password' => 'second-password-2',
             'password_confirmation' => 'second-password-2',
         ])->assertSessionHasErrors('password');
 
@@ -291,14 +302,14 @@ class AccountRecoveryTest extends TestCase
     public function test_the_authorization_expires(): void
     {
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
 
         $challenge->fresh()->forceFill([
             'authorized_at' => now()->subSeconds((int) config('recovery.authorization_ttl') + 60),
         ])->save();
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'new-password-9',
+            'challenge' => $this->token($challenge), 'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ])->assertSessionHasErrors('password');
     }
@@ -307,10 +318,10 @@ class AccountRecoveryTest extends TestCase
     public function test_a_weak_password_is_refused(): void
     {
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
 
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'abc', 'password_confirmation' => 'abc',
+            'challenge' => $this->token($challenge), 'password' => 'abc', 'password_confirmation' => 'abc',
         ])->assertSessionHasErrors('password');
 
         $this->assertTrue(Hash::check('old-password', $this->owner->fresh()->password));
@@ -340,9 +351,9 @@ class AccountRecoveryTest extends TestCase
         ]);
 
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'new-password-9',
+            'challenge' => $this->token($challenge), 'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ]);
 
@@ -357,9 +368,9 @@ class AccountRecoveryTest extends TestCase
         $this->owner->forceFill(['remember_token' => 'the-old-remember-token'])->save();
 
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'new-password-9',
+            'challenge' => $this->token($challenge), 'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ]);
 
@@ -382,9 +393,9 @@ class AccountRecoveryTest extends TestCase
         ]);
 
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token, 'password' => 'new-password-9',
+            'challenge' => $this->token($challenge), 'password' => 'new-password-9',
             'password_confirmation' => 'new-password-9',
         ]);
 
@@ -401,11 +412,11 @@ class AccountRecoveryTest extends TestCase
         [, $stranger] = $this->shop('ورد آخر', 'other@abaadapp.om', 'other@gmail.com');
 
         $challenge = $this->startFor($this->owner);
-        $this->post(route('recovery.check'), ['challenge' => $challenge->token, 'code' => $this->codeFromMail()]);
+        $this->post(route('recovery.check'), ['challenge' => $this->token($challenge), 'code' => $this->codeFromMail()]);
 
         // معرّفُ مستخدمٍ آخر مُرسَلٌ مع الطلب — يُتجاهَل، والخادم يقرأ صاحب المحاولة
         $this->post(route('recovery.password.store'), [
-            'challenge' => $challenge->token,
+            'challenge' => $this->token($challenge),
             'user_id' => $stranger->id,
             'business_id' => $stranger->business_id,
             'email' => $stranger->email,
@@ -428,7 +439,7 @@ class AccountRecoveryTest extends TestCase
         Mail::fake();
         $theirs = $this->startFor($stranger);
 
-        $this->post(route('recovery.check'), ['challenge' => $theirs->token, 'code' => $myCode])
+        $this->post(route('recovery.check'), ['challenge' => $this->token($theirs), 'code' => $myCode])
             ->assertSessionHasErrors('code');
 
         $this->assertFalse($theirs->fresh()->canSetPassword());

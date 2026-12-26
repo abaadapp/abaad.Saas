@@ -1,10 +1,10 @@
 // C13 — إشعارا «سُلّمت» و«قُرئت» لرسالةٍ واحدة في اللحظة نفسها: WebhookController::applyStatus يقرأ الصفَّ بلا قفلٍ ثمّ يحفظ، فقد يُكتب الأقدمُ فوق الأحدث. أهو في Laravel نفسه؟
-//   node t11/race.mjs [مرّات]      يعدّ في كلّ نظامٍ كم انتهت «delivered» وقد قُرئت
+//   بعد بذور T11 وخادمَين ببيئة t11/env.sh:  node t11/race.mjs [مرّات]      يعدّ في كلّ نظامٍ كم انتهت «delivered» وقد قُرئت
 import { L, N, db, q } from '../auto/lib.mjs'
 import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-const env = readFileSync(resolve(import.meta.dirname, '../laravel-ref/.env'), 'utf8'), secret = /^META_(?:WHATSAPP_)?APP_SECRET=(.*)$/m.exec(env)?.[1].replace(/^"|"$/g, ''), TIMES = Number(process.argv[2] ?? 60)
+const env = readFileSync(resolve(import.meta.dirname, '../laravel-ref/.env'), 'utf8'), secret = process.env.META_WHATSAPP_APP_SECRET || /^META_(?:WHATSAPP_)?APP_SECRET=(.*)$/m.exec(env)?.[1].replace(/^"|"$/g, ''), TIMES = Number(process.argv[2] ?? 60)
 const [m] = await q("select m.id, m.provider_message_id w, c.phone_number_id p from whatsapp_messages m join whatsapp_connections c on c.id = m.whatsapp_connection_id where m.provider_message_id is not null and c.phone_number_id is not null order by m.id limit 1")
 if (!m || !secret) { console.log('لا رسالةَ في البذور أو لا سرّ: bash t11/run.sh يبذرها'); process.exit(2) }
 const body = (s, t) => JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: 'x', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: m.p }, statuses: [{ id: m.w, status: s, timestamp: t }] } }] }] })

@@ -10,7 +10,7 @@ import { assertTestServer, say, stopper } from './guard.js'
 import { acquireLock } from './laravel_queue.js'
 import { useConfiguredTransport } from './mail.js'
 import { room, turns } from './room.js'
-import { type Entry, SCHEDULE, assertSharedLocks, dueAt, runOwned } from './schedule.js'
+import { type Entry, SCHEDULE, assertSharedLocks, deployHolds, dueAt, runOwned } from './schedule.js'
 import { sweepSessions } from './sweep.js'
 import { commands, nameOf, refusal, whenPasses } from './state.js'
 
@@ -47,6 +47,8 @@ async function one(e: Entry, t: DateTime, owned: Entry[]): Promise<void> {
 }
 /** ما حلّ في دقيقةٍ واحدة: بترتيب الجدول واحدًا بعد واحد، وما وُسم «في الخلفيّة» لا يُنتظر */
 export async function minute(t: DateTime, owned: Entry[], stopped: () => boolean = () => false): Promise<void> {
+  // نشرٌ يبدّل الكود: لا أمرَ ولا شرطٌ يُقرأ (بعضُها يسأل قاعدةً لم تُهاجَر بعد)، وتُسمّى المواعيدُ التي فاتت — كما في DeployHold. وما بدأ النشرُ في أثنائه يُسأل ثانيةً في runOwned
+  if (deployHolds()) { const missed = dueAt(t).filter((e) => owned.includes(e)).map((e) => e.command); if (missed.length) say('held: a deploy is swapping the code', { due: t.toFormat('yyyy-MM-dd HH:mm'), missed }); return }
   const behind: Promise<void>[] = []
   // ليس من جدول Laravel (قرعةٌ هناك): كلَّ ساعةٍ عند الدقيقة 50، بمطالبةٍ كغيره فلا يكنس اثنان
   if (t.minute === 50 && (await acquireLock(db, 'node/sweep-sessions' + t.toFormat('HHmm'), 3600)) !== null) await withCtx(async (x) => { say('sweep', { sessions: await sweepSessions(x) }); return 0 }).catch((e) => say('sweep', { error: String(e?.message ?? e) }))

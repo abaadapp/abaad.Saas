@@ -1,6 +1,6 @@
 // C3 — المُدخلان عمليّتين حقيقيّتين على نسخةٍ من القاعدة: ما يرفضان، وما يفعلان، وكيف يقفان.   node --import …/ts-exec c3/serve.mjs
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { resolve } from 'node:path'
 import { q, db, POC } from '../t2/lib.mjs'
@@ -54,6 +54,19 @@ try {
   for (const at of ['00:39', '00:24']) { await Q('delete from cache_locks'); const s = start('schedule', {}, `2026-03-11 ${at}:57`)
     const done = await s.until(() => s.lines().some((l) => l.event === 'schedule' && l.command === 'customer-invoices:reconcile-loyalty' && l.result === 'ran') || at === '00:24', 15000); if (at === '00:24') await wait(6000); const idle = (await Q(`select count(*)::int n from pg_stat_activity where datname = $1 and state = 'idle in transaction'`, [name]))[0].n
     s.p.kill('SIGTERM'); await Promise.race([s.end, wait(10000)]); ok(`minute ${at.slice(3) === '39' ? 40 : 25}, several conditions in the background: nothing hangs`, done && idle === 0 && s.code === 0 && s.out.includes('scheduler stopped'), `${done} ${idle} ${s.code} ${s.out} ${s.err}`) }
+  // للرجوع: مجدولُ Node قُتل وسط أمر. مطالبتُه وقفلُ تداخله باقيان، فماذا يفعل schedule:run الحقيقيّ في Laravel بعده؟ والأمرُ الذي لم يمسّه Node ضابط
+  { const fake = resolve(POC, 'results', `c3-php-${name}`), log = fake + '.log'; writeFileSync(fake, `#!/bin/sh\nshift\necho "$*" >> "${log}"\n`); chmodSync(fake, 0o755) // لا أمرَ يجري في Laravel: يُكتب سطرُ ما قرّر تشغيلَه
+    const next = (at) => new Promise((done) => { rmSync(log, { force: true }); spawn('php', ['c3/schedule-run.php', at], { cwd: POC, env: { ...base, PHP_BINARY: fake }, stdio: 'ignore' }).on('close', () => done(existsSync(log) && readFileSync(log, 'utf8').includes('finance:post-missing-sales'))) })
+    const cut = async () => { await Q('delete from cache_locks'); await Q('delete from journal_lines'); await Q('delete from journal_entries'); const h = await pool.connect(); await h.query('begin'); await h.query('select id from businesses where id = 1 for update'); const s = start('schedule', {}, '2026-03-11 01:29:57'); const stuck = await s.until(async () => (await Q(`select 1 from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'`, [name])).length > 0); s.p.kill('SIGKILL'); await s.end; await h.query('rollback'); h.release(); return stuck }
+    await Q('delete from cache_locks'); ok('return: Laravel alone runs the 01:30 command (control)', await next('2026-03-11 01:30:20'))
+    ok('return: Node was killed in the middle of it: Laravel does not run it again at the same due time', await cut() && !(await next('2026-03-11 01:30:20')))
+    ok('  nor while the overlap lock of the dead run is there (up to 24 hours), here at the next due time one minute before it ends', await cut() && (await Q('update cache_locks set expiration = expiration + 60 returning key')).length > 0 && !(await next('2026-03-12 01:30:20')))
+    const keys = (await Q('select key from cache_locks')).map((r) => r.key).filter((k) => /schedule-[0-9a-f]{40}$/.test(k)); await Q('delete from cache_locks where key = any($1)', [keys]); ok('  and runs it again once that row alone is removed', keys.length >= 1 && await next('2026-03-12 01:30:20'), keys) }
+  // نشرٌ جارٍ: المجدولُ يسمّي ما فات ولا يطالب به ولا يشغّل، والعاملُ لا يسحب حتى يُحذف الملفّ
+  { const f = resolve(POC, 'results', `c3-hold-${name}`); writeFileSync(f, 'phase: swapping\n'); await Q('delete from cache_locks'); await Q('delete from jobs'); const s = start('schedule', { DEPLOY_HOLD_FILE: f }, '2026-03-11 01:29:57'), w = start('worker', { DEPLOY_HOLD_FILE: f }); await w.saw('worker started'); await php([{ kind: 'lead-mail', id: 9, to: 'x@poc.test', inquiry: LEAD }])
+    const named = await s.saw('held: a deploy is swapping the code', (l) => l.missed.includes('finance:post-missing-sales')); await wait(1500); ok('a deploy is running: the scheduler names what it missed, runs nothing and leaves the due time free', named && !s.out.includes('"event":"schedule"') && (await Q('select 1 from cache_locks')).length === 0, s.out + s.err)
+    ok('  and the worker takes no job', (await Q('select attempts, reserved_at from jobs')).every((r) => r.attempts === 0 && r.reserved_at === null) && (await Q('select 1 from jobs')).length === 1 && w.out.includes('held: a deploy'), w.out); rmSync(f)
+    ok('  the deploy ends: the job is taken', await w.saw('job', (l) => l.result === 'done') && w.out.includes('the deploy is over'), w.out + w.err); s.p.kill('SIGTERM'); w.p.kill('SIGTERM'); await Promise.all([s.end, w.end]) }
   // يقف بعد الجاري لا في وسطه: جلسةٌ تحمل قفلَ المتجر فيقف عليه الأمر، ثمّ SIGTERM، ثمّ تُفلت
   { await Q('delete from cache_locks'); await Q('delete from journal_lines'); await Q('delete from journal_entries'); const h = await pool.connect(); await h.query('begin'); await h.query('select id from businesses where id = 1 for update')
     const s = start('schedule', {}, '2026-03-11 01:29:57'); const blocked = await s.until(async () => (await Q(`select 1 from pg_stat_activity where datname = $1 and wait_event_type = 'Lock'`, [name])).length > 0); s.p.kill('SIGTERM'); await wait(1500)

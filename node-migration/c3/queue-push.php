@@ -13,6 +13,8 @@ $push = function (array $s) {
         case 'order-mail':
             $order = App\Models\Order::with($o['relations'] ?? [])->findOrFail($s['id']); $m = Mail::to($s['to']); if (isset($o['locale'])) $m->locale($o['locale']); $m->send(new App\Mail\NewOrderMail($order)); break;
         case 'lead-mail': $m = Mail::to($s['to']); if (isset($o['locale'])) $m->locale($o['locale']); $m->queue(new App\Mail\WebsiteLeadMail($s['id'], $s['inquiry'])); break;
+        // أيُّ مهمّةٍ بصنفها ووسائطها، وطابورُها حيث يسمّيه مَن يدرجها
+        case 'job': $d = ('App\\Jobs\\'.$s['class'])::dispatch(...$s['args']); if (isset($s['queue'])) $d->onQueue($s['queue']); break;
         default: throw new Exception('kind');
     }
 };

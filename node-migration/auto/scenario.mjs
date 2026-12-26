@@ -116,7 +116,7 @@ const relink = (x, tokens) => { if (!tokens.length) return x; const f = (v) => {
 const ro = (x) => ({ held: x.held, sheet: x.sheet, status: x.status, location: x.location, ctype: x.ctype, headers: x.headers, page: x.page, json: x.json, text: x.text, bytes: x.bytes })
 
 /** يشغّل سيناريوًا واحدًا. mutate: { laravel?:fn, node?:fn } لتعديل خطوةٍ على جانبٍ واحد؛ afterNode: SQL يُحقن بعد Node (طفرة فرق) */
-export async function runScenario(def, { mutate, afterNode, baseDump, kept, held } = {}) {
+export async function runScenario(def, { mutate, afterNode, baseDump, kept, held, flip } = {}) {
   const t0 = performance.now(); const gp = gaps(); const exclude = gp.db_noise.map((x) => x.table)
   const jar = await jarOf(def.actor)
   const vars = {}; await restoreBaseline()
@@ -134,7 +134,8 @@ export async function runScenario(def, { mutate, afterNode, baseDump, kept, held
     clock[side] = [Date.now()]
     for (const sql of def.setup ?? []) await q(sql) // تهيئة حالةٍ لا تُنتجها البذرة (تُنفَّذ على الجانبين بعد استعادة الأساس)
     const s0 = await stamps()
-    res[side] = await runSide(side, def, vars, jar, mutate)
+    // `flip`: الطلبان أنفسُهما معًا، ويخرج الثاني أوّلًا، ليبلغ Laravel مآلَه الآخر أيضًا
+    res[side] = await runSide(side, flip && side === 'laravel' ? { ...def, steps: def.steps.map((x) => x.parallel ? { ...x, parallel: [...x.parallel].reverse() } : x) } : def, vars, jar, mutate)
     const s1 = await stamps(); live[side] = [...s1].filter(([k, v]) => s0.get(k) !== v).map(([k, v]) => `${k} ${/^s:(\d+):/.exec(v)?.[1]}`).sort()
     clock[side].push(Date.now())
     if (side === 'node' && afterNode) await q(afterNode)
@@ -188,7 +189,7 @@ if (process.argv[1] === import.meta.filename) {
     // وصل إليه Laravel فعلًا، بصفوفه ووميضه وحالاته كاملةً (كما في gate.mjs/gateRace). لا يُستثنى شيء، وإن لم يصل بقيت فروقُ المرّة الأولى.
     const held = d.steps.some((x) => x.parallel) ? {} : undefined, o = { baseDump, mutate: m?.mutate, afterNode: m?.afterNode, held }
     let r = await runScenario(d, o)
-    for (let i = 0; held && !r.ok && i < 6; i++) { const x = await runScenario(d, o); if (x.ok) { console.log(`# ${d.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); r = x } }
+    for (let i = 0; held && !r.ok && i < 6; i++) { const x = await runScenario(d, { ...o, flip: i % 2 === 0 }); if (x.ok) { console.log(`# ${d.name}: مآلُ Node يساوي مآلَ Laravel في إعادته ${i + 1}`); r = x } }
     all.push(r); if (!r.ok) bad++
     const mark = mutant ? (r.ok ? 'MISSED' : 'CAUGHT') : r.ok ? 'PASS' : 'FAIL'
     console.log(`${mark}  [scenario] ${r.name} — statuses L=${JSON.stringify(r.statuses)} N=${JSON.stringify(r.nodeStatuses)} rows=${r.rows} tables=${r.writtenTables.join(',')} | ${r.timing.total} ms (restore ${r.timing.restore_laravel}+${r.timing.restore_node}, L ${r.timing.run_laravel}, N ${r.timing.run_node})`)

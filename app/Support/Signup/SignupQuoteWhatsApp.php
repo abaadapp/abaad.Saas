@@ -17,6 +17,7 @@ use App\Support\CrmWhatsApp;
 use App\Support\MetaWhatsAppClient;
 use App\Support\Platform\PlatformPaper;
 use App\Support\Platform\SubscriptionFile;
+use App\Support\Refusal;
 use App\Support\WhatsAppMedia;
 use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\Cache;
@@ -272,7 +273,7 @@ final class SignupQuoteWhatsApp
         try {
             $file = self::afterPaymentFile($doc, $row->kind);
         } catch (\Throwable $e) {
-            self::mark($row, 'failed', $e->getMessage());
+            self::mark($row, 'failed', Refusal::message($e));
 
             return ['ok' => false, 'retryable' => false];
         }
